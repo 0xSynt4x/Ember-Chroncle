@@ -36,18 +36,24 @@ test('catalog and coverage baseline register all PoB rows with both roles on the
 
 test('phaseStatus and completion eligibility implement the frozen current-phase scope', () => {
   assert.deepEqual(POB_ACTIVE_GEM_CATALOG_COUNTS.phaseStatusCounts, {
-    'in-scope': 780,
-    deferred: 38,
+    'in-scope': 736,
+    deferred: 82,
     'user-deferred': 4,
   });
-  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.completionDenominator, 780);
-  assert.equal(baseline.counts.currentPhaseCompletionDenominator, 780);
+  assert.deepEqual(POB_ACTIVE_GEM_CATALOG_COUNTS.completionStatusCounts, {
+    'in-scope': 505,
+    deferred: 281,
+    'user-deferred': 4,
+    discarded: 32,
+  });
+  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.completionDenominator, 505);
+  assert.equal(baseline.counts.currentPhaseCompletionDenominator, 505);
   assert.deepEqual(baseline.phaseStatusCounts, {
-    'in-scope': 780,
-    deferred: 38,
+    'in-scope': 736,
+    deferred: 82,
     'user-deferred': 4,
   });
-  assert.equal(baseline.rows.filter(row => row.completionEligible).length, 780);
+  assert.equal(baseline.rows.filter(row => row.completionEligible).length, 505);
 
   for (const effectId of ['WarBanner', 'DreadBanner', 'DefianceBanner', 'TemporalRift']) {
     const row = rowsByEffectId.get(effectId);
@@ -59,16 +65,19 @@ test('phaseStatus and completion eligibility implement the frozen current-phase 
 
   assert.ok(POB_ACTIVE_GEMS.some(row => row.vaalGem && row.phaseStatus === 'in-scope'));
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts.vaal, 54);
-  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts.transfigured, 0);
+  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts.transfigured, 213);
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts['alternate-quality'], 0);
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts.awakened, 38);
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.variantCounts['other-alternative'], 0);
 
-  for (const row of baseline.rows.filter(candidate => candidate.phaseStatus === 'deferred')) {
-    assert.equal(row.completionEligible, false);
-    assert.ok(row.variantTypes.some(type =>
-      ['transfigured', 'alternate-quality', 'awakened', 'other-alternative'].includes(type)), row.effect);
+  for (const row of baseline.rows.filter(candidate => candidate.completionStatus !== 'in-scope')) {
+    assert.equal(row.completionEligible, false, row.effect);
   }
+  // Transfigured gems stay usable when already built but leave the denominator.
+  const transfigured = baseline.rows.filter(row => row.variantTypes.includes('transfigured'));
+  assert.equal(transfigured.length, 213);
+  assert.ok(transfigured.every(row => row.completionEligible === false));
+  assert.equal(baseline.rows.filter(row => row.completionStatus === 'discarded').length, 32);
 });
 
 test('catalog and baseline source hashes match every local PoB input file', async () => {

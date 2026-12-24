@@ -36,9 +36,10 @@ test('aura API contains the 19 requested gems with Chinese panel-ready fields', 
   }
 });
 
-test('persistent effect directory contains 36 source-backed entries with unique IDs', () => {
-  assert.equal(POB_PERSISTENT_EFFECT_GEMS.length, 36);
-  assert.equal(new Set(effectIds).size, 36);
+test('persistent effect directory contains 35 source-backed entries with unique IDs', () => {
+  assert.equal(POB_PERSISTENT_EFFECT_GEMS.length, 35);
+  assert.equal(new Set(effectIds).size, 35);
+  assert.equal(effectIds.includes('pob-smoke-mine'), false, 'movement gems are discarded');
   for (const gem of POB_PERSISTENT_EFFECT_GEMS) {
     assert.ok(gem.name && /[\u3400-\u9fff]/u.test(gem.name), gem.id + ' has a Chinese name');
     assert.ok(gem.description && /[\u3400-\u9fff]/u.test(gem.description), gem.id + ' has a Chinese description');

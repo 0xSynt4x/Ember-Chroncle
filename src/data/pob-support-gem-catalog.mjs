@@ -801,7 +801,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "haste",
@@ -1590,7 +1593,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-multiple-projectiles",
@@ -2433,7 +2439,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-lesser-multiple-projectiles",
@@ -3276,7 +3285,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "projectiles",
@@ -4190,7 +4202,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "added-cold",
@@ -5100,7 +5115,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-additional-accuracy",
@@ -5890,7 +5908,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-increased-area-of-effect",
@@ -6680,7 +6701,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "added-lightning",
@@ -7590,7 +7614,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-inspiration",
@@ -8746,7 +8773,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "precision",
@@ -9541,7 +9571,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "crit-damage",
@@ -10330,7 +10363,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-knockback",
@@ -11084,7 +11120,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-life-leech",
@@ -11872,7 +11911,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-mana-leech",
@@ -12619,7 +12661,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "added-chaos",
@@ -13529,7 +13574,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-stun",
@@ -14277,7 +14325,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-pierce",
@@ -15188,7 +15239,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "mechanic-rune-trap",
@@ -16165,7 +16219,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "melee-physical",
@@ -17082,7 +17139,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-item-quantity",
@@ -17832,7 +17892,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-item-rarity",
@@ -18582,7 +18645,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "faster-casting",
@@ -19373,7 +19439,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-concentrated-effect",
@@ -20169,7 +20238,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "minion-damage",
@@ -20963,7 +21035,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "more-duration",
@@ -21752,7 +21827,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "cold-to-fire",
@@ -22549,7 +22627,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "combustion",
@@ -23349,7 +23430,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "minion-speed",
@@ -24380,7 +24464,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "minion-life",
@@ -25168,7 +25255,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-elemental-damage-with-attacks",
@@ -25958,7 +26048,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-bloodlust",
@@ -26749,7 +26842,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "guard",
@@ -27538,7 +27634,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-elemental-proliferation",
@@ -28461,7 +28560,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-arrogance",
@@ -29252,7 +29354,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "culling",
@@ -30041,7 +30146,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-point-blank",
@@ -30832,7 +30940,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-iron-grip",
@@ -31623,7 +31734,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-iron-will",
@@ -32416,7 +32530,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "leech",
@@ -33204,7 +33321,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-spell-totem",
@@ -34142,7 +34262,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "mechanic-rune-mine",
@@ -34970,7 +35093,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-chance-to-flee",
@@ -35719,7 +35845,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-blind",
@@ -36513,7 +36642,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-ballista-totem",
@@ -37461,7 +37593,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-fire-penetration",
@@ -38250,7 +38385,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cold-penetration",
@@ -39039,7 +39177,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-lightning-penetration",
@@ -39828,7 +39969,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-elemental-penetration",
@@ -40616,7 +40760,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-chain",
@@ -41459,7 +41606,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-fork",
@@ -42256,7 +42406,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-returning-projectiles",
@@ -43050,7 +43203,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "multistrike",
@@ -43987,7 +44143,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "echo",
@@ -44794,7 +44953,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-melee-splash",
@@ -45595,7 +45757,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-power-charge-on-critical",
@@ -46390,7 +46555,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "burning-damage",
@@ -47181,7 +47349,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "elemental-army",
@@ -48218,7 +48389,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hextouch",
@@ -48851,7 +49025,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-cast-on-critical-strike",
@@ -49492,7 +49669,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-cast-on-melee-kill",
@@ -50134,7 +50314,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-multiple-traps",
@@ -50977,7 +51160,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-empower",
@@ -51226,7 +51412,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-endurance-charge-on-melee-stun",
@@ -52022,7 +52211,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-slower-projectiles",
@@ -52936,7 +53128,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "less-duration",
@@ -53846,7 +54041,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cast-on-death",
@@ -54698,7 +54896,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-cast-when-damage-taken",
@@ -55870,7 +56071,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-cast-when-stunned",
@@ -56754,7 +56958,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-enhance",
@@ -57003,7 +57210,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-vicious-projectiles",
@@ -58043,7 +58253,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-enlighten",
@@ -58249,7 +58462,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-block-chance-reduction",
@@ -59011,7 +59227,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-generosity",
@@ -59765,7 +59984,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "phys-to-light",
@@ -60562,7 +60784,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-blasphemy",
@@ -61456,7 +61681,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "fortify",
@@ -62374,7 +62602,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-ice-bite",
@@ -63657,7 +63888,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "hypothermia",
@@ -64574,7 +64808,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-innervate",
@@ -65744,7 +65981,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-trap-and-mine-damage",
@@ -66545,7 +66785,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-critical-strike-affliction",
@@ -67334,7 +67577,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "void-manip",
@@ -68126,7 +68372,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "controlled",
@@ -68923,7 +69172,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "swift-affliction",
@@ -69720,7 +69972,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cluster-traps",
@@ -70567,7 +70822,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "elemental-focus",
@@ -71358,7 +71616,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-minefield",
@@ -72201,7 +72462,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-advanced-traps",
@@ -73156,7 +73420,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-cast-while-channelling",
@@ -73990,7 +74257,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-ignite-proliferation",
@@ -74904,7 +75174,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "bleed-support",
@@ -75700,7 +75973,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "poison-support",
@@ -76616,7 +76892,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "deadly-ailments",
@@ -77411,7 +77690,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-decay",
@@ -78201,7 +78483,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-efficacy",
@@ -79115,7 +79400,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "vile-toxins",
@@ -80030,7 +80318,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-maim",
@@ -80830,7 +81121,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-immolate",
@@ -81741,7 +82035,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "unbound-ailments",
@@ -82773,7 +83070,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "brutality",
@@ -83565,7 +83865,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "force",
@@ -84492,7 +84795,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-momentum",
@@ -85543,7 +85849,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-arcane-surge",
@@ -86478,7 +86787,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-infused-channelling",
@@ -87273,7 +87585,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-volley",
@@ -88121,7 +88436,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-spell-cascade",
@@ -89083,7 +89401,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-ancestral-call",
@@ -89883,7 +90204,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "summon-phantasm",
@@ -91052,7 +91376,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-mirage-archer",
@@ -91907,7 +92234,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-charged-traps",
@@ -92828,7 +93158,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-charged-mines",
@@ -93749,7 +94082,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-withering-touch",
@@ -94552,7 +94888,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-bonechill",
@@ -95467,7 +95806,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-multiple-totems",
@@ -96263,7 +96605,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-energy-leech",
@@ -97172,7 +97517,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-intensify",
@@ -98103,7 +98451,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-unleash",
@@ -99068,7 +99419,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-close-combat",
@@ -99876,7 +100230,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-shockwave",
@@ -100598,7 +100955,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-impale",
@@ -101394,7 +101754,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-pulverise",
@@ -102311,7 +102674,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-rage",
@@ -103106,7 +103472,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "feeding-frenzy",
@@ -104019,7 +104388,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "predator",
@@ -104932,7 +105304,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-nightblade",
@@ -105974,7 +106349,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "meat-shield",
@@ -107011,7 +107389,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-high-impact-mine",
@@ -107844,7 +108225,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "infernal-legion",
@@ -108765,7 +109149,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-swift-assembly",
@@ -109812,7 +110199,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-arrow-nova",
@@ -110667,7 +111057,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-barrage",
@@ -111527,7 +111920,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-volley",
@@ -112375,7 +112771,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-awakened-added-fire-damage",
@@ -112867,7 +113266,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-ancestral-call",
@@ -113308,7 +113710,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-brutality",
@@ -113802,7 +114207,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-burning-damage",
@@ -114295,7 +114703,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-elemental-damage-with-attacks",
@@ -114787,7 +115198,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-fire-penetration",
@@ -115278,7 +115692,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-generosity",
@@ -115754,7 +116171,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-melee-physical-damage",
@@ -116313,7 +116733,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-melee-splash",
@@ -116871,7 +117294,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-multistrike",
@@ -117336,7 +117762,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-added-cold-damage",
@@ -117888,7 +118317,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-arrow-nova",
@@ -118364,7 +118796,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-cast-on-critical-strike",
@@ -118726,7 +119161,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-chain",
@@ -119190,7 +119628,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-cold-penetration",
@@ -119681,7 +120122,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-deadly-ailments",
@@ -120117,7 +120561,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-fork",
@@ -120559,7 +121006,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-greater-multiple-projectiles",
@@ -121023,7 +121473,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-swift-affliction",
@@ -121461,7 +121914,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-void-manipulation",
@@ -121955,7 +122411,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-vicious-projectiles",
@@ -122516,7 +122975,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-added-chaos-damage",
@@ -123068,7 +123530,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-added-lightning-damage",
@@ -123620,7 +124085,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-blasphemy",
@@ -124175,7 +124643,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-cast-while-channelling",
@@ -124691,7 +125162,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-controlled-destruction",
@@ -125190,7 +125664,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-hextouch",
@@ -125544,7 +126021,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-elemental-focus",
@@ -126037,7 +126517,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-increased-areaof-effect",
@@ -126529,7 +127012,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-lightning-penetration",
@@ -127020,7 +127506,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-minion-damage",
@@ -127516,7 +128005,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-spell-cascade",
@@ -128040,7 +128532,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-spell-echo",
@@ -128495,7 +128990,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-unbound-ailments",
@@ -129048,7 +129546,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-unleash",
@@ -129629,7 +130130,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-empower",
@@ -130059,7 +130563,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-enlighten",
@@ -130406,7 +130913,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-awakened-enhance",
@@ -130836,7 +131346,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "deferred",
     "phaseReason": "替代或觉醒辅助宝石留待后续阶段",
-    "nextPhase": "替代辅助宝石阶段"
+    "nextPhase": "替代辅助宝石阶段",
+    "completionStatus": "deferred",
+    "completionReason": "awakened",
+    "completionEligible": false
   },
   {
     "id": "pob-support-archmage",
@@ -131603,7 +132116,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-second-wind",
@@ -132399,7 +132915,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-fistof-war",
@@ -133445,7 +133964,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-swiftbrand",
@@ -134284,7 +134806,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-urgent-orders",
@@ -135072,7 +135597,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-impending-doom",
@@ -135786,7 +136314,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-pinpoint",
@@ -136608,7 +137139,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-trinity",
@@ -137414,7 +137948,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-bloodthirst",
@@ -138216,7 +138753,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cruelty",
@@ -139137,7 +139677,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-lifetap",
@@ -140056,7 +140599,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-earthbreaker",
@@ -141003,7 +141549,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-focused-ballista",
@@ -142077,7 +142626,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-behead",
@@ -142998,7 +143550,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-divine-blessing",
@@ -144006,7 +144561,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-mark-on-hit",
@@ -144890,7 +145448,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-eternal-blessing",
@@ -145650,7 +146211,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-overcharge",
@@ -146449,7 +147013,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cursed-ground",
@@ -147246,7 +147813,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hex-bloom",
@@ -148045,7 +148615,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-manaforged-arrows",
@@ -148941,7 +149514,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-prismatic-burst",
@@ -149580,7 +150156,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-trauma",
@@ -150865,7 +151444,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-spellblade",
@@ -151656,7 +152238,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-devour",
@@ -152566,7 +153151,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "fresh-meat",
@@ -153488,7 +154076,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-flamewood",
@@ -154205,7 +154796,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-corrupting-cry",
@@ -155252,7 +155846,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-guardians-blessing",
@@ -156054,7 +156651,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-sacrifice",
@@ -156935,7 +157535,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-frigid-bond",
@@ -157739,7 +158342,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-locus-mine",
@@ -158588,7 +159194,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-sadism",
@@ -159498,7 +160107,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-controlled-blaze",
@@ -160772,7 +161384,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-volatility",
@@ -161681,7 +162296,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-sacred-wisps",
@@ -162482,7 +163100,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-overexertion",
@@ -163397,7 +164018,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-expert-retaliation",
@@ -164307,7 +164931,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-rupture",
@@ -165106,7 +165733,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-spell-cascade",
@@ -165521,7 +166151,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-eclipse",
@@ -165907,7 +166540,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-invert-the-rules",
@@ -166262,7 +166898,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cast-on-ward-break",
@@ -166673,7 +167312,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "trigger-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-vaal-sacrifice",
@@ -167020,7 +167662,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-spell-echo",
@@ -167472,7 +168117,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-vaal-temptation",
@@ -167798,7 +168446,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-machinations",
@@ -168147,7 +168798,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-pyre",
@@ -168451,7 +169105,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-bonespire",
@@ -168741,7 +169398,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-foulgrasp",
@@ -169050,7 +169710,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hiveborn",
@@ -169353,7 +170016,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-scornful-herald",
@@ -169696,7 +170362,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cull-the-weak",
@@ -170036,7 +170705,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-ancestral-call",
@@ -170388,7 +171060,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-fissure",
@@ -170711,7 +171386,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hextoad",
@@ -171113,7 +171791,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hexpass",
@@ -171462,7 +172143,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-fork",
@@ -171815,7 +172499,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-chain",
@@ -172189,7 +172876,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-lethal-dose",
@@ -172536,7 +173226,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-companionship",
@@ -172886,7 +173579,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "divine-sentinel",
@@ -173230,7 +173926,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-annhilation",
@@ -173572,7 +174271,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-invention",
@@ -173965,7 +174667,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-kinetic-instability",
@@ -174260,7 +174965,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-cooldown-recovery",
@@ -174600,7 +175308,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-voidstorm",
@@ -174921,7 +175632,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-void-shockwave",
@@ -175245,7 +175959,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-eldritch-blasphemy",
@@ -175644,7 +176361,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "deferred",
+    "completionReason": "reservation-support-deferred",
+    "completionEligible": false
   },
   {
     "id": "pob-support-gluttony",
@@ -176018,7 +176738,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-overheat",
@@ -176364,7 +177087,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-multistrike",
@@ -176740,7 +177466,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-congregation",
@@ -177080,7 +177809,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-frostmage",
@@ -177424,7 +178156,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-devour",
@@ -177857,7 +178592,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-greater-unleash",
@@ -178274,7 +179012,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-pacifism",
@@ -178597,7 +179338,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-bloodsoaked-banner",
@@ -178954,7 +179698,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-minion-pact",
@@ -179344,7 +180091,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-unholy-trinity",
@@ -179791,7 +180541,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-overloaded-intensity",
@@ -180196,7 +180949,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-transfusion",
@@ -180541,7 +181297,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-crustaceous-grasp",
@@ -180931,7 +181690,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-crystalfall",
@@ -181225,7 +181987,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-focused-channelling",
@@ -181987,7 +182752,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-windburst",
@@ -182632,7 +183400,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-kinetic-instability",
@@ -183274,7 +184045,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-living-lightning",
@@ -183990,7 +184764,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-excommunicate",
@@ -184913,7 +185690,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-exemplar",
@@ -185824,7 +186604,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-blessed-call",
@@ -186745,7 +187528,10 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   },
   {
     "id": "pob-support-hallow",
@@ -187549,6 +188335,9 @@ export const POB_SUPPORT_GEMS = [
     },
     "phaseStatus": "in-scope",
     "phaseReason": null,
-    "nextPhase": null
+    "nextPhase": null,
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true
   }
 ];

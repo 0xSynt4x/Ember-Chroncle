@@ -105,28 +105,6 @@ test('三个 PoB 普通势力词缀按原文与来源映射，攻击固定费用
   assert.equal(getStats(state).manaCost,0);
 });
 
-test('位移不耗魔只作用于当前槽内有效位移标签，保留现有武器限制', () => {
-  const state = createGame('scion', 723);
-  state.level = 100;
-  equipGemAttributes(state);
-  const sword = addAffix(state, 'Rusted Sword', 'weapon', 'shaper', 'MovementSkillsCostNoManaUber1');
-  sword.sockets = socketLayoutWithMainLink(['白','白']);
-  const movementSkills = SKILLS.filter(skill => skill.tags.includes('位移'));
-  assert.ok(movementSkills.some(skill => skill.id === 'bodyswap-sacrifice'));
-  assert.ok(movementSkills.some(skill => skill.id === 'blink-arrow'));
-  assert.match(skillWeaponReason(SKILLS.find(skill => skill.id === 'blink-arrow'), {weapon:sword}), /武器/);
-
-  socketSkillGroup(state,'pob-flame-dash',[],'weapon',1);
-  assert.equal(getStats(state).socketedMovementSkillsCostNoMana, 1);
-  assert.equal(getStats(state).manaCost, 0);
-
-  const fireball=socketSkillGroup(state,'fireball');
-  if(!state.equipment.body)state.equipment.body=generateItem(state,100,'normal','body');
-  state.equipment.body.sockets=createSocketLayout(['白'],[[0]]);
-  socketGem(state,'body',0,fireball.id);
-  assert.ok(getStats(state).manaCost > 0);
-});
-
 test('插槽攻击减费在辅助费用乘积取整与效率后结算总费用，正值按固定值减免，低值归零', () => {
   const state=createGame('ranger',727);
   state.level=100;

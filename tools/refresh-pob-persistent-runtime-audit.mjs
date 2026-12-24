@@ -105,12 +105,12 @@ function verifyCoverageBaseline() {
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.supportCandidates, supports);
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.dualMarkedRows, dualMarked);
   assert.deepEqual(phaseStatusCounts, {
-    'in-scope': 780,
-    deferred: 38,
+    'in-scope': 736,
+    deferred: 82,
     'user-deferred': 4,
   }, 'Current-phase catalog counts changed.');
   assert.deepEqual(phaseStatusCounts, POB_GEM_DEFINITION_COUNTS.phaseStatusCounts);
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 780);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 505);
   assert.deepEqual(
     POB_ACTIVE_GEM_CATALOG_COUNTS.phaseStatusCounts,
     phaseStatusCounts,

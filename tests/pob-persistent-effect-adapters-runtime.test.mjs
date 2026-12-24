@@ -19,7 +19,7 @@ import {loseResources, paySkillCost, paymentPool, takeHit, tickDelayedLifeLoss, 
 const addedIds = [
   'pob-tempest-shield', 'pob-mana-infused-staff', 'pob-icicle-mine',
   'pob-icicle-mine-alt-x', 'pob-icicle-mine-alt-y', 'pob-arctic-armour',
-  'pob-smoke-mine', 'pob-pyroclast-mine', 'pob-pyroclast-mine-alt-x',
+  'pob-pyroclast-mine', 'pob-pyroclast-mine-alt-x',
   'pob-blood-and-sand', 'pob-flesh-and-stone', 'pob-pride',
   'pob-stormblast-mine', 'pob-spellslinger', 'pob-petrified-blood',
   'pob-automation', 'pob-autoexertion',
@@ -74,11 +74,11 @@ function manaBudget(id, level, stats) {
   return Math.max(0, Math.ceil(raw / efficiency - 1e-9));
 }
 
-test('persistent effect catalog contains the 19 aura entries and 17 additional current effects', () => {
+test('persistent effect catalog contains the 19 aura entries and 16 additional current effects', () => {
   assert.equal(POB_PERSISTENT_AURA_GEMS.length, 19);
   assert.deepEqual(POB_PERSISTENT_EFFECT_GEMS.slice(-addedIds.length).map(gem => gem.id), addedIds);
-  assert.equal(POB_PERSISTENT_EFFECT_GEMS.length, 36);
-  assert.equal(new Set(POB_PERSISTENT_EFFECT_GEMS.map(gem => gem.id)).size, 36);
+  assert.equal(POB_PERSISTENT_EFFECT_GEMS.length, 35);
+  assert.equal(new Set(POB_PERSISTENT_EFFECT_GEMS.map(gem => gem.id)).size, 35);
   for (const id of excludedIds) assert.equal(POB_PERSISTENT_EFFECT_GEMS.some(gem => gem.id === id), false, id);
 });
 
@@ -131,22 +131,12 @@ test('new adapters classify PoB sources and resolve level-scaled effects and res
   assert.equal(staff.stats.block, .24);
   assert.equal(staff.stats.lightningDamageFromMaxManaPct, .73);
   assert.equal(staff.reservation.manaPctUnmodifiable, true);
-  const smokeMine = POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === 'pob-smoke-mine');
-  assert.deepEqual(smokeMine.sourceMissingMechanics, []);
-  assert.equal(resolvePobPersistentAuraGem(smokeMine.id, 20).stats.movementSpeed, undefined);
-  const smoke = resolvePersistentDeployment(smokeMine.id, 20, 20);
-  const data = GEM_LEVEL_DATA[smokeMine.id];
-  const velocity = 'base_movement_velocity_+%';
-  near(smoke.movementSpeed, (data.levelRows[19].statValues[velocity] + 20 * data.qualityStats[velocity]) / 100, 'Smoke Mine detonation speed');
-  assert.equal(smoke.mineDuration, 8);
-  assert.equal(smoke.buffDuration, 1);
-  assert.equal(smoke.smokeDuration, data.levelRows[19].statValues.base_skill_effect_duration / 1000);
   assert.deepEqual(POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === 'pob-arctic-armour').sourceMissingMechanics, []);
 });
 
 test('equipped instances apply supported effects and reserve the source-level mana cost', () => {
   const cases = [
-    {id:'pob-arctic-armour'}, {id:'pob-smoke-mine'},
+    {id:'pob-arctic-armour'},
     {id:'pob-herald-of-ash', field:'extraPhysFire'},
     {id:'pob-herald-of-ice', damageType:'cold'},
     {id:'pob-herald-of-thunder', damageType:'lightning'},
@@ -161,7 +151,6 @@ test('equipped instances apply supported effects and reserve the source-level ma
     const active = getStats(state);
     const status = active.persistentSkillStatus[socket.instance.id];
     assert.equal(status.active, true, entry.id + ' activates from an equipped instance');
-    if (entry.id === 'pob-smoke-mine') assert.equal(active.movementSpeed, baseline.movementSpeed);
     assert.equal(active.manaCap, baseline.manaCap - manaBudget(entry.id, socket.instance.level, active));
     assert.deepEqual(status.unsupportedMechanics, POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === entry.id).unsupportedMechanics);
     if (entry.field) near(active[entry.field] - baseline[entry.field], sourceEffect(entry.id, entry.field, socket.instance.level), entry.id + ' effect');
@@ -380,15 +369,12 @@ test('Arctic Armour reduces stationary fire and physical hits and chills after m
   state.zoneId = 0;
   state.recent.movement = state.elapsed;
   near(incoming(state, active, 100), incoming(state, baseline, 100), 'movement');
-  assert.ok(perform(state, 'skill', {skillId:'pob-flame-dash'}).ok);
+  // Movement gems are discarded, so nothing sets recent.movement in play;
+  // the chill-on-hit path below is the remaining Arctic Armour trigger.
   state.running = true;
   state.mana = active.manaCap;
   advanceGame(state, .25);
   Object.assign(state.enemy, {hp:1e8, maxHp:1e8, damage:1, interval:10});
-  state.gemRuntime[state.equipment.weapon.sockets.gemIds[0]].actionTimer = 1;
-  advanceGame(state, .25);
-  assert.equal(state.recent.movement, state.elapsed);
-  near(state.enemy.chillTime, row.statValues.base_skill_effect_duration / 1000 * (1 + active.arcticDurationPct), 'chilled ground');
   state.enemy.chillTime = 0;
   for (let i = 0; i < 3 && !state.enemy.chillTime; i++) {
     state.enemyTimer = 10;

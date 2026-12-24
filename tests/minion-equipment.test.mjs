@@ -94,7 +94,7 @@ test('调用方传入的装备有效性统计排除失效物品', () => {
 test('主手复制类召唤不受物品等级和六孔限制', () => {
   const state = createGame('scion', 8269);
   const sockets = socketLayoutWithMainLink(['红', '红', '绿', '绿', '蓝', '蓝']);
-  for (const family of ['blink-arrow', 'mirror-arrow', 'holy-strike']) {
+  for (const family of ['holy-strike']) {
     state.equipment.weapon = itemFor(state, family === 'holy-strike' ? 'Driftwood Club' : 'Crude Bow');
     state.equipment.weapon.sockets = sockets;
     const spec = {family, sourceStats: {animate_item_maximum_level_requirement: 0}};

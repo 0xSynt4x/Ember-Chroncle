@@ -138,36 +138,3 @@ test('mine removal cancels detonation and malformed source timings fail save val
   advanceGame(state, .5);
   assert.equal(state.enemy.hp, state.enemy.maxHp);
 });
-
-test('Smoke Mine and Flame Dash share the Blink cooldown in stable socket order online and offline', () => {
-  for (const ids of [['pob-smoke-mine','pob-flame-dash'], ['pob-flame-dash','pob-smoke-mine']]) {
-    const {state, instances:[first, second]} = encounter(ids);
-    advanceGame(state, .25);
-    assert.equal(state.gemRuntime[first.id].castCount, 1);
-    assert.equal(state.gemRuntime[second.id].castCount, 0);
-    assert.ok(state.blinkReadyAt > state.elapsed);
-    state.gemRuntime[first.id].cooldownRemaining = 10;
-    const online = deserializeGame(serializeGame(state));
-    const offline = structuredClone(online);
-    const seconds = state.blinkReadyAt - state.elapsed;
-    for (let tick = 0; tick < Math.ceil(seconds * 4); tick++) {
-      assert.equal(online.gemRuntime[second.id].castCount, 0);
-      advanceGame(online, .25);
-    }
-    claimOffline(offline, Math.ceil(seconds * 4) / 4);
-    assert.deepEqual(online, offline);
-    assert.equal(online.gemRuntime[second.id].castCount, 1);
-  }
-});
-
-test('unfunded Smoke Mine cannot deploy, blind, buff or lock Blink', () => {
-  const {state, instances:[gem]} = encounter(['pob-smoke-mine'], 20);
-  state.mana = 0;
-  state.manaFlask.charges = 0;
-  advanceGame(state, .25);
-  assert.equal(state.gemRuntime[gem.id].castCount, 0);
-  assert.equal(state.blinkReadyAt, 0);
-  assert.equal(state.smokeMineBuff, null);
-  assert.equal(state.enemy.blindUntil, 0);
-  assert.deepEqual(state.deployments.instances, []);
-});

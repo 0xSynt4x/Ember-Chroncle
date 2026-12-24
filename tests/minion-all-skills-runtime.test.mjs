@@ -155,11 +155,15 @@ function checkActionState(units, sourceId, elapsed) {
   }
 }
 
-test('55 个 PoB 召唤技能通过正常选择和自动战斗入口生成或升级对应召唤物', async context => {
+test('49 个可用 PoB 召唤技能通过正常选择和自动战斗入口生成或升级对应召唤物，6 个位移召唤物已抛弃', async context => {
   assert.equal(MINION_GEM_DATA.length, 55);
   for (const [index, source] of MINION_GEM_DATA.entries()) {
     await context.test(source.id, () => {
       const skillId = runtimeSkillId(source.id);
+      if (['blink-arrow', 'mirror-arrow'].includes(source.sourceFamily)) {
+        assert.equal(isGemAvailable(skillId), false, source.id + ' is a discarded movement gem');
+        return;
+      }
       assert.ok(isGemAvailable(skillId), source.id + ' must be available in the current phase');
       const state = character(skillId, 73000 + index);
 

@@ -6,12 +6,12 @@ import {fileURLToPath} from 'node:url';
 import {POB_SUPPORT_GEMS} from '../src/data/pob-support-gem-catalog.mjs';
 
 const matrix = JSON.parse(await readFile(new URL('../work/skill-gem-coverage-matrix.json', import.meta.url), 'utf8'));
-const inScope = matrix.rows.filter(row => row.phaseStatus === 'in-scope');
+const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 
 test('coverage matrix accounts for all PoB source rows and the frozen current phase', () => {
   assert.equal(matrix.rows.length, 822);
   assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 822);
-  assert.deepEqual(matrix.scope.counts, {'in-scope': 780, deferred: 38, 'user-deferred': 4});
+  assert.deepEqual(matrix.scope.counts, {'in-scope': 505, deferred: 281, 'user-deferred': 4, discarded: 32});
   assert.equal(matrix.validation.mixedActiveSupportRows, 19);
   assert.deepEqual(matrix.validation.userDeferredEffects, ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
 });

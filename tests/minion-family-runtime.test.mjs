@@ -172,20 +172,6 @@ test('骷髅法师按冷、火、雷轮换投射物法术', () => {
   }
 });
 
-for (const id of ['blink-arrow-prismatic-clones', 'mirror-arrow-prismatic-clones']) {
-  test(id + ' 连续射击切换元素并在冰霜命中时施加冰缓', () => {
-    const state = character(id);
-    startIdleEncounter(state);
-    assert.equal(getStats(state).minionSpec.limit, 3);
-    const first = nextHitBy(state, 'ArrowCloneEle', 'ElementalHitCloneShot');
-    assert.equal(state.allies.units[0].actionElementIndex, 1);
-    const second = nextHitBy(state, 'ArrowCloneEle', 'ElementalHitCloneShot');
-    assert.equal(second.id, first.id);
-    assert.equal(state.allies.units[0].actionElementIndex, 2);
-    assert.ok(state.enemy.chillTime > 0);
-  });
-}
-
 test('陨石火焰魔像首次落地命中后留下燃烧地面并切换到喷火', () => {
   const state = character('summon-flame-golem-meteor');
   startIdleEncounter(state);

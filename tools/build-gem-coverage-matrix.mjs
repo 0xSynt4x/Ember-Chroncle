@@ -14,6 +14,7 @@ import {isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {POB_SUPPORT_RUNTIME_PROFILES} from '../src/skills/pob-support-runtime-profiles.mjs';
 import {POB_SUPPORT_EFFECT_PROFILES} from '../src/skills/pob-support-effect-rules.mjs';
 import {SKILLS, SUPPORTS, skillForId} from '../src/skills/skill-data.mjs';
+import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -122,11 +123,9 @@ const automaticActionCases = new Map([
   ['bone-offering', {fields: ['monster_base_block_%', 'base_spell_block_%'], target: 'minion block buff', testName: offeringTest}],
   ['spirit-offering', {fields: ['spirit_offering_critical_strike_chance_+%', 'spirit_offering_critical_strike_multiplier_+'], target: 'minion critical strike buff', testName: offeringTest}],
   ['dark-pact', {fields: ['skeletal_chains_aoe_%_health_dealt_as_chaos_damage', 'number_of_chains'], target: 'skeleton life sacrifice and chaos hit chain', testName: 'Dark Pact uses active skeleton life and follows PoB chains against one idle target'}],
-  ['bodyswap-sacrifice', {fields: ['skill_minion_explosion_life_%'], target: 'sacrificed minion’s life-based fire explosion', testName: 'Bodyswap of Sacrifice pays once, destroys a damageable minion and adds its life explosion'}],
 ]);
 const deploymentCases = new Map([
   ['pob-fire-trap', {kind: 'trap', durationStat: 'base_trap_duration', testName: 'a PoB Fire Trap applies source hit and burning, detonates, and preserves deployment identity'}],
-  ['pob-smoke-mine', {kind: 'mine', durationStat: 'base_mine_duration', testName: 'a PoB mine action records its source, duration, detonation, cooldown, and save reference', assertionType: 'Checks source-backed lifetime and cooldown, 20% movement speed for the PoB secondary duration, save restoration, and expiry.'}],
   ['pob-storm-brand', {kind: 'brand', durationStat: 'base_skill_effect_duration', testName: 'a PoB brand keeps its source-backed lifetime and schedules repeated single-target actions'}],
 ]);
 const persistentReservationCases = new Set([
@@ -161,7 +160,7 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
       && evidence.sourceField === field.statId)) ?? [];
   const unresolved = [];
 
-  if (phase.phaseStatus === 'in-scope') {
+  if (phase.completionStatus === 'in-scope') {
     if (!sourceRow.projectId && !activeGem && !supportGem && !persistentSource) unresolved.push('no stable catalog mapping');
     if (!catalogRequirements) unresolved.push('missing PoB attribute requirements');
     if (!levelData) unresolved.push('missing imported project gem-level data');
@@ -174,7 +173,7 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
   }
 
   const adaptation = resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeProfile, tests});
-  if (phase.phaseStatus === 'in-scope' && adaptation.status !== 'resolved') unresolved.push('missing per-profile single-encounter adaptation');
+  if (phase.completionStatus === 'in-scope' && adaptation.status !== 'resolved') unresolved.push('missing per-profile single-encounter adaptation');
 
   return {
     sourceIndex,
@@ -194,7 +193,9 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
     vaal: sourceRow.vaal,
     ...(activeGem?.category === 'support-hybrid' ? {mixedActiveAndSupportRole: true} : {}),
     phaseStatus: phase.phaseStatus,
-    phaseReason: phase.reason,
+    phaseReason: phase.phaseReason,
+    completionStatus: phase.completionStatus,
+    completionReason: phase.completionReason,
     nextPhase: phase.nextPhase,
     attributes: catalogRequirements ? {
       strength: catalogRequirements.strength,
@@ -245,29 +246,32 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
   };
 });
 
-const phaseCounts = Object.fromEntries(['in-scope', 'deferred', 'user-deferred'].map(status => [
+const phaseCounts = Object.fromEntries(COMPLETION_STATUSES.map(status => [
+  status, rows.filter(row => row.completionStatus === status).length,
+]));
+const availabilityCounts = Object.fromEntries(['in-scope', 'deferred', 'user-deferred'].map(status => [
   status, rows.filter(row => row.phaseStatus === status).length,
 ]));
 const runtimeCounts = Object.fromEntries([...new Set(rows.map(row => row.runtimeProfile?.status ?? 'missing'))].map(status => [
   status, rows.filter(row => (row.runtimeProfile?.status ?? 'missing') === status).length,
 ]));
-const inScopeRows = rows.filter(row => row.phaseStatus === 'in-scope');
+const inScopeRows = rows.filter(row => row.completionStatus === 'in-scope');
 const unresolvedRows = inScopeRows.filter(row => row.unresolved.length > 0);
 const matrix = {
   schemaVersion: 3,
   source: {baseline: 'work/skill-gem-coverage-baseline.json', sourceFilesSha256: baseline.sourceFilesSha256},
-  scope: {sourceRows: rows.length, currentPhase: 'ordinary active, persistent, Vaal and support gems', counts: phaseCounts, runtimeCounts},
+  scope: {sourceRows: rows.length, currentPhase: 'ordinary active, persistent, Vaal and numeric support gems; transfigured/movement/link/pact and trigger/deployment/reservation supports out of completion scope', counts: phaseCounts, availabilityCounts, runtimeCounts},
   validation: {
     uniqueProjectIds: new Set(rows.map(row => row.projectId)).size === rows.length,
-    allRowsHavePhaseStatus: rows.every(row => ['in-scope', 'deferred', 'user-deferred'].includes(row.phaseStatus)),
+    allRowsHavePhaseStatus: rows.every(row => ['in-scope', 'deferred', 'user-deferred'].includes(row.phaseStatus) && COMPLETION_STATUSES.includes(row.completionStatus)),
     allRowsHaveSourceIdentity: rows.every(row => row.effectId && row.metadataId && row.source),
-    userDeferredEffects: rows.filter(row => row.phaseStatus === 'user-deferred').map(row => row.name).sort(),
+    userDeferredEffects: rows.filter(row => row.completionStatus === 'user-deferred').map(row => row.name).sort(),
     mixedActiveSupportRows: rows.filter(row => row.mixedActiveAndSupportRole).length,
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 780 && phaseCounts.deferred === 38
-      && phaseCounts['user-deferred'] === 4 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 505 && phaseCounts.deferred === 281
+      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 32 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -325,7 +329,7 @@ function runtime(kind, profile, sourceRow, projectId, sourceFieldConsumers, beha
 function resolveRuntimeProfile(input) {
   const {sourceRow, projectId, phase, levelData, supportGem, support, supportEffectProfile,
     persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill} = input;
-  if (phase.phaseStatus !== 'in-scope' || levelData?.effect !== sourceRow.effect
+  if (phase.completionStatus !== 'in-scope' || levelData?.effect !== sourceRow.effect
       || levelData.sourceGem?.metadataId !== sourceRow.metadataId || !levelData.sourceLevelRows?.length
       || !(activeRuntimeSkill?.pob?.sourceBacked || isGemAvailable(activeRuntimeSkill?.id ?? projectId))) return null;
   const build = (kind, profile, fields, tests, gap) => runtime(kind, profile, sourceRow, projectId, fields, tests, gap);
@@ -575,32 +579,6 @@ function deploymentRuntimeProfile(projectId, build) {
   if (audit.kind === 'mine' && profile.cooldown.status === 'present' && Number.isFinite(profile.cooldown.value)) {
     fields.push(evidence('cooldown', profile.cooldown.sourcePath, 'src/core/engine.mjs#deploymentForAction', 'deployment cooldown'));
   }
-  if (projectId === 'pob-smoke-mine') {
-    const rules = POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === projectId)?.deploymentEffectRules;
-    if (rules?.length !== 4 || fields.length !== 2) return null;
-    const data = GEM_LEVEL_DATA[projectId];
-    for (const rule of rules) {
-      if (![1, 20].every(level => Number.isFinite(readPobPersistentSourceValue(projectId, rule.sourcePath, level)))) return null;
-      fields.push(evidence(rule.statId, data.source + '#' + rule.sourcePath,
-        'src/skills/pob-persistent-effect-rules.mjs#resolvePersistentDeployment', rule.targetStatsField));
-      if (rule.qualityPath) {
-        if (!Number.isFinite(readPobPersistentSourceValue(projectId, rule.qualityPath))) return null;
-        fields.push(evidence(rule.statId, data.source + '#' + rule.qualityPath,
-          'src/skills/pob-persistent-effect-rules.mjs#resolvePersistentDeployment', 'detonation movement speed', 'quality'));
-      }
-    }
-    fields.push(evidence('base_movement_velocity_+%', data.source, 'src/core/engine.mjs#calculateStats', 'movement speed and pack lead'));
-    fields.push(evidence('base_skill_effect_duration', data.source, 'src/core/engine.mjs#deploymentForAction', 'current enemy blind duration'));
-    return build('deployment', audit.kind, fields, [
-      behavior('active-deployment-runtime.test.mjs', audit.testName, audit.assertionType, projectId),
-      behavior('active-deployment-runtime.test.mjs', 'Smoke Mine locks level and quality at detonation and never deals a weapon hit',
-        'Checks level and socket quality scaling, smoke duration and absence of a hit.', projectId),
-      behavior('pob-mine-runtime.test.mjs', 'Smoke Mine and Flame Dash share the Blink cooldown in stable socket order online and offline',
-        'Both orders share the cooldown and restored state advances identically online and offline.', projectId),
-      behavior('pob-mine-runtime.test.mjs', 'unfunded Smoke Mine cannot deploy, blind, buff or lock Blink',
-        'Insufficient mana prevents deployment and all effects.', projectId),
-    ]);
-  }
   return build('deployment', audit.kind, fields, [behavior('active-deployment-runtime.test.mjs', audit.testName,
     audit.assertionType ?? 'The equipped source deploys and uses its exact PoB lifetime in the single encounter.', projectId)], audit.gap);
 }
@@ -621,12 +599,12 @@ function activeMechanicProfile(projectId, levelData, skill, build) {
     [behavior('support-catalog.test.mjs', 'Scorching Ray inflicts native fire damage over time without a hit or ignite',
       'A live cast applies native fire damage without producing a hit or ignite.', projectId)]);
   }
-  if (['pob-leap-slam', 'pob-leap-slam-alt-x'].includes(projectId)
+  if (projectId === 'pob-lacerate'
       && Number.isFinite(levelData.sourceLevelRows[0].sourceFields.baseMultiplier)) {
     return build('active-mechanic', 'weapon damage multiplier', [evidence('baseMultiplier',
       levelData.source + '#sourceLevelRows[].sourceFields', 'src/core/systems.mjs#nativeSkillDamage', 'weapon hit multiplier')],
     [behavior('pob-active-runtime.test.mjs', 'source weapon damage effectiveness scales attack skills without flat source hit rows',
-      'Compares the source weapon multiplier at gem levels 1 and 20, then advances the equipped Leap Slam instance through the automatic encounter loop.', projectId)]);
+      'Compares the source weapon multiplier at gem levels 1 and 20, then advances the equipped Lacerate instance through the automatic encounter loop.', projectId)]);
   }
   return null;
 }
@@ -671,12 +649,15 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
 }
 
 function phaseStatus(row) {
-  const normalizedName = row.name.toLowerCase().replace(/\s*vaal\s+/g, ' ').trim();
-  if (userDeferredNames.has(normalizedName)) return {phaseStatus: 'user-deferred', reason: '用户决定暂缓', nextPhase: '后续技能石阶段'};
-  if (/transfigured|alternate quality|awakened|anomalous|divergent|phantasmal/i.test(row.name + ' ' + row.tags.join(' '))) {
-    return {phaseStatus: 'deferred', reason: '替代、觉醒或替代品质效果', nextPhase: '替代技能石阶段'};
-  }
-  return {phaseStatus: 'in-scope', reason: null, nextPhase: null};
+  const scope = classifyGemScope({
+    effectId: row.effect, name: row.name, tags: row.tags ?? [],
+    skillTypes: row.skillTypes ?? [], variantTypes: row.variantTypes ?? [],
+  });
+  const nextPhase = scope.completionStatus === 'in-scope' ? null
+    : scope.completionStatus === 'discarded' ? '已抛弃，不再接入'
+    : scope.completionReason === 'transfigured-deferred' ? '异形技能石阶段'
+    : '后续技能石阶段';
+  return {...scope, nextPhase};
 }
 
 function colorFromRequirements(requirements) {
