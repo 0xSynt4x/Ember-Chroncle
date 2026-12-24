@@ -120,10 +120,10 @@ const POB_PERSISTENT_RUNTIME_STATUS_BASE = Object.freeze([
   },
   {
     "id": "pob-smoke-mine",
-    "status": "implemented",
+    "status": "discarded",
     "classification": "active_reserve_mine_hybrid",
-    "reason": "烟雾地雷按 PoB 等级与品质计算引爆移速，烟雾对当前敌人施加致盲。移动速度参与下一场遭遇的接敌时间计算。",
-    "runtime": {"projectSkillId":"pob-smoke-mine","levelDataId":"pob-smoke-mine","runtimeTrigger":"persistent-toggle","implementedMechanisms":["装备实例保留固定魔力","部署后自动引爆，按 PoB 等级与有效品质赋予限时移动速度","烟雾使当前敌人致盲，闪现共用冷却"],"evidence":[{"relativePath":"src/skills/pob-persistent-effect-rules.mjs","lineStart":116,"lineEnd":122,"fields":"base_movement_velocity_+%, base_mine_duration, base_skill_effect_duration, base_secondary_skill_effect_duration"},{"relativePath":"src/core/engine.mjs","lineStart":635,"lineEnd":673,"fields":"detonation, temporary movement speed and smoke blind"},{"relativePath":"src/core/engine.mjs","lineStart":1158,"lineEnd":1161,"fields":"movementSpeed and packLead"},{"relativePath":"tests/active-deployment-runtime.test.mjs","lineStart":34,"lineEnd":95,"fields":"cost, cooldown, duration, blind, quality, save restoration and expiry"}]}
+    "reason": "Smoke Mine 带 Movement 标签，2026-12-25 决定位移类技能石全部抛弃，不再接入。",
+    "runtime": null
   },
   {
     "id": "pob-purity-of-fire",

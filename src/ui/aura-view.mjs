@@ -30,7 +30,6 @@ function effectsText(source, status, definition) {
   }
   if (definition.id === 'pob-petrified-blood') return '防止半血以下 ' + num(source.stats.preventedBelowHalf * 100) + '% 的击中生命损失，其中 ' + num(source.stats.delayedLifeLossPct * 100) + '% 在 4 秒内扣除';
   if (definition.id === 'pob-arctic-armour') return '静止时物理击中减伤 ' + num(-source.stats.arcticPhysicalHitTaken * 100) + '% · 火焰击中减伤 ' + num(-source.stats.arcticFireHitTaken * 100) + '%';
-  if (definition.id === 'pob-smoke-mine') return '引爆后短暂加速并致盲当前敌人';
   return Object.entries(source.stats).map(([key,value]) =>
     (STAT_NAMES[key]||key)+' '+(value>=0?'+':'')+(RATIO_STATS.includes(key)?num(value*100)+'%':num(value)))
     .join(' · ') || '当前等级没有已接入的数值效果';

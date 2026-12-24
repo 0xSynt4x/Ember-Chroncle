@@ -152,7 +152,7 @@ for(const [index,[id,adapter]] of Object.entries(POB_ACTIVE_ADAPTERS).entries())
 }
 
 test('source weapon damage effectiveness scales attack skills without flat source hit rows',()=>{
-  for(const [id,seed] of [['pob-leap-slam',912],['pob-leap-slam-alt-x',913]]) {
+  for(const [id,seed] of [['pob-lacerate',912]]) {
   const state=createGame('scion',seed);
   state.level=100;
   equipGemAttributes(state);

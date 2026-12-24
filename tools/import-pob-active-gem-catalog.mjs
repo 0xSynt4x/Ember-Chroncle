@@ -5,6 +5,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { POB_ACTIVE_GEMS as previousCatalog } from '../src/data/pob-active-gem-catalog.mjs';
+import { classifyGemScope, COMPLETION_STATUSES, USER_DEFERRED_EFFECTS } from '../src/skills/gem-scope.mjs';
 
 const projectRoot = new URL('../', import.meta.url);
 const sourceDataDirectory = new URL('PathOfBuilding-dev/src/Data/', projectRoot);
@@ -78,12 +79,6 @@ for (const gem of previousCatalog) {
   assert.ok(!previousIdByEffect.has(gem.effectId), `Multiple project IDs map to ${gem.effectId}`);
   previousIdByEffect.set(gem.effectId, gem.id);
 }
-const userDeferredByEffect = new Map([
-  ['WarBanner', 'user-requested-deferment'],
-  ['DreadBanner', 'user-requested-deferment'],
-  ['DefianceBanner', 'user-requested-deferment'],
-  ['TemporalRift', 'user-requested-deferment'],
-]);
 const persistentTags = new Set(['herald', 'stance', 'banner']);
 const activeRows = [];
 const allRows = [];
@@ -121,34 +116,26 @@ for (const match of gemsSource.matchAll(/^\t\[("[^\n]+")\] = \{\n([\s\S]*?)^\t\}
   const variantId = block.match(/^\t\tvariantId\s*=\s*"([^"]+)"/m)?.[1] ?? null;
   const vaalGem = /^\t\tvaalGem\s*=\s*true\s*,?$/m.test(block);
   const isVaal = vaalGem || tags.includes('vaal');
-  // Alternate effect IDs stay in this phase as separately traceable source rows.
-  // Only explicit awakened rows are deferred by the current coverage matrix.
-  const isTransfigured = tags.includes('transfigured') || /\bTransfigured\b/i.test(name);
   const isAwakened = tags.includes('awakened') || /\bAwakened\b/i.test(name);
   const isAlternateQuality = tags.some(tag => ['alternate_quality', 'alternateQuality', 'alternate-quality'].includes(tag))
     || /\b(?:Anomalous|Divergent|Phantasmal)\b/i.test(name)
     || hasBooleanSourceField(block, ['alternateQuality', 'isAlternateQuality', 'alternate_quality']);
-  const hasAlternativeMarker = false;
   const hasDistinctVariantId = variantId !== null && normalizeVariantId(variantId) !== normalizeVariantId(effectId);
-  const isOtherAlternative = hasAlternativeMarker || (hasDistinctVariantId && !isVaal);
-  const variantTypes = [
-    ...(isVaal ? ['vaal'] : []),
-    ...(isTransfigured ? ['transfigured'] : []),
-    ...(isAlternateQuality ? ['alternate-quality'] : []),
-    ...(isAwakened ? ['awakened'] : []),
-    ...(isOtherAlternative ? ['other-alternative'] : []),
-  ];
-  if (variantTypes.length === 0) variantTypes.push('base');
-
-  const deferredVariantTypes = variantTypes.filter(type =>
-    ['transfigured', 'alternate-quality', 'awakened', 'other-alternative'].includes(type));
-  const phaseStatus = userDeferredByEffect.has(effectId)
-    ? 'user-deferred'
-    : deferredVariantTypes.length > 0
-      ? 'deferred'
-      : 'in-scope';
-  const phaseReason = userDeferredByEffect.get(effectId)
-    ?? (deferredVariantTypes.length > 0 ? deferredVariantTypes.join(',') : 'current-phase');
+  const isOtherAlternative = hasDistinctVariantId && !isVaal
+    && !/Alt[XY]$/.test(effectId);
+  // Scope truth lives in src/skills/gem-scope.mjs: transfigured gems are
+  // marked only by the AltX/AltY effect-id suffix, movement gems are
+  // discarded, and completion scope is separate from availability.
+  const scope = classifyGemScope({
+    effectId, name, tags, skillTypes: skillDefinition.skillTypes,
+    variantTypes: [
+      ...(isVaal ? ['vaal'] : []),
+      ...(isAwakened ? ['awakened'] : []),
+      ...(isAlternateQuality ? ['alternate-quality'] : []),
+      ...(isOtherAlternative ? ['other-alternative'] : []),
+    ],
+  });
+  const {variantTypes, phaseStatus, phaseReason, completionStatus, completionReason, completionEligible} = scope;
   const requirements = {
     strength: captureNumber(block, 'reqStr', metadataId),
     dexterity: captureNumber(block, 'reqDex', metadataId),
@@ -166,7 +153,9 @@ for (const match of gemsSource.matchAll(/^\t\[("[^\n]+")\] = \{\n([\s\S]*?)^\t\}
     variantTypes,
     phaseStatus,
     phaseReason,
-    completionEligible: phaseStatus === 'in-scope',
+    completionStatus,
+    completionReason,
+    completionEligible,
     skillTypes: skillDefinition.skillTypes,
     source: skillDefinition.source,
     category,
@@ -208,6 +197,9 @@ const dualMarkedRows = count(row => row.roles.includes('active') && row.roles.in
 const phaseStatusCounts = Object.fromEntries(['in-scope', 'deferred', 'user-deferred'].map(status => [
   status, count(row => row.phaseStatus === status),
 ]));
+const completionStatusCounts = Object.fromEntries(COMPLETION_STATUSES.map(status => [
+  status, count(row => row.completionStatus === status),
+]));
 const variantCounts = Object.fromEntries(['vaal', 'transfigured', 'alternate-quality', 'awakened', 'other-alternative'].map(type => [
   type, count(row => row.variantTypes.includes(type)),
 ]));
@@ -220,12 +212,13 @@ assert.equal(activePersistentCandidates, 559, 'PoB active/persistent candidate c
 assert.equal(supportCandidates, 263, 'PoB support candidate coverage changed');
 assert.equal(dualMarkedRows, 19, 'PoB active/support double-tag coverage changed');
 assert.deepEqual(categoryCounts, { active: 516, persistent: 43, support: 0, 'support-hybrid': 19 }, 'PoB grant-active category coverage changed');
-assert.deepEqual(phaseStatusCounts, { 'in-scope': 780, deferred: 38, 'user-deferred': 4 }, 'Phase status totals changed');
-assert.deepEqual(variantCounts, { vaal: 54, transfigured: 0, 'alternate-quality': 0, awakened: 38, 'other-alternative': 0 }, 'PoB variant classification changed');
+assert.deepEqual(phaseStatusCounts, { 'in-scope': 736, deferred: 82, 'user-deferred': 4 }, 'Phase status totals changed');
+assert.deepEqual(completionStatusCounts, { 'in-scope': 505, deferred: 281, 'user-deferred': 4, discarded: 32 }, 'Completion scope totals changed');
+assert.deepEqual(variantCounts, { vaal: 54, transfigured: 213, 'alternate-quality': 0, awakened: 38, 'other-alternative': 0 }, 'PoB variant classification changed');
 assert.equal(new Set(allRows.map(row => row.effectId)).size, allRows.length, 'Duplicate PoB effect IDs');
 assert.equal(new Set(allRows.map(row => row.metadataId)).size, allRows.length, 'Duplicate PoB metadata IDs');
 assert.equal(new Set(allRows.map(row => row.id)).size, allRows.length, 'Duplicate project IDs');
-for (const effectId of userDeferredByEffect.keys()) {
+for (const effectId of USER_DEFERRED_EFFECTS.keys()) {
   const row = allRows.find(candidate => candidate.effectId === effectId);
   assert.ok(row, `Missing user-deferred PoB gem ${effectId}`);
   assert.equal(row.phaseStatus, 'user-deferred', `${effectId} must be user-deferred`);
@@ -238,7 +231,8 @@ const catalogCounts = {
   supportCandidates,
   dualMarkedRows,
   phaseStatusCounts,
-  completionDenominator: phaseStatusCounts['in-scope'],
+  completionStatusCounts,
+  completionDenominator: completionStatusCounts['in-scope'],
   variantCounts,
 };
 const generatedCatalog = [
@@ -269,6 +263,8 @@ const baselineRows = allRows.map(row => {
     variantTypes: row.variantTypes,
     phaseStatus: row.phaseStatus,
     phaseReason: row.phaseReason,
+    completionStatus: row.completionStatus,
+    completionReason: row.completionReason,
     completionEligible: row.completionEligible,
     vaal: Boolean(row.vaalGem),
     category: row.category,
@@ -297,6 +293,8 @@ const definitionRows = allRows.map(row => {
     variantTypes: row.variantTypes,
     phaseStatus: row.phaseStatus,
     phaseReason: row.phaseReason,
+    completionStatus: row.completionStatus,
+    completionReason: row.completionReason,
     completionEligible: row.completionEligible,
     definitionCategory: row.category,
     sourceColor,
@@ -331,7 +329,8 @@ const definitionCounts = {
     category, definitionRows.filter(row => row.definitionCategory === category).length,
   ])),
   phaseStatusCounts,
-  completionDenominator: phaseStatusCounts['in-scope'],
+  completionStatusCounts,
+  completionDenominator: completionStatusCounts['in-scope'],
   attributeColorCounts: {
     red: definitionRows.filter(row => row.attributeColors.includes('red')).length,
     green: definitionRows.filter(row => row.attributeColors.includes('green')).length,
@@ -370,10 +369,11 @@ const baselineCounts = {
   alternateQualityRows: variantCounts['alternate-quality'],
   awakenedRows: variantCounts.awakened,
   otherAlternativeRows: variantCounts['other-alternative'],
-  inScopeRows: phaseStatusCounts['in-scope'],
-  deferredRows: phaseStatusCounts.deferred,
-  userDeferredRows: phaseStatusCounts['user-deferred'],
-  currentPhaseCompletionDenominator: phaseStatusCounts['in-scope'],
+  inScopeRows: completionStatusCounts['in-scope'],
+  deferredRows: completionStatusCounts.deferred,
+  userDeferredRows: completionStatusCounts['user-deferred'],
+  discardedRows: completionStatusCounts.discarded,
+  currentPhaseCompletionDenominator: completionStatusCounts['in-scope'],
 };
 const generatedBaseline = JSON.stringify({
   schemaVersion: 2,
@@ -381,6 +381,7 @@ const generatedBaseline = JSON.stringify({
   sourceCommit: null,
   counts: baselineCounts,
   phaseStatusCounts,
+  completionStatusCounts,
   variantCounts,
   rows: baselineRows,
   sourceFilesSha256: baselineSourceFileSha256,

@@ -76,22 +76,11 @@ test('deployment kinds come from PoB skill types and distinguish direct from com
   assert.equal(pobGemDeploymentProfile('pob-support-invention'), null);
 });
 
-test('level profile exposes mine duration, cooldown, and source detonation data', () => {
+test('discarded movement gems are phase-deferred in deployment profiles', () => {
   const smokeMine = pobGemDeploymentProfile('pob-smoke-mine', {level: 1});
-
-  assert.ok(smokeMine.deploymentEvidence.some(evidence =>
-    evidence.kind === 'mine' && evidence.relationship === 'direct' && evidence.sourceType === 'RemoteMined'));
-  assert.equal(smokeMine.duration.status, 'present');
-  assert.ok(smokeMine.duration.sourceStats.some(entry =>
-    entry.stat === 'base_skill_effect_duration'
-      && entry.value === 4000
-      && entry.unit === 'milliseconds'
-      && entry.seconds === 4));
-  assert.equal(smokeMine.cooldown.status, 'present');
-  assert.equal(smokeMine.cooldown.value, 5);
-  assert.equal(smokeMine.detonation.status, 'sourceMissing');
-  assert.ok(smokeMine.detonation.sourceStats.some(entry =>
-    entry.stat === 'mine_detonates_instantly' && entry.status === 'sourceMissing'));
+  assert.equal(smokeMine.phaseStatus, 'deferred');
+  assert.equal(smokeMine.phaseReason, 'movement-discarded');
+  assert.equal(smokeMine.runtimeProfileStatus.status, 'phaseDeferred');
 });
 
 test('totem and summon capacity values retain their exact PoB stat keys and level values', () => {
@@ -142,11 +131,9 @@ test('sentinel minion source type is registered as a summon deployment', () => {
 });
 
 test('absent duration and trigger data report sourceMissing explicitly', () => {
-  const leapSlam = pobGemDeploymentProfile('pob-leap-slam');
-  assert.equal(leapSlam.duration.status, 'sourceMissing');
-  assert.equal(leapSlam.trigger.status, 'sourceMissing');
-  assert.equal(leapSlam.detonation.status, 'sourceMissing');
-  assert.ok(leapSlam.duration.reason);
-  assert.ok(leapSlam.trigger.reason);
-  assert.ok(leapSlam.detonation.reason);
+  const iceNova = pobGemDeploymentProfile('pob-ice-nova');
+  assert.equal(iceNova.duration.status, 'sourceMissing');
+  assert.equal(iceNova.detonation.status, 'sourceMissing');
+  assert.ok(iceNova.duration.reason);
+  assert.ok(iceNova.detonation.reason);
 });

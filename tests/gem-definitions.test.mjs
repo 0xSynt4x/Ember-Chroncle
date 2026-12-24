@@ -61,11 +61,17 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     'support-hybrid': 19,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts, {
-    'in-scope': 780,
-    deferred: 38,
+    'in-scope': 736,
+    deferred: 82,
     'user-deferred': 4,
   });
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 780);
+  assert.deepEqual(POB_GEM_DEFINITION_COUNTS.completionStatusCounts, {
+    'in-scope': 505,
+    deferred: 281,
+    'user-deferred': 4,
+    discarded: 32,
+  });
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 505);
 
   const hybrids = POB_GEM_DEFINITIONS.filter(row => row.roles.includes('active') && row.roles.includes('support'));
   assert.equal(hybrids.length, 19);
@@ -82,10 +88,10 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     assert.equal(row.phaseReason, 'user-requested-deferment');
     assert.equal(row.completionEligible, false);
   }
-  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.roles.includes('support') && !definition.variantTypes.includes('awakened'))) {
+  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.roles.includes('support') && !definition.variantTypes.includes('awakened') && !definition.tags.includes('link'))) {
     assert.equal(row.phaseStatus, 'in-scope', `${row.effectId} base support scope`);
   }
-  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.variantTypes.includes('vaal'))) {
+  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.variantTypes.includes('vaal') && definition.completionStatus !== 'discarded')) {
     assert.equal(row.phaseStatus, 'in-scope', `${row.effectId} Vaal scope`);
   }
 });

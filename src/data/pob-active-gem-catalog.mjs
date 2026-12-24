@@ -19,17 +19,23 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 780,
-    "deferred": 38,
+    "in-scope": 736,
+    "deferred": 82,
     "user-deferred": 4
   },
-  "completionDenominator": 780,
+  "completionDenominator": 505,
   "variantCounts": {
     "vaal": 54,
-    "transfigured": 0,
+    "transfigured": 213,
     "alternate-quality": 0,
     "awakened": 38,
     "other-alternative": 0
+  },
+  "completionStatusCounts": {
+    "in-scope": 505,
+    "deferred": 281,
+    "user-deferred": 4,
+    "discarded": 32
   }
 };
 
@@ -56,6 +62,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Projectile",
@@ -104,6 +112,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Projectile",
@@ -153,6 +163,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -195,11 +207,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -241,11 +255,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -292,6 +308,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -339,9 +357,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -393,11 +413,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -451,9 +473,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Movement",
       "Area",
@@ -506,11 +530,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Area",
       "Damage",
@@ -565,6 +591,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -608,11 +636,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -658,6 +688,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -700,11 +732,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -750,6 +784,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -797,11 +833,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -849,6 +887,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -901,6 +941,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -944,11 +986,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -996,9 +1040,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RequiresShield",
@@ -1038,6 +1084,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -1077,6 +1125,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1127,11 +1177,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -1180,11 +1232,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -1239,6 +1293,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1297,6 +1353,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1340,11 +1398,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -1384,11 +1444,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -1438,6 +1500,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1496,11 +1560,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -1553,6 +1619,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -1595,6 +1663,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -1638,6 +1708,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1685,11 +1757,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "DualWieldOnly",
@@ -1740,9 +1814,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -1787,6 +1863,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -1832,11 +1910,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -1889,6 +1969,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -1931,11 +2013,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -1977,11 +2061,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -2027,6 +2113,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2071,6 +2159,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2113,11 +2203,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -2159,11 +2251,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -2209,6 +2303,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2256,6 +2352,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -2299,11 +2397,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -2352,6 +2452,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2397,11 +2499,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -2449,6 +2553,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2496,6 +2602,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2534,11 +2642,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -2576,11 +2686,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -2626,6 +2738,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -2675,11 +2789,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -2728,6 +2844,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2769,6 +2887,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2811,11 +2931,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -2863,6 +2985,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2915,6 +3039,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -2959,11 +3085,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -3003,9 +3131,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "portal-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "portal-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Trappable",
@@ -3043,6 +3173,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3084,9 +3216,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -3140,11 +3274,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -3200,9 +3336,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -3259,6 +3397,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3301,11 +3441,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -3347,11 +3489,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -3398,6 +3542,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3446,6 +3592,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3486,11 +3634,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -3533,6 +3683,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3572,11 +3724,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -3623,6 +3777,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -3676,11 +3832,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -3735,6 +3893,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -3780,11 +3940,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -3835,6 +3997,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -3886,6 +4050,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3929,6 +4095,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -3969,6 +4137,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4014,6 +4184,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4056,11 +4228,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -4107,6 +4281,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -4153,11 +4329,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Duration",
@@ -4205,9 +4383,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -4252,6 +4432,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -4305,6 +4487,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4355,6 +4539,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4403,6 +4589,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4449,6 +4637,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4499,6 +4689,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4548,6 +4740,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4592,6 +4786,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4639,6 +4835,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4689,9 +4887,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -4742,6 +4942,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4787,6 +4989,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4828,11 +5032,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -4874,11 +5080,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -4925,6 +5133,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -4970,6 +5180,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5016,11 +5228,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -5064,6 +5278,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5120,11 +5336,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Minion",
@@ -5183,6 +5401,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5229,11 +5449,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -5279,11 +5501,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -5334,6 +5558,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5385,6 +5611,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -5427,11 +5655,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -5473,11 +5703,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -5525,6 +5757,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5580,11 +5814,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -5645,6 +5881,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5706,6 +5944,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -5755,6 +5995,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "RequiresStaff",
@@ -5805,6 +6047,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -5854,6 +6098,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -5903,6 +6149,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -5945,11 +6193,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -5996,6 +6246,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -6047,6 +6299,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -6094,11 +6348,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -6148,6 +6404,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -6194,11 +6452,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -6247,6 +6507,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6295,6 +6557,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6344,6 +6608,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6391,6 +6657,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6438,6 +6706,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6486,6 +6756,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6535,6 +6807,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6583,6 +6857,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6633,6 +6909,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6682,6 +6960,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6731,6 +7011,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6780,6 +7062,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -6828,6 +7112,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -6874,11 +7160,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -6930,6 +7218,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -6982,6 +7272,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7030,6 +7322,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7077,6 +7371,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7118,6 +7414,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7159,11 +7457,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7207,6 +7507,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7255,6 +7557,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7300,11 +7604,13 @@ export const POB_ACTIVE_GEMS = [
       "persistent"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7349,11 +7655,13 @@ export const POB_ACTIVE_GEMS = [
       "persistent"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7397,6 +7705,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7436,6 +7746,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7473,11 +7785,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -7519,6 +7833,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7560,11 +7876,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -7607,6 +7925,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7647,6 +7967,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7684,6 +8006,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7725,11 +8049,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7771,11 +8097,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7821,6 +8149,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -7868,11 +8198,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -7923,6 +8255,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -7970,11 +8304,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -8023,6 +8359,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8061,11 +8399,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -8104,11 +8444,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -8153,6 +8495,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8199,6 +8543,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8248,6 +8594,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8292,6 +8640,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8336,11 +8686,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -8388,6 +8740,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8440,6 +8794,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8492,6 +8848,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8544,6 +8902,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8585,11 +8945,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -8632,6 +8994,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8670,11 +9034,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -8712,11 +9078,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -8757,9 +9125,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -8811,11 +9181,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -8873,6 +9245,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -8930,6 +9304,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -8971,11 +9347,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "DamageOverTime",
@@ -9021,6 +9399,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -9062,11 +9442,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -9112,6 +9494,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -9162,6 +9546,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -9200,11 +9586,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -9248,6 +9636,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -9295,9 +9685,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -9339,6 +9731,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -9374,11 +9768,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -9418,6 +9814,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -9453,11 +9851,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -9492,11 +9892,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -9534,6 +9936,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -9581,11 +9985,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -9633,11 +10039,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -9690,6 +10098,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -9746,6 +10156,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -9785,11 +10197,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Duration",
@@ -9843,11 +10257,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Duration",
@@ -9892,6 +10308,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -9942,6 +10360,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -9993,6 +10413,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10043,6 +10465,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10094,6 +10518,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10144,6 +10570,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10194,6 +10622,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10237,11 +10667,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10290,6 +10722,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10337,6 +10771,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10375,11 +10811,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10417,11 +10855,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10464,6 +10904,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10507,6 +10949,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -10551,11 +10995,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -10604,6 +11050,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10647,11 +11095,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10696,11 +11146,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10744,6 +11196,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10786,11 +11240,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -10836,6 +11292,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10878,11 +11336,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -10928,6 +11388,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -10974,6 +11436,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11016,6 +11480,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11058,6 +11524,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11101,6 +11569,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11143,11 +11613,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -11195,6 +11667,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -11252,11 +11726,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -11306,6 +11782,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11351,6 +11829,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11397,11 +11877,13 @@ export const POB_ACTIVE_GEMS = [
       "persistent"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -11446,6 +11928,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -11489,11 +11973,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -11543,6 +12029,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11593,6 +12081,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11642,6 +12132,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11692,6 +12184,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11741,6 +12235,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11788,6 +12284,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11834,6 +12332,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -11872,11 +12372,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -11913,11 +12415,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -11957,6 +12461,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12001,11 +12507,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -12053,9 +12561,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12107,11 +12617,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12164,11 +12676,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12223,9 +12737,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12277,11 +12793,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12334,11 +12852,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "ProjectileSpeed",
       "Attack",
@@ -12395,6 +12915,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12438,6 +12960,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12491,6 +13015,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12543,6 +13069,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12598,11 +13126,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -12660,6 +13190,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -12718,6 +13250,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -12761,6 +13295,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -12801,6 +13337,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -12843,11 +13381,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Chaos",
@@ -12889,11 +13429,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Chaos",
@@ -12940,6 +13482,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -12982,11 +13526,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Cold",
@@ -13028,11 +13574,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Cold",
@@ -13078,6 +13626,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -13120,11 +13670,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Fire",
@@ -13166,11 +13718,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Fire",
@@ -13216,6 +13770,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -13258,11 +13814,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Lightning",
@@ -13309,6 +13867,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -13361,11 +13921,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -13420,6 +13982,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -13462,6 +14026,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Area",
@@ -13503,9 +14069,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -13548,11 +14116,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -13592,6 +14162,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -13649,6 +14221,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -13704,11 +14278,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -13767,6 +14343,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -13821,6 +14399,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -13885,11 +14465,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -13951,6 +14533,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -13988,11 +14572,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -14034,6 +14620,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -14083,11 +14671,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -14142,6 +14732,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -14188,11 +14780,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -14237,11 +14831,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -14291,6 +14887,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14334,11 +14932,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -14380,11 +14980,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -14431,6 +15033,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14475,6 +15079,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14516,11 +15122,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -14567,6 +15175,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14614,6 +15224,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14658,11 +15270,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -14705,11 +15319,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -14756,6 +15372,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -14800,11 +15418,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -14848,11 +15468,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -14901,6 +15523,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -14945,11 +15569,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -14996,6 +15622,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -15039,11 +15667,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Mineable",
@@ -15086,11 +15716,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Mineable",
@@ -15138,6 +15770,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -15188,11 +15822,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -15245,6 +15881,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15289,11 +15927,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -15337,11 +15977,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -15390,6 +16032,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15432,6 +16076,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15472,11 +16118,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Chaos",
@@ -15516,11 +16164,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Chaos",
@@ -15564,6 +16214,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15610,11 +16262,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -15660,11 +16314,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -15713,6 +16369,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -15760,11 +16418,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -15811,11 +16471,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -15865,6 +16527,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15911,6 +16575,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -15957,11 +16623,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -16012,6 +16680,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16056,11 +16726,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -16106,6 +16778,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16144,11 +16818,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Totemable",
@@ -16192,6 +16868,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16240,11 +16918,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -16292,11 +16972,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -16345,9 +17027,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Movement",
       "Spell",
@@ -16390,11 +17074,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Movement",
       "Spell",
@@ -16441,6 +17127,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -16493,11 +17181,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -16554,6 +17244,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16605,6 +17297,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16644,11 +17338,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -16686,11 +17382,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -16732,6 +17430,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16775,11 +17475,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -16825,6 +17527,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16865,11 +17569,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -16914,6 +17620,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -16954,11 +17662,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -16997,11 +17707,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -17045,6 +17757,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -17084,11 +17798,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -17132,6 +17848,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -17190,6 +17908,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -17238,9 +17958,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Melee",
       "Attack",
@@ -17297,11 +18019,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Melee",
       "Attack",
@@ -17363,6 +18087,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Melee",
@@ -17418,11 +18144,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Melee",
       "Attack",
@@ -17478,6 +18206,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -17522,11 +18252,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -17578,6 +18310,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -17631,11 +18365,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -17686,11 +18422,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -17743,6 +18481,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -17781,11 +18521,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Mineable",
@@ -17832,6 +18574,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -17876,6 +18620,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -17921,11 +18667,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -17976,6 +18724,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18021,11 +18771,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -18075,6 +18827,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "user-deferred",
     "phaseReason": "user-requested-deferment",
+    "completionStatus": "user-deferred",
+    "completionReason": "user-requested-deferment",
     "completionEligible": false,
     "skillTypes": [
       "Buff",
@@ -18124,6 +18878,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "user-deferred",
     "phaseReason": "user-requested-deferment",
+    "completionStatus": "user-deferred",
+    "completionReason": "user-requested-deferment",
     "completionEligible": false,
     "skillTypes": [
       "Buff",
@@ -18170,6 +18926,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -18218,11 +18976,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -18276,6 +19036,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18319,11 +19081,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -18366,11 +19130,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -18414,6 +19180,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18453,6 +19221,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18497,11 +19267,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -18549,6 +19321,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18593,11 +19367,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Projectile",
@@ -18639,11 +19415,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -18695,6 +19473,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18740,11 +19520,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -18793,6 +19575,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18839,11 +19623,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -18892,6 +19678,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18940,6 +19728,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -18979,11 +19769,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -19022,11 +19814,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -19068,6 +19862,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19114,6 +19910,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19153,9 +19951,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -19195,6 +19995,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -19239,11 +20041,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -19291,6 +20095,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19331,6 +20137,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19371,6 +20179,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -19417,11 +20227,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -19468,11 +20280,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -19520,9 +20334,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -19565,11 +20381,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Damage",
@@ -19607,11 +20425,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -19660,6 +20480,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -19703,9 +20525,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -19753,11 +20577,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -19806,6 +20632,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19855,6 +20683,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19902,6 +20732,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -19950,6 +20782,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -19997,6 +20831,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -20039,11 +20875,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Physical",
@@ -20085,11 +20923,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Physical",
@@ -20136,9 +20976,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Travel",
       "Buff",
@@ -20183,6 +21025,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -20227,6 +21071,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -20264,6 +21110,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -20314,6 +21162,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -20368,6 +21218,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20415,6 +21267,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20461,6 +21315,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20506,11 +21362,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -20559,6 +21417,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20610,6 +21470,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20658,11 +21520,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -20710,11 +21574,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -20765,6 +21631,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -20810,6 +21678,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -20855,11 +21725,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -20901,6 +21773,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -20943,11 +21817,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Projectile",
@@ -20994,6 +21870,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21036,11 +21914,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -21082,11 +21962,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -21131,6 +22013,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21170,6 +22054,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21209,6 +22095,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Area",
@@ -21248,6 +22136,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -21286,6 +22176,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -21327,6 +22219,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21372,11 +22266,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -21421,11 +22317,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -21473,6 +22371,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21523,6 +22423,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -21572,11 +22474,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -21625,11 +22529,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -21680,6 +22586,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -21720,6 +22628,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21769,6 +22679,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21814,11 +22726,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -21863,6 +22777,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -21904,11 +22820,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -21948,11 +22866,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Area",
@@ -21998,6 +22918,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22046,6 +22968,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -22093,11 +23017,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -22150,6 +23076,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22195,6 +23123,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22247,6 +23177,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -22281,6 +23213,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22324,11 +23258,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -22371,11 +23307,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -22424,6 +23362,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Damage",
@@ -22473,6 +23413,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22515,11 +23457,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -22564,6 +23508,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22607,6 +23553,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22651,11 +23599,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -22700,6 +23650,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22743,6 +23695,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "user-deferred",
     "phaseReason": "user-requested-deferment",
+    "completionStatus": "user-deferred",
+    "completionReason": "user-requested-deferment",
     "completionEligible": false,
     "skillTypes": [
       "Buff",
@@ -22791,6 +23745,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -22839,6 +23795,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -22882,11 +23840,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Melee",
@@ -22931,6 +23891,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -22979,11 +23941,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -23038,6 +24002,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Buff",
@@ -23080,6 +24046,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -23129,11 +24097,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Minion",
@@ -23184,6 +24154,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -23228,11 +24200,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -23279,9 +24253,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -23322,6 +24298,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -23368,6 +24346,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -23412,11 +24392,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Damage",
@@ -23459,11 +24441,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Damage",
@@ -23514,6 +24498,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -23563,11 +24549,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -23616,11 +24604,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -23673,6 +24663,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -23709,11 +24701,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RequiresShield",
@@ -23752,6 +24746,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Triggerable",
@@ -23790,11 +24786,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Triggerable",
       "Mineable",
@@ -23833,11 +24831,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Physical",
       "Minion",
@@ -23878,6 +24878,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -23928,11 +24930,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -23980,11 +24984,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "MeleeSingleTarget",
@@ -24035,6 +25041,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -24084,11 +25092,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -24137,6 +25147,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -24179,11 +25191,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -24225,11 +25239,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -24276,6 +25292,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -24321,11 +25339,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "RangedAttack",
@@ -24372,6 +25392,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "user-deferred",
     "phaseReason": "user-requested-deferment",
+    "completionStatus": "user-deferred",
+    "completionReason": "user-requested-deferment",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -24411,6 +25433,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -24457,11 +25481,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -24510,6 +25536,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -24552,9 +25580,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24590,9 +25620,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24628,9 +25660,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24665,9 +25699,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24703,9 +25739,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24742,9 +25780,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "link-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "link-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -24781,6 +25821,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -24821,11 +25863,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -24872,6 +25916,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -24913,11 +25959,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -24963,6 +26011,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25015,6 +26065,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25067,11 +26119,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -25126,6 +26180,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25185,6 +26241,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25230,11 +26288,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Cooldown",
@@ -25283,6 +26343,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25339,6 +26401,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25396,6 +26460,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25459,6 +26525,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25512,6 +26580,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Melee",
@@ -25574,6 +26644,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25626,6 +26698,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25675,6 +26749,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Duration",
@@ -25720,6 +26796,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25774,6 +26852,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25821,6 +26901,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25865,6 +26947,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -25916,6 +27000,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -25965,6 +27051,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -26017,6 +27105,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -26052,6 +27142,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26101,6 +27193,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26155,6 +27249,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26196,11 +27292,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",
@@ -26250,6 +27348,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Duration",
@@ -26303,6 +27403,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26351,6 +27453,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26395,11 +27499,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Triggerable",
@@ -26448,6 +27554,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26494,11 +27602,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Slam",
@@ -26549,6 +27659,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Attack",
@@ -26594,6 +27706,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "CreatesMinion",
@@ -26646,6 +27760,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Area",
@@ -26683,11 +27799,13 @@ export const POB_ACTIVE_GEMS = [
       "active"
     ],
     "variantTypes": [
-      "base"
+      "transfigured"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Area",
       "Attack",
@@ -26724,9 +27842,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Movement",
@@ -26770,6 +27890,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -26803,6 +27925,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -26842,6 +27966,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [
       "Spell",
@@ -26883,6 +28009,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -26927,6 +28055,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -26967,6 +28097,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -27006,6 +28138,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27044,6 +28178,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27084,6 +28220,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -27123,6 +28261,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27162,6 +28302,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27205,6 +28347,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_dex.lua",
@@ -27248,6 +28392,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -27296,6 +28442,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_str.lua",
@@ -27351,6 +28499,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_dex.lua",
@@ -27387,6 +28537,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27429,6 +28581,8 @@ export const POB_ACTIVE_GEMS = [
     ],
     "phaseStatus": "in-scope",
     "phaseReason": "current-phase",
+    "completionStatus": "in-scope",
+    "completionReason": "current-phase",
     "completionEligible": true,
     "skillTypes": [],
     "source": "Skills/sup_int.lua",
@@ -27462,9 +28616,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "pact-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "pact-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Pact",
@@ -27506,9 +28662,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "pact-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "pact-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Pact",
@@ -27546,9 +28704,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "pact-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "pact-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Pact",
@@ -27589,9 +28749,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "pact-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "pact-deferred",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Pact",

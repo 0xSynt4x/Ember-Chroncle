@@ -424,3 +424,9 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 新增 Vaal 火球延迟段存档恢复用例，和 Orb of Storms 计时器的在线续跑、读档一致性及损坏间隔拒绝用例。
 - 增量验证：主动运行时 18/18、主动适配器 5/5、主动部署回归 4/4 通过；主动伤害来源专项 406/406 通过。测试均以 `--test-concurrency=1` 串行执行，未启动全量测试。
 - 技能石覆盖矩阵及 `progress.md` 最终计数尚未刷新。822 条中 780 条当前接入的完整验收仍有大量缺口，技能石续作计划未完成，覆盖守卫未通过。
+
+## 2026-12-25 · 技能石范围精选与 alt 分类修复
+- 发现目录生成器把 213 条异形（Transfigured，effectId 带 AltX/AltY）误标为 base 计入 780 分母；用户拍板：Vaal 先做、异形先不做、位移类（Movement 标签 32 条）全部抛弃、触发/部署/保留辅助整类 deferred、Link/Pact/Portal deferred，后期多敌人预留空间坐标，尸体默认地图常驻当前地图普通怪生命值的虚拟尸体。
+- 新增 `src/skills/gem-scope.mjs` 为唯一分类真相源，拆分 phaseStatus（可用性）与 completionStatus（完成分母）；生成器、矩阵、检查器、目录数据、测试计数全部改到新口径。异形保留可用不进分母，位移运行时入口移除（Leap Slam/Smoke Mine/Blink/Mirror Arrow 等测试与矩阵证据入口已删，Smoke Mine 移出持续效果目录）。
+- 新口径：822 登记，completion in-scope 505、deferred 281、user-deferred 4、discarded 32。矩阵重算：已解决 85/505、未解决 420，守卫 fail closed。分母内 Vaal 53 条已解决 6 条；伤害 registry 371 条（分母内 198）仍未被矩阵消费，为下一步认领项。
+- `work/` 基线不在仓库内，本次从已提交目录数据重建后重算矩阵；vendor PoB v2.67.2 与锁定快照不是同一源，不要混用重生成。引擎内 smokeMineBuff/blinkReadyAt 与位移不耗魔词缀成死代码，待单独清理。

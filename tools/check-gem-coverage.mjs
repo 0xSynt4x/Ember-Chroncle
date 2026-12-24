@@ -14,7 +14,7 @@ const matrixPath = resolve(root, 'work/skill-gem-coverage-matrix.json');
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
 const matrix = JSON.parse(await readFile(matrixPath, 'utf8'));
 const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
-const expectedCounts = {'in-scope': 780, deferred: 38, 'user-deferred': 4};
+const expectedCounts = {'in-scope': 505, deferred: 281, 'user-deferred': 4, discarded: 32};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
@@ -28,12 +28,12 @@ const levelCoverageGaps = matrix.rows.filter(row => !row.levelData.sourceHasLeve
   || row.levelData.sourceLevelCount !== row.levelData.importedLevelCount);
 if (levelCoverageGaps.length) errors.push(levelCoverageGaps.length + ' source/project level-table records are incomplete or mismatched');
 
-const userDeferred = matrix.rows.filter(row => row.phaseStatus === 'user-deferred').map(row => row.name).sort();
+const userDeferred = matrix.rows.filter(row => row.completionStatus === 'user-deferred').map(row => row.name).sort();
 if (JSON.stringify(userDeferred) !== JSON.stringify(['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner'])) {
   errors.push('the four frozen user-deferred rows do not match');
 }
 
-const inScope = matrix.rows.filter(row => row.phaseStatus === 'in-scope');
+const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 const incompleteRows = inScope.flatMap(row => {
   const {runtimeProfile: profile, singleEncounterAdaptation: adaptation} = row;
   const reasons = [...row.unresolved];
@@ -73,5 +73,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 780 current-phase rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 822 source rows, 505 completion-scope rows, no unresolved evidence.');
 }

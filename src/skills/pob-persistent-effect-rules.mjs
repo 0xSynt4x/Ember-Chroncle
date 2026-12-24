@@ -153,14 +153,6 @@ const definitions = [
     durationSeconds('base_skill_effect_duration', 'arcticGroundDuration'),
     durationSeconds('arctic_armour_chill_when_hit_duration', 'arcticChillDuration', constantPath('arctic_armour_chill_when_hit_duration')),
   ], unsupportedMechanics: [unsupportedConstant('ground_ice_art_variation', '冰缓地面的外观变体只影响视觉。')] },
-  { id: 'pob-smoke-mine', name: '烟雾地雷', description: '保留固定魔力。引爆后烟雾使当前敌人致盲，角色短暂提高移动速度。', supportedEffectRules: [], deploymentEffectRules: [
-    {...percent('base_movement_velocity_+%', 'movementSpeed'), qualityPath:'qualityStats["base_movement_velocity_+%"]'},
-    mineDuration,
-    {statId:'base_secondary_skill_effect_duration', sourcePath:constantPath('base_secondary_skill_effect_duration'), unit:'milliseconds', scale:.001, targetStatsField:'buffDuration'},
-    {statId:'base_skill_effect_duration', sourcePath:rowPath('base_skill_effect_duration'), unit:'milliseconds', scale:.001, targetStatsField:'smokeDuration'},
-  ], unsupportedMechanics: [
-    unsupportedConstant('ground_smoke_art_variation', '烟雾地面外观变体没有战斗结算接口。'),
-  ] },
   damagingMine('pob-pyroclast-mine', '火山地雷', 'fire', mineFireExposure, 'fireExposure'),
   damagingMine('pob-pyroclast-mine-alt-x', '破坏之火山地雷', 'fire', mineFireExposure, 'fireExposure'),
   { id: 'pob-blood-and-sand', name: '血与沙', stance:true, description: '血姿态增强近战范围伤害并缩小范围，沙姿态扩大近战范围并降低范围伤害。', supportedEffectRules: [
