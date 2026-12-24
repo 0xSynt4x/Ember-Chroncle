@@ -1,0 +1,116 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {CLASSES,SLOTS,SKILLS} from '../src/core/data.mjs';
+import {createGame,perform,advanceGame,advanceLevel,tacticState,claimOffline,serializeGame,deserializeGame,getStats,generateItem} from '../src/core/engine.mjs';
+import {currentArea,experienceRewards,generateMap,unlockMaps,storeMap} from '../src/core/systems.mjs';
+import {prepareSupportSockets} from './support-fixtures.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+const reload=s=>deserializeGame(serializeGame(s));
+const act=(s,action,route)=>assert.equal(perform(s,'expedition',{action,route}).ok,true);
+function veteran(){
+  const s=createGame('duelist',547);s.highestZone=11;s.bosses[11]=1;s.level=100;unlockMaps(s);
+  for(const {id} of SLOTS)s.equipment[id]=generateItem(s,100,'rare',id,id==='weapon'?'sword':undefined);
+  prepareSupportSockets(s);
+  s.skillId='double';s.supports=['haste','multistrike','guard','force','melee-physical'];s.playerHp=getStats(s).maxHp;
+  return s;
+}
+test('all starter classes survive an hour of smart travel without active management',()=>{
+  for(const {id} of CLASSES){const s=createGame(id,42);s.running=s.autoAdvance=true;advanceGame(s,3600);
+    assert.ok(s.kills>400&&s.deaths<15&&s.gold>2000&&s.running,id);assert.ok(s.lootStats.drops);reload(s);}
+});
+test('first twenty kills have a gear floor; level gate delays smart travel, not manual unlocks',()=>{
+  for(let seed=1;seed<=8;seed++){
+    const s=createGame('ranger',seed);s.running=true;while(s.kills<20&&s.elapsed<600)advanceGame(s,.25);
+    assert.equal(s.kills,20);assert.ok(s.lootStats.drops>=1);assert.equal(advanceLevel(s),3);
+    assert.ok(perform(s,'zone',{zoneId:1}).ok);assert.equal(advanceLevel(s),9);
+  }
+});
+test('travel, retreat, XP, loot and encounter state are identical over batched and live ticks',()=>{
+  const a=createGame('witch',42);a.running=a.autoAdvance=true;const b=structuredClone(a);
+  claimOffline(a,1200);for(let i=0;i<4800;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.deaths>0);
+  const old=structuredClone(a);for(const k of ['retreat','failedEncounter','expedition','bounties'])delete old[k];assert.equal(reload(old).expedition.run,null);
+});
+test('a third swing is a heavy attack: timed ward opens a three-second riposte, early ward does not',()=>{
+  const a=createGame('warrior',742);a.zoneKills[0]=9;a.running=true;advanceGame(a,.25);
+  a.enemy.swings=2;a.enemy.hp=a.enemy.maxHp=2000;a.enemyTimer=.2;const b=structuredClone(a);
+  assert.ok(tacticState(a).heavy);perform(a,'ward');advanceGame(a,.5);advanceGame(b,.5);perform(b,'ward');advanceGame(a,1);advanceGame(b,1);
+  assert.equal(tacticState(a).exposed,0);assert.equal(tacticState(b).exposed,3);assert.equal(tacticState(reload(b)).exposed,3);
+  advanceGame(a,1);advanceGame(b,1);assert.ok(b.lastHit.amount>a.lastHit.amount*1.25);
+  b.enemy.exposedUntil+=50;assert.throws(()=>reload(b),/交锋/);
+});
+test('responding to the visible heavy warning still parries if an intervening hit delays impact',()=>{
+  const s=createGame('ranger',8);s.zoneKills[0]=9;s.running=true;advanceGame(s,.25);
+  s.enemy.swings=2;s.enemyTimer=s.enemy.interval-1;s.attackTimer=getStats(s).interval-.25;
+  const t=tacticState(s);assert.ok(t.heavy&&t.danger);assert.equal(t.impactIn,1);assert.ok(perform(s,'ward').ok);
+  advanceGame(s,.25);assert.ok(s.enemy.stun>0);
+  advanceGame(s,.75);assert.equal(tacticState(s).exposed,0);assert.equal(tacticState(s).impactIn,.5);
+  const copy=reload(s);advanceGame(copy,.5);
+  assert.equal(tacticState(copy).exposed,3);assert.equal(copy.enemy.parry,false);
+});
+test('intro map locks its level; subsequent drops cannot displace the last T1 during the transition',()=>{
+  const s=createGame();s.level=35;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);const map=s.maps[0];
+  assert.equal(experienceRewards(s,map).areaLevel,38);assert.ok(perform(s,'map-start',{id:map.id}).ok);s.level++;
+  assert.equal(currentArea(reload(s)).level,38);assert.equal(experienceRewards(s).multiplier,1);assert.equal(map.level,68);
+  perform(s,'map-abandon');while(s.maps.length<48)storeMap(s,generateMap(s,2));for(let i=0;i<5;i++)storeMap(s,generateMap(s,5));
+  assert.equal(s.maps.filter(m=>m.tier===1).length,1);
+});
+test('expedition combat is identical offline, pauses at camp, isolates maps and cannot cash a chest twice',()=>{
+  const a=veteran();act(a,'start','safe');const b=structuredClone(a),warehouse=structuredClone(a.maps);
+  const receipt=claimOffline(a,28800);while(b.running&&b.elapsed<1000)advanceGame(b,.25);
+  assert.ok(a.expedition.run?.camp);assert.equal(a.kills,10);assert.equal(a.timeRemainder,0);assert.equal(receipt.seconds,a.elapsed);assert.deepEqual(a,b);
+  assert.deepEqual(a.maps,warehouse);assert.equal(a.zoneKills[11],0);assert.equal(a.bosses[11],1);
+  const c=reload(a);for(const action of ['toggle','rift','zone','map-start'])assert.equal(perform(c,action,{id:c.maps[0].id,tier:1,zoneId:0}).ok,false);
+  const gold=c.gold,loot=c.expedition.run.loot.gold;act(c,'return');assert.equal(c.gold,gold+loot);assert.equal(perform(c,'expedition',{action:'return'}).ok,false);
+  a.expedition.run.loot.gold++;assert.throws(()=>reload(a),/远征/);
+});
+test('expedition defeat ends offline accrual at the exact tick and permits another attempt',()=>{
+  const s=createGame('witch',16);s.highestZone=11;s.bosses[11]=1;act(s,'start','abyss');const report=claimOffline(s,500);
+  assert.ok(report.seconds<100);assert.equal(s.deaths,1);assert.equal(s.running,false);assert.equal(s.expedition.run,null);assert.equal(s.playerHp,getStats(s).maxHp);act(reload(s),'start','safe');
+});
+test('a deliberately chosen rift stops on two consecutive losses, never farms a different zone',()=>{
+  for(const auto of [true,false]){
+    const s=createGame('ranger',71);s.bosses[11]=1;s.highestZone=11;s.autoAdvance=auto;
+    assert.ok(perform(s,'rift',{tier:30}).ok);perform(s,'toggle');const online=structuredClone(s);
+    const receipt=claimOffline(s,28800);while(online.running&&online.elapsed<120)advanceGame(online,.25);
+    assert.ok(receipt.seconds>8&&receipt.seconds<120);assert.equal(s.deaths,2);assert.equal(s.running,false);
+    assert.equal(s.kills,0);assert.equal(s.zoneId,11);assert.equal(s.riftTier,30);assert.equal(s.timeRemainder,0);
+    assert.deepEqual(s,online);const copy=reload(s);assert.ok(perform(copy,'rift',{tier:29}).ok);assert.ok(perform(copy,'toggle').ok);
+  }
+});
+test('choosing the same rift tier cannot reset a live encounter or the loss counter',()=>{
+  const s=veteran();assert.ok(perform(s,'rift',{tier:10}).ok);perform(s,'toggle');advanceGame(s,.5);s.failedEncounter=true;
+  const before=structuredClone(s);assert.ok(s.enemy);assert.ok(perform(s,'rift',{tier:10}).ok);assert.deepEqual(s,before);
+  assert.ok(perform(s,'rift',{tier:0}).ok);assert.equal(s.zoneId,11);assert.equal(s.riftTier,0);assert.equal(s.failedEncounter,false);
+});
+test('purchasing a talent route preserves the same life ratio as spending one point at a time',()=>{
+  const s=createGame('warrior',55);s.level=18;s.playerHp=getStats(s).maxHp*.4;
+  const before=getStats(s).maxHp;
+  const stepped=structuredClone(s);
+  assert.ok(perform(s,'allocate-path',{nodeId:'pob-50264'}).ok);
+  assert.equal(s.allocated.length,5);
+  for(const nodeId of s.allocated.slice(1))assert.ok(perform(stepped,'allocate',{nodeId}).ok);
+  assert.ok(Math.abs(s.playerHp-stepped.playerHp)<1e-10);
+  assert.ok(getStats(s).maxHp>before);assert.ok(Math.abs(s.playerHp/getStats(s).maxHp-.4)<1e-10);
+});
+test('an expired abandon dialog never consumes a different auto-chained map',()=>{
+  const s=veteran(),old=s.maps[0].id;s.autoMaps=true;assert.ok(perform(s,'map-start',{id:old}).ok);
+  while(s.activeMap?.item.id===old&&s.elapsed<900)advanceGame(s,.25);
+  assert.ok(s.activeMap&&s.activeMap.item.id!==old);const before=structuredClone(s);
+  assert.equal(perform(s,'map-abandon',{id:old}).ok,false);assert.deepEqual(s,before);
+  assert.ok(perform(s,'map-abandon',{id:s.activeMap.item.id}).ok);
+});
+test('journey history survives reload, ignores malformed annotations, and stays bounded',()=>{
+  const s=createGame('ranger',42);s.running=true;advanceGame(s,600);
+  const latest=s.log.at(-1);s.log.push(null,{at:s.elapsed+1,type:'system',text:'future'}, {at:0,type:'other',text:'unrecognized'});
+  const resumed=reload(s);assert.equal(resumed.log.at(-2).text,latest.text);assert.ok(resumed.log.length<=80);
+  assert.ok(!resumed.log.some(entry=>['future','unrecognized'].includes(entry.text)));
+  perform(resumed,'unequip',{id:resumed.equipment.weapon.id});resumed.running=true;
+  const unarmed=reload(resumed);assert.equal(unarmed.running,false);assert.equal(claimOffline(unarmed,900).seconds,0);
+});
+test('valid caustic ground and intrinsic repeats are represented by real saves and damage forecasts',()=>{
+  const s=createGame('ranger',94);s.level=100;equipGemAttributes(s);s.skillId='poison';s.highestZone=s.zoneId=10;s.running=true;s.playerHp=getStats(s).maxHp;
+  advanceGame(s,2);assert.ok(reload(s).enemy.ailments.some(a=>a.kind==='caustic'));
+  s.skillId='tornado';const stats=getStats(s),skill=SKILLS.find(k=>k.id===s.skillId);
+  assert.equal(stats.gemLayout.mainActive,true);
+  assert.ok(Math.abs(stats.dps-2*stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
+});

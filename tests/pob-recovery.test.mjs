@@ -1,0 +1,610 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  advanceGame, claimOffline, createGame, deserializeGame, flaskCost, flaskFraction, generateItem,
+  getStats, perform, serializeGame,
+} from '../src/core/engine.mjs';
+import {makePobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
+import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
+import {cursePower} from '../src/skills/curses.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
+import {drainHit} from '../src/combat/survival.mjs';
+import {grantMechanicGem, grantMechanicTalent} from './mechanic-sources.mjs';
+import {resolveGemLevel} from '../src/skills/gem-levels.mjs';
+
+const reload = s => deserializeGame(serializeGame(s));
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
+
+function act(s, action, payload) {
+  const result = perform(s, action, payload);
+  assert.ok(result.ok, `${action} ${result.message}`);
+}
+
+function activeGem(s) {
+  const active = equippedGemGroups(s).flatMap(group => group.active).find(member => member.instance);
+  assert.ok(active, 'expected an equipped active gem instance');
+  return active;
+}
+
+function readyActiveGem(s) {
+  gemRuntimeFor(s, activeGem(s).instance.id).actionTimer = getStats(s).interval;
+}
+
+function holdActiveGem(s) {
+  gemRuntimeFor(s, activeGem(s).instance.id).actionTimer = 0;
+}
+
+function socketMainGem(s, definitionId) {
+  const item = s.equipment.weapon;
+  if (item.sockets.gemIds[0] !== null) act(s, 'gem-unsocket', {slot:'weapon', index:0});
+  const instance = createGemInstance(s, definitionId);
+  act(s, 'gem-socket', {slot:'weapon', index:0, id:instance.id});
+  return instance;
+}
+
+function build(classId, ...targets) {
+  const s = createGame(classId, 61);
+  s.level = 100;
+  s.currency.regret = 3;
+  for (const id of targets) act(s, 'allocate-path', {nodeId: `pob-${id}`});
+  const stats = getStats(s);
+  s.playerHp = stats.maxHp / 2;
+  s.mana = stats.manaCap / 2;
+  s.autoFlask = false;
+  s.running = true;
+  advanceGame(s, .25);
+  Object.assign(s.enemy, {hp: 1e6, maxHp: 1e6, interval: 10, damage: 0});
+  return s;
+}
+
+function refund(s, id) {
+  const control = structuredClone(s);
+  act(control, 'refund-node', {nodeId: `pob-${id}`});
+  return control;
+}
+
+function hit(s) {
+  s.seed = 10000;
+  readyActiveGem(s);
+  advanceGame(s, .25);
+  assert.equal(s.lastHit.at, s.elapsed);
+  return s.lastHit.amount;
+}
+
+for (const [classId, id, lifePct, manaPct, flatES, esPct] of [
+  ['duelist', 49379, .02, 0, 0, 0],
+  ['duelist', 45067, 0, .02, 0, 0],
+  ['witch', 1767, 0, 0, 15, 0],
+  ['witch', 32176, 0, 0, 0, .02],
+]) {
+  test(`PoB ${id} recovers exactly the earned resources on a killing hit`, () => {
+    const s = build(classId, id);
+    s.barrier = 0;
+    s.lastDamageAt = s.elapsed;
+    const stats = getStats(s);
+    const control = structuredClone(s);
+    s.enemy.hp = 1;
+    hit(control);
+    hit(s);
+    assert.equal(control.recent.kill, undefined);
+    assert.equal(s.recent.kill, s.elapsed);
+    near(s.playerHp - control.playerHp, stats.lifeOnKill + stats.maxHp * (.035 + lifePct));
+    near(s.mana - control.mana, stats.manaOnKill + stats.maxMana * manaPct);
+    near(s.barrier - control.barrier, Math.min(stats.barrierMax, flatES + stats.barrierMax * esPct));
+    const resumed = reload(s);
+    assert.deepEqual(resumed.recent, s.recent);
+    near(resumed.playerHp, s.playerHp);
+    near(resumed.mana, s.mana);
+    near(resumed.barrier, s.barrier);
+  });
+}
+
+for (const [nodes, curses, lifePct, manaPct] of [
+  [[64401], ['frailty'], .01, .01],
+  [[55558], ['hunt'], .03, .01],
+  [[61283], ['frailty'], .01, .03],
+  [[55558, 61283], ['frailty', 'hunt'], .03, .03],
+]) {
+  test(`PoB ${nodes.join(' + ')} awards recovery once for a target affected by ${curses.join(' and ')}`, () => {
+    const s = build('witch', ...nodes);
+    const sources = curses.map(id => grantMechanicGem(s, 'curse', id));
+    const control = structuredClone(s);
+    for (const source of sources) act(control, 'support', {id:source});
+    hit(s);
+    hit(control);
+    assert.ok(s.enemy.curseUntil > s.elapsed);
+    assert.equal(control.enemy.curseUntil, undefined);
+    const resumed = reload(s);
+    const stats = getStats(resumed);
+    near(stats.lifeOnCursedKillPct, lifePct);
+    near(stats.manaOnCursedKillPct, manaPct);
+    resumed.enemy.hp = control.enemy.hp = 1;
+    hit(resumed);
+    hit(control);
+    assert.equal(resumed.recent.kill, resumed.elapsed);
+    assert.equal(control.recent.kill, control.elapsed);
+    near(resumed.playerHp - control.playerHp, stats.fullLife * lifePct);
+    near(resumed.mana - control.mana, stats.maxMana * manaPct);
+  });
+}
+
+test('PoB 62577 starts energy shield recharge at the first tick past 2 / 1.2 seconds, including after loading', () => {
+  const s = build('witch', 62577);
+  s.barrier = 0;
+  s.lastDamageAt = s.elapsed;
+  const control = refund(s, 62577);
+  const stats = getStats(s);
+  near(stats.chargeDelay, 2 / 1.2);
+  near(getStats(control).chargeDelay, 2);
+  advanceGame(s, 1.5);
+  near(s.barrier, 0);
+  const resumed = reload(s);
+  advanceGame(resumed, .25);
+  near(resumed.barrier, stats.chargeRate * .25);
+  advanceGame(control, 1.75);
+  near(control.barrier, 0);
+  advanceGame(control, .25);
+  near(control.barrier, getStats(control).chargeRate * .25);
+});
+
+test('PoB 18865 adds three percent of maximum life as base energy shield before scaling', () => {
+  const s = build('witch', 18865);
+  const active = getStats(s);
+  const control = getStats(refund(s, 18865));
+  near(active.energyShield - control.energyShield, active.fullLife * .03 * (1 + active.intelligence * .002 + active.energyShieldPct));
+  assert.equal(active.barrierMax, Math.floor(active.energyShield));
+  assert.equal(getStats(reload(s)).barrierMax, active.barrierMax);
+});
+
+test('PoB 44207 Testudo grants 30 life on block with equal incoming damage', () => {
+  const s = build('duelist', 44207);
+  const shield = generateItem(s, 1, 'normal', 'offhand');
+  s.inventory.push(shield);
+  act(s, 'equip', {id: shield.id});
+  const control = refund(s, 44207);
+  for (const state of [s, control]) {
+    state.seed = 11928;
+    state.enemyTimer = 10;
+    state.enemy.damage = 20;
+    holdActiveGem(state);
+    advanceGame(state, .25);
+    assert.equal(state.recent.block, state.elapsed);
+  }
+  near(s.lastWound.mitigated, control.lastWound.mitigated);
+  near(s.playerHp - control.playerHp, 30);
+  assert.deepEqual(reload(s).recent, s.recent);
+});
+
+test('PoB 65210 grants ten seconds of regeneration after a life flask with matching offline recovery', () => {
+  const s = build('ranger', 65210);
+  const base = getStats(s);
+  s.playerHp = base.maxHp / 3;
+  act(s, 'flask');
+  assert.equal(s.recent.lifeFlask, s.elapsed);
+  near(getStats(s).regen - base.regen, base.fullLife * .02);
+  const away = reload(s);
+  advanceGame(s, 9.75);
+  near(getStats(s).regen - base.regen, base.fullLife * .02);
+  const lastHp = s.playerHp;
+  advanceGame(s, .25);
+  near(getStats(s).regen, base.regen);
+  near(s.playerHp - lastHp, base.regen * .25);
+  claimOffline(away, 10);
+  near(away.playerHp, s.playerHp);
+  assert.deepEqual(away.recent, s.recent);
+});
+
+test('PoB 49969 times incoming armour and outgoing suppression independently in combat', () => {
+  const s = build('duelist', 49969);
+  const base = getStats(s);
+  s.seed = 11928;
+  s.enemyTimer = s.enemy.interval;
+  s.enemy.damage = 20;
+  holdActiveGem(s);
+  advanceGame(s, .25);
+  assert.equal(s.recent.hitTaken, s.elapsed);
+  near(getStats(s).armorPct, base.armorPct + .3);
+  near(getStats(s).evasionRatingPct, base.evasionRatingPct - .3);
+  near(getStats(s).suppression, base.suppression);
+  hit(s);
+  assert.equal(s.recent.hitEnemy, s.elapsed);
+  const resumed = reload(s);
+  advanceGame(resumed, 3.5);
+  near(getStats(resumed).armorPct, base.armorPct + .3);
+  near(getStats(resumed).suppression, base.suppression + .15);
+  advanceGame(resumed, .25);
+  near(getStats(resumed).armorPct, base.armorPct);
+  near(getStats(resumed).evasionRatingPct, base.evasionRatingPct);
+  near(getStats(resumed).suppression, base.suppression + .15);
+});
+
+test('PoB 34591 increases curse gem levels through a save and refund', () => {
+  const s = build('witch', 34591);
+  const gem = grantMechanicGem(s, 'curse', 'frailty');
+  const active = getStats(reload(s));
+  const control = getStats(reload(refund(s, 34591)));
+  assert.equal(resolveGemLevel(gem, 1, active, true).level, 3);
+  assert.equal(resolveGemLevel(gem, 1, control, true).level, 1);
+  const mainGem = activeGem(s);
+  assert.equal(resolveGemLevel(mainGem.instance.definitionId, mainGem.instance.level, active, true).level, 1);
+});
+
+test('PoB 13375 and 51881 accumulate the fractional opening lead between packs and exclude bosses', () => {
+  const s = build('ranger', 13375, 51881);
+  const stats = getStats(s);
+  assert.equal(stats.additionalProjectiles, 1);
+  assert.equal(stats.additionalArrows, 1);
+  near(stats.packLead, .2);
+  near(s.clearProgress, .2);
+  for (const id of [13375, 51881]) {
+    const control = getStats(refund(s, id));
+    near(control.packLead, .1);
+    near(control.dps, stats.dps);
+  }
+  s.enemy.hp = 1;
+  hit(s);
+  const pack = reload(s), boss = structuredClone(pack);
+  boss.zoneKills[boss.zoneId] = 9;
+  holdActiveGem(boss);
+  advanceGame(pack, .25);
+  advanceGame(boss, .25);
+  near(pack.clearProgress, .15);
+  assert.equal(pack.lastHit.at, pack.elapsed);
+  assert.ok(boss.enemy.isBoss);
+  near(boss.clearProgress, .2);
+  assert.ok(boss.lastHit.at < boss.elapsed);
+});
+
+test('PoB 44306 projectile speed and 5560 skill area each contribute to the opening lead', () => {
+  for (const [classId, id, key, bonus] of [
+    ['ranger', 44306, 'projectileSpeedPct', .1],
+    ['witch', 5560, 'areaOfEffectPct', .12],
+  ]) {
+    const s = build(classId, id);
+    const stats = getStats(reload(s)), base = getStats(refund(s, id));
+    near(stats[key] - base[key], bonus);
+    near(stats.packLead - base.packLead, .35 * bonus);
+    near(s.clearProgress, stats.packLead);
+  }
+});
+
+test('PoB 51440 extends sustained healing and 19858 accelerates its last fractional tick across saves', () => {
+  for (const speed of [1, 1.3]) {
+    const s = build('ranger', 51440, ...(speed === 1 ? [] : [19858]));
+    grantMechanicTalent(s, 'flaskBlood');
+    const stats = getStats(s);
+    near(stats.flaskDurationPct, .2);
+    near(stats.flaskRecoveryRatePct, speed - 1);
+    s.playerHp = stats.maxHp / 10;
+    const control = structuredClone(s);
+    const healing = stats.maxHp * flaskFraction(s, stats);
+    act(s, 'flask');
+    near(s.flaskHealing, 3.6 / speed);
+    near(s.flaskHealingRate, healing * speed / 3);
+    const resumed = reload(s);
+    const wholeTicks = Math.floor(4 * 3.6 / speed);
+    advanceGame(resumed, wholeTicks / 4);
+    advanceGame(control, wholeTicks / 4);
+    assert.ok(resumed.flaskHealing > 0 && resumed.flaskHealing < .25);
+    near(resumed.playerHp - control.playerHp, resumed.flaskHealingRate * wholeTicks / 4);
+    const last = reload(resumed);
+    advanceGame(last, .25);
+    advanceGame(control, .25);
+    assert.equal(last.flaskHealing, 0);
+    near(last.playerHp - control.playerHp, healing * 1.2);
+    claimOffline(s, 4);
+    advanceGame(last, 4 - (wholeTicks + 1) / 4);
+    near(s.playerHp, last.playerHp);
+  }
+});
+
+test('PoB 17788 increases normal and boss flask gains, retaining thousandths up to 30', () => {
+  const s = build('ranger', 17788);
+  near(getStats(s).flaskChargeGainPct, .1);
+  for (const [boss, initial, boosted, plain] of [
+    [false, .001, 1.101, 1.001], [true, .001, 4.401, 4.001], [false, 28.999, 30, 29.999],
+  ]) {
+    for (const [state, expected] of [[structuredClone(s), boosted], [refund(s, 17788), plain]]) {
+      state.flaskCharges = initial;
+      state.enemy.isBoss = boss;
+      state.enemy.hp = 1;
+      hit(state);
+      assert.equal(state.kills, 1);
+      assert.equal(state.flaskCharges, expected);
+      assert.equal(reload(state).flaskCharges, expected);
+    }
+  }
+  for (const flaskCharges of [-.001, .0001, 30.001]) {
+    assert.throws(() => reload({...s, flaskCharges}), /药剂/);
+  }
+});
+
+test('PoB 43491 reduces both flask costs and rejects a balance one thousandth short', () => {
+  for (const [effect, base, cost] of [[0, 10, 9.5], [.25, 15, 14.25]]) {
+    const s = build('ranger', 43491);
+    s.flaskEffect = effect;
+    near(getStats(s).flaskChargeUsePct, .05);
+    assert.equal(flaskCost(refund(s, 43491)), base);
+    assert.equal(flaskCost(s), cost);
+    s.flaskCharges = cost - .001;
+    const before = structuredClone(s);
+    assert.equal(perform(s, 'flask').ok, false);
+    assert.deepEqual(s, before);
+    s.flaskCharges = cost;
+    const loaded = reload(s);
+    act(loaded, 'flask');
+    assert.equal(loaded.flaskCharges, 0);
+    assert.ok(loaded.playerHp > s.playerHp);
+    assert.equal(reload(loaded).flaskCooldown, 8);
+  }
+});
+
+test('PoB 41026 and 24256 snapshot guard duration and cooldown at cast time across refund and save', () => {
+  const s = build('witch', 41026, 24256);
+  act(s, 'ward');
+  near(s.wardUntil - s.elapsed, 4.2);
+  near(s.wardReadyAt - s.elapsed, 10);
+  const resumed = reload(refund(s, 24256));
+  near(resumed.wardUntil, s.wardUntil);
+  near(resumed.wardReadyAt, s.wardReadyAt);
+  assert.throws(() => reload({...resumed, wardUntil:resumed.wardUntil + .25}), /战术计时/);
+  advanceGame(resumed, 9.75);
+  assert.equal(perform(resumed, 'ward').ok, false);
+  advanceGame(resumed, .25);
+  act(resumed, 'ward');
+  near(resumed.wardUntil - resumed.elapsed, 3);
+  near(resumed.wardReadyAt - resumed.elapsed, 10);
+});
+
+test('stationary combat grants armour and mana regeneration while light radius affects pack transitions', () => {
+  const armour = build('warrior', 54629);
+  const stats = getStats(armour), base = getStats(refund(armour, 54629));
+  near(stats.armorPct - base.armorPct, .5);
+  near(stats.armor / base.armor, (1 + stats.armorPct) / (1 + base.armorPct));
+  const mage = build('witch', 45945), control = refund(mage, 45945);
+  const ordinary = getStats(control);
+  advanceGame(mage, .25);
+  advanceGame(control, .25);
+  near(mage.mana - control.mana, (ordinary.manaRegen / (1 + ordinary.manaRegenPct)) * .3 / 4);
+  const scouting = build('witch', 54694);
+  near(getStats(scouting).packLead - getStats(refund(scouting, 54694)).packLead, .025);
+});
+
+test('PoB 30974 scales a mark on a hit while leaving the accompanying hex alone', () => {
+  const s = build('witch', 30974);
+  for (const id of ['chains','hunt']) {
+    grantMechanicGem(s, 'curse', id);
+  }
+  const control = refund(s, 30974);
+  hit(s);
+  hit(control);
+  const power = (state, id) => cursePower(state, state.enemy, id, getStats(state));
+  near(power(s, 'hunt') - power(control, 'hunt'), .12 * .2);
+  near(power(s, 'chains'), power(control, 'chains'));
+  near(power(reload(s), 'hunt'), power(s, 'hunt'));
+});
+
+test('PoB cold, lightning and elemental ailment duration and effect scale only their matching ailments', () => {
+  const cold = build('ranger', 14209, 13202, 42686);
+  socketMainGem(cold, 'ice-shot');
+  hit(cold);
+  near(cold.enemy.chill, .2 * (1 + .1 + .2));
+  near(cold.enemy.chillTime, 2 * (1 + .2 + .2));
+  near(reload(cold).enemy.chillTime, cold.enemy.chillTime);
+  const lightning = build('witch', 26557, 42686);
+  socketMainGem(lightning, 'lightning');
+  hit(lightning);
+  near(lightning.enemy.shock, .08 * (1 + .5 + .2));
+  near(lightning.enemy.shockTime, 2 * (1 + .5 + .2));
+  near(reload(lightning).enemy.shockTime, lightning.enemy.shockTime);
+});
+
+test('PoB 14001 raises the incoming stun threshold above a hit that would otherwise stun', () => {
+  const s = build('warrior', 14001), control = refund(s, 14001);
+  for (const state of [s,control]) {
+    state.seed = 10113;
+    state.enemy.damage = 360;
+    state.enemyTimer = state.enemy.interval;
+    advanceGame(state, .25);
+  }
+  near(s.lastWound.mitigated, control.lastWound.mitigated);
+  near(getStats(s).stunThresholdPct - getStats(control).stunThresholdPct, .5);
+  assert.equal(s.stunTimer, 0);
+  near(control.stunTimer, .35);
+});
+
+for (const id of [24067,59866,63251]) {
+  test(`PoB ${id} triggers on a suppressed spell hit and leaves unsuppressed hits alone`, () => {
+    const s = build('shadow', 49515, id);
+    if (id === 24067) {
+      const robe = ITEM_BASES.find(base => base.english === "Mage's Vestment");
+      const item = applyBase(generateItem(s, 100, 'normal', 'body'), robe);
+      s.inventory.push(item);
+      act(s, 'equip', {id:item.id});
+      assert.ok(getStats(s).barrierMax > 50);
+    }
+    const control = refund(s, id);
+    for (const seed of [10001,10113]) {
+      const states = [structuredClone(s), structuredClone(control)];
+      for (const state of states) {
+        state.seed = seed;
+        state.flaskCharges = state.barrier = 0;
+        state.lastDamageAt = state.elapsed;
+        state.enemy.damage = 80;
+        state.enemyTimer = state.enemy.interval;
+        advanceGame(state, .25);
+      }
+      // The fifth roll is .9436 for the first seed and .0244 for the second.
+      const [active, baseline] = states;
+      const suppressed = seed === 10113;
+      near(active.lastWound.raw, baseline.lastWound.raw);
+      near(baseline.lastWound.mitigated - active.lastWound.mitigated,
+        suppressed && id === 63251 ? active.lastWound.raw * .35 * .03 : 0);
+      const shield = state => state.barrier + state.lastWound.absorbed;
+      near(shield(active) - shield(baseline), suppressed && id === 24067 ? 50 : 0);
+      near(active.flaskCharges - baseline.flaskCharges, suppressed && id === 59866 ? 3 : 0);
+      const loaded = reload(active);
+      near(loaded.barrier, active.barrier);
+      near(loaded.flaskCharges, active.flaskCharges);
+    }
+  });
+}
+
+test('PoB 49515 suppresses the spell portion and increases shield recharge after the two-second delay', () => {
+  const s = build('shadow', 49515), control = refund(s, 49515);
+  const stats = getStats(s), base = getStats(control);
+  assert.ok(base.barrierMax > 0);
+  assert.equal(stats.barrierMax, base.barrierMax);
+  near(stats.suppression - base.suppression, .05);
+  near(stats.chargeRate, base.chargeRate * 1.1);
+  for (const state of [s, control]) {
+    // This draw lands an unblocked hit and falls within the 5% suppression chance.
+    state.seed = 10113;
+    state.enemy.damage = 80;
+    state.enemyTimer = state.enemy.interval;
+    advanceGame(state, .25);
+    assert.equal(state.lastDamageAt, state.elapsed);
+    assert.equal(state.barrier, 0);
+  }
+  near(s.lastWound.raw, control.lastWound.raw);
+  near(control.lastWound.mitigated - s.lastWound.mitigated, s.lastWound.raw * .35 * .5);
+  for (const state of [s, control]) {
+    advanceGame(state, 1.75);
+    assert.equal(state.barrier, 0);
+    const loaded = reload(state);
+    advanceGame(loaded, .25);
+    near(loaded.barrier, getStats(state).chargeRate * .25);
+    claimOffline(loaded, 6);
+    assert.equal(loaded.barrier, base.barrierMax);
+  }
+});
+
+test('PoB 6043 and Prismatic Skin raise individual and shared caps only with enough resistance', () => {
+  const s = build('warrior', 60031);
+  const resists = state => {
+    const {fireResistance, coldResistance, lightningResistance} = getStats(state);
+    return [fireResistance, coldResistance, lightningResistance];
+  };
+  assert.deepEqual(resists(s), resists(refund(refund(s, 60031), 6043)));
+  for (const slot of ['ring1', 'ring2']) {
+    const ring = generateItem(s, 100, 'rare', slot);
+    ring.prefixes = [];
+    const pool = pobModsForItem(ring, 'suffixes');
+    ring.suffixes = ['fireResistance', 'coldResistance', 'lightningResistance'].map(stat => {
+      const def = pool.find(mod => mod.stat === stat && mod.tier === 1);
+      assert.ok(def, `Missing T1 ${stat} for ${ring.baseId}`);
+      return makePobMod(ring, def.id, () => .999);
+    });
+    s.inventory.push(ring);
+    act(s, 'equip', {id: ring.id, slot});
+  }
+  const fire = refund(s, 60031), base = refund(fire, 6043);
+  assert.deepEqual(resists(reload(base)), [.75, .75, .75]);
+  assert.deepEqual(resists(reload(fire)), [.76, .75, .75]);
+  assert.deepEqual(resists(reload(s)), [.78, .77, .77]);
+  for (const state of [s, base]) {
+    state.seed = 10000;
+    state.enemy.damage = 100;
+    state.enemyTimer = state.enemy.interval;
+    advanceGame(state, .25);
+  }
+  near(base.lastWound.raw, s.lastWound.raw);
+  near(base.lastWound.mitigated - s.lastWound.mitigated, s.lastWound.raw * .35 * .03);
+});
+
+const leechNodes = [36704, 29359, 27422];
+
+test('attack leech uses actual life lost and the physical share after boss mitigation', () => {
+  const s = build('shadow', ...leechNodes);
+  const stats = getStats(s);
+  near(stats.lifeLeech, .004);
+  near(stats.manaLeech, .004);
+  near(stats.physicalLifeLeech, .004);
+  near(stats.physicalManaLeech, .005);
+  const {physical, chaos} = stats.damageParts;
+  assert.ok(physical > 0 && chaos > 0);
+  // The first area's boss has 4.2% physical reduction and 4.5% chaos resistance.
+  const dealtPhysical = physical * .958;
+  const share = dealtPhysical / (dealtPhysical + chaos * .955);
+  s.enemy.isBoss = true;
+  const killing = structuredClone(s);
+  killing.enemy.hp = 7;
+  for (const state of [s, killing]) {
+    const dealt = hit(state);
+    assert.equal(dealt, state === killing ? 7 : state.lastHit.mitigated);
+    for (const [pool, physicalRate] of [['life', .004], ['mana', .005]]) {
+      const total = dealt * (.004 + physicalRate * share);
+      assert.equal(state.leech[pool].length, 1);
+      const [instance] = state.leech[pool];
+      near(instance.remaining, total);
+      near(instance.rate, total / 3);
+      assert.equal(instance.time, 3);
+    }
+    assert.deepEqual(reload(state).leech, state.leech);
+  }
+});
+
+test('passive leech recovers over twelve ticks, survives a mid-effect save and matches offline combat', () => {
+  const s = build('ranger', ...leechNodes);
+  const dealt = hit(s), stats = getStats(s);
+  const hp = s.playerHp, mana = s.mana;
+  const lifeGain = dealt * .008, manaGain = dealt * .009;
+  let live = s;
+  for (let frame = 1; frame <= 12; frame++) {
+    // Keep the next hit out of the single-instance measurement.
+    holdActiveGem(live);
+    advanceGame(live, .25);
+    near(live.playerHp, hp + stats.regen * frame / 4 + lifeGain * frame / 12);
+    near(live.mana, mana + stats.manaRegen * frame / 4 + manaGain * frame / 12);
+    if (frame === 6) {
+      const save = serializeGame(live);
+      live = deserializeGame(save);
+      const stepped = deserializeGame(save), offline = deserializeGame(save);
+      for (let tick = 0; tick < 40; tick++) advanceGame(stepped, .25);
+      claimOffline(offline, 10);
+      assert.ok(stepped.actionCount > live.actionCount);
+      assert.deepEqual(offline, stepped);
+    }
+  }
+  near(live.lifeLog.lifeLeech, lifeGain);
+  near(live.lifeLog.manaLeech, manaGain);
+  assert.deepEqual(live.leech.life, []);
+  assert.deepEqual(live.leech.mana, []);
+});
+
+test('passive leech shares per-second limits and clears each full pool independently', () => {
+  const s = build('ranger', ...leechNodes), stats = getStats(s);
+  drainHit(s, stats, 1e7, 1);
+  drainHit(s, stats, 1e7, 1);
+  const hp = s.playerHp, mana = s.mana;
+  holdActiveGem(s);
+  advanceGame(s, .25);
+  near(s.playerHp - hp, (stats.regen + stats.maxHp * .15) / 4);
+  near(s.mana - mana, (stats.manaRegen + stats.manaCap * .10) / 4);
+  s.playerHp = stats.maxHp;
+  holdActiveGem(s);
+  advanceGame(s, .25);
+  assert.deepEqual(s.leech.life, []);
+  assert.ok(s.leech.mana.length > 0);
+  s.mana = stats.manaCap;
+  holdActiveGem(s);
+  advanceGame(s, .25);
+  assert.deepEqual(s.leech.mana, []);
+});
+
+test('attack-only leech requires a live source through refunds, spell hits and save validation', () => {
+  const s = build('duelist', 36704);
+  hit(s);
+  assert.ok(s.leech.life.length && s.leech.mana.length);
+  const removed = refund(s, 36704);
+  const caster = build('witch', ...leechNodes);
+  hit(caster);
+  for (const state of [removed, caster]) {
+    assert.deepEqual(state.leech.life, []);
+    assert.deepEqual(state.leech.mana, []);
+    assert.deepEqual(reload(state).leech, state.leech);
+    assert.throws(() => reload({...state, leech: s.leech}), /偷取/);
+  }
+});

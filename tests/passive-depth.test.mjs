@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TREE_NODES,CLASS_START_NODES} from '../src/core/talent-tree.mjs';
+import {createGame,perform,getStats,serializeGame,deserializeGame,flaskFraction} from '../src/core/engine.mjs';
+
+test('主树各区域的天赋可按源编号区分，数值和条件属性均可解析',()=>{
+  const passives=TREE_NODES.filter(n=>n.kind!=='start'&&!n.isJewelSocket);
+  assert.equal(new Set(passives.map(n=>n.pobId)).size,1978);
+  assert.deepEqual(new Set(passives.map(n=>n.branch)),new Set(Object.keys(CLASS_START_NODES)));
+  for(const n of passives){
+    assert.ok(n.name&&n.pobName&&n.description,n.id);
+    assert.doesNotMatch(n.description,/undefined|NaN/);
+    assert.ok(Object.keys(n.stats).length||n.conditions?.length||n.effect||n.passiveEffects?.length||n.unsupported?.length,n.id);
+    for(const stats of [n.stats,...(n.conditions||[]).map(c=>c.stats)]){
+      assert.ok(Object.values(stats).every(Number.isFinite),n.id);
+    }
+  }
+});
+test('every passive can be reached, evaluated and saved',()=>{
+  const s=createGame('witch',91);s.level=80;
+  for(const n of TREE_NODES){
+    if(n.id===s.allocated[0])continue;
+    const copy=structuredClone(s);assert.ok(perform(copy,'allocate-path',{nodeId:n.id}).ok,n.id);
+    const actual=getStats(copy);
+    for(const key of Object.keys(n.stats))assert.ok(Number.isFinite(actual[key]),`${n.id} ${key}`);
+    assert.ok(Object.values(actual).filter(v=>typeof v==='number').every(Number.isFinite));
+    assert.deepEqual(deserializeGame(serializeGame(copy)).allocated,copy.allocated);
+  }
+});
+test('specialized damage only benefits compatible skills and flasks heal more',()=>{
+  for(const [node,match,other] of [['pob-60554','summon','fireball'],['pob-39773','split','cleave'],['pob-55913','cleave','split'],['pob-1201','split','fireball'],['pob-885','fireball','frost']]){
+    const s=createGame('witch',91);s.level=80;
+    const compare=skillId=>getStats({...s,skillId,allocated:[...s.allocated,node]}).typedDamage-getStats({...s,skillId}).typedDamage;
+    assert.ok(compare(match)>0,node);assert.equal(compare(other),0,node);
+  }
+  const s=createGame('scion',91);s.level=40;
+  const baseline=flaskFraction(s);assert.ok(perform(s,'allocate-path',{nodeId:'pob-18402'}).ok);
+  assert.ok(flaskFraction(s)>baseline);
+  s.playerHp=1;assert.ok(perform(s,'flask').ok);assert.ok(Math.abs(s.playerHp-1-flaskFraction(s)*getStats(s).maxHp)<1e-6);
+});
+test('a granted full reset can be used once across saves',()=>{
+  const initial=createGame('duelist',1);initial.level=40;
+  assert.ok(perform(initial,'allocate-path',{nodeId:'pob-34009'}).ok);
+  initial.passiveRebuild=true;
+  const restored=deserializeGame(serializeGame(initial));assert.equal(restored.passiveRebuild,true);
+  const before=restored.currency.regret;assert.ok(perform(restored,'refund').ok);assert.equal(restored.currency.regret,before);assert.equal(restored.passiveRebuild,false);
+  assert.ok(perform(restored,'allocate-path',{nodeId:'pob-34009'}).ok);
+  assert.equal(perform(deserializeGame(serializeGame(restored)),'refund').ok,false);
+});

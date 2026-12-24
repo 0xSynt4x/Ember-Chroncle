@@ -1,0 +1,199 @@
+import {pobRuntimeVaalProfile} from './pob-runtime-skills.mjs';
+
+const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool'];
+const runtimePools = new Set(['mana', 'life', 'none']);
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isPlainRecord = value => isRecord(value) &&
+  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+
+function gemInstance(state, instanceId) {
+  if (!isRecord(state) || !isRecord(state.gemInstances) ||
+      typeof instanceId !== 'string' || !Object.hasOwn(state.gemInstances, instanceId)) {
+    throw new RangeError('宝石实例不存在：' + instanceId);
+  }
+  const instance = state.gemInstances[instanceId];
+  if (!isRecord(instance) || instance.id !== instanceId || typeof instance.definitionId !== 'string' ||
+      !Number.isSafeInteger(instance.level) || instance.level < 1) {
+    throw new TypeError('宝石实例数据无效：' + instanceId);
+  }
+  return instance;
+}
+
+function profileForInstance(instance) {
+  return pobRuntimeVaalProfile(instance.definitionId, instance.level);
+}
+
+function expectedRuntimeFields(profile) {
+  return profile ? [...runtimeFields, 'soulPreventionRemaining'] : runtimeFields;
+}
+
+function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
+  const profile = profileForInstance(instance);
+  if (!isPlainRecord(runtime)) throw new TypeError('宝石运行状态记录无效：' + instanceId);
+
+  const keys = Reflect.ownKeys(runtime);
+  const expected = expectedRuntimeFields(profile).sort();
+  if (keys.some(key => typeof key !== 'string')) {
+    throw new Error('宝石运行状态字段无效：' + instanceId);
+  }
+  const fields = [...keys].sort();
+  if (fields.length !== expected.length || expected.some((field, index) => fields[index] !== field)) {
+    throw new Error('宝石运行状态字段无效：' + instanceId);
+  }
+  for (const field of expected) {
+    const descriptor = Object.getOwnPropertyDescriptor(runtime, field);
+    if (!descriptor.enumerable || descriptor.writable !== true || !Object.hasOwn(descriptor, 'value')) {
+      throw new Error('宝石运行状态不可序列化：' + instanceId);
+    }
+  }
+
+  if (!Number.isFinite(runtime.actionTimer) || runtime.actionTimer < 0 || runtime.actionTimer > 10000 ||
+      !Number.isFinite(runtime.cooldownRemaining) || runtime.cooldownRemaining < 0 || runtime.cooldownRemaining > 10000 ||
+      !Number.isSafeInteger(runtime.castCount) || runtime.castCount < 0 || runtime.castCount > 1e12 ||
+      !Number.isSafeInteger(runtime.vaalSouls) || runtime.vaalSouls < 0 || runtime.vaalSouls > 100000 ||
+      !Number.isSafeInteger(runtime.storedUses) || runtime.storedUses < 0 || runtime.storedUses > 1000 ||
+      !runtimePools.has(runtime.reservationPool)) {
+    throw new Error('宝石运行状态数值无效：' + instanceId);
+  }
+
+  if (!profile) return;
+
+  const totalSoulCapacity = profile.storedUseCapacity * profile.soulCost;
+  const storedSoulValue = runtime.storedUses * profile.soulCost + runtime.vaalSouls;
+  if (runtime.storedUses > profile.storedUseCapacity || runtime.vaalSouls >= profile.soulCost ||
+      storedSoulValue > totalSoulCapacity ||
+      !Number.isFinite(runtime.soulPreventionRemaining) || runtime.soulPreventionRemaining < 0 ||
+      runtime.soulPreventionRemaining > profile.soulPreventionDuration) {
+    throw new Error('Vaal 宝石运行状态数值无效：' + instanceId);
+  }
+}
+
+export function newGemRuntimeEntry(definitionId, level = 1) {
+  const profile = typeof definitionId === 'string'
+    ? pobRuntimeVaalProfile(definitionId, level)
+    : null;
+  return {
+    actionTimer: 0,
+    cooldownRemaining: 0,
+    castCount: 0,
+    vaalSouls: 0,
+    storedUses: 0,
+    reservationPool: 'mana',
+    ...(profile ? {soulPreventionRemaining: 0} : {}),
+  };
+}
+
+/** Return or lazily create the mutable runtime entry for a gem instance. */
+export function gemRuntimeFor(state, instanceId) {
+  const instance = gemInstance(state, instanceId);
+  if (state.gemRuntime === undefined) state.gemRuntime = {};
+  if (!isPlainRecord(state.gemRuntime)) throw new TypeError('宝石运行状态表无效。');
+  if (!Object.hasOwn(state.gemRuntime, instanceId)) {
+    state.gemRuntime[instanceId] = newGemRuntimeEntry(instance.definitionId, instance.level);
+  }
+  const runtime = state.gemRuntime[instanceId];
+  assertSerializableRuntimeEntry(instanceId, runtime, instance);
+  return runtime;
+}
+
+export function validateGemRuntime(state) {
+  if (!isRecord(state) || !isRecord(state.gemInstances) || !isPlainRecord(state.gemRuntime)) {
+    throw new TypeError('宝石运行状态表无效。');
+  }
+  const runtimeIds = Reflect.ownKeys(state.gemRuntime);
+  if (runtimeIds.some(instanceId => typeof instanceId !== 'string')) {
+    throw new Error('宝石运行状态引用无效。');
+  }
+  for (const instanceId of runtimeIds) {
+    const descriptor = Object.getOwnPropertyDescriptor(state.gemRuntime, instanceId);
+    if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new Error('宝石运行状态不可序列化：' + instanceId);
+    }
+    if (!Object.hasOwn(state.gemInstances, instanceId)) {
+      throw new Error('宝石运行状态引用无效：' + instanceId);
+    }
+    const instance = gemInstance(state, instanceId);
+    assertSerializableRuntimeEntry(instanceId, descriptor.value, instance);
+  }
+  return true;
+}
+
+/** Return source-backed Vaal costs and capacities for this instance's level. */
+export function vaalSkillProfile(state, instanceId) {
+  const instance = gemInstance(state, instanceId);
+  return profileForInstance(instance);
+}
+
+export function vaalSoulCost(state, instanceId) {
+  return vaalSkillProfile(state, instanceId)?.soulCost ?? null;
+}
+
+export function vaalStoredUseCapacity(state, instanceId) {
+  return vaalSkillProfile(state, instanceId)?.storedUseCapacity ?? null;
+}
+
+export function vaalSoulPreventionDuration(state, instanceId) {
+  return vaalSkillProfile(state, instanceId)?.soulPreventionDuration ?? null;
+}
+
+export function vaalStoredUses(state, instanceId) {
+  requireVaalProfile(state, instanceId);
+  return gemRuntimeFor(state, instanceId).storedUses;
+}
+
+function requireVaalProfile(state, instanceId) {
+  const profile = vaalSkillProfile(state, instanceId);
+  if (!profile) throw new RangeError('宝石实例不是 Vaal 技能：' + instanceId);
+  return profile;
+}
+
+export function canPayVaalSkill(state, instanceId) {
+  const profile = vaalSkillProfile(state, instanceId);
+  if (!profile) return false;
+  const runtime = gemRuntimeFor(state, instanceId);
+  return runtime.storedUses > 0 || runtime.vaalSouls >= profile.soulCost;
+}
+
+/** Pay one Vaal use and start its source-defined soul-prevention period. */
+export function payVaalSkill(state, instanceId) {
+  const profile = requireVaalProfile(state, instanceId);
+  const runtime = gemRuntimeFor(state, instanceId);
+  if (runtime.storedUses > 0) {
+    runtime.storedUses--;
+  } else if (runtime.vaalSouls >= profile.soulCost) {
+    runtime.vaalSouls -= profile.soulCost;
+  } else {
+    return false;
+  }
+  runtime.soulPreventionRemaining = profile.soulPreventionDuration;
+  return true;
+}
+
+/** Add souls up to the combined stored-use and partial-soul capacity. */
+export function gainVaalSouls(state, instanceId, amount) {
+  const profile = requireVaalProfile(state, instanceId);
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000) {
+    throw new RangeError('Vaal 灵魂数量无效。');
+  }
+  const runtime = gemRuntimeFor(state, instanceId);
+  if (runtime.soulPreventionRemaining > 0 || amount === 0) return 0;
+
+  const currentSouls = runtime.storedUses * profile.soulCost + runtime.vaalSouls;
+  const soulCapacity = profile.storedUseCapacity * profile.soulCost;
+  const acceptedSouls = Math.min(amount, soulCapacity - currentSouls);
+  const totalSouls = currentSouls + acceptedSouls;
+  runtime.storedUses = Math.floor(totalSouls / profile.soulCost);
+  runtime.vaalSouls = totalSouls % profile.soulCost;
+  return acceptedSouls;
+}
+
+/** Advance this instance's remaining soul-prevention time. */
+export function advanceVaalSoulPrevention(state, instanceId, seconds) {
+  requireVaalProfile(state, instanceId);
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 10000) {
+    throw new RangeError('Vaal 灵魂防止期时间无效。');
+  }
+  const runtime = gemRuntimeFor(state, instanceId);
+  runtime.soulPreventionRemaining = Math.max(0, runtime.soulPreventionRemaining - seconds);
+  return runtime.soulPreventionRemaining;
+}

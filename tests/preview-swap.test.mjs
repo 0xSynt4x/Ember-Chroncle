@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame,generateItem,perform,getStats,previewEquipment,previewSwap} from '../src/core/engine.mjs';
+import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
+
+function checkSwap(s,item,slot){
+  const before=structuredClone(s),result=previewSwap(s,item,slot);
+  assert.deepEqual(previewEquipment(s,item,slot),result.after);
+  assert.deepEqual(s,before);
+  const equip=perform(s,'equip',{id:item.id,slot});
+  if(equip.ok){
+    assert.deepEqual(result,{after:getStats(s),reason:'',skillId:s.skillId,removed:before.supports.filter(id=>!s.supports.includes(id))});
+  }else{
+    assert.deepEqual(result,{after:null,reason:equip.message,skillId:s.skillId,removed:[]});
+    assert.deepEqual(s,before);
+  }
+  return result;
+}
+
+test('every slot previews full character stats on first equip and replacement, preserving health fraction',()=>{
+  const s=createGame('scion',254);s.level=75;s.playerHp=getStats(s).maxHp*.43;
+  for(const level of [10,75])for(const slot of Object.keys(s.equipment)){
+    const old=s.equipment[slot];
+    const item=generateItem(s,1,'rare',slot,slot==='weapon'?'wand':undefined);
+    item.level=level;
+    s.inventory.push(item);
+    const {after}=checkSwap(s,item,slot);
+    assert.equal(s.equipment[slot],item);
+    if(old)assert.ok(s.inventory.includes(old));
+    assert.ok(Math.abs(s.playerHp/after.maxHp-.43)<1e-10);
+  }
+});
+
+test('ring preview follows empty hand and explicit replacement hand even at inventory capacity',()=>{
+  const s=createGame('ranger',91);
+  const rings=Array.from({length:3},()=>generateItem(s,1,'rare','ring1'));s.inventory.push(...rings);
+  checkSwap(s,rings[0]);checkSwap(s,rings[1]);
+  while(s.inventory.length<s.inventoryLimit)s.inventory.push(generateItem(s,1,'normal','boots'));
+  checkSwap(s,rings[2],'ring2');
+  assert.equal(s.equipment.ring1,rings[0]);assert.equal(s.equipment.ring2,rings[2]);
+  assert.ok(s.inventory.includes(rings[1]));assert.equal(s.inventory.length,s.inventoryLimit);
+});
+
+test('skill fallback previews only incompatible supports and leaves their experience intact',()=>{
+  const s=createGame('duelist',42);s.level=30;s.supports=['melee-physical','guard'];s.gems['melee-physical'].xp=23;
+  const bow=generateItem(s,1,'normal','weapon','bow');s.inventory.push(bow);
+  const preview=checkSwap(s,bow);
+  assert.equal(preview.skillId,'split');assert.deepEqual(preview.removed,['melee-physical']);
+  assert.deepEqual(s.supports,['guard']);assert.equal(s.gems['melee-physical'].xp,23);
+});
+
+test('invalid slots, level, class and missing items show actual rejection without changing state',()=>{
+  const s=createGame('ranger',42),ring=generateItem(s,1,'rare','ring1'),high=generateItem(s,12,'normal','ring2'),wand=generateItem(s,1,'normal','weapon','wand');
+  applyBase(high,ITEM_BASES.find(b=>b.english==='Topaz Ring'));
+  s.inventory.push(ring,high,wand);
+  for(const [item,slot] of [[ring,'body'],[high],[wand],[s.equipment.weapon]])assert.ok(checkSwap(s,item,slot).reason);
+  const before=structuredClone(s);assert.equal(perform(s,'unequip',{}).ok,false);assert.deepEqual(s,before);
+});

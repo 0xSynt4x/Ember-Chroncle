@@ -1,0 +1,14 @@
+.jewel-icon{inline-size:1.25em;block-size:1.25em;vertical-align:-.26em;flex:none}
+.jewel-radius{pointer-events:none}
+.jewel-boundary,.jewel-lit{stroke:currentColor;stroke-width:1.5;fill:currentColor;fill-opacity:.065;vector-effect:non-scaling-stroke}
+.jewel-boundary{stroke-dasharray:6 4}.jewel-lit{fill-opacity:.3;stroke-width:2.5}
+.jewel-inspect:not([hidden]){display:flex;align-items:center;gap:6px;position:absolute;top:8px;left:8px;max-width:calc(100% - 16px);padding:7px 10px;color:var(--ink);background:#15181cec;border-inline-start:2px solid var(--tree-gold);font-size:12px;line-height:1.6}
+.jewel-inspect button{flex:none}.jewel-inspect b{color:var(--tree-gold)}
+.jewel-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;padding:8px;color:var(--ink);border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.jewel-row b{margin-inline-start:auto;text-align:right;color:var(--gold);font-size:13px}.jewel-row:hover{background:#302a22}.jewel-row:active{background:#443828}
+.jewel-row:focus-visible,#jewel-pick:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.jewel-detail label{display:block;font-size:12px;color:var(--muted)}
+#jewel-pick{display:block;width:100%;min-width:0;min-height:44px;font-size:14px;margin-block:5px 16px}
+.jewel-preview{line-height:1.7;font-size:14px}.jewel-preview h3{display:flex;align-items:center;gap:8px;font-size:20px;color:var(--gold)}.jewel-preview p{margin-block:6px}
+.jewel-detail+.modal-actions{flex-wrap:wrap;gap:8px}.jewel-detail+.modal-actions button{min-height:44px;font-size:13px;padding-inline:12px}
+@media(max-width:540px){.jewel-detail+.modal-actions button{flex:1 1 42%}.jewel-row{padding-inline:2px;gap:6px}.jewel-row b{flex-shrink:0}.jewel-inspect button{min-height:42px;min-width:42px}}

@@ -1,0 +1,243 @@
+import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, resolvePersistentDeployment, resolvePobPersistentAuraGem} from './pob-persistent-effect-rules.mjs';
+import {gemRequirementReason, resolveGemLevel} from './gem-levels.mjs';
+import {equippedGemGroups} from './gem-loadout.mjs';
+import {gemRuntimeFor} from './gem-runtime.mjs';
+import {baseDefinition} from '../items/item-bases.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+
+const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
+const allyAuraStatFields = new Set([
+  'critChance', 'damagePct', 'regen', 'resistance', 'resistCap',
+  'armor', 'armorPct', 'evasionRating', 'evasionRatingPct',
+]);
+
+function equipmentRequirementReason(state, requirement) {
+  if (requirement === 'staff' && state.equipment?.weapon?.weaponType !== 'staff') return '需要装备长杖';
+  if (requirement === 'shield' && baseDefinition(state.equipment?.offhand)?.type !== 'Shield') return '需要装备盾牌';
+  return '';
+}
+
+export function persistentSkillRuntime(state, stats) {
+  const definitionsById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
+  return equippedGemGroups(state).flatMap(group => group.persistent.flatMap(member => {
+    const {definition, instance, qualityBonus} = member;
+    const adapter = definition && definitionsById.get(definition.id);
+    if (!instance || !definition || !adapter) return [];
+
+    const runtime = gemRuntimeFor(state, instance.id);
+    const level = resolveGemLevel(definition.id, instance.level, stats, true).level;
+    const status = {
+      id:definition.id,
+      instanceId:instance.id,
+      enabled:runtime.reservationPool !== 'none',
+      active:false,
+      pool:runtime.reservationPool,
+      level,
+      quality:instance.quality + qualityBonus,
+      equipmentSlot:group.equipmentSlot,
+      socketIndex:member.socketIndex,
+      linkGroupId:group.id,
+      description:adapter.description,
+      unsupportedMechanics:adapter.unsupportedMechanics,
+      sourceMissingMechanics:adapter.sourceMissingMechanics,
+      unsupportedQualityMechanics:adapter.unsupportedQualityMechanics,
+    };
+    if (!status.enabled) return [{...status, pauseReason:'已停用'}];
+    const pauseReason = stats.inactiveEquipment?.[group.equipmentSlot]?.reason ||
+      gemRequirementReason(state, definition.id, stats, level) ||
+      equipmentRequirementReason(state, adapter.equipmentRequirement);
+    if (pauseReason) return [{...status, pauseReason}];
+
+    const resolved = resolvePobPersistentAuraGem(definition.id, level, status.quality);
+    if (adapter.mine) status.mine = resolvePersistentDeployment(definition.id, level, status.quality);
+    if (adapter.stance) {
+      const base = GEM_LEVEL_DATA[definition.id].levelRows[level - 1].cooldown;
+      status.stanceCooldown = base / Math.max(.01, 1 + resolved.stats.stanceCooldownRecovery + (stats.globalCooldownRecovery || 0));
+    }
+    return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool:runtime.reservationPool,
+      equipmentSlot:group.equipmentSlot, socketIndex:member.socketIndex, linkGroupId:group.id}];
+  }));
+}
+
+function manaReservation(reservation, stats) {
+  const base = reservation.manaPercentPresent
+    ? stats.maxMana * reservation.manaPct
+    : reservation.manaFlat;
+  const efficiency = reservation.manaPctUnmodifiable ? 1 : 1 + (stats.manaReservationEfficiency || 0);
+  return Math.max(0, Math.ceil(base / efficiency - 1e-9));
+}
+
+function lifeReservation(reservation, stats) {
+  const hasNativeLifeReservation = reservation.lifePercentPresent || reservation.lifeFlat !== null;
+  const percentPresent = hasNativeLifeReservation
+    ? reservation.lifePercentPresent
+    : reservation.manaPercentPresent;
+  const percentage = hasNativeLifeReservation ? reservation.lifePct : reservation.manaPct;
+  const flat = hasNativeLifeReservation ? reservation.lifeFlat : reservation.manaFlat;
+  const base = percentPresent ? stats.maxHp * percentage : flat;
+  const efficiency = 1 + (stats.lifeReservationEfficiency || 0);
+  return Math.max(0, Math.ceil(base / efficiency - 1e-9));
+}
+
+export function armedMineSignature(state) {
+  let signature = '';
+  for (const instance of state.deployments?.instances ?? []) {
+    if (instance.kind === 'mine' && instance.detonation === 'armed') signature += instance.id + '/' + instance.count + ',';
+  }
+  return signature;
+}
+
+function applyMineAura(stats, mine, count) {
+  // Skills/act_int.lua limits SelfCritChance and DamageTaken per active mine stack.
+  const effect = 1 + (stats.auraEffectPct || 0) + (mine.mineAuraEffect || 0);
+  if (mine.enemyCritChancePct) {
+    stats.mineCritChancePct = Math.min(5, stats.mineCritChancePct + mine.enemyCritChancePct * effect * count);
+  }
+  if (mine.enemyDamageTakenPct) {
+    stats.mineDamageTakenPct = Math.min(1.5, stats.mineDamageTakenPct + mine.enemyDamageTakenPct * effect * count);
+  }
+  if (mine.fireExposure) stats.mineFireExposure = Math.max(stats.mineFireExposure, -mine.fireExposure * effect);
+}
+
+export function applyAuras(state, stats, minion, persistentSkills = []) {
+  const damageGrantedPerAura = stats.skillAuraDamagePct || 0;
+  stats.lifeReservationEfficiency = Math.min(.5, Math.floor(stats.intelligence / 10) * .02);
+  stats.allyAuraCoverage = stats.supremeEgo ? 0 : Math.min(1, .5 * (1 + (stats.auraAreaPct || 0)));
+  stats.allyAura = {};
+  stats.skillAuraDamagePct = 0;
+  stats.auraReservations = {};
+  stats.persistentSkillStatus = {};
+  stats.armedMineSignature = armedMineSignature(state);
+  stats.mineCritChancePct = 0;
+  stats.mineDamageTakenPct = 0;
+  stats.mineFireExposure = 0;
+  stats.stance = 'blood';
+  stats.lifeReservedPct = 0;
+  stats.resistCap = .75;
+  stats.suspendedPersistentSkills = [];
+  stats.minionReservationActive = minion?.available !== false;
+
+  if (minion && (minion.manaPercent || minion.lifePercent)) {
+    const lifeEfficiency = 1 + stats.lifeReservationEfficiency;
+    const manaEfficiency = 1 + (stats.manaReservationEfficiency || 0);
+    const auraMore = stats.supremeEgo && minion.aura ? 1.4 : 1;
+    const mana = Math.ceil(stats.maxMana * minion.manaPercent / 100 * auraMore / manaEfficiency - 1e-9);
+    const life = minion.lifePercent
+      ? Math.ceil(minion.lifePercent / lifeEfficiency - 1e-9) / 100
+      : 0;
+    const active = stats.minionReservationActive && stats.manaCap >= mana &&
+      (!life || !stats.chaosInoculation && life <= .900001);
+    const more = stats.supremeEgo && minion.aura && stats.maxMana
+      ? Math.floor(mana * 50 / stats.maxMana) / 100
+      : 0;
+
+    stats.minionReservation = {...minion, mana, life, active};
+    if (minion.aura) stats.minionReservation.more = more;
+    stats.minionAuraEffect = (1 + (stats.auraEffectPct || 0)) * (1 + more);
+    if (!active) stats.suspendedMinionReservation = true;
+    stats.minionReservationActive = active;
+    if (active) {
+      stats.manaCap -= mana;
+      stats.lifeReservedPct += life;
+    }
+  }
+
+  const activeDefinitions = new Set();
+  for (const selected of persistentSkills) {
+    const {id, instanceId, pool, level} = selected;
+    const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level};
+    if (selected.pauseReason) {
+      status.pauseReason = selected.pauseReason;
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+    if (!selected.mine && activeDefinitions.has(id)) {
+      status.pauseReason = '同名光环已由较早的有效孔位启用';
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+
+    const unitCost = pool === 'life'
+      ? lifeReservation(selected.reservation, stats)
+      : manaReservation(selected.reservation, stats);
+    let cost = unitCost;
+    if (selected.mine) {
+      const armed = state.deployments.instances.filter(instance => instance.sourceId === instanceId && instance.detonation === 'armed');
+      const count = armed.reduce((total, instance) => total + instance.count, 0);
+      cost = unitCost * count;
+      status.mine = selected.mine;
+      status.mineCount = count;
+      status.costPerMine = unitCost;
+    }
+    if (pool === 'life') {
+      const lifeShare = cost / Math.max(1, stats.maxHp);
+      if (stats.chaosInoculation || stats.lifeReservedPct + lifeShare > .900001) {
+        status.pauseReason = '生命保留预算不足';
+        stats.suspendedPersistentSkills.push(instanceId);
+        stats.persistentSkillStatus[instanceId] = status;
+        continue;
+      }
+      stats.lifeReservedPct += lifeShare;
+    } else if (stats.manaCap < cost) {
+      status.pauseReason = '魔力保留预算不足';
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    } else {
+      stats.manaCap -= cost;
+    }
+
+    const more = pool === 'mana' && !selected.reservation.manaPctUnmodifiable && stats.supremeEgo && stats.maxMana
+      ? Math.floor(cost * 50 / stats.maxMana) / 100
+      : 0;
+    const effect = (1 + (stats.auraEffectPct || 0)) * (1 + more);
+    const isAura = persistentAuraIds.has(id);
+    if (selected.mine && status.mineCount > 0) applyMineAura(stats, selected.mine, status.mineCount);
+    if (selected.stanceCooldown) {
+      stats.stance = state.stance;
+      status.stance = state.stance;
+      status.stanceCooldown = selected.stanceCooldown;
+    }
+    for (const [key, value] of Object.entries(selected.stats)) {
+      if (key === 'stanceCooldownRecovery') continue;
+      const buff = selected.stanceCooldown || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
+      const applied = buff ? value : value * effect;
+      if (key === 'lightningDamageFromMaxManaPct') {
+        const addedLightning = stats.maxMana * applied;
+        stats.lightningMin = (stats.lightningMin || 0) + addedLightning;
+        stats.lightningMax = (stats.lightningMax || 0) + addedLightning;
+        continue;
+      }
+      if (key === 'enemyPhysicalDamageTakenPct' || key === 'enemyPhysicalDamageTakenMaxPct') {
+        stats[key] = applied;
+        continue;
+      }
+      stats[key] = (stats[key] || 0) + applied;
+      if (isAura && allyAuraStatFields.has(key) && stats.allyAuraCoverage > 0) {
+        stats.allyAura[key] = (stats.allyAura[key] || 0) + applied * stats.allyAuraCoverage;
+      }
+      if (key === 'spellCritChancePct') stats.critChancePct += applied;
+      if (key === 'bonusManaRegen') {
+        stats.manaRegen += applied * (1 + (stats.manaRegenPct || 0)) * (stats.manaRecoveryMod || 1);
+      }
+    }
+    if (isAura && damageGrantedPerAura) {
+      const damageIncrease = damageGrantedPerAura * effect;
+      stats.skillAuraDamagePct += damageIncrease;
+      stats.damagePct += damageIncrease;
+      if (stats.allyAuraCoverage > 0) {
+        stats.allyAura.damagePct = (stats.allyAura.damagePct || 0) + damageIncrease * stats.allyAuraCoverage;
+      }
+    }
+
+    activeDefinitions.add(id);
+    stats.auraReservations[instanceId] = {cost, more, pool};
+    stats.persistentSkillStatus[instanceId] = {
+      ...status, ...selected.stats, active:true, reservation:{cost, more, pool}, effects:selected.stats,
+      unsupportedMechanics:selected.unsupportedMechanics,
+      sourceMissingMechanics:selected.sourceMissingMechanics,
+      unsupportedQualityMechanics:selected.unsupportedQualityMechanics,
+    };
+  }
+}

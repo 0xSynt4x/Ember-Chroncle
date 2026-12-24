@@ -1,0 +1,158 @@
+import {mitigateDamage} from './mitigation.mjs';
+import {foeProfile,guardFoe} from './foe-rules.mjs';
+import {markPower} from '../skills/marks.mjs';
+import {cursePower,markedDamageMultiplier} from '../skills/curses.mjs';
+
+export const TACTICS=[
+  {id:'normal',name:'均势',desc:'不改变敌方防御。可作为比较实际伤害的基准。'},
+  {id:'pierce',name:'透锋',desc:'直击穿透 15% 元素与混沌抗性。持续伤害不享受穿透。'},
+  {id:'expose',name:'揭弱',desc:'命中后令目标曝露 4 秒，元素与混沌抗性降低 10%。后续直击及持续伤害均受益，切换时清除。'},
+  {id:'crush',name:'碎甲',desc:'无视一半物理减伤，直击与流血都生效。'}
+];
+const elements=['fire','cold','lightning'];
+const damageTypes=['physical','fire','cold','lightning','chaos'];
+export const regionElement=s=>elements[(s.activeMap?.item?.layout??s.zoneId??0)%3];
+export const suppressionFraction=r=>Math.max(0,Math.min(1,.5+(r.suppressedDamagePrevented||0)));
+export function enemyDefense(s,e,stats,ailmentOffset=0){
+  const tier=s.activeMap?.item?.tier||0,zone=s.zoneId||0;
+  const base=Math.min(.32,zone*.012+(e?.isBoss ? .06 : 0)+(s.riftTier||0)*.002+tier*.004);
+  const resistance={fire:base,cold:base,lightning:base,chaos:base*.75};
+  if(zone>0)resistance[regionElement(s)]+=.06;
+  if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
+  for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
+  resistance.chaos+=stats?.enemyChaosResistance||0;
+  const minionExposureActive=e?.minionExposedUntil>s.elapsed;
+  const minionExposureType=e?.minionExposureType;
+  let combustion=0;
+  let fireExposure=stats?.mineFireExposure || 0;
+  for(const ailment of e?.ailments||[]){
+    if(ailment.remaining<=ailmentOffset)continue;
+    if(ailment.kind==='ignite')combustion=Math.min(combustion,ailment.combustionFireResist||0);
+    fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
+  }
+  resistance.fire+=combustion;
+  const physicalReduction=(base*.7+(e?.foe?.kind==='armor'?.25:0))*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'));
+  const general=s.counter==='expose'&&e?.resistUntil>s.elapsed;
+  const equilibrium=e?.equilibrium;
+  const equilibriumActive=equilibrium?.until>s.elapsed;
+  const minionApplies=minionExposureActive&&!general;
+  if(general)resistance.chaos-=.1;
+  for(const [index,type] of elements.entries()){
+    const baseExposure=equilibriumActive?((equilibrium.mask&(1<<index))?.25:0):general?.1:0;
+    const minionExposure=minionApplies&&minionExposureType===type?.1:0;
+    const exposure = e?.activeExposure;
+    const skillExposure = exposure?.until > s.elapsed && exposure.types.includes(type) ? -exposure.resistancePct / 100 : 0;
+    resistance[type]-=Math.max(baseExposure,minionExposure,skillExposure,type==='fire'?fireExposure:0);
+  }
+  if(e?.lastingHex||e?.curseUntil>s.elapsed){
+    const loss=cursePower(s,e,'frailty',stats);
+    for(const k of elements)resistance[k]-=loss;
+    resistance.chaos-=cursePower(s,e,'abyss',stats);
+  }
+  return {resistance,physicalReduction};
+}
+export const dummyMeter=Symbol('dummyMeter');
+export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false){
+  const dealt=guardFoe(e,outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage),kind);
+  if(dealt>0&&!kind&&stats?.elementalEquilibrium){
+    const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
+    if(mask!==7)e.equilibrium={mask,until:s.elapsed+4};
+  }
+  return dealt;
+}
+export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false){
+  if(!amount)return 0;
+  if(attackDamage&&e?.intimidateUntil>s.elapsed)amount*=1.1;
+  amount*=markedDamageMultiplier(s,e,stats,kind);
+  const defenses=enemyDefense(s,e,stats,ailmentOffset);
+  const shock=e.shockTime>0?e.shock||0:0;
+  const deployedTotems=s.allies?.units?.filter(unit=>unit.kind==='totem'&&unit.hp>0).length||0;
+  const totemDamageTaken=deployedTotems*(stats?.enemyDamageTakenPctPerTotem||0);
+  const prideStart=stats?.enemyPhysicalDamageTakenPct||0;
+  const prideMaximum=stats?.enemyPhysicalDamageTakenMaxPct||prideStart;
+  const auraTime = Math.max(0, s.elapsed - (e?.startedAt ?? s.elapsed));
+  const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
+  const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0);
+  const elementalTaken=stats?.enemyElementalDamageTakenPct||0;
+  if(kind){
+    const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');
+    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0))*(type==='physical'?1+prideRamp:1);
+    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats));
+    if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
+    return e.foe&&foeProfile(e).weak===type?dealt*1.35:dealt;
+  }
+  if(ignoreArmour)defenses.physicalReduction=0;
+  const pierce=s.counter==='pierce'?.15:0;
+  const element=pierce+(stats?.elementalPenetration||0);
+  const result=mitigateDamage({damageParts:parts,defenses,penetration:{
+    fire:element+(stats?.firePenetration||0),cold:element+(stats?.coldPenetration||0),
+    lightning:element+(stats?.lightningPenetration||0),chaos:pierce+(stats?.chaosPenetration||0)
+  }});
+  // Increased damage taken scales every channel, while elemental taken stays
+  // limited to its matching types. The scaled parts feed leech and meter shares.
+  for(const type of Object.keys(result.parts)){
+    result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0);
+    if (type === 'physical') {
+      result.parts[type] *= 1 + prideRamp;
+      if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
+    }
+  }
+  const extra=result.parts.chaos*markPower(e,'wither');
+  const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
+  const dealt=result.rawTotal?amount*(sum/result.rawTotal)*(1+markPower(e,'brittle'))*(1+cursePower(s,e,'hunt',stats)):0;
+  if(breakdown&&sum){
+    const weak=e.foe&&foeProfile(e).weak;
+    const total=sum+.35*((result.parts[weak]||0)+(weak==='chaos'?extra:0));
+    for(const [type,value] of Object.entries(result.parts)){
+      const portion=value+(type==='chaos'?extra:0);
+      breakdown[type+'Share']=portion*(weak===type?1.35:1)/total;
+    }
+  }
+  if(e[dummyMeter]&&sum)for(const [type,value] of Object.entries(result.parts))e[dummyMeter].parts[type]+=dealt*(value+(type==='chaos'?extra:0))/sum;
+  if(e.foe&&sum){const weak=foeProfile(e).weak;return dealt*(1+.35*(result.parts[weak]+(weak==='chaos'?extra:0))/sum);}
+  return dealt;
+}
+export function shiftPhysicalDamage(parts,r){
+  const physical=parts.physical||0;
+  const fire=r.physicalTakenAsFire||0,cold=r.physicalTakenAsCold||0;
+  const lightning=r.physicalTakenAsLightning||0,chaos=r.physicalTakenAsChaos||0;
+  const total=fire+cold+lightning+chaos;
+  if(physical<=0||total<=0)return parts;
+  const unit=physical/Math.max(1,total);
+  return {physical:physical*Math.max(0,1-total),fire:(parts.fire||0)+unit*fire,
+    cold:(parts.cold||0)+unit*cold,lightning:(parts.lightning||0)+unit*lightning,chaos:(parts.chaos||0)+unit*chaos};
+}
+function incomingDamageBySource(s,r,raw,suppressed=false){
+  const zone=s.zoneId||0,element=regionElement(s);
+  // Late areas mix chaos into the spell portion; the first areas remain elemental.
+  const chaos=zone>=6?.10:0;
+  const attackParts=shiftPhysicalDamage({physical:raw*.65},r);
+  const spellAmount=raw*(suppressed?1-suppressionFraction(r):1);
+  const spellParts={[element]:spellAmount*(.35-chaos),chaos:spellAmount*chaos};
+  const damageParts=Object.fromEntries(damageTypes.map(type=>[type,(attackParts[type]||0)+(spellParts[type]||0)]));
+  const resistance={fire:r.fireResistance,cold:r.coldResistance,lightning:r.lightningResistance,chaos:r.chaosImmune?1:r.chaosResistance};
+  const penetration=s.enemy?.isBoss&&zone>=8?{[element]:.05}:0;
+  const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.reduction,resistance},penetration});
+  const weaken=1-markPower(s.enemy,'weaken');
+  const stationary = s.recent?.movement === undefined || s.recent.movement !== s.elapsed;
+  const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
+  const total = parts => damageTypes.reduce((sum, type) => {
+    const modifier = type === 'physical' ? r.arcticPhysicalHitTaken : type === 'fire' ? r.arcticFireHitTaken : 0;
+    const arctic = stationary ? 1 + (modifier || 0) : 1;
+    return sum + (parts[type] || 0) * (1 - mitigated.reductions[type]) * weaken * arctic * sand;
+  }, 0);
+  return {attack:total(attackParts),spell:total(spellParts)};
+}
+function blockedHitFraction(r){return Math.max(0,Math.min(1,r.blockEffect||0));}
+export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
+  const {attack,spell}=incomingDamageBySource(s,r,raw,suppressed);
+  const blockEffect=blockedHitFraction(r);
+  return attack*(blockedAttack?blockEffect:1)+spell*(blockedSpell?blockEffect:1);
+}
+export function expectedIncoming(s,r,raw){
+  const {attack,spell}=incomingDamageBySource(s,r,raw);
+  const blockEffect=blockedHitFraction(r);
+  const attackTaken=attack*(1-(r.block||0)*(1-blockEffect));
+  const spellTaken=spell*(1-(r.spellBlock||0)*(1-blockEffect));
+  return attackTaken+spellTaken*(1-(r.suppression||0)*suppressionFraction(r));
+}

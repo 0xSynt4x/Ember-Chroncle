@@ -1,0 +1,128 @@
+// Active entries open a read-only preview. Support entries keep their link action.
+import {SKILLS,SUPPORTS} from '../core/data.mjs';
+import {skillWeaponReason} from '../skills/skill-data.mjs';
+import {gemProgress,gemXpForLevel,gemTrainingCap,gemEquipmentStats,gemLevelInfo,effectiveGemLevel,supportSource} from '../core/systems.mjs';
+import {socketInfo,socketHint} from '../items/sockets.mjs';
+import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
+import {equippedGemGroups} from '../skills/gem-loadout.mjs';
+import {weaponNames} from '../core/class-rules.mjs';
+
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(n);
+const colorOf=gem=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[gem.icon]||'#83b8f5');
+const skillReason=(s,skill,stats)=>s.level<skill.unlockLevel?'角色 Lv.'+skill.unlockLevel+' 解锁':skillWeaponReason(skill,{weapon:s.equipment.weapon})||gemRequirementReason(s,skill.id,stats);
+const gemRequirementText=(gem,level,stats)=>{
+  const required=gemRequirements(gem.id,level,stats);
+  return '需求：Lv.'+(required.level||gem.unlockLevel)+' · 力量 '+required.strength+' / 敏捷 '+required.dexterity+' / 智慧 '+required.intelligence;
+};
+
+import {supportReasonFor,supportEffectLine,supportGrantText} from '../skills/support-effects.mjs';
+export {supportReasonFor,supportEffectLine};
+
+const socketedRoleIds=(s,role)=>new Set(equippedGemGroups(s).flatMap(group=>
+  group[role==='support'?'supports':role].map(member=>member.definition?.id).filter(Boolean)));
+
+// Plain-text tooltip for a tile (also used for aria descriptions).
+export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
+  const p=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0,lines=[];
+  const main=kind==='skill';
+  const selected=main?socketedRoleIds(s,'active').has(gem.id):socketedRoleIds(s,'support').has(gem.id);
+  const trial=main||selected?s:{...s,supports:[...s.supports,gem.id]};
+  const stats=playerStats??gemEquipmentStats(trial),layout=socketInfo(trial,playerStats);
+  const {level,bonus,cap}=gemLevelInfo(trial,gem.id,stats,layout);
+  const grant=main?null:supportSource(trial,gem.id,stats,layout)?.grant;
+  const scalable=gem.mechanic?.type==='curse'||gem.mechanic?.type==='rune';
+  lines.push(scalable?`1 级效果 · ${gem.description}`:gem.description);
+  if(main){
+    lines.push(`标签：${gem.tags.join(' · ')}`,`武器：${weaponNames(gem.weapons)}`,gemRequirementText(gem,p.level,stats));
+  }else{
+    if(layout.inactive.includes(gem.id)){
+      lines.push(`${selected?'已暂停':'选中后将暂停'} · ${socketHint(trial,layout)}`);
+    }
+    if(grant){
+      lines.push(`装备词缀 ${grant.source} · 固定 Lv.${grant.level} · 品质 0%`);
+      lines.push(`当前效果 · ${supportEffectLine(s,gem,stats)}`);
+    }else if(!layout.inactive.includes(gem.id)){
+      lines.push(`${selected?'当前效果':'连接后'} · ${supportEffectLine(s,gem,stats)}`);
+    }
+    lines.push(`标签：${gem.tags.join(' / ')||'通用'}`,gemRequirementText(gem,p.level,stats));
+  }
+  if(bonus)lines.push(`${grant?'手动宝石':selected?'生效':main?'装配后':'连接后'}等级 ${level} · ${stats.allCurseSkillGemLevel&&gem.mechanic?.type==='curse'?'合计加成':'装备'} ${bonus>0?'+':''}${bonus} · 上限 ${cap}`);
+  const trainingCap=gemTrainingCap(gem.id);
+  lines.push('基础等级 '+p.level+' / '+trainingCap+(p.level===trainingCap?' · 已满级':'')+(q?' · 品质 '+q+'%':''));
+  if(p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1){
+    const nextReason=gemRequirementReason(s,gem.id,playerStats,p.level+1);
+    if(nextReason)lines.push(`暂缓升级：${nextReason}。满足需求后自动升级。`);
+  }
+  const reason=kind==='skill'?skillReason(s,gem,playerStats):supportReasonFor(s,gem,undefined,playerStats);
+  const duplicateUnlockReason=reason===`角色 Lv.${gem.unlockLevel} 解锁`;
+  if(main&&!reason){
+    const pauseReason=skillWeaponReason(gem,trial.equipment);
+    if(pauseReason&&selected)lines.push(`已装配实例暂停：${pauseReason}。`);
+  }
+  if(reason&&!duplicateUnlockReason)lines.push(grant?`手动连接受限：${reason}`:reason);
+  return `<div class="hover-name" style="color:${kind==='skill'?colorOf(gem):gem.color}">${icon(gem.icon)}${esc(gem.name)}</div><div>${lines.map(l=>`<span>${esc(l)}</span>`).join('')}</div>`;
+}
+function gemTile(s,gem,kind,icon,level,paused=false,stats){
+  const p=gemProgress(s,gem.id),main=kind==='skill';
+  const selected=socketedRoleIds(s,main?'active':'support').has(gem.id);
+  const reason=kind==='skill'?skillReason(s,gem,stats):supportReasonFor(s,gem,undefined,stats),color=kind==='skill'?colorOf(gem):gem.color;
+  const pauseReason=kind==='skill'&&selected&&!reason?skillWeaponReason(gem,s.equipment):'';
+  // Linked supports stay clickable (to unlink); a skill with an unmet weapon
+  // requirement is locked even if it is the currently equipped one.
+  const locked=!!reason&&!(kind==='support'&&selected);
+  const preview=kind==='skill'||locked||globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const label=esc(gem.name)+(paused?' · 暂停':'');
+  const status=kind==='skill'?(selected?'已装配':'未装配'):(selected?'已连接':'辅助宝石');
+  return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${reason?`，${reason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
+    <span class="gem-tile-icon">${icon(gem.icon)}</span><span class="gem-tile-name">${label}</span>
+    <span class="gem-tile-meta">${status} · Lv.<span data-gem-level="${gem.id}">${level}</span></span>
+    <progress data-gem-bar="${gem.id}" value="${p.level===gemTrainingCap(gem.id)?1:p.xp}" max="${gemXpForLevel(p.level)||1}"></progress>
+  </button>`;
+}
+export function renderSkillTiles(s,{icon,ruleChip,stats=gemEquipmentStats(s)}){
+  const layout=socketInfo(s,stats);
+  const level=id=>effectiveGemLevel(s,id,stats,layout);
+  const detail=globalThis.matchMedia?.('(pointer:coarse)').matches?'点按看效果':'悬停看详情';
+  const grants=layout.grants.map((grant,index)=>
+    `<span data-support-grant="${index}">${esc(supportGrantText(s,grant,stats,layout))}</span>`
+  ).join('、');
+  const pausedNote=layout.inactive.length?`<p class="notice">${layout.inactive.length} 项辅助暂停。${socketHint(s,layout)}</p>`:'';
+  const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
+  const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tag)}</option>`).join('');
+  return `${ruleChip(`装配中的主动技能实例按连组自动释放并独立成长。兼容辅助连接到同组主动技能后按各自规则生效。基础等级上限20级，装备可提升有效等级。`,'技能成长')}
+    ${pausedNote}${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
+    <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动技能目录</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(SKILLS)}</select><span class="muted">${SKILLS.length} 种 · 武器限定 · 详情预览 · ${detail}</span></div>
+    <div class="card-grid gem-grid gem-tiles">${SKILLS.map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
+    <div class="toolbar skill-codex-tools" data-codex-kind="support"><h2>辅助宝石目录</h2><input id="support-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索辅助宝石"><select id="support-codex-category" class="codex-category" aria-label="辅助宝石分类"><option value="">全部分类</option>${categoryOptions(SUPPORTS)}</select><span class="muted">已装配 ${socketedRoleIds(s,'support').size} 种 · 点击连接或卸下 · ${detail}</span></div>
+    <div class="card-grid gem-grid gem-tiles">${SUPPORTS.map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div>`;
+}
+export function filterSkillCodex(tools){
+  const query=(tools.querySelector('.codex-search')?.value||'').trim().toLowerCase();
+  const category=tools.querySelector('.codex-category')?.value||'';
+  const grid=tools.nextElementSibling;
+  if(!grid)return;
+  grid.querySelectorAll('.gem-tile').forEach(tile=>{
+    const text=tile.textContent.toLowerCase();
+    const tags=tile.dataset.gemTags||'';
+    tile.hidden=!!((query&&!text.includes(query)&&!tags.toLowerCase().includes(query))||(category&&!tags.split('|').includes(category)));
+  });
+}
+export function bindSkillCodexFilters(root){
+  root.addEventListener('input',event=>{
+    if(event.target.matches('.codex-search'))filterSkillCodex(event.target.closest('.skill-codex-tools'));
+  });
+  root.addEventListener('change',event=>{
+    if(event.target.matches('.codex-category'))filterSkillCodex(event.target.closest('.skill-codex-tools'));
+  });
+}
+// A trained gem can catch up with an item grant during combat.
+export function updateGemTileEffects(s,stats,layout=socketInfo(s)){
+  if(!layout.grants.length)return;
+  for(const node of document.querySelectorAll('[data-support-grant]')){
+    const grant=layout.grants[node.dataset.supportGrant];
+    if(!grant)continue;
+    const label=supportGrantText(s,grant,stats,layout);
+    if(node.textContent!==label)node.textContent=label;
+  }
+}

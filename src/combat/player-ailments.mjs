@@ -1,0 +1,170 @@
+import {regionElement, suppressionFraction} from './defense.mjs';
+import {loseResources} from './survival.mjs';
+
+// Timers use combat seconds. Empowered hits roll once per incoming hit.
+// Ignite applies its full rate for four combat seconds, paid continuously by ticks.
+// A weaker ignite does not replace or refresh a stronger one.
+// PoB Modules/Data.lua defines bleeding as 70% of physical attack damage
+// per second for five seconds. The idle player is stationary in combat.
+const durations = {ignite:4, freeze:1, chill:2, shock:2};
+const maxDuration = 1e7;
+const byElement = {fire:['ignite'], cold:['freeze', 'chill'], lightning:['shock']};
+const labels = {ignite:'点燃', freeze:'冰冻', chill:'冰缓', shock:'感电'};
+const specificDurationStats = {ignite:'igniteDurationTakenPct', freeze:'freezeDurationTakenPct'};
+const effectLimits = {chill:.3, shock:.5};
+export const newPlayerAilments = () => ({ignite:0, rate:0, freeze:0, chill:0, shock:0, bleeds:[]});
+const hasEmpoweredMap = s => s.activeMap?.item?.mods?.some(mod => mod.id === 'empowered') === true;
+const probability = (value, name) => {
+  if (!Number.isFinite(value) || value < 0) throw Error(`角色${name}无效。`);
+  // PoE chance modifiers add together. Once the total reaches certainty,
+  // further avoidance or ailment chance has no additional effect.
+  return Math.min(1, value);
+};
+const roll = random => {
+  const value = random();
+  if (!Number.isFinite(value) || value < 0 || value >= 1) throw Error('随机数无效。');
+  return value;
+};
+
+function playerAilmentDuration(stats, key, element) {
+  const values = [stats.ailmentDurationTakenPct ?? 0];
+  if (['fire','cold','lightning'].includes(element)) values.push(stats.elementalAilmentDurationTakenPct ?? 0);
+  if (specificDurationStats[key]) values.push(stats[specificDurationStats[key]] ?? 0);
+  if (values.some(value => !Number.isFinite(value))) throw Error('角色异常持续时间修正无效。');
+  const taken = values.reduce((sum, value) => sum + value, 0);
+  return (key === 'bleed' ? 5 : durations[key]) * Math.max(0, 1 + taken);
+}
+
+// Empowered map ailments start at 20%. PoB applies on-self increased/reduced
+// effect before rounding to whole percentage points and imposing each cap.
+export function playerAilmentEffect(stats, key) {
+  if (!Object.hasOwn(effectLimits, key)) throw Error('角色异常状态效果类型无效。');
+  const taken = stats[key + 'EffectTakenPct'] ?? 0;
+  if (!Number.isFinite(taken)) throw Error('角色异常状态效果修正无效。');
+  return Math.min(effectLimits[key], Math.floor(20 * Math.max(0, 1 + taken) + 1e-9) / 100);
+}
+
+export function playerAilmentText(state = {}) {
+  const text = Object.keys(labels).filter(key => state[key] > 0)
+    .map(key => `${labels[key]} ${state[key].toFixed(2)} 秒`);
+  const bleeds = state.bleeds ?? [];
+  if (bleeds.length) text.push(`流血 ${Math.max(...bleeds.map(bleed => bleed.remaining)).toFixed(2)} 秒`);
+  return text.join(' · ');
+}
+
+export function enemyCritMultiplier(stats) {
+  return 1 + stats.enemyCritExtra * Math.max(0, 1 - stats.reducedExtraCritDamageTaken);
+}
+
+export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
+  const chance = probability(stats.enemyAilmentChance, '异常状态几率');
+  if (!Number.isFinite(raw)) throw Error('敌人命中伤害无效。');
+  if (chance === 0 || raw <= 0 || !hasEmpoweredMap(s)) return;
+  const element = regionElement(s);
+  const ailments = byElement[element];
+  if (!ailments) throw Error('地图元素无效。');
+  const spell = raw * .25 * (suppressed ? 1 - suppressionFraction(stats) : 1);
+  if (!Number.isFinite(spell)) throw Error('异常状态伤害无效。');
+  if (spell <= 0 || roll(() => random(s)) >= chance) return;
+  const state = s.playerAilments;
+  for (const key of ailments) {
+    const elementalAvoidance = probability(stats.elementalAilmentAvoidance, '元素异常避免几率');
+    const specificAvoidance = probability(stats[key + 'Avoidance'], `${labels[key]}避免几率`);
+    // Elemental and ailment-specific avoidance add together, capped at certainty.
+    const avoidance = Math.min(1, elementalAvoidance + specificAvoidance);
+    if (avoidance === 1 || (avoidance > 0 && roll(() => random(s)) < avoidance)) continue;
+    const duration = playerAilmentDuration(stats, key, element);
+    if (duration === 0) continue;
+    if (key === 'ignite') {
+      const rate = spell * .9;
+      if (rate < state.rate) continue;
+      state.rate = rate;
+    }
+    state[key] = duration;
+  }
+}
+
+export function inflictPlayerBleeding(s, stats, physical, random) {
+  const chance = probability(stats.bleedOnAttackHitChance ?? 0, '受攻击流血几率');
+  const avoidance = probability(stats.bleedAvoidance ?? 0, '避免流血几率');
+  if (!Number.isFinite(physical) || physical < 0) throw Error('敌人物理攻击伤害无效。');
+  if (stats.bleedImmune > 0 || chance === 0 || avoidance === 1 || physical === 0) return;
+  if (roll(() => random(s)) >= chance) return;
+  if (avoidance > 0 && roll(() => random(s)) < avoidance) return;
+  const duration = playerAilmentDuration(stats, 'bleed', 'physical');
+  const rate = physical * .7;
+  if (duration) s.playerAilments.bleeds.push({rate, remaining:duration});
+}
+
+function validateBleeds(bleeds) {
+  if (!Array.isArray(bleeds) || bleeds.some(bleed => !bleed || typeof bleed !== 'object' ||
+      Array.isArray(bleed) || Object.keys(bleed).length !== 2 ||
+      !Number.isFinite(bleed.rate) || bleed.rate <= 0 || bleed.rate > 1e7 ||
+      !Number.isFinite(bleed.remaining) || bleed.remaining <= 0 || bleed.remaining > maxDuration)) {
+    throw Error('角色流血记录无效。');
+  }
+}
+
+export function tickPlayerAilments(s, stats, dt) {
+  if (!Number.isFinite(dt) || dt < 0) throw Error('异常状态计时无效。');
+  const state = s.playerAilments;
+  if (!state || typeof state !== 'object' || Array.isArray(state)) throw Error('角色异常状态记录无效。');
+  validateBleeds(state.bleeds);
+  if (Object.keys(durations).some(key => !Number.isFinite(state[key]) || state[key] < 0 || state[key] > maxDuration) ||
+      !Number.isFinite(state.rate) || state.rate < 0 || (state.ignite > 0) !== (state.rate > 0) ||
+      !Number.isFinite(stats.fireResistance) || !Number.isFinite(stats.lessDamageTaken) ||
+      !Number.isFinite(stats.damageTakenFromDotPct)) {
+    throw Error('角色异常状态计时或减伤数值无效。');
+  }
+  const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct);
+  const lessDamageTakenFromDot = Math.max(0, 1 - stats.lessDamageTaken);
+  if (state.ignite > 0) {
+    const raw = state.rate * Math.min(dt, state.ignite);
+    if (!Number.isFinite(raw)) throw Error('点燃伤害无效。');
+    const mitigated = Math.max(0, raw * (1 - stats.fireResistance) * damageTakenFromDot * lessDamageTakenFromDot);
+    loseResources(s, stats, mitigated);
+    Object.assign(s.lastWound, {kind:'ignite', raw, mitigated});
+  }
+  if (stats.bleedImmune > 0) {
+    state.bleeds = [];
+  }
+  if (state.bleeds.length && s.playerHp > 0) {
+    const reduction = stats.physicalReduction ?? 0;
+    if (!Number.isFinite(reduction)) throw Error('角色流血减伤数值无效。');
+    // Every application retains its own expiry. Only the strongest active
+    // bleed deals damage, including when it expires part-way through a tick.
+    const times = [...new Set([0, dt, ...state.bleeds.map(bleed => Math.min(dt, bleed.remaining))])].sort((a,b) => a-b);
+    let raw = 0;
+    for (let index = 1; index < times.length; index++) {
+      const rate = state.bleeds.filter(bleed => bleed.remaining > times[index-1])
+        .reduce((strongest, bleed) => Math.max(strongest, bleed.rate), 0);
+      raw += rate * (times[index] - times[index-1]);
+    }
+    if (!Number.isFinite(raw)) throw Error('流血伤害无效。');
+    const mitigated = raw * (1 - Math.min(.9, Math.max(0, reduction))) * damageTakenFromDot * lessDamageTakenFromDot;
+    loseResources(s, stats, mitigated);
+    Object.assign(s.lastWound, {kind:'bleed', raw, mitigated});
+  }
+  state.bleeds = state.bleeds.map(bleed => ({...bleed, remaining:bleed.remaining-dt})).filter(bleed => bleed.remaining > 0);
+  for (const key of Object.keys(durations)) state[key] = Math.max(0, state[key] - dt);
+  if (!state.ignite) state.rate = 0;
+}
+
+export function validatePlayerAilments(s) {
+  const state = s.playerAilments;
+  if (!state || typeof state !== 'object' || Array.isArray(state) || Object.keys(state).length !== 6 ||
+      !Number.isFinite(state.rate) || state.rate < 0 || state.rate > 1e7 ||
+      (state.ignite > 0) !== (state.rate > 0)) throw Error('角色异常状态记录无效。');
+  validateBleeds(state.bleeds);
+  if (s.recovery && state.bleeds.length) throw Error('角色流血来源无效。');
+  const empowered = hasEmpoweredMap(s);
+  const ailments = regionElement(s) && byElement[regionElement(s)];
+  if (empowered && !ailments) throw Error('地图元素无效。');
+  const allowed = empowered && !s.recovery && ailments ? ailments : [];
+  for (const key of Object.keys(durations)) {
+    const value = state[key];
+    if (!Number.isFinite(value) || value < 0 || value > maxDuration || (value && !allowed.includes(key))) {
+      throw Error('角色异常状态或来源无效。');
+    }
+  }
+}

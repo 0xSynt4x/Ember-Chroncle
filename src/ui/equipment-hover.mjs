@@ -1,0 +1,122 @@
+// Keep the trigger clickable, even when a comparison is taller than either gap.
+const margin=8,gap=4;
+export function previewPlacement(box,width,height,vw,vh){
+  const right=vw-margin,bottom=vh-margin;
+  const clamp=(x,max)=>Math.max(margin,Math.min(x,max));
+  const below=bottom-box.bottom-gap,above=box.top-gap-margin;
+  const left=clamp(box.left,right-width);
+  if(height<=below)return {left,top:box.bottom+gap,maxHeight:vh-2*margin};
+  if(height<=above)return {left,top:box.top-gap-height,maxHeight:vh-2*margin};
+  const top=clamp(box.top,bottom-height);
+  if(box.right+gap+width<=right)return {left:box.right+gap,top,maxHeight:vh-2*margin};
+  if(box.left-gap-width>=margin)return {left:box.left-gap-width,top,maxHeight:vh-2*margin};
+  return {left,top:below>=above?box.bottom+gap:margin,maxHeight:Math.max(0,below,above)};
+}
+
+// One lazy preview for equipment and gems. Delegation also covers replaced cards.
+export function equipmentHover({getItem,content,extraSelector,extraContent,extraClass,onHide}){
+  const items='[data-action="item"],[data-action="craft-select"]';
+  const selector=extraSelector?`${items},${extraSelector}`:items;
+  const tip=document.createElement('div');
+  tip.id='equipment-affixes';tip.tabIndex=-1;tip.setAttribute('role','tooltip');
+  tip.style.overscrollBehavior='contain';
+  const popovers=typeof tip.showPopover==='function';
+  if(popovers)tip.setAttribute('popover','manual');else tip.hidden=true;
+  document.body.append(tip);
+  let current=null,html='',hideTimer,keyboard=false,advanced=false;
+  let equipmentAnchor;
+  function hide(){
+    clearTimeout(hideTimer);
+    if(!current)return;
+    const previous=current;
+    if(popovers)tip.hidePopover();else tip.hidden=true;
+    const ids=previous.getAttribute('aria-describedby')?.split(/\s+/).filter(id=>id!==tip.id);
+    if(ids?.length)previous.setAttribute('aria-describedby',ids.join(' '));else previous.removeAttribute('aria-describedby');
+    current=null;keyboard=false;equipmentAnchor=undefined;
+    onHide?.(previous);
+  }
+  function position(){
+    const box=current.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
+    if(box.bottom<=0||box.top>=vh||box.right<=0||box.left>=vw||!box.width||!box.height)return hide();
+    if(current.matches(items))equipmentAnchor=box;
+    // 100vw can include a classic scrollbar. Measure the usable width instead.
+    tip.style.maxWidth='';
+    tip.style.maxHeight=`${vh-2*margin}px`;
+    if(tip.offsetWidth>vw-2*margin)tip.style.maxWidth=`${vw-2*margin}px`;
+    const {left,top,maxHeight}=previewPlacement(box,tip.offsetWidth,tip.offsetHeight,vw,vh);
+    tip.style.left=`${left}px`;tip.style.top=`${top}px`;tip.style.maxHeight=`${maxHeight}px`;
+  }
+  function refresh(){
+    if(!current)return;
+    if(!current.isConnected||!current.matches(selector))return hide();
+    const equipment=current.matches(items),item=equipment&&getItem(current.dataset.id);
+    const next=equipment?(item&&content(item,current,advanced)):extraContent(current);
+    if(!next)return hide();
+    tip.className=`equipment-tooltip ${equipment?'equipment-preview':extraClass?.(current)||'gem-tooltip'}`;
+    if(next!==html){tip.innerHTML=html=next;}
+    if(popovers){if(!tip.matches(':popover-open'))tip.showPopover();}else tip.hidden=false;
+    position();
+  }
+  function show(trigger,focus){
+    clearTimeout(hideTimer);
+    if(trigger!==current){
+      hide();current=trigger;
+      const description=trigger.getAttribute('aria-describedby');
+      trigger.setAttribute('aria-describedby',description?`${description} ${tip.id}`:tip.id);
+      refresh();tip.scrollTop=0;
+    }
+    keyboard=!!current&&focus;
+  }
+  function toggleExtra(trigger,open,focus=true){
+    if(!trigger?.matches(extraSelector||'')||!extraContent)return;
+    if(open)show(trigger,focus);
+    else if(current===trigger)hide();
+  }
+  function deferHide(){
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(()=>{if(!keyboard&&!tip.matches(':hover')&&!current?.matches(':hover'))hide();},150);
+  }
+  document.addEventListener('pointerover',event=>{
+    if(event.pointerType==='touch')return;
+    const trigger=event.target.closest(selector);
+    if(trigger&&!trigger.contains(event.relatedTarget))show(trigger,false);
+  });
+  document.addEventListener('pointerout',event=>{
+    if(current?.contains(event.target)&&!current.contains(event.relatedTarget))deferHide();
+  });
+  tip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));
+  tip.addEventListener('pointerleave',deferHide);
+  document.addEventListener('focusin',event=>{
+    if(event.target.matches(selector)&&event.target.matches(':focus-visible'))show(event.target,true);
+    else if(current&&!tip.contains(event.target))hide();
+  });
+  document.addEventListener('focusout',event=>{if(event.target===current){keyboard=false;deferHide();}});
+  function setAdvanced(on){
+    if(advanced===on)return;
+    advanced=on;
+    if(current?.matches(items))refresh();
+  }
+  document.addEventListener('keyup',event=>{if(event.key==='Alt')setAdvanced(false);});
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Alt')setAdvanced(true);
+    if(!current)return;
+    if(event.key==='Escape')return hide();
+    if(event.target!==current||event.altKey||event.ctrlKey||event.metaKey||tip.scrollHeight<=tip.clientHeight)return;
+    const step={ArrowDown:36,ArrowUp:-36,PageDown:tip.clientHeight,PageUp:-tip.clientHeight}[event.key];
+    if(step){event.preventDefault();tip.scrollTop+=step;}
+  });
+  document.addEventListener('click',event=>{if(!current?.contains(event.target)&&!tip.contains(event.target))hide();},true);
+  document.addEventListener('scroll',event=>{
+    if(!current||tip.contains(event.target))return;
+    if(keyboard)return position();
+    // An earlier scroll can be delivered after the equipment preview opens.
+    if(equipmentAnchor){
+      const box=current.getBoundingClientRect();
+      if(box.top===equipmentAnchor.top&&box.left===equipmentAnchor.left)return;
+    }
+    hide();
+  },true);
+  window.addEventListener('resize',()=>{if(current)position();});
+  window.addEventListener('blur',()=>{advanced=false;hide();});
+  return {hide,sync:refresh,refresh,toggleExtra};
+}

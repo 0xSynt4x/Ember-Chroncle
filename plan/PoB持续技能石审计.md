@@ -9,8 +9,8 @@
 | 自动化 | 3 | Spellslinger、Automation、Autoexertion；需要支持技能与触发条件 |
 | 按计划不算被动 | 4 | War Banner、Dread Banner、Defiance Banner 是放置/资源驱动的主动旗帜；Temporal Rift 虽保留魔力，但核心回溯需要再次主动施放 |
 
-只有 3/43 条具有可追踪的项目技能运行时映射：Herald of Agony、Herald of Purity 和 Summon Skitterbots。苦痛之捷的项目运行时以毒性事件、层数衰减和保留状态维持爬行者；纯净之捷按项目遭遇中的合格击杀触发哨兵；探测机兽按保留维持两只机兽并适配冰缓/感电。它们使用本作单体战斗与召唤物模型，JSON 对事件时序、目标/空间差异等适配边界另有记录。
+19/43 条具有可追踪的项目技能运行时映射：Herald of Agony、Herald of Purity、Summon Skitterbots，以及迅捷、元素净化、活力、纪律、优雅、坚定、愤怒、憎恨、雷霆、清晰、三种元素净化、精准、恶意和热情。16 颗新增光环/持续宝石使用独立启停状态、PoB 等级和品质、属性要求、魔力保留、预算暂停恢复、经验和存档；已接入效果进入角色属性和实际战斗。
 
-其余 40 条没有对应的项目技能运行时映射。现有 7 个自定义光环使用独立项目 ID 和固定规则，不构成 PoB 宝石映射；导入目录、等级行或统计字段也不代表战斗效果已经实现。缺少的保留、支持触发、地雷部署/引爆、旗帜资源/持续区域及回溯机制均在 JSON 逐项说明。源数据未给出的费用/保留/持续字段按缺失记录，不推断为零。
+剩余 24 条由 **20 条缺少必要运行机制**与**4 条按计划排除**组成，状态分布与运行注册表一致。16 颗已接入宝石仍把免疫、伤害转换以外的模型缺口、效果持续时间、法术限定元素伤害、条件奉献地面、光环范围和范围型品质效果逐项列出；另外的保留、支持触发、地雷部署/引爆、旗帜资源/持续区域及回溯缺口也在 JSON 逐项说明。固定魔力保留、百分比保留分别按 PoB 行读取；源数据未声明的字段继续标记为缺失，不推断为零。
 
-审计包含 43 条唯一 catalog ID、effectId 与 metadataId 的计数校验，以及本地 PoB 来源哈希和逐项行号引用。本次仅新增审计 JSON 与本摘要，未改运行时代码。
+审计包含 43 条唯一 catalog ID、effectId 与 metadataId 的计数校验、本地 PoB 来源哈希和逐项行号引用；`node tools/refresh-pob-persistent-runtime-audit.mjs --check` 可核对运行注册表和旧审计字段是否同步并检查项目文件哈希。运行状态与规则测试见 `pob-persistent-adapters.test.mjs`、`pob-persistent-effect-rules.test.mjs` 和 `pob-persistent-aura-runtime.test.mjs`。

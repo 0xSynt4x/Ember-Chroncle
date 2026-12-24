@@ -1,0 +1,356 @@
+import {SKILLS, SUPPORTS} from './skill-data.mjs';
+import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
+import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
+import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {validateSocketLayout} from '../items/socket-layout.mjs';
+
+// Keep the instance layer independent of engine, systems and socket operations.
+// Static catalog entries extend the runtime definitions as the catalog grows.
+const definitionsById = new Map(POB_GEM_DEFINITIONS.map(definition => [definition.id, {
+  ...definition,
+  category: definition.definitionCategory,
+}]));
+for (const definition of POB_ACTIVE_GEMS) {
+  const baseline = definitionsById.get(definition.id);
+  definitionsById.set(definition.id, {
+    ...baseline,
+    ...definition,
+    category: baseline?.definitionCategory ?? definition.category ?? 'active',
+    roles: baseline?.roles ?? definition.roles ?? ['active'],
+    attributeColors: baseline?.attributeColors ?? [],
+  });
+}
+for (const definition of SKILLS) {
+  const baseline = definitionsById.get(definition.id);
+  definitionsById.set(definition.id, {
+    ...baseline,
+    ...definition,
+    category: baseline?.definitionCategory ?? 'active',
+    roles: baseline?.roles ?? ['active'],
+    attributeColors: baseline?.attributeColors ?? [],
+  });
+}
+for (const definition of SUPPORTS) {
+  const baseline = definitionsById.get(definition.id);
+  const mechanicSupport = Boolean(definition.mechanic);
+  definitionsById.set(definition.id, {
+    ...baseline,
+    ...definition,
+    category: mechanicSupport ? 'support' : baseline?.definitionCategory ?? 'support',
+    roles: mechanicSupport ? ['support'] : baseline?.roles ?? ['support'],
+    attributeColors: baseline?.attributeColors ?? [],
+  });
+}
+for (const definition of POB_PERSISTENT_EFFECT_GEMS) {
+  const baseline = definitionsById.get(definition.id);
+  definitionsById.set(definition.id, {
+    ...baseline,
+    ...definition,
+    category: baseline?.definitionCategory ?? 'persistent',
+    roles: baseline?.roles ?? ['persistent'],
+    attributeColors: baseline?.attributeColors ?? [],
+  });
+}
+
+/** Static definitions currently available for gem instances, keyed by definition ID. */
+export const GEM_DEFINITIONS = Object.freeze(Object.fromEntries(definitionsById));
+
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Return a static gem definition, or null when its definition ID is unknown. */
+export function gemDefinition(definitionId) {
+  return definitionsById.get(definitionId) ?? null;
+}
+
+/** Return whether a catalog definition is available in the current phase. */
+export function isGemAvailable(definitionId) {
+  const definition = definitionsById.get(definitionId);
+  return Boolean(definition) && (definition.phaseStatus === undefined || definition.phaseStatus === 'in-scope');
+}
+
+/** Return this definition's existing training cap, or null when it is unknown. */
+export function gemLevelCap(definitionId) {
+  if (!definitionsById.has(definitionId)) return null;
+  const naturalMaxLevel = GEM_LEVEL_DATA[definitionId]?.naturalMaxLevel;
+  return Number.isInteger(naturalMaxLevel) ? Math.min(20, naturalMaxLevel) : 20;
+}
+
+/** Return the experience required to advance from level, with level 20 terminal. */
+export function gemXpForLevel(level) {
+  if (!Number.isSafeInteger(level) || level < 1) throw new RangeError('宝石等级无效。');
+  return level >= 20 ? 0 : Math.round(2500 * 1.75 ** (level - 1));
+}
+
+function xpLimit(definitionId, level) {
+  return level === gemLevelCap(definitionId) ? 0 : gemXpForLevel(level) - 1;
+}
+
+function assertState(state) {
+  if (!isRecord(state)) throw new TypeError('角色状态无效。');
+  if (state.gemInstances !== undefined && !isRecord(state.gemInstances)) {
+    throw new TypeError('宝石实例表无效。');
+  }
+}
+
+function assertInstanceFields(instanceId, definitionId, level, xp, quality) {
+  if (typeof instanceId !== 'string' || !instanceId.length) throw new TypeError('宝石实例 ID 无效。');
+  if (!definitionsById.has(definitionId)) throw new RangeError('宝石定义不存在：' + definitionId);
+  if (!isGemAvailable(definitionId)) throw new RangeError('宝石定义当前阶段暂不开放：' + definitionId);
+  const cap = gemLevelCap(definitionId);
+  if (!Number.isSafeInteger(level) || level < 1 || level > cap) throw new RangeError('宝石等级超出边界。');
+  if (!Number.isSafeInteger(xp) || xp < 0 || xp > xpLimit(definitionId, level)) {
+    throw new RangeError('宝石经验超出边界。');
+  }
+  if (!Number.isSafeInteger(quality) || quality < 0 || quality > 20) {
+    throw new RangeError('宝石品质超出边界。');
+  }
+}
+
+function assertSequence(state) {
+  if (state.sequence !== undefined && (!Number.isSafeInteger(state.sequence) || state.sequence < 0)) {
+    throw new RangeError('角色序列号无效。');
+  }
+}
+
+function isSocketLayout(value) {
+  return isRecord(value) && ('colors' in value || 'gemIds' in value || 'linkGroups' in value);
+}
+
+function stateSocketLayouts(state) {
+  const layouts = [];
+  const seen = new Set();
+  const addLayout = layout => {
+    if (!isSocketLayout(layout) || seen.has(layout)) return;
+    seen.add(layout);
+    layouts.push(layout);
+  };
+  const addItem = item => {
+    if (!isRecord(item)) return;
+    if (isSocketLayout(item)) addLayout(item);
+    if (isSocketLayout(item.sockets)) addLayout(item.sockets);
+  };
+  const addItems = collection => {
+    if (Array.isArray(collection)) {
+      for (const item of collection) addItem(item);
+    } else if (isRecord(collection)) {
+      for (const item of Object.values(collection)) addItem(item);
+    } else if (collection !== undefined && collection !== null) {
+      throw new TypeError('装备或物品列表无效。');
+    }
+  };
+
+  addItems(state.equipment);
+  addItems(state.inventory);
+  return layouts;
+}
+
+function socketReferences(state) {
+  const references = [];
+  const instanceIds = new Set();
+  const layouts = stateSocketLayouts(state);
+  for (const layout of layouts) {
+    validateSocketLayout(layout, layout.colors.length);
+    if (!Array.isArray(layout.gemIds) || layout.gemIds.length !== layout.colors.length) {
+      throw new Error('插槽宝石引用无效。');
+    }
+    for (let index = 0; index < layout.gemIds.length; index++) {
+      const instanceId = layout.gemIds[index];
+      if (instanceId === null) continue;
+      if (instanceId === undefined || !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
+        throw new Error('插槽引用了不存在的宝石实例：' + instanceId);
+      }
+      if (instanceIds.has(instanceId)) throw new Error('宝石实例被多个插槽重复引用：' + instanceId);
+      instanceIds.add(instanceId);
+      references.push({layout, index, instanceId});
+    }
+  }
+  return {layouts, references};
+}
+
+function validateGemInstanceTable(state) {
+  const instances = state.gemInstances ?? {};
+  for (const [instanceId, instance] of Object.entries(instances)) {
+    if (!isRecord(instance) || instance.id !== instanceId) {
+      throw new Error('宝石实例键与实例 ID 不一致。');
+    }
+    assertInstanceFields(instanceId, instance.definitionId, instance.level, instance.xp, instance.quality);
+    const fields = Object.keys(instance).sort();
+    if (fields.length !== 5 ||
+        ['definitionId', 'id', 'level', 'quality', 'xp'].some((field, index) => fields[index] !== field)) {
+      throw new Error('宝石实例字段无效。');
+    }
+  }
+}
+
+/** Validate definitions, progression fields and globally unique socket references. */
+export function validateGemInstances(state) {
+  assertState(state);
+  assertSequence(state);
+  validateGemInstanceTable(state);
+  socketReferences(state);
+  return true;
+}
+
+/** Return an instance by stable ID, or null when it is absent. */
+export function gemInstance(state, instanceId) {
+  assertState(state);
+  return Object.hasOwn(state.gemInstances ?? {}, instanceId) ? state.gemInstances[instanceId] : null;
+}
+
+/** Return every unreferenced instance in creation order. */
+export function gemInventory(state) {
+  assertState(state);
+  validateGemInstanceTable(state);
+  const {references} = socketReferences(state);
+  const socketed = new Set(references.map(reference => reference.instanceId));
+  return Object.values(state.gemInstances ?? {}).filter(instance => !socketed.has(instance.id));
+}
+
+/**
+ * Create a unique instance and increment state.sequence.
+ * Options accept level, xp and quality, defaulting to 1, 0 and 0.
+ * The created instance is returned and stored at state.gemInstances[instance.id].
+ */
+export function createGemInstance(state, definitionId, options = {}) {
+  assertState(state);
+  validateGemInstances(state);
+  if (!isRecord(options)) throw new TypeError('宝石实例选项无效。');
+  if (Object.keys(options).some(key => !['level', 'xp', 'quality'].includes(key))) {
+    throw new TypeError('宝石实例选项包含未知字段。');
+  }
+  const level = options.level ?? 1;
+  const xp = options.xp ?? 0;
+  const quality = options.quality ?? 0;
+  assertSequence(state);
+  assertInstanceFields('pending', definitionId, level, xp, quality);
+
+  const instances = state.gemInstances ?? {};
+  let sequence = state.sequence ?? 0;
+  let instanceId;
+  do {
+    if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('无法分配新的宝石实例 ID。');
+    instanceId = 'gem-' + (++sequence);
+  } while (Object.hasOwn(instances, instanceId));
+
+  const instance = {id: instanceId, definitionId, level, xp, quality};
+  if (state.gemInstances === undefined) state.gemInstances = instances;
+  state.gemInstances[instanceId] = instance;
+  state.sequence = sequence;
+  return instance;
+}
+
+function layoutFromItemId(state, itemId) {
+  if (typeof itemId !== 'string' || !itemId.length) throw new TypeError('目标装备 ID 无效。');
+  const items = [
+    ...Object.values(state.equipment ?? {}),
+    ...(Array.isArray(state.inventory) ? state.inventory : []),
+  ];
+  const item = items.find(candidate => candidate?.id === itemId);
+  if (!item || !isSocketLayout(item.sockets)) throw new Error('目标装备没有有效插槽布局。');
+  return item.sockets;
+}
+
+function assertSocketTarget(target, requiredFields) {
+  if (!isRecord(target)) throw new TypeError('插槽目标无效。');
+  const fields = Object.keys(target).sort();
+  if (fields.length !== requiredFields.length ||
+      requiredFields.some((field, index) => fields[index] !== field)) {
+    throw new TypeError('插槽目标字段无效。');
+  }
+}
+
+function assertMutableGemIds(layout) {
+  const descriptor = Object.getOwnPropertyDescriptor(layout, 'gemIds');
+  if (descriptor && (!Object.hasOwn(descriptor, 'value') || descriptor.writable !== true)) {
+    throw new TypeError('插槽宝石引用不可写。');
+  }
+  if (!descriptor && !Object.isExtensible(layout)) throw new TypeError('插槽布局不可写。');
+}
+
+function changedGemIds(layout, updates) {
+  const gemIds = Array.isArray(layout.gemIds) ? [...layout.gemIds] : Array(layout.colors.length).fill(null);
+  for (const [index, instanceId] of updates) gemIds[index] = instanceId;
+  return gemIds;
+}
+
+/**
+ * Insert an instance into a socket. An occupied socket returns its old instance
+ * to inventory, or swaps it into the incoming instance's previous socket.
+ * Returns {instanceId, displacedInstanceId, swapped}. Mutations happen together
+ * after the complete target and current instance graph have passed validation.
+ */
+export function socketGemInstance(state, target) {
+  try {
+    assertState(state);
+    assertSocketTarget(target, ['instanceId', 'itemId', 'socketIndex']);
+    validateGemInstances(state);
+    const {itemId, socketIndex, instanceId} = target;
+    if (typeof instanceId !== 'string' || !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
+      throw new RangeError('宝石实例不存在：' + instanceId);
+    }
+    const targetLayout = layoutFromItemId(state, itemId);
+    const {layouts, references} = socketReferences(state);
+    if (!layouts.includes(targetLayout)) throw new Error('目标插槽不属于当前装备或物品。');
+    validateSocketLayout(targetLayout, targetLayout.colors.length);
+    if (!Number.isSafeInteger(socketIndex) || socketIndex < 0 || socketIndex >= targetLayout.colors.length) {
+      throw new RangeError('插槽位置无效。');
+    }
+
+    const currentInstanceId = targetLayout.gemIds?.[socketIndex] ?? null;
+    const source = references.find(reference => reference.instanceId === instanceId);
+    if (source?.layout !== targetLayout || source.index !== socketIndex) {
+      const updates = new Map();
+      updates.set(targetLayout, [[socketIndex, instanceId]]);
+      if (source) {
+        const sourceUpdates = updates.get(source.layout) ?? [];
+        sourceUpdates.push([source.index, currentInstanceId]);
+        updates.set(source.layout, sourceUpdates);
+      }
+      for (const layout of updates.keys()) assertMutableGemIds(layout);
+      const replacements = [...updates].map(([layout, changes]) => [layout, changedGemIds(layout, changes)]);
+      for (const [layout, gemIds] of replacements) layout.gemIds = gemIds;
+    }
+    const displacedInstanceId = source?.layout === targetLayout && source.index === socketIndex ? null : currentInstanceId;
+    return {
+      ok:true,
+      message:'宝石已装入插槽。',
+      instanceId,
+      displacedInstanceId,
+      swapped:Boolean(source && (source.layout !== targetLayout || source.index !== socketIndex)),
+    };
+  } catch (error) {
+    return {ok:false,message:error.message};
+  }
+}
+
+/** Remove and return the instance in a socket, or return null when it is empty. */
+export function unsocketGemInstance(state, target) {
+  try {
+    assertState(state);
+    assertSocketTarget(target, ['itemId', 'socketIndex']);
+    validateGemInstances(state);
+    const {itemId, socketIndex} = target;
+    const layout = layoutFromItemId(state, itemId);
+    const {layouts} = socketReferences(state);
+    if (!layouts.includes(layout)) throw new Error('目标插槽不属于当前装备或物品。');
+    validateSocketLayout(layout, layout.colors.length);
+    if (!Number.isSafeInteger(socketIndex) || socketIndex < 0 || socketIndex >= layout.colors.length) {
+      throw new RangeError('插槽位置无效。');
+    }
+    const instanceId = layout.gemIds?.[socketIndex] ?? null;
+    if (instanceId !== null) {
+      assertMutableGemIds(layout);
+      const gemIds = changedGemIds(layout, [[socketIndex, null]]);
+      layout.gemIds = gemIds;
+    }
+    return {
+      ok:true,
+      message:instanceId === null ? '插槽为空。' : '宝石已卸回仓库。',
+      instanceId,
+      instance:instanceId === null ? null : state.gemInstances[instanceId],
+    };
+  } catch (error) {
+    return {ok:false,message:error.message};
+  }
+}

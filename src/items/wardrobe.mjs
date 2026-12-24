@@ -1,0 +1,255 @@
+import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
+import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements,salvageValue} from '../core/engine.mjs';
+import {baseDefinition} from './item-bases.mjs';
+import {socketLimit} from './sockets.mjs';
+import {canUseWeapon,WEAPON_TYPES} from '../core/class-rules.mjs';
+import {gearArt} from '../ui/gear-art.mjs';
+import {legendFor} from './legends.mjs';
+import {pobUniqueLines} from './pob-uniques.mjs';
+import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
+import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem} from './pob-mods.mjs';
+import {affixes as mods} from './source-mods.mjs';
+import {CATALYSTS,catalyzed} from './catalyst.mjs';
+import {corruptionLines} from './corruption.mjs';
+import {modifierGroups} from './affix-groups.mjs';
+
+const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
+const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
+const kind=i=>WEAPON_TYPES[i.weaponType]?.name||(isRingSlot(i.slot)?'戒指':slotName(i.slot));
+const number=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3});
+const fmt=(stat,v)=>RATIO_STATS.includes(stat)?`${number.format(v*100)}%`:number.format(v);
+const label=a=>`${STAT_NAMES[a.stat]||a.stat} ${a.value>=0?'+':''}${fmt(a.stat,a.value)}`;
+const oneHanded=item=>item.slot==='weapon'&&!baseDefinition(item).twoHanded;
+
+const mapInfluences={shaper:'塑界者',elder:'裂界者'};
+export function influenceName(id){
+  return mapInfluences[id]||CURRENCIES.find(c=>c.id===id)?.name.replace('的崇高石','')||id;
+}
+function sourceName(def,influence=def.influence){
+  if(influence)return `势力 · ${influenceName(influence)}`;
+  if(def.source==='essence')return `精华 · ${def.essenceName}`;
+  return {explicit:'自然生成',veiled:'隐匿',bench:'工艺台'}[def.source];
+}
+
+function modText(item,affix){
+  const def=pobMod(affix.id);
+  if(!item.catalyst)return pobModText(affix);
+  const values=[...affix.values];
+  for(const effect of def.effects){
+    if(!effect.stats||effect.constant!==undefined)continue;
+    for(let n=0;n<(effect.pair?2:1);n++){
+      const index=effect.offset+n;
+      const value=values[index]/effect.scale;
+      values[index]=catalyzed(item.catalyst,effect.stats[n],value)*effect.scale;
+    }
+  }
+  return pobModText({...affix,values});
+}
+
+function innate(item){
+  if(item.corruptionMods?.length){
+    return corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}));
+  }
+  if(item.uniqueId)return [];
+  if(hasEldritch(item))return eldritchDetails(item);
+  return item.implicits.map(mod=>({type:'隐式',text:label(mod),name:mod.name,mod}));
+}
+function statuses(i){
+  const flags=legendFor(i)?.flags||[];
+  const influences=i.influences.map(influenceName);
+  if(flags.includes('Shaper Item'))influences.push(mapInfluences.shaper);
+  if(flags.includes('Elder Item'))influences.push(mapInfluences.elder);
+  return [i.protected&&'已保护',i.corrupted&&'已腐化',i.mirrored&&'镜像',i.insured&&'锻造保险',
+    (i.bench||mods(i).some(a=>a.crafted))&&'打造保留',...new Set(influences),
+    !i.uniqueId&&i.influences.some(id=>mapInfluences[id])&&'异界地图掉落'].filter(Boolean);
+}
+function baseLines(i){return Object.entries(i.base).map(([stat,value])=>({stat,value}));}
+export function bagItems(s,{slot,rarity:r,query,sort}){
+  const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const tiers=words.filter(word=>/^t\d+$/.test(word));
+  const items=s.inventory.filter(i=>{
+    if(r!=='all'&&r!==i.rarity)return false;
+    if(slot!=='all'&&slot!==i.slot&&!(isRingSlot(slot)&&isRingSlot(i.slot))&&!(slot==='offhand'&&oneHanded(i)))return false;
+    if(!words.length)return true;
+    const legend=legendFor(i);
+    const identity=[i.name,i.baseName,baseDefinition(i).english,kind(i),rarity[i.rarity],legend?.english,...i.influences,...statuses(i)].join(' ').toLowerCase();
+    const searchMod=a=>{
+      const def=pobMod(a.id);
+      return [a.name,modText(i,a),sourceName(def,a.influence),...modifierGroups(def),...def.lines].join(' ').toLowerCase();
+    };
+    if(tiers.length){
+      // Match the tier and effect on one modifier, including secondary effects of hybrids.
+      return mods(i).some(a=>{
+        if(!tiers.includes(`t${a.tier}`))return false;
+        const text=searchMod(a);
+        return words.every(w=>tiers.includes(w)||identity.includes(w)||text.includes(w));
+      });
+    }
+    const text=[identity,...mods(i).map(searchMod),...innate(i).flatMap(line=>[line.type,line.text,line.name]),
+      ...pobUniqueLines(i).flatMap(line=>[line.text,line.original]),...baseLines(i).map(label)].join(' ').toLowerCase();
+    return words.every(word=>text.includes(word));
+  }).reverse();
+  if(sort==='level')items.sort((a,b)=>b.level-a.level);
+  if(sort==='rarity')items.sort((a,b)=>Object.keys(rarity).indexOf(a.rarity)-Object.keys(rarity).indexOf(b.rarity)||b.level-a.level);
+  return items;
+}
+const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
+export function bagCard(s,i,esc,preferred){
+  const {required,missing,ok,message}=wearRequirements(s,i,preferred);
+  const wrongClass=wrongProfession(s,i);
+  const levelOnly=!wrongClass&&missing.level&&!missing.strength&&!missing.dexterity&&!missing.intelligence;
+  const issue=wrongClass?'职业不符':ok?'':message;
+  const implicit=innate(i).map(line=>line.text);
+  const special=statuses(i);
+  const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
+    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>modText(i,a)),...implicit,...baseLines(i).map(label)];
+  return `<button class="item-card loot ${i.rarity}" data-action="item" data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
+    <span class="relic">${gearArt(i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
+    <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
+}
+export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,hint,dropReadout}){
+  const preferred=f.slot==='all'?undefined:f.slot;
+  return `<section class="wardrobe"><div class="rack" aria-label="穿戴与部位筛选">${SLOTS.map(({id,name})=>{
+    const i=s.equipment[id];
+    return `<div class="socket ${i?.rarity||''}">${i?`<button class="relic" data-action="item" data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`:''}<button data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}${i?'':'，空位'}">${i?'':icon(slotIcon(id))}${name}</button></div>`;
+  }).join('')}</div>
+  <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong><span class="muted">点部位筛选 · 点装备看详情<span class="hover-help"> · 按住 Alt 看词缀范围</span></span>${salvageControl('inventory-salvage')}${hint('自动分解只处理新掉落。批量分解只处理当前筛选结果，确认前可查看数量与收益。','分解规则')}</div>
+  <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
+  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="名称、词缀或 T1 生命" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近入袋'],['level','物等优先'],['rarity','稀有度优先']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div class="bag-bar muted">装备掉率 <span id="drop-readout">${dropReadout()}</span>${hint('当前区域每次击杀掉出装备的概率，包含地图数量加成。首件后连续落空会逐渐提高普通怪掉率，掉装后回落。被自动分解的装备也算掉落。','装备掉率')}</div>
+  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">显示 ${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解当前筛选</button></div>
+  <div class="item-grid">${items.length?items.map(i=>bagCard(s,i,esc,preferred)).join(''):emptyBag(s)}</div></section>`;
+}
+
+function rangeText(def){
+  return def.effects.map((effect,index)=>{
+    if(!effect.stats)return `${effect.text}（未结算）`;
+    const end=def.effects[index+1]?.offset??def.ranges.length;
+    const unit=effect.scale===100?'%':'';
+    const ranges=def.ranges.slice(effect.offset,end).map(({min,max},index)=>{
+      const bound=effect.pair?(index?'上限 ':'下限 '):'';
+      return `${bound}${min===max?min:`${min}–${max}`}${unit}`;
+    });
+    return `${effect.scope==='local'?'局部':''}${effect.label} ${ranges.join(' / ')}`;
+  }).join(' · ');
+}
+
+function modInfo(def){
+  return `${sourceName(def)} · 物等 ${def.level} 起 · 权重 ${def.weight} · 组 ${modifierGroups(def).join(' / ')}`;
+}
+
+function affixGuide(item,pool,esc){
+  if(item.uniqueId||!pool.length)return '';
+  const occupied=new Map();
+  for(const affix of mods(item)){
+    for(const group of modifierGroups(affix))occupied.set(group,affix);
+  }
+  const best=new Map();
+  for(const def of pool){
+    if(!best.has(def.series)||best.get(def.series).tier>def.tier)best.set(def.series,def);
+  }
+  const rows=Array.from(best.values(),def=>{
+    const existing=modifierGroups(def).map(group=>occupied.get(group)).find(Boolean);
+    const conflict=existing?`与 ${existing.name} T${existing.tier} 互斥`:'';
+    const side=def.side==='prefixes'?'前缀':'后缀';
+    return `<li><span>${esc(rangeText(def))}<small>${side} · ${esc(def.name)} · T${def.tier} · ${esc(modInfo(def))}</small></span>${conflict?`<b>${esc(conflict)}</b>`:''}</li>`;
+  }).join('');
+  const tier=Math.min(...pool.map(def=>def.tier));
+  return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><p>物等 ${item.level}，列出当前基底与势力可生成的各系列最高阶。权重按同侧候选计算，同组词缀互斥。标注“未结算”的效果仅作展示。</p><ul>${rows}</ul></details>`;
+}
+
+function plate(s,i,caption,{esc,detail,slot,previous,pool}){
+  const def=baseDefinition(i),p=def.weaponType&&def.properties;
+  const {required,ok}=wearRequirements(s,i,slot);
+  const wrongClass=wrongProfession(s,i);
+  const requirements=def.requirements;
+  const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
+  const reference=fields(`PoB 参考 · ${requirements.level} 级`,requirements.str&&`力量 ${requirements.str}`,
+    requirements.dex&&`敏捷 ${requirements.dex}`,requirements.int&&`智慧 ${requirements.int}`);
+  const type=p&&`${def.twoHanded?'双手':'单手'}${kind(i)}`;
+  const profession=p&&(wrongClass?'职业不符':'职业相符');
+  const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
+    `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
+    fields(...baseLines(i).map(a=>label(a)));
+  const special=statuses(i);
+  const renderRoll=(title,text,more='',mark='')=>`<div class="roll"><b>${esc(title)}</b><span>${esc(text)}${mark}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
+  const row=(a,type)=>{
+    const range=Number.isFinite(a.min)&&a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:'';
+    return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '));
+  };
+  const explicit=(affix,side)=>{
+    const title=[side,`T${affix.tier}`,affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
+    const spec=pobMod(affix.id);
+    let more='';
+    if(detail){
+      const options=spec.source==='explicit'?(pool??=pobModsForItem(i)):pobSpecialModsForItem(i,spec.source);
+      const entry=options.find(def=>def.id===affix.id);
+      more=[affix.name,entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
+    }
+    const old=previous&&spec.mapped&&spec.ranges.length===1&&mods(previous).find(m=>m.stat===affix.stat&&m.group===affix.group);
+    const delta=old&&catalyzed(i.catalyst,affix.stat,affix.value)-catalyzed(previous.catalyst,old.stat,old.value);
+    const mark=delta?` <i class="${delta>0?'positive':'red'}" title="同属性显式词缀差值">${delta>0?'↑':'↓'}${fmt(affix.stat,Math.abs(delta))}</i>`:'';
+    return renderRoll(title,modText(i,affix),more,mark);
+  };
+  const implicit=innate(i),legend=legendFor(i);
+  const legendLines=pobUniqueLines(i);
+  const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
+    renderRoll(implicit?'隐式':'传奇',line.text,line.original===line.text?'':line.original)).join('');
+  const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name)).join('')+uniqueRows(true);
+  const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
+  return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
+    <small>${fields(caption,rarity[i.rarity],type)}</small><h3>${esc(i.name)}</h3>
+    <small>${fields(!i.name.includes(i.baseName)&&i.baseName,def.english)}</small></div></header>
+  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`需求等级 ${legend.level}`,`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
+  <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,`插槽上限 ${socketLimit(i)}`,
+    i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
+  ${i.catalyst?`<div>${CATALYSTS[i.catalyst.tag]}催化 ${i.catalyst.quality}% · 数值已加成，范围为原始值</div>`:''}
+  ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
+  <div class="${wrongClass||!ok?'red':'gold'}">${fields(`游戏穿戴 · ${required.level} 级起`,profession)}</div>
+  <small>${reference}</small></div>
+  ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
+  ${explicits?`<div class="explicit">${explicits}</div>`:''}
+  ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
+}
+function impact(before,after,skillId){
+  const tags=SKILLS.find(skill=>skill.id===skillId)?.tags||[];
+  const interval=tags.includes('法术')?'施放间隔':tags.includes('攻击')?'攻击间隔':'技能间隔';
+  const rows=[
+    ['dps','直击 DPS'],['interval',interval,'秒'],['critChance','暴击','百分点'],
+    ['maxHp','生命'],['regen','生命秒回'],['maxMana','最大魔力'],['manaRegen','魔力秒回'],
+    ['energyShield','能量护盾'],['barrierMax','屏障上限'],['ward','结界'],['armor','护甲'],['evasion','闪避','百分点'],
+    ['block','攻击格挡','百分点'],['spellBlock','法术格挡','百分点'],['suppression','法术压制','百分点'],
+    ['resistance','平均元素抗性','百分点'],['chaosResistance','混沌抗性','百分点'],
+  ];
+  return rows.map(([key,name,unit])=>{
+    const delta=(after[key]-before[key])*(unit==='百分点'?100:1);
+    if(!Number.isFinite(delta)||Math.abs(delta)<.0005)return '';
+    const better=key==='interval'?delta<0:delta>0;
+    return `<span>${name} <b class="${better?'positive':'red'}">${delta>0?'+':''}${number.format(delta)}${unit?` ${unit}`:''}</b></span>`;
+  }).join('');
+}
+export function comparison(s,i,preferred,esc,table,advanced=false){
+  const equipped=Object.keys(s.equipment).find(k=>s.equipment[k]?.id===i.id);
+  const slot=equipped||equipmentTarget(s,i,preferred),old=s.equipment[slot],name=slotName(slot),id=esc(i.id);
+  const detail=!!table;
+  const pool=detail&&!i.uniqueId?pobModsForItem(i):undefined;
+  const swap=equipped?null:previewSwap(s,i,slot),before=swap?.after&&getStats(s);
+  const other=!equipped&&old;
+  const options={esc,detail:detail||advanced,slot};
+  const worn=other?plate(s,old,`已装备 · ${name}`,options):'';
+  const caption=`${equipped?'已装备':old?'候选':'当前空位'} · ${name}`;
+  const panels=`<div class="plates ${other?'paired':''}">${worn}${plate(s,i,caption,{...options,previous:other,pool})}</div>`;
+  const warnings=[];
+  if(swap?.reason)warnings.push(swap.reason);
+  if(swap?.after&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
+  if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
+  const choices=isRingSlot(i.slot)?['ring1','ring2']:oneHanded(i)?['weapon','offhand']:[];
+  const targets=!equipped&&detail&&choices.length?`<div class="filter-group ring-targets">${choices.map(k=>`<button class="filter-btn ${k===slot?'active':''}" data-action="ring-target" data-id="${id}" data-slot="${k}" aria-pressed="${k===slot}">比较${slotName(k)}${s.equipment[k]?'':'（空）'}</button>`).join('')}</div>`:'';
+  const summary=before?impact(before,swap.after,swap.skillId):'';
+  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${targets}${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${pool?affixGuide(i,pool,esc):''}${detail&&before?table(before,swap.after):''}</div>`;
+  if(!detail)return {html};
+  const full=s.inventory.length>=s.inventoryLimit;
+  const actions=`${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解 · ${salvageValue(i)} 金币</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
+}

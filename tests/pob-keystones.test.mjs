@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
+import {grantMechanicGem} from './mechanic-sources.mjs';
+
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
+
+function build(classId, targets, level = 75) {
+  const s = createGame(classId, 71);
+  s.level = level;
+  for (const id of targets) {
+    const result = perform(s, 'allocate-path', {nodeId: `pob-${id}`});
+    assert.ok(result.ok, `${id} ${result.message}`);
+  }
+  const stats = getStats(s);
+  s.playerHp = stats.maxHp;
+  s.mana = stats.manaCap;
+  s.autoFlask = false;
+  s.running = true;
+  advanceGame(s, .25);
+  Object.assign(s.enemy, {hp: 1e7, maxHp: 1e7, interval: 1.5, damage: 0});
+  return s;
+}
+
+function refund(s, id) {
+  const control = structuredClone(s);
+  control.currency.regret = 1;
+  assert.ok(perform(control, 'refund-node', {nodeId: `pob-${id}`}).ok);
+  return control;
+}
+
+function strike(s, seed = 10000) {
+  s.seed = seed;
+  s.attackTimer = getStats(s).interval;
+  advanceGame(s, .25);
+  assert.equal(s.lastHit.at, s.elapsed);
+  return s.lastHit;
+}
+
+function replay(s) {
+  const save = serializeGame(s);
+  const live = deserializeGame(save), fast = deserializeGame(save), offline = deserializeGame(save);
+  assert.deepEqual(live.allocated, s.allocated);
+  assert.deepEqual(live.charges, s.charges);
+  assert.deepEqual(getStats(live), getStats(s));
+  for (let frame = 0; frame < 120; frame++) advanceGame(live, .25);
+  advanceGame(fast, 30);
+  claimOffline(offline, 30);
+  assert.ok(live.actionCount > s.actionCount && live.enemy.hp < s.enemy.hp);
+  assert.deepEqual(fast, live);
+  assert.deepEqual(offline, live);
+  return live;
+}
+
+for (const [name, id, compatible, other] of [
+  ['Iron Will', 50288, 'witch', 'ranger'],
+  ['Iron Grip', 12926, 'ranger', 'warrior'],
+]) {
+  test(`${name} applies the strength bonus once to the matching skill in combat`, () => {
+    const s = build(compatible, [id]), control = refund(s, id);
+    const active = getStats(s), base = getStats(control);
+    assert.ok(active.strength > 0);
+    near(active.damagePct - base.damagePct, active.strength * .002);
+    assert.ok(strike(s).raw > strike(control).raw);
+    replay(s);
+    const unchanged = build(other, [id]), plain = refund(unchanged, id);
+    assert.ok(getStats(unchanged).strength > 0);
+    assert.equal(getStats(unchanged).typedDamage, getStats(plain).typedDamage);
+    assert.deepEqual(strike(unchanged), strike(plain));
+  });
+}
+
+test('Pain Attunement scales spell hits and Soul Drain at half life and expires during regeneration', () => {
+  const s = build('witch', [31703]);
+  assert.ok(perform(s, 'skill', {skillId: 'soul-drain'}).ok);
+  const half = getStats(s).fullLife / 2;
+  s.playerHp = half + .01;
+  const high = getStats(s);
+  s.playerHp = half;
+  const low = getStats(s);
+  assert.ok(high.nativeDotRate > 0);
+  near(low.skillMultiplier, high.skillMultiplier * 1.3);
+  near(low.nativeDotRate, high.nativeDotRate * 1.3);
+  s.playerHp -= low.regen * 3;
+  const control = refund(s, 31703);
+  assert.ok(Math.abs(strike(s).raw - strike(control).raw * 1.3) <= 1);
+  near(s.enemy.ailments.find(a => a.kind === 'decay').rate, low.nativeDotRate);
+  const healed = replay(s);
+  assert.ok(healed.playerHp > half);
+  near(getStats(healed).skillMultiplier, high.skillMultiplier);
+  near(getStats(healed).nativeDotRate, high.nativeDotRate);
+  assert.ok(perform(s, 'skill', {skillId: 'summon'}).ok);
+  assert.equal(getStats(s).skillMultiplier, getStats(refund(s, 31703)).skillMultiplier);
+});
+
+test('Unwavering Stance removes evasion and prevents a guaranteed stun from a heavy hit', () => {
+  const s = build('warrior', [40907]), control = refund(s, 40907);
+  assert.equal(getStats(s).evasion, 0);
+  assert.ok(getStats(control).evasion > 0);
+  function wound(target, seed) {
+    target.seed = seed;
+    target.enemy.damage = getStats(target).maxHp * .72;
+    target.enemyTimer = target.enemy.interval;
+    advanceGame(target, .25);
+    target.enemy.damage = 0;
+  }
+  const dodge = structuredClone(control), forcedHit = structuredClone(s);
+  wound(dodge, 1);
+  wound(forcedHit, 1);
+  assert.equal(dodge.playerHp, control.playerHp);
+  assert.ok(forcedHit.playerHp < s.playerHp);
+  wound(s, 10000);
+  wound(control, 10000);
+  assert.equal(s.playerHp, control.playerHp);
+  assert.ok(s.playerHp > 0 && s.playerHp < getStats(s).maxHp / 2);
+  assert.ok(control.stunTimer > 0);
+  assert.equal(s.stunTimer, 0);
+  replay(s);
+});
+
+test('Precise Technique requires accuracy strictly above full life and prevents critical hits', () => {
+  const equal = build('ranger', [63620, 50338], 14);
+  const threshold = getStats(equal);
+  assert.equal(threshold.accuracy, threshold.fullLife);
+  assert.equal(threshold.skillMultiplier, 1);
+  assert.equal(threshold.critChance, 0);
+  assert.equal(strike(refund(equal, 63620), 1).crit, true);
+  assert.equal(strike(equal, 1).crit, false);
+  const s = build('ranger', [63620, 52230], 14), control = refund(s, 63620);
+  const active = getStats(s);
+  assert.ok(active.accuracy > active.fullLife);
+  near(active.skillMultiplier, getStats(control).skillMultiplier * 1.4);
+  assert.ok(Math.abs(strike(s).raw - strike(control).raw * 1.4) <= 1);
+  replay(s);
+});
+
+for (const classId of ['witch', 'duelist']) {
+  test(`${classId} updates per-charge stats during boss combat, consumption, expiry and replay`, () => {
+    const s = build(classId, [56158, 16213, 48109, 12888, 16954, 12783]);
+    for (const orb of ['frenzy', 'power', 'endurance']) grantMechanicGem(s, 'orb', orb);
+    assert.ok(perform(s, 'orb', {id: 'retain'}).ok);
+    Object.assign(s.enemy, {isBoss: true, damage: 8});
+    const base = getStats(s);
+    s.playerHp = base.maxHp * .7;
+    s.mana = base.manaCap * .5;
+    for (let count = 1; count <= 3; count++) {
+      s.enemyTimer = s.enemy.interval;
+      strike(s);
+      const stats = getStats(s);
+      assert.deepEqual(stats.chargeCounts, {frenzy: count, power: count, endurance: count});
+      near(stats.attackSpeed - base.attackSpeed, .02 * count);
+      near(stats.spellDamagePct - base.spellDamagePct, .04 * count);
+      near(stats.critChancePct - base.critChancePct, .08 * count);
+      near(stats.critMulti - base.critMulti, .05 * count);
+      near(stats.manaRegenPct - base.manaRegenPct, .08 * count);
+      near(stats.regen - base.regen, base.fullLife * .002 * count);
+      if (classId === 'witch') assert.ok(stats.typedDamage > base.typedDamage);
+      else assert.ok(stats.interval < base.interval);
+    }
+    const after = replay(s);
+    assert.ok(after.charges.stats.consumed > s.charges.stats.consumed);
+    const spent = structuredClone(s);
+    spent.enemyTimer = spent.enemy.interval;
+    strike(spent);
+    // The witch's route also takes 8302 (+20% duration) and 20528 (+1 power).
+    const power = classId === 'witch' ? 4 : 3;
+    assert.deepEqual(getStats(spent).chargeCounts, {frenzy: 1, power, endurance: 1});
+    near(getStats(spent).spellDamagePct - base.spellDamagePct, .04 * power);
+    assert.equal(spent.charges.stats.consumed, 6);
+    near(getStats(spent).attackSpeed - base.attackSpeed, .02);
+    near(getStats(spent).regen - base.regen, base.fullLife * .002);
+    const expiring = structuredClone(s);
+    expiring.enemy.interval = 10;
+    // Keep both combatants between swings until the final stack times out.
+    for (let frame = 0; frame < (classId === 'witch' ? 20 : 16); frame++) {
+      expiring.attackTimer = 0;
+      advanceGame(expiring, .25);
+    }
+    const expired = getStats(expiring);
+    assert.deepEqual(expired.chargeCounts, {frenzy: 0, power: 0, endurance: 0});
+    near(expired.attackSpeed, base.attackSpeed);
+    near(expired.regen, base.regen);
+    near(expired.manaRegen, base.manaRegen);
+    near(expired.spellDamagePct, base.spellDamagePct);
+  });
+}

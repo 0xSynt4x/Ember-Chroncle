@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceGame,createGame,getStats,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {CLASSES} from '../src/core/data.mjs';
+import {linkSupports} from './support-fixtures.mjs';
+
+test('every starter class can recover from empty mana and keep auto-combat running',()=>{
+  for(const {id} of CLASSES){
+    const s=createGame(id,3),a=getStats(s);
+    assert.equal(s.mana,a.manaCap);
+    assert.ok(a.manaCost<=a.manaCap,id);
+    assert.ok(a.manaRegen>0,id);
+    s.mana=0;s.attackTimer=a.interval;
+    assert.ok(perform(s,'toggle').ok);
+    advanceGame(s,.25);
+    assert.equal(s.actionCount,0,id);
+    assert.equal(s.mana,a.manaRegen/4,id);
+    advanceGame(s,60);
+    const actions=s.actionCount,kills=s.kills;
+    assert.ok(actions>0,id);assert.ok(kills>0,id);
+    advanceGame(s,60);
+    assert.ok(s.actionCount>actions,id);assert.ok(s.kills>kills,id);
+    assert.equal(s.running,true,id);
+    assert.equal(deserializeGame(serializeGame(s)).mana,s.mana,id);
+  }
+});
+test('empty mana holds the ready action; echo costs once; no pause regeneration',()=>{
+  const s=createGame('witch',42);s.running=true;s.level=25;linkSupports(s,['echo']);
+  advanceGame(s,.25);s.enemy.hp=s.enemy.maxHp=1e7;
+  const a=getStats(s);s.mana=0;s.attackTimer=a.interval;
+  advanceGame(s,.25);assert.equal(s.actionCount,0);assert.equal(s.mana,a.manaRegen/4);
+  s.running=false;advanceGame(s,99);assert.equal(s.mana,a.manaRegen/4);
+  s.running=true;s.mana=a.manaCost;advanceGame(s,.25);
+  assert.equal(s.actionCount,1);assert.equal(s.enemy.actions,1);assert.ok(Math.abs(s.mana-a.manaRegen/4)<1e-8);
+});
+test('mana passives affect costs, hit recovery and natural regeneration',()=>{
+  for(const [id,node,key,direction] of [['witch','pob-10835','manaCost',-1],['ranger','pob-49481','manaPerHit',1],['templar','pob-22315','manaRegen',1]]){
+    const s=createGame(id,8),before=getStats(s);s.allocated.push(node);const after=getStats(s);
+    assert.ok((after[key]-before[key])*direction>0,node);
+    if(id==='ranger'){
+      assert.equal(after.manaPerHit-before.manaPerHit,3);
+      s.running=true;advanceGame(s,.25);s.mana=10;s.attackTimer=after.interval;advanceGame(s,.25);
+      assert.ok(s.lastHit);assert.ok(Math.abs(s.mana-(10+after.manaRegen/4-after.manaCost+after.manaPerHit))<1e-8);
+    }
+  }
+  const caster=createGame('witch',8);
+  const base=getStats(caster);
+  caster.allocated.push('pob-49481');
+  assert.equal(getStats(caster).manaPerHit,base.manaPerHit);
+});
+test('legacy mana migrates once, zero survives, invalid data rejected and fixed steps agree',()=>{
+  const s=createGame('witch',412);delete s.mana;
+  assert.equal(deserializeGame(serializeGame(s)).mana,getStats(s).manaCap);
+  s.mana=-1;assert.throws(()=>deserializeGame(serializeGame(s)),/魔力/);
+  s.mana=0;s.running=true;const a=deserializeGame(serializeGame(s));assert.equal(a.mana,0);
+  const b=structuredClone(a);advanceGame(a,120);for(let i=0;i<480;i++)advanceGame(b,.25);
+  for(const key of ['actionCount','mana','kills','seed','playerHp'])assert.equal(a[key],b[key],key);
+});

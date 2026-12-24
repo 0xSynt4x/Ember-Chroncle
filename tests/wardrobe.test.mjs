@@ -1,0 +1,321 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame,generateItem,advanceGame,bulkSalvagePlan,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {comparison,bagItems,bagCard,influenceName} from '../src/items/wardrobe.mjs';
+import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
+import {makePobMod,pobModsForItem,pobSpecialModsForItem} from '../src/items/pob-mods.mjs';
+import {eldritchLines,rollEldritch} from '../src/items/pob-eldritch.mjs';
+import {grantCorruption,corruptionLines} from '../src/items/corruption.mjs';
+import {pobUniqueLines} from '../src/items/pob-uniques.mjs';
+import {generateMap} from '../src/core/systems.mjs';
+
+const filters={rarity:'all',slot:'all',query:'',sort:'recent'};
+test('六种势力的中文名称可直接用于装备标签和确认框',()=>{
+  const ids=['crusader','redeemer','hunter','warlord','shaper','elder'];
+  assert.deepEqual(ids.map(influenceName),['圣战者','救赎者','狩猎者','督军','塑界者','裂界者']);
+});
+
+function candidate(s,english){
+  const base=ITEM_BASES.find(b=>b.english===english);
+  const slot=base.slot==='ring'?'ring1':base.slot;
+  const item=generateItem(s,base.requirements.level,'normal',slot,base.weaponType);
+  applyBase(item,base);
+  s.inventory.push(item);
+  return item;
+}
+
+test('hover and details distinguish PoB requirements from actual game eligibility',()=>{
+  const s=createGame('witch',41);
+  s.level=10;
+  const item=candidate(s,'Quartz Wand');
+  const detail=comparison(s,item,null,String,()=> '');
+  for(const {html} of [detail,comparison(s,item,null,String)]){
+    assert.match(html,/石英法杖/);
+    assert.match(html,/Quartz Wand/);
+    assert.match(html,/单手魔杖/);
+    assert.match(html,/每秒 1\.45 次/);
+    assert.match(html,/插槽上限 3/);
+    assert.match(html.replace(/<[^>]+>/g,''),/PoB 参考 · 18 级 · 智慧 65/);
+    assert.match(html,/游戏穿戴[^<]*18 级/);
+    assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
+  }
+  assert.match(detail.actions,/data-action="equip"[^>]*disabled/);
+  assert.match(bagCard(s,item,String),/智慧 65（还差 33）/);
+  assert.doesNotMatch(bagCard(s,item,String),/data-level=/);
+  s.level=100;
+  const sword=candidate(s,'Vaal Greatsword');
+  const rejected=comparison(s,sword,null,String,()=>assert.fail('wrong class'));
+  assert.match(rejected.html,/双手剑/);
+  assert.match(rejected.html,/插槽上限 6/);
+  assert.match(rejected.html.replace(/<[^>]+>/g,''),/PoB 参考 · 63 级 · 力量 122 · 敏捷 104/);
+  assert.match(rejected.html,/职业不符/);
+  assert.match(rejected.actions,/data-action="equip"[^>]*disabled/);
+  const quiver=candidate(s,'Serrated Arrow Quiver');
+  assert.match(comparison(s,quiver,null,String).html,/插槽上限 0/);
+});
+
+test('impact shows real spell, mana, shield and mitigation changes with their units and direction',()=>{
+  const s=createGame('witch',52);
+  s.level=100;
+  const summary=item=>comparison(s,item,null,String).html.match(/<div class="impact">(.*?)<\/div>/s)?.[1]??'';
+  const moon=candidate(s,'Moonstone Ring');
+  assert.match(summary(moon),/施放间隔 <b class="positive">-[\d.]+ 秒/);
+  const mana=candidate(s,'Paua Ring');
+  assert.match(summary(mana),/最大魔力 <b class="positive">\+\d+/);
+  assert.match(summary(mana),/魔力秒回 <b class="positive">\+[\d.]+/);
+  assert.match(summary(candidate(s,'Spiked Bundle')),/法术压制 <b class="positive">\+\d+ 百分点/);
+  assert.match(summary(candidate(s,'Simple Robe')),/能量护盾 <b class="positive">\+\d+/);
+  assert.match(summary(candidate(s,'Amethyst Ring')),/混沌抗性 <b class="positive">\+\d+ 百分点/);
+  s.equipment.ring1=moon;
+  s.inventory.splice(s.inventory.indexOf(moon),1);
+  assert.match(comparison(s,mana,'ring1',String).html,/施放间隔 <b class="red">\+[\d.]+ 秒/);
+});
+test('both rings share a filter but inspection and the equip button honor the chosen hand',()=>{
+  const s=createGame('ranger',42);s.level=40;
+  for(const id of ['ring1','ring2']){
+    s.equipment[id]=generateItem(s,20,'rare',id);
+    s.inventory.push(generateItem(s,32,'rare',id));
+  }
+  const before=structuredClone(s);
+  for(const slot of ['ring1','ring2']){
+    const rings=bagItems(s,{...filters,slot});assert.equal(rings.length,2);
+    const item=rings[0],{html,actions}=comparison(s,item,slot,String,()=>'<table></table>');
+    assert.ok(html.includes(`<h3>${s.equipment[slot].name}</h3>`));
+    assert.ok(html.includes(`<h3>${item.name}</h3>`));
+    assert.ok(actions.includes(`data-slot="${slot}"`));
+    assert.equal(html.match(/class="plate /g).length,2);
+    assert.match(html,/范围/);
+    assert.doesNotMatch(comparison(s,item,slot,String).html,/范围/);
+    assert.match(comparison(s,item,slot,String,null,true).html,/范围/);
+  }
+  assert.deepEqual(s,before);
+});
+test('an unwearable piece explains the exact modifier level requirement without promising a swap',()=>{
+  const s=createGame('ranger',10),i=candidate(s,'Iron Ring');
+  i.level=100;i.rarity='magic';
+  i.suffixes=[makePobMod(i,'Strength9',()=>0)];
+  const {html,actions}=comparison(s,i,null,String,()=>assert.fail('invalid preview'));
+  assert.match(html,/穿戴需要等级 65（还差 64）/);assert.doesNotMatch(html,/可穿戴|class="impact"/);
+  assert.match(html,/PoB 参考 · 1 级/);
+  assert.match(actions,/data-action="equip"[^>]*disabled/);
+  assert.match(bagCard(s,i,String),/data-level="65"/);
+});
+
+test('one-handed weapons compare and equip into either hand, including the offhand inventory filter',()=>{
+  const s=createGame('witch',10);
+  const item=candidate(s,'Driftwood Wand');
+  const twoHanded=candidate(s,'Vaal Greatsword');
+  assert.deepEqual(bagItems(s,{...filters,slot:'offhand'}),[item]);
+  const before=structuredClone(s);
+  for(const slot of ['weapon','offhand']){
+    const {html,actions}=comparison(s,item,slot,String,()=> '');
+    assert.equal(html.match(/data-action="ring-target"/g).length,2);
+    assert.ok(html.includes(`data-slot="${slot}" aria-pressed="true"`));
+    assert.ok(actions.includes(`data-slot="${slot}"`));
+    assert.doesNotMatch(actions,/data-action="equip"[^>]*disabled/);
+  }
+  assert.doesNotMatch(comparison(s,twoHanded,null,String,()=> '').html,/ring-target/);
+  assert.deepEqual(s,before);
+  assert.ok(perform(s,'equip',{id:item.id,slot:'offhand'}).ok);
+  const worn=comparison(s,item,null,String,()=> '');
+  assert.ok(worn.html.includes('data-slot="offhand"'));
+  assert.doesNotMatch(worn.html,/ring-target/);
+  assert.match(worn.actions,/data-action="unequip"/);
+});
+
+test('hybrids expose each roll, the base-specific tier, spawn weights and blocked groups',()=>{
+  const s=createGame('witch',51);s.level=100;
+  const item=candidate(s,'Quartz Wand');
+  item.level=100;item.rarity='rare';
+  const hybrid='LocalIncreasedPhysicalDamagePercentAndAccuracyRating1';
+  item.prefixes=[hybrid,'LocalAddedPhysicalDamage1'].map(id=>makePobMod(item,id,()=>0));
+  // All ordinary Quartz Wand suffixes now resolve. Keep the unimplemented
+  // triggered skill as a real essence roll in both compact and expanded views.
+  item.suffixes=[makePobMod(item,'essence:20:8:FireBurstOnHitEssence1',()=>0)];
+  const detail=comparison(s,item,null,String,()=> '').html;
+  const advanced=comparison(s,item,null,String,null,true).html;
+  for(const html of [detail,advanced]){
+    assert.match(html,/前 T8/);
+    assert.match(html,/局部物理伤害 \+15% · 局部命中值 \+16/);
+    assert.match(html,/范围 局部物理伤害 15–19% · 局部命中值 16–20/);
+    assert.match(html,/下限 1 \/ 上限 2–3/);
+    assert.match(html,/自然生成 · 物等 1 起 · 权重 500 · 组 LocalIncreasedPhysicalDamagePercentAndAccuracyRating/);
+    assert.match(html,/（未结算）/);
+  }
+  assert.match(detail,/与 Squire's T8 互斥/);
+  assert.doesNotMatch(detail,/区域专属|区域词缀/);
+  assert.doesNotMatch(advanced,/可洗词缀/);
+  assert.deepEqual(bagItems(s,{...filters,query:'Quartz t8 命中值'}),[item]);
+  assert.deepEqual(bagItems(s,{...filters,query:'T9 命中值'}),[]);
+});
+
+test('essence, bench, veiled and influenced rolls keep their source and modifier names',()=>{
+  const s=createGame('witch',52);s.level=100;
+  const item=candidate(s,'Quartz Wand');
+  item.level=100;item.rarity='rare';item.influences=['crusader'];
+  const options=['essence','bench','veiled'].map(source=>pobSpecialModsForItem(item,source)[0]);
+  options.push(pobModsForItem(item).find(d=>d.influence==='crusader'));
+  for(const def of options)item[def.side].push(makePobMod(item,def.id,()=>0));
+  const html=comparison(s,item,null,String,null,true).html;
+  for(const label of ['精华 · Whispering Essence of Hatred','工艺台','隐匿','势力 · 圣战者'])assert.ok(html.includes(label),label);
+  for(const def of options){
+    assert.ok(html.includes(def.name));
+    assert.ok(html.includes(`权重 ${def.weight} · 组 ${def.group}`));
+  }
+});
+
+test('四种征服者通货与两种地图势力生成的装备在读档后可按势力与阶级搜索',()=>{
+  for(const id of ['crusader','redeemer','hunter','warlord','shaper','elder']){
+    const s=createGame('witch',931);
+    s.level=100;
+    s.gold=1e7;
+    const map=id==='shaper'||id==='elder';
+    const item=generateItem(s,100,'rare','ring1',undefined,undefined,map?id:undefined);
+    s.inventory.push(item);
+    if(map){
+      assert.ok(!Object.hasOwn(s.currency,id));
+    }else{
+      s.currency[id]=1;
+      assert.ok(perform(s,'craft',{id:item.id,currency:id}).ok);
+      assert.equal(s.currency[id],0);
+    }
+    const loaded=deserializeGame(serializeGame(s));
+    const [gear]=loaded.inventory;
+    assert.deepEqual(gear,item);
+    assert.deepEqual(gear.influences,[id]);
+    const roll=[...gear.prefixes,...gear.suffixes].find(a=>a.influence===id);
+    const def=pobModsForItem(gear).find(d=>d.id===roll.id);
+    const name=influenceName(id);
+    const card=bagCard(loaded,gear,String);
+    assert.ok(card.includes(name));
+    assert.equal(card.includes('异界地图掉落'),map);
+    const html=comparison(loaded,gear,null,String,null,true).html;
+    assert.ok(html.includes(`势力 · ${name} · 物等 ${def.level} 起`));
+    for(const query of [id,`${name} T${roll.tier}`,map?`${name} 异界地图掉落`:name]){
+      assert.deepEqual(bagItems(loaded,{...filters,query}),[gear]);
+    }
+  }
+});
+
+test('T16 击杀实际掉落塑界者和裂界者稀有装备，同种子剧情击杀不附带地图势力',()=>{
+  for(const [seed,id] of [[8,'shaper'],[16896,'elder']])for(const map of [true,false]){
+    const s=createGame('witch',930);
+    s.level=100;
+    s.zoneId=s.highestZone=11;
+    s.bosses.fill(1);
+    if(map){
+      s.maps.push(generateMap(s,16));
+      assert.ok(perform(s,'map-start',{id:s.maps[0].id}).ok);
+    }
+    s.running=true;
+    advanceGame(s,.25);
+    s.seed=seed;
+    Object.assign(s.enemy,{hp:1,ailments:[{kind:'bleed',rate:1e4,remaining:1}]});
+    advanceGame(s,.25);
+    const loaded=deserializeGame(serializeGame(s));
+    assert.equal(loaded.kills,1);
+    assert.deepEqual(loaded.inventory,s.inventory);
+    const [drop]=loaded.inventory;
+    assert.equal(drop.drop,true);
+    assert.equal(drop.rarity,'rare');
+    assert.deepEqual(drop.influences,map?[id]:[]);
+    assert.equal([...drop.prefixes,...drop.suffixes].some(a=>a.influence===id),map);
+    assert.equal(bagCard(loaded,drop,String).includes(`${influenceName(id)} · 异界地图掉落`),map);
+  }
+});
+
+test('传奇自带双势力标记可检索且独立于稀有装备掉落来源',()=>{
+  const s=createGame('witch',42);s.level=100;
+  const chest=generateItem(s,100,'unique','body',undefined,'pob/unique/body/The Eternity Shroud');
+  s.inventory.push(chest);
+  const card=bagCard(s,chest,String);
+  assert.match(card,/塑界者 · 裂界者/);
+  assert.doesNotMatch(card,/异界地图掉落/);
+  assert.deepEqual(bagItems(s,{...filters,query:'塑界者 裂界者'}),[chest]);
+});
+
+test('unique rolls replace the ordinary base implicit in filters, hover, and inspection',()=>{
+  const s=createGame('witch',32);s.level=100;
+  const item=generateItem(s,100,'unique','ring1',undefined,'pob/unique/ring/Circle of Ambition');
+  s.inventory.push(item);
+  assert.equal(item.implicits[0].stat,'resistance');
+  const {html}=comparison(s,item,null,String,()=> '');
+  assert.match(html,/Circle of Ambition/);
+  assert.match(html,/（未生效）/);
+  assert.doesNotMatch(html,/<b>隐式<\/b>|可洗词缀/);
+  assert.doesNotMatch(comparison(s,item,null,String).html,/<b>隐式<\/b>/);
+  assert.deepEqual(bagItems(s,{...filters,query:'Herald of Thunder'}),[item]);
+  assert.deepEqual(bagItems(s,{...filters,query:'元素抗性 +9%'}),[]);
+});
+
+test('both real eldritch rolls replace the base implicit for search, cards, and comparison',()=>{
+  const s=createGame('witch',72);s.level=100;
+  const item=candidate(s,'Astral Plate');
+  assert.equal(item.implicits[0].stat,'resistance');
+  item.eldritch.ember=rollEldritch(item,'ember',1,()=>0);
+  item.eldritch.ichor=rollEldritch(item,'ichor',2,()=>0);
+  const lines=eldritchLines(item);
+  assert.equal(lines.length,2);
+  for(const html of [comparison(s,item,null,String).html,bagCard(s,item,String)]){
+    for(const line of lines)assert.ok(html.includes(line),line);
+    assert.doesNotMatch(html,/<b>隐式<\/b>|NaN/);
+  }
+  assert.deepEqual(bagItems(s,{...filters,query:'焚界者 灭界者'}),[item]);
+  assert.deepEqual(bagItems(s,{...filters,query:'元素抗性'}),[]);
+});
+test('corruption replaces base, eldritch and unique implicits in item views and saved inventory search',()=>{
+  for(const source of ['base','eldritch','unique']){
+    const s=createGame('witch',777);s.level=100;
+    const item=source==='unique'
+      ?generateItem(s,100,'unique','weapon','wand','pob/unique/wand/Lifesprig')
+      :candidate(s,'Astral Plate');
+    s.inventory=[item];
+    item.level=100;
+    if(source==='eldritch')item.eldritch.ember=rollEldritch(item,'ember',1,()=>0);
+    item.corrupted=true;
+    const oldText=source==='unique'?pobUniqueLines(item).find(line=>line.implicit).original:
+      source==='eldritch'?'焚界者':'元素抗性';
+    assert.deepEqual(bagItems(s,{...filters,query:oldText}),[item]);
+    grantCorruption(s,item,2);
+    const saved=deserializeGame(serializeGame(s));
+    const [gear]=saved.inventory;
+    const lines=corruptionLines(gear).filter(line=>line.text);
+    assert.ok(lines.length>=2);
+    assert.deepEqual(bagItems(saved,{...filters,query:oldText}),[]);
+    const card=bagCard(saved,gear,String);
+    const detail=comparison(saved,gear,null,String,()=> '').html;
+    const hover=comparison(saved,gear,null,String).html;
+    for(const line of lines){
+      assert.deepEqual(bagItems(saved,{...filters,query:line.text}),[gear]);
+      assert.ok(detail.includes(line.name)&&detail.includes(line.text));
+      assert.ok(hover.includes(line.text));
+    }
+    assert.ok(card.includes(lines[0].text));
+    for(const html of [detail,hover]){
+      assert.equal(html.match(/<b>腐化<\/b>/g)?.length,lines.length);
+      assert.doesNotMatch(html,/焚界者|NaN|undefined/);
+    }
+  }
+});
+
+test('search and sort do not mutate the bag or widen the salvage selection',()=>{
+  const s=createGame('witch',23);
+  for(const id of ['belt','ring1','ring2','helmet'])s.inventory.push(generateItem(s,10,'rare',id));
+  s.inventory[1].protected=true;
+  const before=structuredClone(s),matches=bagItems(s,{...filters,query:'稀有 戒指',sort:'level'});
+  assert.equal(matches.length,2);
+  assert.deepEqual(bulkSalvagePlan(s,{ids:matches.map(i=>i.id)}).ids,[s.inventory[2].id]);
+  assert.deepEqual(s,before);
+});
+test('replaced loot is a fresh arrival even when the original slot is at the front',()=>{
+  const s=createGame('ranger',101);s.level=40;s.running=true;
+  const slots=Object.keys(s.equipment);
+  while(s.inventory.length<s.inventoryLimit){
+    const item=generateItem(s,1,'normal',slots[s.inventory.length%slots.length]);
+    item.drop=true;s.inventory.push(item);
+  }
+  const original=new Set(s.inventory.map(i=>i.id));
+  for(let n=0;n<300&&!s.lootStats.replacements;n++)advanceGame(s,1);
+  assert.ok(s.lootStats.replacements);assert.equal(s.inventory.length,s.inventoryLimit);
+  assert.equal(original.has(bagItems(s,filters)[0].id),false);
+});

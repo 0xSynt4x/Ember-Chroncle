@@ -1,0 +1,127 @@
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {WARCRIES} from '../data/pob-warcry-data.mjs';
+
+// All importers use the same names for equipment, uniques and corruption.
+const tags = {
+  AoE:'范围', Attack:'攻击', Aura:'光环', Bow:'弓', Chaos:'混沌', Cold:'冰霜',
+  Critical:'暴击', Curse:'诅咒', Dexterity:'敏捷', Duration:'持续', Elemental:'元素', Fire:'火焰',
+  Intelligence:'智慧', Lightning:'闪电', Melee:'近战', Minion:'召唤生物',
+  Mine:'地雷', Physical:'物理', Projectile:'投射物', Spell:'法术', Strength:'力量',
+  Trap:'陷阱', Warcry:'战吼', 'Trap or Mine':'陷阱或地雷',
+};
+const rules = new Map();
+const labels = new Map();
+const gems = {...GEM_LEVEL_DATA};
+for (const gem of WARCRIES) gems[gem.source] = {tags:gem.tags, cap:gem.levels.length};
+const modifiers = new Map(Object.keys(gems).map(id => [id, {socketed:[], global:[]}]));
+
+function matchesTag(gem, tag) {
+  if (tag === 'Elemental') return gem.tags.some(type => ['cold','fire','lightning'].includes(type));
+  if (tag === 'AoE') return gem.tags.includes('area');
+  if (tag === 'Trap or Mine') return gem.tags.includes('trap') || gem.tags.includes('mine');
+  return gem.tags.includes(tag.toLowerCase());
+}
+
+function register(scope, tag, kind) {
+  const name = [scope, tag, kind, 'Gems'].filter(Boolean).join(' ');
+  const stat = scope.toLowerCase() + tag.replace(' or ', 'Or').replaceAll(' ', '') + kind + 'GemLevel';
+  const category = kind === 'Skill' ? '主动技能' : kind === 'Support' ? '辅助' : '';
+  const required = tags[tag] ? [tag] : tag.split(' ').filter(Boolean);
+  const type = required.map(part => tags[part]).join('');
+  for (const [id, gem] of Object.entries(gems)) {
+    if (kind === 'Skill' && !gem.tags.includes('grants_active_skill')) continue;
+    if (kind === 'Support' && !gem.tags.includes('support')) continue;
+    if (!required.every(part => matchesTag(gem, part))) continue;
+    const fields = modifiers.get(id);
+    (scope === 'Socketed' ? fields.socketed : fields.global).push(stat);
+  }
+  rules.set(name.toLowerCase(), stat);
+  labels.set(stat, `${scope === 'Socketed' ? '插槽内' : '所有'}${type}${category}宝石等级`);
+}
+
+for (const tag of ['', ...Object.keys(tags)]) {
+  register('Socketed', tag, '');
+  register('all', tag, 'Skill');
+}
+register('Socketed', '', 'Skill');
+register('Socketed', '', 'Support');
+for (const tag of ['Fire','Cold','Lightning','Physical','Chaos']) register('all', `${tag} Spell`, 'Skill');
+for (const tag of ['Critical','Elemental']) register('all', tag, 'Support');
+const spectreLevelStat = 'allRaiseSpectreGemLevel';
+rules.set('all raise spectre gems', spectreLevelStat);
+labels.set(spectreLevelStat, '所有召唤幽魂宝石等级');
+modifiers.get('raise-spectre').global.push(spectreLevelStat);
+
+export function gemLevelStat(line) {
+  const match = /^([+-]?(?:#|\d+|\(\d+-\d+\)) )?to level of ((?:socketed|all) [a-z ]*gems)$/i.exec(line.trim());
+  return match ? rules.get(match[2].toLowerCase()) ?? null : null;
+}
+
+export const gemLevelLabel = stat => labels.get(stat) ?? null;
+
+function gemLevelRow(id, level, kind) {
+  const source = GEM_LEVEL_DATA[id];
+  if (!Object.hasOwn(GEM_LEVEL_DATA, id)) throw Error(`缺少 PoB 宝石${kind}数据：${id}`);
+  if (!Number.isFinite(level)) throw Error(`宝石${kind}等级无效。`);
+  const index = Math.max(0, Math.min(source.cap - 1, Math.trunc(level) - 1));
+  return {source, index};
+}
+
+export function gemTrainingCap(id) {
+  const naturalMaxLevel=GEM_LEVEL_DATA[id]?.naturalMaxLevel;
+  return Number.isInteger(naturalMaxLevel)?Math.min(20,naturalMaxLevel):20;
+}
+
+export function gemManaCost(id, level = 1) {
+  const {source, index} = gemLevelRow(id, level, '消耗');
+  return source.sourceLevelRows?.[index]?.sourceFields?.cost?.Mana ?? source.manaCosts?.[index] ?? 0;
+}
+
+export function gemSupportManaMultiplier(id, level = 1) {
+  const {source, index} = gemLevelRow(id, level, '消耗');
+  if (!source.tags.includes('support')) return 1;
+  const multiplier = source.sourceLevelRows?.[index]?.sourceFields?.manaMultiplier ?? source.manaMultipliers?.[index];
+  return Number.isFinite(multiplier) ? 1 + multiplier / 100 : 1;
+}
+
+export function gemAddedDamageEffectiveness(id, level = 1) {
+  const {source, index} = gemLevelRow(id, level, '附加伤害效用');
+  if (!source.addedDamageEffectiveness) throw Error(`缺少 PoB 宝石附加伤害效用数据：${id}`);
+  return source.addedDamageEffectiveness[index];
+}
+
+export function resolveGemLevel(id, base, stats, socketed) {
+  const fields = modifiers.get(id);
+  if (!fields) return {base, bonus:0, level:base, cap:20};
+  const cap = gems[id].cap;
+  let bonus = 0;
+  for (const field of fields.global) bonus += stats[field] || 0;
+  if (socketed) {
+    for (const field of fields.socketed) bonus += stats[field] || 0;
+  }
+  bonus = Math.trunc(bonus);
+  return {base, bonus, level:Math.max(1, Math.min(cap, base + bonus)), cap};
+}
+
+export function gemRequirements(id, level, stats) {
+  const source = GEM_LEVEL_DATA[id];
+  if (!source) return {level:0, strength:0, dexterity:0, intelligence:0};
+  const index = Math.max(0, Math.min(source.cap - 1, Math.trunc(level || 1) - 1));
+  const attributes = source.levelRows?.[index]?.attributes ?? source.attributeRequirements?.[index]
+    ?? {strength:0,dexterity:0,intelligence:0};
+  const multiplier = Math.max(0, 1 + (stats?.globalAttributeRequirementsPct || 0));
+  return {
+    level:source.requirements?.[index] ?? 0,
+    ...Object.fromEntries(Object.entries(attributes).map(([key, value]) => [key, Math.floor(value * multiplier)])),
+  };
+}
+
+export function gemRequirementReason(s, id, stats, level = s.gems?.[id]?.level ?? 1) {
+  const required = gemRequirements(id, level, stats);
+  if (s.level < required.level) return '角色 Lv.' + required.level + '，当前 Lv.' + s.level;
+  if (!stats || !['strength','dexterity','intelligence'].every(key => Number.isFinite(stats[key]))) return '';
+  for (const [key, label] of [['strength','力量'],['dexterity','敏捷'],['intelligence','智慧']]) {
+    if (stats[key] < required[key]) return label + ' ' + required[key] + '，当前 ' + stats[key];
+  }
+  return '';
+}

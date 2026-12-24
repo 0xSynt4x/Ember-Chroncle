@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceGame,claimOffline,createGame,perform,serializeGame,deserializeGame,tacticState} from '../src/core/engine.mjs';
+
+test('挂机自动护幕与燃烬，暂停冻结，读档与离线按相同时间结算',()=>{
+  const game=createGame('warrior',742);
+  game.zoneKills[0]=9;
+  assert.ok(perform(game,'toggle').ok);
+  advanceGame(game,.25);
+  assert.ok(game.enemy.isBoss);
+  game.enemy.swings=2;
+  game.enemyTimer=game.enemy.interval-.5;
+  game.enemy.hp=game.enemy.maxHp=2000;
+  advanceGame(game,.25);
+  assert.ok(tacticState(game).ward.remaining>0);
+  assert.ok(game.enemy.parry);
+  perform(game,'toggle');
+  const paused=structuredClone(game);
+  advanceGame(game,15);
+  assert.deepEqual(game,paused);
+  perform(game,'toggle');
+  const live=deserializeGame(serializeGame(game));
+  const offline=structuredClone(live);
+  advanceGame(live,.25);
+  assert.equal(tacticState(live).exposed,3);
+  assert.ok(tacticState(live).flare.remaining>0);
+  assert.ok(live.wardReadyAt>live.elapsed);
+  advanceGame(live,119.75);
+  claimOffline(offline,120);
+  assert.deepEqual(live,offline);
+});

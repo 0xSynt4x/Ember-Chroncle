@@ -1,0 +1,28 @@
+# Dependencies and generated application output
+node_modules/
+dist/
+output/
+reports/*.json
+
+# Historical validation artifacts and local notes
+work/
+memory/
+ownwork/
+
+# External source checkout
+PathOfBuilding-dev/
+
+# Tool state and package-manager caches
+.playwright-mcp/
+.omx/
+.infinite-canvas/
+.pnpm-store/
+
+# Local editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp

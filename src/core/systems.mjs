@@ -1,0 +1,547 @@
+import {SKILLS,SUPPORTS,ZONES,MAP_MODS,CURRENCIES,ATLAS_PASSIVES} from './data.mjs';
+import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
+import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
+import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
+import {equipmentStats} from '../items/equipment-stats.mjs';
+import {historyMap} from '../game/history.mjs';
+import {TREE_NODES} from './talent-tree.mjs';
+import {gemRequirementReason,resolveGemLevel,gemManaCost,gemSupportManaMultiplier,gemTrainingCap} from '../skills/gem-levels.mjs';
+import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
+import {canSupport,skillFor,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
+import {resolvedEquipmentStats} from '../items/equipment-requirements.mjs';
+import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
+import {equippedGemGroups} from '../skills/gem-loadout.mjs';
+import {pobGemRuntimeProfile} from '../skills/pob-gem-runtime-profile.mjs';
+import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
+
+export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+export const GEM_IDS=[...new Set([
+  ...SKILLS.map(g=>g.id),
+  ...SUPPORTS.map(g=>g.id),
+  ...POB_PERSISTENT_EFFECT_GEMS.map(g=>g.id),
+  ...POB_GEM_DEFINITIONS.filter(g => g.phaseStatus === 'in-scope').map(g => g.id),
+])];
+export const newGems=()=>Object.fromEntries(GEM_IDS.map(id=>[id,{level:1,xp:0}]));
+export const gemXpForLevel=level=>level>=20?0:Math.round(2500*1.75**(level-1));
+export {gemTrainingCap};
+export const gemProgress=(s,id)=>s.gems?.[id]||{level:1,xp:0};
+const shieldTransfers = TREE_NODES.filter(node => node.effect === 'necromanticAegis').map(node => node.id);
+const gemPassives = TREE_NODES.flatMap(node => Object.entries(node.stats)
+  .filter(([key]) => key.endsWith('GemLevel')).map(([key, value]) => ({id:node.id, key, value})));
+export function gemEquipmentStats(s) {
+  if (!s.equipment) return {};
+  const resolved=resolvedEquipmentStats(s);
+  if(resolved)s={...s,equipment:resolved.activeEquipment,equipmentResolved:true};
+  const stats = {block:0};
+  const history = historyMap(s);
+  const active = id => s.allocated?.includes(id) && !history?.has(id);
+  const transfer = shieldTransfers.some(active);
+  equipmentStats(s, stats, false, transfer);
+  for (const {id, key, value} of gemPassives) {
+    if (active(id)) stats[key] = (stats[key] || 0) + value;
+  }
+  return stats;
+}
+export function gemLevelInfo(s, id = s.skillId, stats, layout) {
+  const base = clamp(Math.trunc(gemProgress(s, id).level) || 1, 1, gemTrainingCap(id));
+  if (!GEM_LEVEL_DATA[id]) return {base, bonus:0, level:base, cap:20};
+  const sockets = layout ?? stats?.gemLayout ?? socketInfo(s, stats);
+  const persistentSocketed = equippedGemGroups(s).some(group =>
+    group.persistent.some(member => member.definition?.id === id));
+  const socketed = id === s.skillId ? sockets.mainOK : sockets.active.includes(id) || persistentSocketed;
+  return resolveGemLevel(id, base, stats ?? gemEquipmentStats(s), socketed);
+}
+export const effectiveGemLevel = (s, id, stats, layout) => gemLevelInfo(s, id, stats, layout).level;
+// Compare trained gems after level modifiers with the fixed level on the item.
+// Ties keep the trained gem and its quality. An affix never borrows either.
+export function supportSource(s, id, stats, layout = stats?.gemLayout ?? socketInfo(s, stats)) {
+  const manual = layout.active.includes(id);
+  let best = null;
+  if (manual || layout.builtin === id) {
+    const info = gemLevelInfo(s, id, stats, layout);
+    best = {...info, kind:manual ? 'manual' : 'builtin'};
+  }
+  for (const grant of layout.grants) {
+    if (grant.id !== id || grant.reason) continue;
+    const cap = GEM_LEVEL_DATA[id].cap;
+    const level = clamp(grant.level, 1, cap);
+    if (!best || level > best.level) {
+      best = {base:level, bonus:0, level, cap, kind:'affix', grant};
+    }
+  }
+  return best;
+}
+export function supportManaCount(s, layout = socketInfo(s), stats) {
+  if (!layout.grants.length) return layout.active.length;
+  const ids = effectiveSupports(s, layout);
+  const free = layout.builtin && supportSource(s, layout.builtin, stats, layout).kind === 'builtin';
+  return ids.length - (free ? 1 : 0);
+}
+export function gemCostInfo(s, stats, layout) {
+  const attributes = stats ?? gemEquipmentStats(s);
+  const sockets = layout ?? stats?.gemLayout ?? socketInfo(s, attributes);
+  const base = gemManaCost(s.skillId, effectiveGemLevel(s, s.skillId, attributes, sockets));
+  let multiplier = 1;
+  for (const id of effectiveSupports(s, sockets)) {
+    const gem = SUPPORTS.find(candidate => candidate.id === id);
+    // Mechanic gems drive separate automatic skills or stock. Insight is a
+    // custom experience support and has no PoB mana multiplier.
+    if (gem.mechanic || id === 'insight') continue;
+    const source = supportSource(s, id, attributes, sockets);
+    multiplier *= gemSupportManaMultiplier(id, source.level);
+  }
+  // CalcOffence.lua floors the product to four decimals before the base cost.
+  // Common.lua adds 0.0001 before flooring to avoid binary precision artifacts.
+  multiplier = Math.floor(multiplier * 1e4 + .0001) / 1e4;
+  return {base, multiplier, cost:Math.floor(base * multiplier)};
+}
+export function minionReservation(s, stats, layout) {
+  const skill=skillFor(s);
+  const source=GEM_LEVEL_DATA[skill?.effects?.minion?.levelDataId];
+  if(!source?.manaReservationPercents&&!source?.lifeReservationPercents)return {manaPercent:0,lifePercent:0};
+  const index=effectiveGemLevel(s,skill.id,stats,layout)-1;
+  const multiplier=gemCostInfo(s,stats,layout).multiplier;
+  return {
+    manaPercent:(source.manaReservationPercents?.[index]||0)*multiplier,
+    lifePercent:(source.lifeReservationPercents?.[index]||0)*multiplier,
+    aura:skill.effects.minion.supportCompatibility?.sourceTags?.includes('aura')||false,
+  };
+}
+export function linkedGemLevel(s, id, stats) {
+  const layout = stats?.gemLayout ?? socketInfo(s, stats);
+  if (!layout.grants.length) return layout.active.includes(id) ? gemLevelInfo(s, id, stats, layout) : null;
+  return supportSource(s, id, stats, layout);
+}
+export function gemDamageMultiplier(s, id = s.skillId, stats) {
+  const {base, level} = gemLevelInfo(s, id, stats);
+  const power = GEM_LEVEL_DATA[id]?.power;
+  // Scale the game's trained damage by the relative PoB gain from equipment.
+  const extra = power ? power[level - 1] / power[base - 1] : 1;
+  return (1 + .018 * (base - 1)) * (1 + (s.gemQuality?.[id] || 0) * .002) * extra;
+}
+function damageScaleAtLevel(level, source) {
+  const steps=clamp(Math.trunc(level??1),1,100)-1;
+  return (DAMAGE_BASE + DAMAGE_INCREMENT * steps) * source.effectiveness * (1 + source.increment) ** steps;
+}
+function damageScale(s, source, index) {
+  return damageScaleAtLevel(s.actorLevel??source.requirements[index],source);
+}
+const sourceProfileCache=new Map();
+export function nativeSkillDamage(s,skill=skillFor(s),stats,part){
+  if (!skill?.effects.damageBase) return null;
+  const source = GEM_LEVEL_DATA[skill.id];
+  const index = effectiveGemLevel(s, skill.id, stats) - 1;
+  if (skill.effects.damageBase === 'pob-gem-level-rows' && source?.sourceLevelRows) {
+    const level=Math.max(1,Math.min(source.sourceLevelRows.length,index+1));
+    const quality=Math.max(0,Math.trunc(s.gemQuality?.[skill.id]||0));
+    const actorLevel=clamp(Math.trunc(s.actorLevel??source.sourceLevelRows[level-1].levelRequirement??1),1,100);
+    const cacheKey=[skill.id,level,quality,actorLevel].join(':');
+    let profile=sourceProfileCache.get(cacheKey);
+    if(!profile){
+      profile=pobGemRuntimeProfile(skill.id,{level,quality,actorLevel});
+      sourceProfileCache.set(cacheKey,profile);
+    }
+    const hitParts={physical:0,fire:0,cold:0,lightning:0,chaos:0};
+    const hitSpreads={physical:0,fire:0,cold:0,lightning:0,chaos:0};
+    for(const range of profile.damage.hitRanges){
+      if(range.status!=='present'||!Number.isFinite(range.minimum)||!Number.isFinite(range.maximum))continue;
+      hitParts[range.damageType]+=(range.minimum+range.maximum)/2;
+      hitSpreads[range.damageType]+=(range.maximum-range.minimum)/2;
+    }
+    // Pyroclast Mine of Sabotage repeats the same two stat names. The named
+    // lookup holds its projectile pair, while the first pair is the blast.
+    if (part === 'mine-initial' && skill.id === 'pob-pyroclast-mine-alt-x') {
+      const row = source.sourceLevelRows[level - 1];
+      const effectiveness = profile.damage.nativeEffectiveness.resolvedValue;
+      const [min, max] = row.values.slice(0, 2).map(value => Math.floor(value * effectiveness + .5));
+      hitParts.fire = (min + max) / 2;
+      hitSpreads.fire = (max - min) / 2;
+    }
+    const hit=Object.values(hitParts).reduce((sum,value)=>sum+value,0);
+    const dot=profile.damage.damageOverTime.reduce((sum,row)=>sum+(row.damagePerSecond||0),0);
+    const addedDamageEffectiveness=profile.damage.addedDamageEffectiveness;
+    const isAttack=profile.skillTypes.includes('Attack');
+    const degenerationOnly=profile.skillTypes.includes('DegenOnlySpellDamage') &&
+      !isAttack && !profile.skillTypes.includes('Damage') && profile.damage.hitRanges.length===0;
+    // A degeneration-only spell has no hit to receive added damage.
+    const addedEffectiveness=degenerationOnly ? 0 :
+      (addedDamageEffectiveness.status==='present' ? addedDamageEffectiveness.value : 1);
+    const sourceFields=profile.sourceEvidence.sourceLevelRow.sourceFields ?? {};
+    const weaponMultiplier=sourceFields.baseMultiplier ?? sourceFields.damageEffectiveness ?? 1;
+    if (isAttack && profile.damage.hitRanges.length === 0) {
+      return {hit:null,spread:0,hitParts,hitSpreads,dot,resolvedStats:profile.stats.merged,
+        weaponMultiplier,addedEffectiveness};
+    }
+    return {hit,spread:hitSpreads.physical,hitParts,hitSpreads,dot,resolvedStats:profile.stats.merged,
+      weaponMultiplier:isAttack ? weaponMultiplier : 1,
+      addedEffectiveness};
+  }
+  const sourceLevel = skill.effects.damageBase === 'pob-gem-level-rows'
+    ? source.requirements[index]
+    : s.actorLevel??source.requirements[index];
+  const effectiveness = damageScaleAtLevel(sourceLevel, source);
+  const hit = source.min ? (Math.round(effectiveness*source.min[index])+Math.round(effectiveness*source.max[index]))/2 : null;
+  const hitParts = hit === null ? undefined : {physical:0,fire:0,cold:0,lightning:0,chaos:0};
+  if (hitParts) {
+    const type = skill.effects.damageType ?? (skill.tags.includes('混沌') ? 'chaos' :
+      skill.tags.includes('火焰') ? 'fire' : skill.tags.includes('冰霜') ? 'cold' :
+        skill.tags.includes('闪电') ? 'lightning' : 'physical');
+    hitParts[type] = hit;
+  }
+  return {
+    hit,
+    spread:source.min?(Math.round(effectiveness*source.max[index])-Math.round(effectiveness*source.min[index]))/2:0,
+    hitParts,
+    dot:source.dot?Math.round(effectiveness*source.dot[index])/60:0,
+    addedEffectiveness:source.addedDamageEffectiveness[index],
+  };
+}
+export const activeSupportIds = s=>(s.supports||[]).filter(id=>canSupport(SUPPORTS.find(g=>g.id===id),skillFor(s)));
+export function grantGemXp(s,xp,stats){
+  const layout = stats?.gemLayout ?? socketInfo(s,stats);
+  const groups = equippedGemGroups(s);
+  const active = groups.flatMap(group => group.active).filter(member => member.instance && member.definition);
+  const supports = groups.flatMap(group => group.supports).filter(member => member.instance && member.definition);
+  const persistent = groups.flatMap(group => group.persistent).filter(member => member.instance && member.definition);
+  const insightMember = groups.flatMap(group => group.members)
+    .find(member => member.instance?.definitionId === 'insight');
+  const insight = insightMember
+    ? .12 + .08 * ((insightMember.instance.level - 1) / 19 + insightMember.instance.quality / 100)
+    : 0;
+  const awards = new Map();
+  for (const member of active) awards.set(member.instance.id, {member, factor:1 + insight});
+  for (const member of supports) {
+    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:.5});
+  }
+  for (const member of persistent) {
+    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:.5});
+  }
+  const leveled = [];
+  for (const {member, factor} of awards.values()) {
+    const instance = member.instance;
+    const id = member.definition.id;
+    const trainingCap = gemTrainingCap(id);
+    if (instance.level >= trainingCap) {
+      instance.xp = 0;
+      continue;
+    }
+    instance.xp += Math.floor(xp * factor);
+    while (instance.level < trainingCap && instance.xp >= gemXpForLevel(instance.level)) {
+      if (gemRequirementReason(s,id,stats,instance.level + 1)) {
+        instance.xp = gemXpForLevel(instance.level) - 1;
+        break;
+      }
+      instance.xp -= gemXpForLevel(instance.level);
+      instance.level++;
+      leveled.push(id);
+    }
+    if (instance.level === trainingCap) instance.xp = 0;
+    if (s.gems?.[id]) s.gems[id] = {level:instance.level,xp:instance.xp};
+    if (s.gemQuality && Object.hasOwn(s.gemQuality,id)) {
+      s.gemQuality[id] = instance.quality + (member.qualityBonus || 0);
+    }
+  }
+  return [...new Set(leveled)];
+}
+const gemQuality=(s,id)=>clamp(Math.trunc(s.gemQuality?.[id])||0,0,30);
+const handAuthoredSupportIds = new Set([
+  'insight','haste','precision','guard','leech','projectiles','force','phys-to-light','cold-to-fire',
+  'void-manip','added-chaos','combustion','burning-damage','hypothermia','deadly-ailments',
+  'unbound-ailments','vile-toxins','crit-damage','faster-casting','minion-damage','minion-life',
+  'minion-speed','elemental-army','divine-sentinel','summon-phantasm','feeding-frenzy','predator',
+  'meat-shield','infernal-legion','fresh-meat','more-duration','less-duration','melee-physical',
+  'controlled','brutality','elemental-focus','added-fire','added-lightning',
+  'poison-support','bleed-support','swift-affliction','echo','multistrike','culling','fortify',
+]);
+// poe-calctools.lua:194-199 truncates each quality stat before adding it.
+const qualityInc=(quality,perQuality=.5)=>Math.trunc(perQuality*quality)/100;
+function addedGemDamage(s, source, index) {
+  const scale = damageScale(s, source, index);
+  return {min:Math.round(scale * source.min[index]), max:Math.round(scale * source.max[index])};
+}
+export function supportBonuses(s, stats, excludeId){
+  const b={
+    damage:1,speed:1,hp:1,crit:0,multi:0,critMore:1,leech:0,
+    repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
+    bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
+    elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
+    physicalToFire:0,addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
+    meleePhysicalMore:1,meleePhysicalIncreased:0,
+    increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0},
+    more:{physical:1,elemental:1,spell:1,melee:1,fire:1,cold:1,lightning:1,chaos:1},brutality:0,
+    // speed / on-hit / conditional
+    attackSpeed:1,castSpeed:1,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,
+    // conversion / typed
+    physicalToLightning:0,coldToFire:0,voidManip:0,moreTyped:{fire:1,cold:1,lightning:1,chaos:1},
+    // ailments
+    igniteMore:1,igniteChance:0,combustionFireResist:0,chilledMore:1,poisonMore:1,poisonHitMorePerStack:0,poisonHitStackLimit:0,ailmentDuration:1,
+    insightXp:1,
+    additionalProjectiles:0,areaOfEffectPct:0,sourceEffects:[],
+    minionSupport:{
+      damageMore:1,lifeMore:1,damagePct:0,lifePct:0,attackSpeed:0,castSpeed:0,movementSpeed:0,
+      elementalResistance:0,maximumElementalResistance:0,elementalDamageMore:1,exposureOnHitChance:0,
+      phantasm:{killChance:0,rareUniqueHitChance:0,limit:0,physicalDamageMinPerActive:0,physicalDamageMaxPerActive:0,durationMs:0,ownsGhosts:false},
+      feedingFrenzy:{chanceOnHit:0,durationMs:0,damageMore:1,movementSpeed:0,attackSpeed:0,castSpeed:0,largerAggroRadius:false},
+      predator:{focusedTargetDamageMore:1,focusCurrentTarget:false},
+      meatShield:{damageTakenMore:1,nearbyDamageMore:1,tauntChance:0,defensive:false},
+      infernalLegion:{selfBurnLifePerSecond:0,areaFireDamagePerSecond:0,burningRadiusBonus:0},
+      divineSentinel:{areaOfEffectPct:0,auraPool:[]},
+      freshMeat:{durationPctOfSummonDuration:0,maxDurationMs:0,criticalStrikeChancePctPoints:0,criticalStrikeMultiplierPct:0,adrenalineDamage:0,adrenalineSpeed:0,adrenalinePhysicalDamageReduction:0},
+      criticalStrikeChancePct:0,
+    },
+  };
+  const layout = stats?.gemLayout ?? socketInfo(s, stats);
+  const linked = effectiveSupports(s, layout);
+  if (linked.length && !stats) stats = gemEquipmentStats(s);
+  for (const id of linked) {
+    if (id === excludeId) continue;
+    const {kind, level:lv} = supportSource(s, id, stats, layout);
+    const quality = kind === 'affix' ? 0 : gemQuality(s, id);
+    const q = qualityInc(quality);
+    const source = GEM_LEVEL_DATA[id];
+    const index = lv - 1;
+    const value = source?.values?.[0][index];
+    const percent = value / 100;
+    switch(id){
+      case 'insight':b.damage*=.95;b.insightXp*=1+.12+.08*((lv-1)/19+quality/100);break;
+      case 'haste':b.attackSpeed*=1+percent;b.increased.all+=q;break;
+      // Increased Critical Strikes: +1% increased crit per 1% quality.
+      case 'precision':b.crit+=percent+qualityInc(quality,1);b.increased.all+=q;break;
+      case 'guard':b.lifeOnHit+=value+Math.trunc(quality*.5);break;
+      case 'leech':b.fullLifeMore*=1+percent;b.increased.all+=q;break;
+      case 'projectiles':b.projectileMore*=1+percent;break;
+      case 'force':b.ruthless=percent;b.increased.all+=q;break;
+      case 'phys-to-light':b.physicalToLightning+=percent;b.increased.physical+=q;break;
+      case 'cold-to-fire':b.coldToFire+=percent;b.increased.cold+=q;break;
+      case 'void-manip':b.more.chaos*=1+percent;b.voidManip=1;b.increased.chaos+=q;break;
+      case 'added-chaos':{
+        const added=addedGemDamage(s, source, index);
+        b.addedChaos.min+=added.min;b.addedChaos.max+=added.max;b.increased.chaos+=q;break;
+      }
+      case 'combustion':
+        b.igniteChance+=source.constantStats['base_chance_to_ignite_%']/100;
+        b.combustionFireResist=source.constantStats['ignites_apply_fire_resistance_+']/100;
+        b.more.fire*=1+percent;b.increased.fire+=q;break;
+      case 'burning-damage':b.igniteMore*=1+percent;b.increased.fire+=q;break;
+      case 'hypothermia':b.chilledMore*=1+percent;break;
+      case 'deadly-ailments':b.hitMore*=.2;b.ailmentMore*=1+percent;b.increased.dot+=q;break;
+      case 'unbound-ailments':b.ailmentMore*=1+percent;b.ailmentDuration*=1+source.values[1][index]/100+q;break;
+      case 'vile-toxins':b.poisonMore*=1+percent;b.poisonHitMorePerStack+=.05;b.poisonHitStackLimit=source.values[1][index];b.increased.poison+=q;break;
+      case 'crit-damage':b.multi+=percent;b.increased.all+=q;break;
+      case 'faster-casting':b.castSpeed*=1+percent;b.increased.spell+=q;break;
+      case 'minion-damage':
+        b.minionSupport.damageMore*=1+percent;
+        b.minionSupport.lifeMore*=1+source.constantStats['support_minion_damage_minion_life_+%_final']/100;
+        b.minionSupport.damagePct+=qualityInc(quality,source.qualityStats['minion_damage_+%']);
+        break;
+      case 'minion-life':
+        b.minionSupport.lifeMore*=1+percent;
+        b.minionSupport.lifePct+=qualityInc(quality,source.qualityStats['minion_maximum_life_+%']);
+        break;
+      case 'minion-speed':
+        b.minionSupport.movementSpeed+=percent+qualityInc(quality,source.qualityStats['minion_movement_speed_+%']);
+        b.minionSupport.attackSpeed+=source.values[1][index]/100;
+        b.minionSupport.castSpeed+=source.values[2][index]/100;
+        break;
+      case 'elemental-army':
+        b.minionSupport.elementalResistance+=source.values[0][index]/100;
+        b.minionSupport.maximumElementalResistance+=source.values[1][index]/100+qualityInc(quality,source.qualityStats['minion_maximum_all_elemental_resistances_%']);
+        b.minionSupport.elementalDamageMore*=1+source.values[2][index]/100;
+        b.minionSupport.exposureOnHitChance+=source.constantStats['minions_inflict_exposure_on_hit_%_chance']/100;
+        break;
+      case 'divine-sentinel':
+        b.minionSupport.lifePct+=qualityInc(quality,source.qualityStats['minion_maximum_life_+%']);
+        b.minionSupport.divineSentinel={
+          areaOfEffectPct:source.values[0][index],
+          auraPool:source.divineSentinelAuras,
+        };
+        break;
+      case 'summon-phantasm':
+        b.minionSupport.phantasm.killChance+=percent+qualityInc(quality,source.qualityStats['chance_to_summon_support_ghost_on_killing_blow_%']);
+        b.minionSupport.phantasm.rareUniqueHitChance+=source.constantStats['chance_to_summon_support_ghost_on_hitting_rare_or_unique_%']/100;
+        b.minionSupport.phantasm.limit=Math.max(b.minionSupport.phantasm.limit,source.values[1][index]);
+        b.minionSupport.phantasm.physicalDamageMinPerActive+=source.values[2][index];
+        b.minionSupport.phantasm.physicalDamageMaxPerActive+=source.values[3][index];
+        b.minionSupport.phantasm.durationMs=Math.max(b.minionSupport.phantasm.durationMs,source.constantStats['support_ghost_base_duration']);
+        b.minionSupport.phantasm.ownsGhosts=source.constantFlags.includes('skill_can_own_support_ghosts');
+        break;
+      case 'feeding-frenzy':
+        b.minionSupport.feedingFrenzy.chanceOnHit+=percent;
+        b.minionSupport.feedingFrenzy.durationMs=Math.max(b.minionSupport.feedingFrenzy.durationMs,source.values[1][index]);
+        b.minionSupport.movementSpeed+=qualityInc(quality,source.qualityStats['minion_movement_speed_+%']);
+        b.minionSupport.feedingFrenzy.movementSpeed+=.1;
+        b.minionSupport.feedingFrenzy.attackSpeed+=.1;
+        b.minionSupport.feedingFrenzy.castSpeed+=.1;
+        b.minionSupport.feedingFrenzy.damageMore*=1.1;
+        b.minionSupport.feedingFrenzy.largerAggroRadius=source.constantFlags.includes('minion_larger_aggro_radius');
+        break;
+      case 'predator':
+        b.minionSupport.damageMore*=1+source.values[1][index]/100;
+        b.minionSupport.damagePct+=qualityInc(quality,source.qualityStats['minion_damage_+%']);
+        b.minionSupport.predator.focusedTargetDamageMore*=1+source.values[0][index]/100;
+        b.minionSupport.predator.focusCurrentTarget=source.constantFlags.includes('support_minion_use_focussed_target');
+        break;
+      case 'meat-shield':
+        b.minionSupport.meatShield.damageTakenMore*=1+source.values[0][index]/100+qualityInc(quality,source.qualityStats['support_minion_defensive_stance_minion_damage_taken_+%_final']);
+        b.minionSupport.meatShield.nearbyDamageMore*=1+source.values[1][index]/100;
+        b.minionSupport.movementSpeed+=source.values[2][index]/100;
+        b.minionSupport.meatShield.tauntChance+=source.constantStats['minion_chance_to_taunt_on_hit_%']/100;
+        b.minionSupport.meatShield.defensive=source.constantFlags.includes('minions_are_defensive');
+        break;
+      case 'infernal-legion':
+        b.minionSupport.infernalLegion.selfBurnLifePerSecond=source.constantStats['minion_fire_damage_%_of_maximum_life_taken_per_minute']/6000;
+        b.minionSupport.infernalLegion.areaFireDamagePerSecond+=source.values[0][index]/60;
+        b.minionSupport.infernalLegion.burningRadiusBonus+=source.values[1][index];
+        b.minionSupport.damagePct+=qualityInc(quality,source.qualityStats['minion_damage_+%']);
+        break;
+      case 'fresh-meat':
+        b.minionSupport.freshMeat.durationPctOfSummonDuration=source.constantStats['support_recent_minions_effect_duration_is_%_summon_duration']/100;
+        b.minionSupport.freshMeat.maxDurationMs=source.constantStats['support_recent_minions_max_effect_duration_ms'];
+        b.minionSupport.freshMeat.criticalStrikeChancePctPoints=source.values[0][index]/100;
+        b.minionSupport.freshMeat.criticalStrikeMultiplierPct=source.values[1][index];
+        b.minionSupport.freshMeat.adrenalineDamage=1;
+        b.minionSupport.freshMeat.adrenalineSpeed=.25;
+        b.minionSupport.freshMeat.adrenalinePhysicalDamageReduction=.1;
+        b.minionSupport.criticalStrikeChancePct+=qualityInc(quality,source.qualityStats['minion_critical_strike_chance_+%']);
+        break;
+      case 'more-duration':b.duration*=1+percent+q;break;
+      case 'less-duration':b.duration*=1+percent-q;b.damage*=1+source.values[1][index]/100;break;
+      case 'melee-physical':{
+        const more=1+percent;
+        b.more.physical*=more;b.bleedPhysicalMore*=more;b.poisonPhysicalMore*=more;
+        b.meleePhysicalMore*=more;b.meleePhysicalIncreased+=q;
+        b.speed*=.9;b.increased.physical+=q;break;
+      }
+      case 'controlled':b.more.spell*=1+percent;b.critMore*=.2;b.increased.spell+=q;break;
+      case 'brutality':b.more.physical*=1+percent;b.ailmentPhysicalMore*=1+percent;b.increased.physical+=q;b.brutality=1;break;
+      case 'elemental-focus':b.more.elemental*=1+percent;b.increased.elemental+=q;b.elementalFocus=1;break;
+      case 'added-fire':b.physicalToFire+=percent;b.increased.fire+=q;break;
+      case 'added-lightning':
+        b.addedLightning=addedGemDamage(s, source, index);
+        b.increased.lightning+=q;break;
+      case 'poison-support':{
+        b.poisonChance+=.4;b.increased.poison+=q;
+        const added=addedGemDamage(s, source, index);
+        b.addedChaos.min+=added.min;b.addedChaos.max+=added.max;break;
+      }
+      case 'bleed-support':b.bleedChance+=.25;b.bleedMore*=1+percent;b.increased.bleed+=q;break;
+      case 'swift-affliction':b.dotMore*=1+percent;b.duration*=.75;b.ailmentDuration*=.75;b.increased.dot+=q;break;
+      case 'echo':
+        b.repeat=2;b.repeatMultipliers=[1,1];b.speed*=1+percent;b.increased.spell+=q;break;
+      case 'multistrike':{
+        const base=1+source.values[1][index]/100;
+        b.repeat=3;b.repeatMultipliers=[base,base*1.22,base*1.44];
+        b.speed*=1+percent;b.increased.melee+=q;break;
+      }
+      case 'culling':b.culling=.1;b.increased.all+=percent;b.cullRecovery+=qualityInc(quality,.1);break;
+      case 'fortify':{
+        const more=1+percent;
+        b.more.melee*=more;b.meleeAilmentMore*=more;
+        b.fortify=1;b.fortifyDuration*=1+qualityInc(quality,1);break;
+      }
+    }
+    if (source?.sourceSkillDefinition?.support && !handAuthoredSupportIds.has(id)) {
+      applyPobSupportSourceEffects(b, pobSupportRuntimeEffect(id, lv, quality,
+        s.actorLevel ?? source.requirements[index]));
+    }
+  }
+  return b;
+}
+export function generateMap(s,tier=1,rarity='normal',layout){
+  tier=clamp(Math.floor(tier),1,16);layout=layout??Math.floor(random(s)*ZONES.length);
+  s.sequence++;const map={id:`map-${s.sequence}`,tier,layout,name:`${ZONES[layout].name}之图`,level:68+(tier-1)*2,rarity,quality:0,mods:[],corrupted:false};
+  rollMap(s,map,rarity);return map;
+}
+export function addMapMod(s,map){
+  const options=MAP_MODS.filter(d=>mapModAllowed(d,map.tier)&&!map.mods.some(m=>m.id===d.id));
+  const d=options[Math.floor(random(s)*options.length)];
+  map.mods.push({id:d.id,value:mapModValue(d,map.tier,random(s))});
+}
+export function rollMap(s,map,rarity){
+  map.rarity=rarity;map.mods=[];
+  const count=rarity==='rare'?4+(random(s)<.4?1:0)+(random(s)<.08?1:0):rarity==='magic'?1+(random(s)<.6?1:0):0;
+  for(let i=0;i<count;i++)addMapMod(s,map);
+}
+export function mapBonuses(s,map=s.activeMap?.item){
+  const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0};
+  if(!map)return expeditionMods(s)??b;
+  b.quantity=map.quality/100+(s.atlas?.bounty||0)*.02;
+  for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value;b.quantity+=d.quantity;}
+  if(b.critIncrease){
+    // PoB ConfigOptions.lua and the monster constants in Misc.lua.
+    b.enemyCritChance=.05*(1+b.critIncrease);
+    b.enemyCritExtra=.3+critBonus(map.tier,b.critIncrease);
+  }
+  b.damage*=1-.04*(s.atlas?.guard||0);
+  return b;
+}
+export const experienceSafeRange=playerLevel=>3+Math.floor(playerLevel/16);
+export function experienceMultiplier(playerLevel,areaLevel){
+  const excess=Math.max(0,Math.abs(playerLevel-areaLevel)-experienceSafeRange(playerLevel));
+  // A full-XP band allows nearby areas; extreme gaps never become efficient
+  // just because a character can kill weak monsters quickly. No bonus for
+  // being underleveled and no minimum one-XP award after integer rounding.
+  return Math.max(.01,Math.exp(-((excess/8)**2)));
+}
+// Only introductory T1 maps tune down; lock the level on entry, not on each kill.
+export function mapLevel(s,map){
+  if(map===s.activeMap?.item)return s.activeMap.entryLevel??map.level;
+  return map.tier===1?Math.min(map.level,s.level+3):map.level;
+}
+export function experienceRewards(s,map=s.activeMap?.item){
+  const expedition=map===undefined&&expeditionArea(s);
+  const areaLevel=map?mapLevel(s,map):expedition?expedition.level:ZONES[s.zoneId].level;
+  const reward=map?1+mapBonuses(s,map).quantity*.35:expedition?expeditionMods(s).reward:s.zoneId===11?1+(s.riftTier||0)*.1:1;
+  const multiplier=experienceMultiplier(s.level,areaLevel),base=(9+areaLevel*3.1)*multiplier*reward*(map?1+.05*(s.atlas?.study||0):1);
+  return {areaLevel,safeRange:experienceSafeRange(s.level),multiplier,reward,normal:Math.round(base),boss:Math.round(base*4)};
+}
+export function currentArea(s){
+  if(!s.activeMap)return expeditionArea(s)??ZONES[s.zoneId];
+  const map=s.activeMap.item,z=ZONES[map.layout];return {...z,id:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`};
+}
+export function atlasPoints(s){return (s.mapCompletions||[]).filter(Boolean).length-Object.values(s.atlas||{}).reduce((a,b)=>a+b,0);}
+export function storeMap(s,map){
+  // Keep one slot for the completion refund while a map is being consumed.
+  if(s.maps.length<(s.activeMap?47:48)){s.maps.push(map);return true;}
+  // Before the T2 XP band, keep a path back to level-adjusted T1 farming.
+  const reserve=s.level<64&&s.activeMap?.item.tier!==1?s.maps.find(m=>m.tier===1):null;
+  const candidates=reserve?s.maps.filter(m=>m!==reserve):s.maps;
+  const worst=candidates.reduce((a,b)=>a.tier<b.tier?a:b);
+  if(worst.tier<map.tier){s.maps.splice(s.maps.indexOf(worst),1,map);return true;}
+  return false;
+}
+export function unlockMaps(s){
+  if(s.bosses[11]>0&&!s.mapGiftClaimed){s.mapGiftClaimed=true;for(let i=0;i<3;i++)storeMap(s,generateMap(s,1));return true;}
+  return false;
+}
+export function rollCurrencyDrops(s,level,{quantity=0,inMap=false}={}){
+  const found=[];
+  const bonus=inMap?Math.min(2,1+quantity*.5+(s.atlas?.currency||0)*.03):1;
+  for(const c of CURRENCIES)if(level>=c.minLevel&&random(s)<c.rate*bonus){s.currency[c.id]++;found.push(c.id);}
+  return found;
+}
+export function validateSystems(s,finite){
+  if(!s.gemQuality||Object.keys(s.gemQuality).length!==GEM_IDS.length||GEM_IDS.some(id=>!Number.isInteger(s.gemQuality[id])||!finite(s.gemQuality[id],0,20))||!Number.isInteger(s.flaskQuality)||!finite(s.flaskQuality,0,20)||![.3,.4,.5].includes(s.flaskThreshold)||!finite(s.flaskEffect,0,.25))throw Error('宝石或药剂品质无效。');
+  if(!s.gems||Object.keys(s.gems).length!==GEM_IDS.length||GEM_IDS.some(id=>{const g=s.gems[id],cap=gemTrainingCap(id);return !g||!Number.isInteger(g.level)||g.level<1||g.level>cap||!Number.isInteger(g.xp)||!finite(g.xp,0,g.level===cap?0:gemXpForLevel(g.level)-1);}))throw Error('技能等级或经验无效。');
+  if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id&&g.unlockLevel<=s.level&&canSupport(g,skillFor(s)))))throw Error('辅助技能连接无效。');
+  if(typeof s.autoFlask!=='boolean'||typeof s.autoMaps!=='boolean'||!finite(s.flaskCharges,0,30)||Math.round(s.flaskCharges*1000)/1000!==s.flaskCharges||!finite(s.flaskCooldown,0,10))throw Error('药剂或自动地图设置无效。');
+  if(!Array.isArray(s.maps)||s.maps.length>48||typeof s.mapGiftClaimed!=='boolean'||!Array.isArray(s.mapCompletions)||s.mapCompletions.length!==16||s.mapCompletions.some(v=>typeof v!=='boolean'))throw Error('地图仓库或完成记录无效。');
+  if(s.atlas&&Object.keys(s.atlas).length===3&&['sustain','currency','bounty'].every(k=>Object.hasOwn(s.atlas,k))){
+    for(const p of ATLAS_PASSIVES)if(!Object.hasOwn(s.atlas,p.id))s.atlas[p.id]=0;
+  }
+  if(!s.atlas||Object.keys(s.atlas).length!==ATLAS_PASSIVES.length||ATLAS_PASSIVES.some(p=>!Number.isInteger(s.atlas[p.id])||!finite(s.atlas[p.id],0,p.max||5))||atlasPoints(s)<0)throw Error('异界天赋无效。');
+  const ids=new Set();
+  for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
+    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!ZONES[map.layout]||map.level!==68+(map.tier-1)*2||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||typeof map.name!=='string'||map.name.length>80||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
+    ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
+  }
+  if(s.activeMap?.entryLevel!==undefined){
+    const {entryLevel,item}=s.activeMap;
+    if(!Number.isInteger(entryLevel)||(item.tier===1?!finite(entryLevel,4,Math.min(item.level,s.level+3)):entryLevel!==item.level))throw Error('地图入场等级无效。');
+  }
+  if(s.activeMap&&(!Number.isInteger(s.activeMap.kills)||!finite(s.activeMap.kills,0,19)||!Number.isInteger(s.activeMap.portals)||!finite(s.activeMap.portals,1,6)||s.zoneId!==11||s.bosses[11]<1))throw Error('当前地图进度无效。');
+}
+
+
