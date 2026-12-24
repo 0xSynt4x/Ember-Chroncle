@@ -20,6 +20,9 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   if(zone>0)resistance[regionElement(s)]+=.06;
   if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
   for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
+  if(stats?.ignoreFireResistance)resistance.fire=Math.min(resistance.fire,0);
+  if(stats?.ignoreColdResistance)resistance.cold=Math.min(resistance.cold,0);
+  if(stats?.ignoreLightningResistance)resistance.lightning=Math.min(resistance.lightning,0);
   resistance.chaos+=stats?.enemyChaosResistance||0;
   const minionExposureActive=e?.minionExposedUntil>s.elapsed;
   const minionExposureType=e?.minionExposureType;

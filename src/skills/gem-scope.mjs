@@ -19,6 +19,14 @@ export const DISCARDED_EFFECTS = new Map([
   ['VaalLightningWarpInstant', 'movement-discarded'],
 ]);
 
+// Deferred by user decision (2026-12-25): Breach mechanics and the two
+// Vaal supports are not being built for now.
+export const DEFERRED_EFFECTS = new Map([
+  ['VaalBreach', 'user-deferred-mechanic'],
+  ['SupportVaalSacrifice', 'user-deferred-mechanic'],
+  ['SupportVaalTemptation', 'user-deferred-mechanic'],
+]);
+
 export const USER_DEFERRED_EFFECTS = new Map([
   ['WarBanner', 'user-requested-deferment'],
   ['DreadBanner', 'user-requested-deferment'],
@@ -102,6 +110,7 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   // Movement skills are discarded as a class (2026-12-25 decision),
   // including their transfigured and Vaal variants.
   if (isMovement || DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'movement-discarded');
+  if (DEFERRED_EFFECTS.has(effectId)) return result('deferred', 'deferred', DEFERRED_EFFECTS.get(effectId));
   if (isAwakened) return result('deferred', 'deferred', 'awakened');
   if (isAlternateQuality) return result('deferred', 'deferred', 'alternate-quality');
   if (variantTypes.includes('other-alternative')) {

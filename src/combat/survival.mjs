@@ -144,7 +144,7 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false)
   if(!damage||(!lifeRate&&!manaRate&&!energyShieldRate))return;
   s.leech=leechOnHit(s.leech,{...limits(s,r),maxEnergyShield:r.energyShield,damage,lifeDuration:3/(1+r.lifeLeechSpeedPct),manaDuration:3/(1+r.manaLeechSpeedPct),lifeRate:s.playerHp<r.maxHp?lifeRate:0,manaRate:s.mana<r.manaCap?manaRate:0,energyShieldRate,energyShieldSpeedMod:Math.max(0,1+(r.energyShieldLeechSpeedPct||0))}).state;
 }
-export function canRecharge(s,r){return s.elapsed-s.lastDamageAt>=r.chargeDelay||Boolean(r.wickedWard&&s.rechargeStartedAt!==undefined);}
+export function canRecharge(s,r){return s.elapsed-s.lastDamageAt>=r.chargeDelay||Boolean(r.vaalEsRechargeNotDelayed)||Boolean(r.wickedWard&&s.rechargeStartedAt!==undefined);}
 export function recoverLifeOnIgnite(s,r,alreadyIgnited){
   if(alreadyIgnited)return 0;
   const amount=r.fullLife*(r.lifeOnIgnitePct||0)+(r.lifeOnIgnite||0);
@@ -155,7 +155,7 @@ export function recoverLifeOnIgnite(s,r,alreadyIgnited){
 export function tickRecovery(s,r,dt){
   const recharge=canRecharge(s,r)?r.chargeRate:0;
   if(r.wickedWard&&recharge>0&&s.barrier<r.barrierMax)s.rechargeStartedAt??=s.elapsed;
-  s.barrier=Math.min(r.barrierMax,s.barrier+(recharge+(r.zealotsOath?r.regen:0))*dt);
+  s.barrier=Math.min(r.barrierMax,s.barrier+(recharge+(r.energyShieldRegenPerSecond||0)+(r.zealotsOath?r.regen:0))*dt);
   if(s.barrier>=r.barrierMax||!r.wickedWard)delete s.rechargeStartedAt;
   if(!r.zealotsOath)s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+r.regen*dt);
   if(s.leech.life.length||s.leech.mana.length||s.leech.energyShield.length){

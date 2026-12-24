@@ -40,11 +40,11 @@ export const POB_GEM_DEFINITION_COUNTS = {
     "support-hybrid": 19
   },
   "phaseStatusCounts": {
-    "in-scope": 734,
-    "deferred": 84,
+    "in-scope": 731,
+    "deferred": 87,
     "user-deferred": 4
   },
-  "completionDenominator": 503,
+  "completionDenominator": 500,
   "attributeColorCounts": {
     "red": 218,
     "green": 271,
@@ -54,8 +54,8 @@ export const POB_GEM_DEFINITION_COUNTS = {
   },
   "sourceFileCount": 11,
   "completionStatusCounts": {
-    "in-scope": 503,
-    "deferred": 281,
+    "in-scope": 500,
+    "deferred": 284,
     "user-deferred": 4,
     "discarded": 34
   }
@@ -2256,11 +2256,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 4,
     "attributeColors": [],
@@ -23800,11 +23800,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
     "attributeColors": [
@@ -23861,11 +23861,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 1,
     "attributeColors": [

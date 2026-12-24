@@ -19,11 +19,11 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 734,
-    "deferred": 84,
+    "in-scope": 731,
+    "deferred": 87,
     "user-deferred": 4
   },
-  "completionDenominator": 503,
+  "completionDenominator": 500,
   "variantCounts": {
     "vaal": 54,
     "transfigured": 213,
@@ -32,8 +32,8 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
     "other-alternative": 0
   },
   "completionStatusCounts": {
-    "in-scope": 503,
-    "deferred": 281,
+    "in-scope": 500,
+    "deferred": 284,
     "user-deferred": 4,
     "discarded": 34
   }
@@ -3171,11 +3171,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Trappable",
