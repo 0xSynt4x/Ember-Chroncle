@@ -154,10 +154,10 @@ function verifyTopology(gem, result, stats) {
   }
 }
 
-test('active damage registry covers the 390 current damage sources and their 37 Vaal uses exactly once', () => {
-  assert.equal(candidates.length, 390);
+test('active damage registry covers the 369 current damage sources and their 34 Vaal uses exactly once', () => {
+  assert.equal(candidates.length, 369);
   assert.deepEqual(Object.keys(POB_ACTIVE_DAMAGE_REGISTRY).sort(), candidates.map(gem => gem.id).sort());
-  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 37);
+  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 34);
   assert.equal(new Set(POB_ACTIVE_DAMAGE_TESTS.map(entry => entry.testName)).size, candidates.length);
   for (const gem of POB_ACTIVE_GEMS.filter(gem => !byEffect.has(gem.effectId))) assert.equal(pobActiveEncounter(gem.id), null, gem.id);
   assert.equal(pobActiveEncounter('no-such-gem'), null);
@@ -247,9 +247,7 @@ test('weapon base, gem flat damage, added damage and independent conversion shar
 });
 
 test('weapon timing, dual-wield merge, shield thresholds and flask damage follow equipped sources', () => {
-  const leap = run('LeapSlam', {weaponIntervalSeconds:0.8});
-  close(leap.intervalSeconds, 1.35);
-  close(run('Cyclone').intervalSeconds, 1 / 3);
+  close(run('Lacerate', {weaponIntervalSeconds:0.8}).intervalSeconds, 4 / 3);
   close(run('Cleave', {offHand:{physical:50}}).segments[0].hit, run('Cleave').segments[0].hit * 1.5 * 0.6);
   const shield = armour => run('ShieldCrush', {shield:{armour}}).segments[0].hit;
   close(shield(14), 5);
@@ -357,7 +355,6 @@ test('channel pulses, runes, orbs, thorns and bow triggers preserve partial prog
   const tendrils = channel('LightningTendrils', 6);
   assert.deepEqual(tendrils.actions.map(a => a.segments[0].effects.guaranteedCrit), [false, false, true, false, false, true]);
   assert.equal(channel('LightningTendrilsAltX', 5).actions[4].segments[0].hitMore, 6);
-  assert.equal(channel('ChargedDash', 3).release.segments[0].hitMore, 2.25);
   assert.equal(channel('Stormbind', 3, {manaSpentPerRune:1000}).release.segments.length, 3);
   const burst = channel('StormBurst', 3);
   assert.deepEqual(burst.actions.map(a => a.segments.length), [1, 1, 2]);
@@ -449,10 +446,6 @@ test('Vaal timed attacks, wounds, storm sequences and conditional projectiles re
   const call = run('VaalStormCall', {durationMultiplier:2});
   assert.equal(call.segments.length, 31);
   assert.equal(call.segments.at(-1).delay, 12);
-  const wounds = run('VaalFlickerStrike');
-  assert.equal(wounds.segments.length, 26);
-  assert.ok(wounds.segments.every(s => s.deferredDamage));
-  assert.equal(wounds.events[0].kind, 'sum-wounds');
   assert.equal(run('VaalVenomGyre').segments.length, 0);
   assert.equal(run('VaalVenomGyre', {releaseCaught:100}).segments.length, 30);
   assert.equal(run('VaalLightningStrike').events[0].kind, 'lightning-orb');
@@ -491,5 +484,5 @@ test('level and quality changes update live runtime effects without contaminatin
   assert.throws(() => run('Arc', {level:0}), RangeError);
   assert.throws(() => run('Arc', {quality:-1}), RangeError);
   assert.throws(() => run('Arc', {additionalChains:-1}), RangeError);
-  assert.throws(() => run('Cyclone', {weaponIntervalSeconds:0}), RangeError);
+  assert.throws(() => run('Lacerate', {weaponIntervalSeconds:0}), RangeError);
 });

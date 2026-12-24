@@ -14,7 +14,7 @@
 目标文件是 `plan/技能石全量接入续作计划.md`。2026-12-25 用户改精选口径：822 条全量登记，完成分母 503 条；异形 213 条 deferred（此前被生成器误标 base 计入分母）、位移类 34 条 discarded、触发/部署/保留辅助与 Link/Pact/Portal deferred。Vaal 先做，后期多敌人预留空间坐标，尸体默认地图常驻当前地图普通怪生命值的虚拟尸体。当前**未完成**。
 
 - 覆盖基线：822 条记录，completion in-scope 503（主动 273、持续 35、辅助 176、混合 19），deferred 281，user-deferred 4，discarded 34（全部 Movement 标签）。分类真相源 `src/skills/gem-scope.mjs`，phaseStatus 管可用性、completionStatus 管分母。
-- 运行证据现状（2026-12-25 重算矩阵，schema 3）：已解决 85/503，未解决 418；Vaal 已解决 6/51。伤害 registry 369 条（分母内 196）尚未被矩阵消费，真实进度被低估。
+- 运行证据现状（2026-12-25 重算矩阵，schema 3）：已解决 265/503，未解决 238；Vaal 已解决 38/51。伤害 registry 369 条（分母内 196）已被矩阵认领。
 - `node tools/check-gem-coverage.mjs --check` 当前**失败**，按设计 fail closed，报告缺少运行 profile、行为测试、单遭遇适配及 support 字段证据。
 - 最近一次全量测试通过是 1,981/1,981（2026-12-22），之后只跑增量。2026-12-25 精选改动后受影响测试已跑：目录/矩阵/召唤/部署/持续/主动运行时等合计通过（gem-definitions 有 1 条因本地无 PathOfBuilding-dev 源失败，属环境缺失非代码问题）。`npm run check`、全量 `npm test`、单文件构建未在最新代码上重跑。
 - 详细的逐日进展见 `progress.md`，覆盖基线说明见 `plan/技能石覆盖基线.md`。
@@ -29,7 +29,7 @@
 
 1. 按上面的中断点修矩阵生成器，让已有证据被如实认领，重建 `work/skill-gem-coverage-matrix.json`。
 2. 用矩阵找出剩余缺口，继续补实现、行为测试和单遭遇适配。矩阵在 `work/` 下，属忽略目录，需要本地重建。
-3. Vaal 先补齐（51 条，已解决 6），再数值辅助批量、混合 19 条证据、多敌人预留字段与尸体 corpseLife 接线。最后按计划验收：专项测试、`node tools/import-gem-levels.mjs --check`、`node tools/check-gem-coverage.mjs --check`、`npm run check`、`npm test`、`npm run build:single`，以及桌面和 390px 窄屏的 DOM 交互验收（不读截图）。
+3. Vaal 先补齐（51 条，已解决 38），再数值辅助批量、混合 19 条证据、多敌人预留字段与尸体 corpseLife 接线。最后按计划验收：专项测试、`node tools/import-gem-levels.mjs --check`、`node tools/check-gem-coverage.mjs --check`、`npm run check`、`npm test`、`npm run build:single`，以及桌面和 390px 窄屏的 DOM 交互验收（不读截图）。
 4. 每完成一个增量就更新 `progress.md` 和矩阵，如实记录计数，不要用部分通过宣称完成。
 
 ## 约束
