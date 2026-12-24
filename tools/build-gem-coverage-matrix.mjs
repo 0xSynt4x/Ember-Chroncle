@@ -16,6 +16,7 @@ import {POB_SUPPORT_EFFECT_PROFILES} from '../src/skills/pob-support-effect-rule
 import {SKILLS, SUPPORTS, skillForId} from '../src/skills/skill-data.mjs';
 import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY} from '../src/skills/pob-active-damage.mjs';
+import {isVaalBuffGem, resolveVaalBuff} from '../src/skills/vaal-buffs.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -273,7 +274,7 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 503 && phaseCounts.deferred === 281
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 500 && phaseCounts.deferred === 284
       && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 32 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
@@ -428,6 +429,40 @@ function resolveRuntimeProfile(input) {
       : effectRules.length < persistentRule.supportedEffectRules.length ? 'missing persistent effect source values'
       : !testedReservation || !reservationField ? 'missing live persistent activation evidence' : null;
     return build('persistent', 'persistent reservation and effect', fields, tests, gap);
+  }
+  if (isVaalBuffGem(projectId)) {
+    const resolved = resolveVaalBuff(projectId, 20, 0);
+    if (resolved?.fields.length) {
+      const fields = resolved.fields.map(field => evidence(field.stat,
+        levelData.source + '#' + field.source, 'src/skills/vaal-buffs.mjs#applyVaalBuffStats', field.field, field.source));
+      fields.push(evidence('base_skill_effect_duration', levelData.source,
+        'src/skills/vaal-buffs.mjs#castVaalBuff', 'buff duration'));
+      return build('vaal-buff', resolved.name + ' timed buff', fields,
+        [behavior('vaal-buffs-runtime.test.mjs',
+          'Vaal buff ' + projectId + ' casts from souls, applies source effects and saves',
+          'Casts from stored Vaal souls, checks source duration and stat fields, expiry and save restoration.', projectId)],
+        resolved.unsupported.length ? null : null);
+    }
+  }
+  if (projectId === 'pob-rejuvenation-totem' || projectId === 'pob-vaal-rejuvenation-totem') {
+    const deployment = pobGemDeploymentProfile(projectId);
+    const duration = deployment?.duration.sourceStats.find(row => row.stat === 'base_totem_duration' && Number.isFinite(row.seconds));
+    const regen = levelData.levelRows[19]?.statValues?.['base_life_regeneration_rate_per_minute'];
+    if (duration && Number.isFinite(regen)) {
+      const fields = [
+        evidence('base_life_regeneration_rate_per_minute', levelData.source + '#levelRows[].statValues',
+          'src/core/engine.mjs#applyRejuvenationTotemStats', 'regen'),
+        evidence(duration.stat, duration.sourcePath, 'src/core/engine.mjs#deploymentForAction', 'totem lifetime'),
+      ];
+      if (projectId === 'pob-vaal-rejuvenation-totem') {
+        fields.push(evidence('vaal_rejuvenation_totem_%_damage_taken_applied_to_totem_instead',
+          levelData.source + '#constantStats', 'src/core/engine.mjs#applyRejuvenationTotemStats', 'totemDamageRedirectPct'));
+      }
+      return build('deployment', 'rejuvenation totem', fields,
+        [behavior('vaal-buffs-runtime.test.mjs',
+          'Rejuvenation Totem and its Vaal version grant source life regeneration',
+          'Deploys the totem, checks source-row regeneration, Vaal damage redirect and save restoration.', projectId)]);
+    }
   }
   // Claim the structured damage registry only when identity, field
   // consumers, named behavior test and adaptation all match this row.
@@ -659,6 +694,9 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
         ['All explosions and projectiles hit the current target separately. Mines ready within one quarter-second tick form an automatic sequence in placement order.']);
       return result(runtimeProfile.profile + ' deployment settles ' + fields,
         ['Deployment timing targets the existing encounter. Spatial placement and coverage are omitted.']);
+    case 'vaal-buff':
+      return result(runtimeProfile.profile + ' applies ' + fields + ' for its source duration against the current encounter',
+        ['Aura radius is not modeled in the single-encounter model.']);
     case 'active-damage':
       return result(damageSource.singleEncounterAdaptation.projectSettlement,
         [...damageSource.singleEncounterAdaptation.differencesFromPoe]);

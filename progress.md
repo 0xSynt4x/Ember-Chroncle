@@ -439,3 +439,8 @@ Implementation in progress. Browser and new mechanics checks pending.
 ## 2026-12-25 · 矩阵认领伤害 registry
 - 矩阵生成器消费 `POB_ACTIVE_DAMAGE_REGISTRY`：来源身份、字段消费者、具名行为测试（caseId 匹配）、单遭遇适配四项全对才认领。未解决 418→238，已解决 265/503（主动 221/273、持续 32/35、辅助 12/176、混合 0/19），Vaal 38/51。
 - 伤害证据测试清理位移引用后 391/391 通过。剩余 Vaal 13 颗为光环类 8、Immortal Call、Breach、Rejuvenation Totem、Sacrifice/Temptation，待临时增益子系统。
+
+## 2026-12-25 · Vaal 临时增益子系统，Vaal 全清
+- 用户拍板：Vaal Breach 与 Sacrifice/Temptation 辅助先 defer（分母 503→500），其余按原机制，回复图腾伤害转移做。
+- 新增 `src/skills/vaal-buffs.mjs`：Haste/Grace/Discipline/Clarity/Arctic Armour/Impurity×3/Immortal Call 限时增益，源数值、灵魂支付、到期、存档、免伤/吸收/无视抗性/ES 充能不中断全部接线；回复图腾（普通+Vaal）源回复与 40% 伤害转移。
+- 矩阵认领后已解决 276/500、未解决 224，Vaal 48/48 全清。剩余：主动 40、辅助 162、混合 19、持续 3（Spellslinger/Automation/Autoexertion）。
