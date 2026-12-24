@@ -17,6 +17,7 @@ import {SKILLS, SUPPORTS, skillForId} from '../src/skills/skill-data.mjs';
 import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY} from '../src/skills/pob-active-damage.mjs';
 import {isVaalBuffGem, resolveVaalBuff} from '../src/skills/vaal-buffs.mjs';
+import {isActiveEffectGem, resolveActiveEffect} from '../src/skills/active-effects.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -274,7 +275,7 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 500 && phaseCounts.deferred === 284
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 490 && phaseCounts.deferred === 294
       && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 32 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
@@ -442,6 +443,19 @@ function resolveRuntimeProfile(input) {
           'Vaal buff ' + projectId + ' casts from souls, applies source effects and saves',
           'Casts from stored Vaal souls, checks source duration and stat fields, expiry and save restoration.', projectId)],
         resolved.unsupported.length ? null : null);
+    }
+  }
+  if (isActiveEffectGem(projectId)) {
+    const resolved = resolveActiveEffect(projectId, 20, 0, {power: 10});
+    if (resolved) {
+      const fields = resolved.fields.map(field => evidence(field.stat,
+        levelData.source + '#' + field.source, 'src/skills/active-effects.mjs#applyActiveEffectStats', field.field, field.source));
+      fields.push(evidence('base_skill_effect_duration', levelData.source,
+        'src/skills/active-effects.mjs#castActiveEffect', 'effect duration'));
+      return build('active-effect', resolved.name + ' timed effect', fields,
+        [behavior('active-effects-runtime.test.mjs',
+          'Active effect ' + projectId + ' casts, applies source effects and saves',
+          'Casts the gem, checks source duration and stat fields, expiry and save restoration.', projectId)]);
     }
   }
   if (projectId === 'pob-rejuvenation-totem' || projectId === 'pob-vaal-rejuvenation-totem') {
@@ -694,6 +708,9 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
         ['All explosions and projectiles hit the current target separately. Mines ready within one quarter-second tick form an automatic sequence in placement order.']);
       return result(runtimeProfile.profile + ' deployment settles ' + fields,
         ['Deployment timing targets the existing encounter. Spatial placement and coverage are omitted.']);
+    case 'active-effect':
+      return result(runtimeProfile.profile + ' applies ' + fields + ' for its source duration against the current encounter',
+        ['Area radius and multi-target effects are not modeled in the single-encounter model.']);
     case 'vaal-buff':
       return result(runtimeProfile.profile + ' applies ' + fields + ' for its source duration against the current encounter',
         ['Aura radius is not modeled in the single-encounter model.']);

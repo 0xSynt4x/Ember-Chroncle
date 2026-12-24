@@ -3,6 +3,7 @@ import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from 
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime} from '../skills/auras.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
+import {isActiveEffectGem,castActiveEffect,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,igniteBaseDuration,allowsDamage} from '../combat/conversion.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemAddedDamageEffectiveness,gemRequirementReason} from '../skills/gem-levels.mjs';
@@ -111,6 +112,7 @@ function targetOffenseSignature(s){
 }
 function needsRefresh(s,stats){
   if (stats.vaalBuffSignature !== undefined && stats.vaalBuffSignature !== vaalBuffSignature(s)) return true;
+  if (stats.activeEffectSignature !== undefined && stats.activeEffectSignature !== activeEffectSignature(s)) return true;
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
@@ -329,9 +331,11 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.vaalBuffs=[];
+  s.activeEffects=[];
   s.stance = 'blood';
   s.stanceReadyAt = 0;
   s.vaalBuffs = [];
+  s.activeEffects = [];
   s.delayedLifeLoss = [];
   s.leech=createLeechState();
   s.counter='normal';
@@ -1025,6 +1029,7 @@ function calculateStats(s,inactiveEquipment={},context){
   applyAuras(s,result,
     {...minionReservation(s,result,layout),available:layout.mainActive},persistentSkillRuntime(s,result));
   applyVaalBuffStats(s,result);
+  applyActiveEffectStats(s,result);
   applyRejuvenationTotemStats(s,result);
   if(shieldDefences&&result.shieldDefencesPct){
     for(const key of ['armor','evasionRating','energyShield'])result[key]+=shieldDefences[key]*result.shieldDefencesPct;
@@ -1579,6 +1584,7 @@ function defeat(s){
   s.recoup=newRecoup();
   s.delayedLifeLoss = [];
   s.vaalBuffs = [];
+  s.activeEffects = [];
   s.wardBrokenUntil=0;
   s.wardUntil=0;s.flareUntil=0;clearPlayerAilments(s);
   s.clearProgress=0;
@@ -1746,7 +1752,35 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
-  if (!deploymentPulse && isVaalBuffGem(skill.id)) {
+  if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
+    const context = gemCalculationContexts.get(s);
+    if (!context?.instance) return false;
+    if (!paySkillCost(s, stats, pool)) return false;
+    let endurance = 0;
+    if (skill.id === 'pob-immortal-call' && s.charges?.enabled) {
+      endurance = s.charges.stacks.endurance.length;
+      if (endurance) consumeCharges(s.charges, 'endurance', endurance);
+    }
+    const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
+      context.instance.quality + context.qualityBonus,
+      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana});
+    if (!effect) return false;
+    if (effect.manaConsumed) s.mana = Math.max(0, s.mana - effect.manaConsumed);
+    if (skill.id === 'pob-enduring-cry' && s.charges?.enabled) {
+      const gain = Math.min(s.charges.cap.endurance - s.charges.stacks.endurance.length, 1);
+      for (let i = 0; i < gain; i++) grantSkillCharge(s.charges, 'endurance');
+    }
+    if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem') deploymentForAction(s, stats);
+    if (skill.id === 'pob-brand-recall') {
+      for (const deployment of s.deployments.instances) {
+        if (deployment.kind === 'brand' && deployment.status === 'active') deployment.expiresAt = s.elapsed + 5;
+      }
+    }
+    s.actionCount++;
+    if (e) e.actions = (e.actions || 0) + 1;
+    return true;
+  }
+  if (!deploymentPulse && isVaalBuffGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
     if (!paySkillCost(s, stats, pool)) return false;
@@ -2316,6 +2350,8 @@ export function advanceGame(s,seconds){
     }
     const hadLifeLeech=s.leech.life.length>0,lifeBeforeLeechTick=s.playerHp;
     tickRecovery(s,stats,dt);
+    if(stats.bloodRageDegenPctPerSecond)s.playerHp=Math.max(1,s.playerHp-stats.fullLife*stats.bloodRageDegenPctPerSecond*dt);
+    if(stats.warcryRagePerSecond&&s.rage)s.rage.value=Math.min(50+(stats.maxRageBonus||0),s.rage.value+stats.warcryRagePerSecond*dt);
     if(hadLifeLeech&&s.leech.life.length===0&&lifeBeforeLeechTick<stats.maxHp&&s.playerHp>=stats.maxHp)triggerUniqueOnslaught(s,'leechFilled');
     const hpBeforeAilments=s.playerHp;
     tickDelayedLifeLoss(s);
@@ -2442,7 +2478,7 @@ export function advanceGame(s,seconds){
       );
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
-    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats));
+    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -2581,6 +2617,8 @@ export function advanceGame(s,seconds){
         const totemRedirect = stats.totemDamageRedirectPct && !physicalBlock && !spellBlock
           ? raw * stats.totemDamageRedirectPct : 0;
         let damage=orbGuard(s.charges,incoming(s,stats,raw-redirected-totemRedirect,physicalBlock,spellBlock,suppressed));
+        if (stats.decoyTotemActive && !physicalBlock && !spellBlock) damage *= .25;
+        damage = guardAbsorb(s, damage);
         if (stats.vaalPreventAllDamage) damage = 0;
         else if (damage > 0 && stats.vaalHitDamageTakenPct !== undefined) damage *= vaalHitMultiplier(s);
         if(playerShocked)damage*=1+playerAilmentEffect(stats,'shock');
@@ -3377,6 +3415,8 @@ export function deserializeGame(text){
   validateDelayedLifeLoss(raw);
   raw.vaalBuffs ??= [];
   validateVaalBuffs(raw);
+  raw.activeEffects ??= [];
+  validateActiveEffects(raw);
   validateChargeSources(raw.charges,access.orbs,restored);
   if(raw.enemy?.equilibrium&&!restored.elementalEquilibrium)throw Error('元素曝露缺少对应天赋。');
   if(raw.enemy?.lastingHex&&!restored.hexMaster)throw Error('持续咒术缺少天赋。');

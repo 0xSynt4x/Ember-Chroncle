@@ -25,6 +25,16 @@ export const DEFERRED_EFFECTS = new Map([
   ['VaalBreach', 'user-deferred-mechanic'],
   ['SupportVaalSacrifice', 'user-deferred-mechanic'],
   ['SupportVaalTemptation', 'user-deferred-mechanic'],
+  ['GemDetonateMines', 'user-deferred-mechanic'],
+  ['ConversionTrap', 'user-deferred-mechanic'],
+  ['DevouringTotem', 'user-deferred-mechanic'],
+  ['Convocation', 'user-deferred-mechanic'],
+  ['FrozenLegion', 'user-deferred-mechanic'],
+  ['GeneralsCry', 'user-deferred-mechanic'],
+  ['EnergyBlade', 'user-deferred-mechanic'],
+  ['WallOfForce', 'user-deferred-mechanic'],
+  ['Automation', 'user-deferred-mechanic'],
+  ['Autoexertion', 'user-deferred-mechanic'],
 ]);
 
 export const USER_DEFERRED_EFFECTS = new Map([

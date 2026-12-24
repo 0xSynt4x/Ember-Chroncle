@@ -79,7 +79,7 @@ test('two curse slots derive from effective source order; only one mark-class cu
   assert.equal(s.enemy.curseUntil,s.elapsed+6);
 
   const frailty=equippedGemGroups(s).flatMap(group=>group.supports)
-    .find(member=>member.definition?.id==='mechanic-curse-frailty');
+    .find(member=>member.definition?.id==='curse-support-frailty');
   assert.ok(frailty);
   assert.ok(perform(s,'gem-unsocket',{slot:frailty.equipmentSlot,index:frailty.socketIndex}).ok);
   assert.deepEqual(getStats(s).mechanicAccess.curseOrder,['chains','rot']);
@@ -148,7 +148,7 @@ test('curse sources and applied deadlines survive reload and expire on the comba
   assert.deepEqual(restored.curses,['hunt','rot']);
   assert.equal(restored.enemy.curseUntil,s.enemy.curseUntil);
   restored.running=false;claimOffline(restored,30);assert.equal(restored.elapsed,s.elapsed);
-  for(const id of ['mechanic-curse-hunt','mechanic-curse-rot']){
+  for(const id of ['curse-support-hunt','curse-support-rot']){
     const source=equippedGemGroups(restored).flatMap(group=>group.supports)
       .find(member=>member.definition?.id===id);
     if(source)assert.ok(perform(restored,'gem-unsocket',{slot:source.equipmentSlot,index:source.socketIndex}).ok);

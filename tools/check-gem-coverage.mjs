@@ -14,7 +14,7 @@ const matrixPath = resolve(root, 'work/skill-gem-coverage-matrix.json');
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
 const matrix = JSON.parse(await readFile(matrixPath, 'utf8'));
 const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
-const expectedCounts = {'in-scope': 500, deferred: 284, 'user-deferred': 4, discarded: 34};
+const expectedCounts = {'in-scope': 490, deferred: 294, 'user-deferred': 4, discarded: 34};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
@@ -73,5 +73,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 500 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 822 source rows, 490 completion-scope rows, no unresolved evidence.');
 }

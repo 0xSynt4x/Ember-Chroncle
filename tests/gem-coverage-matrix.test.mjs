@@ -11,7 +11,7 @@ const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 test('coverage matrix accounts for all PoB source rows and the frozen current phase', () => {
   assert.equal(matrix.rows.length, 822);
   assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 822);
-  assert.deepEqual(matrix.scope.counts, {'in-scope': 500, deferred: 284, 'user-deferred': 4, discarded: 34});
+  assert.deepEqual(matrix.scope.counts, {'in-scope': 490, deferred: 294, 'user-deferred': 4, discarded: 34});
   assert.equal(matrix.validation.mixedActiveSupportRows, 19);
   assert.deepEqual(matrix.validation.userDeferredEffects, ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
 });

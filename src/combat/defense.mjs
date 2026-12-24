@@ -20,6 +20,9 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   if(zone>0)resistance[regionElement(s)]+=.06;
   if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
   for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
+  resistance.fire+=stats?.enemyFireResistance||0;
+  resistance.cold+=stats?.enemyColdResistance||0;
+  resistance.lightning+=stats?.enemyLightningResistance||0;
   if(stats?.ignoreFireResistance)resistance.fire=Math.min(resistance.fire,0);
   if(stats?.ignoreColdResistance)resistance.cold=Math.min(resistance.cold,0);
   if(stats?.ignoreLightningResistance)resistance.lightning=Math.min(resistance.lightning,0);
@@ -75,7 +78,8 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const prideMaximum=stats?.enemyPhysicalDamageTakenMaxPct||prideStart;
   const auraTime = Math.max(0, s.elapsed - (e?.startedAt ?? s.elapsed));
   const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
-  const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0);
+  const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0)+(stats?.enemyDamageTakenPct||0)
+    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0);
   const elementalTaken=stats?.enemyElementalDamageTakenPct||0;
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');

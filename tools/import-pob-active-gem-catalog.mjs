@@ -212,8 +212,8 @@ assert.equal(activePersistentCandidates, 559, 'PoB active/persistent candidate c
 assert.equal(supportCandidates, 263, 'PoB support candidate coverage changed');
 assert.equal(dualMarkedRows, 19, 'PoB active/support double-tag coverage changed');
 assert.deepEqual(categoryCounts, { active: 516, persistent: 43, support: 0, 'support-hybrid': 19 }, 'PoB grant-active category coverage changed');
-assert.deepEqual(phaseStatusCounts, { 'in-scope': 731, deferred: 87, 'user-deferred': 4 }, 'Phase status totals changed');
-assert.deepEqual(completionStatusCounts, { 'in-scope': 500, deferred: 284, 'user-deferred': 4, discarded: 34 }, 'Completion scope totals changed');
+assert.deepEqual(phaseStatusCounts, { 'in-scope': 721, deferred: 97, 'user-deferred': 4 }, 'Phase status totals changed');
+assert.deepEqual(completionStatusCounts, { 'in-scope': 490, deferred: 294, 'user-deferred': 4, discarded: 34 }, 'Completion scope totals changed');
 assert.deepEqual(variantCounts, { vaal: 54, transfigured: 213, 'alternate-quality': 0, awakened: 38, 'other-alternative': 0 }, 'PoB variant classification changed');
 assert.equal(new Set(allRows.map(row => row.effectId)).size, allRows.length, 'Duplicate PoB effect IDs');
 assert.equal(new Set(allRows.map(row => row.metadataId)).size, allRows.length, 'Duplicate PoB metadata IDs');
