@@ -11,7 +11,7 @@ import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, readPobPersistentS
 import {pobGemRuntimeProfile} from '../src/skills/pob-gem-runtime-profile.mjs';
 import {pobGemDeploymentProfile} from '../src/skills/pob-deployment-profile.mjs';
 import {isGemAvailable} from '../src/skills/gem-instances.mjs';
-import {POB_SUPPORT_RUNTIME_PROFILES} from '../src/skills/pob-support-runtime-profiles.mjs';
+import {POB_SUPPORT_RUNTIME_PROFILES, POB_SUPPORT_CONSUMERS} from '../src/skills/pob-support-runtime-profiles.mjs';
 import {POB_SUPPORT_EFFECT_PROFILES} from '../src/skills/pob-support-effect-rules.mjs';
 import {SKILLS, SUPPORTS, skillForId} from '../src/skills/skill-data.mjs';
 import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs';
@@ -276,7 +276,7 @@ const matrix = {
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
     complete: rows.length === 822 && phaseCounts['in-scope'] === 490 && phaseCounts.deferred === 294
-      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 32 && new Set(rows.map(row => row.projectId)).size === rows.length
+      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 34 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -393,6 +393,14 @@ function resolveRuntimeProfile(input) {
       'Named subtest checks this source’s actor family and variant, automatic encounter action, and restoration.', minion.id)]);
   }
   if (automaticSkill?.id === projectId) return automaticActionProfile(input, build);
+  if (projectId === 'pob-spellslinger') {
+    return build('persistent', 'spellslinger-trigger',
+      [evidence('spellslinger_mana_reservation', levelData.source,
+        'src/core/engine.mjs#spellslingerCast', 'linked spell trigger cooldown')],
+      [behavior('spellslinger-runtime.test.mjs',
+        'Spellslinger triggers linked spells on attack with its own cooldown',
+        'Sockets Spellslinger with a linked spell, attacks, and checks the triggered cast and cooldown.', projectId)]);
+  }
   const deployment = deploymentRuntimeProfile(projectId, build);
   if (deployment) return deployment;
   const activeMechanic = activeMechanicProfile(projectId, levelData, activeRuntimeSkill, build);
@@ -498,6 +506,30 @@ function resolveRuntimeProfile(input) {
 }
 
 function supportRuntimeProfile({projectId, sourceRow, levelData, supportGem, support, supportEffectProfile}, build) {
+  const consumerProfile = POB_SUPPORT_CONSUMERS[sourceRow.effect];
+  if (consumerProfile && supportEffectProfile) {
+    const fields = [];
+    const tests = [];
+    let gap = null;
+    for (const field of supportEffectProfile.fields) {
+      const consumer = consumerProfile.consumers.find(entry => entry.sourceKind === field.sourceKind
+        && entry.sourceField === field.statId);
+      if (!consumer) { gap = 'linked support has unverified source fields'; continue; }
+      if (consumer.status === 'deferred') { gap = 'linked support has deferred source fields'; continue; }
+      fields.push(evidence(field.statId, consumer.sourcePath,
+        consumer.notApplicable ? 'src/skills/pob-support-effect-rules.mjs#notApplicable'
+          : 'src/skills/pob-support-runtime.mjs#applyPobSupportSourceEffects',
+        consumer.target ?? consumer.reason ?? 'not applicable in single encounter', field.sourceKind));
+    }
+    for (const test of consumerProfile.behaviorTests) {
+      tests.push(behavior(test.path.replace('tests/', ''), test.testName, test.assertionType, projectId));
+    }
+    if (sourceRow.category === 'support-hybrid'
+      && !consumerProfile.behaviorTests.some(test => test.role === 'support-grant')) {
+      gap = 'missing distinct mixed-role active behavior evidence';
+    }
+    if (fields.length && tests.length) return build('support', consumerProfile.profile, fields, tests, gap);
+  }
   const profile = POB_SUPPORT_RUNTIME_PROFILES[projectId];
   if (!profile || !support || supportGem?.effectId !== sourceRow.effect
       || supportEffectProfile?.runtimeSupportId !== projectId || !levelData.sourceSkillDefinition?.support) return null;

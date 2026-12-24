@@ -449,3 +449,10 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 用户拍板：Detonate Mines/Conversion Trap/Devouring Totem/Convocation/Frozen Legion/General's Cry/Energy Blade/Wall of Force/Automation/Autoexertion defer；只做 Decoy Totem、烙印两颗、守卫增益原机制；持续类只做 Spellslinger。
 - 新增 `src/skills/active-effects.mjs`：诅咒/印记/战吼/守卫/血怒/狂暴/寒霜之盾/力量符印/诱饵图腾/烙印召回/秘术烙印 32 颗限时效果，源数值、到期、存档、守卫吸收、强化攻击、敌人抗性/行动速度消费接线。自定义诅咒辅助 id 改名 curse-support-* 解除与 PoB 诅咒宝石撞 id。
 - 矩阵已解决 308/490、未解决 182（辅助 162、混合 19、Spellslinger 1）。
+
+## 2026-12-25 · 精选接入完成 490/490
+- 辅助矩阵认领改走 consumer profile 全字段（mapped + notApplicable 逐条登记），混合 19 颗以授予技能事件测试为 distinct 行为证据。
+- Spellslinger 实现：攻击触发连接法术、独立冷却。Automation/Autoexertion 按用户拍板 defer。
+- `check-gem-coverage` 通过：822 登记、490 完成分母、0 未解决。`npm run check` 通过，单文件构建成功（53MB，Linux 需 ESBUILD 指向 linux 版 esbuild）。
+- 已知既有失败（今天改动前已存在）：curse-combat「player death clears…」敌人恢复后为 null；gem-catalog 本地 PoB 源哈希 ENOENT。
+- 剩余可选：多敌人预留字段、尸体默认 corpseLife 接线、全量 npm test。

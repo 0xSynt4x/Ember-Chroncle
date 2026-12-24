@@ -1854,6 +1854,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (echo) repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
     executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
+    if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
     if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
     return true;
   }
@@ -1894,6 +1895,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     critical ||= result?.crit;
     if (e.hp <= 0) break;
   }
+  if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
   if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
   return true;
 }
@@ -2243,6 +2245,39 @@ function advanceActiveTimers(s, byInstance, recordDamage) {
   }
   enemy.activeTimers=keep;
   if (enemy.activeEvents) enemy.activeEvents=enemy.activeEvents.filter(event=>event.until===null||event.until>s.elapsed);
+}
+
+// Spellslinger: wand attacks trigger linked spells in its socket group,
+// each on its own cooldown (0.5s base, scaled by cooldown recovery).
+function spellslingerCast(s, recordDamage) {
+  if (!s.enemy || s.enemy.hp <= 0) return;
+  const groups = equippedGemGroups(s).filter(group =>
+    group.persistent.some(member => member.definition?.id === 'pob-spellslinger')
+    || group.active.some(member => member.definition?.id === 'pob-spellslinger'));
+  if (!groups.length) return;
+  s.spellslingerReadyAt ??= {};
+  const contexts = activeGemContexts(s);
+  for (const group of groups) {
+    for (const member of group.active) {
+      if (member.definition?.id === 'pob-spellslinger' || !member.instance) continue;
+      const context = contexts.find(entry => entry.instance.id === member.instance.id);
+      if (!context || !context.skill.tags.includes('法术')) continue;
+      if (!POB_ACTIVE_DAMAGE_REGISTRY[context.skill.id]) continue;
+      if ((s.spellslingerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
+      const {stats, support} = statsForGemContext(s, context);
+      const cooldown = .5 / (1 + (stats.globalCooldownRecovery ?? 0));
+      s.spellslingerReadyAt[member.instance.id] = s.elapsed + cooldown;
+      withGemContext(s, context, () => {
+        const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp;
+        const options = encounterOptions(s, stats, context.skill, support, corpseLife, () => random(s));
+        const action = resolveActiveUse(context.skill.id, options);
+        if (!action.needs.length) {
+          executeActiveUse(s, stats, support, action, options, [1], exertWarcry(s, stats, context.skill, support), null, recordDamage);
+        }
+      });
+      if (s.enemy.hp <= 0) return;
+    }
+  }
 }
 
 function executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage) {
