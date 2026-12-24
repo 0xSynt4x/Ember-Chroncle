@@ -15,6 +15,7 @@ import {POB_SUPPORT_RUNTIME_PROFILES} from '../src/skills/pob-support-runtime-pr
 import {POB_SUPPORT_EFFECT_PROFILES} from '../src/skills/pob-support-effect-rules.mjs';
 import {SKILLS, SUPPORTS, skillForId} from '../src/skills/skill-data.mjs';
 import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs';
+import {POB_ACTIVE_DAMAGE_REGISTRY} from '../src/skills/pob-active-damage.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -38,6 +39,7 @@ const supportEffectsById = new Map(POB_SUPPORT_EFFECT_PROFILES.map(profile => [p
 const persistentById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
 const minionByEffect = new Map(MINION_GEM_DATA.map(gem => [gem.grantedEffect, gem]));
 const adapterById = new Map(Object.entries(POB_ACTIVE_ADAPTERS));
+const damageByEffect = new Map(Object.values(POB_ACTIVE_DAMAGE_REGISTRY).map(row => [row.effectId, row]));
 const automaticSkillByEffect = new Map(SKILLS
   .filter(skill => skill.pob?.effect && skill.effects?.automaticUse)
   .map(skill => [skill.pob.effect, skill]));
@@ -145,6 +147,7 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
   const minion = minionByEffect.get(sourceRow.effect) ?? null;
   const adapter = adapterById.get(projectId) ?? null;
   const automaticSkill = automaticSkillByEffect.get(sourceRow.effect) ?? null;
+  const damageSource = damageByEffect.get(sourceRow.effect) ?? null;
   const category = sourceRow.category;
   const phase = phaseStatus(sourceRow);
   const catalogRequirements = supportGem?.sourceFields.requirements ?? activeGem?.requirements ?? null;
@@ -152,7 +155,7 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
   const supportEffectProfile = supportGem ? supportEffectsById.get(sourceRow.effect) ?? null : null;
   const runtimeProfile = resolveRuntimeProfile({
     sourceRow, projectId, phase, levelData, supportGem, support, supportEffectProfile,
-    persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill,
+    persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill, damageSource,
   });
   const tests = runtimeProfile?.behaviorTests ?? [];
   const unresolvedSupportFields = supportEffectProfile?.fields.filter(field =>
@@ -172,7 +175,7 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
     if (supportGem && !supportEffectProfile) unresolved.push('missing PoB support source field audit');
   }
 
-  const adaptation = resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeProfile, tests});
+  const adaptation = resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeProfile, tests, damageSource});
   if (phase.completionStatus === 'in-scope' && adaptation.status !== 'resolved') unresolved.push('missing per-profile single-encounter adaptation');
 
   return {
@@ -328,7 +331,7 @@ function runtime(kind, profile, sourceRow, projectId, sourceFieldConsumers, beha
 
 function resolveRuntimeProfile(input) {
   const {sourceRow, projectId, phase, levelData, supportGem, support, supportEffectProfile,
-    persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill} = input;
+    persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill, damageSource} = input;
   if (phase.completionStatus !== 'in-scope' || levelData?.effect !== sourceRow.effect
       || levelData.sourceGem?.metadataId !== sourceRow.metadataId || !levelData.sourceLevelRows?.length
       || !(activeRuntimeSkill?.pob?.sourceBacked || isGemAvailable(activeRuntimeSkill?.id ?? projectId))) return null;
@@ -425,6 +428,22 @@ function resolveRuntimeProfile(input) {
       : effectRules.length < persistentRule.supportedEffectRules.length ? 'missing persistent effect source values'
       : !testedReservation || !reservationField ? 'missing live persistent activation evidence' : null;
     return build('persistent', 'persistent reservation and effect', fields, tests, gap);
+  }
+  // Claim the structured damage registry only when identity, field
+  // consumers, named behavior test and adaptation all match this row.
+  if (damageSource?.sourceIdentity.projectId === projectId
+      && damageSource.sourceIdentity.effectId === sourceRow.effect
+      && damageSource.sourceIdentity.metadataId === sourceRow.metadataId
+      && damageSource.sourceFieldConsumers.length
+      && damageSource.behaviorTests.length
+      && damageSource.behaviorTests.every(test => test.caseId === damageSource.id
+        && test.path === 'tests/pob-active-damage.test.mjs')
+      && damageSource.singleEncounterAdaptation?.projectSettlement) {
+    return build('active-damage', damageSource.origin + ' damage source',
+      damageSource.sourceFieldConsumers.map(field => evidence(field.sourceField, field.sourcePath,
+        field.consumer, field.target, field.sourceKind)),
+      damageSource.behaviorTests.map(test => behavior('pob-active-damage.test.mjs',
+        test.testName, test.assertionType, test.caseId)));
   }
   return null;
 }
@@ -609,7 +628,7 @@ function activeMechanicProfile(projectId, levelData, skill, build) {
   return null;
 }
 
-function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeProfile, tests}) {
+function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeProfile, tests, damageSource}) {
   const ruleSource = 'PoB ' + sourceRow.effect + ' / ' + sourceRow.source;
   const empty = {status: 'unresolved', ruleSource, projectSettlement: null, observableResult: [], differencesFromPoe: null};
   if (!runtimeProfile || !tests.length) return empty;
@@ -640,6 +659,9 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
         ['All explosions and projectiles hit the current target separately. Mines ready within one quarter-second tick form an automatic sequence in placement order.']);
       return result(runtimeProfile.profile + ' deployment settles ' + fields,
         ['Deployment timing targets the existing encounter. Spatial placement and coverage are omitted.']);
+    case 'active-damage':
+      return result(damageSource.singleEncounterAdaptation.projectSettlement,
+        [...damageSource.singleEncounterAdaptation.differencesFromPoe]);
     case 'active-mechanic':
       return result(runtimeProfile.profile + ' applies ' + fields,
         ['The evidenced effect is evaluated against the current encounter target.']);

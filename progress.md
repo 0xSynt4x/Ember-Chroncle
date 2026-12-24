@@ -435,3 +435,7 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 精选口径改动已推送 GitHub main（远程 e5fe667，含辅助目录紧凑格式 5.6MB→3.0MB，生成器同步）。
 - Vaal Cyclone、Vaal Lightning Warp 一并抛弃（skillTypes 无 Movement 标记，显式列入 gem-scope 抛弃名单）：分母 505→503，discarded 34，矩阵已解决 85/503、未解决 418，Vaal 分母内 51 条。
 - 清理死代码：引擎 smokeMineBuff/blinkReadyAt/smokeMineSpeed、闪现共享冷却、位移触发冰缓地面、存档校验对应字段；位移不耗魔词缀取消映射；Arctic Armour 按常驻静止结算。
+
+## 2026-12-25 · 矩阵认领伤害 registry
+- 矩阵生成器消费 `POB_ACTIVE_DAMAGE_REGISTRY`：来源身份、字段消费者、具名行为测试（caseId 匹配）、单遭遇适配四项全对才认领。未解决 418→238，已解决 265/503（主动 221/273、持续 32/35、辅助 12/176、混合 0/19），Vaal 38/51。
+- 伤害证据测试清理位移引用后 391/391 通过。剩余 Vaal 13 颗为光环类 8、Immortal Call、Breach、Rejuvenation Totem、Sacrifice/Temptation，待临时增益子系统。
