@@ -47,7 +47,7 @@ test('phaseStatus and completion eligibility implement the frozen current-phase 
     discarded: 34,
   });
   assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.completionDenominator, 490);
-  assert.equal(baseline.counts.currentPhaseCompletionDenominator, 500);
+  assert.equal(baseline.counts.currentPhaseCompletionDenominator, 490);
   assert.deepEqual(baseline.phaseStatusCounts, {
     'in-scope': 721,
     deferred: 97,

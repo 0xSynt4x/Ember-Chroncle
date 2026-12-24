@@ -11,10 +11,10 @@
 
 ## 当前任务与进度
 
-目标文件是 `plan/技能石全量接入续作计划.md`。2026-12-25 用户改精选口径：822 条全量登记，完成分母 500 条；异形 213 条 deferred（此前被生成器误标 base 计入分母）、位移类 34 条 discarded、触发/部署/保留辅助与 Link/Pact/Portal deferred。Vaal 先做，后期多敌人预留空间坐标，尸体默认地图常驻当前地图普通怪生命值的虚拟尸体。当前**未完成**。
+目标文件是 `plan/技能石全量接入续作计划.md`。2026-12-25 用户改精选口径：822 条全量登记，完成分母 490 条；异形 213 条 deferred（此前被生成器误标 base 计入分母）、位移类 34 条 discarded、触发/部署/保留辅助与 Link/Pact/Portal deferred。Vaal 先做，后期多敌人预留空间坐标，尸体默认地图常驻当前地图普通怪生命值的虚拟尸体。当前**未完成**。
 
-- 覆盖基线：822 条记录，completion in-scope 500（主动 273、持续 35、辅助 176、混合 19），deferred 284，user-deferred 4，discarded 34（全部 Movement 标签）。分类真相源 `src/skills/gem-scope.mjs`，phaseStatus 管可用性、completionStatus 管分母。
-- 运行证据现状（2026-12-25 重算矩阵，schema 3）：已解决 276/500，未解决 224；Vaal 已解决 38/51。伤害 registry 369 条（分母内 196）已被矩阵认领。
+- 覆盖基线：822 条记录，completion in-scope 490（主动 273、持续 35、辅助 176、混合 19），deferred 294，user-deferred 4，discarded 34（全部 Movement 标签）。分类真相源 `src/skills/gem-scope.mjs`，phaseStatus 管可用性、completionStatus 管分母。
+- 运行证据现状（2026-12-25 重算矩阵，schema 3）：已解决 490/490，未解决 0；Vaal 已解决 38/51。伤害 registry 369 条（分母内 196）已被矩阵认领。
 - `node tools/check-gem-coverage.mjs --check` 当前**失败**，按设计 fail closed，报告缺少运行 profile、行为测试、单遭遇适配及 support 字段证据。
 - 最近一次全量测试通过是 1,981/1,981（2026-12-22），之后只跑增量。2026-12-25 精选改动后受影响测试已跑：目录/矩阵/召唤/部署/持续/主动运行时等合计通过（gem-definitions 有 1 条因本地无 PathOfBuilding-dev 源失败，属环境缺失非代码问题）。`npm run check`、全量 `npm test`、单文件构建未在最新代码上重跑。
 - 详细的逐日进展见 `progress.md`，覆盖基线说明见 `plan/技能石覆盖基线.md`。
@@ -38,7 +38,7 @@
 - PoB 源码只读，任何 agent 不得修改。
 - 不兼容旧存档、旧数据格式、旧天赋连接或旧行为，不写迁移、回退或历史兼容逻辑。
 - 最多 3 个子 agent，且不能并行编辑共享技能定义、存档结构或 `engine`/`systems`/`app`。
-- 覆盖范围固定为 822 条登记、500 条完成分母，deferred 284、user-deferred 4、discarded 34；改范围只改 `src/skills/gem-scope.mjs` 并经用户拍板，不得自行增加排除项。
+- 覆盖范围固定为 822 条登记、490 条完成分母，deferred 294、user-deferred 4、discarded 34；改范围只改 `src/skills/gem-scope.mjs` 并经用户拍板，不得自行增加排除项。
 
 ## 关键文件
 

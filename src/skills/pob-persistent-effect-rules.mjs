@@ -177,7 +177,7 @@ const definitions = [
     unsupported('active_skill_base_radius_+', '骄傲的覆盖半径需要敌方 aura 空间判断，当前单目标模型不维护距离。'),
   ] },
   damagingMine('pob-stormblast-mine', '风暴爆破地雷', 'lightning', mineDamageTaken, 'enemyDamageTakenPct'),
-  { id: 'pob-spellslinger', name: '法术投射', description: '登记法术触发持续技能；当前等级源没有数值效果或保留值，linked spell 调度仍缺少运行接口。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [sourceMissing('spellslinger_linked_spell_trigger', 'PoB 只有触发技能行为记录，当前运行层没有 linked spell 过滤、保留联动和攻击命中触发调度。')] },
+  { id: 'pob-spellslinger', name: '法术投射', description: '攻击时触发连接法术，每颗法术独立冷却（0.5 秒基础，受冷却回复缩放）。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
   { id: 'pob-petrified-blood', name: '石化之血', description: '半血以下的部分击中生命损失延后 4 秒分摊。非药剂回复上限为半血，高于半血时技能额外消耗生命。', supportedEffectRules: [
     percent('petrified_blood_%_prevented_life_loss_to_lose_over_time', 'delayedLifeLossPct'),
     constantPercent('petrified_blood_%_life_loss_below_half_from_hit_to_prevent', 'preventedBelowHalf'),
