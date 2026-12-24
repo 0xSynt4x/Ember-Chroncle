@@ -1723,7 +1723,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
-  if (!deploymentPulse && (skill.id === 'pob-smoke-mine' || stats.mine)) {
+  if (!deploymentPulse && stats.mine) {
     if (!stats.persistentSkillStatus[s.activeGemInstanceId]?.active) return false;
     if (stats.mine && !canPlaceMine(s, stats)) return false;
     if (!paySkillCost(s, stats, pool)) return false;
