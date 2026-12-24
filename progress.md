@@ -460,3 +460,6 @@ Implementation in progress. Browser and new mechanics checks pending.
 ## 2026-12-25 · 修既有失败
 - curse-combat 死亡恢复：恢复结束 tick 不再 continue，同 tick 刷怪结算。
 - gem-catalog：discarded 计数 32→34；本地 PoB 源缺失时导入器明确报错、哈希测试 skip。
+
+## 2026-12-25 · 技能镶嵌界面按 PoE1 重做
+- 旧版每孔列全部仓库宝石文字按钮。改为插槽图：彩色孔环、双列蛇形布局、金色连接线、宝石盘（辅助异形、等级角标）；点空孔选孔→点仓库宝石装入，点已装宝石卸下，文字只留详情条与 tooltip。

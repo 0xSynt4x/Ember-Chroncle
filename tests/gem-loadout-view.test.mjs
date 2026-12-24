@@ -36,21 +36,19 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   const html = gemLoadoutView(state);
   const slotPositions = equipmentSlotOrder.map(slot => html.indexOf('data-equipment-slot="' + slot + '"'));
   assert.deepEqual(slotPositions, [...slotPositions].sort((left, right) => left - right));
-  assert.equal((html.match(/class="gem-equipment-slot"/g) ?? []).length, SLOTS.length);
+  assert.equal((html.match(/data-equipment-slot=/g) ?? []).length, equipmentSlotOrder.length);
   assert.match(html, /data-color="蓝"/);
   assert.match(html, /data-color="绿"/);
-  assert.match(html, /第 1 连组 · 3 孔/);
-  assert.match(html, /第 4 连组 · 1 孔/);
-  assert.match(html, /火球术[\s\S]*Lv\.7 · 品质 12% · 孔色 \+10%[\s\S]*主动/);
-  assert.match(html, /快速施放辅助[\s\S]*辅助[\s\S]*同组兼容技能：火球术/);
-  assert.equal(html.match(/class="muted gem-support-targets">([^<]*)<\/div>/)?.[1], '同组兼容技能：火球术');
-  assert.match(html, /迅捷[\s\S]*Lv\.9 · 品质 20%[\s\S]*持续/);
-  assert.match(html, /技能石仓库 · 1 颗/);
+  assert.match(html, /3连/);
+  assert.equal((html.match(/gem-link-bar/g) ?? []).length, 2);
+  assert.match(html, /title="火球术 Lv\.7 · 品质 12%（点击卸下）"/);
+  assert.match(html, /title="快速施放辅助 Lv\.4 · 品质 3%（点击卸下）"/);
+  assert.match(html, /title="迅捷 Lv\.9 · 品质 20%（点击卸下）"/);
+  assert.match(html, /仓库 · 1/);
   assert.match(html, /暴风之盾/);
-  assert.match(html, /<article class="gem-inventory-instance"[\s\S]*<strong>暴风之盾<\/strong>[\s\S]*gem-role-主动[\s\S]*gem-role-持续/);
-  assert.match(html, /data-action="gem-socket" data-slot="weapon" data-index="0" data-id="gem-4"/);
-  assert.match(html, /data-action="gem-unsocket" data-slot="weapon" data-index="0" data-id="gem-1"/);
-  assert.match(html, /data-action="gem-socket" data-slot="ring2" data-index="0" data-id="gem-4"/);
+  assert.match(html, /data-action="gem-unsocket" data-id="gem-1"/);
+  assert.match(html, /data-slot="weapon" data-index="3" data-color="红" data-action="gem-pick-socket"/);
+  assert.doesNotMatch(html, /装入 /);
 });
 
 test('escapes dynamic item names and instance IDs in text and action attributes', () => {

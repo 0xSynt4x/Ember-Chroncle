@@ -117,25 +117,38 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
   .tree-selection>div{min-inline-size:0}.tree-selection p{line-height:1.9}
   dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 }
-.gem-loadout-view{display:grid;gap:12px;margin-block-end:14px;padding:14px}
-.gem-equipment-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px}
-.gem-equipment-slot{min-inline-size:0;padding:10px;border:1px solid var(--line);background:var(--surface)}
-.gem-equipment-slot>header{display:flex;justify-content:space-between;gap:8px;margin-block-end:8px;font-size:11px}
-.gem-equipment-slot>header span{overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap}
-.gem-link-group{margin-block-start:8px;padding:8px;border-inline-start:2px solid var(--gold-soft);background:#191a20}
-.gem-link-group-label{margin-block-end:6px;color:var(--muted);font-size:10px}
-.gem-link-group-sockets{display:flex;flex-wrap:wrap;gap:6px}
-.gem-socket{display:grid;align-content:start;gap:5px;min-inline-size:min(100%,150px);max-inline-size:100%;padding:7px;border:1px solid var(--line);background:var(--panel)}
-.gem-socket-heading{font-size:10px;color:var(--muted)}
-.gem-details{display:grid;gap:3px;min-inline-size:0;font-size:10px}
-.gem-details strong{overflow-wrap:anywhere;color:var(--ink)}
-.gem-roles{display:flex;flex-wrap:wrap;gap:3px}
-.gem-role{padding:1px 4px;border:1px solid var(--line);color:var(--muted);font-size:9px}
-.gem-socket-actions{display:flex;flex-wrap:wrap;gap:4px}
-.gem-inventory{display:grid;gap:7px;padding-block-start:10px;border-block-start:1px solid var(--line)}
-.gem-inventory-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:6px}
-.gem-inventory-instance{padding:7px;border:1px solid var(--line);background:var(--surface)}
-@media(max-width:600px){.gem-loadout-view{padding:10px}.gem-equipment-slots{grid-template-columns:1fr}.gem-socket{min-inline-size:0;flex:1 1 135px}}
+.gem-loadout-view{display:grid;gap:10px;margin-block-end:14px;padding:14px}
+.gem-equipment-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.gem-equipment-slot{min-inline-size:0;padding:8px;border:1px solid var(--line);background:var(--surface)}
+.gem-equipment-slot>header{display:flex;align-items:baseline;gap:6px;margin-block-end:6px;font-size:11px}
+.gem-equipment-slot>header span{overflow:hidden;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;flex:1}
+.gem-equipment-slot>header em{color:var(--gold);font-style:normal;font-size:10px}
+.gem-equipment-empty{opacity:.55}
+.gem-board{position:relative;width:104px;height:calc(var(--rows)*52px);margin-inline:auto}
+.gem-link-bar{position:absolute;background:linear-gradient(180deg,#d8b25c,#8a6d2f);box-shadow:0 0 4px #0009;z-index:0}
+.gem-link-h{left:calc(var(--x)*52px + 26px);top:calc(var(--y)*52px + 22px);width:52px;height:8px}
+.gem-link-v{left:calc(var(--x)*52px + 22px);top:calc(var(--y)*52px + 26px);width:8px;height:52px}
+.gem-socket{position:absolute;left:calc(var(--x)*52px + 4px);top:calc(var(--y)*52px + 4px);width:44px;height:44px;border-radius:50%;border:3px solid;padding:0;background:radial-gradient(circle at 50% 42%,#26282f,#101116 72%);cursor:pointer;z-index:1;display:grid;place-items:center}
+.gem-socket-red{border-color:#c33d31}.gem-socket-green{border-color:#3f9e57}.gem-socket-blue{border-color:#3d6fc3}.gem-socket-white{border-color:#cfc8b4}
+.gem-socket.empty:hover{filter:brightness(1.5)}
+.gem-socket.selected{box-shadow:0 0 0 2px var(--gold),0 0 12px #d8b25c88}
+.gem-disc{position:relative;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px;text-shadow:0 1px 2px #000}
+.gem-disc-red{background:radial-gradient(circle at 35% 30%,#ff8a76,#b02a1e 70%)}
+.gem-disc-green{background:radial-gradient(circle at 35% 30%,#8fe3a8,#1e7a3c 70%)}
+.gem-disc-blue{background:radial-gradient(circle at 35% 30%,#8ab8ff,#1e4fa0 70%)}
+.gem-disc-white{background:radial-gradient(circle at 35% 30%,#fff,#9a937e 75%);color:#333;text-shadow:none}
+.gem-disc-support{border-radius:38% 62% 55% 45%/48% 42% 58% 52%}
+.gem-disc-level{position:absolute;right:-3px;bottom:-3px;min-width:15px;height:15px;border-radius:8px;background:#101116;border:1px solid var(--gold-soft);color:var(--gold);font-size:9px;line-height:13px;text-align:center;padding-inline:2px}
+.gem-disc-small{width:30px;height:30px;font-size:12px;flex:none}
+.gem-detail-bar{min-height:20px;font-size:11px;color:var(--ink);border-block:1px solid var(--line);padding-block:6px}
+.gem-inventory{display:grid;gap:7px}
+.gem-inventory h3{margin:0;font-size:12px;color:var(--gold)}
+.gem-inventory-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,118px),1fr));gap:6px}
+.gem-inventory-instance{display:flex;align-items:center;gap:7px;padding:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-align:start;min-width:0}
+.gem-inventory-instance:hover{border-color:var(--gold-soft)}
+.gem-inventory-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;flex:1}
+.gem-inventory-meta{color:var(--muted);font-size:10px;white-space:nowrap}
+@media(max-width:600px){.gem-loadout-view{padding:10px}.gem-equipment-slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}}
 @layer responsive {
   @media(max-width:900px){.creation-layout{grid-template-columns:minmax(0,1fr) 260px}.creation-grid{grid-template-columns:1fr}}
   @media(max-width:600px){.creation-page{padding:27px 16px}.creation-head{padding-inline-start:45px}.creation-head h1{font-size:26px;letter-spacing:2px}.creation-head>.brand-mark{inline-size:27px;block-size:54px}.creation-layout{display:flex;flex-direction:column}.creation-grid,.creation-detail{inline-size:100%}.creation-detail{position:static}.creation-grid .class-card{min-block-size:140px}.keystone-list{grid-template-columns:1fr}.tree-selection{flex-wrap:wrap}.tree-selection>.btn{margin-inline-start:auto}.tree-summary{line-height:1.9}}

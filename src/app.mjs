@@ -76,7 +76,7 @@ import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterAttributes} from './ui/character-attributes-view.mjs';
-import {gemLoadoutView} from './ui/gem-loadout-view.mjs';
+import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem} from './ui/gem-loadout-view.mjs';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1025,10 +1025,20 @@ document.addEventListener('click',event=>{
       if(act('socket',{id}).ok)$(`#socket-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
+    case 'gem-pick-socket':{
+      pickGemSocket(target.dataset.slot,Number(target.dataset.index));
+      render();
+      break;
+    }
+    case 'gem-focus':{
+      focusGem(id);
+      render();
+      break;
+    }
     case 'gem-socket':case 'gem-unsocket':{
       const slot=target.dataset.slot,index=Number(target.dataset.index);
       const result=act(a,{slot,index,id});
-      if(result.ok)$(`[data-action="${a}"][data-slot="${slot}"][data-index="${index}"]`)?.focus({preventScroll:true});
+      if(result.ok){clearGemSocketSelection();render();}
       break;
     }
     case 'warcry':case 'warcry-quality':case 'tincture':case 'retaliation':{
