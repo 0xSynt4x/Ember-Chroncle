@@ -444,3 +444,8 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 用户拍板：Vaal Breach 与 Sacrifice/Temptation 辅助先 defer（分母 503→500），其余按原机制，回复图腾伤害转移做。
 - 新增 `src/skills/vaal-buffs.mjs`：Haste/Grace/Discipline/Clarity/Arctic Armour/Impurity×3/Immortal Call 限时增益，源数值、灵魂支付、到期、存档、免伤/吸收/无视抗性/ES 充能不中断全部接线；回复图腾（普通+Vaal）源回复与 40% 伤害转移。
 - 矩阵认领后已解决 276/500、未解决 224，Vaal 48/48 全清。剩余：主动 40、辅助 162、混合 19、持续 3（Spellslinger/Automation/Autoexertion）。
+
+## 2026-12-25 · 主动效果子系统，主动类清完
+- 用户拍板：Detonate Mines/Conversion Trap/Devouring Totem/Convocation/Frozen Legion/General's Cry/Energy Blade/Wall of Force/Automation/Autoexertion defer；只做 Decoy Totem、烙印两颗、守卫增益原机制；持续类只做 Spellslinger。
+- 新增 `src/skills/active-effects.mjs`：诅咒/印记/战吼/守卫/血怒/狂暴/寒霜之盾/力量符印/诱饵图腾/烙印召回/秘术烙印 32 颗限时效果，源数值、到期、存档、守卫吸收、强化攻击、敌人抗性/行动速度消费接线。自定义诅咒辅助 id 改名 curse-support-* 解除与 PoB 诅咒宝石撞 id。
+- 矩阵已解决 308/490、未解决 182（辅助 162、混合 19、Spellslinger 1）。

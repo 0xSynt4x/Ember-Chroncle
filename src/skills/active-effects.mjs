@@ -1,0 +1,311 @@
+// Timed active effects: curses, marks, warcries and guard/buff gems that
+// deal no direct damage. Casting, expiry, empowered attacks and guard
+// absorption live here; the engine applies the resolved stats. Values come
+// from imported PoB level rows and constant stats.
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+
+// effect: [sourceStat, source, targetStatsField, scale]
+const pct = (stat, field, source = 'row') => [stat, source, field, 0.01];
+const radiusNote = 'active_skill_base_radius_+ 只影响范围，单遭遇不建模距离';
+
+export const ACTIVE_EFFECT_DEFINITIONS = {
+  // Curses (enemy debuffs; boss uses the rare/unique variant where present)
+  'mechanic-curse-chains': {name: '时空锁链', kind: 'curse', bossStat: 'temporal_chains_action_speed_+%_vs_rare_or_unique_final',
+    effects: [pct('temporal_chains_action_speed_+%_final', 'enemyActionSpeedPct')],
+    unsupported: [radiusNote, 'buff_time_passed_+%_other_than_temporal_chains 延长敌人增益/减益持续，单遭遇未建模']},
+  'mechanic-curse-frailty': {name: '元素要害', kind: 'curse',
+    effects: [pct('base_resist_all_elements_%', 'enemyElementalResistance')], unsupported: [radiusNote]},
+  'mechanic-curse-abyss': {name: '绝望', kind: 'curse',
+    effects: [pct('base_chaos_damage_resistance_%', 'enemyChaosResistance')], unsupported: [radiusNote]},
+  'pob-enfeeble': {name: '衰弱', kind: 'curse', bossStat: 'enfeeble_damage_+%_vs_rare_or_unique_final',
+    effects: [pct('accuracy_rating_+%', 'enemyAccuracyPct'), pct('enfeeble_damage_+%_final', 'enemyDamagePct')],
+    unsupported: [radiusNote]},
+  'pob-flammability': {name: '易燃', kind: 'curse',
+    effects: [pct('base_fire_damage_resistance_%', 'enemyFireResistance'), pct('chance_to_be_ignited_%', 'enemyIgniteChancePct', 'const')],
+    unsupported: [radiusNote]},
+  'pob-frostbite': {name: '冻伤', kind: 'curse',
+    effects: [pct('base_cold_damage_resistance_%', 'enemyColdResistance'), pct('chance_to_be_frozen_%', 'enemyFreezeChancePct', 'const')],
+    unsupported: [radiusNote]},
+  'pob-conductivity': {name: '导电', kind: 'curse',
+    effects: [pct('base_lightning_damage_resistance_%', 'enemyLightningResistance'), pct('chance_to_be_shocked_%', 'enemyShockChancePct', 'const')],
+    unsupported: [radiusNote]},
+  'pob-vulnerability': {name: '脆弱', kind: 'curse',
+    effects: [pct('physical_damage_taken_+%', 'enemyPhysicalDamageTakenPct'), pct('receive_bleeding_chance_%_when_hit_by_attack', 'enemyBleedChancePct', 'const')],
+    unsupported: [radiusNote]},
+  'pob-punishment': {name: '惩戒', kind: 'curse',
+    effects: [pct('damage_taken_+%_on_low_life', 'enemyLowLifeDamageTakenPct')],
+    unsupported: [radiusNote, 'debilitate_self_for_x_milliseconds_on_hit 击中玩家时虚弱，单遭遇未建模']},
+  'pob-wither': {name: '凋零', kind: 'curse', stacking: {max: 15, durationStat: 'active_skill_withered_base_duration_ms'},
+    effects: [pct('base_movement_velocity_+%', 'enemyActionSpeedPct'), pct('chaos_damage_taken_+%', 'enemyChaosDamageTakenPct', 'const')],
+    unsupported: ['base_skill_area_of_effect_+% 只影响范围，单遭遇不建模距离']},
+  // Marks (single-target debuffs, refreshed by recasting)
+  'pob-assassins-mark': {name: '刺客印记', kind: 'mark', durationMs: 10000,
+    effects: [['enemy_additional_critical_strike_chance_against_self', 'const', 'critChance', 0.0001],
+      ['enemy_additional_critical_strike_multiplier_against_self', 'row', 'critMulti', 0.01]],
+    onKill: [['life_granted_when_killed', 'lifeOnKill'], ['mana_granted_when_killed', 'manaOnKill']],
+    unsupported: ['chance_to_grant_power_charge_on_death_% 击杀给暴击球由充能系统另行处理']},
+  'pob-warlords-mark': {name: '督军印记', kind: 'mark', durationMs: 10000,
+    effects: [['life_leech_on_any_damage_when_hit_by_attack_permyriad', 'row', 'lifeLeechPct', 0.0001],
+      ['mana_leech_on_any_damage_when_hit_by_attack_permyriad', 'row', 'manaLeechPct', 0.0001]],
+    unsupported: ['enemy_chance_to_double_stun_duration_%_vs_self 与击杀耐力球未建模']},
+  'pob-snipers-mark': {name: '狙击印记', kind: 'mark', durationMs: 10000,
+    effects: [pct('projectile_damage_taken_+%', 'enemyProjectileDamageTakenPct')],
+    unsupported: ['projectiles_hitting_self_split_into_x 投射物分裂，多敌人上线时再建模']},
+  'pob-poachers-mark': {name: '盗猎者印记', kind: 'mark', durationMs: 10000,
+    effects: [pct('base_additional_physical_damage_reduction_%', 'enemyPhysicalReductionPct', 'const'),
+      ['life_granted_when_hit_by_attacks', 'row', 'lifeOnHitAmount', 1],
+      ['mana_granted_when_hit_by_attacks', 'row', 'manaOnHitAmount', 1]],
+    unsupported: ['minimum/maximum_added_physical_damage_taken 附加物理伤害未建模', '击杀狂怒球未建模']},
+  'pob-alchemists-mark': {name: '炼金印记', kind: 'mark',
+    effects: [pct('alchemists_mark_igniter_creates_burning_ground_%_ignite_damage', 'igniteGroundPct'),
+      pct('alchemists_mark_poisoner_creates_caustic_ground_%_poison_damage', 'poisonGroundPct')],
+    unsupported: ['alchemists_mark_grant_attacker_x_flask_charges_when_hit_once_per_3s 药剂充能未建模']},
+  // Warcries (empower next melee attacks; power assumed from current enemy)
+  'pob-enduring-cry': {name: '坚决战吼', kind: 'warcry',
+    effects: [['enduring_cry_life_regeneration_rate_per_minute_%_per_5_power_up_to_cap', 'const', 'regenPct', 0.0001]],
+    charges: {type: 'endurance', perPowerStat: 'endurance_charge_granted_per_X_monster_power_during_endurance_warcry'},
+    unsupported: ['warcry_speed_+% 只影响施放速度']},
+  'pob-rallying-cry': {name: '集结战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
+    effects: [pct('rallying_cry_weapon_damage_%_for_allies_per_5_monster_power', 'damagePct', 'const')],
+    unsupported: ['warcry_speed_+% 只影响施放速度', 'rallying_cry_damage_+%_final_from_osm_per_nearby_ally 附近友军加成未建模']},
+  'pob-intimidating-cry': {name: '威吓战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
+    empowerDamageMultiplier: 2,
+    effects: [pct('intimidating_cry_movement_speed_+%_per_5_power_up_to_cap', 'movementSpeed', 'const')],
+    unsupported: ['warcry_speed_+% 只影响施放速度']},
+  'pob-seismic-cry': {name: '地震战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
+    effects: [pct('seismic_cry_armour_+%_final_per_5_power_up_to_cap', 'armorPct', 'const')],
+    unsupported: ['warcry_speed_+% 只影响施放速度', 'seismic_cry_stun_threshold_+%_per_5_power_up_to_cap 与猛击范围未建模']},
+  'pob-ancestral-cry': {name: '先祖战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
+    effects: [pct('ancestral_cry_elemental_resist_%_per_5_power_up_to_cap', 'resistance', 'const'),
+      pct('ancestral_cry_maximum_elemental_resist_%_per_10_power_up_to_cap', 'maxElementalResistance', 'const')],
+    unsupported: ['warcry_speed_+% 只影响施放速度', 'ancestral_cry_empowered_attacks_strike_X_additional_enemies 多敌人上线时再建模']},
+  'pob-battlemages-cry': {name: '战斗法师战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
+    effects: [['divine_cry_additional_base_critical_strike_chance_per_5_power_up_to_cap', 'const', 'critChance', 0.0001]],
+    unsupported: ['warcry_speed_+% 只影响施放速度']},
+  'pob-vengeful-cry': {name: '复仇战吼', kind: 'warcry',
+    effects: [['rage_warcry_maximum_rage_+', 'const', 'maxRageBonus', 1]],
+    ragePerSecondStat: 'rage_warcry_gain_X_rage_per_minute_per_5_monster_power_max_25_power',
+    unsupported: ['warcry_speed_+% 只影响施放速度', 'retaliation_base_use_window_duration_ms 反击窗口未建模']},
+  // Guard and timed player buffs
+  'pob-immortal-call': {name: '不朽怒嚎', kind: 'guard', enduranceDuration: true,
+    effects: [pct('mortal_call_physical_damage_taken_+%_final', 'physicalDamageTakenPct'),
+      pct('mortal_call_elemental_damage_taken_+%_final', 'elementalDamageTakenPct')],
+    unsupported: []},
+  'pob-quick-guard': {name: '钢铁之肤', kind: 'guard', absorb: {pctStat: 'quick_guard_damage_absorbed_%', limitStat: 'quick_guard_damage_absorb_limit', limitScale: 2209},
+    effects: [], unsupported: []},
+  'pob-arcane-cloak': {name: '秘术斗篷', kind: 'guard', arcaneCloak: true, effects: [], unsupported: []},
+  'pob-blood-rage': {name: '血怒', kind: 'buff',
+    effects: [pct('attack_speed_+%_granted_from_skill', 'attackSpeed'),
+      ['life_leech_from_physical_attack_damage_permyriad', 'const', 'lifeLeechPct', 0.0001]],
+    degen: {lifePctPerMinuteStat: 'base_physical_damage_%_of_maximum_life_to_deal_per_minute'},
+    unsupported: ['add_frenzy_charge_on_kill_%_chance 击杀狂怒球未建模']},
+  'pob-berserk': {name: '狂暴', kind: 'buff', berserk: true, durationMs: 10000,
+    effects: [pct('berserk_rage_effect_+%', 'damagePct')], unsupported: []},
+  'pob-frost-shield': {name: '寒霜之盾', kind: 'guard',
+    absorb: {pctStat: 'frost_globe_absorb_damage_%_enemy_in_bubble', stageHealthStat: 'frost_globe_health_per_stage', maxStagesStat: 'frost_globe_max_stages'},
+    effects: [['frost_globe_additional_spell_base_critical_strike_chance_per_stage', 'row', 'critChance', 0.0001]],
+    unsupported: ['energy_shield_lost_per_minute 维持消耗未建模', 'frost_globe_absorb_damage_%_enemy_outside_bubble 距离未建模']},
+  'pob-sigil-of-power': {name: '力量符印', kind: 'buff',
+    effects: [['circle_of_power_min_added_lightning_per_stage', 'row', 'addedLightningMin', 4],
+      ['circle_of_power_max_added_lightning_per_stage', 'row', 'addedLightningMax', 4],
+      pct('circle_of_power_enemy_damage_+%_final_at_max_stages', 'enemyDamagePct')],
+    unsupported: ['base_circle_of_power_mana_spend_per_upgrade 阶段由耗魔提升，单遭遇按满阶段结算']},
+  'pob-decoy-totem': {name: '诱饵图腾', kind: 'totem', effects: [], unsupported: []},
+  'pob-brand-recall': {name: '烙印召回', kind: 'brand', durationMs: 1000, effects: [],
+    unsupported: ['base_cooldown_speed_+% 与 recall_sigil_target_search_range_+% 只影响冷却与范围']},
+  'pob-brand-support': {name: '秘术烙印', kind: 'brand', effects: [],
+    unsupported: ['连接法术触发调度未建模，烙印本体按部署结算']},
+};
+
+export const isActiveEffectGem = id => Object.hasOwn(ACTIVE_EFFECT_DEFINITIONS, id);
+
+function sourceValue(id, stat, source, level) {
+  const data = GEM_LEVEL_DATA[id];
+  if (!data) return null;
+  const value = source === 'const'
+    ? data.constantStats?.[stat]
+    : data.levelRows?.[level - 1]?.statValues?.[stat];
+  return Number.isFinite(value) ? value : null;
+}
+
+export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, power = 10} = {}) {
+  const definition = ACTIVE_EFFECT_DEFINITIONS[id];
+  const data = GEM_LEVEL_DATA[id];
+  if (!definition || !data) return null;
+  const clampedLevel = Math.max(1, Math.min(level, data.levelRows?.length || level));
+  let durationMs = definition.durationMs
+    ?? sourceValue(id, 'base_skill_effect_duration', 'row', clampedLevel)
+    ?? sourceValue(id, 'base_skill_effect_duration', 'const', clampedLevel)
+    ?? sourceValue(id, 'base_totem_duration', 'const', clampedLevel);
+  if (definition.stacking) {
+    durationMs = sourceValue(id, definition.stacking.durationStat, 'const', clampedLevel);
+  }
+  if (!Number.isFinite(durationMs)) return null;
+  const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_%'] ?? 0) * quality;
+  const stats = {};
+  const fields = [];
+  for (const [stat, source, field, scale] of definition.effects) {
+    let raw = sourceValue(id, stat, source, clampedLevel);
+    if (raw === null) return null;
+    if (boss && definition.bossStat && stat !== definition.bossStat
+      && /_final$/.test(stat)) {
+      const bossRaw = sourceValue(id, definition.bossStat, 'row', clampedLevel);
+      if (bossRaw !== null) raw = bossRaw;
+    }
+    // Warcry per-5-power values scale with enemy power, capped in source.
+    const powerScale = /per_5_power|per_10_power/.test(stat)
+      ? Math.min(4, power / (/per_10_power/.test(stat) ? 10 : 5)) : 1;
+    const value = raw * scale * powerScale;
+    stats[field] = (stats[field] ?? 0) + value;
+    fields.push({stat, source, field, value});
+  }
+  for (const [stat, field] of definition.onKill ?? []) {
+    const raw = sourceValue(id, stat, 'row', clampedLevel);
+    if (raw === null) return null;
+    stats[field] = (stats[field] ?? 0) + raw;
+    fields.push({stat, source: 'row', field, value: raw});
+  }
+  return {
+    id, name: definition.name, kind: definition.kind,
+    level: clampedLevel, quality,
+    duration: durationMs / 1000 * (1 + qualityDurationPct / 100),
+    stats, fields,
+    empowerCount: definition.empowerStat
+      ? sourceValue(id, definition.empowerStat, 'const', clampedLevel) : null,
+    empowerDamageMultiplier: definition.empowerDamageMultiplier ?? null,
+    unsupported: definition.unsupported,
+  };
+}
+
+export function castActiveEffect(state, instance, level, quality, context = {}) {
+  const definition = ACTIVE_EFFECT_DEFINITIONS[instance.definitionId];
+  const resolved = resolveActiveEffect(instance.definitionId, level, quality, context);
+  if (!definition || !resolved) return null;
+  state.activeEffects = (state.activeEffects ?? [])
+    .filter(effect => effect.definitionId !== instance.definitionId || definition.stacking);
+  let duration = resolved.duration;
+  if (definition.enduranceDuration && context.enduranceCharges > 0) {
+    const perCharge = sourceValue(instance.definitionId,
+      'buff_effect_duration_+%_per_removable_endurance_charge_limited_to_5', 'const', resolved.level);
+    duration *= 1 + (perCharge ?? 0) / 100 * Math.min(5, context.enduranceCharges);
+  }
+  const effect = {
+    instanceId: instance.id,
+    definitionId: instance.definitionId,
+    level: resolved.level,
+    quality,
+    at: state.elapsed,
+    until: state.elapsed + duration,
+    ...(resolved.empowerCount ? {empoweredLeft: resolved.empowerCount} : {}),
+  };
+  if (definition.stacking) {
+    const existing = state.activeEffects.filter(entry => entry.definitionId === instance.definitionId);
+    if (existing.length >= definition.stacking.max) {
+      existing.sort((a, b) => a.until - b.until)[0].until = effect.until;
+      return existing[0];
+    }
+  }
+  if (definition.absorb) {
+    const pctValue = sourceValue(instance.definitionId, definition.absorb.pctStat, 'const', resolved.level);
+    let limit = null;
+    if (definition.absorb.limitStat) {
+      const raw = sourceValue(instance.definitionId, definition.absorb.limitStat, 'row', resolved.level);
+      limit = raw === null ? null : raw * definition.absorb.limitScale;
+    } else if (definition.absorb.stageHealthStat) {
+      const perStage = sourceValue(instance.definitionId, definition.absorb.stageHealthStat, 'row', resolved.level);
+      const stages = sourceValue(instance.definitionId, definition.absorb.maxStagesStat, 'const', resolved.level);
+      limit = perStage === null || stages === null ? null : perStage * stages;
+    }
+    if (pctValue === null || limit === null) return null;
+    effect.absorbPct = pctValue / 100;
+    effect.absorbLeft = limit;
+  }
+  if (definition.arcaneCloak) {
+    const consumePct = sourceValue(instance.definitionId, 'arcane_cloak_consume_%_of_mana', 'row', resolved.level);
+    const gainPct = sourceValue(instance.definitionId, 'arcane_cloak_gain_%_of_consumed_mana_as_lightning_damage', 'row', resolved.level);
+    const absorbPct = sourceValue(instance.definitionId, 'arcane_cloak_damage_absorbed_%', 'const', resolved.level);
+    if (consumePct === null || gainPct === null || absorbPct === null) return null;
+    const consumed = Math.floor((context.mana ?? 0) * consumePct / 100);
+    effect.absorbPct = absorbPct / 100;
+    effect.absorbLeft = consumed;
+    effect.addedLightning = consumed * gainPct / 100;
+    effect.manaConsumed = consumed;
+  }
+  state.activeEffects.push(effect);
+  return effect;
+}
+
+export function liveActiveEffects(state) {
+  return (state.activeEffects ?? []).filter(effect => effect.until > state.elapsed);
+}
+
+export function activeEffectSignature(state) {
+  return liveActiveEffects(state)
+    .map(effect => effect.definitionId + ':' + effect.level + ':' + (effect.empoweredLeft ?? '')
+      + ':' + (effect.absorbLeft > 0 ? 1 : 0))
+    .join(',');
+}
+
+export function applyActiveEffectStats(state, stats) {
+  stats.activeEffectSignature = activeEffectSignature(state);
+  const boss = Boolean(state.enemy?.isBoss);
+  const power = boss ? 20 : 10;
+  for (const effect of liveActiveEffects(state)) {
+    const resolved = resolveActiveEffect(effect.definitionId, effect.level, effect.quality, {boss, power});
+    if (!resolved) continue;
+    for (const [field, value] of Object.entries(resolved.stats)) {
+      stats[field] = (stats[field] ?? 0) + value;
+    }
+    if (effect.addedLightning) {
+      stats.addedLightningMin = (stats.addedLightningMin ?? 0) + effect.addedLightning;
+      stats.addedLightningMax = (stats.addedLightningMax ?? 0) + effect.addedLightning;
+    }
+    const definition = ACTIVE_EFFECT_DEFINITIONS[effect.definitionId];
+    if (definition?.degen) {
+      const perMinute = sourceValue(effect.definitionId, definition.degen.lifePctPerMinuteStat, 'const', effect.level);
+      if (perMinute !== null) stats.bloodRageDegenPctPerSecond = perMinute / 100 / 60;
+    }
+    if (definition?.ragePerSecondStat) {
+      const perMinute = sourceValue(effect.definitionId, definition.ragePerSecondStat, 'const', effect.level);
+      if (perMinute !== null) stats.warcryRagePerSecond = perMinute / 60 * Math.min(1, power / 25);
+    }
+    if (definition?.kind === 'totem') stats.decoyTotemActive = true;
+  }
+  return stats;
+}
+
+// Guard absorption: returns damage remaining after active guard effects.
+export function guardAbsorb(state, damage) {
+  let remaining = damage;
+  for (const effect of liveActiveEffects(state)) {
+    if (!(effect.absorbLeft > 0) || remaining <= 0) continue;
+    const absorbed = Math.min(effect.absorbLeft, remaining * (effect.absorbPct ?? 0));
+    effect.absorbLeft -= absorbed;
+    remaining -= absorbed;
+  }
+  return remaining;
+}
+
+export function consumeEmpoweredAttack(state) {
+  const effect = liveActiveEffects(state).find(entry => entry.empoweredLeft > 0);
+  if (!effect) return 1;
+  effect.empoweredLeft -= 1;
+  return ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.empowerDamageMultiplier ?? 1;
+}
+
+export function validateActiveEffects(state) {
+  if (!Array.isArray(state.activeEffects)) throw Error('主动效果状态无效。');
+  for (const effect of state.activeEffects) {
+    if (!effect || !isActiveEffectGem(effect.definitionId)
+      || typeof effect.instanceId !== 'string'
+      || state.gemInstances?.[effect.instanceId]?.definitionId !== effect.definitionId
+      || !Number.isInteger(effect.level) || effect.level < 1 || effect.level > 40
+      || !Number.isFinite(effect.quality) || effect.quality < 0 || effect.quality > 30
+      || !Number.isFinite(effect.at) || effect.at < 0 || effect.at > state.elapsed
+      || !Number.isFinite(effect.until) || effect.until <= state.elapsed
+      || (effect.empoweredLeft !== undefined && (!Number.isInteger(effect.empoweredLeft) || effect.empoweredLeft < 0))
+      || (effect.absorbLeft !== undefined && (!Number.isFinite(effect.absorbLeft) || effect.absorbLeft < 0))) {
+      throw Error('主动效果状态无效。');
+    }
+  }
+}

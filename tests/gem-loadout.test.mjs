@@ -26,12 +26,12 @@ test('runtime definitions cover all source records and preserve both hybrid role
     ]),
   );
   assert.deepEqual(phaseCounts, {
-    'in-scope': 731,
-    deferred: 87,
+    'in-scope': 721,
+    deferred: 97,
     'user-deferred': 4,
   });
   assert.equal(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts['in-scope'], phaseCounts['in-scope']);
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 500);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 490);
   const hybrid = POB_GEM_DEFINITIONS.find(definition =>
     definition.roles.includes('active') && definition.roles.includes('support'));
   assert.ok(hybrid);

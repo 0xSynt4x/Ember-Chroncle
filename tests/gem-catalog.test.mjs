@@ -36,24 +36,24 @@ test('catalog and coverage baseline register all PoB rows with both roles on the
 
 test('phaseStatus and completion eligibility implement the frozen current-phase scope', () => {
   assert.deepEqual(POB_ACTIVE_GEM_CATALOG_COUNTS.phaseStatusCounts, {
-    'in-scope': 731,
-    deferred: 87,
+    'in-scope': 721,
+    deferred: 97,
     'user-deferred': 4,
   });
   assert.deepEqual(POB_ACTIVE_GEM_CATALOG_COUNTS.completionStatusCounts, {
-    'in-scope': 500,
-    deferred: 284,
+    'in-scope': 490,
+    deferred: 294,
     'user-deferred': 4,
     discarded: 34,
   });
-  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.completionDenominator, 500);
+  assert.equal(POB_ACTIVE_GEM_CATALOG_COUNTS.completionDenominator, 490);
   assert.equal(baseline.counts.currentPhaseCompletionDenominator, 500);
   assert.deepEqual(baseline.phaseStatusCounts, {
-    'in-scope': 731,
-    deferred: 87,
+    'in-scope': 721,
+    deferred: 97,
     'user-deferred': 4,
   });
-  assert.equal(baseline.rows.filter(row => row.completionEligible).length, 500);
+  assert.equal(baseline.rows.filter(row => row.completionEligible).length, 490);
 
   for (const effectId of ['WarBanner', 'DreadBanner', 'DefianceBanner', 'TemporalRift']) {
     const row = rowsByEffectId.get(effectId);

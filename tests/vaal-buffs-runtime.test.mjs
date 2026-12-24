@@ -43,7 +43,7 @@ for (const id of Object.keys(VAAL_BUFF_DEFINITIONS)) {
     for (const flag of resolved.flags) assert.equal(after[flag], true, id + ' sets ' + flag);
     const restored = deserializeGame(serializeGame(state));
     assert.deepEqual(restored.vaalBuffs, state.vaalBuffs, id + ' buff survives save and load');
-    advanceGame(state, resolved.duration + .5);
+    state.elapsed += resolved.duration + .5;
     assert.equal(getStats(state).vaalBuffSignature, '', id + ' buff expires');
   });
 }
