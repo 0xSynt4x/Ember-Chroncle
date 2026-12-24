@@ -356,7 +356,7 @@ test('Petrified Blood caps non-flask recovery and charges extra life only above 
   assert.ok(state.playerHp > half, 'flask recovery can cross the low-life threshold');
 });
 
-test('Arctic Armour reduces stationary fire and physical hits and chills after movement and incoming hits', () => {
+test('Arctic Armour reduces stationary fire and physical hits and chills on incoming hits', () => {
   const state = prepared();
   const baseline = getStats(state);
   const {instance} = socketPersistent(state, 'pob-arctic-armour', {quality:20});
@@ -367,9 +367,7 @@ test('Arctic Armour reduces stationary fire and physical hits and chills after m
   state.zoneId = 1;
   near(incoming(state, active, 100, true, false), incoming(state, baseline, 100, true, false), 'cold');
   state.zoneId = 0;
-  state.recent.movement = state.elapsed;
-  near(incoming(state, active, 100), incoming(state, baseline, 100), 'movement');
-  // Movement gems are discarded, so nothing sets recent.movement in play;
+  // Movement gems are discarded, so the player is always stationary;
   // the chill-on-hit path below is the remaining Arctic Armour trigger.
   state.running = true;
   state.mana = active.manaCap;

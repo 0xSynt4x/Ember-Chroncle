@@ -40,11 +40,11 @@ export const POB_GEM_DEFINITION_COUNTS = {
     "support-hybrid": 19
   },
   "phaseStatusCounts": {
-    "in-scope": 736,
-    "deferred": 82,
+    "in-scope": 734,
+    "deferred": 84,
     "user-deferred": 4
   },
-  "completionDenominator": 505,
+  "completionDenominator": 503,
   "attributeColorCounts": {
     "red": 218,
     "green": 271,
@@ -54,10 +54,10 @@ export const POB_GEM_DEFINITION_COUNTS = {
   },
   "sourceFileCount": 11,
   "completionStatusCounts": {
-    "in-scope": 505,
+    "in-scope": 503,
     "deferred": 281,
     "user-deferred": 4,
-    "discarded": 32
+    "discarded": 34
   }
 };
 
@@ -3747,11 +3747,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -7284,11 +7284,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [

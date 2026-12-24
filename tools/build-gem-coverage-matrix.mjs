@@ -270,7 +270,7 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 505 && phaseCounts.deferred === 281
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 503 && phaseCounts.deferred === 281
       && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 32 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },

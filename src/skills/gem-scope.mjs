@@ -11,6 +11,14 @@
 // (2026-12-25 decision: Vaal first, transfigured later). Movement gems are
 // discarded outright: unavailable and out of the denominator.
 
+// Movement skills whose PoB skillTypes omit the Movement marker; discarded
+// with the rest of the class (2026-12-25 decision). The movement tag alone
+// is not enough: Minion Speed and Stormbind of Teleportation carry it too.
+export const DISCARDED_EFFECTS = new Map([
+  ['VaalCyclone', 'movement-discarded'],
+  ['VaalLightningWarpInstant', 'movement-discarded'],
+]);
+
 export const USER_DEFERRED_EFFECTS = new Map([
   ['WarBanner', 'user-requested-deferment'],
   ['DreadBanner', 'user-requested-deferment'],
@@ -93,7 +101,7 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   }
   // Movement skills are discarded as a class (2026-12-25 decision),
   // including their transfigured and Vaal variants.
-  if (isMovement) return result('deferred', 'discarded', 'movement-discarded');
+  if (isMovement || DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'movement-discarded');
   if (isAwakened) return result('deferred', 'deferred', 'awakened');
   if (isAlternateQuality) return result('deferred', 'deferred', 'alternate-quality');
   if (variantTypes.includes('other-alternative')) {

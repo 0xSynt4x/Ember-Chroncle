@@ -110,7 +110,6 @@ function targetOffenseSignature(s){
 }
 function needsRefresh(s,stats){
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
-  if (stats.smokeMineSpeed !== (s.smokeMineBuff?.until > s.elapsed ? s.smokeMineBuff.movementSpeed : 0)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
   if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
@@ -327,8 +326,6 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   Object.assign(s,{gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),atlas:Object.fromEntries(ATLAS_PASSIVES.map(p=>[p.id,0])),mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
-  s.smokeMineBuff=null;
-  s.blinkReadyAt=0;
   s.stance = 'blood';
   s.stanceReadyAt = 0;
   s.delayedLifeLoss = [];
@@ -675,14 +672,6 @@ function deploymentForAction(s, stats) {
   });
   if (evidence.kind === 'trap' || (evidence.kind === 'mine' && !effects?.detonationDelay)) {
     const detonated = detonateDeployment(s.deployments, deployment.id);
-    if (detonated && profile.id === 'pob-smoke-mine') {
-      s.smokeMineBuff = {
-        sourceId:detonated.sourceId, level:profile.level, quality, at:s.elapsed,
-        movementSpeed:effects.movementSpeed, until:s.elapsed + effects.buffDuration,
-      };
-      s.enemy.blindUntil = Math.max(s.enemy.blindUntil || 0, s.elapsed + effects.smokeDuration);
-      s.enemy.blindEvasionReduction = clamp(.2 * (1 + stats.blindEffectPct), 0, 1);
-    }
   }
   return deployment;
 }
@@ -1011,9 +1000,6 @@ function calculateStats(s,inactiveEquipment={},context){
   const scaledManaCost=gemCost*(1-manaReduction);
   const reducedManaCost=Math.max(0,manaReduction>0?Math.ceil(scaledManaCost):Math.floor(scaledManaCost));
   result.manaCost=Math.max(0,Math.round(reducedManaCost/(1+result.manaCostEfficiency))+result.manaCostFlat);
-  if(skill.tags.includes('位移')&&layout.mainActive&&layout.mainOK&&result.socketedMovementSkillsCostNoMana){
-    result.manaCost=0;
-  }
   result.gemManaCost = result.manaCost;
   result.manaPerHit=(isAttack?1+result.attackManaOnHit:0)+result.bonusManaHit;
   applyAuras(s,result,
@@ -1242,8 +1228,6 @@ function calculateStats(s,inactiveEquipment={},context){
   const arrows=projectile&&isAttack&&weapon?.weaponType==='bow'?result.additionalArrows:0;
   const coverage=(projectile?result.projectileSpeedPct:0)+(skill.tags.includes('范围')?result.areaOfEffectPct:0);
   const extra=arrows+(projectile?result.additionalProjectiles:0);
-  result.smokeMineSpeed = s.smokeMineBuff?.until > s.elapsed ? s.smokeMineBuff.movementSpeed : 0;
-  result.movementSpeed += result.smokeMineSpeed;
   const scouting=.5*result.movementSpeed+.25*result.lightRadiusPct;
   result.packLead=clamp(scouting+.35*coverage+.1*extra,0,Math.min(.5,result.interval/2));
   // Long-run direct damage over the 3- and 5-action cycles. HP, target
@@ -1572,7 +1556,6 @@ function defeat(s){
   s.rage=newRage();
   s.recoup=newRecoup();
   s.delayedLifeLoss = [];
-  s.smokeMineBuff = null;
   s.wardBrokenUntil=0;
   s.wardUntil=0;s.flareUntil=0;clearPlayerAilments(s);
   s.clearProgress=0;
@@ -2238,8 +2221,6 @@ export function runDummy(source,{seconds,boss,full}){
   delete s.rechargeStartedAt;
   s.deployments=newDeployments();
   s.pobActiveSkillState={};
-  s.blinkReadyAt = 0;
-  s.smokeMineBuff = null;
   s.stanceReadyAt = 0;
   s.delayedLifeLoss = [];
   if(s.strategy)s.strategy.ready={};
@@ -2276,7 +2257,6 @@ export function advanceGame(s,seconds){
   while(s.running&&s.timeRemainder>=.25-1e-9){
     const dt=.25;s.timeRemainder=Math.max(0,s.timeRemainder-dt);s.elapsed+=dt;
     advanceDeployments(s.deployments,dt);
-    if (s.smokeMineBuff && s.smokeMineBuff.until <= s.elapsed) s.smokeMineBuff = null;
     const recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
@@ -2433,8 +2413,6 @@ export function advanceGame(s,seconds){
         const {stats:actionStats,support:actionSupport}=statsForGemContext(s,context);
         const runtime=gemRuntimeFor(s,context.instance.id);
         const skill=context.skill;
-        const blink = GEM_LEVEL_DATA[skill.id]?.sourceSkillDefinition?.skillTypes.includes('Blink');
-        if (blink && s.blinkReadyAt > s.elapsed) continue;
         const vaalCost=vaalSoulCost(s,context.instance.id);
         const vaalReady=vaalCost===null||canPayVaalSkill(s,context.instance.id);
         const canAct=withGemContext(s,context,()=>gemContextActionable(s,actionStats)&&
@@ -2476,13 +2454,6 @@ export function advanceGame(s,seconds){
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionStats.interval);
         runtime.castCount++;
         runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
-        if (blink) s.blinkReadyAt = s.elapsed + runtime.cooldownRemaining;
-        if (skill.tags.includes('位移')) {
-          s.recent.movement = s.elapsed;
-          if (actionStats.arcticGroundDuration) {
-            chillAttacker(e, actionStats, actionStats.arcticGroundDuration * (1 + (actionStats.arcticDurationPct || 0)));
-          }
-        }
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
           stats=getStats(s);support=supportBonuses(s,stats);
@@ -3269,21 +3240,7 @@ export function deserializeGame(text){
           !activeGemContexts(raw).some(context => context.instance.id === deployment.sourceId)) throw Error('地雷部署状态无效。');
     } else if (deployment.kind === 'mine' && deployment.interval !== null) throw Error('地雷部署来源无效。');
   }
-  if (!finite(raw.blinkReadyAt, 0, raw.elapsed + 3600)) throw Error('闪现共享冷却无效。');
   if (!['blood','sand'].includes(raw.stance) || !finite(raw.stanceReadyAt, 0, raw.elapsed + 200)) throw Error('姿态或切换冷却无效。');
-  if (raw.smokeMineBuff !== null) {
-    const buff = raw.smokeMineBuff;
-    const id = 'pob-smoke-mine';
-    if (!buff || typeof buff.sourceId !== 'string' || raw.gemInstances[buff.sourceId]?.definitionId !== id ||
-        !Number.isInteger(buff.level) || !finite(buff.level, 1, GEM_LEVEL_DATA[id].levelRows.length) ||
-        !Number.isInteger(buff.quality) || !finite(buff.quality, 0, 30) || !finite(buff.at, 0, raw.elapsed)) {
-      throw Error('烟雾地雷增益状态无效。');
-    }
-    const source = resolvePersistentDeployment(id, buff.level, buff.quality);
-    if (buff.movementSpeed !== source.movementSpeed || buff.until !== buff.at + source.buffDuration || buff.until <= raw.elapsed) {
-      throw Error('烟雾地雷增益状态无效。');
-    }
-  }
   if(!compatibleHands(raw.equipment.weapon,raw.equipment.offhand))throw Error('主副手搭配无效。');
   for(const item of [raw.equipment.weapon,raw.equipment.offhand]){
     if(item?.slot==='weapon'&&!canUseWeapon(raw.classId,item.weaponType))throw Error('当前职业的武器无效。');
