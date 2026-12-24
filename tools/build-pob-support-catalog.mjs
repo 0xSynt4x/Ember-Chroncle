@@ -99,7 +99,9 @@ const hashes = Object.fromEntries(Object.entries(baseline.sourceFilesSha256).map
 const output = [
   '// Generated from the locked PoB 3.29 source snapshot.',
   'export const POB_SUPPORT_GEM_SOURCE_SHA256 = ' + JSON.stringify(hashes, null, 2) + ';',
-  'export const POB_SUPPORT_GEMS = ' + JSON.stringify(rows, null, 2) + ';',
+  'export const POB_SUPPORT_GEMS = [',
+  ...rows.map(row => JSON.stringify(row) + ','),
+  '];',
   '',
 ].join('\n');
 
