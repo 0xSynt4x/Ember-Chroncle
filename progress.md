@@ -430,3 +430,8 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 新增 `src/skills/gem-scope.mjs` 为唯一分类真相源，拆分 phaseStatus（可用性）与 completionStatus（完成分母）；生成器、矩阵、检查器、目录数据、测试计数全部改到新口径。异形保留可用不进分母，位移运行时入口移除（Leap Slam/Smoke Mine/Blink/Mirror Arrow 等测试与矩阵证据入口已删，Smoke Mine 移出持续效果目录）。
 - 新口径：822 登记，completion in-scope 505、deferred 281、user-deferred 4、discarded 32。矩阵重算：已解决 85/505、未解决 420，守卫 fail closed。分母内 Vaal 53 条已解决 6 条；伤害 registry 371 条（分母内 198）仍未被矩阵消费，为下一步认领项。
 - `work/` 基线不在仓库内，本次从已提交目录数据重建后重算矩阵；vendor PoB v2.67.2 与锁定快照不是同一源，不要混用重生成。引擎内 smokeMineBuff/blinkReadyAt 与位移不耗魔词缀成死代码，待单独清理。
+
+## 2026-12-25 · 基线推送、Vaal 位移抛弃与死代码清理
+- 精选口径改动已推送 GitHub main（远程 e5fe667，含辅助目录紧凑格式 5.6MB→3.0MB，生成器同步）。
+- Vaal Cyclone、Vaal Lightning Warp 一并抛弃（skillTypes 无 Movement 标记，显式列入 gem-scope 抛弃名单）：分母 505→503，discarded 34，矩阵已解决 85/503、未解决 418，Vaal 分母内 51 条。
+- 清理死代码：引擎 smokeMineBuff/blinkReadyAt/smokeMineSpeed、闪现共享冷却、位移触发冰缓地面、存档校验对应字段；位移不耗魔词缀取消映射；Arctic Armour 按常驻静止结算。

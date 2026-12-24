@@ -60,7 +60,7 @@ function socketGem(state,slot,index,instanceId){
   assert.ok(result.ok,result.message);
 }
 
-test('三个 PoB 普通势力词缀按原文与来源映射，攻击固定费用属性只进入匹配插槽', () => {
+test('PoB 普通势力词缀按原文与来源映射，位移不耗魔词缀随位移抛弃不再映射', () => {
   const state = createGame('warrior', 721);
   state.level = 100;
   const sword = addAffix(state, 'Rusted Sword', 'weapon', 'shaper', 'MovementSkillsCostNoManaUber1');
@@ -69,9 +69,9 @@ test('三个 PoB 普通势力词缀按原文与来源映射，攻击固定费用
   wandState.level = 100;
   const wand = addAffix(wandState, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
 
+  assert.equal(pobMod('MovementSkillsCostNoManaUber1').mapped, false);
   for (const [item,id,text] of [
     [body,'SocketedAttacksManaCostInfluence1','Socketed Attacks have -15 to Total Mana Cost'],
-    [sword,'MovementSkillsCostNoManaUber1','Socketed Movement Skills Cost no Mana'],
     [wand,'PowerChargeOnManaSpentUber1','Gain a Power Charge after Spending a total of 200 Mana'],
   ]) {
     const definition = pobMod(id);
@@ -81,7 +81,6 @@ test('三个 PoB 普通势力词缀按原文与来源映射，攻击固定费用
     assert.ok(pobModText(affix), id);
   }
   assert.deepEqual(pobModStats(body.suffixes[0]).global, {socketedAttackManaCostFlat:-15});
-  assert.deepEqual(pobModStats(sword.suffixes[0]).global, {socketedMovementSkillsCostNoMana:1});
   assert.deepEqual(pobModStats(wand.suffixes[0]).global, {powerChargeOnManaSpent:1});
 
   sword.sockets = socketLayoutWithMainLink(['白','白']);

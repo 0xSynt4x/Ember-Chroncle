@@ -146,7 +146,7 @@ const definitions = [
   damagingMine('pob-icicle-mine', '冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
   damagingMine('pob-icicle-mine-alt-x', '扇射之冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
   damagingMine('pob-icicle-mine-alt-y', '破坏之冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
-  { id: 'pob-arctic-armour', name: '极地装甲', description: '免疫冰冻，静止时减少物理和火焰击中伤害。位移留下冰缓地面，受击时冰缓攻击者。', supportedEffectRules: [
+  { id: 'pob-arctic-armour', name: '极地装甲', description: '免疫冰冻，静止时减少物理和火焰击中伤害，受击时冰缓攻击者。', supportedEffectRules: [
     sourceFlag('base_immune_to_freeze', 'freezeAvoidance'),
     percent('new_arctic_armour_physical_damage_taken_when_hit_+%_final', 'arcticPhysicalHitTaken'),
     percent('new_arctic_armour_fire_damage_taken_when_hit_+%_final', 'arcticFireHitTaken'),

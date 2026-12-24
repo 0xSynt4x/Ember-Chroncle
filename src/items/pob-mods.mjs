@@ -267,9 +267,6 @@ function range(token) {
 
 export function parseLine(text, group, ranges) {
   const offset = ranges.length;
-  if (text === 'Socketed Movement Skills Cost no Mana') {
-    return {offset,scope:'global',stats:['socketedMovementSkillsCostNoMana'],label:'插槽内位移技能不消耗魔力',constant:1};
-  }
   if (text === 'Gain a Power Charge after Spending a total of 200 Mana') {
     return {offset,scope:'global',stats:['powerChargeOnManaSpent'],label:'累计支付 200 点魔力后获得一颗暴击球',constant:1};
   }

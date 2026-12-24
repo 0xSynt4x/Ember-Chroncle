@@ -130,7 +130,7 @@ const passiveAndImplicitRatios = {
   physicalTakenAsFire:'击中物理伤害转为火焰承受', physicalTakenAsCold:'击中物理伤害转为冰霜承受',
   physicalTakenAsLightning:'击中物理伤害转为闪电承受', physicalTakenAsChaos:'击中物理伤害转为混沌承受',
   manaRecoveryRatePct:'魔力恢复速度提高', frenzyChargeOnKill:'击杀获得狂怒球几率', powerChargeOnKill:'击杀获得暴击球几率',
-  socketedAttackManaCostFlat:'插槽内攻击技能总魔力消耗', socketedMovementSkillsCostNoMana:'插槽内位移技能不消耗魔力',
+  socketedAttackManaCostFlat:'插槽内攻击技能总魔力消耗',
   powerChargeOnManaSpent:'累计支付魔力获得暴击球',
   enduranceChargeOnKill:'击杀获得耐力球几率', frenzyChargeOnCrit:'暴击获得狂怒球几率', powerChargeOnCrit:'暴击获得暴击球几率',
   enduranceChargeOnCrit:'暴击获得耐力球几率', ignorePhysicalReductionChance:'击中时无视敌人物理减伤几率',

@@ -134,11 +134,11 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   const penetration=s.enemy?.isBoss&&zone>=8?{[element]:.05}:0;
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.reduction,resistance},penetration});
   const weaken=1-markPower(s.enemy,'weaken');
-  const stationary = s.recent?.movement === undefined || s.recent.movement !== s.elapsed;
+  // Movement gems are discarded, so the player is always stationary.
   const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
   const total = parts => damageTypes.reduce((sum, type) => {
     const modifier = type === 'physical' ? r.arcticPhysicalHitTaken : type === 'fire' ? r.arcticFireHitTaken : 0;
-    const arctic = stationary ? 1 + (modifier || 0) : 1;
+    const arctic = 1 + (modifier || 0);
     return sum + (parts[type] || 0) * (1 - mitigated.reductions[type]) * weaken * arctic * sand;
   }, 0);
   return {attack:total(attackParts),spell:total(spellParts)};

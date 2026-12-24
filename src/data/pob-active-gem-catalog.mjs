@@ -19,11 +19,11 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 736,
-    "deferred": 82,
+    "in-scope": 734,
+    "deferred": 84,
     "user-deferred": 4
   },
-  "completionDenominator": 505,
+  "completionDenominator": 503,
   "variantCounts": {
     "vaal": 54,
     "transfigured": 213,
@@ -32,10 +32,10 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
     "other-alternative": 0
   },
   "completionStatusCounts": {
-    "in-scope": 505,
+    "in-scope": 503,
     "deferred": 281,
     "user-deferred": 4,
-    "discarded": 32
+    "discarded": 34
   }
 };
 
@@ -4940,11 +4940,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -9243,11 +9243,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "movement-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "movement-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Area",

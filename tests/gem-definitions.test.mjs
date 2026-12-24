@@ -61,17 +61,17 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     'support-hybrid': 19,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts, {
-    'in-scope': 736,
-    deferred: 82,
+    'in-scope': 734,
+    deferred: 84,
     'user-deferred': 4,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.completionStatusCounts, {
-    'in-scope': 505,
+    'in-scope': 503,
     deferred: 281,
     'user-deferred': 4,
-    discarded: 32,
+    discarded: 34,
   });
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 505);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 503);
 
   const hybrids = POB_GEM_DEFINITIONS.filter(row => row.roles.includes('active') && row.roles.includes('support'));
   assert.equal(hybrids.length, 19);
