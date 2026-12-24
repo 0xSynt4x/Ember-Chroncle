@@ -2370,7 +2370,7 @@ export function advanceGame(s,seconds){
     tickRage(s,stats);
     if(needsRefresh(s,stats))stats=getStats(s);
     s.mana=Math.min(stats.manaCap,s.mana+stats.manaRegen*dt);
-    if(s.recovery>0){s.recovery=Math.max(0,s.recovery-dt);if(s.recovery===0){s.playerHp=stats.maxHp;s.mana=stats.manaCap;if(stats.chaosImmune)s.barrier=stats.barrierMax;}continue;}
+    if(s.recovery>0){s.recovery=Math.max(0,s.recovery-dt);if(s.recovery>0)continue;s.playerHp=stats.maxHp;s.mana=stats.manaCap;if(stats.chaosImmune)s.barrier=stats.barrierMax;}
     tickManaFlask(s,stats,dt);
     const meter=lifeLog(s);meter.seconds+=dt;
     s.flaskCooldown=Math.max(0,s.flaskCooldown-dt);

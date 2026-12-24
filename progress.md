@@ -456,3 +456,7 @@ Implementation in progress. Browser and new mechanics checks pending.
 - `check-gem-coverage` 通过：822 登记、490 完成分母、0 未解决。`npm run check` 通过，单文件构建成功（53MB，Linux 需 ESBUILD 指向 linux 版 esbuild）。
 - 已知既有失败（今天改动前已存在）：curse-combat「player death clears…」敌人恢复后为 null；gem-catalog 本地 PoB 源哈希 ENOENT。
 - 剩余可选：多敌人预留字段、尸体默认 corpseLife 接线、全量 npm test。
+
+## 2026-12-25 · 修既有失败
+- curse-combat 死亡恢复：恢复结束 tick 不再 continue，同 tick 刷怪结算。
+- gem-catalog：discarded 计数 32→34；本地 PoB 源缺失时导入器明确报错、哈希测试 skip。

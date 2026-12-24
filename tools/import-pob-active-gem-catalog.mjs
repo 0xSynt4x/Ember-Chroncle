@@ -36,7 +36,16 @@ const hasBooleanSourceField = (source, fieldNames) => fieldNames.some(fieldName 
   new RegExp(`^\t\t${fieldName}\s*=\s*true\s*,?\s*$`, 'm').test(source));
 const attributeColorByTag = { strength: 'red', dexterity: 'green', intelligence: 'blue' };
 
-const gemBytes = await readFile(gemsPath);
+let gemBytes;
+try {
+  gemBytes = await readFile(gemsPath);
+} catch (error) {
+  if (error.code === 'ENOENT') {
+    console.error('Local PoB source snapshot missing: PathOfBuilding-dev/src/Data/Gems.lua (not in repo; restore the locked snapshot to regenerate).');
+    process.exit(1);
+  }
+  throw error;
+}
 const gemsSource = gemBytes.toString('utf8').replaceAll('\r\n', '\n');
 const skillFileNames = (await readdir(skillsDirectory))
   .filter(fileName => fileName.endsWith('.lua'))
