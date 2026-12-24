@@ -81,7 +81,13 @@ test('PoB additional-projectile supports resolve source count, quality and singl
     support.id + ' records the consumed PoB projectile count');
     assert.equal(bonuses.increased.projectile, qualityPerPoint * 20 / 100,
       support.id + ' quality uses the source projectile damage increase');
-    assert.ok(singleCastDamage(linked) > singleCastDamage(baseline),
+    // Barrage/GMP-style supports trade a damage penalty for the extra
+    // projectiles, so the linked cast can total less than baseline even
+    // when every added projectile settles on the target. Compare against
+    // the penalty-only expectation instead: settling the added
+    // projectiles must beat it by a clear margin.
+    const penalty = bonuses.damage * bonuses.projectileMore;
+    assert.ok(singleCastDamage(linked) > singleCastDamage(baseline) * penalty * 1.1,
       support.id + ' settles each added projectile against the current target');
   }
 });

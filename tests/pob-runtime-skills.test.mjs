@@ -18,8 +18,10 @@ test('Vaal runtime profile normalizes the three source-backed soul fields by lev
 });
 
 test('every in-scope Vaal active gem has finite cost, capacity and prevention data', () => {
-  const vaalGems = POB_ACTIVE_GEMS.filter(gem => gem.vaalGem);
+  const vaalGems = POB_ACTIVE_GEMS.filter(gem => gem.vaalGem && gem.phaseStatus === 'in-scope');
   assert.ok(vaalGems.length > 0);
+  // Vaal Breach is user-deferred (2026-12-25) and must not claim a profile.
+  assert.equal(pobRuntimeVaalProfile('pob-vaal-breach'), null);
 
   for (const gem of vaalGems) {
     const profile = pobRuntimeVaalProfile(gem.id);

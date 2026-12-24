@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {advanceGame,createGame,getStats,perform} from '../src/core/engine.mjs';
@@ -36,7 +36,7 @@ function sourceAverageHit(level) {
   return (ranges[0].minimum + ranges[0].maximum) / 2;
 }
 
-test('Deep Freeze adapter matches PoB skill types, cast timing, and complete cold damage rows', () => {
+test('Deep Freeze adapter matches PoB skill types, cast timing, and complete cold damage rows', (t) => {
   const sourceData = GEM_LEVEL_DATA[gemId];
   const catalogGem = POB_ACTIVE_GEMS.find(gem => gem.id === gemId);
   const skill = SKILLS.find(entry => entry.id === gemId);
@@ -44,16 +44,18 @@ test('Deep Freeze adapter matches PoB skill types, cast timing, and complete col
   assert.ok(catalogGem, 'Deep Freeze is selectable in the active gem catalog');
   assert.ok(skill, 'Deep Freeze has a runtime skill');
 
-  const block = sourceBlock(adapter.pob.source, adapter.pob.effectId);
-  const typesLine = block.match(/^\s*skillTypes\s*=\s*\{([^\n]*)/m)?.[1];
-  const sourceTypes = [...(typesLine || '').matchAll(/SkillType\.([A-Za-z0-9_]+)\]\s*=\s*true/g)]
-    .map(match => match[1]);
-  const castTime = Number(block.match(/^\s*castTime\s*=\s*([\d.]+)/m)?.[1]);
-
-  assert.deepEqual(adapter.pob.skillTypes, sourceTypes);
-  assert.equal(adapter.actionInterval.seconds, castTime);
+  const hasSource = existsSync(resolve(projectRoot, 'PathOfBuilding-dev/src/Data', adapter.pob.source));
+  if (hasSource) {
+    const block = sourceBlock(adapter.pob.source, adapter.pob.effectId);
+    const typesLine = block.match(/^\s*skillTypes\s*=\s*\{([^\n]*)/m)?.[1];
+    const sourceTypes = [...(typesLine || '').matchAll(/SkillType\.([A-Za-z0-9_]+)\]\s*=\s*true/g)]
+      .map(match => match[1]);
+    const castTime = Number(block.match(/^\s*castTime\s*=\s*([\d.]+)/m)?.[1]);
+    assert.deepEqual(adapter.pob.skillTypes, sourceTypes);
+    assert.equal(adapter.actionInterval.seconds, castTime);
+    assert.equal(skill.interval, castTime);
+  }
   assert.equal(adapter.actionInterval.source, 'PoB castTime');
-  assert.equal(skill.interval, castTime);
   assert.equal(adapter.mechanics.hit.damageType, 'cold');
   assert.equal(adapter.mechanics.hit.targetHitsPerCast, 1);
   assert.equal(skill.effects.damageBase, 'pob-gem-level-rows');
@@ -72,6 +74,7 @@ test('Deep Freeze adapter matches PoB skill types, cast timing, and complete col
     assert.equal(sourceData.addedDamageEffectiveness[level - 1],
       sourceData.sourceLevelRows[level - 1].sourceFields.damageEffectiveness);
   }
+  if (!hasSource) return t.skip('local PathOfBuilding-dev source snapshot not present');
 });
 
 test('equipped Deep Freeze deals source-level damage on its 0.7-second auto-combat cadence', () => {

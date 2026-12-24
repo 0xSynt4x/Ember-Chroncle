@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {advanceGame,createGame,getStats,perform} from '../src/core/engine.mjs';
@@ -37,7 +37,8 @@ function averageSourceHit(level) {
     total + (range.status === 'present' ? (range.minimum + range.maximum) / 2 : 0), 0);
 }
 
-test('Ice Spear adapter matches PoB skill types, timing, source rows, and equipment qualification', () => {
+test('Ice Spear adapter matches PoB skill types, timing, source rows, and equipment qualification', (t) => {
+  if (!existsSync(resolve(projectRoot, 'PathOfBuilding-dev/src/Data', adapter.pob.source))) { t.skip('local PoB source snapshot not present'); return; }
   const catalogGem = POB_ACTIVE_GEMS.find(gem => gem.id === gemId);
   const sourceData = GEM_LEVEL_DATA[gemId];
   const skill = SKILLS.find(entry => entry.id === gemId);

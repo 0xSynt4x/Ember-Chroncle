@@ -7,6 +7,7 @@ import {createTestGame as createGame} from './helpers.mjs';
 import {linkSupports} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,atlasPoints,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;s.gold=10000000;unlockMaps(s);return s;}
 function finishEncounter(s){s.enemy={name:'规则测试目标',hp:0,maxHp:1,damage:0,interval:10,isBoss:s.activeMap?.kills===19};s.attackTimer=2;advanceGame(s,.25);}
@@ -16,7 +17,9 @@ test('gem experience is independent, exponential, banked and capped at twenty',(
   const s=createGame();s.level=31;linkSupports(s,['haste','added-fire']);
   const splitId=Object.values(s.gemInstances).find(instance=>instance.definitionId==='split').id;
   grantGemXp(s,2500);assert.deepEqual(s.gems.split,{level:2,xp:0});assert.deepEqual(s.gems.haste,{level:1,xp:1250});assert.equal(s.gems.cleave.xp,0);
-  const sword=generateItem(s,1,'normal','weapon','dagger');s.inventory.push(sword);assert.ok(perform(s,'equip',{id:sword.id}).ok);assert.ok(perform(s,'skill',{skillId:'viper'}).ok);linkSupports(s,['haste','added-fire']);grantGemXp(s,1000);assert.equal(s.gems.viper.xp,1000);assert.equal(s.gemInstances[splitId].level,2);
+  // The generated dagger needs real sockets: switching the main skill
+  // sockets its gem instance, and no other equipped item has sockets here.
+  const sword=generateItem(s,1,'normal','weapon','dagger');sword.sockets=createSocketLayout(['白','白','白'],[[0,1,2]]);s.inventory.push(sword);assert.ok(perform(s,'equip',{id:sword.id}).ok);assert.ok(perform(s,'skill',{skillId:'viper'}).ok);linkSupports(s,['haste','added-fire']);grantGemXp(s,1000);assert.equal(s.gems.viper.xp,1000);assert.equal(s.gemInstances[splitId].level,2);
   assert.ok(gemXpForLevel(19)>20000000);assert.ok(gemXpForLevel(19)>gemXpForLevel(18)*1.74);
   s.level=100;equipGemAttributes(s);
   grantGemXp(s,1000000000);for(const id of ['viper','haste','added-fire'])assert.deepEqual(s.gems[id],{level:20,xp:0});

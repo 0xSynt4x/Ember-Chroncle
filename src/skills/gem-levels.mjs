@@ -52,6 +52,16 @@ rules.set('all raise spectre gems', spectreLevelStat);
 labels.set(spectreLevelStat, '所有召唤幽魂宝石等级');
 modifiers.get('raise-spectre').global.push(spectreLevelStat);
 
+// Curse supports are socketed as curse-support-<id> while their PoB level
+// data is keyed mechanic-curse-<id>; alias them so curse gem level bonuses
+// (e.g. allCurseSkillGemLevel) apply to the socketed support.
+for (const id of Object.keys(gems)) {
+  if (!id.startsWith('mechanic-curse-')) continue;
+  const alias = 'curse-support-' + id.slice('mechanic-curse-'.length);
+  gems[alias] = gems[id];
+  modifiers.set(alias, modifiers.get(id));
+}
+
 export function gemLevelStat(line) {
   const match = /^([+-]?(?:#|\d+|\(\d+-\d+\)) )?to level of ((?:socketed|all) [a-z ]*gems)$/i.exec(line.trim());
   return match ? rules.get(match[2].toLowerCase()) ?? null : null;

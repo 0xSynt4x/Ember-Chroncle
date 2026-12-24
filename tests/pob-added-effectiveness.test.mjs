@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {gemAddedDamageEffectiveness} from '../src/skills/gem-levels.mjs';
 import {effectiveGemLevel,nativeSkillDamage,supportBonuses} from '../src/core/systems.mjs';
@@ -10,7 +10,7 @@ import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStat
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod,pobMod} from '../src/items/pob-mods.mjs';
 import {POB_UNIQUES,applyPobUnique} from '../src/items/pob-uniques.mjs';
-import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
@@ -79,7 +79,8 @@ function typedIncrease(stats,type,attack=false) {
   return stats.globalIncrease+(stats[type+'Pct']||0)+stats.elementalDamagePct+(attack?stats.elementalAttackPct:0);
 }
 
-test('全部主技能的逐级附加伤害效用来自 PoB 等级字段，缺省使用 CalcOffence 的一',()=>{
+test('全部主技能的逐级附加伤害效用来自 PoB 等级字段，缺省使用 CalcOffence 的一',(t)=>{
+  if (!existsSync(new URL('../PathOfBuilding-dev/src/Modules/CalcOffence.lua',import.meta.url))) { t.skip('local PoB source snapshot not present'); return; }
   const offence = readFileSync(new URL('../PathOfBuilding-dev/src/Modules/CalcOffence.lua',import.meta.url),'utf8');
   assert.match(offence,/grantedEffectLevel\.damageEffectiveness or skillData\.damageEffectiveness or 1/);
   let checked = 0;
@@ -140,7 +141,9 @@ test('附加效用等级边界固定在源表中，未知主技能和非数值�
 
 test('可击中的非召唤主技能按自身效用结算附加冰霜，纯持续伤害技能拒绝该辅助',()=>{
   const addedCold=SUPPORTS.find(gem=>gem.id==='added-cold');
-  for (const {id,tags} of SKILLS.filter(skill=>!skill.tags.includes('召唤'))) {
+  // Discarded/deferred gems cannot be socketed; their level data stays
+  // covered by the source-table assertions above.
+  for (const {id,tags} of SKILLS.filter(skill=>!skill.tags.includes('召唤')&&isGemAvailable(skill.id))) {
     for (const level of [1,20]) {
       const state = character(id,level);
       const plain = getStats(state);

@@ -85,9 +85,9 @@ test('战吼只共享有效首孔，20 级以上仍按源表支付、施放和�
 });
 
 test('诅咒按源表增量叠加天赋与装备，首领减效和专属印记效果各自结算', () => {
-  const s = outfit(['Curse'], ['mechanic-curse-frailty','mechanic-curse-abyss','mechanic-curse-chains']);
+  const s = outfit(['Curse'], ['curse-support-frailty','curse-support-abyss','curse-support-chains']);
   const baseline = structuredClone(s.gemInstances);
-  assert.equal(gemLevelInfo(s, 'mechanic-curse-frailty').level, 3);
+  assert.equal(curseGemInfo(s, 'frailty', getStats(s)).level, 3);
   near(curseGemInfo(s, 'frailty', getStats(s)).power, .17);
   near(curseGemInfo(s, 'chains', getStats(s)).power, .2);
   near(curseGemInfo(s, 'abyss', getStats(s)).power, .15);
@@ -105,23 +105,23 @@ test('诅咒按源表增量叠加天赋与装备，首领减效和专属印记�
   near(cursePower(s, e, 'abyss', stats), .15 * 1.2);
   const result = perform(s, 'allocate-path', {nodeId:'pob-34591'});
   assert.ok(result.ok, result.message);
-  assert.equal(gemLevelInfo(s, 'mechanic-curse-frailty').level, 5);
-  assert.deepEqual(gemLevelInfo(s, 'mechanic-curse-frailty'), gemLevelInfo(s, 'mechanic-curse-frailty', getStats(s)));
-  assert.match(tip(s, 'mechanic-curse-frailty'), /宝石 5 级 · 火焰、冰霜、闪电抗性各降低 18 个百分点/);
+  assert.equal(curseGemInfo(s, 'frailty', getStats(s)).level, 5);
+  assert.deepEqual(curseGemInfo(s, 'frailty'), curseGemInfo(s, 'frailty', getStats(s)));
+  assert.match(tip(s, 'curse-support-frailty'), /宝石 5 级 · 火焰、冰霜、闪电抗性各降低 18 个百分点/);
   assert.deepEqual(s.gemInstances, baseline);
   act(s, 'socket', 'weapon');
   const selectedStats = getStats(s);
-  assert.equal(gemLevelInfo(s, 'mechanic-curse-frailty', selectedStats).level, 5);
+  assert.equal(curseGemInfo(s, 'frailty', selectedStats).level, 5);
   assert.ok(curseGemInfo(s, 'abyss', selectedStats));
 });
 
 test('专属蚀骨和猎痕保留固定效果并在面板说明等级未结算', () => {
-  const s = outfit(['Curse'], ['mechanic-curse-rot', 'mechanic-curse-hunt']);
+  const s = outfit(['Curse'], ['curse-support-rot', 'curse-support-hunt']);
   const stats = getStats(s);
   assert.equal((curseView(s, stats.mechanicAccess.curses, stats).match(/宝石等级未结算/g) || []).length, 2);
   for (const id of ['rot','hunt']) {
-    assert.equal(gemLevelInfo(s, `mechanic-curse-${id}`).bonus, 0);
-    assert.match(tip(s, `mechanic-curse-${id}`), /宝石等级未结算/);
+    assert.equal(gemLevelInfo(s, `curse-support-${id}`).bonus, 0);
+    assert.match(tip(s, `curse-support-${id}`), /宝石等级未结算/);
   }
 });
 

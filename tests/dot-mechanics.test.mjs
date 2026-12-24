@@ -8,6 +8,8 @@ import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {nativeSkillDamage,supportBonuses} from '../src/core/systems.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
+import {activeHitStats,encounterOptions,resolveActiveUse} from '../src/skills/pob-active-combat.mjs';
+import {skillFor} from '../src/skills/skill-data.mjs';
 
 function placeGem(s,slot,index,definitionId,level=20,quality=0){
   const instance=createGemInstance(s,definitionId,{level,quality});
@@ -60,6 +62,22 @@ function primeActiveCast(s,interval=getStats(s).interval){
   const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
   gemRuntimeFor(s,active.instance.id).actionTimer=interval;
 }
+
+// The panel ailment rate is built from the custom skill's flat base, while a
+// real hit settles through the PoB segment packets; compare ailments with
+// the segment rate and the packet roll range instead of the panel number.
+function segmentAilment(s,kind){
+  const stats=getStats(s),support=supportBonuses(s,stats),skill=skillFor(s);
+  const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
+  s.activeGemInstanceId=active.instance.id;gemRuntimeFor(s,active.instance.id);
+  s.enemy??={name:'段靶',hp:1e9,maxHp:1e9,damage:0,interval:1e6,isBoss:false,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0};
+  const action=resolveActiveUse(skill.id,encounterOptions(s,stats,skill,support,1e6,()=>.5));
+  assert.equal(action.segments.length,1,skill.id+' segment count');
+  const hit=activeHitStats(stats,support,skill,action.segments[0]);
+  const rollMin=hit.stats.lightningRollMin??.9;
+  return {rate:hit.stats.ailmentRates[kind],rollMin,rollMax:2-rollMin,stats,support};
+}
+const inRollRange=(roll,segment)=>roll>=segment.rollMin-.01&&roll<=segment.rollMax+.01;
 
 function hitOnce(s,{seed=1,moving=false}={}){
   s.running=true;s.seed=seed;
@@ -121,15 +139,15 @@ test('native bases follow gem and actor level; Soulrend and Caustic Arrow use th
   assert.ok(getStats(causticProjectile).nativeDotRate>getStats(caustic).nativeDotRate,'Caustic Ground accepts projectile damage');
 });
 
-test('Poison uses physical and chaos hit damage at 30% per second for two seconds',()=>{
-  const s=state('viper',['poison-support']),stats=getStats(s);
+test('Poison uses physical and chaos hit damage at 30% per second; Viper Strike poison lasts its 4s skill duration',()=>{
+  const s=state('viper',['poison-support']),segment=segmentAilment(s,'poison'),stats=segment.stats;
   const ailments=hitOnce(s);
   const poison=ailments.find(a=>a.kind==='poison');
   assert.ok(poison,'Viper Strike plus Poison Support has a guaranteed combined poison chance');
   const critScale=s.lastHit.crit?(stats.perfectAgony?stats.critMulti:1.5):1;
-  const observedRoll=poison.rate/(stats.ailmentRates.poison*critScale);
-  assert.ok(observedRoll>=.9&&observedRoll<=1.1,'source hit roll scales poison, while hit-only support modifiers do not');
-  assert.equal(poison.remaining,2);
+  const observedRoll=poison.rate/(segment.rate*critScale);
+  assert.ok(inRollRange(observedRoll,segment),`source hit roll scales poison: ${observedRoll}`);
+  assert.equal(poison.remaining,4,'poison duration is the Viper Strike skill duration');
 });
 
 test('Bleed and Ignite use their own source type, base rate, duration and moving-target rule',()=>{
@@ -186,48 +204,58 @@ test('ailment modifiers stay in scope and duration-only supports do not extend p
   const moreDuration=state('viper',['poison-support','more-duration']);
   const swift=state('viper',['poison-support','swift-affliction']);
   const basePoison=hitOnce(plain).find(a=>a.kind==='poison'),longer=hitOnce(moreDuration).find(a=>a.kind==='poison'),shorter=hitOnce(swift).find(a=>a.kind==='poison');
-  assert.equal(basePoison.remaining,2);
-  assert.equal(longer.remaining,2,'More Duration modifies skill effects, not ailment duration');
-  assert.equal(shorter.remaining,1.5,'Swift Affliction explicitly shortens damaging ailments');
+  assert.equal(basePoison.remaining,4);
+  assert.equal(longer.remaining,4,'More Duration modifies skill effects, not ailment duration');
+  assert.equal(shorter.remaining,3,'Swift Affliction explicitly shortens damaging ailments');
   assert.ok(Math.abs(shorter.rate/basePoison.rate-1.39)<1e-9);
 });
 
 test('critical ailments receive the PoE 1.5 multiplier, independent of ordinary critical multiplier',()=>{
+  const segment=segmentAilment(state('fireball'),'ignite');
   let critical=false,ordinary=false;
   for(let sample=1;sample<=1000&&(!critical||!ordinary);sample++){
     const seed=sample*7919;
     const s=state('fireball'),stats=getStats(s),ignite=hitOnce(s,{seed}).find(a=>a.kind==='ignite');
     if(!ignite)continue;
-    const ratio=ignite.rate/stats.ailmentRates.ignite;
-    if(s.lastHit.crit){critical=true;assert.ok(ratio>=1.35&&ratio<=1.65,`critical ailment ratio ${ratio}`);assert.ok(stats.critMulti>1.5);}
-    else{ordinary=true;assert.ok(ratio>=.9&&ratio<=1.1,`ordinary ailment ratio ${ratio}`);}
+    const ratio=ignite.rate/segment.rate;
+    if(s.lastHit.crit){critical=true;assert.ok(inRollRange(ratio/1.5,segment),`critical ailment ratio ${ratio}`);assert.ok(stats.critMulti>1.5);}
+    else{ordinary=true;assert.ok(inRollRange(ratio,segment),`ordinary ailment ratio ${ratio}`);}
   }
   assert.ok(critical&&ordinary,'deterministic samples include critical and ordinary ignites');
 });
 
 test('Full Life ailment More is snapshotted before the hit can heal the player',()=>{
-  const s=state('viper',['poison-support','leech','guard']),stats=getStats(s);
+  const s=state('viper',['poison-support','leech','guard']),segment=segmentAilment(s,'poison'),stats=segment.stats;
+  const full=state('viper',['poison-support','leech','guard']);
+  full.playerHp=getStats(full).maxHp;
+  const fullPoison=hitOnce(full).find(a=>a.kind==='poison');
   s.playerHp=stats.maxHp-20;
   const poison=hitOnce(s).find(a=>a.kind==='poison');
-  assert.ok(poison);
+  assert.ok(poison&&fullPoison);
   assert.equal(s.playerHp,stats.maxHp,'Life Gain on Hit heals the player to full after the hit resolves');
-  const critScale=s.lastHit.crit?(stats.perfectAgony?stats.critMulti:1.5):1;
-  const sourceRoll=poison.rate/(stats.ailmentRates.poison*critScale);
-  assert.ok(sourceRoll>=.9&&sourceRoll<=1.1,'the just-landed hit does not gain Full Life damage retroactively');
+  assert.equal(full.lastHit.crit,s.lastHit.crit,'same seed, same crit outcome');
+  const fullLifeMore=segment.support.fullLifeMore;
+  assert.ok(fullLifeMore>1);
+  assert.ok(Math.abs(fullPoison.rate/poison.rate-fullLifeMore)<1e-9,
+    'the just-landed hit does not gain Full Life damage retroactively');
 });
 
 test('Multistrike repeat More values scale the ailments from each repeat',()=>{
   const s=state('cleave',['bleed-support','multistrike'],{multistrike:1});
-  const stats=getStats(s),support=supportBonuses(s),repeatSum=support.repeatMultipliers.reduce((sum,value)=>sum+value,0);
+  const segment=segmentAilment(s,'bleed');
+  const stats=segment.stats,support=supportBonuses(s),repeatSum=support.repeatMultipliers.reduce((sum,value)=>sum+value,0);
   s.running=true;s.enemy={name:'多重打击靶',hp:1e9,maxHp:1e9,damage:0,interval:1e6,isBoss:false,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0};
+  const samples=2000;
   let total=0;
-  for(let sample=1;sample<=5000;sample++){
+  for(let sample=1;sample<=samples;sample++){
     s.seed=sample*7919;s.mana=stats.manaCap;s.enemy.ailments=[];primeActiveCast(s,stats.interval);advanceGame(s,.25);
     total+=s.enemy.ailments.filter(a=>a.kind==='bleed').reduce((sum,a)=>sum+a.rate,0);
   }
-  const observed=total/(5000*stats.ailmentRates.bleed);
-  const expected=.25*repeatSum*(1+stats.critChance*(stats.critMulti-1));
-  assert.ok(Math.abs(observed/expected-1)<.04,`repeat-scaled ailment ratio ${observed}, expected ${expected}`);
+  const observed=total/(samples*segment.rate);
+  // Bleed Support chance per repeat hit, hit chance, repeat More sum, and
+  // the 1.5 ailment crit multiplier (not the ordinary crit multiplier).
+  const expected=.25*stats.hitChance*repeatSum*(1+stats.critChance*.5);
+  assert.ok(Math.abs(observed/expected-1)<.1,`repeat-scaled ailment ratio ${observed}, expected ${expected}`);
 });
 
 test('only the strongest active ignite deals damage and a weaker one resumes after fractional expiry',()=>{

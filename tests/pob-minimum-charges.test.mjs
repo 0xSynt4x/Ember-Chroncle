@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {TREE_NODES} from '../src/core/data.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
@@ -25,7 +26,8 @@ function build(pobId) {
   return state;
 }
 
-test('PoB minimum charge notables map to live minimum charge stats', () => {
+test('PoB minimum charge notables map to live minimum charge stats', (t) => {
+  if (!existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))) { t.skip('local PoB source snapshot not present'); return; }
   const source = readTree();
   for (const [pobId, key, type] of minimumNodes) {
     const translated = POB_NODES.find(node => node.pobId === pobId);

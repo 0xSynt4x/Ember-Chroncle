@@ -55,9 +55,14 @@ test('resource-derived added damage uses the correct pool, paid cost and sacrifi
   const sacrifice = pobSupportCostInfo(10, linked('Sacrifice'), pools);
   assert.equal(sacrifice.lifeSacrifice, 202);
   assert.equal(sacrifice.addedChaos, 70);
+  // Vaal Sacrifice is user-deferred (2026-12-25): it must not settle any
+  // sacrifice while deferred, unlike the in-scope Sacrifice above.
+  const vaalRow = POB_SUPPORT_GEMS.find(row => row.effectId === 'SupportVaalSacrifice');
+  assert.equal(vaalRow.phaseStatus, 'deferred');
+  assert.equal(vaalRow.phaseReason, 'user-deferred-mechanic');
   const vaal = pobSupportCostInfo(0, linked('VaalSacrifice'), {life: 123, energyShield: 50});
-  assert.equal(vaal.lifeSacrifice, 122);
-  assert.equal(vaal.energyShieldSacrifice, 49);
+  assert.equal(vaal.lifeSacrifice, 0);
+  assert.equal(vaal.energyShieldSacrifice, 0);
   const focus = linked('FocusedChannelling', {channelMs: 10000});
   assert.equal(focus.damage, 1.6);
   assert.equal(pobSupportCostInfo(10, focus).manaCost, 20);
@@ -167,17 +172,24 @@ test('hit, cull, leech, defence bypass and elemental ailment transfer respect ta
   assert.equal(defence.overpoweredMs, 4000);
 });
 
-test('Sadism, Rupture, Frigid Bond, Vaal Temptation and Bloodsoaked Banner keep time bases separate', () => {
+test('Sadism, Rupture and Bloodsoaked Banner keep time bases separate; deferred Frigid Bond and Vaal Temptation do not settle', () => {
   const ailment = {kind: 'bleed', dps: 100, durationMs: 8000};
   const fast = pobSupportAilment(linked('Sadism'), ailment);
   assert.deepEqual(fast, {dps: 160, durationMs: 1500, ruptureStacks: 0});
   const ruptured = pobSupportAilment(linked('Rupture'), {...ailment, critical: true, ruptureStacks: 1});
   assert.deepEqual(ruptured, {dps: 120, durationMs: 6400, ruptureStacks: 2});
+  // Frigid Bond (link) and Vaal Temptation are deferred (2026-12-25):
+  // neither settles damage or prevention changes while deferred.
+  for (const [name, reason] of [['FrigidBond', 'link-deferred'], ['VaalTemptation', 'user-deferred-mechanic']]) {
+    const row = POB_SUPPORT_GEMS.find(item => item.id === ids.get(name));
+    assert.equal(row.phaseStatus, 'deferred', name);
+    assert.equal(row.phaseReason, reason, name);
+  }
   const bond = pobSupportDamageOverTime(linked('FrigidBond'), {inBeam: true, dps: 0, spellDamagePct: 0.5});
-  close(bond.beamColdDps, 622.1);
+  assert.equal(bond.beamColdDps, 0);
   const temptation = pobSupportDamageOverTime(linked('VaalTemptation'), {preventionMs: 2000, dps: 0});
-  assert.equal(temptation.soulGainPreventionMs, 0);
-  assert.equal(temptation.selfPhysicalDamage, 3000);
+  assert.equal(temptation.soulGainPreventionMs, 2000);
+  assert.equal(temptation.selfPhysicalDamage, 0);
   const banner = linked('BloodsoakedBanner');
   const pulse = elapsedMs => pobSupportDamageOverTime(banner, {dps: 0, elapsedMs, valour: 5}).corruptedBloodDps;
   assert.equal(pulse(999), 0);

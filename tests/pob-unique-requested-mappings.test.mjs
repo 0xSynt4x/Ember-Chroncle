@@ -7,7 +7,7 @@ import {paySkillCost} from '../src/combat/survival.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {SKILLS} from '../src/core/data.mjs';
 
@@ -54,10 +54,13 @@ function installActiveSkill(state, definitionId) {
 function combatState(english, roll = 0) {
   const {state, item, def} = equipUnique(english, roll);
   const weaponType = state.equipment.weapon?.weaponType;
-  const skill = SKILLS.find(candidate => candidate.id === state.skillId && candidate.weapons.includes(weaponType))
-    ?? SKILLS.find(candidate => candidate.tags.includes('攻击') && candidate.weapons.includes(weaponType));
+  // The scion starter (Cyclone) is a discarded movement gem; pick any
+  // available attack that supports the equipped weapon instead.
+  const skill = SKILLS.find(candidate => candidate.id === state.skillId && candidate.weapons.includes(weaponType) && isGemAvailable(candidate.id))
+    ?? SKILLS.find(candidate => candidate.tags.includes('攻击') && candidate.weapons.includes(weaponType) && isGemAvailable(candidate.id));
   assert.ok(skill, `no active attack supports ${weaponType}`);
   installActiveSkill(state, skill.id);
+  state.skillId = skill.id;
   state.running = true;
   state.autoFlask = false;
   state.enemy = {name:'传奇词缀测试目标',hp:1e8,maxHp:1e8,damage:0,interval:10,isBoss:false,actions:0,

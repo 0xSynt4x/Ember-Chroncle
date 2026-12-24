@@ -14,6 +14,12 @@ import {createGemInstance, gemDefinition, isGemAvailable} from '../src/skills/ge
 import {gainVaalSouls} from '../src/skills/gem-runtime.mjs';
 
 const runtimeSkillId = gemId => gemId === 'summon-skeletons' ? 'summon' : gemId;
+// Blink/Mirror Arrow are movement skills: discarded as a class on 2026-12-25,
+// so their catalog rows stay for source completeness but cannot be equipped.
+const discardedIds = new Set([
+  'blink-arrow','blink-arrow-bombarding-clones','blink-arrow-prismatic-clones',
+  'mirror-arrow','mirror-arrow-bombarding-clones','mirror-arrow-prismatic-clones',
+]);
 
 function character(skillId, seed = 9127) {
   const state = createGame('scion', seed);
@@ -99,7 +105,7 @@ function advanceAgainstKillableTargets(state, seconds) {
   }
 }
 
-test('55 条 PoB 召唤宝石都有独立来源、完整等级表和可运行主技能映射', () => {
+test('55 条 PoB 召唤宝石都有独立来源和完整等级表，位移类已抛弃、其余有可运行主技能映射', () => {
   assert.equal(MINION_GEM_DATA.length, 55);
   assert.equal(new Set(MINION_GEM_DATA.map(gem => gem.id)).size, 55);
   assert.equal(new Set(MINION_GEM_DATA.map(gem => gem.grantedEffect)).size, 55, 'each creating effect has one runtime definition');
@@ -138,6 +144,12 @@ test('55 条 PoB 召唤宝石都有独立来源、完整等级表和可运行主
     }
     assert.deepEqual([...skill.weapons].sort(), expectedWeapons, source.id + ' weapon restrictions should follow PoB');
 
+    if (discardedIds.has(source.id)) {
+      assert.equal(gemDefinition(skillId)?.phaseStatus, 'deferred', source.id);
+      assert.equal(gemDefinition(skillId)?.completionStatus, 'discarded', source.id);
+      assert.equal(isGemAvailable(skillId), false, source.id);
+      continue;
+    }
     assert.equal(gemDefinition(skillId)?.phaseStatus, 'in-scope', source.id);
     assert.ok(isGemAvailable(skillId), source.id);
 
@@ -179,6 +191,12 @@ test('55 种召唤宝石按阶段限制装备，当前开放项可保存读取',
   for (const source of MINION_GEM_DATA) {
     await context.test(source.id, () => {
       const skillId = runtimeSkillId(source.id);
+      if (discardedIds.has(source.id)) {
+        assert.equal(isGemAvailable(skillId), false, source.id);
+        const state = createGame('scion', 12001);
+        assert.throws(() => createGemInstance(state, skillId), /暂不开放/, source.id);
+        return;
+      }
       assert.ok(isGemAvailable(skillId), source.id);
       const state = character(skillId, 12001);
       const skill = SKILLS.find(value => value.id === skillId);

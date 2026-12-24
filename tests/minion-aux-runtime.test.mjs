@@ -187,12 +187,16 @@ test('Dark Bargain falls back to player life in a socketed zombie-only army', ()
   assert.ok(state.enemy.hp < 1e9);
 });
 
-test('Bodyswap of Sacrifice is available in the current gem phase', () => {
+test('Bodyswap of Sacrifice stays usable as a built transfigured gem', () => {
+  // Movement gems are discarded as a class (2026-12-25), but this built
+  // transfigured variant sacrifices a minion instead of moving the player,
+  // so it stays available and is only deferred out of the completion scope.
   const state = createGame('witch', 19006);
   const definition = gemDefinition('bodyswap-sacrifice');
   assert.ok(definition);
   assert.equal(definition.phaseStatus, 'in-scope');
-  assert.equal(definition.phaseReason, 'current-phase');
+  assert.equal(definition.phaseReason, 'transfigured-deferred');
+  assert.equal(definition.completionStatus, 'deferred');
   assert.equal(isGemAvailable('bodyswap-sacrifice'), true);
   assert.equal(createGemInstance(state, 'bodyswap-sacrifice').definitionId, 'bodyswap-sacrifice');
 });

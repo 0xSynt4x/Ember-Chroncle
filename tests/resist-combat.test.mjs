@@ -71,7 +71,7 @@ function witch(seed = 314159) {
   s.level = 100;
   equipGemAttributes(s);
   s.zoneId = s.highestZone = 6;
-  socketSkill(s, 'void');
+  socketSkill(s, 'fireball');
   for(const id of ['pierce','expose','crush'])grantMechanicGem(s,'counter',id);
   s.playerHp = getStats(s).maxHp;
   return woodDummy(s);
@@ -82,12 +82,12 @@ function hit(s) {
   advanceGame(s, 0.25);
   assert.equal(s.lastHit?.at,s.elapsed);
   assert.ok(s.lastHit, '每次直击都应写入 lastHit');
-  assert.deepEqual(Object.keys(s.lastHit).sort(), ['amount', 'at', 'crit', 'mitigated', 'raw'].sort());
+  assert.deepEqual(Object.keys(s.lastHit).sort(), ['activeDamageParts', 'activeSegmentPart', 'activeSourceId', 'amount', 'at', 'crit', 'mitigated', 'raw', 'segment'].sort());
   return s.lastHit;
 }
 
 function firstDot(s) {
-  // Void has a chance to ignite; keep advancing until the seeded fire hit procs.
+  // Fireball ignites on crit; keep advancing until the seeded sequence procs.
   for(let tries=0;tries<20&&!s.enemy.ailments.some(a=>a.kind==='ignite');tries++)hit(s);
   assert.ok(s.enemy.ailments.some(a=>a.kind==='ignite'),'the seeded sequence should eventually ignite');
   setActionTimer(s, 0);
@@ -138,7 +138,7 @@ test('expose does not benefit the first hit, then lowers direct and dot resistan
 test('crush halves physical reduction while preserving elemental mitigation', () => {
   const normal = runCounter('normal');
   const crush = runCounter('crush');
-  // Witch's void is elemental, so crush must not change this comparison.
+  // Witch's fireball is elemental, so crush must not change this comparison.
   assert.equal(crush.first.mitigated, normal.first.mitigated);
   assert.equal(crush.dot.mitigated, normal.dot.mitigated);
 });

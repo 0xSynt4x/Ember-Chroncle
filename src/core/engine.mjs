@@ -452,7 +452,7 @@ function syncSkillProjection(s) {
   const contexts = activeGemContexts(s);
   const active = contexts[0];
   s.skillId = active?.definition.id ?? CLASS_RULES[s.classId].skill;
-  s.supports = active?.supportInstances.map(member => member.definition.id) ?? [];
+  s.supports = active?.supportInstances.filter(member => member.sourceKind !== 'affix' && member.sourceKind !== 'builtin').map(member => member.definition.id) ?? [];
   s.gems = newGems();
   s.gemQuality = Object.fromEntries(GEM_IDS.map(id => [id, 0]));
   const seen = new Set();
@@ -620,7 +620,7 @@ function withGemContext(s, context, callback) {
   }
   s.skillId = context.skill.id;
   s.socketSlot = context.equipmentSlot;
-  s.supports = context.supportInstances.map(member => member.support.id);
+  s.supports = context.supportInstances.filter(member => member.sourceKind !== 'affix' && member.sourceKind !== 'builtin').map(member => member.support.id);
   s.gems = gems;
   s.gemQuality = quality;
   s.activeGemInstanceId = context.instance.id;

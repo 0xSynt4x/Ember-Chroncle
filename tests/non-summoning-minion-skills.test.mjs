@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {advanceGame,createGame,deserializeGame,getStats,perform,serializeGame} from '../src/core/engine.mjs';
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {SKILLS,canSupport} from '../src/skills/skill-data.mjs';
@@ -19,8 +19,12 @@ const expected={
 const skillsById=new Map(SKILLS.map(skill=>[skill.id,skill]));
 const sourceText=path=>readFileSync(new URL('../PathOfBuilding-dev/src/Data/'+path,import.meta.url),'utf8').replaceAll('\r\n','\n');
 const luaBlocks=(source,pattern)=>new Map([...source.matchAll(pattern)].map(match=>[match[1],match[2]]));
-const skillBlocks=luaBlocks(sourceText('Skills/act_int.lua'),/^skills\["(\w+)"\] = \{\n([\s\S]*?)\n\}/gm);
-const gemBlocks=luaBlocks(sourceText('Gems.lua'),/^\t\["([^"]+)"\] = \{\n([\s\S]*?)\n\t\},/gm);
+const pobSourcePresent=['Skills/act_int.lua','Gems.lua']
+  .every(path=>existsSync(new URL('../PathOfBuilding-dev/src/Data/'+path,import.meta.url)));
+const skillBlocks=pobSourcePresent
+  ?luaBlocks(sourceText('Skills/act_int.lua'),/^skills\["(\w+)"\] = \{\n([\s\S]*?)\n\}/gm):new Map();
+const gemBlocks=pobSourcePresent
+  ?luaBlocks(sourceText('Gems.lua'),/^\t\["([^"]+)"\] = \{\n([\s\S]*?)\n\t\},/gm):new Map();
 const STEP=.25;
 const HIGH_ENEMY_HP=1e9;
 
@@ -110,7 +114,8 @@ test('五个非召唤主动宝石进入主技能目录并保留自动使用元�
   }
 });
 
-test('PoB 逐级费用、需求、技能数值、常量、标签与来源对应',()=>{
+test('PoB 逐级费用、需求、技能数值、常量、标签与来源对应',
+  {skip:!pobSourcePresent&&'local PathOfBuilding-dev source snapshot not present'},()=>{
   for(const id of actionIds){
     const skill=skillsById.get(id),levelData=GEM_LEVEL_DATA[id],pob=skill.pob;
     const gem=gemBlocks.get(pob.gemMetadataId),block=skillBlocks.get(pob.effect);

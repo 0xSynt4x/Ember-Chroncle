@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {
   TINCTURES, RETALIATIONS, chooseUtility, newUtility, resetUtility, restoreUtility, retaliationInfo,
   tickUtility, utilityHit, utilityKill, utilityView, updateUtilityView,
@@ -44,8 +45,10 @@ function choose(s, key, id) {
   assert.ok(result.ok, result.message);
 }
 
-test('the two retaliation gem tables use PoB mana, multipliers, cooldown and requirements at every level', async () => {
-  const source = await readFile(new URL('../PathOfBuilding-dev/src/Data/Skills/act_str.lua', import.meta.url), 'utf8');
+test('the two retaliation gem tables use PoB mana, multipliers, cooldown and requirements at every level', async (t) => {
+  const sourceUrl = new URL('../PathOfBuilding-dev/src/Data/Skills/act_str.lua', import.meta.url);
+  if (!existsSync(sourceUrl)) { t.skip('local PoB source snapshot not present'); return; }
+  const source = await readFile(sourceUrl, 'utf8');
   for (const gem of RETALIATIONS) {
     const id = gem.id[0].toUpperCase() + gem.id.slice(1);
     const block = source.split(`skills["${id}"] = {`)[1].split('\nskills[')[0];

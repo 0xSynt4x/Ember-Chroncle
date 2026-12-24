@@ -4,7 +4,7 @@ import {advanceGame,createGame,deserializeGame,generateItem,getStats,perform,ser
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
-import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createGemInstance,gemDefinition,isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {automaticMinionActionCanUse,castAutomaticMinionAction} from '../src/combat/allies.mjs';
 import {strike} from '../src/combat/defense.mjs';
@@ -269,38 +269,24 @@ test('Bodyswap of Sacrifice skips invulnerable Skitterbots and waits for mana an
   assert.equal(state.allies.sacrifices,0);
 });
 
-test('Convocation recalls injured minions, pays mana and preserves quality-scaled cooldown and regeneration',()=>{
+test('Convocation is deferred in the current gem phase and cannot be socketed',()=>{
+  // 2026-12-25 decision: Convocation is user-deferred
+  // (src/skills/gem-scope.mjs DEFERRED_EFFECTS), so its automatic recall
+  // runtime stays dormant until the gem is reopened.
   const id='pob-convocation';
   const state=woundedZombie(7315);
   const unit=state.allies.units[0];
-  const gem=socketSkill(state,id,1,20);
-  const source=GEM_LEVEL_DATA[id];
-  const hp=unit.hp;
-  state.mana=getStats(state).manaCap;
-  gemRuntimeFor(state,gem.id).actionTimer=1;
   unit.travel=.5;
+  const definition=gemDefinition(id);
+  assert.ok(definition);
+  assert.equal(definition.phaseStatus,'deferred');
+  assert.equal(definition.phaseReason,'user-deferred-mechanic');
+  assert.equal(definition.completionStatus,'deferred');
+  assert.equal(isGemAvailable(id),false);
+  assert.throws(()=>socketSkill(state,id,1,20),/暂不开放/);
   advanceGame(state,STEP);
-  const action=state.allies.lastAutoAction;
-  assert.equal(action.skillId,id);
-  assert.equal(action.damage,0);
-  assert.equal(unit.travel,0);
-  assert.equal(action.manaCost,source.manaCosts[0]);
-  assert.equal(state.mana,getStats(state).manaCap-source.manaCosts[0]);
-  assert.equal(unit.convocationUntil,state.elapsed+2.4);
-  assert.equal(gemRuntimeFor(state,gem.id).cooldownRemaining,2.5);
-  const restored=deserializeGame(serializeGame(state));
-  const loaded=restored.allies.units[0];
-  assert.equal(loaded.convocationUntil,unit.convocationUntil);
-  advanceGame(restored,2.25);
-  assert.equal(gemRuntimeFor(restored,gem.id).castCount,1);
-  const regen=source.constantStats['life_regeneration_rate_per_minute_%']/6000;
-  assert.ok(Math.abs(loaded.hp-hp-2.25*unit.maxHp*regen)<1e-8);
-  advanceGame(restored,STEP);
-  assert.equal(gemRuntimeFor(restored,gem.id).castCount,2);
-  assert.ok(Math.abs(loaded.hp-hp-2.4*unit.maxHp*regen)<1e-8);
-  for(let i=0;i<10;i++)advanceGame(state,STEP);
-  assert.deepEqual(JSON.parse(serializeGame(state)).allies,JSON.parse(serializeGame(restored)).allies);
-  assert.deepEqual(state.gemRuntime,restored.gemRuntime);
+  assert.equal(state.allies.lastAutoAction,null);
+  assert.equal(unit.convocationUntil,undefined);
 });
 
 test('Dark Pact checks quality and life payment before sacrificing the player',()=>{

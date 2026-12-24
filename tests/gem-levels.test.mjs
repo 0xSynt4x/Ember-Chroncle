@@ -101,6 +101,7 @@ test('PoB 普通、传奇、腐化词条共用等级标签，排除条件词条�
 test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿主的匹配宝石，换装预览与读档相符', () => {
   const s = witch();
   const baseline = getStats(s);
+  const baselineMultiplier = gemDamageMultiplier(s);
   const global = itemFor(s, 'Driftwood Wand');
   global.rarity = 'magic';
   global.prefixes.push(makePobMod(global, 'GlobalFireSpellGemsLevel1_', () => 0));
@@ -108,7 +109,11 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   assert.deepEqual(gemLevelInfo(s), {base:20, bonus:1, level:21, cap:40});
   assert.equal(effectiveGemLevel(s, 'frost'), 1);
   assert.equal(effectiveGemLevel(s, 'faster-casting'), 20);
-  near(getStats(s).skillMultiplier / baseline.skillMultiplier, 2658 / 2354);
+  // Fireball's native PoB hit rows carry the level scaling into typed
+  // damage, so skillMultiplier stays 1; the trained-damage multiplier
+  // still tracks the PoB power table ratio for the +1 level.
+  near(gemDamageMultiplier(s) / baselineMultiplier, 2658 / 2354);
+  assert.ok(getStats(s).typedDamage > baseline.typedDamage);
 
   const local = itemFor(s, 'Driftwood Wand');
   applyPobUnique(local, POB_UNIQUES.find(entry => entry.english === 'Lifesprig'));
@@ -121,7 +126,8 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   equip(s, local);
   const stats = getStats(s);
   assert.deepEqual(stats, preview.after);
-  near(stats.skillMultiplier / baseline.skillMultiplier, 2999 / 2354);
+  near(gemDamageMultiplier(s) / baselineMultiplier, 2999 / 2354);
+  assert.ok(stats.typedDamage > baseline.typedDamage);
   assert.equal(effectiveGemLevel(s), 22);
   assert.equal(effectiveGemLevel(s, 'faster-casting'), 21);
   assert.equal(supportBonuses(s).castSpeed, 1.4);

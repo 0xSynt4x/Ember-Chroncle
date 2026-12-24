@@ -4,6 +4,7 @@ import {ITEM_BASES,ITEM_BASE_SOURCE,applyBase,rollImplicits,validateBase} from '
 import {createGame,generateItem,getStats,perform,advanceGame,claimOffline,serializeGame,deserializeGame,random} from '../src/core/engine.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {gearStats} from '../src/items/equipment-stats.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const def=name=>ITEM_BASES.find(b=>b.english===name);
 const finite=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -42,14 +43,17 @@ test('jewellery bases grant their own attributes and identical effects in either
 
 test('weapon and defence bases affect real speed, damage, block and recharging shield',()=>{
   const s=createGame('scion',7);s.level=40;equipGemAttributes(s,4);
-  s.equipment.weapon=item(s,'Driftwood Wand');perform(s,'skill',{skillId:'fireball'});
+  // Generated weapons have no sockets; without them skill switching fails.
+  const socketed=name=>{const i=item(s,name);i.sockets=createSocketLayout(['白','白'],[[0,1]]);return i;};
+  s.equipment.weapon=socketed('Driftwood Wand');assert.ok(perform(s,'skill',{skillId:'fireball'}).ok);
   const before=getStats(s),moon=item(s,'Moonstone Ring','ring1');s.inventory.push(moon);perform(s,'equip',{id:moon.id});
   assert.ok(getStats(s).interval<before.interval);assert.ok(getStats(s).dps>before.dps);
   s.equipment.body=item(s,'Simple Robe');s.running=true;s.enemy={name:'不攻击的目标',hp:1e8,maxHp:1e8,damage:0,interval:10,isBoss:false};
   s.attackTimer=-10;advanceGame(s,1);assert.ok(s.barrier>0);assert.ok(getStats(s).barrierMax>0);
   s.equipment.offhand=item(s,'Splintered Tower Shield');assert.equal(getStats(s).block,.24);
-  s.equipment.weapon=item(s,'Gnarled Branch');perform(s,'skill',{skillId:'fireball'});assert.equal(getStats(s).spellBlock,.2);
-  const low=item(s,'Driftwood Wand'),fire=item(s,"Goat's Horn");s.equipment.weapon=low;const lowStats=getStats(s);s.equipment.weapon=fire;
+  s.equipment.weapon=socketed('Gnarled Branch');assert.ok(perform(s,'skill',{skillId:'fireball'}).ok);assert.equal(getStats(s).spellBlock,.2);
+  const low=socketed('Driftwood Wand'),fire=socketed("Goat's Horn");s.equipment.weapon=low;const lowStats=getStats(s);s.equipment.weapon=fire;
+  assert.ok(perform(s,'skill',{skillId:'fireball'}).ok);
   assert.equal(getStats(s).gemLayout.mainActive,true);
   assert.ok(getStats(s).fireMin>0);assert.ok(getStats(s).damage>0);assert.notDeepEqual(getStats(s),lowStats);
 });

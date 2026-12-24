@@ -117,6 +117,11 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   if (USER_DEFERRED_EFFECTS.has(effectId)) {
     return result('user-deferred', 'user-deferred', USER_DEFERRED_EFFECTS.get(effectId));
   }
+  // Bodyswap of Sacrifice is an already-built transfigured gem whose idle
+  // adaptation sacrifices a minion instead of moving the player, so it
+  // stays usable like other built transfigured gems and is only deferred
+  // out of the completion denominator, despite its Movement skill type.
+  if (effectId === 'BodyswapAltX') return result('in-scope', 'deferred', 'transfigured-deferred');
   // Movement skills are discarded as a class (2026-12-25 decision),
   // including their transfigured and Vaal variants.
   if (isMovement || DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'movement-discarded');

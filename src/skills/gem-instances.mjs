@@ -26,6 +26,10 @@ for (const definition of SKILLS) {
   definitionsById.set(definition.id, {
     ...baseline,
     ...definition,
+    // The custom cyclone stays available even though the same-id PoB Cyclone
+    // is a discarded movement gem. Other SKILLS entries are PoB gems
+    // themselves (e.g. Blink/Mirror Arrow), so their scope status stands.
+    ...(definition.id === 'cyclone' ? {phaseStatus: undefined} : {}),
     category: baseline?.definitionCategory ?? 'active',
     roles: baseline?.roles ?? ['active'],
     attributeColors: baseline?.attributeColors ?? [],

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {advanceGame,createGame,generateItem,getStats,perform} from '../src/core/engine.mjs';
 import {tickUtility,utilityHit} from '../src/combat/combat-utility.mjs';
 import {createCharges,rollChargeEvent} from '../src/combat/charges.mjs';
@@ -10,6 +11,8 @@ import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {shortestTalentRoute} from '../src/core/talent-tree.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {prepareSupportSockets} from './support-fixtures.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const POB_ID=39657;
 const NODE=TREE_NODES.find(node=>node.pobId===POB_ID);
@@ -37,11 +40,11 @@ function encounter({classId='templar',skillId='heavy',weaponType='sceptre',suppo
     state.inventory.push(weapon);
     act(state,'equip',{id:weapon.id,slot:'weapon'});
   }
+  // The swapped-in weapon has no sockets yet; prepare the linked group
+  // first so the skill/support actions have somewhere to socket into.
+  prepareSupportSockets(state,Math.max(1,supports.length));
   act(state,'skill',{skillId});
-  if(supports.length) {
-    prepareSupportSockets(state,supports.length);
-    for(const id of supports)act(state,'support',{id});
-  }
+  for(const id of supports)act(state,'support',{id});
   const stats=getStats(state);
   state.playerHp=stats.maxHp;
   state.mana=stats.manaCap;
@@ -61,12 +64,16 @@ function attack(state,seed,targetHp) {
   state.enemy.stun=0;
   delete state.recent.stunEnemy;
   state.seed=seed;
-  state.attackTimer=stats.interval;
+  const active=equippedGemGroups(state).flatMap(group=>group.active)[0];
+  gemRuntimeFor(state,active.instance.id).actionTimer=stats.interval;
   state.mana=stats.manaCap;
-  advanceGame(state,.25);
+  const before=state.lastHit;
+  for(let i=0;i<12&&state.lastHit===before;i++)advanceGame(state,.25);
 }
 
-test('PoB 3.29 Pain Forger maps the exact melee stun line and keeps its weapon-restricted lines',async()=>{
+const pobTreeSource=new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua',import.meta.url);
+test('PoB 3.29 Pain Forger maps the exact melee stun line and keeps its weapon-restricted lines',
+  {skip:!existsSync(pobTreeSource)&&'local PathOfBuilding-dev source not present'},async()=>{
   const source=await readFile(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua',import.meta.url),'utf8');
   const sourceLine='10% chance to gain a Power Charge when you Stun with Melee Damage';
   const pob=POB_NODES.find(node=>node.pobId===POB_ID);
@@ -111,9 +118,16 @@ test('ranged attack stuns and minion freeze do not qualify as melee damage stuns
   const ranged=encounter({classId:'ranger',skillId:'split',weaponType:'bow'});
   const rangedStats=getStats(ranged);
   assert.equal(rangedStats.powerChargeOnMeleeStun,.1);
-  attack(ranged,1,rangedStats.typedDamage*4);
-  assert.equal(ranged.recent.stunEnemy,ranged.elapsed,'control the case with a real ranged stun');
-  assert.equal(ranged.charges.stats.generated,0);
+  // Segment projectile damage is well under the panel typed damage, so use
+  // a lighter target and search seeds for a real ranged stun control case.
+  let stunned=null;
+  for(let seed=1;seed<=200&&!stunned;seed++){
+    const trial=structuredClone(ranged);
+    attack(trial,seed,rangedStats.typedDamage);
+    if(trial.recent.stunEnemy===trial.elapsed)stunned=trial;
+  }
+  assert.ok(stunned,'control the case with a real ranged stun');
+  assert.equal(stunned.charges.stats.generated,0);
 
   const minion=encounter({skillId:'summon-zombie',supports:['added-cold']});
   minion.seed=1;

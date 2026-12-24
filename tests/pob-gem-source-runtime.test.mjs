@@ -25,7 +25,8 @@ function reducerTarget() {
 }
 
 test('all in-scope PoB supports expose source rows and a registered runtime consumer', () => {
-  assert.equal(inScopeSupports.length, 225);
+  // 225 minus the two deferred Vaal supports and link-deferred Frigid Bond.
+  assert.equal(inScopeSupports.length, 222);
   for (const row of inScopeSupports) {
     const projectId = row.projectSupportId ?? row.id;
     const source = GEM_LEVEL_DATA[row.id];
@@ -73,7 +74,8 @@ test('all in-scope source-backed active skills and mixed-role shells resolve thr
       assert.ok(damage, row.id + ' native damage consumer');
     }
   }
-  assert.equal(sourceBackedCount, 472);
+  // Movement/discarded and other deferred actives left the in-scope set.
+  assert.equal(sourceBackedCount, 424);
 });
 
 test('all in-scope PoB supports reach the source-backed qualification and reducer paths', () => {

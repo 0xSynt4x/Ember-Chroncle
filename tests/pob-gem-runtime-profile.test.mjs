@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {
   DAMAGE_BASE,
@@ -58,7 +59,11 @@ function sourceWeaponTypes(block) {
 
 test('runtime profiles expose every current in-scope active and persistent source identity', () => {
   const eligible = currentRuntimeDefinitions();
-  assert.equal(eligible.length, 574);
+  // 578 catalog rows minus 55 phase-deferred (33 movement-discarded,
+  // 6 link, 4 pact, Portal and 11 user-deferred mechanics) minus 4
+  // user-deferred banners/Temporal Rift leaves 519 phase in-scope
+  // active/persistent gems (built transfigured gems stay usable).
+  assert.equal(eligible.length, 519);
   assert.equal(POB_GEM_RUNTIME_PROFILE_IDS.length, eligible.length);
   assert.deepEqual(POB_GEM_RUNTIME_PROFILE_IDS, eligible.map(gem => gem.id));
 
@@ -134,7 +139,13 @@ test('profiles keep the complete per-level sequence, requirements, and exact sou
   }
 });
 
-test('weapon restrictions match the read-only PathOfBuilding-dev effect declarations', async () => {
+test('weapon restrictions match the read-only PathOfBuilding-dev effect declarations', async t => {
+  // The locked PoB source snapshot is local-only (not in the repo).
+  if (currentRuntimeDefinitions()
+    .some(definition => !existsSync(new URL(GEM_LEVEL_DATA[definition.id].source, sourceRoot)))) {
+    t.skip('local PoB source snapshot not present');
+    return;
+  }
   for (const definition of currentRuntimeDefinitions()) {
     const profile = pobGemRuntimeProfile(definition.id);
     const block = await sourceBlock(GEM_LEVEL_DATA[definition.id].source, definition.effectId);

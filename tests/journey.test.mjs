@@ -5,6 +5,8 @@ import {createGame,perform,advanceGame,advanceLevel,tacticState,claimOffline,ser
 import {currentArea,experienceRewards,generateMap,unlockMaps,storeMap} from '../src/core/systems.mjs';
 import {prepareSupportSockets} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 const reload=s=>deserializeGame(serializeGame(s));
 const act=(s,action,route)=>assert.equal(perform(s,'expedition',{action,route}).ok,true);
 function veteran(){
@@ -40,12 +42,21 @@ test('a third swing is a heavy attack: timed ward opens a three-second riposte, 
 });
 test('responding to the visible heavy warning still parries if an intervening hit delays impact',()=>{
   const s=createGame('ranger',8);s.zoneKills[0]=9;s.running=true;advanceGame(s,.25);
-  s.enemy.swings=2;s.enemyTimer=s.enemy.interval-1;s.attackTimer=getStats(s).interval-.25;
+  // A lighter boss so the intervening hit can actually stun it, and the
+  // socketed gem's own clock primed so that hit lands inside the warning.
+  s.enemy.hp=s.enemy.maxHp=150;
+  s.enemy.swings=2;s.enemyTimer=s.enemy.interval-1;
+  const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
+  gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval-.25;
   const t=tacticState(s);assert.ok(t.heavy&&t.danger);assert.equal(t.impactIn,1);assert.ok(perform(s,'ward').ok);
   advanceGame(s,.25);assert.ok(s.enemy.stun>0);
-  advanceGame(s,.75);assert.equal(tacticState(s).exposed,0);assert.equal(tacticState(s).impactIn,.5);
-  const copy=reload(s);advanceGame(copy,.5);
-  assert.equal(tacticState(copy).exposed,3);assert.equal(copy.enemy.parry,false);
+  s.enemy.hp=s.enemy.maxHp; // keep the same boss alive for the delayed swing
+  advanceGame(s,.75);assert.equal(tacticState(s).exposed,0);
+  assert.equal(tacticState(s).impactIn,1,'stuns delayed the swing past its warned impact');
+  const copy=reload(s);
+  for(let i=0;i<12&&!tacticState(copy).exposed;i++){copy.enemy.hp=copy.enemy.maxHp;advanceGame(copy,.25);}
+  assert.ok(tacticState(copy).exposed>0,'the delayed heavy swing still parries');
+  assert.equal(copy.enemy.parry,false);
 });
 test('intro map locks its level; subsequent drops cannot displace the last T1 during the transition',()=>{
   const s=createGame();s.level=35;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);const map=s.maps[0];
@@ -108,9 +119,11 @@ test('journey history survives reload, ignores malformed annotations, and stays 
   const unarmed=reload(resumed);assert.equal(unarmed.running,false);assert.equal(claimOffline(unarmed,900).seconds,0);
 });
 test('valid caustic ground and intrinsic repeats are represented by real saves and damage forecasts',()=>{
-  const s=createGame('ranger',94);s.level=100;equipGemAttributes(s);s.skillId='poison';s.highestZone=s.zoneId=10;s.running=true;s.playerHp=getStats(s).maxHp;
+  const s=createGame('ranger',94);s.level=100;equipGemAttributes(s);s.highestZone=s.zoneId=10;
+  assert.ok(perform(s,'skill',{skillId:'poison'}).ok);s.running=true;s.playerHp=getStats(s).maxHp;
   advanceGame(s,2);assert.ok(reload(s).enemy.ailments.some(a=>a.kind==='caustic'));
-  s.skillId='tornado';const stats=getStats(s),skill=SKILLS.find(k=>k.id===s.skillId);
+  assert.ok(perform(s,'skill',{skillId:'tornado'}).ok);
+  const stats=getStats(s),skill=SKILLS.find(k=>k.id===s.skillId);
   assert.equal(stats.gemLayout.mainActive,true);
   assert.ok(Math.abs(stats.dps-2*stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
 });

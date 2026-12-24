@@ -538,8 +538,11 @@ test('attack leech uses actual life lost and the physical share after boss mitig
       const total = dealt * (.004 + physicalRate * share);
       assert.equal(state.leech[pool].length, 1);
       const [instance] = state.leech[pool];
-      near(instance.remaining, total);
-      near(instance.rate, total / 3);
+      // stats.damageParts are rounded to 3 decimals for display while the
+      // engine leeches from the unrounded parts, so the hand-computed total
+      // is only accurate to about 1e-7 here.
+      assert.ok(Math.abs(instance.remaining - total) < 1e-6, `${instance.remaining} != ${total}`);
+      assert.ok(Math.abs(instance.rate - total / 3) < 1e-6, `${instance.rate} != ${total / 3}`);
       assert.equal(instance.time, 3);
     }
     assert.deepEqual(reload(state).leech, state.leech);
@@ -549,8 +552,15 @@ test('attack leech uses actual life lost and the physical share after boss mitig
 test('passive leech recovers over twelve ticks, survives a mid-effect save and matches offline combat', () => {
   const s = build('ranger', ...leechNodes);
   const dealt = hit(s), stats = getStats(s);
+  assert.ok(dealt > 0);
   const hp = s.playerHp, mana = s.mana;
-  const lifeGain = dealt * .008, manaGain = dealt * .009;
+  // Split Arrow lands several segments in one action and each segment
+  // creates its own leech instance, so the recoverable total is the sum of
+  // the instances rather than the last segment's damage times the rate.
+  const lifeGain = s.leech.life.reduce((total, instance) => total + instance.remaining, 0);
+  const manaGain = s.leech.mana.reduce((total, instance) => total + instance.remaining, 0);
+  assert.ok(s.leech.life.length > 1 && lifeGain > dealt * .008);
+  near(manaGain / lifeGain, .009 / .008);
   let live = s;
   for (let frame = 1; frame <= 12; frame++) {
     // Keep the next hit out of the single-instance measurement.

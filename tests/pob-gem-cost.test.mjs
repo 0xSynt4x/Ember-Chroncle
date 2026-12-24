@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {MINION_GEM_DATA} from '../src/data/minion-gem-data.mjs';
 import {gemManaCost,gemSupportManaMultiplier} from '../src/skills/gem-levels.mjs';
@@ -84,7 +84,7 @@ function equipPraxis(state) {
   assert.ok(perform(state,'equip',{id:ring.id,slot:'ring1'}).ok);
 }
 
-test('所有主技能与已映射链接宝石逐级消耗来自指定 PoB 源文件',()=>{
+test('所有主技能与已映射链接宝石逐级消耗来自指定 PoB 源文件',(t)=>{
   const mappedSupports=SUPPORTS.filter(gem=>GEM_LEVEL_DATA[gem.id]);
   const runtimeMinions=MINION_GEM_DATA.map(gem=>({...gem,id:gem.id==='summon-skeletons'?'summon':gem.id}));
   const expectedLevelIds=new Set([
@@ -106,6 +106,9 @@ test('所有主技能与已映射链接宝石逐级消耗来自指定 PoB 源文
     assert.equal(table.manaReservationPercents.length,gem.pob.levelRows.length,`${gem.id} mana reservation rows`);
     assert.equal(table.lifeReservationPercents.length,gem.pob.levelRows.length,`${gem.id} life reservation rows`);
     if(runtimeId!=='summon'&&!gem.pob.skillTypes.includes('Attack'))assert.equal(table.power,undefined,`${gem.id} cannot fall back to spell damage endpoints`);
+  }
+  if(!existsSync(new URL('../PathOfBuilding-dev/src/Data',import.meta.url))){
+    return t.skip('local PathOfBuilding-dev source snapshot not present');
   }
   for (const id of expectedLevelIds) {
     const data=GEM_LEVEL_DATA[id];

@@ -30,10 +30,15 @@ test('removing a support source stops its derived trigger and save reload recomp
   assert.deepEqual(s.triggers.active,[]);
   assert.equal(getStats(s).mechanicAccess.triggers.crit,false);
   assert.deepEqual(deserializeGame(serializeGame(s)).triggers.active,[]);
-  const attached=createGame('witch',616);grantMechanicGem(attached,'trigger','crit');
+  const attached=createGame('witch',616);const attachedGem=grantMechanicGem(attached,'trigger','crit');
   attached.triggers.active=[];
   assert.deepEqual(deserializeGame(serializeGame(attached)).triggers.active,['crit']);
+  // The socketed gem is the source now; clearing the legacy supports list
+  // alone must not detach it, but removing the gem must.
   attached.supports=[];attached.triggers.active=['crit'];
+  assert.deepEqual(deserializeGame(serializeGame(attached)).triggers.active,['crit']);
+  assert.ok(perform(attached,'support',{id:attachedGem}).ok);
+  attached.triggers.active=['crit'];
   assert.deepEqual(deserializeGame(serializeGame(attached)).triggers.active,[]);
 });
 

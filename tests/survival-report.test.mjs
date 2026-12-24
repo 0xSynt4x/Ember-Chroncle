@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {TREE_NODES, ZONES} from '../src/core/data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame, survivalReport} from '../src/core/engine.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 function start(effect) {
   const s=createGame('witch',507);
@@ -72,7 +74,11 @@ test('fatal boss swing retains its source, damage and mana split after recovery 
 test('siphon counts only credited recovery, not pending leech, regeneration or overflow',()=>{
   const s=start('siphon'),r=getStats(s);s.running=true;s.playerHp=12;s.mana=12;
   advanceGame(s,.25);
-  s.attackTimer=r.interval;advanceGame(s,.25);
+  // Automatic casts are driven by the gem instance timer, not attackTimer.
+  const main=equippedGemGroups(s).flatMap(group=>group.active).find(member=>member.instance);
+  assert.ok(main,'an equipped active gem is required');
+  gemRuntimeFor(s,main.instance.id).actionTimer=r.interval;
+  advanceGame(s,.25);
   assert.ok(s.leech.life.length&&s.leech.mana.length);
   const instant=survivalReport(s);
   assert.ok(instant.lifeLeech>0,'Vaal Pact immediately credits life recovery from the hit');

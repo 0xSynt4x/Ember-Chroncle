@@ -74,8 +74,13 @@ function hit(state){
   return state.lastHit.amount;
 }
 
-test('能盾偷取原文按 PoB flags 区分通用、法术与元素来源，条件原文保持完整匹配',()=>{
-  const cache=readFileSync(new URL('../PathOfBuilding-dev/src/Data/ModCache.lua',import.meta.url),'utf8');
+test('能盾偷取原文按 PoB flags 区分通用、法术与元素来源，条件原文保持完整匹配',(t)=>{
+  let cache;
+  try{cache=readFileSync(new URL('../PathOfBuilding-dev/src/Data/ModCache.lua',import.meta.url),'utf8');}
+  catch(error){
+    if(error.code==='ENOENT'){t.skip('local PoB source snapshot not present');return;}
+    throw error;
+  }
   for(const [text,stat,flags,name] of [
     ['0.75% of Damage Leeched as Energy Shield','energyShieldLeech',0,'DamageEnergyShieldLeech'],
     ['0.3% of Spell Damage Leeched as Energy Shield','spellEnergyShieldLeech',2,'DamageEnergyShieldLeech'],
@@ -134,6 +139,9 @@ test('源装备表只开放三条元素能盾偷取后缀，零权重前缀保�
   }
 });
 
+// Frost Pulse lands five projectile segments and Arc chains eight times;
+// every segment hit creates its own leech instance.
+const segmentCounts={heavy:1,fireball:1,frost:5,lightning:8};
 for(const [type,,id,,spell] of elementalSources){
   for(const skillId of ['heavy',spell]){
     test(`${type} 能盾偷取装备按 ${skillId} 的实际减伤后元素份额建立实例`,()=>{
@@ -143,16 +151,21 @@ for(const [type,,id,,spell] of elementalSources){
       near(stats[type+'EnergyShieldLeech'],.004);
       assert.equal(stats.energyShieldLeech,0);
       assert.equal(stats.spellEnergyShieldLeech,0);
-      outgoing(state,state.enemy,100,stats.damageParts,undefined,stats,breakdown);
+      const damage=hit(state);
+      // The panel damageParts include unscaled weapon physical damage;
+      // the share must come from the parts the hit actually dealt.
+      outgoing(state,state.enemy,100,state.lastHit.activeDamageParts,undefined,stats,breakdown);
       const rawShare=stats.damageParts[type]/Object.values(stats.damageParts).reduce((sum,value)=>sum+value,0);
       assert.ok(breakdown[type+'Share']>0);
       if(skillId==='heavy')assert.notEqual(breakdown[type+'Share'],rawShare);
-      const damage=hit(state);
-      assert.equal(state.leech.energyShield.length,1,id);
+      assert.equal(state.lastHit.segment,segmentCounts[skillId]);
+      assert.equal(state.leech.energyShield.length,segmentCounts[skillId],id);
       const amount=Math.min(damage*breakdown[type+'Share']*.004,stats.energyShield*.1);
-      near(state.leech.energyShield[0].remaining,amount);
-      near(state.leech.energyShield[0].rate,stats.energyShield*.02);
-      near(state.leech.energyShield[0].time,amount/(stats.energyShield*.02));
+      for(const instance of state.leech.energyShield){
+        near(instance.remaining,amount);
+        near(instance.rate,stats.energyShield*.02);
+        near(instance.time,amount/(stats.energyShield*.02));
+      }
       assert.deepEqual(reload(state).leech,state.leech);
     });
   }
@@ -172,7 +185,8 @@ test('元素能盾偷取只取对应伤害与实际目标损失，召唤和持�
   assert.equal(summonStats.fireEnergyShieldLeech,0);
   drainHit(summon,summonStats,1e7,0,{fireShare:1});
   assert.deepEqual(summon.leech.energyShield,[]);
-  const burning=build('fire','void');
+  // Scorching Ray (void) deals no hit at all; use Fireball's hit + ignite.
+  const burning=build('fire','fireball');
   hit(burning);
   assert.equal(burning.leech.energyShield.length,1);
   burning.leech.energyShield=[];

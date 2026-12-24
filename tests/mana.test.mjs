@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {advanceGame,createGame,getStats,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
 import {CLASSES} from '../src/core/data.mjs';
 import {linkSupports} from './support-fixtures.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 test('every starter class can recover from empty mana and keep auto-combat running',()=>{
   for(const {id} of CLASSES){
@@ -39,8 +41,17 @@ test('mana passives affect costs, hit recovery and natural regeneration',()=>{
     assert.ok((after[key]-before[key])*direction>0,node);
     if(id==='ranger'){
       assert.equal(after.manaPerHit-before.manaPerHit,3);
-      s.running=true;advanceGame(s,.25);s.mana=10;s.attackTimer=after.interval;advanceGame(s,.25);
-      assert.ok(s.lastHit);assert.ok(Math.abs(s.mana-(10+after.manaRegen/4-after.manaCost+after.manaPerHit))<1e-8);
+      s.running=true;advanceGame(s,.25);s.mana=10;
+      // The cast clock lives on the gem runtime, not the legacy attackTimer.
+      const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
+      gemRuntimeFor(s,active.instance.id).actionTimer=after.interval;
+      advanceGame(s,.25);
+      assert.ok(s.lastHit);
+      // Split Arrow settles several projectile segments in one cast and
+      // mana gained on hit applies to each segment that hits.
+      const hits=s.lastHit.segment;
+      assert.ok(hits>1);
+      assert.ok(Math.abs(s.mana-(10+after.manaRegen/4-after.manaCost+after.manaPerHit*hits))<1e-8);
     }
   }
   const caster=createGame('witch',8);

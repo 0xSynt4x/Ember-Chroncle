@@ -171,8 +171,8 @@ test('all main skills and supports have working requirements and valid fallback 
   for(const g of SUPPORTS){
     if(!isGemAvailable(g.id))continue;
     if(!gemDefinition(g.id)?.roles?.includes('support'))continue;
-    const skill=SKILLS.find(k=>canSupport(g,k));
-    if(!skill){assert.ok(SKILLS.every(k=>!canSupport(g,k)));continue;}
+    const skill=SKILLS.find(k=>isGemAvailable(k.id)&&canSupport(g,k));
+    if(!skill){assert.ok(SKILLS.every(k=>!isGemAvailable(k.id)||!canSupport(g,k)));continue;}
     const s=build('scion',skill.id);const [support]=setSupports(s,[g.id]);const b=supportBonuses(s);assert.ok(Object.entries(b).filter(([,value])=>typeof value==='number').every(([,value])=>Number.isFinite(value)));assert.ok(Number.isFinite(b.damage)&&Number.isFinite(b.speed)&&Number.isFinite(b.repeat));
     const linked=equippedGemGroups(s).flatMap(group=>group.supports).find(member=>member.instance?.id===support.id);
     assert.ok(linked,`${g.id} instance ${support.id} remains in an equipped socket group`);
@@ -276,7 +276,8 @@ test('iron skin converts evasion and ghost dance removes armour',()=>{
 });
 test('steady blows prevent every source of critical strikes and double the third attack',()=>{
   const s=build('scion','cleave',['steadyBlows','fatefulStrike']);assert.equal(getStats(s).critChance,0);
-  const damage=[];for(let i=0;i<6;i++){actOnce(s);damage.push(s.lastHit.amount);assert.equal(s.lastHit.crit,false);}assert.ok(damage[2]>damage[0]*1.7);
+  // Same seed per swing so the wide packet roll cannot mask the doubling.
+  const damage=[];for(let i=0;i<6;i++){s.seed=12345;actOnce(s);damage.push(s.lastHit.amount);assert.equal(s.lastHit.crit,false);}assert.ok(damage[2]>damage[0]*1.7);
 });
 test('crimson dance and toxic growth change real ailment stack limits',()=>{
   const s=build('scion','heavy',['crimsonDance']),plain=build('scion','heavy');
@@ -308,7 +309,9 @@ test('ambush and last stand change damage based on encounter progress and low li
 });
 test('hunter focus banks non-crits and is consumed by a crit',()=>{
   const s=build('scion','split',['focus']);s.allocated.push(TREE_NODES.find(n=>n.effect==='fatefulStrike').id);
-  for(let i=0;i<4;i++)actOnce(s);assert.ok(s.focusStacks>0);actOnce(s);assert.equal(s.lastHit.crit,true);assert.equal(s.focusStacks,0);
+  // Same seed per swing: no random crit may consume the banked focus early;
+  // the fifth action crits through Fateful Strike and consumes it.
+  for(let i=0;i<4;i++){s.seed=999;actOnce(s);}assert.ok(s.focusStacks>0);s.seed=999;actOnce(s);assert.equal(s.lastHit.crit,true);assert.equal(s.focusStacks,0);
 });
 test('shield oath heals every fourth action only while holding a shield',()=>{
   const s=build('scion','heavy',['shieldOath']);s.equipment.offhand=generateItem(s,1,'normal','offhand');s.equipment.offhand.baseName='橡木圆盾';s.playerHp=100;const before=s.playerHp;for(let i=0;i<4;i++)actOnce(s);assert.ok(s.playerHp>before+getStats(s).maxHp*.07);

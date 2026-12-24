@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SLOTS} from '../src/core/data.mjs';
 import {createGame,generateItem,getStats,perform,lootReplacementTarget,bulkSalvagePlan,salvageValue,claimOffline,advanceGame,deserializeGame,serializeGame} from '../src/core/engine.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 test('overflow replacement selects only weaker, unprotected generated items in the same slot',()=>{
   const s=createGame('ranger',101),slot='helmet';
@@ -55,7 +58,14 @@ test('bulk preview filters protected, crafted, unique and equipped items; confir
 test('offline loot report counts final retained drop IDs and matches online state exactly',()=>{
   const offline=createGame('duelist',109);offline.level=100;
   for(const {id} of SLOTS)offline.equipment[id]=generateItem(offline,100,'rare',id,id==='weapon'?'sword':undefined);
-  offline.skillId='cyclone';offline.supports=['haste'];offline.playerHp=getStats(offline).maxHp;offline.autoFlask=false;offline.running=true;
+  // Cyclone is a discarded movement gem (2026-12-25 scope) and the legacy
+  // skillId field no longer drives combat; socket Cleave for real.
+  equipGemAttributes(offline);
+  offline.equipment.weapon.sockets=socketLayoutWithMainLink(['白']);
+  offline.skillId='cleave';
+  const cleave=createGemInstance(offline,'cleave',{level:20});
+  assert.ok(perform(offline,'gem-socket',{slot:'weapon',index:0,id:cleave.id}).ok);
+  offline.playerHp=getStats(offline).maxHp;offline.autoFlask=false;offline.running=true;
   for(let n=0;n<80;n++){
     const slot=SLOTS[n%SLOTS.length].id,item=generateItem(offline,1,'normal',slot);item.drop=true;item.protected=true;offline.inventory.push(item);
   }

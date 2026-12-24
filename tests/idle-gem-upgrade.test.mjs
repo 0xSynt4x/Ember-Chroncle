@@ -6,6 +6,14 @@ import {gemRequirementReason} from '../src/skills/gem-levels.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 
+function setViperProgress(s,level,xp=0){
+  const instance=Object.values(s.gemInstances).find(gem=>gem.definitionId==='viper');
+  assert.ok(instance,'viper gem instance is required');
+  instance.level=level;
+  instance.xp=xp;
+  s.gems.viper={level,xp};
+}
+
 function dexterityRing(s){
   const base=ITEM_BASES.find(item=>item.english==='Iron Ring');
   const item=generateItem(s,11,'normal','ring1');
@@ -18,10 +26,16 @@ function dexterityRing(s){
   return item;
 }
 
-test('fresh shadow idle combat holds the attribute-gated gem upgrade and keeps killing',()=>{
+test('shadow idle combat holds the attribute-gated gem upgrade and keeps killing',()=>{
   const s=createGame('shadow',42);
+  // Preset to just below the dexterity-gated level: a fresh character no
+  // longer earns enough gem XP in the starting zone to reach the gate by
+  // idling (experience multiplier decays as it outlevels the zone), so the
+  // old four-hour grind asserted pacing numbers instead of the hold itself.
+  s.level=16;
+  setViperProgress(s,4,gemXpForLevel(4)-10);
   assert.ok(perform(s,'toggle').ok);
-  advanceGame(s,4*60*60);
+  advanceGame(s,300);
 
   const heldGem=s.gems.viper;
   const stats=getStats(s);
@@ -29,13 +43,13 @@ test('fresh shadow idle combat holds the attribute-gated gem upgrade and keeps k
   assert.equal(heldGem.xp,gemXpForLevel(heldGem.level)-1);
   assert.equal(gemRequirementReason(s,'viper',stats,heldGem.level+1),'敏捷 31，当前 23');
   assert.ok(stats.gemLayout.mainActive);
-  assert.ok(s.kills>6305,`expected kills to continue past 6305, got ${s.kills}`);
+  assert.ok(s.kills>20,`expected idle kills to continue, got ${s.kills}`);
 });
 
 test('equipping attribute gear allows a held gem to level and stay active',()=>{
   const s=createGame('shadow',43);
   s.level=16;
-  s.gems.viper={level:4,xp:gemXpForLevel(4)-1};
+  setViperProgress(s,4,gemXpForLevel(4)-1);
   grantGemXp(s,1,getStats(s));
   assert.equal(s.gems.viper.level,4);
   assert.equal(s.gems.viper.xp,gemXpForLevel(4)-1);
@@ -50,7 +64,7 @@ test('equipping attribute gear allows a held gem to level and stay active',()=>{
 test('manual attribute gear removal still pauses an over-requirement gem online and offline',()=>{
   const online=createGame('shadow',44);
   online.level=16;
-  online.gems.viper.level=5;
+  setViperProgress(online,5);
   const ring=dexterityRing(online);
   assert.ok(perform(online,'equip',{id:ring.id,slot:'ring1'}).ok);
   const slotIds=[ring.id];
@@ -66,7 +80,7 @@ test('manual attribute gear removal still pauses an over-requirement gem online 
   assert.equal(getStats(online).gemLayout.mainReason,'敏捷 31，当前 23');
   advanceGame(online,60);
   claimOffline(offline,60);
-  for(const key of ['level','xp','kills','seed','playerHp','enemy','gems'])
+  for(const key of ['level','xp','kills','seed','playerHp','enemy','gems','gemInstances'])
     assert.deepEqual(offline[key],online[key],key);
   assert.deepEqual(getStats(offline).gemLayout.mainActive,getStats(online).gemLayout.mainActive);
 });

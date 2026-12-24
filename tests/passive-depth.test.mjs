@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TREE_NODES,CLASS_START_NODES} from '../src/core/talent-tree.mjs';
-import {createGame,perform,getStats,serializeGame,deserializeGame,flaskFraction} from '../src/core/engine.mjs';
+import {createGame,perform,getStats,serializeGame,deserializeGame,flaskFraction,generateItem} from '../src/core/engine.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 test('主树各区域的天赋可按源编号区分，数值和条件属性均可解析',()=>{
   const passives=TREE_NODES.filter(n=>n.kind!=='start'&&!n.isJewelSocket);
@@ -28,10 +31,34 @@ test('every passive can be reached, evaluated and saved',()=>{
   }
 });
 test('specialized damage only benefits compatible skills and flasks heal more',()=>{
-  for(const [node,match,other] of [['pob-60554','summon','fireball'],['pob-39773','split','cleave'],['pob-55913','cleave','split'],['pob-1201','split','fireball'],['pob-885','fireball','frost']]){
-    const s=createGame('witch',91);s.level=80;
-    const compare=skillId=>getStats({...s,skillId,allocated:[...s.allocated,node]}).typedDamage-getStats({...s,skillId}).typedDamage;
+  // typedDamage follows the socketed main gem, so socket each skill for
+  // real instead of overriding the legacy skillId field.
+  const weaponType={split:'bow',cleave:'axe',fireball:'wand',frost:'wand',summon:'wand'};
+  const withSkill=skillId=>{
+    const state=createGame('scion',91);state.level=80;equipGemAttributes(state);
+    const weapon=generateItem(state,1,'normal','weapon',weaponType[skillId]);
+    weapon.sockets=socketLayoutWithMainLink(['白']);state.inventory.push(weapon);
+    const equipped=perform(state,'equip',{id:weapon.id,slot:'weapon'});assert.ok(equipped.ok,skillId+' '+equipped.message);
+    const instance=createGemInstance(state,skillId,{level:20});
+    const socketed=perform(state,'gem-socket',{slot:'weapon',index:0,id:instance.id});assert.ok(socketed.ok,skillId+' '+socketed.message);
+    return state;
+  };
+  for(const [node,match,other] of [['pob-39773','split','cleave'],['pob-55913','cleave','split'],['pob-1201','split','fireball'],['pob-885','fireball','frost']]){
+    const compare=skillId=>{
+      const state=withSkill(skillId);
+      return getStats({...state,allocated:[...state.allocated,node]}).typedDamage-getStats(state).typedDamage;
+    };
     assert.ok(compare(match)>0,node);assert.equal(compare(other),0,node);
+  }
+  // Minion Damage feeds the minion channel: summon damage rises, but it
+  // must not inflate a non-minion skill's typed damage.
+  for(const skillId of ['summon','fireball']){
+    const state=withSkill(skillId);
+    const plain=getStats(state);
+    const boosted=getStats({...state,allocated:[...state.allocated,'pob-60554']});
+    assert.ok(Math.abs(boosted.minionPct-plain.minionPct-.15)<1e-9,skillId);
+    if(skillId==='summon')assert.ok(boosted.typedDamage>plain.typedDamage,skillId);
+    else assert.equal(boosted.typedDamage,plain.typedDamage,skillId);
   }
   const s=createGame('scion',91);s.level=40;
   const baseline=flaskFraction(s);assert.ok(perform(s,'allocate-path',{nodeId:'pob-18402'}).ok);

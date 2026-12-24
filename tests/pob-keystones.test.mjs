@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {grantMechanicGem} from './mechanic-sources.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 
@@ -31,7 +33,11 @@ function refund(s, id) {
 
 function strike(s, seed = 10000) {
   s.seed = seed;
-  s.attackTimer = getStats(s).interval;
+  // Action timing lives on each gem's runtime now; s.attackTimer only
+  // mirrors the primary gem, so prime the runtimes directly.
+  for (const active of equippedGemGroups(s).flatMap(group => group.active)) {
+    gemRuntimeFor(s, active.instance.id).actionTimer = getStats(s).interval;
+  }
   advanceGame(s, .25);
   assert.equal(s.lastHit.at, s.elapsed);
   return s.lastHit;
@@ -173,7 +179,9 @@ for (const classId of ['witch', 'duelist']) {
     expiring.enemy.interval = 10;
     // Keep both combatants between swings until the final stack times out.
     for (let frame = 0; frame < (classId === 'witch' ? 20 : 16); frame++) {
-      expiring.attackTimer = 0;
+      for (const active of equippedGemGroups(expiring).flatMap(group => group.active)) {
+        gemRuntimeFor(expiring, active.instance.id).actionTimer = 0;
+      }
       advanceGame(expiring, .25);
     }
     const expired = getStats(expiring);

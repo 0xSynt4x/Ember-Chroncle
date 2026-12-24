@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {advanceGame,createGame,getStats,perform} from '../src/core/engine.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
@@ -72,10 +73,8 @@ function seedThatCritsAgain(state){
   assert.fail('No deterministic seed produced a repeat critical ignite');
 }
 
-test('PoB node 22133 maps its exact first-ignite recovery line',()=>{
-  const original=Object.values(readTree().nodes).find(node=>node.skill===nodeId);
+test('PoB node 22133 maps its exact first-ignite recovery line',(t)=>{
   const node=POB_NODES.find(candidate=>candidate.pobId===nodeId);
-  assert.ok(original?.stats.includes(sourceLine));
   assert.ok(node);
   assert.equal(node.stats.lifeOnIgnitePct,.02);
   assert.deepEqual(node.conditions,[{tags:['攻击'],stats:{fireDotMultiplier:.1}}]);
@@ -83,6 +82,11 @@ test('PoB node 22133 maps its exact first-ignite recovery line',()=>{
   assert.match(node.description,/点燃未点燃的敌人时回复最大生命 \+2%/);
   assert.equal(getStats(character(true)).lifeOnIgnitePct,.02);
   assert.equal(getStats(character(false)).lifeOnIgnitePct,0);
+  if(!existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua',import.meta.url))){
+    return t.skip('local PathOfBuilding-dev source snapshot not present');
+  }
+  const original=Object.values(readTree().nodes).find(node=>node.skill===nodeId);
+  assert.ok(original?.stats.includes(sourceLine));
 });
 
 test('first ignite restores 2% of maximum Life and another ignite on the burning target restores nothing',()=>{

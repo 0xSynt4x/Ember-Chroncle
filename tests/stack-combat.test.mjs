@@ -4,6 +4,9 @@ import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStat
 import {applyBase,basesFor} from '../src/items/item-bases.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const reload=s=>deserializeGame(serializeGame(s));
 const sources={strength:'ironSkin',dexterity:'ghostDance',intelligence:'soulPact',life:'bloodSacrifice',
@@ -23,7 +26,9 @@ function allocate(s,nodeId){
 
 function equipResistances(s){
   s.equipment.weapon=generateItem(s,1,'normal','weapon','dagger');
-  s.skillId='viper';
+  s.equipment.weapon.sockets=createSocketLayout(['白'],[[0]]);
+  const selected=perform(s,'skill',{skillId:'viper'});
+  assert.ok(selected.ok,selected.message);
   for(const slot of ['ring1','ring2','amulet','offhand']){
     const item=generateItem(s,s.level,'normal',slot);
     const baseName=slot==='amulet'?'Onyx Amulet':slot==='offhand'?'Splintered Tower Shield':'Iron Ring';
@@ -125,7 +130,9 @@ test('life and strength change actual damage dealt and taken on the same combat 
   plain.playerHp=getStats(plain).maxHp;
   advanceGame(plain,.25);
   Object.assign(plain.enemy,{hp:1e6,maxHp:1e6,damage:300});
-  plain.attackTimer=getStats(plain).interval;
+  const active=equippedGemGroups(plain).flatMap(group=>group.active).find(member=>member.instance);
+  assert.ok(active,'combat fixture needs an equipped active gem');
+  gemRuntimeFor(plain,active.instance.id).actionTimer=getStats(plain).interval;
   plain.enemyTimer=plain.enemy.interval;
   const boosted=structuredClone(plain);
   toggle(boosted,'life','strength');

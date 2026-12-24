@@ -19,8 +19,8 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 721,
-    "deferred": 97,
+    "in-scope": 722,
+    "deferred": 96,
     "user-deferred": 4
   },
   "completionDenominator": 490,
@@ -33,9 +33,9 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   },
   "completionStatusCounts": {
     "in-scope": 490,
-    "deferred": 294,
+    "deferred": 295,
     "user-deferred": 4,
-    "discarded": 34
+    "discarded": 33
   }
 };
 
@@ -17076,10 +17076,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "movement-discarded",
-    "completionStatus": "discarded",
-    "completionReason": "movement-discarded",
+    "phaseStatus": "in-scope",
+    "phaseReason": "transfigured-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "transfigured-deferred",
     "completionEligible": false,
     "skillTypes": [
       "Movement",

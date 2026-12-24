@@ -5,6 +5,7 @@ import {advanceGame,createGame,deserializeGame,generateItem,getStats,perform,ser
 import {allyClock,tickAllies} from '../src/combat/allies.mjs';
 import {allyText} from '../src/ui/ally-view.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} ≠ ${expected}`);
 const reload=state=>deserializeGame(serializeGame(state));
@@ -18,6 +19,7 @@ function armedMinions(skillId='summon',seed=881){
   const wand=generateItem(state,100,'normal','weapon',base.weaponType);
   applyBase(wand,base,()=>0);
   wand.rarity='rare';
+  wand.sockets=createSocketLayout(['白'],[[0]]);
   state.equipment.weapon=wand;
   assert.ok(perform(state,'allocate-path',{nodeId:'pob-29381'}).ok);
   assert.ok(perform(state,'skill',{skillId}).ok);

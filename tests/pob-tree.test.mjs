@@ -4,12 +4,18 @@ import {readTree, buildTree} from '../tools/import-pob-tree.mjs';
 import {POB_GROUPS, POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {TREE_NODES, CLASS_START_NODES, searchTalentNodes, rankedTalentSearch} from '../src/core/talent-tree.mjs';
 import {createGame, perform, serializeGame, deserializeGame, getStats} from '../src/core/engine.mjs';
+import {existsSync} from 'node:fs';
 
-const tree = readTree();
+// Local PoB source snapshot is not in the repo; source-comparison tests skip
+// without it instead of crashing the whole file at import time.
+const tree = existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))
+  ? readTree() : null;
+const needsTree = t => { if (!tree) { t.skip('local PoB source snapshot not present'); return true; } return false; };
 const byPob = new Map(TREE_NODES.map(node => [node.pobId, node]));
 const byId = new Map(TREE_NODES.map(node => [node.id, node]));
 
-test('标准主树快照可从本地 PoB 3.29 导出重建', () => {
+test('标准主树快照可从本地 PoB 3.29 导出重建', t => {
+  if (needsTree(t)) return;
   const {nodes, groups} = buildTree(tree);
   assert.equal(nodes.length, POB_NODES.length);
   assert.equal(groups.length, POB_GROUPS.length);
@@ -17,7 +23,8 @@ test('标准主树快照可从本地 PoB 3.29 导出重建', () => {
   for (const [i, group] of groups.entries()) assert.deepEqual(POB_GROUPS[i], group, String(group.id));
 });
 
-test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双向连接一致', () => {
+test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双向连接一致', t => {
+  if (needsTree(t)) return;
   const main = Object.values(tree.nodes).filter(node => node.skill && node.group &&
     !node.ascendancyName && !node.isMastery && !node.isProxy && !tree.groups[node.group].isProxy);
   const blighted = main.filter(node => node.isBlighted);
@@ -45,7 +52,8 @@ test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双�
   }
 });
 
-test('PoB 魔像与 Grave Intentions 属性按 3.29 tree.lua 导入', () => {
+test('PoB 魔像与 Grave Intentions 属性按 3.29 tree.lua 导入', t => {
+  if (needsTree(t)) return;
   const sourceStats = id => tree.nodes[id]?.stats;
   const imported = id => byPob.get(id);
 
@@ -73,7 +81,8 @@ test('PoB 魔像与 Grave Intentions 属性按 3.29 tree.lua 导入', () => {
   assert.equal(imported(61982).unsupported, undefined);
 });
 
-test('所有主树坐标符合 PoB 轨道角度表和组中心', () => {
+test('所有主树坐标符合 PoB 轨道角度表和组中心', t => {
+  if (needsTree(t)) return;
   const angles = {
     16: [0,30,45,60,90,120,135,150,180,210,225,240,270,300,315,330],
     40: [0,10,20,30,40,45,50,60,70,80,90,100,110,120,130,135,140,150,160,170,
@@ -108,7 +117,8 @@ test('PoB 编号和英文名可查到同一节点，珠宝插槽与大天赋分�
   assert.equal(byPob.get(40907).effect, 'unwaveringStance');
 });
 
-test('七职业按源编号查找目标后，实际花费、效果与读档一致', () => {
+test('七职业按源编号查找目标后，实际花费、效果与读档一致', t => {
+  if (needsTree(t)) return;
   const order = ['scion','warrior','ranger','witch','duelist','templar','shadow'];
   for (const [classId, start] of Object.entries(CLASS_START_NODES)) {
     const s = createGame(classId, 29);
@@ -124,7 +134,8 @@ test('七职业按源编号查找目标后，实际花费、效果与读档一�
   }
 });
 
-test('35737、31137 与 47471 导入为可叠加的随机三色球击杀几率', () => {
+test('35737、31137 与 47471 导入为可叠加的随机三色球击杀几率', t => {
+  if (needsTree(t)) return;
   const expected = new Map([[35737,.02],[31137,.02],[47471,.08]]);
   for (const [id,chance] of expected) {
     assert.deepEqual(tree.nodes[id].stats, [`${chance * 100}% chance to gain a Power, Frenzy or Endurance Charge on Kill`]);

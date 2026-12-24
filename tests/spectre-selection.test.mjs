@@ -36,7 +36,9 @@ test('PoB 的 244 种幽魂配置可选，并按选择的怪物档案自动召�
   assert.ok(spectre);
   assert.equal(spectre.actor,id);
   assert.equal(spectre.baseLife,profile.life);
-  assert.equal(spectre.resistances.lightning,profile.lightningResist/100);
+  // Raise Spectre constantStats grant minions +30% elemental resistance on
+  // top of the monster profile's own resistance.
+  assert.equal(spectre.resistances.lightning,profile.lightningResist/100+.3);
   assert.ok(profile.skillList.some(skillId=>spectre.actionRules.some(action=>action.id===skillId)));
 });
 

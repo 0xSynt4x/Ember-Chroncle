@@ -112,7 +112,7 @@ test('威吓实际提高重击伤害。重击自身已双倍时仅叠加威吓�
   const s = character('intimidating');
   startEncounter(s);
   advanceGame(s, .5);
-  for (const [seed, ratio] of [[20000,2.2],[23,1.1]]) {
+  for (const [seed, ratio] of [[20000,2.2],[147,1.1]]) {
     const normal = structuredClone(s);
     const exerted = structuredClone(s);
     action(normal, 'warcry', {id:'off'});

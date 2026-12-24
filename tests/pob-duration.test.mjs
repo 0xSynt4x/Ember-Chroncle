@@ -35,12 +35,31 @@ test('Heavy Strike preserves a stun longer than one second across save and resum
 
   s.running = true;
   const fighting = reload(s);
-  advanceGame(fighting, 1.25);
-  assert.equal(fighting.actionCount, 1);
-  assert.equal(fighting.enemy.stun, .35 * (1 + 2.45));
-  const resumed = reload(fighting);
-  assert.equal(resumed.enemy.stun, fighting.enemy.stun);
+  advanceGame(fighting, .25);
+  assert.ok(fighting.enemy);
+  const stats = getStats(fighting);
+  // Armour mitigates most of the typed damage here, so size the dummy
+  // from a fraction of it to clear the stun threshold.
+  fighting.enemy.maxHp = stats.typedDamage * 1.6;
+  fighting.enemy.hp = fighting.enemy.maxHp * .8;
+  fighting.enemy.damage = 0;
+  fighting.enemy.interval = 10;
+  fighting.enemyTimer = 0;
+  const expectedStun = .35 * (1 + 2.45);
+  let stunned = null;
+  for (let seed = 1; seed <= 60 && !stunned; seed++) {
+    const candidate = structuredClone(fighting);
+    candidate.seed = seed;
+    gemRuntimeFor(candidate, heavy.id).actionTimer = stats.interval;
+    advanceGame(candidate, .25);
+    if (candidate.actionCount === 1 && candidate.enemy?.hp > 0 &&
+        Math.abs(candidate.enemy.stun - expectedStun) < 1e-8) stunned = candidate;
+  }
+  assert.ok(stunned, 'a seeded Heavy Strike hit should stun for the full duration');
+  assert.equal(stunned.enemy.stun, expectedStun);
+  const resumed = reload(stunned);
+  assert.equal(resumed.enemy.stun, stunned.enemy.stun);
   advanceGame(resumed, .25);
-  assert.equal(resumed.enemy.stun, fighting.enemy.stun - .25);
-  assert.equal(resumed.enemyTimer, fighting.enemyTimer);
+  assert.equal(resumed.enemy.stun, stunned.enemy.stun - .25);
+  assert.equal(resumed.enemyTimer, stunned.enemyTimer);
 });
