@@ -4,6 +4,7 @@ import {MINION_SKILL_DESCRIPTIONS_ZH} from '../data/minion-skill-descriptions.mj
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {GEM_NAMES_ZH} from '../data/gem-names-zh.mjs';
+import {GEM_DESC_ZH} from '../data/gem-desc-zh.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
@@ -520,6 +521,7 @@ for (const row of POB_SUPPORT_GEMS) {
 
 for (const gem of [...SKILLS, ...SUPPORTS]) {
   if (GEM_NAMES_ZH[gem.id]) gem.name = GEM_NAMES_ZH[gem.id];
+  if (GEM_DESC_ZH[gem.description]) gem.description = GEM_DESC_ZH[gem.description];
 }
 
 const localGemNames = new Map([...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS]

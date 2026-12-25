@@ -76,14 +76,14 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const reason=kind==='skill'?skillReason(s,gem,playerStats):supportReasonFor(s,gem,undefined,playerStats);
   const pauseReason=main&&selected&&!reason?skillWeaponReason(gem,trial.equipment):'';
   const inactive=!main&&layout.inactive.includes(gem.id);
-  const status=reason&&reason!==`角色 Lv.${gem.unlockLevel} 解锁`?reason
+  const status=reason&&reason!==`角色 Lv.${gem.unlockLevel} 解锁`&&!/^(角色 Lv\.|力量 |敏捷 |智慧 )/.test(reason)?reason
     :pauseReason?`已暂停：${pauseReason}`
     :inactive?`${selected?'已暂停':'连接后将暂停'} · ${socketHint(trial,layout)}`
     :selected?(main?'已装配':'已连接'):'';
   const rawEffect=main?gem.description
     :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
   let effect=/[A-Za-z]{4}/.test(rawEffect||'')?supportEffectLine(s,gem,stats):rawEffect;
-  if(/^Lv\.\d+$/.test(effect||''))effect=descZh(gem.description);
+  if(/^Lv\.\d+$/.test(effect||''))effect=gem.description||descZh(gem.description);
   const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
   const trainingCap=gemTrainingCap(gem.id);

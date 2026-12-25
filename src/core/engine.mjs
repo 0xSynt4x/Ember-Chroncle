@@ -3524,6 +3524,7 @@ export function estimateOffline(s,seconds){
     storeDrop(s,generateItem(s,zone.level,rarity));
   }
   s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
+  if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(beforeLoot[key]||0));
   return {...report,kills,gold,xp,items:s.inventory.length-beforeItems,
     drops:statDelta('drops'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
