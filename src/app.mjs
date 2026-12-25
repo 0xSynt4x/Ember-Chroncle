@@ -532,6 +532,39 @@ function dropReadout(){
 }
 function renderInventory(){return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
+document.addEventListener('dragstart',e=>{
+  const el=e.target.closest('[data-drag-id]');if(!el)return;
+  e.dataTransfer.setData('text/plain',el.dataset.dragId);
+  e.dataTransfer.effectAllowed='move';
+});
+document.addEventListener('dragover',e=>{
+  const zone=e.target.closest('[data-drop]');if(!zone)return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  zone.classList.add('drop-hover');
+});
+document.addEventListener('dragleave',e=>{
+  e.target.closest?.('[data-drop]')?.classList.remove('drop-hover');
+});
+document.addEventListener('drop',e=>{
+  const zone=e.target.closest('[data-drop]');if(!zone)return;
+  e.preventDefault();zone.classList.remove('drop-hover');
+  const id=e.dataTransfer.getData('text/plain');if(!id||!state)return;
+  const item=findItem(id);if(!item)return;
+  const inStash=(state.stash||[]).some(i=>i.id===id);
+  const equipped=Object.values(state.equipment).some(i=>i?.id===id);
+  if(zone.dataset.drop==='equip'){
+    if(equipped)return;
+    if(inStash)act('stash-take',{id});
+    act('equip',{id,slot:zone.dataset.slot});
+  }else if(zone.dataset.drop==='stash'){
+    if(equipped)act('unequip',{id});
+    if(!inStash)act('stash-put',{id});
+  }else if(zone.dataset.drop==='bag'){
+    if(equipped)act('unequip',{id});
+    else if(inStash)act('stash-take',{id});
+  }
+  render();
+});
 document.addEventListener('change',e=>{
   if(e.target.id==='strategy-when'){
     const field=$('#strategy-value'),when=e.target.value;

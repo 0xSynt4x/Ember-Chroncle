@@ -453,3 +453,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .stash-tabs{display:flex;gap:4px}
 @media(max-width:1100px){.poe-top{grid-template-columns:1fr}.poe-inventory{--cell:38px}}
 @media(max-width:640px){.poe-inventory{--cell:30px}}
+
+[data-drop].drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
+[draggable=true]{cursor:grab}
+[draggable=true]:active{cursor:grabbing}
