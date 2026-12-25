@@ -269,7 +269,7 @@ export function supportBonuses(s, stats, excludeId){
     repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
     bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
     elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
-    physicalToFire:0,addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
+    physicalToFire:0,addedPhysical:{min:0,max:0},addedFire:{min:0,max:0},addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
     meleePhysicalMore:1,meleePhysicalIncreased:0,
     increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0},
     more:{physical:1,elemental:1,spell:1,melee:1,fire:1,cold:1,lightning:1,chaos:1},brutality:0,

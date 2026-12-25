@@ -40,6 +40,7 @@ const clampLevel = level => Math.max(1, Math.min(40, Math.floor(level) || 1));
 const linear = (level, at1, perLevel) => at1 + perLevel * (clampLevel(level) - 1);
 
 export const spellslingerCooldownRecoveryPct = level => Math.min(68, linear(level, 0, 2));
+export const spellslingerWandGainPct = (level, quality = 0) => linear(level, 60, 6) + quality;
 export const spellslingerLessDamagePct = level => Math.max(13, linear(level, 30, -0.5));
 export const automationCooldownRecoveryPct = level => linear(level, -24, 1);
 export const autoexertionCooldownRecoveryPct = level => Math.min(34, linear(level, 0, 1));

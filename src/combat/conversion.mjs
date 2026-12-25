@@ -160,7 +160,7 @@ export function convertHit({ physicalBase = 0, fireBase = 0, coldBase = 0, light
   const conversions = conversionPlan({ skill: skillEdges, wholeSpellTo, supports });
   // The engine stores the spell's native base in the weapon channel. An elemental
   // spell isn't converted physical damage, so it must not inherit melee physical bonuses.
-  const base = { physical, fire, cold: coldBase + amountOf(support.addedCold), lightning: lightningBase + amountOf(support.addedLightning), chaos: amountOf(support.addedChaos) };
+  const base = { physical: physical + amountOf(support.addedPhysical), fire: fire + amountOf(support.addedFire), cold: coldBase + amountOf(support.addedCold), lightning: lightningBase + amountOf(support.addedLightning), chaos: amountOf(support.addedChaos) };
   if(wholeSpellTo){base[wholeSpellTo]+=physical;base.physical=0;}
   base.physical += spellPhysicalBase;
   base.chaos += chaosBase;

@@ -177,8 +177,16 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
   };
 }
 
+// Original: guard skills share one cooldown - using any guard puts all
+// guards on cooldown for that skill's cooldown duration.
+export function guardOnCooldown(state, definitionId) {
+  return ACTIVE_EFFECT_DEFINITIONS[definitionId]?.kind === 'guard'
+    && (state.guardCooldownUntil || 0) > state.elapsed;
+}
+
 export function castActiveEffect(state, instance, level, quality, context = {}) {
   const definition = ACTIVE_EFFECT_DEFINITIONS[instance.definitionId];
+  if (guardOnCooldown(state, instance.definitionId)) return null;
   const resolved = resolveActiveEffect(instance.definitionId, level, quality, context);
   if (!definition || !resolved) return null;
   state.activeEffects = (state.activeEffects ?? [])
@@ -230,6 +238,11 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
     effect.absorbLeft = consumed;
     effect.addedLightning = consumed * gainPct / 100;
     effect.manaConsumed = consumed;
+  }
+  if (definition.kind === 'guard') {
+    const cooldown = GEM_LEVEL_DATA[instance.definitionId]?.cooldowns?.[resolved.level - 1] || 0;
+    const recovery = context.cooldownRecovery || 0;
+    state.guardCooldownUntil = state.elapsed + cooldown / Math.max(.01, 1 + recovery);
   }
   state.activeEffects.push(effect);
   return effect;

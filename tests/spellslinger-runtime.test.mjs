@@ -9,6 +9,10 @@ test('Spellslinger triggers linked spells on attack with its own cooldown', () =
   const state = createGame('scion', 4242);
   state.level = 100;
   equipGemAttributes(state);
+  state.equipment.weapon = generateItem(state, 80, 'rare', 'weapon', 'wand');
+  state.equipment.weapon.sockets = createSocketLayout(['白'], [[0]]);
+  const kb = createGemInstance(state, 'pob-kinetic-bolt', {level: 20});
+  assert.ok(perform(state, 'gem-socket', {slot: 'weapon', index: 0, id: kb.id}).ok);
   const body = generateItem(state, 1, 'normal', 'body');
   state.inventory.push(body);
   assert.ok(perform(state, 'equip', {id: body.id, slot: 'body'}).ok);

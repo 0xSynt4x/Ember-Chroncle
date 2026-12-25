@@ -328,13 +328,26 @@ export function tickBlessings(state, stats) {
     const blessing = status.blessing;
     if (!blessing || blessing.type !== 'divine') continue;
     if (state.blessingInstanceId === status.instanceId && state.blessingUntil > state.elapsed) return false;
+    // Original Divine Blessing has a 0.5s cast time: the recast occupies
+    // the player (no attacks) and the aura starts when the cast finishes.
+    if (state.blessingCastInstanceId === status.instanceId
+      && (state.blessingCastUntil || 0) > state.elapsed) return false;
+    if (state.blessingCastInstanceId === status.instanceId
+      && state.blessingCastUntil) {
+      state.blessingInstanceId = status.instanceId;
+      state.blessingUntil = state.elapsed
+        + blessing.duration * (1 + (stats.skillDurationPct || 0));
+      state.blessingCastUntil = 0;
+      state.blessingCastInstanceId = null;
+      return true;
+    }
     const costStats = {...stats, manaCost: blessing.cost};
     const pool = paymentPool(state, costStats, false);
     if (!pool) return false;
     paySkillCost(state, costStats, pool);
-    state.blessingInstanceId = status.instanceId;
-    state.blessingUntil = state.elapsed
-      + blessing.duration * (1 + (stats.skillDurationPct || 0));
+    state.blessingCastInstanceId = status.instanceId;
+    state.blessingCastUntil = state.elapsed
+      + 0.5 / Math.max(.01, 1 + (stats.castSpeed || 0));
     return true;
   }
   return false;

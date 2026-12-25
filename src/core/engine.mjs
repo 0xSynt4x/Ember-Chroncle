@@ -2,9 +2,9 @@ import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBas
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from '../items/currency-crafting.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
-import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
+import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem,castActiveEffect,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS} from '../skills/active-effects.mjs';
+import {isActiveEffectGem,castActiveEffect,guardOnCooldown,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,igniteBaseDuration,allowsDamage} from '../combat/conversion.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemAddedDamageEffectiveness,gemRequirementReason,gemSupportManaMultiplier} from '../skills/gem-levels.mjs';
@@ -1168,7 +1168,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const conditionalChilledHitIncrease=!isMinion&&targetConditions.chilled?result.hitDamageAgainstChilledEnemiesPct:0;
   const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0);
   result.globalIncrease=globalIncrease;
-  const hitSupport=addedEffectiveness===1?support:{...support,...Object.fromEntries(['addedCold','addedLightning','addedChaos'].map(key=>[key,{min:support[key].min*addedEffectiveness,max:support[key].max*addedEffectiveness}]))};
+  const hitSupport=addedEffectiveness===1?support:{...support,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedEffectiveness,max:(support[key]?.max||0)*addedEffectiveness}]))};
   const spread=key=>((result[key+'Max']||0)-(result[key+'Min']||0))/2;
   const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedEffectiveness;
   const physicalSpread=(nativeBase?.spread||0)+(result.physicalSpread||0)+
@@ -2419,6 +2419,8 @@ function resolveDoomBlasts(s, stats, recordDamage) {
 // damage with hits and ailments by gem level (reservation-links.mjs).
 function spellslingerCast(s, recordDamage) {
   if (!s.enemy || s.enemy.hp <= 0) return;
+  // Original: triggers on wand attacks only.
+  if (s.equipment.weapon?.weaponType !== 'wand') return;
   const groups = equippedGemGroups(s).filter(group =>
     group.persistent.some(member => member.definition?.id === 'pob-spellslinger'
       && member.instance));
@@ -2444,7 +2446,22 @@ function spellslingerCast(s, recordDamage) {
         + (slinger.instance.quality + (slinger.qualityBonus || 0)) / 100;
       const cooldown = .6 / Math.max(.01, 1 + recovery);
       s.spellslingerReadyAt[member.instance.id] = s.elapsed + cooldown;
+      // Original: gain (60-174)% of base wand damage as added spell
+      // damage (quality +1% per point), typed by the wand's own damage.
+      const wand = stats.mainHandDamage || {};
+      const gain = spellslingerWandGainPct(slingerLevel,
+        slinger.instance.quality + (slinger.qualityBonus || 0)) / 100;
+      const addTyped = (key, min, max) => ({
+        min: (support[key]?.min || 0) + (min || 0) * gain,
+        max: (support[key]?.max || 0) + (max || 0) * gain});
       const scaled = {...support,
+        addedPhysical: addTyped('addedPhysical',
+          (wand.damage || 0) - (wand.physicalSpread || 0),
+          (wand.damage || 0) + (wand.physicalSpread || 0)),
+        addedFire: addTyped('addedFire', wand.attackFireMin, wand.attackFireMax),
+        addedCold: addTyped('addedCold', wand.attackColdMin, wand.attackColdMax),
+        addedLightning: addTyped('addedLightning', wand.attackLightningMin, wand.attackLightningMax),
+        addedChaos: addTyped('addedChaos', wand.attackChaosMin, wand.attackChaosMax),
         hitMore:(support.hitMore || 1) * (1 - spellslingerLessDamagePct(slingerLevel) / 100)};
       withGemContext(s, context, () => {
         const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp;
@@ -2488,6 +2505,7 @@ function automationCast(s, stats) {
         if (hostId === 'pob-autoexertion' ? !isWarcry
           : !['guard', 'buff', 'brand'].includes(definition.kind)) continue;
         if ((s.automationReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
+        if (guardOnCooldown(s, member.definition.id)) continue;
         const level = member.instance.level;
         const supportCosts = group.supports
           .filter(m => m.instance && canSupport(m.definition, member.definition))
@@ -2769,7 +2787,7 @@ export function advanceGame(s,seconds){
     const cry=tickWarcries(s,stats,dt,utility.busy||playerFrozen);
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
-    const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen;
+    const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
     const gemContexts=activeGemContexts(s);
     if(advanceDeployedActions(s,gemContexts,dt,recordDamage)&&s.enemy?.hp<=0){
       killEnemy(s,getStats(s),{playerKill:true});
