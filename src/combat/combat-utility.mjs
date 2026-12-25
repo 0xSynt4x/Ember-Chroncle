@@ -209,7 +209,7 @@ function retaliationDamage(s, r, info) {
   if (!(hit > 0)) return null;
   const rates = calculateAilmentRates({packets:basePackets, skill:attack, result:stats, genericIncrease:generic});
   const critChance = r.noCrit ? 0 : Math.min(.6, (hand?.crit ?? 0) * (1 + stats.critChancePct));
-  const scale = (1 - mapBonuses(s).lessDamage) * (r.bloodSacrifice ? 1.35 : 1);
+  const scale = 1 - mapBonuses(s).lessDamage;
   return {hit, parts, rates, critChance, stats, scale};
 }
 
@@ -282,10 +282,8 @@ function tickRetaliation(s, r, dt, random, recordDamage, frozen) {
   const info = retaliationInfo(s, r);
   if (!u.castRemaining) {
     if ((r.voraciousFlame || r.roilingTempest) && !retaliationDamage(s, r, info)) return false;
-    const sacrifice = r.bloodSacrifice ? r.maxHp * .02 : 0;
     const pool = paymentPool(s, {...r, manaCost:info.cost}, true);
-    if (!pool || s.playerHp <= sacrifice) return false;
-    s.playerHp -= sacrifice;
+    if (!pool) return false;
     paySkillCost(s, {...r, manaCost:info.cost}, pool);
     s.recent.retaliation = s.elapsed;
     u.castRemaining = info.castTime;

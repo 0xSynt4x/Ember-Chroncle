@@ -49,7 +49,7 @@ export const CURRENCIES = [
   {id:'whetstone',name:'磨刀石',description:'提高武器品质，最高 20%。',price:50,rate:.009,minLevel:1},
   {id:'armourer',name:'护甲片',description:'提高防具的基底护甲、闪避和能量护盾品质，最高 20%。',price:50,rate:.009,minLevel:1},
   {id:'chisel',name:'制图钉',description:'提高地图品质与物品数量，最高 20%。',price:120,rate:.003,minLevel:50},
-  {id:'jewel',name:'星盘珠宝',description:'掉落的珠宝通货，可用于珠宝相关制作。',price:null,rate:.002,minLevel:10,group:'特殊',targets:['jewel']},
+  {id:'jewel',name:'珠宝',description:'掉落的珠宝通货。',price:null,rate:.002,minLevel:10,group:'特殊',targets:['jewel']},
   ...EXTRA_CURRENCIES,
 ].map(c=>({...c,group:c.group||(['exalt','divine','annul'].includes(c.id)?'特殊':c.id==='chisel'?'地图':['whetstone','armourer'].includes(c.id)?'品质':'基础'),targets:c.targets||(c.id==='chisel'?['map']:['blessed','whetstone','armourer'].includes(c.id)?['gear']:['gear','map'])}));
 
@@ -64,16 +64,6 @@ export const MAP_MODS = [
   {id:'bountiful',name:'丰饶',description:'怪物生命提高 12–18%',stat:'hp',min:.12,max:.18,quantity:.08},
   {id:'deadliness',name:'致命',description:'怪物暴击几率和暴击倍率提高',stat:'critIncrease',min:1.6,max:4,quantity:.12},
   {id:'empowered',name:'赋能',description:'怪物的元素命中可造成异常状态',stat:'ailmentChance',min:.15,max:.2,quantity:.12},
-];
-export const ATLAS_PASSIVES = [
-  {id:'sustain',max:6,name:'古图回响',description:'每点：地图额外掉落几率 +0.4%。',icon:'compass'},
-  {id:'currency',name:'通货秘藏',description:'每点：地图内通货掉率提高 3%。',icon:'gem'},
-  {id:'bounty',name:'丰收之境',description:'每点：地图物品数量 +2%。',icon:'spark'},
-  {id:'clear',max:3,name:'破雾疾行',description:'每点：地图普通敌人生命降低 5%。',icon:'wind'},
-  {id:'slayer',max:3,name:'王座裂痕',description:'每点：地图首领生命降低 6%。',icon:'swords'},
-  {id:'study',max:3,name:'遗卷研习',description:'每点：地图经验提高 5%，仍受等级差影响。',icon:'spark'},
-  {id:'guard',max:3,name:'归途庇护',description:'每点：地图敌人伤害降低 4%。',icon:'shield'},
-  {id:'relic',max:3,name:'遗物寻踪',description:'每点：地图首领额外给予 1 枚所选目标印记。请在地图追猎中选定目标。',icon:'crosshair'},
 ];
 export const STAT_NAMES = {damage:'基础伤害',damagePct:'伤害',maxHp:'最大生命',hpPct:'最大生命',armor:'护甲',evasion:'闪避率',critChance:'暴击率',critMulti:'暴击倍率',attackSpeed:'攻击速度',resistance:'元素抗性',regen:'每秒生命回复'};
 export const RATIO_STATS = ['damagePct','hpPct','evasion','critChance','critMulti','attackSpeed','resistance'];

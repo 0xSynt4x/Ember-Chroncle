@@ -7,10 +7,10 @@ const MAX_SOURCE_LENGTH = 120;
 const STATE_KEYS = ['version', 'elapsed', 'targetAt', 'nextId', 'instances'];
 const INSTANCE_KEYS = [
   'id', 'kind', 'sourceId', 'count', 'duration', 'interval', 'cooldown', 'detonation', 'targetAt',
-  'startedAt', 'expiresAt', 'status', 'detonatedAt', 'cooldownUntil',
+  'startedAt', 'expiresAt', 'status', 'detonatedAt', 'cooldownUntil', 'hp', 'maxHp',
 ];
 
-export const DEPLOYMENT_KINDS = Object.freeze(['trap', 'mine', 'totem', 'brand', 'summon']);
+export const DEPLOYMENT_KINDS = Object.freeze(['trap', 'mine', 'totem', 'brand', 'summon', 'mirage']);
 export const DEPLOYMENT_DETONATION_STATES = Object.freeze(['none', 'armed', 'detonated']);
 
 const kindSet = new Set(DEPLOYMENT_KINDS);
@@ -33,7 +33,8 @@ function invalid(message) {
 
 function deploymentSpec(spec, targetAt) {
   if (!isRecord(spec)) invalid('部署参数必须是对象。');
-  const {kind, sourceId, count = 1, duration = null, interval = null, cooldown = 0} = spec;
+  const {kind, sourceId, count = 1, duration = null, interval = null, cooldown = 0,
+    hp = null, maxHp = null} = spec;
   const detonation = spec.detonation ?? (kind === 'trap' || kind === 'mine' ? 'armed' : 'none');
   const requestedTarget = spec.targetAt === undefined ? targetAt : spec.targetAt;
   if (!kindSet.has(kind)) invalid('部署种类无效。');
@@ -47,7 +48,13 @@ function deploymentSpec(spec, targetAt) {
   if (!validTarget(requestedTarget) || requestedTarget === null || requestedTarget !== targetAt) {
     invalid('部署目标必须绑定当前敌人。');
   }
-  return {kind, sourceId, count, duration, interval, cooldown, detonation, targetAt: requestedTarget};
+  // Totems are targetable actors with a life pool (hp/maxHp cover the
+  // whole count); traps, mines and brands cannot be attacked.
+  if (kind === 'totem') {
+    if (!Number.isFinite(maxHp) || maxHp <= 0 || maxHp > 1e12 ||
+      !Number.isFinite(hp) || hp <= 0 || hp > maxHp) invalid('图腾生命无效。');
+  } else if (hp !== null || maxHp !== null) invalid('只有图腾有生命池。');
+  return {kind, sourceId, count, duration, interval, cooldown, detonation, targetAt: requestedTarget, hp, maxHp};
 }
 
 function validInstance(instance, state, now) {
@@ -59,7 +66,11 @@ function validInstance(instance, state, now) {
     !validDuration(instance.duration) || !validInterval(instance.interval) || !validTarget(instance.targetAt) ||
     instance.targetAt === null || instance.targetAt !== state.targetAt ||
     !Number.isFinite(instance.cooldown) || instance.cooldown < 0 || instance.cooldown > MAX_DURATION ||
-    !detonationSet.has(instance.detonation)) return false;
+    !detonationSet.has(instance.detonation) ||
+    (instance.kind === 'totem'
+      ? !Number.isFinite(instance.maxHp) || instance.maxHp <= 0 || instance.maxHp > 1e12 ||
+        !Number.isFinite(instance.hp) || instance.hp <= 0 || instance.hp > instance.maxHp
+      : instance.hp !== null || instance.maxHp !== null)) return false;
 
   if (instance.duration === null ? instance.expiresAt !== null :
       !validClock(instance.expiresAt) || !sameTime(instance.expiresAt, instance.startedAt + instance.duration)) return false;
