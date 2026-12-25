@@ -20,7 +20,7 @@ import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './core/data.mjs';
-import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,claimOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState} from './core/engine.mjs';
+import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState} from './core/engine.mjs';
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
@@ -275,23 +275,7 @@ function enterCharacter(next,id){
   const elapsed=Math.min(28800,Math.max(0,(Date.now()-state.lastSaved)/1000));
   talentView.reset();view='explore';lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenMap=null;seenGemLevels='';seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[11]||0;
   resetSelections();closeModal();shell();window.scrollTo({top:0,behavior:'instant'});
-  if(elapsed>0&&state.running){
-    // Chunked offline simulation: a full 8h claim is ~115k ticks and would
-    // freeze the page if run synchronously.
-    let remaining=elapsed,total=null;
-    const step=()=>{
-      const slice=Math.min(remaining,240);
-      const part=claimOffline(state,slice);remaining-=slice;
-      total=total?Object.fromEntries(Object.keys(part).map(k=>[k,(total[k]||0)+(part[k]||0)])):part;
-      if(remaining>0&&state.running){
-        openModal('离线结算中','',`<div class="progress-track"><div class="progress-fill" style="width:${Math.round((1-remaining/elapsed)*100)}%"></div></div><p class="muted">${Math.round((1-remaining/elapsed)*100)}%</p>`);
-        setTimeout(step,0);return;
-      }
-      offline=total;save();render();showOffline(offline);
-    };
-    if(elapsed>120)openModal('离线结算中','','<p class="muted">0%</p>');
-    setTimeout(step,0);
-  }else save();
+  if(elapsed>0&&state.running){offline=estimateOffline(state,elapsed);save();render();showOffline(offline);}else save();
 }
 function leaveCharacter(){
   if(!save())return;
@@ -1354,7 +1338,7 @@ document.addEventListener('keydown',event=>{
 });
 $('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeModal();}});
 window.addEventListener('pagehide',()=>{if(!document.hidden)save();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>30&&state.running){const result=claimOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>30&&state.running){const result=estimateOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
 function showOffline(result){
   if(result.seconds<=0||(result.seconds<30&&state.running))return;
   const stopped=state.running?'':state.expedition.run?.camp?`第 ${state.expedition.run.depth} 站已攻克。战利品已封存，等你决定是否继续。`:state.log.at(-1)?.text||'已在营火暂停。';

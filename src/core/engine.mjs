@@ -3494,6 +3494,41 @@ export function deserializeGame(text){
   if(!raw.equipment.weapon)raw.running=false;
   addLog(raw,'system','旅途已从存档中恢复。');return raw;
 }
+export function estimateOffline(s,seconds){
+  const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
+  const report={seconds:duration,kills:0,gold:0,xp:0,items:0,drops:0,retained:0,salvaged:0,replacements:0,protected:0};
+  if(!s.running||duration<=0||!s.equipment.weapon)return report;
+  const stats=getStats(s),zone=currentArea(s);
+  const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
+  const boss=monsterStats(zone,true,s.activeMap?0:s.riftTier);
+  const dps=Math.max(1,stats.dps||1);
+  // 9 normal + 1 boss per cycle, plus spawn/transition overhead.
+  const cycleTime=9*(normal.maxHp/dps+.45)+(boss.maxHp/dps+.45);
+  const cycles=duration/Math.max(1,cycleTime);
+  const kills=Math.floor(cycles*10);
+  if(kills<=0)return report;
+  const rewards=experienceRewards(s);
+  const xp=Math.round(cycles*(9*rewards.normal+rewards.boss));
+  const gold=Math.round(cycles*(9+4)*(3+zone.level*1.4)*rewards.reward);
+  const beforeItems=s.inventory.length,beforeLoot={...(s.lootStats||{})};
+  s.kills+=kills;
+  if(!s.activeMap&&!s.expedition?.run)s.zoneKills[s.zoneId]+=kills;
+  s.gold+=gold;s.xp+=xp;grantEquippedGemXp(s,xp);
+  while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
+  s.playerHp=getStats(s).maxHp;
+  // Expected equipment drops (~1.4% normal, 4% boss), generated for real so
+  // salvage/retention rules still apply; capped to keep it instant.
+  const expectedDrops=Math.min(200,Math.round(cycles*(9*.014+.04)));
+  for(let i=0;i<expectedDrops;i++){
+    const rarity=random(s)<.65?'rare':random(s)<.5?'magic':'normal';
+    storeDrop(s,generateItem(s,zone.level,rarity));
+  }
+  s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
+  const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(beforeLoot[key]||0));
+  return {...report,kills,gold,xp,items:s.inventory.length-beforeItems,
+    drops:statDelta('drops'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
+    replacements:statDelta('replacements'),protected:statDelta('protected')};
+}
 export function claimOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
   const clock=s.elapsed+(s.timeRemainder||0);
