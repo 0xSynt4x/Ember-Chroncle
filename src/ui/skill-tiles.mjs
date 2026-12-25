@@ -53,8 +53,9 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     :pauseReason?`已暂停：${pauseReason}`
     :inactive?`${selected?'已暂停':'连接后将暂停'} · ${socketHint(trial,layout)}`
     :selected?(main?'已装配':'已连接'):'';
-  const effect=main?gem.description
+  const rawEffect=main?gem.description
     :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
+  const effect=/[A-Za-z]{4}/.test(rawEffect||'')?supportEffectLine(s,gem,stats):rawEffect;
   const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
   const trainingCap=gemTrainingCap(gem.id);

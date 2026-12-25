@@ -518,6 +518,10 @@ for (const row of POB_SUPPORT_GEMS) {
   if (!SUPPORTS.some(candidate => candidate.id === definition.id)) SUPPORTS.push(definition);
 }
 
+for (const gem of [...SKILLS, ...SUPPORTS]) {
+  if (GEM_NAMES_ZH[gem.id]) gem.name = GEM_NAMES_ZH[gem.id];
+}
+
 const localGemNames = new Map([...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS]
   .map(gem=>[gem.id,gem.name]));
 const pobDefinitionById = new Map(POB_GEM_DEFINITIONS.map(definition=>[definition.id,definition]));
