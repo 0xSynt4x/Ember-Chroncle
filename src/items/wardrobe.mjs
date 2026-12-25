@@ -114,14 +114,14 @@ export function gridCell(s,i,esc,preferred){
   const [w,h]=itemSize(i);
   const {ok}=wearRequirements(s,i,preferred);
   const wrongClass=wrongProfession(s,i);
-  return `<button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" style="grid-column:span ${w};grid-row:span ${h}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button>`;
+  return `<button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" style="grid-column:span ${w};grid-row:span ${h}" draggable="true" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
     const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
+    const inner=i?`<button class="doll-item ${i.rarity}" draggable="true" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
-    return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" style="grid-column:span ${w};grid-row:span ${h}">${inner}</div>`;
+    return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
 export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
@@ -137,11 +137,11 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
   <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
   <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近'],['level','物等'],['rarity','稀有度']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
-  <div class="poe-grid bag-grid">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
+  <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
   </div></div>
   <div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length}</span></strong><div class="stash-tabs">${Array.from({length:pages},(_,n)=>`<button class="filter-btn ${page===n+1?'active':''}" data-action="stash-page" data-id="${n+1}" aria-pressed="${page===n+1}">${n+1}</button>`).join('')}</div></div>
-  <div class="poe-grid stash-grid">${pageItems.map(i=>gridCell(s,i,esc,undefined)).join('')}</div>
+  <div class="poe-grid stash-grid" data-drop="stash">${pageItems.map(i=>gridCell(s,i,esc,undefined)).join('')}</div>
   </div></section>`;
 }
 
