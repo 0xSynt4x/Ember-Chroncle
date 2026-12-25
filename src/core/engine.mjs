@@ -28,7 +28,7 @@ import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround} from '../skills/curse-gems.mjs';
+import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
@@ -52,6 +52,7 @@ import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,
 import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
+import {createGround,applyGroundStats,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit} from '../game/ascendancy-systems.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
@@ -903,6 +904,7 @@ function calculateStats(s,inactiveEquipment={},context){
     if(node){mergeStats(result,node.stats);mergeStats(result,ascNodeExtraStats(node).stats);}
   }
   mergeStats(result,ascSystemStats(s,result));
+  applyGroundStats(s,result);
   // Trickster equipment conversion (original): helmet ES -> evasion, chest evasion -> ES.
   if(result.tricksterHelmetEvasion&&s.equipment.helmet)result.evasionRating+=4*(s.equipment.helmet.stats?.energyShield||0);
   if(result.tricksterChestEs&&s.equipment.chest)result.energyShield+=Math.floor((s.equipment.chest.stats?.evasionRating||0)/8);
@@ -1506,6 +1508,7 @@ function killEnemy(s,stats,context){
     chargeEvent(s.charges,e.isBoss?'boss-kill':'kill',{power:1,endurance:1});
     rollChargeEvent(s.charges,'kill',stats,()=>random(s));
     if(playerKill&&frozen)rollChargeEvent(s.charges,'killFrozenEnemy',stats,()=>random(s));
+  if(playerKill&&frozen&&stats.consecratedOnShatter)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
     endChargeEncounter(s.charges);
   }
   if(s.mark!=='off'||e.marks?.length)carryMark(s);
@@ -1958,6 +1961,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (echo) repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
     executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
+    if (skill.id === 'pob-bane') { applyCurseGems(s, stats, 'bane'); resolveDoomBlasts(s, stats, recordDamage); }
     if (!deploymentPulse) {
       if (isAttack && s.recent.crit === s.elapsed) fireTrigger(s, 'crit', recordDamage);
       if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
@@ -2085,6 +2089,12 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   rollBleedingHitCharge(s.charges,e,stats,()=>random(s));
   s.recent.hitEnemy=s.elapsed;
   ascOnSkillUse(s,stats);ascOnHit(s,stats,e);
+  if(e&&(e.isBoss||e.rareCount>0)){
+    const zealotry=Object.values(stats.persistentSkillStatus||{}).some(st=>st.id==='pob-zealotry'&&st.active);
+    if(zealotry&&random(s)<.1)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
+    if(stats.consecratedOnHitChance&&random(s)<stats.consecratedOnHitChance)
+      createGround(s,'consecrated',stats.consecratedOnHitDuration||8,stats);
+  }
   triggerUniqueOnslaught(s,'hitEnemy');
   rageEvent(s,stats,'hit');
   s.recent[crit?'crit':'nonCrit']=s.elapsed;
@@ -2364,6 +2374,39 @@ function advanceActiveTimers(s, byInstance, recordDamage) {
   }
   enemy.activeTimers=keep;
   if (enemy.activeEvents) enemy.activeEvents=enemy.activeEvents.filter(event=>event.until===null||event.until>s.elapsed);
+}
+
+// Impending Doom: hex ending queues a Doom Blast (chaos spell hit on the
+// current enemy, single-target model). 0.15s cooldown, 3 stored uses.
+function resolveDoomBlasts(s, stats, recordDamage) {
+  const queue = s.doomBlastQueue;
+  if (!queue?.length || !s.enemy || s.enemy.hp <= 0) return;
+  s.doomBlastState ??= {uses:3, nextAt:0};
+  const state = s.doomBlastState;
+  while (queue.length) {
+    if (state.uses <= 0) {
+      if (s.elapsed < state.nextAt) return;
+      state.uses = 3;
+    }
+    const blast = queue.shift();
+    const base = doomBlastBase(blast.level);
+    state.uses--;
+    if (state.uses === 0) state.nextAt = s.elapsed + base.cooldown
+      / (1 + (stats.globalCooldownRecovery ?? 0));
+    const avg = (base.min + base.max) / 2;
+    const increased = 1 + (stats.damagePct || 0) + (stats.spellDamagePct || 0)
+      + (stats.chaosPct || 0) + (stats.areaPct || 0);
+    const crit = random(s) < base.critChance + (stats.spellCritFlat || 0)
+      + s.charges.stacks.power.length * .03;
+    const raw = avg * increased * (crit ? (stats.critMulti || 1.5) : 1);
+    const amount = Math.min(s.enemy.hp,
+      outgoing(s, s.enemy, raw, {chaos:1}, undefined, stats));
+    if (amount > 0) {
+      s.enemy.hp = Math.max(0, s.enemy.hp - amount);
+      recordDamage(s.enemy, 'direct', amount);
+    }
+    if (s.enemy.hp <= 0) return;
+  }
 }
 
 // Spellslinger: wand attacks trigger linked spells in its socket group,
@@ -2738,7 +2781,7 @@ export function advanceGame(s,seconds){
       );
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
-    applyCurseGems(s,stats,'tick');
+    applyCurseGems(s,stats,'tick');resolveDoomBlasts(s,stats,recordDamage);
     if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
