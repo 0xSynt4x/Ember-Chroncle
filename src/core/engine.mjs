@@ -1533,6 +1533,11 @@ function killEnemy(s,stats,context){
       addLog(s,'loot',`宝石掉落：${gem.name}${quality?`（品质 ${quality}%）`:''}，已放入技能石仓库。`);
     }
   }
+  if(random(s)<(e.isBoss?.25:.03)){
+    const mana=random(s)<.4;
+    if(s.flaskQuality<20&&random(s)<.08){s.flaskQuality++;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，品质提升至 ${s.flaskQuality}%。`);}
+    else{s.flaskCharges=30;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，充能已补满。`);}
+  }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity,inMap:!!active})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
   }
