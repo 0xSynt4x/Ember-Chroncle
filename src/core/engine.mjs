@@ -1506,7 +1506,10 @@ function killEnemy(s,stats,context){
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
-  if(rollEquipment(s,e.isBoss,mods.quantity)){
+  const equipRolls=e.isBoss?3:2;
+  for(let roll=0;roll<equipRolls;roll++){
+    if(roll>0&&random(s)>=(e.isBoss?.6:.25))continue;
+    if(!rollEquipment(s,e.isBoss,mods.quantity))continue;
     const rarityBonus=stats.itemRarity+(e.frozen>0?stats.frozenItemRarity:0)+(e.shockTime>0?stats.shockedItemRarity:0);
     const rarity=equipmentRarity(s,e.isBoss,rarityBonus);
     const level=clamp(zone.level+Math.floor(random(s)*4)+(!active&&zone.id===11?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
@@ -1515,7 +1518,7 @@ function killEnemy(s,stats,context){
     const item=generateItem(s,level,rarity,undefined,undefined,undefined,influence);
     storeDrop(s,item);
   }
-  if(random(s)<(e.isBoss?.3:.02)){
+  if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
     const bracket=zone.level;
     const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)).filter(g=>{
       const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
