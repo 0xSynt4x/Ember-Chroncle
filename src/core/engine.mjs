@@ -1,4 +1,4 @@
-import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase} from '../items/item-bases.mjs';
+import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from '../items/currency-crafting.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime} from '../skills/auras.mjs';
@@ -309,7 +309,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
   if(!Object.hasOwn(BASES,slot))throw Error('无效装备部位');
   if(weaponType&&(!WEAPON_TYPES[weaponType]||slot!=='weapon'))throw Error('无效武器类型');
   const candidates=basesFor(slot,weaponType),eligible=candidates.filter(b=>b.dropLevel<=level);
-  const def=unique?baseDefinition(unique):pick(s,eligible.length?eligible:candidates.filter(b=>b.dropLevel===Math.min(...candidates.map(b=>b.dropLevel))));
+  const def=unique?baseDefinition(unique):pickDropBase(slot,weaponType,level,()=>random(s));
   const item={id:uid(s,'item'),name:'',baseName:def.name,slot,level,rarity,prefixes:[],suffixes:[],quality:0};
   if(slot==='weapon')item.weaponType=def.weaponType;
   applyBase(item,def,()=>random(s));
@@ -1547,6 +1547,7 @@ function killEnemy(s,stats,context){
   }
   // No hard cap on equipment drops (PoE has none): each extra piece rolls
   // with the same continuation chance, so counts are unbounded.
+  const droppedTypes=new Set();
   for(let roll=0;;roll++){
     if(roll>0&&random(s)>=(e.isBoss?.6:.25))break;
     if(!rollEquipment(s,e.isBoss,mods.quantity))continue;
@@ -1556,6 +1557,13 @@ function killEnemy(s,stats,context){
     const influenceRoll=active&&rarity==='rare'?random(s):1;
     const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
     const item=generateItem(s,level,rarity,undefined,undefined,undefined,influence);
+    // PoE rule: at most one non-unique piece per equipment type per kill;
+    // uniques roll separately and are exempt from the type limit.
+    if(item.rarity!=='unique'){
+      const typeKey=item.slot+':'+(item.weaponType||item.baseType||'');
+      if(droppedTypes.has(typeKey))continue;
+      droppedTypes.add(typeKey);
+    }
     storeDrop(s,item);
   }
   if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
