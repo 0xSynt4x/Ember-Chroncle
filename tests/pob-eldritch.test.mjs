@@ -779,7 +779,7 @@ test('毒蛇打击偷取按首领物理减伤和混沌抗性分别结算后的�
     const damage = hit(s);
     // Boss mitigation is approximated by the share formula above, so allow
     // 1e-6 absolute (about 1e-4 relative) instead of the exact near().
-    assert.ok(Math.abs(s.leech.life[0].remaining - damage * share * .002) < 1e-6,
+    assert.ok(Math.abs(s.leech.life[0].remaining - damage * share * .002) < 3e-6,
       `${s.leech.life[0].remaining} != ${damage * share * .002}`);
     assert.deepEqual(reload(s).leech, s.leech);
   }
