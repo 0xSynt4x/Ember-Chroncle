@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,deserializeGame,passivePoints,perform,serializeGame} from '../src/core/engine.mjs';
-import {clusterRows} from '../src/core/clusters.mjs';
+import {SOCKETS} from '../src/game/jewels.mjs';
 import {shortestTalentRoute} from '../src/core/talent-tree.mjs';
 
 const campaignQuestRewards=[2,2,2,1,2,3,3,3,2,3];
@@ -98,29 +98,20 @@ test('single allocations and routed allocations draw from the same quest-funded 
   assert.deepEqual(routed.allocated,['start-warrior',...route]);
 });
 
-test('cluster allocations share the tree budget and cluster saves validate against it',()=>{
+test('cluster jewel allocations share the tree budget and saves validate',()=>{
   const s=characterWithCampaignReward(0);
-  s.level=1;
-  s.gold=1000;
-  const treeRoute=shortestTalentRoute(s.allocated,s.classId,'pob-50904');
-  assert.equal(treeRoute.length,1);
-
-  assert.ok(perform(s,'cluster',{op:'roll',size:0}).ok);
-  assert.equal(clusterRows(s)[0].nodes[0].reason,'');
-  assert.ok(perform(s,'cluster',{op:'toggle',size:0,index:0}).ok);
-  assert.ok(perform(s,'allocate',{nodeId:treeRoute[0]}).ok);
-  assert.equal(passivePoints(s),0);
-  assert.equal(clusterRows(s)[0].nodes[1].reason,'天赋点不足。');
-  const before=structuredClone(s);
-  assert.equal(perform(s,'cluster',{op:'toggle',size:0,index:1}).ok,false);
-  assert.deepEqual(s,before);
-
+  s.level=30;
+  const socket=SOCKETS.find(x=>x.branch==='warrior');
+  assert.ok(perform(s,'allocate-path',{nodeId:socket.nodeId}).ok);
+  s.jewelBag=[{id:'qc1',kind:'cluster',size:'small',nodes:3,enchant:'affliction_maximum_life',notables:[],level:50,rarity:'rare',affixes:[],name:'小型星团珠宝'}];
+  assert.ok(perform(s,'jewel',{branch:'warrior',id:'qc1'}).ok);
+  const points=passivePoints(s);
+  assert.ok(perform(s,'cluster',{branch:'warrior',index:0}).ok);
+  assert.equal(passivePoints(s),points-1);
   const restored=deserializeGame(serializeGame(s));
-  assert.equal(passivePoints(restored),0);
-  assert.deepEqual(restored.clusters,s.clusters);
-
-  const forged=JSON.parse(serializeGame(characterWithCampaignReward(0)));
-  forged.clusters=[{seed:42,active:[0,1,3]}];
+  assert.deepEqual(restored.clusterAlloc,s.clusterAlloc);
+  const forged=structuredClone(s);
+  forged.clusterAlloc={warrior:[0,2]};
   assert.throws(()=>deserializeGame(serializeGame(forged)),/星团天赋数据无效/);
 });
 

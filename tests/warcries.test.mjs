@@ -194,7 +194,7 @@ test('首次施放只支付一次，施放中读档、切换和重选均保留�
   assert.deepEqual(copy.warcries, {...newWarcries(), id:'enduring', casts:1});
 });
 
-test('缺少魔力时不锁定主技能，眩晕等待，燃血和借光沿用技能付款规则', () => {
+test('缺少魔力时不锁定主技能，眩晕等待，血魔法和异能魔力沿用技能付款规则', () => {
   const s = session();
   s.mana = 12;
   assert.deepEqual(advance(s), {busy:false, changed:false});
@@ -204,7 +204,7 @@ test('缺少魔力时不锁定主技能，眩晕等待，燃血和借光沿用�
   s.stunTimer = 0;
   assert.equal(advance(s, {manaDiscount:.25, manaCostEfficiency:.2}).busy, true);
   assert.equal(s.mana, 4);
-  for (const [talent,pool] of [['bloodContract','playerHp'],['borrowLight','barrier']]) {
+  for (const [talent,pool] of [['bloodMagic','playerHp'],['eldritchBattery','barrier']]) {
     const other = session();
     const before = other[pool];
     advance(other, {[talent]:true}, 4);

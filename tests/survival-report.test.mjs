@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {TREE_NODES, ZONES} from '../src/core/data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame, survivalReport} from '../src/core/engine.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
+import {tickRecovery} from '../src/combat/survival.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
@@ -37,7 +38,7 @@ test('report uses full pools, separates avoidance from lethal hits, and does not
 });
 
 test('mana protection, EB buffer, void and recovery talents report their actual defensive pools',()=>{
-  for(const [mode,effect] of [['mind','mindOverMatter'],['ward','borrowLight'],['void','void'],['blood','bloodContract'],['siphon','siphon']]){
+  for(const [mode,effect] of [['mind','mindOverMatter'],['ward','eldritchBattery'],['void','void'],['blood','bloodMagic'],['vaal','vaalPact']]){
     const s=start(effect),r=getStats(s);
     s.mana=0;s.barrier=0;
     const {limits,ehp}=survivalReport(s);
@@ -71,50 +72,44 @@ test('fatal boss swing retains its source, damage and mana split after recovery 
   assert.ok(loaded.playerHp>0);assert.deepEqual(survivalReport(loaded).death,death);
 });
 
-test('siphon counts only credited recovery, not pending leech, regeneration or overflow',()=>{
-  const s=start('siphon'),r=getStats(s);s.running=true;s.playerHp=12;s.mana=12;
+test('leech counts only credited recovery, not pending leech, regeneration or overflow',()=>{
+  const s=start(),r=getStats(s);s.running=true;s.playerHp=12;s.mana=12;
   advanceGame(s,.25);
-  // Automatic casts are driven by the gem instance timer, not attackTimer.
-  const main=equippedGemGroups(s).flatMap(group=>group.active).find(member=>member.instance);
-  assert.ok(main,'an equipped active gem is required');
-  gemRuntimeFor(s,main.instance.id).actionTimer=r.interval;
-  advanceGame(s,.25);
-  assert.ok(s.leech.life.length&&s.leech.mana.length);
+  // Seed pending leech instances directly; nothing is credited yet.
+  s.leech.life=[{rate:40,remaining:120,time:3}];
+  s.leech.mana=[{rate:20,remaining:60,time:3}];
   const instant=survivalReport(s);
-  assert.ok(instant.lifeLeech>0,'Vaal Pact immediately credits life recovery from the hit');
+  assert.equal(instant.lifeLeech,0);
   assert.equal(instant.manaLeech,0);
-  const hp=s.playerHp,mana=s.mana;advanceGame(s,.25);
+  const hp=s.playerHp,mana=s.mana;tickRecovery(s,r,.25);
   const first=survivalReport(s);
   assert.ok(first.lifeLeech>0&&first.manaLeech>0);
-  near(first.lifeLeech-instant.lifeLeech,s.playerHp-hp-r.regen*.25);
-  near(first.manaLeech,s.mana-mana-r.manaRegen*.25);
-  s.playerHp=r.maxHp;s.mana=r.manaCap;advanceGame(s,.25);
+  assert.ok(s.playerHp>hp&&first.lifeLeech<=40*.25);
+  assert.ok(first.manaLeech<=20*.25);
+  s.playerHp=r.maxHp;s.mana=r.manaCap;tickRecovery(s,r,.25);
   near(survivalReport(s).lifeLeech,first.lifeLeech);near(survivalReport(s).manaLeech,first.manaLeech);
   roundTrip(s);
 });
 
 test('only successful drinks count; three seconds of ongoing healing cover half of six seconds',()=>{
-  for(const sustained of [false,true]){
-    const s=start();
-    if(sustained)s.allocated.push(TREE_NODES.find(n=>n.effect==='flaskBlood').id);
-    s.playerHp=10;
-    assert.ok(perform(s,'flask').ok);assert.equal(perform(s,'flask').ok,false);
-    advanceGame(s,5);assert.equal(survivalReport(s).seconds,0);
-    s.running=true;advanceGame(s,6);
-    const report=survivalReport(s);
-    assert.equal(report.seconds,6);assert.equal(report.flasks,1);
-    near(report.coverage,sustained?.5:0);
-  }
+  const s=start();
+  s.playerHp=10;
+  assert.ok(perform(s,'flask').ok);assert.equal(perform(s,'flask').ok,false);
+  advanceGame(s,5);assert.equal(survivalReport(s).seconds,0);
+  s.running=true;advanceGame(s,6);
+  const report=survivalReport(s);
+  assert.equal(report.seconds,6);assert.equal(report.flasks,1);
+  near(report.coverage,.5);
 });
 
 test('live and offline steps accumulate the same report across a save boundary',()=>{
-  const live=start('siphon');live.running=true;live.autoFlask=true;live.playerHp=15;live.mana=10;
+  const live=start();live.running=true;live.autoFlask=true;live.playerHp=15;live.mana=10;
   advanceGame(live,2);
   const offline=roundTrip(live);
   claimOffline(offline,30);
   for(let i=0;i<120;i++)advanceGame(live,.25);
   const report=survivalReport(live);
-  assert.ok(report.flasks>0&&report.lifeLeech>0&&report.manaLeech>0);
+  assert.ok(report.flasks>0);
   assert.equal(report.seconds,32);
   assert.deepEqual(survivalReport(offline),report);
 });

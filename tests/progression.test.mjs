@@ -6,7 +6,7 @@ import {pobSpecialModsForItem,makePobMod,validatePobMod} from '../src/items/pob-
 import {createTestGame as createGame} from './helpers.mjs';
 import {linkSupports} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,atlasPoints,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
+import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;s.gold=10000000;unlockMaps(s);return s;}
@@ -94,12 +94,11 @@ test('map crafting shares rarity rules, bounded quality and unique risk/reward m
   for(const mod of map.mods){const d=MAP_MODS.find(d=>d.id===mod.id);assert.ok(mod.value>=d.min&&mod.value<=d.max);}
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));const before=structuredClone(s);assert.equal(perform(s,'map-craft',{id:map.id,currency:'whetstone'}).ok,false);assert.deepEqual(s,before);
 });
-test('twenty encounters complete a map, refund same tier and grant only rare first-clear atlas points',()=>{
+test('twenty encounters complete a map and refund same tier',()=>{
   const s=endgame(),map=s.maps[0];perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
-  for(let i=0;i<19;i++)finishEncounter(s);assert.equal(s.activeMap.kills,19);assert.equal(atlasPoints(s),0);finishEncounter(s);
-  assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.equal(atlasPoints(s),1);assert.ok(s.maps.some(m=>m.tier===1));
-  assert.ok(perform(s,'atlas',{id:'sustain'}).ok);assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'currency'}).ok,false);
-  const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<20;i++)finishEncounter(s);assert.equal(atlasPoints(s),0);assert.ok(perform(s,'atlas-reset').ok);assert.equal(atlasPoints(s),1);
+  for(let i=0;i<19;i++)finishEncounter(s);assert.equal(s.activeMap.kills,19);finishEncounter(s);
+  assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.ok(s.maps.some(m=>m.tier===1));
+  const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<20;i++)finishEncounter(s);assert.equal(s.activeMap,null);
 });
 test('automatic map chaining and offline combat are frame-identical',()=>{
   const a=endgame();a.autoMaps=true;perform(a,'map-start',{id:a.maps[0].id});a.activeMap.kills=19;a.enemy={name:'规则测试目标',hp:1,maxHp:1,damage:0,interval:10,isBoss:true};a.attackTimer=2;
@@ -126,15 +125,22 @@ test('new-format map and gem progression round trips without migration',()=>{
   split.level=8;split.xp=2345;
   const restored=deserializeGame(serializeGame(s));assert.equal(restored.version,VERSION);assert.equal(restored.currency.exalt,123);assert.deepEqual(restored.gems.split,{level:8,xp:2345});assert.equal(restored.gemInstances[split.id].level,8);assert.equal(restored.maps.length,3);
 });
-test('new saves reject impossible gem, link, map, atlas, flask and quality values',()=>{
+test('new saves reject impossible gem, link, map, flask and quality values',()=>{
   const valid=endgame();
   const splitId=Object.values(valid.gemInstances).find(instance=>instance.definitionId==='split').id;
-  for(const mutate of [s=>s.gemInstances[splitId].level=21,s=>s.gemInstances[splitId].xp=gemXpForLevel(1),s=>s.equipment.weapon.sockets.linkGroups[0]=[99],s=>s.maps[0].quality=21,s=>s.maps[0].tier=17,s=>s.maps[0].mods=[{id:'fake',value:1}],s=>s.atlas.sustain=1,s=>s.flaskCharges=31,s=>s.equipment.weapon.quality=-1,s=>s.maps.push(s.maps[0])]){const s=structuredClone(valid);mutate(s);assert.throws(()=>deserializeGame(serializeGame(s)));}
+  for(const mutate of [s=>s.gemInstances[splitId].level=21,s=>s.gemInstances[splitId].xp=gemXpForLevel(1),s=>s.equipment.weapon.sockets.linkGroups[0]=[99],s=>s.maps[0].quality=21,s=>s.maps[0].tier=17,s=>s.maps[0].mods=[{id:'fake',value:1}],s=>s.flaskCharges=31,s=>s.equipment.weapon.quality=-1,s=>s.maps.push(s.maps[0])]){const s=structuredClone(valid);mutate(s);assert.throws(()=>deserializeGame(serializeGame(s)));}
 });
-test('all sixteen atlas completion points have a valid bounded allocation',()=>{
-  const s=endgame();s.mapCompletions.fill(true);
-  for(const [id,count]of [['sustain',6],['currency',5],['bounty',5]])for(let i=0;i<count;i++)assert.ok(perform(s,'atlas',{id}).ok);
-  assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'sustain'}).ok,false);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
+test('legacy atlas-tree save fields are ignored and map crafting still works',()=>{
+  const s=endgame();s.mapCompletions.fill(true);s.atlas=['q1','wandering'];
+  s.maps[0].atlasExtraMod={id:'hasty',value:.05};
+  const restored=deserializeGame(serializeGame(s));
+  assert.equal(restored.atlas,undefined);
+  assert.equal(restored.maps[0].atlasExtraMod,undefined);
+  restored.currency.alchemy=5;restored.currency.chaos=5;restored.currency.chisel=5;
+  assert.ok(perform(restored,'map-craft',{id:restored.maps[0].id,currency:'alchemy'}).ok);
+  assert.ok(perform(restored,'map-craft',{id:restored.maps[0].id,currency:'chaos'}).ok);
+  assert.ok(perform(restored,'map-craft',{id:restored.maps[0].id,currency:'chisel'}).ok);
+  assert.doesNotThrow(()=>deserializeGame(serializeGame(restored)));
 });
 test('quality flask healing consumes finite charges and respects cooldown',()=>{
   const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};
