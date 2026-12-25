@@ -94,7 +94,7 @@ function renderSocket(state, item, slot, index, color) {
   const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
   const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}"`;
   if (instance) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" title="${escapeHtml(gemTitle(instance, definition))}（点击卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
+    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" title="${escapeHtml(gemTitle(instance, definition))}（点击卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
   }
   return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" title="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
 }
@@ -147,7 +147,7 @@ function renderInventoryGem(instance) {
   const action = selectedSocket
     ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}"`
     : 'data-action="gem-focus"';
-  return `<button type="button" class="gem-inventory-instance" data-instance-id="${escapeHtml(instance.id)}" ${action} data-id="${escapeHtml(instance.id)}" title="${escapeHtml(gemTitle(instance, definition))}">
+  return `<button type="button" class="gem-inventory-instance" data-instance-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} data-id="${escapeHtml(instance.id)}" title="${escapeHtml(gemTitle(instance, definition))}">
     ${renderGemDisc(instance, definition, true)}
     <span class="gem-inventory-name">${escapeHtml(displayName(instance, definition))}</span>
     <span class="gem-inventory-meta">Lv.${instance.level}${instance.quality ? ` · ${instance.quality}%` : ''}</span>
