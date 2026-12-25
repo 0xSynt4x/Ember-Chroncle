@@ -102,13 +102,19 @@ export function renderSkillTiles(s,{icon,ruleChip,stats=gemEquipmentStats(s)}){
     `<span data-support-grant="${index}">${esc(supportGrantText(s,grant,stats,layout))}</span>`
   ).join('、');
   const pausedNote=layout.inactive.length?`<p class="notice">${layout.inactive.length} 项辅助暂停。${socketHint(s,layout)}</p>`:'';
+  const colorRank=gem=>{const r=gemRequirements(gem.id,1,stats);
+    const top=Math.max(r.strength||0,r.dexterity||0,r.intelligence||0);
+    if(top>0)return (r.strength||0)===top?0:(r.dexterity||0)===top?1:2;
+    const t=gem.tags||[];
+    return t.includes('strength')||t.includes('力量')?0:t.includes('dexterity')||t.includes('敏捷')?1:t.includes('intelligence')||t.includes('智慧')?2:3;};
+  const sorted=items=>[...items].sort((a,b)=>colorRank(a)-colorRank(b)||(a.unlockLevel||0)-(b.unlockLevel||0)||a.name.localeCompare(b.name,'zh'));
   const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
   const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tagZh(tag))}</option>`).join('');
   return `    ${pausedNote}${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
     <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动技能目录</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(SKILLS)}</select><span class="muted">${SKILLS.length} 种 · 武器限定 · 详情预览 · ${detail}</span></div>
-    <div class="card-grid gem-grid gem-tiles">${SKILLS.map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
+    <div class="card-grid gem-grid gem-tiles">${sorted(SKILLS).map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
     <div class="toolbar skill-codex-tools" data-codex-kind="support"><h2>辅助宝石目录</h2><input id="support-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索辅助宝石"><select id="support-codex-category" class="codex-category" aria-label="辅助宝石分类"><option value="">全部分类</option>${categoryOptions(SUPPORTS)}</select><span class="muted">已装配 ${socketedRoleIds(s,'support').size} 种 · 点击连接或卸下 · ${detail}</span></div>
-    <div class="card-grid gem-grid gem-tiles">${SUPPORTS.map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div>`;
+    <div class="card-grid gem-grid gem-tiles">${sorted(SUPPORTS).map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div>`;
 }
 export function filterSkillCodex(tools){
   const query=(tools.querySelector('.codex-search')?.value||'').trim().toLowerCase();

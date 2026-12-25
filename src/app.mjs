@@ -231,7 +231,7 @@ function refreshRoster(){
   catch(error){characterStore=null;saveWarning=`存档未能恢复：${error.message}`;}
 }
 let pendingClass=null;
-let view='explore',inventoryFilter='all',slotFilter='all',bagQuery='',bagSort='recent',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
+let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',bagSort='recent',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图、区域与异界天赋。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、比较并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
@@ -588,7 +588,7 @@ function renderSkills(){
   const stats=getStats(state),access=stats.mechanicAccess;
   const stackingAccess={...access.stacking,sources:access.stackingSources};
   const supportNames=supportManaNames(stats);
-  return `${gemLoadoutView(state)}<div class="panel gem-quality-tool"><label>品质目标 <select id="gem-quality-target">${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].map(g=>`<option value="${g.id}" ${g.id===state.skillId?'selected':''}>${g.name} · 品质${state.gemQuality[g.id]}%</option>`).join('')}</select></label><button class="btn small" data-action="currency-use" data-currency="gemcutter">棱石 +1% ×${state.currency.gemcutter}</button></div>${manaStrip()}${renderSkillTiles(state,{icon,ruleChip,stats})}`;
+  return `${gemLoadoutView(state)}<div class="gem-quality-bar"><button class="btn ${qualityMode?'primary':''}" data-action="quality-mode" aria-pressed="${qualityMode}">${icon('gem')} 品质 ${qualityMode?'· 点技能石 +1%（再点退出）':'· 棱石 ×'+state.currency.gemcutter}</button></div>${manaStrip()}${renderSkillTiles(state,{icon,ruleChip,stats})}`;
 }
 function formatStats(stats) {
   return Object.entries(stats).map(([key, value]) => `${STAT_NAMES[key] || key} ${value >= 0 ? "+" : ""}${RATIO_STATS.includes(key) ? pct(value) : num(value)}`).join(" · ");
@@ -958,6 +958,12 @@ document.addEventListener('click',event=>{
     return;
   }
   const a=target.dataset.action,id=target.dataset.id;
+  if(qualityMode&&target.hasAttribute('data-gem-tile')){
+    act('currency-use',{currency:'gemcutter',id});
+    if(state.currency.gemcutter<=0)qualityMode=false;
+    render();return;
+  }
+  if(a==='quality-mode'){qualityMode=!qualityMode&&state.currency.gemcutter>0;render();return;}
   if(target.hasAttribute('data-gem-tile')&&(a==='gem-preview'||event.pointerType==='touch'||matchMedia('(pointer:coarse)').matches||target.classList.contains('locked'))){
     inspectGem(a==='gem-preview'?'skill':a,id);return;
   }
