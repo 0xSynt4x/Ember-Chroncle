@@ -1000,7 +1000,7 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   if(history)result.maxHp+=dormantLife(s,history);
   mergeStats(result,masteryStats(s));
-  if(s.jewels)mergeStats(result,jewelStats(s));
+  if(s.jewels)mergeStats(result,jewelStats(s,skill,result));
   mergeStats(result,activeFlaskStats(s));
   mergeStats(result,activeTinctureStats(s,skill));
   applyGroundStats(s,result);
@@ -3809,7 +3809,7 @@ export function perform(s,type,p={}){
     case 'jewel':res=setJewel(s,p.branch,p.id);if(!res.ok)return res;break;
     case 'cluster':res=toggleClusterNode(s,p.branch,p.index,passivePoints(s));if(!res.ok)return res;break;
     case 'jewel-craft':{
-      const cost={alteration:'alteration',chaos:'chaos',alchemy:'alchemy'}[p.currency];
+      const cost=['transmute','alteration','augment','regal','alchemy','chaos','exalt','annul','scour','divine','vaal'].includes(p.currency)?p.currency:null;
       if(!cost||s.currency[cost]<1)return outcome(false,'通货不足。');
       res=craftJewel(s,p.id,p.currency,()=>random(s));if(!res.ok)return res;s.currency[cost]--;break;
     }

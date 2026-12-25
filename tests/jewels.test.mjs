@@ -50,7 +50,7 @@ test('星团珠宝节点花天赋点并生效',()=>{
   s.level=60;
   const socket=SOCKETS.find(x=>x.branch==='witch');
   assert.ok(perform(s,'allocate-path',{nodeId:socket.nodeId}).ok);
-  const cluster={id:'c1',kind:'cluster',size:'small',nodes:3,enchant:'affliction_maximum_life',notables:[],level:60,rarity:'rare',affixes:[],name:'小型星团珠宝'};
+  const cluster={id:'c1',kind:'cluster',size:'small',nodes:3,sockets:0,enchant:'affliction_maximum_life',level:60,rarity:'rare',affixes:[],name:'小型星团珠宝'};
   s.jewelBag=[cluster];
   assert.ok(perform(s,'jewel',{branch:'witch',id:'c1'}).ok);
   const points=passivePoints(s),before=getStats(s).maxHp;
@@ -63,6 +63,6 @@ test('星团珠宝节点花天赋点并生效',()=>{
   assert.ok(perform(s,'cluster',{branch:'witch',index:0}).ok);
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   const forged=structuredClone(s);
-  forged.clusterAlloc={witch:[1]};
+  forged.clusterAlloc={witch:[2]};
   assert.throws(()=>deserializeGame(serializeGame(forged)),/星团天赋数据无效/);
 });

@@ -1,14 +1,22 @@
 import {TREE_NODES} from '../core/talent-tree.mjs';
 import {parseLine,rollRange} from '../items/pob-mods.mjs';
-import {NORMAL_JEWEL_MODS,ABYSS_JEWEL_MODS,CLUSTER_SIZES,CLUSTER_ENCHANTS,CLUSTER_NOTABLES} from '../data/pob-jewel-data.mjs';
+import {passiveStats} from '../data/pob-passive-effects.mjs';
+import {NORMAL_JEWEL_MODS,ABYSS_JEWEL_MODS} from '../data/pob-jewel-data.mjs';
+import {CLUSTER_SIZES,CLUSTER_NOTABLES,CLUSTER_KEYSTONES,CLUSTER_MODS} from '../data/cluster-jewel-data.mjs';
 
 // Original jewel system: jewels are items with rolled affixes from the PoB
-// pools (see pob-jewel-data.mjs). Normal and cluster jewels socket into
-// allocated passive-tree jewel sockets; abyss jewels socket into the same
-// sockets in this stage (gear abyssal sockets are deferred). Cluster
-// jewels add passive nodes that are allocated with passive points.
-// State: s.jewelBag=[jewel], s.jewels={socketBranch:jewelId},
-// s.clusterAlloc={socketBranch:[nodeIndex]}.
+// pools. Normal/abyss jewels socket into allocated passive-tree jewel
+// sockets (abyss gear sockets deferred). Cluster jewels (large/medium/
+// small) add a ring of passive nodes allocated with passive points; their
+// jewel-socket nodes accept smaller cluster jewels (large -> medium/small,
+// medium -> small) or normal/abyss jewels, recursively. Node placement and
+// connectors follow PoB PassiveSpec BuildSubgraph: sockets first, then
+// notables sorted by notableSortOrder, then small passives; consecutive
+// ring indices link, medium/large rings close the loop, index 0 is the
+// entrance linked to the parent socket.
+// State: s.jewelBag=[jewel], s.jewels={socketKey:jewelId},
+// s.clusterAlloc={socketKey:[nodeIndex]}. A socketKey is a tree socket
+// branch, or `${parentKey}/${nodeIndex}` for a cluster jewel-socket node.
 export const SOCKETS=TREE_NODES.filter(n=>n.isJewelSocket).map(node=>{
   const {id:nodeId,branch:region,x,y,pobId}=node;
   const branch=nodeId===`${region}-1-5`?region:nodeId;
@@ -41,6 +49,39 @@ const extraLines={
   '#% increased Evasion Rating and Armour':{stats:['evasionRatingPct','armorPct'],label:'闪避值与护甲',scale:100},
   '+#% to Critical Strike Multiplier':{stats:['critMulti'],label:'暴击倍率',scale:100},
   '#% chance to Impale Enemies on Hit with Attacks':{stats:['attackImpaleChance'],label:'攻击命中穿刺几率',scale:100},
+  '#% increased Damage':{stats:['damagePct'],label:'伤害',scale:100},
+  '#% increased Attack Speed':{stats:['attackSpeed'],label:'攻击速度',scale:100},
+  '#% increased Cast Speed':{stats:['castSpeed'],label:'施法速度',scale:100},
+  '#% increased Damage over Time':{stats:['dotPct'],label:'持续伤害',scale:100},
+  'Regenerate #.#% of Life per Second':{stats:['lifeRegenPct'],label:'每秒生命回复',scale:100},
+  'Minions Regenerate #.#% of Life per Second':{stats:['minionLifeRegenPct'],label:'召唤物每秒生命回复',scale:100},
+  '#% increased Mana Regeneration Rate':{stats:['manaRegenPct'],label:'魔力回复速度',scale:100},
+  '+# to Maximum Life':{stats:['maxHp'],label:'最大生命',scale:1},
+  '+# to Maximum Mana':{stats:['bonusMana'],label:'最大魔力',scale:1},
+  '+# to Maximum Energy Shield':{stats:['energyShield'],label:'最大能量护盾',scale:1},
+  '+# to Armour':{stats:['armor'],label:'护甲',scale:1},
+  '+# to Evasion':{stats:['evasionRating'],label:'闪避值',scale:1},
+  '+# to Strength':{stats:['strength'],label:'力量',scale:1},
+  '+# to Dexterity':{stats:['dexterity'],label:'敏捷',scale:1},
+  '+# to Intelligence':{stats:['intelligence'],label:'智慧',scale:1},
+  '+# to All Attributes':{stats:['allAttributes'],label:'全部属性',scale:1},
+  '+#% to Fire Resistance':{stats:['fireResistance'],label:'火焰抗性',scale:100},
+  '+#% to Cold Resistance':{stats:['coldResistance'],label:'冰霜抗性',scale:100},
+  '+#% to Lightning Resistance':{stats:['lightningResistance'],label:'闪电抗性',scale:100},
+  '+#% to all Elemental Resistances':{stats:['resistance'],label:'全部元素抗性',scale:100},
+  '+#% to Chaos Resistance':{stats:['chaosResistance'],label:'混沌抗性',scale:100},
+  '#% increased Duration of Elemental Ailments on Enemies':{stats:['elementalAilmentDurationPct'],label:'元素异常持续时间',scale:100},
+  '#% increased Area of Effect of Aura Skills':{stats:['auraAreaPct'],label:'光环范围',scale:100},
+  '#% increased Area of Effect of Hex Skills':{stats:['hexAreaPct'],label:'咒术范围',scale:100},
+  '#% increased Warcry Duration':{stats:['warcryDuration'],label:'战吼持续时间',scale:100},
+  '#% increased Brand Attachment range':{stats:['brandAttachmentRangePct'],label:'烙印附着范围',scale:100},
+  'Channelling Skills have #% increased Attack and Cast Speed':{stats:['attackSpeed','castSpeed'],label:'引导技能攻击与施法速度',scale:100,tags:['引导']},
+  '#% increased Attack and Cast Speed with Fire Skills':{stats:['attackSpeed','castSpeed'],label:'火焰技能攻击与施法速度',scale:100,tags:['火焰']},
+  '#% increased Attack and Cast Speed with Cold Skills':{stats:['attackSpeed','castSpeed'],label:'冰霜技能攻击与施法速度',scale:100,tags:['冰霜']},
+  '#% increased Attack and Cast Speed with Lightning Skills':{stats:['attackSpeed','castSpeed'],label:'闪电技能攻击与施法速度',scale:100,tags:['闪电']},
+  '#% increased Attack and Cast Speed with Chaos Skills':{stats:['attackSpeed','castSpeed'],label:'混沌技能攻击与施法速度',scale:100,tags:['混沌']},
+  '#% increased Attack and Cast Speed with Physical Skills':{stats:['attackSpeed','castSpeed'],label:'物理技能攻击与施法速度',scale:100,tags:['物理']},
+  '#% increased Attack and Cast Speed with Elemental Skills':{stats:['attackSpeed','castSpeed'],label:'元素技能攻击与施法速度',scale:100,tags:['元素']},
 };
 function parseJewelLine(text,group,ranges){
   const parsed=parseLine(text,group,ranges);
@@ -60,9 +101,9 @@ function modDef(mod){
 }
 export function jewelModDef(id){const mod=modById.get(id);return mod?modDef(mod):undefined;}
 
-function pickWeighted(rng,list){
-  let roll=rng()*list.reduce((sum,m)=>sum+m.weight,0);
-  return list.find(m=>(roll-=m.weight)<0)||list.at(-1);
+function pickWeighted(rng,list,weightOf=m=>m.weight){
+  let roll=rng()*list.reduce((sum,m)=>sum+weightOf(m),0);
+  return list.find(m=>(roll-=weightOf(m))<0)||list.at(-1);
 }
 function rollAffixes(rng,kind,level,rarity){
   const pool=pools[kind].filter(m=>m.level<=level);
@@ -82,75 +123,403 @@ function rollAffixes(rng,kind,level,rarity){
   }
   return affixes;
 }
+
+// ---------------------------------------------------------------------------
+// Cluster jewels
+// ---------------------------------------------------------------------------
+export const CLUSTER_SIZE_NAMES={large:'大型星团珠宝',medium:'中型星团珠宝',small:'小型星团珠宝'};
+const clusterModById=new Map(CLUSTER_MODS.map(m=>[m.id,m]));
+const NOTHINGNESS={id:'nothingness',name:'Nothingness',tag:'nothingness',lines:[],
+  stats:{},description:'增加的小天赋不给予任何效果。'};
+export function clusterEnchant(jewel){
+  if(jewel.enchant==='nothingness')return NOTHINGNESS;
+  return CLUSTER_SIZES[jewel.size].enchants.find(e=>e.id===jewel.enchant);
+}
+export function clusterNotableName(mod){
+  return mod.lines[0]?.match(/1 Added Passive Skill is (.+)$/)?.[1];
+}
+// PoE spawn-weight semantics: the first weightKey the item carries a tag
+// for gives the base weight; the first matching multiplier key scales it.
+// Item tags: base size tag, enchant tag, tags granted by rolled affixes.
+function clusterModWeight(mod,tags){
+  const weightIndex=mod.weightKey.findIndex(key=>tags.has(key));
+  if(weightIndex<0)return 0;
+  let weight=mod.weightVal[weightIndex];
+  if(mod.multKey.length){
+    const multIndex=mod.multKey.findIndex(key=>tags.has(key));
+    if(multIndex<0)return 0;
+    weight*=mod.multVal[multIndex]/100;
+  }
+  return weight;
+}
+function clusterTags(jewel,affixes){
+  const tags=new Set(['default',`expansion_jewel_${jewel.size}`]);
+  const enchant=clusterEnchant(jewel);
+  if(enchant)tags.add(enchant.tag);
+  for(const affix of affixes)
+    for(const tag of clusterModById.get(affix.id)?.tags||[])tags.add(tag);
+  return tags;
+}
+const clusterDefCache=new Map();
+function clusterModDef(mod){
+  if(!clusterDefCache.has(mod.id)){
+    const ranges=[];
+    const effects=mod.lines.map(line=>{
+      const inner=line.match(/^Added Small Passive Skills also grant: (.+)$/)?.[1];
+      return inner?parseJewelLine(inner,mod.group,ranges):{offset:ranges.length};
+    });
+    clusterDefCache.set(mod.id,{...mod,ranges,effects});
+  }
+  return clusterDefCache.get(mod.id);
+}
+function rollClusterAffix(rng,jewel,affixes,side){
+  const tags=clusterTags(jewel,affixes);
+  const usedGroups=new Set(affixes.map(a=>clusterModById.get(a.id)?.group));
+  const options=CLUSTER_MODS.filter(mod=>
+    (side==='prefixes'?mod.type==='Prefix':mod.type==='Suffix')
+    &&mod.level<=jewel.level&&!usedGroups.has(mod.group)
+    // Increased-effect prefixes exist only on small cluster jewels in game;
+    // their PoB spawn weight is the bare default tag, so gate by size here.
+    &&(mod.group!=='AfflictionJewelSmallPassivesHaveIncreasedEffect'||jewel.size==='small')
+    &&clusterModWeight(mod,tags)>0);
+  if(!options.length)return null;
+  const mod=pickWeighted(rng,options,m=>clusterModWeight(m,tags));
+  const def=clusterModDef(mod);
+  return {id:mod.id,side,values:def.ranges.map(bounds=>rollRange(bounds,rng))};
+}
+function rollClusterAffixes(rng,jewel,counts,existing=[]){
+  const affixes=[...existing];
+  for(const [index,side] of ['prefixes','suffixes'].entries()){
+    const have=affixes.filter(a=>a.side===side).length;
+    for(let i=have;i<counts[index];i++){
+      const affix=rollClusterAffix(rng,jewel,affixes,side);
+      if(!affix)break;
+      affixes.push(affix);
+    }
+  }
+  return affixes;
+}
+const clusterCounts=rarity=>rarity==='rare'?[2,2]:rarity==='magic'?[1,1]:[0,0];
+function rollSockets(rng,size){
+  // Socket count is rolled at generation (enchant line), not an affix.
+  // Distribution is not in PoB data; these shares keep 2-socket larges and
+  // socketed mediums common as in game.
+  const roll=rng();
+  if(size==='large')return roll<.2?0:roll<.6?1:2;
+  if(size==='medium')return roll<.4?0:1;
+  return 0;
+}
+export function rollClusterJewel(rng,{level=1,rarity,id,size,enchant}={}){
+  level=Math.max(1,Math.min(100,Math.floor(level)||1));
+  size=size||['large','medium','small'][Math.floor(rng()*3)];
+  const spec=CLUSTER_SIZES[size];
+  const jewel={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind:'cluster',
+    size,level,rarity:rarity||(rng()<.5?'rare':'magic'),
+    nodes:spec.minNodes+Math.floor(rng()*(spec.maxNodes-spec.minNodes+1)),
+    sockets:rollSockets(rng,size)};
+  // Keystone small cluster jewels: small passives grant nothing, one
+  // added passive is a cluster keystone.
+  if(size==='small'&&rng()<.1){
+    const names=Object.keys(CLUSTER_KEYSTONES);
+    jewel.enchant='nothingness';
+    jewel.rarity='rare';
+    jewel.affixes=[{id:`keystone:${names[Math.floor(rng()*names.length)]}`,
+      side:'prefixes',values:[]}];
+    jewel.name=CLUSTER_SIZE_NAMES[size];
+    return jewel;
+  }
+  const enchants=spec.enchants.filter(e=>!e.tag.startsWith('old_do_not_use'));
+  jewel.enchant=enchant||enchants[Math.floor(rng()*enchants.length)].id;
+  jewel.affixes=rollClusterAffixes(rng,jewel,clusterCounts(jewel.rarity));
+  jewel.name=CLUSTER_SIZE_NAMES[size];
+  return jewel;
+}
+// Unique cluster jewels (Simulacrum drops in game; here a small share of
+// cluster drops at high item level).
+export function rollUniqueClusterJewel(rng,{level=1,id}={}){
+  level=Math.max(1,Math.min(100,Math.floor(level)||1));
+  const base={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind:'cluster',
+    level,rarity:'unique',enchant:'nothingness',affixes:[]};
+  if(rng()<.5){
+    // Voices: 3 jewel sockets plus 1/3/5/7 nothingness small passives.
+    const small=[1,3,5,7][Math.floor(rng()*4)];
+    return {...base,size:'large',name:'Voices',unique:'voices',
+      nodes:small+3,sockets:3,smallNothing:small};
+  }
+  // Megalomaniac: 4 passives, 3 random cluster notables.
+  const names=Object.keys(CLUSTER_NOTABLES);
+  const affixes=[];
+  while(affixes.length<3){
+    const name=names[Math.floor(rng()*names.length)];
+    if(!affixes.some(a=>a.id===`notable:${name}`))
+      affixes.push({id:`notable:${name}`,side:'prefixes',values:[]});
+  }
+  return {...base,size:'medium',name:'Megalomaniac',unique:'megalomaniac',
+    nodes:4,sockets:0,affixes};
+}
+export function clusterNotables(jewel){
+  return (jewel.affixes||[]).flatMap(affix=>{
+    if(affix.id.startsWith('keystone:'))
+      return [{name:affix.id.slice(9),keystone:true}];
+    if(affix.id.startsWith('notable:'))
+      return [{name:affix.id.slice(8),keystone:false}];
+    const mod=clusterModById.get(affix.id);
+    const name=mod&&clusterNotableName(mod);
+    return name?[{name,keystone:false}]:[];
+  });
+}
+export function clusterEffectPct(jewel){
+  let pct=0;
+  for(const affix of jewel.affixes||[]){
+    const mod=clusterModById.get(affix.id);
+    const match=mod?.lines[0]?.match(/have (\d+)% increased Effect/);
+    if(match)pct+=Number(match[1])/100;
+  }
+  return pct;
+}
+// Node layout per PoB BuildSubgraph (see header). Returns nodes sorted by
+// ring index with adjacency in `links`.
+export function clusterNodeList(jewel){
+  if(jewel.kind!=='cluster')return [];
+  const spec=CLUSTER_SIZES[jewel.size];
+  const enchant=clusterEnchant(jewel);
+  const notables=clusterNotables(jewel)
+    .sort((a,b)=>(CLUSTER_NOTABLES[a.name]?.sortOrder??0)-(CLUSTER_NOTABLES[b.name]?.sortOrder??0));
+  const socketCount=jewel.sockets||0;
+  const smallCount=jewel.nodes-socketCount-notables.length;
+  const placed=new Map();
+  if(jewel.size==='large'&&socketCount===1)placed.set(6,{kind:'socket'});
+  else for(let i=0;i<socketCount;i++)placed.set(spec.socketIndicies[i],{kind:'socket'});
+  const notableIndicies=[];
+  for(let nodeIndex of spec.notableIndicies){
+    if(notableIndicies.length===notables.length)break;
+    if(jewel.size==='medium'){
+      if(socketCount===0&&notables.length===2){
+        if(nodeIndex===6)nodeIndex=4;
+        else if(nodeIndex===10)nodeIndex=8;
+      }else if(jewel.nodes===4){
+        if(nodeIndex===10)nodeIndex=9;
+        else if(nodeIndex===2)nodeIndex=3;
+      }
+    }
+    if(!placed.has(nodeIndex)&&!notableIndicies.includes(nodeIndex))
+      notableIndicies.push(nodeIndex);
+  }
+  notableIndicies.sort((a,b)=>a-b);
+  notables.forEach((notable,i)=>{
+    if(notableIndicies[i]!==undefined)
+      placed.set(notableIndicies[i],{kind:notable.keystone?'keystone':'notable',notable:notable.name});
+  });
+  const smallIndicies=[];
+  for(let nodeIndex of spec.smallIndicies){
+    if(smallIndicies.length===smallCount)break;
+    if(jewel.size==='medium'){
+      if(jewel.nodes===5&&nodeIndex===4)nodeIndex=3;
+      else if(jewel.nodes===4){
+        if(nodeIndex===8)nodeIndex=9;
+        else if(nodeIndex===4)nodeIndex=3;
+      }
+    }
+    if(!placed.has(nodeIndex)&&!smallIndicies.includes(nodeIndex))
+      smallIndicies.push(nodeIndex);
+  }
+  for(const nodeIndex of smallIndicies)placed.set(nodeIndex,{kind:'small'});
+  const indices=[...placed.keys()].sort((a,b)=>a-b);
+  const links=new Map(indices.map(index=>[index,[]]));
+  indices.forEach((index,i)=>{
+    const next=indices[i+1];
+    if(next!==undefined){links.get(index).push(next);links.get(next).push(index);}
+  });
+  if(jewel.size!=='small'&&indices.length>1){
+    links.get(indices[0]).push(indices.at(-1));
+    links.get(indices.at(-1)).push(indices[0]);
+  }
+  return indices.map(index=>{
+    const node=placed.get(index);
+    const base={index,kind:node.kind,links:links.get(index)};
+    if(node.kind==='socket')
+      return {...base,name:'珠宝插槽',lines:['可镶嵌更小的星团珠宝或普通/深渊珠宝']};
+    if(node.kind==='small')
+      return {...base,name:enchant?.name||'小天赋',lines:enchant?.lines||[]};
+    const def=node.kind==='keystone'?CLUSTER_KEYSTONES[node.notable]:CLUSTER_NOTABLES[node.notable];
+    return {...base,name:node.notable,lines:def?.lines||[],
+      ...(def?.unsupported?.length?{unsupported:def.unsupported}:{})};
+  });
+}
+
 let fallbackSeq=0;
 export function rollJewel(rng,{kind='normal',level=1,rarity,id}={}){
   level=Math.max(1,Math.min(100,Math.floor(level)||1));
+  if(kind==='cluster'){
+    if(level>=68&&rng()<.02)return rollUniqueClusterJewel(rng,{level,id});
+    return rollClusterJewel(rng,{level,rarity,id});
+  }
   rarity=rarity||(rng()<.35?'rare':rng()<.8?'magic':'normal');
   const jewel={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind,level,rarity};
-  if(kind==='cluster'){
-    const sizes=Object.keys(CLUSTER_SIZES);
-    jewel.size=sizes[Math.floor(rng()*sizes.length)];
-    const spec=CLUSTER_SIZES[jewel.size];
-    jewel.nodes=spec.minNodes+Math.floor(rng()*(spec.maxNodes-spec.minNodes+1));
-    const enchants=CLUSTER_ENCHANTS[jewel.size];
-    jewel.enchant=enchants[Math.floor(rng()*enchants.length)][0];
-    const notables=CLUSTER_NOTABLES.filter(n=>n.level<=level);
-    jewel.notables=[];
-    for(let i=0;i<spec.notables&&notables.length;i++)
-      jewel.notables.push(notables.splice(Math.floor(rng()*notables.length),1)[0].id);
-    jewel.affixes=[];
-    jewel.name=spec.name;
-    return jewel;
-  }
   const bases=BASES[kind];
   const [base,baseName]=bases[Math.floor(rng()*bases.length)];
   jewel.base=base;
   jewel.affixes=rollAffixes(rng,kind,level,rarity);
-  const prefix=jewel.affixes.find(a=>a.side==='prefixes');
-  const suffix=jewel.affixes.find(a=>a.side==='suffixes');
-  jewel.name=[prefix?modById.get(prefix.id).name:'',baseName,suffix?modById.get(suffix.id).name:''].filter(Boolean).join(' ');
+  jewel.name=jewelDisplayName(jewel);
   return jewel;
 }
-// Currency crafting on a bag jewel: alteration rerolls magic, chaos rerolls
-// rare, alchemy upgrades normal to rare. Cluster jewels reroll enchant and
-// notables with chaos (their affix pool is deferred).
-export function craftJewel(s,jewelId,currency,rng){
-  const jewel=(s.jewelBag||[]).find(j=>j.id===jewelId);
-  if(!jewel)return {ok:false,message:'找不到这颗珠宝。'};
-  if(Object.values(s.jewels||{}).includes(jewelId))return {ok:false,message:'请先取下已镶嵌的珠宝再制作。'};
-  if(jewel.kind==='cluster'){
-    if(currency!=='chaos')return {ok:false,message:'星团珠宝目前只能用混沌石重铸附魔与大点。'};
-    Object.assign(jewel,rollJewel(rng,{kind:'cluster',level:jewel.level,id:jewel.id}));
-    jewel.size=jewel.size; // size may change on reroll in this stage
-    return {ok:true,message:`已重铸：${jewelName(jewel)}`};
-  }
-  const want={alteration:'magic',chaos:'rare',alchemy:'rare'}[currency];
-  if(!want)return {ok:false,message:'该通货不能用于珠宝。'};
-  if(currency==='alteration'&&jewel.rarity!=='magic')return {ok:false,message:'改造石只能重铸魔法珠宝。'};
-  if(currency==='chaos'&&jewel.rarity!=='rare')return {ok:false,message:'混沌石只能重铸稀有珠宝。'};
-  if(currency==='alchemy'&&jewel.rarity!=='normal')return {ok:false,message:'点金石只能用于普通珠宝。'};
-  jewel.rarity=want;
-  jewel.affixes=rollAffixes(rng,jewel.kind,jewel.level,want);
+function jewelDisplayName(jewel){
+  if(jewel.kind==='cluster')return jewel.name;
   const baseName=BASES[jewel.kind].find(([base])=>base===jewel.base)[1];
   const prefix=jewel.affixes.find(a=>a.side==='prefixes');
   const suffix=jewel.affixes.find(a=>a.side==='suffixes');
-  jewel.name=[prefix?modById.get(prefix.id).name:'',baseName,suffix?modById.get(suffix.id).name:''].filter(Boolean).join(' ');
-  return {ok:true,message:`已制作：${jewel.name}`};
+  return [prefix?modById.get(prefix.id).name:'',baseName,
+    suffix?modById.get(suffix.id).name:''].filter(Boolean).join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// Crafting (currency on a bag jewel; socketed jewels must be removed first)
+// ---------------------------------------------------------------------------
+const CRAFT_CURRENCIES=['transmute','alteration','augment','regal','alchemy',
+  'chaos','exalt','annul','scour','divine','vaal'];
+export function craftJewel(s,jewelId,currency,rng){
+  const jewel=(s.jewelBag||[]).find(j=>j.id===jewelId);
+  if(!jewel)return {ok:false,message:'找不到这颗珠宝。'};
+  if(Object.values(s.jewels||{}).includes(jewelId))
+    return {ok:false,message:'请先取下已镶嵌的珠宝再制作。'};
+  if(!CRAFT_CURRENCIES.includes(currency))
+    return {ok:false,message:'该通货不能用于珠宝。'};
+  if(jewel.rarity==='unique')return {ok:false,message:'传奇珠宝不能制作。'};
+  if(jewel.corrupted)return {ok:false,message:'已腐化的珠宝不能再制作。'};
+  const cluster=jewel.kind==='cluster';
+  const keystoneCluster=cluster&&jewel.enchant==='nothingness';
+  const counts=rarity=>cluster?clusterCounts(rarity)
+    :rarity==='rare'?[2,2]:rarity==='magic'?[1,1]:[0,0];
+  const reroll=rarity=>{
+    jewel.rarity=rarity;
+    if(cluster){
+      if(keystoneCluster){
+        const names=Object.keys(CLUSTER_KEYSTONES);
+        jewel.affixes=[{id:`keystone:${names[Math.floor(rng()*names.length)]}`,
+          side:'prefixes',values:[]}];
+      }else jewel.affixes=rollClusterAffixes(rng,jewel,counts(rarity));
+    }else jewel.affixes=rollAffixes(rng,jewel.kind,jewel.level,rarity);
+  };
+  const addOne=()=>{
+    const cap=jewel.rarity==='rare'?2:1;
+    const sides=['prefixes','suffixes']
+      .filter(side=>jewel.affixes.filter(a=>a.side===side).length<cap);
+    if(!sides.length)return false;
+    const side=sides[Math.floor(rng()*sides.length)];
+    if(cluster){
+      if(keystoneCluster)return false;
+      const affix=rollClusterAffix(rng,jewel,jewel.affixes,side);
+      if(!affix)return false;
+      jewel.affixes.push(affix);
+      return true;
+    }
+    const used=new Set(jewel.affixes.map(a=>modById.get(a.id).group));
+    const options=pools[jewel.kind].filter(m=>
+      m.side===side&&m.level<=jewel.level&&!used.has(m.group));
+    if(!options.length)return false;
+    const mod=pickWeighted(rng,options);
+    jewel.affixes.push({id:mod.id,side,
+      values:modDef(mod).ranges.map(bounds=>rollRange(bounds,rng))});
+    return true;
+  };
+  switch(currency){
+    case 'transmute':
+      if(jewel.rarity!=='normal')return {ok:false,message:'蜕变石只能用于普通珠宝。'};
+      reroll('magic');break;
+    case 'alteration':
+      if(jewel.rarity!=='magic')return {ok:false,message:'改造石只能重铸魔法珠宝。'};
+      reroll('magic');break;
+    case 'augment':
+      if(jewel.rarity!=='magic')return {ok:false,message:'增幅石只能用于魔法珠宝。'};
+      if(!addOne())return {ok:false,message:'这颗魔法珠宝没有可添加的词缀。'};
+      break;
+    case 'regal':
+      if(jewel.rarity!=='magic')return {ok:false,message:'富豪石只能用于魔法珠宝。'};
+      jewel.rarity='rare';
+      if(!addOne())return {ok:false,message:'没有可添加的词缀。'};
+      break;
+    case 'alchemy':
+      if(jewel.rarity!=='normal')return {ok:false,message:'点金石只能用于普通珠宝。'};
+      reroll('rare');break;
+    case 'chaos':
+      if(jewel.rarity!=='rare')return {ok:false,message:'混沌石只能重铸稀有珠宝。'};
+      reroll('rare');break;
+    case 'exalt':
+      if(jewel.rarity!=='rare')return {ok:false,message:'崇高石只能用于稀有珠宝。'};
+      if(!addOne())return {ok:false,message:'这颗稀有珠宝词缀已满。'};
+      break;
+    case 'annul':{
+      if(!jewel.affixes.length)return {ok:false,message:'这颗珠宝没有可移除的词缀。'};
+      jewel.affixes.splice(Math.floor(rng()*jewel.affixes.length),1);
+      break;
+    }
+    case 'scour':
+      if(jewel.rarity==='normal')return {ok:false,message:'这颗珠宝已经是普通品质。'};
+      jewel.rarity='normal';jewel.affixes=[];break;
+    case 'divine':
+      for(const affix of jewel.affixes){
+        const def=cluster?clusterModById.get(affix.id)&&clusterModDef(clusterModById.get(affix.id))
+          :modDef(modById.get(affix.id));
+        if(def)affix.values=def.ranges.map(bounds=>rollRange(bounds,rng));
+      }
+      break;
+    case 'vaal':{
+      jewel.corrupted=true;
+      const roll=rng();
+      if(roll<1/3){
+        const implicits=CLUSTER_MODS.filter(m=>m.type==='Corrupted');
+        const mod=pickWeighted(rng,implicits,
+          m=>m.weightVal[m.weightKey.indexOf('jewel')]||0);
+        jewel.implicit={id:mod.id,side:'implicit',
+          values:clusterModDef(mod).ranges.map(bounds=>rollRange(bounds,rng))};
+      }else if(roll<2/3&&jewel.rarity!=='normal')reroll(jewel.rarity);
+      break;
+    }
+  }
+  jewel.name=jewelDisplayName(jewel);
+  return {ok:true,message:`已制作：${jewelName(jewel)}`};
 }
 export function jewelName(jewel){
   if(jewel.kind!=='cluster')return jewel.name;
-  const enchant=CLUSTER_ENCHANTS[jewel.size].find(([id])=>id===jewel.enchant);
-  return `${CLUSTER_SIZES[jewel.size].name} · ${enchant?.[1]||''}`;
+  if(jewel.rarity==='unique')return jewel.name;
+  const enchant=clusterEnchant(jewel);
+  return `${CLUSTER_SIZE_NAMES[jewel.size]} · ${enchant?.name||''}`;
+}
+function affixLineText(affix){
+  const mod=clusterModById.get(affix.id);
+  if(!mod)return affix.id;
+  let valueIndex=0;
+  return mod.lines.map(line=>line.replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g,
+    ()=>affix.values[valueIndex++]??'')).join('；');
 }
 export function jewelLines(jewel){
   if(jewel.kind==='cluster'){
-    const spec=CLUSTER_SIZES[jewel.size];
-    const enchant=CLUSTER_ENCHANTS[jewel.size].find(([id])=>id===jewel.enchant);
-    return [`增加 ${jewel.nodes} 个天赋点`,`增加的小天赋给予：${enchant?.[2]||''}`,
-      ...jewel.notables.map(id=>`1 个增加的天赋为 ${CLUSTER_NOTABLES.find(n=>n.id===id)?.name||id}`),
-      ...(spec.sockets?[`增加的天赋中有 ${spec.sockets} 个珠宝插槽（嵌套镶嵌未结算）`]:[])];
+    const enchant=clusterEnchant(jewel);
+    const lines=[`增加 ${jewel.nodes} 个天赋点`];
+    if(jewel.enchant==='nothingness')
+      lines.push(jewel.unique==='voices'
+        ?`增加 ${jewel.smallNothing} 个不给予任何效果的小天赋`
+        :'增加的小天赋不给予任何效果');
+    else lines.push(`增加的小天赋给予：${enchant?.lines.join('；')||''}`);
+    if(jewel.sockets)
+      lines.push(jewel.sockets===1?'增加的天赋中有 1 个珠宝插槽'
+        :`增加的天赋中有 ${jewel.sockets} 个珠宝插槽`);
+    for(const affix of jewel.affixes||[]){
+      if(affix.id.startsWith('keystone:'))
+        lines.push(`1 个增加的天赋为基石 ${affix.id.slice(9)}`);
+      else if(affix.id.startsWith('notable:'))
+        lines.push(`1 个增加的天赋为 ${affix.id.slice(8)}`);
+      else lines.push(affixLineText(affix)
+        .replace('Added Small Passive Skills also grant:','增加的小天赋还给予：')
+        .replace(/Added Small Passive Skills have (\d+)% increased Effect/,
+          '增加的小天赋效果提高 $1%')
+        .replace('1 Added Passive Skill is','1 个增加的天赋为'));
+    }
+    if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
+    if(jewel.corrupted)lines.push('已腐化');
+    return lines;
   }
-  return jewel.affixes.map(affix=>{
+  const lines=jewel.affixes.map(affix=>{
     const def=jewelModDef(affix.id);
     return def.effects.map(effect=>{
       if(!effect.stats)return affix.id;
@@ -158,6 +527,119 @@ export function jewelLines(jewel){
       return `${effect.label} ${value>=0?'+':''}${value}${effect.scale===100?'%':''}`;
     }).join(' · ');
   });
+  if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
+  if(jewel.corrupted)lines.push('已腐化');
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Socketing (tree sockets + nested cluster sockets) and stat settlement
+// ---------------------------------------------------------------------------
+export const clusterSpent=s=>Object.values(s.clusterAlloc||{})
+  .reduce((n,list)=>n+list.length,0);
+// Is the socket at `key` reachable: tree socket allocated, and every
+// ancestor cluster socket node allocated.
+export function jewelSocketUnlocked(s,key){
+  const [branch,...rest]=key.split('/');
+  if(!socketUnlocked(s,branch))return false;
+  let parent=branch;
+  for(const part of rest){
+    const jewel=(s.jewelBag||[]).find(j=>j.id===s.jewels?.[parent]);
+    if(!jewel||jewel.kind!=='cluster')return false;
+    if(!(s.clusterAlloc?.[parent]||[]).includes(Number(part)))return false;
+    parent=`${parent}/${part}`;
+  }
+  return true;
+}
+function socketSizeLimit(s,key){
+  const parts=key.split('/');
+  if(parts.length===1)return null; // tree socket: any jewel
+  const parent=parts.slice(0,-1).join('/');
+  const jewel=(s.jewelBag||[]).find(j=>j.id===s.jewels?.[parent]);
+  return jewel?.size||null;
+}
+function fitsSocket(jewel,limit){
+  if(!limit||jewel.kind!=='cluster')return true;
+  if(limit==='large')return jewel.size!=='large';
+  if(limit==='medium')return jewel.size==='small';
+  return false;
+}
+function clearSocketTree(s,key){
+  if(s.jewels)delete s.jewels[key];
+  if(s.clusterAlloc)delete s.clusterAlloc[key];
+  const prefix=`${key}/`;
+  for(const existing of Object.keys(s.jewels||{}))
+    if(existing.startsWith(prefix))delete s.jewels[existing];
+  for(const existing of Object.keys(s.clusterAlloc||{}))
+    if(existing.startsWith(prefix))delete s.clusterAlloc[existing];
+}
+export function setJewel(s,branch,id){
+  if(!jewelSocketUnlocked(s,branch))
+    return {ok:false,message:'先点亮此珠宝插槽（天赋插槽或星团插槽节点）。'};
+  s.jewels??={};
+  const old=s.jewels[branch];
+  if(id===null){
+    if(!old)return {ok:false,message:'该插槽没有珠宝。'};
+    clearSocketTree(s,branch);
+    return {ok:true,message:'已取下珠宝（含嵌套珠宝），放回珠宝仓库。'};
+  }
+  const jewel=(s.jewelBag||[]).find(j=>j.id===id);
+  if(!jewel)return {ok:false,message:'珠宝仓库中没有这颗珠宝。'};
+  if(old===id)return {ok:false,message:'这颗珠宝已镶在这里。'};
+  if(Object.values(s.jewels).includes(id))
+    return {ok:false,message:'请先从其他插槽取下这颗珠宝。'};
+  if(!fitsSocket(jewel,socketSizeLimit(s,branch)))
+    return {ok:false,message:'星团插槽只能镶嵌更小的星团珠宝或普通/深渊珠宝。'};
+  clearSocketTree(s,branch);
+  s.jewels={...s.jewels,[branch]:id};
+  return {ok:true,message:`已镶嵌${jewelName(jewel)}`};
+}
+function connectedToEntrance(nodes,allocated){
+  const byIndex=new Map(nodes.map(n=>[n.index,n]));
+  const seen=new Set();
+  const queue=allocated.has(0)?[0]:[];
+  while(queue.length){
+    const index=queue.pop();
+    if(seen.has(index))continue;
+    seen.add(index);
+    for(const link of byIndex.get(index)?.links||[])
+      if(allocated.has(link)&&!seen.has(link))queue.push(link);
+  }
+  return seen;
+}
+// Allocate/refund one cluster node. Allocation must connect to the ring
+// entrance (index 0) through allocated nodes; refund must not disconnect
+// the remaining allocated nodes (or a socketed nested jewel).
+export function toggleClusterNode(s,branch,index,freePoints=0){
+  const jewel=(s.jewelBag||[]).find(j=>j.id===s.jewels?.[branch]);
+  if(!jewel||jewel.kind!=='cluster'||!jewelSocketUnlocked(s,branch))
+    return {ok:false,message:'该插槽没有已镶嵌的星团珠宝。'};
+  const nodes=clusterNodeList(jewel);
+  const node=nodes.find(n=>n.index===index);
+  if(!node)return {ok:false,message:'星团节点无效。'};
+  s.clusterAlloc??={};
+  const allocated=new Set(s.clusterAlloc[branch]||[]);
+  if(allocated.has(index)){
+    const rest=new Set(allocated);
+    rest.delete(index);
+    if(rest.size&&connectedToEntrance(nodes,rest).size!==rest.size)
+      return {ok:false,message:'返还该节点会断开其他星团节点。'};
+    if(node.kind==='socket')clearSocketTree(s,`${branch}/${index}`);
+    s.clusterAlloc[branch]=[...rest].sort((a,b)=>a-b);
+    return {ok:true,message:`已返还星团节点：${node.name}。`};
+  }
+  const reachable=index===0||node.links.some(link=>allocated.has(link));
+  if(!reachable)return {ok:false,message:'请先点亮相邻的星团节点。'};
+  if(freePoints<1)return {ok:false,message:'天赋点不足。'};
+  allocated.add(index);
+  s.clusterAlloc[branch]=[...allocated].sort((a,b)=>a-b);
+  return {ok:true,message:`已点亮星团节点：${node.name}。`};
+}
+export function pruneJewels(s){
+  for(const key of Object.keys(s.jewels||{}))
+    if(!jewelSocketUnlocked(s,key))clearSocketTree(s,key);
+  for(const key of Object.keys(s.clusterAlloc||{}))
+    if(!s.jewels?.[key])delete s.clusterAlloc[key];
 }
 function affixStats(affix,stats){
   const def=jewelModDef(affix.id);
@@ -170,94 +652,67 @@ function affixStats(affix,stats){
     });
   }
 }
-function lineStats(line,stats){
+function implicitStats(jewel,stats){
+  if(!jewel.implicit)return;
+  const mod=clusterModById.get(jewel.implicit.id);
+  if(!mod)return;
   const ranges=[];
-  const effect=parseJewelLine(line,'',ranges);
-  if(!effect.stats)return;
-  effect.stats.forEach((key,index)=>{
-    const value=ranges[effect.offset+(effect.pair?index:0)].min/effect.scale;
-    stats[key]=(stats[key]||0)+value;
+  mod.lines.forEach(line=>{
+    const effect=parseJewelLine(line,mod.group,ranges);
+    if(!effect.stats)return;
+    effect.stats.forEach((key,index)=>{
+      const value=jewel.implicit.values[effect.offset+(effect.pair?index:0)]/effect.scale;
+      stats[key]=(stats[key]||0)+value;
+    });
   });
 }
-// Cluster node layout: index 0 is the entry small passive; notables sit at
-// fixed positions, remaining nodes are small passives granting the enchant.
-export function clusterNodeList(jewel){
-  if(jewel.kind!=='cluster')return [];
-  const enchant=CLUSTER_ENCHANTS[jewel.size].find(([id])=>id===jewel.enchant);
-  const notableAt=new Map(jewel.notables.map((id,i)=>[Math.min(jewel.nodes-1,2+i*3),id]));
-  return Array.from({length:jewel.nodes},(_,index)=>{
-    const notableId=notableAt.get(index);
-    if(notableId){
-      const notable=CLUSTER_NOTABLES.find(n=>n.id===notableId);
-      return {index,kind:'notable',name:notable.name,lines:notable.lines,partial:!!notable.partial};
-    }
-    return {index,kind:'small',name:enchant?.[1]||'小天赋',lines:[enchant?.[2]||'']};
-  });
+function mergeInto(stats,extra,scale=1){
+  for(const [key,value] of Object.entries(extra||{}))
+    if(typeof value==='number')stats[key]=(stats[key]||0)+value*scale;
 }
-export const clusterSpent=s=>Object.values(s.clusterAlloc||{}).reduce((n,list)=>n+list.length,0);
-export function jewelStats(s){
+export function jewelStats(s,skill,baseStats){
   const stats={};
   if(!s.jewels)return stats;
   const bag=new Map((s.jewelBag||[]).map(j=>[j.id,j]));
-  for(const [branch,id] of Object.entries(s.jewels)){
-    if(!socketUnlocked(s,branch))continue;
+  for(const [key,id] of Object.entries(s.jewels)){
+    if(!jewelSocketUnlocked(s,key))continue;
     const jewel=bag.get(id);
     if(!jewel)continue;
-    if(jewel.kind==='cluster'){
-      const nodes=clusterNodeList(jewel);
-      for(const index of s.clusterAlloc?.[branch]||[]){
-        const node=nodes[index];
-        if(node)for(const line of node.lines)lineStats(line,stats);
-      }
-    }else{
+    implicitStats(jewel,stats);
+    if(jewel.kind!=='cluster'){
       for(const affix of jewel.affixes)affixStats(affix,stats);
+      continue;
+    }
+    const enchant=clusterEnchant(jewel);
+    const effectScale=1+clusterEffectPct(jewel);
+    const alsoGrant=(jewel.affixes||[])
+      .filter(a=>clusterModById.get(a.id)?.lines[0]?.startsWith('Added Small Passive Skills also grant:'));
+    for(const index of s.clusterAlloc?.[key]||[]){
+      const node=clusterNodeList(jewel).find(n=>n.index===index);
+      if(!node)continue;
+      if(node.kind==='small'){
+        if(enchant)mergeInto(stats,passiveStats(enchant,s,skill,baseStats),effectScale);
+        for(const affix of alsoGrant){
+          const def=clusterModDef(clusterModById.get(affix.id));
+          for(const effect of def.effects){
+            if(!effect.stats)continue;
+            if(effect.tags&&!effect.tags.every(tag=>skill?.tags?.includes(tag)))continue;
+            if(effect.anyTags&&!effect.anyTags.some(tag=>skill?.tags?.includes(tag)))continue;
+            effect.stats.forEach((statKey,i)=>{
+              const value=affix.values[effect.offset+(effect.pair?i:0)]/effect.scale;
+              stats[statKey]=(stats[statKey]||0)+value*effectScale;
+            });
+          }
+        }
+      }else if(node.kind==='notable'||node.kind==='keystone'){
+        const def=node.kind==='keystone'
+          ?CLUSTER_KEYSTONES[node.name]:CLUSTER_NOTABLES[node.name];
+        if(def)mergeInto(stats,passiveStats(def,s,skill,baseStats));
+        if(node.kind==='keystone')stats[`clusterKeystone:${node.name}`]=1;
+      }
     }
   }
   return stats;
-}
-export function setJewel(s,branch,id){
-  if(!socketUnlocked(s,branch))return {ok:false,message:'先在天赋星图中点亮此珠宝插槽。'};
-  s.jewels??={};
-  const old=s.jewels[branch];
-  if(id===null){
-    if(!old)return {ok:false,message:'该插槽没有珠宝。'};
-    delete s.jewels[branch];
-    if(s.clusterAlloc)delete s.clusterAlloc[branch];
-    return {ok:true,message:'已取下珠宝，放回珠宝仓库。'};
-  }
-  const jewel=(s.jewelBag||[]).find(j=>j.id===id);
-  if(!jewel)return {ok:false,message:'珠宝仓库中没有这颗珠宝。'};
-  if(old===id)return {ok:false,message:'这颗珠宝已镶在这里。'};
-  if(Object.values(s.jewels).includes(id))return {ok:false,message:'请先从其他插槽取下这颗珠宝。'};
-  s.jewels={...s.jewels,[branch]:id};
-  if(s.clusterAlloc)delete s.clusterAlloc[branch];
-  return {ok:true,message:`已镶嵌${jewelName(jewel)}`};
-}
-// Allocate/refund one cluster node. Nodes form a chain from the socket:
-// index i requires i-1. Refund only from the tail.
-export function toggleClusterNode(s,branch,index,freePoints=0){
-  const jewel=(s.jewelBag||[]).find(j=>j.id===s.jewels?.[branch]);
-  if(!jewel||jewel.kind!=='cluster'||!socketUnlocked(s,branch))
-    return {ok:false,message:'该插槽没有已镶嵌的星团珠宝。'};
-  const nodes=clusterNodeList(jewel);
-  if(!Number.isInteger(index)||!nodes[index])return {ok:false,message:'星团节点无效。'};
-  s.clusterAlloc??={};
-  const list=s.clusterAlloc[branch]||[];
-  if(list.includes(index)){
-    if(list.some(i=>i>index))return {ok:false,message:'请先返还后续星团节点。'};
-    s.clusterAlloc[branch]=list.filter(i=>i!==index);
-    return {ok:true,message:`已返还星团节点：${nodes[index].name}。`};
-  }
-  if(index>0&&!list.includes(index-1))return {ok:false,message:'请先点亮上一个星团节点。'};
-  if(freePoints<1)return {ok:false,message:'天赋点不足。'};
-  s.clusterAlloc[branch]=[...list,index].sort((a,b)=>a-b);
-  return {ok:true,message:`已点亮星团节点：${nodes[index].name}。`};
-}
-export function pruneJewels(s){
-  if(s.jewels)for(const branch of Object.keys(s.jewels))if(!socketUnlocked(s,branch)){
-    delete s.jewels[branch];
-    if(s.clusterAlloc)delete s.clusterAlloc[branch];
-  }
 }
 function validAffix(kind,affix,used){
   const def=jewelModDef(affix?.id);
@@ -270,6 +725,25 @@ function validAffix(kind,affix,used){
     return Number.isFinite(value)&&value>=min&&value<=max&&value===Math.round(value*scale)/scale;
   });
 }
+function validClusterAffix(jewel,affix,used){
+  if(affix?.id?.startsWith('keystone:'))
+    return jewel.enchant==='nothingness'
+      &&!!CLUSTER_KEYSTONES[affix.id.slice(9)]&&Array.isArray(affix.values);
+  if(affix?.id?.startsWith('notable:'))
+    return jewel.unique==='megalomaniac'
+      &&!!CLUSTER_NOTABLES[affix.id.slice(8)]&&Array.isArray(affix.values);
+  const mod=clusterModById.get(affix?.id);
+  if(!mod||mod.type==='Corrupted'||used.has(mod.group))return false;
+  const side=mod.type==='Prefix'?'prefixes':'suffixes';
+  if(affix.side!==side||mod.level>jewel.level)return false;
+  const def=clusterModDef(mod);
+  if(!Array.isArray(affix.values)||affix.values.length!==def.ranges.length)return false;
+  used.add(mod.group);
+  return affix.values.every((value,i)=>{
+    const {min,max}=def.ranges[i];
+    return Number.isFinite(value)&&value>=min&&value<=max;
+  });
+}
 export function validateJewels(s){
   if(s.jewelBag!==undefined&&!Array.isArray(s.jewelBag))throw Error('珠宝数据无效。');
   const bag=new Map();
@@ -279,12 +753,25 @@ export function validateJewels(s){
     bag.set(jewel.id,jewel);
     if(jewel.kind==='cluster'){
       const spec=CLUSTER_SIZES[jewel.size];
-      if(!spec||!Number.isInteger(jewel.nodes)||jewel.nodes<spec.minNodes||jewel.nodes>spec.maxNodes
-        ||!CLUSTER_ENCHANTS[jewel.size].some(([id])=>id===jewel.enchant)
-        ||!Array.isArray(jewel.notables)||jewel.notables.length>spec.notables
-        ||new Set(jewel.notables).size!==jewel.notables.length
-        ||jewel.notables.some(id=>!CLUSTER_NOTABLES.some(n=>n.id===id&&n.level<=jewel.level)))
+      const maxSockets=jewel.unique==='voices'?3:jewel.size==='large'?2:jewel.size==='medium'?1:0;
+      if(!spec||!Number.isInteger(jewel.nodes)
+        ||jewel.nodes<(jewel.unique==='voices'?4:spec.minNodes)||jewel.nodes>(jewel.unique==='voices'?10:spec.maxNodes)
+        ||!Number.isInteger(jewel.sockets)||jewel.sockets<0||jewel.sockets>maxSockets
+        ||!(jewel.enchant==='nothingness'
+          ||spec.enchants.some(e=>e.id===jewel.enchant))
+        ||!['normal','magic','rare','unique'].includes(jewel.rarity)
+        ||!Array.isArray(jewel.affixes))
         throw Error('星团珠宝数据无效。');
+      const used=new Set();
+      const prefixes=jewel.affixes.filter(a=>a.side==='prefixes').length;
+      const suffixes=jewel.affixes.filter(a=>a.side==='suffixes').length;
+      const cap=jewel.rarity==='rare'?2:jewel.rarity==='magic'?1:0;
+      if(jewel.rarity!=='unique'&&(prefixes>cap||suffixes>cap))
+        throw Error('星团珠宝词缀无效。');
+      if(jewel.affixes.some(a=>!validClusterAffix(jewel,a,used)))
+        throw Error('星团珠宝词缀无效。');
+      if(clusterNodeList(jewel).length!==jewel.nodes)
+        throw Error('星团珠宝节点无效。');
     }else{
       if(!BASES[jewel.kind].some(([base])=>base===jewel.base)
         ||!['normal','magic','rare'].includes(jewel.rarity)||!Array.isArray(jewel.affixes))
@@ -296,21 +783,35 @@ export function validateJewels(s){
       if(prefixes>cap||suffixes>cap||jewel.affixes.some(a=>!validAffix(jewel.kind,a,used)))
         throw Error('珠宝词缀无效。');
     }
+    if(jewel.implicit!==undefined){
+      const mod=clusterModById.get(jewel.implicit?.id);
+      if(!mod||mod.type!=='Corrupted'||!Array.isArray(jewel.implicit.values))
+        throw Error('珠宝腐化隐式无效。');
+    }
   }
   if(s.jewels!==undefined){
     if(!s.jewels||typeof s.jewels!=='object'||Array.isArray(s.jewels))throw Error('珠宝数据无效。');
     const used=new Set();
-    for(const [branch,id] of Object.entries(s.jewels)){
-      if(!socketUnlocked(s,branch)||!bag.has(id)||used.has(id))throw Error('珠宝重复、不存在或插槽尚未解锁。');
+    for(const [key,id] of Object.entries(s.jewels)){
+      const jewel=bag.get(id);
+      if(!jewel||used.has(id)||!jewelSocketUnlocked(s,key)
+        ||!fitsSocket(jewel,socketSizeLimit(s,key)))
+        throw Error('珠宝重复、不存在或插槽尚未解锁。');
       used.add(id);
     }
   }
   if(s.clusterAlloc!==undefined){
     if(!s.clusterAlloc||typeof s.clusterAlloc!=='object'||Array.isArray(s.clusterAlloc))throw Error('星团天赋数据无效。');
-    for(const [branch,list] of Object.entries(s.clusterAlloc)){
-      const jewel=bag.get(s.jewels?.[branch]);
-      if(!jewel||jewel.kind!=='cluster'||!Array.isArray(list)
-        ||list.some((index,i)=>index!==i||index>=jewel.nodes))throw Error('星团天赋数据无效。');
+    for(const [key,list] of Object.entries(s.clusterAlloc)){
+      const jewel=bag.get(s.jewels?.[key]);
+      if(!jewel||jewel.kind!=='cluster'||!Array.isArray(list))
+        throw Error('星团天赋数据无效。');
+      const nodes=clusterNodeList(jewel);
+      const allocated=new Set(list);
+      if(allocated.size!==list.length
+        ||list.some(index=>!nodes.some(n=>n.index===index))
+        ||(list.length&&connectedToEntrance(nodes,allocated).size!==list.length))
+        throw Error('星团天赋数据无效。');
     }
   }
 }
