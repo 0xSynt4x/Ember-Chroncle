@@ -212,6 +212,50 @@ const RULES = [
   // You + nearby allies: player regen plus minion regen (totems have no
   // regen channel, so the totem share of "allies" is not covered).
   [/^You and nearby Allies Regenerate ([\d.]+)% of Life per second$/, m => S({lifeRegenPct: pct(m[1]), minionRegenPct: pct(m[1])}, `你与附近盟友每秒回复 ${m[1]}% 生命`)],
+  // --- Cluster notables: named-aura reservation efficiency ---
+  // Each aura has its own scoped channel (<aura>ReservationEfficiency),
+  // consumed only for that aura's mana reservation in skills/auras.mjs.
+  [/^(Anger|Determination|Discipline|Grace|Haste|Hatred|Malevolence|Pride|Purity of Fire|Purity of Ice|Purity of Lightning|Wrath|Zealotry) has (\d+)% increased Mana Reservation Efficiency$/, m => {
+    const auras = {
+      Anger: ['angerReservationEfficiency', '愤怒'],
+      Determination: ['determinationReservationEfficiency', '坚定'],
+      Discipline: ['disciplineReservationEfficiency', '纪律'],
+      Grace: ['graceReservationEfficiency', '优雅'],
+      Haste: ['hasteReservationEfficiency', '迅捷'],
+      Hatred: ['hatredReservationEfficiency', '憎恨'],
+      Malevolence: ['malevolenceReservationEfficiency', '恶意'],
+      Pride: ['prideReservationEfficiency', '骄傲'],
+      'Purity of Fire': ['purityOfFireReservationEfficiency', '火焰净化'],
+      'Purity of Ice': ['purityOfIceReservationEfficiency', '冰霜净化'],
+      'Purity of Lightning': ['purityOfLightningReservationEfficiency', '闪电净化'],
+      Wrath: ['wrathReservationEfficiency', '雷霆'],
+      Zealotry: ['zealotryReservationEfficiency', '热情'],
+    };
+    const [key, label] = auras[m[1]];
+    return S({[key]: pct(m[2])}, `${label}魔力保留效率 +${m[2]}%`);
+  }],
+  // Non-curse aura duration: divine-blessing aura uptime and Vaal aura
+  // buffs (skills/auras.mjs tickBlessings, skills/vaal-buffs.mjs).
+  [/^Non-Curse Aura Skills have (\d+)% increased Duration$/, m => S({nonCurseAuraDurationPct: pct(m[1])}, `非诅咒光环技能持续时间 +${m[1]}%`)],
+  // Aura effect on you only: added to the player-side aura effect in
+  // applyAuras, never to the ally share (that is auraEffectPct).
+  [/^Auras from your Skills have (\d+)% increased Effect on you$/, m => S({auraEffectOnYouPct: pct(m[1])}, `你的技能光环对你的效果 +${m[1]}%`)],
+  [/^Auras from your Skills have (\d+)% increased Effect on you for each Herald affecting you, up to a maximum of (\d+)%$/, m => S({auraEffectOnYouPerHeraldPct: pct(m[1]), auraEffectOnYouPerHeraldCapPct: pct(m[2])}, `每个影响你的捷使你的技能光环对你的效果 +${m[1]}%，上限 ${m[2]}%`)],
+  // --- Cluster notables: warcries / exerted / taunt / intimidate / hallowing ---
+  // On-warcry effects are consumed in skills/warcries.mjs
+  // (applyWarcryUseEffects) for both the auto-warcry system and gem
+  // warcries; magnitudes below are parsed, never hardcoded there.
+  [/^Warcries have (\d+)% Chance to grant an Endurance, Frenzy or Power Charge per Power$/, m => S({warcryChargeChancePerPower: pct(m[1])}, `战吼每点威力有 ${m[1]}% 几率给予一颗耐力、狂怒或暴击球`)],
+  [/^Enemies Taunted by your Warcries are Intimidated$/, () => S({warcryTauntIntimidates: 1}, '被你的战吼嘲讽的敌人被威吓')],
+  [/^When you Warcry, you and nearby Allies gain Onslaught for (\d+) seconds$/, m => S({warcryOnslaughtDuration: Number(m[1])}, `使用战吼时，你与附近盟友获得猛攻 ${m[1]} 秒`)],
+  [/^Gain (\d+)% increased Armour per 5 Power for (\d+) seconds when you Warcry, up to a maximum of (\d+)%$/, m => S({warcryArmourPer5PowerPct: pct(m[1]), warcryArmourDuration: Number(m[2]), warcryArmourCapPct: pct(m[3])}, `使用战吼时每 5 点威力使护甲 +${m[1]}%，持续 ${m[2]} 秒，上限 ${m[3]}%`)],
+  [/^Exerted Attacks have (\d+)% chance to deal Double Damage$/, m => S({exertedDoubleDamageChance: pct(m[1])}, `竭尽攻击有 ${m[1]}% 几率造成双倍伤害`)],
+  [/^(\d+)% chance to Intimidate nearby Enemies for (\d+) seconds on Melee Kill$/, m => S({intimidateOnMeleeKillChance: pct(m[1]), intimidateOnMeleeKillDuration: Number(m[2])}, `近战击杀时 ${m[1]}% 几率威吓附近敌人 ${m[2]} 秒`)],
+  [/^(\d+)% chance to Taunt Enemies on Projectile Hit$/, m => S({tauntOnProjectileHitChance: pct(m[1])}, `投射物命中时 ${m[1]}% 几率嘲讽敌人`)],
+  [/^Your Warcries inflict Hallowing Flame$/, () => S({warcryHallowingFlame: 1}, '你的战吼施加圣焰')],
+  // Magnitude per percentage point of attack block chance: the engine
+  // folds block * 100 * hallowMagnitudePerBlockPct into the magnitude.
+  [/^Hallowing Flame you inflict has (\d+)% increased magnitude per (\d+)% Attack Block chance$/, m => S({hallowMagnitudePerBlockPct: pct(m[1]) / Number(m[2])}, `你施加的圣焰每 ${m[2]}% 攻击格挡率使强度 +${m[1]}%`)],
 ];
 
 export function passiveLineEffect(line) {
@@ -231,8 +275,15 @@ export function applyPassiveLineEffects(node) {
   const conditions = [...(node.conditions || [])];
   const texts = [];
   const unmapped = [];
-  for (const line of node.unsupported) {
-    const effect = passiveLineEffect(line);
+  for (let i = 0; i < node.unsupported.length; i++) {
+    const line = node.unsupported[i];
+    let effect = passiveLineEffect(line);
+    // PoB wraps some long stat lines across two entries (e.g. Purposeful
+    // Harbinger); join with the next entry only when the joined text maps.
+    if (!effect && i + 1 < node.unsupported.length) {
+      effect = passiveLineEffect(`${line} ${node.unsupported[i + 1]}`);
+      if (effect) i++;
+    }
     if (!effect) { unmapped.push(line); continue; }
     for (const [k, v] of Object.entries(effect.stats || {}))
       stats[k] = (stats[k] || 0) + v;

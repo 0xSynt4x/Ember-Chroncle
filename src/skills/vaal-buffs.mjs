@@ -11,6 +11,7 @@ const pct = (stat, field, source = 'row') => [stat, source, field, 0.01];
 
 export const VAAL_BUFF_DEFINITIONS = {
   'pob-vaal-haste': {
+    aura: true,
     name: '瓦尔·迅捷',
     effects: [
       pct('attack_speed_+%_granted_from_skill', 'attackSpeed'),
@@ -20,11 +21,13 @@ export const VAAL_BUFF_DEFINITIONS = {
     unsupported: ['active_skill_base_radius_+ 只影响光环范围，单遭遇不建模距离'],
   },
   'pob-vaal-grace': {
+    aura: true,
     name: '瓦尔·优雅',
     effects: [pct('chance_to_evade_attacks_%', 'evasion', 'const')],
     unsupported: ['active_skill_base_radius_+ 只影响光环范围，单遭遇不建模距离'],
   },
   'pob-vaal-discipline': {
+    aura: true,
     name: '瓦尔·纪律',
     effects: [],
     flags: ['vaalEsRechargeNotDelayed'],
@@ -32,6 +35,7 @@ export const VAAL_BUFF_DEFINITIONS = {
     unsupported: ['active_skill_base_radius_+ 只影响光环范围，单遭遇不建模距离'],
   },
   'pob-vaal-clarity': {
+    aura: true,
     name: '瓦尔·清晰',
     effects: [],
     flags: ['vaalNoManaCost'],
@@ -52,6 +56,7 @@ export const VAAL_BUFF_DEFINITIONS = {
     unsupported: [],
   },
   'pob-vaal-impurity-of-fire': {
+    aura: true,
     name: '瓦尔·火焰净化',
     effects: [pct('base_maximum_fire_damage_resistance_%', 'maxFireResistance', 'const')],
     flags: ['ignoreFireResistance'],
@@ -59,6 +64,7 @@ export const VAAL_BUFF_DEFINITIONS = {
     unsupported: ['active_skill_base_radius_+ 只影响光环范围，单遭遇不建模距离'],
   },
   'pob-vaal-impurity-of-ice': {
+    aura: true,
     name: '瓦尔·冰霜净化',
     effects: [pct('base_maximum_cold_damage_resistance_%', 'maxColdResistance', 'const')],
     flags: ['ignoreColdResistance'],
@@ -66,6 +72,7 @@ export const VAAL_BUFF_DEFINITIONS = {
     unsupported: ['active_skill_base_radius_+ 只影响光环范围，单遭遇不建模距离'],
   },
   'pob-vaal-impurity-of-lightning': {
+    aura: true,
     name: '瓦尔·闪电净化',
     effects: [pct('base_maximum_lightning_damage_resistance_%', 'maxLightningResistance', 'const')],
     flags: ['ignoreLightningResistance'],
@@ -144,10 +151,13 @@ export function newVaalBuffs() {
   return [];
 }
 
-export function castVaalBuff(state, instance, level, quality, enduranceCharges = 0) {
+export function castVaalBuff(state, instance, level, quality, enduranceCharges = 0, stats = {}) {
   const resolved = resolveVaalBuff(instance.definitionId, level, quality);
   if (!resolved) return null;
   let duration = resolved.duration;
+  // Non-curse aura duration extends Vaal aura buffs (not guard buffs).
+  if (VAAL_BUFF_DEFINITIONS[instance.definitionId]?.aura)
+    duration *= 1 + (stats.nonCurseAuraDurationPct || 0);
   if (resolved.enduranceDurationPct !== null && enduranceCharges > 0) {
     duration *= 1 + resolved.enduranceDurationPct / 100 * enduranceCharges;
   }

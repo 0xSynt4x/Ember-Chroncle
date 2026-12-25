@@ -59,14 +59,14 @@ import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAG
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {createGround,applyGroundStats,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
-import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit} from '../game/ascendancy-systems.mjs';
+import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra} from '../game/ascendancy-systems.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
 import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
-import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries,applyWarcryStats,warcryDamageTaken,exertWarcry,restoreWarcries} from '../skills/warcries.mjs';
+import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries,applyWarcryStats,warcryDamageTaken,exertWarcry,restoreWarcries,applyWarcryUseEffects} from '../skills/warcries.mjs';
 import {newUtility,resetUtility,chooseUtility,applyUtilityStats,tickUtility,utilityHit,utilityKill,restoreUtility} from '../combat/combat-utility.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
@@ -1257,6 +1257,15 @@ function calculateStats(s,inactiveEquipment={},context){
     result.manaRegen*=1+result.manaRegenPerSpellBlockPct*result.spellBlock*100;
   // Convert the capped block ratio to percentage points for the PoB coefficient.
   if(!isMinion)result.damagePct+=result.block*100*result.damagePctPerBlockChance;
+  // Hallowing Flame cluster sources merge after ascSystemStats: top the
+  // extra-fire fraction up to the full magnitude, including Fiery Aegis
+  // magnitude per attack block chance (capped block, percentage points).
+  if(result.hallowingFlame||result.warcryHallowingFlame){
+    const magnitude=(result.hallowMagnitudePct||0)
+      +result.block*100*(result.hallowMagnitudePerBlockPct||0);
+    result.extraPhysFire+=hallowingFlameExtra(s,magnitude)
+      -(result.hallowExtraPhysFireApplied||0);
+  }
   result.accuracy*=Math.max(0,1-result.accuracyLessPct);
   result.arrowDancingProjectile=(s.enemy?.distance??30)>10;
   const evasionRatingForChance=result.evasionRating*(result.arrowDancing?(result.arrowDancingProjectile?2:.75):1);
@@ -1478,7 +1487,7 @@ function spawnEnemy(s,player){
   stats.maxHp=Math.round(stats.maxHp*mods.hp*(isBoss?mods.boss:1));stats.damage*=mods.damage*(isBoss?mods.boss:1);stats.interval/=mods.speed;
   const rolled=rollMonsterRarity(()=>random(s),{isBoss,quantity:mods.quantity});
   applyMonsterRarity(stats,rolled);
-  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp:stats.maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:0,blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,packSize:isBoss?1:rolled.rarity==='magic'?5:3,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
+  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp:stats.maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,packSize:isBoss?1:rolled.rarity==='magic'?5:3,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   if(rolled.rarity==='rare')addLog(s,'boss',`稀有敌人 ${monsterDisplayName(s.enemy)} 出现了。`);
   resetEncounterActions(s);
   setDeploymentTarget(s.deployments,s.enemy.startedAt);
@@ -1656,6 +1665,11 @@ function killEnemy(s,stats,context){
   if(playerKill&&stats.consecratedOnMeleeKillChance&&skillFor(s).tags.includes('近战')
     &&random(s)<stats.consecratedOnMeleeKillChance)
     createGround(s,'consecrated',stats.consecratedOnMeleeKillDuration||4,stats);
+  // Fearsome Warrior: intimidate nearby enemies on melee kill. In the
+  // single-target pack model the nearby enemies are the next spawn.
+  if(playerKill&&stats.intimidateOnMeleeKillChance&&skillFor(s).tags.includes('近战')
+    &&random(s)<stats.intimidateOnMeleeKillChance)
+    s.intimidateNextUntil=s.elapsed+(stats.intimidateOnMeleeKillDuration||4);
   if(!e.triggerKill&&!e.allyKill&&!e.runeKill&&s.triggers.active.length)trigger(s,stats,['kill'],
     (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget));
   if(s.charges.enabled){
@@ -1929,9 +1943,13 @@ function aggravateExistingBleeding(s,stats,skill,crit){
   if(!aggravated)return;
   for(const bleed of bleeds)bleed.aggravated=true;
 }
-function applyAttackHitDebuffs(s,e,stats){
+function applyAttackHitDebuffs(s,e,stats,skill){
   const intimidateChance=clamp(stats.intimidateChance||0,0,1);
   if(intimidateChance>0&&random(s)<intimidateChance)e.intimidateUntil=s.elapsed+4;
+  // Shrieking Bolts: chance to taunt on projectile hit.
+  const tauntChance=clamp(stats.tauntOnProjectileHitChance||0,0,1);
+  if(tauntChance>0&&skill?.tags.includes('投射物')&&random(s)<tauntChance)
+    applyTaunt(e,{kind:'player'},s.elapsed,3*(1+(stats.tauntDurationPct||0)));
   const blindChance=clamp(stats.blindChance||0,0,1);
   if(blindChance>0&&random(s)<blindChance){
     const duration=Math.max(0,4*(1+(stats.blindDurationPct||0)));
@@ -2067,6 +2085,13 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       const gain = Math.min(s.charges.cap.endurance - s.charges.stacks.endurance.length, 1);
       for (let i = 0; i < gain; i++) grantSkillCharge(s.charges, 'endurance');
     }
+    if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
+      // Gem warcries taunt like the auto-warcry system and trigger the
+      // cluster on-warcry effects; power follows the cast context above.
+      const duration = Math.max(0, effect.until - s.elapsed);
+      if (e?.hp > 0) applyTaunt(e, {kind:'player'}, s.elapsed, duration);
+      applyWarcryUseEffects(s, stats, e?.isBoss ? 20 : 10, duration, () => random(s));
+    }
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem') deploymentForAction(s, stats);
     if (skill.id === 'pob-brand-recall') {
       for (const deployment of s.deployments.instances) {
@@ -2087,7 +2112,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       if (endurance) consumeCharges(s.charges, 'endurance', endurance);
     }
     const buff = castVaalBuff(s, context.instance, stats.gemLevel ?? context.instance.level,
-      context.instance.quality + context.qualityBonus, endurance);
+      context.instance.quality + context.qualityBonus, endurance, stats);
     if (!buff) return false;
     s.actionCount++;
     e.actions = (e.actions || 0) + 1;
@@ -2133,7 +2158,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   delete s.recent.uninterruptedCast;
   if (!deploymentPulse && !paySkillCost(s,stats,pool)) return false;
   if (!deploymentPulse) noteBowManaSpent(s, skill, stats, pool);
-  const exert=exertWarcry(s,stats,skill,support);
+  const exert=exertWarcry(s,stats,skill,support,()=>random(s));
   if (!deploymentPulse?.mine) {
     s.actionCount++;
     e.actions = (e.actions || 0) + 1;
@@ -2258,7 +2283,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const ignoreArmour=stats.ignorePhysicalReductionChance>0&&stats.damageParts.physical>0&&rolledAmount>0&&
     random(s)<stats.ignorePhysicalReductionChance;
   const mitigated=outgoing(s,e,rolledAmount,stats.damageParts,undefined,stats,breakdown,ignoreArmour,0,undefined,isAttack),actualDamage=Math.min(e.hp,mitigated);
-  if(isAttack)applyAttackHitDebuffs(s,e,stats);
+  if(isAttack)applyAttackHitDebuffs(s,e,stats,skill);
   if(!actualDamage)return null;
   if(crit&&stats.elementalOverload){s.elementalOverloadUntil??={};s.elementalOverloadUntil[skill.id]=s.elapsed+8;}
   if(crit&&stats.flaskChargeOnCrit)s.flaskCharges=Math.min(30,round(s.flaskCharges+1));
@@ -2639,7 +2664,7 @@ function spellslingerCast(s, recordDamage) {
         const options = encounterOptions(s, stats, context.skill, scaled, corpseLife, () => random(s));
         const action = resolveActiveUse(context.skill.id, options);
         if (!action.needs.length) {
-          executeActiveUse(s, stats, scaled, action, options, [1], exertWarcry(s, stats, context.skill, scaled), null, recordDamage);
+          executeActiveUse(s, stats, scaled, action, options, [1], exertWarcry(s, stats, context.skill, scaled, ()=>random(s)), null, recordDamage);
         }
       });
       if (s.enemy.hp <= 0) return;
@@ -3097,7 +3122,7 @@ function chillAttacker(enemy, stats, duration) {
 // Taunt sources share one slot on the enemy (combat/threat.mjs):
 // Decoy Totem refreshes while alive, warcries taunt to the player for
 // their taunt window, Meat Shield minions taunt on hit in allies.mjs.
-function refreshTaunts(s) {
+function refreshTaunts(s, stats) {
   const e = s.enemy;
   if (!e) return;
   if (s.warcries?.tauntRemaining > 0 && s.warcries.targetStartedAt === e.startedAt) {
@@ -3253,8 +3278,8 @@ export function advanceGame(s,seconds){
     if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const previousWarcryCasts=s.warcries.casts;
     decayThreat(e,dt);
-    const cry=tickWarcries(s,stats,dt,utility.busy||playerFrozen);
-    refreshTaunts(s);
+    const cry=tickWarcries(s,stats,dt,utility.busy||playerFrozen,()=>random(s));
+    refreshTaunts(s,stats);
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
     const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
@@ -4245,6 +4270,8 @@ export function deserializeGame(text){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
   if(!raw.recent||typeof raw.recent!=='object'||Array.isArray(raw.recent)||
     Object.entries(raw.recent).some(([key,time])=>!recentKeys.has(key)||!finite(time,0,raw.elapsed)))throw Error('近期战斗事件无效。');
+  if(raw.intimidateNextUntil===undefined)raw.intimidateNextUntil=0;
+  if(!finite(raw.intimidateNextUntil,0,raw.elapsed+120))throw Error('威吓计时无效。');
   if(!finite(raw.wardBrokenUntil,0,raw.elapsed+WARD_DELAY))throw Error('结界恢复时间无效。');
   if(!finite(raw.clearProgress,0,.25)||raw.clearProgress>=.25)throw Error('清群进度无效。');
   for(const [id,{duration,delay}] of Object.entries(TACTICS)){

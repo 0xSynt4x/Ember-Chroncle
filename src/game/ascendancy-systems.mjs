@@ -92,9 +92,14 @@ export function ascSystemStats(s, flags) {
   // Damage as Extra Fire Damage per stack, scaled by magnitude
   // (CalcPerform.lua). The Marshal of Divinity extra-lightning-per-flame-
   // removed-by-ally piece has no ally-hit hook: NOT-EFFECTIVE.
-  if (flags.hallowingFlame && a.hallowBuffUntil > now)
-    out.extraPhysFire = (out.extraPhysFire || 0) +
-      .25 * a.hallow * (1 + (flags.hallowMagnitudePct || 0));
+  // Cluster sources (Holy Word / Fiery Aegis) merge after this pass, so
+  // the engine tops this up to the full magnitude after block capping;
+  // hallowExtraPhysFireApplied records what was already added here.
+  if (flags.hallowingFlame && a.hallowBuffUntil > now) {
+    const amount = hallowingFlameExtra(s, flags.hallowMagnitudePct || 0);
+    out.extraPhysFire = (out.extraPhysFire || 0) + amount;
+    out.hallowExtraPhysFireApplied = amount;
+  }
   // Mirage Archers and Tinctures are real systems now (skills/
   // mirage-archer.mjs, items/tinctures.mjs); the ascendancy flags
   // (mirageLimit/mirageDurationPct, tinctureLimit/tinctureRanged/
@@ -182,16 +187,30 @@ export function ascOnSkillUse(s, stats) {
     }
   }
 }
+// Inflict one Hallowing Flame stack: base limit 1 plus node bonus,
+// 6 second duration (sup_str.lua hallowing_flame_duration_ms). Shared by
+// Marshal of Divinity (melee hit) and Holy Word (warcry use).
+export function inflictHallowingFlame(s, stats) {
+  s.ascSys ??= newAscSys();
+  const a = s.ascSys;
+  a.hallow = Math.min(1 + (stats.hallowingLimit || 0), a.hallow + 1);
+  a.hallowBuffUntil = s.elapsed + 6;
+}
+
+// Extra physical-as-fire fraction from live Hallowing Flame stacks at
+// the given total increased magnitude.
+export function hallowingFlameExtra(s, magnitudePct) {
+  const a = s.ascSys || newAscSys();
+  if (!(a.hallowBuffUntil > s.elapsed)) return 0;
+  return .25 * a.hallow * (1 + magnitudePct);
+}
+
 export function ascOnHit(s, stats, enemy) {
   s.ascSys ??= newAscSys();
   const a = s.ascSys, now = s.elapsed;
   // Marshal of Divinity: inflict Hallowing Flame on Melee Hit (melee
-  // cannot be told apart here), base limit 1 plus node bonus, 6 second
-  // duration (sup_str.lua hallowing_flame_duration_ms).
-  if (stats.hallowingFlame && enemy) {
-    a.hallow = Math.min(1 + (stats.hallowingLimit || 0), a.hallow + 1);
-    a.hallowBuffUntil = now + 6;
-  }
+  // cannot be told apart here).
+  if (stats.hallowingFlame && enemy) inflictHallowingFlame(s, stats);
   // Avatar of the Wilds: gain 1 Unbound Fury when you inflict an
   // Elemental Ailment with a Hit, no more than once every 0.2 seconds
   // for each type; cannot gain while Unbound. Maximum Fury is 100 and

@@ -1,8 +1,9 @@
 import {WARCRIES} from '../data/pob-warcry-data.mjs';
 import {resolveGemLevel} from './gem-levels.mjs';
 import {socketInfo} from '../items/sockets.mjs';
-import {chargeEvent} from '../combat/charges.mjs';
+import {chargeEvent,grantSkillCharge,CHARGE_TYPES} from '../combat/charges.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
+import {inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
 
 export {WARCRIES};
 const byId = new Map(WARCRIES.map(gem => [gem.id, gem]));
@@ -17,6 +18,7 @@ export function newWarcries() {
   return {
     id:'off', casts:0, castRemaining:0, cooldown:0, exerts:0, power:0,
     buffRemaining:0, buffElapsed:0, tauntRemaining:0, targetStartedAt:null, recent:[],
+    armourBuffPct:0, armourBuffRemaining:0,
     quality:Object.fromEntries(WARCRIES.map(gem => [gem.id, 0])),
   };
 }
@@ -88,7 +90,43 @@ export function warcryInfo(s, r, id = s.warcries.id) {
   };
 }
 
-function completeCast(s, r, info) {
+// Cluster-notable on-warcry effects (Mob Mentality / Lead By Example /
+// Warning Call / Haunting Shout / Holy Word). Magnitudes come from the
+// parsed passive stats in r; power is the warcry's counted power and
+// tauntDuration its taunt window. Shared by the auto-warcry system and
+// gem warcries (autoexerted warcries grant no buffs/charges, so the
+// engine does not call this for them).
+export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.random) {
+  const w = s.warcries;
+  if (r.warcryChargeChancePerPower > 0 && s.charges?.enabled) {
+    const chance = Math.min(1, r.warcryChargeChancePerPower * power);
+    if (rng() < chance) {
+      const type = CHARGE_TYPES[Math.min(CHARGE_TYPES.length - 1,
+        Math.floor(rng() * CHARGE_TYPES.length))];
+      grantSkillCharge(s.charges, type);
+    }
+  }
+  if (r.warcryOnslaughtDuration > 0) {
+    s.onslaughtUntil = Math.max(s.onslaughtUntil || 0,
+      s.elapsed + r.warcryOnslaughtDuration);
+    for (const unit of s.allies?.units ?? []) {
+      if (unit.hp > 0) unit.onslaughtUntil = Math.max(unit.onslaughtUntil || 0,
+        s.elapsed + r.warcryOnslaughtDuration);
+    }
+  }
+  if (r.warcryArmourPer5PowerPct > 0 && w) {
+    w.armourBuffPct = Math.min(r.warcryArmourCapPct || 0,
+      r.warcryArmourPer5PowerPct * Math.floor(power / 5));
+    w.armourBuffRemaining = r.warcryArmourDuration || 0;
+  }
+  if (r.warcryTauntIntimidates && s.enemy?.hp > 0) {
+    s.enemy.intimidateUntil = Math.max(s.enemy.intimidateUntil || 0,
+      s.elapsed + tauntDuration);
+  }
+  if (r.warcryHallowingFlame && s.enemy?.hp > 0) inflictHallowingFlame(s, r);
+}
+
+function completeCast(s, r, info, rng) {
   const w = s.warcries;
   w.casts++;
   w.recent.push(4);
@@ -103,10 +141,15 @@ function completeCast(s, r, info) {
     const perCharge = info.gem.values.endurance_charge_granted_per_X_monster_power_during_endurance_warcry;
     chargeEvent(s.charges, 'warcry', {endurance:Math.floor(info.power / perCharge)});
   }
+  applyWarcryUseEffects(s, r, info.power, info.duration, rng);
 }
 
 function ageEffects(w, dt) {
   let changed = false;
+  if (w.armourBuffRemaining > 0) {
+    w.armourBuffRemaining = Math.max(0, w.armourBuffRemaining - dt);
+    if (!w.armourBuffRemaining) { w.armourBuffPct = 0; changed = true; }
+  }
   if (w.tauntRemaining > 0) {
     w.tauntRemaining = Math.max(0, w.tauntRemaining - dt);
     if (!w.tauntRemaining) w.targetStartedAt = null;
@@ -127,7 +170,7 @@ function ageEffects(w, dt) {
   return changed;
 }
 
-export function tickWarcries(s, r, dt, busy = false) {
+export function tickWarcries(s, r, dt, busy = false, rng = Math.random) {
   const w = s.warcries;
   const changed = ageEffects(w, dt);
   const available = dt - w.cooldown;
@@ -147,14 +190,18 @@ export function tickWarcries(s, r, dt, busy = false) {
   const remaining = w.castRemaining - available;
   w.castRemaining = Math.max(0, remaining);
   if (remaining > 0) return {busy:true, changed};
-  completeCast(s, r, info);
+  completeCast(s, r, info, rng);
   w.cooldown = Math.max(0, w.cooldown + remaining);
   return {busy:true, changed:true};
 }
 
 export function applyWarcryStats(s, r) {
   const w = s.warcries;
-  if (!w || w.id === 'off') return;
+  if (!w) return;
+  // Warning Call armour buff (also granted by gem warcries while the
+  // auto-warcry system is off).
+  if (w.armourBuffRemaining > 0) r.armorPct += w.armourBuffPct || 0;
+  if (w.id === 'off') return;
   r.damagePct += w.recent.length * (r.damagePerRecentWarcry ?? 0);
   if (!w.buffRemaining || r.callToArms) return;
   r.meleePct += Math.min(.6, Math.floor(w.buffElapsed) * (r.meleeDamagePerWarcrySecond ?? 0));
@@ -185,11 +232,15 @@ export function canExert(id, skill, support) {
   return id === 'intimidating' || (id === 'ancestral' && strikes.has(skill.id));
 }
 
-export function exertWarcry(s, r, skill, support) {
+export function exertWarcry(s, r, skill, support, rng = Math.random) {
   const w = s.warcries;
   if (!w.exerts || !canExert(w.id, skill, support)) return {doubleDamage:false, increased:0};
   w.exerts--;
-  return {doubleDamage:w.id === 'intimidating', increased:r.exertedAttackDamage ?? 0};
+  // Rattling Bellow: exerted attacks chance to deal double damage
+  // (Intimidating Cry exerts already always double).
+  const doubleDamage = w.id === 'intimidating' ||
+    (r.exertedDoubleDamageChance > 0 && rng() < r.exertedDoubleDamageChance);
+  return {doubleDamage, increased:r.exertedAttackDamage ?? 0};
 }
 
 export function restoreWarcries(s) {
@@ -208,6 +259,8 @@ export function restoreWarcries(s) {
       (w.tauntRemaining ? !valid(w.targetStartedAt, s.elapsed) : w.targetStartedAt !== null) ||
       !Array.isArray(w.recent) || w.recent.length > (gem ? Math.min(w.casts, 16) : 0) ||
       w.recent.some(seconds => !valid(seconds, 4) || !seconds) ||
+      !valid(w.armourBuffPct, 5) || !valid(w.armourBuffRemaining, 60) ||
+      (!w.armourBuffRemaining && w.armourBuffPct) ||
       (!w.casts && (w.power || w.exerts || w.tauntRemaining || w.cooldown))) {
     throw Error('战吼记录无效。');
   }
