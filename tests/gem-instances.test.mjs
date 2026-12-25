@@ -32,7 +32,11 @@ const unsocket = (state, item, socketIndex) =>
 
 test('static runtime and PoB catalog definitions resolve by ID', () => {
   assert.ok(gemDefinition('fireball'));
-  assert.ok(gemDefinition('mechanic-trigger-attack'));
+  assert.ok(gemDefinition('haste'));
+  // The 28 custom mechanic supports (incl. mechanic-trigger-attack and
+  // insight) were deleted 2026-12-25; their definitions must not resolve.
+  assert.equal(gemDefinition('mechanic-trigger-attack'), null);
+  assert.equal(gemDefinition('insight'), null);
   assert.ok(gemDefinition('pob-haste'));
   assert.equal(gemDefinition('missing-gem'), null);
   assert.equal(Object.hasOwn(GEM_DEFINITIONS, 'fireball'), true);

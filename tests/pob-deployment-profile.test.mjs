@@ -70,8 +70,9 @@ test('deployment kinds come from PoB skill types and distinguish direct from com
     evidence.kind === 'trap' && evidence.relationship === 'direct' && evidence.sourceType === 'Trapped'));
   assert.ok(fireTrap.deploymentEvidence.some(evidence =>
     evidence.kind === 'mine' && evidence.relationship === 'deployableBy' && evidence.sourceType === 'Mineable'));
-  assert.equal(fireTrap.cooldown.status, 'sourceMissing');
-  assert.match(fireTrap.cooldown.reason, /No PoB skill-definition or level-row value/);
+  // Trap/mine class discarded by user decision 2026-12-26.
+  assert.equal(fireTrap.phaseStatus, 'deferred');
+  assert.equal(fireTrap.phaseReason, 'trap-mine-discarded');
 
   assert.equal(pobGemDeploymentProfile('pob-support-invention'), null);
 });
@@ -79,7 +80,7 @@ test('deployment kinds come from PoB skill types and distinguish direct from com
 test('discarded movement gems are phase-deferred in deployment profiles', () => {
   const smokeMine = pobGemDeploymentProfile('pob-smoke-mine', {level: 1});
   assert.equal(smokeMine.phaseStatus, 'deferred');
-  assert.equal(smokeMine.phaseReason, 'movement-discarded');
+  assert.equal(smokeMine.phaseReason, 'trap-mine-discarded'); // trap/mine class discarded 2026-12-26
   assert.equal(smokeMine.runtimeProfileStatus.status, 'phaseDeferred');
 });
 
@@ -113,9 +114,9 @@ test('brand trigger and Bear Trap of Skewers follow the locked source classifica
 
   const trap = pobGemDeploymentProfile('pob-bear-trap-alt-x');
   assert.equal(trap.sourceIds.effectId, 'BearTrapAltX');
-  assert.equal(trap.phaseStatus, 'in-scope');
-  assert.equal(trap.runtimeProfileStatus.status, 'present');
-  assert.equal(trap.duration.valuesSeconds.base_trap_duration, 4);
+  // Trap/mine class discarded by user decision 2026-12-26.
+  assert.equal(trap.phaseStatus, 'deferred');
+  assert.equal(trap.phaseReason, 'trap-mine-discarded');
   const awakened = POB_GEM_DEFINITIONS.find(gem => gem.id === 'pob-support-awakened-added-fire-damage');
   assert.equal(awakened.phaseStatus, 'deferred');
   assert.equal(pobGemDeploymentProfile(awakened.id), null);

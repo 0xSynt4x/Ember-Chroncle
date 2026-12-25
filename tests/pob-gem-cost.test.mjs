@@ -158,8 +158,6 @@ test('辅助倍率按 PoB 相对百分比解析，缺少费用与倍率保持源
   assert.equal(gemSupportManaMultiplier('mechanic-rune-mine'),.65);
   assert.equal(gemManaCost('haste',20),0);
   assert.equal(gemSupportManaMultiplier('fireball',20),1);
-  assert.equal(gemManaCost('mechanic-curse-frailty',20),33);
-  assert.equal(gemSupportManaMultiplier('mechanic-curse-frailty',20),1);
   assert.equal(gemManaCost('fireball',-1),5);
   assert.equal(gemManaCost('fireball',999),26);
   assert.equal(gemManaCost('fireball',20.8),20);
@@ -168,7 +166,7 @@ test('辅助倍率按 PoB 相对百分比解析，缺少费用与倍率保持源
     assert.throws(()=>gemSupportManaMultiplier('echo',value),/消耗等级无效/);
   }
   assert.throws(()=>gemManaCost('missing',1),/缺少 PoB 宝石消耗数据/);
-  assert.throws(()=>gemSupportManaMultiplier('insight',1),/缺少 PoB 宝石消耗数据/);
+  assert.throws(()=>gemSupportManaMultiplier('missing-support',1),/缺少 PoB 宝石消耗数据/);
 });
 
 test('主技能消耗使用生效等级，辅助乘积先保留四位再向下取整',()=>{
@@ -222,9 +220,10 @@ test('真实装备、内置与手动同名辅助只计一次，失配或属性�
   assert.deepEqual(gemCostInfo(fire,lowAttributes,paused),{base:20,multiplier:1,cost:20});
 });
 
-test('独立自动机制、PoE 持续技能与经验辅助不改变主动技能费用',()=>{
-  // mechanic-rune-trap/mine are user-deferred and no longer socketable.
-  for (const id of ['insight','pob-haste','mechanic-curse-frailty']) {
+test('PoE 持续技能不改变主动技能费用',()=>{
+  // insight and mechanic-curse-frailty were deleted with the other custom
+  // mechanic gems; mechanic-rune-trap/mine remain user-deferred.
+  for (const id of ['pob-haste']) {
     const state = character('witch',[id]);
     const stats = getStats(state);
     const group = equippedGemGroups(state).find(candidate=>candidate.members.some(

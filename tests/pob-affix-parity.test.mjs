@@ -8,7 +8,7 @@ import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
 import {makePobMod,pobMod,pobModsForItem,pobModStats,pobModText,pobSpecialModsForItem,stepPobMod,validatePobMod} from '../src/items/pob-mods.mjs';
 import {POB_UNIQUES,applyPobUnique,pobUniqueStats} from '../src/items/pob-uniques.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {playerAilmentEffect} from '../src/combat/player-ailments.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -348,11 +348,14 @@ test('真实图腾工艺缩短自动放置等待，读档后继续挂机并提�
   equipGemAttributes(state);
   const boots = gear(state,'Wool Shoes');
   assert.ok(perform(state,'bench',{id:boots.id,mod:'bench:566'}).ok);
-  grantMechanicGem(state,'ally','totem');
+  // mechanic-ally-totem was deleted; Ancestral Bond is the remaining
+  // original totem source and grants +1 totem limit (capacity 2).
+  grantMechanicTalent(state,'ancestralBond');
   const control = structuredClone(state);
   control.equipment.boots.suffixes = [];
-  assert.ok(perform(control,'support',{id:'mechanic-ally-totem'}).ok);
-  grantMechanicGem(control,'ally','totem');
+  control.currency.regret = 1;
+  assert.ok(perform(control,'refund-node',{nodeId:'pob-41970'}).ok);
+  grantMechanicTalent(control,'ancestralBond');
   for (const trial of [state,control]) assert.equal(trial.allies.mode,'totem');
   const speed = boots.suffixes[0].value;
   near(state.allies.ready,4 / (1 + speed));
@@ -365,11 +368,11 @@ test('真实图腾工艺缩短自动放置等待，读档后继续挂机并提�
     Object.assign(trial.enemy,{hp:1e8,maxHp:1e8,interval:10,damage:0});
     advanceGame(trial,3);
   }
-  assert.equal(state.allies.units.length,1);
+  assert.equal(state.allies.units.length,2);
   assert.equal(recalculatedControl.allies.units.length,0);
   assert.deepEqual(persisted(loaded).allies,persisted(state).allies);
   for (const trial of [state,loaded,recalculatedControl]) advanceGame(trial,1.5);
-  assert.equal(state.allies.hits,1);
+  assert.equal(state.allies.hits,2);
   assert.equal(recalculatedControl.allies.hits,0);
   assert.deepEqual(persisted(loaded).allies,persisted(state).allies);
   assert.deepEqual(loaded.enemy,state.enemy);
@@ -386,7 +389,7 @@ test('塑界图腾伤害词缀按原文强化自动代施图腾命中', () => {
     assert.deepEqual(pobModStats(affix),{local:{'socketedSupport:pob-support-ballista-totem':18},global:{totemPct:.2}});
     assert.equal(pobMod(affix.id).mapped,true);
     boots.suffixes.push(affix);
-    grantMechanicGem(state,'ally','totem');
+    grantMechanicTalent(state,'ancestralBond');
     const control = structuredClone(state);
     control.equipment.boots.suffixes = [];
     assert.equal(getStats(state).dps,getStats(control).dps);
@@ -396,7 +399,7 @@ test('塑界图腾伤害词缀按原文强化自动代施图腾命中', () => {
       advanceGame(trial,.25);
       Object.assign(trial.enemy,{hp:1e8,maxHp:1e8,interval:10,damage:0});
       advanceGame(trial,5.25);
-      assert.equal(trial.allies.hits,1);
+      assert.equal(trial.allies.hits,2);
     }
     near(state.allies.damage,control.allies.damage * 1.2);
     near(getStats(reload(state)).totemPct,.2);

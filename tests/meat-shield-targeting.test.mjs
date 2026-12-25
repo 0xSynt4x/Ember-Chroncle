@@ -70,14 +70,17 @@ test('肉盾的防御姿态会让敌人优先攻击存活召唤物', () => {
   state.enemy.hp = state.enemy.maxHp = 9e8;
   assert.equal(deserializeGame(serializeGame(state)).enemy.tauntUntil, state.enemy.tauntUntil,
     'the taunt expiry should survive save and reload');
+  // The taunting minion is the forced target, whichever unit procced it.
+  const tauntTarget = state.allies.units.find(unit => unit.id === state.enemy.threat.taunt.id);
+  assert.ok(tauntTarget, 'meat shield taunt records its source unit');
   const playerHp = state.playerHp;
-  const minionHp = target.hp;
+  const minionHp = tauntTarget.hp;
 
   resolveSwing(state);
 
   assert.equal(state.playerHp, playerHp);
-  assert.ok(target.hp < minionHp);
-  assert.equal(state.lastWound.minionTarget, target.id);
+  assert.ok(tauntTarget.hp < minionHp || !state.allies.units.includes(tauntTarget));
+  assert.equal(state.lastWound.minionTarget, tauntTarget.id);
   assert.ok(state.allies.lastAllyHit?.event === 'damaged' || state.allies.lastAllyHit?.event === 'death');
 });
 
@@ -103,7 +106,7 @@ test('嘲讽目标死亡后会从队伍移除，后续攻击回到玩家', () =>
   assert.equal(state.lastWound.minionTarget, undefined);
 });
 
-test('没有嘲讽或肉盾防御姿态时，敌人仍攻击玩家并按原规则波及队伍', () => {
+test('没有嘲讽或肉盾防御姿态时，敌人按仇恨攻击玩家且不波及队伍', () => {
   const state = encounter(false, 38003);
   const target = state.allies.units[0];
   const playerHp = state.playerHp;
@@ -112,6 +115,6 @@ test('没有嘲讽或肉盾防御姿态时，敌人仍攻击玩家并按原规�
   resolveSwing(state);
 
   assert.ok(state.playerHp < playerHp);
-  assert.ok(target.hp < minionHp);
+  assert.equal(target.hp, minionHp, 'damage lands only on the chosen target');
   assert.equal(state.lastWound.minionTarget, undefined);
 });

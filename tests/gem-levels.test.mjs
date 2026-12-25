@@ -162,7 +162,7 @@ test('孔色和连线决定局部等级，内置辅助和暂停宝石不消耗�
   assert.equal(effectiveGemLevel(s, 'fireball', {...stats, allFireSkillGemLevel:1}), 26);
 });
 
-test('PoB 标签区分技能、辅助、元素、范围和复合标签，机制辅助沿用已有成长', () => {
+test('PoB 标签区分技能、辅助、元素、范围和复合标签，未连接辅助不吃插槽等级', () => {
   const s = witch();
   linkSupports(s, ['added-cold', 'elemental-focus']);
   setGemInstanceProgress(s, 'fireball', {level:20, xp:0});
@@ -175,9 +175,11 @@ test('PoB 标签区分技能、辅助、元素、范围和复合标签，机制�
   assert.equal(effectiveGemLevel(s, 'elemental-focus', stats), 1);
   assert.equal(effectiveGemLevel(s, 'frost', stats), 7);
   assert.equal(effectiveGemLevel(s, 'smite', stats), 1);
-  assert.equal(effectiveGemLevel(s, 'insight', {socketedGemLevel:10}), 1);
+  assert.equal(effectiveGemLevel(s, 'guard', {socketedGemLevel:10}), 1);
   assert.equal(gemLevelInfo(s, 'mechanic-rune-mine', stats).cap, 40);
-  assert.equal(gemLevelInfo(s, 'mechanic-curse-rot', stats).cap, 20);
+  // Awakened supports cap at their 20-row PoB table (the deleted
+  // mechanic-curse-rot used to cover the cap-20 case here).
+  assert.equal(gemLevelInfo(s, 'pob-support-awakened-added-fire-damage', stats).cap, 20);
 });
 
 test('实际装备加成可突破 20 级，训练仍按基础等级累计经验并在满级停止', () => {

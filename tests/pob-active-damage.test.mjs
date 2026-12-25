@@ -94,6 +94,13 @@ function expectedHit(gem, stats, fields) {
   total += 10 * (stats['added_fire_damage_to_attacks_equal_to_%_maximum_life'] ?? 0);
   total += 8 * (stats['added_physical_damage_to_attacks_equal_to_%_maximum_mana'] ?? 0);
   total += 8 * (stats['attack_skills_have_added_lightning_damage_equal_to_%_of_maximum_mana'] ?? 0) * (fields.damageEffectiveness ?? 1);
+  // Skill-granted flat added damage (Smite/Vaal Smite lightning level row).
+  for (const type of ['physical', 'fire', 'cold', 'lightning', 'chaos']) {
+    const minimum = stats['minimum_added_' + type + '_damage_from_skill'];
+    if (minimum !== undefined) {
+      total += (minimum + stats['maximum_added_' + type + '_damage_from_skill']) / 2 * (fields.damageEffectiveness ?? 1);
+    }
+  }
   return total;
 }
 
@@ -154,10 +161,10 @@ function verifyTopology(gem, result, stats) {
   }
 }
 
-test('active damage registry covers the 369 current damage sources and their 34 Vaal uses exactly once', () => {
-  assert.equal(candidates.length, 369);
+test('active damage registry covers the 343 current damage sources and their 33 Vaal uses exactly once', () => {
+  assert.equal(candidates.length, 343);
   assert.deepEqual(Object.keys(POB_ACTIVE_DAMAGE_REGISTRY).sort(), candidates.map(gem => gem.id).sort());
-  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 34);
+  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 33);
   assert.equal(new Set(POB_ACTIVE_DAMAGE_TESTS.map(entry => entry.testName)).size, candidates.length);
   for (const gem of POB_ACTIVE_GEMS.filter(gem => !byEffect.has(gem.effectId))) assert.equal(pobActiveEncounter(gem.id), null, gem.id);
   assert.equal(pobActiveEncounter('no-such-gem'), null);
@@ -393,13 +400,13 @@ test('DoT duration, cap, strongest replacement and expiration agree for split an
   close(advancePobActiveDots(effects, 1).fire, wall[0].rate + wall[1].rate);
   assert.equal(run('VaalBlight').dots.length, 3);
   assert.equal(run('ToxicRain').dots.length, 5);
-  assert.equal(run('FireTrap').dots[0].duration, 1.75);
+  assert.equal(run('FlameWall').dots[0].duration, 3); // FireTrap discarded with trap/mine class
   assert.equal(run('Blight', {quality:20}).dots[0].duration, 2.8);
 });
 
 test('zero-time DoT advancement expires effects already due without dealing extra damage', () => {
   const effects = [];
-  const dot = {...run('FireTrap').dots[0], duration:0};
+  const dot = {...run('FlameWall').dots[0], duration:0};
   effects.push({...dot, key:'trap', instanceId:'trap', remaining:0});
   assert.deepEqual(advancePobActiveDots(effects, 0), {physical:0, fire:0, cold:0, lightning:0, chaos:0});
   assert.deepEqual(effects, []);

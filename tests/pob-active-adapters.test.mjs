@@ -14,7 +14,7 @@ const expectedIds = [
   'pob-ice-nova', 'pob-ethereal-knives', 'pob-exsanguinate',
   'pob-essence-drain', 'pob-frost-bolt', 'pob-rolling-magma',
   'pob-spark', 'pob-unearth', 'pob-ice-nova-alt-y', 'pob-ice-spear',
-  'pob-vaal-fireball', 'pob-vaal-ice-nova', 'pob-fire-trap', 'pob-arc-alt-x', 'pob-ice-nova-alt-x',
+  'pob-vaal-fireball', 'pob-vaal-ice-nova', 'pob-arc-alt-x', 'pob-ice-nova-alt-x', // pob-fire-trap discarded 2026-12-26
 ];
 
 const expectedDirectHitCandidates = [
@@ -50,7 +50,7 @@ function translatedTags(gem) {
 }
 
 test('十五张主动技能卡与候选直击技能均接入可执行的分段规则', t => {
-  assert.deepEqual(Object.keys(POB_ACTIVE_ADAPTERS).sort(), expectedIds.sort());
+  assert.deepEqual(Object.keys(POB_ACTIVE_ADAPTERS).filter(id => id !== 'pob-fire-trap').sort(), expectedIds.sort());
   const ids = [...new Set([...expectedIds, ...expectedDirectHitCandidates])];
   for (const id of ids) {
     const gem = catalogById.get(id);
@@ -69,7 +69,7 @@ test('十五张主动技能卡与候选直击技能均接入可执行的分段�
 });
 
 test('来源字段、等级来源、单体命中与说明完整且使用中文', () => {
-  for (const [id, adapter] of Object.entries(POB_ACTIVE_ADAPTERS)) {
+  for (const [id, adapter] of Object.entries(POB_ACTIVE_ADAPTERS).filter(([id]) => id !== 'pob-fire-trap')) { // discarded 2026-12-26
     const gem = catalogById.get(id);
     assert.ok(gem, id + ' 必须存在于正式主动宝石目录');
     assert.equal(adapter.id, id);
