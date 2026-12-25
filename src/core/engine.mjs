@@ -928,6 +928,11 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   mergeStats(result,ascSystemStats(s,result));
   applyGroundStats(s,result);
+  result.linkBuffs=linkBuffs(s);
+  if(result.linkBuffs.allyCritMultiBonus){
+    result.minionCritMulti=(result.minionCritMulti||0)+result.linkBuffs.allyCritMultiBonus/100;
+    result.totemCritMulti=(result.totemCritMulti||0)+result.linkBuffs.allyCritMultiBonus/100;
+  }
   // Trickster equipment conversion (original): helmet ES -> evasion, chest evasion -> ES.
   if(result.tricksterHelmetEvasion&&s.equipment.helmet)result.evasionRating+=4*(s.equipment.helmet.stats?.energyShield||0);
   if(result.tricksterChestEs&&s.equipment.chest)result.energyShield+=Math.floor((s.equipment.chest.stats?.evasionRating||0)/8);
@@ -2676,6 +2681,27 @@ function fireTrigger(s, event, recordDamage) {
   }
 }
 
+// Intuitive Link: when the linked ally hits, spells linked with it trigger.
+function fireIntuitiveLink(s, recordDamage) {
+  if (!s.enemy || s.enemy.hp <= 0) return;
+  const contexts = activeGemContexts(s);
+  for (const group of equippedGemGroups(s)) {
+    if (!group.active.some(m => m.definition?.id === 'pob-intuitive-link' && m.instance)) continue;
+    for (const member of group.active) {
+      if (!member.instance || member.definition?.id === 'pob-intuitive-link') continue;
+      if (!member.definition?.tags?.includes('法术')) continue;
+      const context = contexts.find(entry => entry.instance.id === member.instance.id);
+      if (!context) continue;
+      const {stats, support} = statsForGemContext(s, context);
+      if (!stats.gemLayout.mainActive) continue;
+      const pool = paymentPool(s, stats, false);
+      if (!pool || !paySkillCost(s, stats, pool)) continue;
+      withGemContext(s, context, () => attackEnemy(s, stats, support, null, recordDamage, 'triggered'));
+      if (!s.enemy || s.enemy.hp <= 0) return;
+    }
+  }
+}
+
 function executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage) {
   const instanceId = s.activeGemInstanceId;
   s.pobActiveSkillState[instanceId] = action.state;
@@ -2810,7 +2836,13 @@ function selectEnemyTarget(s, stats) {
 function woundTotem(s, stats, deployment, raw) {
   const physicalReduction = Math.min(.9, stats.totemPhysicalReduction || 0);
   const resistance = Math.min(.75, stats.totemResistance || 0);
-  const dealt = raw * (.65 * (1 - physicalReduction) + .35 * (1 - resistance));
+  const lb = linkBuffs(s);
+  let dealt = raw * (.65 * (1 - physicalReduction) + .35 * (1 - resistance)) *
+    (1 - Math.min(.9, lb.allyDamageTakenLessPct / 100));
+  if (lb.esAbsorbHitPct > 0 && (s.barrier || 0) > 0) {
+    const absorb = Math.min(s.barrier, dealt * lb.esAbsorbHitPct / 100);
+    s.barrier -= absorb; dealt -= absorb;
+  }
   deployment.hp -= dealt;
   if (deployment.hp <= 0) {
     deployment.hp = 1e-9; // keep the record valid for removeDeployment
@@ -3006,6 +3038,14 @@ export function advanceGame(s,seconds){
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     applyCurseGems(s,stats,'tick');applyLinkGems(s,stats);resolveDoomBlasts(s,stats,recordDamage);
+    { const lb=linkBuffs(s);
+      if(lb.frigidBondColdDotPerMinute>0&&e.hp>0){
+        const amount=Math.min(e.hp,lb.frigidBondColdDotPerMinute/60*dt);
+        e.hp-=amount;recordDamage(e,'dot',amount);
+        if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
+      }
+      if(lb.intuitiveTrigger&&s.linkIntuitivePending){s.linkIntuitivePending=0;fireIntuitiveLink(s,recordDamage);}
+    }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
     if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));

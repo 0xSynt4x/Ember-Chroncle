@@ -4,6 +4,7 @@ import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGa
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {ACTIVE_EFFECT_DEFINITIONS, resolveActiveEffect} from '../src/skills/active-effects.mjs';
+import {isCurseGem} from '../src/skills/curse-gems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function castEffect(id, level = 20) {
@@ -27,7 +28,8 @@ function castEffect(id, level = 20) {
   return {state, instance, before, after: getStats(state)};
 }
 
-for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS)) {
+// Curse/mark gems are cast by the curse system (curse-gems.test.mjs), not active effects.
+for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id))) {
   test('Active effect ' + id + ' casts, applies source effects and saves', () => {
     const level = id === 'pob-brand-recall' ? 1 : 20;
     const resolved = resolveActiveEffect(id, level, 0, {power: 10});

@@ -21,6 +21,7 @@ import {rollBleedingHitCharge} from './charges.mjs';
 import {applyMinionWither} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
+import {linkBuffs} from '../skills/link-gems.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 const divineSentinelAuraPool=GEM_LEVEL_DATA['divine-sentinel'].divineSentinelAuras;
@@ -1645,8 +1646,14 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const amountBeforeMitigation=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   const corruptedBlood=minionActionCorruptedBloodPayload(unit,action,r,amountBeforeMitigation/hitChance);
   const corruptedBloodHit=corruptedBlood&&(spell||hitChance>=1||randomDraw(s)<hitChance);
-  const amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation,
-    Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation?value/amountBeforeMitigation:0])),undefined,r));
+  const lb=linkBuffs(s);
+  if(lb.allyAddedFireFromLifePct>0){
+    rawParts.fire=(rawParts.fire||0)+unit.maxHp*lb.allyAddedFireFromLifePct/100*hitChance*
+      minionSupportDamage(unit,s,r,'fire',true,action,['fire']);
+  }
+  const amountBeforeMitigation2=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
+  const amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2,
+    Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation2?value/amountBeforeMitigation2:0])),undefined,r));
   if(!(amount>0)){
     if(corruptedBloodHit){
       const rate=corruptedBlood.rate*minionCorruptedBloodSupportScale(unit,s,r,action);
@@ -1658,6 +1665,11 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   if(support.culling>0&&e.hp>0&&e.hp<=e.maxHp*support.culling)e.hp=0;
   record(e,'direct',amount,unit.id);
   s.allies.damage+=amount;s.allies.hits++;unit.lastHitAt=s.elapsed;allyEvent(s,unit,'hit',amount,action.id);
+  if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
+  if(lb.allyLeechRatePctPerMinute>0){
+    const leechRate=(r.lifeLeech||0)+(r.physicalLifeLeech||0);
+    if(leechRate>0)unit.hp=Math.min(unit.maxHp,unit.hp+Math.min(amount*leechRate,unit.maxHp*lb.allyLeechRatePctPerMinute/6000));
+  }
   if(corruptedBloodHit){
     const rate=corruptedBlood.rate*minionCorruptedBloodSupportScale(unit,s,r,action);
     if(rate>0)applyMinionCorruptedBlood(e,{...corruptedBlood,rate},unit.id);
@@ -1947,6 +1959,17 @@ export function tickAllies(s,r,record){
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
     if(!(amount>0))continue;
     e.hp-=amount;record(e,'direct',amount,u.id);a.damage+=amount;a.hits++;
+    { const lb=linkBuffs(s);
+      if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
+      if(lb.allyAddedFireFromLifePct>0&&e.hp>0){
+        const fire=Math.min(e.hp,outgoing(s,e,u.maxHp*lb.allyAddedFireFromLifePct/100,{fire:1},undefined,r));
+        e.hp-=fire;record(e,'direct',fire,u.id);a.damage+=fire;
+      }
+      if(lb.allyLeechRatePctPerMinute>0){
+        const leechRate=(r.lifeLeech||0)+(r.physicalLifeLeech||0);
+        if(leechRate>0)u.hp=Math.min(u.maxHp,u.hp+Math.min(amount*leechRate,u.maxHp*lb.allyLeechRatePctPerMinute/6000));
+      }
+    }
     if(pack){
       const partsTotal=Object.values(r.damageParts||{}).reduce((sum,value)=>sum+Math.max(0,value||0),0);
       const ailmentParts=Object.fromEntries(['physical','fire','cold','lightning','chaos'].map(type=>
@@ -2014,9 +2037,11 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
       [element]:damage*(.35-chaos)*spellFraction,chaos:damage*chaos*spellFraction},
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
-  }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1);
+  }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
+    (1-Math.min(.9,lb.allyDamageTakenLessPct/100));
   const beforeHp=u.hp,beforeEnergyShield=u.energyShield||0;
-  const recovery=minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0;
+  const lb=linkBuffs(s);
+  const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0)+lb.recoverLifeOnBlock;
   if(recovery>0){
     // Average the possible block outcomes before collapsing them into the
     // shared life pool. Recovery on an already-full blocked outcome overflows.
@@ -2038,6 +2063,10 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
       const shieldLoss=Math.min(u.energyShield,damage);
       u.energyShield-=shieldLoss;u.hp-=damage-shieldLoss;
     }else u.hp-=damage;
+  }
+  if(lb.esAbsorbHitPct>0&&(s.barrier||0)>0&&u.hp<beforeHp){
+    const absorb=Math.min(s.barrier,(beforeHp-Math.max(u.hp,0))*lb.esAbsorbHitPct/100);
+    s.barrier-=absorb;u.hp=Math.min(u.maxHp,u.hp+absorb);
   }
   const hitDamage=Math.max(0,beforeHp-Math.max(u.hp,0))+Math.max(0,beforeEnergyShield-(u.energyShield||0));
   if(hitDamage>0){u.lastHitAt=s.elapsed;allyEvent(s,u,'damaged',hitDamage);}
