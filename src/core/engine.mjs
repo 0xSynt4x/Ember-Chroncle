@@ -49,6 +49,7 @@ import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask,flaskBase,flaskChargesMax,flaskDuration,activeFlaskStats,newFlaskSlots} from '../items/flasks.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
+import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
@@ -896,7 +897,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const cls=CLASSES.find(c=>c.id===s.classId)||CLASSES[1];mergeStats(result,cls.bonus);
   for(const nodeId of s.ascAllocated||[]){
     const node=ascTree(s).find(n=>n.id===nodeId);
-    if(node)mergeStats(result,node.stats);
+    if(node){mergeStats(result,node.stats);mergeStats(result,ascNodeExtraStats(node).stats);}
   }
   const history=historyMap(s);
   const resourcePassives=[];
@@ -1167,7 +1168,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.hitPaths=packets;
   result.damageParts=Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,round(Math.max(0,v))]));
   const typedTotal=Object.values(result.damageParts).reduce((a,v)=>a+v,0);
-  result.typedDamage=round(typedTotal);result.damage=result.typedDamage;
+  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0))*(1+(result.enemyDamageTakenPct||0)));result.damage=result.typedDamage;
   result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
   if(Number.isFinite(skill.effects?.moreDamageMultiplier))result.skillMultiplier*=skill.effects.moreDamageMultiplier;
   if (meleeArea) {
@@ -1209,6 +1210,8 @@ function calculateStats(s,inactiveEquipment={},context){
   else if(isSpell&&!isMinion)result.critChance+=result.spellCritFlat;
   result.baseCritChance = result.critChance;
   result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,.6);result.critMulti=clamp(result.critMulti,1.5,4);
+  if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
+  result.additionalProjectiles=(result.additionalProjectiles||0)+(result.extraChain||0);
   result.noCrit=result.noCrit||result.preciseTechnique||isAttack&&(result.steadyBlows||result.holyEcho)?1:0;
   if(result.noCrit)result.critChance=0;
   if(result.ironSkin){result.armor+=result.evasion*900;result.evasion=0;}
@@ -1952,7 +1955,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const fullLife = s.playerHp >= stats.maxHp;
   if(isAttack&&!activeSegment?.effects.alwaysHit&&random(s)>=stats.hitChance)return null;
   const bleedingAtHit=(e.ailments||[]).some(ailment=>ailment.kind==='bleed'&&ailment.rate>0&&ailment.remaining>0);
-  const weaponCull=isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0;
+  const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0);
   const rolledCrit=random(s)<Math.min(.6,stats.critChance+s.charges.stacks.power.length*.03);
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit);
   if(stats.elementalCycle&&skill.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))crit=actionCount%3===0;
@@ -2425,12 +2428,13 @@ export function advanceGame(s,seconds){
     if(s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
     for(const slot of s.flasks||[]){
       if(!slot.flask)continue;
+      if(stats.flaskChargesPerSecond)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+stats.flaskChargesPerSecond*dt);
       const base=flaskBase(slot.flask.baseId);
       const active=slot.activeUntil>s.elapsed;
       const shouldDrink=slot.mode==='full'?slot.charges>=flaskChargesMax(slot.flask)&&!active
         :!active&&slot.charges>=base.chargesUse;
       if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
-        slot.charges-=base.chargesUse;
+        if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=base.chargesUse;
         slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
         if(base.kind==='hybrid'){s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
         stats=getStats(s);
@@ -2720,7 +2724,7 @@ export function advanceGame(s,seconds){
         if(stats.lastStand&&!stats.chaosImmune&&s.playerHp<=stats.fullLife*.35)damage*=.8;
         if(s.fortifyTimer>0)damage*=1-s.fortifyStacks*.01;
         if(s.wardUntil>=s.elapsed)damage*=.2;
-        damage*=Math.max(0,1-stats.lessDamageTaken);
+        damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0));
         const mitigated=damage,hp=s.playerHp;
         damage=takeHit(s,stats,damage);
         if (stats.arcticChillDuration && mitigated > 0) chillAttacker(e, stats, stats.arcticChillDuration);
