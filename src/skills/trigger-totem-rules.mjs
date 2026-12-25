@@ -49,6 +49,43 @@ export const TRIGGER_SUPPORTS = {
     period:level => (rowValue('pob-support-awakened-cast-while-channelling', level,
       'cast_while_channelling_time_ms') ?? 340) / 1000,
   },
+  // Cast when Damage Taken: cumulative hit damage taken reaches the level
+  // row threshold (528 at lv1, 3272 at lv20), quality lowers it by
+  // 0.5%/point. The -65..-27% final damage row already flows through
+  // supportBonuses (cast_on_damage_taken_damage_+%_final), so damagePct
+  // stays 0 here to avoid double-counting. Supported spells must have a
+  // level requirement no higher than the row cap (38..70).
+  'pob-support-cast-when-damage-taken': {
+    event:'damageTaken', partner:null, cooldown:.25, manaMultiplier:2.5,
+    damagePct:() => 0,
+    threshold:(level, quality = 0) => Math.floor(
+      (rowValue('pob-support-cast-when-damage-taken', level,
+        'cast_on_damage_taken_threshold') ?? 528) * (1 - .005 * quality)),
+    maxSpellLevelRequirement:level => rowValue('pob-support-cast-when-damage-taken',
+      level, 'local_support_gem_max_skill_level_requirement_to_support') ?? 38,
+  },
+  // Cast when Stunned: each supported spell rolls cast_on_stunned_%
+  // (50..69 by level, +1%/quality point) when the player is stunned.
+  // Cost multiplier is 0 in the level rows (free triggered cast).
+  'pob-support-cast-when-stunned': {
+    event:'stun', partner:null, cooldown:.1, manaMultiplier:0,
+    damagePct:() => 0,
+    chance:(level, quality = 0) => Math.min(1,
+      ((rowValue('pob-support-cast-when-stunned', level, 'cast_on_stunned_%') ?? 50)
+        + quality) / 100),
+  },
+  // Manaforged Arrows: triggers the supported bow skill after mana spent
+  // on other bow skills reaches 300% of its mana cost (constantStats
+  // threshold). The (40..31)% less damage row already flows through
+  // supportBonuses; the constant +1% final damage per point of the
+  // triggered skill's mana cost is applied at trigger time. Quality
+  // grants 0.5%/point cooldown recovery.
+  'pob-support-manaforged-arrows': {
+    event:'manaforged', partner:null, target:'bow', manaMultiplier:2,
+    damagePct:() => 0,
+    cooldown:(level, quality = 0) => .5 / (1 + .005 * quality),
+    manaThresholdFactor:3,
+  },
 };
 
 export const TOTEM_SUPPORTS = {
@@ -57,6 +94,25 @@ export const TOTEM_SUPPORTS = {
 };
 
 export const MULTIPLE_TOTEMS_ID = 'pob-support-multiple-totems';
+export const FOCUSED_BALLISTA_ID = 'pob-support-focused-ballista';
+
+// Focused Ballista level rows: ballista totems have (25..35)% more attack
+// speed and deal (0..9)% more damage; summoning them has (40..68)%
+// increased cast speed. Quality grants 0.5%/point increased totem damage
+// (applied as a plain factor: the pulse path has no separate increased
+// totem-damage pool). The original also makes ballistae fire at the
+// targeted enemy, which the single-enemy model already does.
+export function focusedBallistaMods(level, quality = 0) {
+  return {
+    attackSpeedMore: 1 + (rowValue(FOCUSED_BALLISTA_ID, level,
+      'support_focused_ballista_totem_attack_speed_+%_final') ?? 0) / 100,
+    damageMore: (1 + (rowValue(FOCUSED_BALLISTA_ID, level,
+      'support_focused_ballista_totem_damage_+%_final') ?? 0) / 100)
+      * (1 + Math.trunc(.5 * quality) / 100),
+    placementSpeedPct: (rowValue(FOCUSED_BALLISTA_ID, level,
+      'summon_totem_cast_speed_+%') ?? 0) / 100,
+  };
+}
 export const TOTEM_DURATION = 8; // base_totem_duration 8000ms in PoB rows.
 
 export function totemDamagePct(supportId, level, multipleLevel) {

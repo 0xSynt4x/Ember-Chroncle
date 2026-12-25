@@ -1777,6 +1777,28 @@ function convocationRecovery(s,unit){
   return unit.maxHp*constants['life_regeneration_rate_per_minute_%']/6000*(gearActive?.25:gemTime);
 }
 
+// Guardian's Blessing: while its aura is active the guardian takes
+// physical damage equal to drainPctPerMinute% of its maximum life and
+// energy shield per minute (PoB secondary rows, 860%/min at lv20),
+// mitigated by its physical damage reduction, ES absorbing first.
+// Returns true when the drain kills the unit.
+function guardianDrain(s,r,unit){
+  if(unit.conditions?.invulnerable)return false;
+  for(const status of Object.values(r.persistentSkillStatus??{})){
+    const blessing=status.blessing;
+    if(!status.active||blessing?.type!=='guardian')continue;
+    if(!blessing.guardianFamilies?.includes(unit.family))continue;
+    const pool=unit.maxHp+(unit.maxEnergyShield||0);
+    const damage=pool*blessing.drainPctPerMinute/6000*.25
+      *(1-Math.min(.9,unit.physicalReduction||0));
+    if(unit.energyShield>0){
+      const absorbed=Math.min(unit.energyShield,damage);
+      unit.energyShield-=absorbed;unit.hp-=damage-absorbed;
+    }else unit.hp-=damage;
+  }
+  return unit.hp<=0;
+}
+
 function tickMinionArmy(s,r,record){
   const a=s.allies,spec=minionArmyConfigFor(s,r),e=s.enemy;
   if(!e)return;
@@ -1832,6 +1854,7 @@ function tickMinionArmy(s,r,record){
       else unit.hp-=burn;
       if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
     }
+    if(guardianDrain(s,r,unit)){recordMinionDeath(s,r,record,unit);continue;}
     if(legion?.areaFireDamagePerSecond&&unit.travel<=0){
       const damage=outgoing(s,e,legion.areaFireDamagePerSecond*.25*minionSupportDamage(unit,s,r,'fire',false),null,'burn',r);
       const burn=Math.min(e.hp,damage),killedAt=damage>0?.25*e.hp/damage:Infinity;

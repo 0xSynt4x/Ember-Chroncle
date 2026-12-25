@@ -42,7 +42,7 @@ import {BASE_WEIGHTS,DEFENSIVE_WEIGHT_MULTIPLIER,addDamageThreat,applyTaunt,choo
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
-import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife} from '../skills/trigger-totem-rules.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -669,6 +669,11 @@ function statsForGemContext(s, context) {
     return {stats, support:supportBonuses(s, stats)};
   });
 }
+// Player action cadence for one gem context; totem placement speed
+// (Focused Ballista) shortens placement without touching the totem's
+// own attack interval.
+const actionIntervalOf = stats =>
+  stats.interval / (1 + (stats.totemPlacementSpeedPct || 0));
 
 const deploymentKindOrder = ['trap', 'mine', 'totem', 'brand'];
 
@@ -701,12 +706,14 @@ function deploymentForAction(s, stats) {
     playerLevel:s.level,
     increasedPct:stats.totemLifePct || 0,
   }) * count : null;
+  const focused = evidence.kind === 'totem' ? focusedBallistaInfo(context) : null;
   const deployment = addDeployment(s.deployments, {
     kind:evidence.kind,
     sourceId:context.instance.id,
     count,
     duration:Number.isFinite(duration) && duration > 0 ? duration : null,
-    interval:effects?.detonationDelay ?? (periodic ? Math.max(.25, stats.interval) : null),
+    interval:effects?.detonationDelay ?? (periodic
+      ? Math.max(.25, stats.interval / (focused?.attackSpeedMore ?? 1)) : null),
     cooldown:profile.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
     hp:totemLife,
     maxHp:totemLife,
@@ -1325,6 +1332,12 @@ function calculateStats(s,inactiveEquipment={},context){
     result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeed || 0)) * (1 + result.actionSpeedPct));
     result.mine = result.persistentSkillStatus[context.instance.id]?.mine;
   }
+  // Totem placement speed (Focused Ballista summon cast speed and kin)
+  // shortens the placement action only; the totem's own attack interval
+  // keeps using result.interval. The action clock divides by this.
+  result.totemPlacementSpeedPct = context && support.totem?.placementSpeedPct
+    && (totemInfoForContext(context) || focusedBallistaInfo(context))
+    ? support.totem.placementSpeedPct : 0;
   // A pack is represented by one encounter. Convert coverage into earlier engagement.
   const projectile=skill.tags.includes('投射物');
   const arrows=projectile&&isAttack&&weapon?.weaponType==='bow'?result.additionalArrows:0;
@@ -1887,16 +1900,25 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
+  // like weapon-incompatible skills.
   const totemContext = gemCalculationContexts.get(s);
   const totemInfo = totemContext ? totemInfoForContext(totemContext) : null;
   if (totemInfo && !deploymentPulse) {
     if (!paySkillCost(s, stats, pool)) return false;
+    noteBowManaSpent(s, skill, stats, pool);
     if (!placeSupportTotem(s, totemContext, stats)) return false;
     s.actionCount++; e.actions = (e.actions || 0) + 1;
+    flushManaforged(s, recordDamage);
     return true;
   }
   if (totemInfo && deploymentPulse === true) {
     support = {...support, hitMore:(support.hitMore || 1) * totemInfo.damageMultiplier};
+  }
+  if (!totemInfo && deploymentPulse === true && totemContext) {
+    // Native ballista totem pulse: Focused Ballista damage applies here
+    // (the Ballista Totem support path folds it into damageMultiplier).
+    const focused = focusedBallistaInfo(totemContext);
+    if (focused) support = {...support, hitMore:(support.hitMore || 1) * focused.damageMore};
   }
   if (deploymentPulse === 'mirage') {
     const member = groupSupportMember(gemCalculationContexts.get(s)?.group ?? {supports:[]}, [MIRAGE_ARCHER_ID]);
@@ -1987,6 +2009,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   delete s.recent.uninterruptedCast;
   if(stats.bloodSacrifice&&isAttack){const cost=stats.maxHp*.02;if(s.playerHp<=cost)return false;s.playerHp-=cost;}
   if (!deploymentPulse && !paySkillCost(s,stats,pool)) return false;
+  if (!deploymentPulse) noteBowManaSpent(s, skill, stats, pool);
   const exert=exertWarcry(s,stats,skill,support);
   if (!deploymentPulse?.mine) {
     s.actionCount++;
@@ -2013,6 +2036,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
     if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
+    if (!deploymentPulse) flushManaforged(s, recordDamage);
     return true;
   }
   const skillRepeats = mine ? mineHitCount(mine, stats.additionalProjectiles, deploymentPulse.priorMines)
@@ -2059,6 +2083,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   }
   if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
   if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
+  if (!deploymentPulse) flushManaforged(s, recordDamage);
   return true;
 }
 
@@ -2598,7 +2623,24 @@ function triggerInfoForGroup(group) {
     : rule.partner === 'melee' ? skill.tags.includes('攻击') && skill.tags.includes('近战')
     : skill.tags.includes('引导'));
   if (!partnerOk) return null;
-  const spells = actives.filter(({skill}) => skill.tags.includes('法术') && !skill.tags.includes('引导'));
+  // Manaforged Arrows triggers bow attacks; the other trigger supports
+  // trigger spells. Cast when Damage Taken additionally caps the
+  // supported spell's level requirement by its level row.
+  const spells = actives.filter(({member:target, skill}) => {
+    if (rule.target === 'bow') {
+      return skill.tags.includes('攻击') && skill.weapons?.includes('bow')
+        && canSupport(member.definition, target.definition);
+    }
+    if (!skill.tags.includes('法术') || skill.tags.includes('引导')) return false;
+    if (rule.maxSpellLevelRequirement) {
+      const spellLevel = target.instance?.level ?? 1;
+      const requirement = GEM_LEVEL_DATA[target.definition.id]
+        ?.levelRows?.[spellLevel - 1]?.levelRequirement;
+      if (Number.isFinite(requirement)
+        && requirement > rule.maxSpellLevelRequirement(member.instance.level)) return false;
+    }
+    return true;
+  });
   return spells.length ? {member, rule, spells} : null;
 }
 function isTriggeredSpellContext(context) {
@@ -2611,20 +2653,41 @@ function isTriggeredSpellContext(context) {
     && ['pob-spellslinger', 'pob-automation', 'pob-autoexertion'].includes(member.definition?.id))) {
     return true;
   }
-  if (!context.skill.tags.includes('法术')) return false;
-  return Boolean(groupSupportMember(context.group, Object.keys(TRIGGER_SUPPORTS)));
+  const member = groupSupportMember(context.group, Object.keys(TRIGGER_SUPPORTS));
+  if (!member) return false;
+  const rule = TRIGGER_SUPPORTS[member.definition.id];
+  if (rule.target === 'bow') {
+    return context.skill.tags.includes('攻击') && context.skill.weapons?.includes('bow')
+      && canSupport(member.definition, context.definition);
+  }
+  return context.skill.tags.includes('法术');
+}
+// Focused Ballista applies to ballista totems from Ballista Totem Support
+// and to native ballista skills (Siege/Artillery Ballista) alike; the
+// eligibility layer already requires the SummonsTotem type, which the
+// Ballista Totem support adds to a bow skill in the same group.
+function focusedBallistaInfo(context) {
+  const member = groupSupportMember(context.group, [FOCUSED_BALLISTA_ID]);
+  if (!member) return null;
+  const totemMember = groupSupportMember(context.group, Object.keys(TOTEM_SUPPORTS));
+  const ballistaSupport = totemMember
+    && TOTEM_SUPPORTS[totemMember.definition.id].kind === 'ballista';
+  if (!ballistaSupport && !canSupport(member.definition, context.definition)) return null;
+  return focusedBallistaMods(member.instance.level,
+    member.instance.quality + (member.qualityBonus || 0));
 }
 function totemInfoForContext(context) {
   const member = groupSupportMember(context.group, Object.keys(TOTEM_SUPPORTS));
   if (!member) return null;
   const multiple = groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
   const rule = TOTEM_SUPPORTS[member.definition.id];
-  return {member, multiple, rule,
+  const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context) : null;
+  return {member, multiple, rule, focused,
     limit: 1 + rule.extraLimit + (multiple ? 2 : 0),
     placeCount: multiple ? 2 : 1,
-    damageMultiplier: 1 + totemDamagePct(member.definition.id, member.instance.level,
-      multiple?.instance.level) / 100,
-    intervalScale: 1 / (1 + rule.speedFinal / 100)};
+    damageMultiplier: (1 + totemDamagePct(member.definition.id, member.instance.level,
+      multiple?.instance.level) / 100) * (focused?.damageMore ?? 1),
+    intervalScale: 1 / (1 + rule.speedFinal / 100) / (focused?.attackSpeedMore ?? 1)};
 }
 function placeSupportTotem(s, context, stats) {
   const info = totemInfoForContext(context);
@@ -2747,34 +2810,81 @@ function tickTinctures(s, stats, dt) {
   return changed;
 }
 
-function fireTrigger(s, event, recordDamage) {
+// amount carries the event magnitude: hit damage taken for Cast when
+// Damage Taken, mana spent for Manaforged Arrows (spenderId excludes the
+// bow skill that paid, which never triggers itself).
+function fireTrigger(s, event, recordDamage, amount = 0, spenderId = null) {
   if (!s.enemy) return;
   s.triggerReadyAt ??= {};
+  s.triggerAccum ??= {};
   const contexts = activeGemContexts(s);
   for (const group of equippedGemGroups(s)) {
     const info = triggerInfoForGroup(group);
     if (!info || info.rule.event !== event) continue;
+    const level = info.member.instance.level;
+    const quality = info.member.instance.quality + (info.member.qualityBonus || 0);
+    if (event === 'damageTaken') {
+      // Cumulative hit damage taken; reaching the threshold fires every
+      // linked spell and resets the counter (excess does not carry).
+      const key = info.member.instance.id;
+      s.triggerAccum[key] = (s.triggerAccum[key] ?? 0) + amount;
+      if (s.triggerAccum[key] < info.rule.threshold(level, quality)) continue;
+      s.triggerAccum[key] = 0;
+    }
     for (const {member} of info.spells) {
-      if (!member.instance) continue;
+      if (!member.instance || member.instance.id === spenderId) continue;
       const context = contexts.find(entry => entry.instance.id === member.instance.id);
       if (!context) continue;
-      const level = info.member.instance.level;
-      const period = info.rule.period ? info.rule.period(level)
-        : typeof info.rule.cooldown === 'function' ? info.rule.cooldown(level) : info.rule.cooldown;
+      const period = info.rule.period ? info.rule.period(level, quality)
+        : typeof info.rule.cooldown === 'function' ? info.rule.cooldown(level, quality) : info.rule.cooldown;
       if ((s.triggerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
       const {stats, support} = statsForGemContext(s, context);
       if (!stats.gemLayout.mainActive) continue;
+      if (event === 'manaforged') {
+        // Per-skill counter: fires once mana spent on other bow skills
+        // reaches 300% of this skill's mana cost, then resets.
+        const key = member.instance.id;
+        s.triggerAccum[key] = (s.triggerAccum[key] ?? 0) + amount;
+        if (s.triggerAccum[key] < stats.manaCost * info.rule.manaThresholdFactor) continue;
+        s.triggerAccum[key] = 0;
+      }
+      if (event === 'stun' && random(s) >= info.rule.chance(level, quality)) continue;
       // stats.manaCost already includes the trigger support's own mana
       // multiplier from GEM_LEVEL_DATA (CoC 120%, Cast on Death 0%,
-      // Cast on Ward Break 200%); do not multiply again. Pay through the
+      // Cast on Ward Break 200%, CWDT 250%, Cast when Stunned 0%,
+      // Manaforged Arrows 200%); do not multiply again. Pay through the
       // normal pool so Blood Magic / Eldritch Battery apply.
       const pool = paymentPool(s, stats, false);
       if (!pool || !paySkillCost(s, stats, pool)) continue;
       s.triggerReadyAt[member.instance.id] = s.elapsed + period / (1 + (stats.globalCooldownRecovery ?? 0));
-      const scaled = {...support, hitMore:(support.hitMore || 1) * (1 + info.rule.damagePct(level) / 100)};
+      // Manaforged Arrows constant: +1% final damage per point of the
+      // triggered skill's mana cost (PoB PerStat ManaCost).
+      const manaMore = event === 'manaforged' ? 1 + stats.manaCost / 100 : 1;
+      const scaled = {...support, hitMore:(support.hitMore || 1)
+        * (1 + info.rule.damagePct(level) / 100) * manaMore};
       withGemContext(s, context, () => attackEnemy(s, stats, scaled, null, recordDamage, 'triggered'));
       if (!s.enemy || s.enemy.hp <= 0) return;
     }
+  }
+}
+
+// Mana spent on a bow attack feeds Manaforged Arrows counters. Only mana
+// actually paid from the mana pool counts (life/ES payment does not).
+// The trigger resolves after the spending skill finishes, so a triggered
+// kill cannot leave the spender settling against a dead enemy.
+function noteBowManaSpent(s, skill, stats, pool) {
+  if (pool !== 'mana' || !(stats.manaCost > 0)) return;
+  if (!skill.tags.includes('攻击') || !skill.weapons?.includes('bow')) return;
+  (s.manaforgedPending ??= []).push(
+    {amount:stats.manaCost, spenderId:s.activeGemInstanceId});
+}
+function flushManaforged(s, recordDamage) {
+  const pending = s.manaforgedPending;
+  if (!pending?.length) return;
+  s.manaforgedPending = [];
+  for (const {amount, spenderId} of pending) {
+    fireTrigger(s, 'manaforged', recordDamage, amount, spenderId);
+    if (!s.enemy || s.enemy.hp <= 0) return;
   }
 }
 
@@ -3131,12 +3241,12 @@ export function advanceGame(s,seconds){
       runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
       if(!busy&&withGemContext(s,context,()=>gemContextActionable(s,actionStats)))runtime.actionTimer=Math.min(
         runtime.actionTimer+dt*(1-(playerChilled?playerAilmentEffect(actionStats,'chill'):0)),
-        Math.max(.25,actionStats.interval)+.25,
+        Math.max(.25,actionIntervalOf(actionStats))+.25,
       );
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     applyCurseGems(s,stats,'tick');applyLinkGems(s,stats);resolveDoomBlasts(s,stats,recordDamage);
-    { const lb=linkBuffs(s);
+    { const lb=linkBuffs(s, stats);
       if(lb.frigidBondColdDotPerMinute>0&&e.hp>0){
         const amount=Math.min(e.hp,lb.frigidBondColdDotPerMinute/60*dt);
         e.hp-=amount;recordDamage(e,'dot',amount);
@@ -3174,7 +3284,7 @@ export function advanceGame(s,seconds){
         }
         if(!actionStats.gemLayout.mainActive||!canAct||
             vaalCost!==null&&!vaalReady&&!minionFallback||
-            runtime.actionTimer<actionStats.interval||runtime.cooldownRemaining>0||
+            runtime.actionTimer<actionIntervalOf(actionStats)||runtime.cooldownRemaining>0||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(!pool){
@@ -3201,7 +3311,7 @@ export function advanceGame(s,seconds){
           if(previousVaalState)Object.assign(runtime,previousVaalState);
           continue;
         }
-        runtime.actionTimer=Math.max(0,runtime.actionTimer-actionStats.interval);
+        runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
         runtime.castCount++;
         runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
         if(s.enemy.hp<=0){
@@ -3340,7 +3450,12 @@ export function advanceGame(s,seconds){
           s.stunTimer=.35/(1+stats.stunRecovery);
           if(castingAvoidance>0&&random(s)<castingAvoidance)s.recent.uninterruptedCast=s.elapsed;
           else delete s.recent.uninterruptedCast;
+          // Cast when Stunned rolls per linked spell on being stunned.
+          if(s.playerHp>0)fireTrigger(s,'stun',recordDamage);
         }
+        // Cast when Damage Taken accumulates hit damage actually taken
+        // (after mitigation/block); damage over time never counts.
+        if(s.playerHp>0&&damage>0)fireTrigger(s,'damageTaken',recordDamage,damage);
       }else{
         if(stats.ghostDance&&s.ghostCooldown===0){s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*.03);s.ghostCooldown=2;}
         if(s.triggers.active.length)trigger(s,stats,['dodge'],recordDamage);

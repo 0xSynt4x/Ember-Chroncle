@@ -71,6 +71,12 @@ export function equippedCurseGems(s, stats) {
         id: blasphemyMember.definition.id,
         level: resolveGemLevel(blasphemyMember.definition.id,
           blasphemyMember.instance.level, stats, true).level,
+        // Eldritch Blasphemy constantStats: enemies in the aura for
+        // more than 5 seconds gain Malignant Madness.
+        madnessSeconds: blasphemyMember.definition.id === 'pob-support-eldritch-blasphemy'
+          ? constants(blasphemyMember.definition.id)
+            ['support_blasphemy_enemies_gain_malignant_madness_if_in_aura_for_x_seconds'] ?? 5
+          : null,
       } : null;
       const supportCosts = group.supports
         .filter(m => m.instance && canSupport(m.definition, member.definition))
@@ -103,7 +109,8 @@ export function curseManaCost(gem, stats) {
 }
 
 // Blasphemy turns the hex into an aura reserving mana: 35% (28% awakened,
-// 33% eldritch) from the support's level row, scaled by other linked
+// eldritch 35% at lv1 falling with level) from the support's level row,
+// scaled by other linked
 // support multipliers and reservation efficiency. Returns the set of curse
 // ids whose reservation fits the remaining mana cap; deducts from
 // stats.manaCap. Called from getStats after applyAuras.
@@ -246,6 +253,23 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
     delete e.curseGems[id];
   }
+  // Malignant Madness (Eldritch Blasphemy): while an eldritch blasphemy
+  // curse aura is on the enemy, track continuous time in the aura; past
+  // the constant 5 seconds the enemy has Malignant Madness (10% less
+  // damage dealt, 10% reduced action speed; PoB CalcSetup.lua global
+  // effect). Leaving the aura clears both timer and debuff.
+  const eldritch = gems.find(gem => gem.mode === 'blasphemy'
+    && gem.blasphemy?.madnessSeconds != null && selected.has(gem.id)
+    && e.curseGems[gem.id]?.until > s.elapsed
+    && (!stats.blasphemyActive || stats.blasphemyActive.has(gem.id)));
+  if (eldritch) {
+    e.eldritchBlasphemySince ??= s.elapsed;
+    e.malignantMadness = s.elapsed - e.eldritchBlasphemySince
+      >= eldritch.blasphemy.madnessSeconds;
+  } else {
+    delete e.eldritchBlasphemySince;
+    e.malignantMadness = false;
+  }
   return applied;
 }
 
@@ -332,19 +356,21 @@ export function cursePhysicalReductionLess(s, e) {
 }
 
 // Enfeeble: enemy damage less (rare/unique row for bosses), accuracy less.
+// Malignant Madness adds its own 10% less damage, multiplicatively.
 export function curseEnemyDamageLess(s, e) {
   const c = activeCurse(s, e, 'pob-enfeeble');
-  if (!c) return 0;
-  const key = e.isBoss ? 'enfeeble_damage_+%_vs_rare_or_unique_final' : 'enfeeble_damage_+%_final';
-  return Math.min(0.9, -(c.values[key] || 0) * c.scale / 100);
+  const key = e?.isBoss ? 'enfeeble_damage_+%_vs_rare_or_unique_final' : 'enfeeble_damage_+%_final';
+  const enfeeble = c ? Math.min(0.9, -(c.values[key] || 0) * c.scale / 100) : 0;
+  return 1 - (1 - enfeeble) * (e?.malignantMadness ? 0.9 : 1);
 }
 // Temporal Chains: action speed less (rare/unique row for bosses).
+// Malignant Madness adds 10% reduced action speed, multiplicatively.
 export function curseActionSpeedLess(s, e) {
   const c = activeCurse(s, e, 'mechanic-curse-chains');
-  if (!c) return 0;
-  const key = e.isBoss ? 'temporal_chains_action_speed_+%_vs_rare_or_unique_final'
+  const key = e?.isBoss ? 'temporal_chains_action_speed_+%_vs_rare_or_unique_final'
     : 'temporal_chains_action_speed_+%_final';
-  return Math.min(0.75, -(c.values[key] || 0) * c.scale / 100);
+  const chains = c ? Math.min(0.75, -(c.values[key] || 0) * c.scale / 100) : 0;
+  return 1 - (1 - chains) * (e?.malignantMadness ? 0.9 : 1);
 }
 // Assassin's Mark: additional crit chance (flat, in crit-chance points) and
 // crit multiplier against the marked enemy.
