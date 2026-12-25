@@ -55,7 +55,7 @@ test('socket currency opens, connects and paints holes without losing instance r
   delete unopened.sockets;
   const openingState=socketState(unopened);
   assert.equal(socketAction(openingState,'add').ok,true);
-  assert.deepEqual(unopened.sockets,{colors:['白','白','白'],gemIds:[null,null,null],linkGroups:[[0,1],[2]]});
+  assert.deepEqual(unopened.sockets,{colors:['绿','绿','绿'],gemIds:[null,null,null],linkGroups:[[0,1],[2]]});
 
   const item = ordinaryWeapon();
   const state = socketState(item);
@@ -63,12 +63,12 @@ test('socket currency opens, connects and paints holes without losing instance r
 
   assert.equal(socketAction(state, 'add').ok, true);
   assert.deepEqual(item.sockets, {
-    colors:['白','白','白'], gemIds:[main.id,null,null], linkGroups:[[0,1],[2]],
+    colors:['白','白','绿'], gemIds:[main.id,null,null], linkGroups:[[0,1],[2]],
   });
   assert.equal(socketAction(state, 'link').ok, true);
   assert.deepEqual(item.sockets.linkGroups, [[0,1,2]]);
   assert.equal(socketAction(state, 'paint1').ok, true);
-  assert.deepEqual(item.sockets.colors, ['白','红','白']);
+  assert.deepEqual(item.sockets.colors, ['白','红','绿']);
   assert.deepEqual(item.sockets.gemIds, [main.id,null,null]);
   assert.equal(validateSockets(item), undefined);
 });

@@ -686,6 +686,9 @@ for (const [plural,singular,label,weapons,twoHanded] of [
   ['Wands','Wand','魔杖',['wand']], ['Staves','Staff','长杖',['staff']],
   ['Claws','Claw','爪',['claw']], ['Daggers','Dagger','匕首',['dagger']],
   ['Maces or Sceptres','Mace or Sceptre','锤或权杖',['mace','sceptre']],
+  ['Axes or Swords','Axe or Sword','斧或剑',['axe','sword']],
+  ['Maces, Sceptres or Staves','Mace, Sceptre or Staff','锤、权杖或长杖',['mace','sceptre','staff']],
+  ['Claws or Daggers','Claw or Dagger','爪或匕首',['claw','dagger']],
   ['One Handed Melee Weapons',null,'单手近战武器',meleeWeapons,false],
   ['One Handed Weapons',null,'单手武器',undefined,false],
   ['Two Handed Melee Weapons',null,'双手近战武器',meleeWeapons,true],
@@ -773,6 +776,64 @@ rule('#% increased Attack Speed per Frenzy Charge','每颗狂怒球增加攻击�
 rule('#% increased Armour per Endurance Charge','每颗耐力球增加护甲','armorPct',endurance);
 rule('Regenerate #% of Life per second per Endurance Charge','每颗耐力球每秒回复最大生命','lifeRegenPct',endurance);
 rule('#% increased Stun Duration on Enemies per Endurance Charge','每颗耐力球延长敌人晕眩时间','stunDuration',endurance);
+
+// Cluster-jewel notable/enchant lines (also valid on the tree). Only lines
+// with a real engine channel are mapped; conditional lines carry their
+// condition so they never become unconditional bonuses.
+rule('#% increased Attack Damage while holding a Shield','持盾时攻击伤害','attackPct',shield);
+rule('#% increased Movement Speed while holding a Shield','持盾时移动速度','movementSpeed',shield);
+rule('#% increased Attack Damage while Dual Wielding','双持时攻击伤害','attackPct',dualWield);
+rule('#% reduced Elemental Damage','元素伤害','elementalDamagePct',undefined,-1);
+rule('#% increased Burning Damage','燃烧伤害','fireDotPct');
+rule('#% increased Chaos Damage over Time','混沌持续伤害','chaosDotPct');
+rule('#% increased Physical Damage over Time','物理持续伤害','physicalDotPct');
+rule('#% increased Cold Damage over Time','冰霜持续伤害','coldDotPct');
+// Fire's ailment in this engine is ignite; its duration channel is igniteDurationPct.
+rule('#% increased Duration of Fire Ailments','火焰异常状态持续时间','igniteDurationPct');
+// Same field set pob-mods folds this line into (non-damaging expiry plus
+// each damaging ailment's own duration channel).
+rule('#% increased Duration of Ailments on Enemies','对敌异常状态持续时间',
+  ['ailmentDurationPct','igniteDurationPct','poisonDurationPct','bleedDurationPct']);
+rule('#% increased Damage with Ailments','异常伤害',ailments);
+rule('#% chance to Blind Enemies on Hit','命中致盲几率','blindChance');
+rule('Gain #% of Wand Physical Damage as Extra Chaos Damage','魔杖攻击物理伤害额外附加混沌','extraPhysChaos',{...attack,weapons:['wand']});
+rule('#% of Wand Physical Damage converted to Lightning Damage','魔杖物理伤害转化为闪电伤害','physToLightning',{...attack,weapons:['wand']});
+rule('#% of Elemental Damage Leeched as Life','元素伤害偷取生命',['fireLifeLeech','coldLifeLeech','lightningLifeLeech']);
+rule('#% of Lightning Damage Leeched as Energy Shield','闪电伤害偷取能量护盾','lightningEnergyShieldLeech');
+rule('#% of Fire Damage Leeched as Life','火焰伤害偷取生命','fireLifeLeech');
+// manaRegenFraction is the engine's "% of maximum Mana regenerated per
+// second" channel (manaRegen = maxMana * (.022 + manaRegenFraction) + ...).
+rule('Regenerate #% of Mana per second','每秒回复最大魔力','manaRegenFraction');
+rule('#% increased Life and Mana Recovery from Flasks','药剂生命与魔力回复量',['flaskPct','flaskManaRecoveryPct']);
+// Player taunt in this game only comes from warcries, so the warcry-taunt
+// damage-taken channel is the exact channel for taunted-by-you lines.
+rule('Enemies Taunted by you take #% increased Damage','被你嘲讽的敌人承受伤害','warcryTauntDamageTaken');
+// The idle character stays stationary throughout combat (see the other
+// stationary rules above), so stationary regen is unconditional here.
+rule('Regenerate #% of Life per second while stationary','静止时每秒回复最大生命','lifeRegenPct');
+rule('#% increased Damage while Leeching','偷取期间伤害','damagePct',{combat:'leeching'});
+rule('#% increased Attack Speed while Leeching','偷取期间攻击速度','attackSpeed',{combat:'leeching'});
+rule('Gain # Rage on Hit with Axes or Swords','斧或剑命中获得怒火','rageOnAttackHit',{...attack,weapons:['axe','sword']});
+rule('#% chance to Impale Enemies on Hit with Axes or Swords','斧或剑命中穿刺几率','impaleChance',{...attack,weapons:['axe','sword']});
+rule('+#% to Physical Damage over Time Multiplier while wielding an Axe or Sword','持斧或剑时物理持续伤害加成','physicalDotMultiplier',{weapons:['axe','sword']});
+rule('+#% to Damage over Time Multiplier for Poison while wielding a Claw or Dagger','持爪或匕首时中毒持续伤害加成','poisonDotMultiplier',{weapons:['claw','dagger']});
+rule('#% chance to deal Double Damage while wielding a Mace, Sceptre or Staff','持锤、权杖或长杖时双倍伤害几率','doubleDamageChance',{weapons:['mace','sceptre','staff']});
+rule('Attack Skills fire an additional Projectile while wielding a Claw or Dagger','持爪或匕首时攻击技能额外发射投射物','additionalProjectiles',{...projectile,weapons:['claw','dagger']});
+// projectileAttackPct is folded into attackPct for projectile attacks by
+// applyPobModConditions; the weapon condition gates when it is present.
+rule('#% increased Projectile Attack Damage with Claws or Daggers','爪或匕首投射物攻击伤害','projectileAttackPct',{weapons:['claw','dagger']});
+rule('Bow Skills have +#% to Damage over Time Multiplier','弓技能持续伤害加成','dotMultiplier',{...attack,weapons:['bow']});
+rule('Bow Skills have #% increased Skill Effect Duration','弓技能效果持续时间','skillDurationPct',{...attack,weapons:['bow']});
+rule('#% increased Duration of Ailments inflicted while wielding a Bow','持弓时施加的异常状态持续时间',
+  ['ailmentDurationPct','igniteDurationPct','poisonDurationPct','bleedDurationPct'],{weapons:['bow']});
+rule('Bow Skills have #% increased Area of Effect','弓技能作用范围','areaOfEffectPct',{...attack,weapons:['bow']});
+rule('#% increased Area Damage while wielding a Two Handed Melee Weapon','持双手近战武器时范围伤害','areaPct',{...attack,weapons:meleeWeapons,twoHanded:true});
+rule('#% increased Area of Effect while wielding a Two Handed Melee Weapon','持双手近战武器时作用范围','areaOfEffectPct',{...attack,weapons:meleeWeapons,twoHanded:true});
+rule("#% increased Damage with Wands if you've dealt a Critical Strike Recently",'暴击后魔杖攻击伤害','attackPct',{...attack,weapons:['wand'],recent:'crit'});
+rule("#% increased Area of Effect if you've Stunned an Enemy with a Two Handed Melee Weapon Recently",'双手近战武器晕眩敌人后作用范围','areaOfEffectPct',{weapons:meleeWeapons,twoHanded:true,recent:'stunEnemy'});
+rule("#% chance to deal Double Damage if you've dealt a Critical Strike with a Two Handed Melee Weapon Recently",'双手近战武器暴击后双倍伤害几率','doubleDamageChance',{weapons:meleeWeapons,twoHanded:true,recent:'crit'});
+rule('#% chance to gain a Frenzy Charge on Kill while Dual Wielding','双持时击杀获得狂怒球几率','frenzyChargeOnKill',dualWield);
+rule('#% increased Attack Damage when on Full Life','满血时攻击伤害','attackPct',{combat:'playerFullLife'});
 
 export function translatePassive(node) {
   const core = node.isKeystone && keystones[node.name];
