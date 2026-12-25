@@ -1,4 +1,5 @@
 import {baseDefinition} from '../items/item-bases.mjs';
+import {anyFlaskEffectActive} from '../items/flasks.mjs';
 
 function matchesWeapon(modifier, item, base) {
   if (!item) return false;
@@ -13,6 +14,18 @@ export function passiveCombatCondition(condition, state, stats) {
     case 'leeching':
       return ['life','mana','energyShield'].some(resource => state.leech?.[resource]?.some(instance =>
         instance.remaining > 1e-9 && instance.rate > 1e-9 && instance.time > 1e-9) === true);
+    case 'leechingEnergyShield':
+      return state.leech?.energyShield?.some(instance =>
+        instance.remaining > 1e-9 && instance.rate > 1e-9 && instance.time > 1e-9) === true;
+    case 'enemyMaimed': return enemy?.hp > 0 && enemy.maimUntil > state.elapsed;
+    case 'enemyHindered': return enemy?.hp > 0 && enemy.hinderedUntil > state.elapsed;
+    case 'enemyUnique': return enemy?.hp > 0 && enemy.isBoss === true;
+    case 'enemyAilmented': return enemy?.hp > 0 && ((enemy.chillTime > 0 && enemy.chill > 0) ||
+      (enemy.shockTime > 0 && enemy.shock > 0) || enemy.frozen > 0 ||
+      enemy.maimUntil > state.elapsed || enemy.hinderedUntil > state.elapsed ||
+      enemy.ailments?.some(ailment => ailment.remaining > 0 && ailment.rate > 0) === true);
+    case 'killedFiveRecently':
+      return (state.recentKills || []).filter(at => state.elapsed - at < 4).length >= 5;
     case 'enemyShocked': return enemy?.hp > 0 && enemy.shockTime > 0 && enemy.shock > 0;
     case 'enemyBlinded': return enemy?.hp > 0 && enemy.blindUntil > state.elapsed;
     case 'enemyChilled': return enemy?.hp > 0 && enemy.chillTime > 0 && enemy.chill > 0;
@@ -33,8 +46,12 @@ export function passiveCombatCondition(condition, state, stats) {
     case 'playerLowLife': return stats?.fullLife > 0 && !stats.chaosImmune && state.playerHp > 0 && state.playerHp <= stats.fullLife * .5;
     case 'playerFullEnergyShield': return stats?.barrierMax > 0 && state.barrier >= stats.barrierMax;
     case 'hasNearbyAlly': return state.allies?.units?.some(unit => unit.hp > 0) === true;
-    case 'anyFlaskEffect': return state.flaskHealing > 0 || state.manaFlask?.remaining > 0;
+    case 'anyFlaskEffect': return anyFlaskEffectActive(state);
+    case 'enemyTaunted': return enemy?.hp > 0 && enemy.tauntUntil > state.elapsed;
     case 'fortified': return state.fortifyTimer > 0;
+    case 'enemyCursed': return enemy?.hp > 0 && (enemy.curseUntil > state.elapsed ||
+      enemy.lastingHex === true ||
+      Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed));
     default: throw new Error(`Unknown passive combat condition: ${condition}`);
   }
 }
@@ -47,7 +64,7 @@ export function passiveStats(node, state, skill, stats) {
   const main = weapon && baseDefinition(weapon);
   const secondary = offhand && baseDefinition(offhand);
   const hasShield = secondary?.type === 'Shield';
-  const dualWield = weapon && offhand?.slot === 'weapon';
+  const dualWield = (weapon && offhand?.slot === 'weapon') || stats?.hollowPalmUnencumbered === true;
   const result = {...node.stats};
   for (const modifier of node.conditions) {
     if (modifier.weapons || modifier.twoHanded !== undefined) {
@@ -55,6 +72,16 @@ export function passiveStats(node, state, skill, stats) {
       if (!matchesWeapon(modifier, weapon, main) && !(dualWield && matchesWeapon(modifier, offhand, secondary))) continue;
     }
     if (modifier.dualWield && !dualWield) continue;
+    if (modifier.differentWeaponTypes) {
+      const mainType = main?.weaponType ?? weapon?.weaponType;
+      const offType = secondary?.weaponType ?? offhand?.weaponType;
+      if (!dualWield || !mainType || !offType || mainType === offType) continue;
+    }
+    if (modifier.maxCharge) {
+      if (!state.charges?.enabled) continue;
+      const cap = state.charges.cap[modifier.maxCharge];
+      if (!(cap > 0) || state.charges.stacks[modifier.maxCharge].length < cap) continue;
+    }
     if (modifier.dualWieldOrShield && !dualWield && !hasShield) continue;
     if (modifier.shield && !hasShield) continue;
     if (modifier.staffOrShield && !hasShield && (main?.weaponType ?? weapon?.weaponType) !== 'staff') continue;
@@ -73,7 +100,10 @@ export function passiveStats(node, state, skill, stats) {
       if (!stacks) continue;
     }
     for (const [key, value] of Object.entries(modifier.stats)) {
-      result[key] = (result[key] || 0) + value * stacks;
+      let total = value * stacks;
+      if (modifier.capPct !== undefined && value > 0)
+        total = Math.min(total, modifier.capPct);
+      result[key] = (result[key] || 0) + total;
     }
   }
   return result;

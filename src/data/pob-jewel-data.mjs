@@ -1,7 +1,7 @@
 // Jewel affix pools transcribed from Path of Building 3.29 data files
 // (vendor PathOfBuilding-v2.67.2): src/Data/ModJewel.lua (normal jewels),
-// src/Data/ModJewelAbyss.lua (abyss jewels), src/Data/ClusterJewels.lua and
-// src/Data/ModJewelCluster.lua (cluster jewels). Item data (c) Grinding
+// src/Data/ModJewelAbyss.lua (abyss jewels). Cluster jewels live in
+// cluster-jewel-data.mjs. Item data (c) Grinding
 // Gear Games. Each row keeps the PoB mod id, side, stat lines with their
 // original roll ranges, required item level, exclusion group and the
 // default spawn weight. Base-specific weight keys (not_str / abyss_jewel_*
@@ -90,61 +90,3 @@ export const ABYSS_JEWEL_MODS=[
  ['AbyssCriticalStrikeChanceJewel1',S,'of Menace',['(8-12)% increased Global Critical Strike Chance'],50,'CritChanceForJewel',900],
  ['AbyssCriticalStrikeMultiplierJewel1',S,'of Potency',['+(9-12)% to Global Critical Strike Multiplier'],50,'CritMultiplierForJewel',900],
 ].map(([id,side,name,lines,level,group,weight])=>({id,side,name,lines,level,group,weight}));
-
-// Cluster jewel enchants: "Added Small Passive Skills grant: <line>".
-// Node counts are the PoB min/max per size (ClusterJewels.lua).
-export const CLUSTER_SIZES={
-  large:{name:'大型星团珠宝',minNodes:8,maxNodes:12,notables:2,sockets:2},
-  medium:{name:'中型星团珠宝',minNodes:4,maxNodes:6,notables:1,sockets:1},
-  small:{name:'小型星团珠宝',minNodes:2,maxNodes:3,notables:1,sockets:0},
-};
-export const CLUSTER_ENCHANTS={
-  large:[
-    ['affliction_attack_damage','Attack Damage','10% increased Attack Damage'],
-    ['affliction_spell_damage','Spell Damage','10% increased Spell Damage'],
-    ['affliction_elemental_damage','Elemental Damage','10% increased Elemental Damage'],
-    ['affliction_physical_damage','Physical Damage','12% increased Physical Damage'],
-    ['affliction_fire_damage','Fire Damage','12% increased Fire Damage'],
-    ['affliction_cold_damage','Cold Damage','12% increased Cold Damage'],
-    ['affliction_lightning_damage','Lightning Damage','12% increased Lightning Damage'],
-    ['affliction_chaos_damage','Chaos Damage','12% increased Chaos Damage'],
-    ['affliction_minion_damage','Minion Damage','Minions deal 10% increased Damage'],
-  ],
-  medium:[
-    ['affliction_fire_damage_over_time_multiplier','Fire Damage over Time','12% increased Burning Damage'],
-    ['affliction_chaos_damage_over_time_multiplier','Chaos Damage over Time','12% increased Chaos Damage over Time'],
-    ['affliction_physical_damage_over_time_multiplier','Physical Damage over Time','12% increased Physical Damage over Time'],
-    ['affliction_cold_damage_over_time_multiplier','Cold Damage over Time','12% increased Cold Damage over Time'],
-    ['affliction_damage_over_time_multiplier','Damage over Time','10% increased Damage over Time'],
-    ['affliction_area_damage','Area Damage','10% increased Area Damage'],
-    ['affliction_projectile_damage','Projectile Damage','10% increased Projectile Damage'],
-    ['affliction_critical_chance','Critical Chance','15% increased Critical Strike Chance'],
-    ['affliction_minion_life','Minion Life','Minions have 12% increased maximum Life'],
-    ['affliction_flask_duration','Flask Duration','6% increased Flask Effect Duration'],
-  ],
-  small:[
-    ['affliction_maximum_life','Life','4% increased maximum Life'],
-    ['affliction_maximum_energy_shield','Energy Shield','6% increased maximum Energy Shield'],
-    ['affliction_maximum_mana','Mana','6% increased maximum Mana'],
-    ['affliction_armour','Armour','15% increased Armour'],
-    ['affliction_evasion','Evasion','15% increased Evasion Rating'],
-    ['affliction_fire_resistance','Fire Resistance','+15% to Fire Resistance'],
-    ['affliction_cold_resistance','Cold Resistance','+15% to Cold Resistance'],
-    ['affliction_lightning_resistance','Lightning Resistance','+15% to Lightning Resistance'],
-    ['affliction_chaos_resistance','Chaos Resistance','+12% to Chaos Resistance'],
-    ['affliction_strength','Strength','+10 to Strength'],
-    ['affliction_dexterity','Dexterity','+10 to Dexterity'],
-    ['affliction_intelligence','Intelligence','+10 to Intelligence'],
-  ],
-};
-// Cluster notables ("1 Added Passive Skill is X", ModJewelCluster.lua).
-// Stats are the notable's own lines; only notables the engine can settle.
-export const CLUSTER_NOTABLES=[
- ['AfflictionNotableFuriousAssault','Furious Assault',['8% increased Attack and Cast Speed','25% increased Physical Damage'],1],
- ['AfflictionNotableBattleHardened_','Battle-Hardened',['30% increased Evasion Rating and Armour','35% increased Physical Damage'],50],
- ['AfflictionNotableVastPower','Vast Power',['20% increased Area Damage'],50],
- ['AfflictionNotableMagnifier','Magnifier',['10% increased Area of Effect','+10% to Critical Strike Multiplier'],1],
- ['AfflictionNotableAncestralReach','Ancestral Reach',['25% increased Totem Damage','25% increased Totem Placement speed'],1],
- ['AfflictionNotableDeepCuts','Deep Cuts',['15% chance to Impale Enemies on Hit with Attacks'],75],
- ['AfflictionNotableIronBreaker','Iron Breaker',['Hits have 50% chance to ignore Enemy Physical Damage Reduction','30% increased Physical Damage'],1],
-].map(([id,name,lines,level])=>({id,name,lines,level,...(['AfflictionNotableVastPower','AfflictionNotableDeepCuts'].includes(id)?{partial:true}:{})}));

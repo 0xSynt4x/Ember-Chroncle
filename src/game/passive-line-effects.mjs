@@ -166,6 +166,297 @@ const RULES = [
   [/^Enemies Become Chilled as they Unfreeze, causing (\d+)% reduced Action Speed$/, m => S({chillOnUnfreezeActionLessPct: pct(m[1])}, `敌人解冻时冰缓，行动速度 -${m[1]}%`)],
   [/^(\d+)% chance to Steal Power, Frenzy, and Endurance Charges on Hit with Claws$/, m => S({chargeStealOnClawHitChance: pct(m[1])}, `爪命中时 ${m[1]}% 几率偷取暴击、狂怒与耐力球`)],
   [/^Flasks adjacent to active Tinctures gain (\d+) charges when you Hit an\s*Enemy with a Melee Weapon, no more than once every second$/, m => S({tinctureAdjacentFlaskCharges: Number(m[1])}, `近战命中时，相邻于生效酊剂的药剂获得 ${m[1]} 充能（每秒至多一次）`)],
+  // --- Cluster-jewel notables: conditional lines with a real channel ---
+  // recent keys are only ones the engine actually records (s.recent).
+  [/^(\d+)% increased Critical Strike Chance if you haven't Blocked Recently$/, m => C({recent: 'block', negateRecent: true}, {critChancePct: pct(m[1])}, `近期未格挡时暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you have Blocked Recently$/, m => C({recent: 'block'}, {critMulti: pct(m[1])}, `近期格挡后暴击倍率 +${m[1]}%`)],
+  [/^(\d+)% increased Movement Speed if you've dealt a Critical Strike Recently$/, m => C({recent: 'crit'}, {movementSpeed: pct(m[1])}, `近期暴击后移动速度 +${m[1]}%`)],
+  [/^\+(\d+)% to Physical Damage over Time Multiplier if you've dealt a Critical Strike Recently$/, m => C({recent: 'crit'}, {physicalDotMultiplier: pct(m[1])}, `近期暴击后物理持续伤害加成 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage if you've Ignited an Enemy Recently$/, m => C({recent: 'igniteEnemy'}, {elementalDamagePct: pct(m[1])}, `近期点燃敌人后元素伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage if you've Shocked an Enemy Recently$/, m => C({recent: 'shockEnemy'}, {elementalDamagePct: pct(m[1])}, `近期感电敌人后元素伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Mana Regeneration Rate if you have Frozen an Enemy Recently$/, m => C({recent: 'freezeEnemy'}, {manaRegenPct: pct(m[1])}, `近期冻结敌人后魔力回复 +${m[1]}%`)],
+  [/^(\d+)% increased Mana Regeneration Rate if you have Shocked an Enemy Recently$/, m => C({recent: 'shockEnemy'}, {manaRegenPct: pct(m[1])}, `近期感电敌人后魔力回复 +${m[1]}%`)],
+  // Channelling skills carry the 引导 tag; the bonus applies only while
+  // the current skill is a channelling skill.
+  [/^Channelling Skills deal (\d+)% increased Damage$/, m => C({tags: ['引导']}, {damagePct: pct(m[1])}, `引导技能伤害 +${m[1]}%`)],
+  [/^Regenerate ([\d.]+)% of Life per second while Channelling$/, m => C({tags: ['引导']}, {lifeRegenPct: pct(m[1])}, `引导时每秒回复 ${m[1]}% 生命`)],
+  [/^Channelling Skills have (\d+)% increased Attack and Cast Speed$/, m => C({tags: ['引导']}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `引导技能攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Attack and Cast Speed while Channelling$/, m => C({tags: ['引导']}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `引导时攻击与施法速度 +${m[1]}%`)],
+  // Unaffected-by-chill has no immune channel the engine reads;
+  // chillAvoidance at 100% is the channel that stops chill applying.
+  [/^Unaffected by Chill while Channelling$/, () => C({tags: ['引导']}, {chillAvoidance: 1}, '引导时不受冰缓影响')],
+  [/^(\d+)% chance to Avoid being Stunned while Channelling$/, m => C({tags: ['引导']}, {stunAvoidance: pct(m[1])}, `引导时 ${m[1]}% 几率避免晕眩`)],
+  [/^(\d+)% increased Critical Strike Chance while Channelling$/, m => C({tags: ['引导']}, {critChancePct: pct(m[1])}, `引导时暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Attack Damage while Channelling$/, m => C({tags: ['引导']}, {block: pct(m[1])}, `引导时攻击格挡率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Spell Damage while Channelling$/, m => C({tags: ['引导']}, {spellBlock: pct(m[1])}, `引导时法术格挡率 +${m[1]}%`)],
+  // Flask-effect / resource / fortify combat conditions.
+  [/^(\d+)% increased Attack and Cast Speed during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `任意药剂生效期间攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Damage during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {damagePct: pct(m[1])}, `任意药剂生效期间伤害 +${m[1]}%`)],
+  [/^Regenerate ([\d.]+)% of Life per second during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {lifeRegenPct: pct(m[1])}, `任意药剂生效期间每秒回复 ${m[1]}% 生命`)],
+  [/^(\d+)% increased Spell Damage while on Full Energy Shield$/, m => C({combat: 'playerFullEnergyShield'}, {spellDamagePct: pct(m[1])}, `满能量护盾时法术伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Damage with Attack Skills while Fortified$/, m => C({combat: 'fortified'}, {attackPct: pct(m[1])}, `护体期间攻击伤害 +${m[1]}%`)],
+  // Target-ailment combat conditions.
+  [/^Damage Penetrates (\d+)% Cold Resistance against Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {coldPenetration: pct(m[1])}, `对冰缓敌人穿透 ${m[1]}% 冰霜抗性`)],
+  [/^([\d.]+)% of Attack Damage Leeched as Life against Bleeding Enemies$/, m => C({tags: ['攻击'], combat: 'enemyBleeding'}, {lifeLeech: pct(m[1])}, `对流血敌人攻击伤害偷取 ${m[1]}% 生命`)],
+  [/^(\d+)% chance to Blind with Hits against Bleeding Enemies$/, m => C({combat: 'enemyBleeding'}, {blindChance: pct(m[1])}, `命中流血敌人时 ${m[1]}% 几率致盲`)],
+  [/^(\d+)% increased Effect of Cold Ailments you inflict on Shocked Enemies$/, m => C({combat: 'enemyShocked'}, {chillEffectPct: pct(m[1])}, `对感电敌人施加的冰霜异常效果 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of Lightning Ailments you inflict on Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {shockEffectPct: pct(m[1])}, `对冰缓敌人施加的闪电异常效果 +${m[1]}%`)],
+  // Tag-scoped skill lines.
+  [/^Lightning Skills have (\d+)% reduced Enemy Stun Threshold$/, m => C({tags: ['闪电']}, {stunThresholdReduction: pct(m[1])}, `闪电技能降低敌人晕眩门槛 ${m[1]}%`)],
+  [/^Chaos Skills ignore interruption from Stuns$/, () => C({tags: ['混沌']}, {castingStunAvoidance: 1}, '混沌技能施放不被晕眩打断')],
+  [/^Skills used by Traps have (\d+)% increased Area of Effect$/, m => C({tags: ['陷阱']}, {areaOfEffectPct: pct(m[1])}, `陷阱技能范围 +${m[1]}%`)],
+  [/^Trap Damage Penetrates (\d+)% Elemental Resistances$/, m => C({tags: ['陷阱']}, {elementalPenetration: pct(m[1])}, `陷阱伤害穿透 ${m[1]}% 元素抗性`)],
+  // Engine folds damagePct += block * 100 * damagePctPerBlockChance, so
+  // "X% increased Damage per 1% Chance to Block" is pct(X) in that channel.
+  [/^(\d+)% increased Damage per 1% Chance to Block Attack Damage$/, m => S({damagePctPerBlockChance: pct(m[1])}, `每 1% 攻击格挡率使伤害 +${m[1]}%`)],
+  // You + nearby allies: player regen plus minion regen (totems have no
+  // regen channel, so the totem share of "allies" is not covered).
+  [/^You and nearby Allies Regenerate ([\d.]+)% of Life per second$/, m => S({lifeRegenPct: pct(m[1]), minionRegenPct: pct(m[1])}, `你与附近盟友每秒回复 ${m[1]}% 生命`)],
+  // --- Cluster notables: named-aura reservation efficiency ---
+  // Each aura has its own scoped channel (<aura>ReservationEfficiency),
+  // consumed only for that aura's mana reservation in skills/auras.mjs.
+  [/^(Anger|Determination|Discipline|Grace|Haste|Hatred|Malevolence|Pride|Purity of Fire|Purity of Ice|Purity of Lightning|Wrath|Zealotry) has (\d+)% increased Mana Reservation Efficiency$/, m => {
+    const auras = {
+      Anger: ['angerReservationEfficiency', '愤怒'],
+      Determination: ['determinationReservationEfficiency', '坚定'],
+      Discipline: ['disciplineReservationEfficiency', '纪律'],
+      Grace: ['graceReservationEfficiency', '优雅'],
+      Haste: ['hasteReservationEfficiency', '迅捷'],
+      Hatred: ['hatredReservationEfficiency', '憎恨'],
+      Malevolence: ['malevolenceReservationEfficiency', '恶意'],
+      Pride: ['prideReservationEfficiency', '骄傲'],
+      'Purity of Fire': ['purityOfFireReservationEfficiency', '火焰净化'],
+      'Purity of Ice': ['purityOfIceReservationEfficiency', '冰霜净化'],
+      'Purity of Lightning': ['purityOfLightningReservationEfficiency', '闪电净化'],
+      Wrath: ['wrathReservationEfficiency', '雷霆'],
+      Zealotry: ['zealotryReservationEfficiency', '热情'],
+    };
+    const [key, label] = auras[m[1]];
+    return S({[key]: pct(m[2])}, `${label}魔力保留效率 +${m[2]}%`);
+  }],
+  // Non-curse aura duration: divine-blessing aura uptime and Vaal aura
+  // buffs (skills/auras.mjs tickBlessings, skills/vaal-buffs.mjs).
+  [/^Non-Curse Aura Skills have (\d+)% increased Duration$/, m => S({nonCurseAuraDurationPct: pct(m[1])}, `非诅咒光环技能持续时间 +${m[1]}%`)],
+  // Aura effect on you only: added to the player-side aura effect in
+  // applyAuras, never to the ally share (that is auraEffectPct).
+  [/^Auras from your Skills have (\d+)% increased Effect on you$/, m => S({auraEffectOnYouPct: pct(m[1])}, `你的技能光环对你的效果 +${m[1]}%`)],
+  [/^Auras from your Skills have (\d+)% increased Effect on you for each Herald affecting you, up to a maximum of (\d+)%$/, m => S({auraEffectOnYouPerHeraldPct: pct(m[1]), auraEffectOnYouPerHeraldCapPct: pct(m[2])}, `每个影响你的捷使你的技能光环对你的效果 +${m[1]}%，上限 ${m[2]}%`)],
+  // --- Cluster notables: warcries / exerted / taunt / intimidate / hallowing ---
+  // On-warcry effects are consumed in skills/warcries.mjs
+  // (applyWarcryUseEffects) for both the auto-warcry system and gem
+  // warcries; magnitudes below are parsed, never hardcoded there.
+  [/^Warcries have (\d+)% Chance to grant an Endurance, Frenzy or Power Charge per Power$/, m => S({warcryChargeChancePerPower: pct(m[1])}, `战吼每点威力有 ${m[1]}% 几率给予一颗耐力、狂怒或暴击球`)],
+  [/^Enemies Taunted by your Warcries are Intimidated$/, () => S({warcryTauntIntimidates: 1}, '被你的战吼嘲讽的敌人被威吓')],
+  [/^When you Warcry, you and nearby Allies gain Onslaught for (\d+) seconds$/, m => S({warcryOnslaughtDuration: Number(m[1])}, `使用战吼时，你与附近盟友获得猛攻 ${m[1]} 秒`)],
+  [/^Gain (\d+)% increased Armour per 5 Power for (\d+) seconds when you Warcry, up to a maximum of (\d+)%$/, m => S({warcryArmourPer5PowerPct: pct(m[1]), warcryArmourDuration: Number(m[2]), warcryArmourCapPct: pct(m[3])}, `使用战吼时每 5 点威力使护甲 +${m[1]}%，持续 ${m[2]} 秒，上限 ${m[3]}%`)],
+  [/^Exerted Attacks have (\d+)% chance to deal Double Damage$/, m => S({exertedDoubleDamageChance: pct(m[1])}, `竭尽攻击有 ${m[1]}% 几率造成双倍伤害`)],
+  [/^(\d+)% chance to Intimidate nearby Enemies for (\d+) seconds on Melee Kill$/, m => S({intimidateOnMeleeKillChance: pct(m[1]), intimidateOnMeleeKillDuration: Number(m[2])}, `近战击杀时 ${m[1]}% 几率威吓附近敌人 ${m[2]} 秒`)],
+  [/^(\d+)% chance to Taunt Enemies on Projectile Hit$/, m => S({tauntOnProjectileHitChance: pct(m[1])}, `投射物命中时 ${m[1]}% 几率嘲讽敌人`)],
+  [/^Your Warcries inflict Hallowing Flame$/, () => S({warcryHallowingFlame: 1}, '你的战吼施加圣焰')],
+  // Magnitude per percentage point of attack block chance: the engine
+  // folds block * 100 * hallowMagnitudePerBlockPct into the magnitude.
+  [/^Hallowing Flame you inflict has (\d+)% increased magnitude per (\d+)% Attack Block chance$/, m => S({hallowMagnitudePerBlockPct: pct(m[1]) / Number(m[2])}, `你施加的圣焰每 ${m[2]}% 攻击格挡率使强度 +${m[1]}%`)],
+  // --- Cluster notables: heralds (state-gated; folded in calculateStats
+  // once applyAuras has counted active heralds, herald-skill damage/crit
+  // applies to minions from herald skills in combat/allies.mjs, exposure
+  // in combat/defense.mjs) ---
+  [/^Nearby Enemies have (Cold|Fire|Lightning) Exposure while you are affected by Herald of (Ice|Ash|Thunder)$/, m => S({[`heraldExposure${m[1]}`]: 1}, `受${{Ice: '冰霜', Ash: '灰烬', Thunder: '雷霆'}[m[2]]}之捷影响时，附近敌人受到${{Cold: '冰霜', Fire: '火焰', Lightning: '闪电'}[m[1]]}曝露`)],
+  [/^(\d+)% increased Damage while affected by a Herald$/, m => S({damageWhileHeraldPct: pct(m[1])}, `受捷影响时伤害 +${m[1]}%`)],
+  [/^Minions deal (\d+)% increased Damage while you are affected by a Herald$/, m => S({minionDamageWhileHeraldPct: pct(m[1])}, `你受捷影响时召唤物伤害 +${m[1]}%`)],
+  [/^Herald Skills deal (\d+)% increased Damage$/, m => S({heraldSkillDamagePct: pct(m[1])}, `捷技能伤害 +${m[1]}%`)],
+  [/^Herald Skills deal (\d+)% increased Damage over Time$/, m => S({heraldSkillDotPct: pct(m[1])}, `捷技能持续伤害 +${m[1]}%`)],
+  [/^(\d+)% chance to Freeze, Shock and Ignite while affected by a Herald$/, m => S({ailmentChanceWhileHerald: pct(m[1])}, `受捷影响时冻结、感电与点燃几率 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage while affected by a Herald$/, m => S({elementalDamageWhileHeraldPct: pct(m[1])}, `受捷影响时元素伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Damage over Time while affected by a Herald$/, m => S({dotWhileHeraldPct: pct(m[1])}, `受捷影响时持续伤害 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Chance of Herald Skills$/, m => S({heraldSkillCritChance: pct(m[1])}, `捷技能暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you dealt a Critical Strike with a Herald Skill Recently$/, m => S({critMultiIfHeraldCritPct: pct(m[1])}, `近期捷技能暴击后暴击倍率 +${m[1]}%`)],
+  [/^Minions have (\d+)% increased Movement Speed for each Herald affecting you$/, m => S({minionMovementSpeedPerHeraldPct: pct(m[1])}, `每个影响你的捷使召唤物移动速度 +${m[1]}%`)],
+  // --- Cluster notables: curses (enemyCursed combat condition in
+  // data/pob-passive-effects.mjs; hexproof pierce is per curse gem id,
+  // consumed in skills/curse-gems.mjs against hexproof enemies) ---
+  [/^(\d+)% reduced Effect of Curses on you during Effect of any Mana Flask$/, m => S({reducedCurseEffectOnPlayerDuringManaFlaskPct: pct(m[1])}, `魔力药剂生效期间自身受到的诅咒效果 -${m[1]}%`)],
+  [/^Regenerate ([\d.]+)% of Energy Shield per second if you've Cursed an Enemy Recently$/, m => S({esRegenIfCursedRecentlyPct: pct(m[1])}, `近期诅咒敌人后每秒回复 ${m[1]}% 能量护盾`)],
+  [/^Enemies you Curse take (\d+)% increased Damage$/, m => S({cursedEnemyDamageTakenPct: pct(m[1])}, `被你诅咒的敌人承受伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Area of Effect of Curse Aura Skills$/, m => S({curseAuraAreaPct: pct(m[1])}, `诅咒光环范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^(Enfeeble|Flammability|Frostbite|Conductivity|Despair|Vulnerability|Punishment|Temporal Chains|Elemental Weakness) can affect Hexproof Enemies$/, m => {
+    const gems = {Enfeeble: ['pob-enfeeble', '衰弱'], Flammability: ['pob-flammability', '易燃'],
+      Frostbite: ['pob-frostbite', '冻伤'], Conductivity: ['pob-conductivity', '导电'],
+      Despair: ['mechanic-curse-abyss', '绝望'], Vulnerability: ['pob-vulnerability', '脆弱'],
+      Punishment: ['pob-punishment', '惩罚'], 'Temporal Chains': ['mechanic-curse-chains', '时空锁链'],
+      'Elemental Weakness': ['mechanic-curse-frailty', '元素要害']};
+    const [id, label] = gems[m[1]];
+    return S({[`hexproofPierce:${id}`]: 1}, `${label}可以影响咒术免疫的敌人`);
+  }],
+  [/^(\d+)% increased Critical Strike Chance against Cursed Enemies$/, m => S({critChanceAgainstCursedPct: pct(m[1])}, `对被诅咒敌人的暴击率 +${m[1]}%`)],
+  // Malediction itself is the fixed game debuff (+10% damage taken);
+  // only the expired-duration fraction comes from the line.
+  [/^Enemies Cursed by you have Malediction if (\d+)% of Curse Duration expired$/, m => S({maledictionCurseExpiredFraction: pct(m[1])}, `诅咒持续时间消逝 ${m[1]}% 后，被你诅咒的敌人获得恶咒`)],
+  [/^Enemies you Curse are Unnerved$/, () => S({unnervedOnCurse: 1}, '被你诅咒的敌人被震慑')],
+  // Culling Strike threshold is the fixed 10% game rule.
+  [/^You have Culling Strike against Cursed Enemies$/, () => S({cullingStrikeAgainstCursed: .1}, '对被诅咒敌人终结')],
+  [/^(\d+)% increased Damage with Ignites inflicted on Cursed Enemies$/, m => C({combat: 'enemyCursed'}, {ignitePct: pct(m[1])}, `对被诅咒敌人施加的点燃伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Duration of Freezes you inflict on Cursed Enemies$/, m => C({combat: 'enemyCursed'}, {freezeDurationPct: pct(m[1])}, `对被诅咒敌人施加的冻结持续时间 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of Shocks you inflict on Cursed Enemies$/, m => C({combat: 'enemyCursed'}, {shockEffectPct: pct(m[1])}, `对被诅咒敌人施加的感电效果 +${m[1]}%`)],
+  [/^Recover ([\d.]+)% of Energy Shield when you Kill a Cursed Enemy$/, m => S({esOnCursedKillPct: pct(m[1])}, `击杀被诅咒敌人时回复 ${m[1]}% 能量护盾`)],
+  [/^\+(\d+)% to all maximum Elemental Resistances if you have Killed a Cursed Enemy Recently$/, m => S({maxElementalResistanceIfCursedKillPct: pct(m[1])}, `近期击杀被诅咒敌人后所有元素抗性上限 +${m[1]}%`)],
+  // --- Cluster notables: minions (consumed in combat/allies.mjs) ---
+  [/^Minions have (\d+)% chance to deal Double Damage while they are on Full Life$/, m => S({minionDoubleDamageFullLifeChance: pct(m[1])}, `召唤物满血时 ${m[1]}% 几率造成双倍伤害`)],
+  [/^Minions have (\d+)% chance to Ignite$/, m => S({minionIgniteChance: pct(m[1])}, `召唤物点燃几率 +${m[1]}%`)],
+  [/^Minions deal (\d+)% increased Damage with Hits and Ailments against Ignited Enemies$/, m => S({minionDamageVsIgnitedPct: pct(m[1])}, `召唤物对点燃敌人的命中与异常伤害 +${m[1]}%`)],
+  [/^Minions gain (\d+)% of Physical Damage as Extra Fire Damage$/, m => S({minionExtraPhysFirePct: pct(m[1])}, `召唤物获得物理伤害的 ${m[1]}% 作为额外火焰伤害`)],
+  [/^Minions have a (\d+)% chance to Impale on Hit with Attacks$/, m => S({minionImpaleChance: pct(m[1])}, `召唤物攻击命中时 ${m[1]}% 几率穿刺`)],
+  [/^Minions created Recently have (\d+)% increased Attack and Cast Speed$/, m => S({minionRecentAttackCastSpeedPct: pct(m[1])}, `近期召唤的召唤物攻击与施法速度 +${m[1]}%`)],
+  [/^Minions created Recently have (\d+)% increased Movement Speed$/, m => S({minionRecentMovementSpeedPct: pct(m[1])}, `近期召唤的召唤物移动速度 +${m[1]}%`)],
+  [/^Summoned Skeletons have (\d+)% chance to Wither Enemies for (\d+) seconds on Hit$/, m => S({skeletonWitherChance: pct(m[1]), skeletonWitherDuration: Number(m[2])}, `召唤骷髅命中时 ${m[1]}% 几率枯萎敌人 ${m[2]} 秒`)],
+  [/^Summoned Skeletons have (\d+)% of Physical Damage Converted to Chaos Damage$/, m => S({skeletonPhysToChaosPct: pct(m[1])}, `召唤骷髅 ${m[1]}% 物理伤害转化为混沌伤害`)],
+  [/^Raised Zombies have (\d+)% chance to Taunt Enemies on Hit$/, m => S({zombieTauntChance: pct(m[1])}, `复苏僵尸命中时 ${m[1]}% 几率嘲讽敌人`)],
+  [/^(\d+)% increased Damage per Summoned Golem$/, m => S({damagePerGolemPct: pct(m[1])}, `每个召唤魔像使伤害 +${m[1]}%`)],
+  [/^\+(\d+) to Maximum Virulence$/, m => S({maxVirulenceBonus: Number(m[1])}, `毒性上限 +${m[1]}`)],
+  [/^Summoned Sentinels have (\d+)% increased Cooldown Recovery Rate$/, m => S({sentinelCooldownRecoveryPct: pct(m[1])}, `召唤哨兵冷却恢复 +${m[1]}%`)],
+  [/^Minions created Recently cannot be Damaged$/, () => S({minionRecentInvulnerable: 1}, '近期召唤的召唤物无法被伤害')],
+  [/^Regenerate ([\d.]+)% of Life per second if a Minion has Died Recently$/, m => S({lifeRegenIfMinionDiedPct: pct(m[1])}, `近期有召唤物死亡时每秒回复 ${m[1]}% 生命`)],
+  [/^Minions Recover (\d+)% of Life on Minion Death$/, m => S({minionRecoverOnMinionDeathPct: pct(m[1])}, `召唤物死亡时其他召唤物回复 ${m[1]}% 生命`)],
+  [/^Minions Leech ([\d.]+)% of Damage as Life$/, m => S({minionLeechPct: pct(m[1])}, `召唤物偷取 ${m[1]}% 伤害作为生命`)],
+  // --- Cluster notables: totems (recent.totemSummon recorded at every
+  // totem placement in core/engine.mjs) ---
+  [/^(\d+)% increased Attack and Cast Speed if you've summoned a Totem Recently$/, m => S({attackCastSpeedIfTotemSummonedPct: pct(m[1])}, `近期召唤图腾后攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Totem Damage if you haven't Summoned a Totem in the past (\d+) seconds$/, m => S({totemDamageIfNotSummonedPct: pct(m[1]), totemDamageIfNotSummonedSeconds: Number(m[2])}, `过去 ${m[2]} 秒未召唤图腾时图腾伤害 +${m[1]}%`)],
+  [/^Totems gain \+(\d+)% to Chaos Resistance$/, m => S({totemChaosResistance: pct(m[1])}, `图腾混沌抗性 +${m[1]}%`)],
+  [/^Totems Hinder Enemies near them when Summoned$/, () => S({hinderOnTotemSummon: 1}, '召唤图腾时阻碍附近敌人')],
+  [/^You have Onslaught if you've Summoned a Totem Recently$/, () => S({onslaughtIfTotemSummoned: 1}, '近期召唤图腾时获得猛攻')],
+  [/^Totems' Action Speed cannot be modified to below Base Value$/, () => S({totemActionSpeedFloor: 1}, '图腾行动速度不能降至基础值以下')],
+  [/^Totems Regenerate ([\d.]+)% of Life per second$/, m => S({totemRegenPct: pct(m[1])}, `图腾每秒回复 ${m[1]}% 生命`)],
+  [/^Gain Arcane Surge when you Summon a Totem$/, () => S({arcaneSurgeOnTotemSummon: 1}, '召唤图腾时获得奥术涌动')],
+  [/^Spells cast by Totems deal (\d+)% increased Damage$/, m => S({totemSpellDamagePct: pct(m[1])}, `图腾施放的法术伤害 +${m[1]}%`)],
+  // --- Cluster notables: brands ---
+  [/^Brand Recall has (\d+)% increased Cooldown Recovery Rate per Brand, up to a maximum of (\d+)%$/, m => S({brandRecallCooldownRecoveryPerBrandPct: pct(m[1]), brandRecallCooldownRecoveryCapPct: pct(m[2])}, `每个烙印使烙印召回冷却恢复 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^Skills which create Brands have (\d+)% chance to create an additional Brand$/, m => S({additionalBrandChance: pct(m[1])}, `创造烙印的技能 ${m[1]}% 几率额外创造一个烙印`)],
+  [/^Brands have (\d+)% increased Area of Effect if 50% of Attached Duration expired$/, m => S({brandAreaAfterHalfPct: pct(m[1])}, `烙印附着持续时间消逝一半后范围 +${m[1]}%`)],
+  // --- Cluster notables: ailments / misc (engine channels in engine.mjs,
+  // defense.mjs, survival.mjs; magnitudes parsed, never approximated) ---
+  [/^(\d+)% increased Attack Damage per 75 Armour or Evasion Rating on Shield$/, m => S({attackPctPerShieldDefence: pct(m[1])}, `盾牌每 75 点护甲或闪避值使攻击伤害 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier per 10 Maximum Energy Shield on Shield$/, m => S({critMultiPerShieldEs: pct(m[1])}, `盾牌每 10 点能量护盾使暴击倍率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Spell Damage while at Maximum Power Charges$/, m => C({maxCharge: 'power'}, {spellBlock: pct(m[1])}, `暴击球满时法术格挡率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Attack Damage while at Maximum Endurance Charges$/, m => C({maxCharge: 'endurance'}, {block: pct(m[1])}, `耐力球满时攻击格挡率 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of Impales inflicted by Hits that also inflict Bleeding$/, m => S({impaleEffectIfBleedingHit: pct(m[1])}, `同时施加流血的命中所施加穿刺效果 +${m[1]}%`)],
+  [/^Your Critical Strikes have a (\d+)% chance to deal Double Damage$/, m => S({critDoubleDamageChance: pct(m[1])}, `暴击时 ${m[1]}% 几率造成双倍伤害`)],
+  [/^(\d+)% chance to gain Unholy Might for (\d+) seconds on Critical Strike$/, m => S({unholyMightOnCritChance: pct(m[1]), unholyMightDuration: Number(m[2])}, `暴击时 ${m[1]}% 几率获得邪恶之力 ${m[2]} 秒`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you've taken a Savage Hit Recently$/, m => C({recent: 'savageHit'}, {critMulti: pct(m[1])}, `近期承受重创后暴击倍率 +${m[1]}%`)],
+  [/^\+(\d+)% to Damage over Time Multiplier for Ignite from Critical Strikes$/, m => S({igniteDotMultiplierFromCrit: pct(m[1])}, `暴击施加点燃的持续伤害加成 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of non-Damaging Ailments you inflict with Critical Strikes$/, m => S({nonDamagingAilmentEffectFromCrit: pct(m[1])}, `暴击施加的非伤害型异常效果 +${m[1]}%`)],
+  [/^(\d+)% increased Area of Effect if you've Killed at least 5 Enemies Recently$/, m => C({combat: 'killedFiveRecently'}, {areaOfEffectPct: pct(m[1])}, `近期击杀至少 5 个敌人后作用范围 +${m[1]}%`)],
+  [/^(\d+)% increased Area of Effect per Power Charge, up to a maximum of (\d+)%$/, m => C({perCharge: 'power', capPct: pct(m[2])}, {areaOfEffectPct: pct(m[1])}, `每颗暴击球使作用范围 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^Melee Hits with Maces, Sceptres or Staves Fortify for (\d+) seconds$/, m => S({fortifyOnMeleeHitMaceSceptreStaff: Number(m[1])}, `锤、权杖或长杖近战命中时获得护体 ${m[1]} 秒`)],
+  [/^(\d+)% increased Area of Effect per second you've been stationary, up to a maximum of (\d+)%$/, m => S({areaPerStationarySecondPct: pct(m[1]), areaPerStationaryCapPct: pct(m[2])}, `静止每秒作用范围 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^(\d+)% chance to gain a Power Charge on Non-Critical Strike with a Claw or Dagger$/, m => S({powerChargeOnNonCritClawDagger: pct(m[1])}, `爪或匕首非暴击命中时 ${m[1]}% 几率获得暴击球`)],
+  [/^Enemies Poisoned by you cannot Regenerate Life$/, () => S({poisonedEnemyNoRegen: 1}, '被你毒化的敌人无法回复生命')],
+  [/^Enemies Killed with Wand Hits have a (\d+)% chance to Explode, dealing a quarter of their Life as Chaos Damage$/, m => S({explodeOnWandKillChance: pct(m[1]), explodeOnWandKillLifePct: .25}, `魔杖命中击杀的敌人 ${m[1]}% 几率爆炸，造成其生命四分之一的混沌伤害`)],
+  [/^(\d+)% increased Attack Speed if you have at least (\d+) Strength$/, m => S({attackSpeedIfStrength: pct(m[1]), attackSpeedStrengthThreshold: Number(m[2])}, `力量至少 ${m[2]} 时攻击速度 +${m[1]}%`)],
+  [/^(\d+)% increased Damage with Hits and Ailments against Unique Enemies$/, m => C({combat: 'enemyUnique'}, {damagePct: pct(m[1])}, `对传奇敌人的命中与异常伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Attack Speed if you've Hit with your Main Hand Weapon Recently$/, m => C({recent: 'mainHandHit'}, {attackSpeed: pct(m[1])}, `近期主手武器命中后攻击速度 +${m[1]}%`)],
+  [/^(\d+)% increased Movement Speed if you've Hit with your Off Hand Weapon Recently$/, m => C({recent: 'offHandHit'}, {movementSpeed: pct(m[1])}, `近期副手武器命中后移动速度 +${m[1]}%`)],
+  [/^(\d+)% increased Damage if you've used a Travel Skill Recently$/, m => C({recent: 'movement'}, {damagePct: pct(m[1])}, `近期使用旅行技能后伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Main Hand Attack Damage while wielding two different Weapon Types$/, m => C({differentWeaponTypes: true}, {mainHandAttackPct: pct(m[1])}, `持两种不同武器时主手攻击伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Off Hand Attack Speed while wielding two different Weapon Types$/, m => C({differentWeaponTypes: true}, {offHandAttackSpeed: pct(m[1])}, `持两种不同武器时副手攻击速度 +${m[1]}%`)],
+  [/^(\d+)% increased Attack Damage against Maimed Enemies$/, m => C({tags: ['攻击'], combat: 'enemyMaimed'}, {attackPct: pct(m[1])}, `对瘫痪敌人的攻击伤害 +${m[1]}%`)],
+  [/^Attacks have (\d+)% chance to Maim on Hit$/, m => C({tags: ['攻击']}, {maimChance: pct(m[1])}, `攻击命中 ${m[1]}% 几率瘫痪敌人`)],
+  [/^Enemies Killed with Attack Hits have a (\d+)% chance to Explode, dealing a tenth of their Life as Physical Damage$/, m => S({explodeOnAttackKillChance: pct(m[1]), explodeOnAttackKillLifePct: .1}, `攻击命中击杀的敌人 ${m[1]}% 几率爆炸，造成其生命十分之一的物理伤害`)],
+  [/^\+(\d+)% Chance to Block Spell Damage if you've Cast a Spell Recently$/, m => C({recent: 'castSpell'}, {spellBlock: pct(m[1])}, `近期施放法术后法术格挡率 +${m[1]}%`)],
+  [/^(\d+)% chance to gain Arcane Surge when you Hit a Unique enemy$/, m => S({arcaneSurgeOnUniqueHitChance: pct(m[1])}, `命中传奇敌人时 ${m[1]}% 几率获得奥术涌动`)],
+  [/^(\d+)% chance to Hinder Enemies on Hit with Spells$/, m => C({tags: ['法术']}, {hinderChance: pct(m[1])}, `法术命中 ${m[1]}% 几率阻碍敌人`)],
+  [/^(\d+)% increased Damage while Leeching Energy Shield$/, m => C({combat: 'leechingEnergyShield'}, {damagePct: pct(m[1])}, `偷取能量护盾期间伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Attack and Cast Speed while Leeching Energy Shield$/, m => C({combat: 'leechingEnergyShield'}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `偷取能量护盾期间攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage if you've Chilled an Enemy Recently$/, m => C({recent: 'chillEnemy'}, {elementalDamagePct: pct(m[1])}, `近期冰缓敌人后元素伤害 +${m[1]}%`)],
+  [/^(Cold|Fire|Lightning) Skills have a (\d+)% chance to apply (Cold|Fire|Lightning) Exposure on Hit$/, m => C({tags: [{Cold: '冰霜', Fire: '火焰', Lightning: '闪电'}[m[1]]]}, {[`${m[3].toLowerCase()}ExposureChance`]: pct(m[2])}, `${{Cold: '冰霜', Fire: '火焰', Lightning: '闪电'}[m[1]]}技能命中 ${m[2]}% 几率施加${{Cold: '冰霜', Fire: '火焰', Lightning: '闪电'}[m[3]]}曝露`)],
+  [/^(\d+)% chance to Blind nearby Enemies when you use an Elemental Skill$/, m => S({blindOnElementalSkillChance: pct(m[1])}, `使用元素技能时 ${m[1]}% 几率致盲附近敌人`)],
+  [/^Nearby Enemies have Fire Exposure$/, () => S({nearbyFireExposure: 1}, '附近敌人受到火焰曝露')],
+  [/^(\d+)% chance to create a Smoke Cloud on Kill$/, m => S({smokeCloudOnKillChance: pct(m[1])}, `击杀时 ${m[1]}% 几率创造烟雾云`)],
+  [/^Ignited Enemies Killed by your Hits are destroyed$/, () => S({destroyIgnitedOnHitKill: 1}, '被你的命中击杀的点燃敌人被摧毁')],
+  [/^Gain (\d+)% of Lightning Damage as Extra Cold Damage against Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {extraLightningCold: pct(m[1])}, `对冰缓敌人获得闪电伤害的 ${m[1]}% 作为额外冰霜伤害`)],
+  [/^Lightning Damage with Non-Critical Strikes is Lucky$/, () => S({lightningLuckyNonCrit: 1}, '非暴击的闪电伤害幸运')],
+  [/^(\d+)% increased Cold Damage per 25 (Dexterity|Intelligence|Strength)$/, m => S({[`coldPctPer25${m[2]}`]: pct(m[1])}, `每 25 点${{Dexterity: '敏捷', Intelligence: '智慧', Strength: '力量'}[m[2]]}使冰霜伤害 +${m[1]}%`)],
+  [/^Recover (\d+)% of Life on Killing a Chilled Enemy$/, m => S({lifeOnChilledKillPct: pct(m[1])}, `击杀冰缓敌人时回复 ${m[1]}% 生命`)],
+  [/^Chaos Spells have (\d+)% chance to Hinder Enemies on Hit$/, m => C({tags: ['法术', '混沌']}, {hinderChance: pct(m[1])}, `混沌法术命中 ${m[1]}% 几率阻碍敌人`)],
+  [/^Enemies Hindered by you take (\d+)% increased Chaos Damage$/, m => S({hinderedChaosDamageTakenPct: pct(m[1])}, `被你阻碍的敌人承受的混沌伤害 +${m[1]}%`)],
+  [/^Enemies you Kill have a (\d+)% chance to Explode, dealing a quarter of their maximum Life as Chaos Damage$/, m => S({explodeOnKillChance: pct(m[1]), explodeOnKillLifePct: .25}, `你击杀的敌人 ${m[1]}% 几率爆炸，造成其最大生命四分之一的混沌伤害`)],
+  [/^(\d+)% increased Chaos Damage per 100 maximum Mana, up to a maximum of (\d+)%$/, m => S({chaosPctPer100Mana: pct(m[1]), chaosPctPer100ManaCap: pct(m[2])}, `每 100 最大魔力使混沌伤害 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^Enemies Ignited by you have -(\d+)% to Fire Resistance$/, m => S({enemyFireResistanceIfIgnited: -pct(m[1])}, `被你点燃的敌人火焰抗性 -${m[1]}%`)],
+  [/^Cannot be Chilled while Burning$/, () => S({cannotChillWhileBurning: 1}, '燃烧时无法被冰缓')],
+  [/^(\d+)% chance to Cover Enemies in Ash on Hit while you are Burning$/, m => S({ashOnHitWhileBurningChance: pct(m[1])}, `燃烧时命中 ${m[1]}% 几率使敌人被灰烬覆盖`)],
+  [/^(\d+)% increased Damage with Bleeding you inflict on Maimed Enemies$/, m => S({bleedDamageVsMaimedPct: pct(m[1])}, `对瘫痪敌人施加的流血伤害 +${m[1]}%`)],
+  [/^\+(\d+)% to Physical Damage over Time Multiplier if you've Spent Life Recently$/, m => C({recent: 'spentLife'}, {physicalDotMultiplier: pct(m[1])}, `近期消耗生命后物理持续伤害加成 +${m[1]}%`)],
+  [/^Poisons you inflict on non-Poisoned Enemies deal (\d+)% increased Damage$/, m => S({poisonDamageVsNonPoisonedPct: pct(m[1])}, `对未中毒敌人施加的中毒伤害 +${m[1]}%`)],
+  [/^\+(\d+)% to Damage over Time Multiplier for Bleeding you inflict on Poisoned Enemies$/, m => S({bleedDotMultiplierVsPoisoned: pct(m[1])}, `对中毒敌人施加流血的持续伤害加成 +${m[1]}%`)],
+  [/^\+(\d+)% to Damage over Time Multiplier for Poison you inflict on Bleeding Enemies$/, m => S({poisonDotMultiplierVsBleeding: pct(m[1])}, `对流血敌人施加中毒的持续伤害加成 +${m[1]}%`)],
+  [/^(\d+)% chance to inflict Withered for two seconds on Hit if there are (\d+) or fewer Withered Debuffs on Enemy$/, m => S({witherOnHitChance: pct(m[1]), witherOnHitMaxStacks: Number(m[2])}, `敌人枯萎层数不超过 ${m[2]} 时，命中 ${m[1]}% 几率施加枯萎 2 秒`)],
+  [/^Regenerate (\d+)% of Energy Shield per second if you've Killed an Enemy Recently$/, m => C({recent: 'kill'}, {esRegenPct: pct(m[1])}, `近期击杀敌人后每秒回复 ${m[1]}% 能量护盾`)],
+  [/^(\d+)% increased Damage with Hits and Ailments against Enemies affected by Ailments$/, m => C({combat: 'enemyAilmented'}, {damagePct: pct(m[1])}, `对受异常状态影响敌人的命中与异常伤害 +${m[1]}%`)],
+  [/^Nearby Enemies are Chilled$/, () => S({nearbyChilled: 1}, '附近敌人被冰缓')],
+  [/^(\d+)% chance to gain a Power Charge when you Shock a Chilled Enemy$/, m => S({powerChargeOnShockChilled: pct(m[1])}, `感电冰缓敌人时 ${m[1]}% 几率获得暴击球`)],
+  [/^(\d+)% increased Cold Damage with Hits against Shocked Enemies$/, m => C({combat: 'enemyShocked'}, {coldPct: pct(m[1])}, `对感电敌人的冰霜命中伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Lightning Damage with Hits against Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {lightningPct: pct(m[1])}, `对冰缓敌人的闪电命中伤害 +${m[1]}%`)],
+  [/^\+(\d+) Armour per 10 Unreserved Maximum Mana$/, m => S({armorPer10UnreservedMana: Number(m[1])}, `每 10 点未保留最大魔力使护甲 +${m[1]}`)],
+  [/^Regenerate ([\d.]+)% of Energy Shield per second while stationary$/, m => S({esRegenPct: pct(m[1])}, `静止时每秒回复 ${m[1]}% 能量护盾`)],
+  [/^Gain (\d+)% of Maximum Mana as Extra Maximum Energy Shield$/, m => S({manaAsExtraES: pct(m[1])}, `按最大魔力的 ${m[1]}% 额外获得能量护盾上限`)],
+  [/^Gain (\d+)% of Maximum Life as Extra Armour$/, m => S({lifeAsExtraArmour: pct(m[1])}, `按最大生命的 ${m[1]}% 额外获得护甲`)],
+  [/^(\d+)% chance to Defend with 200% of Armour$/, m => S({defendDoubleArmourChance: pct(m[1])}, `${m[1]}% 几率以 200% 护甲防御`)],
+  [/^Gain 1 Endurance Charge every second if you've been Hit Recently$/, () => S({enduranceChargePerSecondIfHitRecently: 1}, '近期被命中后每秒获得 1 颗耐力球')],
+  [/^Regenerate ([\d.]+)% of Energy Shield per second$/, m => S({esRegenPct: pct(m[1])}, `每秒回复 ${m[1]}% 能量护盾`)],
+  [/^(\d+)% chance to gain Elusive on Kill$/, m => S({elusiveOnKillChance: pct(m[1])}, `击杀时 ${m[1]}% 几率获得灵巧`)],
+  [/^You cannot be (Ignited|Frozen|Shocked) if you've been (Ignited|Frozen|Shocked) Recently$/, m => S({[`cannot${m[1]}IfRecently`]: 1}, `近期被${{Ignited: '点燃', Frozen: '冻结', Shocked: '感电'}[m[1]]}后无法再次被${{Ignited: '点燃', Frozen: '冻结', Shocked: '感电'}[m[1]]}`)],
+  // --- Cluster keystones (deep mechanics) ---
+  [/^Every second, Consume a nearby Corpse to Recover (\d+)% of Life and Mana$/, m => S({discipleOfKitava: 1, corpseConsumeRecoverPct: pct(m[1])}, `每秒消耗一具附近灵柩，回复 ${m[1]}% 生命与魔力`)],
+  [/^(\d+)% more Damage taken if you haven't Consumed a Corpse Recently$/, m => S({damageTakenMoreIfNoCorpseConsumed: pct(m[1])}, `近期未消耗灵柩时承受伤害总增 ${m[1]}%`)],
+  [/^You can only have one Herald$/, () => S({loneMessenger: 1}, '只能拥有一个捷')],
+  [/^(\d+)% more Effect of Herald Buffs on you$/, m => S({heraldBuffEffectMorePct: pct(m[1])}, `捷增益效果总增 ${m[1]}%`)],
+  [/^(\d+)% more Damage with Hits from Herald Skills$/, m => S({heraldHitDamageMorePct: pct(m[1])}, `捷技能命中伤害总增 ${m[1]}%`)],
+  [/^(\d+)% more Damage Over Time with Herald Skills$/, m => S({heraldDotDamageMorePct: pct(m[1])}, `捷技能持续伤害总增 ${m[1]}%`)],
+  [/^Minions from Herald Skills deal (\d+)% more Damage$/, m => S({heraldMinionDamageMorePct: pct(m[1])}, `捷技能召唤物伤害总增 ${m[1]}%`)],
+  [/^Your Aura Skills are Disabled$/, () => S({auraSkillsDisabled: 1}, '你的光环技能被禁用')],
+  [/^Gain (\d+) Grasping Vines each second while stationary$/, m => S({graspingVinesPerSecond: Number(m[1])}, `静止时每秒获得 ${m[1]} 层缠绕藤蔓`)],
+  [/^(\d+)% chance to deal Double Damage per Grasping Vine$/, m => S({doubleDamageChancePerVine: pct(m[1])}, `每层缠绕藤蔓使双倍伤害几率 +${m[1]}%`)],
+  [/^(\d+)% less Damage taken per Grasping Vine$/, m => S({lessDamageTakenPerVine: pct(m[1])}, `每层缠绕藤蔓使承受伤害总降 ${m[1]}%`)],
+  [/^Cannot Ignite, Chill, Freeze or Shock$/, () => S({secretsOfSuffering: 1}, '无法点燃、冰缓、冻结或感电')],
+  [/^Critical Strikes inflict Scorch, Brittle and Sapped$/, () => S({critInflictsAltAilments: 1}, '暴击施加炙灼、脆弱与衰竭')],
+  [/^Attack Projectiles always inflict Bleeding and Maim, and Knock Back Enemies$/, () => S({kineticism: 1}, '攻击投射物总是施加流血与瘫痪，并击退敌人')],
+  [/^\+(\d+)% to all Elemental Resistances and maximum Elemental Resistances while affected by a Non-Vaal Guard Skill$/, m => S({guardResistances: pct(m[1])}, `受非瓦尔守卫技能影响时元素抗性与上限 +${m[1]}%`)],
+  [/^(\d+)% additional Physical Damage Reduction while affected by a Non-Vaal Guard Skill$/, m => S({guardPhysicalReduction: pct(m[1])}, `受非瓦尔守卫技能影响时额外物理减伤 ${m[1]}%`)],
+  [/^(\d+)% more Damage taken if a Non-Vaal Guard Buff was lost Recently$/, m => S({damageTakenMoreIfGuardLost: pct(m[1])}, `近期失去非瓦尔守卫增益时承受伤害总增 ${m[1]}%`)],
+  [/^You count as Dual Wielding while you are Unencumbered$/, () => S({hollowPalm: 1}, '无负重时视为双持')],
+  [/^(\d+)% more Attack Speed with Melee Skills while you are Unencumbered$/, m => S({hollowPalmMeleeSpeedMore: pct(m[1])}, `无负重时近战攻击速度总增 ${m[1]}%`)],
+  [/^Adds (\d+) to (\d+) Attack Physical Damage to Melee Skills per 10 Dexterity while you are Unencumbered$/, m => S({hollowPalmPhysMinPer10Dex: Number(m[1]), hollowPalmPhysMaxPer10Dex: Number(m[2])}, `无负重时每 10 点敏捷使近战攻击附加 ${m[1]} 至 ${m[2]} 物理伤害`)],
+  // --- Cluster notables: channelling duration gates (engine tracks
+  // continuous channelling seconds in core/engine.mjs tickChannelling) ---
+  [/^(\d+)% chance to gain an Endurance Charge each second while Channelling$/, m => S({enduranceChargeChancePerSecondWhileChannelling: pct(m[1])}, `引导时每秒有 ${m[1]}% 几率获得一颗耐力球`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you've been Channelling for at least (\d+) seconds?$/, m => S({critMultiIfChannellingPct: pct(m[1]), critMultiChannellingSeconds: Number(m[2])}, `引导至少 ${m[2]} 秒后暴击倍率 +${m[1]}%`)],
+  [/^Remove a Curse after Channelling for (\d+) seconds?$/, m => S({removeCurseAfterChannellingSeconds: Number(m[1])}, `引导 ${m[1]} 秒后移除一个诅咒`)],
+  [/^Gain Arcane Surge after Channelling for (\d+) seconds?$/, m => S({arcaneSurgeAfterChannellingSeconds: Number(m[1])}, `引导 ${m[1]} 秒后获得奥术涌动`)],
+  // --- Cluster notables: flasks (on-use hooks in core/engine.mjs
+  // onFlaskUse; Alchemist's Genius is the fixed game buff: 20% increased
+  // flask charges gained and 10% increased flask effect for 4 seconds) ---
+  [/^Gain Alchemist's Genius when you use a Flask$/, () => S({alchemistGeniusOnFlaskUse: 1}, '使用药剂时获得炼金天才（药剂充能获取 +20%、药剂效果 +10%，持续 4 秒）')],
+  [/^(\d+)% increased Movement Speed while under no Flask Effects$/, m => S({movementSpeedNoFlaskEffectPct: pct(m[1])}, `不受药剂效果影响时移动速度 +${m[1]}%`)],
+  [/^Remove Bleeding when you use a Life Flask$/, () => S({removeBleedingOnLifeFlask: 1}, '使用生命药剂时移除流血')],
+  [/^(\d+)% reduced Effect of Non-Damaging Ailments on you during Effect of any Life Flask$/, m => S({reducedNonDamagingAilmentEffectDuringLifeFlaskPct: pct(m[1])}, `生命药剂生效期间自身受到的非伤害型异常效果 -${m[1]}%`)],
+  [/^(\d+)% chance to gain a Power Charge when you use a Mana Flask$/, m => S({powerChargeChanceOnManaFlask: pct(m[1])}, `使用魔力药剂时 ${m[1]}% 几率获得一颗暴击球`)],
+  // --- Cluster notables: taunted enemies / intensity / seals ---
+  [/^(\d+)% increased Critical Strike Chance against Taunted Enemies$/, m => C({combat: 'enemyTaunted'}, {critChancePct: pct(m[1])}, `对被嘲讽敌人的暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier against Taunted Enemies$/, m => C({combat: 'enemyTaunted'}, {critMulti: pct(m[1])}, `对被嘲讽敌人的暴击倍率 +${m[1]}%`)],
+  [/^Spells which can gain Intensity have \+(\d+) to maximum Intensity$/, m => S({maxIntensityBonus: Number(m[1])}, `可获得强度的法术强度上限 +${m[1]}`)],
+  [/^Skills Supported by Unleash have (\d+)% increased Seal gain frequency$/, m => S({sealGainFrequencyPct: pct(m[1])}, `释放辅助的技能印记获取频率 +${m[1]}%`)],
+  // --- Cluster notables: defence vs DoT / impale / moving / ground ---
+  [/^\+(\d+)% Chaos Resistance against Damage Over Time$/, m => S({chaosResistanceAgainstDotPct: pct(m[1])}, `对持续伤害的混沌抗性 +${m[1]}%`)],
+  [/^(\d+)% chance to Avoid being Impaled$/, m => S({impaleAvoidance: pct(m[1])}, `${m[1]}% 几率避免被穿刺`)],
+  // No movement model in this idle game: user decision 2026-12-26 is to
+  // judge "while moving" as "in combat" and annotate it as such.
+  [/^\+(\d+)% chance to Suppress Spell Damage while moving$/, m => S({suppressionWhileMovingPct: pct(m[1])}, `移动时法术伤害压制几率 +${m[1]}%（无移动概念，战斗中生效）`)],
+  [/^Unaffected by (Burning|Chilled|Shocked) Ground$/, m => S({[`unaffectedBy${m[1]}Ground`]: 1}, `不受${{Burning: '燃烧', Chilled: '冰缓', Shocked: '感电'}[m[1]]}地面影响`)],
+  // --- Cluster keystones: projectile topology / fishing ---
+  [/^Projectiles cannot Pierce, Fork or Chain$/, () => S({projectilesCannotPierceForkChain: 1}, '投射物无法穿透、分叉或连锁')],
+  // No fishing system exists; the stat is recorded and shown, annotated,
+  // and grants nothing until such a system exists (user decision).
+  [/^(\d+)% increased Fishing Line Strength$/, m => S({fishingLineStrengthPct: pct(m[1])}, `钓鱼线强度 +${m[1]}%（无钓鱼系统，暂无实际效果）`)],
+
 ];
 
 export function passiveLineEffect(line) {
@@ -185,8 +476,15 @@ export function applyPassiveLineEffects(node) {
   const conditions = [...(node.conditions || [])];
   const texts = [];
   const unmapped = [];
-  for (const line of node.unsupported) {
-    const effect = passiveLineEffect(line);
+  for (let i = 0; i < node.unsupported.length; i++) {
+    const line = node.unsupported[i];
+    let effect = passiveLineEffect(line);
+    // PoB wraps some long stat lines across two entries (e.g. Purposeful
+    // Harbinger); join with the next entry only when the joined text maps.
+    if (!effect && i + 1 < node.unsupported.length) {
+      effect = passiveLineEffect(`${line} ${node.unsupported[i + 1]}`);
+      if (effect) i++;
+    }
     if (!effect) { unmapped.push(line); continue; }
     for (const [k, v] of Object.entries(effect.stats || {}))
       stats[k] = (stats[k] || 0) + v;
