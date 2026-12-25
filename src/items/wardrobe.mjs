@@ -108,18 +108,41 @@ export function bagCard(s,i,esc,preferred){
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,hint,dropReadout}){
+export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
+const itemSize=i=>SLOT_SIZE[i.slot]||[1,1];
+export function gridCell(s,i,esc,preferred){
+  const [w,h]=itemSize(i);
+  const {ok}=wearRequirements(s,i,preferred);
+  const wrongClass=wrongProfession(s,i);
+  return `<button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" style="grid-column:span ${w};grid-row:span ${h}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button>`;
+}
+function paperDoll(s,f,{esc,icon,slotIcon}){
+  return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
+    const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
+    const inner=i?`<button class="doll-item ${i.rarity}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
+      :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
+    return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" style="grid-column:span ${w};grid-row:span ${h}">${inner}</div>`;
+  }).join('')}</div>`;
+}
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
   const preferred=f.slot==='all'?undefined:f.slot;
-  return `<section class="wardrobe"><div class="rack" aria-label="穿戴与部位筛选">${SLOTS.map(({id,name})=>{
-    const i=s.equipment[id];
-    return `<div class="socket ${i?.rarity||''}">${i?`<button class="relic" data-action="item" data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`:''}<button data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}${i?'':'，空位'}">${i?'':icon(slotIcon(id))}${name}</button></div>`;
-  }).join('')}</div>
-  <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong><span class="muted">点部位筛选 · 点装备看详情<span class="hover-help"> · 按住 Alt 看词缀范围</span></span>${salvageControl('inventory-salvage')}${hint('自动分解只处理新掉落。批量分解只处理当前筛选结果，确认前可查看数量与收益。','分解规则')}</div>
+  const stash=s.stash||[];
+  const pages=Math.max(4,Math.ceil(stash.length/288));
+  const page=Math.min(Math.max(1,f.stashPage||1),pages);
+  const pageItems=stash.slice((page-1)*288,page*288);
+  return `<section class="wardrobe poe-inventory">
+  <div class="poe-top">${paperDoll(s,f,{esc,icon,slotIcon})}
+  <div class="poe-bag">
+  <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong>${salvageControl('inventory-salvage')}</div>
   <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
-  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="名称、词缀或 T1 生命" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近入袋'],['level','物等优先'],['rarity','稀有度优先']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
-  <div class="bag-bar muted">装备掉率 <span id="drop-readout">${dropReadout()}</span>${hint('当前区域每次击杀掉出装备的概率，包含地图数量加成。首件后连续落空会逐渐提高普通怪掉率，掉装后回落。被自动分解的装备也算掉落。','装备掉率')}</div>
-  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">显示 ${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解当前筛选</button></div>
-  <div class="item-grid">${items.length?items.map(i=>bagCard(s,i,esc,preferred)).join(''):emptyBag(s)}</div></section>`;
+  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近'],['level','物等'],['rarity','稀有度']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
+  <div class="item-grid poe-grid bag-grid">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
+  </div></div>
+  <div class="poe-stash">
+  <div class="bag-bar"><strong>仓库 <span>${stash.length}</span></strong><div class="stash-tabs">${Array.from({length:pages},(_,n)=>`<button class="filter-btn ${page===n+1?'active':''}" data-action="stash-page" data-id="${n+1}" aria-pressed="${page===n+1}">${n+1}</button>`).join('')}</div></div>
+  <div class="item-grid poe-grid stash-grid">${pageItems.map(i=>gridCell(s,i,esc,undefined)).join('')}</div>
+  </div></section>`;
 }
 
 function rangeText(def){
@@ -250,6 +273,8 @@ export function comparison(s,i,preferred,esc,table,advanced=false){
   const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${targets}${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${pool?affixGuide(i,pool,esc):''}${detail&&before?table(before,swap.after):''}</div>`;
   if(!detail)return {html};
   const full=s.inventory.length>=s.inventoryLimit;
-  const actions=`${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解 · ${salvageValue(i)} 金币</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
+  const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解 · ${salvageValue(i)} 金币</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
   return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
 }

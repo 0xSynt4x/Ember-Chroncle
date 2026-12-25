@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell} from './items/wardrobe.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {clusterView} from './ui/cluster-view.mjs';
@@ -193,7 +193,8 @@ const itemIcon=item=>item?.weaponType&&WEAPON_TYPES[item.weaponType]?WEAPON_TYPE
 const characterName=()=>characterStore?.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者';
 const itemProtected=item=>item?.protected===true;
 const itemCrafted=item=>(item?.prefixes||[]).some(a=>a.crafted)||(item?.suffixes||[]).some(a=>a.crafted)||!!item?.bench;
-const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,sort:bagSort});
+let stashPage=1;
+const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,sort:bagSort,stashPage});
 const filteredInventoryItems=()=>bagItems(state,bagFilters());
 function bagTarget(item){
   if(view!=='inventory')return;
@@ -484,21 +485,21 @@ let seenRoute='',seenBossKills=0,seenDeaths=0,seenRetained=0,seenLog,seenRunning
 function recentLoot(){if(!state.inventory.length)return '<span class="muted">击败首领可自选装备部位</span>';return state.inventory.slice(-6).reverse().map(i=>`<button class="mini-item ${i.rarity}" data-action="item" data-id="${esc(i.id)}" aria-label="查看${esc(i.name)}">${icon(itemIcon(i))}</button>`).join('');}
 // Keep newly collected items visible without replacing filters, inputs or pending confirmations.
 function syncInventory(){
-  const grid=$('#main-content .item-grid');if(!grid)return;
+  const grid=$('#main-content .bag-grid')||$('#main-content .item-grid');if(!grid)return;
   const crafting=view==='craft';
   if(crafting&&craftId&&!findItem(craftId)){craftId=null;render();return;}
   const items=crafting?[...state.inventory,...Object.values(state.equipment).filter(Boolean)]:filteredInventoryItems();
   if(!crafting){
     $('#bag-count').textContent=`${state.inventory.length} / ${state.inventoryLimit}`;
-    $('#bag-results').textContent=`显示 ${items.length} 件`;
+    $('#bag-results').textContent=`${items.length} 件`;
     $('[data-action="salvage-bulk"]').disabled=!items.length;
   }
-  const cards=new Map(Array.from(grid.querySelectorAll('.item-card'),el=>[el.dataset.id,el]));
-  if(!items.length){grid.innerHTML=crafting?'':emptyBag(state);equipmentHints.sync();return;}
+  const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-item'),el=>[el.dataset.id,el]));
+  if(!items.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
   items.forEach((item,index)=>{
     const card=cards.get(item.id);
-    if(!card){const row=crafting?itemCard(item,Object.values(state.equipment).includes(item)):bagCard(state,item,esc,bagTarget(item));
+    if(!card){const row=crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item));
       if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',row);else grid.insertAdjacentHTML('beforeend',row);
     }else if(card!==grid.children[index])grid.insertBefore(card,grid.children[index]||null);
     cards.delete(item.id);
@@ -530,7 +531,7 @@ function dropReadout(){
   const first=!state.lootStats?.drops&&state.kills<20;
   return `普通怪 ${(100*rate).toFixed(2)}% · 首领 ${equipmentDropChance(true)*100}%${first?` · 首件最迟还需 ${20-state.kills} 杀`:''}`;
 }
-function renderInventory(){return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,hint,dropReadout});}
+function renderInventory(){return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 document.addEventListener('change',e=>{
   if(e.target.id==='strategy-when'){
@@ -826,7 +827,7 @@ function save(show=false,candidate=state){
 function openModal(title,subtitle,body,actions=''){hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;});
-function findItem(id){return state.inventory.find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
+function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
 function equipmentAffixes(item,trigger,advanced){return comparison(state,item,bagTarget(item),esc,null,advanced).html;}
 const comparisonStats=[
   ['dps','直击参考 DPS'],['damage','单次基础伤害'],['damagePct','伤害加成','percent'],
@@ -1170,6 +1171,9 @@ document.addEventListener('click',event=>{
     case 'unequip':act('unequip',{id},{close:true});break;
     case 'ring-target':showItem(id,target.dataset.slot);break;
     case 'salvage':act('salvage',{id},{close:true});break;
+    case 'stash-put':act('stash-put',{id},{close:true});break;
+    case 'stash-take':act('stash-take',{id},{close:true});break;
+    case 'stash-page':stashPage=Number(id)||1;render();break;
     case 'filter':inventoryFilter=target.dataset.value;
       for(const option of document.querySelectorAll('.bag-tools [data-action="filter"]')){
         option.classList.toggle('active',option===target);option.setAttribute('aria-pressed',String(option===target));

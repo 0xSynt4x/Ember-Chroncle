@@ -95,7 +95,7 @@ test('death recovers automatically and no negative HP/gold escapes',()=>{
 });
 test('inventory caps at eighty and overflow is salvaged; auto salvage preserves existing items',()=>{
   const s=createGame('ranger',14);perform(s,'autoSalvage');const original=new Set(s.inventory.map(i=>i.id));s.running=true;advanceGame(s,3600);
-  assert.ok(s.inventory.length<=80);for(const id of original)assert.ok(s.inventory.some(i=>i.id===id));for(const item of s.inventory.filter(i=>!original.has(i.id)))assert.equal(item.rarity,'rare');
+  assert.ok(s.inventory.length<=s.inventoryLimit);for(const id of original)assert.ok(s.inventory.some(i=>i.id===id));for(const item of s.inventory.filter(i=>!original.has(i.id)))assert.equal(item.rarity,'rare');
 });
 test('offline capped at eight hours, equivalent to quarter-second online simulation',()=>{
   const a=createGame('ranger',71),b=structuredClone(a);a.running=true;b.running=true;
@@ -157,10 +157,10 @@ test('craft fees reject atomically and no purchased crafting path profits from s
 test('full loot buffer improves within slots and protects manual inventory',()=>{
   const s=createGame('ranger',813);s.level=100;s.running=true;
   const protectedIds=s.inventory.map(i=>i.id);
-  while(s.inventory.length<80){const item=generateItem(s,1,'rare',SLOTS[s.inventory.length%10].id);item.drop=true;s.inventory.push(item);}
+  while(s.inventory.length<s.inventoryLimit){const item=generateItem(s,1,'rare',SLOTS[s.inventory.length%10].id);item.drop=true;s.inventory.push(item);}
   const minima=()=>Object.fromEntries(SLOTS.map(slot=>[slot.id,Math.min(...s.inventory.filter(i=>i.drop&&i.slot===slot.id).map(itemPotential))]));
   const before=minima();advanceGame(s,28800);const after=minima();
-  assert.equal(s.inventory.length,80);for(const id of protectedIds)assert.ok(s.inventory.some(i=>i.id===id));
+  assert.equal(s.inventory.length,s.inventoryLimit);for(const id of protectedIds)assert.ok(s.inventory.some(i=>i.id===id));
   assert.ok(SLOTS.some(slot=>after[slot.id]>before[slot.id]));for(const slot of SLOTS)assert.ok(after[slot.id]>=before[slot.id]);
 });
 test('third-boss drops, when present, stay rare without bypassing currency level gates',()=>{
