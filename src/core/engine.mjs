@@ -47,6 +47,7 @@ import {applyStacks,toggleStack,restoreStacks} from '../combat/stacking.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
+import {generateFlask,flaskBase,flaskChargesMax,flaskDuration,activeFlaskStats,newFlaskSlots} from '../items/flasks.mjs';
 import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
@@ -327,7 +328,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
   const s={version:VERSION,classId,ascendancy:null,level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,focusStacks:0,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
-  Object.assign(s,{gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),atlas:Object.fromEntries(ATLAS_PASSIVES.map(p=>[p.id,0])),mapHunt:'',autoMaps:false});
+  Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),atlas:Object.fromEntries(ATLAS_PASSIVES.map(p=>[p.id,0])),mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.vaalBuffs=[];
@@ -364,6 +365,10 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon.name=rule.base;
   s.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
+  for(const [i,baseId] of [[0,'life'],[1,'mana']]){
+    const f=generateFlask(()=>random(s),1);f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
+    s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);
+  }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
   const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
   for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
@@ -924,6 +929,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(history)result.maxHp+=dormantLife(s,history);
   if(s.masteries)for(const branch of Object.keys(s.masteries))mergeStats(result,choice(s,branch)?.[2]||{});
   if(s.jewels)mergeStats(result,jewelStats(s));
+  mergeStats(result,activeFlaskStats(s));
   if(s.clusters)for(const stats of clusterEffects(s))mergeStats(result,stats);
   if(isAttack&&weapon?.weaponType==='bow'){
     result.attackPct+=result.bowPct||0;
@@ -1484,6 +1490,10 @@ function killEnemy(s,stats,context){
   const markedGain=hasActiveMark(s,e)?stats.markedFlaskChargeGainPct:0;
   const flaskGain=(e.isBoss?4:1)*(1+stats.flaskChargeGainPct+markedGain);
   s.flaskCharges=Math.min(30,round(s.flaskCharges+flaskGain));
+  for(const slot of s.flasks||[])if(slot.flask){
+    const gainPct=slot.flask.affixes.filter(a=>a.stat==='chargeGainPct').reduce((n,a)=>n+a.value,0);
+    slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+(e.isBoss?4:1)*(1+gainPct)*(1+(stats.flaskChargeGainPct||0)));
+  }
   chargeManaFlask(s,stats,e.isBoss?4:1,markedGain);
   addLog(s,e.isBoss?'boss':'combat',`击败 ${e.name}，获得 ${xp} 经验、${gold} 金币。`);
   if(e.isBoss){
@@ -1533,10 +1543,10 @@ function killEnemy(s,stats,context){
       addLog(s,'loot',`宝石掉落：${gem.name}${quality?`（品质 ${quality}%）`:''}，已放入技能石仓库。`);
     }
   }
-  if(random(s)<(e.isBoss?.25:.03)){
-    const mana=random(s)<.4;
-    if(s.flaskQuality<20&&random(s)<.08){s.flaskQuality++;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，品质提升至 ${s.flaskQuality}%。`);}
-    else{s.flaskCharges=30;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，充能已补满。`);}
+  if(random(s)<(e.isBoss?.35:.04)){
+    const flask=generateFlask(()=>random(s),zone.level);
+    s.flaskBag??=[];s.flaskBag.push(flask);
+    addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入药剂仓库。`);
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity,inMap:!!active})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
@@ -2406,6 +2416,19 @@ export function advanceGame(s,seconds){
     if(s.fortifyTimer===0)s.fortifyStacks=0;
     s.ghostCooldown=Math.max(0,s.ghostCooldown-dt);
     if(s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
+    for(const slot of s.flasks||[]){
+      if(!slot.flask)continue;
+      const base=flaskBase(slot.flask.baseId);
+      const active=slot.activeUntil>s.elapsed;
+      const shouldDrink=slot.mode==='full'?slot.charges>=flaskChargesMax(slot.flask)&&!active
+        :!active&&slot.charges>=base.chargesUse;
+      if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
+        slot.charges-=base.chargesUse;
+        slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
+        if(base.kind==='hybrid'){s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
+        stats=getStats(s);
+      }
+    }
     if(s.flaskHealing>0)meter.active+=Math.min(dt,s.flaskHealing);
     if(s.flaskHealing>0){
       s.playerHp=Math.min(stats.maxHp,s.playerHp+s.flaskHealingRate*stats.lifeRecoveryMod*Math.min(dt,s.flaskHealing));
@@ -2996,6 +3019,25 @@ export function perform(s,type,p={}){
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
       res=outcome(true,`已卸下 ${item.name}。${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
     }
+    case 'flask-equip':{
+      s.flasks??=newFlaskSlots();s.flaskBag??=[];
+      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在仓库中。');
+      const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
+      if(!slot)return outcome(false,'药剂位已满。');
+      if(slot.flask)s.flaskBag.push(slot.flask);
+      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=flaskChargesMax(slot.flask);slot.activeUntil=0;
+      return outcome(true,`已装配${slot.flask.name}。`);
+    }
+    case 'flask-unequip':{
+      const slot=s.flasks?.[p.slot];if(!slot?.flask)return outcome(false,'该位置没有药剂。');
+      s.flaskBag??=[];s.flaskBag.push(slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;
+      return outcome(true,'药剂已卸下。');
+    }
+    case 'flask-mode':{
+      const slot=s.flasks?.[p.slot];if(!slot)return outcome(false,'无效药剂位。');
+      slot.mode=slot.mode==='full'?'end':'full';
+      return outcome(true,slot.mode==='full'?'充满自动饮用。':'效果结束自动饮用。');
+    }
     case 'stash-put':{
       const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在行囊中。');
       s.stash??=[];
@@ -3513,7 +3555,7 @@ export function deserializeGame(text){
   validateRuneLimits(raw,restored);
   if(raw.mark==='puncture'&&!access.marks.puncture||raw.counter!=='normal'&&!access.counters[raw.counter]||raw.stacking.some(id=>!access.stacking[id]))throw Error('已启用的战斗机制缺少装备、技能石或天赋来源。');
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
-  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
+  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);
