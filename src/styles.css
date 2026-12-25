@@ -457,3 +457,9 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 [data-drop].drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
 [draggable=true]{cursor:grab}
 [draggable=true]:active{cursor:grabbing}
+
+.flask-panel{margin:8px 0}.flask-slots{display:flex;gap:6px;flex-wrap:wrap}
+.flask-slot{border:1px solid var(--border,#333);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;min-width:110px}
+.flask-slot.active{border-color:var(--gold,#c9a86a)}
+.flask-dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.flask-bag{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}

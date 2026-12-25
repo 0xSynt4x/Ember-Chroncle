@@ -53,6 +53,7 @@ import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
+import {flaskBase,flaskChargesMax,flaskAffixLabel} from './items/flasks.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
@@ -530,7 +531,25 @@ function dropReadout(){
   const first=!state.lootStats?.drops&&state.kills<20;
   return `普通怪 ${(100*rate).toFixed(2)}% · 首领 ${equipmentDropChance(true)*100}%${first?` · 首件最迟还需 ${20-state.kills} 杀`:''}`;
 }
-function renderInventory(){return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
+
+function flaskBar(){
+  const slots=state.flasks||[];const bag=state.flaskBag||[];
+  const slotHtml=slots.map((slot,i)=>{
+    if(!slot.flask)return `<div class="flask-slot empty">空</div>`;
+    const base=flaskBase(slot.flask.baseId);
+    const active=slot.activeUntil>state.elapsed;
+    return `<div class="flask-slot${active?' active':''}" title="${esc(slot.flask.name)} ${slot.flask.affixes.map(flaskAffixLabel).join(' ')}">
+      <span class="flask-dot" style="background:${base.color}"></span>
+      <span>${esc(slot.flask.name)}</span>
+      <small>${Math.floor(slot.charges)}/${flaskChargesMax(slot.flask)}${active?' · 生效中':''}</small>
+      <button data-action="flask-mode" data-id="${i}">${slot.mode==='full'?'充满自动':'结束自动'}</button>
+      <button data-action="flask-unequip" data-id="${i}">卸下</button></div>`;
+  }).join('');
+  const bagHtml=bag.length?bag.map(f=>`<button class="flask-bag-item" data-action="flask-equip" data-id="${esc(f.id)}" title="${esc(f.affixes.map(flaskAffixLabel).join(' '))}"><span class="flask-dot" style="background:${flaskBase(f.baseId).color}"></span>${esc(f.name)} <small>Lv.${f.level}</small></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
+  return `<section class="flask-panel"><div class="flask-slots">${slotHtml}</div><div class="flask-bag">${bagHtml}</div></section>`;
+}
+
+function renderInventory(){return flaskBar()+wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 document.addEventListener('dragstart',e=>{
   const el=e.target.closest('[data-drag-id]');if(!el)return;
@@ -1205,6 +1224,9 @@ document.addEventListener('click',event=>{
     case 'salvage':act('salvage',{id},{close:true});break;
     case 'stash-put':act('stash-put',{id},{close:true});break;
     case 'stash-take':act('stash-take',{id},{close:true});break;
+    case 'flask-equip':act('flask-equip',{id});break;
+    case 'flask-unequip':act('flask-unequip',{slot:+id});break;
+    case 'flask-mode':act('flask-mode',{slot:+id});break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
     case 'filter':inventoryFilter=target.dataset.value;
       for(const option of document.querySelectorAll('.bag-tools [data-action="filter"]')){
