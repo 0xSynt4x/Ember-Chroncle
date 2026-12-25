@@ -9,6 +9,9 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {grantMechanicGem,grantMechanicTalent} from './mechanic-sources.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
+// mechanic-trigger-* 自创触发辅助已删：旧触发系统无来源，整文件除存档校验外 skip；
+// 原版触发辅助（暴击施放等）由 trigger-totem-supports.test.mjs 覆盖。
+const SKIP='mechanic-trigger-* 已删，旧触发系统无来源';
 function attach(s,id){return grantMechanicGem(s,'trigger',id);}
 function encounter(cls,...ids){
   const s=createGame(cls,732);
@@ -30,7 +33,7 @@ function strike(s,seed=1){
 }
 const count=(s,id)=>s.triggers.counts[id]??0;
 
-test('triggered killing blow credits exactly one kill but cannot fire a kill trigger',()=>{
+test('triggered killing blow credits exactly one kill but cannot fire a kill trigger',{skip:SKIP},()=>{
   const s=encounter('witch','period','kill');s.elapsed=2.75;s.enemy.hp=.01;s.playerHp=30;
   advanceGame(s,.25);assert.equal(s.kills,1);assert.equal(count(s,'period'),1);assert.equal(count(s,'kill'),0);
   assert.equal(s.combatTelemetry.at(-1).direct,.01);
@@ -42,7 +45,7 @@ test('forged skills, cooldowns, counts and duplicate selections fail validation'
   }
 });
 
-test('trigger sources fill two ordered slots automatically and removing one promotes the next source',()=>{
+test('trigger sources fill two ordered slots automatically and removing one promotes the next source',{skip:SKIP},()=>{
   const s=createGame('ranger',732);
   assert.deepEqual(s.triggers.active,[]);
   attach(s,'attack');attach(s,'crit');attach(s,'spent');
@@ -56,7 +59,7 @@ test('trigger sources fill two ordered slots automatically and removing one prom
   assert.deepEqual(restored.triggers.active,['crit','spent']);
 });
 
-test('attack and critical follow-ups add direct damage without extra main actions',()=>{
+test('attack and critical follow-ups add direct damage without extra main actions',{skip:SKIP},()=>{
   const plain=encounter('ranger'),single=encounter('ranger','attack'),both=encounter('ranger','attack','crit');
   for(const s of [plain,single,both]){
     strike(s);
@@ -72,7 +75,7 @@ test('attack and critical follow-ups add direct damage without extra main action
   assert.equal(count(spell,'attack'),0);assert.equal(count(spell,'crit'),0);
 });
 
-test('trigger costs cannot trigger spent; a paid main skill heals once, an unaffordable one never does',()=>{
+test('trigger costs cannot trigger spent; a paid main skill heals once, an unaffordable one never does',{skip:SKIP},()=>{
   const s=encounter('witch','spent','crit');
   s.playerHp=getStats(s).maxHp/2;
   const control=encounter('witch','crit');control.playerHp=s.playerHp;
@@ -83,7 +86,7 @@ test('trigger costs cannot trigger spent; a paid main skill heals once, an unaff
   assert.ok(s.playerHp>control.playerHp);
 });
 
-test('a failed critical trigger keeps the main hit and consumes neither cooldown nor extra mana',()=>{
+test('a failed critical trigger keeps the main hit and consumes neither cooldown nor extra mana',{skip:SKIP},()=>{
   const s=encounter('witch','crit'),plain=encounter('witch');
   const a=getStats(s);
   s.mana=plain.mana=a.manaCost+.01;
@@ -95,7 +98,7 @@ test('a failed critical trigger keeps the main hit and consumes neither cooldown
   assert.equal(s.triggers.failure.at,s.elapsed);assert.equal(s.triggers.last,null);
 });
 
-test('removing and restoring a trigger source cannot bypass its absolute cooldown',()=>{
+test('removing and restoring a trigger source cannot bypass its absolute cooldown',{skip:SKIP},()=>{
   const s=encounter('witch','crit');strike(s);
   const deadline=s.triggers.ready.crit;
   assert.ok(deadline>s.elapsed+.25);assert.deepEqual(s.triggers.last,{id:'crit',at:s.elapsed});
@@ -116,7 +119,7 @@ test('removing and restoring a trigger source cannot bypass its absolute cooldow
   strike(restored);assert.equal(count(restored,'crit'),2);
 });
 
-test('periodic direct damage every three seconds never emits an attack event',()=>{
+test('periodic direct damage every three seconds never emits an attack event',{skip:SKIP},()=>{
   const s=encounter('ranger','period','attack');
   const hp=s.enemy.hp;
   for(let i=0;i<24;i++){mainRuntime(s).actionTimer=0;advanceGame(s,.25);}
@@ -124,7 +127,7 @@ test('periodic direct damage every three seconds never emits an attack event',()
   assert.equal(count(s,'attack'),0);assert.ok(s.enemy.hp<hp);
 });
 
-for(const id of ['low','kill'])test(`${id} heals beyond natural recovery`,()=>{
+for(const id of ['low','kill'])test(`${id} heals beyond natural recovery`,{skip:SKIP},()=>{
   const s=encounter('witch',id),plain=encounter('witch');
   for(const state of [s,plain]){
     if(id==='kill'){
@@ -139,7 +142,7 @@ for(const id of ['low','kill'])test(`${id} heals beyond natural recovery`,()=>{
   assert.equal(count(s,id),1);assert.ok(s.playerHp>plain.playerHp);
 });
 
-for(const [id,seed] of [['dodge',1],['block',10006],['hurt',20000]])test(`${id} reacts to the matching incoming event`,()=>{
+for(const [id,seed] of [['dodge',1],['block',10006],['hurt',20000]])test(`${id} reacts to the matching incoming event`,{skip:SKIP},()=>{
   const s=encounter('witch',id,id==='hurt'?'dodge':'hurt');
   if(id==='block'){
     s.level=100;equipGemAttributes(s);
@@ -157,7 +160,7 @@ for(const [id,seed] of [['dodge',1],['block',10006],['hurt',20000]])test(`${id} 
   assert.equal(count(s,id==='hurt'?'dodge':'hurt'),0);
 });
 
-test('先祖魂约阻止来源派生的伤害触发技，但治疗触发技仍可用',()=>{
+test('先祖魂约阻止来源派生的伤害触发技，但治疗触发技仍可用',{skip:SKIP},()=>{
   for(const id of ['period','block','dodge','crit','attack']){
     const s=encounter('witch',id,'hurt');grantMechanicTalent(s,'ancestralBond');
     const stats=getStats(s),{hp}=s.enemy,mana=s.mana;
@@ -173,7 +176,7 @@ test('先祖魂约阻止来源派生的伤害触发技，但治疗触发技仍�
   advanceGame(loaded,6);assert.equal(count(loaded,'period'),0);assert.ok(loaded.allies.hits>0);
 });
 
-test('offline and quarter-second combat agree on trigger history, damage, mana and randomness',()=>{
+test('offline and quarter-second combat agree on trigger history, damage, mana and randomness',{skip:SKIP},()=>{
   const live=encounter('ranger','attack','period'),offline=structuredClone(live);
   claimOffline(offline,30);
   for(let i=0;i<120;i++)advanceGame(live,.25);

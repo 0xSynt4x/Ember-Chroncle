@@ -4,6 +4,8 @@ import {advanceGame,claimOffline,createGame,deserializeGame,getStats,perform,ser
 import {outgoing} from '../src/combat/defense.mjs';
 import {grantMechanicGem} from './mechanic-sources.mjs';
 
+// mechanic-rune-* 自创符阵辅助已删（符阵 defer）：整文件 skip，待原版陷阱/地雷来源接线后重写。
+const SKIP='mechanic-rune-* 已删，符阵系统无来源（defer）';
 const reload=s=>deserializeGame(serializeGame(s));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 function source(s,id){return grantMechanicGem(s,'rune',id);}
@@ -24,7 +26,7 @@ function checkHit(s,ratio){
   near(hp-s.enemy.hp,expected);near(s.runes.damage-damage,expected);
 }
 
-test.skip('rune mode is absent without a source and is derived as soon as one is linked',()=>{
+test('rune mode is absent without a source and is derived as soon as one is linked',{skip:SKIP},()=>{
   const s=createGame('ranger',732);s.running=true;advanceGame(s,.25);
   assert.equal(s.runes.mode,'off');assert.equal(s.runes.hits,0);
   assert.equal(perform(s,'rune',{id:'trap'}).ok,false);
@@ -33,7 +35,7 @@ test.skip('rune mode is absent without a source and is derived as soon as one is
   advanceGame(s,.5);assert.equal(s.runes.hits,1);
 });
 
-test.skip('traps spend one every half second, with no banked refill time at full stock',()=>{
+test('traps spend one every half second, with no banked refill time at full stock',{skip:SKIP},()=>{
   const s=encounter('trap');
   advanceGame(s,.25);assert.equal(s.runes.stock,3);assert.equal(s.runes.regen,0);
   for(let stock=2;stock>=0;stock--){
@@ -48,7 +50,7 @@ test.skip('traps spend one every half second, with no banked refill time at full
   checkHit(s,.45);assert.equal(s.runes.chains,0);
 });
 
-test.skip('three placements arm a chain; each quarter second releases one hit without placing more',()=>{
+test('three placements arm a chain; each quarter second releases one hit without placing more',{skip:SKIP},()=>{
   const s=encounter('mine');
   for(let i=1;i<=2;i++){
     advanceGame(s,.5);assert.equal(s.enemy.rune.placed,i);assert.equal(s.runes.stock,3-i);
@@ -63,7 +65,7 @@ test.skip('three placements arm a chain; each quarter second releases one hit wi
 });
 
 for(const id of ['trap','mine']){
-  test.skip(`${id} spends no mana and does not count as a main action or fire follow-ups`,()=>{
+  test(`${id} spends no mana and does not count as a main action or fire follow-ups`,{skip:SKIP},()=>{
     const s=encounter(id);
     for(const key of ['attack','spent']){
       grantMechanicGem(s,'trigger',key);
@@ -76,7 +78,7 @@ for(const id of ['trap','mine']){
     assert.equal(s.triggers.counts.attack??0,0);assert.equal(s.triggers.counts.spent??0,0);
   });
 
-  test.skip(`${id} offline simulation matches live combat through multiple enemies`,()=>{
+  test(`${id} offline simulation matches live combat through multiple enemies`,{skip:SKIP},()=>{
     const live=createGame('ranger',732);source(live,id);live.running=true;
     if(id==='mine'){
       live.stunTimer=120;
@@ -92,7 +94,7 @@ for(const id of ['trap','mine']){
   });
 }
 
-test.skip('陷阱和地雷伤害各自生效，连爆中途读档后按每段伤害结算',()=>{
+test('陷阱和地雷伤害各自生效，连爆中途读档后按每段伤害结算',{skip:SKIP},()=>{
   const s=encounter('trap');s.level=60;
   assert.ok(perform(s,'allocate-path',{nodeId:'pob-36877'}).ok);
   near(getStats(s).trapPct,.12);
@@ -112,7 +114,7 @@ test.skip('陷阱和地雷伤害各自生效，连爆中途读档后按每段伤
   checkHit(restored,.65*1.12);checkHit(restored,.9*1.12);
 });
 
-test.skip('a deployed mine chain keeps its mine mode after the source disappears and does not start another chain',()=>{
+test('a deployed mine chain keeps its mine mode after the source disappears and does not start another chain',{skip:SKIP},()=>{
   const s=encounter('mine');advanceGame(s,1.5);
   assert.equal(s.enemy.rune.remaining,3);
   assert.equal(s.enemy.rune.mode,'mine');
@@ -137,7 +139,7 @@ test.skip('a deployed mine chain keeps its mine mode after the source disappears
   assert.deepEqual(away.runes,online.runes);assert.deepEqual(away.enemy,online.enemy);
 });
 
-test.skip('saving and pausing mid-chain freezes the next release and the shared recharge clock',()=>{
+test('saving and pausing mid-chain freezes the next release and the shared recharge clock',{skip:SKIP},()=>{
   const s=encounter('mine');advanceGame(s,1.75);s.running=false;s.stunTimer=0;
   const restored=reload(s);advanceGame(restored,60);claimOffline(restored,60);
   assert.equal(restored.elapsed,s.elapsed);assert.deepEqual(restored.runes,s.runes);
@@ -146,7 +148,7 @@ test.skip('saving and pausing mid-chain freezes the next release and the shared 
   checkHit(restored,.65);checkHit(restored,.90);
 });
 
-test.skip('a lethal first release records actual damage once, skips kill triggers and loses the tail on respawn',()=>{
+test('a lethal first release records actual damage once, skips kill triggers and loses the tail on respawn',{skip:SKIP},()=>{
   const s=encounter('mine');grantMechanicGem(s,'trigger','kill');assert.ok(s.triggers.active.includes('kill'));
   advanceGame(s,1.5);s.enemy.hp=.01;
   advanceGame(s,.25);assert.equal(s.kills,1);assert.equal(s.runes.hits,1);near(s.runes.damage,.01);

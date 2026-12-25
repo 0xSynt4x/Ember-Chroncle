@@ -12,7 +12,7 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_MOD_ROWS, POB_VEILED_ROWS, POB_WEIGHT_TABLES} from '../src/data/pob-mod-data.mjs';
 import {
@@ -733,7 +733,9 @@ test('额外图腾上限从真实战斗存档读取后增加代施图腾数量�
   s.level = 100;
   equip(s, 'Rusted Hatchet', []);
   equip(s, 'Splintered Tower Shield', [], ['shaper']);
-  grantMechanicGem(s, 'ally', 'totem');
+  // mechanic-ally-totem was deleted; Ancestral Bond is the remaining
+  // original totem source (base capacity 2 with its +1 limit).
+  grantMechanicTalent(s, 'ancestralBond');
   assert.equal(s.allies.mode,'totem');
 
   const baseline = reload(s);
@@ -751,11 +753,11 @@ test('额外图腾上限从真实战斗存档读取后增加代施图腾数量�
     Object.assign(state.enemy, {hp:1e9,maxHp:1e9,interval:10,damage:0});
     advanceGame(state, 8);
   }
-  assert.equal(baseline.allies.units.length, 1);
-  assert.equal(loaded.allies.units.length, 2);
-  assert.equal(baseline.allies.hits, 2);
-  assert.equal(loaded.allies.hits, 4);
-  near(loaded.allies.damage, baseline.allies.damage * 2);
+  assert.equal(baseline.allies.units.length, 2);
+  assert.equal(loaded.allies.units.length, 3);
+  assert.equal(baseline.allies.hits, 4);
+  assert.equal(loaded.allies.hits, 6);
+  near(loaded.allies.damage, baseline.allies.damage * 1.5);
   assert.equal(getStats(reload(loaded)).totemLimit, 1);
 });
 
@@ -904,7 +906,8 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
   const endurance=createGame('ranger',401);
   endurance.level=100;
   equip(endurance,'Rusted Sword',['AdditionalBlockChancePerEnduranceChargeUber1_'],['elder']);
-  grantMechanicGem(endurance,'orb','endurance');
+  // mechanic-orb-* gems were deleted; the block affix itself is the
+  // original endurance-charge source.
   assert.ok(perform(endurance,'orb',{id:'retain'}).ok);
   endurance.charges.stacks.endurance=[4,4];
   const enduranceBase=structuredClone(endurance);
@@ -914,7 +917,6 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
   const frenzy=createGame('ranger',402);
   frenzy.level=100;
   equip(frenzy,'Rusted Sword',['AccuracyRatingPerFrenzyChargeUber1'],['shaper']);
-  grantMechanicGem(frenzy,'orb','frenzy');
   assert.ok(perform(frenzy,'orb',{id:'retain'}).ok);
   frenzy.charges.stacks.frenzy=[4,4];
   const frenzyBase=structuredClone(frenzy);
@@ -927,7 +929,6 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
     state.level=100;
     equip(state,'Splintered Tower Shield',['essence:21:8:PowerChargeOnBlockEssence1']);
     assert.equal(getStats(state).powerChargeOnBlock,.25);
-    grantMechanicGem(state,'orb','power');
     assert.ok(perform(state,'orb',{id:'retain'}).ok);
     state.running=true;
     advanceGame(state,.25);
@@ -1142,7 +1143,9 @@ test('势力按最终属性取整、魔力百分比回复与狂怒球独立双�
   near(withStrength.spellDamagePct - withoutStrength.spellDamagePct,
     (Math.floor(withStrength.strength / 16) - Math.floor(withoutStrength.strength / 16)) * .01);
   near(withStrength.manaRegen, (5 + withStrength.maxMana * .025 + withStrength.bonusManaRegen) * (1 + withStrength.manaRegenPct));
-  grantMechanicGem(s, 'orb', 'frenzy');
+  // mechanic-orb-frenzy was deleted; elder gloves granting frenzy charges
+  // on kill are the original charge source here.
+  equip(s, 'Iron Gauntlets', ['ChanceToGainFrenzyChargeOnKillUberElder1'], ['elder']);
   assert.ok(perform(s, 'orb', {id:'retain'}).ok);
   const base = getStats(s);
   fillCharges(s.charges);
@@ -1151,7 +1154,9 @@ test('势力按最终属性取整、魔力百分比回复与狂怒球独立双�
   near(charged.damagePct - base.damagePct, .09);
   near(charged.coldMin - (base.coldMin || 0), 6);
   near(charged.coldMax - (base.coldMax || 0), 12);
-  assert.ok(perform(s,'support',{id:'mechanic-orb-frenzy'}).ok);
+  equip(s, 'Iron Gauntlets', []);
+  assert.ok(perform(s,'skill',{skillId:s.skillId}).ok);
+  assert.equal(s.charges.enabled, false);
   near(getStats(s).damagePct, base.damagePct);
   near(getStats(s).coldMax || 0, base.coldMax || 0);
 });

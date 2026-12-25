@@ -5,7 +5,7 @@ import {
 } from '../src/core/engine.mjs';
 import {woundAlly} from '../src/combat/allies.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem, grantMechanicTalent} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {linkSupports} from './support-fixtures.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`);
@@ -33,7 +33,9 @@ function encounter(classId, passiveIds, skillId, mode) {
   if (mode) {
     if (mode === 'totem') {
       if (state.skillId !== 'fireball') act(state, 'skill', {skillId:'fireball'});
-      grantMechanicGem(state, 'ally', 'totem');
+      // mechanic-ally-totem was deleted; Ancestral Bond is the remaining
+      // original totem source (capacity 2 with its +1 limit).
+      grantMechanicTalent(state, 'ancestralBond');
     }
     advanceGame(state, 4);
     assert.ok(state.allies.units.length > 0);
@@ -133,16 +135,17 @@ test('召唤物专属格挡和回复不会进入图腾受击，真实敌人命�
 
 test('指挥荣耀通过部署、撤回和阵亡友军刷新正常角色属性缓存', () => {
   const state = encounter('templar', [45350], 'heavy');
-  grantMechanicGem(state, 'ally', 'totem');
+  grantMechanicTalent(state, 'ancestralBond');
   const before = getStats(state);
   near(getStats(state).accuracyPct || 0, before.accuracyPct || 0);
   advanceGame(state, 4);
   const active = getStats(state);
   near(active.accuracyPct - before.accuracyPct, .4);
   near(active.areaOfEffectPct - before.areaOfEffectPct, .15);
-  state.allies.units[0].hp = 0;
+  for (const unit of state.allies.units) unit.hp = 0;
   near(getStats(state).accuracyPct || 0, before.accuracyPct || 0);
-  act(state, 'support', {id:'mechanic-ally-totem'});
+  state.currency.regret = 1;
+  act(state, 'refund-node', {nodeId:'pob-41970'});
   near(getStats(state).areaOfEffectPct || 0, before.areaOfEffectPct || 0);
 });
 

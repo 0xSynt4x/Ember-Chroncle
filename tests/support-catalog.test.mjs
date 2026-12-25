@@ -486,10 +486,13 @@ test('Scorching Ray grows to eight stages, preserves Exposure across saves and e
   assert.equal(exposureEffect(restored),undefined);
   assert.equal(enemyDefense(restored,restored.enemy,stats).resistance.fire,baseResistance);
 });
-test('per-skill bonuses from the skill definition reach real stats',()=>{
+test('custom per-skill bonuses are gone: skill definitions grant no flat stats',()=>{
+  // skill-data.mjs zeroes every skill's bonuses (custom bonuses removed in
+  // favour of source definitions), so cleave grants no armour and fireball
+  // no crit multiplier over their peers.
   const armor=id=>getStats(arena('__none__',{skillId:id})).armor,critMulti=id=>getStats(arena('__none__',{skillId:id})).critMulti;
-  assert.equal(armor('cleave')-armor('heavy'),20,'cleave: +20 armour');
-  assert.ok(Math.abs(critMulti('fireball')-critMulti('frost')-.15)<1e-9,'fireball: +15% crit multi');
+  assert.equal(armor('cleave')-armor('heavy'),0,'cleave: no custom +20 armour');
+  assert.ok(Math.abs(critMulti('fireball')-critMulti('frost'))<1e-9,'fireball: no custom +15% crit multi');
 });
 test('Life gained on hit follows gem level and quality',()=>{
   assert.equal(supportBonuses(linked('guard',20)).lifeOnHit,44);assert.equal(supportBonuses(linked('guard',20,20)).lifeOnHit,54);

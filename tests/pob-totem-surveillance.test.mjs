@@ -5,7 +5,7 @@ import {outgoing} from '../src/combat/defense.mjs';
 import {tickAllies, woundAlly} from '../src/combat/allies.mjs';
 import {SPECTRE_CATALOG} from '../src/data/spectre-catalog.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {setGemInstanceProgress} from './support-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -32,14 +32,16 @@ function surveillanceEncounter(seed=544){
   state.level=100;
   equipGemAttributes(state);
   action(state,'allocate-path',{nodeId:'pob-544'});
-  grantMechanicGem(state,'ally','totem');
+  // mechanic-ally-totem was deleted; Ancestral Bond is the remaining
+  // original totem source. Capacity is 3 (base + Surveillance + Bond).
+  grantMechanicTalent(state,'ancestralBond');
   state.running=true;
   state.autoFlask=false;
   state.stunTimer=60;
   advanceGame(state,.25);
   Object.assign(state.enemy,{hp:1e9,maxHp:1e9,interval:10,damage:1});
   advanceGame(state,4.25);
-  assert.equal(state.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,2);
+  assert.equal(state.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,3);
   resetTarget(state);
   return state;
 }
@@ -67,16 +69,6 @@ function enemyDamage(state,count,kind){
   return kind==='dot'
     ?outgoing(sample,sample.enemy,100,null,'ignite',stats,undefined,false,0,'fire')
     :outgoing(sample,sample.enemy,100,{physical:1},undefined,stats);
-}
-
-function playerHit(source,count){
-  const state=withTotemCount(source,count);
-  const stats=getStats(state);
-  actionTimer(state,stats.interval);
-  state.seed=20000;
-  advanceGame(state,.25);
-  assert.equal(state.lastHit?.at,state.elapsed);
-  return state.lastHit.amount;
 }
 
 function totemHit(source,count,withPassive){
@@ -179,8 +171,8 @@ test('Surveillance scales direct and damage-over-time output by zero, one, or mu
     near(damage[1]/damage[0],1.01);
     near(damage[2]/damage[0],1.02);
   }
-  near(playerHit(state,1)/playerHit(state,0),1.01);
-  near(playerHit(state,2)/playerHit(state,0),1.02);
+  // No playerHit check: Ancestral Bond forbids personal damage, and the
+  // outgoing() ratios above already cover the exposure multiplier.
   near(damagingAilmentTick(state,2)/damagingAilmentTick(state,0),1.02);
 });
 
@@ -202,7 +194,8 @@ test('totem hits benefit once, while deaths, withdrawal, and a new encounter use
   near(outgoing(wounded,wounded.enemy,100,{physical:1},undefined,getStats(wounded)),base);
 
   const recalled=surveillanceEncounter();
-  action(recalled,'support',{id:'mechanic-ally-totem'});
+  recalled.currency.regret=1;
+  action(recalled,'refund-node',{nodeId:'pob-41970'});
   assert.equal(recalled.allies.units.length,0);
   near(outgoing(recalled,recalled.enemy,100,{physical:1},undefined,getStats(recalled)),base);
 
@@ -245,7 +238,7 @@ test('saved exposure state has identical online and offline damage for deployed 
   const initial=surveillanceEncounter(1729);
   initial.enemy.ailments=[{kind:'ignite',rate:100,remaining:8,damageType:'fire',sourceUnitId:321}];
   const saved=reload(initial);
-  assert.equal(saved.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,2);
+  assert.equal(saved.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,3);
   const online=structuredClone(saved),offline=structuredClone(saved);
   for(let step=0;step<24;step++)advanceGame(online,.25);
   claimOffline(offline,6);

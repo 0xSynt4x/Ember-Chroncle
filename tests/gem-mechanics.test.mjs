@@ -84,7 +84,10 @@ test('战吼只共享有效首孔，20 级以上仍按源表支付、施放和�
   near(restored.warcries.buffRemaining, info.duration);
 });
 
-test('诅咒按源表增量叠加天赋与装备，首领减效和专属印记效果各自结算', () => {
+// curse-support-* 自创诅咒辅助已删，目录里暂无原版诅咒宝石：诅咒宝石等级/面板用例 skip，
+// 基础诅咒结算由 curse-combat / curse-gem-level-scaling 覆盖。
+test('诅咒按源表增量叠加天赋与装备，首领减效和专属印记效果各自结算',
+  {skip:'curse-support-* 已删，无原版诅咒宝石来源'}, () => {
   const s = outfit(['Curse'], ['curse-support-frailty','curse-support-abyss','curse-support-chains']);
   const baseline = structuredClone(s.gemInstances);
   assert.equal(curseGemInfo(s, 'frailty', getStats(s)).level, 3);
@@ -115,7 +118,8 @@ test('诅咒按源表增量叠加天赋与装备，首领减效和专属印记�
   assert.ok(curseGemInfo(s, 'abyss', selectedStats));
 });
 
-test('专属蚀骨和猎痕保留固定效果并在面板说明等级未结算', () => {
+test('专属蚀骨和猎痕保留固定效果并在面板说明等级未结算',
+  {skip:'curse-support-* 已删，无原版诅咒宝石来源'}, () => {
   const s = outfit(['Curse'], ['curse-support-rot', 'curse-support-hunt']);
   const stats = getStats(s);
   assert.equal((curseView(s, stats.mechanicAccess.curses, stats).match(/宝石等级未结算/g) || []).length, 2);
@@ -126,7 +130,7 @@ test('专属蚀骨和猎痕保留固定效果并在面板说明等级未结算',
 });
 
 for (const [mode, base, factor, firstPulse] of [['trap',20,95/80,.45],['mine',18,45/40,.4]]) {
-  test(`${mode} 的复合标签只命中已连符阵，伤害脉冲与 PoB 实际等级一致`, {skip:'符阵 2026-12-25 defer'}, () => {
+  test(`${mode} 的复合标签只命中已连符阵，伤害脉冲与 PoB 实际等级一致`, {skip:'mechanic-rune-* 已删，符阵系统无来源（2026-12-25 defer）'}, () => {
     const id = `mechanic-rune-${mode}`;
     const s = outfit(['TrapOrMine'], [id]);
     setGemInstanceProgress(s, id, {level:base, xp:0});

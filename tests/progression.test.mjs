@@ -139,5 +139,5 @@ test('all sixteen atlas completion points have a valid bounded allocation',()=>{
 test('quality flask healing consumes finite charges and respects cooldown',()=>{
   const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};
   advanceGame(s,.25);assert.equal(s.flaskCharges,0);assert.equal(s.flaskCooldown,8);assert.ok(s.playerHp>getStats(s).maxHp*.46);
-  const hp=s.playerHp;advanceGame(s,.25);assert.ok(s.playerHp-hp<1);assert.equal(s.flaskCharges,0);
+  const hp=s.playerHp;advanceGame(s,.25);assert.ok(Math.abs(s.playerHp-hp-getStats(s).regen*.25)<1e-9,'cooldown blocks a second flask heal; only regen applies');assert.equal(s.flaskCharges,0);
 });
