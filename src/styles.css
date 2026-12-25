@@ -421,7 +421,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .character-title{display:flex;justify-content:flex-end}
 
 /* PoE inventory */
-.poe-inventory{--cell:44px}
+.poe-inventory{--cell:48px}
 .poe-top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
 .paper-doll{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:4px}
 .doll-slot{border:1px solid var(--line);background:#0d1620;display:flex}
@@ -445,7 +445,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .poe-grid{display:grid;grid-template-columns:repeat(12,var(--cell));grid-auto-rows:var(--cell);grid-auto-flow:dense;gap:2px;padding:2px;border:1px solid var(--line);overflow-x:auto;
  background:repeating-linear-gradient(to right,#0d1620 0 var(--cell),#16222e var(--cell) calc(var(--cell) + 2px)),repeating-linear-gradient(to bottom,#0d1620 0 var(--cell),#16222e var(--cell) calc(var(--cell) + 2px))}
 .bag-grid{min-height:calc(var(--cell)*8 + 16px)}
-.stash-grid{min-height:calc(var(--cell)*24 + 48px)}
+.stash-grid{--cell:26px;min-height:calc(var(--cell)*24 + 48px)}
 .grid-item{position:relative;display:grid;place-items:center;background:rgba(20,32,44,.85);border:0;cursor:pointer;padding:2px;min-width:0}
 .grid-item small{position:absolute;right:2px;bottom:1px;color:var(--gold);font-size:10px}
 .grid-item.unusable{opacity:.45}
