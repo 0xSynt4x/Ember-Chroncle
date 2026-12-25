@@ -79,6 +79,7 @@ const statLabel=id=>{
   }
   return out.join('')||id;
 };
+const fmtVal=v=>String(Math.round(v*100)/100);
 const pobStatLines=(gem,level)=>{
   const d=GEM_LEVEL_DATA[gem.id];if(!d?.levelRows?.length)return '';
   const row=d.levelRows[Math.min(level,d.levelRows.length)-1]||d.levelRows[0];
@@ -87,16 +88,16 @@ const pobStatLines=(gem,level)=>{
     if(used.has(id)||!v)continue;
     const tpl=STAT_DESC_ZH[id];
     if(tpl){
-      let text=tpl.replace(/\{0(?::\+d)?\}/g,String(v));
+      let text=tpl.replace(/\{0(?::\+d)?\}/g,fmtVal(v));
       if(/\{1/.test(text)){
         const pair=Object.entries(vals).find(([k2])=>k2!==id&&STAT_DESC_ZH[k2]===tpl);
-        if(pair){text=text.replace(/\{1(?::\+d)?\}/g,String(pair[1]));used.add(pair[0]);}
-        else text=text.replace(/\{1(?::\+d)?\}/g,String(v));
+        if(pair){text=text.replace(/\{1(?::\+d)?\}/g,fmtVal(pair[1]));used.add(pair[0]);}
+        else text=text.replace(/\{1(?::\+d)?\}/g,fmtVal(v));
       }
       lines.push(text);
     }else{
       const pct=/_\+%|_%$|permyriad/.test(id);
-      lines.push(`${statLabel(id)} ${v>0?'+':''}${v}${pct?'%':''}`);
+      lines.push(`${statLabel(id)} ${v>0?'+':''}${fmtVal(v)}${pct?'%':''}`);
     }
     used.add(id);
   }
@@ -180,11 +181,11 @@ export function renderSkillTiles(s,{icon,ruleChip,stats=gemEquipmentStats(s)}){
   const sorted=items=>[...items].sort((a,b)=>colorRank(a)-colorRank(b)||(a.unlockLevel||0)-(b.unlockLevel||0)||a.name.localeCompare(b.name,'zh'));
   const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
   const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tagZh(tag))}</option>`).join('');
-  return `    ${pausedNote}${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
+  return `    ${pausedNote}<details class="skill-catalog"><summary>技能目录（Wiki）</summary>${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
     <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动技能目录</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(SKILLS)}</select><span class="muted">${SKILLS.length} 种 · 武器限定 · 详情预览 · ${detail}</span></div>
     <div class="card-grid gem-grid gem-tiles">${sorted(SKILLS).map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
     <div class="toolbar skill-codex-tools" data-codex-kind="support"><h2>辅助宝石目录</h2><input id="support-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索辅助宝石"><select id="support-codex-category" class="codex-category" aria-label="辅助宝石分类"><option value="">全部分类</option>${categoryOptions(SUPPORTS)}</select><span class="muted">已装配 ${socketedRoleIds(s,'support').size} 种 · 点击连接或卸下 · ${detail}</span></div>
-    <div class="card-grid gem-grid gem-tiles">${sorted(SUPPORTS).map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div>`;
+    <div class="card-grid gem-grid gem-tiles">${sorted(SUPPORTS).map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div></details>`;
 }
 export function filterSkillCodex(tools){
   const query=(tools.querySelector('.codex-search')?.value||'').trim().toLowerCase();

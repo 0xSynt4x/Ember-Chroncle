@@ -32,7 +32,7 @@ import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
-import {createGemInstance,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
+import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
@@ -364,6 +364,9 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon.name=rule.base;
   s.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
+  const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
+  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
+  for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
   s.playerHp=getStats(s).maxHp;
   s.mana=getStats(s).maxMana;
   addLog(s,'system','你在余烬海岸醒来。微弱的火光，仍在掌心跳动。');
@@ -1503,7 +1506,10 @@ function killEnemy(s,stats,context){
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
-  if(rollEquipment(s,e.isBoss,mods.quantity)){
+  const equipRolls=e.isBoss?3:2;
+  for(let roll=0;roll<equipRolls;roll++){
+    if(roll>0&&random(s)>=(e.isBoss?.6:.25))continue;
+    if(!rollEquipment(s,e.isBoss,mods.quantity))continue;
     const rarityBonus=stats.itemRarity+(e.frozen>0?stats.frozenItemRarity:0)+(e.shockTime>0?stats.shockedItemRarity:0);
     const rarity=equipmentRarity(s,e.isBoss,rarityBonus);
     const level=clamp(zone.level+Math.floor(random(s)*4)+(!active&&zone.id===11?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
@@ -1511,6 +1517,21 @@ function killEnemy(s,stats,context){
     const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
     const item=generateItem(s,level,rarity,undefined,undefined,undefined,influence);
     storeDrop(s,item);
+  }
+  if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
+    const bracket=zone.level;
+    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)).filter(g=>{
+      const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
+      if(special)return bracket>=68;
+      return (g.unlockLevel||1)<=bracket+8;
+    });
+    if(pool.length){
+      const specialPool=pool.filter(g=>(g.tags||[]).some(t=>['awakened','exceptional'].includes(t)));
+      const gem=(specialPool.length&&random(s)<.08)?pick(s,specialPool):pick(s,pool);
+      const quality=random(s)<.15?1+Math.floor(random(s)*10):0;
+      createGemInstance(s,gem.id,{quality});
+      addLog(s,'loot',`宝石掉落：${gem.name}${quality?`（品质 ${quality}%）`:''}，已放入技能石仓库。`);
+    }
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity,inMap:!!active})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
