@@ -1168,7 +1168,17 @@ function calculateStats(s,inactiveEquipment={},context){
   result.hitPaths=packets;
   result.damageParts=Object.fromEntries(Object.entries(parts).map(([k,v])=>[k,round(Math.max(0,v))]));
   const typedTotal=Object.values(result.damageParts).reduce((a,v)=>a+v,0);
-  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0))*(1+(result.enemyDamageTakenPct||0)));result.damage=result.typedDamage;
+  // Conditional ascendancy effects, evaluated against live state (original rules).
+  let condMore=0;
+  if(result.moreDamageIfKilledRecentlyPct&&s.elapsed-(s.recent?.kill??-99)<=4)condMore+=result.moreDamageIfKilledRecentlyPct;
+  if(result.moreDamageVsLowLifePct&&s.enemy&&s.enemy.hp<=s.enemy.maxHp*.5)condMore+=result.moreDamageVsLowLifePct;
+  if(result.finalRepeatMorePct&&(support.repeat||1)>1)condMore+=result.finalRepeatMorePct/(support.repeat||1);
+  if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore+=result.projectileReturnChance;
+  if(result.extraChaosChanceGain)condMore+=result.extraChaosChanceGain; // chance lines pre-multiplied below
+  if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore+=result.arcaneSurgeMoreSpellPct;
+  if(result.distillerUntil&&s.elapsed<result.distillerUntil)condMore+=0;
+  result.conditionalMorePct=condMore;
+  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0)+condMore)*(1+(result.enemyDamageTakenPct||0)));result.damage=result.typedDamage;
   result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
   if(Number.isFinite(skill.effects?.moreDamageMultiplier))result.skillMultiplier*=skill.effects.moreDamageMultiplier;
   if (meleeArea) {
@@ -1224,6 +1234,7 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   if(result.preciseTechnique&&isAttack&&result.accuracy>result.fullLife)result.skillMultiplier*=1.4;
   result.suppression=clamp(result.suppression,0,1);
+  if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
   result.attackSpeed=clamp(result.attackSpeed,0,1.5);
   // A soft knee keeps additional evasion useful after 35%, while approaching
   // (never exceeding) the 50% hard limit. It prevents dead endgame suffixes.
@@ -1462,6 +1473,7 @@ function killEnemy(s,stats,context){
   const {playerKill=!e.allyKill&&!e.runeKill,frozen=e.frozen>0}=context||{};
   const cursed=s.curses.some(id=>cursePower(s,e,id,stats)>0);
   s.recent.kill=s.elapsed;
+  if(e.isBoss&&stats.attackSpeedOnRareKillPct)s.ascRareKillUntil=s.elapsed+20;
   triggerUniqueOnslaught(s,'kill',stats);
   const killer=Number.isSafeInteger(e.killCredit)?s.allies.units.find(unit=>unit.id===e.killCredit):
     e.killCredit&&typeof e.killCredit==='object'&&s.allies.units.includes(e.killCredit)?e.killCredit:null;
@@ -1688,7 +1700,7 @@ function drinkFlask(s,stats){
   const healing=lifeFlaskRecovery(s,stats);
   if(stats.flaskBlood){
     s.flaskHealing=healing.duration;
-    s.flaskHealingRate=healing.rate;
+    s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0));
   }
   else s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*healing.fraction);
   return true;
@@ -2725,6 +2737,8 @@ export function advanceGame(s,seconds){
         if(s.fortifyTimer>0)damage*=1-s.fortifyStacks*.01;
         if(s.wardUntil>=s.elapsed)damage*=.2;
         damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0));
+        if(stats.lessFromBlindedPct&&e.blindUntil>s.elapsed)damage*=1-stats.lessFromBlindedPct;
+        if(stats.lessFromChilledPct&&e.chillTime>s.elapsed)damage*=1-stats.lessFromChilledPct;
         const mitigated=damage,hp=s.playerHp;
         damage=takeHit(s,stats,damage);
         if (stats.arcticChillDuration && mitigated > 0) chillAttacker(e, stats, stats.arcticChillDuration);
