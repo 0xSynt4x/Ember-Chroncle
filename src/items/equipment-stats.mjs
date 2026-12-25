@@ -29,7 +29,7 @@ const gearCache = new WeakMap();
 export function gearStats(item, s, isAttack) {
   // Non-unique gear stats depend only on the item itself; cache by identity
   // plus a mutation signature (quality/enchant/affix values).
-  if (item && !item.uniqueId) {
+  if (item && !item.uniqueId && !hasEldritch(item) && !item.corruptionMods?.length && !item.catalyst) {
     const sig = [isAttack ? 1 : 0, item.quality || 0, item.enchant || 0,
       ...(item.prefixes || []).flatMap(a => a.values || []),
       ...(item.suffixes || []).flatMap(a => a.values || []),

@@ -40,7 +40,7 @@ export const SKILLS = [
   skill('tornado','龙卷射击','射出穿透箭，碎箭随即回击同一敌人一次。每段独立判定命中。','远程',.66,1,30,'wind',['攻击','投射物'],['bow'],{repeat:2}),
   skill('ice-shot','冰霜射击','射出一支箭，命中时 50% 物理伤害转化为冰霜，并使敌人冰缓。','远程',1.2,1.25,18,'snow',['攻击','投射物','冰霜','范围'],['bow'],{convert:{cold:.5},chill:.2}),
   // —— 攻击 · 近战 ——
-  skill('cleave','横扫','挥舞武器横扫前方；装备时获得 20 护甲。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword'],{},{armor:20}),
+  skill('cleave','横扫','挥舞武器横扫前方。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword'],{},{armor:20}),
   skill('double','双重打击','快速连续两次打击。','近战',.63,.9,5,'swords',['攻击','近战','连击'],['sword','dagger','claw'],{repeat:2}),
   skill('cyclone','旋风斩','引导旋转，持续攻击周围敌人。','近战',.6,.6,12,'wind',['攻击','近战','引导','范围'],['axe','sword','mace','staff']),
   skill('reave','破空斩','每次命中使对同一目标的下次破空斩伤害提高 12%，最多叠 4 层。仅限匕首、爪与单手剑。','近战',.82,.8,25,'dagger',['攻击','近战','范围'],['sword','dagger','claw']),
@@ -48,12 +48,12 @@ export const SKILLS = [
   skill('viper','毒蛇打击','60% 物理伤害转化为混沌，60% 几率造成中毒。仅限爪、匕首与剑。','近战',.82,.9,1,'dagger',['攻击','近战','混沌','持续'],['dagger','claw','sword'],{convert:{chaos:.6},poisonChance:.6}),
   skill('smite','圣击','近战打击并附加闪电伤害，10% 几率感电；命中回复 0.8% 最大生命。','近战',1.05,1.3,1,'bolt',['攻击','近战','闪电'],['sceptre','mace','staff'],{addedLightning:1,shock:.1,heal:.008}),
   // —— 法术 ——
-  skill('fireball','火球术','掷出火球爆炸；暴击伤害加成 +15%。','法术',1.3,1.3,1,'flame',['法术','火焰','投射物','范围'],spellWeapons,{},{critMulti:.15}),
+  skill('fireball','火球术','掷出火球爆炸。','法术',1.3,1.3,1,'flame',['法术','火焰','投射物','范围'],spellWeapons,{},{critMulti:.15}),
   skill('frost','霜寒脉冲','冰霜投射物，有几率冻结敌人。','法术',1.05,1.05,3,'snow',['法术','冰霜','投射物'],spellWeapons,{freeze:.1}),
-  skill('lightning','电弧','闪电弧线跳跃到附近敌人；暴击几率 +3%。','法术',1.16,1.2,8,'bolt',['法术','闪电'],spellWeapons,{shock:.08},{critChance:.03}),
-  skill('summon','灵魂侍从','召唤 2 名骷髅战士；装备时每秒回复 2 生命。','召唤',1.3,1.3,15,'ghost',['法术','召唤'],spellWeapons,{minions:2},{regen:2}),
+  skill('lightning','电弧','闪电弧线跳跃到附近敌人。','法术',1.16,1.2,8,'bolt',['法术','闪电'],spellWeapons,{shock:.08},{critChance:.03}),
+  skill('summon','灵魂侍从','召唤骷髅战士。','召唤',1.3,1.3,15,'ghost',['法术','召唤'],spellWeapons,{minions:2},{regen:2}),
   skill('meteor','陨星','火焰之雨坠落，落地时爆炸。','法术',2.2,2,20,'flame',['法术','火焰','范围'],spellWeapons),
-  skill('divine','圣焰','引导聚集能量后释放，50% 物理伤害转化为闪电；装备时 +5% 元素抗性。','法术',1.3,1.3,35,'sun',['法术','闪电','引导'],spellWeapons,{convert:{lightning:.5},shock:.1},{resistance:.05}),
+  skill('divine','圣焰','引导聚集能量后释放，50% 物理伤害转化为闪电。','法术',1.3,1.3,35,'sun',['法术','闪电','引导'],spellWeapons,{convert:{lightning:.5},shock:.1},{resistance:.05}),
   skill('void','灼热光线','引导火焰光束，持续灼烧当前敌人。','法术',1,.22,12,'spark',['法术','火焰','引导','持续'],spellWeapons,{nativeDot:{kind:'native-dot',type:'fire',spellDamage:true,durationStat:'base_skill_effect_duration',hitless:true,stageCountStat:'display_max_fire_beam_stacks',stageDamageStat:'fire_beam_additional_stack_damage_+%_final'}}),
   skill('soul-drain','灵魂汲取','穿透敌人的混沌投射物，施加独立的高额混沌持续伤害，并在侵蚀期间每秒回复 1% 最大生命。','法术',.85,1.2,28,'ghost',['法术','混沌','投射物','持续'],spellWeapons,{damageBase:soulrendBase,nativeDot:{kind:'decay',type:'chaos',duration:.6,qualityDuration:.01,spellDamage:true},drain:.01}),
 ];
