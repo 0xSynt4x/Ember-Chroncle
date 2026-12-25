@@ -1,6 +1,7 @@
 import {calculateAilmentRates, hitConversionModifiers, scaleHitPackets, allowsDamage, dotMultiplier} from '../combat/conversion.mjs';
 import {activeSource, damageGems, sourceTiming} from './pob-active-source.mjs';
 import {pobActiveEncounter, applyPobActiveDot} from './pob-active-damage.mjs';
+import {baneLinkedHexes} from './curse-gems.mjs';
 
 const gems = new Map(damageGems.map(gem => [gem.id, gem]));
 const types = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
@@ -89,6 +90,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     shockPct:enemy.shockTime > 0 ? enemy.shock * 100 : 0, chillPct:enemy.chillTime > 0 ? enemy.chill * 100 : 0,
     sphereShocked:enemy.shockTime > 0, sphereFrozen:enemy.frozen > 0,
     hexed:Boolean(enemy.lastingHex || enemy.curseUntil > state.elapsed || enemy.activeHexes?.length),
+    cursesApplied:effectId === 'Bane' ? baneLinkedHexes(state, stats).length : 0,
     nearbyAllies:state.allies.units.length, closeRange:skill.tags.includes('近战'), secondForm:effectId === 'IceSpear',
     pendingBursts:enemy.activeQueue?.filter(cast => cast.instanceId === instanceId).length || 0,
     channelSeconds:(previous.tick || 0) * .25, manaSpentPerRune:stats.manaCost,

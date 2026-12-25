@@ -46,6 +46,19 @@ for (const definition of SUPPORTS) {
     attributeColors: baseline?.attributeColors ?? [],
   });
 }
+// Wired 2026-12-26 by user decision (original mechanics); the generated
+// catalog rows still carry the old deferred phaseStatus.
+const WIRED_PHASE_OVERRIDES = new Set([
+  'pob-automation', 'pob-autoexertion',
+  'pob-support-divine-blessing', 'pob-support-eternal-blessing',
+  // Link/Pact wired 2026-12-26 (user decision).
+  'pob-soul-link', 'pob-flame-link', 'pob-vampiric-link', 'pob-protective-link',
+  'pob-intuitive-link', 'pob-destructive-link', 'pob-support-frigid-bond',
+]);
+for (const id of WIRED_PHASE_OVERRIDES) {
+  const baseline = definitionsById.get(id);
+  if (baseline) definitionsById.set(id, {...baseline, phaseStatus: 'in-scope'});
+}
 for (const definition of POB_PERSISTENT_EFFECT_GEMS) {
   const baseline = definitionsById.get(definition.id);
   definitionsById.set(definition.id, {
@@ -68,9 +81,10 @@ export function gemDefinition(definitionId) {
 }
 
 /** Return whether a catalog definition is available in the current phase. */
-// Custom gems deferred by user decision (2026-12-25): rune supports and
-// Bodyswap of Sacrifice stay built but unavailable until revisited.
-const USER_DEFERRED_CUSTOM_GEMS = new Set(['mechanic-rune-trap', 'mechanic-rune-mine', 'bodyswap-sacrifice']);
+// Custom gems deferred by user decision (2026-12-25): Bodyswap of
+// Sacrifice stays built but unavailable until revisited. (Trap/mine gems
+// were discarded outright 2026-12-26 and removed from the definitions.)
+const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice', 'holy-strike', 'pob-portal']);
 
 export function isGemAvailable(definitionId) {
   if (USER_DEFERRED_CUSTOM_GEMS.has(definitionId)) return false;

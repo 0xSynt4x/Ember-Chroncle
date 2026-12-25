@@ -201,9 +201,12 @@ export function pobActiveSkillEffects(id, options = {}) {
   const effects = {activeDamageId:id, convert:sourceConversions(source, options, null),
     weaponDamage:source.origin === 'weapon', weaponDamageMultiplier:source.fields.baseMultiplier ?? 1,
     repeat:Math.max(1, topology.repeats * topology.projectiles * (1 + topology.chains + topology.bounces + topology.splits))};
-  for (const key of ['freeze', 'igniteChance', 'poisonChance', 'bleedChance', 'doubleDamage']) {
+  for (const key of ['freeze', 'igniteChance', 'shockChance', 'poisonChance', 'bleedChance', 'doubleDamage']) {
     if (fx[key] > 0) effects[key] = fx[key];
   }
+  if (fx.poisonDuration > 0) effects.poisonDuration = fx.poisonDuration;
+  if (fx.bleedDuration > 0) effects.bleedDuration = fx.bleedDuration;
+  if (fx.freezeAsThough > 1) effects.freezeAsThough = fx.freezeAsThough;
   if (source.damageOverTime.length === 1) effects.nativeDot = nativeDotRule(source, source.damageOverTime[0]);
   return effects;
 }

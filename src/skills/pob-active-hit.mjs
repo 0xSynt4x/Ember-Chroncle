@@ -139,6 +139,15 @@ export function buildHit(source, context, element) {
     addParts(base, {[range.damageType]:{min:range.minimum, max:range.maximum}}, count * scale);
   }
   addParts(base, context.added, addedEffectiveness);
+  // Skill-granted flat added damage (Smite/Vaal Smite lightning) is a level
+  // row, scaled by added-damage effectiveness like other added damage.
+  for (const type of types) {
+    const minimum = stats['minimum_added_' + type + '_damage_from_skill'];
+    const maximum = stats['maximum_added_' + type + '_damage_from_skill'];
+    if (minimum !== undefined && maximum !== undefined) {
+      addParts(base, {[type]:{min:minimum, max:maximum}}, addedEffectiveness);
+    }
+  }
   resourceDamage(base, source, context, addedEffectiveness);
   const convert = sourceConversions(source, context, element);
   const conversions = conversionPlan({skill:convert, supports:context.conversions});

@@ -1,6 +1,6 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
 import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements,salvageValue} from '../core/engine.mjs';
-import {baseDefinition} from './item-bases.mjs';
+import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketLimit} from './sockets.mjs';
 import {canUseWeapon,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
@@ -190,7 +190,7 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
   const reference=fields(`PoB 参考 · ${requirements.level} 级`,requirements.str&&`力量 ${requirements.str}`,
     requirements.dex&&`敏捷 ${requirements.dex}`,requirements.int&&`智慧 ${requirements.int}`);
-  const type=p&&`${def.twoHanded?'双手':'单手'}${kind(i)}`;
+  const type=p?baseTypeLabel(def):baseTypeLabel(def);
   const profession=p&&(wrongClass?'职业不符':'职业相符');
   const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):

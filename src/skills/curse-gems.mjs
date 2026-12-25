@@ -1,0 +1,405 @@
+// Original PoE curse gems (hexes + marks): socketed curse gems auto-cast on
+// the current enemy. Values come from GEM_LEVEL_DATA level rows / constant
+// stats; nothing here invents numbers. Hex limit is 1 (+additionalCurse from
+// ascendancy/items), mark limit is 1. Hex effect is halved against bosses
+// (existing project rule, marks unaffected).
+import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {equippedGemGroups} from './gem-loadout.mjs';
+import {resolveGemLevel,gemManaCost,gemSupportManaMultiplier} from './gem-levels.mjs';
+import {canSupport} from './skill-data.mjs';
+import {paymentPool,paySkillCost} from '../combat/survival.mjs';
+
+export const CURSE_GEMS = {
+  'mechanic-curse-frailty': {kind:'hex', name:'元素要害'},
+  'mechanic-curse-chains': {kind:'hex', name:'时空锁链'},
+  'mechanic-curse-abyss': {kind:'hex', name:'绝望'},
+  'pob-punishment': {kind:'hex', name:'惩罚'},
+  'pob-enfeeble': {kind:'hex', name:'衰弱'},
+  'pob-flammability': {kind:'hex', name:'易燃'},
+  'pob-frostbite': {kind:'hex', name:'冻伤'},
+  'pob-conductivity': {kind:'hex', name:'导电'},
+  'pob-vulnerability': {kind:'hex', name:'脆弱'},
+  'pob-warlords-mark': {kind:'mark', name:'战争印记'},
+  'pob-assassins-mark': {kind:'mark', name:'刺客印记'},
+  'pob-snipers-mark': {kind:'mark', name:'狙击者印记'},
+  'pob-poachers-mark': {kind:'mark', name:'猎手印记'},
+  'pob-alchemists-mark': {kind:'mark', name:'炼金术士印记'},
+};
+export const isCurseGem = id => Object.hasOwn(CURSE_GEMS, id);
+
+const rowValues = (id, level) =>
+  GEM_LEVEL_DATA[id]?.sourceLevelRows?.[Math.min(level, 40) - 1]?.statValues ?? {};
+const constants = id =>
+  GEM_LEVEL_DATA[id]?.sourceSkillDefinition?.constantStats?.value ?? {};
+const qualityStats = id =>
+  GEM_LEVEL_DATA[id]?.sourceSkillDefinition?.qualityStats?.value ?? {};
+
+// Socketed curse gems with their link mode: blasphemy (aura), hextouch /
+// mark-on-hit (apply on hit), or plain self-cast.
+export function equippedCurseGems(s, stats) {
+  const out = [];
+  for (const group of equippedGemGroups(s)) {
+    const supportIds = group.supports.map(m => m.definition?.id);
+    const baneMember = group.active.find(m => m.definition?.id === 'pob-bane' && m.instance);
+    const doomMember = group.supports.find(m => m.definition?.id === 'pob-support-impending-doom' && m.instance);
+    for (const member of group.active) {
+      const id = member.definition?.id;
+      if (!isCurseGem(id) || !member.instance) continue;
+      const kind = CURSE_GEMS[id].kind;
+      // Bane applies linked hexes itself (marks are not hexes and stay
+      // self-cast). Blasphemy/hextouch links take precedence as before.
+      const mode = supportIds.some(x => x?.includes('blasphemy')) ? 'blasphemy'
+        : supportIds.some(x => x === 'pob-support-hextouch' || x === 'pob-support-awakened-hextouch') ? 'hextouch'
+        : supportIds.includes('pob-support-mark-on-hit') ? 'mark-on-hit'
+        : baneMember && kind === 'hex' ? 'bane'
+        : 'self-cast';
+      const level = resolveGemLevel(id, member.instance.level, stats, true).level;
+      const bane = mode === 'bane' ? {
+        level: resolveGemLevel('pob-bane', baneMember.instance.level, stats, true).level,
+        quality: baneMember.instance.quality + (baneMember.qualityBonus || 0),
+        instanceId: baneMember.instance.id,
+      } : null;
+      // Impending Doom supports hexes that are neither triggered nor auras:
+      // self-cast and Bane-applied hexes qualify, hextouch/blasphemy do not.
+      const doom = doomMember && kind === 'hex' && (mode === 'self-cast' || mode === 'bane') ? {
+        level: resolveGemLevel('pob-support-impending-doom', doomMember.instance.level, stats, true).level,
+        quality: doomMember.instance.quality + (doomMember.qualityBonus || 0),
+      } : null;
+      const blasphemyMember = mode === 'blasphemy'
+        ? group.supports.find(m => m.instance && m.definition?.id?.includes('blasphemy')) : null;
+      const blasphemy = blasphemyMember ? {
+        id: blasphemyMember.definition.id,
+        level: resolveGemLevel(blasphemyMember.definition.id,
+          blasphemyMember.instance.level, stats, true).level,
+      } : null;
+      const supportCosts = group.supports
+        .filter(m => m.instance && canSupport(m.definition, member.definition))
+        .map(m => ({id:m.definition.id,
+          level:resolveGemLevel(m.definition.id, m.instance.level, stats, true).level}));
+      out.push({id, kind, mode, level, bane, doom, blasphemy, supportCosts,
+        quality:member.instance.quality + (member.qualityBonus || 0),
+        instanceId:member.instance.id});
+    }
+  }
+  return out;
+}
+
+// Self-cast curse/mark mana cost, mirroring gemCostInfo + getStats cost
+// modifiers. Bane-linked hexes pay nothing here: only Bane's own cast
+// (through the main skill path) is charged, per the original.
+export function curseManaCost(gem, stats) {
+  const base = gemManaCost(gem.id, gem.level);
+  let multiplier = 1;
+  for (const support of gem.supportCosts || []) {
+    multiplier *= gemSupportManaMultiplier(support.id, support.level);
+  }
+  multiplier = Math.floor(multiplier * 1e4 + .0001) / 1e4;
+  const gemCost = Math.floor(base * multiplier);
+  const reduction = stats?.manaDiscount || 0;
+  const scaled = gemCost * (1 - reduction);
+  const reduced = Math.max(0, reduction > 0 ? Math.ceil(scaled) : Math.floor(scaled));
+  return Math.max(0, Math.round(reduced / (1 + (stats?.manaCostEfficiency || 0)))
+    + (stats?.manaCostFlat || 0));
+}
+
+// Blasphemy turns the hex into an aura reserving mana: 35% (28% awakened,
+// 33% eldritch) from the support's level row, scaled by other linked
+// support multipliers and reservation efficiency. Returns the set of curse
+// ids whose reservation fits the remaining mana cap; deducts from
+// stats.manaCap. Called from getStats after applyAuras.
+export function applyBlasphemyReservations(s, stats) {
+  const active = new Set();
+  stats.blasphemyReservations = {};
+  for (const gem of equippedCurseGems(s, stats)) {
+    if (gem.mode !== 'blasphemy' || !gem.blasphemy) continue;
+    const pct = GEM_LEVEL_DATA[gem.blasphemy.id]
+      ?.levelRows?.[gem.blasphemy.level - 1]?.manaReservationPercent ?? 35;
+    let multiplier = 1;
+    for (const support of gem.supportCosts || []) {
+      if (support.id === gem.blasphemy.id) continue;
+      multiplier *= gemSupportManaMultiplier(support.id, support.level);
+    }
+    const efficiency = 1 + (stats.manaReservationEfficiency || 0);
+    const cost = Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
+    if (stats.manaCap < cost) continue;
+    stats.manaCap -= cost;
+    stats.blasphemyReservations[gem.id] = cost;
+    active.add(gem.id);
+  }
+  stats.blasphemyActive = active;
+  return active;
+}
+
+export function curseLimits(stats) {
+  return {hex: Math.max(0, 1 + Math.floor(stats?.additionalCurse || 0)), mark: 1};
+}
+
+function effectScale(gem, stats, enemy) {
+  let scale = 1 + (stats?.curseEffectPct || 0);
+  if (gem.mode === 'blasphemy') scale *= 0.75; // -25% final (constantStats)
+  if (gem.mode === 'bane') {
+    // Bane: linked curse effect -25% final, +1% per Bane quality point.
+    const c = constants('pob-bane');
+    scale *= 1 + (c['display_linked_curse_effect_+%_final'] || 0) / 100;
+    scale *= 1 + ((qualityStats('pob-bane')['display_linked_curse_effect_+%'] || 0)
+      * (gem.bane?.quality || 0)) / 100;
+  }
+  if (gem.mode === 'mark-on-hit') scale *= 0.7; // -30% curse effect (level row)
+  if (stats?.hexMaster && gem.kind === 'hex') scale *= 0.8;
+  if (enemy?.isBoss && gem.kind === 'hex') scale *= 0.5;
+  // Quality: Despair/Alchemist's Mark grant curse effect per quality point.
+  const q = qualityStats(gem.id);
+  scale *= 1 + ((q['curse_effect_+%'] || q['mark_skills_curse_effect_+%'] || 0) * gem.quality) / 100;
+  return scale;
+}
+
+function durationOf(gem, stats, baneCurseCount = 0) {
+  if (gem.mode === 'bane') {
+    // Curses applied by Bane last for Bane's duration: base 2s, +100% per
+    // curse applied (constantStats), scaled by skill duration modifiers.
+    const c = constants('pob-bane');
+    return (c.base_skill_effect_duration / 1000)
+      * (1 + (c['dark_ritual_skill_effect_duration_+%_per_curse_applied'] || 0)
+        * baneCurseCount / 100)
+      * (1 + (stats?.skillDurationPct || 0));
+  }
+  const base = rowValues(gem.id, gem.level).base_skill_effect_duration
+    ?? constants(gem.id).base_skill_effect_duration;
+  // Marks carry no duration row in PoB data; they persist on the enemy
+  // until replaced or the enemy dies.
+  if (!base) return Infinity;
+  const q = qualityStats(gem.id)['base_curse_duration_+%'] || 0;
+  return (base / 1000) * (1 + (stats?.curseDurationPct || 0) + q * gem.quality / 100);
+}
+
+// Hexes Bane will apply from its socket group, respecting the hex limit
+// and Bane's linked-curse level requirement cap. Used for Bane's
+// damage/duration per curse applied.
+export function baneLinkedHexes(s, stats) {
+  const gems = equippedCurseGems(s, stats).filter(g => g.mode === 'bane');
+  const limits = curseLimits(stats);
+  const out = [];
+  for (const gem of gems) {
+    if (out.length >= limits.hex) break;
+    const cap = rowValues('pob-bane', gem.bane.level)
+      .display_dark_ritual_curse_max_skill_level_requirement;
+    const req = GEM_LEVEL_DATA[gem.id]?.requirements?.[gem.level - 1] ?? 0;
+    if (cap !== undefined && req > cap) continue;
+    out.push(gem);
+  }
+  return out;
+}
+
+// Apply/refresh socketed curses on the current enemy. trigger: 'tick' casts
+// self-cast + blasphemy curses (paying mana for self-cast), 'hit' applies
+// hextouch / mark-on-hit curses, 'bane' applies Bane-linked hexes when Bane
+// is cast. Curses ending (expiry, unsocket, over limit) with Impending Doom
+// linked queue a Doom Blast on s.doomBlastQueue for the engine to resolve.
+// Returns ids applied.
+export function applyCurseGems(s, stats, trigger = 'tick') {
+  const e = s.enemy;
+  if (!e || e.hp <= 0) return [];
+  const gems = equippedCurseGems(s, stats);
+  e.curseGems ??= {};
+  const limits = curseLimits(stats);
+  const baneCount = baneLinkedHexes(s, stats).length;
+  const applied = [];
+  const counts = {hex:0, mark:0};
+  const selected = new Set();
+  for (const gem of gems) {
+    if (counts[gem.kind] >= limits[gem.kind]) continue;
+    if (gem.mode === 'bane' && !baneLinkedHexes(s, stats).some(g => g.id === gem.id)) continue;
+    counts[gem.kind]++;
+    selected.add(gem.id);
+    const want = trigger === 'hit'
+      ? (gem.mode === 'hextouch' || gem.mode === 'mark-on-hit')
+      : trigger === 'bane' ? gem.mode === 'bane'
+      : (gem.mode === 'self-cast' || gem.mode === 'blasphemy');
+    if (!want) continue;
+    if (gem.mode === 'blasphemy' && stats.blasphemyActive
+      && !stats.blasphemyActive.has(gem.id)) continue;
+    const existing = e.curseGems[gem.id];
+    const active = existing && existing.until > s.elapsed;
+    if (active && existing.level === gem.level && gem.mode !== 'bane') continue;
+    if (gem.mode === 'self-cast') {
+      // Original cost: base mana cost times linked support multipliers,
+      // then the same reduction/efficiency/flat modifiers as the main
+      // skill, paid through the normal pool (EB/Blood Magic etc.).
+      // Insufficient mana means no cast and no refresh, so an expiring
+      // hex ends (and Impending Doom can explode).
+      const cost = curseManaCost(gem, stats);
+      const r = {...stats, manaCost:cost, gemManaCost:cost,
+        linkedBaseManaCost:cost, skillLifeCost:0, skillShieldCost:0};
+      const pool = paymentPool(s, r);
+      if (!pool || !paySkillCost(s, r, pool)) continue;
+    }
+    e.curseGems[gem.id] = {until: s.elapsed + durationOf(gem, stats, baneCount),
+      level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
+      ...(gem.doom ? {doom: gem.doom} : {})};
+    applied.push(gem.id);
+  }
+  // Drop curses whose gem was unsocketed, that expired, or exceed the
+  // limit; Impending Doom explodes when its hex ends.
+  for (const id of Object.keys(e.curseGems)) {
+    const entry = e.curseGems[id];
+    if (selected.has(id) && entry.until > s.elapsed) continue;
+    if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
+    delete e.curseGems[id];
+  }
+  return applied;
+}
+
+// Doom Blast (Impending Doom's triggered spell, PoB sup_int.lua): base
+// chaos damage 0.8-1.2 scaled by the same damage-effectiveness formula as
+// other spell gems, 5% base crit, 0.15s cooldown with 3 stored uses.
+// Returns average base damage before increased/more modifiers.
+const DOOM_BLAST = {min:0.8, max:1.2, baseEffectiveness:1.7200000286102,
+  incrementalEffectiveness:0.055599998682737, critChance:0.05, cooldown:0.15, storedUses:3};
+export function doomBlastBase(level) {
+  const lv = Math.min(40, Math.max(1, level));
+  // Same effectiveness formula as pob-gem-runtime-profile, keyed by the
+  // gem's level requirement (actor level), not the gem level itself.
+  const actorLevel = GEM_LEVEL_DATA['pob-support-impending-doom']
+    ?.requirements?.[lv - 1] ?? lv;
+  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
+    * DOOM_BLAST.baseEffectiveness
+    * (1 + DOOM_BLAST.incrementalEffectiveness) ** (actorLevel - 1);
+  return {
+    min: Math.floor(effectiveness * DOOM_BLAST.min + 0.5),
+    max: Math.floor(effectiveness * DOOM_BLAST.max + 0.5),
+    critChance: DOOM_BLAST.critChance,
+    cooldown: DOOM_BLAST.cooldown,
+    storedUses: DOOM_BLAST.storedUses,
+  };
+}
+
+export function activeCurse(s, e, id) {
+  const entry = e?.curseGems?.[id];
+  if (!entry || entry.until <= s.elapsed) return null;
+  return {...entry, values: rowValues(id, entry.level), constants: constants(id)};
+}
+const val = (s, e, id, key) => {
+  const c = activeCurse(s, e, id);
+  return c ? (c.values[key] ?? c.constants[key] ?? 0) * c.scale : 0;
+};
+
+// Resistance reduction in percentage points (positive = lowered).
+export function curseResistReduction(s, e, type) {
+  let total = 0;
+  if (type === 'fire' || type === 'cold' || type === 'lightning') {
+    total += -val(s, e, 'mechanic-curse-frailty', 'base_resist_all_elements_%');
+    const single = {fire:'pob-flammability', cold:'pob-frostbite', lightning:'pob-conductivity'}[type];
+    const key = `base_${type}_damage_resistance_%`;
+    total += -val(s, e, single, key);
+  }
+  if (type === 'chaos') total += -val(s, e, 'mechanic-curse-abyss', 'base_chaos_damage_resistance_%');
+  return total / 100;
+}
+
+// Multiplier on damage the enemy takes. parts/kind describe the hit; DoT
+// kinds pass kind and dotType.
+export function curseDamageTakenMultiplier(s, e, {parts, kind, dotType, isProjectile} = {}) {
+  if (!e?.curseGems) return 1;
+  let mult = 1;
+  const physTaken = val(s, e, 'pob-vulnerability', 'physical_damage_taken_+%') / 100;
+  if (physTaken) {
+    if (kind) { if ((dotType ?? 'physical') === 'physical') mult *= 1 + physTaken; }
+    else if (parts) {
+      const total = Object.values(parts).reduce((a, b) => a + b, 0);
+      if (total > 0) mult *= 1 + physTaken * ((parts.physical || 0) / total);
+    }
+  }
+  const lowLife = val(s, e, 'pob-punishment', 'damage_taken_+%_on_low_life') / 100;
+  if (lowLife && e.hp <= e.maxHp * 0.5) mult *= 1 + lowLife;
+  if (isProjectile && !kind) {
+    const q = activeCurse(s, e, 'pob-snipers-mark');
+    if (q) mult *= 1 + (q.values['projectile_damage_taken_+%'] +
+      (qualityStats('pob-snipers-mark')['projectile_damage_taken_+%'] || 0) * q.quality) * q.scale / 100;
+  }
+  return mult;
+}
+
+// Flat added physical damage taken per hit (Poacher's Mark), pre-mitigation
+// average of the min/max rows; also its -20% physical damage reduction.
+export function curseFlatPhysicalTaken(s, e) {
+  const c = activeCurse(s, e, 'pob-poachers-mark');
+  if (!c) return 0;
+  return ((c.values.minimum_added_physical_damage_taken || 0) +
+    (c.values.maximum_added_physical_damage_taken || 0)) / 2 * c.scale;
+}
+export function cursePhysicalReductionLess(s, e) {
+  return -val(s, e, 'pob-poachers-mark', 'base_additional_physical_damage_reduction_%') / 100;
+}
+
+// Enfeeble: enemy damage less (rare/unique row for bosses), accuracy less.
+export function curseEnemyDamageLess(s, e) {
+  const c = activeCurse(s, e, 'pob-enfeeble');
+  if (!c) return 0;
+  const key = e.isBoss ? 'enfeeble_damage_+%_vs_rare_or_unique_final' : 'enfeeble_damage_+%_final';
+  return Math.min(0.9, -(c.values[key] || 0) * c.scale / 100);
+}
+// Temporal Chains: action speed less (rare/unique row for bosses).
+export function curseActionSpeedLess(s, e) {
+  const c = activeCurse(s, e, 'mechanic-curse-chains');
+  if (!c) return 0;
+  const key = e.isBoss ? 'temporal_chains_action_speed_+%_vs_rare_or_unique_final'
+    : 'temporal_chains_action_speed_+%_final';
+  return Math.min(0.75, -(c.values[key] || 0) * c.scale / 100);
+}
+// Assassin's Mark: additional crit chance (flat, in crit-chance points) and
+// crit multiplier against the marked enemy.
+export function curseCritBonus(s, e) {
+  const c = activeCurse(s, e, 'pob-assassins-mark');
+  if (!c) return {chance:0, multi:0};
+  return {
+    chance: (c.constants.enemy_additional_critical_strike_chance_against_self || 0) / 10000 * c.scale,
+    multi: (c.values.enemy_additional_critical_strike_multiplier_against_self || 0) / 100 * c.scale,
+  };
+}
+// On-hit gains: Poacher's (life/mana per attack hit), Warlord's leech rates.
+export function curseOnHitGains(s, e) {
+  const poacher = activeCurse(s, e, 'pob-poachers-mark');
+  const warlord = activeCurse(s, e, 'pob-warlords-mark');
+  return {
+    life: poacher ? (poacher.values.life_granted_when_hit_by_attacks || 0) * poacher.scale : 0,
+    mana: poacher ? (poacher.values.mana_granted_when_hit_by_attacks || 0) * poacher.scale : 0,
+    lifeLeech: warlord ? (warlord.values.life_leech_on_any_damage_when_hit_by_attack_permyriad || 0) / 10000 * warlord.scale : 0,
+    manaLeech: warlord ? (warlord.values.mana_leech_on_any_damage_when_hit_by_attack_permyriad || 0) / 10000 * warlord.scale : 0,
+  };
+}
+// On-kill gains from marks.
+export function curseOnKillGains(s, e) {
+  const assassin = activeCurse(s, e, 'pob-assassins-mark');
+  return {
+    life: assassin ? (assassin.values.life_granted_when_killed || 0) * assassin.scale : 0,
+    mana: assassin ? (assassin.values.mana_granted_when_killed || 0) * assassin.scale : 0,
+    powerCharge: !!assassin,
+    frenzyCharge: !!activeCurse(s, e, 'pob-poachers-mark'),
+    enduranceCharge: !!activeCurse(s, e, 'pob-warlords-mark'),
+  };
+}
+// Ailment chance granted against cursed enemies (Flammability etc. 25%,
+// Vulnerability bleed 25% on attack hit).
+export function curseAilmentChance(s, e, ailment) {
+  const map = {ignite:['pob-flammability','chance_to_be_ignited_%'],
+    freeze:['pob-frostbite','chance_to_be_frozen_%'],
+    shock:['pob-conductivity','chance_to_be_shocked_%'],
+    bleed:['pob-vulnerability','receive_bleeding_chance_%_when_hit_by_attack']};
+  const entry = map[ailment];
+  return entry ? val(s, e, entry[0], entry[1]) / 100 : 0;
+}
+
+// Alchemist's Mark ground (single-target model: ground applies to the marked
+// enemy directly). Ignites/poisons inflicted on the marked enemy create
+// burning/caustic ground dealing a percentage of the ailment's damage per
+// second for the ground duration; hits grant flask charges once per 3s.
+export function alchemistGround(s, e) {
+  const c = activeCurse(s, e, 'pob-alchemists-mark');
+  if (!c) return null;
+  return {
+    burningPct: (c.values['alchemists_mark_igniter_creates_burning_ground_%_ignite_damage'] || 0) * c.scale,
+    causticPct: (c.values['alchemists_mark_poisoner_creates_caustic_ground_%_poison_damage'] || 0) * c.scale,
+    duration: (c.constants.base_skill_effect_duration || 4000) / 1000,
+    flaskCharges: c.constants['alchemists_mark_grant_attacker_x_flask_charges_when_hit_once_per_3s'] || 0,
+  };
+}

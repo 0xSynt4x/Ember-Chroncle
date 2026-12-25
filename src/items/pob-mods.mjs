@@ -1,4 +1,5 @@
 import {ITEM_BASES} from '../data/item-base-data.mjs';
+import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {gemLevelLabel, gemLevelStat} from '../skills/gem-levels.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -7,7 +8,13 @@ import {POB_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VE
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
-const baseTypes = new Map(ITEM_BASES.map(base => [base.id, base.type]));
+// Hand-added bases reuse the tag entry of a same-slot base (belt/amulet/ring
+// pools are slot-wide in PoB), so affix pools match the original.
+for(const extra of ITEM_BASE_EXTRA){
+  const donor=ITEM_BASES.findIndex(b=>b.slot===extra.slot);
+  if(donor>=0)baseIds.set(extra.id,POB_BASE_TAG_IDS[donor]);
+}
+const baseTypes = new Map([...ITEM_BASES,...ITEM_BASE_EXTRA].map(base => [base.id, base.type]));
 const pools = new Map();
 const elevations = new WeakMap();
 const numberPattern = /-?\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g;

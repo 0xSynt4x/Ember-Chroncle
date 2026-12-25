@@ -1,9 +1,12 @@
 import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, resolvePersistentDeployment, resolvePobPersistentAuraGem} from './pob-persistent-effect-rules.mjs';
-import {gemRequirementReason, resolveGemLevel} from './gem-levels.mjs';
+import {gemRequirementReason, resolveGemLevel, gemSupportManaMultiplier} from './gem-levels.mjs';
+import {canSupport} from './skill-data.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
 import {gemRuntimeFor} from './gem-runtime.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {LINKED_RESERVATION_GEMS,linkedReservationPct,blessingForGroup,divineBlessingCost} from './reservation-links.mjs';
+import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 
 const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
 const allyAuraStatFields = new Set([
@@ -48,13 +51,56 @@ export function persistentSkillRuntime(state, stats) {
       equipmentRequirementReason(state, adapter.equipmentRequirement);
     if (pauseReason) return [{...status, pauseReason}];
 
-    const resolved = resolvePobPersistentAuraGem(definition.id, level, status.quality);
+    let resolved = resolvePobPersistentAuraGem(definition.id, level, status.quality);
+    // Spellslinger/Autoexertion reserve per linked skill (original formula
+    // in reservation-links.mjs); Automation reserves nothing.
+    if (LINKED_RESERVATION_GEMS[definition.id]) {
+      const kind = LINKED_RESERVATION_GEMS[definition.id].kind;
+      const pct = linkedReservationPct(group, definition.id, stats, member =>
+        kind === 'warcry'
+          ? (member.definition?.tags ?? []).includes('warcry')
+          : (member.definition?.tags ?? []).includes('法术')
+            && !(member.definition?.roles ?? []).includes('persistent'));
+      resolved = {...resolved, reservation: Object.freeze({...resolved.reservation,
+        manaPct: pct / 100, manaPercentPresent: true, manaFlat: null})};
+      status.linkedReservationPct = pct;
+    }
+    // Blessing supports convert the aura reservation (divine: one-time
+    // cost + duration; eternal: free, disables other mana reservations).
+    const blessing = blessingForGroup(group, definition, stats);
+    if (blessing) {
+      status.blessing = {...blessing,
+        cost: blessing.type === 'divine'
+          ? divineBlessingCost(blessing, resolved.reservation, stats) : 0};
+      resolved = {...resolved, reservation: Object.freeze({...resolved.reservation,
+        manaPct: 0, manaPercentPresent: true, manaFlat: null,
+        lifePct: 0, lifePercentPresent: false, lifeFlat: null})};
+    }
+    // Linked supports scale reservation by their mana multiplier
+    // (Enlighten 92% at lv3, Increased Duration 140%, Generosity 100%...),
+    // as in the original. Unmodifiable reservations ignore it.
+    let reservationMultiplier = 1;
+    for (const support of group.supports) {
+      if (!support.instance || !canSupport(support.definition, definition)) continue;
+      const supportLevel = resolveGemLevel(support.definition.id,
+        support.instance.level, stats, true).level;
+      reservationMultiplier *= gemSupportManaMultiplier(support.definition.id, supportLevel);
+    }
+    if (reservationMultiplier !== 1 && !resolved.reservation.manaPctUnmodifiable && !status.blessing && !LINKED_RESERVATION_GEMS[definition.id]) {
+      const r = resolved.reservation;
+      resolved = {...resolved, reservation: Object.freeze({...r,
+        manaPct: r.manaPct * reservationMultiplier,
+        lifePct: r.lifePct * reservationMultiplier,
+        manaFlat: r.manaFlat === null ? null : r.manaFlat * reservationMultiplier,
+        lifeFlat: r.lifeFlat === null ? null : r.lifeFlat * reservationMultiplier})};
+    }
     if (adapter.mine) status.mine = resolvePersistentDeployment(definition.id, level, status.quality);
     if (adapter.stance) {
       const base = GEM_LEVEL_DATA[definition.id].levelRows[level - 1].cooldown;
       status.stanceCooldown = base / Math.max(.01, 1 + resolved.stats.stanceCooldownRecovery + (stats.globalCooldownRecovery || 0));
     }
     return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool:runtime.reservationPool,
+      blessing:status.blessing, linkedReservationPct:status.linkedReservationPct,
       equipmentSlot:group.equipmentSlot, socketIndex:member.socketIndex, linkGroupId:group.id}];
   }));
 }
@@ -143,6 +189,13 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
   }
 
   const activeDefinitions = new Set();
+  // Eternal Blessing: while its aura is up, non-blessing skills that
+  // reserve mana are disabled (original). One blessing at a time.
+  const eternalBlessing = persistentSkills.some(selected =>
+    selected.blessing?.type === 'eternal' && !selected.pauseReason);
+  stats.eternalBlessingActive = eternalBlessing;
+  stats.blessingActive = Boolean(state.blessingUntil > state.elapsed);
+  let blessingUsed = false;
   for (const selected of persistentSkills) {
     const {id, instanceId, pool, level} = selected;
     const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level};
@@ -154,6 +207,30 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     }
     if (!selected.mine && activeDefinitions.has(id)) {
       status.pauseReason = '同名光环已由较早的有效孔位启用';
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+    if (selected.blessing) {
+      if (blessingUsed) {
+        status.pauseReason = '只能同时受益于一个祝福光环';
+        status.blessing = selected.blessing;
+        stats.suspendedPersistentSkills.push(instanceId);
+        stats.persistentSkillStatus[instanceId] = status;
+        continue;
+      }
+      blessingUsed = true;
+      status.blessing = selected.blessing;
+      if (selected.blessing.type === 'divine'
+        && !(state.blessingInstanceId === instanceId && state.blessingUntil > state.elapsed)) {
+        status.pauseReason = '神圣祝福尚未施放';
+        stats.suspendedPersistentSkills.push(instanceId);
+        stats.persistentSkillStatus[instanceId] = status;
+        continue;
+      }
+    } else if (eternalBlessing && pool !== 'life'
+      && (selected.reservation.manaPct > 0 || selected.reservation.manaFlat > 0)) {
+      status.pauseReason = '永恒祝福期间非祝福保留技能停用';
+      stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
@@ -191,7 +268,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const more = pool === 'mana' && !selected.reservation.manaPctUnmodifiable && stats.supremeEgo && stats.maxMana
       ? Math.floor(cost * 50 / stats.maxMana) / 100
       : 0;
-    const effect = (1 + (stats.auraEffectPct || 0)) * (1 + more);
+    const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)) * (1 + more);
     const isAura = persistentAuraIds.has(id);
     if (selected.mine && status.mineCount > 0) applyMineAura(stats, selected.mine, status.mineCount);
     if (selected.stanceCooldown) {
@@ -235,9 +312,43 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     stats.auraReservations[instanceId] = {cost, more, pool};
     stats.persistentSkillStatus[instanceId] = {
       ...status, ...selected.stats, active:true, reservation:{cost, more, pool}, effects:selected.stats,
+      blessing:selected.blessing, linkedReservationPct:selected.linkedReservationPct,
       unsupportedMechanics:selected.unsupportedMechanics,
       sourceMissingMechanics:selected.sourceMissingMechanics,
       unsupportedQualityMechanics:selected.unsupportedQualityMechanics,
     };
   }
+}
+
+// Divine Blessing auto-cast (idle model): when the blessing aura expires,
+// recast it if the one-time cost is payable; mana shortage leaves it down
+// until affordable, exactly like a manual recast the player cannot pay.
+export function tickBlessings(state, stats) {
+  for (const status of Object.values(stats.persistentSkillStatus ?? {})) {
+    const blessing = status.blessing;
+    if (!blessing || blessing.type !== 'divine') continue;
+    if (state.blessingInstanceId === status.instanceId && state.blessingUntil > state.elapsed) return false;
+    // Original Divine Blessing has a 0.5s cast time: the recast occupies
+    // the player (no attacks) and the aura starts when the cast finishes.
+    if (state.blessingCastInstanceId === status.instanceId
+      && (state.blessingCastUntil || 0) > state.elapsed) return false;
+    if (state.blessingCastInstanceId === status.instanceId
+      && state.blessingCastUntil) {
+      state.blessingInstanceId = status.instanceId;
+      state.blessingUntil = state.elapsed
+        + blessing.duration * (1 + (stats.skillDurationPct || 0));
+      state.blessingCastUntil = 0;
+      state.blessingCastInstanceId = null;
+      return true;
+    }
+    const costStats = {...stats, manaCost: blessing.cost};
+    const pool = paymentPool(state, costStats, false);
+    if (!pool) return false;
+    paySkillCost(state, costStats, pool);
+    state.blessingCastInstanceId = status.instanceId;
+    state.blessingCastUntil = state.elapsed
+      + 0.5 / Math.max(.01, 1 + (stats.castSpeed || 0));
+    return true;
+  }
+  return false;
 }

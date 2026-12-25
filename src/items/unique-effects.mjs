@@ -245,7 +245,7 @@ const BATCH2 = [
   [/^Attacks you use yourself have ([\d.]+)% more Attack Speed$/, m => ({attackSpeed: pct(m[1])})],
   [/^Trigger Socketed Minion Spells on Kill/, {triggerSocketed: 'minion'}],
   [/^Minion Spells Triggered by this Item/, {triggerSocketed: 'minion'}],
-  [/^Create Consecrated Ground when you Shatter/, {lifeRegenPct: .06}],
+  [/^Create Consecrated Ground when you Shatter/, {consecratedOnShatter: 1}],
   [/^Arrows fired from the first firing points always Pierce$/, {pierce: 1}],
   [/^Arrows fired from the second firing points Fork$/, {fork: 1}],
   [/^Arrows fired from the third firing points Return to you$/, {projectileReturnChance: 1}],
@@ -367,7 +367,7 @@ const BATCH3 = [
   [/^Retaliation Skills deal ([\d.]+)% increased Damage$/, m => ({damagePct: pct(m[1])})],
   [/^Damaging Retaliation Skills become Usable every ([\d.]+) seconds$/, {cooldownRecoveryPct: .3}],
   [/^You have Unholy Might while you have no Energy Shield$/, {moreDamagePct: .3}],
-  [/^Create Profane Ground instead of Consecrated Ground$/, {enemyDamageTakenPct: .1}],
+  [/^Create Profane Ground instead of Consecrated Ground$/, {profaneInstead: 1}],
   [/^Damage taken from Blocked Hits cannot bypass Energy Shield$/, {chaosEsProtect: 1}],
   [/^Damage taken from Unblocked hits always bypasses Energy Shield$/, {esBypass: 1}],
 

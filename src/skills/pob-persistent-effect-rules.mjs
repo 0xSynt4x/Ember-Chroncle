@@ -127,7 +127,7 @@ const definitions = [
   { id: 'pob-purity-of-lightning', name: '闪电净化', description: '提高闪电抗性与最大闪电抗性。', supportedEffectRules: [percent('base_lightning_damage_resistance_%', 'lightningResistance'), percent('base_maximum_lightning_damage_resistance_%', 'maxLightningResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-precision', name: '精准', description: '增加命中值和暴击几率提高。', supportedEffectRules: [flat('accuracy_rating', 'accuracy'), percent('skill_buff_grants_critical_strike_chance_+%', 'critChancePct')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-malevolence', name: '恶意', description: '提高持续伤害与技能效果持续时间；光环覆盖范围仍受单目标模型限制。', supportedEffectRules: [percent('delirium_aura_damage_over_time_+%_final', 'dotPct'), percent('delirium_skill_effect_duration_+%', 'skillDurationPct')], unsupportedMechanics: [unsupported('delirium_skill_effect_duration_+%', '此字段已接入现有技能持续时间结算；部署实体、地面效果和状态切换仍需要独立生命周期时间轴，当前运行层未建模。'), radius, noHitMarker] },
-  { id: 'pob-zealotry', name: '热情', description: '提高法术伤害和法术暴击几率；命中时生成奉献地面的触发效果不纳入。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellDamagePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], unsupportedMechanics: [unsupported('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy', '命中稀有或传奇敌人时生成奉献地面属于条件触发与地面效果；单体模型不维护地面或其持续状态。', constantPath('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy')), radius, noHitMarker] },
+  { id: 'pob-zealotry', name: '热情', description: '提高法术伤害和法术暴击几率；命中稀有或传奇敌人时有几率生成奉献地面（玩家回血）。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellDamagePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], unsupportedMechanics: [radius, noHitMarker] },
 
   { id: 'pob-tempest-shield', name: '暴风之盾', description: '装备盾牌时提高法术格挡；格挡触发的闪电法术属于独立触发技能。', supportedEffectRules: [percent('shield_spell_block_%', 'spellBlock')], unsupportedMechanics: [
     unsupported('spell_minimum_base_lightning_damage', '闪电伤害只在格挡触发的暴风之盾技能中使用；单遭遇玩家常驻伤害没有触发器，不能写入通用 lightningMin。'),
@@ -177,15 +177,15 @@ const definitions = [
     unsupported('active_skill_base_radius_+', '骄傲的覆盖半径需要敌方 aura 空间判断，当前单目标模型不维护距离。'),
   ] },
   damagingMine('pob-stormblast-mine', '风暴爆破地雷', 'lightning', mineDamageTaken, 'enemyDamageTakenPct'),
-  { id: 'pob-spellslinger', name: '法术投射', description: '攻击时触发连接法术，每颗法术独立冷却（0.5 秒基础，受冷却回复缩放）。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
+  { id: 'pob-spellslinger', name: '法术投射', description: '每个连接法术保留 20% 魔力，法杖攻击触发，独立 0.6 秒冷却，伤害降低。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
   { id: 'pob-petrified-blood', name: '石化之血', description: '半血以下的部分击中生命损失延后 4 秒分摊。非药剂回复上限为半血，高于半血时技能额外消耗生命。', supportedEffectRules: [
     percent('petrified_blood_%_prevented_life_loss_to_lose_over_time', 'delayedLifeLossPct'),
     constantPercent('petrified_blood_%_life_loss_below_half_from_hit_to_prevent', 'preventedBelowHalf'),
     constantPercent('skill_grants_life_cost_%_mana_cost_while_not_on_low_life', 'manaCostAsLifeCost'),
     sourceFlag('cannot_recover_above_low_life_except_flasks', 'petrifiedLifeCap'),
   ], unsupportedMechanics: [] },
-  { id: 'pob-automation', name: '自动化', description: '登记瞬发技能自动触发持续技能；当前源等级没有数值效果或保留值。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [sourceMissing('automation_behaviour', 'PoB 仅提供自动化行为标记，当前运行层没有 linked spell、法杖攻击、瞬发法术或战吼自动触发调度。')] },
-  { id: 'pob-autoexertion', name: '自动威吓', description: '登记战吼自动触发持续技能；当前源等级没有数值效果或保留值。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [sourceMissing('call_to_arms_behaviour', 'PoB 仅提供战吼自动化行为标记，当前运行层没有 linked warcry 资格过滤、保留联动和冷却调度。')] },
+  { id: 'pob-automation', name: '自动化', description: '连接的瞬发法术冷却结束自动触发，消耗 150% 倍率，冷却回复降低。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
+  { id: 'pob-autoexertion', name: '自动威吓', description: '每个连接战吼保留 20% 魔力，冷却结束自动触发，只增幅不给增益与充能。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
 ];
 
 const catalogById = new Map(POB_ACTIVE_GEMS.map(gem => [gem.id, gem]));
