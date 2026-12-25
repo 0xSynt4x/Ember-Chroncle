@@ -166,6 +166,52 @@ const RULES = [
   [/^Enemies Become Chilled as they Unfreeze, causing (\d+)% reduced Action Speed$/, m => S({chillOnUnfreezeActionLessPct: pct(m[1])}, `敌人解冻时冰缓，行动速度 -${m[1]}%`)],
   [/^(\d+)% chance to Steal Power, Frenzy, and Endurance Charges on Hit with Claws$/, m => S({chargeStealOnClawHitChance: pct(m[1])}, `爪命中时 ${m[1]}% 几率偷取暴击、狂怒与耐力球`)],
   [/^Flasks adjacent to active Tinctures gain (\d+) charges when you Hit an\s*Enemy with a Melee Weapon, no more than once every second$/, m => S({tinctureAdjacentFlaskCharges: Number(m[1])}, `近战命中时，相邻于生效酊剂的药剂获得 ${m[1]} 充能（每秒至多一次）`)],
+  // --- Cluster-jewel notables: conditional lines with a real channel ---
+  // recent keys are only ones the engine actually records (s.recent).
+  [/^(\d+)% increased Critical Strike Chance if you haven't Blocked Recently$/, m => C({recent: 'block', negateRecent: true}, {critChancePct: pct(m[1])}, `近期未格挡时暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you have Blocked Recently$/, m => C({recent: 'block'}, {critMulti: pct(m[1])}, `近期格挡后暴击倍率 +${m[1]}%`)],
+  [/^(\d+)% increased Movement Speed if you've dealt a Critical Strike Recently$/, m => C({recent: 'crit'}, {movementSpeed: pct(m[1])}, `近期暴击后移动速度 +${m[1]}%`)],
+  [/^\+(\d+)% to Physical Damage over Time Multiplier if you've dealt a Critical Strike Recently$/, m => C({recent: 'crit'}, {physicalDotMultiplier: pct(m[1])}, `近期暴击后物理持续伤害加成 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage if you've Ignited an Enemy Recently$/, m => C({recent: 'igniteEnemy'}, {elementalDamagePct: pct(m[1])}, `近期点燃敌人后元素伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Elemental Damage if you've Shocked an Enemy Recently$/, m => C({recent: 'shockEnemy'}, {elementalDamagePct: pct(m[1])}, `近期感电敌人后元素伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Mana Regeneration Rate if you have Frozen an Enemy Recently$/, m => C({recent: 'freezeEnemy'}, {manaRegenPct: pct(m[1])}, `近期冻结敌人后魔力回复 +${m[1]}%`)],
+  [/^(\d+)% increased Mana Regeneration Rate if you have Shocked an Enemy Recently$/, m => C({recent: 'shockEnemy'}, {manaRegenPct: pct(m[1])}, `近期感电敌人后魔力回复 +${m[1]}%`)],
+  // Channelling skills carry the 引导 tag; the bonus applies only while
+  // the current skill is a channelling skill.
+  [/^Channelling Skills deal (\d+)% increased Damage$/, m => C({tags: ['引导']}, {damagePct: pct(m[1])}, `引导技能伤害 +${m[1]}%`)],
+  [/^Regenerate ([\d.]+)% of Life per second while Channelling$/, m => C({tags: ['引导']}, {lifeRegenPct: pct(m[1])}, `引导时每秒回复 ${m[1]}% 生命`)],
+  [/^Channelling Skills have (\d+)% increased Attack and Cast Speed$/, m => C({tags: ['引导']}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `引导技能攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Attack and Cast Speed while Channelling$/, m => C({tags: ['引导']}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `引导时攻击与施法速度 +${m[1]}%`)],
+  // Unaffected-by-chill has no immune channel the engine reads;
+  // chillAvoidance at 100% is the channel that stops chill applying.
+  [/^Unaffected by Chill while Channelling$/, () => C({tags: ['引导']}, {chillAvoidance: 1}, '引导时不受冰缓影响')],
+  [/^(\d+)% chance to Avoid being Stunned while Channelling$/, m => C({tags: ['引导']}, {stunAvoidance: pct(m[1])}, `引导时 ${m[1]}% 几率避免晕眩`)],
+  [/^(\d+)% increased Critical Strike Chance while Channelling$/, m => C({tags: ['引导']}, {critChancePct: pct(m[1])}, `引导时暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Attack Damage while Channelling$/, m => C({tags: ['引导']}, {block: pct(m[1])}, `引导时攻击格挡率 +${m[1]}%`)],
+  [/^\+(\d+)% Chance to Block Spell Damage while Channelling$/, m => C({tags: ['引导']}, {spellBlock: pct(m[1])}, `引导时法术格挡率 +${m[1]}%`)],
+  // Flask-effect / resource / fortify combat conditions.
+  [/^(\d+)% increased Attack and Cast Speed during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {attackSpeed: pct(m[1]), castSpeed: pct(m[1])}, `任意药剂生效期间攻击与施法速度 +${m[1]}%`)],
+  [/^(\d+)% increased Damage during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {damagePct: pct(m[1])}, `任意药剂生效期间伤害 +${m[1]}%`)],
+  [/^Regenerate ([\d.]+)% of Life per second during any Flask Effect$/, m => C({combat: 'anyFlaskEffect'}, {lifeRegenPct: pct(m[1])}, `任意药剂生效期间每秒回复 ${m[1]}% 生命`)],
+  [/^(\d+)% increased Spell Damage while on Full Energy Shield$/, m => C({combat: 'playerFullEnergyShield'}, {spellDamagePct: pct(m[1])}, `满能量护盾时法术伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Damage with Attack Skills while Fortified$/, m => C({combat: 'fortified'}, {attackPct: pct(m[1])}, `护体期间攻击伤害 +${m[1]}%`)],
+  // Target-ailment combat conditions.
+  [/^Damage Penetrates (\d+)% Cold Resistance against Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {coldPenetration: pct(m[1])}, `对冰缓敌人穿透 ${m[1]}% 冰霜抗性`)],
+  [/^([\d.]+)% of Attack Damage Leeched as Life against Bleeding Enemies$/, m => C({tags: ['攻击'], combat: 'enemyBleeding'}, {lifeLeech: pct(m[1])}, `对流血敌人攻击伤害偷取 ${m[1]}% 生命`)],
+  [/^(\d+)% chance to Blind with Hits against Bleeding Enemies$/, m => C({combat: 'enemyBleeding'}, {blindChance: pct(m[1])}, `命中流血敌人时 ${m[1]}% 几率致盲`)],
+  [/^(\d+)% increased Effect of Cold Ailments you inflict on Shocked Enemies$/, m => C({combat: 'enemyShocked'}, {chillEffectPct: pct(m[1])}, `对感电敌人施加的冰霜异常效果 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of Lightning Ailments you inflict on Chilled Enemies$/, m => C({combat: 'enemyChilled'}, {shockEffectPct: pct(m[1])}, `对冰缓敌人施加的闪电异常效果 +${m[1]}%`)],
+  // Tag-scoped skill lines.
+  [/^Lightning Skills have (\d+)% reduced Enemy Stun Threshold$/, m => C({tags: ['闪电']}, {stunThresholdReduction: pct(m[1])}, `闪电技能降低敌人晕眩门槛 ${m[1]}%`)],
+  [/^Chaos Skills ignore interruption from Stuns$/, () => C({tags: ['混沌']}, {castingStunAvoidance: 1}, '混沌技能施放不被晕眩打断')],
+  [/^Skills used by Traps have (\d+)% increased Area of Effect$/, m => C({tags: ['陷阱']}, {areaOfEffectPct: pct(m[1])}, `陷阱技能范围 +${m[1]}%`)],
+  [/^Trap Damage Penetrates (\d+)% Elemental Resistances$/, m => C({tags: ['陷阱']}, {elementalPenetration: pct(m[1])}, `陷阱伤害穿透 ${m[1]}% 元素抗性`)],
+  // Engine folds damagePct += block * 100 * damagePctPerBlockChance, so
+  // "X% increased Damage per 1% Chance to Block" is pct(X) in that channel.
+  [/^(\d+)% increased Damage per 1% Chance to Block Attack Damage$/, m => S({damagePctPerBlockChance: pct(m[1])}, `每 1% 攻击格挡率使伤害 +${m[1]}%`)],
+  // You + nearby allies: player regen plus minion regen (totems have no
+  // regen channel, so the totem share of "allies" is not covered).
+  [/^You and nearby Allies Regenerate ([\d.]+)% of Life per second$/, m => S({lifeRegenPct: pct(m[1]), minionRegenPct: pct(m[1])}, `你与附近盟友每秒回复 ${m[1]}% 生命`)],
 ];
 
 export function passiveLineEffect(line) {
