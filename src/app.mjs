@@ -305,7 +305,7 @@ function renderCreation(){
       ${selected?`<div class="class-preview">${hero(selected.id,rule.weapon)}<div><h2 style="color:${selected.color}">${selected.name}</h2><p>${selected.description}</p></div></div>
         <dl><dt>职业特性</dt><dd>${formatStats(selected.bonus)}</dd><dt>武器权限</dt><dd>${weaponNames(rule.weapons)}</dd><dt>随身武器 · 普通 Lv.1</dt><dd>${rule.base}</dd><dt>初始技能</dt><dd>${SKILLS.find(s=>s.id===rule.skill).name}</dd><dt>随身补给</dt><dd>一瓶生命药剂 · 30充能</dd><dt>天赋起点 · 1级0点</dt><dd>${TREE_NODES.find(n=>n.id===CLASS_START_NODES[selected.id]).name}</dd></dl>
         <label class="character-name-field" for="character-name">角色名 <span class="muted">可留空使用默认名称</span><input id="character-name" name="character-name" maxlength="32" autocomplete="off" placeholder="1–24 个字符，不可重复" value="${esc(pendingCharacterName)}"><small class="name-error" aria-live="polite"></small></label><button class="btn primary" data-action="create-character" data-id="${selected.id}">以${selected.name}启程 ${icon('arrow')}</button><p class="creation-warning">确认后，当前角色无法更改职业。</p>
-        <section class="creation-ascendancies" aria-label="升华预览"><h3>升华预览 <small>20级解锁</small></h3><p class="muted">冒险中通过角色面板选择一条道路，确认后永久确定。</p>${ascendancyCards(selected,true)}</section>
+        <section class="creation-ascendancies" aria-label="升华预览"><h3>升华预览 <small>20级解锁</small></h3><p class="muted">冒险中通过角色面板选择一条道路，退光升华点后可更换分支。</p>${ascendancyCards(selected,true)}</section>
       `:`<p class="eyebrow">选择命运</p><h2>一把武器，一瓶红药</h2><p>选择职业，查看特性、武器、初始技能与升华之路。</p><p class="muted">所有职业共享天赋星图。1级0点，最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。</p>`}
     </aside></div></main>`;
   mountScenery();
@@ -701,12 +701,12 @@ function ascendancyCards(cls, preview = false) {
   return `<div class="ascendancy-grid ${preview ? "ascendancy-preview" : ""}">${cls.ascendancies.map((a) => {
     const selected = !preview && state.ascendancy === a.id;
     const content = `${icon(selected ? "check" : "crown")}<h3>${a.name}</h3><p>${a.description}</p>`;
-    return preview ? `<article class="ascendancy-card">${content}</article>` : `<button class="ascendancy-card ${selected ? "selected" : ""}" data-action="ascend" data-id="${a.id}" ${state.level < 20 || state.ascendancy ? "disabled" : ""}>${content}</button>`;
+    return preview ? `<article class="ascendancy-card">${content}</article>` : `<button class="ascendancy-card ${selected ? "selected" : ""}" data-action="ascend" data-id="${a.id}" ${state.level < 20 || selected || (state.ascendancy && (state.ascAllocated || []).length) ? "disabled" : ""}>${content}</button>`;
   }).join("")}</div>`;
 }
 function ascendancyEntry() {
   const cls = CLASSES.find((c) => c.id === state.classId), asc = cls.ascendancies.find((a) => a.id === state.ascendancy);
-  return `<button class="ascendancy-entry" data-action="show-ascendancy">${icon(asc ? "check" : "crown")}<span>${asc ? asc.name + " · 已确定" : state.level >= 20 ? "选择升华 · 已解锁" : "升华之路 · Lv.20解锁"}</span>${icon("chevron")}</button>`;
+  return `<button class="ascendancy-entry" data-action="show-ascendancy">${icon(asc ? "check" : "crown")}<span>${asc ? asc.name + ((state.ascAllocated || []).length ? " · 退光升华点可更换" : " · 可更换分支") : state.level >= 20 ? "选择升华 · 已解锁" : "升华之路 · Lv.20解锁"}</span>${icon("chevron")}</button>`;
 }
 function ascNodeList() {
   if (!state.ascendancy) return "";
@@ -723,7 +723,7 @@ function ascNodeList() {
 }
 function showAscendancy() {
   const cls = CLASSES.find((c) => c.id === state.classId);
-  openModal(`${cls.name} · 升华之路`, state.ascendancy ? "升华已永久确定。20/40/60/80 级各得 2 点升华天赋。" : state.level >= 20 ? "选择一条道路，确认后无法更改。" : "达到20级后解锁，当前仅供预览。", ascendancyCards(cls) + ascNodeList(), '<button class="btn" data-action="close-modal">返回冒险</button>');
+  openModal(`${cls.name} · 升华之路`, state.ascendancy ? ((state.ascAllocated || []).length ? "退光全部升华点（每点 5 颗后悔石）后可更换分支。20/40/60/80 级各得 2 点升华天赋。" : "升华点已退光，可点击其他分支更换。") : state.level >= 20 ? "选择一条道路。之后退光升华点（每点 5 颗后悔石）可更换分支。" : "达到20级后解锁，当前仅供预览。", ascendancyCards(cls) + ascNodeList(), '<button class="btn" data-action="close-modal">返回冒险</button>');
 }
 function currencyLedger() {
   return currencyWorkbench(findItem(craftId));
@@ -1008,7 +1008,7 @@ function riftControls(state){
       <p class="muted">每层敌人生命 ×1.075、伤害 ×1.035；金币与经验 +10%，掉落物等 +2（受穿戴等级限制）。同一遭遇连败两次会原层暂停。</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入所选层</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('欢迎来到余烬纪元','一份写给初行者的手札',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把职业武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 10 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下会损失少量金币，在 8 秒后自动复苏。战斗外可花 20 金币休整。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造消耗通货与随物等增长的金币工费，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或 PoB 编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业与升华均永久固定。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在「技能典籍 → 技能插槽」切换部位，或用增幅石开孔、改造石连接。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 20 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。首次完成每阶稀有地图获得异界天赋。自动续图选择同阶或更低地图；T1 可花 2500 金币补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动分解；已装备或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">让旅途开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('欢迎来到余烬纪元','一份写给初行者的手札',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把职业武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 10 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下会损失少量金币，在 8 秒后自动复苏。战斗外可花 20 金币休整。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造消耗通货与随物等增长的金币工费，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或 PoB 编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在「技能典籍 → 技能插槽」切换部位，或用增幅石开孔、改造石连接。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 20 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。首次完成每阶稀有地图获得异界天赋。自动续图选择同阶或更低地图；T1 可花 2500 金币补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动分解；已装备或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">让旅途开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){save();if(options.close)closeModal();render();}
@@ -1335,7 +1335,7 @@ document.addEventListener('click',event=>{
     case 'show-ascendancy':showAscendancy();break;
     case 'ascend':{
       const asc=CLASSES.find(c=>c.id===state.classId).ascendancies.find(a=>a.id===id);
-      openModal(`永久升华为${asc.name}？`,'升华确定后无法更改，也不能用后悔石重选。',`<p>${asc.description}</p>`,`<button class="btn" data-action="close-modal" autofocus>再想一想</button><button class="btn primary" data-action="ascend-confirm" data-id="${esc(id)}">确认永久升华</button>`);break;
+      openModal(state.ascendancy?`更换升华为${asc.name}？`:`升华为${asc.name}？`,state.ascendancy?'升华点已退光，更换后从新分支重新分配。':'之后退光全部升华点（每点 5 颗后悔石）可更换分支。',`<p>${asc.description}</p>`,`<button class="btn" data-action="close-modal" autofocus>再想一想</button><button class="btn primary" data-action="ascend-confirm" data-id="${esc(id)}">${state.ascendancy?'确认更换升华':'确认升华'}</button>`);break;
     }
     case 'ascend-confirm':act('ascend',{id},{close:true});break;
 

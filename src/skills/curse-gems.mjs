@@ -104,7 +104,9 @@ export function curseManaCost(gem, stats) {
   const reduction = stats?.manaDiscount || 0;
   const scaled = gemCost * (1 - reduction);
   const reduced = Math.max(0, reduction > 0 ? Math.ceil(scaled) : Math.floor(scaled));
-  return Math.max(0, Math.round(reduced / (1 + (stats?.manaCostEfficiency || 0)))
+  const efficiency = (stats?.manaCostEfficiency || 0)
+    + (gem.kind === 'mark' ? stats?.markCostEfficiency || 0 : 0);
+  return Math.max(0, Math.round(reduced / (1 + efficiency))
     + (stats?.manaCostFlat || 0));
 }
 
@@ -126,7 +128,8 @@ export function applyBlasphemyReservations(s, stats) {
       if (support.id === gem.blasphemy.id) continue;
       multiplier *= gemSupportManaMultiplier(support.id, support.level);
     }
-    const efficiency = 1 + (stats.manaReservationEfficiency || 0);
+    const efficiency = 1 + (stats.manaReservationEfficiency || 0)
+      + (stats.curseAuraReservationEfficiency || 0);
     const cost = Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
     if (stats.manaCap < cost) continue;
     stats.manaCap -= cost;

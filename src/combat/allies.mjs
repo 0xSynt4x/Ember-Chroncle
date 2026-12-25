@@ -2061,7 +2061,10 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
   }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
-    (1-Math.min(.9,lb.allyDamageTakenLessPct/100));
+    (1-Math.min(.9,lb.allyDamageTakenLessPct/100))*
+    // Fortitude: nearby allies count as having your Fortification
+    // (1% less damage taken per stack, as for the player).
+    (r.allyFortificationFromYou&&s.fortifyTimer>0?1-s.fortifyStacks*.01:1);
   const beforeHp=u.hp,beforeEnergyShield=u.energyShield||0;
   const lb=linkBuffs(s);
   const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0)+lb.recoverLifeOnBlock;

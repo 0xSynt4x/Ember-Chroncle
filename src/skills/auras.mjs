@@ -116,12 +116,23 @@ export function persistentSkillRuntime(state, stats) {
   }));
 }
 
-function manaReservation(reservation, stats) {
+function manaReservation(reservation, stats, extraEfficiency = 0) {
   const base = reservation.manaPercentPresent
     ? stats.maxMana * reservation.manaPct
     : reservation.manaFlat;
-  const efficiency = reservation.manaPctUnmodifiable ? 1 : 1 + (stats.manaReservationEfficiency || 0);
+  const efficiency = reservation.manaPctUnmodifiable ? 1
+    : 1 + (stats.manaReservationEfficiency || 0) + extraEfficiency;
   return Math.max(0, Math.ceil(base / efficiency - 1e-9));
+}
+
+// Tag-scoped reservation efficiency passives (herald/stance/mine skills).
+function scopedReservationEfficiency(id, selected, stats) {
+  const tags = GEM_LEVEL_DATA[id]?.tags || [];
+  let extra = 0;
+  if (tags.includes('herald')) extra += stats.heraldReservationEfficiency || 0;
+  if (tags.includes('stance')) extra += stats.stanceReservationEfficiency || 0;
+  if (selected.mine) extra += stats.mineReservationEfficiency || 0;
+  return extra;
 }
 
 function lifeReservation(reservation, stats) {
@@ -256,7 +267,8 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
 
     const unitCost = pool === 'life'
       ? lifeReservation(selected.reservation, stats)
-      : manaReservation(selected.reservation, stats);
+      : manaReservation(selected.reservation, stats,
+          scopedReservationEfficiency(id, selected, stats));
     let cost = unitCost;
     if (selected.mine) {
       const armed = state.deployments.instances.filter(instance => instance.sourceId === instanceId && instance.detonation === 'armed');
@@ -290,9 +302,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const isAura = persistentAuraIds.has(id);
     // Arrogance aura effect only scales aura skills, not other
     // reservation skills it can support.
+    const isHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
+    if (isHerald) stats.heraldCount = (stats.heraldCount || 0) + 1;
     const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
       + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
-     ) * (1 + more);
+      + (isHerald ? stats.heraldEffectPct || 0 : 0)) * (1 + more);
     // Generosity: the aura does not affect the player; allies get the
     // increased non-curse effect and the quality area bonus widens the
     // ally coverage for this aura.

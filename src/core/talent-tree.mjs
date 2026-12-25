@@ -1,5 +1,6 @@
 import {OUTER_CORES} from '../items/cores.mjs';
 import {POB_NODES, POB_GROUPS} from '../data/pob-tree-data.mjs';
+import {applyPassiveLineEffects} from '../game/passive-line-effects.mjs';
 
 export const CLASS_START_NODES = Object.fromEntries(['warrior','ranger','witch','duelist','templar','shadow','scion'].map(id=>[id,`start-${id}`]));
 const regions = [
@@ -150,9 +151,10 @@ function localNode(source) {
       : {...core,kind:'keystone'};
     return attachPassiveEffects({...node, ...adaptedCore});
   }
-  const key = Object.keys(node.stats)[0] || Object.keys(node.conditions?.[0]?.stats || {})[0];
-  node.icon = coreIcons[node.effect] || statIcons[key] || 'spark';
-  return attachPassiveEffects(node);
+  const mapped = applyPassiveLineEffects(node);
+  const key = Object.keys(mapped.stats)[0] || Object.keys(mapped.conditions?.[0]?.stats || {})[0];
+  mapped.icon = coreIcons[mapped.effect] || statIcons[key] || 'spark';
+  return attachPassiveEffects(mapped);
 }
 
 export const TREE_GROUPS = POB_GROUPS;
