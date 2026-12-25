@@ -9,6 +9,7 @@ import {rollChargeEvent, createCharges, fillCharges} from '../src/combat/charges
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {orbText, orbView} from '../src/ui/orb-view.mjs';
 import {readTree} from '../tools/import-pob-tree.mjs';
+import {existsSync} from 'node:fs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
@@ -72,10 +73,12 @@ function findIncoming(source, predicate, limit = 10000) {
 }
 
 test('PoB 3.29 #54629 将受击获耐力球几率导入为可结算属性', () => {
-  assert.deepEqual(readTree().nodes[POB_ID].stats, [
-    '25% chance to gain an Endurance Charge when you are Hit',
-    '50% increased Armour while stationary',
-  ]);
+  if (existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))) {
+    assert.deepEqual(readTree().nodes[POB_ID].stats, [
+      '25% chance to gain an Endurance Charge when you are Hit',
+      '50% increased Armour while stationary',
+    ]);
+  }
   const source = POB_NODES.find(node => node.pobId === POB_ID);
   assert.deepEqual(source.stats, {enduranceChargeOnHit:0.25, armorPct:0.5});
   assert.equal(source.unsupported, undefined);

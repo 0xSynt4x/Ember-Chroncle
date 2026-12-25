@@ -70,7 +70,10 @@ function combatState({id, skillId='cleave', stacks=0, timer=0}) {
   setActionTimer(state,0);
   state.enemyTimer = 0;
   advanceGame(state, .25);
-  state.enemy.hp = state.enemy.maxHp = skillId === 'cleave' ? Math.ceil(getStats(state).damage * 3) : 1e9;
+  // Stun needs one hit >= 10% of enemy max life; damage*3 put cleave hits
+  // below that threshold so no seed could ever stun. One damage-stat of
+  // life keeps the enemy alive through the hit and stunnable.
+  state.enemy.hp = state.enemy.maxHp = skillId === 'cleave' ? Math.ceil(getStats(state).damage) : 1e9;
   state.enemy.damage = 0;
   state.enemy.interval = 10;
   state.enemy.actions = 0;

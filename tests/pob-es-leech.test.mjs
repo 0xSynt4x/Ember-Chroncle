@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {
   advanceGame, claimOffline, createGame, deserializeGame, generateItem,
   getStats, perform, serializeGame,
@@ -64,7 +64,8 @@ function hit(s){
   return s.lastHit.amount;
 }
 
-test('ES leech constants and distinct rate/cap modifiers follow local PoB sources',()=>{
+test('ES leech constants and distinct rate/cap modifiers follow local PoB sources',(t)=>{
+  if(!existsSync(new URL('../PathOfBuilding-dev/src/Modules/Data.lua',import.meta.url))){ t.skip('local PoB source snapshot not present'); return; }
   const source=name=>readFileSync(new URL(`../PathOfBuilding-dev/src/${name}`,import.meta.url),'utf8');
   assert.ok(source('Modules/Data.lua').includes('LeechRateBase = 0.02'));
   assert.ok(source('Modules/CalcSetup.lua').includes('modDB:NewMod("MaxEnergyShieldLeechRate", "BASE", 10, "Base")'));

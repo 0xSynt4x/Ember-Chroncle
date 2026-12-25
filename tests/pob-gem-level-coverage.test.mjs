@@ -8,7 +8,16 @@ import {POB_GEM_DEFINITIONS} from '../src/data/pob-gem-definitions.mjs';
 
 const sourceRoot=new URL('../PathOfBuilding-dev/src/Data/',import.meta.url);
 const sourceText=async path=>readFile(new URL(path,sourceRoot),'utf8');
-const skillFiles=(await readdir(new URL('Skills/',sourceRoot))).filter(file=>file.endsWith('.lua')).sort();
+// The locked PoB snapshot is not in the repo; source-comparison tests skip
+// when it is absent instead of failing the whole file at import time.
+let sourceMissing=false;
+let skillFiles=[];
+try{
+  skillFiles=(await readdir(new URL('Skills/',sourceRoot))).filter(file=>file.endsWith('.lua')).sort();
+}catch(error){
+  if(error.code!=='ENOENT')throw error;
+  sourceMissing=true;
+}
 
 function statTable(block,name){
   const body=block.match(new RegExp('\\b'+name+' = \\{([\\s\\S]*?)\\n\\t\\},'))?.[1];
@@ -51,7 +60,7 @@ function parseLevelRows(block){
 }
 
 const gemMetadataById=new Map();
-for(const match of (await sourceText('Gems.lua')).matchAll(/^\t\[("[^\n]+")\] = \{\n([\s\S]*?)\n\t\},/gm)){
+for(const match of (sourceMissing?'':await sourceText('Gems.lua')).matchAll(/^\t\[("[^\n]+")\] = \{\n([\s\S]*?)\n\t\},/gm)){
   const metadataId=JSON.parse(match[1]);
   const block=match[2];
   const effectId=block.match(/\bgrantedEffectId = "(\w+)"/)?.[1];
@@ -79,7 +88,8 @@ for(const file of skillFiles){
   }
 }
 
-test('all 822 PoB gem definitions have one identity-matched level record',()=>{
+test('all 822 PoB gem definitions have one identity-matched level record',(t)=>{
+  if(sourceMissing){ t.skip('local PoB source snapshot not present'); return; }
   assert.equal(POB_GEM_DEFINITIONS.length,822);
   assert.equal(new Set(POB_GEM_DEFINITIONS.map(gem=>gem.id)).size,822);
   assert.equal(new Set(POB_GEM_DEFINITIONS.map(gem=>gem.metadataId)).size,822);
@@ -177,7 +187,8 @@ test('existing runtime IDs and PoB effect mappings remain present',()=>{
   assert.equal(GEM_LEVEL_DATA['pob-vaal-fireball'].secondaryEffectId,'Fireball');
 });
 
-test('level import hashes the exact read-only PoB source files',async()=>{
+test('level import hashes the exact read-only PoB source files',async(t)=>{
+  if(sourceMissing){ t.skip('local PoB source snapshot not present'); return; }
   const files=['Gems.lua','Misc.lua',...skillFiles.map(file=>'Skills/'+file)];
   assert.equal(Object.keys(GEM_LEVEL_SOURCE_SHA256).length,files.length);
   for(const file of files){

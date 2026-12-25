@@ -152,7 +152,7 @@ test('a 15% longer curse keeps its expiry through refund and saves, then refresh
   hit(resumed);
   near(resumed.enemy.curseUntil - resumed.elapsed, 6);
   assert.equal(resumed.enemy.curseDuration, undefined);
-  action(resumed, 'support', {id:'mechanic-curse-hunt'});
+  action(resumed, 'support', {id:'curse-support-hunt'});
   assert.equal(getStats(resumed).mechanicAccess.curses.hunt, false);
   assert.equal(hasActiveMark(resumed), true, '移除来源停止新施加，现有目标效果按剩余时间结束');
   resumed.elapsed = resumed.enemy.curseUntil;
@@ -165,7 +165,10 @@ test('a mark empowers later hits and damaging ailments, reduces enemy accuracy a
   const before = getStats(s);
   assert.equal(hasActiveMark(s), false);
   const opener = hit(s);
-  near(opener.amount, opener.raw);
+  // Ice Shot settles in segments: the first segment applies the mark, so
+  // the final segment already benefits from it, exactly like later hits.
+  assert.ok(opener.segment > 1);
+  near(opener.amount, opener.raw * 1.4 * 1.1 * 1.12);
   assert.equal(s.recent.markCast, s.elapsed);
   const followup = hit(s);
   near(followup.amount, followup.raw * 1.4 * 1.1 * 1.12);

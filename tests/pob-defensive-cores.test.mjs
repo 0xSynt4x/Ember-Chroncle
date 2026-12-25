@@ -173,7 +173,7 @@ test('Hex Master keeps a reduced hex on the same enemy while its reduced mark ex
 test('Hex Master replaces the sourced mark while its lasting boss hex survives source removal', () => {
   const s = hexBuild('chains', 'hunt');
   const huntSource = equippedGemGroups(s).flatMap(group => group.supports)
-    .find(member => member.definition?.id.includes('curse-hunt'))?.definition.id;
+    .find(member => member.definition?.id === 'curse-support-hunt')?.definition.id;
   assert.ok(huntSource, 'expected the linked Hunt support gem');
   s.enemy.isBoss = true;
   cast(s);
@@ -188,7 +188,7 @@ test('Hex Master replaces the sourced mark while its lasting boss hex survives s
   assert.equal(power(s, 'hunt'), 0);
   const withoutAbyss = reload(s);
   const abyssSource = equippedGemGroups(withoutAbyss).flatMap(group => group.supports)
-    .find(member => member.definition?.id.includes('curse-abyss'))?.definition.id;
+    .find(member => member.definition?.id === 'curse-support-abyss')?.definition.id;
   assert.ok(abyssSource, 'expected the linked Abyss support gem');
   act(withoutAbyss, 'support', {id:abyssSource});
   assert.equal(getStats(withoutAbyss).mechanicAccess.curses.abyss, false);

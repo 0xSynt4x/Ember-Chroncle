@@ -174,7 +174,8 @@ test('五个手动辅助均连接时装备仍提供额外辅助，存档结算�
   const gear = item(s, 'Corroded Blade', 'elder', ['SupportedByFortifyWeaponUber1'], 6);
   act(s, 'equip', gear.id);
   prepareSupportSockets(s, 5, 'weapon');
-  for (const id of ['haste','precision','force','guard','leech']) act(s, 'support', id);
+  // Ruthless (force) only supports melee strikes, not Cleave; use Melee Physical.
+  for (const id of ['haste','precision','melee-physical','guard','leech']) act(s, 'support', id);
   const before = getStats(s);
   assert.equal(supportBonuses(s).fortify, 1);
   assert.equal(socketInfo(s).active.length, 5);
@@ -188,7 +189,9 @@ for (const [mode, base, mod, factor] of [
   ['mine','Iron Hat','MineDamageUber3',45/40],
 ]) {
   test(`装备授予 ${mode} 符阵及真实等级，切换插槽后撤销解锁`, () => {
-    const s = character();
+    // Trap/Mine supports require a Trappable/Mineable skill; Cleave is
+    // neither, so host them on the witch's Fireball.
+    const s = character('witch');
     equip(s, base, 'shaper', [mod]);
     assert.equal(getStats(s).mechanicAccess.runes[mode], true);
     assert.equal(s.runes.mode, mode, '装备来源自动选择有效符阵');
@@ -216,7 +219,7 @@ test('装备辅助在线和离线执行同一攻击、费用和宝石成长规�
   s.zoneId = s.highestZone = 11;
   s.bosses[11] = 1;
   equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUberMaven','BleedingDamageUber3']);
-  act(s, 'support', 'force');
+  act(s, 'support', 'melee-physical');
   s.running = true;
   const offline = reload(s);
   claimOffline(offline, 60);
@@ -225,7 +228,7 @@ test('装备辅助在线和离线执行同一攻击、费用和宝石成长规�
   assert.equal(offline.kills, s.kills);
   assert.equal(offline.mana, s.mana);
   assert.deepEqual(offline.gemInstances, s.gemInstances);
-  assert.ok(gemInstance(s,'force').xp > 0);
+  assert.ok(gemInstance(s,'melee-physical').xp > 0);
   assert.equal(Object.values(s.gemInstances).some(gem => gem.definitionId === 'haste'), false);
   assert.equal(Object.values(s.gemInstances).some(gem => gem.definitionId === 'bleed-support'), false);
 });
