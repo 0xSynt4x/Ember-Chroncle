@@ -393,7 +393,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:1px 7px}
 .gem-chip-weapon{color:var(--gold-soft);border-color:var(--gold-soft)}
 .gem-effect{margin:0;font-size:12px;line-height:1.7;color:var(--ink)}
-.gem-stats{display:flex;gap:14px;border-block:1px solid var(--line);padding-block:7px}
+.gem-stats-unmet b{color:#e05252}.gem-stats{display:flex;gap:14px;border-block:1px solid var(--line);padding-block:7px}
 .gem-stat{display:grid;justify-items:center;gap:1px}
 .gem-stat b{font-size:13px;color:var(--ink)}
 .gem-stat small{font-size:9px;color:var(--muted)}
