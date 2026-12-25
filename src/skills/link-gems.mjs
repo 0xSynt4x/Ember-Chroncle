@@ -32,7 +32,8 @@ export function equippedLinkGems(s, stats) {
       if (!isLinkGem(id) || !member.instance) continue;
       out.push({
         id,
-        level: resolveGemLevel(id, member.instance.level, stats, true).level,
+        level: resolveGemLevel(id, member.instance.level, stats, true).level
+          + Math.floor(stats?.linkGemLevelBonus || 0),
         frigidBond: frigid ? resolveGemLevel('pob-support-frigid-bond', frigid.instance.level, stats, true).level : 0,
       });
     }
@@ -59,8 +60,10 @@ export function applyLinkGems(s, stats) {
   const alive = linkTargetAlive(s);
   for (const gem of gems) {
     const values = rowValues(gem.id, gem.level);
-    const duration = (values.base_skill_effect_duration ?? 9900) / 1000;
-    const drainPerSecond = rowCost(gem.id, gem.level) / 60;
+    const duration = (values.base_skill_effect_duration ?? 9900) / 1000
+      * (1 + (stats?.linkDurationPct || 0));
+    const drainPerSecond = rowCost(gem.id, gem.level) / 60
+      / (1 + (stats?.linkCostEfficiency || 0));
     const current = s.linkState[gem.id];
     if (!alive) { delete s.linkState[gem.id]; continue; }
     if (current && current.until > now) {
@@ -71,7 +74,8 @@ export function applyLinkGems(s, stats) {
       current.level = gem.level;
       current.frigidBond = gem.frigidBond;
     } else if ((s.mana ?? 0) > 0) {
-      s.linkState[gem.id] = {until: now + duration, level: gem.level, frigidBond: gem.frigidBond};
+      s.linkState[gem.id] = {until: now + duration, startedAt: now, duration,
+        level: gem.level, frigidBond: gem.frigidBond};
     }
   }
   for (const id of Object.keys(s.linkState)) {
@@ -82,7 +86,12 @@ export function applyLinkGems(s, stats) {
 }
 
 // Aggregated buffs from active links, for stat/ally consumers.
-export function linkBuffs(s) {
+export function activeLinkCount(s) {
+  return Object.entries(s.linkState ?? {})
+    .filter(([id, state]) => !id.startsWith('_') && state.until > s.elapsed).length;
+}
+
+export function linkBuffs(s, stats) {
   const out = {
     allyDamageTakenLessPct: 0, esAbsorbHitPct: 0, allyAddedFireFromLifePct: 0,
     allyLeechRatePctPerMinute: 0, recoverLifeOnBlock: 0, allyCritMultiBonus: 0,
@@ -91,14 +100,20 @@ export function linkBuffs(s) {
   for (const [id, state] of Object.entries(s.linkState ?? {})) {
     if (id.startsWith('_') || state.until <= s.elapsed) continue;
     const values = rowValues(id, state.level);
+    // Increased buff effect of links, plus the conditional passives:
+    // recently linked, and links past half their duration.
+    let effect = 1 + (stats?.linkBuffEffectPct || 0)
+      + (stats?.linkBuffEffectRecentPct || 0);
+    if (state.duration && s.elapsed - (state.startedAt ?? s.elapsed) >= state.duration / 2)
+      effect += stats?.linkBuffEffectAfterHalfPct || 0;
     if (id === 'pob-soul-link') {
-      out.allyDamageTakenLessPct += -(values['soul_link_grants_damage_taken_+%_final'] ?? 0);
-      out.esAbsorbHitPct += constants(id)['soul_link_grants_take_%_of_hit_damage_from_soul_link_source_energy_shield_before_you'] ?? 0;
+      out.allyDamageTakenLessPct += -(values['soul_link_grants_damage_taken_+%_final'] ?? 0) * effect;
+      out.esAbsorbHitPct += (constants(id)['soul_link_grants_take_%_of_hit_damage_from_soul_link_source_energy_shield_before_you'] ?? 0) * effect;
     }
-    if (id === 'pob-flame-link') out.allyAddedFireFromLifePct += constants(id)['flame_link_added_fire_damage_from_life_%'] ?? 0;
-    if (id === 'pob-vampiric-link') out.allyLeechRatePctPerMinute += values['remora_link_grants_maximum_life_leech_rate_%_per_minute'] ?? 0;
-    if (id === 'pob-protective-link') out.recoverLifeOnBlock += values.bulwark_link_grants_recover_X_life_on_block ?? 0;
-    if (id === 'pob-destructive-link') out.allyCritMultiBonus += values['critical_link_grants_base_critical_strike_multiplier_+'] ?? 0;
+    if (id === 'pob-flame-link') out.allyAddedFireFromLifePct += (constants(id)['flame_link_added_fire_damage_from_life_%'] ?? 0) * effect;
+    if (id === 'pob-vampiric-link') out.allyLeechRatePctPerMinute += (values['remora_link_grants_maximum_life_leech_rate_%_per_minute'] ?? 0) * effect;
+    if (id === 'pob-protective-link') out.recoverLifeOnBlock += (values.bulwark_link_grants_recover_X_life_on_block ?? 0) * effect;
+    if (id === 'pob-destructive-link') out.allyCritMultiBonus += (values['critical_link_grants_base_critical_strike_multiplier_+'] ?? 0) * effect;
     if (id === 'pob-intuitive-link') out.intuitiveTrigger = true;
     if (state.frigidBond) {
       out.frigidBondColdDotPerMinute += rowValues('pob-support-frigid-bond', state.frigidBond).base_cold_damage_to_deal_per_minute ?? 0;

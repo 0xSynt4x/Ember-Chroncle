@@ -155,7 +155,6 @@ export function activeHitStats(stats, support, skill, segment) {
   for (const kind of Object.keys(ailmentRates)) {
     ailmentRates[kind] *= stats.activeAilmentScale * segment.ailmentMore * (effects[kind + 'More'] ?? 1) * (1 + stats[kind + 'Faster']);
   }
-  if (stats.burningHeart) ailmentRates.ignite *= 1.8;
   // Non-enumerable layout, equipment and mechanic access remain available to hit consumers.
   const result = Object.assign(Object.create(stats), {
     damage, damageParts:hit.parts, ailmentRates, globalIncrease:increase,

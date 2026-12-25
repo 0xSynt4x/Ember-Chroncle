@@ -5,7 +5,7 @@ import {equippedGemGroups} from './gem-loadout.mjs';
 import {gemRuntimeFor} from './gem-runtime.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {LINKED_RESERVATION_GEMS,linkedReservationPct,blessingForGroup,divineBlessingCost} from './reservation-links.mjs';
+import {LINKED_RESERVATION_GEMS,linkedReservationPct,blessingForGroup,divineBlessingCost,reservationSupportForGroup} from './reservation-links.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 
 const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
@@ -66,7 +66,8 @@ export function persistentSkillRuntime(state, stats) {
       status.linkedReservationPct = pct;
     }
     // Blessing supports convert the aura reservation (divine: one-time
-    // cost + duration; eternal: free, disables other mana reservations).
+    // cost + duration; eternal: free, disables other mana reservations;
+    // guardian: free, needs a living guardian minion).
     const blessing = blessingForGroup(group, definition, stats);
     if (blessing) {
       status.blessing = {...blessing,
@@ -76,6 +77,16 @@ export function persistentSkillRuntime(state, stats) {
         manaPct: 0, manaPercentPresent: true, manaFlat: null,
         lifePct: 0, lifePercentPresent: false, lifeFlat: null})};
     }
+    // Arrogance reserves life instead of mana; Generosity removes the
+    // aura from the player and boosts it on allies (applied in
+    // applyAuras). The reservation multiplier (Arrogance 201% at lv20)
+    // flows through the generic support-multiplier path below.
+    const reservationSupport = reservationSupportForGroup(group, definition, stats);
+    if (reservationSupport.arrogance) status.arrogance = reservationSupport.arrogance;
+    if (reservationSupport.generosity) status.generosity = reservationSupport.generosity;
+    // Blood Magic reserves life instead of mana.
+    const pool = (status.arrogance || stats.bloodMagic) && runtime.reservationPool !== 'none' && !blessing
+      ? 'life' : runtime.reservationPool;
     // Linked supports scale reservation by their mana multiplier
     // (Enlighten 92% at lv3, Increased Duration 140%, Generosity 100%...),
     // as in the original. Unmodifiable reservations ignore it.
@@ -99,18 +110,30 @@ export function persistentSkillRuntime(state, stats) {
       const base = GEM_LEVEL_DATA[definition.id].levelRows[level - 1].cooldown;
       status.stanceCooldown = base / Math.max(.01, 1 + resolved.stats.stanceCooldownRecovery + (stats.globalCooldownRecovery || 0));
     }
-    return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool:runtime.reservationPool,
+    return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool,
       blessing:status.blessing, linkedReservationPct:status.linkedReservationPct,
+      arrogance:status.arrogance, generosity:status.generosity,
       equipmentSlot:group.equipmentSlot, socketIndex:member.socketIndex, linkGroupId:group.id}];
   }));
 }
 
-function manaReservation(reservation, stats) {
+function manaReservation(reservation, stats, extraEfficiency = 0) {
   const base = reservation.manaPercentPresent
     ? stats.maxMana * reservation.manaPct
     : reservation.manaFlat;
-  const efficiency = reservation.manaPctUnmodifiable ? 1 : 1 + (stats.manaReservationEfficiency || 0);
+  const efficiency = reservation.manaPctUnmodifiable ? 1
+    : 1 + (stats.manaReservationEfficiency || 0) + extraEfficiency;
   return Math.max(0, Math.ceil(base / efficiency - 1e-9));
+}
+
+// Tag-scoped reservation efficiency passives (herald/stance/mine skills).
+function scopedReservationEfficiency(id, selected, stats) {
+  const tags = GEM_LEVEL_DATA[id]?.tags || [];
+  let extra = 0;
+  if (tags.includes('herald')) extra += stats.heraldReservationEfficiency || 0;
+  if (tags.includes('stance')) extra += stats.stanceReservationEfficiency || 0;
+  if (selected.mine) extra += stats.mineReservationEfficiency || 0;
+  return extra;
 }
 
 function lifeReservation(reservation, stats) {
@@ -167,9 +190,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const lifeEfficiency = 1 + stats.lifeReservationEfficiency;
     const manaEfficiency = 1 + (stats.manaReservationEfficiency || 0);
     const auraMore = stats.supremeEgo && minion.aura ? 1.4 : 1;
-    const mana = Math.ceil(stats.maxMana * minion.manaPercent / 100 * auraMore / manaEfficiency - 1e-9);
-    const life = minion.lifePercent
-      ? Math.ceil(minion.lifePercent / lifeEfficiency - 1e-9) / 100
+    // Blood Magic reserves life instead of mana.
+    const mana = stats.bloodMagic ? 0
+      : Math.ceil(stats.maxMana * minion.manaPercent / 100 * auraMore / manaEfficiency - 1e-9);
+    const life = minion.lifePercent || stats.bloodMagic
+      ? Math.ceil((minion.lifePercent || minion.manaPercent * auraMore) / lifeEfficiency - 1e-9) / 100
       : 0;
     const active = stats.minionReservationActive && stats.manaCap >= mana &&
       (!life || !stats.chaosInoculation && life <= .900001);
@@ -227,6 +252,14 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         stats.persistentSkillStatus[instanceId] = status;
         continue;
       }
+      if (selected.blessing.type === 'guardian'
+        && !(state.allies?.units ?? []).some(unit => unit.hp > 0
+          && selected.blessing.guardianFamilies?.includes(unit.family))) {
+        status.pauseReason = '守护者祝福需要存活的守护者召唤生物';
+        stats.suspendedPersistentSkills.push(instanceId);
+        stats.persistentSkillStatus[instanceId] = status;
+        continue;
+      }
     } else if (eternalBlessing && pool !== 'life'
       && (selected.reservation.manaPct > 0 || selected.reservation.manaFlat > 0)) {
       status.pauseReason = '永恒祝福期间非祝福保留技能停用';
@@ -237,7 +270,8 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
 
     const unitCost = pool === 'life'
       ? lifeReservation(selected.reservation, stats)
-      : manaReservation(selected.reservation, stats);
+      : manaReservation(selected.reservation, stats,
+          scopedReservationEfficiency(id, selected, stats));
     let cost = unitCost;
     if (selected.mine) {
       const armed = state.deployments.instances.filter(instance => instance.sourceId === instanceId && instance.detonation === 'armed');
@@ -268,8 +302,22 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const more = pool === 'mana' && !selected.reservation.manaPctUnmodifiable && stats.supremeEgo && stats.maxMana
       ? Math.floor(cost * 50 / stats.maxMana) / 100
       : 0;
-    const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)) * (1 + more);
     const isAura = persistentAuraIds.has(id);
+    // Arrogance aura effect only scales aura skills, not other
+    // reservation skills it can support.
+    const isHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
+    if (isHerald) stats.heraldCount = (stats.heraldCount || 0) + 1;
+    const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
+      + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
+      + (isHerald ? stats.heraldEffectPct || 0 : 0)) * (1 + more);
+    // Generosity: the aura does not affect the player; allies get the
+    // increased non-curse effect and the quality area bonus widens the
+    // ally coverage for this aura.
+    const generosity = isAura ? selected.generosity : null;
+    const allyCoverage = generosity
+      ? Math.min(1, .5 * (1 + (stats.auraAreaPct || 0) + generosity.areaPct))
+      : stats.allyAuraCoverage;
+    const allyEffect = generosity ? 1 + generosity.nonCurseEffectPct : 1;
     if (selected.mine && status.mineCount > 0) applyMineAura(stats, selected.mine, status.mineCount);
     if (selected.stanceCooldown) {
       stats.stance = state.stance;
@@ -281,30 +329,36 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       const buff = selected.stanceCooldown || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
       const applied = buff ? value : value * effect;
       if (key === 'lightningDamageFromMaxManaPct') {
-        const addedLightning = stats.maxMana * applied;
-        stats.lightningMin = (stats.lightningMin || 0) + addedLightning;
-        stats.lightningMax = (stats.lightningMax || 0) + addedLightning;
+        if (!generosity) {
+          const addedLightning = stats.maxMana * applied;
+          stats.lightningMin = (stats.lightningMin || 0) + addedLightning;
+          stats.lightningMax = (stats.lightningMax || 0) + addedLightning;
+        }
         continue;
       }
       if (key === 'enemyPhysicalDamageTakenPct' || key === 'enemyPhysicalDamageTakenMaxPct') {
         stats[key] = applied;
         continue;
       }
-      stats[key] = (stats[key] || 0) + applied;
-      if (isAura && allyAuraStatFields.has(key) && stats.allyAuraCoverage > 0) {
-        stats.allyAura[key] = (stats.allyAura[key] || 0) + applied * stats.allyAuraCoverage;
+      if (!generosity) stats[key] = (stats[key] || 0) + applied;
+      if (isAura && allyAuraStatFields.has(key) && allyCoverage > 0) {
+        stats.allyAura[key] = (stats.allyAura[key] || 0)
+          + applied * allyEffect * allyCoverage;
       }
-      if (key === 'spellCritChancePct') stats.critChancePct += applied;
-      if (key === 'bonusManaRegen') {
+      if (!generosity && key === 'spellCritChancePct') stats.critChancePct += applied;
+      if (!generosity && key === 'bonusManaRegen') {
         stats.manaRegen += applied * (1 + (stats.manaRegenPct || 0)) * (stats.manaRecoveryMod || 1);
       }
     }
     if (isAura && damageGrantedPerAura) {
       const damageIncrease = damageGrantedPerAura * effect;
-      stats.skillAuraDamagePct += damageIncrease;
-      stats.damagePct += damageIncrease;
-      if (stats.allyAuraCoverage > 0) {
-        stats.allyAura.damagePct = (stats.allyAura.damagePct || 0) + damageIncrease * stats.allyAuraCoverage;
+      if (!generosity) {
+        stats.skillAuraDamagePct += damageIncrease;
+        stats.damagePct += damageIncrease;
+      }
+      if (allyCoverage > 0) {
+        stats.allyAura.damagePct = (stats.allyAura.damagePct || 0)
+          + damageIncrease * allyEffect * allyCoverage;
       }
     }
 
@@ -313,6 +367,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     stats.persistentSkillStatus[instanceId] = {
       ...status, ...selected.stats, active:true, reservation:{cost, more, pool}, effects:selected.stats,
       blessing:selected.blessing, linkedReservationPct:selected.linkedReservationPct,
+      arrogance:selected.arrogance, generosity:selected.generosity,
       unsupportedMechanics:selected.unsupportedMechanics,
       sourceMissingMechanics:selected.sourceMissingMechanics,
       unsupportedQualityMechanics:selected.unsupportedQualityMechanics,
