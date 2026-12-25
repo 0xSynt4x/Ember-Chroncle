@@ -65,11 +65,18 @@ export function equippedCurseGems(s, stats) {
         level: resolveGemLevel('pob-support-impending-doom', doomMember.instance.level, stats, true).level,
         quality: doomMember.instance.quality + (doomMember.qualityBonus || 0),
       } : null;
+      const blasphemyMember = mode === 'blasphemy'
+        ? group.supports.find(m => m.instance && m.definition?.id?.includes('blasphemy')) : null;
+      const blasphemy = blasphemyMember ? {
+        id: blasphemyMember.definition.id,
+        level: resolveGemLevel(blasphemyMember.definition.id,
+          blasphemyMember.instance.level, stats, true).level,
+      } : null;
       const supportCosts = group.supports
         .filter(m => m.instance && canSupport(m.definition, member.definition))
         .map(m => ({id:m.definition.id,
           level:resolveGemLevel(m.definition.id, m.instance.level, stats, true).level}));
-      out.push({id, kind, mode, level, bane, doom, supportCosts,
+      out.push({id, kind, mode, level, bane, doom, blasphemy, supportCosts,
         quality:member.instance.quality + (member.qualityBonus || 0),
         instanceId:member.instance.id});
     }
@@ -93,6 +100,34 @@ export function curseManaCost(gem, stats) {
   const reduced = Math.max(0, reduction > 0 ? Math.ceil(scaled) : Math.floor(scaled));
   return Math.max(0, Math.round(reduced / (1 + (stats?.manaCostEfficiency || 0)))
     + (stats?.manaCostFlat || 0));
+}
+
+// Blasphemy turns the hex into an aura reserving mana: 35% (28% awakened,
+// 33% eldritch) from the support's level row, scaled by other linked
+// support multipliers and reservation efficiency. Returns the set of curse
+// ids whose reservation fits the remaining mana cap; deducts from
+// stats.manaCap. Called from getStats after applyAuras.
+export function applyBlasphemyReservations(s, stats) {
+  const active = new Set();
+  stats.blasphemyReservations = {};
+  for (const gem of equippedCurseGems(s, stats)) {
+    if (gem.mode !== 'blasphemy' || !gem.blasphemy) continue;
+    const pct = GEM_LEVEL_DATA[gem.blasphemy.id]
+      ?.levelRows?.[gem.blasphemy.level - 1]?.manaReservationPercent ?? 35;
+    let multiplier = 1;
+    for (const support of gem.supportCosts || []) {
+      if (support.id === gem.blasphemy.id) continue;
+      multiplier *= gemSupportManaMultiplier(support.id, support.level);
+    }
+    const efficiency = 1 + (stats.manaReservationEfficiency || 0);
+    const cost = Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
+    if (stats.manaCap < cost) continue;
+    stats.manaCap -= cost;
+    stats.blasphemyReservations[gem.id] = cost;
+    active.add(gem.id);
+  }
+  stats.blasphemyActive = active;
+  return active;
 }
 
 export function curseLimits(stats) {
@@ -181,6 +216,8 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       : trigger === 'bane' ? gem.mode === 'bane'
       : (gem.mode === 'self-cast' || gem.mode === 'blasphemy');
     if (!want) continue;
+    if (gem.mode === 'blasphemy' && stats.blasphemyActive
+      && !stats.blasphemyActive.has(gem.id)) continue;
     const existing = e.curseGems[gem.id];
     const active = existing && existing.until > s.elapsed;
     if (active && existing.level === gem.level && gem.mode !== 'bane') continue;

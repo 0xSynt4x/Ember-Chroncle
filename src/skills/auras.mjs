@@ -1,5 +1,6 @@
 import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, resolvePersistentDeployment, resolvePobPersistentAuraGem} from './pob-persistent-effect-rules.mjs';
-import {gemRequirementReason, resolveGemLevel} from './gem-levels.mjs';
+import {gemRequirementReason, resolveGemLevel, gemSupportManaMultiplier} from './gem-levels.mjs';
+import {canSupport} from './skill-data.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
 import {gemRuntimeFor} from './gem-runtime.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
@@ -48,7 +49,25 @@ export function persistentSkillRuntime(state, stats) {
       equipmentRequirementReason(state, adapter.equipmentRequirement);
     if (pauseReason) return [{...status, pauseReason}];
 
-    const resolved = resolvePobPersistentAuraGem(definition.id, level, status.quality);
+    let resolved = resolvePobPersistentAuraGem(definition.id, level, status.quality);
+    // Linked supports scale reservation by their mana multiplier
+    // (Enlighten 92% at lv3, Increased Duration 140%, Generosity 100%...),
+    // as in the original. Unmodifiable reservations ignore it.
+    let reservationMultiplier = 1;
+    for (const support of group.supports) {
+      if (!support.instance || !canSupport(support.definition, definition)) continue;
+      const supportLevel = resolveGemLevel(support.definition.id,
+        support.instance.level, stats, true).level;
+      reservationMultiplier *= gemSupportManaMultiplier(support.definition.id, supportLevel);
+    }
+    if (reservationMultiplier !== 1 && !resolved.reservation.manaPctUnmodifiable) {
+      const r = resolved.reservation;
+      resolved = {...resolved, reservation: Object.freeze({...r,
+        manaPct: r.manaPct * reservationMultiplier,
+        lifePct: r.lifePct * reservationMultiplier,
+        manaFlat: r.manaFlat === null ? null : r.manaFlat * reservationMultiplier,
+        lifeFlat: r.lifeFlat === null ? null : r.lifeFlat * reservationMultiplier})};
+    }
     if (adapter.mine) status.mine = resolvePersistentDeployment(definition.id, level, status.quality);
     if (adapter.stance) {
       const base = GEM_LEVEL_DATA[definition.id].levelRows[level - 1].cooldown;

@@ -28,7 +28,7 @@ import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
+import {applyCurseGems,applyBlasphemyReservations,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
@@ -1056,6 +1056,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.manaPerHit=(isAttack?1+result.attackManaOnHit:0)+result.bonusManaHit;
   applyAuras(s,result,
     {...minionReservation(s,result,layout),available:layout.mainActive},persistentSkillRuntime(s,result));
+  applyBlasphemyReservations(s,result);
   applyVaalBuffStats(s,result);
   applyActiveEffectStats(s,result);
   applyRejuvenationTotemStats(s,result);
@@ -2517,9 +2518,12 @@ function fireTrigger(s, event, recordDamage) {
       if ((s.triggerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
       const {stats, support} = statsForGemContext(s, context);
       if (!stats.gemLayout.mainActive) continue;
-      const cost = (stats.manaCost || 0) * info.rule.manaMultiplier;
-      if (cost > 0 && s.mana < cost) continue;
-      s.mana = Math.max(0, s.mana - cost);
+      // stats.manaCost already includes the trigger support's own mana
+      // multiplier from GEM_LEVEL_DATA (CoC 120%, Cast on Death 0%,
+      // Cast on Ward Break 200%); do not multiply again. Pay through the
+      // normal pool so Blood Magic / Eldritch Battery apply.
+      const pool = paymentPool(s, stats, false);
+      if (!pool || !paySkillCost(s, stats, pool)) continue;
       s.triggerReadyAt[member.instance.id] = s.elapsed + period / (1 + (stats.globalCooldownRecovery ?? 0));
       const scaled = {...support, hitMore:(support.hitMore || 1) * (1 + info.rule.damagePct(level) / 100)};
       withGemContext(s, context, () => attackEnemy(s, stats, scaled, null, recordDamage, 'triggered'));
