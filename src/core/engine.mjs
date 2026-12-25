@@ -36,6 +36,7 @@ import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
+import {rollGeneratedSockets} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
@@ -395,6 +396,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
   }
   else if(rarity==='magic')fillAffixes(s,item,1,1);
   else {item.rarity='normal';nameItem(item);}
+  rollGeneratedSockets(item,()=>random(s));
   return item;
 }
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){

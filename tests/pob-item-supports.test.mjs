@@ -62,6 +62,7 @@ function item(s, english, influence, ids, sockets = 2) {
   gear.rarity = 'rare';
   gear.influences = [influence];
   if (sockets) gear.sockets = socketLayoutWithMainLink(Array(sockets).fill('白'));
+  else delete gear.sockets;
   for (const id of ids) {
     const affix = makePobMod(gear, id, low);
     assert.ok(affix, `${english} ${id}`);

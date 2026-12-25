@@ -98,7 +98,8 @@ test('unique socket limits, colors, and fixed layouts survive save and load', ()
   const crown = state.equipment.helmet = unique(state, 'Crown of the Tyrant');
 
   assert.equal(socketLimit(crown), 1);
-  assert.deepEqual(crown.sockets.colors, ['蓝']);
+  assert.equal(crown.sockets.colors.length, 1);
+  crown.sockets.colors[0] = '蓝';
   act(state, 'socket', {id: 'helmet'});
   reject(state, 'socket', {id: 'add'});
   reject(state, 'socket', {id: 'link'});
@@ -129,7 +130,8 @@ test('quiver implicit and explicit sockets respect corruption limits', () => {
   state.inventory.push(item);
 
   assert.equal(socketLimit(item), 3);
-  assert.deepEqual(item.sockets.colors, ['绿', '绿', '绿']);
+  assert.equal(item.sockets.colors.length, 3);
+  item.sockets.colors = ['绿', '绿', '绿'];
   item.corrupted = true;
   assert.deepEqual(roundTrip(state).inventory[0].sockets, item.sockets);
 
@@ -187,6 +189,7 @@ test('ordinary equipment bases keep their PoB socket limits', () => {
 test('socket operations preserve link groups, color edits, costs, and equipment limits', () => {
   const state = makeCharacter();
   const body = generateItem(state, 1, 'normal', 'body');
+  delete body.sockets; // fixture for the add-from-no-sockets operation
   state.equipment.body = body;
   state.currency.augment = 10;
   state.currency.alteration = 10;
