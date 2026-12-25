@@ -158,6 +158,20 @@ export function grantCorruption(s, item, count) {
   syncUniqueSockets(item);
   return '获得腐化隐式：' + corruptionLines(item).map(line => line.text).filter(Boolean).join('、') + '。';
 }
+// Vaal orb white-socket outcome: one or more existing sockets turn white.
+// This is the only source of white sockets on non-unique equipment.
+export function grantWhiteSockets(s, item) {
+  const colors = item.sockets?.colors;
+  if (!colors?.length) return '仅腐化，属性不变。';
+  const count = 1 + Math.floor(random(s) * colors.length);
+  const indexes = colors.map((_, index) => index);
+  for (let i = indexes.length - 1; i > 0; i--) {
+    const j = Math.floor(random(s) * (i + 1));
+    [indexes[i], indexes[j]] = [indexes[j], indexes[i]];
+  }
+  for (const index of indexes.slice(0, count)) colors[index] = '白';
+  return `腐化：${count} 个插槽变为白色。`;
+}
 export function doubleCorrupt(s,item,confirm){
   const reason=corruptionError(s,item);
   if(reason||confirm!==true)return {ok:false,message:reason||'请先确认永久损毁风险。'};

@@ -36,7 +36,7 @@ import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
-import {rollGeneratedSockets} from '../items/socket-generation.mjs';
+import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
@@ -438,7 +438,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon=generateItem(s,1,'normal','weapon',rule.weapon);
   applyBase(s.equipment.weapon,basesFor('weapon',rule.weapon).find(b=>b.name===rule.base),()=>.5);
   s.equipment.weapon.name=rule.base;
-  s.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
+  s.equipment.weapon.sockets=createSocketLayout(rollSocketColours(2,baseDefinition(s.equipment.weapon)?.requirements,()=>random(s)),[[0,1]]);
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
   for(const [i,baseId] of [[0,'life'],[1,'mana']]){
     const f=generateFlask(()=>random(s),1,uid(s,'flask'));f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];

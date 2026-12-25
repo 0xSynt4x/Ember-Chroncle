@@ -1,4 +1,4 @@
-import {grantCorruption} from './corruption.mjs';
+import {grantCorruption,grantWhiteSockets} from './corruption.mjs';
 import {applyElevation,elevateOffer} from './elevate.mjs';
 import {conflictEldritch, eldritchRank, rollEldritch, validateEldritch} from './pob-eldritch.mjs';
 import {affixes,usedAffixGroups} from './source-mods.mjs';
@@ -128,10 +128,11 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='harbinger'){item.tier=Math.min(16,item.tier+1);item.level=68+(item.tier-1)*2;if(random(s)<.2)storeMap(s,generateMap(s,item.tier));}
   if(id==='horizon'||id==='harbinger')item.name=ctx.zones[item.layout].name+'之图';
   if(id==='vaal'){
-    item.corrupted=true;const outcome=Math.floor(random(s)*(isMap?4:3));
+    item.corrupted=true;const outcome=Math.floor(random(s)*4);
     if(isMap){if(outcome===1){ctx.rollMap(s,item,'rare');while(item.mods.length<8)ctx.addMapMod(s,item);}else if(outcome===2){item.tier=Math.min(16,item.tier+1);item.level=68+(item.tier-1)*2;}}
     else if(outcome===1&&item.rarity!=='unique'){reroll();return '腐化：显式词缀已重铸，分裂保留。';}
     else if(outcome===2)return grantCorruption(s,item,1);
+    else if(outcome===3)return grantWhiteSockets(s,item);
     else return '仅腐化，属性不变。';
   }
   if(id==='sacred'){item.base=rollBase(baseDefinition(item),()=>random(s));item.defenseRoll=1;}

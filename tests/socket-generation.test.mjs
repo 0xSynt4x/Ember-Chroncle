@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame, generateItem, serializeGame, deserializeGame} from '../src/core/engine.mjs';
 import {
-  rollSocketCount, rollLinkGroups, socketColourChances, colouredSocketChance,
+  rollSocketCount, rollLinkGroups, socketColourChances, rollSocketColours,
 } from '../src/items/socket-generation.mjs';
+import {grantWhiteSockets} from '../src/items/corruption.mjs';
 import {socketLimit, validateSockets} from '../src/items/sockets.mjs';
 import {baseDefinition} from '../src/items/item-bases.mjs';
 import {bagCard, comparison} from '../src/items/wardrobe.mjs';
@@ -66,14 +67,32 @@ test('link groups cover all sockets and a natural 6-link is rare', () => {
     `6L count ${sixLink}`);
 });
 
-test('socket colours follow attribute requirements and item level', () => {
+test('socket colours follow attribute requirements and are never white on drops', () => {
   const [red, green, blue] = socketColourChances({str: 180, dex: 0, int: 0});
   assert.ok(red > 0.8 && green < 0.1 && blue < 0.1);
   const hybrid = socketColourChances({str: 82, dex: 0, int: 42});
   assert.ok(Math.abs(hybrid[1] - 0.1) < 1e-9);
   assert.deepEqual(socketColourChances({}), [1 / 3, 1 / 3, 1 / 3]);
-  assert.ok(colouredSocketChance(84, 20) > colouredSocketChance(20, 0));
-  assert.ok(colouredSocketChance(1, 0) < 0.01);
+  const rng = mulberry(13);
+  const colours = rollSocketColours(600, {str: 180, dex: 0, int: 0}, rng);
+  assert.ok(colours.every(colour => ['红', '绿', '蓝'].includes(colour)));
+  assert.ok(colours.filter(colour => colour === '红').length > 400);
+  const s = createGame('ranger', 1234);
+  for (let i = 0; i < 200; i++) {
+    const item = generateItem(s, 68, ['normal', 'magic', 'rare'][i % 3]);
+    assert.ok(!item.sockets?.colors.includes('白'), `${item.baseName} dropped with white socket`);
+  }
+});
+
+test('white sockets only come from Vaal corruption', () => {
+  const s = createGame('ranger', 77);
+  const item = generateItem(s, 68, 'rare', 'body');
+  assert.ok(!item.sockets.colors.includes('白'));
+  const message = grantWhiteSockets(s, item);
+  const whites = item.sockets.colors.filter(colour => colour === '白').length;
+  assert.ok(whites >= 1 && whites <= item.sockets.colors.length);
+  assert.match(message, /变为白色/);
+  validateSockets(item);
 });
 
 test('unique items roll sockets within their rules', () => {

@@ -104,11 +104,12 @@ test('unique socket limits, colors, and fixed layouts survive save and load', ()
   reject(state, 'socket', {id: 'add'});
   reject(state, 'socket', {id: 'link'});
 
+  // Paint cycles red/green/blue only; white comes from Vaal corruption.
   for (const [key, min, max] of [
     ['lightning', 16, 144],
-    ['chaos', 47, 61],
     ['fire', 64, 96],
     ['cold', 56, 88],
+    ['lightning', 16, 144],
   ]) {
     const stats = pobUniqueStats(crown, state).global;
     assert.deepEqual(Object.keys(stats).filter(field => field.endsWith('Min')), [key + 'Min']);
@@ -200,8 +201,11 @@ test('socket operations preserve link groups, color edits, costs, and equipment 
   assert.deepEqual(body.sockets.linkGroups, [[0, 1], [2]]);
   act(state, 'socket', {id: 'add'});
   assert.deepEqual(body.sockets.linkGroups, [[0, 1], [2], [3]]);
+  const beforePaint = body.sockets.colors[2];
+  assert.ok(['红', '绿', '蓝'].includes(beforePaint));
   act(state, 'socket', {id: 'paint2'});
-  assert.equal(body.sockets.colors[2], '红');
+  assert.ok(['红', '绿', '蓝'].includes(body.sockets.colors[2]));
+  assert.notEqual(body.sockets.colors[2], beforePaint);
   act(state, 'socket', {id: 'link'});
 
   while (body.sockets.colors.length < socketLimit(body)) {

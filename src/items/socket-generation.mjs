@@ -56,25 +56,15 @@ export function socketColourChances(requirements = {}) {
 }
 
 /**
- * 3.29 rules: sockets are white by default; each socket has a chance to
- * roll coloured instead, growing with item level (and quality). The
- * coloured chance below follows the community reverse-engineered rate of
- * +0.375 percentage points per item level past 14.
+ * Dropped sockets are never white: every socket rolls red/green/blue by
+ * attribute-requirement weights. White sockets only come from Vaal
+ * corruption (or fixed unique rules such as Tabula Rasa).
  */
-export function colouredSocketChance(itemLevel, quality = 0) {
-  const chance = 0.00375 * Math.max(itemLevel - 14, 1) *
-    (1 + Math.min(Math.max(quality, 0), 30) / 100);
-  return Math.min(chance, 1);
-}
-
-export function rollSocketColours(count, requirements, itemLevel, quality, rng, forceColoured = false) {
+export function rollSocketColours(count, requirements, rng) {
   const chances = socketColourChances(requirements);
-  const coloured = forceColoured ? 1 : colouredSocketChance(itemLevel, quality);
   const names = ['红', '绿', '蓝'];
-  return Array.from({length: count}, () => {
-    if (rng() >= coloured) return '白';
-    return pickWeighted(rng, names.map((name, index) => [name, chances[index]]));
-  });
+  return Array.from({length: count}, () =>
+    pickWeighted(rng, names.map((name, index) => [name, chances[index]])));
 }
 
 /**
@@ -119,12 +109,12 @@ export function rollGeneratedSockets(item, rng) {
     if (rule.locked && !rule.colors && !rule.white) {
       // Skin of the Loyal/Lords: six linked sockets, randomly coloured.
       item.sockets.colors = rollSocketColours(
-        item.sockets.colors.length, base?.requirements, item.level, item.quality, rng, true);
+        item.sockets.colors.length, base?.requirements, rng);
     } else if (!rule.locked && !rule.colors) {
       item.sockets.linkGroups = rollLinkGroups(item.sockets.colors.length, cap, rng);
       if (!rule.white) {
         item.sockets.colors = rollSocketColours(
-          item.sockets.colors.length, base?.requirements, item.level, item.quality, rng);
+          item.sockets.colors.length, base?.requirements, rng);
       }
     }
     return item;
@@ -132,7 +122,7 @@ export function rollGeneratedSockets(item, rng) {
   const count = rollSocketCount(cap, item.level, rng);
   const colours = rule?.white
     ? Array(count).fill('白')
-    : rollSocketColours(count, base?.requirements, item.level, item.quality, rng);
+    : rollSocketColours(count, base?.requirements, rng);
   item.sockets = createSocketLayout(colours, rollLinkGroups(count, cap, rng));
   return item;
 }

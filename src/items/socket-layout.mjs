@@ -133,7 +133,7 @@ export function resizeSocketLayout(item, count) {
     : [];
 
   if (count > previousCount) {
-    layout.colors.push(...Array(count - previousCount).fill('白'));
+    layout.colors.push(...Array(count - previousCount).fill('红')); // placeholder; callers set real colours, white only from Vaal/fixed uniques
     layout.gemIds.push(...Array(count - previousCount).fill(null));
     for (let index = previousCount; index < count; index++) layout.linkGroups.push([index]);
   } else if (count < previousCount) {

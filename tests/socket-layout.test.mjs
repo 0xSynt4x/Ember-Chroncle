@@ -65,13 +65,13 @@ test('socketGroupId and socketGroups expose stable independent group records', (
   ]);
 });
 
-test('resizeSocketLayout preserves refs and group links while adding white sockets', () => {
+test('resizeSocketLayout preserves refs and group links while adding sockets', () => {
   const item = {id: 'item-8', sockets: createSocketLayout(['红', '绿', '蓝'], [[0, 1], [2]])};
   item.sockets.gemIds = ['gem-a', null, 'gem-c'];
 
   assert.deepEqual(resizeSocketLayout(item, 5), []);
   assert.deepEqual(item.sockets, {
-    colors: ['红', '绿', '蓝', '白', '白'],
+    colors: ['红', '绿', '蓝', '红', '红'],
     gemIds: ['gem-a', null, 'gem-c', null, null],
     linkGroups: [[0, 1], [2], [3], [4]],
   });
