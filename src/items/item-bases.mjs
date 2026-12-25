@@ -88,7 +88,10 @@ export function pickDropBase(slot,weaponType,level,rng){
   const groups=new Map();
   for(const b of eligible){const k=category(b);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
   const keys=[...groups.keys()];
-  const group=groups.get(keys[Math.floor(rng()*keys.length)]);
+  const catWeight=k=>k==='Shield'?2:1;
+  let catRoll=rng()*keys.reduce((n,k)=>n+catWeight(k),0),chosen=keys.at(-1);
+  for(const k of keys){catRoll-=catWeight(k);if(catRoll<=0){chosen=k;break;}}
+  const group=groups.get(chosen);
   const weighted=group.map(b=>({b,w:1+Math.max(0,b.dropLevel)/25}));
   let roll=rng()*weighted.reduce((n,x)=>n+x.w,0);
   for(const x of weighted){roll-=x.w;if(roll<=0)return x.b;}

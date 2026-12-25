@@ -13,13 +13,15 @@ test('冰霜五辅助真实断档、满层起手和同档一小时对照',()=>{
   prepareSupportSockets(s,5);
   assert.ok(perform(s,'skill',{skillId:'frost'}).ok);
   setGemInstanceProgress(s,'frost',{level:10,xp:0});
-  for(const id of ['mechanic-orb-frenzy','mechanic-orb-power','mechanic-orb-endurance','echo','faster-casting'])assert.ok(perform(s,'support',{id}).ok);
+  // mechanic-orb-* 已删：五辅助改用原版辅助，无充能球来源时 orb 策略不可选，
+  // full 起手只剩怒气/专注，对断档法术总伤可与普通相同，只校验报告合法。
+  for(const id of ['echo','faster-casting','added-cold','crit-damage','elemental-focus'])assert.ok(perform(s,'support',{id}).ok);
   assert.equal(getStats(s).gemLayout.mainActive,true);
   assert.equal(getStats(s).gemLayout.active.length,5);
   const options={seconds:60,boss:true,full:false},r=runDummy(s,options);
   assert.ok(r.starved>0&&r.crit>0);assert.deepEqual(runDummy(deserializeGame(serializeGame(s)),options),r);
-  assert.ok(perform(s,'orb',{id:'retain'}).ok);
-  assert.notEqual(runDummy(s,{...options,full:true}).total,runDummy(s,options).total);
+  assert.equal(perform(s,'orb',{id:'retain'}).ok,false);
+  checkReport(runDummy(s,{...options,full:true}),{...options,full:true});
   s.running=true;const copy=structuredClone(s);runDummy(s,options);advanceGame(s,3600);claimOffline(copy,3600);assert.deepEqual(s,copy);
 });
 function close(actual,expected){

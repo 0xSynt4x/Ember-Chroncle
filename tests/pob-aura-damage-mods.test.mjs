@@ -138,7 +138,8 @@ test('a totem receives shared aura damage instead of the player-only value',()=>
   live.level=100;equipGemAttributes(live);
   addWeapon(live,'Calling Wand','DamageFromAurasWeaponInfluence1');
   installSkill(live,'fireball');
-  assert.ok(perform(live,'support',{id:'mechanic-ally-totem'}).ok);
+  // mechanic-ally-totem was deleted; link the original Spell Totem support.
+  assert.ok(perform(live,'support',{id:'pob-support-spell-totem'}).ok);
   live.equipment.body=generateItem(live,1,'normal','body');
   live.equipment.body.sockets=createSocketLayout(['白'],[[0]]);
   installAura(live,'pob-zealotry','body',0);
