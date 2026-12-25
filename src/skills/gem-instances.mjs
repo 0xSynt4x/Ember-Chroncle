@@ -70,6 +70,12 @@ for (const definition of POB_PERSISTENT_EFFECT_GEMS) {
   });
 }
 
+// Matrix projectId for Summon Skeletons is 'summon-skeletons'; the runtime
+// definition id is 'summon'. Alias so both resolve.
+if (definitionsById.has('summon') && !definitionsById.has('summon-skeletons')) {
+  definitionsById.set('summon-skeletons', definitionsById.get('summon'));
+}
+
 /** Static definitions currently available for gem instances, keyed by definition ID. */
 export const GEM_DEFINITIONS = Object.freeze(Object.fromEntries(definitionsById));
 

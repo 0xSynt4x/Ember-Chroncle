@@ -1896,11 +1896,15 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     }
   }
   if(fx.heal)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
-  if(support.fortify&&isAttack&&skill.tags.includes('近战'))grantFortification(s,6*(support.fortifyDuration||1));
+  if(support.fortify&&isAttack&&skill.tags.includes('近战'))grantFortification(s,stats,6*(support.fortifyDuration||1));
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
+  // Shield-origin skills are disabled without a shield (no mana spent),
   // like weapon-incompatible skills.
+  if (POB_ACTIVE_DAMAGE_REGISTRY[skill.id]?.origin === 'shield'
+      && s.equipment?.offhand?.base?.type !== 'Shield'
+      && !baseDefinition(s.equipment?.offhand)?.type?.includes('Shield')) return false;
   const totemContext = gemCalculationContexts.get(s);
   const totemInfo = totemContext ? totemInfoForContext(totemContext) : null;
   if (totemInfo && !deploymentPulse) {
@@ -2019,11 +2023,11 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   const mine = deploymentPulse?.mine;
   const echo = Boolean(stats.holyEcho && isSpell && s.actionCount % 3 === 0);
   if (POB_ACTIVE_DAMAGE_REGISTRY[skill.id] && s.activeGemInstanceId) {
-    const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp;
+    const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
     const options = encounterOptions(s, stats, skill, support, corpseLife, () => random(s));
     if (deploymentPulse) options.activation = true;
     const action = resolveActiveUse(skill.id, options);
-    if (action.needs.length) throw Error('主动技能缺少结算数据：' + skill.id + ' ' + action.needs.join(', '));
+    if (action.needs.length) { if (action.needs.every(n => n === 'shield' || n === 'weapon')) return false; throw Error('主动技能缺少结算数据：' + skill.id + ' ' + action.needs.join(', ')); }
     const repeats = Array.from({length:Math.max(1, support.repeat)}, (_, index) => support.repeatMultipliers?.[index] ?? 1);
     if (echo) repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
