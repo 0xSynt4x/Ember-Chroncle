@@ -463,3 +463,9 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .flask-slot.active{border-color:var(--gold,#c9a86a)}
 .flask-dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 .flask-bag{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
+.asc-nodes{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
+.asc-node{text-align:left;padding:6px 8px;border:1px solid var(--border,#333);border-radius:8px;background:none;color:inherit;cursor:pointer}
+.asc-node.on{border-color:var(--gold,#c9a86a);background:rgba(201,168,106,.12)}
+.asc-node.notable strong{color:var(--gold,#c9a86a)}
+.asc-node small{display:block;opacity:.75}

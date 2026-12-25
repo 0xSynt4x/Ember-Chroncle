@@ -48,6 +48,10 @@ import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createC
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask,flaskBase,flaskChargesMax,flaskDuration,activeFlaskStats,newFlaskSlots} from '../items/flasks.mjs';
+import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
+export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
+export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
+export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
 import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
@@ -327,7 +331,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,focusStacks:0,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,focusStacks:0,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),atlas:Object.fromEntries(ATLAS_PASSIVES.map(p=>[p.id,0])),mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
@@ -890,7 +894,10 @@ function calculateStats(s,inactiveEquipment={},context){
   result.inactiveEquipment=inactiveEquipment;
   mergeStats(result,CLASS_ATTRIBUTES[s.classId]);
   const cls=CLASSES.find(c=>c.id===s.classId)||CLASSES[1];mergeStats(result,cls.bonus);
-  const asc=cls.ascendancies.find(a=>a.id===s.ascendancy);if(asc)mergeStats(result,asc.bonus);
+  for(const nodeId of s.ascAllocated||[]){
+    const node=ascTree(s).find(n=>n.id===nodeId);
+    if(node)mergeStats(result,node.stats);
+  }
   const history=historyMap(s);
   const resourcePassives=[];
   const transferShield=s.allocated.some(id=>!history?.has(id)&&nodeMap.get(id)?.effect==='necromanticAegis');
@@ -3019,6 +3026,28 @@ export function perform(s,type,p={}){
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
       res=outcome(true,`已卸下 ${item.name}。${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
     }
+    case 'asc-allocate':{
+      if(!s.ascendancy)return outcome(false,'尚未选择升华。');
+      s.ascAllocated??=[];
+      const tree=ascTree(s);const node=tree.find(n=>n.id===p.id);
+      if(!node||node.start)return outcome(false,'无效升华节点。');
+      if(s.ascAllocated.includes(p.id)){
+        // refund only leaves
+        const others=s.ascAllocated.filter(id=>id!==p.id);
+        const start=tree.find(n=>n.start);
+        const seen=new Set([start.id]);const queue=[start.id];
+        while(queue.length){const cur=tree.find(n=>n.id===queue.pop());
+          for(const c of cur.connections)if(others.includes(c)&&!seen.has(c)){seen.add(c);queue.push(c);}}
+        if(others.some(id=>!seen.has(id)))return outcome(false,'先退掉后面的节点。');
+        s.ascAllocated=others;return outcome(true,'已退回升华点。');
+      }
+      if(s.ascAllocated.length>=ascPoints(s))return outcome(false,'升华点不足（20/40/60/80 级各 +2）。');
+      const start=tree.find(n=>n.start);
+      const reachable=node.connections.some(c=>c===start.id||s.ascAllocated.includes(c));
+      if(!reachable)return outcome(false,'需要先点相连的节点。');
+      s.ascAllocated.push(p.id);
+      return outcome(true,`已点亮${node.pobName}。`);
+    }
     case 'flask-equip':{
       s.flasks??=newFlaskSlots();s.flaskBag??=[];
       const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在仓库中。');
@@ -3555,7 +3584,7 @@ export function deserializeGame(text){
   validateRuneLimits(raw,restored);
   if(raw.mark==='puncture'&&!access.marks.puncture||raw.counter!=='normal'&&!access.counters[raw.counter]||raw.stacking.some(id=>!access.stacking[id]))throw Error('已启用的战斗机制缺少装备、技能石或天赋来源。');
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
-  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
+  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);

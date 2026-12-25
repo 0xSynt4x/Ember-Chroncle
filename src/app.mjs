@@ -20,7 +20,7 @@ import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './core/data.mjs';
-import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState} from './core/engine.mjs';
+import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints} from './core/engine.mjs';
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
@@ -656,9 +656,21 @@ function ascendancyEntry() {
   const cls = CLASSES.find((c) => c.id === state.classId), asc = cls.ascendancies.find((a) => a.id === state.ascendancy);
   return `<button class="ascendancy-entry" data-action="show-ascendancy">${icon(asc ? "check" : "crown")}<span>${asc ? asc.name + " · 已确定" : state.level >= 20 ? "选择升华 · 已解锁" : "升华之路 · Lv.20解锁"}</span>${icon("chevron")}</button>`;
 }
+function ascNodeList() {
+  if (!state.ascendancy) return "";
+  const tree = ascTree(state), allocated = state.ascAllocated || [];
+  const start = tree.find(n => n.start);
+  const nodes = tree.filter(n => !n.start).map(n => {
+    const on = allocated.includes(n.id);
+    const reachable = n.connections.some(c => c === start.id || allocated.includes(c));
+    const desc = [n.description, ...(n.unsupported || [])].filter(Boolean).join("；");
+    return `<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? "disabled" : ""} title="${esc(desc)}"><strong>${esc(n.pobName)}</strong><small>${esc(desc)}</small></button>`;
+  }).join("");
+  return `<h3>升华天赋 ${allocated.length}/${ascPoints(state)} 点</h3><div class="asc-nodes">${nodes}</div>`;
+}
 function showAscendancy() {
   const cls = CLASSES.find((c) => c.id === state.classId);
-  openModal(`${cls.name} · 升华之路`, state.ascendancy ? "升华已永久确定，可在此查看。" : state.level >= 20 ? "选择一条道路，确认后无法更改。" : "达到20级后解锁，当前仅供预览。", ascendancyCards(cls), '<button class="btn" data-action="close-modal">返回冒险</button>');
+  openModal(`${cls.name} · 升华之路`, state.ascendancy ? "升华已永久确定。20/40/60/80 级各得 2 点升华天赋。" : state.level >= 20 ? "选择一条道路，确认后无法更改。" : "达到20级后解锁，当前仅供预览。", ascendancyCards(cls) + ascNodeList(), '<button class="btn" data-action="close-modal">返回冒险</button>');
 }
 function currencyLedger() {
   return currencyWorkbench(findItem(craftId));
@@ -1225,6 +1237,7 @@ document.addEventListener('click',event=>{
     case 'stash-put':act('stash-put',{id},{close:true});break;
     case 'stash-take':act('stash-take',{id},{close:true});break;
     case 'flask-equip':act('flask-equip',{id});break;
+    case 'asc-allocate':act('asc-allocate',{id:+id});showAscendancy();break;
     case 'flask-unequip':act('flask-unequip',{slot:+id});break;
     case 'flask-mode':act('flask-mode',{slot:+id});break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
