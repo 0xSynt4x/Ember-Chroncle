@@ -38,6 +38,7 @@ import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeploym
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,TOTEM_DURATION,totemDamagePct} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -1642,6 +1643,7 @@ export function survivalReport(s,r=getStats(s)){
   return {...m,death:m.death&&{...m.death},coverage:m.seconds?m.active/m.seconds:0,ehp:pool/expected,limits,evasion:r.evasion,block:r.block,spellBlock:r.spellBlock,regen:r.zealotsOath?0:r.regen};
 }
 function defeat(s){
+  if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed));
   delete s.rechargeStartedAt;
   s.manaFlask.remaining=s.manaFlask.rate=0;
   s.flaskHealingRate=0;
@@ -1818,6 +1820,17 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
+  const totemContext = gemCalculationContexts.get(s);
+  const totemInfo = totemContext ? totemInfoForContext(totemContext) : null;
+  if (totemInfo && !deploymentPulse) {
+    if (!paySkillCost(s, stats, pool)) return false;
+    if (!placeSupportTotem(s, totemContext, stats)) return false;
+    s.actionCount++; e.actions = (e.actions || 0) + 1;
+    return true;
+  }
+  if (totemInfo && deploymentPulse === true) {
+    support = {...support, hitMore:(support.hitMore || 1) * totemInfo.damageMultiplier};
+  }
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
@@ -1920,6 +1933,11 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (echo) repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
     executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
+    if (!deploymentPulse) {
+      if (isAttack && s.recent.crit === s.elapsed) fireTrigger(s, 'crit', recordDamage);
+      if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
+      if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
+    }
     if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
     if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
     return true;
@@ -1960,6 +1978,11 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const result = settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount:s.actionCount});
     critical ||= result?.crit;
     if (e.hp <= 0) break;
+  }
+  if (!deploymentPulse) {
+    if (isAttack && critical) fireTrigger(s, 'crit', recordDamage);
+    if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
+    if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
   }
   if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
   if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
@@ -2347,6 +2370,92 @@ function spellslingerCast(s, recordDamage) {
   }
 }
 
+
+// --- Original trigger / totem supports ---
+function groupSupportMember(group, ids) {
+  return group.supports.find(member => member.instance && ids.includes(member.definition?.id));
+}
+function triggerInfoForGroup(group) {
+  const member = groupSupportMember(group, Object.keys(TRIGGER_SUPPORTS));
+  if (!member) return null;
+  const rule = TRIGGER_SUPPORTS[member.definition.id];
+  const actives = group.active.map(m => ({member:m, skill:skillForId(m.definition?.id)})).filter(x => x.skill);
+  const partnerOk = !rule.partner || actives.some(({skill}) =>
+    rule.partner === 'attack' ? skill.tags.includes('攻击')
+    : rule.partner === 'melee' ? skill.tags.includes('攻击') && skill.tags.includes('近战')
+    : skill.tags.includes('引导'));
+  if (!partnerOk) return null;
+  const spells = actives.filter(({skill}) => skill.tags.includes('法术') && !skill.tags.includes('引导'));
+  return spells.length ? {member, rule, spells} : null;
+}
+function isTriggeredSpellContext(context) {
+  // A spell supported by a trigger support is uncastable by hand even when
+  // the partner skill is missing (original spell_uncastable_if_triggerable).
+  if (!context.skill.tags.includes('法术') || context.skill.tags.includes('引导')) return false;
+  return Boolean(groupSupportMember(context.group, Object.keys(TRIGGER_SUPPORTS)));
+}
+function totemInfoForContext(context) {
+  const member = groupSupportMember(context.group, Object.keys(TOTEM_SUPPORTS));
+  if (!member) return null;
+  const multiple = groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
+  const rule = TOTEM_SUPPORTS[member.definition.id];
+  return {member, multiple, rule,
+    limit: 1 + rule.extraLimit + (multiple ? 2 : 0),
+    placeCount: multiple ? 2 : 1,
+    damageMultiplier: 1 + totemDamagePct(member.definition.id, member.instance.level,
+      multiple?.instance.level) / 100,
+    intervalScale: 1 / (1 + rule.speedFinal / 100)};
+}
+function placeSupportTotem(s, context, stats) {
+  const info = totemInfoForContext(context);
+  if (!info || !s.enemy || s.deployments.targetAt === null) return false;
+  const mine = s.deployments.instances.filter(d =>
+    d.kind === 'totem' && d.sourceId === context.instance.id && d.status === 'active');
+  const total = mine.reduce((sum, d) => sum + d.count, 0);
+  // Replacing the oldest totem when at the limit, as in the original.
+  let excess = total + info.placeCount - info.limit;
+  for (const old of mine) {
+    if (excess <= 0) break;
+    const cut = Math.min(old.count, excess);
+    old.count -= cut; excess -= cut;
+  }
+  s.deployments.instances = s.deployments.instances.filter(d => d.count > 0);
+  addDeployment(s.deployments, {
+    kind:'totem', sourceId:context.instance.id, count:info.placeCount,
+    duration:TOTEM_DURATION,
+    interval:Math.max(.25, stats.interval * info.intervalScale),
+    cooldown:0,
+  });
+  return true;
+}
+function fireTrigger(s, event, recordDamage) {
+  if (!s.enemy) return;
+  s.triggerReadyAt ??= {};
+  const contexts = activeGemContexts(s);
+  for (const group of equippedGemGroups(s)) {
+    const info = triggerInfoForGroup(group);
+    if (!info || info.rule.event !== event) continue;
+    for (const {member} of info.spells) {
+      if (!member.instance) continue;
+      const context = contexts.find(entry => entry.instance.id === member.instance.id);
+      if (!context) continue;
+      const level = info.member.instance.level;
+      const period = info.rule.period ? info.rule.period(level)
+        : typeof info.rule.cooldown === 'function' ? info.rule.cooldown(level) : info.rule.cooldown;
+      if ((s.triggerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
+      const {stats, support} = statsForGemContext(s, context);
+      if (!stats.gemLayout.mainActive) continue;
+      const cost = (stats.manaCost || 0) * info.rule.manaMultiplier;
+      if (cost > 0 && s.mana < cost) continue;
+      s.mana = Math.max(0, s.mana - cost);
+      s.triggerReadyAt[member.instance.id] = s.elapsed + period / (1 + (stats.globalCooldownRecovery ?? 0));
+      const scaled = {...support, hitMore:(support.hitMore || 1) * (1 + info.rule.damagePct(level) / 100)};
+      withGemContext(s, context, () => attackEnemy(s, stats, scaled, null, recordDamage, 'triggered'));
+      if (!s.enemy || s.enemy.hp <= 0) return;
+    }
+  }
+}
+
 function executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage) {
   const instanceId = s.activeGemInstanceId;
   s.pobActiveSkillState[instanceId] = action.state;
@@ -2521,6 +2630,10 @@ export function advanceGame(s,seconds){
       if(low||s.elapsed%3===0)trigger(s,stats,[low&&'low',s.elapsed%3===0&&'period'],recordDamage,dt);
       if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     }
+    if (s.lastWound?.warded > 0 && s.lastWound.at === s.elapsed && s.triggerWardAt !== s.elapsed) {
+      s.triggerWardAt = s.elapsed;
+      fireTrigger(s, 'wardBreak', recordDamage);
+    }
     advanceActiveActions(s,gemContexts,recordDamage);
     if(e.hp<=0){if(killEnemy(s,getStats(s),{playerKill:true})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const stamp=e.marks?.[0],effects=e.ailments||[];
@@ -2615,6 +2728,13 @@ export function advanceGame(s,seconds){
           const spec=minionConfigFor(s,actionStats);
           return Boolean(spec?.trigger==='vaal-cast'&&(minionMainCastAction(s,actionStats)||minionUsesBasicAttack(s,actionStats)));
         });
+        if(isTriggeredSpellContext(context))continue;
+        const totemLimitInfo=totemInfoForContext(context);
+        if(totemLimitInfo){
+          const active=s.deployments.instances.filter(d=>d.kind==='totem'&&d.sourceId===context.instance.id&&d.status==='active');
+          const total=active.reduce((sum,d)=>sum+d.count,0);
+          if(total>=totemLimitInfo.limit&&active.every(d=>d.expiresAt===null||d.expiresAt-s.elapsed>1))continue;
+        }
         if(!actionStats.gemLayout.mainActive||!canAct||
             vaalCost!==null&&!vaalReady&&!minionFallback||
             runtime.actionTimer<actionStats.interval||runtime.cooldownRemaining>0||
@@ -3096,10 +3216,14 @@ export function perform(s,type,p={}){
     case 'flask-craft':{
       const flask=(s.flaskBag||[]).find(f=>f.id===p.id)||(s.flasks||[]).find(x=>x.flask?.id===p.id)?.flask;
       if(!flask)return outcome(false,'找不到这瓶药剂。');
+      if(!(s.currency[p.currency]>0))return outcome(false,'通货不足。');
       const error=craftFlask(flask,p.currency,()=>random(s));
+      if(error)return outcome(false,error);
+      s.currency[p.currency]--;
       const slot=(s.flasks||[]).find(x=>x.flask?.id===p.id);
       if(slot)slot.charges=Math.min(slot.charges,flaskChargesMax(flask));
       return outcome(true,`${flask.name}。`);
+    }
     case 'flask-mode':{
       const slot=s.flasks?.[p.slot];if(!slot)return outcome(false,'无效药剂位。');
       slot.mode=slot.mode==='full'?'end':'full';
