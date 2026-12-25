@@ -225,7 +225,12 @@ export function pobUniqueStats(item, s, isAttack) {
       let text = line.text;
       const rolled = item.uniqueValues?.[i] || [];
       line.ranges.forEach((r, j) => { text = text.replace(/\([\d.]+-[\d.]+\)/, String(rolled[j] ?? (r.min + r.max) / 2)); });
-      const extra = uniqueLineStats(text) || ascLineStats(text);
+      let extra = uniqueLineStats(text) || ascLineStats(text);
+      // Conditional lines only apply while their condition holds.
+      if (extra && /during any Flask Effect/i.test(text)) {
+        const flaskActive = (s?.flasks || []).some(slot => slot.activeUntil > (s?.elapsed || 0));
+        if (!flaskActive) extra = null;
+      }
       if (extra && !extra.cut && !extra.flavour) {
         for (const [k, v] of Object.entries(extra)) {
           if (typeof v === 'number') result.global[k] = round((result.global[k] ?? 0) + v);
