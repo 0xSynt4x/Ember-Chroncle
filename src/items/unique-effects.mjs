@@ -1020,7 +1020,14 @@ const FALLBACKS = [
   [/^([\d.]+)% (.+)$/, m => ({damagePct: pct(m[1])})],
 ];
 
+const uniqueLineCache = new Map();
 export function uniqueLineStats(text) {
+  if (uniqueLineCache.has(text)) return uniqueLineCache.get(text);
+  const result = uniqueLineStatsUncached(text);
+  uniqueLineCache.set(text, result);
+  return result;
+}
+function uniqueLineStatsUncached(text) {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (CUT.test(clean)) return {cut: true};
   if (FLAVOUR.test(clean)) return {flavour: true};

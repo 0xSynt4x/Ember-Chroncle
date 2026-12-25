@@ -350,7 +350,10 @@ export function ascLineStats(line) {
   return null;
 }
 
+const ascNodeCache = new WeakMap();
 export function ascNodeExtraStats(node) {
+  const cached = ascNodeCache.get(node);
+  if (cached) return cached;
   const out = {};
   const unmapped = [];
   for (const line of node.unsupported || []) {
@@ -358,5 +361,7 @@ export function ascNodeExtraStats(node) {
     if (!stats) { unmapped.push(line); continue; }
     for (const [k, v] of Object.entries(stats)) out[k] = (out[k] || 0) + v;
   }
-  return {stats: out, unmapped};
+  const result = {stats: out, unmapped};
+  ascNodeCache.set(node, result);
+  return result;
 }
