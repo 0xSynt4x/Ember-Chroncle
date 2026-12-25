@@ -27,10 +27,10 @@ import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {TACTICS as COUNTERS,strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
 import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
-import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
+import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks,applyPlayerWither} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
+import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed} from '../skills/curse-gems.mjs';
 import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
@@ -97,7 +97,10 @@ const runtimeSupportId=definitionId=>supportIdsByEffect.get(GEM_LEVEL_DATA[defin
 const chargePassives=new Set(TREE_NODES.filter(node=>node.conditions?.some(mod=>mod.perCharge)).map(node=>node.id));
 const resourceCombatConditions=new Set(['playerFullLife','playerLowLife','playerFullEnergyShield']);
 const recentKeys=new Set(['movement','stunEnemy','lifeFlask','minionSkill','crit','nonCrit','block','blockAttack','blockSpell',
-  'retaliation','hitTaken','hitEnemy','shockEnemy','igniteEnemy','freezeEnemy','kill','cull','manaFlask','markCast','uninterruptedCast']);
+  'retaliation','hitTaken','hitEnemy','shockEnemy','igniteEnemy','freezeEnemy','kill','cull','manaFlask','markCast','uninterruptedCast',
+  'totemSummon','curseEnemy','cursedKill','minionDeath','heraldCrit',
+  'mainHandHit','offHandHit','savageHit','castSpell','chillEnemy','spentLife',
+  'consumeCorpse','guardLost','playerignite','playerfreeze','playershock','playerchill']);
 const recentPassives=new Map(TREE_NODES.flatMap(node=>{
   const conditions=node.conditions?.filter(mod=>mod.recent);
   return conditions?.length?[[node.id,conditions]]:[];
@@ -124,7 +127,50 @@ function targetOffenseConditions(s){
 function targetOffenseSignature(s){
   return Object.values(targetOffenseConditions(s)).map(Boolean).join('');
 }
+// Cluster misc/keystone state gates (maim/hinder, max charges, elusive,
+// unholy might, vines, guard buff, corpse consumption, recent events):
+// one signature invalidates cached stats when any gate flips.
+export function guardBuffActive(s){
+  return (s.activeEffects||[]).some(effect=>effect.until>s.elapsed
+    &&ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind==='guard'
+    &&!effect.definitionId.includes('vaal'));
+}
+export function elusiveEffect(s){
+  if(!(s.elusiveUntil>s.elapsed))return 0;
+  return Math.max(0,(s.elusivePeak||1)-.2*(s.elapsed-(s.elusiveAt||s.elapsed)));
+}
+export function gainElusive(s,stats){
+  if(s.elusiveUntil>s.elapsed)return false; // Elusive cannot be refreshed
+  const peak=1+(stats?.elusiveEffectPct||0);
+  s.elusivePeak=peak;s.elusiveAt=s.elapsed;
+  s.elusiveUntil=s.elapsed+peak/.2;
+  return true;
+}
+function clusterMiscSignature(s){
+  const e=s.enemy;
+  const recentKeys=['kill','movement','mainHandHit','offHandHit','savageHit','castSpell','curseEnemy','chillEnemy','spentLife','consumeCorpse','guardLost','hitTaken'];
+  return [
+    ...recentKeys.map(key=>recently(s,key,4)?1:0),
+    e?.hp>0&&e.maimUntil>s.elapsed?1:0,
+    e?.hp>0&&e.hinderedUntil>s.elapsed?1:0,
+    e?.hp>0&&e.isBoss?1:0,
+    (s.recentKills||[]).filter(at=>s.elapsed-at<4).length>=5?1:0,
+    s.charges?.enabled&&s.charges.stacks.power.length>=s.charges.cap.power?1:0,
+    s.charges?.enabled&&s.charges.stacks.endurance.length>=s.charges.cap.endurance?1:0,
+    s.charges?.enabled?s.charges.stacks.power.length:0,
+    s.unholyMightUntil>s.elapsed?1:0,
+    s.arcaneSurgeUntil>s.elapsed?1:0,
+    s.smokeCloudUntil>s.elapsed?1:0,
+    Math.floor(elusiveEffect(s)*20),
+    s.graspingVines||0,
+    guardBuffActive(s)?1:0,
+    s.playerAilments?.ignite>0?1:0,
+    s.leech?.energyShield?.some(i=>i.remaining>1e-9&&i.rate>1e-9&&i.time>1e-9)?1:0,
+    e?Math.min(10,Math.floor(Math.max(0,s.elapsed-(e.startedAt??s.elapsed)))):0,
+  ].join(',');
+}
 function needsRefresh(s,stats){
+  if(stats.clusterMiscSignature!==undefined&&stats.clusterMiscSignature!==clusterMiscSignature(s))return true;
   if (stats.vaalBuffSignature !== undefined && stats.vaalBuffSignature !== vaalBuffSignature(s)) return true;
   if (stats.activeEffectSignature !== undefined && stats.activeEffectSignature !== activeEffectSignature(s)) return true;
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
@@ -132,7 +178,7 @@ function needsRefresh(s,stats){
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
   if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
-  if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== (s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0)) return true;
+  if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== (s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0 || stats.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4))) return true;
   if(stats.anyFlaskActive!==undefined&&stats.anyFlaskActive!==(s.flaskHealing>0||s.manaFlask.remaining>0))return true;
   const life=stats.uniqueLifeChecks;
   if(life&&(life.low!==(!stats.chaosImmune&&s.playerHp<=stats.fullLife*.5)||life.full!==(s.playerHp>=stats.maxHp)))return true;
@@ -142,6 +188,9 @@ function needsRefresh(s,stats){
   if(stats.enemyBlindEvasionReduction!==blindReduction)return true;
   if(stats.targetOffenseConditionSignature!==undefined&&stats.targetOffenseConditionSignature!==targetOffenseSignature(s))return true;
   if(stats.recentChecks?.some(({key,seconds,active})=>active!==recently(s,key,seconds)))return true;
+  if(stats.enemyCursedActive!==undefined&&stats.enemyCursedActive!==enemyCursed(s,s.enemy))return true;
+  if(stats.deploymentSignature!==undefined&&stats.deploymentSignature!==(s.deployments?.instances||[]).map(d=>`${d.kind}:${d.count}:${d.status}`).join(','))return true;
+  if(stats.brandHalfActive!==undefined&&stats.brandHalfActive!==(s.deployments?.instances||[]).some(d=>d.kind==='brand'&&d.status==='active'&&d.duration>0&&s.elapsed-d.startedAt>=d.duration/2))return true;
   if(stats.passiveCombatChecks?.some(({condition,active})=>active!==passiveCombatCondition(condition,s,stats)))return true;
   if(stats.eldritchPresence!==undefined&&stats.eldritchPresence!==bossPresence(s))return true;
   if(stats.chargeCounts && CHARGE_TYPES.some(id=>stats.chargeCounts[id]!==s.charges.stacks[id].length))return true;
@@ -678,6 +727,17 @@ const actionIntervalOf = stats =>
 
 const deploymentKindOrder = ['trap', 'mine', 'totem', 'brand'];
 
+// Every totem placement feeds the "summoned a Totem Recently" gates;
+// Snaring Spirits hinders the enemy (30% reduced movement/action speed
+// for the standard 4s hinder duration) and Ancestral Inspiration
+// grants Arcane Surge (4s base buff duration).
+function noteTotemSummon(s, stats) {
+  s.recent.totemSummon = s.elapsed;
+  if (stats?.hinderOnTotemSummon && s.enemy) s.enemy.hinderedUntil = s.elapsed + 4;
+  if (stats?.arcaneSurgeOnTotemSummon)
+    s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
+}
+
 function deploymentForAction(s, stats) {
   const context = gemCalculationContexts.get(s);
   if (!context?.instance || !s.enemy || s.deployments.targetAt === null) return null;
@@ -731,6 +791,15 @@ function deploymentForAction(s, stats) {
   // (refreshTaunts); first-taunt-wins still applies against a live taunt.
   if (evidence.kind === 'totem' && context.instance.definitionId === 'pob-decoy-totem' && s.enemy) {
     applyTaunt(s.enemy, {kind:'totem', id:deployment.id}, s.elapsed);
+  }
+  if (evidence.kind === 'totem') noteTotemSummon(s, stats);
+  if (evidence.kind === 'brand' && stats.additionalBrandChance
+    && random(s) < stats.additionalBrandChance) {
+    addDeployment(s.deployments, {
+      kind:'brand', sourceId:context.instance.id, count:1,
+      duration:deployment.duration, interval:deployment.interval,
+      cooldown:deployment.cooldown, hp:null, maxHp:null,
+    });
   }
   if (evidence.kind === 'trap' || (evidence.kind === 'mine' && !effects?.detonationDelay)) {
     const detonated = detonateDeployment(s.deployments, deployment.id);
@@ -975,9 +1044,13 @@ function calculateStats(s,inactiveEquipment={},context){
     result.eldritchPresence=bossPresence(s);
     if(s.charges.enabled)result.chargeCounts=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
   }
+  // Hollow Palm Technique: unencumbered = no weapon, shield or gloves.
+  // Pre-scan cluster stats so tree dual-wield conditions also count it.
+  result.hollowPalmUnencumbered=Boolean(s.jewels&&jewelStats(s,skill,result).hollowPalm
+    &&!s.equipment.weapon&&!s.equipment.offhand&&!s.equipment.gloves);
   for(const id of s.allocated){
     const node=nodeMap.get(id),replacement=history?.get(id);
-    mergeStats(result,replacement?.stats??passiveStats(node,s,skill));
+    mergeStats(result,replacement?.stats??passiveStats(node,s,skill,result));
     if(replacement)continue;
     const resourceConditions=node?.conditions?.filter(modifier=>resourceCombatConditions.has(modifier.combat));
     if(resourceConditions?.length)resourcePassives.push({stats:{},conditions:resourceConditions});
@@ -1161,6 +1234,151 @@ function calculateStats(s,inactiveEquipment={},context){
     {...minionReservation(s,result,layout),available:layout.mainActive},persistentSkillRuntime(s,result));
   if(result.damagePerHeraldPct&&result.heraldCount)
     result.damagePct+=result.damagePerHeraldPct*result.heraldCount;
+  // Cluster-notable state gates (herald/curse/minion/totem/brand): fold
+  // the conditional stats into their base channels against live state.
+  // recentChecks/deploymentSignature/enemyCursedActive let needsRefresh
+  // invalidate the cached stats when the gate flips.
+  {
+    const recentCheck=(key,seconds=4)=>{
+      result.recentChecks??=[];
+      if(!result.recentChecks.some(check=>check.key===key&&check.seconds===seconds))
+        result.recentChecks.push({key,seconds,active:recently(s,key,seconds)});
+      return recently(s,key,seconds);
+    };
+    result.enemyCursedActive=enemyCursed(s,s.enemy);
+    result.deploymentSignature=(s.deployments?.instances||[])
+      .map(d=>`${d.kind}:${d.count}:${d.status}`).join(',');
+    const heralds=result.heraldCount||0;
+    if(heralds){
+      result.damagePct+=result.damageWhileHeraldPct||0;
+      result.minionPct+=result.minionDamageWhileHeraldPct||0;
+      result.elementalDamagePct+=result.elementalDamageWhileHeraldPct||0;
+      result.dotPct+=result.dotWhileHeraldPct||0;
+      const ailmentChance=result.ailmentChanceWhileHerald||0;
+      result.igniteChance+=ailmentChance;
+      result.freezeChance+=ailmentChance;
+      result.shockChance+=ailmentChance;
+      result.minionMovementSpeed=(result.minionMovementSpeed||0)
+        +(result.minionMovementSpeedPerHeraldPct||0)*heralds;
+    }
+    if(result.critMultiIfHeraldCritPct&&recentCheck('heraldCrit'))
+      result.critMulti+=result.critMultiIfHeraldCritPct;
+    if(result.maxElementalResistanceIfCursedKillPct&&recentCheck('cursedKill')){
+      result.maxFireResistance+=result.maxElementalResistanceIfCursedKillPct;
+      result.maxColdResistance+=result.maxElementalResistanceIfCursedKillPct;
+      result.maxLightningResistance+=result.maxElementalResistanceIfCursedKillPct;
+    }
+    if(result.lifeRegenIfMinionDiedPct&&recentCheck('minionDeath'))
+      result.lifeRegenPct+=result.lifeRegenIfMinionDiedPct;
+    const golems=(s.allies?.units||[]).filter(unit=>unit.kind==='golem'&&unit.hp>0).length;
+    if(result.damagePerGolemPct&&golems)result.damagePct+=result.damagePerGolemPct*golems;
+    const totemSummonedRecently=recentCheck('totemSummon');
+    if(result.attackCastSpeedIfTotemSummonedPct&&totemSummonedRecently){
+      result.attackSpeed+=result.attackCastSpeedIfTotemSummonedPct;
+      result.castSpeed+=result.attackCastSpeedIfTotemSummonedPct;
+    }
+    if(result.totemDamageIfNotSummonedPct
+      &&!recentCheck('totemSummon',result.totemDamageIfNotSummonedSeconds||2))
+      result.totemPct=(result.totemPct||0)+result.totemDamageIfNotSummonedPct;
+    const totemCount=(s.deployments?.instances||[])
+      .filter(d=>d.kind==='totem'&&d.status==='active')
+      .reduce((n,d)=>n+d.count,0)
+      +(s.allies?.units||[]).filter(unit=>unit.kind==='totem'&&unit.hp>0).length;
+    if(result.movementSpeedPerTotemPct&&totemCount)
+      result.movementSpeed+=result.movementSpeedPerTotemPct*totemCount;
+    // Totem damage applies to skills cast by totems: native totem gems
+    // (图腾 tag) and totem-supported skills. The pack-totem ally path
+    // reads triggerBase, so it must not add totemPct a second time.
+    const totemContext=skill.tags.includes('图腾')
+      ||(context?Boolean(totemInfoForContext(context,result)):false);
+    result.totemDamageFolded=totemContext?1:0;
+    if(totemContext){
+      result.damagePct+=result.totemPct||0;
+      if(skill.tags.includes('法术'))result.damagePct+=result.totemSpellDamagePct||0;
+    }
+    result.brandHalfActive=(s.deployments?.instances||[]).some(d=>
+      d.kind==='brand'&&d.status==='active'&&d.duration>0
+      &&s.elapsed-d.startedAt>=d.duration/2);
+    if(result.brandAreaAfterHalfPct&&result.brandHalfActive)
+      result.areaOfEffectPct+=result.brandAreaAfterHalfPct;
+    if(result.esRegenIfCursedRecentlyPct)recentCheck('curseEnemy');
+  }
+  // Cluster misc/keystone folds against live state (see signature above).
+  {
+    result.clusterMiscSignature=clusterMiscSignature(s);
+    if(shieldDefences){
+      if(result.attackPctPerShieldDefence)
+        result.attackPct+=Math.floor((shieldDefences.armor+shieldDefences.evasionRating)/75)
+          *result.attackPctPerShieldDefence;
+      if(result.critMultiPerShieldEs)
+        result.critMulti+=Math.floor(shieldDefences.energyShield/10)*result.critMultiPerShieldEs;
+    }
+    if(result.coldPctPer25Dexterity)result.coldPct+=Math.floor(result.dexterity/25)*result.coldPctPer25Dexterity;
+    if(result.coldPctPer25Intelligence)result.coldPct+=Math.floor(result.intelligence/25)*result.coldPctPer25Intelligence;
+    if(result.coldPctPer25Strength)result.coldPct+=Math.floor(result.strength/25)*result.coldPctPer25Strength;
+    if(result.chaosPctPer100Mana)result.chaosPct+=Math.min(result.chaosPctPer100ManaCap||Infinity,
+      Math.floor(result.maxMana/100)*result.chaosPctPer100Mana);
+    if(result.armorPer10UnreservedMana)
+      result.armor+=Math.floor(Math.max(0,result.manaCap)/10)*result.armorPer10UnreservedMana;
+    if(result.attackSpeedIfStrength&&result.strength>=(result.attackSpeedStrengthThreshold||600))
+      result.attackSpeed+=result.attackSpeedIfStrength;
+    if(result.areaPerStationarySecondPct&&s.enemy)
+      result.areaOfEffectPct+=Math.min(result.areaPerStationaryCapPct||Infinity,
+        result.areaPerStationarySecondPct*Math.floor(Math.max(0,s.elapsed-(s.enemy.startedAt??s.elapsed))));
+    // Unholy Might: 100% of physical damage converted to chaos.
+    if(s.unholyMightUntil>s.elapsed){result.physToChaos=(result.physToChaos||0)+1;result.unholyMightActive=1;}
+    // Arcane Surge base buff: 10% more spell damage, 10% increased cast
+    // speed, 30% increased mana regeneration, scaled by effect.
+    if(s.arcaneSurgeUntil>s.elapsed){
+      const surge=1+(result.arcaneSurgeEffectPct||0);
+      result.arcaneSurgeActive=1;
+      result.castSpeed+=.1*surge;
+      result.manaRegen*=1+.3*surge;
+      if(skill.tags.includes('法术')&&!isMinion)
+        result.arcaneSurgeSpellMore=.1*surge;
+    }
+    // Elusive: avoid all damage from hits + movement speed, decaying.
+    const elusive=elusiveEffect(s);
+    if(elusive>0){
+      result.elusiveAvoidChance=Math.floor(15*elusive)/100;
+      result.movementSpeed+=Math.floor(30*elusive)/100;
+    }
+    // Nature's Patience vines (cap 10).
+    if(result.doubleDamageChancePerVine&&s.graspingVines)
+      result.doubleDamageChance+=result.doubleDamageChancePerVine*s.graspingVines;
+    // Veteran's Awareness guard gates.
+    if(guardBuffActive(s)){
+      result.guardBuffActive=1;
+      if(result.guardResistances){
+        result.fireResistance+=result.guardResistances;
+        result.coldResistance+=result.guardResistances;
+        result.lightningResistance+=result.guardResistances;
+        result.maxFireResistance+=result.guardResistances;
+        result.maxColdResistance+=result.guardResistances;
+        result.maxLightningResistance+=result.guardResistances;
+      }
+      if(result.guardPhysicalReduction)result.physicalReduction+=result.guardPhysicalReduction;
+    }
+    // More damage taken: Disciple of Kitava (no corpse consumed recently)
+    // and Veteran's Awareness (guard buff lost recently). Multiplicative.
+    let takenMore=1;
+    if(result.damageTakenMoreIfNoCorpseConsumed&&!recently(s,'consumeCorpse',4))
+      takenMore*=1+result.damageTakenMoreIfNoCorpseConsumed;
+    if(result.damageTakenMoreIfGuardLost&&recently(s,'guardLost',4))
+      takenMore*=1+result.damageTakenMoreIfGuardLost;
+    if(result.lessDamageTakenPerVine&&s.graspingVines)
+      takenMore*=Math.pow(1-result.lessDamageTakenPerVine,s.graspingVines);
+    result.clusterDamageTakenMoreFactor=takenMore;
+    // Hollow Palm inherent dual-wield bonuses + added physical damage.
+    if(result.hollowPalmUnencumbered){
+      result.dualWielding=1;
+      result.block+=.15;
+      const steps=Math.floor(result.dexterity/10);
+      result.attackMin+=(result.hollowPalmPhysMinPer10Dex||0)*steps;
+      result.attackMax+=(result.hollowPalmPhysMaxPer10Dex||0)*steps;
+    }
+    if(result.manaRegenPctOfMax)result.manaRegen+=result.maxMana*result.manaRegenPctOfMax;
+  }
   applyBlasphemyReservations(s,result);
   if(result.bloodMagic){result.maxMana=0;result.manaCap=0;result.manaRegen=0;}
   applyVaalBuffStats(s,result);
@@ -1197,7 +1415,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.lifeBeforeChaosInoculation=result.fullLife;
   result.maxHp=Math.max(1,Math.floor(result.fullLife*(1-result.lifeReservedPct)+1e-8));
   const onslaught=pobOnslaughtSources(s);
-  result.onslaughtActive=onslaught.permanent||s.onslaughtUntil>s.elapsed||hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=result.fullLife*.5||hasConditionalOnslaught(s,'lowMana')&&s.mana<=result.manaCap*.5||hasConditionalOnslaught(s,'notLowMana')&&s.mana>result.manaCap*.5||hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance||hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0;
+  result.onslaughtActive=onslaught.permanent||s.onslaughtUntil>s.elapsed||hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=result.fullLife*.5||hasConditionalOnslaught(s,'lowMana')&&s.mana<=result.manaCap*.5||hasConditionalOnslaught(s,'notLowMana')&&s.mana>result.manaCap*.5||hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance||hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0||result.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4);
   if(result.onslaughtActive){
     const speed=.2*(1+(result.onslaughtEffectPct||0));
     result.attackSpeed+=speed;result.castSpeed+=speed;result.movementSpeed+=speed;
@@ -1208,7 +1426,10 @@ function calculateStats(s,inactiveEquipment={},context){
     result.armorPct+=armour;
   }
   result.energyShield+=result.fullLife*result.lifeAsExtraES*(1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct);
+  if(result.manaAsExtraES)result.energyShield+=result.maxMana*result.manaAsExtraES
+    *(1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct);
   result.barrierMax=Math.floor(result.energyShield);
+  if(result.lifeAsExtraArmour)result.armor+=result.fullLife*result.lifeAsExtraArmour*(1+result.armorPct);
   survivalStats(result);
   // These conditions need final resource limits, including reservation and
   // survival effects, before their offensive and recovery bonuses can apply.
@@ -1243,6 +1464,9 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.divineShield)result.barrierMax=Math.min(result.barrierMax,Math.floor(result.armor));
   if(result.ghostDance)result.barrierMax=Math.min(result.barrierMax,Math.floor(result.evasionRating));
   if(result.theAgnostic)result.barrierMax=0;
+  if(result.esRegenIfCursedRecentlyPct&&recently(s,'curseEnemy',4))
+    result.energyShieldRegenPerSecond=(result.energyShieldRegenPerSecond||0)
+      +result.barrierMax*result.esRegenIfCursedRecentlyPct;
   // Glancing Blows doubles block chance and blocked hits deal 65% damage;
   // Versatile Combatant lowers both block caps and converts overcapped
   // attack block into spell block at 2:1.
@@ -1331,6 +1555,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore+=result.projectileReturnChance;
   if(result.extraChaosChanceGain)condMore+=result.extraChaosChanceGain; // chance lines pre-multiplied below
   if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore+=result.arcaneSurgeMoreSpellPct*(1+(result.arcaneSurgeEffectPct||0));
+  if(result.arcaneSurgeSpellMore)condMore+=result.arcaneSurgeSpellMore;
   if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore+=result.farShotMorePct; // user decision 2026-12-25: flat 30% more, balance later
   if(result.moreMeleeProximityPct&&skill.tags.includes('近战')&&s.enemy)condMore+=result.moreMeleeProximityPct*Math.max(0,1-((s.enemy.distance??5)-5)/35);
   if(result.pointBlank&&isAttack&&skill.tags.includes('投射物'))condMore+=pointBlankMore(s.enemy?.distance??30);
@@ -1435,6 +1660,20 @@ function calculateStats(s,inactiveEquipment={},context){
     const offHandSpeed=clamp(result.attackSpeed+result.offHandAttackSpeed,0,1.5);
     result.interval*=1-result.offHandTimeShare+result.offHandTimeShare*(1+result.attackSpeed)/(1+offHandSpeed);
   }
+  // Brand Recall cooldown recovery (flat passive + per-brand, capped).
+  if(skill.id==='pob-brand-recall'&&result.cooldown>0){
+    const brands=(s.deployments?.instances||[])
+      .filter(d=>d.kind==='brand'&&d.status==='active')
+      .reduce((n,d)=>n+d.count,0);
+    const recovery=(result.brandRecallCooldownRecoveryPct||0)+Math.min(
+      result.brandRecallCooldownRecoveryCapPct||0,
+      (result.brandRecallCooldownRecoveryPerBrandPct||0)*brands);
+    if(recovery)result.cooldown/=1+recovery;
+  }
+  // Totems' action speed cannot be modified below base value: strip a
+  // negative action-speed modifier from the totem skill's interval.
+  if(result.totemActionSpeedFloor&&result.totemDamageFolded&&result.actionSpeedPct<0)
+    result.interval*=1+result.actionSpeedPct;
   if (mine) {
     // PoB CalcSetup.lua defines a separate 0.3 second mine throw clock.
     result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeed || 0)) * (1 + result.actionSpeedPct));
@@ -1469,8 +1708,11 @@ function calculateStats(s,inactiveEquipment={},context){
   result.hitDoubleChance=clamp((skill.effects?.doubleDamage||0)+result.doubleDamageChance+
     (skill.tags.includes('法术')?result.spellDoubleDamageChance:0),0,1);
   repeatScale*=1+result.hitDoubleChance;
-  result.dps=layout.mainActive&&s.equipment.weapon&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore/Math.max(.25,result.interval)*result.hitChance):0;
+  if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
+    result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
+  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore/Math.max(.25,result.interval)*result.hitChance):0;
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1);
+  result.armourForReduction=armourForReduction;
   result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction,0,result.imbalancedGuard?.5:.65);
   return result;
 }
@@ -1497,6 +1739,13 @@ function spawnEnemy(s,player){
     s.attackTimer=Math.floor(s.clearProgress*4)/4;
     s.clearProgress-=s.attackTimer;
   }
+  if(s.smokeCloudUntil>s.elapsed)s.enemy.blindUntil=Math.max(s.enemy.blindUntil||0,s.smokeCloudUntil);
+  if(s.pendingExplosion&&!isBoss){
+    const pending=s.pendingExplosion;s.pendingExplosion=null;
+    const dealt=Math.min(s.enemy.hp,outgoing(s,s.enemy,pending.amount,{[pending.type]:1},undefined,player));
+    s.enemy.hp=Math.max(0,s.enemy.hp-dealt);
+    s.enemy.directDamage=(s.enemy.directDamage||0)+dealt;
+  }else if(isBoss)s.pendingExplosion=null;
   inheritMark(s);
   const hunt=isBoss&&targetBoss(s);
   if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;}
@@ -1638,13 +1887,41 @@ function killEnemy(s,stats,context){
   const e=s.enemy;if(!e||e.killProcessed)return false;
   e.killProcessed=true;
   const {playerKill=!e.allyKill&&!e.runeKill,frozen=e.frozen>0}=context||{};
-  const cursed=s.curses.some(id=>cursePower(s,e,id,stats)>0);
+  const cursed=s.curses.some(id=>cursePower(s,e,id,stats)>0)||enemyCursed(s,e);
+  if(cursed)s.recent.cursedKill=s.elapsed;
   {const gains=curseOnKillGains(s,e);
    if(gains.life&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life);
    if(gains.mana)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana);
    if(s.charges.enabled&&(gains.powerCharge||gains.frenzyCharge||gains.enduranceCharge))
      chargeEvent(s.charges,'kill',{power:gains.powerCharge?1:0,frenzy:gains.frenzyCharge?1:0,endurance:gains.enduranceCharge?1:0});}
   s.recent.kill=s.elapsed;
+  s.recentKills=[...(s.recentKills||[]).filter(at=>s.elapsed-at<4),s.elapsed];
+  // Cluster misc on-kill channels.
+  {
+    const skill=skillFor(s);
+    const hitKill=playerKill&&context?.dotKill!==true;
+    const ignited=e.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0);
+    if(stats.destroyOnKill||(stats.destroyIgnitedOnHitKill&&hitKill&&ignited)
+      ||(stats.destroyCursedOnKill&&cursed))e.destroyed=true;
+    const explode=(chance,lifePct,type)=>{
+      if(chance>0&&random(s)<chance){
+        const amount=e.maxHp*lifePct;
+        if(s.pendingExplosion&&s.pendingExplosion.type===type)s.pendingExplosion.amount+=amount;
+        else s.pendingExplosion={amount,type};
+      }
+    };
+    if(hitKill&&s.equipment.weapon?.weaponType==='wand')
+      explode(stats.explodeOnWandKillChance||0,stats.explodeOnWandKillLifePct||0,'chaos');
+    if(hitKill&&skill.tags.includes('攻击'))
+      explode(stats.explodeOnAttackKillChance||0,stats.explodeOnAttackKillLifePct||0,'physical');
+    if(playerKill)explode(stats.explodeOnKillChance||0,stats.explodeOnKillLifePct||0,'chaos');
+    if(playerKill&&stats.smokeCloudOnKillChance&&random(s)<stats.smokeCloudOnKillChance)
+      s.smokeCloudUntil=s.elapsed+4;
+    if(playerKill&&stats.elusiveOnKillChance&&random(s)<stats.elusiveOnKillChance)
+      gainElusive(s,stats);
+    if(playerKill&&stats.lifeOnChilledKillPct&&e.chillTime>0&&e.chill>0&&!stats.vaalPact)
+      s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.fullLife*stats.lifeOnChilledKillPct);
+  }
   if((e.isBoss||e.rarity==='rare')&&stats.attackSpeedOnRareKillPct)s.ascRareKillUntil=s.elapsed+20;
   triggerUniqueOnslaught(s,'kill',stats);
   const killer=Number.isSafeInteger(e.killCredit)?s.allies.units.find(unit=>unit.id===e.killCredit):
@@ -1797,7 +2074,7 @@ function killEnemy(s,stats,context){
   const recovery=stats.vaalPact?0:stats.lifeOnKill+stats.fullLife*lifeFraction+stats.maxHp*(.035+supportBonuses(s,stats).leech);
   s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+recovery);
   s.mana=Math.min(stats.manaCap,s.mana+stats.manaOnKill+stats.maxMana*manaFraction);
-  s.barrier=Math.min(stats.barrierMax,s.barrier+stats.esOnKill+stats.barrierMax*stats.esOnKillPct);
+  s.barrier=Math.min(stats.barrierMax,s.barrier+stats.esOnKill+stats.barrierMax*(stats.esOnKillPct+(cursed?stats.esOnCursedKillPct||0:0)));
   s.enemy=null;setDeploymentTarget(s.deployments,null);
   if(run){const text=expeditionKill(s,e.isBoss);if(text)addLog(s,'boss',text);}
   return changed;
@@ -1984,24 +2261,53 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   const baseCritScale=ailmentCrit&&!stats.perfectAgony?1.5:1;
   const duration=support.ailmentDuration||1;
   const poisonChance=Math.min(1,(fx.poisonChance||0)+(support.poisonChance||0)+stats.poisonChance);
+  const wasPoisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
+  const wasBleeding=e.ailments?.some(a=>a.kind==='bleed'&&a.remaining>0&&a.rate>0);
+  const wasChilled=e.chillTime>0&&e.chill>0;
   if(canAilment&&poisonChance>0&&!support.brutality&&random(s)<poisonChance){
     const seconds=(fx.poisonDuration ?? 2)*duration*(1+stats.poisonDurationPct)/(1+stats.poisonFaster);
-    const poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale;
+    let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale;
+    // Low Tolerance / Steady Torment: increased-pool and DoT-multiplier
+    // additions scale the rate by the ratio of the new pool to the old.
+    if(!wasPoisoned&&stats.poisonDamageVsNonPoisonedPct){
+      const pool=1+(stats.baseDamagePct||0)+(stats.poisonPct||0)+(stats.chaosPct||0)+(stats.dotPct||0);
+      poisonRate*=(pool+stats.poisonDamageVsNonPoisonedPct)/pool;
+    }
+    if(wasBleeding&&stats.poisonDotMultiplierVsBleeding){
+      const before=dotMultiplier(stats,'chaos','poison');
+      poisonRate*=(before+stats.poisonDotMultiplierVsBleeding)/before;
+    }
     addAilment(e,'poison',poisonRate,seconds);
     if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
   }
-  const bleedChance=skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance):0;
+  const kineticismBleed=stats.kineticism&&isAttack&&skill.tags.includes('投射物');
+  const bleedChance=skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance+(kineticismBleed?1:0)):0;
+  let inflictedBleed=false;
   if(canAilment&&bleedChance>0&&stats.ailmentRates.bleed>0&&random(s)<bleedChance){
     const seconds=(fx.bleedDuration ?? 5)*duration*(1+stats.bleedDurationPct)/(1+stats.bleedFaster);
-    addAilment(e,'bleed',stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1),seconds);
+    let bleedRate=stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1);
+    if(e.maimUntil>s.elapsed&&stats.bleedDamageVsMaimedPct){
+      const pool=1+(stats.baseDamagePct||0)+(stats.bleedPct||0)+(stats.physicalPct||0)+(stats.dotPct||0);
+      bleedRate*=(pool+stats.bleedDamageVsMaimedPct)/pool;
+    }
+    if(wasPoisoned&&stats.bleedDotMultiplierVsPoisoned){
+      const before=dotMultiplier(stats,'physical','bleed');
+      bleedRate*=(before+stats.bleedDotMultiplierVsPoisoned)/before;
+    }
+    inflictedBleed=Boolean(addAilment(e,'bleed',bleedRate,seconds));
   }
   if(!support.elementalFocus){
     const nativeIgnite=(stats.sourceSkillStats?.['base_chance_to_ignite_%']??0)/100;
-    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance),ignites=canAilment&&!support.brutality&&stats.ailmentRates.ignite>0&&(ailmentCrit||igniteChance>0&&random(s)<igniteChance);
+    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance),ignites=!stats.secretsOfSuffering&&canAilment&&!support.brutality&&stats.ailmentRates.ignite>0&&(ailmentCrit||igniteChance>0&&random(s)<igniteChance);
     if(ignites){
       const seconds=igniteBaseDuration(stats)*duration*(1+stats.igniteDurationPct+stats.elementalAilmentDurationPct)/(1+stats.igniteFaster);
       const alreadyIgnited=e.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
-      const ignite=addAilment(e,'ignite',stats.ailmentRates.ignite*ailmentScale*baseCritScale,seconds);
+      let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale;
+      if(ailmentCrit&&stats.igniteDotMultiplierFromCrit){
+        const before=dotMultiplier(stats,'fire','ignite');
+        igniteRate*=(before+stats.igniteDotMultiplierFromCrit)/before;
+      }
+      const ignite=addAilment(e,'ignite',igniteRate,seconds);
       if(ignite){
         s.recent.igniteEnemy=s.elapsed;
         if(isAttack)rollChargeEvent(s.charges,'attackIgnite',stats,()=>random(s));
@@ -2010,20 +2316,25 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         recoverLifeOnIgnite(s,stats,alreadyIgnited);
       }
     }
-    const effect=1+stats.nonDamagingAilmentEffect,expiry=1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct;
+    const effect=1+stats.nonDamagingAilmentEffect+(ailmentCrit?stats.nonDamagingAilmentEffectFromCrit||0:0),expiry=1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct;
     const coldDuration=expiry+stats.coldAilmentDurationPct;
     const chill=Math.max(fx.chill||0,support.chill||0),shock=Math.max(fx.shock||0,support.shock||0);
-    if(chill&&canAilment){e.chill=Math.min(.3,chill*(effect+stats.chillEffectPct));e.chillTime=2*coldDuration;}
+    if(!stats.secretsOfSuffering&&canAilment&&(chill||(stats.chillChance>0&&stats.damageParts.cold>0&&random(s)<stats.chillChance))){
+      e.chill=Math.min(.3,(chill||.1)*(effect+stats.chillEffectPct));e.chillTime=2*coldDuration;
+      s.recent.chillEnemy=s.elapsed;
+    }
     const guaranteedShock=shock>0&&skill.id!=='smite';
     const shockChance=(stats.damageParts.lightning>0 ? stats.shockChance : 0)+(shock>0 ? .1 : 0);
-    if(canAilment&&(guaranteedShock||(shockChance>0&&random(s)<shockChance))){
+    if(!stats.secretsOfSuffering&&canAilment&&(guaranteedShock||(shockChance>0&&random(s)<shockChance))){
       e.shock=Math.min(.5,(shock||.1)*(effect+stats.shockEffectPct));
       e.shockTime=2*(expiry+stats.lightningAilmentDurationPct);
       s.recent.shockEnemy=s.elapsed;
+      if(wasChilled&&stats.powerChargeOnShockChilled&&s.charges.enabled
+        &&random(s)<stats.powerChargeOnShockChilled)grantSkillCharge(s.charges,'power');
     }
     // Freezing Pulse: a chance to freeze. A frozen enemy cannot act for 1s.
     const freezeChance=(fx.freeze||0)+(stats.damageParts.cold>0?stats.freezeChance:0);
-    if(canAilment&&freezeChance&&random(s)<freezeChance){
+    if(!stats.secretsOfSuffering&&canAilment&&freezeChance&&random(s)<freezeChance){
       const freezeDuration=Math.max(0,coldDuration+(stats.freezeDurationPct||0))*(fx.freezeAsThough ?? 1);
       if(freezeDuration>0){
         e.stun=Math.max(e.stun||0,freezeDuration);
@@ -2035,6 +2346,44 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   }
   if(fx.heal&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
   if(support.fortify&&isAttack&&skill.tags.includes('近战'))grantFortification(s,stats,6*(support.fortifyDuration||1));
+  // Cluster misc on-hit debuffs. Maim/Hinder: 30% reduced movement speed
+  // for 4 seconds; Exposure: -10% resistance for 4 seconds; Ash: 20%
+  // increased fire damage taken and 20% less movement speed for 4 seconds.
+  const debuffDuration=4*(1+(stats.ailmentDurationPct||0));
+  const maimChance=Math.min(1,(stats.maimChance||0)
+    +(crit&&isAttack?stats.maimOnAttackCritChance||0:0)+(kineticismBleed?1:0));
+  if(maimChance>0&&random(s)<maimChance)e.maimUntil=s.elapsed+debuffDuration;
+  if(stats.hinderChance>0&&random(s)<Math.min(1,stats.hinderChance))
+    e.hinderedUntil=s.elapsed+debuffDuration;
+  for(const type of ['fire','cold','lightning']){
+    const chance=stats[type+'ExposureChance']||0;
+    if(chance>0&&random(s)<chance){
+      e.clusterExposure??={};
+      e.clusterExposure[type]=s.elapsed+4;
+    }
+  }
+  if(stats.ashOnHitWhileBurningChance&&s.playerAilments?.ignite>0
+    &&random(s)<stats.ashOnHitWhileBurningChance)e.ashUntil=s.elapsed+4;
+  if(stats.tauntOnHit>0&&random(s)<Math.min(1,stats.tauntOnHit))
+    applyTaunt(e,{kind:'player'},s.elapsed,3*(1+(stats.tauntDurationPct||0)));
+  // Withered: Eternal Suffering (only at <=5 stacks), generic chance
+  // sources, and Unholy Might's ability to inflict it with chaos hits.
+  const witherStacks=e.playerWither?.remaining>0?e.playerWither.stacks:0;
+  if(stats.witherOnHitChance&&witherStacks<=(stats.witherOnHitMaxStacks??5)
+    &&random(s)<stats.witherOnHitChance)applyPlayerWither(e,2);
+  else if(stats.witherChance>0&&random(s)<Math.min(1,stats.witherChance))applyPlayerWither(e,2);
+  else if(stats.unholyMightActive&&stats.damageParts.chaos>0)applyPlayerWither(e,2);
+  // Secrets of Suffering: crits inflict Scorch/Brittle/Sapped at the PoB
+  // default magnitudes, scaled by non-damaging ailment effect.
+  if(crit&&stats.critInflictsAltAilments){
+    const altEffect=1+stats.nonDamagingAilmentEffect+(stats.nonDamagingAilmentEffectFromCrit||0);
+    const until=s.elapsed+4*(1+(stats.ailmentDurationPct||0)+(stats.elementalAilmentDurationPct||0));
+    e.scorchUntil=until;e.scorchValue=Math.min(.3,.1*altEffect);
+    e.brittleUntil=until;e.brittleValue=Math.min(.06,.02*altEffect);
+    e.sappedUntil=until;e.sappedValue=Math.min(.2,.06*altEffect);
+  }
+  if(kineticismBleed)e.distance=Math.min(40,(e.distance??30)+5);
+  return inflictedBleed;
 }
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
@@ -2164,6 +2513,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     e.actions = (e.actions || 0) + 1;
   }
   if(skill.tags.includes('召唤'))s.recent.minionSkill=s.elapsed;
+  if(skill.tags.includes('旅行')||skill.tags.includes('位移'))s.recent.movement=s.elapsed;
   const mine = deploymentPulse?.mine;
   if (POB_ACTIVE_DAMAGE_REGISTRY[skill.id] && s.activeGemInstanceId) {
     const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
@@ -2240,8 +2590,9 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const fullLife = s.playerHp >= stats.maxHp;
   if(isAttack&&!activeSegment?.effects.alwaysHit&&random(s)>=stats.hitChance)return null;
   const bleedingAtHit=(e.ailments||[]).some(ailment=>ailment.kind==='bleed'&&ailment.rate>0&&ailment.remaining>0);
-  const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0);
-  const rolledCrit=random(s)<Math.min(.95,stats.critChance+s.charges.stacks.power.length*.03+curseCritBonus(s,e).chance);
+  const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
+  const brittleCrit=e.brittleUntil>s.elapsed?(e.brittleValue||0):0;
+  const rolledCrit=random(s)<Math.min(.95,stats.critChance+brittleCrit+s.charges.stacks.power.length*.03+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit);
   if(stats.noCrit)crit=false;
   const nativeDamage=activeSegment ? null : nativeSkillDamage(s,skill,stats);
@@ -2251,6 +2602,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   let multiplier=s.charges.enabled&&base>0?orbStrike(s.charges,crit):1;
   // Heavy Strike: a chance to deal double damage.
   if(exert.doubleDamage||stats.hitDoubleChance>0&&random(s)<stats.hitDoubleChance)multiplier*=2;
+  if(crit&&stats.critDoubleDamageChance>0&&random(s)<stats.critDoubleDamageChance)multiplier*=2;
   if(exert.increased)multiplier*=1+exert.increased/stats.globalIncrease;
   multiplier*=1+warcryDamageTaken(s,e,stats,isAttack);
   // Ruthless: every third use of the skill hits much harder.
@@ -2276,7 +2628,17 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const poisonHitMore=1+(support.poisonHitMorePerStack||0)*Math.min(poisonStacks,support.poisonHitStackLimit||0);
   const rollMin=stats.lightningRollMin??.9;
   const damageRoll=rollMin+random(s)*2*(1-rollMin);
-  const rolledAmount=base>0?Math.max(1,Math.round(base*multiplier*(support.hitMore||1)*poisonHitMore*damageRoll*(crit?critFactor:1))):0;
+  let rolledAmount=base>0?Math.max(1,Math.round(base*multiplier*(support.hitMore||1)*poisonHitMore*damageRoll*(crit?critFactor:1))):0;
+  // Supercharge: lightning damage with non-critical strikes is Lucky
+  // (rolled twice, higher taken) for the lightning share of the hit.
+  if(!crit&&stats.lightningLuckyNonCrit&&rolledAmount>0){
+    const totalParts=Object.values(stats.damageParts).reduce((a,v)=>a+v,0);
+    const share=totalParts>0?(stats.damageParts.lightning||0)/totalParts:0;
+    if(share>0){
+      const second=rollMin+random(s)*2*(1-rollMin);
+      rolledAmount=Math.max(1,Math.round(rolledAmount*((1-share)+share*Math.max(damageRoll,second)/damageRoll)));
+    }
+  }
   const breakdown=activeSegment?.effects.exposure||stats.physicalLifeLeech||stats.physicalManaLeech||stats.fireLifeLeech||
     stats.coldLifeLeech||stats.lightningLifeLeech||stats.chaosLifeLeech||stats.fireEnergyShieldLeech||
     stats.coldEnergyShieldLeech||stats.lightningEnergyShieldLeech?{}:undefined;
@@ -2303,6 +2665,27 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   triggerUniqueOnslaught(s,'hitEnemy');
   rageEvent(s,stats,'hit');
   s.recent[crit?'crit':'nonCrit']=s.elapsed;
+  if(isAttack)s.recent[stats.dualWielding&&s.weaponSwingIndex?'offHandHit':'mainHandHit']=s.elapsed;
+  if(isSpell)s.recent.castSpell=s.elapsed;
+  if(crit&&(stats.unholyMightOnCritChance>0&&random(s)<stats.unholyMightOnCritChance||stats.unholyMightOnCrit))
+    s.unholyMightUntil=s.elapsed+(stats.unholyMightDuration||4);
+  if(crit&&stats.elusiveOnCrit)gainElusive(s,stats);
+  if(!crit&&isAttack&&stats.powerChargeOnNonCritClawDagger&&s.charges.enabled
+    &&['claw','dagger'].includes(s.equipment.weapon?.weaponType)
+    &&random(s)<stats.powerChargeOnNonCritClawDagger)grantSkillCharge(s.charges,'power');
+  if(e.isBoss&&stats.arcaneSurgeOnUniqueHitChance&&random(s)<stats.arcaneSurgeOnUniqueHitChance)
+    s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
+  if(crit&&stats.arcaneSurgeOnCrit)s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
+  if(stats.arcaneSurgeOnHit)s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
+  if(isAttack&&skill.tags.includes('近战')&&stats.fortifyOnMeleeHitMaceSceptreStaff
+    &&['mace','sceptre','staff'].includes(s.equipment.weapon?.weaponType))
+    grantFortification(s,stats,stats.fortifyOnMeleeHitMaceSceptreStaff);
+  if(hit===0&&stats.blindOnElementalSkillChance
+    &&skill.tags.some(tag=>['火焰','冰霜','闪电'].includes(tag))
+    &&random(s)<stats.blindOnElementalSkillChance){
+    e.blindUntil=s.elapsed+4;
+    e.blindEvasionReduction=clamp(.2*(1+(stats.blindEffectPct||0)),0,1);
+  }
 
   if(crit&&e[dummyMeter])e[dummyMeter].crit+=actualDamage;
   if(s.charges.enabled)chargeEvent(s.charges,e.isBoss?'boss-hit':'hit',{frenzy:1,power:crit||e.isBoss?1:0});
@@ -2358,16 +2741,18 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
     s.lastHit.segment = hit + 1;
   }
   aggravateExistingBleeding(s,stats,skill,crit);
-  applyHitEffects(s,stats,support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
+  const inflictedBleed=applyHitEffects(s,stats,support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
   drainHit(s,stats,actualDamage*leechScale,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
-  const stored=impaleHit(s,rolledAmount,stats,()=>random(s));
+  const impaleStatsForHit=inflictedBleed&&stats.impaleEffectIfBleedingHit
+    ?{...stats,impaleEffect:(stats.impaleEffect||0)+stats.impaleEffectIfBleedingHit}:stats;
+  const stored=impaleHit(s,rolledAmount,impaleStatsForHit,()=>random(s));
   if(stored>0&&e.hp>0){
     const damage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,stats));
     e.hp-=damage;
     recordDamage(e,'direct',damage);
   }
   if(stats.mechanicAccess.markOrder.length)markHit(s,base,stats,support,()=>random(s),stats.mechanicAccess.markOrder);
-  const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,hasActiveMark(s,e)?stats.markedCullingStrike:0);
+  const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,hasActiveMark(s,e)?stats.markedCullingStrike:0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
   if(e.hp>0&&e.hp<=e.maxHp*cull){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
@@ -2855,6 +3240,7 @@ function placeSupportTotem(s, context, stats) {
     hp:totemLife,
     maxHp:totemLife,
   });
+  noteTotemSummon(s, stats);
   return true;
 }
 
@@ -3127,6 +3513,11 @@ function refreshTaunts(s, stats) {
   if (!e) return;
   if (s.warcries?.tauntRemaining > 0 && s.warcries.targetStartedAt === e.startedAt) {
     applyTaunt(e, {kind:'player'}, s.elapsed, s.warcries.tauntRemaining);
+    // Haunting Shout: enemies taunted by your warcries are intimidated
+    // for as long as the warcry taunt holds.
+    if (stats?.warcryTauntIntimidates)
+      e.intimidateUntil = Math.max(e.intimidateUntil || 0,
+        s.elapsed + s.warcries.tauntRemaining);
   }
   for (const deployment of s.deployments.instances) {
     if (deployment.kind !== 'totem' || deployment.status !== 'active') continue;
@@ -3175,8 +3566,12 @@ function selectEnemyTarget(s, stats) {
 function woundTotem(s, stats, deployment, raw) {
   const physicalReduction = Math.min(.9, stats.totemPhysicalReduction || 0);
   const resistance = Math.min(.75, stats.totemResistance || 0);
+  const chaosResistance = Math.min(.75, stats.totemChaosResistance || 0);
+  // Same incoming split as the player: chaos share appears from zone 6.
+  const chaos = s.zoneId >= 6 ? .10 : 0;
   const lb = linkBuffs(s, stats);
-  let dealt = raw * (.65 * (1 - physicalReduction) + .35 * (1 - resistance)) *
+  let dealt = raw * (.65 * (1 - physicalReduction)
+    + (.35 - chaos) * (1 - resistance) + chaos * (1 - chaosResistance)) *
     (1 - Math.min(.9, lb.allyDamageTakenLessPct / 100));
   if (lb.esAbsorbHitPct > 0 && (s.barrier || 0) > 0) {
     const absorb = Math.min(s.barrier, dealt * lb.esAbsorbHitPct / 100);
@@ -3199,18 +3594,26 @@ function woundTotem(s, stats, deployment, raw) {
 }
 
 export function advanceGame(s,seconds){
-  if(!Number.isFinite(seconds)||seconds<=0||!s.running||!s.equipment.weapon)return;
+  if(!Number.isFinite(seconds)||seconds<=0||!s.running)return;
   reconcileMechanics(s);
-  s.timeRemainder=(s.timeRemainder||0)+Math.min(seconds,28800);
   let stats=getStats(s),support=supportBonuses(s,stats);
+  if(!s.equipment.weapon&&!stats.hollowPalmUnencumbered)return;
+  s.timeRemainder=(s.timeRemainder||0)+Math.min(seconds,28800);
   while(s.running&&s.timeRemainder>=.25-1e-9){
     const dt=.25;s.timeRemainder=Math.max(0,s.timeRemainder-dt);s.elapsed+=dt;
     advanceDeployments(s.deployments,dt);
+    if(stats.totemRegenPct)for(const deployment of s.deployments.instances){
+      if(deployment.kind==='totem'&&deployment.status==='active'&&deployment.hp>0)
+        deployment.hp=Math.min(deployment.maxHp,
+          deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
+    }
     const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
-    if(s.enemy){s.enemy.distance=Math.max(5,(s.enemy.distance??30)-dt*10);
+    if(s.enemy){const slow=(s.enemy.maimUntil>s.elapsed?.7:1)*(s.enemy.hinderedUntil>s.elapsed?.7:1)
+      *(s.enemy.ashUntil>s.elapsed?.8:1)*Math.max(0,1-(stats.enemySlowPct||0));
+      s.enemy.distance=Math.max(5,(s.enemy.distance??30)-dt*10*slow);
       if(s.enemy.chillTime>0)s.enemy.chillSeconds=(s.enemy.chillSeconds||0)+dt;}
     if(needsRefresh(s,stats))stats=getStats(s);
     s.mana=Math.min(stats.manaCap,s.mana+stats.manaRegen*dt);
@@ -3272,6 +3675,34 @@ export function advanceGame(s,seconds){
     if(e.foe)tickFoe(e);
     if(s.strategy?.enabled&&s.strategy.rules.length)decide(s,stats,perform);
     if(s.charges.enabled)tickCharges(s.charges,{boss:e.isBoss});
+    // Cluster per-second channels: Disciple of Kitava corpse consumption,
+    // Nature's Patience vines, Enduring Composure, guard-buff loss.
+    {
+      const guardNow=guardBuffActive(s);
+      if(s.guardWasActive&&!guardNow)s.recent.guardLost=s.elapsed;
+      s.guardWasActive=guardNow;
+      s.clusterSecondAcc=(s.clusterSecondAcc||0)+dt;
+      while(s.clusterSecondAcc>=1){
+        s.clusterSecondAcc-=1;
+        if(stats.discipleOfKitava&&(s.allies?.corpses||0)>0){
+          s.allies.corpses-=1;
+          s.recent.consumeCorpse=s.elapsed;
+          if(!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
+            s.playerHp+stats.fullLife*(stats.corpseConsumeRecoverPct||.05));
+          s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.maxMana*(stats.corpseConsumeRecoverPct||.05));
+        }
+        if(stats.graspingVinesPerSecond)
+          s.graspingVines=Math.min(10,(s.graspingVines||0)+stats.graspingVinesPerSecond);
+        if(stats.enduranceChargePerSecondIfHitRecently&&s.charges.enabled&&recently(s,'hitTaken',4))
+          grantSkillCharge(s.charges,'endurance');
+      }
+      if(stats.nearbyChilled&&e.hp>0){
+        e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct)));
+        e.chillTime=Math.max(e.chillTime||0,1);
+      }
+      if(s.smokeCloudUntil>s.elapsed&&e.hp>0)
+        e.blindUntil=Math.max(e.blindUntil||0,s.smokeCloudUntil);
+    }
     if(needsRefresh(s,stats))stats=getStats(s);
     const utility=tickUtility(s,stats,dt,random,recordDamage,playerFrozen);
     if(utility.changed)stats=getStats(s);
@@ -3372,7 +3803,9 @@ export function advanceGame(s,seconds){
     const stunned=(e.stun||0)>0,chilled=(e.chillTime||0)>0;
     e.stun=Math.max(0,(e.stun||0)-dt);e.chillTime=Math.max(0,(e.chillTime||0)-dt);e.shockTime=Math.max(0,(e.shockTime||0)-dt);
     {const fx=monsterModEffects(e);
-     if(fx.regenPct&&e.hp>0)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*dt);
+     const poisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
+     if(fx.regenPct&&e.hp>0&&!(poisoned&&stats.poisonedEnemyNoRegen))
+       e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*dt);
      if(fx.slowImmune){e.chill=0;e.chillTime=0;}
      if(fx.stunImmune)e.stun=0;
      if(s.pendingThorns>0&&s.playerHp>0){const thorns=s.pendingThorns;s.pendingThorns=0;takeHit(s,stats,thorns*(1-stats.reduction));}}
@@ -3402,7 +3835,7 @@ export function advanceGame(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -3489,13 +3922,13 @@ export function advanceGame(s,seconds){
       const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
       if(totemTarget){
         const berserk=monsterModEffects(e).berserk&&e.hp<e.maxHp*.5?1.3:1;
-        const baseRaw=s.enemy.damage*berserk*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const damage=woundTotem(s,stats,totemTarget,raw);
         s.lastWound={at:s.elapsed,raw,mitigated:damage,amount:damage,crit,totemTarget:totemTarget.id};
       }else if(minionTarget){
-        const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const beforeHp=minionTarget.hp,beforeEnergyShield=minionTarget.energyShield||0;
@@ -3504,7 +3937,8 @@ export function advanceGame(s,seconds){
         const damage=Math.max(0,beforeHp-Math.max(minionTarget.hp,0))+
           Math.max(0,beforeEnergyShield-(minionTarget.energyShield||0));
         s.lastWound={at:s.elapsed,raw,mitigated:raw,amount:damage,crit,minionTarget:minionTarget.id};
-      }else if(random(s)>=stats.evasion+(1-stats.evasion)*markedMiss){
+      }else if(random(s)>=stats.evasion+(1-stats.evasion)*markedMiss
+        &&!(stats.elusiveAvoidChance&&random(s)<stats.elusiveAvoidChance)){
         // The shared action clock represents the funded automatic spell wind-up.
         const casting=!busy&&(!s.stunTimer||s.recent.uninterruptedCast!==undefined)&&gemContexts.some(context=>{
           const {stats:actionStats}=statsForGemContext(s,context);
@@ -3539,7 +3973,7 @@ export function advanceGame(s,seconds){
             e.chillTime=4;
           }
         }
-        const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
@@ -3559,7 +3993,13 @@ export function advanceGame(s,seconds){
         const totemRedirect = redirectTotem ? raw * stats.totemDamageRedirectPct : 0;
         if (totemRedirect > 0) woundTotem(s, stats, redirectTotem, totemRedirect);
         const hitRaw=raw-redirected-totemRedirect;
-        const parts=incomingParts(s,stats,hitRaw,physicalBlock,spellBlock,suppressed);
+        let partsStats=stats;
+        if(stats.defendDoubleArmourChance&&random(s)<stats.defendDoubleArmourChance){
+          const doubled=(stats.armourForReduction||0)*2;
+          partsStats={...stats,reduction:clamp(doubled/(doubled+180+s.level*12)
+            +(stats.physicalReduction||0),0,stats.imbalancedGuard?.5:.65)};
+        }
+        const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed);
         // Acrobatics spell dodge avoids the spell portion entirely.
         if(stats.spellDodge&&random(s)<stats.spellDodge)parts.spell=0;
         // Divine Shield tracks physical damage prevented from hits.
@@ -3582,7 +4022,11 @@ export function advanceGame(s,seconds){
         if(playerShocked)damage*=1+playerAilmentEffect(stats,'shock');
         if(s.fortifyTimer>0)damage*=1-s.fortifyStacks*.01;
         if(s.wardUntil>=s.elapsed)damage*=.2;
-        damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0))*(1+monsterModEffects(e).curseAura);
+        damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0))
+          *(stats.clusterDamageTakenMoreFactor||1)
+          *(1+monsterModEffects(e).curseAura*Math.max(0,1-Math.min(1,
+            (stats.reducedCurseEffectOnPlayerPct||0)
+            +(s.manaFlask?.remaining>0?stats.reducedCurseEffectOnPlayerDuringManaFlaskPct||0:0))));
         if(stats.sentinelShare&&s.ascSys?.sentinelHp>0){const share=Math.min(s.ascSys.sentinelHp,damage*stats.sentinelShare);s.ascSys.sentinelHp-=share;damage-=share;}
         ascOnPlayerHit(s,stats,spellBlock||raw>0&&e.spell);
         if(stats.lessFromBlindedPct&&e.blindUntil>s.elapsed)damage*=1-stats.lessFromBlindedPct;
@@ -3591,6 +4035,7 @@ export function advanceGame(s,seconds){
         if(stats.lessFromUnmarkedPct&&(e.packSize||1)>1)damage*=1-stats.lessFromUnmarkedPct*((e.packSize-1)/e.packSize);
         const mitigated=damage,hp=s.playerHp;
         damage=takeHit(s,stats,damage);
+        if(hp-s.playerHp>=stats.fullLife*.15)s.recent.savageHit=s.elapsed;
         if (stats.arcticChillDuration && mitigated > 0) chillAttacker(e, stats, stats.arcticChillDuration);
         if(s.playerHp>0&&!physicalBlock&&raw>0&&stats.meleePhysicalReflect>0){
           const reflected=Math.min(e.hp,outgoing(s,e,stats.meleePhysicalReflect,{physical:1},undefined,stats));
@@ -4270,8 +4715,25 @@ export function deserializeGame(text){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
   if(!raw.recent||typeof raw.recent!=='object'||Array.isArray(raw.recent)||
     Object.entries(raw.recent).some(([key,time])=>!recentKeys.has(key)||!finite(time,0,raw.elapsed)))throw Error('近期战斗事件无效。');
-  if(raw.intimidateNextUntil===undefined)raw.intimidateNextUntil=0;
-  if(!finite(raw.intimidateNextUntil,0,raw.elapsed+120))throw Error('威吓计时无效。');
+  for(const key of ['elusiveUntil','elusiveAt','unholyMightUntil','smokeCloudUntil','arcaneSurgeUntil','intimidateNextUntil']){
+    if(raw[key]===undefined)raw[key]=0;
+    if(!finite(raw[key],0,raw.elapsed+120))throw Error('增益计时无效。');
+  }
+  if(raw.elusivePeak===undefined)raw.elusivePeak=0;
+  if(!finite(raw.elusivePeak,0,10))throw Error('灵巧效果无效。');
+  if(raw.graspingVines===undefined)raw.graspingVines=0;
+  if(!Number.isInteger(raw.graspingVines)||raw.graspingVines<0||raw.graspingVines>10)throw Error('缠绕藤蔓无效。');
+  if(raw.recentKills===undefined)raw.recentKills=[];
+  if(!Array.isArray(raw.recentKills)||raw.recentKills.length>1000
+    ||raw.recentKills.some(at=>!finite(at,0,raw.elapsed)))throw Error('近期击杀记录无效。');
+  if(raw.pendingExplosion===undefined)raw.pendingExplosion=null;
+  if(raw.pendingExplosion!==null&&(!raw.pendingExplosion
+    ||!finite(raw.pendingExplosion.amount,0,1e12)
+    ||!['physical','chaos'].includes(raw.pendingExplosion.type)))throw Error('待结算爆炸无效。');
+  if(raw.guardWasActive===undefined)raw.guardWasActive=false;
+  if(typeof raw.guardWasActive!=='boolean')throw Error('守卫状态无效。');
+  if(raw.clusterSecondAcc===undefined)raw.clusterSecondAcc=0;
+  if(!finite(raw.clusterSecondAcc,0,1))throw Error('星团计时无效。');
   if(!finite(raw.wardBrokenUntil,0,raw.elapsed+WARD_DELAY))throw Error('结界恢复时间无效。');
   if(!finite(raw.clearProgress,0,.25)||raw.clearProgress>=.25)throw Error('清群进度无效。');
   for(const [id,{duration,delay}] of Object.entries(TACTICS)){
@@ -4395,6 +4857,18 @@ export function deserializeGame(text){
   }
   if(raw.letheDotSince!==undefined&&!finite(raw.letheDotSince,0,raw.elapsed))throw Error('遗忘之影记录无效。');
   if(raw.enemy?.chillSeconds!==undefined&&!finite(raw.enemy.chillSeconds,0,1e9))throw Error('冰缓累计无效。');
+  if(raw.enemy){
+    const e=raw.enemy;
+    for(const key of ['maimUntil','hinderedUntil','ashUntil','scorchUntil','brittleUntil','sappedUntil'])
+      if(e[key]!==undefined&&!finite(e[key],0,raw.elapsed+120))throw Error('敌人减益计时无效。');
+    for(const key of ['scorchValue','brittleValue','sappedValue'])
+      if(e[key]!==undefined&&!finite(e[key],0,1))throw Error('敌人减益数值无效。');
+    if(e.destroyed!==undefined&&typeof e.destroyed!=='boolean')throw Error('敌人摧毁标记无效。');
+    if(e.clusterExposure!==undefined&&(!e.clusterExposure||typeof e.clusterExposure!=='object'
+      ||Object.entries(e.clusterExposure).some(([type,until])=>
+        !['fire','cold','lightning'].includes(type)||!finite(until,0,raw.elapsed+120))))
+      throw Error('敌人曝露记录无效。');
+  }
   if(!finite(raw.lastDamageAt,-10,raw.elapsed)||!Number.isInteger(raw.actionCount)||
     !Number.isInteger(raw.weaponSwingIndex)||raw.weaponSwingIndex<0||raw.weaponSwingIndex>1)throw Error('战斗计数无效。');
   if(raw.rechargeStartedAt!==undefined&&!finite(raw.rechargeStartedAt,0,raw.elapsed))throw Error('护盾充能时间无效。');

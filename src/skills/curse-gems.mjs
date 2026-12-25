@@ -8,6 +8,31 @@ import {equippedGemGroups} from './gem-loadout.mjs';
 import {resolveGemLevel,gemManaCost,gemSupportManaMultiplier} from './gem-levels.mjs';
 import {canSupport} from './skill-data.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
+import {monsterModEffects} from '../combat/monster-mods.mjs';
+
+// Any curse (hex or mark, gem or legacy mechanic curse) active on the enemy.
+export function enemyCursed(s, e) {
+  if (!e || e.hp <= 0) return false;
+  if (e.curseUntil > s.elapsed || e.lastingHex) return true;
+  return Object.values(e.curseGems || {}).some(entry => entry.until > s.elapsed);
+}
+
+// Fraction of the longest-running active curse's duration already expired
+// (Malediction gate). Marks persist in this model, so only finite hexes
+// and legacy curses count.
+export function curseExpiredFraction(s, e) {
+  let fraction = 0;
+  for (const entry of Object.values(e?.curseGems || {})) {
+    if (!(entry.until > s.elapsed) || !Number.isFinite(entry.duration) || entry.duration <= 0) continue;
+    const appliedAt = entry.appliedAt ?? entry.until - entry.duration;
+    fraction = Math.max(fraction, (s.elapsed - appliedAt) / entry.duration);
+  }
+  if (e?.curseUntil > s.elapsed) {
+    const duration = e.curseDuration || 6;
+    fraction = Math.max(fraction, (s.elapsed - (e.curseUntil - duration)) / duration);
+  }
+  return fraction;
+}
 
 export const CURSE_GEMS = {
   'mechanic-curse-frailty': {kind:'hex', name:'元素要害'},
@@ -223,7 +248,11 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
   const applied = [];
   const counts = {hex:0, mark:0};
   const selected = new Set();
+  const hexproof = monsterModEffects(e).hexproof;
   for (const gem of gems) {
+    // Hexproof enemies cannot be hexed (marks still apply) unless the
+    // specific curse has a "can affect Hexproof Enemies" passive.
+    if (hexproof && gem.kind === 'hex' && !stats?.[`hexproofPierce:${gem.id}`]) continue;
     if (counts[gem.kind] >= limits[gem.kind]) continue;
     if (gem.mode === 'bane' && !baneLinkedHexes(s, stats).some(g => g.id === gem.id)) continue;
     counts[gem.kind]++;
@@ -250,10 +279,13 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       const pool = paymentPool(s, r);
       if (!pool || !paySkillCost(s, r, pool)) continue;
     }
-    e.curseGems[gem.id] = {until: s.elapsed + durationOf(gem, stats, baneCount),
+    const duration = durationOf(gem, stats, baneCount);
+    e.curseGems[gem.id] = {until: s.elapsed + duration,
+      appliedAt: s.elapsed, duration,
       level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
       ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
+    s.recent.curseEnemy = s.elapsed;
   }
   // Drop curses whose gem was unsocketed, that expired, or exceed the
   // limit; Impending Doom explodes when its hex ends.

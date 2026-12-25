@@ -18,12 +18,19 @@ import {calculateAilmentRates,convertHit,igniteBaseDuration,resolveConversions} 
 import {DEFAULT_SPECTRE_ID, SPECTRE_CATALOG} from '../data/spectre-catalog.mjs';
 import {paymentPool,paySkillCost,recoverLifeOnIgnite} from './survival.mjs';
 import {rollBleedingHitCharge} from './charges.mjs';
-import {applyMinionWither} from '../skills/marks.mjs';
+import {applyMinionWither,impaleHit} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
 import {linkBuffs} from '../skills/link-gems.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
+// Minions from herald skills (Agony crawler, Purity sentinels) are the
+// herald skills' own damage dealers; herald-skill damage/crit passives
+// apply to them (the elemental heralds' secondary hits have no target
+// in the single-enemy model).
+const isHeraldMinion=unit=>unit?.family==='herald-of-agony'||unit?.family==='herald-of-purity';
+const isSentinel=unit=>unit?.family==='herald-of-purity'||unit?.family==='absolution';
+const createdRecently=(s,unit)=>unit?.spawnedAt!==undefined&&s.elapsed-unit.spawnedAt<4;
 const divineSentinelAuraPool=GEM_LEVEL_DATA['divine-sentinel'].divineSentinelAuras;
 const divineSentinelAuraById=new Map(divineSentinelAuraPool.map(aura=>[aura.id,aura]));
 
@@ -1054,7 +1061,7 @@ export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=f
     const chance=Math.min(1,(r.poisonChance||0)+(r.mainHandDamage?.poisonChance||0)+
       (support.poisonChance||0)+(sourceStats['skill_buff_grants_chance_to_poison_%']||0)/100);
     if(poisoned||randomDraw(s)<chance){
-      s.allies.virulence=Math.min(spec.conditions.virulence.max,s.allies.virulence+1);
+      s.allies.virulence=Math.min(spec.conditions.virulence.max+(r.maxVirulenceBonus||0),s.allies.virulence+1);
       s.allies.virulenceUntil=s.elapsed+4;s.allies.virulenceDecayAt=s.elapsed+1;
       if(!poisoned){
         const poisonMore=1+sourceStats['herald_of_agony_poison_damage_+%_final']/100;
@@ -1086,7 +1093,7 @@ export function onMinionEnemyKill(s,r,support={}){
   const resource=vaalResource(s,spec);
   if(!resource.runtime&&s.elapsed>=s.allies.soulReadyAt)
     s.allies.soulCharges=Math.min(1000,s.allies.soulCharges+(e.isBoss?12:6));
-  s.allies.corpses=Math.min(1000,s.allies.corpses+1);s.allies.corpsesProduced=Math.min(1e9,s.allies.corpsesProduced+1);
+  if(!s.enemy?.destroyed)s.allies.corpses=Math.min(1000,s.allies.corpses+1);s.allies.corpsesProduced=Math.min(1e9,s.allies.corpsesProduced+1);
   if(support.minionSupport?.phantasm?.killChance>0&&randomDraw(s)<support.minionSupport.phantasm.killChance)spawnPhantasm(s,r,support);
   if(!spec)return;
   if(spec.operation==='upgrade')spec=baseUpgradeSpec(s,spec,r);
@@ -1105,13 +1112,19 @@ export function allyClock(s,r,unit){
     const bonus=caster?r.minionCastSpeed:r.minionAttackSpeed;
     const speed=caster?r.minionShield?.castSpeed:r.minionShield?.attackSpeed;
     const onslaught=unit.onslaughtUntil>s.elapsed ? .2 : 0;
-    const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+(r.minionShield?.movementSpeed||0)+onslaught);
+    const recentSummon=createdRecently(s,unit);
+    const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+(r.minionShield?.movementSpeed||0)+onslaught
+      +(recentSummon?r.minionRecentMovementSpeedPct||0:0));
     const travelTime=unit.travel===0?0:unit.travel/movementSpeed;
-    return {caster,speed:1+(bonus||0)+(speed||0)+onslaught,interval:actionInterval.pack,movementSpeed,travelTime};
+    return {caster,speed:1+(bonus||0)+(speed||0)+onslaught
+      +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0),
+      interval:actionInterval.pack,movementSpeed,travelTime};
   }
   const tags=skillFor(s)?.tags??[];
   const bonus=tags.includes('攻击')?r.totemAttackSpeed:tags.includes('法术')?r.totemCastSpeed:0;
-  return {speed:1+(bonus||0),interval:actionInterval.totem,movementSpeed:0,travelTime:0};
+  const speed=1+(bonus||0);
+  return {speed:r.totemActionSpeedFloor?Math.max(1,speed):speed,
+    interval:actionInterval.totem,movementSpeed:0,travelTime:0};
 }
 
 // Encounter distance is represented by base-speed walking seconds in this
@@ -1291,6 +1304,13 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   let increased=(support.damagePct||0)+(r.minionPct||0)+(equipment.damagePct||0)+
     (r.conduitCharges?.frenzy||0)*.04+
     (r.allyAura?.damagePct||0)+(actionSupport.increased?.all||0);
+  if(isHeraldMinion(unit)){
+    increased+=r.heraldSkillDamagePct||0;
+    if(ailmentKind||nativeDot)increased+=r.heraldSkillDotPct||0;
+  }
+  if(r.minionDamageVsIgnitedPct&&s.enemy?.ailments?.some(ailment=>
+    ailment.kind==='ignite'&&ailment.remaining>0&&ailment.rate>0))
+    increased+=r.minionDamageVsIgnitedPct;
   for(const type of damagePath||[]){
     let typeIncrease=actionSupport.increased?.[type]||0;
     if(type==='physical'&&actionSupport.meleePhysicalIncreased&&(nativeDot||action?.actionMode!=='melee'))
@@ -1355,7 +1375,7 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(path.includes('physical'))more*=unit.sourcePhysicalMore??1;
   if(unit.conditions?.virulence){
     const stacks=s.allies.virulence;
-    const maximum=unit.conditions.virulence.max||40;
+    const maximum=(unit.conditions.virulence.max||40)+(r.maxVirulenceBonus||0);
     more*=1+Math.min(maximum,stacks)*unit.conditions.virulence.damagePerStack;
   }
   if(unit.special?.ragingSpirit?.addedPhysicalDamage){
@@ -1378,6 +1398,7 @@ function minionCriticalStrike(unit,s,r,action){
   const equipment=unit.equipmentSnapshot||{};
   const fresh=s.elapsed<(unit.frenzyUntil||0);
   const critBase=(equipment.critChance??(action?.critChancePct??5)/100)+(r.allyAura?.critChance||0)+
+    (isHeraldMinion(unit)?r.heraldSkillCritChance||0:0)+
     (fresh?(support.freshMeat?.criticalStrikeChancePctPoints||0):0);
   const guaranteedCrit=unit.actorRules?.guaranteedCrit||unit.special?.ragingSpirit?.guaranteedCrit;
   const chance=guaranteedCrit?1:Math.max(0,Math.min(1,critBase*
@@ -1393,7 +1414,7 @@ function minionAilmentChance(action,unit,r,kind,critChance){
   const stats=minionActionSourceStatsAtLevel(action,unit.actorLevel),support=r.minionActionSupport||{};
   let chance=kind==='poison'?support.poisonChance||0:kind==='bleed'?support.bleedChance||0:0;
   if(kind==='bleed'&&unit.special?.reaper)chance+=(unit.special.reaper.bleedChancePct||0)/100;
-  if(kind==='ignite')chance+=(support.igniteChance||0)+
+  if(kind==='ignite')chance+=(support.igniteChance||0)+(r.minionIgniteChance||0)+
     Math.max(stats['base_chance_to_ignite_%']||0,stats['chance_to_freeze_shock_ignite_%']||0)/100;
   if(kind==='poison')chance+=(stats['base_chance_to_poison_on_hit_%']||stats['base_chance_to_poison_%']||
     stats['chance_to_poison_on_hit_%']||0)/100;
@@ -1485,11 +1506,13 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
   original.lightning=(original.lightning||0)+amount(actionSupport.addedLightning);
   original.chaos=(original.chaos||0)+amount(actionSupport.addedChaos);
   const conversions=[];
+  if(r.skeletonPhysToChaosPct&&/skeleton/.test(unit.family||''))
+    conversions.push({from:'physical',to:'chaos',amount:r.skeletonPhysToChaosPct});
   if(actionSupport.physicalToLightning)conversions.push({from:'physical',to:'lightning',amount:actionSupport.physicalToLightning});
   if(actionSupport.coldToFire)conversions.push({from:'cold',to:'fire',amount:actionSupport.coldToFire});
   const divineSentinelAura=divineSentinelAuraById.get(unit.divineSentinelAura)||{};
   const gained=[];
-  const fireGain=(actionSupport.physicalToFire||0)+(divineSentinelAura.physicalDamageGainAsFire||0);
+  const fireGain=(actionSupport.physicalToFire||0)+(divineSentinelAura.physicalDamageGainAsFire||0)+(r.minionExtraPhysFirePct||0);
   const lightningGain=divineSentinelAura.physicalDamageGainAsLightning||0;
   if(fireGain)gained.push({from:'physical',to:'fire',amount:fireGain});
   if(lightningGain)gained.push({from:'physical',to:'lightning',amount:lightningGain});
@@ -1599,7 +1622,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   const dots=minionActionDotPayloads(unit,action,r);
   for(const dot of dots){
-    const rate=dot.rate*(r.minionActionSupport?.damage??1)*
+    const rate=dot.rate*(unit.family?.startsWith('herald-of-')?1+(r.heraldMinionDamageMorePct||0):1)*(r.minionActionSupport?.damage??1)*
       minionSupportDamage(unit,s,r,dot.damageType,false,action,[dot.damageType],false,null,true);
     if(rate<=0)continue;
     const alreadyIgnited=dot.kind==='ignite'&&e.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
@@ -1642,10 +1665,13 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   // PoB exposes this as an average bonus to each minion hit. Apply it to
   // direct damage only; ailments retain their independently calculated rate.
-  const minionDoubleDamage=Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(unit.sourceDoubleDamage||0)));
+  const minionDoubleDamage=Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(unit.sourceDoubleDamage||0)
+    +(unit.hp>=unit.maxHp?r.minionDoubleDamageFullLifeChance||0:0)));
   if(minionDoubleDamage>0){
     for(const type of MINION_DAMAGE_TYPES)rawParts[type]*=1+minionDoubleDamage;
   }
+  if(unit.family?.startsWith('herald-of-')&&r.heraldMinionDamageMorePct)
+    for(const type of Object.keys(rawParts))rawParts[type]*=1+r.heraldMinionDamageMorePct;
   const amountBeforeMitigation=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   const corruptedBlood=minionActionCorruptedBloodPayload(unit,action,r,amountBeforeMitigation/hitChance);
   const corruptedBloodHit=corruptedBlood&&(spell||hitChance>=1||randomDraw(s)<hitChance);
@@ -1656,7 +1682,8 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   const amountBeforeMitigation2=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   const amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2,
-    Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation2?value/amountBeforeMitigation2:0])),undefined,r));
+    Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation2?value/amountBeforeMitigation2:0])),undefined,
+    r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r));
   if(!(amount>0)){
     if(corruptedBloodHit){
       const rate=corruptedBlood.rate*minionCorruptedBloodSupportScale(unit,s,r,action);
@@ -1684,6 +1711,23 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     for(const ally of s.allies.units)ally.feedingFrenzyUntil=s.elapsed+support.feedingFrenzy.durationMs/1000;
   }
   if(!unit.conditions?.cannotTaunt&&support.meatShield?.tauntChance&&randomDraw(s)<support.meatShield.tauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
+  if(r.zombieTauntChance&&/zombie/.test(unit.family||'')&&!unit.conditions?.cannotTaunt
+    &&randomDraw(s)<r.zombieTauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
+  if(r.skeletonWitherChance&&/skeleton/.test(unit.family||''))
+    applyMinionWither(e,r.skeletonWitherChance,()=>randomDraw(s),r.skeletonWitherDuration||2);
+  if(r.minionImpaleChance&&attack&&amountBeforeMitigation2>0){
+    const stored=impaleHit(s,amountBeforeMitigation2,r,()=>randomDraw(s),
+      {chance:r.minionImpaleChance,physicalShare:Math.max(0,rawParts.physical||0)/amountBeforeMitigation2});
+    if(stored>0&&e.hp>0){
+      const impaleDamage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,r));
+      e.hp-=impaleDamage;record(e,'direct',impaleDamage,unit.id);
+      s.allies.damage+=impaleDamage;
+    }
+  }
+  if(r.minionLeechPct)unit.hp=Math.min(unit.maxHp,unit.hp+amount*r.minionLeechPct);
+  if(r.critMultiIfHeraldCritPct&&isHeraldMinion(unit)
+    &&randomDraw(s)<minionCriticalStrike(unit,s,r,action).chance)
+    s.recent.heraldCrit=s.elapsed;
   if((e.isBoss||e.rarity==='rare'||e.rarity==='unique')&&support.phantasm?.rareUniqueHitChance>0&&
       randomDraw(s)<support.phantasm.rareUniqueHitChance)spawnPhantasm(s,r,{minionSupport:support});
   const elemental=Object.entries(damageParts).filter(([type])=>['fire','cold','lightning'].includes(type));
@@ -1695,7 +1739,15 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   return true;
 }
 
+function noteMinionDeath(s,r,unit){
+  s.recent.minionDeath=s.elapsed;
+  if(r.minionRecoverOnMinionDeathPct)for(const ally of s.allies.units){
+    if(ally!==unit&&ally.hp>0)
+      ally.hp=Math.min(ally.maxHp,ally.hp+ally.maxHp*r.minionRecoverOnMinionDeathPct);
+  }
+}
 function recordMinionDeath(s,r,record,unit,{enemyKilled=false}={}){
+  noteMinionDeath(s,r,unit);
   let explosion=null;
   if(!unit.deathActionTriggered){
     unit.deathActionTriggered=true;
@@ -1742,7 +1794,7 @@ export function explodeLowLifeMinions(s,r,record=()=>{}){
 function resolveMinionAction(s,r,record,unit,actionId,support){
   const action=minionAction(unit,actionId);if(!action)return false;
   executeMinionAction(s,r,record,unit,action,support);
-  if(action.cooldown>0){unit.actionReadyAt||={};unit.actionReadyAt[action.id]=s.elapsed+action.cooldown;}
+  if(action.cooldown>0){unit.actionReadyAt||={};unit.actionReadyAt[action.id]=s.elapsed+action.cooldown/(isSentinel(unit)?1+(r.sentinelCooldownRecoveryPct||0):1);}
   if(action.selfDestructsAfterUse){
     unit.hp=0;recordMinionDeath(s,r,record,unit);
   }
@@ -1856,6 +1908,7 @@ function tickMinionArmy(s,r,record){
     if(unit.hp<=0){recordMinionDeath(s,r,record,unit);return false;}
     if(unit.ttl===0||unit.conditions?.virulence&&a.virulence<=0||
       spec?.trigger?.startsWith('reservation')&&unit.family===spec.family&&r.minionReservationActive===false){
+      if(unit.ttl===0)noteMinionDeath(s,r,unit);
       a.deaths++;allyEvent(s,unit,'death',0);return false;
     }
     return true;
@@ -1927,13 +1980,16 @@ function tickMinionArmy(s,r,record){
     const reaperBuff=unit.special?.reaper?.consumeBuff;
     const supportActionSpeed=(caster?actionSupport.castSpeed:actionSupport.attackSpeed)||1;
     const supportModeSpeed=(caster||unit.attackMode==='melee'?actionSupport.speed:1)||1;
+    const recentSummon=createdRecently(s,unit);
     const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught+
+      (recentSummon?r.minionRecentAttackCastSpeedPct||0:0)+
       (caster?support.castSpeed||0:support.attackSpeed||0)+(fresh?(support.freshMeat?.adrenalineSpeed||0):0)+
       (feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0)+
       (virulence?a.virulence*(virulence.attackSpeedPerStack||0):0)+
       (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0))*
       (1+(unit.sourceAttackSpeed||0))*supportActionSpeed*supportModeSpeed;
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
+      (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
       (fresh?(support.freshMeat?.adrenalineSpeed||0):0)+(feeding?(support.feedingFrenzy?.movementSpeed||0):0)+
       (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.movementSpeedIncPct||0)/100:0))*(unit.sourceMovementMore??1);
     const travelTime=movementSpeed?Math.min(.25,unit.travel/movementSpeed):.25;
@@ -1947,7 +2003,7 @@ function tickMinionArmy(s,r,record){
       unit.timer=Math.max(0,unit.timer-unit.interval);
       const action=minionActionForNextHit(unit,s.elapsed);
       if(!action)continue;
-      if(action.cooldown>0){unit.actionReadyAt||={};unit.actionReadyAt[action.id]=s.elapsed+action.cooldown;}
+      if(action.cooldown>0){unit.actionReadyAt||={};unit.actionReadyAt[action.id]=s.elapsed+action.cooldown/(isSentinel(unit)?1+(r.sentinelCooldownRecoveryPct||0):1);}
       const repeats=action.actionMode==='spell'?actionSupport.repeat:action.actionMode==='melee'?actionSupport.repeat:1;
       const repeatMultipliers=action.actionMode==='spell'||action.actionMode==='melee'?actionSupport.repeatMultipliers:null;
       const count=Math.max(1,Math.trunc(repeats||1));
@@ -1983,13 +2039,14 @@ export function tickAllies(s,r,record){
   if(mode==='off')return tickMinionArmy(s,r,record);
   if(pack&&a.targetAt!==e.startedAt)approachEnemy(s);
   const capacity=allyCapacity(mode,r);
-  const damageBonus=pack ? (s.skillId==='summon' ? 0 : r.minionPct) : r.totemPct;
+  const damageBonus=pack ? (s.skillId==='summon' ? 0 : r.minionPct) : (r.totemDamageFolded?0:r.totemPct);
   const shield=pack?r.minionShield:null;
   if(pack)equipmentConvocation(s,r);
   for(const u of a.units){
     if(u.hp<u.maxHp){
       let regen=r.allyAura?.regen||0;
       if(pack)regen+=(shield?.regen||0)+u.maxHp*((r.minionRegenPct||0)+(shield?.lifeRegenPct||0));
+      if(u.kind==='totem')regen+=u.maxHp*(r.totemRegenPct||0);
       u.hp=Math.min(u.maxHp,u.hp+regen*.25+(pack?convocationRecovery(s,u):0));
     }
     // Finish walking before winding up. The unused fraction of this frame
@@ -2002,12 +2059,13 @@ export function tickAllies(s,r,record){
     u.timer=Math.max(0,u.timer-interval);
     const extra=shield?(shield.damagePct||0)+(caster?shield.spellDamagePct||0:shield.attackPct||0):0;
     const hitScale=pack ? .22*minionCritFactor(r,caster) : .65*totemCritFactor(r);
-    const doubleDamage=pack?Math.min(1,Math.max(0,r.minionDoubleDamageChance||0)):0;
+    const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
     const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage);
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1);
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
     if(!(amount>0))continue;
     e.hp-=amount;record(e,'direct',amount,u.id);a.damage+=amount;a.hits++;
+    if(pack&&r.minionLeechPct)u.hp=Math.min(u.maxHp,u.hp+amount*r.minionLeechPct);
     { const lb=linkBuffs(s);
       if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
       if(lb.allyAddedFireFromLifePct>0&&e.hp>0){
@@ -2032,13 +2090,21 @@ export function tickAllies(s,r,record){
     while(a.units.length<capacity){
       const travel=pack ? (a.units.length ? .5 : .25) : 0;
         a.units.unshift({id:a.nextUnitId++,hp:maxHp,maxHp,timer:0,travel,onslaughtUntil:0,
+          spawnedAt:s.elapsed,
           ...(mode==='totem'?{kind:'totem'}:{})});
+        if(mode==='totem'){
+          s.recent.totemSummon=s.elapsed;
+          if(r.hinderOnTotemSummon&&e)e.hinderedUntil=s.elapsed+4;
+          if(r.arcaneSurgeOnTotemSummon)
+            s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
+        }
     }
   }
 }
 export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const a=s.allies,index=targetUnit?a.units.indexOf(targetUnit):a.mode==='pack'||a.mode==='totem'?0:a.units.findIndex(damageableMinion);
   const u=a.units[index];if(!u||amount<=0||u.conditions?.invulnerable)return;
+  if(r.minionRecentInvulnerable&&u.kind!=='totem'&&createdRecently(s,u))return;
   const pack=a.mode==='pack',armyUnit=a.mode==='minion'||isSupportMinion(u);
   const minionUnit=pack||armyUnit,shield=pack?r.minionShield:null,aura=r.allyAura;
   const support=r.minionSupport||{};
@@ -2063,7 +2129,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const resistance={
     [element]:Math.min(elementalCap,elementalTotal),
     chaos:pack?Math.min(chaosCap,.2+(r.minionChaosResistance||0)+(shield?.chaosResistance||0)):
-      armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):0,
+      armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):
+      Math.min(chaosCap,r.totemChaosResistance||0),
   };
   const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
   const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0));

@@ -1,6 +1,11 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemEquipmentStats, linkedGemLevel} from '../core/systems.mjs';
 import {resolveGemLevel} from './gem-levels.mjs';
+import {monsterModEffects} from '../combat/monster-mods.mjs';
+
+// Legacy mechanic curse id -> curse gem id, for hexproof-pierce passives.
+const LEGACY_CURSE_GEM = {frailty:'mechanic-curse-frailty', chains:'mechanic-curse-chains',
+  abyss:'mechanic-curse-abyss'};
 
 export const CURSES=[
   {id:'frailty',name:'剥色',desc:'火焰、冰霜、闪电抗性各降低 12 个百分点。',mark:false,power:.12},
@@ -66,8 +71,13 @@ export function selectCurseSources(ids){
   return selected;
 }
 export function applyCurses(s,stats,sourceIds=[]){
-  const sources=selectCurseSources(sourceIds);
+  let sources=selectCurseSources(sourceIds);
+  if(s.enemy&&monsterModEffects(s.enemy).hexproof)
+    sources=sources.filter(id=>rules.get(id).mark||stats?.[`hexproofPierce:${LEGACY_CURSE_GEM[id]}`]);
   if(!sources.length)return;
+  // Only a fresh application counts as "cursed an Enemy Recently";
+  // per-hit duration refreshes of an already-active curse do not.
+  if(!(s.enemy?.curseUntil>s.elapsed))s.recent.curseEnemy=s.elapsed;
   for(const id of sources){
     if(s.curses.includes(id))continue;
     const rule=rules.get(id),marked=s.curses.findIndex(key=>rules.get(key).mark);

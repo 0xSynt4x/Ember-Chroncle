@@ -146,6 +146,10 @@ export function hitConversionModifiers(support, result) {
     const key = `extraPhys${to[0].toUpperCase()}${to.slice(1)}`;
     if (nonnegative(result[key]) > 0) gained.push({ from: 'physical', to, amount: result[key], source: `talent:${key}` });
   }
+  // Snowstorm: gain lightning damage as extra cold (conditional on the
+  // enemy being chilled; the condition is resolved before stats reach here).
+  if (nonnegative(result.extraLightningCold) > 0)
+    gained.push({ from: 'lightning', to: 'cold', amount: result.extraLightningCold, source: 'talent:extraLightningCold' });
   return {conversions:supports, gained};
 }
 

@@ -10,6 +10,7 @@ const CHANCE_KEYS = [
   ...CHARGE_TYPES.flatMap(type => CHARGE_EVENTS.map(event => `${type}ChargeOn${event}`)),
   'enduranceChargeOnHit', 'enduranceChargeOnHitBleedingEnemy', 'powerChargeOnKillFrozenEnemy',
   'powerChargeOnStun', 'powerChargeOnMeleeStun', 'frenzyChargeOnAttackIgnite', 'enduranceChargeOnAttackFreeze',
+  'powerChargeOnNonCritClawDagger', 'powerChargeOnShockChilled', 'enduranceChargePerSecondIfHitRecently',
 ];
 // warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
 // it registers here so the charge system stays enabled for that source.

@@ -261,6 +261,20 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
+    // Lone Messenger: aura skills disabled, only one herald.
+    const selectedIsHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
+    if (stats.auraSkillsDisabled && persistentAuraIds.has(id) && !selectedIsHerald) {
+      status.pauseReason = '孤独信使：光环技能被禁用';
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+    if (stats.loneMessenger && selectedIsHerald && (stats.heraldCount || 0) >= 1) {
+      status.pauseReason = '孤独信使：只能拥有一个捷';
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
     if (!selected.mine && activeDefinitions.has(id)) {
       status.pauseReason = '同名光环已由较早的有效孔位启用';
       stats.persistentSkillStatus[instanceId] = status;
@@ -337,7 +351,10 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // Arrogance aura effect only scales aura skills, not other
     // reservation skills it can support.
     const isHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
-    if (isHerald) stats.heraldCount = (stats.heraldCount || 0) + 1;
+    if (isHerald) {
+      stats.heraldCount = (stats.heraldCount || 0) + 1;
+      (stats.activeHeralds ??= []).push(id);
+    }
     const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
       + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
       + (isHerald ? stats.heraldEffectPct || 0 : 0)) * (1 + more);
@@ -395,7 +412,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       }
       if (allyCoverage > 0) {
         stats.allyAura.damagePct = (stats.allyAura.damagePct || 0)
-          + damageIncrease * allyEffect * allyCoverage;
+          + damageGrantedPerAura * effect * allyEffect * allyCoverage;
       }
     }
 
