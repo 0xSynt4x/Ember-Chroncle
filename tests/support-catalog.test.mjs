@@ -91,8 +91,8 @@ test('投射增幅 = Faster Projectiles: projectile damage only',()=>{
   assert.equal(Math.round(supportBonuses(linked('projectiles',1,0,'split')).projectileMore*100),120);assert.equal(Math.round(supportBonuses(linked('projectiles',20,0,'split')).projectileMore*100),129);
   assert.equal(canSupport(gem('projectiles'),skill('cleave')),false);
 });
-test('启迪 keeps its own gem-experience mechanic',()=>{
-  assert.ok(gem('insight'));assert.equal(gem('insight').unlockLevel,25);
+test('启迪已随 28 个自创机制辅助一并删除',()=>{
+  assert.equal(gem('insight'),undefined);
 });
 
 // ---- fourteen added supports --------------------------------------------------

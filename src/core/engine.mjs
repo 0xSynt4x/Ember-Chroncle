@@ -1545,9 +1545,10 @@ function killEnemy(s,stats,context){
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
-  const equipRolls=e.isBoss?3:2;
-  for(let roll=0;roll<equipRolls;roll++){
-    if(roll>0&&random(s)>=(e.isBoss?.6:.25))continue;
+  // No hard cap on equipment drops (PoE has none): each extra piece rolls
+  // with the same continuation chance, so counts are unbounded.
+  for(let roll=0;;roll++){
+    if(roll>0&&random(s)>=(e.isBoss?.6:.25))break;
     if(!rollEquipment(s,e.isBoss,mods.quantity))continue;
     const rarityBonus=stats.itemRarity+(e.frozen>0?stats.frozenItemRarity:0)+(e.shockTime>0?stats.shockedItemRarity:0);
     const rarity=equipmentRarity(s,e.isBoss,rarityBonus);

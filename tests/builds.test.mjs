@@ -203,7 +203,7 @@ test('linked support instances use one group, retain PoB eligibility, and occupy
   assert.equal(supportBonuses(bow).meleePhysicalMore,1,'the melee support is ignored for a projectile bow skill.');
 
   const five=build('ranger','split');
-  const ids=['haste','precision','leech','projectiles','insight'];
+  const ids=['haste','precision','leech','projectiles','guard'];
   const gems=setSupports(five,ids);
   assert.equal(equippedGemGroups(five)[0].indexes.length,6);
   assert.deepEqual(equippedGemGroups(five)[0].supports.map(member=>member.definition.id),ids);

@@ -25,11 +25,11 @@ test('gem experience is independent, exponential, banked and capped at twenty',(
   grantGemXp(s,1000000000);for(const id of ['viper','haste','added-fire'])assert.deepEqual(s.gems[id],{level:20,xp:0});
   const stats=getStats(s);grantGemXp(s,1000000000);assert.deepEqual(getStats(s),stats);
 });
-test('insight affects only active skill XP and five linked support instances retain separate XP',()=>{
+test('five linked support instances retain separate XP at half the active skill rate',()=>{
   const s=createGame();s.level=31;
   equipGemAttributes(s,3);
-  linkSupports(s,['insight','guard','haste','precision','leech']);
-  grantGemXp(s,1000);assert.equal(s.gems.split.xp,1120);assert.equal(s.gems.insight.xp,500);assert.equal(s.gems.guard.xp,500);
+  linkSupports(s,['projectiles','guard','haste','precision','leech']);
+  grantGemXp(s,1000);assert.equal(s.gems.split.xp,1000);assert.equal(s.gems.projectiles.xp,500);assert.equal(s.gems.guard.xp,500);
   // Linking/unlinking a support must never change current life.
   s.playerHp=getStats(s).maxHp*.3;const guardIndex=s.equipment[s.socketSlot].sockets.gemIds.findIndex(id=>id&&s.gemInstances[id].definitionId==='guard');for(let i=0;i<6;i++){assert.ok(perform(s,'gem-unsocket',{slot:s.socketSlot,index:guardIndex}).ok);assert.ok(perform(s,'gem-socket',{slot:s.socketSlot,index:guardIndex,id:Object.values(s.gemInstances).find(instance=>instance.definitionId==='guard').id}).ok);assert.ok(Math.abs(s.playerHp/getStats(s).maxHp-.3)<1e-10);}
 });
