@@ -56,7 +56,7 @@ test('all five support effects and XP participate, and five-link combat is ident
 });
 
 test('deleted socket currencies have no catalogue, crafting, purchase or drop entry',()=>{
-  assert.equal(CURRENCIES.length,57);assert.ok(!CURRENCY_GROUPS.includes('插槽'));
+  assert.equal(CURRENCIES.length,58); // +lock currencyassert.ok(!CURRENCY_GROUPS.includes('插槽'));
   const s=createGame('scion',918);s.level=100;s.gold=1e9;
   for(const id of removed){
     assert.ok(!CURRENCIES.some(c=>c.id===id),id);

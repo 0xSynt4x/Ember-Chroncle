@@ -15,18 +15,19 @@ test('coverage equation and support phase counts match source definitions', () =
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.activePersistentCandidates, 559);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.supportCandidates, 263);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.baselineEquation, '822 = 559 + 263');
-  // Deferred: 38 awakened + 1 link + 2 Vaal supports (2026-12-25 scope).
+  // Deferred: 38 awakened + 1 link + 2 Vaal supports + SupportVoidstorm
+  // (2026-12-25 scope).
   // Trigger/deployment/reservation archetypes stay phase in-scope and are
   // deferred only from the completion denominator.
   assert.deepEqual(POB_SUPPORT_EFFECT_PROFILE_COUNTS.phaseStatus, {
-    'in-scope': 222,
-    deferred: 41,
+    'in-scope': 221,
+    deferred: 42,
     'user-deferred': 0,
   });
   assert.equal(Object.values(POB_SUPPORT_EFFECT_PROFILE_COUNTS.phaseStatus)
     .reduce((total, count) => total + count, 0), 263);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.fullyMapped
-    + POB_SUPPORT_EFFECT_PROFILE_COUNTS.unresolved, 222);
+    + POB_SUPPORT_EFFECT_PROFILE_COUNTS.unresolved, 221);
 });
 
 test('every support candidate has a unique inspectable source-backed profile', () => {

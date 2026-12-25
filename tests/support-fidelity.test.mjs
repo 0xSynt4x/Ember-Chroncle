@@ -54,7 +54,7 @@ test('effectiveness interpolation uses gem requirement or explicit actor overrid
   const amulet=generateItem(s,8,'normal','amulet');
   applyBase(amulet,ITEM_BASES.find(base=>base.english==='Jade Amulet'),()=>0);
   s.equipment.amulet=amulet;
-  const weapon=generateItem(s,8,'normal','weapon','wand');
+  const weapon=generateItem(s,1,'normal','weapon','wand');
   weapon.sockets=socketLayoutWithMainLink(['白','白']);
   s.inventory.push(weapon);assert.ok(perform(s,'equip',{id:weapon.id}).ok);
   const main=Object.values(s.gemInstances).find(instance=>instance.definitionId==='fireball')

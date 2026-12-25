@@ -38,7 +38,7 @@ test('gem level-up invalidates combat stats within a batched simulation',()=>{
   advanceGame(a,600);for(let i=0;i<2400;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.gems.split.level>1);
 });
 test('currency families have gated rare drops and no gold conversion into exalt/divine/annul',()=>{
-  const s=endgame();assert.equal(CURRENCIES.length,57);for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
+  const s=endgame();assert.equal(CURRENCIES.length,58);for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
   const before={...s.currency};for(let i=0;i<10000;i++)rollCurrencyDrops(s,1);
   for(const c of CURRENCIES.filter(c=>c.minLevel>1))assert.equal(s.currency[c.id],before[c.id]);
   assert.equal(CURRENCIES.find(c=>c.id==='exalt').rate,1/50000);assert.equal(CURRENCIES.find(c=>c.id==='divine').rate,1/100000);

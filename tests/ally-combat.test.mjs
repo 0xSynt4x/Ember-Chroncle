@@ -11,7 +11,8 @@ import {outgoing} from '../src/combat/defense.mjs';
 const reload=s=>deserializeGame(serializeGame(s));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const equalPersisted=(a,b)=>assert.deepEqual(JSON.parse(JSON.stringify(a)),JSON.parse(JSON.stringify(b)));
-for(const id of ['mechanic-ally-totem','mechanic-rune-trap','mechanic-curse-hunt']){
+// trap cut by user decision: no mechanic-rune-trap
+for(const id of ['mechanic-ally-totem','mechanic-curse-hunt']){
   const base=GEM_LEVEL_DATA['mechanic-rune-trap'];
   GEM_LEVEL_DATA[id]={...base,effect:id,sourceGem:{...base.sourceGem,id,requirements:{str:0,dex:0,int:0}},sourceSkillDefinition:{...base.sourceSkillDefinition,requireSkillTypes:[],excludeSkillTypes:[],addSkillTypes:[]},sourceRequirements:{str:0,dex:0,int:0},requirements:Array(base.requirements.length).fill(0),attributeRequirements:base.attributeRequirements.map(()=>({strength:0,dexterity:0,intelligence:0})),requireSkillTypes:[],excludeSkillTypes:[],addSkillTypes:[]};
 }
@@ -246,11 +247,11 @@ test('代施图腾读档后按图腾生命、伤害和独立行动间隔攻击',
   near(restored.allies.damage,expected);assert.equal(restored.allies.units[0].timer,0);
 });
 
-test('读档后图腾和陷阱命中同一目标，分别计算猎痕的诅咒效果加成',()=>{
+test('读档后图腾命中目标，计算猎痕的诅咒效果加成（陷阱已砍）',()=>{
   const s=encounter('totem');
   s.level=60;
   assert.ok(perform(s,'allocate-path',{nodeId:'pob-6109'}).ok);
-  addMechanicSupport(s,'rune','trap');addMechanicSupport(s,'curse','hunt');
+  addMechanicSupport(s,'curse','hunt');
   s.stunTimer=0;s.attackTimer=getStats(s).interval;advanceGame(s,.25);
   s.enemy.curseUntil=s.elapsed+6;
   s.enemy.interval=10;
@@ -262,9 +263,7 @@ test('读档后图腾和陷阱命中同一目标，分别计算猎痕的诅咒�
   restored.stunTimer=2;
   advanceGame(restored,1.5);
   assert.equal(restored.allies.hits,1);
-  assert.equal(restored.runes.hits,3);
   near(restored.allies.damage,markedDamage*.65);
-  near(restored.runes.damage,markedDamage*.45*3);
 });
 
 test('changing the active summon source removes its units; removing the totem support stops deployment',()=>{

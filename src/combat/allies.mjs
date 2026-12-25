@@ -477,8 +477,10 @@ function minionCapacity(spec,r={}){
 
 function minionMaxLife(r,baseLife=1,support={},levelScale=1,isGolem=false){
   const minion=support.minionSupport||{};
-  return Math.max(1,Math.round(r.fullLife*.3*baseLife*levelScale*
-    (1+(r.minionLifePct||0)+(minion.lifePct||0)+(isGolem?r.minionGolemLifePct||0:0))*(minion.lifeMore||1)));
+  // No rounding here: spawn and sync must round once at the end, otherwise
+  // baseLife*lifeMore re-rounding drifts maxHp by 1 on reload.
+  return Math.max(1,r.fullLife*.3*baseLife*levelScale*
+    (1+(r.minionLifePct||0)+(minion.lifePct||0)+(isGolem?r.minionGolemLifePct||0:0))*(minion.lifeMore||1));
 }
 
 function minionMaxEnergyShield(unit,r,maxHp=unit.maxHp){
@@ -1163,7 +1165,7 @@ export function syncAllies(s,r){
       for(const unit of a.units)if(unit.retarget)unit.travel=minionTravel(unit.attackMode);
     }
     for(const unit of a.units){
-      const maxHp=unit.kind==='living-lightning'?1:minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem');
+      const maxHp=unit.kind==='living-lightning'?1:Math.max(1,Math.round(minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem')));
       syncMinionVitals(unit,r,maxHp);
     }
     return;
@@ -1179,7 +1181,7 @@ export function syncAllies(s,r){
       if(unit.equipmentSnapshot)maxHp=Math.max(1,Math.round((maxHp+unit.equipmentSnapshot.life)*(1+unit.equipmentSnapshot.hpPct)));
       const reaper=a.units.find(ally=>ally.family==='summon-reaper');
       if(reaper&&unit.family!=='summon-reaper')maxHp=Math.max(1,Math.round(maxHp*(1+(reaper.special?.reaper?.nonReaperMinionLifePct||0)/100)));
-      syncMinionVitals(unit,r,maxHp);
+      syncMinionVitals(unit,r,Math.max(1,Math.round(maxHp)));
     }
     a.castCooldown=Math.max(0,a.castReadyAt-s.elapsed);
     return;

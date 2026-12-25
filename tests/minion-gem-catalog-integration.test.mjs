@@ -381,9 +381,16 @@ test('尸体代理、稀有击杀触发和苦痛之捷层数会在挂机中驱�
   const agony = character('herald-of-agony', 12009);
   selectSkill(agony, 'herald-of-agony');
   startIdleEncounter(agony);
-  advanceGame(agony, 20);
-  assert.ok(agony.allies.virulence > 0, 'automatic poison attempts should build virulence');
-  assert.ok(agony.allies.units.some(unit => unit.actor === 'HeraldOfAgonySpiderPlated'));
+  // Virulence decays between poison procs, so sample the peak over the
+  // window instead of asserting on the endpoint value.
+  let peakVirulence = 0, sawCrawler = false;
+  for (let tick = 0; tick < 80; tick++) {
+    advanceGame(agony, .25);
+    peakVirulence = Math.max(peakVirulence, agony.allies.virulence);
+    sawCrawler ||= agony.allies.units.some(unit => unit.actor === 'HeraldOfAgonySpiderPlated');
+  }
+  assert.ok(peakVirulence > 0, 'automatic poison attempts should build virulence');
+  assert.ok(sawCrawler, 'virulence should summon the crawler');
 });
 
 test('保留机兽维持冰缓与感电角色并自动应用对应状态', () => {

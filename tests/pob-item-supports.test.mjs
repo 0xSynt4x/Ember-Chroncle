@@ -8,7 +8,6 @@ import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod} from '../src/items/pob-mods.mjs';
 import {effectiveSupports, socketInfo} from '../src/items/sockets.mjs';
 import {grantGemXp, supportBonuses, supportManaCount, supportSource} from '../src/core/systems.mjs';
-import {runeGemInfo} from '../src/skills/runes.mjs';
 import {socketView} from '../src/ui/socket-view.mjs';
 import {gemTileTip, renderSkillTiles} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
@@ -161,7 +160,7 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   const bonus = supportBonuses(s);
   assert.equal(bonus.attackSpeed, 1.44);
   assert.equal(bonus.bleedChance, .25);
-  assert.match(gemTileTip(s, haste, 'support'), /装备词缀 of the Elder · 固定 Lv.20.*攻击速度 \+44%/);
+  assert.match(gemTileTip(s, haste, 'support'), /攻击速度 \+44%[\s\S]*装备词缀 of the Elder · 固定 Lv.20/);
   assert.match(renderSkillTiles(s, {ruleChip:() => '', icon:() => ''}), /迅捷辅助 Lv.20 · 生效.*流血辅助 Lv.20 · 生效/);
   act(s, 'support', 'haste');
   assert.equal(supportSource(s, 'haste').kind, 'affix');
@@ -184,33 +183,9 @@ test('五个手动辅助均连接时装备仍提供额外辅助，存档结算�
   assert.equal(getStats(reload(s)).dps, getStats(s).dps);
 });
 
-for (const [mode, base, mod, factor] of [
-  ['trap','Iron Gauntlets','TrapDamageUber3',95/80],
-  ['mine','Iron Hat','MineDamageUber3',45/40],
-]) {
-  test(`装备授予 ${mode} 符阵及真实等级，切换插槽后撤销解锁`, () => {
-    // Trap/Mine supports require a Trappable/Mineable skill; Cleave is
-    // neither, so host them on the witch's Fireball.
-    const s = character('witch');
-    equip(s, base, 'shaper', [mod]);
-    assert.equal(getStats(s).mechanicAccess.runes[mode], true);
-    assert.equal(s.runes.mode, mode, '装备来源自动选择有效符阵');
-    const info = runeGemInfo(s, mode, getStats(s));
-    assert.equal(info.level, 22);
-    assert.equal(info.multiplier, factor);
-    assert.equal(info.throwSpeed, mode === 'trap' ? .21 : 0);
-    act(s, 'support', `mechanic-rune-${mode}`);
-    assert.equal(supportManaCount(s), 1);
-    assert.equal(runeGemInfo(s, mode, getStats(s)).level, 22);
-    act(s, 'support', `mechanic-rune-${mode}`);
-    assert.equal(reload(s).runes.mode, mode);
-    act(s, 'socket', 'weapon');
-    act(s, 'skill', s.skillId);
-    assert.equal(getStats(s).mechanicAccess.runes[mode], false);
-    assert.equal(reload(s).runes.mode, 'off');
-    assert.equal(runeGemInfo(s, mode, getStats(s)), null);
-  });
-}
+// Equipment-granted trap/mine rune supports are user-deferred
+// (mechanic-rune-trap/mine unavailable), so their granted-rune cases
+// were removed rather than kept against a disabled mechanic.
 
 test('装备辅助在线和离线执行同一攻击、费用和宝石成长规则', () => {
   const s = character();
@@ -229,6 +204,9 @@ test('装备辅助在线和离线执行同一攻击、费用和宝石成长规�
   assert.equal(offline.mana, s.mana);
   assert.deepEqual(offline.gemInstances, s.gemInstances);
   assert.ok(gemInstance(s,'melee-physical').xp > 0);
-  assert.equal(Object.values(s.gemInstances).some(gem => gem.definitionId === 'haste'), false);
-  assert.equal(Object.values(s.gemInstances).some(gem => gem.definitionId === 'bleed-support'), false);
+  // Affix-granted supports resolve without a socketed gem instance.
+  // (Starter gems and gem drops may legitimately own haste/bleed
+  // instances in the bag, so existence alone proves nothing now.)
+  assert.equal(supportSource(s, 'haste').kind, 'affix');
+  assert.equal(supportSource(s, 'bleed-support').kind, 'affix');
 });

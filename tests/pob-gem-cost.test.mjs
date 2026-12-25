@@ -223,7 +223,8 @@ test('真实装备、内置与手动同名辅助只计一次，失配或属性�
 });
 
 test('独立自动机制、PoE 持续技能与经验辅助不改变主动技能费用',()=>{
-  for (const id of ['insight','pob-haste','mechanic-curse-frailty','mechanic-rune-trap','mechanic-rune-mine']) {
+  // mechanic-rune-trap/mine are user-deferred and no longer socketable.
+  for (const id of ['insight','pob-haste','mechanic-curse-frailty']) {
     const state = character('witch',[id]);
     const stats = getStats(state);
     const group = equippedGemGroups(state).find(candidate=>candidate.members.some(

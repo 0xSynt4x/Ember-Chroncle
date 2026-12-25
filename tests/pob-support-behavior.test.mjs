@@ -686,7 +686,6 @@ const examples = {
   }],
   SupportGreaterKineticInstability: [1, {'trigger.instabilityCrit': 1, 'increased.attack': 0.1}],
   SupportCooldownRecovery: [1, {'cooldownRecoveryPct': 0.35}],
-  SupportVoidstorm: [1, {'trigger.onRainImpact': 1, 'increased.area': 0.1}],
   SupportVoidShockwave: [1, {'trigger.shockwave': 1, 'increased.melee': 0.1}],
   SupportEldritchBlasphemy: [1, {
     'curse.madnessSeconds': 5,
@@ -775,7 +774,7 @@ const examples = {
 const current = POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope');
 
 test('every current support has a named numerical example and deferred supports have no runtime', () => {
-  assert.equal(current.length, 222);
+  assert.equal(current.length, 221);
   assert.deepEqual(Object.keys(examples).sort(), current.map(row => row.effectId).sort());
   for (const row of POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'deferred')) {
     assert.equal(pobSupportRuntimeEffect(row.id), null);

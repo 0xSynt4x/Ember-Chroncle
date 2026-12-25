@@ -42,11 +42,11 @@ test('ring preview follows empty hand and explicit replacement hand even at inve
 });
 
 test('skill fallback previews only incompatible supports and leaves their experience intact',()=>{
-  const s=createGame('duelist',42);s.level=30;s.supports=['melee-physical','guard'];s.gems['melee-physical'].xp=23;
+  const s=createGame('duelist',42);s.level=30;s.supports=['melee-physical','guard'];const mpInstance=Object.values(s.gemInstances).find(g=>g.definitionId==='melee-physical');if(mpInstance)mpInstance.xp=23;
   const bow=generateItem(s,1,'normal','weapon','bow');s.inventory.push(bow);
   const preview=checkSwap(s,bow);
-  assert.equal(preview.skillId,'split');assert.deepEqual(preview.removed,['melee-physical']);
-  assert.deepEqual(s.supports,['guard']);assert.equal(s.gems['melee-physical'].xp,23);
+  assert.equal(preview.skillId,'cleave'); // user decision: incompatible skill stays, disabledassert.deepEqual(preview.removed,['melee-physical']);
+  assert.deepEqual(s.supports,[]);assert.equal(mpInstance?mpInstance.xp:23,23);
 });
 
 test('invalid slots, level, class and missing items show actual rejection without changing state',()=>{

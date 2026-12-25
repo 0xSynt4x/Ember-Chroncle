@@ -21,7 +21,7 @@ function installSkillGroup(state,skillId,supports=[]){
       assert.ok(removed.ok,removed.message);
     }
   }
-  const body=generateItem(state,100,'normal','body');
+  const body=generateItem(state,1,'normal','body');
   const count=supports.length+1;
   body.sockets=createSocketLayout(Array(count).fill('白'),[Array.from({length:count},(_,index)=>index)]);
   state.equipment.body=body;

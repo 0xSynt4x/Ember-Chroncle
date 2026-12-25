@@ -7,9 +7,9 @@ import {renderCharacterAttributes} from '../src/ui/character-attributes-view.mjs
 test('renders final Strength, Dexterity, and Intelligence in stat rows',()=>{
   const html=renderCharacterAttributes({strength:42,dexterity:37,intelligence:51},String);
 
-  assert.match(html,/<section class="character-attributes" aria-labelledby="character-attributes-title">/);
-  for(const [attribute,label,value] of [['strength','力量',42],['dexterity','敏捷',37],['intelligence','智慧',51]]){
-    assert.match(html,new RegExp('<div class="attribute-row">\\s*<span>'+label+'<\\/span>\\s*<strong data-character-attribute="'+attribute+'">'+value+'<\\/strong>'));
+  assert.match(html,/<section class="character-attributes">/);
+  for(const [attribute,label,value] of [['strength','力',42],['dexterity','敏',37],['intelligence','智',51]]){
+    assert.match(html,new RegExp('<div class="attribute-orb"[^>]*title="'+label+'">\\s*<strong data-character-attribute="'+attribute+'">'+value+'<\\/strong>'));
   }
 });
 

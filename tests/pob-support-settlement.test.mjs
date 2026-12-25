@@ -300,7 +300,7 @@ const grantedCases = [
   ['Flamewood', 'totemHitTaken'], ['SacredWisps', 'hit', {attack: true}],
   ['Pyre', 'hit', {melee: true, ignited: true}], ['Bonespire', 'warcry'],
   ['Foulgrasp', 'brandRecall'], ['Hiveborn', 'offering'], ['Fissure', 'slamImpact'],
-  ['GreaterKineticInstability', 'hit', {attack: true, critical: true}], ['Voidstorm', 'rainImpact'],
+  ['GreaterKineticInstability', 'hit', {attack: true, critical: true}],
   ['Crystalfall', 'slamImpact'], ['KineticInstability', 'kill', {attack: true}],
   ['LivingLightning', 'hit', {lightningDamage: 1}], ['Windburst', 'hit', {attack: true}],
   ['Hextoad', 'tick'],

@@ -16,8 +16,8 @@ test('conditional mechanic state is derived from real linked sources',()=>{
   assert.deepEqual(getStats(c).mechanicAccess.curseOrder,['hunt']);
   const m=createGame('witch',613);grantMechanicGem(m,'mark','burn');
   assert.deepEqual(getStats(m).mechanicAccess.markOrder,['burn']);
-  const r=createGame('ranger',614);grantMechanicGem(r,'rune','trap');
-  assert.equal(r.runes.mode,'trap');
+  const r=createGame('ranger',614);
+  assert.equal(r.runes.mode,'off'); // trap/mine cut by user decision: no rune source
   const a=createGame('witch',615);grantMechanicGem(a,'ally','totem');
   assert.equal(a.allies.mode,'totem');
 });

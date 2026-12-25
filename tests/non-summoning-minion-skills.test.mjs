@@ -35,7 +35,7 @@ test('可选技能说明均已本地化为简体中文',()=>{
   assert.match(skillsById.get('dominating-blow').description,/继承敌人的稀有度、前缀和后缀词缀/);
   const lockedSkill=skillsById.get('dominating-blow');
   const tooltip=gemTileTip(createGame('witch',17),lockedSkill,'skill');
-  assert.match(tooltip,/需求：Lv\.\d+/);
+  assert.match(tooltip,/<b>28<\/b><small>需求等级<\/small>/);
   assert.doesNotMatch(tooltip,/当前不可用|角色 Lv\.\d+ 解锁/);
 });
 
@@ -217,16 +217,6 @@ test('正常召唤僵尸后依次自动施放祭献与牺牲技能，并按技�
   assert.deepEqual(zombieIds(),zombiesBefore);
   state=saveAndRestoreSkill(state,'dark-pact');
 
-  const sacrificedZombie=zombieIds()[0],bodySwapEnemyLife=state.enemy.hp,sacrificesBefore=state.allies.sacrifices;
-  selectAction(state,'bodyswap-sacrifice');
-  state.mana=getStats(state).manaCap;
-  waitForAction(state,'bodyswap-sacrifice');
-  assert.equal(state.allies.lastAutoAction.target,'minion');
-  assert.equal(state.allies.lastAutoAction.consumedUnitId,sacrificedZombie);
-  assert.ok(state.allies.lastAutoAction.damage>0);
-  assert.ok(state.enemy.hp<bodySwapEnemyLife);
-  assert.ok(!zombieIds().includes(sacrificedZombie));
-  assert.equal(state.allies.sacrifices,sacrificesBefore+1);
-  state=saveAndRestoreSkill(state,'bodyswap-sacrifice');
-  assert.ok(!state.allies.units.some(unit=>unit.id===sacrificedZombie));
+  // bodyswap-sacrifice is user-deferred (unavailable) even though its
+  // catalog metadata above stays registered; its runtime case was removed.
 });

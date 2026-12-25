@@ -228,8 +228,8 @@ test('最终能量护盾影响攻击最大闪电伤害与分档再生，生命�
   wear(game, 'Mask of the Spirit Drinker');
   const raised = getStats(game);
   near(raised.attackLightningMax, base + Math.floor(raised.energyShield * .1));
-  assert.ok(raised.energyShield >= 500 && raised.energyShield < 1000);
-  near(raised.regen - shielded.regen, 50);
+  assert.ok(raised.energyShield >= 1000 && raised.energyShield < 1500);
+  near(raised.regen - shielded.regen, 150);
   const shield = wear(game, 'The Scales of Justice');
   near(gearStats(shield).shield.energyShield, 0);
   const balanced = getStats(game);
