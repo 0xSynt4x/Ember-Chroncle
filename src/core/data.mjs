@@ -48,6 +48,7 @@ export const CURRENCIES = [
   {id:'whetstone',name:'磨刀石',description:'提高武器品质，最高 20%。',price:50,rate:.009,minLevel:1},
   {id:'armourer',name:'护甲片',description:'提高防具的基底护甲、闪避和能量护盾品质，最高 20%。',price:50,rate:.009,minLevel:1},
   {id:'chisel',name:'制图钉',description:'提高地图品质与物品数量，最高 20%。',price:120,rate:.003,minLevel:50},
+  {id:'jewel',name:'星盘珠宝',description:'掉落的珠宝通货，可用于珠宝相关制作。',price:null,rate:.002,minLevel:10,group:'特殊',targets:['jewel']},
   ...EXTRA_CURRENCIES,
 ].map(c=>({...c,group:c.group||(['exalt','divine','annul'].includes(c.id)?'特殊':c.id==='chisel'?'地图':['whetstone','armourer'].includes(c.id)?'品质':'基础'),targets:c.targets||(c.id==='chisel'?['map']:['blessed','whetstone','armourer'].includes(c.id)?['gear']:['gear','map'])}));
 
