@@ -54,6 +54,7 @@ import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES} from './items/flasks.mjs';
+import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
@@ -538,12 +539,23 @@ function dropReadout(){
 }
 
 function flaskBottle(flask,fill=1,active=false){
-  const base=flaskBase(flask.baseId);
+  const base=isTincture(flask)?tinctureBase(flask.baseId):flaskBase(flask.baseId);
   return `<span class="flask-bottle ${flask.rarity}${active?' active':''}" style="--flask-color:${base.color};--fill:${Math.max(0,Math.min(1,fill))*100}%">
     <span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
     ${flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
 }
 function flaskTip(flask,slot){
+  if(isTincture(flask)){
+    const base=tinctureBase(flask.baseId);
+    const state=slot?.tinctureActive?`生效中 · 魔力燃烧 ${Math.floor(slot.manaBurn||0)} 层`
+      :slot&&(slot.cooldownUntil||0)>state.elapsed?`冷却中 ${Math.ceil(slot.cooldownUntil-state.elapsed)} 秒`:'待激活';
+    return `<div class="flask-tip ${flask.rarity}">
+    <strong>${esc(flask.name)}</strong>
+    <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
+    <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
+    ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
+  </div>`;
+  }
   const base=flaskBase(flask.baseId);
   const effect=base.kind==='life'?'回复生命':base.kind==='mana'?'回复魔力':base.kind==='hybrid'?'回复生命与魔力 25%':
     Object.entries(base.stats||{}).map(([k,v])=>`${({armor:'护甲',evasionRating:'闪避值',block:'格挡',spellBlock:'法术格挡',suppression:'法术压制',physicalReduction:'物理减伤',fireResistance:'火焰抗性',coldResistance:'冰霜抗性',lightningResistance:'闪电抗性',chaosResistance:'混沌抗性',maxFireResistance:'火焰抗性上限',maxColdResistance:'冰霜抗性上限',maxLightningResistance:'闪电抗性上限',critChance:'暴击率',attackSpeed:'攻击速度',castSpeed:'施法速度',itemQuantity:'物品数量',itemRarity:'物品稀有度',damagePct:'伤害',regen:'每秒生命回复',chillAvoidance:'避免冰缓',freezeAvoidance:'避免冰冻',onslaughtActive:'猛攻'})[k]||k} ${v<1?'+'+Math.round(v*100)+'%':'+'+v}`).join(' · ');
@@ -559,18 +571,18 @@ function flaskBar(){
   const slots=state.flasks||[];const bag=state.flaskBag||[];
   const slotHtml=slots.map((slot,i)=>{
     if(!slot.flask)return `<div class="flask-slot empty"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
-    const max=flaskChargesMax(slot.flask),active=slot.activeUntil>state.elapsed;
+    const tincture=isTincture(slot.flask);const max=tincture?1:flaskChargesMax(slot.flask),active=tincture?Boolean(slot.tinctureActive):slot.activeUntil>state.elapsed;
     return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}">
       <button type="button" class="flask-main" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
-        ${flaskBottle(slot.flask,slot.charges/max,active)}
-        <span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>
+        ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
+        ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
       </button>
       <span class="flask-tools">
-        <button type="button" data-action="flask-mode" data-id="${i}" title="${slot.mode==='full'?'充满自动饮用':'效果结束自动饮用'}" aria-label="切换自动饮用模式">${icon(slot.mode==='full'?'bolt':'clock')}</button>
+        <button type="button" data-action="flask-mode" data-id="${i}" title="${tincture?'切换魔力燃烧关闭层数':slot.mode==='full'?'充满自动饮用':'效果结束自动饮用'}" aria-label="切换自动饮用模式">${icon(slot.mode==='full'?'bolt':'clock')}</button>
         <button type="button" data-action="flask-unequip" data-id="${i}" title="卸下" aria-label="卸下药剂">${icon('close')}</button>
       </span></div>`;
   }).join('');
-  const bagHtml=bag.length?bag.map(f=>`<button type="button" class="flask-bag-item ${f.rarity}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(flaskBase(f.baseId).name)}</span></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
+  const bagHtml=bag.length?bag.map(f=>`<button type="button" class="flask-bag-item ${f.rarity}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
   return `<section class="flask-panel"><div class="flask-slots">${slotHtml}</div><div class="flask-bag">${bagHtml}</div></section>`;
 }
 function showFlask(id){
@@ -584,7 +596,7 @@ function showFlask(id){
       ||(cid==='bauble'&&flask.quality>=20);
     return `<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?'disabled':''} title="${esc(c.description)}">${esc(c.name)} <small>×${count}</small></button>`;
   }).join('');
-  openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,slot?slot.charges/flaskChargesMax(flask):1,slot&&slot.activeUntil>state.elapsed)}${flaskTip(flask,slot)}</div>
+  openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
     `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }

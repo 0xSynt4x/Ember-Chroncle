@@ -82,7 +82,7 @@ export function flaskEffectScale(flask,stats={}){
 export function activeFlaskStats(s){
   const out={};
   for(const slot of s.flasks||[]){
-    if(!slot?.flask||slot.activeUntil<=s.elapsed)continue;
+    if(!slot?.flask||slot.flask.kind==='tincture'||slot.activeUntil<=s.elapsed)continue;
     const base=flaskBase(slot.flask.baseId);
     const scale=flaskEffectScale(slot.flask);
     for(const [k,v] of Object.entries(base.stats||{}))out[k]=(out[k]||0)+v*scale;

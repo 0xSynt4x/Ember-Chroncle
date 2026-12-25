@@ -53,6 +53,8 @@ import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createC
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
+import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
+import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {createGround,applyGroundStats,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
@@ -775,7 +777,7 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
           recordDamage(enemy, kind, amount, sourceUnitId, {kind:'totem', id:deployment.id})
       : recordDamage;
     for (let index = 0; index < deployment.count; index++) {
-      withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, true));
+      withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, deployment.kind === 'mirage' ? 'mirage' : true));
       if (s.enemy?.hp <= 0) return true;
     }
   }
@@ -975,6 +977,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(s.masteries)for(const branch of Object.keys(s.masteries))mergeStats(result,choice(s,branch)?.[2]||{});
   if(s.jewels)mergeStats(result,jewelStats(s));
   mergeStats(result,activeFlaskStats(s));
+  mergeStats(result,activeTinctureStats(s,skill));
   if(s.clusters)for(const stats of clusterEffects(s))mergeStats(result,stats);
   if(isAttack&&weapon?.weaponType==='bow'){
     result.attackPct+=result.bowPct||0;
@@ -1559,7 +1562,7 @@ function killEnemy(s,stats,context){
   const markedGain=hasActiveMark(s,e)?stats.markedFlaskChargeGainPct:0;
   const flaskGain=(e.isBoss?4:1)*(1+stats.flaskChargeGainPct+markedGain);
   s.flaskCharges=Math.min(30,round(s.flaskCharges+flaskGain));
-  for(const slot of s.flasks||[])if(slot.flask){
+  for(const slot of s.flasks||[])if(slot.flask&&!isTincture(slot.flask)){
     const gainPct=slot.flask.affixes.filter(a=>a.stat==='chargeGainPct').reduce((n,a)=>n+a.value,0);
     slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+(e.isBoss?4:1)*(1+gainPct)*(1+(stats.flaskChargeGainPct||0)));
   }
@@ -1626,6 +1629,11 @@ function killEnemy(s,stats,context){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入药剂仓库。`);
+  }
+  if(random(s)<(e.isBoss?.2:.02)){
+    const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
+    s.flaskBag??=[];s.flaskBag.push(tincture);
+    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入药剂仓库。`);
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity,inMap:!!active})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
@@ -1890,6 +1898,11 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (totemInfo && deploymentPulse === true) {
     support = {...support, hitMore:(support.hitMore || 1) * totemInfo.damageMultiplier};
   }
+  if (deploymentPulse === 'mirage') {
+    const member = groupSupportMember(gemCalculationContexts.get(s)?.group ?? {supports:[]}, [MIRAGE_ARCHER_ID]);
+    if (member) support = {...support,
+      hitMore:(support.hitMore || 1) * mirageDamageMultiplier(member.instance.level)};
+  }
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
@@ -1998,7 +2011,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
       if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
     }
-    if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
+    if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
     if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
     return true;
   }
@@ -2044,7 +2057,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
     if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
   }
-  if (isAttack && !deploymentPulse) spellslingerCast(s, recordDamage);
+  if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
   if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
   return true;
 }
@@ -2650,6 +2663,90 @@ function placeSupportTotem(s, context, stats) {
   });
   return true;
 }
+
+// Mirage Archer support: summon on bow attack hit, original limit 1
+// (+2 Occupying Force), duration 4s scaled by duration mods, attacks at
+// -60% final attack speed with the level-row damage multiplier.
+function summonMirageArcher(s, stats) {
+  const context = gemCalculationContexts.get(s);
+  if (!context || !s.enemy || s.deployments.targetAt === null) return;
+  if (s.equipment.weapon?.weaponType !== 'bow') return;
+  const member = groupSupportMember(context.group, [MIRAGE_ARCHER_ID]);
+  if (!member) return;
+  const mine = s.deployments.instances.filter(d =>
+    d.kind === 'mirage' && d.sourceId === context.instance.id && d.status === 'active');
+  const limit = mirageLimit(stats);
+  let excess = mine.reduce((sum, d) => sum + d.count, 0) + 1 - limit;
+  for (const old of mine) {
+    if (excess <= 0) break;
+    const cut = Math.min(old.count, excess);
+    old.count -= cut; excess -= cut;
+  }
+  s.deployments.instances = s.deployments.instances.filter(d => d.count > 0);
+  addDeployment(s.deployments, {
+    kind:'mirage', sourceId:context.instance.id, count:1,
+    duration:mirageDuration(stats),
+    interval:Math.max(.25, stats.interval * MIRAGE_INTERVAL_SCALE),
+    cooldown:0, hp:null, maxHp:null,
+  });
+}
+// Tinctures occupy flask slots (slot.flask with kind 'tincture'). Slot
+// runtime fields: tinctureActive, manaBurn (stacks), cooldownUntil,
+// lingerUntil. Auto strategy: activate off cooldown while fighting,
+// deactivate at the stack threshold (slot.tinctureThreshold, default 12)
+// or when Mana runs out, then cooldown.
+function activeTinctureStats(s, skill) {
+  const out = {};
+  const melee = skill?.tags?.includes('近战');
+  for (const slot of s.flasks || []) {
+    if (!isTincture(slot.flask)) continue;
+    const active = slot.tinctureActive || (slot.lingerUntil || 0) > s.elapsed;
+    if (!active) continue;
+    // Original: tincture mods apply to melee weapons; Seasoned Hunter
+    // extends them to ranged weapons.
+    const ranged = s.equipment.weapon?.weaponType === 'bow' ||
+      s.equipment.weapon?.weaponType === 'wand';
+    if (!melee && !(ranged && slot.tinctureRanged)) continue;
+    for (const [k, v] of Object.entries(tinctureWeaponStats(slot.flask)))
+      out[k] = (out[k] || 0) + v;
+  }
+  return out;
+}
+function tickTinctures(s, stats, dt) {
+  let changed = false;
+  const limit = 1 + Math.max(0, Math.trunc(stats.tinctureLimit || 0));
+  let activeCount = (s.flasks || []).filter(x => isTincture(x.flask) && x.tinctureActive).length;
+  for (const slot of s.flasks || []) {
+    if (!isTincture(slot.flask)) continue;
+    slot.manaBurn ??= 0;
+    if (slot.tinctureActive) {
+      slot.manaBurn += tinctureBurnRate(slot.flask, stats) * dt;
+      // Each Mana Burn stack drains 1% of maximum Mana per second.
+      s.mana = Math.max(0, (s.mana || 0) - stats.maxMana * .01 * slot.manaBurn * dt);
+      const threshold = slot.tinctureThreshold ?? 12;
+      if (s.mana <= 0 || slot.manaBurn >= threshold) {
+        slot.tinctureActive = false;
+        activeCount--;
+        slot.cooldownUntil = s.elapsed + tinctureCooldown(slot.flask);
+        if (stats.tinctureLingerPerBurn)
+          slot.lingerUntil = s.elapsed + Math.min(stats.tinctureLingerMax || 6,
+            stats.tinctureLingerPerBurn * slot.manaBurn);
+        slot.manaBurn = 0;
+        changed = true;
+      }
+    } else if (s.enemy && s.enemy.hp > 0 && activeCount < limit &&
+        (slot.cooldownUntil || 0) <= s.elapsed && (s.mana || 0) > 0) {
+      slot.tinctureActive = true;
+      slot.tinctureRanged = Boolean(stats.tinctureRanged);
+      slot.manaBurn = 0;
+      slot.lingerUntil = 0;
+      activeCount++;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function fireTrigger(s, event, recordDamage) {
   if (!s.enemy) return;
   s.triggerReadyAt ??= {};
@@ -2883,7 +2980,7 @@ export function advanceGame(s,seconds){
     s.ghostCooldown=Math.max(0,s.ghostCooldown-dt);
     if(s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
     for(const slot of s.flasks||[]){
-      if(!slot.flask)continue;
+      if(!slot.flask||isTincture(slot.flask))continue;
       if(stats.flaskChargesPerSecond)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+stats.flaskChargesPerSecond*dt);
       const base=flaskBase(slot.flask.baseId);
       const active=slot.activeUntil>s.elapsed;
@@ -2896,6 +2993,7 @@ export function advanceGame(s,seconds){
         stats=getStats(s);
       }
     }
+    if(tickTinctures(s,stats,dt))stats=getStats(s);
     if(s.flaskHealing>0)meter.active+=Math.min(dt,s.flaskHealing);
     if(s.flaskHealing>0){
       s.playerHp=Math.min(stats.maxHp,s.playerHp+s.flaskHealingRate*stats.lifeRecoveryMod*Math.min(dt,s.flaskHealing));
@@ -3551,27 +3649,33 @@ export function perform(s,type,p={}){
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
       if(slot.flask)s.flaskBag.push(slot.flask);
-      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=flaskChargesMax(slot.flask);slot.activeUntil=0;
+      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;
       return outcome(true,`已装配${slot.flask.name}。`);
     }
     case 'flask-unequip':{
       const slot=s.flasks?.[p.slot];if(!slot?.flask)return outcome(false,'该位置没有药剂。');
-      s.flaskBag??=[];s.flaskBag.push(slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;
+      s.flaskBag??=[];s.flaskBag.push(slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;
       return outcome(true,'药剂已卸下。');
     }
     case 'flask-craft':{
       const flask=(s.flaskBag||[]).find(f=>f.id===p.id)||(s.flasks||[]).find(x=>x.flask?.id===p.id)?.flask;
       if(!flask)return outcome(false,'找不到这瓶药剂。');
       if(!(s.currency[p.currency]>0))return outcome(false,'通货不足。');
-      const error=craftFlask(flask,p.currency,()=>random(s));
+      const error=isTincture(flask)?craftTincture(flask,p.currency,()=>random(s)):craftFlask(flask,p.currency,()=>random(s));
       if(error)return outcome(false,error);
       s.currency[p.currency]--;
       const slot=(s.flasks||[]).find(x=>x.flask?.id===p.id);
-      if(slot)slot.charges=Math.min(slot.charges,flaskChargesMax(flask));
+      if(slot&&!isTincture(flask))slot.charges=Math.min(slot.charges,flaskChargesMax(flask));
       return outcome(true,`${flask.name}。`);
     }
     case 'flask-mode':{
       const slot=s.flasks?.[p.slot];if(!slot)return outcome(false,'无效药剂位。');
+      if(isTincture(slot.flask)){
+        const steps=[6,12,20,999];
+        const next=steps[(steps.indexOf(slot.tinctureThreshold??12)+1)%steps.length];
+        slot.tinctureThreshold=next;
+        return outcome(true,next>=999?'酊剂：魔力耗尽才关闭。':`酊剂：魔力燃烧达到 ${next} 层自动关闭。`);
+      }
       slot.mode=slot.mode==='full'?'end':'full';
       return outcome(true,slot.mode==='full'?'充满自动饮用。':'效果结束自动饮用。');
     }

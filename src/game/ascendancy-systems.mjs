@@ -94,10 +94,10 @@ export function ascSystemStats(s, flags) {
   if (flags.hallowingFlame && a.hallowBuffUntil > now)
     out.extraPhysFire = (out.extraPhysFire || 0) +
       .25 * a.hallow * (1 + (flags.hallowMagnitudePct || 0));
-  // Mirage Archers and Tinctures: the ascendancy nodes only modify a
-  // support gem / equipped tincture (limit, duration, linger, mana burn).
-  // Neither item system is wired to these flags, so no generic damage
-  // stand-in is granted: NOT-EFFECTIVE.
+  // Mirage Archers and Tinctures are real systems now (skills/
+  // mirage-archer.mjs, items/tinctures.mjs); the ascendancy flags
+  // (mirageLimit/mirageDurationPct, tinctureLimit/tinctureRanged/
+  // tinctureLinger*/tinctureManaBurnLess) are consumed there.
   // Master Distiller bonuses for the skill use that consumed the charges.
   // The engine calls ascOnSkillUse after the hit, so the bonus applies to
   // the following skill use and is cleared there (see ascOnSkillUse).
@@ -144,10 +144,8 @@ export function tickAscSystems(s, stats, dt, random) {
       }
     }
   }
-  // Banner/Valour: maximum Valour is 50 (CalcSetup.lua) and placed
-  // banners last 10 seconds (act_str.lua), but PoB data has no Valour
-  // gain rate and the ascendancy does not grant a banner skill, so no
-  // Valour is generated and no banner is auto-placed: NOT-EFFECTIVE.
+  // Banners discarded 2026-12-26 (user decision): no Valour is
+  // generated and no banner is placed.
   if (stats.banner) a.valour = Math.min(50, a.valour);
   // Sentinel of Radiance is a permanent summon (infinite duration). It is
   // summoned once at full life; if it dies there is no recast hook, so it

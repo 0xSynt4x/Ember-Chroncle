@@ -10,7 +10,7 @@ const INSTANCE_KEYS = [
   'startedAt', 'expiresAt', 'status', 'detonatedAt', 'cooldownUntil', 'hp', 'maxHp',
 ];
 
-export const DEPLOYMENT_KINDS = Object.freeze(['trap', 'mine', 'totem', 'brand', 'summon']);
+export const DEPLOYMENT_KINDS = Object.freeze(['trap', 'mine', 'totem', 'brand', 'summon', 'mirage']);
 export const DEPLOYMENT_DETONATION_STATES = Object.freeze(['none', 'armed', 'detonated']);
 
 const kindSet = new Set(DEPLOYMENT_KINDS);

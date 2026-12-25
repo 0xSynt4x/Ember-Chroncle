@@ -275,8 +275,8 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 480 && phaseCounts.deferred === 256
-      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 82 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 479 && phaseCounts.deferred === 256
+      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 86 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -286,7 +286,7 @@ assert.equal(rows.length, 822, 'Expected all 822 PoB source rows');
 assert.equal(matrix.validation.uniqueProjectIds, true, 'Project IDs must be unique across source rows');
 assert.equal(matrix.validation.allRowsHavePhaseStatus, true, 'Every source row needs a phase status');
 assert.equal(matrix.validation.allRowsHaveSourceIdentity, true, 'Every source row needs a PoB identity and source path');
-assert.deepEqual(matrix.validation.userDeferredEffects, ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
+assert.deepEqual(matrix.validation.userDeferredEffects, ['Temporal Rift']);
 assert.equal(matrix.validation.mixedActiveSupportRows, 19, 'Mixed active/support effects must remain single source rows');
 
 const generated = JSON.stringify(matrix, null, 2) + '\n';

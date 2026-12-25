@@ -37,9 +37,7 @@ export const DEFERRED_EFFECTS = new Map([
 ]);
 
 export const USER_DEFERRED_EFFECTS = new Map([
-  ['WarBanner', 'user-requested-deferment'],
-  ['DreadBanner', 'user-requested-deferment'],
-  ['DefianceBanner', 'user-requested-deferment'],
+  // Banners discarded 2026-12-26 (user decision: do not build banners).
   ['TemporalRift', 'user-requested-deferment'],
 ]);
 
@@ -132,6 +130,8 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   if (tags.includes('pact')) return result('deferred', 'deferred', 'pact-deferred');
   // Portal discarded 2026-12-26 (user decision: useless here).
   if (effectId === 'Portal') return result('deferred', 'discarded', 'portal-discarded');
+  if (['WarBanner','DreadBanner','DefianceBanner','SupportBloodsoakedBanner'].includes(effectId))
+    return result('deferred', 'discarded', 'banner-discarded');
   if (effectId === 'HolyStrike') return result('deferred', 'discarded', 'user-discarded');
   const supportArchetype = DEFERRED_SUPPORT_ARCHETYPES.get(name);
   if (supportArchetype) return result('in-scope', 'deferred', supportArchetype);
