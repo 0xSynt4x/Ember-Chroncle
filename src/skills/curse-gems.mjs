@@ -3,7 +3,7 @@
 // stats; nothing here invents numbers. Hex limit is 1 (+additionalCurse from
 // ascendancy/items), mark limit is 1. Hex effect is halved against bosses
 // (existing project rule, marks unaffected).
-import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
 import {resolveGemLevel} from './gem-levels.mjs';
 
@@ -38,15 +38,32 @@ export function equippedCurseGems(s, stats) {
   const out = [];
   for (const group of equippedGemGroups(s)) {
     const supportIds = group.supports.map(m => m.definition?.id);
+    const baneMember = group.active.find(m => m.definition?.id === 'pob-bane' && m.instance);
+    const doomMember = group.supports.find(m => m.definition?.id === 'pob-support-impending-doom' && m.instance);
     for (const member of group.active) {
       const id = member.definition?.id;
       if (!isCurseGem(id) || !member.instance) continue;
+      const kind = CURSE_GEMS[id].kind;
+      // Bane applies linked hexes itself (marks are not hexes and stay
+      // self-cast). Blasphemy/hextouch links take precedence as before.
       const mode = supportIds.some(x => x?.includes('blasphemy')) ? 'blasphemy'
         : supportIds.some(x => x === 'pob-support-hextouch' || x === 'pob-support-awakened-hextouch') ? 'hextouch'
         : supportIds.includes('pob-support-mark-on-hit') ? 'mark-on-hit'
+        : baneMember && kind === 'hex' ? 'bane'
         : 'self-cast';
       const level = resolveGemLevel(id, member.instance.level, stats, true).level;
-      out.push({id, kind:CURSE_GEMS[id].kind, mode, level,
+      const bane = mode === 'bane' ? {
+        level: resolveGemLevel('pob-bane', baneMember.instance.level, stats, true).level,
+        quality: baneMember.instance.quality + (baneMember.qualityBonus || 0),
+        instanceId: baneMember.instance.id,
+      } : null;
+      // Impending Doom supports hexes that are neither triggered nor auras:
+      // self-cast and Bane-applied hexes qualify, hextouch/blasphemy do not.
+      const doom = doomMember && kind === 'hex' && (mode === 'self-cast' || mode === 'bane') ? {
+        level: resolveGemLevel('pob-support-impending-doom', doomMember.instance.level, stats, true).level,
+        quality: doomMember.instance.quality + (doomMember.qualityBonus || 0),
+      } : null;
+      out.push({id, kind, mode, level, bane, doom,
         quality:member.instance.quality + (member.qualityBonus || 0),
         instanceId:member.instance.id});
     }
@@ -61,6 +78,13 @@ export function curseLimits(stats) {
 function effectScale(gem, stats, enemy) {
   let scale = 1 + (stats?.curseEffectPct || 0);
   if (gem.mode === 'blasphemy') scale *= 0.75; // -25% final (constantStats)
+  if (gem.mode === 'bane') {
+    // Bane: linked curse effect -25% final, +1% per Bane quality point.
+    const c = constants('pob-bane');
+    scale *= 1 + (c['display_linked_curse_effect_+%_final'] || 0) / 100;
+    scale *= 1 + ((qualityStats('pob-bane')['display_linked_curse_effect_+%'] || 0)
+      * (gem.bane?.quality || 0)) / 100;
+  }
   if (gem.mode === 'mark-on-hit') scale *= 0.7; // -30% curse effect (level row)
   if (stats?.hexMaster && gem.kind === 'hex') scale *= 0.8;
   if (enemy?.isBoss && gem.kind === 'hex') scale *= 0.5;
@@ -70,7 +94,16 @@ function effectScale(gem, stats, enemy) {
   return scale;
 }
 
-function durationOf(gem, stats) {
+function durationOf(gem, stats, baneCurseCount = 0) {
+  if (gem.mode === 'bane') {
+    // Curses applied by Bane last for Bane's duration: base 2s, +100% per
+    // curse applied (constantStats), scaled by skill duration modifiers.
+    const c = constants('pob-bane');
+    return (c.base_skill_effect_duration / 1000)
+      * (1 + (c['dark_ritual_skill_effect_duration_+%_per_curse_applied'] || 0)
+        * baneCurseCount / 100)
+      * (1 + (stats?.skillDurationPct || 0));
+  }
   const base = rowValues(gem.id, gem.level).base_skill_effect_duration
     ?? constants(gem.id).base_skill_effect_duration;
   // Marks carry no duration row in PoB data; they persist on the enemy
@@ -80,47 +113,96 @@ function durationOf(gem, stats) {
   return (base / 1000) * (1 + (stats?.curseDurationPct || 0) + q * gem.quality / 100);
 }
 
+// Hexes Bane will apply from its socket group, respecting the hex limit
+// and Bane's linked-curse level requirement cap. Used for Bane's
+// damage/duration per curse applied.
+export function baneLinkedHexes(s, stats) {
+  const gems = equippedCurseGems(s, stats).filter(g => g.mode === 'bane');
+  const limits = curseLimits(stats);
+  const out = [];
+  for (const gem of gems) {
+    if (out.length >= limits.hex) break;
+    const cap = rowValues('pob-bane', gem.bane.level)
+      .display_dark_ritual_curse_max_skill_level_requirement;
+    const req = GEM_LEVEL_DATA[gem.id]?.requirements?.[gem.level - 1] ?? 0;
+    if (cap !== undefined && req > cap) continue;
+    out.push(gem);
+  }
+  return out;
+}
+
 // Apply/refresh socketed curses on the current enemy. trigger: 'tick' casts
 // self-cast + blasphemy curses (paying mana for self-cast), 'hit' applies
-// hextouch / mark-on-hit curses. Returns ids applied.
+// hextouch / mark-on-hit curses, 'bane' applies Bane-linked hexes when Bane
+// is cast. Curses ending (expiry, unsocket, over limit) with Impending Doom
+// linked queue a Doom Blast on s.doomBlastQueue for the engine to resolve.
+// Returns ids applied.
 export function applyCurseGems(s, stats, trigger = 'tick') {
   const e = s.enemy;
   if (!e || e.hp <= 0) return [];
   const gems = equippedCurseGems(s, stats);
-  if (!gems.length) return [];
   e.curseGems ??= {};
   const limits = curseLimits(stats);
+  const baneCount = baneLinkedHexes(s, stats).length;
   const applied = [];
   const counts = {hex:0, mark:0};
+  const selected = new Set();
   for (const gem of gems) {
+    if (counts[gem.kind] >= limits[gem.kind]) continue;
+    if (gem.mode === 'bane' && !baneLinkedHexes(s, stats).some(g => g.id === gem.id)) continue;
+    counts[gem.kind]++;
+    selected.add(gem.id);
     const want = trigger === 'hit'
       ? (gem.mode === 'hextouch' || gem.mode === 'mark-on-hit')
+      : trigger === 'bane' ? gem.mode === 'bane'
       : (gem.mode === 'self-cast' || gem.mode === 'blasphemy');
+    if (!want) continue;
     const existing = e.curseGems[gem.id];
     const active = existing && existing.until > s.elapsed;
-    if (counts[gem.kind] >= limits[gem.kind]) {
-      if (active && !want) { /* keep counting the occupying curse */ counts[gem.kind]++; }
-      continue;
-    }
-    if (!want && !active) continue;
-    counts[gem.kind]++;
-    if (!want) continue;
-    if (active && existing.level === gem.level) continue;
+    if (active && existing.level === gem.level && gem.mode !== 'bane') continue;
     if (gem.mode === 'self-cast') {
       const cost = GEM_LEVEL_DATA[gem.id]?.manaCosts?.[gem.level - 1] ?? 0;
       if ((s.mana ?? 0) < cost) continue;
       s.mana -= cost;
     }
-    e.curseGems[gem.id] = {until: s.elapsed + durationOf(gem, stats),
-      level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e)};
+    e.curseGems[gem.id] = {until: s.elapsed + durationOf(gem, stats, baneCount),
+      level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
+      ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
   }
-  // Drop curses whose gem was unsocketed or that exceed the limit.
-  const keep = new Set(gems.map(g => g.id));
+  // Drop curses whose gem was unsocketed, that expired, or exceed the
+  // limit; Impending Doom explodes when its hex ends.
   for (const id of Object.keys(e.curseGems)) {
-    if (!keep.has(id) || e.curseGems[id].until <= s.elapsed) delete e.curseGems[id];
+    const entry = e.curseGems[id];
+    if (selected.has(id) && entry.until > s.elapsed) continue;
+    if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
+    delete e.curseGems[id];
   }
   return applied;
+}
+
+// Doom Blast (Impending Doom's triggered spell, PoB sup_int.lua): base
+// chaos damage 0.8-1.2 scaled by the same damage-effectiveness formula as
+// other spell gems, 5% base crit, 0.15s cooldown with 3 stored uses.
+// Returns average base damage before increased/more modifiers.
+const DOOM_BLAST = {min:0.8, max:1.2, baseEffectiveness:1.7200000286102,
+  incrementalEffectiveness:0.055599998682737, critChance:0.05, cooldown:0.15, storedUses:3};
+export function doomBlastBase(level) {
+  const lv = Math.min(40, Math.max(1, level));
+  // Same effectiveness formula as pob-gem-runtime-profile, keyed by the
+  // gem's level requirement (actor level), not the gem level itself.
+  const actorLevel = GEM_LEVEL_DATA['pob-support-impending-doom']
+    ?.requirements?.[lv - 1] ?? lv;
+  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
+    * DOOM_BLAST.baseEffectiveness
+    * (1 + DOOM_BLAST.incrementalEffectiveness) ** (actorLevel - 1);
+  return {
+    min: Math.floor(effectiveness * DOOM_BLAST.min + 0.5),
+    max: Math.floor(effectiveness * DOOM_BLAST.max + 0.5),
+    critChance: DOOM_BLAST.critChance,
+    cooldown: DOOM_BLAST.cooldown,
+    storedUses: DOOM_BLAST.storedUses,
+  };
 }
 
 export function activeCurse(s, e, id) {
