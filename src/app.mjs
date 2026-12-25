@@ -53,7 +53,8 @@ import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
-import {flaskBase,flaskChargesMax,flaskAffixLabel} from './items/flasks.mjs';
+import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES} from './items/flasks.mjs';
+import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
@@ -238,15 +239,20 @@ const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图、区域与异界天赋。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、比较并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
 
-const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-currency-tooltip]',extraContent:el=>{
+const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-currency-tooltip],[data-flask-tip]',extraContent:el=>{
   if(el.matches('[data-currency-tooltip]')){
     const currency=CURRENCIES.find(c=>c.id===el.dataset.currencyTooltip),isMap=el.dataset.map==='true';
     const item=isMap?state.maps.find(m=>m.id===el.dataset.id):findItem(el.dataset.id);
     return currency?currencyDescription(currency,item,isMap):'';
   }
+  if(el.dataset.flaskTip){
+    const slot=(state.flasks||[]).find(x=>x.flask?.id===el.dataset.flaskTip);
+    const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===el.dataset.flaskTip);
+    return flask?flaskTip(flask,slot):'';
+  }
   const id=el.dataset.gemTile,g=[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(x=>x.id===id);
   return g?gemTileTip(state,g,SKILLS.includes(g)?'skill':'support',icon,getStats(state)):'';
-},extraClass:el=>el.matches('[data-currency-tooltip]')?'currency-tooltip':'gem-tooltip',onHide:el=>{
+},extraClass:el=>el.matches('[data-currency-tooltip]')?'currency-tooltip':el.dataset.flaskTip?'flask-tooltip':'gem-tooltip',onHide:el=>{
   if(!el.matches('[data-currency-tooltip]'))return;
   el.closest('.currency-entry')?.classList.remove('is-open');
   el.setAttribute('aria-expanded','false');
@@ -532,21 +538,67 @@ function dropReadout(){
   return `普通怪 ${(100*rate).toFixed(2)}% · 首领 ${equipmentDropChance(true)*100}%${first?` · 首件最迟还需 ${20-state.kills} 杀`:''}`;
 }
 
+function flaskBottle(flask,fill=1,active=false){
+  const base=isTincture(flask)?tinctureBase(flask.baseId):flaskBase(flask.baseId);
+  return `<span class="flask-bottle ${flask.rarity}${active?' active':''}" style="--flask-color:${base.color};--fill:${Math.max(0,Math.min(1,fill))*100}%">
+    <span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
+    ${flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
+}
+function flaskTip(flask,slot){
+  if(isTincture(flask)){
+    const base=tinctureBase(flask.baseId);
+    const state=slot?.tinctureActive?`生效中 · 魔力燃烧 ${Math.floor(slot.manaBurn||0)} 层`
+      :slot&&(slot.cooldownUntil||0)>state.elapsed?`冷却中 ${Math.ceil(slot.cooldownUntil-state.elapsed)} 秒`:'待激活';
+    return `<div class="flask-tip ${flask.rarity}">
+    <strong>${esc(flask.name)}</strong>
+    <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
+    <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
+    ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
+  </div>`;
+  }
+  const base=flaskBase(flask.baseId);
+  const effect=base.kind==='life'?'回复生命':base.kind==='mana'?'回复魔力':base.kind==='hybrid'?'回复生命与魔力 25%':
+    Object.entries(base.stats||{}).map(([k,v])=>`${({armor:'护甲',evasionRating:'闪避值',block:'格挡',spellBlock:'法术格挡',suppression:'法术压制',physicalReduction:'物理减伤',fireResistance:'火焰抗性',coldResistance:'冰霜抗性',lightningResistance:'闪电抗性',chaosResistance:'混沌抗性',maxFireResistance:'火焰抗性上限',maxColdResistance:'冰霜抗性上限',maxLightningResistance:'闪电抗性上限',critChance:'暴击率',attackSpeed:'攻击速度',castSpeed:'施法速度',itemQuantity:'物品数量',itemRarity:'物品稀有度',damagePct:'伤害',regen:'每秒生命回复',chillAvoidance:'避免冰缓',freezeAvoidance:'避免冰冻',onslaughtActive:'猛攻'})[k]||k} ${v<1?'+'+Math.round(v*100)+'%':'+'+v}`).join(' · ');
+  const charges=slot?`${Math.floor(slot.charges)} / ${flaskChargesMax(flask)}`:`上限 ${flaskChargesMax(flask)}`;
+  return `<div class="flask-tip ${flask.rarity}">
+    <strong>${esc(flask.name)}</strong>
+    <div class="flask-tip-effect">${esc(effect)}</div>
+    <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}</div>
+    ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
+  </div>`;
+}
 function flaskBar(){
   const slots=state.flasks||[];const bag=state.flaskBag||[];
   const slotHtml=slots.map((slot,i)=>{
-    if(!slot.flask)return `<div class="flask-slot empty">空</div>`;
-    const base=flaskBase(slot.flask.baseId);
-    const active=slot.activeUntil>state.elapsed;
-    return `<div class="flask-slot${active?' active':''}" title="${esc(slot.flask.name)} ${slot.flask.affixes.map(flaskAffixLabel).join(' ')}">
-      <span class="flask-dot" style="background:${base.color}"></span>
-      <span>${esc(slot.flask.name)}</span>
-      <small>${Math.floor(slot.charges)}/${flaskChargesMax(slot.flask)}${active?' · 生效中':''}</small>
-      <button data-action="flask-mode" data-id="${i}">${slot.mode==='full'?'充满自动':'结束自动'}</button>
-      <button data-action="flask-unequip" data-id="${i}">卸下</button></div>`;
+    if(!slot.flask)return `<div class="flask-slot empty"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
+    const tincture=isTincture(slot.flask);const max=tincture?1:flaskChargesMax(slot.flask),active=tincture?Boolean(slot.tinctureActive):slot.activeUntil>state.elapsed;
+    return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}">
+      <button type="button" class="flask-main" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
+        ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
+        ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
+      </button>
+      <span class="flask-tools">
+        <button type="button" data-action="flask-mode" data-id="${i}" title="${tincture?'切换魔力燃烧关闭层数':slot.mode==='full'?'充满自动饮用':'效果结束自动饮用'}" aria-label="切换自动饮用模式">${icon(slot.mode==='full'?'bolt':'clock')}</button>
+        <button type="button" data-action="flask-unequip" data-id="${i}" title="卸下" aria-label="卸下药剂">${icon('close')}</button>
+      </span></div>`;
   }).join('');
-  const bagHtml=bag.length?bag.map(f=>`<button class="flask-bag-item" data-action="flask-equip" data-id="${esc(f.id)}" title="${esc(f.affixes.map(flaskAffixLabel).join(' '))}"><span class="flask-dot" style="background:${flaskBase(f.baseId).color}"></span>${esc(f.name)} <small>Lv.${f.level}</small></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
+  const bagHtml=bag.length?bag.map(f=>`<button type="button" class="flask-bag-item ${f.rarity}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
   return `<section class="flask-panel"><div class="flask-slots">${slotHtml}</div><div class="flask-bag">${bagHtml}</div></section>`;
+}
+function showFlask(id){
+  const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
+  const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===id);
+  if(!flask)return;
+  const craft=FLASK_CRAFT_CURRENCIES.map(cid=>{
+    const c=CURRENCIES.find(x=>x.id===cid),count=state.currency[cid]||0;
+    const blocked=!count||(cid==='transmute'&&flask.rarity!=='normal')||(cid==='alteration'&&flask.rarity!=='magic')
+      ||(cid==='augment'&&(flask.rarity!=='magic'||flask.affixes.length>=2))||(cid==='scour'&&flask.rarity==='normal')
+      ||(cid==='bauble'&&flask.quality>=20);
+    return `<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?'disabled':''} title="${esc(c.description)}">${esc(c.name)} <small>×${count}</small></button>`;
+  }).join('');
+  openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
+    <div class="flask-craft-row">${craft}</div>`,
+    `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
 function renderInventory(){return flaskBar()+wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
@@ -1241,6 +1293,8 @@ document.addEventListener('click',event=>{
     case 'asc-allocate':act('asc-allocate',{id:+id});showAscendancy();break;
     case 'flask-unequip':act('flask-unequip',{slot:+id});break;
     case 'flask-mode':act('flask-mode',{slot:+id});break;
+    case 'flask-inspect':showFlask(id);break;
+    case 'flask-craft':act('flask-craft',{id,currency:target.dataset.currency});showFlask(id);break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
     case 'filter':inventoryFilter=target.dataset.value;
       for(const option of document.querySelectorAll('.bag-tools [data-action="filter"]')){
