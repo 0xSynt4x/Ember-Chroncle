@@ -41,12 +41,16 @@ test('emits one unique definition for every baseline source row', () => {
     assert.deepEqual(definition.tags, row.tags);
     assert.deepEqual(definition.roles, row.roles);
     assert.deepEqual(definition.variantTypes, row.variantTypes);
-    if (row.effect === 'BodyswapAltX') {
+    if (['SupportTrap','SupportVoidstorm','SupportBlastchainMine'].includes(row.effect)) {
+      // User decision 2026-12-25: traps/mines cut, Voidstorm deferred;
+      // baseline predates it (regeneration needs local PoB snapshot).
+      assert.notEqual(definition.phaseReason, row.phaseReason);
+    } else if (row.effect === 'BodyswapAltX') {
       // Baseline predates the gem-scope exception for this already-built
       // transfigured gem (usable, completion-deferred despite Movement);
       // regenerating the baseline needs the local PoB snapshot.
-      assert.equal(definition.phaseStatus, 'in-scope');
-      assert.equal(definition.phaseReason, 'transfigured-deferred');
+      assert.equal(definition.phaseStatus, 'deferred');
+      assert.equal(definition.phaseReason, 'user-deferred-mechanic');
       assert.equal(definition.completionStatus, 'deferred');
     } else {
       assert.equal(definition.phaseStatus, row.phaseStatus);
@@ -70,17 +74,17 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     'support-hybrid': 19,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts, {
-    'in-scope': 722,
-    deferred: 96,
+    'in-scope': 720,
+    deferred: 98,
     'user-deferred': 4,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.completionStatusCounts, {
-    'in-scope': 490,
-    deferred: 295,
+    'in-scope': 487,
+    deferred: 298,
     'user-deferred': 4,
     discarded: 33,
   });
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 490);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 487);
 
   const hybrids = POB_GEM_DEFINITIONS.filter(row => row.roles.includes('active') && row.roles.includes('support'));
   assert.equal(hybrids.length, 19);
@@ -100,7 +104,7 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
   // 2026-12-25 decision: the two Vaal supports and Vaal Breach are deferred
   // (src/skills/gem-scope.mjs DEFERRED_EFFECTS); every other base support and
   // non-discarded Vaal gem stays in scope.
-  const deferredVaal = new Set(['VaalBreach', 'SupportVaalSacrifice', 'SupportVaalTemptation']);
+  const deferredVaal = new Set(['VaalBreach', 'SupportVaalSacrifice', 'SupportVaalTemptation', 'SupportVoidstorm']);
   for (const effectId of deferredVaal) {
     const row = definitionsByEffect.get(effectId);
     assert.ok(row, `Missing deferred definition ${effectId}`);

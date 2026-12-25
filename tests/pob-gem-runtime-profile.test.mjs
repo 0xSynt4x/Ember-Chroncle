@@ -59,11 +59,12 @@ function sourceWeaponTypes(block) {
 
 test('runtime profiles expose every current in-scope active and persistent source identity', () => {
   const eligible = currentRuntimeDefinitions();
-  // 578 catalog rows minus 55 phase-deferred (33 movement-discarded,
-  // 6 link, 4 pact, Portal and 11 user-deferred mechanics) minus 4
-  // user-deferred banners/Temporal Rift leaves 519 phase in-scope
-  // active/persistent gems (built transfigured gems stay usable).
-  assert.equal(eligible.length, 519);
+  // 578 catalog rows minus 57 phase-deferred (33 movement-discarded,
+  // 6 link, 4 pact, Portal and 13 user-deferred mechanics including
+  // Bodyswap of Sacrifice) minus 4 user-deferred banners/Temporal Rift
+  // leaves 517 phase in-scope active/persistent gems (built transfigured
+  // gems stay usable).
+  assert.equal(eligible.length, 517);
   assert.equal(POB_GEM_RUNTIME_PROFILE_IDS.length, eligible.length);
   assert.deepEqual(POB_GEM_RUNTIME_PROFILE_IDS, eligible.map(gem => gem.id));
 

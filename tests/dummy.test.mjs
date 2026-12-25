@@ -49,6 +49,7 @@ for(const [classId,skillId,modId,bonus] of [
     const s=createGame(classId,931);
     s.level=75;
     equipGemAttributes(s);
+    const helmet=generateItem(s,75,'rare','helmet');helmet.suffixes=[makePobMod(helmet,'Intelligence8',()=>.99999)];s.equipment.helmet=helmet; // lvl75 wand int req
     assert.ok(perform(s,'skill',{skillId}).ok);
     const weapon=generateItem(s,75,'normal','weapon',s.equipment.weapon.weaponType);
     s.equipment.weapon=weapon;

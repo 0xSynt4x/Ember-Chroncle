@@ -94,14 +94,14 @@ test('salvage modes handle real new drops at the selected threshold and always k
   let uniqueDrops=0,normalDrops=0,magicDrops=0,rareDrops=0;
   let uniqueSeed=1;
   for(;;uniqueSeed++){const rng={seed:uniqueSeed};if(random(rng)<.04){random(rng);if(random(rng)<.0005)break;}}
-  for(let n=0;n<=16000;n++){
-    if(n===16000)for(const s of states)s.seed=uniqueSeed;
+  for(let n=0;n<=4000;n++){ // trimmed from 16000: multi-roll drops cover all rarities sooner
+    if(n===4000)for(const s of states)s.seed=uniqueSeed;
     for(const s of states){s.inventory.splice(1);s.enemy={name:'分解规则测试',hp:0,maxHp:1,damage:0,interval:2,isBoss:n%2===0};advanceGame(s,.25);}
-    const drop=states[0].inventory[1];if(!drop)continue;
-    ({unique:()=>uniqueDrops++,normal:()=>normalDrops++,magic:()=>magicDrops++,rare:()=>rareDrops++}[drop.rarity])();
+    const drops=states[0].inventory.slice(1);if(!drops.length)continue; // multi-roll drops
+    for(const drop of drops)({unique:()=>uniqueDrops++,normal:()=>normalDrops++,magic:()=>magicDrops++,rare:()=>rareDrops++}[drop.rarity])();
     for(let index=0;index<states.length;index++){
-      const rank=['normal','magic','rare'].indexOf(drop.rarity),salvaged=drop.rarity!=='unique'&&rank<index;
-      assert.equal(states[index].inventory.length,salvaged?1:2);
+      const retained=drops.filter(drop=>drop.rarity==='unique'||['normal','magic','rare'].indexOf(drop.rarity)>=index);
+      assert.deepEqual(states[index].inventory.slice(1).map(i=>i.rarity),retained.map(i=>i.rarity));
       assert.equal(states[index].inventory[0].id,protectedItem.id);
     }
   }

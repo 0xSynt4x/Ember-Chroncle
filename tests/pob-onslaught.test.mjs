@@ -8,7 +8,15 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {applyBase,basesFor} from '../src/items/item-bases.mjs';
 
+function hybridBody(game){
+  // A random body can be evasion-only (zero armour), which makes the
+  // Onslaught armour scaling unobservable; pin an armour/evasion base.
+  const body=generateItem(game,100,'normal','body');
+  applyBase(body,basesFor('body').find(base=>base.english==='Full Wyvernscale'),()=>.5);
+  return body;
+}
 function socketSkill(game,skillId){
   if(!game.equipment.weapon?.sockets){
     game.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0],[1]]);
@@ -182,7 +190,7 @@ test('allocated Onslaught passives scale active effect, armour, evasion, and rea
   const game=createGame('ranger',2107);
   game.level=100;
   equipGemAttributes(game);
-  game.equipment.body=generateItem(game,100,'normal','body');
+  game.equipment.body=hybridBody(game);
   allocate(game,18703);
   const allocated=getStats(game);
   assert.equal(allocated.onslaughtEffectPct,.6);
@@ -200,7 +208,7 @@ test('allocated Onslaught passives scale active effect, armour, evasion, and rea
   const expiryGame=createGame('ranger',2108);
   expiryGame.level=100;
   equipGemAttributes(expiryGame);
-  expiryGame.equipment.body=generateItem(expiryGame,100,'normal','body');
+  expiryGame.equipment.body=hybridBody(expiryGame);
   allocate(expiryGame,53002);
   const expiryBase=getStats(expiryGame);
   expiryGame.onslaughtUntil=expiryGame.elapsed+4;

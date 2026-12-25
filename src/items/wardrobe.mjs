@@ -86,7 +86,7 @@ export function bagItems(s,{slot,rarity:r,query,sort}){
       });
     }
     const text=[identity,...mods(i).map(searchMod),...innate(i).flatMap(line=>[line.type,line.text,line.name]),
-      ...pobUniqueLines(i).flatMap(line=>[line.text,line.original]),...baseLines(i).map(label)].join(' ').toLowerCase();
+      ...pobUniqueLines(i).filter(line=>!(i.corruptionMods?.length&&line.implicit)).flatMap(line=>[line.text,line.original]),...baseLines(i).map(label)].join(' ').toLowerCase();
     return words.every(word=>text.includes(word));
   }).reverse();
   if(sort==='level')items.sort((a,b)=>b.level-a.level);

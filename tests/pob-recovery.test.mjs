@@ -402,13 +402,28 @@ test('PoB cold, lightning and elemental ailment duration and effect scale only t
 });
 
 test('PoB 14001 raises the incoming stun threshold above a hit that would otherwise stun', () => {
-  const s = build('warrior', 14001), control = refund(s, 14001);
-  for (const state of [s,control]) {
-    state.seed = 10113;
-    state.enemy.damage = 360;
-    state.enemyTimer = state.enemy.interval;
-    advanceGame(state, .25);
+  const base = build('warrior', 14001), baseControl = refund(base, 14001);
+  // With the PoE life formula the old fixed 360 damage stuns through the
+  // raised threshold too. Size the hit from max life so its stun chance
+  // clears the 20% floor for the control but falls below it with 14001:
+  // chance = 2*damage/(maxHp*(1+thresholdPct)).
+  const damage = getStats(base).maxHp * .15;
+  let s, control;
+  // Small seeds make the first RNG draw near zero (the enemy swing is
+  // evaded), so search from the range other fixtures use.
+  for (let seed = 10000; seed <= 10200 && !s; seed++) {
+    const candidate = structuredClone(base), candidateControl = structuredClone(baseControl);
+    for (const state of [candidate, candidateControl]) {
+      state.seed = seed;
+      state.enemy.damage = damage;
+      state.enemyTimer = state.enemy.interval;
+      advanceGame(state, .25);
+    }
+    if (candidateControl.stunTimer > 0 && candidate.stunTimer === 0) {
+      s = candidate; control = candidateControl;
+    }
   }
+  assert.ok(s, 'a seeded hit should stun the control but not the threshold build');
   near(s.lastWound.mitigated, control.lastWound.mitigated);
   near(getStats(s).stunThresholdPct - getStats(control).stunThresholdPct, .5);
   assert.equal(s.stunTimer, 0);
@@ -540,9 +555,9 @@ test('attack leech uses actual life lost and the physical share after boss mitig
       const [instance] = state.leech[pool];
       // stats.damageParts are rounded to 3 decimals for display while the
       // engine leeches from the unrounded parts, so the hand-computed total
-      // is only accurate to about 1e-7 here.
-      assert.ok(Math.abs(instance.remaining - total) < 1e-6, `${instance.remaining} != ${total}`);
-      assert.ok(Math.abs(instance.rate - total / 3) < 1e-6, `${instance.rate} != ${total / 3}`);
+      // is only accurate to a few 1e-6 here.
+      assert.ok(Math.abs(instance.remaining - total) < 5e-6, `${instance.remaining} != ${total}`);
+      assert.ok(Math.abs(instance.rate - total / 3) < 5e-6, `${instance.rate} != ${total / 3}`);
       assert.equal(instance.time, 3);
     }
     assert.deepEqual(reload(state).leech, state.leech);

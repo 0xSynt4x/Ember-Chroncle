@@ -66,7 +66,7 @@ test('offline loot report counts final retained drop IDs and matches online stat
   const cleave=createGemInstance(offline,'cleave',{level:20});
   assert.ok(perform(offline,'gem-socket',{slot:'weapon',index:0,id:cleave.id}).ok);
   offline.playerHp=getStats(offline).maxHp;offline.autoFlask=false;offline.running=true;
-  for(let n=0;n<80;n++){
+  for(let n=0;n<96;n++){ // bag limit 96: fill it so drops overflow
     const slot=SLOTS[n%SLOTS.length].id,item=generateItem(offline,1,'normal',slot);item.drop=true;item.protected=true;offline.inventory.push(item);
   }
   const online=structuredClone(offline),beforeDrops=offline.lootStats.drops;

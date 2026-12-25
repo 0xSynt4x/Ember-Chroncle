@@ -38,10 +38,19 @@ test('Heavy Strike preserves a stun longer than one second across save and resum
   advanceGame(fighting, .25);
   assert.ok(fighting.enemy);
   const stats = getStats(fighting);
-  // Armour mitigates most of the typed damage here, so size the dummy
-  // from a fraction of it to clear the stun threshold.
-  fighting.enemy.maxHp = stats.typedDamage * 1.6;
-  fighting.enemy.hp = fighting.enemy.maxHp * .8;
+  // Panel typedDamage no longer tracks the actual hit size, so measure a
+  // trial hit on a clone and size the dummy from that: the hit must leave
+  // the enemy alive yet clear the 10%-of-max-life stun threshold.
+  const trial = structuredClone(fighting);
+  trial.enemy.hp = trial.enemy.maxHp = 1e9;
+  trial.enemy.damage = 0;
+  trial.enemy.interval = 10;
+  trial.enemyTimer = 0;
+  gemRuntimeFor(trial, heavy.id).actionTimer = stats.interval;
+  advanceGame(trial, .25);
+  assert.ok(trial.lastHit?.mitigated > 0, 'trial Heavy Strike should land');
+  fighting.enemy.maxHp = trial.lastHit.mitigated * 2.5;
+  fighting.enemy.hp = fighting.enemy.maxHp;
   fighting.enemy.damage = 0;
   fighting.enemy.interval = 10;
   fighting.enemyTimer = 0;

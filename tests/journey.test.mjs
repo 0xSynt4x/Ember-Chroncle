@@ -12,8 +12,9 @@ const act=(s,action,route)=>assert.equal(perform(s,'expedition',{action,route}).
 function veteran(){
   const s=createGame('duelist',547);s.highestZone=11;s.bosses[11]=1;s.level=100;unlockMaps(s);
   for(const {id} of SLOTS)s.equipment[id]=generateItem(s,100,'rare',id,id==='weapon'?'sword':undefined);
-  prepareSupportSockets(s);
-  s.skillId='double';s.supports=['haste','multistrike','guard','force','melee-physical'];s.playerHp=getStats(s).maxHp;
+  equipGemAttributes(s);s.equipment.offhand=null;
+  s.skillId='double';prepareSupportSockets(s);
+  s.supports=['haste','multistrike','guard','force','melee-physical'];s.playerHp=getStats(s).maxHp;
   return s;
 }
 test('all starter classes survive an hour of smart travel without active management',()=>{

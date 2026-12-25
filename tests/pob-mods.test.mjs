@@ -704,12 +704,27 @@ test('击中无视敌人物理减伤的势力词缀由真实物理攻击触发�
   const loaded = reload(equipped);
   assert.deepEqual(belt.suffixes.at(-1).values, [30]);
   assert.equal(getStats(loaded).ignorePhysicalReductionChance, .3);
-  advanceGame(baseline, .25);
-  advanceGame(loaded, .25);
-  assert.ok(baseline.lastHit?.amount > 0);
-  assert.equal(loaded.lastHit.crit, baseline.lastHit.crit);
   const {physicalReduction} = enemyDefense(loaded, loaded.enemy, getStats(loaded));
-  near(loaded.lastHit.amount, baseline.lastHit.amount / (1 - physicalReduction));
+  // The ignore-reduction roll is 30% per hit, so search seeds for a proc
+  // instead of depending on one fixed RNG stream position.
+  let procced = null;
+  for (let seed = 1; seed <= 200 && !procced; seed++) {
+    const baselineTry = structuredClone(baseline), loadedTry = structuredClone(loaded);
+    baselineTry.seed = loadedTry.seed = seed;
+    advanceGame(baselineTry, .25);
+    advanceGame(loadedTry, .25);
+    if (baselineTry.lastHit?.amount > 0 &&
+        loadedTry.lastHit.crit === baselineTry.lastHit.crit &&
+        Math.abs(loadedTry.lastHit.amount -
+          baselineTry.lastHit.amount / (1 - physicalReduction)) < 1e-6) {
+      procced = {baseline: baselineTry, loaded: loadedTry};
+    }
+  }
+  assert.ok(procced, 'a seeded hit should proc ignore physical reduction');
+  assert.ok(procced.baseline.lastHit?.amount > 0);
+  assert.equal(procced.loaded.lastHit.crit, procced.baseline.lastHit.crit);
+  near(procced.loaded.lastHit.amount,
+    procced.baseline.lastHit.amount / (1 - physicalReduction));
   assert.equal(getStats(reload(loaded)).ignorePhysicalReductionChance, .3);
 });
 

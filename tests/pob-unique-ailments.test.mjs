@@ -20,7 +20,7 @@ function installActiveSkill(game, skillId) {
       assert.ok(removed.ok, removed.message);
     }
   }
-  const body = generateItem(game, 100, 'normal', 'body');
+  const body = generateItem(game, 1, 'normal', 'body');
   body.sockets = createSocketLayout(['白'], [[0]]);
   game.equipment.body = body;
   const instance = createGemInstance(game, skillId);

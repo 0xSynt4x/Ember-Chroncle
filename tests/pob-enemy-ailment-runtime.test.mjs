@@ -252,7 +252,9 @@ test('automatic trigger follow-ups receive Shock and Storm Weaver through the sh
   near(state.enemy.directDamage, control.enemy.directDamage * 1.25);
 });
 
-for (const [type,id,field] of [['rune','trap','runes'],['ally','totem','allies']]) {
+// Trap/mine rune supports are user-deferred; the totem case covers the
+// shared outgoing entry for automatic ally damage.
+for (const [type,id,field] of [['ally','totem','allies']]) {
   test(`automatic ${id} damage receives Shock and Storm Weaver through the shared outgoing entry`, () => {
     const state = encounter('witch', [32455], 'frost');
     grantMechanicGem(state, type, id);

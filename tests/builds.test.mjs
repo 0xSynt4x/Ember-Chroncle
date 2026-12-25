@@ -304,7 +304,7 @@ test('burning heart increases ignite while reducing follow-up hits and perfect a
   const agony=build('scion','viper',['perfectAgony']);const plain=build('scion','viper');assert.ok(getStats(agony).skillMultiplier<getStats(plain).skillMultiplier);
 });
 test('ambush and last stand change damage based on encounter progress and low life',()=>{
-  const a=build('scion','cleave',['ambush']);actOnce(a);const first=a.lastHit.amount;actOnce(a);actOnce(a);assert.ok(first>a.lastHit.amount*1.6);
+  const a=build('scion','cleave',['ambush']);a.seed=999;actOnce(a);const first=a.lastHit.amount;a.seed=999;actOnce(a);a.seed=999;actOnce(a);assert.ok(first>a.lastHit.amount*1.6,`${first} vs ${a.lastHit.amount}`);
   const low=build('scion','cleave',['lastStand']);low.playerHp=getStats(low).maxHp*.2;actOnce(low);const high=build('scion','cleave',['lastStand']);actOnce(high);assert.ok(low.lastHit.amount>high.lastHit.amount*1.7);
 });
 test('hunter focus banks non-crits and is consumed by a crit',()=>{
@@ -322,7 +322,7 @@ test('wind dancer reduces the first incoming hit and glancing blows uses real bl
   const block=build('scion','cleave',['glancingBlows']);block.enemy.damage=100;block.enemy.interval=.25;const losses=[];for(let i=0;i<20;i++){block.playerHp=getStats(block).maxHp;const hp=block.playerHp;advanceEncounter(block,.25);losses.push(hp-block.playerHp);}assert.ok(Math.max(...losses)>Math.min(...losses)*1.5);
 });
 test('ghost dance heals on evasion and flask blood turns a single flask into non-stacking recovery over time',()=>{
-  const ghost=build('scion','cleave',['ghostDance']);ghost.equipment.boots=generateItem(ghost,1,'normal','boots');ghost.equipment.boots.suffixes=[{stat:'evasion',value:10}];ghost.enemy.damage=10;ghost.enemy.interval=.25;advanceEncounter(ghost,5);assert.ok(ghost.ghostCooldown>0);
+  const ghost=build('scion','cleave',['ghostDance']);ghost.allocated.push(...TREE_NODES.filter(n=>n.stats?.evasionRating||n.stats?.evasionRatingPct).map(n=>n.id));ghost.equipment.body=generateItem(ghost,60,'rare','body');ghost.enemy.damage=10;ghost.enemy.interval=.25;let ghostTriggered=false;for(let i=0;i<40&&!ghostTriggered;i++){advanceEncounter(ghost,.25);ghostTriggered=ghost.ghostCooldown>0;}assert.ok(ghostTriggered,'evasion must trigger ghost dance heal');
   const s=build('scion','cleave',['flaskBlood']);s.running=false;const hp=s.playerHp;assert.ok(perform(s,'flask').ok);assert.equal(s.playerHp,hp);assert.equal(s.flaskCharges,20);assert.equal(s.flaskHealing,3);assert.equal(perform(s,'flask').ok,false);s.running=true;advanceEncounter(s,3);assert.equal(s.flaskHealing,0);assert.ok(s.playerHp>hp+getStats(s).maxHp*.47);
 });
 test('large-step and quarter-second settlement match during active ailments and save round trips',()=>{

@@ -24,6 +24,8 @@ const coverage=JSON.parse(readFileSync(new URL('../work/skill-gem-coverage-basel
 const deferredSupportIds=new Set(coverage.rows
   .filter(row=>row.roles.includes('support')&&['deferred','user-deferred'].includes(row.phaseStatus))
   .map(row=>row.id));
+// User decision 2026-12-25: traps/mines cut, rune supports deferred.
+for (const id of ['mechanic-rune-trap','mechanic-rune-mine']) deferredSupportIds.add(id);
 // A level-100 character with only the given support linked, at the given gem level.
 function linked(id,level=20,quality=0,skillId='cleave'){
   const s=createGame('scion',5);s.level=100;
@@ -103,8 +105,8 @@ test('added supports exist with original unlock levels',()=>{
   assert.equal(supportRows.length,263,'coverage profile retains all source support records');
   // 193 completion in-scope + 29 phase in-scope but completion-deferred
   // (trigger/deployment/reservation archetypes, 2026-12-25 decision).
-  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,222,'coverage profile retains current in-scope support records');
-  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,193,'completion denominator excludes deferred archetypes');
+  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,221,'coverage profile retains current in-scope support records');
+  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,190,'completion denominator excludes deferred archetypes');
 });
 test('PoB minion supports use isolated minion fields, original rows and summon-only links',()=>{
   const expectedUnlock={'minion-damage':8,'minion-life':18,'minion-speed':18,'elemental-army':31,'summon-phantasm':4,'feeding-frenzy':31,predator:18,'meat-shield':31,'infernal-legion':8,'fresh-meat':18};

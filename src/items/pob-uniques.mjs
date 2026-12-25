@@ -233,7 +233,7 @@ export function pobUniqueStats(item, s, isAttack) {
       }
       if (extra && !extra.cut && !extra.flavour) {
         for (const [k, v] of Object.entries(extra)) {
-          if (typeof v === 'number') result.global[k] = round((result.global[k] ?? 0) + v);
+          if (typeof v === 'number' && !['restriction','flavour','cut'].includes(k)) result.global[k] = round((result.global[k] ?? 0) + v);
         }
       }
       continue;

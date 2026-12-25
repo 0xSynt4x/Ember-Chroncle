@@ -123,7 +123,7 @@ test('正常穿戴不兼容副手后保留攻击与辅助，预览、存档和�
   assert.match(layout.inactiveReasons.force, /主技能暂停.*副手/);
   assert.match(socketHint(s, layout), /副手.*不支持/);
   assert.match(renderSkillTiles(s, {icon:()=>'', ruleChip:()=>''}), /主技能暂停.*副手/);
-  assert.match(gemTileTip(s, SKILLS.find(skill => skill.id === 'heavy'), 'skill'), /已装配实例暂停.*副手武器不支持/);
+  assert.match(gemTileTip(s, SKILLS.find(skill => skill.id === 'heavy'), 'skill'), /已暂停：副手武器不支持/);
   const restored = reload(s);
   assert.equal(restored.equipment.offhand.id, item.id);
   assert.deepEqual(activeSkillIds(restored), ['heavy']);

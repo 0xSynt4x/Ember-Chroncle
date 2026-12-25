@@ -183,7 +183,9 @@ test('近期击中、受击与召唤事件的四秒窗口读档后逐项到期',
 });
 
 test('自动部署召唤物与结界恢复期间存档，在线和离线得到相同状态', () => {
-  const save = serializeGame(minionRuntime());
+  const runtime = minionRuntime();
+  if (runtime.allies.units[0]) runtime.allies.units[0].hp *= .5;
+  const save = serializeGame(runtime);
   const live = deserializeGame(save), away = deserializeGame(save);
   const start = live.elapsed;
   for (let i = 0; i < 240; i++) advanceGame(live, .25);

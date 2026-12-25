@@ -47,7 +47,7 @@ function build({mainCull=true,offhandCull=false,bleedSupport=false,skillId='clea
   advanceGame(state,.25);
   const stats=getStats(state);
   const hitBase=stats.damage*stats.skillMultiplier*SKILLS.find(skill=>skill.id===skillId).power;
-  state.enemy.hp=hitBase*4.2;
+  state.enemy.hp=hitBase*6;
   state.enemy.maxHp=hitBase*50;
   state.enemy.damage=0;
   state.enemy.interval=10;
@@ -55,13 +55,13 @@ function build({mainCull=true,offhandCull=false,bleedSupport=false,skillId='clea
   return state;
 }
 
-function hit(state,seed=1){
+function hit(state,seed=1,seconds=.25){
   state.seed=seed;
   delete state.lastHit;
   for(const active of equippedGemGroups(state).flatMap(group=>group.active)){
     gemRuntimeFor(state,active.instance.id).actionTimer=getStats(state).interval;
   }
-  advanceGame(state,.25);
+  advanceGame(state,seconds);
   return state;
 }
 
@@ -72,11 +72,11 @@ function armActiveSkills(state){
   }
 }
 
-function findHit(state,predicate,limit=10000){
+function findHit(state,predicate,limit=10000,seconds=.25){
   for(let sample=1;sample<=limit;sample++){
     const seed=Math.imul(sample,2654435761)>>>0||1;
     const result=structuredClone(state);
-    hit(result,seed);
+    hit(result,seed,seconds);
     if(predicate(result))return result;
   }
   assert.fail(`No matching hit was found in ${limit} deterministic seeds`);
@@ -135,7 +135,8 @@ test('dual wield rotates main hand and off hand per attempted strike, including 
   misses.zoneId=11;
   misses.highestZone=11;
   assert.ok(getStats(misses).hitChance<.95);
-  const miss=findHit(misses,s=>s.lastHit===undefined);
+  const missHp=misses.enemy.hp;
+  const miss=findHit(misses,s=>s.weaponSwingIndex===1&&s.enemy.hp===missHp);
   assert.equal(miss.weaponSwingIndex,1,'a missed attempted strike still advances the hand');
 });
 

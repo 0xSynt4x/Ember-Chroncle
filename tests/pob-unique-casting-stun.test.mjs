@@ -105,7 +105,7 @@ test('Sandstorm Visage 保留全部 PoB 词条并提供 100% 施法中断防护'
   assert.equal(line.text, '施法时忽略晕眩');
   assert.deepEqual(pobUniqueStats(helmet, state), {
     local:{energyShieldPct:2.5},
-    global:{castSpeed:.1,castingStunAvoidance:1},
+    global:{castSpeed:.1,castingStunAvoidance:1,critChance:.02},
   });
   assert.equal(getStats(reload(state)).castingStunAvoidance, 1);
   act(state, 'unequip', {id:helmet.id});

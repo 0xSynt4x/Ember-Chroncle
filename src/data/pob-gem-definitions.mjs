@@ -40,11 +40,11 @@ export const POB_GEM_DEFINITION_COUNTS = {
     "support-hybrid": 19
   },
   "phaseStatusCounts": {
-    "in-scope": 722,
-    "deferred": 96,
+    "in-scope": 720,
+    "deferred": 98,
     "user-deferred": 4
   },
-  "completionDenominator": 490,
+  "completionDenominator": 487,
   "attributeColorCounts": {
     "red": 218,
     "green": 271,
@@ -54,8 +54,8 @@ export const POB_GEM_DEFINITION_COUNTS = {
   },
   "sourceFileCount": 11,
   "completionStatusCounts": {
-    "in-scope": 490,
-    "deferred": 295,
+    "in-scope": 487,
+    "deferred": 298,
     "user-deferred": 4,
     "discarded": 33
   }
@@ -5737,10 +5737,10 @@ export const POB_GEM_DEFINITIONS = [
       "base"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "deployment-support-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
     "attributeColors": [

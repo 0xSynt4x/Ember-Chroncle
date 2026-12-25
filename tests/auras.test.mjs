@@ -41,6 +41,7 @@ function unsocket(state,index){
 test('persistent PoE effects activate from equipped gem instances and stop when unsocketed',()=>{
   const state=prepared();
   const baseline=getStats(state);
+  const starterIds=gemInventory(state).map(instance=>instance.id);
   const haste=equipPersistent(state,'pob-haste',1);
   const active=getStats(state);
 
@@ -48,16 +49,17 @@ test('persistent PoE effects activate from equipped gem instances and stop when 
   assert.equal(active.persistentSkillStatus[haste.id].active,true);
   assert.equal(active.persistentSkillStatus[haste.id].pool,'mana');
   assert.equal(equippedGemGroups(state).flatMap(group=>group.persistent).find(member=>member.instance.id===haste.id).definition.id,'pob-haste');
-  assert.deepEqual(gemInventory(state).map(instance=>instance.id),[]);
+  assert.deepEqual(gemInventory(state).map(instance=>instance.id),starterIds);
 
   assert.equal(unsocket(state,1),haste.id);
   assert.equal(getStats(state).attackSpeed,baseline.attackSpeed);
   assert.equal(getStats(state).persistentSkillStatus[haste.id],undefined);
-  assert.deepEqual(gemInventory(state).map(instance=>instance.id),[haste.id]);
+  assert.deepEqual(gemInventory(state).map(instance=>instance.id),[...starterIds,haste.id]);
 });
 
 test('each persistent instance retains its own reservation pool and budget status',()=>{
   const state=prepared(103);
+  const starterIds=gemInventory(state).map(instance=>instance.id);
   const haste=equipPersistent(state,'pob-haste',1);
   const vitality=equipPersistent(state,'pob-vitality',2);
   assert.ok(perform(state,'gem-reservation',{instanceId:haste.id,pool:'life'}).ok);

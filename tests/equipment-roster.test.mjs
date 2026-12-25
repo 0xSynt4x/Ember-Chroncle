@@ -49,7 +49,7 @@ test('wearable drop probabilities are reduced again, including boss and quantity
   assert.equal(equipmentDropChance(true,10),.04);
 });
 
-test('actual normal and boss kills use reduced drops and third-boss conditional rarity',()=>{
+test('actual normal and boss kills use multi-roll drops and third-boss conditional rarity',()=>{
   const s=createGame('ranger',721);s.level=100;s.running=true;
   const counts=[];
   for(const isBoss of [false,true]){
@@ -61,8 +61,8 @@ test('actual normal and boss kills use reduced drops and third-boss conditional 
     }
     counts.push(drops);if(isBoss)assert.ok(thirdDrops>0);
   }
-  assert.ok(counts[0]>30&&counts[0]<80,JSON.stringify(counts));
-  assert.ok(counts[1]>110&&counts[1]<210,JSON.stringify(counts));
+  assert.ok(counts[0]>30&&counts[0]<110,JSON.stringify(counts)); // multi-roll drops
+  assert.ok(counts[1]>250&&counts[1]<450,JSON.stringify(counts)); // boss 3 equipment rolls
   assert.equal(s.currency.chaos,0);assert.equal(s.currency.exalt,0);assert.equal(s.currency.divine,0);
 });
 

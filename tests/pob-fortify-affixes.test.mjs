@@ -70,10 +70,22 @@ function combatState({id, skillId='cleave', stacks=0, timer=0}) {
   setActionTimer(state,0);
   state.enemyTimer = 0;
   advanceGame(state, .25);
-  // Stun needs one hit >= 10% of enemy max life; damage*3 put cleave hits
-  // below that threshold so no seed could ever stun. One damage-stat of
-  // life keeps the enemy alive through the hit and stunnable.
-  state.enemy.hp = state.enemy.maxHp = skillId === 'cleave' ? Math.ceil(getStats(state).damage) : 1e9;
+  // Stun needs one hit >= 10% of enemy max life. Panel damage no longer
+  // tracks hit size (a club cleave hits far below it), so measure a trial
+  // hit on a clone and size the dummy from that instead.
+  if (skillId === 'cleave') {
+    state.enemy.hp = state.enemy.maxHp = 1e9;
+    state.enemy.damage = 0;
+    state.enemy.interval = 10;
+    state.enemyTimer = 0;
+    setActionTimer(state, getStats(state).interval - .25);
+    const trial = structuredClone(state);
+    advanceGame(trial, .25);
+    assert.ok(trial.lastHit?.mitigated > 0, 'trial cleave should land');
+    state.enemy.hp = state.enemy.maxHp = trial.lastHit.mitigated * 2;
+  } else {
+    state.enemy.hp = state.enemy.maxHp = 1e9;
+  }
   state.enemy.damage = 0;
   state.enemy.interval = 10;
   state.enemy.actions = 0;

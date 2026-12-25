@@ -372,7 +372,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
   for(const [i,baseId] of [[0,'life'],[1,'mana']]){
-    const f=generateFlask(()=>random(s),1);f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
+    const f=generateFlask(()=>random(s),1,uid(s,'flask'));f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
     s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
@@ -1572,7 +1572,7 @@ function killEnemy(s,stats,context){
     }
   }
   if(random(s)<(e.isBoss?.35:.04)){
-    const flask=generateFlask(()=>random(s),zone.level);
+    const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入药剂仓库。`);
   }

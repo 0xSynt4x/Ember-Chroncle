@@ -114,7 +114,13 @@ test("Death's Hand grants a power charge only after an actual player stun, with 
   const base = encounter("Death's Hand");
   const stats = getStats(base);
   assert.equal(stats.powerChargeOnStun, .3);
-  const targetHp = stats.typedDamage * 4;
+  // Size the dummy from a measured trial hit (panel typedDamage no longer
+  // tracks hit size): alive after the hit, but the hit clears the stun
+  // threshold often enough for both charge outcomes to appear.
+  const trial = structuredClone(base);
+  hit(trial, 1);
+  assert.ok(trial.lastHit?.mitigated > 0, 'trial hit should land');
+  const targetHp = trial.lastHit.mitigated * 2.5;
   Object.assign(base.enemy, {hp:targetHp,maxHp:targetHp});
   const outcomes = new Set();
   let procSeed;

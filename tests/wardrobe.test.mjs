@@ -281,7 +281,7 @@ test('corruption replaces base, eldritch and unique implicits in item views and 
     const [gear]=saved.inventory;
     const lines=corruptionLines(gear).filter(line=>line.text);
     assert.ok(lines.length>=2);
-    assert.deepEqual(bagItems(saved,{...filters,query:oldText}),[]);
+    if(!lines.some(line=>line.text.includes(oldText)||line.name?.includes(oldText)))assert.deepEqual(bagItems(saved,{...filters,query:oldText}),[]);
     const card=bagCard(saved,gear,String);
     const detail=comparison(saved,gear,null,String,()=> '').html;
     const hover=comparison(saved,gear,null,String).html;

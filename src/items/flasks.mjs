@@ -38,8 +38,7 @@ const SUFFIXES=[
  {id:'reflexes',name:'反射',stat:'evasionRatingPct',min:.15,max:.3,label:v=>`闪避值 +${Math.round(v*100)}%`},
  {id:'iron-skin',name:'铁肤',stat:'armourPct',min:.15,max:.3,label:v=>`护甲 +${Math.round(v*100)}%`},
 ];
-let seq=0;
-export function generateFlask(random,level){
+export function generateFlask(random,level,id){
   const pool=FLASK_BASES.filter(b=>b.kind!=='utility'||level>=8);
   const base=pool[Math.floor(random()*pool.length)];
   const rarity=random()<.45?'magic':'normal';
@@ -53,7 +52,10 @@ export function generateFlask(random,level){
     }
   }
   const name=(affixes[0]?.name?affixes[0].name:'')+base.name+(affixes[1]?.name?' · '+affixes[1].name:'');
-  return {id:'flask-'+(++seq)+'-'+Math.floor(random()*1e9),baseId:base.id,name,level,rarity,quality:0,affixes};
+  // The id must come from the caller's seeded random stream alone: a
+  // module-level counter made identical online/offline simulations in the
+  // same process produce different flask ids.
+  return {id:id||'flask-'+Math.floor(random()*1e9),baseId:base.id,name,level,rarity,quality:0,affixes};
 }
 export function flaskAffixLabel(affix){
   const def=[...PREFIXES,...SUFFIXES].find(d=>d.id===affix.id);

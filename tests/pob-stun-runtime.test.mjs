@@ -39,6 +39,10 @@ function encounter(classId, passiveIds, skillId) {
   const weaponType={warrior:'axe',witch:'wand',templar:'mace',duelist:'sword'}[classId]??definition.weapons[0];
   assert.ok(definition.weapons.includes(weaponType),`${skillId} must support ${weaponType}`);
   const weapon=generateItem(state,1,'normal','weapon',weaponType);
+  // Pin a one-handed base: a random sword/axe/mace base can be two-handed,
+  // which then blocks shield fixtures downstream.
+  const oneHanded={sword:'Rusted Sword',axe:'Rusted Hatchet',mace:'Driftwood Club',wand:'Driftwood Wand'}[weaponType];
+  if (oneHanded) applyBase(weapon, ITEM_BASES.find(base => base.english === oneHanded));
   weapon.sockets=socketLayoutWithMainLink(['白']);
   state.inventory.push(weapon);
   act(state,'equip',{id:weapon.id,slot:'weapon'});
@@ -232,7 +236,10 @@ test('施法防护由已有行动时钟重建，读档与离线受击一致', ()
 
 test('普通自动反击使用同一全域双倍晕眩几率', () => {
   const build = encounter('duelist', [38922], 'cleave');
+  // A random offhand can roll a quiver, which a sword cannot equip; pin a
+  // shield base so the retaliation fixture is deterministic.
   const shield = generateItem(build, 1, 'normal', 'offhand');
+  applyBase(shield, ITEM_BASES.find(base => base.english === 'Splintered Tower Shield'));
   build.inventory.push(shield);
   act(build, 'equip', {id:shield.id,slot:'offhand'});
   act(build, 'retaliation', {id:'eviscerate'});

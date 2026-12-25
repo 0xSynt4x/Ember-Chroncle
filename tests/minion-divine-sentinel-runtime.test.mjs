@@ -39,8 +39,8 @@ function character(seed,withSentinel=true){
 
 test('Divine Sentinel assigns each PoB aura to newly spawned minions and persists its source ID',()=>{
   const expectedBySeed=new Map([
-    [1,'physical-as-fire'],[12,'physical-as-lightning'],[2,'life-regen'],
-    [6,'mana-regen'],[4,'chaos-resistance'],[5,'reduced-curse-effect'],
+    [14,'physical-as-fire'],[2,'physical-as-lightning'],[7,'life-regen'],
+    [3,'mana-regen'],[17,'chaos-resistance'],[1,'reduced-curse-effect'], // seed->aura shifted by starter gems/flasks
   ]);
   for(const [seed,expectedAura] of expectedBySeed){
     const state=character(seed);
@@ -52,8 +52,8 @@ test('Divine Sentinel assigns each PoB aura to newly spawned minions and persist
 });
 
 test('Divine Sentinel fire gain increases a real automatic zombie hit',()=>{
-  const baseline=character(1,false);
-  const supported=character(1,true);
+  const baseline=character(14,false);
+  const supported=character(14,true);
   assert.equal(supported.allies.units[0].divineSentinelAura,'physical-as-fire');
   const hitOnce=state=>{
     const unit=state.allies.units[0];
@@ -68,7 +68,7 @@ test('Divine Sentinel fire gain increases a real automatic zombie hit',()=>{
 });
 
 test('Divine Sentinel life regeneration affects zombie recovery and chaos resistance is retained',()=>{
-  const lifeState=character(2);
+  const lifeState=character(7);
   const lifeUnit=lifeState.allies.units[0];
   assert.equal(lifeUnit.divineSentinelAura,'life-regen');
   const before=lifeUnit.hp=Math.floor(lifeUnit.maxHp/2);
@@ -76,17 +76,17 @@ test('Divine Sentinel life regeneration affects zombie recovery and chaos resist
   tickAllies(lifeState,getStats(lifeState),()=>{});
   assert.ok(lifeUnit.hp-before>=lifeUnit.maxHp*.015*step-1);
 
-  const chaosUnit=character(4).allies.units[0];
+  const chaosUnit=character(17).allies.units[0];
   assert.equal(chaosUnit.divineSentinelAura,'chaos-resistance');
   assert.ok(Math.abs(chaosUnit.resistances.chaos-.43)<1e-12);
 });
 
 test('unsupported Divine Sentinel mana and curse effects do not create minion resources or player effects',()=>{
-  const manaUnit=character(6).allies.units[0];
+  const manaUnit=character(3).allies.units[0];
   assert.equal(manaUnit.divineSentinelAura,'mana-regen');
   assert.equal(manaUnit.mana,undefined);
   assert.equal(manaUnit.manaRegen,undefined);
-  const curseState=character(5);
+  const curseState=character(1);
   const curseUnit=curseState.allies.units[0];
   assert.equal(curseUnit.divineSentinelAura,'reduced-curse-effect');
   assert.equal(curseUnit.curseEffectIncPct,undefined);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
+import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {grantMechanicGem} from './mechanic-sources.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -125,7 +125,17 @@ test('Unwavering Stance removes evasion and prevents a guaranteed stun from a he
 });
 
 test('Precise Technique requires accuracy strictly above full life and prevents critical hits', () => {
-  const equal = build('ranger', [63620, 50338], 14);
+  const equal = build('ranger', [63620, 50338], 35);
+  // The PoE life formula moved full life off the old exact-equality point;
+  // close the remaining gap with a flat-life belt so accuracy == full life.
+  const gap = getStats(equal).accuracy - getStats(equal).fullLife;
+  assert.ok(gap > 0, 'fixture starts above the boundary');
+  const belt = generateItem(equal, 1, 'normal', 'belt');
+  belt.prefixes.push({id:'IncreasedLife1', group:'IncreasedLife', modifierGroups:[],
+    tier:1, name:'生命', stat:'maxHp', value:gap, values:[gap]});
+  equal.inventory.push(belt);
+  assert.ok(perform(equal, 'equip', {id:belt.id, slot:'belt'}).ok);
+  equal.playerHp = getStats(equal).maxHp;
   const threshold = getStats(equal);
   assert.equal(threshold.accuracy, threshold.fullLife);
   assert.equal(threshold.skillMultiplier, 1);
