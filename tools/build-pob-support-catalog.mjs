@@ -38,6 +38,12 @@ const rows = sourceRows.map(sourceRow => {
 
   const id = sourceRow.projectId ?? 'pob-support-' + slug(sourceRow.effect);
   const deferred = /awakened|transfigured|anomalous|divergent|phantasmal|alternate quality/i.test(sourceRow.name + ' ' + definition.tagString);
+  // Availability also follows gem-scope.mjs: link supports and the
+  // user-deferred Vaal supports are phase-deferred, not just awakened ones.
+  // Trigger/deployment/reservation archetypes stay phase in-scope there and
+  // are only completion-deferred.
+  const scope = classifyGemScope({effectId: definition.effectId, name: definition.name, tags: definition.tags});
+  const phaseDeferred = deferred || scope.phaseStatus === 'deferred';
   const attributes = {
     strength: definition.requirements.strength,
     dexterity: definition.requirements.dexterity,
@@ -78,20 +84,22 @@ const rows = sourceRows.map(sourceRow => {
         },
       } : {}),
     },
-    phaseStatus: deferred ? 'deferred' : 'in-scope',
-    phaseReason: deferred ? '替代或觉醒辅助宝石留待后续阶段' : null,
+    phaseStatus: phaseDeferred ? 'deferred' : 'in-scope',
+    phaseReason: deferred ? '替代或觉醒辅助宝石留待后续阶段'
+      : phaseDeferred ? scope.phaseReason : null,
     nextPhase: deferred ? '替代辅助宝石阶段' : null,
     // Completion scope is separate from availability (see gem-scope.mjs):
     // trigger/deployment/reservation supports are deferred as archetypes.
-    ...(() => { const scope = classifyGemScope({effectId: definition.effectId, name: definition.name, tags: definition.tags});
-      return {completionStatus: scope.completionStatus, completionReason: scope.completionReason, completionEligible: scope.completionEligible}; })(),
+    completionStatus: scope.completionStatus,
+    completionReason: scope.completionReason,
+    completionEligible: scope.completionEligible,
   };
 });
 
 assert.equal(new Set(rows.map(row => row.id)).size, rows.length, 'Support project IDs must be unique');
 assert.equal(new Set(rows.map(row => row.metadataId)).size, rows.length, 'Support metadata IDs must be unique');
-assert.equal(rows.filter(row => row.phaseStatus === 'deferred').length, 38, 'Deferred support scope changed');
-assert.equal(rows.filter(row => row.completionStatus === 'in-scope').length, 195, 'Support completion scope changed');
+assert.equal(rows.filter(row => row.phaseStatus === 'deferred').length, 41, 'Deferred support scope changed');
+assert.equal(rows.filter(row => row.completionStatus === 'in-scope').length, 193, 'Support completion scope changed');
 
 const hashes = Object.fromEntries(Object.entries(baseline.sourceFilesSha256).map(([path, hash]) => [
   path.replace(/^PathOfBuilding-dev\/src\/Data\//, '').replaceAll('\\', '/'), hash,

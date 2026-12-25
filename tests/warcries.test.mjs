@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {readWarcries} from '../tools/import-pob-warcries.mjs';
 import {createCharges} from '../src/combat/charges.mjs';
@@ -47,7 +48,8 @@ function bonuses(s, options = {}) {
   return r;
 }
 
-test('战吼源表逐级核对本地宝石，按角色等级解锁并封顶', () => {
+test('战吼源表逐级核对本地宝石，按角色等级解锁并封顶', (t) => {
+  if (!existsSync(new URL('../PathOfBuilding-dev/src/Data/Gems.lua', import.meta.url))) { t.skip('local PoB source snapshot not present'); return; }
   assert.deepEqual(WARCRIES, readWarcries());
   for (const gem of WARCRIES) {
     assert.equal(gem.naturalMaxLevel, 20);
