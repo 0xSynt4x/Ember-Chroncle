@@ -3,6 +3,7 @@ import {foeProfile,guardFoe} from './foe-rules.mjs';
 import {markPower} from '../skills/marks.mjs';
 import {cursePower,markedDamageMultiplier} from '../skills/curses.mjs';
 import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess} from '../skills/curse-gems.mjs';
+import {monsterModEffects} from './monster-mods.mjs';
 
 export const TACTICS=[
   {id:'normal',name:'均势',desc:'不改变敌方防御。可作为比较实际伤害的基准。'},
@@ -20,6 +21,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   const resistance={fire:base,cold:base,lightning:base,chaos:base*.75};
   if(zone>0)resistance[regionElement(s)]+=.06;
   if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
+  {const fx=monsterModEffects(e);for(const type in resistance)resistance[type]+=fx.resist[type]||0;}
   for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
   resistance.fire+=stats?.enemyFireResistance||0;
   resistance.cold+=stats?.enemyColdResistance||0;
@@ -38,7 +40,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
   }
   resistance.fire+=combustion;
-  const physicalReduction=Math.max(0,(base*.7+(e?.foe?.kind==='armor'?.25:0))*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'))-cursePhysicalReductionLess(s,e));
+  const physicalReduction=Math.max(0,(base*.7+(e?.foe?.kind==='armor'?.25:0)+monsterModEffects(e).physicalReduction)*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'))-cursePhysicalReductionLess(s,e));
   const general=s.counter==='expose'&&e?.resistUntil>s.elapsed;
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
@@ -63,7 +65,13 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
 }
 export const dummyMeter=Symbol('dummyMeter');
 export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false){
-  const dealt=guardFoe(e,outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage),kind);
+  let dealt=guardFoe(e,outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage),kind);
+  if(dealt>0&&!kind){
+    const fx=monsterModEffects(e);
+    if(fx.block){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
+      if((s.seed>>>0)/4294967296<fx.block)dealt=0;}
+    if(dealt>0&&fx.reflect)s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
+  }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
     const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
     if(mask!==7)e.equilibrium={mask,until:s.elapsed+4};
