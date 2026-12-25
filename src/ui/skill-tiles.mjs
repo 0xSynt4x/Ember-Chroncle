@@ -68,7 +68,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
       ['敏捷',required.dexterity>(stats.dexterity??0)?required.dexterity:0],
       ['智慧',required.intelligence>(stats.intelligence??0)?required.intelligence:0],
     ].filter(([,v])=>v>0);
-    return unmet.length?`<div class="gem-stats">${unmet.map(([l,v])=>attr(l,v)).join('')}</div>`:'';})()}
+    return unmet.length?`<div class="gem-stats gem-stats-unmet">${unmet.map(([l,v])=>`<span><b>${v}</b><small>${l}</small></span>`).join('')}</div>`:'';})()}
     ${grant?`<div class="gem-card-note">装备词缀 ${esc(grant.source)} · 固定 Lv.${grant.level}</div>`:''}
     ${nextReason?`<div class="gem-card-note">暂缓升级：${esc(nextReason)}</div>`:''}
     ${status?`<div class="gem-card-status">${esc(status)}</div>`:''}
