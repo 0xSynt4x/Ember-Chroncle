@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -82,12 +83,19 @@ test('retains Vaal secondary effects and only source-backed weapon requirements'
   }
 });
 
-test('records exact SHA-256 hashes for Gems.lua and every local Skills Lua source', async () => {
+test('records exact SHA-256 hashes for Gems.lua and every local Skills Lua source', async t => {
   assert.equal(Object.keys(POB_ACTIVE_GEM_SOURCE_SHA256).length, 11);
   assert.ok(POB_ACTIVE_GEM_SOURCE_SHA256['PathOfBuilding-dev/src/Data/Gems.lua']);
   for (const row of POB_ACTIVE_GEMS) {
     const sourcePath = `PathOfBuilding-dev/src/Data/${row.source}`;
     assert.match(POB_ACTIVE_GEM_SOURCE_SHA256[sourcePath], /^[a-f0-9]{64}$/);
+  }
+  // The locked PoB source snapshot is local-only (not in the repo); the
+  // recorded hashes above still must be well-formed without it.
+  if (Object.keys(POB_ACTIVE_GEM_SOURCE_SHA256)
+    .some(relativePath => !existsSync(new URL(`../${relativePath}`, import.meta.url)))) {
+    t.skip('local PoB source snapshot not present');
+    return;
   }
   for (const [relativePath, expectedHash] of Object.entries(POB_ACTIVE_GEM_SOURCE_SHA256)) {
     const bytes = await readFile(new URL(`../${relativePath}`, import.meta.url));
@@ -96,7 +104,11 @@ test('records exact SHA-256 hashes for Gems.lua and every local Skills Lua sourc
   }
 });
 
-test('catalog generation is reproducible with --check', () => {
+test('catalog generation is reproducible with --check', t => {
+  if (!existsSync(new URL('../PathOfBuilding-dev/src/Data/Gems.lua', import.meta.url))) {
+    t.skip('local PoB source snapshot not present');
+    return;
+  }
   const result = spawnSync(process.execPath, ['tools/import-pob-active-gem-catalog.mjs', '--check'], {
     cwd: projectRoot,
     encoding: 'utf8',

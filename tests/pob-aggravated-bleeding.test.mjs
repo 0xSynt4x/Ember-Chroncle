@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {advanceGame,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {passiveStats} from '../src/data/pob-passive-effects.mjs';
@@ -90,7 +90,8 @@ function dotTick({aggravated=false,moving=false}={}){
   return s.enemy.dotDamage;
 }
 
-test('PoB nodes 57651 and 12215 map the attack-critical aggravation modifier, and Bloodletting maps attack hits',()=>{
+test('PoB nodes 57651 and 12215 map the attack-critical aggravation modifier, and Bloodletting maps attack hits',(t)=>{
+  if(!existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua',import.meta.url))){ t.skip('local PoB source snapshot not present'); return; }
   const sourceNodes=Object.values(readTree().nodes);
   const modCache=readFileSync(new URL('../PathOfBuilding-dev/src/Data/ModCache.lua',import.meta.url),'utf8');
   assert.ok(modCache.includes(`c["${source}"]={{}," to Aggravate Bleeding on targets you Critically Strike  "}`),

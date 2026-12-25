@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {ITEM_BASES} from '../src/data/item-base-data.mjs';
@@ -49,7 +50,8 @@ function equipGlobal(s, id, influences = ['crusader']) {
   return item;
 }
 
-test('七条自然生成全局冷却恢复词缀与 PoB 原文、部位、势力、等级、权重和范围一致', async () => {
+test('七条自然生成全局冷却恢复词缀与 PoB 原文、部位、势力、等级、权重和范围一致', async (t) => {
+  if (!existsSync(SOURCE)) { t.skip('local PoB source snapshot not present'); return; }
   const source = await readFile(SOURCE, 'utf8');
   for (const expected of GLOBAL_MODS) {
     const def = pobMod(expected.id);

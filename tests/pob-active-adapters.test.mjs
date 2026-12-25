@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {POB_ACTIVE_GEMS} from '../src/data/pob-active-gem-catalog.mjs';
@@ -49,14 +49,22 @@ function translatedTags(gem) {
   return [...new Set(gem.tags.map(tag => sourceTags[tag]).filter(Boolean))];
 }
 
-test('十五张主动技能卡与候选直击技能均接入可执行的分段规则', () => {
+test('十五张主动技能卡与候选直击技能均接入可执行的分段规则', t => {
   assert.deepEqual(Object.keys(POB_ACTIVE_ADAPTERS).sort(), expectedIds.sort());
-  for (const id of new Set([...expectedIds, ...expectedDirectHitCandidates])) {
+  const ids = [...new Set([...expectedIds, ...expectedDirectHitCandidates])];
+  for (const id of ids) {
     const gem = catalogById.get(id);
-    assert.deepEqual(sourceSkillTypes(sourceBlock(gem.source, gem.effectId)), gem.skillTypes);
     const result = POB_ACTIVE_DAMAGE_REGISTRY[id].resolve({weapon:{physical:100}, weaponIntervalSeconds:1});
     assert.equal(result.effectId, gem.effectId);
     assert.ok(result.segments.some(segment => segment.hit > 0));
+  }
+  if (ids.some(id => !existsSync(resolve(root, 'PathOfBuilding-dev/src/Data', catalogById.get(id).source)))) {
+    t.skip('local PoB source snapshot not present');
+    return;
+  }
+  for (const id of ids) {
+    const gem = catalogById.get(id);
+    assert.deepEqual(sourceSkillTypes(sourceBlock(gem.source, gem.effectId)), gem.skillTypes);
   }
 });
 
@@ -90,7 +98,12 @@ test('来源字段、等级来源、单体命中与说明完整且使用中文',
   }
 });
 
-test('每条动作间隔与 PoB castTime 精确一致，且来源武器限制一致', () => {
+test('每条动作间隔与 PoB castTime 精确一致，且来源武器限制一致', t => {
+  if (Object.values(POB_ACTIVE_ADAPTERS).some(adapter =>
+    !existsSync(resolve(root, 'PathOfBuilding-dev/src/Data', adapter.pob.source)))) {
+    t.skip('local PoB source snapshot not present');
+    return;
+  }
   for (const [id, adapter] of Object.entries(POB_ACTIVE_ADAPTERS)) {
     const block = sourceBlock(adapter.pob.source, adapter.pob.effectId);
     assert.deepEqual(adapter.pob.skillTypes, sourceSkillTypes(block), id + ' skillTypes 必须与本地 PoB 一致');

@@ -69,8 +69,14 @@ function starve(s) {
   near(s.mana, stats.manaRegen / 4);
 }
 
-test('levels 1–100 select the highest eligible ordinary mana flask from PoB 3.29', async () => {
-  const lua = await readFile(new URL('../PathOfBuilding-dev/src/Data/Bases/flask.lua', import.meta.url), 'utf8');
+test('levels 1–100 select the highest eligible ordinary mana flask from PoB 3.29', async t => {
+  let lua;
+  try {
+    lua = await readFile(new URL('../PathOfBuilding-dev/src/Data/Bases/flask.lua', import.meta.url), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') { t.skip('local PoB source snapshot not present'); return; }
+    throw error;
+  }
   const bases = [];
   for (const [, block] of lua.matchAll(/itemBases\["[^"]+"\] = \{([\s\S]*?)\r?\n\}/g)) {
     if (!block.includes('subType = "Mana"')) continue;
@@ -116,6 +122,11 @@ test('an unsupported or affordable main skill leaves the flask idle, a shortfall
   assert.equal(resumed.actionCount, 2);
   near(resumed.manaFlask.remaining, 6.75);
   resumed.mana = stats.manaCap - 1;
+  // Hold the next cast so this tick measures only the flask topping mana
+  // off and stopping, not a cast spending mana again in the same tick.
+  for (const active of equippedGemGroups(resumed).flatMap(group => group.active)) {
+    gemRuntimeFor(resumed, active.instance.id).actionTimer = 0;
+  }
   advanceGame(resumed, .25);
   near(resumed.mana, stats.manaCap);
   assert.equal(resumed.manaFlask.rate, 0);

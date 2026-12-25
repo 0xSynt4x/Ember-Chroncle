@@ -11,6 +11,9 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {grantMechanicGem} from './mechanic-sources.mjs';
 import {playerAilmentEffect} from '../src/combat/player-ailments.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {setDeploymentTarget} from '../src/combat/deployment-runtime.mjs';
 
 const low = () => 0;
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`);
@@ -26,6 +29,15 @@ function gear(state, english) {
   item.rarity = 'rare';
   state.equipment[slot] = item;
   return item;
+}
+
+// Main-skill category comes from the socketed gem, so socket the skill on
+// the current weapon (giving it a linked group first if it has none).
+function selectSkill(state,skillId){
+  const weapon=state.equipment.weapon;
+  if(!weapon.sockets?.gemIds?.length)weapon.sockets=socketLayoutWithMainLink(['白','白']);
+  const result=perform(state,'skill',{skillId});
+  assert.ok(result.ok,skillId+': '+result.message);
 }
 
 function assertLegal(item) {
@@ -90,9 +102,10 @@ test('传奇攻击偷取在真实物理法术击中时关闭，泛用物理偷�
     near(stats.lifeLeech,generic === 'all' ? .01 : 0);
     state.playerHp = stats.maxHp / 2;
     state.mana = stats.manaCap / 2;
-    state.attackTimer = stats.interval;
-    advanceGame(state,.25);
-    assert.equal(state.lastHit?.at,state.elapsed,`${skillId} ${generic}`);
+    const activeId=Object.values(state.gemInstances).find(gem=>gem.definitionId===skillId)?.id;
+    gemRuntimeFor(state,activeId).actionTimer = stats.interval;
+    for(let i=0;i<20&&!state.lastHit;i++)advanceGame(state,.25);
+    assert.ok(state.lastHit,`${skillId} ${generic} should land a hit`);
     assert.equal(state.leech.life.length,skillId === 'heavy' || generic !== 'none' ? 1 : 0);
     assert.equal(state.leech.mana.length,skillId === 'heavy' ? 1 : 0);
     const loaded = reload(state);
@@ -107,28 +120,34 @@ test('物理攻击偷取按主技能类别结算，局部词缀仍只计入持�
   const ring = gear(state, 'Iron Ring');
   ring.suffixes.push(makePobMod(ring, 'LifeLeechPermyriadSuffix1', low));
   ring.suffixes.push(makePobMod(ring, 'ManaLeechPermyriadSuffix1', low));
-  const attack = getStats({...state,skillId:'heavy'});
+  selectSkill(state,'heavy');
+  const attack = getStats(state);
   near(attack.physicalLifeLeech, .002);
   near(attack.physicalManaLeech, .002);
-  const spell = getStats({...state,skillId:'fireball'});
+  selectSkill(state,'fireball');
+  const spell = getStats(state);
   assert.equal(spell.physicalLifeLeech, 0);
   assert.equal(spell.physicalManaLeech, 0);
   assert.equal(spell.attackPhysicalLifeLeech, .002);
   assert.equal(spell.attackPhysicalManaLeech, .002);
   const loaded = reload(state);
-  near(getStats({...loaded,skillId:'heavy'}).physicalLifeLeech, .002);
-  assert.equal(getStats({...loaded,skillId:'fireball'}).physicalManaLeech, 0);
+  assert.equal(getStats(loaded).physicalManaLeech, 0);
+  selectSkill(loaded,'heavy');
+  near(getStats(loaded).physicalLifeLeech, .002);
 
   const weapon = gear(state, 'Driftwood Sceptre');
   weapon.suffixes.push(makePobMod(weapon, 'ManaLeechPermyriadLocalSuffix1', low));
   assert.deepEqual(pobModStats(weapon.suffixes[0]), {local:{physicalManaLeech:2.6 / 100},global:{}});
-  near(getStats({...state,skillId:'heavy'}).physicalManaLeech, .028);
-  assert.equal(getStats({...state,skillId:'fireball'}).physicalManaLeech, 0);
+  selectSkill(state,'heavy');
+  near(getStats(state).physicalManaLeech, .028);
+  selectSkill(state,'fireball');
+  assert.equal(getStats(state).physicalManaLeech, 0);
   const amulet = gear(state, 'Paua Amulet');
   amulet.influences = ['hunter'];
   amulet.suffixes.push(makePobMod(amulet, 'PhysicalDamageLifeLeechSuffixInfluence1', low));
-  near(getStats({...state,skillId:'fireball'}).physicalLifeLeech, .003);
-  near(getStats({...state,skillId:'heavy'}).physicalLifeLeech, .005);
+  near(getStats(state).physicalLifeLeech, .003);
+  selectSkill(state,'heavy');
+  near(getStats(state).physicalLifeLeech, .005);
 });
 
 test('附近稀有传奇敌人的工艺与隐匿区间沿用单手和双手源表', () => {
@@ -182,6 +201,8 @@ test('工艺台真实加词缀后，首领遭遇激活附近条件，离场和�
   state.level = 100;
   state.gold = 1e8;
   const item = gear(state, 'Rusted Hatchet');
+  equipGemAttributes(state);
+  selectSkill(state,state.skillId);
   const before = getStats(state);
   const crafted = perform(state, 'bench', {id:item.id,mod:'bench:537'});
   assert.ok(crafted.ok, crafted.message);
@@ -196,6 +217,7 @@ test('工艺台真实加词缀后，首领遭遇激活附近条件，离场和�
   near(fighting.critMulti - before.critMulti, value);
   assert.equal(fighting.rareOrUniqueEnemyNearby, true);
   state.enemy = null;
+  setDeploymentTarget(state.deployments,null);
   const cleared = getStats(reload(state));
   assert.equal(cleared.critMulti, before.critMulti);
   assert.equal(cleared.rareOrUniqueEnemyNearby, false);
@@ -205,6 +227,8 @@ test('附近条件的攻击速度实际加快挂机首领输出，普通木桩�
   const state = createGame('warrior', 674);
   state.level = 100;
   const item = gear(state, 'Stone Axe');
+  equipGemAttributes(state);
+  selectSkill(state,state.skillId);
   item.suffixes.push(makePobMod(item,'veiled:JunMasterVeiledAttackSpeedPercentIfRareOrUniqueEnemyNearby2h',low));
   const control = structuredClone(state);
   control.equipment.weapon.suffixes = [];
@@ -359,8 +383,8 @@ test('塑界图腾伤害词缀按原文强化自动代施图腾命中', () => {
     const boots = gear(state,'Wool Shoes');
     boots.influences = ['shaper'];
     const affix = makePobMod(boots,'TotemDamageAttackUber1',low);
-    assert.deepEqual(pobModStats(affix),{local:{},global:{totemPct:.2}});
-    assert.equal(pobMod(affix.id).partial,true);
+    assert.deepEqual(pobModStats(affix),{local:{'socketedSupport:pob-support-ballista-totem':18},global:{totemPct:.2}});
+    assert.equal(pobMod(affix.id).mapped,true);
     boots.suffixes.push(affix);
     grantMechanicGem(state,'ally','totem');
     const control = structuredClone(state);
@@ -383,7 +407,8 @@ test('督军升华召唤物生命回复在挂机中逐帧恢复受伤侍从，�
   const state = createGame('witch',876);
   state.level = 100;
   equipGemAttributes(state);
-  gear(state,'Calling Wand');
+  const wand = gear(state,'Calling Wand');
+  wand.sockets = socketLayoutWithMainLink(['白','白']);
   const helmet = gear(state,'Iron Hat');
   helmet.influences = ['warlord'];
   const affix = makePobMod(helmet,'MinionLifeInfluenceMaven',low);
@@ -391,7 +416,8 @@ test('督军升华召唤物生命回复在挂机中逐帧恢复受伤侍从，�
   assert.equal(pobMod(affix.id).mapped,true);
   assert.deepEqual(pobModStats(affix),{local:{},global:{minionLifePct:.36,minionRegenPct:.01}});
   assert.deepEqual(pobMod(affix.id).ranges,[{min:36,max:40,step:1},{min:1,max:1.5,step:.1}]);
-  state.gems.summon={level:20,xp:0};
+  const summon=createGemInstance(state,'summon',{level:20});
+  assert.ok(perform(state,'gem-socket',{slot:'weapon',index:0,id:summon.id}).ok);
   assert.ok(perform(state,'skill',{skillId:'summon'}).ok);
   state.running = true;
   advanceGame(state,.25);

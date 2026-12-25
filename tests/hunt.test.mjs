@@ -13,7 +13,9 @@ function veteran(){
   const s=createGame('ranger',42);
   s.level=100;s.highestZone=11;
   equipGemAttributes(s);
+  const sockets=s.equipment.weapon.sockets;
   s.equipment.weapon=generateItem(s,100,'rare','weapon',s.equipment.weapon.weaponType);
+  s.equipment.weapon.sockets=sockets;
   assert.equal(getStats(s).gemLayout.mainActive,true);
   s.playerHp=getStats(s).maxHp;
   return s;

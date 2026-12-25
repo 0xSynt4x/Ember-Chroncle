@@ -7,6 +7,8 @@ import {critBonus,mapModAllowed,mapModValue,mapRiskText,validMapMod} from '../sr
 import {makePobMod} from '../src/items/pob-mods.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 import {createTestGame} from './helpers.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const byId=id=>MAP_MODS.find(mod=>mod.id===id);
 const reload=state=>deserializeGame(serializeGame(state));
@@ -172,7 +174,10 @@ test('map ailment state survives saves and is cleared on completion or abandonme
   finished.activeMap.kills=19;
   advanceGame(finished,.25);
   assert.ok(finished.enemy?.isBoss);
-  finished.enemy.hp=1;finished.attackTimer=10;
+  finished.enemy.hp=1;
+  const mainGem=equippedGemGroups(finished).flatMap(group=>group.active).find(member=>member.instance);
+  assert.ok(mainGem,'map fixture needs an equipped active gem');
+  gemRuntimeFor(finished,mainGem.instance.id).actionTimer=getStats(finished).interval;
   advanceGame(finished,.25);
   assert.equal(finished.activeMap,null);
   assert.deepEqual(finished.playerAilments,newPlayerAilments());

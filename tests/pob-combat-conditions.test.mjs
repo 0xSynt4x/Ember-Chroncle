@@ -78,18 +78,20 @@ function expectOnlineOfflineSame(state,seconds) {
 test('enemy full-life critical chance expires before a repeated attack hits again',()=>{
   const game=build('shadow',[8920],'double');
   startEnemy(game);
-  game.seed=1;
+  const boostedCritChance=getStats(game).critChance;
+  game.seed=2;
   const first=attack(game);
   assert.ok(first, 'first strike lands');
   const control=build('shadow',[],'double');
   startEnemy(control);
-  control.seed=1;
+  control.seed=2;
   attack(control);
   const second=game.lastHit;
   assert.ok(second.at===game.elapsed);
   assert.equal(second.crit,false,'the second strike rolls without the first-hit full-life bonus');
   const stats=getStats(game);
   assert.equal(stats.passiveCombatChecks.find(check=>check.condition==='enemyFullLife')?.active,false);
+  assert.ok(stats.critChance<boostedCritChance,'full-life crit bonus is gone after the first hit');
 });
 
 test('shocked-enemy critical chance follows shocks gained during a batched online and offline tick',()=>{

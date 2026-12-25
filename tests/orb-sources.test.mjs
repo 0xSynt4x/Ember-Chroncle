@@ -172,7 +172,7 @@ test('救赎者权杖仅在击杀时获蓝球，清空策略仍统计生成次�
     assert.equal(getStats(s).powerChargeOnKill, .1);
     const boss = structuredClone(s);
     boss.enemy.isBoss = true;
-    strike(boss, 1);
+    strike(boss, 14);
     assert.equal(boss.lastHit.crit, true);
     assert.equal(boss.charges.stats.generated, 0);
     strike(s, 8, true);
@@ -186,13 +186,15 @@ test('塑界者弓和工艺箭袋分别提供暴击蓝绿球，卸下箭袋仅�
   const s = encounter('ranger');
   assert.equal(getStats(s).powerChargeOnCrit, .1);
   assert.equal(getStats(s).frenzyChargeOnCrit, .05);
-  strike(s, 4);
+  // Seeds re-derived after combat RNG consumption changed: non-crit,
+  // crit gaining only frenzy, then crit gaining power.
+  strike(s, 1);
   assert.equal(s.lastHit.crit, false);
   assert.equal(s.charges.stats.generated, 0);
-  strike(s, 131);
+  strike(s, 964);
   assert.equal(s.lastHit.crit, true);
   assert.deepEqual(s.charges.stacks.frenzy, [4]);
-  strike(s, 320);
+  strike(s, 417);
   assert.deepEqual(s.charges.stacks, {frenzy:[3.75], power:[4], endurance:[]});
   s.running = false;
   assert.match(orbText(s), /绿球 1\/3 .*暴击 5%/);
