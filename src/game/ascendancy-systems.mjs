@@ -14,6 +14,7 @@ export function newAscSys() {
     shrine: null, shrineUntil: 0, shrineTimer: 0,
     valour: 0, bannerValour: 0, bannerUntil: 0, hallow: 0, hallowBuffUntil: 0,
     mirageUntil: 0, sentinelHp: 0, sentinelSummoned: 0,
+    defiance: 0, defianceUntil: 0, defianceLastGain: -99,
     distiller: {}, tinctureUntil: 0, tinctureBurn: 0};
 }
 // Regular shrine buffs (PoB CalcPerform.lua shrine section; Harmony of
@@ -104,6 +105,14 @@ export function ascSystemStats(s, flags) {
   if (a.distiller?.diamond && flags.distillerCritPct) out.critChancePct = flags.distillerCritPct;
   if (a.distiller?.bismuth && flags.distillerPenetration) out.elementalPenetration = flags.distillerPenetration;
   if (a.distiller?.amethyst && flags.distillerExtraChaos) out.extraPhysChaos = (out.extraPhysChaos || 0) + flags.distillerExtraChaos;
+  // Mistress of Sacrifice / Ascendant: offerings also affect you, scaled
+  // by the reduced-effect line on the same node.
+  if (flags.offeringAffectsYou) {
+    const scale = 1 - (flags.offeringEffectOnYouLessPct || 0);
+    out.attackSpeed = (out.attackSpeed || 0) + .1 * scale;
+    out.castSpeed = (out.castSpeed || 0) + .1 * scale;
+  }
+  if (flags.defianceMax && a.defianceUntil > now) out.defianceStacks = a.defiance;
   return out;
 }
 export function tickAscSystems(s, stats, dt, random) {
@@ -207,6 +216,14 @@ export function ascOnHit(s, stats, enemy) {
 export function ascOnPlayerHit(s, stats, spell) {
   s.ascSys ??= newAscSys();
   const a = s.ascSys;
+  // Defy Pain: gain Defiance on losing life to a hit (10s, throttled
+  // 0.3s); reaching the maximum (10) loses all Defiance.
+  if (stats.defianceMax && s.elapsed - (a.defianceLastGain ?? -99) >= .3) {
+    a.defianceLastGain = s.elapsed;
+    a.defiance = (a.defianceUntil > s.elapsed ? a.defiance : 0) + 1;
+    a.defianceUntil = s.elapsed + 10;
+    if (a.defiance >= stats.defianceMax) { a.defiance = 0; a.defianceUntil = 0; }
+  }
   // Wind Ward: lose all Gale Force when Hit.
   if (stats.galeLoseOnHit) a.gale = 0;
   if (stats.barkskin) {

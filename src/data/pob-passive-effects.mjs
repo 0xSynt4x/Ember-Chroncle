@@ -59,6 +59,7 @@ export function passiveStats(node, state, skill, stats) {
     if (modifier.shield && !hasShield) continue;
     if (modifier.staffOrShield && !hasShield && (main?.weaponType ?? weapon?.weaponType) !== 'staff') continue;
     if (modifier.tags && !modifier.tags.every(tag => skill.tags.includes(tag))) continue;
+    if (modifier.stance && state.stance !== modifier.stance) continue;
     if (modifier.combat && !passiveCombatCondition(modifier.combat, state, stats)) continue;
     if (modifier.recent) {
       const age = state.elapsed - state.recent?.[modifier.recent];

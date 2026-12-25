@@ -1,4 +1,5 @@
 import {updateStage} from './stage.mjs';
+import {monsterDisplayName,monsterRarityColor,MONSTER_RARITY} from '../combat/monster-mods.mjs';
 import {advanceLevel,TACTICS,tacticState,lifeFlaskRecovery,flaskCost} from '../core/engine.mjs';
 import {currentArea} from '../core/systems.mjs';
 import {bountyOptions} from './bounty.mjs';
@@ -61,11 +62,11 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const recovering=s.recovery>0,paused=!s.running;
   area.dataset.state=run?.camp?'camp':recovering?'recover':paused?'idle':e?.isBoss?'boss':'battle';
   text($('combat-status'),run?.camp?'营地抉择':recovering?'复苏中':paused?s.enemy?'已暂停':'营火休整':e?.isBoss?'首领战':'探索中');
-  text($('enemy-name'),e?.name||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':z.boss));
-  text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?`${e.isBoss?'首领':'敌人'} · Lv.${z.level}`:s.running?'前行中':'区域首领');
+  text($('enemy-name'),(e?monsterDisplayName(e):null)||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':z.boss));
+  text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?`${e.isBoss?'首领':(MONSTER_RARITY[e.rarity]?.name||'敌人')} · Lv.${z.level}`:s.running?'前行中':'区域首领');
   const glyph=run?.camp||recovering?'fire':e&&!e.isBoss?'skull':'crown';
   if($('enemy-icon').dataset.glyph!==glyph){$('enemy-icon').dataset.glyph=glyph;$('enemy-icon').innerHTML=icon(glyph);}
-  text($('enemy-hp-label'),e?`${Math.ceil(e.hp)} / ${e.maxHp}`:'');$('enemy-hp-bar').style.width=e?`${100*e.hp/e.maxHp}%`:'0%';
+  $('enemy-name').style.color=e?monsterRarityColor(e):'';text($('enemy-hp-label'),e?`${Math.ceil(e.hp)} / ${e.maxHp}`:'');$('enemy-hp-bar').style.width=e?`${100*e.hp/e.maxHp}%`:'0%';
   const status=e?enemyStatuses():'';if(status!==$('enemy-statuses').dataset.status){$('enemy-statuses').dataset.status=status;$('enemy-statuses').innerHTML=status;}
   text($('zone-progress-label'),`${run?'本站':s.activeMap?'地图':'区域'}遭遇 · ${progress} / ${goal}`);$('zone-progress-bar').style.width=`${progress/goal*100}%`;
   const wait=advanceLevel(s);

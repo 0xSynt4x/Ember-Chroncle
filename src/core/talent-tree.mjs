@@ -1,101 +1,77 @@
-import {OUTER_CORES} from '../items/cores.mjs';
 import {POB_NODES, POB_GROUPS} from '../data/pob-tree-data.mjs';
+import {applyPassiveLineEffects} from '../game/passive-line-effects.mjs';
 
 export const CLASS_START_NODES = Object.fromEntries(['warrior','ranger','witch','duelist','templar','shadow','scion'].map(id=>[id,`start-${id}`]));
-const regions = [
-  ['warrior','不屈',[
-    ['steadyBlows','坚毅重击','攻击无法暴击；每第3次攻击造成双倍直击伤害。'],
-    ['ironSkin','钢铁之躯','闪避率转化为护甲（每1%提供9护甲），无法闪避。'],
-    ['bloodSacrifice','血祭','攻击每次消耗2%最大生命，直击伤害提高35%；生命不足以支付时不能攻击。燃血：优先以生命支付技能费用，成功时伤害提高20%；生命不足则使用魔力，不获增伤。'],
-  ]],
-  ['ranger','疾风',[
-    ['ambush','贴身猎杀','每次遭遇的前2次攻击直击伤害提高60%；后续攻击直击伤害降低20%。'],
-    ['windDancer','风舞者','4秒内未受命中时，下一次承受伤害降低40%；受命中后4秒内承受伤害提高20%。'],
-    ['focus','猎手专注','投射物未暴击时积累专注，最多5层；暴击每层额外提高10%直击伤害，随后清空。'],
-  ]],
-  ['witch','秘法',[
-    ['elementalCycle','元素轮转','元素技能每第3次行动必定暴击，其余行动无法暴击；无法暴击的规则优先。'],
-    ['soulPact','灵魂契约','召唤技能伤害翻倍，但生命自然回复归零。'],
-    ['burningHeart','余烬之心','点燃伤害提高80%；对正在点燃的敌人直击伤害降低25%。'],
-  ]],
-  ['duelist','刀锋',[
-    ['crimsonDance','血色舞步','最多8层流血同时造成伤害，每层伤害降低50%，不再获得对移动目标的额外流血伤害；没有流血来源时不产生流血。'],
-    ['vaalPact','瓦尔之约','直击伤害的2%立即回复生命，每击最多回复8%最大生命；生命自然回复归零。汲流：直击伤害的4%转为生命、2%转为魔力，分3秒返还；每秒回复上限分别为可用生命的15%、可用魔力的10%。'],
-    ['glancingBlows','斗转格挡','35%几率格挡命中并减半伤害；未格挡的命中伤害提高15%。'],
-  ]],
-  ['templar','誓言',[
-    ['shieldOath','守盾誓约','装备盾牌时，每第4次行动命中回复8%最大生命；直击伤害降低10%。'],
-    ['zealotsOath','狂热誓言','自然回复改为回复护盾；护盾上限为最大生命的25%，优先承受命中伤害，无法自然回复生命。'],
-    ['holyEcho','神圣回响','法术每第3次施放额外回响一次，造成50%伤害；攻击无法暴击。'],
-  ]],
-  ['shadow','暗影',[
-    ['perfectAgony','完美苦痛','暴击施加的持续伤害也享受暴击倍率；所有直击伤害降低30%。'],
-    ['ghostDance','幽影之舞','闪避成功时回复3%最大生命，冷却2秒；护甲归零。'],
-    ['toxicGrowth','毒性增殖','毒素最多叠加6层，暴击一次施加2层；每层毒素伤害降低35%。'],
-  ]],
-  ['scion','命运',[
-    ['lastStand','孤注一掷','生命不高于35%时，直击伤害提高60%、承受伤害降低20%；其余时间直击伤害降低20%。'],
-    ['fatefulStrike','命运轮盘','每第5次行动必定暴击并额外提高50%暴击伤害；其余行动直击伤害降低10%。无法暴击的规则优先。'],
-    ['flaskBlood','药血同源','生命药剂回复量提高60%，改为3秒内持续回复，药效无法叠加；充能消耗与冷却不变。'],
-  ]],
-];
+const labels = new Map([
+  ['warrior','不屈'],['ranger','疾风'],['witch','秘法'],['duelist','刀锋'],
+  ['templar','誓言'],['shadow','暗影'],['scion','命运'],
+]);
+
+// Original PoB 3.29 keystones (vendor tree.lua) whose stat lines the tree
+// translator left in node.unsupported. Each entry wires the original
+// mechanic in the engine; node ids keep their historical values so saved
+// allocations and routes stay valid. Glacial Cage is a notable in the
+// original tree, not a keystone.
 const keystoneUnlocks={
-  ironSkin:'解锁铸骨、铁鸣属性换算。',
-  bloodSacrifice:'解锁血潮属性换算。',
-  soulPact:'解锁静思、共魂属性换算。',
-  steadyBlows:'解锁洞察属性换算。',
+  ironReflexes:'解锁铸骨、铁鸣属性换算。',
+  bloodMagic:'解锁血潮属性换算。',
+  minionInstability:'解锁静思、共魂属性换算。',
+  resoluteTechnique:'解锁洞察属性换算。',
   ghostDance:'解锁疾行属性换算。',
   zealotsOath:'解锁澄壁、镜光、折霜属性换算。',
-  fatefulStrike:'解锁洞察属性换算。',
+  conduit:'解锁洞察属性换算。',
 };
-
-// The four local mechanics per class use the source keystones' coordinates.
-// Only these entries use the game's adapted descriptions and effects.
-const coreLocations = {
-  warrior:[31961,10661,57279,24720],
-  ranger:[42178,11239,54922,54307],
-  witch:[22088,18663,44941,62849],
-  duelist:[17818,10808,39713,50679],
-  templar:[58556,63425,42343,12128],
-  shadow:[23407,35255,62791,24426],
-  scion:[21650,23540,19732,60247],
+// pobId: [id, effect, name, description, icon]
+const originalKeystones = {
+  31961:['warrior-0-10','resoluteTechnique','坚毅之心','你的命中无法被闪避。永不造成暴击。','hammer'],
+  10661:['warrior-1-10','ironReflexes','霸体','所有闪避值转化为护甲。敏捷不再提供闪避值加成。','shield'],
+  57279:['warrior-2-10','bloodMagic','血魔法','移除全部魔力。最大生命总增 10%。技能消耗生命而非魔力。技能保留生命而非魔力。','heart'],
+  24720:['core-warrior','imbalancedGuard','失衡卫士','100% 几率以 200% 护甲防御。任意伤害类型的最大伤害减免为 50%。','shield'],
+  42178:['ranger-0-10','pointBlank','零点射击','投射物攻击命中对移动起始处的目标至多造成 30% 总增伤害，投射物飞行越远伤害越低。','bow'],
+  11239:['ranger-1-10','windDancer','风舞者','近期未被攻击命中时，承受的攻击伤害总降 20%。近期被攻击命中时，闪避攻击的几率总增 10%，承受的攻击伤害总增 20%。','wind'],
+  54922:['ranger-2-10','arrowDancing','箭矢闪跃','对投射物攻击的闪避值翻倍。对近战攻击的闪避值总降 25%。','wind'],
+  54307:['core-ranger','acrobatics','移形换影','法术伤害压制几率的修正改为以 50% 的数值作用于法术命中闪避几率。法术命中闪避几率上限为 75%。','wind'],
+  22088:['witch-0-10','elementalOverload','元素超载','过去 8 秒内造成过暴击的技能，其元素命中与异常伤害总增 40%。你的暴击不造成额外伤害。异常永不视为来自暴击。','bolt'],
+  18663:['witch-1-10','minionInstability','召唤生物不稳定','召唤生物降至低生命时爆炸，对周围敌人造成其生命 33% 的火焰伤害。','flame'],
+  44941:['witch-2-10','avatarOfFire','火之化身','50% 物理、冰霜与闪电伤害转化为火焰伤害。无法造成非火焰伤害。','flame'],
+  62849:['core-witch','glacialCage','冰川牢笼','敌人被你冰缓的每一秒，使其永久承受的伤害提高 1%，至多 10%。','snow'],
+  17818:['duelist-0-10','crimsonDance','绯红舞蹈','可对敌人施加至多 8 层流血。你的流血在敌人移动时不造成额外伤害，且无法被加剧。流血伤害总降 50%。','bleed'],
+  10808:['duelist-1-10','vaalPact','瓦尔冥约','近战伤害的生命偷取立即生效。无法通过偷取以外的方式回复生命。','heart'],
+  39713:['duelist-2-10','glancingBlows','侧身之击','攻击伤害格挡几率翻倍。法术伤害格挡几率翻倍。被格挡命中时承受 65% 伤害。','shield'],
+  50679:['core-duelist','versatileCombatant','全能斗士','攻击伤害最大格挡几率 -10%。法术伤害最大格挡几率 -10%。每 1% 超出上限的攻击格挡几率，法术格挡几率 +2%。','swords'],
+  58556:['templar-0-10','divineShield','神圣护盾','能量护盾无法回复至超过护甲值。近期被命中防止的物理伤害的 3% 每秒回复为能量护盾。','barrier'],
+  63425:['templar-1-10','zealotsOath','狂热誓言','生命回复改为作用于能量护盾。','shield'],
+  42343:['templar-2-10','runebinder','符文绑定','可召唤图腾数量上限 -1。可在敌人身上额外附着一个烙印。','book'],
+  12128:['core-templar','bitterFrost','刺骨严霜','被你的命中冰缓的敌人，其承受的冰霜伤害按冰缓效果提高。处于你的冰缓区域中的敌人同样如此。无法造成非冰霜伤害。','snow'],
+  23407:['shadow-0-10','perfectAgony','完美苦痛','异常的持续伤害倍率等于暴击倍率。暴击不造成额外伤害。非暴击无法施加异常。','crosshair'],
+  35255:['shadow-1-10','ghostDance','鬼魅舞步','能量护盾无法回复至超过闪避值。每 2 秒获得一层幽影，至多 3 层。被命中时失去一层幽影，回复相当于闪避值 3% 的能量护盾。','ghost'],
+  62791:['shadow-2-10','letheShade','遗忘之影','若你在过去一秒内开始承受持续伤害，则承受的持续伤害总降 50%。你身上的异常持续时间总增 100%。','ghost'],
+  24426:['core-shadow','ghostReaver','灵能护体','偷取能量护盾而非生命。每秒通过偷取回复的能量护盾上限翻倍。无法充能能量护盾。','barrier'],
+  21650:['scion-0-10','eternalYouth','青春永驻','生命回复速度总降 50%。每秒通过偷取回复生命的上限总降 50%。能量护盾充能改为作用于生命。','heart'],
+  23540:['scion-1-10','conduit','能量连接','与附近队友共享耐力、狂怒与暴击球。','gem'],
+  19732:['scion-2-10','theAgnostic','惘信者','移除全部能量护盾。生命未满时，每秒牺牲 20% 魔力以回复等量生命。','book'],
+  60247:['core-scion','solipsism','唯我论','智慧不再提供固有能量护盾加成。每 15 点智慧使你身上的元素异常持续时间缩短 2%。','book'],
 };
+const cores = new Map(Object.entries(originalKeystones).map(([pobId,[id,effect,name,text,icon]])=>{
+  const description = keystoneUnlocks[effect] ? text + ' ' + keystoneUnlocks[effect] : text;
+  return [Number(pobId), {id, effect, name, description, icon, stats:{}}];
+}));
 const coreIcons = {
-  ironSkin:'shield', bloodSacrifice:'heart', soulPact:'ghost', burningHeart:'flame',
-  crimsonDance:'swords', vaalPact:'heart', zealotsOath:'shield', perfectAgony:'crosshair',
-  ghostDance:'ghost', toxicGrowth:'skull',
   ironWill:'book', ironGrip:'bow', painAttunement:'heart', preciseTechnique:'crosshair',
   unwaveringStance:'shield',
   magebane:'spellGuard', mindOverMatter:'book', hexMaster:'ghost', wickedWard:'barrier',
 };
 const passiveEffects = {
-  'warrior-2-10':['bloodContract'],
   'pob-34098':['mindOverMatter'],
-  'core-witch':['borrowLight'],
   'pob-56075':['eldritchBattery'],
   'pob-11455':['void'],
-  'duelist-1-10':['siphon'],
 };
 const passiveDescriptions = {
-  borrowLight:'借光：获得相当于生命上限15%的额外护盾，技能优先消耗护盾支付费用，不足时使用魔力；护盾充能等待缩短至1秒。',
   eldritchBattery:'异能魔力（EB）：技能费用先消耗能量护盾，不足部分再消耗魔力；受到的伤害中由魔力承担的部分先消耗能量护盾，护盾不再直接保护生命；能量护盾充能速度减半。',
   void:'空壳：获得原生命上限80%的护盾。',
 };
 const socketLocations = {warrior:33631, ranger:34483, witch:41263, duelist:28475, templar:36634, shadow:33989, scion:31683};
 const sockets = new Map(Object.entries(socketLocations).map(([branch, id]) => [id, branch]));
-const cores = new Map();
-const labels = new Map();
-for (const [branch, label, inner] of regions) {
-  labels.set(branch, label);
-  const effects = [...inner, OUTER_CORES[branch]];
-  effects.forEach(([effect, name, text, icon], index) => {
-    const id = index === 3 ? 'core-' + branch : branch + '-' + index + '-10';
-    const description = keystoneUnlocks[effect] ? text + ' ' + keystoneUnlocks[effect] : text;
-    cores.set(coreLocations[branch][index], {
-      id, effect, name, description, icon:icon || coreIcons[effect] || 'spark', adapted:true, stats:{}
-    });
-  });
-}
 
 const statIcons = {
   armor:'shield', armorPct:'shield', maxHp:'heart', hpPct:'heart', regen:'heart', lifeOnHit:'heart',
@@ -145,14 +121,16 @@ function localNode(source) {
   if (core) {
     delete node.unsupported;
     delete node.conditions;
-    const adaptedCore=core.effect==='mindOverMatter'
-      ? {...core,kind:'keystone',description:core.description+' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。'}
-      : {...core,kind:'keystone'};
-    return attachPassiveEffects({...node, ...adaptedCore});
+    return attachPassiveEffects({...node, ...core});
   }
-  const key = Object.keys(node.stats)[0] || Object.keys(node.conditions?.[0]?.stats || {})[0];
-  node.icon = coreIcons[node.effect] || statIcons[key] || 'spark';
-  return attachPassiveEffects(node);
+  if (node.pobId === 34098) {
+    node.description += ' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。';
+  }
+  if (node.pobId === 56075) node.effect = 'eldritchBattery';
+  const mapped = applyPassiveLineEffects(node);
+  const key = Object.keys(mapped.stats)[0] || Object.keys(mapped.conditions?.[0]?.stats || {})[0];
+  mapped.icon = coreIcons[mapped.effect] || statIcons[key] || 'spark';
+  return attachPassiveEffects(mapped);
 }
 
 export const TREE_GROUPS = POB_GROUPS;

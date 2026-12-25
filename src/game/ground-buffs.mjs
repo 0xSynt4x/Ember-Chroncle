@@ -34,12 +34,16 @@ export function groundActive(s, kind) {
 export function applyGroundStats(s, result) {
   const consecrated = groundActive(s, 'consecrated') || !!result.stationaryConsecrated;
   if (consecrated) {
-    result.lifeRegenPct = (result.lifeRegenPct || 0) + CONSECRATED_LIFE_REGEN_PCT;
-    result.reducedCurseEffectOnPlayerPct =
-      Math.max(result.reducedCurseEffectOnPlayerPct || 0, CONSECRATED_CURSE_REDUCTION);
+    // Increased effect of consecrated ground scales both of its effects.
+    const effect = 1 + (result.consecratedEffectPct || 0);
+    result.lifeRegenPct = (result.lifeRegenPct || 0) + CONSECRATED_LIFE_REGEN_PCT * effect;
+    result.reducedCurseEffectOnPlayerPct = Math.min(1,
+      (result.reducedCurseEffectOnPlayerPct || 0) + CONSECRATED_CURSE_REDUCTION * effect);
+    if (result.consecratedAccuracyPct)
+      result.accuracyPct = (result.accuracyPct || 0) + result.consecratedAccuracyPct;
     // Pious Path: life regeneration also recovers energy shield. Modelled
     // as ES regen equal to the consecrated life regen rate.
-    if (result.consecratedEsRegen) result.esRegenPct = (result.esRegenPct || 0) + CONSECRATED_LIFE_REGEN_PCT;
+    if (result.consecratedEsRegen) result.esRegenPct = (result.esRegenPct || 0) + CONSECRATED_LIFE_REGEN_PCT * effect;
     // Sanctuary: consecrated ground applies 15% increased damage taken.
     if (result.consecratedDamageTakenPct) {
       result.enemyDamageTakenPct = (result.enemyDamageTakenPct || 0) + result.consecratedDamageTakenPct;
