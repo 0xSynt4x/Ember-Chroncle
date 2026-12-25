@@ -430,14 +430,16 @@ test('装备辅助按原词缀授予固定等级，升华与重骰保留独立�
     const gear = equip(s,base,[id],[source]);
     const affix = gear.suffixes[0];
     const grant = {id:gem,level,source:pobMod(id).name};
-    assert.deepEqual(itemSupportGems(gear),[grant]);
+    // Trap/mine gems discarded 2026-12-26: their item grants resolve to none.
+    const expectedGrants = gem.startsWith('mechanic-rune-') ? [] : [grant];
+    assert.deepEqual(itemSupportGems(gear),expectedGrants);
     const rolled = rerollPobMod(gear,affix,high);
     assert.equal(rolled.values[0],level);
     assert.ok(rolled.values[1] > affix.values[1]);
-    assert.ok(pobModText(rolled).includes(`${level} 级`));
+    if (expectedGrants.length) assert.ok(pobModText(rolled).includes(`${level} 级`));
     if (gem === 'haste') assert.deepEqual(pobModStats(rolled).global,{attackSpeed:rolled.values[1] / 100});
     gear.suffixes[0] = rolled;
-    assert.deepEqual(itemSupportGems(reload(s).equipment[gear.slot]),[grant]);
+    assert.deepEqual(itemSupportGems(reload(s).equipment[gear.slot]),expectedGrants);
     rolled.values[0]++;
     assert.throws(() => reload(s),/词缀/);
     rolled.values[0]--;

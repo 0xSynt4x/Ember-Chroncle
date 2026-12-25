@@ -1,4 +1,6 @@
 // Generated from the locked PoB 3.29 source snapshot.
+// Scope note 2026-12-26: trap/mine rows hand-marked discarded (user decision)
+// pending regeneration from the locked PoB snapshot; see src/skills/gem-scope.mjs.
 export const POB_SUPPORT_GEM_SOURCE_SHA256 = {
   "Gems.lua": "3765c7727fb91555f7892c8089530e790454b52f416651a68e4d734cf31382b7",
   "Skills/act_dex.lua": "7204dee71c700448d32b808ed4a888ceae2b0c5e81a4b6e62d274cb9e80d6124",

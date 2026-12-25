@@ -105,8 +105,8 @@ test('added supports exist with original unlock levels',()=>{
   assert.equal(supportRows.length,263,'coverage profile retains all source support records');
   // 193 completion in-scope + 29 phase in-scope but completion-deferred
   // (trigger/deployment/reservation archetypes, 2026-12-25 decision).
-  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,221,'coverage profile retains current in-scope support records');
-  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,190,'completion denominator excludes deferred archetypes');
+  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,208,'coverage profile retains current in-scope support records');
+  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,187,'completion denominator excludes deferred archetypes');
 });
 test('PoB minion supports use isolated minion fields, original rows and summon-only links',()=>{
   const expectedUnlock={'minion-damage':8,'minion-life':18,'minion-speed':18,'elemental-army':31,'summon-phantasm':4,'feeding-frenzy':31,predator:18,'meat-shield':31,'infernal-legion':8,'fresh-meat':18};
