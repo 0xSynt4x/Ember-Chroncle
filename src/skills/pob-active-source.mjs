@@ -177,7 +177,12 @@ export function hitEffects(source, context) {
     alwaysHit:flags.includes('global_always_hit'),
     guaranteedCrit:third && flags.includes('glacial_hammer_third_hit_always_crits'),
     freeze:flags.includes('always_freeze') ? 1 : chance((stats['base_chance_to_freeze_%'] ?? 0) + combined),
-    shockChance:chance((stats['base_chance_to_shock_%'] ?? 0) + combined),
+    // Smite/Vaal Smite carry their shock chance in the _from_skill column
+    // (10% at gem level 1, growing per level). Galvanic Field uses the same
+    // column as its wait-for-shock event chance, so it is not a hit chance.
+    shockChance:chance((stats['base_chance_to_shock_%'] ?? 0) + combined
+      + (source.effectId === 'Smite' || source.effectId === 'VaalSmite'
+        ? stats['base_chance_to_shock_%_from_skill'] ?? 0 : 0)),
     igniteChance:chance((stats['base_chance_to_ignite_%'] ?? 0) + combined),
     poisonChance:chance(stats['base_chance_to_poison_on_hit_%'] ?? 0),
     bleedChance:flags.includes('global_bleed_on_hit') ? 1 : chance((stats['bleed_on_hit_with_attacks_%'] ?? 0)

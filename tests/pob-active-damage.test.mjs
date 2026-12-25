@@ -94,6 +94,13 @@ function expectedHit(gem, stats, fields) {
   total += 10 * (stats['added_fire_damage_to_attacks_equal_to_%_maximum_life'] ?? 0);
   total += 8 * (stats['added_physical_damage_to_attacks_equal_to_%_maximum_mana'] ?? 0);
   total += 8 * (stats['attack_skills_have_added_lightning_damage_equal_to_%_of_maximum_mana'] ?? 0) * (fields.damageEffectiveness ?? 1);
+  // Skill-granted flat added damage (Smite/Vaal Smite lightning level row).
+  for (const type of ['physical', 'fire', 'cold', 'lightning', 'chaos']) {
+    const minimum = stats['minimum_added_' + type + '_damage_from_skill'];
+    if (minimum !== undefined) {
+      total += (minimum + stats['maximum_added_' + type + '_damage_from_skill']) / 2 * (fields.damageEffectiveness ?? 1);
+    }
+  }
   return total;
 }
 

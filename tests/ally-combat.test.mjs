@@ -264,7 +264,9 @@ test('recall heals surviving automatically deployed minions without changing the
 });
 
 test('a destroyed totem returns after four seconds without sacrificing',()=>{
-  const s=encounter('totem');s.allies.units[0].hp=.01;swing(s);
+  const s=encounter('totem');s.allies.units[0].hp=.01;
+  s.enemy.tauntUntil=s.elapsed+3; // enemy swing targets the totem, not the player
+  swing(s);
   assert.equal(s.allies.deaths,1);assert.equal(s.allies.sacrifices,0);
   assert.equal(s.allies.ready,s.elapsed+4);assert.equal(s.allies.units.length,1);
   advanceGame(s,3.75);assert.equal(s.allies.units.length,1);

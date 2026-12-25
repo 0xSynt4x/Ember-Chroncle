@@ -67,3 +67,51 @@ export function totemDamagePct(supportId, level, multipleLevel) {
   }
   return pct;
 }
+
+// Totem life, original model: a totem is an actor whose level comes from
+// the gem that made it (native totem gems: the level requirement of the
+// gem level row, e.g. Decoy Totem level 20 -> actor level 70; Spell/
+// Ballista Totem support: the totem_support_gem_level row value, also
+// 70 at gem level 20). Its base life is the monster life table entry
+// for that actor level, scaled by increased Totem Life: the gem row's
+// totem_life_+% (Decoy/Rejuvenation/Devouring: 0% at level 1 to 76% at
+// level 20) plus other increased sources, and quality's
+// totem_life_+%_final as a more multiplier where the gem has it.
+//
+// This game scales ally life off the player's fullLife instead of PoE's
+// absolute numbers (see minionMaxLife in combat/allies.mjs: fullLife *
+// 0.3 * actorLife[actorLevel] / actorLife[playerLevel]). Totems use the
+// same reference so a level-appropriate totem lands near the previous
+// flat 0.55 * fullLife ally-totem pool (0.3 * 1.76 = 0.528 for a level
+// 20 Decoy Totem on a level 70 character) while still following the
+// original gem-level scaling.
+// PoB Data/Misc.lua monster life table, indexed by actor level minus
+// one; same table as actorLifeTable in combat/allies.mjs.
+const ACTOR_LIFE_TABLE = [15,16,18,20,22,24,27,29,32,35,38,41,44,48,52,56,60,65,70,75,81,87,93,99,106,114,121,130,138,148,158,168,179,190,203,215,229,244,259,275,292,310,328,348,369,392,415,440,465,493,522,552,584,618,653,691,730,772,816,862,910,961,1015,1072,1131,1194,1260,1329,1402,1478,1559,1644,1733,1827,1926,2029,2138,2253,2373,2500,2633,2773,2919,3074,3236,3406,3585,3773,3970,4178,4395,4624,4864,5116,5381,5659,5951,6257,6578,6916];
+const actorLife = level =>
+  ACTOR_LIFE_TABLE[Math.max(0, Math.min(99, Math.trunc(level || 1) - 1))];
+
+const clampedRow = (id, level) => {
+  const rows = GEM_LEVEL_DATA[id]?.levelRows;
+  if (!rows?.length) return null;
+  return rows[Math.max(1, Math.min(level || 1, rows.length)) - 1];
+};
+
+export function totemActorLevel({definitionId, level = 20, supportId = null, supportLevel = null}) {
+  if (supportId) {
+    const supportLevelValue = rowValue(supportId, supportLevel ?? level, 'totem_support_gem_level');
+    if (Number.isFinite(supportLevelValue)) return supportLevelValue;
+  }
+  return clampedRow(definitionId, level)?.levelRequirement ?? 1;
+}
+
+export function totemMaxLife({definitionId, level = 20, quality = 0, supportId = null,
+  supportLevel = null, fullLife, playerLevel = 1, increasedPct = 0}) {
+  const actorLevel = totemActorLevel({definitionId, level, supportId, supportLevel});
+  const rowLifePct = (clampedRow(definitionId, level)?.statValues?.['totem_life_+%'] ?? 0) / 100;
+  const qualityMorePct = (GEM_LEVEL_DATA[definitionId]?.qualityStats?.['totem_life_+%_final'] ?? 0)
+    * quality / 100;
+  const life = fullLife * 0.3 * actorLife(actorLevel) / actorLife(playerLevel) *
+    (1 + rowLifePct + increasedPct) * (1 + qualityMorePct);
+  return Math.max(1, Math.round(life));
+}

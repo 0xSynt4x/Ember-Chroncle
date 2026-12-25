@@ -404,8 +404,8 @@ test('Heavy Strike has a 20% chance to deal double damage; Double Strike strikes
   const d=arena('__none__',{skillId:'double'});const before=d.enemy.hp;strike(d);const lost=before-d.enemy.hp;
   assert.ok(lost>d.lastHit.amount*1.6,`two hits landed: lost ${lost}, last hit ${d.lastHit.amount}`);
 });
-test('Ice Shot converts 50% physical to cold; Smite adds lightning on top of physical',()=>{
-  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.5)<.01);
+test('Ice Shot converts 60% physical to cold; Smite adds lightning on top of physical',()=>{
+  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.6)<.01);
   const sm=getStats(arena('__none__',{skillId:'smite'})).damageParts;assert.ok(sm.physical>0&&sm.lightning>0,'smite keeps physical and adds lightning');
 });
 test('Fireball has a 25% native chance to ignite on a non-critical hit',()=>{

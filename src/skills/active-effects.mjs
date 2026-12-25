@@ -110,7 +110,10 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
       ['circle_of_power_max_added_lightning_per_stage', 'row', 'addedLightningMax', 4],
       pct('circle_of_power_enemy_damage_+%_final_at_max_stages', 'enemyDamagePct')],
     unsupported: ['base_circle_of_power_mana_spend_per_upgrade 阶段由耗魔提升，单遭遇按满阶段结算']},
-  'pob-decoy-totem': {name: '诱饵图腾', kind: 'totem', effects: [], unsupported: []},
+  // Decoy Totem has no stat effect: the deployed totem itself taunts
+  // (combat/threat.mjs) and takes the hits on its own life pool.
+  'pob-decoy-totem': {name: '诱饵图腾', kind: 'totem', taunt: true, effects: [],
+    unsupported: ['base_totem_range 嘲讽范围，单遭遇不建模距离']},
   'pob-brand-recall': {name: '烙印召回', kind: 'brand', durationMs: 1000, effects: [],
     unsupported: ['base_cooldown_speed_+% 与 recall_sigil_target_search_range_+% 只影响冷却与范围']},
   'pob-brand-support': {name: '秘术烙印', kind: 'brand', effects: [],
@@ -284,7 +287,6 @@ export function applyActiveEffectStats(state, stats) {
       const perMinute = sourceValue(effect.definitionId, definition.ragePerSecondStat, 'const', effect.level);
       if (perMinute !== null) stats.warcryRagePerSecond = perMinute / 60 * Math.min(1, power / 25);
     }
-    if (definition?.kind === 'totem') stats.decoyTotemActive = true;
   }
   return stats;
 }

@@ -54,8 +54,11 @@ test('Guard gems absorb incoming damage up to their pool', () => {
   assert.ok(state.activeEffects[0].absorbLeft < pool, 'guard pool is consumed by hits');
 });
 
-test('Decoy Totem deploys and draws most incoming damage', () => {
+test('Decoy Totem deploys with a life pool and taunts the enemy', () => {
   const {state, after} = castEffect('pob-decoy-totem');
-  assert.equal(after.decoyTotemActive, true);
-  assert.ok(state.deployments.instances.some(entry => entry.kind === 'totem'));
+  assert.equal(after.decoyTotemActive, undefined);
+  const totem = state.deployments.instances.find(entry => entry.kind === 'totem');
+  assert.ok(totem && totem.hp > 0 && totem.hp === totem.maxHp);
+  assert.deepEqual(state.enemy.threat.taunt.kind, 'totem');
+  assert.equal(state.enemy.threat.taunt.id, totem.id);
 });

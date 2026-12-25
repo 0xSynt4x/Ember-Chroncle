@@ -30,17 +30,19 @@ import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} fr
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
 import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
+import {applyLinkGems,linkBuffs} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
-import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
+import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
+import {BASE_WEIGHTS,DEFENSIVE_WEIGHT_MULTIPLIER,addDamageThreat,applyTaunt,chooseEnemyTarget,clearTaunt,decayThreat,validateThreat} from '../combat/threat.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
-import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,TOTEM_DURATION,totemDamagePct} from '../skills/trigger-totem-rules.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -381,7 +383,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
     s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
-  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
+  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
   for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
   s.playerHp=getStats(s).maxHp;
   s.mana=getStats(s).maxMana;
@@ -689,6 +691,14 @@ function deploymentForAction(s, stats) {
     .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
   const count = Math.max(1, sourceCounts);
   const periodic = evidence.kind === 'totem' || evidence.kind === 'brand';
+  const totemLife = evidence.kind === 'totem' ? totemMaxLife({
+    definitionId:context.instance.definitionId,
+    level:stats.gemLevel ?? context.instance.level,
+    quality,
+    fullLife:stats.fullLife,
+    playerLevel:s.level,
+    increasedPct:stats.totemLifePct || 0,
+  }) * count : null;
   const deployment = addDeployment(s.deployments, {
     kind:evidence.kind,
     sourceId:context.instance.id,
@@ -696,7 +706,14 @@ function deploymentForAction(s, stats) {
     duration:Number.isFinite(duration) && duration > 0 ? duration : null,
     interval:effects?.detonationDelay ?? (periodic ? Math.max(.25, stats.interval) : null),
     cooldown:profile.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
+    hp:totemLife,
+    maxHp:totemLife,
   });
+  // Decoy Totem taunts on placement and keeps refreshing while alive
+  // (refreshTaunts); first-taunt-wins still applies against a live taunt.
+  if (evidence.kind === 'totem' && context.instance.definitionId === 'pob-decoy-totem' && s.enemy) {
+    applyTaunt(s.enemy, {kind:'totem', id:deployment.id}, s.elapsed);
+  }
   if (evidence.kind === 'trap' || (evidence.kind === 'mine' && !effects?.detonationDelay)) {
     const detonated = detonateDeployment(s.deployments, deployment.id);
   }
@@ -753,8 +770,12 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
     if (Math.floor((elapsed + 1e-9) / period) <= Math.floor((previous + 1e-9) / period)) continue;
     const {stats, support} = statsForGemContext(s, context);
     if (!stats.gemLayout.mainActive) continue;
+    const pulseRecord = deployment.kind === 'totem'
+      ? (enemy, kind, amount, sourceUnitId) =>
+          recordDamage(enemy, kind, amount, sourceUnitId, {kind:'totem', id:deployment.id})
+      : recordDamage;
     for (let index = 0; index < deployment.count; index++) {
-      withGemContext(s, context, () => attackEnemy(s, stats, support, null, recordDamage, true));
+      withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, true));
       if (s.enemy?.hp <= 0) return true;
     }
   }
@@ -1465,7 +1486,8 @@ function finishMap(s){
   if(extra)storeMap(s,extra);
 }
 const enemyDamageFrames=new WeakMap();
-function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime){
+function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget){
+  addDamageThreat(enemy, threatTarget ?? (Number.isSafeInteger(sourceUnitId) && sourceUnitId > 0 ? {kind:'minion', id:sourceUnitId} : {kind:'player'}), amount);
   if(!Number.isFinite(amount)||amount<=0)return;
   if(enemy.foe)phaseCheck(enemy);
   const key=kind==='cull'?'cullDamage':kind==='dot'?'dotDamage':'directDamage';enemy[key]=(enemy[key]||0)+amount;
@@ -1506,7 +1528,7 @@ function killEnemy(s,stats,context){
   if(killer&&minionOnslaughtChance>0&&random(s)<minionOnslaughtChance)killer.onslaughtUntil=s.elapsed+4;
   utilityKill(s,stats);
   if(!e.triggerKill&&!e.allyKill&&!e.runeKill&&s.triggers.active.length)trigger(s,stats,['kill'],
-    (enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed));
+    (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget));
   if(s.charges.enabled){
     chargeEvent(s.charges,e.isBoss?'boss-kill':'kill',{power:1,endurance:1});
     rollChargeEvent(s.charges,'kill',stats,()=>random(s));
@@ -1581,7 +1603,8 @@ function killEnemy(s,stats,context){
   }
   if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
     const bracket=zone.level;
-    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)).filter(g=>{
+    // Transfigured gems removed from drops 2026-12-26 (definitions retained).
+    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)).filter(g=>{
       const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
       if(special)return bracket>=68;
       return (g.unlockLevel||1)<=bracket+8;
@@ -1665,7 +1688,7 @@ export function survivalReport(s,r=getStats(s)){
   return {...m,death:m.death&&{...m.death},coverage:m.seconds?m.active/m.seconds:0,ehp:pool/expected,limits,evasion:r.evasion,block:r.block,spellBlock:r.spellBlock,regen:r.zealotsOath?0:r.regen};
 }
 function defeat(s){
-  if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed));
+  if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget));
   delete s.rechargeStartedAt;
   s.manaFlask.remaining=s.manaFlask.rate=0;
   s.flaskHealingRate=0;
@@ -1849,7 +1872,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   if(fx.heal)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
   if(support.fortify&&isAttack&&skill.tags.includes('近战'))grantFortification(s,6*(support.fortifyDuration||1));
 }
-function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed),deploymentPulse=false){
+function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
   const totemContext = gemCalculationContexts.get(s);
   const totemInfo = totemContext ? totemInfoForContext(totemContext) : null;
@@ -2596,14 +2619,29 @@ function placeSupportTotem(s, context, stats) {
   for (const old of mine) {
     if (excess <= 0) break;
     const cut = Math.min(old.count, excess);
+    const perTotem = old.maxHp / old.count;
     old.count -= cut; excess -= cut;
+    old.maxHp = perTotem * old.count;
+    old.hp = Math.min(old.hp, old.maxHp);
   }
   s.deployments.instances = s.deployments.instances.filter(d => d.count > 0);
+  const totemLife = totemMaxLife({
+    definitionId:context.instance.definitionId,
+    level:stats.gemLevel ?? context.instance.level,
+    quality:context.instance.quality + context.qualityBonus,
+    supportId:info.member.definition.id,
+    supportLevel:info.member.instance.level,
+    fullLife:stats.fullLife,
+    playerLevel:s.level,
+    increasedPct:stats.totemLifePct || 0,
+  }) * info.placeCount;
   addDeployment(s.deployments, {
     kind:'totem', sourceId:context.instance.id, count:info.placeCount,
     duration:TOTEM_DURATION,
     interval:Math.max(.25, stats.interval * info.intervalScale),
     cooldown:0,
+    hp:totemLife,
+    maxHp:totemLife,
   });
   return true;
 }
@@ -2715,6 +2753,80 @@ function chillAttacker(enemy, stats, duration) {
   enemy.chillTime = Math.max(enemy.chillTime || 0, duration);
 }
 
+
+// Taunt sources share one slot on the enemy (combat/threat.mjs):
+// Decoy Totem refreshes while alive, warcries taunt to the player for
+// their taunt window, Meat Shield minions taunt on hit in allies.mjs.
+function refreshTaunts(s) {
+  const e = s.enemy;
+  if (!e) return;
+  if (s.warcries?.tauntRemaining > 0 && s.warcries.targetStartedAt === e.startedAt) {
+    applyTaunt(e, {kind:'player'}, s.elapsed, s.warcries.tauntRemaining);
+  }
+  for (const deployment of s.deployments.instances) {
+    if (deployment.kind !== 'totem' || deployment.status !== 'active') continue;
+    if (s.gemInstances?.[deployment.sourceId]?.definitionId !== 'pob-decoy-totem') continue;
+    applyTaunt(e, {kind:'totem', id:deployment.id}, s.elapsed);
+  }
+}
+
+function selectEnemyTarget(s, stats) {
+  const e = s.enemy;
+  const defensive = stats.minionSupport?.meatShield?.defensive;
+  // Nearest first for tie-breaking: melee minions, totems, other
+  // minions, then the player.
+  const candidates = [];
+  for (const unit of s.allies.units) {
+    if (!(unit.hp > 0) || unit.conditions?.invulnerable || unit.attackMode !== 'melee') continue;
+    candidates.push({kind:'minion', id:unit.id, unit,
+      baseWeight:BASE_WEIGHTS.minionMelee * (defensive ? DEFENSIVE_WEIGHT_MULTIPLIER : 1)});
+  }
+  for (const deployment of s.deployments.instances) {
+    if (deployment.kind !== 'totem' || deployment.status !== 'active' || !(deployment.hp > 0)) continue;
+    candidates.push({kind:'totem', id:deployment.id, deployment, baseWeight:BASE_WEIGHTS.totem});
+  }
+  for (const unit of s.allies.units) {
+    if (!(unit.hp > 0) || unit.conditions?.invulnerable || unit.attackMode === 'melee') continue;
+    candidates.push({kind:'minion', id:unit.id, unit,
+      baseWeight:BASE_WEIGHTS.minion * (defensive ? DEFENSIVE_WEIGHT_MULTIPLIER : 1)});
+  }
+  candidates.push({kind:'player', id:null, baseWeight:BASE_WEIGHTS.player});
+  // Legacy saves/tests set enemy.tauntUntil without a taunt source:
+  // that was the Meat Shield minion taunt, so bind it to the first
+  // eligible minion instead of dropping it.
+  if (e.tauntUntil > s.elapsed && !e.threat?.taunt) {
+    const minion = candidates.find(candidate => candidate.kind === 'minion');
+    if (minion) applyTaunt(e, minion, s.elapsed, e.tauntUntil - s.elapsed);
+  }
+  return chooseEnemyTarget(e, candidates, s.elapsed);
+}
+
+// Totems take the hit on their own life pool. Mitigation follows the
+// ally-totem model in woundAlly: the enemy swing is part physical,
+// part elemental; totem resistance/physical reduction stats apply.
+// Decoy Totems cannot evade, and no totem uses the player's evasion
+// or block. Returns damage dealt; a dead totem is removed and its
+// taunt ends with it.
+function woundTotem(s, stats, deployment, raw) {
+  const physicalReduction = Math.min(.9, stats.totemPhysicalReduction || 0);
+  const resistance = Math.min(.75, stats.totemResistance || 0);
+  const dealt = raw * (.65 * (1 - physicalReduction) + .35 * (1 - resistance));
+  deployment.hp -= dealt;
+  if (deployment.hp <= 0) {
+    deployment.hp = 1e-9; // keep the record valid for removeDeployment
+    removeDeployment(s.deployments, deployment.id);
+    if (s.enemy) clearTaunt(s.enemy, {kind:'totem', id:deployment.id});
+    s.activeEffects = (s.activeEffects ?? []).filter(effect =>
+      !(effect.instanceId === deployment.sourceId &&
+        ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind === 'totem'));
+  } else {
+    const perTotem = deployment.maxHp / deployment.count;
+    deployment.count = Math.max(1, Math.ceil(deployment.hp / perTotem - 1e-9));
+    deployment.maxHp = perTotem * deployment.count;
+  }
+  return dealt;
+}
+
 export function advanceGame(s,seconds){
   if(!Number.isFinite(seconds)||seconds<=0||!s.running||!s.equipment.weapon)return;
   reconcileMechanics(s);
@@ -2723,7 +2835,7 @@ export function advanceGame(s,seconds){
   while(s.running&&s.timeRemainder>=.25-1e-9){
     const dt=.25;s.timeRemainder=Math.max(0,s.timeRemainder-dt);s.elapsed+=dt;
     advanceDeployments(s.deployments,dt);
-    const recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed);
+    const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
@@ -2784,7 +2896,9 @@ export function advanceGame(s,seconds){
     if(utility.changed)stats=getStats(s);
     if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const previousWarcryCasts=s.warcries.casts;
+    decayThreat(e,dt);
     const cry=tickWarcries(s,stats,dt,utility.busy||playerFrozen);
+    refreshTaunts(s);
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
     const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
@@ -2891,7 +3005,7 @@ export function advanceGame(s,seconds){
       );
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
-    applyCurseGems(s,stats,'tick');resolveDoomBlasts(s,stats,recordDamage);
+    applyCurseGems(s,stats,'tick');applyLinkGems(s,stats);resolveDoomBlasts(s,stats,recordDamage);
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
     if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
@@ -2976,11 +3090,16 @@ export function advanceGame(s,seconds){
         addLog(s,'boss','精准护幕！首领破绽持续 3 秒，直击伤害提高 35%。');
       }
       const markedMiss=hasActiveMark(s,e)?stats.markedAccuracyReduction:0;
-      const meatShield=stats.minionSupport?.meatShield;
-      const eligibleMinion=s.allies.units.find(unit=>unit.hp>0&&!unit.conditions?.invulnerable);
-      const taunted=e.tauntUntil>s.elapsed;
-      const minionTarget=eligibleMinion&&(taunted||meatShield?.defensive)?eligibleMinion:null;
-      if(minionTarget){
+      const enemyTarget=selectEnemyTarget(s,stats);
+      const minionTarget=enemyTarget.kind==='minion'?enemyTarget.unit:null;
+      const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
+      if(totemTarget){
+        const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const crit=stats.enemyCritChance>0&&random(s)<stats.enemyCritChance;
+        const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
+        const damage=woundTotem(s,stats,totemTarget,raw);
+        s.lastWound={at:s.elapsed,raw,mitigated:damage,amount:damage,crit,totemTarget:totemTarget.id};
+      }else if(minionTarget){
         const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=stats.enemyCritChance>0&&random(s)<stats.enemyCritChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
@@ -3037,10 +3156,13 @@ export function advanceGame(s,seconds){
         const damageShare=damageShareTarget&&!physicalBlock&&!spellBlock?minionDamageTakenShare(s):0;
         const redirected=raw*damageShare;
         if(redirected>0)woundAlly(s,stats,redirected,damageShareTarget,recordDamage);
-        const totemRedirect = stats.totemDamageRedirectPct && !physicalBlock && !spellBlock
-          ? raw * stats.totemDamageRedirectPct : 0;
+        const redirectTotem = stats.totemDamageRedirectPct && !physicalBlock && !spellBlock
+          ? s.deployments.instances.find(d => d.kind === 'totem' && d.status === 'active' &&
+              ['pob-vaal-rejuvenation-totem'].includes(s.gemInstances?.[d.sourceId]?.definitionId))
+          : null;
+        const totemRedirect = redirectTotem ? raw * stats.totemDamageRedirectPct : 0;
+        if (totemRedirect > 0) woundTotem(s, stats, redirectTotem, totemRedirect);
         let damage=orbGuard(s.charges,incoming(s,stats,raw-redirected-totemRedirect,physicalBlock,spellBlock,suppressed));
-        if (stats.decoyTotemActive && !physicalBlock && !spellBlock) damage *= .25;
         damage = guardAbsorb(s, damage);
         if (stats.vaalPreventAllDamage) damage = 0;
         else if (damage > 0 && stats.vaalHitDamageTakenPct !== undefined) damage *= vaalHitMultiplier(s);
@@ -3067,7 +3189,6 @@ export function advanceGame(s,seconds){
           s.lastWound.reflected=reflected;
         }
         if(s.playerHp>0)utilityHit(s,stats,physicalBlock||spellBlock);
-        if(s.playerHp>0&&s.allies.units.length)woundAlly(s,stats,mitigated,null,recordDamage);
         Object.assign(s.lastWound,{raw,mitigated,crit,physicalBlock,spellBlock});
         if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw*.65,random);
         if(s.playerHp>0&&!spellBlock&&mitigated>0)inflictPlayerAilment(s,stats,raw,suppressed,random);
@@ -3828,6 +3949,7 @@ export function deserializeGame(text){
   }
   if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动分解选项无效。');
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
+  if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
   if(raw.combatTelemetry!==undefined){if(!Array.isArray(raw.combatTelemetry)||raw.combatTelemetry.length>8)throw Error('战斗记录无效。');for(const entry of raw.combatTelemetry)if(!entry||typeof entry.name!=='string'||entry.name.length>80||typeof entry.isBoss!=='boolean'||!finite(entry.seconds,.25,1e9)||!finite(entry.direct,0,1e12)||!finite(entry.dot,0,1e12)||!finite(entry.cull,0,1e12)||!finite(entry.total,0,1e12)||!finite(entry.dps,0,1e12)||!finite(entry.at,0,raw.elapsed)||Math.abs(entry.total-entry.direct-entry.dot-entry.cull)>.03||Math.abs(entry.dps-entry.total/entry.seconds)>.03)throw Error('战斗记录无效。');}
   for(const [key,max] of [['barrier',1e9],['fortifyTimer',7.2],['fortifyStacks',20],['ghostCooldown',2],['flaskHealing',30],['flaskHealingRate',1e9],['focusStacks',5],['actionCount',1e12]])if(!finite(raw[key],0,max))throw Error('战斗机制状态无效。');

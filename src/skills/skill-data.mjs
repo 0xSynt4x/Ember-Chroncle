@@ -8,55 +8,43 @@ import {GEM_DESC_ZH} from '../data/gem-desc-zh.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
-import {pobRuntimeSkill} from './pob-runtime-skills.mjs';
+import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
 import {isTrapMineGem} from './gem-scope.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
 // Class equipment permissions are checked separately by the equip action.
 const spellWeapons=Object.keys(WEAPON_TYPES);
-// PoB 55021d35 / GGG gem rows. Native DoT has a gem-level base; weapon,
-// character level and flat added hit damage never become its source damage.
-const soulrendBase={
-  effectiveness:4.2814998626709,increment:.056699998676777,
-  requirements:[28,31,34,37,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70],
-  min:[.08,.08,.08,.09,.10,.10,.11,.11,.11,.12,.12,.13,.13,.13,.14,.14,.15,.15,.16,.16],
-  max:[.12,.13,.13,.14,.15,.15,.16,.16,.17,.18,.18,.19,.20,.20,.21,.21,.22,.23,.23,.24],
-  dotPerMinute:41.666667597989,addedEffectiveness:1.7,
-};
-const causticBase={
-  effectiveness:8.1670999526978,increment:.050299998372793,
-  requirements:[1,2,4,7,11,16,20,24,28,32,36,40,44,48,52,56,60,64,67,70],
-  dotPerMinute:16.666667039196,
-};
 // power = damage multiplier on this game's scale; interval = seconds per use.
-// convert / ailmentChance / doubleDamage etc. are the original mechanics.
-// effects = mechanics in combat; bonuses = flat character stats while equipped.
+// The early hand-authored skills below carry no hand-written effects/bonuses:
+// registerSourceBackedManualSkill fills effects from the PoB gem rows
+// (constantStats + per-level statValues) via sourceSkillEffects, so
+// conversion shares, ailment chances and repeats grow with gem level/quality.
 const skill=(id,name,description,type,power,interval,unlockLevel,icon,tags,weapons,effects={},bonuses={})=>({id,name,description,type,power,interval,unlockLevel,icon,tags,weapons,effects,bonuses});
 
 export const SKILLS = [
   // —— 攻击 · 弓 ——
   skill('split','分裂箭','集中箭雨命中当前目标，首领受到 25% 额外直击伤害。','远程',1.2,.9,1,'bow',['攻击','投射物'],['bow']),
-  skill('poison','腐蚀箭','射出一支箭，60% 物理伤害转化为混沌，落点留下持续 2 秒的腐蚀地面。','远程',1.0,1.4,10,'bow',['攻击','投射物','混沌','范围','持续'],['bow'],{convert:{chaos:.6},damageBase:causticBase,nativeDot:{kind:'caustic',type:'chaos',duration:2,projectileDamage:true}}),
-  skill('tornado','龙卷射击','射出穿透箭，碎箭随即回击同一敌人一次。每段独立判定命中。','远程',.66,1,30,'wind',['攻击','投射物'],['bow'],{repeat:2}),
-  skill('ice-shot','冰霜射击','射出一支箭，命中时 50% 物理伤害转化为冰霜，并使敌人冰缓。','远程',1.2,1.25,18,'snow',['攻击','投射物','冰霜','范围'],['bow'],{convert:{cold:.5},chill:.2}),
+  skill('poison','腐蚀箭','射出一支箭，60% 物理伤害转化为混沌，落点留下持续 2 秒的腐蚀地面。','远程',1.0,1.4,10,'bow',['攻击','投射物','混沌','范围','持续'],['bow']),
+  skill('tornado','龙卷射击','射出穿透箭，碎箭随即回击同一敌人一次。每段独立判定命中。','远程',.66,1,30,'wind',['攻击','投射物'],['bow']),
+  skill('ice-shot','冰霜射击','射出一支箭，命中时 60% 物理伤害转化为冰霜。','远程',1.2,1.25,18,'snow',['攻击','投射物','冰霜','范围'],['bow']),
   // —— 攻击 · 近战 ——
-  skill('cleave','横扫','挥舞武器横扫前方。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword'],{},{armor:20}),
-  skill('double','双重打击','快速连续两次打击。','近战',.63,.9,5,'swords',['攻击','近战','连击'],['sword','dagger','claw'],{repeat:2}),
+  skill('cleave','横扫','挥舞武器横扫前方。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword']),
+  skill('double','双重打击','快速连续两次打击。','近战',.63,.9,5,'swords',['攻击','近战','连击'],['sword','dagger','claw']),
   skill('cyclone','旋风斩','引导旋转，持续攻击周围敌人。','近战',.6,.6,12,'wind',['攻击','近战','引导','范围'],['axe','sword','mace','staff']),
-  skill('reave','破空斩','每次命中使对同一目标的下次破空斩伤害提高 12%，最多叠 4 层。仅限匕首、爪与单手剑。','近战',.82,.8,25,'dagger',['攻击','近战','范围'],['sword','dagger','claw']),
-  skill('heavy','重击','奋力一击，有 20% 几率造成双倍伤害。','近战',1.6,1.84,1,'hammer',['攻击','近战'],['axe','mace','sword','staff','sceptre'],{doubleDamage:.2}),
-  skill('viper','毒蛇打击','60% 物理伤害转化为混沌，60% 几率造成中毒。仅限爪、匕首与剑。','近战',.82,.9,1,'dagger',['攻击','近战','混沌','持续'],['dagger','claw','sword'],{convert:{chaos:.6},poisonChance:.6}),
-  skill('smite','圣击','近战打击并附加闪电伤害，10% 几率感电；命中回复 0.8% 最大生命。','近战',1.05,1.3,1,'bolt',['攻击','近战','闪电'],['sceptre','mace','staff'],{addedLightning:1,shock:.1,heal:.008}),
+  skill('reave','破空斩','挥砍前方敌人，重复使用扩大范围。仅限匕首、爪与单手剑。','近战',.82,.8,25,'dagger',['攻击','近战','范围'],['sword','dagger','claw']),
+  skill('heavy','重击','奋力一击，有 20% 几率造成双倍伤害。','近战',1.6,1.84,1,'hammer',['攻击','近战'],['axe','mace','sword','staff','sceptre']),
+  skill('viper','毒蛇打击','60% 物理伤害转化为混沌，60% 几率造成中毒。仅限爪、匕首与剑。','近战',.82,.9,1,'dagger',['攻击','近战','混沌','持续'],['dagger','claw','sword']),
+  skill('smite','圣击','近战打击，50% 物理伤害转化为闪电并附加闪电伤害，有几率感电。','近战',1.05,1.3,1,'bolt',['攻击','近战','闪电'],['sceptre','mace','staff']),
   // —— 法术 ——
-  skill('fireball','火球术','掷出火球爆炸。','法术',1.3,1.3,1,'flame',['法术','火焰','投射物','范围'],spellWeapons,{},{critMulti:.15}),
-  skill('frost','霜寒脉冲','冰霜投射物，有几率冻结敌人。','法术',1.05,1.05,3,'snow',['法术','冰霜','投射物'],spellWeapons,{freeze:.1}),
-  skill('lightning','电弧','闪电弧线跳跃到附近敌人。','法术',1.16,1.2,8,'bolt',['法术','闪电'],spellWeapons,{shock:.08},{critChance:.03}),
-  skill('summon','灵魂侍从','召唤骷髅战士。','召唤',1.3,1.3,15,'ghost',['法术','召唤'],spellWeapons,{minions:2},{regen:2}),
+  skill('fireball','火球术','掷出火球爆炸。','法术',1.3,1.3,1,'flame',['法术','火焰','投射物','范围'],spellWeapons),
+  skill('frost','霜寒脉冲','冰霜投射物，有几率冻结敌人。','法术',1.05,1.05,3,'snow',['法术','冰霜','投射物'],spellWeapons),
+  skill('lightning','电弧','闪电弧线跳跃到附近敌人。','法术',1.16,1.2,8,'bolt',['法术','闪电'],spellWeapons),
+  skill('summon','灵魂侍从','召唤骷髅战士。','召唤',1.3,1.3,15,'ghost',['法术','召唤'],spellWeapons),
   skill('meteor','陨星','火焰之雨坠落，落地时爆炸。','法术',2.2,2,20,'flame',['法术','火焰','范围'],spellWeapons),
-  skill('divine','圣焰','引导聚集能量后释放，50% 物理伤害转化为闪电。','法术',1.3,1.3,35,'sun',['法术','闪电','引导'],spellWeapons,{convert:{lightning:.5},shock:.1},{resistance:.05}),
-  skill('void','灼热光线','引导火焰光束，持续灼烧当前敌人。','法术',1,.22,12,'spark',['法术','火焰','引导','持续'],spellWeapons,{nativeDot:{kind:'native-dot',type:'fire',spellDamage:true,durationStat:'base_skill_effect_duration',hitless:true,stageCountStat:'display_max_fire_beam_stacks',stageDamageStat:'fire_beam_additional_stack_damage_+%_final'}}),
-  skill('soul-drain','灵魂汲取','穿透敌人的混沌投射物，施加独立的高额混沌持续伤害，并在侵蚀期间每秒回复 1% 最大生命。','法术',.85,1.2,28,'ghost',['法术','混沌','投射物','持续'],spellWeapons,{damageBase:soulrendBase,nativeDot:{kind:'decay',type:'chaos',duration:.6,qualityDuration:.01,spellDamage:true},drain:.01}),
+  skill('divine','圣焰','引导聚集能量后释放，50% 物理伤害转化为闪电。','法术',1.3,1.3,35,'sun',['法术','闪电','引导'],spellWeapons),
+  skill('void','灼热光线','引导火焰光束，持续灼烧当前敌人。','法术',1,.22,12,'spark',['法术','火焰','引导','持续'],spellWeapons),
+  skill('soul-drain','灵魂汲取','穿透敌人的混沌投射物，施加独立的高额混沌持续伤害。','法术',.85,1.2,28,'ghost',['法术','混沌','投射物','持续'],spellWeapons),
 ];
 
 const SOURCE_BACKED_DIRECT_ADAPTER_IDS=new Set([
@@ -332,7 +320,8 @@ function minionSkill(gem){
   return skill(skillId,name,description,type,1,interval,levelOne?.levelRequirement??1,minionIcons[gem.kind]||'ghost',tags,weapons,{minion});
 }
 
-const minionSkills=MINION_GEM_DATA.map(minionSkill);
+// holy-strike deleted 2026-12-26 (user decision).
+const minionSkills=MINION_GEM_DATA.filter(gem=>gem.id!=='holy-strike').map(minionSkill);
 const minionDefinitions=new Map(MINION_GEM_DATA.flatMap(gem=>[[gem.id,gem],[gem.id==='summon-skeletons'?'summon':gem.id,gem]]));
 for(const minion of minionSkills){
   const existing=SKILLS.find(gem=>gem.id===minion.id);
@@ -357,6 +346,49 @@ const SOURCE_BACKED_MANUAL_SKILLS={
   tornado:'tornado',void:'void',smite:'smite','soul-drain':'soul-drain',divine:'divine',
 };
 
+// Hand mechanics that have no corresponding PoB stat were removed rather
+// than kept as invented numbers; what the source rows cannot express yet is
+// annotated here and stays unimplemented until a model exists for it.
+const MANUAL_SKILL_UNSUPPORTED={
+  'ice-shot':['冰缓强度按更高伤害计算（active_skill_chill_as_though_damage_+%_final，等级行 100%→195%）尚无冰缓强度模型，未模拟；手写的固定冰缓已移除。'],
+  frost:['源行没有固定冻结几率 stat，手写的 10% 冻结几率已移除。'],
+  lightning:['源行没有固定感电几率 stat，手写的 8% 感电已移除。'],
+  divine:['源行没有固定感电几率 stat，手写的 10% 感电已移除。'],
+  smite:['源行没有命中回复生命 stat，手写的命中回血已移除。'],
+  'soul-drain':['原版是法术伤害的能量护盾偷取（base_energy_shield_leech_from_spell_damage_permyriad=400），尚无偷取结算，未模拟；手写的每秒回复生命已移除。'],
+  reave:['阶段范围增伤（reave_area_of_effect_+%_final_per_stage）与最大层数（display_reave_base_maximum_stacks）尚无范围/层数模型，未模拟。'],
+};
+// Ailment kind labels the combat layer already keys on (ground caustic,
+// soulrend decay); every other nativeDot field comes from the source rows.
+const MANUAL_NATIVE_DOT_KIND={poison:'caustic','soul-drain':'decay'};
+const sourceEffectsCache=new Map();
+/** Source-derived combat effects for an early skill at one gem level/quality. */
+export function sourceSkillEffects(id,level=1,quality=0){
+  const key=id+':'+level+':'+quality;
+  if(sourceEffectsCache.has(key))return sourceEffectsCache.get(key);
+  const derived=pobActiveSkillEffects(id,{level,quality});
+  if(!derived)throw Error('早期技能缺少 PoB 伤害源行：'+id);
+  const effects={...derived,sourceBacked:true,damageBase:'pob-gem-level-rows'};
+  if(effects.nativeDot&&MANUAL_NATIVE_DOT_KIND[id]){
+    effects.nativeDot={...effects.nativeDot,kind:MANUAL_NATIVE_DOT_KIND[id]};
+  }
+  sourceEffectsCache.set(key,effects);
+  return effects;
+}
+export const isSourceBackedManualSkill=id=>Object.hasOwn(SOURCE_BACKED_MANUAL_SKILLS,id);
+/**
+ * Point a manual skill's shared effects at its current gem level/quality.
+ * Engine consumers read skill.effects statically (conversion shares, repeat,
+ * double-damage chance, ailment chances); systems.nativeSkillDamage calls
+ * this before those reads in the same getStats pass, so they see the values
+ * for the equipped gem instead of level-1 constants.
+ */
+export function refreshSourceSkillEffects(skill,level,quality){
+  if(!skill||!isSourceBackedManualSkill(skill.id)||skill.effects?.minion)return skill;
+  skill.effects=sourceSkillEffects(skill.id,level,quality);
+  return skill;
+}
+
 function registerSourceBackedManualSkill(projectId,sourceId){
   const skill=SKILLS.find(entry=>entry.id===sourceId);
   const source=GEM_LEVEL_DATA[sourceId];
@@ -376,8 +408,12 @@ function registerSourceBackedManualSkill(projectId,sourceId){
   const tagZh={attack:'攻击',spell:'法术',projectile:'投射物',melee:'近战',duration:'持续',area:'范围',fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',physical:'物理',minion:'召唤',aura:'光环',curse:'诅咒',strike:'打击',bow:'弓',wand:'法杖',travel:'旅行',movement:'位移',channelling:'引导',totem:'图腾',trap:'陷阱',mine:'地雷',trigger:'触发',herald:'捷',golem:'魔像',zombie:'僵尸',skeleton:'骷髅',spectre:'幽魂',brand:'烙印',warcry:'战吼',stance:'姿态',guard:'守卫',link:'连接',hex:'咒术',mark:'印记',blessing:'祝福',vaal:'瓦尔',arcane:'奥术',blood:'鲜血',bone:'骨',soul:'灵魂'};
   const sourceTags=(source.tags??[]).map(t=>tagZh[t]).filter(Boolean);
   if(sourceTags.length)skill.tags=[...new Set(sourceTags)];
-  skill.effects={...skill.effects,sourceBacked:true};
-  if(!skill.effects.minion)skill.effects.damageBase='pob-gem-level-rows';
+  // Effects come from the source rows at level 1; refreshSourceSkillEffects
+  // re-points them at the equipped gem level/quality during stat passes.
+  // Minion skills keep their source-derived minion block (count/limit are
+  // read per level in allies from countStat/limitStats).
+  if(skill.effects.minion)skill.effects={...skill.effects,sourceBacked:true};
+  else skill.effects=sourceSkillEffects(sourceId,1,0);
   skill.pob={...(skill.pob??{}),sourceBacked:true,id:sourceId,effect:source.effect,
     metadataId:source.sourceGem.metadataId,source:source.source,name:source.sourceGem.name,
     gemTags:[...(source.tags??source.sourceGem.tags)],
@@ -386,6 +422,7 @@ function registerSourceBackedManualSkill(projectId,sourceId){
     sourceLevelRequirements:[...source.requirements],
     sourceFields:structuredClone(firstRow.sourceFields??{}),
     phaseStatus:source.sourceGem.phaseStatus,
+    unsupportedMechanics:[...(MANUAL_SKILL_UNSUPPORTED[sourceId]??[])],
     ...(projectId===sourceId?{}:{sourceId:projectId})};
 }
 

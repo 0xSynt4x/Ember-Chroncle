@@ -20,6 +20,7 @@ import {paymentPool,paySkillCost,recoverLifeOnIgnite} from './survival.mjs';
 import {rollBleedingHitCharge} from './charges.mjs';
 import {applyMinionWither} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
+import {applyTaunt} from './threat.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 const divineSentinelAuraPool=GEM_LEVEL_DATA['divine-sentinel'].divineSentinelAuras;
@@ -1667,7 +1668,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   if(support.feedingFrenzy?.chanceOnHit&&randomDraw(s)<support.feedingFrenzy.chanceOnHit){
     for(const ally of s.allies.units)ally.feedingFrenzyUntil=s.elapsed+support.feedingFrenzy.durationMs/1000;
   }
-  if(!unit.conditions?.cannotTaunt&&support.meatShield?.tauntChance&&randomDraw(s)<support.meatShield.tauntChance)e.tauntUntil=s.elapsed+3;
+  if(!unit.conditions?.cannotTaunt&&support.meatShield?.tauntChance&&randomDraw(s)<support.meatShield.tauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
   if((e.isBoss||e.rarity==='rare'||e.rarity==='unique')&&support.phantasm?.rareUniqueHitChance>0&&
       randomDraw(s)<support.phantasm.rareUniqueHitChance)spawnPhantasm(s,r,{minionSupport:support});
   const elemental=Object.entries(damageParts).filter(([type])=>['fire','cold','lightning'].includes(type));
@@ -1945,7 +1946,7 @@ export function tickAllies(s,r,record){
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1);
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
     if(!(amount>0))continue;
-    e.hp-=amount;record(e,'direct',amount,pack?u.id:undefined);a.damage+=amount;a.hits++;
+    e.hp-=amount;record(e,'direct',amount,u.id);a.damage+=amount;a.hits++;
     if(pack){
       const partsTotal=Object.values(r.damageParts||{}).reduce((sum,value)=>sum+Math.max(0,value||0),0);
       const ailmentParts=Object.fromEntries(['physical','fire','cold','lightning','chaos'].map(type=>
