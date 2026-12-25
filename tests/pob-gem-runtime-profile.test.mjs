@@ -64,7 +64,7 @@ test('runtime profiles expose every current in-scope active and persistent sourc
   // Bodyswap of Sacrifice) minus 4 user-deferred banners/Temporal Rift
   // leaves 517 phase in-scope active/persistent gems (built transfigured
   // gems stay usable).
-  assert.equal(eligible.length, 517);
+  assert.equal(eligible.length, 485); // trap/mine discarded 2026-12-26
   assert.equal(POB_GEM_RUNTIME_PROFILE_IDS.length, eligible.length);
   assert.deepEqual(POB_GEM_RUNTIME_PROFILE_IDS, eligible.map(gem => gem.id));
 
@@ -225,7 +225,7 @@ test('native damage, sequence, resource, and mechanic records preserve separate 
   assert.ok(pobGemRuntimeProfile('fireball').unresolvedMechanics.some(mechanic =>
     mechanic.mechanic === 'projectile-hit-count'));
   assert.equal(pobGemRuntimeProfile('pob-detonate-dead').mechanics.corpses.status, 'present');
-  assert.equal(pobGemRuntimeProfile('pob-fire-trap').mechanics.deployment.direct.status, 'present');
+  assert.equal(pobGemRuntimeProfile('pob-fire-trap'), null); // trap/mine discarded 2026-12-26
   assert.equal(pobGemRuntimeProfile('pob-cold-snap').mechanics.ground.status, 'present');
   assert.equal(pobGemRuntimeProfile('fireball').weaponTypes.status, 'notApplicable');
   assert.equal(profile.consumerStatus.status, 'not-integrated');

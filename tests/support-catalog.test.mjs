@@ -91,8 +91,8 @@ test('投射增幅 = Faster Projectiles: projectile damage only',()=>{
   assert.equal(Math.round(supportBonuses(linked('projectiles',1,0,'split')).projectileMore*100),120);assert.equal(Math.round(supportBonuses(linked('projectiles',20,0,'split')).projectileMore*100),129);
   assert.equal(canSupport(gem('projectiles'),skill('cleave')),false);
 });
-test('启迪 keeps its own gem-experience mechanic',()=>{
-  assert.ok(gem('insight'));assert.equal(gem('insight').unlockLevel,25);
+test('启迪已随 28 个自创机制辅助一并删除',()=>{
+  assert.equal(gem('insight'),undefined);
 });
 
 // ---- fourteen added supports --------------------------------------------------
@@ -105,8 +105,8 @@ test('added supports exist with original unlock levels',()=>{
   assert.equal(supportRows.length,263,'coverage profile retains all source support records');
   // 193 completion in-scope + 29 phase in-scope but completion-deferred
   // (trigger/deployment/reservation archetypes, 2026-12-25 decision).
-  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,221,'coverage profile retains current in-scope support records');
-  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,190,'completion denominator excludes deferred archetypes');
+  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,208,'coverage profile retains current in-scope support records');
+  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,187,'completion denominator excludes deferred archetypes');
 });
 test('PoB minion supports use isolated minion fields, original rows and summon-only links',()=>{
   const expectedUnlock={'minion-damage':8,'minion-life':18,'minion-speed':18,'elemental-army':31,'summon-phantasm':4,'feeding-frenzy':31,predator:18,'meat-shield':31,'infernal-legion':8,'fresh-meat':18};
@@ -404,8 +404,8 @@ test('Heavy Strike has a 20% chance to deal double damage; Double Strike strikes
   const d=arena('__none__',{skillId:'double'});const before=d.enemy.hp;strike(d);const lost=before-d.enemy.hp;
   assert.ok(lost>d.lastHit.amount*1.6,`two hits landed: lost ${lost}, last hit ${d.lastHit.amount}`);
 });
-test('Ice Shot converts 50% physical to cold; Smite adds lightning on top of physical',()=>{
-  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.5)<.01);
+test('Ice Shot converts 60% physical to cold; Smite adds lightning on top of physical',()=>{
+  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.6)<.01);
   const sm=getStats(arena('__none__',{skillId:'smite'})).damageParts;assert.ok(sm.physical>0&&sm.lightning>0,'smite keeps physical and adds lightning');
 });
 test('Fireball has a 25% native chance to ignite on a non-critical hit',()=>{
@@ -486,10 +486,13 @@ test('Scorching Ray grows to eight stages, preserves Exposure across saves and e
   assert.equal(exposureEffect(restored),undefined);
   assert.equal(enemyDefense(restored,restored.enemy,stats).resistance.fire,baseResistance);
 });
-test('per-skill bonuses from the skill definition reach real stats',()=>{
+test('custom per-skill bonuses are gone: skill definitions grant no flat stats',()=>{
+  // skill-data.mjs zeroes every skill's bonuses (custom bonuses removed in
+  // favour of source definitions), so cleave grants no armour and fireball
+  // no crit multiplier over their peers.
   const armor=id=>getStats(arena('__none__',{skillId:id})).armor,critMulti=id=>getStats(arena('__none__',{skillId:id})).critMulti;
-  assert.equal(armor('cleave')-armor('heavy'),20,'cleave: +20 armour');
-  assert.ok(Math.abs(critMulti('fireball')-critMulti('frost')-.15)<1e-9,'fireball: +15% crit multi');
+  assert.equal(armor('cleave')-armor('heavy'),0,'cleave: no custom +20 armour');
+  assert.ok(Math.abs(critMulti('fireball')-critMulti('frost'))<1e-9,'fireball: no custom +15% crit multi');
 });
 test('Life gained on hit follows gem level and quality',()=>{
   assert.equal(supportBonuses(linked('guard',20)).lifeOnHit,44);assert.equal(supportBonuses(linked('guard',20,20)).lifeOnHit,54);

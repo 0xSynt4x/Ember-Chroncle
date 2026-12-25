@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+// Mine gems discarded as a class by user decision 2026-12-26; the runtime
+// behavior below is retained as reference for a possible future revisit.
+const testMine = (name, fn) => test(name, {skip: 'mine gems discarded 2026-12-26'}, fn);
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {nativeSkillDamage} from '../src/core/systems.mjs';
 import {enemyDefense, outgoing} from '../src/combat/defense.mjs';
@@ -40,7 +43,7 @@ const cases = [
   ['pob-stormblast-mine', 'lightning', 1, .03, 250],
 ];
 for (const [id, type, baseHits, aura, delay] of cases) {
-  test(id + ' reserves per armed mine, applies its enemy aura and detonates each source segment', () => {
+  testMine(id + ' reserves per armed mine, applies its enemy aura and detonates each source segment', () => {
     for (const level of [1, 20]) {
       const quality = level === 1 ? 0 : 20;
       const {state, instances:[instance]} = encounter([id], level, quality);
@@ -112,7 +115,7 @@ for (const [id, type, baseHits, aura, delay] of cases) {
   });
 }
 
-test('linked Icicle Mines stack reservation and add a projectile per two prior detonations', () => {
+testMine('linked Icicle Mines stack reservation and add a projectile per two prior detonations', () => {
   const {state, instances} = encounter(Array(3).fill('pob-icicle-mine'));
   const stats = getStats(state);
   advanceGame(state, .25);
@@ -126,7 +129,7 @@ test('linked Icicle Mines stack reservation and add a projectile per two prior d
   assert.equal(state.lastHit.mineSourceId, instances[2].id);
 });
 
-test('mine removal cancels detonation and malformed source timings fail save validation', () => {
+testMine('mine removal cancels detonation and malformed source timings fail save validation', () => {
   const {state} = encounter(['pob-pyroclast-mine']);
   advanceGame(state, .25);
   const forged = structuredClone(state);

@@ -25,11 +25,11 @@ test('gem experience is independent, exponential, banked and capped at twenty',(
   grantGemXp(s,1000000000);for(const id of ['viper','haste','added-fire'])assert.deepEqual(s.gems[id],{level:20,xp:0});
   const stats=getStats(s);grantGemXp(s,1000000000);assert.deepEqual(getStats(s),stats);
 });
-test('insight affects only active skill XP and five linked support instances retain separate XP',()=>{
+test('five linked support instances retain separate XP at half the active skill rate',()=>{
   const s=createGame();s.level=31;
   equipGemAttributes(s,3);
-  linkSupports(s,['insight','guard','haste','precision','leech']);
-  grantGemXp(s,1000);assert.equal(s.gems.split.xp,1120);assert.equal(s.gems.insight.xp,500);assert.equal(s.gems.guard.xp,500);
+  linkSupports(s,['projectiles','guard','haste','precision','leech']);
+  grantGemXp(s,1000);assert.equal(s.gems.split.xp,1000);assert.equal(s.gems.projectiles.xp,500);assert.equal(s.gems.guard.xp,500);
   // Linking/unlinking a support must never change current life.
   s.playerHp=getStats(s).maxHp*.3;const guardIndex=s.equipment[s.socketSlot].sockets.gemIds.findIndex(id=>id&&s.gemInstances[id].definitionId==='guard');for(let i=0;i<6;i++){assert.ok(perform(s,'gem-unsocket',{slot:s.socketSlot,index:guardIndex}).ok);assert.ok(perform(s,'gem-socket',{slot:s.socketSlot,index:guardIndex,id:Object.values(s.gemInstances).find(instance=>instance.definitionId==='guard').id}).ok);assert.ok(Math.abs(s.playerHp/getStats(s).maxHp-.3)<1e-10);}
 });
@@ -139,5 +139,5 @@ test('all sixteen atlas completion points have a valid bounded allocation',()=>{
 test('quality flask healing consumes finite charges and respects cooldown',()=>{
   const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};
   advanceGame(s,.25);assert.equal(s.flaskCharges,0);assert.equal(s.flaskCooldown,8);assert.ok(s.playerHp>getStats(s).maxHp*.46);
-  const hp=s.playerHp;advanceGame(s,.25);assert.ok(s.playerHp-hp<1);assert.equal(s.flaskCharges,0);
+  const hp=s.playerHp;advanceGame(s,.25);assert.ok(Math.abs(s.playerHp-hp-getStats(s).regen*.25)<1e-9,'cooldown blocks a second flask heal; only regen applies');assert.equal(s.flaskCharges,0);
 });

@@ -275,8 +275,8 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 487 && phaseCounts.deferred === 298
-      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 33 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 479 && phaseCounts.deferred === 256
+      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 86 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -286,7 +286,7 @@ assert.equal(rows.length, 822, 'Expected all 822 PoB source rows');
 assert.equal(matrix.validation.uniqueProjectIds, true, 'Project IDs must be unique across source rows');
 assert.equal(matrix.validation.allRowsHavePhaseStatus, true, 'Every source row needs a phase status');
 assert.equal(matrix.validation.allRowsHaveSourceIdentity, true, 'Every source row needs a PoB identity and source path');
-assert.deepEqual(matrix.validation.userDeferredEffects, ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
+assert.deepEqual(matrix.validation.userDeferredEffects, ['Temporal Rift']);
 assert.equal(matrix.validation.mixedActiveSupportRows, 19, 'Mixed active/support effects must remain single source rows');
 
 const generated = JSON.stringify(matrix, null, 2) + '\n';
@@ -393,6 +393,18 @@ function resolveRuntimeProfile(input) {
       'Named subtest checks this source’s actor family and variant, automatic encounter action, and restoration.', minion.id)]);
   }
   if (automaticSkill?.id === projectId) return automaticActionProfile(input, build);
+  if (projectId === 'pob-automation' || projectId === 'pob-autoexertion') {
+    const autoexertion = projectId === 'pob-autoexertion';
+    return build('persistent', autoexertion ? 'autoexertion-trigger' : 'automation-trigger',
+      [evidence(autoexertion ? 'call_to_arms_behaviour' : 'automation_behaviour', levelData.source,
+        'src/core/engine.mjs#automationCast',
+        autoexertion ? 'linked warcry reservation and exert-only trigger'
+          : 'linked instant spell trigger at 150% cost')],
+      [behavior('reservation-links.test.mjs',
+        autoexertion ? 'Autoexertion reserves 20% per warcry and triggers it exert-only'
+          : 'Automation triggers linked instant spell off cooldown at 150% cost',
+        'Sockets the hybrid gem with a linked skill and checks reservation/trigger behaviour.', projectId)]);
+  }
   if (projectId === 'pob-spellslinger') {
     return build('persistent', 'spellslinger-trigger',
       [evidence('spellslinger_mana_reservation', levelData.source,
@@ -400,6 +412,14 @@ function resolveRuntimeProfile(input) {
       [behavior('spellslinger-runtime.test.mjs',
         'Spellslinger triggers linked spells on attack with its own cooldown',
         'Sockets Spellslinger with a linked spell, attacks, and checks the triggered cast and cooldown.', projectId)]);
+  }
+  if (['pob-soul-link','pob-flame-link','pob-vampiric-link','pob-protective-link','pob-intuitive-link','pob-destructive-link'].includes(projectId)) {
+    return build('automatic', 'link-to-ally',
+      [evidence('base_skill_effect_duration', levelData.source,
+        'src/skills/link-gems.mjs#applyLinkGems', 'link duration and mana-per-minute drain to minion/totem')],
+      [behavior('link-pact-gems.test.mjs',
+        'link gems establish on a living minion and grant level-row buffs',
+        'Sockets link gems, links to a living minion, and checks level-row buff values.', projectId)]);
   }
   const deployment = deploymentRuntimeProfile(projectId, build);
   if (deployment) return deployment;
