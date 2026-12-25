@@ -50,6 +50,7 @@ import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,
 import {generateFlask,flaskBase,flaskChargesMax,flaskDuration,activeFlaskStats,newFlaskSlots} from '../items/flasks.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
+import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit} from '../game/ascendancy-systems.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
@@ -899,6 +900,10 @@ function calculateStats(s,inactiveEquipment={},context){
     const node=ascTree(s).find(n=>n.id===nodeId);
     if(node){mergeStats(result,node.stats);mergeStats(result,ascNodeExtraStats(node).stats);}
   }
+  mergeStats(result,ascSystemStats(s,result));
+  // Trickster equipment conversion (original): helmet ES -> evasion, chest evasion -> ES.
+  if(result.tricksterHelmetEvasion&&s.equipment.helmet)result.evasionRating+=4*(s.equipment.helmet.stats?.energyShield||0);
+  if(result.tricksterChestEs&&s.equipment.chest)result.energyShield+=Math.floor((s.equipment.chest.stats?.evasionRating||0)/8);
   const history=historyMap(s);
   const resourcePassives=[];
   const transferShield=s.allocated.some(id=>!history?.has(id)&&nodeMap.get(id)?.effect==='necromanticAegis');
@@ -1176,7 +1181,8 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore+=result.projectileReturnChance;
   if(result.extraChaosChanceGain)condMore+=result.extraChaosChanceGain; // chance lines pre-multiplied below
   if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore+=result.arcaneSurgeMoreSpellPct;
-  if(result.distillerUntil&&s.elapsed<result.distillerUntil)condMore+=0;
+  if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore+=result.farShotMorePct*Math.min(1,(s.enemy.distance??0)/70);
+  if(result.moreMeleeProximityPct&&skill.tags.includes('近战')&&s.enemy)condMore+=result.moreMeleeProximityPct*Math.max(0,1-((s.enemy.distance??5)-5)/35);
   result.conditionalMorePct=condMore;
   result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0)+condMore)*(1+(result.enemyDamageTakenPct||0)));result.damage=result.typedDamage;
   result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
@@ -1322,7 +1328,7 @@ function spawnEnemy(s,player){
   const stats=monsterStats(zone,isBoss,s.activeMap?0:s.riftTier),mods=mapBonuses(s);
   const reduction=s.activeMap?(isBoss?s.atlas.slayer*.06:s.atlas.clear*.05):0;
   stats.maxHp=Math.round(stats.maxHp*mods.hp*(isBoss?mods.boss:1)*(1-reduction));stats.damage*=mods.damage*(isBoss?mods.boss:1);stats.interval/=mods.speed;
-  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp:stats.maxHp,isBoss,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:0,blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
+  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp:stats.maxHp,isBoss,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:0,blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,packSize:isBoss?1:3,rareCount:isBoss?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   resetEncounterActions(s);
   setDeploymentTarget(s.deployments,s.enemy.startedAt);
   if(!isBoss&&player.packLead>0){
@@ -2030,6 +2036,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   }
   rollBleedingHitCharge(s.charges,e,stats,()=>random(s));
   s.recent.hitEnemy=s.elapsed;
+  ascOnSkillUse(s,stats);ascOnHit(s,stats,e);
   triggerUniqueOnslaught(s,'hitEnemy');
   rageEvent(s,stats,'hit');
   s.recent[crit?'crit':'nonCrit']=s.elapsed;
@@ -2428,6 +2435,8 @@ export function advanceGame(s,seconds){
     const recordDamage=(enemy,kind,amount,sourceUnitId)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
+    tickAscSystems(s,stats,dt,random);
+    if(s.enemy)s.enemy.distance=Math.max(5,(s.enemy.distance??30)-dt*10);
     if(needsRefresh(s,stats))stats=getStats(s);
     s.mana=Math.min(stats.manaCap,s.mana+stats.manaRegen*dt);
     if(s.recovery>0){s.recovery=Math.max(0,s.recovery-dt);if(s.recovery>0)continue;s.playerHp=stats.maxHp;s.mana=stats.manaCap;if(stats.chaosImmune)s.barrier=stats.barrierMax;}
@@ -2737,8 +2746,12 @@ export function advanceGame(s,seconds){
         if(s.fortifyTimer>0)damage*=1-s.fortifyStacks*.01;
         if(s.wardUntil>=s.elapsed)damage*=.2;
         damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0));
+        if(stats.sentinelShare&&s.ascSys?.sentinelHp>0){const share=Math.min(s.ascSys.sentinelHp,damage*stats.sentinelShare);s.ascSys.sentinelHp-=share;damage-=share;}
+        ascOnPlayerHit(s,stats,spellBlock||raw>0&&e.spell);
         if(stats.lessFromBlindedPct&&e.blindUntil>s.elapsed)damage*=1-stats.lessFromBlindedPct;
         if(stats.lessFromChilledPct&&e.chillTime>s.elapsed)damage*=1-stats.lessFromChilledPct;
+        if(stats.lessDamageTakenTwoRarePct&&(e.rareCount||0)>=2)damage*=1-stats.lessDamageTakenTwoRarePct;
+        if(stats.lessFromUnmarkedPct&&(e.packSize||1)>1)damage*=1-stats.lessFromUnmarkedPct*((e.packSize-1)/e.packSize);
         const mitigated=damage,hp=s.playerHp;
         damage=takeHit(s,stats,damage);
         if (stats.arcticChillDuration && mitigated > 0) chillAttacker(e, stats, stats.arcticChillDuration);
