@@ -47,7 +47,7 @@ import {applyStacks,toggleStack,restoreStacks} from '../combat/stacking.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
-import {generateFlask,flaskBase,flaskChargesMax,flaskDuration,activeFlaskStats,newFlaskSlots} from '../items/flasks.mjs';
+import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit} from '../game/ascendancy-systems.mjs';
@@ -2453,9 +2453,9 @@ export function advanceGame(s,seconds){
       const base=flaskBase(slot.flask.baseId);
       const active=slot.activeUntil>s.elapsed;
       const shouldDrink=slot.mode==='full'?slot.charges>=flaskChargesMax(slot.flask)&&!active
-        :!active&&slot.charges>=base.chargesUse;
+        :!active&&slot.charges>=flaskChargesUse(slot.flask);
       if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
-        if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=base.chargesUse;
+        if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=flaskChargesUse(slot.flask);
         slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
         if(base.kind==='hybrid'){s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
         stats=getStats(s);
@@ -3093,6 +3093,13 @@ export function perform(s,type,p={}){
       s.flaskBag??=[];s.flaskBag.push(slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;
       return outcome(true,'药剂已卸下。');
     }
+    case 'flask-craft':{
+      const flask=(s.flaskBag||[]).find(f=>f.id===p.id)||(s.flasks||[]).find(x=>x.flask?.id===p.id)?.flask;
+      if(!flask)return outcome(false,'找不到这瓶药剂。');
+      const error=craftFlask(flask,p.currency,()=>random(s));
+      const slot=(s.flasks||[]).find(x=>x.flask?.id===p.id);
+      if(slot)slot.charges=Math.min(slot.charges,flaskChargesMax(flask));
+      return outcome(true,`${flask.name}。`);
     case 'flask-mode':{
       const slot=s.flasks?.[p.slot];if(!slot)return outcome(false,'无效药剂位。');
       slot.mode=slot.mode==='full'?'end':'full';
