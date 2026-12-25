@@ -3,6 +3,8 @@ import {SKILLS} from '../core/data.mjs';
 import {gemColor, socketInfo, validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
+import {uniqueLineStats} from './unique-effects.mjs';
+import {ascLineStats} from '../game/ascendancy-effects.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
 const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
@@ -217,7 +219,21 @@ export function pobUniqueStats(item, s, isAttack) {
   if (item.sockets !== undefined) validateSockets(item);
   for (const [i, sourceLine] of def.lines.entries()) {
     const line = runtimeLine(sourceLine);
-    if (!line.mapped || line.socketRule || line.attribute || line.life || line.blockOverride || replacedImplicit(item, line)) continue;
+    if (!line.mapped) {
+      // Lines the generator did not map: exact-effect mapping by text,
+      // with rolled range values substituted. Cut/flavour lines do nothing.
+      let text = line.text;
+      const rolled = item.uniqueValues?.[i] || [];
+      line.ranges.forEach((r, j) => { text = text.replace(/\([\d.]+-[\d.]+\)/, String(rolled[j] ?? (r.min + r.max) / 2)); });
+      const extra = uniqueLineStats(text) || ascLineStats(text);
+      if (extra && !extra.cut && !extra.flavour) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (typeof v === 'number') result.global[k] = round((result.global[k] ?? 0) + v);
+        }
+      }
+      continue;
+    }
+    if (line.socketRule || line.attribute || line.life || line.blockOverride || replacedImplicit(item, line)) continue;
     if (line.charge && s?.charges?.enabled) result.global.usesChargeScaling = 1;
     const count = effectCount(line, item, s, isAttack);
     if (!count) continue;
