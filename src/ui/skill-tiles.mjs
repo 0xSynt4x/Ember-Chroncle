@@ -79,6 +79,7 @@ const statLabel=id=>{
   }
   return out.join('')||id;
 };
+const fmtVal=v=>String(Math.round(v*100)/100);
 const pobStatLines=(gem,level)=>{
   const d=GEM_LEVEL_DATA[gem.id];if(!d?.levelRows?.length)return '';
   const row=d.levelRows[Math.min(level,d.levelRows.length)-1]||d.levelRows[0];
@@ -87,16 +88,16 @@ const pobStatLines=(gem,level)=>{
     if(used.has(id)||!v)continue;
     const tpl=STAT_DESC_ZH[id];
     if(tpl){
-      let text=tpl.replace(/\{0(?::\+d)?\}/g,String(v));
+      let text=tpl.replace(/\{0(?::\+d)?\}/g,fmtVal(v));
       if(/\{1/.test(text)){
         const pair=Object.entries(vals).find(([k2])=>k2!==id&&STAT_DESC_ZH[k2]===tpl);
-        if(pair){text=text.replace(/\{1(?::\+d)?\}/g,String(pair[1]));used.add(pair[0]);}
-        else text=text.replace(/\{1(?::\+d)?\}/g,String(v));
+        if(pair){text=text.replace(/\{1(?::\+d)?\}/g,fmtVal(pair[1]));used.add(pair[0]);}
+        else text=text.replace(/\{1(?::\+d)?\}/g,fmtVal(v));
       }
       lines.push(text);
     }else{
       const pct=/_\+%|_%$|permyriad/.test(id);
-      lines.push(`${statLabel(id)} ${v>0?'+':''}${v}${pct?'%':''}`);
+      lines.push(`${statLabel(id)} ${v>0?'+':''}${fmtVal(v)}${pct?'%':''}`);
     }
     used.add(id);
   }
