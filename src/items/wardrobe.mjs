@@ -137,11 +137,11 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
   <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
   <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近'],['level','物等'],['rarity','稀有度']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
-  <div class="item-grid poe-grid bag-grid">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
+  <div class="poe-grid bag-grid">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
   </div></div>
   <div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length}</span></strong><div class="stash-tabs">${Array.from({length:pages},(_,n)=>`<button class="filter-btn ${page===n+1?'active':''}" data-action="stash-page" data-id="${n+1}" aria-pressed="${page===n+1}">${n+1}</button>`).join('')}</div></div>
-  <div class="item-grid poe-grid stash-grid">${pageItems.map(i=>gridCell(s,i,esc,undefined)).join('')}</div>
+  <div class="poe-grid stash-grid">${pageItems.map(i=>gridCell(s,i,esc,undefined)).join('')}</div>
   </div></section>`;
 }
 
