@@ -42,7 +42,7 @@ test('actual ordinary and boss kills award the shared preview XP to character an
   assert.equal(experienceRewards(mapFixture(100,16)).normal,313);
 });
 test('map quantity and rift rewards apply exactly once and linked gems share the penalized XP',()=>{
-  const s=mapFixture(100,16);s.activeMap.item.quality=20;s.atlas.bounty=5;
+  const s=mapFixture(100,16);s.activeMap.item.quality=20;s.mapCompletions=Array(16).fill(true);
   const reward=experienceRewards(s);assert.equal(reward.reward,1.105);assert.equal(reward.normal,346);assert.equal(reward.boss,1383);
   perform(s,'support',{id:'precision'});perform(s,'support',{id:'guard'});kill(s);
   assert.equal(s.xp,346);assert.equal(s.gems.split.xp,346);assert.equal(s.gems.precision.xp,173);assert.equal(s.gems.guard.xp,173);

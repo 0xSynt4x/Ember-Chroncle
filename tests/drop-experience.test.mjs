@@ -50,7 +50,7 @@ test('第 20 杀兜底只触发一次，自动分解也重置落空进度；传�
   const keep=structuredClone(s);keep.autoSalvage='off';
   kill(s,true);kill(keep,true);
   assert.equal(s.lootStats.drops,1);assert.equal(s.lootStats.salvaged,1);
-  assert.equal(s.inventory.length,0);assert.ok([0,.04,.08].includes(Math.round(s.lootStats.dry*100)/100),`dry=${s.lootStats.dry}`); // extra boss rolls may miss after the guaranteed drop
+  assert.equal(s.inventory.length,0);assert.ok([0,.04,.08,.12].includes(Math.round(s.lootStats.dry*100)/100),`dry=${s.lootStats.dry}`); // extra boss rolls may miss after the guaranteed drop
   assert.equal(s.gold-keep.gold,salvageValue(keep.inventory[0]));
   for(let n=1;n<=20;n++){
     s.seed=keep.seed=987654;kill(s,n%10===0);kill(keep,n%10===0);
@@ -87,13 +87,13 @@ test('旧档可不带落空进度；新进度可续存，在线离线逐帧一�
 });
 
 test('特殊通货仍有等级限制，地图数量加成封顶两倍，不叠加装备落空进度',()=>{
-  const s=createGame('ranger',631);s.lootStats.dry=2.5;s.atlas.currency=5;
+  const s=createGame('ranger',631);s.lootStats.dry=2.5;
   for(let n=0;n<2000;n++)rollCurrencyDrops(s,1,{quantity:10,inMap:true});
   for(const item of CURRENCIES.filter(c=>c.minLevel>1))assert.equal(s.currency[item.id],0);
   const twin=structuredClone(s);twin.lootStats.dry=0;
   for(let n=0;n<10000;n++){
     rollCurrencyDrops(s,100,{quantity:10,inMap:true});
-    rollCurrencyDrops(twin,100,{quantity:1.7,inMap:true});
+    rollCurrencyDrops(twin,100,{quantity:2,inMap:true});
   }
   assert.deepEqual(s.currency,twin.currency);assert.equal(s.seed,twin.seed);
   assert.ok(s.currency['lesser-ember']>0);

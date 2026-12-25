@@ -82,7 +82,9 @@ test('hit categories, hit-only less, crit and conditional or external scaling do
     speed: 4, attackSpeed: 5, castSpeed: 6, duration: 7, ailmentDuration: 8,
   };
   const result = { damagePct: 10, attackPct: 20, meleePct: 30, spellDamagePct: 40, projectilePct: 50, strength: 1000, critMulti: 10, perfectAgony: 1 };
-  assert.deepEqual(calculateAilmentRates({ packets: mixedPackets, skill, support, result }), { poison: 36, bleed: 70, ignite: 45 });
+  // Perfect Agony replaces the ailment DoT multiplier with the crit
+  // multiplier (capped at 400%): rates scale by 1 + 4.
+  assert.deepEqual(calculateAilmentRates({ packets: mixedPackets, skill, support, result }), { poison: 180, bleed: 350, ignite: 225 });
 });
 
 test('converted fire and chaos use only their final ailment type increases and More', () => {
