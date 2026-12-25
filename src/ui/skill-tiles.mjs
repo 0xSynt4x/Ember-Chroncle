@@ -37,6 +37,33 @@ const socketedRoleIds=(s,role)=>new Set(equippedGemGroups(s).flatMap(group=>
 
 // Structured gem card: header, tag chips, stat grid, effect, status.
 // Design carries the information; prose is kept to the effect line only.
+
+const DESC_ZH=[
+ [/raise the level of supported gems/,'2 级起提高被辅助宝石等级'],
+ [/raise the quality of supported gems/,'2 级起提高被辅助宝石品质'],
+ [/cost & reservation multiplier/,'2 级起降低被辅助宝石消耗与保留'],
+ [/leech life/,'击中偷取生命'],[/leech mana/,'击中偷取魔力'],[/leech energy shield/,'击中偷取能量护盾'],
+ [/penetrate enemy fire/,'击中穿透火焰抗性'],[/penetrate enemy cold/,'击中穿透冰霜抗性'],
+ [/penetrate enemy lightning/,'击中穿透闪电抗性'],[/penetrate enemy elemental/,'击中穿透元素抗性'],
+ [/fork into two/,'投射物分叉'],[/splash damage/,'近战溅射伤害'],[/extra traps/,'额外陷阱'],
+ [/summon a totem/,'召唤图腾施放'],[/ballista totem/,'召唤弩炮图腾'],
+ [/throw a mine/,'改为投掷地雷'],[/trigger a spell when it critically/,'暴击触发法术'],
+ [/trigger a spell when it kills/,'击杀触发法术'],[/when you die/,'死亡时触发法术'],
+ [/damage you take/,'受伤累计触发法术'],[/when you are stunned/,'眩晕时触发法术'],
+ [/while channelling/,'引导时周期触发法术'],[/hex will be applied/,'击中施加诅咒'],
+ [/turning them into auras/,'诅咒变为光环'],[/Inspiration Charges/,'获得启迪充能'],
+ [/bleeding enemies/,'对流血敌人增伤'],[/stun enemies/,'更容易眩晕敌人'],
+ [/projectile skills/,'辅助投射物技能'],[/melee attack skills/,'辅助近战攻击'],
+ [/melee strike skills/,'辅助近战打击'],[/attack skills/,'辅助攻击技能'],
+ [/spell skills/,'辅助法术技能'],[/area of effect/,'辅助范围技能'],
+ [/create Minions|create minions/,'辅助召唤技能'],[/summon totems/,'辅助图腾技能'],
+ [/throw Traps or Mines/,'辅助陷阱与地雷'],[/throw mines/,'辅助地雷技能'],[/throw traps/,'辅助陷阱技能'],
+ [/channelling skill/,'辅助引导技能'],[/slam skills/,'辅助重击技能'],[/brands/,'辅助烙印技能'],
+ [/cooldowns/,'辅助冷却技能'],[/reservation/,'辅助保留技能'],[/hits enemies/,'辅助击中技能'],
+ [/deals damage/,'辅助伤害技能'],[/duration/,'辅助持续技能'],
+];
+const descZh=desc=>{for(const [re,zh] of DESC_ZH)if(re.test(desc||''))return zh;return '辅助宝石';};
+
 export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const p=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0;
   const main=kind==='skill';
@@ -55,7 +82,8 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     :selected?(main?'已装配':'已连接'):'';
   const rawEffect=main?gem.description
     :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
-  const effect=/[A-Za-z]{4}/.test(rawEffect||'')?supportEffectLine(s,gem,stats):rawEffect;
+  let effect=/[A-Za-z]{4}/.test(rawEffect||'')?supportEffectLine(s,gem,stats):rawEffect;
+  if(/^Lv\.\d+$/.test(effect||''))effect=descZh(gem.description);
   const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
   const trainingCap=gemTrainingCap(gem.id);
