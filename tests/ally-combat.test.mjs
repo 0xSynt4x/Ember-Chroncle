@@ -1,21 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
-import {SUPPORTS} from '../src/core/data.mjs';
-import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 import {outgoing} from '../src/combat/defense.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 
 const reload=s=>deserializeGame(serializeGame(s));
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const equalPersisted=(a,b)=>assert.deepEqual(JSON.parse(JSON.stringify(a)),JSON.parse(JSON.stringify(b)));
-// trap cut by user decision: no mechanic-rune-trap
-for(const id of ['mechanic-ally-totem','mechanic-curse-hunt']){
-  const base=GEM_LEVEL_DATA['mechanic-rune-trap'];
-  GEM_LEVEL_DATA[id]={...base,effect:id,sourceGem:{...base.sourceGem,id,requirements:{str:0,dex:0,int:0}},sourceSkillDefinition:{...base.sourceSkillDefinition,requireSkillTypes:[],excludeSkillTypes:[],addSkillTypes:[]},sourceRequirements:{str:0,dex:0,int:0},requirements:Array(base.requirements.length).fill(0),attributeRequirements:base.attributeRequirements.map(()=>({strength:0,dexterity:0,intelligence:0})),requireSkillTypes:[],excludeSkillTypes:[],addSkillTypes:[]};
-}
 function socketGem(s,definitionId,{slot='weapon',index=0,level=1,quality=0}={}){
   const skill=SKILLS.find(candidate=>candidate.id===definitionId);
   if(skill&&!skill.weapons.includes(s.equipment.weapon?.weaponType)){
@@ -41,33 +35,13 @@ function socketGem(s,definitionId,{slot='weapon',index=0,level=1,quality=0}={}){
   }
   return instance;
 }
-function addMechanicSupport(s,type,id){
-  const support=SUPPORTS.find(candidate=>candidate.mechanic?.type===type&&candidate.mechanic.id===id);
-  assert.ok(support,`missing mechanic support ${type}:${id}`);
-  s.level=Math.max(s.level,support.unlockLevel);
-  if(type==='curse'&&id==='hunt'){
-    if(!s.equipment.body){
-      const body=generateItem(s,1,'normal','body');s.inventory.push(body);
-      assert.ok(perform(s,'equip',{id:body.id,slot:'body'}).ok);
-    }
-    s.equipment.body.sockets=createSocketLayout(['白'],[[0]]);
-    socketGem(s,support.id,{slot:'body',index:0,level:1});
-    s.curses=['hunt'];
-    return;
-  }
-  const emptyIndex=s.equipment.weapon.sockets.gemIds.findIndex(instanceId=>instanceId===null);
-  const index=emptyIndex<0?s.equipment.weapon.sockets.gemIds.length:emptyIndex;
-  socketGem(s,support.id,{index,level:1});
-}
-function removeMechanicSupport(s,id){
-  for(const slot of ['weapon','body']){
-    const index=s.equipment[slot]?.sockets?.gemIds?.findIndex(instanceId=>
-      instanceId&&s.gemInstances[instanceId]?.definitionId===id)??-1;
-    if(index<0)continue;
-    const result=perform(s,'gem-unsocket',{slot,index});
-    assert.ok(result.ok,result.message);
-    return;
-  }
+// mechanic-ally-totem 自创图腾辅助已删：代施图腾改走先祖魂约天赋（图腾上限 +1，共两座），
+// 原版法术图腾辅助走 deployments，由 trigger-totem-supports.test.mjs 覆盖。
+function addTotemSource(s){grantMechanicTalent(s,'ancestralBond');}
+function removeTotemSource(s){
+  s.currency.regret=Math.max(s.currency.regret||0,1);
+  const result=perform(s,'refund-node',{nodeId:'pob-41970'});
+  assert.ok(result.ok,result.message);
 }
 function order(s,id){
   if(id==='recall'){
@@ -84,15 +58,10 @@ function order(s,id){
   }
   if(id==='totem'){
     if(activeDefinitionId==='summon')socketGem(s,'fireball',{index:0,level:1});
-    addMechanicSupport(s,'ally','totem');
-    s.allies.mode='totem';
-    s.allies.sourceSkillId=null;
-    s.allies.units=[];
-    s.allies.targetAt=null;
-    s.allies.ready=s.elapsed+4;
+    addTotemSource(s);
   }
   if(id==='off'){
-    removeMechanicSupport(s,'mechanic-ally-totem');
+    removeTotemSource(s);
   }
   assert.equal(s.allies.mode,id==='pack'?'minion':id,`${id} is derived from the current active source`);
 }
@@ -107,7 +76,7 @@ function encounter(mode='pack',classId='witch'){
   else{
     assert.equal(s.allies.ready,s.elapsed+4);
     advanceGame(s,3.75);assert.equal(s.allies.units.length,0);
-    advanceGame(s,.25);assert.equal(s.allies.units.length,1);
+    advanceGame(s,.25);assert.equal(s.allies.units.length,mode==='totem'?2:1);
   }
   return s;
 }
@@ -126,7 +95,7 @@ test('新建角色从未派出随从的状态开始，读档校验必需的队�
   assert.throws(()=>reload(invalid),/随从/);
 });
 
-for(const [mode,count,interval] of [['pack',2,1],['totem',1,1.5]]){
+for(const [mode,count,interval] of [['pack',2,1],['totem',2,1.5]]){
   test(`${mode} acts on its own clock while stunned player only regenerates mana`,()=>{
     const s=encounter(mode);s.mana=0;
     order(s,'recall');
@@ -173,8 +142,8 @@ test('来源派生的骷髅保留攻速行动余量，读档离线 24 秒与在�
 });
 
 for(const [classId,skillId,progress,hits,remainder] of [
-  ['ranger','split',1.3125,21,0],
-  ['witch','fireball',1.30,20,1.2]
+  ['ranger','split',1.3125,42,0],
+  ['witch','fireball',1.30,40,1.2]
 ]){
   test(`代施图腾按 ${skillId} 标签选择攻速或施法速度，读档后续算行动余量`,()=>{
     const s=encounter('totem',classId);
@@ -210,7 +179,7 @@ test('图腾专属速度独立于双侍从，纯图腾攻速对法术图腾无�
   assert.ok(perform(spell,'allocate-path',{nodeId:'pob-46291'}).ok);
   near(getStats(spell).totemAttackSpeed,.06);
   advanceGame(spell,1.5);
-  assert.equal(spell.allies.hits,1);
+  assert.equal(spell.allies.hits,2);
   near(spell.allies.units[0].timer,0);
 });
 
@@ -243,16 +212,16 @@ test('代施图腾读档后按图腾生命、伤害和独立行动间隔攻击',
   restored.stunTimer=2;
   advanceGame(restored,1);assert.equal(restored.allies.hits,0);
   const expected=outgoing(restored,restored.enemy,r.triggerBase*.65*1.1,r.damageParts,undefined,r);
-  advanceGame(restored,.25);assert.equal(restored.allies.hits,1);
-  near(restored.allies.damage,expected);assert.equal(restored.allies.units[0].timer,0);
+  advanceGame(restored,.25);assert.equal(restored.allies.hits,2);
+  near(restored.allies.damage,expected*2);assert.equal(restored.allies.units[0].timer,0);
 });
 
 test('读档后图腾命中目标，计算猎痕的诅咒效果加成（陷阱已砍）',()=>{
   const s=encounter('totem');
   s.level=60;
   assert.ok(perform(s,'allocate-path',{nodeId:'pob-6109'}).ok);
-  addMechanicSupport(s,'curse','hunt');
-  s.stunTimer=0;s.attackTimer=getStats(s).interval;advanceGame(s,.25);
+  // curse-support-hunt 已删：猎痕以已施加的诅咒状态为夹具（s.curses + 截止时间）。
+  s.curses=['hunt'];
   s.enemy.curseUntil=s.elapsed+6;
   s.enemy.interval=10;
   s.stunTimer=0;
@@ -262,15 +231,15 @@ test('读档后图腾命中目标，计算猎痕的诅咒效果加成（陷阱�
   const markedDamage=stats.triggerBase*(1+.12*1.05);
   restored.stunTimer=2;
   advanceGame(restored,1.5);
-  assert.equal(restored.allies.hits,1);
-  near(restored.allies.damage,markedDamage*.65);
+  assert.equal(restored.allies.hits,2);
+  near(restored.allies.damage,markedDamage*.65*2);
 });
 
-test('changing the active summon source removes its units; removing the totem support stops deployment',()=>{
+test('changing the active summon source removes its units; refunding ancestral bond stops deployment',()=>{
   const s=encounter();order(s,'totem');
   assert.equal(s.allies.units.length,0);assert.equal(s.allies.ready,s.elapsed+4);
   advanceGame(s,3.75);assert.equal(s.allies.units.length,0);
-  advanceGame(s,.25);assert.equal(s.allies.units.length,1);
+  advanceGame(s,.25);assert.equal(s.allies.units.length,2);
   order(s,'off');assert.equal(s.allies.units.length,0);
   const hp=s.enemy.hp;advanceGame(s,6);
   assert.equal(s.enemy.hp,hp);assert.deepEqual(s.allies.units,[]);
@@ -281,7 +250,7 @@ test('an ally kill is credited once and the next encounter keeps the wounded uni
   s.allies.units[0].hp=hp;s.enemy.hp=.01;
   advanceGame(s,1.5);assert.equal(s.kills,1);assert.equal(s.actionCount,0);
   advanceGame(s,.25);assert.ok(s.enemy);assert.equal(s.kills,1);
-  assert.equal(s.allies.units.length,1);near(s.allies.units[0].hp,hp);
+  assert.equal(s.allies.units.length,2);near(s.allies.units[0].hp,hp);
 });
 
 test('recall heals surviving automatically deployed minions without changing their source',()=>{
@@ -295,12 +264,14 @@ test('recall heals surviving automatically deployed minions without changing the
 });
 
 test('a destroyed totem returns after four seconds without sacrificing',()=>{
-  const s=encounter('totem');s.allies.units[0].hp=.01;swing(s);
+  const s=encounter('totem');s.allies.units[0].hp=.01;
+  s.enemy.tauntUntil=s.elapsed+3; // enemy swing targets the totem, not the player
+  swing(s);
   assert.equal(s.allies.deaths,1);assert.equal(s.allies.sacrifices,0);
-  assert.equal(s.allies.ready,s.elapsed+4);assert.equal(s.allies.units.length,0);
-  advanceGame(s,3.75);assert.equal(s.allies.units.length,0);
-  advanceGame(s,.25);assert.equal(s.allies.units.length,1);
-  assert.equal(s.allies.units[0].hp,s.allies.units[0].maxHp);
+  assert.equal(s.allies.ready,s.elapsed+4);assert.equal(s.allies.units.length,1);
+  advanceGame(s,3.75);assert.equal(s.allies.units.length,1);
+  advanceGame(s,.25);assert.equal(s.allies.units.length,2);
+  assert.ok(s.allies.units.every(unit=>unit.hp===unit.maxHp));
 });
 
 test('save and pause preserve units and the twelve-second absolute recall cooldown',()=>{

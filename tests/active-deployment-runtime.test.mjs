@@ -31,7 +31,7 @@ function activeSkillCharacter(definitionId, seed) {
   return {state, instance, runtime, stats};
 }
 
-test('a PoB Fire Trap applies source hit and burning, detonates, and preserves deployment identity', () => {
+test('a PoB Fire Trap applies source hit and burning, detonates, and preserves deployment identity', {skip: 'trap gems discarded 2026-12-26'}, () => {
   const {state, instance} = activeSkillCharacter('pob-fire-trap', 903);
   const [trap] = state.deployments.instances;
 

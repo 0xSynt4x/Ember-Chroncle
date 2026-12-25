@@ -1,50 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame} from '../src/core/engine.mjs';
-import {linkedGemLevel} from '../src/core/systems.mjs';
-import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
-import {curseGemInfo,cursePower} from '../src/skills/curses.mjs';
+import {cursePower} from '../src/skills/curses.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {linkSupports,setGemInstanceProgress} from './support-fixtures.mjs';
 
-function character(withSupport){
+// curse-support-* 自创诅咒辅助已删，目录里暂无原版诅咒宝石：宝石等级缩放无来源，
+// 只保留基础诅咒强度（首领减半、诅咒效果加成）的结算覆盖。
+function character(){
   const state=createGame('witch',811);
   state.level=90;
   equipGemAttributes(state);
   state.skillId='fireball';
-  if(withSupport)linkSupports(state,['curse-support-frailty']);
   return state;
 }
 
-test('剥色辅助的 1–5 级效果从自定义基础值切换到导入的 PoB 抗性值',()=>{
-  const state=character(true);
-  const sourceValues=GEM_LEVEL_DATA['mechanic-curse-frailty'].values[0];
-  const expected=[.12,.12,...sourceValues.slice(2,5).map(value=>-value/100)];
-  const actual=[];
+test('剥色辅助的 1–5 级效果从自定义基础值切换到导入的 PoB 抗性值',
+  {skip:'curse-support-frailty 已删，无原版诅咒宝石来源'},()=>{});
 
-  for(let level=1;level<=5;level++){
-    setGemInstanceProgress(state,'curse-support-frailty',{level,xp:0});
-    const linked=linkedGemLevel(state,'curse-support-frailty');
-    assert.equal(linked.level,level);
-    actual.push(curseGemInfo(state,'frailty').power);
-  }
-
-  assert.deepEqual(actual,expected);
-  assert.deepEqual(actual,[.12,.12,.17,.18,.18]);
-});
-
-test('剥色的等级效果保留基础诅咒、首领减半与诅咒效果加成',()=>{
-  const state=character(false);
+test('剥色的基础效果保留首领减半与诅咒效果加成',()=>{
+  const state=character();
   const enemy={isBoss:false,curseUntil:10};
   state.curses=['frailty'];
   state.elapsed=0;
   assert.equal(cursePower(state,enemy,'frailty',{}),.12);
-
-  const linked=character(true);
-  setGemInstanceProgress(linked,'curse-support-frailty',{level:3,xp:0});
-  linked.curses=['frailty'];
-  linked.elapsed=0;
   const stats={curseEffectPct:.1,frailtyCurseEffectPct:.15};
-  assert.equal(cursePower(linked,enemy,'frailty',stats),.17*1.25);
-  assert.equal(cursePower(linked,{...enemy,isBoss:true},'frailty',stats),.17*.5*1.25);
+  assert.equal(cursePower(state,enemy,'frailty',stats),.12*1.25);
+  assert.equal(cursePower(state,{...enemy,isBoss:true},'frailty',stats),.12*.5*1.25);
 });

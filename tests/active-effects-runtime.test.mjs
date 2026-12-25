@@ -4,6 +4,7 @@ import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGa
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {ACTIVE_EFFECT_DEFINITIONS, resolveActiveEffect} from '../src/skills/active-effects.mjs';
+import {isCurseGem} from '../src/skills/curse-gems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function castEffect(id, level = 20) {
@@ -27,7 +28,8 @@ function castEffect(id, level = 20) {
   return {state, instance, before, after: getStats(state)};
 }
 
-for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS)) {
+// Curse/mark gems are cast by the curse system (curse-gems.test.mjs), not active effects.
+for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id))) {
   test('Active effect ' + id + ' casts, applies source effects and saves', () => {
     const level = id === 'pob-brand-recall' ? 1 : 20;
     const resolved = resolveActiveEffect(id, level, 0, {power: 10});
@@ -54,8 +56,11 @@ test('Guard gems absorb incoming damage up to their pool', () => {
   assert.ok(state.activeEffects[0].absorbLeft < pool, 'guard pool is consumed by hits');
 });
 
-test('Decoy Totem deploys and draws most incoming damage', () => {
+test('Decoy Totem deploys with a life pool and taunts the enemy', () => {
   const {state, after} = castEffect('pob-decoy-totem');
-  assert.equal(after.decoyTotemActive, true);
-  assert.ok(state.deployments.instances.some(entry => entry.kind === 'totem'));
+  assert.equal(after.decoyTotemActive, undefined);
+  const totem = state.deployments.instances.find(entry => entry.kind === 'totem');
+  assert.ok(totem && totem.hp > 0 && totem.hp === totem.maxHp);
+  assert.deepEqual(state.enemy.threat.taunt.kind, 'totem');
+  assert.equal(state.enemy.threat.taunt.id, totem.id);
 });

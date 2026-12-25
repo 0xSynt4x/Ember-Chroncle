@@ -13,7 +13,7 @@ test('deployments record source, count, lifetime, cooldown and single-enemy owne
   const state = encounter();
   const trap = deploy(state, {kind: 'trap', sourceId: 'skill:fire-trap', count: 3, duration: 8, cooldown: 2});
   const mine = deploy(state, {kind: 'mine', sourceId: 'gem:detonate', count: 2, duration: 10, cooldown: 4});
-  const totem = deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', duration: null});
+  const totem = deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', duration: null, hp: 500, maxHp: 500});
   const brand = deploy(state, {kind: 'brand', sourceId: 'gem:storm-brand', duration: 6});
   const summon = deploy(state, {kind: 'summon', sourceId: 'skill:summon', count: 4, duration: 20});
 
@@ -83,7 +83,7 @@ test('online quarter-second ticks and offline advancement produce identical life
 
 test('deployment records round-trip and reject invalid counts, clocks, targets and spatial fields', () => {
   const state = encounter();
-  deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', count: 2, duration: 9});
+  deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', count: 2, duration: 9, hp: 900, maxHp: 1000});
   const text = serializeDeployments(state);
   assert.deepEqual(deserializeDeployments(text), state);
   assert.deepEqual(deserializeDeployments(JSON.parse(text)), state);
@@ -117,6 +117,9 @@ test('deploy rejects malformed specifications and targets outside the active enc
     {kind: 'brand', sourceId: 'gem:brand', targetAt: 11},
     {kind: 'summon', sourceId: 'gem:summon', detonation: 'armed'},
     {kind: 'mystery', sourceId: 'gem:unknown'},
+    {kind: 'totem', sourceId: 'gem:totem'},
+    {kind: 'totem', sourceId: 'gem:totem', hp: 600, maxHp: 500},
+    {kind: 'trap', sourceId: 'gem:trap', hp: 1, maxHp: 1},
   ]) assert.throws(() => deploy(state, spec));
   assert.deepEqual(state.instances, []);
   const removed = setDeploymentTarget(state, null);
@@ -126,7 +129,7 @@ test('deploy rejects malformed specifications and targets outside the active enc
 
 test('target changes and explicit removal clear encounter-bound deployments', () => {
   const state = encounter();
-  const totem = deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem'});
+  const totem = deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', hp: 500, maxHp: 500});
   assert.equal(removeDeployment(state, totem.id).id, totem.id);
   assert.equal(removeDeployment(state, totem.id), null);
   deploy(state, {kind: 'brand', sourceId: 'gem:storm-brand'});

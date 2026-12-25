@@ -29,7 +29,7 @@ function build(){const s=createGame('scion',719);s.level=100;s.skillId=compatibl
 
 test('one main skill accepts five distinct supports, rejects a sixth atomically and can unlink/relink',()=>{
   const s=build();assert.deepEqual(linkedSupportIds(s),linked);
-  const extra=createGemInstance(s,'insight');
+  const extra=createGemInstance(s,'melee-physical');
   const before=structuredClone(s);assert.equal(perform(s,'gem-socket',{slot:s.socketSlot,index:6,id:extra.id}).ok,false);assert.deepEqual(s,before);
   const sockets=s.equipment[s.socketSlot].sockets;
   const guardIndex=sockets.gemIds.findIndex(id=>id&&s.gemInstances[id].definitionId==='guard');
