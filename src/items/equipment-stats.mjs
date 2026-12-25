@@ -25,7 +25,25 @@ export function canDualWield(main, offhand) {
 
 // Resolve local modifiers on one item before combining global increases. In
 // particular, quality and local armour never scale the other armour slots.
+const gearCache = new WeakMap();
 export function gearStats(item, s, isAttack) {
+  // Non-unique gear stats depend only on the item itself; cache by identity
+  // plus a mutation signature (quality/enchant/affix values).
+  if (item && !item.uniqueId) {
+    const sig = [isAttack ? 1 : 0, item.quality || 0, item.enchant || 0,
+      ...(item.prefixes || []).flatMap(a => a.values || []),
+      ...(item.suffixes || []).flatMap(a => a.values || []),
+      ...(item.implicits || []).map(a => a.value),
+      item.corruptionMods?.length || 0].join(',');
+    const hit = gearCache.get(item);
+    if (hit?.sig === sig) return hit.result;
+    const result = gearStatsUncached(item, s, isAttack);
+    gearCache.set(item, {sig, result});
+    return result;
+  }
+  return gearStatsUncached(item, s, isAttack);
+}
+function gearStatsUncached(item, s, isAttack) {
   const {local, global} = pobUniqueStats(item, s, isAttack);
   const base = baseDefinition(item);
   if (!item.uniqueId && !item.corruptionMods?.length) {
