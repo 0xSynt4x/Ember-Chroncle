@@ -28,7 +28,7 @@ import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem} from '../skills/curse-gems.mjs';
+import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround} from '../skills/curse-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
@@ -1778,6 +1778,12 @@ function grantFortification(s,duration=6){
 }
 function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,fullLife=false,actionCount=s.actionCount){
   const e=s.enemy,fx=skill.effects,isAttack=skill.tags.includes('攻击');
+  const alchemist=alchemistGround(s,e);
+  if(alchemist?.flaskCharges&&s.elapsed-(e.alchemistFlaskAt??-99)>=3){
+    e.alchemistFlaskAt=s.elapsed;
+    s.flaskCharges=Math.min(30,(s.flaskCharges||0)+alchemist.flaskCharges);
+    for(const slot of s.flasks||[])if(slot.flask)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+alchemist.flaskCharges);
+  }
   const ailmentScale=damageRoll*repeatScale*(support.fullLifeMore>1&&fullLife?support.fullLifeMore:1)*
     (support.ruthless&&actionCount%3===0?1+support.ruthless:1);
   const baseCritScale=crit?(stats.perfectAgony?stats.critMulti:1.5):1;
@@ -1786,7 +1792,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   if(poisonChance>0&&!support.brutality&&random(s)<poisonChance){
     const count=stats.toxicGrowth&&crit?2:1;
     const seconds=(fx.poisonDuration ?? 2)*duration*(1+stats.poisonDurationPct)/(1+stats.poisonFaster);
-    for(let i=0;i<count;i++)addAilment(e,'poison',stats.ailmentRates.poison*ailmentScale*baseCritScale*(stats.toxicGrowth?.65:1),seconds);
+    const poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale*(stats.toxicGrowth?.65:1);
+    for(let i=0;i<count;i++)addAilment(e,'poison',poisonRate,seconds);
+    if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
     if(stats.toxicGrowth){const poisons=e.ailments.filter(a=>a.kind==='poison').sort((a,b)=>b.rate-a.rate||b.remaining-a.remaining);e.ailments=e.ailments.filter(a=>a.kind!=='poison'||poisons.indexOf(a)<6);}
   }
   const bleedChance=skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance):0;
@@ -1805,6 +1813,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         s.recent.igniteEnemy=s.elapsed;
         if(isAttack)rollChargeEvent(s.charges,'attackIgnite',stats,()=>random(s));
         if(support.combustionFireResist)ignite.combustionFireResist=support.combustionFireResist;
+        if(alchemist?.burningPct)addAilment(e,'burn',ignite.rate*alchemist.burningPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
         recoverLifeOnIgnite(s,stats,alreadyIgnited);
       }
     }

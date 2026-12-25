@@ -238,3 +238,18 @@ export function curseAilmentChance(s, e, ailment) {
   const entry = map[ailment];
   return entry ? val(s, e, entry[0], entry[1]) / 100 : 0;
 }
+
+// Alchemist's Mark ground (single-target model: ground applies to the marked
+// enemy directly). Ignites/poisons inflicted on the marked enemy create
+// burning/caustic ground dealing a percentage of the ailment's damage per
+// second for the ground duration; hits grant flask charges once per 3s.
+export function alchemistGround(s, e) {
+  const c = activeCurse(s, e, 'pob-alchemists-mark');
+  if (!c) return null;
+  return {
+    burningPct: (c.values['alchemists_mark_igniter_creates_burning_ground_%_ignite_damage'] || 0) * c.scale,
+    causticPct: (c.values['alchemists_mark_poisoner_creates_caustic_ground_%_poison_damage'] || 0) * c.scale,
+    duration: (c.constants.base_skill_effect_duration || 4000) / 1000,
+    flaskCharges: c.constants['alchemists_mark_grant_attacker_x_flask_charges_when_hit_once_per_3s'] || 0,
+  };
+}
