@@ -194,13 +194,12 @@ test('full ES clears its instances when leech or another recovery channel fills 
   assert.deepEqual(s.leech.energyShield,[]);
 });
 
-test('adapted Zealot Oath shield shares the recovery destination without inflating PoB native ES leech',()=>{
+test('Zealot Oath adds no life-based shield pool and does not inflate PoB native ES leech',()=>{
   const s=build('witch',9567);
   grantMechanicTalent(s,'zealotsOath');
   const stats=getStats(s);
   assert.ok(stats.zealotsOath);
-  assert.ok(stats.barrierMax>stats.energyShield);
-  near(stats.barrierMax,Math.floor(stats.energyShield)+Math.floor(stats.maxHp*.25));
+  assert.ok(stats.barrierMax<stats.energyShield+stats.maxHp*.25);
   near(stats.energyShieldLeechCap,stats.energyShield*.13);
   for(let i=0;i<8;i++)drainHit(s,stats,1e7);
   for(const instance of s.leech.energyShield){

@@ -182,16 +182,20 @@ test('Mana reservations leave the refund in the unreserved pool and are not them
 
 test('life, barrier, zero cost and failed payments neither refund nor advance the random state',()=>{
   const r={manaCost:20,manaCostRefundChance:.3,manaCap:100};
-  for(const [effect,pool] of [['bloodContract','playerHp'],['borrowLight','barrier']]){
+  for(const [effect,pool,resource] of [['bloodMagic','playerHp','playerHp'],['eldritchBattery','eldritchBattery','barrier']]){
     const s={seed:SUCCESS_SEED,mana:40,playerHp:100,barrier:100};
     const stats={...r,[effect]:1};
     assert.equal(paymentPool(s,stats,false),pool);
     paySkillCost(s,stats,pool);
-    assert.equal(s[pool],80);assert.equal(s.mana,40);assert.equal(s.seed,SUCCESS_SEED);
-    // Resource-pool fallback is still a real Mana payment.
-    s[pool]=pool==='playerHp'?r.manaCost:0;assert.equal(paymentPool(s,stats,false),'mana');
-    paySkillCost(s,stats,'mana');assert.equal(s.mana,40);assert.notEqual(s.seed,SUCCESS_SEED);
+    assert.equal(s[resource],80);assert.equal(s.mana,40);assert.equal(s.seed,SUCCESS_SEED);
   }
+  // Blood Magic has no mana fallback; EB with an empty shield pays mana.
+  const blood={seed:SUCCESS_SEED,mana:40,playerHp:r.manaCost,barrier:100};
+  assert.equal(paymentPool(blood,{...r,bloodMagic:1},false),null);
+  const eb={seed:SUCCESS_SEED,mana:40,playerHp:100,barrier:0};
+  assert.equal(paymentPool(eb,{...r,eldritchBattery:1},false),'eldritchBattery');
+  paySkillCost(eb,{...r,eldritchBattery:1,manaCostRefundChance:0},'eldritchBattery');
+  assert.equal(eb.mana,20);
   for(const pool of ['mana','playerHp','barrier']){
     const s={seed:SUCCESS_SEED,mana:40,playerHp:100,barrier:100},before=resources(s);
     assert.ok(paySkillCost(s,{...r,manaCost:0},pool));assert.deepEqual(resources(s),before);
@@ -282,7 +286,7 @@ test('automatic warcries refund once when payment starts and never reroll a save
 });
 
 test('warcry life/barrier payments and unavailable payments do not consume a refund roll',()=>{
-  for(const [effect,pool] of [['bloodContract','playerHp'],['borrowLight','barrier']]){
+  for(const [effect,pool] of [['bloodMagic','playerHp'],['eldritchBattery','barrier']]){
     const s=character();readyCombat(s);act(s,'warcry',{id:'intimidating'});
     grantMechanicTalent(s,effect);
     s.running=false;

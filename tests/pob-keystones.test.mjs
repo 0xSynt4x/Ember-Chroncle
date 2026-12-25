@@ -67,7 +67,8 @@ for (const [name, id, compatible, other] of [
     const active = getStats(s), base = getStats(control);
     assert.ok(active.strength > 0);
     near(active.damagePct - base.damagePct, active.strength * .002);
-    assert.ok(strike(s).raw > strike(control).raw);
+    const parts=hit=>Object.values(hit.activeDamageParts).reduce((sum,value)=>sum+value,0);
+    assert.ok(parts(strike(s)) > parts(strike(control)));
     replay(s);
     const unchanged = build(other, [id]), plain = refund(unchanged, id);
     assert.ok(getStats(unchanged).strength > 0);

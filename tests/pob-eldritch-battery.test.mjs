@@ -70,8 +70,9 @@ test('PoB Eldritch Battery keeps its own node ID, imported name, and Chinese rul
   assert.doesNotMatch(battery.description,/仅供路径连接/);
 
   const core=TREE_NODES.find(node=>node.id==='core-witch');
-  assert.ok(core.passiveEffects.includes('borrowLight'));
-  assert.ok(!core.passiveEffects.includes('eldritchBattery'));
+  assert.equal(core.effect,'glacialCage');
+  assert.equal(core.kind,'notable');
+  assert.ok(!core.passiveEffects?.includes('eldritchBattery'));
   assert.notEqual(core.pobId,56075);
 });
 
@@ -89,11 +90,12 @@ test('allocating and refunding pob-56075 toggles EB and survives save round-trip
   assert.equal(getStats(reload(state)).eldritchBattery,undefined);
 });
 
-test('the Borrow Light witch core keeps its own shield and does not halve recharge',()=>{
+test('the Glacial Cage witch core keeps its own shield and normal recharge delay',()=>{
   const state=witch('core-witch'),stats=getStats(state);
-  assert.equal(stats.borrowLight,1);
+  assert.equal(stats.glacialCage,1);
+  assert.equal(stats.borrowLight,undefined);
   assert.equal(stats.eldritchBattery,undefined);
-  assert.equal(stats.chargeDelay,1);
+  assert.equal(stats.chargeDelay,2/Math.max(.01,1+(stats.fasterESRecharge||0)));
   const rechargeFraction=stats.void?.35:.2;
   const normalRate=stats.barrierMax*rechargeFraction*(1+stats.energyShieldRechargePct)*stats.esRecoveryMod*
     (stats.wickedWard?.6:1);
