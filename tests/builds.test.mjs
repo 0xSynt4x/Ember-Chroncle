@@ -229,7 +229,7 @@ test('active and support instances in separate link groups never share support e
 });
 test('seven roots reach every PoB node within the level 100 budget',()=>{
   assert.equal(new Set(Object.values(CLASS_START_NODES)).size,7);
-  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,49);
+  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,48);
   assert.equal(TREE_NODES.length,2006);
   for(const c of CLASSES){
     const s=createGame(c.id,42);s.level=100;assert.equal(passivePoints(s),99);
@@ -267,67 +267,77 @@ test('continuous and repeated damage, culling and fortify actually affect combat
   const fortify=build();setSupports(fortify,['fortify']);actOnce(fortify);assert.equal(fortify.fortifyStacks,1);assert.equal(fortify.fortifyTimer,6);
   const cull=build();setSupports(cull,['culling']);cull.enemy.hp=500;cull.enemy.maxHp=1e7;actOnce(cull);assert.equal(cull.kills,1);
 });
-test('blood sacrifice pays life before attacks and cannot kill the player',()=>{
-  const s=build('scion','heavy',['bloodSacrifice']);const hp=s.playerHp;actOnce(s);assert.ok(s.playerHp<hp);s.playerHp=1;const active=equippedGemGroups(s)[0].active[0];gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;const enemyHp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.playerHp>0);assert.equal(s.enemy.hp,enemyHp);
+test('blood magic pays skill costs from life, removes mana and cannot kill the player',()=>{
+  const s=build('scion','heavy',['bloodMagic']);const stats=getStats(s);
+  assert.equal(stats.maxMana,0);assert.equal(stats.manaCap,0);
+  const hp=s.playerHp;actOnce(s);assert.ok(s.playerHp<hp);
+  s.playerHp=1;const active=equippedGemGroups(s)[0].active[0];gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;const enemyHp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.playerHp>0);assert.equal(s.enemy.hp,enemyHp);
 });
-test('iron skin converts evasion and ghost dance removes armour',()=>{
-  const iron=build('scion','cleave',['ironSkin']);assert.equal(getStats(iron).evasion,0);assert.ok(getStats(iron).armor>0);
-  iron.allocated.push(TREE_NODES.find(n=>n.effect==='ghostDance').id);assert.equal(getStats(iron).armor,0);
+test('iron reflexes converts evasion rating to armour; ghost dance caps energy shield at evasion rating',()=>{
+  const iron=build('scion','cleave',['ironReflexes']);iron.allocated.push(...TREE_NODES.filter(n=>n.stats?.evasionRating).slice(0,6).map(n=>n.id));assert.equal(getStats(iron).evasion,0);assert.ok(getStats(iron).armor>0);
+  const ghost=build('scion','cleave',['ghostDance']);const stats=getStats(ghost);
+  assert.ok(stats.barrierMax<=Math.floor(stats.evasionRating));
 });
-test('steady blows prevent every source of critical strikes and double the third attack',()=>{
-  const s=build('scion','cleave',['steadyBlows','fatefulStrike']);assert.equal(getStats(s).critChance,0);
-  // Same seed per swing so the wide packet roll cannot mask the doubling.
-  const damage=[];for(let i=0;i<6;i++){s.seed=12345;actOnce(s);damage.push(s.lastHit.amount);assert.equal(s.lastHit.crit,false);}assert.ok(damage[2]>damage[0]*1.7);
+test('resolute technique always hits and never crits',()=>{
+  const s=build('scion','cleave',['resoluteTechnique']);const stats=getStats(s);
+  assert.equal(stats.critChance,0);assert.equal(stats.hitChance,1);
+  for(let i=0;i<6;i++){actOnce(s);assert.equal(s.lastHit.crit,false);}
 });
-test('crimson dance and toxic growth change real ailment stack limits',()=>{
+test('crimson dance changes the bleed stack limit; poison stacks are uncapped',()=>{
   const s=build('scion','heavy',['crimsonDance']),plain=build('scion','heavy');
   s.enemy.ailments=plain.enemy.ailments=Array.from({length:10},(_,i)=>({kind:'bleed',rate:i+1,remaining:1}));
   advanceEncounter(s,.25);advanceEncounter(plain,.25);
   assert.ok(Math.abs(s.enemy.dotDamage/plain.enemy.dotDamage-5.2)<1e-9,'Crimson Dance lets the eight strongest active bleeds deal damage');
-  const poison=build('scion','viper',['toxicGrowth','fatefulStrike']);setSupports(poison,['poison-support']);for(let i=0;i<8;i++)actOnce(poison);assert.equal(poison.enemy.ailments.filter(a=>a.kind==='poison').length,6);
+  const poison=build('scion','viper');poison.enemy.ailments=Array.from({length:10},(_,i)=>({kind:'poison',rate:i+1,remaining:1}));
+  advanceEncounter(poison,.25);assert.equal(poison.enemy.ailments.filter(a=>a.kind==='poison').length,10);
 });
-test('vaal pact and soul pact remove natural regeneration; zealot oath regenerates a damage-absorbing shield',()=>{
-  const vaal=build('scion','cleave',['vaalPact']);assert.equal(getStats(vaal).regen,0);const hp=vaal.playerHp;actOnce(vaal);assert.ok(vaal.playerHp>hp);
-  const summon=build('scion','summon',['soulPact']),normal=build('scion','summon');assert.equal(getStats(summon).regen,0);assert.equal(getStats(summon).skillMultiplier,getStats(normal).skillMultiplier*2);
-  const shield=build('scion','cleave',['zealotsOath']);const original=shield.playerHp;advanceEncounter(shield,1);assert.ok(shield.barrier>0);shield.enemy.damage=1;shield.enemy.interval=.25;shield.enemyTimer=1;advanceEncounter(shield,.25);assert.equal(shield.playerHp,original);
+test('vaal pact blocks life recovery other than leech; zealot oath regenerates a damage-absorbing shield',()=>{
+  const vaal=build('scion','cleave',['vaalPact']);const hp=vaal.playerHp;advanceEncounter(vaal,1);assert.equal(vaal.playerHp,hp);
+  assert.equal(perform(vaal,'flask').ok,false);
+  const shield=build('scion','cleave',['zealotsOath']);shield.allocated.push(...TREE_NODES.filter(n=>n.stats?.energyShield).slice(0,6).map(n=>n.id));const original=shield.playerHp;advanceEncounter(shield,1);assert.ok(shield.barrier>0);shield.enemy.damage=1;shield.enemy.interval=.25;shield.enemyTimer=1;advanceEncounter(shield,.25);assert.equal(shield.playerHp,original);
 });
-test('elemental cycle and fateful strike produce periodic crits, while holy echo repeats spell damage',()=>{
-  const s=build('scion','fireball',['elementalCycle']);const crit=[];for(let i=0;i<6;i++){actOnce(s);crit.push(s.lastHit.crit);}assert.deepEqual(crit,[false,false,true,false,false,true]);
-  const fate=build('scion','fireball',['fatefulStrike']);for(let i=0;i<5;i++)actOnce(fate);assert.equal(fate.lastHit.crit,true);
-  const echo=build('scion','fireball',['holyEcho']),base=build('scion','fireball');for(let i=0;i<3;i++){actOnce(echo);actOnce(base);}assert.ok(echo.enemy.hp<base.enemy.hp);
+test('elemental overload grants more elemental damage for 8 seconds after a crit',()=>{
+  const s=build('scion','fireball',['elementalOverload']);
+  const before=getStats(s);assert.notEqual(before.elementalOverloadActive,true);
+  s.elementalOverloadUntil={fireball:s.elapsed+8};
+  const active=getStats(s);assert.equal(active.elementalOverloadActive,true);
+  assert.ok(active.damageParts.fire>before.damageParts.fire*1.3);
 });
-test('burning heart increases ignite while reducing follow-up hits and perfect agony reduces direct damage',()=>{
-  const fire=build('scion','fireball',['burningHeart']),normal=build('scion','fireball');fire.seed=normal.seed=1;
-  for(let i=0;i<30&&!fire.enemy.ailments.some(ailment=>ailment.kind==='ignite');i++){actOnce(fire);actOnce(normal);}
-  const boostedIgnite=fire.enemy.ailments.find(ailment=>ailment.kind==='ignite'),plainIgnite=normal.enemy.ailments.find(ailment=>ailment.kind==='ignite');
-  assert.ok(boostedIgnite&&plainIgnite,'fireball must ignite before comparing the passive');assert.ok(boostedIgnite.rate>plainIgnite.rate*1.7);actOnce(fire);actOnce(normal);assert.ok(fire.lastHit.amount<normal.lastHit.amount);
-  const agony=build('scion','viper',['perfectAgony']);const plain=build('scion','viper');assert.ok(getStats(agony).skillMultiplier<getStats(plain).skillMultiplier);
+test('perfect agony sets the ailment DoT multiplier from crit multiplier without reducing hit damage',()=>{
+  const agony=build('scion','viper',['perfectAgony']);const plain=build('scion','viper');
+  assert.equal(getStats(agony).skillMultiplier,getStats(plain).skillMultiplier);
+  assert.ok(getStats(agony).ailmentRates.poison>getStats(plain).ailmentRates.poison);
 });
-test('ambush and last stand change damage based on encounter progress and low life',()=>{
-  const a=build('scion','cleave',['ambush']);a.seed=999;actOnce(a);const first=a.lastHit.amount;a.seed=999;actOnce(a);a.seed=999;actOnce(a);assert.ok(first>a.lastHit.amount*1.6,`${first} vs ${a.lastHit.amount}`);
-  const low=build('scion','cleave',['lastStand']);low.playerHp=getStats(low).maxHp*.2;actOnce(low);const high=build('scion','cleave',['lastStand']);actOnce(high);assert.ok(low.lastHit.amount>high.lastHit.amount*1.7);
+test('point blank scales projectile damage by enemy distance',()=>{
+  const near=build('scion','split',['pointBlank']);near.enemy.distance=5;
+  const far=build('scion','split',['pointBlank']);far.enemy.distance=120;
+  assert.ok(getStats(near).typedDamage>getStats(far).typedDamage*1.5);
 });
-test('hunter focus banks non-crits and is consumed by a crit',()=>{
-  const s=build('scion','split',['focus']);s.allocated.push(TREE_NODES.find(n=>n.effect==='fatefulStrike').id);
-  // Same seed per swing: no random crit may consume the banked focus early;
-  // the fifth action crits through Fateful Strike and consumes it.
-  for(let i=0;i<4;i++){s.seed=999;actOnce(s);}assert.ok(s.focusStacks>0);s.seed=999;actOnce(s);assert.equal(s.lastHit.crit,true);assert.equal(s.focusStacks,0);
+test('arrow dancing doubles evasion rating against distant attackers only',()=>{
+  const s=build('scion','split',['arrowDancing']);s.allocated.push(...TREE_NODES.filter(n=>n.stats?.evasionRating).slice(0,6).map(n=>n.id));s.enemy.distance=30;
+  const distant=getStats(s);assert.equal(distant.arrowDancingProjectile,true);
+  s.enemy.distance=5;const melee=getStats(s);assert.equal(melee.arrowDancingProjectile,false);
+  assert.ok(distant.evasion>melee.evasion);
 });
-test('shield oath heals every fourth action only while holding a shield',()=>{
-  const s=build('scion','heavy',['shieldOath']);s.equipment.offhand=generateItem(s,1,'normal','offhand');s.equipment.offhand.baseName='橡木圆盾';s.playerHp=100;const before=s.playerHp;for(let i=0;i<4;i++)actOnce(s);assert.ok(s.playerHp>before+getStats(s).maxHp*.07);
+test('divine shield caps energy shield at armour',()=>{
+  const s=build('scion','heavy',['divineShield']);const stats=getStats(s);
+  assert.ok(stats.barrierMax<=stats.armor);
 });
-test('wind dancer reduces the first incoming hit and glancing blows uses real block rolls',()=>{
+test('wind dancer reduces the first attack hit; glancing blows doubles block at 65% effect',()=>{
   const normal=build(),wind=build('scion','cleave',['windDancer']);
   for(const s of [normal,wind]){s.enemy.damage=100;s.enemy.interval=.25;s.enemyTimer=1;advanceEncounter(s,.25);}assert.ok(wind.playerHp>normal.playerHp);
-  const block=build('scion','cleave',['glancingBlows']);block.enemy.damage=100;block.enemy.interval=.25;const losses=[];for(let i=0;i<20;i++){block.playerHp=getStats(block).maxHp;const hp=block.playerHp;advanceEncounter(block,.25);losses.push(hp-block.playerHp);}assert.ok(Math.max(...losses)>Math.min(...losses)*1.5);
+  const block=build('scion','cleave',['glancingBlows']);const plain=build('scion','cleave');
+  assert.ok(getStats(block).block>=getStats(plain).block);
+  assert.equal(getStats(block).blockEffect,.65);
 });
-test('ghost dance heals on evasion and flask blood turns a single flask into non-stacking recovery over time',()=>{
-  const ghost=build('scion','cleave',['ghostDance']);ghost.allocated.push(...TREE_NODES.filter(n=>n.stats?.evasionRating||n.stats?.evasionRatingPct).map(n=>n.id));ghost.equipment.body=generateItem(ghost,60,'rare','body');ghost.enemy.damage=10;ghost.enemy.interval=.25;let ghostTriggered=false;for(let i=0;i<40&&!ghostTriggered;i++){advanceEncounter(ghost,.25);ghostTriggered=ghost.ghostCooldown>0;}assert.ok(ghostTriggered,'evasion must trigger ghost dance heal');
-  const s=build('scion','cleave',['flaskBlood']);s.running=false;const hp=s.playerHp;assert.ok(perform(s,'flask').ok);assert.equal(s.playerHp,hp);assert.equal(s.flaskCharges,20);assert.equal(s.flaskHealing,3);assert.equal(perform(s,'flask').ok,false);s.running=true;advanceEncounter(s,3);assert.equal(s.flaskHealing,0);assert.ok(s.playerHp>hp+getStats(s).maxHp*.47);
+test('ghost dance gains shrouds over time and a life flask is non-stacking recovery over time',()=>{
+  const ghost=build('scion','cleave',['ghostDance']);advanceEncounter(ghost,2.25);
+  assert.ok(ghost.ghostShrouds>=1,'ghost dance must gain a shroud every 2 seconds');
+  const s=build('scion','cleave');s.running=false;const hp=s.playerHp;assert.ok(perform(s,'flask').ok);assert.equal(s.playerHp,hp);assert.equal(s.flaskCharges,20);assert.equal(s.flaskHealing,3);assert.equal(perform(s,'flask').ok,false);s.running=true;advanceEncounter(s,3);assert.equal(s.flaskHealing,0);assert.ok(s.playerHp>hp+getStats(s).maxHp*.29);
 });
 test('large-step and quarter-second settlement match during active ailments and save round trips',()=>{
   const a=build('shadow','viper');
-  const goal=TREE_NODES.find(node=>node.effect==='toxicGrowth').id;
+  const goal=TREE_NODES.find(node=>node.effect==='perfectAgony').id;
   for(const nodeId of routesFrom(a.classId).get(goal))assert.ok(perform(a,'allocate',{nodeId}).ok);
   setSupports(a,['poison-support','multistrike']);a.running=true;
   const b=structuredClone(a);advanceEncounter(a,60);for(let i=0;i<240;i++)advanceEncounter(b,.25);assert.deepEqual(a,b);assert.doesNotThrow(()=>deserializeGame(serializeGame(a)));

@@ -52,7 +52,6 @@ test('all added currency actions have concrete effects, consume exactly one, and
         const nodeId=TREE_NODES.find(n=>n.connections.includes(s.allocated[0])).id;
         assert.ok(perform(s,'allocate',{nodeId}).ok);
       }
-      if(c.id==='unmaking'){s.mapCompletions[0]=true;s.atlas.sustain=1;}
     }
     const result=perform(s,type,p);assert.equal(result.ok,true,`${c.id}: ${result.message}`);assert.equal(s.currency[c.id],99,c.id);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)),c.id);
     assert.ok(Object.values(getStats(s)).every(finiteShape));

@@ -2,7 +2,7 @@ import {CLASSES} from '../core/data.mjs';
 import {coreGlyph} from '../items/core-glyph.mjs';
 import {TREE_NODES,TREE_BOUNDS,CLASS_START_NODES,shortestTalentRoute,talentRefundImpact,rankedTalentSearch,talentNodeRadius,talentRoad} from '../core/talent-tree.mjs';
 import {getStats,passivePoints,refundCost,canRefundNode} from '../core/engine.mjs';
-import {clusterSpent} from '../core/clusters.mjs';
+import {clusterSpent} from '../game/jewels.mjs';
 import {historyMap} from '../game/history.mjs';
 
 const nodes=new Map(TREE_NODES.map(n=>[n.id,n]));
@@ -11,7 +11,7 @@ const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n);
 const kinds={small:'小天赋',travel:'属性通路',notable:'大天赋',keystone:'机制核心',start:'职业起点'};
 const nodeType=n=>n.isJewelSocket?'珠宝插槽':kinds[n.kind];
 function nodeSource(n){
-  return [nodeType(n),n.adapted?'余烬变体':'',n.pobId!=null?`PoB #${n.pobId}`:'',n.pobName!==n.name?n.pobName:''].filter(Boolean).join(' · ');
+  return [nodeType(n),n.pobId!=null?`PoB #${n.pobId}`:'',n.pobName!==n.name?n.pobName:''].filter(Boolean).join(' · ');
 }
 function nodeDescription(n,full=false){
   const copy=`<p>${esc(n.description)}</p>`;
@@ -82,7 +82,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       const r=talentNodeRadius(n),active=allocated.has(n.id);
       const glyph=n.kind==='start'?clsFor(n.branch).icon:n.isJewelSocket?'gem':n.icon;
       const seal=n.kind==='start'||n.kind==='keystone',hit=r+(seal?10:5);
-      const badge=seal||n.kind==='notable'?`<svg class="node-glyph" x="${-r*.7}" y="${-r*.7}" width="${r*1.4}" height="${r*1.4}" viewBox="0 0 24 24" aria-hidden="true">${n.adapted&&n.effect?coreGlyph(n.effect):icon(glyph)}</svg>`:'';
+      const badge=seal||n.kind==='notable'?`<svg class="node-glyph" x="${-r*.7}" y="${-r*.7}" width="${r*1.4}" height="${r*1.4}" viewBox="0 0 24 24" aria-hidden="true">${n.kind==='keystone'&&n.effect?coreGlyph(n.effect)||icon(glyph):icon(glyph)}</svg>`:'';
       return `<g class="tree-node ${n.kind} ${n.isJewelSocket?'socket':''} ${active?'allocated':''} ${!active&&n.connections.some(id=>allocated.has(id))?'available':''}" style="--branch-color:${clsFor(n.branch).color}" data-id="${n.id}" data-kind="${n.kind}" role="button" tabindex="${n.id===selected?0:-1}" aria-label="${esc(n.name)} · ${esc(nodeSource(n))} · ${active?'已点亮 · ':''}${esc(n.description)}" aria-pressed="${active}" transform="translate(${n.x} ${n.y})">
         ${seal||active?`<circle class="node-halo" r="${r*2.7}"/>`:''}<circle class="node-hit" r="${hit}"/>
         ${crowns[n.kind]||''}<circle class="node-frame" r="${r}"/>${badge}</g>`;

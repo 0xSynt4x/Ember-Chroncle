@@ -26,9 +26,21 @@
 // - Eternal Blessing: aura has no reservation, (0-19)% increased aura
 //   effect; while active, non-blessing mana-reserving skills are disabled;
 //   one blessing only.
+// - Guardian's Blessing: aura has no reservation and (-30..27)% aura
+//   effect (level rows), but only works while a guardian minion summoned
+//   by a skill linked with it lives; the guardian takes physical damage
+//   equal to (480..860)% of its maximum life and energy shield per
+//   minute (PoB secondary effect rows in pob-support-link-rules.mjs).
+// - Arrogance: supported reservation skills reserve life instead of mana
+//   (reservation multiplier 220..201% from the level rows, applied by the
+//   generic support-multiplier path) and gain (10..19)% increased aura
+//   effect, +0.25%/quality point.
+// - Generosity: aura does not affect you; allies gain (20..39)% increased
+//   non-curse aura effect, quality grants 2%/point increased area.
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {resolveGemLevel, gemSupportManaMultiplier} from './gem-levels.mjs';
-import {canSupport} from './skill-data.mjs';
+import {canSupport, skillForId} from './skill-data.mjs';
+import {POB_SUPPORT_SECONDARY} from './pob-support-link-rules.mjs';
 
 export const SPELLSLINGER_RESERVATION_PCT = 20;
 export const AUTOEXERTION_RESERVATION_PCT = 20;
@@ -52,7 +64,10 @@ export const LINKED_RESERVATION_GEMS = {
 export const BLESSING_SUPPORTS = {
   'pob-support-divine-blessing': 'divine',
   'pob-support-eternal-blessing': 'eternal',
+  'pob-support-guardians-blessing': 'guardian',
 };
+export const ARROGANCE_ID = 'pob-support-arrogance';
+export const GENEROSITY_ID = 'pob-support-generosity';
 
 function supportMultiplierFor(group, activeDefinition, stats, excludeIds = []) {
   let multiplier = 1;
@@ -88,18 +103,61 @@ export function blessingForGroup(group, auraDefinition, stats) {
     if (!canSupport(support.definition, auraDefinition)) continue;
     const level = resolveGemLevel(support.definition.id, support.instance.level, stats, true).level;
     const row = GEM_LEVEL_DATA[support.definition.id]?.levelRows?.[level - 1]?.statValues ?? {};
-    return {
+    const quality = support.instance.quality + (support.qualityBonus || 0);
+    const blessing = {
       type,
       supportId: support.definition.id,
       level,
-      auraEffectPct: (row['aura_effect_+%'] ?? 0) / 100,
+      auraEffectPct: ((row['aura_effect_+%'] ?? 0)
+        + (type === 'guardian' ? Math.trunc(.25 * quality) : 0)) / 100,
       duration: (row['support_aura_duration_base_buff_duration'] ?? 0) / 1000,
       flatCost: row['base_mana_cost_+'] ?? 0,
       // Other supports scale the blessing cost by their multiplier.
       costMultiplier: supportMultiplierFor(group, auraDefinition, stats, [support.definition.id]),
     };
+    if (type === 'guardian') {
+      // Minions summoned by skills linked with Guardian's Blessing are
+      // guardians; identify them by minion family (ally units carry no
+      // gem instance id). Drain rate is the PoB secondary row.
+      blessing.guardianFamilies = [...new Set(group.active
+        .filter(member => member.instance
+          && canSupport(support.definition, member.definition))
+        .map(member => skillForId(member.definition.id)?.effects?.minion?.family)
+        .filter(Boolean))];
+      blessing.drainPctPerMinute = POB_SUPPORT_SECONDARY.SupportGuardiansBlessing
+        .values[Math.min(40, Math.max(1, level)) - 1];
+    }
+    return blessing;
   }
   return null;
+}
+
+// Arrogance / Generosity linked to a persistent skill group, with level
+// row values from GEM_LEVEL_DATA. Returns {} when neither supports it.
+export function reservationSupportForGroup(group, definition, stats) {
+  const out = {};
+  for (const support of group.supports) {
+    if (!support.instance) continue;
+    const id = support.definition?.id;
+    if (id !== ARROGANCE_ID && id !== GENEROSITY_ID) continue;
+    if (!canSupport(support.definition, definition)) continue;
+    const level = resolveGemLevel(id, support.instance.level, stats, true).level;
+    const row = GEM_LEVEL_DATA[id]?.levelRows?.[level - 1]?.statValues ?? {};
+    const quality = support.instance.quality + (support.qualityBonus || 0);
+    if (id === ARROGANCE_ID) {
+      out.arrogance = {
+        level,
+        auraEffectPct: ((row['aura_effect_+%'] ?? 0) + Math.trunc(.25 * quality)) / 100,
+      };
+    } else {
+      out.generosity = {
+        level,
+        nonCurseEffectPct: (row['non_curse_aura_effect_+%'] ?? 0) / 100,
+        areaPct: Math.trunc(2 * quality) / 100,
+      };
+    }
+  }
+  return out;
 }
 
 // Divine Blessing one-time cost: reservation amount (percent of max mana
