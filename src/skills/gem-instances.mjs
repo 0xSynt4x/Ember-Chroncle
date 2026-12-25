@@ -68,9 +68,10 @@ export function gemDefinition(definitionId) {
 }
 
 /** Return whether a catalog definition is available in the current phase. */
-// Custom gems deferred by user decision (2026-12-25): rune supports and
-// Bodyswap of Sacrifice stay built but unavailable until revisited.
-const USER_DEFERRED_CUSTOM_GEMS = new Set(['mechanic-rune-trap', 'mechanic-rune-mine', 'bodyswap-sacrifice']);
+// Custom gems deferred by user decision (2026-12-25): Bodyswap of
+// Sacrifice stays built but unavailable until revisited. (Trap/mine gems
+// were discarded outright 2026-12-26 and removed from the definitions.)
+const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice']);
 
 export function isGemAvailable(definitionId) {
   if (USER_DEFERRED_CUSTOM_GEMS.has(definitionId)) return false;

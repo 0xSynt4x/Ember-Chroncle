@@ -2,6 +2,7 @@ import {mitigateDamage} from './mitigation.mjs';
 import {foeProfile,guardFoe} from './foe-rules.mjs';
 import {markPower} from '../skills/marks.mjs';
 import {cursePower,markedDamageMultiplier} from '../skills/curses.mjs';
+import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess} from '../skills/curse-gems.mjs';
 
 export const TACTICS=[
   {id:'normal',name:'均势',desc:'不改变敌方防御。可作为比较实际伤害的基准。'},
@@ -37,7 +38,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
   }
   resistance.fire+=combustion;
-  const physicalReduction=(base*.7+(e?.foe?.kind==='armor'?.25:0))*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'));
+  const physicalReduction=Math.max(0,(base*.7+(e?.foe?.kind==='armor'?.25:0))*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'))-cursePhysicalReductionLess(s,e));
   const general=s.counter==='expose'&&e?.resistUntil>s.elapsed;
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
@@ -54,6 +55,9 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     const loss=cursePower(s,e,'frailty',stats);
     for(const k of elements)resistance[k]-=loss;
     resistance.chaos-=cursePower(s,e,'abyss',stats);
+  }
+  if(e?.curseGems){
+    for(const k of [...elements,'chaos'])resistance[k]-=curseResistReduction(s,e,k);
   }
   return {resistance,physicalReduction};
 }
@@ -85,7 +89,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');
     const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0))*(type==='physical'?1+prideRamp:1);
-    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats));
+    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats))*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return e.foe&&foeProfile(e).weak===type?dealt*1.35:dealt;
   }
@@ -107,7 +111,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }
   const extra=result.parts.chaos*markPower(e,'wither');
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
-  const dealt=result.rawTotal?amount*(sum/result.rawTotal)*(1+markPower(e,'brittle'))*(1+cursePower(s,e,'hunt',stats)):0;
+  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-defenses.physicalReduction))*(1+markPower(e,'brittle'))*(1+cursePower(s,e,'hunt',stats))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
   if(breakdown&&sum){
     const weak=e.foe&&foeProfile(e).weak;
     const total=sum+.35*((result.parts[weak]||0)+(weak==='chaos'?extra:0));

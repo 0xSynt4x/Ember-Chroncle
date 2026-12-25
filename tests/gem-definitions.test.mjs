@@ -41,9 +41,8 @@ test('emits one unique definition for every baseline source row', () => {
     assert.deepEqual(definition.tags, row.tags);
     assert.deepEqual(definition.roles, row.roles);
     assert.deepEqual(definition.variantTypes, row.variantTypes);
-    if (['SupportTrap','SupportVoidstorm','SupportBlastchainMine'].includes(row.effect)) {
-      // User decision 2026-12-25: traps/mines cut, Voidstorm deferred;
-      // baseline predates it (regeneration needs local PoB snapshot).
+    if (row.effect === 'SupportVoidstorm') {
+      // Voidstorm deferred 2026-12-25; baseline predates it.
       assert.notEqual(definition.phaseReason, row.phaseReason);
     } else if (row.effect === 'BodyswapAltX') {
       // Baseline predates the gem-scope exception for this already-built
@@ -74,17 +73,17 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     'support-hybrid': 19,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts, {
-    'in-scope': 720,
-    deferred: 98,
+    'in-scope': 675,
+    deferred: 143,
     'user-deferred': 4,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.completionStatusCounts, {
-    'in-scope': 487,
-    deferred: 298,
+    'in-scope': 470,
+    deferred: 268,
     'user-deferred': 4,
-    discarded: 33,
+    discarded: 80,
   });
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 487);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 470);
 
   const hybrids = POB_GEM_DEFINITIONS.filter(row => row.roles.includes('active') && row.roles.includes('support'));
   assert.equal(hybrids.length, 19);
@@ -112,7 +111,7 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     assert.equal(row.phaseReason, 'user-deferred-mechanic', `${effectId} deferred reason`);
     assert.equal(row.completionEligible, false, `${effectId} completion eligibility`);
   }
-  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.roles.includes('support') && !definition.variantTypes.includes('awakened') && !definition.tags.includes('link') && !deferredVaal.has(definition.effectId))) {
+  for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.roles.includes('support') && !definition.variantTypes.includes('awakened') && !definition.tags.includes('link') && !definition.tags.includes('trap') && !definition.tags.includes('mine') && !deferredVaal.has(definition.effectId))) {
     assert.equal(row.phaseStatus, 'in-scope', `${row.effectId} base support scope`);
   }
   for (const row of POB_GEM_DEFINITIONS.filter(definition => definition.variantTypes.includes('vaal') && definition.completionStatus !== 'discarded' && !deferredVaal.has(definition.effectId))) {

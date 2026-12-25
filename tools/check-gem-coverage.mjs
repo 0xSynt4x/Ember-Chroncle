@@ -14,7 +14,8 @@ const matrixPath = resolve(root, 'work/skill-gem-coverage-matrix.json');
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
 const matrix = JSON.parse(await readFile(matrixPath, 'utf8'));
 const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
-const expectedCounts = {'in-scope': 487, deferred: 298, 'user-deferred': 4, discarded: 33};
+// 2026-12-26: trap/mine class discarded by user decision (denominator 487 -> 470).
+const expectedCounts = {'in-scope': 470, deferred: 268, 'user-deferred': 4, discarded: 80};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
@@ -73,5 +74,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 487 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 822 source rows, 470 completion-scope rows, no unresolved evidence.');
 }

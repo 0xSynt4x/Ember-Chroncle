@@ -19,11 +19,11 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 720,
-    "deferred": 98,
+    "in-scope": 675,
+    "deferred": 143,
     "user-deferred": 4
   },
-  "completionDenominator": 487,
+  "completionDenominator": 470,
   "variantCounts": {
     "vaal": 54,
     "transfigured": 213,
@@ -32,10 +32,10 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
     "other-alternative": 0
   },
   "completionStatusCounts": {
-    "in-scope": 487,
-    "deferred": 298,
+    "in-scope": 470,
+    "deferred": 268,
     "user-deferred": 4,
-    "discarded": 33
+    "discarded": 80
   }
 };
 
@@ -7370,9 +7370,9 @@ export const POB_ACTIVE_GEMS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "user-deferred-mechanic",
-    "completionStatus": "deferred",
-    "completionReason": "user-deferred-mechanic",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -7555,11 +7555,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -7606,10 +7606,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -7657,10 +7657,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -7704,9 +7704,9 @@ export const POB_ACTIVE_GEMS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "user-deferred-mechanic",
-    "completionStatus": "deferred",
-    "completionReason": "user-deferred-mechanic",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -7744,11 +7744,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -7787,10 +7787,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -7831,11 +7831,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -7878,10 +7878,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -9544,11 +9544,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -9588,10 +9588,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -9634,11 +9634,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -9686,9 +9686,9 @@ export const POB_ACTIVE_GEMS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "movement-discarded",
+    "phaseReason": "trap-mine-discarded",
     "completionStatus": "discarded",
-    "completionReason": "movement-discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -10041,10 +10041,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Attack",
@@ -11827,11 +11827,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -11879,10 +11879,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -14531,11 +14531,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -14574,10 +14574,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17295,11 +17295,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -17340,10 +17340,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17384,10 +17384,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17428,11 +17428,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -17477,10 +17477,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17525,11 +17525,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -17571,10 +17571,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17618,11 +17618,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -17664,10 +17664,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17709,10 +17709,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -17755,11 +17755,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Duration",
@@ -17800,10 +17800,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Spell",
@@ -21108,11 +21108,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Spell",
       "Damage",
@@ -23943,10 +23943,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Attack",
@@ -24344,11 +24344,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "skillTypes": [
       "Attack",
       "Damage",
@@ -24394,10 +24394,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Attack",
@@ -24443,10 +24443,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "skillTypes": [
       "Attack",

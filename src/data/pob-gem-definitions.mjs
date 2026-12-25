@@ -40,11 +40,11 @@ export const POB_GEM_DEFINITION_COUNTS = {
     "support-hybrid": 19
   },
   "phaseStatusCounts": {
-    "in-scope": 720,
-    "deferred": 98,
+    "in-scope": 675,
+    "deferred": 143,
     "user-deferred": 4
   },
-  "completionDenominator": 487,
+  "completionDenominator": 470,
   "attributeColorCounts": {
     "red": 218,
     "green": 271,
@@ -54,10 +54,10 @@ export const POB_GEM_DEFINITION_COUNTS = {
   },
   "sourceFileCount": 11,
   "completionStatusCounts": {
-    "in-scope": 487,
-    "deferred": 298,
+    "in-scope": 470,
+    "deferred": 268,
     "user-deferred": 4,
-    "discarded": 33
+    "discarded": 80
   }
 };
 
@@ -2814,10 +2814,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -5736,10 +5736,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
@@ -5766,9 +5766,9 @@ export const POB_GEM_DEFINITIONS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "user-deferred-mechanic",
-    "completionStatus": "deferred",
-    "completionReason": "user-deferred-mechanic",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 4,
@@ -5893,11 +5893,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
     "attributeColors": [
@@ -5928,10 +5928,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
@@ -5963,10 +5963,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
@@ -5994,9 +5994,9 @@ export const POB_GEM_DEFINITIONS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "user-deferred-mechanic",
-    "completionStatus": "deferred",
-    "completionReason": "user-deferred-mechanic",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -6024,11 +6024,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -6055,10 +6055,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -6114,11 +6114,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -6146,10 +6146,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -7727,10 +7727,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -7788,11 +7788,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -7820,10 +7820,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -7854,11 +7854,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "vaal"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -7890,9 +7890,9 @@ export const POB_GEM_DEFINITIONS = [
       "base"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "movement-discarded",
+    "phaseReason": "trap-mine-discarded",
     "completionStatus": "discarded",
-    "completionReason": "movement-discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 2,
@@ -8155,10 +8155,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -9539,11 +9539,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
     "attributeColors": [
@@ -9574,10 +9574,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
@@ -11333,11 +11333,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
     "attributeColors": [
@@ -11438,11 +11438,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -11469,10 +11469,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -12715,10 +12715,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -12957,10 +12957,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
@@ -12985,10 +12985,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -14005,11 +14005,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -14037,10 +14037,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -14068,10 +14068,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -14100,11 +14100,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -14132,10 +14132,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -14164,11 +14164,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -14196,10 +14196,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -14229,11 +14229,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -14261,10 +14261,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -14293,10 +14293,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -14325,11 +14325,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -14356,10 +14356,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -14452,10 +14452,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -14481,10 +14481,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
@@ -16887,11 +16887,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "persistent",
     "sourceColor": 3,
     "attributeColors": [
@@ -16953,10 +16953,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 3,
@@ -17076,11 +17076,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
     "attributeColors": [
@@ -20301,10 +20301,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -20586,11 +20586,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -20617,10 +20617,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -20648,10 +20648,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 2,
@@ -23385,10 +23385,10 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "deployment-support-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "deployment-support-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
     "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
@@ -24444,11 +24444,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "trap-mine-discarded",
+    "completionStatus": "discarded",
+    "completionReason": "trap-mine-discarded",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
     "attributeColors": [

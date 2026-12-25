@@ -28,6 +28,7 @@ import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
+import {applyCurseGems,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem} from '../skills/curse-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
@@ -449,7 +450,7 @@ function supportInstancesFor(s, group, skill) {
 function activeGemContexts(s) {
   const contexts = equippedGemGroups(s).flatMap(group => group.active.flatMap(active => {
     const skill = skillForId(active.definition?.id);
-    if (!skill || !active.instance) return [];
+    if (!skill || !active.instance || isCurseGem(active.definition.id)) return [];
     // Equipped reservations act through applyAuras. Only mines and minions
     // also have an independent action on the encounter clock.
     if (active.definition.category === 'persistent' && !skill.effects?.minion &&
@@ -1274,6 +1275,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const weaponRate=result.weaponRate||1;
   const minionCast=skill.effects?.minion&&minionMainCastAction(s,result);
   const baseInterval=minionUsesBasicAttack(s,result)?1:minionCast&&Number.isFinite(result.minionSpec?.castInterval)?result.minionSpec.castInterval:skill.interval;
+  result.skillTags=skill.tags;
   result.interval=baseInterval/(weaponRate*(1+(isAttack?result.attackSpeed:0)+(isSpell?result.castSpeed:0))*supportSpeed*support.speed*(1+result.actionSpeedPct));
   if (source) {
     result.sourceSpeed = Math.max(.01, (1 + (isAttack ? result.attackSpeed : result.castSpeed)) * supportSpeed * support.speed * (1 + result.actionSpeedPct));
@@ -1479,6 +1481,11 @@ function killEnemy(s,stats,context){
   e.killProcessed=true;
   const {playerKill=!e.allyKill&&!e.runeKill,frozen=e.frozen>0}=context||{};
   const cursed=s.curses.some(id=>cursePower(s,e,id,stats)>0);
+  {const gains=curseOnKillGains(s,e);
+   if(gains.life)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life);
+   if(gains.mana)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana);
+   if(s.charges.enabled&&(gains.powerCharge||gains.frenzyCharge||gains.enduranceCharge))
+     chargeEvent(s.charges,'kill',{power:gains.powerCharge?1:0,frenzy:gains.frenzyCharge?1:0,endurance:gains.enduranceCharge?1:0});}
   s.recent.kill=s.elapsed;
   if(e.isBoss&&stats.attackSpeedOnRareKillPct)s.ascRareKillUntil=s.elapsed+20;
   triggerUniqueOnslaught(s,'kill',stats);
@@ -2006,7 +2013,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(isAttack&&!activeSegment?.effects.alwaysHit&&random(s)>=stats.hitChance)return null;
   const bleedingAtHit=(e.ailments||[]).some(ailment=>ailment.kind==='bleed'&&ailment.rate>0&&ailment.remaining>0);
   const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0);
-  const rolledCrit=random(s)<Math.min(.6,stats.critChance+s.charges.stacks.power.length*.03);
+  const rolledCrit=random(s)<Math.min(.95,stats.critChance+s.charges.stacks.power.length*.03+curseCritBonus(s,e).chance);
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit);
   if(stats.elementalCycle&&skill.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))crit=actionCount%3===0;
   if(stats.fatefulStrike&&actionCount%5===0)crit=true;
@@ -2047,7 +2054,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   // Hypothermia: more damage against chilled enemies.
   if(e.chillTime>0)multiplier*=support.chilledMore||1;
   const reduced=e.foe?.kind==='crit',leechScale=e.foe?.kind==='drain'?.5:1;
-  const critFactor=reduced?1+(stats.critMulti-1)*.5:stats.critMulti;
+  const critFactor=(reduced?1+(stats.critMulti-1)*.5:stats.critMulti)+curseCritBonus(s,e).multi;
   const poisonStacks=e.ailments?.filter(a=>a.kind==='poison').length||0;
   const poisonHitMore=1+(support.poisonHitMorePerStack||0)*Math.min(poisonStacks,support.poisonHitStackLimit||0);
   const rollMin=stats.lightningRollMin??.9;
@@ -2079,6 +2086,10 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(crit)triggerUniqueOnslaught(s,'crit');
   if(s.counter==='expose')e.resistUntil=s.elapsed+4;
   applyCurses(s,stats,stats.mechanicAccess.curseOrder);
+  applyCurseGems(s,stats,'hit');
+  if(isAttack){const gains=curseOnHitGains(s,e);
+    if(gains.life||gains.lifeLeech)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life+actualDamage*gains.lifeLeech);
+    if(gains.mana||gains.manaLeech)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana+actualDamage*gains.manaLeech);}
   e.hp=Math.max(0,e.hp-actualDamage);recordDamage(e,'direct',actualDamage);
   if(e.hp>0&&e.hp<=e.maxHp*weaponCull){
     s.recent.cull=s.elapsed;
@@ -2718,7 +2729,8 @@ export function advanceGame(s,seconds){
       );
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
-    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    applyCurseGems(s,stats,'tick');
+    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -2805,7 +2817,7 @@ export function advanceGame(s,seconds){
       const taunted=e.tauntUntil>s.elapsed;
       const minionTarget=eligibleMinion&&(taunted||meatShield?.defensive)?eligibleMinion:null;
       if(minionTarget){
-        const baseRaw=s.enemy.damage*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=stats.enemyCritChance>0&&random(s)<stats.enemyCritChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const beforeHp=minionTarget.hp,beforeEnergyShield=minionTarget.energyShield||0;
@@ -2848,7 +2860,7 @@ export function advanceGame(s,seconds){
             e.chillTime=4;
           }
         }
-        const baseRaw=s.enemy.damage*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=stats.enemyCritChance>0&&random(s)<stats.enemyCritChance;
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;

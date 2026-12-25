@@ -10,6 +10,7 @@ import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
+import {isTrapMineGem} from './gem-scope.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
 // Class equipment permissions are checked separately by the equip action.
@@ -502,6 +503,21 @@ function sourceSupportDefinition(row) {
 for (const row of POB_SUPPORT_GEMS) {
   const definition = sourceSupportDefinition(row);
   if (!SUPPORTS.some(candidate => candidate.id === definition.id)) SUPPORTS.push(definition);
+}
+
+// Trap/mine gems discarded as a class (user decision 2026-12-26): remove
+// them from the playable definitions and therefore from every drop pool.
+{
+  const definitionById = new Map(POB_GEM_DEFINITIONS.map(d => [d.id, d]));
+  const isDiscarded = gem => {
+    const definition = definitionById.get(gem.id)
+      ?? POB_SUPPORT_GEMS.find(row => row.projectSupportId === gem.id || row.id === gem.id);
+    const tags = definition?.tags ?? definition?.sourceFields?.tags ?? [];
+    return isTrapMineGem({effectId: definition?.effectId, tags});
+  };
+  for (const list of [SKILLS, SUPPORTS]) {
+    for (let i = list.length - 1; i >= 0; i--) if (isDiscarded(list[i])) list.splice(i, 1);
+  }
 }
 
 const MANUAL_GEM_NAMES_ZH={split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵魂汲取'};
