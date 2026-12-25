@@ -364,6 +364,17 @@ function registerSourceBackedManualSkill(projectId,sourceId){
     throw Error('PoB 主动技能源注册字段不完整：'+projectId);
   }
 
+  // Original PoB definition replaces the early hand-authored fields:
+  // name/description/tags/unlock/interval come from source, custom bonuses go.
+  skill.name=source.sourceGem.name;
+  skill.description=source.sourceSkillDefinition?.description??skill.description;
+  skill.unlockLevel=source.requirements?.[0]??1;
+  skill.interval=source.timing?.topLevel?.castTime??skill.interval;
+  skill.power=1;
+  skill.bonuses={};
+  const tagZh={attack:'攻击',spell:'法术',projectile:'投射物',melee:'近战',duration:'持续',area:'范围',fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',physical:'物理',minion:'召唤',aura:'光环',curse:'诅咒',strike:'打击',bow:'弓',wand:'法杖',travel:'旅行',movement:'位移',channelling:'引导',totem:'图腾',trap:'陷阱',mine:'地雷',trigger:'触发',herald:'捷',golem:'魔像',zombie:'僵尸',skeleton:'骷髅',spectre:'幽魂',brand:'烙印',warcry:'战吼',stance:'姿态',guard:'守卫',link:'连接',hex:'咒术',mark:'印记',blessing:'祝福',vaal:'瓦尔',arcane:'奥术',blood:'鲜血',bone:'骨',soul:'灵魂'};
+  const sourceTags=(source.tags??[]).map(t=>tagZh[t]).filter(Boolean);
+  if(sourceTags.length)skill.tags=[...new Set(sourceTags)];
   skill.effects={...skill.effects,sourceBacked:true};
   if(!skill.effects.minion)skill.effects.damageBase='pob-gem-level-rows';
   skill.pob={...(skill.pob??{}),sourceBacked:true,id:sourceId,effect:source.effect,
@@ -494,6 +505,10 @@ function sourceSupportDefinition(row) {
     'gem',
   );
   definition.unlockLevel = firstLevel?.levelRequirement ?? definition.unlockLevel;
+  if (existing) {
+    // Keep the Chinese display name; description/unlock/tags come from source.
+    definition.description = fields.skill?.description || definition.description;
+  }
   definition.tags = [...new Set([...(definition.tags ?? []), ...tags])];
   definition.attributeColors = [...(fields.gemColor ?? [])];
   definition.pob = {
@@ -519,7 +534,9 @@ for (const row of POB_SUPPORT_GEMS) {
   if (!SUPPORTS.some(candidate => candidate.id === definition.id)) SUPPORTS.push(definition);
 }
 
+const MANUAL_GEM_NAMES_ZH={split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵魂汲取'};
 for (const gem of [...SKILLS, ...SUPPORTS]) {
+  if (MANUAL_GEM_NAMES_ZH[gem.id]) gem.name = MANUAL_GEM_NAMES_ZH[gem.id];
   if (GEM_NAMES_ZH[gem.id]) gem.name = GEM_NAMES_ZH[gem.id];
   if (GEM_DESC_ZH[gem.description]) gem.description = GEM_DESC_ZH[gem.description];
 }
