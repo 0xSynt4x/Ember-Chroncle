@@ -9,6 +9,8 @@ import {weaponNames} from '../core/class-rules.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(n);
+const TAG_ZH={strength:'力量',dexterity:'敏捷',intelligence:'智慧',support:'辅助',critical:'暴击',slam:'重击',strike:'打击',movement:'位移',low_max_level:'低等级上限',exceptional:'卓越',grants_active_skill:'授予技能',totem:'图腾',bow:'弓',chaining:'连锁',hex:'诅咒',channelling:'引导',arcane:'奥术',awakened:'觉醒',brand:'烙印',warcry:'战吼',blessing:'祝福',mark:'印记',random_element:'随机元素',link:'链接',retaliation:'反击',vaal:'瓦尔',herald:'使者',banner:'旗帜'};
+const tagZh=tag=>TAG_ZH[tag]||tag;
 const ATTR_COLORS={strength:'#e05252',dexterity:'#4caf6d',intelligence:'#4a7fd4'};
 const colorOf=(gem,required)=>{
   const req=required??{};
@@ -53,7 +55,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     :selected?(main?'已装配':'已连接'):'';
   const effect=main?gem.description
     :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
-  const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('');
+  const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
   const trainingCap=gemTrainingCap(gem.id);
   const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1
@@ -100,9 +102,8 @@ export function renderSkillTiles(s,{icon,ruleChip,stats=gemEquipmentStats(s)}){
   ).join('、');
   const pausedNote=layout.inactive.length?`<p class="notice">${layout.inactive.length} 项辅助暂停。${socketHint(s,layout)}</p>`:'';
   const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
-  const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tag)}</option>`).join('');
-  return `${ruleChip(`装配中的主动技能实例按连组自动释放并独立成长。兼容辅助连接到同组主动技能后按各自规则生效。基础等级上限20级，装备可提升有效等级。`,'技能成长')}
-    ${pausedNote}${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
+  const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tagZh(tag))}</option>`).join('');
+  return `    ${pausedNote}${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
     <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动技能目录</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(SKILLS)}</select><span class="muted">${SKILLS.length} 种 · 武器限定 · 详情预览 · ${detail}</span></div>
     <div class="card-grid gem-grid gem-tiles">${SKILLS.map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
     <div class="toolbar skill-codex-tools" data-codex-kind="support"><h2>辅助宝石目录</h2><input id="support-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索辅助宝石"><select id="support-codex-category" class="codex-category" aria-label="辅助宝石分类"><option value="">全部分类</option>${categoryOptions(SUPPORTS)}</select><span class="muted">已装配 ${socketedRoleIds(s,'support').size} 种 · 点击连接或卸下 · ${detail}</span></div>
