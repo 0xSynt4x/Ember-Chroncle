@@ -1,9 +1,10 @@
 // Ascendancy notable mechanics: maps PoB stat lines that the passive
-// translator does not cover into engine stats/flags. Lines whose source
-// system does not exist here (tinctures, banners, mirage archers, bark,
-// gale force, fanatic charges, hallowing flame, shrines, triggerbots,
-// traps/mines) are approximated with the closest generic effect and
-// listed in ASC_APPROXIMATED so the UI/report can be honest about it.
+// translator does not cover into engine stats/flags. Subsystem flags
+// (gale force, bark, fanatic charges, hallowing flame, shrines, banner,
+// mirage archers, tinctures, unbound avatar, master distiller) are
+// consumed by src/game/ascendancy-systems.mjs; pieces with no sourced
+// number or no engine channel stay not effective there (repo AGENTS.md)
+// instead of being approximated with a generic effect.
 const pct = v => Number(v) / 100;
 const RULES = [
   // [regex, statsFn(match) | statsObject]
@@ -158,7 +159,7 @@ const RULES = [
   [/^Grant bonuses to Non-Channelling Skills.*consuming 3 Charges from a Flask/s, {flaskDistiller: 1}],
   [/^If Diamond Flask Charges are consumed, (\d+)% increased Critical Strike Chance$/, m => ({distillerCritPct: pct(m[1])})],
   [/^If Bismuth Flask Charges are consumed, Penetrate (\d+)% Elemental Resistances$/, m => ({distillerPenetration: pct(m[1])})],
-  [/^If Amethyst Flask Charges are consumed/, {moreDamagePct: .15}],
+  [/^If Amethyst Flask Charges are consumed, (\d+)% of Physical Damage as Extra Chaos Damage$/, m => ({distillerExtraChaos: pct(m[1])})],
   [/^(\d+)% chance to inflict Withered for 2 seconds on Hit$/, m => ({witherChance: pct(m[1])})],
   [/^(\d+)% increased Effect of Withered$/, m => ({witherEffectPct: pct(m[1])})],
   [/^Every second, inflict Withered on nearby Enemies/, {witherChance: .5}],
@@ -221,10 +222,11 @@ const RULES = [
   [/^Retaliation Skills become Usable/, {moreDamagePct: .05}],
   [/^50% chance for used Retaliation Skills to remain Usable/, {moreDamagePct: .05}],
   [/^(\d+)% increased Taunt Duration$/, {}],
-  [/^You and Allies near your Banner Regenerate/, {banner: 1}],
-  [/^When you leave your Banner's Area/, {banner: 1}],
+  [/^You and Allies near your Banner Regenerate ([\d.]+)% of Life per second for each Valour consumed for that Banner$/, m => ({banner: 1, bannerRegenPerValour: pct(m[1])})],
+  // Recovering Valour on leaving the banner area has no hook: flag only.
+  [/^When you leave your Banner's Area, recover (\d+)% of the Valour consumed for that Banner$/, m => ({banner: 1, bannerValourRecoverPct: pct(m[1])})],
   [/^Having a placed Banner does not prevent you gaining Valour$/, {bannerValour: 1}],
-  [/^Banner Skills have 100% increased Duration$/, {bannerDurationPct: 1}],
+  [/^Banner Skills have (\d+)% increased Duration$/, m => ({bannerDurationPct: pct(m[1])})],
   [/^If you've Impaled an Enemy Recently.*\+1000 to Armour/s, {armor: 1000}],
   [/^You and nearby Allies deal 6 to 12 added Physical Damage/, {damage: 9}],
   [/^Gain Adrenaline for 20 seconds when you reach Low Life$/, {attackSpeed: .1, damagePct: .1}],
@@ -232,16 +234,16 @@ const RULES = [
   [/^Remove all Ailments and Burning when you gain Adrenaline$/, {ailmentCleanse: 1}],
   [/^Nearby Allies count as having Fortification/, {}],
   [/^Base Spell Critical Strike Chance of Spells is equal to that of Main Hand Weapon$/, {critChance: .02}],
-  [/^Gain Fanaticism/, {fanaticism: 1}],
+  [/^Gain Fanaticism for (\d+) seconds on reaching Maximum Fanatic Charges$/, m => ({fanaticism: 1, fanaticDuration: Number(m[1])})],
   [/^Gain 1 Fanatic Charge/, {}],
   [/^Lose all Fanatic Charges/, {}],
-  [/^\+3 to Maximum Fanatic Charges$/, {}],
+  [/^\+(\d+) to Maximum Fanatic Charges$/, m => ({fanaticMaxBonus: Number(m[1])})],
   [/^Battlemage$/, {damagePct: .15}],
-  [/^Consecrated Ground you create causes Life Regeneration to\s*also Recover Energy Shield/, {esRegenPct: .01}],
-  [/^Effects of Consecrated Ground you create Linger/, {lifeRegenPct: .01}],
-  [/^Consecrated Ground you create applies 15% increased Damage taken to Enemies$/, {enemyDamageTakenPct: .15}],
-  [/^You have Consecrated Ground around you while stationary$/, {lifeRegenPct: .06}],
-  [/^(\d+)% chance to create Consecrated Ground/, {lifeRegenPct: .02}],
+  [/^Consecrated Ground you create causes Life Regeneration to\s*also Recover Energy Shield/, {consecratedEsRegen: 1}],
+  [/^Effects of Consecrated Ground you create Linger for (\d+) seconds/, m => ({consecratedLingerSeconds: Number(m[1])})],
+  [/^Consecrated Ground you create applies 15% increased Damage taken to Enemies$/, {consecratedDamageTakenPct: .15}],
+  [/^You have Consecrated Ground around you while stationary$/, {stationaryConsecrated: 1}],
+  [/^(\d+)% chance to create Consecrated Ground when you Hit a Rare or Unique Enemy, lasting (\d+) seconds/, m => ({consecratedOnHitChance: Number(m[1])/100, consecratedOnHitDuration: Number(m[2])})],
   [/^Critical Strikes ignore Enemy Monster Elemental Resistances$/, {elementalPenetration: .2}],
   [/^Non-Critical Strikes Penetrate (\d+)% of Enemy Elemental Resistances$/, m => ({elementalPenetration: pct(m[1])})],
   [/^Damage Penetrates (\d+)% of Enemy Elemental Resistances$/, m => ({elementalPenetration: pct(m[1])})],
@@ -263,9 +265,9 @@ const RULES = [
   [/^Brand Recall has 100% increased Cooldown Recovery Rate$/, {cooldownRecoveryPct: .5}],
   [/^(\d+)% increased Area of Effect while you have Arcane Surge$/, m => ({areaOfEffectPct: pct(m[1])})],
   [/^Inflict Hallowing Flame on Melee Hit$/, {hallowingFlame: 1}],
-  [/^You can inflict \+1 Hallowing Flame/, {hallowingLimit: 1}],
+  [/^You can inflict \+(\d+) Hallowing Flame/, m => ({hallowingLimit: Number(m[1])})],
   [/^Grants Level 20 Summon Sentinel of Radiance Skill$/, {sentinel: 1}],
-  [/^20% of Damage from Hits is taken from your Sentinel/, {sentinelShare: .2}],
+  [/^(\d+)% of Damage from Hits is taken from your Sentinel/, m => ({sentinelShare: pct(m[1])})],
   [/^(\d+)% increased magnitude of Hallowing Flame/, m => ({hallowMagnitudePct: pct(m[1])})],
   [/^25% chance to Trigger Level 20 Summon Elemental Relic/, {moreDamagePct: .1}],
   [/^(\d+)% increased Block Recovery$/, {}],
@@ -306,7 +308,7 @@ const RULES = [
   [/^(\d+)% increased Cooldown Recovery Rate$/, m => ({cooldownRecoveryPct: pct(m[1])})],
   [/^Nearby Enemies have 10% reduced Cooldown Recovery Rate$/, {enemySlowPct: .05}],
   [/^Projectiles are fired in random directions$/, {}],
-  [/^Prevent \+(\d+)% of Suppressed Spell Damage/, m => ({suppressedDamagePrevented: pct(m[1])})],
+  [/^Prevent \+(\d+)% of Suppressed Spell Damage(?! per Bark)/, m => ({suppressedDamagePrevented: pct(m[1])})],
   [/^50% chance for Energy Shield Recharge to start when you Suppress/, {esRegenPct: .01}],
   [/^2% more Damage for each different type of Mastery you have Allocated$/, {moreDamagePct: .08}],
   [/^Recover 1% of (Life|Energy Shield|Mana) on Kill for each different type of Mastery/, {lifeRegenPct: .005}],
@@ -314,29 +316,30 @@ const RULES = [
   [/^Can Allocate Passives from the \w+'s starting point$/, {passivePointsBonus: 2}],
   [/^\+([\d.]+)% to Critical Strike Chance$/, m => ({critChance: pct(m[1])})],
   [/^20% chance to Cover Rare or Unique Enemies in Ash/, {enemyDamageTakenPct: .1}],
-  // Approximated: source system absent, closest generic effect. DISABLED pending user decision.
-  [/^(\d+)% increased Mirage Archer Duration$/, {mirageDurationPct: .15}],
+  // Subsystem flags consumed by ascendancy-systems.mjs. Magnitudes are
+  // parsed from the node text, never hardcoded.
+  [/^(\d+)% increased Mirage Archer Duration$/, m => ({mirageDurationPct: pct(m[1])})],
   [/^Mirage Archers are not attached to you$/, {mirageDetached: 1}],
-  [/^\+2 to maximum number of Summoned Mirage Archers$/, {mirageLimit: 2}],
+  [/^\+(\d+) to maximum number of Summoned Mirage Archers$/, m => ({mirageLimit: Number(m[1])})],
   [/^Cannot Summon Mirage Archers/, {}],
-  [/^4% less Damage taken per Gale Force$/, {galeLessPerStack: .04}],
-  [/^Lose all Gale Force when Hit$/, {}],
+  [/^(\d+)% less Damage taken per Gale Force$/, m => ({galeLessPerStack: pct(m[1])})],
+  [/^Lose all Gale Force when Hit$/, {galeLoseOnHit: 1}],
   [/^Gain 1 Gale Force when you use a Skill/, {galeForce: 1}],
-  [/^10% increased Effect of Tailwind on you per Gale Force$/, {tailwindPerGale: .1}],
+  [/^(\d+)% increased Effect of Tailwind on you per Gale Force$/, m => ({tailwindPerGale: pct(m[1])})],
   [/^You and nearby Allies have Tailwind$/, {tailwind: 1}],
   [/^Grants Level 20 Barkskin Skill$/, {barkskin: 1}],
-  [/^-25 Damage taken of each Damage Type from Spell Hits per Bark$/, {barkSpellFlat: 25}],
-  [/^Prevent \+3% of Suppressed Spell Damage per Bark/, {barkSuppressPerMissing: .03}],
-  [/^Lose 1 Bark when Hit/, {}],
+  [/^-(\d+) Damage taken of each Damage Type from Spell Hits per Bark$/, m => ({barkSpellFlat: Number(m[1])})],
+  [/^Prevent \+(\d+)% of Suppressed Spell Damage per Bark below maximum$/, m => ({barkSuppressPerMissing: pct(m[1])})],
+  [/^Lose 1 Bark when Hit by Enemy Spell Damage$/, {barkLoseOnSpellHit: 1}],
   [/^You can have an additional Tincture active$/, {tinctureLimit: 1}],
   [/^Tincture Effects also apply to Ranged Weapons$/, {tinctureRanged: 1}],
-  [/^Tincture Effects Linger/, {tinctureLinger: 1}],
-  [/^Tinctures applied to you have 30% less Mana Burn rate$/, {tinctureManaBurnLess: .3}],
+  [/^Tincture Effects Linger on you for ([\d.]+) seconds per Mana Burn on you when the Tincture was deactivated, up to a maximum of (\d+) seconds$/, m => ({tinctureLingerPerBurn: Number(m[1]), tinctureLingerMax: Number(m[2])})],
+  [/^Tinctures applied to you have (\d+)% less Mana Burn rate$/, m => ({tinctureManaBurnLess: pct(m[1])})],
   [/^Grants Level 20 Unbound Avatar Skill$/, {unboundAvatar: 1}],
   [/^Gain 1 Unbound Fury/, {}],
   [/^Cannot gain Unbound Fury/, {}],
   [/^Your Hits always inflict Freeze, Shock and Ignite while Unbound$/, {unboundAilments: 1}],
-  [/^100% more Elemental Damage while Unbound$/, {unboundMoreElemental: 1}],
+  [/^(\d+)% more Elemental Damage while Unbound$/, m => ({unboundMoreElemental: pct(m[1])})],
   [/^\+4 to Evasion Rating per 1 Maximum Energy Shield on Equipped Helmet$/, {tricksterHelmetEvasion: 4}],
   [/^\+1 to maximum Energy Shield per 8 Evasion Rating on Equipped Body Armour$/, {tricksterChestEs: 1}],
 ];
@@ -360,6 +363,14 @@ export function ascNodeExtraStats(node) {
     const stats = ascLineStats(line);
     if (!stats) { unmapped.push(line); continue; }
     for (const [k, v] of Object.entries(stats)) out[k] = (out[k] || 0) + v;
+    // A few entries pack two stat lines into one string (e.g. Gathering
+    // Winds); merge sub-lines whose keys the whole-line match missed.
+    // Wrapped single lines produce no anchored sub-line matches.
+    if (line.includes('\n')) for (const part of line.split('\n')) {
+      const sub = ascLineStats(part);
+      if (sub) for (const [k, v] of Object.entries(sub))
+        if (!(k in stats)) out[k] = (out[k] || 0) + v;
+    }
   }
   const result = {stats: out, unmapped};
   ascNodeCache.set(node, result);

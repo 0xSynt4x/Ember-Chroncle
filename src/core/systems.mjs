@@ -8,7 +8,7 @@ import {TREE_NODES} from './talent-tree.mjs';
 import {gemRequirementReason,resolveGemLevel,gemManaCost,gemSupportManaMultiplier,gemTrainingCap} from '../skills/gem-levels.mjs';
 import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
-import {canSupport,skillFor,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
+import {canSupport,skillFor,supportsConflict,SUPPORT_LIMIT,refreshSourceSkillEffects} from '../skills/skill-data.mjs';
 import {resolvedEquipmentStats} from '../items/equipment-requirements.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
@@ -138,6 +138,9 @@ export function nativeSkillDamage(s,skill=skillFor(s),stats,part){
   if (skill.effects.damageBase === 'pob-gem-level-rows' && source?.sourceLevelRows) {
     const level=Math.max(1,Math.min(source.sourceLevelRows.length,index+1));
     const quality=Math.max(0,Math.trunc(s.gemQuality?.[skill.id]||0));
+    // Early skills: conversion/repeat/chances in skill.effects must match
+    // this gem level/quality for the engine reads later in this pass.
+    refreshSourceSkillEffects(skill,level,quality);
     const actorLevel=clamp(Math.trunc(s.actorLevel??source.sourceLevelRows[level-1].levelRequirement??1),1,100);
     const cacheKey=[skill.id,level,quality,actorLevel].join(':');
     let profile=sourceProfileCache.get(cacheKey);
@@ -161,9 +164,20 @@ export function nativeSkillDamage(s,skill=skillFor(s),stats,part){
       hitParts.fire = (min + max) / 2;
       hitSpreads.fire = (max - min) / 2;
     }
+    const addedDamageEffectiveness=profile.damage.addedDamageEffectiveness;
+    // Skill-granted flat added damage (Smite lightning) is a level row, not
+    // a hitRange; mirror buildHit so stat estimates include it.
+    for(const type of ['physical','fire','cold','lightning','chaos']){
+      const minimum=profile.stats.merged['minimum_added_'+type+'_damage_from_skill'];
+      const maximum=profile.stats.merged['maximum_added_'+type+'_damage_from_skill'];
+      if(Number.isFinite(minimum)&&Number.isFinite(maximum)){
+        const scale=addedDamageEffectiveness.status==='present'?addedDamageEffectiveness.value:1;
+        hitParts[type]+=(minimum+maximum)/2*scale;
+        hitSpreads[type]+=(maximum-minimum)/2*scale;
+      }
+    }
     const hit=Object.values(hitParts).reduce((sum,value)=>sum+value,0);
     const dot=profile.damage.damageOverTime.reduce((sum,row)=>sum+(row.damagePerSecond||0),0);
-    const addedDamageEffectiveness=profile.damage.addedDamageEffectiveness;
     const isAttack=profile.skillTypes.includes('Attack');
     const degenerationOnly=profile.skillTypes.includes('DegenOnlySpellDamage') &&
       !isAttack && !profile.skillTypes.includes('Damage') && profile.damage.hitRanges.length===0;
@@ -269,7 +283,7 @@ export function supportBonuses(s, stats, excludeId){
     repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
     bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
     elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
-    physicalToFire:0,addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
+    physicalToFire:0,addedPhysical:{min:0,max:0},addedFire:{min:0,max:0},addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
     meleePhysicalMore:1,meleePhysicalIncreased:0,
     increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0},
     more:{physical:1,elemental:1,spell:1,melee:1,fire:1,cold:1,lightning:1,chaos:1},brutality:0,
@@ -446,7 +460,9 @@ export function supportBonuses(s, stats, excludeId){
     }
     if (source?.sourceSkillDefinition?.support && !handAuthoredSupportIds.has(id)) {
       applyPobSupportSourceEffects(b, pobSupportRuntimeEffect(id, lv, quality,
-        s.actorLevel ?? source.requirements[index]));
+        s.actorLevel ?? source.requirements[index]),
+        {permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
+         minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length});
     }
   }
   return b;

@@ -1,10 +1,13 @@
 import {ITEM_BASES, UNIQUE_BASES} from '../data/item-base-data.mjs';
+import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
+export {ITEM_BASE_EXTRA};
+export const ITEM_BASES_ALL=[...ITEM_BASES,...ITEM_BASE_EXTRA];
 export {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_SOURCE} from '../data/item-base-data.mjs';
 
-const baseById = new Map([...ITEM_BASES, ...UNIQUE_BASES].map(base => [base.id, base]));
+const baseById = new Map([...ITEM_BASES_ALL, ...UNIQUE_BASES].map(base => [base.id, base]));
 const bySlot = new Map();
 const byWeapon = new Map();
-for (const base of ITEM_BASES) {
+for (const base of ITEM_BASES_ALL) {
   if (!bySlot.has(base.slot)) bySlot.set(base.slot, []);
   bySlot.get(base.slot).push(base);
   if (!base.weaponType) continue;
@@ -71,4 +74,31 @@ export function validateBase(item,finite){
           (mod.shared && actual.value !== firstValue)) throw Error('基底词缀超出原作范围。');
     }
   }
+}
+
+// Drop base selection: pick a category first (weapon class / shield vs
+// quiver / armour defence type) so numerous bases of one class do not
+// dilute two-handed weapons and quivers to invisibility, then a base
+// within the category weighted toward higher drop levels.
+export function pickDropBase(slot,weaponType,level,rng){
+  const candidates=basesFor(slot,weaponType);
+  let eligible=candidates.filter(b=>b.dropLevel<=level);
+  if(!eligible.length)eligible=candidates.filter(b=>b.dropLevel===Math.min(...candidates.map(b=>b.dropLevel)));
+  const category=b=>b.weaponType?b.type:(b.type==='Shield'||b.type==='Quiver'?b.type:b.slot);
+  const groups=new Map();
+  for(const b of eligible){const k=category(b);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
+  const keys=[...groups.keys()];
+  const catWeight=k=>k==='Shield'?2:1;
+  let catRoll=rng()*keys.reduce((n,k)=>n+catWeight(k),0),chosen=keys.at(-1);
+  for(const k of keys){catRoll-=catWeight(k);if(catRoll<=0){chosen=k;break;}}
+  const group=groups.get(chosen);
+  const weighted=group.map(b=>({b,w:1+Math.max(0,b.dropLevel)/25}));
+  let roll=rng()*weighted.reduce((n,x)=>n+x.w,0);
+  for(const x of weighted){roll-=x.w;if(roll<=0)return x.b;}
+  return weighted.at(-1).b;
+}
+export function baseTypeLabel(def){
+  if(!def)return '';
+  const labels={'One Handed Axe':'单手斧','Two Handed Axe':'双手斧','One Handed Mace':'单手锤','Two Handed Mace':'双手锤','One Handed Sword':'单手剑','Two Handed Sword':'双手剑',Sceptre:'权杖',Bow:'弓',Wand:'法杖',Staff:'长杖',Dagger:'匕首',Claw:'爪',Shield:'盾牌',Quiver:'箭袋',Helmet:'头盔','Body Armour':'胸甲',Gloves:'手套',Boots:'鞋子',Belt:'腰带',Amulet:'项链',Ring:'戒指'};
+  return labels[def.type]??def.type;
 }

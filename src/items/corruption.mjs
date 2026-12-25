@@ -1,6 +1,6 @@
 import {random} from '../core/systems.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
-import {ITEM_BASES, UNIQUE_BASES} from './item-bases.mjs';
+import {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_EXTRA} from './item-bases.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS} from '../data/pob-mod-data.mjs';
 import {parseLine, rollRange} from './pob-mods.mjs';
 import {POB_CORRUPTION_ROWS, POB_CORRUPTION_WEIGHTS} from '../data/pob-corruption-data.mjs';
@@ -56,6 +56,7 @@ const byId = new Map(CORRUPT_MODS.map(def => [def.id, def]));
 const tagIds = new Map([
   ...ITEM_BASES.map((base, i) => [base.id, POB_BASE_TAG_IDS[i]]),
   ...UNIQUE_BASES.map((base, i) => [base.id, POB_UNIQUE_BASE_TAG_IDS[i]]),
+  ...ITEM_BASE_EXTRA.map(base => [base.id, POB_BASE_TAG_IDS[ITEM_BASES.findIndex(b=>b.slot===base.slot)]]),
 ]);
 const pools = new Map();
 

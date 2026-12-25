@@ -1,4 +1,5 @@
 import {ITEM_BASES} from '../data/item-base-data.mjs';
+import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {EXTRA_CURRENCIES} from '../data/currency-data.mjs';
 export {SKILLS,SUPPORTS} from '../skills/skill-data.mjs';
 export {TREE_NODES,CLASS_START_NODES} from './talent-tree.mjs';
@@ -250,4 +251,4 @@ Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
 RATIO_STATS.push(...Object.keys(passiveAndImplicitRatios));
 RATIO_STATS.push('globalAttributeRequirementsPct');
 
-export const BASES = Object.fromEntries(SLOTS.map(({id})=>[id,ITEM_BASES.filter(b=>b.slot===id||b.slot==='ring'&&['ring1','ring2'].includes(id)).map(b=>b.name)]));
+export const BASES = Object.fromEntries(SLOTS.map(({id})=>[id,[...ITEM_BASES,...ITEM_BASE_EXTRA].filter(b=>b.slot===id||b.slot==='ring'&&['ring1','ring2'].includes(id)).map(b=>b.name)]));
