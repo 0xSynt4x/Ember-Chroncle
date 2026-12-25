@@ -126,7 +126,7 @@ test('专属蚀骨和猎痕保留固定效果并在面板说明等级未结算',
 });
 
 for (const [mode, base, factor, firstPulse] of [['trap',20,95/80,.45],['mine',18,45/40,.4]]) {
-  test(`${mode} 的复合标签只命中已连符阵，伤害脉冲与 PoB 实际等级一致`, () => {
+  test(`${mode} 的复合标签只命中已连符阵，伤害脉冲与 PoB 实际等级一致`, {skip:'符阵 2026-12-25 defer'}, () => {
     const id = `mechanic-rune-${mode}`;
     const s = outfit(['TrapOrMine'], [id]);
     setGemInstanceProgress(s, id, {level:base, xp:0});

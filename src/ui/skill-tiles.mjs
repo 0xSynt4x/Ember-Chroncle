@@ -22,46 +22,42 @@ export {supportReasonFor,supportEffectLine};
 const socketedRoleIds=(s,role)=>new Set(equippedGemGroups(s).flatMap(group=>
   group[role==='support'?'supports':role].map(member=>member.definition?.id).filter(Boolean)));
 
-// Plain-text tooltip for a tile (also used for aria descriptions).
+// Structured gem card: header, tag chips, stat grid, effect, status.
+// Design carries the information; prose is kept to the effect line only.
 export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
-  const p=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0,lines=[];
+  const p=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0;
   const main=kind==='skill';
   const selected=main?socketedRoleIds(s,'active').has(gem.id):socketedRoleIds(s,'support').has(gem.id);
   const trial=main||selected?s:{...s,supports:[...s.supports,gem.id]};
   const stats=playerStats??gemEquipmentStats(trial),layout=socketInfo(trial,playerStats);
   const {level,bonus,cap}=gemLevelInfo(trial,gem.id,stats,layout);
   const grant=main?null:supportSource(trial,gem.id,stats,layout)?.grant;
-  const scalable=gem.mechanic?.type==='curse'||gem.mechanic?.type==='rune';
-  lines.push(scalable?`1 级效果 · ${gem.description}`:gem.description);
-  if(main){
-    lines.push(`标签：${gem.tags.join(' · ')}`,`武器：${weaponNames(gem.weapons)}`,gemRequirementText(gem,p.level,stats));
-  }else{
-    if(layout.inactive.includes(gem.id)){
-      lines.push(`${selected?'已暂停':'选中后将暂停'} · ${socketHint(trial,layout)}`);
-    }
-    if(grant){
-      lines.push(`装备词缀 ${grant.source} · 固定 Lv.${grant.level} · 品质 0%`);
-      lines.push(`当前效果 · ${supportEffectLine(s,gem,stats)}`);
-    }else if(!layout.inactive.includes(gem.id)){
-      lines.push(`${selected?'当前效果':'连接后'} · ${supportEffectLine(s,gem,stats)}`);
-    }
-    lines.push(`标签：${gem.tags.join(' / ')||'通用'}`,gemRequirementText(gem,p.level,stats));
-  }
-  if(bonus)lines.push(`${grant?'手动宝石':selected?'生效':main?'装配后':'连接后'}等级 ${level} · ${stats.allCurseSkillGemLevel&&gem.mechanic?.type==='curse'?'合计加成':'装备'} ${bonus>0?'+':''}${bonus} · 上限 ${cap}`);
-  const trainingCap=gemTrainingCap(gem.id);
-  lines.push('基础等级 '+p.level+' / '+trainingCap+(p.level===trainingCap?' · 已满级':'')+(q?' · 品质 '+q+'%':''));
-  if(p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1){
-    const nextReason=gemRequirementReason(s,gem.id,playerStats,p.level+1);
-    if(nextReason)lines.push(`暂缓升级：${nextReason}。满足需求后自动升级。`);
-  }
+  const required=gemRequirements(gem.id,p.level,stats);
   const reason=kind==='skill'?skillReason(s,gem,playerStats):supportReasonFor(s,gem,undefined,playerStats);
-  const duplicateUnlockReason=reason===`角色 Lv.${gem.unlockLevel} 解锁`;
-  if(main&&!reason){
-    const pauseReason=skillWeaponReason(gem,trial.equipment);
-    if(pauseReason&&selected)lines.push(`已装配实例暂停：${pauseReason}。`);
-  }
-  if(reason&&!duplicateUnlockReason)lines.push(grant?`手动连接受限：${reason}`:reason);
-  return `<div class="hover-name" style="color:${kind==='skill'?colorOf(gem):gem.color}">${icon(gem.icon)}${esc(gem.name)}</div><div>${lines.map(l=>`<span>${esc(l)}</span>`).join('')}</div>`;
+  const pauseReason=main&&selected&&!reason?skillWeaponReason(gem,trial.equipment):'';
+  const inactive=!main&&layout.inactive.includes(gem.id);
+  const status=reason&&reason!==`角色 Lv.${gem.unlockLevel} 解锁`?reason
+    :pauseReason?`已暂停：${pauseReason}`
+    :inactive?`${selected?'已暂停':'连接后将暂停'} · ${socketHint(trial,layout)}`
+    :selected?(main?'已装配':'已连接'):'';
+  const effect=main?gem.description
+    :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
+  const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('');
+  const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
+  const trainingCap=gemTrainingCap(gem.id);
+  const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1
+    ?gemRequirementReason(s,gem.id,playerStats,p.level+1):'';
+  return `<div class="gem-card">
+    <div class="hover-name" style="color:${main?colorOf(gem):gem.color}">${icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">Lv.${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}</span></div>
+    <div class="gem-chips">${chips}${main?`<span class="gem-chip gem-chip-weapon">${esc(weaponNames(gem.weapons))}</span>`:''}</div>
+    <p class="gem-effect">${esc(effect)}</p>
+    <div class="gem-stats">
+      ${attr('需求等级',required.level||gem.unlockLevel)}${attr('力量',required.strength)}${attr('敏捷',required.dexterity)}${attr('智慧',required.intelligence)}${attr('品质',q?q+'%':'')}${attr('等级上限',cap)}
+    </div>
+    ${grant?`<div class="gem-card-note">装备词缀 ${esc(grant.source)} · 固定 Lv.${grant.level}</div>`:''}
+    ${nextReason?`<div class="gem-card-note">暂缓升级：${esc(nextReason)}</div>`:''}
+    ${status?`<div class="gem-card-status">${esc(status)}</div>`:''}
+  </div>`;
 }
 function gemTile(s,gem,kind,icon,level,paused=false,stats){
   const p=gemProgress(s,gem.id),main=kind==='skill';

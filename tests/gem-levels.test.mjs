@@ -355,14 +355,14 @@ test('技能卡与悬浮详情显示实际等级及基础训练进度，未连�
   assert.match(html, /data-gem-level="fireball">21</);
   assert.match(html, /data-gem-level="faster-casting">21</);
   const fireballTip=gemTileTip(s, fireball, 'skill');
-  assert.match(fireballTip, /生效等级 21 · 装备 \+1 · 上限 40.*基础等级 20 \/ 20/);
+  assert.match(fireballTip, /Lv\.21 \(20\+1\)/); assert.match(fireballTip, /等级上限/);
   assert.doesNotMatch(fireballTip, /当前经验|当前不可用|伤害倍率|施放间隔/);
   assert.match(gemTileTip(s, faster, 'support'), /施法速度 \+40%/);
   assert.deepEqual(s, before);
   unsocketDefinition(s, 'faster-casting');
   assert.equal(gemInstance(s, faster.id).level, 20);
   assert.equal(supportSource(s, faster.id, getStats(s)), null);
-  assert.match(gemTileTip(s, faster, 'support'), /连接后 · 施法速度/);
+  assert.match(gemTileTip(s, faster, 'support'), /施法速度/);
   const currentStats = getStats(s);
-  assert.match(gemTileTip(s, faster, 'support', () => '', currentStats), /连接后 · 施法速度/);
+  assert.match(gemTileTip(s, faster, 'support', () => '', currentStats), /施法速度/);
 });

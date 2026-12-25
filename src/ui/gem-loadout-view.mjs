@@ -7,7 +7,7 @@ import {SLOTS} from '../core/data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {GEM_DEFINITIONS, gemInstance, gemInventory} from '../skills/gem-instances.mjs';
 import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../skills/gem-loadout.mjs';
-import {canSupport} from '../skills/skill-data.mjs';
+import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -62,7 +62,7 @@ function gemColorName(definition) {
   return '白';
 }
 
-const displayName = (instance, definition) => definition?.name ?? `未知宝石（${instance.definitionId}）`;
+const displayName = (instance, definition) => definition ? pobGemDisplayName(instance.definitionId, gemRoles(definition).includes('辅助') ? 'support' : 'active').replace(/^PoB [^·]+· /, '') : `未知宝石（${instance.definitionId}）`;
 const gemTitle = (instance, definition) =>
   `${displayName(instance, definition)} Lv.${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
 

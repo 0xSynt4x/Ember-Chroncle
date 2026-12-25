@@ -3,6 +3,7 @@ import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {MINION_SKILL_DESCRIPTIONS_ZH} from '../data/minion-skill-descriptions.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
+import {GEM_NAMES_ZH} from '../data/gem-names-zh.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
@@ -530,8 +531,8 @@ export const POB_CATALOG_DEFINITIONS = Object.freeze(POB_GEM_DEFINITIONS
 export function pobGemDisplayName(id, role='active') {
   const definition=pobDefinitionById.get(id);
   const support=supportById.get(id)??supportByEffect.get(definition?.effectId);
-  const knownName=localGemNames.get(id)??(support?.projectSupportId
-    ?localGemNames.get(support.projectSupportId):undefined);
+  const knownName=GEM_NAMES_ZH[id]??localGemNames.get(id)??(support?.projectSupportId
+    ?localGemNames.get(support.projectSupportId)??GEM_NAMES_ZH[support.projectSupportId]:undefined);
   if(knownName)return knownName;
   if(id==='pob-tempest-shield')return '暴风之盾';
 
