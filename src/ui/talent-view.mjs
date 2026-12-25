@@ -2,7 +2,7 @@ import {CLASSES} from '../core/data.mjs';
 import {coreGlyph} from '../items/core-glyph.mjs';
 import {TREE_NODES,TREE_BOUNDS,CLASS_START_NODES,shortestTalentRoute,talentRefundImpact,rankedTalentSearch,talentNodeRadius,talentRoad} from '../core/talent-tree.mjs';
 import {getStats,passivePoints,refundCost,canRefundNode} from '../core/engine.mjs';
-import {clusterSpent} from '../core/clusters.mjs';
+import {clusterSpent} from '../game/jewels.mjs';
 import {historyMap} from '../game/history.mjs';
 
 const nodes=new Map(TREE_NODES.map(n=>[n.id,n]));

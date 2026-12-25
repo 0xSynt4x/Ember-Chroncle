@@ -2,7 +2,6 @@ import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
 import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell} from './items/wardrobe.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
-import {clusterView} from './ui/cluster-view.mjs';
 import {historyView} from './ui/history-view.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
@@ -19,7 +18,8 @@ import {survivalReportView} from './ui/survival-report-view.mjs';
 import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
-import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './core/data.mjs';
+import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS} from './core/data.mjs';
+import {ATLAS_NODES,ATLAS_START} from './data/atlas-tree-data.mjs';
 import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints} from './core/engine.mjs';
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
@@ -47,7 +47,7 @@ import {enemyCritMultiplier,playerAilmentText} from './combat/player-ailments.mj
 import {gemProgress,gemXpForLevel,effectiveGemLevel,currentArea,mapBonuses,experienceRewards,experienceSafeRange,atlasPoints} from './core/systems.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponNames} from './core/class-rules.mjs';
 import {CLASS_START_NODES,rankedTalentSearch} from './core/talent-tree.mjs';
-import {schools,unlocked,choice} from './core/mastery.mjs';
+import {masteryClusters,masteryUnlocked,masteryEffect,clusterForGroup} from './core/mastery.mjs';
 import {equipmentDropChance} from './core/engine.mjs';
 import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
@@ -381,7 +381,7 @@ function render(){
     talentView.mount();
     if(state.passiveRebuild)$('.tree-actions [data-action=refund]').textContent='免费重置 · 1 次';
     mountJewels({state,act,openModal,closeModal,locate:talentView.locate,esc});
-    const count=Object.keys(schools).filter(k=>unlocked(state,k)&&!choice(state,k)).length;
+    const count=masteryClusters().filter(c=>masteryUnlocked(state,c.group)&&!state.masteries?.[c.group]).length;
     $('.pob-tree .tree-actions').insertAdjacentHTML('afterbegin',`<button class="btn small ${count?'primary':''}" data-action="schools">专精${count?` · ${count} 可选`:''}</button>`);
   }
   if(view==='skills'||view==='explore')equipmentHints.sync();
@@ -646,30 +646,21 @@ document.addEventListener('change',e=>{
   const id=e.target.id;$('#history-panel').outerHTML=historyPanel($('#history-branch').value,$('#history-mode').value);
   $('#history-panel').open=true;document.getElementById(id).focus({preventScroll:true});
 });
-function renderTree(){return talentView.render()+clusterView(state,esc)+historyPanel();}
+function renderTree(){return talentView.render()+historyPanel();}
 function showSchools(){
-  const routes=rankedTalentSearch('大天赋',state.allocated);
-  const rows=CLASSES.map(({id,name})=>{
-    const [title,...options]=schools[id],current=choice(state,id),ready=unlocked(state,id);
-    const nearest=routes.find(n=>n.branch===id);
-    const action=ready?`<button class="btn small" data-action="school" data-id="${id}">${current?'更换':'选择专精'}</button>`:
-      `<button class="btn small" data-action="school" data-id="${id}">查看 · ${nearest.cost} 点</button>`;
-    return {rank:!ready?2:current?1:0,html:`<div class="school-row"><div><b>${title} · ${name}</b><small>${current?current.slice(0,2).join(' · '):options.map(o=>o[0]).join(' / ')}</small></div>${action}</div>`};
+  const rows=masteryClusters().filter(c=>masteryUnlocked(state,c.group)).map(c=>{
+    const current=masteryEffect(state,c.group);
+    const anchor=c.notables.find(n=>state.allocated.includes(n.id));
+    return `<div class="school-row"><div><b>${c.mastery.name}</b><small>${anchor.name}${current?' · '+esc(current.text):' · 未选择'}</small></div><button class="btn small" data-action="school" data-id="${c.group}">${current?'更换':'选择专精'}</button></div>`;
   });
-  openModal('区域专精','每区点亮任一大天赋后，三选一，不额外花点。定位只预览从已点天赋出发的最近路线。',rows.sort((a,b)=>a.rank-b.rank).map(r=>r.html).join(''));
+  openModal('天赋专精','原版规则：每个大天赋簇一个专精，分配花 1 点天赋并选一效果；更换消耗 1 颗后悔石。',rows.join('')||'<p class="muted">点亮任意大天赋后，其簇的专精会出现在这里。</p>');
 }
-function showSchool(branch,index){
-  const [title,...options]=schools[branch],current=choice(state,branch),next=options[index];
-  if(!unlocked(state,branch)){
-    const nearest=rankedTalentSearch('大天赋',state.allocated).find(n=>n.branch===branch);
-    openModal(`${title}专精`,`点亮本区任一大天赋即可三选一。最近的是「${nearest.name}」，从已点路线出发还需 ${nearest.cost} 点。`,options.map(([name,desc])=>`<div class="school-row"><b>${name}</b>${desc}</div>`).join(''),`<button class="btn" data-action="schools">返回各区</button><button class="btn primary" data-action="school-locate" data-id="${nearest.id}">定位大天赋</button>`);
-    return;
-  }
-  const cost=current?1:0,canApply=next&&next!==current&&state.currency.regret>=cost;
-  const buttons=options.map(([name,desc],i)=>`<button class="school-option" aria-pressed="${i===index}" data-action="school" data-id="${branch}" data-index="${i}"><b>${name}${options[i]===current?' · 当前':''}</b>${desc}</button>`).join('');
-  const preview=next&&next!==current?equipmentComparison(getStats(state),getStats({...state,masteries:{...state.masteries,[branch]:next[0]}})).replace('穿戴后','选择后'):'';
-  openModal(`${title}专精`,current?`更换消耗 1 颗后悔石，持有 ${state.currency.regret} 颗。`:'首次选择免费。返还本区最后一个大天赋时，专精也会移除。',buttons+preview,`<button class="btn" data-action="schools">返回各区</button><button class="btn primary" data-action="school-apply" data-id="${branch}" data-name="${next?.[0]||''}" ${canApply?'':'disabled'}>${cost?'消耗 1 后悔石更换':'确认专精'}</button>`);
-  $('#modal .school-option[aria-pressed=true]')?.focus({preventScroll:true});
+function showSchool(group){
+  const cluster=clusterForGroup(group);
+  if(!cluster?.mastery||!masteryUnlocked(state,group)){showSchools();return;}
+  const current=masteryEffect(state,group);
+  const buttons=cluster.mastery.effects.map(e=>`<button class="school-option" ${e.stats?'':'disabled'} data-action="school-apply" data-id="${group}" data-effect="${e.effect}"><b>${esc(e.text)}${current?.effect===e.effect?' · 当前':''}</b></button>`).join('');
+  openModal(cluster.mastery.name,current?`更换消耗 1 颗后悔石，持有 ${state.currency.regret} 颗。`:'分配专精需要 1 点天赋。',buttons,`<button class="btn" data-action="schools">返回专精列表</button>`);
 }
 function inspectGem(kind,id){
   const main=kind==='skill',gem=(main?SKILLS:SUPPORTS).find(g=>g.id===id);if(!gem)return;
@@ -810,7 +801,7 @@ function mapRiskList(map){
 function renderMaps(){
   const active=state.activeMap,map=state.maps.find(m=>m.id===selectedMapId),complete=state.mapCompletions.filter(Boolean).length;
   const currentZone=active||state.expedition.run||state.riftTier?null:state.zoneId;
-  return `${routeTools(state,icon,true)}${riftControls(state)}${ruleChip('击败永夜之王解锁T1–T16地图；T1 随入场等级 +3，最高 68 级。地图可加工，20次遭遇，6道传送门。','地图规则')}<div class="quick-note experience-note" id="experience-range"><span>人物 Lv.${state.level} · 满额区域 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))} · 单怪经验</span>${hint('等级接近的地图提供完整经验；等级差过大会双向衰减。地图卡显示普通怪经验。', '地图经验说明')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 · 12 个区域 <span class="muted">${active||state.expedition.run?'请先结束地图或远征':state.riftTier?'选区可离开裂隙':`当前：${ZONES[state.zoneId].name} · 选区前往`}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>等级差经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2><span class="badge">${state.bosses[11]?'已解锁':'击败永夜之王解锁'}</span></div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/20 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">观察战斗</button><button class="btn small" data-action="map-abandon">放弃当前地图</button></div></div>`:'<p class="muted">选图、加工、开启。完成返还同阶地图，18% 几率额外获得高一阶。</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>完成后自动开启同阶或更低地图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]?'':'disabled'}>购买 T1 · 2500 金币</button></div><div class="atlas-progress"><span>稀有地图首通 ${complete}/16 · 可用异界点 ${atlasPoints(state)}</span><button class="text-btn" data-action="atlas-reset">重置异界天赋</button></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div><div class="atlas-passives">${ATLAS_PASSIVES.map(a=>`<button class="btn" data-action="atlas" data-id="${a.id}" ${atlasPoints(state)<=0||state.atlas[a.id]>=(a.max||5)?'disabled':''}>${icon(a.icon)}<span>${a.name} ${state.atlas[a.id]}/${a.max||5}<small>${a.description}</small></span></button>`).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48 · 最高 T16</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p>区域 Lv.${experienceRewards(state,map).areaLevel} · ${rarityNames[map.rarity]} · 品质 ${map.quality}% · 物品数量 +${pct(mapBonuses(state,map).quantity)}</p><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${mapRiskList(map)}${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-action="map-select" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('mountain')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · ${rarityNames[m.rarity]} · 品质${m.quality}% · ${m.mods.length}词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">尚无异界地图。击败永夜之王可领取三张 T1。</div>'}</div>`;
+  return `${routeTools(state,icon,true)}${riftControls(state)}${ruleChip('击败永夜之王解锁T1–T16地图；T1 随入场等级 +3，最高 68 级。地图可加工，20次遭遇，6道传送门。','地图规则')}<div class="quick-note experience-note" id="experience-range"><span>人物 Lv.${state.level} · 满额区域 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))} · 单怪经验</span>${hint('等级接近的地图提供完整经验；等级差过大会双向衰减。地图卡显示普通怪经验。', '地图经验说明')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 · 12 个区域 <span class="muted">${active||state.expedition.run?'请先结束地图或远征':state.riftTier?'选区可离开裂隙':`当前：${ZONES[state.zoneId].name} · 选区前往`}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>等级差经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2><span class="badge">${state.bosses[11]?'已解锁':'击败永夜之王解锁'}</span></div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/20 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">观察战斗</button><button class="btn small" data-action="map-abandon">放弃当前地图</button></div></div>`:'<p class="muted">选图、加工、开启。完成返还同阶地图，18% 几率额外获得高一阶。</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>完成后自动开启同阶或更低地图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]?'':'disabled'}>购买 T1 · 2500 金币</button></div><div class="atlas-progress"><span>稀有地图首通 ${complete}/16 · 可用异界点 ${atlasPoints(state)}</span><button class="text-btn" data-action="atlas-reset">重置异界天赋</button></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div><div class="atlas-passives">${ATLAS_NODES.filter(n=>n.id!==ATLAS_START).map(n=>{const on=state.atlas.includes(n.id);const frontier=n.links.some(l=>l===ATLAS_START||state.atlas.includes(l));return `<button class="btn" data-action="${on?'atlas-refund':'atlas'}" data-id="${n.id}" ${on||frontier&&atlasPoints(state)>0?'':'disabled'}><span>${on?'✓ ':''}${n.name}${n.kind==='notable'?' · 大点':n.kind==='keystone'?' · 基石':''}<small>${n.text}</small></span></button>`;}).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48 · 最高 T16</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p>区域 Lv.${experienceRewards(state,map).areaLevel} · ${rarityNames[map.rarity]} · 品质 ${map.quality}% · 物品数量 +${pct(mapBonuses(state,map).quantity)}</p><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${mapRiskList(map)}${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-action="map-select" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('mountain')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · ${rarityNames[m.rarity]} · 品质${m.quality}% · ${m.mods.length}词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">尚无异界地图。击败永夜之王可领取三张 T1。</div>'}</div>`;
 }
 
 function renderJournal(){return `<div class="session-stats">${[[state.kills,'击败敌人'],[state.bossKills,'击败首领'],[state.deaths,'营火复苏'],[duration(state.elapsed),'累计冒险']].map(([val,label])=>`<div class="session-stat"><strong>${typeof val==='number'?num(val):val}</strong><span>${label}</span></div>`).join('')}</div><article class="panel"><div class="panel-head"><h2 class="panel-title">${icon('scroll')}流亡者纪事</h2><span class="panel-sub">最近 80 条 · 新到旧</span></div><div class="journal-body">${logLines()}</div></article>`;}
@@ -1226,6 +1217,7 @@ document.addEventListener('click',event=>{
       $('#forecast-panel').open=true;$('#forecast-panel summary').focus();break;
     }
     case 'atlas':act('atlas',{id});break;
+    case 'atlas-refund':act('atlas-refund',{id});break;
     case 'map-hunt':act('map-hunt',{id});$('#map-hunt').open=true;$('#map-hunt summary').focus();break;
     case 'atlas-reset':act('atlas-reset');break;
     case 'strategy-add':case 'strategy-toggle':case 'strategy-up':case 'strategy-down':case 'strategy-remove':{
@@ -1315,16 +1307,9 @@ document.addEventListener('click',event=>{
       const op=target.dataset.op,branch=$('#history-branch')?.value,mode=$('#history-mode')?.value;
       if(act('history',{op,branch,mode}).ok){$('#history-panel').open=true;$('#history-panel summary').focus();}break;
     }
-    case 'cluster':{
-      const {op,size,index}=target.dataset;
-      if(act('cluster',{op,size:Number(size),index:Number(index)}).ok){
-        const panel=$('#cluster-panel');panel.open=true;
-        (panel.querySelector(`[data-size="${size}"][data-op="${op}"]${index===undefined?'':`[data-index="${index}"]`}:enabled`)||panel.querySelector('summary')).focus();
-      }break;
-    }
-    case 'school':showSchool(id,Number(target.dataset.index));break;
+    case 'school':showSchool(Number(id));break;
     case 'school-locate':closeModal();talentView.locate(id);$('#tree-viewport').scrollIntoView({block:'center'});break;
-    case 'school-apply':act('mastery',{branch:id,name:target.dataset.name},{close:true});break;
+    case 'school-apply':if(act('mastery',{group:Number(id),effect:Number(target.dataset.effect)}).ok)showSchool(Number(id));break;
     case 'talent-refund-confirm':act('refund-node',{nodeId:id},{close:true});break;
     case 'refund':{
       const points=refundCost(state),cost=state.passiveRebuild?0:points;

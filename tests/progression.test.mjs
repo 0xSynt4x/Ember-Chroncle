@@ -98,7 +98,7 @@ test('twenty encounters complete a map, refund same tier and grant only rare fir
   const s=endgame(),map=s.maps[0];perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
   for(let i=0;i<19;i++)finishEncounter(s);assert.equal(s.activeMap.kills,19);assert.equal(atlasPoints(s),0);finishEncounter(s);
   assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.equal(atlasPoints(s),1);assert.ok(s.maps.some(m=>m.tier===1));
-  assert.ok(perform(s,'atlas',{id:'sustain'}).ok);assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'currency'}).ok,false);
+  assert.ok(perform(s,'atlas',{id:'q1'}).ok);assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'t1'}).ok,false);
   const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<20;i++)finishEncounter(s);assert.equal(atlasPoints(s),0);assert.ok(perform(s,'atlas-reset').ok);assert.equal(atlasPoints(s),1);
 });
 test('automatic map chaining and offline combat are frame-identical',()=>{
@@ -129,12 +129,12 @@ test('new-format map and gem progression round trips without migration',()=>{
 test('new saves reject impossible gem, link, map, atlas, flask and quality values',()=>{
   const valid=endgame();
   const splitId=Object.values(valid.gemInstances).find(instance=>instance.definitionId==='split').id;
-  for(const mutate of [s=>s.gemInstances[splitId].level=21,s=>s.gemInstances[splitId].xp=gemXpForLevel(1),s=>s.equipment.weapon.sockets.linkGroups[0]=[99],s=>s.maps[0].quality=21,s=>s.maps[0].tier=17,s=>s.maps[0].mods=[{id:'fake',value:1}],s=>s.atlas.sustain=1,s=>s.flaskCharges=31,s=>s.equipment.weapon.quality=-1,s=>s.maps.push(s.maps[0])]){const s=structuredClone(valid);mutate(s);assert.throws(()=>deserializeGame(serializeGame(s)));}
+  for(const mutate of [s=>s.gemInstances[splitId].level=21,s=>s.gemInstances[splitId].xp=gemXpForLevel(1),s=>s.equipment.weapon.sockets.linkGroups[0]=[99],s=>s.maps[0].quality=21,s=>s.maps[0].tier=17,s=>s.maps[0].mods=[{id:'fake',value:1}],s=>s.atlas=['q2'],s=>s.flaskCharges=31,s=>s.equipment.weapon.quality=-1,s=>s.maps.push(s.maps[0])]){const s=structuredClone(valid);mutate(s);assert.throws(()=>deserializeGame(serializeGame(s)));}
 });
 test('all sixteen atlas completion points have a valid bounded allocation',()=>{
   const s=endgame();s.mapCompletions.fill(true);
-  for(const [id,count]of [['sustain',6],['currency',5],['bounty',5]])for(let i=0;i<count;i++)assert.ok(perform(s,'atlas',{id}).ok);
-  assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'sustain'}).ok,false);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
+  for(const id of ['q1','q2','q3','q4','q5','wandering','t1','t2','mountains','skies','t3','valleys','world','m1','m2','mounting'])assert.ok(perform(s,'atlas',{id}).ok,id);
+  assert.equal(atlasPoints(s),0);assert.equal(perform(s,'atlas',{id:'c1'}).ok,false);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
 });
 test('quality flask healing consumes finite charges and respects cooldown',()=>{
   const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};

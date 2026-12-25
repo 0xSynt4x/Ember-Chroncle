@@ -1,7 +1,6 @@
 import {SLOTS,ZONES} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {bountyOptions} from '../game/bounty.mjs';
-import {JEWELS} from '../game/jewels.mjs';
 import {HUNTS} from '../game/hunts.mjs';
 import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
@@ -57,7 +56,7 @@ export function bountyView(s,zoneId,slot,weaponType){
   if(offer.marks<offer.markCost)missing.push(`${offer.markCost-offer.marks} 枚印记`);
   if(s.gold<offer.goldCost)missing.push(`${count(offer.goldCost-s.gold)} 金币`);
   const body=`<div class="bounty-view">
-    <div class="bounty-progress"><span>${offer.unlocked?'已解锁':'首通解锁'} · ${JEWELS.find(j=>j.zoneId===offer.zoneId).name}</span><button class="text-btn" data-action="legends">传奇图鉴与兑换</button></div>
+    <div class="bounty-progress"><span>${offer.unlocked?'已解锁':'首通解锁'}</span><button class="text-btn" data-action="legends">传奇图鉴与兑换</button></div>
     <label class="bounty-zone">悬赏区域<select id="bounty-zone">${zones}</select></label>
     <div class="bounty-progress"><span>${offer.boss} · 击败 ${count(offer.bosses)} 次</span><span>本区印记 <strong>${count(offer.marks)}</strong></span><span>金币 <strong>${count(s.gold)}</strong></span></div>
     ${huntTarget(s,offer)}

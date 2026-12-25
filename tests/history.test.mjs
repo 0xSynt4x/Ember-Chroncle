@@ -4,7 +4,7 @@ import {createGame,perform,getStats,passivePoints,serializeGame,deserializeGame,
 import {historyPreview,historyMap,dormantLife,HISTORY_MODES} from '../src/game/history.mjs';
 import {historyView} from '../src/ui/history-view.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
-import {SOCKETS,JEWELS} from '../src/game/jewels.mjs';
+import {SOCKETS,rollJewel} from '../src/game/jewels.mjs';
 
 const modes=Object.keys(HISTORY_MODES), first=modes[0];
 const reload=s=>deserializeGame(serializeGame(s));
@@ -89,7 +89,8 @@ test('21 孔两种模式按半径 155 改造大小天赋和属性通路，预览
 test('21 孔与普通珠宝同槽且不耗天赋点，单退插槽和洗树均保留原种子',()=>{
   for(const {branch,nodeId} of SOCKETS){
     const s=fresh();visit(s,branch);s.bosses.fill(1);s.highestZone=11;
-    assert.ok(perform(s,'jewel',{branch,id:JEWELS[0].id}).ok);
+    s.jewelBag=[rollJewel(()=>.5,{kind:'normal',level:50,id:'history-test-jewel'})];
+    assert.ok(perform(s,'jewel',{branch,id:'history-test-jewel'}).ok);
     assert.ok(act(s,'roll').ok);
     const {seed}=s.historyJewel,points=passivePoints(s),jewels=structuredClone(s.jewels);
     assert.ok(act(s,'equip',branch,first).ok);
