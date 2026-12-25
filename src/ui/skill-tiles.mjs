@@ -7,6 +7,7 @@ import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {weaponNames} from '../core/class-rules.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {STAT_DESC_ZH} from '../data/stat-desc-zh.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(n);
@@ -81,14 +82,26 @@ const statLabel=id=>{
 const pobStatLines=(gem,level)=>{
   const d=GEM_LEVEL_DATA[gem.id];if(!d?.levelRows?.length)return '';
   const row=d.levelRows[Math.min(level,d.levelRows.length)-1]||d.levelRows[0];
-  const lines=[];
-  for(const [id,v] of Object.entries(row.statValues||{})){
-    if(!v)continue;
-    const pct=/_\+%|_%$|permyriad/.test(id);
-    lines.push(`${statLabel(id)} ${v>0?'+':''}${v}${pct?'%':''}`);
+  const vals=row.statValues||{};const lines=[];const used=new Set();
+  for(const [id,v] of Object.entries(vals)){
+    if(used.has(id)||!v)continue;
+    const tpl=STAT_DESC_ZH[id];
+    if(tpl){
+      let text=tpl.replace(/\{0(?::\+d)?\}/g,String(v));
+      if(/\{1/.test(text)){
+        const pair=Object.entries(vals).find(([k2])=>k2!==id&&STAT_DESC_ZH[k2]===tpl);
+        if(pair){text=text.replace(/\{1(?::\+d)?\}/g,String(pair[1]));used.add(pair[0]);}
+        else text=text.replace(/\{1(?::\+d)?\}/g,String(v));
+      }
+      lines.push(text);
+    }else{
+      const pct=/_\+%|_%$|permyriad/.test(id);
+      lines.push(`${statLabel(id)} ${v>0?'+':''}${v}${pct?'%':''}`);
+    }
+    used.add(id);
   }
-  if(d.manaMultiplier||row.manaMultiplier)lines.push(`魔力倍率 ${row.manaMultiplier||d.manaMultiplier}%`);
-  return lines.join(' · ');
+  if(row.manaMultiplier)lines.push(`魔力倍率 ${row.manaMultiplier}%`);
+  return lines.join('；');
 };
 
 export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
@@ -110,6 +123,8 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const rawEffect=main?gem.description
     :grant||!inactive?supportEffectLine(s,gem,stats):gem.description;
   let effect=/[A-Za-z]{4}/.test(rawEffect||'')?supportEffectLine(s,gem,stats):rawEffect;
+  const pob=pobStatLines(gem,gem.level||1);
+  if(pob&&!/^Lv\.\d+$/.test(effect||''))effect=[effect,pob].filter(Boolean).join(' ');
   if(/^Lv\.\d+$/.test(effect||''))effect=[gem.description,pobStatLines(gem,gem.level||1)].filter(Boolean).join(' ');
   const chips=(gem.tags.length?gem.tags:['通用']).map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const attr=(label,value)=>value?`<span class="gem-stat"><b>${value}</b><small>${label}</small></span>`:'';
