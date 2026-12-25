@@ -1535,7 +1535,7 @@ function killEnemy(s,stats,context){
   }
   if(random(s)<(e.isBoss?.25:.03)){
     const mana=random(s)<.4;
-    if(s.flaskQuality<20&&random(s)<.5){s.flaskQuality++;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，品质提升至 ${s.flaskQuality}%。`);}
+    if(s.flaskQuality<20&&random(s)<.08){s.flaskQuality++;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，品质提升至 ${s.flaskQuality}%。`);}
     else{s.flaskCharges=30;addLog(s,'loot',`药剂掉落：${mana?'魔力':'生命'}药剂，充能已补满。`);}
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity,inMap:!!active})){
