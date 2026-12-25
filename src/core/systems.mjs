@@ -1,6 +1,4 @@
 import {SKILLS,SUPPORTS,ZONES,MAP_MODS,CURRENCIES} from './data.mjs';
-import {atlasEffects,atlasPoints,validateAtlas} from '../game/atlas.mjs';
-export {atlasPoints,atlasEffects};
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
 import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
@@ -487,12 +485,8 @@ export function rollMap(s,map,rarity){
 export function mapBonuses(s,map=s.activeMap?.item){
   const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0};
   if(!map)return expeditionMods(s)??b;
-  const atlas=atlasEffects(s);
-  const mods=map.atlasExtraMod?[...map.mods,map.atlasExtraMod]:map.mods;
-  const modEffect=1+atlas.modifierEffect+atlas.modifierEffectPerMod*mods.length;
-  b.quantity=map.quality/100+atlas.quantity;
-  b.rarity=atlas.rarity;
-  for(const m of mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value*modEffect;b.quantity+=d.quantity*modEffect;}
+  b.quantity=map.quality/100;
+  for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value;b.quantity+=d.quantity;}
   if(b.critIncrease){
     // PoB ConfigOptions.lua and the monster constants in Misc.lua.
     b.enemyCritChance=.05*(1+b.critIncrease);
@@ -550,13 +544,14 @@ export function validateSystems(s,finite){
   if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id&&canSupport(g,skillFor(s)))))throw Error('辅助技能连接无效。');
   if(typeof s.autoFlask!=='boolean'||typeof s.autoMaps!=='boolean'||!finite(s.flaskCharges,0,30)||Math.round(s.flaskCharges*1000)/1000!==s.flaskCharges||!finite(s.flaskCooldown,0,10))throw Error('药剂或自动地图设置无效。');
   if(!Array.isArray(s.maps)||s.maps.length>48||typeof s.mapGiftClaimed!=='boolean'||!Array.isArray(s.mapCompletions)||s.mapCompletions.length!==16||s.mapCompletions.some(v=>typeof v!=='boolean'))throw Error('地图仓库或完成记录无效。');
-  if(s.atlas===undefined)s.atlas=[];
-  validateAtlas(s);
+  // Legacy atlas-tree fields (s.atlas, map.atlasExtraMod) are ignored:
+  // the atlas passive tree was removed, maps are only crafted with currency.
+  delete s.atlas;
   const ids=new Set();
   for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
     if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!ZONES[map.layout]||map.level!==68+(map.tier-1)*2||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||typeof map.name!=='string'||map.name.length>80||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
     ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
-    if(map.atlasExtraMod!==undefined){const d=MAP_MODS.find(d=>d.id===map.atlasExtraMod?.id);if(!d||map.mods.some(m=>m.id===d.id)||!validMapMod(d,map.tier,map.atlasExtraMod.value))throw Error('地图词缀无效。');}
+    delete map.atlasExtraMod;
   }
   if(s.activeMap?.entryLevel!==undefined){
     const {entryLevel,item}=s.activeMap;

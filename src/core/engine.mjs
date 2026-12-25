@@ -4268,6 +4268,9 @@ export function deserializeGame(text){
   const savedSkill=skillForId(raw.skillId);
   if(!savedSkill||savedSkill.unlockLevel>raw.level||raw.equipment?.weapon&&skillWeaponReason(savedSkill,{weapon:raw.equipment.weapon}))throw Error('技能无效。');
   if(raw.ascendancy!==null&&(!CLASSES.find(c=>c.id===raw.classId).ascendancies.some(a=>a.id===raw.ascendancy)||raw.level<20))throw Error('升华数据无效。');
+  // Removed currencies (e.g. Orb of Unmaking with the atlas tree) are
+  // dropped from legacy saves instead of rejecting them.
+  if(raw.currency)for(const id of Object.keys(raw.currency))if(!CURRENCIES.some(c=>c.id===id))delete raw.currency[id];
   if(!raw.currency||Object.keys(raw.currency).length!==CURRENCIES.length)throw Error('通货目录无效。');
   for(const c of CURRENCIES)if(!finite(raw.currency?.[c.id],0,1e9)||!Number.isInteger(raw.currency[c.id]))throw Error('通货数据无效。');
   for(const key of ['zoneKills','bosses'])if(!Array.isArray(raw[key])||raw[key].length!==12||raw[key].some(v=>!finite(v,0,1e10)||!Number.isInteger(v)))throw Error('区域计数无效。');

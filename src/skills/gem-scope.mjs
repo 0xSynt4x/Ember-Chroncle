@@ -41,34 +41,10 @@ export const USER_DEFERRED_EFFECTS = new Map([
   ['TemporalRift', 'user-requested-deferment'],
 ]);
 
-// Trigger, deployment and reservation supports are deferred as whole
-// archetypes until the multi-enemy model lands; numeric-channel supports
-// stay in scope and are wired in batches through the stat-rule engine.
-export const DEFERRED_SUPPORT_ARCHETYPES = new Map([
-  // trigger supports
-  ['Hextouch', 'trigger-support-deferred'],
-  ['Cast On Critical Strike', 'trigger-support-deferred'],
-  ['Cast on Melee Kill', 'trigger-support-deferred'],
-  ['Cast on Death', 'trigger-support-deferred'],
-  ['Cast when Damage Taken', 'trigger-support-deferred'],
-  ['Cast when Stunned', 'trigger-support-deferred'],
-  ['Cast while Channelling', 'trigger-support-deferred'],
-  ['Mark On Hit', 'trigger-support-deferred'],
-  ['Manaforged Arrows', 'trigger-support-deferred'],
-  ['Cast on Ward Break', 'trigger-support-deferred'],
-  // deployment supports (trap/mine supports are discarded below, 2026-12-26)
-  ['Spell Totem', 'deployment-support-deferred'],
-  ['Ballista Totem', 'deployment-support-deferred'],
-  ['Multiple Totems', 'deployment-support-deferred'],
-  ['Focused Ballista', 'deployment-support-deferred'],
-  // reservation supports
-  ['Arrogance', 'reservation-support-deferred'],
-  ['Generosity', 'reservation-support-deferred'],
-  ['Blasphemy', 'reservation-support-deferred'],
-  // Divine/Eternal Blessing wired 2026-12-26 (user decision: original).
-  ["Guardian's Blessing", 'reservation-support-deferred'],
-  ['Eldritch Blasphemy', 'reservation-support-deferred'],
-]);
+// Trigger, deployment and reservation supports were deferred as whole
+// archetypes; all 19 are wired now and entered the completion denominator
+// (user decision 2026-12-26, denominator 479 -> 498).
+export const DEFERRED_SUPPORT_ARCHETYPES = new Map([]);
 
 // PoB marks transfigured gems only through the AltX/AltY effect-id suffix;
 // neither the name ("Arc of Surging") nor the tags contain "transfigured".
