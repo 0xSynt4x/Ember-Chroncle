@@ -16,7 +16,17 @@ export function markPower(e,id){
   const marked=a?.kind===id?a:null,minion=e?.minionWither;
   const stacks=(marked?.stacks||0)+(minion?.stacks||0);
   const cap=e?.isBoss?AILMENT_RULES.wither.bossStacks:AILMENT_RULES.wither.maxStacks;
-  return Math.max(marked?.strength||0,minion?.strength||0)*Math.min(cap,stacks);
+  // Player-inflicted Withered (Eternal Suffering / Unholy Might) uses the
+  // original values: 6% increased chaos damage taken per stack, cap 15.
+  const player=e?.playerWither;
+  const playerPower=player?.remaining>0?Math.min(15,player.stacks)*.06:0;
+  return Math.max(marked?.strength||0,minion?.strength||0)*Math.min(cap,stacks)+playerPower;
+}
+export function applyPlayerWither(e,duration=2){
+  if(!e)return 0;
+  const current=e.playerWither?.remaining>0?e.playerWither.stacks:0;
+  e.playerWither={stacks:Math.min(15,current+1),remaining:duration};
+  return e.playerWither.stacks;
 }
 const puncture = MARKS.find(mark => mark.id === 'puncture');
 const impalerLock = 5;
@@ -36,10 +46,14 @@ export function impaleStats(s, stats, targetWasImpaled = hasEffectiveImpale(s.en
 
 // Only the physical share of the original, pre-mitigation hit can be stored.
 // Consume earlier layers first so a new impale can never trigger itself.
-export function impaleHit(s, rolledAmount, stats, rng) {
+// Minion hits pass their own chance/physicalShare (Rotten Claws); the
+// stored layers then also trigger on the player's physical hits, as in
+// the original (impale is a debuff on the enemy, not per-attacker).
+export function impaleHit(s, rolledAmount, stats, rng, options = {}) {
   const enemy = s.enemy;
   const physical = stats.damageParts?.physical;
-  if (!enemy || !(physical > 0) || !(rolledAmount > 0)) return 0;
+  if (!enemy || !(rolledAmount > 0)) return 0;
+  if (options.physicalShare === undefined && !(physical > 0)) return 0;
   const targetWasImpaled = hasEffectiveImpale(enemy);
   let bonus = 0;
   if (enemy.impales?.length) {
@@ -49,11 +63,15 @@ export function impaleHit(s, rolledAmount, stats, rng) {
     }
     enemy.impales = enemy.impales.filter(layer => layer.hits > 0);
   }
-  if (enemy.impaleLock > 0 || (s.mark !== 'puncture' && !stats.impaleChance)) return bonus;
-  const {chance, strength, hits, duration, layers} = impaleStats(s, stats, targetWasImpaled);
+  if (enemy.impaleLock > 0) return bonus;
+  if (options.chance === undefined && s.mark !== 'puncture' && !stats.impaleChance) return bonus;
+  const base = impaleStats(s, stats, targetWasImpaled);
+  const chance = options.chance ?? base.chance;
+  const {strength, hits, duration, layers} = base;
   if (rng() >= chance) return bonus;
-  const total = Object.values(stats.damageParts).reduce((sum, part) => sum + part, 0);
-  const damage = rolledAmount * (physical / total) * strength;
+  const total = Object.values(stats.damageParts || {}).reduce((sum, part) => sum + part, 0);
+  const share = options.physicalShare ?? (total > 0 ? physical / total : 0);
+  const damage = rolledAmount * share * strength;
   enemy.impales ??= [];
   for (let i = 0; i < layers; i++) enemy.impales.push({damage, hits, remaining:duration});
   if (stats.theImpaler) enemy.impaleLock = impalerLock;
@@ -72,10 +90,11 @@ export function markHit(s,base,stats,support,rng,sourceIds=[]){
     }
   }
 }
-export function applyMinionWither(e,chance,rng){
+export function applyMinionWither(e,chance,rng,duration){
   if(!e||!(chance>0))return false;
   const target={ailments:e.minionWither?[e.minionWither]:[]};
-  if(!applyAilment(target,'wither',model,{boss:!!e.isBoss,random:rng,chance}))return false;
+  if(!applyAilment(target,'wither',model,{boss:!!e.isBoss,random:rng,chance,
+    ...(duration?{duration}:{})}))return false;
   if(target.ailments[0])e.minionWither=target.ailments[0];
   else delete e.minionWither;
   return true;
@@ -85,6 +104,10 @@ export function ageMarks(e,dt){
   if (e.impales?.length) {
     for (const layer of e.impales) layer.remaining -= dt;
     e.impales = e.impales.filter(layer => layer.remaining > 0);
+  }
+  if(e.playerWither){
+    e.playerWither.remaining-=dt;
+    if(e.playerWither.remaining<=0)delete e.playerWither;
   }
   if(e.minionWither){
     const target={ailments:[e.minionWither]};
@@ -126,5 +149,43 @@ export function validateMarks(s){
     minionWither.kind==='wither'&&minionWither.strength===witheringRule.strength&&
     minionWither.remaining<=witheringRule.duration&&
     minionWither.stacks<=(s.enemy.isBoss?witheringRule.bossStacks:witheringRule.maxStacks);
-  if(!validMark(s.mark)||!validMinionWither||data!==undefined&&(!Array.isArray(data)||data.length>MARKS.length-1||new Set(data.map(a=>a?.kind)).size!==data.length||data.some(a=>!valid(a,s.enemy.isBoss)))||c!==null&&(s.enemy||typeof c?.area!=='string'||c.area.length>256||!valid(c.mark,false)||!c.mark.inherited))throw Error('异常刻印记录无效。');
+  const pw=s.enemy?.playerWither;
+  const validPlayerWither=pw===undefined||(Number.isInteger(pw.stacks)&&pw.stacks>=1&&pw.stacks<=15&&
+    Number.isFinite(pw.remaining)&&pw.remaining>0&&pw.remaining<=10);
+  if(!validMark(s.mark)||!validMinionWither||!validPlayerWither||data!==undefined&&(!Array.isArray(data)||data.length>MARKS.length-1||new Set(data.map(a=>a?.kind)).size!==data.length||data.some(a=>!valid(a,s.enemy.isBoss)))||c!==null&&(s.enemy||typeof c?.area!=='string'||c.area.length>256||!valid(c.mark,false)||!c.mark.inherited))throw Error('异常刻印记录无效。');
+}
+
+// --- Impale on the player (Readiness avoidance) ---
+// Enemy sources supply their impale chance through monsterModEffects
+// (impaleChance); layers mirror the enemy-side rules: each stores 10%
+// of the physical hit and adds it to the next physical hits, 5 hits
+// over 8 seconds. Avoidance rolls once per application.
+export function inflictPlayerImpale(s, stats, physicalDamage, chance, rng) {
+  if (!(physicalDamage > 0) || !(chance > 0)) return false;
+  if (rng() >= Math.min(1, chance)) return false;
+  const avoidance = Math.min(1, Math.max(0, stats.impaleAvoidance || 0));
+  if (avoidance > 0 && rng() < avoidance) return false;
+  s.playerImpales ??= [];
+  s.playerImpales.push({damage: physicalDamage * puncture.strength,
+    hits: puncture.hits, remaining: puncture.duration});
+  return true;
+}
+// Stored impale damage added to an incoming physical hit; consumes one
+// hit from every live layer, like the enemy-side impaleHit.
+export function consumePlayerImpales(s) {
+  if (!s.playerImpales?.length) return 0;
+  let bonus = 0;
+  for (const layer of s.playerImpales) {
+    if (layer.remaining > 0 && layer.hits > 0) {
+      bonus += layer.damage;
+      layer.hits--;
+    }
+  }
+  s.playerImpales = s.playerImpales.filter(layer => layer.hits > 0 && layer.remaining > 0);
+  return bonus;
+}
+export function agePlayerImpales(s, dt) {
+  if (!s.playerImpales?.length) return;
+  for (const layer of s.playerImpales) layer.remaining -= dt;
+  s.playerImpales = s.playerImpales.filter(layer => layer.hits > 0 && layer.remaining > 0);
 }

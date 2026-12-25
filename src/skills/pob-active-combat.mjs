@@ -77,7 +77,10 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     weaponIntervalSeconds:1 / (stats.weaponRate || 1), speedMultiplier:stats.sourceSpeed,
     durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct)),
     additionalProjectiles:count(stats.additionalProjectiles + (bow ? stats.additionalArrows : 0)),
-    additionalChains:count((stats.additionalChains || 0) + (support.additionalChains || 0)),
+    additionalChains:stats.projectilesCannotPierceForkChain ? 0
+      : count((stats.additionalChains || 0) + (support.additionalChains || 0)),
+    noPierceForkChain:Boolean(stats.projectilesCannotPierceForkChain),
+    intensity:Math.min(state.intensityStacks || 0, 3 + (stats.maxIntensityBonus || 0)),
     armour:stats.armor, maxLife:stats.fullLife, maxMana:stats.maxMana, maxEnergyShield:stats.barrierMax,
     life:state.playerHp, mana:state.mana, unreservedMana:stats.manaCap, intelligence:stats.intelligence,
     charges, corpseLife, rage:state.rage.value, bloodCharges:previous.bloodCharges || 0,

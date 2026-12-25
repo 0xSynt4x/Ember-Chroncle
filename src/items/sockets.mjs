@@ -23,7 +23,7 @@ for (const unique of POB_UNIQUES) {
   if (limit) SOCKET_CAP[slot] = Math.max(SOCKET_CAP[slot] ?? 0, limit);
 }
 export const socketLimit = item => item?.uniqueId ? socketRules(item).limit : baseDefinition(item)?.socketLimit ?? 0;
-const palette=['白','红','绿','蓝'];
+const palette=['红','绿','蓝'];
 const builtins={weapon:'precision',offhand:'guard',helmet:'faster-casting',body:'crit-damage',gloves:'haste',boots:'culling'};
 const gems=new Map(SUPPORTS.map(g=>[g.id,g]));
 export function gemColor(g){
@@ -114,11 +114,13 @@ export function socketAction(s,id){
   if(!cap)return fail('该装备无插槽。');
   if(item.sockets!==undefined)validateSockets(item);
   if(!item.sockets&&id!=='add')return fail('请先使用增幅石开孔。');
+  const {str=0,dex=0,int=0}=baseDefinition(item)?.requirements??{};
+  const onColour=dex>=str&&dex>=int?'绿':int>=str?'蓝':'红';
   const candidate={...item,sockets:item.sockets?{
     colors:[...item.sockets.colors],
     gemIds:[...item.sockets.gemIds],
     linkGroups:item.sockets.linkGroups.map(indexes=>[...indexes]),
-  }:createSocketLayout(['白','白'],[[0,1]])};
+  }:createSocketLayout([onColour,onColour],[[0,1]])};
   const sockets=candidate.sockets;
   const colors=sockets.colors;
   const groups=socketGroups(candidate);
@@ -131,7 +133,7 @@ export function socketAction(s,id){
   else if(/^paint[0-5]$/.test(id)&&+id[5]<colors.length)cost='transmute';
   else return fail('该操作不可用，请检查孔位与连接上限。');
   if(!(s.currency[cost]>=1))return fail('改造材料不足。');
-  if(id==='add')resizeSocketLayout(candidate,colors.length+1);
+  if(id==='add'){const addedIndex=colors.length;resizeSocketLayout(candidate,addedIndex+1);candidate.sockets.colors[addedIndex]=onColour;}
   else if(id==='link'){
     const linked=new Set([...mainGroup.indexes,...nextGroup.indexes]);
     candidate.sockets.linkGroups=groups
@@ -140,7 +142,7 @@ export function socketAction(s,id){
       .concat([[...linked].sort((left,right)=>left-right)])
       .sort((left,right)=>left[0]-right[0]);
   }
-  else colors[id[5]]=palette[(palette.indexOf(colors[id[5]])+1)%palette.length];
+  else colors[id[5]]=palette[(palette.indexOf(colors[id[5]])+1)%palette.length]; // white (Vaal) paints to red; paint never creates white
   validateSockets(candidate);
   s.currency[cost]--;
   item.sockets=candidate.sockets;

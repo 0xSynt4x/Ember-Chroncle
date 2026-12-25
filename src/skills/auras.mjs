@@ -126,6 +126,25 @@ function manaReservation(reservation, stats, extraEfficiency = 0) {
   return Math.max(0, Math.ceil(base / efficiency - 1e-9));
 }
 
+// Named-aura reservation efficiency passives (cluster notables such as
+// "Hatred has 50% increased Mana Reservation Efficiency"): each aura has
+// its own scoped stat channel, applied only to that aura.
+const NAMED_AURA_RESERVATION_EFFICIENCY = {
+  'pob-anger': 'angerReservationEfficiency',
+  'pob-determination': 'determinationReservationEfficiency',
+  'pob-discipline': 'disciplineReservationEfficiency',
+  'pob-grace': 'graceReservationEfficiency',
+  'pob-haste': 'hasteReservationEfficiency',
+  'pob-hatred': 'hatredReservationEfficiency',
+  'pob-malevolence': 'malevolenceReservationEfficiency',
+  'pob-pride': 'prideReservationEfficiency',
+  'pob-purity-of-fire': 'purityOfFireReservationEfficiency',
+  'pob-purity-of-ice': 'purityOfIceReservationEfficiency',
+  'pob-purity-of-lightning': 'purityOfLightningReservationEfficiency',
+  'pob-wrath': 'wrathReservationEfficiency',
+  'pob-zealotry': 'zealotryReservationEfficiency',
+};
+
 // Tag-scoped reservation efficiency passives (herald/stance/mine skills).
 function scopedReservationEfficiency(id, selected, stats) {
   const tags = GEM_LEVEL_DATA[id]?.tags || [];
@@ -133,6 +152,8 @@ function scopedReservationEfficiency(id, selected, stats) {
   if (tags.includes('herald')) extra += stats.heraldReservationEfficiency || 0;
   if (tags.includes('stance')) extra += stats.stanceReservationEfficiency || 0;
   if (selected.mine) extra += stats.mineReservationEfficiency || 0;
+  const named = NAMED_AURA_RESERVATION_EFFICIENCY[id];
+  if (named) extra += stats[named] || 0;
   return extra;
 }
 
@@ -213,6 +234,16 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     }
   }
 
+  // "Auras from your Skills have X% increased Effect on you" (plus the
+  // per-herald variant, capped): player-side only, never the ally share.
+  // Heralds affecting you are the enabled, unpaused herald skills.
+  const heraldsAffectingYou = persistentSkills.filter(selected =>
+    !selected.pauseReason && selected.enabled !== false &&
+    (GEM_LEVEL_DATA[selected.id]?.tags || []).includes('herald')).length;
+  const auraEffectOnYou = (stats.auraEffectOnYouPct || 0) + Math.min(
+    stats.auraEffectOnYouPerHeraldCapPct || 0,
+    (stats.auraEffectOnYouPerHeraldPct || 0) * heraldsAffectingYou);
+  stats.auraEffectOnYou = auraEffectOnYou;
   const activeDefinitions = new Set();
   // Eternal Blessing: while its aura is up, non-blessing skills that
   // reserve mana are disabled (original). One blessing at a time.
@@ -226,6 +257,20 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level};
     if (selected.pauseReason) {
       status.pauseReason = selected.pauseReason;
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+    // Lone Messenger: aura skills disabled, only one herald.
+    const selectedIsHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
+    if (stats.auraSkillsDisabled && persistentAuraIds.has(id) && !selectedIsHerald) {
+      status.pauseReason = '孤独信使：光环技能被禁用';
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
+    if (stats.loneMessenger && selectedIsHerald && (stats.heraldCount || 0) >= 1) {
+      status.pauseReason = '孤独信使：只能拥有一个捷';
       stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
@@ -306,7 +351,10 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // Arrogance aura effect only scales aura skills, not other
     // reservation skills it can support.
     const isHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
-    if (isHerald) stats.heraldCount = (stats.heraldCount || 0) + 1;
+    if (isHerald) {
+      stats.heraldCount = (stats.heraldCount || 0) + 1;
+      (stats.activeHeralds ??= []).push(id);
+    }
     const effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
       + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
       + (isHerald ? stats.heraldEffectPct || 0 : 0)) * (1 + more);
@@ -314,6 +362,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // increased non-curse effect and the quality area bonus widens the
     // ally coverage for this aura.
     const generosity = isAura ? selected.generosity : null;
+    // Effect-on-you applies to aura buffs on the player only: herald
+    // buffs are not auras, and enemy auras (Pride) do not buff you.
+    const playerEffect = isAura && !isHerald && !generosity
+      ? effect + auraEffectOnYou * (1 + more)
+      : isHerald ? effect * (1 + (stats.heraldBuffEffectMorePct || 0)) : effect;
     const allyCoverage = generosity
       ? Math.min(1, .5 * (1 + (stats.auraAreaPct || 0) + generosity.areaPct))
       : stats.allyAuraCoverage;
@@ -327,7 +380,8 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     for (const [key, value] of Object.entries(selected.stats)) {
       if (key === 'stanceCooldownRecovery') continue;
       const buff = selected.stanceCooldown || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
-      const applied = buff ? value : value * effect;
+      const applied = buff ? value : value * playerEffect;
+      const appliedAlly = buff ? value : value * effect;
       if (key === 'lightningDamageFromMaxManaPct') {
         if (!generosity) {
           const addedLightning = stats.maxMana * applied;
@@ -343,7 +397,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       if (!generosity) stats[key] = (stats[key] || 0) + applied;
       if (isAura && allyAuraStatFields.has(key) && allyCoverage > 0) {
         stats.allyAura[key] = (stats.allyAura[key] || 0)
-          + applied * allyEffect * allyCoverage;
+          + appliedAlly * allyEffect * allyCoverage;
       }
       if (!generosity && key === 'spellCritChancePct') stats.critChancePct += applied;
       if (!generosity && key === 'bonusManaRegen') {
@@ -351,14 +405,14 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       }
     }
     if (isAura && damageGrantedPerAura) {
-      const damageIncrease = damageGrantedPerAura * effect;
       if (!generosity) {
+        const damageIncrease = damageGrantedPerAura * playerEffect;
         stats.skillAuraDamagePct += damageIncrease;
         stats.damagePct += damageIncrease;
       }
       if (allyCoverage > 0) {
         stats.allyAura.damagePct = (stats.allyAura.damagePct || 0)
-          + damageIncrease * allyEffect * allyCoverage;
+          + damageGrantedPerAura * effect * allyEffect * allyCoverage;
       }
     }
 
@@ -391,7 +445,8 @@ export function tickBlessings(state, stats) {
       && state.blessingCastUntil) {
       state.blessingInstanceId = status.instanceId;
       state.blessingUntil = state.elapsed
-        + blessing.duration * (1 + (stats.skillDurationPct || 0));
+        + blessing.duration * (1 + (stats.skillDurationPct || 0)
+          + (stats.nonCurseAuraDurationPct || 0));
       state.blessingCastUntil = 0;
       state.blessingCastInstanceId = null;
       return true;
