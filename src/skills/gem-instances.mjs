@@ -46,6 +46,16 @@ for (const definition of SUPPORTS) {
     attributeColors: baseline?.attributeColors ?? [],
   });
 }
+// Wired 2026-12-26 by user decision (original mechanics); the generated
+// catalog rows still carry the old deferred phaseStatus.
+const WIRED_PHASE_OVERRIDES = new Set([
+  'pob-automation', 'pob-autoexertion',
+  'pob-support-divine-blessing', 'pob-support-eternal-blessing',
+]);
+for (const id of WIRED_PHASE_OVERRIDES) {
+  const baseline = definitionsById.get(id);
+  if (baseline) definitionsById.set(id, {...baseline, phaseStatus: 'in-scope'});
+}
 for (const definition of POB_PERSISTENT_EFFECT_GEMS) {
   const baseline = definitionsById.get(definition.id);
   definitionsById.set(definition.id, {

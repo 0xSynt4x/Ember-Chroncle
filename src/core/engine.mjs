@@ -1,12 +1,13 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from '../items/currency-crafting.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS,ATLAS_PASSIVES} from './data.mjs';
-import {applyAuras,armedMineSignature,persistentSkillRuntime} from '../skills/auras.mjs';
+import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
+import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
 import {isActiveEffectGem,castActiveEffect,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,igniteBaseDuration,allowsDamage} from '../combat/conversion.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {gemAddedDamageEffectiveness,gemRequirementReason} from '../skills/gem-levels.mjs';
+import {gemAddedDamageEffectiveness,gemRequirementReason,gemSupportManaMultiplier} from '../skills/gem-levels.mjs';
 import {passiveStats,passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {dummyMeter,expectedIncoming} from '../combat/defense.mjs';
 import {mitigateDamage as measureHit} from '../combat/mitigation.mjs';
@@ -28,7 +29,7 @@ import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,applyBlasphemyReservations,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
+import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase} from '../skills/curse-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
@@ -124,6 +125,7 @@ function needsRefresh(s,stats){
   if (stats.vaalBuffSignature !== undefined && stats.vaalBuffSignature !== vaalBuffSignature(s)) return true;
   if (stats.activeEffectSignature !== undefined && stats.activeEffectSignature !== activeEffectSignature(s)) return true;
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
+  if (stats.blessingActive !== undefined && stats.blessingActive !== (s.blessingUntil > s.elapsed)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
   if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
@@ -2411,16 +2413,25 @@ function resolveDoomBlasts(s, stats, recordDamage) {
 }
 
 // Spellslinger: wand attacks trigger linked spells in its socket group,
-// each on its own cooldown (0.5s base, scaled by cooldown recovery).
+// each on its own 0.6s cooldown scaled by cooldown recovery (gem level
+// grants 0-38% increased). Reservation is charged in applyAuras (20% per
+// linked spell); triggered spells pay no mana and deal (30-20)% less
+// damage with hits and ailments by gem level (reservation-links.mjs).
 function spellslingerCast(s, recordDamage) {
   if (!s.enemy || s.enemy.hp <= 0) return;
   const groups = equippedGemGroups(s).filter(group =>
-    group.persistent.some(member => member.definition?.id === 'pob-spellslinger')
-    || group.active.some(member => member.definition?.id === 'pob-spellslinger'));
+    group.persistent.some(member => member.definition?.id === 'pob-spellslinger'
+      && member.instance));
   if (!groups.length) return;
   s.spellslingerReadyAt ??= {};
   const contexts = activeGemContexts(s);
   for (const group of groups) {
+    const slinger = group.persistent.find(member =>
+      member.definition?.id === 'pob-spellslinger' && member.instance);
+    // Reservation must actually be up (budget/enabled) to trigger.
+    const status = getStats(s).persistentSkillStatus?.[slinger.instance.id];
+    if (!status?.active) continue;
+    const slingerLevel = slinger.instance.level;
     for (const member of group.active) {
       if (member.definition?.id === 'pob-spellslinger' || !member.instance) continue;
       const context = contexts.find(entry => entry.instance.id === member.instance.id);
@@ -2428,17 +2439,87 @@ function spellslingerCast(s, recordDamage) {
       if (!POB_ACTIVE_DAMAGE_REGISTRY[context.skill.id]) continue;
       if ((s.spellslingerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
       const {stats, support} = statsForGemContext(s, context);
-      const cooldown = .5 / (1 + (stats.globalCooldownRecovery ?? 0));
+      const recovery = (stats.globalCooldownRecovery ?? 0)
+        + spellslingerCooldownRecoveryPct(slingerLevel) / 100
+        + (slinger.instance.quality + (slinger.qualityBonus || 0)) / 100;
+      const cooldown = .6 / Math.max(.01, 1 + recovery);
       s.spellslingerReadyAt[member.instance.id] = s.elapsed + cooldown;
+      const scaled = {...support,
+        hitMore:(support.hitMore || 1) * (1 - spellslingerLessDamagePct(slingerLevel) / 100)};
       withGemContext(s, context, () => {
         const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp;
-        const options = encounterOptions(s, stats, context.skill, support, corpseLife, () => random(s));
+        const options = encounterOptions(s, stats, context.skill, scaled, corpseLife, () => random(s));
         const action = resolveActiveUse(context.skill.id, options);
         if (!action.needs.length) {
-          executeActiveUse(s, stats, support, action, options, [1], exertWarcry(s, stats, context.skill, support), null, recordDamage);
+          executeActiveUse(s, stats, scaled, action, options, [1], exertWarcry(s, stats, context.skill, scaled), null, recordDamage);
         }
       });
       if (s.enemy.hp <= 0) return;
+    }
+  }
+}
+
+// Automation / Autoexertion: linked instant spells (Automation, no
+// reservation, 150% cost multiplier, reduced cooldown recovery) and
+// linked warcries (Autoexertion, 20% reservation per warcry charged in
+// applyAuras, base cost overwritten to 10, exert only - no buffs or
+// charges) trigger automatically when their cooldown is over.
+function automationCast(s, stats) {
+  if (!s.enemy || s.enemy.hp <= 0) return;
+  const groups = equippedGemGroups(s).filter(group =>
+    group.persistent.some(member => member.instance
+      && ['pob-automation', 'pob-autoexertion'].includes(member.definition?.id)));
+  if (!groups.length) return;
+  s.automationReadyAt ??= {};
+  for (const group of groups) {
+    for (const host of group.persistent) {
+      const hostId = host.definition?.id;
+      if (!host.instance || !['pob-automation', 'pob-autoexertion'].includes(hostId)) continue;
+      const status = stats.persistentSkillStatus?.[host.instance.id];
+      if (hostId === 'pob-autoexertion' && !status?.active) continue;
+      if (hostId === 'pob-automation' && status && !status.active && status.pauseReason) continue;
+      const hostLevel = host.instance.level;
+      const quality = host.instance.quality + (host.qualityBonus || 0);
+      for (const member of group.active) {
+        if (!member.instance || member.definition?.id === hostId) continue;
+        const definition = ACTIVE_EFFECT_DEFINITIONS[member.definition?.id];
+        if (!definition) continue;
+        const isWarcry = definition.kind === 'warcry';
+        if (hostId === 'pob-autoexertion' ? !isWarcry
+          : !['guard', 'buff', 'brand'].includes(definition.kind)) continue;
+        if ((s.automationReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
+        const level = member.instance.level;
+        const supportCosts = group.supports
+          .filter(m => m.instance && canSupport(m.definition, member.definition))
+          .map(m => ({id:m.definition.id, level:m.instance.level}));
+        let cost = curseManaCost({id:member.definition.id, level, supportCosts}, stats);
+        if (hostId === 'pob-automation') cost = Math.floor(cost * AUTOMATION_COST_MULTIPLIER);
+        else {
+          let multiplier = 1;
+          for (const support of supportCosts) {
+            multiplier *= gemSupportManaMultiplier(support.id, support.level);
+          }
+          cost = Math.floor(AUTOEXERTION_BASE_COST * multiplier);
+        }
+        const costStats = {...stats, manaCost: cost};
+        const pool = paymentPool(s, costStats, false);
+        if (!pool) continue;
+        paySkillCost(s, costStats, pool);
+        const effect = castActiveEffect(s, member.instance, level,
+          member.instance.quality + (member.qualityBonus || 0),
+          {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana});
+        if (!effect) continue;
+        if (effect.manaConsumed) s.mana = Math.max(0, s.mana - effect.manaConsumed);
+        if (hostId === 'pob-autoexertion') effect.autoexerted = true;
+        const baseCooldown = GEM_LEVEL_DATA[member.definition.id]?.cooldowns?.[level - 1] || 0;
+        const recovery = (stats.globalCooldownRecovery ?? 0)
+          + (hostId === 'pob-automation'
+            ? automationCooldownRecoveryPct(hostLevel) + quality * .25
+            : autoexertionCooldownRecoveryPct(hostLevel) + quality * .5) / 100;
+        const cooldown = Math.max(baseCooldown, effect.until - s.elapsed)
+          / Math.max(.01, 1 + recovery);
+        s.automationReadyAt[member.instance.id] = s.elapsed + Math.max(.6, cooldown);
+      }
     }
   }
 }
@@ -2464,7 +2545,14 @@ function triggerInfoForGroup(group) {
 function isTriggeredSpellContext(context) {
   // A spell supported by a trigger support is uncastable by hand even when
   // the partner skill is missing (original spell_uncastable_if_triggerable).
-  if (!context.skill.tags.includes('法术') || context.skill.tags.includes('引导')) return false;
+  if (context.skill.tags.includes('引导')) return false;
+  // Spellslinger/Automation/Autoexertion linked skills are likewise
+  // uncastable by hand (spell_uncastable_if_triggerable).
+  if (context.group.persistent.some(member => member.instance
+    && ['pob-spellslinger', 'pob-automation', 'pob-autoexertion'].includes(member.definition?.id))) {
+    return true;
+  }
+  if (!context.skill.tags.includes('法术')) return false;
   return Boolean(groupSupportMember(context.group, Object.keys(TRIGGER_SUPPORTS)));
 }
 function totemInfoForContext(context) {
@@ -2786,6 +2874,8 @@ export function advanceGame(s,seconds){
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     applyCurseGems(s,stats,'tick');resolveDoomBlasts(s,stats,recordDamage);
+    if(tickBlessings(s,stats))stats=getStats(s);
+    automationCast(s,stats);
     if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;

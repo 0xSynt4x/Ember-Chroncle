@@ -177,15 +177,15 @@ const definitions = [
     unsupported('active_skill_base_radius_+', '骄傲的覆盖半径需要敌方 aura 空间判断，当前单目标模型不维护距离。'),
   ] },
   damagingMine('pob-stormblast-mine', '风暴爆破地雷', 'lightning', mineDamageTaken, 'enemyDamageTakenPct'),
-  { id: 'pob-spellslinger', name: '法术投射', description: '攻击时触发连接法术，每颗法术独立冷却（0.5 秒基础，受冷却回复缩放）。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
+  { id: 'pob-spellslinger', name: '法术投射', description: '每个连接法术保留 20% 魔力，法杖攻击触发，独立 0.6 秒冷却，伤害降低。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
   { id: 'pob-petrified-blood', name: '石化之血', description: '半血以下的部分击中生命损失延后 4 秒分摊。非药剂回复上限为半血，高于半血时技能额外消耗生命。', supportedEffectRules: [
     percent('petrified_blood_%_prevented_life_loss_to_lose_over_time', 'delayedLifeLossPct'),
     constantPercent('petrified_blood_%_life_loss_below_half_from_hit_to_prevent', 'preventedBelowHalf'),
     constantPercent('skill_grants_life_cost_%_mana_cost_while_not_on_low_life', 'manaCostAsLifeCost'),
     sourceFlag('cannot_recover_above_low_life_except_flasks', 'petrifiedLifeCap'),
   ], unsupportedMechanics: [] },
-  { id: 'pob-automation', name: '自动化', description: '登记瞬发技能自动触发持续技能；当前源等级没有数值效果或保留值。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [sourceMissing('automation_behaviour', 'PoB 仅提供自动化行为标记，当前运行层没有 linked spell、法杖攻击、瞬发法术或战吼自动触发调度。')] },
-  { id: 'pob-autoexertion', name: '自动威吓', description: '登记战吼自动触发持续技能；当前源等级没有数值效果或保留值。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [sourceMissing('call_to_arms_behaviour', 'PoB 仅提供战吼自动化行为标记，当前运行层没有 linked warcry 资格过滤、保留联动和冷却调度。')] },
+  { id: 'pob-automation', name: '自动化', description: '连接的瞬发法术冷却结束自动触发，消耗 150% 倍率，冷却回复降低。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
+  { id: 'pob-autoexertion', name: '自动威吓', description: '每个连接战吼保留 20% 魔力，冷却结束自动触发，只增幅不给增益与充能。', supportedEffectRules: [], unsupportedMechanics: [noHitMarker], sourceMissingMechanics: [] },
 ];
 
 const catalogById = new Map(POB_ACTIVE_GEMS.map(gem => [gem.id, gem]));

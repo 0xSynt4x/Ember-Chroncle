@@ -31,8 +31,7 @@ export const DEFERRED_EFFECTS = new Map([
   ['GeneralsCry', 'user-deferred-mechanic'],
   ['EnergyBlade', 'user-deferred-mechanic'],
   ['WallOfForce', 'user-deferred-mechanic'],
-  ['Automation', 'user-deferred-mechanic'],
-  ['Autoexertion', 'user-deferred-mechanic'],
+  // Automation/Autoexertion wired 2026-12-26 (user decision: original).
   ['BodyswapAltX', 'user-deferred-mechanic'],
   ['SupportVoidstorm', 'user-deferred-mechanic'],
 ]);
@@ -68,8 +67,7 @@ export const DEFERRED_SUPPORT_ARCHETYPES = new Map([
   ['Arrogance', 'reservation-support-deferred'],
   ['Generosity', 'reservation-support-deferred'],
   ['Blasphemy', 'reservation-support-deferred'],
-  ['Divine Blessing', 'reservation-support-deferred'],
-  ['Eternal Blessing', 'reservation-support-deferred'],
+  // Divine/Eternal Blessing wired 2026-12-26 (user decision: original).
   ["Guardian's Blessing", 'reservation-support-deferred'],
   ['Eldritch Blasphemy', 'reservation-support-deferred'],
 ]);

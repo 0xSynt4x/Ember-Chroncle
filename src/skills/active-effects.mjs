@@ -253,6 +253,8 @@ export function applyActiveEffectStats(state, stats) {
   for (const effect of liveActiveEffects(state)) {
     const resolved = resolveActiveEffect(effect.definitionId, effect.level, effect.quality, {boss, power});
     if (!resolved) continue;
+    // Autoexertion warcries exert only: no buffs or charges to you/allies.
+    if (effect.autoexerted) continue;
     for (const [field, value] of Object.entries(resolved.stats)) {
       stats[field] = (stats[field] ?? 0) + value;
     }

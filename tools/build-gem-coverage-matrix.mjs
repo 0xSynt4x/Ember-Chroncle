@@ -393,6 +393,18 @@ function resolveRuntimeProfile(input) {
       'Named subtest checks this source’s actor family and variant, automatic encounter action, and restoration.', minion.id)]);
   }
   if (automaticSkill?.id === projectId) return automaticActionProfile(input, build);
+  if (projectId === 'pob-automation' || projectId === 'pob-autoexertion') {
+    const autoexertion = projectId === 'pob-autoexertion';
+    return build('persistent', autoexertion ? 'autoexertion-trigger' : 'automation-trigger',
+      [evidence(autoexertion ? 'call_to_arms_behaviour' : 'automation_behaviour', levelData.source,
+        'src/core/engine.mjs#automationCast',
+        autoexertion ? 'linked warcry reservation and exert-only trigger'
+          : 'linked instant spell trigger at 150% cost')],
+      [behavior('reservation-links.test.mjs',
+        autoexertion ? 'Autoexertion reserves 20% per warcry and triggers it exert-only'
+          : 'Automation triggers linked instant spell off cooldown at 150% cost',
+        'Sockets the hybrid gem with a linked skill and checks reservation/trigger behaviour.', projectId)]);
+  }
   if (projectId === 'pob-spellslinger') {
     return build('persistent', 'spellslinger-trigger',
       [evidence('spellslinger_mana_reservation', levelData.source,
