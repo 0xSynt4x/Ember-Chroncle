@@ -663,8 +663,9 @@ function ascNodeList() {
   const nodes = tree.filter(n => !n.start).map(n => {
     const on = allocated.includes(n.id);
     const reachable = n.connections.some(c => c === start.id || allocated.includes(c));
-    const desc = [n.description, ...(n.unsupported || [])].filter(Boolean).join("；");
-    return `<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? "disabled" : ""} title="${esc(desc)}"><strong>${esc(n.pobName)}</strong><small>${esc(desc)}</small></button>`;
+    const desc = n.description || "升华机制（已接）";
+    const tip = [n.description, ...(n.unsupported || [])].filter(Boolean).join("；");
+    return `<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? "disabled" : ""} title="${esc(tip)}"><strong>${esc(n.pobName)}</strong><small>${esc(desc)}</small></button>`;
   }).join("");
   return `<h3>升华天赋 ${allocated.length}/${ascPoints(state)} 点</h3><div class="asc-nodes">${nodes}</div>`;
 }
