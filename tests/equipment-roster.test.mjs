@@ -28,7 +28,7 @@ test('unequip preserves item identity, health ratio and rejects a full bag atomi
   s.playerHp=getStats(s).maxHp*.6;
   assert.ok(perform(s,'unequip',{id:body.id}).ok);assert.equal(s.equipment.body,null);assert.equal(s.inventory[0],body);
   assert.ok(Math.abs(s.playerHp/getStats(s).maxHp-.6)<1e-10);assert.equal(body.drop,false);
-  for(let i=s.inventory.length;i<80;i++)s.inventory.push(generateItem(s,1,'normal','boots'));
+  for(let i=s.inventory.length;i<s.inventoryLimit;i++)s.inventory.push(generateItem(s,1,'normal','boots'));
   const before=structuredClone(s);assert.equal(perform(s,'unequip',{id:s.equipment.weapon.id}).ok,false);assert.deepEqual(s,before);
   assert.equal(perform(s,'unequip',{id:body.id}).ok,false);assert.doesNotThrow(()=>roundtrip(s));
 });

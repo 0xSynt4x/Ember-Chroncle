@@ -326,7 +326,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:80,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,focusStacks:0,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
+  const s={version:VERSION,classId,ascendancy:null,level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,focusStacks:0,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
   Object.assign(s,{gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),atlas:Object.fromEntries(ATLAS_PASSIVES.map(p=>[p.id,0])),mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
@@ -2970,6 +2970,20 @@ export function perform(s,type,p={}){
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
       res=outcome(true,`已卸下 ${item.name}。${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
     }
+    case 'stash-put':{
+      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在行囊中。');
+      s.stash??=[];
+      if(s.stash.length>=288*4)return outcome(false,'仓库已满。');
+      const [item]=s.inventory.splice(i,1);item.drop=false;s.stash.push(item);
+      res=outcome(true,`已存入仓库：${item.name}。`);break;
+    }
+    case 'stash-take':{
+      s.stash??=[];
+      const i=s.stash.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在仓库中。');
+      if(s.inventory.length>=s.inventoryLimit)return outcome(false,'行囊已满，请先腾出一个位置。');
+      const [item]=s.stash.splice(i,1);s.inventory.push(item);
+      res=outcome(true,`已取出：${item.name}。`);break;
+    }
     case 'protect':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
       if(!item)return outcome(false,'找不到这件装备。');
@@ -3257,7 +3271,7 @@ export function deserializeGame(text){
   restoreHunt(raw);
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
-  if(!Array.isArray(raw.inventory)||raw.inventory.length>80||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
+  if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
   try{validateGemInstances(raw);}catch(error){throw Error(`宝石实例或孔位引用无效：${error.message}`);}
   syncSkillProjection(raw);
   try{raw.charges=restoreOrbs(raw.charges);}catch{throw Error('三色球记录无效。');}
@@ -3299,13 +3313,14 @@ export function deserializeGame(text){
   validateClusters(raw);
   if(passivePointSpend(raw)>totalPassiveBudget(raw))throw Error('天赋数据无效。');
   validateHistory(raw);
-  if(!Array.isArray(raw.inventory)||raw.inventory.length>80||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
+  if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
   if(raw.stunTimer===undefined)raw.stunTimer=0;if(!finite(raw.stunTimer,0,.35))throw Error('晕眩状态无效。');
   if(raw.riftTier===undefined)raw.riftTier=0;if(raw.timeRemainder===undefined)raw.timeRemainder=0;
   if(!Number.isInteger(raw.riftTier)||raw.riftTier<0||raw.riftTier>30||(raw.riftTier>0&&raw.bosses[11]<1)||!finite(raw.timeRemainder,0,.25))throw Error('裂隙层级或模拟时钟无效。');
   if(Object.keys(raw.equipment).length!==SLOTS.length)throw Error('装备栏数量无效。');
   const ids=new Set();
-  for(const item of [...raw.inventory,...Object.values(raw.equipment).filter(Boolean)]){
+  if(!Array.isArray(raw.stash))raw.stash=[];
+  for(const item of [...raw.inventory,...raw.stash,...Object.values(raw.equipment).filter(Boolean)]){
     if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
     if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
     validateCatalyst(item);
@@ -3472,7 +3487,7 @@ export function deserializeGame(text){
   validateRuneLimits(raw,restored);
   if(raw.mark==='puncture'&&!access.marks.puncture||raw.counter!=='normal'&&!access.counters[raw.counter]||raw.stacking.some(id=>!access.stacking[id]))throw Error('已启用的战斗机制缺少装备、技能石或天赋来源。');
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
-  raw.inventoryLimit=80;raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
+  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);

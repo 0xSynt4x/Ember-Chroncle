@@ -73,7 +73,7 @@ test('fractured identity and value survive chaos/divine/scour and cannot be annu
 test('mirrors duplicate once without sharing mutable references and copy cannot be crafted',()=>{
   const {s,item}=fixture('mirror');perform(s,'craft',{id:item.id,currency:'mirror'});assert.equal(s.inventory.length,2);const copy=s.inventory.find(i=>i.id!==item.id);assert.equal(copy.mirrored,true);assert.deepEqual(copy.prefixes,item.prefixes);assert.notEqual(copy.prefixes,item.prefixes);
   for(const c of CURRENCIES.filter(c=>c.targets.includes('gear'))){const before=structuredClone(s);assert.equal(perform(s,'craft',{id:copy.id,currency:c.id}).ok,false);assert.deepEqual(s,before);}
-  while(s.inventory.length<80)s.inventory.push(generateItem(s,1));const snap=structuredClone(s);assert.equal(perform(s,'craft',{id:item.id,currency:'mirror'}).ok,false);assert.deepEqual(s,snap);
+  while(s.inventory.length<s.inventoryLimit)s.inventory.push(generateItem(s,1));const snap=structuredClone(s);assert.equal(perform(s,'craft',{id:item.id,currency:'mirror'}).ok,false);assert.deepEqual(s,snap);
 });
 test('corruption is irreversible and only appropriate tainted stones work afterwards',()=>{
   const {s,item}=fixture('vaal');perform(s,'craft',{id:item.id,currency:'vaal'});assert.equal(item.corrupted,true);
