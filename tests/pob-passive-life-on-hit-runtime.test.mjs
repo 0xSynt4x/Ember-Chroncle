@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CLASS_START_NODES,TREE_NODES} from '../src/core/data.mjs';
-import {createGame,getStats,advanceGame,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {exportBuild,importBuild} from '../src/core/builds.mjs';
 import {random} from '../src/core/systems.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
@@ -37,12 +40,25 @@ function combatState(skillId='viper',seed=1,withPassive=true) {
   state.running = true;
   state.autoFlask = false;
   state.enemy = {
-    name:'测试目标',hp:1e9,maxHp:1e9,damage:0,interval:50,actions:0,ailments:[],
+    name:'测试目标',hp:1e9,maxHp:1e9,damage:0,interval:50,actions:0,startedAt:0,ailments:[],
     chill:0,chillTime:0,shock:0,shockTime:0,stun:0,
   };
+  if (skillId !== 'viper') {
+    const main = equippedGemGroups(state).flatMap(group => group.active).find(member => member.instance);
+    assert.ok(main,'an equipped active gem is required');
+    const removed = perform(state,'gem-unsocket',{slot:main.equipmentSlot,index:main.socketIndex});
+    assert.ok(removed.ok,removed.message);
+    const instance = createGemInstance(state,skillId,{level:1});
+    const placed = perform(state,'gem-socket',{slot:main.equipmentSlot,index:main.socketIndex,id:instance.id});
+    assert.ok(placed.ok,placed.message);
+  }
   const stats = getStats(state);
   state.playerHp = stats.maxHp - 1000;
-  state.attackTimer = stats.interval;
+  state.mana = stats.manaCap;
+  // Automatic casts are driven by the gem instance timer, not attackTimer.
+  const main = equippedGemGroups(state).flatMap(group => group.active).find(member => member.instance);
+  assert.ok(main,'an equipped active gem is required');
+  gemRuntimeFor(state,main.instance.id).actionTimer = stats.interval;
   state.enemyTimer = 0;
   state.seed = seed;
   return state;

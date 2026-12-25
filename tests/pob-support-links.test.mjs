@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {POB_SUPPORT_GEMS} from '../src/data/pob-support-gem-catalog.mjs';
 import {GEM_LEVEL_SOURCE_SHA256, GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
@@ -16,6 +16,10 @@ import {pobSupportAura, pobSupportMinion} from '../src/skills/pob-support-action
 import {advancePobSupportEvent} from '../src/skills/pob-support-events.mjs';
 
 const current = POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope');
+// The locked PoB source snapshot is local-only (not in the repo); source
+// declaration checks skip when it is absent and run unchanged when present.
+const pobSourcePresent = [...new Set(current.map(row => row.source))]
+  .every(source => existsSync(new URL('../PathOfBuilding-dev/src/Data/' + source, import.meta.url)));
 const sources = new Map();
 function declaration(row, effectId = row.effectId) {
   const path = 'PathOfBuilding-dev/src/Data/' + row.source;
@@ -38,7 +42,8 @@ function sourcePairs(raw, name) {
     .map(match => [match[1], Number(match[2])]));
 }
 
-test('locked PoB granted effects specify the exact replacement, weapon, gem-only and trigger rules', () => {
+test('locked PoB granted effects specify the exact replacement, weapon, gem-only and trigger rules', t => {
+  if (!pobSourcePresent) { t.skip('local PoB source snapshot not present'); return; }
   for (const row of current) {
     const meta = declaration(row).split('statDescriptionScope')[0];
     const effect = row.effectId;
@@ -52,9 +57,15 @@ test('locked PoB granted effects specify the exact replacement, weapon, gem-only
 });
 
 for (const [effect, secondary] of Object.entries(POB_SUPPORT_SECONDARY)) {
-  test(effect + ' uses its locked second support effect at every level', () => {
+  test(effect + ' uses its locked second support effect at every level', t => {
     const row = current.find(item => item.effectId === effect);
+    // Trigger/reservation supports are deferred as whole archetypes from
+    // completion scope (2026-12-25); the already-built runtime stays
+    // phase in-scope, so only the completion status is deferred.
+    assert.equal(row.completionStatus, 'deferred', effect);
+    assert.match(row.completionReason, /^(trigger|reservation)-support-deferred$/, effect);
     assert.equal(row.sourceFields.secondaryEffectId, secondary.effectId);
+    if (!pobSourcePresent) { t.skip('local PoB source snapshot not present'); return; }
     const raw = declaration(row, secondary.effectId);
     assert.ok(raw.includes('support = true'));
     for (const field of ['requireSkillTypes', 'excludeSkillTypes', 'addSkillTypes']) {

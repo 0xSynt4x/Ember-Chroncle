@@ -81,12 +81,18 @@ function incoming(state, seed) {
   advanceGame(state, .25);
 }
 
-test('本地 PoB 将双倍晕眩和施法中断防护定义为独立机制', async () => {
-  const [parser, offence, defence] = await Promise.all([
-    readFile(new URL('../PathOfBuilding-dev/src/Modules/ModParser.lua', import.meta.url), 'utf8'),
-    readFile(new URL('../PathOfBuilding-dev/src/Modules/CalcOffence.lua', import.meta.url), 'utf8'),
-    readFile(new URL('../PathOfBuilding-dev/src/Modules/CalcDefence.lua', import.meta.url), 'utf8'),
-  ]);
+test('本地 PoB 将双倍晕眩和施法中断防护定义为独立机制', async (t) => {
+  let parser, offence, defence;
+  try {
+    [parser, offence, defence] = await Promise.all([
+      readFile(new URL('../PathOfBuilding-dev/src/Modules/ModParser.lua', import.meta.url), 'utf8'),
+      readFile(new URL('../PathOfBuilding-dev/src/Modules/CalcOffence.lua', import.meta.url), 'utf8'),
+      readFile(new URL('../PathOfBuilding-dev/src/Modules/CalcDefence.lua', import.meta.url), 'utf8'),
+    ]);
+  } catch (error) {
+    if (error.code === 'ENOENT') { t.skip('local PoB source snapshot not present'); return; }
+    throw error;
+  }
   assert.ok(parser.includes('["to double stun duration"] = "DoubleEnemyStunDurationChance"'));
   assert.ok(parser.includes('["to ignore stuns while casting"] = "AvoidInterruptStun"'));
   assert.ok(offence.includes('maximumStunDuration = maximumStunDuration * 2'));

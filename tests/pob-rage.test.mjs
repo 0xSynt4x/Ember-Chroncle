@@ -12,6 +12,7 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {existsSync} from 'node:fs';
 
 const reload = s => deserializeGame(serializeGame(s));
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
@@ -78,7 +79,10 @@ function takeHit(s) {
   assert.equal(s.recent.hitTaken, s.elapsed);
 }
 
-test('all 23 ordinary Rage lines match the 3.29 tree including the shared 0.5 s gate', () => {
+test('all 23 ordinary Rage lines match the 3.29 tree including the shared 0.5 s gate', t => {
+  if (!existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))) {
+    t.skip('local PoB source snapshot not present'); return;
+  }
   const source = mainPassives(readTree()).filter(node => node.stats.some(line => /\bRage\b/.test(line)));
   assert.equal(source.length, 21);
   assert.equal(source.flatMap(node => node.stats).filter(line => /\bRage\b/.test(line)).length, 23);

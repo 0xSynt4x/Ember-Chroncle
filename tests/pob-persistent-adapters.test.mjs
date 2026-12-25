@@ -84,12 +84,15 @@ test('persistent effect and minion runtime mappings align', () => {
 
 test('every non-implemented entry has an explicit per-gem reason and source mechanism evidence', () => {
   const nonImplemented = POB_PERSISTENT_ADAPTERS.filter(adapter => adapter.status !== 'implemented');
-  assert.equal(nonImplemented.length, 4);
+  // Four user-deferred banner/rift gems plus Smoke Mine, discarded with the
+  // movement gems on 2026-12-25.
+  assert.equal(nonImplemented.length, 5);
   assert.equal(nonImplemented.filter(adapter => adapter.status === 'excluded').length, 4);
+  assert.equal(nonImplemented.filter(adapter => adapter.status === 'discarded').length, 1);
   assert.equal(nonImplemented.filter(adapter => adapter.status === 'missing-mechanics').length, 0);
 
   for (const adapter of nonImplemented) {
-    assert.ok(['excluded', 'missing-mechanics'].includes(adapter.status), `${adapter.id} has a final state`);
+    assert.ok(['excluded', 'discarded', 'missing-mechanics'].includes(adapter.status), `${adapter.id} has a final state`);
     assert.ok(adapter.reason.includes(adapter.name), `${adapter.id} reason names the gem`);
     assert.ok(adapter.reason.includes(adapter.effectId), `${adapter.id} reason names the effect`);
     assert.ok(adapter.reason.length > 100, `${adapter.id} reason is specific`);

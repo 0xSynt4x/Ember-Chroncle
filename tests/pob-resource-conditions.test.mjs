@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
 import {applyBase,ITEM_BASES} from '../src/items/item-bases.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
 const reload=state=>deserializeGame(serializeGame(state));
@@ -61,8 +62,15 @@ test('满血攻击速度在最终生命结算后生效，失血和生命保留�
   state.playerHp=full.fullLife-1;
   near(getStats(state).attackSpeed,control.attackSpeed);
   near(getStats(reload(state)).attackSpeed,control.attackSpeed);
-  grantMechanicGem(state,'aura','spring');
-  action(state,'aura',{id:'spring',pool:'life'});
+  // Reserve Life with a real persistent gem (the old spring aura mechanic
+  // gem no longer exists): full Life must stop counting as full.
+  const body=state.equipment.body??=generateItem(state,1,'normal','body');
+  if(!body.sockets)body.sockets=socketLayoutWithMainLink(Array(6).fill('白'));
+  const socketIndex=body.sockets.gemIds.indexOf(null);
+  assert.ok(socketIndex>=0,'an empty body socket is required for the reservation gem');
+  const haste=createGemInstance(state,'pob-haste',{level:20});
+  action(state,'gem-socket',{slot:'body',index:socketIndex,id:haste.id});
+  action(state,'gem-reservation',{instanceId:haste.id,pool:'life'});
   const reserved=getStats(state);
   state.playerHp=reserved.maxHp;
   assert.ok(reserved.maxHp<reserved.fullLife);

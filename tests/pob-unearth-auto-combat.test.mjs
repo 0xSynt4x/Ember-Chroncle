@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {advanceGame,createGame,getStats,perform} from '../src/core/engine.mjs';
@@ -36,7 +36,7 @@ function averageSourceHit(level) {
     total + (range.status === 'present' ? (range.minimum + range.maximum) / 2 : 0), 0);
 }
 
-test('Unearth source timing, skill types, damage rows, and weapon qualification match PoB', () => {
+test('Unearth source timing, skill types, damage rows, and weapon qualification match PoB', (t) => {
   const catalogGem = POB_ACTIVE_GEMS.find(gem => gem.id === gemId);
   const sourceData = GEM_LEVEL_DATA[gemId];
   const skill = SKILLS.find(entry => entry.id === gemId);
@@ -44,19 +44,21 @@ test('Unearth source timing, skill types, damage rows, and weapon qualification 
   assert.ok(sourceData, 'Unearth has imported PoB level data');
   assert.ok(skill, 'Unearth is present in the runtime skill list');
 
-  const block = sourceBlock(adapter.pob.source, adapter.pob.effectId);
-  const typesLine = block.match(/^\s*skillTypes\s*=\s*\{([^\n]*)/m)?.[1];
-  const sourceTypes = [...(typesLine || '').matchAll(/SkillType\.([A-Za-z0-9_]+)\]\s*=\s*true/g)]
-    .map(match => match[1]);
-  const castTime = Number(block.match(/^\s*castTime\s*=\s*([\d.]+)/m)?.[1]);
-
-  assert.deepEqual(adapter.pob.skillTypes, sourceTypes);
-  assert.equal(adapter.actionInterval.seconds, castTime);
+  const hasSource = existsSync(resolve(projectRoot, 'PathOfBuilding-dev/src/Data', adapter.pob.source));
+  if (hasSource) {
+    const block = sourceBlock(adapter.pob.source, adapter.pob.effectId);
+    const typesLine = block.match(/^\s*skillTypes\s*=\s*\{([^\n]*)/m)?.[1];
+    const sourceTypes = [...(typesLine || '').matchAll(/SkillType\.([A-Za-z0-9_]+)\]\s*=\s*true/g)]
+      .map(match => match[1]);
+    const castTime = Number(block.match(/^\s*castTime\s*=\s*([\d.]+)/m)?.[1]);
+    assert.deepEqual(adapter.pob.skillTypes, sourceTypes);
+    assert.equal(adapter.actionInterval.seconds, castTime);
+    assert.equal(skill.interval, castTime);
+    assert.doesNotMatch(block, /^\s*weaponTypes\s*=/m);
+    assert.doesNotMatch(block, /SkillType\.(?:RequiresShield|DualWieldOnly|RequiresStaff|RequiresBow)/);
+  }
   assert.equal(adapter.actionInterval.source, 'PoB castTime');
-  assert.equal(skill.interval, castTime);
   assert.deepEqual(adapter.allowedWeaponTypes, Object.keys(WEAPON_TYPES));
-  assert.doesNotMatch(block, /^\s*weaponTypes\s*=/m);
-  assert.doesNotMatch(block, /SkillType\.(?:RequiresShield|DualWieldOnly|RequiresStaff|RequiresBow)/);
   assert.equal(adapter.mechanics.hit.damageType, 'physical');
   assert.equal(adapter.mechanics.hit.targetHitsPerCast, 1);
   assert.equal(skill.effects.damageBase, 'pob-gem-level-rows');
@@ -77,6 +79,7 @@ test('Unearth source timing, skill types, damage rows, and weapon qualification 
     assert.equal(sourceData.addedDamageEffectiveness[level - 1],
       sourceData.sourceLevelRows[level - 1].sourceFields.damageEffectiveness);
   }
+  if (!hasSource) return t.skip('local PathOfBuilding-dev source snapshot not present');
 });
 
 test('an equipped Unearth gem performs its PoB-level physical hit in ordinary auto-combat', () => {

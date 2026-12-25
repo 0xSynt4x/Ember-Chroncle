@@ -585,12 +585,6 @@ const examples = {
     'cost.noReservation': 1,
   }],
   SupportSacrifice: [1, {'cost.sacrificeLifePct': 0.2, 'sacrificeAsChaos': 0.35, 'increased.chaos': 0.1}],
-  SupportFrigidBond: [1, {
-    'frigidBond.durationMs': 5000,
-    'frigidBond.dps': 414.73333333333335,
-    'frigidBond.enabled': 1,
-    'frigidBond.spellScaling': 1,
-  }],
   SupportLocusMine: [1, {
     'mine.additional': 2,
     'projectiles.countMore': 0.7,
@@ -639,13 +633,6 @@ const examples = {
     'increased.spell': 0.1,
     'trigger.onWardBreak': 1,
   }],
-  SupportVaalSacrifice: [1, {
-    'repeat': 2,
-    'cost.sacrificeAllButOne': 1,
-    'speed': 1.4,
-    'increased.spell': 0.1,
-    'repeats.count': 1,
-  }],
   SupportGreaterSpellEcho: [1, {
     'repeat': 3,
     'repeatMultipliers.2': 1.2,
@@ -655,7 +642,6 @@ const examples = {
     'increased.spell': 0.1,
     'repeats.count': 2,
   }],
-  SupportVaalTemptation: [1, {'vaalPhysicalDps': 1500, 'increased.all': 0.1}],
   SupportMachinations: [1, {'extraPhysChaos': 0.12, 'cost.increased': 0.2, 'increased.chaos': 0.1}],
   SupportPyre: [1, {'trigger.pyre': 0.5}],
   SupportBonespire: [1, {'trigger.bonespire': 1}],
@@ -789,7 +775,7 @@ const examples = {
 const current = POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope');
 
 test('every current support has a named numerical example and deferred supports have no runtime', () => {
-  assert.equal(current.length, 225);
+  assert.equal(current.length, 222);
   assert.deepEqual(Object.keys(examples).sort(), current.map(row => row.effectId).sort());
   for (const row of POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'deferred')) {
     assert.equal(pobSupportRuntimeEffect(row.id), null);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import test from 'node:test';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {triggerMinionGrantedEffect, woundAlly} from '../src/combat/allies.mjs';
@@ -57,7 +57,11 @@ function stat(lua, key) {
   return Number.parseFloat(value);
 }
 
-test('Hiveborn, Living Lightning and Signal Prey match their PoB secondary rows and actor actions', () => {
+const pobSourcePresent = ['Skills/sup_int.lua','Minions.lua','Skills/minion.lua']
+  .every(path => existsSync(new URL('../PathOfBuilding-dev/src/Data/' + path, import.meta.url)));
+
+test('Hiveborn, Living Lightning and Signal Prey match their PoB secondary rows and actor actions',
+  {skip: !pobSourcePresent && 'local PathOfBuilding-dev source snapshot not present'}, () => {
   const supports = readSource('Skills/sup_int.lua');
   const minions = readSource('Minions.lua');
   const actions = readSource('Skills/minion.lua');

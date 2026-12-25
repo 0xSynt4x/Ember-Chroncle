@@ -7,7 +7,7 @@ import {runeText} from '../src/ui/rune-view.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,`${actual} != ${expected}`);
 function field(mode,bonuses){
-  const s=createGame('shadow',33);
+  const s=createGame('witch',33);
   grantMechanicGem(s,'rune',mode);
   s.enemy={hp:1e6};
   const stats={...getStats(s),...bonuses};
@@ -94,6 +94,7 @@ for(const [mode,nodes] of [['mine',[9055,21602]],['trap',[7136,59556,39814]]]){
       const result=perform(live,'allocate-path',{nodeId:`pob-${id}`});
       assert.ok(result.ok,result.message);
     }
+    assert.ok(perform(live,'skill',{skillId:'fireball'}).ok);
     grantMechanicGem(live,'rune',mode);
     assert.equal(live.runes.mode,mode);
     live.running=true;

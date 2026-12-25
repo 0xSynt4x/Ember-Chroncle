@@ -7,7 +7,10 @@ import {canSupport} from '../src/skills/skill-data.mjs';
 import {CLASS_START_NODES,shortestTalentRoute} from '../src/core/talent-tree.mjs';
 import {CharacterStore,CHARACTER_KEY,CHARACTER_SCHEMA} from '../src/core/character-store.mjs';
 import {createTestGame} from './helpers.mjs';
-import {prepareSupportSockets} from './support-fixtures.mjs';
+import {linkSupports,setGemInstanceProgress} from './support-fixtures.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const pathTo=(classId,target)=>{
@@ -16,39 +19,48 @@ const pathTo=(classId,target)=>{
   throw Error('unreachable');
 };
 
+// Supports only count while socketed in the main link; set the skill first,
+// then link real instances (optionally at a trained level/quality).
+function link(s,skillId,supports,progress={}){
+  s.skillId=skillId;
+  linkSupports(s,supports);
+  for(const [id,fields] of Object.entries(progress))setGemInstanceProgress(s,id,fields);
+  return s;
+}
+
 test('damage-added supports use PoB effectiveness rather than flat percentages',()=>{
-  const s=createGame('scion',31);s.level=100;s.gems['added-cold']={level:20,xp:0};s.supports=['added-cold'];
-  equipGemAttributes(s);prepareSupportSockets(s);
+  const s=createGame('scion',31);s.level=100;
+  equipGemAttributes(s);link(s,s.skillId,['added-cold'],{'added-cold':{level:20}});
   const b=supportBonuses(s),actorLevel=70,eff=(3.885209+.360246*(actorLevel-1))*.58050000667572*(1+.035900000482798)**(actorLevel-1);
   assert.equal(b.addedCold.min,Math.round(eff*.8));assert.equal(b.addedCold.max,Math.round(eff*1.2));
   assert.equal(canSupport(SUPPORTS.find(g=>g.id==='added-cold'),SKILLS.find(g=>g.id==='fireball')),true);
-  s.gemQuality['added-cold']=20;assert.equal(supportBonuses(s).increased.cold,.1);
-  s.supports=['added-fire'];s.skillId='cleave';s.gems['added-fire']={level:20,xp:0};assert.equal(supportBonuses(s).physicalToFire,.39);
+  setGemInstanceProgress(s,'added-cold',{quality:20});assert.equal(supportBonuses(s).increased.cold,.1);
+  link(s,'cleave',['added-fire'],{'added-fire':{level:20}});assert.equal(supportBonuses(s).physicalToFire,.39);
 });
 
 test('typed more multipliers do not leak across damage types or into hits from DoT supports',()=>{
-  const s=createGame('scion',33);s.level=70;s.skillId='fireball';s.supports=['elemental-focus'];
-  equipGemAttributes(s);prepareSupportSockets(s);
-  const elemental=getStats(s);s.supports=[];const plain=getStats(s);
+  const s=createGame('scion',33);s.level=70;
+  equipGemAttributes(s);link(s,'fireball',['elemental-focus']);
+  const elemental=getStats(s);link(s,'fireball',[]);const plain=getStats(s);
   assert.ok(elemental.damageParts.fire>plain.damageParts.fire);assert.equal(elemental.damageParts.physical,plain.damageParts.physical);
-  s.supports=['controlled'];const controlled=getStats(s);assert.ok(controlled.damageParts.fire>plain.damageParts.fire);assert.ok(Math.abs(controlled.critChance-plain.critChance*.2)<1e-9);
-  s.skillId='poison';s.supports=['swift-affliction'];
-  s.equipment.weapon=generateItem(s,1,'normal','weapon','bow');prepareSupportSockets(s);
+  link(s,'fireball',['controlled']);const controlled=getStats(s);assert.ok(controlled.damageParts.fire>plain.damageParts.fire);assert.ok(Math.abs(controlled.critChance-plain.critChance*.2)<1e-9);
+  s.equipment.weapon=generateItem(s,1,'normal','weapon','bow');
+  link(s,'poison',['swift-affliction']);
   const swift=supportBonuses(s);assert.equal(swift.duration,.75);assert.ok(swift.dotMore>1);assert.equal(swift.damage,1);
   assert.equal(canSupport(SUPPORTS.find(g=>g.id==='brutality'),SKILLS.find(g=>g.id==='fireball')),true);
 });
 
 test('physical and elemental more multipliers stay in their damage channels',()=>{
-  const s=createGame('scion',34);s.level=70;s.skillId='cleave';s.gems['added-lightning']={level:20,xp:0};s.supports=['added-lightning'];
-  equipGemAttributes(s);prepareSupportSockets(s);
-  const flat=getStats(s);s.gems['melee-physical']={level:20,xp:0};s.supports=['added-lightning','melee-physical'];const melee=getStats(s);
+  const s=createGame('scion',34);s.level=70;
+  equipGemAttributes(s);link(s,'cleave',['added-lightning'],{'added-lightning':{level:20}});
+  const flat=getStats(s);link(s,'cleave',['added-lightning','melee-physical'],{'melee-physical':{level:20}});const melee=getStats(s);
   assert.ok(melee.damageParts.physical>flat.damageParts.physical);assert.equal(melee.damageParts.lightning,flat.damageParts.lightning);
-  s.supports=['added-lightning','elemental-focus'];const focus=getStats(s);assert.ok(focus.damageParts.lightning>flat.damageParts.lightning);assert.equal(focus.damageParts.physical,flat.damageParts.physical);
+  link(s,'cleave',['added-lightning','elemental-focus']);const focus=getStats(s);assert.ok(focus.damageParts.lightning>flat.damageParts.lightning);assert.equal(focus.damageParts.physical,flat.damageParts.physical);
 });
 
 test('repeat supports speed up actions and model their repeats separately',()=>{
-  const s=createGame('scion',35);s.level=70;s.skillId='fireball';s.supports=['echo'];equipGemAttributes(s);prepareSupportSockets(s);const echo=getStats(s);assert.equal(echo.supportRepeats,2);assert.ok(echo.interval<SKILLS.find(g=>g.id==='fireball').interval);
-  s.skillId='cleave';s.supports=['multistrike'];const strike=getStats(s);assert.equal(strike.supportRepeats,3);assert.ok(strike.interval<SKILLS.find(g=>g.id==='cleave').interval);assert.equal(canSupport(SUPPORTS.find(g=>g.id==='multistrike'),SKILLS.find(g=>g.id==='cyclone')),false);
+  const s=createGame('scion',35);s.level=70;equipGemAttributes(s);link(s,'fireball',['echo']);const echo=getStats(s);assert.equal(echo.supportRepeats,2);assert.ok(echo.interval<SKILLS.find(g=>g.id==='fireball').interval);
+  link(s,'cleave',['multistrike']);const strike=getStats(s);assert.equal(strike.supportRepeats,3);assert.ok(strike.interval<SKILLS.find(g=>g.id==='cleave').interval);assert.equal(canSupport(SUPPORTS.find(g=>g.id==='multistrike'),SKILLS.find(g=>g.id==='cyclone')),false);
 });
 
 test('craft preflight is shared and explains unusable augmentation before spending',()=>{
@@ -85,7 +97,10 @@ test('roster names trim, validate and update without rewriting character saves',
 
 test('combat telemetry counts actual health loss rather than overkill and stays bounded',()=>{
   const s=createGame('scion',61);s.level=100;for(const {id}of SLOTS)if(!s.equipment[id])s.equipment[id]=generateItem(s,1,'normal',id,id==='weapon'?'sword':undefined);
-  s.skillId='heavy';s.running=true;s.enemy={name:'一滴血靶子',hp:1,maxHp:1,damage:0,interval:10,isBoss:false,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0};s.attackTimer=99;
-  advanceGame(s,.25);const telemetry=s.combatTelemetry.at(-1);assert.ok(telemetry);assert.ok(telemetry.direct<=1);assert.ok(telemetry.total<=1);assert.ok(telemetry.dps<=4);
+  equipGemAttributes(s);link(s,'heavy',[]);s.running=true;s.enemy={name:'一滴血靶子',hp:1,maxHp:1,damage:0,interval:10,isBoss:false,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,startedAt:0};
+  const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
+  gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;
+  for(let i=0;i<20&&!s.combatTelemetry.length;i++)advanceGame(s,.25);
+  const telemetry=s.combatTelemetry.at(-1);assert.ok(telemetry);assert.ok(telemetry.direct<=1);assert.ok(telemetry.total<=1);assert.ok(telemetry.dps<=4);
   assert.ok(s.combatTelemetry.length<=8);
 });

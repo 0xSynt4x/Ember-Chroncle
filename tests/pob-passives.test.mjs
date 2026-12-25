@@ -8,6 +8,20 @@ import {ITEM_BASES} from '../src/items/item-bases.mjs';
 import {allyCapacity} from '../src/combat/allies.mjs';
 import {buildTree,readTree} from '../tools/import-pob-tree.mjs';
 
+// The local PathOfBuilding-dev snapshot is not in the repo; source-backed
+// import checks skip when it is absent and run unchanged when present.
+function readTreeOrSkip(t) {
+  try { return readTree(); }
+  catch (error) {
+    if (error.code === 'ENOENT') { t.skip('local PoB source snapshot not present'); return null; }
+    throw error;
+  }
+}
+function importedNodesOrSkip(t) {
+  const source = readTreeOrSkip(t);
+  return source && buildTree(source).nodes;
+}
+
 function itemFor(predicate) {
   const base = ITEM_BASES.find(predicate);
   assert.ok(base, `Missing test base: ${predicate}`);
@@ -49,8 +63,9 @@ test('元素异常避免和双倍伤害分别映射到对应运行时几率', ()
   assert.deepEqual(conditional.unsupported, ['20% chance to Avoid being Shocked while on Full Life']);
 });
 
-test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主树来源', () => {
-  const imported = buildTree(readTree()).nodes;
+test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主树来源', (t) => {
+  const imported = importedNodesOrSkip(t);
+  if (!imported) return;
   for (const [id, amount] of [[35436,.1],[2411,.1],[38922,.5]]) {
     const node = imported.find(candidate => candidate.pobId === id);
     assert.equal(node.stats.doubleStunDurationChance, amount);
@@ -67,8 +82,9 @@ test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主�
   }
 });
 
-test('PoB 玩家异常持续时间词条从树源导入，并保留持盾条件', () => {
-  const imported = buildTree(readTree()).nodes;
+test('PoB 玩家异常持续时间词条从树源导入，并保留持盾条件', (t) => {
+  const imported = importedNodesOrSkip(t);
+  if (!imported) return;
   const node = id => imported.find(candidate => candidate.pobId === id);
   assert.deepEqual(node(651).stats, {elementalAilmentDurationTakenPct:-.1,chillEffectTakenPct:-.1,shockEffectTakenPct:-.1});
   assert.equal(node(651).unsupported, undefined);
@@ -100,8 +116,9 @@ test('minion critical chance passives map to the stat used by companion damage',
   }
 });
 
-test('PoB 召唤物格挡、格挡回复与双倍伤害按真实源节点导入', () => {
-  const imported = buildTree(readTree()).nodes;
+test('PoB 召唤物格挡、格挡回复与双倍伤害按真实源节点导入', (t) => {
+  const imported = importedNodesOrSkip(t);
+  if (!imported) return;
   for (const [id, stats] of [
     [18359, {minionBlock:.12}],
     [34306, {minionSpellBlock:.12}],
@@ -566,8 +583,9 @@ test('生命与魔力偷取分别提高每秒回复速度与回复上限', () =>
   assert.deepEqual(passiveStats(mana, {equipment:{}}, {tags:['法术']}), mana.stats);
 });
 
-test('PoB 能量护盾偷取源节点分别映射法术命中比例、每秒恢复速度和总恢复上限', () => {
-  const source = readTree();
+test('PoB 能量护盾偷取源节点分别映射法术命中比例、每秒恢复速度和总恢复上限', (t) => {
+  const source = readTreeOrSkip(t);
+  if (!source) return;
   const imported = buildTree(source).nodes;
   const node = id => imported.find(candidate => candidate.pobId === id);
   for (const [id, rate] of [[51219,.003],[25789,.003],[9567,.008],[15852,.01]]) {
