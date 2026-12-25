@@ -50,11 +50,10 @@ test('杂项大点与基石深层词条已映射，仅剩无系统支撑行', ()
   assert.deepEqual(CLUSTER_KEYSTONES['Disciple of Kitava'].unsupported ?? [], []);
   assert.deepEqual(CLUSTER_KEYSTONES["Veteran's Awareness"].unsupported ?? [], []);
   assert.deepEqual(CLUSTER_KEYSTONES['Hollow Palm Technique'].unsupported ?? [], []);
-  // No pierce/fork/chain model and no fishing system: stay unsupported.
-  assert.deepEqual(CLUSTER_KEYSTONES.Kineticism.unsupported,
-    ['Projectiles cannot Pierce, Fork or Chain']);
-  assert.deepEqual(CLUSTER_KEYSTONES.Pitfighter.unsupported,
-    ['1% increased Fishing Line Strength']);
+  // Kineticism topology ban and Pitfighter fishing line (recorded,
+  // annotated as no fishing system) are both mapped now.
+  assert.deepEqual(CLUSTER_KEYSTONES.Kineticism.unsupported ?? [], []);
+  assert.deepEqual(CLUSTER_KEYSTONES.Pitfighter.unsupported ?? [], []);
 });
 
 test('esRegenPct 消费方：Mystical Ward 每秒回复能盾', () => {

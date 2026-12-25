@@ -11,6 +11,8 @@ const CHANCE_KEYS = [
   'enduranceChargeOnHit', 'enduranceChargeOnHitBleedingEnemy', 'powerChargeOnKillFrozenEnemy',
   'powerChargeOnStun', 'powerChargeOnMeleeStun', 'frenzyChargeOnAttackIgnite', 'enduranceChargeOnAttackFreeze',
   'powerChargeOnNonCritClawDagger', 'powerChargeOnShockChilled', 'enduranceChargePerSecondIfHitRecently',
+  // Cluster notables: Enduring Focus / Liquid Inspiration.
+  'enduranceChargeChancePerSecondWhileChannelling', 'powerChargeChanceOnManaFlask',
 ];
 // warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
 // it registers here so the charge system stays enabled for that source.

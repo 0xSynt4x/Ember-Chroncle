@@ -68,14 +68,14 @@ export function rollMonsterRarity(roll, {isBoss=false, quantity=0} = {}) {
 // Aggregate modifier effects for an enemy carrying monsterMods ids.
 export function monsterModEffects(enemy) {
   const out = {lifeMore:0, damagePct:0, speedPct:0, regenPct:0, leech:0, critChance:0,
-    block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0,
+    block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0, impaleChance:0,
     resist:{fire:0,cold:0,lightning:0,chaos:0}, ailments:[], stunImmune:false,
     slowImmune:false, berserk:false, projectiles:0, hexproof:false};
   for (const id of enemy?.monsterMods || []) {
     const mod = modById.get(id);
     if (!mod) continue;
     for (const key of ['lifeMore','damagePct','speedPct','regenPct','leech','critChance',
-      'block','reflect','curseAura','physicalReduction','evasionPct','projectiles'])
+      'block','reflect','curseAura','physicalReduction','evasionPct','projectiles','impaleChance'])
       if (mod[key]) out[key] += mod[key];
     if (mod.resist) for (const type in mod.resist) out.resist[type] += mod.resist[type];
     if (mod.ailment) out.ailments.push(mod.ailment);

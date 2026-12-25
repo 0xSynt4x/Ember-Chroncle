@@ -222,6 +222,12 @@ const passiveAndImplicitRatios = {
   totemResistance:'图腾元素抗性', totemPhysicalReduction:'图腾额外物理伤害减免',
   trapThrowSpeed:'陷阱投掷速度提高', trapCooldownRecovery:'陷阱投掷冷却恢复速度提高',
   mineThrowSpeed:'地雷投掷速度提高', mineDetonationSpeed:'地雷引爆速度提高',
+  enduranceChargeChancePerSecondWhileChannelling:'引导时每秒获得耐力球几率',
+  critMultiIfChannellingPct:'引导后暴击倍率', movementSpeedNoFlaskEffectPct:'无药剂效果时移动速度提高',
+  reducedNonDamagingAilmentEffectDuringLifeFlaskPct:'生命药剂生效时非伤害异常状态效果降低',
+  powerChargeChanceOnManaFlask:'使用魔力药剂时获得暴击球几率', sealGainFrequencyPct:'解放印记获得频率提高',
+  chaosResistanceAgainstDotPct:'对持续伤害的混沌抗性', impaleAvoidance:'避免被穿刺几率',
+  suppressionWhileMovingPct:'移动时（战斗中）压制法术伤害几率', fishingLineStrengthPct:'钓鱼线强度提高（无钓鱼系统）',
 };
 Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
   bleedImmune:'无法被施加流血',
@@ -253,6 +259,13 @@ Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
   attackLightningMin:'攻击附加闪电伤害下限', attackLightningMax:'攻击附加闪电伤害上限',
   coldMin:'攻击与法术附加冰霜伤害下限', coldMax:'攻击与法术附加冰霜伤害上限',
   lightningMin:'攻击与法术附加闪电伤害下限', lightningMax:'攻击与法术附加闪电伤害上限',
+  critMultiChannellingSeconds:'暴击倍率所需引导时间（秒）',
+  removeCurseAfterChannellingSeconds:'引导移除诅咒所需时间（秒）',
+  arcaneSurgeAfterChannellingSeconds:'引导获得奥术涌动所需时间（秒）',
+  alchemistGeniusOnFlaskUse:'使用药剂时获得炼金天才', removeBleedingOnLifeFlask:'使用生命药剂时移除流血',
+  maxIntensityBonus:'最大强度层数', unaffectedByBurningGround:'不受燃烧地面影响',
+  unaffectedByChilledGround:'不受冰缓地面影响', unaffectedByShockedGround:'不受感电地面影响',
+  projectilesCannotPierceForkChain:'投射物不能穿透、分叉或连锁',
 });
 RATIO_STATS.push(...Object.keys(passiveAndImplicitRatios));
 RATIO_STATS.push('globalAttributeRequirementsPct');

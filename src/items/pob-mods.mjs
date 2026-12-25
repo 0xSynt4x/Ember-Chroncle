@@ -577,7 +577,8 @@ export function applyPobModConditions(s, result, skill) {
   }
   for (const [key,target] of flaskBonuses) {
     if (!result[key]) continue;
-    result.anyFlaskActive ??= s.flaskHealing > 0 || s.manaFlask?.remaining > 0;
+    result.anyFlaskActive ??= s.flaskHealing > 0 || s.manaFlask?.remaining > 0
+      || (s.flasks || []).some(slot => slot.flask && slot.flask.kind !== 'tincture' && slot.activeUntil > s.elapsed);
     if (result.anyFlaskActive) add(target,result[key]);
   }
   if (result.damageWhileLeeching) {

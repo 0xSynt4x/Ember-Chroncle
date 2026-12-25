@@ -59,10 +59,18 @@ export function projectileRules(source, context) {
   if (effectId === 'GalvanicArrowAltX') projectiles = 0;
   if (effectId === 'VaalVenomGyre') projectiles = Math.min(count(context.releaseCaught), stats.snapping_adder_maximum_projectiles_released);
   const bounces = count(stats.spectral_spiral_weapon_base_number_of_bounces);
-  const groundChain = flags.includes('molten_strike_projectiles_chain_when_impacting_ground')
+  let groundChain = flags.includes('molten_strike_projectiles_chain_when_impacting_ground')
     || Boolean(stats.display_projectiles_chain_when_impacting_ground);
-  const pierces = flags.includes('always_pierce') || flags.includes('base_arrows_always_pierce')
+  let pierces = flags.includes('always_pierce') || flags.includes('base_arrows_always_pierce')
     ? 'all' : count(stats.projectile_base_number_of_targets_to_pierce ?? stats.arrow_base_number_of_targets_to_pierce);
+  // Kineticism: projectiles cannot pierce, fork (split) or chain.
+  // Bounces/returns are not pierce/fork/chain and stay.
+  if (context.noPierceForkChain) {
+    chains = 0;
+    splits = 0;
+    pierces = 0;
+    groundChain = false;
+  }
   return {
     projectile, projectiles:count(projectiles), chains, splits, bounces, pierces, groundChain, fifth, ammo,
     shards:shield ? 1 + extra : shards ? shards + extra : 0,

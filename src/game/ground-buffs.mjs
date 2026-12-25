@@ -1,3 +1,5 @@
+import {loseResources} from '../combat/survival.mjs';
+
 // Ground buffs, single-target equivalent (no positioning in this game).
 // Original values (PoE): Consecrated Ground lasts 4s by default, players on
 // it regenerate 6% of maximum Life per second and have 50% reduced effect
@@ -55,4 +57,68 @@ export function applyGroundStats(s, result) {
     result.onProfaneGround = 1;
   }
   return result;
+}
+
+// --- Hostile ground under the player ---
+// Sources supply their own magnitude (burning/desecrated damage per
+// second); this channel only owns duration, ticking and immunity.
+// Unaffected-by-ground passives (Fire Attunement / Hibernator /
+// Capacitor) and the unique groundImmune stat zero the effect here, so
+// every present and future player ground-damage source respects them.
+export const HOSTILE_GROUND_KINDS = ['burning', 'chilled', 'shocked', 'desecrated'];
+const groundImmunityStat = {
+  burning: 'unaffectedByBurningGround',
+  chilled: 'unaffectedByChilledGround',
+  shocked: 'unaffectedByShockedGround',
+  desecrated: 'unaffectedByDesecratedGround',
+};
+export function groundImmuneTo(stats, kind) {
+  return Boolean(stats?.groundImmune || stats?.[groundImmunityStat[kind]]);
+}
+export function applyHostileGround(s, kind, duration, rate = 0) {
+  if (!HOSTILE_GROUND_KINDS.includes(kind)) throw Error('敌对地面类型无效：' + kind);
+  const ground = groundState(s);
+  ground[kind + 'GroundUntil'] = Math.max(ground[kind + 'GroundUntil'] || 0, s.elapsed + duration);
+  if (rate > 0) ground[kind + 'GroundRate'] = Math.max(ground[kind + 'GroundRate'] || 0, rate);
+  return kind;
+}
+export function hostileGroundActive(s, kind) {
+  return (s.groundBuffs?.[kind + 'GroundUntil'] || 0) > s.elapsed;
+}
+// Chaos resistance against damage over time (Exposure Therapy) stacks
+// with ordinary chaos resistance for DoT only, capped like other resists.
+export function chaosDotResistance(stats) {
+  if (stats.chaosImmune) return 1;
+  return Math.min(.9, Math.max(0, (stats.chaosResistance || 0)
+    + (stats.chaosResistanceAgainstDotPct || 0)));
+}
+export function tickHostileGround(s, stats, dt) {
+  if (!(dt > 0) || s.playerHp <= 0 || s.recovery > 0) return 0;
+  const ground = s.groundBuffs;
+  if (!ground) return 0;
+  let dealt = 0;
+  const dotFactor = Math.max(0, 1 + (stats.damageTakenFromDotPct || 0))
+    * (stats.clusterDamageTakenMoreFactor || 1)
+    * Math.max(0, 1 - (stats.lessDamageTaken || 0));
+  for (const [kind, resistance] of [['burning', stats.fireResistance || 0],
+      ['desecrated', chaosDotResistance(stats)]]) {
+    if (!hostileGroundActive(s, kind) || groundImmuneTo(stats, kind)) continue;
+    const rate = ground[kind + 'GroundRate'] || 0;
+    if (!(rate > 0)) continue;
+    const mitigated = rate * dt * Math.max(0, 1 - resistance) * dotFactor;
+    if (mitigated > 0) {
+      loseResources(s, stats, mitigated);
+      Object.assign(s.lastWound, {kind: kind + 'Ground', raw: rate * dt, mitigated});
+      dealt += mitigated;
+    }
+  }
+  // Chilled/shocked ground keeps the corresponding player ailment up
+  // while it lasts; magnitude follows the player-ailment channels.
+  if (s.playerAilments) {
+    if (hostileGroundActive(s, 'chilled') && !groundImmuneTo(stats, 'chilled'))
+      s.playerAilments.chill = Math.max(s.playerAilments.chill, dt);
+    if (hostileGroundActive(s, 'shocked') && !groundImmuneTo(stats, 'shocked'))
+      s.playerAilments.shock = Math.max(s.playerAilments.shock, dt);
+  }
+  return dealt;
 }

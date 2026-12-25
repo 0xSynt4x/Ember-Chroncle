@@ -78,13 +78,20 @@ export function flaskEffectScale(flask,stats={}){
   const pct=flask.affixes.filter(a=>a.stat==='effectPct').reduce((n,a)=>n+a.value,0);
   return (1+pct)*(1+(stats.flaskEffectPct||0))*(1+flask.quality/100);
 }
+// Any flask effect currently on the player: life flask recovery, mana
+// flask recovery, or an active utility/hybrid flask slot. Tinctures are
+// not flasks for this purpose.
+export function anyFlaskEffectActive(s){
+  return s.flaskHealing>0||s.manaFlask?.remaining>0||
+    (s.flasks||[]).some(slot=>slot?.flask&&slot.flask.kind!=='tincture'&&slot.activeUntil>s.elapsed);
+}
 // Stat bonuses from currently active utility flasks.
-export function activeFlaskStats(s){
+export function activeFlaskStats(s,stats={}){
   const out={};
   for(const slot of s.flasks||[]){
     if(!slot?.flask||slot.flask.kind==='tincture'||slot.activeUntil<=s.elapsed)continue;
     const base=flaskBase(slot.flask.baseId);
-    const scale=flaskEffectScale(slot.flask);
+    const scale=flaskEffectScale(slot.flask,stats);
     for(const [k,v] of Object.entries(base.stats||{}))out[k]=(out[k]||0)+v*scale;
     for(const a of slot.flask.affixes){
       if(['chargesMaxPct','chargeGainPct','durationPct','recoveryPct','effectPct','chargesUsePct','chargeOnHit'].includes(a.stat))continue;

@@ -425,6 +425,37 @@ const RULES = [
   [/^You count as Dual Wielding while you are Unencumbered$/, () => S({hollowPalm: 1}, '无负重时视为双持')],
   [/^(\d+)% more Attack Speed with Melee Skills while you are Unencumbered$/, m => S({hollowPalmMeleeSpeedMore: pct(m[1])}, `无负重时近战攻击速度总增 ${m[1]}%`)],
   [/^Adds (\d+) to (\d+) Attack Physical Damage to Melee Skills per 10 Dexterity while you are Unencumbered$/, m => S({hollowPalmPhysMinPer10Dex: Number(m[1]), hollowPalmPhysMaxPer10Dex: Number(m[2])}, `无负重时每 10 点敏捷使近战攻击附加 ${m[1]} 至 ${m[2]} 物理伤害`)],
+  // --- Cluster notables: channelling duration gates (engine tracks
+  // continuous channelling seconds in core/engine.mjs tickChannelling) ---
+  [/^(\d+)% chance to gain an Endurance Charge each second while Channelling$/, m => S({enduranceChargeChancePerSecondWhileChannelling: pct(m[1])}, `引导时每秒有 ${m[1]}% 几率获得一颗耐力球`)],
+  [/^\+(\d+)% to Critical Strike Multiplier if you've been Channelling for at least (\d+) seconds?$/, m => S({critMultiIfChannellingPct: pct(m[1]), critMultiChannellingSeconds: Number(m[2])}, `引导至少 ${m[2]} 秒后暴击倍率 +${m[1]}%`)],
+  [/^Remove a Curse after Channelling for (\d+) seconds?$/, m => S({removeCurseAfterChannellingSeconds: Number(m[1])}, `引导 ${m[1]} 秒后移除一个诅咒`)],
+  [/^Gain Arcane Surge after Channelling for (\d+) seconds?$/, m => S({arcaneSurgeAfterChannellingSeconds: Number(m[1])}, `引导 ${m[1]} 秒后获得奥术涌动`)],
+  // --- Cluster notables: flasks (on-use hooks in core/engine.mjs
+  // onFlaskUse; Alchemist's Genius is the fixed game buff: 20% increased
+  // flask charges gained and 10% increased flask effect for 4 seconds) ---
+  [/^Gain Alchemist's Genius when you use a Flask$/, () => S({alchemistGeniusOnFlaskUse: 1}, '使用药剂时获得炼金天才（药剂充能获取 +20%、药剂效果 +10%，持续 4 秒）')],
+  [/^(\d+)% increased Movement Speed while under no Flask Effects$/, m => S({movementSpeedNoFlaskEffectPct: pct(m[1])}, `不受药剂效果影响时移动速度 +${m[1]}%`)],
+  [/^Remove Bleeding when you use a Life Flask$/, () => S({removeBleedingOnLifeFlask: 1}, '使用生命药剂时移除流血')],
+  [/^(\d+)% reduced Effect of Non-Damaging Ailments on you during Effect of any Life Flask$/, m => S({reducedNonDamagingAilmentEffectDuringLifeFlaskPct: pct(m[1])}, `生命药剂生效期间自身受到的非伤害型异常效果 -${m[1]}%`)],
+  [/^(\d+)% chance to gain a Power Charge when you use a Mana Flask$/, m => S({powerChargeChanceOnManaFlask: pct(m[1])}, `使用魔力药剂时 ${m[1]}% 几率获得一颗暴击球`)],
+  // --- Cluster notables: taunted enemies / intensity / seals ---
+  [/^(\d+)% increased Critical Strike Chance against Taunted Enemies$/, m => C({combat: 'enemyTaunted'}, {critChancePct: pct(m[1])}, `对被嘲讽敌人的暴击率 +${m[1]}%`)],
+  [/^\+(\d+)% to Critical Strike Multiplier against Taunted Enemies$/, m => C({combat: 'enemyTaunted'}, {critMulti: pct(m[1])}, `对被嘲讽敌人的暴击倍率 +${m[1]}%`)],
+  [/^Spells which can gain Intensity have \+(\d+) to maximum Intensity$/, m => S({maxIntensityBonus: Number(m[1])}, `可获得强度的法术强度上限 +${m[1]}`)],
+  [/^Skills Supported by Unleash have (\d+)% increased Seal gain frequency$/, m => S({sealGainFrequencyPct: pct(m[1])}, `释放辅助的技能印记获取频率 +${m[1]}%`)],
+  // --- Cluster notables: defence vs DoT / impale / moving / ground ---
+  [/^\+(\d+)% Chaos Resistance against Damage Over Time$/, m => S({chaosResistanceAgainstDotPct: pct(m[1])}, `对持续伤害的混沌抗性 +${m[1]}%`)],
+  [/^(\d+)% chance to Avoid being Impaled$/, m => S({impaleAvoidance: pct(m[1])}, `${m[1]}% 几率避免被穿刺`)],
+  // No movement model in this idle game: user decision 2026-12-26 is to
+  // judge "while moving" as "in combat" and annotate it as such.
+  [/^\+(\d+)% chance to Suppress Spell Damage while moving$/, m => S({suppressionWhileMovingPct: pct(m[1])}, `移动时法术伤害压制几率 +${m[1]}%（无移动概念，战斗中生效）`)],
+  [/^Unaffected by (Burning|Chilled|Shocked) Ground$/, m => S({[`unaffectedBy${m[1]}Ground`]: 1}, `不受${{Burning: '燃烧', Chilled: '冰缓', Shocked: '感电'}[m[1]]}地面影响`)],
+  // --- Cluster keystones: projectile topology / fishing ---
+  [/^Projectiles cannot Pierce, Fork or Chain$/, () => S({projectilesCannotPierceForkChain: 1}, '投射物无法穿透、分叉或连锁')],
+  // No fishing system exists; the stat is recorded and shown, annotated,
+  // and grants nothing until such a system exists (user decision).
+  [/^(\d+)% increased Fishing Line Strength$/, m => S({fishingLineStrengthPct: pct(m[1])}, `钓鱼线强度 +${m[1]}%（无钓鱼系统，暂无实际效果）`)],
 
 ];
 

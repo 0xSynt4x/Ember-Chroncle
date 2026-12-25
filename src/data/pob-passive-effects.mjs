@@ -1,4 +1,5 @@
 import {baseDefinition} from '../items/item-bases.mjs';
+import {anyFlaskEffectActive} from '../items/flasks.mjs';
 
 function matchesWeapon(modifier, item, base) {
   if (!item) return false;
@@ -45,7 +46,8 @@ export function passiveCombatCondition(condition, state, stats) {
     case 'playerLowLife': return stats?.fullLife > 0 && !stats.chaosImmune && state.playerHp > 0 && state.playerHp <= stats.fullLife * .5;
     case 'playerFullEnergyShield': return stats?.barrierMax > 0 && state.barrier >= stats.barrierMax;
     case 'hasNearbyAlly': return state.allies?.units?.some(unit => unit.hp > 0) === true;
-    case 'anyFlaskEffect': return state.flaskHealing > 0 || state.manaFlask?.remaining > 0;
+    case 'anyFlaskEffect': return anyFlaskEffectActive(state);
+    case 'enemyTaunted': return enemy?.hp > 0 && enemy.tauntUntil > state.elapsed;
     case 'fortified': return state.fortifyTimer > 0;
     case 'enemyCursed': return enemy?.hp > 0 && (enemy.curseUntil > state.elapsed ||
       enemy.lastingHex === true ||

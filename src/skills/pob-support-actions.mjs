@@ -60,9 +60,12 @@ export function pobSupportDeployment(bonuses, kind, source = {}) {
 export function pobSupportActionPlan(bonuses, source = {}) {
   const projectile = bonuses.projectiles ?? {};
   const shots = Math.max(1, Math.floor(((source.projectiles ?? 1) + (bonuses.additionalProjectiles ?? 0)) * (projectile.countMore ?? 1)));
-  const chains = Math.floor(((source.chains ?? 0) + (projectile.chains ?? 0)) * (projectile.chainMore ?? 1));
-  const pierces = count(source.pierces) + count(projectile.pierce);
-  const forks = (projectile.fork ? 1 : 0) + count(projectile.additionalForks);
+  // Kineticism: projectiles cannot pierce, fork or chain.
+  const noTopology = Boolean(source.noPierceForkChain);
+  const chains = noTopology ? 0
+    : Math.floor(((source.chains ?? 0) + (projectile.chains ?? 0)) * (projectile.chainMore ?? 1));
+  const pierces = noTopology ? 0 : count(source.pierces) + count(projectile.pierce);
+  const forks = noTopology ? 0 : (projectile.fork ? 1 : 0) + count(projectile.additionalForks);
   const repeats = bonuses.repeatMultipliers ?? [1];
   const seals = Math.min(count(source.seals), count(bonuses.seals?.limit));
   const cascades = count(bonuses.cascade?.perSide) * (bonuses.cascade?.sideways ? 4 : 2);

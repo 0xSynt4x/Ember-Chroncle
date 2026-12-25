@@ -27,7 +27,7 @@ import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {TACTICS as COUNTERS,strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
 import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
-import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks,applyPlayerWither} from '../skills/marks.mjs';
+import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
 import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
 import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed} from '../skills/curse-gems.mjs';
@@ -53,12 +53,12 @@ import {applyStacks,toggleStack,restoreStacks} from '../combat/stacking.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
-import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
+import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
 import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
-import {createGround,applyGroundStats,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
+import {createGround,applyGroundStats,tickHostileGround,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra} from '../game/ascendancy-systems.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>s.level>=80?8:s.level>=60?6:s.level>=40?4:s.level>=20?2:0;
@@ -160,6 +160,14 @@ function clusterMiscSignature(s){
     s.charges?.enabled?s.charges.stacks.power.length:0,
     s.unholyMightUntil>s.elapsed?1:0,
     s.arcaneSurgeUntil>s.elapsed?1:0,
+    e?.hp>0&&e.tauntUntil>s.elapsed?1:0,
+    anyFlaskEffectActive(s)?1:0,
+    s.flaskHealing>0?1:0,
+    s.alchemistGeniusUntil>s.elapsed?1:0,
+    (s.channelSeconds||0)>=1?1:0,
+    (s.channelSeconds||0)>=2?1:0,
+    s.intensityStacks||0,
+    e?.hp>0?1:0,
     s.smokeCloudUntil>s.elapsed?1:0,
     Math.floor(elusiveEffect(s)*20),
     s.graspingVines||0,
@@ -179,7 +187,7 @@ function needsRefresh(s,stats){
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
   if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
   if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== (s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0 || stats.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4))) return true;
-  if(stats.anyFlaskActive!==undefined&&stats.anyFlaskActive!==(s.flaskHealing>0||s.manaFlask.remaining>0))return true;
+  if(stats.anyFlaskActive!==undefined&&stats.anyFlaskActive!==anyFlaskEffectActive(s))return true;
   const life=stats.uniqueLifeChecks;
   if(life&&(life.low!==(!stats.chaosImmune&&s.playerHp<=stats.fullLife*.5)||life.full!==(s.playerHp>=stats.maxHp)))return true;
   if(stats.rage!==s.rage.value)return true;
@@ -1074,7 +1082,35 @@ function calculateStats(s,inactiveEquipment={},context){
   if(history)result.maxHp+=dormantLife(s,history);
   mergeStats(result,masteryStats(s));
   if(s.jewels)mergeStats(result,jewelStats(s,skill,result));
-  mergeStats(result,activeFlaskStats(s));
+  // Alchemist's Genius (Spiked Concoction): fixed game buff, 20%
+  // increased flask charges gained and 10% increased flask effect.
+  if(s.alchemistGeniusUntil>s.elapsed){
+    result.alchemistGeniusActive=1;
+    result.flaskChargeGainPct=(result.flaskChargeGainPct||0)+.2;
+    result.flaskEffectPct=(result.flaskEffectPct||0)+.1;
+  }
+  mergeStats(result,activeFlaskStats(s,result));
+  // Fasting: movement speed while under no flask effects.
+  result.anyFlaskEffectActive=anyFlaskEffectActive(s)?1:0;
+  if(result.movementSpeedNoFlaskEffectPct&&!result.anyFlaskEffectActive)
+    result.movementSpeed+=result.movementSpeedNoFlaskEffectPct;
+  // Numbing Elixir: reduced non-damaging ailment effect during a life
+  // flask (chill/shock magnitude, freeze duration).
+  if(result.reducedNonDamagingAilmentEffectDuringLifeFlaskPct&&s.flaskHealing>0){
+    const less=result.reducedNonDamagingAilmentEffectDuringLifeFlaskPct;
+    result.chillEffectTakenPct=(result.chillEffectTakenPct||0)-less;
+    result.shockEffectTakenPct=(result.shockEffectTakenPct||0)-less;
+    result.freezeDurationTakenPct=(result.freezeDurationTakenPct||0)-less;
+  }
+  // Darting Movements: no movement model; "while moving" is judged as
+  // in combat (user decision, annotated in the passive text).
+  if(result.suppressionWhileMovingPct&&s.enemy?.hp>0)
+    result.suppression+=result.suppressionWhileMovingPct;
+  // Precise Focus: crit multiplier after channelling long enough.
+  if(result.critMultiIfChannellingPct&&skill.tags.includes('引导')
+    &&s.channelSkillId===skill.id
+    &&(s.channelSeconds||0)>=(result.critMultiChannellingSeconds||1))
+    result.critMulti+=result.critMultiIfChannellingPct;
   mergeStats(result,activeTinctureStats(s,skill));
   applyGroundStats(s,result);
   result.linkBuffs=linkBuffs(s,result);
@@ -1329,7 +1365,11 @@ function calculateStats(s,inactiveEquipment={},context){
     if(s.unholyMightUntil>s.elapsed){result.physToChaos=(result.physToChaos||0)+1;result.unholyMightActive=1;}
     // Arcane Surge base buff: 10% more spell damage, 10% increased cast
     // speed, 30% increased mana regeneration, scaled by effect.
-    if(s.arcaneSurgeUntil>s.elapsed){
+    // Arcane Adept grants it while channelling past its threshold.
+    if(s.arcaneSurgeUntil>s.elapsed
+      ||(result.arcaneSurgeAfterChannellingSeconds&&skill.tags.includes('引导')
+        &&s.channelSkillId===skill.id
+        &&(s.channelSeconds||0)>=result.arcaneSurgeAfterChannellingSeconds)){
       const surge=1+(result.arcaneSurgeEffectPct||0);
       result.arcaneSurgeActive=1;
       result.castSpeed+=.1*surge;
@@ -1599,7 +1639,15 @@ function calculateStats(s,inactiveEquipment={},context){
   result.baseCritChance = result.critChance;
   result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,.6);result.critMulti=clamp(result.critMulti,1.5,4);
   if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
-  result.additionalProjectiles=(result.additionalProjectiles||0)+(result.extraChain||0);
+  // Kineticism removes chain entirely, including the single-target
+  // extraChain-as-extra-projectile fold.
+  result.additionalProjectiles=(result.additionalProjectiles||0)
+    +(result.projectilesCannotPierceForkChain?0:(result.extraChain||0));
+  if(result.projectilesCannotPierceForkChain){
+    result.additionalChains=0;
+    result.additionalPierce=0;
+    result.forkAdditionalProjectileChance=0;
+  }
   result.noCrit=result.noCrit||result.preciseTechnique||result.resoluteTechnique?1:0;
   if(result.noCrit)result.critChance=0;
   if(result.unwaveringStance||result.ironReflexes)result.evasion=0;
@@ -2177,6 +2225,19 @@ export function lifeFlaskRecovery(s,stats=getStats(s)){
   const speed=Math.max(.1,(1+stats.flaskLifeRecoveryRatePct)*(1+stats.flaskRecoveryRatePct));
   return {duration:3*durationMod/speed,fraction:fraction*durationMod*stats.lifeRecoveryMod,rate:stats.maxHp*fraction*speed/3};
 }
+// Cluster flask on-use hooks, shared by life/mana/utility flask use:
+// Spiked Concoction (Alchemist's Genius), Mender's Wellspring (remove
+// bleeding on life flask), Liquid Inspiration (power charge on mana
+// flask).
+function onFlaskUse(s,stats,kind){
+  if(stats.alchemistGeniusOnFlaskUse)
+    s.alchemistGeniusUntil=Math.max(s.alchemistGeniusUntil||0,s.elapsed+4);
+  if((kind==='life'||kind==='hybrid')&&stats.removeBleedingOnLifeFlask&&s.playerAilments)
+    s.playerAilments.bleeds=[];
+  if((kind==='mana'||kind==='hybrid')&&stats.powerChargeChanceOnManaFlask&&s.charges?.enabled
+    &&random(s)<Math.min(1,stats.powerChargeChanceOnManaFlask))
+    grantSkillCharge(s.charges,'power');
+}
 function drinkFlask(s,stats){
   const cost=flaskCost(s,stats);
   // Vaal Pact: life cannot be recovered other than from leech.
@@ -2187,6 +2248,7 @@ function drinkFlask(s,stats){
   const healing=lifeFlaskRecovery(s,stats);
   s.flaskHealing=healing.duration;
   s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0));
+  onFlaskUse(s,stats,'life');
   return true;
 }
 function addAilment(enemy,kind,rate,remaining,metadata={}){
@@ -2385,6 +2447,17 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   if(kineticismBleed)e.distance=Math.min(40,(e.distance??30)+5);
   return inflictedBleed;
 }
+// Intensity: spells that gain Intensity (Intensify/Pinpoint support or
+// Crackling Lance) gain a stack per cast, base cap 3 plus the Intensity
+// cluster notable's bonus. The player never moves in combat, so stacks
+// persist while the same skill keeps casting.
+function noteCastIntensity(s,stats,support,skill){
+  const gains=skill.id==='pob-crackling-lance'
+    ||(support.sourceEffects||[]).some(effect=>['SupportIntensify','SupportPinpoint'].includes(effect.effectId));
+  if(!gains)return; // other casts do not drop Intensity; only moving does
+  if(s.intensitySkillId!==skill.id){s.intensitySkillId=skill.id;s.intensityStacks=0;}
+  s.intensityStacks=Math.min(3+(stats.maxIntensityBonus||0),(s.intensityStacks||0)+1);
+}
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
   // Shield-origin skills are disabled without a shield (no mana spent),
@@ -2507,6 +2580,21 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   delete s.recent.uninterruptedCast;
   if (!deploymentPulse && !paySkillCost(s,stats,pool)) return false;
   if (!deploymentPulse) noteBowManaSpent(s, skill, stats, pool);
+  // Unleash seals: gain one every interval (Seal Mender shortens it via
+  // supportBonuses), up to the seal limit; casting spends all seals to
+  // repeat the spell at the seal damage multiplier.
+  if (!deploymentPulse && support.seals) {
+    const interval=support.seals.intervalMs/1000;
+    const last=s.unleashSealAt??s.elapsed;
+    let acc=(s.unleashSealAcc||0)+Math.max(0,s.elapsed-last);
+    let seals=Math.min(support.seals.limit,(s.unleashSeals||0)+Math.floor(acc/interval));
+    acc=seals>=support.seals.limit?0:acc%interval;
+    s.unleashSealAt=s.elapsed;s.unleashSealAcc=acc;s.unleashSeals=0;
+    if(seals>0){
+      support={...support,repeat:(support.repeat||1)+seals,
+        repeatMultipliers:[...(support.repeatMultipliers||[1]),...Array(seals).fill(support.seals.damageMore)]};
+    }
+  }
   const exert=exertWarcry(s,stats,skill,support,()=>random(s));
   if (!deploymentPulse?.mine) {
     s.actionCount++;
@@ -2533,6 +2621,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
     if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
     if (!deploymentPulse) flushManaforged(s, recordDamage);
+    if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
     return true;
   }
   const skillRepeats = mine ? mineHitCount(mine, stats.additionalProjectiles, deploymentPulse.priorMines)
@@ -2580,6 +2669,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
   if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
   if (!deploymentPulse) flushManaforged(s, recordDamage);
+  if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
   return true;
 }
 
@@ -3636,6 +3726,7 @@ export function advanceGame(s,seconds){
       if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
         if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=flaskChargesUse(slot.flask);
         slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
+        onFlaskUse(s,stats,base.kind);
         if(base.kind==='hybrid'){if(!stats.vaalPact)s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
         stats=getStats(s);
       }
@@ -3661,6 +3752,8 @@ export function advanceGame(s,seconds){
     const hpBeforeAilments=s.playerHp;
     tickDelayedLifeLoss(s);
     if (s.playerHp > 0) tickPlayerAilments(s,stats,dt);
+    if (s.playerHp > 0) tickHostileGround(s,stats,dt);
+    agePlayerImpales(s,dt);
     if(!s.playerHp){
       const wound=s.lastWound;
       meter.death={enemy:s.enemy?.name||'未知敌人',area:currentArea(s).name,at:s.elapsed,heavy:false,raw:wound.raw,mitigated:wound.mitigated,hp:hpBeforeAilments,absorbed:wound.absorbed,diverted:wound.diverted};
@@ -3714,6 +3807,37 @@ export function advanceGame(s,seconds){
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
     const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
+    // Continuous channelling time for the channelling cluster notables
+    // (Enduring/Precise Focus, Hex Breaker, Arcane Adept): the primary
+    // skill is a channelling skill and the player is free to channel it
+    // at a live enemy. Switching skill or stopping resets the clock.
+    {
+      const channelSkill=skillFor(s);
+      if(!busy&&e.hp>0&&channelSkill.tags.includes('引导')){
+        if(s.channelSkillId!==channelSkill.id){
+          s.channelSkillId=channelSkill.id;s.channelSeconds=0;s.channelSecondAcc=0;
+        }
+        const before=s.channelSeconds||0;
+        s.channelSeconds=before+dt;
+        s.channelSecondAcc=(s.channelSecondAcc||0)+dt;
+        while(s.channelSecondAcc>=1){
+          s.channelSecondAcc-=1;
+          if(stats.enduranceChargeChancePerSecondWhileChannelling&&s.charges.enabled
+            &&random(s)<Math.min(1,stats.enduranceChargeChancePerSecondWhileChannelling))
+            grantSkillCharge(s.charges,'endurance');
+        }
+        // Hex Breaker: remove a curse every threshold seconds of
+        // continuous channelling. The player's curse source in this
+        // game is the hexer curse aura, so the removal suppresses that
+        // enemy's aura for the rest of the encounter.
+        const hexSeconds=stats.removeCurseAfterChannellingSeconds;
+        if(hexSeconds&&Math.floor(s.channelSeconds/hexSeconds)>Math.floor(before/hexSeconds))
+          s.curseRemovedEnemyStartedAt=e.startedAt;
+      }else{
+        s.channelSkillId=null;s.channelSeconds=0;s.channelSecondAcc=0;
+      }
+      if(needsRefresh(s,stats))stats=getStats(s);
+    }
     const gemContexts=activeGemContexts(s);
     if(advanceDeployedActions(s,gemContexts,dt,recordDamage)&&s.enemy?.hp<=0){
       killEnemy(s,getStats(s),{playerKill:true});
@@ -3867,7 +3991,7 @@ export function advanceGame(s,seconds){
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(!pool){
-          drinkManaFlask(s,actionStats);
+          if(drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
           if(e[dummyMeter])e[dummyMeter].starved+=dt;
           continue;
         }
@@ -4002,6 +4126,15 @@ export function advanceGame(s,seconds){
         const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed);
         // Acrobatics spell dodge avoids the spell portion entirely.
         if(stats.spellDodge&&random(s)<stats.spellDodge)parts.spell=0;
+        // Impale on the player: stored layers add to this physical hit,
+        // then the enemy may impale again (Readiness avoidance rolls in
+        // inflictPlayerImpale).
+        if(!physicalBlock){
+          parts.attack+=consumePlayerImpales(s);
+          const impaleChance=monsterModEffects(e).impaleChance;
+          if(impaleChance>0)
+            inflictPlayerImpale(s,stats,hitRaw*.65,impaleChance,()=>random(s));
+        }
         // Divine Shield tracks physical damage prevented from hits.
         if(stats.divineShield){
           const prevented=Math.max(0,hitRaw*.65-parts.attack);
@@ -4024,7 +4157,7 @@ export function advanceGame(s,seconds){
         if(s.wardUntil>=s.elapsed)damage*=.2;
         damage*=Math.max(0,1-stats.lessDamageTaken)*(1+(stats.damageTakenPct||0))
           *(stats.clusterDamageTakenMoreFactor||1)
-          *(1+monsterModEffects(e).curseAura*Math.max(0,1-Math.min(1,
+          *(1+(s.curseRemovedEnemyStartedAt===e.startedAt?0:monsterModEffects(e).curseAura)*Math.max(0,1-Math.min(1,
             (stats.reducedCurseEffectOnPlayerPct||0)
             +(s.manaFlask?.remaining>0?stats.reducedCurseEffectOnPlayerDuringManaFlaskPct||0:0))));
         if(stats.sentinelShare&&s.ascSys?.sentinelHp>0){const share=Math.min(s.ascSys.sentinelHp,damage*stats.sentinelShare);s.ascSys.sentinelHp-=share;damage-=share;}
@@ -4715,10 +4848,33 @@ export function deserializeGame(text){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
   if(!raw.recent||typeof raw.recent!=='object'||Array.isArray(raw.recent)||
     Object.entries(raw.recent).some(([key,time])=>!recentKeys.has(key)||!finite(time,0,raw.elapsed)))throw Error('近期战斗事件无效。');
-  for(const key of ['elusiveUntil','elusiveAt','unholyMightUntil','smokeCloudUntil','arcaneSurgeUntil','intimidateNextUntil']){
+  for(const key of ['elusiveUntil','elusiveAt','unholyMightUntil','smokeCloudUntil','arcaneSurgeUntil','intimidateNextUntil','alchemistGeniusUntil']){
     if(raw[key]===undefined)raw[key]=0;
     if(!finite(raw[key],0,raw.elapsed+120))throw Error('增益计时无效。');
   }
+  if(raw.channelSkillId===undefined)raw.channelSkillId=null;
+  if(raw.channelSkillId!==null&&typeof raw.channelSkillId!=='string')throw Error('引导状态无效。');
+  for(const key of ['channelSeconds','channelSecondAcc']){
+    if(raw[key]===undefined)raw[key]=0;
+    if(!finite(raw[key],0,1e6))throw Error('引导计时无效。');
+  }
+  if(raw.curseRemovedEnemyStartedAt===undefined)raw.curseRemovedEnemyStartedAt=null;
+  if(raw.curseRemovedEnemyStartedAt!==null&&!finite(raw.curseRemovedEnemyStartedAt,0,raw.elapsed))throw Error('移除诅咒记录无效。');
+  if(raw.intensitySkillId===undefined)raw.intensitySkillId=null;
+  if(raw.intensitySkillId!==null&&typeof raw.intensitySkillId!=='string')throw Error('强度状态无效。');
+  if(raw.intensityStacks===undefined)raw.intensityStacks=0;
+  if(!Number.isInteger(raw.intensityStacks)||raw.intensityStacks<0||raw.intensityStacks>20)throw Error('强度层数无效。');
+  if(raw.unleashSeals===undefined)raw.unleashSeals=0;
+  if(!Number.isInteger(raw.unleashSeals)||raw.unleashSeals<0||raw.unleashSeals>10)throw Error('解放印记无效。');
+  for(const key of ['unleashSealAcc','unleashSealAt']){
+    if(raw[key]===undefined)raw[key]=0;
+    if(!finite(raw[key],0,raw.elapsed+10))throw Error('解放印记计时无效。');
+  }
+  if(raw.playerImpales===undefined)raw.playerImpales=[];
+  if(!Array.isArray(raw.playerImpales)||raw.playerImpales.length>100
+    ||raw.playerImpales.some(layer=>!layer||!finite(layer.damage,0,1e12)
+      ||!Number.isInteger(layer.hits)||layer.hits<0||layer.hits>5
+      ||!finite(layer.remaining,0,8)))throw Error('玩家穿刺无效。');
   if(raw.elusivePeak===undefined)raw.elusivePeak=0;
   if(!finite(raw.elusivePeak,0,10))throw Error('灵巧效果无效。');
   if(raw.graspingVines===undefined)raw.graspingVines=0;

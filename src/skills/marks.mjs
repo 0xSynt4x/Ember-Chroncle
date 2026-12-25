@@ -154,3 +154,38 @@ export function validateMarks(s){
     Number.isFinite(pw.remaining)&&pw.remaining>0&&pw.remaining<=10);
   if(!validMark(s.mark)||!validMinionWither||!validPlayerWither||data!==undefined&&(!Array.isArray(data)||data.length>MARKS.length-1||new Set(data.map(a=>a?.kind)).size!==data.length||data.some(a=>!valid(a,s.enemy.isBoss)))||c!==null&&(s.enemy||typeof c?.area!=='string'||c.area.length>256||!valid(c.mark,false)||!c.mark.inherited))throw Error('异常刻印记录无效。');
 }
+
+// --- Impale on the player (Readiness avoidance) ---
+// Enemy sources supply their impale chance through monsterModEffects
+// (impaleChance); layers mirror the enemy-side rules: each stores 10%
+// of the physical hit and adds it to the next physical hits, 5 hits
+// over 8 seconds. Avoidance rolls once per application.
+export function inflictPlayerImpale(s, stats, physicalDamage, chance, rng) {
+  if (!(physicalDamage > 0) || !(chance > 0)) return false;
+  if (rng() >= Math.min(1, chance)) return false;
+  const avoidance = Math.min(1, Math.max(0, stats.impaleAvoidance || 0));
+  if (avoidance > 0 && rng() < avoidance) return false;
+  s.playerImpales ??= [];
+  s.playerImpales.push({damage: physicalDamage * puncture.strength,
+    hits: puncture.hits, remaining: puncture.duration});
+  return true;
+}
+// Stored impale damage added to an incoming physical hit; consumes one
+// hit from every live layer, like the enemy-side impaleHit.
+export function consumePlayerImpales(s) {
+  if (!s.playerImpales?.length) return 0;
+  let bonus = 0;
+  for (const layer of s.playerImpales) {
+    if (layer.remaining > 0 && layer.hits > 0) {
+      bonus += layer.damage;
+      layer.hits--;
+    }
+  }
+  s.playerImpales = s.playerImpales.filter(layer => layer.hits > 0 && layer.remaining > 0);
+  return bonus;
+}
+export function agePlayerImpales(s, dt) {
+  if (!s.playerImpales?.length) return;
+  for (const layer of s.playerImpales) layer.remaining -= dt;
+  s.playerImpales = s.playerImpales.filter(layer => layer.hits > 0 && layer.remaining > 0);
+}
