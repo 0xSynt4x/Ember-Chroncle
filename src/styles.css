@@ -399,3 +399,11 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-stat small{font-size:9px;color:var(--muted)}
 .gem-card-note{font-size:11px;color:var(--muted)}
 .gem-card-status{font-size:11px;color:var(--gold)}
+
+.character-tactics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:start}
+.character-tactics>.panel{margin:0}
+@media(max-width:900px){.character-tactics{grid-template-columns:1fr}}
+
+.character-mechanisms{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:start}
+.character-mechanisms>*{margin:0;min-width:0}
+@media(max-width:900px){.character-mechanisms{grid-template-columns:1fr}}

@@ -323,29 +323,33 @@ function render(){
   const name=navItems.find(n=>n[0]===view)?.[2]||({character:'角色档案',journal:'旅途纪事',settings:'旅途设置',balance:'数值法则'}[view]);$('#breadcrumb-current').textContent=name;
   document.querySelectorAll('[data-view].nav-btn').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const views={character:renderCharacterPage,maps:renderMaps,explore:renderExplore,inventory:renderInventory,tree:renderTree,skills:renderSkills,craft:renderCraft,journal:renderJournal,settings:renderSettings,balance:renderBalance};
-  const keepAuras=view==='skills'&&$('#aura-panel')?.open;
-  const keepDefense=view==='skills'&&$('#defense-panel')?.open;
-  const keepMarks=view==='skills'&&$('#mark-panel')?.open;
-  const keepWarcries=view==='skills'&&$('#warcry-panel')?.open;
-  const keepUtility=view==='skills'&&$('#utility-panel')?.open;
-  const keepOrbs=view==='skills'&&$('#orb-panel')?.open;
-  const keepTriggers=view==='skills'&&$('#trigger-panel')?.open;
-  const keepCurses=view==='skills'&&$('#curse-panel')?.open;
-  const keepSockets=view==='skills'&&$('#socket-panel')?.open;
-  const keepAllies=view==='skills'&&$('#ally-panel')?.open;
-  const keepRunes=view==='skills'&&$('#rune-panel')?.open;
-  const keepStacks=view==='skills'&&$('#stack-panel')?.open;
+  const keepAuras=view==='character'&&$('#aura-panel')?.open;
+  const keepDefense=view==='character'&&$('#defense-panel')?.open;
+  const keepMarks=view==='character'&&$('#mark-panel')?.open;
+  const keepWarcries=view==='character'&&$('#warcry-panel')?.open;
+  const keepUtility=view==='character'&&$('#utility-panel')?.open;
+  const keepOrbs=view==='character'&&$('#orb-panel')?.open;
+  const keepTriggers=view==='character'&&$('#trigger-panel')?.open;
+  const keepCurses=view==='character'&&$('#curse-panel')?.open;
+  const keepSockets=view==='character'&&$('#socket-panel')?.open;
+  const keepAllies=view==='character'&&$('#ally-panel')?.open;
+  const keepRunes=view==='character'&&$('#rune-panel')?.open;
+  const keepStacks=view==='character'&&$('#stack-panel')?.open;
   const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
   const keepLife=$('#life-report')?.open;
   const keepFoe=$('#foe-panel')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
-  const life=formal||['skills','balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
+  const life=formal||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
   $('#main-content').innerHTML=banner+gear+life+(formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]());if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
-  if(view==='skills'){
-    $('#main-content').insertAdjacentHTML('afterbegin',strategyView(state,esc));
+  if(view==='character'){
+    const cStats=getStats(state),cAccess=cStats.mechanicAccess;
+    $('#character-content')?.insertAdjacentHTML('beforeend',
+      `<div class="character-tactics">${strategyView(state,esc)}${survivalReportView(survivalReport(state),esc)}</div>`
+      +`<div class="character-mechanisms">${auraView(state,getStats)}${damageView(cStats)}${defenseView(state,cStats,cAccess.counters)}${markView(state,cAccess.marks,cStats)}${warcryView(state,cStats)}${utilityView(state,cStats)}${orbView(state,cAccess)}${triggerView(state,cAccess.triggers,cStats)}${curseView(state,cAccess.curses,cStats)}${socketView(state,cStats)}${allyView(state,cAccess.allies,cStats)}${runeView(state,cAccess.runes,cStats)}${stackView(state,cStats,{...cAccess.stacking,sources:cAccess.stackingSources})}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
+    if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
   if(view==='explore'||view==='maps'){
     $('#main-content').insertAdjacentHTML('beforeend',forecastView(state,esc));
@@ -584,7 +588,7 @@ function renderSkills(){
   const stats=getStats(state),access=stats.mechanicAccess;
   const stackingAccess={...access.stacking,sources:access.stackingSources};
   const supportNames=supportManaNames(stats);
-  return `<div class="notice">${icon(weapon?WEAPON_TYPES[weapon.weaponType].icon:'swords')}当前武器：${weapon?`${esc(weapon.name)} · ${WEAPON_TYPES[weapon.weaponType].name}`:'未装备 · 战斗暂停'}${hint('装备栏中的每颗技能石都是独立实例。每个孔位的等级、经验和品质随实例保存。','技能石装配')}</div>${gemLoadoutView(state)}<div class="panel gem-quality-tool"><label>品质目标 <select id="gem-quality-target">${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].map(g=>`<option value="${g.id}" ${g.id===state.skillId?'selected':''}>${g.name} · 品质${state.gemQuality[g.id]}%</option>`).join('')}</select></label><button class="btn small" data-action="currency-use" data-currency="gemcutter">棱石 +1% ×${state.currency.gemcutter}</button></div>${manaStrip()}${auraView(state,getStats)}${damageView(stats)}${defenseView(state,stats,access.counters)}${markView(state,access.marks,stats)}${warcryView(state,stats)}${utilityView(state,stats)}${orbView(state,access)}${triggerView(state,access.triggers,stats)}${curseView(state,access.curses,stats)}${socketView(state,stats)}${allyView(state,access.allies,stats)}${runeView(state,access.runes,stats)}${stackView(state,stats,stackingAccess)}<details class="guide"><summary>魔力不足怎么办？</summary>每次使用主技能只扣一次魔力，连击和回响不另收费。主技能基础费用和辅助倍率取自 PoB 的对应宝石等级，手动连接与装备提供的同名辅助只计算一次。匹配的彩孔每个减少 3% 费用，固定减费可使费用降至零。${supportNames?`当前辅助（名称去重）：${esc(supportNames)}。`:''}魔力不足时自动等候，敌人仍会行动。提高智慧、减少辅助，或在天赋中搜索「逐梦者」「塑形者」或「魔力回复」改善续航。</details>${renderSkillTiles(state,{icon,ruleChip,stats})}`;
+  return `${gemLoadoutView(state)}<div class="panel gem-quality-tool"><label>品质目标 <select id="gem-quality-target">${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].map(g=>`<option value="${g.id}" ${g.id===state.skillId?'selected':''}>${g.name} · 品质${state.gemQuality[g.id]}%</option>`).join('')}</select></label><button class="btn small" data-action="currency-use" data-currency="gemcutter">棱石 +1% ×${state.currency.gemcutter}</button></div>${manaStrip()}${renderSkillTiles(state,{icon,ruleChip,stats})}`;
 }
 function formatStats(stats) {
   return Object.entries(stats).map(([key, value]) => `${STAT_NAMES[key] || key} ${value >= 0 ? "+" : ""}${RATIO_STATS.includes(key) ? pct(value) : num(value)}`).join(" · ");
