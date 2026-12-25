@@ -5,7 +5,9 @@
 // (existing project rule, marks unaffected).
 import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
-import {resolveGemLevel} from './gem-levels.mjs';
+import {resolveGemLevel,gemManaCost,gemSupportManaMultiplier} from './gem-levels.mjs';
+import {canSupport} from './skill-data.mjs';
+import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 
 export const CURSE_GEMS = {
   'mechanic-curse-frailty': {kind:'hex', name:'元素要害'},
@@ -63,12 +65,34 @@ export function equippedCurseGems(s, stats) {
         level: resolveGemLevel('pob-support-impending-doom', doomMember.instance.level, stats, true).level,
         quality: doomMember.instance.quality + (doomMember.qualityBonus || 0),
       } : null;
-      out.push({id, kind, mode, level, bane, doom,
+      const supportCosts = group.supports
+        .filter(m => m.instance && canSupport(m.definition, member.definition))
+        .map(m => ({id:m.definition.id,
+          level:resolveGemLevel(m.definition.id, m.instance.level, stats, true).level}));
+      out.push({id, kind, mode, level, bane, doom, supportCosts,
         quality:member.instance.quality + (member.qualityBonus || 0),
         instanceId:member.instance.id});
     }
   }
   return out;
+}
+
+// Self-cast curse/mark mana cost, mirroring gemCostInfo + getStats cost
+// modifiers. Bane-linked hexes pay nothing here: only Bane's own cast
+// (through the main skill path) is charged, per the original.
+export function curseManaCost(gem, stats) {
+  const base = gemManaCost(gem.id, gem.level);
+  let multiplier = 1;
+  for (const support of gem.supportCosts || []) {
+    multiplier *= gemSupportManaMultiplier(support.id, support.level);
+  }
+  multiplier = Math.floor(multiplier * 1e4 + .0001) / 1e4;
+  const gemCost = Math.floor(base * multiplier);
+  const reduction = stats?.manaDiscount || 0;
+  const scaled = gemCost * (1 - reduction);
+  const reduced = Math.max(0, reduction > 0 ? Math.ceil(scaled) : Math.floor(scaled));
+  return Math.max(0, Math.round(reduced / (1 + (stats?.manaCostEfficiency || 0)))
+    + (stats?.manaCostFlat || 0));
 }
 
 export function curseLimits(stats) {
@@ -161,9 +185,16 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     const active = existing && existing.until > s.elapsed;
     if (active && existing.level === gem.level && gem.mode !== 'bane') continue;
     if (gem.mode === 'self-cast') {
-      const cost = GEM_LEVEL_DATA[gem.id]?.manaCosts?.[gem.level - 1] ?? 0;
-      if ((s.mana ?? 0) < cost) continue;
-      s.mana -= cost;
+      // Original cost: base mana cost times linked support multipliers,
+      // then the same reduction/efficiency/flat modifiers as the main
+      // skill, paid through the normal pool (EB/Blood Magic etc.).
+      // Insufficient mana means no cast and no refresh, so an expiring
+      // hex ends (and Impending Doom can explode).
+      const cost = curseManaCost(gem, stats);
+      const r = {...stats, manaCost:cost, gemManaCost:cost,
+        linkedBaseManaCost:cost, skillLifeCost:0, skillShieldCost:0};
+      const pool = paymentPool(s, r);
+      if (!pool || !paySkillCost(s, r, pool)) continue;
     }
     e.curseGems[gem.id] = {until: s.elapsed + durationOf(gem, stats, baneCount),
       level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
