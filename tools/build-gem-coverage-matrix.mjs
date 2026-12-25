@@ -275,8 +275,8 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 470 && phaseCounts.deferred === 268
-      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 80 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 480 && phaseCounts.deferred === 256
+      && phaseCounts['user-deferred'] === 4 && phaseCounts.discarded === 82 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -412,6 +412,14 @@ function resolveRuntimeProfile(input) {
       [behavior('spellslinger-runtime.test.mjs',
         'Spellslinger triggers linked spells on attack with its own cooldown',
         'Sockets Spellslinger with a linked spell, attacks, and checks the triggered cast and cooldown.', projectId)]);
+  }
+  if (['pob-soul-link','pob-flame-link','pob-vampiric-link','pob-protective-link','pob-intuitive-link','pob-destructive-link'].includes(projectId)) {
+    return build('automatic', 'link-to-ally',
+      [evidence('base_skill_effect_duration', levelData.source,
+        'src/skills/link-gems.mjs#applyLinkGems', 'link duration and mana-per-minute drain to minion/totem')],
+      [behavior('link-pact-gems.test.mjs',
+        'link gems establish on a living minion and grant level-row buffs',
+        'Sockets link gems, links to a living minion, and checks level-row buff values.', projectId)]);
   }
   const deployment = deploymentRuntimeProfile(projectId, build);
   if (deployment) return deployment;

@@ -126,9 +126,13 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   }
   // Transfigured: usable when already built, out of the completion scope.
   if (isTransfigured) return result('in-scope', 'deferred', 'transfigured-deferred');
-  if (tags.includes('link')) return result('deferred', 'deferred', 'link-deferred');
+  // Link wired 2026-12-26 (user decision: link to minions/totems).
+  // Exceptional Pact actives stay deferred; the Pact support (Communion)
+  // was already in scope.
   if (tags.includes('pact')) return result('deferred', 'deferred', 'pact-deferred');
-  if (effectId === 'Portal') return result('deferred', 'deferred', 'portal-deferred');
+  // Portal discarded 2026-12-26 (user decision: useless here).
+  if (effectId === 'Portal') return result('deferred', 'discarded', 'portal-discarded');
+  if (effectId === 'HolyStrike') return result('deferred', 'discarded', 'user-discarded');
   const supportArchetype = DEFERRED_SUPPORT_ARCHETYPES.get(name);
   if (supportArchetype) return result('in-scope', 'deferred', supportArchetype);
   return result('in-scope', 'in-scope', 'current-phase');

@@ -51,6 +51,9 @@ for (const definition of SUPPORTS) {
 const WIRED_PHASE_OVERRIDES = new Set([
   'pob-automation', 'pob-autoexertion',
   'pob-support-divine-blessing', 'pob-support-eternal-blessing',
+  // Link/Pact wired 2026-12-26 (user decision).
+  'pob-soul-link', 'pob-flame-link', 'pob-vampiric-link', 'pob-protective-link',
+  'pob-intuitive-link', 'pob-destructive-link', 'pob-support-frigid-bond',
 ]);
 for (const id of WIRED_PHASE_OVERRIDES) {
   const baseline = definitionsById.get(id);
@@ -81,7 +84,7 @@ export function gemDefinition(definitionId) {
 // Custom gems deferred by user decision (2026-12-25): Bodyswap of
 // Sacrifice stays built but unavailable until revisited. (Trap/mine gems
 // were discarded outright 2026-12-26 and removed from the definitions.)
-const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice']);
+const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice', 'holy-strike', 'pob-portal']);
 
 export function isGemAvailable(definitionId) {
   if (USER_DEFERRED_CUSTOM_GEMS.has(definitionId)) return false;

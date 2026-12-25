@@ -25582,11 +25582,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -25622,11 +25622,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -25662,11 +25662,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -25701,11 +25701,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -25741,11 +25741,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",
@@ -25782,11 +25782,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "skillTypes": [
       "Spell",
       "Buff",

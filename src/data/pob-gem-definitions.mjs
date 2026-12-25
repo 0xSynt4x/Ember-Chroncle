@@ -21429,11 +21429,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -21460,11 +21460,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 1,
     "attributeColors": [
@@ -21490,11 +21490,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -21520,11 +21520,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 1,
     "attributeColors": [
@@ -21551,11 +21551,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 2,
     "attributeColors": [
@@ -21582,11 +21582,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "active",
     "sourceColor": 3,
     "attributeColors": [
@@ -23356,11 +23356,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "deferred",
-    "phaseReason": "link-deferred",
-    "completionStatus": "deferred",
-    "completionReason": "link-deferred",
-    "completionEligible": false,
+    "phaseStatus":"in-scope",
+    "phaseReason": "current-phase",
+    "completionStatus":"in-scope",
+    "completionReason": "current-phase",
+    "completionEligible": true,
     "definitionCategory": "support",
     "sourceColor": 3,
     "attributeColors": [
