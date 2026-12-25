@@ -1,20 +1,14 @@
 const ATTRIBUTE_ROWS = [
-  ['strength', '力量'],
-  ['dexterity', '敏捷'],
-  ['intelligence', '智慧'],
+  ['strength', '力', '#e05252'],
+  ['dexterity', '敏', '#4caf6d'],
+  ['intelligence', '智', '#4a7fd4'],
 ];
 
 export function renderCharacterAttributes(stats, formatValue) {
-  const rows = ATTRIBUTE_ROWS.map(([attribute, label]) => `
-      <div class="attribute-row">
-        <span>${label}</span>
+  const rows = ATTRIBUTE_ROWS.map(([attribute, label, color]) => `
+      <div class="attribute-orb" style="--attr-color:${color}" title="${label}">
         <strong data-character-attribute="${attribute}">${formatValue(stats[attribute])}</strong>
+        <small>${label}</small>
       </div>`).join('');
-
-  return `
-    <section class="character-attributes" aria-labelledby="character-attributes-title">
-      <p class="section-mini-title" id="character-attributes-title">基础属性</p>
-      <div class="attribute-grid">${rows}
-      </div>
-    </section>`;
+  return `<section class="character-attributes"><div class="attribute-grid">${rows}</div></section>`;
 }
