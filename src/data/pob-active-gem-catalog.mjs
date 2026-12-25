@@ -19,11 +19,11 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
   "supportCandidates": 263,
   "dualMarkedRows": 19,
   "phaseStatusCounts": {
-    "in-scope": 722,
-    "deferred": 96,
+    "in-scope": 720,
+    "deferred": 98,
     "user-deferred": 4
   },
-  "completionDenominator": 490,
+  "completionDenominator": 487,
   "variantCounts": {
     "vaal": 54,
     "transfigured": 213,
@@ -32,8 +32,8 @@ export const POB_ACTIVE_GEM_CATALOG_COUNTS = {
     "other-alternative": 0
   },
   "completionStatusCounts": {
-    "in-scope": 490,
-    "deferred": 295,
+    "in-scope": 487,
+    "deferred": 298,
     "user-deferred": 4,
     "discarded": 33
   }
@@ -17076,10 +17076,10 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "transfigured"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "transfigured-deferred",
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
     "completionStatus": "deferred",
-    "completionReason": "transfigured-deferred",
+    "completionReason": "user-deferred-mechanic",
     "completionEligible": false,
     "skillTypes": [
       "Movement",
@@ -28345,11 +28345,11 @@ export const POB_ACTIVE_GEMS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "skillTypes": [],
     "source": "Skills/sup_dex.lua",
     "category": "support-hybrid",

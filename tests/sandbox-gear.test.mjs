@@ -93,7 +93,7 @@ test('试配副手在首个箭袋解锁前禁用，切换主手后按搭配筛�
   assert.ok(!withDagger.includes(quiver.english));
 });
 
-test('sandbox weapon swaps restore the previous skill and keep inventory and combat RNG isolated',()=>{
+test('sandbox weapon swaps pause an incompatible skill without fallback and keep inventory and combat RNG isolated',()=>{
   const live=createGame('scion',285),before=structuredClone(live),s=makeSandbox(live,true);
   assert.ok(perform(s,'support',{id:'guard'}).ok);
   const original=s.equipment.weapon;
@@ -104,12 +104,10 @@ test('sandbox weapon swaps restore the previous skill and keep inventory and com
   const swap=baseId=>editGear(s,{slot:'weapon',op:'blank',baseId});
   assert.ok(swap(byEnglish('Driftwood Wand').id).ok);
   assert.equal(s.equipment.weapon.weaponType,'wand');
-  assert.equal(s.skillId,'fireball');
-  assert.equal(s.savedLink.skillId,skillId);
+  // No automatic fallback: skill stays selected but paused until re-socketed.
+  assert.equal(s.skillId,skillId);
   assert.ok(swap(original.baseId).ok);
   assert.equal(s.skillId,skillId);
-  assert.deepEqual(s.supports,supports);
-  assert.equal(s.savedLink,undefined);
   assert.equal(s.inventory,inventory);
   assert.deepEqual(s.inventory,contents);
   assert.equal(s.seed,seed);

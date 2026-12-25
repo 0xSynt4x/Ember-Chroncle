@@ -467,3 +467,7 @@ Implementation in progress. Browser and new mechanics checks pending.
 ## 2026-12-25 · 全量测试修复（206 条失败）
 - 三组并行修：缺本地 PoB 源改 skip、deferred/抛弃口径同步、旧投影测试改真实镶嵌、真 bug 数处（光环词缀、Pride NaN、活电重复触发、诅咒等级别名、装备授予辅助投影超限等）。
 - 剩 preview-swap 回退语义等机制问题留用户拍板，见 work-notes 报告。
+
+## 2026-12-25 · 用户拍板落地
+- 换不兼容武器技能停用手动重镶，不自动回退；自定义旋风斩保留；Bodyswap of Sacrifice、Voidstorm、符阵（Trap/Blastchain Mine）defer，分母 490→487，覆盖 487/487。
+- 面板攻击伤害去掉等级基础伤害，按 PoB 武器+附加口径。Combustion 对召唤保持合法；挂机节奏保持后期统一调。

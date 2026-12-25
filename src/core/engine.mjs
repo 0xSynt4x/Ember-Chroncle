@@ -888,7 +888,9 @@ function calculateStats(s,inactiveEquipment={},context){
   const transferShield=s.allocated.some(id=>!history?.has(id)&&nodeMap.get(id)?.effect==='necromanticAegis');
   const shieldDefences=equipmentStats(s,result,isAttack,transferShield);
   const nativeBase=nativeSkillDamage(s,skill,result,context?.damagePart);
-  result.damage+=nativeBase?.hit??(11+s.level*1.9);
+  // PoB: attack base damage is weapon + added damage only; the level
+  // fallback base applies to spells without a gem damage table.
+  result.damage+=nativeBase?.hit??(isAttack?0:(11+s.level*1.9));
   if(result.hasEldritch){
     result.eldritchPresence=bossPresence(s);
     if(s.charges.enabled)result.chargeCounts=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
@@ -2936,12 +2938,10 @@ export function perform(s,type,p={}){
       if(slot==='weapon'){
         s.weaponSwingIndex=0;
         const previousSkillId=s.skillId;
-        if(s.savedLink&&canUseSkill(skillForId(s.savedLink.skillId),item.weaponType)){
-          s.skillId=s.savedLink.skillId;s.supports=s.savedLink.supports;delete s.savedLink;
-          fallback+=` 已恢复${skillFor(s).name}和原辅助。`;
-        }else if(!canUseSkill(skillFor(s),item.weaponType)){
-          s.savedLink??={skillId:s.skillId,supports:[...s.supports]};
-          s.skillId=weaponFallback(item.weaponType);fallback+=` 主技能已回退为${skillFor(s).name}，换回兼容武器自动恢复。`;
+        // No automatic fallback (2026-12-25 decision): an incompatible
+        // weapon pauses the main skill until the player re-sockets manually.
+        if(!canUseSkill(skillFor(s),item.weaponType)){
+          fallback+=` 主技能与新武器不兼容，已停用，请手动重镶。`;
         }
         const selectedMinion=skillFor(s)?.effects?.minion;
         if(selectedMinion){
