@@ -9,7 +9,18 @@ import {weaponNames} from '../core/class-rules.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(n);
-const colorOf=gem=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[gem.icon]||'#83b8f5');
+const ATTR_COLORS={strength:'#e05252',dexterity:'#4caf6d',intelligence:'#4a7fd4'};
+const colorOf=(gem,required)=>{
+  const req=required??{};
+  const top=[['strength',req.strength||0],['dexterity',req.dexterity||0],['intelligence',req.intelligence||0]]
+    .sort((a,b)=>b[1]-a[1])[0];
+  if(top[1]>0)return ATTR_COLORS[top[0]];
+  const tags=gem.tags||[];
+  if(tags.includes('力量')||tags.includes('strength'))return ATTR_COLORS.strength;
+  if(tags.includes('敏捷')||tags.includes('dexterity'))return ATTR_COLORS.dexterity;
+  if(tags.includes('智慧')||tags.includes('intelligence'))return ATTR_COLORS.intelligence;
+  return '#cfc8b4';
+};
 const skillReason=(s,skill,stats)=>s.level<skill.unlockLevel?'角色 Lv.'+skill.unlockLevel+' 解锁':skillWeaponReason(skill,{weapon:s.equipment.weapon})||gemRequirementReason(s,skill.id,stats);
 const gemRequirementText=(gem,level,stats)=>{
   const required=gemRequirements(gem.id,level,stats);
@@ -48,12 +59,16 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1
     ?gemRequirementReason(s,gem.id,playerStats,p.level+1):'';
   return `<div class="gem-card">
-    <div class="hover-name" style="color:${main?colorOf(gem):gem.color}">${icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">Lv.${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}</span></div>
-    <div class="gem-chips">${chips}${main?`<span class="gem-chip gem-chip-weapon">${esc(weaponNames(gem.weapons))}</span>`:''}</div>
+    <div class="hover-name" style="color:${colorOf(gem,required)}">${icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">Lv.${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}</span></div>
+    <div class="gem-chips">${chips}</div>
     <p class="gem-effect">${esc(effect)}</p>
-    <div class="gem-stats">
-      ${attr('需求等级',required.level||gem.unlockLevel)}${attr('力量',required.strength)}${attr('敏捷',required.dexterity)}${attr('智慧',required.intelligence)}${attr('品质',q?q+'%':'')}${attr('等级上限',cap)}
-    </div>
+    ${(()=>{const unmet=[
+      ['需求等级',(required.level||gem.unlockLevel)>s.level?required.level||gem.unlockLevel:0],
+      ['力量',required.strength>(stats.strength??0)?required.strength:0],
+      ['敏捷',required.dexterity>(stats.dexterity??0)?required.dexterity:0],
+      ['智慧',required.intelligence>(stats.intelligence??0)?required.intelligence:0],
+    ].filter(([,v])=>v>0);
+    return unmet.length?`<div class="gem-stats">${unmet.map(([l,v])=>attr(l,v)).join('')}</div>`:'';})()}
     ${grant?`<div class="gem-card-note">装备词缀 ${esc(grant.source)} · 固定 Lv.${grant.level}</div>`:''}
     ${nextReason?`<div class="gem-card-note">暂缓升级：${esc(nextReason)}</div>`:''}
     ${status?`<div class="gem-card-status">${esc(status)}</div>`:''}
@@ -62,7 +77,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
 function gemTile(s,gem,kind,icon,level,paused=false,stats){
   const p=gemProgress(s,gem.id),main=kind==='skill';
   const selected=socketedRoleIds(s,main?'active':'support').has(gem.id);
-  const reason=kind==='skill'?skillReason(s,gem,stats):supportReasonFor(s,gem,undefined,stats),color=kind==='skill'?colorOf(gem):gem.color;
+  const reason=kind==='skill'?skillReason(s,gem,stats):supportReasonFor(s,gem,undefined,stats),color=colorOf(gem,gemRequirements(gem.id,p.level,stats));
   const pauseReason=kind==='skill'&&selected&&!reason?skillWeaponReason(gem,s.equipment):'';
   // Linked supports stay clickable (to unlink); a skill with an unmet weapon
   // requirement is locked even if it is the currently equipped one.
