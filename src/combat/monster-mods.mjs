@@ -34,6 +34,7 @@ export const MONSTER_MODS = [
   {id:'thorns', name:'荆棘', desc:'反弹受到的伤害', reflect:.08},
   {id:'multiple-projectiles', name:'多重投射物', desc:'额外投射物', damagePct:.4, projectiles:2},
   {id:'hexer', name:'咒术师', desc:'诅咒光环：你承伤提高', curseAura:.15},
+  {id:'hexproof', name:'咒术免疫', desc:'免疫咒术（印记不受影响）', hexproof:true},
   {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤提高', physicalReduction:.25},
   {id:'evasive', name:'闪避', desc:'闪避值提高', evasionPct:.5},
   {id:'juggernaut', name:'主宰', desc:'无法被眩晕与减速，护甲提高', stunImmune:true, slowImmune:true, physicalReduction:.15, lifeMore:.2},
@@ -67,20 +68,21 @@ export function rollMonsterRarity(roll, {isBoss=false, quantity=0} = {}) {
 // Aggregate modifier effects for an enemy carrying monsterMods ids.
 export function monsterModEffects(enemy) {
   const out = {lifeMore:0, damagePct:0, speedPct:0, regenPct:0, leech:0, critChance:0,
-    block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0,
+    block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0, impaleChance:0,
     resist:{fire:0,cold:0,lightning:0,chaos:0}, ailments:[], stunImmune:false,
-    slowImmune:false, berserk:false, projectiles:0};
+    slowImmune:false, berserk:false, projectiles:0, hexproof:false};
   for (const id of enemy?.monsterMods || []) {
     const mod = modById.get(id);
     if (!mod) continue;
     for (const key of ['lifeMore','damagePct','speedPct','regenPct','leech','critChance',
-      'block','reflect','curseAura','physicalReduction','evasionPct','projectiles'])
+      'block','reflect','curseAura','physicalReduction','evasionPct','projectiles','impaleChance'])
       if (mod[key]) out[key] += mod[key];
     if (mod.resist) for (const type in mod.resist) out.resist[type] += mod.resist[type];
     if (mod.ailment) out.ailments.push(mod.ailment);
     if (mod.stunImmune) out.stunImmune = true;
     if (mod.slowImmune) out.slowImmune = true;
     if (mod.berserk) out.berserk = true;
+    if (mod.hexproof) out.hexproof = true;
   }
   return out;
 }

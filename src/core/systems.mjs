@@ -462,8 +462,20 @@ export function supportBonuses(s, stats, excludeId){
       applyPobSupportSourceEffects(b, pobSupportRuntimeEffect(id, lv, quality,
         s.actorLevel ?? source.requirements[index]),
         {permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
-         minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length});
+         minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length,
+         // Intensity stacks (base cap 3, +maxIntensityBonus from the
+         // Intensity cluster notable) scale Intensify/Pinpoint lines.
+         intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0))});
     }
+  }
+  // Seal Mender: Unleash seals gain faster.
+  if (b.seals && stats?.sealGainFrequencyPct)
+    b.seals = {...b.seals, intervalMs:b.seals.intervalMs/(1+stats.sealGainFrequencyPct)};
+  // Kineticism: projectiles cannot pierce, fork or chain, including
+  // support-granted topology.
+  if (stats?.projectilesCannotPierceForkChain) {
+    if (b.projectiles) b.projectiles = {...b.projectiles, pierce:0, fork:0, additionalForks:0, chains:0};
+    b.additionalChains = 0;
   }
   return b;
 }

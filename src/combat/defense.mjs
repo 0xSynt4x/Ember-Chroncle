@@ -2,7 +2,7 @@ import {mitigateDamage} from './mitigation.mjs';
 import {foeProfile,guardFoe} from './foe-rules.mjs';
 import {markPower} from '../skills/marks.mjs';
 import {cursePower,markedDamageMultiplier} from '../skills/curses.mjs';
-import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess} from '../skills/curse-gems.mjs';
+import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction} from '../skills/curse-gems.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 
 export const TACTICS=[
@@ -23,6 +23,15 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
   {const fx=monsterModEffects(e);for(const type in resistance)resistance[type]+=fx.resist[type]||0;}
   for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
+  if(stats?.enemyResistDown)for(const type of elements)resistance[type]-=stats.enemyResistDown;
+  // Cluster exposure / ash / scorch / cooked-alive channels. Exposure is
+  // -10% to the affected resistance for 4 seconds (PoB default).
+  const clusterExposure=e?.clusterExposure||{};
+  for(const type of elements)if(clusterExposure[type]>s.elapsed)resistance[type]-=.1;
+  if(stats?.nearbyFireExposure)resistance.fire-=.1;
+  if(e?.scorchUntil>s.elapsed)for(const type of elements)resistance[type]-=(e.scorchValue||0);
+  if(stats?.enemyFireResistanceIfIgnited&&e?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0))
+    resistance.fire+=stats.enemyFireResistanceIfIgnited;
   resistance.fire+=stats?.enemyFireResistance||0;
   resistance.cold+=stats?.enemyColdResistance||0;
   resistance.lightning+=stats?.enemyLightningResistance||0;
@@ -51,7 +60,11 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     const minionExposure=minionApplies&&minionExposureType===type?.1:0;
     const exposure = e?.activeExposure;
     const skillExposure = exposure?.until > s.elapsed && exposure.types.includes(type) ? -exposure.resistancePct / 100 : 0;
-    resistance[type]-=Math.max(baseExposure,minionExposure,skillExposure,type==='fire'?fireExposure:0);
+    // Heraldry: nearby enemies have exposure of the active herald's element.
+    const heraldExposure = stats?.[`heraldExposure${type[0].toUpperCase()}${type.slice(1)}`]
+      && stats.activeHeralds?.includes({fire:'pob-herald-of-ash',cold:'pob-herald-of-ice',
+        lightning:'pob-herald-of-thunder'}[type]) ? .1 : 0;
+    resistance[type]-=Math.max(baseExposure,minionExposure,skillExposure,heraldExposure,type==='fire'?fireExposure:0);
   }
   if(e?.lastingHex||e?.curseUntil>s.elapsed){
     const loss=cursePower(s,e,'frailty',stats);
@@ -92,15 +105,27 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const auraTime = Math.max(0, now - (e?.startedAt ?? now));
   const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
   const glacialCageTaken=stats?.glacialCage?Math.min(.1,Math.floor(e.chillSeconds||0)*.01):0;
+  // Cursed-enemy passives: Evil Eye (increased damage taken), Malediction
+  // (+10% taken once enough curse duration expired), Unnerve (+10% spell
+  // damage taken; spell source is read from the acting skill's tags).
+  const cursed = (stats?.cursedEnemyDamageTakenPct || stats?.maledictionCurseExpiredFraction
+    || stats?.unnervedOnCurse) && enemyCursed(s, e);
+  const malediction = cursed && stats.maledictionCurseExpiredFraction
+    && curseExpiredFraction(s, e) >= stats.maledictionCurseExpiredFraction ? .1 : 0;
+  const unnerve = cursed && stats.unnervedOnCurse
+    && stats.skillTags?.includes('法术') ? .1 : 0;
   const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0)+(stats?.enemyDamageTakenPct||0)
-    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)+glacialCageTaken;
+    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)+glacialCageTaken
+    +(cursed ? stats.cursedEnemyDamageTakenPct || 0 : 0)+malediction+unnerve;
   // Bitter Frost: chilled enemies take increased cold damage equal to the
   // chill effect on them.
   const bitterFrostTaken=stats?.bitterFrost&&e.chillTime>0?(e.chill||0):0;
   const elementalTaken=stats?.enemyElementalDamageTakenPct||0;
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');
-    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0))*(type==='physical'?1+prideRamp:1);
+    const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
+    const ashFire=type==='fire'&&e.ashUntil>s.elapsed?.2:0;
+    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats))*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return e.foe&&foeProfile(e).weak===type?dealt*1.35:dealt;
@@ -116,6 +141,9 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   // limited to its matching types. The scaled parts feed leech and meter shares.
   for(const type of Object.keys(result.parts)){
     result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
+    if (type === 'chaos' && e.hinderedUntil > s.elapsed)
+      result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
+    if (type === 'fire' && e.ashUntil > s.elapsed) result.parts[type] *= 1.2;
     if (type === 'physical') {
       result.parts[type] *= 1 + prideRamp;
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);

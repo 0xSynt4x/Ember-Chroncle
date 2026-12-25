@@ -21,6 +21,7 @@ export function hasManaFlask(stats) {
   // The conditional hit bonus on 25178 needs to unlock the first drink too.
   return Boolean(stats.flaskManaRecoveryPct || stats.flaskManaRecoveryRatePct ||
     stats.manaFlaskChargesPer3s || stats.manaRecoveryDuringManaFlaskPct ||
+    stats.powerChargeChanceOnManaFlask || stats.alchemistGeniusOnFlaskUse ||
     stats.recentChecks?.some(check => check.key === 'manaFlask'));
 }
 

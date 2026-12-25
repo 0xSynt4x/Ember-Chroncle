@@ -79,6 +79,12 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
     // Elemental and ailment-specific avoidance add together, capped at certainty.
     const avoidance = Math.min(1, elementalAvoidance + specificAvoidance);
     if (avoidance === 1 || (avoidance > 0 && roll(() => random(s)) < avoidance)) continue;
+    // Fire Attunement / Hibernator / Capacitor: cannot be re-ailmented if
+    // ailmented recently (4 seconds).
+    const cannotKey={ignite:'cannotIgnitedIfRecently',freeze:'cannotFrozenIfRecently',shock:'cannotShockedIfRecently'}[key];
+    if(cannotKey&&stats[cannotKey]&&s.elapsed-(s.recent?.['player'+key]??-Infinity)<4)continue;
+    // Wrapped in Flame: cannot be Chilled while Burning.
+    if(key==='chill'&&stats.cannotChillWhileBurning&&state.ignite>0)continue;
     const duration = playerAilmentDuration(stats, key, element);
     if (duration === 0) continue;
     if (key === 'ignite') {
@@ -87,6 +93,7 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
       state.rate = rate;
     }
     state[key] = duration;
+    if(s.recent)s.recent['player'+key]=s.elapsed;
   }
 }
 
@@ -122,7 +129,8 @@ export function tickPlayerAilments(s, stats, dt) {
       !Number.isFinite(stats.damageTakenFromDotPct)) {
     throw Error('角色异常状态计时或减伤数值无效。');
   }
-  const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct);
+  const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct) * (stats.clusterDamageTakenMoreFactor || 1);
+  if(stats.cannotChillWhileBurning&&state.ignite>0)state.chill=0;
   // Lethe Shade: 50% less damage over time taken if it started in the past second.
   const takingDot = state.ignite > 0 || state.bleeds.length > 0;
   if (takingDot && s.letheDotSince === undefined) s.letheDotSince = s.elapsed;

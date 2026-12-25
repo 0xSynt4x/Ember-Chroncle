@@ -10,8 +10,13 @@ const CHANCE_KEYS = [
   ...CHARGE_TYPES.flatMap(type => CHARGE_EVENTS.map(event => `${type}ChargeOn${event}`)),
   'enduranceChargeOnHit', 'enduranceChargeOnHitBleedingEnemy', 'powerChargeOnKillFrozenEnemy',
   'powerChargeOnStun', 'powerChargeOnMeleeStun', 'frenzyChargeOnAttackIgnite', 'enduranceChargeOnAttackFreeze',
+  'powerChargeOnNonCritClawDagger', 'powerChargeOnShockChilled', 'enduranceChargePerSecondIfHitRecently',
+  // Cluster notables: Enduring Focus / Liquid Inspiration.
+  'enduranceChargeChancePerSecondWhileChannelling', 'powerChargeChanceOnManaFlask',
 ];
-const RANDOM_CHANCE_KEYS = ['randomChargeOnKillChance','randomChargeOnBlockChance'];
+// warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
+// it registers here so the charge system stays enabled for that source.
+const RANDOM_CHANCE_KEYS = ['randomChargeOnKillChance','randomChargeOnBlockChance','warcryChargeChancePerPower'];
 const ALL_CHANCE_KEYS = [...CHANCE_KEYS, ...RANDOM_CHANCE_KEYS];
 const SOURCE_KEYS = [...DIRECT_SOURCES, ...ALL_CHANCE_KEYS, 'minFrenzyCharges', 'minPowerCharges', 'minEnduranceCharges'];
 const STAT_KEYS = ['generated', 'consumed', 'hits', 'kills', 'bossTicks', 'bossCoveredTicks'];
