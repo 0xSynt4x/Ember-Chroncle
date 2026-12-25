@@ -3634,7 +3634,10 @@ export function perform(s,type,p={}){
         while(queue.length){const cur=tree.find(n=>n.id===queue.pop());
           for(const c of cur.connections)if(others.includes(c)&&!seen.has(c)){seen.add(c);queue.push(c);}}
         if(others.some(id=>!seen.has(id)))return outcome(false,'先退掉后面的节点。');
-        s.ascAllocated=others;return outcome(true,'已退回升华点。');
+        // PoE: refunding an ascendancy point costs 5 Orbs of Regret.
+        if(s.currency.regret<5)return outcome(false,'退回1点升华需要5颗后悔石。');
+        s.currency.regret-=5;
+        s.ascAllocated=others;return outcome(true,'消耗5颗后悔石，已退回升华点。');
       }
       if(s.ascAllocated.length>=ascPoints(s))return outcome(false,'升华点不足（20/40/60/80 级各 +2）。');
       const start=tree.find(n=>n.start);

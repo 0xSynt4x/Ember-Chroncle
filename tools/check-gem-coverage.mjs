@@ -16,7 +16,8 @@ const matrix = JSON.parse(await readFile(matrixPath, 'utf8'));
 const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
 // 2026-12-26: trap/mine discarded (487->470); automation/blessings/link wired,
 // portal+holy-strike discarded (470->480, discarded 80->82).
-const expectedCounts = {'in-scope': 480, deferred: 256, 'user-deferred': 4, discarded: 82};
+// 2026-12-26: banners discarded (480->479, user-deferred 4->1, discarded 82->86).
+const expectedCounts = {'in-scope': 479, deferred: 256, 'user-deferred': 1, discarded: 86};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
@@ -31,8 +32,8 @@ const levelCoverageGaps = matrix.rows.filter(row => !row.levelData.sourceHasLeve
 if (levelCoverageGaps.length) errors.push(levelCoverageGaps.length + ' source/project level-table records are incomplete or mismatched');
 
 const userDeferred = matrix.rows.filter(row => row.completionStatus === 'user-deferred').map(row => row.name).sort();
-if (JSON.stringify(userDeferred) !== JSON.stringify(['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner'])) {
-  errors.push('the four frozen user-deferred rows do not match');
+if (JSON.stringify(userDeferred) !== JSON.stringify(['Temporal Rift'])) {
+  errors.push('the frozen user-deferred rows do not match');
 }
 
 const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
@@ -75,5 +76,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 480 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 822 source rows, 479 completion-scope rows, no unresolved evidence.');
 }
