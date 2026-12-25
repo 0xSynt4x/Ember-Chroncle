@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {
   advanceGame, claimOffline, createGame, deserializeGame, generateItem,
   getStats, perform, previewSwap, serializeGame,
@@ -95,8 +95,10 @@ function target(s) {
   return s.enemy;
 }
 
-test('本地 PoB 对无法使用攻击的副手停用整个技能', () => {
-  const source = readFileSync(new URL('../PathOfBuilding-dev/src/Modules/CalcActiveSkill.lua', import.meta.url), 'utf8');
+test('本地 PoB 对无法使用攻击的副手停用整个技能', (t) => {
+  const sourceUrl = new URL('../PathOfBuilding-dev/src/Modules/CalcActiveSkill.lua', import.meta.url);
+  if (!existsSync(sourceUrl)) { t.skip('local PoB source snapshot not present'); return; }
+  const source = readFileSync(sourceUrl, 'utf8');
   assert.match(source, /weapon2Flags, weapon2Info = getWeaponFlags/);
   const start = source.indexOf('elseif (skillTypes[SkillType.DualWieldOnly] or weapon2Info)');
   assert.ok(start >= 0);

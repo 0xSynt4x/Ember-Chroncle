@@ -1,5 +1,6 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {linkedGemLevel} from '../core/systems.mjs';
+import {gemEquipmentStats, linkedGemLevel} from '../core/systems.mjs';
+import {resolveGemLevel} from './gem-levels.mjs';
 
 export const CURSES=[
   {id:'frailty',name:'剥色',desc:'火焰、冰霜、闪电抗性各降低 12 个百分点。',mark:false,power:.12},
@@ -13,8 +14,9 @@ export function curseGemInfo(s,id,stats){
   const gemId=`mechanic-curse-${id}`;
   const source=GEM_LEVEL_DATA[gemId];
   if(!source)return null;
-  const info=linkedGemLevel(s,gemId,stats);
-  if(!info)return null;
+  const linked=linkedGemLevel(s,`curse-support-${id}`,stats);
+  if(!linked)return null;
+  const info=resolveGemLevel(gemId,linked.base,stats??gemEquipmentStats(s),true);
   if(gemId.startsWith('mechanic-curse-')){
     const sourcePower=source.values?.[0]?.[info.level-1];
     const power=id==='frailty'&&info.level>=3&&Number.isFinite(sourcePower)

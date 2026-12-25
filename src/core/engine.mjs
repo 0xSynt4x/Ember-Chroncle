@@ -452,7 +452,7 @@ function syncSkillProjection(s) {
   const contexts = activeGemContexts(s);
   const active = contexts[0];
   s.skillId = active?.definition.id ?? CLASS_RULES[s.classId].skill;
-  s.supports = active?.supportInstances.map(member => member.definition.id) ?? [];
+  s.supports = active?.supportInstances.filter(member => member.sourceKind !== 'affix' && member.sourceKind !== 'builtin').map(member => member.definition.id) ?? [];
   s.gems = newGems();
   s.gemQuality = Object.fromEntries(GEM_IDS.map(id => [id, 0]));
   const seen = new Set();
@@ -620,7 +620,7 @@ function withGemContext(s, context, callback) {
   }
   s.skillId = context.skill.id;
   s.socketSlot = context.equipmentSlot;
-  s.supports = context.supportInstances.map(member => member.support.id);
+  s.supports = context.supportInstances.filter(member => member.sourceKind !== 'affix' && member.sourceKind !== 'builtin').map(member => member.support.id);
   s.gems = gems;
   s.gemQuality = quality;
   s.activeGemInstanceId = context.instance.id;
@@ -888,7 +888,9 @@ function calculateStats(s,inactiveEquipment={},context){
   const transferShield=s.allocated.some(id=>!history?.has(id)&&nodeMap.get(id)?.effect==='necromanticAegis');
   const shieldDefences=equipmentStats(s,result,isAttack,transferShield);
   const nativeBase=nativeSkillDamage(s,skill,result,context?.damagePart);
-  result.damage+=nativeBase?.hit??(11+s.level*1.9);
+  // PoB: attack base damage is weapon + added damage only; the level
+  // fallback base applies to spells without a gem damage table.
+  result.damage+=nativeBase?.hit??(isAttack?0:(11+s.level*1.9));
   if(result.hasEldritch){
     result.eldritchPresence=bossPresence(s);
     if(s.charges.enabled)result.chargeCounts=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
@@ -2936,12 +2938,10 @@ export function perform(s,type,p={}){
       if(slot==='weapon'){
         s.weaponSwingIndex=0;
         const previousSkillId=s.skillId;
-        if(s.savedLink&&canUseSkill(skillForId(s.savedLink.skillId),item.weaponType)){
-          s.skillId=s.savedLink.skillId;s.supports=s.savedLink.supports;delete s.savedLink;
-          fallback+=` 已恢复${skillFor(s).name}和原辅助。`;
-        }else if(!canUseSkill(skillFor(s),item.weaponType)){
-          s.savedLink??={skillId:s.skillId,supports:[...s.supports]};
-          s.skillId=weaponFallback(item.weaponType);fallback+=` 主技能已回退为${skillFor(s).name}，换回兼容武器自动恢复。`;
+        // No automatic fallback (2026-12-25 decision): an incompatible
+        // weapon pauses the main skill until the player re-sockets manually.
+        if(!canUseSkill(skillFor(s),item.weaponType)){
+          fallback+=` 主技能与新武器不兼容，已停用，请手动重镶。`;
         }
         const selectedMinion=skillFor(s)?.effects?.minion;
         if(selectedMinion){

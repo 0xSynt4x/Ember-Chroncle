@@ -122,7 +122,7 @@ const POB_PERSISTENT_RUNTIME_STATUS_BASE = Object.freeze([
     "id": "pob-smoke-mine",
     "status": "discarded",
     "classification": "active_reserve_mine_hybrid",
-    "reason": "Smoke Mine 带 Movement 标签，2026-12-25 决定位移类技能石全部抛弃，不再接入。",
+    "reason": "Smoke Mine（SmokeMine）：带 Movement 标签，源机制为投掷地雷后引爆并将施放者传送至地雷位置，属位移机制；2026-12-25 决定位移类技能石全部抛弃，不再接入运行时、保留预算与存档结算。",
     "runtime": null
   },
   {

@@ -35,6 +35,8 @@ export const DEFERRED_EFFECTS = new Map([
   ['WallOfForce', 'user-deferred-mechanic'],
   ['Automation', 'user-deferred-mechanic'],
   ['Autoexertion', 'user-deferred-mechanic'],
+  ['BodyswapAltX', 'user-deferred-mechanic'],
+  ['SupportVoidstorm', 'user-deferred-mechanic'],
 ]);
 
 export const USER_DEFERRED_EFFECTS = new Map([
@@ -72,6 +74,8 @@ export const DEFERRED_SUPPORT_ARCHETYPES = new Map([
   ['High-Impact Mine', 'deployment-support-deferred'],
   ['Focused Ballista', 'deployment-support-deferred'],
   ['Locus Mine', 'deployment-support-deferred'],
+  ['Trap', 'deployment-support-deferred'],
+  ['Blastchain Mine', 'deployment-support-deferred'],
   // reservation supports
   ['Arrogance', 'reservation-support-deferred'],
   ['Generosity', 'reservation-support-deferred'],
@@ -117,10 +121,10 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   if (USER_DEFERRED_EFFECTS.has(effectId)) {
     return result('user-deferred', 'user-deferred', USER_DEFERRED_EFFECTS.get(effectId));
   }
+  if (DEFERRED_EFFECTS.has(effectId)) return result('deferred', 'deferred', DEFERRED_EFFECTS.get(effectId));
   // Movement skills are discarded as a class (2026-12-25 decision),
   // including their transfigured and Vaal variants.
   if (isMovement || DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'movement-discarded');
-  if (DEFERRED_EFFECTS.has(effectId)) return result('deferred', 'deferred', DEFERRED_EFFECTS.get(effectId));
   if (isAwakened) return result('deferred', 'deferred', 'awakened');
   if (isAlternateQuality) return result('deferred', 'deferred', 'alternate-quality');
   if (variantTypes.includes('other-alternative')) {

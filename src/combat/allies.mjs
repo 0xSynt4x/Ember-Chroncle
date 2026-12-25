@@ -856,11 +856,21 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
 
 // Only committed player hit and offering events enter this path. Each linked
 // active instance has its own sequential charge recovery queue, in seconds.
+// A single cast settles as several hit segments against the one encounter
+// target (e.g. Arc chain hops); those segments are one triggering hit for
+// granted minions, so each source instance triggers at most once per tick.
+const grantEventTicks=new WeakMap();
 function grantMinionsForEvent(s,r,support,event){
   const offered=event.type==='offering';
   const effectId=offered?'SupportHiveborn':'SupportLivingLightning';
   const grantedEffects=support?.grantedEffects?.filter(grant=>grant.supportEffectId===effectId);
   if(!grantedEffects?.length)return;
+  const sourceId=s.activeGemInstanceId??s.equipment[s.socketSlot]?.sockets?.gemIds[0];
+  const key=sourceId+':'+effectId;
+  let ticks=grantEventTicks.get(s.allies);
+  if(!ticks){ticks=new Map();grantEventTicks.set(s.allies,ticks);}
+  if(ticks.get(key)===s.elapsed)return;
+  ticks.set(key,s.elapsed);
   const bonuses={trigger:support.trigger,grantedEffects};
   const result=advancePobSupportEvent(bonuses,{}, {...event,now:s.elapsed*1000},()=>randomDraw(s));
   for(const grant of result.granted)triggerMinionGrantedEffect(s,r,grant);

@@ -103,11 +103,20 @@ test('instance validation enforces level, XP, quality, definition and ID/key bou
   state.gemInstances[instance.id] = {...instance, level: 20, xp: 1};
   assert.throws(() => validateGemInstances(state), /经验/);
 
-  const levelOneDefinition = {...instance, definitionId: 'pob-portal', level: 1, xp: 0};
-  state.gemInstances[instance.id] = levelOneDefinition;
+  // Portal is deferred (2026-12-25), so a Portal instance is rejected as
+  // unavailable even though its definition and level cap still resolve.
+  state.gemInstances[instance.id] = {...instance, definitionId: 'pob-portal', level: 1, xp: 0};
+  assert.throws(() => validateGemInstances(state), /暂不开放/);
+
+  // A capped in-scope gem (Empower, cap 3) still enforces zero XP at cap.
+  assert.equal(gemLevelCap('pob-support-empower'), 3);
+  const cappedDefinition = {...instance, definitionId: 'pob-support-empower', level: 3, xp: 0};
+  state.gemInstances[instance.id] = cappedDefinition;
   assert.equal(validateGemInstances(state), true);
-  state.gemInstances[instance.id] = {...levelOneDefinition, xp: 1};
+  state.gemInstances[instance.id] = {...cappedDefinition, xp: 1};
   assert.throws(() => validateGemInstances(state), /经验/);
+  state.gemInstances[instance.id] = {...cappedDefinition, level: 4};
+  assert.throws(() => validateGemInstances(state), /等级/);
 });
 
 test('socket and inventory views track a single reference and replacement returns the old gem', () => {

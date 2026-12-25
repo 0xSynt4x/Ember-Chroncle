@@ -12,7 +12,7 @@ function character(withSupport){
   state.level=90;
   equipGemAttributes(state);
   state.skillId='fireball';
-  if(withSupport)linkSupports(state,['mechanic-curse-frailty']);
+  if(withSupport)linkSupports(state,['curse-support-frailty']);
   return state;
 }
 
@@ -23,8 +23,8 @@ test('剥色辅助的 1–5 级效果从自定义基础值切换到导入的 PoB
   const actual=[];
 
   for(let level=1;level<=5;level++){
-    setGemInstanceProgress(state,'mechanic-curse-frailty',{level,xp:0});
-    const linked=linkedGemLevel(state,'mechanic-curse-frailty');
+    setGemInstanceProgress(state,'curse-support-frailty',{level,xp:0});
+    const linked=linkedGemLevel(state,'curse-support-frailty');
     assert.equal(linked.level,level);
     actual.push(curseGemInfo(state,'frailty').power);
   }
@@ -41,7 +41,7 @@ test('剥色的等级效果保留基础诅咒、首领减半与诅咒效果加�
   assert.equal(cursePower(state,enemy,'frailty',{}),.12);
 
   const linked=character(true);
-  setGemInstanceProgress(linked,'mechanic-curse-frailty',{level:3,xp:0});
+  setGemInstanceProgress(linked,'curse-support-frailty',{level:3,xp:0});
   linked.curses=['frailty'];
   linked.elapsed=0;
   const stats={curseEffectPct:.1,frailtyCurseEffectPct:.15};

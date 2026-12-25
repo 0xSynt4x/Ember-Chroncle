@@ -100,7 +100,7 @@ function applyMineAura(stats, mine, count) {
 }
 
 export function applyAuras(state, stats, minion, persistentSkills = []) {
-  const damageGrantedPerAura = stats.skillAuraDamagePct || 0;
+  const damageGrantedPerAura = stats.auraDamagePct || 0;
   stats.lifeReservationEfficiency = Math.min(.5, Math.floor(stats.intelligence / 10) * .02);
   stats.allyAuraCoverage = stats.supremeEgo ? 0 : Math.min(1, .5 * (1 + (stats.auraAreaPct || 0)));
   stats.allyAura = {};

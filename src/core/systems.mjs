@@ -46,12 +46,14 @@ export function gemEquipmentStats(s) {
 }
 export function gemLevelInfo(s, id = s.skillId, stats, layout) {
   const base = clamp(Math.trunc(gemProgress(s, id).level) || 1, 1, gemTrainingCap(id));
-  if (!GEM_LEVEL_DATA[id]) return {base, bonus:0, level:base, cap:20};
+  // Curse supports socket as curse-support-*; level data keys mechanic-curse-*.
+  const dataId = id?.startsWith('curse-support-') ? 'mechanic-curse-' + id.slice('curse-support-'.length) : id;
+  if (!GEM_LEVEL_DATA[dataId]) return {base, bonus:0, level:base, cap:20};
   const sockets = layout ?? stats?.gemLayout ?? socketInfo(s, stats);
   const persistentSocketed = equippedGemGroups(s).some(group =>
     group.persistent.some(member => member.definition?.id === id));
   const socketed = id === s.skillId ? sockets.mainOK : sockets.active.includes(id) || persistentSocketed;
-  return resolveGemLevel(id, base, stats ?? gemEquipmentStats(s), socketed);
+  return resolveGemLevel(dataId, base, stats ?? gemEquipmentStats(s), socketed);
 }
 export const effectiveGemLevel = (s, id, stats, layout) => gemLevelInfo(s, id, stats, layout).level;
 // Compare trained gems after level modifiers with the fixed level on the item.

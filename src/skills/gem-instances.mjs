@@ -26,6 +26,10 @@ for (const definition of SKILLS) {
   definitionsById.set(definition.id, {
     ...baseline,
     ...definition,
+    // The custom cyclone stays available even though the same-id PoB Cyclone
+    // is a discarded movement gem. Other SKILLS entries are PoB gems
+    // themselves (e.g. Blink/Mirror Arrow), so their scope status stands.
+    ...(definition.id === 'cyclone' ? {phaseStatus: undefined} : {}),
     category: baseline?.definitionCategory ?? 'active',
     roles: baseline?.roles ?? ['active'],
     attributeColors: baseline?.attributeColors ?? [],
@@ -64,7 +68,12 @@ export function gemDefinition(definitionId) {
 }
 
 /** Return whether a catalog definition is available in the current phase. */
+// Custom gems deferred by user decision (2026-12-25): rune supports and
+// Bodyswap of Sacrifice stay built but unavailable until revisited.
+const USER_DEFERRED_CUSTOM_GEMS = new Set(['mechanic-rune-trap', 'mechanic-rune-mine', 'bodyswap-sacrifice']);
+
 export function isGemAvailable(definitionId) {
+  if (USER_DEFERRED_CUSTOM_GEMS.has(definitionId)) return false;
   const definition = definitionsById.get(definitionId);
   return Boolean(definition) && (definition.phaseStatus === undefined || definition.phaseStatus === 'in-scope');
 }

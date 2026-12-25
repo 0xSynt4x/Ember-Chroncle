@@ -347,7 +347,10 @@ for(const minion of minionSkills){
 const SOURCE_BACKED_MANUAL_SKILLS={
   fireball:'fireball',cleave:'cleave',double:'double',split:'split',poison:'poison',
   frost:'frost',viper:'viper','summon-skeletons':'summon',heavy:'heavy',meteor:'meteor',
-  'ice-shot':'ice-shot',lightning:'lightning',cyclone:'cyclone',reave:'reave',
+  'ice-shot':'ice-shot',lightning:'lightning',reave:'reave',
+  // cyclone is a custom skill: the PoB Cyclone gem is a discarded movement
+  // gem, so it must not register as source-backed (its runtime profile is
+  // out of scope and nativeSkillDamage would dereference a null profile).
   tornado:'tornado',void:'void',smite:'smite','soul-drain':'soul-drain',divine:'divine',
 };
 

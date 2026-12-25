@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {awaken,guardFoe,tickFoe} from '../src/combat/foe-rules.mjs';
 import {enemyDefense,outgoing} from '../src/combat/defense.mjs';
-import {createGame,advanceGame,claimOffline,serializeGame,deserializeGame,perform} from '../src/core/engine.mjs';
+import {createGame,advanceGame,claimOffline,serializeGame,deserializeGame,perform,getStats} from '../src/core/engine.mjs';
+import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
 
 function target(index){
@@ -28,7 +30,11 @@ test('同种子削暴降低暴击伤害，限吸只减实际偷取，不降低�
   const original=createGame('witch',931);original.level=90;grantMechanicTalent(original,'siphon');original.running=true;original.autoFlask=false;
   function run(index,seed){
     const s=structuredClone(original);s.seed=seed;s.enemy={...target(index),interval:10,damage:0,actions:0,ailments:[],hp:1e6,maxHp:1e6};
-    s.playerHp=50;s.attackTimer=2;advanceGame(s,.5);return s;
+    s.playerHp=50;
+    const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
+    gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;
+    for(let i=0;i<12&&!s.lastHit;i++)advanceGame(s,.25);
+    return s;
   }
   let hit=false;
   for(let seed=1;seed<500;seed++){

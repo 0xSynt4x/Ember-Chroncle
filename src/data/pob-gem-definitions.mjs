@@ -40,8 +40,8 @@ export const POB_GEM_DEFINITION_COUNTS = {
     "support-hybrid": 19
   },
   "phaseStatusCounts": {
-    "in-scope": 721,
-    "deferred": 97,
+    "in-scope": 722,
+    "deferred": 96,
     "user-deferred": 4
   },
   "completionDenominator": 490,
@@ -55,9 +55,9 @@ export const POB_GEM_DEFINITION_COUNTS = {
   "sourceFileCount": 11,
   "completionStatusCounts": {
     "in-scope": 490,
-    "deferred": 294,
+    "deferred": 295,
     "user-deferred": 4,
-    "discarded": 34
+    "discarded": 33
   }
 };
 
@@ -2815,10 +2815,10 @@ export const POB_GEM_DEFINITIONS = [
       "base"
     ],
     "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseReason": "deployment-support-deferred",
+    "completionStatus": "deferred",
+    "completionReason": "deployment-support-deferred",
+    "completionEligible": false,
     "definitionCategory": "support",
     "sourceColor": 2,
     "attributeColors": [
@@ -13704,9 +13704,9 @@ export const POB_GEM_DEFINITIONS = [
       "transfigured"
     ],
     "phaseStatus": "deferred",
-    "phaseReason": "movement-discarded",
-    "completionStatus": "discarded",
-    "completionReason": "movement-discarded",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
     "completionEligible": false,
     "definitionCategory": "active",
     "sourceColor": 3,
@@ -24544,11 +24544,11 @@ export const POB_GEM_DEFINITIONS = [
     "variantTypes": [
       "base"
     ],
-    "phaseStatus": "in-scope",
-    "phaseReason": "current-phase",
-    "completionStatus": "in-scope",
-    "completionReason": "current-phase",
-    "completionEligible": true,
+    "phaseStatus": "deferred",
+    "phaseReason": "user-deferred-mechanic",
+    "completionStatus": "deferred",
+    "completionReason": "user-deferred-mechanic",
+    "completionEligible": false,
     "definitionCategory": "support-hybrid",
     "sourceColor": 2,
     "attributeColors": [
