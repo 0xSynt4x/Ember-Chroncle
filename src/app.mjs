@@ -272,11 +272,26 @@ function resetSelections(){
 }
 function enterCharacter(next,id){
   state=next;activeCharacterId=id;offline=null;
-  const elapsed=(Date.now()-state.lastSaved)/1000;
-  if(elapsed>0&&state.running)offline=claimOffline(state,elapsed);
+  const elapsed=Math.min(28800,Math.max(0,(Date.now()-state.lastSaved)/1000));
   talentView.reset();view='explore';lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenMap=null;seenGemLevels='';seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[11]||0;
-  resetSelections();closeModal();shell();save();window.scrollTo({top:0,behavior:'instant'});
-  if(offline)showOffline(offline);
+  resetSelections();closeModal();shell();window.scrollTo({top:0,behavior:'instant'});
+  if(elapsed>0&&state.running){
+    // Chunked offline simulation: a full 8h claim is ~115k ticks and would
+    // freeze the page if run synchronously.
+    let remaining=elapsed,total=null;
+    const step=()=>{
+      const slice=Math.min(remaining,240);
+      const part=claimOffline(state,slice);remaining-=slice;
+      total=total?Object.fromEntries(Object.keys(part).map(k=>[k,(total[k]||0)+(part[k]||0)])):part;
+      if(remaining>0&&state.running){
+        openModal('离线结算中','',`<div class="progress-track"><div class="progress-fill" style="width:${Math.round((1-remaining/elapsed)*100)}%"></div></div><p class="muted">${Math.round((1-remaining/elapsed)*100)}%</p>`);
+        setTimeout(step,0);return;
+      }
+      offline=total;save();render();showOffline(offline);
+    };
+    if(elapsed>120)openModal('离线结算中','','<p class="muted">0%</p>');
+    setTimeout(step,0);
+  }else save();
 }
 function leaveCharacter(){
   if(!save())return;
