@@ -398,7 +398,6 @@ export const SUPPORTS = [
   // —— 生存与节奏 ——
   support('guard','坚守辅助','攻击命中时回复生命。',8,['攻击'],'#83b8f5','shield'),
   support('leech','汲取辅助','满血时被辅助的攻击技能伤害更多。',18,['攻击'],'#ef7e87','heart'),
-  support('insight','启迪辅助','被辅助的技能获得更多宝石经验，伤害略低。',25,[],'#edbb70','book'),
   // —— 速度与暴击 ——
   support('haste','迅捷辅助','攻击速度提高。',8,['攻击'],'#7dd4df','wind'),
   support('precision','精准辅助','暴击几率提高。',8,[],'#be9df1','crosshair'),
@@ -450,35 +449,6 @@ export const SUPPORTS = [
   // —— 其他 ——
   support('culling','终结辅助','低血的敌人被击中即死，伤害提高。',20,[],'#c897d5','skull'),
   // —— 机制连接 ——
-  support('mechanic-trigger-attack','追刃触发辅助','与主技能连入插槽后，授予追刃：攻击技能结算后消耗 3 魔力，冷却 1.5 秒，追加基础直击的 35% 伤害且不暴击。',12,[],'#ef9180','axe',{type:'trigger',id:'attack'}),
-  support('mechanic-trigger-crit','星裂触发辅助','与主技能连入插槽后，授予星裂：主技能暴击后消耗 5 魔力，冷却 2 秒，追加基础直击的 80% 伤害且不暴击。',16,[],'#be9df1','spark',{type:'trigger',id:'crit'}),
-  support('mechanic-trigger-block','回击触发辅助','与主技能连入插槽后，授予回击：格挡后消耗 2 魔力，冷却 1 秒，追加基础直击的 55% 伤害且不暴击。',18,[],'#83b8f5','shield',{type:'trigger',id:'block'}),
-  support('mechanic-trigger-dodge','掠影触发辅助','与主技能连入插槽后，授予掠影：闪避后消耗 2 魔力，冷却 1 秒，追加基础直击的 50% 伤害且不暴击。',20,[],'#7dd4df','wind',{type:'trigger',id:'dodge'}),
-  support('mechanic-trigger-hurt','缝伤触发辅助','与主技能连入插槽后，授予缝伤：受伤后消耗 4 魔力，冷却 4 秒，回复 8% 可用生命上限。',22,[],'#ef7e87','heart',{type:'trigger',id:'hurt'}),
-  support('mechanic-trigger-kill','余温触发辅助','与主技能连入插槽后，授予余温：非触发技能击杀后消耗 2 魔力，冷却 2 秒，回复 6% 可用生命上限。',24,[],'#c897d5','skull',{type:'trigger',id:'kill'}),
-  support('mechanic-trigger-low','绝境回春触发辅助','与主技能连入插槽后，授予绝境回春：生命不高于 35% 时消耗 6 魔力，冷却 8 秒，回复 20% 可用生命上限。',26,[],'#f39a66','flame',{type:'trigger',id:'low'}),
-  support('mechanic-trigger-spent','回流触发辅助','与主技能连入插槽后，授予回流：主技能支付资源后消耗 2 魔力，冷却 2 秒，回复 4% 可用生命上限。',28,[],'#e6c976','bolt',{type:'trigger',id:'spent'}),
-  support('mechanic-trigger-period','钟鸣触发辅助','与主技能连入插槽后，授予钟鸣：战斗时钟每 3 秒消耗 4 魔力，冷却 3 秒，追加基础直击的 65% 伤害且不暴击。',30,[],'#7dd4df','clock',{type:'trigger',id:'period'}),
-  support('curse-support-frailty','剥色诅咒辅助','与主技能连入插槽后，命中施加剥色诅咒：火焰、冰霜、闪电抗性各降低 12 个百分点；对首领效果减半。',14,[],'#c897d5','skull',{type:'curse',id:'frailty'}),
-  support('curse-support-chains','迟暮诅咒辅助','与主技能连入插槽后，命中施加迟暮诅咒：敌人行动速度降低 20%，与冰缓相乘；对首领效果减半。',18,[],'#be9df1','link',{type:'curse',id:'chains'}),
-  support('curse-support-rot','蚀骨诅咒辅助','与主技能连入插槽后，命中施加蚀骨诅咒：敌人受到的持续伤害提高 25%；对首领效果减半。',22,[],'#83bd8b','dagger',{type:'curse',id:'rot'}),
-  support('curse-support-hunt','猎痕诅咒辅助','与主技能连入插槽后，命中施加猎痕诅咒：敌人受到的直击伤害提高 12%。',26,[],'#ef7e87','crosshair',{type:'curse',id:'hunt'}),
-  support('curse-support-abyss','深渊诅咒辅助','与主技能连入插槽后，命中施加深渊诅咒：敌人混沌抗性降低 15 个百分点。',30,[],'#be9df1','ghost',{type:'curse',id:'abyss'}),
-  support('mechanic-mark-puncture','穿刺印记辅助','选用穿刺印记后，物理命中穿刺几率 +55%。每层记录该次物理伤害的 10%，在 8 秒内的后续 5 次物理命中时分别附加。',12,[],'#ef9180','dagger',{type:'mark',id:'puncture'}),
-  support('mechanic-mark-armorBreak','破甲印记辅助','与主技能连入插槽后，命中有几率施加破甲：每层降低敌人 8% 的现有物理减伤，与碎甲相乘。',16,[],'#ef7e87','axe',{type:'mark',id:'armorBreak'}),
-  support('mechanic-mark-burn','灼烧印记辅助','与主技能连入插槽后，命中有几率施加灼烧：每秒造成触发直击基础值 10% 的火焰伤害，可与点燃共存。',20,[],'#f39a66','flame',{type:'mark',id:'burn'}),
-  support('mechanic-mark-brittle','易碎印记辅助','与主技能连入插槽后，命中有几率施加易碎：每层使敌人受到的后续直击伤害提高 5%。',24,[],'#85d4ed','snow',{type:'mark',id:'brittle'}),
-  support('mechanic-mark-weaken','衰弱印记辅助','与主技能连入插槽后，命中有几率施加衰弱：每层使敌人造成的伤害降低 5%。',28,[],'#c897d5','skull',{type:'mark',id:'weaken'}),
-  support('mechanic-mark-wither','枯萎印记辅助','与主技能连入插槽后，命中有几率施加枯萎：每层使敌人受到的混沌伤害提高 5%。',32,[],'#83bd8b','ghost',{type:'mark',id:'wither'}),
-  support('mechanic-counter-pierce','透锋战术辅助','与主技能连入插槽后，可选择透锋战术：直击穿透 15% 元素与混沌抗性，持续伤害不受益。',18,[],'#ef9180','sword',{type:'counter',id:'pierce'}),
-  support('mechanic-counter-expose','揭弱战术辅助','与主技能连入插槽后，可选择揭弱战术：命中后使目标曝露 4 秒，元素与混沌抗性降低 10%。',24,[],'#edbb70','crosshair',{type:'counter',id:'expose'}),
-  support('mechanic-counter-crush','碎甲战术辅助','与主技能连入插槽后，可选择碎甲战术：无视一半物理减伤，直击与流血均生效。',30,[],'#83b8f5','hammer',{type:'counter',id:'crush'}),
-  support('mechanic-rune-trap','流光陷阱辅助','与主技能连入插槽后，可启用流光陷阱：每 0.5 秒消耗 1 次储备，对敌人造成基础直击的 45% 伤害。',22,[],'#f39a66','flame',{type:'rune',id:'trap'}),
-  support('mechanic-rune-mine','星核地雷辅助','与主技能连入插槽后，可启用星核地雷：每布置 3 枚引爆一轮，造成基础直击的 40%、65%、90% 伤害。',28,[],'#e6c976','bolt',{type:'rune',id:'mine'}),
-  support('mechanic-ally-totem','代施图腾辅助','与主技能连入插槽后，可启用代施图腾：图腾每 1.5 秒造成主技能基础直击的 65% 伤害，不触发其他效果。',32,[],'#83bd8b','ghost',{type:'ally',id:'totem'}),
-  support('mechanic-orb-frenzy','狂怒球辅助','与主技能连入插槽后，可启用狂怒球：命中获 1 层，每层直击伤害提高 4%；满层命中耗尽并改为 +25%。',18,[],'#ef7e87','flame',{type:'orb',id:'frenzy'}),
-  support('mechanic-orb-power','暴击球辅助','与主技能连入插槽后，可启用暴击球：暴击或命中首领获 1 层，击杀再获 1 层；每层提高 3 个百分点暴击率。',22,[],'#be9df1','spark',{type:'orb',id:'power'}),
-  support('mechanic-orb-endurance','耐力球辅助','与主技能连入插槽后，可启用耐力球：击杀或受击获 1 层，每层承伤降低 4%；满层受击耗尽并改为减伤 30%。',26,[],'#83b8f5','shield',{type:'orb',id:'endurance'}),
 ];
 
 const sourceSupportTags = {
