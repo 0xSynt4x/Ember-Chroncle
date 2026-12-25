@@ -32,7 +32,13 @@ function playerAilmentDuration(stats, key, element) {
   if (specificDurationStats[key]) values.push(stats[specificDurationStats[key]] ?? 0);
   if (values.some(value => !Number.isFinite(value))) throw Error('角色异常持续时间修正无效。');
   const taken = values.reduce((sum, value) => sum + value, 0);
-  return (key === 'bleed' ? 5 : durations[key]) * Math.max(0, 1 + taken);
+  let duration = (key === 'bleed' ? 5 : durations[key]) * Math.max(0, 1 + taken);
+  // Solipsism: 2% reduced duration of elemental ailments per 15 intelligence.
+  if (stats.solipsism && ['fire','cold','lightning'].includes(element))
+    duration *= Math.max(0, 1 - .02 * Math.floor((stats.intelligence || 0) / 15));
+  // Lethe Shade: 100% more duration of ailments on you.
+  if (stats.letheShade) duration *= 2;
+  return duration;
 }
 
 // Empowered map ailments start at 20%. PoB applies on-self increased/reduced
@@ -117,7 +123,12 @@ export function tickPlayerAilments(s, stats, dt) {
     throw Error('角色异常状态计时或减伤数值无效。');
   }
   const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct);
-  const lessDamageTakenFromDot = Math.max(0, 1 - stats.lessDamageTaken);
+  // Lethe Shade: 50% less damage over time taken if it started in the past second.
+  const takingDot = state.ignite > 0 || state.bleeds.length > 0;
+  if (takingDot && s.letheDotSince === undefined) s.letheDotSince = s.elapsed;
+  if (!takingDot) delete s.letheDotSince;
+  const letheFactor = stats.letheShade && takingDot && s.elapsed - s.letheDotSince < 1 ? .5 : 1;
+  const lessDamageTakenFromDot = Math.max(0, 1 - stats.lessDamageTaken) * letheFactor;
   if (state.ignite > 0) {
     const raw = state.rate * Math.min(dt, state.ignite);
     if (!Number.isFinite(raw)) throw Error('点燃伤害无效。');

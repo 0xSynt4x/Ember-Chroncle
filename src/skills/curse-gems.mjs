@@ -131,8 +131,15 @@ export function applyBlasphemyReservations(s, stats) {
     const efficiency = 1 + (stats.manaReservationEfficiency || 0)
       + (stats.curseAuraReservationEfficiency || 0);
     const cost = Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
-    if (stats.manaCap < cost) continue;
-    stats.manaCap -= cost;
+    // Blood Magic reserves life instead of mana.
+    if (stats.bloodMagic) {
+      const lifeShare = pct / 100 * multiplier / (1 + (stats.lifeReservationEfficiency || 0));
+      if (stats.chaosInoculation || (stats.lifeReservedPct || 0) + lifeShare > .900001) continue;
+      stats.lifeReservedPct = (stats.lifeReservedPct || 0) + lifeShare;
+    } else {
+      if (stats.manaCap < cost) continue;
+      stats.manaCap -= cost;
+    }
     stats.blasphemyReservations[gem.id] = cost;
     active.add(gem.id);
   }

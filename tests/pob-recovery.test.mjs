@@ -273,7 +273,6 @@ test('PoB 44306 projectile speed and 5560 skill area each contribute to the open
 test('PoB 51440 extends sustained healing and 19858 accelerates its last fractional tick across saves', () => {
   for (const speed of [1, 1.3]) {
     const s = build('ranger', 51440, ...(speed === 1 ? [] : [19858]));
-    grantMechanicTalent(s, 'flaskBlood');
     const stats = getStats(s);
     near(stats.flaskDurationPct, .2);
     near(stats.flaskRecoveryRatePct, speed - 1);
@@ -336,7 +335,7 @@ test('PoB 43491 reduces both flask costs and rejects a balance one thousandth sh
     const loaded = reload(s);
     act(loaded, 'flask');
     assert.equal(loaded.flaskCharges, 0);
-    assert.ok(loaded.playerHp > s.playerHp);
+    assert.ok(loaded.flaskHealing > 0);
     assert.equal(reload(loaded).flaskCooldown, 8);
   }
 });

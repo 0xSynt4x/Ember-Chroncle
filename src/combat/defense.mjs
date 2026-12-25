@@ -83,12 +83,16 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const now = Number.isFinite(s.elapsed) ? s.elapsed : 0;
   const auraTime = Math.max(0, now - (e?.startedAt ?? now));
   const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
+  const glacialCageTaken=stats?.glacialCage?Math.min(.1,Math.floor(e.chillSeconds||0)*.01):0;
   const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0)+(stats?.enemyDamageTakenPct||0)
-    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0);
+    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)+glacialCageTaken;
+  // Bitter Frost: chilled enemies take increased cold damage equal to the
+  // chill effect on them.
+  const bitterFrostTaken=stats?.bitterFrost&&e.chillTime>0?(e.chill||0):0;
   const elementalTaken=stats?.enemyElementalDamageTakenPct||0;
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');
-    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0))*(type==='physical'?1+prideRamp:1);
+    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0))*(type==='physical'?1+prideRamp:1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats))*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return e.foe&&foeProfile(e).weak===type?dealt*1.35:dealt;
@@ -103,7 +107,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   // Increased damage taken scales every channel, while elemental taken stays
   // limited to its matching types. The scaled parts feed leech and meter shares.
   for(const type of Object.keys(result.parts)){
-    result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0);
+    result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'physical') {
       result.parts[type] *= 1 + prideRamp;
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
@@ -156,15 +160,19 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   return {attack:total(attackParts),spell:total(spellParts)};
 }
 function blockedHitFraction(r){return Math.max(0,Math.min(1,r.blockEffect||0));}
-export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
+export function incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
   const {attack,spell}=incomingDamageBySource(s,r,raw,suppressed);
   const blockEffect=blockedHitFraction(r);
-  return attack*(blockedAttack?blockEffect:1)+spell*(blockedSpell?blockEffect:1);
+  return {attack:attack*(blockedAttack?blockEffect:1),spell:spell*(blockedSpell?blockEffect:1)};
+}
+export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
+  const {attack,spell}=incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed);
+  return attack+spell;
 }
 export function expectedIncoming(s,r,raw){
   const {attack,spell}=incomingDamageBySource(s,r,raw);
   const blockEffect=blockedHitFraction(r);
   const attackTaken=attack*(1-(r.block||0)*(1-blockEffect));
-  const spellTaken=spell*(1-(r.spellBlock||0)*(1-blockEffect));
+  const spellTaken=spell*(1-(r.spellBlock||0)*(1-blockEffect))*(1-(r.spellDodge||0));
   return attackTaken+spellTaken*(1-(r.suppression||0)*suppressionFraction(r));
 }

@@ -264,21 +264,23 @@ function applySacrificeAilments(s,r,data,hit,critical,more){
   const rates=calculateAilmentRates({packets:hit.basePackets,skill:data.skill,support,result:r,
     genericIncrease:(r.globalIncrease??1)-1-(r.spellDamagePct||0)-(support.increased?.spell||0)-
       (support.increased?.all||0)-(r.areaPct||0)-(r.damageWithHitsPct||0)});
+  const ailmentCrit=critical&&!r.elementalOverload;
+  const canAilment=!r.perfectAgony||ailmentCrit;
   const scale=more*(support.damage??1)*(1+(data.values['active_skill_ailment_damage_+%_final']||0)/100)*
-    (critical?(r.perfectAgony?r.critMulti:1.5):1);
+    (ailmentCrit&&!r.perfectAgony?1.5:1);
   const enemy=s.enemy;
   const duration=support.ailmentDuration??1;
   const poisonChance=(r.poisonChance||0)+(support.poisonChance||0);
-  if(rates.poison>0&&poisonChance>0&&randomDraw(s)<poisonChance){
+  if(canAilment&&rates.poison>0&&poisonChance>0&&randomDraw(s)<poisonChance){
     const remaining=2*duration*(1+(r.poisonDurationPct||0))/(1+(r.poisonFaster||0));
     if(remaining>0)enemy.ailments.push({kind:'poison',rate:rates.poison*scale,remaining});
   }
   const igniteChance=(r.igniteChance||0)+(support.igniteChance||0);
-  if(rates.ignite>0&&(critical||igniteChance>0&&randomDraw(s)<igniteChance)){
+  if(canAilment&&rates.ignite>0&&(ailmentCrit||igniteChance>0&&randomDraw(s)<igniteChance)){
     const remaining=igniteBaseDuration(r)*duration*(1+(r.igniteDurationPct||0)+(r.elementalAilmentDurationPct||0))/(1+(r.igniteFaster||0));
     if(remaining<=0)return;
     const alreadyIgnited=enemy.ailments.some(effect=>effect.kind==='ignite'&&effect.remaining>0);
-    const ignite={kind:'ignite',rate:rates.ignite*scale*(r.burningHeart?1.8:1),remaining};
+    const ignite={kind:'ignite',rate:rates.ignite*scale,remaining};
     if(support.combustionFireResist)ignite.combustionFireResist=support.combustionFireResist;
     enemy.ailments.push(ignite);
     s.recent.igniteEnemy=s.elapsed;
@@ -1287,6 +1289,7 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   const sourceStats=nativeDot?minionActionSourceStatsAtLevel(action,unit.actorLevel):{};
   const spellModifiers=!nativeDot||sourceStats.spell_damage_modifiers_apply_to_skill_dot>0;
   let increased=(support.damagePct||0)+(r.minionPct||0)+(equipment.damagePct||0)+
+    (r.conduitCharges?.frenzy||0)*.04+
     (r.allyAura?.damagePct||0)+(actionSupport.increased?.all||0);
   for(const type of damagePath||[]){
     let typeIncrease=actionSupport.increased?.[type]||0;
@@ -1713,6 +1716,29 @@ function recordMinionDeath(s,r,record,unit,{enemyKilled=false}={}){
   return explosion;
 }
 
+// Minion Instability: minions explode when reduced to low life, dealing
+// 33% of their maximum life as fire damage to nearby enemies. The single
+// enemy model takes the full explosion, scaled by minion damage modifiers.
+export function explodeLowLifeMinions(s,r,record=()=>{}){
+  if(!r.minionInstability||!s.enemy||s.enemy.hp<=0)return;
+  const e=s.enemy;
+  for(const unit of [...s.allies.units]){
+    if(e.hp<=0)break;
+    if(unit.hp<=0||unit.hp>unit.maxHp*.5||unit.conditions?.invulnerable)continue;
+    if(s.allies.mode==='totem'&&!isSupportMinion(unit))continue;
+    const raw=unit.maxHp*.33*(1+(r.minionPct||0));
+    const damage=Math.min(e.hp,outgoing(s,e,raw,{fire:1},undefined,r));
+    if(damage>0){
+      e.hp-=damage;
+      s.allies.damage+=damage;s.allies.hits++;
+      record(e,'direct',damage,unit.id);
+    }
+    s.allies.units.splice(s.allies.units.indexOf(unit),1);
+    unit.hp=0;
+    recordMinionDeath(s,r,record,unit);
+  }
+}
+
 function resolveMinionAction(s,r,record,unit,actionId,support){
   const action=minionAction(unit,actionId);if(!action)return false;
   executeMinionAction(s,r,record,unit,action,support);
@@ -2018,7 +2044,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const support=r.minionSupport||{};
   const element=['fire','cold','lightning'][s.zoneId%3];
   const chaos=s.zoneId>=6?.1:0;
-  const physicalReduction=pack?r.minionPhysicalReduction:armyUnit?Math.max(u.physicalReduction||0,r.minionPhysicalReduction||0):r.totemPhysicalReduction;
+  const conduitEndurance=(pack||armyUnit)?(r.conduitCharges?.endurance||0)*.04:0;
+  const physicalReduction=(pack?r.minionPhysicalReduction:armyUnit?Math.max(u.physicalReduction||0,r.minionPhysicalReduction||0):r.totemPhysicalReduction)+conduitEndurance;
   // RaisedSkeleton and RaisedSkeletonCaster share these base resistances in PoB.
   const elementalResistance=pack ? .4+(r.minionResistance||0) : armyUnit?
     (u.resistances?.[element]||0)+(support.elementalResistance||0)+(r.minionResistance||0):(r.totemResistance||0);
@@ -2032,7 +2059,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   };
   const elementalCap=elementalCaps[element];
   const chaosCap=Math.min(.9,.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0));
-  const elementalTotal=elementalResistance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes;
+  const elementalTotal=elementalResistance+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes;
   const resistance={
     [element]:Math.min(elementalCap,elementalTotal),
     chaos:pack?Math.min(chaosCap,.2+(r.minionChaosResistance||0)+(shield?.chaosResistance||0)):

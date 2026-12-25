@@ -9,8 +9,8 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const reload=s=>deserializeGame(serializeGame(s));
-const sources={strength:'ironSkin',dexterity:'ghostDance',intelligence:'soulPact',life:'bloodSacrifice',
-  mana:'zealotsOath',armor:'ironSkin',shield:'zealotsOath',resist:'zealotsOath',accuracy:'steadyBlows',minion:'soulPact'};
+const sources={strength:'ironReflexes',dexterity:'ghostDance',intelligence:'minionInstability',life:'bloodMagic',
+  mana:'zealotsOath',armor:'ironReflexes',shield:'zealotsOath',resist:'zealotsOath',accuracy:'resoluteTechnique',minion:'minionInstability'};
 function toggle(s,...ids){
   for(const id of ids){
     grantMechanicTalent(s,sources[id]);

@@ -168,7 +168,7 @@ for (const [classId, echo, expected] of [['witch',false,8], ['witch',true,16], [
   });
 }
 
-test('生命回复和护盾充能分别乘以 1.07 和 1.08，瞬回药剂按原比例回复', () => {
+test('生命回复和护盾充能分别乘以 1.07 和 1.08，生命药剂持续回复', () => {
   const s = encounter(character());
   const stats = getStats(s);
   const control = structuredClone(s);
@@ -185,12 +185,13 @@ test('生命回复和护盾充能分别乘以 1.07 和 1.08，瞬回药剂按原
   near(s.barrier - barrier, base.chargeRate * 1.08 * .25);
   const before = s.playerHp;
   act(s, 'flask');
-  near(s.playerHp - before, stats.maxHp * flaskFraction(control, base));
+  near(s.playerHp, before);
+  assert.ok(s.flaskHealing > 0);
+  near(s.flaskHealingRate, stats.maxHp * flaskFraction(control, base) / 3);
 });
 
 test('持续药剂按生命恢复率放大每帧治疗，读档后仍只应用一次', () => {
   const build = character('ranger');
-  grantMechanicTalent(build, 'flaskBlood');
   const s = encounter(build);
   const control = structuredClone(s);
   const stats = getStats(s);

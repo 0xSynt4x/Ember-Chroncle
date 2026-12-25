@@ -84,7 +84,8 @@ export function persistentSkillRuntime(state, stats) {
     const reservationSupport = reservationSupportForGroup(group, definition, stats);
     if (reservationSupport.arrogance) status.arrogance = reservationSupport.arrogance;
     if (reservationSupport.generosity) status.generosity = reservationSupport.generosity;
-    const pool = status.arrogance && runtime.reservationPool !== 'none' && !blessing
+    // Blood Magic reserves life instead of mana.
+    const pool = (status.arrogance || stats.bloodMagic) && runtime.reservationPool !== 'none' && !blessing
       ? 'life' : runtime.reservationPool;
     // Linked supports scale reservation by their mana multiplier
     // (Enlighten 92% at lv3, Increased Duration 140%, Generosity 100%...),
@@ -189,9 +190,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const lifeEfficiency = 1 + stats.lifeReservationEfficiency;
     const manaEfficiency = 1 + (stats.manaReservationEfficiency || 0);
     const auraMore = stats.supremeEgo && minion.aura ? 1.4 : 1;
-    const mana = Math.ceil(stats.maxMana * minion.manaPercent / 100 * auraMore / manaEfficiency - 1e-9);
-    const life = minion.lifePercent
-      ? Math.ceil(minion.lifePercent / lifeEfficiency - 1e-9) / 100
+    // Blood Magic reserves life instead of mana.
+    const mana = stats.bloodMagic ? 0
+      : Math.ceil(stats.maxMana * minion.manaPercent / 100 * auraMore / manaEfficiency - 1e-9);
+    const life = minion.lifePercent || stats.bloodMagic
+      ? Math.ceil((minion.lifePercent || minion.manaPercent * auraMore) / lifeEfficiency - 1e-9) / 100
       : 0;
     const active = stats.minionReservationActive && stats.manaCap >= mana &&
       (!life || !stats.chaosInoculation && life <= .900001);

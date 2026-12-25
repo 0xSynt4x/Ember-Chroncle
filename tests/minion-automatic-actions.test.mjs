@@ -293,7 +293,7 @@ test('Dark Pact checks quality and life payment before sacrificing the player',(
   const state=character('dark-pact',7316);
   socketSkill(state,'dark-pact',0,20);
   startCombat(state);
-  const stats={...getStats(state),bloodContract:true};
+  const stats={...getStats(state),bloodMagic:true};
   const cost=stats.manaCost;
   state.playerHp=stats.fullLife*.14+cost-.5;
   const before=state.playerHp;

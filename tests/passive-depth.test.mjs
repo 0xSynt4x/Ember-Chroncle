@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TREE_NODES,CLASS_START_NODES} from '../src/core/talent-tree.mjs';
-import {createGame,perform,getStats,serializeGame,deserializeGame,flaskFraction,generateItem} from '../src/core/engine.mjs';
+import {createGame,perform,getStats,serializeGame,deserializeGame,flaskFraction,generateItem,advanceGame} from '../src/core/engine.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
@@ -63,7 +63,7 @@ test('specialized damage only benefits compatible skills and flasks heal more',(
   const s=createGame('scion',91);s.level=40;
   const baseline=flaskFraction(s);assert.ok(perform(s,'allocate-path',{nodeId:'pob-18402'}).ok);
   assert.ok(flaskFraction(s)>baseline);
-  s.playerHp=1;assert.ok(perform(s,'flask').ok);assert.ok(Math.abs(s.playerHp-1-flaskFraction(s)*getStats(s).maxHp)<1e-6);
+  s.playerHp=1;assert.ok(perform(s,'flask').ok);assert.ok(s.flaskHealing>0);s.running=true;advanceGame(s,3);assert.ok(s.playerHp>1+flaskFraction(s)*getStats(s).maxHp*.9);
 });
 test('a granted full reset can be used once across saves',()=>{
   const initial=createGame('duelist',1);initial.level=40;

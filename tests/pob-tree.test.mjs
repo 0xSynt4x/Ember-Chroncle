@@ -39,10 +39,9 @@ test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双�
     assert.equal(node.orbit, source.orbit);
     assert.equal(node.orbitIndex, source.orbitIndex);
     assert.equal(!!node.isJewelSocket, !!source.isJewelSocket);
-    if (!node.adapted) {
-      assert.equal(node.kind === 'keystone', !!source.isKeystone);
-      assert.equal(node.kind === 'notable' && !node.isJewelSocket, !!source.isNotable);
-    }
+    assert.equal(node.adapted,undefined);
+    assert.equal(node.kind === 'keystone', !!source.isKeystone);
+    assert.equal(node.kind === 'notable' && !node.isJewelSocket, !!source.isNotable);
     const expected = new Set([...source.in, ...source.out].map(Number).filter(id => byPob.has(id)));
     assert.equal(node.connections.length, expected.size, node.id);
     for (const id of node.connections) {
@@ -107,9 +106,10 @@ test('PoB 编号和英文名可查到同一节点，珠宝插槽与大天赋分�
   assert.deepEqual(searchTalentNodes('完美苦痛'), [byPob.get(23407)]);
   assert.equal(searchTalentNodes('珠宝插槽').length, 21);
   const notables = searchTalentNodes('大天赋');
-  assert.equal(notables.length, 453);
+  assert.equal(notables.length, 454);
   assert.ok(notables.every(node => node.kind === 'notable' && !node.isJewelSocket));
-  assert.equal(TREE_NODES.filter(node => node.adapted).length, 28);
+  assert.equal(TREE_NODES.filter(node => node.adapted).length, 0);
+  assert.equal(TREE_NODES.filter(node => node.kind === 'keystone').length, 48);
   assert.equal(byPob.get(50288).effect, 'ironWill');
   assert.equal(byPob.get(12926).effect, 'ironGrip');
   assert.equal(byPob.get(31703).effect, 'painAttunement');

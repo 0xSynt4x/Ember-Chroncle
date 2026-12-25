@@ -151,7 +151,6 @@ test('指挥荣耀通过部署、撤回和阵亡友军刷新正常角色属性�
 
 test('远古之力随实际生命药剂喝下和效果结束增减元素伤害', () => {
   const state = encounter('ranger', [36281], 'ice-shot');
-  grantMechanicTalent(state, 'flaskBlood');
   const before = getStats(state);
   state.playerHp = before.maxHp * .5;
   act(state, 'flask');

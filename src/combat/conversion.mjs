@@ -114,7 +114,8 @@ export function conversionPlan({ skill = {}, wholeSpellTo = null, supports = [] 
 
 const amountOf = range => range ? (nonnegative(range.min) + nonnegative(range.max)) / 2 : 0;
 export const igniteBaseDuration = result => result.voraciousFlame ? 1 : 4;
-export const allowsDamage = (result, type) => (!result.voraciousFlame || type === 'fire') && (!result.roilingTempest || type === 'lightning');
+export const allowsDamage = (result, type) => (!result.voraciousFlame || type === 'fire') && (!result.roilingTempest || type === 'lightning')
+  && (!result.avatarOfFire || type === 'fire') && (!result.bitterFrost || type === 'cold');
 
 export function hitConversionModifiers(support, result) {
   const supports = [];
@@ -126,6 +127,12 @@ export function hitConversionModifiers(support, result) {
   ]) if (nonnegative(result[key]) > 0) supports.push({ from, to, amount: result[key], source: `talent:${key}` });
   if (support.coldToFire) supports.push({ from: 'cold', to: 'fire', amount: support.coldToFire });
   if (nonnegative(result.coldToFire) > 0) supports.push({ from: 'cold', to: 'fire', amount: result.coldToFire, source: 'talent:coldToFire' });
+  // Avatar of Fire converts half of physical, cold and lightning to fire.
+  if (result.avatarOfFire) {
+    supports.push({ from: 'physical', to: 'fire', amount: .5, source: 'keystone:avatarOfFire' });
+    supports.push({ from: 'lightning', to: 'fire', amount: .5, source: 'keystone:avatarOfFire' });
+    supports.push({ from: 'cold', to: 'fire', amount: .5, source: 'keystone:avatarOfFire' });
+  }
   // Element-to-chaos is deliberately last, after support/talent cold-to-fire.
   for (const from of ELEMENTS) {
     const fireShare = from === 'fire' ? nonnegative(result.fireToChaos) : 0;
@@ -240,6 +247,10 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
 const multiplierOf = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 1;
 
 export function dotMultiplier(result, type, kind) {
+  // Perfect Agony: the ailment DoT multiplier equals the critical strike
+  // multiplier (PoB CalcOffence DotMultiplier OVERRIDE), replacing every
+  // other DoT multiplier source for ailments.
+  if (kind && result.perfectAgony) return 1 + Math.max(1.5, Math.min(4, Number(result.critMulti) || 1.5));
   const typed = signed(result[`${type}DotMultiplier`]);
   const ailment = kind ? signed(result[`${kind}DotMultiplier`]) : 0;
   return Math.max(0, 1 + signed(result.dotMultiplier) + typed + ailment);

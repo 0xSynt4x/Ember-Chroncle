@@ -45,17 +45,17 @@ test('removing a support source stops its derived trigger and save reload recomp
 test('talent sourced mechanics unlock after allocating the actual talent node',()=>{
   const s=createGame('warrior',604);
   assert.equal(perform(s,'stack',{id:'strength'}).ok,false);
-  grantMechanicTalent(s,'ironSkin');
+  grantMechanicTalent(s,'ironReflexes');
   assert.equal(getStats(s).mechanicAccess.stacking.strength,true);
   assert.ok(perform(s,'stack',{id:'strength'}).ok);
 });
 
 test('a selected conversion stops affecting stats immediately when its talent source disappears',()=>{
   const s=createGame('warrior',607);
-  grantMechanicTalent(s,'ironSkin');
+  grantMechanicTalent(s,'ironReflexes');
   assert.ok(perform(s,'stack',{id:'strength'}).ok);
   const activeArmor=getStats(s).armor;
-  const sourceNode=TREE_NODES.find(node=>node.effect==='ironSkin');
+  const sourceNode=TREE_NODES.find(node=>node.effect==='ironReflexes');
   s.allocated=s.allocated.filter(id=>id!==sourceNode.id);
   const withoutSource=getStats(s).armor;
   assert.ok(activeArmor>withoutSource);
@@ -73,9 +73,9 @@ test('stale rune and ally mode caches are recomputed from current sources on rel
 
 test('save validation rejects selected conversions whose talent source was forged away',()=>{
   const talent=createGame('warrior',617);
-  grantMechanicTalent(talent,'ironSkin');
+  grantMechanicTalent(talent,'ironReflexes');
   assert.ok(perform(talent,'stack',{id:'strength'}).ok);
-  const sourceNode=TREE_NODES.find(node=>node.effect==='ironSkin');
+  const sourceNode=TREE_NODES.find(node=>node.effect==='ironReflexes');
   talent.allocated=talent.allocated.filter(id=>id!==sourceNode.id);
   assert.throws(()=>deserializeGame(serializeGame(talent)),/机制缺少装备、技能石或天赋来源/);
 });
