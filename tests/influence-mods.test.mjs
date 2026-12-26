@@ -11,7 +11,7 @@ import {random} from '../src/core/systems.mjs';
 const stones=['crusader','redeemer','hunter','warlord'];
 const reload=s=>deserializeGame(serializeGame(s));
 function game(){
-  const s=createGame('scion',581097);s.level=100;s.gold=1e7;
+  const s=createGame('scion',581097);s.level=100;
   for(const id of [...stones,'divine'])s.currency[id]=1000;
   return s;
 }

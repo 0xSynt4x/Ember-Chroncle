@@ -18,7 +18,7 @@ function checkRare(item){
 }
 
 test('awakening guarantees both factions, chaos keeps the tags and rerolls from the weighted pool',()=>{
-  const s=createGame('witch',931);s.level=100;s.gold=1e7;
+  const s=createGame('witch',931);s.level=100;
   const use=(item,currency,donorId)=>{
     s.currency[currency]=1;
     const r=perform(s,'craft',{id:item.id,currency,donorId});assert.ok(r.ok,r.message);
@@ -45,11 +45,11 @@ test('awakening guarantees both factions, chaos keeps the tags and rerolls from 
   const online=deserializeGame(serializeGame(s)),offline=deserializeGame(serializeGame(s));
   advanceGame(online,3600);claimOffline(offline,3600);
   assert.ok(online.kills>0);
-  for(const k of ['kills','seed','equipment','inventory','gold','playerHp'])assert.deepEqual(offline[k],online[k],k);
+  for(const k of ['kills','seed','equipment','inventory','playerHp'])assert.deepEqual(offline[k],online[k],k);
 });
 
 test('essence reserves its source group while both rare rerolls preserve the base influence',()=>{
-  const s=createGame('scion',824891);s.level=100;s.gold=1e9;
+  const s=createGame('scion',824891);s.level=100;
   const use=(item,currency)=>{
     s.currency[currency]=10000;
     const result=perform(s,'craft',{id:item.id,currency});assert.ok(result.ok,result.message);
@@ -72,7 +72,7 @@ test('essence reserves its source group while both rare rerolls preserve the bas
 });
 
 test('awakening rejects same-faction and ineligible donors before consuming either item or RNG',()=>{
-  const s=createGame('scion',824892);s.level=100;s.gold=1e9;
+  const s=createGame('scion',824892);s.level=100;
   const [target,donor]=['hunter','redeemer'].map(influence=>{
     const item=generateItem(s,100,'normal','boots');item.rarity='rare';s.inventory.push(item);
     s.currency[influence]=1;
@@ -81,7 +81,7 @@ test('awakening rejects same-faction and ineligible donors before consuming eith
   });
   s.currency.awakener=1;
   assert.deepEqual(awakeningCandidates(s,target),[donor]);
-  for(const patch of [{influences:['hunter']},{protected:true},{insured:true},{corrupted:true},{mirrored:true},{slot:'body'}]){
+  for(const patch of [{influences:['hunter']},{protected:true},{corrupted:true},{mirrored:true},{slot:'body'}]){
     const state=structuredClone(s);
     const item=state.inventory.find(i=>i.id===target.id);
     Object.assign(state.inventory.find(i=>i.id===donor.id),patch);

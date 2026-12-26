@@ -26,8 +26,8 @@ test('forecast is reproducible and isolates the live encounter, strategy, loot a
   assert.ok(typeof f.name==='string'&&f.name.length>0);
   assert.equal(f.stopped,0);
   assert.ok(f.bosses>0&&Number.isFinite(f.bossSeconds)&&f.bossSeconds>0);
-  assert.ok(f.hour.kills>0&&f.hour.gold>0&&f.hour.xp>0);
-  for(const k of ['kills','xp','gold','currency','drops','deaths']){
+  assert.ok(f.hour.kills>0&&f.hour.xp>0);assert.equal('gold' in f.hour,false);
+  for(const k of ['kills','xp','currency','drops','deaths']){
     const lo=f.low[k],avg=f.hour[k],hi=f.high[k];
     assert.ok(Number.isFinite(hi)&&0<=lo&&lo<=avg&&avg<=hi,k);
     assert.equal(f.eight[k],avg*8,k);
@@ -57,12 +57,12 @@ test('saved plans switch between campaign and rift without sharing rules or rest
   assert.ok(perform(s,'rift',{tier:7}).ok);
   Object.assign(s,{autoAdvance:false,autoMaps:true,autoFlask:true,autoSalvage:'off'});
   assert.ok(perform(s,'strategy',{enabled:false,rules:[]}).ok);
-  act(s,'save','裂隙');s.gold=1234;
+  act(s,'save','裂隙');s.currency.chaos=1234;
   const loaded=deserializeGame(serializeGame(s));assert.deepEqual(loaded.idlePlans,s.idlePlans);
   const campaign=loaded.idlePlans.findIndex(p=>p.name==='练级');
   const rift=loaded.idlePlans.findIndex(p=>p.name==='裂隙');
   const settings=()=>[loaded.zoneId,loaded.riftTier,loaded.autoAdvance,loaded.autoMaps,loaded.autoFlask,
-    loaded.autoSalvage,loaded.strategy.enabled,loaded.strategy.rules,loaded.gold];
+    loaded.autoSalvage,loaded.strategy.enabled,loaded.strategy.rules,loaded.currency.chaos];
   act(loaded,'load',campaign);
   assert.deepEqual(settings(),[2,0,true,false,false,'magic',true,rules,1234]);
   loaded.strategy.rules[0].value=10;

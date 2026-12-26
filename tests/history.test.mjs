@@ -11,7 +11,7 @@ const reload=s=>deserializeGame(serializeGame(s));
 const act=(s,op,branch,mode)=>perform(s,'history',{op,branch,mode});
 function fresh(){
   const s=createGame('witch',931);
-  s.level=100;s.gold=4000;s.currency.regret=99;
+  s.level=100;s.currency.chaos=20;s.currency.regret=99;
   return s;
 }
 function visit(s,branch='witch'){
@@ -24,11 +24,11 @@ function reject(s,...args){
   assert.deepEqual(s,before);
 }
 
-test('历史珠宝：生成和重抽各扣 2000，拒绝时不扣钱也不推进随机序列',()=>{
+test('历史珠宝：生成和重抽各扣 10 混沌石，拒绝时不扣通货也不推进随机序列',()=>{
   const s=fresh();visit(s);visit(s,'ranger');
   reject(s,'equip','witch',first);
-  s.gold=1999;reject(s,'roll');s.gold=4000;
-  assert.ok(act(s,'roll').ok);assert.equal(s.gold,2000);
+  s.currency.chaos=9;reject(s,'roll');s.currency.chaos=20;
+  assert.ok(act(s,'roll').ok);assert.equal(s.currency.chaos,10);
   const {seed,branch}=s.historyJewel;
   assert.ok(Number.isInteger(seed));assert.equal(branch,'');
   reject(s,'equip','warrior',first);reject(s,'equip','missing',first);
@@ -43,7 +43,7 @@ test('历史珠宝：生成和重抽各扣 2000，拒绝时不扣钱也不推进
   assert.equal(s.historyJewel.seed,seed);assert.equal(s.historyJewel.branch,'');
   const copy=reload(s);
   for(const state of [s,copy])assert.ok(act(state,'roll').ok);
-  assert.equal(s.gold,0);assert.notEqual(s.historyJewel.seed,seed);
+  assert.equal(s.currency.chaos,0);assert.notEqual(s.historyJewel.seed,seed);
   assert.deepEqual(s.historyJewel,copy.historyJewel);reject(s,'roll');
 });
 

@@ -27,16 +27,15 @@ test('hunt respects campaign gates, other activities and the final rift',()=>{
   assert.match(bountyView(s,11).body,/裂隙 3 层.*印记 \+1.*hunt-zone/);
 });
 
-test('repeat budget respects marks, gold and free slots while free claims preserve marks',()=>{
-  const s=createGame('witch',12);s.bosses[0]=13;s.gold=62;
+test('repeat budget respects marks and free slots while free claims preserve marks',()=>{
+  const s=createGame('witch',12);s.bosses[0]=13;
   const preview=()=>bountyOptions(s)[0].repeatCount;
-  assert.equal(preview(),2);
+  assert.equal(preview(),3);
   const {body}=bountyView(s,0,'boots');
-  assert.match(body,/主手 · 物等 1/);assert.match(body,/鞋靴 · 空位/);assert.match(body,/当前可换 2 件/);
-  s.gold=500;assert.equal(preview(),3);
+  assert.match(body,/主手 · 物等 1/);assert.match(body,/鞋靴 · 空位/);assert.match(body,/当前可换 3 件/);
   s.inventoryLimit=2;assert.equal(preview(),2);
   const claim=kind=>perform(s,'bounty',{zoneId:0,kind,slot:'boots'});
   assert.match(claim('first').message,/物等 3.*剩余 13 枚印记/);assert.equal(preview(),1);
   assert.match(claim('repeat').message,/剩余 9 枚印记/);assert.equal(preview(),0);
-  assert.equal(s.gold,469);assert.doesNotMatch(bountyView(s,0).body,/当前可换/);
+  assert.doesNotMatch(bountyView(s,0).body,/当前可换/);
 });
