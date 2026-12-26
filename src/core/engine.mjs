@@ -19,6 +19,7 @@ import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStat
 import {unveil} from '../items/unveil.mjs';
 import {catalyze,validateCatalyst} from '../items/catalyst.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
+import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
@@ -1740,7 +1741,7 @@ function spawnEnemy(s,player){
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
-export const SALVAGE_MODES=[['off','关闭'],['normal','分解白'],['magic','分解蓝及以下'],['rare','分解金及以下']];
+export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
 export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001};
 const EQUIPMENT_CAP=.032, UNIQUE_CHANCE=.0005, FIRST_DROP_KILL=20;
 // dry is the sum of missed base chances, not elapsed time. Richer maps therefore
@@ -1809,7 +1810,7 @@ function bulkExclusion(s,item){
   return null;
 }
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
-  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0};
+  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
   for(const item of s.inventory){
     if(requested&&!requested.has(item.id)||!bulkSelectorMatches(item,rarity,slot))continue;
@@ -1817,12 +1818,14 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
     plan.ids.push(item.id);plan.count++;
   }
   if(requested)for(const item of Object.values(s.equipment||{}))if(item&&requested.has(item.id))plan.equipped++;
+  const value=vendorValue(s.inventory.filter(item=>plan.ids.includes(item.id)));
+  plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
 function storeDrop(s,item){
   item.drop=true;recordLoot(s,'drops');
   const mode=s.autoSalvage;
-  if(item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');return;}
+  if(item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
@@ -1830,12 +1833,12 @@ function storeDrop(s,item){
   if(index>=0){
     // Both recent loot and the bag read the newest arrivals from the end.
     const [old]=s.inventory.splice(index,1);s.inventory.push(item);
-    recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');
+    recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');sellItems(s,[old]);
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}，替换了 ${old.name}。`);
   }
   else{
-    recordLoot(s,'salvaged');
-    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已分解。`);
+    recordLoot(s,'salvaged');sellItems(s,[item]);
+    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已出售。`);
   }
 }
 function finishMap(s){
@@ -4200,6 +4203,7 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   const currency=CURRENCIES.find(c=>c.id===id);
   if(!currency)return '未知通货。';
   if(!currency.targets.includes(isMap?'map':'gear'))return '该通货不能用于此目标。';
+  if(['jeweller','fusing','chromatic'].includes(id))return '插槽通货请在技能插槽中使用。';
   if(item.mirrored)return '镜像副本无法加工。';
   if(id==='blessed'&&!hasEldritch(item)&&!(item.uniqueId?pobUniqueDefinition(item).lines.some(l=>l.implicit&&l.ranges.length):item.implicits?.length))return '此基底没有可重随机的隐式词缀。';
   if(item.corrupted&&!id.startsWith('tainted-'))return '腐化物品只能使用相符的污秽通货。';
@@ -4376,8 +4380,8 @@ export function perform(s,type,p={}){
     case 'autoAdvance':s.autoAdvance=!s.autoAdvance;return outcome(true,s.autoAdvance?'进入下一区域的全额经验等级后，击败首领自动推进。':'将留在当前区域挂机。');
     case 'autoSalvage':{
       const mode=p.mode??(s.autoSalvage==='off'?'magic':'off');
-      if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动分解选项。');
-      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动分解。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落，传奇不参与品质自动分解。`);
+      if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动出售选项。');
+      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动出售。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落，传奇不参与品质自动出售。`);
     }
     case 'equip':{
       const index=s.inventory.findIndex(i=>i.id===p.id);if(index<0)return outcome(false,'找不到这件装备。');
@@ -4535,35 +4539,39 @@ export function perform(s,type,p={}){
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
       if(!item)return outcome(false,'找不到这件装备。');
       item.protected=item.protected!==true;
-      return outcome(true,item.protected?`${item.name}已加入保护，不会自动替换或分解。`:`${item.name}已取消保护。`);
+      return outcome(true,item.protected?`${item.name}已加入保护，不会自动替换或出售。`:`${item.name}已取消保护。`);
     }
     case 'salvage':{
-      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接分解。');
-      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备受到保护，请先取消保护再分解。');
-      s.inventory.splice(i,1);recordLoot(s,'salvaged');return outcome(true,`已分解 ${item.name}。`);
+      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接出售。');
+      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备受到保护，请先取消保护再出售。');
+      s.inventory.splice(i,1);recordLoot(s,'salvaged');
+      const sold=sellItems(s,[item]);
+      return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
     }
     case 'salvage-bulk':{
       const rarity=p.rarity??'all',slot=p.slot??'all';
       // Legacy callers may omit ids; UI confirmation passes the preview snapshot explicitly.
       const ids=p.ids??bulkSalvagePlan(s,{rarity,slot}).ids;
-      if(!Array.isArray(ids)||!ids.length)return outcome(false,'没有可确认的分解清单，请先预览并选择装备。');
-      if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return outcome(false,'分解清单无效，请重新预览。');
+      if(!Array.isArray(ids)||!ids.length)return outcome(false,'没有可确认的出售清单，请先预览并选择装备。');
+      if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return outcome(false,'出售清单无效，请重新预览。');
       const plan=bulkSalvagePlan(s,{rarity,slot,ids});
       if(plan.ids.length!==ids.length){
         for(const id of ids){
           const item=s.inventory.find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
-          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量分解。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
+          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
           if(reason==='protected')return outcome(false,'确认失败：所选装备已受保护，请重新预览。');
-          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量分解。');
-          if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量分解物品，请重新预览。');
-          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与分解筛选条件不符，请重新预览。');
+          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量出售。');
+          if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
+          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与出售筛选条件不符，请重新预览。');
         }
         return outcome(false,'确认失败：装备清单已变化，请重新预览。');
       }
       const selected=new Set(plan.ids),skipped=bulkSalvagePlan(s,{rarity,slot});
+      const items=s.inventory.filter(item=>selected.has(item.id));
       s.inventory=s.inventory.filter(item=>!selected.has(item.id));recordLoot(s,'salvaged',plan.count);
-      return outcome(true,`批量分解 ${plan.count} 件装备。${skipped.protected?`另有 ${skipped.protected} 件受保护装备未处理。`:''}`);
+      const sold=sellItems(s,items);
+      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件受保护装备未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
@@ -4866,6 +4874,7 @@ export function deserializeGame(text){
   // Removed currencies (e.g. Orb of Unmaking with the atlas tree) are
   // dropped from legacy saves instead of rejecting them.
   if(raw.currency)for(const id of Object.keys(raw.currency))if(!CURRENCIES.some(c=>c.id===id))delete raw.currency[id];
+  if(raw.currency)for(const c of CURRENCIES)if(raw.currency[c.id]===undefined)raw.currency[c.id]=0;
   if(!raw.currency||Object.keys(raw.currency).length!==CURRENCIES.length)throw Error('通货目录无效。');
   for(const c of CURRENCIES)if(!finite(raw.currency?.[c.id],0,1e9)||!Number.isInteger(raw.currency[c.id]))throw Error('通货数据无效。');
   for(const key of ['zoneKills','bosses'])if(!Array.isArray(raw[key])||raw[key].length!==12||raw[key].some(v=>!finite(v,0,1e10)||!Number.isInteger(v)))throw Error('区域计数无效。');
@@ -4942,7 +4951,7 @@ export function deserializeGame(text){
     for(const key of ['drops','retained','salvaged','replacements','protected'])if(!finite(raw.lootStats[key],0,1e12)||!Number.isInteger(raw.lootStats[key]))throw Error('掉落统计无效。');
     if(raw.lootStats.dry!==undefined&&!finite(raw.lootStats.dry,0,2.5))throw Error('掉落进度无效。');
   }
-  if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动分解选项无效。');
+  if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动出售选项无效。');
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}

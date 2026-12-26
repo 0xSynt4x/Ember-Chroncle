@@ -10,7 +10,7 @@ import {usedAffixGroups} from '../src/items/source-mods.mjs';
 test('no gold currency, shop prices, dominance orb or insurance lock remain',()=>{
   const s=createGame('ranger',7);
   assert.equal('gold' in s,false);
-  assert.equal(CURRENCIES.length,55);
+  assert.equal(CURRENCIES.length,62);
   assert.equal(CURRENCIES.some(c=>c.id==='dominance'||c.id==='lock'),false);
   assert.ok(CURRENCIES.every(c=>!('price' in c)));
   for(const action of ['buy','elevate','fuse','reforge'])
@@ -31,15 +31,17 @@ test('currency crafting and the bench charge only the currency / affix slot, no 
   assert.equal(s.currency.chaos,0);assert.equal('gold' in s,false);
 });
 
-test('salvage and bulk salvage destroy items without any payout',()=>{
+test('vendor sale pays currency shards, never gold',()=>{
   const s=createGame('ranger',13);
   const a=generateItem(s,20,'rare','helmet'),b=generateItem(s,20,'magic','boots');
   a.drop=b.drop=true;s.inventory=[a,b];
-  const currency={...s.currency};
   const plan=bulkSalvagePlan(s);
   assert.equal(plan.count,2);assert.equal('gold' in plan,false);
+  assert.ok(plan.gains['alteration-shard']>0);
   assert.ok(perform(s,'salvage-bulk',{ids:plan.ids}).ok);
-  assert.equal(s.inventory.length,0);assert.deepEqual(s.currency,currency);
+  assert.equal(s.inventory.length,0);
+  assert.ok(s.currency['alteration-shard']>0||s.currency.alteration>0);
+  assert.equal('gold' in s,false);
 });
 
 test('camp rest is free',()=>{

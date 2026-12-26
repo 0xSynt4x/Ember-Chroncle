@@ -13,6 +13,7 @@ import {affixes as mods} from './source-mods.mjs';
 import {CATALYSTS,catalyzed} from './catalyst.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
+import {vendorValue,gainsText} from './vendor.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -162,7 +163,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
       <span class="bag-actions-spacer"></span>
       <button class="bag-action" data-action="legends">${icon('book')}<span>传奇图鉴</span></button>
       <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>自动整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}<span>批量分解</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
     </div>
   </header>
   <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}${flaskCells}</div>
@@ -303,6 +304,6 @@ export function comparison(s,i,preferred,esc,table,advanced=false){
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
   return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
 }

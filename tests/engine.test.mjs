@@ -62,7 +62,7 @@ test('equipment changes actual stats; level restriction and salvage prevent dupl
   const s=createGame('ranger',42),item=s.inventory[0],count=s.inventory.length,before=getStats(s);
   assert.ok(perform(s,'equip',{id:item.id}).ok);assert.equal(s.inventory.length,count);assert.notDeepEqual(getStats(s),before);assert.equal(s.equipment.weapon.id,item.id);
   assert.equal(perform(s,'salvage',{id:item.id}).ok,false);
-  const old=s.inventory.find(i=>i.slot==='weapon'),currency={...s.currency};assert.ok(perform(s,'salvage',{id:old.id}).ok);assert.deepEqual(s.currency,currency);assert.equal('gold' in s,false);assert.equal(perform(s,'salvage',{id:old.id}).ok,false);
+  const old=s.inventory.find(i=>i.slot==='weapon');assert.ok(perform(s,'salvage',{id:old.id}).ok);assert.ok(Object.values(s.currency).some(n=>n>0),'vendor sale pays currency');assert.equal('gold' in s,false);assert.equal(perform(s,'salvage',{id:old.id}).ok,false);
   const high=generateItem(s,50,'rare');s.inventory.push(high);assert.equal(perform(s,'equip',{id:high.id}).ok,false);
 });
 test('passives require adjacency, consume a point and can be refunded',()=>{
@@ -144,7 +144,7 @@ test('affix tiers keep fixed ranges after unlock and generated gear obeys slots 
     }
   }
 });
-test('crafting consumes only the currency itself, with no fee and no salvage payout',()=>{
+test('crafting consumes only the currency itself, with no fee',()=>{
   const s=createGame('ranger',71),item=generateItem(s,100,'normal');s.inventory=[item];s.currency.alchemy=0;
   const before=structuredClone(s);assert.equal(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok,false);assert.deepEqual(s,before);
   s.currency.alchemy=1;assert.ok(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok);

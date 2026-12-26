@@ -40,6 +40,21 @@ function fixture(id,seed=8193){
 test('all added currency actions have concrete effects, consume exactly one, and produce valid saves',()=>{
   for(const c of EXTRA_CURRENCIES){
     const {s,item}=fixture(c.id);let type='craft',p={id:item.id,currency:c.id};
+    if(c.group==='碎片'){ // shards only merge into whole orbs, never craft
+      assert.equal(perform(s,'craft',p).ok,false,c.id);continue;
+    }
+    if(c.group==='插槽'){ // socket orbs are consumed in the socket panel
+      const weapon=s.equipment.weapon;
+      const mainGem=weapon.sockets.gemIds[0];
+      weapon.sockets={colors:['红'],gemIds:[mainGem],linkGroups:[[0]]};
+      const action=c.id==='jeweller'?'add':c.id==='chromatic'?'paint0':'link';
+      if(c.id==='fusing')weapon.sockets={colors:['红','绿'],gemIds:[mainGem,null],linkGroups:[[0],[1]]};
+      const result=perform(s,'socket',{id:action});
+      assert.equal(result.ok,true,`${c.id}: ${result.message}`);
+      assert.equal(s.currency[c.id],99,c.id);
+      assert.doesNotThrow(()=>deserializeGame(serializeGame(s)),c.id);
+      continue;
+    }
     if(c.id==='awakener')p.donorId=s.inventory[1].id;
     if(c.targets.includes('map')){const map=generateMap(s,5);s.maps=[map];type='map-craft';p.id=map.id;}
     if(c.targets.some(t=>['gem','flask','account'].includes(t))){
