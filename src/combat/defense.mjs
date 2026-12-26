@@ -1,5 +1,4 @@
 import {mitigateDamage} from './mitigation.mjs';
-import {foeProfile,guardFoe} from './foe-rules.mjs';
 import {markPower} from '../skills/marks.mjs';
 import {cursePower,markedDamageMultiplier} from '../skills/curses.mjs';
 import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction} from '../skills/curse-gems.mjs';
@@ -20,7 +19,6 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   const base=Math.min(.32,zone*.012+(e?.isBoss ? .06 : 0)+(s.riftTier||0)*.002+tier*.004);
   const resistance={fire:base,cold:base,lightning:base,chaos:base*.75};
   if(zone>0)resistance[regionElement(s)]+=.06;
-  if(e?.foe?.kind==='resist')for(const type in resistance)resistance[type]+=.2;
   {const fx=monsterModEffects(e);for(const type in resistance)resistance[type]+=fx.resist[type]||0;}
   for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
   if(stats?.enemyResistDown)for(const type of elements)resistance[type]-=stats.enemyResistDown;
@@ -49,7 +47,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
   }
   resistance.fire+=combustion;
-  const physicalReduction=Math.max(0,(base*.7+(e?.foe?.kind==='armor'?.25:0)+monsterModEffects(e).physicalReduction)*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'))-cursePhysicalReductionLess(s,e));
+  const physicalReduction=Math.max(0,(base*.7+monsterModEffects(e).physicalReduction)*(s.counter==='crush'?.5:1)*(1-markPower(e,'armorBreak'))-cursePhysicalReductionLess(s,e));
   const general=s.counter==='expose'&&e?.resistUntil>s.elapsed;
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
@@ -78,7 +76,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
 }
 export const dummyMeter=Symbol('dummyMeter');
 export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false){
-  let dealt=guardFoe(e,outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage),kind);
+  let dealt=outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage);
   if(dealt>0&&!kind){
     const fx=monsterModEffects(e);
     if(fx.block){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
@@ -128,7 +126,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+markPower(e,'wither'):1)*(1+cursePower(s,e,'rot',stats))*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
-    return e.foe&&foeProfile(e).weak===type?dealt*1.35:dealt;
+    return dealt;
   }
   if(ignoreArmour)defenses.physicalReduction=0;
   const pierce=s.counter==='pierce'?.15:0;
@@ -153,15 +151,12 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
   const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-defenses.physicalReduction))*(1+markPower(e,'brittle'))*(1+cursePower(s,e,'hunt',stats))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
   if(breakdown&&sum){
-    const weak=e.foe&&foeProfile(e).weak;
-    const total=sum+.35*((result.parts[weak]||0)+(weak==='chaos'?extra:0));
     for(const [type,value] of Object.entries(result.parts)){
       const portion=value+(type==='chaos'?extra:0);
-      breakdown[type+'Share']=portion*(weak===type?1.35:1)/total;
+      breakdown[type+'Share']=portion/sum;
     }
   }
   if(e[dummyMeter]&&sum)for(const [type,value] of Object.entries(result.parts))e[dummyMeter].parts[type]+=dealt*(value+(type==='chaos'?extra:0))/sum;
-  if(e.foe&&sum){const weak=foeProfile(e).weak;return dealt*(1+.35*(result.parts[weak]+(weak==='chaos'?extra:0))/sum);}
   return dealt;
 }
 export function shiftPhysicalDamage(parts,r){

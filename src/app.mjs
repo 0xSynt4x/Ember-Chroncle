@@ -6,7 +6,6 @@ import {historyView} from './ui/history-view.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
 import {dummyView} from './ui/dummy-view.mjs';
-import {foeView} from './ui/foe-view.mjs';
 import {mapHuntView} from './ui/map-hunt-view.mjs';
 import {strategyView,strategyLog} from './ui/strategy-view.mjs';
 import {comparePlans,planAction} from './game/forecast.mjs';
@@ -344,7 +343,6 @@ function render(){
   const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
   const keepLife=$('#life-report')?.open;
-  const keepFoe=$('#foe-panel')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
   const life=formal||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
   $('#main-content').innerHTML=banner+gear+life+(formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]());if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
@@ -360,8 +358,6 @@ function render(){
   if(view==='explore'||view==='maps'){
     $('#main-content').insertAdjacentHTML('beforeend',forecastView(state,esc));
     if(view==='maps')$('#main-content').insertAdjacentHTML('beforeend',mapHuntView(state));
-    $('#main-content').insertAdjacentHTML('beforeend',foeView(state));
-    if(keepFoe)$('#foe-panel').open=true;
   }
   if(formal&&$('#save-status'))$('#save-status').textContent='沙盒 · 不保存';
   if(keepAuras)$('#aura-panel').open=true;
@@ -874,10 +870,6 @@ function updateLive(){
   updateHeader();const stats=getStats(state);updateFortificationStatus();
   if($('#strategy-panel')?.open){
     const el=$('#strategy-log'),html=strategyLog(state,esc);if(el.innerHTML!==html)el.innerHTML=html;
-  }
-  if($('#foe-panel')?.open){
-    const el=$('#foe-live'),next=document.createElement('div');next.innerHTML=foeView(state);
-    const html=next.querySelector('#foe-live').innerHTML;if(el.innerHTML!==html)el.innerHTML=html;
   }
   if($('#life-report')?.open){
     const el=$('#life-values'),next=document.createElement('div');next.innerHTML=survivalReportView(survivalReport(state,stats),esc);

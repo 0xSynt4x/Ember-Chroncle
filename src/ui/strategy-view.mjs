@@ -1,6 +1,6 @@
 const conditions=new Map([
   ['hp','生命 ≤'],['mana','魔力 ≤'],['boss','面对首领'],['normal','面对非首领'],
-  ['phase','首领阶段'],['fortify','护体生效'],['unbuffed','无护体'],['always','始终']
+['fortify','护体生效'],['unbuffed','无护体'],['always','始终']
 ]);
 const choices=new Map([['flask:','喝生命药剂']]);
 const control='min-height:44px;max-width:100%;min-width:0';
@@ -14,7 +14,7 @@ export function strategyView(s,esc){
   const {enabled=false,rules=[]}=s.strategy??{};
   const rows=rules.map(({when,value,action,id},i)=>{
     const condition=conditions.get(when)??'未知条件';
-    const threshold=when==='phase'?` ${value}`:when==='hp'||when==='mana'?` ${value}%`:'';
+    const threshold=when==='hp'||when==='mana'?` ${value}%`:'';
     const choice=choices.get(`${action}:${id}`)??'不可用的动作';
     const button=(key,label,blocked=false)=>`<button type="button" class="btn small" style="${control}" data-action="strategy-${key}" data-id="${i}" aria-label="${label}第 ${i+1} 条规则"${blocked?' disabled':''}>${label}</button>`;
     return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding-block:6px">
@@ -27,7 +27,7 @@ export function strategyView(s,esc){
     <p>规则按顺序检查条件；喝生命药剂有 2 秒冷却。已装备的主动技能组都会自动释放，自动喝药独立运行，不受策略开关影响。</p>
     <div class="bench-actions" style="align-items:center">
       <button type="button" class="btn small ${enabled?'primary':''}" data-action="strategy-toggle" style="${control}" aria-pressed="${!!enabled}">${enabled?'关闭策略':'开启策略'}</button>
-      <span class="muted">数值填百分比（1–100）或首领阶段（1–3），其他条件不用填。</span>
+      <span class="muted">数值填百分比（1–100），其他条件不用填。</span>
     </div>
     <div class="bench-actions" style="align-items:end">
       <label style="display:grid;gap:4px;min-width:0">条件<select id="strategy-when" style="${control}">${[...conditions].map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>

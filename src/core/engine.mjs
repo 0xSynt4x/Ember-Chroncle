@@ -25,7 +25,6 @@ import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {TACTICS as COUNTERS,strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
-import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
 import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
 import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
@@ -1802,7 +1801,6 @@ function spawnEnemy(s,player){
   inheritMark(s);
   const hunt=isBoss&&targetBoss(s);
   if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;}
-  awaken(s);
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
 export function salvageValue(item){return Math.round((item.rarity==='unique'?18:item.rarity==='rare'?12:item.rarity==='magic'?6:3)*(1+item.level*.11));}
@@ -1922,7 +1920,6 @@ const enemyDamageFrames=new WeakMap();
 function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget){
   addDamageThreat(enemy, threatTarget ?? (Number.isSafeInteger(sourceUnitId) && sourceUnitId > 0 ? {kind:'minion', id:sourceUnitId} : {kind:'player'}), amount);
   if(!Number.isFinite(amount)||amount<=0)return;
-  if(enemy.foe)phaseCheck(enemy);
   const key=kind==='cull'?'cullDamage':kind==='dot'?'dotDamage':'directDamage';enemy[key]=(enemy[key]||0)+amount;
   let frame;
   if(Number.isFinite(frameTime)){
@@ -2715,10 +2712,9 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   }
   // Hypothermia: more damage against chilled enemies.
   if(e.chillTime>0)multiplier*=support.chilledMore||1;
-  const reduced=e.foe?.kind==='crit',leechScale=e.foe?.kind==='drain'?.5:1;
   // Elemental Overload and Perfect Agony: critical strikes deal no extra damage.
   const critFactor=stats.elementalOverload||stats.perfectAgony?1:
-    (reduced?1+(stats.critMulti-1)*.5:stats.critMulti)+curseCritBonus(s,e).multi;
+stats.critMulti+curseCritBonus(s,e).multi;
   const poisonStacks=e.ailments?.filter(a=>a.kind==='poison').length||0;
   const poisonHitMore=1+(support.poisonHitMorePerStack||0)*Math.min(poisonStacks,support.poisonHitStackLimit||0);
   const rollMin=stats.lightningRollMin??.9;
@@ -2837,7 +2833,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   }
   aggravateExistingBleeding(s,stats,skill,crit);
   const inflictedBleed=applyHitEffects(s,stats,support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
-  drainHit(s,stats,actualDamage*leechScale,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
+  drainHit(s,stats,actualDamage,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
   const impaleStatsForHit=inflictedBleed&&stats.impaleEffectIfBleedingHit
     ?{...stats,impaleEffect:(stats.impaleEffect||0)+stats.impaleEffectIfBleedingHit}:stats;
   const stored=impaleHit(s,rolledAmount,impaleStatsForHit,()=>random(s));
@@ -3790,7 +3786,6 @@ export function advanceGame(s,seconds){
     if(e.isBoss&&(e.swings||0)%3===2&&!(s.wardReadyAt>s.elapsed)&&tacticState(s).danger){
       perform(s,'ward');
     }
-    if(e.foe)tickFoe(e);
     if(s.strategy?.enabled&&s.strategy.rules.length)decide(s,stats,perform);
     if(s.charges.enabled)tickCharges(s.charges,{boss:e.isBoss});
     // Cluster per-second channels: Disciple of Kitava corpse consumption,
@@ -5074,7 +5069,6 @@ export function deserializeGame(text){
     !Number.isInteger(raw.weaponSwingIndex)||raw.weaponSwingIndex<0||raw.weaponSwingIndex>1)throw Error('战斗计数无效。');
   if(raw.rechargeStartedAt!==undefined&&!finite(raw.rechargeStartedAt,0,raw.elapsed))throw Error('护盾充能时间无效。');
   if(raw.enemy){
-    validateFoe(raw);
     const e=raw.enemy;
     if(e.resistUntil!==undefined&&(raw.counter!=='expose'||!finite(e.resistUntil,0,raw.elapsed+4)))throw Error('曝露时间无效。');
     if(e.minionExposedUntil!==undefined&&(!finite(e.minionExposedUntil,0,raw.elapsed+4)||

@@ -1,4 +1,3 @@
-export {foeProfile} from './foe-rules.mjs';
 // Cut paper, facing left. Lay down the ink silhouette first; cut the light into
 // its leading edges. The eyes have a second, wider cut instead of a filter/ID.
 const paper = fill => d => `<path fill="${fill}" d="${d}"/>`;
