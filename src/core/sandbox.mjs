@@ -4,7 +4,7 @@ import {getStats} from './engine.mjs';
 export function makeSandbox(source,max=false){
   if(source.sandbox)throw Error('不能在沙盒内再次复制角色。');
   const s=structuredClone(source);
-  s.sandbox=true;s.running=false;s.gold=1e9;
+  s.sandbox=true;s.running=false;
   for(const id of Object.keys(s.currency))s.currency[id]=9999;
   if(max){
     s.level=100;s.xp=0;s.highestZone=s.bosses.length-1;
@@ -15,7 +15,7 @@ export function makeSandbox(source,max=false){
 }
 
 export function sandboxEntry(){return `<details class="panel bench-panel" id="sandbox-entry"><summary>构筑沙盒 · 免费试配</summary>
-  <p>复制角色并补足金币与通货。满级模式还会解锁全部区域首领珠宝。试配期间正式旅途暂停；退出或刷新即丢弃试配，不会写入正式存档。</p>
+  <p>复制角色并补足通货。满级模式还会解锁全部区域首领珠宝。试配期间正式旅途暂停；退出或刷新即丢弃试配，不会写入正式存档。</p>
   <div class="bench-actions"><button class="btn" data-action="sand-copy">复制当前角色</button><button class="btn primary" data-action="sand-max">模拟 100 级</button></div></details>`;}
 
 export function sandboxBanner(s,base){

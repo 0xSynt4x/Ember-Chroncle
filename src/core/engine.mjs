@@ -16,25 +16,20 @@ import {pobMod,pobModsForItem,pobSpecialModsForItem,makePobMod,rollPobMod,reroll
 import {pobUniqueDefinition,pobUniquesForSlot,applyPobUnique,rerollPobUnique,applyUniqueAttributes,applyUniqueDefences,applyUniqueLifeConditions,pobOnslaughtSources,hasConditionalOnslaught} from '../items/pob-uniques.mjs';
 import {canDualWield,equipmentStats} from '../items/equipment-stats.mjs';
 import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStatsResolver} from '../items/equipment-requirements.mjs';
-import {reforge} from '../items/reforge.mjs';
 import {unveil} from '../items/unveil.mjs';
 import {catalyze,validateCatalyst} from '../items/catalyst.mjs';
-import {fuse} from '../items/fusion.mjs';
-import {elevate,elevateFee} from '../items/elevate.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
+import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
-import {TACTICS as COUNTERS,strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
-import {awaken,tickFoe,phaseCheck,validateFoe} from '../combat/foe-rules.mjs';
+import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
-import {MARKS,markHit,impaleHit,ageMarks,carryMark,inheritMark,validateMarks,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
-import {TRIGGERS,newTriggers,trigger,validateTriggers} from '../skills/triggers.mjs';
-import {CURSES,applyCurses,cursePower,hasActiveMark,selectCurseSources,restoreCurses} from '../skills/curses.mjs';
-import {applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed} from '../skills/curse-gems.mjs';
+import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
+import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed,enemyMarked} from '../skills/curse-gems.mjs';
 import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
-import {socketInfo,socketAction,validateSockets,SOCKET_CAP,effectiveSupports,gemColor} from '../items/sockets.mjs';
+import {socketInfo,socketAction,validateSockets,SOCKET_CAP,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
@@ -49,12 +44,10 @@ import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
   applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions} from '../combat/allies.mjs';
-import {newRunes,chooseRune,tickRunes,restoreRunes,syncRunes,validateRuneLimits} from '../skills/runes.mjs';
-import {applyStacks,toggleStack,restoreStacks} from '../combat/stacking.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
-import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
+import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask,FLASK_MODES,flaskModeName,defaultFlaskConfig,flaskShouldDrink,flaskEffectScale} from '../items/flasks.mjs';
 import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
@@ -68,7 +61,6 @@ import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
 import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries,applyWarcryStats,warcryDamageTaken,exertWarcry,restoreWarcries,applyWarcryUseEffects} from '../skills/warcries.mjs';
-import {newUtility,resetUtility,chooseUtility,applyUtilityStats,tickUtility,utilityHit,utilityKill,restoreUtility} from '../combat/combat-utility.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponFallback} from './class-rules.mjs';
@@ -230,47 +222,14 @@ const passivePointSpend=s=>s.allocated.length-1+clusterSpent(s)+masterySpent(s);
 export function passivePoints(s){return Math.max(0,totalPassiveBudget(s)-passivePointSpend(s));}
 export const refundCost = s=>s.allocated.length-1;
 export const canRefundNode = (s,id)=>id!==CLASS_START_NODES[s.classId]&&s.allocated.includes(id)&&treeConnected(s.allocated.filter(n=>n!==id),s.classId);
-function sourceGemName(type,id){return SUPPORTS.find(g=>g.mechanic?.type===type&&g.mechanic.id===id)?.name||'对应的辅助宝石';}
 function grantsTalent(node,effect){return node?.effect===effect||node?.passiveEffects?.includes(effect);}
 function hasAllocatedTalent(s,effect){return s.allocated.some(id=>grantsTalent(nodeMap.get(id),effect));}
 function mechanicAccess(s,stats){
-  const sources=[];
-  for(const id of effectiveSupports(s,stats.gemLayout)){
-    const gem=SUPPORTS.find(g=>g.id===id),mechanic=gem?.mechanic;
-    if(mechanic)sources.push({kind:'support',type:mechanic.type,id:mechanic.id,gemId:id,name:gem.name,order:sources.length});
-  }
-  const mechanics=sources.map(({type,id})=>({type,id}));
-  const fromGem=(type,id)=>mechanics.some(m=>m.type===type&&m.id===id);
-  const idsOf=type=>[...new Set(sources.filter(source=>source.type===type).map(source=>source.id))];
-  const fromTalent=id=>Boolean(stats[id]);
-  const triggerSources=idsOf('trigger'),triggerOrder=triggerSources.slice(0,2);
-  const curseSources=idsOf('curse'),curseOrder=selectCurseSources(curseSources);
-  const markOrder=idsOf('mark').filter(id=>id!=='puncture');
-  const runeOrder=idsOf('rune').filter(id=>id==='trap'||id==='mine');
-  const orbs=chargeSources(s,stats,fromGem);
-  const stacking={
-    strength:fromTalent('ironReflexes'),dexterity:fromTalent('ghostDance'),intelligence:fromTalent('minionInstability'),
-    life:fromTalent('bloodMagic'),mana:fromTalent('zealotsOath'),armor:fromTalent('ironReflexes'),
-    shield:fromTalent('zealotsOath'),resist:fromTalent('zealotsOath'),
-    accuracy:fromTalent('resoluteTechnique')||fromTalent('conduit'),minion:fromTalent('minionInstability'),
-  };
-  const stackingSources={
-    strength:'霸体天赋',dexterity:'鬼魅舞步天赋',intelligence:'召唤生物不稳定天赋',life:'血魔法天赋',
-    mana:'狂热誓言天赋',armor:'霸体天赋',shield:'狂热誓言天赋',resist:'狂热誓言天赋',
-    accuracy:'坚毅之心天赋、能量连接天赋',minion:'召唤生物不稳定天赋',
-  };
+  const orbs=chargeSources(s,stats,()=>false);
   return {
-    triggers:Object.fromEntries(TRIGGERS.map(({id})=>[id,fromGem('trigger',id)])),triggerOrder,
-    triggerSources,blockedTriggers:triggerSources.slice(2),
-    curses:Object.fromEntries(CURSES.map(({id})=>[id,fromGem('curse',id)])),curseOrder,
-    curseSources,blockedCurses:curseSources.filter(id=>!curseOrder.includes(id)),
-    marks:Object.fromEntries(MARKS.map(({id})=>[id,fromGem('mark',id)])),markOrder,
-    counters:Object.fromEntries(COUNTERS.map(({id})=>[id,id==='normal'||fromGem('counter',id)])),
-    runes:{trap:fromGem('rune','trap'),mine:fromGem('rune','mine'),order:runeOrder,active:runeOrder[0]||'off'},
     orbs,orb:Object.values(orbs).some(Boolean),
     allies:{pack:s.skillId==='summon'&&!stats.ancestralBond,minion:supportsMinionRuntime(s),
-      totem:fromGem('ally','totem')||fromTalent('ancestralBond')},
-    stacking,stackingSources,sources,
+      totem:Boolean(stats.ancestralBond)},
   };
 }
 function hasLeechSource(s,stats,pool){
@@ -283,22 +242,13 @@ function hasLeechSource(s,stats,pool){
 function reconcileMechanics(s){
   const stats=getStats(s),access=stats.mechanicAccess;
   if(!stats.wickedWard||s.barrier>=stats.barrierMax)delete s.rechargeStartedAt;
-  if(s.triggers)s.triggers.active=[...access.triggerOrder];
-  if(s.enemy?.lastingHex&&!stats.hexMaster)delete s.enemy.lastingHex;
   if(s.enemy?.equilibrium&&!stats.elementalEquilibrium)delete s.enemy.equilibrium;
-  if(s.mark==='puncture'&&!access.marks.puncture){
-    s.mark='off';s.markCarry=null;
-  }
-  if(s.counter!=='normal'&&!access.counters[s.counter]){
-    s.counter='normal';if(s.enemy)delete s.enemy.resistUntil;
-  }
   if(access.orb){
     s.charges.enabled=true;
     syncCharges(s.charges,access.orbs,stats);
   }else s.charges=createCharges({strategy:s.charges.strategy});
   syncRage(s,stats);
   syncManaFlask(s,stats);
-  if(s.runes&&s.runes.mode!==access.runes.active)chooseRune(s,access.runes.active,stats);
   const minionContext=activeGemContexts(s).find(context=>context.skill.effects?.minion);
   const desiredAllyMode=stats.ancestralBond?'totem':minionContext||stats.minionSpec||access.allies.minion?'minion':access.allies.totem?'totem':access.allies.pack?'pack':'off';
   if(s.allies&&s.allies.mode!==desiredAllyMode){s.allies.mode=desiredAllyMode;dismiss(s,stats);}
@@ -307,8 +257,6 @@ function reconcileMechanics(s){
     s.allies.targetAt=s.enemy?.startedAt??null;
   }
   syncAllies(s,getStats(s));
-  syncRunes(s,stats);
-  s.stacking=(s.stacking||[]).filter(id=>access.stacking[id]);
   for(const pool of ['life','mana','energyShield']){
     if(s.leech[pool].length&&!hasLeechSource(s,stats,pool))s.leech[pool]=[];
   }
@@ -402,7 +350,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,gold:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
@@ -414,11 +362,8 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.activeEffects = [];
   s.delayedLifeLoss = [];
   s.leech=createLeechState();
-  s.counter='normal';
-  s.mark='off';s.markCarry=null;
   s.charges=createCharges();
   s.warcries=newWarcries();
-  s.utility=newUtility();
   s.manaFlask=newManaFlask(s.level);
   s.playerAilments=newPlayerAilments();
   s.rage=newRage();
@@ -426,12 +371,8 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.recent={};
   s.wardBrokenUntil=0;
   s.clearProgress=0;
-  s.triggers=newTriggers();
-  s.curses=[];
   s.socketSlot='weapon';
   s.allies=newAllies();
-  s.runes=newRunes();
-  s.stacking=[];
   s.hunt=newHunt();
   s.strategy=newStrategy();
   s.idlePlans=[];
@@ -442,7 +383,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
   for(const [i,baseId] of [[0,'life'],[1,'mana']]){
     const f=generateFlask(()=>random(s),1,uid(s,'flask'));f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
-    s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);
+    s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);Object.assign(s.flasks[i],defaultFlaskConfig(f));
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
   const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
@@ -487,7 +428,7 @@ function supportInstancesFor(s, group, skill) {
       const hasPobSupportDefinition = Boolean(
         GEM_LEVEL_DATA[candidate.definitionId]?.sourceSkillDefinition?.support,
       );
-      return Boolean(support && (support.mechanic || !hasPobSupportDefinition) && canSupport(support, skill));
+      return Boolean(support && !hasPobSupportDefinition && canSupport(support, skill));
     }),
   ];
   const bestById = new Map();
@@ -1116,7 +1057,7 @@ function calculateStats(s,inactiveEquipment={},context){
     &&s.channelSkillId===skill.id
     &&(s.channelSeconds||0)>=(result.critMultiChannellingSeconds||1))
     result.critMulti+=result.critMultiIfChannellingPct;
-  mergeStats(result,activeTinctureStats(s,skill));
+  mergeStats(result,activeTinctureStats(s,skill,result));
   applyGroundStats(s,result);
   result.linkBuffs=linkBuffs(s,result);
   if(result.linkBuffs.allyCritMultiBonus){
@@ -1176,7 +1117,6 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   if(result.runebinder)result.totemLimit=(result.totemLimit||0)-1;
   applyWarcryStats(s,result);
-  applyUtilityStats(s,result,skill);
   for(const attr of ['strength','dexterity','intelligence']){
     result[attr]=Math.floor((result[attr]+result.allAttributes)*(1+result[attr+'Pct'])+1e-9);
   }
@@ -1558,6 +1498,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(skill.tags.includes('近战'))result.damagePct+=result.meleePct;
   if(skill.tags.includes('投射物'))result.damagePct+=result.projectilePct;
   if(skill.tags.includes('范围'))result.damagePct+=result.areaPct;
+  if(skill.tags.includes('反击'))result.damagePct+=result.retaliationDamagePct||0;
   if(isMinion)result.damagePct+=result.minionPct;
   const isSpell=skill.tags.includes('法术'),isMelee=skill.tags.includes('近战');
   const spellDamageApplies=isSpell&&!isMinion;
@@ -1666,6 +1607,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.spellDodge=0;
   if(result.acrobatics){result.spellDodge=Math.min(.75,result.suppression*.5);result.suppression=0;}
   if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
+  if(skill.tags.includes('反击'))result.attackSpeed+=result.retaliationSpeed||0;
   result.attackSpeed=clamp(result.attackSpeed,0,1.5);
   // A soft knee keeps additional evasion useful after 35%, while approaching
   // (never exceeding) the 50% hard limit. It prevents dead endgame suffixes.
@@ -1677,19 +1619,14 @@ function calculateStats(s,inactiveEquipment={},context){
   result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+result.resistance*.5+result.intelligence*.001,0,Math.min(resistCapLimit,.75+result.maxChaosResistance));
   result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   const enemyEvasion=currentArea(s).level*5*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
-  const beforeStacking=result.skillMultiplier;
-  applyStacks({...s,stacking:(s.stacking||[]).filter(id=>result.mechanicAccess.stacking[id])},result,enemyEvasion);
   const rechargeFraction=result.void ? .35 : .2;
   result.chargeRate=result.barrierMax*rechargeFraction*(1+result.energyShieldRechargePct)*result.esRecoveryMod;
   if(result.wickedWard)result.chargeRate*=.6;
   if(result.eldritchBattery)result.chargeRate*=.5;
   if(result.ghostReaver)result.chargeRate=0;
-  const stackingScale=result.skillMultiplier/beforeStacking;
-  for(const kind of Object.keys(result.ailmentRates))result.ailmentRates[kind]*=stackingScale;
   for(const kind of ['ignite','bleed','poison'])result.ailmentRates[kind]*=1+result[kind+'Faster'];
-  result.nativeDotRate*=stackingScale;
-  result.activeAilmentScale = ailmentScale * stackingScale;
-  result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage) * stackingScale;
+  result.activeAilmentScale = ailmentScale;
+  result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage);
   if(isAttack&&!isMinion)result.skillMultiplier*=1+result.rageAttackMore;
   result.triggerBase=result.damage*result.skillMultiplier*skill.power;
   result.resistance=(result.fireResistance+result.coldResistance+result.lightningResistance)/3;
@@ -1707,7 +1644,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if (source) {
     result.sourceSpeed = Math.max(.01, (1 + (isAttack ? result.attackSpeed : result.castSpeed)) * supportSpeed * support.speed * (1 + result.actionSpeedPct));
     result.interval = combatInterval(source, result, result.sourceSpeed, activeState);
-    if (source.cooldownSeconds != null) result.cooldown = source.cooldownSeconds / Math.max(.01, 1 + result.globalCooldownRecovery + (source.stats['base_cooldown_speed_+%'] || 0) / 100);
+    if (source.cooldownSeconds != null) result.cooldown = source.cooldownSeconds / Math.max(.01, 1 + result.globalCooldownRecovery + (skill.tags.includes('反击') ? result.retaliationCooldownRecovery || 0 : 0) + (source.stats['base_cooldown_speed_+%'] || 0) / 100);
   }
   if(isAttack&&result.dualWielding&&result.offHandAttackSpeed){
     const offHandSpeed=clamp(result.attackSpeed+result.offHandAttackSpeed,0,1.5);
@@ -1799,19 +1736,12 @@ function spawnEnemy(s,player){
     s.enemy.hp=Math.max(0,s.enemy.hp-dealt);
     s.enemy.directDamage=(s.enemy.directDamage||0)+dealt;
   }else if(isBoss)s.pendingExplosion=null;
-  inheritMark(s);
   const hunt=isBoss&&targetBoss(s);
   if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;}
-  awaken(s);
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
-export function salvageValue(item){return Math.round((item.rarity==='unique'?18:item.rarity==='rare'?12:item.rarity==='magic'?6:3)*(1+item.level*.11));}
-export function craftingFee(item,currency){
-  if(currency==='dominance')return elevateFee(item);
-  return Math.ceil(item.level*(1+item.level/10)*({transmute:1,alteration:1,augment:1,regal:4,alchemy:4,chaos:5,exalt:10,divine:10,scour:1,annul:6,blessed:2,whetstone:1,armourer:1,chisel:1}[currency]||0));
-}
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
-export const SALVAGE_MODES=[['off','关闭'],['normal','分解白'],['magic','分解蓝及以下'],['rare','分解金及以下']];
+export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
 export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001};
 const EQUIPMENT_CAP=.032, UNIQUE_CHANCE=.0005, FIRST_DROP_KILL=20;
 // dry is the sum of missed base chances, not elapsed time. Richer maps therefore
@@ -1861,7 +1791,7 @@ const lootValues=new WeakMap();
 function lootValue(item){if(!lootValues.has(item))lootValues.set(item,itemPotential(item));return lootValues.get(item);}
 const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0});
 function recordLoot(s,key,amount=1){s.lootStats??=EMPTY_LOOT_STATS();s.lootStats[key]=(s.lootStats[key]||0)+amount;}
-function hasCrafting(item){return item.drop===false||item.crafted===true||item.mirrored===true||item.insured===true||item.quality>0||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
+function hasCrafting(item,ignoreQuality=false){return item.drop===false||item.crafted===true||item.mirrored===true||(!ignoreQuality&&item.quality>0)||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
 function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasCrafting(item);}
 export function lootReplacementTarget(inventory,item){
   let target=-1,lowest=Infinity;
@@ -1876,24 +1806,29 @@ function bulkExclusion(s,item){
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
   if(item.protected===true)return 'protected';
   if(item.rarity==='unique')return 'unique';
-  if(hasCrafting(item))return 'crafted';
+  // Quality alone does not exclude from bulk selling: a 20% quality rare
+  // set pays double, so quality gear must be sellable in bulk. Locking
+  // (protected) is how the player keeps a piece out.
+  if(hasCrafting(item,true))return 'crafted';
   return null;
 }
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
-  const plan={ids:[],count:0,gold:0,protected:0,crafted:0,unique:0,equipped:0};
+  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
   for(const item of s.inventory){
     if(requested&&!requested.has(item.id)||!bulkSelectorMatches(item,rarity,slot))continue;
     const excluded=bulkExclusion(s,item);if(excluded){plan[excluded]++;continue;}
-    plan.ids.push(item.id);plan.count++;plan.gold+=salvageValue(item);
+    plan.ids.push(item.id);plan.count++;
   }
   if(requested)for(const item of Object.values(s.equipment||{}))if(item&&requested.has(item.id))plan.equipped++;
+  const value=vendorValue(s.inventory.filter(item=>plan.ids.includes(item.id)));
+  plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
 function storeDrop(s,item){
   item.drop=true;recordLoot(s,'drops');
   const mode=s.autoSalvage;
-  if(item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){s.gold+=salvageValue(item);recordLoot(s,'salvaged');return;}
+  if(item.protected!==true&&item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
@@ -1901,12 +1836,12 @@ function storeDrop(s,item){
   if(index>=0){
     // Both recent loot and the bag read the newest arrivals from the end.
     const [old]=s.inventory.splice(index,1);s.inventory.push(item);
-    s.gold+=salvageValue(old);recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');
+    recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');sellItems(s,[old]);
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}，替换了 ${old.name}。`);
   }
   else{
-    s.gold+=salvageValue(item);recordLoot(s,'salvaged');
-    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已分解。`);
+    recordLoot(s,'salvaged');sellItems(s,[item]);
+    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已出售。`);
   }
 }
 function finishMap(s){
@@ -1922,7 +1857,6 @@ const enemyDamageFrames=new WeakMap();
 function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget){
   addDamageThreat(enemy, threatTarget ?? (Number.isSafeInteger(sourceUnitId) && sourceUnitId > 0 ? {kind:'minion', id:sourceUnitId} : {kind:'player'}), amount);
   if(!Number.isFinite(amount)||amount<=0)return;
-  if(enemy.foe)phaseCheck(enemy);
   const key=kind==='cull'?'cullDamage':kind==='dot'?'dotDamage':'directDamage';enemy[key]=(enemy[key]||0)+amount;
   let frame;
   if(Number.isFinite(frameTime)){
@@ -1939,8 +1873,8 @@ function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget
 function killEnemy(s,stats,context){
   const e=s.enemy;if(!e||e.killProcessed)return false;
   e.killProcessed=true;
-  const {playerKill=!e.allyKill&&!e.runeKill,frozen=e.frozen>0}=context||{};
-  const cursed=s.curses.some(id=>cursePower(s,e,id,stats)>0)||enemyCursed(s,e);
+  const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
+  const cursed=enemyCursed(s,e);
   if(cursed)s.recent.cursedKill=s.elapsed;
   {const gains=curseOnKillGains(s,e);
    if(gains.life&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life);
@@ -1987,7 +1921,6 @@ function killEnemy(s,stats,context){
   }
   const minionOnslaughtChance=clamp(stats.minionOnslaughtOnKillChance||0,0,1);
   if(killer&&minionOnslaughtChance>0&&random(s)<minionOnslaughtChance)killer.onslaughtUntil=s.elapsed+4;
-  utilityKill(s,stats);
   if(playerKill&&stats.phasingOnKillChance&&random(s)<stats.phasingOnKillChance)
     s.phasingUntil=s.elapsed+(stats.phasingOnKillDuration||4);
   if(playerKill&&stats.arcaneSurgeOnKillChance&&random(s)<stats.arcaneSurgeOnKillChance)
@@ -2000,8 +1933,6 @@ function killEnemy(s,stats,context){
   if(playerKill&&stats.intimidateOnMeleeKillChance&&skillFor(s).tags.includes('近战')
     &&random(s)<stats.intimidateOnMeleeKillChance)
     s.intimidateNextUntil=s.elapsed+(stats.intimidateOnMeleeKillDuration||4);
-  if(!e.triggerKill&&!e.allyKill&&!e.runeKill&&s.triggers.active.length)trigger(s,stats,['kill'],
-    (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget));
   if(s.charges.enabled){
     chargeEvent(s.charges,e.isBoss?'boss-kill':'kill',{power:1,endurance:1});
     rollChargeEvent(s.charges,'kill',stats,()=>random(s));
@@ -2009,7 +1940,6 @@ function killEnemy(s,stats,context){
   if(playerKill&&frozen&&stats.consecratedOnShatter)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
     endChargeEncounter(s.charges);
   }
-  if(s.mark!=='off'||e.marks?.length)carryMark(s);
   onMinionEnemyKill(s,stats,supportBonuses(s,stats));
   const zone=currentArea(s),active=s.activeMap,mods=mapBonuses(s),seconds=Math.max(.25,s.elapsed-(e.startedAt??Math.max(0,s.elapsed-.25))),direct=e.directDamage||0,dot=e.dotDamage||0,cull=e.cullDamage||0,total=direct+dot+cull;
   s.combatTelemetry??=[];s.combatTelemetry.push({name:e.name,seconds:round(seconds),direct:round(direct),dot:round(dot),cull:round(cull),total:round(total),dps:round(total/seconds),at:s.elapsed,isBoss:!!e.isBoss});if(s.combatTelemetry.length>8)s.combatTelemetry.splice(0,s.combatTelemetry.length-8);
@@ -2019,13 +1949,13 @@ function killEnemy(s,stats,context){
   s.kills++;
   if(campaign){s.zoneKills[s.zoneId]++;s.failedEncounter=false;}
 
-  const rewards=experienceRewards(s),reward=rewards.reward;
+  const rewards=experienceRewards(s);
   const tier=MONSTER_RARITY[e.rarity]||MONSTER_RARITY.normal;
   const xp=Math.round((e.isBoss?rewards.boss:rewards.normal)*(e.isBoss?1:tier.xp));
-  const gold=Math.round((3+zone.level*1.4)*(e.isBoss?4:tier.xp)*reward);s.xp+=xp;s.gold+=gold;
+  s.xp+=xp;
   const gemLevelChanged=grantEquippedGemXp(s,xp);
   grantVaalSoulsForKill(s,e);
-  const markedGain=hasActiveMark(s,e)?stats.markedFlaskChargeGainPct:0;
+  const markedGain=enemyMarked(s,e)?stats.markedFlaskChargeGainPct:0;
   const flaskGain=(e.isBoss?4:tier.flaskCharges)*(1+stats.flaskChargeGainPct+markedGain);
   s.flaskCharges=Math.min(30,round(s.flaskCharges+flaskGain));
   for(const slot of s.flasks||[])if(slot.flask&&!isTincture(slot.flask)){
@@ -2033,7 +1963,7 @@ function killEnemy(s,stats,context){
     slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+(e.isBoss?4:tier.flaskCharges)*(1+gainPct)*(1+(stats.flaskChargeGainPct||0)));
   }
   chargeManaFlask(s,stats,e.isBoss?4:tier.flaskCharges,markedGain);
-  addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验、${gold} 金币。`);
+  addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验。`);
   if(e.isBoss){
     s.bossKills++;
     if(active&&s.mapHunt){
@@ -2093,12 +2023,12 @@ function killEnemy(s,stats,context){
   if(random(s)<(e.isBoss?.35:.04)){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);
-    addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入药剂仓库。`);
+    addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
   if(random(s)<(e.isBoss?.2:.02)){
     const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
     s.flaskBag??=[];s.flaskBag.push(tincture);
-    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入药剂仓库。`);
+    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity+tier.quantity,inMap:!!active||tier.quantity>0})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
@@ -2123,7 +2053,9 @@ function killEnemy(s,stats,context){
   if(changed){stats=getStats(s);s.mana=Math.min(s.mana,stats.manaCap);syncManaFlask(s,stats);}
   if(s.level===100)s.xp=Math.min(s.xp,xpForLevel(100));
   const lifeFraction=stats.lifeOnKillPct+(cursed?stats.lifeOnCursedKillPct:0);
-  const manaFraction=stats.manaOnKillPct+(cursed?stats.manaOnCursedKillPct:0);
+  const tinctureActive=(s.flasks||[]).some(slot=>isTincture(slot.flask)&&slot.tinctureActive);
+  const manaFraction=stats.manaOnKillPct+(cursed?stats.manaOnCursedKillPct:0)+
+    (tinctureActive?stats.tinctureManaOnKill||0:0);
   const recovery=stats.vaalPact?0:stats.lifeOnKill+stats.fullLife*lifeFraction+stats.maxHp*(.035+supportBonuses(s,stats).leech);
   s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+recovery);
   s.mana=Math.min(stats.manaCap,s.mana+stats.manaOnKill+stats.maxMana*manaFraction);
@@ -2189,12 +2121,10 @@ function defeat(s){
   dismiss(s);
   if(minionSource)s.allies.sourceSkillId=minionSource;
   resetWarcries(s);
-  resetUtility(s);
   s.charges.stacks=createCharges().stacks;
   s.leech=createLeechState();
   s.ghostShrouds=0;delete s.elementalOverloadUntil;delete s.divineShieldPrevented;delete s.letheDotSince;
   s.deaths++;s.recovery=8;s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=s.enemyTimer=s.barrier=s.fortifyTimer=s.fortifyStacks=s.flaskHealing=s.stunTimer=0;
-  const loss=Math.min(25,Math.round(s.gold*.03));s.gold-=loss;
   let message='8 秒后在原地复苏。';
   if(s.expedition?.run){
     message=expeditionDeath(s);s.recovery=0;s.playerHp=getStats(s).maxHp;
@@ -2217,7 +2147,7 @@ function defeat(s){
       message='已在营火复苏并暂停，请调整装备或技能再出发。';
     }
   }else s.failedEncounter=true;
-  addLog(s,'system',`倒下损失 ${loss} 金币。${message}`);
+  addLog(s,'system',`倒下了。${message}`);
 }
 export const flaskFraction=(s,stats=getStats(s))=>.3*(1+s.flaskQuality/100)*(1+s.flaskEffect+stats.flaskEffectPct)*(1+stats.flaskPct);
 export const flaskCost=(s,stats=getStats(s))=>Math.max(1,round((s.flaskEffect>0?15:10)*(1-stats.flaskChargeUsePct)));
@@ -2311,6 +2241,24 @@ function grantFortification(s,stats={},duration=6){
 }
 function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,fullLife=false,actionCount=s.actionCount){
   const e=s.enemy,fx=skill.effects,isAttack=skill.tags.includes('攻击');
+  // Flasks adjacent to an active Tincture gain charges when you Hit an
+  // Enemy with a Melee Weapon, no more than once every second.
+  if(stats.tinctureAdjacentFlaskCharges&&skill.tags.includes('近战')&&
+      s.elapsed-(s.tinctureAdjacentAt??-99)>=1){
+    const slots=s.flasks||[];let granted=false;
+    slots.forEach((slot,i)=>{
+      if(!isTincture(slot.flask)||!slot.tinctureActive)return;
+      for(const j of [i-1,i+1]){
+        const neighbour=slots[j];
+        if(neighbour?.flask&&!isTincture(neighbour.flask)){
+          neighbour.charges=Math.min(flaskChargesMax(neighbour.flask),
+            (neighbour.charges||0)+stats.tinctureAdjacentFlaskCharges);
+          granted=true;
+        }
+      }
+    });
+    if(granted)s.tinctureAdjacentAt=s.elapsed;
+  }
   const alchemist=alchemistGround(s,e);
   if(alchemist?.flaskCharges&&s.elapsed-(e.alchemistFlaskAt??-99)>=3){
     e.alchemistFlaskAt=s.elapsed;
@@ -2624,7 +2572,6 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
     }
     if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
-    if (s.triggers.active.length) trigger(s, stats, [isAttack && 'attack', !deploymentPulse && stats.manaCost > 0 && 'spent'], recordDamage);
     if (!deploymentPulse) flushManaforged(s, recordDamage);
     if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
     return true;
@@ -2672,7 +2619,6 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
   }
   if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
-  if(s.triggers.active.length)trigger(s,stats,[isAttack&&'attack',critical&&'crit',!deploymentPulse&&stats.manaCost>0&&'spent'],recordDamage);
   if (!deploymentPulse) flushManaforged(s, recordDamage);
   if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
   return true;
@@ -2715,10 +2661,9 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   }
   // Hypothermia: more damage against chilled enemies.
   if(e.chillTime>0)multiplier*=support.chilledMore||1;
-  const reduced=e.foe?.kind==='crit',leechScale=e.foe?.kind==='drain'?.5:1;
   // Elemental Overload and Perfect Agony: critical strikes deal no extra damage.
   const critFactor=stats.elementalOverload||stats.perfectAgony?1:
-    (reduced?1+(stats.critMulti-1)*.5:stats.critMulti)+curseCritBonus(s,e).multi;
+stats.critMulti+curseCritBonus(s,e).multi;
   const poisonStacks=e.ailments?.filter(a=>a.kind==='poison').length||0;
   const poisonHitMore=1+(support.poisonHitMorePerStack||0)*Math.min(poisonStacks,support.poisonHitStackLimit||0);
   const rollMin=stats.lightningRollMin??.9;
@@ -2786,8 +2731,6 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(s.charges.enabled)chargeEvent(s.charges,e.isBoss?'boss-hit':'hit',{frenzy:1,power:crit||e.isBoss?1:0});
   if(crit&&s.charges.enabled)rollChargeEvent(s.charges,'crit',stats,()=>random(s));
   if(crit)triggerUniqueOnslaught(s,'crit');
-  if(s.counter==='expose')e.resistUntil=s.elapsed+4;
-  applyCurses(s,stats,stats.mechanicAccess.curseOrder);
   applyCurseGems(s,stats,'hit');
   if(isAttack){const gains=curseOnHitGains(s,e);
     if(!stats.vaalPact&&(gains.life||gains.lifeLeech))s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life+actualDamage*gains.lifeLeech);
@@ -2837,7 +2780,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   }
   aggravateExistingBleeding(s,stats,skill,crit);
   const inflictedBleed=applyHitEffects(s,stats,support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
-  drainHit(s,stats,actualDamage*leechScale,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
+  drainHit(s,stats,actualDamage,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
   const impaleStatsForHit=inflictedBleed&&stats.impaleEffectIfBleedingHit
     ?{...stats,impaleEffect:(stats.impaleEffect||0)+stats.impaleEffectIfBleedingHit}:stats;
   const stored=impaleHit(s,rolledAmount,impaleStatsForHit,()=>random(s));
@@ -2846,8 +2789,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
     e.hp-=damage;
     recordDamage(e,'direct',damage);
   }
-  if(stats.mechanicAccess.markOrder.length)markHit(s,base,stats,support,()=>random(s),stats.mechanicAccess.markOrder);
-  const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,hasActiveMark(s,e)?stats.markedCullingStrike:0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
+  const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,enemyMarked(s,e)?stats.markedCullingStrike:0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
   if(e.hp>0&&e.hp<=e.maxHp*cull){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
@@ -2901,7 +2843,6 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
       }
     }
   }
-  if (critical && s.triggers.active.length) trigger(s, stats, ['crit'], recordDamage);
 }
 
 function activeTimerFor(s, event, action, options, repeats, exert, pool) {
@@ -2932,8 +2873,8 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
         break;
       case 'consume-hex':
         enemy.activeHexes = [];
-        enemy.lastingHex = false;
-        enemy.curseUntil = 0;
+        for (const id of Object.keys(enemy.curseGems || {}))
+          if (CURSE_GEMS[id]?.kind !== 'mark') delete enemy.curseGems[id];
         break;
       case 'consume-shock':
         enemy.shock = 0;
@@ -3371,7 +3312,7 @@ function summonMirageArcher(s, stats) {
 // lingerUntil. Auto strategy: activate off cooldown while fighting,
 // deactivate at the stack threshold (slot.tinctureThreshold, default 12)
 // or when Mana runs out, then cooldown.
-function activeTinctureStats(s, skill) {
+function activeTinctureStats(s, skill, stats = {}) {
   const out = {};
   const melee = skill?.tags?.includes('近战');
   for (const slot of s.flasks || []) {
@@ -3383,27 +3324,44 @@ function activeTinctureStats(s, skill) {
     const ranged = s.equipment.weapon?.weaponType === 'bow' ||
       s.equipment.weapon?.weaponType === 'wand';
     if (!melee && !(ranged && slot.tinctureRanged)) continue;
-    for (const [k, v] of Object.entries(tinctureWeaponStats(slot.flask)))
+    for (const [k, v] of Object.entries(tinctureWeaponStats(slot.flask, stats)))
       out[k] = (out[k] || 0) + v;
   }
   return out;
 }
 function tickTinctures(s, stats, dt) {
   let changed = false;
+  // Bloodsoaked Blade: tinctures apply Bloodsoaked Wound instead of
+  // Mana Burn; every Mana Burn effect (rate, avoid chance, threshold,
+  // linger) applies to the wound stacks the same way, except each
+  // stack drains 1% of maximum Life per second instead of Mana and
+  // deactivation keys off Life instead of Mana.
+  const bloodsoaked = Boolean(stats.bloodsoakedBlade);
   const limit = 1 + Math.max(0, Math.trunc(stats.tinctureLimit || 0));
   let activeCount = (s.flasks || []).filter(x => isTincture(x.flask) && x.tinctureActive).length;
   for (const slot of s.flasks || []) {
     if (!isTincture(slot.flask)) continue;
     slot.manaBurn ??= 0;
     if (slot.tinctureActive) {
+      const before = slot.manaBurn;
       slot.manaBurn += tinctureBurnRate(slot.flask, stats) * dt;
-      // Each Mana Burn stack drains 1% of maximum Mana per second.
-      s.mana = Math.max(0, (s.mana || 0) - stats.maxMana * .01 * slot.manaBurn * dt);
+      // Chance to avoid applying Mana Burn (Bloodsoaked Wound under
+      // Bloodsoaked Blade): rolled per whole stack gained.
+      const avoid = Math.min(1, stats.tinctureAvoidBurn || 0);
+      if (avoid > 0)
+        for (let stack = Math.floor(before) + 1; stack <= Math.floor(slot.manaBurn); stack++)
+          if (random(s) < avoid) slot.manaBurn = Math.max(0, slot.manaBurn - 1);
+      // Each stack drains 1% of maximum Mana (Life under Bloodsoaked
+      // Blade) per second.
+      if (bloodsoaked)
+        s.playerHp = Math.max(0, s.playerHp - stats.maxHp * .01 * slot.manaBurn * dt);
+      else
+        s.mana = Math.max(0, (s.mana || 0) - stats.maxMana * .01 * slot.manaBurn * dt);
       const threshold = slot.tinctureThreshold ?? 12;
-      if (s.mana <= 0 || slot.manaBurn >= threshold) {
+      if ((bloodsoaked ? s.playerHp <= 0 : s.mana <= 0) || slot.manaBurn >= threshold) {
         slot.tinctureActive = false;
         activeCount--;
-        slot.cooldownUntil = s.elapsed + tinctureCooldown(slot.flask);
+        slot.cooldownUntil = s.elapsed + tinctureCooldown(slot.flask, stats);
         if (stats.tinctureLingerPerBurn)
           slot.lingerUntil = s.elapsed + Math.min(stats.tinctureLingerMax || 6,
             stats.tinctureLingerPerBurn * slot.manaBurn);
@@ -3411,8 +3369,13 @@ function tickTinctures(s, stats, dt) {
         changed = true;
       }
     } else if (s.enemy && s.enemy.hp > 0 && activeCount < limit &&
-        (slot.cooldownUntil || 0) <= s.elapsed && (s.mana || 0) > 0) {
+        (slot.cooldownUntil || 0) <= s.elapsed &&
+        (bloodsoaked ? s.playerHp > 0 : (s.mana || 0) > 0)) {
       slot.tinctureActive = true;
+      // Recover % of maximum Mana when you activate a Tincture.
+      if (stats.tinctureManaOnUse)
+        s.mana = Math.min(stats.manaCap,
+          (s.mana || 0) + stats.maxMana * stats.tinctureManaOnUse);
       slot.tinctureRanged = Boolean(stats.tinctureRanged);
       slot.manaBurn = 0;
       slot.lingerUntil = 0;
@@ -3576,11 +3539,10 @@ export function runDummy(source,{seconds,boss,full}){
   if(s.strategy)s.strategy.ready={};
   Object.assign(s,{running:true,elapsed:0,timeRemainder:0,recovery:0,attackTimer:0,enemyTimer:0,actionCount:0,stunTimer:0,
     ghostShrouds:full?3:0,ghostCooldown:0,lastAttackHitAt:-10,recent:{},flareUntil:0,wardUntil:0,wardBrokenUntil:0,clearProgress:0,flaskHealing:0,flaskCooldown:0,flaskCharges:30,fieldMedicineReadyAt:0,fortifyTimer:0,lastDamageAt:-10,
-    manaFlask:newManaFlask(s.level),playerAilments:newPlayerAilments(),rage:newRage(),recoup:newRecoup(),leech:createLeechState(),charges:createCharges(s.charges),triggers:{...newTriggers(),active:s.triggers.active},
+    manaFlask:newManaFlask(s.level),playerAilments:newPlayerAilments(),rage:newRage(),recoup:newRecoup(),leech:createLeechState(),charges:createCharges(s.charges),
     allies:{...newAllies(),mode:s.allies.mode,sourceSkillId:s.allies.sourceSkillId,
-      selectedSpectreId:s.allies.selectedSpectreId},runes:{...newRunes(),mode:s.runes.mode},markCarry:null});
+      selectedSpectreId:s.allies.selectedSpectreId}});
   resetWarcries(s);
-  resetUtility(s);
   reconcileMechanics(s);
   if(full){fillCharges(s.charges);fillRage(s,getStats(s));}
   const meter={seconds,boss,full,starved:0,crit:0,parts:{physical:0,fire:0,cold:0,lightning:0,chaos:0}};
@@ -3720,19 +3682,39 @@ export function advanceGame(s,seconds){
     if(s.fortifyTimer===0)s.fortifyStacks=0;
     s.ghostCooldown=Math.max(0,s.ghostCooldown-dt);
     if(stats.ghostDance&&s.ghostCooldown===0&&(s.ghostShrouds||0)<3){s.ghostShrouds=(s.ghostShrouds||0)+1;s.ghostCooldown=2;}
-    if(s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
+    // 装了生命/混合药剂时由该瓶自己的喝药设置管；没装才走全局自动生命药剂。
+    const hasLifeFlask=(s.flasks||[]).some(slot=>slot.flask&&!isTincture(slot.flask)&&['life','hybrid'].includes(flaskBase(slot.flask.baseId)?.kind));
+    if(!hasLifeFlask&&s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
     for(const slot of s.flasks||[]){
       if(!slot.flask||isTincture(slot.flask))continue;
       if(stats.flaskChargesPerSecond)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+stats.flaskChargesPerSecond*dt);
       const base=flaskBase(slot.flask.baseId);
-      const active=slot.activeUntil>s.elapsed;
-      const shouldDrink=slot.mode==='full'?slot.charges>=flaskChargesMax(slot.flask)&&!active
-        :!active&&slot.charges>=flaskChargesUse(slot.flask);
-      if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
+      // 魔力药剂的持续回复在本瓶效果期内逐 tick 结算。
+      if(slot.manaRate>0&&slot.activeUntil>s.elapsed)
+        s.mana=Math.min(stats.manaCap,(s.mana||0)+slot.manaRate*dt);
+      const active=slot.activeUntil>s.elapsed||(base.kind==='life'&&s.flaskHealing>0);
+      const shouldDrink=flaskShouldDrink(slot,{
+        hpPct:stats.maxHp?s.playerHp/stats.maxHp:1,
+        manaPct:stats.manaCap?(s.mana||0)/stats.manaCap:1,active});
+      if(shouldDrink){
         if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=flaskChargesUse(slot.flask);
-        slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
         onFlaskUse(s,stats,base.kind);
-        if(base.kind==='hybrid'){if(!stats.vaalPact)s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
+        if(base.kind==='life'){
+          const healing=lifeFlaskRecovery(s,stats);
+          if(!stats.vaalPact){s.flaskHealing=healing.duration;
+            s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0));}
+          slot.activeUntil=s.elapsed+healing.duration;
+          s.recent.lifeFlask=s.elapsed;lifeLog(s).flasks++;
+        }else if(base.kind==='mana'){
+          const duration=flaskDuration(slot.flask,stats);
+          const recoveryPct=slot.flask.affixes.filter(a=>a.stat==='recoveryPct').reduce((n,a)=>n+a.value,0);
+          slot.manaRate=stats.manaCap*.35*(1+recoveryPct)*flaskEffectScale(slot.flask,stats)/duration;
+          slot.activeUntil=s.elapsed+duration;
+          s.recent.manaFlask=s.elapsed;
+        }else{
+          slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
+          if(base.kind==='hybrid'){if(!stats.vaalPact)s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
+        }
         stats=getStats(s);
       }
     }
@@ -3770,7 +3752,6 @@ export function advanceGame(s,seconds){
     if(e.isBoss&&(e.swings||0)%3===2&&!(s.wardReadyAt>s.elapsed)&&tacticState(s).danger){
       perform(s,'ward');
     }
-    if(e.foe)tickFoe(e);
     if(s.strategy?.enabled&&s.strategy.rules.length)decide(s,stats,perform);
     if(s.charges.enabled)tickCharges(s.charges,{boss:e.isBoss});
     // Cluster per-second channels: Disciple of Kitava corpse consumption,
@@ -3802,16 +3783,14 @@ export function advanceGame(s,seconds){
         e.blindUntil=Math.max(e.blindUntil||0,s.smokeCloudUntil);
     }
     if(needsRefresh(s,stats))stats=getStats(s);
-    const utility=tickUtility(s,stats,dt,random,recordDamage,playerFrozen);
-    if(utility.changed)stats=getStats(s);
     if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const previousWarcryCasts=s.warcries.casts;
     decayThreat(e,dt);
-    const cry=tickWarcries(s,stats,dt,utility.busy||playerFrozen,()=>random(s));
+    const cry=tickWarcries(s,stats,dt,playerFrozen,()=>random(s));
     refreshTaunts(s,stats);
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
-    const busy=utility.busy||cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
+    const busy=cry.busy||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
     // Continuous channelling time for the channelling cluster notables
     // (Enduring/Precise Focus, Hex Breaker, Arcane Adept): the primary
     // skill is a channelling skill and the player is free to channel it
@@ -3851,10 +3830,6 @@ export function advanceGame(s,seconds){
     }
     if (needsRefresh(s, stats)) stats = getStats(s);
     const primaryGem=gemContexts[0];
-    if(s.runes.mode!=='off'||s.enemy?.rune?.remaining>0){
-      tickRunes(s,stats,recordDamage);
-      if(e.hp<=0){if(killEnemy(s,stats)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
-    }
     if(allyMode(s)!=='off'||stats.minionSupport?.phantasm?.limit>0){
       let kill;
       const tick=()=>tickAllies(s,stats,(enemy,kind,amount,sourceUnitId,credit)=>{recordDamage(enemy,kind,amount,sourceUnitId);if(credit)kill=credit;});
@@ -3863,18 +3838,13 @@ export function advanceGame(s,seconds){
       if(stats.minionInstability)explodeLowLifeMinions(s,stats,recordDamage);
       if(e.hp<=0){if(killEnemy(s,stats,kill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     }
-    if(s.triggers.active.length){
-      const low=!stats.chaosImmune&&s.playerHp<=stats.fullLife*.35;
-      if(low||s.elapsed%3===0)trigger(s,stats,[low&&'low',s.elapsed%3===0&&'period'],recordDamage,dt);
-      if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
-    }
     if (s.lastWound?.warded > 0 && s.lastWound.at === s.elapsed && s.triggerWardAt !== s.elapsed) {
       s.triggerWardAt = s.elapsed;
       fireTrigger(s, 'wardBreak', recordDamage);
     }
     advanceActiveActions(s,gemContexts,recordDamage);
     if(e.hp<=0){if(killEnemy(s,getStats(s),{playerKill:true})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
-    const stamp=e.marks?.[0],effects=e.ailments||[];
+    const effects=e.ailments||[];
     let dotKill;
     const dotDamage=(rate,seconds,kind,offset=0,damageType,sourceUnitId)=>{
       const end=offset+seconds;
@@ -3922,11 +3892,10 @@ export function advanceGame(s,seconds){
         }else dotDamage(rate*bleedScale*chilled,times[i]-times[i-1],kind,times[i-1],damageType,sourceUnitId);
       }
     }
-    if(stamp?.rate)dotDamage(stamp.rate*stamp.stacks,Math.min(dt,stamp.remaining),stamp.kind);
     const drainTime=Math.min(dt,Math.max(0,...effects.filter(a=>a.kind==='decay'&&a.damageType===undefined).map(a=>a.remaining)));
     if(drainTime&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*(skillFor(s).effects.drain||0)*drainTime*stats.lifeRecoveryMod);
     for(const effect of effects)effect.remaining=Math.max(0,effect.remaining-dt);
-    ageMarks(e,dt);
+    ageImpaleWither(e,dt);
     e.ailments=(e.ailments||[]).filter(a=>a.remaining>0);
     if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const stunned=(e.stun||0)>0,chilled=(e.chillTime||0)>0;
@@ -3964,7 +3933,7 @@ export function advanceGame(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-cursePower(s,e,'chains',stats))*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -4021,6 +3990,7 @@ export function advanceGame(s,seconds){
         }
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
         runtime.castCount++;
+        if(skill.tags.includes('反击'))s.recent.retaliation=s.elapsed;
         runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
@@ -4045,7 +4015,7 @@ export function advanceGame(s,seconds){
         if(!(s.flareReadyAt>s.elapsed))perform(s,'flare');
         addLog(s,'boss','精准护幕！首领破绽持续 3 秒，直击伤害提高 35%。');
       }
-      const markedMiss=hasActiveMark(s,e)?stats.markedAccuracyReduction:0;
+      const markedMiss=enemyMarked(s,e)?stats.markedAccuracyReduction:0;
       const enemyTarget=selectEnemyTarget(s,stats);
       const minionTarget=enemyTarget.kind==='minion'?enemyTarget.unit:null;
       const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
@@ -4181,13 +4151,11 @@ export function advanceGame(s,seconds){
           recordDamage(e,'direct',reflected);
           s.lastWound.reflected=reflected;
         }
-        if(s.playerHp>0)utilityHit(s,stats,physicalBlock||spellBlock);
         Object.assign(s.lastWound,{raw,mitigated,crit,physicalBlock,spellBlock});
         if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw*.65,random);
         if(s.playerHp>0&&!spellBlock&&mitigated>0)inflictPlayerAilment(s,stats,raw,suppressed,random);
         {const fx=monsterModEffects(e);
          if(fx.leech&&mitigated>0&&e.hp>0)e.hp=Math.min(e.maxHp,e.hp+mitigated*fx.leech);}
-        if(s.triggers.active.length)trigger(s,stats,[(physicalBlock||spellBlock)&&'block',damage>0&&'hurt',!stats.chaosImmune&&s.playerHp<=stats.fullLife*.35&&'low'],recordDamage);
         if(!s.playerHp){
           meter.death={enemy:e.name||'未知敌人',area:currentArea(s).name,at:s.elapsed,heavy,raw,mitigated,hp,absorbed:s.lastWound.absorbed,diverted:s.lastWound.diverted};
         }
@@ -4203,8 +4171,6 @@ export function advanceGame(s,seconds){
         // Cast when Damage Taken accumulates hit damage actually taken
         // (after mitigation/block); damage over time never counts.
         if(s.playerHp>0&&damage>0)fireTrigger(s,'damageTaken',recordDamage,damage);
-      }else{
-        if(s.triggers.active.length)trigger(s,stats,['dodge'],recordDamage);
       }
       if(s.playerHp<=0){defeat(s);stats=getStats(s);}
       else if(e.hp<=0&&killEnemy(s,stats)){stats=getStats(s);support=supportBonuses(s,stats);}
@@ -4221,11 +4187,11 @@ export function previewSwap(s,item,slot){
 export function previewEquipment(s,item,slot){
   return previewSwap(s,item,slot).after;
 }
-export const benchCost=(item,mod)=>100+mod.level*10+craftingFee(item,'alchemy');
 export function craftPreflight(s,item,id,isMap=false,donorId){
   const currency=CURRENCIES.find(c=>c.id===id);
   if(!currency)return '未知通货。';
   if(!currency.targets.includes(isMap?'map':'gear'))return '该通货不能用于此目标。';
+  if(['jeweller','fusing','chromatic'].includes(id))return '插槽通货请在技能插槽中使用。';
   if(item.mirrored)return '镜像副本无法加工。';
   if(id==='blessed'&&!hasEldritch(item)&&!(item.uniqueId?pobUniqueDefinition(item).lines.some(l=>l.implicit&&l.ranges.length):item.implicits?.length))return '此基底没有可重随机的隐式词缀。';
   if(item.corrupted&&!id.startsWith('tainted-'))return '腐化物品只能使用相符的污秽通货。';
@@ -4251,16 +4217,13 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   if(['whetstone','armourer','chisel'].includes(id)&&(item.quality||0)>=20)return '品质已经达到 20%。';
   if(!isMap&&!item.uniqueId&&['annul','divine'].includes(id)&&![...item.prefixes,...item.suffixes].some(a=>!a.fractured))return '没有可改变的词缀。';
   if(['blessed','whetstone','armourer'].includes(id)&&isMap)return '该通货不能用于地图。';
-  if(!(s.currency[id]>0))return '通货不足。基础通货可向商人购买，珍贵通货仅掉落。';
-  const fee=craftingFee(item,id);if(s.gold<fee)return `锻造还需 ${fee} 金币工费。`;
+  if(!(s.currency[id]>0))return '通货不足。通货由击杀掉落，远征与悬赏也可补充。';
   return null;
 }
 function craftItem(s,item,id,isMap,donorId){
   const currency=CURRENCIES.find(c=>c.id===id),preflight=craftPreflight(s,item,id,isMap,donorId);
   if(preflight)return outcome(false,preflight);
-  const insured=!isMap&&item.insured&&['chaos','divine','exalt','annul','scour','essence','veiled','dominance','eldritch-chaos','eldritch-annul','tainted-chaos','tainted-exalt','tainted-teardrop'].includes(id)?structuredClone(item):null;
-  const fee=craftingFee(item,id);
-  s.gold-=fee;s.currency[id]--;item.drop=false;lootValues.delete(item);
+  s.currency[id]--;item.drop=false;lootValues.delete(item);
   const add=()=>{
     if(isMap){addMapMod(s,item);return;}
     const cap=item.rarity==='magic'?1:3;
@@ -4297,7 +4260,6 @@ function craftItem(s,item,id,isMap,donorId){
   }
   if(['whetstone','armourer','chisel'].includes(id))item.quality=Math.min(20,(item.quality||0)+(item.rarity==='normal'?5:item.rarity==='magic'?2:1));
   const specialMessage=applyExtraCraft(s,item,id,isMap,{rollRare,fillAffixes,rollAffix,add,addInfluence,rollMap,addMapMod,generateItem,zones:ZONES,donorId});
-  if(insured){item.insured=false;if(itemPotential(item)<itemPotential(insured)){Object.assign(item,insured);item.insured=false;addLog(s,'craft','锻造保险生效：物品潜力下降，已还原物品；通货已消耗。');}}
   if(!isMap){if(item.rarity!=='rare')delete item.catalyst;nameItem(item);}
   addLog(s,'craft',`${currency.name}加工了${item.name}。${specialMessage||''}`);
   return outcome(true,specialMessage||`${currency.name}生效。${id==='divine'?'词缀种类与阶级保留，数值可能变好或变差。':id==='annul'?'已随机移除一条词缀。':'品质与基底身份保留。'}`);
@@ -4336,12 +4298,6 @@ export function perform(s,type,p={}){
       res=chooseWarcry(s,p.id);if(!res.ok)return res;break;
     case 'warcry-quality':
       res=improveWarcryQuality(s,p.id);if(!res.ok)return res;break;
-    case 'tincture':case 'retaliation':
-      res=chooseUtility(s,type,p.id,beforeStats);if(!res.ok)return res;break;
-    case 'stack':{
-      if(!s.stacking.includes(p.id)&&access.stacking[p.id]!==true)return outcome(false,`需先解锁${access.stackingSources[p.id]||'对应属性换算的天赋或传奇来源'}。`);
-      res=toggleStack(s,p.id);if(!res.ok)return res;break;
-    }
     case 'rune':{
       return outcome(false,'符阵由当前有效来源自动运行。');
     }
@@ -4367,21 +4323,6 @@ export function perform(s,type,p={}){
       if(s.charges.strategy!==p.id)s.charges=createCharges({enabled:true,strategy:p.id});
       syncCharges(s.charges,access.orbs,beforeStats);
       return outcome(true,p.id==='retain'?'跨遭遇保留未过期的球。':'击杀后清空三色球。');
-    }
-    case 'mark':{
-      const selected=MARKS.find(x=>x.id===p.id);
-      if(!selected&&p.id!=='off')return outcome(false,'异常刻印无效。');
-      if(p.id!=='off'&&p.id!=='puncture')return outcome(false,'该异常刻印由有效辅助在命中时自动施加。');
-      if(p.id==='puncture'&&!access.marks.puncture)return outcome(false,'需连接穿刺印记辅助。');
-      s.mark=p.id==='puncture'?(s.mark==='puncture'?'off':'puncture'):'off';s.markCarry=null;
-      return outcome(true,s.mark==='off'?'已取消穿刺印记选择。':'已选用穿刺印记。');
-    }
-    case 'counter':{
-      const choice=COUNTERS.find(x=>x.id===p.id);
-      if(!choice)return outcome(false,'攻防策略无效。');
-      if(p.id!=='normal'&&!access.counters[p.id])return outcome(false,`需连接${sourceGemName('counter',p.id)}或装备「王命」传奇。`);
-      if(s.counter!==choice.id&&s.enemy)delete s.enemy.resistUntil;
-      s.counter=choice.id;return outcome(true,`攻防策略 · ${choice.name}`);
     }
     case 'gem-stance':{
       const status = beforeStats.persistentSkillStatus[p.instanceId];
@@ -4427,8 +4368,8 @@ export function perform(s,type,p={}){
     case 'autoAdvance':s.autoAdvance=!s.autoAdvance;return outcome(true,s.autoAdvance?'进入下一区域的全额经验等级后，击败首领自动推进。':'将留在当前区域挂机。');
     case 'autoSalvage':{
       const mode=p.mode??(s.autoSalvage==='off'?'magic':'off');
-      if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动分解选项。');
-      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动分解。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落，传奇不参与品质自动分解。`);
+      if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动出售选项。');
+      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动出售。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落，传奇不参与品质自动出售。`);
     }
     case 'equip':{
       const index=s.inventory.findIndex(i=>i.id===p.id);if(index<0)return outcome(false,'找不到这件装备。');
@@ -4514,11 +4455,12 @@ export function perform(s,type,p={}){
     }
     case 'flask-equip':{
       s.flasks??=newFlaskSlots();s.flaskBag??=[];
-      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在仓库中。');
+      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在行囊中。');
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
       if(slot.flask)s.flaskBag.push(slot.flask);
-      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;
+      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;slot.manaRate=0;
+      if(!isTincture(slot.flask))Object.assign(slot,defaultFlaskConfig(slot.flask));
       return outcome(true,`已装配${slot.flask.name}。`);
     }
     case 'flask-unequip':{
@@ -4545,8 +4487,27 @@ export function perform(s,type,p={}){
         slot.tinctureThreshold=next;
         return outcome(true,next>=999?'酊剂：魔力耗尽才关闭。':`酊剂：魔力燃烧达到 ${next} 层自动关闭。`);
       }
-      slot.mode=slot.mode==='full'?'end':'full';
-      return outcome(true,slot.mode==='full'?'充满自动饮用。':'效果结束自动饮用。');
+      const ids=FLASK_MODES.map(m=>m.id);
+      slot.mode=ids[(ids.indexOf(slot.mode)+1)%ids.length];
+      return outcome(true,flaskModeName(slot.mode,slot.threshold??40)+'。');
+    }
+    case 'flask-config':{
+      const slot=s.flasks?.[p.slot];if(!slot?.flask)return outcome(false,'该位置没有药剂。');
+      if(isTincture(slot.flask)){
+        const steps=[6,12,20,999];
+        if(!steps.includes(p.threshold))return outcome(false,'无效的魔力燃烧层数。');
+        slot.tinctureThreshold=p.threshold;
+        return outcome(true,p.threshold>=999?'酊剂：魔力耗尽才关闭。':`酊剂：魔力燃烧达到 ${p.threshold} 层自动关闭。`);
+      }
+      if(p.mode!==undefined){
+        if(!FLASK_MODES.some(m=>m.id===p.mode))return outcome(false,'无效的喝药逻辑。');
+        slot.mode=p.mode;
+      }
+      if(p.threshold!==undefined){
+        if(!Number.isFinite(p.threshold))return outcome(false,'无效的阈值。');
+        slot.threshold=Math.min(95,Math.max(5,Math.round(p.threshold)));
+      }
+      return outcome(true,flaskModeName(slot.mode,slot.threshold??40)+'。');
     }
     case 'stash-put':{
       const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在行囊中。');
@@ -4563,54 +4524,48 @@ export function perform(s,type,p={}){
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
-      const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
+      const item=s.inventory.find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
       if(!item)return outcome(false,'找不到这件装备。');
       item.protected=item.protected!==true;
-      return outcome(true,item.protected?`${item.name}已加入保护，不会自动替换或分解。`:`${item.name}已取消保护。`);
+      return outcome(true,item.protected?`${item.name}已锁定，不会进入批量出售、自动出售或溢出出售。`:`${item.name}已解锁。`);
     }
     case 'salvage':{
-      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接分解。');
-      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备受到保护，请先取消保护再分解。');
-      s.inventory.splice(i,1);const value=salvageValue(item);s.gold+=value;recordLoot(s,'salvaged');return outcome(true,`分解获得 ${value} 金币。`);
+      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接出售。');
+      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备已锁定，请先解锁再出售。');
+      s.inventory.splice(i,1);recordLoot(s,'salvaged');
+      const sold=sellItems(s,[item]);
+      return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
     }
     case 'salvage-bulk':{
       const rarity=p.rarity??'all',slot=p.slot??'all';
       // Legacy callers may omit ids; UI confirmation passes the preview snapshot explicitly.
       const ids=p.ids??bulkSalvagePlan(s,{rarity,slot}).ids;
-      if(!Array.isArray(ids)||!ids.length)return outcome(false,'没有可确认的分解清单，请先预览并选择装备。');
-      if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return outcome(false,'分解清单无效，请重新预览。');
+      if(!Array.isArray(ids)||!ids.length)return outcome(false,'没有可确认的出售清单，请先预览并选择装备。');
+      if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return outcome(false,'出售清单无效，请重新预览。');
       const plan=bulkSalvagePlan(s,{rarity,slot,ids});
       if(plan.ids.length!==ids.length){
         for(const id of ids){
           const item=s.inventory.find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
-          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量分解。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
+          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
-          if(reason==='protected')return outcome(false,'确认失败：所选装备已受保护，请重新预览。');
-          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量分解。');
-          if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量分解物品，请重新预览。');
-          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与分解筛选条件不符，请重新预览。');
+          if(reason==='protected')return outcome(false,'确认失败：所选装备已锁定，请重新预览。');
+          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量出售。');
+          if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
+          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与出售筛选条件不符，请重新预览。');
         }
         return outcome(false,'确认失败：装备清单已变化，请重新预览。');
       }
-      const selected=new Set(plan.ids),value=plan.gold,skipped=bulkSalvagePlan(s,{rarity,slot});
-      s.inventory=s.inventory.filter(item=>!selected.has(item.id));s.gold+=value;recordLoot(s,'salvaged',plan.count);
-      return outcome(true,`批量分解 ${plan.count} 件装备，获得 ${value} 金币。${skipped.protected?`另有 ${skipped.protected} 件受保护装备未处理。`:''}`);
+      const selected=new Set(plan.ids),skipped=bulkSalvagePlan(s,{rarity,slot});
+      const items=s.inventory.filter(item=>selected.has(item.id));
+      s.inventory=s.inventory.filter(item=>!selected.has(item.id));recordLoot(s,'salvaged',plan.count);
+      const sold=sellItems(s,items);
+      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定装备未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
       const result=doubleCorrupt(s,item,p.confirm);
       if(result.ok){lootValues.delete(item);addLog(s,'craft',`${item.name}：${result.message}`);}
       return result;
-    }
-    case 'elevate':{
-      const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
-      res=elevate(s,item,p.mod);if(!res.ok)return res;
-      lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
-    }
-    case 'fuse':{
-      const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
-      res=fuse(s,item,p.donorId,p.mod);if(!res.ok)return res;
-      lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'catalyze':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
@@ -4620,11 +4575,6 @@ export function perform(s,type,p={}){
     case 'unveil':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
       res=unveil(s,item,p.mod);if(!res.ok)return res;
-      lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
-    }
-    case 'reforge':{
-      const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
-      res=reforge(s,item,p.keep,p.tag);if(!res.ok)return res;
       lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'craft':{
@@ -4644,8 +4594,7 @@ export function perform(s,type,p={}){
       const mod=pobSpecialModsForItem(item,'bench',undefined,usedAffixGroups(all)).find(m=>m.id===p.mod);
       if(!mod||all.some(a=>a.crafted))return outcome(false,'只能有一条适用部位且不与已有词缀冲突的工艺词缀。');
       const list=item[mod.side];if(list.length>=3)return outcome(false,'对应前缀或后缀已满。');
-      const cost=benchCost(item,mod);if(s.gold<cost)return outcome(false,`工艺需要 ${cost} 金币。`);
-      s.gold-=cost;list.push(makePobMod(item,mod.id,()=>random(s)));item.drop=false;lootValues.delete(item);res=outcome(true,'已添加一条工艺词缀，占用真实词缀位置。');break;
+      list.push(makePobMod(item,mod.id,()=>random(s)));item.drop=false;lootValues.delete(item);res=outcome(true,'已添加一条工艺词缀，占用真实词缀位置。');break;
     }
     case 'currency-use':{
       const c=CURRENCIES.find(c=>c.id===p.currency);if(!c||!c.targets.some(t=>['gem','flask','account'].includes(t)))return outcome(false,'请选择正确的通货目标。');
@@ -4690,7 +4639,7 @@ export function perform(s,type,p={}){
       if(p.id!==undefined&&p.id!==s.activeMap.item.id)return outcome(false,'上一张地图已结束，当前地图未被放弃。');
       s.activeMap=null;clearPlayerAilments(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,'当前地图已关闭，返回永夜王座。');
     }
-    case 'map-buy':if(s.bosses[11]<1)return outcome(false,'尚未解锁地图仪。');if(s.maps.length>=(s.activeMap?47:48))return outcome(false,'地图仓库已满；刷图期间为完成返还预留一格。');if(s.gold<2500)return outcome(false,'一张 T1 地图需要 2500 金币。');s.gold-=2500;storeMap(s,generateMap(s,1));return outcome(true,'获得一张普通 T1 地图。');
+    case 'map-buy':if(s.bosses[11]<1)return outcome(false,'尚未解锁地图仪。');if(s.maps.length>=(s.activeMap?47:48))return outcome(false,'地图仓库已满；刷图期间为完成返还预留一格。');if(s.currency.chaos<3)return outcome(false,'一张 T1 地图需要 3 枚混沌石。');s.currency.chaos-=3;storeMap(s,generateMap(s,1));return outcome(true,'获得一张普通 T1 地图。');
     case 'map-hunt':{
       if(s.activeMap||!s.bosses[11]||p.id!==''&&!huntFor(p.id))return outcome(false,'请在地图外选择有效追猎目标。');
       s.mapHunt=p.id;return outcome(true,p.id?`地图追猎：${huntFor(p.id).name}`:'已取消地图追猎。');
@@ -4791,8 +4740,7 @@ export function perform(s,type,p={}){
       s.retreat=null;s.failedEncounter=false;s.riftTier=tier;s.zoneId=11;s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;
       return outcome(true,tier?`已进入余烬裂隙 ${tier} 层。`:'已离开裂隙，返回永夜王座。');
     }
-    case 'heal':if(s.running||s.enemy||s.expedition?.run&&!s.expedition.run.camp)return outcome(false,'请在遭遇之外的营火休整，战斗中可饮用药剂。');if(s.gold<20)return outcome(false,'恢复生命需要 20 金币。');if(s.recovery>0)return outcome(false,'复苏中，请等待营火恢复。');if(s.playerHp>=beforeHp)return outcome(false,'生命已满。');s.gold-=20;s.playerHp=beforeHp;return outcome(true,'营火恢复了你的全部生命。');
-    case 'buy':{const currency=CURRENCIES.find(c=>c.id===p.currency);if(!currency)return outcome(false,'未知通货。');if(currency.price===null)return outcome(false,'该通货只能从符合等级的敌人掉落。');if(s.gold<currency.price)return outcome(false,'金币不足。');s.gold-=currency.price;s.currency[currency.id]++;return outcome(true,`购买了 1 枚${currency.name}。`);}
+    case 'heal':if(s.running||s.enemy||s.expedition?.run&&!s.expedition.run.camp)return outcome(false,'请在遭遇之外的营火休整，战斗中可饮用药剂。');if(s.recovery>0)return outcome(false,'复苏中，请等待营火恢复。');if(s.playerHp>=beforeHp)return outcome(false,'生命已满。');s.playerHp=beforeHp;return outcome(true,'营火恢复了你的全部生命。');
     default:return outcome(false,'未知操作。');
   }
   if(s.masteries&&(type==='refund'||type==='refund-node'))pruneMasteries(s);
@@ -4805,7 +4753,7 @@ export function perform(s,type,p={}){
   }
   // Changing a build preserves health ratio and cannot refill its shield.
   if(s.historyJewel?.branch&&(type==='refund'||type==='refund-node')&&!historyMap(s))s.historyJewel.branch='';
-  if(['warcry','tincture','retaliation','stack','socket','gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','reforge','unveil','catalyze','fuse','elevate','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster','history'].includes(type)){
+  if(['warcry','socket','gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','unveil','catalyze','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster','history'].includes(type)){
     reconcileMechanics(s);
     const after=getStats(s);
     const gainedChaosInoculation=!beforeStats.chaosInoculation&&after.chaosInoculation;
@@ -4829,16 +4777,9 @@ export function deserializeGame(text){
   if(!raw||raw.version!==VERSION||!CLASSES.some(c=>c.id===raw.classId)||!Number.isInteger(raw.level)||raw.level<1||raw.level>100)throw Error('存档版本或角色数据无效。');
   if(['skillId','supports','gems','gemQuality'].some(key=>Object.hasOwn(raw,key)))throw Error('存档包含由宝石实例派生的字段。');
   checkLifeLog(raw);
-  if(raw.counter===undefined)raw.counter='normal';
-  if(raw.mark===undefined)raw.mark='off';
-  if(raw.markCarry===undefined)raw.markCarry=null;
-  validateMarks(raw);
-  if(raw.triggers===undefined)raw.triggers=newTriggers();
-  restoreCurses(raw);
+  validateImpaleWither(raw);
   restoreStrategy(raw);
   restoreAllies(raw);
-  restoreRunes(raw);
-  restoreStacks(raw);
   restoreHunt(raw);
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
@@ -4846,7 +4787,6 @@ export function deserializeGame(text){
   try{validateGemInstances(raw);}catch(error){throw Error(`宝石实例或孔位引用无效：${error.message}`);}
   syncSkillProjection(raw);
   try{raw.charges=restoreOrbs(raw.charges);}catch{throw Error('三色球记录无效。');}
-  if(!COUNTERS.some(x=>x.id===raw.counter))throw Error('攻防策略无效。');
   if(raw.leech===undefined)raw.leech=createLeechState();
   try{raw.leech=validateLeechState(raw.leech);}catch{throw Error('偷取状态无效。');}
   if(['life','mana'].some(k=>raw.leech[k].some(x=>x.time>3)))throw Error('偷取记录时长无效。');
@@ -4908,7 +4848,8 @@ export function deserializeGame(text){
         Math.abs(ready-(cast.at+cast.delay))>1e-7||until!==0&&Math.abs(until-(cast.at+cast.duration))>1e-7)throw Error('战术计时无效。');
     }else if(!finite(until,0,raw.elapsed+maxDuration)||!finite(ready,0,raw.elapsed+delay))throw Error('战术计时无效。');
   }
-  for(const [key,max]of [['xp',1e12],['gold',1e12],['elapsed',1e12],['kills',1e10],['deaths',1e10],['bossKills',1e10],['playerHp',1e9],['lastSaved',Date.now()+86400000],['seed',4294967295],['sequence',1e12],['recovery',8],['attackTimer',10],['enemyTimer',10]])if(!finite(raw[key],0,max))throw Error(`存档字段 ${key} 无效。`);
+  delete raw.gold;
+  for(const [key,max]of [['xp',1e12],['elapsed',1e12],['kills',1e10],['deaths',1e10],['bossKills',1e10],['playerHp',1e9],['lastSaved',Date.now()+86400000],['seed',4294967295],['sequence',1e12],['recovery',8],['attackTimer',10],['enemyTimer',10]])if(!finite(raw[key],0,max))throw Error(`存档字段 ${key} 无效。`);
   if(!Number.isInteger(raw.zoneId)||!Number.isInteger(raw.highestZone)||raw.zoneId<0||raw.zoneId>raw.highestZone||raw.highestZone>11)throw Error('区域进度无效。');
   if(!Array.isArray(raw.allocated)||!raw.allocated.includes(CLASS_START_NODES[raw.classId])||new Set(raw.allocated).size!==raw.allocated.length||raw.allocated.some(id=>!nodeMap.has(id)))throw Error('天赋数据无效。');
   if(!treeConnected(raw.allocated,raw.classId))throw Error('天赋节点未连接到职业起点。');
@@ -4921,6 +4862,7 @@ export function deserializeGame(text){
   // Removed currencies (e.g. Orb of Unmaking with the atlas tree) are
   // dropped from legacy saves instead of rejecting them.
   if(raw.currency)for(const id of Object.keys(raw.currency))if(!CURRENCIES.some(c=>c.id===id))delete raw.currency[id];
+  if(raw.currency)for(const c of CURRENCIES)if(raw.currency[c.id]===undefined)raw.currency[c.id]=0;
   if(!raw.currency||Object.keys(raw.currency).length!==CURRENCIES.length)throw Error('通货目录无效。');
   for(const c of CURRENCIES)if(!finite(raw.currency?.[c.id],0,1e9)||!Number.isInteger(raw.currency[c.id]))throw Error('通货数据无效。');
   for(const key of ['zoneKills','bosses'])if(!Array.isArray(raw[key])||raw[key].length!==12||raw[key].some(v=>!finite(v,0,1e10)||!Number.isInteger(v)))throw Error('区域计数无效。');
@@ -4997,7 +4939,7 @@ export function deserializeGame(text){
     for(const key of ['drops','retained','salvaged','replacements','protected'])if(!finite(raw.lootStats[key],0,1e12)||!Number.isInteger(raw.lootStats[key]))throw Error('掉落统计无效。');
     if(raw.lootStats.dry!==undefined&&!finite(raw.lootStats.dry,0,2.5))throw Error('掉落进度无效。');
   }
-  if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动分解选项无效。');
+  if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动出售选项无效。');
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
@@ -5034,9 +4976,7 @@ export function deserializeGame(text){
     !Number.isInteger(raw.weaponSwingIndex)||raw.weaponSwingIndex<0||raw.weaponSwingIndex>1)throw Error('战斗计数无效。');
   if(raw.rechargeStartedAt!==undefined&&!finite(raw.rechargeStartedAt,0,raw.elapsed))throw Error('护盾充能时间无效。');
   if(raw.enemy){
-    validateFoe(raw);
     const e=raw.enemy;
-    if(e.resistUntil!==undefined&&(raw.counter!=='expose'||!finite(e.resistUntil,0,raw.elapsed+4)))throw Error('曝露时间无效。');
     if(e.minionExposedUntil!==undefined&&(!finite(e.minionExposedUntil,0,raw.elapsed+4)||
       !['fire','cold','lightning'].includes(e.minionExposureType)))throw Error('召唤物曝露记录无效。');
     if(e.equilibrium!==undefined){
@@ -5091,7 +5031,6 @@ export function deserializeGame(text){
     ['combat','system','level','loot','travel','boss'].includes(entry.type)
   ).map(({at,type,text},i)=>({id:`history-${i}`,at,type,text}));
   restoreWarcries(raw);
-  restoreUtility(raw);
   const sourceStats=getStats(raw),access=sourceStats.mechanicAccess;
   validateChargeSources(raw.charges,access.orbs,sourceStats);
   if(access.orb){
@@ -5109,23 +5048,15 @@ export function deserializeGame(text){
   validateActiveEffects(raw);
   validateChargeSources(raw.charges,access.orbs,restored);
   if(raw.enemy?.equilibrium&&!restored.elementalEquilibrium)throw Error('元素曝露缺少对应天赋。');
-  if(raw.enemy?.lastingHex&&!restored.hexMaster)throw Error('持续咒术缺少天赋。');
   if(raw.rechargeStartedAt!==undefined&&!restored.wickedWard)throw Error('护盾充能记录缺少天赋。');
   for(const pool of ['life','mana','energyShield']){
     if(raw.leech[pool].length&&!hasLeechSource(raw,restored,pool))throw Error('偷取记录与当前构筑不符。');
   }
-  raw.triggers.active=[...access.triggerOrder];
-  validateTriggers(raw.triggers,raw.elapsed);
-  raw.runes.mode=access.runes.active;
-  validateRuneLimits(raw,restored);
   const desiredAllyMode=restored.ancestralBond?'totem':restored.minionSpec||access.allies.minion?'minion':access.allies.totem?'totem':access.allies.pack?'pack':'off';
   if(raw.allies.mode!==desiredAllyMode){raw.allies.mode=desiredAllyMode;dismiss(raw,restored);}
   restored=getStats(raw);
   syncAllies(raw,restored);
-  syncRunes(raw,restored);
   validateAllyLimits(raw,restored);
-  validateRuneLimits(raw,restored);
-  if(raw.mark==='puncture'&&!access.marks.puncture||raw.counter!=='normal'&&!access.counters[raw.counter]||raw.stacking.some(id=>!access.stacking[id]))throw Error('已启用的战斗机制缺少装备、技能石或天赋来源。');
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
   raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
@@ -5136,7 +5067,7 @@ export function deserializeGame(text){
 }
 export function estimateOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
-  const report={seconds:duration,kills:0,gold:0,xp:0,items:0,drops:0,retained:0,salvaged:0,replacements:0,protected:0};
+  const report={seconds:duration,kills:0,xp:0,items:0,drops:0,retained:0,salvaged:0,replacements:0,protected:0};
   if(!s.running||duration<=0||!s.equipment.weapon)return report;
   const stats=getStats(s),zone=currentArea(s);
   const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
@@ -5149,11 +5080,10 @@ export function estimateOffline(s,seconds){
   if(kills<=0)return report;
   const rewards=experienceRewards(s);
   const xp=Math.round(cycles*(9*rewards.normal+rewards.boss));
-  const gold=Math.round(cycles*(9+4)*(3+zone.level*1.4)*rewards.reward);
   const beforeItems=s.inventory.length,beforeLoot={...(s.lootStats||{})};
   s.kills+=kills;
   if(!s.activeMap&&!s.expedition?.run)s.zoneKills[s.zoneId]+=kills;
-  s.gold+=gold;s.xp+=xp;grantEquippedGemXp(s,xp);
+  s.xp+=xp;grantEquippedGemXp(s,xp);
   while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
   s.playerHp=getStats(s).maxHp;
   // Expected equipment drops (~1.4% normal, 4% boss), generated for real so
@@ -5166,17 +5096,17 @@ export function estimateOffline(s,seconds){
   s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
   if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(beforeLoot[key]||0));
-  return {...report,kills,gold,xp,items:s.inventory.length-beforeItems,
+  return {...report,kills,xp,items:s.inventory.length-beforeItems,
     drops:statDelta('drops'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
     replacements:statDelta('replacements'),protected:statDelta('protected')};
 }
 export function claimOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
   const clock=s.elapsed+(s.timeRemainder||0);
-  const before={kills:s.kills,gold:s.gold,items:s.inventory.length,level:s.level,xp:s.xp,lootStats:{...(s.lootStats||{})},itemIds:new Set(s.inventory.map(item=>item.id))};
+  const before={kills:s.kills,items:s.inventory.length,level:s.level,xp:s.xp,lootStats:{...(s.lootStats||{})},itemIds:new Set(s.inventory.map(item=>item.id))};
   if(s.running&&duration>0)advanceGame(s,duration);
   let xp=s.xp-before.xp;for(let l=before.level;l<s.level;l++)xp+=xpForLevel(l);
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(before.lootStats[key]||0));
   const retained=s.inventory.filter(item=>item.drop===true&&!before.itemIds.has(item.id)).length;
-  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,gold:s.gold-before.gold,xp,items:s.inventory.length-before.items,drops:statDelta('drops'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
+  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,xp,items:s.inventory.length-before.items,drops:statDelta('drops'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
 }

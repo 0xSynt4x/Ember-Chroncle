@@ -20,12 +20,12 @@ export function bountyOptions(s){
   return ZONES.map(({id:zoneId,name,boss,level})=>{
     const {firstClaimed=false,redeemed=0}=s.bounties?.[zoneId]??{};
     const bosses=s.bosses[zoneId],unlocked=bosses>0,markCost=markCostFor(zoneId);
-    const marks=bosses-redeemed*markCost,goldCost=25+6*level+Math.floor(level*level/2);
+    const marks=bosses-redeemed*markCost;
     // Match the normal equip window; changing the selected map/rift cannot
     // turn stockpiled marks into gear from an area the player never cleared.
     const rarity=zoneId<4?'magic':'rare',itemLevel=Math.min(level+2,s.level+8);
-    const repeatCount=Math.max(0,Math.min(Math.floor(marks/markCost),Math.floor(s.gold/goldCost),s.inventoryLimit-s.inventory.length));
-    return {zoneId,name,boss,level,bosses,unlocked,firstClaimed,marks,markCost,goldCost,rarity,itemLevel,full,
+    const repeatCount=Math.max(0,Math.min(Math.floor(marks/markCost),s.inventoryLimit-s.inventory.length));
+    return {zoneId,name,boss,level,bosses,unlocked,firstClaimed,marks,markCost,rarity,itemLevel,full,
       canFirst:unlocked&&!firstClaimed&&!full,repeatCount,canRepeat:repeatCount>0};
   });
 }
@@ -46,7 +46,6 @@ export function claimBounty(s,p,generateItem){
   if(!offer.unlocked)return reject(`先击败${offer.name}的${offer.boss}。`);
   if(first&&offer.firstClaimed)return reject('本区的首通奖励已领取。');
   if(!first&&offer.marks<offer.markCost)return reject(`还差 ${offer.markCost-offer.marks} 枚${offer.name}印记。`);
-  if(!first&&s.gold<offer.goldCost)return reject(`金币不足，还差 ${offer.goldCost-s.gold} 金币。`);
   if(offer.full)return reject('行囊已满，请先腾出一个位置。');
 
   // Roll on a private deterministic stream, reserving a normal item ID only
@@ -56,10 +55,10 @@ export function claimBounty(s,p,generateItem){
   item.drop=false;
   const record=ensureBounties(s)[zoneId];
   if(first)record.firstClaimed=true;
-  else {record.redeemed++;s.gold-=offer.goldCost;}
+  else record.redeemed++;
   s.sequence=roll.sequence;
   s.inventory.push(item);
-  const cost=first?'首通奖励':`悬赏兑换（${offer.markCost} 枚印记、${offer.goldCost} 金币）`;
+  const cost=first?'首通奖励':`悬赏兑换（${offer.markCost} 枚印记）`;
   const remaining=offer.marks-(first?0:offer.markCost);
   return {ok:true,message:`${offer.name}${cost}：获得 ${item.name}（物等 ${item.level}）。本区剩余 ${remaining} 枚印记。`};
 }

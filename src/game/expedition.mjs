@@ -4,13 +4,13 @@ import {CURRENCIES} from '../core/data.mjs';
 
 const routes=[
   {id:'safe',name:'星灯渡口',risk:'低危',description:'沿星灯前进，无额外险情。',color:'#86d8ce',
-    monsters:['提灯遗民','漂流星屑','渡口守灵'],boss:'不渡的船长',gold:140,stone:'alteration',
+    monsters:['提灯遗民','漂流星屑','渡口守灵'],boss:'不渡的船长',stone:'alteration',count:3,
     mods:{quantity:.05,reward:1}},
   {id:'forge',name:'烬铁熔炉',risk:'中危',description:'敌人生命提高 30%，自身生命回复降低 25%。',color:'#edaf72',
-    monsters:['熔芯侍卫','焦铁傀儡','炭火精魂'],boss:'百炼铸星师',gold:210,stone:'alchemy',
+    monsters:['熔芯侍卫','焦铁傀儡','炭火精魂'],boss:'百炼铸星师',stone:'alchemy',count:2,
     mods:{hp:1.3,lessRegen:.25,quantity:.20,reward:1.08}},
   {id:'abyss',name:'黯星深井',risk:'高危',description:'敌人伤害提高 25%，攻速提高 12%，首领生命与伤害额外提高 18%。',color:'#c3a1ef',
-    monsters:['失色观星者','深井回声','无光潜影'],boss:'吞星之眼',gold:320,stone:'chaos',
+    monsters:['失色观星者','深井回声','无光潜影'],boss:'吞星之眼',stone:'chaos',count:2,
     mods:{damage:1.25,speed:1.12,boss:1.18,quantity:.35,reward:1.2}}
 ];
 const routeById=id=>routes.find(route=>route.id===id);
@@ -31,29 +31,29 @@ function modifiers(depth,route){
   return mods;
 }
 
-// Per-station gold rises by 8, capped at +320. Use the series sum so even a
-// very deep save can be checked in constant time without storing a route log.
-function depthGold(n){
-  const rising=Math.min(n,40);
-  return 4*rising*(rising-1)+320*(n-rising);
+// Depth bonus: +1 alteration orb per station for every 5 stations cleared,
+// capped at +8 per station. Series sum keeps deep saves O(1) to validate.
+const depthBonus=depth=>Math.min(8,Math.floor((depth-1)/5));
+function depthAlteration(n){
+  if(n>40)return 140+8*(n-40);
+  const blocks=Math.floor(n/5);
+  return 5*blocks*(blocks-1)/2+(n%5)*blocks;
 }
 function chest(visits,bonus,milestones){
-  let gold=bonus+250*milestones;
   const currency={};
-  for(const route of routes){
-    const n=visits[route.id];
-    if(n){gold+=n*route.gold;currency[route.stone]=n;}
-  }
-  if(milestones){currency.chisel=milestones;currency.chaos=(currency.chaos||0)+milestones;}
-  return {gold,currency};
+  const add=(id,n)=>{if(n)currency[id]=(currency[id]||0)+n;};
+  for(const route of routes)add(route.stone,visits[route.id]*route.count);
+  add('alteration',bonus);
+  if(milestones){add('chisel',milestones);add('chaos',milestones);add('regal',milestones);}
+  return {currency};
 }
-const accumulated=(visits,n)=>chest(visits,depthGold(n),Math.floor(n/5));
+const accumulated=(visits,n)=>chest(visits,depthAlteration(n),Math.floor(n/5));
 
 export function expeditionOptions(s){
   const run=s.expedition?.run,depth=run?run.depth+(run.camp?1:0):1;
   return routes.map(route=>{
     const {id,name,risk,description}=route;
-    const loot=chest({...emptyVisits(),[id]:1},depthGold(depth)-depthGold(depth-1),milestone(depth)?1:0);
+    const loot=chest({...emptyVisits(),[id]:1},depthBonus(depth),milestone(depth)?1:0);
     return {id,name,risk,description,depth,level:areaLevel(depth),milestone:milestone(depth),mods:modifiers(depth,route),loot};
   });
 }
@@ -74,8 +74,7 @@ function stop(s){
 const fail=message=>({ok:false,message});
 const success=message=>({ok:true,message});
 function lootText(loot){
-  const stones=Object.entries(loot.currency).map(([id,n])=>`${CURRENCIES.find(c=>c.id===id).name} ×${n}`);
-  return [`${loot.gold} 金币`,...stones].join('、');
+  return Object.entries(loot.currency).map(([id,n])=>`${CURRENCIES.find(c=>c.id===id).name} ×${n}`).join('、');
 }
 export function expeditionAction(s,p={}){
   const {action,route}=p||{},run=s.expedition?.run;
@@ -103,8 +102,7 @@ export function expeditionAction(s,p={}){
   if(action!=='return')return fail('未知的远征操作。');
   if(!run.camp)return fail('击败本站首领并抵达营地后才能带回战利品。');
   const loot=accumulated(run.visits,run.depth);
-  if(s.gold+loot.gold>1e12||Object.entries(loot.currency).some(([id,n])=>s.currency[id]+n>1e9))return fail('金币或通货将超过上限，请先腾出空间再撤回。');
-  s.gold+=loot.gold;
+  if(Object.entries(loot.currency).some(([id,n])=>s.currency[id]+n>1e9))return fail('通货将超过上限，请先腾出空间再撤回。');
   for(const [id,n] of Object.entries(loot.currency))s.currency[id]+=n;
   s.expedition.returns++;s.expedition.run=null;stop(s);
   return success(`从第 ${run.depth} 站撤回，带回${lootText(loot)}。`);
@@ -144,6 +142,6 @@ export function ensureExpedition(s){
   const n=r.camp?r.depth:r.depth-1;
   if(n>e.best||n+e.returns>e.clears||!shape(r.visits,Object.keys(emptyVisits()))||!Object.values(r.visits).every(v=>integer(v,n))||Object.values(r.visits).reduce((a,b)=>a+b,0)!==n||(r.camp&&!r.visits[r.route]))throw Error('远征路线记录无效。');
   const expected=accumulated(r.visits,n);
-  if(!shape(r.loot,['gold','currency'])||r.loot.gold!==expected.gold||!shape(r.loot.currency,Object.keys(expected.currency))||Object.entries(expected.currency).some(([id,value])=>r.loot.currency[id]!==value))throw Error('远征战利品无效。');
+  if(!shape(r.loot,['currency'])||!shape(r.loot.currency,Object.keys(expected.currency))||Object.entries(expected.currency).some(([id,value])=>r.loot.currency[id]!==value))throw Error('远征战利品无效。');
   return e;
 }

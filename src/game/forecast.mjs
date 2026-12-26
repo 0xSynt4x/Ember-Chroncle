@@ -36,10 +36,10 @@ export function forecast(source,index){
     const s=structuredClone(base),meter=s[forecastMeter]={bosses:0,time:0,start:s.elapsed};
     s.seed=((base.seed+Math.imul(i,0x9e3779b9))>>>0)||1;
     s.running=!!s.equipment.weapon&&!s.expedition?.run?.camp;
-    const {kills,xp,gold,drops}=claimOffline(s,300);
+    const {kills,xp,drops}=claimOffline(s,300);
     const currency=Object.keys(s.currency).reduce((n,k)=>n+s.currency[k]-base.currency[k],0);
     const ended=!s.running;if(ended)stopped++;
-    samples.push({ended,values:{kills,xp,gold,currency,drops,deaths:s.deaths-base.deaths}});
+    samples.push({ended,values:{kills,xp,currency,drops,deaths:s.deaths-base.deaths}});
     bosses+=meter.bosses;time+=meter.time;
   }
   const hour={},eight={},low={},high={};

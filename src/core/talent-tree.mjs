@@ -12,15 +12,6 @@ const labels = new Map([
 // mechanic in the engine; node ids keep their historical values so saved
 // allocations and routes stay valid. Glacial Cage is a notable in the
 // original tree, not a keystone.
-const keystoneUnlocks={
-  ironReflexes:'解锁铸骨、铁鸣属性换算。',
-  bloodMagic:'解锁血潮属性换算。',
-  minionInstability:'解锁静思、共魂属性换算。',
-  resoluteTechnique:'解锁洞察属性换算。',
-  ghostDance:'解锁疾行属性换算。',
-  zealotsOath:'解锁澄壁、镜光、折霜属性换算。',
-  conduit:'解锁洞察属性换算。',
-};
 // pobId: [id, effect, name, description, icon]
 const originalKeystones = {
   31961:['warrior-0-10','resoluteTechnique','坚毅之心','你的命中无法被闪避。永不造成暴击。','hammer'],
@@ -53,7 +44,7 @@ const originalKeystones = {
   60247:['core-scion','solipsism','唯我论','智慧不再提供固有能量护盾加成。每 15 点智慧使你身上的元素异常持续时间缩短 2%。','book'],
 };
 const cores = new Map(Object.entries(originalKeystones).map(([pobId,[id,effect,name,text,icon]])=>{
-  const description = keystoneUnlocks[effect] ? text + ' ' + keystoneUnlocks[effect] : text;
+  const description = text;
   return [Number(pobId), {id, effect, name, description, icon, stats:{}}];
 }));
 const coreIcons = {
@@ -125,6 +116,11 @@ function localNode(source) {
   }
   if (node.pobId === 34098) {
     node.description += ' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。';
+  }
+  if (node.pobId === 21210) {
+    // Retaliation gems discarded 2026-12-26 (user decision): no retaliation
+    // skills exist, so this keystone currently has no effect.
+    node.description += '（反击技能已移除，本基石当前无效果。）';
   }
   if (node.pobId === 56075) node.effect = 'eldritchBattery';
   const mapped = applyPassiveLineEffects(node);

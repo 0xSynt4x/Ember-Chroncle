@@ -13,15 +13,16 @@ import {resolvedEquipmentStats} from '../items/equipment-requirements.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {pobGemRuntimeProfile} from '../skills/pob-gem-runtime-profile.mjs';
+import {RETALIATION_DISCARDED_IDS} from '../skills/gem-scope.mjs';
 import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const GEM_IDS=[...new Set([
   ...SKILLS.map(g=>g.id),
-  ...SUPPORTS.map(g=>g.id),
+  ...SUPPORTS.map(g=>g.id).filter(id=>!RETALIATION_DISCARDED_IDS.has(id)),
   ...POB_PERSISTENT_EFFECT_GEMS.map(g=>g.id),
-  ...POB_GEM_DEFINITIONS.filter(g => g.phaseStatus === 'in-scope').map(g => g.id),
+  ...POB_GEM_DEFINITIONS.filter(g => g.phaseStatus === 'in-scope' && !RETALIATION_DISCARDED_IDS.has(g.id)).map(g => g.id),
 ])];
 export const newGems=()=>Object.fromEntries(GEM_IDS.map(id=>[id,{level:1,xp:0}]));
 export const gemXpForLevel=level=>level>=20?0:Math.round(2500*1.75**(level-1));
@@ -87,10 +88,8 @@ export function gemCostInfo(s, stats, layout) {
   const base = gemManaCost(s.skillId, effectiveGemLevel(s, s.skillId, attributes, sockets));
   let multiplier = 1;
   for (const id of effectiveSupports(s, sockets)) {
-    const gem = SUPPORTS.find(candidate => candidate.id === id);
-    // Mechanic gems drive separate automatic skills or stock. Insight is a
-    // custom experience support and has no PoB mana multiplier.
-    if (gem.mechanic || id === 'insight') continue;
+    // Insight is a custom experience support and has no PoB mana multiplier.
+    if (id === 'insight') continue;
     const source = supportSource(s, id, attributes, sockets);
     multiplier *= gemSupportManaMultiplier(id, source.level);
   }

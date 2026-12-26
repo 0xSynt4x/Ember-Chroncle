@@ -49,9 +49,8 @@ export function passiveCombatCondition(condition, state, stats) {
     case 'anyFlaskEffect': return anyFlaskEffectActive(state);
     case 'enemyTaunted': return enemy?.hp > 0 && enemy.tauntUntil > state.elapsed;
     case 'fortified': return state.fortifyTimer > 0;
-    case 'enemyCursed': return enemy?.hp > 0 && (enemy.curseUntil > state.elapsed ||
-      enemy.lastingHex === true ||
-      Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed));
+    case 'enemyCursed': return enemy?.hp > 0 &&
+      Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed);
     default: throw new Error(`Unknown passive combat condition: ${condition}`);
   }
 }
