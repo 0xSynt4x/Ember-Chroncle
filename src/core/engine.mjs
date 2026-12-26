@@ -54,7 +54,7 @@ import {applyStacks,toggleStack,restoreStacks} from '../combat/stacking.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,tickManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
-import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask} from '../items/flasks.mjs';
+import {generateFlask,flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask,FLASK_MODES,flaskModeName,defaultFlaskConfig,flaskShouldDrink,flaskEffectScale} from '../items/flasks.mjs';
 import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
@@ -442,7 +442,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.equipment.weapon.sockets.gemIds[0]=createGemInstance(s,rule.skill).id;
   for(const [i,baseId] of [[0,'life'],[1,'mana']]){
     const f=generateFlask(()=>random(s),1,uid(s,'flask'));f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
-    s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);
+    s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);Object.assign(s.flasks[i],defaultFlaskConfig(f));
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
   const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
@@ -3720,19 +3720,39 @@ export function advanceGame(s,seconds){
     if(s.fortifyTimer===0)s.fortifyStacks=0;
     s.ghostCooldown=Math.max(0,s.ghostCooldown-dt);
     if(stats.ghostDance&&s.ghostCooldown===0&&(s.ghostShrouds||0)<3){s.ghostShrouds=(s.ghostShrouds||0)+1;s.ghostCooldown=2;}
-    if(s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
+    // 装了生命/混合药剂时由该瓶自己的喝药设置管；没装才走全局自动生命药剂。
+    const hasLifeFlask=(s.flasks||[]).some(slot=>slot.flask&&!isTincture(slot.flask)&&['life','hybrid'].includes(flaskBase(slot.flask.baseId)?.kind));
+    if(!hasLifeFlask&&s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
     for(const slot of s.flasks||[]){
       if(!slot.flask||isTincture(slot.flask))continue;
       if(stats.flaskChargesPerSecond)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+stats.flaskChargesPerSecond*dt);
       const base=flaskBase(slot.flask.baseId);
-      const active=slot.activeUntil>s.elapsed;
-      const shouldDrink=slot.mode==='full'?slot.charges>=flaskChargesMax(slot.flask)&&!active
-        :!active&&slot.charges>=flaskChargesUse(slot.flask);
-      if(shouldDrink&&(base.kind==='utility'||base.kind==='hybrid')){
+      // 魔力药剂的持续回复在本瓶效果期内逐 tick 结算。
+      if(slot.manaRate>0&&slot.activeUntil>s.elapsed)
+        s.mana=Math.min(stats.manaCap,(s.mana||0)+slot.manaRate*dt);
+      const active=slot.activeUntil>s.elapsed||(base.kind==='life'&&s.flaskHealing>0);
+      const shouldDrink=flaskShouldDrink(slot,{
+        hpPct:stats.maxHp?s.playerHp/stats.maxHp:1,
+        manaPct:stats.manaCap?(s.mana||0)/stats.manaCap:1,active});
+      if(shouldDrink){
         if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))slot.charges-=flaskChargesUse(slot.flask);
-        slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
         onFlaskUse(s,stats,base.kind);
-        if(base.kind==='hybrid'){if(!stats.vaalPact)s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
+        if(base.kind==='life'){
+          const healing=lifeFlaskRecovery(s,stats);
+          if(!stats.vaalPact){s.flaskHealing=healing.duration;
+            s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0));}
+          slot.activeUntil=s.elapsed+healing.duration;
+          s.recent.lifeFlask=s.elapsed;lifeLog(s).flasks++;
+        }else if(base.kind==='mana'){
+          const duration=flaskDuration(slot.flask,stats);
+          const recoveryPct=slot.flask.affixes.filter(a=>a.stat==='recoveryPct').reduce((n,a)=>n+a.value,0);
+          slot.manaRate=stats.manaCap*.35*(1+recoveryPct)*flaskEffectScale(slot.flask,stats)/duration;
+          slot.activeUntil=s.elapsed+duration;
+          s.recent.manaFlask=s.elapsed;
+        }else{
+          slot.activeUntil=s.elapsed+flaskDuration(slot.flask,stats);
+          if(base.kind==='hybrid'){if(!stats.vaalPact)s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.maxHp*.25);s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaCap*.25);}
+        }
         stats=getStats(s);
       }
     }
@@ -4518,7 +4538,8 @@ export function perform(s,type,p={}){
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
       if(slot.flask)s.flaskBag.push(slot.flask);
-      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;
+      slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;slot.manaRate=0;
+      if(!isTincture(slot.flask))Object.assign(slot,defaultFlaskConfig(slot.flask));
       return outcome(true,`已装配${slot.flask.name}。`);
     }
     case 'flask-unequip':{
@@ -4545,8 +4566,27 @@ export function perform(s,type,p={}){
         slot.tinctureThreshold=next;
         return outcome(true,next>=999?'酊剂：魔力耗尽才关闭。':`酊剂：魔力燃烧达到 ${next} 层自动关闭。`);
       }
-      slot.mode=slot.mode==='full'?'end':'full';
-      return outcome(true,slot.mode==='full'?'充满自动饮用。':'效果结束自动饮用。');
+      const ids=FLASK_MODES.map(m=>m.id);
+      slot.mode=ids[(ids.indexOf(slot.mode)+1)%ids.length];
+      return outcome(true,flaskModeName(slot.mode,slot.threshold??40)+'。');
+    }
+    case 'flask-config':{
+      const slot=s.flasks?.[p.slot];if(!slot?.flask)return outcome(false,'该位置没有药剂。');
+      if(isTincture(slot.flask)){
+        const steps=[6,12,20,999];
+        if(!steps.includes(p.threshold))return outcome(false,'无效的魔力燃烧层数。');
+        slot.tinctureThreshold=p.threshold;
+        return outcome(true,p.threshold>=999?'酊剂：魔力耗尽才关闭。':`酊剂：魔力燃烧达到 ${p.threshold} 层自动关闭。`);
+      }
+      if(p.mode!==undefined){
+        if(!FLASK_MODES.some(m=>m.id===p.mode))return outcome(false,'无效的喝药逻辑。');
+        slot.mode=p.mode;
+      }
+      if(p.threshold!==undefined){
+        if(!Number.isFinite(p.threshold))return outcome(false,'无效的阈值。');
+        slot.threshold=Math.min(95,Math.max(5,Math.round(p.threshold)));
+      }
+      return outcome(true,flaskModeName(slot.mode,slot.threshold??40)+'。');
     }
     case 'stash-put':{
       const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在行囊中。');

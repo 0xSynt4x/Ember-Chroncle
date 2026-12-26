@@ -45,6 +45,8 @@ function armActiveSkills(s){
 
 function build(...nodes) {
   const s = createGame('witch', 71);
+  // 隔离抽象魔力药剂系统：槽位里的实体药剂不自动喝。
+  for (const slot of s.flasks) slot.mode = 'off';
   s.level = 100;
   s.currency.regret = 2;
   for (const id of nodes) act(s, 'allocate-path', {nodeId:`pob-${id}`});

@@ -139,13 +139,32 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
   const pages=Math.max(4,Math.ceil(stash.length/288));
   const page=Math.min(Math.max(1,f.stashPage||1),pages);
   const pageItems=stash.slice((page-1)*288,page*288);
+  const bagAll=[...s.inventory,...(s.flaskBag||[])];
+  const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
+  const fillPct=Math.min(100,Math.round(s.inventory.length/s.inventoryLimit*100));
+  const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   return `<section class="wardrobe poe-inventory">
   <div class="poe-top"><div class="poe-doll-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}</div>
   <div class="poe-bag">
-  <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong>${salvageControl('inventory-salvage')}</div>
-  <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
-  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><button class="btn small" data-action="bag-organize">自动整理</button></div>
-  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
+  <header class="bag-head">
+    <div class="bag-head-top">
+      <div class="bag-title">${icon('bag')}<strong>行囊</strong>
+        <span class="bag-capacity" title="行囊容量"><span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span><span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></span>
+      </div>
+      ${salvageControl('inventory-salvage')}
+    </div>
+    <div class="bag-tools">
+      <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
+      <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}">${filtered?`<button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选">${icon('close')}</button>`:''}</label>
+    </div>
+    <div class="bag-actions">
+      <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
+      <span class="bag-actions-spacer"></span>
+      <button class="bag-action" data-action="legends">${icon('book')}<span>传奇图鉴</span></button>
+      <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>自动整理</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}<span>批量分解</span></button>
+    </div>
+  </header>
   <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}${flaskCells}</div>
   </div></div>
   <div class="poe-stash">

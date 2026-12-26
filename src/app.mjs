@@ -52,7 +52,7 @@ import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
-import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES} from './items/flasks.mjs';
+import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
@@ -580,10 +580,9 @@ function flaskRow(){
         ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
         ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
       </button>
-      <span class="flask-tools">
-        <button type="button" data-action="flask-mode" data-id="${i}" title="${tincture?'切换魔力燃烧关闭层数':slot.mode==='full'?'充满自动饮用':'效果结束自动饮用'}" aria-label="切换自动饮用模式">${icon(slot.mode==='full'?'bolt':'clock')}</button>
-        <button type="button" data-action="flask-unequip" data-id="${i}" title="卸下" aria-label="卸下药剂">${icon('close')}</button>
-      </span></div>`;
+      <span class="flask-mode-badge" title="${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}关闭`:flaskModeName(slot.mode,slot.threshold??40))}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}${!tincture&&(slot.mode==='life'||slot.mode==='mana')?`<b>${slot.threshold??40}%</b>`:''}</span>
+      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" title="药剂设置" aria-label="药剂设置">${icon('settings')}<span>设置</span></button>
+      </div>`;
   }).join('');
   return `<section class="flask-panel" aria-label="已装备药剂"><div class="flask-slots">${slotHtml}</div></section>`;
 }
@@ -615,6 +614,30 @@ function showFlask(id){
   openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
     `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
+}
+
+// 药剂设置：瓶身液体高度即阈值，模式做成符文牌，滑杆是液面。
+function showFlaskSettings(i){
+  const slot=state.flasks?.[i];if(!slot?.flask)return;
+  const flask=slot.flask,tincture=isTincture(flask);
+  const base=tincture?tinctureBase(flask.baseId):flaskBase(flask.baseId);
+  const threshold=slot.threshold??40;
+  const gaugeMode=slot.mode==='life'?'life':slot.mode==='mana'?'mana':'';
+  const modes=tincture?[[6,'6 层'],[12,'12 层'],[20,'20 层'],[999,'耗尽']].map(([v,n])=>
+      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}">${icon('flame')}<span>${n}</span><small>燃烧关闭</small></button>`).join('')
+    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}">${icon(m.icon)}<span>${m.name}</span>${m.id==='life'||m.id==='mana'?`<small>${threshold}%</small>`:''}</button>`).join('');
+  const gauge=tincture?'':`<div class="flask-gauge ${gaugeMode||'idle'}">
+    <div class="flask-gauge-orb"><span class="flask-gauge-liquid" style="height:${threshold}%"></span><b>${threshold}%</b></div>
+    <input type="range" class="flask-gauge-slider" min="5" max="95" step="5" value="${threshold}" data-flask-threshold="${i}" aria-label="喝药阈值百分比" ${gaugeMode?'':'disabled'}>
+  </div>`;
+  openModal('药剂设置',esc(flask.name),`<div class="flask-settings">
+    <div class="flask-settings-bottle">${flaskBottle(flask,tincture?.8:slot.charges/flaskChargesMax(flask),tincture?slot.tinctureActive:slot.activeUntil>state.elapsed)}
+      <div class="flask-settings-meta">${tincture?'酊剂':`充能 ${Math.floor(slot.charges)} / ${flaskChargesMax(flask)} · 每次 ${flaskChargesUse(flask)}`}</div>
+      <div class="flask-settings-now">${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}自动关闭`:flaskModeName(slot.mode,threshold))}</div>
+    </div>
+    <div class="flask-settings-body"><div class="flask-mode-tiles">${modes}</div>${gauge}</div>
+  </div>`,
+  `<button class="btn" data-action="flask-unequip" data-id="${i}">卸下药剂</button><button class="btn primary" data-action="close-modal">完成</button>`);
 }
 
 function renderInventory(){const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flaskCells:flasks.map(flaskBagCell).join(''),flaskCount:flasks.length});}
@@ -1307,8 +1330,10 @@ document.addEventListener('click',event=>{
     case 'stash-take':act('stash-take',{id},{close:true});break;
     case 'flask-equip':act('flask-equip',{id});break;
     case 'asc-allocate':act('asc-allocate',{id:+id});showAscendancy();break;
-    case 'flask-unequip':act('flask-unequip',{slot:+id});break;
+    case 'flask-unequip':act('flask-unequip',{slot:+id},{close:true});break;
     case 'flask-mode':act('flask-mode',{slot:+id});break;
+    case 'flask-settings':showFlaskSettings(+id);break;
+    case 'flask-config':act('flask-config',{slot:+id,mode:target.dataset.mode,threshold:target.dataset.threshold?Number(target.dataset.threshold):undefined});showFlaskSettings(+id);break;
     case 'flask-inspect':showFlask(id);break;
     case 'flask-craft':act('flask-craft',{id,currency:target.dataset.currency});showFlask(id);break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
@@ -1434,6 +1459,7 @@ document.addEventListener('input',event=>{if(event.target.id==='currency-search'
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);
   if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();}
+  if(event.target.dataset?.flaskThreshold!==undefined){const i=Number(event.target.dataset.flaskThreshold);perform(state,'flask-config',{slot:i,threshold:Number(event.target.value)});save();const v=event.target.value;const orb=event.target.closest('.flask-gauge');if(orb){orb.querySelector('.flask-gauge-liquid').style.height=v+'%';orb.querySelector('.flask-gauge-orb b').textContent=v+'%';}const now=document.querySelector('.flask-settings-now');const slot=state.flasks[i];if(now&&slot)now.textContent=flaskModeName(slot.mode,slot.threshold??40);document.querySelectorAll('.flask-mode-tile small').forEach(el=>{if(el.textContent.endsWith('%'))el.textContent=v+'%';});}
 });
 document.addEventListener('change',async event=>{
   const el=event.target;

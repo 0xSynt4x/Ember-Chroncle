@@ -44,7 +44,7 @@ test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，�
   assert.ok(doll>=0&&row>doll&&bag>row,'药剂行应在纸娃娃之后、行囊之前');
   const grid=html.slice(html.indexOf('bag-grid'));
   assert.ok(grid.includes('FLASK-CELL'),'未装备药剂应在行囊格子里');
-  assert.match(html,/data-action="bag-organize"[^>]*>自动整理</);
+  assert.match(html,/data-action="bag-organize"[^>]*>.*自动整理/);
   assert.doesNotMatch(html,/bag-sort|行囊排序/);
   assert.match(html,/id="bag-results"[^>]*>2 件</);
 });

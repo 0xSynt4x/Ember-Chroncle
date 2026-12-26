@@ -101,7 +101,38 @@ export function activeFlaskStats(s,stats={}){
   return out;
 }
 export function newFlaskSlots(){
-  return Array.from({length:5},()=>({flask:null,charges:0,activeUntil:0,mode:'full'}));
+  return Array.from({length:5},()=>({flask:null,charges:0,activeUntil:0,mode:'full',threshold:40}));
+}
+// 每瓶独立的自动饮用逻辑：按生命/魔力百分比、充能满、效果结束，或关闭。
+export const FLASK_MODES=[
+ {id:'life',name:'生命低于',icon:'heart'},
+ {id:'mana',name:'魔力低于',icon:'bolt'},
+ {id:'full',name:'充能满',icon:'spark'},
+ {id:'end',name:'效果结束',icon:'clock'},
+ {id:'off',name:'不自动喝',icon:'close'},
+];
+export const flaskModeName=(mode,threshold)=>mode==='life'?`生命低于 ${threshold}% 自动喝`
+  :mode==='mana'?`魔力低于 ${threshold}% 自动喝`
+  :mode==='full'?'充能满自动喝':mode==='end'?'效果结束自动喝':'不自动喝';
+export function defaultFlaskConfig(flask){
+  const kind=flaskBase(flask.baseId)?.kind;
+  if(kind==='life'||kind==='hybrid')return {mode:'life',threshold:40};
+  if(kind==='mana')return {mode:'mana',threshold:40};
+  return {mode:'full',threshold:40};
+}
+// hpPct/manaPct 为 0..1；active 表示本瓶效果（或同类回复）还在持续。
+export function flaskShouldDrink(slot,{hpPct,manaPct,active}){
+  if(!slot?.flask||active)return false;
+  const use=flaskChargesUse(slot.flask);
+  if(slot.charges<use)return false;
+  const threshold=Math.min(95,Math.max(5,slot.threshold??40));
+  switch(slot.mode){
+    case 'life':return hpPct*100<threshold;
+    case 'mana':return manaPct*100<threshold;
+    case 'full':return slot.charges>=flaskChargesMax(slot.flask);
+    case 'end':return true;
+    default:return false;
+  }
 }
 
 export function flaskName(flask){
