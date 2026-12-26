@@ -122,7 +122,7 @@ test('picker lists every copy level and sockets the chosen one', () => {
   openGemPicker('fireball');
   const html = gemLoadoutView(state);
   assert.match(html, /gem-picker/);
-  assert.match(html, /2 颗 · 装入 主手 第 1 孔/);
+  assert.doesNotMatch(html, /颗 ·/); // 弹框无标题说明文字
   const picker = html.slice(html.indexOf('gem-picker-grid'));
   assert.ok(picker.indexOf('Lv.12') < picker.indexOf('Lv.3'));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
@@ -144,13 +144,13 @@ test('picker shows 6 cells per page and pages through extra copies', () => {
   openGemPicker('fireball');
   let html = gemLoadoutView(state);
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
-  assert.match(html, /1 \/ 2/);
+  assert.doesNotMatch(html, /1 \/ 2/); // 翻页只有极小箭头，无页码文字
   assert.match(html, /data-action="gem-picker-page" data-id="1"/);
   setGemPickerPage(1);
   html = gemLoadoutView(state);
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
-  assert.match(html, /2 \/ 2/);
+  assert.doesNotMatch(html, /2 \/ 2/);
   closeGemPicker();
 });
 

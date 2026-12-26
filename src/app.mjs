@@ -1416,10 +1416,6 @@ document.addEventListener('click',event=>{
       render();
       break;
     }
-    case 'gem-picker-close':{
-      closeGemPicker();render();
-      break;
-    }
     case 'gem-focus':{
       focusGem(id);
       render();

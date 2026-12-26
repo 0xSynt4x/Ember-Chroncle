@@ -68,7 +68,7 @@ test('旧存档超 6 颗不删：面板翻页仍能看全', () => {
   const html = gemLoadoutView(state);
   closeGemPicker();
   assert.match(html, /gem-picker-pager/);
-  assert.match(html, /1 \/ 2/);
+  assert.doesNotMatch(html, /1 \/ 2/); // 翻页只有极小箭头，无页码文字
   assert.equal(gemWarehouseCount(state, 'fireball'), 8);
 });
 

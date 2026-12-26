@@ -262,9 +262,6 @@ function renderPicker(state, groups) {
   const group = groups.find(entry => entry.definitionId === pickerDefinitionId);
   if (!group) { pickerDefinitionId = null; return ''; }
   const {definition, copies, name} = group;
-  const socketHint = selectedSocket
-    ? `装入 ${slotNames.get(selectedSocket.slot) ?? selectedSocket.slot} 第 ${selectedSocket.index + 1} 孔`
-    : '选好等级后点左侧空孔装入，或直接拖到孔上';
   const pages = Math.max(1, Math.ceil(copies.length / GEM_PICKER_CELLS));
   pickerPage = Math.min(pickerPage, pages - 1);
   const pageCopies = copies.slice(pickerPage * GEM_PICKER_CELLS, (pickerPage + 1) * GEM_PICKER_CELLS);
@@ -282,18 +279,15 @@ function renderPicker(state, groups) {
   while (cells.length < GEM_PICKER_CELLS) cells.push('<span class="gem-picker-cell empty" aria-hidden="true"></span>');
   const pager = pages > 1 ? `<footer class="gem-picker-pager">
       <button type="button" data-action="gem-picker-page" data-id="${pickerPage - 1}" ${pickerPage === 0 ? 'disabled' : ''} aria-label="上一页">‹</button>
-      <span>${pickerPage + 1} / ${pages}</span>
       <button type="button" data-action="gem-picker-page" data-id="${pickerPage + 1}" ${pickerPage >= pages - 1 ? 'disabled' : ''} aria-label="下一页">›</button>
     </footer>` : '';
   // Floating over the warehouse list only (absolute inside .gem-inventory):
   // the list is not pushed down and the paper-doll sockets stay visible
   // and reachable for drag-and-drop while choosing.
-  return `<section class="gem-picker gem-picker-float" role="region" aria-label="选择${escapeHtml(name)}等级">
-      <header><strong>${escapeHtml(name)}</strong><span>${copies.length} 颗 · ${escapeHtml(socketHint)}</span>
-      <button type="button" class="gem-picker-close" data-action="gem-picker-close" aria-label="关闭">×</button></header>
-      <div class="gem-picker-grid">${cells.join('')}</div>
-      ${pager}
-    </section>`;
+  // Picker is just the 2x3 grid: no title, hint text or close button.
+  // Close by clicking outside or clicking the same tile again; the pager
+  // arrows appear only for legacy saves holding more than 6 copies.
+  return `<section class="gem-picker gem-picker-float" role="region" aria-label="选择${escapeHtml(name)}等级"><div class="gem-picker-grid">${cells.join('')}</div>${pager}</section>`;
 }
 
 export function gemLoadoutView(state) {

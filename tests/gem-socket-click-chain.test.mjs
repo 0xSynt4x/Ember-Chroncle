@@ -70,7 +70,10 @@ test('多颗同技能：展开面板选等级 → 点空孔装入选中的那颗
     new RegExp(`data-action="gem-group" data-definition-id="${first.definitionId}"`));
   openGemPicker(first.definitionId);
   const pickerHtml = gemLoadoutView(state);
-  assert.match(pickerHtml, /选好等级后点左侧空孔装入，或直接拖到孔上/);
+  // 弹框只有 2x3 六格：无标题、无说明文字、无关闭按钮、无翻页。
+  const picker = pickerHtml.slice(pickerHtml.indexOf('gem-picker-float'));
+  assert.doesNotMatch(picker, /<header|选好等级|颗 ·|gem-picker-close|gem-picker-pager/);
+  assert.equal((picker.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.match(pickerHtml, new RegExp(`data-action="gem-focus" data-id="${second.id}"`));
   focusGem(second.id);
   closeGemPicker();
