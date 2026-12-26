@@ -8,14 +8,13 @@
 //     药剂 1×2），页签切换；占格超过时临时扩页显示不丢物品。
 //   - state.inventoryLimit（现 96）仍是数据层件数上限，掉落/取出按件数判定，
 //     界面同时显示格数（容量条）与件数（悬停说明）。
-//   - 仓库每页 20 列 × 8 行，格子与行囊同尺寸（同一 --cell）；至少 4 页、
-//     按需扩页，件数上限由数据层判定。窄屏放不下 20 列时横向滚动，
-//     不改存档坐标。
+//   - 仓库每页 12 列 × 20 行（竖版，与行囊同宽，移动端也能看），格子与
+//     行囊同尺寸（同一 --cell）；至少 4 页、按需扩页，件数上限由数据层判定。
 import {itemSize,canPlace,ensureGridLayout,containerItems,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
 
 export const BAG_COLS=12,BAG_ROWS=8,BAG_PAGES=4;
 export const BAG_CELLS=BAG_COLS*BAG_ROWS*BAG_PAGES;
-export const STASH_COLS=20,STASH_ROWS=8,STASH_MIN_PAGES=4,STASH_MAX_COLS=STASH_COLS;
+export const STASH_COLS=12,STASH_ROWS=20,STASH_MIN_PAGES=4,STASH_MAX_COLS=STASH_COLS;
 export const GRID_GAP=2,GRID_PAD=2;
 export {itemSize,ensureGridLayout};
 
@@ -24,7 +23,7 @@ export function columnsForWidth(width,cell){
   if(!(width>0)||!(cell>0))return BAG_COLS;
   return Math.max(4,Math.floor((width-GRID_PAD*2+GRID_GAP)/(cell+GRID_GAP)));
 }
-// 仓库固定 20 列，不再随容器宽度增减（窄屏靠横向滚动）。
+// 仓库固定 12 列，不再随容器宽度增减。
 export const stashDisplayCols=()=>STASH_COLS;
 export const stashDisplayRows=()=>STASH_ROWS;
 

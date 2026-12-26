@@ -465,12 +465,12 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .doll-item.rare,.grid-item.rare{box-shadow:inset 0 0 0 2px #f1cd80}
 .doll-item.magic,.grid-item.magic{box-shadow:inset 0 0 0 2px #9abfff}
 .doll-item.normal,.grid-item.normal{box-shadow:inset 0 0 0 1px #3a4a5a}
-/* 行囊每页 12 列 × 8 行；仓库每页 20 列 × 8 行，与行囊同一 --cell，窄屏横向滚动。 */
+/* 行囊每页 12 列 × 8 行；仓库每页 12 列 × 20 行（竖版），与行囊同一 --cell。 */
 .poe-grid{position:relative;display:grid;grid-template-columns:repeat(12,var(--cell));grid-auto-rows:var(--cell);gap:2px;padding:2px;border:1px solid var(--line);box-sizing:border-box;
  background-color:#0d1620;background-image:linear-gradient(to right,#22303f 1px,transparent 1px),linear-gradient(to bottom,#22303f 1px,transparent 1px);background-size:calc(var(--cell) + 2px) calc(var(--cell) + 2px);background-position:1px 1px}
 .bag-grid{grid-template-rows:repeat(8,var(--cell));width:100%;max-width:100%;overflow-x:auto}
-.stash-grid{grid-template-columns:repeat(var(--stash-cols,20),var(--cell));width:100%;max-width:100%;overflow-x:auto}
-.stash-grid{grid-template-rows:repeat(8,var(--cell))}
+.stash-grid{grid-template-columns:repeat(var(--stash-cols,12),var(--cell));width:fit-content;max-width:100%;overflow-x:auto}
+.stash-grid{grid-template-rows:repeat(20,var(--cell))}
 .page-tabs{display:flex;gap:5px;flex-wrap:wrap}
 .bag-pages{margin-bottom:8px}
 .page-tab{position:relative;min-width:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);font:600 13px var(--mono);cursor:pointer}

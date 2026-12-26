@@ -110,10 +110,10 @@ test('跨容器移动与交换：仓库分页、药剂不入仓、行囊满时�
   ensureGridLayout(s);
   assert.equal(stashPageCount(s),4);
   // Bag -> stash page 3 empty cell.
-  let moved=moveItem(s,belt.id,'stash',{x:18,y:7,page:3});
+  let moved=moveItem(s,belt.id,'stash',{x:10,y:19,page:3});
   assert.equal(moved.ok,true);
   assert.equal(s.inventory.includes(belt),false);
-  assert.deepEqual(belt.pos,{page:3,x:18,y:7});
+  assert.deepEqual(belt.pos,{page:3,x:10,y:19});
   // Stash -> bag onto the flask would swap containers: rejected, since
   // the flask cannot enter the stash.
   moved=moveItem(s,helm.id,'bag',{...s.flaskBag[0].pos});

@@ -4,7 +4,7 @@
 //   item.pos = {page, x, y}   // x/y are the top-left cell, 0-based
 // Geometry matches the UI lane (src/ui/bag-grid.mjs): the bag is
 // 12 cols x 8 rows per page (at least 4 pages, expanding when full) and
-// a stash page is 20 cols x 8 rows. Callers that know a tighter visible
+// a stash page is 12 cols x 20 rows (竖版，移动端也能看). Callers that know a tighter visible
 // column count may pass it as `cols` to canPlace/moveItem. Item-count
 // limits (inventoryLimit, stash cap) stay as they were and coexist with
 // the cell geometry.
@@ -20,7 +20,7 @@ import {TINCTURE_BASES} from './tinctures.mjs';
 
 export const GRID_CONTAINERS={
   bag:{cols:12,rows:8,pages:4,expandablePages:true},
-  stash:{cols:20,rows:8,pages:4,expandablePages:true},
+  stash:{cols:12,rows:20,pages:4,expandablePages:true},
 };
 export const STASH_ITEM_LIMIT=288*4;
 const MAX_PAGE=128;
