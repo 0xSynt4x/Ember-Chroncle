@@ -4,7 +4,7 @@ import {SLOTS,CURRENCIES,VERSION} from '../src/core/data.mjs';
 import {generateMap,gemXpForLevel,mapBonuses,rollCurrencyDrops} from '../src/core/systems.mjs';
 import {manage} from './long-balance.mjs';
 
-function build(seed){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.zoneId=11;s.bosses[11]=1;s.mapGiftClaimed=true;s.gold=10000000;
+function build(seed){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.zoneId=11;s.bosses[11]=1;s.mapGiftClaimed=true;
   for(const slot of SLOTS)s.equipment[slot.id]=generateItem(s,100,'rare',slot.id,slot.id==='weapon'?'bow':undefined);
   for(const gem of Object.values(s.gems))gem.level=20;manage(s);s.playerHp=getStats(s).maxHp;return s;}
 function mapRun(tier,rarity,seed){

@@ -1,12 +1,11 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {historyView} from './ui/history-view.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
 import {dummyView} from './ui/dummy-view.mjs';
-import {foeView} from './ui/foe-view.mjs';
 import {mapHuntView} from './ui/map-hunt-view.mjs';
 import {strategyView,strategyLog} from './ui/strategy-view.mjs';
 import {comparePlans,planAction} from './game/forecast.mjs';
@@ -19,20 +18,14 @@ import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS} from './core/data.mjs';
-import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,benchCost,craftingFee,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints} from './core/engine.mjs';
+import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints} from './core/engine.mjs';
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
-import {reforgeView} from './ui/reforge-view.mjs';
-import {reforgeOffer} from './items/reforge.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {unveilOffer} from './items/unveil.mjs';
 import {catalystView} from './ui/catalyst-view.mjs';
 import {CATALYSTS,catalystOffer} from './items/catalyst.mjs';
-import {fusionView} from './ui/fusion-view.mjs';
-import {fusionOffer} from './items/fusion.mjs';
-import {elevateView} from './ui/elevate-view.mjs';
-import {elevateOffer} from './items/elevate.mjs';
 import {bountyOptions} from './game/bounty.mjs';
 import {hero,fire,sparks} from './combat/actors.mjs';
 import {mountScenery as paintScenery,scenery} from './game/scenery.mjs';
@@ -41,7 +34,8 @@ import {expeditionView} from './ui/expedition-view.mjs';
 import {field,syncField,routeTools,updateClaims} from './game/field.mjs';
 import {effectiveSupports} from './items/sockets.mjs';
 import {mapRiskText} from './game/map-risk.mjs';
-import {enemyCritMultiplier,playerAilmentText} from './combat/player-ailments.mjs';
+import {enemyCritMultiplier} from './combat/player-ailments.mjs';
+import {stageStatusDock} from './ui/stage-status.mjs';
 
 import {gemProgress,gemXpForLevel,effectiveGemLevel,currentArea,mapBonuses,experienceRewards,experienceSafeRange} from './core/systems.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponNames} from './core/class-rules.mjs';
@@ -52,27 +46,22 @@ import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
-import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES} from './items/flasks.mjs';
+import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
-import {defenseView,defenseRows,mitigationText} from './ui/defense-view.mjs';
-import {markView,markText} from './ui/mark-view.mjs';
+import {defenseRows,mitigationText} from './ui/defense-view.mjs';
+import {impaleText} from './ui/impale-view.mjs';
 import {warcryView,updateWarcryView} from './ui/warcry-view.mjs';
-import {utilityView,updateUtilityView} from './combat/combat-utility.mjs';
 import {affixes,usedAffixGroups} from './items/source-mods.mjs';
 import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/pob-mods.mjs';
 import {pobUniqueLines} from './items/pob-uniques.mjs';
 import {orbView,orbText} from './ui/orb-view.mjs';
-import {triggerView,triggerText} from './ui/trigger-view.mjs';
-import {curseView,curseText} from './ui/curse-view.mjs';
 import {socketView} from './ui/socket-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
 import {recoupRates} from './combat/recoup.mjs';
 import {allyView,allyText,hasMinionSkill} from './ui/ally-view.mjs';
-import {runeView,runeText} from './ui/rune-view.mjs';
-import {stackView} from './ui/stack-view.mjs';
 import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
@@ -93,12 +82,6 @@ function hint(text,label='查看说明'){
 function dismissTooltip(wrap,suppress=false){wrap.classList.remove('is-open');if(suppress&&wrap.matches(':hover,:focus-within'))wrap.classList.add('is-dismissed');wrap.querySelector('.tooltip-trigger')?.setAttribute('aria-expanded','false');const currency=wrap.querySelector('[data-currency-tooltip]');if(currency)equipmentHints.toggleExtra(currency,false);}
 function ruleChip(text,label='规则'){return `<div class="rule-chip"><span class="rule-chip-label">${icon('info')}${label}</span>${hint(text,`${label}说明`)}</div>`;}
 function enemyStatuses(){const e=state.enemy;if(!e)return '<span class="muted">当前没有敌人状态</span>';const tags=(e.ailments||[]).map(a=>{const type=({physical:'物理',fire:'火焰',cold:'冰冷',lightning:'闪电',chaos:'混沌'})[a.damageType];const label=a.kind==='native-dot'?`${type||'原生'}持续伤害`:({poison:'中毒',bleed:'流血',ignite:'点燃',burn:'燃烧地面',decay:'衰败',caustic:'腐蚀'})[a.kind]||a.kind;return `${label} ${Math.ceil(a.remaining)}秒`;});if(e.chillTime>0)tags.push(`冰缓 ${Math.ceil(e.chillTime)}秒`);if(e.shockTime>0)tags.push(`感电 ${Math.ceil(e.shockTime)}秒`);if(e.stun>0)tags.push(`眩晕 ${Math.ceil(e.stun)}秒`);if(e.reaveStacks)tags.push(`破空 ×${e.reaveStacks}`);return tags.length?tags.map(t=>`<span class="status-tag">${esc(t)}</span>`).join(''):'';}
-function combatRiskReadout(stats=getStats(state)){
-  const map=state.activeMap?.item;
-  const risks=map?.mods.map(mod=>{const def=MAP_MODS.find(entry=>entry.id===mod.id);return def?mapRiskText(map,def,mod.value):'';}).filter(Boolean)||[];
-  const ailments=playerAilmentText(state.playerAilments||{});
-  return `地图风险：${risks.join(' · ')||'无'}<br>敌人暴击：${pct(stats.enemyCritChance||0)} · 额外暴击倍率 +${pct(enemyCritMultiplier(stats)-1)}<br>角色异常：${ailments||'无'}`;
-}
 function combatRiskData(stats=getStats(state)){
   const map=state.activeMap?.item;
   const ailments=Object.fromEntries(Object.entries(state.playerAilments||{}).filter(([key,remaining])=>key!=='rate'&&typeof remaining==='number'&&remaining>0));
@@ -128,7 +111,7 @@ const rarityNames={normal:'普通',magic:'魔法',rare:'稀有',unique:'传奇'}
 const skillColor=skill=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[skill.icon]||'#83b8f5');
 const currencyColors={transmute:'#83b8f5',alteration:'#97bdec',augment:'#82c8dc',regal:'#d4a5dd',alchemy:'#edbb70',chaos:'#be9df1',exalt:'#f39a66',divine:'#f5dc9e',scour:'#7dd4df',annul:'#d790ac',blessed:'#e8c7ae',whetstone:'#b6c7de',armourer:'#a5bdd2',chisel:'#b8a9ec'};
 for(const c of CURRENCIES)currencyColors[c.id]??=['#83b8f5','#7dd4df','#edbb70','#a8bdf5','#b8a9ec','#ef7e87','#e8b98d','#d89fe8','#c48caa','#f5cc8e'][CURRENCY_GROUPS.indexOf(c.group)];
-const currencyIcons={transmute:'spark',alteration:'refresh',augment:'plus',regal:'crown',alchemy:'potion',chaos:'fire',exalt:'sun',divine:'sun',scour:'refresh',annul:'close',blessed:'spark',whetstone:'swords',armourer:'shield',chisel:'mountain',chance:'compass',bauble:'potion',gemcutter:'gem',regret:'refresh',horizon:'compass',harbinger:'mountain',vaal:'fire',sacred:'shield',ancient:'clock',mirror:'copy',fracture:'swords',essence:'flame',veiled:'eye',crusader:'swords',redeemer:'crown',hunter:'bow',warlord:'axe',awakener:'spark',dominance:'sun','eldritch-chaos':'spark','eldritch-exalt':'sun','eldritch-annul':'close',conflict:'swords','lesser-ember':'flame','lesser-ichor':'bleed','greater-ember':'fire','greater-ichor':'eye','grand-ember':'sun','grand-ichor':'potion','exceptional-ember':'crown','exceptional-ichor':'spark','tainted-chaos':'fire','tainted-exalt':'sun','tainted-whetstone':'swords','tainted-armourer':'shield','tainted-teardrop':'bleed','tainted-mythic':'crown',tempering:'flame',tailoring:'body',instilling:'potion',enkindling:'fire',lock:'lock'};
+const currencyIcons={transmute:'spark',alteration:'refresh',augment:'plus',regal:'crown',alchemy:'potion',chaos:'fire',exalt:'sun',divine:'sun',scour:'refresh',annul:'close',blessed:'spark',whetstone:'swords',armourer:'shield',chisel:'mountain',chance:'compass',bauble:'potion',gemcutter:'gem',regret:'refresh',horizon:'compass',harbinger:'mountain',vaal:'fire',sacred:'shield',ancient:'clock',mirror:'copy',fracture:'swords',essence:'flame',veiled:'eye',crusader:'swords',redeemer:'crown',hunter:'bow',warlord:'axe',awakener:'spark','eldritch-chaos':'spark','eldritch-exalt':'sun','eldritch-annul':'close',conflict:'swords','lesser-ember':'flame','lesser-ichor':'bleed','greater-ember':'fire','greater-ichor':'eye','grand-ember':'sun','grand-ichor':'potion','exceptional-ember':'crown','exceptional-ichor':'spark','tainted-chaos':'fire','tainted-exalt':'sun','tainted-whetstone':'swords','tainted-armourer':'shield','tainted-teardrop':'bleed','tainted-mythic':'crown',tempering:'flame',tailoring:'body',instilling:'potion',enkindling:'fire',};
 const paths={
   bleed:'<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13ZM9 15q0 3 3 3"/>',
   potion:'<path d="M8 3h8M10 3v6l-6 8q-2 4 3 4h10q5 0 3-4l-6-8V3M7 14q3-2 6 0t4 0"/>',
@@ -195,7 +178,7 @@ const characterName=()=>characterStore?.characters.find(c=>c.id===activeCharacte
 const itemProtected=item=>item?.protected===true;
 const itemCrafted=item=>(item?.prefixes||[]).some(a=>a.crafted)||(item?.suffixes||[]).some(a=>a.crafted)||!!item?.bench;
 let stashPage=1;
-const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,sort:bagSort,stashPage});
+const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,stashPage});
 const filteredInventoryItems=()=>bagItems(state,bagFilters());
 function bagTarget(item){
   if(view!=='inventory')return;
@@ -233,7 +216,7 @@ function refreshRoster(){
   catch(error){characterStore=null;saveWarning=`存档未能恢复：${error.message}`;}
 }
 let pendingClass=null;
-let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',bagSort='recent',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
+let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、比较并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
@@ -271,7 +254,7 @@ function renderCharacters(){
   mountScenery();
 }
 function resetSelections(){
-  selectedMapId=craftId=pendingBulkSalvage=pendingImport=null;inventoryFilter=slotFilter='all';bagQuery='';bagSort='recent';
+  selectedMapId=craftId=pendingBulkSalvage=pendingImport=null;inventoryFilter=slotFilter='all';bagQuery='';
   seenRoute=routeKey();seenBossKills=state.bossKills;seenDeaths=state.deaths;
   seenRetained=state.lootStats?.retained||0;seenLog=state.log.at(-1)?.id;
   seenMap=state.activeMap?.item.id;seenGemLevels=Object.values(state.gems).map(g=>g.level).join(',');
@@ -311,7 +294,7 @@ function renderCreation(){
 }
 
 function shell(){
-  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">EMBER CHRONICLE</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><p class="nav-label">你的旅途</p><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><p class="nav-label">营火之间</p><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="side-quote">“纵使长夜将至，<br>总有余烬未熄。”<span>— THE FIRST EXILE</span></div><div class="version"><span>v2.0 · 蚀日</span><span><i class="online-dot"></i>本地世界</span></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${icon('compass')}<span>流亡者手札</span><span class="muted">/</span><b id="breadcrumb-current">荒野探索</b></div><div class="top-resources"><div class="resource">${icon('coin')}<span>金币</span><strong id="top-gold">${num(state.gold)}</strong></div><div class="resource">${icon('gem')}<span>混沌石</span><strong id="top-chaos">${state.currency.chaos}</strong></div><div class="resource">${icon('spark')}<span>天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status">${icon('check')}<span id="save-status">自动存档已开启</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div><footer class="page-footer"><span>余烬未熄，旅途不止。<span class="muted"> · 离线收益最多累计 8 小时</span></span><span class="footer-coords">空格 开始或暂停　F 全屏</span></footer></main></div></div>`;
+  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">EMBER CHRONICLE</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><p class="nav-label">你的旅途</p><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><p class="nav-label">营火之间</p><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="side-quote">“纵使长夜将至，<br>总有余烬未熄。”<span>— THE FIRST EXILE</span></div><div class="version"><span>v2.0 · 蚀日</span><span><i class="online-dot"></i>本地世界</span></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${icon('compass')}<span>流亡者手札</span><span class="muted">/</span><b id="breadcrumb-current">荒野探索</b></div><div class="top-resources"><div class="resource">${icon('gem')}<span>混沌石</span><strong id="top-chaos">${state.currency.chaos}</strong></div><div class="resource">${icon('spark')}<span>天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status">${icon('check')}<span id="save-status">自动存档已开启</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div><footer class="page-footer"><span>余烬未熄，旅途不止。<span class="muted"> · 离线收益最多累计 8 小时</span></span><span class="footer-coords">空格 开始或暂停　F 全屏</span></footer></main></div></div>`;
   for(const btn of document.querySelectorAll('.nav-btn')){
     const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);btn.title=label;
     const shortLabel=({explore:'探索',inventory:'行囊',skills:'技能',craft:'铸造',maps:'世界',tree:'天赋',journal:'纪事',settings:'设置',character:'角色'})[btn.dataset.view]||label;
@@ -331,21 +314,16 @@ function render(){
   const views={character:renderCharacterPage,maps:renderMaps,explore:renderExplore,inventory:renderInventory,tree:renderTree,skills:renderSkills,craft:renderCraft,journal:renderJournal,settings:renderSettings,balance:renderBalance};
   const keepAuras=view==='character'&&$('#aura-panel')?.open;
   const keepDefense=view==='character'&&$('#defense-panel')?.open;
-  const keepMarks=view==='character'&&$('#mark-panel')?.open;
+  const keepImpale=view==='character'&&$('#impale-panel')?.open;
   const keepWarcries=view==='character'&&$('#warcry-panel')?.open;
-  const keepUtility=view==='character'&&$('#utility-panel')?.open;
   const keepOrbs=view==='character'&&$('#orb-panel')?.open;
-  const keepTriggers=view==='character'&&$('#trigger-panel')?.open;
-  const keepCurses=view==='character'&&$('#curse-panel')?.open;
   const keepSockets=view==='character'&&$('#socket-panel')?.open;
   const keepAllies=view==='character'&&$('#ally-panel')?.open;
-  const keepRunes=view==='character'&&$('#rune-panel')?.open;
-  const keepStacks=view==='character'&&$('#stack-panel')?.open;
   const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
   const keepLife=$('#life-report')?.open;
-  const keepFoe=$('#foe-panel')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
+  const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
   const life=formal||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
   $('#main-content').innerHTML=banner+gear+life+(formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]());if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
@@ -357,25 +335,23 @@ function render(){
     if(keepStrategy)$('#strategy-panel').open=true;
     if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
-  if(view==='explore'||view==='maps'){
+  if(view==='maps'){
     $('#main-content').insertAdjacentHTML('beforeend',forecastView(state,esc));
-    if(view==='maps')$('#main-content').insertAdjacentHTML('beforeend',mapHuntView(state));
-    $('#main-content').insertAdjacentHTML('beforeend',foeView(state));
-    if(keepFoe)$('#foe-panel').open=true;
+    $('#main-content').insertAdjacentHTML('beforeend',mapHuntView(state));
+  }
+  if(keepForecast){
+    $('#forecast-dock').hidden=false;
+    $('#forecast-panel').open=true;
+    $('[data-action="toggle-forecast"]')?.setAttribute('aria-expanded','true');
   }
   if(formal&&$('#save-status'))$('#save-status').textContent='沙盒 · 不保存';
   if(keepAuras)$('#aura-panel').open=true;
   if(keepDefense)$('#defense-panel').open=true;
-  if(keepMarks)$('#mark-panel').open=true;
+  if(keepImpale)$('#impale-panel').open=true;
   if(keepWarcries)$('#warcry-panel').open=true;
-  if(keepUtility)$('#utility-panel').open=true;
   if(keepOrbs)$('#orb-panel').open=true;
-  if(keepTriggers)$('#trigger-panel').open=true;
-  if(keepCurses)$('#curse-panel').open=true;
   if(keepSockets)$('#socket-panel').open=true;
   if(keepAllies)$('#ally-panel').open=true;
-  if(keepRunes)$('#rune-panel').open=true;
-  if(keepStacks)$('#stack-panel').open=true;
   if(view==='tree'){
     talentView.mount();
     if(state.passiveRebuild)$('.tree-actions [data-action=refund]').textContent='免费重置 · 1 次';
@@ -451,7 +427,7 @@ function manaReadout(stats){
   const leech=draining?`偷取 ${state.leech.life.length} 份生命 / ${state.leech.mana.length} 份魔力`:'';
   const demand=stats.manaCost/Math.max(.25,stats.interval);
   const reserved=Math.max(0,Math.round(stats.maxMana-stats.manaCap));
-  const message=[reserved&&`保留 ${reserved} 魔力`,stats.lifeReservedPct&&`保留 ${Math.round(stats.lifeReservedPct*100)}% 生命`,stats.manaBeforeLife&&`魔力分担 ${Math.round(stats.manaBeforeLife*100)}%`,stats.suspendedPersistentSkills.length&&`${stats.suspendedPersistentSkills.length} 个持续技能因预算不足暂停`,stats.bloodMagic&&'血魔法生效',stats.vaalPact&&'瓦尔冥约生效',stats.ghostReaver&&'灵能护体生效',stats.elementalOverloadActive&&'元素超载生效',stats.eldritchBattery&&'异能魔力（EB）生效',stats.void&&'空壳天赋生效',shield,ward,rage,leech,recoup,call,manaFlask,state.runes.mode!=='off'&&runeText(state,stats).split('\n')[0],(state.allies.mode!=='off'||hasMinionSkill(state,stats))&&allyText(state,stats).split('\n')[0],state.mark!=='off'&&markText(state),state.charges.enabled&&orbText(state).split('\n')[0],!stats.chaosImmune&&state.playerHp<=stats.fullLife*.35&&'低血'].filter(Boolean).join(' · ');
+  const message=[reserved&&`保留 ${reserved} 魔力`,stats.lifeReservedPct&&`保留 ${Math.round(stats.lifeReservedPct*100)}% 生命`,stats.manaBeforeLife&&`魔力分担 ${Math.round(stats.manaBeforeLife*100)}%`,stats.suspendedPersistentSkills.length&&`${stats.suspendedPersistentSkills.length} 个持续技能因预算不足暂停`,stats.bloodMagic&&'血魔法生效',stats.vaalPact&&'瓦尔冥约生效',stats.ghostReaver&&'灵能护体生效',stats.elementalOverloadActive&&'元素超载生效',stats.eldritchBattery&&'异能魔力（EB）生效',stats.void&&'空壳天赋生效',shield,ward,rage,leech,recoup,call,manaFlask,(state.allies.mode!=='off'||hasMinionSkill(state,stats))&&allyText(state,stats).split('\n')[0],state.enemy?.impales?.length&&impaleText(state,stats),state.charges.enabled&&orbText(state).split('\n')[0],!stats.chaosImmune&&state.playerHp<=stats.fullLife*.35&&'低血'].filter(Boolean).join(' · ');
   return `魔力 ${Math.floor(state.mana)} / ${stats.manaCap}　${stats.manaCost} / 次 · 秒回 ${stats.manaRegen.toFixed(1)} · 命中回 ${stats.manaPerHit}　${pool==='barrier'?'护盾代付':pool==='eldritchBattery'?'护盾→魔力代付':pool==='playerHp'?'生命代付':waiting?'资源不足':demand<=stats.manaRegen?'自然回复足够':`连续施放需 ${demand.toFixed(1)} / 秒（未扣命中回复）`}${message?'　'+message:''}`;
 }
 function manaStrip(){return `<div class="notice" style="color:#a9d5ef;overflow-wrap:anywhere">${icon('gem')}<span id="mana-readout">${manaReadout(getStats(state))}</span></div>`;}
@@ -470,7 +446,7 @@ function resourceHud(){
     resourceOrb('life','生命',state.playerHp,stats.maxHp,stats.fullLife,Math.max(0,stats.fullLife-stats.maxHp),shieldTarget==='life')+
     resourceOrb('mana','魔力',state.mana,stats.manaCap,stats.maxMana,Math.max(0,stats.maxMana-stats.manaCap),shieldTarget==='mana')+'</div>';
 }
-function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip,resourceHud})+`<div class="notice" id="combat-risk-readout">${combatRiskReadout()}</div><details class="guide"><summary>实战减免 · 直击、持续与承伤</summary><p id="fight-reductions">${mitigationText(state)}</p></details>`;}
+function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip,resourceHud,stageStatus:()=>stageStatusDock(state,getStats(state),{icon})})+`<div id="forecast-dock" hidden>${forecastView(state,esc)}</div>`;}
 function showPanel({title,subtitle,body,actions}){openModal(title,subtitle,body,actions);}
 function showLegends(index=-1,focus){
   const slot=$('#legend-part')?.value||$('#bounty-slot')?.value||'weapon';
@@ -494,20 +470,23 @@ function syncInventory(){
   const crafting=view==='craft';
   if(crafting&&craftId&&!findItem(craftId)){craftId=null;render();return;}
   const items=crafting?[...state.inventory,...Object.values(state.equipment).filter(Boolean)]:filteredInventoryItems();
+  const flasks=crafting?[]:filteredBagFlasks();
   if(!crafting){
     $('#bag-count').textContent=`${state.inventory.length} / ${state.inventoryLimit}`;
-    $('#bag-results').textContent=`${items.length} 件`;
+    $('#bag-results').textContent=`${items.length+flasks.length} 件`;
     $('[data-action="salvage-bulk"]').disabled=!items.length;
   }
-  const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-item'),el=>[el.dataset.id,el]));
-  if(!items.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
+  const entries=[...items.map(item=>({id:item.id,html:()=>crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item))})),
+    ...flasks.map(f=>({id:f.id,html:()=>flaskBagCell(f)}))];
+  const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-cell-wrap,.flask-cell'),el=>[el.dataset.id,el]));
+  if(!entries.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
-  items.forEach((item,index)=>{
-    const card=cards.get(item.id);
-    if(!card){const row=crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item));
-      if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',row);else grid.insertAdjacentHTML('beforeend',row);
+  entries.forEach((entry,index)=>{
+    const card=cards.get(entry.id);
+    if(!card){
+      if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',entry.html());else grid.insertAdjacentHTML('beforeend',entry.html());
     }else if(card!==grid.children[index])grid.insertBefore(card,grid.children[index]||null);
-    cards.delete(item.id);
+    cards.delete(entry.id);
   });
   for(const card of cards.values())card.remove();
   equipmentHints.sync();
@@ -526,11 +505,11 @@ function itemCard(item,equipped=false){
   const crafting=view==='craft',selected=crafting&&craftId===item.id;
   return `<button class="item-card ${item.rarity}${selected?' selected':''}${itemProtected(item)?' protected-item':''}" data-action="${crafting?'craft-select':'item'}" data-id="${esc(item.id)}"${crafting?` aria-pressed="${selected}"`:''}>
     <span class="item-symbol">${icon(itemIcon(item),'item-art')}</span>
-    <span class="item-summary"><strong class="item-name">${esc(item.name)}</strong><span class="item-type">${itemSlotName(item)}${item.weaponType&&!canUseWeapon(state.classId,item.weaponType)?' · 职业不符':''} · <span class="rarity-label">${rarityNames[item.rarity]}</span>${equipped?' <span class="equipped-tag">已装备</span>':''}${itemProtected(item)?' <span class="protection-tag">已保护</span>':''}${itemCrafted(item)?' <span class="crafting-tag">打造保留</span>':''}${selected?' <span class="selected-tag">✓ 已选</span>':''}</span></span>
+    <span class="item-summary"><strong class="item-name">${esc(item.name)}</strong><span class="item-type">${itemSlotName(item)}${item.weaponType&&!canUseWeapon(state.classId,item.weaponType)?' · 职业不符':''} · <span class="rarity-label">${rarityNames[item.rarity]}</span>${equipped?' <span class="equipped-tag">已装备</span>':''}${itemProtected(item)?' <span class="protection-tag">已锁定</span>':''}${itemCrafted(item)?' <span class="crafting-tag">打造保留</span>':''}${selected?' <span class="selected-tag">✓ 已选</span>':''}</span></span>
     <span class="item-meta"><span class="item-ilvl">iLv.${item.level}</span><span class="item-affix-count">${itemModSummary(item)}</span></span>
   </button>`;
 }
-function salvageControl(id){return `<label class="salvage-control" for="${id}">自动分解<select class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
+function salvageControl(id){return `<label class="salvage-control" for="${id}">自动出售<select class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 function dropReadout(){
   const rate=equipmentDropChance(false,mapBonuses(state).quantity,state.lootStats?.dry);
   const first=!state.lootStats?.drops&&state.kills<20;
@@ -566,23 +545,36 @@ function flaskTip(flask,slot){
     ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
 }
-function flaskBar(){
-  const slots=state.flasks||[];const bag=state.flaskBag||[];
+// 已装备药剂行：放在纸娃娃（腰带）下面一行。
+function flaskRow(){
+  const slots=state.flasks||[];
   const slotHtml=slots.map((slot,i)=>{
-    if(!slot.flask)return `<div class="flask-slot empty"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
+    if(!slot.flask)return `<div class="flask-slot empty" data-drop="flask" data-slot="${i}"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
     const tincture=isTincture(slot.flask);const max=tincture?1:flaskChargesMax(slot.flask),active=tincture?Boolean(slot.tinctureActive):slot.activeUntil>state.elapsed;
-    return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}">
-      <button type="button" class="flask-main" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
+    return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}" data-drop="flask" data-slot="${i}">
+      <button type="button" class="flask-main" draggable="true" data-drag-flask="${esc(slot.flask.id)}" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
         ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
         ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
       </button>
-      <span class="flask-tools">
-        <button type="button" data-action="flask-mode" data-id="${i}" title="${tincture?'切换魔力燃烧关闭层数':slot.mode==='full'?'充满自动饮用':'效果结束自动饮用'}" aria-label="切换自动饮用模式">${icon(slot.mode==='full'?'bolt':'clock')}</button>
-        <button type="button" data-action="flask-unequip" data-id="${i}" title="卸下" aria-label="卸下药剂">${icon('close')}</button>
-      </span></div>`;
+      <span class="flask-mode-badge" title="${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}关闭`:flaskModeName(slot.mode,slot.threshold??40))}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}${!tincture&&(slot.mode==='life'||slot.mode==='mana')?`<b>${slot.threshold??40}%</b>`:''}</span>
+      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" title="药剂设置" aria-label="药剂设置">${icon('settings')}<span>设置</span></button>
+      </div>`;
   }).join('');
-  const bagHtml=bag.length?bag.map(f=>`<button type="button" class="flask-bag-item ${f.rarity}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
-  return `<section class="flask-panel"><div class="flask-slots">${slotHtml}</div><div class="flask-bag">${bagHtml}</div></section>`;
+  return `<section class="flask-panel" aria-label="已装备药剂"><div class="flask-slots">${slotHtml}</div></section>`;
+}
+// 未装备药剂就放在行囊格子里，跟装备一样受筛选/搜索影响。
+function filteredBagFlasks(){
+  if(slotFilter!=='all')return [];
+  const words=bagQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return (state.flaskBag||[]).filter(f=>{
+    if(inventoryFilter!=='all'&&inventoryFilter!==f.rarity)return false;
+    if(!words.length)return true;
+    const text=`${f.name} ${isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name} 药剂`.toLowerCase();
+    return words.every(w=>text.includes(w));
+  });
+}
+function flaskBagCell(f){
+  return `<button type="button" class="grid-item flask-cell ${f.rarity}" style="grid-column:span 1;grid-row:span 2" draggable="true" data-drag-flask="${esc(f.id)}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" title="${esc(f.name)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -600,11 +592,36 @@ function showFlask(id){
     `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
-function renderInventory(){return flaskBar()+wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
+// 药剂设置：瓶身液体高度即阈值，模式做成符文牌，滑杆是液面。
+function showFlaskSettings(i){
+  const slot=state.flasks?.[i];if(!slot?.flask)return;
+  const flask=slot.flask,tincture=isTincture(flask);
+  const base=tincture?tinctureBase(flask.baseId):flaskBase(flask.baseId);
+  const threshold=slot.threshold??40;
+  const gaugeMode=slot.mode==='life'?'life':slot.mode==='mana'?'mana':'';
+  const modes=tincture?[[6,'6 层'],[12,'12 层'],[20,'20 层'],[999,'耗尽']].map(([v,n])=>
+      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}">${icon('flame')}<span>${n}</span><small>燃烧关闭</small></button>`).join('')
+    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}">${icon(m.icon)}<span>${m.name}</span>${m.id==='life'||m.id==='mana'?`<small>${threshold}%</small>`:''}</button>`).join('');
+  const gauge=tincture?'':`<div class="flask-gauge ${gaugeMode||'idle'}">
+    <div class="flask-gauge-orb"><span class="flask-gauge-liquid" style="height:${threshold}%"></span><b>${threshold}%</b></div>
+    <input type="range" class="flask-gauge-slider" min="5" max="95" step="5" value="${threshold}" data-flask-threshold="${i}" aria-label="喝药阈值百分比" ${gaugeMode?'':'disabled'}>
+  </div>`;
+  openModal('药剂设置',esc(flask.name),`<div class="flask-settings">
+    <div class="flask-settings-bottle">${flaskBottle(flask,tincture?.8:slot.charges/flaskChargesMax(flask),tincture?slot.tinctureActive:slot.activeUntil>state.elapsed)}
+      <div class="flask-settings-meta">${tincture?'酊剂':`充能 ${Math.floor(slot.charges)} / ${flaskChargesMax(flask)} · 每次 ${flaskChargesUse(flask)}`}</div>
+      <div class="flask-settings-now">${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}自动关闭`:flaskModeName(slot.mode,threshold))}</div>
+    </div>
+    <div class="flask-settings-body"><div class="flask-mode-tiles">${modes}</div>${gauge}</div>
+  </div>`,
+  `<button class="btn" data-action="flask-unequip" data-id="${i}">卸下药剂</button><button class="btn primary" data-action="close-modal">完成</button>`);
+}
+
+function renderInventory(){const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flaskCells:flasks.map(flaskBagCell).join(''),flaskCount:flasks.length});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 document.addEventListener('dragstart',e=>{
-  const el=e.target.closest('[data-drag-id]');if(!el)return;
-  e.dataTransfer.setData('text/plain',el.dataset.dragId);
+  const flaskEl=e.target.closest('[data-drag-flask]');
+  const el=flaskEl||e.target.closest('[data-drag-id]');if(!el)return;
+  e.dataTransfer.setData('text/plain',flaskEl?`flask:${flaskEl.dataset.dragFlask}`:el.dataset.dragId);
   e.dataTransfer.effectAllowed='move';
 });
 document.addEventListener('dragover',e=>{
@@ -618,7 +635,17 @@ document.addEventListener('dragleave',e=>{
 document.addEventListener('drop',e=>{
   const zone=e.target.closest('[data-drop]');if(!zone)return;
   e.preventDefault();zone.classList.remove('drop-hover');
-  const id=e.dataTransfer.getData('text/plain');if(!id||!state)return;
+  const raw=e.dataTransfer.getData('text/plain');if(!raw||!state)return;
+  if(raw.startsWith('flask:')){
+    const id=raw.slice(6);
+    if(zone.dataset.drop==='flask')act('flask-equip',{id,slot:Number(zone.dataset.slot)});
+    else if(zone.dataset.drop==='bag'){
+      const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
+      if(slot>=0)act('flask-unequip',{slot});
+    }
+    render();return;
+  }
+  const id=raw;
   const item=findItem(id);if(!item)return;
   const inStash=(state.stash||[]).some(i=>i.id===id);
   const equipped=Object.values(state.equipment).some(i=>i?.id===id);
@@ -679,8 +706,7 @@ function inspectGem(kind,id){
 }
 function renderSkills(){
   const weapon=state.equipment.weapon;
-  const stats=getStats(state),access=stats.mechanicAccess;
-  const stackingAccess={...access.stacking,sources:access.stackingSources};
+  const stats=getStats(state);
   const supportNames=supportManaNames(stats);
   return `${gemLoadoutView(state)}<div class="gem-quality-bar"><button class="btn ${qualityMode?'primary':''}" data-action="quality-mode" aria-pressed="${qualityMode}">${icon('gem')} 品质 ${qualityMode?'· 点技能石 +1%（再点退出）':'· 棱石 ×'+state.currency.gemcutter}</button></div>${manaStrip()}${renderSkillTiles(state,{icon,ruleChip,stats})}`;
 }
@@ -723,7 +749,7 @@ function currencyOperation(currency,item,isMap) {
   if(currency.targets.includes(target)){
     const sample=currency.id==='awakener'&&item?awakeningCandidates(state,item)[0]:null;
     const blocked=item?craftPreflight(state,item,currency.id,isMap,sample?.id)||'':isMap?'先选择一张地图':'先选择一件装备';
-    return {action:isMap?'map-craft':'craft',icon:'hammer',blocked,fee:item?craftingFee(item,currency.id):0,id:item?.id||''};
+    return {action:isMap?'map-craft':'craft',icon:'hammer',blocked,id:item?.id||''};
   }
   if(!isMap&&currency.targets.includes('gem'))return {view:'skills',icon:'book',note:'前往技能典籍选择要提升品质的技能。'};
   if(!isMap&&currency.targets.some(t=>t==='flask'||t==='account')){
@@ -733,7 +759,7 @@ function currencyOperation(currency,item,isMap) {
   return {icon:'lock',blocked:isMap?'此通货用于装备。':currency.targets.includes('map')?'请前往世界图鉴选择地图。':'此通货没有可用的目标。'};
 }
 function currencyOperationText(operation) {
-  return operation.blocked||operation.note||`${operation.fee?`${operation.fee} 金币工费 · `:''}点击左下角图标使用`;
+  return operation.blocked||operation.note||'点击左下角图标使用';
 }
 function currencyDescription(currency,item,isMap) {
   const operation=currencyOperation(currency,item,isMap),rate=+(currency.rate*100).toFixed(8),operationText=currencyOperationText(operation);
@@ -748,7 +774,7 @@ let seenCraftResources='';
 function syncCurrencyWorkbench() {
   const workbench=$('.currency-ledger');
   if(!workbench)return;
-  const resources=`${state.gold}:${CURRENCIES.map(currency=>state.currency[currency.id]||0).join(',')}`;
+  const resources=CURRENCIES.map(currency=>state.currency[currency.id]||0).join(',');
   if(resources===seenCraftResources)return;
   seenCraftResources=resources;
   workbench.querySelectorAll('.currency-token').forEach(token=>{
@@ -779,10 +805,9 @@ function benchView(item){
     const list=options.filter(mod=>mod.side===side).sort((a,b)=>b.level-a.level);
     if(!list.length)return '';
     const buttons=list.map(mod=>{
-      const cost=benchCost(item,mod);
       const description=mod.effects.map(effect=>effect.stats?effect.label:effect.text+'（未结算）').join(' · ');
       const ranges=mod.ranges.map(({min,max})=>min===max?min:`${min}–${max}`).join(' / ');
-      return `<button class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}" title="${esc(mod.group)}" style="white-space:normal;overflow-wrap:anywhere">${esc(description)} ${esc(ranges)} · T${mod.tier} · ${cost} 金币</button>`;
+      return `<button class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}" title="${esc(mod.group)}" style="white-space:normal;overflow-wrap:anywhere">${esc(description)} ${esc(ranges)} · T${mod.tier}</button>`;
     });
     return `<details class="guide"><summary>${side==='prefixes'?'前缀':'后缀'} · ${list.length} 项</summary><div class="bench-actions">${buttons.join('')}</div></details>`;
   }).join('');
@@ -791,7 +816,7 @@ function benchView(item){
 }
 function renderCraft(){
   const all=[...state.inventory,...Object.values(state.equipment).filter(Boolean)],item=all.find(i=>i.id===craftId);
-  return `<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'选择下方装备。稀有装备最多 3 前缀、3 后缀。'}</p></div>${item?`<button class="text-btn" data-action="item" data-id="${esc(item.id)}">详情 ${icon('outward')}</button>`:''}</div>${currencyLedger()}${item?`${reforgeView(state,item,esc)}${unveilView(state,item,esc)}${catalystView(state,item,esc)}${fusionView(state,item,esc)}${elevateView(state,item,esc)}${corruptionView(state,item,esc)}${benchView(item)}`:''}<div class="toolbar craft-inventory-heading"><h2>可锻造的装备</h2><span class="muted">含已装备物品 · 点击选择</span></div><div class="item-grid">${all.map(i=>itemCard(i,Object.values(state.equipment).includes(i))).join('')}</div><details class="panel currency-shop"><summary>基础通货商人</summary>${CURRENCIES.filter(c=>c.price!==null).map(c=>`<div class="shop-row" style="--currency-color:${currencyColors[c.id]}"><div><strong>${c.name} <span class="muted">× ${state.currency[c.id]}</span></strong><p>${c.description}</p></div><button class="btn small" data-action="buy" data-currency="${c.id}">${c.price} 金币</button></div>`).join('')}</details>`;
+  return `<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'选择下方装备。稀有装备最多 3 前缀、3 后缀。'}</p></div>${item?`<button class="text-btn" data-action="item" data-id="${esc(item.id)}">详情 ${icon('outward')}</button>`:''}</div>${currencyLedger()}${item?`${unveilView(state,item,esc)}${catalystView(state,item,esc)}${corruptionView(state,item,esc)}${benchView(item)}`:''}<div class="toolbar craft-inventory-heading"><h2>可锻造的装备</h2><span class="muted">含已装备物品 · 点击选择</span></div><div class="item-grid">${all.map(i=>itemCard(i,Object.values(state.equipment).includes(i))).join('')}</div>`;
 }
 function mapRiskList(map){
   const risks=map.mods.map(mod=>{const definition=MAP_MODS.find(entry=>entry.id===mod.id);return definition?`<li><b>${esc(definition.name)}</b> ${esc(mapRiskText(map,definition,mod.value))}</li>`:'';}).filter(Boolean);
@@ -800,15 +825,15 @@ function mapRiskList(map){
 function renderMaps(){
   const active=state.activeMap,map=state.maps.find(m=>m.id===selectedMapId),complete=state.mapCompletions.filter(Boolean).length;
   const currentZone=active||state.expedition.run||state.riftTier?null:state.zoneId;
-  return `${routeTools(state,icon,true)}${riftControls(state)}${ruleChip('击败永夜之王解锁T1–T16地图；T1 随入场等级 +3，最高 68 级。地图可加工，20次遭遇，6道传送门。','地图规则')}<div class="quick-note experience-note" id="experience-range"><span>人物 Lv.${state.level} · 满额区域 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))} · 单怪经验</span>${hint('等级接近的地图提供完整经验；等级差过大会双向衰减。地图卡显示普通怪经验。', '地图经验说明')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 · 12 个区域 <span class="muted">${active||state.expedition.run?'请先结束地图或远征':state.riftTier?'选区可离开裂隙':`当前：${ZONES[state.zoneId].name} · 选区前往`}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>等级差经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2><span class="badge">${state.bosses[11]?'已解锁':'击败永夜之王解锁'}</span></div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/20 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">观察战斗</button><button class="btn small" data-action="map-abandon">放弃当前地图</button></div></div>`:'<p class="muted">选图、加工、开启。完成返还同阶地图，18% 几率额外获得高一阶。</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>完成后自动开启同阶或更低地图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]?'':'disabled'}>购买 T1 · 2500 金币</button></div><div class="atlas-progress"><span>稀有地图首通 ${complete}/16</span></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48 · 最高 T16</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p>区域 Lv.${experienceRewards(state,map).areaLevel} · ${rarityNames[map.rarity]} · 品质 ${map.quality}% · 物品数量 +${pct(mapBonuses(state,map).quantity)}</p><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${mapRiskList(map)}${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-action="map-select" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('mountain')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · ${rarityNames[m.rarity]} · 品质${m.quality}% · ${m.mods.length}词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">尚无异界地图。击败永夜之王可领取三张 T1。</div>'}</div>`;
+  return `${routeTools(state,icon,true)}${riftControls(state)}${ruleChip('击败永夜之王解锁T1–T16地图；T1 随入场等级 +3，最高 68 级。地图可加工，20次遭遇，6道传送门。','地图规则')}<div class="quick-note experience-note" id="experience-range"><span>人物 Lv.${state.level} · 满额区域 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))} · 单怪经验</span>${hint('等级接近的地图提供完整经验；等级差过大会双向衰减。地图卡显示普通怪经验。', '地图经验说明')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 · 12 个区域 <span class="muted">${active||state.expedition.run?'请先结束地图或远征':state.riftTier?'选区可离开裂隙':`当前：${ZONES[state.zoneId].name} · 选区前往`}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>等级差经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2><span class="badge">${state.bosses[11]?'已解锁':'击败永夜之王解锁'}</span></div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/20 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">观察战斗</button><button class="btn small" data-action="map-abandon">放弃当前地图</button></div></div>`:'<p class="muted">选图、加工、开启。完成返还同阶地图，18% 几率额外获得高一阶。</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>完成后自动开启同阶或更低地图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]&&state.currency.chaos>=3?'':'disabled'}>购买 T1 · 3 混沌石</button></div><div class="atlas-progress"><span>稀有地图首通 ${complete}/16</span></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48 · 最高 T16</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p>区域 Lv.${experienceRewards(state,map).areaLevel} · ${rarityNames[map.rarity]} · 品质 ${map.quality}% · 物品数量 +${pct(mapBonuses(state,map).quantity)}</p><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${mapRiskList(map)}${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-action="map-select" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('mountain')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · ${rarityNames[m.rarity]} · 品质${m.quality}% · ${m.mods.length}词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">尚无异界地图。击败永夜之王可领取三张 T1。</div>'}</div>`;
 }
 
 function renderJournal(){return `<div class="session-stats">${[[state.kills,'击败敌人'],[state.bossKills,'击败首领'],[state.deaths,'营火复苏'],[duration(state.elapsed),'累计冒险']].map(([val,label])=>`<div class="session-stat"><strong>${typeof val==='number'?num(val):val}</strong><span>${label}</span></div>`).join('')}</div><article class="panel"><div class="panel-head"><h2 class="panel-title">${icon('scroll')}流亡者纪事</h2><span class="panel-sub">最近 80 条 · 新到旧</span></div><div class="journal-body">${logLines()}</div></article>`;}
-function renderSettings(){return `<div class="notice">${icon('check')}游戏每 10 秒自动保存，切到后台或关闭时也会保存。离线收益最多 8 小时，暂停挂机时不会结算。</div><section class="panel"><div class="settings-row"><div><strong>自动前往下一区域</strong><p>击败首领且达到下一区域的满额经验等级后推进；失利时退到上一区域，升两级后重试，或手动再战。</p></div><label class="switch-label"><input type="checkbox" data-setting="autoAdvance" ${state.autoAdvance?'checked':''}><span class="sr-only">自动前往下一区域</span></label></div><div class="settings-row"><div><strong>自动分解新掉落装备</strong><p>按白装、蓝装及以下或金装及以下设置阈值，传奇不参与品质自动分解；已有装备不受影响。</p></div>${salvageControl('settings-salvage')}</div><div class="settings-row"><div><strong>角色名称</strong><p>为当前旅途设置易辨认的名字，不影响存档进度。</p></div><button class="btn small" data-action="rename-character">修改名字</button></div><div class="settings-row"><div><strong>导出旅途存档</strong><p>下载完整 JSON 存档，建议定期保留一份备份。</p></div><button class="btn small" data-action="export">${icon('download')}导出</button></div><div class="settings-row"><div><strong>导入存档</strong><p>请选择当前版本（v${VERSION}）的角色存档，确认后会替换当前角色进度。</p></div><button class="btn small" data-action="import">${icon('upload')}导入</button><input type="file" id="import-file" accept=".json,application/json" hidden></div><div class="settings-row"><div><strong>数值法则</strong><p>查看伤害、减伤、成长与词缀规则。</p></div><button class="btn small" data-view="balance">查看 ${icon('outward')}</button></div><div class="settings-row"><div><strong>游戏指南</strong><p>了解装备、天赋、战斗与挂机的基础规则。</p></div><button class="btn small" data-action="help">${icon('book')}阅读</button></div><div class="settings-row"><div><strong>选择其他角色</strong><p>保存这段旅途，返回角色列表继续或新建角色。</p></div><button class="btn small" data-action="character-list">角色列表</button></div><div class="settings-row"><div><strong>重新开始旅途</strong><p>仅清除当前角色，其他角色保留。请先导出备份。</p></div><button class="btn small" data-action="reset-dialog">${icon('refresh')}重启</button></div></section>`;}
-function renderBalance(){const stats=getStats(state),monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}当前战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['直击参考DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.resistance)} / 上限 ${pct(stats.resistCap)}`],['闪避率',`${pct(stats.evasion)} / 上限 50%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪直击耗时（首击抗性）',stats.dps?`${(monster.maxHp/outgoing(state,monster,stats.dps,stats.damageParts)).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><div class="guide" style="margin-block-start:20px"><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS包含固有连击、辅助重复、双倍、周期增幅和暴击期望，不计持续伤害或临时、目标和生命条件增益；实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 暴击率 × (暴击倍率 − 1)]<br>护甲减伤 = 护甲 ÷ (护甲 + 180 + 12 × 角色等级)</div><p>敌人伤害为 65% 物理、35% 区域元素；第 7 区起改为 65% 物理、25% 元素和 10% 混沌。第 9 区起首领穿透 5% 区域元素抗性。先判定闪避，再分别计算减伤。护甲减伤最高 65%，元素抗性上限默认 75%（净界开启时 78%），暴击率最高 60%。闪避在 35% 后收益递减，逐渐接近 50%，继续投入仍有效。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。词缀池来自 PoB 3.29。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情与远征每 10 次遭遇挑战首领，异界地图为第 20 次。首领拥有 3.5 倍生命与 1.65 倍伤害，装备掉率4%，掉落时65%为稀有；每第三个首领若掉装备则为稀有。普通怪基础装备掉率1.36%，数量加成后最多3.2%。通货独立判定且没有首领保底；前 19 杀没掉装备时第 20 杀必掉一件。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按 exp(−(超出等级差/8)²) 衰减，最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，金币和掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 2500 × 1.75^(当前等级−1) 经验；当前主技能获得击杀经验的 100%，生效的辅助各获得 50%，启迪只加成主技能经验。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 12 个剧情区。永夜之王解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 20 次遭遇，6 次死亡关闭；完成返还同阶普通地图，18% 几率额外获得更高一阶。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></div>`;}
+function renderSettings(){return `<div class="notice">${icon('check')}游戏每 10 秒自动保存，切到后台或关闭时也会保存。离线收益最多 8 小时，暂停挂机时不会结算。</div><section class="panel"><div class="settings-row"><div><strong>自动前往下一区域</strong><p>击败首领且达到下一区域的满额经验等级后推进；失利时退到上一区域，升两级后重试，或手动再战。</p></div><label class="switch-label"><input type="checkbox" data-setting="autoAdvance" ${state.autoAdvance?'checked':''}><span class="sr-only">自动前往下一区域</span></label></div><div class="settings-row"><div><strong>自动出售新掉落装备</strong><p>按白装、蓝装及以下或金装及以下设置阈值，传奇不参与品质自动出售；已有装备不受影响。</p></div>${salvageControl('settings-salvage')}</div><div class="settings-row"><div><strong>角色名称</strong><p>为当前旅途设置易辨认的名字，不影响存档进度。</p></div><button class="btn small" data-action="rename-character">修改名字</button></div><div class="settings-row"><div><strong>导出旅途存档</strong><p>下载完整 JSON 存档，建议定期保留一份备份。</p></div><button class="btn small" data-action="export">${icon('download')}导出</button></div><div class="settings-row"><div><strong>导入存档</strong><p>请选择当前版本（v${VERSION}）的角色存档，确认后会替换当前角色进度。</p></div><button class="btn small" data-action="import">${icon('upload')}导入</button><input type="file" id="import-file" accept=".json,application/json" hidden></div><div class="settings-row"><div><strong>数值法则</strong><p>查看伤害、减伤、成长与词缀规则。</p></div><button class="btn small" data-view="balance">查看 ${icon('outward')}</button></div><div class="settings-row"><div><strong>游戏指南</strong><p>了解装备、天赋、战斗与挂机的基础规则。</p></div><button class="btn small" data-action="help">${icon('book')}阅读</button></div><div class="settings-row"><div><strong>选择其他角色</strong><p>保存这段旅途，返回角色列表继续或新建角色。</p></div><button class="btn small" data-action="character-list">角色列表</button></div><div class="settings-row"><div><strong>重新开始旅途</strong><p>仅清除当前角色，其他角色保留。请先导出备份。</p></div><button class="btn small" data-action="reset-dialog">${icon('refresh')}重启</button></div></section>`;}
+function renderBalance(){const stats=getStats(state),monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}当前战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['直击参考DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.resistance)} / 上限 ${pct(stats.resistCap)}`],['闪避率',`${pct(stats.evasion)} / 上限 50%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪直击耗时（首击抗性）',stats.dps?`${(monster.maxHp/outgoing(state,monster,stats.dps,stats.damageParts)).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><div class="guide" style="margin-block-start:20px"><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS包含固有连击、辅助重复、双倍、周期增幅和暴击期望，不计持续伤害或临时、目标和生命条件增益；实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 暴击率 × (暴击倍率 − 1)]<br>护甲减伤 = 护甲 ÷ (护甲 + 180 + 12 × 角色等级)</div><p>敌人伤害为 65% 物理、35% 区域元素；第 7 区起改为 65% 物理、25% 元素和 10% 混沌。第 9 区起首领穿透 5% 区域元素抗性。先判定闪避，再分别计算减伤。护甲减伤最高 65%，元素抗性上限默认 75%（净界开启时 78%），暴击率最高 60%。闪避在 35% 后收益递减，逐渐接近 50%，继续投入仍有效。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情与远征每 10 次遭遇挑战首领，异界地图为第 20 次。首领拥有 3.5 倍生命与 1.65 倍伤害，装备掉率4%，掉落时65%为稀有；每第三个首领若掉装备则为稀有。普通怪基础装备掉率1.36%，数量加成后最多3.2%。通货独立判定且没有首领保底；前 19 杀没掉装备时第 20 杀必掉一件。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按 exp(−(超出等级差/8)²) 衰减，最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 2500 × 1.75^(当前等级−1) 经验；当前主技能获得击杀经验的 100%，生效的辅助各获得 50%，启迪只加成主技能经验。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 12 个剧情区。永夜之王解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 20 次遭遇，6 次死亡关闭；完成返还同阶普通地图，18% 几率额外获得更高一阶。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></div>`;}
 
 function updateHeader(){
-  $('#top-gold').textContent=num(state.gold);$('#top-chaos').textContent=state.currency.chaos;$('#top-points').textContent=passivePoints(state);$('#nav-points').textContent=passivePoints(state)||'';
+  $('#top-chaos').textContent=state.currency.chaos;$('#top-points').textContent=passivePoints(state);$('#nav-points').textContent=passivePoints(state)||'';
 }
 let seenLevel=state?.level,seenKills=state?.kills,seenZone=state?.zoneId,seenMap=state?.activeMap?.item.id,seenGemLevels=state?Object.values(state.gems).map(g=>g.level).join(','):'',seenHighestZone=state?.highestZone,seenFinalBoss=state?.bosses?.[11]||0;
 function updateFortificationStatus(){
@@ -824,10 +849,6 @@ function updateLive(){
   if($('#strategy-panel')?.open){
     const el=$('#strategy-log'),html=strategyLog(state,esc);if(el.innerHTML!==html)el.innerHTML=html;
   }
-  if($('#foe-panel')?.open){
-    const el=$('#foe-live'),next=document.createElement('div');next.innerHTML=foeView(state);
-    const html=next.querySelector('#foe-live').innerHTML;if(el.innerHTML!==html)el.innerHTML=html;
-  }
   if($('#life-report')?.open){
     const el=$('#life-values'),next=document.createElement('div');next.innerHTML=survivalReportView(survivalReport(state,stats),esc);
     const html=next.querySelector('#life-values').innerHTML;if(el.innerHTML!==html)el.innerHTML=html;
@@ -835,12 +856,9 @@ function updateLive(){
   const mana=$('#mana-readout');if(mana)mana.textContent=manaReadout(stats);
   const fortifyStatus=$('#fortification-status');
   if(fortifyStatus){fortifyStatus.hidden=state.fortifyStacks===0;fortifyStatus.querySelector('strong').textContent=`${state.fortifyStacks}层 · ${state.fortifyTimer.toFixed(1)}秒`;}
-  const mark=$('#mark-status');if(mark)mark.textContent=markText(state,stats.mechanicAccess.marks,stats);
+  const impale=$('#impale-status');if(impale)impale.textContent=impaleText(state,stats);
   updateWarcryView(state,stats);
-  updateUtilityView(state,stats);
   const orbs=$('#orb-status');if(orbs)orbs.textContent=orbText(state);
-  const triggerStatus=$('#trigger-status');if(triggerStatus)triggerStatus.textContent=triggerText(state);
-  const curseStatus=$('#curse-status');if(curseStatus)curseStatus.textContent=curseText(state);
   const allyStatus=$('#ally-status');if(allyStatus)allyStatus.textContent=allyText(state,stats);
   const recallButton=$('#ally-panel [data-action="ally"][data-id="recall"]');
   if(recallButton){
@@ -848,9 +866,6 @@ function updateLive(){
     recallButton.disabled=!state.allies.units.length||recallRemaining>0;
     recallButton.textContent=recallRemaining>0?'召回 · '+recallRemaining.toFixed(2)+' 秒':'召回';
   }
-  const runeStatus=$('#rune-status');if(runeStatus)runeStatus.textContent=runeText(state,stats);
-  const reductions=$('#fight-reductions');if(reductions)reductions.textContent=mitigationText(state);
-  const riskReadout=$('#combat-risk-readout');if(riskReadout)riskReadout.innerHTML=combatRiskReadout(stats);
   const defense=$('#defense-panel');
   if(defense?.open){
     const rows=$('#defense-rows'),markup=defenseRows(state,stats);
@@ -970,7 +985,7 @@ function showItem(id,preferredSlot){
 function refreshInspection(){
   const panel=$('#modal[open] .inspection');if(!panel)return;
   const item=findItem(panel.dataset.inspect);
-  if(!item){closeModal();toast('满包时这件掉落已被替换。可保护想保留的装备。',true);return;}
+  if(!item){closeModal();toast('满包时这件掉落已被替换。可锁定想保留的装备。',true);return;}
   const next=comparison(state,item,panel.dataset.slot,esc,equipmentComparison);
   const template=document.createElement('template');template.innerHTML=next.html+next.actions;
   // Leave controls and focused elements in place while combat continues.
@@ -995,10 +1010,10 @@ function riftControls(state){
     const tier=state.riftTier,selected=tier?Math.min(30,tier+1):1;
     const options=Array.from({length:30},(_,i)=>`<option value="${i+1}"${i+1===selected?' selected':''}>第 ${i+1} 层 · 奖励 +${10*(i+1)}%</option>`).join('');
     return `<section class="rift-controls"><h3 class="gold">余烬裂隙 · ${tier?`当前第 ${tier} 层`:'终局挑战'}</h3>
-      <p class="muted">每层敌人生命 ×1.075、伤害 ×1.035；金币与经验 +10%，掉落物等 +2（受穿戴等级限制）。同一遭遇连败两次会原层暂停。</p>
+      <p class="muted">每层敌人生命 ×1.075、伤害 ×1.035；经验 +10%，掉落物等 +2（受穿戴等级限制）。同一遭遇连败两次会原层暂停。</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入所选层</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('欢迎来到余烬纪元','一份写给初行者的手札',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把职业武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 10 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下会损失少量金币，在 8 秒后自动复苏。战斗外可花 20 金币休整。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造消耗通货与随物等增长的金币工费，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或 PoB 编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在「技能典籍 → 技能插槽」切换部位，或用增幅石开孔、改造石连接。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 20 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 2500 金币补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动分解；已装备或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">让旅途开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('欢迎来到余烬纪元','一份写给初行者的手札',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把职业武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 10 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在「技能典籍 → 技能插槽」切换部位，或用工匠石开孔、链接石连接、幻色石改色。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 20 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">让旅途开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){save();if(options.close)closeModal();render();}
@@ -1007,25 +1022,25 @@ function act(type,payload={},options={}){
 }
 function requestBulkSalvage(){
   const items=filteredInventoryItems(),plan=bulkSalvagePlan(state,{ids:items.map(i=>i.id)});
-  if(!plan.count){toast('当前筛选下没有可分解装备。',true);return;}
+  if(!plan.count){toast('当前筛选下没有可出售装备。',true);return;}
   pendingBulkSalvage={ids:[...plan.ids]};
   const slot=isRingSlot(slotFilter)?'戒指':SLOTS.find(s=>s.id===slotFilter)?.name;
   const filter=[rarityNames[inventoryFilter],slot,bagQuery.trim()&&`搜索“${esc(bagQuery.trim())}”`].filter(Boolean).join(' · ');
   const lines=items.filter(i=>plan.ids.includes(i.id)).map(i=>`<li>${esc(i.name)} · ${rarityNames[i.rarity]} · 物等 ${i.level}</li>`).join('');
-  openModal('批量分解确认',`当前筛选：${filter||'全部行囊装备'}`,`<div class="salvage-plan"><div><span>可分解</span><strong class="salvage-plan-count">${plan.count}</strong><small>件背包装备</small></div><div><span>预计获得</span><strong class="salvage-plan-gold">${num(plan.gold)}</strong><small>金币</small></div></div><p class="muted salvage-exclusions">已排除：保护 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>查看清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">只分解清单里的装备，新掉落不会受影响。</p>`,`<button class="btn" data-action="close-modal">再检查一下</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}" data-gold="${plan.gold}">分解 ${plan.count} 件</button>`);
+  openModal('批量出售确认',`当前筛选：${filter||'全部行囊装备'}`,`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件背包装备</small></div></div><p class="gold salvage-gains">商人回收：${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>查看清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">只出售清单里的装备，新掉落不会受影响。</p>`,`<button class="btn" data-action="close-modal">再检查一下</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
 }
 function requestCraft(type,id,currency,donorId){
-  if(!['vaal','mirror','fracture','awakener','tainted-mythic','lock'].includes(currency)){act(type,{id,currency});return;}
+  if(!['vaal','mirror','fracture','awakener','tainted-mythic'].includes(currency)){act(type,{id,currency});return;}
   const item=type==='map-craft'?state.maps.find(m=>m.id===id):findItem(id),c=CURRENCIES.find(c=>c.id===currency);if(!item)return;
   const candidates=currency==='awakener'?awakeningCandidates(state,item):[];
   const describe=i=>`${esc(i.name)} · ${esc(influenceName(i.influences[0]))} · 物等 ${i.level} · ${esc(i.id)}`;
   if(currency==='awakener'&&!donorId){
     const rows=candidates.map(i=>`<p><button class="btn" style="white-space:normal;overflow-wrap:anywhere;width:100%" data-action="pick-donor" data-id="${esc(id)}" data-donor="${esc(i.id)}">${describe(i)}</button><br>${[...i.prefixes,...i.suffixes].map(a=>`${a.elevated?'升华 ':''}${esc(a.name)} T${a.tier}`).join('、')}</p>`).join('');
-    openModal('选择觉醒祭品',`保留基底：${describe(item)}`,`<div class="guide"><p>只显示符合条件的行囊装备。选择后还需确认，受保护的装备不会列出。</p>${rows||'<p>已无可用祭品。</p>'}</div>`);return;
+    openModal('选择觉醒祭品',`保留基底：${describe(item)}`,`<div class="guide"><p>只显示符合条件的行囊装备。选择后还需确认，已锁定的装备不会列出。</p>${rows||'<p>已无可用祭品。</p>'}</div>`);return;
   }
   const donor=candidates.find(i=>i.id===donorId);
   if(currency==='awakener'&&!donor){toast('祭品已不可用，请重新选择。',true);return;}
-  openModal(`使用${c.name}？`,esc(item.name),`<div class="guide"><p>${esc(c.description)}</p><p>消耗 1 枚，持有 ${state.currency[currency]}。${craftingFee(item,currency)?`另需 ${craftingFee(item,currency)} 金币。`:''}</p>${currency==='awakener'?`<p class="red">永久销毁：${describe(donor)}</p><p>保留基底：${describe(item)}</p><p class="red">双方各随机保留一条可共存的原势力词缀及其掷值，可保留升华词缀。其余词缀重铸。</p>`:''}<p class="muted">确认后直接结算随机结果。</p></div>`,`<button class="btn" data-action="close-modal">保留物品</button><button class="btn primary" data-action="craft-confirm" data-type="${type}" data-id="${esc(id)}" data-currency="${currency}" ${donor?`data-donor="${esc(donor.id)}"`:''}>确认消耗</button>`);
+  openModal(`使用${c.name}？`,esc(item.name),`<div class="guide"><p>${esc(c.description)}</p><p>消耗 1 枚，持有 ${state.currency[currency]}。</p>${currency==='awakener'?`<p class="red">永久销毁：${describe(donor)}</p><p>保留基底：${describe(item)}</p><p class="red">双方各随机保留一条可共存的原势力词缀及其掷值，可保留升华词缀。其余词缀重铸。</p>`:''}<p class="muted">确认后直接结算随机结果。</p></div>`,`<button class="btn" data-action="close-modal">保留物品</button><button class="btn primary" data-action="craft-confirm" data-type="${type}" data-id="${esc(id)}" data-currency="${currency}" ${donor?`data-donor="${esc(donor.id)}"`:''}>确认消耗</button>`);
 }
 
 document.addEventListener('click',event=>{
@@ -1130,10 +1145,6 @@ document.addEventListener('click',event=>{
     }
     case 'currency-use':act('currency-use',{currency:target.dataset.currency,id:$('#gem-quality-target')?.value||state.skillId});break;
     case 'confirm-gem':if(target.dataset.kind==='support')act('support',{id},{close:true});break;
-    case 'stack':{
-      if(act('stack',{id}).ok)$(`#stack-panel [data-id="${id}"]`)?.focus({preventScroll:true});
-      break;
-    }
     case 'ally':{
       if(act('ally',{id}).ok)$(`#ally-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
@@ -1158,20 +1169,12 @@ document.addEventListener('click',event=>{
       if(result.ok){clearGemSocketSelection();render();}
       break;
     }
-    case 'warcry':case 'warcry-quality':case 'tincture':case 'retaliation':{
+    case 'warcry':case 'warcry-quality':{
       if(act(a,{id}).ok)$(`[data-action="${a}"][data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
     case 'orb':{
       if(act('orb',{id}).ok)$(`#orb-panel [data-id="${id}"]`)?.focus({preventScroll:true});
-      break;
-    }
-    case 'mark':{
-      if(act('mark',{id}).ok)$(`#mark-panel [data-id="${id}"]`)?.focus({preventScroll:true});
-      break;
-    }
-    case 'counter':{
-      if(act('counter',{id}).ok)$(`#defense-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
     case 'gem-stance':{
@@ -1234,12 +1237,20 @@ document.addEventListener('click',event=>{
     case 'rename-character':showRenameCharacter();break;
     case 'rename-confirm':renameCharacter();break;
     case 'salvage-bulk':requestBulkSalvage();break;
-    case 'salvage-bulk-confirm':{const snapshot=pendingBulkSalvage;pendingBulkSalvage=null;if(!snapshot){toast('分解预览已失效，请重新确认。',true);closeModal();break;}const r=act('salvage-bulk',{ids:snapshot.ids},{close:true});if(!r.ok)pendingBulkSalvage=null;break;}
+    case 'salvage-bulk-confirm':{const snapshot=pendingBulkSalvage;pendingBulkSalvage=null;if(!snapshot){toast('出售预览已失效，请重新确认。',true);closeModal();break;}const r=act('salvage-bulk',{ids:snapshot.ids},{close:true});if(!r.ok)pendingBulkSalvage=null;break;}
     case 'protect':act('protect',{id},{close:true});break;
     case 'close-modal':closeModal();pendingBulkSalvage=null;break;
     case 'item':showItem(id);break;
     case 'toggle':act('toggle');lastTick=performance.now();break;
     case 'battle-detail':openModal('实战记录',experienceDescription(),combatTelemetry());break;
+    case 'toggle-forecast':{
+      const dock=$('#forecast-dock');if(!dock)break;
+      dock.hidden=!dock.hidden;
+      const panel=$('#forecast-panel');if(panel)panel.open=!dock.hidden;
+      target.setAttribute('aria-expanded',String(!dock.hidden));
+      if(!dock.hidden)dock.scrollIntoView({block:'nearest',behavior:'smooth'});
+      break;
+    }
     case 'bounties':showPanel(bountyView(state));break;
     case 'legends':showLegends();break;
     case 'hunt':if(act('hunt',{id},{close:true}).ok){showLegends();$('#hunt-book').open=true;$(`#hunt-book [data-action=hunt][data-id="${id}"]`)?.focus();}break;
@@ -1279,8 +1290,10 @@ document.addEventListener('click',event=>{
     case 'stash-take':act('stash-take',{id},{close:true});break;
     case 'flask-equip':act('flask-equip',{id});break;
     case 'asc-allocate':act('asc-allocate',{id:+id});showAscendancy();break;
-    case 'flask-unequip':act('flask-unequip',{slot:+id});break;
+    case 'flask-unequip':act('flask-unequip',{slot:+id},{close:true});break;
     case 'flask-mode':act('flask-mode',{slot:+id});break;
+    case 'flask-settings':showFlaskSettings(+id);break;
+    case 'flask-config':act('flask-config',{slot:+id,mode:target.dataset.mode,threshold:target.dataset.threshold?Number(target.dataset.threshold):undefined});showFlaskSettings(+id);break;
     case 'flask-inspect':showFlask(id);break;
     case 'flask-craft':act('flask-craft',{id,currency:target.dataset.currency});showFlask(id);break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
@@ -1291,6 +1304,7 @@ document.addEventListener('click',event=>{
       syncInventory();break;
     case 'bag-slot':slotFilter=slotFilter===id?'all':id;render();$(`[data-action="bag-slot"][data-id="${id}"]`)?.focus({preventScroll:true});break;
     case 'bag-reset':inventoryFilter=slotFilter='all';bagQuery='';render();break;
+    case 'bag-organize':organizeBag(state);save();render();toast('行囊已整理。');break;
     case 'hunt-zone':{
       const zoneId=Number(id);
       if(state.activeMap||state.expedition.run||!ZONES[zoneId]||zoneId>state.highestZone||!state.equipment.weapon){toast('请先结束特殊旅程、解锁区域并装备主手。',true);break;}
@@ -1327,57 +1341,24 @@ document.addEventListener('click',event=>{
       openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>25% 仅腐化，50% 用两条不同组的腐化隐式替换原有隐式。幸存装备无法再进行普通打造。</p><p>任何结果都消耗 3 枚瓦尔宝珠。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
     }
     case 'double-confirm':act('double-corrupt',{id,confirm:true},{close:true});break;
-    case 'elevate':{
-      const item=findItem(id),{reason,choices,fee}=elevateOffer(state,item),a=choices.find(x=>x.id===target.dataset.mod);
-      if(reason||!a){toast(reason||'请重新选择。',true);break;}
-      openModal('确认势力升华？',esc(item.name),`<div class="guide"><p>「${esc(a.name)}」${esc(pobModText(a))}，替换为对应的 PoB 升华词缀，所有数值在新范围内重掷。</p><p>消耗 1 枚支配之玉、${fee} 金币。每件最多一条，洗掉该词缀或降阶后失效。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="elevate-confirm" data-id="${esc(id)}" data-mod="${esc(a.id)}">确认升华</button>`);break;
-    }
-    case 'elevate-confirm':{
-      const item=findItem(id),offer=elevateOffer(state,item),choice=offer.choices.find(mod=>mod.id===target.dataset.mod);
-      if(offer.reason||!choice){closeModal();toast(offer.reason||'升华选项已变化，请重新选择。',true);break;}
-      if(act('elevate',{id,mod:choice.id},{close:true}).ok){$('#elevate-panel').open=true;$('#elevate-panel summary').focus();}break;
-    }
-    case 'fuse':{
-      const item=findItem(id),donor=state.inventory.find(i=>i.id===target.dataset.donor);
-      const {reason,cost,fee,choices}=fusionOffer(state,item,donor),a=choices.find(m=>m.id===target.dataset.mod);
-      if(reason||!a){toast(reason||'请重新选择词缀。',true);break;}
-      const value=esc(pobModText(a));
-      openModal('确认消耗材料合成？',`保留：${esc(item.name)} · 物等 ${item.level}`,`<div class="guide"><p class="red">永久销毁：${esc(donor.name)} · 物等 ${donor.level} · ${esc(donor.id)}</p><p>仅继承「${esc(a.name)}」T${a.tier} · ${value}（催化前）。其余属性全部丢失。</p><p>另需 ${cost} 枚混沌石和 ${fee} 金币。无法撤销。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="fuse-confirm" data-id="${esc(id)}" data-donor="${esc(donor.id)}" data-mod="${esc(a.id)}">销毁材料并合成</button>`);break;
-    }
-    case 'fuse-confirm':{
-      if(act('fuse',{id,donorId:target.dataset.donor,mod:target.dataset.mod},{close:true}).ok)$('#fusion-panel summary')?.focus();break;
-    }
     case 'catalyze':{
-      const item=findItem(id),{tag}=target.dataset,{reason,fee,quality}=catalystOffer(state,item,tag);
+      const item=findItem(id),{tag}=target.dataset,{reason,quality}=catalystOffer(state,item,tag);
       if(reason){toast(reason,true);break;}
       const old=item.catalyst;
-      openModal(`确认${CATALYSTS[tag]}催化至 ${quality}%？`,esc(item.name),`<div class="guide">${old&&old.tag!==tag?`<p class="red">将失去${CATALYSTS[old.tag]} ${old.quality}% 加成，改从 5% 开始。</p>`:''}<p>消耗凝烬精华 1 枚、${fee} 金币。不重洗词缀。装备变为非稀有时清除催化。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="catalyze-confirm" data-id="${esc(id)}" data-tag="${tag}">确认催化</button>`);break;
+      openModal(`确认${CATALYSTS[tag]}催化至 ${quality}%？`,esc(item.name),`<div class="guide">${old&&old.tag!==tag?`<p class="red">将失去${CATALYSTS[old.tag]} ${old.quality}% 加成，改从 5% 开始。</p>`:''}<p>消耗凝烬精华 1 枚。不重洗词缀。装备变为非稀有时清除催化。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="catalyze-confirm" data-id="${esc(id)}" data-tag="${tag}">确认催化</button>`);break;
     }
     case 'catalyze-confirm':{
       if(act('catalyze',{id,tag:target.dataset.tag},{close:true}).ok){$('#catalyst-panel').open=true;$('#catalyst-panel summary').focus();}break;
     }
     case 'unveil':{
-      const item=findItem(id),{current,choices,fee}=unveilOffer(state,item);
+      const item=findItem(id),{current,choices}=unveilOffer(state,item);
       const chosen=choices.find(a=>a.id===target.dataset.mod);if(!chosen)break;
-      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>${esc(pobModText(current))} → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>消耗 ${chosen===current?0:fee} 金币。此条词缀只能揭露一次，其他候选将失效。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
+      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>${esc(pobModText(current))} → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>此条词缀只能揭露一次，其他候选将失效。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
     }
     case 'unveil-confirm':{
       if(act('unveil',{id,mod:target.dataset.mod},{close:true}).ok){$('#unveil-panel').open=true;$('#unveil-panel summary').focus();}break;
     }
-    case 'reforge':{
-      const item=findItem(id),{keep,tag}=target.dataset;
-      const {reason,fee,cost,side,choices}=reforgeOffer(state,item,keep,tag);
-      if(reason){toast(reason,true);break;}
-      const lost=item[side].filter(a=>!a.fractured&&!isPobRestrictionAffix(a)).map(a=>esc(pobModText(a))).join('、')||'无';
-      openModal(`保留${keep==='prefixes'?'前缀':'后缀'}并重铸？`,esc(item.name),`<div class="guide"><p class="red">将移除：${lost}</p><p>分裂词缀和限制工艺保留。至少一条新词缀来自指定的 ${new Set(choices.map(d=>d.group)).size} 个候选词缀组。</p><p>消耗 ${cost} 枚混沌石、${fee} 金币。无法撤销。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="reforge-confirm" data-id="${esc(id)}" data-keep="${keep}" data-tag="${tag}">确认重铸</button>`);break;
-    }
-    case 'reforge-confirm':{
-      const {keep,tag}=target.dataset;
-      if(act('reforge',{id,keep,tag},{close:true}).ok){$('#reforge-panel').open=true;$('#reforge-panel summary').focus();}
-      break;
-    }
     case 'craft':requestCraft('craft',id,target.dataset.currency);break;
-    case 'buy':act('buy',{currency:target.dataset.currency});break;
     case 'export':{
       const blob=new Blob([serializeGame(state)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`余烬纪元-Lv${state.level}-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('旅途存档已导出。');break;
     }
@@ -1405,6 +1386,7 @@ document.addEventListener('input',event=>{if(event.target.id==='currency-search'
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);
   if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();}
+  if(event.target.dataset?.flaskThreshold!==undefined){const i=Number(event.target.dataset.flaskThreshold);perform(state,'flask-config',{slot:i,threshold:Number(event.target.value)});save();const v=event.target.value;const orb=event.target.closest('.flask-gauge');if(orb){orb.querySelector('.flask-gauge-liquid').style.height=v+'%';orb.querySelector('.flask-gauge-orb b').textContent=v+'%';}const now=document.querySelector('.flask-settings-now');const slot=state.flasks[i];if(now&&slot)now.textContent=flaskModeName(slot.mode,slot.threshold??40);document.querySelectorAll('.flask-mode-tile small').forEach(el=>{if(el.textContent.endsWith('%'))el.textContent=v+'%';});}
 });
 document.addEventListener('change',async event=>{
   const el=event.target;
@@ -1426,10 +1408,9 @@ document.addEventListener('change',async event=>{
   if(['bounty-zone','bounty-slot','bounty-weapon'].includes(el.id)){updateBounty(el.id);return;}
   if(['legend-part','legend-type'].includes(el.id)){showLegends(-1,`#${el.id}`);return;}
   if(el.dataset.setting){const setting=el.dataset.setting;const result=perform(state,setting,setting==='autoSalvage'?{mode:el.value}:{});toast(result.message,!result.ok);save();}
-  if(el.id==='bag-sort'){bagSort=el.value;syncInventory();}
   if(el.id==='import-file'&&el.files[0]){
     const owner=state,request=++importRequest;pendingImport=null;const file=el.files[0];el.value='';if(file.size>2000000){toast('存档文件过大（最多 2 MB）。',true);return;}
-    try{const text=await file.text();if(state!==owner||request!==importRequest||view!=='settings'||$('#modal').open)return;pendingImport=deserializeGame(text);openModal('导入这段旅途？',`Lv.${pendingImport.level} · ${CLASSES.find(c=>c.id===pendingImport.classId).name} · ${ZONES[pendingImport.zoneId].name}`,`<p class="muted">包含 ${pendingImport.inventory.length} 件行囊装备、${num(pendingImport.gold)} 金币、${num(pendingImport.kills)} 次击杀。确认后将替换当前进度。</p>`,'<button class="btn" data-action="close-modal">保留当前旅途</button><button class="btn primary" data-action="import-confirm">确认导入</button>');}catch(error){toast(`导入失败：${error.message}`,true);}el.value='';
+    try{const text=await file.text();if(state!==owner||request!==importRequest||view!=='settings'||$('#modal').open)return;pendingImport=deserializeGame(text);openModal('导入这段旅途？',`Lv.${pendingImport.level} · ${CLASSES.find(c=>c.id===pendingImport.classId).name} · ${ZONES[pendingImport.zoneId].name}`,`<p class="muted">包含 ${pendingImport.inventory.length} 件行囊装备、${num(pendingImport.kills)} 次击杀。确认后将替换当前进度。</p>`,'<button class="btn" data-action="close-modal">保留当前旅途</button><button class="btn primary" data-action="import-confirm">确认导入</button>');}catch(error){toast(`导入失败：${error.message}`,true);}el.value='';
   }
 });
 document.addEventListener('keydown',event=>{
@@ -1447,9 +1428,9 @@ function showOffline(result){
   if(result.seconds<=0||(result.seconds<30&&state.running))return;
   const stopped=state.running?'':state.expedition.run?.camp?`第 ${state.expedition.run.depth} 站已攻克。战利品已封存，等你决定是否继续。`:state.log.at(-1)?.text||'已在营火暂停。';
   if($('#modal').open){toast(stopped||`离线冒险 ${duration(result.seconds)}，击败 ${num(result.kills)} 名敌人。`);return;}
-  const rows=[[num(result.kills),'击败敌人'],[num(result.xp),'获得经验'],[num(result.gold),'净金币变化'],[num(result.drops||0),'装备掉落'],[num(result.retained||0),'保留入包'],[num(result.salvaged||0),'分解回收'],[num(result.replacements||0),'替换旧物'],[num(result.protected||0),'保护排除旧物'],[num(result.items),'行囊净增长']];openModal('欢迎回到营火旁。',`已结算 ${duration(result.seconds)} 的离线冒险。`, `${stopped?`<p class="offline-stop">${esc(stopped)}</p>`:''}<div class="modal-grid offline-detail-grid">${rows.map(([value,label])=>`<div class="modal-value" data-offline="${({ '击败敌人':'kills','获得经验':'xp','净金币变化':'gold','装备掉落':'drops','保留入包':'retained','分解回收':'salvaged','替换旧物':'replacements','保护排除旧物':'protected','行囊净增长':'items'})[label]}"><strong>${value}</strong>${label}</div>`).join('')}</div><p class="muted" style="font-size:11px;margin-block-start:16px">按实际战斗规则模拟，最多 8 小时。保留、分解与替换为本次结算的事件统计；行囊净增长按结算前后数量计算。</p>`,`<button class="btn primary" data-action="close-modal">收拾行囊，继续前行 ${icon('arrow')}</button>`);}
+  const rows=[[num(result.kills),'击败敌人'],[num(result.xp),'获得经验'],[num(result.drops||0),'装备掉落'],[num(result.retained||0),'保留入包'],[num(result.salvaged||0),'出售回收'],[num(result.replacements||0),'替换旧物'],[num(result.protected||0),'锁定排除旧物'],[num(result.items),'行囊净增长']];openModal('欢迎回到营火旁。',`已结算 ${duration(result.seconds)} 的离线冒险。`, `${stopped?`<p class="offline-stop">${esc(stopped)}</p>`:''}<div class="modal-grid offline-detail-grid">${rows.map(([value,label])=>`<div class="modal-value" data-offline="${({ '击败敌人':'kills','获得经验':'xp','装备掉落':'drops','保留入包':'retained','出售回收':'salvaged','替换旧物':'replacements','锁定排除旧物':'protected','行囊净增长':'items'})[label]}"><strong>${value}</strong>${label}</div>`).join('')}</div><p class="muted" style="font-size:11px;margin-block-start:16px">按实际战斗规则模拟，最多 8 小时。保留、出售与替换为本次结算的事件统计；行囊净增长按结算前后数量计算。</p>`,`<button class="btn primary" data-action="close-modal">收拾行囊，继续前行 ${icon('arrow')}</button>`);}
 
-window.render_game_to_text=()=>state?JSON.stringify({view,classId:state.classId,ascendancy:state.ascendancy,level:state.level,xp:state.xp,gold:state.gold,currency:state.currency,hp:Math.ceil(state.playerHp),mana:Math.floor(state.mana),stats:getStats(state),running:state.running,autoSalvage:state.autoSalvage,autoAdvance:state.autoAdvance,expedition:state.expedition,tactics:tacticState(state),bounties:bountyOptions(state),zone:currentArea(state).name,zoneId:state.zoneId,highestZone:state.highestZone,zoneKills:state.zoneKills[state.zoneId],enemy:state.enemy,combatRisk:combatRiskData(),inventory:state.inventory.map(i=>({id:i.id,name:i.name,rarity:i.rarity,slot:i.slot,implicit:i.implicit,prefixes:i.prefixes.length,suffixes:i.suffixes.length,quality:i.quality,corrupted:i.corrupted,mirrored:i.mirrored,influences:i.influences,eldritch:i.eldritch})),passivePoints:passivePoints(state),allocated:state.allocated,skillId:state.skillId,gemQuality:state.gemQuality,gems:state.gems,supports:state.supports,flaskCharges:state.flaskCharges,manaFlask:state.manaFlask,maps:state.maps,activeMap:state.activeMap,mapCompletions:state.mapCompletions,mapHunt:state.mapHunt,kills:state.kills,deaths:state.deaths,recovery:state.recovery,log:state.log.slice(-5),combatTelemetry:state.combatTelemetry||[],lastHit:state.lastHit||null,lastWound:state.lastWound||null,lastAllyHit:state.lastAllyHit||state.allies.lastAllyHit||null,experience:experienceRewards(state),equipment:state.equipment,barrier:state.barrier,wardDelay:Math.max(0,state.wardBrokenUntil-state.elapsed),allies:state.allies,warcries:state.warcries,utility:state.utility,rage:state.rage,recoup:state.recoup,fortifyTimer:state.fortifyTimer,fortifyStacks:state.fortifyStacks,flaskHealing:state.flaskHealing,coordinateSystem:'DOM interface; talent map uses a pannable/zoomable SVG viewBox, x right/y down'}):JSON.stringify({view:startScreen,selectedClass:pendingClass,classes:CLASSES.map(c=>c.id),characters:(characterStore?.characters||[]).map(c=>({id:c.id,name:c.name}))});
+window.render_game_to_text=()=>state?JSON.stringify({view,classId:state.classId,ascendancy:state.ascendancy,level:state.level,xp:state.xp,currency:state.currency,hp:Math.ceil(state.playerHp),mana:Math.floor(state.mana),stats:getStats(state),running:state.running,autoSalvage:state.autoSalvage,autoAdvance:state.autoAdvance,expedition:state.expedition,tactics:tacticState(state),bounties:bountyOptions(state),zone:currentArea(state).name,zoneId:state.zoneId,highestZone:state.highestZone,zoneKills:state.zoneKills[state.zoneId],enemy:state.enemy,combatRisk:combatRiskData(),inventory:state.inventory.map(i=>({id:i.id,name:i.name,rarity:i.rarity,slot:i.slot,implicit:i.implicit,prefixes:i.prefixes.length,suffixes:i.suffixes.length,quality:i.quality,corrupted:i.corrupted,mirrored:i.mirrored,influences:i.influences,eldritch:i.eldritch})),passivePoints:passivePoints(state),allocated:state.allocated,skillId:state.skillId,gemQuality:state.gemQuality,gems:state.gems,supports:state.supports,flaskCharges:state.flaskCharges,manaFlask:state.manaFlask,maps:state.maps,activeMap:state.activeMap,mapCompletions:state.mapCompletions,mapHunt:state.mapHunt,kills:state.kills,deaths:state.deaths,recovery:state.recovery,log:state.log.slice(-5),combatTelemetry:state.combatTelemetry||[],lastHit:state.lastHit||null,lastWound:state.lastWound||null,lastAllyHit:state.lastAllyHit||state.allies.lastAllyHit||null,experience:experienceRewards(state),equipment:state.equipment,barrier:state.barrier,wardDelay:Math.max(0,state.wardBrokenUntil-state.elapsed),allies:state.allies,warcries:state.warcries,rage:state.rage,recoup:state.recoup,fortifyTimer:state.fortifyTimer,fortifyStacks:state.fortifyStacks,flaskHealing:state.flaskHealing,coordinateSystem:'DOM interface; talent map uses a pannable/zoomable SVG viewBox, x right/y down'}):JSON.stringify({view:startScreen,selectedClass:pendingClass,classes:CLASSES.map(c=>c.id),characters:(characterStore?.characters||[]).map(c=>({id:c.id,name:c.name}))});
 window.advanceTime=ms=>{if(state)advanceGame(state,Math.max(0,ms)/1000);lastTick=performance.now();updateLive();};
 renderCharacters();
 if(saveWarning)setTimeout(()=>toast(saveWarning,true),500);
