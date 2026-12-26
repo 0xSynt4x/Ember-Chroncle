@@ -423,6 +423,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 /* PoE inventory */
 .poe-inventory{--cell:48px}
 .poe-top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+.poe-doll-column{display:flex;flex-direction:column;gap:8px}
 .paper-doll{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:4px}
 .doll-slot{border:1px solid var(--line);background:#0d1620;display:flex}
 .doll-slot.selected{outline:2px solid var(--gold)}
@@ -458,7 +459,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 [draggable=true]{cursor:grab}
 [draggable=true]:active{cursor:grabbing}
 
-.flask-panel{margin:8px 0}
+.flask-panel{margin:0}
 .flask-slots{display:flex;gap:8px;flex-wrap:wrap}
 .flask-slot{position:relative;width:64px;padding:8px 4px 6px;border:1px solid var(--border,#333);border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,.04),transparent);display:flex;flex-direction:column;align-items:center;gap:4px}
 .flask-slot.magic{border-color:#4a6fd4}
@@ -479,10 +480,8 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .flask-tools button{width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--border,#333);border-radius:6px;background:none;color:inherit;cursor:pointer}
 .flask-tools button:hover{border-color:var(--gold,#c9a86a)}
 .flask-tools .icon{width:14px;height:14px}
-.flask-bag{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:flex-end}
-.flask-bag-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px 4px;border:1px solid var(--border,#333);border-radius:10px;background:none;color:inherit;cursor:pointer}
-.flask-bag-item.magic{border-color:#4a6fd4}
-.flask-bag-name{font-size:11px;opacity:.8}
+.grid-item.flask-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit}
+.flask-bag-name{font-size:11px;opacity:.85;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .flask-tooltip .flask-tip strong{font-size:15px}
 .flask-tip.magic strong{color:#8fb0ff}
 .flask-tip-effect{margin:3px 0;color:var(--gold,#c9a86a)}

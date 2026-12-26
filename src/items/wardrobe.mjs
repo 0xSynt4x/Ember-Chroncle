@@ -65,10 +65,11 @@ function statuses(i){
     !i.uniqueId&&i.influences.some(id=>mapInfluences[id])&&'异界地图掉落'].filter(Boolean);
 }
 function baseLines(i){return Object.entries(i.base).map(([stat,value])=>({stat,value}));}
-export function bagItems(s,{slot,rarity:r,query,sort}){
+// 行囊不自动整理：按入袋顺序原样显示，整理只在玩家点「自动整理」时发生。
+export function bagItems(s,{slot,rarity:r,query}){
   const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const tiers=words.filter(word=>/^t\d+$/.test(word));
-  const items=s.inventory.filter(i=>{
+  return s.inventory.filter(i=>{
     if(r!=='all'&&r!==i.rarity)return false;
     if(slot!=='all'&&slot!==i.slot&&!(isRingSlot(slot)&&isRingSlot(i.slot))&&!(slot==='offhand'&&oneHanded(i)))return false;
     if(!words.length)return true;
@@ -89,10 +90,17 @@ export function bagItems(s,{slot,rarity:r,query,sort}){
     const text=[identity,...mods(i).map(searchMod),...innate(i).flatMap(line=>[line.type,line.text,line.name]),
       ...pobUniqueLines(i).filter(line=>!(i.corruptionMods?.length&&line.implicit)).flatMap(line=>[line.text,line.original]),...baseLines(i).map(label)].join(' ').toLowerCase();
     return words.every(word=>text.includes(word));
-  }).reverse();
-  if(sort==='level')items.sort((a,b)=>b.level-a.level);
-  if(sort==='rarity')items.sort((a,b)=>Object.keys(rarity).indexOf(a.rarity)-Object.keys(rarity).indexOf(b.rarity)||b.level-a.level);
-  return items;
+  });
+}
+const rarityRank=r=>Object.keys(rarity).indexOf(r);
+const slotRank=i=>{const n=SLOTS.findIndex(s=>s.id===i.slot||(isRingSlot(s.id)&&isRingSlot(i.slot)));return n<0?SLOTS.length:n;};
+// 手动整理：装备按部位→稀有度→物等，药剂按种类→稀有度→物等。就地重排入袋顺序。
+export function organizeBag(s){
+  s.inventory.sort((a,b)=>slotRank(a)-slotRank(b)||rarityRank(a.rarity)-rarityRank(b.rarity)
+    ||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
+  (s.flaskBag||[]).sort((a,b)=>String(a.baseId).localeCompare(String(b.baseId))
+    ||rarityRank(a.rarity)-rarityRank(b.rarity)||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
+  return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
 const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
 export function bagCard(s,i,esc,preferred){
@@ -125,20 +133,20 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0}){
   const preferred=f.slot==='all'?undefined:f.slot;
   const stash=s.stash||[];
   const pages=Math.max(4,Math.ceil(stash.length/288));
   const page=Math.min(Math.max(1,f.stashPage||1),pages);
   const pageItems=stash.slice((page-1)*288,page*288);
   return `<section class="wardrobe poe-inventory">
-  <div class="poe-top">${paperDoll(s,f,{esc,icon,slotIcon})}
+  <div class="poe-top"><div class="poe-doll-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}</div>
   <div class="poe-bag">
   <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong>${salvageControl('inventory-salvage')}</div>
   <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
-  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近'],['level','物等'],['rarity','稀有度']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
-  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
-  <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
+  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><button class="btn small" data-action="bag-organize">自动整理</button></div>
+  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
+  <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}${flaskCells}</div>
   </div></div>
   <div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length}</span></strong><div class="stash-tabs">${Array.from({length:pages},(_,n)=>`<button class="filter-btn ${page===n+1?'active':''}" data-action="stash-page" data-id="${n+1}" aria-pressed="${page===n+1}">${n+1}</button>`).join('')}</div></div>

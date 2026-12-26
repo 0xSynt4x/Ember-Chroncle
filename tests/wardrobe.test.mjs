@@ -9,7 +9,7 @@ import {grantCorruption,corruptionLines} from '../src/items/corruption.mjs';
 import {pobUniqueLines} from '../src/items/pob-uniques.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 
-const filters={rarity:'all',slot:'all',query:'',sort:'recent'};
+const filters={rarity:'all',slot:'all',query:''};
 test('六种势力的中文名称可直接用于装备标签和确认框',()=>{
   const ids=['crusader','redeemer','hunter','warlord','shaper','elder'];
   assert.deepEqual(ids.map(influenceName),['圣战者','救赎者','狩猎者','督军','塑界者','裂界者']);
@@ -298,11 +298,11 @@ test('corruption replaces base, eldritch and unique implicits in item views and 
   }
 });
 
-test('search and sort do not mutate the bag or widen the salvage selection',()=>{
+test('search does not mutate or reorder the bag or widen the salvage selection',()=>{
   const s=createGame('witch',23);
   for(const id of ['belt','ring1','ring2','helmet'])s.inventory.push(generateItem(s,10,'rare',id));
   s.inventory[1].protected=true;
-  const before=structuredClone(s),matches=bagItems(s,{...filters,query:'稀有 戒指',sort:'level'});
+  const before=structuredClone(s),matches=bagItems(s,{...filters,query:'稀有 戒指'});
   assert.equal(matches.length,2);
   assert.deepEqual(bulkSalvagePlan(s,{ids:matches.map(i=>i.id)}).ids,[s.inventory[2].id]);
   assert.deepEqual(s,before);
@@ -317,5 +317,5 @@ test('replaced loot is a fresh arrival even when the original slot is at the fro
   const original=new Set(s.inventory.map(i=>i.id));
   for(let n=0;n<300&&!s.lootStats.replacements;n++)advanceGame(s,1);
   assert.ok(s.lootStats.replacements);assert.equal(s.inventory.length,s.inventoryLimit);
-  assert.equal(original.has(bagItems(s,filters)[0].id),false);
+  assert.equal(original.has(bagItems(s,filters).at(-1).id),false);
 });

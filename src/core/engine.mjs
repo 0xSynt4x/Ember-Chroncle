@@ -2093,12 +2093,12 @@ function killEnemy(s,stats,context){
   if(random(s)<(e.isBoss?.35:.04)){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);
-    addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入药剂仓库。`);
+    addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
   if(random(s)<(e.isBoss?.2:.02)){
     const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
     s.flaskBag??=[];s.flaskBag.push(tincture);
-    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入药剂仓库。`);
+    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity+tier.quantity,inMap:!!active||tier.quantity>0})){
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
@@ -4514,7 +4514,7 @@ export function perform(s,type,p={}){
     }
     case 'flask-equip':{
       s.flasks??=newFlaskSlots();s.flaskBag??=[];
-      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在仓库中。');
+      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在行囊中。');
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
       if(slot.flask)s.flaskBag.push(slot.flask);

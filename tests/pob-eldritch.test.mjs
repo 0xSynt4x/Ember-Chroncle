@@ -174,7 +174,7 @@ test('未结算词缀保存实际数值和原文，祝福石重掷后另一侧�
   const details = comparison(s, item, null, String, null, true).html;
   assert.ok(details.includes(`Herald of Ash has ${value}% increased Buff Effect（未结算）`));
   assert.ok(details.includes('Herald of Ash has (15-17)% increased Buff Effect'));
-  assert.deepEqual(bagItems(s, {slot:'all', rarity:'all', sort:'recent', query:'未结算 Herald of Ash'}), [item]);
+  assert.deepEqual(bagItems(s, {slot:'all', rarity:'all', query:'未结算 Herald of Ash'}), [item]);
   assert.deepEqual(eldritchStats(item, s), {suppression:.05});
   const before = getStats(s);
   equip(s, item);

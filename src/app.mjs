@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {historyView} from './ui/history-view.mjs';
@@ -195,7 +195,7 @@ const characterName=()=>characterStore?.characters.find(c=>c.id===activeCharacte
 const itemProtected=item=>item?.protected===true;
 const itemCrafted=item=>(item?.prefixes||[]).some(a=>a.crafted)||(item?.suffixes||[]).some(a=>a.crafted)||!!item?.bench;
 let stashPage=1;
-const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,sort:bagSort,stashPage});
+const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,stashPage});
 const filteredInventoryItems=()=>bagItems(state,bagFilters());
 function bagTarget(item){
   if(view!=='inventory')return;
@@ -233,7 +233,7 @@ function refreshRoster(){
   catch(error){characterStore=null;saveWarning=`存档未能恢复：${error.message}`;}
 }
 let pendingClass=null;
-let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',bagSort='recent',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
+let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、比较并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
@@ -271,7 +271,7 @@ function renderCharacters(){
   mountScenery();
 }
 function resetSelections(){
-  selectedMapId=craftId=pendingBulkSalvage=pendingImport=null;inventoryFilter=slotFilter='all';bagQuery='';bagSort='recent';
+  selectedMapId=craftId=pendingBulkSalvage=pendingImport=null;inventoryFilter=slotFilter='all';bagQuery='';
   seenRoute=routeKey();seenBossKills=state.bossKills;seenDeaths=state.deaths;
   seenRetained=state.lootStats?.retained||0;seenLog=state.log.at(-1)?.id;
   seenMap=state.activeMap?.item.id;seenGemLevels=Object.values(state.gems).map(g=>g.level).join(',');
@@ -494,20 +494,23 @@ function syncInventory(){
   const crafting=view==='craft';
   if(crafting&&craftId&&!findItem(craftId)){craftId=null;render();return;}
   const items=crafting?[...state.inventory,...Object.values(state.equipment).filter(Boolean)]:filteredInventoryItems();
+  const flasks=crafting?[]:filteredBagFlasks();
   if(!crafting){
     $('#bag-count').textContent=`${state.inventory.length} / ${state.inventoryLimit}`;
-    $('#bag-results').textContent=`${items.length} 件`;
+    $('#bag-results').textContent=`${items.length+flasks.length} 件`;
     $('[data-action="salvage-bulk"]').disabled=!items.length;
   }
+  const entries=[...items.map(item=>({id:item.id,html:()=>crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item))})),
+    ...flasks.map(f=>({id:f.id,html:()=>flaskBagCell(f)}))];
   const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-item'),el=>[el.dataset.id,el]));
-  if(!items.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
+  if(!entries.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
-  items.forEach((item,index)=>{
-    const card=cards.get(item.id);
-    if(!card){const row=crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item));
-      if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',row);else grid.insertAdjacentHTML('beforeend',row);
+  entries.forEach((entry,index)=>{
+    const card=cards.get(entry.id);
+    if(!card){
+      if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',entry.html());else grid.insertAdjacentHTML('beforeend',entry.html());
     }else if(card!==grid.children[index])grid.insertBefore(card,grid.children[index]||null);
-    cards.delete(item.id);
+    cards.delete(entry.id);
   });
   for(const card of cards.values())card.remove();
   equipmentHints.sync();
@@ -566,13 +569,14 @@ function flaskTip(flask,slot){
     ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
 }
-function flaskBar(){
-  const slots=state.flasks||[];const bag=state.flaskBag||[];
+// 已装备药剂行：放在纸娃娃（腰带）下面一行。
+function flaskRow(){
+  const slots=state.flasks||[];
   const slotHtml=slots.map((slot,i)=>{
-    if(!slot.flask)return `<div class="flask-slot empty"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
+    if(!slot.flask)return `<div class="flask-slot empty" data-drop="flask" data-slot="${i}"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
     const tincture=isTincture(slot.flask);const max=tincture?1:flaskChargesMax(slot.flask),active=tincture?Boolean(slot.tinctureActive):slot.activeUntil>state.elapsed;
-    return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}">
-      <button type="button" class="flask-main" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
+    return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}" data-drop="flask" data-slot="${i}">
+      <button type="button" class="flask-main" draggable="true" data-drag-flask="${esc(slot.flask.id)}" data-action="flask-inspect" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
         ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
         ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
       </button>
@@ -581,8 +585,21 @@ function flaskBar(){
         <button type="button" data-action="flask-unequip" data-id="${i}" title="卸下" aria-label="卸下药剂">${icon('close')}</button>
       </span></div>`;
   }).join('');
-  const bagHtml=bag.length?bag.map(f=>`<button type="button" class="flask-bag-item ${f.rarity}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`).join(''):'<span class="muted">药剂仓库为空</span>';
-  return `<section class="flask-panel"><div class="flask-slots">${slotHtml}</div><div class="flask-bag">${bagHtml}</div></section>`;
+  return `<section class="flask-panel" aria-label="已装备药剂"><div class="flask-slots">${slotHtml}</div></section>`;
+}
+// 未装备药剂就放在行囊格子里，跟装备一样受筛选/搜索影响。
+function filteredBagFlasks(){
+  if(slotFilter!=='all')return [];
+  const words=bagQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return (state.flaskBag||[]).filter(f=>{
+    if(inventoryFilter!=='all'&&inventoryFilter!==f.rarity)return false;
+    if(!words.length)return true;
+    const text=`${f.name} ${isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name} 药剂`.toLowerCase();
+    return words.every(w=>text.includes(w));
+  });
+}
+function flaskBagCell(f){
+  return `<button type="button" class="grid-item flask-cell ${f.rarity}" style="grid-column:span 1;grid-row:span 2" draggable="true" data-drag-flask="${esc(f.id)}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" title="${esc(f.name)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -600,11 +617,12 @@ function showFlask(id){
     `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
-function renderInventory(){return flaskBar()+wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl});}
+function renderInventory(){const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flaskCells:flasks.map(flaskBagCell).join(''),flaskCount:flasks.length});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 document.addEventListener('dragstart',e=>{
-  const el=e.target.closest('[data-drag-id]');if(!el)return;
-  e.dataTransfer.setData('text/plain',el.dataset.dragId);
+  const flaskEl=e.target.closest('[data-drag-flask]');
+  const el=flaskEl||e.target.closest('[data-drag-id]');if(!el)return;
+  e.dataTransfer.setData('text/plain',flaskEl?`flask:${flaskEl.dataset.dragFlask}`:el.dataset.dragId);
   e.dataTransfer.effectAllowed='move';
 });
 document.addEventListener('dragover',e=>{
@@ -618,7 +636,17 @@ document.addEventListener('dragleave',e=>{
 document.addEventListener('drop',e=>{
   const zone=e.target.closest('[data-drop]');if(!zone)return;
   e.preventDefault();zone.classList.remove('drop-hover');
-  const id=e.dataTransfer.getData('text/plain');if(!id||!state)return;
+  const raw=e.dataTransfer.getData('text/plain');if(!raw||!state)return;
+  if(raw.startsWith('flask:')){
+    const id=raw.slice(6);
+    if(zone.dataset.drop==='flask')act('flask-equip',{id,slot:Number(zone.dataset.slot)});
+    else if(zone.dataset.drop==='bag'){
+      const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
+      if(slot>=0)act('flask-unequip',{slot});
+    }
+    render();return;
+  }
+  const id=raw;
   const item=findItem(id);if(!item)return;
   const inStash=(state.stash||[]).some(i=>i.id===id);
   const equipped=Object.values(state.equipment).some(i=>i?.id===id);
@@ -1291,6 +1319,7 @@ document.addEventListener('click',event=>{
       syncInventory();break;
     case 'bag-slot':slotFilter=slotFilter===id?'all':id;render();$(`[data-action="bag-slot"][data-id="${id}"]`)?.focus({preventScroll:true});break;
     case 'bag-reset':inventoryFilter=slotFilter='all';bagQuery='';render();break;
+    case 'bag-organize':organizeBag(state);save();render();toast('行囊已整理。');break;
     case 'hunt-zone':{
       const zoneId=Number(id);
       if(state.activeMap||state.expedition.run||!ZONES[zoneId]||zoneId>state.highestZone||!state.equipment.weapon){toast('请先结束特殊旅程、解锁区域并装备主手。',true);break;}
@@ -1426,7 +1455,6 @@ document.addEventListener('change',async event=>{
   if(['bounty-zone','bounty-slot','bounty-weapon'].includes(el.id)){updateBounty(el.id);return;}
   if(['legend-part','legend-type'].includes(el.id)){showLegends(-1,`#${el.id}`);return;}
   if(el.dataset.setting){const setting=el.dataset.setting;const result=perform(state,setting,setting==='autoSalvage'?{mode:el.value}:{});toast(result.message,!result.ok);save();}
-  if(el.id==='bag-sort'){bagSort=el.value;syncInventory();}
   if(el.id==='import-file'&&el.files[0]){
     const owner=state,request=++importRequest;pendingImport=null;const file=el.files[0];el.value='';if(file.size>2000000){toast('存档文件过大（最多 2 MB）。',true);return;}
     try{const text=await file.text();if(state!==owner||request!==importRequest||view!=='settings'||$('#modal').open)return;pendingImport=deserializeGame(text);openModal('导入这段旅途？',`Lv.${pendingImport.level} · ${CLASSES.find(c=>c.id===pendingImport.classId).name} · ${ZONES[pendingImport.zoneId].name}`,`<p class="muted">包含 ${pendingImport.inventory.length} 件行囊装备、${num(pendingImport.gold)} 金币、${num(pendingImport.kills)} 次击杀。确认后将替换当前进度。</p>`,'<button class="btn" data-action="close-modal">保留当前旅途</button><button class="btn primary" data-action="import-confirm">确认导入</button>');}catch(error){toast(`导入失败：${error.message}`,true);}el.value='';
