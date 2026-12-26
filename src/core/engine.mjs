@@ -1744,7 +1744,7 @@ function spawnEnemy(s,player){
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
 export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
-export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001};
+export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001,flask:.01,tincture:.01};
 const EQUIPMENT_CAP=.032, UNIQUE_CHANCE=.0005, FIRST_DROP_KILL=20;
 // dry is the sum of missed base chances, not elapsed time. Richer maps therefore
 // recover faster; near the cap we shrink both the initial dip and the recovery.
@@ -2022,12 +2022,14 @@ function killEnemy(s,stats,context){
       addLog(s,'loot',`宝石掉落：${gem.name}${quality?`（品质 ${quality}%）`:''}，已放入技能石仓库。`);
     }
   }
-  if(random(s)<(e.isBoss?.35:.04)){
+  // Flask/tincture drops: 1% for normal monsters and bosses alike
+  // (user decision 2026-12-26); unique flasks roll separately.
+  if(random(s)<DROP_RULES.flask){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);settleItem(s,'bag',flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
-  if(random(s)<(e.isBoss?.2:.02)){
+  if(random(s)<DROP_RULES.tincture){
     const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
     s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
     addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
