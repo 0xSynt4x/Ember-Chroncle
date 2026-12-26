@@ -34,8 +34,9 @@ export function historyPreview(s,branch,mode){
 export function changeHistory(s,{op,branch,mode}){
   const h=s.historyJewel,fail=message=>({ok:false,message});
   if(op==='roll'){
-    if(h?.branch||s.gold<2000)return fail('先卸下历史珠宝，并准备 2000 金币。');
-    s.gold-=2000;s.historyJewel={seed:Math.floor(random(s)*4294967296),branch:'',mode:'ember'};
+    if(h?.branch)return fail('先卸下历史珠宝再重抽。');
+    if(s.currency.chaos<10)return fail('生成或重抽历史珠宝需要 10 枚混沌石。');
+    s.currency.chaos-=10;s.historyJewel={seed:Math.floor(random(s)*4294967296),branch:'',mode:'ember'};
     return {ok:true,message:'新的历史珠宝已生成。'};
   }
   if(op==='remove'&&h?.branch){h.branch='';return {ok:true,message:'已恢复原天赋，保留历史珠宝。'};}

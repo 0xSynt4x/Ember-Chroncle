@@ -36,7 +36,7 @@ export const TINCTURE_BASES = [
       {stat:'bleedPct', min:.60, max:.90, label:v=>`近战武器流血伤害提高 ${Math.round(v*100)}%`}]},
   {id:'oakbranch', name:'橡枝酊剂', color:'#a8b05a', manaBurn:.5, cooldown:8,
     implicit:[{stat:'rageOnMeleeHit', min:3, max:3, label:()=>'近战武器击中时获得 3 点怒气'}]},
-  {id:'sporebloom', name:'孢花酊剂', color:'#9a7ad4', manaBurn:.9, cooldown:8,
+  {id:'sporebloom', name:'孢花酊剂', color:'#f0f0f0', manaBurn:.9, cooldown:8,
     implicit:[{stat:'blindChance', min:.25, max:.25, label:()=>'近战武器击中有 25% 几率致盲敌人'},
       {stat:'blindEffectPct', min:.25, max:.35, label:v=>`近战武器致盲效果提高 ${Math.round(v*100)}%`}]},
 ];
@@ -142,9 +142,11 @@ export function tinctureSelfMods(item) {
   return out;
 }
 // Weapon stats granted while the tincture is active (or lingering),
-// scaled by increased tincture effect.
-export function tinctureWeaponStats(item) {
-  const scale = 1 + tinctureSelfMods(item).effectPct;
+// scaled by increased tincture effect: the item's own prefixes/quality
+// plus passive tinctureEffectPct (increased pool, additive).
+export function tinctureWeaponStats(item, stats = {}) {
+  const scale = 1 + tinctureSelfMods(item).effectPct +
+    (stats.tinctureEffectPct || 0);
   const out = {};
   const add = (stat, value) => { out[stat] = (out[stat] || 0) + value * scale; };
   for (const imp of item.implicit || []) add(imp.stat, imp.value);
@@ -156,12 +158,18 @@ export function tinctureWeaponStats(item) {
 export function tinctureBurnRate(item, stats = {}) {
   const base = tinctureBase(item.baseId);
   const self = tinctureSelfMods(item);
-  return base.manaBurn * Math.max(0, 1 + self.burnRatePct) *
+  // Passive reduced Mana Burn rate (tinctureBurnReduction) pools
+  // additively with the item's increased/reduced rate; the ascendancy
+  // "less" multiplier applies separately.
+  return base.manaBurn *
+    Math.max(0, 1 + self.burnRatePct - (stats.tinctureBurnReduction || 0)) *
     (1 - (stats.tinctureManaBurnLess || 0));
 }
-export function tinctureCooldown(item) {
+export function tinctureCooldown(item, stats = {}) {
   const base = tinctureBase(item.baseId);
-  return base.cooldown / (1 + tinctureSelfMods(item).cooldownRecoveryPct);
+  // Passive cooldown recovery pools with the item prefix.
+  return base.cooldown / (1 + tinctureSelfMods(item).cooldownRecoveryPct +
+    (stats.tinctureCooldownRecovery || 0));
 }
 // Same currency crafting as flasks (original: tinctures are magic items
 // occupying a flask slot; glassblower's bauble raises quality).

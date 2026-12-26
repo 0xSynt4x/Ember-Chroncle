@@ -3,8 +3,8 @@ const channels=['flask'];
 export const newStrategy=()=>({enabled:false,rules:[],log:[],ready:{}});
 export function validStrategy(p){
   return typeof p?.enabled==='boolean'&&Array.isArray(p.rules)&&p.rules.length<=8&&p.rules.every(r=>
-    r&&Object.keys(r).length===4&&['hp','mana','boss','normal','phase','fortify','unbuffed','always'].includes(r.when)&&
-    Number.isInteger(r.value)&&r.value>=1&&r.value<=(r.when==='phase'?3:['hp','mana'].includes(r.when)?100:1)&&
+    r&&Object.keys(r).length===4&&['hp','mana','boss','normal','fortify','unbuffed','always'].includes(r.when)&&
+    Number.isInteger(r.value)&&r.value>=1&&r.value<=(['hp','mana'].includes(r.when)?100:1)&&
     typeof r.action==='string'&&Object.hasOwn(choices,r.action)&&choices[r.action].some(x=>x.id===r.id));
 }
 export function restoreStrategy(s){
@@ -18,7 +18,6 @@ function matches(r,s,stats){
     case 'mana':return s.mana*100<=stats.manaCap*r.value;
     case 'boss':return s.enemy.isBoss;
     case 'normal':return !s.enemy.isBoss;
-    case 'phase':return s.enemy.foe?.phase===r.value;
     case 'fortify':return s.fortifyTimer>0;
     case 'unbuffed':return !s.fortifyTimer;
     case 'always':return true;

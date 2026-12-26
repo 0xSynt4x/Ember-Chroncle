@@ -2,7 +2,7 @@
 export const FLASK_BASES=[
  {id:'life',name:'生命药剂',kind:'life',color:'#e05252',chargesMax:30,chargesUse:10,duration:5},
  {id:'mana',name:'魔力药剂',kind:'mana',color:'#4a7fd4',chargesMax:30,chargesUse:10,duration:5},
- {id:'hybrid',name:'混合药剂',kind:'hybrid',color:'#b06fd4',chargesMax:30,chargesUse:12,duration:5},
+ {id:'hybrid',name:'混合药剂',kind:'hybrid',color:'#f0f0f0',chargesMax:30,chargesUse:12,duration:5},
  {id:'granite',name:'花岗岩药剂',kind:'utility',color:'#c9a86a',chargesMax:60,chargesUse:30,duration:6,stats:{armor:1500}},
  {id:'jade',name:'翠玉药剂',kind:'utility',color:'#4caf6d',chargesMax:60,chargesUse:30,duration:6,stats:{evasionRating:1500}},
  {id:'stibnite',name:'黑曜石药剂',kind:'utility',color:'#8a8f98',chargesMax:60,chargesUse:30,duration:6,stats:{block:.08,spellBlock:.08}},
@@ -11,7 +11,7 @@ export const FLASK_BASES=[
  {id:'ruby',name:'红玉药剂',kind:'utility',color:'#e05252',chargesMax:60,chargesUse:30,duration:6,stats:{fireResistance:.2,maxFireResistance:.05}},
  {id:'sapphire',name:'蓝玉药剂',kind:'utility',color:'#4a7fd4',chargesMax:60,chargesUse:30,duration:6,stats:{coldResistance:.2,maxColdResistance:.05}},
  {id:'topaz',name:'黄玉药剂',kind:'utility',color:'#e8c84a',chargesMax:60,chargesUse:30,duration:6,stats:{lightningResistance:.2,maxLightningResistance:.05}},
- {id:'amethyst',name:'紫晶药剂',kind:'utility',color:'#9a5fd4',chargesMax:60,chargesUse:30,duration:6,stats:{chaosResistance:.25}},
+ {id:'amethyst',name:'紫晶药剂',kind:'utility',color:'#f0f0f0',chargesMax:60,chargesUse:30,duration:6,stats:{chaosResistance:.25}},
  {id:'diamond',name:'钻石药剂',kind:'utility',color:'#bfe8f0',chargesMax:60,chargesUse:20,duration:6,stats:{critChance:.08}},
  {id:'silver',name:'银瓶药剂',kind:'utility',color:'#c0c8d0',chargesMax:60,chargesUse:30,duration:6,stats:{onslaughtActive:1,attackSpeed:.1,castSpeed:.1}},
  {id:'gold',name:'金瓶药剂',kind:'utility',color:'#f0c040',chargesMax:60,chargesUse:30,duration:6,stats:{itemQuantity:.3,itemRarity:.3}},
@@ -101,7 +101,38 @@ export function activeFlaskStats(s,stats={}){
   return out;
 }
 export function newFlaskSlots(){
-  return Array.from({length:5},()=>({flask:null,charges:0,activeUntil:0,mode:'full'}));
+  return Array.from({length:5},()=>({flask:null,charges:0,activeUntil:0,mode:'full',threshold:40}));
+}
+// 每瓶独立的自动饮用逻辑：按生命/魔力百分比、充能满、效果结束，或关闭。
+export const FLASK_MODES=[
+ {id:'life',name:'生命低于',icon:'heart'},
+ {id:'mana',name:'魔力低于',icon:'bolt'},
+ {id:'full',name:'充能满',icon:'spark'},
+ {id:'end',name:'效果结束',icon:'clock'},
+ {id:'off',name:'不自动喝',icon:'close'},
+];
+export const flaskModeName=(mode,threshold)=>mode==='life'?`生命低于 ${threshold}% 自动喝`
+  :mode==='mana'?`魔力低于 ${threshold}% 自动喝`
+  :mode==='full'?'充能满自动喝':mode==='end'?'效果结束自动喝':'不自动喝';
+export function defaultFlaskConfig(flask){
+  const kind=flaskBase(flask.baseId)?.kind;
+  if(kind==='life'||kind==='hybrid')return {mode:'life',threshold:40};
+  if(kind==='mana')return {mode:'mana',threshold:40};
+  return {mode:'full',threshold:40};
+}
+// hpPct/manaPct 为 0..1；active 表示本瓶效果（或同类回复）还在持续。
+export function flaskShouldDrink(slot,{hpPct,manaPct,active}){
+  if(!slot?.flask||active)return false;
+  const use=flaskChargesUse(slot.flask);
+  if(slot.charges<use)return false;
+  const threshold=Math.min(95,Math.max(5,slot.threshold??40));
+  switch(slot.mode){
+    case 'life':return hpPct*100<threshold;
+    case 'mana':return manaPct*100<threshold;
+    case 'full':return slot.charges>=flaskChargesMax(slot.flask);
+    case 'end':return true;
+    default:return false;
+  }
 }
 
 export function flaskName(flask){

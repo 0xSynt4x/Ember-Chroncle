@@ -33,12 +33,23 @@ export function rollBase(def,rng=()=>.5){
   if(def.weaponType)base.damage=(def.properties.physical_damage_min+def.properties.physical_damage_max)/2;
   return base;
 }
+// Implicit ranges are usually integers, but a few are fractional in the
+// source data (Marble Amulet life regen 1.2-1.6); roll in the smallest
+// decimal step the range itself uses so values stay inside [min, max].
+export function implicitStep(min, max) {
+  const decimals = Math.max(...[min, max].map(v => (String(v).split('.')[1] || '').length));
+  return 10 ** -decimals;
+}
+const rollRange = (min, max, rng) => {
+  const step = implicitStep(min, max);
+  return round(min + step * roll(0, Math.round((max - min) / step), rng));
+};
 export function rollImplicits(def, rng = () => .5) {
   return def.implicits.flatMap(mod => {
     const first = mod.stats[0];
-    const sharedValue = mod.shared ? roll(first.min, first.max, rng) : null;
+    const sharedValue = mod.shared ? rollRange(first.min, first.max, rng) : null;
     return mod.stats.map(({id: stat, name, min, max, scale}) => {
-      const value = sharedValue ?? roll(min, max, rng);
+      const value = sharedValue ?? rollRange(min, max, rng);
       return {id: mod.id, stat, name, value: round(value * scale), min: round(min * scale), max: round(max * scale)};
     });
   });
@@ -80,7 +91,7 @@ export function validateBase(item,finite){
       const actual = item.implicits[index], ref = expected[index++];
       if (!actual || actual.id !== ref.id || actual.stat !== ref.stat || actual.name !== ref.name ||
           actual.min !== ref.min || actual.max !== ref.max || !finite(actual.value, ref.min, ref.max) ||
-          Math.abs(actual.value / scale - Math.round(actual.value / scale)) > 1e-6 ||
+          Math.abs(actual.value / scale / implicitStep(round(ref.min / scale * 1e6) / 1e6, round(ref.max / scale * 1e6) / 1e6) - Math.round(actual.value / scale / implicitStep(round(ref.min / scale * 1e6) / 1e6, round(ref.max / scale * 1e6) / 1e6))) > 1e-6 ||
           (mod.shared && actual.value !== firstValue)) throw Error('基底词缀超出原作范围。');
     }
   }

@@ -94,7 +94,7 @@ export function socketHint(s,layout=socketInfo(s)){
   if(!socketLimit(item))return '该装备无插槽，请切换连接部位。';
   if(!layout.colors.length)return item.corrupted||item.mirrored
     ?'该装备尚未开孔且无法改造，请切换连接部位。'
-    :'该装备尚未开孔，使用增幅石开孔或切换连接部位。';
+    :'该装备尚未开孔，使用工匠石开孔或切换连接部位。';
   if(!layout.mainActive)return '主技能暂停：'+layout.mainReason+'。';
   if(layout.inactive.length)return '请检查已连孔的数量、颜色和辅助与主技能的兼容性。';
   return '';
@@ -113,7 +113,7 @@ export function socketAction(s,id){
   const cap=socketLimit(item);
   if(!cap)return fail('该装备无插槽。');
   if(item.sockets!==undefined)validateSockets(item);
-  if(!item.sockets&&id!=='add')return fail('请先使用增幅石开孔。');
+  if(!item.sockets&&id!=='add')return fail('请先使用工匠石开孔。');
   const {str=0,dex=0,int=0}=baseDefinition(item)?.requirements??{};
   const onColour=dex>=str&&dex>=int?'绿':int>=str?'蓝':'红';
   const candidate={...item,sockets:item.sockets?{
@@ -128,9 +128,9 @@ export function socketAction(s,id){
   const nextGroup=mainGroup&&groups.find(group=>group.indexes[0]===mainGroup.indexes.at(-1)+1);
   if(/^paint[0-5]$/.test(id)&&socketRules(item).white)return fail('该传奇的插槽固定为白色。');
   let cost;
-  if(id==='add'&&colors.length<cap)cost='augment';
-  else if(id==='link'&&nextGroup)cost='alteration';
-  else if(/^paint[0-5]$/.test(id)&&+id[5]<colors.length)cost='transmute';
+  if(id==='add'&&colors.length<cap)cost='jeweller';
+  else if(id==='link'&&nextGroup)cost='fusing';
+  else if(/^paint[0-5]$/.test(id)&&+id[5]<colors.length)cost='chromatic';
   else return fail('该操作不可用，请检查孔位与连接上限。');
   if(!(s.currency[cost]>=1))return fail('改造材料不足。');
   if(id==='add'){const addedIndex=colors.length;resizeSocketLayout(candidate,addedIndex+1);candidate.sockets.colors[addedIndex]=onColour;}

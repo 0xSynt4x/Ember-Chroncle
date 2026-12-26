@@ -140,7 +140,7 @@ export function validateCorruption(item) {
 }
 export function corruptionError(s,item){
   if(!item||!s.inventory.includes(item)||!['rare','unique'].includes(item.rarity))return '仅限行囊中的稀有或传奇装备。';
-  if(item.protected||item.insured||item.mirrored||item.corrupted||[...item.prefixes,...item.suffixes].some(a=>a.fractured))return '保护、保险、分裂、镜像或已腐化装备不可用。';
+  if(item.protected||item.mirrored||item.corrupted||[...item.prefixes,...item.suffixes].some(a=>a.fractured))return '保护、分裂、镜像或已腐化装备不可用。';
   if(new Set(corruptionPool(item).map(def=>def.group)).size<2)return '此基底与物等没有两组可用腐化隐式。';
   return s.currency.vaal<3?'需要 3 枚瓦尔宝珠。':'';
 }
