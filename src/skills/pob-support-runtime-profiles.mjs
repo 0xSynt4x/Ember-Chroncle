@@ -24,26 +24,6 @@ const supportBonusProfile = {
 
 const explicitSupportProfiles = {
   ...Object.fromEntries(supportBonusIds.map(id => [id, {profile: 'linked-support-bonus', ...supportBonusProfile}])),
-  'mechanic-rune-trap': {
-    profile: 'trap-rune',
-    runtimeConsumer: {path: 'src/skills/runes.mjs', export: 'tickRunes'},
-    qualificationConsumer: {path: 'src/skills/skill-data.mjs', export: 'canSupport'},
-    behaviorTests: [{
-      path: 'tests/rune-combat.test.mjs',
-      testName: '陷阱和地雷伤害各自生效，连爆中途读档后按每段伤害结算',
-      assertionType: 'support activation, trap damage, save/load, and repeated rune hits',
-    }],
-  },
-  'mechanic-rune-mine': {
-    profile: 'mine-rune',
-    runtimeConsumer: {path: 'src/skills/runes.mjs', export: 'tickRunes'},
-    qualificationConsumer: {path: 'src/skills/skill-data.mjs', export: 'canSupport'},
-    behaviorTests: [{
-      path: 'tests/rune-combat.test.mjs',
-      testName: 'a deployed mine chain keeps its mine mode after the source disappears and does not start another chain',
-      assertionType: 'support activation, multi-stage mine damage, persistence, and offline parity',
-    }],
-  },
 };
 
 // Exact numerical destinations exercised by the named examples. Only these

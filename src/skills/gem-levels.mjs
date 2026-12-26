@@ -128,7 +128,7 @@ export function gemRequirements(id, level, stats) {
 
 export function gemRequirementReason(s, id, stats, level = s.gems?.[id]?.level ?? 1) {
   const required = gemRequirements(id, level, stats);
-  if (s.level < required.level) return '角色 Lv.' + required.level + '，当前 Lv.' + s.level;
+  if (s.level < required.level) return '角色等级' + required.level + '，当前等级' + s.level;
   if (!stats || !['strength','dexterity','intelligence'].every(key => Number.isFinite(stats[key]))) return '';
   for (const [key, label] of [['strength','力量'],['dexterity','敏捷'],['intelligence','智慧']]) {
     if (stats[key] < required[key]) return label + ' ' + required[key] + '，当前 ' + stats[key];

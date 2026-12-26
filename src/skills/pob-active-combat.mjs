@@ -92,7 +92,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     elementalAilments:[enemy.chillTime > 0, enemy.shockTime > 0, enemy.frozen > 0, ignites.length > 0].filter(Boolean).length,
     shockPct:enemy.shockTime > 0 ? enemy.shock * 100 : 0, chillPct:enemy.chillTime > 0 ? enemy.chill * 100 : 0,
     sphereShocked:enemy.shockTime > 0, sphereFrozen:enemy.frozen > 0,
-    hexed:Boolean(enemy.lastingHex || enemy.curseUntil > state.elapsed || enemy.activeHexes?.length),
+    hexed:Boolean(enemy.activeHexes?.length || Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed)),
     cursesApplied:effectId === 'Bane' ? baneLinkedHexes(state, stats).length : 0,
     nearbyAllies:state.allies.units.length, closeRange:skill.tags.includes('近战'), secondForm:effectId === 'IceSpear',
     pendingBursts:enemy.activeQueue?.filter(cast => cast.instanceId === instanceId).length || 0,

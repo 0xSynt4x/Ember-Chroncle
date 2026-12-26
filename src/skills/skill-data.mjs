@@ -430,7 +430,7 @@ for(const [projectId,sourceId] of Object.entries(SOURCE_BACKED_MANUAL_SKILLS)){
   registerSourceBackedManualSkill(projectId,sourceId);
 }
 
-const support=(id,name,description,unlockLevel,tags=[],color='#a8bdf5',icon='gem',mechanic)=>({id,name,description:mechanic?description.replace(/^与主技能连入插槽后，/,'占用一个辅助插槽并连接主技能后，'):description,unlockLevel,tags,color,icon,...(mechanic?{mechanic}:{})});
+const support=(id,name,description,unlockLevel,tags=[],color='#a8bdf5',icon='gem')=>({id,name,description,unlockLevel,tags,color,icon});
 // unlockLevel is the original gem's own level-1 character requirement.
 export const SUPPORTS = [
   // —— 生存与节奏 ——
@@ -486,7 +486,6 @@ export const SUPPORTS = [
   support('fresh-meat','鲜肉辅助','新召唤的召唤生物获得短暂狂怒与暴击加成。',18,['召唤'],'#ef7e87','heart'),
   // —— 其他 ——
   support('culling','终结辅助','低血的敌人被击中即死，伤害提高。',20,[],'#c897d5','skull'),
-  // —— 机制连接 ——
 ];
 
 const sourceSupportTags = {
@@ -506,7 +505,7 @@ function sourceSupportDefinition(row) {
   const definition = existing ?? support(
     id,
     fields.name ?? row.name,
-    fields.skill?.description || ('源自 PoB 的 ' + row.name + ' 辅助效果。'),
+    fields.skill?.description || (row.name + ' 辅助效果。'),
     firstLevel?.levelRequirement ?? 1,
     tags,
     fields.gemColor?.length === 1 ? ({red:'#ef7e87',green:'#7dd4df',blue:'#be9df1'}[fields.gemColor[0]] ?? '#a8bdf5') : '#c897d5',
@@ -657,16 +656,6 @@ export function canSupport(gem,skill){
   const hit=minionGem?attack||minionTypes.has('Damage'):canHit(tags);
   const persistent=compatibilityTags.includes('持续')||hasAilmentEffect(effects);
   if(minionGem?.pob.cannotBeSupported)return false;
-  if(gem.mechanic){
-    const {type,id}=gem.mechanic;
-    if(type==='aura'||type==='orb'||type==='ally'||type==='rune')return true;
-    if(type==='mark'||type==='curse'||type==='counter')return hit&&!tags.includes('召唤');
-    if(type==='trigger'){
-      if(id==='attack'||id==='crit')return hit&&!tags.includes('召唤');
-      return true;
-    }
-    return false;
-  }
   switch(gem.id){
     // These hit supports are not elemental-tag restricted: a legal link may
     // simply have no matching damage pool to modify.

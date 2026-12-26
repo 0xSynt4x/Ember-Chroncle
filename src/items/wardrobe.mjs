@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements,salvageValue} from '../core/engine.mjs';
+import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketLimit} from './sockets.mjs';
 import {socketSummary} from './socket-generation.mjs';
@@ -13,6 +13,7 @@ import {affixes as mods} from './source-mods.mjs';
 import {CATALYSTS,catalyzed} from './catalyst.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
+import {vendorValue,gainsText} from './vendor.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -60,15 +61,16 @@ function statuses(i){
   const influences=i.influences.map(influenceName);
   if(flags.includes('Shaper Item'))influences.push(mapInfluences.shaper);
   if(flags.includes('Elder Item'))influences.push(mapInfluences.elder);
-  return [i.protected&&'已保护',i.corrupted&&'已腐化',i.mirrored&&'镜像',i.insured&&'锻造保险',
+  return [i.protected&&'已锁定',i.corrupted&&'已腐化',i.mirrored&&'镜像',
     (i.bench||mods(i).some(a=>a.crafted))&&'打造保留',...new Set(influences),
     !i.uniqueId&&i.influences.some(id=>mapInfluences[id])&&'异界地图掉落'].filter(Boolean);
 }
 function baseLines(i){return Object.entries(i.base).map(([stat,value])=>({stat,value}));}
-export function bagItems(s,{slot,rarity:r,query,sort}){
+// 行囊不自动整理：按入袋顺序原样显示，整理只在玩家点「自动整理」时发生。
+export function bagItems(s,{slot,rarity:r,query}){
   const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const tiers=words.filter(word=>/^t\d+$/.test(word));
-  const items=s.inventory.filter(i=>{
+  return s.inventory.filter(i=>{
     if(r!=='all'&&r!==i.rarity)return false;
     if(slot!=='all'&&slot!==i.slot&&!(isRingSlot(slot)&&isRingSlot(i.slot))&&!(slot==='offhand'&&oneHanded(i)))return false;
     if(!words.length)return true;
@@ -89,10 +91,17 @@ export function bagItems(s,{slot,rarity:r,query,sort}){
     const text=[identity,...mods(i).map(searchMod),...innate(i).flatMap(line=>[line.type,line.text,line.name]),
       ...pobUniqueLines(i).filter(line=>!(i.corruptionMods?.length&&line.implicit)).flatMap(line=>[line.text,line.original]),...baseLines(i).map(label)].join(' ').toLowerCase();
     return words.every(word=>text.includes(word));
-  }).reverse();
-  if(sort==='level')items.sort((a,b)=>b.level-a.level);
-  if(sort==='rarity')items.sort((a,b)=>Object.keys(rarity).indexOf(a.rarity)-Object.keys(rarity).indexOf(b.rarity)||b.level-a.level);
-  return items;
+  });
+}
+const rarityRank=r=>Object.keys(rarity).indexOf(r);
+const slotRank=i=>{const n=SLOTS.findIndex(s=>s.id===i.slot||(isRingSlot(s.id)&&isRingSlot(i.slot)));return n<0?SLOTS.length:n;};
+// 手动整理：装备按部位→稀有度→物等，药剂按种类→稀有度→物等。就地重排入袋顺序。
+export function organizeBag(s){
+  s.inventory.sort((a,b)=>slotRank(a)-slotRank(b)||rarityRank(a.rarity)-rarityRank(b.rarity)
+    ||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
+  (s.flaskBag||[]).sort((a,b)=>String(a.baseId).localeCompare(String(b.baseId))
+    ||rarityRank(a.rarity)-rarityRank(b.rarity)||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
+  return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
 const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
 export function bagCard(s,i,esc,preferred){
@@ -111,11 +120,13 @@ export function bagCard(s,i,esc,preferred){
 export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
 const itemSize=i=>SLOT_SIZE[i.slot]||[1,1];
+const lockIcon=locked=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/>${locked?'<path d="M8 11V8a4 4 0 0 1 8 0v3"/>':'<path d="M8 11V8a4 4 0 0 1 7.8-1.2"/>'}</svg>`;
 export function gridCell(s,i,esc,preferred){
   const [w,h]=itemSize(i);
   const {ok}=wearRequirements(s,i,preferred);
   const wrongClass=wrongProfession(s,i);
-  return `<button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" style="grid-column:span ${w};grid-row:span ${h}" draggable="true" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button>`;
+  const locked=i.protected===true;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="grid-column:span ${w};grid-row:span ${h}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" draggable="true" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
@@ -125,20 +136,39 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0}){
   const preferred=f.slot==='all'?undefined:f.slot;
   const stash=s.stash||[];
   const pages=Math.max(4,Math.ceil(stash.length/288));
   const page=Math.min(Math.max(1,f.stashPage||1),pages);
   const pageItems=stash.slice((page-1)*288,page*288);
+  const bagAll=[...s.inventory,...(s.flaskBag||[])];
+  const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
+  const fillPct=Math.min(100,Math.round(s.inventory.length/s.inventoryLimit*100));
+  const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   return `<section class="wardrobe poe-inventory">
-  <div class="poe-top">${paperDoll(s,f,{esc,icon,slotIcon})}
+  <div class="poe-top"><div class="poe-doll-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}</div>
   <div class="poe-bag">
-  <div class="bag-bar"><strong>行囊 <span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></strong>${salvageControl('inventory-salvage')}</div>
-  <div class="bag-bar bag-tools"><div class="filter-group">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}">${n}</button>`).join('')}</div>
-  <input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜索" value="${esc(f.query)}"><select class="select" id="bag-sort" aria-label="行囊排序">${[['recent','最近'],['level','物等'],['rarity','稀有度']].map(([id,n])=>`<option value="${id}" ${f.sort===id?'selected':''}>${n}</option>`).join('')}</select></div>
-  <div class="bag-bar bag-summary"><span id="bag-results" aria-live="polite">${items.length} 件</span><button class="text-btn" data-action="bag-reset">清空筛选</button><button class="text-btn" data-action="legends">传奇图鉴</button><button class="text-btn bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}批量分解</button></div>
-  <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}</div>
+  <header class="bag-head">
+    <div class="bag-head-top">
+      <div class="bag-title">${icon('bag')}<strong>行囊</strong>
+        <span class="bag-capacity" title="行囊容量"><span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span><span id="bag-count">${s.inventory.length} / ${s.inventoryLimit}</span></span>
+      </div>
+      ${salvageControl('inventory-salvage')}
+    </div>
+    <div class="bag-tools">
+      <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
+      <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}">${filtered?`<button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选">${icon('close')}</button>`:''}</label>
+    </div>
+    <div class="bag-actions">
+      <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
+      <span class="bag-actions-spacer"></span>
+      <button class="bag-action" data-action="legends">${icon('book')}<span>传奇图鉴</span></button>
+      <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>自动整理</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+    </div>
+  </header>
+  <div class="poe-grid bag-grid" data-drop="bag">${items.map(i=>gridCell(s,i,esc,preferred)).join('')}${flaskCells}</div>
   </div></div>
   <div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length}</span></strong><div class="stash-tabs">${Array.from({length:pages},(_,n)=>`<button class="filter-btn ${page===n+1?'active':''}" data-action="stash-page" data-id="${n+1}" aria-pressed="${page===n+1}">${n+1}</button>`).join('')}</div></div>
@@ -185,14 +215,14 @@ function affixGuide(item,pool,esc){
 
 function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
-  const {required,ok}=wearRequirements(s,i,slot);
+  const {required,missing}=wearRequirements(s,i,slot);
   const wrongClass=wrongProfession(s,i);
-  const requirements=def.requirements;
   const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
-  const reference=fields(`PoB 参考 · ${requirements.level} 级`,requirements.str&&`力量 ${requirements.str}`,
-    requirements.dex&&`敏捷 ${requirements.dex}`,requirements.int&&`智慧 ${requirements.int}`);
-  const type=p?baseTypeLabel(def):baseTypeLabel(def);
-  const profession=p&&(wrongClass?'职业不符':'职业相符');
+  const type=baseTypeLabel(def);
+  // Same style as gem cards: only unmet requirements show, in red.
+  const unmet=[['需求等级','level'],['力量','strength'],['敏捷','dexterity'],['智慧','intelligence']]
+    .filter(([,key])=>missing[key]>0);
+  const requirementHtml=unmet.length||wrongClass?`<div class="gem-stats gem-stats-unmet plate-requirements">${unmet.map(([label,key])=>`<span><b>${required[key]}</b><small>${label}</small></span>`).join('')}${wrongClass?`<span class="plate-wrong-class"><b>职业不符</b></span>`:''}</div>`:'';
   const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));
@@ -223,16 +253,15 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name)).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
-    <small>${fields(caption,rarity[i.rarity],type)}</small><h3>${esc(i.name)}</h3>
+    <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(i.name)}</h3>
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName,def.english)}</small></div></header>
-  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`需求等级 ${legend.level}`,`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
+  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
   <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
     socketSummary(i)||(socketLimit(i)?`插槽 0/${socketLimit(i)}`:'无插槽'),
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
   ${i.catalyst?`<div>${CATALYSTS[i.catalyst.tag]}催化 ${i.catalyst.quality}% · 数值已加成，范围为原始值</div>`:''}
   ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
-  <div class="${wrongClass||!ok?'red':'gold'}">${fields(`游戏穿戴 · ${required.level} 级起`,profession)}</div>
-  <small>${reference}</small></div>
+  ${requirementHtml}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
@@ -277,6 +306,6 @@ export function comparison(s,i,preferred,esc,table,advanced=false){
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解 · ${salvageValue(i)} 金币</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁装备':'锁定装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
   return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
 }
