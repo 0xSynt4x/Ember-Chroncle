@@ -4,19 +4,18 @@
 //   ensureGridLayout() 首-fit 安置。拖到单件物品上时数据层会交换位置，界面据此提示。
 //
 // 几何与容量口径：
-//   - 行囊 4 页 × 12×12 = 576 格（按占格计，武器 2×3/2×4、戒指 1×1、药剂 1×2），
-//     页签切换；占格超过时临时扩页显示不丢物品。
+//   - 行囊 4 页 × 12 列 × 8 行 = 384 格（按占格计，武器 2×3/2×4、戒指 1×1、
+//     药剂 1×2），页签切换；占格超过时临时扩页显示不丢物品。
 //   - state.inventoryLimit（现 96）仍是数据层件数上限，掉落/取出按件数判定，
 //     界面同时显示格数（容量条）与件数（悬停说明）。
-//   - 仓库每页 12 行，格子与行囊同尺寸（同一 --cell），列数按容器宽度实测：
-//     宽度贴合容器、格子数随宽度增减、横向不溢出；至少 4 页、按需扩页，
-//     件数上限由数据层判定（现 288×4）。窗口变窄后 x 超出当前列数的物品
-//     只在显示层回退到空位，存档坐标不改，变宽后回原位。
+//   - 仓库每页 20 列 × 8 行，格子与行囊同尺寸（同一 --cell）；至少 4 页、
+//     按需扩页，件数上限由数据层判定。窄屏放不下 20 列时横向滚动，
+//     不改存档坐标。
 import {itemSize,canPlace,ensureGridLayout,containerItems,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
 
-export const BAG_COLS=12,BAG_ROWS=12,BAG_PAGES=4;
+export const BAG_COLS=12,BAG_ROWS=8,BAG_PAGES=4;
 export const BAG_CELLS=BAG_COLS*BAG_ROWS*BAG_PAGES;
-export const STASH_ROWS=12,STASH_MIN_PAGES=4,STASH_MAX_COLS=32;
+export const STASH_COLS=20,STASH_ROWS=8,STASH_MIN_PAGES=4,STASH_MAX_COLS=STASH_COLS;
 export const GRID_GAP=2,GRID_PAD=2;
 export {itemSize,ensureGridLayout};
 
@@ -25,7 +24,8 @@ export function columnsForWidth(width,cell){
   if(!(width>0)||!(cell>0))return BAG_COLS;
   return Math.max(4,Math.floor((width-GRID_PAD*2+GRID_GAP)/(cell+GRID_GAP)));
 }
-export const stashDisplayCols=measured=>Math.min(STASH_MAX_COLS,Math.max(4,measured));
+// 仓库固定 20 列，不再随容器宽度增减（窄屏靠横向滚动）。
+export const stashDisplayCols=()=>STASH_COLS;
 export const stashDisplayRows=()=>STASH_ROWS;
 
 const posOf=item=>item.pos||{page:0,x:0,y:0};

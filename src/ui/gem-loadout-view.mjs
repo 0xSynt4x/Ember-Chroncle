@@ -26,6 +26,11 @@ const positions = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2]];
 let selectedSocket = null;
 let focusedGemId = null;
 let pickerDefinitionId = null;
+let pickerPage = 0;
+// 选择等级弹窗固定 2 行 × 3 列 = 6 个格子，超过 6 颗翻页。
+export const GEM_PICKER_COLS = 3;
+export const GEM_PICKER_ROWS = 2;
+export const GEM_PICKER_CELLS = GEM_PICKER_COLS * GEM_PICKER_ROWS;
 
 export function pickGemSocket(slot, index) {
   selectedSocket = selectedSocket?.slot === slot && selectedSocket?.index === index
@@ -34,7 +39,8 @@ export function pickGemSocket(slot, index) {
 }
 export function clearGemSocketSelection() { selectedSocket = null; }
 export function focusGem(instanceId) { focusedGemId = instanceId; }
-export function openGemPicker(definitionId) { pickerDefinitionId = definitionId; }
+export function openGemPicker(definitionId) { pickerDefinitionId = definitionId; pickerPage = 0; }
+export function setGemPickerPage(page) { pickerPage = Math.max(0, page | 0); return pickerPage; }
 export function closeGemPicker() { pickerDefinitionId = null; }
 export function gemPickerOpen() { return pickerDefinitionId; }
 
@@ -231,21 +237,32 @@ function renderPicker(state, groups) {
   const socketHint = selectedSocket
     ? `装入 ${slotNames.get(selectedSocket.slot) ?? selectedSocket.slot} 第 ${selectedSocket.index + 1} 孔`
     : '先在左侧选一个空孔，再回来选等级装入';
-  const rows = copies.map(instance => {
+  const pages = Math.max(1, Math.ceil(copies.length / GEM_PICKER_CELLS));
+  pickerPage = Math.min(pickerPage, pages - 1);
+  const pageCopies = copies.slice(pickerPage * GEM_PICKER_CELLS, (pickerPage + 1) * GEM_PICKER_CELLS);
+  const cells = pageCopies.map(instance => {
     const action = selectedSocket
       ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}" data-id="${escapeHtml(instance.id)}"`
       : `data-action="gem-focus" data-id="${escapeHtml(instance.id)}"`;
-    return `<button type="button" class="gem-picker-row" data-instance-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} title="${escapeHtml(gemTitle(instance, definition))}">
+    return `<button type="button" class="gem-picker-cell" data-instance-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} title="${escapeHtml(gemTitle(instance, definition))} · 需求等级 ${gemRequirementLevel(instance)}">
       ${renderGemDisc(instance, definition, true)}
-      <span class="gem-inventory-name">${escapeHtml(name)}</span>
-      <span class="gem-inventory-meta">Lv.${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''} · 需求等级 ${gemRequirementLevel(instance)}</span>
+      <span class="gem-picker-level">Lv.${instance.level}</span>
+      <span class="gem-inventory-meta">${instance.quality ? `品质 ${instance.quality}% · ` : ''}需求 ${gemRequirementLevel(instance)}</span>
     </button>`;
-  }).join('');
+  });
+  // 不足 6 颗也补空位，弹窗始终是 2×3 六格。
+  while (cells.length < GEM_PICKER_CELLS) cells.push('<span class="gem-picker-cell empty" aria-hidden="true"></span>');
+  const pager = pages > 1 ? `<footer class="gem-picker-pager">
+      <button type="button" data-action="gem-picker-page" data-id="${pickerPage - 1}" ${pickerPage === 0 ? 'disabled' : ''} aria-label="上一页">‹</button>
+      <span>${pickerPage + 1} / ${pages}</span>
+      <button type="button" data-action="gem-picker-page" data-id="${pickerPage + 1}" ${pickerPage >= pages - 1 ? 'disabled' : ''} aria-label="下一页">›</button>
+    </footer>` : '';
   return `<div class="gem-picker-backdrop" data-action="gem-picker-close">
     <section class="gem-picker" role="dialog" aria-modal="true" aria-label="选择${escapeHtml(name)}等级">
       <header><strong>${escapeHtml(name)}</strong><span>${copies.length} 颗 · ${escapeHtml(socketHint)}</span>
       <button type="button" class="gem-picker-close" data-action="gem-picker-close" aria-label="关闭">×</button></header>
-      <div class="gem-picker-list">${rows}</div>
+      <div class="gem-picker-grid">${cells.join('')}</div>
+      ${pager}
     </section>
   </div>`;
 }

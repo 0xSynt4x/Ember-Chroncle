@@ -123,12 +123,33 @@ test('picker lists every copy level and sockets the chosen one', () => {
   const html = gemLoadoutView(state);
   assert.match(html, /gem-picker/);
   assert.match(html, /2 颗 · 装入 主手 第 1 孔/);
-  const picker = html.slice(html.indexOf('gem-picker-list'));
+  const picker = html.slice(html.indexOf('gem-picker-grid'));
   assert.ok(picker.indexOf('Lv.12') < picker.indexOf('Lv.3'));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
-  assert.match(html, /需求等级 \d+/);
+  assert.match(html, /需求 \d+/);
+  // 弹窗固定 2 行 × 3 列 = 6 格：2 颗 + 4 个空位
+  assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
+  assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
   closeGemPicker();
   clearGemSocketSelection();
   assert.doesNotMatch(gemLoadoutView(state), /gem-picker-backdrop/);
+});
+
+import {setGemPickerPage, GEM_PICKER_CELLS} from '../src/ui/gem-loadout-view.mjs';
+test('picker shows 6 cells per page and pages through extra copies', () => {
+  assert.equal(GEM_PICKER_CELLS, 6);
+  const state = newState();
+  for (let level = 1; level <= 8; level++) createGemInstance(state, 'fireball', {level});
+  openGemPicker('fireball');
+  let html = gemLoadoutView(state);
+  assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
+  assert.match(html, /1 \/ 2/);
+  assert.match(html, /data-action="gem-picker-page" data-id="1"/);
+  setGemPickerPage(1);
+  html = gemLoadoutView(state);
+  assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
+  assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
+  assert.match(html, /2 \/ 2/);
+  closeGemPicker();
 });

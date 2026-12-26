@@ -54,3 +54,10 @@ test('行囊卡片去掉：本体页签+设置按钮，功能全在设置弹窗'
   assert.match(app,/case 'bag-settings':showBagSettings\(\)/);
   assert.match(app,/closest\?\.\('\.item-lock,\.item-menu,\.flask-settings-btn'\)/);
 });
+
+test('药剂在行囊格子里不显示字：无名称、无品质文字',()=>{
+  const cell=app.slice(app.indexOf('function flaskBagCell'),app.indexOf('function showFlask'));
+  assert.doesNotMatch(cell,/flask-bag-name/);
+  assert.match(cell,/flaskBottle\(f,1,false,\{quality:false\}\)/);
+  assert.doesNotMatch(css,/\.flask-bag-name/);
+});

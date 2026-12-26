@@ -153,14 +153,19 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-inventory-meta{color:var(--muted);font-size:10px;white-space:nowrap}
 .gem-count-badge{position:absolute;right:4px;top:3px;color:var(--gold);font-size:10px;font-weight:700}
 .gem-picker-backdrop{position:fixed;inset:0;z-index:80;background:#05090fb8;display:grid;place-items:center;padding:16px}
-.gem-picker{width:min(420px,100%);max-height:min(80vh,640px);overflow:auto;border:1px solid var(--gold-soft);background:var(--surface);padding:14px;display:grid;gap:10px}
+.gem-picker{width:min(380px,100%);border:1px solid var(--gold-soft);background:var(--surface);padding:14px;display:grid;gap:10px}
 .gem-picker>header{display:flex;align-items:baseline;gap:8px}
 .gem-picker>header strong{color:var(--gold);font-size:15px}
 .gem-picker>header span{color:var(--muted);font-size:11px;flex:1}
 .gem-picker-close{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
-.gem-picker-list{display:grid;gap:6px}
-.gem-picker-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);background:#0d1620;color:var(--ink);cursor:pointer;text-align:start}
-.gem-picker-row:hover{border-color:var(--gold)}
+.gem-picker-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:6px}
+.gem-picker-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:84px;padding:8px 4px;border:1px solid var(--line);background:#0d1620;color:var(--ink);cursor:pointer;text-align:center}
+button.gem-picker-cell:hover{border-color:var(--gold)}
+.gem-picker-cell.empty{cursor:default;background:transparent;border-style:dashed;opacity:.35}
+.gem-picker-level{font-weight:600;color:var(--gold)}
+.gem-picker-pager{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:12px}
+.gem-picker-pager button{background:none;border:1px solid var(--line);color:var(--ink);width:28px;height:24px;cursor:pointer}
+.gem-picker-pager button:disabled{opacity:.35;cursor:default}
 @media(max-width:760px){.gem-loadout-view{padding:10px}.gem-socket-layout{grid-template-columns:minmax(0,1fr)}.gem-paper-doll{--cell:44px}}
 @layer responsive {
   @media(max-width:900px){.creation-layout{grid-template-columns:minmax(0,1fr) 260px}.creation-grid{grid-template-columns:1fr}}
@@ -460,13 +465,12 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .doll-item.rare,.grid-item.rare{box-shadow:inset 0 0 0 2px #f1cd80}
 .doll-item.magic,.grid-item.magic{box-shadow:inset 0 0 0 2px #9abfff}
 .doll-item.normal,.grid-item.normal{box-shadow:inset 0 0 0 1px #3a4a5a}
-/* 行囊每页 12x12；仓库与行囊同一 --cell、每页 12 行，宽度贴合容器，列数由 JS
-   按容器宽度实测后写 --stash-cols（随宽度增减），横向不溢出。 */
+/* 行囊每页 12 列 × 8 行；仓库每页 20 列 × 8 行，与行囊同一 --cell，窄屏横向滚动。 */
 .poe-grid{position:relative;display:grid;grid-template-columns:repeat(12,var(--cell));grid-auto-rows:var(--cell);gap:2px;padding:2px;border:1px solid var(--line);box-sizing:border-box;
  background-color:#0d1620;background-image:linear-gradient(to right,#22303f 1px,transparent 1px),linear-gradient(to bottom,#22303f 1px,transparent 1px);background-size:calc(var(--cell) + 2px) calc(var(--cell) + 2px);background-position:1px 1px}
-.bag-grid{grid-template-rows:repeat(12,var(--cell));width:100%;max-width:100%;overflow-x:auto}
-.stash-grid{grid-template-columns:repeat(var(--stash-cols,12),var(--cell));width:100%;max-width:100%;overflow:hidden}
-.stash-grid{grid-template-rows:repeat(12,var(--cell))}
+.bag-grid{grid-template-rows:repeat(8,var(--cell));width:100%;max-width:100%;overflow-x:auto}
+.stash-grid{grid-template-columns:repeat(var(--stash-cols,20),var(--cell));width:100%;max-width:100%;overflow-x:auto}
+.stash-grid{grid-template-rows:repeat(8,var(--cell))}
 .page-tabs{display:flex;gap:5px;flex-wrap:wrap}
 .bag-pages{margin-bottom:8px}
 .page-tab{position:relative;min-width:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);font:600 13px var(--mono);cursor:pointer}
@@ -525,14 +529,10 @@ body.item-dragging *{cursor:grabbing!important}
 .flask-tools button:hover{border-color:var(--gold,#c9a86a)}
 .flask-tools .icon{width:14px;height:14px}
 .grid-item.flask-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit}
-.flask-bag-name{font-size:11px;opacity:.85;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .flask-tooltip .flask-tip strong{font-size:15px}
 .flask-tip.normal strong{color:#f0f0f0}
 .flask-tip.magic strong{color:#8fb0ff}
 .flask-tip.rare strong{color:#ffff77}
-.flask-cell.normal .flask-bag-name{color:#f0f0f0}
-.flask-cell.magic .flask-bag-name{color:#8fb0ff}
-.flask-cell.rare .flask-bag-name{color:#ffff77}
 .flask-tip-effect{margin:3px 0;color:var(--gold,#c9a86a)}
 .flask-tip-meta{opacity:.75;font-size:12px}
 .flask-tip-affixes{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--border,#333);list-style:none;color:#8fb0ff}
