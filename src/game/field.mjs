@@ -4,6 +4,7 @@ import {advanceLevel,TACTICS,tacticState} from '../core/engine.mjs';
 import {flaskChargesMax,flaskModeName,flaskName} from '../items/flasks.mjs';
 import {currentArea} from '../core/systems.mjs';
 import {bountyOptions} from './bounty.mjs';
+import {syncStageStatus} from '../ui/stage-status.mjs';
 
 const $=id=>document.getElementById(id);
 const text=(el,value)=>{if(el&&el.textContent!==String(value))el.textContent=String(value);};
@@ -21,13 +22,14 @@ function bountyLabel(s){
   const rows=bountyOptions(s),free=rows.filter(o=>o.unlocked&&!o.firstClaimed).length;
   return free?`${free} 待领`:rows.some(o=>o.canRepeat)?'可兑换':'';
 }
-export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=()=>'',resourceHud=()=>''}){
+export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=()=>'',resourceHud=()=>'',stageStatus=()=>''}){
   const z=currentArea(s),run=s.expedition.run,map=s.activeMap,auto=s.autoAdvance;
   const label=map?map.item.name:run?z.name.split(' · ').at(-1):z.name;
   const location=map?`异界 T${map.item.tier}`:run?`远征第 ${run.depth} 站`:s.riftTier?`裂隙 ${s.riftTier} 层`:`第 ${s.zoneId+1} 区`;
   return `<article class="panel journey-card" id="battle-field">
     ${landscape(s)}
     ${resourceHud()}
+    ${stageStatus()}
     <div class="journey-top"><div class="zone-copy"><h2>${esc(label)}</h2><span class="area-name">${location} · Lv.${z.level}</span></div>
       <span id="combat-status" class="badge"></span></div>
     <div class="enemy-row"><span id="enemy-icon">${icon('skull')}</span><div class="encounter-name"><h3 id="enemy-name"></h3><p id="enemy-subtitle"></p></div>
@@ -63,6 +65,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const run=s.expedition.run,e=s.enemy,z=currentArea(s),t=tacticState(s),area=$('battle-field');if(!area)return;
   updateStage(s,t,stats);
   syncResourceHud(s,stats);
+  syncStageStatus(s,stats,{icon});
   const progress=run?.kills??s.activeMap?.kills??s.zoneKills[s.zoneId]%10,goal=s.activeMap?20:10;
   const recovering=s.recovery>0,paused=!s.running;
   area.dataset.state=run?.camp?'camp':recovering?'recover':paused?'idle':e?.isBoss?'boss':'battle';

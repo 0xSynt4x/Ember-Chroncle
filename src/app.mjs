@@ -40,7 +40,8 @@ import {expeditionView} from './ui/expedition-view.mjs';
 import {field,syncField,routeTools,updateClaims} from './game/field.mjs';
 import {effectiveSupports} from './items/sockets.mjs';
 import {mapRiskText} from './game/map-risk.mjs';
-import {enemyCritMultiplier,playerAilmentText} from './combat/player-ailments.mjs';
+import {enemyCritMultiplier} from './combat/player-ailments.mjs';
+import {stageStatusDock} from './ui/stage-status.mjs';
 
 import {gemProgress,gemXpForLevel,effectiveGemLevel,currentArea,mapBonuses,experienceRewards,experienceSafeRange} from './core/systems.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponNames} from './core/class-rules.mjs';
@@ -92,12 +93,6 @@ function hint(text,label='查看说明'){
 function dismissTooltip(wrap,suppress=false){wrap.classList.remove('is-open');if(suppress&&wrap.matches(':hover,:focus-within'))wrap.classList.add('is-dismissed');wrap.querySelector('.tooltip-trigger')?.setAttribute('aria-expanded','false');const currency=wrap.querySelector('[data-currency-tooltip]');if(currency)equipmentHints.toggleExtra(currency,false);}
 function ruleChip(text,label='规则'){return `<div class="rule-chip"><span class="rule-chip-label">${icon('info')}${label}</span>${hint(text,`${label}说明`)}</div>`;}
 function enemyStatuses(){const e=state.enemy;if(!e)return '<span class="muted">当前没有敌人状态</span>';const tags=(e.ailments||[]).map(a=>{const type=({physical:'物理',fire:'火焰',cold:'冰冷',lightning:'闪电',chaos:'混沌'})[a.damageType];const label=a.kind==='native-dot'?`${type||'原生'}持续伤害`:({poison:'中毒',bleed:'流血',ignite:'点燃',burn:'燃烧地面',decay:'衰败',caustic:'腐蚀'})[a.kind]||a.kind;return `${label} ${Math.ceil(a.remaining)}秒`;});if(e.chillTime>0)tags.push(`冰缓 ${Math.ceil(e.chillTime)}秒`);if(e.shockTime>0)tags.push(`感电 ${Math.ceil(e.shockTime)}秒`);if(e.stun>0)tags.push(`眩晕 ${Math.ceil(e.stun)}秒`);if(e.reaveStacks)tags.push(`破空 ×${e.reaveStacks}`);return tags.length?tags.map(t=>`<span class="status-tag">${esc(t)}</span>`).join(''):'';}
-function combatRiskReadout(stats=getStats(state)){
-  const map=state.activeMap?.item;
-  const risks=map?.mods.map(mod=>{const def=MAP_MODS.find(entry=>entry.id===mod.id);return def?mapRiskText(map,def,mod.value):'';}).filter(Boolean)||[];
-  const ailments=playerAilmentText(state.playerAilments||{});
-  return `地图风险：${risks.join(' · ')||'无'}<br>敌人暴击：${pct(stats.enemyCritChance||0)} · 额外暴击倍率 +${pct(enemyCritMultiplier(stats)-1)}<br>角色异常：${ailments||'无'}`;
-}
 function combatRiskData(stats=getStats(state)){
   const map=state.activeMap?.item;
   const ailments=Object.fromEntries(Object.entries(state.playerAilments||{}).filter(([key,remaining])=>key!=='rate'&&typeof remaining==='number'&&remaining>0));
@@ -344,6 +339,7 @@ function render(){
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
   const keepLife=$('#life-report')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
+  const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
   const life=formal||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
   $('#main-content').innerHTML=banner+gear+life+(formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]());if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
@@ -355,9 +351,14 @@ function render(){
     if(keepStrategy)$('#strategy-panel').open=true;
     if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
-  if(view==='explore'||view==='maps'){
+  if(view==='maps'){
     $('#main-content').insertAdjacentHTML('beforeend',forecastView(state,esc));
-    if(view==='maps')$('#main-content').insertAdjacentHTML('beforeend',mapHuntView(state));
+    $('#main-content').insertAdjacentHTML('beforeend',mapHuntView(state));
+  }
+  if(keepForecast){
+    $('#forecast-dock').hidden=false;
+    $('#forecast-panel').open=true;
+    $('[data-action="toggle-forecast"]')?.setAttribute('aria-expanded','true');
   }
   if(formal&&$('#save-status'))$('#save-status').textContent='沙盒 · 不保存';
   if(keepAuras)$('#aura-panel').open=true;
@@ -466,7 +467,7 @@ function resourceHud(){
     resourceOrb('life','生命',state.playerHp,stats.maxHp,stats.fullLife,Math.max(0,stats.fullLife-stats.maxHp),shieldTarget==='life')+
     resourceOrb('mana','魔力',state.mana,stats.manaCap,stats.maxMana,Math.max(0,stats.maxMana-stats.manaCap),shieldTarget==='mana')+'</div>';
 }
-function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip,resourceHud})+`<div class="notice" id="combat-risk-readout">${combatRiskReadout()}</div><details class="guide"><summary>实战减免 · 直击、持续与承伤</summary><p id="fight-reductions">${mitigationText(state)}</p></details>`;}
+function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip,resourceHud,stageStatus:()=>stageStatusDock(state,getStats(state),{icon})})+`<div id="forecast-dock" hidden>${forecastView(state,esc)}</div>`;}
 function showPanel({title,subtitle,body,actions}){openModal(title,subtitle,body,actions);}
 function showLegends(index=-1,focus){
   const slot=$('#legend-part')?.value||$('#bounty-slot')?.value||'weapon';
@@ -892,8 +893,6 @@ function updateLive(){
     recallButton.textContent=recallRemaining>0?'召回 · '+recallRemaining.toFixed(2)+' 秒':'召回';
   }
   const runeStatus=$('#rune-status');if(runeStatus)runeStatus.textContent=runeText(state,stats);
-  const reductions=$('#fight-reductions');if(reductions)reductions.textContent=mitigationText(state);
-  const riskReadout=$('#combat-risk-readout');if(riskReadout)riskReadout.innerHTML=combatRiskReadout(stats);
   const defense=$('#defense-panel');
   if(defense?.open){
     const rows=$('#defense-rows'),markup=defenseRows(state,stats);
@@ -1283,6 +1282,14 @@ document.addEventListener('click',event=>{
     case 'item':showItem(id);break;
     case 'toggle':act('toggle');lastTick=performance.now();break;
     case 'battle-detail':openModal('实战记录',experienceDescription(),combatTelemetry());break;
+    case 'toggle-forecast':{
+      const dock=$('#forecast-dock');if(!dock)break;
+      dock.hidden=!dock.hidden;
+      const panel=$('#forecast-panel');if(panel)panel.open=!dock.hidden;
+      target.setAttribute('aria-expanded',String(!dock.hidden));
+      if(!dock.hidden)dock.scrollIntoView({block:'nearest',behavior:'smooth'});
+      break;
+    }
     case 'bounties':showPanel(bountyView(state));break;
     case 'legends':showLegends();break;
     case 'hunt':if(act('hunt',{id},{close:true}).ok){showLegends();$('#hunt-book').open=true;$(`#hunt-book [data-action=hunt][data-id="${id}"]`)?.focus();}break;
