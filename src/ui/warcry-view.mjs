@@ -68,7 +68,7 @@ export function warcryView(s, r) {
   const buttons = choices.map(({id,name,unlockLevel}) => {
     const locked = s.level < unlockLevel;
     const selected = id === s.warcries.id;
-    return `<button type="button" class="btn small${selected ? ' primary' : ''}" data-action="warcry" data-id="${id}" aria-pressed="${selected}"${locked ? ' disabled' : ''}>${name}${locked ? ` · ${unlockLevel} 级解锁` : ''}</button>`;
+    return `<button type="button" class="btn small${selected ? ' primary' : ''}" data-action="warcry" data-id="${id}" aria-pressed="${selected}"${locked ? ' disabled' : ''}>${name}</button>`;
   }).join('');
   return `<details id="warcry-panel" class="guide" style="min-width:0;overflow-wrap:anywhere">
     <summary data-warcry="title" style="cursor:pointer;color:var(--gold)">${content.title}</summary>

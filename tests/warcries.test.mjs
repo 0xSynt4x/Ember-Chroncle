@@ -337,7 +337,8 @@ test('技能页显示解锁等级、费用、计时、竭尽和当前构筑限�
   const s = session();
   const first = warcryView(s, {});
   assert.match(first, /data-action="warcry" data-id="intimidating" aria-pressed="true"/);
-  assert.match(first, /disabled>先祖战吼 · 16 级解锁/);
+  assert.match(first, /disabled>先祖战吼<\/button>/);
+  assert.doesNotMatch(first, /级解锁/);
   assert.match(first, /13 魔力 · 施放 0.8 秒 · 冷却 8 秒 · 持续 2.5 秒/);
   advance(s);
   assert.match(warcryView(s, {}), /施放中 0.55 秒/);

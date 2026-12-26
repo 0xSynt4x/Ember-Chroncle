@@ -146,7 +146,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-inventory-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,118px),1fr));gap:6px}
 .gem-inventory-instance{display:flex;align-items:center;gap:7px;padding:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-align:start;min-width:0}
 .gem-inventory-instance:hover{border-color:var(--gold-soft)}
-.gem-inventory-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;flex:1}
+.gem-inventory-name{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:11px;flex:1;min-width:0}
 .gem-inventory-meta{color:var(--muted);font-size:10px;white-space:nowrap}
 @media(max-width:600px){.gem-loadout-view{padding:10px}.gem-equipment-slots{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))}}
 @layer responsive {
@@ -358,8 +358,8 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
   .gem-tile.locked{opacity:.5}
   .gem-tile-icon{grid-area:icon;display:grid;place-items:center;inline-size:30px;block-size:30px;border:1px solid color-mix(in srgb,var(--skill-color) 55%,transparent);color:var(--skill-color);background:color-mix(in srgb,var(--skill-color) 12%,transparent)}
   .gem-tile-icon .icon{inline-size:18px;block-size:18px}
-  .gem-tile-name{grid-area:name;font-size:12px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .gem-tile-meta{grid-area:meta;font:10px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:visible;text-overflow:clip}
+  .gem-tile-name{grid-area:name;font-size:12px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;min-width:0}
+  .gem-tile-meta{grid-area:meta;font:10px/1.3 var(--mono);color:var(--muted);white-space:normal;overflow-wrap:anywhere;min-width:0}
   .gem-tile.support .gem-tile-meta{color:var(--skill-color)}
   .gem-tile progress{grid-area:bar;block-size:3px}
   .gem-tooltip{color:#dfe4ee;max-inline-size:min(340px,calc(100vw - 16px))}
@@ -386,13 +386,13 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
   @media(max-width:600px){.support-panel .support-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.gem-tiles.card-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.skill-loadout{grid-template-columns:1fr}.loadout-supports{max-inline-size:280px}.offline-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.talent-route-tools>label{align-items:flex-start;flex-direction:column}.talent-route-tools input{inline-size:100%;flex:auto}}
   @media(max-width:360px){.support-panel .support-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
-.gem-card{display:grid;gap:8px;min-width:min(320px,80vw)}
-.gem-card .hover-name{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600}
+.gem-card{display:grid;gap:8px;box-sizing:border-box;width:min(320px,calc(100vw - 48px));min-width:0}
+.gem-card .hover-name{display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:15px;font-weight:600;max-inline-size:none;overflow-wrap:anywhere}
 .gem-card-level{margin-inline-start:auto;color:var(--gold);font-size:12px;border:1px solid var(--gold-soft);border-radius:8px;padding:0 7px;line-height:18px}
 .gem-chips{display:flex;flex-wrap:wrap;gap:4px}
 .gem-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:1px 7px}
 .gem-chip-weapon{color:var(--gold-soft);border-color:var(--gold-soft)}
-.gem-effect{margin:0;font-size:12px;line-height:1.7;color:var(--ink)}
+.gem-effect{margin:0;font-size:12px;line-height:1.7;color:var(--ink);overflow-wrap:anywhere}
 .gem-stats-unmet b{color:#e05252}.gem-stats{display:flex;gap:14px;border-block:1px solid var(--line);padding-block:7px}
 .gem-stat{display:grid;justify-items:center;gap:1px}
 .gem-stat b{font-size:13px;color:var(--ink)}

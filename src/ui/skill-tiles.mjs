@@ -117,7 +117,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const reason=kind==='skill'?skillReason(s,gem,playerStats):supportReasonFor(s,gem,undefined,playerStats);
   const pauseReason=main&&selected&&!reason?skillWeaponReason(gem,trial.equipment):'';
   const inactive=!main&&layout.inactive.includes(gem.id);
-  const status=reason&&reason!==`角色 Lv.${gem.unlockLevel} 解锁`&&!/^(角色 Lv\.|力量 |敏捷 |智慧 )/.test(reason)?reason
+  const status=reason&&!/^(角色 )?Lv\.\d+ 解锁$/.test(reason)&&!/^(角色 Lv\.|力量 |敏捷 |智慧 )/.test(reason)?reason
     :pauseReason?`已暂停：${pauseReason}`
     :inactive?`${selected?'已暂停':'连接后将暂停'} · ${socketHint(trial,layout)}`
     :selected?(main?'已装配':'已连接'):'';
@@ -158,8 +158,9 @@ function gemTile(s,gem,kind,icon,level,paused=false,stats){
   const locked=!!reason&&!(kind==='support'&&selected);
   const preview=kind==='skill'||locked||globalThis.matchMedia?.('(pointer:coarse)').matches;
   const label=esc(gem.name)+(paused?' · 暂停':'');
+  const ariaReason=reason&&!/^(角色 )?Lv\.\d+ 解锁$/.test(reason)?reason:'';
   const status=kind==='skill'?(selected?'已装配':'未装配'):(selected?'已连接':'辅助宝石');
-  return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${reason?`，${reason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
+  return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${ariaReason?`，${ariaReason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
     <span class="gem-tile-icon">${icon(gem.icon)}</span><span class="gem-tile-name">${label}</span>
     <span class="gem-tile-meta">${status} · Lv.<span data-gem-level="${gem.id}">${level}</span></span>
     <progress data-gem-bar="${gem.id}" value="${p.level===gemTrainingCap(gem.id)?1:p.xp}" max="${gemXpForLevel(p.level)||1}"></progress>
