@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
 import {shopView} from './ui/shop-view.mjs';
 import {BAG_CELLS,GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
 import {sellPreview} from './items/shop.mjs';
@@ -491,9 +491,9 @@ function syncInventory(){
     ensureGridLayout(state);pos=bagLayout(state);
     items=allItems.filter(i=>pos.get(i.id)?.page===bagPage-1);
     flasks=allFlasks.filter(f=>pos.get(f.id)?.page===bagPage-1);
-    $('#bag-count').textContent=`${bagOccupiedCells(state)} / ${BAG_CELLS} 格`;
-    $('#bag-results').textContent=`${allItems.length+allFlasks.length} 件`;
-    $('[data-action="salvage-bulk"]').disabled=!allItems.length;
+    const bagCountEl=$('#bag-count');if(bagCountEl)bagCountEl.textContent=`${bagOccupiedCells(state)} / ${BAG_CELLS} 格`;
+    const bagResultsEl=$('#bag-results');if(bagResultsEl)bagResultsEl.textContent=`${allItems.length+allFlasks.length} 件`;
+    const bulkBtn=$('[data-action="salvage-bulk"]');if(bulkBtn)bulkBtn.disabled=!(allItems.length+allFlasks.length);
     for(const badge of document.querySelectorAll('.bag-pages [data-page-count]')){
       const n=Number(badge.dataset.pageCount)-1;
       const count=allItems.filter(i=>pos.get(i.id)?.page===n).length+allFlasks.filter(f=>pos.get(f.id)?.page===n).length;
@@ -540,11 +540,11 @@ function dropReadout(){
   return `普通怪 ${(100*rate).toFixed(2)}% · 首领 ${equipmentDropChance(true)*100}%${first?` · 首件最迟还需 ${20-state.kills} 杀`:''}`;
 }
 
-function flaskBottle(flask,fill=1,active=false){
+function flaskBottle(flask,fill=1,active=false,{quality=true}={}){
   const base=isTincture(flask)?tinctureBase(flask.baseId):flaskBase(flask.baseId);
   return `<span class="flask-bottle ${flask.rarity}${active?' active':''}" style="--flask-color:${base.color};--fill:${Math.max(0,Math.min(1,fill))*100}%">
     <span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
-    ${flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
+    ${quality&&flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
 }
 function flaskTip(flask,slot){
   if(isTincture(flask)){
@@ -569,19 +569,21 @@ function flaskTip(flask,slot){
     ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
 }
-// 已装备药剂行：放在纸娃娃（腰带）下面一行。
+// 已装备药剂行：纸娃娃下面一行，每瓶只占 1×2 格——瓶身液体高度即充能，
+// 不显示充能数/阈值数值；左下小图标是喝药逻辑，右上小齿轮开设置弹窗
+// （同装备锁定小按钮）。数值在悬停说明与设置弹窗里看。
 function flaskRow(){
   const slots=state.flasks||[];
   const slotHtml=slots.map((slot,i)=>{
     if(!slot.flask)return `<div class="flask-slot empty" data-drop="flask" data-slot="${i}"><span class="flask-bottle empty"><span class="flask-neck"></span><span class="flask-body"></span></span></div>`;
     const tincture=isTincture(slot.flask);const max=tincture?1:flaskChargesMax(slot.flask),active=tincture?Boolean(slot.tinctureActive):slot.activeUntil>state.elapsed;
+    const modeTitle=tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}关闭`:flaskModeName(slot.mode,slot.threshold??40);
     return `<div class="flask-slot ${slot.flask.rarity}${active?' active':''}" data-drop="flask" data-slot="${i}">
-      <button type="button" class="flask-main" data-drag-flask="${esc(slot.flask.id)}" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}">
-        ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active)}
-        ${tincture?`<span class="flask-charges">${active?Math.floor(slot.manaBurn||0):'酊'}</span>`:`<span class="flask-charges">${Math.floor(slot.charges)}<small>/${max}</small></span>`}
+      <button type="button" class="flask-main" data-drag-flask="${esc(slot.flask.id)}" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}，${tincture?'酊剂':`充能 ${Math.floor(slot.charges)} / ${max}`}，${esc(modeTitle)}">
+        ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active,{quality:false})}
       </button>
-      <span class="flask-mode-badge" title="${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}关闭`:flaskModeName(slot.mode,slot.threshold??40))}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}${!tincture&&(slot.mode==='life'||slot.mode==='mana')?`<b>${slot.threshold??40}%</b>`:''}</span>
-      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" title="药剂设置" aria-label="药剂设置">${icon('settings')}<span>设置</span></button>
+      <span class="flask-mode-badge" title="${esc(modeTitle)}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}</span>
+      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" title="药剂设置" aria-label="药剂设置">${icon('settings')}</button>
       </div>`;
   }).join('');
   return `<section class="flask-panel" aria-label="已装备药剂"><div class="flask-slots">${slotHtml}</div></section>`;
@@ -618,31 +620,35 @@ function showFlask(id){
     `${slot?'':`<button class="btn" data-action="protect" data-id="${esc(flask.id)}" aria-pressed="${!!flask.protected}">${flask.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${esc(flask.id)}" ${flask.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([flask]).gains)||'无收益')}</button><button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
-// 药剂设置：瓶身液体高度即阈值，模式做成符文牌，滑杆是液面。
+// 药剂设置弹窗（紧凑）：一排逻辑牌（图标+短名）+ 液面滑杆定阈值，
+// 不再放大瓶身与说明文字；酊剂是燃烧层数牌。
 function showFlaskSettings(i){
   const slot=state.flasks?.[i];if(!slot?.flask)return;
   const flask=slot.flask,tincture=isTincture(flask);
-  const base=tincture?tinctureBase(flask.baseId):flaskBase(flask.baseId);
   const threshold=slot.threshold??40;
   const gaugeMode=slot.mode==='life'?'life':slot.mode==='mana'?'mana':'';
   const modes=tincture?[[6,'6 层'],[12,'12 层'],[20,'20 层'],[999,'耗尽']].map(([v,n])=>
-      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}">${icon('flame')}<span>${n}</span><small>燃烧关闭</small></button>`).join('')
-    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}">${icon(m.icon)}<span>${m.name}</span>${m.id==='life'||m.id==='mana'?`<small>${threshold}%</small>`:''}</button>`).join('');
+      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}" title="魔力燃烧 ${n}自动关闭">${icon('flame')}<span>${n}</span></button>`).join('')
+    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}" title="${esc(flaskModeName(m.id,threshold))}">${icon(m.icon)}<span>${m.name}</span></button>`).join('');
   const gauge=tincture?'':`<div class="flask-gauge ${gaugeMode||'idle'}">
     <div class="flask-gauge-orb"><span class="flask-gauge-liquid" style="height:${threshold}%"></span><b>${threshold}%</b></div>
     <input type="range" class="flask-gauge-slider" min="5" max="95" step="5" value="${threshold}" data-flask-threshold="${i}" aria-label="喝药阈值百分比" ${gaugeMode?'':'disabled'}>
   </div>`;
   openModal('药剂设置',esc(flask.name),`<div class="flask-settings">
-    <div class="flask-settings-bottle">${flaskBottle(flask,tincture?.8:slot.charges/flaskChargesMax(flask),tincture?slot.tinctureActive:slot.activeUntil>state.elapsed)}
-      <div class="flask-settings-meta">${tincture?'酊剂':`充能 ${Math.floor(slot.charges)} / ${flaskChargesMax(flask)} · 每次 ${flaskChargesUse(flask)}`}</div>
-      <div class="flask-settings-now">${esc(tincture?`魔力燃烧 ${(slot.tinctureThreshold??12)>=999?'耗尽':(slot.tinctureThreshold??12)+' 层'}自动关闭`:flaskModeName(slot.mode,threshold))}</div>
-    </div>
-    <div class="flask-settings-body"><div class="flask-mode-tiles">${modes}</div>${gauge}</div>
+    <div class="flask-mode-tiles">${modes}</div>${gauge}
   </div>`,
-  `<button class="btn" data-action="flask-unequip" data-id="${i}">卸下药剂</button><button class="btn primary" data-action="close-modal">完成</button>`);
+  `<button class="btn" data-action="flask-unequip" data-id="${i}">卸下</button><button class="btn primary" data-action="close-modal">完成</button>`);
+}
+// 行囊设置弹窗（紧凑）：筛选/搜索/自动出售/整理/批量出售全在这里。
+// 弹窗开着时筛选类动作刷新弹窗内容；换成别的弹窗（图鉴/批量确认）即失效。
+let bagSettingsOpen=false;
+function showBagSettings(){
+  const flasks=filteredBagFlasks();
+  openModal('行囊设置','',bagSettingsPanel(state,bagFilters(),filteredInventoryItems(),{esc,icon,salvageControl,flaskCount:flasks.length}));
+  bagSettingsOpen=true;
 }
 
-function renderInventory(){bagPage=Math.min(bagPage,bagPageCount(state));stashPage=Math.min(stashPage,stashPageCount(state));const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length});}
+function renderInventory(){bagPage=Math.min(bagPage,bagPageCount(state));stashPage=Math.min(stashPage,stashPageCount(state));const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length});}
 function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 // 点击拿起/放下与指针拖拽共用一套落点逻辑：行囊/仓库任意格位、跨页、
 // 跨容器、装备位/药剂位/商店柜台、地图仪。点击装备/药剂/地图=拿起跟随
@@ -672,7 +678,7 @@ function dragSource(el){
 }
 document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
-  if(heldState||e.target.closest?.('.item-lock,.item-menu'))return;
+  if(heldState||e.target.closest?.('.item-lock,.item-menu,.flask-settings-btn'))return;
   const source=dragSource(e.target);if(!source)return;
   dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null};
 });
@@ -1037,7 +1043,7 @@ function renderCraft(){
   const all=[...state.inventory,...Object.values(state.equipment).filter(Boolean)],item=all.find(i=>i.id===craftId);
   bagPage=Math.min(bagPage,bagPageCount(state));
   const flasks=filteredBagFlasks();
-  const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
+  const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
   const right=`<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'点击左侧纸娃娃或行囊中的装备进行铸造。稀有装备最多 3 前缀、3 后缀。'}</p></div></div>${item?equipmentAffixes(item):''}${currencyLedger()}${item?`${benchView(state,item,esc)}${unveilView(state,item,esc)}${catalystView(state,item,esc)}${corruptionView(state,item,esc)}`:''}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
@@ -1168,9 +1174,9 @@ function save(show=false,candidate=state){
     return false;
   }
 }
-function openModal(title,subtitle,body,actions=''){hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
-function closeModal(){pendingImport=null;pendingBulkSalvage=null;$('#modal').close();}
-$('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;});
+function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
+function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;$('#modal').close();}
+$('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
 function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
 function equipmentAffixes(item,trigger,advanced){return itemDetail(state,item,bagTarget(item),esc,{advanced}).html;}
 function hideEquipmentTooltip(){equipmentHints.hide();}
@@ -1520,14 +1526,13 @@ document.addEventListener('click',event=>{
     case 'flask-craft':act('flask-craft',{id,currency:target.dataset.currency});showFlask(id);break;
     case 'stash-page':stashPage=Number(id)||1;render();break;
     case 'bag-page':bagPage=Number(id)||1;render();break;
-    case 'filter':inventoryFilter=target.dataset.value;
-      for(const option of document.querySelectorAll('.bag-tools [data-action="filter"]')){
-        option.classList.toggle('active',option===target);option.setAttribute('aria-pressed',String(option===target));
-      }
-      syncInventory();break;
+    case 'bag-settings':showBagSettings();break;
+    case 'filter':inventoryFilter=target.dataset.value;syncInventory();
+      if(bagSettingsOpen){showBagSettings();$(`.bag-settings-panel [data-action="filter"][data-value="${inventoryFilter}"]`)?.focus({preventScroll:true});}
+      break;
     case 'bag-slot':slotFilter=slotFilter===id?'all':id;render();$(`[data-action="bag-slot"][data-id="${id}"]`)?.focus({preventScroll:true});break;
-    case 'bag-reset':inventoryFilter=slotFilter='all';bagQuery='';render();break;
-    case 'bag-organize':organizeBag(state);bagPage=1;save();render();toast('行囊已整理。');break;
+    case 'bag-reset':inventoryFilter=slotFilter='all';bagQuery='';render();if(bagSettingsOpen)showBagSettings();break;
+    case 'bag-organize':organizeBag(state);bagPage=1;save();render();if(bagSettingsOpen)showBagSettings();toast('行囊已整理。');break;
     case 'hunt-zone':{
       const zoneId=Number(id);
       if(state.activeMap||state.expedition.run||!ZONES[zoneId]||zoneId>state.highestZone||!state.equipment.weapon){toast('请先结束特殊旅程、解锁区域并装备主手。',true);break;}
@@ -1608,13 +1613,13 @@ bindSkillCodexFilters(document);
 document.addEventListener('input',event=>{if(event.target.id==='currency-search'){const q=event.target.value.trim();document.querySelectorAll('[data-currency-name]').forEach(el=>el.hidden=!el.dataset.currencyName.includes(q));document.querySelectorAll('.currency-group').forEach(el=>{if(q)el.open=true;});}if(event.target.id==='character-name'||event.target.id==='rename-character-name'){if(event.target.id==='character-name')pendingCharacterName=event.target.value;const value=event.target.value,err=event.target.closest('.character-name-field')?.querySelector('.name-error');if(!err)return;try{if(!value.trim()){err.textContent=event.target.id==='character-name'?'':'角色名称不能为空。';return;}const name=validateCharacterName(value);err.textContent=characterStore.characters.some(c=>c.id!==(event.target.id==='rename-character-name'?activeCharacterId:null)&&c.name===name)?'角色名称已存在。':'';}catch(error){err.textContent=error.message;}}});
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);
-  if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();}
+  if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();const clear=event.target.closest('.bag-search')?.querySelector('.bag-search-clear');if(clear)clear.hidden=!(bagQuery.trim()||inventoryFilter!=='all'||slotFilter!=='all');}
   if(event.target.id==='shop-search'){
     shopFilters.query=event.target.value;renderShop();
     const input=$('#shop-search');input?.focus({preventScroll:true});
     input?.setSelectionRange(input.value.length,input.value.length);
   }
-  if(event.target.dataset?.flaskThreshold!==undefined){const i=Number(event.target.dataset.flaskThreshold);perform(state,'flask-config',{slot:i,threshold:Number(event.target.value)});save();const v=event.target.value;const orb=event.target.closest('.flask-gauge');if(orb){orb.querySelector('.flask-gauge-liquid').style.height=v+'%';orb.querySelector('.flask-gauge-orb b').textContent=v+'%';}const now=document.querySelector('.flask-settings-now');const slot=state.flasks[i];if(now&&slot)now.textContent=flaskModeName(slot.mode,slot.threshold??40);document.querySelectorAll('.flask-mode-tile small').forEach(el=>{if(el.textContent.endsWith('%'))el.textContent=v+'%';});}
+  if(event.target.dataset?.flaskThreshold!==undefined){const i=Number(event.target.dataset.flaskThreshold);perform(state,'flask-config',{slot:i,threshold:Number(event.target.value)});save();const v=event.target.value;const orb=event.target.closest('.flask-gauge');if(orb){orb.querySelector('.flask-gauge-liquid').style.height=v+'%';orb.querySelector('.flask-gauge-orb b').textContent=v+'%';}}
 });
 document.addEventListener('change',async event=>{
   const el=event.target;

@@ -142,7 +142,32 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false}){
+// 行囊设置弹窗内容：筛选/搜索/自动出售/整理/批量出售全收进弹窗，
+// 行囊本体只留页签+设置按钮。紧凑排版，图标与颜色代替说明文字。
+export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,flaskCount=0}){
+  const bagAll=[...s.inventory,...(s.flaskBag||[])];
+  const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
+  const usedCells=bagOccupiedCells(s);
+  const fillPct=Math.min(100,Math.round(usedCells/BAG_CELLS*100));
+  const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
+  return `<div class="bag-settings-panel">
+    <div class="bag-settings-capacity" title="行囊 ${BAG_PAGES} 页 × ${BAG_COLS}×${BAG_ROWS} = ${BAG_CELLS} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
+      <span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span>
+      <span id="bag-count">${usedCells} / ${BAG_CELLS} 格</span>
+      <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
+    </div>
+    <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
+    <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}"><button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选" ${filtered?'':'hidden'}>${icon('close')}</button></label>
+    <div class="bag-settings-row">
+      ${salvageControl('inventory-salvage')}
+      <span class="bag-actions-spacer"></span>
+      <button class="bag-action" data-action="legends" title="传奇图鉴">${icon('book')}<span>图鉴</span></button>
+      <button class="bag-action" data-action="bag-organize" title="自动整理">${icon('refresh')}<span>整理</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" title="批量出售" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+    </div>
+  </div>`;
+}
+export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -160,36 +185,16 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
   const flaskHtml=flasks&&flaskCell?pageFlasks.map(fl=>flaskCell(fl,bagPos.get(fl.id))).join(''):flaskCells;
   // 页签角标是当前筛选下每页的件数，搜到别页的物品时一眼能看到在哪页。
   const bagCount=n=>items.filter(i=>bagPos.get(i.id)?.page===n).length+(flasks||[]).filter(fl=>bagPos.get(fl.id)?.page===n).length;
-  const bagAll=[...s.inventory,...(s.flaskBag||[])];
-  const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
-  const usedCells=bagOccupiedCells(s);
-  const fillPct=Math.min(100,Math.round(usedCells/BAG_CELLS*100));
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   const pageTabs=(action,pages,current,count)=>Array.from({length:pages},(_,n)=>
     `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)||''}</b></button>`).join('');
   return `<section class="wardrobe poe-inventory">
   <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
   <div class="poe-bag">
-  <header class="bag-head">
-    <div class="bag-head-top">
-      <div class="bag-title">${icon('bag')}<strong>行囊</strong>
-        <span class="bag-capacity" title="行囊 ${BAG_PAGES} 页 × ${BAG_COLS}×${BAG_ROWS} = ${BAG_CELLS} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}"><span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span><span id="bag-count">${usedCells} / ${BAG_CELLS} 格</span></span>
-      </div>
-      ${salvageControl('inventory-salvage')}
-    </div>
-    <div class="bag-tools">
-      <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
-      <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}">${filtered?`<button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选">${icon('close')}</button>`:''}</label>
-    </div>
-    <div class="bag-actions">
-      <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
-      <span class="bag-actions-spacer"></span>
-      <button class="bag-action" data-action="legends">${icon('book')}<span>传奇图鉴</span></button>
-      <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>自动整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
-    </div>
-  </header>
-  <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
+  <div class="bag-bar-compact">
+    <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
+    <button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" title="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>
+  </div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
   ${hideStash?'':`<div class="poe-stash">

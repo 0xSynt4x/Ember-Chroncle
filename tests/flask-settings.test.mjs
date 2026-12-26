@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,perform,advanceGame,getStats} from '../src/core/engine.mjs';
 import {flaskShouldDrink,defaultFlaskConfig,flaskChargesMax} from '../src/items/flasks.mjs';
-import {wardrobe} from '../src/items/wardrobe.mjs';
+import {wardrobe,bagSettingsPanel} from '../src/items/wardrobe.mjs';
 
 const flask=(id,baseId)=>({id,baseId,name:baseId,level:1,rarity:'normal',quality:0,affixes:[]});
 const slot=(baseId,mode,threshold=40,charges=30)=>({flask:flask('f',baseId),charges,activeUntil:0,mode,threshold});
@@ -58,15 +58,18 @@ test('实战：生命瓶按阈值喝并回血，魔力瓶按阈值喝并回蓝�
   assert.equal(s2.flasks[0].charges,c0);assert.equal(s2.flasks[1].charges,c1);
 });
 
-test('行囊头部：容量槽、稀有度签带计数、搜索槽、动作牌齐全',()=>{
+test('行囊本体只留页签+设置按钮，筛选等全进设置弹窗面板',()=>{
   const s=createGame('ranger',24);
-  const html=wardrobe(s,{rarity:'magic',slot:'all',query:'x',stashPage:1},[],{
-    esc:String,icon:()=>'',slotIcon:()=>'',salvageControl:id=>`<select id="${id}"></select>`,
-    flaskRow:'',flaskCells:'',flaskCount:0,
-  });
-  for(const needle of ['bag-head','bag-capacity-bar','id="bag-count"','rarity-tab tab-unique','id="bag-search"',
+  const f={rarity:'magic',slot:'all',query:'x',stashPage:1};
+  const html=wardrobe(s,f,[],{esc:String,icon:()=>'',slotIcon:()=>'',flaskRow:'',flaskCells:'',flaskCount:0});
+  assert.match(html,/data-action="bag-settings"/);
+  assert.match(html,/bag-settings-btn filtered/,'筛选生效时设置按钮亮点');
+  for(const gone of ['bag-head','id="bag-search"','data-action="bag-organize"','data-action="salvage-bulk"','id="inventory-salvage"'])
+    assert.ok(!html.includes(gone),`行囊本体不应再有 ${gone}`);
+  const panel=bagSettingsPanel(s,f,[],{esc:String,icon:()=>'',salvageControl:id=>`<select id="${id}"></select>`,flaskCount:0});
+  for(const needle of ['bag-settings-panel','bag-capacity-bar','id="bag-count"','rarity-tab tab-unique','id="bag-search"',
     'data-action="bag-reset"','data-action="legends"','data-action="bag-organize"','data-action="salvage-bulk"',
     'id="bag-results"','id="inventory-salvage"'])
-    assert.ok(html.includes(needle),`头部缺 ${needle}`);
-  assert.match(html,/rarity-tab tab-all[^>]*><i><\/i>全部<b>\d+<\/b>/);
+    assert.ok(panel.includes(needle),`设置弹窗缺 ${needle}`);
+  assert.match(panel,/rarity-tab tab-all[^>]*><i><\/i>全部<b>\d+<\/b>/);
 });

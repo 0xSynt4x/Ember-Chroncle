@@ -31,7 +31,7 @@ test('自动整理按钮才整理：装备按部位/稀有度/物等，药剂按
   assert.deepEqual(bagItems(s,filters).map(i=>i.id),[helmHigh.id,helmLow.id,belt.id]);
 });
 
-test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，有自动整理按钮无排序下拉',()=>{
+test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，行囊只留设置按钮无排序下拉',()=>{
   const s=createGame('ranger',9);
   const item=generateItem(s,10,'rare','belt');s.inventory.push(item);
   const html=wardrobe(s,{...filters,stashPage:1},[item],{
@@ -44,9 +44,8 @@ test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，�
   assert.ok(doll>=0&&row>doll&&bag>row,'药剂行应在纸娃娃之后、行囊之前');
   const grid=html.slice(html.indexOf('bag-grid'));
   assert.ok(grid.includes('FLASK-CELL'),'未装备药剂应在行囊格子里');
-  assert.match(html,/data-action="bag-organize"[^>]*>.*自动整理/);
-  assert.doesNotMatch(html,/bag-sort|行囊排序/);
-  assert.match(html,/id="bag-results"[^>]*>2 件</);
+  assert.match(html,/data-action="bag-settings"/);
+  assert.doesNotMatch(html,/bag-sort|行囊排序|bag-head/);
 });
 
 test('药剂装配/卸下仍走行囊：装上后离开行囊，卸下回到行囊',()=>{

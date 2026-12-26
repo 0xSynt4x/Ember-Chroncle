@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createGame,generateItem,perform} from '../src/core/engine.mjs';
-import {wardrobe,bagItems} from '../src/items/wardrobe.mjs';
+import {wardrobe,bagItems,bagSettingsPanel} from '../src/items/wardrobe.mjs';
 import {
   BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,columnsForWidth,stashDisplayCols,stashDisplayRows,
   bagDisplayPos,bagDataPos,stashDisplayPos,stashDataPos,bagLayout,stashLayout,
@@ -26,8 +26,9 @@ test('行囊容量口径：4 页 × 12×12 = 576 格，按占格计',()=>{
   s.flaskBag=[{id:'f1',baseId:'life',name:'life',level:1,rarity:'normal',quality:0,affixes:[]}]; // 1x2
   assert.equal(bagOccupiedCells(s),2+1+2);
   const html=render(s);
-  assert.match(html,/id="bag-count">5 \/ 576 格</);
-  assert.match(html,/行囊 4 页 × 12×12 = 576 格/);
+  const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',salvageControl:()=>'',flaskCount:1});
+  assert.match(panel,/id="bag-count">5 \/ 576 格</);
+  assert.match(panel,/行囊 4 页 × 12×12 = 576 格/);
   assert.equal((html.match(/data-action="bag-page"/g)||[]).length,4);
   assert.match(html,/class="poe-grid bag-grid" data-drop="bag" data-cols="12" data-rows="12" data-page="1"/);
 });
