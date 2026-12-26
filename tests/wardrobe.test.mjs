@@ -54,20 +54,32 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   assert.match(itemDetail(s,quiver,null,String).html,/无插槽/);
 });
 
-test('detail card shows only the item itself, no worn piece or stat deltas',()=>{
+test('hover compares with the worn piece and deltas, detail card stays single',()=>{
   const s=createGame('witch',52);
   s.level=100;
   const worn=candidate(s,'Moonstone Ring');
   s.equipment.ring1=worn;
   s.inventory.splice(s.inventory.indexOf(worn),1);
   const item=candidate(s,'Paua Ring');
-  for(const {html} of [itemDetail(s,item,'ring1',String),itemDetail(s,item,'ring1',String,{detail:true})]){
-    assert.equal(html.match(/class="plate /g).length,1);
-    assert.ok(html.includes(`<h3>${item.name}</h3>`));
-    assert.ok(!html.includes(`<h3>${worn.name}</h3>`));
-    assert.doesNotMatch(html,/class="impact"|ring-target|换装对比|equipment-comparison/);
-  }
-  assert.equal(itemDetail(s,item,'ring1',String,{detail:true}).title,'左戒 · 装备详情');
+  const hover=itemDetail(s,item,'ring1',String).html;
+  assert.equal(hover.match(/class="plate /g).length,2);
+  assert.match(hover,/plates paired/);
+  assert.ok(hover.includes(`<h3>${worn.name}</h3>`));
+  assert.ok(hover.includes(`<h3>${item.name}</h3>`));
+  assert.match(hover,/已装备 · 左戒/);
+  assert.match(hover,/候选 · 左戒/);
+  assert.match(hover,/class="impact"/);
+  assert.match(hover,/class="(positive|red)"/);
+  const {html,title}=itemDetail(s,item,'ring1',String,{detail:true});
+  assert.equal(html.match(/class="plate /g).length,1);
+  assert.ok(html.includes(`<h3>${item.name}</h3>`));
+  assert.ok(!html.includes(`<h3>${worn.name}</h3>`));
+  assert.doesNotMatch(html,/class="impact"|ring-target|换装对比|equipment-comparison/);
+  assert.equal(title,'左戒 · 装备详情');
+  // Empty target slot: hover is just the candidate, no compare row.
+  const empty=itemDetail(s,item,'ring2',String).html;
+  assert.equal(empty.match(/class="plate /g).length,1);
+  assert.doesNotMatch(empty,/class="impact"|plates paired/);
 });
 test('both rings share a filter but inspection and the equip button honor the chosen hand',()=>{
   const s=createGame('ranger',42);s.level=40;
