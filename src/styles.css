@@ -436,9 +436,11 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .character-title{display:flex;justify-content:flex-end}
 
 /* PoE inventory */
-.poe-inventory{--cell:48px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start}
-/* 左列：纸娃娃+药剂+行囊同宽（行囊 12 格宽），仓库占右侧列并排。 */
-.poe-left-column{display:flex;flex-direction:column;gap:8px;width:min(100%,calc(12*var(--cell) + 26px));min-width:0}
+.poe-inventory{--cell:48px;display:grid;grid-template-columns:calc(12*var(--cell) + 26px) minmax(0,1fr);gap:16px;align-items:start}
+/* 左列：纸娃娃+药剂+行囊同宽（行囊 12 格宽），仓库占右侧列并排。
+   列宽必须显式定值：auto 列按内容 max-content 定宽，左列的百分比宽度上限
+   不参与轨道计算，会把右列挤成窄条（锻造页左列则被挤成窄条）。 */
+.poe-left-column{display:flex;flex-direction:column;gap:8px;width:100%;max-width:calc(12*var(--cell) + 26px);min-width:0}
 .poe-left-column .paper-doll{width:100%;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(6,1fr);aspect-ratio:4/3}
 .poe-left-column .flask-slots{justify-content:space-between}
 .poe-bag{width:100%;min-width:0}
@@ -763,8 +765,7 @@ body.item-dragging *{cursor:grabbing!important}
 [data-drag-map]{cursor:grab;touch-action:none}
 .map-card.drag-source{opacity:.3}
 body.item-held{cursor:grabbing}
-.craft-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-@media(max-width:900px){.craft-layout{grid-template-columns:minmax(0,1fr)}}
+.craft-layout{--cell:48px;display:grid;grid-template-columns:calc(12*var(--cell) + 26px) minmax(0,1fr);gap:16px;align-items:start}
 .bench-panel{padding:0 0 12px}.bench-note{font-size:11px;color:var(--muted);padding:0 14px}
 .bench-group{font-size:12px;color:var(--gold);margin:12px 14px 6px}
 .bench-recipes{display:grid;gap:5px;padding:0 14px;max-height:420px;overflow:auto}
@@ -775,7 +776,7 @@ body.item-held{cursor:grabbing}
 .bench-recipe-cost{color:var(--gold);white-space:nowrap;font-family:var(--mono)}
 .bench-current{display:flex;flex-wrap:wrap;gap:7px;align-items:center;padding:10px 14px 0}
 .bench-crafted{font-size:11px;color:#9db8e8;border:1px solid #45678f;padding:4px 8px;border-radius:3px}
-.craft-layout{grid-template-columns:auto minmax(0,1fr)}
+.craft-left{min-width:0}
 .craft-left .poe-inventory{grid-template-columns:minmax(0,1fr)}
 .craft-right{min-width:0}
 @media(max-width:1100px){.craft-layout{grid-template-columns:minmax(0,1fr)}.craft-right{order:-1}}

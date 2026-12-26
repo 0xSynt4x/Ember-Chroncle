@@ -19,10 +19,21 @@ test('装备行囊页：左列纸娃娃+药剂+行囊，仓库在右侧列',()=>
   assert.doesNotMatch(html,/poe-top|poe-doll-column/);
 });
 
-test('布局样式：左列与行囊同宽、仓库右列、窄屏单列仓库在下',()=>{
-  assert.match(css,/\.poe-inventory\{[^}]*display:grid;grid-template-columns:auto minmax\(0,1fr\)/);
-  assert.match(css,/\.poe-left-column\{[^}]*width:min\(100%,calc\(12\*var\(--cell\) \+ 26px\)\)/);
+test('布局样式：左列显式定宽与行囊同宽、仓库右列占剩余、窄屏单列仓库在下',()=>{
+  // 列宽必须显式定值，auto 列会按内容 max-content 定宽把另一列挤成窄条。
+  assert.match(css,/\.poe-inventory\{[^}]*display:grid;grid-template-columns:calc\(12\*var\(--cell\) \+ 26px\) minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.poe-inventory\{[^}]*grid-template-columns:auto/);
+  assert.match(css,/\.poe-left-column\{[^}]*width:100%;max-width:calc\(12\*var\(--cell\) \+ 26px\)/);
   assert.match(css,/\.poe-left-column \.paper-doll\{width:100%/);
   assert.match(css,/\.poe-bag\{width:100%/);
+  assert.match(css,/\.poe-stash\{min-width:0\}/);
   assert.match(css,/@media\(max-width:1100px\)\{\.poe-inventory\{grid-template-columns:minmax\(0,1fr\)/);
+});
+
+test('锻造页布局：左列同宽显式定值、右列占剩余、窄屏单列铸造在上',()=>{
+  assert.match(css,/\.craft-layout\{--cell:48px;display:grid;grid-template-columns:calc\(12\*var\(--cell\) \+ 26px\) minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.craft-layout\{[^}]*grid-template-columns:auto/);
+  assert.match(css,/\.craft-left\{min-width:0\}/);
+  assert.match(css,/\.craft-left \.poe-inventory\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(css,/@media\(max-width:1100px\)\{\.craft-layout\{grid-template-columns:minmax\(0,1fr\)\}\.craft-right\{order:-1\}\}/);
 });
