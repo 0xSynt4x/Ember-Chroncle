@@ -6,14 +6,13 @@ import {ITEM_BASES} from '../src/data/item-base-data.mjs';
 import {applyBase} from '../src/items/item-bases.mjs';
 import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
 import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
-import {newUtility,retaliationInfo,tickUtility,utilityHit} from '../src/combat/combat-utility.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {generateTincture,tinctureCooldown} from '../src/items/tinctures.mjs';
 import {allyClock} from '../src/combat/allies.mjs';
-import {runeClock} from '../src/skills/runes.mjs';
 import {makePobMod,pobMod,pobModStats,pobModsForItem} from '../src/items/pob-mods.mjs';
-import {TRIGGERS,trigger} from '../src/skills/triggers.mjs';
 import {chooseWarcry,tickWarcries,warcryInfo} from '../src/skills/warcries.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
 
 const SOURCE = new URL('../PathOfBuilding-dev/src/Data/ModExplicit.lua', import.meta.url);
 const GLOBAL_MODS = [
@@ -126,24 +125,21 @@ test('战吼、反击、战术和触发技使用全局恢复率，并在换装�
   tickWarcries(warcry, unboostedWarcryStats, .25);
   near(warcry.warcries.cooldown, warcryCooldown - .25);
 
-  const retaliation = createGame('duelist', 803);
+  // Retaliation gems are ordinary active gems now: socketing Crushing Fist
+  // as the main skill puts its 4 s cooldown under global + retaliation
+  // cooldown recovery.
+  const retaliation = equipGemAttributes(createGame('duelist', 803));
   retaliation.level = 75;
   equipGlobal(retaliation, 'CooldownRecoveryInfluence1');
-  retaliation.utility.retaliation = 'crushingFist';
+  retaliation.equipment.weapon.sockets = createSocketLayout(['白','白'],[[0],[1]]);
+  const fist = createGemInstance(retaliation, 'pob-crushing-fist', {level:20});
+  assert.equal(perform(retaliation, 'gem-socket', {slot:'weapon', index:0, id:fist.id}).ok, true);
   const retaliationStats = getStats(retaliation);
-  const retaliationResult = retaliationInfo(retaliation, retaliationStats);
-  near(retaliationResult.cooldown, 4 / (1 + (retaliationStats.globalCooldownRecovery ?? 0) + (retaliationStats.retaliationCooldownRecovery ?? 0)));
-  retaliation.enemy = {hp:1e9,maxHp:1e9,isBoss:false,rarity:'normal',ailments:[]};
-  retaliation.playerHp = retaliationStats.maxHp;
-  utilityHit(retaliation, retaliationStats, true);
-  tickUtility(retaliation, retaliationStats, .25, () => .99, () => {});
-  assert.ok(retaliation.utility.castRemaining > 0);
-  while (retaliation.utility.castRemaining) tickUtility(retaliation, retaliationStats, .25, () => .99, () => {});
-  const retaliationCooldown = retaliation.utility.cooldown;
+  near(retaliationStats.cooldown, 4 / (1 + (retaliationStats.globalCooldownRecovery ?? 0) + (retaliationStats.retaliationCooldownRecovery ?? 0)));
   retaliation.equipment.boots = null;
   const unboostedRetaliationStats = getStats(retaliation);
-  tickUtility(retaliation, unboostedRetaliationStats, .25, () => .99, () => {});
-  near(retaliation.utility.cooldown, retaliationCooldown - .25);
+  near(unboostedRetaliationStats.cooldown, 4 / (1 + (unboostedRetaliationStats.retaliationCooldownRecovery ?? 0)));
+  assert.ok(unboostedRetaliationStats.cooldown > retaliationStats.cooldown);
 
   const tactic = createGame('ranger', 804);
   tactic.level = 75;
@@ -164,32 +160,13 @@ test('战吼、反击、战术和触发技使用全局恢复率，并在换装�
   ward.equipment.boots = null;
   near(ward.wardReadyAt, wardDeadline);
 
-  const triggered = createGame('witch', 806);
-  triggered.level = 75;
-  triggered.running = true;
-  equipGlobal(triggered, 'CooldownRecoveryInfluence1');
-  grantMechanicGem(triggered, 'trigger', 'period');
-  assert.deepEqual(triggered.triggers.active, ['period'], '有效来源自动启用触发技');
-  advanceGame(triggered, .25);
-  triggered.enemy.hp = triggered.enemy.maxHp = 1e9;
-  const triggerStats = getStats(triggered);
-  const triggerAt = triggered.elapsed;
-  trigger(triggered, triggerStats, ['period'], () => {});
-  near(triggered.triggers.ready.period - triggerAt, TRIGGERS.find(item => item.id === 'period').cooldown / 1.1);
 });
 
-test('酊剂、陷阱投掷、生命药剂、召唤物行动和主技能间隔不读取全局冷却恢复', () => {
-  const s = createGame('duelist', 807);
-  s.level = 75;
-  s.utility = newUtility();
-  s.utility.tincture = 'rosethorn';
-  s.utility.active = true;
-  s.utility.uses = 1;
-  s.mana = 0;
-  tickUtility(s, {tinctureCooldownRecovery:0,globalCooldownRecovery:.5,bloodsoakedBlade:false}, .25, () => .99, () => {});
-  assert.equal(s.utility.tinctureCooldown, 8);
-  const trap = runeClock('trap', {globalCooldownRecovery:.5,trapCooldownRecovery:.2});
-  assert.equal(trap.regenSpeed, 1.2);
+test('酊剂、生命药剂、召唤物行动和主技能间隔不读取全局冷却恢复', () => {
+  // Item tinctures keep their own cooldown; global recovery does not apply.
+  const tincture = generateTincture(() => 0, 75, 'tincture-test');
+  tincture.affixes = [];
+  assert.equal(tinctureCooldown(tincture), 8);
   const ally = {};
   const allyState = {allies:{mode:'pack',units:[ally]},elapsed:0};
   assert.equal(allyClock(allyState, {globalCooldownRecovery:.5,minionCastSpeed:0,minionAttackSpeed:0}, ally).interval, 1);

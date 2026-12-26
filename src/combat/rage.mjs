@@ -15,11 +15,9 @@ export function applyRageStats(s, stats, skill) {
   const melee = stats.rageOnMeleeHit || 0;
   const onAttack = (stats.rageOnAttackHit || 0) + (stats.rageOnAxeHit || 0);
   stats.rageOnHit = attack ? onAttack + (skill.tags.includes('近战') ? melee : 0) : 0;
-  stats.rageOnCounter = melee + onAttack + (stats.rageOnRetaliationHit || 0);
-  const counterEnabled = s.utility.retaliation !== 'off';
+  if (attack && skill.tags.includes('反击')) stats.rageOnHit += stats.rageOnRetaliationHit || 0;
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||
-    (stats.rageOnCounter && counterEnabled) ||
-    (s.rage?.value && (attack || counterEnabled) && hasEldritchRage(s)));
+    (s.rage?.value && attack && hasEldritchRage(s)));
   stats.rageCap = BASE_CAP + (stats.maxRage || 0);
   stats.rage = stats.rageEnabled ? Math.min(s.rage?.value || 0, stats.rageCap) : 0;
   stats.rageAttackMore = stats.rage / 100;
@@ -42,8 +40,7 @@ export function rageEvent(s, stats, event) {
   if (!stats.rageEnabled) return;
   const rage = s.rage;
   if (event === 'taken') rage.lossProgress = 0;
-  const gain = event === 'hit' ? stats.rageOnHit
-    : event === 'retaliation' ? stats.rageOnCounter : stats.rageWhenHit;
+  const gain = event === 'hit' ? stats.rageOnHit : stats.rageWhenHit;
   if (!gain || (rage.lastGain !== null && s.elapsed - rage.lastGain < GAIN_INTERVAL)) return;
   rage.value = Math.min(stats.rageCap, rage.value + gain);
   // Eligible hits at the cap keep the current stacks alive.

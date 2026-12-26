@@ -2,9 +2,9 @@ import {createGame,deserializeGame,getStats,serializeGame} from './engine.mjs';
 import {CLASSES} from './data.mjs';
 import {makeSandbox} from './sandbox.mjs';
 import {newGemRuntimeEntry} from '../skills/gem-runtime.mjs';
-const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated counter mark stacking autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
+const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
 const optional=['savedLink','jewels','jewelBag','clusterAlloc','historyJewel','masteries'];
-const modes=['orbStrategy','warcry','warcryQuality','tincture','retaliation'];
+const modes=['orbStrategy','warcry','warcryQuality'];
 const allowed=new Set([...fields,...optional,...modes]);
 function buildGemRuntime(state){
   return Object.fromEntries(Object.entries(state.gemInstances).map(([instanceId,instance])=>[instanceId,{
@@ -16,9 +16,8 @@ export function exportBuild(s){
   const build=Object.fromEntries([...fields,...optional].map(k=>[k,k==='gemRuntime'?buildGemRuntime(s):s[k]]));
   Object.assign(build,{
     orbStrategy:s.charges.strategy,warcry:s.warcries.id,warcryQuality:s.warcries.quality,
-    tincture:s.utility.tincture,retaliation:s.utility.retaliation,
   });
-  const text=JSON.stringify({version:5,build});
+  const text=JSON.stringify({version:6,build});
   importBuild(text);
   return text;
 }
@@ -30,7 +29,7 @@ export function importBuild(text){
     return v;
   });}catch{throw Error('方案内容无效，请粘贴完整方案。');}
   const b=data?.build;
-  if(data?.version!==5||!b||Object.keys(data).length!==2)throw Error('构筑方案版本无效，需要第 5 版。');
+  if(data?.version!==6||!b||Object.keys(data).length!==2)throw Error('构筑方案版本无效，需要第 6 版。');
   if(Object.keys(b).some(k=>!allowed.has(k))||[...fields,...modes].some(k=>!Object.hasOwn(b,k))||!CLASSES.some(c=>c.id===b.classId)||!['clear','retain'].includes(b.orbStrategy))throw Error('构筑字段无效。');
   const s=createGame(b.classId,931);
   for(const k of [...fields,...optional])if(Object.hasOwn(b,k))s[k]=b[k];
@@ -38,8 +37,6 @@ export function importBuild(text){
   s.charges.strategy=b.orbStrategy;
   s.warcries.id=b.warcry;
   s.warcries.quality=b.warcryQuality;
-  s.utility.tincture=b.tincture;
-  s.utility.retaliation=b.retaliation;
   // 低级沙盒允许预选升华；不放宽正式角色的存档规则。
   const early=s.level<20&&s.ascendancy!==null;
   if(early){if(!CLASSES.find(c=>c.id===s.classId).ascendancies.some(a=>a.id===s.ascendancy))throw Error('升华无效。');s.ascendancy=null;}
@@ -49,7 +46,7 @@ export function importBuild(text){
   return box;
 }
 
-const key='ember.builds.v5';
+const key='ember.builds.v6';
 export function library(){
   const rows=JSON.parse(localStorage.getItem(key)||'[]');
   if(!Array.isArray(rows)||rows.length>12||rows.some(r=>typeof r?.name!=='string'||typeof r.text!=='string'))throw Error('方案库格式异常。');

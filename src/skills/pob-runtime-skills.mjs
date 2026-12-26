@@ -26,7 +26,7 @@ const localizedTypes = {
   Projectile:'投射物', Chaining:'连锁', Chains:'连锁', Fire:'火焰', Cold:'冰霜', Lightning:'闪电',
   Chaos:'混沌', Physical:'物理', Warcry:'战吼', Movement:'位移', Travel:'旅行', Mine:'地雷',
   Trap:'陷阱', Totem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'咒印',
-  Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击',
+  Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击', Retaliation:'反击',
 };
 const weaponTypes = {
   'One Handed Axe':'axe', 'Two Handed Axe':'axe',

@@ -5,7 +5,7 @@ import {
 } from '../src/core/engine.mjs';
 import {fillRage, newRage, rageEvent, tickRage} from '../src/combat/rage.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
-import {utilityHit} from '../src/combat/combat-utility.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {mainPassives, readTree} from '../tools/import-pob-tree.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
@@ -199,28 +199,27 @@ test('Veteran’s Wrath delays loss by one second and all slower loss passives c
 });
 
 test('Flow of Battle grants five Rage for both waves together and scales only retaliation hits', () => {
-  const s = build('duelist', 56330);
+  // Eviscerate is an ordinary retaliation active gem: socketing it as the
+  // main skill is what turns the retaliation Rage source on.
+  const s = equipGemAttributes(build('duelist', 56330));
   assert.equal(getStats(s).rageEnabled, false);
   equip(s, 'Goathide Buckler');
-  act(s, 'retaliation', {id:'eviscerate'});
+  socketSkill(s, 'pob-eviscerate');
   const active = getStats(s);
-  assert.equal(active.rageOnHit, 0);
-  assert.equal(active.rageOnCounter, 5);
+  assert.ok(active.skillTags.includes('反击'));
+  assert.equal(active.rageOnHit, 5);
   assert.equal(active.rageEnabled, true);
-  utilityHit(s, active, true);
-  const full = structuredClone(s);
-  fillRage(full, active);
-  for (const state of [s, full]) {
-    advanceGame(state, .75);
-    assert.equal(state.utility.casts, 1);
-    assert.equal(state.enemy.ailments.length, 2);
-  }
+  s.mana = active.manaCap;
+  const hpBefore = s.enemy.hp;
+  advanceGame(s, .75);
+  assert.ok(s.enemy.hp < hpBefore);
+  assert.equal(s.enemy.ailments.filter(a => a.kind === 'bleed').length, 2);
   assert.equal(s.rage.value, 5);
-  assert.equal(full.rage.value, 30);
-  near(full.utility.damage, s.utility.damage * 1.3);
-  assert.deepEqual(full.enemy.ailments, s.enemy.ailments);
-  act(s, 'retaliation', {id:'off'});
-  assert.deepEqual(s.rage, newRage());
+  const empty = structuredClone(s);
+  empty.rage = newRage();
+  const full = structuredClone(s);
+  fillRage(full, getStats(full));
+  near(getStats(full).skillMultiplier, getStats(empty).skillMultiplier * 1.3);
 });
 
 test('the dummy starts cold or at the cap independently of live Rage and never changes the player', () => {

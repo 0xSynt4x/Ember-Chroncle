@@ -106,7 +106,7 @@ test('all seven new games contain exactly one plain class weapon, a charged life
   for(const c of CLASSES){
     const s=createGame(c.id,42),rule=CLASS_RULES[c.id],items=Object.values(s.equipment).filter(Boolean);
     assert.equal(items.length,1);assert.equal(items[0].slot,'weapon');assert.equal(items[0].level,1);assert.equal(items[0].rarity,'normal');assert.equal(items[0].baseName,rule.base);assert.equal(items[0].weaponType,rule.weapon);assert.equal(items[0].prefixes.length+items[0].suffixes.length,0);
-    assert.deepEqual(s.inventory,[]);assert.equal(s.gold,0);assert.ok(Object.values(s.currency).every(n=>n===0));assert.equal(s.flaskCharges,30);assert.equal(s.flaskQuality,0);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);assert.equal(passivePoints(s),0);
+    assert.deepEqual(s.inventory,[]);assert.equal('gold' in s,false);assert.ok(Object.values(s.currency).every(n=>n===0));assert.equal(s.flaskCharges,30);assert.equal(s.flaskQuality,0);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);assert.equal(passivePoints(s),0);
     const active=equippedGemGroups(s).flatMap(group=>group.active);assert.equal(active.length,1);assert.equal(active[0].definition.id,rule.skill);assert.ok(canUseSkill(SKILLS.find(k=>k.id===active[0].definition.id),rule.weapon));
     const restored=deserializeGame(serializeGame(s));assert.deepEqual(restored.equipment,s.equipment);assert.equal(restored.inventory.length,0);
     s.running=true;advanceEncounter(s,600);assert.ok(s.kills>50,c.id);assert.ok(s.level>1,c.id);assert.equal(s.deaths,0,c.id);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
@@ -353,12 +353,12 @@ test('enemy stats and rarity stay unchanged while wearable drop frequency is red
 test('shared builds round-trip every class into a paused sandbox without carrying wealth or inventory',()=>{
   for(const {id} of CLASSES){
     const live=createGame(id,821);
-    live.level=12;live.running=true;live.gold=73451;live.currency.chaos=37;
+    live.level=12;live.running=true;live.currency.chaos=37;
     live.inventory.push(generateItem(live,10,'rare','boots'));
     const before=structuredClone(live),text=exportBuild(live);
     assert.equal(typeof text,'string');
     const packet=JSON.parse(text);
-    assert.equal(packet.version,5);
+    assert.equal(packet.version,6);
     assert.equal(packet.build.classId,id);
     assert.equal(packet.build.level,12);
     assert.deepEqual(packet.build.equipment,live.equipment);
@@ -367,7 +367,7 @@ test('shared builds round-trip every class into a paused sandbox without carryin
     }
     const box=importBuild(text);
     assert.equal(box.sandbox,true);assert.equal(box.running,false);
-    assert.deepEqual(box.inventory,[]);assert.notEqual(box.gold,live.gold);
+    assert.deepEqual(box.inventory,[]);assert.equal('gold' in box,false);
     assert.notEqual(box.currency.chaos,live.currency.chaos);
     for(const key of ['classId','level','equipment','gemInstances','allocated'])assert.deepEqual(box[key],before[key],`${id}: ${key}`);
     assert.throws(()=>serializeGame(box));
@@ -383,7 +383,7 @@ test('build v5 exports gem instances and reservation pools with reset combat run
   live.gemRuntime[gem.id].actionTimer=1.25;
   live.gemRuntime[gem.id].castCount=3;
   const packet=JSON.parse(exportBuild(live));
-  assert.equal(packet.version,5);
+  assert.equal(packet.version,6);
   assert.deepEqual(packet.build.gemInstances,live.gemInstances);
   assert.equal(packet.build.gemRuntime[gem.id].reservationPool,'life');
   assert.equal(packet.build.gemRuntime[gem.id].actionTimer,0);

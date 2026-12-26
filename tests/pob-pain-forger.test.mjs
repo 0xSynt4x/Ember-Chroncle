@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {advanceGame,createGame,generateItem,getStats,perform} from '../src/core/engine.mjs';
-import {tickUtility,utilityHit} from '../src/combat/combat-utility.mjs';
 import {createCharges,rollChargeEvent} from '../src/combat/charges.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {RATIO_STATS,STAT_NAMES,TREE_NODES} from '../src/core/data.mjs';
@@ -137,25 +136,3 @@ test('ranged attack stuns and minion freeze do not qualify as melee damage stuns
   assert.equal(minion.charges.stats.generated,0);
 });
 
-test('automatic melee retaliation also grants the Pain Forger power charge on stun',()=>{
-  const base=encounter();
-  act(base,'retaliation',{id:'crushingFist'});
-  const stats={...getStats(base),noCrit:true};
-  let stunned=false;
-  for(const hp of [500,1000,2000,5000,10000,20000,50000,100000,200000]) {
-    const state=structuredClone(base);
-    state.enemy.hp=state.enemy.maxHp=hp;
-    utilityHit(state,stats,true);
-    const rolls=Array(128).fill(0);
-    let index=0;
-    for(let tick=0;tick<8&&!state.utility.casts;tick++) {
-      tickUtility(state,stats,.25,()=>rolls[index++]??0,()=>{});
-    }
-    if(state.enemy.stun>0) {
-      assert.equal(state.charges.stats.generated,1);
-      stunned=true;
-      break;
-    }
-  }
-  assert.ok(stunned,'a successful melee retaliation stun rolls the passive');
-});

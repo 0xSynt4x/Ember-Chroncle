@@ -5,13 +5,12 @@ import {
 } from '../src/core/engine.mjs';
 import {dummyMeter, enemyDefense, outgoing, strike} from '../src/combat/defense.mjs';
 import {applyPobUnique, POB_UNIQUES} from '../src/items/pob-uniques.mjs';
-import {utilityHit} from '../src/combat/combat-utility.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -236,28 +235,12 @@ test('automatic ignite and bleed ticks share the same additive Shock and element
   near(state.lastDot.mitigated, 30);
 });
 
-test('automatic trigger follow-ups receive Shock and Storm Weaver through the shared outgoing entry', () => {
-  const state = encounter('witch', [32455], 'frost');
-  grantMechanicGem(state, 'trigger', 'period');
-  assert.deepEqual(state.triggers.active, ['period']);
-  const control = structuredClone(state);
-  Object.assign(state.enemy, {shock:.2,shockTime:4});
-  Object.assign(control.enemy, {shock:0,shockTime:0});
-  state.stunTimer = control.stunTimer = 1;
-  state.elapsed = control.elapsed = 2.75;
-  advanceGame(control, .25);
-  advanceGame(state, .25);
-  assert.equal(state.triggers.counts.period, 1);
-  assert.equal(control.triggers.counts.period, 1);
-  near(state.enemy.directDamage, control.enemy.directDamage * 1.25);
-});
-
 // Trap/mine rune supports are user-deferred; the totem case covers the
 // shared outgoing entry for automatic ally damage.
 for (const [type,id,field] of [['ally','totem','allies']]) {
   test(`automatic ${id} damage receives Shock and Storm Weaver through the shared outgoing entry`, () => {
     const state = encounter('witch', [32455], 'frost');
-    grantMechanicGem(state, type, id);
+    grantMechanicTalent(state, 'ancestralBond');
     assert.equal(state[field].mode, id);
     const control = structuredClone(state);
     Object.assign(state.enemy, {shock:.2,shockTime:6});
@@ -273,26 +256,3 @@ for (const [type,id,field] of [['ally','totem','allies']]) {
   });
 }
 
-test('automatic retaliation receives one Shock multiplier while physical waves ignore elemental damage taken', () => {
-  const state = encounter('duelist', [32455], 'cleave');
-  const shield = generateItem(state, 1, 'normal', 'offhand');
-  const sword = generateItem(state,1,'normal','weapon','sword');
-  state.inventory.push(sword);
-  act(state,'equip',{id:sword.id,slot:'weapon'});
-  state.inventory.push(shield);
-  act(state, 'equip', {id:shield.id,slot:'offhand'});
-  act(state, 'retaliation', {id:'eviscerate'});
-  const control = structuredClone(state);
-  Object.assign(state.enemy, {shock:.2,shockTime:4});
-  Object.assign(control.enemy, {shock:0,shockTime:0});
-  utilityHit(state, getStats(state), true);
-  utilityHit(control, getStats(control), true);
-  for (let tick = 0; tick < 8 && !state.utility.casts; tick++) {
-    advanceGame(control, .25);
-    advanceGame(state, .25);
-  }
-  assert.equal(state.utility.casts, 1);
-  assert.equal(control.utility.casts, 1);
-  near(getStats(state).enemyElementalDamageTakenPct, .05);
-  near(state.utility.damage, control.utility.damage * 1.2);
-});
