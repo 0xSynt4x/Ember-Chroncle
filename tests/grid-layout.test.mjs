@@ -92,7 +92,7 @@ test('行囊内拖到空格、与单件交换、多件重叠与越界拒绝',()=
   assert.equal(moved.ok,false);
   assert.deepEqual(helm.pos,{x:0,y:0,page:0});
   // Out of bounds / negative / bag page: reject without side effects.
-  for(const pos of [{x:11,y:0},{x:-1,y:0},{x:0,y:-2},{x:0,y:12},{x:1.5,y:0},{x:0,y:0,page:-1}]){
+  for(const pos of [{x:11,y:0},{x:-1,y:0},{x:0,y:-2},{x:0,y:8},{x:1.5,y:0},{x:0,y:0,page:-1}]){
     assert.equal(moveItem(s,belt.id,'bag',pos).ok,false,JSON.stringify(pos));
     assert.deepEqual(belt.pos,{x:4,y:0,page:0});
   }
@@ -110,10 +110,10 @@ test('跨容器移动与交换：仓库分页、药剂不入仓、行囊满时�
   ensureGridLayout(s);
   assert.equal(stashPageCount(s),4);
   // Bag -> stash page 3 empty cell.
-  let moved=moveItem(s,belt.id,'stash',{x:10,y:11,page:3});
+  let moved=moveItem(s,belt.id,'stash',{x:18,y:7,page:3});
   assert.equal(moved.ok,true);
   assert.equal(s.inventory.includes(belt),false);
-  assert.deepEqual(belt.pos,{page:3,x:10,y:11});
+  assert.deepEqual(belt.pos,{page:3,x:18,y:7});
   // Stash -> bag onto the flask would swap containers: rejected, since
   // the flask cannot enter the stash.
   moved=moveItem(s,helm.id,'bag',{...s.flaskBag[0].pos});

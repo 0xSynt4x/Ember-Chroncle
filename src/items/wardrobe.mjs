@@ -14,7 +14,7 @@ import {CATALYSTS,catalyzed} from './catalyst.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
-import {BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,ensureGridLayout} from '../ui/bag-grid.mjs';
+import {BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,ensureGridLayout} from '../ui/bag-grid.mjs';
 import {itemSize,organizeGrid} from './grid-layout.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
@@ -171,7 +171,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
-  const stashCols=f.stashCols||12,stashRows=stashDisplayRows(stashCols);
+  const stashCols=STASH_COLS,stashRows=stashDisplayRows(stashCols);
   const stashPages=stashPageCount(s);
   const stashPage=Math.min(Math.max(1,f.stashPage||1),stashPages);
   const stashPos=stashLayout(s,stashCols);

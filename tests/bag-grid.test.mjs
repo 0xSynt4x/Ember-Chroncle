@@ -9,16 +9,16 @@ import {
   bagPageCount,bagOccupiedCells,dropVerdict,
 } from '../src/ui/bag-grid.mjs';
 
-const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:24};
+const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:20};
 const render=(s,f=filters,items=bagItems(s,f))=>wardrobe(s,f,items,{
   esc:String,icon:()=>'',slotIcon:()=>'',salvageControl:()=>'',flaskRow:'',
   flasks:(s.flaskBag||[]).filter(fl=>f.rarity==='all'||fl.rarity===f.rarity),flaskCell:(fl,pos)=>`<button class="flask-cell" data-id="${fl.id}" style="grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2">F</button>`,
   flaskCount:(s.flaskBag||[]).filter(fl=>f.rarity==='all'||fl.rarity===f.rarity).length,
 });
 
-test('行囊容量口径：4 页 × 12×12 = 576 格，按占格计',()=>{
-  assert.equal(BAG_COLS,12);assert.equal(BAG_ROWS,12);assert.equal(BAG_PAGES,4);
-  assert.equal(BAG_CELLS,576);
+test('行囊容量口径：4 页 × 12 列 × 8 行 = 384 格，按占格计',()=>{
+  assert.equal(BAG_COLS,12);assert.equal(BAG_ROWS,8);assert.equal(BAG_PAGES,4);
+  assert.equal(BAG_CELLS,384);
   const s=createGame('ranger',31);
   const belt=generateItem(s,10,'rare','belt'); // 2x1
   const ring=generateItem(s,10,'rare','ring1'); // 1x1
@@ -27,13 +27,13 @@ test('行囊容量口径：4 页 × 12×12 = 576 格，按占格计',()=>{
   assert.equal(bagOccupiedCells(s),2+1+2);
   const html=render(s);
   const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',salvageControl:()=>'',flaskCount:1});
-  assert.match(panel,/id="bag-count">5 \/ 576 格</);
-  assert.match(panel,/行囊 4 页 × 12×12 = 576 格/);
+  assert.match(panel,/id="bag-count">5 \/ 384 格</);
+  assert.match(panel,/行囊 4 页 × 12×8 = 384 格/);
   assert.equal((html.match(/data-action="bag-page"/g)||[]).length,4);
-  assert.match(html,/class="poe-grid bag-grid" data-drop="bag" data-cols="12" data-rows="12" data-page="1"/);
+  assert.match(html,/class="poe-grid bag-grid" data-drop="bag" data-cols="12" data-rows="8" data-page="1"/);
 });
 
-test('行囊多页：坐标按 12 行切页，页签切换只显示本页且按坐标定位',()=>{
+test('行囊多页：坐标按 8 行切页，页签切换只显示本页且按坐标定位',()=>{
   const s=createGame('ranger',32);
   const a=generateItem(s,10,'rare','helmet');a.pos={x:3,y:2,page:0};
   const b=generateItem(s,10,'rare','helmet');b.pos={page:1,x:5,y:4}; // 第 2 页
@@ -59,61 +59,53 @@ test('跨页拖拽落点走 grid-move：任意格位、交换、非法不落',()
   const b=generateItem(s,10,'rare','helmet');b.pos={page:2,x:4,y:0}; // 第 3 页
   s.inventory.push(a,b);
   // 落点判定：空位 ok、压单件 swap、越界 invalid
-  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,8,8)).kind,'ok');
+  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,8,6)).kind,'ok');
+  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,8,7)).kind,'invalid','超出 8 行越界');
   assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,4,0)).kind,'swap');
   assert.equal(dropVerdict(s,'bag',a,{x:11,y:0,page:0}).kind,'invalid');
   // 跨页移到第 3 页空位
-  const target=bagDataPos(2,8,8);
+  const target=bagDataPos(2,8,6);
   assert.equal(perform(s,'grid-move',{id:a.id,container:'bag',...target}).ok,true);
-  assert.deepEqual(bagDisplayPos(a),{page:2,x:8,y:8});
+  assert.deepEqual(bagDisplayPos(a),{page:2,x:8,y:6});
   // 压到 b 身上交换
   assert.equal(perform(s,'grid-move',{id:a.id,container:'bag',...bagDataPos(2,4,0)}).ok,true);
   assert.deepEqual(bagDisplayPos(a),{page:2,x:4,y:0});
-  assert.deepEqual(bagDisplayPos(b),{page:2,x:8,y:8});
+  assert.deepEqual(bagDisplayPos(b),{page:2,x:8,y:6});
   // 仓库跨页同理
-  assert.equal(perform(s,'grid-move',{id:a.id,container:'stash',x:10,y:8,page:2}).ok,true);
+  assert.equal(perform(s,'grid-move',{id:a.id,container:'stash',x:18,y:6,page:2}).ok,true);
   assert.ok(s.stash.includes(a));
-  assert.deepEqual(a.pos,{page:2,x:10,y:8});
+  assert.deepEqual(a.pos,{page:2,x:18,y:6});
 });
 
-test('仓库横向贴合：同 cell、12 行、列数随宽度增减',()=>{
-  // 48px 格 + 2px 间隙：1204px 容器正好 24 列，602px 正好 12 列，再窄继续减少
+test('仓库固定 20 列 × 8 行：同 cell、窄屏横向滚动不改列数',()=>{
   assert.equal(columnsForWidth(1204,48),24);
-  assert.equal(columnsForWidth(602,48),12);
-  assert.equal(columnsForWidth(402,48),8);
-  assert.equal(stashDisplayCols(40),32);
-  assert.equal(stashDisplayCols(18),18);
-  assert.equal(stashDisplayCols(8),8);
-  assert.equal(stashDisplayRows(24),12);
-  assert.equal(stashDisplayRows(8),12);
+  assert.equal(stashDisplayCols(40),20);
+  assert.equal(stashDisplayCols(18),20);
+  assert.equal(stashDisplayCols(8),20);
+  assert.equal(stashDisplayRows(20),8);
   const item={id:'x',slot:'helmet',pos:{page:1,x:15,y:3}};
-  assert.deepEqual(stashDisplayPos(item,24),{page:1,x:15,y:3});
-  assert.deepEqual(stashDataPos(24,1,15,3),{page:1,x:15,y:3});
+  assert.deepEqual(stashDisplayPos(item,20),{page:1,x:15,y:3});
+  assert.deepEqual(stashDataPos(20,1,15,3),{page:1,x:15,y:3});
   const s=createGame('ranger',34);
   const helm=generateItem(s,10,'rare','helmet');helm.pos={page:0,x:15,y:3};
   s.stash=[helm];
-  const wide=render(s);
-  assert.match(wide,/class="poe-grid stash-grid" data-drop="stash" data-cols="24" data-rows="12" data-page="1" style="--stash-cols:24"/);
-  assert.match(wide,/grid-column:16\/span 2;grid-row:4\/span 2/);
-  const narrow=render(s,{...filters,stashCols:12});
-  assert.match(narrow,/data-cols="12" data-rows="12"/);
-  // CSS 口径：仓库不再用小格，宽度贴合容器不溢出
+  const html=render(s);
+  assert.match(html,/class="poe-grid stash-grid" data-drop="stash" data-cols="20" data-rows="8" data-page="1" style="--stash-cols:20"/);
+  assert.match(html,/grid-column:16\/span 2;grid-row:4\/span 2/);
   const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/\.stash-grid\{--cell:/);
-  assert.match(css,/\.stash-grid\{grid-template-columns:repeat\(var\(--stash-cols,12\),var\(--cell\)\);width:100%;max-width:100%;overflow:hidden\}/);
-  assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(12,var\(--cell\)\)/);
+  assert.match(css,/\.stash-grid\{grid-template-columns:repeat\(var\(--stash-cols,20\),var\(--cell\)\);width:100%;max-width:100%;overflow-x:auto\}/);
+  assert.match(css,/\.stash-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
+  assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)/);
 });
 
-test('仓库窄屏列数不足时显示回退不改存档坐标，落点仍按显示列校验',()=>{
+test('仓库坐标超出 20×8 时回退安置到空位，不丢物品',()=>{
   const s=createGame('ranger',35);
-  const helm=generateItem(s,10,'rare','helmet');helm.pos={page:0,x:10,y:0};
+  const helm=generateItem(s,10,'rare','helmet');helm.pos={page:0,x:25,y:10};
   s.stash=[helm];
-  const layout=stashLayout(s,8); // 只放得下 8 列，x=10 的头盔回退到板内空位
-  const shown=layout.get(helm.id);
-  assert.ok(shown.x+2<=8,`回退后应在 8 列内，实际 x=${shown.x}`);
-  assert.deepEqual(helm.pos,{page:0,x:10,y:0},'存档坐标不被显示回退改掉');
-  const html=render(s,{...filters,stashCols:8});
-  assert.match(html,/data-cols="8" data-rows="12"/);
+  const shown=stashLayout(s,20).get(helm.id);
+  assert.ok(shown.x+2<=20&&shown.y+2<=8,`回退后应在 20×8 内，实际 ${shown.x},${shown.y}`);
+  assert.match(render(s),/data-cols="20" data-rows="8"/);
 });
 
 test('行囊物品与药剂同板按坐标显示，筛选不打乱坐标',()=>{

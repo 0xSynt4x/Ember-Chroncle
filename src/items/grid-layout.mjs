@@ -3,10 +3,9 @@
 // Every item in those containers carries a persisted cell position:
 //   item.pos = {page, x, y}   // x/y are the top-left cell, 0-based
 // Geometry matches the UI lane (src/ui/bag-grid.mjs): the bag is
-// 12x12 pages (at least 4, expanding when full), a stash page is 12 rows
-// with a display column count that follows the container width, so stored
-// x may run up to 32 columns; callers that know the visible column count
-// pass it as `cols` to canPlace/moveItem for the tighter bound. Item-count
+// 12 cols x 8 rows per page (at least 4 pages, expanding when full) and
+// a stash page is 20 cols x 8 rows. Callers that know a tighter visible
+// column count may pass it as `cols` to canPlace/moveItem. Item-count
 // limits (inventoryLimit, stash cap) stay as they were and coexist with
 // the cell geometry.
 //
@@ -20,8 +19,8 @@ import {FLASK_BASES} from './flasks.mjs';
 import {TINCTURE_BASES} from './tinctures.mjs';
 
 export const GRID_CONTAINERS={
-  bag:{cols:12,rows:12,pages:4,expandablePages:true},
-  stash:{cols:32,rows:12,pages:4,expandablePages:true},
+  bag:{cols:12,rows:8,pages:4,expandablePages:true},
+  stash:{cols:20,rows:8,pages:4,expandablePages:true},
 };
 export const STASH_ITEM_LIMIT=288*4;
 const MAX_PAGE=128;
