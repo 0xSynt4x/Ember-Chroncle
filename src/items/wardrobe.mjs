@@ -14,6 +14,7 @@ import {CATALYSTS,catalyzed} from './catalyst.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
+import {itemSize,organizeGrid,ensureGridLayout} from './grid-layout.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -101,6 +102,8 @@ export function organizeBag(s){
     ||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
   (s.flaskBag||[]).sort((a,b)=>String(a.baseId).localeCompare(String(b.baseId))
     ||rarityRank(a.rarity)-rarityRank(b.rarity)||b.level-a.level||a.name.localeCompare(b.name,'zh-CN'));
+  // Reset manual grid positions and repack in the sorted order.
+  organizeGrid(s,'bag');
   return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
 const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
@@ -118,11 +121,12 @@ export function bagCard(s,i,esc,preferred){
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
+// Paper-doll slot dimensions only; bag/stash footprints come from
+// itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
-const itemSize=i=>SLOT_SIZE[i.slot]||[1,1];
 const lockIcon=locked=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/>${locked?'<path d="M8 11V8a4 4 0 0 1 8 0v3"/>':'<path d="M8 11V8a4 4 0 0 1 7.8-1.2"/>'}</svg>`;
 export function gridCell(s,i,esc,preferred){
-  const [w,h]=itemSize(i);
+  const {w,h}=itemSize(i);
   const {ok}=wearRequirements(s,i,preferred);
   const wrongClass=wrongProfession(s,i);
   const locked=i.protected===true;
@@ -138,6 +142,7 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
 }
 export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0}){
   const preferred=f.slot==='all'?undefined:f.slot;
+  ensureGridLayout(s);
   const stash=s.stash||[];
   const pages=Math.max(4,Math.ceil(stash.length/288));
   const page=Math.min(Math.max(1,f.stashPage||1),pages);

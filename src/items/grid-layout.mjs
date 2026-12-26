@@ -1,0 +1,323 @@
+// Grid layout data layer for the bag (行囊) and stash (仓库).
+//
+// Every item in those containers carries a persisted cell position:
+//   item.pos = {page, x, y}   // x/y are the top-left cell, 0-based
+// Geometry matches the UI lane (src/ui/bag-grid.mjs): the bag is
+// 12x12 pages (at least 4, expanding when full), a stash page is 12 rows
+// with a display column count that follows the container width, so stored
+// x may run up to 32 columns; callers that know the visible column count
+// pass it as `cols` to canPlace/moveItem for the tighter bound. Item-count
+// limits (inventoryLimit, stash cap) stay as they were and coexist with
+// the cell geometry.
+//
+// Item footprints follow PoE1 base sizes ([width, height] in cells):
+// belts are 2 wide x 1 tall, shields are 2x2 for every family (tower /
+// buckler / spirit / kite / round / spiked), thrusting swords are 1x4,
+// claws 2x2, daggers and wands 1x3, other one-handers 2x3, two-handers
+// 2x4, quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
+import {baseDefinition} from './item-bases.mjs';
+import {FLASK_BASES} from './flasks.mjs';
+import {TINCTURE_BASES} from './tinctures.mjs';
+
+export const GRID_CONTAINERS={
+  bag:{cols:12,rows:12,pages:4,expandablePages:true},
+  stash:{cols:32,rows:12,pages:4,expandablePages:true},
+};
+export const STASH_ITEM_LIMIT=288*4;
+const MAX_PAGE=128;
+
+
+// Footprint by base type, [width, height]. Types not listed fall back to
+// the slot table in itemSize().
+export const SIZE_BY_TYPE={
+  'Two Handed Axe':[2,4],'Two Handed Mace':[2,4],'Two Handed Sword':[2,4],
+  Bow:[2,4],Staff:[2,4],
+  'One Handed Axe':[2,3],'One Handed Mace':[2,3],'One Handed Sword':[2,3],
+  Sceptre:[2,3],Quiver:[2,3],'Body Armour':[2,3],
+  'Thrusting One Handed Sword':[1,4],
+  Dagger:[1,3],Wand:[1,3],
+  Claw:[2,2],Shield:[2,2],Helmet:[2,2],Gloves:[2,2],Boots:[2,2],
+  Belt:[2,1],
+  Amulet:[1,1],Ring:[1,1],
+  Flask:[1,2],Tincture:[1,2],
+  Gem:[1,1],Jewel:[1,1],Currency:[1,1],Map:[1,1],
+};
+const SLOT_SIZE={helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],
+  amulet:[1,1],ring:[1,1],ring1:[1,1],ring2:[1,1]};
+const WEAPON_TYPE_SIZE={claw:[2,2],dagger:[1,3],wand:[1,3],sceptre:[2,3],
+  bow:[2,4],staff:[2,4],axe:[2,3],mace:[2,3],sword:[2,3]};
+
+const flaskBaseIds=new Set(FLASK_BASES.map(b=>b.id));
+const tinctureBaseIds=new Set(TINCTURE_BASES.map(b=>b.id));
+export const isFlaskItem=item=>!!item&&(item.kind==='tincture'||
+  tinctureBaseIds.has(item.baseId)||flaskBaseIds.has(item.baseId));
+
+const size=([w,h])=>({w,h});
+export function itemSize(item){
+  if(!item||typeof item!=='object')return {w:1,h:1};
+  if(item.definitionId)return size(SIZE_BY_TYPE.Gem);
+  if(isFlaskItem(item))return size(SIZE_BY_TYPE.Flask);
+  const def=baseDefinition(item);
+  if(def){
+    // Thrusting swords share the One Handed Sword type in the base data;
+    // they are the dexterity-only ones and are 1x4 in the original.
+    if(def.type==='One Handed Sword'&&!def.requirements?.str)
+      return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
+    if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
+  }
+  if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){
+    if(def?.twoHanded)return {w:2,h:4};
+    return size(WEAPON_TYPE_SIZE[item.weaponType]||[2,3]);
+  }
+  if(item.slot==='offhand')return size(SIZE_BY_TYPE.Shield);
+  if(SLOT_SIZE[item.slot])return size(SLOT_SIZE[item.slot]);
+  // Jewels, currency, maps and anything else without a slot are 1x1.
+  return {w:1,h:1};
+}
+
+export function containerItems(state,container){
+  if(container==='bag')return [...(state.inventory||[]),...(state.flaskBag||[])];
+  if(container==='stash')return [...(state.stash||[])];
+  return [];
+}
+export function findGridItem(state,id){
+  for(const container of ['bag','stash']){
+    const item=containerItems(state,container).find(i=>i.id===id);
+    if(item)return {container,item,kind:isFlaskItem(item)?'flask':'equipment'};
+  }
+  return null;
+}
+function pageCount(state,container){
+  let pages=GRID_CONTAINERS[container].pages;
+  for(const item of containerItems(state,container))
+    if(Number.isInteger(item.pos?.page))pages=Math.max(pages,item.pos.page+1);
+  return pages;
+}
+export const stashPageCount=state=>pageCount(state,'stash');
+export const bagPageCount=state=>pageCount(state,'bag');
+
+const isInt=v=>Number.isInteger(v);
+export function normalizePos(pos,container){
+  if(!pos||typeof pos!=='object')return null;
+  const page=pos.page??0;
+  if(!isInt(pos.x)||!isInt(pos.y)||!isInt(page))return null;
+  if(pos.x<0||pos.y<0||page<0||page>MAX_PAGE)return null;
+  return {page,x:pos.x,y:pos.y};
+}
+function inBounds(container,item,pos,cols){
+  const spec=GRID_CONTAINERS[container];
+  if(!spec||!pos)return false;
+  const {w,h}=itemSize(item);
+  return pos.x+w<=(cols??spec.cols)&&pos.y+h<=spec.rows;
+}
+const rectOf=(item,pos)=>({item,x:pos.x,y:pos.y,page:pos.page,...itemSize(item)});
+const overlaps=(a,b)=>a.page===b.page&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+
+function placedRects(state,container,ignoreIds=new Set()){
+  const rects=[];
+  for(const item of containerItems(state,container)){
+    if(ignoreIds.has(item.id))continue;
+    const pos=normalizePos(item.pos,container);
+    if(pos&&inBounds(container,item,pos))rects.push(rectOf(item,pos));
+  }
+  return rects;
+}
+function conflictsIn(rects,container,item,pos){
+  const rect=rectOf(item,pos);
+  return rects.filter(r=>overlaps(rect,r)).map(r=>r.item);
+}
+
+// Can `item` sit at `pos` in `container` without leaving the grid or
+// overlapping another item? `ignore` holds item ids to disregard (the
+// moving item itself, and a swap partner).
+export function canPlace(state,container,item,pos,{ignore=new Set(),cols}={}){
+  const normalized=normalizePos(pos,container);
+  if(!GRID_CONTAINERS[container])return {ok:false,reason:'未知容器。',conflicts:[]};
+  if(!normalized||!inBounds(container,item,normalized,cols))
+    return {ok:false,reason:'超出格子范围。',conflicts:[]};
+  const conflicts=conflictsIn(placedRects(state,container,ignore),container,item,normalized);
+  if(conflicts.length)return {ok:false,reason:'与其它物品重叠。',conflicts};
+  return {ok:true,pos:normalized,conflicts:[]};
+}
+
+function freeSpotIn(container,item,rects,{page}={}){
+  const spec=GRID_CONTAINERS[container];
+  const {w,h}=itemSize(item);
+  const pages=page!==undefined?[page]:Array.from({length:MAX_PAGE+1},(_,i)=>i);
+  const maxY=spec.rows-h;
+  for(const p of pages){
+    const cells=new Set();
+    for(const r of rects){
+      if(r.page!==p)continue;
+      for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)cells.add(x+','+y);
+    }
+    for(let y=0;y<=maxY;y++)for(let x=0;x+w<=spec.cols;x++){
+      let free=true;
+      for(let dy=0;dy<h&&free;dy++)for(let dx=0;dx<w;dx++)
+        if(cells.has((x+dx)+','+(y+dy))){free=false;break;}
+      if(free)return {x,y,page:p};
+    }
+  }
+  return null;
+}
+// First free cell (page, then top-to-bottom, then left-to-right) that fits
+// the item in the container, or null when the container cannot hold it.
+export function findFreeSpot(state,container,item,{page}={}){
+  if(!GRID_CONTAINERS[container])return null;
+  return freeSpotIn(container,item,placedRects(state,container,new Set([item.id])),{page});
+}
+
+// Give an item that just entered a container a position: keep its existing
+// one when it is still valid and free (unequipping back into its old
+// spot), otherwise take the first free spot.
+export function settleItem(state,container,item){
+  const pos=normalizePos(item.pos,container);
+  if(pos&&canPlace(state,container,item,pos,{ignore:new Set([item.id])}).ok){
+    item.pos=pos;return pos;
+  }
+  const spot=findFreeSpot(state,container,item);
+  if(spot)item.pos=spot;else delete item.pos;
+  return spot;
+}
+
+// Repair pass used on save/load and before manual moves: items with a
+// valid, non-overlapping position keep it (first one wins); missing,
+// invalid or colliding positions are auto-arranged into free spots. This
+// is what gives old saves without coordinates a layout.
+export function ensureGridLayout(state){
+  const report={};
+  for(const container of ['bag','stash']){
+    const settled=[];
+    let kept=0,repaired=0;
+    for(const item of containerItems(state,container)){
+      const pos=normalizePos(item.pos,container);
+      if(pos&&inBounds(container,item,pos)&&!conflictsIn(settled,container,item,pos).length){
+        item.pos=pos;settled.push(rectOf(item,pos));kept++;
+      }else{
+        const spot=freeSpotIn(container,item,settled);
+        if(spot){item.pos=spot;settled.push(rectOf(item,spot));}
+        else delete item.pos;
+        repaired++;
+      }
+    }
+    report[container]={kept,repaired};
+  }
+  return report;
+}
+
+export function validateGridLayout(state){
+  const problems=[];
+  for(const container of ['bag','stash']){
+    const rects=[];
+    for(const item of containerItems(state,container)){
+      const pos=normalizePos(item.pos,container);
+      if(!pos){problems.push({container,id:item.id,reason:'缺少有效坐标'});continue;}
+      if(!inBounds(container,item,pos)){
+        problems.push({container,id:item.id,reason:'坐标越界'});continue;
+      }
+      const rect=rectOf(item,pos);
+      for(const other of rects)
+        if(overlaps(rect,other))
+          problems.push({container,id:item.id,reason:`与 ${other.item.id} 重叠`});
+      rects.push(rect);
+    }
+  }
+  return {ok:!problems.length,problems};
+}
+
+// Occupied cells of one page as a Map of "x,y" -> item id, for UI hints.
+export function gridOccupancy(state,container,page=0){
+  const cells=new Map();
+  for(const rect of placedRects(state,container)){
+    if(rect.page!==page)continue;
+    for(let y=rect.y;y<rect.y+rect.h;y++)
+      for(let x=rect.x;x<rect.x+rect.w;x++)cells.set(x+','+y,rect.item.id);
+  }
+  return cells;
+}
+
+function removeFromContainer(state,container,item){
+  const lists=container==='bag'?[state.inventory,state.flaskBag]:[state.stash];
+  for(const list of lists){
+    if(!Array.isArray(list))continue;
+    const index=list.indexOf(item);
+    if(index>=0){list.splice(index,1);return true;}
+  }
+  return false;
+}
+function addToContainer(state,container,item){
+  if(container==='stash'){(state.stash??=[]).push(item);return;}
+  if(isFlaskItem(item)){(state.flaskBag??=[]).push(item);return;}
+  (state.inventory??=[]).push(item);
+}
+function capacityError(state,container,item){
+  if(container==='stash'&&(state.stash||[]).length>=STASH_ITEM_LIMIT)return '仓库已满。';
+  if(container==='bag'&&!isFlaskItem(item)&&
+    (state.inventory||[]).length>=(state.inventoryLimit??96))return '行囊已满，请先腾出一个位置。';
+  return null;
+}
+
+// Move an item to a cell, within its container or across bag<->stash.
+// Dropping onto exactly one other item swaps the two positions when the
+// other item fits in the vacated spot; dropping onto several items, out
+// of bounds, or into a full container is rejected without side effects.
+// Returns {ok, message, pos?, swapped?}.
+export function moveItem(state,id,toContainer,pos,{cols}={}){
+  if(!GRID_CONTAINERS[toContainer])return {ok:false,message:'未知容器。'};
+  ensureGridLayout(state);
+  const found=findGridItem(state,id);
+  if(!found)return {ok:false,message:'找不到这件物品。'};
+  const {container:fromContainer,item}=found;
+  const target=normalizePos(pos,toContainer);
+  if(!target||!inBounds(toContainer,item,target,cols))
+    return {ok:false,message:'超出格子范围。'};
+  if(toContainer==='stash'&&isFlaskItem(item))
+    return {ok:false,message:'药剂不能存入仓库。'};
+  const fromPos={...item.pos};
+  if(fromContainer===toContainer&&fromPos.x===target.x&&fromPos.y===target.y&&
+    fromPos.page===target.page)return {ok:true,message:'位置未变化。',pos:target};
+  const conflicts=conflictsIn(
+    placedRects(state,toContainer,new Set([item.id])),toContainer,item,target);
+  if(conflicts.length>1)return {ok:false,message:'目标位置压住了多件物品，无法交换。'};
+  if(conflicts.length===1){
+    const other=conflicts[0];
+    if(fromContainer==='stash'&&isFlaskItem(other))
+      return {ok:false,message:'药剂不能存入仓库。'};
+    // The other item must fit in the vacated spot, ignoring both movers.
+    const ignore=new Set([item.id,other.id]);
+    const fits=inBounds(fromContainer,other,fromPos)&&
+      !conflictsIn(placedRects(state,fromContainer,ignore),fromContainer,other,fromPos).length;
+    if(!fits)return {ok:false,message:'对方放不进腾出的位置，无法交换。'};
+    if(fromContainer!==toContainer){
+      removeFromContainer(state,fromContainer,item);
+      removeFromContainer(state,toContainer,other);
+      addToContainer(state,toContainer,item);
+      addToContainer(state,fromContainer,other);
+    }
+    item.pos=target;other.pos=fromPos;
+    return {ok:true,message:`已与 ${other.name||other.id} 交换位置。`,pos:target,swapped:other.id};
+  }
+  if(fromContainer!==toContainer){
+    const full=capacityError(state,toContainer,item);
+    if(full)return {ok:false,message:full};
+    removeFromContainer(state,fromContainer,item);
+    addToContainer(state,toContainer,item);
+  }
+  item.pos=target;
+  return {ok:true,message:'已移动。',pos:target};
+}
+
+// Auto-organize: clear every position in the container and repack in the
+// given order (default: current container order). Array order itself is
+// left to the caller (see organizeBag in wardrobe.mjs).
+export function organizeGrid(state,container,compare){
+  const items=containerItems(state,container);
+  if(compare)items.sort(compare);
+  const settled=[];
+  for(const item of items){
+    const spot=freeSpotIn(container,item,settled);
+    if(spot){item.pos=spot;settled.push(rectOf(item,spot));}
+    else delete item.pos;
+  }
+  return {container,items:items.length};
+}
