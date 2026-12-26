@@ -2,9 +2,12 @@
 // the equipment page) with each item's sockets overlaid in the classic
 // two-column snake layout and gold link bars; right is the gem warehouse,
 // grouped by skill (one tile per definition, count badge), sorted by color
-// (red, green, blue, white) then requirement level. Clicking a skill with
-// several copies opens a picker to choose which level to socket; a single
-// copy sockets directly into the selected socket.
+// (red, green, blue, white) then requirement level. Clicking a skill tile
+// (one copy or several) expands an inline picker inside the warehouse
+// column — never an overlay, so the sockets stay visible and reachable.
+// Gems can be clicked through (pick socket / pick gem) or dragged with
+// pointer events: warehouse or picker cell onto a socket to socket it,
+// socketed gem onto the warehouse or panel blank to unsocket it.
 import {SLOTS} from '../core/data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {GEM_DEFINITIONS, gemInstance, gemInventory} from '../skills/gem-instances.mjs';
@@ -27,7 +30,7 @@ let selectedSocket = null;
 let focusedGemId = null;
 let pickerDefinitionId = null;
 let pickerPage = 0;
-// 选择等级弹窗固定 2 行 × 3 列 = 6 个格子，超过 6 颗翻页。
+// 选择等级展开面板固定 2 行 × 3 列 = 6 个格子，超过 6 颗翻页。
 export const GEM_PICKER_COLS = 3;
 export const GEM_PICKER_ROWS = 2;
 export const GEM_PICKER_CELLS = GEM_PICKER_COLS * GEM_PICKER_ROWS;
@@ -46,6 +49,28 @@ export function openGemPicker(definitionId) { pickerDefinitionId = definitionId;
 export function setGemPickerPage(page) { pickerPage = Math.max(0, page | 0); return pickerPage; }
 export function closeGemPicker() { pickerDefinitionId = null; }
 export function gemPickerOpen() { return pickerDefinitionId; }
+
+// Drag-and-drop verdict, pure so it can be unit-tested without a DOM.
+// source: {from:'warehouse'|'socket', instanceId, slot?, index?}
+// target: {type:'socket', slot, index, occupiedBy?} | {type:'warehouse'}
+//       | {type:'blank'} | {type:'outside'} | null
+// Dropping on an occupied socket replaces/swaps via socketGemInstance.
+export function resolveGemDrop(source, target) {
+  if (!source?.instanceId || !target) return {kind: 'cancel'};
+  if (target.type === 'socket') {
+    if (source.from === 'socket' && source.slot === target.slot && source.index === target.index) {
+      return {kind: 'cancel'};
+    }
+    return {kind: 'socket', slot: target.slot, index: target.index, instanceId: source.instanceId};
+  }
+  if (target.type === 'warehouse' || target.type === 'blank') {
+    if (source.from === 'socket') {
+      return {kind: 'unsocket', slot: source.slot, index: source.index, instanceId: source.instanceId};
+    }
+    return {kind: 'cancel'};
+  }
+  return {kind: 'cancel'};
+}
 
 function socketLayout(item) {
   if (!item?.sockets) return null;
@@ -126,9 +151,9 @@ function renderSocket(state, item, slot, index, color) {
   const [x, y] = positions[index] ?? [index % 2, Math.floor(index / 2)];
   const selected = selectedSocket?.slot === slot && selectedSocket?.index === index;
   const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
-  const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}"`;
+  const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
   if (instance) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" title="${escapeHtml(gemTitle(instance, definition))}（点击卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
+    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" title="${escapeHtml(gemTitle(instance, definition))}（点击卸下，或拖到仓库卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
   }
   if (focusedGemId) {
     return `<button type="button" class="${cls}" ${style} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" title="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
@@ -184,7 +209,7 @@ function detailBar(state, equippedGroups) {
     }
     return `<div class="gem-detail-bar"><strong>${escapeHtml(displayName(instance, definition))}</strong> Lv.${instance.level} · 品质 ${instance.quality}%${roles ? ` · ${roles}` : ''}${targets} — 已选技能，点左侧空孔装入，再点仓库里这颗取消。</div>`;
   }
-  return '<div class="gem-detail-bar muted">点空孔选孔再点仓库技能，或先点仓库技能再点空孔，都能装入；点已装宝石卸下。</div>';
+  return '<div class="gem-detail-bar muted">点仓库技能展开后点选装入，或直接把技能拖到孔上；已装宝石点一下或拖回仓库卸下。</div>';
 }
 
 // Group warehouse copies by skill; sort tiles by color, then requirement
@@ -220,14 +245,10 @@ function renderWarehouseTile(group) {
   const levels = copies.length > 1
     ? `Lv.${copies[copies.length - 1].level}–${top.level}`
     : `Lv.${top.level}${top.quality ? ` · ${top.quality}%` : ''}`;
-  // Single copy sockets straight into the selected socket; several copies
-  // open the level picker first.
-  const action = copies.length > 1
-    ? `data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}"`
-    : selectedSocket
-      ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}" data-id="${escapeHtml(top.id)}"`
-      : `data-action="gem-focus" data-id="${escapeHtml(top.id)}"`;
-  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}"${copies.length > 1 ? ` data-id="${escapeHtml(top.id)}"` : ''} data-definition-id="${escapeHtml(definitionId)}" data-gem-tile="${escapeHtml(definitionId)}" ${action} title="${escapeHtml(name)} · 需求等级 ${requirement}${copies.length > 1 ? ` · ${copies.length} 颗，点击选择等级` : ''}">
+  // One copy or several: clicking expands the inline picker in the
+  // warehouse column; dragging the tile drags the top copy straight out.
+  const expanded = pickerDefinitionId === definitionId;
+  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" title="${escapeHtml(name)} · 需求等级 ${requirement} · ${copies.length} 颗，点击展开选择，或拖到孔上装入">
     ${renderGemDisc(top, definition, true)}
     <span class="gem-inventory-name">${escapeHtml(name)}</span>
     <span class="gem-inventory-meta">${levels} · 需求 ${requirement}</span>
@@ -242,7 +263,7 @@ function renderPicker(state, groups) {
   const {definition, copies, name} = group;
   const socketHint = selectedSocket
     ? `装入 ${slotNames.get(selectedSocket.slot) ?? selectedSocket.slot} 第 ${selectedSocket.index + 1} 孔`
-    : '选好等级后点左侧空孔装入';
+    : '选好等级后点左侧空孔装入，或直接拖到孔上';
   const pages = Math.max(1, Math.ceil(copies.length / GEM_PICKER_CELLS));
   pickerPage = Math.min(pickerPage, pages - 1);
   const pageCopies = copies.slice(pickerPage * GEM_PICKER_CELLS, (pickerPage + 1) * GEM_PICKER_CELLS);
@@ -250,27 +271,27 @@ function renderPicker(state, groups) {
     const action = selectedSocket
       ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}" data-id="${escapeHtml(instance.id)}"`
       : `data-action="gem-focus" data-id="${escapeHtml(instance.id)}"`;
-    return `<button type="button" class="gem-picker-cell" data-instance-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} title="${escapeHtml(gemTitle(instance, definition))} · 需求等级 ${gemRequirementLevel(instance)}">
+    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} title="${escapeHtml(gemTitle(instance, definition))} · 需求等级 ${gemRequirementLevel(instance)} · 点击选中或拖到孔上">
       ${renderGemDisc(instance, definition, true)}
       <span class="gem-picker-level">Lv.${instance.level}</span>
       <span class="gem-inventory-meta">${instance.quality ? `品质 ${instance.quality}% · ` : ''}需求 ${gemRequirementLevel(instance)}</span>
     </button>`;
   });
-  // 不足 6 颗也补空位，弹窗始终是 2×3 六格。
+  // 不足 6 颗也补空位，面板始终是 2×3 六格。
   while (cells.length < GEM_PICKER_CELLS) cells.push('<span class="gem-picker-cell empty" aria-hidden="true"></span>');
   const pager = pages > 1 ? `<footer class="gem-picker-pager">
       <button type="button" data-action="gem-picker-page" data-id="${pickerPage - 1}" ${pickerPage === 0 ? 'disabled' : ''} aria-label="上一页">‹</button>
       <span>${pickerPage + 1} / ${pages}</span>
       <button type="button" data-action="gem-picker-page" data-id="${pickerPage + 1}" ${pickerPage >= pages - 1 ? 'disabled' : ''} aria-label="下一页">›</button>
     </footer>` : '';
-  return `<div class="gem-picker-backdrop" data-action="gem-picker-close">
-    <section class="gem-picker" role="dialog" aria-modal="true" aria-label="选择${escapeHtml(name)}等级">
+  // Inline inside the warehouse column: the paper-doll sockets stay
+  // visible and reachable while choosing (no overlay backdrop).
+  return `<section class="gem-picker gem-picker-inline" role="region" aria-label="选择${escapeHtml(name)}等级">
       <header><strong>${escapeHtml(name)}</strong><span>${copies.length} 颗 · ${escapeHtml(socketHint)}</span>
       <button type="button" class="gem-picker-close" data-action="gem-picker-close" aria-label="关闭">×</button></header>
       <div class="gem-picker-grid">${cells.join('')}</div>
       ${pager}
-    </section>
-  </div>`;
+    </section>`;
 }
 
 export function gemLoadoutView(state) {
@@ -295,11 +316,11 @@ export function gemLoadoutView(state) {
         <div class="paper-doll gem-paper-doll" aria-label="装备插槽">${dollHtml}</div>
         ${detailBar(state, equippedGroups)}
       </div>
-      <section class="gem-inventory" aria-label="未装配技能石仓库">
+      <section class="gem-inventory" data-drop="gem-warehouse" aria-label="未装配技能石仓库">
         <h3>仓库 · ${inventory.length}</h3>
+        ${renderPicker(state, groups)}
         <div class="gem-inventory-list">${warehouseHtml}</div>
       </section>
     </div>
-    ${renderPicker(state, groups)}
   </section>`;
 }

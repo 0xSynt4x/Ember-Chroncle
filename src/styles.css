@@ -153,8 +153,12 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-inventory-name{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:11px;flex:1;min-width:0}
 .gem-inventory-meta{color:var(--muted);font-size:10px;white-space:nowrap}
 .gem-count-badge{position:absolute;right:4px;top:3px;color:var(--gold);font-size:10px;font-weight:700}
-.gem-picker-backdrop{position:fixed;inset:0;z-index:80;background:#05090fb8;display:grid;place-items:center;padding:16px}
-.gem-picker{width:min(380px,100%);border:1px solid var(--gold-soft);background:var(--surface);padding:14px;display:grid;gap:10px}
+.gem-picker{border:1px solid var(--gold-soft);background:var(--surface);padding:10px;display:grid;gap:8px}
+.gem-picker-cell.selected{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+[data-drag-gem]{touch-action:none;cursor:grab}
+.gem-warehouse-tile.drag-source,.gem-picker-cell.drag-source,.gem-socket.drag-source{opacity:.35}
+.gem-socket.drop-hover{box-shadow:0 0 0 3px var(--gold),0 0 16px #d8b25caa;filter:brightness(1.6)}
+#gem-loadout-panel.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
 .gem-picker>header{display:flex;align-items:baseline;gap:8px}
 .gem-picker>header strong{color:var(--gold);font-size:15px}
 .gem-picker>header span{color:var(--muted);font-size:11px;flex:1}

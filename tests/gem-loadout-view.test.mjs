@@ -41,13 +41,13 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   assert.match(html, /data-color="绿"/);
   assert.match(html, /3连/);
   assert.equal((html.match(/gem-link-bar/g) ?? []).length, 2);
-  assert.match(html, /title="火球术 Lv\.7 · 品质 12%（点击卸下）"/);
-  assert.match(html, /title="快速施放辅助 Lv\.4 · 品质 3%（点击卸下）"/);
-  assert.match(html, /title="迅捷 Lv\.9 · 品质 20%（点击卸下）"/);
+  assert.match(html, /title="火球术 Lv\.7 · 品质 12%（点击卸下，或拖到仓库卸下）"/);
+  assert.match(html, /title="快速施放辅助 Lv\.4 · 品质 3%（点击卸下，或拖到仓库卸下）"/);
+  assert.match(html, /title="迅捷 Lv\.9 · 品质 20%（点击卸下，或拖到仓库卸下）"/);
   assert.match(html, /仓库 · 1/);
   assert.match(html, /暴风之盾/);
   assert.match(html, /data-action="gem-unsocket" data-id="gem-1"/);
-  assert.match(html, /data-slot="weapon" data-index="3" data-color="红" data-action="gem-pick-socket"/);
+  assert.match(html, /data-slot="weapon" data-index="3" data-color="红" data-drop="gem-socket" data-occupied-by="" data-action="gem-pick-socket"/);
   assert.doesNotMatch(html, /装入 /);
 });
 

@@ -70,7 +70,7 @@ import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterAttributes} from './ui/character-attributes-view.mjs';
-import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage} from './ui/gem-loadout-view.mjs';
+import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -656,6 +656,13 @@ function renderInventory(){bagPage=Math.min(bagPage,bagPageCount(state));stashPa
 // 移动本身走数据层 perform('grid-move')，界面只算显示坐标到存档坐标的映射。
 let dragState=null,heldState=null,suppressClickUntil=0;
 function dragSource(el){
+  const gemEl=el.closest?.('[data-drag-gem]');
+  if(gemEl&&state&&!qualityMode){
+    const id=gemEl.dataset.dragGem;
+    if(!state.gemInstances?.[id])return null;
+    const from=gemEl.dataset.gemFrom==='socket'?'socket':'warehouse';
+    return {kind:'gem',id,instanceId:id,from,slot:gemEl.dataset.slot,index:Number(gemEl.dataset.index),el:gemEl};
+  }
   const mapEl=el.closest?.('[data-drag-map]');
   if(mapEl&&state){
     const map=(state.maps||[]).find(m=>m.id===mapEl.dataset.dragMap);
@@ -746,7 +753,7 @@ function openItemMenu(source,e){
 document.addEventListener('contextmenu',e=>{
   if(heldState){e.preventDefault();endDrag();return;}
   const source=!e.target.closest?.('.item-lock')&&dragSource(e.target);
-  if(!source)return;
+  if(!source||source.kind==='gem')return;
   e.preventDefault();openItemMenu(source,e);
 });
 document.addEventListener('pointerdown',e=>{
@@ -756,6 +763,7 @@ document.addEventListener('pointerdown',e=>{
 function clearDragHints(){
   document.querySelectorAll('.drop-ghost').forEach(el=>el.remove());
   document.querySelectorAll('[data-drop].drop-hover,[data-drop].drop-invalid').forEach(el=>el.classList.remove('drop-hover','drop-invalid'));
+  document.querySelectorAll('.gem-drop-blank').forEach(el=>el.classList.remove('gem-drop-blank'));
   document.querySelectorAll('.page-tab.tab-hover').forEach(el=>el.classList.remove('tab-hover'));
 }
 function endDrag(){
@@ -782,6 +790,20 @@ function updateDrag(e){
   const d=dragState;if(!d?.active)return;
   d.clone.style.left=`${e.clientX-d.grabX}px`;d.clone.style.top=`${e.clientY-d.grabY}px`;
   clearDragHints();d.cell=null;
+  if(d.kind==='gem'){
+    const target=document.elementFromPoint(e.clientX,e.clientY);
+    const socketEl=target?.closest?.('[data-drop="gem-socket"]');
+    const warehouseEl=!socketEl&&target?.closest?.('[data-drop="gem-warehouse"]');
+    const panel=!socketEl&&!warehouseEl&&target?.closest?.('#gem-loadout-panel');
+    const descriptor=socketEl?{type:'socket',slot:socketEl.dataset.slot,index:Number(socketEl.dataset.index),occupiedBy:socketEl.dataset.occupiedBy||null}
+      :warehouseEl?{type:'warehouse'}:panel?{type:'blank'}:{type:'outside'};
+    const verdict=resolveGemDrop(d,descriptor);
+    if(verdict.kind==='socket')socketEl.classList.add('drop-hover');
+    else if(verdict.kind==='unsocket'&&warehouseEl)warehouseEl.classList.add('drop-hover');
+    else if(verdict.kind==='unsocket'&&panel)panel.classList.add('gem-drop-blank');
+    d.cell={zone:'gem',verdict};
+    return;
+  }
   const target=document.elementFromPoint(e.clientX,e.clientY);
   if(!target)return;
   const tab=target.closest('[data-action="bag-page"],[data-action="stash-page"]');
@@ -841,6 +863,15 @@ window.addEventListener('pointermove',e=>{
 function dropDrag(){
   const d=dragState,cell=d.cell;
   if(!cell)return false;
+  if(d.kind==='gem'){
+    const verdict=cell.verdict;
+    if(verdict.kind==='cancel')return false;
+    const result=verdict.kind==='socket'
+      ?act('gem-socket',{slot:verdict.slot,index:verdict.index,id:d.id})
+      :act('gem-unsocket',{slot:verdict.slot,index:verdict.index});
+    if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
+    return result.ok;
+  }
   if(cell.verdict.kind==='invalid'){toast(cell.verdict.reason||'这里放不下。',true);return false;}
   if(cell.zone==='map-device'){
     selectedMapId=d.id;render();
@@ -882,6 +913,8 @@ function dropDrag(){
 window.addEventListener('pointerup',e=>{
   if(e.button!==undefined&&e.button>0)return;
   const d=dragState;if(!d)return;
+  // 宝石没拖动（纯点击）：放行 click 走点选装入/展开/卸下，不拿起跟随。
+  if(d.kind==='gem'&&!d.active){dragState=null;return;}
   suppressClickUntil=Date.now()+250;
   if(heldState===d){
     // 第二次点击放下：落在页签上先切页继续拿着；落点无效继续拿着，
@@ -1368,7 +1401,8 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'gem-group':{
-      openGemPicker(target.dataset.definitionId);
+      if(gemPickerOpen()===target.dataset.definitionId)closeGemPicker();
+      else openGemPicker(target.dataset.definitionId);
       render();
       break;
     }
@@ -1378,11 +1412,11 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'gem-picker-close':{
-      if(target===event.target||target.classList.contains('gem-picker-close')){closeGemPicker();render();}
+      closeGemPicker();render();
       break;
     }
     case 'gem-focus':{
-      focusGem(id);closeGemPicker();
+      focusGem(id);
       render();
       break;
     }
