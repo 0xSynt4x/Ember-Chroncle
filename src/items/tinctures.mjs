@@ -36,7 +36,7 @@ export const TINCTURE_BASES = [
       {stat:'bleedPct', min:.60, max:.90, label:v=>`近战武器流血伤害提高 ${Math.round(v*100)}%`}]},
   {id:'oakbranch', name:'橡枝酊剂', color:'#a8b05a', manaBurn:.5, cooldown:8,
     implicit:[{stat:'rageOnMeleeHit', min:3, max:3, label:()=>'近战武器击中时获得 3 点怒气'}]},
-  {id:'sporebloom', name:'孢花酊剂', color:'#9a7ad4', manaBurn:.9, cooldown:8,
+  {id:'sporebloom', name:'孢花酊剂', color:'#f0f0f0', manaBurn:.9, cooldown:8,
     implicit:[{stat:'blindChance', min:.25, max:.25, label:()=>'近战武器击中有 25% 几率致盲敌人'},
       {stat:'blindEffectPct', min:.25, max:.35, label:v=>`近战武器致盲效果提高 ${Math.round(v*100)}%`}]},
 ];

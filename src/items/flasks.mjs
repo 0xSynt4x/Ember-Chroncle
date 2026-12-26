@@ -2,7 +2,7 @@
 export const FLASK_BASES=[
  {id:'life',name:'生命药剂',kind:'life',color:'#e05252',chargesMax:30,chargesUse:10,duration:5},
  {id:'mana',name:'魔力药剂',kind:'mana',color:'#4a7fd4',chargesMax:30,chargesUse:10,duration:5},
- {id:'hybrid',name:'混合药剂',kind:'hybrid',color:'#b06fd4',chargesMax:30,chargesUse:12,duration:5},
+ {id:'hybrid',name:'混合药剂',kind:'hybrid',color:'#f0f0f0',chargesMax:30,chargesUse:12,duration:5},
  {id:'granite',name:'花岗岩药剂',kind:'utility',color:'#c9a86a',chargesMax:60,chargesUse:30,duration:6,stats:{armor:1500}},
  {id:'jade',name:'翠玉药剂',kind:'utility',color:'#4caf6d',chargesMax:60,chargesUse:30,duration:6,stats:{evasionRating:1500}},
  {id:'stibnite',name:'黑曜石药剂',kind:'utility',color:'#8a8f98',chargesMax:60,chargesUse:30,duration:6,stats:{block:.08,spellBlock:.08}},
@@ -11,7 +11,7 @@ export const FLASK_BASES=[
  {id:'ruby',name:'红玉药剂',kind:'utility',color:'#e05252',chargesMax:60,chargesUse:30,duration:6,stats:{fireResistance:.2,maxFireResistance:.05}},
  {id:'sapphire',name:'蓝玉药剂',kind:'utility',color:'#4a7fd4',chargesMax:60,chargesUse:30,duration:6,stats:{coldResistance:.2,maxColdResistance:.05}},
  {id:'topaz',name:'黄玉药剂',kind:'utility',color:'#e8c84a',chargesMax:60,chargesUse:30,duration:6,stats:{lightningResistance:.2,maxLightningResistance:.05}},
- {id:'amethyst',name:'紫晶药剂',kind:'utility',color:'#9a5fd4',chargesMax:60,chargesUse:30,duration:6,stats:{chaosResistance:.25}},
+ {id:'amethyst',name:'紫晶药剂',kind:'utility',color:'#f0f0f0',chargesMax:60,chargesUse:30,duration:6,stats:{chaosResistance:.25}},
  {id:'diamond',name:'钻石药剂',kind:'utility',color:'#bfe8f0',chargesMax:60,chargesUse:20,duration:6,stats:{critChance:.08}},
  {id:'silver',name:'银瓶药剂',kind:'utility',color:'#c0c8d0',chargesMax:60,chargesUse:30,duration:6,stats:{onslaughtActive:1,attackSpeed:.1,castSpeed:.1}},
  {id:'gold',name:'金瓶药剂',kind:'utility',color:'#f0c040',chargesMax:60,chargesUse:30,duration:6,stats:{itemQuantity:.3,itemRarity:.3}},
