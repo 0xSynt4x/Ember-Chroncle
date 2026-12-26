@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {AILMENT_RULES} from '../src/combat/ailment-rules.mjs';
-import {applyMinionWither, ageMarks, markPower} from '../src/skills/marks.mjs';
+import {applyMinionWither, ageImpaleWither, witherPower} from '../src/skills/marks.mjs';
 import {applyPobUnique} from '../src/items/pob-uniques.mjs';
 import {POB_UNIQUES} from '../src/data/pob-unique-data.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
@@ -236,11 +236,11 @@ test('Withered refreshes its duration, stacks to five, and uses the lower boss c
   assert.equal(normal.minionWither.stacks, AILMENT_RULES.wither.maxStacks);
   assert.equal(boss.minionWither.stacks, AILMENT_RULES.wither.bossStacks);
   assert.equal(normal.minionWither.remaining, AILMENT_RULES.wither.duration);
-  assert.equal(markPower(normal, 'wither'), .25);
-  near(markPower(boss, 'wither'), .15);
-  ageMarks(normal, 2);
+  assert.equal(witherPower(normal), .25);
+  near(witherPower(boss), .15);
+  ageImpaleWither(normal, 2);
   assert.equal(normal.minionWither.remaining, 3);
-  ageMarks(normal, 3);
+  ageImpaleWither(normal, 3);
   assert.equal(normal.minionWither, undefined);
 });
 

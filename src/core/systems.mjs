@@ -87,10 +87,8 @@ export function gemCostInfo(s, stats, layout) {
   const base = gemManaCost(s.skillId, effectiveGemLevel(s, s.skillId, attributes, sockets));
   let multiplier = 1;
   for (const id of effectiveSupports(s, sockets)) {
-    const gem = SUPPORTS.find(candidate => candidate.id === id);
-    // Mechanic gems drive separate automatic skills or stock. Insight is a
-    // custom experience support and has no PoB mana multiplier.
-    if (gem.mechanic || id === 'insight') continue;
+    // Insight is a custom experience support and has no PoB mana multiplier.
+    if (id === 'insight') continue;
     const source = supportSource(s, id, attributes, sockets);
     multiplier *= gemSupportManaMultiplier(id, source.level);
   }

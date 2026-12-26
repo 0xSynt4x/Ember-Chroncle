@@ -6,12 +6,11 @@ import {
 } from '../src/core/engine.mjs';
 import {makePobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
-import {cursePower} from '../src/skills/curses.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {drainHit} from '../src/combat/survival.mjs';
-import {grantMechanicGem, grantMechanicTalent} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {resolveGemLevel} from '../src/skills/gem-levels.mjs';
 
 const reload = s => deserializeGame(serializeGame(s));
@@ -98,35 +97,6 @@ for (const [classId, id, lifePct, manaPct, flatES, esPct] of [
     near(resumed.playerHp, s.playerHp);
     near(resumed.mana, s.mana);
     near(resumed.barrier, s.barrier);
-  });
-}
-
-for (const [nodes, curses, lifePct, manaPct] of [
-  [[64401], ['frailty'], .01, .01],
-  [[55558], ['hunt'], .03, .01],
-  [[61283], ['frailty'], .01, .03],
-  [[55558, 61283], ['frailty', 'hunt'], .03, .03],
-]) {
-  test(`PoB ${nodes.join(' + ')} awards recovery once for a target affected by ${curses.join(' and ')}`, () => {
-    const s = build('witch', ...nodes);
-    const sources = curses.map(id => grantMechanicGem(s, 'curse', id));
-    const control = structuredClone(s);
-    for (const source of sources) act(control, 'support', {id:source});
-    hit(s);
-    hit(control);
-    assert.ok(s.enemy.curseUntil > s.elapsed);
-    assert.equal(control.enemy.curseUntil, undefined);
-    const resumed = reload(s);
-    const stats = getStats(resumed);
-    near(stats.lifeOnCursedKillPct, lifePct);
-    near(stats.manaOnCursedKillPct, manaPct);
-    resumed.enemy.hp = control.enemy.hp = 1;
-    hit(resumed);
-    hit(control);
-    assert.equal(resumed.recent.kill, resumed.elapsed);
-    assert.equal(control.recent.kill, control.elapsed);
-    near(resumed.playerHp - control.playerHp, stats.fullLife * lifePct);
-    near(resumed.mana - control.mana, stats.maxMana * manaPct);
   });
 }
 
@@ -222,7 +192,7 @@ test('PoB 49969 times incoming armour and outgoing suppression independently in 
 
 test('PoB 34591 increases curse gem levels through a save and refund', () => {
   const s = build('witch', 34591);
-  const gem = grantMechanicGem(s, 'curse', 'frailty');
+  const gem = 'mechanic-curse-frailty';
   const active = getStats(reload(s));
   const control = getStats(reload(refund(s, 34591)));
   assert.equal(resolveGemLevel(gem, 1, active, true).level, 3);
@@ -369,20 +339,6 @@ test('stationary combat grants armour and mana regeneration while light radius a
   near(mage.mana - control.mana, (ordinary.manaRegen / (1 + ordinary.manaRegenPct)) * .3 / 4);
   const scouting = build('witch', 54694);
   near(getStats(scouting).packLead - getStats(refund(scouting, 54694)).packLead, .025);
-});
-
-test('PoB 30974 scales a mark on a hit while leaving the accompanying hex alone', () => {
-  const s = build('witch', 30974);
-  for (const id of ['chains','hunt']) {
-    grantMechanicGem(s, 'curse', id);
-  }
-  const control = refund(s, 30974);
-  hit(s);
-  hit(control);
-  const power = (state, id) => cursePower(state, state.enemy, id, getStats(state));
-  near(power(s, 'hunt') - power(control, 'hunt'), .12 * .2);
-  near(power(s, 'chains'), power(control, 'chains'));
-  near(power(reload(s), 'hunt'), power(s, 'hunt'));
 });
 
 test('PoB cold, lightning and elemental ailment duration and effect scale only their matching ailments', () => {
@@ -539,9 +495,8 @@ test('attack leech uses actual life lost and the physical share after boss mitig
   near(stats.physicalManaLeech, .005);
   const {physical, chaos} = stats.damageParts;
   assert.ok(physical > 0 && chaos > 0);
-  // The first area's boss has 4.2% physical reduction and 4.5% chaos resistance.
-  const dealtPhysical = physical * .958;
-  const share = dealtPhysical / (dealtPhysical + chaos * .955);
+  // Standard boss: no physical reduction, 25% chaos resistance.
+  const share = physical / (physical + chaos * .75);
   s.enemy.isBoss = true;
   const killing = structuredClone(s);
   killing.enemy.hp = 7;

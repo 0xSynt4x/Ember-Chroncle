@@ -4,7 +4,7 @@ import {advanceGame,createGame,generateItem,getStats,perform} from '../src/core/
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {applyCurseGems,curseResistReduction,curseDamageTakenMultiplier,
-  curseEnemyDamageLess,curseActionSpeedLess,curseCritBonus,equippedCurseGems} from '../src/skills/curse-gems.mjs';
+  curseEnemyDamageLess,curseActionSpeedLess,curseCritBonus,equippedCurseGems,enemyMarked,enemyCursed} from '../src/skills/curse-gems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function setup(gemIds, supportIds = []) {
@@ -25,7 +25,7 @@ function setup(gemIds, supportIds = []) {
   supportIds.forEach(place);
   s.running = true;
   advanceGame(s, .25);
-  Object.assign(s.enemy, {hp:1e7, maxHp:1e7, interval:10});
+  Object.assign(s.enemy, {hp:1e7, maxHp:1e7, interval:10, monsterMods:[]});
   s.mana = getStats(s).manaCap;
   return s;
 }
@@ -87,4 +87,31 @@ test('curse gem is not the main skill and combat runs with it socketed', () => {
   const s = setup(['pob-vulnerability', 'pob-poachers-mark']);
   advanceGame(s, 30);
   assert.ok(s.kills > 0 || s.enemy.hp < 1e7);
+});
+
+test('specific curse effect and mark effect scale only their own curse', () => {
+  const s = setup(['mechanic-curse-frailty', 'pob-assassins-mark']);
+  delete s.enemy.curseGems;
+  const stats = {...getStats(s), frailtyCurseEffectPct:.5, markEffectPct:.2,
+    chainsCurseEffectPct:.9, abyssCurseEffectPct:.9};
+  applyCurseGems(s, stats, 'tick');
+  // Elemental Weakness -30% at level 20, scaled by its own +50% only.
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .45) < 1e-9);
+  // Assassin's Mark crit bonus scaled by mark effect +20%.
+  const crit = curseCritBonus(s, s.enemy);
+  assert.ok(Math.abs(crit.chance - .015 * 1.2) < 1e-9);
+  assert.ok(Math.abs(crit.multi - .49 * 1.2) < 1e-9);
+  assert.equal(enemyMarked(s, s.enemy), true);
+  assert.equal(enemyCursed(s, s.enemy), true);
+});
+
+test('Hex Master makes hexes last indefinitely at 20% less effect', () => {
+  const s = setup(['mechanic-curse-frailty']);
+  delete s.enemy.curseGems;
+  const stats = {...getStats(s), hexMaster:true};
+  applyCurseGems(s, stats, 'tick');
+  assert.equal(s.enemy.curseGems['mechanic-curse-frailty'].until, Infinity);
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .30 * .8) < 1e-9);
+  s.elapsed += 3600;
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .30 * .8) < 1e-9);
 });

@@ -2,10 +2,6 @@
 // this module; defaults are inert so existing combat and saves stay unchanged.
 export const AILMENT_RULES = Object.freeze({
   puncture: Object.freeze({ chance: 0, strength: 0.10, duration: 8, hits: 5, maxStacks: 5, bossStacks: 5, effect: 'impale' }),
-  armorBreak: Object.freeze({ chance: 0, strength: 0.08, duration: 5, maxStacks: 5, bossStacks: 3, effect: 'armorReduction' }),
-  burn: Object.freeze({ chance: 0, strength: 0.10, duration: 4, maxStacks: 1, bossStacks: 1, effect: 'fireDot' }),
-  brittle: Object.freeze({ chance: 0, strength: 0.05, duration: 4, maxStacks: 5, bossStacks: 3, effect: 'damageTaken' }),
-  weaken: Object.freeze({ chance: 0, strength: 0.05, duration: 4, maxStacks: 5, bossStacks: 3, effect: 'damageDealt' }),
   wither: Object.freeze({ chance: 0, strength: 0.05, duration: 5, maxStacks: 5, bossStacks: 3, effect: 'chaosDamageTaken' }),
 });
 

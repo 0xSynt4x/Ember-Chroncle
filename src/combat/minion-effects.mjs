@@ -1,5 +1,5 @@
 import {MINION_ACTION_DATA} from '../data/minion-action-data.mjs';
-import {applyMinionWither, markPower} from '../skills/marks.mjs';
+import {applyMinionWither, witherPower} from '../skills/marks.mjs';
 import {AILMENT_RULES} from './ailment-rules.mjs';
 import {strike} from './defense.mjs';
 
@@ -67,10 +67,10 @@ export function applySandstormWither(enemy, unit, action, effect, random) {
   applyMinionWither(enemy, 1, random);
 }
 
-// markPower already includes the project's ordinary Wither stacks. Correct just
+// witherPower already includes the project's ordinary Wither stacks. Correct just
 // the difference while the strongest active aura supplies its PoB per-stack value.
 function auraWitherScale(enemy, offset = 0) {
-  const ordinary = markPower(enemy, 'wither');
+  const ordinary = witherPower(enemy);
   if (!ordinary) return 1;
   let pct = 0;
   for (const effect of enemy.ailments ?? []) {
@@ -84,19 +84,18 @@ function auraWitherScale(enemy, offset = 0) {
 export function sustainSandstormWither(enemy, dt) {
   const areas = enemy.ailments?.filter(isSandstorm);
   if (!areas?.length) return;
-  // ageMarks runs after the ally step. Offset its decay once for the covered
+  // ageImpaleWither runs after the ally step. Offset its decay once for the covered
   // fraction of this tick, regardless of how many areas overlap.
   const covered = Math.min(dt, Math.max(...areas.map(area => area.remaining)));
   const pause = covered * -sandstorm['wither_expire_speed_+%'] / 100;
-  for (const mark of [enemy.minionWither, ...(enemy.marks ?? [])]) {
-    if (mark?.kind === 'wither') mark.remaining = Math.min(wither.duration, mark.remaining + pause);
-  }
+  if (enemy.minionWither?.kind === 'wither')
+    enemy.minionWither.remaining = Math.min(wither.duration, enemy.minionWither.remaining + pause);
   const scale = auraWitherScale(enemy);
   for (const area of areas) area.rate = area.baseRate * scale;
 }
 
 // The shared strike routine applies generic and elemental damage taken and
-// markPower. Adjust only the corresponding typed amount before mitigation.
+// witherPower. Adjust only the corresponding typed amount before mitigation.
 export function strikeWithMinionEffects(state, enemy, amount, parts, kind, stats, breakdown,
   ignoreArmour = false, offset = 0, dotType, attack = false) {
   const coldTaken = enemy.minionFrostUntil > state.elapsed + offset ? hivebornFrost.coldTaken : 0;

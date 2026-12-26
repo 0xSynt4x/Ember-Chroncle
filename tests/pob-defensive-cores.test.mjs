@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {
   advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame, survivalReport,
 } from '../src/core/engine.mjs';
-import {cursePower} from '../src/skills/curses.mjs';
-import {grantMechanicGem, grantMechanicTalent} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -119,86 +118,6 @@ test('Void talent keeps its one-life pool alongside Mind Over Matter', () => {
   const report = survivalReport(reload(s));
   near(report.limits.physical, (stats.barrierMax + stats.maxHp) / (1 - stats.reduction));
   assert.equal(report.limits.chaos, Infinity);
-});
-
-function hexBuild(...ids) {
-  const s = build('witch', 43988, 6109);
-  equipGemAttributes(s);
-  for (const id of ids) {
-    grantMechanicGem(s, 'curse', id);
-  }
-  return s;
-}
-
-function cast(s) {
-  s.seed = 10000;
-  setActionTimer(s, getStats(s).interval);
-  advanceGame(s, .25);
-  assert.equal(s.lastHit.at, s.elapsed);
-  return s.lastHit;
-}
-
-const power = (s, id) => cursePower(s, s.enemy, id, getStats(s));
-
-// Skipped: the curse-support-* gems were deleted and no original curse gem
-// feeds the curse/mark system (socketable PoB curse gems do not apply
-// s.curses), so Hex Master has no curse source left to exercise.
-test.skip('Hex Master keeps a reduced hex on the same enemy while its reduced mark expires at six seconds', () => {
-  const s = hexBuild('frailty', 'hunt');
-  const effect = .12 * 1.05 * .8;
-  assert.equal(power(s, 'frailty'), 0);
-  assert.equal(power(s, 'hunt'), 0);
-  const first = cast(s);
-  near(first.amount, first.raw);
-  const second = cast(s);
-  near(second.amount, second.raw * (1 + effect) ** 2);
-  for (let frame = 0; frame < 23; frame++) {
-    setActionTimer(s, 0);
-    advanceGame(s, .25);
-  }
-  near(power(s, 'hunt'), effect);
-  near(power(s, 'frailty'), effect);
-  advanceGame(s, .25);
-  const loaded = reload(s);
-  assert.equal(power(loaded, 'hunt'), 0);
-  near(power(loaded, 'frailty'), effect);
-  assert.equal(power(reload(refund(loaded, 43988)), 'frailty'), 0);
-  const hit = cast(loaded);
-  near(hit.amount, hit.raw * (1 + effect));
-  near(power(loaded, 'hunt'), effect);
-  loaded.enemy.hp = 1;
-  cast(loaded);
-  assert.equal(loaded.enemy, null);
-  advanceGame(loaded, .25);
-  assert.equal(power(loaded, 'frailty'), 0);
-});
-
-// Skipped: the curse-support-* gems were deleted and no original curse gem
-// feeds the curse/mark system (socketable PoB curse gems do not apply
-// s.curses), so Hex Master has no curse source left to exercise.
-test.skip('Hex Master replaces the sourced mark while its lasting boss hex survives source removal', () => {
-  const s = hexBuild('chains', 'hunt');
-  const huntSource = equippedGemGroups(s).flatMap(group => group.supports)
-    .find(member => member.definition?.id === 'curse-support-hunt')?.definition.id;
-  assert.ok(huntSource, 'expected the linked Hunt support gem');
-  s.enemy.isBoss = true;
-  cast(s);
-  near(power(s, 'chains'), .2 * 1.05 * .8 * .5);
-  near(power(s, 'hunt'), .12 * 1.05 * .8);
-  act(s, 'support', {id:huntSource});
-  grantMechanicGem(s, 'curse', 'abyss');
-  cast(s);
-  assert.deepEqual(s.curses, ['chains', 'abyss']);
-  near(power(s, 'chains'), .2 * 1.05 * .8 * .5);
-  near(power(s, 'abyss'), .15 * 1.05 * .8);
-  assert.equal(power(s, 'hunt'), 0);
-  const withoutAbyss = reload(s);
-  const abyssSource = equippedGemGroups(withoutAbyss).flatMap(group => group.supports)
-    .find(member => member.definition?.id === 'curse-support-abyss')?.definition.id;
-  assert.ok(abyssSource, 'expected the linked Abyss support gem');
-  act(withoutAbyss, 'support', {id:abyssSource});
-  assert.equal(getStats(withoutAbyss).mechanicAccess.curses.abyss, false);
-  assert.equal(power(withoutAbyss, 'abyss'), .15 * 1.05 * .8);
 });
 
 test('Wicked Ward protects ongoing recharge for four seconds from its start, including across saves', () => {

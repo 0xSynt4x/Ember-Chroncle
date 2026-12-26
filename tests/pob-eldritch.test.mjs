@@ -7,14 +7,12 @@ import {convertHit} from '../src/combat/conversion.mjs';
 import {incoming} from '../src/combat/defense.mjs';
 import {generateMap, unlockMaps} from '../src/core/systems.mjs';
 import {grantCorruption} from '../src/items/corruption.mjs';
-import {cursePower} from '../src/skills/curses.mjs';
 import {makePobMod, pobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {bagItems, comparison} from '../src/items/wardrobe.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {
   POB_ELDRITCH_SOURCE, applyEldritchAttributes, conflictEldritch, eldritchLines, eldritchPool,
@@ -632,34 +630,6 @@ test('每阶主属性减伤按该阶门槛取整，巅峰条件与冲突升降�
   assert.throws(() => reload(s), /异能/);
 });
 
-// Skipped: the curse-support-* gems were deleted and no original curse gem
-// feeds the curse/mark system (socketable PoB curse gems do not apply
-// s.curses), so the eldritch curse/mark effect implicits have no curse
-// source left to exercise.
-test.skip('专属诅咒与印记按命中实际施加，双诅咒分别结算', () => {
-  for (const [source, id, base] of [['ElementalWeakness','frailty',.12], ['TemporalChains','chains',.2], ['Despair','abyss',.15]]) {
-    const {s, item} = fixture('helmet');
-    equipGemAttributes(s);
-    select(item, 'ember', `CurseEffect${source}EldritchImplicit1`);
-    equip(s, item);
-    const gloves = generateItem(s, 1, 'normal', 'gloves');
-    select(gloves, 'ichor', 'MarkEffectEldritchImplicit1');
-    s.inventory.push(gloves);
-    equip(s, gloves);
-    const other = id === 'abyss' ? 'rot' : 'hunt';
-    for (const curse of [id, other]) {
-      grantMechanicGem(s, 'curse', curse);
-    }
-    encounter(s);
-    assert.equal(cursePower(s, s.enemy, id, getStats(s)), 0);
-    hit(s);
-    const loaded = reload(s);
-    const stats = getStats(loaded);
-    near(cursePower(loaded, loaded.enemy, id, stats), base * (id === 'abyss' ? 1.16 : 1.1));
-    near(cursePower(loaded, loaded.enemy, other, stats), other === 'hunt' ? .12 * 1.06 : .25);
-  }
-});
-
 test('衣甲的专属光环词缀只增强已装备的对应 PoB 持续技能', () => {
   for (const [source, gemId, key] of [
     ['DeterminationAuraEffect','pob-determination','armorPct'],
@@ -772,8 +742,8 @@ test('毒蛇打击偷取按首领物理减伤和混沌抗性分别结算后的�
     equip(s, item);
     encounter(s, true);
     const parts = getStats(s).damageParts;
-    const physical = parts.physical * (1 - .06 * .7);
-    const chaos = parts.chaos * (1 - .06 * .75);
+    const physical = parts.physical;
+    const chaos = parts.chaos * .75;
     assert.ok(physical > 0 && chaos > 0);
     const share = (type === 'Physical' ? physical : chaos) / (physical + chaos);
     const damage = hit(s);

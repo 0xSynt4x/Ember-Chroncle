@@ -3,8 +3,6 @@
 // text can never drift from what combat actually does. No stat table lives here.
 import {supportBonuses, supportSource, effectiveGemLevel, gemEquipmentStats} from '../core/systems.mjs';
 import {canSupport, skillFor, SUPPORTS, SUPPORT_LIMIT} from './skill-data.mjs';
-import {curseGemText} from './curses.mjs';
-import {runeGemInfo} from './runes.mjs';
 import {gemRequirementReason} from './gem-levels.mjs';
 import {socketInfo} from '../items/sockets.mjs';
 
@@ -45,11 +43,6 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
   stats=trial.stats;
   const lv=effectiveGemLevel(linked,gem.id,stats);
   if(gem.id==='divine-sentinel')return `召唤生物范围效果 +${w.minionSupport.divineSentinel.areaOfEffectPct}% · 最大生命提高 ${signed(w.minionSupport.lifePct-b.minionSupport.lifePct)} · 生成哨兵时随机获得六种圣堂光环之一`;
-  if(gem.mechanic?.type==='curse')return curseGemText(linked,gem.mechanic.id,stats);
-  if(gem.mechanic?.type==='rune'){
-    const info=runeGemInfo(linked,gem.mechanic.id,stats);
-    if(info)return `符阵伤害为 1 级的 ${+(info.multiplier*100).toFixed(2)}%${info.throwSpeed?` · 投掷速度 ${signed(info.throwSpeed)}`:''}`;
-  }
   const L={
     force:()=>`每第3次近战攻击伤害 总增 +${Math.round(w.ruthless*100)}%`,
     haste:()=>`攻击速度 ${signed((w.attackSpeed||1)/(b.attackSpeed||1)-1)}`,

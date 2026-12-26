@@ -10,26 +10,28 @@ import {canSupport} from './skill-data.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 import {monsterModEffects} from '../combat/monster-mods.mjs';
 
-// Any curse (hex or mark, gem or legacy mechanic curse) active on the enemy.
+// Any curse (hex or mark) active on the enemy.
 export function enemyCursed(s, e) {
   if (!e || e.hp <= 0) return false;
-  if (e.curseUntil > s.elapsed || e.lastingHex) return true;
   return Object.values(e.curseGems || {}).some(entry => entry.until > s.elapsed);
 }
 
+// A mark curse (战争/刺客/狙击者/猎手/炼金术士印记) active on the enemy;
+// gates the original "marked enemy" passives.
+export function enemyMarked(s, e) {
+  if (!e || e.hp <= 0) return false;
+  return Object.entries(e.curseGems || {}).some(([id, entry]) =>
+    CURSE_GEMS[id]?.kind === 'mark' && entry.until > s.elapsed);
+}
+
 // Fraction of the longest-running active curse's duration already expired
-// (Malediction gate). Marks persist in this model, so only finite hexes
-// and legacy curses count.
+// (Malediction gate). Marks persist in this model, so only finite hexes count.
 export function curseExpiredFraction(s, e) {
   let fraction = 0;
   for (const entry of Object.values(e?.curseGems || {})) {
     if (!(entry.until > s.elapsed) || !Number.isFinite(entry.duration) || entry.duration <= 0) continue;
     const appliedAt = entry.appliedAt ?? entry.until - entry.duration;
     fraction = Math.max(fraction, (s.elapsed - appliedAt) / entry.duration);
-  }
-  if (e?.curseUntil > s.elapsed) {
-    const duration = e.curseDuration || 6;
-    fraction = Math.max(fraction, (s.elapsed - (e.curseUntil - duration)) / duration);
   }
   return fraction;
 }
@@ -176,8 +178,17 @@ export function curseLimits(stats) {
   return {hex: Math.max(0, 1 + Math.floor(stats?.additionalCurse || 0)), mark: 1};
 }
 
+// Eldritch implicit "increased <curse> Curse Effect" stats, keyed by the
+// curse gem they strengthen.
+const SPECIFIC_CURSE_EFFECT = {
+  'mechanic-curse-frailty': 'frailtyCurseEffectPct',
+  'mechanic-curse-chains': 'chainsCurseEffectPct',
+  'mechanic-curse-abyss': 'abyssCurseEffectPct',
+};
 function effectScale(gem, stats, enemy) {
-  let scale = 1 + (stats?.curseEffectPct || 0);
+  let scale = 1 + (stats?.curseEffectPct || 0)
+    + (stats?.[SPECIFIC_CURSE_EFFECT[gem.id]] || 0)
+    + (gem.kind === 'mark' ? stats?.markEffectPct || 0 : 0);
   if (gem.mode === 'blasphemy') scale *= 0.75; // -25% final (constantStats)
   if (gem.mode === 'bane') {
     // Bane: linked curse effect -25% final, +1% per Bane quality point.
@@ -205,6 +216,8 @@ function durationOf(gem, stats, baneCurseCount = 0) {
         * baneCurseCount / 100)
       * (1 + (stats?.skillDurationPct || 0));
   }
+  // Hex Master: hex duration is infinite (effect already scaled -20%).
+  if (stats?.hexMaster && gem.kind === 'hex') return Infinity;
   const base = rowValues(gem.id, gem.level).base_skill_effect_duration
     ?? constants(gem.id).base_skill_effect_duration;
   // Marks carry no duration row in PoB data; they persist on the enemy

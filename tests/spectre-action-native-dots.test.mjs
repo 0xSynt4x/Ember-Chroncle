@@ -133,11 +133,11 @@ test('native DoTs use their own resistance and physical-reduction channels', () 
     assert.ok(Math.abs(result.dealt-result.expected) < 1e-9,
       `${result.expected} expected typed DoT damage, received ${result.dealt}`);
   }
-  assert.ok(cold.defenses.resistance.cold !== cold.defenses.resistance.chaos,
-    'cold resistance differs from chaos resistance in the test encounter');
+  assert.equal(cold.defenses.resistance.cold, 0,
+    'ordinary monsters have no inherent resistance');
   assert.ok(resistantCold.defenses.resistance.cold > cold.defenses.resistance.cold);
-  assert.ok(physical.defenses.physicalReduction > 0);
-  assert.ok(armoredPhysical.defenses.physicalReduction > physical.defenses.physicalReduction);
+  assert.equal(physical.defenses.physicalReduction, 0);
+  assert.equal(armoredPhysical.defenses.physicalReduction, .25);
 });
 
 test('Swift Affliction modifies cold and physical native DoT rates and durations', () => {

@@ -44,12 +44,11 @@ function sourceRecord({slot, item, group, socketIndex, instance, definition, rol
     gemInstanceId: instance?.id ?? null,
     definitionId: definition?.id ?? instance?.definitionId ?? null,
     supportedInstanceId,
-    mechanismId: definition?.mechanic?.id ?? definition?.effectId ?? definition?.id ?? null,
+    mechanismId: definition?.effectId ?? definition?.id ?? null,
     role,
-    activation: isPersistent(definition) || definition?.mechanic?.type === 'aura'
+    activation: isPersistent(definition)
       ? 'persistent'
-      : definition?.mechanic?.type === 'trigger' ? 'trigger'
-        : role === 'support' ? 'passive' : 'scheduled',
+      : role === 'support' ? 'passive' : 'scheduled',
     order: [equipmentOrder.indexOf(slot), socketIndex, group.start],
     valid: !reason,
     reason,
