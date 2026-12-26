@@ -70,7 +70,7 @@ import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterAttributes} from './ui/character-attributes-view.mjs';
-import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem} from './ui/gem-loadout-view.mjs';
+import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker} from './ui/gem-loadout-view.mjs';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1367,15 +1367,24 @@ document.addEventListener('click',event=>{
       render();
       break;
     }
+    case 'gem-group':{
+      openGemPicker(target.dataset.definitionId);
+      render();
+      break;
+    }
+    case 'gem-picker-close':{
+      if(target===event.target||target.classList.contains('gem-picker-close')){closeGemPicker();render();}
+      break;
+    }
     case 'gem-focus':{
-      focusGem(id);
+      focusGem(id);closeGemPicker();
       render();
       break;
     }
     case 'gem-socket':case 'gem-unsocket':{
       const slot=target.dataset.slot,index=Number(target.dataset.index);
       const result=act(a,{slot,index,id});
-      if(result.ok){clearGemSocketSelection();render();}
+      if(result.ok){clearGemSocketSelection();closeGemPicker();render();}
       break;
     }
     case 'warcry':case 'warcry-quality':{

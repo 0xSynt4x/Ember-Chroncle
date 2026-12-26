@@ -85,3 +85,50 @@ test('rejects a pre-contract socket shape without reading legacy links', () => {
 
   assert.throws(() => gemLoadoutView(state), /colors、gemIds、linkGroups/);
 });
+
+import {groupWarehouseGems, openGemPicker, closeGemPicker, pickGemSocket, clearGemSocketSelection} from '../src/ui/gem-loadout-view.mjs';
+
+test('warehouse groups copies by skill, sorted by color then requirement level', () => {
+  const state = newState();
+  createGemInstance(state, 'fireball', {level: 3});          // blue, req 1
+  createGemInstance(state, 'fireball', {level: 12});         // same skill, second copy
+  createGemInstance(state, 'faster-casting', {level: 2});    // blue support, req 18
+  createGemInstance(state, 'pob-haste', {level: 1});         // green, req 24
+  const groups = groupWarehouseGems(Object.values(state.gemInstances));
+  assert.deepEqual(groups.map(g => g.definitionId), ['pob-haste', 'fireball', 'faster-casting']);
+  assert.equal(groups[1].copies.length, 2);
+  assert.equal(groups[1].copies[0].level, 12);
+
+  const html = gemLoadoutView(state);
+  assert.match(html, /仓库 · 4/);
+  assert.equal((html.match(/gem-warehouse-tile/g) ?? []).length, 3);
+  assert.match(html, /×2/);
+  assert.match(html, /data-action="gem-group" data-definition-id="fireball"/);
+  // Doll layout: paper doll on the left, warehouse on the right.
+  assert.ok(html.indexOf('gem-paper-doll') < html.indexOf('gem-inventory'));
+  assert.match(html, /slot-weapon/);
+  assert.match(html, /slot-belt/);
+});
+
+test('picker lists every copy level and sockets the chosen one', () => {
+  const state = newState();
+  const low = createGemInstance(state, 'fireball', {level: 3, quality: 5});
+  const high = createGemInstance(state, 'fireball', {level: 12});
+  state.equipment.weapon = {
+    id: 'item-weapon', name: 'Staff',
+    sockets: createSocketLayout(['蓝', '蓝'], [[0, 1]]),
+  };
+  pickGemSocket('weapon', 0);
+  openGemPicker('fireball');
+  const html = gemLoadoutView(state);
+  assert.match(html, /gem-picker/);
+  assert.match(html, /2 颗 · 装入 主手 第 1 孔/);
+  const picker = html.slice(html.indexOf('gem-picker-list'));
+  assert.ok(picker.indexOf('Lv.12') < picker.indexOf('Lv.3'));
+  assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
+  assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
+  assert.match(html, /需求等级 \d+/);
+  closeGemPicker();
+  clearGemSocketSelection();
+  assert.doesNotMatch(gemLoadoutView(state), /gem-picker-backdrop/);
+});
