@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,generateItem,advanceGame,bulkSalvagePlan,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
-import {comparison,bagItems,bagCard,influenceName} from '../src/items/wardrobe.mjs';
+import {itemDetail,bagItems,bagCard,influenceName} from '../src/items/wardrobe.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod,pobModsForItem,pobSpecialModsForItem} from '../src/items/pob-mods.mjs';
 import {eldritchLines,rollEldritch} from '../src/items/pob-eldritch.mjs';
@@ -28,13 +28,13 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   const s=createGame('witch',41);
   s.level=10;
   const item=candidate(s,'Quartz Wand');
-  const detail=comparison(s,item,null,String,()=> '');
-  for(const {html} of [detail,comparison(s,item,null,String)]){
+  const detail=itemDetail(s,item,null,String,{detail:true});
+  for(const {html} of [detail,itemDetail(s,item,null,String)]){
     assert.match(html,/石英法杖/);
     assert.match(html,/Quartz Wand/);
-    assert.match(html,/单手魔杖/);
+    assert.match(html,/法杖/);
     assert.match(html,/每秒 1\.45 次/);
-    assert.match(html,/插槽上限 3/);
+    assert.match(html,/\d 孔/);
     assert.doesNotMatch(html,/PoB|游戏穿戴/);
     assert.match(html,/gem-stats-unmet[^>]*><span><b>18<\/b><small>需求等级<\/small><\/span><span><b>65<\/b><small>智慧<\/small>/);
     assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
@@ -44,31 +44,30 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   assert.doesNotMatch(bagCard(s,item,String),/data-level=/);
   s.level=100;
   const sword=candidate(s,'Vaal Greatsword');
-  const rejected=comparison(s,sword,null,String,()=>assert.fail('wrong class'));
+  const rejected=itemDetail(s,sword,null,String,{detail:true});
   assert.match(rejected.html,/双手剑/);
-  assert.match(rejected.html,/插槽上限 6/);
+  assert.match(rejected.html,/\d 孔/);
   assert.doesNotMatch(rejected.html,/PoB|游戏穿戴/);
   assert.match(rejected.html,/职业不符/);
   assert.match(rejected.actions,/data-action="equip"[^>]*disabled/);
   const quiver=candidate(s,'Serrated Arrow Quiver');
-  assert.match(comparison(s,quiver,null,String).html,/插槽上限 0/);
+  assert.match(itemDetail(s,quiver,null,String).html,/无插槽/);
 });
 
-test('impact shows real spell, mana, shield and mitigation changes with their units and direction',()=>{
+test('detail card shows only the item itself, no worn piece or stat deltas',()=>{
   const s=createGame('witch',52);
   s.level=100;
-  const summary=item=>comparison(s,item,null,String).html.match(/<div class="impact">(.*?)<\/div>/s)?.[1]??'';
-  const moon=candidate(s,'Moonstone Ring');
-  assert.match(summary(moon),/施放间隔 <b class="positive">-[\d.]+ 秒/);
-  const mana=candidate(s,'Paua Ring');
-  assert.match(summary(mana),/最大魔力 <b class="positive">\+\d+/);
-  assert.match(summary(mana),/魔力秒回 <b class="positive">\+[\d.]+/);
-  assert.match(summary(candidate(s,'Spiked Bundle')),/法术压制 <b class="positive">\+\d+ 百分点/);
-  assert.match(summary(candidate(s,'Simple Robe')),/能量护盾 <b class="positive">\+\d+/);
-  assert.match(summary(candidate(s,'Amethyst Ring')),/混沌抗性 <b class="positive">\+\d+ 百分点/);
-  s.equipment.ring1=moon;
-  s.inventory.splice(s.inventory.indexOf(moon),1);
-  assert.match(comparison(s,mana,'ring1',String).html,/施放间隔 <b class="red">\+[\d.]+ 秒/);
+  const worn=candidate(s,'Moonstone Ring');
+  s.equipment.ring1=worn;
+  s.inventory.splice(s.inventory.indexOf(worn),1);
+  const item=candidate(s,'Paua Ring');
+  for(const {html} of [itemDetail(s,item,'ring1',String),itemDetail(s,item,'ring1',String,{detail:true})]){
+    assert.equal(html.match(/class="plate /g).length,1);
+    assert.ok(html.includes(`<h3>${item.name}</h3>`));
+    assert.ok(!html.includes(`<h3>${worn.name}</h3>`));
+    assert.doesNotMatch(html,/class="impact"|ring-target|换装对比|equipment-comparison/);
+  }
+  assert.equal(itemDetail(s,item,'ring1',String,{detail:true}).title,'左戒 · 装备详情');
 });
 test('both rings share a filter but inspection and the equip button honor the chosen hand',()=>{
   const s=createGame('ranger',42);s.level=40;
@@ -79,14 +78,14 @@ test('both rings share a filter but inspection and the equip button honor the ch
   const before=structuredClone(s);
   for(const slot of ['ring1','ring2']){
     const rings=bagItems(s,{...filters,slot});assert.equal(rings.length,2);
-    const item=rings[0],{html,actions}=comparison(s,item,slot,String,()=>'<table></table>');
-    assert.ok(html.includes(`<h3>${s.equipment[slot].name}</h3>`));
+    const item=rings[0],{html,actions}=itemDetail(s,item,slot,String,{detail:true});
+    assert.ok(!html.includes(`<h3>${s.equipment[slot].name}</h3>`));
     assert.ok(html.includes(`<h3>${item.name}</h3>`));
     assert.ok(actions.includes(`data-slot="${slot}"`));
-    assert.equal(html.match(/class="plate /g).length,2);
+    assert.equal(html.match(/class="plate /g).length,1);
     assert.match(html,/范围/);
-    assert.doesNotMatch(comparison(s,item,slot,String).html,/范围/);
-    assert.match(comparison(s,item,slot,String,null,true).html,/范围/);
+    assert.doesNotMatch(itemDetail(s,item,slot,String).html,/范围/);
+    assert.match(itemDetail(s,item,slot,String,{advanced:true}).html,/范围/);
   }
   assert.deepEqual(s,before);
 });
@@ -94,7 +93,7 @@ test('an unwearable piece explains the exact modifier level requirement without 
   const s=createGame('ranger',10),i=candidate(s,'Iron Ring');
   i.level=100;i.rarity='magic';
   i.suffixes=[makePobMod(i,'Strength9',()=>0)];
-  const {html,actions}=comparison(s,i,null,String,()=>assert.fail('invalid preview'));
+  const {html,actions}=itemDetail(s,i,null,String,{detail:true});
   assert.match(html,/穿戴需要等级 65（还差 64）/);assert.doesNotMatch(html,/可穿戴|class="impact"/);
   assert.doesNotMatch(html,/PoB|游戏穿戴/);
   assert.match(html,/gem-stats-unmet[^>]*><span><b>65<\/b><small>需求等级<\/small>/);
@@ -102,23 +101,23 @@ test('an unwearable piece explains the exact modifier level requirement without 
   assert.match(bagCard(s,i,String),/data-level="65"/);
 });
 
-test('one-handed weapons compare and equip into either hand, including the offhand inventory filter',()=>{
+test('one-handed weapons equip into the preferred hand, including the offhand inventory filter',()=>{
   const s=createGame('witch',10);
   const item=candidate(s,'Driftwood Wand');
   const twoHanded=candidate(s,'Vaal Greatsword');
   assert.deepEqual(bagItems(s,{...filters,slot:'offhand'}),[item]);
   const before=structuredClone(s);
   for(const slot of ['weapon','offhand']){
-    const {html,actions}=comparison(s,item,slot,String,()=> '');
-    assert.equal(html.match(/data-action="ring-target"/g).length,2);
-    assert.ok(html.includes(`data-slot="${slot}" aria-pressed="true"`));
+    const {html,actions}=itemDetail(s,item,slot,String,{detail:true});
+    assert.doesNotMatch(html,/ring-target|比较/);
+    assert.ok(html.includes(`data-slot="${slot}"`));
     assert.ok(actions.includes(`data-slot="${slot}"`));
     assert.doesNotMatch(actions,/data-action="equip"[^>]*disabled/);
   }
-  assert.doesNotMatch(comparison(s,twoHanded,null,String,()=> '').html,/ring-target/);
+  assert.doesNotMatch(itemDetail(s,twoHanded,null,String,{detail:true}).html,/ring-target/);
   assert.deepEqual(s,before);
   assert.ok(perform(s,'equip',{id:item.id,slot:'offhand'}).ok);
-  const worn=comparison(s,item,null,String,()=> '');
+  const worn=itemDetail(s,item,null,String,{detail:true});
   assert.ok(worn.html.includes('data-slot="offhand"'));
   assert.doesNotMatch(worn.html,/ring-target/);
   assert.match(worn.actions,/data-action="unequip"/);
@@ -133,8 +132,8 @@ test('hybrids expose each roll, the base-specific tier, spawn weights and blocke
   // All ordinary Quartz Wand suffixes now resolve. Keep the unimplemented
   // triggered skill as a real essence roll in both compact and expanded views.
   item.suffixes=[makePobMod(item,'essence:20:8:FireBurstOnHitEssence1',()=>0)];
-  const detail=comparison(s,item,null,String,()=> '').html;
-  const advanced=comparison(s,item,null,String,null,true).html;
+  const detail=itemDetail(s,item,null,String,{detail:true}).html;
+  const advanced=itemDetail(s,item,null,String,{advanced:true}).html;
   for(const html of [detail,advanced]){
     assert.match(html,/前 T8/);
     assert.match(html,/局部物理伤害 \+15% · 局部命中值 \+16/);
@@ -157,7 +156,7 @@ test('essence, bench, veiled and influenced rolls keep their source and modifier
   const options=['essence','bench','veiled'].map(source=>pobSpecialModsForItem(item,source)[0]);
   options.push(pobModsForItem(item).find(d=>d.influence==='crusader'));
   for(const def of options)item[def.side].push(makePobMod(item,def.id,()=>0));
-  const html=comparison(s,item,null,String,null,true).html;
+  const html=itemDetail(s,item,null,String,{advanced:true}).html;
   for(const label of ['精华 · Whispering Essence of Hatred','工艺台','隐匿','势力 · 圣战者'])assert.ok(html.includes(label),label);
   for(const def of options){
     assert.ok(html.includes(def.name));
@@ -190,7 +189,7 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
     const card=bagCard(loaded,gear,String);
     assert.ok(card.includes(name));
     assert.equal(card.includes('异界地图掉落'),map);
-    const html=comparison(loaded,gear,null,String,null,true).html;
+    const html=itemDetail(loaded,gear,null,String,{advanced:true}).html;
     assert.ok(html.includes(`势力 · ${name} · 物等 ${def.level} 起`));
     for(const query of [id,`${name} T${roll.tier}`,map?`${name} 异界地图掉落`:name]){
       assert.deepEqual(bagItems(loaded,{...filters,query}),[gear]);
@@ -240,16 +239,16 @@ test('unique rolls replace the ordinary base implicit in filters, hover, and ins
   const item=generateItem(s,100,'unique','ring1',undefined,'pob/unique/ring/Circle of Ambition');
   s.inventory.push(item);
   assert.equal(item.implicits[0].stat,'resistance');
-  const {html}=comparison(s,item,null,String,()=> '');
+  const {html}=itemDetail(s,item,null,String,{detail:true});
   assert.match(html,/Circle of Ambition/);
   assert.match(html,/（未生效）/);
   assert.doesNotMatch(html,/<b>隐式<\/b>|可洗词缀/);
-  assert.doesNotMatch(comparison(s,item,null,String).html,/<b>隐式<\/b>/);
+  assert.doesNotMatch(itemDetail(s,item,null,String).html,/<b>隐式<\/b>/);
   assert.deepEqual(bagItems(s,{...filters,query:'Herald of Thunder'}),[item]);
   assert.deepEqual(bagItems(s,{...filters,query:'元素抗性 +9%'}),[]);
 });
 
-test('both real eldritch rolls replace the base implicit for search, cards, and comparison',()=>{
+test('both real eldritch rolls replace the base implicit for search, cards, and the detail card',()=>{
   const s=createGame('witch',72);s.level=100;
   const item=candidate(s,'Astral Plate');
   assert.equal(item.implicits[0].stat,'resistance');
@@ -257,7 +256,7 @@ test('both real eldritch rolls replace the base implicit for search, cards, and 
   item.eldritch.ichor=rollEldritch(item,'ichor',2,()=>0);
   const lines=eldritchLines(item);
   assert.equal(lines.length,2);
-  for(const html of [comparison(s,item,null,String).html,bagCard(s,item,String)]){
+  for(const html of [itemDetail(s,item,null,String).html,bagCard(s,item,String)]){
     for(const line of lines)assert.ok(html.includes(line),line);
     assert.doesNotMatch(html,/<b>隐式<\/b>|NaN/);
   }
@@ -284,8 +283,8 @@ test('corruption replaces base, eldritch and unique implicits in item views and 
     assert.ok(lines.length>=2);
     if(!lines.some(line=>line.text.includes(oldText)||line.name?.includes(oldText)))assert.deepEqual(bagItems(saved,{...filters,query:oldText}),[]);
     const card=bagCard(saved,gear,String);
-    const detail=comparison(saved,gear,null,String,()=> '').html;
-    const hover=comparison(saved,gear,null,String).html;
+    const detail=itemDetail(saved,gear,null,String,{detail:true}).html;
+    const hover=itemDetail(saved,gear,null,String).html;
     for(const line of lines){
       assert.deepEqual(bagItems(saved,{...filters,query:line.text}),[gear]);
       assert.ok(detail.includes(line.name)&&detail.includes(line.text));

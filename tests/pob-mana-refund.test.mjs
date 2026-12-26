@@ -9,7 +9,7 @@ import {castAutomaticMinionAction,castMinion,tickAllies} from '../src/combat/all
 import {random,supportBonuses} from '../src/core/systems.mjs';
 import {paymentPool,paySkillCost} from '../src/combat/survival.mjs';
 import {tickWarcries,warcryInfo} from '../src/skills/warcries.mjs';
-import {bagCard,comparison} from '../src/items/wardrobe.mjs';
+import {bagCard,itemDetail} from '../src/items/wardrobe.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -108,7 +108,7 @@ test('three PoB glove implicits keep all six rolls, the max-Mana penalty, displa
       near(r.manaCostRefundChance,percent/100);near(r.manaPct,-.3);
       assert.equal(r.maxMana,Math.round((34+s.level*6+Math.floor(r.intelligence/2)+r.bonusMana)*.7));
       assert.ok(bagCard(s,item,String).includes(`返还等量魔力的几率 +${percent}%`));
-      assert.match(comparison(s,item,undefined,String,null,true).html,/范围 25%–30%/);
+      assert.match(itemDetail(s,item,undefined,String,{advanced:true}).html,/范围 25%–30%/);
       const saved=reload(s);
       assert.deepEqual(saved.equipment.gloves,item);
       near(getStats(saved).manaCostRefundChance,percent/100);

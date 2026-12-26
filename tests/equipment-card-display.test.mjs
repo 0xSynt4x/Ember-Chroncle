@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createGame,generateItem} from '../src/core/engine.mjs';
-import {comparison} from '../src/items/wardrobe.mjs';
+import {itemDetail} from '../src/items/wardrobe.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 
 function candidate(s,english){
@@ -18,13 +18,13 @@ test('equipment card hides met requirements and shows unmet ones red, gem-card s
   const s=createGame('witch',7);
   s.level=100;
   const easy=candidate(s,'Iron Ring');
-  const met=comparison(s,easy,null,String).html;
+  const met=itemDetail(s,easy,null,String).html;
   assert.doesNotMatch(met,/PoB|游戏穿戴|gem-stats-unmet|需求等级/);
   assert.match(met,/gem-chips/);
   assert.match(met,/gem-chip/);
   s.level=1;
   const hard=candidate(s,'Quartz Wand');
-  const unmet=comparison(s,hard,null,String).html;
+  const unmet=itemDetail(s,hard,null,String).html;
   assert.doesNotMatch(unmet,/PoB|游戏穿戴/);
   assert.match(unmet,/gem-stats gem-stats-unmet plate-requirements/);
   assert.match(unmet,/<b>18<\/b><small>需求等级<\/small>/);
