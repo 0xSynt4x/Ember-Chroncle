@@ -142,7 +142,7 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -192,10 +192,10 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
   <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
-  <div class="poe-stash">
+  ${hideStash?'':`<div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length} 件</span></strong><div class="page-tabs stash-tabs" role="group" aria-label="仓库页">${pageTabs('stash-page',stashPages,stashPage,stashCount)}</div></div>
   <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
-  </div></section>`;
+  </div>`}</section>`;
 }
 
 function rangeText(def){

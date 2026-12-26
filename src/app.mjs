@@ -27,6 +27,7 @@ import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
+import {benchView} from './ui/bench-view.mjs';
 import {unveilOffer} from './items/unveil.mjs';
 import {catalystView} from './ui/catalyst-view.mjs';
 import {CATALYSTS,catalystOffer} from './items/catalyst.mjs';
@@ -483,10 +484,10 @@ function syncInventory(){
   const grid=$('#main-content .bag-grid')||$('#main-content .item-grid');if(!grid)return;
   const crafting=view==='craft';
   if(crafting&&craftId&&!findItem(craftId)){craftId=null;render();return;}
-  const allItems=crafting?[...state.inventory,...Object.values(state.equipment).filter(Boolean)]:filteredInventoryItems();
-  const allFlasks=crafting?[]:filteredBagFlasks();
+  const allItems=filteredInventoryItems();
+  const allFlasks=filteredBagFlasks();
   let items=allItems,flasks=allFlasks,pos=null;
-  if(!crafting){
+  {
     ensureGridLayout(state);pos=bagLayout(state);
     items=allItems.filter(i=>pos.get(i.id)?.page===bagPage-1);
     flasks=allFlasks.filter(f=>pos.get(f.id)?.page===bagPage-1);
@@ -499,10 +500,10 @@ function syncInventory(){
       badge.textContent=count||'';
     }
   }
-  const entries=[...items.map(item=>({id:item.id,html:()=>crafting?itemCard(item,Object.values(state.equipment).includes(item)):gridCell(state,item,esc,bagTarget(item),pos.get(item.id))})),
+  const entries=[...items.map(item=>({id:item.id,html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id))})),
     ...flasks.map(f=>({id:f.id,html:()=>flaskBagCell(f,pos.get(f.id))}))];
   const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-cell-wrap,.flask-cell'),el=>[el.dataset.id,el]));
-  if(!entries.length){grid.innerHTML=crafting?'':'';equipmentHints.sync();return;}
+  if(!entries.length){grid.innerHTML='';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
   entries.forEach((entry,index)=>{
     const card=cards.get(entry.id);
@@ -892,8 +893,10 @@ window.addEventListener('pointerup',e=>{
     return;
   }
   if(d.active){e.preventDefault();updateDrag(e);dropDrag();endDrag();return;}
-  // 单击（未拖动）= 拿起跟随鼠标。
-  e.preventDefault();pickUp(d,e);
+  // 铸造页单击装备 = 选中铸造；其他页单击 = 拿起跟随鼠标。
+  e.preventDefault();
+  if(view==='craft'&&d.kind==='item'){dragState=null;craftId=d.id;render();return;}
+  pickUp(d,e);
 });
 window.addEventListener('pointercancel',()=>{if(!heldState)endDrag();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(heldState||dragState?.active))endDrag();closeItemMenu();});
@@ -1030,28 +1033,13 @@ function currencyWorkbench(item,isMap=false) {
   return `<section class="panel currency-ledger"><div class="panel-head"><h2 class="panel-title">${icon(isMap?'mountain':'gem')}${label}</h2><span class="panel-sub">${currencies.length} 种 · 点击图标看说明</span></div><div class="currency-grid" aria-label="${label}">${currencies.map(c=>currencyEntry(c,item,isMap)).join('')}</div><p class="currency-foot">悬停或点击图标查看说明，左下角工具用于执行操作。</p></section>`;
 }
 function craftOptions(item,isMap=false){return currencyWorkbench(item,isMap);}
-function benchView(item){
-  if(item.rarity!=='rare'||item.corrupted||item.mirrored)return '';
-  const all=affixes(item);
-  const current=all.find(a=>a.crafted);
-  const options=current?[]:pobSpecialModsForItem(item,'bench',undefined,usedAffixGroups(all))
-    .filter(mod=>item[mod.side].length<3);
-  const groups=['prefixes','suffixes'].map(side=>{
-    const list=options.filter(mod=>mod.side===side).sort((a,b)=>b.level-a.level);
-    if(!list.length)return '';
-    const buttons=list.map(mod=>{
-      const description=mod.effects.map(effect=>effect.stats?effect.label:effect.text+'（未结算）').join(' · ');
-      const ranges=mod.ranges.map(({min,max})=>min===max?min:`${min}–${max}`).join(' / ');
-      return `<button class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}" title="${esc(mod.group)}" style="white-space:normal;overflow-wrap:anywhere">${esc(description)} ${esc(ranges)} · T${mod.tier}</button>`;
-    });
-    return `<details class="guide"><summary>${side==='prefixes'?'前缀':'后缀'} · ${list.length} 项</summary><div class="bench-actions">${buttons.join('')}</div></details>`;
-  }).join('');
-  const remove=current&&`<div class="bench-actions"><button class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="remove" ${current.fractured?'disabled':''}>${current.fractured?'已分裂':'移除工艺'} · ${esc(pobModText(current))}</button></div>`;
-  return `<details class="panel bench-panel"><summary>工艺台 · ${current?'已有工艺':`${options.length} 项可用`}</summary><p>每件限一条工艺，占用前缀或后缀。按基底、物等、空位与词缀组筛选。</p>${remove||groups||'<p>没有符合条件的词缀。</p>'}</details>`;
-}
 function renderCraft(){
   const all=[...state.inventory,...Object.values(state.equipment).filter(Boolean)],item=all.find(i=>i.id===craftId);
-  return `<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'选择下方装备。稀有装备最多 3 前缀、3 后缀。'}</p></div></div>${currencyLedger()}${item?`${unveilView(state,item,esc)}${catalystView(state,item,esc)}${corruptionView(state,item,esc)}${benchView(item)}`:''}<div class="toolbar craft-inventory-heading"><h2>可锻造的装备</h2><span class="muted">含已装备物品 · 点击选择</span></div><div class="item-grid">${all.map(i=>itemCard(i,Object.values(state.equipment).includes(i))).join('')}</div>`;
+  bagPage=Math.min(bagPage,bagPageCount(state));
+  const flasks=filteredBagFlasks();
+  const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,salvageControl,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
+  const right=`<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'点击左侧纸娃娃或行囊中的装备进行铸造。稀有装备最多 3 前缀、3 后缀。'}</p></div></div>${item?equipmentAffixes(item):''}${currencyLedger()}${item?`${benchView(state,item,esc)}${unveilView(state,item,esc)}${catalystView(state,item,esc)}${corruptionView(state,item,esc)}`:''}`;
+  return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){
   const risks=map.mods.map(mod=>{const definition=MAP_MODS.find(entry=>entry.id===mod.id);return definition?`<li><b>${esc(definition.name)}</b> ${esc(mapRiskText(map,definition,mod.value))}</li>`:'';}).filter(Boolean);

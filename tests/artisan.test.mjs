@@ -13,7 +13,7 @@ const all=item=>[...item.prefixes,...item.suffixes];
 const reload=s=>deserializeGame(serializeGame(s));
 function game(){
   const s=createGame('scion',834651);s.level=100;
-  for(const id of [...kinds,'fracture','divine'])s.currency[id]=1000;
+  for(const id of [...kinds,'fracture','divine','alteration','chaos','regal','exalt','scour'])s.currency[id]=1000;
   return s;
 }
 function rare(s,slot='body',level=100){

@@ -1,5 +1,6 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from '../items/currency-crafting.mjs';
+import {applyBenchCraft,removeCraftedMods,lockedSide} from '../items/crafting-bench.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
@@ -4213,9 +4214,13 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   if(['chaos','exalt'].includes(id)&&item.rarity!=='rare')return '该通货需要稀有物品。';
   if(id==='augment'&&count()>=2||id==='exalt'&&count()>=6)return '词缀已满。';
   if(!isMap&&['augment','exalt','regal'].includes(id)){
-    const used=usedAffixGroups([...item.prefixes,...item.suffixes]);
-    const available=['prefixes','suffixes'].some(side=>item[side].length<(id==='augment'?1:3)&&pobModsForItem(item,side,used).length);
+    const used=usedAffixGroups([...item.prefixes,...item.suffixes]),locked=lockedSide(item);
+    const available=['prefixes','suffixes'].some(side=>side!==locked&&item[side].length<(id==='augment'?1:3)&&pobModsForItem(item,side,used).length);
     if(!available)return '没有符合部位、物等和互斥条件的可用词缀。';
+  }
+  if(!isMap&&id==='annul'&&lockedSide(item)){
+    const other=item[lockedSide(item)==='prefixes'?'suffixes':'prefixes'];
+    if(!other.some(a=>!a.fractured))return '未锁定的一侧没有可移除词缀。';
   }
   if(['annul','divine'].includes(id)&&count()===0||id==='scour'&&item.rarity==='normal')return '没有可加工的额外词缀。';
   if(id==='whetstone'&&item.slot!=='weapon'||id==='armourer'&&!['armor','evasionRating','energyShield','ward'].some(key=>item.base[key]>0))return '磨刀石用于武器，护甲片用于具有护甲、闪避值、能量护盾或结界的防具。';
@@ -4233,29 +4238,53 @@ function craftItem(s,item,id,isMap,donorId){
   const currency=CURRENCIES.find(c=>c.id===id),preflight=craftPreflight(s,item,id,isMap,donorId);
   if(preflight)return outcome(false,preflight);
   s.currency[id]--;item.drop=false;lootValues.delete(item);
+  // Meta lock: the locked side cannot gain, lose or reroll affixes; the lock
+  // affix itself sits on the other side and is consumed by rerolls.
+  const locked=isMap?null:lockedSide(item);
   const add=()=>{
     if(isMap){addMapMod(s,item);return;}
     const cap=item.rarity==='magic'?1:3;
     if(item.prefixes.length>=cap&&item.suffixes.length>=cap)return;
     const used=usedAffixGroups([...item.prefixes,...item.suffixes]);
-    const canAddPrefix=item.prefixes.length<cap&&pobModsForItem(item,'prefixes',used).length>0;
-    const canAddSuffix=item.suffixes.length<cap&&pobModsForItem(item,'suffixes',used).length>0;
+    const canAddPrefix=locked!=='prefixes'&&item.prefixes.length<cap&&pobModsForItem(item,'prefixes',used).length>0;
+    const canAddSuffix=locked!=='suffixes'&&item.suffixes.length<cap&&pobModsForItem(item,'suffixes',used).length>0;
     if(!canAddPrefix&&!canAddSuffix)return;
     const pre=canAddPrefix&&(!canAddSuffix||random(s)<.5);
     const affix=rollPobMod(item,pre?'prefixes':'suffixes',()=>random(s),used);
     if(affix)(pre?item.prefixes:item.suffixes).push(affix);
   };
+  const rerollUnlocked=(rarity)=>{
+    const keep=item[locked],other=locked==='prefixes'?'suffixes':'prefixes';
+    const fractured=item[other].filter(a=>a.fractured);
+    item[other]=fractured;
+    const cap=rarity==='magic'?1:3,total=rarity==='magic'?1+Math.floor(random(s)*2):
+      weighted(s,[{count:4,weight:60},{count:5,weight:32},{count:6,weight:8}]).count;
+    const want=Math.max(0,Math.min(cap,total-keep.length));
+    while(item[other].length<want){
+      const affix=rollPobMod(item,other,()=>random(s),usedAffixGroups(affixes(item)));
+      if(!affix)break;item[other].push(affix);
+    }
+    item.rarity=rarity;nameItem(item);
+  };
   if(['transmute','alteration'].includes(id)){
     if(isMap)rollMap(s,item,'magic');
+    else if(locked)rerollUnlocked('magic');
     else{item.rarity='magic';fillAffixes(s,item,0,0);if(item.prefixes.length+item.suffixes.length<1)add();if(random(s)<.6)add();}
   }
-  if(['alchemy','chaos'].includes(id)){if(isMap)rollMap(s,item,'rare');else{item.rarity='rare';rollRare(s,item);}}
+  if(['alchemy','chaos'].includes(id)){if(isMap)rollMap(s,item,'rare');else if(locked)rerollUnlocked('rare');else{item.rarity='rare';rollRare(s,item);}}
   if(['augment','exalt'].includes(id))add();
   if(id==='regal'){item.rarity='rare';add();}
-  if(id==='scour'){if(isMap)rollMap(s,item,'normal');else{item.rarity='normal';fillAffixes(s,item,0,0,[],false);if(item.prefixes.length||item.suffixes.length)item.rarity='magic';}}
+  if(id==='scour'){
+    if(isMap)rollMap(s,item,'normal');
+    else if(locked){const other=locked==='prefixes'?'suffixes':'prefixes';
+      item[other]=item[other].filter(a=>a.fractured);
+      item.rarity=affixes(item).length>1||item[locked].length>1?'rare':affixes(item).length?'magic':'normal';nameItem(item);}
+    else{item.rarity='normal';fillAffixes(s,item,0,0,[],false);if(item.prefixes.length||item.suffixes.length)item.rarity='magic';}
+  }
   if(id==='annul'){
     if(isMap)item.mods.splice(Math.floor(random(s)*item.mods.length),1);
-    else{const options=[...item.prefixes,...item.suffixes].filter(a=>!a.fractured),a=pick(s,options),list=item.prefixes.includes(a)?item.prefixes:item.suffixes;list.splice(list.indexOf(a),1);}
+    else{const pool=locked?item[locked==='prefixes'?'suffixes':'prefixes']:affixes(item);
+      const options=pool.filter(a=>!a.fractured),a=pick(s,options),list=item.prefixes.includes(a)?item.prefixes:item.suffixes;list.splice(list.indexOf(a),1);}
   }
   if(id==='divine'){
     if(isMap)for(const m of item.mods){const d=MAP_MODS.find(d=>d.id===m.id);m.value=mapModValue(d,item.tier,random(s));}
@@ -4633,13 +4662,10 @@ export function perform(s,type,p={}){
     }
     case 'bench':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
-      if(!item||item.rarity!=='rare'||item.corrupted||item.mirrored)return outcome(false,'工艺台需要稀有装备。');
-      const all=[...item.prefixes,...item.suffixes];
-      if(p.mod==='remove'){const aff=all.find(a=>a.crafted&&!a.fractured);if(!aff)return outcome(false,'没有可移除的工艺词缀，分裂工艺无法移除。');item.prefixes=item.prefixes.filter(a=>a!==aff);item.suffixes=item.suffixes.filter(a=>a!==aff);res=outcome(true,'工艺词缀已移除。');break;}
-      const mod=pobSpecialModsForItem(item,'bench',undefined,usedAffixGroups(all)).find(m=>m.id===p.mod);
-      if(!mod||all.some(a=>a.crafted))return outcome(false,'只能有一条适用部位且不与已有词缀冲突的工艺词缀。');
-      const list=item[mod.side];if(list.length>=3)return outcome(false,'对应前缀或后缀已满。');
-      list.push(makePobMod(item,mod.id,()=>random(s)));item.drop=false;lootValues.delete(item);res=outcome(true,'已添加一条工艺词缀，占用真实词缀位置。');break;
+      if(!item)return outcome(false,'请先选择一件装备。');
+      res=p.mod==='remove'?removeCraftedMods(s,item):applyBenchCraft(s,item,p.mod);
+      if(!res.ok)return res;
+      lootValues.delete(item);nameItem(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'currency-use':{
       const c=CURRENCIES.find(c=>c.id===p.currency);if(!c||!c.targets.some(t=>['gem','flask','account'].includes(t)))return outcome(false,'请选择正确的通货目标。');
