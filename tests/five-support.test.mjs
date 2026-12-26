@@ -56,8 +56,8 @@ test('all five support effects and XP participate, and five-link combat is ident
 });
 
 test('deleted socket currencies have no catalogue, crafting, purchase or drop entry',()=>{
-  assert.equal(CURRENCIES.length,58); // +lock currencyassert.ok(!CURRENCY_GROUPS.includes('插槽'));
-  const s=createGame('scion',918);s.level=100;s.gold=1e9;
+  assert.equal(CURRENCIES.length,55);assert.ok(!CURRENCY_GROUPS.includes('插槽'));
+  const s=createGame('scion',918);s.level=100;
   for(const id of removed){
     assert.ok(!CURRENCIES.some(c=>c.id===id),id);
     const before=structuredClone(s);
@@ -69,7 +69,7 @@ test('deleted socket currencies have no catalogue, crafting, purchase or drop en
 });
 
 test('new equipment has no sockets until configured, and equipped gems derive combat from real sockets',()=>{
-  const s=createGame('scion',517);s.level=100;s.currency.vaal=100;s.gold=1e9;
+  const s=createGame('scion',517);s.level=100;s.currency.vaal=100;
   const before=getStats(s),forged=structuredClone(s);
   Object.assign(forged.equipment.weapon,{sockets:socketLayoutWithMainLink(['白','白','白'])});
   assert.equal(getStats(forged).dps,0,'an empty main socket does not keep the character skill active');

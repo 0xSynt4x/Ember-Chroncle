@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CLASSES,SKILLS,SLOTS,TREE_NODES,ZONES,CURRENCIES} from '../src/core/data.mjs';
-import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline,passivePoints,craftingFee,salvageValue,xpForLevel,itemPotential} from '../src/core/engine.mjs';
+import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline,passivePoints,xpForLevel,itemPotential} from '../src/core/engine.mjs';
 import {createTestGame as createGame} from './helpers.mjs';
 import {makePobMod,pobMod,pobModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';
 import {applyBase,basesFor} from '../src/items/item-bases.mjs';
@@ -38,22 +38,20 @@ test('crafting preserves implicit, respects rarity and prevents currency loss on
   const before=s.currency.chaos;assert.equal(perform(s,'craft',{id:item.id,currency:'chaos'}).ok,false);assert.equal(s.currency.chaos,before);
   assert.ok(perform(s,'craft',{id:item.id,currency:'transmute'}).ok);assert.equal(item.rarity,'magic');assert.ok([1,2].includes(item.prefixes.length+item.suffixes.length));
   assert.equal(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok,false);
-  assert.ok(perform(s,'craft',{id:item.id,currency:'scour'}).ok);s.currency.exalt=4;s.gold=100000;
+  assert.ok(perform(s,'craft',{id:item.id,currency:'scour'}).ok);s.currency.exalt=4;
   assert.ok(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok);assert.equal(item.rarity,'rare');assert.ok(item.prefixes.length>=2&&item.prefixes.length<=3);assert.ok(item.suffixes.length>=2&&item.suffixes.length<=3);
   while(item.prefixes.length+item.suffixes.length<6)assert.ok(perform(s,'craft',{id:item.id,currency:'exalt'}).ok);
   const exalts=s.currency.exalt;assert.equal(perform(s,'craft',{id:item.id,currency:'exalt'}).ok,false);assert.equal(s.currency.exalt,exalts);
   assert.ok(perform(s,'craft',{id:item.id,currency:'chaos'}).ok);assert.deepEqual(item.implicit,implicit);
   assert.ok(perform(s,'craft',{id:item.id,currency:'scour'}).ok);assert.equal(item.rarity,'normal');assert.equal(item.prefixes.length+item.suffixes.length,0);assert.deepEqual(item.implicit,implicit);
 });
-test('direct rare reroll is cheaper than scouring and alchemy without a guaranteed affix advantage',()=>{
-  const price=id=>CURRENCIES.find(c=>c.id===id).price;
-  assert.ok(price('chaos')<price('scour')+price('alchemy'));
-  const s=createGame('ranger',712);s.currency.alchemy=100;s.gold=1000000;let minimum=6,maximum=0;
+test('alchemy on a normal item rolls four to six affixes without a guaranteed advantage',()=>{
+  const s=createGame('ranger',712);s.currency.alchemy=100;let minimum=6,maximum=0;
   for(let i=0;i<100;i++){const item=generateItem(s,20,'normal');s.inventory=[item];perform(s,'craft',{id:item.id,currency:'alchemy'});const count=item.prefixes.length+item.suffixes.length;minimum=Math.min(minimum,count);maximum=Math.max(maximum,count);}
   assert.equal(minimum,4);assert.equal(maximum,6);
 });
 test('exalted crafting fills missing affixes without overflowing or duplicates',()=>{
-  const s=createGame('ranger',123);s.currency.exalt=1000;s.gold=10000000;
+  const s=createGame('ranger',123);s.currency.exalt=1000;
   for(let i=0;i<100;i++){
     const item=generateItem(s,30,'rare');s.inventory=[item];
     while(item.prefixes.length+item.suffixes.length<6)assert.ok(perform(s,'craft',{id:item.id,currency:'exalt'}).ok);
@@ -64,7 +62,7 @@ test('equipment changes actual stats; level restriction and salvage prevent dupl
   const s=createGame('ranger',42),item=s.inventory[0],count=s.inventory.length,before=getStats(s);
   assert.ok(perform(s,'equip',{id:item.id}).ok);assert.equal(s.inventory.length,count);assert.notDeepEqual(getStats(s),before);assert.equal(s.equipment.weapon.id,item.id);
   assert.equal(perform(s,'salvage',{id:item.id}).ok,false);
-  const old=s.inventory.find(i=>i.slot==='weapon'),gold=s.gold;assert.ok(perform(s,'salvage',{id:old.id}).ok);assert.ok(s.gold>gold);assert.equal(perform(s,'salvage',{id:old.id}).ok,false);
+  const old=s.inventory.find(i=>i.slot==='weapon');assert.ok(perform(s,'salvage',{id:old.id}).ok);assert.ok(Object.values(s.currency).some(n=>n>0),'vendor sale pays currency');assert.equal('gold' in s,false);assert.equal(perform(s,'salvage',{id:old.id}).ok,false);
   const high=generateItem(s,50,'rare');s.inventory.push(high);assert.equal(perform(s,'equip',{id:high.id}).ok,false);
 });
 test('passives require adjacency, consume a point and can be refunded',()=>{
@@ -90,8 +88,8 @@ test('auto combat awards XP, loot, boss kills and unlocks a zone; pausing freeze
   perform(s,'toggle');advanceGame(s,600);assert.ok(s.kills>=10);assert.ok(s.bossKills>0);assert.ok(s.level>1);assert.ok(s.highestZone>=1);assert.ok(s.gems.split.xp>0);assert.ok(s.inventory.length>9);
   assert.ok(perform(s,'zone',{zoneId:1}).ok);perform(s,'toggle');const kills=s.kills;advanceGame(s,600);assert.equal(s.kills,kills);assert.notEqual(serializeGame(s),initial);
 });
-test('death recovers automatically and no negative HP/gold escapes',()=>{
-  const s=createGame('ranger',321);s.zoneId=11;s.highestZone=11;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.gold>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
+test('death recovers automatically and no negative HP escapes',()=>{
+  const s=createGame('ranger',321);s.zoneId=11;s.highestZone=11;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
 });
 test('inventory caps at eighty and overflow is salvaged; auto salvage preserves existing items',()=>{
   const s=createGame('ranger',14);perform(s,'autoSalvage');const original=new Set(s.inventory.map(i=>i.id));s.running=true;advanceGame(s,3600);
@@ -121,7 +119,7 @@ test('skills and ascendancies require levels and affect actual combat stats',()=
 test('save round trips and rejects malformed, disconnected, unsafe or impossible states',()=>{
   const s=createGame('ranger',42);s.running=true;advanceGame(s,200);const restored=deserializeGame(serializeGame(s));assert.equal(restored.level,s.level);assert.equal(restored.kills,s.kills);assert.deepEqual(restored.inventory,s.inventory);assert.deepEqual(restored.currency,s.currency);
   assert.throws(()=>deserializeGame('garbage'));assert.throws(()=>deserializeGame('{}'));
-  for(const mutate of [s=>s.gold=-1,s=>s.level=101,s=>s.allocated.push('warrior-0-10'),s=>s.allocated.push(s.allocated[0]),s=>s.currency.chaos=-1,s=>s.zoneId=10,s=>s.inventory[0].prefixes.push(...s.inventory[0].prefixes),s=>s.inventory[0].id=s.inventory[1].id,s=>s.running='yes']){
+  for(const mutate of [s=>s.level=101,s=>s.allocated.push('warrior-0-10'),s=>s.allocated.push(s.allocated[0]),s=>s.currency.chaos=-1,s=>s.zoneId=10,s=>s.inventory[0].prefixes.push(...s.inventory[0].prefixes),s=>s.inventory[0].id=s.inventory[1].id,s=>s.running='yes']){
     const invalid=structuredClone(s);mutate(invalid);assert.throws(()=>deserializeGame(serializeGame(invalid)));
   }
 });
@@ -146,12 +144,14 @@ test('affix tiers keep fixed ranges after unlock and generated gear obeys slots 
     }
   }
 });
-test('craft fees reject atomically and no purchased crafting path profits from salvage',()=>{
-  const s=createGame('ranger',71),item=generateItem(s,100,'normal');s.inventory=[item];s.gold=craftingFee(item,'alchemy')-1;
+test('crafting consumes only the currency itself, with no fee',()=>{
+  const s=createGame('ranger',71),item=generateItem(s,100,'normal');s.inventory=[item];s.currency.alchemy=0;
   const before=structuredClone(s);assert.equal(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok,false);assert.deepEqual(s,before);
-  for(const level of [1,20,50,85,100])for(const [id,rarity]of [['transmute','magic'],['alchemy','rare']]){
-    const i=generateItem(s,level,'normal');assert.ok(CURRENCIES.find(c=>c.id===id).price+craftingFee(i,id)>salvageValue({...i,rarity}));
-  }
+  s.currency.alchemy=1;assert.ok(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok);
+  assert.equal(s.currency.alchemy,0);assert.equal('gold' in s,false);
+  const legacy=structuredClone(s);legacy.gold=12345;legacy.currency.dominance=3;legacy.currency.lock=2;
+  const loaded=deserializeGame(serializeGame(legacy));
+  assert.equal('gold' in loaded,false);assert.equal('dominance' in loaded.currency,false);assert.equal('lock' in loaded.currency,false);
   assert.ok(xpForLevel(90)>20*xpForLevel(60));
 });
 test('full loot buffer improves within slots and protects manual inventory',()=>{

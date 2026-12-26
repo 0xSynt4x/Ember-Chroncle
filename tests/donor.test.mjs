@@ -8,7 +8,7 @@ import {applyBase,ITEM_BASES} from '../src/items/item-bases.mjs';
 import {affixes} from '../src/items/source-mods.mjs';
 
 function fixture(slot='helmet',donorSlot=slot){
-  const s=createGame('witch',6721);s.level=100;s.gold=1e7;s.currency.awakener=2;s.inventory=[];
+  const s=createGame('witch',6721);s.level=100;s.currency.awakener=2;s.inventory=[];
   function influenced(part,level,currency){
     const item=generateItem(s,level,'rare',part);
     if(item.prefixes.length===3)item.prefixes.pop();
@@ -67,7 +67,7 @@ test('a different slot is not interchangeable and both items must be single-infl
 
 test('unsafe or incompatible donors are hidden and refused without changing gear, currency or RNG',()=>{
   for(const [label,change] of Object.entries({
-    protected:i=>i.protected=true,insured:i=>i.insured=true,mirrored:i=>i.mirrored=true,corrupted:i=>i.corrupted=true,
+    protected:i=>i.protected=true,mirrored:i=>i.mirrored=true,corrupted:i=>i.corrupted=true,
     prefix:i=>i.prefixes[0].fractured=true,suffix:i=>i.suffixes[0].fractured=true,
     magic:i=>i.rarity='magic',same:i=>i.influences=['crusader'],none:i=>i.influences=[],dual:i=>i.influences.push('warlord'),
     equipped:(i,s)=>{s.inventory.splice(s.inventory.indexOf(i),1);s.equipment[i.slot]=i;}
@@ -91,7 +91,6 @@ const gloveMods={
 function gloves(left,right,level=100){
   const s=createGame('witch',42);
   s.level=100;
-  s.gold=1e7;
   s.currency.awakener=1;
   const pair=[left,right].map(([influence,...ids],index)=>{
     const item=generateItem(s,index?100:level,'normal','gloves');
