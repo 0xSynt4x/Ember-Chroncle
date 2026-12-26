@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements,salvageValue} from '../core/engine.mjs';
+import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketLimit} from './sockets.mjs';
 import {socketSummary} from './socket-generation.mjs';
@@ -60,7 +60,7 @@ function statuses(i){
   const influences=i.influences.map(influenceName);
   if(flags.includes('Shaper Item'))influences.push(mapInfluences.shaper);
   if(flags.includes('Elder Item'))influences.push(mapInfluences.elder);
-  return [i.protected&&'已保护',i.corrupted&&'已腐化',i.mirrored&&'镜像',i.insured&&'锻造保险',
+  return [i.protected&&'已保护',i.corrupted&&'已腐化',i.mirrored&&'镜像',
     (i.bench||mods(i).some(a=>a.crafted))&&'打造保留',...new Set(influences),
     !i.uniqueId&&i.influences.some(id=>mapInfluences[id])&&'异界地图掉落'].filter(Boolean);
 }
@@ -212,14 +212,14 @@ function affixGuide(item,pool,esc){
 
 function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
-  const {required,ok}=wearRequirements(s,i,slot);
+  const {required,missing}=wearRequirements(s,i,slot);
   const wrongClass=wrongProfession(s,i);
-  const requirements=def.requirements;
   const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
-  const reference=fields(`PoB 参考 · ${requirements.level} 级`,requirements.str&&`力量 ${requirements.str}`,
-    requirements.dex&&`敏捷 ${requirements.dex}`,requirements.int&&`智慧 ${requirements.int}`);
-  const type=p?baseTypeLabel(def):baseTypeLabel(def);
-  const profession=p&&(wrongClass?'职业不符':'职业相符');
+  const type=baseTypeLabel(def);
+  // Same style as gem cards: only unmet requirements show, in red.
+  const unmet=[['需求等级','level'],['力量','strength'],['敏捷','dexterity'],['智慧','intelligence']]
+    .filter(([,key])=>missing[key]>0);
+  const requirementHtml=unmet.length||wrongClass?`<div class="gem-stats gem-stats-unmet plate-requirements">${unmet.map(([label,key])=>`<span><b>${required[key]}</b><small>${label}</small></span>`).join('')}${wrongClass?`<span class="plate-wrong-class"><b>职业不符</b></span>`:''}</div>`:'';
   const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));
@@ -250,16 +250,15 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name)).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
-    <small>${fields(caption,rarity[i.rarity],type)}</small><h3>${esc(i.name)}</h3>
+    <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(i.name)}</h3>
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName,def.english)}</small></div></header>
-  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`需求等级 ${legend.level}`,`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
+  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
   <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
     socketSummary(i)||(socketLimit(i)?`插槽 0/${socketLimit(i)}`:'无插槽'),
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
   ${i.catalyst?`<div>${CATALYSTS[i.catalyst.tag]}催化 ${i.catalyst.quality}% · 数值已加成，范围为原始值</div>`:''}
   ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
-  <div class="${wrongClass||!ok?'red':'gold'}">${fields(`游戏穿戴 · ${required.level} 级起`,profession)}</div>
-  <small>${reference}</small></div>
+  ${requirementHtml}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
@@ -304,6 +303,6 @@ export function comparison(s,i,preferred,esc,table,advanced=false){
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解 · ${salvageValue(i)} 金币</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'取消保护':'保护装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>分解</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
   return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
 }

@@ -338,7 +338,7 @@ export function allyView(s,access={},stats={}){
   const spectreControl=source.family==='raise-spectre'
     ?'<label for="ally-spectre">幽魂类型</label><select id="ally-spectre" class="select" style="max-width:100%">'+
       SPECTRE_CATALOG.map(entry=>'<option value="'+escape(entry.id)+'"'+(entry.id===spectreId?' selected':'')+'>'+escape(entry.name)+' · '+escape(entry.id.split('/').at(-1))+'</option>').join('')+
-      '</select><p class="muted">从本地 PoB 怪物目录选择幽魂，挂机时会自动按该怪物的生命、抗性与技能配置召唤。</p>'
+      '</select><p class="muted">从怪物目录选择幽魂，挂机时会自动按该怪物的生命、抗性与技能配置召唤。</p>'
     :'';
   const details=source.gem?.idleSimulation?.proxies?.join('；');
   const instructions=source.gem

@@ -48,7 +48,7 @@ export function socketView(s,stats){
       手动连接：${list(active)}<br>
       暂停辅助：${list(inactive)}<br>
       部位内置：${internal}（不占孔，同名不叠加）</p>
-    ${grants?`<p><strong class="gold">装备词缀</strong><br>${grants}<br>首孔匹配即生效，按对应等级的 PoB 辅助倍率计算费用。同名取最高等级，同级优先手动宝石。</p>`:''}
+    ${grants?`<p><strong class="gold">装备词缀</strong><br>${grants}<br>首孔匹配即生效，按对应等级的辅助倍率计算费用。同名取最高等级，同级优先手动宝石。</p>`:''}
     <div role="group" aria-label="孔位与改色，每次消耗一枚蜕变石" style="${row}">${holes}</div>
     <p>从首孔起，只有连通的孔可用。辅助按选择顺序先找同色孔，再找白孔。首孔失配只暂停辅助，主技能照常使用。每个同色彩孔减少 3% 魔力费用，当前减免 ${matched*3}%。</p>
     <p>稀有和传奇装备按部位提供内置辅助，须达到解锁等级且兼容主技能，不额外增加魔力费用。</p>
