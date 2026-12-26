@@ -569,3 +569,68 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .bag-action:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
 .bag-action.danger:hover:not(:disabled){border-color:#e05252;color:#ff9a9a}
 .bag-action:disabled{opacity:.35;cursor:default}
+
+/* 战斗控制栏：意图条 + 主按钮/符文牌 + 旅途条 + 入口卡 */
+.combat-desk{padding:12px 16px 12px;border:1px solid #42505b;border-block-start:2px solid color-mix(in srgb,var(--gold) 55%,#42505b);border-radius:0 0 12px 12px;background:linear-gradient(180deg,rgba(237,187,112,.05),transparent 45%),linear-gradient(100deg,#172633,#111c28)}
+.combat-desk .intent{display:flex;align-items:center;gap:11px;color:var(--muted);font-size:12px;letter-spacing:.35px;font-variant-numeric:tabular-nums;min-height:24px}
+.intent-mark{display:grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid var(--line);border-radius:50%;background:#0d1622;color:var(--gold)}
+.intent-mark .icon{width:13px;height:13px}
+#enemy-intent{color:var(--ink);white-space:nowrap}
+.combat-desk .charge-track{height:5px;flex:1;overflow:hidden;border:1px solid #2c3a48;border-radius:99px;background:#0a121c}
+.combat-desk .charge-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8a6f45,var(--gold));transition:width .16s}
+.combat-desk .intent.danger{color:#ffac94}
+.combat-desk .intent.danger .intent-mark{border-color:#e05252;color:#ff9a9a;box-shadow:0 0 10px rgba(224,82,82,.35)}
+.combat-desk .intent.danger .charge-track i{background:linear-gradient(90deg,#c62f2f,#ff9973)}
+#combat-feedback{color:var(--gold);white-space:nowrap}
+.battle-controls{display:grid;grid-template-columns:1.45fr repeat(3,minmax(0,1fr));gap:10px;margin:11px 0 0}
+.battle-main{display:flex;align-items:center;gap:13px;padding:10px 16px;border:1px solid var(--gold);border-radius:12px;background:radial-gradient(ellipse at 18% 0%,rgba(237,187,112,.35),transparent 70%),linear-gradient(180deg,#3b3023,#241c12);color:#ffe9c4;cursor:pointer;text-align:left;min-width:0;transition:border-color .18s,box-shadow .18s}
+.battle-main:hover{box-shadow:0 0 16px rgba(201,168,106,.35)}
+.battle-main.running{border-color:#42838f;background:radial-gradient(ellipse at 18% 0%,rgba(94,196,210,.28),transparent 70%),linear-gradient(180deg,#18323a,#101f28);color:#c9f2f7}
+.battle-main.running:hover{box-shadow:0 0 16px rgba(94,196,210,.3)}
+.battle-main-orb{display:grid;place-items:center;width:42px;height:42px;flex:none;border:2px solid currentColor;border-radius:50%;background:rgba(0,0,0,.25)}
+.battle-main-orb .icon{width:19px;height:19px}
+.battle-main-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.battle-main-copy strong{font:600 17px var(--serif);letter-spacing:2px;white-space:nowrap}
+.battle-main-copy small{font-size:11px;opacity:.72;white-space:nowrap}
+.battle-controls .tactic{--a:#ffac73;position:relative;display:flex;align-items:center;gap:11px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.04),transparent),#101a26;color:var(--ink);min-width:0;cursor:default;transition:border-color .18s,box-shadow .18s,opacity .18s}
+.battle-controls .tactic.ward{--a:#8edce2}
+.battle-controls .tactic.flask{--a:#ff9184}
+.tactic-medal{display:grid;place-items:center;width:38px;height:38px;flex:none;border:1px solid color-mix(in srgb,var(--a) 55%,var(--line));border-radius:50%;background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--a) 26%,transparent),transparent 75%);color:var(--a)}
+.tactic-medal .icon{width:19px;height:19px}
+.tactic-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tactic-copy strong{font-size:14px;font-weight:600;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tactic-copy small{color:var(--muted);font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tactic-pip{position:absolute;top:9px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--a);opacity:.9;box-shadow:0 0 7px var(--a)}
+.battle-controls .tactic.waiting:not(.casting){opacity:.62}
+.battle-controls .tactic.waiting .tactic-pip{background:#5a6672;box-shadow:none}
+.battle-controls .tactic.casting{border-color:var(--a);background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--a) 24%,transparent),transparent 78%),#14222e;box-shadow:0 0 14px color-mix(in srgb,var(--a) 32%,transparent)}
+.battle-controls .tactic.casting .tactic-copy small{color:var(--a)}
+.battle-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;padding-top:11px;border-top:1px solid var(--line-soft,#26313d)}
+.journey-switch{display:inline-flex;align-items:center;gap:9px;padding:5px 6px 5px 13px;border:1px solid var(--line);border-radius:99px;background:#0d1622;color:var(--muted);font-size:12px}
+.journey-switch:has(.journey-chip){padding:3px}
+.journey-switch .switch-label{min-height:26px;gap:8px;color:var(--ink)}
+.journey-switch .tooltip-wrap{display:inline-flex}
+.journey-chip{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border:0;border-radius:99px;background:transparent;color:var(--gold);font-size:12px;cursor:pointer;white-space:nowrap}
+.journey-chip:hover{background:rgba(237,187,112,.12)}
+.journey-chip .icon{width:15px;height:15px}
+.journey-chip b{font-variant-numeric:tabular-nums}
+.battle-actions{display:inline-flex;gap:8px;margin-left:auto}
+.battle-action{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent);color:var(--muted);font-size:12px;cursor:pointer;white-space:nowrap}
+.battle-action .icon{width:14px;height:14px}
+.battle-action b{display:inline-flex;align-items:center;gap:3px;color:var(--gold);font:11px var(--mono);font-weight:400}
+.battle-action b .icon{width:12px;height:12px}
+.battle-action:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
+.battle-action:disabled{opacity:.35;cursor:default}
+.route-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:12px 0 14px;padding:0;background:none;border:0}
+.route-card{position:relative;display:flex;align-items:center;gap:12px;padding:11px 15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(237,187,112,.05),transparent 60%),#121e2b;color:#e2d7bf;cursor:pointer;text-align:left;min-width:0;transition:border-color .18s,box-shadow .18s}
+.route-card:hover{border-color:var(--gold);box-shadow:0 0 14px rgba(201,168,106,.22)}
+.route-medal{display:grid;place-items:center;width:38px;height:38px;flex:none;border:1px solid color-mix(in srgb,var(--gold) 50%,var(--line));border-radius:50%;background:radial-gradient(ellipse at 50% 30%,rgba(237,187,112,.24),transparent 75%);color:var(--gold)}
+.route-medal .icon{width:18px;height:18px}
+.route-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.route-copy strong{font:600 15px var(--serif);letter-spacing:2px;white-space:nowrap}
+.route-copy small{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.route-card [data-claim-count]{margin-left:auto;flex:none}
+.route-card [data-claim-count]:not(:empty){padding:2px 8px;border:1px solid #795d36;border-radius:99px;background:#4a3928;color:#ffda97;font-size:11px;white-space:nowrap;box-shadow:0 0 10px rgba(237,187,112,.3)}
+.route-card:has([data-claim-count]:not(:empty)){border-color:var(--gold)}
+@media(max-width:760px){.battle-controls{grid-template-columns:1fr 1fr}.battle-main{grid-column:1/-1}.route-tools{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.route-card{flex-direction:column;gap:6px;padding:10px 6px;text-align:center}.route-copy{align-items:center}.route-copy strong{font-size:13px;letter-spacing:1px}.route-copy small{display:none}.route-card [data-claim-count]{margin:0}}
+@media(max-width:540px){.combat-desk{padding:10px 10px}.battle-controls{gap:7px}.battle-main-copy strong{font-size:15px}.battle-controls .tactic{padding:8px 10px;gap:8px}.tactic-medal{width:32px;height:32px}.tactic-medal .icon{width:16px;height:16px}.tactic-copy strong{font-size:13px}.battle-meta{gap:8px}.battle-actions{margin-left:0}.intent{gap:8px}#combat-feedback{display:none}}

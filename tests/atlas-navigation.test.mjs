@@ -15,7 +15,7 @@ test('field offers one atlas link and atlas tools never link back to themselves'
   assert.ok(perform(s,'rift',{tier:6}).ok);
   const html=view(s);
   assert.equal(html.match(/data-view="maps"/g)?.length,1);
-  assert.match(html,/data-view="maps">裂隙 6 层 · 调整层数/);
+  assert.match(html,/data-view="maps"><span>裂隙 6 层 · 调整层数<\/span>/);
   assert.doesNotMatch(html,/data-action="zones"/);
 });
 
