@@ -20,6 +20,8 @@ import {unveil} from '../items/unveil.mjs';
 import {catalyze,validateCatalyst} from '../items/catalyst.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
+import {ensureGridLayout,settleItem,moveItem as moveGridItem} from '../items/grid-layout.mjs';
+import {buyGem,sellPreview} from '../items/shop.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
@@ -1829,13 +1831,13 @@ function storeDrop(s,item){
   item.drop=true;recordLoot(s,'drops');
   const mode=s.autoSalvage;
   if(item.protected!==true&&item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
-  if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
+  if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
   const index=lootReplacementTarget(s.inventory,item);
   if(index>=0){
     // Both recent loot and the bag read the newest arrivals from the end.
-    const [old]=s.inventory.splice(index,1);s.inventory.push(item);
+    const [old]=s.inventory.splice(index,1);s.inventory.push(item);settleItem(s,'bag',item);
     recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');sellItems(s,[old]);
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}，替换了 ${old.name}。`);
   }
@@ -2022,12 +2024,12 @@ function killEnemy(s,stats,context){
   }
   if(random(s)<(e.isBoss?.35:.04)){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
-    s.flaskBag??=[];s.flaskBag.push(flask);
+    s.flaskBag??=[];s.flaskBag.push(flask);settleItem(s,'bag',flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
   if(random(s)<(e.isBoss?.2:.02)){
     const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
-    s.flaskBag??=[];s.flaskBag.push(tincture);
+    s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
     addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
   }
   for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity+tier.quantity,inMap:!!active||tier.quantity>0})){
@@ -4386,10 +4388,10 @@ export function perform(s,type,p={}){
       if(!requirements.ok)return outcome(false,requirements.message);
       const equipment={...s.equipment,[slot]:item};
       if(removeOffhand)equipment.offhand=null;
-      const old=s.equipment[slot];s.inventory.splice(index,1);if(old)s.inventory.push(old);item.drop=false;s.equipment[slot]=item;
+      const old=s.equipment[slot];s.inventory.splice(index,1);if(old){s.inventory.push(old);settleItem(s,'bag',old);}item.drop=false;s.equipment[slot]=item;
       let fallback='';
       if(removeOffhand){
-        s.inventory.push(s.equipment.offhand);
+        s.inventory.push(s.equipment.offhand);settleItem(s,'bag',s.equipment.offhand);
         s.equipment.offhand=null;
         fallback=' 不兼容的副手已放回行囊。';
       }
@@ -4422,8 +4424,8 @@ export function perform(s,type,p={}){
       if(!slot)return outcome(false,'这件物品尚未装备。');
       const removeOffhand=slot==='weapon'&&!compatibleHands(null,s.equipment.offhand);
       if(s.inventory.length+1+Number(removeOffhand)>s.inventoryLimit)return outcome(false,removeOffhand?'卸下主手和副手需要两个行囊位置。':'行囊已满，请先腾出一个位置。');
-      if(removeOffhand){s.inventory.push(s.equipment.offhand);s.equipment.offhand=null;}
-      const item=s.equipment[slot];s.equipment[slot]=null;item.drop=false;s.inventory.push(item);
+      if(removeOffhand){s.inventory.push(s.equipment.offhand);settleItem(s,'bag',s.equipment.offhand);s.equipment.offhand=null;}
+      const item=s.equipment[slot];s.equipment[slot]=null;item.drop=false;s.inventory.push(item);settleItem(s,'bag',item);
       if(slot==='weapon'){s.running=false;s.attackTimer=0;s.actionCount=0;s.weaponSwingIndex=0;}
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
       res=outcome(true,`已卸下 ${item.name}。${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
@@ -4458,14 +4460,14 @@ export function perform(s,type,p={}){
       const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在行囊中。');
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
-      if(slot.flask)s.flaskBag.push(slot.flask);
+      if(slot.flask){s.flaskBag.push(slot.flask);settleItem(s,'bag',slot.flask);}
       slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;slot.manaRate=0;
       if(!isTincture(slot.flask))Object.assign(slot,defaultFlaskConfig(slot.flask));
       return outcome(true,`已装配${slot.flask.name}。`);
     }
     case 'flask-unequip':{
       const slot=s.flasks?.[p.slot];if(!slot?.flask)return outcome(false,'该位置没有药剂。');
-      s.flaskBag??=[];s.flaskBag.push(slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;
+      s.flaskBag??=[];s.flaskBag.push(slot.flask);settleItem(s,'bag',slot.flask);slot.flask=null;slot.charges=0;slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;
       return outcome(true,'药剂已卸下。');
     }
     case 'flask-craft':{
@@ -4509,18 +4511,34 @@ export function perform(s,type,p={}){
       }
       return outcome(true,flaskModeName(slot.mode,slot.threshold??40)+'。');
     }
+    case 'grid-move':{
+      // Manual placement: {id, container:'bag'|'stash', x, y, page?}.
+      // Dropping onto one item swaps positions; see grid-layout.mjs.
+      const moved=moveGridItem(s,p.id,p.container,{x:p.x,y:p.y,page:p.page});
+      if(moved.ok){const item=[...s.inventory,...(s.stash||[]),...(s.flaskBag||[])].find(i=>i.id===p.id);if(item)item.drop=false;}
+      res=outcome(moved.ok,moved.message);break;
+    }
     case 'stash-put':{
       const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在行囊中。');
       s.stash??=[];
+      if(p.x!==undefined){
+        const moved=moveGridItem(s,p.id,'stash',{x:p.x,y:p.y,page:p.page});
+        if(moved.ok)s.stash.find(item=>item.id===p.id).drop=false;
+        res=outcome(moved.ok,moved.ok?`已存入仓库：${s.stash.find(item=>item.id===p.id).name}。`:moved.message);break;
+      }
       if(s.stash.length>=288*4)return outcome(false,'仓库已满。');
-      const [item]=s.inventory.splice(i,1);item.drop=false;s.stash.push(item);
+      const [item]=s.inventory.splice(i,1);item.drop=false;s.stash.push(item);settleItem(s,'stash',item);
       res=outcome(true,`已存入仓库：${item.name}。`);break;
     }
     case 'stash-take':{
       s.stash??=[];
       const i=s.stash.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在仓库中。');
+      if(p.x!==undefined){
+        const moved=moveGridItem(s,p.id,'bag',{x:p.x,y:p.y,page:p.page});
+        res=outcome(moved.ok,moved.ok?`已取出：${s.inventory.find(item=>item.id===p.id).name}。`:moved.message);break;
+      }
       if(s.inventory.length>=s.inventoryLimit)return outcome(false,'行囊已满，请先腾出一个位置。');
-      const [item]=s.stash.splice(i,1);s.inventory.push(item);
+      const [item]=s.stash.splice(i,1);s.inventory.push(item);settleItem(s,'bag',item);
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
@@ -4535,6 +4553,21 @@ export function perform(s,type,p={}){
       s.inventory.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
+    }
+    case 'shop-buy':{
+      const bought=buyGem(s,p.id);
+      return outcome(bought.ok,bought.message);
+    }
+    case 'shop-sell':{
+      // Drag-to-shop sale of one piece from bag or stash; the preview the
+      // player confirmed is recomputed here so a changed item revalidates.
+      const preview=sellPreview(s,p.id);
+      if(!preview.ok)return outcome(false,preview.message);
+      const list=preview.source==='stash'?s.stash:s.inventory;
+      list.splice(list.findIndex(item=>item.id===p.id),1);
+      recordLoot(s,'salvaged');
+      const sold=sellItems(s,[preview.item]);
+      return outcome(true,`已出售 ${preview.item.name}，获得 ${sold.text||'无'}。`);
     }
     case 'salvage-bulk':{
       const rarity=p.rarity??'all',slot=p.slot??'all';
@@ -4767,6 +4800,9 @@ export function perform(s,type,p={}){
 }
 export function serializeGame(s){
   if(s.sandbox!==undefined)throw Error('沙盒副本不能保存为正式角色。');
+  // Persist a valid manual-placement layout for every bag/stash item,
+  // including ones that entered through paths that do not settle them.
+  ensureGridLayout(s);
   const save={...s,lastSaved:Date.now()};
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   return JSON.stringify(save);
@@ -5058,7 +5094,7 @@ export function deserializeGame(text){
   syncAllies(raw,restored);
   validateAllyLimits(raw,restored);
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
-  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
+  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);

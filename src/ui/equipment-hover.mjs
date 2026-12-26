@@ -1,4 +1,4 @@
-// Keep the trigger clickable, even when a comparison is taller than either gap.
+// Keep the trigger clickable, even when the detail card is taller than either gap.
 const margin=8,gap=4;
 export function previewPlacement(box,width,height,vw,vh){
   const right=vw-margin,bottom=vh-margin;

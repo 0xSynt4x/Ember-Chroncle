@@ -136,7 +136,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='ancient')makeUnique(s,item,true);
   if(id==='mirror'){
     const copy=structuredClone(item);
-    s.sequence++;copy.id=`item-${s.sequence}`;copy.mirrored=true;copy.drop=false;
+    s.sequence++;copy.id=`item-${s.sequence}`;copy.mirrored=true;copy.drop=false;delete copy.pos;
     if(copy.sockets)copy.sockets.gemIds.fill(null);
     s.inventory.push(copy);
   }
