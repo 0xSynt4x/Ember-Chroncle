@@ -5,7 +5,7 @@ import {advanceGame, createGame, deserializeGame, generateItem, getStats, perfor
 import {incoming} from '../src/combat/defense.mjs';
 import {applyPobUnique, POB_UNIQUES, pobUniqueLines} from '../src/items/pob-uniques.mjs';
 import {inflictPlayerBleeding, newPlayerAilments, playerAilmentText, tickPlayerAilments} from '../src/combat/player-ailments.mjs';
-import {comparison} from '../src/items/wardrobe.mjs';
+import {itemDetail} from '../src/items/wardrobe.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual-expected) < 1e-9, `${actual} != ${expected}`);
 const reload = game => deserializeGame(serializeGame(game));
@@ -58,7 +58,7 @@ test('PoB bleeding immunity and self-bleed lines have exact fields and Chinese d
     assert.equal(line.mapped, true, name);
     assert.equal(line.text, '无法被施加流血', name);
     assert.equal(getStats(game).bleedImmune, 1, name);
-    assert.match(comparison(game, item, item.slot, String).html, /无法被施加流血/);
+    assert.match(itemDetail(game, item, item.slot, String).html, /无法被施加流血/);
     assert.equal(reload(game).equipment[item.slot].uniqueId, item.uniqueId);
   }
   for (const name of sourceItems) {

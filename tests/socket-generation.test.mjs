@@ -7,7 +7,7 @@ import {
 import {grantWhiteSockets} from '../src/items/corruption.mjs';
 import {socketLimit, validateSockets} from '../src/items/sockets.mjs';
 import {baseDefinition} from '../src/items/item-bases.mjs';
-import {bagCard, comparison} from '../src/items/wardrobe.mjs';
+import {bagCard, itemDetail} from '../src/items/wardrobe.mjs';
 
 function mulberry(seed) {
   let state = seed >>> 0;
@@ -124,7 +124,7 @@ test('equipment UI shows actual sockets and links', () => {
   const esc = text => String(text);
   const card = bagCard(s, item, esc);
   assert.match(card, new RegExp(`${item.sockets.colors.length} 孔`));
-  const detail = comparison(s, item, undefined, esc, null);
+  const detail = itemDetail(s, item, undefined, esc);
   assert.match(detail.html, new RegExp(`${item.sockets.colors.length} 孔`));
   assert.equal(baseDefinition(item).socketLimit, 6);
 });

@@ -9,7 +9,7 @@ import {generateMap, unlockMaps} from '../src/core/systems.mjs';
 import {grantCorruption} from '../src/items/corruption.mjs';
 import {makePobMod, pobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
-import {bagItems, comparison} from '../src/items/wardrobe.mjs';
+import {bagItems, itemDetail} from '../src/items/wardrobe.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -169,7 +169,7 @@ test('未结算词缀保存实际数值和原文，祝福石重掷后另一侧�
   assert.equal(item.eldritch.ember.id, original.id);
   assert.notDeepEqual(item.eldritch.ember.rolls, original.rolls);
   const [value] = item.eldritch.ember.rolls;
-  const details = comparison(s, item, null, String, null, true).html;
+  const details = itemDetail(s, item, null, String, {advanced:true}).html;
   assert.ok(details.includes(`Herald of Ash has ${value}% increased Buff Effect（未结算）`));
   assert.ok(details.includes('Herald of Ash has (15-17)% increased Buff Effect'));
   assert.deepEqual(bagItems(s, {slot:'all', rarity:'all', query:'未结算 Herald of Ash'}), [item]);

@@ -1,5 +1,5 @@
 // Inline inventory miniatures. No SVG ids or paint servers: the same item can
-// be visible in equipment, the bag and a comparison panel simultaneously.
+// be visible in equipment, the bag and a detail panel simultaneously.
 const ink = '#090f20', bronze = '#8a4b2a', gold = '#e4a451', gilt = '#ffdf91', glint = '#fff6ce';
 const tide = ['#123354', '#057cab', '#37dbef', '#dcffff'];
 const path = (fill, d, stroke, width = 2) => `<path fill="${fill}" d="${d}"${stroke ? ` stroke="${stroke}" stroke-width="${width}"` : ''}/>`;

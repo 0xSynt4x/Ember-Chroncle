@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {RATIO_STATS, STAT_NAMES, TREE_NODES} from '../src/core/data.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {createGame} from '../src/core/engine.mjs';
-import {comparison} from '../src/items/wardrobe.mjs';
+import {itemDetail} from '../src/items/wardrobe.mjs';
 
 test('主树固定和条件属性都使用中文名与正确的百分比单位', () => {
   const flat = new Set([
@@ -38,10 +38,10 @@ test('全部装备固有属性的显示单位符合基底定义', () => {
   }
 });
 
-test('装备对比中显示武器局部暴击、附加点伤和小数百分比', () => {
+test('装备详情中显示武器局部暴击、附加点伤和小数百分比', () => {
   const state = createGame('ranger', 42);
   const weapon = state.equipment.weapon;
-  const read = () => comparison(state, weapon, 'weapon', String).html;
+  const read = () => itemDetail(state, weapon, 'weapon', String).html;
   applyBase(weapon, ITEM_BASES.find(base => base.english === 'Harbinger Bow'), () => 0);
   assert.match(read(), /武器暴击几率提高 \+30%/);
   applyBase(weapon, ITEM_BASES.find(base => base.english === 'Quartz Wand'), () => 0);
@@ -53,5 +53,5 @@ test('装备对比中显示武器局部暴击、附加点伤和小数百分比',
   helmet.slot='helmet';
   helmet.weaponType=null;
   applyBase(helmet,ITEM_BASES.find(base=>base.english==='Sorrow Mask'),()=>0);
-  assert.match(comparison(state,helmet,'helmet',String).html,/额外物理伤害减免 -15%/);
+  assert.match(itemDetail(state,helmet,'helmet',String).html,/额外物理伤害减免 -15%/);
 });

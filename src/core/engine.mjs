@@ -20,6 +20,7 @@ import {unveil} from '../items/unveil.mjs';
 import {catalyze,validateCatalyst} from '../items/catalyst.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
+import {buyGem,sellPreview} from '../items/shop.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
@@ -4535,6 +4536,21 @@ export function perform(s,type,p={}){
       s.inventory.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
+    }
+    case 'shop-buy':{
+      const bought=buyGem(s,p.id);
+      return outcome(bought.ok,bought.message);
+    }
+    case 'shop-sell':{
+      // Drag-to-shop sale of one piece from bag or stash; the preview the
+      // player confirmed is recomputed here so a changed item revalidates.
+      const preview=sellPreview(s,p.id);
+      if(!preview.ok)return outcome(false,preview.message);
+      const list=preview.source==='stash'?s.stash:s.inventory;
+      list.splice(list.findIndex(item=>item.id===p.id),1);
+      recordLoot(s,'salvaged');
+      const sold=sellItems(s,[preview.item]);
+      return outcome(true,`已出售 ${preview.item.name}，获得 ${sold.text||'无'}。`);
     }
     case 'salvage-bulk':{
       const rarity=p.rarity??'all',slot=p.slot??'all';

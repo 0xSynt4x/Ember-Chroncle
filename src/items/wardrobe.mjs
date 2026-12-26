@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {getStats,previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
+import {previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketLimit} from './sockets.mjs';
 import {socketSummary} from './socket-generation.mjs';
@@ -213,7 +213,7 @@ function affixGuide(item,pool,esc){
   return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><p>物等 ${item.level}，列出当前基底与势力可生成的各系列最高阶。权重按同侧候选计算，同组词缀互斥。标注“未结算”的效果仅作展示。</p><ul>${rows}</ul></details>`;
 }
 
-function plate(s,i,caption,{esc,detail,slot,previous,pool}){
+function plate(s,i,caption,{esc,detail,slot,pool}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
   const {required,missing}=wearRequirements(s,i,slot);
   const wrongClass=wrongProfession(s,i);
@@ -227,7 +227,7 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));
   const special=statuses(i);
-  const renderRoll=(title,text,more='',mark='')=>`<div class="roll"><b>${esc(title)}</b><span>${esc(text)}${mark}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
+  const renderRoll=(title,text,more='')=>`<div class="roll"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
   const row=(a,type)=>{
     const range=Number.isFinite(a.min)&&a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:'';
     return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '));
@@ -241,10 +241,7 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
       const entry=options.find(def=>def.id===affix.id);
       more=[affix.name,entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
-    const old=previous&&spec.mapped&&spec.ranges.length===1&&mods(previous).find(m=>m.stat===affix.stat&&m.group===affix.group);
-    const delta=old&&catalyzed(i.catalyst,affix.stat,affix.value)-catalyzed(previous.catalyst,old.stat,old.value);
-    const mark=delta?` <i class="${delta>0?'positive':'red'}" title="同属性显式词缀差值">${delta>0?'↑':'↓'}${fmt(affix.stat,Math.abs(delta))}</i>`:'';
-    return renderRoll(title,modText(i,affix),more,mark);
+    return renderRoll(title,modText(i,affix),more);
   };
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
@@ -266,46 +263,26 @@ function plate(s,i,caption,{esc,detail,slot,previous,pool}){
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
 }
-function impact(before,after,skillId){
-  const tags=SKILLS.find(skill=>skill.id===skillId)?.tags||[];
-  const interval=tags.includes('法术')?'施放间隔':tags.includes('攻击')?'攻击间隔':'技能间隔';
-  const rows=[
-    ['dps','直击 DPS'],['interval',interval,'秒'],['critChance','暴击','百分点'],
-    ['maxHp','生命'],['regen','生命秒回'],['maxMana','最大魔力'],['manaRegen','魔力秒回'],
-    ['energyShield','能量护盾'],['barrierMax','屏障上限'],['ward','结界'],['armor','护甲'],['evasion','闪避','百分点'],
-    ['block','攻击格挡','百分点'],['spellBlock','法术格挡','百分点'],['suppression','法术压制','百分点'],
-    ['resistance','平均元素抗性','百分点'],['chaosResistance','混沌抗性','百分点'],
-  ];
-  return rows.map(([key,name,unit])=>{
-    const delta=(after[key]-before[key])*(unit==='百分点'?100:1);
-    if(!Number.isFinite(delta)||Math.abs(delta)<.0005)return '';
-    const better=key==='interval'?delta<0:delta>0;
-    return `<span>${name} <b class="${better?'positive':'red'}">${delta>0?'+':''}${number.format(delta)}${unit?` ${unit}`:''}</b></span>`;
-  }).join('');
-}
-export function comparison(s,i,preferred,esc,table,advanced=false){
+// Single-item detail card, shared by the hover说明卡 and the click弹窗.
+// There is no comparison page: the worn piece, stat deltas and target
+// picker are gone; equip goes to equipmentTarget (or the bag filter's
+// preferred hand). detail=true adds the affix guide and action buttons;
+// advanced=true is the hover card with expanded roll ranges.
+export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const equipped=Object.keys(s.equipment).find(k=>s.equipment[k]?.id===i.id);
-  const slot=equipped||equipmentTarget(s,i,preferred),old=s.equipment[slot],name=slotName(slot),id=esc(i.id);
-  const detail=!!table;
+  const slot=equipped||equipmentTarget(s,i,preferred),name=slotName(slot),id=esc(i.id);
   const pool=detail&&!i.uniqueId?pobModsForItem(i):undefined;
-  const swap=equipped?null:previewSwap(s,i,slot),before=swap?.after&&getStats(s);
-  const other=!equipped&&old;
-  const options={esc,detail:detail||advanced,slot};
-  const worn=other?plate(s,old,`已装备 · ${name}`,options):'';
-  const caption=`${equipped?'已装备':old?'候选':'当前空位'} · ${name}`;
-  const panels=`<div class="plates ${other?'paired':''}">${worn}${plate(s,i,caption,{...options,previous:other,pool})}</div>`;
+  const swap=equipped?null:previewSwap(s,i,slot);
+  const caption=`${equipped?'已装备':'装备'} · ${name}`;
   const warnings=[];
   if(swap?.reason)warnings.push(swap.reason);
   if(swap?.after&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
-  const choices=isRingSlot(i.slot)?['ring1','ring2']:oneHanded(i)?['weapon','offhand']:[];
-  const targets=!equipped&&detail&&choices.length?`<div class="filter-group ring-targets">${choices.map(k=>`<button class="filter-btn ${k===slot?'active':''}" data-action="ring-target" data-id="${id}" data-slot="${k}" aria-pressed="${k===slot}">比较${slotName(k)}${s.equipment[k]?'':'（空）'}</button>`).join('')}</div>`:'';
-  const summary=before?impact(before,swap.after,swap.skillId):'';
-  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${targets}${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${pool?affixGuide(i,pool,esc):''}${detail&&before?table(before,swap.after):''}</div>`;
+  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${plate(s,i,caption,{esc,detail:detail||advanced,slot,pool})}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
   const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁装备':'锁定装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
-  return {title:`${name} · ${other?'换装对比':'装备详情'}`,html,actions};
+  return {title:`${name} · 装备详情`,html,actions};
 }

@@ -1,5 +1,7 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,emptyBag,comparison,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {shopView} from './ui/shop-view.mjs';
+import {sellPreview} from './items/shop.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {historyView} from './ui/history-view.mjs';
@@ -205,7 +207,7 @@ function switchSandbox(mode,build){
     if(formal?!build:!save())return;
     const copy=build||makeSandbox(state,mode==='max');formal??=state;state=copy;sandSlot='helmet';
   }
-  importRequest++;closeModal();talentView.reset();resetSelections();view='tree';
+  importRequest++;closeModal();closeShop();talentView.reset();resetSelections();view='tree';
   lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenHighestZone=state.highestZone;seenFinalBoss=state.bosses[11];
   render();window.scrollTo(0,0);
   if(!formal&&save())toast('已回到正式角色，试配已丢弃。');
@@ -218,8 +220,8 @@ function refreshRoster(){
 let pendingClass=null;
 let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
-const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['maps','mountain','世界图鉴']];
-const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、比较并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
+const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['shop','coin','商店'],['maps','mountain','世界图鉴']];
+const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、查看并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
 
 const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-currency-tooltip],[data-flask-tip]',extraContent:el=>{
   if(el.matches('[data-currency-tooltip]')){
@@ -263,12 +265,12 @@ function enterCharacter(next,id){
   state=next;activeCharacterId=id;offline=null;
   const elapsed=Math.min(28800,Math.max(0,(Date.now()-state.lastSaved)/1000));
   talentView.reset();view='explore';lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenMap=null;seenGemLevels='';seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[11]||0;
-  resetSelections();closeModal();shell();window.scrollTo({top:0,behavior:'instant'});
+  resetSelections();closeModal();closeShop();shell();window.scrollTo({top:0,behavior:'instant'});
   if(elapsed>0&&state.running){offline=estimateOffline(state,elapsed);save();render();showOffline(offline);}else save();
 }
 function leaveCharacter(){
   if(!save())return;
-  state=null;activeCharacterId=null;offline=null;pendingClass=null;closeModal();renderCharacters();window.scrollTo({top:0,behavior:'instant'});
+  state=null;activeCharacterId=null;offline=null;pendingClass=null;closeModal();closeShop();renderCharacters();window.scrollTo({top:0,behavior:'instant'});
 }
 function renderCreation(){
   talentView.destroy();
@@ -294,10 +296,10 @@ function renderCreation(){
 }
 
 function shell(){
-  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">EMBER CHRONICLE</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><p class="nav-label">你的旅途</p><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><p class="nav-label">营火之间</p><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="side-quote">“纵使长夜将至，<br>总有余烬未熄。”<span>— THE FIRST EXILE</span></div><div class="version"><span>v2.0 · 蚀日</span><span><i class="online-dot"></i>本地世界</span></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${icon('compass')}<span>流亡者手札</span><span class="muted">/</span><b id="breadcrumb-current">荒野探索</b></div><div class="top-resources"><div class="resource">${icon('gem')}<span>混沌石</span><strong id="top-chaos">${state.currency.chaos}</strong></div><div class="resource">${icon('spark')}<span>天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status">${icon('check')}<span id="save-status">自动存档已开启</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div><footer class="page-footer"><span>余烬未熄，旅途不止。<span class="muted"> · 离线收益最多累计 8 小时</span></span><span class="footer-coords">空格 开始或暂停　F 全屏</span></footer></main></div></div>`;
+  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">EMBER CHRONICLE</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><p class="nav-label">你的旅途</p><ul class="nav-list">${navItems.map(([id,ic,name])=>id==='shop'?`<li><button class="nav-btn" data-action="shop-open" aria-haspopup="dialog">${icon(ic)}<span>${name}</span></button></li>`:`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><p class="nav-label">营火之间</p><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="side-quote">“纵使长夜将至，<br>总有余烬未熄。”<span>— THE FIRST EXILE</span></div><div class="version"><span>v2.0 · 蚀日</span><span><i class="online-dot"></i>本地世界</span></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${icon('compass')}<span>流亡者手札</span><span class="muted">/</span><b id="breadcrumb-current">荒野探索</b></div><div class="top-resources"><div class="resource">${icon('gem')}<span>混沌石</span><strong id="top-chaos">${state.currency.chaos}</strong></div><div class="resource">${icon('spark')}<span>天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status">${icon('check')}<span id="save-status">自动存档已开启</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div><footer class="page-footer"><span>余烬未熄，旅途不止。<span class="muted"> · 离线收益最多累计 8 小时</span></span><span class="footer-coords">空格 开始或暂停　F 全屏</span></footer></main></div></div>`;
   for(const btn of document.querySelectorAll('.nav-btn')){
     const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);btn.title=label;
-    const shortLabel=({explore:'探索',inventory:'行囊',skills:'技能',craft:'铸造',maps:'世界',tree:'天赋',journal:'纪事',settings:'设置',character:'角色'})[btn.dataset.view]||label;
+    const shortLabel=({explore:'探索',inventory:'行囊',skills:'技能',craft:'铸造',shop:'商店',maps:'世界',tree:'天赋',journal:'纪事',settings:'设置',character:'角色'})[btn.dataset.view]||label;
     btn.querySelector('span').dataset.short=shortLabel;
   }
   $('.top-resources').insertAdjacentHTML('beforeend',`<button class="text-btn mobile-settings" data-view="settings" aria-label="打开旅途设置">${icon('settings')}</button>`);
@@ -636,6 +638,16 @@ document.addEventListener('drop',e=>{
   const zone=e.target.closest('[data-drop]');if(!zone)return;
   e.preventDefault();zone.classList.remove('drop-hover');
   const raw=e.dataTransfer.getData('text/plain');if(!raw||!state)return;
+  if(zone.dataset.drop==='shop'){
+    if(raw.startsWith('flask:')){pendingShopSell=null;shopNotice='药剂不能在商店出售。';}
+    else{
+      const preview=sellPreview(state,raw);
+      pendingShopSell=preview.ok?preview:null;
+      shopNotice=preview.ok?'':preview.message;
+      if(!preview.ok)toast(preview.message,true);
+    }
+    renderShop();return;
+  }
   if(raw.startsWith('flask:')){
     const id=raw.slice(6);
     if(zone.dataset.drop==='flask')act('flask-equip',{id,slot:Number(zone.dataset.slot)});
@@ -949,60 +961,57 @@ function openModal(title,subtitle,body,actions=''){hideEquipmentTooltip();const 
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;});
 function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
-function equipmentAffixes(item,trigger,advanced){return comparison(state,item,bagTarget(item),esc,null,advanced).html;}
-const comparisonStats=[
-  ['dps','直击参考 DPS'],['damage','单次基础伤害'],['damagePct','伤害加成','percent'],
-  ['attackSpeed','攻击速度加成','percent'],['interval','技能间隔','seconds',true],
-  ['critChance','暴击几率','percent'],['critMulti','暴击倍率','multiplier'],['skillMultiplier','技能伤害倍率','multiplier'],
-  ['maxHp','最大生命'],['hpPct','生命加成','percent'],['regen','每秒生命回复'],
-  ['armor','护甲'],['reduction','物理减伤','percent'],['evasion','闪避几率','percent'],
-  ['resistance','平均元素抗性','percent'],['barrierMax','护盾上限'],['ward','结界'],['chargeRate','每秒护盾充能'],
-  ['suppression','法术压制几率','percent'],['chaosResistance','混沌抗性','percent'],
-  ['manaRegen','每秒魔力回复'],['manaCap','可用魔力'],['manaCost','每次魔力消耗',null,true],
-  ['strength','力量'],['dexterity','敏捷'],['intelligence','智慧'],['maxMana','最大魔力'],
-  ['accuracy','命中值'],['hitChance','攻击命中几率','percent'],['evasionRating','闪避值'],['energyShield','能量护盾'],
-  ['block','攻击格挡几率','percent'],['spellBlock','法术伤害格挡几率','percent'],['castSpeed','施法速度提高','percent'],['fireResistance','火焰抗性','percent'],['coldResistance','冰霜抗性','percent'],['lightningResistance','闪电抗性','percent'],
-  ['lifeOnHit','攻击命中生命回复'],['stunRecovery','晕眩回复提高','percent'],['stunDuration','敌人晕眩时间延长','percent'],['stunThresholdReduction','敌人晕眩门槛降低','percent']
-];
-function equipmentComparison(before,after){
-  const precise=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3}).format;
-  const format=(value,unit)=>unit==='percent'?`${precise(value*100)}%`:unit==='seconds'?`${precise(value)} 秒`:unit==='multiplier'?`${precise(value)} 倍`:precise(value);
-  const changedStats=comparisonStats.filter(([key,,unit])=>format(before[key],unit)!==format(after[key],unit));
-  if(!changedStats.length)return '<p class="muted comparison-empty">穿戴后属性没有变化。</p>';
-  return `<table class="equipment-comparison-table"><thead><tr><th scope="col">属性</th><th scope="col">当前</th><th scope="col">穿戴后</th><th scope="col">变化</th></tr></thead><tbody>${changedStats.map(([key,label,unit,lowerBetter])=>{
-    const diff=after[key]-before[key],changed=Math.abs(diff)>1e-9,better=lowerBetter?diff<0:diff>0;
-    const delta=unit==='percent'?`${precise(diff*100)} 百分点`:format(diff,unit);
-    return `<tr data-compare-stat="${key}"><th scope="row">${label}</th><td>${format(before[key],unit)}</td><td>${format(after[key],unit)}</td><td class="${changed?better?'positive':'red':'muted'}">${changed?`${diff>0?'+':''}${delta}`:'—'}</td></tr>`;
-  }).join('')}</tbody></table>`;
-}
+function equipmentAffixes(item,trigger,advanced){return itemDetail(state,item,bagTarget(item),esc,{advanced}).html;}
 function hideEquipmentTooltip(){equipmentHints.hide();}
-function showItem(id,preferredSlot){
+function showItem(id){
   const item=findItem(id);if(!item){toast('这件装备已不在行囊中。',true);return;}
-  const {html,actions,title}=comparison(state,item,preferredSlot||bagTarget(item),esc,equipmentComparison);
+  const {html,actions,title}=itemDetail(state,item,bagTarget(item),esc,{detail:true});
   openModal(title,'',html,actions);
-  if(preferredSlot)$('#modal .ring-targets [aria-pressed=true]')?.focus({preventScroll:true});
 }
 function refreshInspection(){
   const panel=$('#modal[open] .inspection');if(!panel)return;
   const item=findItem(panel.dataset.inspect);
   if(!item){closeModal();toast('满包时这件掉落已被替换。可锁定想保留的装备。',true);return;}
-  const next=comparison(state,item,panel.dataset.slot,esc,equipmentComparison);
+  const next=itemDetail(state,item,panel.dataset.slot,esc,{detail:true});
   const template=document.createElement('template');template.innerHTML=next.html+next.actions;
   // Leave controls and focused elements in place while combat continues.
   const content=template.content.querySelector('.inspection');
-  for(const selector of ['.swap-warning','.impact','.equipment-comparison-table','.comparison-empty']){
-    const old=panel.querySelector(selector),fresh=content.querySelector(selector);
-    if(old?.outerHTML===fresh?.outerHTML)continue;
+  const old=panel.querySelector('.swap-warning'),fresh=content.querySelector('.swap-warning');
+  if(old?.outerHTML!==fresh?.outerHTML){
     if(!fresh)old.remove();
     else if(old)old.replaceWith(fresh);
-    else if(selector==='.impact'||selector==='.swap-warning')panel.querySelector('.plates').before(fresh);
-    else panel.append(fresh);
+    else panel.querySelector('.plate').before(fresh);
   }
   for(const action of ['equip','unequip']){
     const button=$(`#modal [data-action="${action}"]`),nextButton=template.content.querySelector(`[data-action="${action}"]`);
     if(button&&nextButton){button.disabled=nextButton.disabled;button.textContent=nextButton.textContent;}
   }
 }
+let shopFilters={attr:'all',kind:'all',query:''},pendingShopSell=null,shopNotice='';
+// Non-modal dialog: the page (and the bag grid) stays reachable so
+// equipment can be dragged into the sell counter. Opening the shop
+// never changes the current view.
+function shopDialog(){
+  let dialog=$('#shop-dialog');
+  if(!dialog){
+    dialog=document.createElement('dialog');
+    dialog.id='shop-dialog';dialog.setAttribute('aria-labelledby','shop-title');
+    document.body.append(dialog);
+  }
+  return dialog;
+}
+function renderShop(){
+  const dialog=shopDialog();
+  dialog.innerHTML=`<div class="modal-head shop-head"><div><h2 id="shop-title">商店</h2><p>技能石按需求等级与属性陈列，购买入技能石仓库；拖装备到柜台售出。</p></div><button class="modal-close" data-action="shop-close" aria-label="关闭商店">${icon('close')}</button></div><div class="modal-body shop-body">${shopView(state,shopFilters,pendingShopSell,shopNotice)}</div>`;
+}
+function openShop(){
+  if(!state)return;
+  hideEquipmentTooltip();renderShop();
+  const dialog=shopDialog();
+  if(!dialog.open)dialog.show();
+  dialog.querySelector('[data-action="shop-close"]')?.focus({preventScroll:true});
+}
+function closeShop(){pendingShopSell=null;shopNotice='';const dialog=$('#shop-dialog');if(dialog?.open)dialog.close();}
 function showRenameCharacter(){const name=characterName();openModal('修改角色名称','名称需为 1–24 个 Unicode 字符，不可含控制字符或尖括号，且不能与其他角色重复。',`<label class="character-name-field" for="rename-character-name">新名称<input id="rename-character-name" maxlength="32" value="${esc(name)}" autocomplete="off"><small class="name-error" aria-live="polite"></small></label>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="rename-confirm">保存名称</button>`);$('#rename-character-name')?.focus();}
 function renameCharacter(){const input=$('#rename-character-name'),err=$('.name-error');try{const name=validateCharacterName(input?.value||'');if(characterStore.characters.some(c=>c.id!==activeCharacterId&&c.name===name))throw Error('角色名称已存在。');characterStore.rename(activeCharacterId,name);closeModal();renderCharacter();save();toast('角色名称已更新。');}catch(error){if(err)err.textContent=error.message;input?.focus();}}
 function riftControls(state){
@@ -1241,6 +1250,24 @@ document.addEventListener('click',event=>{
     case 'protect':act('protect',{id},{close:true});break;
     case 'close-modal':closeModal();pendingBulkSalvage=null;break;
     case 'item':showItem(id);break;
+    case 'shop-open':openShop();break;
+    case 'shop-close':closeShop();break;
+    case 'shop-attr':shopFilters.attr=target.dataset.value;renderShop();$(`#shop-dialog [data-action="shop-attr"][data-value="${shopFilters.attr}"]`)?.focus({preventScroll:true});break;
+    case 'shop-kind':shopFilters.kind=target.dataset.value;renderShop();$(`#shop-dialog [data-action="shop-kind"][data-value="${shopFilters.kind}"]`)?.focus({preventScroll:true});break;
+    case 'shop-buy':{
+      const result=act('shop-buy',{id});
+      shopNotice=result.ok?'':result.message;
+      renderShop();
+      $(`#shop-dialog [data-action="shop-buy"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+      break;
+    }
+    case 'shop-sell-confirm':{
+      const result=act('shop-sell',{id});
+      pendingShopSell=null;
+      shopNotice=result.ok?'':result.message;
+      renderShop();break;
+    }
+    case 'shop-sell-cancel':pendingShopSell=null;shopNotice='';renderShop();break;
     case 'toggle':act('toggle');lastTick=performance.now();break;
     case 'battle-detail':openModal('实战记录',experienceDescription(),combatTelemetry());break;
     case 'toggle-forecast':{
@@ -1284,7 +1311,6 @@ document.addEventListener('click',event=>{
     }
     case 'equip':act('equip',{id,slot:target.dataset.slot},{close:true});break;
     case 'unequip':act('unequip',{id},{close:true});break;
-    case 'ring-target':showItem(id,target.dataset.slot);break;
     case 'salvage':act('salvage',{id},{close:true});break;
     case 'stash-put':act('stash-put',{id},{close:true});break;
     case 'stash-take':act('stash-take',{id},{close:true});break;
@@ -1386,6 +1412,11 @@ document.addEventListener('input',event=>{if(event.target.id==='currency-search'
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);
   if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();}
+  if(event.target.id==='shop-search'){
+    shopFilters.query=event.target.value;renderShop();
+    const input=$('#shop-search');input?.focus({preventScroll:true});
+    input?.setSelectionRange(input.value.length,input.value.length);
+  }
   if(event.target.dataset?.flaskThreshold!==undefined){const i=Number(event.target.dataset.flaskThreshold);perform(state,'flask-config',{slot:i,threshold:Number(event.target.value)});save();const v=event.target.value;const orb=event.target.closest('.flask-gauge');if(orb){orb.querySelector('.flask-gauge-liquid').style.height=v+'%';orb.querySelector('.flask-gauge-orb b').textContent=v+'%';}const now=document.querySelector('.flask-settings-now');const slot=state.flasks[i];if(now&&slot)now.textContent=flaskModeName(slot.mode,slot.threshold??40);document.querySelectorAll('.flask-mode-tile small').forEach(el=>{if(el.textContent.endsWith('%'))el.textContent=v+'%';});}
 });
 document.addEventListener('change',async event=>{
