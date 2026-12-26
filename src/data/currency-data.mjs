@@ -1,5 +1,5 @@
 // Rates are local per-kill approximations, not unpublished GGG drop tables.
-const stone=(id,name,description,rate,minLevel,group,targets)=>({id,name,description,rate,minLevel,group,targets,price:null});
+const stone=(id,name,description,rate,minLevel,group,targets)=>({id,name,description,rate,minLevel,group,targets});
 export const EXTRA_CURRENCIES=[
   stone('chance','机会石','普通物品随机变为魔法、稀有；装备有 0.1% 成为传奇。',.006,1,'基础',['gear','map']),
   stone('bauble','玻璃弹珠','生命药剂品质 +1%，最高 20%；提高回复量。',.004,1,'品质',['flask']),
@@ -19,7 +19,6 @@ export const EXTRA_CURRENCIES=[
   stone('hunter','狩猎者的崇高石','稀有装备获得狩猎势力，追加一条专属词缀。',.000004,68,'势力',['gear']),
   stone('warlord','督军的崇高石','稀有装备获得督军势力，追加一条专属词缀。',.000004,68,'势力',['gear']),
   stone('awakener','觉醒者之玉','消耗不同单势力的同部位稀有祭品。双方各保留一条可共存的势力词缀及其掷值，其余词缀重铸。',.0000008,80,'势力',['gear']),
-  stone('dominance','支配之玉','将一条符合物等的 T1 势力词缀升华并重新掷值。直接使用时随机选择，也可在工坊指定。每级物等收取 50 金币。',.0000005,80,'势力',['gear']),
   stone('eldritch-chaos','异能混沌石','异能装备重铸优势势力对应的一侧词缀。',.00006,68,'异能',['gear']),
   stone('eldritch-exalt','异能崇高石','异能装备在优势势力对应的一侧添加词缀。',.00004,68,'异能',['gear']),
   stone('eldritch-annul','异能剥离石','异能装备移除优势势力对应的一侧一条词缀。',.00005,68,'异能',['gear']),
@@ -38,7 +37,6 @@ export const EXTRA_CURRENCIES=[
   stone('tailoring','裁剪石','胸甲获得 1–5% 有上限的附魔生命，覆盖旧值。',.000001,80,'特殊',['gear']),
   stone('instilling','灌注石','生命药剂触发阈值随机为 30%、40% 或 50%。',.0005,40,'品质',['flask']),
   stone('enkindling','点燃石','药剂效果随机提高 10–25%，但充能消耗增至 15。',.0003,40,'品质',['flask']),
-  stone('lock','辛格拉的发丝','本作锻造保险：下一次词缀加工若潜力下降则还原物品；通货照常消耗。',.00000005,80,'特殊',['gear']),
 ];
 
 export const CURRENCY_GROUPS=['基础','品质','天赋','地图','腐化','势力','异能','污秽','特殊'];

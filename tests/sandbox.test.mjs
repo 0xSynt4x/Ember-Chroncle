@@ -19,7 +19,7 @@ for(const max of [false,true]){
     if(max){
       for(const {id} of ZONES)assert.ok(box.bosses[id]>0,`boss ${id}`);
     }else assert.deepEqual(box.bosses,before.bosses);
-    assert.ok(box.gold>before.gold);
+    assert.equal('gold' in box,false);
     for(const {id} of CURRENCIES)assert.ok(box.currency[id]>before.currency[id],id);
     assert.deepEqual(box.equipment,before.equipment);
     assert.notEqual(box.equipment.weapon,live.equipment.weapon);

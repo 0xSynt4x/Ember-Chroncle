@@ -67,7 +67,7 @@ test('actual normal and boss kills use multi-roll drops and third-boss condition
 });
 
 test('new roster starts independently and leaves incompatible older storage untouched',()=>{
-  const storage=memoryStorage(),s=createGame('warrior',1);s.gold=789;s.lastSaved=Date.now()-60000;
+  const storage=memoryStorage(),s=createGame('warrior',1);s.currency.chaos=789;s.lastSaved=Date.now()-60000;
   s.version=5;const raw=JSON.stringify(s),oldRoster=JSON.stringify({version:1,characters:[{id:'old',name:'旧角色',save:raw}]});
   storage.setItem('ember-chronicle-v5',raw);storage.setItem('ember-chronicle-characters-v1',oldRoster);
   const store=new CharacterStore(storage);assert.equal(store.characters.length,0);
@@ -78,11 +78,11 @@ test('new roster starts independently and leaves incompatible older storage unto
 
 test('new characters, switching, saving and deleting preserve each other independently',()=>{
   const storage=memoryStorage(),store=new CharacterStore(storage),a=createGame('ranger',1),b=createGame('witch',2);
-  a.gold=140;const aid=store.create(a),bid=store.create(b);assert.notEqual(aid,bid);
-  const current=store.load(aid);current.gold=700;store.save(aid,current);
-  const reloaded=new CharacterStore(storage);assert.equal(reloaded.load(aid).gold,700);assert.equal(reloaded.load(bid).gold,0);
+  a.currency.chaos=140;const aid=store.create(a),bid=store.create(b);assert.notEqual(aid,bid);
+  const current=store.load(aid);current.currency.chaos=700;store.save(aid,current);
+  const reloaded=new CharacterStore(storage);assert.equal(reloaded.load(aid).currency.chaos,700);assert.equal(reloaded.load(bid).currency.chaos,0);
   assert.equal(reloaded.load(bid).classId,'witch');assert.equal(reloaded.characters.length,2);
-  reloaded.remove(bid);assert.equal(new CharacterStore(storage).load(aid).gold,700);assert.throws(()=>reloaded.load(bid));
+  reloaded.remove(bid);assert.equal(new CharacterStore(storage).load(aid).currency.chaos,700);assert.throws(()=>reloaded.load(bid));
 });
 
 test('a corrupt character is preserved without preventing healthy characters from loading',()=>{

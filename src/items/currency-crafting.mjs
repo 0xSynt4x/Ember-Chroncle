@@ -1,5 +1,4 @@
 import {grantCorruption,grantWhiteSockets} from './corruption.mjs';
-import {applyElevation,elevateOffer} from './elevate.mjs';
 import {conflictEldritch, eldritchRank, rollEldritch, validateEldritch} from './pob-eldritch.mjs';
 import {affixes,usedAffixGroups} from './source-mods.mjs';
 import {affixesHaveGroupConflict} from './affix-groups.mjs';
@@ -14,7 +13,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
 export function itemMetadata(item){
-  item.corrupted??=false;item.mirrored??=false;item.influences??=[];item.eldritch??={};item.defenseRoll??=1;item.enchant??=0;item.insured??=false;
+  item.corrupted??=false;item.mirrored??=false;item.influences??=[];item.eldritch??={};item.defenseRoll??=1;item.enchant??=0;delete item.insured;
   return item;
 }
 function makeUnique(s,item,changeBase=false){
@@ -56,7 +55,7 @@ function changeTier(s,item,a,direction){
 }
 export function extraCraftError(s,item,id,isMap,donorId){
   if(isMap)return null;
-  if(['vaal','tainted-mythic'].includes(id)&&(item.insured||item.protected))return '受保护或有保险的装备不可冒险加工。';
+  if(['vaal','tainted-mythic'].includes(id)&&item.protected)return '受保护的装备不可冒险加工。';
   if(id==='chance'&&item.rarity!=='normal')return '需要普通装备。';
   if(id==='ancient'&&item.rarity!=='unique')return '远古石需要传奇装备。';
   if(id==='ancient'&&!pobUniquesForSlot(item.slot,item.level,item.weaponType).length)return '此部位与物等没有可重铸的常规传奇。';
@@ -69,11 +68,10 @@ export function extraCraftError(s,item,id,isMap,donorId){
   if(['sacred','tainted-armourer'].includes(id)&&!['armor','evasionRating','energyShield'].some(key=>item.base[key]>0))return '需要具有基底防御的部位。';
   if(['tempering','tainted-whetstone'].includes(id)&&item.slot!=='weapon')return '需要武器。';
   if(id==='tailoring'&&item.slot!=='body')return '需要胸甲。';
-  if(['fracture','veiled','crusader','redeemer','hunter','warlord','awakener','dominance','eldritch-chaos','eldritch-exalt','eldritch-annul','lock'].includes(id)&&item.rarity!=='rare')return '需要稀有装备。';
+  if(['fracture','veiled','crusader','redeemer','hunter','warlord','awakener','eldritch-chaos','eldritch-exalt','eldritch-annul'].includes(id)&&item.rarity!=='rare')return '需要稀有装备。';
   if(id==='fracture'&&(affixes(item).length<4||affixes(item).some(a=>a.fractured)||item.influences.length||Object.keys(item.eldritch).length))return '需要四条以上词缀，且没有分裂、势力或异能。';
   if(['crusader','redeemer','hunter','warlord'].includes(id)&&(item.influences.length||Object.keys(item.eldritch).length||affixes(item).some(a=>a.fractured)||affixes(item).length>=6))return '需要无势力、无异能、无分裂且有空位的稀有装备。';
-  if(id==='awakener'&&!awakeningPlan(s,item,donorId))return '需要同部位、不同单势力的稀有装备，各有一条能在目标上共存的势力词缀。排除受保护的祭品及有保险、腐化、镜像或分裂的装备。';
-  if(id==='dominance')return elevateOffer(s,item).reason||null;
+  if(id==='awakener'&&!awakeningPlan(s,item,donorId))return '需要同部位、不同单势力的稀有装备，各有一条能在目标上共存的势力词缀。排除受保护的祭品及腐化、镜像或分裂的装备。';
   if(id==='essence'&&(item.rarity!=='rare'||affixes(item).some(a=>a.fractured&&a.artisan==='essence')))return '需要没有分裂精华词缀的稀有装备。';
   if(id==='essence'&&!artisanOptions(item,'essence').length)return '当前部位、物等和分裂词缀没有可添加的精华词缀。';
   if(id==='veiled'&&(affixes(item).some(a=>a.crafted||a.artisan==='veiled')||!affixes(item).some(a=>!a.fractured)))return '需要可替换的非分裂词缀，且不能已有工艺或隐匿。';
@@ -88,12 +86,11 @@ export function extraCraftError(s,item,id,isMap,donorId){
     if(id==='eldritch-exalt'&&list.length>=3)return '优势势力对应的一侧已满。';
     if(id==='eldritch-annul'&&!list.some(a=>!a.fractured))return '该侧没有可移除词缀。';
   }
-  if(id==='lock'&&item.insured)return '已有锻造保险。';
   return null;
 }
 function dominantList(item){return eldritchRank(item,'ember')>eldritchRank(item,'ichor')?item.prefixes:item.suffixes;}
 function singleInfluenceRare(item){
-  return item?.rarity==='rare'&&!item.corrupted&&!item.mirrored&&!item.insured&&
+  return item?.rarity==='rare'&&!item.corrupted&&!item.mirrored&&
     item.influences.length===1&&influences.includes(item.influences[0])&&!affixes(item).some(a=>a.fractured);
 }
 function awakeningPairs(item,donor){
@@ -139,7 +136,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='ancient')makeUnique(s,item,true);
   if(id==='mirror'){
     const copy=structuredClone(item);
-    s.sequence++;copy.id=`item-${s.sequence}`;copy.mirrored=true;copy.insured=false;copy.drop=false;
+    s.sequence++;copy.id=`item-${s.sequence}`;copy.mirrored=true;copy.drop=false;
     if(copy.sockets)copy.sockets.gemIds.fill(null);
     s.inventory.push(copy);
   }
@@ -161,10 +158,6 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
     s.inventory.splice(s.inventory.indexOf(donor),1);
     return `已合并双势力，保留「${retained[0].name}」和「${retained[1].name}」的原掷值。`;
   }
-  if(id==='dominance'){
-    const {choices}=elevateOffer(s,item);
-    return applyElevation(s,item,choices.length===1?choices[0]:choose(s,choices));
-  }
   if(id.endsWith('-ember')||id.endsWith('-ichor')){
     const [grade,side]=id.split('-');
     const rank=['lesser','greater','grand','exceptional'].indexOf(grade)+1;
@@ -183,12 +176,11 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='tainted-teardrop')for(const a of affixes(item))if(!a.fractured&&!a.crafted)changeTier(s,item,a,random(s)<.5?-1:1);
   if(id==='tainted-mythic'){if(random(s)<.5)makeUnique(s,item);else{const i=s.inventory.indexOf(item);if(i>=0)s.inventory.splice(i,1);else{const equippedSlot=Object.keys(s.equipment||{}).find(slot=>s.equipment[slot]?.id===item.id);if(equippedSlot)s.equipment[equippedSlot]=ctx.generateItem(s,item.level,'normal',item.slot);}return '装备已被销毁。';}}
   if(id==='tempering'||id==='tailoring')item.enchant=+(.01+random(s)*.04).toFixed(3);
-  if(id==='lock')item.insured=true;
   return null;
 }
 
 export function validateItemMetadata(item,finite){
-  for(const key of ['corrupted','mirrored','insured'])if(typeof item[key]!=='boolean')throw Error('装备特殊标记无效。');
+  for(const key of ['corrupted','mirrored'])if(typeof item[key]!=='boolean')throw Error('装备特殊标记无效。');
   if(!Array.isArray(item.influences)||item.influences.length>2||new Set(item.influences).size!==item.influences.length||item.influences.some(id=>!influences.includes(id)))throw Error('装备势力无效。');
   validateEldritch(item);
   if(Object.keys(item.eldritch).length&&(!['helmet','body','gloves','boots'].includes(item.slot)||item.influences.length))throw Error('异能部位或势力互斥无效。');

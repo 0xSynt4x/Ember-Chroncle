@@ -49,7 +49,7 @@ function replaceActiveGem(state,skillId){
 function configuredMinion(modId,convocation=false){
   const state=createGame('witch',884);
   state.level=100;
-  state.gold=1e8;
+  
   equipGemAttributes(state);
   const wand=gear(state,'Calling Wand');
   if(convocation)wand.suffixes.push(makePobMod(wand,'MinionGrantsConvocation1',low));
@@ -119,7 +119,7 @@ test('五档自然召唤物移速保留骨戒标签、源权重、阶级与区�
 test('精华与工艺的召唤物移速保持独立源组，真实工艺可与自然移速共存',()=>{
   const state=createGame('witch',882);
   state.level=100;
-  state.gold=1e8;
+  
   const ring=gear(state,'Bone Ring');
   ring.suffixes.push(makePobMod(ring,'MinionMovementSpeed5',high));
   const used=groupsUsedByAffixes(ring.suffixes);

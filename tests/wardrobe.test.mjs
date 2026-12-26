@@ -169,7 +169,7 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
   for(const id of ['crusader','redeemer','hunter','warlord','shaper','elder']){
     const s=createGame('witch',931);
     s.level=100;
-    s.gold=1e7;
+    
     const map=id==='shaper'||id==='elder';
     const item=generateItem(s,100,'rare','ring1',undefined,undefined,map?id:undefined);
     s.inventory.push(item);

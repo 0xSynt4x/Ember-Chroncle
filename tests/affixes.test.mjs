@@ -17,7 +17,7 @@ const affix=(item,stat,tier=1)=>{
   return makePobMod(item,selected.id,()=>.999999);
 };
 function fixture(seed=781){
-  const s=createGame('scion',seed);s.level=100;s.gold=1e9;
+  const s=createGame('scion',seed);s.level=100;
   for(const c of CURRENCIES)s.currency[c.id]=10000;
   return s;
 }
@@ -120,7 +120,7 @@ test('attribute suffixes change real equip stats, compound correctly with all at
   }
 });
 
-test('divine, dominance and tainted tier changes preserve integer attribute rolls and legal bounds',()=>{
+test('divine and tainted tier changes preserve integer attribute rolls and legal bounds',()=>{
   for(const stat of attributes){
     const s=fixture(9182),item=generateItem(s,100,'rare','amulet');s.inventory=[item];
     item.prefixes=[];item.suffixes=[affix(item,stat,3)];

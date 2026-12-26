@@ -29,7 +29,7 @@ test('double corruption needs literal confirmation, a live inventory ID and thre
 });
 
 test('unsafe items and lower rarities cannot be sacrificed',()=>{
-  for(const patch of [{rarity:'normal'},{rarity:'magic'},{protected:true},{insured:true},{mirrored:true},{corrupted:true}]){
+  for(const patch of [{rarity:'normal'},{rarity:'magic'},{protected:true},{mirrored:true},{corrupted:true}]){
     const {s,item}=fixture();Object.assign(item,patch);
     reject(s,{id:item.id,confirm:true},JSON.stringify(patch));
   }
@@ -47,9 +47,9 @@ test('seeded sacrifices: 25% permanent loss, 25% corruption alone, 50% two disti
     const rarity=i%2?'unique':'rare',slot=SLOTS[Math.floor(i/2)%SLOTS.length].id;
     const item=generateItem(s,100,rarity,slot),before=structuredClone(item);
     s.inventory=[item,spare];s.currency.vaal=3;
-    const currency={...s.currency,vaal:0},gold=s.gold;
+    const currency={...s.currency,vaal:0};
     const result=corrupt(s,item.id);assert.ok(result.ok,result.message);
-    assert.deepEqual(s.currency,currency);assert.equal(s.gold,gold);
+    assert.deepEqual(s.currency,currency);
     assert.deepEqual(s.inventory.at(-1),untouched);
     const after=s.inventory.find(a=>a.id===item.id);
     assert.equal(s.inventory.length,after?2:1);

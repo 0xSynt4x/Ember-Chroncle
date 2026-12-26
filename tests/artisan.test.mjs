@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SLOTS} from '../src/core/data.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
-import {advanceGame,claimOffline,craftPreflight,craftingFee,createGame,deserializeGame,generateItem,perform,serializeGame} from '../src/core/engine.mjs';
+import {advanceGame,claimOffline,craftPreflight,createGame,deserializeGame,generateItem,perform,serializeGame} from '../src/core/engine.mjs';
 import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
 import {pobMod,pobSpecialModsForItem,makePobMod,validatePobMod} from '../src/items/pob-mods.mjs';
 import {usedAffixGroups} from '../src/items/source-mods.mjs';
@@ -12,7 +12,7 @@ const kinds=['essence','veiled'];
 const all=item=>[...item.prefixes,...item.suffixes];
 const reload=s=>deserializeGame(serializeGame(s));
 function game(){
-  const s=createGame('scion',834651);s.level=100;s.gold=1e8;
+  const s=createGame('scion',834651);s.level=100;
   for(const id of [...kinds,'fracture','divine'])s.currency[id]=1000;
   return s;
 }
@@ -123,7 +123,7 @@ test('essence life respects a fractured life group and veiled dual damage contri
   }
 });
 
-test('fractured essence, existing veil, bench craft and missing stones reject atomically; specials charge no gold',()=>{
+test('fractured essence, existing veil, bench craft and missing stones reject atomically; specials charge no fee',()=>{
   const s=game(),fixed=rare(s);roll(s,fixed,'essence').fractured=true;
   assert.deepEqual(reload(s).inventory,[fixed]);reject(s,fixed,'essence');
   const veil=rare(s);roll(s,veil,'veiled');reject(s,veil,'veiled');
@@ -133,7 +133,7 @@ test('fractured essence, existing veil, bench craft and missing stones reject at
   for(const kind of kinds){
     const item=rare(s);item.corrupted=true;reject(s,item,kind);item.corrupted=false;
     s.currency[kind]=0;reject(s,item,kind);s.currency[kind]=1;
-    const gold=s.gold;s.gold=0;assert.equal(craftingFee(item,kind),0);craft(s,item,kind);assert.equal(s.gold,0);s.gold=gold;
+    craft(s,item,kind);assert.equal('gold' in s,false);
   }
 });
 

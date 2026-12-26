@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,advanceGame,claimOffline,serializeGame,deserializeGame,generateItem,
-  equipmentDropChance,lootReplacementTarget,random,salvageValue} from '../src/core/engine.mjs';
+  equipmentDropChance,lootReplacementTarget,random} from '../src/core/engine.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';
 import {CURRENCIES} from '../src/core/data.mjs';
 
@@ -51,7 +51,7 @@ test('第 20 杀兜底只触发一次，自动分解也重置落空进度；传�
   kill(s,true);kill(keep,true);
   assert.equal(s.lootStats.drops,1);assert.equal(s.lootStats.salvaged,1);
   assert.equal(s.inventory.length,0);assert.ok([0,.04,.08,.12].includes(Math.round(s.lootStats.dry*100)/100),`dry=${s.lootStats.dry}`); // extra boss rolls may miss after the guaranteed drop
-  assert.equal(s.gold-keep.gold,salvageValue(keep.inventory[0]));
+  assert.deepEqual(s.currency,keep.currency);assert.equal('gold' in s,false);
   for(let n=1;n<=20;n++){
     s.seed=keep.seed=987654;kill(s,n%10===0);kill(keep,n%10===0);
     assert.equal(s.seed,keep.seed);assert.equal(s.lootStats.dry,keep.lootStats.dry);

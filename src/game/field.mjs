@@ -47,10 +47,10 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
     </div>
     <div class="battle-meta">
       <div class="journey-switch">
-      ${map?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>地图仪 · 剩余 <b id="map-run-portals">${map.portals}</b> 道门</span></button><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${s.autoMaps?'checked':''}>自动续图</label>`:run?`<button class="journey-chip" data-action="expedition">${icon('spark')}<span>封存 ${run.loot.gold} 金币 · ${run.camp?'选择下一步':'查看路线'}</span></button>`:s.riftTier?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>裂隙 ${s.riftTier} 层 · 调整层数</span></button>`:`<label class="switch-label"><input type="checkbox" id="auto-advance" data-setting="autoAdvance" ${auto?'checked':''}>自动推进</label>${hint('击败首领即解锁新区域。自动推进等到下一区域能拿满经验才出发，倒下会退一区，再升两级重试。可随时手动越级。','自动推进规则')}`}
+      ${map?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>地图仪 · 剩余 <b id="map-run-portals">${map.portals}</b> 道门</span></button><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${s.autoMaps?'checked':''}>自动续图</label>`:run?`<button class="journey-chip" data-action="expedition">${icon('spark')}<span>战利品已封存 · ${run.camp?'选择下一步':'查看路线'}</span></button>`:s.riftTier?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>裂隙 ${s.riftTier} 层 · 调整层数</span></button>`:`<label class="switch-label"><input type="checkbox" id="auto-advance" data-setting="autoAdvance" ${auto?'checked':''}>自动推进</label>${hint('击败首领即解锁新区域。自动推进等到下一区域能拿满经验才出发，倒下会退一区，再升两级重试。可随时手动越级。','自动推进规则')}`}
       </div>
       <div class="battle-actions">
-        <button class="battle-action" id="rest-heal" data-action="heal" title="战斗外恢复全部生命">${icon('fire')}<span>休整</span><b>${icon('coin')}20</b></button>
+        <button class="battle-action" id="rest-heal" data-action="heal" title="战斗外恢复全部生命">${icon('fire')}<span>休整</span><b>免费</b></button>
         <button class="battle-action" data-action="battle-detail">${icon('scroll')}<span>战报</span>${icon('outward')}</button>
       </div>
     </div>
@@ -106,7 +106,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   flask.classList.toggle('waiting',!autoSlots.length);
   text($('flask-label'),slots.length?autoSlots.length?`药剂自动 · ${autoSlots.length} 瓶`:'药剂手动':'未装药剂');
   text($('flask-timer'),flaskActive?'效果生效中':autoSlots.length?`充能 ${Math.floor(autoSlots.reduce((n,slot)=>n+slot.charges,0))} / ${autoSlots.reduce((n,slot)=>n+flaskChargesMax(slot.flask),0)}`:'行囊里设置逻辑');
-  $('rest-heal').disabled=!!(s.running||s.enemy||run&&!run.camp||recovering||s.gold<20||s.playerHp>=stats.maxHp);
+  $('rest-heal').disabled=!!(s.running||s.enemy||run&&!run.camp||recovering||s.playerHp>=stats.maxHp);
   text($('inventory-count'),`${s.inventory.length}/80`);text($('map-run-portals'),s.activeMap?.portals);
 }
 function syncResourceHud(s,stats){

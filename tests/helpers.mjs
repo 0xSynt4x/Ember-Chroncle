@@ -14,7 +14,6 @@ export function createTestGame(classId='ranger',seed=42){
     applyBase(offhand,base,()=>.5);
   }
   for(let i=0;i<9;i++)s.inventory.push(generateItem(s,1,i<3?'rare':i<7?'magic':'normal',SLOTS[i].id,i===0?s.equipment.weapon.weaponType:undefined));
-  s.gold=240;
   Object.assign(s.currency,{transmute:8,alteration:10,augment:5,regal:1,alchemy:5,chaos:4,scour:5,whetstone:4,armourer:4});
   return s;
 }

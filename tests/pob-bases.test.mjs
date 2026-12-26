@@ -262,7 +262,7 @@ test('derived PoB base tags expose real affix pools and normal alchemy for every
     assert.ok(pools.prefixes.size > 0, english);
     assert.ok(pools.suffixes.size > 0, english);
     game.currency.alchemy = 1;
-    game.gold = 1e9;
+    
     act(game, 'craft', {id:item.id, currency:'alchemy'});
     assert.equal(item.rarity, 'rare');
     assert.equal(game.currency.alchemy, 0);

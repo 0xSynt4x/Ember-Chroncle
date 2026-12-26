@@ -42,7 +42,7 @@ test('进行中的地图和远征不被追猎打断',()=>{
   for(const mode of ['map','expedition']){
     const s=veteran();s.bosses[11]=1;
     if(mode==='map'){
-      s.gold=2500;act(s,'map-buy');act(s,'map-start',{id:s.maps[0].id});
+      s.currency.chaos=3;act(s,'map-buy');act(s,'map-start',{id:s.maps[0].id});
     }else act(s,'expedition',{action:'start',route:'safe'});
     const run=structuredClone(s.activeMap||s.expedition.run);
     assert.equal(perform(s,'hunt',{id:first.id}).ok,false);

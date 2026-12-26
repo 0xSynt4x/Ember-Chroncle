@@ -70,7 +70,7 @@ function loadout(s,weapon){
 }
 function claimFirsts(s,stats){
   if(!s.bounties)return;
-  // Explicit first-clear offers only: don't spend marks or gold. Keep class weapon
+  // Explicit first-clear offers only: don't spend marks. Keep class weapon
   // identity; fill missing slots between substantial main-hand upgrades.
   const filled=new Set(Object.keys(s.equipment).filter(slot=>s.equipment[slot]));
   for(const item of s.inventory)filled.add(item.slot);

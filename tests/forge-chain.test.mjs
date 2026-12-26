@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceGame,claimOffline,craftingFee,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
+import {advanceGame,claimOffline,createGame,deserializeGame,generateItem,getStats,perform,serializeGame} from '../src/core/engine.mjs';
 import {applyBase,basesFor} from '../src/items/item-bases.mjs';
 import {pobMod,validatePobMod} from '../src/items/pob-mods.mjs';
 import {random} from '../src/core/systems.mjs';
+import {catalystOffer} from '../src/items/catalyst.mjs';
 
 const mods=i=>[...i.prefixes,...i.suffixes];
 const baseOf=({id,baseId,baseName,base,implicit,implicits,level,quality})=>
@@ -16,13 +17,13 @@ function reject(s,action,p){
   assert.equal(perform(s,action,p).ok,false);assert.deepEqual(s,before);
 }
 function craft(s,item,currency){
-  const gold=s.gold-craftingFee(item,currency),wallet={...s.currency};wallet[currency]--;
-  act(s,'craft',{id:item.id,currency});assert.equal(s.gold,gold);assert.deepEqual(s.currency,wallet);
+  const wallet={...s.currency};wallet[currency]--;
+  act(s,'craft',{id:item.id,currency});assert.deepEqual(s.currency,wallet);assert.equal('gold' in s,false);
 }
 
-for(const side of ['prefixes','suffixes'])test(`blessed base through fractured ${side}, targeted reforges, catalysis, divine and one-hour replay`,()=>{
+for(const side of ['prefixes','suffixes'])test(`blessed base through fractured ${side}, chaos rerolls, catalysis, divine and one-hour replay`,()=>{
   const seed=2;
-  const s=createGame('scion',seed);s.level=100;s.gold=1e6;
+  const s=createGame('scion',seed);s.level=100;
   Object.assign(s.currency,{blessed:1,alchemy:1,fracture:2,chaos:8,essence:1,divine:1,scour:1,regal:1});
   const item=generateItem(s,100,'normal','ring1'),{id}=item;s.inventory=[item];
   applyBase(item,basesFor('ring1').find(b=>b.english==='Coral Ring'));
@@ -50,15 +51,12 @@ for(const side of ['prefixes','suffixes'])test(`blessed base through fractured $
     assert.ok(i[side].some(a=>a.fractured));assert.equal(new Set(mods(i).map(a=>a.group)).size,mods(i).length);
   }
   check(item);reject(s,'craft',{id,currency:'fracture'});
-  for(const [keep,reroll,tag,tags] of [
-    ['suffixes','prefixes','life',['life']],
-    ['prefixes','suffixes','defense',['defences','resistance','block']]
-  ]){
-    const kept=structuredClone(item[keep]),gold=s.gold,chaos=s.currency.chaos;
-    act(s,'reforge',{id,keep,tag});check(item);assert.deepEqual(item[keep],kept);
-    assert.ok(item[reroll].some(a=>!a.fractured&&tags.some(t=>pobMod(a.id).tags.includes(t))));
-    assert.equal(s.gold,gold-2000);assert.equal(s.currency.chaos,chaos-4);
+  for(let i=0;i<6&&catalystOffer(s,item,'life').reason;i++){
+    const chaos=s.currency.chaos;
+    craft(s,item,'chaos');check(item);
+    assert.equal(s.currency.chaos,chaos-1);
   }
+  assert.equal(catalystOffer(s,item,'life').reason,'');
   reject(s,'reforge',{id,keep:'prefixes',tag:'defense'});
   act(s,'catalyze',{id,tag:'life'});assert.deepEqual(item.catalyst,{tag:'life',quality:5});
   const hp=getStats(s).maxHp;act(s,'equip',{id,slot:'ring1'});assert.ok(getStats(s).maxHp>hp);

@@ -185,7 +185,7 @@ test('传奇专属基底使用对应的腐化词池，天生腐化或镜像的�
 });
 
 for(const double of [false,true])test(`corruption ${double?'pair':'single'} applies once, survives tainted chaos and offline combat`,()=>{
-  const s=createGame('witch',931);s.level=100;s.currency.vaal=300;s.gold=1e6;
+  const s=createGame('witch',931);s.level=100;s.currency.vaal=300;
   let item;
   for(let n=0;n<100;n++){
     item=generateItem(s,1,'rare','helmet');s.inventory=[item];

@@ -13,7 +13,7 @@ function topRoll(item,side,stat){
   return makePobMod(item,def.id,()=>.99999);
 }
 function fixture(slot='belt'){
-  const s=createGame('scion',834651);s.level=100;s.gold=1e8;s.currency.essence=10;
+  const s=createGame('scion',834651);s.level=100;s.currency.essence=10;
   const item=generateItem(s,100,'rare',slot);
   if(slot==='belt')applyBase(item,basesFor(slot).find(b=>b.english==='Leather Belt'));
   item.prefixes=[topRoll(item,'prefixes','maxHp')];
@@ -24,9 +24,9 @@ function fixture(slot='belt'){
 function apply(s,item,tag,quality){
   const before=structuredClone(s),offer=catalystOffer(s,item,tag);
   assert.deepEqual(s,before);assert.ok(!offer.reason,offer.reason);
-  assert.equal(offer.quality,quality);assert.ok(Number.isSafeInteger(offer.fee)&&offer.fee>0);
+  assert.equal(offer.quality,quality);assert.equal('fee' in offer,false);
   const result=perform(s,'catalyze',{id:item.id,tag});assert.ok(result.ok,result.message);
-  assert.equal(s.gold,before.gold-offer.fee);
+  assert.equal('gold' in s,false);
   before.currency.essence--;assert.deepEqual(s.currency,before.currency);
   assert.deepEqual(item.catalyst,{tag,quality});
   for(const key of ['quality','prefixes','suffixes','implicits'])assert.deepEqual(item[key],before.inventory[0][key]);
@@ -43,7 +43,7 @@ test('catalysis survives rare rerolls, matches offline combat, and clears when s
   const {s,item}=fixture('ring2');apply(s,item,'life',5);
   assert.ok(perform(s,'equip',{id:item.id}).ok);s.running=true;
   const a=reload(s),b=reload(s);advanceGame(a,3600);claimOffline(b,3600);
-  assert.ok(a.kills>0);for(const k of ['seed','kills','gold','equipment','playerHp','inventory'])assert.deepEqual(a[k],b[k],k);
+  assert.ok(a.kills>0);for(const k of ['seed','kills','equipment','playerHp','inventory'])assert.deepEqual(a[k],b[k],k);
   for(const currency of ['divine','chaos','scour']){
     s.currency[currency]=1;assert.ok(perform(s,'craft',{id:item.id,currency}).ok);
     assert.deepEqual(item.catalyst,currency==='scour'?undefined:{tag:'life',quality:5});
@@ -111,14 +111,14 @@ test('unmatched, malformed and implicit-only targets are atomic failures',()=>{
   item.prefixes.shift();reject(s,item,'life');
 });
 
-test('blocked gear, missing essence and one gold short leave the entire game untouched',()=>{
+test('blocked gear and missing essence leave the entire game untouched',()=>{
   const body=fixture('body');reject(body.s,body.item,'life');
-  for(const patch of [{insured:true},{mirrored:true},{corrupted:true},{rarity:'magic'},{rarity:'unique'}]){
+  for(const patch of [{mirrored:true},{corrupted:true},{rarity:'magic'},{rarity:'unique'}]){
     const {s,item}=fixture();Object.assign(item,patch);reject(s,item,'life');
   }
-  const {s,item}=fixture();const {fee}=catalystOffer(s,item,'life');
-  s.gold=fee-1;reject(s,item,'life');s.gold=fee;s.currency.essence=0;reject(s,item,'life');
-  s.currency.essence=1;apply(s,item,'life',5);assert.equal(s.gold,0);assert.equal(s.currency.essence,0);
+  const {s,item}=fixture();
+  s.currency.essence=0;reject(s,item,'life');
+  s.currency.essence=1;apply(s,item,'life',5);assert.equal(s.currency.essence,0);
 });
 
 test('loading rejects forged catalyst tags, quality steps and non-jewellery',()=>{

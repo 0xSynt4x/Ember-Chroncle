@@ -14,8 +14,8 @@ export function historyView(s, esc, branch, mode) {
   const header = `<details id="history-panel" class="panel bench-panel" style="overflow-wrap:anywhere;line-height:1.7">
     <summary>历史珠宝 · ${esc(status)}${jewel ? ` · 种子 ${esc(String(jewel.seed))}` : ''}</summary>
     <p>仅可持有一枚。镶嵌到任一已点亮的星盘插槽，改造附近天赋，不占普通珠宝位。</p>`;
-  const roll = button('roll', `${jewel ? '重抽' : '生成'} · 2000 金币`, s.gold < 2000);
-  const costHint = s.gold < 2000 ? `<p>还差 ${2000 - s.gold} 金币。</p>` : '';
+  const roll = button('roll', `${jewel ? '重抽' : '生成'} · 10 混沌石`, s.currency.chaos < 10);
+  const costHint = s.currency.chaos < 10 ? `<p>还差 ${10 - s.currency.chaos} 枚混沌石。</p>` : '';
   if (!jewel) return `${header}<div class="bench-actions">${roll}</div>${costHint}</details>`;
 
   const unlocked = id => socketUnlocked(s, id);

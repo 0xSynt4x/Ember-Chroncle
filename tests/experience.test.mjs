@@ -53,7 +53,7 @@ test('rounding does not invent a one-XP floor and zero-XP kills still drop loot 
   const s=mapFixture(100);s.activeMap=null;s.zoneId=0;s.flaskCharges=0;perform(s,'support',{id:'added-fire'});
   const rewards=experienceRewards(s);assert.equal(rewards.normal,0);kill(s,true);
   // A boss has its own base reward before rounding: coast boss still grants zero.
-  assert.equal(s.xp,0);assert.equal(s.gems.split.xp,0);assert.equal(s.gems['added-fire'].xp,0);assert.equal(s.flaskCharges,4);assert.ok(s.gold>240);
+  assert.equal(s.xp,0);assert.equal(s.gems.split.xp,0);assert.equal(s.gems['added-fire'].xp,0);assert.equal(s.flaskCharges,4);assert.equal('gold' in s,false);
   for(let i=0;i<400;i++)kill(s,true);assert.ok(s.inventory.length>9);assert.equal(s.xp,0);
 });
 test('level-gap previews update after leveling and do not mutate saves, maps or RNG',()=>{

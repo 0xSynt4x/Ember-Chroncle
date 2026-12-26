@@ -9,7 +9,7 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
-function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;s.gold=10000000;unlockMaps(s);return s;}
+function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);return s;}
 function finishEncounter(s){s.enemy={name:'规则测试目标',hp:0,maxHp:1,damage:0,interval:10,isBoss:s.activeMap?.kills===19};s.attackTimer=2;advanceGame(s,.25);}
 
 test('gem experience is independent, exponential, banked and capped at twenty',()=>{
@@ -37,8 +37,8 @@ test('gem level-up invalidates combat stats within a batched simulation',()=>{
   const a=createGame('ranger',819);Object.values(a.gemInstances).find(instance=>instance.definitionId==='split').xp=gemXpForLevel(1)-1;a.running=true;const b=structuredClone(a);
   advanceGame(a,600);for(let i=0;i<2400;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.gems.split.level>1);
 });
-test('currency families have gated rare drops and no gold conversion into exalt/divine/annul',()=>{
-  const s=endgame();assert.equal(CURRENCIES.length,58);for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
+test('currency families have gated rare drops and no shop conversion into exalt/divine/annul',()=>{
+  const s=endgame();assert.equal(CURRENCIES.length,55);for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
   const before={...s.currency};for(let i=0;i<10000;i++)rollCurrencyDrops(s,1);
   for(const c of CURRENCIES.filter(c=>c.minLevel>1))assert.equal(s.currency[c.id],before[c.id]);
   assert.equal(CURRENCIES.find(c=>c.id==='exalt').rate,1/50000);assert.equal(CURRENCIES.find(c=>c.id==='divine').rate,1/100000);

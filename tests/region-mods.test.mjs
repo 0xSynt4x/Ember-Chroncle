@@ -104,7 +104,7 @@ test('a forged zone, source id, side, group or roll fails on load',()=>{
 
 test('divine rerolls preserve every source identity after moving to a different area',()=>{
   const s=campaign();
-  s.gold=1e7;
+  
   s.currency.divine=SLOTS.length;
   s.inventory=SLOTS.map(({id})=>generateItem(s,100,'rare',id));
   const identity=item=>affixes(item).map(({value,values,...rest})=>rest);

@@ -13,7 +13,7 @@ const reload=state=>deserializeGame(serializeGame(state));
 function armedMinions(skillId='summon',seed=881){
   const state=createGame('witch',seed);
   state.level=100;
-  state.gold=1e8;
+  
   equipGemAttributes(state);
   const base=ITEM_BASES.find(item=>item.english==='Calling Wand');
   const wand=generateItem(state,100,'normal','weapon',base.weaponType);

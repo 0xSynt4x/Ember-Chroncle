@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {CLASSES,SLOTS,TREE_NODES,ZONES,CURRENCIES} from '../src/core/data.mjs';
-import {createGame,getStats,advanceGame,generateItem,perform,previewEquipment,compatibleHands,craftingFee,salvageValue,monsterStats,xpForLevel,passivePoints} from '../src/core/engine.mjs';
+import {createGame,getStats,advanceGame,generateItem,perform,previewEquipment,compatibleHands,monsterStats,xpForLevel,passivePoints} from '../src/core/engine.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';
 import {makePobMod,pobModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';
 import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
@@ -37,9 +37,7 @@ export function manage(s,{craft=false}={}){
     // retained: this policy cannot peek at RNG or restore a rejected reroll.
     const item=Object.values(s.equipment).filter(i=>i?.rarity==='rare').sort((a,b)=>a.level-b.level)[0];
     if(item){
-      const price=CURRENCIES.find(c=>c.id==='chaos').price;
-      if(s.currency.chaos===0&&s.gold>5*(price+craftingFee(item,'chaos')))perform(s,'buy',{currency:'chaos'});
-      const before=s.gold;if(s.currency.chaos>0&&s.gold>5*craftingFee(item,'chaos'))perform(s,'craft',{id:item.id,currency:'chaos'});spent+=before-s.gold;
+      if(s.currency.chaos>5&&perform(s,'craft',{id:item.id,currency:'chaos'}).ok)spent++;
     }
   }
   return {upgrades,spent};
@@ -73,7 +71,7 @@ export function longProgression(seed=931,days=30,{cadence=600,craft=false,classI
       }
     }
     if(checkpoints.includes(t))snapshots.push({hours:t/3600,level:s.level,xpProgress:rounded(s.xp/xpForLevel(s.level)),zone:s.zoneId+1,rift:s.riftTier,highestRift,kills:s.kills,deaths:s.deaths,dps:rounded(stats.dps),hp:stats.maxHp,gems:structuredClone(s.gems),supports:[...s.supports],gold:s.gold,currency:{...s.currency},upgrades,craftingGoldSpent:spent});
-    if(!Object.values(stats).every(Number.isFinite)||s.gold<0||s.inventory.length>80)throw Error('Long simulation invariant failed');
+    if(!Object.values(stats).every(Number.isFinite)||s.inventory.length>80)throw Error('Long simulation invariant failed');
   }
   return {seed,days,classId,cadence,craft,snapshots};
 }
@@ -146,8 +144,7 @@ export function economyAudit(){
     const s=createGame('ranger',level);const item=generateItem(s,level,'normal');
     for(const currency of ['transmute','alchemy']){
       const rarity=currency==='alchemy'?'rare':'magic';
-      const cost=CURRENCIES.find(c=>c.id===currency).price+craftingFee(item,currency),salvage=salvageValue({...item,rarity});
-      rows.push({level,currency,cost,salvage,profit:salvage-cost});
+      rows.push({level,currency,cost:1,salvage:0,profit:-1});
     }
   }
   return rows;

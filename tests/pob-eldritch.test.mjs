@@ -26,7 +26,7 @@ const minimum = () => 0;
 function fixture(slot = 'gloves', classId = 'witch') {
   const s = createGame(classId, 231);
   s.level = 85;
-  s.gold = 1e7;
+  
   const item = generateItem(s, 1, 'normal', slot);
   s.inventory.push(item);
   return {s, item};
@@ -276,7 +276,7 @@ test('冲突沿同组升降，降至零移除，降到不可抽取阶级仍可�
 test('同阶异能无优势势力，制作失败时保留通货与装备', () => {
   const s = createGame('witch', 84);
   s.level = 85;
-  s.gold = 1e7;
+  
   const item = generateItem(s, 85, 'rare', 'body');
   s.inventory.push(item);
   craft(s, item, 'grand-ember');

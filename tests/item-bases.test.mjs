@@ -106,7 +106,7 @@ test('salvage modes handle real new drops at the selected threshold and always k
     }
   }
   assert.ok(normalDrops&&magicDrops&&rareDrops&&uniqueDrops,JSON.stringify({normalDrops,magicDrops,rareDrops,uniqueDrops}));
-  assert.ok(states[3].gold>states[0].gold);
+  assert.ok(states[3].lootStats.salvaged>states[0].lootStats.salvaged);
   for(const s of states)assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   const before=structuredClone(states[0]);assert.equal(perform(states[0],'autoSalvage',{mode:'unique'}).ok,false);assert.deepEqual(states[0],before);
 });
