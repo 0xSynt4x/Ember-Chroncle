@@ -1791,7 +1791,7 @@ const lootValues=new WeakMap();
 function lootValue(item){if(!lootValues.has(item))lootValues.set(item,itemPotential(item));return lootValues.get(item);}
 const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0});
 function recordLoot(s,key,amount=1){s.lootStats??=EMPTY_LOOT_STATS();s.lootStats[key]=(s.lootStats[key]||0)+amount;}
-function hasCrafting(item){return item.drop===false||item.crafted===true||item.mirrored===true||item.quality>0||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
+function hasCrafting(item,ignoreQuality=false){return item.drop===false||item.crafted===true||item.mirrored===true||(!ignoreQuality&&item.quality>0)||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
 function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasCrafting(item);}
 export function lootReplacementTarget(inventory,item){
   let target=-1,lowest=Infinity;
@@ -1806,7 +1806,10 @@ function bulkExclusion(s,item){
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
   if(item.protected===true)return 'protected';
   if(item.rarity==='unique')return 'unique';
-  if(hasCrafting(item))return 'crafted';
+  // Quality alone does not exclude from bulk selling: a 20% quality rare
+  // set pays double, so quality gear must be sellable in bulk. Locking
+  // (protected) is how the player keeps a piece out.
+  if(hasCrafting(item,true))return 'crafted';
   return null;
 }
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
@@ -1825,7 +1828,7 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
 function storeDrop(s,item){
   item.drop=true;recordLoot(s,'drops');
   const mode=s.autoSalvage;
-  if(item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
+  if(item.protected!==true&&item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
@@ -4536,14 +4539,14 @@ export function perform(s,type,p={}){
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
-      const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
+      const item=s.inventory.find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
       if(!item)return outcome(false,'找不到这件装备。');
       item.protected=item.protected!==true;
-      return outcome(true,item.protected?`${item.name}已加入保护，不会自动替换或出售。`:`${item.name}已取消保护。`);
+      return outcome(true,item.protected?`${item.name}已锁定，不会进入批量出售、自动出售或溢出出售。`:`${item.name}已解锁。`);
     }
     case 'salvage':{
       const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接出售。');
-      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备受到保护，请先取消保护再出售。');
+      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备已锁定，请先解锁再出售。');
       s.inventory.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
@@ -4560,7 +4563,7 @@ export function perform(s,type,p={}){
           const item=s.inventory.find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
           if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
-          if(reason==='protected')return outcome(false,'确认失败：所选装备已受保护，请重新预览。');
+          if(reason==='protected')return outcome(false,'确认失败：所选装备已锁定，请重新预览。');
           if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量出售。');
           if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
           if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与出售筛选条件不符，请重新预览。');
@@ -4571,7 +4574,7 @@ export function perform(s,type,p={}){
       const items=s.inventory.filter(item=>selected.has(item.id));
       s.inventory=s.inventory.filter(item=>!selected.has(item.id));recordLoot(s,'salvaged',plan.count);
       const sold=sellItems(s,items);
-      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件受保护装备未处理。`:''}`);
+      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定装备未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);

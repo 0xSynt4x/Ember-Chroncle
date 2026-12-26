@@ -73,7 +73,7 @@ test('craft preflight is shared and explains unusable augmentation before spendi
 test('protected items resist manual/bulk salvage and cannot be overflow replacements',()=>{
   const s=createTestGame('ranger',43),protectedItem=s.inventory[0];protectedItem.protected=true;
   assert.equal(perform(s,'salvage',{id:protectedItem.id}).ok,false);
-  const summary=perform(s,'salvage-bulk');assert.ok(summary.ok);assert.equal(s.inventory.includes(protectedItem),true);assert.ok(summary.message.includes('保护'));
+  const summary=perform(s,'salvage-bulk');assert.ok(summary.ok);assert.equal(s.inventory.includes(protectedItem),true);assert.ok(summary.message.includes('锁定'));
   const newer=generateItem(s,100,'rare',protectedItem.slot),weak=generateItem(s,1,'normal',protectedItem.slot);weak.drop=true;weak.protected=true;
   assert.equal(lootReplacementTarget([protectedItem,weak],newer),-1);
 });

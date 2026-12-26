@@ -47,7 +47,7 @@ test('bulk preview filters protected, crafted, unique and equipped items; confir
   assert.equal(perform(s,'protect',{id:eligibleA.id}).ok,true);
   const before=structuredClone(s),currency={...s.currency};
   const rejected=perform(s,'salvage-bulk',{ids:plan.ids});
-  assert.equal(rejected.ok,false);assert.match(rejected.message,/受保护/);assert.deepEqual(s,before,'a stale snapshot must not partially consume the remaining eligible item');
+  assert.equal(rejected.ok,false);assert.match(rejected.message,/已锁定/);assert.deepEqual(s,before,'a stale snapshot must not partially consume the remaining eligible item');
 
   perform(s,'protect',{id:eligibleA.id});
   const ok=perform(s,'salvage-bulk',{ids:plan.ids});assert.equal(ok.ok,true);
