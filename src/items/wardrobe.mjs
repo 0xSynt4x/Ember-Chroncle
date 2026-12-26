@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
+import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,getStats} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketLimit} from './sockets.mjs';
 import {socketSummary} from './socket-generation.mjs';
@@ -117,7 +117,7 @@ export function bagCard(s,i,esc,preferred){
   const special=statuses(i);
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
     [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>modText(i,a)),...implicit,...baseLines(i).map(label)];
-  return `<button class="item-card loot ${i.rarity}" data-action="item" data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
+  return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
     <span class="relic">${gearArt(i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
@@ -132,17 +132,17 @@ export function gridCell(s,i,esc,preferred,pos){
   const wrongClass=wrongProfession(s,i);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
     const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-action="item" data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
+    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -168,7 +168,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
   const pageTabs=(action,pages,current,count)=>Array.from({length:pages},(_,n)=>
     `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)||''}</b></button>`).join('');
   return `<section class="wardrobe poe-inventory">
-  <div class="poe-top"><div class="poe-doll-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}</div>
+  <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
   <div class="poe-bag">
   <header class="bag-head">
     <div class="bag-head-top">
@@ -186,16 +186,16 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
       <span class="bag-actions-spacer"></span>
       <button class="bag-action" data-action="legends">${icon('book')}<span>传奇图鉴</span></button>
       <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>自动整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
     </div>
   </header>
   <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
-  <div class="poe-stash">
+  ${hideStash?'':`<div class="poe-stash">
   <div class="bag-bar"><strong>仓库 <span>${stash.length} 件</span></strong><div class="page-tabs stash-tabs" role="group" aria-label="仓库页">${pageTabs('stash-page',stashPages,stashPage,stashCount)}</div></div>
   <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
-  </div></section>`;
+  </div>`}</section>`;
 }
 
 function rangeText(def){
@@ -285,22 +285,43 @@ function plate(s,i,caption,{esc,detail,slot,pool}){
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
 }
-// Single-item detail card, shared by the hover说明卡 and the click弹窗.
-// There is no comparison page: the worn piece, stat deltas and target
-// picker are gone; equip goes to equipmentTarget (or the bag filter's
-// preferred hand). detail=true adds the affix guide and action buttons;
+// Stat deltas if the candidate replaced the worn piece (hover compare).
+function impact(before,after,skillId){
+  const tags=SKILLS.find(skill=>skill.id===skillId)?.tags||[];
+  const interval=tags.includes('法术')?'施放间隔':tags.includes('攻击')?'攻击间隔':'技能间隔';
+  const rows=[
+    ['dps','直击 DPS'],['interval',interval,'秒'],['critChance','暴击','百分点'],
+    ['maxHp','生命'],['regen','生命秒回'],['maxMana','最大魔力'],['manaRegen','魔力秒回'],
+    ['energyShield','能量护盾'],['barrierMax','屏障上限'],['ward','结界'],['armor','护甲'],['evasion','闪避','百分点'],
+    ['block','攻击格挡','百分点'],['spellBlock','法术格挡','百分点'],['suppression','法术压制','百分点'],
+    ['resistance','平均元素抗性','百分点'],['chaosResistance','混沌抗性','百分点'],
+  ];
+  return rows.map(([key,name,unit])=>{
+    const delta=(after[key]-before[key])*(unit==='百分点'?100:1);
+    if(!Number.isFinite(delta)||Math.abs(delta)<.0005)return '';
+    const better=key==='interval'?delta<0:delta>0;
+    return `<span>${name} <b class="${better?'positive':'red'}">${delta>0?'+':''}${number.format(delta)}${unit?` ${unit}`:''}</b></span>`;
+  }).join('');
+}
+// Hover (detail=false) compares against the worn piece in the target
+// slot: worn plate + candidate plate + red/green stat deltas. The click
+// detail card (detail=true) stays single-item with affix guide/actions;
 // advanced=true is the hover card with expanded roll ranges.
 export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const equipped=Object.keys(s.equipment).find(k=>s.equipment[k]?.id===i.id);
   const slot=equipped||equipmentTarget(s,i,preferred),name=slotName(slot),id=esc(i.id);
   const pool=detail&&!i.uniqueId?pobModsForItem(i):undefined;
   const swap=equipped?null:previewSwap(s,i,slot);
-  const caption=`${equipped?'已装备':'装备'} · ${name}`;
+  const old=!detail&&!equipped?s.equipment[slot]:null;
+  const caption=`${equipped?'已装备':old?'候选':'装备'} · ${name}`;
   const warnings=[];
   if(swap?.reason)warnings.push(swap.reason);
   if(swap?.after&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
-  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${plate(s,i,caption,{esc,detail:detail||advanced,slot,pool})}${pool?affixGuide(i,pool,esc):''}</div>`;
+  const summary=old&&swap?.after?impact(getStats(s),swap.after,swap.skillId):'';
+  const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,detail:advanced,slot})}${plate(s,i,caption,{esc,detail:advanced,slot})}</div>`
+    :plate(s,i,caption,{esc,detail:detail||advanced,slot,pool});
+  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);

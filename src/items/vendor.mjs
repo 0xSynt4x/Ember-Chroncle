@@ -1,4 +1,5 @@
-// PoE vendor recipes: selling equipment pays currency (and shards).
+// PoE vendor recipes: selling equipment, flasks and tinctures pays
+// currency (and shards).
 // Shards merge automatically at 20 -> 1 whole orb when granted.
 // Identification does not exist in this game, so the unidentified-set
 // bonus cannot apply; every other major recipe follows the original.
@@ -18,7 +19,10 @@ export function gainsText(gains){
     .map(([id,n])=>`${currencyName(id)} ×${n}`).join('、');
 }
 
-const affixes=item=>[...(item.prefixes||[]),...(item.suffixes||[])];
+// Equipment carries prefixes/suffixes; flasks and tinctures carry a flat
+// affixes list (no tiers, so each affix pays the base shard rate).
+const affixes=item=>[...(item.prefixes||[]),...(item.suffixes||[]),...(item.affixes||[])];
+const isFlaskLike=item=>Array.isArray(item.affixes)&&!item.prefixes;
 const socketColors=item=>item.sockets?.colors||[];
 const linkGroups=item=>item.sockets?.linkGroups||[];
 const maxLink=item=>Math.max(0,...linkGroups(item).map(g=>g.length));
@@ -50,6 +54,9 @@ function itemValue(item,gains,recipes){
     if(item.slot==='weapon'){add('whetstone',1);recipes.push('品质 20% 武器 → 磨刀石');qualityPaid=true;}
     else if(['helmet','body','gloves','boots','offhand'].includes(item.slot)){
       add('armourer',1);recipes.push('品质 20% 防具 → 护甲片');qualityPaid=true;
+    }
+    else if(isFlaskLike(item)){
+      add('bauble',1);recipes.push(`品质 20% ${item.kind==='tincture'?'酊剂':'药剂'} → 玻璃弹珠`);qualityPaid=true;
     }
   }
   const bonus=qualityPaid?0:qualityBonus;

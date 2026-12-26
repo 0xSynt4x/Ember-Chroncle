@@ -92,10 +92,14 @@ export function buyGem(s,id){
 function findSellable(s,id){
   const inBag=s.inventory.findIndex(item=>item.id===id);
   if(inBag>=0)return {item:s.inventory[inBag],source:'inventory',index:inBag};
+  const inFlasks=(s.flaskBag||[]).findIndex(item=>item.id===id);
+  if(inFlasks>=0)return {item:s.flaskBag[inFlasks],source:'flaskBag',index:inFlasks};
   const inStash=(s.stash||[]).findIndex(item=>item.id===id);
   if(inStash>=0)return {item:s.stash[inStash],source:'stash',index:inStash};
   const equipped=Object.values(s.equipment||{}).find(item=>item?.id===id);
   if(equipped)return {item:equipped,source:'equipment'};
+  const equippedFlask=(s.flasks||[]).find(slot=>slot?.flask?.id===id)?.flask;
+  if(equippedFlask)return {item:equippedFlask,source:'flask-equipped'};
   return null;
 }
 
@@ -103,10 +107,12 @@ function findSellable(s,id){
 // player confirms. Locked or equipped pieces cannot be sold here.
 export function sellPreview(s,id){
   const found=findSellable(s,id);
-  if(!found)return {ok:false,message:'找不到这件装备。'};
+  if(!found)return {ok:false,message:'找不到这件物品。'};
   const {item,source}=found;
   if(source==='equipment')return {ok:false,item,source,
     message:`${item.name} 已装备，先卸下再出售。`};
+  if(source==='flask-equipped')return {ok:false,item,source,
+    message:`${item.name} 已装配，先卸下再出售。`};
   if(item.protected===true)return {ok:false,item,source,
     message:`${item.name} 已锁定，解锁后才能出售。`};
   const {gains,recipes}=vendorValue([item]);

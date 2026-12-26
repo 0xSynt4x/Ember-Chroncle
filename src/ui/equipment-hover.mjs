@@ -15,7 +15,7 @@ export function previewPlacement(box,width,height,vw,vh){
 
 // One lazy preview for equipment and gems. Delegation also covers replaced cards.
 export function equipmentHover({getItem,content,extraSelector,extraContent,extraClass,onHide}){
-  const items='[data-action="item"],[data-action="craft-select"]';
+  const items='[data-hover-item],[data-action="craft-select"]';
   const selector=extraSelector?`${items},${extraSelector}`:items;
   const tip=document.createElement('div');
   tip.id='equipment-affixes';tip.tabIndex=-1;tip.setAttribute('role','tooltip');
@@ -58,6 +58,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     position();
   }
   function show(trigger,focus){
+    if(document.body.classList.contains('item-held'))return;
     clearTimeout(hideTimer);
     if(trigger!==current){
       hide();current=trigger;

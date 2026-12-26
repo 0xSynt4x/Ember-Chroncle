@@ -1,5 +1,6 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata} from '../items/currency-crafting.mjs';
+import {applyBenchCraft,removeCraftedMods,lockedSide} from '../items/crafting-bench.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
@@ -1744,7 +1745,7 @@ function spawnEnemy(s,player){
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
 export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
-export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001};
+export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001,flask:.01,tincture:.01};
 const EQUIPMENT_CAP=.032, UNIQUE_CHANCE=.0005, FIRST_DROP_KILL=20;
 // dry is the sum of missed base chances, not elapsed time. Richer maps therefore
 // recover faster; near the cap we shrink both the initial dip and the recovery.
@@ -1804,10 +1805,14 @@ export function lootReplacementTarget(inventory,item){
   return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
 }
 function bulkSelectorMatches(item,rarity,slot){return (rarity==='all'||item.rarity===rarity)&&(slot==='all'||item.slot===slot);}
+const isFlaskLike=item=>Array.isArray(item.affixes)&&!item.prefixes;
 function bulkExclusion(s,item){
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
   if(item.protected===true)return 'protected';
   if(item.rarity==='unique')return 'unique';
+  // Flasks/tinctures have no crafted marker; locking is how the player
+  // keeps one out of bulk selling (quality pays the bauble recipe).
+  if(isFlaskLike(item))return null;
   // Quality alone does not exclude from bulk selling: a 20% quality rare
   // set pays double, so quality gear must be sellable in bulk. Locking
   // (protected) is how the player keeps a piece out.
@@ -1817,13 +1822,14 @@ function bulkExclusion(s,item){
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
   const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
-  for(const item of s.inventory){
+  const bag=[...s.inventory,...(s.flaskBag||[])];
+  for(const item of bag){
     if(requested&&!requested.has(item.id)||!bulkSelectorMatches(item,rarity,slot))continue;
     const excluded=bulkExclusion(s,item);if(excluded){plan[excluded]++;continue;}
     plan.ids.push(item.id);plan.count++;
   }
   if(requested)for(const item of Object.values(s.equipment||{}))if(item&&requested.has(item.id))plan.equipped++;
-  const value=vendorValue(s.inventory.filter(item=>plan.ids.includes(item.id)));
+  const value=vendorValue(bag.filter(item=>plan.ids.includes(item.id)));
   plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
@@ -2022,12 +2028,14 @@ function killEnemy(s,stats,context){
       addLog(s,'loot',`宝石掉落：${gem.name}${quality?`（品质 ${quality}%）`:''}，已放入技能石仓库。`);
     }
   }
-  if(random(s)<(e.isBoss?.35:.04)){
+  // Flask/tincture drops: 1% for normal monsters and bosses alike
+  // (user decision 2026-12-26); unique flasks roll separately.
+  if(random(s)<DROP_RULES.flask){
     const flask=generateFlask(()=>random(s),zone.level,uid(s,'flask'));
     s.flaskBag??=[];s.flaskBag.push(flask);settleItem(s,'bag',flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
-  if(random(s)<(e.isBoss?.2:.02)){
+  if(random(s)<DROP_RULES.tincture){
     const tincture=generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
     s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
     addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
@@ -4206,9 +4214,13 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   if(['chaos','exalt'].includes(id)&&item.rarity!=='rare')return '该通货需要稀有物品。';
   if(id==='augment'&&count()>=2||id==='exalt'&&count()>=6)return '词缀已满。';
   if(!isMap&&['augment','exalt','regal'].includes(id)){
-    const used=usedAffixGroups([...item.prefixes,...item.suffixes]);
-    const available=['prefixes','suffixes'].some(side=>item[side].length<(id==='augment'?1:3)&&pobModsForItem(item,side,used).length);
+    const used=usedAffixGroups([...item.prefixes,...item.suffixes]),locked=lockedSide(item);
+    const available=['prefixes','suffixes'].some(side=>side!==locked&&item[side].length<(id==='augment'?1:3)&&pobModsForItem(item,side,used).length);
     if(!available)return '没有符合部位、物等和互斥条件的可用词缀。';
+  }
+  if(!isMap&&id==='annul'&&lockedSide(item)){
+    const other=item[lockedSide(item)==='prefixes'?'suffixes':'prefixes'];
+    if(!other.some(a=>!a.fractured))return '未锁定的一侧没有可移除词缀。';
   }
   if(['annul','divine'].includes(id)&&count()===0||id==='scour'&&item.rarity==='normal')return '没有可加工的额外词缀。';
   if(id==='whetstone'&&item.slot!=='weapon'||id==='armourer'&&!['armor','evasionRating','energyShield','ward'].some(key=>item.base[key]>0))return '磨刀石用于武器，护甲片用于具有护甲、闪避值、能量护盾或结界的防具。';
@@ -4226,29 +4238,53 @@ function craftItem(s,item,id,isMap,donorId){
   const currency=CURRENCIES.find(c=>c.id===id),preflight=craftPreflight(s,item,id,isMap,donorId);
   if(preflight)return outcome(false,preflight);
   s.currency[id]--;item.drop=false;lootValues.delete(item);
+  // Meta lock: the locked side cannot gain, lose or reroll affixes; the lock
+  // affix itself sits on the other side and is consumed by rerolls.
+  const locked=isMap?null:lockedSide(item);
   const add=()=>{
     if(isMap){addMapMod(s,item);return;}
     const cap=item.rarity==='magic'?1:3;
     if(item.prefixes.length>=cap&&item.suffixes.length>=cap)return;
     const used=usedAffixGroups([...item.prefixes,...item.suffixes]);
-    const canAddPrefix=item.prefixes.length<cap&&pobModsForItem(item,'prefixes',used).length>0;
-    const canAddSuffix=item.suffixes.length<cap&&pobModsForItem(item,'suffixes',used).length>0;
+    const canAddPrefix=locked!=='prefixes'&&item.prefixes.length<cap&&pobModsForItem(item,'prefixes',used).length>0;
+    const canAddSuffix=locked!=='suffixes'&&item.suffixes.length<cap&&pobModsForItem(item,'suffixes',used).length>0;
     if(!canAddPrefix&&!canAddSuffix)return;
     const pre=canAddPrefix&&(!canAddSuffix||random(s)<.5);
     const affix=rollPobMod(item,pre?'prefixes':'suffixes',()=>random(s),used);
     if(affix)(pre?item.prefixes:item.suffixes).push(affix);
   };
+  const rerollUnlocked=(rarity)=>{
+    const keep=item[locked],other=locked==='prefixes'?'suffixes':'prefixes';
+    const fractured=item[other].filter(a=>a.fractured);
+    item[other]=fractured;
+    const cap=rarity==='magic'?1:3,total=rarity==='magic'?1+Math.floor(random(s)*2):
+      weighted(s,[{count:4,weight:60},{count:5,weight:32},{count:6,weight:8}]).count;
+    const want=Math.max(0,Math.min(cap,total-keep.length));
+    while(item[other].length<want){
+      const affix=rollPobMod(item,other,()=>random(s),usedAffixGroups(affixes(item)));
+      if(!affix)break;item[other].push(affix);
+    }
+    item.rarity=rarity;nameItem(item);
+  };
   if(['transmute','alteration'].includes(id)){
     if(isMap)rollMap(s,item,'magic');
+    else if(locked)rerollUnlocked('magic');
     else{item.rarity='magic';fillAffixes(s,item,0,0);if(item.prefixes.length+item.suffixes.length<1)add();if(random(s)<.6)add();}
   }
-  if(['alchemy','chaos'].includes(id)){if(isMap)rollMap(s,item,'rare');else{item.rarity='rare';rollRare(s,item);}}
+  if(['alchemy','chaos'].includes(id)){if(isMap)rollMap(s,item,'rare');else if(locked)rerollUnlocked('rare');else{item.rarity='rare';rollRare(s,item);}}
   if(['augment','exalt'].includes(id))add();
   if(id==='regal'){item.rarity='rare';add();}
-  if(id==='scour'){if(isMap)rollMap(s,item,'normal');else{item.rarity='normal';fillAffixes(s,item,0,0,[],false);if(item.prefixes.length||item.suffixes.length)item.rarity='magic';}}
+  if(id==='scour'){
+    if(isMap)rollMap(s,item,'normal');
+    else if(locked){const other=locked==='prefixes'?'suffixes':'prefixes';
+      item[other]=item[other].filter(a=>a.fractured);
+      item.rarity=affixes(item).length>1||item[locked].length>1?'rare':affixes(item).length?'magic':'normal';nameItem(item);}
+    else{item.rarity='normal';fillAffixes(s,item,0,0,[],false);if(item.prefixes.length||item.suffixes.length)item.rarity='magic';}
+  }
   if(id==='annul'){
     if(isMap)item.mods.splice(Math.floor(random(s)*item.mods.length),1);
-    else{const options=[...item.prefixes,...item.suffixes].filter(a=>!a.fractured),a=pick(s,options),list=item.prefixes.includes(a)?item.prefixes:item.suffixes;list.splice(list.indexOf(a),1);}
+    else{const pool=locked?item[locked==='prefixes'?'suffixes':'prefixes']:affixes(item);
+      const options=pool.filter(a=>!a.fractured),a=pick(s,options),list=item.prefixes.includes(a)?item.prefixes:item.suffixes;list.splice(list.indexOf(a),1);}
   }
   if(id==='divine'){
     if(isMap)for(const m of item.mods){const d=MAP_MODS.find(d=>d.id===m.id);m.value=mapModValue(d,item.tier,random(s));}
@@ -4542,15 +4578,18 @@ export function perform(s,type,p={}){
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
-      const item=s.inventory.find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
-      if(!item)return outcome(false,'找不到这件装备。');
+      const item=s.inventory.find(i=>i.id===p.id)||(s.flaskBag||[]).find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
+      if(!item)return outcome(false,'找不到这件物品。');
       item.protected=item.protected!==true;
       return outcome(true,item.protected?`${item.name}已锁定，不会进入批量出售、自动出售或溢出出售。`:`${item.name}已解锁。`);
     }
     case 'salvage':{
-      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接出售。');
-      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备已锁定，请先解锁再出售。');
-      s.inventory.splice(i,1);recordLoot(s,'salvaged');
+      const list=s.inventory.some(item=>item.id===p.id)?s.inventory
+        :(s.flaskBag||[]).some(item=>item.id===p.id)?s.flaskBag:null;
+      if(!list)return outcome(false,'已装备或已装配的物品无法直接出售。');
+      const i=list.findIndex(item=>item.id===p.id);
+      const item=list[i];if(item.protected===true)return outcome(false,'这件物品已锁定，请先解锁再出售。');
+      list.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
     }
@@ -4563,7 +4602,7 @@ export function perform(s,type,p={}){
       // player confirmed is recomputed here so a changed item revalidates.
       const preview=sellPreview(s,p.id);
       if(!preview.ok)return outcome(false,preview.message);
-      const list=preview.source==='stash'?s.stash:s.inventory;
+      const list=preview.source==='stash'?s.stash:preview.source==='flaskBag'?s.flaskBag:s.inventory;
       list.splice(list.findIndex(item=>item.id===p.id),1);
       recordLoot(s,'salvaged');
       const sold=sellItems(s,[preview.item]);
@@ -4578,21 +4617,23 @@ export function perform(s,type,p={}){
       const plan=bulkSalvagePlan(s,{rarity,slot,ids});
       if(plan.ids.length!==ids.length){
         for(const id of ids){
-          const item=s.inventory.find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
-          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
+          const item=s.inventory.find(i=>i.id===id)||(s.flaskBag||[]).find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
+          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：出售清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
-          if(reason==='protected')return outcome(false,'确认失败：所选装备已锁定，请重新预览。');
-          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量出售。');
+          if(reason==='protected')return outcome(false,'确认失败：所选物品已锁定，请重新预览。');
+          if(reason==='unique')return outcome(false,'确认失败：传奇物品不能批量出售。');
           if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
-          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与出售筛选条件不符，请重新预览。');
+          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：物品与出售筛选条件不符，请重新预览。');
         }
-        return outcome(false,'确认失败：装备清单已变化，请重新预览。');
+        return outcome(false,'确认失败：出售清单已变化，请重新预览。');
       }
       const selected=new Set(plan.ids),skipped=bulkSalvagePlan(s,{rarity,slot});
-      const items=s.inventory.filter(item=>selected.has(item.id));
-      s.inventory=s.inventory.filter(item=>!selected.has(item.id));recordLoot(s,'salvaged',plan.count);
+      const items=[...s.inventory,...(s.flaskBag||[])].filter(item=>selected.has(item.id));
+      s.inventory=s.inventory.filter(item=>!selected.has(item.id));
+      if(s.flaskBag)s.flaskBag=s.flaskBag.filter(item=>!selected.has(item.id));
+      recordLoot(s,'salvaged',plan.count);
       const sold=sellItems(s,items);
-      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定装备未处理。`:''}`);
+      return outcome(true,`批量出售 ${plan.count} 件物品，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定物品未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
@@ -4621,13 +4662,10 @@ export function perform(s,type,p={}){
     }
     case 'bench':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
-      if(!item||item.rarity!=='rare'||item.corrupted||item.mirrored)return outcome(false,'工艺台需要稀有装备。');
-      const all=[...item.prefixes,...item.suffixes];
-      if(p.mod==='remove'){const aff=all.find(a=>a.crafted&&!a.fractured);if(!aff)return outcome(false,'没有可移除的工艺词缀，分裂工艺无法移除。');item.prefixes=item.prefixes.filter(a=>a!==aff);item.suffixes=item.suffixes.filter(a=>a!==aff);res=outcome(true,'工艺词缀已移除。');break;}
-      const mod=pobSpecialModsForItem(item,'bench',undefined,usedAffixGroups(all)).find(m=>m.id===p.mod);
-      if(!mod||all.some(a=>a.crafted))return outcome(false,'只能有一条适用部位且不与已有词缀冲突的工艺词缀。');
-      const list=item[mod.side];if(list.length>=3)return outcome(false,'对应前缀或后缀已满。');
-      list.push(makePobMod(item,mod.id,()=>random(s)));item.drop=false;lootValues.delete(item);res=outcome(true,'已添加一条工艺词缀，占用真实词缀位置。');break;
+      if(!item)return outcome(false,'请先选择一件装备。');
+      res=p.mod==='remove'?removeCraftedMods(s,item):applyBenchCraft(s,item,p.mod);
+      if(!res.ok)return res;
+      lootValues.delete(item);nameItem(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'currency-use':{
       const c=CURRENCIES.find(c=>c.id===p.currency);if(!c||!c.targets.some(t=>['gem','flask','account'].includes(t)))return outcome(false,'请选择正确的通货目标。');
