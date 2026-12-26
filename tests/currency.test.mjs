@@ -22,6 +22,9 @@ function fixture(id,seed=8193){
   s.inventory=[item];
   if(id.startsWith('tainted-'))item.corrupted=true;
   if(id.startsWith('eldritch-')||id==='conflict')item.eldritch={ember:rollEldritch(item,'ember',2,()=>0),ichor:rollEldritch(item,'ichor',1,()=>0)};
+  // Ember outranks ichor, so prefixes are the dominant side; eldritch-exalt
+  // adds there and legitimately refuses a full side, so leave it room.
+  if(id==='eldritch-exalt')item.prefixes=item.prefixes.slice(0,2);
   if(id==='dominance'){
     item=generateItem(s,85,'rare','gloves');
     item.influences=['crusader'];
@@ -115,8 +118,19 @@ test('tainted mythic has both real destruction and unique outcomes without dupli
 });
 test('gem and flask quality have real, capped effects without repeated-use resource loss',()=>{
   const s=createGame();s.currency.gemcutter=25;s.currency.bauble=25;const dps=getStats(s).dps;
+  // Effective quality = gem instance quality (capped at 20 by gemcutter's
+  // prism) plus the +10 matching-socket-colour bonus when the starter
+  // weapon's first socket rolled green; white/mismatched sockets add 0.
+  const colourBonus=s.gemQuality.split;
+  assert.ok([0,10].includes(colourBonus));
   for(let i=0;i<20;i++){perform(s,'currency-use',{currency:'gemcutter',id:'split'});perform(s,'currency-use',{currency:'bauble'});}
-  assert.equal(s.gemQuality.split,20);assert.equal(s.flaskQuality,20);assert.ok(Math.abs(getStats(s).dps/dps-1.04)<.001);
+  assert.equal(Object.values(s.gemInstances).find(g=>g.definitionId==='split').quality,20);
+  assert.equal(s.gemQuality.split,20+colourBonus);assert.equal(s.flaskQuality,20);
+  // Split Arrow quality is +0.2 arrows per quality point (PoB quality
+  // stat), so 20 quality adds 4 arrows and panel DPS jumps far beyond a
+  // generic damage percentage; the exact ratio depends on the colour
+  // bonus the starter socket rolled.
+  assert.ok(getStats(s).dps/dps>1.4);
   const before=structuredClone(s);assert.equal(perform(s,'currency-use',{currency:'gemcutter',id:'split'}).ok,false);assert.equal(perform(s,'currency-use',{currency:'bauble'}).ok,false);assert.deepEqual(s,before);
 });
 test('mirror and lock direct drops use exact ultra-rare thresholds without a quest gate',()=>{

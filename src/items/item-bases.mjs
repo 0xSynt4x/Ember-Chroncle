@@ -1,5 +1,6 @@
 import {ITEM_BASES, UNIQUE_BASES} from '../data/item-base-data.mjs';
 import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
+import {resizeSocketLayout} from './socket-layout.mjs';
 export {ITEM_BASE_EXTRA};
 export const ITEM_BASES_ALL=[...ITEM_BASES,...ITEM_BASE_EXTRA];
 export {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_SOURCE} from '../data/item-base-data.mjs';
@@ -49,6 +50,15 @@ export function applyBase(item,def,rng=()=>.5){
   if(item.name===oldName)item.name=def.name;
   else if(item.name?.includes(oldName))item.name=item.name.replace(oldName,def.name);
   item.base=rollBase(def,rng);setImplicits(item,rollImplicits(def,rng));
+  // The base caps socket count (quiver/jewellery 0, one-handed/shield 3,
+  // helmet/gloves/boots 4, body/two-handed 6); sockets rolled for a
+  // previous base must not survive past the new base's limit. Unique
+  // socket rules re-sync afterwards via syncUniqueSockets.
+  const socketLimit=def.socketLimit??0;
+  if(item.sockets?.colors?.length>socketLimit){
+    resizeSocketLayout(item,socketLimit);
+    if(!socketLimit)delete item.sockets;
+  }
   return item;
 }
 export function validateBase(item,finite){
