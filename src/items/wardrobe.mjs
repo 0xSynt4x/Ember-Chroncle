@@ -168,7 +168,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,salvageControl,flaskRow=''
   const pageTabs=(action,pages,current,count)=>Array.from({length:pages},(_,n)=>
     `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)||''}</b></button>`).join('');
   return `<section class="wardrobe poe-inventory">
-  <div class="poe-top"><div class="poe-doll-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}</div>
+  <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
   <div class="poe-bag">
   <header class="bag-head">
     <div class="bag-head-top">
