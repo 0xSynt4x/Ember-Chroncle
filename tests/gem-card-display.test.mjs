@@ -42,3 +42,20 @@ test('gem card and name styles cannot truncate or overflow', () => {
     assert.match(rule(selector), /overflow-wrap:anywhere/, `${selector} 缺换行`);
   }
 });
+
+import {supportEffectLine} from '../src/ui/skill-tiles.mjs';
+
+// 说明卡、列表与辅助效果行全量汉化：不留英文单词（More→总增、Less→总降、Lv→等级等）。
+test('gem cards, list and support lines contain no English words', () => {
+  const s = createGame('shadow', 5);
+  const english = html => html.replace(/<[^>]+>/g, ' ').match(/[A-Za-z][A-Za-z']*/g);
+  for (const [kind, list] of [['skill', SKILLS], ['support', SUPPORTS]]) {
+    for (const gem of list) {
+      assert.equal(english(gemTileTip(s, gem, kind, () => '')), null, `${gem.id} 说明卡有英文残留`);
+    }
+  }
+  assert.equal(english(renderSkillTiles(s, {icon: () => '', ruleChip: () => ''})), null, '技能列表有英文残留');
+  for (const gem of SUPPORTS) {
+    assert.equal(english(supportEffectLine(s, gem)), null, `${gem.id} 辅助效果行有英文残留`);
+  }
+});
