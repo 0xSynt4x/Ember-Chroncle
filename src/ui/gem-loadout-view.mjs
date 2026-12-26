@@ -247,11 +247,11 @@ function renderWarehouseTile(group) {
     : `Lv.${top.level}${top.quality ? ` · ${top.quality}%` : ''}`;
   // One copy or several: clicking expands the inline picker in the
   // warehouse column; dragging the tile drags the top copy straight out.
+  // Tile shows only the gem icon (level badge on the disc) and the copy
+  // count; name/requirements live in the hover tooltip.
   const expanded = pickerDefinitionId === definitionId;
-  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" title="${escapeHtml(name)} · 需求等级 ${requirement} · ${copies.length} 颗，点击展开选择，或拖到孔上装入">
+  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" title="${escapeHtml(name)} · ${levels} · 需求等级 ${requirement} · ${copies.length} 颗，点击展开选择，或拖到孔上装入">
     ${renderGemDisc(top, definition, true)}
-    <span class="gem-inventory-name">${escapeHtml(name)}</span>
-    <span class="gem-inventory-meta">${levels} · 需求 ${requirement}</span>
     ${copies.length > 1 ? `<span class="gem-count-badge" aria-label="${copies.length} 颗">×${copies.length}</span>` : ''}
   </button>`;
 }
@@ -271,10 +271,10 @@ function renderPicker(state, groups) {
     const action = selectedSocket
       ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}" data-id="${escapeHtml(instance.id)}"`
       : `data-action="gem-focus" data-id="${escapeHtml(instance.id)}"`;
-    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} title="${escapeHtml(gemTitle(instance, definition))} · 需求等级 ${gemRequirementLevel(instance)} · 点击选中或拖到孔上">
+    // Cell shows only the gem icon with its level badge; quality and
+    // requirement stay in the hover tooltip.
+    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" title="${escapeHtml(gemTitle(instance, definition))} · 需求等级 ${gemRequirementLevel(instance)} · 点击选中或拖到孔上">
       ${renderGemDisc(instance, definition, true)}
-      <span class="gem-picker-level">Lv.${instance.level}</span>
-      <span class="gem-inventory-meta">${instance.quality ? `品质 ${instance.quality}% · ` : ''}需求 ${gemRequirementLevel(instance)}</span>
     </button>`;
   });
   // 不足 6 颗也补空位，面板始终是 2×3 六格。

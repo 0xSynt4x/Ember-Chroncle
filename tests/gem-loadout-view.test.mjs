@@ -127,7 +127,7 @@ test('picker lists every copy level and sockets the chosen one', () => {
   assert.ok(picker.indexOf('Lv.12') < picker.indexOf('Lv.3'));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
-  assert.match(html, /需求 \d+/);
+  assert.match(html, /需求等级 \d+/);
   // 弹窗固定 2 行 × 3 列 = 6 格：2 颗 + 4 个空位
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
@@ -152,4 +152,24 @@ test('picker shows 6 cells per page and pages through extra copies', () => {
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
   assert.match(html, /2 \/ 2/);
   closeGemPicker();
+});
+
+test('warehouse tiles and picker cells show icon only; picker holds only the clicked skill', () => {
+  const state = newState();
+  createGemInstance(state, 'fireball', {level: 3});
+  createGemInstance(state, 'fireball', {level: 12});
+  createGemInstance(state, 'faster-casting', {level: 2});
+  createGemInstance(state, 'pob-haste', {level: 1});
+  openGemPicker('fireball');
+  const html = gemLoadoutView(state);
+  closeGemPicker();
+  // 仓库砖：只有图标盘 + 颗数角标，没有名称/说明文字行。
+  assert.doesNotMatch(html, /gem-inventory-name|gem-inventory-meta|gem-picker-level/);
+  assert.match(html, /gem-count-badge[^>]*>×2</);
+  // 2×3 小仓库只装被点的火球术：格子里全是 fireball，别的技能一颗不进。
+  const picker = html.slice(html.indexOf('gem-picker-inline'), html.indexOf('gem-inventory-list'));
+  const cellTiles = [...picker.matchAll(/gem-picker-cell[^>]*data-gem-tile="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(cellTiles, ['fireball', 'fireball']);
+  assert.equal((picker.match(/gem-picker-cell empty/g) ?? []).length, 4);
+  assert.doesNotMatch(picker, /faster-casting|pob-haste/);
 });

@@ -157,10 +157,10 @@ function gemTile(s,gem,kind,icon,level,paused=false,stats){
   const label=esc(gem.name)+(paused?' · 暂停':'');
   const ariaReason=reason&&!/^(角色 )?等级\d+ 解锁$/.test(reason)?reason:'';
   const status=kind==='skill'?(selected?'已装配':'未装配'):(selected?'已连接':'辅助宝石');
-  return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${ariaReason?`，${ariaReason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
-    <span class="gem-tile-icon">${icon(gem.icon)}</span><span class="gem-tile-name">${label}</span>
-    <span class="gem-tile-meta">${status} · 等级<span data-gem-level="${gem.id}">${level}</span></span>
-    <progress data-gem-bar="${gem.id}" value="${p.level===gemTrainingCap(gem.id)?1:p.xp}" max="${gemXpForLevel(p.level)||1}"></progress>
+  // Tile shows only the icon and the level number; name/status/effect
+  // live in the hover tooltip (data-gem-name keeps codex search working).
+  return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-name="${esc(gem.name)}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${ariaReason?`，${ariaReason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
+    <span class="gem-tile-icon">${icon(gem.icon)}</span><span class="gem-tile-level" data-gem-level="${gem.id}">${level}</span>
   </button>`;
 }
 export function renderSkillTiles(s,{icon,ruleChip,stats=gemEquipmentStats(s)}){
@@ -191,7 +191,7 @@ export function filterSkillCodex(tools){
   const grid=tools.nextElementSibling;
   if(!grid)return;
   grid.querySelectorAll('.gem-tile').forEach(tile=>{
-    const text=tile.textContent.toLowerCase();
+    const text=(tile.dataset.gemName||tile.textContent).toLowerCase();
     const tags=tile.dataset.gemTags||'';
     tile.hidden=!!((query&&!text.includes(query)&&!tags.toLowerCase().includes(query))||(category&&!tags.split('|').includes(category)));
   });

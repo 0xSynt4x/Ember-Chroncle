@@ -21,12 +21,16 @@ test('all gem cards omit the unlock-level line and keep a non-empty effect', () 
   }
 });
 
-test('gem tile list omits unlock text and shows full names', () => {
+test('gem tiles show only icon and level number, names stay in tooltip data', () => {
   const s = createGame('shadow', 5);
   const html = renderSkillTiles(s, {icon: () => '', ruleChip: () => ''});
   assert.ok(!html.includes('解锁'), '技能列表仍有解锁文字');
+  assert.ok(!html.includes('gem-tile-name'), '砖上不应再有名称文字');
+  assert.ok(!html.includes('gem-tile-meta'), '砖上不应再有状态文字');
   for (const gem of [...SKILLS, ...SUPPORTS]) {
-    assert.ok(html.includes(`<span class="gem-tile-name">${gem.name}</span>`), `${gem.id} 列表名称不完整`);
+    // 名称只进 data-gem-name（搜索/tooltip 用），可见内容只有等级小数字。
+    assert.ok(html.includes(`data-gem-name="${gem.name}"`), `${gem.id} 缺名称数据`);
+    assert.match(html, new RegExp(`<span class="gem-tile-level" data-gem-level="${gem.id}">\\d+</span>`), `${gem.id} 缺等级小数字`);
   }
 });
 
@@ -37,10 +41,11 @@ test('gem card and name styles cannot truncate or overflow', () => {
   assert.match(rule('.gem-card'), /width:min\(320px,calc\(100vw - 48px\)\)/);
   assert.doesNotMatch(rule('.gem-card'), /min-width:min\(/);
   assert.match(rule('.gem-effect'), /overflow-wrap:anywhere/);
-  for (const selector of ['.gem-tile-name', '.gem-inventory-name']) {
-    assert.doesNotMatch(rule(selector), /text-overflow:ellipsis|white-space:nowrap/, `${selector} 仍会截断名称`);
-    assert.match(rule(selector), /overflow-wrap:anywhere/, `${selector} 缺换行`);
-  }
+  // 砖只剩图标格：技能墙 48px、仓库 44px、小仓库格 52px，无名称/说明文字行。
+  assert.match(css, /\.gem-tiles\.card-grid\{[^}]*repeat\(auto-fill,48px\)/);
+  assert.match(css, /\.gem-inventory-list\{[^}]*repeat\(auto-fill,44px\)/);
+  assert.match(css, /\.gem-picker-grid\{[^}]*repeat\(3,52px\)[^}]*repeat\(2,52px\)/);
+  assert.doesNotMatch(css, /\.gem-tile-name|\.gem-tile-meta|\.gem-inventory-name|\.gem-picker-level/);
 });
 
 import {supportEffectLine} from '../src/ui/skill-tiles.mjs';
