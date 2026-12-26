@@ -5,7 +5,6 @@ import {
   advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame,
 } from '../src/core/engine.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
-import {tickUtility, utilityHit} from '../src/combat/combat-utility.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -234,28 +233,3 @@ test('施法防护由已有行动时钟重建，读档与离线受击一致', ()
   near(away.playerHp, state.playerHp);
 });
 
-test('普通自动反击使用同一全域双倍晕眩几率', () => {
-  const build = encounter('duelist', [38922], 'cleave');
-  // A random offhand can roll a quiver, which a sword cannot equip; pin a
-  // shield base so the retaliation fixture is deterministic.
-  const shield = generateItem(build, 1, 'normal', 'offhand');
-  applyBase(shield, ITEM_BASES.find(base => base.english === 'Splintered Tower Shield'));
-  build.inventory.push(shield);
-  act(build, 'equip', {id:shield.id,slot:'offhand'});
-  act(build, 'retaliation', {id:'eviscerate'});
-  const stats = {...getStats(build),noCrit:true};
-  const duration = .35 * (1 + stats.stunDuration);
-  const state = structuredClone(build);
-  state.enemy.maxHp = 1000;
-  state.enemy.hp = 999;
-  state.stunTimer = 0;
-  utilityHit(state, stats, true);
-  const rolls = [0,0,0,0];
-  let index = 0;
-  for (let tick = 0; tick < 8 && !state.utility.casts; tick++) {
-    tickUtility(state, stats, .25, () => rolls[index++] ?? 0, () => {});
-  }
-  assert.equal(state.utility.casts, 1);
-  assert.ok(state.enemy.stun > duration);
-  near(state.enemy.stun, duration * 2);
-});

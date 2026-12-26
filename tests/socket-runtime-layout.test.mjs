@@ -27,7 +27,7 @@ function uniqueItem(english, id = 'unique-1') {
 
 function socketState(item, slot = item.slot) {
   return {equipment:{[slot]:item}, inventory:[], socketSlot:slot, skillId:'heavy',
-    level:100, sequence:0, gemInstances:{}, currency:{augment:3,alteration:3,transmute:3}};
+    level:100, sequence:0, gemInstances:{}, currency:{jeweller:3,fusing:3,chromatic:3}};
 }
 
 function placeGem(state,item,socketIndex,definitionId,options={}) {

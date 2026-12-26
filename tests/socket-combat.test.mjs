@@ -94,7 +94,7 @@ function supportCandidates(group) {
 test('unique socket limits, colors, and fixed layouts survive save and load', () => {
   const state = createGame('witch', 42);
   state.level = 100;
-  state.currency.transmute = 4;
+  state.currency.chromatic = 4;
   const crown = state.equipment.helmet = unique(state, 'Crown of the Tyrant');
 
   assert.equal(socketLimit(crown), 1);
@@ -118,7 +118,7 @@ test('unique socket limits, colors, and fixed layouts survive save and load', ()
     act(state, 'socket', {id: 'paint0'});
   }
 
-  assert.equal(state.currency.transmute, 0);
+  assert.equal(state.currency.chromatic, 0);
   assert.deepEqual(roundTrip(state).equipment.helmet.sockets, crown.sockets);
   crown.sockets = createSocketLayout(['蓝', '蓝'], [[0, 1]]);
   assert.throws(() => roundTrip(state), /插槽/);
@@ -146,7 +146,7 @@ test('quiver implicit and explicit sockets respect corruption limits', () => {
 test('fixed white unique sockets and zero-socket items reject alterations', () => {
   const state = createGame('witch', 74);
   state.level = 100;
-  state.currency.transmute = 2;
+  state.currency.chromatic = 2;
   const ring = state.equipment.ring1 = unique(state, "Malachai's Artifice");
   assert.deepEqual(ring.sockets.colors, ['白']);
   act(state, 'socket', {id: 'ring1'});
@@ -192,9 +192,9 @@ test('socket operations preserve link groups, color edits, costs, and equipment 
   const body = generateItem(state, 1, 'normal', 'body');
   delete body.sockets; // fixture for the add-from-no-sockets operation
   state.equipment.body = body;
-  state.currency.augment = 10;
-  state.currency.alteration = 10;
-  state.currency.transmute = 2;
+  state.currency.jeweller = 10;
+  state.currency.fusing = 10;
+  state.currency.chromatic = 2;
 
   act(state, 'socket', {id: 'body'});
   act(state, 'socket', {id: 'add'});
@@ -215,8 +215,8 @@ test('socket operations preserve link groups, color edits, costs, and equipment 
   act(state, 'socket', {id: 'link'});
 
   assert.deepEqual(socketGroups(body).map(group => group.indexes), [[0, 1, 2, 3, 4, 5]]);
-  assert.equal(state.currency.augment, 6);
-  assert.equal(state.currency.alteration, 6);
+  assert.equal(state.currency.jeweller, 6);
+  assert.equal(state.currency.fusing, 6);
   reject(state, 'socket', {id: 'add'});
   reject(state, 'socket', {id: 'link'});
 });

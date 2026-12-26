@@ -64,7 +64,7 @@ test('repeat supports speed up actions and model their repeats separately',()=>{
 });
 
 test('craft preflight is shared and explains unusable augmentation before spending',()=>{
-  const s=createTestGame('ranger',41),weapon=s.equipment.weapon;s.currency.augment=1;s.gold=10000;
+  const s=createTestGame('ranger',41),weapon=s.equipment.weapon;s.currency.augment=1;
   assert.match(craftPreflight(s,weapon,'augment'),/魔法/);const before=structuredClone(s);
   assert.equal(perform(s,'craft',{id:weapon.id,currency:'augment'}).ok,false);assert.deepEqual(s,before);
   const magic=s.inventory.find(i=>i.rarity==='magic');if(magic.prefixes.length+magic.suffixes.length===2)magic.suffixes.pop();assert.equal(craftPreflight(s,magic,'augment'),null);
@@ -72,8 +72,8 @@ test('craft preflight is shared and explains unusable augmentation before spendi
 
 test('protected items resist manual/bulk salvage and cannot be overflow replacements',()=>{
   const s=createTestGame('ranger',43),protectedItem=s.inventory[0];protectedItem.protected=true;
-  const gold=s.gold;assert.equal(perform(s,'salvage',{id:protectedItem.id}).ok,false);assert.equal(s.gold,gold);
-  const summary=perform(s,'salvage-bulk');assert.ok(summary.ok);assert.equal(s.inventory.includes(protectedItem),true);assert.ok(summary.message.includes('保护'));
+  assert.equal(perform(s,'salvage',{id:protectedItem.id}).ok,false);
+  const summary=perform(s,'salvage-bulk');assert.ok(summary.ok);assert.equal(s.inventory.includes(protectedItem),true);assert.ok(summary.message.includes('锁定'));
   const newer=generateItem(s,100,'rare',protectedItem.slot),weak=generateItem(s,1,'normal',protectedItem.slot);weak.drop=true;weak.protected=true;
   assert.equal(lootReplacementTarget([protectedItem,weak],newer),-1);
 });

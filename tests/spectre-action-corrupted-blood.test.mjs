@@ -179,8 +179,9 @@ test('Corrupted Blood uses physical DoT mitigation, survives save restore, and c
 
   state.zoneId = 5;
   state.highestZone = 5;
+  state.enemy.monsterMods = ['steel-infused'];
   const defenses = enemyDefense(state,state.enemy,getStats(state));
-  assert.ok(defenses.physicalReduction > 0);
+  assert.equal(defenses.physicalReduction, .25);
   const rate = stacks.reduce((sum,effect) => sum + effect.rate, 0);
   const expectedTick = outgoing(state,state.enemy,rate*.25,null,'corrupted-blood',getStats(state),undefined,false,0,'physical');
   state.enemy.dotDamage = 0;

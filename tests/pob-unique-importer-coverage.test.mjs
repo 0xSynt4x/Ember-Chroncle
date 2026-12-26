@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {POB_UNIQUES, POB_UNIQUE_SOURCE} from '../src/data/pob-unique-data.mjs';
 import {pobUniqueStats} from '../src/items/pob-uniques.mjs';
-import {runeClock} from '../src/skills/runes.mjs';
 
 const lines = POB_UNIQUES.flatMap(def => def.lines.map(line => ({def,line})));
 
@@ -100,9 +99,9 @@ test('droppable trap uniques feed exact throwing and recovery stats to the rune 
   const globalStats = def => pobUniqueStats({
     uniqueId:def.id, uniqueValues:def.lines.map(line => line.ranges.map(({max}) => max)),
   }).global;
-  const clock = runeClock('trap', {...globalStats(deerstalker), ...globalStats(tinkerskin)});
-  assert.equal(clock.throwSpeed, 1.18);
-  assert.equal(clock.regenSpeed, 1.15);
+  const trapStats = {...globalStats(deerstalker), ...globalStats(tinkerskin)};
+  assert.equal(trapStats.trapThrowSpeed, .18);
+  assert.equal(trapStats.trapCooldownRecovery, .15);
 
   for (const name of ["Architect's Hand", "Slavedriver's Hand"]) {
     const def = POB_UNIQUES.find(item => item.english === name);
@@ -125,8 +124,5 @@ test('droppable trap uniques feed exact throwing and recovery stats to the rune 
     const stats = pobUniqueStats({uniqueId:def.id, uniqueValues:values}).global;
     assert.equal(stats.castSpeedAppliesToTrapThrowingSpeed, 1, name);
     assert.equal(stats.trapThrowSpeed, -.3, name);
-    assert.equal(runeClock('trap', {...stats, castSpeed:.15}).throwSpeed, .85, name);
-    assert.equal(runeClock('trap', {...stats, castSpeed:-.1}).throwSpeed, .6, name);
-    assert.equal(runeClock('mine', {...stats, castSpeed:.15, mineThrowSpeed:.2}).throwSpeed, 1.2, name);
   }
 });

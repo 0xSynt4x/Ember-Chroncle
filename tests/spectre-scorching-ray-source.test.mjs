@@ -98,7 +98,7 @@ test('Scorching Ray applies the source 1.5 second fire DoT and uses ordinary ene
   const {action} = profileAction();
   const state = character(52101);
   useOnlyRay(state, action);
-  state.enemy.foe = {index:1,ticks:0,hits:0,phase:0,kind:'resist',shield:0,heal:0};
+  state.enemy.monsterMods = ['flame-touched'];
   const dot = waitForRayDot(state);
   assert.ok(dot.remaining > 0 && dot.remaining <= 1.5);
   assert.equal(dot.repeatPolicy, 'strongest');
@@ -107,7 +107,7 @@ test('Scorching Ray applies the source 1.5 second fire DoT and uses ordinary ene
 
   const stats = getStats(state);
   const defenses = enemyDefense(state, state.enemy, stats);
-  assert.equal(defenses.resistance.fire, .2);
+  assert.equal(defenses.resistance.fire, .3);
   const expected = outgoing(state, state.enemy, dot.rate * .25, null, dot.kind,
     stats, undefined, false, 0, dot.damageType);
   state.enemy.dotDamage = 0;

@@ -113,31 +113,31 @@ test('Quicksand applies typed physical DoT without inventing a direct hit and re
 });
 
 test('native DoTs use their own resistance and physical-reduction channels', () => {
-  const run = (spectreId, actionId, damageType, foeKind, zoneId=0) => {
+  const run = (spectreId, actionId, damageType, monsterMod, zoneId=0) => {
     const state = character(spectreId, damageType === 'cold' ? 91003 : 91004);
     state.zoneId = zoneId;
     useOnlyAction(state, spectreId, actionId);
     const dot = waitForDot(state, actionId, damageType);
     state.enemy.dotDamage = 0;
-    if (foeKind) state.enemy.foe = {index:1,ticks:0,hits:0,phase:0,kind:foeKind,shield:0,heal:0};
+    state.enemy.monsterMods = monsterMod ? [monsterMod] : [];
     const defenses = enemyDefense(state,state.enemy,getStats(state));
     const expected = outgoing(state,state.enemy,dot.rate*.25,null,dot.kind,getStats(state),undefined,false,0,dot.damageType);
     advanceGame(state, .25);
     return {rate:dot.rate,dealt:state.enemy.dotDamage,defenses,expected};
   };
   const cold = run(COLD_SPECTRE, 'GroundEffectsSlamDockworkerChampion', 'cold', undefined, 1);
-  const resistantCold = run(COLD_SPECTRE, 'GroundEffectsSlamDockworkerChampion', 'cold', 'resist', 1);
+  const resistantCold = run(COLD_SPECTRE, 'GroundEffectsSlamDockworkerChampion', 'cold', 'empowered-elements', 1);
   const physical = run(PHYSICAL_SPECTRE, 'SynthesisSoulstealerQuicksand', 'physical', undefined, 5);
-  const armoredPhysical = run(PHYSICAL_SPECTRE, 'SynthesisSoulstealerQuicksand', 'physical', 'armor', 5);
+  const armoredPhysical = run(PHYSICAL_SPECTRE, 'SynthesisSoulstealerQuicksand', 'physical', 'steel-infused', 5);
   for (const result of [cold,resistantCold,physical,armoredPhysical]) {
     assert.ok(Math.abs(result.dealt-result.expected) < 1e-9,
       `${result.expected} expected typed DoT damage, received ${result.dealt}`);
   }
-  assert.ok(cold.defenses.resistance.cold !== cold.defenses.resistance.chaos,
-    'cold resistance differs from chaos resistance in the test encounter');
+  assert.equal(cold.defenses.resistance.cold, 0,
+    'ordinary monsters have no inherent resistance');
   assert.ok(resistantCold.defenses.resistance.cold > cold.defenses.resistance.cold);
-  assert.ok(physical.defenses.physicalReduction > 0);
-  assert.ok(armoredPhysical.defenses.physicalReduction > physical.defenses.physicalReduction);
+  assert.equal(physical.defenses.physicalReduction, 0);
+  assert.equal(armoredPhysical.defenses.physicalReduction, .25);
 });
 
 test('Swift Affliction modifies cold and physical native DoT rates and durations', () => {
