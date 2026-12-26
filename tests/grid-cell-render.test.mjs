@@ -5,6 +5,7 @@ import {createGame,generateItem} from '../src/core/engine.mjs';
 import {ITEM_BASES_ALL,UNIQUE_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {gridCell} from '../src/items/wardrobe.mjs';
 import {SIZE_BY_TYPE,itemSize} from '../src/items/grid-layout.mjs';
+import {gearArt} from '../src/ui/gear-art.mjs';
 
 test('全部基底渲染 span 与尺寸表一致，腰带 2x1',()=>{
   const s=createGame('ranger',21);
@@ -21,11 +22,13 @@ test('全部基底渲染 span 与尺寸表一致，腰带 2x1',()=>{
   assert.deepEqual(SIZE_BY_TYPE[beltDef.type],[2,1]);
 });
 
-test('格子 CSS 约束图标不撑高：宽>高物品（腰带）不溢出成 2x2',()=>{
+test('腰带图标本身是 2:1 宽幅，不靠 CSS 高度约束压正方形图标',()=>{
+  assert.match(gearArt({slot:'belt'}),/viewBox="0 0 128 64"/);
+  for(const slot of ['helmet','body','gloves','boots','amulet','offhand'])
+    assert.match(gearArt({slot}),/viewBox="0 0 64 64"/,`${slot} 应保持正方形图标`);
   const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
-  // 正方形 SVG 若无 min-height:0 会按宽高比把按钮撑到与宽度等高。
-  assert.match(css,/\.grid-cell-wrap\{[^}]*grid-template-rows:minmax\(0,1fr\)[^}]*overflow:hidden/);
-  assert.match(css,/\.grid-item\{[^}]*grid-template-rows:minmax\(0,1fr\)[^}]*min-height:0[^}]*overflow:hidden/);
-  assert.match(css,/\.doll-item svg,\.grid-item svg\{[^}]*min-height:0/);
-  assert.match(css,/\.doll-item,\.doll-empty\{[^}]*min-height:0[^}]*overflow:hidden/);
+  // a4cdf48 的高度约束已回退：格子规则恢复原样。
+  assert.doesNotMatch(css,/\.grid-cell-wrap\{[^}]*grid-template-rows:minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.grid-item\{[^}]*grid-template-rows:minmax\(0,1fr\)/);
+  assert.doesNotMatch(css,/\.doll-item svg,\.grid-item svg\{[^}]*min-height:0/);
 });

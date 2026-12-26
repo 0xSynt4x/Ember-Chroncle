@@ -434,8 +434,8 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .slot-belt{grid-column:4/6;grid-row:6/7}
 .slot-ring1{grid-column:3/4;grid-row:6/7}
 .slot-ring2{grid-column:6/7;grid-row:6/7}
-.doll-item,.doll-empty{flex:1;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;background:transparent;border:0;cursor:pointer;color:#5b6b7a;padding:2px;min-width:0;min-height:0;overflow:hidden}
-.doll-item svg,.grid-item svg{width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0}
+.doll-item,.doll-empty{flex:1;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#5b6b7a;padding:2px}
+.doll-item svg,.grid-item svg{width:100%;height:100%;max-height:100%}
 .doll-item.unique,.grid-item.unique{box-shadow:inset 0 0 0 2px #ffa367}
 .doll-item.rare,.grid-item.rare{box-shadow:inset 0 0 0 2px #f1cd80}
 .doll-item.magic,.grid-item.magic{box-shadow:inset 0 0 0 2px #9abfff}
@@ -462,10 +462,10 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 body.item-dragging{cursor:grabbing;user-select:none}
 body.item-dragging *{cursor:grabbing!important}
 [data-drag-id],[data-drag-flask]{cursor:grab;touch-action:none}
-.grid-item{position:relative;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;background:rgba(20,32,44,.85);border:0;cursor:pointer;padding:2px;min-width:0;min-height:0;overflow:hidden}
+.grid-item{position:relative;display:grid;place-items:center;background:rgba(20,32,44,.85);border:0;cursor:pointer;padding:2px;min-width:0}
 .grid-item small{position:absolute;right:2px;bottom:1px;color:var(--gold);font-size:10px}
 .grid-item.unusable{opacity:.45}
-.grid-cell-wrap{position:relative;display:grid;grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;overflow:hidden}
+.grid-cell-wrap{position:relative;display:grid;min-width:0;min-height:0}
 .grid-cell-wrap>.grid-item{width:100%;height:100%}
 .item-lock{position:absolute;top:1px;left:1px;z-index:2;width:16px;height:16px;padding:2px;display:grid;place-items:center;border:0;border-radius:4px;background:rgba(8,14,22,.72);color:#8fa3b5;cursor:pointer;opacity:.35;transition:opacity .12s,color .12s}
 .item-lock svg{width:100%;height:100%}

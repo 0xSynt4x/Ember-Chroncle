@@ -5,6 +5,9 @@ const tide = ['#123354', '#057cab', '#37dbef', '#dcffff'];
 const path = (fill, d, stroke, width = 2) => `<path fill="${fill}" d="${d}"${stroke ? ` stroke="${stroke}" stroke-width="${width}"` : ''}/>`;
 const group = (transform, art) => `<g transform="${transform}">${art}</g>`;
 const svg = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" stroke-linejoin="round">${art}</svg>`;
+// Belt occupies 2x1 cells, so its icon is drawn on a 2:1 canvas instead of
+// forcing a square icon into the wide cell with CSS height constraints.
+const svgWide = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="100%" height="100%" stroke-linejoin="round">${art}</svg>`;
 
 // A high table, dark pavilion and a single hard reflection stay legible at 40px.
 function jewel([dark, mid, light, flash], x, y, size, height = size) {
@@ -27,6 +30,7 @@ const plate = d => path(steel, d, ink, 2.5);
 const trim = d => path(gold, d, ink);
 const line = (color, d, width = 2) => path('none', d, color, width);
 const pair = art => art + group('translate(64 0) scale(-1 1)', art);
+const pairWide = art => art + group('translate(128 0) scale(-1 1)', art);
 
 // Build once, so repeated inventory refreshes only look up the finished markup.
 const armorArt = {
@@ -50,10 +54,11 @@ const armorArt = {
     path(shadow,'M16 14 26 17 24 35 16 47 11 44 17 32Z') + path(silver,'M29 17 42 14 36 32 26 37Z') +
     trim('M8 7 47 4 45 14 28 20 11 16Z') + path(glint,'M9 8 44 5 25 11Z') +
     trim('M13 33 40 28 42 37 13 43Z') + jewel(tide,33,35,6) + path(silver,'M38 49 46 41Q55 43 57 49Z') + trim('M10 50H60L56 58H36L26 55V58H11Z')),
-  belt: svg(path(bronze,'M4 20Q32 5 60 20V45Q32 58 4 45Z',ink,3) +
-    path(ink,'M8 21Q32 11 56 21Q32 29 8 21Z') + line(gold,'M5 23Q32 33 59 23M5 43Q32 53 59 43',3) +
-    pair(path(gilt,'M9 30 13 34 9 38 6 34Z')) + trim('M16 22 32 18 48 22 46 47 32 54 18 47Z') +
-    path(glint,'M16 22 32 18 48 22 23 26 18 47Z') + jewel(ruby,32,35,12,13)),
+  belt: svgWide(path(bronze,'M4 18Q64 5 124 18V46Q64 59 4 46Z',ink,3) +
+    path(ink,'M9 19Q64 9 119 19Q64 28 9 19Z') + line(gold,'M5 22Q64 33 123 22M5 43Q64 54 123 43',3) +
+    pairWide(path(gilt,'M14 27 19 32 14 37 10 32Z') + path(gilt,'M30 25 34 32 30 39 26 32Z')) +
+    trim('M45 15 64 10 83 15 81 49 64 56 47 49Z') +
+    path(glint,'M45 15 64 10 83 15 53 20 47 49Z') + jewel(ruby,64,33,12,13)),
   amulet: svg(pair(line(ink,'M5 8Q8 24 32 36',7) + line(gold,'M5 8Q8 24 32 36',4) +
     line(glint,'M4 8 8 16M12 21 19 26')) + trim('M32 19 41 28 54 31 44 49 32 61 20 49 10 31 23 28Z') +
     pair(path(gilt,'M10 31 32 36 20 46Z')) + jewel(violet,32,40,13,16)),
