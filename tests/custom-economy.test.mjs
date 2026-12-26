@@ -17,15 +17,17 @@ test('no gold currency, shop prices, dominance orb or insurance lock remain',()=
     assert.equal(perform(s,action,{}).ok,false,action);
 });
 
-test('currency crafting and the bench charge only the currency / affix slot, no fee',()=>{
+test('currency crafting and the bench charge only currency, no gold fee',()=>{
   const s=createGame('scion',11);s.level=100;
   const item=generateItem(s,85,'rare','body');s.inventory=[item];
   item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,2);
   const [mod]=pobSpecialModsForItem(item,'bench',undefined,usedAffixGroups([...item.prefixes,...item.suffixes]));
   assert.ok(mod);
+  for(const id of ['alteration','chaos','regal','exalt'])s.currency[id]=10;
   const currency={...s.currency};
   assert.ok(perform(s,'bench',{id:item.id,mod:mod.id}).ok);
-  assert.deepEqual(s.currency,currency);
+  const spent=Object.keys(currency).filter(id=>s.currency[id]!==currency[id]);
+  assert.ok(spent.length>=1&&spent.every(id=>s.currency[id]<currency[id]),'bench charges its recipe currency only');
   s.currency.chaos=1;
   assert.ok(perform(s,'craft',{id:item.id,currency:'chaos'}).ok);
   assert.equal(s.currency.chaos,0);assert.equal('gold' in s,false);
