@@ -3,6 +3,7 @@
 // Rendered into a non-modal dialog so the bag stays reachable for drags.
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
+import {gemWarehouseFull} from '../skills/gem-instances.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -11,13 +12,14 @@ function gemCard(s,entry){
   const have=s.currency[entry.price.currency]||0;
   const afford=have>=entry.price.count;
   const owned=ownedGemCount(s,entry.id);
-  return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford?'':' cant-afford'}"
+  const warehouseFull=gemWarehouseFull(s,entry.id);
+  return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
     data-action="shop-buy" data-id="${esc(entry.id)}"
-    title="${esc(entry.name)} · ${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name} · 需求等级 ${entry.unlockLevel} · ${esc(entry.price.text)}${afford?'':`（持有 ${have}，余额不足）`}"
+    title="${esc(entry.name)} · ${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name} · 需求等级 ${entry.unlockLevel} · ${esc(entry.price.text)}${warehouseFull?'（仓库已有 6 颗，放不下）':afford?'':`（持有 ${have}，余额不足）`}"
     aria-label="购买${esc(entry.name)}，${esc(entry.price.text)}">
     <span class="shop-gem-disc" aria-hidden="true">${esc(entry.name.slice(0,1))}</span>
     <span class="shop-gem-copy"><b>${esc(entry.name)}</b>
-    <small>${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name}${owned?` · 持有 ${owned}`:''}</small></span>
+    <small>${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name}${owned?` · 持有 ${owned}`:''}${warehouseFull?' · 仓库已满':''}</small></span>
     <span class="shop-gem-price">${esc(entry.price.text)}</span>
   </button>`;
 }

@@ -3,8 +3,9 @@
 // two-column snake layout and gold link bars; right is the gem warehouse,
 // grouped by skill (one tile per definition, count badge), sorted by color
 // (red, green, blue, white) then requirement level. Clicking a skill tile
-// (one copy or several) expands an inline picker inside the warehouse
-// column — never an overlay, so the sockets stay visible and reachable.
+// (one copy or several) opens the 2×3 picker floating over the warehouse
+// list (absolute, inside the warehouse column only) — it covers warehouse
+// tiles, never the paper-doll sockets, and does not push the list down.
 // Gems can be clicked through (pick socket / pick gem) or dragged with
 // pointer events: warehouse or picker cell onto a socket to socket it,
 // socketed gem onto the warehouse or panel blank to unsocket it.
@@ -30,7 +31,7 @@ let selectedSocket = null;
 let focusedGemId = null;
 let pickerDefinitionId = null;
 let pickerPage = 0;
-// 选择等级展开面板固定 2 行 × 3 列 = 6 个格子，超过 6 颗翻页。
+// 选择等级面板固定 2 行 × 3 列 = 6 个格子；仓库同技能上限 6 颗，旧存档超 6 颗时翻页仍可看全。
 export const GEM_PICKER_COLS = 3;
 export const GEM_PICKER_ROWS = 2;
 export const GEM_PICKER_CELLS = GEM_PICKER_COLS * GEM_PICKER_ROWS;
@@ -245,8 +246,8 @@ function renderWarehouseTile(group) {
   const levels = copies.length > 1
     ? `Lv.${copies[copies.length - 1].level}–${top.level}`
     : `Lv.${top.level}${top.quality ? ` · ${top.quality}%` : ''}`;
-  // One copy or several: clicking expands the inline picker in the
-  // warehouse column; dragging the tile drags the top copy straight out.
+  // One copy or several: clicking opens the floating picker over the
+  // warehouse list; dragging the tile drags the top copy straight out.
   // Tile shows only the gem icon (level badge on the disc) and the copy
   // count; name/requirements live in the hover tooltip.
   const expanded = pickerDefinitionId === definitionId;
@@ -284,9 +285,10 @@ function renderPicker(state, groups) {
       <span>${pickerPage + 1} / ${pages}</span>
       <button type="button" data-action="gem-picker-page" data-id="${pickerPage + 1}" ${pickerPage >= pages - 1 ? 'disabled' : ''} aria-label="下一页">›</button>
     </footer>` : '';
-  // Inline inside the warehouse column: the paper-doll sockets stay
-  // visible and reachable while choosing (no overlay backdrop).
-  return `<section class="gem-picker gem-picker-inline" role="region" aria-label="选择${escapeHtml(name)}等级">
+  // Floating over the warehouse list only (absolute inside .gem-inventory):
+  // the list is not pushed down and the paper-doll sockets stay visible
+  // and reachable for drag-and-drop while choosing.
+  return `<section class="gem-picker gem-picker-float" role="region" aria-label="选择${escapeHtml(name)}等级">
       <header><strong>${escapeHtml(name)}</strong><span>${copies.length} 颗 · ${escapeHtml(socketHint)}</span>
       <button type="button" class="gem-picker-close" data-action="gem-picker-close" aria-label="关闭">×</button></header>
       <div class="gem-picker-grid">${cells.join('')}</div>

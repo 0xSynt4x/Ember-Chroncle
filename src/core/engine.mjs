@@ -35,7 +35,7 @@ import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,socketAction,validateSockets,SOCKET_CAP,gemColor} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
-import {createGemInstance,isGemAvailable,gemDefinition,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
+import {createGemInstance,isGemAvailable,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
 import {BASE_WEIGHTS,DEFENSIVE_WEIGHT_MULTIPLIER,addDamageThreat,applyTaunt,chooseEnemyTarget,clearTaunt,decayThreat,validateThreat} from '../combat/threat.mjs';
@@ -2461,7 +2461,10 @@ function killEnemy(s,stats,context){
   if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
     const bracket=zone.level;
     // Transfigured gems removed from drops 2026-12-26 (definitions retained).
-    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)).filter(g=>{
+    // 仓库已有 6 颗的技能自动不捡：从掉落池剔除，不占掉落名额。
+    const warehouseCounts=new Map();
+    for(const instance of gemInventory(s))warehouseCounts.set(instance.definitionId,(warehouseCounts.get(instance.definitionId)||0)+1);
+    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&(warehouseCounts.get(g.id)||0)<GEM_WAREHOUSE_CAP).filter(g=>{
       const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
       if(special)return bracket>=68;
       return (g.unlockLevel||1)<=bracket+8;

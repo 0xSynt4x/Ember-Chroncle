@@ -1309,7 +1309,12 @@ document.addEventListener('click',event=>{
   if(!state&&confirm){try{const next=createGame(confirm.dataset.id);next.autoAdvance=true;const id=characterStore.create(next,confirm.dataset.name||undefined);pendingCharacterName='';enterCharacter(next,id);}catch(error){closeModal();toast(`角色创建失败：${error.message}`,true);renderCreation();}return;}
   if(!state){if(event.target.closest('[data-action="close-modal"]'))closeModal();return;}
   if(!event.target.closest('.tooltip-wrap'))document.querySelectorAll('.tooltip-wrap.is-open').forEach(wrap=>dismissTooltip(wrap,true));
-  const target=event.target.closest('button[data-view],[data-action]');if(!target)return;
+  const target=event.target.closest('button[data-view],[data-action]');
+  if(!target){
+    // 点浮层外面（空白处）收起小仓库；点孔/仓库砖走各自的动作，不在这里关。
+    if(gemPickerOpen()&&!event.target.closest('.gem-picker')){closeGemPicker();render();}
+    return;
+  }
   if(target.dataset.view){
     if(!Object.hasOwn(viewTitles,target.dataset.view))return;
     const locate=view==='explore'&&target.dataset.view==='maps';

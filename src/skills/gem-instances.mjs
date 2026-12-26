@@ -241,6 +241,19 @@ export function gemInventory(state) {
   return Object.values(state.gemInstances ?? {}).filter(instance => !socketed.has(instance.id));
 }
 
+// 小仓库是 2×3 六格：同一技能在仓库（未装）最多 6 颗，装在孔里的不占格。
+// 超出自动不捡（掉落池剔除、商店拒售）；旧存档超 6 颗不删，只是不再新入。
+export const GEM_WAREHOUSE_CAP = 6;
+
+/** Uninstalled copies of one skill currently in the warehouse. */
+export function gemWarehouseCount(state, definitionId) {
+  return gemInventory(state).filter(instance => instance.definitionId === definitionId).length;
+}
+
+export function gemWarehouseFull(state, definitionId) {
+  return gemWarehouseCount(state, definitionId) >= GEM_WAREHOUSE_CAP;
+}
+
 /**
  * Create a unique instance and increment state.sequence.
  * Options accept level, xp and quality, defaulting to 1, 0 and 0.

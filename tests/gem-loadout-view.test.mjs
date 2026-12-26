@@ -167,7 +167,7 @@ test('warehouse tiles and picker cells show icon only; picker holds only the cli
   assert.doesNotMatch(html, /gem-inventory-name|gem-inventory-meta|gem-picker-level/);
   assert.match(html, /gem-count-badge[^>]*>×2</);
   // 2×3 小仓库只装被点的火球术：格子里全是 fireball，别的技能一颗不进。
-  const picker = html.slice(html.indexOf('gem-picker-inline'), html.indexOf('gem-inventory-list'));
+  const picker = html.slice(html.indexOf('gem-picker-float'), html.indexOf('gem-inventory-list'));
   const cellTiles = [...picker.matchAll(/gem-picker-cell[^>]*data-gem-tile="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(cellTiles, ['fireball', 'fireball']);
   assert.equal((picker.match(/gem-picker-cell empty/g) ?? []).length, 4);

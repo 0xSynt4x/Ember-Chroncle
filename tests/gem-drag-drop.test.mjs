@@ -14,7 +14,7 @@ function reset() {
   focusGem(null);
 }
 
-test('单颗技能：点仓库砖展开内嵌面板，面板里那颗可选可装', () => {
+test('单颗技能：点仓库砖展开悬浮面板，面板里那颗可选可装', () => {
   reset();
   const state = createGame('ranger', 20261227);
   const gem = gemInventory(state)[0];
@@ -25,7 +25,7 @@ test('单颗技能：点仓库砖展开内嵌面板，面板里那颗可选可�
     `data-drag-gem="${gem.id}" data-gem-from="warehouse" data-action="gem-group"`));
   openGemPicker(gem.definitionId);
   const html = gemLoadoutView(state);
-  assert.match(html, /gem-picker gem-picker-inline/);
+  assert.match(html, /gem-picker gem-picker-float/);
   assert.match(html, new RegExp(
     `class="gem-picker-cell" data-instance-id="${gem.id}" data-drag-gem="${gem.id}"`));
   // 未选孔：点面板那颗选中；选孔后：点面板那颗直接装入。
@@ -36,7 +36,7 @@ test('单颗技能：点仓库砖展开内嵌面板，面板里那颗可选可�
   reset();
 });
 
-test('多颗展开面板内嵌仓库区，不遮挡插槽（无覆盖层、孔仍可达）', () => {
+test('多颗展开面板悬浮于仓库列表上方，不遮挡插槽（孔仍可达）', () => {
   reset();
   const state = createGame('ranger', 20261227);
   const first = gemInventory(state)[0];
@@ -44,10 +44,10 @@ test('多颗展开面板内嵌仓库区，不遮挡插槽（无覆盖层、孔�
   openGemPicker(first.definitionId);
   const html = gemLoadoutView(state);
   assert.doesNotMatch(html, /gem-picker-backdrop|aria-modal/);
-  // 面板在仓库区内、纸娃娃之后；插槽按钮与面板格子同时存在。
+  // 面板悬浮在仓库区内（absolute，不挤开列表）、纸娃娃之后；插槽按钮与面板格子同时存在。
   const dollAt = html.indexOf('gem-paper-doll');
   const warehouseAt = html.indexOf('data-drop="gem-warehouse"');
-  const pickerAt = html.indexOf('gem-picker-inline');
+  const pickerAt = html.indexOf('gem-picker-float');
   assert.ok(dollAt >= 0 && warehouseAt > dollAt && pickerAt > warehouseAt);
   assert.match(html, /data-drop="gem-socket"/);
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);

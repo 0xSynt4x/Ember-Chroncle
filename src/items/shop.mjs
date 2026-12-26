@@ -12,7 +12,7 @@
 // vendor: transfigured (alt-x/alt-y), exceptional and Vaal gems, plus
 // anything outside the available catalog.
 import {SKILLS,SUPPORTS} from '../core/data.mjs';
-import {GEM_DEFINITIONS,createGemInstance,isGemAvailable} from '../skills/gem-instances.mjs';
+import {GEM_DEFINITIONS,createGemInstance,isGemAvailable,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
 import {vendorValue,gainsText,currencyName} from './vendor.mjs';
 
 export const SHOP_PRICE_TIERS=[
@@ -79,6 +79,8 @@ export function ownedGemCount(s,definitionId){
 export function buyGem(s,id){
   const entry=shopEntry(id);
   if(!entry)return {ok:false,message:'商店不出售这颗技能石。'};
+  if(gemWarehouseFull(s,entry.id))return {ok:false,entry,
+    message:`仓库已有 ${GEM_WAREHOUSE_CAP} 颗${entry.name}，小仓库放不下，先装上或处理掉一颗再买。`};
   const {currency,count,text}=entry.price;
   const have=s.currency[currency]||0;
   if(have<count)return {ok:false,entry,
