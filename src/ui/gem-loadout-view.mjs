@@ -38,7 +38,10 @@ export function pickGemSocket(slot, index) {
   return selectedSocket;
 }
 export function clearGemSocketSelection() { selectedSocket = null; }
-export function focusGem(instanceId) { focusedGemId = instanceId; }
+// 先点仓库宝石 = 选中待装入，再点左侧空孔直接装入；再点同一颗取消。
+export function focusGem(instanceId) {
+  focusedGemId = instanceId && focusedGemId === instanceId ? null : instanceId;
+}
 export function openGemPicker(definitionId) { pickerDefinitionId = definitionId; pickerPage = 0; }
 export function setGemPickerPage(page) { pickerPage = Math.max(0, page | 0); return pickerPage; }
 export function closeGemPicker() { pickerDefinitionId = null; }
@@ -127,6 +130,9 @@ function renderSocket(state, item, slot, index, color) {
   if (instance) {
     return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-gem-tile="${escapeHtml(instance.definitionId)}" title="${escapeHtml(gemTitle(instance, definition))}（点击卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
   }
+  if (focusedGemId) {
+    return `<button type="button" class="${cls}" ${style} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" title="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
+  }
   return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" title="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
 }
 
@@ -176,9 +182,9 @@ function detailBar(state, equippedGroups) {
         targets = ` · 同组兼容：${names.length ? names.map(escapeHtml).join('、') : '无'}`;
       }
     }
-    return `<div class="gem-detail-bar"><strong>${escapeHtml(displayName(instance, definition))}</strong> Lv.${instance.level} · 品质 ${instance.quality}%${roles ? ` · ${roles}` : ''}${targets}</div>`;
+    return `<div class="gem-detail-bar"><strong>${escapeHtml(displayName(instance, definition))}</strong> Lv.${instance.level} · 品质 ${instance.quality}%${roles ? ` · ${roles}` : ''}${targets} — 已选技能，点左侧空孔装入，再点仓库里这颗取消。</div>`;
   }
-  return '<div class="gem-detail-bar muted">点空孔选孔，点右侧仓库技能装入；点已装宝石卸下。</div>';
+  return '<div class="gem-detail-bar muted">点空孔选孔再点仓库技能，或先点仓库技能再点空孔，都能装入；点已装宝石卸下。</div>';
 }
 
 // Group warehouse copies by skill; sort tiles by color, then requirement
@@ -221,7 +227,7 @@ function renderWarehouseTile(group) {
     : selectedSocket
       ? `data-action="gem-socket" data-slot="${escapeHtml(selectedSocket.slot)}" data-index="${selectedSocket.index}" data-id="${escapeHtml(top.id)}"`
       : `data-action="gem-focus" data-id="${escapeHtml(top.id)}"`;
-  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}" data-instance-id="${escapeHtml(top.id)}" data-definition-id="${escapeHtml(definitionId)}" data-gem-tile="${escapeHtml(definitionId)}" ${action} title="${escapeHtml(name)} · 需求等级 ${requirement}${copies.length > 1 ? ` · ${copies.length} 颗，点击选择等级` : ''}">
+  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}"${copies.length > 1 ? ` data-id="${escapeHtml(top.id)}"` : ''} data-definition-id="${escapeHtml(definitionId)}" data-gem-tile="${escapeHtml(definitionId)}" ${action} title="${escapeHtml(name)} · 需求等级 ${requirement}${copies.length > 1 ? ` · ${copies.length} 颗，点击选择等级` : ''}">
     ${renderGemDisc(top, definition, true)}
     <span class="gem-inventory-name">${escapeHtml(name)}</span>
     <span class="gem-inventory-meta">${levels} · 需求 ${requirement}</span>
@@ -236,7 +242,7 @@ function renderPicker(state, groups) {
   const {definition, copies, name} = group;
   const socketHint = selectedSocket
     ? `装入 ${slotNames.get(selectedSocket.slot) ?? selectedSocket.slot} 第 ${selectedSocket.index + 1} 孔`
-    : '先在左侧选一个空孔，再回来选等级装入';
+    : '选好等级后点左侧空孔装入';
   const pages = Math.max(1, Math.ceil(copies.length / GEM_PICKER_CELLS));
   pickerPage = Math.min(pickerPage, pages - 1);
   const pageCopies = copies.slice(pickerPage * GEM_PICKER_CELLS, (pickerPage + 1) * GEM_PICKER_CELLS);
@@ -275,6 +281,7 @@ export function gemLoadoutView(state) {
   }
   const equippedGroups = equippedGemGroups(state);
   const inventory = gemInventory(state);
+  if (focusedGemId && !inventory.some(instance => instance.id === focusedGemId)) focusedGemId = null;
   const groups = groupWarehouseGems(inventory);
   const dollHtml = equipmentSlotOrder.map(slot => renderDollSlot(state, slot)).join('');
   const warehouseHtml = groups.length

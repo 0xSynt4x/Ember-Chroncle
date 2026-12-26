@@ -1293,7 +1293,9 @@ document.addEventListener('click',event=>{
     render();return;
   }
   if(a==='quality-mode'){qualityMode=!qualityMode&&state.currency.gemcutter>0;render();return;}
-  if(target.hasAttribute('data-gem-tile')&&(a==='gem-preview'||event.pointerType==='touch'||matchMedia('(pointer:coarse)').matches||target.classList.contains('locked'))){
+  // 详情拦截只管技能墙目录砖（gem-preview/support）。镶嵌页仓库宝石/弹窗/
+  // 已装宝石也带 data-gem-tile，触摸设备上不能把装入/选等级/卸下吞掉。
+  if(target.hasAttribute('data-gem-tile')&&(a==='gem-preview'||a==='support'&&(event.pointerType==='touch'||matchMedia('(pointer:coarse)').matches||target.classList.contains('locked')))){
     inspectGem(a==='gem-preview'?'skill':a,id);return;
   }
   switch(a){
@@ -1387,7 +1389,7 @@ document.addEventListener('click',event=>{
     case 'gem-socket':case 'gem-unsocket':{
       const slot=target.dataset.slot,index=Number(target.dataset.index);
       const result=act(a,{slot,index,id});
-      if(result.ok){clearGemSocketSelection();closeGemPicker();render();}
+      if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
       break;
     }
     case 'warcry':case 'warcry-quality':{
