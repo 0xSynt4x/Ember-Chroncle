@@ -3,6 +3,7 @@ import {wardrobe,bagCard,bagItems,emptyBag,itemDetail,influenceName,gridCell,org
 import {shopView} from './ui/shop-view.mjs';
 import {BAG_CELLS,GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
 import {sellPreview} from './items/shop.mjs';
+import {vendorValue,gainsText} from './items/vendor.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {historyView} from './ui/history-view.mjs';
@@ -597,7 +598,8 @@ function filteredBagFlasks(){
 }
 function flaskBagCell(f,pos){
   const place=pos?`grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2`:'grid-column:span 1;grid-row:span 2';
-  return `<button type="button" class="grid-item flask-cell ${f.rarity}" style="${place}" data-drag-flask="${esc(f.id)}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" title="${esc(f.name)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button>`;
+  const locked=f.protected===true;
+  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}" data-drag-flask="${esc(f.id)}" data-action="flask-inspect" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" title="${esc(f.name)}" aria-label="${esc(f.name)}">${flaskBottle(f)}<span class="flask-bag-name">${esc(isTincture(f)?tinctureBase(f.baseId).name:flaskBase(f.baseId).name)}</span></button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -612,7 +614,7 @@ function showFlask(id){
   }).join('');
   openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
-    `${slot?'':`<button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
+    `${slot?'':`<button class="btn" data-action="protect" data-id="${esc(flask.id)}" aria-pressed="${!!flask.protected}">${flask.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${esc(flask.id)}" ${flask.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([flask]).gains)||'无收益')}</button><button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
 // 药剂设置：瓶身液体高度即阈值，模式做成符文牌，滑杆是液面。
@@ -734,12 +736,12 @@ function updateDrag(e){
     d.cell={zone:kind,dataPos,verdict};
     return;
   }
-  const ok=kind==='shop'?d.kind==='item'
+  const ok=kind==='shop'?d.kind==='item'||d.kind==='flask'
     :kind==='equip'?d.kind==='item'&&d.from!=='equip'
     :kind==='flask'?d.kind==='flask':false;
   zone.classList.add(ok?'drop-hover':'drop-invalid');
   d.cell={zone:kind,slot:zone.dataset.slot,verdict:ok?{kind:'ok'}:{kind:'invalid',
-    reason:kind==='shop'?'药剂不能在商店出售。':kind==='equip'?'这里只能放装备。':'这里只能放药剂。'}};
+    reason:kind==='equip'?'这里只能放装备。':'这里只能放药剂。'}};
 }
 window.addEventListener('pointermove',e=>{
   const d=dragState;if(!d)return;
@@ -1155,13 +1157,13 @@ function act(type,payload={},options={}){
   return result;
 }
 function requestBulkSalvage(){
-  const items=filteredInventoryItems(),plan=bulkSalvagePlan(state,{ids:items.map(i=>i.id)});
-  if(!plan.count){toast('当前筛选下没有可出售装备。',true);return;}
+  const items=[...filteredInventoryItems(),...filteredBagFlasks()],plan=bulkSalvagePlan(state,{ids:items.map(i=>i.id)});
+  if(!plan.count){toast('当前筛选下没有可出售物品。',true);return;}
   pendingBulkSalvage={ids:[...plan.ids]};
   const slot=isRingSlot(slotFilter)?'戒指':SLOTS.find(s=>s.id===slotFilter)?.name;
   const filter=[rarityNames[inventoryFilter],slot,bagQuery.trim()&&`搜索“${esc(bagQuery.trim())}”`].filter(Boolean).join(' · ');
   const lines=items.filter(i=>plan.ids.includes(i.id)).map(i=>`<li>${esc(i.name)} · ${rarityNames[i.rarity]} · 物等 ${i.level}</li>`).join('');
-  openModal('批量出售确认',`当前筛选：${filter||'全部行囊装备'}`,`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件背包装备</small></div></div><p class="gold salvage-gains">商人回收：${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>查看清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">只出售清单里的装备，新掉落不会受影响。</p>`,`<button class="btn" data-action="close-modal">再检查一下</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
+  openModal('批量出售确认',`当前筛选：${filter||'全部行囊物品'}`,`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件背包物品</small></div></div><p class="gold salvage-gains">商人回收：${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>查看清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">只出售清单里的物品，新掉落不会受影响。</p>`,`<button class="btn" data-action="close-modal">再检查一下</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
 }
 function requestCraft(type,id,currency,donorId){
   if(!['vaal','mirror','fracture','awakener','tainted-mythic'].includes(currency)){act(type,{id,currency});return;}

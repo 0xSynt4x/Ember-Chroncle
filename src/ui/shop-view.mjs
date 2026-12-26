@@ -34,7 +34,7 @@ function sellCounter(pendingSell,notice){
         <button type="button" class="btn" data-action="shop-sell-cancel">取消</button>
       </span></div>`;
   }else{
-    body=`<p class="shop-sell-hint">把行囊或仓库里的装备拖到这里售出，确认前先看回收收益。锁定装备不可售；整套稀有配方请用行囊的批量出售。</p>
+    body=`<p class="shop-sell-hint">把行囊或仓库里的装备、药剂拖到这里售出，确认前先看回收收益。锁定物品不可售；整套稀有配方请用行囊的批量出售。</p>
       ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}`;
   }
   return `<section class="shop-sell" data-drop="shop" aria-label="出售柜台">

@@ -1804,10 +1804,14 @@ export function lootReplacementTarget(inventory,item){
   return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
 }
 function bulkSelectorMatches(item,rarity,slot){return (rarity==='all'||item.rarity===rarity)&&(slot==='all'||item.slot===slot);}
+const isFlaskLike=item=>Array.isArray(item.affixes)&&!item.prefixes;
 function bulkExclusion(s,item){
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
   if(item.protected===true)return 'protected';
   if(item.rarity==='unique')return 'unique';
+  // Flasks/tinctures have no crafted marker; locking is how the player
+  // keeps one out of bulk selling (quality pays the bauble recipe).
+  if(isFlaskLike(item))return null;
   // Quality alone does not exclude from bulk selling: a 20% quality rare
   // set pays double, so quality gear must be sellable in bulk. Locking
   // (protected) is how the player keeps a piece out.
@@ -1817,13 +1821,14 @@ function bulkExclusion(s,item){
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
   const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
-  for(const item of s.inventory){
+  const bag=[...s.inventory,...(s.flaskBag||[])];
+  for(const item of bag){
     if(requested&&!requested.has(item.id)||!bulkSelectorMatches(item,rarity,slot))continue;
     const excluded=bulkExclusion(s,item);if(excluded){plan[excluded]++;continue;}
     plan.ids.push(item.id);plan.count++;
   }
   if(requested)for(const item of Object.values(s.equipment||{}))if(item&&requested.has(item.id))plan.equipped++;
-  const value=vendorValue(s.inventory.filter(item=>plan.ids.includes(item.id)));
+  const value=vendorValue(bag.filter(item=>plan.ids.includes(item.id)));
   plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
@@ -4544,15 +4549,18 @@ export function perform(s,type,p={}){
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
-      const item=s.inventory.find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
-      if(!item)return outcome(false,'找不到这件装备。');
+      const item=s.inventory.find(i=>i.id===p.id)||(s.flaskBag||[]).find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
+      if(!item)return outcome(false,'找不到这件物品。');
       item.protected=item.protected!==true;
       return outcome(true,item.protected?`${item.name}已锁定，不会进入批量出售、自动出售或溢出出售。`:`${item.name}已解锁。`);
     }
     case 'salvage':{
-      const i=s.inventory.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'已装备的物品无法直接出售。');
-      const item=s.inventory[i];if(item.protected===true)return outcome(false,'这件装备已锁定，请先解锁再出售。');
-      s.inventory.splice(i,1);recordLoot(s,'salvaged');
+      const list=s.inventory.some(item=>item.id===p.id)?s.inventory
+        :(s.flaskBag||[]).some(item=>item.id===p.id)?s.flaskBag:null;
+      if(!list)return outcome(false,'已装备或已装配的物品无法直接出售。');
+      const i=list.findIndex(item=>item.id===p.id);
+      const item=list[i];if(item.protected===true)return outcome(false,'这件物品已锁定，请先解锁再出售。');
+      list.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
     }
@@ -4565,7 +4573,7 @@ export function perform(s,type,p={}){
       // player confirmed is recomputed here so a changed item revalidates.
       const preview=sellPreview(s,p.id);
       if(!preview.ok)return outcome(false,preview.message);
-      const list=preview.source==='stash'?s.stash:s.inventory;
+      const list=preview.source==='stash'?s.stash:preview.source==='flaskBag'?s.flaskBag:s.inventory;
       list.splice(list.findIndex(item=>item.id===p.id),1);
       recordLoot(s,'salvaged');
       const sold=sellItems(s,[preview.item]);
@@ -4580,21 +4588,23 @@ export function perform(s,type,p={}){
       const plan=bulkSalvagePlan(s,{rarity,slot,ids});
       if(plan.ids.length!==ids.length){
         for(const id of ids){
-          const item=s.inventory.find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
-          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：装备清单已变化，请重新预览。');}
+          const item=s.inventory.find(i=>i.id===id)||(s.flaskBag||[]).find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
+          if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：出售清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
-          if(reason==='protected')return outcome(false,'确认失败：所选装备已锁定，请重新预览。');
-          if(reason==='unique')return outcome(false,'确认失败：传奇装备不能批量出售。');
+          if(reason==='protected')return outcome(false,'确认失败：所选物品已锁定，请重新预览。');
+          if(reason==='unique')return outcome(false,'确认失败：传奇物品不能批量出售。');
           if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
-          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：装备与出售筛选条件不符，请重新预览。');
+          if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：物品与出售筛选条件不符，请重新预览。');
         }
-        return outcome(false,'确认失败：装备清单已变化，请重新预览。');
+        return outcome(false,'确认失败：出售清单已变化，请重新预览。');
       }
       const selected=new Set(plan.ids),skipped=bulkSalvagePlan(s,{rarity,slot});
-      const items=s.inventory.filter(item=>selected.has(item.id));
-      s.inventory=s.inventory.filter(item=>!selected.has(item.id));recordLoot(s,'salvaged',plan.count);
+      const items=[...s.inventory,...(s.flaskBag||[])].filter(item=>selected.has(item.id));
+      s.inventory=s.inventory.filter(item=>!selected.has(item.id));
+      if(s.flaskBag)s.flaskBag=s.flaskBag.filter(item=>!selected.has(item.id));
+      recordLoot(s,'salvaged',plan.count);
       const sold=sellItems(s,items);
-      return outcome(true,`批量出售 ${plan.count} 件装备，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定装备未处理。`:''}`);
+      return outcome(true,`批量出售 ${plan.count} 件物品，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定物品未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
