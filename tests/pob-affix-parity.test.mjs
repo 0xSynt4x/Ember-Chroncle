@@ -199,7 +199,7 @@ test('猎人三种汇流为同级互斥变体，词缀行顺序不会伪造成�
 test('工艺台真实加词缀后，首领遭遇激活附近条件，离场和读档同步撤销', () => {
   const state = createGame('warrior', 867);
   state.level = 100;
-  state.gold = 1e8;
+  
   const item = gear(state, 'Rusted Hatchet');
   equipGemAttributes(state);
   selectSkill(state,state.skillId);
@@ -244,7 +244,7 @@ test('附近条件的攻击速度实际加快挂机首领输出，普通木桩�
 test('分裂装备反复精华重铸和真实势力掉落均保留源组互斥与阶级范围', () => {
   const state = createGame('warrior', 969);
   state.level = 100;
-  state.gold = 1e8;
+  
   state.currency.essence = 40;
   const item = gear(state, 'Iron Ring');
   const fractured = {...makePobMod(item,'Strength1',low),fractured:true};
@@ -344,7 +344,7 @@ test('图腾放置工艺、隐匿和精华保留各自的等级区间与词缀�
 test('真实图腾工艺缩短自动放置等待，读档后继续挂机并提前产生图腾命中', () => {
   const state = createGame('witch',874);
   state.level = 100;
-  state.gold = 1e8;
+  
   equipGemAttributes(state);
   const boots = gear(state,'Wool Shoes');
   assert.ok(perform(state,'bench',{id:boots.id,mod:'bench:566'}).ok);
@@ -441,7 +441,7 @@ test('督军升华召唤物生命回复在挂机中逐帧恢复受伤侍从，�
 test('冰缓感电效果工艺以负向属性接入角色异常状态，按源区间叠加', () => {
   const state = createGame('witch',877);
   state.level = 100;
-  state.gold = 1e8;
+  
   for (const [id,min,max] of [['bench:230',24,30],['bench:231',31,40]]) {
     const boots = gear(state,'Wool Shoes');
     const definition = pobSpecialModsForItem(boots,'bench').find(mod => mod.id === id);

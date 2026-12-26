@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SLOTS} from '../src/core/data.mjs';
-import {createGame,generateItem,getStats,perform,lootReplacementTarget,bulkSalvagePlan,salvageValue,claimOffline,advanceGame,deserializeGame,serializeGame} from '../src/core/engine.mjs';
+import {createGame,generateItem,getStats,perform,lootReplacementTarget,bulkSalvagePlan,claimOffline,advanceGame,deserializeGame,serializeGame} from '../src/core/engine.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
@@ -22,9 +22,9 @@ test('overflow replacement selects only weaker, unprotected generated items in t
 test('protection toggles on bag and equipped items and blocks direct salvage atomically',()=>{
   const s=createGame('ranger',103),item=generateItem(s,10,'rare','helmet');s.inventory=[item];
   assert.equal(perform(s,'protect',{id:item.id}).ok,true);assert.equal(item.protected,true);
-  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,gold:0,protected:1,crafted:0,unique:0,equipped:0});
-  const before=structuredClone(s),gold=s.gold;
-  assert.equal(perform(s,'salvage',{id:item.id}).ok,false);assert.equal(s.gold,gold);assert.deepEqual(s,before);
+  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,protected:1,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''});
+  const before=structuredClone(s);
+  assert.equal(perform(s,'salvage',{id:item.id}).ok,false);assert.deepEqual(s,before);
   const bulkBefore=structuredClone(s);assert.equal(perform(s,'salvage-bulk',{ids:[item.id]}).ok,false);assert.deepEqual(s,bulkBefore);
   const equipped=s.equipment.weapon;assert.equal(perform(s,'protect',{id:equipped.id}).ok,true);assert.equal(equipped.protected,true);
   assert.equal(perform(s,'protect',{id:item.id}).ok,true);assert.equal(item.protected,false);
@@ -41,17 +41,17 @@ test('bulk preview filters protected, crafted, unique and equipped items; confir
   s.inventory=[eligibleA,eligibleB,protectedItem,crafted,unique];
   const plan=bulkSalvagePlan(s,{rarity:'all',slot:'all',ids:[...s.inventory.map(i=>i.id),s.equipment.weapon.id]});
   assert.deepEqual(plan.ids,[eligibleA.id,eligibleB.id]);assert.equal(plan.count,2);
-  assert.equal(plan.gold,salvageValue(eligibleA)+salvageValue(eligibleB));
+  assert.equal('gold' in plan,false);
   assert.equal(plan.protected,1);assert.equal(plan.crafted,1);assert.equal(plan.unique,1);assert.equal(plan.equipped,1);
 
   assert.equal(perform(s,'protect',{id:eligibleA.id}).ok,true);
-  const before=structuredClone(s),gold=s.gold;
+  const before=structuredClone(s),currency={...s.currency};
   const rejected=perform(s,'salvage-bulk',{ids:plan.ids});
-  assert.equal(rejected.ok,false);assert.match(rejected.message,/受保护/);assert.deepEqual(s,before,'a stale snapshot must not partially consume the remaining eligible item');assert.equal(s.gold,gold);
+  assert.equal(rejected.ok,false);assert.match(rejected.message,/已锁定/);assert.deepEqual(s,before,'a stale snapshot must not partially consume the remaining eligible item');
 
   perform(s,'protect',{id:eligibleA.id});
   const ok=perform(s,'salvage-bulk',{ids:plan.ids});assert.equal(ok.ok,true);
-  assert.equal(s.gold,gold+plan.gold);assert.equal(s.inventory.some(i=>plan.ids.includes(i.id)),false);
+  assert.ok(s.currency['alteration-shard']>currency['alteration-shard'],'bulk vendor sale pays shards');assert.equal(s.inventory.some(i=>plan.ids.includes(i.id)),false);
   assert.equal(s.inventory.includes(protectedItem),true);assert.equal(s.inventory.includes(crafted),true);assert.equal(s.inventory.includes(unique),true);
 });
 

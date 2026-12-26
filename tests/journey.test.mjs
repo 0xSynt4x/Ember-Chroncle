@@ -19,7 +19,7 @@ function veteran(){
 }
 test('all starter classes survive an hour of smart travel without active management',()=>{
   for(const {id} of CLASSES){const s=createGame(id,42);s.running=s.autoAdvance=true;advanceGame(s,3600);
-    assert.ok(s.kills>400&&s.deaths<15&&s.gold>2000&&s.running,id);assert.ok(s.lootStats.drops);reload(s);}
+    assert.ok(s.kills>400&&s.deaths<15&&s.running,id);assert.ok(s.lootStats.drops);reload(s);}
 });
 test('first twenty kills have a gear floor; level gate delays smart travel, not manual unlocks',()=>{
   for(let seed=1;seed<=8;seed++){
@@ -72,8 +72,8 @@ test('expedition combat is identical offline, pauses at camp, isolates maps and 
   assert.ok(a.expedition.run?.camp);assert.equal(a.kills,10);assert.equal(a.timeRemainder,0);assert.equal(receipt.seconds,a.elapsed);assert.deepEqual(a,b);
   assert.deepEqual(a.maps,warehouse);assert.equal(a.zoneKills[11],0);assert.equal(a.bosses[11],1);
   const c=reload(a);for(const action of ['toggle','rift','zone','map-start'])assert.equal(perform(c,action,{id:c.maps[0].id,tier:1,zoneId:0}).ok,false);
-  const gold=c.gold,loot=c.expedition.run.loot.gold;act(c,'return');assert.equal(c.gold,gold+loot);assert.equal(perform(c,'expedition',{action:'return'}).ok,false);
-  a.expedition.run.loot.gold++;assert.throws(()=>reload(a),/远征/);
+  const loot=c.expedition.run.loot.currency,before={...c.currency};act(c,'return');for(const [id,n] of Object.entries(loot))assert.equal(c.currency[id],before[id]+n);assert.equal(perform(c,'expedition',{action:'return'}).ok,false);
+  a.expedition.run.loot.gold=1;assert.throws(()=>reload(a),/远征/);
 });
 test('expedition defeat ends offline accrual at the exact tick and permits another attempt',()=>{
   const s=createGame('witch',16);s.highestZone=11;s.bosses[11]=1;act(s,'start','abyss');const report=claimOffline(s,500);
@@ -126,5 +126,7 @@ test('valid caustic ground and intrinsic repeats are represented by real saves a
   assert.ok(perform(s,'skill',{skillId:'tornado'}).ok);
   const stats=getStats(s),skill=SKILLS.find(k=>k.id===s.skillId);
   assert.equal(stats.gemLayout.mainActive,true);
-  assert.ok(Math.abs(stats.dps-2*stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
+  // Tornado Shot has no guaranteed intrinsic repeat in the source-backed
+  // model (repeat=1); the forecast is a single hit per interval.
+  assert.ok(Math.abs(stats.dps-stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
 });

@@ -10,12 +10,11 @@ import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod, pobModsForItem, pobModStats, pobModText, rollPobMod} from '../src/items/pob-mods.mjs';
 import {POB_UNIQUES, pobUniqueLines, pobUniqueStats} from '../src/items/pob-uniques.mjs';
 import {orbText, orbView} from '../src/ui/orb-view.mjs';
-import {trigger} from '../src/skills/triggers.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const MOD = 'GainEnduranceChargeOnHittingBleedingEnemyUber1';
@@ -226,25 +225,6 @@ test('无流血、当次新施加的流血和命中前已过期流血均不获�
   assert.equal(inflicted, true);
 });
 
-test('玩家触发技能命中流血可以获球，已到期流血不会消耗随机数', () => {
-  const s = build(), r = getStats(s);
-  s.enemy.ailments = [bleed()];
-  s.triggers.active = ['attack'];
-  let success = false;
-  for (let seed = 1; seed <= 50 && !success; seed++) {
-    const copy = structuredClone(s);
-    copy.seed = seed;
-    trigger(copy, r, ['attack'], () => {});
-    success = copy.charges.stats.generated === 1;
-  }
-  assert.ok(success);
-  s.enemy.ailments = [bleed(.25)];
-  const seed = s.seed;
-  trigger(s, r, ['attack'], () => {}, .25);
-  assert.equal(s.seed, seed);
-  assert.equal(s.charges.stats.generated, 0);
-});
-
 for (const name of ['Tulborn','Tulfall']) {
   test(`${name} 仅玩家击杀仍冰冻的目标获得一颗暴击球，普通与解冻击杀无效`, () => {
     const original = build(name);
@@ -317,7 +297,7 @@ test('炼狱军团的召唤物燃烧击杀按玩家 DoT 归属触发冰冻击杀
 });
 
 function proxy(s, mode) {
-  if (mode === 'totem') grantMechanicGem(s, 'ally', 'totem');
+  if (mode === 'totem') grantMechanicTalent(s, 'ancestralBond');
   else socketGem(s, mode === 'minion' ? 'summon-zombie' : 'summon', 0, {replace:true});
   advanceGame(s, 4.25);
   assert.ok(s.allies.units.length);

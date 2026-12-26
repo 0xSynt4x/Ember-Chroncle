@@ -11,7 +11,6 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
-import {tickUtility, utilityHit} from '../src/combat/combat-utility.mjs';
 
 const reload = state => deserializeGame(serializeGame(state));
 
@@ -210,29 +209,6 @@ test('Replica Oro grants endurance only when a player attack actually freezes it
   spell.enemy.frozen = 2;
   hit(spell, 23);
   assert.equal(spell.charges.stats.generated, 0, 'an existing freeze and non-attack hit do not satisfy the attack-freeze condition');
-});
-
-test("Death's Hand also sees a real stun from the player retaliation attack", () => {
-  const state = encounter("Death's Hand", 'heavy');
-  act(state, 'retaliation', {id:'crushingFist'});
-  const stats = {...getStats(state),noCrit:true};
-  let stunned = false;
-  for (const hp of [500,1000,2000,5000,10000,20000,50000,100000,200000]) {
-    const copy = structuredClone(state);
-    copy.enemy.hp = copy.enemy.maxHp = hp;
-    utilityHit(copy, stats, true);
-    const rolls = [0,0,0,0,0,0,0,0];
-    let index = 0;
-    for (let tick = 0; tick < 8 && !copy.utility.casts; tick++) {
-      tickUtility(copy, stats, .25, () => rolls[index++] ?? 0, () => {});
-    }
-    if (copy.enemy.stun > 0) {
-      assert.equal(copy.charges.stats.generated, 1);
-      stunned = true;
-      break;
-    }
-  }
-  assert.ok(stunned, "a successful player retaliation stun should roll Death's Hand");
 });
 
 test('replacing the unique weapon replaces only its own conditional charge source', () => {

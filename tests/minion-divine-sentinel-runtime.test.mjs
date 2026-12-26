@@ -30,7 +30,6 @@ function character(seed,withSentinel=true){
   advanceGame(state,step);
   assert.ok(state.enemy);
   Object.assign(state.enemy,{hp:enemyLife,maxHp:enemyLife,damage:0,interval:10,rarity:'normal'});
-  delete state.enemy.foe;
   const deadline=state.elapsed+8;
   while(!state.allies.units.length&&state.elapsed<deadline)advanceGame(state,step);
   assert.ok(state.allies.units.length,'the ordinary summon path should create a zombie');
