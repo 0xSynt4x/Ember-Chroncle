@@ -12,7 +12,7 @@ const all=item=>[...item.prefixes,...item.suffixes];
 const veil=item=>all(item).find(a=>a.artisan==='veiled');
 
 function fixture(slot='body',level=100,seed=834651,requireAlternative=false){
-  const s=createGame('scion',seed);s.level=100;s.gold=1e8;s.currency.veiled=1;
+  const s=createGame('scion',seed);s.level=100;s.currency.veiled=1;
   for(let attempt=0;attempt<500;attempt++){
     const item=generateItem(s,level,'rare',slot);s.inventory=[item];
     if(craftPreflight(s,item,'veiled'))continue;
@@ -57,7 +57,7 @@ test('offers are pure, stable through reload and restricted by slot, level, side
 });
 
 test('veiled rolls require item level 60 on each equipment slot',()=>{
-  const s=createGame('scion',5732);s.level=100;s.gold=1e8;s.currency.veiled=1;
+  const s=createGame('scion',5732);s.level=100;s.currency.veiled=1;
   for(const {id} of SLOTS)for(const level of [1,28,48,59]){
     const item=generateItem(s,level,'rare',id);s.inventory=[item];
     const before=structuredClone(s);
@@ -90,31 +90,29 @@ test('unmodified rare gear has no current veil and cannot reveal a handcrafted r
 });
 
 test('an unrevealed PoB veil can be kept for free, exactly once even after reload',()=>{
-  const s=reload(fixture().s),[item]=s.inventory;s.gold=0;
+  const s=reload(fixture().s),[item]=s.inventory;
   const expected=structuredClone(item);veil(expected).unveiled=true;
   const payload={id:item.id,mod:veil(item).id};
   assert.ok(!unveilOffer(s,item).reason);
   const result=perform(s,'unveil',payload);assert.ok(result.ok,result.message);
-  assert.equal(s.gold,0);assert.deepEqual(s.inventory,[expected]);
+  assert.deepEqual(s.inventory,[expected]);
   reject(s,payload);
   const loaded=reload(s);assert.deepEqual(loaded.inventory,[expected]);
   assert.ok(unveilOffer(loaded,loaded.inventory[0]).reason);reject(loaded,payload);
 });
 
-test('switching charges the quoted fee once and applies only the selected roll',()=>{
-  const {s,item}=fixture('body',100,834651,true),{fee,choices,current}=unveilOffer(s,item);
+test('switching is free and applies only the selected roll',()=>{
+  const {s,item}=fixture('body',100,834651,true),{choices,current}=unveilOffer(s,item);
   const next=choices.find(a=>a.id!==current.id);assert.ok(next);
-  assert.ok(Number.isSafeInteger(fee)&&fee>0);
   const payload={id:item.id,mod:next.id},original=current.id;
-  s.gold=fee-1;reject(s,payload);
   const expected=structuredClone(item),currency=structuredClone(s.currency);
   const side=item.prefixes.includes(current)?'prefixes':'suffixes';
   expected[side][item[side].indexOf(current)]={...next,unveiled:true};
-  s.gold=fee;const result=perform(s,'unveil',payload);assert.ok(result.ok,result.message);
-  assert.equal(s.gold,0);assert.deepEqual(s.currency,currency);
+  const result=perform(s,'unveil',payload);assert.ok(result.ok,result.message);
+  assert.deepEqual(s.currency,currency);
   assert.deepEqual(s.inventory,[expected]);
   const loaded=reload(s);assert.deepEqual(loaded.inventory,[expected]);
-  loaded.gold=1e8;reject(loaded,{id:item.id,mod:original});
+  reject(loaded,{id:item.id,mod:original});
 });
 
 test('missing, malformed, unknown and off-list choices fail without mutating state',()=>{
@@ -130,8 +128,8 @@ test('missing, malformed, unknown and off-list choices fail without mutating sta
   item.level=59;reject(s,{id,mod});
 });
 
-test('fractured veil, insurance, mirror and corruption block both free and paid unveiling',()=>{
-  for(const flag of ['fractured','insured','mirrored','corrupted']){
+test('fractured veil, mirror and corruption block unveiling',()=>{
+  for(const flag of ['fractured','mirrored','corrupted']){
     const {s,item}=fixture(),{choices}=unveilOffer(s,item);
     if(flag==='fractured')veil(item).fractured=true;else item[flag]=true;
     assert.ok(unveilOffer(s,item).reason,flag);
@@ -151,5 +149,5 @@ test('equipped unveiling persists through divine and an hour of online and offli
   s.currency.divine=1;assert.ok(perform(s,'craft',{id:item.id,currency:'divine'}).ok);
   assert.equal(veil(item).unveiled,true);assert.equal(veil(item).id,next.id);
   s.running=true;const a=reload(s),b=reload(s);advanceGame(a,3600);claimOffline(b,3600);
-  assert.ok(a.kills>0);for(const key of ['kills','seed','gold','playerHp','inventory','equipment'])assert.deepEqual(a[key],b[key],key);
+  assert.ok(a.kills>0);for(const key of ['kills','seed','playerHp','inventory','equipment'])assert.deepEqual(a[key],b[key],key);
 });

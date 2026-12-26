@@ -9,7 +9,7 @@ import {grantCorruption,corruptionLines} from '../src/items/corruption.mjs';
 import {pobUniqueLines} from '../src/items/pob-uniques.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 
-const filters={rarity:'all',slot:'all',query:'',sort:'recent'};
+const filters={rarity:'all',slot:'all',query:''};
 test('六种势力的中文名称可直接用于装备标签和确认框',()=>{
   const ids=['crusader','redeemer','hunter','warlord','shaper','elder'];
   assert.deepEqual(ids.map(influenceName),['圣战者','救赎者','狩猎者','督军','塑界者','裂界者']);
@@ -24,7 +24,7 @@ function candidate(s,english){
   return item;
 }
 
-test('hover and details distinguish PoB requirements from actual game eligibility',()=>{
+test('hover and details show only unmet requirements in red, gem-card style',()=>{
   const s=createGame('witch',41);
   s.level=10;
   const item=candidate(s,'Quartz Wand');
@@ -35,8 +35,8 @@ test('hover and details distinguish PoB requirements from actual game eligibilit
     assert.match(html,/单手魔杖/);
     assert.match(html,/每秒 1\.45 次/);
     assert.match(html,/插槽上限 3/);
-    assert.match(html.replace(/<[^>]+>/g,''),/PoB 参考 · 18 级 · 智慧 65/);
-    assert.match(html,/游戏穿戴[^<]*18 级/);
+    assert.doesNotMatch(html,/PoB|游戏穿戴/);
+    assert.match(html,/gem-stats-unmet[^>]*><span><b>18<\/b><small>需求等级<\/small><\/span><span><b>65<\/b><small>智慧<\/small>/);
     assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
   }
   assert.match(detail.actions,/data-action="equip"[^>]*disabled/);
@@ -47,7 +47,7 @@ test('hover and details distinguish PoB requirements from actual game eligibilit
   const rejected=comparison(s,sword,null,String,()=>assert.fail('wrong class'));
   assert.match(rejected.html,/双手剑/);
   assert.match(rejected.html,/插槽上限 6/);
-  assert.match(rejected.html.replace(/<[^>]+>/g,''),/PoB 参考 · 63 级 · 力量 122 · 敏捷 104/);
+  assert.doesNotMatch(rejected.html,/PoB|游戏穿戴/);
   assert.match(rejected.html,/职业不符/);
   assert.match(rejected.actions,/data-action="equip"[^>]*disabled/);
   const quiver=candidate(s,'Serrated Arrow Quiver');
@@ -96,7 +96,8 @@ test('an unwearable piece explains the exact modifier level requirement without 
   i.suffixes=[makePobMod(i,'Strength9',()=>0)];
   const {html,actions}=comparison(s,i,null,String,()=>assert.fail('invalid preview'));
   assert.match(html,/穿戴需要等级 65（还差 64）/);assert.doesNotMatch(html,/可穿戴|class="impact"/);
-  assert.match(html,/PoB 参考 · 1 级/);
+  assert.doesNotMatch(html,/PoB|游戏穿戴/);
+  assert.match(html,/gem-stats-unmet[^>]*><span><b>65<\/b><small>需求等级<\/small>/);
   assert.match(actions,/data-action="equip"[^>]*disabled/);
   assert.match(bagCard(s,i,String),/data-level="65"/);
 });
@@ -168,7 +169,7 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
   for(const id of ['crusader','redeemer','hunter','warlord','shaper','elder']){
     const s=createGame('witch',931);
     s.level=100;
-    s.gold=1e7;
+    
     const map=id==='shaper'||id==='elder';
     const item=generateItem(s,100,'rare','ring1',undefined,undefined,map?id:undefined);
     s.inventory.push(item);
@@ -298,11 +299,11 @@ test('corruption replaces base, eldritch and unique implicits in item views and 
   }
 });
 
-test('search and sort do not mutate the bag or widen the salvage selection',()=>{
+test('search does not mutate or reorder the bag or widen the salvage selection',()=>{
   const s=createGame('witch',23);
   for(const id of ['belt','ring1','ring2','helmet'])s.inventory.push(generateItem(s,10,'rare',id));
   s.inventory[1].protected=true;
-  const before=structuredClone(s),matches=bagItems(s,{...filters,query:'稀有 戒指',sort:'level'});
+  const before=structuredClone(s),matches=bagItems(s,{...filters,query:'稀有 戒指'});
   assert.equal(matches.length,2);
   assert.deepEqual(bulkSalvagePlan(s,{ids:matches.map(i=>i.id)}).ids,[s.inventory[2].id]);
   assert.deepEqual(s,before);
@@ -317,5 +318,5 @@ test('replaced loot is a fresh arrival even when the original slot is at the fro
   const original=new Set(s.inventory.map(i=>i.id));
   for(let n=0;n<300&&!s.lootStats.replacements;n++)advanceGame(s,1);
   assert.ok(s.lootStats.replacements);assert.equal(s.inventory.length,s.inventoryLimit);
-  assert.equal(original.has(bagItems(s,filters)[0].id),false);
+  assert.equal(original.has(bagItems(s,filters).at(-1).id),false);
 });

@@ -112,7 +112,7 @@ const definitionByEffect = new Map(POB_GEM_DEFINITIONS.map(gem => [gem.effectId,
 const legacyProjectIds=new Set([
   ...SKILLS.map(gem=>gem.id),
   ...MINION_GEM_DATA.map(runtimeMinionId),
-  ...SUPPORTS.filter(gem=>effects[gem.id]&&(gem.mechanic||gem.id!=='insight')).map(gem=>gem.id),
+  ...SUPPORTS.filter(gem=>effects[gem.id]&&gem.id!=='insight').map(gem=>gem.id),
   ...POB_ACTIVE_GEMS.map(gem=>gem.id),
 ]);
 const legacyEffectMap=Object.fromEntries([...legacyProjectIds].map(id=>
@@ -600,7 +600,7 @@ function compile(id, effect, secondary = false) {
 
 const selectedById=new Map();
 const runtimeMinionGems=MINION_GEM_DATA.map(gem=>({...gem,id:runtimeMinionId(gem)}));
-for(const gem of [...runtimeMinionGems,...SKILLS,...SUPPORTS.filter(gem => effects[gem.id] && (gem.mechanic || gem.id !== 'insight'))])selectedById.set(gem.id,gem);
+for(const gem of [...runtimeMinionGems,...SKILLS,...SUPPORTS.filter(gem => effects[gem.id] && gem.id !== 'insight')])selectedById.set(gem.id,gem);
 const selected=[...selectedById.values()];
 const selectedIds=new Set(selected.map(gem=>gem.id));
 for (const catalogGem of POB_ACTIVE_GEMS) {

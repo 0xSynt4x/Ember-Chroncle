@@ -275,8 +275,8 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 479 && phaseCounts.deferred === 256
-      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 86 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 491 && phaseCounts.deferred === 237
+      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 93 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -572,24 +572,7 @@ function supportRuntimeProfile({projectId, sourceRow, levelData, supportGem, sup
       }
     }
   }
-  if (support.mechanic && ['trap-rune', 'mine-rune'].includes(profile.profile) && levelData.values?.[0]?.some(Number.isFinite)) {
-    const mode = profile.profile === 'trap-rune' ? 'trap' : 'mine';
-    const runeInputs = mode === 'trap'
-      ? ['support_trap_damage_+%_final', 'trap_throwing_speed_+%'] : ['support_gem_mine_damage_+%_final'];
-    for (const [index, stat] of runeInputs.entries()) {
-      const input = supportEffectProfile.fields.find(field => field.sourceKind === 'level' && field.statId === stat);
-      if (input && Object.keys(input.valuesByLevel).length && Object.entries(input.valuesByLevel).every(([level, value]) =>
-        Number.isFinite(value) && levelData.values[index]?.[level - 1] === value)) {
-        fields.push(evidence(stat, levelData.source + '#values[' + index + ']', 'src/skills/runes.mjs#runeGemInfo',
-          index === 0 ? 'level-scaled rune damage multiplier' : 'trap throw speed', 'level'));
-      }
-    }
-    if (fields.length) {
-      tests.push(behavior('gem-mechanics.test.mjs', mode + ' 的复合标签只命中已连符阵，伤害脉冲与 PoB 实际等级一致',
-        'The linked support’s PoB level changes the expected damage of a live rune pulse.', projectId));
-    }
-  }
-  if (fields.length && !support.mechanic && levelData.manaMultipliers?.some(Number.isFinite)) {
+  if (fields.length && levelData.manaMultipliers?.some(Number.isFinite)) {
     const cost = supportEffectProfile.fields.find(field => field.sourceKind === 'manaMultiplier'
       && field.disposition.status === 'mapped' && field.disposition.runtimeSupportId === projectId);
     if (cost && Object.entries(cost.valuesByLevel).every(([level, value]) =>
