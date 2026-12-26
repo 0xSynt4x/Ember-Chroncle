@@ -141,7 +141,9 @@ test('基石小星团与传奇星团生成合法',()=>{
     if(jewel.enchant==='nothingness'&&jewel.rarity!=='unique')keystones++;
     if(jewel.rarity==='unique'){
       uniques++;
-      assert.ok(['voices','megalomaniac'].includes(jewel.unique));
+      assert.ok(['voices','megalomaniac','calamitous-visions','the-front-line',
+        'the-interrogation','kitavas-teachings','natural-affinity',
+        'one-with-nothing','the-siege'].includes(jewel.unique));
       if(jewel.unique==='voices')assert.equal(jewel.sockets,3);
       if(jewel.unique==='megalomaniac')
         assert.equal(clusterNotables(jewel).length,3);

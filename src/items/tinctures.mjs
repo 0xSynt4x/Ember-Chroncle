@@ -104,6 +104,7 @@ function rollMagicAffixes(random) {
   return affixes;
 }
 export function tinctureName(item) {
+  if (item.rarity === 'unique' && item.name) return item.name;
   const base = tinctureBase(item.baseId);
   const pre = item.affixes.find(a => PREFIXES.some(d => d.id === a.id));
   const suf = item.affixes.find(a => SUFFIXES.some(d => d.id === a.id));
@@ -128,9 +129,13 @@ export function tinctureImplicitLabels(item) {
   const base = tinctureBase(item.baseId);
   return (item.implicit || []).map((imp, i) => base.implicit[i]?.label(imp.value) ?? imp.stat);
 }
-// Self-modifying prefix totals.
+// Self-modifying prefix totals (unique tincture self modifiers ride
+// along in item.uniqueMods, parsed at roll time in unique-flasks.mjs).
 export function tinctureSelfMods(item) {
   const out = {effectPct:0, burnRatePct:0, cooldownRecoveryPct:0};
+  const unique = item.uniqueMods || {};
+  out.burnRatePct += unique.burnRatePct || 0;
+  out.cooldownRecoveryPct += unique.cooldownRecoveryPct || 0;
   for (const a of item.affixes) {
     for (const part of [a, a.extra].filter(Boolean)) {
       if (part.stat === 'tinctureEffectPct') out.effectPct += part.value;
@@ -156,6 +161,7 @@ export function tinctureWeaponStats(item, stats = {}) {
   return out;
 }
 export function tinctureBurnRate(item, stats = {}) {
+  if (item.uniqueMods?.noBurnOverTime) return 0;
   const base = tinctureBase(item.baseId);
   const self = tinctureSelfMods(item);
   // Passive reduced Mana Burn rate (tinctureBurnReduction) pools
@@ -174,6 +180,8 @@ export function tinctureCooldown(item, stats = {}) {
 // Same currency crafting as flasks (original: tinctures are magic items
 // occupying a flask slot; glassblower's bauble raises quality).
 export function craftTincture(item, currencyId, random) {
+  if (item.rarity === 'unique' && currencyId !== 'bauble')
+    return '传奇酊剂只能用玻璃弹珠提高品质。';
   if (currencyId === 'transmute') {
     if (item.rarity !== 'normal') return '蜕变石只能用于普通酊剂。';
     item.rarity = 'magic'; item.affixes = rollMagicAffixes(random);

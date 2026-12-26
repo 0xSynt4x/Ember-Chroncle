@@ -11,6 +11,9 @@ function start(effect) {
   const s=createGame('witch',507);
   if(effect)grantMechanicTalent(s,effect);
   s.autoFlask=false;
+  // Isolate report accounting from the starter slot flasks' flat
+  // recovery (covered by flask-recovery-regression).
+  for(const slot of s.flasks)slot.mode='off';
   return s;
 }
 function near(actual,expected,tolerance=1e-8) {
@@ -104,6 +107,7 @@ test('only successful drinks count; three seconds of ongoing healing cover half 
 
 test('live and offline steps accumulate the same report across a save boundary',()=>{
   const live=start();live.running=true;live.autoFlask=true;live.playerHp=15;live.mana=10;
+  for(const slot of live.flasks)if(slot.flask?.baseId.startsWith('life-'))slot.mode='life';
   advanceGame(live,2);
   const offline=roundTrip(live);
   claimOffline(offline,30);

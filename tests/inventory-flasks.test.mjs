@@ -23,7 +23,7 @@ test('自动整理按钮才整理：装备按部位/稀有度/物等，药剂按
   const helmLow=generateItem(s,10,'magic','helmet');
   const helmHigh=generateItem(s,50,'rare','helmet');
   s.inventory.push(belt,helmLow,helmHigh);
-  s.flaskBag=[flask('f2','mana','normal',20),flask('f1','life','magic',5),flask('f3','mana','magic',30)];
+  s.flaskBag=[flask('f2','mana-small','normal',20),flask('f1','life-small','magic',5),flask('f3','mana-small','magic',30)];
   organizeBag(s);
   assert.deepEqual(s.inventory.map(i=>i.id),[helmHigh.id,helmLow.id,belt.id]);
   assert.deepEqual(s.flaskBag.map(f=>f.id),['f1','f3','f2']);
@@ -51,7 +51,7 @@ test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，�
 test('药剂装配/卸下仍走行囊：装上后离开行囊，卸下回到行囊',()=>{
   const s=createGame('ranger',10);
   s.flasks.forEach(slot=>{slot.flask=null;});
-  s.flaskBag=[flask('f1','life','normal',1)];
+  s.flaskBag=[flask('f1','life-small','normal',1)];
   assert.equal(perform(s,'flask-equip',{id:'f1',slot:2}).ok,true);
   assert.equal(s.flaskBag.length,0);
   assert.equal(s.flasks[2].flask.id,'f1');

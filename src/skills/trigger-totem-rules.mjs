@@ -91,6 +91,9 @@ export const TRIGGER_SUPPORTS = {
 export const TOTEM_SUPPORTS = {
   'pob-support-spell-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
   'pob-support-ballista-totem': {kind:'ballista', speedFinal:-50, extraLimit:2},
+  // Crab Totem (Craiceann's Pincers): spell totem, -40% final cast
+  // speed, -50% final damage (PoB SupportCrabTotem).
+  'unique-crab-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
 };
 
 export const MULTIPLE_TOTEMS_ID = 'pob-support-multiple-totems';

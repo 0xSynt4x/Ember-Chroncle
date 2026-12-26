@@ -1,12 +1,12 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
 import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {abyssSocketCount} from './game/abyss.mjs';
 import {shopView} from './ui/shop-view.mjs';
 import {BAG_CELLS,GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
 import {sellPreview} from './items/shop.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
-import {historyView} from './ui/history-view.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
 import {dummyView} from './ui/dummy-view.mjs';
@@ -29,8 +29,6 @@ import {legendView} from './ui/legend-view.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {benchView} from './ui/bench-view.mjs';
 import {unveilOffer} from './items/unveil.mjs';
-import {catalystView} from './ui/catalyst-view.mjs';
-import {CATALYSTS,catalystOffer} from './items/catalyst.mjs';
 import {bountyOptions} from './game/bounty.mjs';
 import {hero,fire,sparks} from './combat/actors.mjs';
 import {mountScenery as paintScenery,scenery} from './game/scenery.mjs';
@@ -53,6 +51,7 @@ import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
+import {uniqueFlaskDisplayLines} from './items/unique-flasks.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
@@ -116,7 +115,7 @@ const rarityNames={normal:'普通',magic:'魔法',rare:'稀有',unique:'传奇'}
 const skillColor=skill=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[skill.icon]||'#83b8f5');
 const currencyColors={transmute:'#83b8f5',alteration:'#97bdec',augment:'#82c8dc',regal:'#d4a5dd',alchemy:'#edbb70',chaos:'#be9df1',exalt:'#f39a66',divine:'#f5dc9e',scour:'#7dd4df',annul:'#d790ac',blessed:'#e8c7ae',whetstone:'#b6c7de',armourer:'#a5bdd2',chisel:'#b8a9ec'};
 for(const c of CURRENCIES)currencyColors[c.id]??=['#83b8f5','#7dd4df','#edbb70','#a8bdf5','#b8a9ec','#ef7e87','#e8b98d','#d89fe8','#c48caa','#f5cc8e'][CURRENCY_GROUPS.indexOf(c.group)];
-const currencyIcons={transmute:'spark',alteration:'refresh',augment:'plus',regal:'crown',alchemy:'potion',chaos:'fire',exalt:'sun',divine:'sun',scour:'refresh',annul:'close',blessed:'spark',whetstone:'swords',armourer:'shield',chisel:'mountain',chance:'compass',bauble:'potion',gemcutter:'gem',regret:'refresh',horizon:'compass',harbinger:'mountain',vaal:'fire',sacred:'shield',ancient:'clock',mirror:'copy',fracture:'swords',essence:'flame',veiled:'eye',crusader:'swords',redeemer:'crown',hunter:'bow',warlord:'axe',awakener:'spark','eldritch-chaos':'spark','eldritch-exalt':'sun','eldritch-annul':'close',conflict:'swords','lesser-ember':'flame','lesser-ichor':'bleed','greater-ember':'fire','greater-ichor':'eye','grand-ember':'sun','grand-ichor':'potion','exceptional-ember':'crown','exceptional-ichor':'spark','tainted-chaos':'fire','tainted-exalt':'sun','tainted-whetstone':'swords','tainted-armourer':'shield','tainted-teardrop':'bleed','tainted-mythic':'crown',tempering:'flame',tailoring:'body',instilling:'potion',enkindling:'fire',};
+const currencyIcons={transmute:'spark',alteration:'refresh',augment:'plus',regal:'crown',alchemy:'potion',chaos:'fire',exalt:'sun',divine:'sun',scour:'refresh',annul:'close',blessed:'spark',whetstone:'swords',armourer:'shield',chisel:'mountain',chance:'compass',bauble:'potion',gemcutter:'gem',regret:'refresh',horizon:'compass',harbinger:'mountain',vaal:'fire',sacred:'shield',ancient:'clock',mirror:'copy',fracture:'swords',binding:'gem','veiled-chaos':'eye','veiled-exalt':'eye',shaper:'spark',elder:'moon',crusader:'swords',redeemer:'crown',hunter:'bow',warlord:'axe',awakener:'spark',dominance:'crown','eldritch-chaos':'spark','eldritch-exalt':'sun','eldritch-annul':'close',conflict:'swords','lesser-ember':'flame','lesser-ichor':'bleed','greater-ember':'fire','greater-ichor':'eye','grand-ember':'sun','grand-ichor':'potion','exceptional-ember':'crown','exceptional-ichor':'spark','tainted-chaos':'fire','tainted-exalt':'sun','tainted-whetstone':'swords','tainted-armourer':'shield','tainted-teardrop':'bleed','tainted-mythic':'crown','tainted-jeweller':'gem','tainted-fusing':'gem','tainted-chromatic':'gem',};
 const paths={
   bleed:'<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13ZM9 15q0 3 3 3"/>',
   potion:'<path d="M8 3h8M10 3v6l-6 8q-2 4 3 4h10q5 0 3-4l-6-8V3M7 14q3-2 6 0t4 0"/>',
@@ -555,18 +554,19 @@ function flaskTip(flask,slot){
     <strong>${esc(flask.name)}</strong>
     <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
     <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
-    ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
+    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).slice(tinctureImplicitLabels(flask).length).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
   }
   const base=flaskBase(flask.baseId);
-  const effect=base.kind==='life'?'回复生命':base.kind==='mana'?'回复魔力':base.kind==='hybrid'?'回复生命与魔力 25%':
-    Object.entries(base.stats||{}).map(([k,v])=>`${({armor:'护甲',evasionRating:'闪避值',block:'格挡',spellBlock:'法术格挡',suppression:'法术压制',physicalReduction:'物理减伤',fireResistance:'火焰抗性',coldResistance:'冰霜抗性',lightningResistance:'闪电抗性',chaosResistance:'混沌抗性',maxFireResistance:'火焰抗性上限',maxColdResistance:'冰霜抗性上限',maxLightningResistance:'闪电抗性上限',critChance:'暴击率',attackSpeed:'攻击速度',castSpeed:'施法速度',itemQuantity:'物品数量',itemRarity:'物品稀有度',damagePct:'伤害',regen:'每秒生命回复',chillAvoidance:'避免冰缓',freezeAvoidance:'避免冰冻',onslaughtActive:'猛攻'})[k]||k} ${v<1?'+'+Math.round(v*100)+'%':'+'+v}`).join(' · ');
+  const effect=base.kind==='life'?`回复 ${base.life} 生命`:base.kind==='mana'?`回复 ${base.mana} 魔力`:base.kind==='hybrid'?`回复 ${base.life} 生命与 ${base.mana} 魔力`:
+    Object.entries(base.stats||{}).map(([k,v])=>`${({armor:'护甲',evasionRating:'闪避值',block:'格挡',spellBlock:'法术格挡',suppression:'法术压制',physicalReduction:'物理减伤',fireResistance:'火焰抗性',coldResistance:'冰霜抗性',lightningResistance:'闪电抗性',chaosResistance:'混沌抗性',maxFireResistance:'火焰抗性上限',maxColdResistance:'冰霜抗性上限',maxLightningResistance:'闪电抗性上限',critChance:'暴击率',attackSpeed:'攻击速度',castSpeed:'施法速度',itemQuantity:'物品数量',itemRarity:'物品稀有度',damagePct:'伤害',regen:'每秒生命回复',chillAvoidance:'避免冰缓',freezeAvoidance:'避免冰冻',onslaughtActive:'猛攻',critChancePct:'暴击率提高',armorMorePct:'护甲总增',evasionMorePct:'闪避总增',onslaughtFlask:'猛攻',ward:'结界',stunThresholdPct:'眩晕门槛',freezeDurationTakenPct:'冻结持续时间承受'})[k]||k} ${v<1?'+'+Math.round(v*100)+'%':'+'+v}`).join(' · ');
   const charges=slot?`${Math.floor(slot.charges)} / ${flaskChargesMax(flask)}`:`上限 ${flaskChargesMax(flask)}`;
+  const divination=flask.unique==='wine-of-the-prophet'&&state.divinationBuff?.until>state.elapsed?` · 神谕：${state.divinationBuff.name} ${Math.ceil(state.divinationBuff.until-state.elapsed)} 秒`:'';
   return `<div class="flask-tip ${flask.rarity}">
     <strong>${esc(flask.name)}</strong>
     <div class="flask-tip-effect">${esc(effect)}</div>
-    <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}</div>
-    ${flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
+    <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}${divination}</div>
+    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
 }
 // 已装备药剂行：纸娃娃下面一行，每瓶只占 1×2 格——瓶身液体高度即充能，
@@ -611,7 +611,7 @@ function showFlask(id){
   const craft=FLASK_CRAFT_CURRENCIES.map(cid=>{
     const c=CURRENCIES.find(x=>x.id===cid),count=state.currency[cid]||0;
     const blocked=!count||(cid==='transmute'&&flask.rarity!=='normal')||(cid==='alteration'&&flask.rarity!=='magic')
-      ||(cid==='augment'&&(flask.rarity!=='magic'||flask.affixes.length>=2))||(cid==='scour'&&flask.rarity==='normal')
+      ||(cid==='augment'&&(flask.rarity!=='magic'||flask.affixes.length>=2))||(cid==='scour'&&(flask.rarity==='normal'||flask.rarity==='unique'))||(flask.rarity==='unique'&&cid!=='bauble')
       ||(cid==='bauble'&&flask.quality>=20);
     return `<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?'disabled':''} title="${esc(c.description)}">${esc(c.name)} <small>×${count}</small></button>`;
   }).join('');
@@ -649,7 +649,6 @@ function showBagSettings(){
 }
 
 function renderInventory(){bagPage=Math.min(bagPage,bagPageCount(state));stashPage=Math.min(stashPage,stashPageCount(state));const flasks=filteredBagFlasks();return wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length});}
-function historyPanel(branch,mode){return historyView(state,esc,branch||state.historyJewel?.branch||state.classId,mode||state.historyJewel?.mode||'ember');}
 // 点击拿起/放下与指针拖拽共用一套落点逻辑：行囊/仓库任意格位、跨页、
 // 跨容器、装备位/药剂位/商店柜台、地图仪。点击装备/药剂/地图=拿起跟随
 // 鼠标，再点放下（空格/交换/装备位/柜台），Esc 或右键取消放回；没有点击
@@ -720,6 +719,7 @@ function openItemMenu(source,e){
   let rows='';
   if(kind==='item'){
     rows=btn('open-craft','前往工坊（洗练）')
+      +(abyssSocketCount(item)?btn('abyss-inspect','深渊孔镶嵌'):'')
       +(from==='equip'?btn('unequip','卸下装备')
         :btn('equip','装备',`data-slot="${esc(bagTarget(item)||item.slot)}"`)
          +(from==='stash'?btn('stash-take','取出到行囊'):btn('stash-put','存入仓库'))
@@ -912,11 +912,8 @@ document.addEventListener('change',e=>{
     field.disabled=!['hp','mana','phase'].includes(when);
     field.max=when==='phase'?3:100;field.value=field.disabled||when==='phase'?1:40;return;
   }
-  if(!['history-branch','history-mode'].includes(e.target.id))return;
-  const id=e.target.id;$('#history-panel').outerHTML=historyPanel($('#history-branch').value,$('#history-mode').value);
-  $('#history-panel').open=true;document.getElementById(id).focus({preventScroll:true});
 });
-function renderTree(){return talentView.render()+historyPanel();}
+function renderTree(){return talentView.render();}
 function showSchools(){
   const rows=masteryClusters().filter(c=>masteryUnlocked(state,c.group)).map(c=>{
     const current=masteryEffect(state,c.group);
@@ -996,7 +993,8 @@ function currencyOperation(currency,item,isMap) {
     return {action:isMap?'map-craft':'craft',icon:'hammer',blocked,id:item?.id||''};
   }
   if(!isMap&&currency.targets.includes('gem'))return {view:'skills',icon:'book',note:'前往技能典籍选择要提升品质的技能。'};
-  if(!isMap&&currency.targets.some(t=>t==='flask'||t==='account')){
+  if(!isMap&&currency.targets.includes('flask'))return {icon:'potion',blocked:'在行囊点击一瓶药剂，在其详情中单瓶使用。'};
+  if(!isMap&&currency.targets.includes('account')){
     const blocked=state.currency[currency.id]>0?'':'尚未持有此通货';
     return {action:'currency-use',icon:'spark',blocked,id:''};
   }
@@ -1044,7 +1042,7 @@ function renderCraft(){
   bagPage=Math.min(bagPage,bagPageCount(state));
   const flasks=filteredBagFlasks();
   const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
-  const right=`<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'点击左侧纸娃娃或行囊中的装备进行铸造。稀有装备最多 3 前缀、3 后缀。'}</p></div></div>${item?equipmentAffixes(item):''}${currencyLedger()}${item?`${benchView(state,item,esc)}${unveilView(state,item,esc)}${catalystView(state,item,esc)}${corruptionView(state,item,esc)}`:''}`;
+  const right=`<div class="craft-item-picker">${icon(item?itemIcon(item):'hammer')}<div><h3 class="gold">${item?esc(item.name):'选择一件等待新生的装备'}</h3><p>${item?`${rarityNames[item.rarity]}${item.corrupted?' · 已腐化':''}${item.mirrored?' · 镜像':''} · iLv.${item.level} · 品质 ${item.quality||0}% · ${itemModSummary(item)}`:'点击左侧纸娃娃或行囊中的装备进行铸造。稀有装备最多 3 前缀、3 后缀。'}</p></div></div>${item?equipmentAffixes(item):''}${currencyLedger()}${item?`${benchView(state,item,esc)}${unveilView(state,item,esc)}${corruptionView(state,item,esc)}`:''}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){
@@ -1179,6 +1177,12 @@ function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
 function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
 function equipmentAffixes(item,trigger,advanced){return itemDetail(state,item,bagTarget(item),esc,{advanced}).html;}
+function showItemDetail(id){
+  const item=findItem(id);if(!item)return;
+  const detail=itemDetail(state,item,bagTarget(item),esc,{detail:true});
+  openModal(esc(detail.title),'',detail.html,
+    `${detail.actions}<button class="btn" data-action="close-modal">返回</button>`);
+}
 function hideEquipmentTooltip(){equipmentHints.hide();}
 let shopFilters={attr:'all',kind:'all',query:''},pendingShopSell=null,shopNotice='';
 // Non-modal dialog: the page (and the bag grid) stays reachable so
@@ -1232,7 +1236,7 @@ function requestBulkSalvage(){
   openModal('批量出售确认',`当前筛选：${filter||'全部行囊物品'}`,`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件背包物品</small></div></div><p class="gold salvage-gains">商人回收：${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>查看清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">只出售清单里的物品，新掉落不会受影响。</p>`,`<button class="btn" data-action="close-modal">再检查一下</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
 }
 function requestCraft(type,id,currency,donorId){
-  if(!['vaal','mirror','fracture','awakener','tainted-mythic'].includes(currency)){act(type,{id,currency});return;}
+  if(!['vaal','mirror','fracture','awakener','dominance','tainted-mythic'].includes(currency)){act(type,{id,currency});return;}
   const item=type==='map-craft'?state.maps.find(m=>m.id===id):findItem(id),c=CURRENCIES.find(c=>c.id===currency);if(!item)return;
   const candidates=currency==='awakener'?awakeningCandidates(state,item):[];
   const describe=i=>`${esc(i.name)} · ${esc(influenceName(i.influences[0]))} · 物等 ${i.level} · ${esc(i.id)}`;
@@ -1516,6 +1520,9 @@ document.addEventListener('click',event=>{
       if(result.ok&&view!=='explore'){view='explore';render();window.scrollTo(0,0);}
       break;
     }
+    case 'abyss-inspect':showItemDetail(id);break;
+    case 'abyss-socket':if(act('abyss-jewel',{id,index:Number(target.dataset.index),jewelId:target.dataset.jewel}).ok)showItemDetail(id);break;
+    case 'abyss-unsocket':if(act('abyss-jewel',{id,index:Number(target.dataset.index),jewelId:null}).ok)showItemDetail(id);break;
     case 'equip':act('equip',{id,slot:target.dataset.slot},{close:true});break;
     case 'unequip':act('unequip',{id},{close:true});break;
     case 'salvage':act('salvage',{id},{close:true});break;
@@ -1546,10 +1553,6 @@ document.addEventListener('click',event=>{
       closeModal();view='explore';render();window.scrollTo(0,0);break;
     }
     case 'schools':showSchools();break;
-    case 'history':{
-      const op=target.dataset.op,branch=$('#history-branch')?.value,mode=$('#history-mode')?.value;
-      if(act('history',{op,branch,mode}).ok){$('#history-panel').open=true;$('#history-panel summary').focus();}break;
-    }
     case 'school':showSchool(Number(id));break;
     case 'school-locate':closeModal();talentView.locate(id);$('#tree-viewport').scrollIntoView({block:'center'});break;
     case 'school-apply':if(act('mastery',{group:Number(id),effect:Number(target.dataset.effect)}).ok)showSchool(Number(id));break;
@@ -1574,15 +1577,6 @@ document.addEventListener('click',event=>{
       openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>25% 仅腐化，50% 用两条不同组的腐化隐式替换原有隐式。幸存装备无法再进行普通打造。</p><p>任何结果都消耗 3 枚瓦尔宝珠。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
     }
     case 'double-confirm':act('double-corrupt',{id,confirm:true},{close:true});break;
-    case 'catalyze':{
-      const item=findItem(id),{tag}=target.dataset,{reason,quality}=catalystOffer(state,item,tag);
-      if(reason){toast(reason,true);break;}
-      const old=item.catalyst;
-      openModal(`确认${CATALYSTS[tag]}催化至 ${quality}%？`,esc(item.name),`<div class="guide">${old&&old.tag!==tag?`<p class="red">将失去${CATALYSTS[old.tag]} ${old.quality}% 加成，改从 5% 开始。</p>`:''}<p>消耗凝烬精华 1 枚。不重洗词缀。装备变为非稀有时清除催化。</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="catalyze-confirm" data-id="${esc(id)}" data-tag="${tag}">确认催化</button>`);break;
-    }
-    case 'catalyze-confirm':{
-      if(act('catalyze',{id,tag:target.dataset.tag},{close:true}).ok){$('#catalyst-panel').open=true;$('#catalyst-panel summary').focus();}break;
-    }
     case 'unveil':{
       const item=findItem(id),{current,choices}=unveilOffer(state,item);
       const chosen=choices.find(a=>a.id===target.dataset.mod);if(!chosen)break;

@@ -12,14 +12,15 @@ const all=item=>[...item.prefixes,...item.suffixes];
 const veil=item=>all(item).find(a=>a.artisan==='veiled');
 
 function fixture(slot='body',level=100,seed=834651,requireAlternative=false){
-  const s=createGame('scion',seed);s.level=100;s.currency.veiled=1;
+  const s=createGame('scion',seed);s.level=100;s.currency['veiled-exalt']=1;
   for(let attempt=0;attempt<500;attempt++){
     const item=generateItem(s,level,'rare',slot);s.inventory=[item];
-    if(craftPreflight(s,item,'veiled'))continue;
-    const result=perform(s,'craft',{id:item.id,currency:'veiled'});
+    item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,2);
+    if(craftPreflight(s,item,'veiled-exalt'))continue;
+    const result=perform(s,'craft',{id:item.id,currency:'veiled-exalt'});
     assert.ok(result.ok,result.message);assert.ok(veil(item)&&!veil(item).unveiled);
-    if(!requireAlternative||unveilOffer(s,item).choices.length>1){assert.equal(s.currency.veiled,0);return {s,item};}
-    s.currency.veiled=1;
+    if(!requireAlternative||unveilOffer(s,item).choices.length>1){assert.equal(s.currency['veiled-exalt'],0);return {s,item};}
+    s.currency['veiled-exalt']=1;
   }
   assert.fail(`could not create an eligible veil on ${slot} at ${level}`);
 }
@@ -57,13 +58,13 @@ test('offers are pure, stable through reload and restricted by slot, level, side
 });
 
 test('veiled rolls require item level 60 on each equipment slot',()=>{
-  const s=createGame('scion',5732);s.level=100;s.currency.veiled=1;
+  const s=createGame('scion',5732);s.level=100;s.currency['veiled-exalt']=1;
   for(const {id} of SLOTS)for(const level of [1,28,48,59]){
     const item=generateItem(s,level,'rare',id);s.inventory=[item];
     const before=structuredClone(s);
     assert.deepEqual(pobSpecialModsForItem(item,'veiled'),[]);
-    assert.ok(craftPreflight(s,item,'veiled'));
-    assert.equal(perform(s,'craft',{id:item.id,currency:'veiled'}).ok,false);
+    assert.ok(craftPreflight(s,item,'veiled-exalt'));
+    assert.equal(perform(s,'craft',{id:item.id,currency:'veiled-exalt'}).ok,false);
     assert.deepEqual(s,before);
   }
 });
@@ -111,7 +112,7 @@ test('switching is free and applies only the selected roll',()=>{
   const result=perform(s,'unveil',payload);assert.ok(result.ok,result.message);
   assert.deepEqual(s.currency,currency);
   assert.deepEqual(s.inventory,[expected]);
-  const loaded=reload(s);assert.deepEqual(loaded.inventory,[expected]);
+  const loaded=reload(s);expected.pos=loaded.inventory[0].pos;assert.deepEqual(loaded.inventory,[expected]);
   reject(loaded,{id:item.id,mod:original});
 });
 

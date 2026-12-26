@@ -9,6 +9,8 @@ import {resolveGemLevel,gemManaCost,gemSupportManaMultiplier} from './gem-levels
 import {canSupport} from './skill-data.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 import {monsterModEffects} from '../combat/monster-mods.mjs';
+import {applyCurseToPlayer} from '../combat/unique-systems.mjs';
+import {itemSocketedLines} from './unique-socketed.mjs';
 
 // Any curse (hex or mark) active on the enemy.
 export function enemyCursed(s, e) {
@@ -80,7 +82,7 @@ export function equippedCurseGems(s, stats) {
         : supportIds.includes('pob-support-mark-on-hit') ? 'mark-on-hit'
         : baneMember && kind === 'hex' ? 'bane'
         : 'self-cast';
-      const level = resolveGemLevel(id, member.instance.level, stats, true).level;
+      const level = resolveGemLevel(id, member.instance.level + (member.levelBonus || 0), stats, true).level;
       const bane = mode === 'bane' ? {
         level: resolveGemLevel('pob-bane', baneMember.instance.level, stats, true).level,
         quality: baneMember.instance.quality + (baneMember.qualityBonus || 0),
@@ -97,7 +99,7 @@ export function equippedCurseGems(s, stats) {
       const blasphemy = blasphemyMember ? {
         id: blasphemyMember.definition.id,
         level: resolveGemLevel(blasphemyMember.definition.id,
-          blasphemyMember.instance.level, stats, true).level,
+          blasphemyMember.instance.level + (blasphemyMember.levelBonus || 0), stats, true).level,
         // Eldritch Blasphemy constantStats: enemies in the aura for
         // more than 5 seconds gain Malignant Madness.
         madnessSeconds: blasphemyMember.definition.id === 'pob-support-eldritch-blasphemy'
@@ -108,8 +110,9 @@ export function equippedCurseGems(s, stats) {
       const supportCosts = group.supports
         .filter(m => m.instance && canSupport(m.definition, member.definition))
         .map(m => ({id:m.definition.id,
-          level:resolveGemLevel(m.definition.id, m.instance.level, stats, true).level}));
+          level:resolveGemLevel(m.definition.id, m.instance.level + (m.levelBonus || 0), stats, true).level}));
       out.push({id, kind, mode, level, bane, doom, blasphemy, supportCosts,
+        equipmentSlot:group.equipmentSlot,
         quality:member.instance.quality + (member.qualityBonus || 0),
         instanceId:member.instance.id});
     }
@@ -155,12 +158,17 @@ export function applyBlasphemyReservations(s, stats) {
       if (support.id === gem.blasphemy.id) continue;
       multiplier *= gemSupportManaMultiplier(support.id, support.level);
     }
+    const socketedLines = itemSocketedLines(s.equipment?.[gem.equipmentSlot]);
     const efficiency = 1 + (stats.manaReservationEfficiency || 0)
-      + (stats.curseAuraReservationEfficiency || 0);
-    const cost = Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
-    // Blood Magic reserves life instead of mana.
-    if (stats.bloodMagic) {
-      const lifeShare = pct / 100 * multiplier / (1 + (stats.lifeReservationEfficiency || 0));
+      + (stats.curseAuraReservationEfficiency || 0)
+      + (socketedLines?.reservationEfficiency || 0)
+      + (socketedLines?.curseReservationEfficiency || 0);
+    const noReservation = (stats.noReservationSkillIds || []).includes(gem.id);
+    const cost = noReservation ? 0
+      : Math.ceil(stats.maxMana * pct / 100 * multiplier / efficiency - 1e-9);
+    // Blood Magic / Waxen Incense: curse auras reserve life.
+    if (stats.bloodMagic || stats.curseAuraLifeReserve) {
+      const lifeShare = noReservation ? 0 : pct / 100 * multiplier / (1 + (stats.lifeReservationEfficiency || 0));
       if (stats.chaosInoculation || (stats.lifeReservedPct || 0) + lifeShare > .900001) continue;
       stats.lifeReservedPct = (stats.lifeReservedPct || 0) + lifeShare;
     } else {
@@ -175,6 +183,9 @@ export function applyBlasphemyReservations(s, stats) {
 }
 
 export function curseLimits(stats) {
+  // Anathema: curse limit equals maximum Power Charges.
+  if (stats?.curseLimitSet !== undefined)
+    return {hex: Math.max(0, stats.curseLimitSet), mark: 1};
   return {hex: Math.max(0, 1 + Math.floor(stats?.additionalCurse || 0)), mark: 1};
 }
 
@@ -280,6 +291,8 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     const existing = e.curseGems[gem.id];
     const active = existing && existing.until > s.elapsed;
     if (active && existing.level === gem.level && gem.mode !== 'bane') continue;
+    if (gem.mode === 'self-cast' && stats.cannotCastSocketedHex
+      && gem.equipmentSlot === 'gloves') continue;
     if (gem.mode === 'self-cast') {
       // Original cost: base mana cost times linked support multipliers,
       // then the same reduction/efficiency/flat modifiers as the main
@@ -299,11 +312,23 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
     s.recent.curseEnemy = s.elapsed;
+    // Rotblood Promise: curse auras also affect you. Shackles of the
+    // Wretched: socketed hexes are reflected back to you.
+    if (gem.kind === 'hex' && ((gem.mode === 'blasphemy' && stats.curseAuraAffectsYou)
+      || stats.hexReflectedToYou))
+      applyCurseToPlayer(s, stats, gem.id, Math.min(duration, 8));
+    if (gem.kind === 'hex' && stats.decayOnCurse) {
+      e.ailments ??= [];
+      e.ailments.push({kind: 'decay', rate: 700, remaining: 8,
+        damageType: 'chaos', repeatPolicy: 'stacking'});
+    }
   }
   // Drop curses whose gem was unsocketed, that expired, or exceed the
   // limit; Impending Doom explodes when its hex ends.
   for (const id of Object.keys(e.curseGems)) {
     const entry = e.curseGems[id];
+    // Item-applied curses (curse on hit/block, B8) persist to expiry.
+    if (entry.itemCurse && entry.until > s.elapsed) continue;
     if (selected.has(id) && entry.until > s.elapsed) continue;
     if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
     delete e.curseGems[id];

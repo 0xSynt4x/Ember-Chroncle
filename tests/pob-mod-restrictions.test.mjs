@@ -14,7 +14,7 @@ const sceptre={baseId:'pob/mace/Iron Sceptre',level:100};
 
 function game(seed=923481){
   const s=createGame('scion',seed);
-  s.level=100;s.currency.chaos=10000;s.currency.blessed=10;
+  s.level=100;s.currency.chaos=10000;s.currency.blessed=10;s.currency.divine=10;s.currency.exalt=10;
   return s;
 }
 
@@ -95,10 +95,10 @@ test('bench restrictions survive chaos rerolls and filter regenerated affixes',(
   }
 });
 
-test('chaos and essence rerolls retain bench restrictions and filter every regenerated affix',()=>{
-  for(const [currency,seed] of [['chaos',923483],['essence',923484]]){
+test('chaos and veiled chaos rerolls retain bench restrictions and filter every regenerated affix',()=>{
+  for(const [currency,seed] of [['chaos',923483],['veiled-chaos',923484]]){
     const {s,item}=rareWithRestriction('noAttack',seed);
-    s.currency.essence=10;
+    s.currency['veiled-chaos']=10;
     const result=perform(s,'craft',{id:item.id,currency});
     assert.equal(result.ok,true,`${currency}: ${result.message}`);
     assert.ok([...item.prefixes,...item.suffixes].some(isPobRestrictionAffix),currency);

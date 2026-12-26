@@ -8,6 +8,7 @@ import {gemRequirementReason} from '../skills/gem-levels.mjs';
 import {resolvedEquipmentStats} from './equipment-requirements.mjs';
 import {createSocketLayout, socketGroups, validateSocketLayout, resizeSocketLayout} from './socket-layout.mjs';
 import {gemDefinition} from '../skills/gem-instances.mjs';
+import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_DEFINITION} from '../skills/unique-socketed.mjs';
 
 export const SOCKET_CAP = {};
 for (const {slot, socketLimit} of ITEM_BASES) {
@@ -71,11 +72,14 @@ export function socketInfo(s,stats){
   const builtin=source&&mainOK&&mainActive&&!active.includes(source)&&s.level>=gems.get(source).unlockLevel&&canSupport(gems.get(source),selectedSkill)&&!supportsConflict([...active,source])?source:null;
   // A support granted by an affix needs the main socket only. Keep the
   // rejected grants so the socket panel can explain why they are inactive.
-  const grants=itemSupportGems(item);
+  const grants=[...itemSupportGems(item),
+    ...(itemSocketedLines(item)?.supports ?? []).map(entry=>({
+      id:entry.id,level:entry.level,source:entry.source,scope:entry.scope}))];
   for(const grant of grants){
     if(!colors.length)grant.reason='尚未开孔';
     else if(!mainActive)grant.reason='主技能暂停：'+mainReason;
-    else if(!canSupport(gems.get(grant.id),skill))grant.reason='不支持当前主技能';
+    else if(!socketedSupportApplies(grant.scope,selectedSkill))grant.reason='不支持当前主技能';
+    else if(!canSupport(gems.get(grant.id) ?? CRAB_TOTEM_DEFINITION,selectedSkill))grant.reason='不支持当前主技能';
   }
   return {colors,links,linkedIndexes:[...linkedIndexes],activeSocketIndexes,mainOK,mainActive,mainReason,active,inactive,inactiveReasons,source,builtin,matched,grants};
 }
@@ -126,7 +130,14 @@ export function socketAction(s,id){
   const groups=socketGroups(candidate);
   const mainGroup=groups.find(group=>group.indexes.includes(0));
   const nextGroup=mainGroup&&groups.find(group=>group.indexes[0]===mainGroup.indexes.at(-1)+1);
-  if(/^paint[0-5]$/.test(id)&&socketRules(item).white)return fail('该传奇的插槽固定为白色。');
+  // Fixed-colour, white and locked unique sockets cannot be modified at
+  // all (Tabula Rasa / Oni-Goroshi / Profane Proxy colours, Skin of the
+  // Loyal "Sockets cannot be modified"); no-socket uniques already fail
+  // the cap check above. Fixed-count sockets (Essence Worm etc.) may
+  // still be painted, as in the original.
+  const rule=socketRules(item);
+  if(rule.locked)return fail('该传奇的插槽无法修改。');
+  if(rule.colors||rule.white)return fail('该传奇的插槽颜色固定，无法修改。');
   let cost;
   if(id==='add'&&colors.length<cap)cost='jeweller';
   else if(id==='link'&&nextGroup)cost='fusing';
@@ -158,5 +169,8 @@ export function validateSockets(item){
   const fields=Object.keys(v).sort();
   if(fields.length!==3||fields[0]!=='colors'||fields[1]!=='gemIds'||fields[2]!=='linkGroups')throw Error('插槽或连接无效。');
   validateSocketLayout(v,socketLimit(item));
-  if(v.colors.length<1||socketRules(item).white&&v.colors.some(color=>color!=='白'))throw Error('插槽或连接无效。');
+  const rule=socketRules(item);
+  if(v.colors.length<1||rule.white&&v.colors.some(color=>color!=='白'))throw Error('插槽或连接无效。');
+  if(rule.colors&&(v.colors.length!==rule.colors.length||v.colors.some((color,i)=>color!==rule.colors[i])))throw Error('插槽或连接无效。');
+  if(rule.locked&&!(v.linkGroups.length===1&&v.linkGroups[0].length===v.colors.length))throw Error('插槽或连接无效。');
 }

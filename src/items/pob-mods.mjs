@@ -948,7 +948,7 @@ export function pobModStats(affix) {
 export function pobModText(affix) {
   const def = pobMod(affix.id);
   if (!def) return '';
-  // Catalysts convert ratios back to percentages before formatting.
+  // Values are stored in display units; round float noise before formatting.
   const value = index => Math.round(affix.values[index] * 1e6) / 1e6;
   return def.effects.map(({stats,offset,scope,label,scale,pair,text,sign = 1,constant}) => {
     if (constant !== undefined) return label;

@@ -29,6 +29,9 @@ function mainRuntime(s) {
 
 function character(id, nodes = [], classId = 'duelist') {
   const s = createGame(classId, 46);
+  // Isolate warcry mana accounting from the starter mana flask's
+  // flat slot recovery (covered by flask-recovery-regression).
+  for (const slot of s.flasks) if (slot.flask?.baseId.startsWith('mana-')) slot.mode = 'off';
   assert.equal(s.warcries.id, 'off');
   assert.equal(perform(s, 'warcry', {id}).ok, false);
   s.level = 70;
@@ -228,6 +231,7 @@ test('换装自动降档保持挂机施放，存取档与在线离线共用当�
 
 test('正常分配与撤回力量天赋自动调整战吼等级，配置和已付施放进度保留', () => {
   const s = createGame('duelist', 72);
+  for (const slot of s.flasks) if (slot.flask?.baseId.startsWith('mana-')) slot.mode = 'off';
   s.level = 70;
   action(s, 'skill', {skillId:'heavy'});
   action(s, 'allocate-path', {nodeId:'pob-5456'});

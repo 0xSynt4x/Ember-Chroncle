@@ -82,11 +82,14 @@ export function warcryInfo(s, r, id = s.warcries.id) {
     gem, ...level, socketed, quality, qualityCooldownRecovery, requirements, requirementReason, next,
     cost:Math.max(1, Math.round(row.cost * (1 - discount) / (1 + (r.manaCostEfficiency ?? 0)))),
     castTime:gem.castTime / ((1 + row.speed + (r.warcrySpeed ?? 0)) * (1 + (r.actionSpeedPct ?? 0))),
-    cooldown:row.cooldown / (1 + (r.globalCooldownRecovery ?? 0) + (r.warcryCooldownRecovery ?? 0) + qualityCooldownRecovery),
+    cooldown:r.warcryIgnoreCooldown ? 0
+      : r.warcryCooldownSet !== undefined ? r.warcryCooldownSet
+      : row.cooldown / (1 + (r.globalCooldownRecovery ?? 0) + (r.warcryCooldownRecovery ?? 0) + qualityCooldownRecovery),
     duration:row.duration * (1 + (r.warcryDuration ?? 0)) * (r.callToArms ? 2 : 1),
     exerts:gem.exerts ? gem.exerts + (r.extraExerts ?? 0) : 0,
     // The active target contributes power according to its PoB rarity.
-    power:Math.floor(enemyWarcryPower(s.enemy) * (1 + (r.warcryPower ?? 0))),
+    power:r.warcryInfinitePower ? 30
+      : Math.floor(enemyWarcryPower(s.enemy) * (1 + (r.warcryPower ?? 0))),
   };
 }
 
@@ -184,6 +187,9 @@ export function tickWarcries(s, r, dt, busy = false, rng = Math.random) {
     const pool = paymentPool(s, {...r,manaCost:info.cost}, false);
     if (!pool) return {busy:false, changed};
     paySkillCost(s, {...r, manaCost:info.cost}, pool);
+    // Howlcrack: warcries cost additional life.
+    if (r.warcryLifeCostPct)
+      s.playerHp = Math.max(1, s.playerHp - r.fullLife * r.warcryLifeCostPct);
     w.castRemaining = info.castTime;
   }
   // Carry fractional seconds across cast and cooldown boundaries on the 250 ms clock.

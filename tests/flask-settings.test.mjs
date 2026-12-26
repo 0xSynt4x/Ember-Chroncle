@@ -8,22 +8,22 @@ const flask=(id,baseId)=>({id,baseId,name:baseId,level:1,rarity:'normal',quality
 const slot=(baseId,mode,threshold=40,charges=30)=>({flask:flask('f',baseId),charges,activeUntil:0,mode,threshold});
 
 test('喝药逻辑判定：生命/魔力阈值、充能满、效果结束、关闭',()=>{
-  assert.equal(flaskShouldDrink(slot('life','life',50),{hpPct:.49,manaPct:1,active:false}),true);
-  assert.equal(flaskShouldDrink(slot('life','life',50),{hpPct:.5,manaPct:1,active:false}),false);
-  assert.equal(flaskShouldDrink(slot('mana','mana',30),{hpPct:1,manaPct:.2,active:false}),true);
+  assert.equal(flaskShouldDrink(slot('life-small','life',50),{hpPct:.49,manaPct:1,active:false}),true);
+  assert.equal(flaskShouldDrink(slot('life-small','life',50),{hpPct:.5,manaPct:1,active:false}),false);
+  assert.equal(flaskShouldDrink(slot('mana-small','mana',30),{hpPct:1,manaPct:.2,active:false}),true);
   assert.equal(flaskShouldDrink(slot('granite','full',40,59),{hpPct:1,manaPct:1,active:false}),false);
   assert.equal(flaskShouldDrink(slot('granite','full',40,60),{hpPct:1,manaPct:1,active:false}),true);
   assert.equal(flaskShouldDrink(slot('granite','end',40,30),{hpPct:1,manaPct:1,active:false}),true);
   assert.equal(flaskShouldDrink(slot('granite','end',40,30),{hpPct:1,manaPct:1,active:true}),false);
-  assert.equal(flaskShouldDrink(slot('life','off',95),{hpPct:.01,manaPct:0,active:false}),false);
-  assert.equal(flaskShouldDrink(slot('life','life',95,5),{hpPct:.01,manaPct:1,active:false}),false,'充能不够不喝');
+  assert.equal(flaskShouldDrink(slot('life-small','off',95),{hpPct:.01,manaPct:0,active:false}),false);
+  assert.equal(flaskShouldDrink(slot('life-small','life',95,5),{hpPct:.01,manaPct:1,active:false}),false,'充能不够不喝');
 });
 
 test('装配按种类给默认逻辑，flask-config 每瓶独立改模式与阈值',()=>{
   const s=createGame('ranger',21);
   assert.equal(s.flasks[0].mode,'life');assert.equal(s.flasks[1].mode,'mana');
   s.flasks.forEach(x=>{x.flask=null;});
-  s.flaskBag=[flask('g','granite'),flask('l','life')];
+  s.flaskBag=[flask('g','granite'),flask('l','life-small')];
   perform(s,'flask-equip',{id:'g',slot:0});perform(s,'flask-equip',{id:'l',slot:1});
   assert.equal(s.flasks[0].mode,'full');assert.equal(s.flasks[1].mode,'life');
   assert.equal(perform(s,'flask-config',{slot:1,mode:'mana',threshold:65}).ok,true);
@@ -32,7 +32,7 @@ test('装配按种类给默认逻辑，flask-config 每瓶独立改模式与阈�
   perform(s,'flask-config',{slot:1,threshold:200});
   assert.equal(s.flasks[1].threshold,95,'阈值钳制');
   assert.equal(perform(s,'flask-config',{slot:1,mode:'bogus'}).ok,false);
-  assert.deepEqual(defaultFlaskConfig(flask('h','hybrid')),{mode:'life',threshold:40});
+  assert.deepEqual(defaultFlaskConfig(flask('h','hybrid-small')),{mode:'life',threshold:40});
 });
 
 test('实战：生命瓶按阈值喝并回血，魔力瓶按阈值喝并回蓝，关闭不喝',()=>{

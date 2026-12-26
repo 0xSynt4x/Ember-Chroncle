@@ -18,6 +18,6 @@ export function unveilView(s, item, esc) {
     <summary>隐匿揭露 · ${esc(heading)}</summary>
     ${ready ? `<p>这条隐匿词缀只能揭露一次。所有候选均为同侧、同阶，确认后不能重选。</p>
       <div class="bench-actions" role="group" aria-label="选择揭露词缀">${buttons}</div>`
-      : `<p>${esc(reason || '先用隐匿石获得隐匿词缀，再来揭露。')}</p>`}
+      : `<p>${esc(reason || '先用隐匿混沌石或隐匿崇高石获得隐匿词缀，再来揭露。')}</p>`}
   </details>`;
 }

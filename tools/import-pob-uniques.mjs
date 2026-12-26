@@ -4,6 +4,8 @@ import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_SOURCE} from '../src/data/item-base-data.mjs';
 import {gemLevelStat, gemLevelLabel} from '../src/skills/gem-levels.mjs';
+// ≤3.1 年代解锁名单与运行时共用同一份真相源，勿在此另抄。
+import {isPreElderUnlockedUnique} from '../src/data/unique-era-data.mjs';
 
 const source = 'PathOfBuilding-dev/src/Data/Uniques';
 const files = 'axe mace sword bow wand staff dagger claw shield quiver helmet body gloves boots belt amulet ring'.split(' ');
@@ -944,6 +946,7 @@ function parseUnique(record, file) {
     info.baseOverrides = {energyShield:0};
     info.attributeRequirementOverrides = {intelligence:0};
   }
+  // 无基底的行进 unsupported 名单、本就不入掉落池，restricted 保持 true。
   if (!base) return {...info, restricted:true, reason:'游戏未收录此基底', lines:mods.map(({text,implicit}) => ({text,implicit}))};
   const lines = mods.map(row => parseLine(row.text, row.implicit, base));
   importSocketRules(info, lines);
@@ -965,7 +968,9 @@ function parseUnique(record, file) {
   if (value('Crafted')) restrictions.push('特殊工艺');
   if (!lines.some(line => line.mapped)) restrictions.push('暂无已生效属性');
   return {...info, baseId:base.id, slot:base.slot, weaponType:base.weaponType,
-    dropLevel:Math.max(base.dropLevel, level), restricted:restrictions.length > 0, restrictions, lines};
+    // 年代解锁名单内（≤3.1）restricted 置 false 进常规池；restrictions 保留作来源说明。
+    dropLevel:Math.max(base.dropLevel, level),
+    restricted:restrictions.length > 0 && !isPreElderUnlockedUnique(id), restrictions, lines};
 }
 
 const results = await Promise.allSettled(files.map(file => readFile(new URL(`../${source}/${file}.lua`, import.meta.url), 'utf8')));

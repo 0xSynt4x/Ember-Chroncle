@@ -33,7 +33,9 @@ export function equipmentRequirements(s, item, stats) {
   const definition = pobUniqueDefinition(item);
   let level = definition?.level ?? base.requirements.level;
   const unique = pobUniqueStats(item, s);
-  let reduction = unique.local.requirementsReduction || 0;
+  // Text-mapped unique lines land in global; mapped local lines in local.
+  let reduction = (unique.local.requirementsReduction || 0) +
+    (unique.global.requirementsReduction || 0);
   // PoB Classes/Item.lua computes the level floor from the highest rolled modifier.
   for (const affix of [...item.prefixes, ...item.suffixes]) {
     const mod = pobMod(affix.id);
@@ -41,10 +43,24 @@ export function equipmentRequirements(s, item, stats) {
     reduction += pobModStats(affix).local.requirementsReduction || 0;
   }
   const multiplier = Math.max(0, 1 + (stats.globalAttributeRequirementsPct || 0));
-  const reduced = value => unique.local.ignoreAttributeRequirements ? 0 :
+  const ignore = unique.local.ignoreAttributeRequirements ||
+    unique.global.ignoreAttributeRequirements;
+  const reduced = value => ignore ? 0 :
     Math.floor(Math.max(0, Math.floor(value * (1 - reduction) + 1e-9)) * multiplier);
   const overrides = definition?.attributeRequirementOverrides ?? {};
-  const required = {level, strength:reduced(overrides.strength ?? str), dexterity:reduced(overrides.dexterity ?? dex), intelligence:reduced(overrides.intelligence ?? int)};
+  // "+N <Attribute> Requirement" adds to the base, then
+  // "X% increased <Attribute> Requirement" scales the sum (Mjölner,
+  // The Supreme Truth, Queen's Decree, Agnerod staves).
+  const withUnique = (base, attribute) => {
+    const flat = unique.global[`requirement${attribute}Flat`] || 0;
+    const pct = (unique.global[`requirement${attribute}Pct`] || 0) +
+      (unique.global.requirementAttributePct || 0);
+    return (base + flat) * (1 + pct);
+  };
+  const required = {level,
+    strength:reduced(overrides.strength ?? withUnique(str, 'Strength')),
+    dexterity:reduced(overrides.dexterity ?? withUnique(dex, 'Dexterity')),
+    intelligence:reduced(overrides.intelligence ?? withUnique(int, 'Intelligence'))};
   const available = {level:s.level, strength:stats.strength, dexterity:stats.dexterity, intelligence:stats.intelligence};
   const missing = {};
   const gaps = [];
@@ -59,38 +75,93 @@ export function equipmentRequirements(s, item, stats) {
 // Activate items from a no-equipment baseline. An item must meet its
 // requirements before its own modifiers can contribute, so self-supporting
 // items and circular attribute dependencies cannot activate themselves.
+// B13a equipment restrictions: the holder stays active and the piece
+// it forbids never activates (Bringer of Rain vs chest armour, Thief's
+// Torment vs the other ring, both-hand-slot weapons vs the offhand,
+// Midnight Bargain vs Chaos Inoculation). Returns slot -> {holder,
+// reason}; holder is null when the restriction is against the build
+// itself (Chaos Inoculation talent).
+export function equipmentRestrictionConflicts(s, baselineStats) {
+  const conflicts = new Map();
+  const flags = item => item ? pobUniqueStats(item, s).global : {};
+  for (const [slot, item] of Object.entries(s.equipment)) {
+    if (!item) continue;
+    const global = flags(item);
+    if (global.cannotUseChestArmour && s.equipment.body)
+      conflicts.set('body', {holder: slot,
+        reason: '已装备的传奇不允许使用胸甲，胸甲未启用。'});
+    if (global.cannotUseOtherRings) {
+      const other = slot === 'ring1' ? 'ring2' : 'ring1';
+      if (s.equipment[other]) conflicts.set(other, {holder: slot,
+        reason: '已装备的传奇不允许使用其他戒指，该戒指未启用。'});
+    }
+    if (global.usesBothHandSlots) {
+      if (slot === 'weapon' && s.equipment.offhand)
+        conflicts.set('offhand', {holder: slot,
+          reason: '主手武器占用双手，副手未启用。'});
+      if (slot === 'offhand')
+        conflicts.set('offhand', {holder: slot,
+          reason: '占用双手的武器只能放在主手，副手未启用。'});
+    }
+    if (global.cannotUseWithChaosInoculation &&
+        baselineStats?.chaosInoculation)
+      conflicts.set(slot, {holder: null,
+        reason: '该传奇不能与空壳（Chaos Inoculation）并用，未启用。'});
+  }
+  return conflicts;
+}
+
 export function resolveEquipment(s, calculateStats) {
   const equipment = Object.fromEntries(Object.keys(s.equipment).map(slot => [slot, null]));
   const state = {...s, equipment};
   Object.defineProperty(state, 'equipmentResolved', {value:true});
   let stats = calculateStats(state);
   const candidates = Object.entries(s.equipment).filter(([, item]) => item);
-  let activated;
-  do {
-    activated = false;
-    for (const [slot, item] of candidates) {
-      if (equipment[slot] || !equipmentRequirements(state, item, stats).ok) continue;
+  const conflicts = equipmentRestrictionConflicts(s, stats);
+  const blocked = slot => {
+    const conflict = conflicts.get(slot);
+    // A restricted piece is only blocked while its holder can itself
+    // activate; if the holder never activates, the piece may.
+    return conflict && (conflict.holder === null ||
+      equipment[conflict.holder] || !attempted.has(conflict.holder));
+  };
+  const attempted = new Set();
+  const attempt = () => {
+    let activated;
+    do {
+      activated = false;
+      for (const [slot, item] of candidates) {
+        if (equipment[slot] || blocked(slot) ||
+            !equipmentRequirements(state, item, stats).ok) continue;
 
-      const trialEquipment = {...equipment, [slot]:item};
-      const trialState = {...state, equipment:trialEquipment};
-      Object.defineProperty(trialState, 'equipmentResolved', {value:true});
-      const trialStats = calculateStats(trialState);
-      const allMeetRequirements = Object.entries(trialEquipment).every(([, worn]) =>
-        !worn || equipmentRequirements(trialState, worn, trialStats).ok);
-      if (!allMeetRequirements) continue;
+        const trialEquipment = {...equipment, [slot]:item};
+        const trialState = {...state, equipment:trialEquipment};
+        Object.defineProperty(trialState, 'equipmentResolved', {value:true});
+        const trialStats = calculateStats(trialState);
+        const allMeetRequirements = Object.entries(trialEquipment).every(([, worn]) =>
+          !worn || equipmentRequirements(trialState, worn, trialStats).ok);
+        if (!allMeetRequirements) continue;
 
-      equipment[slot] = item;
-      stats = trialStats;
-      activated = true;
-    }
-  } while (activated);
+        equipment[slot] = item;
+        stats = trialStats;
+        activated = true;
+      }
+    } while (activated);
+  };
+  attempt();
+  // Holders that never activated release their restricted pieces.
+  for (const [slot] of candidates) attempted.add(slot);
+  attempt();
 
   stats = calculateStats(state);
   const inactiveEquipment = {};
   for (const [slot, item] of Object.entries(s.equipment)) {
     if (!item || equipment[slot]) continue;
     const {required, available, message} = equipmentRequirements(state, item, stats);
-    inactiveEquipment[slot] = {itemId:item.id, reason:message, required, available};
+    const conflict = conflicts.get(slot);
+    const reason = conflict && (conflict.holder === null ||
+      equipment[conflict.holder]) ? conflict.reason : message;
+    inactiveEquipment[slot] = {itemId:item.id, reason, required, available};
   }
   return Object.keys(inactiveEquipment).length ? calculateStats(state, inactiveEquipment) : stats;
 }

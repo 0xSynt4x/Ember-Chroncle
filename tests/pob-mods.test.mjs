@@ -6,7 +6,6 @@ import {advanceGame, createGame, deserializeGame, generateItem, getStats, perfor
 import {enemyDefense, incoming} from '../src/combat/defense.mjs';
 import {fillCharges} from '../src/combat/charges.mjs';
 import {drinkManaFlask, tickManaFlask} from '../src/combat/mana-flask.mjs';
-import {catalyzed} from '../src/items/catalyst.mjs';
 import {takeHit} from '../src/combat/survival.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -256,10 +255,9 @@ test('普通属性词缀的生成阶级与PoB源行等级一致', () => {
     [...expected].sort(([a],[b]) => a.localeCompare(b)));
 });
 
-test('催化增幅后的百分数显示消除二进制浮点尾数，原始词缀仍按源表取整', () => {
+test('百分数显示消除二进制浮点尾数，原始词缀仍按源表取整', () => {
   const mod = makePobMod(item('Iron Ring'),'FireDamagePercent2',low);
-  const boosted = catalyzed({tag:'attack',quality:10},mod.stat,mod.value);
-  assert.equal(pobModText({...mod,values:[boosted * 100]}),'火焰伤害 +14.3%');
+  assert.equal(pobModText({...mod,values:[14.3]}),'火焰伤害 +14.3%');
   assert.equal(pobModText(mod),'火焰伤害 +13%');
 });
 

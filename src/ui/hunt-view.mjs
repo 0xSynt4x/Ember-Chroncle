@@ -2,7 +2,7 @@ import {SLOTS,ZONES} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {bountyOptions} from '../game/bounty.mjs';
 import {HUNTS} from '../game/hunts.mjs';
-import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition,uniqueInDropPool,uniqueExclusionReason,uniqueLineAnnotation} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 
 const option=(id,label,pick)=>`<option value="${id}"${id===pick?' selected':''}>${label}</option>`;
@@ -13,17 +13,24 @@ const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').r
 export function legendDetails(def) {
   const base = baseDefinition(def);
   const ward = base.properties.ward;
-  const rows = def.lines.map(line => {
+  const rows = def.lines.map((line, index) => {
     const tag = line.implicit ? '隐式' : '显式';
-    const label = line.mapped ? `${line.local ? '本地·' : ''}${line.label}` : '未生效';
-    return `<span class="${line.mapped ? '' : 'muted'}">${tag} · ${label}　${escapeText(line.text)}</span>`;
+    // 标注注册表驱动：生效不标、纯外观 flavour 原文展示、工艺系统未开放/
+    // 不做系统/未实现如实标。
+    const {code, note} = uniqueLineAnnotation(def, index);
+    const label = line.mapped
+      ? `${line.local ? '本地·' : ''}${line.label}${note ? `（${note}）` : ''}`
+      : note ?? (code === 'f' ? '原文' : '生效');
+    return `<span class="${note ? 'muted' : ''}">${tag} · ${label}　${escapeText(line.text)}</span>`;
   }).join('');
   const rules = def.restrictions.map(rule => rule.replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1')).join(' · ');
   return `<div class="legend-rule" style="overflow-wrap:anywhere">
     <b>${escapeText(def.english)} · ${escapeText(base.name)}（${escapeText(def.baseName)}）</b>
     <span>需求等级 ${def.level} · 掉落物等 ${def.dropLevel}${def.league ? ` · ${escapeText(def.league)}` : ''}</span>
     ${ward ? `<span>基底结界 ${ward.min}–${ward.max}</span>` : ''}
-    ${rules ? `<span class="gold">限定 · ${escapeText(rules)}</span>` : ''}
+    ${uniqueInDropPool(def)
+      ? (rules ? `<span class="gold">来源 · ${escapeText(rules)}</span>` : '')
+      : `<span class="gold">${uniqueExclusionReason(def)}${rules ? ` · ${escapeText(rules)}` : ''}</span>`}
     ${def.sockets ? `<span>原作插槽 ${escapeText(def.sockets)}</span>` : ''}${rows}
   </div>`;
 }
@@ -92,9 +99,9 @@ export function huntView(s){
     </section>`;
   }).join('');
   return `<details id="hunt-book" class="affix-guide" style="overflow-wrap:anywhere">
-    <summary style="padding-block:12px">专属传奇追猎 · ${target?`已选 ${target.boss}`:`${HUNTS.length} 款独占传奇`}</summary>
+    <summary style="padding-block:12px">传奇追猎 · ${target?`已选 ${target.boss}`:`${HUNTS.length} 款追猎传奇`}</summary>
     <div class="legend-book">
-      <p>选定目标后前往对应普通区域，暂停自动推进，不会自动开战。再次点选可取消。</p>
+      <p>选定目标后前往对应普通区域，暂停自动推进，不会自动开战。再次点选可取消。追猎传奇也进常规掉落池，追猎只是定向获取的另一条路。</p>
       <p>从下一轮起，每轮第 10 个敌人换成专属首领（生命 +50%，伤害 +15%）。每次击败必得 1 枚专属印记，另有独立 2% 概率掉落对应传奇。</p>
       <p class="gold">40 枚专属印记可兑换同款，无需远古石。行囊满时，掉落的传奇改为 40 枚专属印记。</p>
       ${busy?`<p class="red">请先结束${busy}再前往追猎。</p>`:''}${rows}

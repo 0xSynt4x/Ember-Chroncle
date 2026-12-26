@@ -108,6 +108,7 @@ export function advanceLeech(state,{
   dt=.25,hp=0,maxHp=0,mana=0,maxMana=0,energyShield=0,maxEnergyShield=0,
   lifeCap=Infinity,manaCap=Infinity,energyShieldCap=Infinity,
   lifeRecoveryMod=1,manaRecoveryMod=1,energyShieldRecoveryMod=1,
+  overleechLife=false,overleechEnergyShield=false,
 }={}){
   const next=validateLeechState(state);
   finiteNonNegative(dt,'dt');
@@ -116,8 +117,8 @@ export function advanceLeech(state,{
   finiteNonNegative(energyShieldRecoveryMod,'energyShieldRecoveryMod');
   for(const [n,v] of Object.entries({hp,maxHp,mana,maxMana,energyShield,maxEnergyShield}))finiteNonNegative(v,n);
   for(const [n,v] of Object.entries({lifeCap,manaCap,energyShieldCap}))if(v!==Infinity)finiteNonNegative(v,n);
-  const heal=(resource,current,max,cap)=>{
-    if(current>=max){next[resource]=[];return 0;}
+  const heal=(resource,current,max,cap,overleech=false)=>{
+    if(current>=max&&!overleech){next[resource]=[];return 0;}
     let potential=0;const active=[];
     for(const instance of next[resource]){
       const elapsed=Math.min(dt,instance.time),recovered=Math.min(instance.remaining,instance.rate*elapsed);
@@ -127,11 +128,11 @@ export function advanceLeech(state,{
     next[resource]=active;
     return Math.min(potential,cap===Infinity?potential:cap*dt);
   };
-  const hpGain=heal('life',hp,maxHp,lifeCap)*lifeRecoveryMod,manaGain=heal('mana',mana,maxMana,manaCap)*manaRecoveryMod;
-  const energyShieldGain=energyShield<maxEnergyShield?recoverEnergyShield(next,dt,energyShieldCap)*energyShieldRecoveryMod:0;
-  if(hp+hpGain>=maxHp)next.life=[];
+  const hpGain=heal('life',hp,maxHp,lifeCap,overleechLife)*lifeRecoveryMod,manaGain=heal('mana',mana,maxMana,manaCap)*manaRecoveryMod;
+  const energyShieldGain=(energyShield<maxEnergyShield||overleechEnergyShield)?recoverEnergyShield(next,dt,energyShieldCap)*energyShieldRecoveryMod:0;
+  if(hp+hpGain>=maxHp&&!overleechLife)next.life=[];
   if(mana+manaGain>=maxMana)next.mana=[];
-  if(energyShield+energyShieldGain>=maxEnergyShield)next.energyShield=[];
+  if(energyShield+energyShieldGain>=maxEnergyShield&&!overleechEnergyShield)next.energyShield=[];
   return {
     state:next,
     hp:Math.min(maxHp,hp+hpGain),

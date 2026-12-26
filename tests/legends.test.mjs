@@ -4,7 +4,7 @@ import {createGame, generateItem, perform, getStats, serializeGame, deserializeG
 import {SLOTS} from '../src/core/data.mjs';
 import {legendFor, legendChoices, legendOffer, claimLegend} from '../src/items/legends.mjs';
 import {legendView} from '../src/ui/legend-view.mjs';
-import {POB_UNIQUES} from '../src/items/pob-uniques.mjs';
+import {POB_UNIQUES, uniqueInDropPool} from '../src/items/pob-uniques.mjs';
 import {bountyOptions} from '../src/game/bounty.mjs';
 
 function fixture(classId = 'witch', count = 1) {
@@ -81,7 +81,8 @@ test('定向兑换扣除共享王座印记和远古石，推进随机流，不�
 test('限定来源、职业、部位、等级、货币及生成身份校验失败均不扣费', () => {
   const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
   const request = {slot:'weapon', uniqueId:wand.id};
-  const forbidden = POB_UNIQUES.find(def => def.weaponType === 'wand' && def.restricted);
+  // 传奇全部接入后池外无件，forbidden 用不存在的传奇编号。
+  const forbidden = {id:'pob/unique/wand/NoSuchUnique'};
   const axe = legendChoices('weapon', 80, 'axe')[0];
   for (const patch of [
     {slot:'unknown'}, {slot:'__proto__'}, {uniqueId:0}, {uniqueId:'0'}, {uniqueId:forbidden.id},
@@ -108,15 +109,17 @@ test('限定来源、职业、部位、等级、货币及生成身份校验失�
   assert.equal(s.currency.ancient, 1);
 });
 
-test('图鉴以字符串 ID 选中，分类列出限定来源、英文名、原文范围和未生效词条', () => {
+test('图鉴以字符串 ID 选中，分类列出来源、英文名、原文范围和词条标注', () => {
   const s = fixture(), before = structuredClone(s);
   const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
   const view = legendView(s, 'weapon', 'wand', wand.id);
   assert.ok(view.body.includes(`data-id="${wand.id}" aria-pressed="true"`));
   assert.ok(view.body.includes(wand.english));
   assert.ok(view.body.includes('(8-12)% increased Spell Damage'));
-  assert.match(view.body, /未生效/);
-  assert.match(view.body, /限定来源/);
+  // 注册表刷新后 Lifesprig 词条全生效（含条件求值的 Regenerate），
+  // 图鉴不再误标未生效。
+  assert.doesNotMatch(view.body, /未生效　Regenerate/);
+  assert.match(view.body, /来源/);
   assert.ok(view.actions.includes(`data-id="${wand.id}"`));
   assert.doesNotMatch(view.actions, /disabled/);
   assert.match(legendView(s, 'weapon', 'dagger', wand.id).actions, /disabled/);

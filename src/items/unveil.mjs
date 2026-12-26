@@ -3,7 +3,7 @@ import {affixes,usedAffixGroups} from './source-mods.mjs';
 
 export function unveilOffer(s,item){
   const current=item&&affixes(item).find(a=>a.artisan==='veiled');
-  const reason=!current?'先使用隐匿石获得隐匿词缀。':current.unveiled?'这条词缀已揭露。':
+  const reason=!current?'先使用隐匿混沌石或隐匿崇高石获得隐匿词缀。':current.unveiled?'这条词缀已揭露。':
     current.fractured||item.mirrored||item.corrupted||item.rarity!=='rare'?'仅限未腐化的非镜像稀有装备，且隐匿词缀不能分裂。':'';
   if(reason)return {reason,current,choices:[]};
   const side=item.prefixes.includes(current)?'prefixes':'suffixes';

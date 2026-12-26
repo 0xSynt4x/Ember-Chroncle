@@ -4,14 +4,17 @@ import {affixes,usedAffixGroups} from './source-mods.mjs';
 import {affixesHaveGroupConflict} from './affix-groups.mjs';
 import {random,generateMap,storeMap} from '../core/systems.mjs';
 import {baseDefinition,rollBase,applyBase} from './item-bases.mjs';
-import {stepPobMod,pobSpecialModsForItem,rollPobMod,transferPobRoll,isPobRestrictionAffix} from './pob-mods.mjs';
+import {stepPobMod,pobSpecialModsForItem,rollPobMod,transferPobRoll,isPobRestrictionAffix,pobElevationFor,makePobMod} from './pob-mods.mjs';
 import {pobUniquesFor,pobUniquesForSlot,applyPobUnique,validatePobUnique} from './pob-uniques.mjs';
-import {resizeSocketLayout} from './socket-layout.mjs';
-import {validateSockets} from './sockets.mjs';
+import {createSocketLayout,resizeSocketLayout} from './socket-layout.mjs';
+import {validateSockets,socketLimit} from './sockets.mjs';
+import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generation.mjs';
+import {socketRules} from './unique-sockets.mjs';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
+export const INFLUENCE_EXALTS=[...influences];
 export function itemMetadata(item){
   item.corrupted??=false;item.mirrored??=false;item.influences??=[];item.eldritch??={};item.defenseRoll??=1;item.enchant??=0;delete item.insured;
   return item;
@@ -34,18 +37,28 @@ function makeUnique(s,item,changeBase=false){
   applyPobUnique(item,def,()=>random(s));
   return true;
 }
-function artisanOptions(item,id){
-  const fixed=affixes(item).filter(a=>a.fractured);
-  return pobSpecialModsForItem(item,id,undefined,usedAffixGroups(fixed));
+function veiledOptions(item,reroll){
+  // A reroll keeps only fractured mods, so only their groups stay occupied;
+  // an added veiled mod must avoid every existing group and full sides.
+  const kept=reroll?affixes(item).filter(a=>a.fractured):affixes(item);
+  return pobSpecialModsForItem(item,'veiled',undefined,usedAffixGroups(kept))
+    .filter(d=>reroll||item[d.side].length<3);
 }
-function artisanReplacements(item,id){
-  const all=affixes(item);
-  return all.filter(a=>!a.fractured).flatMap(affix=>{
-    const side=item.prefixes.includes(affix)?'prefixes':'suffixes';
-    const used=usedAffixGroups(all.filter(a=>a!==affix));
-    const mods=pobSpecialModsForItem(item,id,side,used);
-    return mods.length?[{affix,side,used,mods}]:[];
-  });
+function dominancePlan(item){
+  const pool=affixes(item).filter(a=>a.influence&&!a.fractured);
+  const upgradeable=pool.filter(a=>!a.elevated&&pobElevationFor(item,a.id));
+  const pairs=upgradeable.flatMap(a=>pool.filter(b=>b!==a).map(b=>[a,b]));
+  return pairs.length?{pairs}:null;
+}
+const TAINTED_SOCKETS=['tainted-jeweller','tainted-fusing','tainted-chromatic'];
+function taintedSocketError(item,id){
+  const rule=socketRules(item),limit=socketLimit(item);
+  if(!limit)return '此装备没有插槽。';
+  if(rule.locked)return '该传奇的插槽无法修改。';
+  if(id==='tainted-jeweller'&&rule.fixed)return '该传奇的插槽数量固定，无法修改。';
+  if(id==='tainted-chromatic'&&(rule.colors||rule.white))return '该传奇的插槽颜色固定，无法修改。';
+  if(id!=='tainted-jeweller'&&!item.sockets?.colors.length)return '此装备尚无插槽，先用污秽工匠石重随机孔数。';
+  return null;
 }
 function changeTier(s,item,a,direction){
   const next=stepPobMod(item,a,direction,()=>random(s));
@@ -66,16 +79,17 @@ export function extraCraftError(s,item,id,isMap,donorId){
   if(['tainted-chaos','tainted-exalt','tainted-teardrop','tainted-mythic'].includes(id)&&item.rarity==='unique')return '传奇装备不能进行此加工。';
   if(['tainted-exalt','tainted-teardrop'].includes(id)&&item.rarity!=='rare')return '需要腐化稀有装备。';
   if(['sacred','tainted-armourer'].includes(id)&&!['armor','evasionRating','energyShield'].some(key=>item.base[key]>0))return '需要具有基底防御的部位。';
-  if(['tempering','tainted-whetstone'].includes(id)&&item.slot!=='weapon')return '需要武器。';
-  if(id==='tailoring'&&item.slot!=='body')return '需要胸甲。';
-  if(['fracture','veiled','crusader','redeemer','hunter','warlord','awakener','eldritch-chaos','eldritch-exalt','eldritch-annul'].includes(id)&&item.rarity!=='rare')return '需要稀有装备。';
+  if(id==='tainted-whetstone'&&item.slot!=='weapon')return '需要武器。';
+  if(['fracture','veiled-chaos','veiled-exalt','dominance','awakener','eldritch-chaos','eldritch-exalt','eldritch-annul',...INFLUENCE_EXALTS].includes(id)&&item.rarity!=='rare')return '需要稀有装备。';
+  if(id==='binding'&&item.rarity!=='normal')return '绑定石需要普通装备。';
   if(id==='fracture'&&(affixes(item).length<4||affixes(item).some(a=>a.fractured)||item.influences.length||Object.keys(item.eldritch).length))return '需要四条以上词缀，且没有分裂、势力或异能。';
-  if(['crusader','redeemer','hunter','warlord'].includes(id)&&(item.influences.length||Object.keys(item.eldritch).length||affixes(item).some(a=>a.fractured)||affixes(item).length>=6))return '需要无势力、无异能、无分裂且有空位的稀有装备。';
+  if(INFLUENCE_EXALTS.includes(id)&&(item.influences.length||Object.keys(item.eldritch).length||affixes(item).some(a=>a.fractured)||affixes(item).length>=6))return '需要无势力、无异能、无分裂且有空位的稀有装备。';
+  if(id==='dominance'&&!dominancePlan(item))return '需要至少两条非分裂势力词缀，且其中一条可升为升华词缀。';
   if(id==='awakener'&&!awakeningPlan(s,item,donorId))return '需要同部位、不同单势力的稀有装备，各有一条能在目标上共存的势力词缀。排除受保护的祭品及腐化、镜像或分裂的装备。';
-  if(id==='essence'&&(item.rarity!=='rare'||affixes(item).some(a=>a.fractured&&a.artisan==='essence')))return '需要没有分裂精华词缀的稀有装备。';
-  if(id==='essence'&&!artisanOptions(item,'essence').length)return '当前部位、物等和分裂词缀没有可添加的精华词缀。';
-  if(id==='veiled'&&(affixes(item).some(a=>a.crafted||a.artisan==='veiled')||!affixes(item).some(a=>!a.fractured)))return '需要可替换的非分裂词缀，且不能已有工艺或隐匿。';
-  if(id==='veiled'&&!artisanReplacements(item,'veiled').length)return '当前词缀没有可替换为的隐匿词缀。';
+  if(id==='veiled-exalt'&&affixes(item).some(a=>a.crafted||a.artisan==='veiled'))return '已有工艺或隐匿词缀，不能再添加隐匿词缀。';
+  if(id==='veiled-exalt'&&affixes(item).length>=6)return '词缀已满。';
+  if(id.startsWith('veiled-')&&!veiledOptions(item,id==='veiled-chaos').length)return '当前部位、物等和现有词缀没有可用的隐匿词缀。';
+  if(TAINTED_SOCKETS.includes(id)){const error=taintedSocketError(item,id);if(error)return error;}
   if(id.endsWith('-ember')||id.endsWith('-ichor')){if(!['helmet','body','gloves','boots'].includes(item.slot)||item.influences.length||affixes(item).some(a=>a.fractured))return '异能仅适用于无势力、无分裂的头盔、胸甲、手套和鞋靴。';}
   if(id==='conflict'&&(!item.eldritch.ember||!item.eldritch.ichor))return '需要同时拥有两种异能基底词缀。';
   if(id==='conflict'&&eldritchRank(item,'ember')===6&&eldritchRank(item,'ichor')===6)return '两条异能基底词缀均已达到最高阶。';
@@ -141,15 +155,54 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
     s.inventory.push(copy);
   }
   if(id==='fracture')choose(s,affixes(item)).fractured=true;
-  if(id==='essence')reroll(choose(s,artisanOptions(item,'essence')));
-  if(id==='veiled'){
-    const replacement=choose(s,artisanReplacements(item,'veiled'));
-    if(replacement){
-      const crafted=rollAffix(s,item,replacement.mods,replacement.used);
-      if(crafted)item[replacement.side][item[replacement.side].indexOf(replacement.affix)]={...crafted,artisan:id};
+  if(id==='binding'){
+    reroll();
+    const limit=socketLimit(item);
+    if(limit>0){
+      const count=Math.min(4,limit);
+      const gemIds=Array.from({length:count},(_,i)=>item.sockets?.gemIds[i]??null);
+      const colors=rollSocketColours(count,baseDefinition(item)?.requirements,()=>random(s));
+      item.sockets=createSocketLayout(colors,[Array.from({length:count},(_,i)=>i)]);item.sockets.gemIds=gemIds;
+      return `已变为稀有装备，并获得 ${count} 连插槽。`;
     }
+    return '已变为稀有装备。此部位没有插槽。';
   }
-  if(['crusader','redeemer','hunter','warlord'].includes(id)){ctx.addInfluence(s,item,id);item.influences=[id];}
+  if(id==='veiled-chaos')reroll(choose(s,veiledOptions(item,true)));
+  if(id==='veiled-exalt'){
+    const def=choose(s,veiledOptions(item,false));
+    const affix=rollAffix(s,item,[def],usedAffixGroups(affixes(item)));
+    if(affix)item[def.side].push(affix);
+  }
+  if(INFLUENCE_EXALTS.includes(id)){ctx.addInfluence(s,item,id);item.influences=[id];}
+  if(id==='dominance'){
+    const [upgrade,removeAffix]=choose(s,dominancePlan(item).pairs);
+    const elevated=makePobMod(item,pobElevationFor(item,upgrade.id).id,()=>random(s));
+    const removeList=item.prefixes.includes(removeAffix)?item.prefixes:item.suffixes;
+    removeList.splice(removeList.indexOf(removeAffix),1);
+    const upgradeList=item.prefixes.includes(upgrade)?item.prefixes:item.suffixes;
+    upgradeList[upgradeList.indexOf(upgrade)]=elevated;
+    return `「${upgrade.name}」已升为升华词缀，「${removeAffix.name}」已被移除。`;
+  }
+  if(TAINTED_SOCKETS.includes(id)){
+    const limit=socketLimit(item),requirements=baseDefinition(item)?.requirements;
+    if(id==='tainted-jeweller'){
+      const count=rollSocketCount(limit,100,()=>random(s));
+      if(!item.sockets){
+        item.sockets=createSocketLayout(rollSocketColours(count,requirements,()=>random(s)),rollLinkGroups(count,limit,()=>random(s)));
+      }else{
+        const before=item.sockets.colors.length;
+        resizeSocketLayout(item,count);
+        for(let i=before;i<count;i++)item.sockets.colors[i]=rollSocketColours(1,requirements,()=>random(s))[0];
+      }
+      return `插槽数量已重随机为 ${item.sockets.colors.length} 孔。`;
+    }
+    if(id==='tainted-fusing'){
+      item.sockets.linkGroups=rollLinkGroups(item.sockets.colors.length,limit,()=>random(s));
+      return '插槽连接已重随机。';
+    }
+    item.sockets.colors=item.sockets.colors.map(()=>random(s)<.1?'白':rollSocketColours(1,requirements,()=>random(s))[0]);
+    return '插槽颜色已重随机。';
+  }
   if(id==='awakener'){
     const {donor,pairs}=awakeningPlan(s,item,ctx.donorId);
     const retained=pairs.length===1?pairs[0]:choose(s,pairs);
@@ -175,7 +228,6 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='tainted-whetstone'||id==='tainted-armourer')item.quality=clamp(item.quality+Math.floor(random(s)*11)-5,0,20);
   if(id==='tainted-teardrop')for(const a of affixes(item))if(!a.fractured&&!a.crafted)changeTier(s,item,a,random(s)<.5?-1:1);
   if(id==='tainted-mythic'){if(random(s)<.5)makeUnique(s,item);else{const i=s.inventory.indexOf(item);if(i>=0)s.inventory.splice(i,1);else{const equippedSlot=Object.keys(s.equipment||{}).find(slot=>s.equipment[slot]?.id===item.id);if(equippedSlot)s.equipment[equippedSlot]=ctx.generateItem(s,item.level,'normal',item.slot);}return '装备已被销毁。';}}
-  if(id==='tempering'||id==='tailoring')item.enchant=+(.01+random(s)*.04).toFixed(3);
   return null;
 }
 
@@ -184,7 +236,7 @@ export function validateItemMetadata(item,finite){
   if(!Array.isArray(item.influences)||item.influences.length>2||new Set(item.influences).size!==item.influences.length||item.influences.some(id=>!influences.includes(id)))throw Error('装备势力无效。');
   validateEldritch(item);
   if(Object.keys(item.eldritch).length&&(!['helmet','body','gloves','boots'].includes(item.slot)||item.influences.length))throw Error('异能部位或势力互斥无效。');
-  if(!finite(item.defenseRoll,.9,1.1)||!finite(item.enchant,0,.05)||(item.enchant&&!['weapon','body'].includes(item.slot)))throw Error('基底防御或附魔无效。');
+  if(!finite(item.defenseRoll,.9,1.1)||item.enchant!==0)throw Error('基底防御或附魔无效。');
   const fractured=affixes(item).filter(a=>a.fractured);if(fractured.length>1||fractured.length&&(item.influences.length||Object.keys(item.eldritch).length)||affixes(item).some(a=>a.fractured!==undefined&&typeof a.fractured!=='boolean'))throw Error('分裂词缀无效。');
   if(item.rarity==='unique')validatePobUnique(item);
   else if(item.uniqueId!==undefined||item.uniqueValues!==undefined||item.huntId!==undefined||item.uniqueTemplate!==undefined)throw Error('传奇装备标记无效。');

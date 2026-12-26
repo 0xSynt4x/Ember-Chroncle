@@ -6,12 +6,8 @@
 import {CURRENCIES} from '../core/data.mjs';
 import {baseDefinition} from './item-bases.mjs';
 
-export const SHARD_ORBS={
-  'transmute-shard':'transmute',
-  'alteration-shard':'alteration',
-  'alchemy-shard':'alchemy',
-  'vaal-shard':'vaal',
-};
+export {SHARD_ORBS} from '../data/currency-data.mjs';
+import {SHARD_ORBS} from '../data/currency-data.mjs';
 const names=new Map(CURRENCIES.map(c=>[c.id,c.name]));
 export const currencyName=id=>names.get(id)||id;
 export function gainsText(gains){
@@ -139,8 +135,10 @@ export function grantVendorGains(s,gains){
     if(!whole)continue;
     s.currency[shard]-=whole*20;
     s.currency[orb]=(s.currency[orb]||0)+whole;
-    received[shard]-=whole*20;
-    if(received[shard]<=0)delete received[shard];
+    if(received[shard]!==undefined){
+      received[shard]-=whole*20;
+      if(received[shard]<=0)delete received[shard];
+    }
     received[orb]=(received[orb]||0)+whole;
   }
   return received;

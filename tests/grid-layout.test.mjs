@@ -17,7 +17,7 @@ function itemOnBase(s,english){
   applyBase(item,def,()=>.5);
   return item;
 }
-const flask=(id,baseId='life')=>({id,baseId,name:baseId,level:1,rarity:'normal',quality:0,affixes:[]});
+const flask=(id,baseId='life-small')=>({id,baseId,name:baseId,level:1,rarity:'normal',quality:0,affixes:[]});
 
 test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   const s=createGame('ranger',11);

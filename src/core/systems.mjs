@@ -1,9 +1,10 @@
 import {SKILLS,SUPPORTS,ZONES,MAP_MODS,CURRENCIES} from './data.mjs';
+import {SHARD_ORBS} from '../data/currency-data.mjs';
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
 import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
 import {equipmentStats} from '../items/equipment-stats.mjs';
-import {historyMap} from '../game/history.mjs';
+import {radiusNodeEffects} from '../game/radius-jewels.mjs';
 import {TREE_NODES} from './talent-tree.mjs';
 import {gemRequirementReason,resolveGemLevel,gemManaCost,gemSupportManaMultiplier,gemTrainingCap} from '../skills/gem-levels.mjs';
 import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
@@ -36,8 +37,9 @@ export function gemEquipmentStats(s) {
   const resolved=resolvedEquipmentStats(s);
   if(resolved)s={...s,equipment:resolved.activeEquipment,equipmentResolved:true};
   const stats = {block:0};
-  const history = historyMap(s);
-  const active = id => s.allocated?.includes(id) && !history?.has(id);
+  const nodeFx = radiusNodeEffects(s);
+  const active = id => s.allocated?.includes(id)
+    && !nodeFx.get(id)?.suppressEffects;
   const transfer = shieldTransfers.some(active);
   equipmentStats(s, stats, false, transfer);
   for (const {id, key, value} of gemPassives) {
@@ -547,6 +549,10 @@ export function rollCurrencyDrops(s,level,{quantity=0,inMap=false}={}){
   const found=[];
   const bonus=inMap?Math.min(2,1+quantity*.5):1;
   for(const c of CURRENCIES)if(level>=c.minLevel&&random(s)<c.rate*bonus){s.currency[c.id]++;found.push(c.id);}
+  for(const [shard,orb] of Object.entries(SHARD_ORBS)){
+    const whole=Math.floor((s.currency[shard]||0)/20);
+    if(whole){s.currency[shard]-=whole*20;s.currency[orb]=(s.currency[orb]||0)+whole;}
+  }
   return found;
 }
 export function validateSystems(s,finite){

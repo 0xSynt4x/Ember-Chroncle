@@ -26,12 +26,15 @@ const impalerLayers = 6;
 const hasEffectiveImpale = enemy => enemy?.impales?.some(layer => layer?.hits > 0 && layer?.remaining > 0) === true;
 
 export function impaleStats(s, stats, targetWasImpaled = hasEffectiveImpale(s.enemy)) {
-  const effect = (stats.impaleEffect || 0) + (targetWasImpaled ? 0 : stats.impaleEffectNonImpaled || 0);
+  const effect = (stats.impaleEffect || 0) + (targetWasImpaled ? 0 : stats.impaleEffectNonImpaled || 0)
+    // Entropic Devastation: increased effect of impales inflicted with spells.
+    + (stats.skillTags?.includes('法术') ? stats.impaleEffectSpellPct || 0 : 0);
   return {
     chance:Math.min(1, stats.impaleChance || 0),
     strength:puncture.strength * (1 + effect),
     hits:puncture.hits + (stats.impaleExtraHits || 0),
-    duration:puncture.duration * (1 + (stats.impaleDurationPct || 0)),
+    duration:puncture.duration * (1 + (stats.impaleDurationPct || 0))
+      * (1 - (stats.impaleDurationLessPct || 0)),
     layers:stats.theImpaler ? impalerLayers : 1,
   };
 }
@@ -52,6 +55,14 @@ export function impaleHit(s, rolledAmount, stats, rng, options = {}) {
     for (const layer of enemy.impales) {
       bonus += layer.damage;
       layer.hits--;
+    }
+    // Woespike: chance on melee hit for the strongest impale to last
+    // for one additional hit (rolled before expiry filtering, so an
+    // impale on its last hit can be extended).
+    if (options.melee && stats.impaleStrongestExtraHitChance
+        && rng() < stats.impaleStrongestExtraHitChance) {
+      const strongest = enemy.impales.reduce((a, b) => b.damage > a.damage ? b : a);
+      strongest.hits++;
     }
     enemy.impales = enemy.impales.filter(layer => layer.hits > 0);
   }
@@ -79,17 +90,20 @@ export function applyMinionWither(e,chance,rng,duration){
   else delete e.minionWither;
   return true;
 }
-export function ageImpaleWither(e,dt){
+export function ageImpaleWither(e,dt,stats){
   if (e.impaleLock > 0) e.impaleLock = Math.max(0, e.impaleLock - dt);
   if (e.impales?.length) {
     for (const layer of e.impales) layer.remaining -= dt;
     e.impales = e.impales.filter(layer => layer.remaining > 0);
   }
-  if(e.playerWither){
+  // Blackflame: withered does not expire on enemies ignited by you.
+  const witherHeld = stats?.witherNoExpireOnIgnited
+    && e.ailments?.some(a => a.kind === 'ignite' && a.remaining > 0 && a.rate > 0);
+  if(e.playerWither&&!witherHeld){
     e.playerWither.remaining-=dt;
     if(e.playerWither.remaining<=0)delete e.playerWither;
   }
-  if(e.minionWither){
+  if(e.minionWither&&!witherHeld){
     const target={ailments:[e.minionWither]};
     e.minionWither=advanceAilments(target,dt)[0];
     if(!e.minionWither)delete e.minionWither;
@@ -100,7 +114,7 @@ export function validateImpaleWither(s){
   const lock = s.enemy?.impaleLock;
   // The main tree adds at most one hit and 50% duration. Each qualifying hit
   // can store six layers even if the player changes talents mid-encounter.
-  const maxHits = puncture.hits + 1;
+  const maxHits = puncture.hits + 6; // tree +1, Woespike extra hits
   if (lock !== undefined && (!Number.isFinite(lock) || lock < 0 || lock > impalerLock)) throw Error('穿刺冷却记录无效。');
   if (layers !== undefined && (!Array.isArray(layers) || layers.length > maxHits * impalerLayers || layers.some(layer =>
     !layer || !Number.isInteger(layer.hits) || layer.hits < 1 || layer.hits > maxHits ||

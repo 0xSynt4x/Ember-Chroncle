@@ -18,8 +18,10 @@ import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {
   POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED,
   applyPobUnique, applyUniqueAttributes, applyUniqueDefences, pobUniqueDefinition, pobUniquesFor, pobUniquesForSlot,
-  pobUniqueLines, pobUniqueStats, rerollPobUnique, validatePobUnique,
+  pobUniqueLines, pobUniqueStats, rerollPobUnique, validatePobUnique, uniqueInDropPool,
+  uniqueLineAnnotation,
 } from '../src/items/pob-uniques.mjs';
+import {isPreElderUnlockedUnique} from '../src/data/unique-era-data.mjs';
 
 const find = english => POB_UNIQUES.find(def => def.english === english);
 const finite = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -881,17 +883,21 @@ test('普通池严格按具体基底、等级、部位、武器类别与原作�
   assert.equal(headhunter.level, 40);
   assert.ok(!pobUniquesFor(headhunter.baseId, 39).includes(headhunter));
   assert.ok(pobUniquesFor(headhunter.baseId, 40).includes(headhunter));
-  assert.ok(!pobUniquesFor(headhunter.baseId).includes(find('Replica Headhunter')));
+  assert.ok(pobUniquesFor(headhunter.baseId).includes(find('Replica Headhunter'))); // 传奇全部接入，仿品也进池
   assert.match(find('Dreadsurge').source, /No longer obtainable/);
-  assert.ok(!pobUniquesFor(find('Dreadarc').baseId).includes(find('Dreadsurge')));
-  assert.ok(!pobUniquesForSlot('body').includes(find('Tabula Rasa')));
+  assert.ok(pobUniquesFor(find('Dreadarc').baseId).includes(find('Dreadsurge'))); // 已绝版件也进池
+  // Tabula Rasa 数据上仍 restricted（特殊插槽），但在 ≤3.1 年代解锁名单内，已进常规池。
+  assert.ok(find('Tabula Rasa').restricted && isPreElderUnlockedUnique(find('Tabula Rasa')));
+  assert.ok(pobUniquesForSlot('body').includes(find('Tabula Rasa')));
   assert.ok(pobUniquesForSlot('weapon', 1, 'wand').includes(find('Lifesprig')));
   assert.deepEqual(pobUniquesForSlot('ring1'), pobUniquesForSlot('ring2'));
   assert.ok(pobUniquesForSlot('weapon', 100, 'axe').every(def => def.weaponType === 'axe'));
   assert.equal(POB_UNIQUES.filter(def => !def.restricted).length, POB_UNIQUE_SOURCE.ordinary);
   for (const def of POB_UNIQUES) {
-    assert.equal(pobUniquesFor(def.baseId).includes(def), !def.restricted, def.english);
-    if (def.source || def.english.startsWith('Replica ')) assert.ok(def.restricted, def.english);
+    assert.equal(pobUniquesFor(def.baseId).includes(def), uniqueInDropPool(def), def.english);
+    if ((def.source || def.english.startsWith('Replica ')) && !isPreElderUnlockedUnique(def)) {
+      assert.ok(def.restricted, def.english);
+    }
   }
 });
 
@@ -906,7 +912,11 @@ test('所有可创建传奇的上下限、显示、基底校验和读档结构�
       assert.equal(lines.length, def.lines.length);
       for (const [i, line] of lines.entries()) {
         assert.equal(line.original, def.lines[i].text);
-        assert.equal(line.text.includes('未生效'), !line.mapped, `${def.english} ${line.text}`);
+        // 标注由注册表驱动：生效/纯外观 flavour 不标，工艺系统标未开放，
+        // 未实现标未生效，不做系统标本游戏不做X。
+        assert.equal(line.note, uniqueLineAnnotation(def, i).note, `${def.english} ${line.text}`);
+        assert.equal(line.text.includes('（未生效）'), line.note === '未生效', `${def.english} ${line.text}`);
+        assert.equal(line.text.includes('（工艺系统未开放）'), line.note === '工艺系统未开放', `${def.english} ${line.text}`);
         assert.doesNotMatch(line.text, /undefined|NaN/);
         assert.deepEqual(item.uniqueValues[i], def.lines[i].ranges.map(range => roll ? range.max : range.min));
       }
@@ -994,7 +1004,9 @@ test('武器和盾牌局部属性与全域修正分离，复合词条共享数�
   assert.equal(grip.lightningMax, 70);
   const conditional = make(find('Dusktoe'));
   assert.equal(pobUniqueStats(conditional).global.chaosResistance, undefined);
-  assert.match(pobUniqueLines(conditional).at(-1).text, /during any Flask Effect.*未生效/);
+  // 药剂期间才生效的条件词条：数值受条件门控，但词条本身已生效，不标未生效。
+  assert.match(pobUniqueLines(conditional).at(-1).text, /during any Flask Effect/);
+  assert.doesNotMatch(pobUniqueLines(conditional).at(-1).text, /未生效/);
   assert.equal(pobUniqueStats(make(find('Echoforge'))).global.maxHp, -200);
   assert.equal(pobUniqueStats(make(find('Echoforge'))).local.localAttackSpeed, .16);
 });

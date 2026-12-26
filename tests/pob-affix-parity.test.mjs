@@ -241,19 +241,19 @@ test('附近条件的攻击速度实际加快挂机首领输出，普通木桩�
   }
 });
 
-test('分裂装备反复精华重铸和真实势力掉落均保留源组互斥与阶级范围', () => {
+test('分裂装备反复隐匿混沌重铸和真实势力掉落均保留源组互斥与阶级范围', () => {
   const state = createGame('warrior', 969);
   state.level = 100;
   
-  state.currency.essence = 40;
+  state.currency['veiled-chaos'] = 40;
   const item = gear(state, 'Iron Ring');
   const fractured = {...makePobMod(item,'Strength1',low),fractured:true};
   item.suffixes.push(fractured);
   for (let count = 0; count < 40; count++) {
-    const result = perform(state,'craft',{id:item.id,currency:'essence'});
+    const result = perform(state,'craft',{id:item.id,currency:'veiled-chaos'});
     assert.ok(result.ok,result.message);
     assert.deepEqual(item.suffixes.find(mod => mod.fractured),fractured);
-    assert.equal([...item.prefixes,...item.suffixes].filter(mod => mod.artisan === 'essence').length,1);
+    assert.equal([...item.prefixes,...item.suffixes].filter(mod => mod.artisan === 'veiled').length,1);
     assertLegal(item);
   }
   assert.deepEqual(reload(state).equipment.ring1,item);

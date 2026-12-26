@@ -1,3 +1,5 @@
+import {lifeRecoveryLimit} from './recoup.mjs';
+
 // PoB 3.29, Data/Bases/flask.lua, subType = Mana. Level 1 has no requirement.
 const bases = [
   [1, 50, 3, 6, 24], [3, 70, 3.5, 7, 30], [6, 90, 4, 8, 35],
@@ -22,6 +24,7 @@ export function hasManaFlask(stats) {
   return Boolean(stats.flaskManaRecoveryPct || stats.flaskManaRecoveryRatePct ||
     stats.manaFlaskChargesPer3s || stats.manaRecoveryDuringManaFlaskPct ||
     stats.powerChargeChanceOnManaFlask || stats.alchemistGeniusOnFlaskUse ||
+    stats.indigonManaFlaskLifeRecoverPct || stats.indigonManaRecoveryAsLife ||
     stats.recentChecks?.some(check => check.key === 'manaFlask'));
 }
 
@@ -72,6 +75,14 @@ export function tickManaFlask(s, stats, dt) {
   // The engine already applied ordinary regeneration for the full tick.
   const rate = flask.rate * (1 + bonus) * (stats.manaRecoveryMod ?? 1) + (stats.manaRegen || 0) * bonus;
   s.mana = Math.min(stats.manaCap, s.mana + rate * active);
+  // Indigon: non-instant mana recovery from flasks is also recovered
+  // as life. Only the flask's own recovery counts, not the regen
+  // bonus that rides along during the flask effect.
+  if (stats.indigonManaRecoveryAsLife && !stats.vaalPact) {
+    const lifeRate = flask.rate * (stats.manaRecoveryMod ?? 1);
+    s.playerHp = Math.min(lifeRecoveryLimit(s, stats),
+      s.playerHp + lifeRate * active * (stats.lifeRecoveryMod ?? 1));
+  }
   flask.remaining -= active;
   if (s.mana >= stats.manaCap || flask.remaining < 1e-9) flask.remaining = flask.rate = 0;
 }

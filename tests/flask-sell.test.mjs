@@ -7,7 +7,7 @@ import {sellPreview} from '../src/items/shop.mjs';
 import {generateFlask} from '../src/items/flasks.mjs';
 import {generateTincture} from '../src/items/tinctures.mjs';
 
-const flask=(rarity,affixes,quality=0)=>({id:'f-'+Math.random(),baseId:'life',name:'生命药剂',
+const flask=(rarity,affixes,quality=0)=>({id:'f-'+Math.random(),baseId:'life-small',name:'生命药剂',
   level:30,rarity,quality,affixes});
 const affix=id=>({id,name:id,stat:'x',value:1});
 

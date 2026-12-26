@@ -29,6 +29,8 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   const clusterExposure=e?.clusterExposure||{};
   for(const type of elements)if(clusterExposure[type]>s.elapsed)resistance[type]-=.1;
   if(stats?.nearbyFireExposure)resistance.fire-=.1;
+  if(stats?.nearbyColdExposure)resistance.cold-=.1;
+  if(stats?.nearbyLightningExposure)resistance.lightning-=.1;
   if(e?.scorchUntil>s.elapsed)for(const type of elements)resistance[type]-=(e.scorchValue||0);
   if(stats?.enemyFireResistanceIfIgnited&&e?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0))
     resistance.fire+=stats.enemyFireResistanceIfIgnited;
@@ -39,6 +41,11 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   if(stats?.ignoreColdResistance)resistance.cold=Math.min(resistance.cold,0);
   if(stats?.ignoreLightningResistance)resistance.lightning=Math.min(resistance.lightning,0);
   resistance.chaos+=stats?.enemyChaosResistance||0;
+  if(stats?.ignoreChaosResistance)resistance.chaos=Math.min(resistance.chaos,0);
+  if(stats?.enemyLightningResistanceSet!==undefined)
+    resistance.lightning=stats.enemyLightningResistanceSet;
+  if(stats?.enemyChaosResistanceSet!==undefined)
+    resistance.chaos=stats.enemyChaosResistanceSet;
   const minionExposureActive=e?.minionExposedUntil>s.elapsed;
   const minionExposureType=e?.minionExposureType;
   let combustion=0;
@@ -49,7 +56,8 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
   }
   resistance.fire+=combustion;
-  const physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e));
+  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e));
+  if(stats?.impaleOverwhelmActive)physicalReduction*=1-Math.min(1,stats.impaleOverwhelmPct||0);
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
   const minionApplies=minionExposureActive;
@@ -67,6 +75,17 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   if(e?.curseGems){
     for(const k of [...elements,'chaos'])resistance[k]-=curseResistReduction(s,e,k);
   }
+  // B8 resistance linkage: Trickster's Smile zeroes resistances after
+  // an elemental hit; Rakiata's Dance / Voltaxic Rift invert them; The
+  // Admiral resolves elemental hits against the lowest resistance.
+  if(stats?.enemyResistZero)for(const k of elements)resistance[k]=0;
+  if(stats?.enemyElementalResistInverted)
+    for(const k of elements)resistance[k]=-resistance[k];
+  if(stats?.enemyChaosResistInverted)resistance.chaos=-resistance.chaos;
+  if(stats?.enemyLowestElementalResist){
+    const lowest=Math.min(resistance.fire,resistance.cold,resistance.lightning);
+    for(const k of elements)resistance[k]=lowest;
+  }
   return {resistance,physicalReduction};
 }
 export const dummyMeter=Symbol('dummyMeter');
@@ -76,7 +95,7 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
     const fx=monsterModEffects(e);
     if(fx.block){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
       if((s.seed>>>0)/4294967296<fx.block)dealt=0;}
-    if(dealt>0&&fx.reflect)s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
+    if(dealt>0&&fx.reflect&&!stats?.reflectImmune)s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
     const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
@@ -111,6 +130,9 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const unnerve = cursed && stats.unnervedOnCurse
     && stats.skillTags?.includes('法术') ? .1 : 0;
   const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0)+(stats?.enemyDamageTakenPct||0)
+    +(!kind&&parts?(stats?.enemyElementalHitDamageTakenPct||0)
+      *((parts.fire||0)+(parts.cold||0)+(parts.lightning||0))
+      /Math.max(1e-9,Object.values(parts).reduce((a,v)=>a+v,0)):0)
     +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)+glacialCageTaken
     +(cursed ? stats.cursedEnemyDamageTakenPct || 0 : 0)+malediction+unnerve;
   // Bitter Frost: chilled enemies take increased cold damage equal to the
@@ -118,9 +140,9 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const bitterFrostTaken=stats?.bitterFrost&&e.chillTime>0?(e.chill||0):0;
   const elementalTaken=stats?.enemyElementalDamageTakenPct||0;
   if(kind){
-    const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?'fire':'chaos');
+    const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
-    const ashFire=type==='fire'&&e.ashUntil>s.elapsed?.2:0;
+    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?.2:0;
     const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
@@ -138,7 +160,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
-    if (type === 'fire' && e.ashUntil > s.elapsed) result.parts[type] *= 1.2;
+    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1.2;
     if (type === 'physical') {
       result.parts[type] *= 1 + prideRamp;
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
@@ -156,35 +178,122 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(e[dummyMeter]&&sum)for(const [type,value] of Object.entries(result.parts))e[dummyMeter].parts[type]+=dealt*(value+(type==='chaos'?extra:0))/sum;
   return dealt;
 }
+const capType=type=>type[0].toUpperCase()+type.slice(1);
+// "% of X Damage taken as Y Damage" for every channel pair. Fractions for
+// one source channel are scaled down together when they exceed 100%.
+export function shiftDamageTaken(parts,r){
+  const shifted=Object.fromEntries(damageTypes.map(type=>[type,parts[type]||0]));
+  for(const from of damageTypes){
+    const amount=parts[from]||0;
+    if(amount<=0)continue;
+    const fractions=damageTypes.filter(to=>to!==from)
+      .map(to=>[to,Math.max(0,r[from+'TakenAs'+capType(to)]||0)])
+      .filter(([,fraction])=>fraction>0);
+    const total=fractions.reduce((sum,[,fraction])=>sum+fraction,0);
+    if(!total)continue;
+    const unit=amount/Math.max(1,total);
+    shifted[from]-=unit*Math.min(1,total);
+    for(const [to,fraction] of fractions)shifted[to]+=unit*fraction;
+  }
+  return shifted;
+}
 export function shiftPhysicalDamage(parts,r){
-  const physical=parts.physical||0;
-  const fire=r.physicalTakenAsFire||0,cold=r.physicalTakenAsCold||0;
-  const lightning=r.physicalTakenAsLightning||0,chaos=r.physicalTakenAsChaos||0;
-  const total=fire+cold+lightning+chaos;
-  if(physical<=0||total<=0)return parts;
-  const unit=physical/Math.max(1,total);
-  return {physical:physical*Math.max(0,1-total),fire:(parts.fire||0)+unit*fire,
-    cold:(parts.cold||0)+unit*cold,lightning:(parts.lightning||0)+unit*lightning,chaos:(parts.chaos||0)+unit*chaos};
+  return shiftDamageTaken(parts,r);
 }
 function incomingDamageBySource(s,r,raw,suppressed=false){
   const zone=s.zoneId||0,element=regionElement(s);
   // Late areas mix chaos into the spell portion; the first areas remain elemental.
   const chaos=zone>=6?.10:0;
-  const attackParts=shiftPhysicalDamage({physical:raw*.65},r);
+  // Enemy-side physical conversion (Kaom's Binding nearby, Pyroshock
+  // Clasp ignited/shocked): part of the enemy's physical hit arrives as
+  // elemental damage, before the player's own taken-as shifts.
+  const enemyPhysical={physical:raw*.65};
+  {
+    const e=s.enemy;
+    const ignited=e?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0);
+    const shocked=e?.shockTime>0;
+    let remaining=1;
+    for(const [type,fraction] of [
+      ['fire',(r.enemyPhysicalConvertedToFire||0)
+        +(ignited?r.enemyPhysicalConvertedToFireIfIgnited||0:0)],
+      ['cold',r.enemyPhysicalConvertedToCold||0],
+      ['lightning',(r.enemyPhysicalConvertedToLightning||0)
+        +(shocked?r.enemyPhysicalConvertedToLightningIfShocked||0:0)],
+      ['chaos',r.enemyPhysicalConvertedToChaos||0],
+    ]){
+      const share=Math.min(remaining,Math.max(0,fraction||0));
+      if(share>0){enemyPhysical[type]=raw*.65*share;remaining-=share;}
+    }
+    enemyPhysical.physical=raw*.65*remaining;
+  }
+  const attackParts=shiftDamageTaken(enemyPhysical,r);
   const spellAmount=raw*(suppressed?1-suppressionFraction(r):1);
-  const spellParts={[element]:spellAmount*(.35-chaos),chaos:spellAmount*chaos};
+  const spellParts=shiftDamageTaken({[element]:spellAmount*(.35-chaos),chaos:spellAmount*chaos},r);
+  // B13b: typed avoid-from-hits rolls (Glitterdisc). One roll per typed
+  // portion present; avoided type is removed before mitigation.
+  const rollSeed=()=>{let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;};
+  for(const type of damageTypes){
+    const chance=r['avoid'+capType(type)+'HitChance']||0;
+    if(chance>0&&((attackParts[type]||0)+(spellParts[type]||0))>0&&rollSeed()<Math.min(1,chance)){
+      attackParts[type]=0;spellParts[type]=0;
+    }
+  }
   const damageParts=Object.fromEntries(damageTypes.map(type=>[type,(attackParts[type]||0)+(spellParts[type]||0)]));
-  const resistance={fire:r.fireResistance,cold:r.coldResistance,lightning:r.lightningResistance,chaos:r.chaosImmune?1:r.chaosResistance};
+  const resistance={fire:r.fireResistance,cold:r.coldResistance,lightning:r.lightningResistanceTaken!==undefined?r.lightningResistanceTaken:r.lightningResistance,chaos:r.chaosImmune?1:r.chaosResistance};
+  // Kiloava's Bluster: chance for elemental resistances to count as 90%.
+  if(r.kiloavaResist90Chance){
+    let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
+    if((s.seed>>>0)/4294967296<r.kiloavaResist90Chance)
+      for(const k of elements)resistance[k]=Math.max(resistance[k],.9);
+  }
   const penetration=s.enemy?.isBoss&&zone>=8?{[element]:.05}:0;
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.reduction,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
   const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
-  const total = parts => damageTypes.reduce((sum, type) => {
+  // Call of the Void: chilled enemy's hit lessens by half the chill effect.
+  const chillLess=r.callOfVoidChillLess&&s.enemy?.chillTime>0
+    ?Math.max(0,1-(s.enemy.chill||0)/2):1;
+  const byType=parts=>Object.fromEntries(damageTypes.map(type=>{
     const modifier = type === 'physical' ? r.arcticPhysicalHitTaken : type === 'fire' ? r.arcticFireHitTaken : 0;
     const arctic = 1 + (modifier || 0);
-    return sum + (parts[type] || 0) * (1 - mitigated.reductions[type]) * arctic * sand;
-  }, 0);
-  return {attack:total(attackParts),spell:total(spellParts)};
+    let amount=(parts[type] || 0) * (1 - mitigated.reductions[type]) * arctic * sand * chillLess;
+    // B13b: Armour also applies to the named type (Doryani's Prototype /
+    // The Fourth Vow): the armour fraction of the physical reduction is
+    // applied after resistance, like armour applying to that hit portion.
+    if(type!=='physical'&&r['armorApplies'+capType(type)]){
+      const armourFraction=Math.max(0,Math.min(.65,(r.reduction||0)-(r.physicalReduction||0)));
+      amount*=1-armourFraction;
+    }
+    return [type,amount];
+  }));
+  const attackByType=byType(attackParts),spellByType=byType(spellParts);
+  // Flat typed reduction / extra (Formless Flame, Solaris Lorica, Crown
+  // of Thorns): settled on the mitigated typed portion, attack first.
+  for(const type of damageTypes){
+    let flat=Math.max(0,r['flat'+capType(type)+'Reduction']||0);
+    if(flat>0){
+      const fromAttack=Math.min(flat,attackByType[type]);
+      attackByType[type]-=fromAttack;flat-=fromAttack;
+      spellByType[type]=Math.max(0,spellByType[type]-flat);
+    }
+  }
+  if(r.flatPhysicalTakenExtra>0)attackByType.physical+=r.flatPhysicalTakenExtra;
+  const attack=damageTypes.reduce((sum,type)=>sum+attackByType[type],0);
+  const spell=damageTypes.reduce((sum,type)=>sum+spellByType[type],0);
+  const totalTaken=attack+spell;
+  // Shares for survival: ES-bypass portion and lightning-from-mana portion
+  // of this hit, plus melee physical reflect accumulation.
+  if(totalTaken>0){
+    const nonChaos=totalTaken-(attackByType.chaos+spellByType.chaos);
+    const bypass=(attackByType.physical+spellByType.physical)*(r.physicalBypassEsPct||0)
+      +nonChaos*(r.nonChaosBypassEsPct||0);
+    s.pendingEsBypassShare=Math.min(1,bypass/totalTaken);
+    s.pendingLightningManaShare=r.lightningFromManaPct
+      ?Math.min(1,(attackByType.lightning+spellByType.lightning)*r.lightningFromManaPct/totalTaken):0;
+    if(r.meleePhysicalReflectPct>0&&attackByType.physical>0)
+      s.pendingMeleeReflect=(s.pendingMeleeReflect||0)+attackByType.physical*r.meleePhysicalReflectPct;
+  }else{s.pendingEsBypassShare=0;s.pendingLightningManaShare=0;}
+  return {attack:Math.max(0,attack),spell};
 }
 function blockedHitFraction(r){return Math.max(0,Math.min(1,r.blockEffect||0));}
 export function incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed=false){

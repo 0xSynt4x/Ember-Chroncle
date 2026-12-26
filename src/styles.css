@@ -520,6 +520,8 @@ body.item-dragging *{cursor:grabbing!important}
 .flask-bottle.normal .flask-body{border-color:#e8e8e8}
 .flask-bottle.magic .flask-body{border-color:#7d9bf0}
 .flask-bottle.rare .flask-body{border-color:#e8c84a}
+.flask-bottle.unique .flask-body{border-color:#af6025;box-shadow:0 0 8px rgba(175,96,37,.55)}
+.flask-slot.unique{border-color:#af6025}
 .flask-liquid{position:absolute;left:0;right:0;bottom:0;height:var(--fill,100%);background:linear-gradient(180deg,color-mix(in srgb,var(--flask-color) 65%,white),var(--flask-color));transition:height .4s}
 .flask-shine{position:absolute;top:4px;left:5px;width:6px;height:26px;border-radius:3px;background:rgba(255,255,255,.35)}
 .flask-bottle.active .flask-body{box-shadow:0 0 14px var(--flask-color)}
@@ -533,6 +535,8 @@ body.item-dragging *{cursor:grabbing!important}
 .flask-tip.normal strong{color:#f0f0f0}
 .flask-tip.magic strong{color:#8fb0ff}
 .flask-tip.rare strong{color:#ffff77}
+.flask-tip.unique strong{color:#af6025}
+.flask-tip-affixes.unique-lines{color:#e8c39a}
 .flask-tip-effect{margin:3px 0;color:var(--gold,#c9a86a)}
 .flask-tip-meta{opacity:.75;font-size:12px}
 .flask-tip-affixes{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--border,#333);list-style:none;color:#8fb0ff}

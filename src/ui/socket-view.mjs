@@ -1,6 +1,7 @@
 import {SKILLS,SLOTS,SUPPORTS} from '../core/data.mjs';
 import {supportGrantText} from '../skills/support-effects.mjs';
 import {socketInfo,socketHint,socketLimit,SOCKET_CAP,gemColor} from '../items/sockets.mjs';
+import {socketRules} from '../items/unique-sockets.mjs';
 
 const slots=SLOTS.filter(({id})=>Object.hasOwn(SOCKET_CAP,id));
 const shades={白:'#eee8da',红:'#ff998d',绿:'#91daaa',蓝:'#94c6ff'};
@@ -21,7 +22,8 @@ export function socketView(s,stats){
   const layout=socketInfo(s,stats);
   const {colors,links,active,inactive,builtin,source,mainOK,matched}=layout;
   const cap=socketLimit(item);
-  const locked=!selected?'请选择已装备部位':!item?'该部位未装备':!cap?'该装备无插槽':item.corrupted?'已腐化，不可改孔':item.mirrored?'镜像，不可改孔':'';
+  const rule=item?socketRules(item):{};
+  const locked=!selected?'请选择已装备部位':!item?'该部位未装备':!cap?'该装备无插槽':item.corrupted?'已腐化，不可改孔':item.mirrored?'镜像，不可改孔':rule.locked?'该传奇插槽无法修改':rule.colors||rule.white?'该传奇插槽颜色固定':'';
   const {jeweller=0,fusing=0,chromatic=0}=s.currency??{};
   const choose=slots.map(({id,name})=>{
     const equipped=s.equipment?.[id];

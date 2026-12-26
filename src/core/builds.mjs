@@ -3,7 +3,7 @@ import {CLASSES} from './data.mjs';
 import {makeSandbox} from './sandbox.mjs';
 import {newGemRuntimeEntry} from '../skills/gem-runtime.mjs';
 const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
-const optional=['savedLink','jewels','jewelBag','clusterAlloc','historyJewel','masteries'];
+const optional=['savedLink','jewels','jewelBag','clusterAlloc','masteries'];
 const modes=['orbStrategy','warcry','warcryQuality'];
 const allowed=new Set([...fields,...optional,...modes]);
 function buildGemRuntime(state){

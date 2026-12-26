@@ -3,7 +3,7 @@ import {coreGlyph} from '../items/core-glyph.mjs';
 import {TREE_NODES,TREE_BOUNDS,CLASS_START_NODES,shortestTalentRoute,talentRefundImpact,rankedTalentSearch,talentNodeRadius,talentRoad} from '../core/talent-tree.mjs';
 import {getStats,passivePoints,refundCost,canRefundNode} from '../core/engine.mjs';
 import {clusterSpent} from '../game/jewels.mjs';
-import {historyMap} from '../game/history.mjs';
+import {radiusNodeEffects,leapNodeIds} from '../game/radius-jewels.mjs';
 
 const nodes=new Map(TREE_NODES.map(n=>[n.id,n]));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -71,7 +71,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   const nodeId=()=>hover||selected||CLASS_START_NODES[state().classId];
   function reset(){selected=null;hover=null;query='';trace=[];camera=null;expanded=false;owner=null;planning=false;steps=[];}
   function destroy(){controller?.abort();controller=null;tooltip?.remove();tooltip=null;hover=null;pointers.clear();markers.clear();links.clear();drag=null;pinch=null;root=null;svg=null;}
-  const routeFor=id=>trace.length?(trace.at(-1)===id?trace:[]):shortestTalentRoute(frontier(),state().classId,id);
+  const routeFor=id=>trace.length?(trace.at(-1)===id?trace:[]):leapNodeIds(state()).has(id)?[id]:shortestTalentRoute(frontier(),state().classId,id);
   function render(){
     const s=state();if(owner!==s.classId){reset();owner=s.classId;}
     if(!selected)selected=CLASS_START_NODES[s.classId];
@@ -224,8 +224,8 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   }
   function preview(id){
     const s=state(),node=nodes.get(id),active=s.allocated.includes(id),route=active?[]:routeFor(id),impact=active?talentRefundImpact(s.allocated,s.classId,id):[];
-    const change=historyMap(s)?.get(id);
-    return {s,node:change?{...node,description:`历史改造：${change.after}（原为${change.before}）`}:node,active,route,impact,start:id===CLASS_START_NODES[s.classId],canPay:route.length>0&&route.length<=passivePoints(s)};
+    const fx=radiusNodeEffects(s).get(id);
+    return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,route,impact,start:id===CLASS_START_NODES[s.classId],canPay:route.length>0&&route.length<=passivePoints(s)};
   }
   function summary(p){
     if(planning&&planned().includes(p.node.id))return '已加入试点 · 尚未花点';

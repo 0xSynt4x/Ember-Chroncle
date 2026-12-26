@@ -3,6 +3,15 @@ import {parseLine,rollRange} from '../items/pob-mods.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
 import {NORMAL_JEWEL_MODS,ABYSS_JEWEL_MODS} from '../data/pob-jewel-data.mjs';
 import {CLUSTER_SIZES,CLUSTER_NOTABLES,CLUSTER_KEYSTONES,CLUSTER_MODS} from '../data/cluster-jewel-data.mjs';
+import {equippedAbyssItems,socketedAbyssJewels,affectingAbyssJewels,
+  jewelInAbyssSocket,uniqueLineValue,hasUniqueLine,
+  validateAbyssSockets,validateAbyssState} from './abyss.mjs';
+import {rollUniqueJewel,uniqueJewelDisplayLines,uniqueJewelSocketError,
+  validUniqueJewel,createUniqueJewelEnv,uniqueJewelStatsInto,
+  adornedEffectPct} from './unique-jewels.mjs';
+import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
+import {connectedWithLeap} from './radius-jewels.mjs';
+export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 
 // Original jewel system: jewels are items with rolled affixes from the PoB
 // pools. Normal/abyss jewels socket into allocated passive-tree jewel
@@ -24,7 +33,7 @@ export const SOCKETS=TREE_NODES.filter(n=>n.isJewelSocket).map(node=>{
 });
 const sockets=new Map(SOCKETS.map(slot=>[slot.branch,slot]));
 const passives=TREE_NODES.filter(n=>!n.isJewelSocket&&['small','travel','notable'].includes(n.kind));
-// Kept for the history (timeless-style) jewel radius preview.
+// Radius preview helper (radius-jewels.mjs owns settlement).
 export function jewelTargets(slot,radius,kind='all'){
   return passives.filter(n=>{
     const type=n.kind==='travel'?'small':n.kind;
@@ -236,11 +245,28 @@ export function rollClusterJewel(rng,{level=1,rarity,id,size,enchant}={}){
 }
 // Unique cluster jewels (Simulacrum drops in game; here a small share of
 // cluster drops at high item level).
+export const UNIQUE_CLUSTER_KEYSTONES=[
+  ['calamitous-visions','Calamitous Visions','Lone Messenger'],
+  ['the-front-line','The Front Line',"Veteran's Awareness"],
+  ['the-interrogation','The Interrogation','Secrets of Suffering'],
+  ['kitavas-teachings',"Kitava's Teachings",'Disciple of Kitava'],
+  ['natural-affinity','Natural Affinity',"Nature's Patience"],
+  ['one-with-nothing','One With Nothing','Hollow Palm Technique'],
+  ['the-siege','The Siege','Kineticism'],
+];
 export function rollUniqueClusterJewel(rng,{level=1,id}={}){
   level=Math.max(1,Math.min(100,Math.floor(level)||1));
   const base={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind:'cluster',
     level,rarity:'unique',enchant:'nothingness',affixes:[]};
-  if(rng()<.5){
+  const pick=rng();
+  if(pick<7/9){
+    // Keystone small clusters: 2 passives, one is the fixed keystone.
+    const [unique,name,keystone]=UNIQUE_CLUSTER_KEYSTONES[
+      Math.floor(rng()*UNIQUE_CLUSTER_KEYSTONES.length)];
+    return {...base,size:'small',name,unique,nodes:2,sockets:0,
+      affixes:[{id:`keystone:${keystone}`,side:'prefixes',values:[]}]};
+  }
+  if(pick<8/9){
     // Voices: 3 jewel sockets plus 1/3/5/7 nothingness small passives.
     const small=[1,3,5,7][Math.floor(rng()*4)];
     return {...base,size:'large',name:'Voices',unique:'voices',
@@ -354,6 +380,9 @@ export function rollJewel(rng,{kind='normal',level=1,rarity,id}={}){
     if(level>=68&&rng()<.02)return rollUniqueClusterJewel(rng,{level,id});
     return rollClusterJewel(rng,{level,rarity,id});
   }
+  // Legendary tier inside the jewel drop roll (same 2% share as unique
+  // cluster jewels): fixed unique jewels for normal/abyss kinds.
+  if(!rarity&&rng()<.02)return rollUniqueJewel(rng,{kind,level,id});
   rarity=rarity||(rng()<.35?'rare':rng()<.8?'magic':'normal');
   const jewel={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind,level,rarity};
   const bases=BASES[kind];
@@ -380,7 +409,7 @@ const CRAFT_CURRENCIES=['transmute','alteration','augment','regal','alchemy',
 export function craftJewel(s,jewelId,currency,rng){
   const jewel=(s.jewelBag||[]).find(j=>j.id===jewelId);
   if(!jewel)return {ok:false,message:'找不到这颗珠宝。'};
-  if(Object.values(s.jewels||{}).includes(jewelId))
+  if(Object.values(s.jewels||{}).includes(jewelId)||jewelInAbyssSocket(s,jewelId))
     return {ok:false,message:'请先取下已镶嵌的珠宝再制作。'};
   if(!CRAFT_CURRENCIES.includes(currency))
     return {ok:false,message:'该通货不能用于珠宝。'};
@@ -519,6 +548,11 @@ export function jewelLines(jewel){
     if(jewel.corrupted)lines.push('已腐化');
     return lines;
   }
+  if(jewel.rarity==='unique'){
+    const lines=uniqueJewelDisplayLines(jewel);
+    if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
+    return lines;
+  }
   const lines=jewel.affixes.map(affix=>{
     const def=jewelModDef(affix.id);
     return def.effects.map(effect=>{
@@ -578,8 +612,19 @@ export function setJewel(s,branch,id){
     return {ok:false,message:'先点亮此珠宝插槽（天赋插槽或星团插槽节点）。'};
   s.jewels??={};
   const old=s.jewels[branch];
+  // Removing/replacing a Thread of Hope / Intuitive Leap must not strand
+  // passives allocated through its ring.
+  const strandsLeapNodes=nextId=>{
+    if(!old||old===nextId)return false;
+    const jewels={...s.jewels};
+    if(nextId)jewels[branch]=nextId;else delete jewels[branch];
+    return connectedWithLeap(s,s.allocated)
+      &&!connectedWithLeap({...s,jewels},s.allocated);
+  };
   if(id===null){
     if(!old)return {ok:false,message:'该插槽没有珠宝。'};
+    if(strandsLeapNodes(null))
+      return {ok:false,message:'取下这颗珠宝会使靠其半径点亮的天赋断开，请先返还那些天赋。'};
     clearSocketTree(s,branch);
     return {ok:true,message:'已取下珠宝（含嵌套珠宝），放回珠宝仓库。'};
   }
@@ -588,8 +633,14 @@ export function setJewel(s,branch,id){
   if(old===id)return {ok:false,message:'这颗珠宝已镶在这里。'};
   if(Object.values(s.jewels).includes(id))
     return {ok:false,message:'请先从其他插槽取下这颗珠宝。'};
+  if(jewelInAbyssSocket(s,id))
+    return {ok:false,message:'请先从装备的深渊插槽卸下这颗珠宝。'};
   if(!fitsSocket(jewel,socketSizeLimit(s,branch)))
     return {ok:false,message:'星团插槽只能镶嵌更小的星团珠宝或普通/深渊珠宝。'};
+  const uniqueError=uniqueJewelSocketError(s,jewel,old);
+  if(uniqueError)return {ok:false,message:uniqueError};
+  if(strandsLeapNodes(id))
+    return {ok:false,message:'换下这颗珠宝会使靠其半径点亮的天赋断开，请先返还那些天赋。'};
   clearSocketTree(s,branch);
   s.jewels={...s.jewels,[branch]:id};
   return {ok:true,message:`已镶嵌${jewelName(jewel)}`};
@@ -641,18 +692,18 @@ export function pruneJewels(s){
   for(const key of Object.keys(s.clusterAlloc||{}))
     if(!s.jewels?.[key])delete s.clusterAlloc[key];
 }
-function affixStats(affix,stats){
+function affixStats(affix,stats,scale=1){
   const def=jewelModDef(affix.id);
   if(!def)return;
   for(const effect of def.effects){
     if(!effect.stats)continue;
     effect.stats.forEach((key,index)=>{
       const value=(effect.constant??affix.values[effect.offset+(effect.pair?index:0)]/effect.scale);
-      stats[key]=(stats[key]||0)+value;
+      stats[key]=(stats[key]||0)+value*scale;
     });
   }
 }
-function implicitStats(jewel,stats){
+function implicitStats(jewel,stats,scale=1){
   if(!jewel.implicit)return;
   const mod=clusterModById.get(jewel.implicit.id);
   if(!mod)return;
@@ -662,7 +713,7 @@ function implicitStats(jewel,stats){
     if(!effect.stats)return;
     effect.stats.forEach((key,index)=>{
       const value=jewel.implicit.values[effect.offset+(effect.pair?index:0)]/effect.scale;
-      stats[key]=(stats[key]||0)+value;
+      stats[key]=(stats[key]||0)+value*scale;
     });
   });
 }
@@ -670,17 +721,162 @@ function mergeInto(stats,extra,scale=1){
   for(const [key,value] of Object.entries(extra||{}))
     if(typeof value==='number')stats[key]=(stats[key]||0)+value*scale;
 }
+// ---------------------------------------------------------------------------
+// Abyssal sockets in equipped gear. Jewel affixes settle through the same
+// affixStats channel as tree jewels, scaled by the item's increased-effect
+// lines (Darkness Enthroned, plus the generic socketed-eye effect mods).
+// The conditional unique lines are evaluated here against the real
+// socketed/affecting jewels; unique-effects.mjs returns {cut:true} for
+// them so the text channel never double-counts. Combat-only parts
+// (triggers, charge gain/loss) are flagged here and consumed by the
+// engine hooks in advanceGame/killEnemy.
+// ---------------------------------------------------------------------------
+const EYE_EFFECT_MODS={
+  MagicMurderousJewelEffect:['magic','murderous'],
+  MagicSearchingJewelEffect:['magic','searching'],
+  MagicHypnoticJewelEffect:['magic','hypnotic'],
+  MagicGhastlyJewelEffect:['magic','ghastly'],
+  RareMurderousJewelEffect:['rare','murderous'],
+  RareSearchingJewelEffect:['rare','searching'],
+  RareHypnoticJewelEffect:['rare','hypnotic'],
+  RareGhastlyJewelEffect:['rare','ghastly'],
+};
+function abyssJewelEffectScale(item,jewel){
+  let scale=1;
+  const darkness=uniqueLineValue(item,/increased Effect of Socketed Abyss Jewels/);
+  if(darkness)scale+=darkness/100;
+  for(const affix of [...(item.prefixes||[]),...(item.suffixes||[])]){
+    const spec=EYE_EFFECT_MODS[affix.id];
+    if(spec&&jewel.rarity===spec[0]&&jewel.base===spec[1])
+      scale+=(affix.values?.[0]||0)/100;
+  }
+  return scale;
+}
+const addStat=(stats,key,value)=>{if(value)stats[key]=(stats[key]||0)+value;};
+function abyssEquipmentStats(s,skill,stats,treeJewelIds,env){
+  const items=equippedAbyssItems(s);
+  if(!items.length)return;
+  const affecting=affectingAbyssJewels(s,treeJewelIds);
+  const isAttack=skill?.tags?.includes('攻击');
+  let spiritCap=0;
+  for(const item of items){
+    const socketed=socketedAbyssJewels(s,item).filter(Boolean);
+    const eyeCount=base=>socketed.filter(jewel=>jewel.base===base).length;
+    for(const jewel of socketed){
+      const scale=abyssJewelEffectScale(item,jewel);
+      implicitStats(jewel,stats,scale);
+      if(jewel.rarity==='unique')uniqueJewelStatsInto(stats,jewel,env,scale);
+      else for(const affix of jewel.affixes)affixStats(affix,stats,scale);
+    }
+    // Subsume the Source: retained modifiers scaled by explicit magnitudes.
+    if(item.subsumedModifiers?.some(Boolean)){
+      const magnitude=1+(uniqueLineValue(item,
+        /increased Explicit Modifier magnitudes/)||0)/100;
+      for(const affix of item.subsumedModifiers)
+        if(affix)affixStats(affix,stats,magnitude);
+    }
+    // Lightpoacher / Hale Negator: spirit charge cap and sources.
+    if(hasUniqueLine(item,/Maximum Spirit Charges per Abyss Jewel affecting you/))
+      spiritCap+=affecting.length;
+    if(hasUniqueLine(item,/Trigger Level 20 Spirit Burst/)){
+      stats.spiritBurstTrigger=1;
+      const charges=Math.min(s.spiritCharges?.count||0,spiritCap||Infinity);
+      // Gain 5% of Physical Damage as Extra Damage of each Element per
+      // Spirit Charge (current charges, capped by the cap computed so far;
+      // the helmet is the only cap source that can coexist with itself).
+      for(const key of ['extraPhysFire','extraPhysCold','extraPhysLightning'])
+        addStat(stats,key,.05*charges);
+    }
+    if(hasUniqueLine(item,/^Gain a Spirit Charge on Kill$/))
+      stats.spiritChargeOnKill=1;
+    if(hasUniqueLine(item,/^Gain a Spirit Charge every second$/))
+      stats.spiritChargePerSecond=1;
+    if(hasUniqueLine(item,/lose all Spirit Charges when taking a Savage Hit/)){
+      stats.loseSpiritChargesOnSavageHit=1;
+      stats.spiritChargeLoseLifeRecoverPct=
+        (uniqueLineValue(item,/Recover \(2-3\)% of Life when you lose a Spirit Charge/)||0)/100;
+      stats.spiritChargeLoseEsRecoverPct=
+        (uniqueLineValue(item,/Recover \(2-3\)% of Energy Shield when you lose a Spirit Charge/)||0)/100;
+    }
+    // Tombfist: attack-hit intimidate/maim with the matching eye socketed.
+    if(isAttack&&hasUniqueLine(item,/Murderous Eye Jewel Socketed, Intimidate/)
+      &&eyeCount('murderous'))stats.intimidateChance=Math.max(stats.intimidateChance||0,1);
+    if(isAttack&&hasUniqueLine(item,/Searching Eye Jewel Socketed, Maim/)
+      &&eyeCount('searching'))stats.maimChance=Math.max(stats.maimChance||0,1);
+    // Command of the Pit.
+    if(hasUniqueLine(item,/Hypnotic Eye Jewel Socketed, gain Arcane Surge/)
+      &&eyeCount('hypnotic'))stats.arcaneSurgeOnSpellHit=1;
+    if(hasUniqueLine(item,/Ghastly Eye Jewel Socketed, Minions have 25% chance to gain Unholy Might/)
+      &&eyeCount('ghastly'))stats.minionUnholyMightOnSpellHitChance=.25;
+    // Bubonic Trail: rarity of any affecting abyss jewel.
+    if(hasUniqueLine(item,/Triggers Level 20 Death Walk/)){
+      stats.deathWalk=1;
+      if(affecting.some(jewel=>jewel.rarity==='rare'))
+        addStat(stats,'elementalAilmentDurationTakenPct',
+          -(uniqueLineValue(item,/reduced Duration of Elemental Ailments on You/)||0)/100);
+      if(affecting.some(jewel=>jewel.rarity==='magic'))
+        addStat(stats,'movementSpeed',
+          (uniqueLineValue(item,/increased Movement Speed while affected by a Magic Abyss Jewel/)||0)/100);
+      if(affecting.some(jewel=>jewel.rarity==='unique'))
+        addStat(stats,'manaReservationEfficiency',
+          (uniqueLineValue(item,/increased Reservation Efficiency of Skills while affected by a Unique Abyss Jewel/)||0)/100);
+    }
+    // Shroud of the Lightless: per affecting abyss jewel.
+    if(hasUniqueLine(item,/Trigger Level 20 Shade Form/)){
+      stats.shadeFormTrigger=1;
+      addStat(stats,'hpPct',.03*affecting.length);
+      addStat(stats,'manaPct',.03*affecting.length);
+      addStat(stats,'elementalPenetration',.04*affecting.length);
+    }
+    // Spinesnatch: per socketed eye jewel in this item.
+    if(hasUniqueLine(item,/per socketed Murderous Eye Jewel/)){
+      addStat(stats,'physicalPct',
+        (uniqueLineValue(item,/increased Physical Damage per socketed Murderous/)||0)/100*eyeCount('murderous'));
+      addStat(stats,'attackSpeed',
+        (uniqueLineValue(item,/increased Attack Speed per socketed Searching/)||0)/100*eyeCount('searching'));
+      addStat(stats,'critChancePct',
+        (uniqueLineValue(item,/increased Critical Strike Chance per socketed Hypnotic/)||0)/100*eyeCount('hypnotic'));
+      addStat(stats,'minionImpaleChance',
+        (uniqueLineValue(item,/chance to Impale on Attack Hit per socketed Ghastly/)||0)/100*eyeCount('ghastly'));
+    }
+    // Wraithlord.
+    if(hasUniqueLine(item,/maximum number of Raised Spectres per Socketed Ghastly/)){
+      addStat(stats,'minionSpectreLimit',eyeCount('ghastly'));
+      stats.nonSpectreMinionsForbidden=1;
+    }
+  }
+  if(spiritCap)stats.spiritChargeCap=(stats.spiritChargeCap||0)+spiritCap;
+  if(s.spiritCharges?.count)
+    stats.spiritCharges=Math.min(s.spiritCharges.count,spiritCap);
+}
 export function jewelStats(s,skill,baseStats){
   const stats={};
-  if(!s.jewels)return stats;
   const bag=new Map((s.jewelBag||[]).map(j=>[j.id,j]));
-  for(const [key,id] of Object.entries(s.jewels)){
+  const treeJewelIds=[];
+  const treeEntries=[];
+  for(const [key,id] of Object.entries(s.jewels||{})){
     if(!jewelSocketUnlocked(s,key))continue;
     const jewel=bag.get(id);
     if(!jewel)continue;
-    implicitStats(jewel,stats);
+    treeJewelIds.push(id);
+    treeEntries.push({key,jewel});
+  }
+  const env=createUniqueJewelEnv(s,skill,baseStats,{
+    treeJewels:treeEntries,
+    affectingAbyss:affectingAbyssJewels(s,treeJewelIds),
+  });
+  const adornedScale=1+adornedEffectPct(treeEntries);
+  for(const {key,jewel} of treeEntries){
+    // The Adorned amplifies corrupted magic jewels in tree sockets.
+    const scale=jewel.corrupted&&jewel.rarity==='magic'&&jewel.kind!=='cluster'
+      ?adornedScale:1;
+    implicitStats(jewel,stats,scale);
     if(jewel.kind!=='cluster'){
-      for(const affix of jewel.affixes)affixStats(affix,stats);
+      if(jewel.rarity==='unique'){
+        env.socketNodeId=sockets.get(key.split('/')[0])?.nodeId;
+        env.socketBranch=key;
+        uniqueJewelStatsInto(stats,jewel,env);
+      }else for(const affix of jewel.affixes)affixStats(affix,stats,scale);
       continue;
     }
     const enchant=clusterEnchant(jewel);
@@ -712,6 +908,9 @@ export function jewelStats(s,skill,baseStats){
       }
     }
   }
+  env.socketNodeId=null;
+  env.socketBranch=null;
+  abyssEquipmentStats(s,skill,stats,treeJewelIds,env);
   return stats;
 }
 function validAffix(kind,affix,used){
@@ -772,6 +971,13 @@ export function validateJewels(s){
         throw Error('星团珠宝词缀无效。');
       if(clusterNodeList(jewel).length!==jewel.nodes)
         throw Error('星团珠宝节点无效。');
+      if(jewel.rarity==='unique'&&jewel.unique!==undefined
+        &&!['voices','megalomaniac',
+          ...UNIQUE_CLUSTER_KEYSTONES.map(([id])=>id)].includes(jewel.unique))
+        throw Error('传奇星团珠宝数据无效。');
+    }else if(jewel.rarity==='unique'){
+      if(!Array.isArray(jewel.affixes)||jewel.affixes.length||!validUniqueJewel(jewel))
+        throw Error('传奇珠宝数据无效。');
     }else{
       if(!BASES[jewel.kind].some(([base])=>base===jewel.base)
         ||!['normal','magic','rare'].includes(jewel.rarity)||!Array.isArray(jewel.affixes))
@@ -813,5 +1019,19 @@ export function validateJewels(s){
         ||(list.length&&connectedToEntrance(nodes,allocated).size!==list.length))
         throw Error('星团天赋数据无效。');
     }
+  }
+  validateAbyssSockets(s,bag);
+  validateAbyssState(s);
+  for(const jewel of bag.values()){
+    if(jewel.rarity!=='unique'||!jewel.unique)continue;
+    const def=uniqueJewelDef(jewel.unique);
+    if(def?.limit&&socketedUniqueJewelCount(s,def)>def.limit)
+      throw Error('传奇珠宝超过镶嵌限制。');
+  }
+  for(const item of [...Object.values(s.equipment||{}),
+    ...(s.inventory||[]),...(s.stash||[])].filter(Boolean)){
+    for(const affix of item.subsumedModifiers||[])
+      if(affix&&!validAffix('abyss',affix,new Set()))
+        throw Error('被吞噬的深渊词缀无效。');
   }
 }

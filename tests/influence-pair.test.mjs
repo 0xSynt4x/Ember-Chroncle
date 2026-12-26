@@ -48,7 +48,7 @@ test('awakening guarantees both factions, chaos keeps the tags and rerolls from 
   for(const k of ['kills','seed','equipment','inventory','playerHp'])assert.deepEqual(offline[k],online[k],k);
 });
 
-test('essence reserves its source group while both rare rerolls preserve the base influence',()=>{
+test('veiled chaos reserves its source group while both rare rerolls preserve the base influence',()=>{
   const s=createGame('scion',824891);s.level=100;
   const use=(item,currency)=>{
     s.currency[currency]=10000;
@@ -59,12 +59,12 @@ test('essence reserves its source group while both rare rerolls preserve the bas
     assert.ok(pobModsForItem({...item,influences:[influence]}).some(d=>d.influence===influence));
     use(item,influence);
     assert.deepEqual(rareSourceOptions(item),[[]]);
-    s.currency.essence=10000;
+    s.currency['veiled-chaos']=10000;
     for(let attempt=0;attempt<100;attempt++){
-      const currency=attempt%2?'essence':'chaos';
+      const currency=attempt%2?'veiled-chaos':'chaos';
       use(item,currency);
       assert.deepEqual(item.influences,[influence]);
-      assert.equal(affixes(item).filter(a=>a.artisan==='essence').length,attempt%2);
+      assert.equal(affixes(item).filter(a=>a.artisan==='veiled').length,attempt%2);
       checkRare(item);
     }
     assert.deepEqual(deserializeGame(serializeGame(s)).inventory,[item]);

@@ -1,5 +1,5 @@
 import {random} from '../core/systems.mjs';
-import {syncUniqueSockets} from './unique-sockets.mjs';
+import {socketRules, syncUniqueSockets} from './unique-sockets.mjs';
 import {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_EXTRA} from './item-bases.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS} from '../data/pob-mod-data.mjs';
 import {parseLine, rollRange} from './pob-mods.mjs';
@@ -163,6 +163,11 @@ export function grantCorruption(s, item, count) {
 export function grantWhiteSockets(s, item) {
   const colors = item.sockets?.colors;
   if (!colors?.length) return '仅腐化，属性不变。';
+  // Fixed-colour / locked unique sockets cannot be recoloured even by
+  // corruption (Tabula Rasa stays white, Skin of the Loyal cannot be
+  // modified); the corruption itself still applies.
+  const rule = socketRules(item);
+  if (rule.locked || rule.colors || rule.white) return '仅腐化，固定插槽颜色不变。';
   const count = 1 + Math.floor(random(s) * colors.length);
   const indexes = colors.map((_, index) => index);
   for (let i = indexes.length - 1; i > 0; i--) {

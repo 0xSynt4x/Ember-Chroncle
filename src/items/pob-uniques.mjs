@@ -3,12 +3,53 @@ import {SKILLS} from '../core/data.mjs';
 import {gemColor, socketInfo, validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
-import {uniqueLineStats} from './unique-effects.mjs';
+import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
+import {pobModStats} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
+import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
 const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
-const ordinary = POB_UNIQUES.filter(def => !def.restricted);
+// 掉落池语义（用户 2026-12-26 拍板）：传奇全部接入进常规掉落池，不再按
+// restricted/年份挡件；唯一例外是含陷阱/地雷/位移/旗帜（本游戏不做系统）
+// 词条的传奇整件不掉落（注册表 EXCLUDED_UNIQUE_IDS，28 件）。掉落、王座
+// 兑换 legendChoices、远古石/污秽神话石重铸都走 pobUniquesFor(Slot) 的
+// ordinary 池，追猎奖励名单由测试保证不在排除名单内。
+// def.restricted/restrictions 保留，只作来源说明。
+const excludedUniqueIds = new Set(EXCLUDED_UNIQUE_IDS);
+export function uniqueInDropPool(def) {
+  return !!def && !excludedUniqueIds.has(def.id);
+}
+
+// 词条标注（注册表驱动，口径见 src/data/unique-line-registry.mjs 头注）：
+// 生效/纯外观 flavour 不标（note 为 null），工艺系统标「工艺系统未开放」，
+// 未实现标「未生效」，不做系统标「本游戏不做X」。注册表缺失/过期时回退
+// 旧口径（未映射标未生效）。
+const NOTE_BY_CODE = {
+  x: '未生效', c: '工艺系统未开放', t: '本游戏不做陷阱', n: '本游戏不做地雷',
+  g: '本游戏不做陷阱/地雷', v: '本游戏不做位移', b: '本游戏不做旗帜',
+};
+export function uniqueLineAnnotation(def, index) {
+  const code = UNIQUE_LINE_NOTES[def?.id]?.[index];
+  if (!code) return {code: def?.lines[index]?.mapped ? '.' : 'x', note: def?.lines[index]?.mapped ? null : '未生效'};
+  return {code, note: NOTE_BY_CODE[code] ?? null};
+}
+
+// 整件不掉落的原因（图鉴展示用），在池内返回 null。
+export function uniqueExclusionReason(def) {
+  if (!def || uniqueInDropPool(def)) return null;
+  const systems = [...new Set([...(UNIQUE_LINE_NOTES[def.id] ?? '')]
+    .filter(code => 'tngvb'.includes(code))
+    .map(code => NOTE_BY_CODE[code].replace('本游戏不做', '')))];
+  if (systems.includes('陷阱/地雷')) {
+    for (const part of ['陷阱', '地雷']) {
+      const at = systems.indexOf(part);
+      if (at >= 0) systems.splice(at, 1);
+    }
+  }
+  return `不掉落 · 本游戏不做${systems.join('、') || '陷阱/地雷/位移/旗帜'}`;
+}
+const ordinary = POB_UNIQUES.filter(uniqueInDropPool);
 const byBase = Map.groupBy(ordinary, def => def.baseId);
 const bySlot = Map.groupBy(ordinary, def => def.slot);
 const slotFor = slot => ['ring1', 'ring2'].includes(slot) ? 'ring' : slot;
@@ -126,7 +167,33 @@ function recentActive(s, line) {
 }
 
 function hasInfluence(item, influence) {
-  return item?.influences?.includes(influence) || pobUniqueDefinition(item)?.flags.includes(`${influence[0].toUpperCase()}${influence.slice(1)} Item`);
+  const def = pobUniqueDefinition(item);
+  // Venarius' Astrolabe carries Elder, Shaper and every Conqueror
+  // influence as a line rather than definition flags.
+  const allInfluences = def?.lines.some(line =>
+    line.text === 'Has Elder, Shaper and all Conqueror Influences');
+  return item?.influences?.includes(influence) || allInfluences ||
+    def?.flags.includes(
+      `${influence[0].toUpperCase()}${influence.slice(1)} Item`);
+}
+
+// B13a handedness lines, read straight off the unique definition so
+// condition evaluation does not recurse into pobUniqueStats.
+const hasUniqueLineText = (item, text) =>
+  Boolean(pobUniqueDefinition(item)?.lines.some(line => line.text === text));
+const ONE_HANDED_MELEE_TYPES = ['claw', 'dagger', 'sword', 'axe', 'mace',
+  'sceptre'];
+function weaponCountsAsType(weapon, type) {
+  if (!weapon) return false;
+  if (weapon.weaponType === type) return true;
+  // Varunastra counts as all one handed melee weapon types.
+  return ONE_HANDED_MELEE_TYPES.includes(type) &&
+    hasUniqueLineText(weapon, 'Counts as all One Handed Melee Weapon Types');
+}
+function countsAsDualWielding(equipment) {
+  return Boolean(equipment.weapon?.weaponType &&
+    (equipment.offhand?.weaponType ||
+      hasUniqueLineText(equipment.weapon, 'Counts as Dual Wielding')));
 }
 
 // The active skill and its manual supports occupy the linked main group.
@@ -172,7 +239,7 @@ function effectCount(line, item, s, isAttack) {
     case 'off': return Number(item === equipment.offhand);
     case 'attack': return Number(!!isAttack);
     case 'offAttack': return Number(!!isAttack && item === equipment.offhand);
-    case 'dual': return Number(!!equipment.weapon?.weaponType && !!equipment.offhand?.weaponType);
+    case 'dual': return Number(countsAsDualWielding(equipment));
     case 'shield': return Number(baseDefinition(equipment.offhand)?.type === 'Shield');
     case 'emptyOffhand': return Number(!equipment.offhand);
     case 'recentWarcry': return Number(s.warcries?.recent.length > 0);
@@ -184,12 +251,12 @@ function effectCount(line, item, s, isAttack) {
       return Number(!!hasInfluence(opposite, line.influence));
     }
     case 'influenceCount': return Object.values(equipment).filter(gear => hasInfluence(gear, line.influence)).length;
-    case 'weaponType': return Number([equipment.weapon, equipment.offhand].some(weapon => weapon?.weaponType === line.weaponType));
+    case 'weaponType': return Number([equipment.weapon, equipment.offhand].some(weapon => weaponCountsAsType(weapon, line.weaponType)));
     case 'minionFamily': {
       const family = SKILLS.find(skill => skill.id === s.skillId)?.effects?.minion?.family;
       return Number(line.minionFamilies?.includes(family));
     }
-    case 'weaponAttack': return isAttack ? [equipment.weapon, equipment.offhand].filter(gear => gear?.weaponType === line.weaponType).length /
+    case 'weaponAttack': return isAttack ? [equipment.weapon, equipment.offhand].filter(gear => weaponCountsAsType(gear, line.weaponType)).length /
       (equipment.offhand?.weaponType ? 2 : 1) : 0;
     case 'socketColor': return item.sockets?.colors.filter(color => color === line.color).length ?? 0;
     case 'emptySockets': return emptySockets(s, item).length;
@@ -212,24 +279,254 @@ function effectCount(line, item, s, isAttack) {
   }
 }
 
+
+// Rolled text of an unmapped line, joining split fragments whose second
+// half carries the condition ("Gain ... if you've" + "used a Sapphire
+// Flask Recently"). Yields [text, linesConsumed].
+const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength)$/;
+function rolledUniqueText(item, line, index) {
+  let text = line.text;
+  const rolled = item.uniqueValues?.[index] || [];
+  line.ranges.forEach((r, j) => {
+    text = text.replace(/\([\d.]+-[\d.]+\)/, String(rolled[j] ?? (r.min + r.max) / 2));
+  });
+  return text;
+}
+function unmappedUniqueText(item, def, index) {
+  const line = def.lines[index];
+  let text = rolledUniqueText(item, line, index);
+  const next = def.lines[index + 1];
+  if (next && !next.mapped && JOIN_NEXT_LINE.test(next.text)) {
+    text += ' ' + rolledUniqueText(item, next, index + 1);
+    return [text, 2];
+  }
+  return [text, 1];
+}
+
+const lifeModifierCache = new WeakMap();
+function hasLifeModifier(item) {
+  if (!item) return false;
+  const sig = [...(item.prefixes || []), ...(item.suffixes || [])]
+    .map(mod => mod.id).join(',') + '|' + (item.uniqueId || '');
+  const cached = lifeModifierCache.get(item);
+  if (cached?.sig === sig) return cached.value;
+  const value = hasLifeModifierUncached(item);
+  lifeModifierCache.set(item, {sig, value});
+  return value;
+}
+function hasLifeModifierUncached(item) {
+  if ((item.implicits || []).some(mod => ['maxHp', 'hpPct'].includes(mod.stat))) return true;
+  for (const mod of [...(item.prefixes || []), ...(item.suffixes || [])]) {
+    const effects = pobModStats(mod);
+    if (effects.global.maxHp || effects.global.hpPct ||
+        effects.local.maxHp || effects.local.hpPct) return true;
+  }
+  const def = pobUniqueDefinition(item);
+  return !!def?.lines.some(line => line.mapped &&
+    line.keys?.some(key => key === 'maxHp' || key === 'hpPct'));
+}
+
+// Live-state context for conditional unique lines (see unique-effects.mjs).
+// phase 'state' reads the game state; phase 'final' also reads the resolved
+// panel (result) for life/mana/reservation/attribute/resistance scaling.
+export function uniqueConditionContext(s, item, isAttack, phase = 'state', result = null) {
+  const equipment = s?.equipment ?? {};
+  const e = s?.enemy;
+  const alive = !!e && e.hp > 0;
+  const ailment = kind => alive && (e.ailments || []).some(a =>
+    a.kind === kind && a.remaining > 0 && a.rate > 0);
+  const curseCount = alive
+    ? Object.values(e.curseGems || {}).filter(entry => entry.until > s.elapsed).length : 0;
+  const enemy = {
+    present: alive,
+    bleeding: ailment('bleed'), ignited: ailment('ignite'),
+    burning: ailment('ignite') || ailment('burn'),
+    poisoned: ailment('poison'),
+    chilled: alive && e.chillTime > 0, frozen: alive && e.frozen > 0,
+    shocked: alive && e.shockTime > 0,
+    blinded: alive && e.blindUntil > s.elapsed,
+    taunted: alive && e.tauntUntil > s.elapsed,
+    hindered: alive && e.hinderedUntil > s.elapsed,
+    maimed: alive && e.maimUntil > s.elapsed,
+    cursed: curseCount > 0, curseCount,
+    curseExpiredFraction: alive ? Math.max(0, ...Object.values(e.curseGems || {})
+      .filter(entry => entry.until > s.elapsed && entry.duration > 0)
+      .map(entry => (s.elapsed - (entry.appliedAt ?? entry.until - entry.duration)) / entry.duration)) : 0,
+    fullLife: alive && e.hp >= e.maxHp, lowLife: alive && e.hp <= e.maxHp * .5,
+    witherStacks: alive && e.playerWither?.remaining > 0 ? e.playerWither.stacks : 0,
+    poisonStacks: alive ? (e.ailments || []).filter(a => a.kind === 'poison' && a.remaining > 0).length : 0,
+  };
+  enemy.ailmentTypes = [enemy.bleeding, enemy.ignited, enemy.poisoned, enemy.chilled,
+    enemy.frozen, enemy.shocked, alive && e.scorchUntil > s.elapsed,
+    alive && e.brittleUntil > s.elapsed, alive && e.sappedUntil > s.elapsed]
+    .filter(Boolean).length;
+  const units = (s?.allies?.units || []).filter(unit => unit?.hp > 0);
+  const family = (...names) => units.filter(unit =>
+    names.includes(unit.family) || names.includes(unit.kind)).length;
+  const deployments = kind => (s?.deployments?.instances || [])
+    .filter(d => d.kind === kind && d.status === 'active')
+    .reduce((n, d) => n + d.count, 0);
+  const allies = {
+    count: units.length,
+    minions: units.filter(unit => unit.kind !== 'totem').length,
+    zombies: family('raise-zombie', 'summon-zombie'),
+    skeletons: units.filter(unit => unit.family === 'summon-skeletons' ||
+      String(unit.kind || '').startsWith('skeleton')).length,
+    spectres: family('raise-spectre', 'spectre'),
+    ragingSpirits: family('summon-raging-spirit'),
+    golems: family('golem'),
+    totems: family('totem') + deployments('totem'),
+    brands: deployments('brand'),
+    corpses: s?.allies?.corpses || 0,
+  };
+  const equipped = Object.values(equipment).filter(Boolean);
+  const others = equipped.filter(gear => gear !== item);
+  const influenceNames = ['shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'];
+  const gear = {
+    itemSlot: item === equipment.weapon ? 'main' : item === equipment.offhand ? 'off'
+      : item === equipment.ring1 ? 'ring1' : item === equipment.ring2 ? 'ring2' : item?.slot,
+    unarmed: !equipment.weapon,
+    dualWielding: countsAsDualWielding(equipment),
+    emptyOffhand: !equipment.offhand,
+    shield: baseDefinition(equipment.offhand)?.type === 'Shield',
+    chest: !!equipment.body,
+    magicRing: [equipment.ring1, equipment.ring2].some(ring => ring?.rarity === 'magic'),
+    magicItem: equipped.some(gearItem => gearItem.rarity === 'magic'),
+    uniqueCount: equipped.filter(gearItem => gearItem.rarity === 'unique').length,
+    corruptedCount: equipped.filter(gearItem => gearItem.corrupted).length,
+    allCorrupted: equipped.length > 0 && equipped.every(gearItem => gearItem.corrupted),
+    allShaper: equipped.length > 0 && equipped.every(gearItem => hasInfluence(gearItem, 'shaper')),
+    allElder: equipped.length > 0 && equipped.every(gearItem => hasInfluence(gearItem, 'elder')),
+    influenceTypes: influenceNames.filter(name =>
+      others.some(gearItem => hasInfluence(gearItem, name))).length,
+    lifeModifiersOnOtherItems: item ? others.some(hasLifeModifier) : false,
+    whiteSockets: item?.sockets?.colors.filter(color => color === 'white').length ?? 0,
+    selfCursedVulnerability: equipped.some(gearItem =>
+      pobUniqueDefinition(gearItem)?.lines.some(line =>
+        line.text === 'You are Cursed with Vulnerability')),
+  };
+  const chargesEnabled = !!s?.charges?.enabled;
+  const charges = {
+    power: chargesEnabled ? s.charges.stacks.power.length : 0,
+    frenzy: chargesEnabled ? s.charges.stacks.frenzy.length : 0,
+    endurance: chargesEnabled ? s.charges.stacks.endurance.length : 0,
+    cap: chargesEnabled ? s.charges.cap : {power: 0, frenzy: 0, endurance: 0},
+  };
+  const playerAilments = s?.playerAilments || {};
+  const ctx = {
+    phase, isAttack: !!isAttack,
+    skillTags: SKILLS.find(skill => skill.id === s?.skillId)?.tags || [],
+    enemy, allies, gear, charges,
+    player: {
+      ailments: {
+        ignite: playerAilments.ignite > 0, chill: playerAilments.chill > 0,
+        shock: playerAilments.shock > 0, freeze: playerAilments.freeze > 0,
+        bleed: (playerAilments.bleeds || []).some(b => b.remaining > 0),
+      },
+      rage: s?.rage?.value || 0, rageMax: 30,
+      fortifyStacks: s?.fortifyTimer > 0 ? s.fortifyStacks || 0 : 0,
+      stance: s?.stance || 'blood',
+      flaskActive: (s?.flasks || []).some(slot => slot?.activeUntil > (s?.elapsed || 0)),
+      energyShield: s?.barrier || 0,
+      physicalAegisUp: false,
+      exertingWarcries: s?.warcries?.exerts > 0 ? 1 : 0,
+    },
+    recent: (key, seconds = 4) => {
+      const age = (s?.elapsed ?? 0) - s?.recent?.[key];
+      return age >= 0 && age < seconds;
+    },
+    recentCount: key => {
+      const list = key === 'kill' ? s?.recentKills
+        : key === 'shockedKill' ? s?.recentShockedKills
+        : key === 'shockNonShocked' ? s?.recentShockNonShocked : null;
+      return (list || []).filter(at => (s?.elapsed ?? 0) - at < 4).length;
+    },
+    final: null,
+  };
+  if (phase === 'final' && result) {
+    const uncappedResistance = {
+      fire: (result.resistance || 0) + (result.fireLightningRes || 0) + (result.fireResistance || 0),
+      cold: (result.resistance || 0) + (result.coldResistance || 0),
+      lightning: (result.resistance || 0) + (result.fireLightningRes || 0) + (result.lightningResistance || 0),
+      chaos: (result.chaosResistance || 0) + (result.resistance || 0) * .5 +
+        (result.intelligence || 0) * .001,
+    };
+    ctx.final = {
+      strength: result.strength || 0, dexterity: result.dexterity || 0,
+      intelligence: result.intelligence || 0,
+      omniscience: (result.strength || 0) + (result.dexterity || 0) + (result.intelligence || 0),
+      lowLife: !result.chaosImmune && s.playerHp <= result.fullLife * .5,
+      fullLife: s.playerHp >= result.maxHp,
+      lowMana: result.manaCap > 0 && s.mana <= result.manaCap * .5,
+      fullMana: result.manaCap > 0 && s.mana >= result.manaCap,
+      lifeReservedPct: result.lifeReservedPct || 0,
+      reservedLife: (result.fullLife || 0) * (result.lifeReservedPct || 0),
+      reservedMana: Math.max(0, (result.maxMana || 0) - (result.manaCap || 0)),
+      heraldCount: result.heraldCount || 0,
+      uncappedResistance,
+      lightningResistance: Math.min(uncappedResistance.lightning,
+        (result.resistCap ?? .75) + (result.maxLightningResistance || 0)),
+      barrierMax: result.barrierMax || 0,
+      lifeRegenPerSecond: (result.regen || 0) +
+        (result.fullLife || 0) * (result.lifeRegenPct || 0),
+    };
+  }
+  return ctx;
+}
+
+// Cache-invalidation signature for conditional unique stats: every state
+// input the evaluator reads, so needsRefresh recomputes when a gate flips.
+export function uniqueConditionSignature(s, stats) {
+  const ctx = uniqueConditionContext(s, null, true, 'final', stats);
+  const recentKeys = ['kill', 'block', 'hitEnemy', 'savageHit', 'vaalSkill',
+    'consumeCorpse', 'stanceChange', 'fireSkill', 'crit', 'hitTaken',
+    'flask_sapphire', 'flask_ruby', 'flask_topaz', 'flask_amethyst'];
+  return JSON.stringify([
+    Object.values(ctx.enemy), Object.values(ctx.allies),
+    ctx.player.ailments, ctx.player.rage, ctx.player.fortifyStacks,
+    ctx.player.stance, ctx.player.flaskActive, ctx.player.energyShield > 0,
+    ctx.player.exertingWarcries, ctx.charges,
+    recentKeys.map(key => ctx.recent(key) ? 1 : 0).join(''),
+    ctx.recentCount('kill'), ctx.recentCount('shockedKill'),
+    ctx.recentCount('shockNonShocked'),
+    ctx.final && [ctx.final.lowLife, ctx.final.fullLife, ctx.final.lowMana,
+      ctx.final.fullMana, ctx.final.lifeReservedPct,
+      Math.floor(ctx.final.reservedMana / 50), Math.floor(ctx.final.reservedLife / 100),
+      ctx.final.heraldCount, ctx.final.strength, ctx.final.dexterity,
+      ctx.final.intelligence,
+      ...Object.values(ctx.final.uncappedResistance).map(v => Math.floor(v * 100))],
+    Object.values(s?.equipment ?? {}).map(gearItem => gearItem
+      ? [gearItem.uniqueId || gearItem.baseId, gearItem.rarity,
+         gearItem.corrupted ? 1 : 0, (gearItem.influences || []).join('+'),
+         gearItem.sockets?.colors.join('') || ''].join(':') : '').join('|'),
+  ]);
+}
+
 export function pobUniqueStats(item, s, isAttack) {
   const result = {local:{}, global:{}};
   const def = pobUniqueDefinition(item);
   if (!def) return result;
   if (item.sockets !== undefined) validateSockets(item);
-  for (const [i, sourceLine] of def.lines.entries()) {
+  const conditionCtx = uniqueConditionContext(s, item, isAttack);
+  for (let i = 0; i < def.lines.length; i++) {
+    const sourceLine = def.lines[i];
     const line = runtimeLine(sourceLine);
     if (!line.mapped) {
       // Lines the generator did not map: exact-effect mapping by text,
-      // with rolled range values substituted. Cut/flavour lines do nothing.
-      let text = line.text;
-      const rolled = item.uniqueValues?.[i] || [];
-      line.ranges.forEach((r, j) => { text = text.replace(/\([\d.]+-[\d.]+\)/, String(rolled[j] ?? (r.min + r.max) / 2)); });
-      let extra = uniqueLineStats(text) || ascLineStats(text);
-      // Conditional lines only apply while their condition holds.
-      if (extra && /during any Flask Effect/i.test(text)) {
-        const flaskActive = (s?.flasks || []).some(slot => slot.activeUntil > (s?.elapsed || 0));
-        if (!flaskActive) extra = null;
+      // with rolled range values substituted. Conditional lines evaluate
+      // against live state (true zero while the condition is false);
+      // final-phase lines defer to applyUniqueLifeConditions.
+      // Cut/flavour lines do nothing.
+      const [text, consumed] = unmappedUniqueText(item, def, i);
+      i += consumed - 1;
+      let extra = conditionalUniqueLineStats(text, conditionCtx);
+      if (extra?.deferred) extra = null;
+      else if (!extra) {
+        extra = uniqueLineStats(text) || ascLineStats(text);
+        if (extra && /during any Flask Effect/i.test(text)) {
+          const flaskActive = (s?.flasks || []).some(slot => slot.activeUntil > (s?.elapsed || 0));
+          if (!flaskActive) extra = null;
+        }
       }
       if (extra && !extra.cut && !extra.flavour) {
         for (const [k, v] of Object.entries(extra)) {
@@ -297,6 +594,34 @@ export function applyUniqueAttributes(result, s, shieldDefences) {
 
 export function applyUniqueLifeConditions(result, s) {
   applyScaling(result, s, 'lifeConditions');
+  // Final-phase conditional text lines: life/mana/reservation gates and
+  // attribute/resistance scaling, evaluated against the resolved panel.
+  const isAttack = SKILLS.find(skill => skill.id === s.skillId)?.tags.includes('攻击');
+  for (const item of Object.values(s.equipment)) {
+    const def = pobUniqueDefinition(item);
+    if (!def || result.minionShield && item === s.equipment.offhand) continue;
+    const ctx = uniqueConditionContext(s, item, isAttack, 'final', result);
+    for (let i = 0; i < def.lines.length; i++) {
+      if (def.lines[i].mapped || replacedImplicit(item, def.lines[i])) continue;
+      const [text, consumed] = unmappedUniqueText(item, def, i);
+      i += consumed - 1;
+      const extra = conditionalUniqueLineStats(text, ctx);
+      if (!extra || extra.deferred) continue;
+      for (const [key, value] of Object.entries(extra)) {
+        if (typeof value !== 'number') continue;
+        if (key === 'armorPct') {
+          // Armour already received its increased modifier; fold this
+          // source into the same sum (same treatment as Onslaught armour).
+          result.armor *= (1 + (result.armorPct || 0) + value) / (1 + (result.armorPct || 0));
+          result.armorPct = (result.armorPct || 0) + value;
+        } else if (key === 'lessDamageTaken') {
+          result[key] = 1 - (1 - (result[key] || 0)) * (1 - value);
+        } else {
+          result[key] = (result[key] ?? 0) + value;
+        }
+      }
+    }
+  }
 }
 
 export function applyUniqueDefences(result, s) {
@@ -340,7 +665,10 @@ function applyScaling(result, s, phase, shieldDefences) {
       }
       const values = numbersFor(line, item.uniqueValues[i]);
       if (line.life) {
-        result.uniqueLifeChecks ??= {low:!!result.onLowLife, full:s.playerHp >= result.maxHp};
+        result.uniqueLifeChecks ??= {
+          low: !!result.onLowLife || !!result.countAsLowLife,
+          full: s.playerHp >= result.maxHp || !!result.countAsFullLife,
+        };
         if (!result.uniqueLifeChecks[line.life]) continue;
       }
       const amount = scalingAmount(line, result, shieldDefences);
@@ -360,19 +688,20 @@ function applyScaling(result, s, phase, shieldDefences) {
   }
 }
 
-function rolledText(line, values) {
-  if (line.flag) return `${line.local ? '本地·' : ''}${line.label}`;
+function rolledText(line, values, note) {
+  const suffix = note ? `（${note}）` : '';
+  if (line.flag) return `${line.local ? '本地·' : ''}${line.label}${suffix}`;
   if (!line.mapped) {
     let index = 0;
     const text = line.text.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, () => String(values[index++]));
-    return `${text.replaceAll('+-', '-')}（未生效）`;
+    return `${text.replaceAll('+-', '-')}${suffix}`;
   }
   const numbers = numbersFor(line, values);
   if (line.capped) numbers.pop();
   if (line.perLevels || line.timeInText || line.attribute && !line.proportional && !line.perUnit) numbers.pop();
   const value = numbers[0] * Math.sign(line.scale);
   const amount = numbers.length > 1 ? numbers.join('–') : `${value > 0 ? '+' : ''}${value}${Math.abs(line.scale) === .01 ? '%' : ''}`;
-  return `${line.local ? '本地·' : ''}${line.label} ${amount}`;
+  return `${line.local ? '本地·' : ''}${line.label} ${amount}${suffix}`;
 }
 
 export function pobUniqueLines(item) {
@@ -380,9 +709,13 @@ export function pobUniqueLines(item) {
   if (!def) return [];
   return def.lines.flatMap((sourceLine, index) => {
     const line = runtimeLine(sourceLine);
+    // 运行时补映射的词条已生效，不受注册表旧状态标注（重跑审计后注册表同步）。
+    const {code, note} = !sourceLine.mapped && line.mapped
+      ? {code:'.', note:null}
+      : uniqueLineAnnotation(def, index);
     return replacedImplicit(item, line) ? [] : [{
-    text:rolledText(line, item.uniqueValues[index]), original:line.text,
-    implicit:line.implicit, mapped:line.mapped,
+    text:rolledText(line, item.uniqueValues[index], note), original:line.text,
+    implicit:line.implicit, mapped:line.mapped, code, note,
   }];
   });
 }

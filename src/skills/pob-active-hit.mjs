@@ -168,7 +168,7 @@ export function buildHit(source, context, element) {
   return {
     base, convert, conversions, gained, damageTypes, hitMore, ailmentMore,
     effects:hitEffects(source, context), weaponMultiplier, addedEffectiveness,
-    extraElementChaos:context.extraElementChaos, includePackets:context.includePackets,
+    extraElementChaos:context.extraElementChaos, extraNonChaosChaos:context.extraNonChaosChaos, includePackets:context.includePackets,
   };
 }
 
@@ -178,7 +178,7 @@ export function resolvedHit(hit, changes = {}) {
   const spreads = empty();
   const base = changes.base ?? hit.base;
   const means = Object.fromEntries(types.map(type => [type, (base.minimum[type] + base.maximum[type]) / 2]));
-  const resolved = resolveConversions({parts:means, conversions, gained:hit.gained, extraElementChaos:hit.extraElementChaos});
+  const resolved = resolveConversions({parts:means, conversions, gained:hit.gained, extraElementChaos:hit.extraElementChaos, extraNonChaosChaos:hit.extraNonChaosChaos});
   const packets = [];
   for (const packet of resolved.packets) {
     const type = packet.path.at(-1);

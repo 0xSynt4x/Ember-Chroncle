@@ -27,13 +27,14 @@ function claim(hunt) {
   return s;
 }
 
-test('三条追猎发放三件限定传奇，无法使用普通王座印记兑换', () => {
+test('三条追猎发放三件传奇，追猎件保留进常规池（王座兑换亦可换）', () => {
   assert.equal(new Set(HUNTS.map(hunt => hunt.uniqueId)).size, 3);
   for (const hunt of HUNTS) {
     const s = claim(hunt);
     const def = legendFor(s.equipment[hunt.slot]);
     assert.ok(def.source && def.restricted);
-    assert.ok(!legendChoices(hunt.slot).includes(def));
+    // 全进池口径：追猎只是定向获取的另一条路，不再独占。
+    assert.ok(legendChoices(hunt.slot).includes(def));
     assert.match(huntView(s), /原作来源/);
     assert.ok(huntView(s).includes(def.english));
     assert.ok(huntView(s).includes(def.lines[0].text));

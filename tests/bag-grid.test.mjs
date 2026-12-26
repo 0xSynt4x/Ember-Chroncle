@@ -23,7 +23,7 @@ test('行囊容量口径：4 页 × 12 列 × 8 行 = 384 格，按占格计',()
   const belt=generateItem(s,10,'rare','belt'); // 2x1
   const ring=generateItem(s,10,'rare','ring1'); // 1x1
   s.inventory.push(belt,ring);
-  s.flaskBag=[{id:'f1',baseId:'life',name:'life',level:1,rarity:'normal',quality:0,affixes:[]}]; // 1x2
+  s.flaskBag=[{id:'f1',baseId:'life-small',name:'life',level:1,rarity:'normal',quality:0,affixes:[]}]; // 1x2
   assert.equal(bagOccupiedCells(s),2+1+2);
   const html=render(s);
   const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',salvageControl:()=>'',flaskCount:1});
@@ -112,7 +112,7 @@ test('行囊物品与药剂同板按坐标显示，筛选不打乱坐标',()=>{
   const s=createGame('ranger',36);
   const belt=generateItem(s,10,'rare','belt');belt.pos={x:6,y:6,page:0};
   s.inventory.push(belt);
-  s.flaskBag=[{id:'f1',baseId:'life',name:'life',level:1,rarity:'magic',quality:0,affixes:[],pos:{x:0,y:0,page:0}}];
+  s.flaskBag=[{id:'f1',baseId:'life-small',name:'life',level:1,rarity:'magic',quality:0,affixes:[],pos:{x:0,y:0,page:0}}];
   const layout=bagLayout(s);
   assert.deepEqual(layout.get(belt.id),{page:0,x:6,y:6});
   assert.deepEqual(layout.get('f1'),{page:0,x:0,y:0});

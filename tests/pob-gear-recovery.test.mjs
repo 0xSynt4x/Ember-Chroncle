@@ -199,15 +199,14 @@ test('PoB 15085 grants damage and speed only when the two equipped hands attack 
   assert.deepEqual(getStats(reload(state)), baseline);
 });
 
-test('PoB 53882 adds five percentage points to the Enkindling roll before flask quality scales healing', () => {
+test('PoB 53882 adds five percentage points to the legacy flask effect before flask quality scales healing', () => {
   const state = build('ranger', 53882);
-  state.currency.bauble = 1;
-  state.currency.enkindling = 1;
-  act(state, 'currency-use', {currency: 'bauble'});
+  // Bauble is single-bottle only; the global fallback fields are set
+  // directly here to keep covering the legacy life-flask arithmetic.
+  state.flaskQuality = 1;
   for (const enchanted of [false, true]) {
-    if (enchanted) act(state, 'currency-use', {currency: 'enkindling'});
+    if (enchanted) state.flaskEffect = .2;
     const roll = state.flaskEffect;
-    if (enchanted) assert.ok(roll >= .1 && roll <= .25);
     for (const [trial, bonus] of [[reload(state), .05], [refund(state, 53882), 0]]) {
       const stats = getStats(trial);
       near(stats.flaskEffectPct, bonus);
@@ -216,7 +215,8 @@ test('PoB 53882 adds five percentage points to the Enkindling roll before flask 
       const hp = stats.maxHp / 4;
       trial.playerHp = hp;
       act(trial, 'flask');
-      near(trial.playerHp - hp, stats.maxHp * fraction);
+      // Life flask recovery is over time: rate x duration is the total.
+      near(trial.flaskHealingRate * trial.flaskHealing, stats.maxHp * fraction);
       assert.equal(trial.flaskCharges, enchanted ? 15 : 20);
     }
   }

@@ -74,7 +74,7 @@ function supportMultiplierFor(group, activeDefinition, stats, excludeIds = []) {
   for (const support of group.supports) {
     if (!support.instance || excludeIds.includes(support.definition?.id)) continue;
     if (!canSupport(support.definition, activeDefinition)) continue;
-    const level = resolveGemLevel(support.definition.id, support.instance.level, stats, true).level;
+    const level = resolveGemLevel(support.definition.id, support.instance.level + (support.levelBonus || 0), stats, true).level;
     multiplier *= gemSupportManaMultiplier(support.definition.id, level);
   }
   return multiplier;
@@ -101,7 +101,7 @@ export function blessingForGroup(group, auraDefinition, stats) {
     const type = BLESSING_SUPPORTS[support.definition?.id];
     if (!type || !support.instance) continue;
     if (!canSupport(support.definition, auraDefinition)) continue;
-    const level = resolveGemLevel(support.definition.id, support.instance.level, stats, true).level;
+    const level = resolveGemLevel(support.definition.id, support.instance.level + (support.levelBonus || 0), stats, true).level;
     const row = GEM_LEVEL_DATA[support.definition.id]?.levelRows?.[level - 1]?.statValues ?? {};
     const quality = support.instance.quality + (support.qualityBonus || 0);
     const blessing = {
@@ -141,7 +141,7 @@ export function reservationSupportForGroup(group, definition, stats) {
     const id = support.definition?.id;
     if (id !== ARROGANCE_ID && id !== GENEROSITY_ID) continue;
     if (!canSupport(support.definition, definition)) continue;
-    const level = resolveGemLevel(id, support.instance.level, stats, true).level;
+    const level = resolveGemLevel(id, support.instance.level + (support.levelBonus || 0), stats, true).level;
     const row = GEM_LEVEL_DATA[id]?.levelRows?.[level - 1]?.statValues ?? {};
     const quality = support.instance.quality + (support.qualityBonus || 0);
     if (id === ARROGANCE_ID) {

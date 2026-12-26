@@ -1,7 +1,6 @@
 import { baseDefinition } from './item-bases.mjs';
 import { pobModStats } from './pob-mods.mjs';
 import { pobUniqueDefinition, pobUniqueStats } from './pob-uniques.mjs';
-import { catalyzed } from './catalyst.mjs';
 import { corruptionLines } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
 
@@ -19,7 +18,12 @@ function add(target, key, value) {
 
 export function canDualWield(main, offhand) {
   const a = baseDefinition(main), b = baseDefinition(offhand);
+  // Oni-Goroshi / Goddess swords use both hand slots despite their
+  // one-handed base, so nothing can pair with them.
+  const usesBothHands = item =>
+    Boolean(pobUniqueStats(item, null, true).global.usesBothHandSlots);
   return Boolean(a?.weaponType && b?.weaponType && !a.twoHanded && !b.twoHanded &&
+    !usesBothHands(main) && !usesBothHands(offhand) &&
     (a.weaponType === 'wand') === (b.weaponType === 'wand'));
 }
 
@@ -29,7 +33,7 @@ const gearCache = new WeakMap();
 export function gearStats(item, s, isAttack) {
   // Non-unique gear stats depend only on the item itself; cache by identity
   // plus a mutation signature (quality/enchant/affix values).
-  if (item && !item.uniqueId && !hasEldritch(item) && !item.corruptionMods?.length && !item.catalyst) {
+  if (item && !item.uniqueId && !hasEldritch(item) && !item.corruptionMods?.length) {
     const sig = [isAttack ? 1 : 0, item.quality || 0, item.enchant || 0,
       ...(item.prefixes || []).flatMap(a => a.values || []),
       ...(item.suffixes || []).flatMap(a => a.values || []),
@@ -45,6 +49,27 @@ export function gearStats(item, s, isAttack) {
 }
 function gearStatsUncached(item, s, isAttack) {
   const {local, global} = pobUniqueStats(item, s, isAttack);
+  // "Implicit Modifier magnitudes are doubled / X% increased" (Nebulis,
+  // The Grey Spire, String of Servitude, Stasis Prison): scale this item's
+  // own implicit lines by the extra magnitude. pobUniqueStats already added
+  // the base implicit values, so add only the increment. Conditional or
+  // scaling implicit lines are left unscaled rather than guessed.
+  const implicitPct = global.implicitEffectPct || 0;
+  if (implicitPct && item.uniqueId && !item.corruptionMods?.length) {
+    const definition = pobUniqueDefinition(item);
+    for (const [i, line] of (definition?.lines || []).entries()) {
+      if (!line.implicit || !line.mapped || line.socketRule || line.attribute ||
+        line.life || line.blockOverride || line.condition || line.recent ||
+        line.charge || line.attackOnly || !line.keys?.length) continue;
+      const values = (line.numbers || []).map(number =>
+        number.value ?? number.factor * (item.uniqueValues?.[i]?.[number.index] ?? 0));
+      const target = line.local ? local : global;
+      for (const [j, key] of line.keys.entries()) {
+        const value = values[line.paired ? j % 2 : j] ?? values[0];
+        if (value) add(target, key, value * line.scale * implicitPct);
+      }
+    }
+  }
   const base = baseDefinition(item);
   if (!item.uniqueId && !item.corruptionMods?.length) {
     if (hasEldritch(item)) {
@@ -59,14 +84,17 @@ function gearStatsUncached(item, s, isAttack) {
   if (item.enchant) add(global, item.slot === 'weapon' ? 'damagePct' : 'hpPct', item.enchant);
   if (item.corruptionMods) {
     for (const mod of corruptionLines(item)) {
-      if (mod.stat) add(mod.scope === 'local' ? local : global, mod.stat, mod.value);
+      // Corruption implicits replace the base implicit, so implicit
+      // magnitude modifiers scale them instead.
+      if (mod.stat) add(mod.scope === 'local' ? local : global, mod.stat,
+        mod.value * (1 + implicitPct));
     }
   }
   for (const mod of [...item.prefixes, ...item.suffixes]) {
     const effects = pobModStats(mod);
     for (const [scope, target] of [['local',local], ['global',global]]) {
       for (const [key, value] of Object.entries(effects[scope])) {
-        add(target, key, catalyzed(item.catalyst, key, value));
+        add(target, key, value);
       }
     }
   }
@@ -121,9 +149,19 @@ export function equipmentStats(s, result, isAttack, transferShield) {
   const offhand = s.equipment.offhand;
   const quiver = baseDefinition(offhand)?.type === 'Quiver' ? offhand : null;
   const quiverBonus = 1 + (pobUniqueStats(s.equipment.weapon, s, isAttack).global.quiverBonusPct || 0);
-  for (const item of Object.values(s.equipment)) {
+  // Per-piece defence totals for gear-piece conversions (Prospero's
+  // Protection, The Apostate, Ynda's Stand).
+  const piece = {bodyArmor: 0, bodyEvasion: 0, shieldArmor: 0, armourEs: 0};
+  for (const [slot, item] of Object.entries(s.equipment)) {
     if (!item) continue;
     const stats = gearStats(item, s, isAttack);
+    if (slot === 'body') {
+      piece.bodyArmor = stats.global.armor || 0;
+      piece.bodyEvasion = stats.global.evasionRating || 0;
+    }
+    if (stats.shield) piece.shieldArmor = stats.global.armor || 0;
+    if (['helmet', 'body', 'gloves', 'boots', 'offhand'].includes(slot))
+      piece.armourEs += stats.global.energyShield || 0;
     if (!item.corruptionMods?.length && hasEldritch(item)) result.hasEldritch = true;
     if (stats.shield) {
       if (transferShield) {
@@ -139,7 +177,27 @@ export function equipmentStats(s, result, isAttack, transferShield) {
     if (stats.weapon) weapons.push({...stats,item});
   }
   if (result.hasEldritch) applyEldritchDefences(result, s, gearStats);
-  result.dualWielding = weapons.length === 2;
+  // B13a gear-piece conversions, settled on the pieces' own defence
+  // totals (local quality/increases already inside gearStats).
+  if (result.gainNoArmourFromBodyArmour) result.armor -= piece.bodyArmor;
+  if (result.shieldArmourDoubled) result.armor += piece.shieldArmor;
+  if (result.lifeInsteadOfEsFromArmour && piece.armourEs) {
+    result.energyShield -= piece.armourEs;
+    result.maxHp += piece.armourEs;
+  }
+  if (result.wardInsteadOfBodyDefencesPct) {
+    const share = result.wardInsteadOfBodyDefencesPct;
+    result.armor -= piece.bodyArmor * share;
+    result.evasionRating -= piece.bodyEvasion * share;
+    result.ward = (result.ward || 0) +
+      (piece.bodyArmor + piece.bodyEvasion) * share;
+  }
+  // Wings of Entropy counts as dual wielding with a single weapon:
+  // dual-wield block and attack-speed bonuses apply, but there is no
+  // second hand to alternate with.
+  result.countsAsDualWielding = result.countsAsDualWielding || 0;
+  result.dualWielding = weapons.length === 2 ||
+    Boolean(result.countsAsDualWielding && weapons.length === 1);
   result.weaponCullBleedingByHand = [s.equipment.weapon,offhand?.slot === 'weapon' ? offhand : null]
     .filter(Boolean)
     .map(item => weapons.find(hand => hand.item === item)?.weapon.weaponCullBleeding || 0);
@@ -166,7 +224,7 @@ export function equipmentStats(s, result, isAttack, transferShield) {
       duration += 1 / hand.speed;
     }
     result.weaponRate = weapons.length / duration * (result.dualWielding ? 1.1 : 1);
-    if (result.dualWielding) result.offHandTimeShare = 1 / weapons[1].speed / duration;
+    if (weapons.length === 2) result.offHandTimeShare = 1 / weapons[1].speed / duration;
   }
   return shield;
 }

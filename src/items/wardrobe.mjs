@@ -6,16 +6,17 @@ import {socketSummary} from './socket-generation.mjs';
 import {canUseWeapon,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
 import {legendFor} from './legends.mjs';
-import {pobUniqueLines} from './pob-uniques.mjs';
+import {pobUniqueLines,uniqueInDropPool,uniqueExclusionReason} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
 import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem} from './pob-mods.mjs';
 import {affixes as mods} from './source-mods.mjs';
-import {CATALYSTS,catalyzed} from './catalyst.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
 import {BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,ensureGridLayout} from '../ui/bag-grid.mjs';
 import {itemSize,organizeGrid} from './grid-layout.mjs';
+import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
+import {jewelName,jewelLines} from '../game/jewels.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -35,20 +36,6 @@ function sourceName(def,influence=def.influence){
   return {explicit:'自然生成',veiled:'隐匿',bench:'工艺台'}[def.source];
 }
 
-function modText(item,affix){
-  const def=pobMod(affix.id);
-  if(!item.catalyst)return pobModText(affix);
-  const values=[...affix.values];
-  for(const effect of def.effects){
-    if(!effect.stats||effect.constant!==undefined)continue;
-    for(let n=0;n<(effect.pair?2:1);n++){
-      const index=effect.offset+n;
-      const value=values[index]/effect.scale;
-      values[index]=catalyzed(item.catalyst,effect.stats[n],value)*effect.scale;
-    }
-  }
-  return pobModText({...affix,values});
-}
 
 function innate(item){
   if(item.corruptionMods?.length){
@@ -80,7 +67,7 @@ export function bagItems(s,{slot,rarity:r,query}){
     const identity=[i.name,i.baseName,baseDefinition(i).english,kind(i),rarity[i.rarity],legend?.english,...i.influences,...statuses(i)].join(' ').toLowerCase();
     const searchMod=a=>{
       const def=pobMod(a.id);
-      return [a.name,modText(i,a),sourceName(def,a.influence),...modifierGroups(def),...def.lines].join(' ').toLowerCase();
+      return [a.name,pobModText(a),sourceName(def,a.influence),...modifierGroups(def),...def.lines].join(' ').toLowerCase();
     };
     if(tiers.length){
       // Match the tier and effect on one modifier, including secondary effects of hybrids.
@@ -116,7 +103,7 @@ export function bagCard(s,i,esc,preferred){
   const implicit=innate(i).map(line=>line.text);
   const special=statuses(i);
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
-    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>modText(i,a)),...implicit,...baseLines(i).map(label)];
+    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>pobModText(a)),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
     <span class="relic">${gearArt(i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}${socketSummary(i)?` · ${esc(socketSummary(i))}`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
@@ -268,7 +255,7 @@ function plate(s,i,caption,{esc,detail,slot,pool}){
       const entry=options.find(def=>def.id===affix.id);
       more=[affix.name,entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
-    return renderRoll(title,modText(i,affix),more);
+    return renderRoll(title,pobModText(affix),more);
   };
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
@@ -279,15 +266,18 @@ function plate(s,i,caption,{esc,detail,slot,pool}){
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
     <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(i.name)}</h3>
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName,def.english)}</small></div></header>
-  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`掉落物等 ${legend.dropLevel}`,legend.restricted?'限定':'常规掉落')}</span>${detail&&legend.restricted?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
+  ${legend?`<div class="legend-rule"><b>${esc(legend.english)}</b><span>${fields(`掉落物等 ${legend.dropLevel}`,uniqueInDropPool(legend)?'常规掉落':uniqueExclusionReason(legend))}</span>${detail&&legend.restrictions.length?`<small>${esc(legend.restrictions.join(' · ').replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1'))}</small>`:''}</div>`:''}
   <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
     socketSummary(i)||(socketLimit(i)?`插槽 0/${socketLimit(i)}`:'无插槽'),
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
-  ${i.catalyst?`<div>${CATALYSTS[i.catalyst.tag]}催化 ${i.catalyst.quality}% · 数值已加成，范围为原始值</div>`:''}
   ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
   ${requirementHtml}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
+  ${abyssSocketCount(i)?`<div class="abyss-sockets">${socketedAbyssJewels(s,i).map((jewel,index)=>{
+    const subsumed=i.subsumedModifiers?.[index];
+    return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${subsumed?'已吞噬稀有深渊珠宝（词缀保留）':jewel?esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`):'空孔 · 右键装备选择「深渊孔镶嵌」'}</span></div>`;
+  }).join('')}</div>`:''}
   ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
 }
 // Stat deltas if the candidate replaced the worn piece (hover compare).
@@ -308,6 +298,26 @@ function impact(before,after,skillId){
     return `<span>${name} <b class="${better?'positive':'red'}">${delta>0?'+':''}${number.format(delta)}${unit?` ${unit}`:''}</b></span>`;
   }).join('');
 }
+// Abyssal socket panel in the click detail card: each hole shows its
+// jewel (click to unsocket) and the free abyss jewels in the jewel bag
+// (click to socket into the first empty hole, or replace via unsocket).
+function abyssSocketPanel(s,i,esc){
+  const socketed=socketedAbyssJewels(s,i);
+  const firstEmpty=socketed.findIndex((jewel,index)=>!jewel&&!i.subsumedModifiers?.[index]);
+  const candidates=(s.jewelBag||[]).filter(jewel=>jewel.kind==='abyss'
+    &&!Object.values(s.jewels||{}).includes(jewel.id)
+    &&!jewelInAbyssSocket(s,jewel.id));
+  const holes=socketed.map((jewel,index)=>{
+    const subsumed=i.subsumedModifiers?.[index];
+    if(subsumed)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>已吞噬稀有深渊珠宝，一条词缀保留于此孔</span></div>`;
+    if(jewel)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}<small>${esc(jewelLines(jewel).join(' · '))}</small></span><button class="btn" data-action="abyss-unsocket" data-id="${esc(i.id)}" data-index="${index}">卸下</button></div>`;
+    return `<div class="roll"><b>深渊孔 ${index+1}</b><span>空孔</span></div>`;
+  }).join('');
+  const list=candidates.length?candidates.map(jewel=>
+    `<button class="btn" data-action="abyss-socket" data-id="${esc(i.id)}" data-index="${firstEmpty}" data-jewel="${esc(jewel.id)}" ${firstEmpty<0?'disabled':''} title="${esc(jewelLines(jewel).join(' · '))}">${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}</button>`).join('')
+    :'<span class="muted">珠宝仓库中没有可镶嵌的深渊珠宝。</span>';
+  return `<div class="abyss-panel"><h4>深渊插槽</h4>${holes}<div class="abyss-candidates">${list}</div></div>`;
+}
 // Hover (detail=false) compares against the worn piece in the target
 // slot: worn plate + candidate plate + red/green stat deltas. The click
 // detail card (detail=true) stays single-item with affix guide/actions;
@@ -326,7 +336,8 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const summary=old&&swap?.after?impact(getStats(s),swap.after,swap.skillId):'';
   const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,detail:advanced,slot})}${plate(s,i,caption,{esc,detail:advanced,slot})}</div>`
     :plate(s,i,caption,{esc,detail:detail||advanced,slot,pool});
-  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${pool?affixGuide(i,pool,esc):''}</div>`;
+  const abyssPanel=detail&&abyssSocketCount(i)?abyssSocketPanel(s,i,esc):'';
+  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);

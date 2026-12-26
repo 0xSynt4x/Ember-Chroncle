@@ -179,7 +179,8 @@ const sourceFor=(s,spec=rawMinionConfigFor(s))=>{
 
 const CONVOCATION='pob-convocation';
 const grantedFamilies=new Set(['pob-support-hiveborn','pob-support-living-lightning']);
-const isGrantedMinion=unit=>grantedFamilies.has(unit?.family);
+const isGrantedMinion=unit=>grantedFamilies.has(unit?.family)
+  ||String(unit?.family||'').startsWith('unique-summon-');
 const isSupportMinion=unit=>unit?.family==='support-phantasm'||isGrantedMinion(unit);
 export const hasGrantedMinions=s=>s.allies.units.some(isGrantedMinion);
 const AUTOMATIC_MINION_ACTIONS=new Set(['flesh-offering','bone-offering','spirit-offering','dark-pact','bodyswap-sacrifice',CONVOCATION]);
@@ -339,7 +340,7 @@ function applyOffering(s,r,{skill,values}){
   const count=Math.max(1,army.corpses);
   consumeCorpses(army,count);
   const duration=(values.base_skill_effect_duration+values.offering_skill_effect_duration_per_corpse*count)/1000*
-    (1+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1);
+    (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1);
   const effect=1+values['offering_spells_effect_+%']/100;
   army.offering={skillId:skill.id,startedAt:s.elapsed,expiresAt:s.elapsed+duration,corpseCount:count,
     attackSpeedPct:(values['attack_speed_+%_granted_from_skill']||0)*effect,
@@ -482,21 +483,35 @@ function minionFamilyLimit(spec,r){
 }
 
 function minionCapacity(spec,r={}){
-  const limit=(spec?.armyLimit||spec?.limit||0)+minionFamilyLimit(spec,r);
+  // Wraithlord: you cannot have Non-Spectre Minions.
+  if(r.nonSpectreMinionsForbidden
+    &&!['spectre','raise-spectre'].includes(spec?.family))return 0;
+  // Chains of Command / Primordial Chain restrictions (B8).
+  const family=spec?.family||'';
+  if(r.nonAnimatedMinionsForbidden
+    &&!/animate|manifest|dancing|guardian/.test(family))return 0;
+  if(r.nonGolemMinionsForbidden&&spec?.kind!=='golem'
+    &&!/golem/.test(family))return 0;
+  let limit=(spec?.armyLimit||spec?.limit||0)+minionFamilyLimit(spec,r);
+  if(/zombie/.test(family))limit=Math.floor(limit*(r.minionZombieCapFactor??1));
+  if(/raging-spirit/.test(family))limit=Math.floor(limit*(r.minionSrsCapFactor??1));
+  if(/holy-relic/.test(family))limit+=r.minionHolyRelicLimit||0;
+  if(/skeleton/.test(family)&&r.skeletonWarriorCapOne)limit=Math.min(limit,1);
   return Number.isSafeInteger(limit)&&limit>0?Math.min(limit,100):0;
 }
 
-function minionMaxLife(r,baseLife=1,support={},levelScale=1,isGolem=false){
+function minionMaxLife(r,baseLife=1,support={},levelScale=1,isGolem=false,family=''){
   const minion=support.minionSupport||{};
   // No rounding here: spawn and sync must round once at the end, otherwise
   // baseLife*lifeMore re-rounding drifts maxHp by 1 on reload.
   return Math.max(1,r.fullLife*.3*baseLife*levelScale*
-    (1+(r.minionLifePct||0)+(minion.lifePct||0)+(isGolem?r.minionGolemLifePct||0:0))*(minion.lifeMore||1));
+    (1+(r.minionLifePct||0)+(minion.lifePct||0)+(isGolem?r.minionGolemLifePct||0:0))*(minion.lifeMore||1)
+    +(r.minionLifeFlat||0)+(/zombie/.test(family)?r.minionZombieLifeFlat||0:0));
 }
 
 function minionMaxEnergyShield(unit,r,maxHp=unit.maxHp){
   return (unit.energyShieldFromOwnerLifePct||0)*r.fullLife+(unit.energyShieldFlat||0)+
-    maxHp*(r.minionLifeAsExtraES||0);
+    maxHp*(unit.kind==='golem'?(r.golemLifeAsExtraES||r.minionLifeAsExtraES||0):0);
 }
 
 function syncMinionVitals(unit,r,maxHp){
@@ -575,6 +590,8 @@ function minionActionMultiplier(action){
 }
 
 function minionDuration(spec,r){
+  if(/spectre/.test(spec.family||'')&&r.spectreBaseDuration)
+    return r.spectreBaseDuration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0));
   if(spec.duration===null||spec.infiniteDuration)return null;
   const duration=Number.isFinite(spec.duration)?spec.duration:0;
   return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1):null;
@@ -614,7 +631,8 @@ export function allyCapacity(mode,r={}){
     return minionCapacity(spec,r)+(r.minionSupport?.phantasm?.limit||0);
   }
   if(mode!=='totem')return limit[mode];
-  return 1+(r.ancestralBond?1:0)+(r.totemLimit||0);
+  const cap=1+(r.ancestralBond?1:0)+(r.totemLimit||0);
+  return r.totemSameTypeCap?Math.min(cap,r.totemSameTypeCap):cap;
 }
 
 function vaalResource(s,spec){
@@ -787,8 +805,8 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     const profile=minionProfile({...spec,actorData:actor},s);
     const baseLife=actor.life??spec.baseLife??profile.life;
     const levelScale=actorLevelScale(actorLifeTable,spec.actorLevel,s.level);
-    const maxHp=minionMaxLife(r,baseLife,support,levelScale,spec.kind==='golem');
-    const interval=equipmentSnapshot?.interval||(profile.interval>0?profile.interval:1);
+    const maxHp=minionMaxLife(r,baseLife,support,levelScale,spec.kind==='golem',spec.family);
+    const interval=(equipmentSnapshot?.interval||(profile.interval>0?profile.interval:1))/(spec.kind==='golem'?1+(r.golemCooldownRecoveryPct||0):1)/(r.minionAttackTimeYours&&spec.kind!=='spectre'?Math.max(.2,(profile.interval>0?profile.interval:1)):1);
     const id=a.nextUnitId++;
     const divineSentinelAura=Array.isArray(sentinelAuraPool)&&sentinelAuraPool.length
       ?structuredClone(sentinelAuraPool[Math.floor(randomDraw(s)*sentinelAuraPool.length)]):null;
@@ -819,7 +837,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     const energyShieldFromOwnerLifePct=(actor.energyShield||0)*.3*levelScale;
     const energyShieldFlat=equipmentSnapshot?.energyShield||0;
     const maxEnergyShield=energyShieldFromOwnerLifePct*r.fullLife+energyShieldFlat+
-      life*(r.minionLifeAsExtraES||0);
+      life*(spec.kind==='golem'?(r.golemLifeAsExtraES||r.minionLifeAsExtraES||0):0);
     const unit={id,family:spec.family,kind:spec.kind,actor:profile.actorId||spec.actor||'corpse',
       variant:spec.family==='summon-skitterbots'?(profile.actorId==='SkitterbotLightning'?'shock':'chill'):spec.variant||'base',
       hp:life,maxHp:life,ttl,duration,timer:0,travel:minionTravel(attackMode),interval,onslaughtUntil:0,
@@ -923,6 +941,33 @@ function spawnPhantasm(s,r,support){
   return spawnMinionUnits(s,r,support,Math.min(1,room),spec);
 }
 
+// Unique-item granted/triggered summons (Spectral Wolves, Spiders,
+// Void Spawn, Harbingers, golems from items, Mirage Warriors...).
+// They ride the granted-minion channel so they survive syncAllies in
+// every ally mode and never consume the player's minion capacity.
+export function spawnUniqueSummon(s,r,{kind,cap=1,duration=0,level=20,
+  name='',damageMorePct=0,weaponProxy=false,undamagable=false}={}){
+  if(!kind||!s.allies)return 0;
+  const family='unique-summon-'+kind;
+  const existing=s.allies.units.filter(unit=>unit.family===family);
+  const room=Math.max(0,cap-existing.length);
+  if(!room)return 0;
+  const spec={family,kind,actor:'UniqueSummon'+kind,variant:'unique',
+    actorData:{id:'UniqueSummon'+kind,life:undamagable?1e9:2.2,
+      energyShield:.2,fireResist:40,coldResist:40,lightningResist:40,
+      chaosResist:20,damage:undamagable?0:1,attackTime:1,attackRange:12,
+      accuracy:1,skillList:[]},
+    actorLevel:Math.min(90,Math.max(1,level*4)),limit:cap,count:1,
+    duration:duration||null,attackMode:weaponProxy?'weapon':'melee',
+    damageType:'physical',retarget:true,
+    conditions:{grantedEffect:true},supportFamily:family,
+    sourceStats:{'active_skill_minion_damage_+%_final':damageMorePct}};
+  const spawned=spawnMinionUnits(s,r,{minionSupport:r.minionSupport},
+    Math.min(1,room),spec);
+  if(spawned&&s.enemy)s.allies.targetAt=s.enemy.startedAt;
+  return spawned;
+}
+
 export function castMinion(s,r,support={}){
   const selectedSpec=minionConfigFor(s,r);
   if(!selectedSpec||!minionCanCast(s,r))return false;
@@ -981,6 +1026,8 @@ export function castMinion(s,r,support={}){
     count=spawnMinionUnits(s,r,support,undefined,spec);
   }
   if(!count)return false;
+  if(r.onslaughtOnGolemSeconds>0&&spec.kind==='golem')
+    s.onslaughtUntil=Math.max(s.onslaughtUntil||0,s.elapsed+r.onslaughtOnGolemSeconds);
   const a=s.allies;
   if(isVaalCast){
     const resource=vaalResource(s,spec);
@@ -1182,7 +1229,7 @@ export function syncAllies(s,r){
       for(const unit of a.units)if(unit.retarget)unit.travel=minionTravel(unit.attackMode);
     }
     for(const unit of a.units){
-      const maxHp=unit.kind==='living-lightning'?1:Math.max(1,Math.round(minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem')));
+      const maxHp=unit.kind==='living-lightning'?1:Math.max(1,Math.round(minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem',unit.family)));
       syncMinionVitals(unit,r,maxHp);
     }
     return;
@@ -1194,7 +1241,7 @@ export function syncAllies(s,r){
     const phantasms=a.units.filter(unit=>unit.family==='support-phantasm');
     for(const excess of phantasms.slice(r.minionSupport?.phantasm?.limit||0))a.units.splice(a.units.indexOf(excess),1);
     for(const unit of a.units){
-      let maxHp=unit.kind==='living-lightning'?1:minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem');
+      let maxHp=unit.kind==='living-lightning'?1:minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem',unit.family);
       if(unit.equipmentSnapshot)maxHp=Math.max(1,Math.round((maxHp+unit.equipmentSnapshot.life)*(1+unit.equipmentSnapshot.hpPct)));
       const reaper=a.units.find(ally=>ally.family==='summon-reaper');
       if(reaper&&unit.family!=='summon-reaper')maxHp=Math.max(1,Math.round(maxHp*(1+(reaper.special?.reaper?.nonReaperMinionLifePct||0)/100)));
@@ -1359,6 +1406,17 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(frenzy)more*=support.feedingFrenzy?.damageMore||1;
   if(fresh)increased+=support.freshMeat?.adrenalineDamage||0;
   more*=unit.sourceDamageMore||1;
+  // B8 family-specific more (Mon'tregul zombies, Iron Mass skeletons),
+  // Devourer of Minds charge sharing, Hallowed Monarch stolen mods.
+  if(r.minionFamilyMore){
+    if(/zombie/.test(unit.family||''))more*=1+(r.minionFamilyMore.zombie||0);
+    if(/skeleton/.test(unit.family||''))more*=1+(r.minionFamilyMore.skeleton||0);
+  }
+  if(r.minionChargesAsYours&&s.charges?.enabled)
+    more*=Math.pow(1.04,s.charges.stacks.frenzy.length);
+  for(const stolen of unit.stolenMods||[])
+    if(stolen.until>s.elapsed)
+      more*=1+stolen.mods.length*.05;
   more*=unit.upgradeDamageMore||1;
   const reaper=s.allies.units.find(ally=>ally.family==='summon-reaper');
   if(reaper&&unit.family!=='summon-reaper'){
@@ -1397,12 +1455,12 @@ function minionCriticalStrike(unit,s,r,action){
   const support=r.minionSupport||{},actionSupport=r.minionActionSupport||{};
   const equipment=unit.equipmentSnapshot||{};
   const fresh=s.elapsed<(unit.frenzyUntil||0);
-  const critBase=(equipment.critChance??(action?.critChancePct??5)/100)+(r.allyAura?.critChance||0)+
+  const critBase=(r.minionBaseCritYours?(r.baseCritChance||r.critChance||.05):(equipment.critChance??(action?.critChancePct??5)/100))+(r.allyAura?.critChance||0)+
     (isHeraldMinion(unit)?r.heraldSkillCritChance||0:0)+
     (fresh?(support.freshMeat?.criticalStrikeChancePctPoints||0):0);
   const guaranteedCrit=unit.actorRules?.guaranteedCrit||unit.special?.ragingSpirit?.guaranteedCrit;
   const chance=guaranteedCrit?1:Math.max(0,Math.min(1,critBase*
-    (1+(unit.sourceCriticalChance||0)+(r.minionCritChancePct||0)+(support.criticalStrikeChancePct||0)+
+    (1+(unit.sourceCriticalChance||0)+(r.minionCritChancePct||0)+(support.criticalStrikeChancePct||0)+(r.minionChargesAsYours&&s.charges?.enabled?s.charges.stacks.power.length*2:0)+
       (equipment.global?.critChancePct||0)+(actionSupport.crit||0))*(actionSupport.critMore||1)));
   const multiplier=(equipment.critMulti??1.3)-1+(unit.actorRules?.criticalStrikeMultiplierBonusPct||0)/100+
     (r.minionCritMulti||0)+(actionSupport.multi||0)+
@@ -1445,7 +1503,7 @@ function applyMinionActionAilments(s,r,unit,action,parts){
     const chaosRate=.3*chaos*minionSupportDamage(unit,s,r,'chaos',false,action,['chaos'],false,'poison');
     const typedIncrease=(r.poisonPct||0)+(r.dotPct||0)+(actionSupport.increased?.poison||0)+(actionSupport.increased?.dot||0);
     const typedMore=1+(r.poisonDotMultiplier||0);
-    add('poison',(physicalRate+chaosRate)*(1+typedIncrease)*typedMore,poisonChance,2);
+    add('poison',(physicalRate+chaosRate)*(1+typedIncrease)*typedMore*(1+(r.minionDotMultiplier||0)),poisonChance,2);
   }
   const attack=['melee','ranged','weapon'].includes(action.actionMode);
   const reaper=unit.special?.reaper;
@@ -1457,7 +1515,7 @@ function applyMinionActionAilments(s,r,unit,action,parts){
       (reaper?.bleedDamagePct||0)/100;
     const typedMore=1+(r.bleedDotMultiplier||0);
     const sourceBleedMore=Math.max(0,1+(sourceStats['active_skill_bleeding_damage_+%_final']||0)/100);
-    add('bleed',physicalRate*(1+typedIncrease)*typedMore*sourceBleedMore,bleedChance,5,{aggravated});
+    add('bleed',physicalRate*(1+typedIncrease)*typedMore*sourceBleedMore*(1+(r.minionDotMultiplier||0)),bleedChance,5,{aggravated});
   }
   const igniteChance=actionSupport.elementalFocus?0:minionAilmentChance(action,unit,r,'ignite',critChance);
   if(igniteChance&&fire>0){
@@ -1468,7 +1526,7 @@ function applyMinionActionAilments(s,r,unit,action,parts){
       (actionSupport.increased?.elemental||0)+(actionSupport.increased?.dot||0);
     const typedMore=1+(r.igniteDotMultiplier||0);
     const alreadyIgnited=enemy.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
-    const ignite=add('ignite',fireRate*conditionalCrit*(1+typedIncrease)*typedMore,igniteChance,4,
+    const ignite=add('ignite',fireRate*conditionalCrit*(1+typedIncrease)*typedMore*(1+(r.minionDotMultiplier||0)),igniteChance,4,
       actionSupport.combustionFireResist?{combustionFireResist:actionSupport.combustionFireResist}:{});
     if(ignite)recoverLifeOnIgnite(s,r,alreadyIgnited);
   }
@@ -1502,6 +1560,14 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
   }
   const actionSupport=r.minionActionSupport||{};
   const amount=range=>(Math.max(0,range?.min||0)+Math.max(0,range?.max||0))/2*actionMultiplier;
+  // B8 added flat damage (Clayshaper golems, Soulwrest, Sidhebreath).
+  if(r.minionAddedFlat){
+    for(const family of ['all',unit.kind==='golem'?'golem':null]){
+      if(!family)continue;
+      for(const [type,range] of Object.entries(r.minionAddedFlat[family]||{}))
+        original[type]=(original[type]||0)+(range[0]+range[1])/2*actionMultiplier;
+    }
+  }
   original.cold=(original.cold||0)+amount(actionSupport.addedCold);
   original.lightning=(original.lightning||0)+amount(actionSupport.addedLightning);
   original.chaos=(original.chaos||0)+amount(actionSupport.addedChaos);
@@ -1510,15 +1576,40 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
     conversions.push({from:'physical',to:'chaos',amount:r.skeletonPhysToChaosPct});
   if(actionSupport.physicalToLightning)conversions.push({from:'physical',to:'lightning',amount:actionSupport.physicalToLightning});
   if(actionSupport.coldToFire)conversions.push({from:'cold',to:'fire',amount:actionSupport.coldToFire});
+  // B7 minion conversion (Triad Grip socket colours, folded into
+  // minionConvertPhysicalTo<Type> by unique-conversion-ailments.mjs).
+  for(const to of ['fire','cold','lightning','chaos']){
+    const amount=r['minionConvertPhysicalTo'+to[0].toUpperCase()+to.slice(1)]||0;
+    if(amount>0)conversions.push({from:'physical',to,amount:Math.min(1,amount)});
+  }
   const divineSentinelAura=divineSentinelAuraById.get(unit.divineSentinelAura)||{};
   const gained=[];
   const fireGain=(actionSupport.physicalToFire||0)+(divineSentinelAura.physicalDamageGainAsFire||0)+(r.minionExtraPhysFirePct||0);
   const lightningGain=divineSentinelAura.physicalDamageGainAsLightning||0;
   if(fireGain)gained.push({from:'physical',to:'fire',amount:fireGain});
   if(lightningGain)gained.push({from:'physical',to:'lightning',amount:lightningGain});
+  // B7 minion gain-as-extra (Grip of the Council, The Broken Elegy,
+  // Vis Mortis elemental-as-chaos).
+  for(const to of ['fire','cold','lightning','chaos']){
+    const amount=r['minionExtraPhysicalAs'+to[0].toUpperCase()+to.slice(1)]||0;
+    if(amount>0)gained.push({from:'physical',to,amount});
+  }
+  if(r.minionExtraElementalAsChaos>0)
+    for(const from of ['fire','cold','lightning'])
+      gained.push({from,to:'chaos',amount:r.minionExtraElementalAsChaos});
+  // B8 Avatar of Fire for skeletons/zombies: 50% of physical, cold and
+  // lightning converted to fire, no non-fire damage dealt.
+  const avatar=(r.skeletonAvatarOfFire&&/skeleton/.test(unit.family||''))
+    ||(r.zombieAvatarOfFire&&/zombie/.test(unit.family||''));
+  if(avatar)for(const from of ['physical','cold','lightning'])
+    conversions.push({from,to:'fire',amount:.5});
   const resolved=resolveConversions({parts:original,conversions,gained});
+  if(avatar)resolved.packets=resolved.packets.filter(packet=>packet.path.at(-1)==='fire');
   const packets=resolved.packets.filter(packet=>!(actionSupport.brutality&&packet.path.at(-1)!=='physical')&&
-    !(actionSupport.voidManip&&['fire','cold','lightning'].includes(packet.path.at(-1))));
+    !(actionSupport.voidManip&&['fire','cold','lightning'].includes(packet.path.at(-1)))&&
+    // Sidhebreath: minions deal no non-cold damage (generic Non-<Type>).
+    !MINION_DAMAGE_TYPES.some(type=>type!==packet.path.at(-1)
+      &&r['minionDealNoNon'+type[0].toUpperCase()+type.slice(1)]));
   const filteredParts=Object.fromEntries(MINION_DAMAGE_TYPES.map(type=>[type,
     packets.filter(packet=>packet.path.at(-1)===type).reduce((sum,packet)=>sum+packet.amount,0)]));
   return {packets,damageParts:filteredParts};
@@ -1680,10 +1771,25 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     rawParts.fire=(rawParts.fire||0)+unit.maxHp*lb.allyAddedFireFromLifePct/100*hitChance*
       minionSupportDamage(unit,s,r,'fire',true,action,['fire']);
   }
+  // Unholy Might (Command of the Pit, Ghastly Eye): 100% of physical
+  // damage converted to chaos while the buff is up.
+  if(unit.unholyMightUntil>s.elapsed&&rawParts.physical>0){
+    rawParts.chaos=(rawParts.chaos||0)+rawParts.physical;
+    rawParts.physical=0;
+  }
   const amountBeforeMitigation2=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
-  const amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2,
+  let outgoingStats=r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r;
+  if(r.minionIgnoreResWithEs&&(unit.energyShield||0)>0)
+    outgoingStats={...outgoingStats,ignoreFireResistance:1,ignoreColdResistance:1,ignoreLightningResistance:1};
+  let amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2,
     Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation2?value/amountBeforeMitigation2:0])),undefined,
-    r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r));
+    outgoingStats));
+  if(/skeleton/.test(unit.family||'')&&r.skeletonDamageTakenPct)
+    amount=Math.min(e.hp,amount*(1+r.skeletonDamageTakenPct));
+  // Speaker's Wreath: minion hits can only kill ignited enemies.
+  if(r.minionOnlyKillIgnited&&amount>=e.hp
+    &&!e.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0))
+    amount=Math.max(0,e.hp-1);
   if(!(amount>0)){
     if(corruptedBloodHit){
       const rate=corruptedBlood.rate*minionCorruptedBloodSupportScale(unit,s,r,action);
@@ -1692,8 +1798,17 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     return false;
   }
   e.hp=Math.max(0,e.hp-amount);
-  if(support.culling>0&&e.hp>0&&e.hp<=e.maxHp*support.culling)e.hp=0;
+  const allyCulling=Math.max(support.culling||0,r.minionCullingStrike||0);
+  if(allyCulling>0&&e.hp>0&&e.hp<=e.maxHp*allyCulling)e.hp=0;
   record(e,'direct',amount,unit.id);
+  if(unit.kind==='totem'&&r.totemLeechPct>0&&!r.vaalPact)
+    s.playerHp=Math.min(r.maxHp,s.playerHp+amount*r.totemLeechPct);
+  // Replica Bones of Ullr: refresh duration on hitting rare/unique.
+  if((e.rarity==='rare'||e.isBoss)&&unit.ttl!==null&&unit.duration){
+    const chance=/phantasm/.test(unit.family||'')?r.phantasmRefreshChance
+      :/raging-spirit/.test(unit.family||'')?r.srsRefreshChance:0;
+    if(chance&&randomDraw(s)<chance)unit.ttl=unit.duration;
+  }
   s.allies.damage+=amount;s.allies.hits++;unit.lastHitAt=s.elapsed;allyEvent(s,unit,'hit',amount,action.id);
   if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
   if(lb.allyLeechRatePctPerMinute>0){
@@ -1715,6 +1830,9 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     &&randomDraw(s)<r.zombieTauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
   if(r.skeletonWitherChance&&/skeleton/.test(unit.family||''))
     applyMinionWither(e,r.skeletonWitherChance,()=>randomDraw(s),r.skeletonWitherDuration||2);
+  if(r.minionUnholyMightOnSpellHitChance&&spell
+    &&randomDraw(s)<r.minionUnholyMightOnSpellHitChance)
+    unit.unholyMightUntil=s.elapsed+4;
   if(r.minionImpaleChance&&attack&&amountBeforeMitigation2>0){
     const stored=impaleHit(s,amountBeforeMitigation2,r,()=>randomDraw(s),
       {chance:r.minionImpaleChance,physicalShare:Math.max(0,rawParts.physical||0)/amountBeforeMitigation2});
@@ -1741,6 +1859,12 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
 
 function noteMinionDeath(s,r,unit){
   s.recent.minionDeath=s.elapsed;
+  // Heartbound Loop: minion death deals physical damage to you.
+  if(r.minionDeathSelfDamage>0&&s.playerHp>0){
+    const amount=r.minionDeathSelfDamage*(1-Math.min(.9,r.reduction||0));
+    s.playerHp=Math.max(0,s.playerHp-amount);
+    s.lastWound={amount,warded:0,absorbed:0,diverted:0,at:s.elapsed,kind:'heartbound'};
+  }
   if(r.minionRecoverOnMinionDeathPct)for(const ally of s.allies.units){
     if(ally!==unit&&ally.hp>0)
       ally.hp=Math.min(ally.maxHp,ally.hp+ally.maxHp*r.minionRecoverOnMinionDeathPct);
@@ -1919,6 +2043,7 @@ function tickMinionArmy(s,r,record){
   for(const unit of a.units){
     if(unit.targetAt!==e.startedAt&&unit.retarget){unit.targetAt=e.startedAt;unit.travel=minionTravel(unit.attackMode);}
     const regen=(unit.regenPerSecond||0)+unit.maxHp*(r.minionRegenPct||0)+(r.allyAura?.regen||0)+
+      (unit.kind==='golem'?unit.maxHp*(r.golemRegenPct||0):0)+
       (relicBoon?.minionLifeRegenerationPerSecond||0)*(relicBoon?.skillBuffEffectMultiplier||1)+
       unit.maxHp*(unit.sourceRegenPct||0)+
       (activeOffering(s)?.skillId==='bone-offering'&&unit.blockedUntil>s.elapsed
@@ -1932,6 +2057,23 @@ function tickMinionArmy(s,r,record){
       if(unit.energyShield>0){const absorbed=Math.min(unit.energyShield,burn);unit.energyShield-=absorbed;unit.hp-=burn-absorbed;}
       else unit.hp-=burn;
       if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
+    }
+    // B13b family degen (Earendel's / Replica / Tavukai): true pct of
+    // max life per second, resisted by the minion's own resistance.
+    {
+      const isSkeleton=unit.family==='summon-skeletons'||unit.kind==='skeleton'||/^RaisedSkeleton/.test(unit.actor||'');
+      const isZombie=/zombie/.test(unit.family||'')||unit.kind==='zombie';
+      const isSpirit=unit.family==='summon-raging-spirit';
+      const degenPct=isSkeleton?(r.skeletonDegenFirePct||0):isZombie?(r.zombieDegenFirePct||0):0;
+      const chaosPct=isSpirit?(r.ragingSpiritDegenChaosPct||0):0;
+      if((degenPct>0||chaosPct>0)&&!unit.conditions?.invulnerable){
+        const fireRes=Math.min(.75,(unit.resistances?.fire||0)+(r.minionResistance||0));
+        const chaosRes=Math.min(.75,(unit.resistances?.chaos||0)+(r.minionResistance||0));
+        let amount=unit.maxHp*(degenPct*(1-fireRes)+chaosPct*(1-chaosRes))*.25;
+        if(unit.energyShield>0){const absorbed=Math.min(unit.energyShield,amount);unit.energyShield-=absorbed;amount-=absorbed;}
+        unit.hp-=amount;
+        if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
+      }
     }
     if(guardianDrain(s,r,unit)){recordMinionDeath(s,r,record,unit);continue;}
     if(legion?.areaFireDamagePerSecond&&unit.travel<=0){
@@ -2132,7 +2274,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
       armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):
       Math.min(chaosCap,r.totemChaosResistance||0),
   };
-  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
+  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
   const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0));
   const chance=rating/(rating+900+s.level*12)+(shield?.evasion||0);
   const evasion=chance<=.35?chance:.35+.15*(1-Math.exp(-((chance-.35)/.15)));
@@ -2148,9 +2290,13 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const spellBlock=Math.min(.75,(shield?.spellBlock||0)+minionSpellBlock+equipmentSpellBlock);
   const blockChance=1-(1-attackBlock)*(1-spellBlock);
   if(minionUnit&&blockChance>0&&randomDraw(s)<blockChance)u.blockedUntil=s.elapsed+4;
+  const suppressionFactor=1-Math.min(1,r.minionSuppression||0)*.5;
+  const linkedLess=unit=>unit.linkedUntil>s.elapsed?1-Math.min(.9,r.linkedMinionLessTakenPct||0):1;
+  const devourerEndurance=r.minionChargesAsYours&&s.charges?.enabled
+    ?s.charges.stacks.endurance.length:0;
   const damageTaken=(attackFraction,spellFraction)=>mitigateDamage({
     damageParts:armyUnit?{physical:damage*.65*(1-evasion)*attackFraction*(1-adrenalineReduction),
-      [element]:damage*.35*spellFraction,chaos:0}:{physical:damage*.65*(1-evasion)*attackFraction,
+      [element]:damage*.35*spellFraction*suppressionFactor,chaos:0}:{physical:damage*.65*(1-evasion)*attackFraction,
       [element]:damage*(.35-chaos)*spellFraction,chaos:damage*chaos*spellFraction},
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
@@ -2158,7 +2304,9 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
     (1-Math.min(.9,lb.allyDamageTakenLessPct/100))*
     // Fortitude: nearby allies count as having your Fortification
     // (1% less damage taken per stack, as for the player).
-    (r.allyFortificationFromYou&&s.fortifyTimer>0?1-s.fortifyStacks*.01:1);
+    (r.allyFortificationFromYou&&s.fortifyTimer>0?1-s.fortifyStacks*.01:1)*
+    (1-Math.min(.2,(r.minionFortification||0)*.01))*linkedLess(u)
+    *(1-Math.min(.6,devourerEndurance*.15));
   const beforeHp=u.hp,beforeEnergyShield=u.energyShield||0;
   const lb=linkBuffs(s);
   const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0)+lb.recoverLifeOnBlock;

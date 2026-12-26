@@ -11,8 +11,8 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {POB_ACTIVE_ADAPTERS} from '../src/skills/pob-active-adapters.mjs';
 
 test('content has seven classes, twenty-one ascendancies and a fully connected large tree',()=>{
-  assert.equal(CLASSES.length,7);assert.equal(CLASSES.flatMap(c=>c.ascendancies).length,21);assert.equal(SKILLS.length,78+Object.keys(POB_ACTIVE_ADAPTERS).length);assert.equal(ZONES.length,12);assert.ok(TREE_NODES.length>200);
-  for(const gem of MINION_GEM_DATA)assert.ok(SKILLS.some(skill=>skill.id===(gem.id==='summon-skeletons'?'summon':gem.id)),gem.id);
+  assert.equal(CLASSES.length,7);assert.equal(CLASSES.flatMap(c=>c.ascendancies).length,21);assert.equal(SKILLS.length,76+Object.keys(POB_ACTIVE_ADAPTERS).length);assert.equal(SKILLS.some(skill=>skill.id==='pob-fire-trap'),false);assert.equal(ZONES.length,12);assert.ok(TREE_NODES.length>200);
+  for(const gem of MINION_GEM_DATA.filter(gem=>gem.id!=='holy-strike'))assert.ok(SKILLS.some(skill=>skill.id===(gem.id==='summon-skeletons'?'summon':gem.id)),gem.id);assert.equal(SKILLS.some(skill=>skill.id==='holy-strike'),false);
   const map=new Map(TREE_NODES.map(n=>[n.id,n]));assert.equal(map.size,TREE_NODES.length);
   const seen=new Set(['start-warrior']),queue=['start-warrior'];while(queue.length){const n=map.get(queue.shift());for(const id of n.connections){assert.ok(map.get(id)?.connections.includes(n.id));if(!seen.has(id)){seen.add(id);queue.push(id);}}}assert.equal(seen.size,TREE_NODES.length);
 });
@@ -149,9 +149,9 @@ test('crafting consumes only the currency itself, with no fee',()=>{
   const before=structuredClone(s);assert.equal(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok,false);assert.deepEqual(s,before);
   s.currency.alchemy=1;assert.ok(perform(s,'craft',{id:item.id,currency:'alchemy'}).ok);
   assert.equal(s.currency.alchemy,0);assert.equal('gold' in s,false);
-  const legacy=structuredClone(s);legacy.gold=12345;legacy.currency.dominance=3;legacy.currency.lock=2;
+  const legacy=structuredClone(s);legacy.gold=12345;legacy.currency.essence=3;legacy.currency.lock=2;
   const loaded=deserializeGame(serializeGame(legacy));
-  assert.equal('gold' in loaded,false);assert.equal('dominance' in loaded.currency,false);assert.equal('lock' in loaded.currency,false);
+  assert.equal('gold' in loaded,false);assert.equal('essence' in loaded.currency,false);assert.equal('lock' in loaded.currency,false);
   assert.ok(xpForLevel(90)>20*xpForLevel(60));
 });
 test('full loot buffer improves within slots and protects manual inventory',()=>{

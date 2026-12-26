@@ -14,7 +14,7 @@ test('药剂/酊剂液体无紫色，原紫色基底改白色', () => {
   for (const base of [...FLASK_BASES, ...TINCTURE_BASES]) {
     assert.ok(!isPurple(base.color), `${base.name} 仍是紫色 ${base.color}`);
   }
-  for (const id of ['hybrid', 'amethyst']) {
+  for (const id of ['hybrid-small', 'amethyst']) {
     assert.equal(FLASK_BASES.find(b => b.id === id).color, '#f0f0f0');
   }
   assert.equal(TINCTURE_BASES.find(b => b.id === 'sporebloom').color, '#f0f0f0');
