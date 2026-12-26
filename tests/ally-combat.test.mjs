@@ -98,7 +98,9 @@ test('新建角色从未派出随从的状态开始，读档校验必需的队�
 for(const [mode,count,interval] of [['pack',2,1],['totem',2,1.5]]){
   test(`${mode} acts on its own clock while stunned player only regenerates mana`,()=>{
     const s=encounter(mode);s.mana=0;
+    for(const slot of s.flasks){slot.mode='off';slot.activeUntil=0;slot.manaRate=0;} // isolate mana regeneration from flask recovery
     order(s,'recall');
+    s.enemy.ailments=[]; // isolate ally direct damage from pre-existing DoTs
     const hp=s.enemy.hp,{hits,damage}=s.allies,actions=s.actionCount;
     const travel=mode==='pack'?0:0;
     if(mode==='pack'){
@@ -216,23 +218,24 @@ test('代施图腾读档后按图腾生命、伤害和独立行动间隔攻击',
   near(restored.allies.damage,expected*2);assert.equal(restored.allies.units[0].timer,0);
 });
 
-test('读档后图腾命中目标，计算猎痕的诅咒效果加成（陷阱已砍）',()=>{
+test('读档后图腾命中目标，计算脆弱诅咒的承伤加成',()=>{
   const s=encounter('totem');
   s.level=60;
   assert.ok(perform(s,'allocate-path',{nodeId:'pob-6109'}).ok);
-  // curse-support-hunt 已删：猎痕以已施加的诅咒状态为夹具（s.curses + 截止时间）。
-  s.curses=['hunt'];
-  s.enemy.curseUntil=s.elapsed+6;
+  // 已施加的脆弱（20 级 +30% 物理承伤）以诅咒宝石状态为夹具，
+  // scale 含天赋的 +5% 诅咒效果。
+  s.enemy.curseGems={'pob-vulnerability':{until:s.elapsed+600,appliedAt:s.elapsed,
+    duration:600,level:20,quality:0,scale:1.05}};
   s.enemy.interval=10;
   s.stunTimer=0;
   const restored=reload(s);
   const stats=getStats(restored);
   near(stats.curseEffectPct,.05);
-  const markedDamage=stats.triggerBase*(1+.12*1.05);
+  const expected=outgoing(restored,restored.enemy,stats.triggerBase*.65,stats.damageParts,undefined,stats);
   restored.stunTimer=2;
   advanceGame(restored,1.5);
   assert.equal(restored.allies.hits,2);
-  near(restored.allies.damage,markedDamage*.65*2);
+  near(restored.allies.damage,expected*2);
 });
 
 test('changing the active summon source removes its units; refunding ancestral bond stops deployment',()=>{

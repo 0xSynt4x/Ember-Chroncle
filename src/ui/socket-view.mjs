@@ -22,7 +22,7 @@ export function socketView(s,stats){
   const {colors,links,active,inactive,builtin,source,mainOK,matched}=layout;
   const cap=socketLimit(item);
   const locked=!selected?'请选择已装备部位':!item?'该部位未装备':!cap?'该装备无插槽':item.corrupted?'已腐化，不可改孔':item.mirrored?'镜像，不可改孔':'';
-  const {augment=0,alteration=0,transmute=0}=s.currency??{};
+  const {jeweller=0,fusing=0,chromatic=0}=s.currency??{};
   const choose=slots.map(({id,name})=>{
     const equipped=s.equipment?.[id];
     const available=socketLimit(equipped)>0;
@@ -32,7 +32,7 @@ export function socketView(s,stats){
   const holes=colors.map((color,i)=>{
     const label=`${i+1} · ${text(color)}孔`;
     const status=i>=links?'未连':i===0?'主孔':'已连';
-    return button(`paint${i}`,`<span style="color:${shades[color]}">${label}</span> ${status}`,locked||transmute<1);
+    return button(`paint${i}`,`<span style="color:${shades[color]}">${label}</span> ${status}`,locked||chromatic<1);
   }).join('');
   const main=SKILLS.find(g=>g.id===s.skillId);
   const internal=builtin?supportLabel(builtin):source?`${supportLabel(source)} · 未生效`:'无';
@@ -48,14 +48,14 @@ export function socketView(s,stats){
       手动连接：${list(active)}<br>
       暂停辅助：${list(inactive)}<br>
       部位内置：${internal}（不占孔，同名不叠加）</p>
-    ${grants?`<p><strong class="gold">装备词缀</strong><br>${grants}<br>首孔匹配即生效，按对应等级的 PoB 辅助倍率计算费用。同名取最高等级，同级优先手动宝石。</p>`:''}
-    <div role="group" aria-label="孔位与改色，每次消耗一枚蜕变石" style="${row}">${holes}</div>
+    ${grants?`<p><strong class="gold">装备词缀</strong><br>${grants}<br>首孔匹配即生效，按对应等级的辅助倍率计算费用。同名取最高等级，同级优先手动宝石。</p>`:''}
+    <div role="group" aria-label="孔位与改色，每次消耗一枚幻色石" style="${row}">${holes}</div>
     <p>从首孔起，只有连通的孔可用。辅助按选择顺序先找同色孔，再找白孔。首孔失配只暂停辅助，主技能照常使用。每个同色彩孔减少 3% 魔力费用，当前减免 ${matched*3}%。</p>
     <p>稀有和传奇装备按部位提供内置辅助，须达到解锁等级且兼容主技能，不额外增加魔力费用。</p>
     <div style="${row}">
-      ${button('add',colors.length?'加白孔 · 增幅石 ×1':'开三白孔并连接前两孔 · 增幅石 ×1',locked||colors.length>=cap||augment<1)}
-      ${button('link','再连一孔 · 改造石 ×1',locked||links>=colors.length||alteration<1)}
+      ${button('add',colors.length?'加一孔 · 工匠石 ×1':'开两孔并连接 · 工匠石 ×1',locked||colors.length>=cap||jeweller<1)}
+      ${button('link','再连一孔 · 链接石 ×1',locked||links>=colors.length||fusing<1)}
     </div>
-    <p>${locked?'':'点孔改色 · 蜕变石 ×1（白 → 红 → 绿 → 蓝 → 白）<br>'}持有：增幅石 ${text(augment)} · 改造石 ${text(alteration)} · 蜕变石 ${text(transmute)}</p>
+    <p>${locked?'':'点孔改色 · 幻色石 ×1<br>'}持有：工匠石 ${text(jeweller)} · 链接石 ${text(fusing)} · 幻色石 ${text(chromatic)}</p>
   </details>`;
 }

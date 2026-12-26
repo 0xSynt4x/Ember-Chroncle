@@ -1,0 +1,132 @@
+import {MAP_MODS} from '../core/data.mjs';
+import {mapRiskText} from '../game/map-risk.mjs';
+import {enemyCritMultiplier} from '../combat/player-ailments.mjs';
+import {mitigationText} from './defense-view.mjs';
+import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
+import {flaskName} from '../items/flasks.mjs';
+
+// 动画页悬浮状态组：地图词缀 / 角色状态 / 实战减免悬浮显示，挂机预测点击展开。
+// 角色状态参考 PoE 增益栏：常驻光环/状态与异常分两组，异常带层数与剩余时间。
+
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=n=>`${+(n*100).toFixed(1)}%`;
+const secs=n=>`${Math.max(0,Math.ceil(n))} 秒`;
+
+const CHARGES=[
+  ['power','暴击球','gem','#7ab8f5'],
+  ['frenzy','狂怒球','wind','#7dd87d'],
+  ['endurance','耐力球','shield','#f58a7a'],
+];
+const AILMENTS=[
+  ['ignite','点燃','fire','#ff9a5c'],
+  ['freeze','冰冻','snow','#a8e6ff'],
+  ['chill','冰缓','snow','#6fc3e8'],
+  ['shock','感电','bolt','#ffe27a'],
+];
+
+function mapModsPop(s,stats,icon){
+  const map=s.activeMap?.item;
+  const mods=map?.mods.map(mod=>{
+    const def=MAP_MODS.find(entry=>entry.id===mod.id);
+    return def?`<li><b>${esc(def.name)}</b><span>${esc(mapRiskText(map,def,mod.value))}</span></li>`:'';
+  }).filter(Boolean)||[];
+  return `<div class="stage-pop-head">${icon('mountain')}<strong>${map?`T${map.tier} · ${esc(map.name)}`:'地图词缀'}</strong></div>
+    ${mods.length?`<ul class="stage-mod-list">${mods.join('')}</ul>`:'<p class="stage-pop-empty">当前没有地图词缀</p>'}
+    <div class="stage-pop-foot">敌人暴击 ${pct(stats.enemyCritChance||0)} · 额外暴击倍率 +${pct(enemyCritMultiplier(stats)-1)}</div>`;
+}
+
+function persistentRows(s,stats,icon){
+  const rows=[];
+  for(const status of Object.values(stats.persistentSkillStatus||{})){
+    if(!status.active)continue;
+    const def=POB_PERSISTENT_EFFECT_GEMS.find(gem=>gem.id===status.id);
+    const name=def?.name||status.id;
+    const stance=status.stance?` · ${status.stance==='blood'?'血姿态':'沙姿态'}`:'';
+    const reserve=status.reservation?.cost?`保留 ${Math.round(status.reservation.cost)} ${status.pool==='life'?'生命':'魔力'}`:'常驻';
+    rows.push({glyph:'sun',color:'#edbb70',name:`${name} · Lv.${status.level||1}${stance}`,note:reserve});
+  }
+  if(s.charges?.enabled)for(const [id,name,glyph,color] of CHARGES){
+    const stacks=s.charges.stacks[id]||[];
+    if(!stacks.length)continue;
+    const remain=Math.max(...stacks);
+    rows.push({glyph,color,name:`${name} ×${stacks.length}`,note:remain>0?`剩余 ${secs(remain)}`:'常驻'});
+  }
+  if(s.fortifyStacks>0)rows.push({glyph:'shield',color:'#8edce2',name:`护体 ×${s.fortifyStacks}`,note:`剩余 ${secs(s.fortifyTimer)}`});
+  const onslaughtRemain=(s.onslaughtUntil||0)-s.elapsed;
+  if(stats.onslaughtActive||onslaughtRemain>0)
+    rows.push({glyph:'wind',color:'#a8e6a1',name:'猛攻',note:onslaughtRemain>0?`剩余 ${secs(onslaughtRemain)}`:'常驻'});
+  for(const slot of s.flasks||[]){
+    if(!slot.flask||slot.activeUntil<=s.elapsed)continue;
+    rows.push({glyph:'potion',color:'#ff9184',name:flaskName(slot.flask),note:`效果剩余 ${secs(slot.activeUntil-s.elapsed)}`});
+  }
+  if(s.flaskHealing>0)rows.push({glyph:'heart',color:'#ff8f9a',name:'生命药剂回复',note:'持续回复中'});
+  return rows.map(row=>`<li style="--chip:${row.color}"><span class="stage-chip-icon">${icon(row.glyph)}</span><span class="stage-chip-copy"><strong>${esc(row.name)}</strong><small>${esc(row.note)}</small></span></li>`).join('');
+}
+
+function ailmentRows(s,icon){
+  const state=s.playerAilments||{};
+  const rows=[];
+  for(const [id,name,glyph,color] of AILMENTS){
+    if(state[id]>0)rows.push({glyph,color,name,note:`剩余 ${secs(state[id])}`});
+  }
+  const bleeds=state.bleeds||[];
+  if(bleeds.length)rows.push({glyph:'bleed',color:'#ff6b6b',name:`流血 ×${bleeds.length}`,
+    note:`剩余 ${secs(Math.max(...bleeds.map(b=>b.remaining)))}`});
+  if(s.stunTimer>0)rows.push({glyph:'crosshair',color:'#d8b77a',name:'眩晕',note:`剩余 ${secs(s.stunTimer)}`});
+  return {count:rows.length,html:rows.map(row=>`<li style="--chip:${row.color}"><span class="stage-chip-icon">${icon(row.glyph)}</span><span class="stage-chip-copy"><strong>${esc(row.name)}</strong><small>${esc(row.note)}</small></span></li>`).join('')};
+}
+
+function statusPop(s,stats,icon){
+  const persistent=persistentRows(s,stats,icon);
+  const ailments=ailmentRows(s,icon);
+  return `<div class="stage-pop-head">${icon('spark')}<strong>角色状态</strong></div>
+    <div class="stage-pop-group">常驻光环 / 状态</div>
+    ${persistent?`<ul class="stage-chip-list">${persistent}</ul>`:'<p class="stage-pop-empty">无常驻状态</p>'}
+    <div class="stage-pop-group ailment">异常</div>
+    ${ailments.count?`<ul class="stage-chip-list">${ailments.html}</ul>`:'<p class="stage-pop-empty">无异常</p>'}`;
+}
+
+function mitigationPop(s,icon){
+  const rows=mitigationText(s).split('；').map(row=>{
+    const [label,...rest]=row.split('：');
+    return `<li><b>${esc(label)}</b><span>${esc(rest.join('：'))}</span></li>`;
+  }).join('');
+  return `<div class="stage-pop-head">${icon('shield')}<strong>实战减免</strong></div>
+    <ul class="stage-mod-list">${rows}</ul>`;
+}
+
+export function stageStatusDock(s,stats,{icon}){
+  const modCount=s.activeMap?.item?.mods?.length||0;
+  const ailmentCount=ailmentRows(s,icon).count;
+  const plans=(s.idlePlans??[]).length;
+  const item=(glyph,label,badge,pop,extra='')=>`<div class="stage-dock-item">
+      <button type="button" class="stage-dock-btn${extra}" aria-label="${label}">${icon(glyph)}${badge?`<b class="stage-dock-badge${extra.includes('alert')?' alert':''}">${badge}</b>`:''}</button>
+      <div class="stage-pop" role="tooltip">${pop}</div>
+    </div>`;
+  return `<div class="stage-dock" id="stage-dock" aria-label="战斗状态">
+    ${item('mountain','地图词缀',modCount,mapModsPop(s,stats,icon))}
+    ${item('spark','角色状态',ailmentCount,statusPop(s,stats,icon),ailmentCount?' alert':'')}
+    ${item('shield','实战减免',0,mitigationPop(s,icon))}
+    <div class="stage-dock-item">
+      <button type="button" class="stage-dock-btn" data-action="toggle-forecast" aria-expanded="false" aria-label="挂机预测">${icon('clock')}${plans?`<b class="stage-dock-badge">${plans}</b>`:''}</button>
+      <div class="stage-pop stage-pop-hint" role="tooltip"><div class="stage-pop-head">${icon('clock')}<strong>挂机预测</strong></div><p class="stage-pop-empty">已存 ${plans}/4 套方案 · 点击展开</p></div>
+    </div>
+  </div>`;
+}
+
+export function syncStageStatus(s,stats,{icon}){
+  const dock=document.getElementById('stage-dock');
+  if(!dock||typeof dock.querySelector!=='function'||typeof dock.replaceWith!=='function')return;
+  const next=stageStatusDock(s,stats,{icon});
+  const signature=next.replace(/id="stage-dock"/,'');
+  if(dock.dataset.signature===signature)return;
+  const expanded=dock.querySelector('[data-action="toggle-forecast"]')?.getAttribute('aria-expanded');
+  const focusedLabel=dock.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
+  const holder=document.createElement('div');
+  holder.innerHTML=next;
+  const fresh=holder.firstElementChild;
+  fresh.dataset.signature=signature;
+  if(expanded)fresh.querySelector('[data-action="toggle-forecast"]')?.setAttribute('aria-expanded',expanded);
+  dock.replaceWith(fresh);
+  if(focusedLabel)fresh.querySelector(`[aria-label="${focusedLabel}"]`)?.focus({preventScroll:true});
+}

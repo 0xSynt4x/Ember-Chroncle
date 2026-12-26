@@ -7,7 +7,7 @@ import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 import {woundAlly} from '../src/combat/allies.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 
 const near=(value,expected)=>assert.ok(Math.abs(value-expected)<1e-7,`${value} != ${expected}`);
 const reload=s=>deserializeGame(serializeGame(s));
@@ -88,11 +88,11 @@ test('召唤物词缀在图腾来源下对玩家和图腾的命中均无增益',
   const live=equipped(),control=equipped(false);
   for(const s of [live,control]){
     equipActiveGem(s,'fireball');
-    grantMechanicGem(s,'ally','totem');
+    grantMechanicTalent(s,'ancestralBond');
     encounter(s);
     advanceGame(s,3);
-    assert.equal(s.allies.hits,2);
-    assert.ok(s.actionCount>0);
+    assert.equal(s.allies.hits,4); // Ancestral Bond fields two totems
+    assert.equal(s.actionCount,0); // Ancestral Bond: totems act, player does not
   }
   assert.deepEqual(live.allies,control.allies);
   assert.equal(live.enemy.hp,control.enemy.hp);
@@ -152,7 +152,7 @@ test('RaisedSkeleton按来源计算元素抗性上限，图腾来源自动代施
   near(loss({minionMaxResistance:.25}),68.5);
   near(loss({minionMaxResistance:0}),73.75);
   equipActiveGem(s,'fireball');
-  grantMechanicGem(s,'ally','totem');
+  grantMechanicTalent(s,'ancestralBond');
   advanceGame(s,4);
   assert.equal(s.allies.mode,'totem');
   assert.ok(s.allies.units.length>0);
