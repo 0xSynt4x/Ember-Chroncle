@@ -177,6 +177,9 @@ test('酊剂、生命药剂、召唤物行动和主技能间隔不读取全局�
   near(getStats(plain).interval, baseInterval);
   plain.running = true;
   plain.autoFlask = true;
+  // Legacy global flask path: only with no life flask equipped (equipped
+  // flasks drink by their own per-flask settings and keep no cooldown).
+  for (const slot of plain.flasks) slot.flask = null;
   plain.playerHp = 1;
   plain.flaskCharges = 30;
   advanceGame(plain, .25);

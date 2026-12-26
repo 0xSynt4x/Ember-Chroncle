@@ -14,8 +14,14 @@ function veteran(){
   s.level=100;s.highestZone=11;
   equipGemAttributes(s);
   const sockets=s.equipment.weapon.sockets;
-  s.equipment.weapon=generateItem(s,100,'rare','weapon',s.equipment.weapon.weaponType);
-  s.equipment.weapon.sockets=sockets;
+  // A generated rare can roll a base whose attribute requirement exceeds
+  // the fixture's attributes (e.g. Ranger Bow needs 212 dexterity);
+  // reroll until the main skill is actually usable.
+  for(let attempt=0;attempt<50;attempt++){
+    s.equipment.weapon=generateItem(s,100,'rare','weapon',s.equipment.weapon.weaponType);
+    s.equipment.weapon.sockets=sockets;
+    if(getStats(s).gemLayout.mainActive)break;
+  }
   assert.equal(getStats(s).gemLayout.mainActive,true);
   s.playerHp=getStats(s).maxHp;
   return s;

@@ -126,5 +126,7 @@ test('valid caustic ground and intrinsic repeats are represented by real saves a
   assert.ok(perform(s,'skill',{skillId:'tornado'}).ok);
   const stats=getStats(s),skill=SKILLS.find(k=>k.id===s.skillId);
   assert.equal(stats.gemLayout.mainActive,true);
-  assert.ok(Math.abs(stats.dps-2*stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
+  // Tornado Shot has no guaranteed intrinsic repeat in the source-backed
+  // model (repeat=1); the forecast is a single hit per interval.
+  assert.ok(Math.abs(stats.dps-stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
 });

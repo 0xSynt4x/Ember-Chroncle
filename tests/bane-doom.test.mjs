@@ -21,7 +21,9 @@ function setup(gemIds) {
   }
   s.running = true;
   advanceGame(s, .25);
-  Object.assign(s.enemy, {hp:1e7, maxHp:1e7, interval:10});
+  // Clear monster mods: a rolled hexproof mod would block every hex here
+  // (hexproof itself is covered in cluster-state-effects).
+  Object.assign(s.enemy, {hp:1e7, maxHp:1e7, interval:10, monsterMods:[]});
   s.mana = getStats(s).manaCap;
   return s;
 }

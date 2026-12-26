@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ITEM_BASES,UNIQUE_BASES,ITEM_BASE_SOURCE,baseDefinition,basesFor} from '../src/items/item-bases.mjs';
+import {ITEM_BASES,ITEM_BASES_ALL,UNIQUE_BASES,ITEM_BASE_SOURCE,baseDefinition,basesFor} from '../src/items/item-bases.mjs';
 import {POB_MOD_ROWS,POB_BASE_TAG_IDS,POB_UNIQUE_BASE_TAG_IDS,POB_BASE_TAGS,POB_WEIGHT_TABLES} from '../src/data/pob-mod-data.mjs';
 import {pobMod,pobModsForItem,pobSpecialModsForItem,rollPobMod} from '../src/items/pob-mods.mjs';
 import {POB_CORRUPTION_ROWS,POB_CORRUPTION_WEIGHTS} from '../src/data/pob-corruption-data.mjs';
@@ -44,11 +44,13 @@ test('ordinary drops use only the ordinary base catalog for every slot and weapo
   const slots = new Set([...ITEM_BASES,...UNIQUE_BASES].map(base=>base.slot));
   for(const slot of [...slots,'ring1','ring2']){
     const baseSlot = ['ring1','ring2'].includes(slot) ? 'ring' : slot;
-    assert.deepEqual(basesFor(slot),ITEM_BASES.filter(base=>base.slot===baseSlot),slot);
+    // Ordinary drops include the extra ordinary bases (ITEM_BASE_EXTRA),
+    // not just the imported catalog.
+    assert.deepEqual(basesFor(slot),ITEM_BASES_ALL.filter(base=>base.slot===baseSlot),slot);
   }
   const weaponTypes = new Set([...ITEM_BASES,...UNIQUE_BASES].map(base=>base.weaponType).filter(Boolean));
   for(const type of weaponTypes){
-    assert.deepEqual(basesFor('weapon',type),ITEM_BASES.filter(base=>base.weaponType===type),type);
+    assert.deepEqual(basesFor('weapon',type),ITEM_BASES_ALL.filter(base=>base.weaponType===type),type);
   }
 });
 

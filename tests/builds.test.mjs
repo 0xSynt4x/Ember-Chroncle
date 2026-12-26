@@ -126,10 +126,14 @@ test('all classes start with zero spendable points and earn their first point at
     for(let level=2;level<=100;level++){s.level=level;assert.equal(passivePoints(s),level-1);}
   }
 });
-test('class and ascendancy choices are permanently locked and rejected operations are atomic',()=>{
+test('class choice is locked; ascendancy changes only with no points spent, rejected operations are atomic',()=>{
   const s=createGame('warrior',42),before=structuredClone(s);assert.equal(perform(s,'class',{classId:'ranger'}).ok,false);assert.deepEqual(s,before);
   assert.equal(perform(s,'ascend',{id:'juggernaut'}).ok,false);s.level=20;assert.ok(perform(s,'ascend',{id:'juggernaut'}).ok);
-  const locked=structuredClone(s);for(const id of ['berserker','juggernaut','deadeye']){assert.equal(perform(s,'ascend',{id}).ok,false);assert.deepEqual(s,locked);}
+  // Same branch and another class's branch are rejected atomically; with
+  // no ascendancy points spent the branch can be changed (PoE rule, the
+  // refund-cost path is covered in passive-line-effects).
+  const locked=structuredClone(s);for(const id of ['juggernaut','deadeye']){assert.equal(perform(s,'ascend',{id}).ok,false);assert.deepEqual(s,locked);}
+  assert.ok(perform(s,'ascend',{id:'berserker'}).ok);assert.equal(s.ascendancy,'berserker');
 });
 test('every allowed weapon equips; every disallowed weapon is rejected without mutations',()=>{
   for(const c of CLASSES)for(const type of Object.keys(WEAPON_TYPES)){
@@ -257,9 +261,11 @@ test('refund costs one regret per point, preserves adjacency and cannot reset cl
 test('continuous and repeated damage, culling and fortify actually affect combat',()=>{
   // Viper Strike poisons on a 60% roll now, so give it a few swings.
   const s=build('scion','viper');for(let i=0;i<12;i++)actOnce(s);assert.ok(s.enemy.ailments.some(a=>a.kind==='poison'));const hp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.enemy.hp<hp);
-  // Chills come from Ice Shot (Freezing Pulse freezes instead).
-  const frost=build('scion','ice-shot');actOnce(frost);assert.equal(frost.enemy.chill,.2);
-  const shock=build('scion','lightning');actOnce(shock);assert.equal(shock.enemy.shock,.08);
+  // Ice Shot / Arc carry no invented fixed chill/shock any more
+  // (source-backed conversion; chill strength is unmodelled), so a plain
+  // hit inflicts neither without a chance source.
+  const frost=build('scion','ice-shot');actOnce(frost);assert.equal(frost.enemy.chill,0);
+  const shock=build('scion','lightning');actOnce(shock);assert.equal(shock.enemy.shock,0);
   const fire=build('scion','fireball');setSupports(fire,['elemental-focus']);actOnce(fire);assert.equal(fire.enemy.ailments.length,0);
   // Spell Echo repeats a plain spell (Void Echo channels now, so it is not eligible).
   const echo=build('scion','fireball');setSupports(echo,['echo']);assert.equal(supportBonuses(echo).repeat,2);actOnce(echo);assert.equal(echo.actionCount,1,'one use of the skill');
@@ -271,6 +277,7 @@ test('blood magic pays skill costs from life, removes mana and cannot kill the p
   const s=build('scion','heavy',['bloodMagic']);const stats=getStats(s);
   assert.equal(stats.maxMana,0);assert.equal(stats.manaCap,0);
   const hp=s.playerHp;actOnce(s);assert.ok(s.playerHp<hp);
+  for(const slot of s.flasks)slot.flask=null; // no per-flask auto-drink masking the cost gate
   s.playerHp=1;const active=equippedGemGroups(s)[0].active[0];gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;const enemyHp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.playerHp>0);assert.equal(s.enemy.hp,enemyHp);
 });
 test('iron reflexes converts evasion rating to armour; ghost dance caps energy shield at evasion rating',()=>{
@@ -393,8 +400,9 @@ test('build v5 exports gem instances and reservation pools with reset combat run
   assert.equal(copy.gemRuntime[gem.id].reservationPool,'life');
   assert.equal(copy.gemRuntime[gem.id].actionTimer,0);
   assert.deepEqual(copy.gemInstances,live.gemInstances);
-  assert.deepEqual(getStats(copy).mechanicAccess.triggerOrder,[]);
-  assert.deepEqual(getStats(copy).mechanicAccess.curseOrder,[]);
+  // Trigger/curse order accessors were removed with those systems.
+  assert.equal('triggerOrder' in getStats(copy).mechanicAccess,false);
+  assert.equal('curseOrder' in getStats(copy).mechanicAccess,false);
 });
 
 test('战吼品质经真实棱石入口保存到构筑，导入后的品质记录相互独立',()=>{
@@ -428,7 +436,9 @@ test('战吼品质经真实棱石入口保存到构筑，导入后的品质记�
 test('max-level trial gear, socketed jewel and talent path survive sharing into independent copies',()=>{
   const live=createGame('witch',931),before=structuredClone(live),trial=makeSandbox(live,true);
   assert.ok(perform(trial,'allocate-path',{nodeId:'witch-1-5'}).ok);
-  assert.ok(perform(trial,'jewel',{branch:'witch',id:'tide'}).ok);
+  trial.jewelBag=[{id:'trial-jewel',kind:'normal',base:'cobalt',level:50,rarity:'magic',
+    affixes:[{id:'PercentIncreasedLifeJewel',side:'prefixes',values:[7]}],name:'试验珠宝'}];
+  assert.ok(perform(trial,'jewel',{branch:'witch',id:'trial-jewel'}).ok);
   assert.ok(editGear(trial,{slot:'body',op:'blank'}).ok);
   const life=pobModsForItem(trial.equipment.body,'prefixes').find(def=>def.stat==='maxHp'&&def.tier===1);
   assert.ok(editGear(trial,{slot:'body',op:'add',tier:life.tier,mod:life.series}).ok);

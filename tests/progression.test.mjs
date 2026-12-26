@@ -143,7 +143,14 @@ test('legacy atlas-tree save fields are ignored and map crafting still works',()
   assert.doesNotThrow(()=>deserializeGame(serializeGame(restored)));
 });
 test('quality flask healing consumes finite charges and respects cooldown',()=>{
-  const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};
-  advanceGame(s,.25);assert.equal(s.flaskCharges,0);assert.equal(s.flaskCooldown,8);assert.ok(s.playerHp>getStats(s).maxHp*.46);
-  const hp=s.playerHp;advanceGame(s,.25);assert.ok(Math.abs(s.playerHp-hp-getStats(s).regen*.25)<1e-9,'cooldown blocks a second flask heal; only regen applies');assert.equal(s.flaskCharges,0);
+  const s=createGame();s.running=true;s.flaskQuality=20;s.flaskCharges=10;
+  // Equipped life flasks drink by their own per-flask settings; the legacy
+  // global charges/cooldown path only applies with no life flask equipped.
+  for(const slot of s.flasks)slot.flask=null;s.playerHp=getStats(s).maxHp*.1;s.enemy={name:'无伤测试目标',hp:1e6,maxHp:1e6,damage:0,interval:10,isBoss:false};
+  advanceGame(s,.25);assert.equal(s.flaskCharges,0);assert.equal(s.flaskCooldown,8);
+  // Life flask recovery is over its 3s duration (original model), not
+  // instant: 10% + 36% quality-boosted recovery lands across the duration.
+  assert.ok(s.playerHp<getStats(s).maxHp*.2,'only the first tick of recovery so far');
+  advanceGame(s,2.75);assert.equal(s.flaskHealing,0);assert.ok(s.playerHp>getStats(s).maxHp*.46);
+  const hp=s.playerHp;advanceGame(s,.25);assert.ok(Math.abs(s.playerHp-hp-getStats(s).regen*.25)<1e-9,'cooldown/charges block a second flask heal; only regen applies');assert.equal(s.flaskCharges,0);
 });
