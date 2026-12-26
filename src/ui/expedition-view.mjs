@@ -4,9 +4,8 @@ import {expeditionOptions} from '../game/expedition.mjs';
 const number=n=>n.toLocaleString('zh-CN');
 const close=label=>`<button type="button" class="btn" data-action="close-modal">${label}</button>`;
 function treasure(loot){
-  if(!loot.gold)return '暂无';
   const stones=Object.entries(loot.currency).map(([id,n])=>`${CURRENCIES.find(c=>c.id===id).name} ×${number(n)}`);
-  return [`${number(loot.gold)} 金币`,...stones].join('、');
+  return stones.length?stones.join('、'):'暂无';
 }
 function blockedReason(s){
   if(!s.bosses[11])return '击败永夜之王后，与异界地图一同解锁。';
@@ -23,7 +22,7 @@ function routeRow(option,order,blocked){
     <div class="expedition-copy">
       <h4>${name} <span class="muted">· ${risk}</span></h4>
       <p class="muted">${description}</p>
-      <p class="muted">物品数量 +${Math.round(mods.quantity*100)}%${gain?` · 击杀经验与金币 +${gain}%`:''}</p>
+      <p class="muted">物品数量 +${Math.round(mods.quantity*100)}%${gain?` · 击杀经验 +${gain}%`:''}</p>
       <p class="expedition-loot gold">封存 ${treasure(loot)}</p>
     </div>
     <button type="button" class="btn" data-action="expedition-act" data-order="${order}" data-route="${id}" aria-label="${order==='start'?'出发':'继续'}：${name}，${risk}"${blocked?' disabled':''}>${order==='start'?'出发':'继续'}</button>

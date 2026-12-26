@@ -54,21 +54,20 @@ export function bountyView(s,zoneId,slot,weaponType){
   const weapons=main?`<label>武器类别<select id="bounty-weapon">${rule.weapons.map(id=>option(id,WEAPON_TYPES[id].name,type)).join('')}</select></label>`:'';
   const missing=[];
   if(offer.marks<offer.markCost)missing.push(`${offer.markCost-offer.marks} 枚印记`);
-  if(s.gold<offer.goldCost)missing.push(`${count(offer.goldCost-s.gold)} 金币`);
   const body=`<div class="bounty-view">
     <div class="bounty-progress"><span>${offer.unlocked?'已解锁':'首通解锁'}</span><button class="text-btn" data-action="legends">传奇图鉴与兑换</button></div>
     <label class="bounty-zone">悬赏区域<select id="bounty-zone">${zones}</select></label>
-    <div class="bounty-progress"><span>${offer.boss} · 击败 ${count(offer.bosses)} 次</span><span>本区印记 <strong>${count(offer.marks)}</strong></span><span>金币 <strong>${count(s.gold)}</strong></span></div>
+    <div class="bounty-progress"><span>${offer.boss} · 击败 ${count(offer.bosses)} 次</span><span>本区印记 <strong>${count(offer.marks)}</strong></span></div>
     ${huntTarget(s,offer)}
     <div class="bounty-picks"><label>装备部位<select id="bounty-slot">${parts}</select></label>${weapons}</div>
     <div class="bounty-reward" aria-live="polite"><strong>${offer.rarity==='rare'?'稀有':'魔法'}${main?WEAPON_TYPES[type].name:part.name}</strong> · 物品等级 ${offer.itemLevel} · 词缀随机</div>
-    <div class="bounty-cost">每件 ${offer.markCost} 枚印记 + ${count(offer.goldCost)} 金币${offer.canRepeat?` · 当前可换 ${offer.repeatCount} 件`:''}
-      <div class="muted">${unclaimed(offer)?'首通免费领一件，不扣印记和金币。':''}${missing.length?`兑换还差 ${missing.join('、')}。`:''}${offer.zoneId===11?'裂隙也计入，异界地图和远征不计入。':''}</div></div>
+    <div class="bounty-cost">每件 ${offer.markCost} 枚印记${offer.canRepeat?` · 当前可换 ${offer.repeatCount} 件`:''}
+      <div class="muted">${unclaimed(offer)?'首通免费领一件，不扣印记。':''}${missing.length?`兑换还差 ${missing.join('、')}。`:''}${offer.zoneId===11?'裂隙也计入，异界地图和远征不计入。':''}</div></div>
     ${offer.full?'<p class="red" role="alert">行囊已满，请先腾出一个位置。</p>':''}
   </div>`;
   const attrs=`data-action="claim-bounty" data-zone-id="${offer.zoneId}" data-slot="${part.id}"${main?` data-weapon-type="${type}"`:''}`;
   const button=(kind,label,enabled,primary)=>`<button type="button" class="btn${primary?' primary':''}" ${attrs} data-kind="${kind}"${enabled?'':' disabled'}>${label}</button>`;
-  const actions=button('first',offer.firstClaimed?'首通已领':'领取首通奖励',offer.canFirst,offer.canFirst)+button('repeat','印记 + 金币兑换',offer.canRepeat,offer.canRepeat&&!offer.canFirst);
+  const actions=button('first',offer.firstClaimed?'首通已领':'领取首通奖励',offer.canFirst,offer.canFirst)+button('repeat','印记兑换',offer.canRepeat,offer.canRepeat&&!offer.canFirst);
   return {title:'首领悬赏',subtitle:`首通待领 ${offers.filter(unclaimed).length} 区 · 行囊 ${s.inventory.length}/${s.inventoryLimit}`,body,actions};
 }
 

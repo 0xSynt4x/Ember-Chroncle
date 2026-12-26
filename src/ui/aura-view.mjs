@@ -38,7 +38,7 @@ function effectsText(source, status, definition) {
 function reservationText(source) {
   if (source.reservation.manaPct) return num(source.reservation.manaPct*100)+'% 最大资源';
   if (source.reservation.manaFlat) return num(source.reservation.manaFlat)+' 固定资源';
-  return 'PoB 等级表为 0';
+  return '等级表为 0';
 }
 
 function reservationButtons(instanceId, pool) {
@@ -70,7 +70,7 @@ function persistentCard(state, stats, member) {
   return '<article style="display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px;border:1px solid '+(status.active?'#96784c':'#423929')+';background:#14171c;line-height:1.6;font-size:12px">'+
     '<strong style="font-size:15px;color:var(--gold)">'+esc(definition.name)+' · Lv.'+(status.level||instance.level)+'</strong>'+
     '<div>'+esc(definition.description)+'</div>'+
-    '<div class="muted">状态：'+esc(stateLabel)+' · PoB 保留：'+esc(reservationText(source))+' · 属性需求：Lv.'+required.level+' / 力 '+required.strength+' / 敏 '+required.dexterity+' / 智 '+required.intelligence+'</div>'+
+    '<div class="muted">状态：'+esc(stateLabel)+' · 保留：'+esc(reservationText(source))+' · 属性需求：Lv.'+required.level+' / 力 '+required.strength+' / 敏 '+required.dexterity+' / 智 '+required.intelligence+'</div>'+
     '<div>当前效果：'+esc(effectsText(source, status, definition))+'</div>'+
     '<div class="muted">有效品质 '+quality+'%（孔色 +'+qualityBonus+'%） · 实例经验 '+esc(progress)+'</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="'+esc(definition.name)+'保留池">'+reservationButtons(instance.id,status.pool)+'</div>'+

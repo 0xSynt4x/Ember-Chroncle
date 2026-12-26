@@ -1,7 +1,7 @@
 import {ZONES} from '../core/data.mjs';
 import {SALVAGE_MODES} from '../core/engine.mjs';
 
-const metrics=[['kills','击杀'],['xp','经验'],['gold','金币'],['currency','通货'],['drops','掉落'],['deaths','死亡']];
+const metrics=[['kills','击杀'],['xp','经验'],['currency','通货'],['drops','掉落'],['deaths','死亡']];
 const fmt=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format;
 const control='min-height:44px;min-width:0;max-width:100%';
 const row='border-top:1px solid var(--line);padding-block:8px';

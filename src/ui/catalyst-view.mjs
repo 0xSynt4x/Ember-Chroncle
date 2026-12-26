@@ -14,11 +14,11 @@ export function catalystView(s, item, esc) {
   const current = item.catalyst;
   const heading = current ? `${CATALYSTS[current.tag]}品质 ${current.quality}%` : '未催化';
   const buttons = Object.entries(CATALYSTS).map(([tag, label]) => {
-    const { reason, fee, quality, changes } = catalystOffer(s, item, tag);
+    const { reason, quality, changes } = catalystOffer(s, item, tag);
     const switching = current && current.tag !== tag;
     const target = quality == null ? '' : ` · ${switching ? '改为' : ''}${quality}%`;
     const lines = (changes || []).map(changeLine);
-    if (fee != null) lines.push(`1 凝烬精华 · ${fee} 金币`);
+    lines.push('1 凝烬精华');
     if (reason) lines.push(reason);
     return `<button type="button" class="btn small" style="flex:1 1 12rem;min-inline-size:0;overflow-wrap:anywhere;line-height:1.7" data-action="catalyze" data-id="${esc(item.id)}" data-tag="${tag}"${reason ? ' disabled' : ''}>
       <span><strong class="gold">${esc(label + target)}</strong>${lines.map(line => `<br>${esc(line)}`).join('')}</span>
