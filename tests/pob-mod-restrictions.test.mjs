@@ -6,7 +6,6 @@ import {
   isPobRestrictionAffix,makePobMod,pobMod,pobModsForItem,pobRestrictionFlags,
   pobSpecialModsForItem,rerollPobMod,validatePobMod,
 } from '../src/items/pob-mods.mjs';
-import {reforgeOffer} from '../src/items/reforge.mjs';
 import {rollEldritch} from '../src/items/pob-eldritch.mjs';
 
 const damageTypes=['fire','cold','lightning','chaos','physical'];
@@ -15,7 +14,7 @@ const sceptre={baseId:'pob/mace/Iron Sceptre',level:100};
 
 function game(seed=923481){
   const s=createGame('scion',seed);
-  s.level=100;s.gold=1e8;s.currency.chaos=10000;s.currency.blessed=10;
+  s.level=100;s.currency.chaos=10000;s.currency.blessed=10;
   return s;
 }
 
@@ -27,7 +26,7 @@ function rareWithRestriction(flag,seed){
   const s=game(seed);
   const item={id:`restriction-${flag}-${seed}`,baseId:sceptre.baseId,baseName:'Iron Sceptre',slot:'weapon',
     level:100,rarity:'rare',prefixes:[],suffixes:[],influences:[],eldritch:{},
-    corrupted:false,mirrored:false,insured:false,quality:0,weaponType:'sceptre'};
+    corrupted:false,mirrored:false,quality:0,weaponType:'sceptre'};
   s.inventory=[item];
   const prefix=pobModsForItem(item,'prefixes')[0];
   item.prefixes.push(makePobMod(item,prefix.id,()=>0));
@@ -82,20 +81,17 @@ test('an existing now-restricted attack affix stays valid and can reroll its val
   assert.equal(makePobMod(item,original.id,()=>0),null);
 });
 
-test('bench restrictions survive reforge and filter its regenerated suffixes',()=>{
+test('bench restrictions survive chaos rerolls and filter regenerated affixes',()=>{
   for(const [flag,tag] of [['noAttack','attack'],['noCaster','caster']]){
     const {s,item}=rareWithRestriction(flag,flag==='noAttack'?923481:923482);
     const restrictionAffix=item.suffixes.find(affix=>isPobRestrictionAffix(affix));
     assert.ok(restrictionAffix,flag);
-    const originalPrefixes=structuredClone(item.prefixes);
-    const offer=reforgeOffer(s,item,'prefixes','any');
-    assert.equal(offer.reason,'',flag);
-    assert.ok(offer.choices.length);
-    assert.equal(modifierTags(offer.choices,tag).length,0,flag);
-    assert.equal(perform(s,'reforge',{id:item.id,keep:'prefixes',tag:'any'}).ok,true,flag);
-    assert.deepEqual(item.prefixes,originalPrefixes,flag);
-    assert.ok(item.suffixes.includes(restrictionAffix),flag);
-    assert.equal(modifierTags(item.suffixes.map(affix=>pobMod(affix.id)),tag).filter(mod=>!isPobRestrictionAffix({id:mod.id})).length,0,flag);
+    assert.equal(perform(s,'craft',{id:item.id,currency:'chaos'}).ok,true,flag);
+    assert.ok([...item.prefixes,...item.suffixes].some(affix=>affix.id===restrictionAffix.id),flag);
+    for(const affix of [...item.prefixes,...item.suffixes]){
+      if(isPobRestrictionAffix(affix))continue;
+      assert.equal(pobMod(affix.id).modTags.includes(tag),false,`${flag}: ${affix.id}`);
+    }
   }
 });
 
@@ -135,7 +131,7 @@ test('eldritch chaos retains and applies the restriction craft on its regenerate
   }
 });
 
-test('five damage-restricted ring implicits retain their exact PoB source and have no reforge entry',()=>{
+test('five damage-restricted ring implicits retain their exact PoB source',()=>{
   const expected=new Map([
     ['The Sundered Will','chaos'],['The Will of Esh','lightning'],['The Will of Tul','cold'],
     ['The Will of Uul-Netol','physical'],['The Will of Xoph','fire'],
@@ -152,6 +148,5 @@ test('five damage-restricted ring implicits retain their exact PoB source and ha
     const item=generateItem(s,100,'unique',undefined,undefined,def.id);
     s.inventory=[item];
     assert.match(craftPreflight(s,item,'blessed'),/没有可重随机的隐式词缀/,def.name);
-    assert.match(reforgeOffer(s,item,'prefixes','any').reason,/稀有装备/,def.name);
   }
 });

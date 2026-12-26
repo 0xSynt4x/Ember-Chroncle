@@ -57,7 +57,6 @@ function build(type='fire',skillId='fireball',withSource=true){
   state.highestZone=5;
   advanceGame(state,.25);
   Object.assign(state.enemy,{hp:1e8,maxHp:1e8,interval:10,damage:0,isBoss:true});
-  delete state.enemy.foe;
   state.barrier=0;
   state.lastDamageAt=state.elapsed;
   state.enemyTimer=0;

@@ -8,7 +8,7 @@ import {makePobMod,pobModsForItem,pobModStats,pobModText,pobSpecialModsForItem,v
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
+import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const low=()=>0;
@@ -49,7 +49,7 @@ function replaceActiveGem(state,skillId){
 function configuredMinion(modId,convocation=false){
   const state=createGame('witch',884);
   state.level=100;
-  state.gold=1e8;
+  
   equipGemAttributes(state);
   const wand=gear(state,'Calling Wand');
   if(convocation)wand.suffixes.push(makePobMod(wand,'MinionGrantsConvocation1',low));
@@ -119,7 +119,7 @@ test('五档自然召唤物移速保留骨戒标签、源权重、阶级与区�
 test('精华与工艺的召唤物移速保持独立源组，真实工艺可与自然移速共存',()=>{
   const state=createGame('witch',882);
   state.level=100;
-  state.gold=1e8;
+  
   const ring=gear(state,'Bone Ring');
   ring.suffixes.push(makePobMod(ring,'MinionMovementSpeed5',high));
   const used=groupsUsedByAffixes(ring.suffixes);
@@ -366,7 +366,7 @@ test('图腾运行自身放置和代施时钟，召唤物移速作用于侍从�
   const control=minionEncounter();
   for(const state of [boosted,control]){
     replaceActiveGem(state,'fireball');
-    grantMechanicGem(state,'ally','totem');
+    grantMechanicTalent(state,'ancestralBond');
     advanceGame(state,5.5);
     assert.equal(state.allies.mode,'totem');
     assert.ok(state.allies.hits>0);
@@ -396,7 +396,7 @@ test('读档严格校验接敌剩余路程与目标时间戳',()=>{
   assert.throws(()=>reload(second),/随从/);
   const totem=structuredClone(state);
   replaceActiveGem(totem,'fireball');
-  grantMechanicGem(totem,'ally','totem');
+  grantMechanicTalent(totem,'ancestralBond');
   advanceGame(totem,4);
   totem.allies.units[0].travel=.01;
   assert.throws(()=>reload(totem),/随从/);

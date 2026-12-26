@@ -5,7 +5,7 @@ import {
 } from '../src/core/engine.mjs';
 import {fillRage, newRage, rageEvent, tickRage} from '../src/combat/rage.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
-import {utilityHit} from '../src/combat/combat-utility.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {mainPassives, readTree} from '../tools/import-pob-tree.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
@@ -198,31 +198,10 @@ test('Veteran’s Wrath delays loss by one second and all slower loss passives c
   assert.equal(s.rage.lossProgress, 0);
 });
 
-test('Flow of Battle grants five Rage for both waves together and scales only retaliation hits', () => {
-  const s = build('duelist', 56330);
-  assert.equal(getStats(s).rageEnabled, false);
-  equip(s, 'Goathide Buckler');
-  act(s, 'retaliation', {id:'eviscerate'});
-  const active = getStats(s);
-  assert.equal(active.rageOnHit, 0);
-  assert.equal(active.rageOnCounter, 5);
-  assert.equal(active.rageEnabled, true);
-  utilityHit(s, active, true);
-  const full = structuredClone(s);
-  fillRage(full, active);
-  for (const state of [s, full]) {
-    advanceGame(state, .75);
-    assert.equal(state.utility.casts, 1);
-    assert.equal(state.enemy.ailments.length, 2);
-  }
-  assert.equal(s.rage.value, 5);
-  assert.equal(full.rage.value, 30);
-  near(full.utility.damage, s.utility.damage * 1.3);
-  assert.deepEqual(full.enemy.ailments, s.enemy.ailments);
-  act(s, 'retaliation', {id:'off'});
-  assert.deepEqual(s.rage, newRage());
+test('retaliation gems discarded 2026-12-26 cannot enable retaliation Rage', () => {
+  const s = equipGemAttributes(build('duelist', 56330));
+  assert.throws(() => socketSkill(s, 'pob-eviscerate'), /暂不开放/);
 });
-
 test('the dummy starts cold or at the cap independently of live Rage and never changes the player', () => {
   const s = build('duelist', 1354);
   hit(s);
