@@ -1056,7 +1056,7 @@ function calculateStats(s,inactiveEquipment={},context){
     &&s.channelSkillId===skill.id
     &&(s.channelSeconds||0)>=(result.critMultiChannellingSeconds||1))
     result.critMulti+=result.critMultiIfChannellingPct;
-  mergeStats(result,activeTinctureStats(s,skill));
+  mergeStats(result,activeTinctureStats(s,skill,result));
   applyGroundStats(s,result);
   result.linkBuffs=linkBuffs(s,result);
   if(result.linkBuffs.allyCritMultiBonus){
@@ -2047,7 +2047,9 @@ function killEnemy(s,stats,context){
   if(changed){stats=getStats(s);s.mana=Math.min(s.mana,stats.manaCap);syncManaFlask(s,stats);}
   if(s.level===100)s.xp=Math.min(s.xp,xpForLevel(100));
   const lifeFraction=stats.lifeOnKillPct+(cursed?stats.lifeOnCursedKillPct:0);
-  const manaFraction=stats.manaOnKillPct+(cursed?stats.manaOnCursedKillPct:0);
+  const tinctureActive=(s.flasks||[]).some(slot=>isTincture(slot.flask)&&slot.tinctureActive);
+  const manaFraction=stats.manaOnKillPct+(cursed?stats.manaOnCursedKillPct:0)+
+    (tinctureActive?stats.tinctureManaOnKill||0:0);
   const recovery=stats.vaalPact?0:stats.lifeOnKill+stats.fullLife*lifeFraction+stats.maxHp*(.035+supportBonuses(s,stats).leech);
   s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+recovery);
   s.mana=Math.min(stats.manaCap,s.mana+stats.manaOnKill+stats.maxMana*manaFraction);
@@ -2233,6 +2235,24 @@ function grantFortification(s,stats={},duration=6){
 }
 function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,fullLife=false,actionCount=s.actionCount){
   const e=s.enemy,fx=skill.effects,isAttack=skill.tags.includes('攻击');
+  // Flasks adjacent to an active Tincture gain charges when you Hit an
+  // Enemy with a Melee Weapon, no more than once every second.
+  if(stats.tinctureAdjacentFlaskCharges&&skill.tags.includes('近战')&&
+      s.elapsed-(s.tinctureAdjacentAt??-99)>=1){
+    const slots=s.flasks||[];let granted=false;
+    slots.forEach((slot,i)=>{
+      if(!isTincture(slot.flask)||!slot.tinctureActive)return;
+      for(const j of [i-1,i+1]){
+        const neighbour=slots[j];
+        if(neighbour?.flask&&!isTincture(neighbour.flask)){
+          neighbour.charges=Math.min(flaskChargesMax(neighbour.flask),
+            (neighbour.charges||0)+stats.tinctureAdjacentFlaskCharges);
+          granted=true;
+        }
+      }
+    });
+    if(granted)s.tinctureAdjacentAt=s.elapsed;
+  }
   const alchemist=alchemistGround(s,e);
   if(alchemist?.flaskCharges&&s.elapsed-(e.alchemistFlaskAt??-99)>=3){
     e.alchemistFlaskAt=s.elapsed;
@@ -3286,7 +3306,7 @@ function summonMirageArcher(s, stats) {
 // lingerUntil. Auto strategy: activate off cooldown while fighting,
 // deactivate at the stack threshold (slot.tinctureThreshold, default 12)
 // or when Mana runs out, then cooldown.
-function activeTinctureStats(s, skill) {
+function activeTinctureStats(s, skill, stats = {}) {
   const out = {};
   const melee = skill?.tags?.includes('近战');
   for (const slot of s.flasks || []) {
@@ -3298,27 +3318,44 @@ function activeTinctureStats(s, skill) {
     const ranged = s.equipment.weapon?.weaponType === 'bow' ||
       s.equipment.weapon?.weaponType === 'wand';
     if (!melee && !(ranged && slot.tinctureRanged)) continue;
-    for (const [k, v] of Object.entries(tinctureWeaponStats(slot.flask)))
+    for (const [k, v] of Object.entries(tinctureWeaponStats(slot.flask, stats)))
       out[k] = (out[k] || 0) + v;
   }
   return out;
 }
 function tickTinctures(s, stats, dt) {
   let changed = false;
+  // Bloodsoaked Blade: tinctures apply Bloodsoaked Wound instead of
+  // Mana Burn; every Mana Burn effect (rate, avoid chance, threshold,
+  // linger) applies to the wound stacks the same way, except each
+  // stack drains 1% of maximum Life per second instead of Mana and
+  // deactivation keys off Life instead of Mana.
+  const bloodsoaked = Boolean(stats.bloodsoakedBlade);
   const limit = 1 + Math.max(0, Math.trunc(stats.tinctureLimit || 0));
   let activeCount = (s.flasks || []).filter(x => isTincture(x.flask) && x.tinctureActive).length;
   for (const slot of s.flasks || []) {
     if (!isTincture(slot.flask)) continue;
     slot.manaBurn ??= 0;
     if (slot.tinctureActive) {
+      const before = slot.manaBurn;
       slot.manaBurn += tinctureBurnRate(slot.flask, stats) * dt;
-      // Each Mana Burn stack drains 1% of maximum Mana per second.
-      s.mana = Math.max(0, (s.mana || 0) - stats.maxMana * .01 * slot.manaBurn * dt);
+      // Chance to avoid applying Mana Burn (Bloodsoaked Wound under
+      // Bloodsoaked Blade): rolled per whole stack gained.
+      const avoid = Math.min(1, stats.tinctureAvoidBurn || 0);
+      if (avoid > 0)
+        for (let stack = Math.floor(before) + 1; stack <= Math.floor(slot.manaBurn); stack++)
+          if (random(s) < avoid) slot.manaBurn = Math.max(0, slot.manaBurn - 1);
+      // Each stack drains 1% of maximum Mana (Life under Bloodsoaked
+      // Blade) per second.
+      if (bloodsoaked)
+        s.playerHp = Math.max(0, s.playerHp - stats.maxHp * .01 * slot.manaBurn * dt);
+      else
+        s.mana = Math.max(0, (s.mana || 0) - stats.maxMana * .01 * slot.manaBurn * dt);
       const threshold = slot.tinctureThreshold ?? 12;
-      if (s.mana <= 0 || slot.manaBurn >= threshold) {
+      if ((bloodsoaked ? s.playerHp <= 0 : s.mana <= 0) || slot.manaBurn >= threshold) {
         slot.tinctureActive = false;
         activeCount--;
-        slot.cooldownUntil = s.elapsed + tinctureCooldown(slot.flask);
+        slot.cooldownUntil = s.elapsed + tinctureCooldown(slot.flask, stats);
         if (stats.tinctureLingerPerBurn)
           slot.lingerUntil = s.elapsed + Math.min(stats.tinctureLingerMax || 6,
             stats.tinctureLingerPerBurn * slot.manaBurn);
@@ -3326,8 +3363,13 @@ function tickTinctures(s, stats, dt) {
         changed = true;
       }
     } else if (s.enemy && s.enemy.hp > 0 && activeCount < limit &&
-        (slot.cooldownUntil || 0) <= s.elapsed && (s.mana || 0) > 0) {
+        (slot.cooldownUntil || 0) <= s.elapsed &&
+        (bloodsoaked ? s.playerHp > 0 : (s.mana || 0) > 0)) {
       slot.tinctureActive = true;
+      // Recover % of maximum Mana when you activate a Tincture.
+      if (stats.tinctureManaOnUse)
+        s.mana = Math.min(stats.manaCap,
+          (s.mana || 0) + stats.maxMana * stats.tinctureManaOnUse);
       slot.tinctureRanged = Boolean(stats.tinctureRanged);
       slot.manaBurn = 0;
       slot.lingerUntil = 0;
@@ -3915,6 +3957,19 @@ export function advanceGame(s,seconds){
             vaalCost!==null&&!vaalReady&&!minionFallback||
             runtime.actionTimer<actionIntervalOf(actionStats)||runtime.cooldownRemaining>0||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
+        // Arsenal of Vengeance: damaging Retaliation Skills instead
+        // become Usable after being Hit by Enemies 6 times; using one
+        // consumes the count. Without the keystone the original
+        // per-skill trigger (block/stun/savage hit, 2s window from
+        // retaliation_base_use_window_duration_ms) is NOT modelled:
+        // the gem data carries the window duration but no trigger
+        // event, so retaliation skills stay usable as ordinary active
+        // skills until that data exists. Do not treat this as the
+        // original behaviour.
+        const arsenalGated=skill.tags.includes('反击')&&
+          (skill.tags.includes('攻击')||skill.tags.includes('法术'))&&
+          actionStats.arsenalOfVengeance;
+        if(arsenalGated&&(s.retaliationHitsTaken||0)<6)continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(!pool){
           if(drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
@@ -3942,6 +3997,8 @@ export function advanceGame(s,seconds){
         }
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
         runtime.castCount++;
+        if(skill.tags.includes('反击'))s.recent.retaliation=s.elapsed;
+        if(arsenalGated)s.retaliationHitsTaken=0;
         runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
@@ -4000,6 +4057,7 @@ export function advanceGame(s,seconds){
         // Existing encounters mix physical attacks and elemental spells.
         const physicalBlock=random(s)<stats.block,spellBlock=random(s)<stats.spellBlock;
         s.recent.hitTaken=s.elapsed;
+        s.retaliationHitsTaken=(s.retaliationHitsTaken||0)+1;
         if(s.charges.enabled)rollChargeEvent(s.charges,'hitTaken',stats,()=>random(s));
         triggerUniqueOnslaught(s,'hitTaken');
         rageEvent(s,stats,'taken');
