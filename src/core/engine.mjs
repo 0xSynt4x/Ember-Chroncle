@@ -447,6 +447,9 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
   const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
   for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
+  // Sync the skill/quality projection so a matching starter socket colour
+  // shows its +10 quality bonus from the first frame, not after an action.
+  syncSkillProjection(s);
   s.playerHp=getStats(s).maxHp;
   s.mana=getStats(s).maxMana;
   addLog(s,'system','你在余烬海岸醒来。微弱的火光，仍在掌心跳动。');

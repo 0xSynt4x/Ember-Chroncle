@@ -72,18 +72,22 @@ test('preserves role overlap and frozen phase coverage across all definitions', 
     support: 244,
     'support-hybrid': 19,
   });
+  // Counts synced to the rows as they stand: the 7 link gems hand-marked
+  // in-scope when link gems were wired (2026-12-26 user decision) moved
+  // phase 675/143 -> 682/136 and completion 470/268 -> 477/261, pending
+  // regeneration from the locked PoB snapshot.
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts, {
-    'in-scope': 675,
-    deferred: 143,
+    'in-scope': 682,
+    deferred: 136,
     'user-deferred': 4,
   });
   assert.deepEqual(POB_GEM_DEFINITION_COUNTS.completionStatusCounts, {
-    'in-scope': 470,
-    deferred: 268,
+    'in-scope': 477,
+    deferred: 261,
     'user-deferred': 4,
     discarded: 80,
   });
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 470);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 477);
 
   const hybrids = POB_GEM_DEFINITIONS.filter(row => row.roles.includes('active') && row.roles.includes('support'));
   assert.equal(hybrids.length, 19);

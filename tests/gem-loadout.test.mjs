@@ -25,13 +25,17 @@ test('runtime definitions cover all source records and preserve both hybrid role
       POB_GEM_DEFINITIONS.filter(definition => definition.phaseStatus === phaseStatus).length,
     ]),
   );
+  // 682/136 includes the 7 link gems (6 link actives + Frigid Bond) moved
+  // from deferred to in-scope when link gems were wired (2026-12-26 user
+  // decision, see src/skills/gem-scope.mjs); the definition rows were
+  // hand-marked pending regeneration from the locked PoB snapshot.
   assert.deepEqual(phaseCounts, {
-    'in-scope': 675,
-    deferred: 143,
+    'in-scope': 682,
+    deferred: 136,
     'user-deferred': 4,
   });
   assert.equal(POB_GEM_DEFINITION_COUNTS.phaseStatusCounts['in-scope'], phaseCounts['in-scope']);
-  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 470);
+  assert.equal(POB_GEM_DEFINITION_COUNTS.completionDenominator, 477);
   const hybrid = POB_GEM_DEFINITIONS.find(definition =>
     definition.roles.includes('active') && definition.roles.includes('support'));
   assert.ok(hybrid);
