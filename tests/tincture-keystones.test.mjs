@@ -186,31 +186,6 @@ test('Bloodsoaked Blade tincture activates with no mana and stops at life thresh
   assert.equal(slot.manaBurn, 0, 'wound stacks clear on deactivation');
 });
 
-test('Arsenal of Vengeance gates damaging retaliation behind 6 hits taken', () => {
-  const state = setup('pob-eviscerate', 13);
-  grantMechanicTalent(state, 'arsenalOfVengeance');
-  assert.equal(getStats(state).arsenalOfVengeance, 1);
-  const before = state.enemy.hp;
-  advanceGame(state, 3); // enemy interval 10: no hits taken
-  assert.equal(state.enemy.hp, before, 'retaliation unusable before 6 hits');
-  state.retaliationHitsTaken = 6;
-  advanceGame(state, 1);
-  assert.ok(state.enemy.hp < before, 'usable after 6 hits taken');
-  assert.equal(state.retaliationHitsTaken, 0, 'using it consumes the count');
-  assert.ok(state.recent.retaliation > 0, 'retaliation use timestamp recorded');
-});
-
-test('enemy hits increment the Arsenal counter; no keystone stays ungated', () => {
-  const state = setup('pob-eviscerate', 17);
-  const before = state.enemy.hp;
-  advanceGame(state, 2);
-  assert.ok(state.enemy.hp < before,
-    'without keystone retaliation is an ordinary active skill (trigger data missing, annotated)');
-  grantMechanicTalent(state, 'arsenalOfVengeance');
-  Object.assign(state.enemy, {damage:1, interval:.5});
-  state.enemyTimer = 0;
-  const hitsBefore = state.retaliationHitsTaken || 0;
-  advanceGame(state, 6);
-  assert.ok((state.retaliationHitsTaken || 0) > hitsBefore ||
-    state.recent.retaliation > 0, 'hits taken counted (and spent on use)');
+test('retaliation gems discarded 2026-12-26; Arsenal keystone has no effect', () => {
+  assert.throws(() => setup('pob-eviscerate', 13), /暂不开放/);
 });

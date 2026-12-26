@@ -125,22 +125,7 @@ test('战吼、反击、战术和触发技使用全局恢复率，并在换装�
   tickWarcries(warcry, unboostedWarcryStats, .25);
   near(warcry.warcries.cooldown, warcryCooldown - .25);
 
-  // Retaliation gems are ordinary active gems now: socketing Crushing Fist
-  // as the main skill puts its 4 s cooldown under global + retaliation
-  // cooldown recovery.
-  const retaliation = equipGemAttributes(createGame('duelist', 803));
-  retaliation.level = 75;
-  equipGlobal(retaliation, 'CooldownRecoveryInfluence1');
-  retaliation.equipment.weapon.sockets = createSocketLayout(['白','白'],[[0],[1]]);
-  const fist = createGemInstance(retaliation, 'pob-crushing-fist', {level:20});
-  assert.equal(perform(retaliation, 'gem-socket', {slot:'weapon', index:0, id:fist.id}).ok, true);
-  const retaliationStats = getStats(retaliation);
-  near(retaliationStats.cooldown, 4 / (1 + (retaliationStats.globalCooldownRecovery ?? 0) + (retaliationStats.retaliationCooldownRecovery ?? 0)));
-  retaliation.equipment.boots = null;
-  const unboostedRetaliationStats = getStats(retaliation);
-  near(unboostedRetaliationStats.cooldown, 4 / (1 + (unboostedRetaliationStats.retaliationCooldownRecovery ?? 0)));
-  assert.ok(unboostedRetaliationStats.cooldown > retaliationStats.cooldown);
-
+  // Retaliation gems discarded 2026-12-26; retaliation cooldown channel has no gem consumer.
   const tactic = createGame('ranger', 804);
   tactic.level = 75;
   tactic.running = true;

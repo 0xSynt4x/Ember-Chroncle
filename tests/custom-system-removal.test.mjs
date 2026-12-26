@@ -75,24 +75,13 @@ test('combat simulation, save/load and offline progress work without the removed
   assert.equal(box.stacking, undefined);
 });
 
-test('Crushing Fist and Eviscerate remain original retaliation gems usable as the main skill', () => {
-  for (const [skillId, cooldown] of [['pob-crushing-fist', 4], ['pob-eviscerate', 3]]) {
+test('retaliation gems discarded 2026-12-26 cannot be socketed as main skill', () => {
+  for (const skillId of ['pob-crushing-fist', 'pob-eviscerate']) {
     const s = equipGemAttributes(createGame('duelist', 993));
     s.level = 75;
-    socketMain(s, skillId);
-    const stats = getStats(s);
-    assert.ok(stats.skillTags.includes('反击'), skillId);
-    assert.equal(stats.cooldown, cooldown, skillId);
-    assert.ok(stats.dps > 0, skillId);
-    assert.ok(fight(s, 10) > 0, skillId + ' deals damage as main skill');
-    if (skillId === 'pob-eviscerate')
-      assert.ok(s.enemy.ailments.some(a => a.kind === 'bleed'), 'Eviscerate always bleeds');
-    const restored = reload(s);
-    assert.equal(restored.skillId, skillId);
-    assert.ok(getStats(restored).skillTags.includes('反击'));
+    assert.throws(() => socketMain(s, skillId), /暂不开放/, skillId);
   }
 });
-
 test('item tinctures still activate and burn mana after the old choice system removal', () => {
   const s = equipGemAttributes(createGame('duelist', 994));
   s.level = 75;

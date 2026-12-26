@@ -4,6 +4,7 @@ import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
+import {RETALIATION_DISCARDED_IDS} from './gem-scope.mjs';
 
 // Keep the instance layer independent of engine, systems and socket operations.
 // Static catalog entries extend the runtime definitions as the catalog grows.
@@ -91,6 +92,10 @@ export function gemDefinition(definitionId) {
 // Sacrifice stays built but unavailable until revisited. (Trap/mine gems
 // were discarded outright 2026-12-26 and removed from the definitions.)
 const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice', 'holy-strike', 'pob-portal']);
+// Retaliation gems discarded 2026-12-26 (user decision); generated catalog
+// rows still carry in-scope phaseStatus, so close them here. This also
+// removes them from drop/starter pools, which filter on isGemAvailable.
+for (const id of RETALIATION_DISCARDED_IDS) USER_DEFERRED_CUSTOM_GEMS.add(id);
 
 export function isGemAvailable(definitionId) {
   if (USER_DEFERRED_CUSTOM_GEMS.has(definitionId)) return false;

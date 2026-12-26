@@ -17,7 +17,9 @@ const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
 // 2026-12-26: trap/mine discarded (487->470); automation/blessings/link wired,
 // portal+holy-strike discarded (470->480, discarded 80->82).
 // 2026-12-26: banners discarded (480->479, user-deferred 4->1, discarded 82->86).
-const expectedCounts = {'in-scope': 479, deferred: 256, 'user-deferred': 1, discarded: 86};
+// 2026-12-26: 19 trigger/deployment/reservation supports wired (479->498).
+// 2026-12-26: retaliation gems discarded (498->491, discarded 86->93).
+const expectedCounts = {'in-scope': 491, deferred: 237, 'user-deferred': 1, discarded: 93};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
@@ -76,5 +78,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 479 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 822 source rows, 491 completion-scope rows, no unresolved evidence.');
 }

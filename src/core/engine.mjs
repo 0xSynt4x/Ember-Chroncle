@@ -3963,19 +3963,6 @@ export function advanceGame(s,seconds){
             vaalCost!==null&&!vaalReady&&!minionFallback||
             runtime.actionTimer<actionIntervalOf(actionStats)||runtime.cooldownRemaining>0||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
-        // Arsenal of Vengeance: damaging Retaliation Skills instead
-        // become Usable after being Hit by Enemies 6 times; using one
-        // consumes the count. Without the keystone the original
-        // per-skill trigger (block/stun/savage hit, 2s window from
-        // retaliation_base_use_window_duration_ms) is NOT modelled:
-        // the gem data carries the window duration but no trigger
-        // event, so retaliation skills stay usable as ordinary active
-        // skills until that data exists. Do not treat this as the
-        // original behaviour.
-        const arsenalGated=skill.tags.includes('反击')&&
-          (skill.tags.includes('攻击')||skill.tags.includes('法术'))&&
-          actionStats.arsenalOfVengeance;
-        if(arsenalGated&&(s.retaliationHitsTaken||0)<6)continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(!pool){
           if(drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
@@ -4004,7 +3991,6 @@ export function advanceGame(s,seconds){
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
         runtime.castCount++;
         if(skill.tags.includes('反击'))s.recent.retaliation=s.elapsed;
-        if(arsenalGated)s.retaliationHitsTaken=0;
         runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
@@ -4063,7 +4049,6 @@ export function advanceGame(s,seconds){
         // Existing encounters mix physical attacks and elemental spells.
         const physicalBlock=random(s)<stats.block,spellBlock=random(s)<stats.spellBlock;
         s.recent.hitTaken=s.elapsed;
-        s.retaliationHitsTaken=(s.retaliationHitsTaken||0)+1;
         if(s.charges.enabled)rollChargeEvent(s.charges,'hitTaken',stats,()=>random(s));
         triggerUniqueOnslaught(s,'hitTaken');
         rageEvent(s,stats,'taken');

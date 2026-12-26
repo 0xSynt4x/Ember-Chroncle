@@ -55,6 +55,23 @@ export const DEFERRED_SUPPORT_ARCHETYPES = new Map([]);
 export const isTrapMineGem = ({effectId, tags = []} = {}) =>
   effectId !== 'SummonSkitterbots' && (tags.includes('trap') || tags.includes('mine'));
 
+// Retaliation skill gems discarded as a class (user decision 2026-12-26:
+// remove them outright, keep only the older Cast when Stunned support).
+// Defiled Forces is not in the current PoB snapshot; listed so a future
+// regeneration cannot silently re-add it. Expert Retaliation support only
+// supports retaliation skills, so it goes with the class (same precedent
+// as trap/mine supports). CastWhenStunned stays in scope.
+export const RETALIATION_DISCARDED_EFFECTS = new Set([
+  'CrushingFist', 'Eviscerate', 'GlacialShieldSwipe', 'Swordstorm',
+  'VengefulCry', 'DivineRetribution', 'DefiledForces',
+  'SupportExpertRetaliation',
+]);
+export const RETALIATION_DISCARDED_IDS = new Set([
+  'pob-crushing-fist', 'pob-eviscerate', 'pob-glacial-shield-swipe',
+  'pob-swordstorm', 'pob-vengeful-cry', 'pob-divine-retribution',
+  'pob-defiled-forces', 'pob-support-expert-retaliation',
+]);
+
 export const isTransfiguredEffect = effectId => /Alt[XY]$/.test(effectId ?? '');
 
 export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [], variantTypes = []}) {
@@ -93,6 +110,7 @@ export function classifyGemScope({effectId, name = '', tags = [], skillTypes = [
   // including their transfigured and Vaal variants.
   if (isMovement || DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'movement-discarded');
   if (isTrapMineGem({effectId, tags})) return result('deferred', 'discarded', 'trap-mine-discarded');
+  if (RETALIATION_DISCARDED_EFFECTS.has(effectId)) return result('deferred', 'discarded', 'retaliation-discarded');
   if (isAwakened) return result('deferred', 'deferred', 'awakened');
   if (isAlternateQuality) return result('deferred', 'deferred', 'alternate-quality');
   if (variantTypes.includes('other-alternative')) {

@@ -117,6 +117,11 @@ function localNode(source) {
   if (node.pobId === 34098) {
     node.description += ' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。';
   }
+  if (node.pobId === 21210) {
+    // Retaliation gems discarded 2026-12-26 (user decision): no retaliation
+    // skills exist, so this keystone currently has no effect.
+    node.description += '（反击技能已移除，本基石当前无效果。）';
+  }
   if (node.pobId === 56075) node.effect = 'eldritchBattery';
   const mapped = applyPassiveLineEffects(node);
   const key = Object.keys(mapped.stats)[0] || Object.keys(mapped.conditions?.[0]?.stats || {})[0];
