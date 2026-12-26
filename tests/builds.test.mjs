@@ -106,7 +106,7 @@ test('all seven new games contain exactly one plain class weapon, a charged life
   for(const c of CLASSES){
     const s=createGame(c.id,42),rule=CLASS_RULES[c.id],items=Object.values(s.equipment).filter(Boolean);
     assert.equal(items.length,1);assert.equal(items[0].slot,'weapon');assert.equal(items[0].level,1);assert.equal(items[0].rarity,'normal');assert.equal(items[0].baseName,rule.base);assert.equal(items[0].weaponType,rule.weapon);assert.equal(items[0].prefixes.length+items[0].suffixes.length,0);
-    assert.deepEqual(s.inventory,[]);assert.equal(s.gold,0);assert.ok(Object.values(s.currency).every(n=>n===0));assert.equal(s.flaskCharges,30);assert.equal(s.flaskQuality,0);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);assert.equal(passivePoints(s),0);
+    assert.deepEqual(s.inventory,[]);assert.equal('gold' in s,false);assert.ok(Object.values(s.currency).every(n=>n===0));assert.equal(s.flaskCharges,30);assert.equal(s.flaskQuality,0);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);assert.equal(passivePoints(s),0);
     const active=equippedGemGroups(s).flatMap(group=>group.active);assert.equal(active.length,1);assert.equal(active[0].definition.id,rule.skill);assert.ok(canUseSkill(SKILLS.find(k=>k.id===active[0].definition.id),rule.weapon));
     const restored=deserializeGame(serializeGame(s));assert.deepEqual(restored.equipment,s.equipment);assert.equal(restored.inventory.length,0);
     s.running=true;advanceEncounter(s,600);assert.ok(s.kills>50,c.id);assert.ok(s.level>1,c.id);assert.equal(s.deaths,0,c.id);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
@@ -126,10 +126,14 @@ test('all classes start with zero spendable points and earn their first point at
     for(let level=2;level<=100;level++){s.level=level;assert.equal(passivePoints(s),level-1);}
   }
 });
-test('class and ascendancy choices are permanently locked and rejected operations are atomic',()=>{
+test('class choice is locked; ascendancy changes only with no points spent, rejected operations are atomic',()=>{
   const s=createGame('warrior',42),before=structuredClone(s);assert.equal(perform(s,'class',{classId:'ranger'}).ok,false);assert.deepEqual(s,before);
   assert.equal(perform(s,'ascend',{id:'juggernaut'}).ok,false);s.level=20;assert.ok(perform(s,'ascend',{id:'juggernaut'}).ok);
-  const locked=structuredClone(s);for(const id of ['berserker','juggernaut','deadeye']){assert.equal(perform(s,'ascend',{id}).ok,false);assert.deepEqual(s,locked);}
+  // Same branch and another class's branch are rejected atomically; with
+  // no ascendancy points spent the branch can be changed (PoE rule, the
+  // refund-cost path is covered in passive-line-effects).
+  const locked=structuredClone(s);for(const id of ['juggernaut','deadeye']){assert.equal(perform(s,'ascend',{id}).ok,false);assert.deepEqual(s,locked);}
+  assert.ok(perform(s,'ascend',{id:'berserker'}).ok);assert.equal(s.ascendancy,'berserker');
 });
 test('every allowed weapon equips; every disallowed weapon is rejected without mutations',()=>{
   for(const c of CLASSES)for(const type of Object.keys(WEAPON_TYPES)){
@@ -257,9 +261,11 @@ test('refund costs one regret per point, preserves adjacency and cannot reset cl
 test('continuous and repeated damage, culling and fortify actually affect combat',()=>{
   // Viper Strike poisons on a 60% roll now, so give it a few swings.
   const s=build('scion','viper');for(let i=0;i<12;i++)actOnce(s);assert.ok(s.enemy.ailments.some(a=>a.kind==='poison'));const hp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.enemy.hp<hp);
-  // Chills come from Ice Shot (Freezing Pulse freezes instead).
-  const frost=build('scion','ice-shot');actOnce(frost);assert.equal(frost.enemy.chill,.2);
-  const shock=build('scion','lightning');actOnce(shock);assert.equal(shock.enemy.shock,.08);
+  // Ice Shot / Arc carry no invented fixed chill/shock any more
+  // (source-backed conversion; chill strength is unmodelled), so a plain
+  // hit inflicts neither without a chance source.
+  const frost=build('scion','ice-shot');actOnce(frost);assert.equal(frost.enemy.chill,0);
+  const shock=build('scion','lightning');actOnce(shock);assert.equal(shock.enemy.shock,0);
   const fire=build('scion','fireball');setSupports(fire,['elemental-focus']);actOnce(fire);assert.equal(fire.enemy.ailments.length,0);
   // Spell Echo repeats a plain spell (Void Echo channels now, so it is not eligible).
   const echo=build('scion','fireball');setSupports(echo,['echo']);assert.equal(supportBonuses(echo).repeat,2);actOnce(echo);assert.equal(echo.actionCount,1,'one use of the skill');
@@ -271,6 +277,7 @@ test('blood magic pays skill costs from life, removes mana and cannot kill the p
   const s=build('scion','heavy',['bloodMagic']);const stats=getStats(s);
   assert.equal(stats.maxMana,0);assert.equal(stats.manaCap,0);
   const hp=s.playerHp;actOnce(s);assert.ok(s.playerHp<hp);
+  for(const slot of s.flasks)slot.flask=null; // no per-flask auto-drink masking the cost gate
   s.playerHp=1;const active=equippedGemGroups(s)[0].active[0];gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval;const enemyHp=s.enemy.hp;advanceEncounter(s,.25);assert.ok(s.playerHp>0);assert.equal(s.enemy.hp,enemyHp);
 });
 test('iron reflexes converts evasion rating to armour; ghost dance caps energy shield at evasion rating',()=>{
@@ -353,12 +360,12 @@ test('enemy stats and rarity stay unchanged while wearable drop frequency is red
 test('shared builds round-trip every class into a paused sandbox without carrying wealth or inventory',()=>{
   for(const {id} of CLASSES){
     const live=createGame(id,821);
-    live.level=12;live.running=true;live.gold=73451;live.currency.chaos=37;
+    live.level=12;live.running=true;live.currency.chaos=37;
     live.inventory.push(generateItem(live,10,'rare','boots'));
     const before=structuredClone(live),text=exportBuild(live);
     assert.equal(typeof text,'string');
     const packet=JSON.parse(text);
-    assert.equal(packet.version,5);
+    assert.equal(packet.version,6);
     assert.equal(packet.build.classId,id);
     assert.equal(packet.build.level,12);
     assert.deepEqual(packet.build.equipment,live.equipment);
@@ -367,7 +374,7 @@ test('shared builds round-trip every class into a paused sandbox without carryin
     }
     const box=importBuild(text);
     assert.equal(box.sandbox,true);assert.equal(box.running,false);
-    assert.deepEqual(box.inventory,[]);assert.notEqual(box.gold,live.gold);
+    assert.deepEqual(box.inventory,[]);assert.equal('gold' in box,false);
     assert.notEqual(box.currency.chaos,live.currency.chaos);
     for(const key of ['classId','level','equipment','gemInstances','allocated'])assert.deepEqual(box[key],before[key],`${id}: ${key}`);
     assert.throws(()=>serializeGame(box));
@@ -383,7 +390,7 @@ test('build v5 exports gem instances and reservation pools with reset combat run
   live.gemRuntime[gem.id].actionTimer=1.25;
   live.gemRuntime[gem.id].castCount=3;
   const packet=JSON.parse(exportBuild(live));
-  assert.equal(packet.version,5);
+  assert.equal(packet.version,6);
   assert.deepEqual(packet.build.gemInstances,live.gemInstances);
   assert.equal(packet.build.gemRuntime[gem.id].reservationPool,'life');
   assert.equal(packet.build.gemRuntime[gem.id].actionTimer,0);
@@ -393,8 +400,9 @@ test('build v5 exports gem instances and reservation pools with reset combat run
   assert.equal(copy.gemRuntime[gem.id].reservationPool,'life');
   assert.equal(copy.gemRuntime[gem.id].actionTimer,0);
   assert.deepEqual(copy.gemInstances,live.gemInstances);
-  assert.deepEqual(getStats(copy).mechanicAccess.triggerOrder,[]);
-  assert.deepEqual(getStats(copy).mechanicAccess.curseOrder,[]);
+  // Trigger/curse order accessors were removed with those systems.
+  assert.equal('triggerOrder' in getStats(copy).mechanicAccess,false);
+  assert.equal('curseOrder' in getStats(copy).mechanicAccess,false);
 });
 
 test('战吼品质经真实棱石入口保存到构筑，导入后的品质记录相互独立',()=>{
@@ -428,7 +436,9 @@ test('战吼品质经真实棱石入口保存到构筑，导入后的品质记�
 test('max-level trial gear, socketed jewel and talent path survive sharing into independent copies',()=>{
   const live=createGame('witch',931),before=structuredClone(live),trial=makeSandbox(live,true);
   assert.ok(perform(trial,'allocate-path',{nodeId:'witch-1-5'}).ok);
-  assert.ok(perform(trial,'jewel',{branch:'witch',id:'tide'}).ok);
+  trial.jewelBag=[{id:'trial-jewel',kind:'normal',base:'cobalt',level:50,rarity:'magic',
+    affixes:[{id:'PercentIncreasedLifeJewel',side:'prefixes',values:[7]}],name:'试验珠宝'}];
+  assert.ok(perform(trial,'jewel',{branch:'witch',id:'trial-jewel'}).ok);
   assert.ok(editGear(trial,{slot:'body',op:'blank'}).ok);
   const life=pobModsForItem(trial.equipment.body,'prefixes').find(def=>def.stat==='maxHp'&&def.tier===1);
   assert.ok(editGear(trial,{slot:'body',op:'add',tier:life.tier,mod:life.series}).ok);

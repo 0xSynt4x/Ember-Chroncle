@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
 import {EXTRA_CURRENCIES} from '../src/data/currency-data.mjs';
 import {rollEldritch} from '../src/items/pob-eldritch.mjs';
-import {generateItem,perform,serializeGame,deserializeGame,getStats,itemPotential,craftingFee} from '../src/core/engine.mjs';
+import {generateItem,perform,serializeGame,deserializeGame,getStats} from '../src/core/engine.mjs';
 import {pobModsForItem,makePobMod} from '../src/items/pob-mods.mjs';
 import {pobUniquesFor} from '../src/items/pob-uniques.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
@@ -12,7 +12,7 @@ import {generateMap,rollCurrencyDrops} from '../src/core/systems.mjs';
 const finiteShape=value=>typeof value==='number'?Number.isFinite(value):value===null||typeof value!=='object'||Object.values(value).every(finiteShape);
 
 function fixture(id,seed=8193){
-  const s=createGame('ranger',seed);s.level=100;s.gold=1e9;s.highestZone=11;s.bosses[11]=1;for(const c of CURRENCIES)s.currency[c.id]=100;
+  const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;for(const c of CURRENCIES)s.currency[c.id]=100;
   const slot=id==='awakener'?'ring1':['sacred','tailoring','tainted-armourer'].includes(id)||id.includes('ember')||id.includes('ichor')||id.startsWith('eldritch-')||id==='conflict'?'body':'weapon';
   let item=generateItem(s,85,id==='chance'?'normal':id==='ancient'?'unique':'rare',slot);
   if(id==='tainted-mythic'){
@@ -25,13 +25,6 @@ function fixture(id,seed=8193){
   // Ember outranks ichor, so prefixes are the dominant side; eldritch-exalt
   // adds there and legitimately refuses a full side, so leave it room.
   if(id==='eldritch-exalt')item.prefixes=item.prefixes.slice(0,2);
-  if(id==='dominance'){
-    item=generateItem(s,85,'rare','gloves');
-    item.influences=['crusader'];
-    item.prefixes=[makePobMod(item,'ConvertPhysicalToFireInfluence2',()=>0)];
-    item.suffixes=[];
-    s.inventory=[item];
-  }
   if(id==='awakener'){
     const donor=generateItem(s,85,'rare','ring2');
     s.inventory.push(donor);
@@ -47,6 +40,21 @@ function fixture(id,seed=8193){
 test('all added currency actions have concrete effects, consume exactly one, and produce valid saves',()=>{
   for(const c of EXTRA_CURRENCIES){
     const {s,item}=fixture(c.id);let type='craft',p={id:item.id,currency:c.id};
+    if(c.group==='碎片'){ // shards only merge into whole orbs, never craft
+      assert.equal(perform(s,'craft',p).ok,false,c.id);continue;
+    }
+    if(c.group==='插槽'){ // socket orbs are consumed in the socket panel
+      const weapon=s.equipment.weapon;
+      const mainGem=weapon.sockets.gemIds[0];
+      weapon.sockets={colors:['红'],gemIds:[mainGem],linkGroups:[[0]]};
+      const action=c.id==='jeweller'?'add':c.id==='chromatic'?'paint0':'link';
+      if(c.id==='fusing')weapon.sockets={colors:['红','绿'],gemIds:[mainGem,null],linkGroups:[[0],[1]]};
+      const result=perform(s,'socket',{id:action});
+      assert.equal(result.ok,true,`${c.id}: ${result.message}`);
+      assert.equal(s.currency[c.id],99,c.id);
+      assert.doesNotThrow(()=>deserializeGame(serializeGame(s)),c.id);
+      continue;
+    }
     if(c.id==='awakener')p.donorId=s.inventory[1].id;
     if(c.targets.includes('map')){const map=generateMap(s,5);s.maps=[map];type='map-craft';p.id=map.id;}
     if(c.targets.some(t=>['gem','flask','account'].includes(t))){
@@ -60,7 +68,7 @@ test('all added currency actions have concrete effects, consume exactly one, and
     assert.ok(Object.values(getStats(s)).every(finiteShape));
   }
 });
-test('all added currency rejects the wrong target atomically and special stones are not sold',()=>{
+test('all added currency rejects the wrong target atomically and there is no currency shop',()=>{
   for(const c of EXTRA_CURRENCIES){const {s,item}=fixture(c.id);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:c.id}).ok,false);assert.deepEqual(s,before);
     if(!c.targets.includes('map')){const map=generateMap(s,2);s.maps=[map];const snap=structuredClone(s);assert.equal(perform(s,'map-craft',{id:map.id,currency:c.id}).ok,false,c.id);assert.deepEqual(s,snap);}
   }
@@ -86,31 +94,15 @@ test('awakener consumes one explicit compatible donor and preserves the target i
   const {s,item}=fixture('awakener'),donor=s.inventory[1],id=item.id,before=structuredClone(s);assert.equal(perform(s,'craft',{id,currency:'awakener',donorId:'missing-donor'}).ok,false);assert.deepEqual(s,before);
   assert.ok(perform(s,'craft',{id,currency:'awakener',donorId:donor.id}).ok);assert.equal(item.id,id);assert.equal(s.inventory.some(i=>i.id===donor.id),false);assert.deepEqual(item.influences,['crusader','hunter']);assert.equal(s.inventory.length,1);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
 });
-test('crafting insurance restores a weaker reroll once while still consuming the orb and fee',()=>{
-  const {s,item}=fixture('lock');
-  while(item.prefixes.length+item.suffixes.length<6)assert.ok(perform(s,'craft',{id:item.id,currency:'exalt'}).ok);
-  for(const side of ['prefixes','suffixes']){
-    const candidates=pobModsForItem(item,side).sort((a,b)=>a.tier-b.tier);
-    item[side]=item[side].map(a=>{
-      const {series}=candidates.find(d=>d.id===a.id);
-      const best=candidates.find(d=>d.series===series);
-      return makePobMod(item,best.id,()=>.999999);
-    });
+test('removed custom crafting (elevate/fusion/reforge/insurance/shop) is rejected without side effects',()=>{
+  const {s,item}=fixture('chaos');
+  assert.equal(CURRENCIES.some(c=>c.id==='dominance'||c.id==='lock'),false);
+  for(const action of ['elevate','fuse','reforge','buy']){
+    const before=structuredClone(s);
+    assert.equal(perform(s,action,{id:item.id,currency:'chaos',mod:'x',donorId:'y',keep:'prefixes',tag:'life'}).ok,false,action);
+    assert.deepEqual(s,before,action);
   }
-  assert.ok(perform(s,'craft',{id:item.id,currency:'lock'}).ok);
-  assert.ok(item.insured);
-  const expected=structuredClone(item);expected.insured=false;
-  const control=structuredClone(s),action={id:item.id,currency:'chaos'};
-  control.inventory[0].insured=false;
-  assert.ok(perform(control,'craft',action).ok);
-  assert.ok(itemPotential(control.inventory[0])<itemPotential(expected));
-  const chaos=s.currency.chaos,gold=s.gold;
-  assert.ok(perform(s,'craft',action).ok);
-  assert.deepEqual(item,expected);
-  assert.equal(s.currency.chaos,chaos-1);
-  assert.equal(s.gold,gold-craftingFee(item,'chaos'));
-  assert.equal(s.currency.lock,99);
-  assert.deepEqual(deserializeGame(serializeGame(s)).inventory[0],expected);
+  assert.equal('insured' in item,false);
 });
 test('tainted mythic has both real destruction and unique outcomes without duplicating items',()=>{
   let destroyed=0,unique=0;for(let seed=1;seed<=50;seed++){const {s,item}=fixture('tainted-mythic',seed*971);perform(s,'craft',{id:item.id,currency:'tainted-mythic'});if(s.inventory.length===0)destroyed++;else{assert.equal(s.inventory.length,1);assert.equal(s.inventory[0].rarity,'unique');assert.equal(s.inventory[0].corrupted,true);unique++;}assert.equal(s.currency['tainted-mythic'],99);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));}
@@ -133,8 +125,8 @@ test('gem and flask quality have real, capped effects without repeated-use resou
   assert.ok(getStats(s).dps/dps>1.4);
   const before=structuredClone(s);assert.equal(perform(s,'currency-use',{currency:'gemcutter',id:'split'}).ok,false);assert.equal(perform(s,'currency-use',{currency:'bauble'}).ok,false);assert.deepEqual(s,before);
 });
-test('mirror and lock direct drops use exact ultra-rare thresholds without a quest gate',()=>{
-  const mirror=CURRENCIES.find(c=>c.id==='mirror'),lock=CURRENCIES.find(c=>c.id==='lock');assert.equal(mirror.rate,2e-8);assert.equal(lock.rate,5e-8);assert.ok(mirror.rate<CURRENCIES.find(c=>c.id==='divine').rate/100);
+test('mirror direct drops use exact ultra-rare thresholds without a quest gate',()=>{
+  const mirror=CURRENCIES.find(c=>c.id==='mirror');assert.equal(mirror.rate,2e-8);assert.ok(mirror.rate<CURRENCIES.find(c=>c.id==='divine').rate/100);
   const s=createGame('ranger',9182);assert.equal(s.bosses[11],0);for(let i=0;i<10000;i++)rollCurrencyDrops(s,100);assert.ok(s.currency.alteration>0);assert.ok(s.currency['lesser-ember']>0);
 });
 test('old currency save versions are rejected instead of silently migrated',()=>{
