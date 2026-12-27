@@ -83,6 +83,7 @@ import {claimLegend} from '../items/legends.mjs';
 import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares,campaignHiddenIIR} from './loot-tuning.mjs';
 import {pickUniqueByTier} from '../items/unique-tiers.mjs';
 import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
+import {post319GemVersion} from '../data/version-exclusions.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
 import {canUseSkill,skillWeaponReason,canSupport,skillFor,skillForId,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
 
@@ -464,7 +465,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
     s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);Object.assign(s.flasks[i],defaultFlaskConfig(f));
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
-  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
+  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&!post319GemVersion(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
   for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
   // Sync the skill/quality projection so a matching starter socket colour
   // shows its +10 quality bonus from the first frame, not after an action.
@@ -2097,7 +2098,7 @@ function spawnEnemy(s,player){
 export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
 export const DROP_RULES={equipment:LOOT_TUNING.memberEquipmentRate,bossEquipment:LOOT_TUNING.bossEquipmentRate,
   rare:LOOT_TUNING.rareShareBase,magic:LOOT_TUNING.magicShareBase,bossRare:LOOT_TUNING.bossRareShare,
-  unique:LOOT_TUNING.uniqueShareBase,exalt:.00002,divine:.00001,flask:.01,tincture:.01};
+  unique:LOOT_TUNING.uniqueShareBase,exalt:.00002,divine:.00001,flask:.01};
 // 每成员期望装备件数（判定次数×单次概率），供面板展示与测试。
 export function equipmentDropChance(isBoss,quantity=0){
   const rate=isBoss?DROP_RULES.bossEquipment:DROP_RULES.equipment;
@@ -2586,7 +2587,7 @@ function killEnemy(s,stats,context){
     // 仓库已有 6 颗的技能自动不捡：从掉落池剔除，不占掉落名额。
     const warehouseCounts=new Map();
     for(const instance of gemInventory(s))warehouseCounts.set(instance.definitionId,(warehouseCounts.get(instance.definitionId)||0)+1);
-    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&(warehouseCounts.get(g.id)||0)<GEM_WAREHOUSE_CAP).filter(g=>{
+    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&!post319GemVersion(g.id)&&(warehouseCounts.get(g.id)||0)<GEM_WAREHOUSE_CAP).filter(g=>{
       const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
       if(special)return bracket>=68;
       return (g.unlockLevel||1)<=bracket+8;
@@ -2609,13 +2610,8 @@ function killEnemy(s,stats,context){
     s.flaskBag??=[];s.flaskBag.push(flask);settleItem(s,'bag',flask);
     addLog(s,'loot',`药剂掉落：${flask.name}（物等 ${flask.level}），已放入行囊。`);
   }
-  if(random(s)<DROP_RULES.tincture){
-    const tincture=random(s)<UNIQUE_FLASK_CHANCE
-      ?rollUniqueTincture(()=>random(s),{level:zone.level,id:uid(s,'tincture')})
-      :generateTincture(()=>random(s),zone.level,uid(s,'tincture'));
-    s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
-    addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
-  }
+  // 酊剂整类 3.23 才有（用户定版只到 3.19）：掉落入口封死，系统代码
+  // 与已有存档的酊剂保留可用。
   if(random(s)<Math.min(1,(e.isBoss?.25:.015)*encounterQuantity)){
     const kind=zone.level>=43&&random(s)<.25?'cluster':zone.level>=30&&random(s)<.3?'abyss':'normal';
     const jewel=rollJewel(()=>random(s),{kind,level:zone.level,id:uid(s,'jewel')});

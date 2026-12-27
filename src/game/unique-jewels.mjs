@@ -20,6 +20,7 @@ import {uniqueLineStats, conditionalUniqueLineStats} from '../items/unique-effec
 import {uniqueConditionContext} from '../items/pob-uniques.mjs';
 import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
+import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 
 export {uniqueJewelDef};
 
@@ -79,7 +80,7 @@ export function rollWatchersEye(rng, {level = 1, id} = {}) {
 
 export function rollUniqueJewel(rng, {kind = 'normal', level = 1, id} = {}) {
   const defs = UNIQUE_JEWEL_DEFS.filter(def => def.kind === kind
-    && !UNIQUE_JEWEL_POOL_EXCLUSIONS[def.id]);
+    && uniqueJewelInDropPool(def));
   const entries = defs.map(def => [def, defWeight(def)]);
   if (kind === 'normal') entries.push(['watchers-eye', 1]);
   let roll = rng() * entries.reduce((sum, [, w]) => sum + w, 0);
@@ -812,7 +813,8 @@ export const UNIQUE_JEWEL_POOL_EXCLUSIONS = {
   'volley-fire': 'Barrage 首尾攻击额外投射物无通道',
 };
 export function uniqueJewelInDropPool(def) {
-  return !UNIQUE_JEWEL_POOL_EXCLUSIONS[def.id];
+  return !UNIQUE_JEWEL_POOL_EXCLUSIONS[def.id] &&
+    !post319UniqueVersion(def.name);
 }
 
 // Coverage audit for tests/reporting: every def/watcher line that no rule

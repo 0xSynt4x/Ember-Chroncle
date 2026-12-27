@@ -11,6 +11,7 @@ import {UNIQUE_FLASK_DEFS, UNIQUE_TINCTURE_DEFS, uniqueFlaskDef,
 import {flaskBase, flaskChargesMax, flaskEffectScale,
   flaskSelfMods} from './flasks.mjs';
 import {tinctureBase} from './tinctures.mjs';
+import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 
 export const UNIQUE_FLASK_CHANCE = .02;
 // Whole-item pool exclusions: data stays importable/displayable, the
@@ -122,7 +123,9 @@ function rollValues(random, def, item) {
   return values;
 }
 export function rollUniqueFlask(random, {level = 1, id, defId} = {}) {
-  const def = defId ? uniqueFlaskDef(defId) : pickDef(random, UNIQUE_FLASK_DEFS);
+  // 3.20+ 新增传奇药剂不进掉落池（defId 直给是系统/测试入口，不封）
+  const pool = UNIQUE_FLASK_DEFS.filter(d => !post319UniqueVersion(d.name));
+  const def = defId ? uniqueFlaskDef(defId) : pickDef(random, pool);
   const item = {id: id || 'flask-' + Math.floor(random() * 1e9),
     baseId: def.baseId, name: def.name, level, rarity: 'unique',
     quality: 0, affixes: [], unique: def.id};
@@ -136,8 +139,11 @@ export function rollUniqueFlask(random, {level = 1, id, defId} = {}) {
   return item;
 }
 export function rollUniqueTincture(random, {level = 1, id, defId} = {}) {
+  // 酊剂整类 3.23 才有：随机池为空（掉落入口已封），defId 直给保留
+  // 系统可用（已有存档/测试）。无 defId 时返回 null。
   const pool = UNIQUE_TINCTURE_DEFS.filter(
-    d => !UNIQUE_FLASK_POOL_EXCLUSIONS[d.id]);
+    d => !UNIQUE_FLASK_POOL_EXCLUSIONS[d.id] && !post319UniqueVersion(d.name));
+  if (!defId && !pool.length) return null;
   const def = defId ? uniqueTinctureDef(defId) : pickDef(random, pool);
   const base = tinctureBase(def.baseId);
   const implicit = base.implicit.map(d => ({stat: d.stat,

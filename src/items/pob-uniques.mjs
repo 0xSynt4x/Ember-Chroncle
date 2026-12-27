@@ -7,18 +7,22 @@ import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs'
 import {pobModStats} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
+import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
 const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
-// 掉落池语义（用户 2026-12-26 拍板）：传奇全部接入进常规掉落池，不再按
-// restricted/年份挡件；唯一例外是含陷阱/地雷/位移/旗帜（本游戏不做系统）
-// 词条的传奇整件不掉落（注册表 EXCLUDED_UNIQUE_IDS，28 件）。掉落、王座
-// 兑换 legendChoices、远古石/污秽神话石重铸都走 pobUniquesFor(Slot) 的
-// ordinary 池，追猎奖励名单由测试保证不在排除名单内。
-// def.restricted/restrictions 保留，只作来源说明。
+// 掉落池语义（用户 2026-12-26 拍板，2026-12-27 修订）：传奇全部接入进
+// 常规掉落池，不再按 restricted 挡件；例外两类整件不掉落：含陷阱/地雷/
+// 位移/旗帜（本游戏不做系统）词条的（注册表 EXCLUDED_UNIQUE_IDS，28 件），
+// 与 3.20+ 新增的（version-exclusions 名单，用户只玩到 3.19）。掉落、
+// 王座兑换 legendChoices、远古石/污秽神话石/机会石都走 pobUniquesFor(Slot)
+// 的 ordinary 池，追猎奖励名单由测试保证不在排除名单内。
+// def.restricted/restrictions 保留，只作来源说明；已有存档的 3.20+ 装备
+// 不强制删除，只封获取入口。
 const excludedUniqueIds = new Set(EXCLUDED_UNIQUE_IDS);
 export function uniqueInDropPool(def) {
-  return !!def && !excludedUniqueIds.has(def.id);
+  return !!def && !excludedUniqueIds.has(def.id) &&
+    !post319UniqueVersion(def.english);
 }
 
 // 词条标注（注册表驱动，口径见 src/data/unique-line-registry.mjs 头注）：
@@ -38,6 +42,8 @@ export function uniqueLineAnnotation(def, index) {
 // 整件不掉落的原因（图鉴展示用），在池内返回 null。
 export function uniqueExclusionReason(def) {
   if (!def || uniqueInDropPool(def)) return null;
+  const version = post319UniqueVersion(def.english);
+  if (version) return `不掉落 · ${version} 新增，本作只到 3.19`;
   const systems = [...new Set([...(UNIQUE_LINE_NOTES[def.id] ?? '')]
     .filter(code => 'tngvb'.includes(code))
     .map(code => NOTE_BY_CODE[code].replace('本游戏不做', '')))];

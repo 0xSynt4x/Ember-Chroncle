@@ -48,10 +48,8 @@ test('传奇数据：38 件药剂 43 def、5 件酊剂、覆盖审计清零', ()
   assert.deepEqual(unresolvedUniqueFlaskLines(), []);
   assert.equal(UNIQUE_FLASK_CHANCE, .02);
   assert.ok(UNIQUE_FLASK_POOL_EXCLUSIONS['mightblood-ire']);
-  for (let i = 0; i < 500; i++) {
-    const t = rollUniqueTincture(() => ((i * 53) % 100) / 100, {});
-    assert.notEqual(t.unique, 'mightblood-ire');
-  }
+  // 酊剂整类 3.23：随机池封死（只到 3.19 口径），defId 直给仍可用
+  assert.equal(rollUniqueTincture(() => .5, {}), null);
 });
 
 test('回复模型：基底平值、持续放大总量、速率压缩时间、瞬间', () => {
