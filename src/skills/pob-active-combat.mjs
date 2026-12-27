@@ -101,6 +101,11 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     lingeringBlades:enemy.lingeringBlades || 0, frostbolts:enemy.frostbolts || 0,
     castOnFrostbolt:enemy.frostbolts > 0, shatter:previous.spikes > 0,
     detonate:['Conflagration', 'SomaticShell'].includes(effectId), infect:previous.plague > 0,
+    // Plague Bearer incubates 40% of inflicted poison damage; the pack's
+    // live poison stacks (rate x remaining) are that inflicted total.
+    inflictedPoison:enemy.ailments.filter(effect => effect.kind === 'poison' && effect.remaining > 0)
+      .reduce((sum, effect) => sum + effect.rate * effect.remaining, 0),
+    plagueBearerMaxPct:stats.plagueBearerMaxPct || 0,
     flasks:{lifeRecovery:Math.max(0, state.flaskHealing * state.flaskHealingRate)},
   };
   for (const [key, name] of Object.entries({extraCorpseRoll:'detonate_dead_%_chance_to_detonate_additional_corpse',

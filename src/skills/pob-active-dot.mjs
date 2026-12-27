@@ -13,7 +13,9 @@ function resourceDots(action) {
   const es = context.maxEnergyShield ?? 0;
   const mana = context.maxMana ?? 0;
   if (effectId === 'PlagueBearer') {
-    const stored = Math.min(stats.corrosive_shroud_maximum_stored_poison_damage, (state.plague ?? 0)
+    const cap = stats.corrosive_shroud_maximum_stored_poison_damage
+      * (1 + (context.plagueBearerMaxPct ?? 0));
+    const stored = Math.min(cap, (state.plague ?? 0)
       + (context.inflictedPoison ?? 0) * stats['corrosive_shroud_gains_%_of_damage_from_inflicted_poisons'] / 100);
     state.plague = stored;
     if (context.infect && stored > 0) {

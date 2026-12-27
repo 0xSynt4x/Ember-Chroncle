@@ -86,7 +86,7 @@ export function resetEncounterActions(state) {
   }
 }
 
-function validateInstanceState(id, state, level, quality, elapsed) {
+function validateInstanceState(id, state, level, quality, elapsed, plagueMaxPct = 0) {
   assertState(record(state) && Object.hasOwn(POB_ACTIVE_DAMAGE_REGISTRY, id));
   if (Object.keys(state).length === 0) return;
   const source = activeSource(byId.get(id), {level, quality});
@@ -116,7 +116,8 @@ function validateInstanceState(id, state, level, quality, elapsed) {
     } else if (key === 'orbAges') {
       assertState(effectId.startsWith('StormBurst') && Array.isArray(value) && value.length <= 1024 && value.every(age => finite(age, 0, 3600)));
     } else if (key === 'fireTime') assertState(effectId === 'WinterOrb' && finite(value, 0, 10));
-    else if (key === 'plague') assertState(effectId === 'PlagueBearer' && finite(value, 0, stats.corrosive_shroud_maximum_stored_poison_damage));
+    else if (key === 'plague') assertState(effectId === 'PlagueBearer' && finite(value, 0,
+      stats.corrosive_shroud_maximum_stored_poison_damage * (1 + plagueMaxPct)));
     else if (key === 'traumaUntil') assertState(limits.trauma && finite(value, 0, elapsed + 3600));
     else assertState(Object.hasOwn(limits, key) && integer(value, limits[key]));
   }
@@ -133,7 +134,7 @@ function validateSnapshot(id, options, elapsed) {
     'detached','release','onHit','waveOnly','consecratedGround','enemyDied'];
   const counts = ['additionalProjectiles','additionalChains','lingeringBlades','frostbolts','nearbyAllies','releaseCaught','activeTotems'];
   const values = ['extraElementChaos','armour','maxLife','maxMana','maxEnergyShield','life','mana','unreservedMana','intelligence',
-    'corpseLife','rage','bloodCharges','igniteRate','elementalAilments','shockPct','chillPct','pendingBursts','channelSeconds',
+    'corpseLife','rage','bloodCharges','igniteRate','inflictedPoison','plagueBearerMaxPct','elementalAilments','shockPct','chillPct','pendingBursts','channelSeconds',
     'manaSpentPerRune','extraCorpseRoll','preserveChargeRoll','preserveHexRoll','onCastRoll','ruinRoll','absorbedDamage','enemyMaxLife'];
   const parts = ['weapon','offHand','dagger','unarmed','added'];
   const keys = ['state','level','actorLevel','quality','useIndex','hand','stance','shield','flasks','charges','gained',
@@ -154,7 +155,8 @@ function validateSnapshot(id, options, elapsed) {
       && types.includes(edge.from) && types.includes(edge.to) && finite(edge.amount, 0, 100)));
   }
   assertState(finite(options.weaponIntervalSeconds,.01,10) && finite(options.durationMultiplier,.01,100) && finite(options.speedMultiplier,.01,100));
-  validateInstanceState(id, options.state, options.level, options.quality, elapsed);
+  validateInstanceState(id, options.state, options.level, options.quality, elapsed,
+    options.plagueBearerMaxPct || 0);
 }
 
 export function validateActiveClock(state, contexts) {
@@ -162,7 +164,9 @@ export function validateActiveClock(state, contexts) {
   for (const [instanceId, current] of Object.entries(state.pobActiveSkillState)) {
     const context = equipped.get(instanceId);
     assertState(context && state.gemRuntime[instanceId]);
-    validateInstanceState(context.skill.id, current, context.instance.level, context.instance.quality + context.qualityBonus, state.elapsed);
+    // Poison mastery 52120 raises the Plague Bearer cap by 20%.
+    const plagueMaxPct = Object.values(state.masteries || {}).includes(52120) ? .2 : 0;
+    validateInstanceState(context.skill.id, current, context.instance.level, context.instance.quality + context.qualityBonus, state.elapsed, plagueMaxPct);
   }
   const enemy = state.enemy;
   if (!enemy) return;

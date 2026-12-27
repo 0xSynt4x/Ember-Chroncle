@@ -9,11 +9,12 @@ import {inflictPlayerImpale} from '../src/skills/marks.mjs';
 import {paySkillCost} from '../src/combat/survival.mjs';
 import {resolveGemLevel} from '../src/skills/gem-levels.mjs';
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
+import {pobActiveEncounter} from '../src/skills/pob-active-damage.mjs';
 
 const rawEffects=Object.values(MASTERY_TYPES).flatMap(t=>t.effects);
 const resolvedEffects=Object.values(masteryTypes()).flatMap(t=>t.effects);
 
-test('专精全量：223 未结算中 210 实装可选、13 未实装标注原因',()=>{
+test('专精全量：223 未结算中 211 实装可选、12 未实装标注原因',()=>{
   assert.equal(Object.keys(MASTERY_TYPES).length,55);
   assert.equal(rawEffects.length,302);
   // 原数据未结算 = 无 stats 者（其中 14 条带 conditions、212 条带
@@ -24,14 +25,14 @@ test('专精全量：223 未结算中 210 实装可选、13 未实装标注原�
   assert.equal(unsettledIds.size,219,'223 原未结算 - 4 限定范围批已给 stats');
   const overrideIds=new Set(Object.keys(MASTERY_EFFECT_OVERRIDES).map(Number));
   const unimplementedIds=new Set(Object.keys(MASTERY_UNIMPLEMENTED).map(Number));
-  assert.equal(overrideIds.size,210);
-  assert.equal(unimplementedIds.size,13);
+  assert.equal(overrideIds.size,211);
+  assert.equal(unimplementedIds.size,12);
   for(const id of overrideIds)
     assert.ok(!unimplementedIds.has(id),`${id} 不能既实装又未实装`);
   for(const id of unimplementedIds)assert.ok(unsettledIds.has(id));
   assert.equal([...overrideIds].filter(id=>unsettledIds.has(id)).length+unimplementedIds.size,unsettledIds.size);
   const selectable=resolvedEffects.filter(masterySelectable);
-  assert.equal(selectable.length,289,'79 原可选 + 210 新实装');
+  assert.equal(selectable.length,290,'79 原可选 + 211 新实装');
   for(const effect of resolvedEffects){
     if(unimplementedIds.has(effect.effect)){
       assert.equal(masterySelectable(effect),false);
@@ -113,4 +114,26 @@ test('宝石等级专精键经动态注册生效',()=>{
   assert.ok(critSupportId,'应找到暴击辅助宝石');
   assert.equal(resolveGemLevel(critSupportId,20,
     {allCriticalSupportGemLevel:3},true).bonus,3);
+});
+
+test('瘟疫使者专精可选且最大瘟疫值 +20% 真生效',()=>{
+  const effect=masteryTypes().poison.effects.find(e=>e.effect===52120);
+  assert.ok(effect);
+  assert.equal(masterySelectable(effect),true);
+  assert.equal(effect.text,'瘟疫使者最大瘟疫值 +20%');
+  assert.equal(effect.unimplemented,undefined);
+  const cluster=masteryClusters().find(c=>c.type==='poison');
+  const s={allocated:cluster.notables.map(n=>n.id),
+    masteries:{[cluster.group]:52120},equipment:{weapon:null,offhand:null},
+    elapsed:0,stance:'blood',playerHp:500,barrier:100,recent:{},
+    charges:{enabled:true,cap:{frenzy:3,power:3,endurance:3},
+      stacks:{frenzy:[],power:[],endurance:[]}},
+    enemy:{hp:1000,maxHp:1000,ailments:[],curseGems:{}}};
+  assert.equal(masteryStats(s,{id:'test',tags:[]},{}).plagueBearerMaxPct,.2);
+  const base=pobActiveEncounter('pob-plague-bearer',
+    {level:20,inflictedPoison:1e12});
+  const boosted=pobActiveEncounter('pob-plague-bearer',
+    {level:20,inflictedPoison:1e12,plagueBearerMaxPct:.2});
+  assert.ok(base.state.plague>0);
+  assert.equal(boosted.state.plague,base.state.plague*1.2);
 });

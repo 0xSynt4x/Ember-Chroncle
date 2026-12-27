@@ -251,6 +251,7 @@ export const MASTERY_EFFECT_OVERRIDES = {
   18859: {text: '消耗生命的技能物理伤害 +40%', stats: {physicalDamageLifeCostSkillPct: .4}},
   // poison
   16264: {text: '击杀中毒敌人时回复 3% 生命', stats: {lifeRecoverOnPoisonedKillPct: .03}},
+  52120: {text: '瘟疫使者最大瘟疫值 +20%', stats: {plagueBearerMaxPct: .2}},
   // projectile
   16644: {text: '投射物每穿透一个敌人伤害 +20%', stats: {projectileDamagePerPiercePct: .2}},
   2198: {text: '投射物每连锁一次伤害 +20%', stats: {projectileDamagePerChainPct: .2}},
@@ -348,7 +349,6 @@ export const MASTERY_UNIMPLEMENTED = {
   20153: {text: '连接技能可指向可受伤的召唤物', reason: '本模型连接已可指向召唤物，无额外作用对象'},
   59010: {text: '留下滞留利刃的技能 20% 几率留下两把，滞留利刃上限 +10',
     reason: '无滞留利刃累积系统'},
-  52120: {text: '瘟疫使者最大瘟疫值 +20%', reason: '瘟疫使者本体未接入战斗结算'},
   14813: {text: '投射物暴击时击退敌人', reason: '击退按定版不做（怪群抽象）'},
   43061: {text: '陷阱不能被伤害', reason: '陷阱部署物不承受伤害，无作用对象'},
   19422: {text: '腐化之血不能施加于你', reason: '敌人无对玩家施加腐化之血的系统，无作用对象'},
