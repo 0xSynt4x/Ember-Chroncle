@@ -22,6 +22,7 @@ import {applyMinionWither,impaleHit} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
 import {linkBuffs} from '../skills/link-gems.mjs';
+import {enemyCursed} from '../skills/curse-gems.mjs';
 import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
 import {totemLimitFor} from '../skills/trigger-totem-rules.mjs';
 
@@ -33,6 +34,21 @@ const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 const isHeraldMinion=unit=>unit?.family==='herald-of-agony'||unit?.family==='herald-of-purity';
 const isSentinel=unit=>unit?.family==='herald-of-purity'||unit?.family==='absolution';
 const createdRecently=(s,unit)=>unit?.spawnedAt!==undefined&&s.elapsed-unit.spawnedAt<4;
+// Mastery minion riders: overwhelm / cursed penetration only apply to
+// minion hits (never the player's, never totems), so wrap the stats.
+function minionOutgoingStats(s,r,unit){
+  if(unit?.kind==='totem'||(!r.minionOverwhelmPct&&!r.minionPenetrateCursedPct))return r;
+  return {...r,
+    overwhelmPct:(r.overwhelmPct||0)+(r.minionOverwhelmPct||0),
+    elementalPenetration:(r.elementalPenetration||0)+
+      (enemyCursed(s,s.enemy)?r.minionPenetrateCursedPct||0:0)};
+}
+function minionKillUnholyMight(s,r){
+  if(!r.minionUnholyMightOnKillChance||randomDraw(s)>=r.minionUnholyMightOnKillChance)return;
+  for(const unit of s.allies.units)
+    if(unit.hp>0&&unit.kind!=='totem')unit.unholyMightUntil=s.elapsed+4;
+}
+const minionRecoveryFactor=r=>Math.max(0,1+(r.minionLifeRecoveryRatePct||0));
 const divineSentinelAuraPool=GEM_LEVEL_DATA['divine-sentinel'].divineSentinelAuras;
 const divineSentinelAuraById=new Map(divineSentinelAuraPool.map(aura=>[aura.id,aura]));
 
@@ -271,7 +287,8 @@ export function applyMinionOfferingBuffsToStats(s,r){
   // The engine schedules cooldowns per socket. Apply source recovery before it snapshots the timer.
   if(s.skillId===CONVOCATION){
     const {source,index,values}=automaticActionData(s,r);
-    r.cooldown=sourceCooldown(source.cooldowns[index],values,r);
+    r.cooldown=sourceCooldown(source.cooldowns[index],values,r)
+      /(1+(r.convocationCooldownRecoveryPct||0));
   }else if(rawMinionConfigFor(s)&&r.cooldown>0){
     const spec=minionConfigFor(s,r);
     if(spec.cooldown>0)r.cooldown=spec.cooldown;
@@ -373,7 +390,8 @@ function applyOffering(s,r,{skill,values}){
   const count=Math.max(1,army.corpses);
   consumeCorpses(army,count);
   const duration=(values.base_skill_effect_duration+values.offering_skill_effect_duration_per_corpse*count)/1000*
-    (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1);
+    (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1)
+    *(r.skillDurationFactor??1);
   // offeringEffectPct is the reserved channel for "increased Effect of
   // Offering Skills" sources; it adds to the gem's own effect pool.
   const effect=1+values['offering_spells_effect_+%']/100+(r.offeringEffectPct||0);
@@ -396,7 +414,8 @@ function applyOffering(s,r,{skill,values}){
 
 function applyConvocation(s,r,{values}){
   const duration=values.base_skill_effect_duration/1000*
-    (1+(r.skillDurationPct||0)+values['skill_effect_duration_+%']/100)*(r.minionActionSupport?.duration??1);
+    (1+(r.skillDurationPct||0)+values['skill_effect_duration_+%']/100)*(r.minionActionSupport?.duration??1)
+    *(r.skillDurationFactor??1);
   for(const unit of livingAllies(s)){
     unit.travel=0;
     unit.targetAt=s.enemy.startedAt;
@@ -456,7 +475,7 @@ export function castAutomaticMinionAction(s,r,record){
   const {skill,source,index,kind}=data;
   const manaCost=r.manaCost??source.manaCosts[index];
   const costStats={...r,manaCost},pool=paymentPool(s,costStats,false);
-  if(!pool||!paySkillCost(s,costStats,pool))return false;
+  if(!pool||!paySkillCost(s,costStats,pool,{mainSkill:true}))return false;
   s.actionCount++;
   s.enemy.actions=(s.enemy.actions||0)+1;
   let outcome;
@@ -642,13 +661,14 @@ function minionActionMultiplier(action){
 
 export function minionDuration(spec,r){
   if(/spectre/.test(spec.family||'')&&r.spectreBaseDuration)
-    return r.spectreBaseDuration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0));
+    return r.spectreBaseDuration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))
+      *(r.skillDurationFactor??1);
   if(spec.duration===null||spec.infiniteDuration)return null;
   const duration=Number.isFinite(spec.duration)?spec.duration:0;
   // Jorrhast's Blacksteel: less Animate Weapon duration (multiplicative).
   const less=spec.family==='animate-weapon'
     ?1-(r.animateWeaponDurationLessPct||0):1;
-  return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1)*less:null;
+  return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1)*less*(r.skillDurationFactor??1):null;
 }
 
 function minionMode(spec){
@@ -1874,11 +1894,13 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const accuracy=unit.accuracy>0?unit.accuracy:3.4;
   const spell=action.actionMode==='spell';
   const equipment=unit.equipmentSnapshot;
-  const localAccuracy=equipment?(equipment.accuracy+(equipment.global?.accuracy||0))/
-    Math.max(100,100+(unit.actorLevel||s.level)*2):0;
+  const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
+    +(unit.kind==='totem'?0:r.minionAccuracyFlat||0);
+  const localAccuracyScaled=localAccuracy/
+    Math.max(100,100+(unit.actorLevel||s.level)*2);
   const attack=['melee','ranged','weapon'].includes(action.actionMode);
   const hitChance=!attack||action.alwaysHits||equipment?.global?.hitsCantBeEvaded?1:
-    Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracy)*(1+(r.minionAccuracyPct||0))));
+    Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)*(1+(r.minionAccuracyPct||0))));
   const base=lifeScaledFraction>0?unit.maxHp*lifeScaledFraction:
     equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
   const actionMultiplier=minionActionMultiplier(action)*repeatMultiplier*(r.minionActionSupport?.damage??1);
@@ -1917,7 +1939,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const amountBeforeMitigation=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   const corruptedBlood=minionActionCorruptedBloodPayload(unit,action,r,amountBeforeMitigation/hitChance);
   const corruptedBloodHit=corruptedBlood&&(spell||hitChance>=1||randomDraw(s)<hitChance);
-  const lb=linkBuffs(s);
+  const lb=linkBuffs(s,r);
   if(lb.allyAddedFireFromLifePct>0){
     rawParts.fire=(rawParts.fire||0)+unit.maxHp*lb.allyAddedFireFromLifePct/100*hitChance*
       minionSupportDamage(unit,s,r,'fire',true,action,['fire']);
@@ -1935,7 +1957,8 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     }
   }
   const amountBeforeMitigation2=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
-  let outgoingStats=r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r;
+  let outgoingStats=minionOutgoingStats(s,
+    r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r,unit);
   if(r.minionIgnoreResWithEs&&(unit.energyShield||0)>0)
     outgoingStats={...outgoingStats,ignoreFireResistance:1,ignoreColdResistance:1,ignoreLightningResistance:1};
   // Perquil's Toe: nearby allies' damage with hits is Lucky — the hit
@@ -2003,7 +2026,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
       s.allies.damage+=impaleDamage;
     }
   }
-  if(r.minionLeechPct)unit.hp=Math.min(unit.maxHp,unit.hp+amount*r.minionLeechPct);
+  if(r.minionLeechPct)unit.hp=Math.min(unit.maxHp,unit.hp+amount*r.minionLeechPct*minionRecoveryFactor(r));
   if(r.critMultiIfHeraldCritPct&&isHeraldMinion(unit)
     &&randomDraw(s)<minionCriticalStrike(unit,s,r,action).chance)
     s.recent.heraldCrit=s.elapsed;
@@ -2014,7 +2037,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     e.minionExposedUntil=s.elapsed+4;
     e.minionExposureType=elemental.sort((a,b)=>b[1]-a[1])[0][0];
   }
-  if(!e.hp)e.allyKill=true;
+  if(!e.hp){e.allyKill=true;if(unit.kind!=='totem')minionKillUnholyMight(s,r);}
   return true;
 }
 
@@ -2146,7 +2169,8 @@ function equipmentConvocation(s,r){
   if(!r.convocationLevel)return;
   const army=s.allies;
   const row=convocationSource.levelRows[Math.min(r.convocationLevel,convocationSource.cap)-1];
-  if(army.convocationAt!==undefined&&s.elapsed-army.convocationAt<row.cooldown)return;
+  if(army.convocationAt!==undefined&&s.elapsed-army.convocationAt<
+    row.cooldown/(1+(r.convocationCooldownRecoveryPct||0)))return;
   if(!army.units.some(unit=>unit.hp<unit.maxHp&&!(unit.convocationUntil>s.elapsed)))return;
   const stats={...r,manaCost:row.manaCost};
   const pool=paymentPool(s,stats,false);
@@ -2193,7 +2217,8 @@ function tickMinionArmy(s,r,record){
   const support=r.minionSupport||{};
   const actionSupport=r.minionActionSupport||{};
   if(support.predator?.focusCurrentTarget&&!(e.minionPreyUntil>s.elapsed)&&!(a.preyReadyAt>s.elapsed)){
-    e.minionPreyUntil=s.elapsed+signalPrey.duration*(1+(r.skillDurationPct||0));
+    e.minionPreyUntil=s.elapsed+signalPrey.duration*(1+(r.skillDurationPct||0))
+      *(r.skillDurationFactor??1);
     a.preyReadyAt=s.elapsed+signalPrey.cooldown/(1+(r.globalCooldownRecovery||0));
   }
   if(spec?.trigger==='reservation-and-virulence'&&a.virulence>0&&s.elapsed>=a.virulenceDecayAt){
@@ -2212,7 +2237,7 @@ function tickMinionArmy(s,r,record){
         e.hp=Math.max(0,e.hp-dealt);
         record(e,'dot',dealt,ground.sourceUnitId);
         a.damage+=dealt;
-        if(!e.hp){e.allyKill=true;break;}
+        if(!e.hp){e.allyKill=true;minionKillUnholyMight(s,r);break;}
       }
     }
   }
@@ -2251,7 +2276,7 @@ function tickMinionArmy(s,r,record){
       unit.maxHp*(unit.sourceRegenPct||0)+
       (activeOffering(s)?.skillId==='bone-offering'&&unit.blockedUntil>s.elapsed
         ?unit.maxHp*(activeOffering(s).blockedRegenPctPerSecond||0):0);
-    unit.hp=Math.min(unit.maxHp,unit.hp+regen*.25+convocationRecovery(s,unit));
+    unit.hp=Math.min(unit.maxHp,unit.hp+(regen*.25+convocationRecovery(s,unit))*minionRecoveryFactor(r));
     // Minion Energy Shield recharge: starts after 2s without taking
     // damage (Fleshcrafter faster start), 20% of maximum ES per second.
     if(unit.maxEnergyShield>0){
@@ -2305,7 +2330,7 @@ function tickMinionArmy(s,r,record){
       const burn=Math.min(e.hp,damage),killedAt=damage>0?.25*e.hp/damage:Infinity;
       e.hp=Math.max(0,e.hp-burn);
       record(e,'dot',burn,unit.id,e.hp<=0?{playerKill:true,frozen:(e.frozen||0)>killedAt}:undefined);a.damage+=burn;
-      if(!e.hp){e.allyKill=true;break;}
+      if(!e.hp){e.allyKill=true;minionKillUnholyMight(s,r);break;}
     }
     if(unit.onSummonAction){
       const actionId=unit.onSummonAction;unit.onSummonAction=null;
@@ -2418,7 +2443,8 @@ export function tickAllies(s,r,record){
       let regen=r.allyAura?.regen||0;
       if(pack)regen+=(shield?.regen||0)+u.maxHp*((r.minionRegenPct||0)+(shield?.lifeRegenPct||0));
       if(u.kind==='totem')regen+=u.maxHp*(r.totemRegenPct||0);
-      u.hp=Math.min(u.maxHp,u.hp+regen*.25+(pack?convocationRecovery(s,u):0));
+      u.hp=Math.min(u.maxHp,u.hp+(regen*.25+(pack?convocationRecovery(s,u):0))
+        *(pack?minionRecoveryFactor(r):1));
     }
     // Finish walking before winding up. The unused fraction of this frame
     // belongs to the action clock, including after a movement-speed change.
@@ -2434,11 +2460,11 @@ export function tickAllies(s,r,record){
     const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*Math.pow(1.04,allyFrenzyCount(s,u));
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1)
       *(r.allyHitLucky?Math.max(.9+randomDraw(s)*.2,.9+randomDraw(s)*.2):1);
-    const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
+    const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,pack?minionOutgoingStats(s,r,u):r));
     if(!(amount>0))continue;
     e.hp-=amount;record(e,'direct',amount,u.id);a.damage+=amount;a.hits++;
-    if(pack&&r.minionLeechPct)u.hp=Math.min(u.maxHp,u.hp+amount*r.minionLeechPct);
-    { const lb=linkBuffs(s);
+    if(pack&&r.minionLeechPct)u.hp=Math.min(u.maxHp,u.hp+amount*r.minionLeechPct*minionRecoveryFactor(r));
+    { const lb=linkBuffs(s,r);
       if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
       if(lb.allyAddedFireFromLifePct>0&&e.hp>0){
         const fire=Math.min(e.hp,outgoing(s,e,u.maxHp*lb.allyAddedFireFromLifePct/100,{fire:1},undefined,r));
@@ -2455,7 +2481,7 @@ export function tickAllies(s,r,record){
         [type,partsTotal>0?hitRaw*Math.max(0,r.damageParts?.[type]||0)/partsTotal:0]));
       onMinionSkillHit(s,r,r.minionSupport||{},{amount,sourceUnitId:u.id,damageParts:ailmentParts,equipmentOnly:true});
     }
-    if(!e.hp){e.allyKill=true;break;}
+    if(!e.hp){e.allyKill=true;if(pack)minionKillUnholyMight(s,r);break;}
   }
   if(a.units.length<capacity&&s.elapsed>=a.ready){
     const maxHp=allyLife(mode,r);
@@ -2466,7 +2492,7 @@ export function tickAllies(s,r,record){
           ...(mode==='totem'?{kind:'totem'}:{})});
         if(mode==='totem'){
           s.recent.totemSummon=s.elapsed;
-          if(r.hinderOnTotemSummon&&e)e.hinderedUntil=s.elapsed+4;
+          if(r.hinderOnTotemSummon&&e){e.hinderedUntil=s.elapsed+4;e.hinderSlowPct=.3;}
           if(r.arcaneSurgeOnTotemSummon)
             s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
         }
@@ -2540,7 +2566,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
     (1-Math.min(.2,(r.minionFortification||0)*.01))*linkedLess(u)
     *(1-Math.min(.6,devourerEndurance*.15));
   const beforeHp=u.hp,beforeEnergyShield=u.energyShield||0;
-  const lb=linkBuffs(s);
+  const lb=linkBuffs(s,r);
   const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0)+lb.recoverLifeOnBlock;
   if(recovery>0){
     // Average the possible block outcomes before collapsing them into the

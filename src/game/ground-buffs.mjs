@@ -22,7 +22,8 @@ export function createGround(s, kind, duration, stats = {}) {
   if (kind === 'consecrated' && stats.profaneInstead) kind = 'profane';
   const key = kind + 'Until';
   const linger = kind === 'consecrated' ? (stats.consecratedLingerSeconds || 0) : 0;
-  ground[key] = Math.max(ground[key] || 0, s.elapsed + duration + linger);
+  ground[key] = Math.max(ground[key] || 0,
+    s.elapsed + duration * (stats.skillDurationFactor ?? 1) + linger);
   if (kind === 'consecrated' && stats.arcaneSurgeOnConsecratedGround)
     s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
   return kind;
