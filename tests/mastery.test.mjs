@@ -32,7 +32,7 @@ test('专精每簇一选，花 1 点，更换耗后悔石',()=>{
     assert.equal(passivePoints(s),points-1);
   }
 });
-test('未点大天赋不能选专精，未结算效果不可选，伪造存档拒绝',()=>{
+test('未点大天赋不能选专精，未实装效果不可选，伪造存档拒绝',()=>{
   const s=createGame('witch',6);
   s.level=60;
   const cluster=masteryClusters()[0];
@@ -40,7 +40,7 @@ test('未点大天赋不能选专精，未结算效果不可选，伪造存档�
   assert.equal(perform(s,'mastery',{group:cluster.group,effect:effect.effect}).ok,false);
   assert.throws(()=>deserializeGame(serializeGame({...s,masteries:{[cluster.group]:effect.effect}})),/专精/);
   const {s:s2,cluster:c2}=withNotable();
-  const unsettled=c2.mastery.effects.find(e=>!e.stats);
+  const unsettled=c2.mastery.effects.find(e=>e.unimplemented);
   if(unsettled)assert.equal(perform(s2,'mastery',{group:c2.group,effect:unsettled.effect}).ok,false);
 });
 test('返还簇内大天赋后专精移除并返还点数',()=>{
