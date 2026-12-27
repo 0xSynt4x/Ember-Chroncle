@@ -2795,8 +2795,6 @@ const COND_SPECIFIC = [
   [/^You have Fungal Ground around you while stationary$/,
     () => condGate(true, {fungalGroundStationary: 1})],
   [/^Drops Shocked Ground while moving/, () => condGate(false, {shockChance: 1})],
-  [/^Bleeding on you expires ([\d.]+)% slower while Moving$/,
-    () => condGate(false, {bleedDurationTakenPct: 1})],
   // Nearby enemies: the single current enemy is nearby in combat.
   [/^Nearby Enemies have (Fire|Cold|Lightning) Exposure(?: while at maximum Rage)?$/,
     (m, ctx) => condGate(ctx.enemy.present
@@ -3149,6 +3147,9 @@ export function conditionalUniqueLineStats(text, ctx = {}) {
   if (B6_IMPLEMENTED_LINES.some(re => re.test(clean))) return null;
   if (B7_IMPLEMENTED_LINES.some(re => re.test(clean))) return null;
   if (CUT.test(clean)) return null;
+  // 用户定版不做（2026-12-27）：移动时流血消退慢——无移动状态，做了也
+  // 没用，保持未生效标注，不许条件通道以真零冒充已接线。
+  if (/^Bleeding on you expires [\d.]+% slower while Moving$/.test(clean)) return null;
   // B13a tag-scoped lines: true zero unless the main skill carries the
   // named tag, instead of the old generic-channel estimates. Weapon
   // range folds into melee area at the same per-metre rate the

@@ -999,7 +999,7 @@ export function uniqueStatesOnHitTaken(s, stats, ctx) {
   // Player poison infliction (Apep's): poison DPS is 30% of the hit per
   // second for 2 seconds, the original poison base.
   const poisonChance = sumRolled(s, LINES.poisonChanceSelf) / 100;
-  if (poisonChance > 0 && ctx.rng() < poisonChance) {
+  if (poisonChance > 0 && !stats.poisonImmune && ctx.rng() < poisonChance) {
     const slower = sumRolled(s, LINES.poisonExpireSlower) / 100;
     u.poisons.push({rate: ctx.raw * .3, remaining: 2 * (1 + slower)});
   }

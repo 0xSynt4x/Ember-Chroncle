@@ -516,3 +516,9 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 剩余 10 条保持标注：钓鱼 2（拍板不做）；缺系统 8（玩家被阻碍无来源 2、敌人吸魔无魔力池 2、移动流血无移动状态 2、盟友魔力回复无魔力池 1、知识卷轴无鉴定系统 1），逐条缺什么见 plan 清单。
 - 口径待确认：Cane 自动揭露无三选一界面且 Catarina 专属池缺数据；Greatwolf 附魔版为 3.29 改版与 3.19 口径冲突（按仓库数据实现）；Eternal 项链异能隐式数值池缺数据只存阶位；Perquil 盟友幸运按 0.9-1.1 掷值模型；Extractor 混沌之力时长按玩家版 10 秒；Garb 下限对冰冻也生效。相邻假生效登记：Plume 非暴击 -80% 映射估算、Xoph 燃烧全穿透映射多给投射物。
 - 专项测试 tests/unique-special-batch.test.mjs 26 项全过；注册表测试计数同步更新。相关回归：unique/auras/ally/ground/flask/gem/warcry/passive 组失败均为改前 HEAD 既有（warcry 计时、Widowhail、pob-uniques 数项逐项对照相同），本批引入的 3 项（注册表计数、冰缓效果旧夹具、特殊件显示行数/阶位掷值上限）已修。
+
+## 2026-12-27 · The Infinite Pursuit 流血三条接线 + 全池按装备审计（本地，未打包未推送）
+- 流血时不能被中毒/不能被眩晕/移速+20% 真生效：条件通道此前已产出 poisonImmune/stunImmune/movementSpeed，但眩晕结算只认 cannotBeStunned、自中毒通道（Apep/Golden Rule）不查 poisonImmune，属假生效；本批眩晕判定加 stunImmune、自中毒两通道加 poisonImmune 守卫，移速进面板与 packLead 清图通道，词条中文说明补齐。
+- 「移动时流血消退慢 75%」用户定版不做：条件通道真零冒充已接线已拆除，改回未生效标注。池内未生效 20→21 条、涉及 17 件；注册表全量生效 6241→6240、未生效 82→83。
+- plan/传奇词条未生效清单.md 新增「按装备清单」：17 件逐件中文名/英文名、未生效/总条数、中文说明、类别，与注册表对账；漏报原因已登记（审计按条件通道产键判已接线，未核下游消费）。
+- 专项测试 tests/infinite-pursuit.test.mjs 4 项全过。

@@ -3114,7 +3114,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       poisonCount=Math.min(poisonCount,stats.cannotPoisonAtStacks-poisonStacksNow);
     for(let i=0;i<poisonCount;i++)
       addAilment(e,'poison',poisonRate*poisonMore,seconds);
-    if(stats.goldenRuleReflectPoison&&uniqueStates(s).poisons.length<100)
+    if(stats.goldenRuleReflectPoison&&!stats.poisonImmune&&uniqueStates(s).poisons.length<100)
       uniqueStates(s).poisons.push({rate:poisonRate*poisonMore,remaining:seconds});
     if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
   }
@@ -5771,7 +5771,7 @@ function advanceGameLoop(s,seconds){
           :1;
         const stunChance=suppressed&&stats.suppressNoStun?0:2*damage*stunShare/(stats.maxHp*Math.max(.1,1+stats.stunThresholdPct));
         const castingAvoidance=casting?Math.min(1,stats.castingStunAvoidance||0):0;
-        if(!stats.unwaveringStance&&!stats.cannotBeStunned&&!(s.corundumStunImmuneUntil>s.elapsed)&&stunChance>=.2&&random(s)<Math.min(1,stunChance)*(1-stats.stunAvoidance)){
+        if(!stats.unwaveringStance&&!stats.cannotBeStunned&&!stats.stunImmune&&!(s.corundumStunImmuneUntil>s.elapsed)&&stunChance>=.2&&random(s)<Math.min(1,stunChance)*(1-stats.stunAvoidance)){
           s.stunTimer=.35/(1+stats.stunRecovery);
           if(stats.corundumStunImmuneAfterStun)s.corundumStunImmuneUntil=Math.max(s.corundumStunImmuneUntil||0,s.elapsed+4);
           if(stats.bloodnotchRecoverPct&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+damage*stats.bloodnotchRecoverPct);

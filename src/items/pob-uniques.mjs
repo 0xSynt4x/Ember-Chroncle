@@ -927,10 +927,23 @@ function applyScaling(result, s, phase, shieldDefences) {
   }
 }
 
+// 未映射词条的中文说明（条件通道真生效或如实标注未生效的逐条登记）。
+const UNMAPPED_LINE_ZH = {
+  "Moving while Bleeding doesn't cause you to take extra Damage":
+    '流血时移动不额外掉血',
+  'Bleeding on you expires 75% slower while Moving':
+    '移动时身上的流血消退慢 75%',
+  'Cannot be Poisoned while Bleeding': '流血时不能被中毒',
+  'Cannot be Stunned while Bleeding': '流血时不能被眩晕',
+  '20% increased Movement Speed while Bleeding':
+    '流血时移动速度提高 20%',
+};
+
 function rolledText(line, values, note) {
   const suffix = note ? `（${note}）` : '';
   if (line.flag) return `${line.local ? '本地·' : ''}${line.label}${suffix}`;
   if (!line.mapped) {
+    if (UNMAPPED_LINE_ZH[line.text]) return `${UNMAPPED_LINE_ZH[line.text]}${suffix}`;
     let index = 0;
     const text = line.text.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, () => String(values[index++]));
     return `${text.replaceAll('+-', '-')}${suffix}`;
