@@ -34,6 +34,7 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
       <span id="combat-status" class="badge"></span></div>
     <div class="enemy-row"><span id="enemy-icon">${icon('skull')}</span><div class="encounter-name"><h3 id="enemy-name"></h3><p id="enemy-subtitle"></p></div>
       <div class="enemy-meter"><div class="progress-track"><div id="enemy-hp-bar" class="progress-fill enemy-hp"></div></div><b id="enemy-hp-label"></b></div>
+      <div id="enemy-pack-pips" class="enemy-pack-pips" role="img" aria-label=""></div>
       <div id="enemy-statuses" class="enemy-statuses"></div>
     </div>
     <div class="journey-bottom"><div class="area-progress"><div class="progress-label"><span id="zone-progress-label"></span><span id="next-encounter"></span></div><div class="progress-track"><div id="zone-progress-bar" class="progress-fill"></div></div></div></div>
@@ -71,7 +72,19 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   area.dataset.state=run?.camp?'camp':recovering?'recover':paused?'idle':e?.isBoss?'boss':'battle';
   text($('combat-status'),run?.camp?'营地抉择':recovering?'复苏中':paused?s.enemy?'已暂停':'营火休整':e?.isBoss?'首领战':'探索中');
   text($('enemy-name'),(e?monsterDisplayName(e):null)||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':z.boss));
-  text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?`${e.isBoss?'首领':(MONSTER_RARITY[e.rarity]?.name||'敌人')} · Lv.${z.level}`:s.running?'前行中':'区域首领');
+  const pack=e?.pack;
+  text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?e.isBoss?`首领 · Lv.${z.level}`:pack&&pack.size>1?`${pack.phase==='leader'?'主怪 + 随从':(MONSTER_RARITY[e.rarity]?.name||'敌人')+'怪群'} ×${pack.alive}/${pack.size} · Lv.${z.level}`:`${MONSTER_RARITY[e.rarity]?.name||'敌人'} · Lv.${z.level}`:s.running?'前行中':'区域首领');
+  const pips=$('enemy-pack-pips');
+  if(pips){
+    const key=pack&&pack.size>1?`${pack.size}:${pack.alive}:${pack.phase}:${pack.leaderAlive?1:0}`:'';
+    if(pips.dataset.key!==key){
+      pips.dataset.key=key;
+      pips.innerHTML=key?Array.from({length:pack.size},(_,i)=>
+        `<i class="${i<pack.alive?'alive':'dead'}${pack.phase==='leader'&&pack.leaderAlive&&i===0?' leader':''}"></i>`).join(''):'';
+      pips.setAttribute('aria-label',key?`怪群存活 ${pack.alive} / ${pack.size}`:'');
+      pips.title=key?(pack.phase==='leader'?'先打主怪，范围伤害清随从':'整群共享血池，成员逐个倒下掉落'):'';
+    }
+  }
   const glyph=run?.camp||recovering?'fire':e&&!e.isBoss?'skull':'crown';
   if($('enemy-icon').dataset.glyph!==glyph){$('enemy-icon').dataset.glyph=glyph;$('enemy-icon').innerHTML=icon(glyph);}
   $('enemy-name').style.color=e?monsterRarityColor(e):'';text($('enemy-hp-label'),e?`${Math.ceil(e.hp)} / ${e.maxHp}`:'');$('enemy-hp-bar').style.width=e?`${100*e.hp/e.maxHp}%`:'0%';

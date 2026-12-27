@@ -778,3 +778,109 @@ body.item-held{cursor:grabbing}
 .craft-left .poe-inventory{grid-template-columns:minmax(0,1fr)}
 .craft-right{min-width:0}
 @media(max-width:1100px){.craft-layout{grid-template-columns:minmax(0,1fr)}.craft-right{order:-1}}
+
+/* 铸造舞台：装备居中、通货环绕四边固定方位（左基础/右品质插槽/顶特殊/底势力异能污秽碎片）。
+   DOM 顺序左→顶→右→底决定键盘焦点，grid-area 决定视觉方位。 */
+.craft-stage{display:grid;gap:10px;padding:14px;margin-block-end:14px;
+  grid-template-columns:58px minmax(0,1fr) 58px;
+  grid-template-areas:". top ." "left center right" ". bottom ." "repeat repeat repeat" "result result result";
+  background:radial-gradient(ellipse 62% 54% at 50% 46%,rgba(237,187,112,.09),transparent 70%),var(--surface)}
+.craft-rail{display:flex;gap:9px;align-items:center}
+.craft-rail-left{grid-area:left;flex-direction:column;justify-content:center}
+.craft-rail-right{grid-area:right;flex-direction:column;justify-content:center}
+.craft-rail-top{grid-area:top;flex-wrap:wrap;justify-content:center}
+.craft-rail-bottom{grid-area:bottom;flex-direction:column;gap:8px}
+.craft-bottom-tabs{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.craft-bottom-tab,.craft-panel-tab{min-block-size:34px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;
+  background:transparent;color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.craft-bottom-tab:hover,.craft-panel-tab:hover:not(:disabled){color:var(--ink);border-color:var(--gold-soft)}
+.craft-bottom-tab.active,.craft-panel-tab.active{color:var(--gold);border-color:var(--gold-soft);background:rgba(237,187,112,.1)}
+.craft-bottom-orbs{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}
+.craft-stage-center{grid-area:center;min-inline-size:0;display:grid;align-content:center;justify-items:center;gap:10px;padding:6px 2px}
+.craft-stage-center .plate,.craft-stage-center .inspection{inline-size:min(520px,100%)}
+.craft-stage-center .explicit,.craft-stage-center .innate{max-block-size:46vh;overflow:auto}
+.craft-stage-empty{display:grid;place-items:center;gap:10px;padding:52px 20px;color:var(--muted);font-size:13px;
+  border:1px dashed var(--line);border-radius:8px;inline-size:min(420px,100%);text-align:center}
+.craft-stage-empty .icon{inline-size:34px;block-size:34px;color:var(--gold-soft)}
+.craft-marks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.craft-mark{font-size:11px;padding:3px 10px;border:1px solid var(--gold-soft);border-radius:999px;color:var(--gold)}
+.craft-mark.corrupted{border-color:var(--red);color:var(--red)}
+.craft-sockets{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:center}
+.craft-socket-group{display:flex;align-items:center}
+.craft-socket{inline-size:20px;block-size:20px;border-radius:50%;border:2px solid var(--socket-color);
+  background:radial-gradient(circle at 38% 32%,color-mix(in srgb,var(--socket-color) 55%,transparent),#101923 75%);
+  box-shadow:0 0 8px color-mix(in srgb,var(--socket-color) 45%,transparent)}
+.craft-socket-link{inline-size:16px;block-size:4px;background:linear-gradient(90deg,var(--gold-soft),var(--gold));border-radius:2px}
+/* 通货圆钮：沿用 currency-token 圆形质感，放大到可点尺寸；贵重金点、不可用置灰、连用呼吸环 */
+.craft-orb{inline-size:48px;block-size:48px;cursor:pointer;flex:none}
+.craft-orb:hover:not(.unavailable),.craft-orb:focus-visible{transform:translateY(-1px);border-color:var(--currency-color);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--currency-color) 45%,transparent),0 4px 12px #0008}
+.craft-orb:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.craft-orb.unavailable{opacity:.38;filter:grayscale(.75);cursor:not-allowed}
+.craft-orb.precious::before{content:'';position:absolute;inset-block-start:-2px;inset-inline-start:-2px;z-index:2;
+  inline-size:9px;block-size:9px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 7px rgba(237,187,112,.8)}
+.craft-orb.repeat-armed{border-color:var(--gold);color:var(--gold);animation:craft-repeat-pulse 1.1s ease-in-out infinite}
+@keyframes craft-repeat-pulse{50%{box-shadow:0 0 0 5px rgba(237,187,112,.28),0 0 16px rgba(237,187,112,.55)}}
+.craft-repeat-chip{grid-area:repeat;display:flex;gap:10px;align-items:center;justify-content:center;
+  color:var(--gold);font-size:12px;border:1px solid var(--gold-soft);border-radius:999px;padding:5px 8px 5px 14px;justify-self:center}
+.craft-repeat-chip .icon{inline-size:14px;block-size:14px}
+.craft-repeat-exit{min-block-size:30px;padding:4px 12px;border:1px solid var(--gold-soft);border-radius:999px;
+  background:rgba(237,187,112,.12);color:var(--gold);font-size:12px;cursor:pointer}
+.craft-result{grid-area:result;text-align:center;color:var(--muted);font-size:12px;margin:0}
+/* 词缀分色：前缀蓝/后缀紫/工艺浅蓝/隐式金/腐化红/传奇橙，只染标签与左边线 */
+.craft-stage-center .roll{border-inline-start:2px solid transparent;padding-inline-start:8px}
+.craft-stage-center .roll-prefix{border-inline-start-color:var(--blue)}
+.craft-stage-center .roll-prefix b{color:var(--blue)}
+.craft-stage-center .roll-suffix{border-inline-start-color:var(--purple)}
+.craft-stage-center .roll-suffix b{color:var(--purple)}
+.craft-stage-center .roll-crafted b{color:#9db8e8}
+.craft-stage-center .roll-implicit{border-inline-start-color:var(--gold-soft)}
+.craft-stage-center .roll-implicit b{color:var(--gold-soft)}
+.craft-stage-center .roll-corrupted{border-inline-start-color:var(--red)}
+.craft-stage-center .roll-corrupted b{color:var(--red)}
+.craft-stage-center .roll-unique{border-inline-start-color:var(--orange)}
+.craft-stage-center .roll-unique b{color:var(--orange)}
+/* 词缀变化高亮：新增绿/数值变化金/移除红影 */
+.craft-stage-center .roll-added{background:rgba(125,223,176,.14);border-inline-start-color:#7ddfb0}
+.craft-stage-center .roll-changed{background:rgba(237,187,112,.16);border-inline-start-color:var(--gold)}
+.craft-stage-center .roll-removed{background:rgba(239,126,135,.1);border-inline-start-color:var(--red);opacity:.65}
+.craft-stage-center .roll-removed span{text-decoration:line-through}
+.craft-panel-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-block-end:12px}
+.craft-panel-tab:disabled{opacity:.38;cursor:not-allowed}
+.craft-panel-tab:focus-visible,.craft-bottom-tab:focus-visible,.craft-repeat-exit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+/* 移动端：舞台置顶（craft-layout 已把右列提前），中央卡在上、四边变横向滚动条，触控≥44px */
+@media(max-width:700px){
+  .craft-stage{grid-template-columns:minmax(0,1fr);padding:10px;
+    grid-template-areas:"center" "top" "left" "right" "bottom" "repeat" "result"}
+  .craft-rail-left,.craft-rail-right,.craft-rail-top{flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;
+    overflow-x:auto;padding:6px 2px;scrollbar-width:thin}
+  .craft-bottom-orbs{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:6px 2px;scrollbar-width:thin}
+  .craft-orb{inline-size:46px;block-size:46px}
+  .craft-bottom-tab,.craft-panel-tab{min-block-size:44px}
+  .craft-stage-center .explicit,.craft-stage-center .innate{max-block-size:38vh}
+}
+
+/* 掉落设置与怪群存活点：沿用金/稀有度色，文字只留状态与报告 */
+.tier-control .select{border-color:rgba(237,187,112,.45);color:var(--gold)}
+.loot-filter-btn.active{color:var(--gold);border-color:var(--gold-soft)}
+dialog:has(.loot-filter-panel){inline-size:min(560px,calc(100% - 32px))}
+.loot-filter-panel{display:flex;flex-direction:column;gap:12px}
+.loot-filter-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.loot-filter-chip{font-size:11px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.loot-filter-chip.on{color:var(--gold);border-color:var(--gold-soft);background:rgba(237,187,112,.1)}
+.loot-filter-report{font-size:11px;color:var(--muted);line-height:1.7}
+.loot-filter-text{inline-size:100%;box-sizing:border-box;resize:vertical;min-block-size:150px;
+  background:#10161f;border:1px solid var(--line);border-radius:6px;color:var(--ink);
+  font:11px/1.7 var(--mono);padding:10px}
+.loot-filter-text:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.loot-filter-actions{display:flex;gap:8px;flex-wrap:wrap}
+.enemy-pack-pips{grid-column:1/-1;display:flex;gap:4px;justify-content:flex-end;align-items:center;min-block-size:10px}
+.enemy-pack-pips:empty{display:none}
+.enemy-pack-pips i{inline-size:7px;block-size:7px;transform:rotate(45deg);border:1px solid rgba(216,183,122,.75);background:transparent}
+.enemy-pack-pips i.alive{background:var(--gold);box-shadow:0 0 5px rgba(237,187,112,.65)}
+.enemy-pack-pips i.leader{background:#ff9a75;border-color:#ffb59d;inline-size:9px;block-size:9px}
+.enemy-pack-pips i.dead{opacity:.28}
+@media(max-width:700px){
+  .loot-filter-actions .btn{min-block-size:44px;flex:1}
+  .enemy-pack-pips i{inline-size:6px;block-size:6px}
+}

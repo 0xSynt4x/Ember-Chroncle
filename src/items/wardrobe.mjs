@@ -131,7 +131,7 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
 }
 // 行囊设置弹窗内容：筛选/搜索/自动出售/整理/批量出售全收进弹窗，
 // 行囊本体只留页签+设置按钮。紧凑排版，图标与颜色代替说明文字。
-export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,flaskCount=0}){
+export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=()=>'',flaskCount=0}){
   const bagAll=[...s.inventory,...(s.flaskBag||[])];
   const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
   const usedCells=bagOccupiedCells(s);
@@ -146,7 +146,7 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,flaskCount=0
     <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
     <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}"><button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选" ${filtered?'':'hidden'}>${icon('close')}</button></label>
     <div class="bag-settings-row">
-      ${salvageControl('inventory-salvage')}
+      ${salvageControl('inventory-salvage')}${lootControl()}
       <span class="bag-actions-spacer"></span>
       <button class="bag-action" data-action="legends" title="传奇图鉴">${icon('book')}<span>图鉴</span></button>
       <button class="bag-action" data-action="bag-organize" title="自动整理">${icon('refresh')}<span>整理</span></button>
