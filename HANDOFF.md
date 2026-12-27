@@ -1,51 +1,45 @@
-# 交接说明 · 技能石全量接入
+# 交接说明 · 余烬纪元 · 蚀日
 
-更新于 2026-12-25（精选口径，见 plan/技能石全量接入续作计划.md）。项目尚未发布，按当前需求直接调整实现和数据结构，不写旧存档迁移或兼容分支。
+更新于 2026-12-27。项目尚未发布，按当前需求直接调整实现和数据结构，不写旧存档迁移或兼容分支。
+本文件是当前状态的真相源；`progress.md` 是逐日日志（2026-12-25 以前的精选口径已被下文取代，不要按旧分母干活）。
 
 ## 项目概况
 
-- 中文单机放置 RPG「余烬纪元 · 蚀日」，纯前端，`src/` 为 ESM 源码，`scripts/build-single.mjs` 用仓库内 `tools/esbuild/esbuild.exe` 打包成单文件 `dist/余烬纪元.html`，双击即可离线游玩。
-- 依赖极轻：`package.json` 无运行时依赖，`node_modules/` 目前为空壳，构建只需 Node 与仓库自带的 esbuild。
-- 常用命令：`npm test`（全量，273 个测试文件，约 2,000 条用例，耗时很长）、`npm run check`、`npm run build:single`、`npm start`。增量验证请用 `node --test --test-concurrency=1 tests/<文件>.test.mjs`，只跑受影响文件，不要跑全量，避免 CPU 满载。
-- 根目录的 `AIWorkSpaceember-idlesrccoreengine.mjs` 是误生成的空文件，可删除。`PathOfBuilding-dev/` 是外部只读源码（约 800MB），已忽略，不上传。
+- 中文单机放置 RPG，纯前端，`src/` 为 ESM 源码，`scripts/build-single.mjs` 打包成单文件 `dist/余烬纪元.html`（约 54MB），双击离线游玩。存档 localStorage 键 `ember-chronicle-characters-v2`（file:// 与 localhost 不互通）。
+- 常用命令：`npm test`（全量很慢，约 99 分钟量级；增量用 `node --test --test-concurrency=1 tests/<文件>.test.mjs` 只跑受影响文件）、`npm run check`、`npm run build:single`、`npm start`。
+- 根目录 `AIWorkSpaceember-idlesrccoreengine.mjs` 是误生成的空文件，可删除。PoB 源码只读，不修改、不上传。
 
-## 当前任务与进度
+## 当前口径（用户拍板，硬线）
 
-目标文件是 `plan/技能石全量接入续作计划.md`。2026-12-25 用户改精选口径：822 条全量登记，完成分母 490 条；异形 213 条 deferred（此前被生成器误标 base 计入分母）、位移类 34 条 discarded、触发/部署/保留辅助与 Link/Pact/Portal deferred。Vaal 先做，后期多敌人预留空间坐标，尸体默认地图常驻当前地图普通怪生命值的虚拟尸体。当前**未完成**。
+- **原版化**：自创只留单机挂机玩法本身（区域/裂隙/悬赏/星烬远征等框架、旋风斩与贵族升华名）；装备、物品、技能全按原版，不留占位。纯自创有正版代替就删、没有就改原版。
+- **与原版不同的处理必须先经用户决策**（等价顶替、打折近似、机制简化、改数值口径都不许先做再报，见 `AGENTS.md`）。未决策前保持不生效并如实标注。远射固定 30% more 是用户决策的临时口径。
+- **不做**：位移（Movement 标签，含 Vaal Cyclone/Lightning Warp）、陷阱、地雷、旗帜、Portal、异界天赋树（只洗图）。相关传奇整件不掉落。异形宝石停掉落、以后再做。
+- 已接：触发、图腾（有血量+仇恨）、诅咒/印记、地面效果（单体限时刷新不叠加）、Link/Pact、幻影射手、酊剂、保留公式、Vaal。反击技能石整类删除，只留眩晕施放。
+- 单体口径：盟友含召唤物、站立常驻、移动类不生效、爆炸打当前敌人、反射按真数值。尸体类默认当前地图普通怪生命值的虚拟尸体。
+- 界面：全中文、用设计代替说明文字；规格照用户定的原样落地、不自行加元素（例：技能小仓库弹框就是 2×3 六个格子，无标题无说明无关闭钮）；删用户点名的那一处、别连带删旁边还在用的；用户只提问时先回答、不动代码。
 
-- 覆盖基线：822 条记录，completion in-scope 490（主动 273、持续 35、辅助 176、混合 19），deferred 294，user-deferred 4，discarded 34（全部 Movement 标签）。分类真相源 `src/skills/gem-scope.mjs`，phaseStatus 管可用性、completionStatus 管分母。
-- 运行证据现状（2026-12-25 重算矩阵，schema 3）：已解决 490/490，未解决 0；Vaal 已解决 38/51。伤害 registry 369 条（分母内 196）已被矩阵认领。
-- `node tools/check-gem-coverage.mjs --check` 当前**失败**，按设计 fail closed，报告缺少运行 profile、行为测试、单遭遇适配及 support 字段证据。
-- 最近一次全量测试通过是 1,981/1,981（2026-12-22），之后只跑增量。2026-12-25 精选改动后受影响测试已跑：目录/矩阵/召唤/部署/持续/主动运行时等合计通过（gem-definitions 有 1 条因本地无 PathOfBuilding-dev 源失败，属环境缺失非代码问题）。`npm run check`、全量 `npm test`、单文件构建未在最新代码上重跑。
-- 详细的逐日进展见 `progress.md`，覆盖基线说明见 `plan/技能石覆盖基线.md`。
+## 当前状态（2026-12-27 凌晨交付）
 
-## 正在做的事（中断点）
+- 技能分母 **491/491**（分类真相源 `src/skills/gem-scope.mjs`）。
+- 传奇全接入：**1047/1075 件进掉落池**（28 件陷阱/地雷/位移/旗帜相关不掉），词条生效 **6075/6445**，未生效 248 条如实标注；守望之眼、传奇珠宝、传奇药剂 38、酊剂 4、基础通货 70 种已进池。需单独机制的通货（精华/化石/催化剂/涂油/裂隙祝福/拼图/谵妄/圣甲虫/命运卡/纹身预兆符文等）先不做、后期补，不做假条目。
+- 经济：删金币，装备按原版商人配方换通货碎片（碎片数量为量级估算、非原版公开表，待用户确认）；商店弹窗卖 243 颗技能石，价格暂定四档每颗 1 通货、待用户拍板；装备锁定、点击拿起移动（装备/药剂/地图）、悬停对比、右键菜单。
+- 容器：行囊 4 页 12×8、仓库 12×20；铸造工坊按 PoE1 重做（普通配方费用分档近似、插槽工艺未做，属已披露待确认项）。
+- 技能页：砖面只留图标+等级/颗数小数字，详情靠悬停；点砖悬浮 2×3 小仓库只显示该技能各颗，同技能仓库上限 6 颗（满后自动不捡、商店拒售），点选与拖拽均可装卸。
+- 非传奇掉落永不出白孔，白孔唯一来源是瓦尔腐化（传奇固定白孔保留）。药剂掉率普通怪 1%、首领 1%。
+- 推送/交付：2026-12-26 晚至 27 日凌晨多批已按用户要求推送 GitHub 并打包，最新 build 下载链接 2026-12-29 05:03 过期，**用户实机反馈未回**。规矩：先改不要传 build、用户问要再给；推送只在用户说推时推。
 
-`src/skills/pob-active-damage.mjs` 导出结构化的 `POB_ACTIVE_DAMAGE_REGISTRY`（369 条主动伤害来源，位移抛弃后），每条含 `sourceIdentity`、`sourceFieldConsumers`、`behaviorTests`、`singleEncounterAdaptation`），`src/core/engine.mjs` 已消费该 registry，`tests/pob-active-damage.test.mjs` 为每条来源生成具名测试。
+## 待用户定夺（不要擅自决定）
 
-但矩阵生成器 `tools/build-gem-coverage-matrix.mjs` 的 `resolveRuntimeProfile` 还没有消费这份 registry，导致大量已接入的主动伤害来源仍被标为 missing。下一步是让矩阵仅在来源身份、引擎消费者、测试 `caseId`、断言和适配证据都与该行匹配时才认领 profile，然后重建矩阵、确认 unresolved 真实下降，并只跑受影响测试。不要仅凭字符串或静态命中就认定完成。
-
-## 后续工作顺序
-
-1. 按上面的中断点修矩阵生成器，让已有证据被如实认领，重建 `work/skill-gem-coverage-matrix.json`。
-2. 用矩阵找出剩余缺口，继续补实现、行为测试和单遭遇适配。矩阵在 `work/` 下，属忽略目录，需要本地重建。
-3. Vaal 先补齐（51 条，已解决 38），再数值辅助批量、混合 19 条证据、多敌人预留字段与尸体 corpseLife 接线。最后按计划验收：专项测试、`node tools/import-gem-levels.mjs --check`、`node tools/check-gem-coverage.mjs --check`、`npm run check`、`npm test`、`npm run build:single`，以及桌面和 390px 窄屏的 DOM 交互验收（不读截图）。
-4. 每完成一个增量就更新 `progress.md` 和矩阵，如实记录计数，不要用部分通过宣称完成。
+- 灌注/点燃/淬炼/裁剪维持删除，还是恢复简化版。
+- Mightblood Ire 进掉落池（标注不生效）还是继续排除。
+- 传奇珠宝中文名补不补（目前只有守望之眼有中文名）。
+- 追猎 3 件进普通池、不独占的口径保留否。
+- 商店技能石四档定价。
+- 多敌人方案（等用户给出再接）；女巫平衡金丝雀先不处理，平衡后面一起调（不改断言盖问题）。
 
 ## 约束
 
-- 全程不要读取、打开、展示或发送图片。可以读代码、文本、JSON、DOM 和日志。
-- PoB 源码只读，任何 agent 不得修改。
-- 不兼容旧存档、旧数据格式、旧天赋连接或旧行为，不写迁移、回退或历史兼容逻辑。
-- 最多 3 个子 agent，且不能并行编辑共享技能定义、存档结构或 `engine`/`systems`/`app`。
-- 覆盖范围固定为 822 条登记、490 条完成分母，deferred 294、user-deferred 4、discarded 34；改范围只改 `src/skills/gem-scope.mjs` 并经用户拍板，不得自行增加排除项。
-
-## 关键文件
-
-- `plan/技能石全量接入续作计划.md`：任务目标与验收标准。
-- `plan/技能石覆盖基线.md`、`work/skill-gem-coverage-baseline.json`：822 条基线与锁定源哈希。
-- `tools/build-gem-coverage-matrix.mjs`、`tools/check-gem-coverage.mjs`：矩阵生成与 fail-closed 守卫。
-- `src/data/pob-active-gem-catalog.mjs`、`src/data/pob-support-gem-catalog.mjs`、`src/data/gem-level-data.mjs`：结构化目录与等级数据。
-- `src/skills/pob-active-damage.mjs`：主动伤害 registry，当前中断点。
-- `tests/pob-active-damage.test.mjs`、`tests/pob-active-runtime.test.mjs`：主动技能行为测试。
-- `progress.md`：逐日进展日志。
+- 不看图（不读取/打开/展示图片），可读代码、文本、JSON、DOM、日志。
+- PoB 源码只读；不兼容旧存档；最多 3 个子 agent，且不能并行编辑共享技能定义、存档结构或 engine/systems/app。
+- 已授权的工程任务连续做完再停；机制/原版取舍问题停下来问用户；测试清单自己列自己修，不用列给用户看。
+- 交工标准：做完并检查再交，不拿占位、近似或未跑完的检查冒充完成；宣称清零/做完前先全量扫一遍。
