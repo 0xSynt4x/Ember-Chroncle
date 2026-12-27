@@ -13,7 +13,7 @@ const render=(s,f=filters)=>wardrobe(s,f,[],{
 
 test('药剂位只占 1×2 格：无充能数/阈值数值，设置是小按钮',()=>{
   // 尺寸：宽 1 格、高 2 格（与行囊药剂占格一致）
-  assert.match(css,/\.flask-slot\{[^}]*width:var\(--cell,48px\);height:calc\(2\*var\(--cell,48px\) \+ 2px\)/);
+  assert.match(css,/\.flask-slot\{[^}]*flex:1 1 0;min-width:0;max-width:64px;aspect-ratio:1\/2/);
   // 设置小按钮同装备锁定：16px、半透明、悬停显形
   assert.match(css,/\.flask-settings-btn\{position:absolute;top:1px;right:1px;[^}]*width:16px;height:16px/);
   assert.match(css,/\.flask-slot:hover \.flask-settings-btn/);

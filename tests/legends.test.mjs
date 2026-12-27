@@ -142,3 +142,16 @@ test('同时穿戴多件传奇后在线和离线战斗一致', () => {
   advanceGame(s, 120);
   for (const key of ['seed','playerHp','kills','inventory','lootStats']) assert.deepEqual(offline[key], s[key]);
 });
+
+test('图鉴网格：池内全量、档位标识、已获得区分、搜索筛选控件', () => {
+  const s = fixture();
+  const all = legendView(s, 'all', undefined, undefined);
+  const cards = (all.body.match(/class="legend-card/g) || []).length;
+  assert.ok(cards >= 900, `池内传奇应全量渲染，实际 ${cards}`);
+  assert.match(all.body, /legend-tier[^>]*>T0</);
+  assert.match(all.body, /id="legend-search"/);
+  assert.match(all.body, /id="legend-tier"/);
+  assert.match(all.body, /legend-tip/);
+  const owned = legendView(s, 'all', undefined, undefined, {ownedOnly: true});
+  assert.ok((owned.body.match(/class="legend-card/g) || []).length <= cards);
+});

@@ -115,7 +115,7 @@ const duration=n=>n>=3600?`${(n/3600).toFixed(1)} 小时`:n>=60?`${Math.floor(n/
 const rarityNames={normal:'普通',magic:'魔法',rare:'稀有',unique:'传奇'};
 const skillColor=skill=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[skill.icon]||'#83b8f5');
 const currencyColors={transmute:'#83b8f5',alteration:'#97bdec',augment:'#82c8dc',regal:'#d4a5dd',alchemy:'#edbb70',chaos:'#be9df1',exalt:'#f39a66',divine:'#f5dc9e',scour:'#7dd4df',annul:'#d790ac',blessed:'#e8c7ae',whetstone:'#b6c7de',armourer:'#a5bdd2',chisel:'#b8a9ec'};
-for(const c of CURRENCIES)currencyColors[c.id]??=['#83b8f5','#7dd4df','#edbb70','#a8bdf5','#b8a9ec','#ef7e87','#e8b98d','#d89fe8','#c48caa','#f5cc8e'][CURRENCY_GROUPS.indexOf(c.group)];
+for(const [i,c] of CURRENCIES.entries())currencyColors[c.id]??=`hsl(${(i*47+200)%360} 72% 74%)`;
 const currencyIcons={transmute:'spark',alteration:'refresh',augment:'plus',regal:'crown',alchemy:'potion',chaos:'fire',exalt:'sun',divine:'sun',scour:'refresh',annul:'close',blessed:'spark',whetstone:'swords',armourer:'shield',chisel:'mountain',chance:'compass',bauble:'potion',gemcutter:'gem',regret:'refresh',horizon:'compass',harbinger:'mountain',vaal:'fire',sacred:'shield',ancient:'clock',mirror:'copy',fracture:'swords',binding:'gem','veiled-chaos':'eye','veiled-exalt':'eye',shaper:'spark',elder:'moon',crusader:'swords',redeemer:'crown',hunter:'bow',warlord:'axe',awakener:'spark',dominance:'crown','eldritch-chaos':'spark','eldritch-exalt':'sun','eldritch-annul':'close',conflict:'swords','lesser-ember':'flame','lesser-ichor':'bleed','greater-ember':'fire','greater-ichor':'eye','grand-ember':'sun','grand-ichor':'potion','exceptional-ember':'crown','exceptional-ichor':'spark','tainted-chaos':'fire','tainted-exalt':'sun','tainted-whetstone':'swords','tainted-armourer':'shield','tainted-teardrop':'bleed','tainted-mythic':'crown','tainted-jeweller':'gem','tainted-fusing':'gem','tainted-chromatic':'gem',};
 const paths={
   bleed:'<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13ZM9 15q0 3 3 3"/>',
@@ -230,7 +230,7 @@ function refreshRoster(){
   catch(error){characterStore=null;saveWarning=`存档未能恢复：${error.message}`;}
 }
 let pendingClass=null;
-let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,craftBottomTab='influence',craftPanelTab='currency',repeatCraft=null,pendingCraftDiff=null,lastCraftResult='',lastTick=performance.now(),lastSave=Date.now(),toastTimer;
+let view='explore',qualityMode=false,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,craftPanelTab='currency',repeatCraft=null,pendingCraftDiff=null,lastCraftResult='',lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['shop','coin','商店'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、查看并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
@@ -465,8 +465,9 @@ function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,
 function showPanel({title,subtitle,body,actions}){openModal(title,subtitle,body,actions);}
 function showLegends(index=-1,focus){
   const slot=$('#legend-part')?.value||$('#bounty-slot')?.value||'weapon';
-  showPanel(legendView(state,slot,$('#legend-type')?.value||$('#bounty-weapon')?.value,index));
-  $(focus||'.legend-choice[aria-pressed=true]')?.focus({preventScroll:true});
+  showPanel(legendView(state,slot,$('#legend-type')?.value||$('#bounty-weapon')?.value,index,
+    {tier:$('#legend-tier')?.value,ownedOnly:$('#legend-owned')?.checked}));
+  $(focus||'.legend-card[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function updateBounty(focus){
   const dialog=$('#modal'),scroll=dialog.scrollTop;
@@ -813,8 +814,9 @@ function endDrag(){
 }
 function gridCellAt(grid,e){
   const rect=grid.getBoundingClientRect();
-  const cell=parseFloat(getComputedStyle(grid).getPropertyValue('--cell'))||48;
-  const pitch=cell+GRID_GAP;
+  const cols0=Number(grid.dataset.cols)||12;
+  const pitch=(rect.width-2*GRID_PAD+GRID_GAP)/cols0;
+  const cell=pitch-GRID_GAP;
   return {
     x:Math.floor((e.clientX-rect.left+grid.scrollLeft-GRID_PAD)/pitch),
     y:Math.floor((e.clientY-rect.top+grid.scrollTop-GRID_PAD)/pitch),
@@ -1082,7 +1084,7 @@ function currencyEntry(currency,item,isMap=false) {
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===(item?.id||'')&&repeatCraft.currency===currency.id;
   const precious=CONFIRM_CURRENCIES.includes(currency.id);
   const status=operation.blocked?`不可用：${operation.blocked}`:operation.note||'单击使用，Shift 连用';
-  return `<button type="button" class="currency-token craft-orb${operation.blocked?' unavailable':''}${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
+  return `<button type="button" class="currency-token craft-orb${operation.blocked?' unavailable':''}${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc(currency.name.replace('的','').slice(0,2))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
 }
 let seenCraftResources='';
 function syncCurrencyWorkbench() {
@@ -1147,7 +1149,6 @@ function currencyWorkbench(item,isMap=false) {
     mapCurrencyIds:CURRENCIES.filter(c=>c.targets.includes('map')).map(c=>c.id),
     centerHtml:isMap?mapCenterHtml(item):craftCenterHtml(item),
     renderOrb:id=>currencyEntry(CURRENCIES.find(c=>c.id===id),item,isMap),
-    bottomTab:craftBottomTab,
     repeatHtml:armed?`<div class="craft-repeat-chip" role="status">${icon('refresh')}<span>连用中 · ${esc(repeatName)}</span><button type="button" class="craft-repeat-exit" data-action="craft-repeat-exit" aria-label="退出连用">退出</button></div>`:'',
     resultHtml:lastCraftResult?`<p class="craft-result" aria-live="polite">${esc(lastCraftResult)}</p>`:'',
   });
@@ -1815,7 +1816,6 @@ document.addEventListener('click',event=>{
     }
     case 'craft':requestCraft('craft',id,target.dataset.currency);break;
     case 'craft-orb':handleCraftOrb(target,event);break;
-    case 'craft-stage-tab':craftBottomTab=id;render();$(`[data-action="craft-stage-tab"][data-id="${id}"]`)?.focus({preventScroll:true});break;
     case 'craft-panel-tab':craftPanelTab=id;render();$(`[data-action="craft-panel-tab"][data-id="${id}"]`)?.focus({preventScroll:true});break;
     case 'craft-repeat-exit':repeatCraft=null;render();break;
     case 'export':{
@@ -1842,7 +1842,7 @@ document.addEventListener('pointerout',event=>{if(!(event.target instanceof Elem
 document.addEventListener('focusout',event=>{if(!(event.target instanceof Element))return;const wrap=event.target.closest('.tooltip-wrap');if(!wrap)return;setTimeout(()=>{if(!wrap.matches(':hover,:focus-within'))wrap.classList.remove('is-dismissed');},0);},true);
 let pendingImport=null,importRequest=0;
 bindSkillCodexFilters(document);
-document.addEventListener('input',event=>{if(event.target.id==='currency-search'){const q=event.target.value.trim();document.querySelectorAll('[data-currency-name]').forEach(el=>el.hidden=!el.dataset.currencyName.includes(q));document.querySelectorAll('.currency-group').forEach(el=>{if(q)el.open=true;});}if(event.target.id==='character-name'||event.target.id==='rename-character-name'){if(event.target.id==='character-name')pendingCharacterName=event.target.value;const value=event.target.value,err=event.target.closest('.character-name-field')?.querySelector('.name-error');if(!err)return;try{if(!value.trim()){err.textContent=event.target.id==='character-name'?'':'角色名称不能为空。';return;}const name=validateCharacterName(value);err.textContent=characterStore.characters.some(c=>c.id!==(event.target.id==='rename-character-name'?activeCharacterId:null)&&c.name===name)?'角色名称已存在。':'';}catch(error){err.textContent=error.message;}}});
+document.addEventListener('input',event=>{if(event.target.id==='legend-search'){const q=event.target.value.trim().toLowerCase();document.querySelectorAll('.legend-card').forEach(el=>el.hidden=!!q&&!el.dataset.search.includes(q));}if(event.target.id==='currency-search'){const q=event.target.value.trim();document.querySelectorAll('[data-currency-name]').forEach(el=>el.hidden=!el.dataset.currencyName.includes(q));document.querySelectorAll('.currency-group').forEach(el=>{if(q)el.open=true;});}if(event.target.id==='character-name'||event.target.id==='rename-character-name'){if(event.target.id==='character-name')pendingCharacterName=event.target.value;const value=event.target.value,err=event.target.closest('.character-name-field')?.querySelector('.name-error');if(!err)return;try{if(!value.trim()){err.textContent=event.target.id==='character-name'?'':'角色名称不能为空。';return;}const name=validateCharacterName(value);err.textContent=characterStore.characters.some(c=>c.id!==(event.target.id==='rename-character-name'?activeCharacterId:null)&&c.name===name)?'角色名称已存在。':'';}catch(error){err.textContent=error.message;}}});
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);
   if(event.target.id==='bag-search'){bagQuery=event.target.value;syncInventory();const clear=event.target.closest('.bag-search')?.querySelector('.bag-search-clear');if(clear)clear.hidden=!(bagQuery.trim()||inventoryFilter!=='all'||slotFilter!=='all');}
@@ -1871,7 +1871,7 @@ document.addEventListener('change',async event=>{
   }
   if(!state)return;
   if(['bounty-zone','bounty-slot','bounty-weapon'].includes(el.id)){updateBounty(el.id);return;}
-  if(['legend-part','legend-type'].includes(el.id)){showLegends(-1,`#${el.id}`);return;}
+  if(['legend-part','legend-type','legend-tier','legend-owned'].includes(el.id)){showLegends(-1,`#${el.id}`);return;}
   if(el.dataset.setting){const setting=el.dataset.setting;const payload=setting==='autoSalvage'?{mode:el.value}:setting==='autoSellTier'?{tier:Number(el.value)}:setting==='mine-threshold'?{value:Number(el.value)}:{};const result=perform(state,setting,payload);toast(result.message,!result.ok);save();}
   if(el.id==='loot-filter-file'&&el.files[0]){
     const file=el.files[0];el.value='';

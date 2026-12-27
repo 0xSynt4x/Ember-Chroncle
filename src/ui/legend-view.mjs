@@ -3,46 +3,77 @@ import {CLASS_RULES, WEAPON_TYPES} from '../core/class-rules.mjs';
 import {legendOffer} from '../items/legends.mjs';
 import {gearArt} from './gear-art.mjs';
 import {huntView, legendDetails} from './hunt-view.mjs';
-import {POB_UNIQUES, uniqueInDropPool, uniqueExclusionReason} from '../items/pob-uniques.mjs';
+import {POB_UNIQUES, uniqueInDropPool} from '../items/pob-uniques.mjs';
+import {uniqueTier} from '../items/unique-tiers.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 
-const option = (id, label, value) => `<option value="${id}" ${value === id ? 'selected' : ''}>${label}</option>`;
-const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const option = (id, label, value) => `<option value="${id}" ${String(value) === String(id) ? 'selected' : ''}>${label}</option>`;
+const escapeText = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const TIER_COLORS = ['#ffd76a','#ff9d5c','#e8b4f0','#9abfff','#a8c8a0','#8a97a5'];
 
-function legendCard(def, slot, selected) {
-  const labels = def.lines.filter(line => line.mapped).map(line => line.label);
-  const info = `${baseDefinition(def).name} · 物等 ${def.dropLevel}`;
-  return `<button class="legend-choice" data-action="legend-pick" data-id="${escapeText(def.id)}" aria-pressed="${selected === def}">
-    <span class="relic">${gearArt({slot, weaponType:def.weaponType})}</span>
-    <span><b>${escapeText(def.name)} · ${info}</b><span class="muted">${[...new Set(labels)].slice(0, 3).join(' · ')}</span></span>
+function ownedUniqueIds(s) {
+  const ids = new Set();
+  const collect = item => { if (item?.uniqueId) ids.add(item.uniqueId); };
+  Object.values(s.equipment || {}).forEach(collect);
+  (s.inventory || []).forEach(collect);
+  (s.stash || []).forEach(collect);
+  return ids;
+}
+
+function legendCard(def, selected, owned, eligible) {
+  const tier = uniqueTier(def);
+  const search = `${def.name} ${def.english} ${baseDefinition(def).name}`.toLowerCase();
+  return `<button class="legend-card${owned ? ' owned' : ' unowned'}${eligible ? '' : ' ineligible'}"
+    data-action="legend-pick" data-id="${escapeText(def.id)}" aria-pressed="${selected === def}"
+    data-search="${escapeText(search)}" aria-label="${escapeText(def.name)}，T${tier}${owned ? '，已获得' : '，未获得'}">
+    <span class="legend-tier" style="--tier-color:${TIER_COLORS[tier]}">T${tier}</span>
+    <span class="relic">${gearArt({slot: def.slot, weaponType: def.weaponType})}</span>
+    <span class="legend-name">${escapeText(def.name)}</span>
+    <span class="legend-base">${escapeText(baseDefinition(def).name)} · ${def.dropLevel}</span>
+    <span class="legend-tip" role="tooltip">${legendDetails(def)}</span>
   </button>`;
 }
 
-// Read the catalogue directly. Opening a card must not advance the character's random sequence.
-export function legendView(s, part, weapon, uniqueId) {
-  const {id:slot} = SLOTS.find(p => p.id === part) || SLOTS[0];
+// 传奇图鉴：池内传奇网格，悬停看完整属性；点击选中走王座兑换。
+export function legendView(s, part, weapon, uniqueId, filters = {}) {
+  const slot = part === 'all' ? 'all' : (SLOTS.find(p => p.id === part) || SLOTS[0]).id;
   const rule = CLASS_RULES[s.classId];
   const type = [weapon, s.equipment.weapon?.weaponType, rule.weapon].find(t => rule.weapons.includes(t));
   const offer = legendOffer(s);
-  const catalogue = POB_UNIQUES.filter(def => def.slot === (slot.startsWith('ring') ? 'ring' : slot) &&
-    (slot !== 'weapon' || def.weaponType === type)).sort((a,b) => a.dropLevel - b.dropLevel);
-  const choices = catalogue.filter(def => uniqueInDropPool(def) && def.dropLevel <= offer.itemLevel);
-  const others = catalogue.filter(def => !uniqueInDropPool(def) || def.dropLevel > offer.itemLevel);
-  const selected = choices.find(def => def.id === uniqueId);
-  const controls = `<div class="legend-picks">
-    <label>部位<select class="select" id="legend-part">${SLOTS.map(p => option(p.id, p.name, slot)).join('')}</select></label>
-    ${slot === 'weapon' ? `<label>类别<select class="select" id="legend-type">${rule.weapons.map(t => option(t, WEAPON_TYPES[t].name, type)).join('')}</select></label>` : ''}
+  const owned = ownedUniqueIds(s);
+  const pool = POB_UNIQUES.filter(uniqueInDropPool);
+  let catalogue = pool.filter(def =>
+    slot === 'all' || (def.slot === (slot.startsWith('ring') ? 'ring' : slot) &&
+      (slot !== 'weapon' || def.weaponType === type)));
+  if (filters.tier !== undefined && filters.tier !== '' && filters.tier !== 'all')
+    catalogue = catalogue.filter(def => uniqueTier(def) === Number(filters.tier));
+  if (filters.ownedOnly) catalogue = catalogue.filter(def => owned.has(def.id));
+  catalogue.sort((a, b) => uniqueTier(a) - uniqueTier(b) || a.dropLevel - b.dropLevel);
+  const selected = catalogue.find(def => def.id === uniqueId);
+  const eligible = def => def.dropLevel <= offer.itemLevel &&
+    (def.slot !== 'weapon' || rule.weapons.includes(def.weaponType));
+  const controls = `<div class="legend-controls">
+    <input id="legend-search" type="search" placeholder="搜索传奇" aria-label="搜索传奇">
+    <select class="select" id="legend-part" aria-label="部位">
+      ${option('all', '全部部位', slot)}${SLOTS.map(p => option(p.id, p.name, slot)).join('')}
+    </select>
+    ${slot === 'weapon' ? `<select class="select" id="legend-type" aria-label="武器类别">${rule.weapons.map(t => option(t, WEAPON_TYPES[t].name, type)).join('')}</select>` : ''}
+    <select class="select" id="legend-tier" aria-label="档位">
+      ${option('all', '全部档位', filters.tier ?? 'all')}${[0,1,2,3,4,5].map(t => option(t, `T${t}`, filters.tier ?? 'all')).join('')}
+    </select>
+    <label class="legend-owned-toggle"><input type="checkbox" id="legend-owned" ${filters.ownedOnly ? 'checked' : ''}>已获得</label>
+    <span class="legend-count">${owned.size} / ${pool.length}</span>
   </div>`;
-  const price = `永夜王座印记 ${offer.marks} / ${offer.markCost}　远古石 ${offer.ancient} / ${offer.ancientCost}`;
-  const archive = others.map(def => `<details><summary>${escapeText(def.name)} · ${uniqueInDropPool(def) ? `需物等 ${def.dropLevel}` : uniqueExclusionReason(def)}</summary>${legendDetails(def)}</details>`).join('');
-  const body = `<div class="legend-book" style="overflow-wrap:anywhere">${controls}
-    <p class="gold">${price}</p>
-    <p class="muted">兑换物等 ${offer.itemLevel} · ${choices.length} 件可选　${offer.reason || '固定基底与词条，随机掷值。'}</p>
-    ${selected ? legendDetails(selected) : ''}
-    ${choices.map(def => legendCard(def, slot, selected)).join('')}
-    ${archive ? `<details class="affix-guide"><summary>其他传奇（物等不足或不掉落） · ${others.length} 件</summary>${archive}</details>` : ''}
+  const body = `<div class="legend-book">
+    ${controls}
+    <div class="legend-price"><span>印记 ${offer.marks}/${offer.markCost}</span><span>远古石 ${offer.ancient}/${offer.ancientCost}</span><span>物等 ${offer.itemLevel}</span></div>
+    ${selected ? `<div class="legend-selected">${legendDetails(selected)}</div>` : ''}
+    <div class="legend-grid">${catalogue.map(def =>
+      legendCard(def, selected, owned.has(def.id), eligible(def))).join('') ||
+      '<p class="muted legend-none">无匹配传奇</p>'}</div>
   </div>`;
+  const canClaim = selected && eligible(selected) && offer.canClaim;
   const actions = `<button class="btn" data-action="bounties">首领悬赏</button>
-    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${selected && offer.canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(selected.name)}」` : '请先选择传奇'}</button>`;
-  return {title:'传奇图鉴', subtitle:'王座印记与远古石可兑换传奇。追猎奖励使用专属印记。', body:huntView(s) + body, actions};
+    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(selected.name)}」` : '请先选择传奇'}</button>`;
+  return {title:'传奇图鉴', subtitle:'', body:huntView(s) + body, actions};
 }
