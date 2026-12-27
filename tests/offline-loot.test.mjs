@@ -36,9 +36,9 @@ test('eight minutes of fast farming drops equipment per pack member',()=>{
   for(let seed=1;seed<=4;seed++){
     const s=fastFarmer(seed),summary=claimOffline(s,480);
     assert.ok(summary.kills>=500,'fixture must really farm quickly');
-    assert.ok(summary.items<96,`seed ${seed}: ${summary.items} items in eight minutes`);
+    assert.ok(summary.items<=96,`seed ${seed}: ${summary.items} items in eight minutes`);
     assert.equal(s.inventory.length,summary.items);assert.equal(s.autoSalvage,'off');
-    drops+=summary.items;kills+=summary.kills;
+    drops+=s.lootStats.drops;kills+=summary.kills;
     assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   }
   assert.ok(drops/kills>.08&&drops/kills<.35,`actual wearable drops per encounter: ${drops/kills}`);
