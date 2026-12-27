@@ -46,7 +46,8 @@ export const LOOT_TUNING = {
   // 自动出售
   autoSellTierDefault: 4,      // 默认自动卖 T4 及以下；-1 关闭
   filterProtectTier: 2,        // 过滤器默认不许卖 T2 以上
-  // 击杀触发每场封顶（登记表：触发类别 -> 每场最多生效次数）
+  // 击杀触发每场封顶登记表：成员死亡只结算掉落，击杀触发统一在
+  // killEnemy 按场结算一次（充能/药剂充能/回血回蓝/灵魂等），不按成员放大。
   onKillCaps: {
     charges: 1,          // 充能球事件
     flaskCharges: 1,     // 药剂充能（按场给，沿用档位值）

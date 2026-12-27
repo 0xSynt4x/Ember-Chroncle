@@ -100,3 +100,22 @@ test('档位自动出售与 T2 保护', () => {
   perform(s, 'lootFilter', {action: 'protect', enabled: false});
   assert.equal(autoSellDecision(s, belt), true);
 });
+
+test('过滤器 Class/BaseType 英文映射：腰带/胸甲/英文基底与传奇名', () => {
+  const s = createGame('ranger', 3);
+  const belt = generateItem(s, 80, 'rare', 'belt');
+  const body = generateItem(s, 80, 'unique', 'body');
+  const decide = (text, item) => filterDecision(parseLootFilter(text), item);
+  assert.equal(decide('Hide\n    Class Belts', belt), 'sell');
+  assert.equal(decide('Hide\n    Class Helmets', belt), null);
+  assert.equal(decide('Show\n    Class "Body Armours"', body), 'keep');
+  assert.equal(decide('Hide\n    Class Belts', body), null);
+  // 英文基底名（Rustic Sash）与中文基底名都能命中
+  assert.equal(decide('Hide\n    BaseType "Rustic Sash"', belt), 'sell');
+  assert.equal(decide(`Hide\n    BaseType "${belt.baseName}"`, belt), 'sell');
+  // 传奇英文名命中，未命中的传奇名不误卖
+  const english = body.uniqueId.split('/').pop();
+  assert.equal(decide(`Show\n    BaseType "${english}"`, body), 'keep');
+  assert.equal(decide('Hide\n    BaseType "Tabula Rasa"', body),
+    english === 'Tabula Rasa' ? 'sell' : null);
+});

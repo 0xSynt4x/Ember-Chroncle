@@ -80,8 +80,8 @@ import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,note
 import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget} from './passive-points.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
-import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares,diminishedBonus} from './loot-tuning.mjs';
-import {pickUniqueByTier,uniqueTier} from '../items/unique-tiers.mjs';
+import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares} from './loot-tuning.mjs';
+import {pickUniqueByTier} from '../items/unique-tiers.mjs';
 import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
 import {canUseSkill,skillWeaponReason,canSupport,skillFor,skillForId,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
@@ -2330,17 +2330,17 @@ function reconcilePack(s,stats){
     if(dealt>0&&mult>1&&pack.minionHp>0){
       pack.minionHp=Math.max(0,pack.minionHp-dealt*(mult-1));
       const minionsTotal=pack.size-1;
-      const minionsAlive=pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0;
+      const minionsAlive=pack.minionHp>0?Math.min(minionsTotal,Math.ceil(pack.minionHp/pack.memberHp)):0;
       const deadNow=(minionsTotal-minionsAlive)-(pack.minionsLooted||0);
       for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,'normal');
       pack.minionsLooted=(pack.minionsLooted||0)+Math.max(0,deadNow);
     }
-    pack.alive=(pack.leaderAlive?1:0)+(pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0);
+    pack.alive=Math.min(pack.size,(pack.leaderAlive?1:0)+(pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0));
   }else{
     if(dealt>0&&mult>1&&e.hp>0){
       e.hp=Math.max(0,e.hp-dealt*(mult-1));
     }
-    const alive=e.hp>0?Math.ceil(e.hp/pack.memberHp):0;
+    const alive=e.hp>0?Math.min(pack.size,Math.ceil(e.hp/pack.memberHp)):0;
     const deadNow=(pack.size-alive)-pack.looted;
     const kind=e.rarity==='magic'?'magic':'normal';
     for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,kind);
@@ -2379,7 +2379,7 @@ function killEnemy(s,stats,context){
     e.pack.leaderAlive=false;e.pack.wasRare=true;e.pack.phase='pool';
     e.hp=e.pack.minionHp;e.maxHp=e.pack.minionMaxHp;e.pack.lastHp=e.hp;
     e.rarity='normal';e.monsterMods=[];e.rareCount=0;
-    e.pack.alive=Math.ceil(e.hp/e.pack.memberHp);e.packSize=Math.max(1,e.pack.alive);
+    e.pack.alive=Math.min(e.pack.size,Math.ceil(e.hp/e.pack.memberHp));e.packSize=Math.max(1,e.pack.alive);
     addLog(s,'combat',`主怪倒下，剩余 ${e.pack.alive} 只随从。`);
     return false;
   }
@@ -2576,7 +2576,9 @@ function killEnemy(s,stats,context){
   // 装备与通货按成员判定（成员死亡时已逐个结算，此处补齐剩余成员）。
   reconcilePack(s,stats);
   settleRemainingMembers(s,stats);
-  if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
+  // 每场类掉落（宝石/珠宝/地图）吃数量倍率封顶 100%；药剂/酊剂沿用用户定版 1% 不吃。
+  const encounterQuantity=memberMultipliers(s,stats,e.isBoss?'unique':e.rarity).quantity;
+  if(random(s)<Math.min(1,(e.isBoss?.4:zone.level<30?.06:.03)*encounterQuantity)){
     const bracket=zone.level;
     // Transfigured gems removed from drops 2026-12-26 (definitions retained).
     // 仓库已有 6 颗的技能自动不捡：从掉落池剔除，不占掉落名额。
@@ -2612,13 +2614,13 @@ function killEnemy(s,stats,context){
     s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
     addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
   }
-  if(random(s)<Math.min(1,(e.isBoss?.25:.015)*memberMultipliers(s,stats,e.isBoss?'unique':e.rarity).quantity)){
+  if(random(s)<Math.min(1,(e.isBoss?.25:.015)*encounterQuantity)){
     const kind=zone.level>=43&&random(s)<.25?'cluster':zone.level>=30&&random(s)<.3?'abyss':'normal';
     const jewel=rollJewel(()=>random(s),{kind,level:zone.level,id:uid(s,'jewel')});
     s.jewelBag??=[];s.jewelBag.push(jewel);
     addLog(s,'loot',`珠宝掉落：${jewelName(jewel)}（物等 ${jewel.level}），已放入珠宝仓库。`);
   }
-  if(!run&&s.mapGiftClaimed&&random(s)<(active?.035:.004)){const tier=active?Math.max(1,active.item.tier-(random(s)<.3?1:0)):1;storeMap(s,generateMap(s,tier));}
+  if(!run&&s.mapGiftClaimed&&random(s)<Math.min(1,(active?.035:.004)*encounterQuantity)){const tier=active?Math.max(1,active.item.tier-(random(s)<.3?1:0)):1;storeMap(s,generateMap(s,tier));}
   const previousLevel=s.level;
   while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;s.playerHp=getStats(s).maxHp;addLog(s,'level',`升至 ${s.level} 级，获得 1 点天赋。${s.level===20?'升华职业已解锁！':''}`);}
   const finished=active&&++active.kills>=20;

@@ -3,6 +3,7 @@
 // 不静默误卖。只做条件子集，字段映射见 matchCondition。
 import {uniqueTier} from './unique-tiers.mjs';
 import {pobUniqueDefinition} from './pob-uniques.mjs';
+import {baseDefinition} from './item-bases.mjs';
 
 const SUPPORTED = new Set([
   'Class', 'BaseType', 'Rarity', 'ItemLevel', 'DropLevel', 'Quality',
@@ -126,13 +127,47 @@ function matchCondition(cond, item, ctx) {
       return values.some(v => influences.includes(v.toLowerCase()));
     }
     case 'Class': {
-      const cls = String(item.itemClass || item.slot || '').toLowerCase();
-      return values.some(v => cls.includes(v.toLowerCase()) || v.toLowerCase().includes(cls));
+      // PoE 类别名映射到本作部位/武器类型；不认识的类别不命中，防误卖。
+      const slotClasses = {
+        helmet: ['helmets', 'helmet'], body: ['body armours', 'body armour'],
+        gloves: ['gloves'], boots: ['boots'], belt: ['belts', 'belt'],
+        amulet: ['amulets', 'amulet'], ring: ['rings', 'ring'],
+        ring1: ['rings', 'ring'], ring2: ['rings', 'ring'],
+        offhand: ['shields', 'shield', 'quivers', 'quiver'],
+      };
+      const weaponClasses = {
+        axe: ['axes', 'axe'], mace: ['maces', 'mace', 'sceptres', 'sceptre'],
+        sword: ['swords', 'sword', 'thrusting swords', 'thrusting sword'],
+        bow: ['bows', 'bow'], wand: ['wands', 'wand'],
+        staff: ['staves', 'staff', 'warstaves', 'warstaff'],
+        sceptre: ['sceptres', 'sceptre'], dagger: ['daggers', 'dagger', 'rune daggers', 'rune dagger'],
+        claw: ['claws', 'claw'],
+      };
+      const base = baseDefinition(item);
+      const classes = new Set([
+        ...(slotClasses[item.slot] || []),
+        ...(item.weaponType ? weaponClasses[item.weaponType] || [] : []),
+        String(item.itemClass || '').toLowerCase(),
+        String(base?.type || '').toLowerCase(),
+        ...(base?.tags || []).map(tag => String(tag).toLowerCase()),
+      ].filter(Boolean));
+      // 副手要分盾/箭袋：箭袋基底 type=Quiver，其余副手按盾。
+      if (item.slot === 'offhand') {
+        if (String(base?.type || '').toLowerCase() === 'quiver') {
+          classes.delete('shields'); classes.delete('shield');
+        } else {
+          classes.delete('quivers'); classes.delete('quiver');
+        }
+      }
+      return values.some(v => classes.has(v.toLowerCase()));
     }
     case 'BaseType': {
-      const names = [item.baseName, item.name, item.englishName].filter(Boolean)
-        .map(n => String(n).toLowerCase());
-      return values.some(v => names.some(n => n.includes(v.toLowerCase())));
+      const base = baseDefinition(item);
+      const unique = item.rarity === 'unique' ? pobUniqueDefinition(item) : null;
+      const names = [item.baseName, item.name, item.englishName,
+        base?.english, base?.name, unique?.english, unique?.baseName, unique?.name]
+        .filter(Boolean).map(n => String(n).toLowerCase());
+      return values.some(v => names.some(n => n === v.toLowerCase() || n.includes(v.toLowerCase())));
     }
     default: return false;
   }
