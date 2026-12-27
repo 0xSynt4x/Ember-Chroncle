@@ -1878,6 +1878,11 @@ function calculateStats(s,inactiveEquipment={},context){
     if(result.brandAreaAfterHalfPct&&result.brandHalfActive)
       result.areaOfEffectPct+=result.brandAreaAfterHalfPct;
     if(result.esRegenIfCursedRecentlyPct)recentCheck('curseEnemy');
+    // Primal Spirit: attack hits gain mana only within 10s of a mana
+    // flask use; recentCheck registers the gate so cached stats refresh
+    // when the window opens/closes.
+    if(result.manaOnHitIfManaFlaskRecent&&recentCheck('manaFlask',10)&&isAttack)
+      result.manaPerHit+=result.manaOnHitIfManaFlaskRecent;
   }
   // Cluster misc/keystone folds against live state (see signature above).
   {
@@ -3386,7 +3391,8 @@ function drinkFlask(s,stats){
   // A slot life recovery already settling also blocks the legacy flask:
   // tickFlaskRecovery would discard it instead of stacking.
   const slotLifeActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.lifeRateUntil>s.elapsed);
-  if(stats.cantUseLifeFlasks||s.recovery>0||s.playerHp<=0||s.playerHp>=stats.maxHp||s.flaskCharges<cost||s.flaskCooldown>0||s.flaskHealing>0||slotLifeActive)return false;
+  // 通用规则：满血也能喝生命药剂，判定层不因满血拒绝（自动策略仍按阈值）。
+  if(stats.cantUseLifeFlasks||s.recovery>0||s.playerHp<=0||s.flaskCharges<cost||s.flaskCooldown>0||s.flaskHealing>0||slotLifeActive)return false;
   s.flaskCharges=round(s.flaskCharges-cost);s.flaskCooldown=8;
   s.recent.lifeFlask=s.elapsed;
   lifeLog(s).flasks++;
@@ -5996,6 +6002,12 @@ function advanceGameLoop(s,seconds){
             runtime.actionTimer<actionIntervalOf(actionStats)||runtime.cooldownRemaining>0||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
+        if(pool&&actionStats.manaOnHitIfManaFlaskRecent&&skill.tags.includes('攻击')
+          &&!skill.tags.includes('召唤')&&!skill.tags.includes('图腾')
+          &&!recently(s,'manaFlask',10)){
+          const slotManaActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.manaRateUntil>s.elapsed);
+          if(!slotManaActive&&drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
+        }
         if(!pool){
           const slotManaActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.manaRateUntil>s.elapsed);
           if(!slotManaActive&&drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
@@ -7075,7 +7087,7 @@ export function perform(s,type,p={}){
       const removed=previous>s.supports.length?' 不兼容的辅助已卸下，经验保留。':'';
       res=outcome(true,'主技能已切换为'+skill.name+'。'+pause+removed);break;
     }
-    case 'flask':return drinkFlask(s,getStats(s))?outcome(true,'饮用生命药剂。'):outcome(false,'生命已满、充能不足或药剂仍在冷却中。');
+    case 'flask':return drinkFlask(s,getStats(s))?outcome(true,'饮用生命药剂。'):outcome(false,'充能不足或药剂仍在冷却中。');
     case 'zone':{
       if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const id=Number(p.zoneId);if(!Number.isInteger(id)||id<0||id>s.highestZone||id>11)return outcome(false,'先击败前一区域的首领解锁。');if(id===s.zoneId&&!s.riftTier)return outcome(true,'你已经在这个区域。');s.riftTier=0;s.retreat=null;s.failedEncounter=false;s.zoneId=id;soulRipperLoseCharges(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,`已前往${ZONES[id].name}。`);
     }

@@ -25,6 +25,7 @@ export function hasManaFlask(stats) {
     stats.manaFlaskChargesPer3s || stats.manaRecoveryDuringManaFlaskPct ||
     stats.powerChargeChanceOnManaFlask || stats.alchemistGeniusOnFlaskUse ||
     stats.indigonManaFlaskLifeRecoverPct || stats.indigonManaRecoveryAsLife ||
+    stats.manaOnHitIfManaFlaskRecent ||
     stats.recentChecks?.some(check => check.key === 'manaFlask'));
 }
 
@@ -42,8 +43,10 @@ export function chargeManaFlask(s, stats, amount, extraGain = 0) {
 
 export function drinkManaFlask(s, stats) {
   const flask = s.manaFlask;
-  if (s.recovery > 0 || s.playerHp <= 0 || flask.remaining > 0 || !hasManaFlask(stats) ||
-      s.mana >= stats.manaCost || stats.manaCost > stats.manaCap) return false;
+  // 通用规则（用户定版）：所有药剂不管生命满还是魔力满都能喝，
+  // 判定层不因满血满魔拒绝；自动喝药策略仍可按阈值决定何时喝。
+  // 条件型词条（如原始精神）据此自然激活。
+  if (s.recovery > 0 || s.playerHp <= 0 || flask.remaining > 0 || !hasManaFlask(stats)) return false;
   const base = manaFlaskBase(s.level);
   const cost = Math.max(1, round(base.chargesUsed * (1 - (stats.flaskChargeUsePct || 0))));
   if (flask.charges < cost) return false;

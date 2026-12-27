@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceGame, createGame, deserializeGame, serializeGame} from '../src/core/engine.mjs';
+import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {tickFlaskRecovery} from '../src/combat/survival.mjs';
 import {FLASK_BASES} from '../src/items/flasks.mjs';
 
@@ -89,4 +89,13 @@ test('面板缓存与无缓存同种子长模拟结果一致', () => {
   advanceGame(cached, 120);
   advanceGame(plain, 120, {statsCache:false});
   assert.deepEqual(cached, plain);
+});
+
+test('通用规则：满血也能喝生命药剂，判定层不因满血拒绝', () => {
+  const s = createGame('warrior', 7);
+  s.playerHp = getStats(s).maxHp;
+  const outcome = perform(s, 'flask');
+  assert.ok(outcome.ok, outcome.message);
+  assert.ok(s.flaskHealing > 0);
+  assert.equal(s.recent.lifeFlask, s.elapsed);
 });

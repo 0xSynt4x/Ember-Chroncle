@@ -255,7 +255,7 @@ Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
   globalAttributeRequirementsPct:'物品和宝石属性需求', ignoreAttributeRequirements:'无属性需求',
   manaFlaskChargesPer3s:'魔力药剂每 3 秒获得充能', lifeFlaskChargesPer3s:'生命药剂每 3 秒获得充能',
   meleePhysicalReflect:'对近战攻击者反射物理伤害', spellLifeOnHit:'法术命中回复生命',
-  attackManaOnHit:'攻击命中回复魔力',
+  attackManaOnHit:'攻击命中回复魔力', manaOnHitIfManaFlaskRecent:'近 10 秒用过魔力药剂时攻击命中回复魔力',
   lifeOnHitAmount:'触发时回复生命',
   ward:'结界', bonusManaRegen:'每秒魔力回复', bonusManaHit:'击中回复魔力', manaCostFlat:'技能魔力消耗',
   esOnKill:'击杀回复能量护盾', lifeOnBlock:'格挡回复生命', manaOnBlock:'格挡回复魔力',

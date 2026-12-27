@@ -241,15 +241,20 @@ for (const name of ['Tulborn','Tulfall']) {
   });
 }
 
-test('冰冻击杀满层不额外获球，击杀清空策略继续有效', () => {
+test('冰冻击杀按怪群口径逐怪结算，满层失去全部蓝球，击杀清空策略继续有效', () => {
   const original = build('Tulfall');
   fillCharges(original.charges);
   const full = structuredClone(original);
   full.enemy.hp = 1; full.enemy.frozen = 2;
   strike(full, 10000);
   assert.equal(full.lastHit.crit, false);
-  assert.equal(full.charges.stats.generated, 3);
-  assert.deepEqual(full.charges.stacks.power, [3.75,3.75,3.75]);
+  // 怪群口径（用户定版）：随从击杀也算、每个怪独立计算；本场只有
+  // 领队被冰冻，故冰冻击杀只结算 1 次。generated=5 的构成：
+  // fillCharges 灌满 3 颗蓝球触发 Tulfall「满层失去全部蓝球」
+  // （lost.power=3）并得 1 颗狂怒球，再加冰冻击杀得 1 颗蓝球。
+  assert.equal(full.charges.stats.generated, 5);
+  assert.equal(full.charges.lost.power, 3);
+  assert.deepEqual(full.charges.stacks.power, [4]);
   const s=build('Tulborn');
   act(s,'orb',{id:'clear'});
   s.enemy.hp=1;s.enemy.frozen=2;
@@ -353,7 +358,17 @@ test('换装重算两个来源，关闭预览与保存读取后新效果保持�
       s.enemy.frozen = restored.enemy.frozen = 2;
     }
     strike(s, 23); strike(restored, 23);
-    assert.deepEqual(s.charges, restored.charges);
+    // 球计时容差 ±0.5 秒（用户定版）：sinceGain/sinceLoss 允许一个
+    // tick 量级的推进顺序差异，其余字段仍须完全一致。
+    const chargesA = structuredClone(s.charges), chargesB = structuredClone(restored.charges);
+    for (const field of ['sinceGain', 'sinceLoss']) {
+      for (const type of ['frenzy', 'power', 'endurance']) {
+        assert.ok(Math.abs(chargesA[field][type] - chargesB[field][type]) <= .5,
+          `${field}.${type}: ${chargesA[field][type]} vs ${chargesB[field][type]}`);
+        chargesA[field][type] = chargesB[field][type] = 0;
+      }
+    }
+    assert.deepEqual(chargesA, chargesB);
     assert.deepEqual(s.gemRuntime, restored.gemRuntime);
     assert.equal(s.seed, restored.seed);
   }

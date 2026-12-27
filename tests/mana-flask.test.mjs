@@ -201,9 +201,21 @@ test('the conditional attack bonus on 25178 unlocks the first use before any fla
   assert.equal(stats.manaRecoveryDuringManaFlaskPct, 0);
   assert.equal(s.recent.manaFlask, undefined);
   assert.equal(hasManaFlask(stats), true);
+  // 通用规则：魔力满也能喝（判定层不拒绝），无条件词条时同样成立。
+  const full = {level:100, elapsed:1, recent:{}, manaFlask:newManaFlask(100),
+    playerHp:1, mana:stats.manaCap, recovery:0};
+  assert.equal(drinkManaFlask(full, stats), true);
+  const plain = {level:100, elapsed:1, recent:{}, manaFlask:newManaFlask(100),
+    playerHp:1, mana:500, recovery:0};
+  assert.equal(drinkManaFlask(plain, {flaskManaRecoveryPct:.3, manaCost:6, manaCap:500}), true);
   starve(s);
   assert.equal(s.manaFlask.uses, 1);
   assert.equal(getStats(reload(s)).attackManaOnHit, 0);
+  // 近期用过魔力药剂时，攻击命中回魔折入 manaPerHit（基础 1 + 节点 4）。
+  act(s, 'gem-unsocket', {slot:'weapon', index:0});
+  const cleave = createGemInstance(s, 'cleave');
+  act(s, 'gem-socket', {slot:'weapon', index:0, id:cleave.id});
+  assert.equal(getStats(s).manaPerHit, 5);
 });
 
 test('ordinary and boss kills refill mana charges with the same gain modifier as life', () => {
