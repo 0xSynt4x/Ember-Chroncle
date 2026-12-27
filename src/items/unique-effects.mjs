@@ -364,6 +364,8 @@ const BATCH3 = [
   [/^Shocks you inflict spread to other Enemies/, {shockSpread: 1}],
   [/^Adds ([\d.]+) to ([\d.]+) Lightning Damage for each Shocked Enemy/, m => ({damage: (Number(m[1]) + Number(m[2])) / 2 * 5})],
   [/^Chaos Damage taken does not bypass Energy Shield/, {chaosEsProtect: 1}],
+  [/^([\d.]+)% of Chaos Damage taken does not bypass Energy Shield$/,
+    m => ({chaosNoBypassPct: pct(m[1])})],
   [/^Reflect Shocks applied to you/, {shockReflect: 1}],
   [/^Trigger a Socketed Warcry Skill/, {triggerSocketed: 'warcry'}],
   [/^You lose all Endurance Charges on reaching maximum/, {chargeLossOnMax: 1}],
@@ -573,8 +575,8 @@ const BATCH5 = [
   [/^Your Spells are disabled$/, {damageRestriction: 1}],
   [/^Minions have ([\d.]+)% chance to deal Double Damage per Fortification/, m => ({minionDoubleDamageChance: pct(m[1]) * 10})],
   [/^Gain up to maximum Endurance Charges when you take a Critical Strike$/, {chargeGainMax: 1}],
-  [/^Your nearby party members maximum Endurance Charges is equal to yours$/, {chargeShare: 1}],
-  [/^Share Endurance Charges with nearby party members$/, {chargeShare: 1}],
+  [/^Your nearby party members maximum Endurance Charges is equal to yours$/, {chargeShareEndurance: 1}],
+  [/^Share Endurance Charges with nearby party members$/, {chargeShareEndurance: 1}],
   [/^Gain an Endurance Charge when you are Hit$/, {enduranceChargeOnHitTaken: 1}],
   [/^Animated Guardian deals ([\d.]+)% increased Damage per Animated Weapon$/, m => ({minionPct: pct(m[1]) * 5})],
   [/^Animated and Manifested Minions' Melee Strikes deal Splash$/, {minionPct: .1}],
@@ -650,7 +652,7 @@ const BATCH6 = [
   [/^their Maximum Life as Physical Damage$/, {cut: true}],
   [/^With a Murderous Eye Jewel Socketed, Intimidate Enemies/, {intimidateChance: 1}],
   [/^With a Searching Eye Jewel Socketed, Maim Enemies/, {maimChance: 1}],
-  [/^You gain Onslaught for ([\d.]+) seconds on using a Vaal Skill$/, {onslaughtOnVaal: 1}],
+  [/^You gain Onslaught for ([\d.]+) seconds on using a Vaal Skill$/, m => ({onslaughtOnVaalSeconds: Number(m[1])})],
   [/^Gain Rampage while at Maximum Endurance Charges$/, {rampage: 1}],
   [/^Lose all Endurance Charges when Rampage ends$/, {rampage: 1}],
   [/^With a Hypnotic Eye Jewel Socketed, gain Arcane Surge on Hit with Spells$/, {arcaneSurgeOnHit: 1}],
@@ -664,7 +666,7 @@ const BATCH6 = [
   [/^\+?\(-?[\d.]+-[\d.]+\) seconds to Avian's Might Duration$/, {damagePct: .05}],
   [/^Adds ([\d.]+) to ([\d.]+) (Cold|Lightning) Damage while you have Avian's Might$/, m => ({damage: (Number(m[1]) + Number(m[2])) / 2})],
   [/^Hexes applied by Socketed Curse Skills are Reflected back to you$/, {curseSelf: 1}],
-  [/^You grant ([\d.]+) Frenzy Charges to allies on Death$/, {chargeShare: 1}],
+  [/^You grant ([\d.]+) Frenzy Charges to allies on Death$/, m => ({frenzyToAlliesOnDeath: Number(m[1])})],
   [/^Your Hits can only Kill Frozen Enemies$/, {damageRestriction: 1}],
   [/^Minions convert ([\d.]+)% of Physical Damage to (Fire|Cold|Lightning|Chaos) Damage/, m => ({minionPct: pct(m[1]) * .5})],
   [/^Minions have ([\d.]+)% chance to Freeze, Shock and Ignite$/, m => ({freezeChance: pct(m[1]), shockChance: pct(m[1]), igniteChance: pct(m[1])})],
@@ -2124,8 +2126,8 @@ const B13B_RULES = [
   [/^Armour also applies to (Lightning|Chaos|Fire|Cold) Damage taken from Hits$/,
     m => ({['armorApplies' + m[1]]: 1})],
   // Physical / non-chaos damage bypassing ES (defense share stash +
-  // survival loseResources). Chaos bypass itself has no base model:
-  // chaos never bypasses ES here, so "does not bypass" lines stay dead.
+  // survival loseResources). Chaos bypasses ES by default in defense;
+  // "does not bypass" lines set chaosEsProtect / chaosNoBypassPct.
   [/^Physical Damage taken bypasses Energy Shield$/,
     {physicalBypassEsPct: 1}],
   [/^([\d.]+)% of Non-Chaos Damage taken bypasses Energy Shield$/,

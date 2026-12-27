@@ -285,8 +285,13 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   // of this hit, plus melee physical reflect accumulation.
   if(totalTaken>0){
     const nonChaos=totalTaken-(attackByType.chaos+spellByType.chaos);
+    // Original: chaos damage bypasses Energy Shield (Shavronne's Wrappings
+    // / Solaris Lorica / Esh's Visage prevent it; The Burden of Truth
+    // prevents 33%). Chaos-immune portions are already mitigated to 0.
+    const chaosBypass=(attackByType.chaos+spellByType.chaos)
+      *(1-Math.min(1,(r.chaosEsProtect?1:0)+(r.chaosNoBypassPct||0)));
     const bypass=(attackByType.physical+spellByType.physical)*(r.physicalBypassEsPct||0)
-      +nonChaos*(r.nonChaosBypassEsPct||0);
+      +nonChaos*(r.nonChaosBypassEsPct||0)+chaosBypass;
     s.pendingEsBypassShare=Math.min(1,bypass/totalTaken);
     s.pendingLightningManaShare=r.lightningFromManaPct
       ?Math.min(1,(attackByType.lightning+spellByType.lightning)*r.lightningFromManaPct/totalTaken):0;

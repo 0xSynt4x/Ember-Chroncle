@@ -34,7 +34,8 @@ const FLAG_KEYS = ['brutalChargeReplace', 'afflictionChargeReplace', 'absorption
   'loseFrenzyOnMax', 'losePowerOnMax', 'loseEnduranceOnMax', 'gainFrenzyOnMaxPower',
   'losePowerOnBlock', 'loseEnduranceOnHitTaken', 'losePowerOnCrit',
   'gainEnduranceOnLosePower', 'maxFrenzyEqualsPower', 'maxEnduranceEqualsFrenzy',
-  'maxChargesZero', 'countAsMaxPower', 'countAsMaxFrenzy', 'countAsMaxEndurance'];
+  'maxChargesZero', 'countAsMaxPower', 'countAsMaxFrenzy', 'countAsMaxEndurance',
+  'innerConviction'];
 const FLAG_STAT_KEYS = {brutalChargeReplace:'brutalChargeReplace', afflictionChargeReplace:'afflictionChargeReplace',
   absorptionChargeReplace:'absorptionChargeReplace'};
 const STAT_KEYS = ['generated', 'consumed', 'hits', 'kills', 'bossTicks', 'bossCoveredTicks'];
@@ -88,6 +89,8 @@ function settings(sources, stats = {}) {
   if (sources.maxFrenzyEqualsPower) cap.frenzy = cap.power;
   if (sources.maxEnduranceEqualsFrenzy) cap.endurance = cap.frenzy;
   if (sources.maxChargesZero) { cap = byType(() => 0); for (const type of CHARGE_TYPES) minimum[type] = 0; }
+  // Inner Conviction: cannot gain Frenzy Charges.
+  if (sources.innerConviction) { cap.frenzy = 0; minimum.frenzy = 0; }
   const duration = byType(type => {
     const seconds = CHARGE_DURATION * (1 + (stats[`${type}ChargeDurationPct`] ?? 0));
     // Expiration is observed on the first simulation tick at or after the deadline.

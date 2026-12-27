@@ -2,7 +2,7 @@
 //   -> src/data/unique-line-registry.mjs（运行时单一真相源）。
 //
 // 重跑方式（后续批次把词条做生效后刷新标注与排除名单）：
-//   node work/unique-full-audit-gen.mjs      # 先刷新逐条审计状态
+//   node tools/unique-full-audit-gen.mjs      # 先刷新逐条审计状态
 //   node tools/gen-unique-line-registry.mjs  # 再生成注册表
 // 审计 json 与当前 pob-unique-data 不一致（件数/词条数/原文对不上）时直接报错，
 // 不生成过期注册表。
@@ -107,7 +107,7 @@ for (const row of rows) {
 }
 // 零词条件（如 Tabula Rasa）在审计里没有行，件数按有词条的件算。
 if (byItem.size !== POB_UNIQUES.filter(def => def.lines.length).length) {
-  throw Error(`审计件数 ${byItem.size} 与传奇数据不一致，先重跑 node work/unique-full-audit-gen.mjs`);
+  throw Error(`审计件数 ${byItem.size} 与传奇数据不一致，先重跑 node tools/unique-full-audit-gen.mjs`);
 }
 
 const notes = {};
@@ -117,7 +117,7 @@ for (const def of POB_UNIQUES) {
   const itemRows = byItem.get(def.id) ?? [];
   if (itemRows.length !== def.lines.length ||
       itemRows.some((row, i) => !row || row.text !== def.lines[i].text)) {
-    throw Error(`审计与传奇数据对不上：${def.english}，先重跑 node work/unique-full-audit-gen.mjs`);
+    throw Error(`审计与传奇数据对不上：${def.english}，先重跑 node tools/unique-full-audit-gen.mjs`);
   }
   const codes = itemRows.map(codeFor).join('');
   notes[def.id] = codes;
@@ -130,7 +130,7 @@ for (const def of POB_UNIQUES) {
 
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 const header = `// 传奇词条标注注册表（生成文件，不要手改）。
-// 生成：node work/unique-full-audit-gen.mjs && node tools/gen-unique-line-registry.mjs
+// 生成：node tools/unique-full-audit-gen.mjs && node tools/gen-unique-line-registry.mjs
 // 口径（用户 2026-12-26 拍板，B13a 二次刷新补充）：生效不标、纯外观
 // flavour 原文展示不标、工艺系统标「工艺系统未开放」、不做系统标
 // 「本游戏不做X」、未实现标「未生效」；含不做系统词条的传奇整件不掉落

@@ -1337,8 +1337,10 @@ function calculateStats(s,inactiveEquipment={},context){
   // Conduit shares endurance, frenzy and power charges with nearby allies
   // (minions): frenzy grants damage and speed, power critical chance,
   // endurance physical reduction and resistances (see woundAlly).
-  if(result.conduit&&s.charges?.enabled){
-    const frenzy=s.charges.stacks.frenzy.length,power=s.charges.stacks.power.length;
+  if((result.conduit||result.chargeShareEndurance)&&s.charges?.enabled){
+    // Ambu's Charge / Replica: only endurance charges are shared.
+    const frenzy=result.conduit?s.charges.stacks.frenzy.length:0;
+    const power=result.conduit?s.charges.stacks.power.length:0;
     result.conduitCharges={frenzy,power,endurance:s.charges.stacks.endurance.length};
     result.minionAttackSpeed=(result.minionAttackSpeed||0)+frenzy*.04;
     result.minionCastSpeed=(result.minionCastSpeed||0)+frenzy*.04;
@@ -1766,6 +1768,11 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.ironWill)result.spellDamagePct+=result.strength*.002;
   if(isAttack&&(isMelee||result.ironGrip&&skill.tags.includes('投射物')))result.damagePct+=result.strength*.002;
   if(spellDamageApplies)result.damagePct+=result.spellDamagePct;
+  // Inner Conviction (Voll's Protector): 3% more Spell Damage per Power
+  // Charge; frenzy cap is zeroed in charges settings.
+  if(spellDamageApplies&&result.innerConviction)
+    result.moreDamagePct=(result.moreDamagePct||0)
+      +.03*(s.charges?.stacks.power.length||0);
   const generalDamagePct=result.damagePct;
   if(skill.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))result.damagePct+=result.elementalDamagePct;
   // Per-skill extras live on the skill itself (visible in its description).
@@ -5047,6 +5054,10 @@ function advanceGameLoop(s,seconds){
         }
         const previousVaalCast=s.vaalCastInstanceId;
         if(useVaal)s.vaalCastInstanceId=context.instance.id;
+        // Vaal Caress: Onslaught for 20 seconds on using a Vaal Skill.
+        if(useVaal&&actionStats.onslaughtOnVaalSeconds)
+          s.onslaughtUntil=Math.max(s.onslaughtUntil||0,
+            s.elapsed+actionStats.onslaughtOnVaalSeconds);
         let acted;
         try{acted=withGemContext(s,context,()=>attackEnemy(s,actionStats,actionSupport,pool,recordDamage));}
         finally{
