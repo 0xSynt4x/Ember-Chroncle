@@ -1,0 +1,356 @@
+// Mastery effect implementation overlay (2026-12-28).
+// pob-mastery-data.mjs is generated from the PoB 3.19 tree; effects the
+// generator could not settle carry no stats there. This overlay supplies
+// the real settlement (flat stats and/or conditions consumed by
+// passiveStats) plus the Chinese text, keyed by effect id, so regenerating
+// the data file does not lose the implementation. Effects with no system
+// support stay unselectable and are listed in MASTERY_UNIMPLEMENTED with
+// the reason shown to the player; they are never faked with a dead key.
+const C = (stats, extra = {}) => ({...extra, stats});
+
+export const MASTERY_EFFECT_OVERRIDES = {
+  // accuracy
+  57597: {text: '近期未击杀时命中值 +30%', conditions: [C({accuracyPct: .3}, {recent: 'kill', negateRecent: true})]},
+  51147: {text: '精准魔力保留效率 +100%', stats: {precisionReservationEfficiency: 1}},
+  64775: {text: '敏捷的命中加成改为每点敏捷 +3 命中值', stats: {dexterityAccuracyPerDex: 3}},
+  9632: {text: '对传奇敌人命中值 +40%', conditions: [C({accuracyPct: .4}, {combat: 'enemyUnique'})]},
+  // armour and energy shield
+  40578: {text: '头盔每 1 点最大能量护盾使护甲 +1', stats: {helmetEsToArmour: 1}},
+  37614: {text: '非低能量护盾时以 120% 护甲防御', stats: {defendArmour120NotLowEs: 1}},
+  16215: {text: '护甲增减按 20% 的数值同样作用于能量护盾充能率', stats: {armourPctToEsRechargeRate: .2}},
+  // armour and evasion
+  49522: {text: '获得 5% 闪避值作为额外护甲', stats: {evasionAsArmourPct: .05}},
+  62285: {text: '每颗狂怒球闪避值 +8%，每颗耐力球护甲 +8%'},
+  5108: {text: '蔑视旗帜魔力保留效率 +100%', stats: {defianceBannerReservationEfficiency: 1}},
+  23955: {text: '手套每 1 点护甲使闪避值 +1', stats: {glovesArmourToEvasion: 1}},
+  // armour
+  46180: {text: '受守卫技能增益影响时护甲 +600', stats: {guardArmourFlat: 600}},
+  10680: {text: '装备盾牌的护甲 +100%', stats: {shieldArmourPct: 1}},
+  // attack
+  28524: {text: '近战打击范围 +3（怪群模型：折入怪群覆盖）', stats: {meleeStrikeRange: 3}},
+  39154: {text: '可打击额外目标的打击技能可在远 30% 处打击（怪群模型：折入怪群覆盖）', stats: {strikeAdditionalTargetRangePct: .3}},
+  11938: {text: '每 16 点力量攻击伤害 +1%', stats: {attackDamagePer16Strength: .01}},
+  19500: {text: '无情打击威吓敌人 4 秒', stats: {ruthlessIntimidateSeconds: 4}},
+  // attributes
+  41483: {text: '最低属性每 5 点伤害 +1%', stats: {damagePer5LowestAttribute: .01}},
+  26621: {text: '每分配一个专精力量 +5', stats: {strengthPerMastery: 5}},
+  52604: {text: '每分配一个专精智慧 +5', stats: {intelligencePerMastery: 5}},
+  15826: {text: '每分配一个专精敏捷 +5', stats: {dexterityPerMastery: 5}},
+  // axe
+  28354: {text: '被你的命中击杀的敌人被摧毁', stats: {destroyOnHitKill: 1}},
+  50175: {text: '血姿态时伤害 +30%，沙姿态时作用范围 +15%',
+    conditions: [C({damagePct: .3}, {stance: 'blood'}), C({areaOfEffectPct: .15}, {stance: 'sand'})]},
+  64228: {text: '对低血敌人直击与异常伤害总增 10%', stats: {moreDamageVsLowLifePct: .1, moreDamageVsLowLifeAilmentPct: .1}},
+  // bleeding
+  10546: {text: '对中毒敌人施加的流血伤害 +60%',
+    conditions: [C({bleedPct: .6}, {combat: 'enemyPoisoned'})]},
+  23936: {text: '对流血敌人暴击率 +80%'},
+  38703: {text: '每颗耐力球流血持续伤害加成 +3%',
+    conditions: [C({bleedDotMultiplier: .03}, {perCharge: 'endurance'})]},
+  // blind
+  57463: {text: '对致盲敌人暴击率 +60%'},
+  12100: {text: '不能被致盲', stats: {blindImmune: 1}},
+  // block
+  23442: {text: '格挡时获得 20 生命与 20 魔力', stats: {lifeOnBlockFlat: 20, manaOnBlockFlat: 20}},
+  4500: {text: '法术格挡率每 5% 法术伤害 +3%', stats: {spellDamagePer5SpellBlock: .03}},
+  41322: {text: '攻击格挡率每 5% 攻击伤害 +3%', stats: {attackDamagePer5AttackBlock: .03}},
+  // bow
+  45512: {text: '持弓时作用范围 +20%'},
+  42952: {text: '箭矢飞行越远暴击率越高，最高暴击率 +100%', stats: {bowDistanceCritPct: 1}},
+  26894: {text: '幻影射手持续时间 +100%', stats: {mirageDurationPct: 1}},
+  36967: {text: '装备弓每个绿孔命中值 +100', stats: {bowGreenSocketAccuracy: 100}},
+  56951: {text: '投射物速度增减同样作用于弓伤害', stats: {projectileSpeedToBowDamage: 1}},
+  // brand
+  37186: {text: '附着的烙印到期时回复 10% 魔力', stats: {brandExpireManaRecoverPct: .1}},
+  20630: {text: '烙印每次激活换一个新目标（怪群模型：折入怪群覆盖）', stats: {brandAttachNewTarget: 1}},
+  46672: {text: '烙印附着范围 +40%（怪群模型：折入怪群覆盖）',
+    conditions: [C({areaOfEffectPct: .4}, {tags: ['烙印']})]},
+  // caster
+  48358: {text: '法术最终重复作用范围 +30%', stats: {finalRepeatAreaPct: .3}},
+  33089: {text: '每第五次支付法术预付消耗时获得等量魔力', stats: {spellPayManaRefundEvery5: 1}},
+  61071: {text: '施放法术期间不能被冰缓或冻结（本模型按主技能为法术判定）', stats: {castingChillFreezeImmune: 1}},
+  27401: {text: '解放辅助的技能印记上限 +1', stats: {unleashMaxSealsBonus: 1}},
+  23471: {text: '每 16 点智慧法术伤害 +1%', stats: {spellDamagePer16Intelligence: .01}},
+  // chaos
+  50933: {text: '混沌抗性每 4% 混沌持续伤害加成 +1%', stats: {chaosDotMultiplierPerChaosRes: .01}},
+  59574: {text: '所有混沌技能石等级 +1；使用混沌技能时失去 10% 生命与能量护盾',
+    stats: {allChaosSkillGemLevel: 1, chaosSkillUseLoseLifeEsPct: .1}},
+  21652: {text: '0.5% 混沌伤害偷取为能量护盾', stats: {chaosEnergyShieldLeech: .005}},
+  // charge
+  28720: {text: '耐力球满时不能被点燃',
+    conditions: [C({igniteImmune: 1}, {maxCharge: 'endurance'})]},
+  48661: {text: '狂怒球满时不能被冰缓',
+    conditions: [C({chillImmune: 1}, {maxCharge: 'frenzy'})]},
+  14100: {text: '暴击球满时不能被感电',
+    conditions: [C({shockImmune: 1}, {maxCharge: 'power'})]},
+  29652: {text: '充能球持续时间 +100%', stats: {chargeDurationPct: 1}},
+  40307: {text: '每颗耐力/狂怒/暴击球伤害 +3%',
+    conditions: [C({damagePct: .03}, {perCharge: 'endurance'}),
+      C({damagePct: .03}, {perCharge: 'frenzy'}),
+      C({damagePct: .03}, {perCharge: 'power'})]},
+  // claw
+  40041: {text: '1% 攻击伤害偷取为生命，1% 攻击伤害偷取为魔力'},
+  7389: {text: '暴击时 20% 几率致盲敌人', stats: {blindOnCritChance: .2}},
+  4516: {text: '击杀时 6% 几率获得一颗狂怒球与一颗暴击球', stats: {frenzyPowerChargeOnKillChance: .06}},
+  2823: {text: '被你中毒的敌人不能暴击', stats: {poisonedEnemyNoCrit: 1}},
+  22056: {text: '连夜刃的技能灵巧效果 +40%', stats: {nightbladeElusiveEffectPct: .4}},
+  // cold
+  33129: {text: '粉碎敌人时 25% 几率获得一颗狂怒球', stats: {frenzyChargeOnShatterChance: .25}},
+  19495: {text: '你施加的冰霜曝光额外 -5% 冰霜抗性', stats: {coldExposureExtraPct: .05}},
+  26782: {text: '冰缓区域内敌人身上的诅咒效果 +15%（怪群模型：按敌人被冰缓判定）',
+    stats: {curseEffectChillingAreaPct: .15}},
+  // critical
+  2987: {text: '对传奇敌人暴击倍率 +25%',
+    conditions: [C({critMulti: .25}, {combat: 'enemyUnique'})]},
+  59734: {text: '暴击造成的晕眩持续时间 +100%', stats: {critStunDurationPct: 1}},
+  38070: {text: '所有暴击辅助宝石等级 +3', stats: {allCriticalSupportGemLevel: 3}},
+  52684: {text: '对满血敌人暴击率 +150%'},
+  // curse
+  13382: {text: '对被诅咒敌人点燃/冻结/感电/中毒几率 +20%',
+    conditions: [C({igniteChance: .2, freezeChance: .2, shockChance: .2, poisonChance: .2},
+      {combat: 'enemyCursed'})]},
+  45691: {text: '对未被诅咒敌人施加非光环诅咒时致盲 4 秒', stats: {curseBlindUncursedSeconds: 4}},
+  35426: {text: '诅咒持续时间消逝一半后效果 +20%', stats: {curseEffectAfterHalfPct: .2}},
+  34663: {text: '被你诅咒的敌人被阻碍，移动速度 -15%', stats: {curseHinderSlowPct: .15}},
+  // dagger
+  63223: {text: '对满血敌人暴击倍率 +100%',
+    conditions: [C({critMulti: 1}, {combat: 'enemyFullLife'})]},
+  33315: {text: '暴击具有终结效果', stats: {critCullingStrike: 1}},
+  20515: {text: '每把匕首法术压制几率 +10%', stats: {suppressionPerDagger: .1}},
+  42559: {text: '对至少 5 层中毒敌人直击与异常伤害总增 8%', stats: {moreDamageVsPoisoned5Pct: .08}},
+  58309: {text: '匕首最大物理攻击伤害总增 15%（按期望值结算）', stats: {daggerMaxPhysicalMorePct: .15}},
+  44869: {text: '灵巧为连夜刃的技能提供 +40% 暴击倍率（按灵巧效果）', stats: {nightbladeElusiveCritMulti: .4}},
+  // damage over time
+  1251: {text: '近期击杀时持续伤害加成 +10%',
+    conditions: [C({dotMultiplier: .1}, {recent: 'kill'})]},
+  11521: {text: '持续伤害承受总降 10%', stats: {damageTakenFromDotLessPct: .1}},
+  // dual wielding
+  14796: {text: '双持时法术格挡率 +15%；双持不再固有提供攻击格挡',
+    stats: {dualWieldNoInherentBlock: 1},
+    conditions: [C({spellBlock: .15}, {dualWield: true})]},
+  6090: {text: '双持时副手暴击率 +1%', stats: {offHandCritFlat: .01}},
+  46493: {text: '持两种不同武器类型时伤害 +60%',
+    conditions: [C({damagePct: .6}, {dualWield: true, differentWeaponTypes: true})]},
+  7972: {text: '双持格挡时 20% 几率获得灵巧',
+    conditions: [C({elusiveOnBlockChance: .2}, {dualWield: true})]},
+  60440: {text: '近期未格挡时攻击格挡率 +15%',
+    conditions: [C({block: .15}, {recent: 'block', negateRecent: true})]},
+  33959: {text: '主手命中 20% 几率瘫痪，副手命中 20% 几率致盲',
+    stats: {mainHandMaimChance: .2, offHandBlindChance: .2}},
+  // duration
+  17852: {text: '技能效果持续时间总增 10%', stats: {skillDurationMorePct: .1}},
+  21730: {text: '技能效果持续时间总降 10%', stats: {skillDurationLessPct: .1}},
+  // elemental
+  48385: {text: '你施加的曝光至少 -18% 对应抗性', stats: {exposureMinimumPct: .18}},
+  4119: {text: '反射元素伤害承受 -60%', stats: {reducedReflectedElementalDamageTakenPct: .6}},
+  59343: {text: '获得 10% 物理伤害的随机元素额外伤害（按期望值结算）', stats: {randomElementExtraPct: .1}},
+  25681: {text: '1% 元素伤害偷取为能量护盾',
+    stats: {fireEnergyShieldLeech: .01, coldEnergyShieldLeech: .01, lightningEnergyShieldLeech: .01}},
+  // energy shield
+  51424: {text: '光照范围 +30%，光照范围基于能量护盾而非生命（怪群模型：折入怪群覆盖）',
+    stats: {areaOfEffectPct: .3}},
+  30520: {text: '能量护盾充能近期开始后不能被冻结', stats: {freezeImmuneAfterEsRecharge: 1}},
+  571: {text: '晕眩门槛基于 50% 最大能量护盾而非生命', stats: {stunThresholdFromEs: 1}},
+  // evasion and energy shield
+  11541: {text: '有能量护盾时闪避值 +30%',
+    conditions: [C({evasionRatingPct: .3}, {combat: 'playerHasEnergyShield'})]},
+  46099: {text: '近期未被命中时能量护盾回复率 +20%',
+    conditions: [C({esRecoveryRatePct: .2}, {recent: 'hitTaken', negateRecent: true})]},
+  47151: {text: '30% 混沌伤害不穿透能量护盾', stats: {chaosNoBypassPct: .3}},
+  38423: {text: '鞋子每 8 点闪避能量护盾 +1', stats: {bootsEvasionToEs: 1}},
+  // evasion
+  25487: {text: '近期未被命中时不能被晕眩',
+    conditions: [C({stunImmune: 1}, {recent: 'hitTaken', negateRecent: true})]},
+  37190: {text: '近期被命中时闪避值 +40%',
+    conditions: [C({evasionRatingPct: .4}, {recent: 'hitTaken'})]},
+  6462: {text: '近期未受伤时移动速度 +10%',
+    conditions: [C({movementSpeed: .1}, {recent: 'damageTaken', negateRecent: true})]},
+  28676: {text: '胸甲闪避值 +100%', stats: {bodyArmourEvasionPct: 1}},
+  // fire
+  24180: {text: '你施加的火焰曝光额外 -5% 火焰抗性', stats: {fireExposureExtraPct: .05}},
+  36313: {text: '敌人命中你时 20% 几率被灰烬覆盖', stats: {ashOnHitTakenChance: .2}},
+  55308: {text: '每 20 点力量火焰伤害 +1%', stats: {fireDamagePer20Strength: .01}},
+  // flask
+  29214: {text: '低血时使用生命药剂回复 10% 生命', stats: {lifeFlaskLowLifeRecoverPct: .1}},
+  59906: {text: '功能药剂每 3 秒获得 1 充能', stats: {utilityFlaskChargesPerSecond: 1 / 3}},
+  20464: {text: '使用魔力药剂时移除一个随机元素异常', stats: {manaFlaskRemoveElementalAilment: 1}},
+  10815: {text: '使用生命药剂时移除一个随机非元素异常', stats: {lifeFlaskRemoveNonElementalAilment: 1}},
+  // fortify
+  37925: {text: '近战命中获得护体；护体层数上限 -3',
+    stats: {meleeHitFortify: 1, fortifyMaxBonus: -3}},
+  4710: {text: '至少 20 层护体时持续伤害承受 -10%', stats: {fortify20DotTakenReducedPct: .1}},
+  // impale
+  43295: {text: '恐惧旗帜魔力保留效率 +100%', stats: {dreadBannerReservationEfficiency: 1}},
+  56133: {text: '对被你穿刺敌人造成的穿刺伤害压倒 20% 物理减伤', stats: {impaleOverwhelmPct: .2}},
+  29209: {text: '钢刃呼唤反射伤害作用范围 +40%（怪群模型：折入反射覆盖），使用速度 +40%',
+    stats: {callOfSteelAreaPct: .4, callOfSteelUseSpeedPct: .4}},
+  43308: {text: '钢刃呼唤最大钢刃 +4，反射伤害 +10%',
+    stats: {steelShardsMaxBonus: 4, callOfSteelReflectedPct: .1}},
+  20273: {text: '对未穿刺敌人施加的穿刺效果 +20%', stats: {impaleEffectNonImpaled: .2}},
+  // leech
+  53627: {text: '偷取期间伤害 +30%'},
+  57298: {text: '生命、魔力或能量护盾偷取每秒总回复 +100%',
+    stats: {lifeLeechCapPct: 1, manaLeechCapPct: 1, energyShieldLeechCapPct: 1}},
+  // life
+  34242: {text: '移动时每秒回复 2% 生命（本模型按战斗中判定）', stats: {lifeRegenWhileMovingPct: .02}},
+  31822: {text: '技能生命消耗 -15%', stats: {lifeCostReductionPct: .15}},
+  21468: {text: '低血时使用生命药剂回复 +50%',
+    conditions: [C({flaskPct: .5}, {combat: 'playerLowLife'})]},
+  38454: {text: '活力魔力保留效率 +100%', stats: {vitalityReservationEfficiency: 1}},
+  // lightning
+  50993: {text: '感电最大效果 +15%', stats: {maxShockEffectPct: .15}},
+  28569: {text: '你施加的感电扩散到周围敌人（怪群模型：折入怪群覆盖）', stats: {shockSpread: 1}},
+  64063: {text: '非投射物连锁闪电技能连锁 +1 次（怪群模型：折入怪群覆盖）',
+    stats: {nonProjectileLightningChainBonus: 1}},
+  20364: {text: '最大魔力增减按 30% 数值作用于感电效果', stats: {manaPctToShockEffect: .3}},
+  // link
+  59815: {text: '敌人对你而非连接目标施加元素异常', stats: {linkRedirectElementalAilments: 1}},
+  26985: {text: '每连接一个目标伤害 +20%', stats: {damagePerLinkedTargetPct: .2}},
+  18365: {text: '连接目标承受伤害 -5%', stats: {linkedTargetDamageTakenReducedPct: .05}},
+  46059: {text: '连接目标附近敌人有火焰、冰霜与闪电曝光', stats: {linkedTargetNearbyExposure: 1}},
+  // mace
+  37132: {text: '锤与权杖的全部伤害可冰缓',
+    conditions: [C({allDamageCanChill: 1, chillChance: 1}, {weapons: ['mace', 'sceptre']})]},
+  17821: {text: '近期暴击时作用范围 +20%',
+    conditions: [C({areaOfEffectPct: .2}, {recent: 'crit'})]},
+  12139: {text: '锤与权杖命中碾压敌人',
+    conditions: [C({crushOnHitSeconds: 4}, {weapons: ['mace', 'sceptre']})]},
+  22542: {text: '攻击时间超过 1 秒时 12% 几率双倍伤害', stats: {doubleDamageChanceSlowAttack: .12}},
+  16425: {text: '击晕命中具有终结效果', stats: {stunHitCullingStrike: 1}},
+  // mana
+  2902: {text: '奥术涌动时每秒回复 5 魔力', stats: {manaRegenArcaneSurge: 5}},
+  55886: {text: '使用守卫技能时 1 秒内回复 10% 魔力', stats: {guardUseManaRecoverPct: .1}},
+  64642: {text: '使用技能时 10% 几率回复 10% 魔力', stats: {skillUseManaRecoverChance: .1}},
+  64875: {text: '清晰魔力保留效率 +100%', stats: {clarityReservationEfficiency: 1}},
+  // mark
+  34031: {text: '印记敌人附近敌人被致盲（怪群模型：整群致盲）', stats: {markedEnemyNearbyBlind: 1}},
+  48980: {text: '近期施放印记时移动速度 +10%'},
+  50841: {text: '命中印记敌人时生命药剂获得 1 充能，每 0.5 秒至多一次', stats: {lifeFlaskChargeOnMarkedHit: 1}},
+  52153: {text: '命中印记敌人时 10% 几率获得一颗狂怒球', stats: {frenzyChargeOnMarkedHitChance: .1}},
+  // mine
+  29161: {text: '每颗已武装地雷使附近敌人承受伤害 +2%，至多 +10%', stats: {mineEnemyDamageTakenPerMine: .02}},
+  47823: {text: '每颗已武装地雷使附近敌人造成伤害 -2%，至多 -10%', stats: {mineEnemyDamageDealtPerMine: .02}},
+  18391: {text: '地雷光环效果 +30%', stats: {mineAuraEffectPct: .3}},
+  6510: {text: '近期引爆地雷时每秒回复 2.5% 生命',
+    conditions: [C({lifeRegenPct: .025}, {recent: 'mineDetonate'})]},
+  // minion defence
+  61283: {text: '召唤物全部元素抗性上限 +8%', stats: {minionMaxResistance: .08}},
+  58106: {text: '号召冷却回复速度 +40%', stats: {convocationCooldownRecoveryPct: .4}},
+  43400: {text: '召唤物生命回复率 -15%，最大生命 +30%',
+    stats: {minionLifeRecoveryRatePct: -.15, minionLifePct: .3}},
+  // minion offence
+  47429: {text: '召唤物攻击压倒 20% 物理减伤', stats: {minionOverwhelmPct: .2}},
+  9876: {text: '召唤物穿透被诅咒敌人 8% 元素抗性', stats: {minionPenetrateCursedPct: .08}},
+  40073: {text: '召唤物击杀时 25% 几率获得邪恶之力 4 秒', stats: {minionUnholyMightOnKillChance: .25}},
+  41544: {text: '召唤物作用范围 +30%（怪群模型：折入怪群覆盖）', stats: {minionAreaPct: .3}},
+  11723: {text: '召唤物命中值 +250', stats: {minionAccuracyFlat: 250}},
+  // physical
+  62782: {text: '战争旗帜魔力保留效率 +100%', stats: {warBannerReservationEfficiency: 1}},
+  20173: {text: '反射物理伤害承受 -60%', stats: {reducedReflectedPhysicalDamageTakenPct: .6}},
+  39010: {text: '压倒 15% 物理减伤', stats: {overwhelmPct: .15}},
+  18859: {text: '消耗生命的技能物理伤害 +40%', stats: {physicalDamageLifeCostSkillPct: .4}},
+  // poison
+  16264: {text: '击杀中毒敌人时回复 3% 生命', stats: {lifeRecoverOnPoisonedKillPct: .03}},
+  // projectile
+  16644: {text: '投射物每穿透一个敌人伤害 +20%', stats: {projectileDamagePerPiercePct: .2}},
+  2198: {text: '投射物每连锁一次伤害 +20%', stats: {projectileDamagePerChainPct: .2}},
+  52404: {text: '每 16 点敏捷投射物伤害 +1%', stats: {projectileDamagePer16Dexterity: .01}},
+  1167: {text: '投射物速度总增 15%', stats: {projectileSpeedMorePct: .15}},
+  44240: {text: '投射物速度总降 15%', stats: {projectileSpeedLessPct: .15}},
+  // reservation
+  28638: {text: '每个影响你的光环或捷使伤害 +8%', stats: {damagePerAuraHeraldPct: .08}},
+  23621: {text: '技能生命保留效率 +20%', stats: {lifeReservationEfficiencyBonus: .2}},
+  // resistance and ailment protection
+  9074: {text: '不能被穿刺', stats: {impaleImmune: 1}},
+  // shield
+  45263: {text: '反击命中 50% 几率衰弱敌人 1 秒', stats: {counterattackDebilitateChance: .5}},
+  30612: {text: '装备盾牌格挡率每 5% 攻击格挡率 +1%', stats: {blockPerShieldBlock: 1}},
+  10059: {text: '持盾格挡时威吓敌人 4 秒',
+    conditions: [C({intimidateOnBlockSeconds: 4}, {shield: true})]},
+  50228: {text: '持盾时 20% 几率避免元素异常'},
+  // spell suppression
+  7677: {text: '压制敌人法术时衰弱敌人 1 秒', stats: {debilitateOnSuppressSeconds: 1}},
+  42014: {text: '暴击率按法术压制几率提高', stats: {critChanceFromSuppression: 1}},
+  2474: {text: '被压制的暴击额外伤害降低 50%', stats: {suppressedCritExtraDamageReducedPct: .5}},
+  13757: {text: '鞋、头盔与手套都有闪避时法术压制几率 +12%', stats: {suppressionEvasionGearPct: .12}},
+  // staff
+  50863: {text: '持杖格挡法术时回复 2% 能量护盾，格挡攻击时回复 2% 生命',
+    conditions: [C({esRecoverOnSpellBlockPct: .02, lifeRecoverOnAttackBlockPct: .02},
+      {weapons: ['staff']})]},
+  28589: {text: '持杖时防御 +30%',
+    conditions: [C({armorPct: .3, evasionRatingPct: .3, energyShieldPct: .3},
+      {weapons: ['staff']})]},
+  47249: {text: '近期击晕敌人时攻击格挡率 +8%',
+    conditions: [C({block: .08}, {recent: 'stunEnemy'})]},
+  9143: {text: '持杖格挡时获得邪恶之力 3 秒',
+    conditions: [C({unholyMightOnBlockSeconds: 3}, {weapons: ['staff']})]},
+  65233: {text: '近期未暴击时暴击倍率 +60%',
+    conditions: [C({critMulti: .6}, {recent: 'crit', negateRecent: true})]},
+  // sword
+  47595: {text: '持剑近战打击范围 +3（怪群模型：折入怪群覆盖）',
+    conditions: [C({meleeStrikeRange: 3}, {weapons: ['sword']})]},
+  47299: {text: '攻击命中 20% 几率穿刺敌人'},
+  8018: {text: '命中传奇敌人时 8% 几率获得一颗狂怒球', stats: {frenzyChargeOnUniqueHitChance: .08}},
+  23247: {text: '持剑时副手命中等于主手命中', stats: {offHandAccuracyEqualsMainSword: 1}},
+  50922: {text: '持剑暴击率 +120%，暴击倍率 -20%',
+    conditions: [C({critChancePct: 1.2, critMulti: -.2}, {tags: ['攻击'], weapons: ['sword']})]},
+  54067: {text: '剑攻击时敌人格挡率降低 50%',
+    conditions: [C({enemyBlockSwordReductionPct: .5}, {tags: ['攻击'], weapons: ['sword']})]},
+  // totem
+  27718: {text: '召唤图腾的技能 30% 几率召唤两个图腾', stats: {doubleTotemChance: .3}},
+  12747: {text: '5% 命中伤害先由最近图腾的生命承受', stats: {damageToTotemPct: .05}},
+  53005: {text: '图腾召唤时嘲讽周围敌人 1 秒', stats: {totemSummonTauntSeconds: 1}},
+  32279: {text: '近期召唤图腾时全局暴击率 +60%',
+    conditions: [C({critChancePct: .6}, {recent: 'totemSummon'})]},
+  16950: {text: '图腾放置范围 +50%（怪群模型：折入怪群覆盖）',
+    conditions: [C({areaOfEffectPct: .5}, {tags: ['图腾']})]},
+  // trap
+  13257: {text: '5% 几率多投掷至多 4 个陷阱', stats: {additionalTrapsChance: .05, additionalTrapsMax: 4}},
+  8298: {text: '召唤探测机兽魔力保留效率 +50%', stats: {skitterbotsReservationEfficiency: .5}},
+  20694: {text: '陷阱触发范围 +60%（怪群模型：折入怪群覆盖）',
+    conditions: [C({areaOfEffectPct: .6}, {tags: ['陷阱']})]},
+  763: {text: '陷阱被敌人触发时回复 30 生命', stats: {lifeOnTrapTriggerFlat: 30}},
+  // two hand
+  35582: {text: '3% 几率造成三倍伤害', stats: {tripleDamageChance: .03}},
+  27095: {text: '对稀有与传奇敌人直击伤害 +40%',
+    conditions: [C({damageWithHitsPct: .4}, {combat: 'enemyRareOrUnique'})]},
+  31564: {text: '主手武器每个红孔护甲 +10%，每个绿孔闪避值 +10%',
+    stats: {mainHandSocketDefences: 1}},
+  31038: {text: '双手武器晕眩持续时间总增 15%', stats: {twoHandStunDurationMorePct: .15}},
+  1626: {text: '双手武器攻击直击与异常伤害 +60%，攻击速度 -10%',
+    conditions: [C({damageWithHitsPct: .6, ailmentDamagePct: .6, attackSpeed: -.1},
+      {twoHanded: true, tags: ['攻击']})]},
+  // wand
+  16545: {text: '魔杖暴击时 10% 几率获得一颗暴击球', stats: {powerChargeOnWandCritChance: .1}},
+  26785: {text: '魔杖命中震慑敌人 4 秒',
+    conditions: [C({unnerveOnHitSeconds: 4}, {weapons: ['wand']})]},
+  42540: {text: '魔杖攻击额外发射一枚投射物',
+    conditions: [C({additionalProjectiles: 1}, {weapons: ['wand'], tags: ['攻击']})]},
+  61352: {text: '持魔杖时法术伤害增减同样作用于攻击', stats: {spellDamageToWandAttacks: 1}},
+  15133: {text: '0.5% 攻击伤害偷取为生命，0.5% 攻击伤害偷取为魔力'},
+  63280: {text: '持魔杖时智慧加到命中值', stats: {wandIntelligenceToAccuracy: 1}},
+  // warcry
+  14206: {text: '竭尽攻击伤害 +25%，战吼不能竭尽位移技能',
+    stats: {exertedAttackDamage: .25, warcryCannotExertTravel: 1}},
+  23021: {text: '战吼时移除一个异常', stats: {warcryRemoveAilment: 1}},
+  60034: {text: '使用战吼时回复 15% 生命', stats: {warcryRecoverLifePct: .15}},
+  63994: {text: '战吼衰弱敌人 1 秒', stats: {warcryDebilitateSeconds: 1}},
+  14032: {text: '战吼最低威力 10', stats: {warcryMinimumPower: 10}},
+};
+
+export const MASTERY_UNIMPLEMENTED = {
+  59626: {text: '流血时移动不额外受伤', reason: '玩家为静止模型，无移动流血额外伤害系统'},
+  59634: {text: '闪现箭与幻影箭冷却回复速度 +100%', reason: '闪现箭/幻影箭技能未接入战斗结算'},
+  43250: {text: '20% 几率使可获得末日值的咒术以最大末日值施加', reason: '无末日值累积系统'},
+  2459: {text: '残酷效果 +30%', reason: '残酷增益本体未接入战斗结算'},
+  21313: {text: '召唤的探测机兽冷却回复 +100%', reason: '探测机兽只有光环结算，无触发冷却系统'},
+  533: {text: '地雷不能被伤害', reason: '地雷部署物不承受伤害，无作用对象'},
+  20153: {text: '连接技能可指向可受伤的召唤物', reason: '本模型连接已可指向召唤物，无额外作用对象'},
+  59010: {text: '留下滞留利刃的技能 20% 几率留下两把，滞留利刃上限 +10',
+    reason: '无滞留利刃累积系统'},
+  52120: {text: '瘟疫使者最大瘟疫值 +20%', reason: '瘟疫使者本体未接入战斗结算'},
+  14813: {text: '投射物暴击时击退敌人', reason: '击退按定版不做（怪群抽象）'},
+  43061: {text: '陷阱不能被伤害', reason: '陷阱部署物不承受伤害，无作用对象'},
+  19422: {text: '腐化之血不能施加于你', reason: '敌人无对玩家施加腐化之血的系统，无作用对象'},
+  4319: {text: '不能被瘫痪，不能被阻碍', reason: '敌人无对玩家施加瘫痪/阻碍的系统，无作用对象'},
+};

@@ -70,6 +70,12 @@ export function passiveCombatCondition(condition, state, stats) {
     case 'fortified': return state.fortifyTimer > 0;
     case 'enemyCursed': return enemy?.hp > 0 &&
       Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed);
+    case 'enemyRareOrUnique': return enemy?.hp > 0 &&
+      (enemy.isBoss === true || enemy.rarity === 'rare' || enemy.pack?.leaderAlive === true);
+    case 'enemyPoisoned5': return enemy?.hp > 0 &&
+      (enemy.ailments?.filter(ailment => ailment.kind === 'poison'
+        && ailment.remaining > 0 && ailment.rate > 0).length || 0) >= 5;
+    case 'playerHasEnergyShield': return state.barrier > 0;
     default: throw new Error(`Unknown passive combat condition: ${condition}`);
   }
 }
