@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CURRENCIES} from '../src/core/data.mjs';
 import {
-  STASH_GRID,
+  STASH_GRID, STASH_LARGE, STASH_SMALL,
   PRECIOUS_CURRENCIES, CONFIRM_CURRENCIES,
   allStageCurrencyIds, diffRolls, craftStageView, craftPanelTabs,
 } from '../src/ui/craft-stage-view.mjs';
@@ -20,15 +20,20 @@ test('分组表与 CURRENCIES 一一对应：70 种无遗漏无重复', () => {
   assert.deepEqual([...ids].sort(), CURRENCIES.map(c => c.id).sort());
 });
 
-test('通货仓库页固定格位：10×7，第一行基础洗练按原版相对位置', () => {
-  assert.equal(STASH_GRID.length, 7);
-  for (const row of STASH_GRID) assert.equal(row.length, 10);
-  assert.deepEqual(STASH_GRID[0],
-    ['transmute','alteration','augment','regal','alchemy','chaos','exalt','divine','annul','scour']);
-  assert.ok(STASH_GRID[2].includes('chisel') && STASH_GRID[2].includes('jeweller'));
-  assert.ok(STASH_GRID[3].includes('awakener') && STASH_GRID[3].includes('dominance'));
-  assert.ok(STASH_GRID[5].includes('tainted-mythic'));
-  assert.ok(STASH_GRID[6].includes('mirror-shard'));
+test('通货页整页版式：大槽主通货/小槽分区，70 格固定', () => {
+  assert.equal(STASH_LARGE.length, 3);
+  for (const row of STASH_LARGE) assert.equal(row.length, 6);
+  assert.deepEqual(STASH_LARGE[0],
+    ['transmute','alteration','augment','regal','alchemy','chaos']);
+  assert.deepEqual(STASH_LARGE[1],
+    ['exalt','divine','annul','scour','blessed','chance']);
+  assert.equal(STASH_SMALL.length, 4);
+  for (const row of STASH_SMALL) assert.equal(row.length, 13);
+  assert.ok(STASH_SMALL[0].includes('chisel') && STASH_SMALL[0].includes('jeweller'));
+  assert.ok(STASH_SMALL[1].includes('awakener') && STASH_SMALL[1].includes('dominance'));
+  assert.ok(STASH_SMALL.flat().includes('tainted-mythic'));
+  assert.ok(STASH_SMALL[3].includes('mirror-shard'));
+  assert.equal(STASH_GRID.flat().length, 70);
 });
 
 test('贵重清单与用户拍板一致，确认集合含既有污秽神话石', () => {
@@ -68,14 +73,16 @@ test('词缀比对：新增/移除/数值变化/未变分开', () => {
   assert.deepEqual(diffRolls(before, before), {added: [], removed: [], changed: []});
 });
 
-test('舞台 DOM：装备卡在上、通货网格在下，70 格全渲染', () => {
+test('通货页 DOM：大槽在上、装备槽居中、小槽在下，70 格全渲染', () => {
   const html = craftStageView({
     centerHtml: '<div>CENTER</div>',
     renderOrb: id => `<button data-orb="${id}"></button>`,
   });
-  assert.ok(html.indexOf('CENTER') < html.indexOf('craft-stash-grid'));
+  assert.ok(html.indexOf('craft-stash-large') < html.indexOf('CENTER'));
+  assert.ok(html.indexOf('CENTER') < html.indexOf('craft-stash-small'));
   assert.equal((html.match(/data-orb=/g) || []).length, 70);
-  assert.match(html, /aria-label="铸造舞台"/);
+  assert.match(html, /aria-label="铸造通货页"/);
+  assert.match(html, /craft-stash-page/);
 });
 
 test('面板页签：通货台/工艺台/揭露/腐化，未选装备时后三者禁用', () => {
@@ -99,7 +106,8 @@ test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shi
 });
 
 test('样式：通货仓库页网格、行囊自适应无滚动条', () => {
-  assert.match(css, /\.craft-stash-grid\{display:grid;grid-template-columns:repeat\(10,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.craft-stash-large\{display:grid;grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.craft-stash-small\{display:grid;grid-template-columns:repeat\(13,minmax\(0,1fr\)\)/);
   assert.match(css, /\.bag-grid\{grid-template-rows:repeat\(8,minmax\(0,1fr\)\);aspect-ratio:12\/8\}/);
   assert.doesNotMatch(css, /\.bag-grid\{[^}]*overflow-x:auto/);
   assert.doesNotMatch(css, /\.stash-grid\{[^}]*overflow-x:auto/);
