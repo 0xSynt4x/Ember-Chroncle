@@ -355,15 +355,18 @@ export function tickFlaskCharges(s, r) {
 
 export function tickFlaskRecovery(s, r, dt, meter) {
   if (dt <= 0 || s.recovery > 0 || s.playerHp <= 0) return;
-  let lifeRate = 0, lifeRemaining = 0, manaRate = 0;
+  let lifeRate = 0, lifeRemaining = 0, manaRate = 0, manaRemaining = 0, manaSlot = null;
   for (const slot of s.flasks || []) {
     if (!slot.flask || slot.flask.kind === 'tincture') continue;
     if (slot.lifeRateUntil > s.elapsed && (slot.lifeRate || 0) > lifeRate) {
       lifeRate = slot.lifeRate;
       lifeRemaining = slot.lifeRateUntil - s.elapsed;
     }
-    if (slot.manaRateUntil > s.elapsed)
-      manaRate = Math.max(manaRate, slot.manaRate || 0);
+    if (slot.manaRateUntil > s.elapsed && (slot.manaRate || 0) > manaRate) {
+      manaRate = slot.manaRate;
+      manaRemaining = slot.manaRateUntil - s.elapsed;
+      manaSlot = slot;
+    }
   }
   // Life: slot recovery first, legacy global flask only without it.
   if (lifeRate > 0) {
@@ -391,11 +394,30 @@ export function tickFlaskRecovery(s, r, dt, meter) {
   // Mana: slot recovery first; the legacy mana flask pauses (its
   // remaining time is kept) while a slot mana recovery is active.
   if (manaRate > 0) {
+    // Mirror slot mana recovery into the legacy manaFlask state (like
+    // flaskHealing for life) so during-mana-flask conditions and UI see
+    // the equipped slot drink; the mirror itself never pays mana.
+    // A paused legacy drink keeps its own remaining; only mirror when
+    // no legacy recovery is already being represented.
+    if (s.manaFlask && (manaSlot?.manaMirror || !(s.manaFlask.remaining > 0))) {
+      if (manaSlot) manaSlot.manaMirror = true;
+      s.manaFlask.remaining = Math.max(0, manaRemaining - dt);
+      s.manaFlask.rate = s.manaFlask.remaining > 0 ? manaRate : 0;
+    }
     if (!r.cannotGainManaFlask) {
       s.mana = Math.min(r.manaCap, (s.mana || 0) + manaRate * dt);
       if (r.indigonManaRecoveryAsLife || r.manaFlaskRecoveryAsLife)
         s.playerHp = Math.min(lifeRecoveryLimit(s, r),
           s.playerHp + manaRate * dt * r.lifeRecoveryMod);
+    }
+    if (s.mana >= r.manaCap) {
+      // Recovery ends at full mana (original): clear slot and mirror.
+      for (const slot of s.flasks || []) {
+        slot.manaRate = 0; slot.manaRateUntil = 0;
+        if (slot.flask && flaskBase(slot.flask.baseId)?.kind === 'mana')
+          slot.activeUntil = 0;
+      }
+      if (s.manaFlask) s.manaFlask.remaining = s.manaFlask.rate = 0;
     }
   } else if (s.manaFlask?.remaining > 0) {
     // Same settlement as tickManaFlask in mana-flask.mjs, minus the

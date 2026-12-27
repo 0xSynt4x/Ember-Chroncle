@@ -98,7 +98,11 @@ export function validateManaFlask(s, stats) {
       !Number.isFinite(flask.remaining) || flask.remaining < 0 || flask.remaining > 30 ||
       !Number.isFinite(flask.rate) || flask.rate < 0 || flask.rate > 1e9 ||
       (flask.remaining > 0) !== (flask.rate > 0) ||
-      (flask.remaining && (!flask.uses || s.recovery > 0 || !hasManaFlask(stats) ||
+      // remaining may mirror an equipped slot mana flask's recovery
+      // (see tickFlaskRecovery), which needs no legacy uses/source.
+      (flask.remaining && (s.recovery > 0 ||
+        !(hasManaFlask(stats) && flask.uses ||
+          (s.flasks || []).some(slot => slot.manaRateUntil > s.elapsed)) ||
         !Number.isFinite(s.recent.manaFlask) || s.recent.manaFlask > s.elapsed))) {
     throw Error('魔力药剂充能、回复状态或来源无效。');
   }
