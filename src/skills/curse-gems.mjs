@@ -213,10 +213,14 @@ const SPECIFIC_CURSE_EFFECT = {
   'pob-punishment': 'PunishmentCurseEffectPct',
   'pob-vulnerability': 'VulnerabilityCurseEffectPct',
 };
-function effectScale(gem, stats, enemy) {
-  let scale = 1 + (stats?.curseEffectPct || 0)
+function curseIncreased(gem, stats, enemy) {
+  return (stats?.curseEffectPct || 0)
     + (stats?.[SPECIFIC_CURSE_EFFECT[gem.id]] || 0)
-    + (gem.kind === 'mark' ? stats?.markEffectPct || 0 : 0);
+    + (gem.kind === 'mark' ? stats?.markEffectPct || 0 : 0)
+    + (enemy?.chillTime > 0 ? stats?.curseEffectChillingAreaPct || 0 : 0);
+}
+function effectScale(gem, stats, enemy) {
+  let scale = 1 + curseIncreased(gem, stats, enemy);
   if (gem.mode === 'blasphemy') scale *= 0.75; // -25% final (constantStats)
   if (gem.mode === 'bane') {
     // Bane: linked curse effect -25% final, +1% per Bane quality point.
@@ -242,7 +246,7 @@ function durationOf(gem, stats, baneCurseCount = 0) {
     return (c.base_skill_effect_duration / 1000)
       * (1 + (c['dark_ritual_skill_effect_duration_+%_per_curse_applied'] || 0)
         * baneCurseCount / 100)
-      * (1 + (stats?.skillDurationPct || 0));
+      * (1 + (stats?.skillDurationPct || 0)) * (stats?.skillDurationFactor ?? 1);
   }
   // Hex Master: hex duration is infinite (effect already scaled -20%).
   if (stats?.hexMaster && gem.kind === 'hex') return Infinity;
@@ -252,7 +256,8 @@ function durationOf(gem, stats, baneCurseCount = 0) {
   // until replaced or the enemy dies.
   if (!base) return Infinity;
   const q = qualityStats(gem.id)['base_curse_duration_+%'] || 0;
-  return (base / 1000) * (1 + (stats?.curseDurationPct || 0) + q * gem.quality / 100);
+  return (base / 1000) * (1 + (stats?.curseDurationPct || 0) + q * gem.quality / 100)
+    * (stats?.skillDurationFactor ?? 1);
 }
 
 // Hexes Bane will apply from its socket group, respecting the hex limit
@@ -338,10 +343,24 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       if (!pool || !paySkillCost(s, r, pool)) continue;
     }
     const duration = durationOf(gem, stats, baneCount);
+    const wasCursed = enemyCursed(s, e);
     e.curseGems[gem.id] = {until: s.elapsed + duration,
       appliedAt: s.elapsed, duration, mode: gem.mode,
       level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
+      curseInc: curseIncreased(gem, stats, e),
+      ...(stats?.curseEffectAfterHalfPct
+        ? {afterHalfPct: stats.curseEffectAfterHalfPct} : {}),
       ...(gem.doom ? {doom: gem.doom} : {})};
+    if (stats?.curseHinderSlowPct) {
+      e.hinderedUntil = Math.max(e.hinderedUntil || 0, s.elapsed + duration);
+      e.hinderSlowPct = stats.curseHinderSlowPct;
+    }
+    if (stats?.curseBlindUncursedSeconds && !wasCursed
+      && gem.mode !== 'blasphemy' && !gem.mode.startsWith('profane')) {
+      e.blindUntil = Math.max(e.blindUntil || 0,
+        s.elapsed + stats.curseBlindUncursedSeconds);
+      e.blindEvasionReduction = Math.max(e.blindEvasionReduction || 0, .2);
+    }
     applied.push(gem.id);
     s.recent.curseEnemy = s.elapsed;
     // Passive curse riders, settled at application time:
@@ -419,6 +438,10 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
     delete e.curseGems[id];
   }
+  if (stats?.markedEnemyNearbyBlind && enemyMarked(s, e)) {
+    e.blindUntil = Math.max(e.blindUntil || 0, s.elapsed + 1);
+    e.blindEvasionReduction = Math.max(e.blindEvasionReduction || 0, .2);
+  }
   // Malignant Madness (Eldritch Blasphemy): while an eldritch blasphemy
   // curse aura is on the enemy, track continuous time in the aura; past
   // the constant 5 seconds the enemy has Malignant Madness (10% less
@@ -466,7 +489,13 @@ export function doomBlastBase(level) {
 export function activeCurse(s, e, id) {
   const entry = e?.curseGems?.[id];
   if (!entry || entry.until <= s.elapsed) return null;
-  return {...entry, values: rowValues(id, entry.level), constants: constants(id)};
+  let scale = entry.scale;
+  if (entry.afterHalfPct && Number.isFinite(entry.duration) && entry.duration > 0
+    && s.elapsed - (entry.appliedAt || 0) >= entry.duration / 2) {
+    const inc = entry.curseInc || 0;
+    scale = scale * (1 + inc + entry.afterHalfPct) / (1 + inc);
+  }
+  return {...entry, scale, values: rowValues(id, entry.level), constants: constants(id)};
 }
 const val = (s, e, id, key) => {
   const c = activeCurse(s, e, id);

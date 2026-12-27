@@ -355,7 +355,7 @@ function mechanicAccess(s,stats){
 }
 function hasLeechSource(s,stats,pool){
   if(pool==='energyShield')return stats.energyShieldLeech>0||stats.spellEnergyShieldLeech>0||
-    stats.fireEnergyShieldLeech>0||stats.coldEnergyShieldLeech>0||stats.lightningEnergyShieldLeech>0;
+    stats.fireEnergyShieldLeech>0||stats.coldEnergyShieldLeech>0||stats.lightningEnergyShieldLeech>0||stats.chaosEnergyShieldLeech>0;
   if(pool==='life')return stats.lifeLeech>0||stats.lifeLeechOnCrit>0||stats.physicalLifeLeech>0||stats.fireLifeLeech>0||
     stats.coldLifeLeech>0||stats.lightningLifeLeech>0||stats.chaosLifeLeech>0||hasEldritchLifeLeech(s);
   return stats.manaLeech>0||stats.physicalManaLeech>0;
@@ -1466,7 +1466,7 @@ function calculateStats(s,inactiveEquipment={},context){
     damagePer100Strength:0,damagePer100Dexterity:0,damagePer100Intelligence:0,
     flaskChargeGainPct:0,flaskChargeUsePct:0,flaskChargeOnCrit:0,stunAvoidance:0,freezeChance:0,shockChance:0,
     physicalAttackPct:0,elementalPenetration:0,lifeLeech:0,lifeLeechOnCrit:0,manaLeech:0,physicalLifeLeech:0,physicalManaLeech:0,
-    fireEnergyShieldLeech:0,coldEnergyShieldLeech:0,lightningEnergyShieldLeech:0,
+    fireEnergyShieldLeech:0,coldEnergyShieldLeech:0,lightningEnergyShieldLeech:0,chaosEnergyShieldLeech:0,
     fireLifeLeech:0,coldLifeLeech:0,lightningLifeLeech:0,chaosLifeLeech:0,
     lifeRecoup:0,manaRecoup:0,esRecoup:0,
     manaReservationEfficiency:0,auraEffectPct:0,curseEffectPct:0,
@@ -1840,7 +1840,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(!skill.tags.includes('法术')||isMinion)result.spellEnergyShieldLeech=0;
   if(isMinion){
     result.energyShieldLeech=0;
-    result.fireEnergyShieldLeech=0;result.coldEnergyShieldLeech=0;result.lightningEnergyShieldLeech=0;
+    result.fireEnergyShieldLeech=0;result.coldEnergyShieldLeech=0;result.lightningEnergyShieldLeech=0;result.chaosEnergyShieldLeech=0;
   }
   uniqueSystemsLateStats(s,skill,result,'early');
   result.ward=Math.max(0,Math.floor(result.ward*(1+result.wardPct)*(1-(result.wardLessPct||0))));
@@ -4495,7 +4495,7 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
   }
   const breakdown=activeSegment?.effects.exposure||stats.physicalLifeLeech||stats.physicalManaLeech||stats.fireLifeLeech||
     stats.coldLifeLeech||stats.lightningLifeLeech||stats.chaosLifeLeech||stats.fireEnergyShieldLeech||
-    stats.coldEnergyShieldLeech||stats.lightningEnergyShieldLeech||stats.lightningManaLeech?{}:undefined;
+    stats.coldEnergyShieldLeech||stats.lightningEnergyShieldLeech||stats.chaosEnergyShieldLeech||stats.lightningManaLeech?{}:undefined;
   const ignoreArmour=stats.ignorePhysicalReductionChance>0&&stats.damageParts.physical>0&&rolledAmount>0&&
     random(s)<stats.ignorePhysicalReductionChance;
   const mitigated=outgoing(s,e,rolledAmount,hitParts,undefined,crit&&stats.critPenetrationPct?{...stats,elementalPenetration:(stats.elementalPenetration||0)+stats.critPenetrationPct}:stats,breakdown,ignoreArmour,0,undefined,isAttack);let actualDamage=Math.min(e.hp,mitigated);

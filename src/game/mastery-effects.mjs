@@ -155,7 +155,7 @@ export const MASTERY_EFFECT_OVERRIDES = {
   11541: {text: '有能量护盾时闪避值 +30%',
     conditions: [C({evasionRatingPct: .3}, {combat: 'playerHasEnergyShield'})]},
   46099: {text: '近期未被命中时能量护盾回复率 +20%',
-    conditions: [C({esRecoveryRatePct: .2}, {recent: 'hitTaken', negateRecent: true})]},
+    conditions: [C({energyShieldRecoveryRatePct: .2}, {recent: 'hitTaken', negateRecent: true})]},
   47151: {text: '30% 混沌伤害不穿透能量护盾', stats: {chaosNoBypassPct: .3}},
   38423: {text: '鞋子每 8 点闪避能量护盾 +1', stats: {bootsEvasionToEs: 1}},
   // evasion

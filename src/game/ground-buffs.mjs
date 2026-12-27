@@ -108,7 +108,8 @@ export function tickHostileGround(s, stats, dt) {
   let dealt = 0;
   const dotFactor = Math.max(0, 1 + (stats.damageTakenFromDotPct || 0))
     * (stats.clusterDamageTakenMoreFactor || 1)
-    * Math.max(0, 1 - (stats.lessDamageTaken || 0));
+    * Math.max(0, 1 - (stats.lessDamageTaken || 0))
+    * Math.max(0, 1 - (stats.damageTakenFromDotLessPct || 0));
   for (const [kind, resistance] of [['burning', stats.fireResistance || 0],
       ['desecrated', chaosDotResistance(stats)]]) {
     if (!hostileGroundActive(s, kind) || groundImmuneTo(stats, kind)) continue;

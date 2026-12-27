@@ -28,10 +28,14 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   // Cluster exposure / ash / scorch / cooked-alive channels. Exposure is
   // -10% to the affected resistance for 4 seconds (PoB default).
   const clusterExposure=e?.clusterExposure||{};
-  for(const type of elements)if(clusterExposure[type]>s.elapsed)resistance[type]-=.1;
-  if(stats?.nearbyFireExposure)resistance.fire-=.1;
-  if(stats?.nearbyColdExposure)resistance.cold-=.1;
-  if(stats?.nearbyLightningExposure)resistance.lightning-=.1;
+  // Your exposure: extra/minimum mastery modifiers apply only to exposure
+  // you inflict (cluster/nearby/skill/herald/fire channels), not to
+  // Elemental Equilibrium or minion exposure.
+  const yourExposure={fire:0,cold:0,lightning:0};
+  for(const type of elements)if(clusterExposure[type]>s.elapsed)yourExposure[type]=Math.max(yourExposure[type],.1);
+  if(stats?.nearbyFireExposure)yourExposure.fire=Math.max(yourExposure.fire,.1);
+  if(stats?.nearbyColdExposure)yourExposure.cold=Math.max(yourExposure.cold,.1);
+  if(stats?.nearbyLightningExposure)yourExposure.lightning=Math.max(yourExposure.lightning,.1);
   if(e?.scorchUntil>s.elapsed)for(const type of elements)resistance[type]-=(e.scorchValue||0);
   if(stats?.enemyFireResistanceIfIgnited&&e?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0))
     resistance.fire+=stats.enemyFireResistanceIfIgnited;
@@ -61,6 +65,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   // runs (same floor-at-zero model as Poacher's Mark above).
   let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e)
     -(e?.crushedUntil>s.elapsed?.15:0));
+  if(stats?.overwhelmPct)physicalReduction*=1-Math.min(1,stats.overwhelmPct);
   if(stats?.impaleOverwhelmActive)physicalReduction*=1-Math.min(1,stats.impaleOverwhelmPct||0);
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
@@ -74,7 +79,15 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     const heraldExposure = stats?.[`heraldExposure${type[0].toUpperCase()}${type.slice(1)}`]
       && stats.activeHeralds?.includes({fire:'pob-herald-of-ash',cold:'pob-herald-of-ice',
         lightning:'pob-herald-of-thunder'}[type]) ? .1 : 0;
-    resistance[type]-=Math.max(baseExposure,minionExposure,skillExposure,heraldExposure,type==='fire'?fireExposure:0);
+    yourExposure[type]=Math.max(yourExposure[type],skillExposure,heraldExposure,
+      type==='fire'?fireExposure:0);
+    if(yourExposure[type]>0){
+      if(type==='fire')yourExposure[type]+=stats?.fireExposureExtraPct||0;
+      if(type==='cold')yourExposure[type]+=stats?.coldExposureExtraPct||0;
+      if(stats?.exposureMinimumPct)
+        yourExposure[type]=Math.max(yourExposure[type],stats.exposureMinimumPct);
+    }
+    resistance[type]-=Math.max(baseExposure,minionExposure,yourExposure[type]);
   }
   if(e?.curseGems){
     for(const k of [...elements,'chaos'])resistance[k]-=curseResistReduction(s,e,k);
@@ -97,9 +110,18 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
   let dealt=outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage);
   if(dealt>0&&!kind){
     const fx=monsterModEffects(e);
-    if(fx.block){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
-      if((s.seed>>>0)/4294967296<fx.block)dealt=0;}
-    if(dealt>0&&fx.reflect&&!stats?.reflectImmune)s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
+    const blockChance=fx.block*(1-Math.min(1,stats?.enemyBlockSwordReductionPct||0));
+    if(blockChance){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
+      if((s.seed>>>0)/4294967296<blockChance)dealt=0;}
+    if(dealt>0&&fx.reflect&&!stats?.reflectImmune){
+      const total=Object.values(parts||{}).reduce((a,v)=>a+Math.max(0,v||0),0)||1;
+      const physicalShare=Math.max(0,parts?.physical||0)/total;
+      const elementalShare=['fire','cold','lightning']
+        .reduce((a,type)=>a+Math.max(0,parts?.[type]||0),0)/total;
+      const reflectFactor=1-physicalShare*Math.min(1,stats?.reducedReflectedPhysicalDamageTakenPct||0)
+        -elementalShare*Math.min(1,stats?.reducedReflectedElementalDamageTakenPct||0);
+      s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect*Math.max(0,reflectFactor);
+    }
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
     const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
@@ -131,7 +153,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     || stats?.unnervedOnCurse) && enemyCursed(s, e);
   const malediction = cursed && stats.maledictionCurseExpiredFraction
     && curseExpiredFraction(s, e) >= stats.maledictionCurseExpiredFraction ? .1 : 0;
-  const unnerve = cursed && stats.unnervedOnCurse
+  const unnerve = ((cursed && stats.unnervedOnCurse) || e.unnerveUntil > s.elapsed)
     && stats.skillTags?.includes('法术') ? .1 : 0;
   const generalDamageTaken=shock+totemDamageTaken+(stats?.mineDamageTakenPct||0)+(stats?.enemyDamageTakenPct||0)
     +(!kind&&parts?(stats?.enemyElementalHitDamageTakenPct||0)

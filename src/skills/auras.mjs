@@ -156,6 +156,9 @@ const NAMED_AURA_RESERVATION_EFFICIENCY = {
   'pob-purity-of-lightning': 'purityOfLightningReservationEfficiency',
   'pob-wrath': 'wrathReservationEfficiency',
   'pob-zealotry': 'zealotryReservationEfficiency',
+  'pob-precision': 'precisionReservationEfficiency',
+  'pob-vitality': 'vitalityReservationEfficiency',
+  'pob-clarity': 'clarityReservationEfficiency',
 };
 
 // Tag-scoped reservation efficiency passives (herald/stance/mine skills).
@@ -192,7 +195,7 @@ export function armedMineSignature(state) {
 
 function applyMineAura(stats, mine, count) {
   // Skills/act_int.lua limits SelfCritChance and DamageTaken per active mine stack.
-  const effect = 1 + (stats.auraEffectPct || 0) + (mine.mineAuraEffect || 0);
+  const effect = 1 + (stats.auraEffectPct || 0) + (mine.mineAuraEffect || 0) + (stats.mineAuraEffectPct || 0);
   if (mine.enemyCritChancePct) {
     stats.mineCritChancePct = Math.min(5, stats.mineCritChancePct + mine.enemyCritChancePct * effect * count);
   }
@@ -219,6 +222,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
   stats.lifeReservedPct = 0;
   stats.resistCap = .75;
   stats.suspendedPersistentSkills = [];
+  stats.auraHeraldCount = 0;
   stats.minionReservationActive = minion?.available !== false;
 
   if (minion && (minion.manaPercent || minion.lifePercent)) {
@@ -487,6 +491,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       }
     }
 
+    if ((isAura || isHerald) && !generosity) stats.auraHeraldCount++;
     activeDefinitions.add(id);
     stats.auraReservations[instanceId] = {cost, more, pool};
     stats.persistentSkillStatus[instanceId] = {
@@ -497,6 +502,38 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       sourceMissingMechanics:selected.sourceMissingMechanics,
       unsupportedQualityMechanics:selected.unsupportedQualityMechanics,
     };
+  }
+  applyBannerReservations(state, stats);
+}
+
+// Banner mana reservation: banners are active skills, not persistent
+// auras, so they never went through the reservation settlement above.
+// Each equipped banner reserves its mana percentage (named-banner
+// efficiency masteries apply); an unaffordable banner cannot be placed.
+const BANNER_RESERVATION_EFFICIENCY = {
+  'pob-defiance-banner': 'defianceBannerReservationEfficiency',
+  'pob-dread-banner': 'dreadBannerReservationEfficiency',
+  'pob-war-banner': 'warBannerReservationEfficiency',
+};
+function applyBannerReservations(state, stats) {
+  stats.bannerReservations = {};
+  if (stats.bloodMagic) return;
+  const seen = new Set();
+  for (const group of equippedGemGroups(state)) {
+    for (const member of group.active || []) {
+      const id = member.definition?.id;
+      if (!id || !BANNER_RESERVATION_EFFICIENCY[id] || seen.has(id)) continue;
+      seen.add(id);
+      const level = resolveGemLevel(id, member.instance?.level || 1, stats, true).level;
+      const pct = GEM_LEVEL_DATA[id]?.manaReservationPercents?.[level - 1] ?? 10;
+      const efficiency = 1 + (stats.manaReservationEfficiency || 0)
+        + (stats[BANNER_RESERVATION_EFFICIENCY[id]] || 0)
+        + (stats.bannerReservationEfficiency || 0);
+      const cost = Math.max(0, Math.ceil(stats.maxMana * pct / 100 / efficiency - 1e-9));
+      const active = stats.manaCap >= cost;
+      if (active) stats.manaCap -= cost;
+      stats.bannerReservations[id] = {cost, active};
+    }
   }
 }
 
@@ -517,7 +554,7 @@ export function tickBlessings(state, stats) {
       state.blessingInstanceId = status.instanceId;
       state.blessingUntil = state.elapsed
         + blessing.duration * (1 + (stats.skillDurationPct || 0)
-          + (stats.nonCurseAuraDurationPct || 0));
+          + (stats.nonCurseAuraDurationPct || 0)) * (stats.skillDurationFactor ?? 1);
       state.blessingCastUntil = 0;
       state.blessingCastInstanceId = null;
       return true;
