@@ -282,7 +282,10 @@ export function filterDecision(parsed, item, ctx = {}) {
   return continued;
 }
 
-// 装备是否应自动出售：过滤器优先，其次档位出售；保护规则最后兜底。
+// 装备是否应自动出售（唯一判定入口，storeDrop 只走这里）：
+// 过滤器命中 Show=保留，不被稀有度/档位自动出售覆盖；命中 Hide=卖
+// （T2+ 保护与锁定除外）；未命中/未启用时才走稀有度（白/蓝/金）与
+// 传奇档位自动出售。
 export function autoSellDecision(s, item, ctx = {}) {
   if (!item || item.protected === true) return false;
   const tier = item.rarity === 'unique' ? uniqueTier(pobUniqueDefinition(item)) : null;
@@ -300,5 +303,7 @@ export function autoSellDecision(s, item, ctx = {}) {
     const threshold = s.autoSellTier ?? 4;
     return threshold >= 0 && tier >= threshold; // threshold=4 卖 T4/T5，=5 只卖 T5，-1 关闭
   }
-  return false;
+  const order = ['normal', 'magic', 'rare'];
+  return order.indexOf(item.rarity) >= 0 &&
+    order.indexOf(item.rarity) <= order.indexOf(s.autoSalvage);
 }

@@ -346,3 +346,34 @@ test('T2 及以上传奇保护：过滤器 Hide 也卖不掉，低档可卖', ()
     lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}};
   assert.equal(autoSellDecision(s2, tabula), false);
 });
+
+test('过滤器 Show 保留不被稀有度自动出售覆盖，Hide 卖，未命中走稀有度', () => {
+  const base = {autoSalvage: 'rare', autoSellTier: 4,
+    filterProtect: true, filterProtectTier: 2};
+  const white = belt({rarity: 'normal'});
+  const blue = belt();
+  const gold = body();
+  // 1) Show 命中：白/蓝/金都保留，哪怕稀有度出售设到金及以下
+  const show = {...base, lootFilter: {enabled: true,
+    parsed: parseLootFilter('Show\n\tRarity <= Rare')}};
+  for (const item of [white, blue, gold])
+    assert.equal(autoSellDecision(show, item), false, item.rarity);
+  // 2) Hide 命中：卖，哪怕稀有度出售关闭
+  const hide = {...base, autoSalvage: 'off', lootFilter: {enabled: true,
+    parsed: parseLootFilter('Hide\n\tRarity <= Rare')}};
+  for (const item of [white, blue, gold])
+    assert.equal(autoSellDecision(hide, item), true, item.rarity);
+  // 锁定装备 Hide 也卖不掉
+  assert.equal(autoSellDecision(hide, {...gold, protected: true}), false);
+  // 3) 过滤器未命中：走稀有度出售（蓝及以下卖白蓝、留金）
+  const miss = {...base, autoSalvage: 'magic', lootFilter: {enabled: true,
+    parsed: parseLootFilter('Show\n\tRarity Unique')}};
+  assert.equal(autoSellDecision(miss, white), true);
+  assert.equal(autoSellDecision(miss, blue), true);
+  assert.equal(autoSellDecision(miss, gold), false);
+  // 4) 过滤器未启用：同样走稀有度出售
+  const off = {...base, autoSalvage: 'magic',
+    lootFilter: {enabled: false, parsed: parseLootFilter('Show')}};
+  assert.equal(autoSellDecision(off, blue), true);
+  assert.equal(autoSellDecision(off, gold), false);
+});

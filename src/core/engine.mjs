@@ -2170,11 +2170,11 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
 }
 function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');
-  const mode=s.autoSalvage;
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
+  // 自动出售只走 autoSellDecision 一条判定：过滤器 Show 保留不被
+  // 稀有度/档位出售覆盖（见 loot-filter.mjs）。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
-  if(item.protected!==true&&item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
     if(!quiet||item.rarity==='unique'||item.rarity==='rare')addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
