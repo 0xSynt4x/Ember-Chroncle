@@ -6073,6 +6073,8 @@ export function serializeGame(s){
   ensureGridLayout(s);
   const save={...s,lastSaved:Date.now()};
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
+  // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
+  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||''};
   return JSON.stringify(save);
 }
 export function deserializeGame(text){
