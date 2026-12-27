@@ -1217,9 +1217,36 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       }
     }
   }
+  const triggeredTraps = new Set();
+  const triggerTrap = (deployment, context) => {
+    const {stats, support} = statsForGemContext(s, context);
+    if (!stats.gemLayout.mainActive) return false;
+    triggeredTraps.add(deployment.id);
+    for (let index = 0; index < deployment.count; index++) {
+      // Clever Construction: each trap may trigger an additional
+      // time; the extra trigger can roll again (capped so a
+      // stacked 100%+ chance cannot loop forever).
+      let triggers = 1;
+      while (triggers <= 10 && stats.trapAdditionalTriggerChance
+          && random(s) < Math.min(1, stats.trapAdditionalTriggerChance))
+        triggers++;
+      for (let trigger = 0; trigger < triggers; trigger++) {
+        trapEventHooks(s, stats, 'trigger', support);
+        withGemContext(s, context, () =>
+          attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
+        if (!s.enemy || s.enemy.hp <= 0) {
+          detonateDeployment(s.deployments, deployment.id);
+          return true;
+        }
+      }
+    }
+    detonateDeployment(s.deployments, deployment.id);
+    return false;
+  };
   for (const deployment of [...s.deployments.instances]) {
     if (deployment.status !== 'active' || !Number.isFinite(deployment.interval)) continue;
     if (deployment.kind === 'mine') continue;
+    if (triggeredTraps.has(deployment.id)) continue;
     const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
     if (!context) continue;
     const elapsed = s.elapsed - deployment.startedAt;
@@ -1227,42 +1254,51 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       // A thrown trap triggers on the pack in front of it after the
       // trigger delay; each trap in the throw triggers once.
       if (elapsed + 1e-9 < deployment.interval) continue;
-      const {stats, support} = statsForGemContext(s, context);
+      const {stats} = statsForGemContext(s, context);
       if (!stats.gemLayout.mainActive) continue;
-      for (let index = 0; index < deployment.count; index++) {
-        // Clever Construction: each trap may trigger an additional
-        // time; the extra trigger can roll again (capped so a
-        // stacked 100%+ chance cannot loop forever).
-        let triggers = 1;
-        while (triggers <= 10 && stats.trapAdditionalTriggerChance
-            && random(s) < Math.min(1, stats.trapAdditionalTriggerChance))
-          triggers++;
-        for (let trigger = 0; trigger < triggers; trigger++) {
-          trapEventHooks(s, stats, 'trigger', support);
-          withGemContext(s, context, () =>
-            attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
-          if (!s.enemy || s.enemy.hp <= 0) {
-            detonateDeployment(s.deployments, deployment.id);
-            return true;
-          }
+      if (triggerTrap(deployment, context)) return true;
+      // Chain Reaction: when your traps trigger, your nearby traps
+      // also trigger — every other active trap deployment fires
+      // now, each with its own context stats.
+      if (stats.trapChainTrigger) {
+        for (const other of [...s.deployments.instances]) {
+          if (other.kind !== 'trap' || other.status !== 'active'
+              || triggeredTraps.has(other.id)) continue;
+          const otherContext = contexts.find(
+            candidate => candidate.instance.id === other.sourceId);
+          if (!otherContext) continue;
+          if (triggerTrap(other, otherContext)) return true;
         }
       }
-      detonateDeployment(s.deployments, deployment.id);
       continue;
     }
     const previous = Math.max(0, elapsed - dt);
     const period = deployment.interval;
-    if (Math.floor((elapsed + 1e-9) / period) <= Math.floor((previous + 1e-9) / period)) continue;
     const {stats, support} = statsForGemContext(s, context);
     if (!stats.gemLayout.mainActive) continue;
+    // Sign of Purpose: brands activate 100% more frequently once
+    // 75% of attached duration has expired. Effective-time transform
+    // keeps the pulse phase continuous at the boundary.
+    let pulses = 1;
+    if (deployment.kind === 'brand' && stats.brandLateFrequencyMorePct
+        && deployment.duration > 0) {
+      const boundary = deployment.duration * .75;
+      const rate = 1 + stats.brandLateFrequencyMorePct;
+      const effective = t => t <= boundary ? t : boundary + rate * (t - boundary);
+      pulses = Math.floor((effective(elapsed) + 1e-9) / period)
+        - Math.floor((effective(previous) + 1e-9) / period);
+      if (pulses <= 0) continue;
+    } else if (Math.floor((elapsed + 1e-9) / period)
+        <= Math.floor((previous + 1e-9) / period)) continue;
     const pulseRecord = deployment.kind === 'totem'
       ? (enemy, kind, amount, sourceUnitId) =>
           recordDamage(enemy, kind, amount, sourceUnitId, {kind:'totem', id:deployment.id})
       : recordDamage;
-    for (let index = 0; index < deployment.count; index++) {
-      withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, deployment.kind === 'mirage' ? 'mirage' : true));
-      if (s.enemy?.hp <= 0) return true;
-    }
+    for (let pulse = 0; pulse < pulses; pulse++)
+      for (let index = 0; index < deployment.count; index++) {
+        withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, deployment.kind === 'mirage' ? 'mirage' : true));
+        if (s.enemy?.hp <= 0) return true;
+      }
   }
   return false;
 }
@@ -1381,7 +1417,8 @@ function statsFingerprint(s,context){
       s.ascSys.bannerUntil>s.elapsed,s.ascSys.hallow,
       s.ascSys.hallowBuffUntil>s.elapsed,s.ascSys.mirageUntil>s.elapsed,
       s.ascSys.sentinelSummoned,s.ascSys.defiance,
-      s.ascSys.defianceUntil>s.elapsed,s.ascSys.tinctureUntil>s.elapsed]:null,
+      s.ascSys.defianceUntil>s.elapsed,s.ascSys.tinctureUntil>s.elapsed,
+      s.ascSys.boneArmourUntil>s.elapsed]:null,
     context?[context.instance.id,context.skill.id,
       context.supportInstances.map(member=>[member.instance.id,member.instance.level,member.levelBonus||0])]:null,
   ]);
@@ -2640,6 +2677,14 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore+=result.farShotMorePct; // user decision 2026-12-25: flat 30% more, balance later
   if(result.moreMeleeProximityPct&&skill.tags.includes('近战')&&s.enemy)condMore+=result.moreMeleeProximityPct*Math.max(0,1-((s.enemy.distance??5)-5)/35);
   if(result.pointBlank&&isAttack&&skill.tags.includes('投射物'))condMore+=pointBlankMore(s.enemy?.distance??30);
+  // Ascendant Deadeye: projectiles gain up to 50% increased damage
+  // as they travel farther. Distance runs 5 (melee) to 40 (boss
+  // spawn); the increased share folds into condMore exactly via
+  // the increased pool (same fold as exerted attacks).
+  if(result.projectileFartherDamagePct&&skill.tags.includes('投射物')&&s.enemy)
+    condMore+=result.projectileFartherDamagePct
+      *Math.max(0,Math.min(1,((s.enemy.distance??30)-5)/35))
+      /Math.max(.01,result.globalIncrease||1);
   result.conditionalMorePct=condMore;
   // Perfect Agony (3.19): 30% less Damage with Hits. Ailment bases come
   // from basePackets/damageParts and are not reduced; minion panel damage
@@ -2835,6 +2880,8 @@ function calculateStats(s,inactiveEquipment={},context){
   result.totemPlacementSpeedPct = context && support.totem?.placementSpeedPct
     && (totemInfoForContext(context,result) || focusedBallistaInfo(context))
     ? support.totem.placementSpeedPct : 0;
+  // Unstoppable: movement speed cannot be modified below base.
+  if(result.movementSpeedFloor)result.movementSpeed=Math.max(0,result.movementSpeed);
   // A pack is represented by one encounter. Convert coverage into earlier engagement.
   const projectile=skill.tags.includes('投射物');
   const arrows=projectile&&isAttack&&weapon?.weaponType==='bow'?result.additionalArrows:0;
@@ -2931,6 +2978,15 @@ function spawnEnemy(s,player){
     s.clearProgress-=s.attackTimer;
   }
   if(s.smokeCloudUntil>s.elapsed)s.enemy.blindUntil=Math.max(s.enemy.blindUntil||0,s.smokeCloudUntil);
+  // Focal Point mark transfer settles on the next enemy.
+  if(s.pendingMarkTransfer){
+    const {id,entry}=s.pendingMarkTransfer;
+    s.pendingMarkTransfer=null;
+    if(entry.until>s.elapsed){
+      s.enemy.curseGems??={};
+      s.enemy.curseGems[id]=entry;
+    }
+  }
   if(!isBoss&&s.flaskIgniteSpreadRate>0){addAilment(s.enemy,'ignite',s.flaskIgniteSpreadRate,4);s.flaskIgniteSpreadRate=0;}
   if(!isBoss&&s.flaskShockSpread){s.enemy.shock=Math.max(s.enemy.shock||0,s.flaskShockSpread.shock);s.enemy.shockTime=Math.max(s.enemy.shockTime||0,s.flaskShockSpread.shockTime);s.flaskShockSpread=null;}
   if(!isBoss&&(s.pendingExplosion||s.pendingExplosions?.length)){
@@ -3218,6 +3274,7 @@ function rollMemberLoot(s,stats,kind,isBoss=false){
 function reconcilePack(s,stats){
   const e=s.enemy,pack=e?.pack;
   if(!pack||pack.size<=1)return;
+  const aliveBefore=pack.alive;
   const mult=packMultiplier(stats,supportBonuses(s,stats));
   const dealt=Math.max(0,(pack.lastHp??e.hp)-e.hp);
   if(pack.phase==='leader'){
@@ -3242,6 +3299,18 @@ function reconcilePack(s,stats){
   }
   e.packSize=Math.max(1,pack.alive);
   pack.lastHp=e.hp;
+  // Master Toxicist: killing a poisoned enemy during any flask
+  // effect poisons nearby enemies. The pack shares one life pool
+  // and one poison stack set, so the spread refreshes the poison
+  // duration on the surviving members to full.
+  if(pack.alive<aliveBefore&&e.hp>0&&stats.poisonProlifOnFlaskKill
+      &&anyFlaskEffectActive(s)){
+    const full=2*(1+(stats.poisonDurationPct||0)+(stats.ailmentDurationPct||0))
+      *(1-(stats.poisonDurationLessPct||0))/(1+(stats.poisonFaster||0));
+    for(const ailment of e.ailments||[])
+      if(ailment.kind==='poison'&&ailment.remaining>0)
+        ailment.remaining=Math.max(ailment.remaining,full);
+  }
 }
 // 整场结束时补齐未结算成员的掉落（主怪/首领/最后成员），保证每成员恰好判定一次。
 function settleRemainingMembers(s,stats){
@@ -3363,6 +3432,25 @@ function killEnemy(s,stats,context){
     // while it is placed; the linger window does not count).
     if(s.placedBanner&&s.placedBanner.until>s.elapsed)
       explode(stats.bannerExplodeChance||0,stats.bannerExplodeLifePct||0,'physical');
+    // Profane Bloom: cursed enemies you or your minions kill have
+    // a 40% chance to explode for a quarter of their maximum life
+    // as chaos. Per-member life in a pool pack, leader life in the
+    // leader phase; settles on the next enemy like other explosions.
+    if(cursed&&stats.profaneBloomChance
+        &&(playerKill||e.allyKill||context?.dotKillSourceUnitId)
+        &&random(s)<stats.profaneBloomChance){
+      const life=e.pack&&e.pack.phase!=='leader'?e.pack.memberHp:e.maxHp;
+      const amount=life*(stats.profaneBloomLifePct||.25);
+      if(s.pendingExplosion&&s.pendingExplosion.type==='chaos')
+        s.pendingExplosion.amount+=amount;
+      else if(!s.pendingExplosion)s.pendingExplosion={amount,type:'chaos'};
+      else{
+        s.pendingExplosions??=[];
+        const existing=s.pendingExplosions.find(pending=>pending.type==='chaos');
+        if(existing)existing.amount+=amount;
+        else s.pendingExplosions.push({amount,type:'chaos'});
+      }
+    }
     // Beacon of Madness: kills under Glorious Madness may explode for a
     // quarter of the enemy's life as chaos.
     if(playerKill&&stats.gloriousMadness)
@@ -3453,6 +3541,22 @@ function killEnemy(s,stats,context){
   const poisonedAtKill=typeof context?.poisonedAtKill==='boolean'?context.poisonedAtKill:
     e.ailments?.some(ailment=>ailment.kind==='poison'&&ailment.remaining>0);
   const dotKillOwned=context?.dotKill!==true||Number.isSafeInteger(context.dotKillSourceUnitId)&&context.dotKillSourceUnitId===killer?.id;
+  // Noxious Strike: recover 0.5% of life per poison affecting
+  // enemies you kill.
+  if(playerKill&&stats.recoverLifePerPoisonOnKillPct){
+    const poisons=(e.ailments||[])
+      .filter(ailment=>ailment.kind==='poison'&&ailment.remaining>0).length;
+    if(poisons>0)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
+      s.playerHp+stats.fullLife*stats.recoverLifePerPoisonOnKillPct*poisons);
+  }
+  // Focal Point: your mark transfers to another enemy when the
+  // marked enemy dies (next spawn in the pack model), keeping its
+  // remaining duration.
+  if(stats.markTransferOnDeath&&e.curseGems){
+    for(const [id,entry] of Object.entries(e.curseGems))
+      if(id.includes('mark')&&entry.until>s.elapsed)
+        s.pendingMarkTransfer={id,entry:{...entry}};
+  }
   if(killer&&poisonedAtKill&&dotKillOwned&&stats.minionLifeOnPoisonedKillPct>0){
     killer.hp=Math.min(killer.maxHp,killer.hp+killer.maxHp*stats.minionLifeOnPoisonedKillPct);
   }
@@ -3513,10 +3617,19 @@ function killEnemy(s,stats,context){
   const gemLevelChanged=grantEquippedGemXp(s,xp);
   grantVaalSoulsForKill(s,e);
   const markedGain=enemyMarked(s,e)?stats.markedFlaskChargeGainPct:0;
-  const flaskGain=(e.isBoss?4:tier.flaskCharges)*(1+stats.flaskChargeGainPct+markedGain);
+  // Veteran Bowyer: enemies you kill that are affected by elemental
+  // ailments grant 100% increased flask charges.
+  const elementalAilmentKill=playerKill&&stats.flaskChargeGainElementalAilmentKillPct
+    &&(e.chillTime>0||e.shockTime>0||e.frozen>0
+      ||(e.ailments||[]).some(ailment=>ailment.remaining>0
+        &&['ignite','scorch','brittle','sap'].includes(ailment.kind))
+      ||e.scorchedUntil>s.elapsed||e.brittleUntil>s.elapsed||e.sappedUntil>s.elapsed)
+    ?stats.flaskChargeGainElementalAilmentKillPct:0;
+  const extraGain=markedGain+elementalAilmentKill;
+  const flaskGain=(e.isBoss?4:tier.flaskCharges)*(1+stats.flaskChargeGainPct+extraGain);
   s.flaskCharges=Math.min(30,round(s.flaskCharges+flaskGain));
-  gainAllFlaskCharges(s,(e.isBoss?4:tier.flaskCharges)*(1-Math.min(1,stats.flaskChargesOnKillLessPct||0)),stats,{extraGainPct:markedGain});
-  chargeManaFlask(s,stats,e.isBoss?4:tier.flaskCharges,markedGain);
+  gainAllFlaskCharges(s,(e.isBoss?4:tier.flaskCharges)*(1-Math.min(1,stats.flaskChargesOnKillLessPct||0)),stats,{extraGainPct:extraGain});
+  chargeManaFlask(s,stats,e.isBoss?4:tier.flaskCharges,extraGain);
   addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验。`);
   if(e.isBoss){
     s.bossKills++;
@@ -3874,7 +3987,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     // element's ailments; chill/shock land on crit, freeze keeps its
     // normal chance roll below.
     if(stats.critColdAilmentsFlask&&e.hp>0){
-      e.chill=Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
+      e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
       e.chillTime=Math.max(e.chillTime||0,2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct+stats.coldAilmentDurationPct));
       s.recent.chillEnemy=s.elapsed;
     }
@@ -3942,6 +4055,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       const before=dotMultiplier(stats,'chaos','poison');
       poisonRate*=(before+stats.poisonDotMultiplierVsBleeding)/before;
     }
+    // Toxic Delivery: poison inflicted with critical strikes deals
+    // 25% more damage (on top of the generic crit ailment base).
+    if(ailmentCrit&&stats.poisonCritMorePct)
+      poisonRate*=1+stats.poisonCritMorePct;
     // Darkscorn: chance for the poison to deal more damage.
     const poisonMore=stats.poisonMoreChance&&random(s)<stats.poisonMoreChance
       ?1+(stats.poisonMorePct||0):1;
@@ -3978,13 +4095,19 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       bleedRate*=(before+(stats.ailmentDotMultiplierFromCrit||0)+agonyDot)/before;
     }
     inflictedBleed=Boolean(addAilment(e,'bleed',bleedRate,seconds));
+    // Rupturing: critical strikes which inflict bleeding also
+    // inflict Rupture (3.19: 3s, up to 3 stacks; each stack makes
+    // the target take 25% more bleeding damage and bleeding expire
+    // 25% faster — settled in the DoT tick).
+    if(inflictedBleed&&ailmentCrit&&stats.ruptureOnCritBleed)
+      e.ruptures=[...(e.ruptures||[]).filter(remaining=>remaining>0),3].slice(-3);
     if(inflictedBleed&&stats.goldenRuleReflectBleed&&s.playerAilments){
       s.playerAilments.bleeds??=[];
       s.playerAilments.bleeds.push({rate:bleedRate,remaining:seconds});
     }
     // Venopuncture: non-chilled enemies you bleed are chilled.
     if(inflictedBleed&&stats.chillOnBleedInflict&&!(e.chillTime>0)){
-      e.chill=Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
+      e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
       e.chillTime=2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct
         +stats.coldAilmentDurationPct+(stats.chillDurationPct||0));
       s.recent.chillEnemy=s.elapsed;
@@ -4062,7 +4185,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(!stats.secretsOfSuffering&&canAilment&&(suffering.chill||chillEligible
         &&(chill||chillWidened||(stats.chillChance>0&&random(s)<stats.chillChance)))){
       sufferingInflicted.chill=true;
-      e.chill=Math.min(.3,(chill||.1)*(effect+stats.chillEffectPct));
+      e.chill=Math.min(stats.chillMaxEffect||.3,(chill||.1)*(effect+stats.chillEffectPct));
       e.chillTime=2*(coldDuration+(stats.chillDurationPct||0));
       s.recent.chillEnemy=s.elapsed;
       if(stats.ailmentReflect&&s.playerAilments&&!stats.chillImmune)
@@ -4230,6 +4353,22 @@ function noteCastIntensity(s,stats,support,skill){
   if(s.intensitySkillId!==skill.id){s.intensitySkillId=skill.id;s.intensityStacks=0;}
   s.intensityStacks=Math.min(3+(stats.maxIntensityBonus||0),(s.intensityStacks||0)+1);
 }
+// Tawhoa, Forest's Strength: trigger level 20 Tawhoa's Chosen when
+// you attack with a non-Vaal slam near an enemy. The mirage repeats
+// the slam once with your supports (1s cooldown in the granted-skill
+// data); near = distance <= 20 in this model.
+function maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse){
+  const e=s.enemy;
+  if(deploymentPulse||!stats.tawhoaChosen||!(e?.hp>0)
+      ||(e.distance??30)>20||!s.ascSys
+      ||s.elapsed<(s.ascSys.tawhoaReadyAt||0))return;
+  const types=skill.pob?.skillTypes
+    ||GEM_LEVEL_DATA[skill.id]?.sourceSkillDefinition?.skillTypes||[];
+  if(!types.includes('Slam')||types.includes('Vaal'))return;
+  s.ascSys.tawhoaReadyAt=s.elapsed
+    +1/Math.max(.01,1+(stats.globalCooldownRecovery||0));
+  attackEnemy(s,stats,support,null,recordDamage,'triggered');
+}
 function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
   // Shield-origin skills are disabled without a shield (no mana spent),
@@ -4346,8 +4485,14 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       * (1 + (stats.bannerDurationPct || 0) + (stats.skillDurationPct || 0))
       * (stats.skillDurationFactor ?? 1);
     const maxValour = maxValourOf(stats);
+    // Inspirational: when you create a banner, it gains 40% of the
+    // stages (valour) of your placed banner.
+    const inherited = stats.bannerCreateGainPlacedPct
+      && s.placedBanner?.until > s.elapsed
+      ? Math.floor((s.placedBanner.valour || 0)
+        * stats.bannerCreateGainPlacedPct) : 0;
     s.placedBanner = {id:skill.id, level, quality,
-      valour:Math.max(0, Math.min(maxValour, s.valour || 0)),
+      valour:Math.max(0, Math.min(maxValour, (s.valour || 0) + inherited)),
       until:s.elapsed + duration,
       // Bannerman linger window after the placed banner expires.
       lingerUntil:s.elapsed + duration + (stats.bannerLingerSeconds || 0)};
@@ -4502,6 +4647,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
     if (!deploymentPulse) flushManaforged(s, recordDamage);
     if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
+    maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse);
     return true;
   }
   const skillRepeats = mine ? mineHitCount(mine, stats.additionalProjectiles, deploymentPulse.priorMines)
@@ -4571,6 +4717,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
   if (!deploymentPulse) flushManaforged(s, recordDamage);
   if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
+  maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse);
   return true;
 }
 
@@ -4726,7 +4873,19 @@ stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).mu
     stats.coldEnergyShieldLeech||stats.lightningEnergyShieldLeech||stats.chaosEnergyShieldLeech||stats.lightningManaLeech?{}:undefined;
   const ignoreArmour=stats.ignorePhysicalReductionChance>0&&stats.damageParts.physical>0&&rolledAmount>0&&
     random(s)<stats.ignorePhysicalReductionChance;
-  const mitigated=outgoing(s,e,rolledAmount,hitParts,undefined,crit&&stats.critPenetrationPct?{...stats,elementalPenetration:(stats.elementalPenetration||0)+stats.critPenetrationPct}:stats,breakdown,ignoreArmour,0,undefined,isAttack);let actualDamage=Math.min(e.hp,mitigated);
+  // Inevitable Judgement: critical strikes ignore enemy elemental
+  // resistances; non-critical strikes penetrate 10% of them.
+  const hitStats=crit&&(stats.critPenetrationPct||stats.critIgnoreElementalResistances)
+    ?{...stats,
+      elementalPenetration:(stats.elementalPenetration||0)+(stats.critPenetrationPct||0),
+      ...(stats.critIgnoreElementalResistances
+        ?{ignoreFireResistance:1,ignoreColdResistance:1,ignoreLightningResistance:1}:{})}
+    :!crit&&stats.nonCritElementalPenetration
+      ?{...stats,elementalPenetration:(stats.elementalPenetration||0)
+        +stats.nonCritElementalPenetration}
+      :stats;
+  const hpBeforeHit=e.hp;
+  const mitigated=outgoing(s,e,rolledAmount,hitParts,undefined,hitStats,breakdown,ignoreArmour,0,undefined,isAttack,crit);let actualDamage=Math.min(e.hp,mitigated);
   if(isAttack)applyAttackHitDebuffs(s,e,stats,skill);
   if(!actualDamage){
     // Non-critical strikes that deal no damage (The Winds of Fate) still
@@ -4887,6 +5046,14 @@ stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).mu
     support,skill,crit,damageRoll,repeatScale,fullLife,actionCount,
     {enemyFullLife,stunned:stunnedThisHit});
   drainHit(s,exert.increased||exert.doubleDamage?{...stats,exertedHit:1}:stats,actualDamage,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
+  // Endless Hunger: 20% of overkill damage is leeched as life
+  // (normal leech over time, life only).
+  if(stats.overkillLeechPct&&mitigated>hpBeforeHit&&e.hp<=0)
+    drainHit(s,{...stats,lifeLeech:stats.overkillLeechPct,physicalLifeLeech:0,
+      lifeLeechOnCrit:0,fireLifeLeech:0,coldLifeLeech:0,lightningLifeLeech:0,
+      chaosLifeLeech:0,manaLeech:0,physicalManaLeech:0,energyShieldLeech:0,
+      spellEnergyShieldLeech:0,fireEnergyShieldLeech:0,coldEnergyShieldLeech:0,
+      lightningEnergyShieldLeech:0},mitigated-hpBeforeHit);
   uniqueFlaskOnHit(s,stats,{rng:()=>random(s),crit,melee:skill.tags.includes('近战'),
     damage:actualDamage,lightningShare:breakdown?.lightningShare||0,
     fullLifeBefore:enemyFullLife,hexproof:monsterModEffects(e).hexproof,
@@ -5929,8 +6096,12 @@ function woundTotem(s, stats, deployment, raw) {
   // Same incoming split as the player: chaos share appears from zone 6.
   const chaos = s.zoneId >= 6 ? .10 : 0;
   const lb = linkBuffs(s, stats);
+  // Arohongui: totems are immune to fire damage (the elemental
+  // share carries the area element).
+  const elementalShare = stats.totemFireImmune && regionElement(s) === 'fire'
+    ? 0 : (.35 - chaos) * (1 - resistance);
   let dealt = raw * (.65 * (1 - physicalReduction)
-    + (.35 - chaos) * (1 - resistance) + chaos * (1 - chaosResistance)) *
+    + elementalShare + chaos * (1 - chaosResistance)) *
     (1 - Math.min(.9, lb.allyDamageTakenLessPct / 100));
   if (lb.esAbsorbHitPct > 0 && (s.barrier || 0) > 0) {
     const absorb = Math.min(s.barrier, dealt * lb.esAbsorbHitPct / 100);
@@ -6208,7 +6379,11 @@ function advanceGameLoop(s,seconds){
     if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
     if(cry.changed)stats=getStats(s);
     const petrified=Boolean(stats.petrifiedFlask)&&!stats.actionSpeedFloor;
-    const busy=cry.busy||petrified||(stats.ancestralBond&&!stats.minionSpec)||playerFrozen||(s.blessingCastUntil||0)>s.elapsed;
+    // Unstoppable / One Step Ahead: action speed cannot go below
+    // the floor, so freeze does not stop your actions either.
+    const busy=cry.busy||petrified||(stats.ancestralBond&&!stats.minionSpec)
+      ||(playerFrozen&&!(stats.actionSpeedFloor>=1))
+      ||(s.blessingCastUntil||0)>s.elapsed;
     // Continuous channelling time for the channelling cluster notables
     // (Enduring/Precise Focus, Hex Breaker, Arcane Adept): the primary
     // skill is a channelling skill and the player is free to channel it
@@ -6312,7 +6487,11 @@ function advanceGameLoop(s,seconds){
           minionOwned?null:undefined;
         const moving=kind==='bleed'&&e.moving&&!stats.crimsonDance?3:1;
         const aggravated=kind==='bleed'&&!stats.crimsonDance&&same.some(a=>a.aggravated&&a.remaining>times[i-1])?3:1;
-        const bleedScale=kind==='bleed'?Math.max(moving,aggravated):1;
+        // Rupture: 25% more bleeding damage taken per stack.
+        const ruptureStacks=kind==='bleed'
+          ?(e.ruptures||[]).filter(remaining=>remaining>0).length:0;
+        const bleedScale=kind==='bleed'
+          ?Math.max(moving,aggravated)*(1+.25*ruptureStacks):1;
         const chilled=support.chilledMore&&e.chillTime>0&&['poison','bleed','ignite'].includes(kind)?support.chilledMore:1;
         if(kind==='corrupted-blood'){
           for(const stack of active){
@@ -6324,7 +6503,15 @@ function advanceGameLoop(s,seconds){
     }
     const drainTime=Math.min(dt,Math.max(0,...effects.filter(a=>a.kind==='decay'&&a.damageType===undefined).map(a=>a.remaining)));
     if(drainTime)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*(skillFor(s).effects.drain||0)*drainTime*stats.lifeRecoveryMod);
-    for(const effect of effects)effect.remaining=Math.max(0,effect.remaining-dt);
+    // Rupture: bleeding expires 25% faster per stack.
+    const ruptureExpire=1+.25*(e.ruptures||[])
+      .filter(remaining=>remaining>0).length;
+    for(const effect of effects)
+      effect.remaining=Math.max(0,effect.remaining
+        -dt*(effect.kind==='bleed'?ruptureExpire:1));
+    if(e.ruptures?.length)
+      e.ruptures=e.ruptures.map(remaining=>remaining-dt)
+        .filter(remaining=>remaining>0);
     ageImpaleWither(e,dt,stats);
     e.ailments=(e.ailments||[]).filter(a=>a.remaining>0);
     if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
@@ -6336,8 +6523,11 @@ function advanceGameLoop(s,seconds){
      // the rate is stamped on the enemy when the curse is applied
      // (skills/curse-gems.mjs) and only bites while a curse is active.
      const curseRegenLess=enemyCursed(s,e)?Math.min(1,e.curseRegenLessPct||0):0;
+     // Void Beacon: nearby enemies have 100% reduced life
+     // regeneration rate.
+     const regenLess=Math.min(1,curseRegenLess+(stats.enemyRegenReducedPct||0));
      if(fx.regenPct&&e.hp>0&&!(poisoned&&stats.poisonedEnemyNoRegen))
-       e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*(1-curseRegenLess)*dt);
+       e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*(1-regenLess)*dt);
      if(fx.slowImmune){e.chill=0;e.chillTime=0;}
      if(fx.stunImmune)e.stun=0;
      if(s.pendingThorns>0&&s.playerHp>0){const thorns=s.pendingThorns;s.pendingThorns=0;takeHit(s,stats,thorns*(1-stats.reduction)*(1-Math.min(1,stats.reducedReflectedDamageTakenPct||0)));}}
@@ -6363,8 +6553,19 @@ function advanceGameLoop(s,seconds){
       }
       if(!actionStats.gemLayout.mainActive)continue;
       runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
+      // Action speed floor: net action speed is
+      // (1+actionSpeedPct)*(1-chill); the timer factor is floored
+      // so the net never drops below the floor (interval already
+      // carries the 1+actionSpeedPct divisor).
+      const chillFactor=1-(playerChilled
+        ?playerAilmentEffect(actionStats,'chill',s.playerAilments):0);
+      const actionFactor=actionStats.actionSpeedFloor
+        ?Math.max(actionStats.actionSpeedFloor,
+            (1+(actionStats.actionSpeedPct||0))*chillFactor)
+          /Math.max(.01,1+(actionStats.actionSpeedPct||0))
+        :chillFactor;
       if(!busy&&withGemContext(s,context,()=>gemContextActionable(s,actionStats)))runtime.actionTimer=Math.min(
-        runtime.actionTimer+dt*(1-(playerChilled?playerAilmentEffect(actionStats,'chill',s.playerAilments):0)),
+        runtime.actionTimer+dt*actionFactor,
         Math.max(.25,actionIntervalOf(actionStats))+.25,
       );
     }
@@ -6644,7 +6845,7 @@ function advanceGameLoop(s,seconds){
           uniqueStatesOnBlock(s,stats,uniqueStatesCtx(s,stats));
           uniqueSystemsOnBlock(s,stats,{melee:physicalBlock,spell:spellBlock,projectile:physicalBlock&&e.projectile},uniqueStatesCtx(s,stats));
           if(stats.chillAttackersOnBlockChance>0&&random(s)<Math.min(1,stats.chillAttackersOnBlockChance)){
-            e.chill=Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct));
+            e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct));
             e.chillTime=4;
           }
           // Replica Ungil's Gauche: shock attackers on block.
@@ -6744,6 +6945,12 @@ function advanceGameLoop(s,seconds){
           const prevented=Math.max(0,hitRaw*.65-parts.attack);
           if(prevented>0){s.divineShieldPrevented??=[];s.divineShieldPrevented.push({at:s.elapsed,amount:prevented});}
         }
+        // Untiring tracks the same prevented physical damage over
+        // a 10-second window (regen settles in tickRecovery).
+        if(stats.untiringRegenPct){
+          const prevented=Math.max(0,hitRaw*.65-parts.attack);
+          if(prevented>0){s.untiringPrevented??=[];s.untiringPrevented.push({at:s.elapsed,amount:prevented});}
+        }
         // Wind Dancer keys off the previous attack hit, then this hit counts.
         if(stats.windDancer)parts.attack*=s.elapsed-(s.lastAttackHitAt??-10)<4?1.2:.8;
         s.lastAttackHitAt=s.elapsed;
@@ -6754,6 +6961,12 @@ function advanceGameLoop(s,seconds){
         }
         let damage=orbGuard(s.charges,parts.attack+parts.spell);
         damage = guardAbsorb(s, damage);
+        // Bone Armour: the buff takes 70% of hit damage up to its
+        // remaining pool.
+        if(s.ascSys?.boneArmourUntil>s.elapsed&&s.ascSys.boneArmourLeft>0&&damage>0){
+          const absorb=Math.min(s.ascSys.boneArmourLeft,damage*.7);
+          s.ascSys.boneArmourLeft-=absorb;damage-=absorb;
+        }
         if (stats.vaalPreventAllDamage) damage = 0;
         else if (damage > 0 && stats.vaalHitDamageTakenPct !== undefined) damage *= vaalHitMultiplier(s);
         if(playerShocked)damage*=1+playerAilmentEffect(stats,'shock');
@@ -6891,13 +7104,23 @@ function advanceGameLoop(s,seconds){
         // Mark of the Elder/Shaper: cannot be stunned by attacks /
         // spells with the matching influence on the opposite ring.
         // Only the non-immune portion of the hit can stun.
+        // Spellbreaker: 50% chance for energy shield recharge to
+        // start when you suppress spell damage.
+        if(suppressed&&stats.suppressEsRechargeChance
+            &&random(s)<stats.suppressEsRechargeChance)
+          s.lastDamageAt=s.elapsed-(stats.chargeDelay||0);
         const stunShare=(parts.attack+parts.spell)>0
           ?((stats.cannotBeStunnedByAttacks?0:parts.attack)
             +(stats.cannotBeStunnedBySpells?0:parts.spell))/(parts.attack+parts.spell)
           :1;
-        const stunBase=stats.stunThresholdFromEs&&stats.barrierMax>0
-          ?stats.barrierMax*.5:stats.maxHp;
-        const stunChance=suppressed&&stats.suppressNoStun?0:2*damage*stunShare/(stunBase*Math.max(.1,1+stats.stunThresholdPct));
+        // Painforged: hits you block cannot stun you. Blocked
+        // portions already deal no damage unless blockEffect lets
+        // part through (Glancing Blows); that part cannot stun.
+        const stunBase=stats.stunThresholdFromEs&&stats.barrierMax>0?stats.barrierMax*.5:stats.maxHp;
+        const blockedStunShare=stats.blockedHitNoStun&&(parts.attack+parts.spell)>0
+          ?((physicalBlock?0:parts.attack)+(spellBlock?0:parts.spell))
+            /(parts.attack+parts.spell):1;
+        const stunChance=suppressed&&stats.suppressNoStun?0:2*damage*stunShare*blockedStunShare/(stunBase*Math.max(.1,1+stats.stunThresholdPct));
         const castingAvoidance=casting?Math.min(1,stats.castingStunAvoidance||0):0;
         if(!stats.unwaveringStance&&!stats.cannotBeStunned&&!stats.stunImmune&&!(s.corundumStunImmuneUntil>s.elapsed)&&stunChance>=.2&&random(s)<Math.min(1,stunChance)*(1-stats.stunAvoidance)){
           s.stunTimer=.35/(1+stats.stunRecovery);
@@ -7907,6 +8130,21 @@ export function deserializeGame(text){
     if(!Array.isArray(raw.divineShieldPrevented)||raw.divineShieldPrevented.length>512)throw Error('神圣护盾记录无效。');
     for(const entry of raw.divineShieldPrevented)if(!entry||!finite(entry.at,0,raw.elapsed)||!finite(entry.amount,0,1e9))throw Error('神圣护盾记录无效。');
   }
+  if(raw.untiringPrevented!==undefined){
+    if(!Array.isArray(raw.untiringPrevented)||raw.untiringPrevented.length>512)throw Error('勇士再生记录无效。');
+    for(const entry of raw.untiringPrevented)if(!entry||!finite(entry.at,0,raw.elapsed)||!finite(entry.amount,0,1e9))throw Error('勇士再生记录无效。');
+  }
+  if(raw.pendingMarkTransfer===undefined)raw.pendingMarkTransfer=null;
+  if(raw.pendingMarkTransfer!==null&&(!raw.pendingMarkTransfer
+    ||typeof raw.pendingMarkTransfer.id!=='string'
+    ||raw.pendingMarkTransfer.id.length>80
+    ||!raw.pendingMarkTransfer.entry
+    ||!finite(raw.pendingMarkTransfer.entry.until,0,raw.elapsed+3600)))
+    throw Error('印记转移记录无效。');
+  if(raw.enemy?.ruptures!==undefined
+    &&(!Array.isArray(raw.enemy.ruptures)||raw.enemy.ruptures.length>3
+      ||raw.enemy.ruptures.some(remaining=>!finite(remaining,0,3))))
+    throw Error('撕裂记录无效。');
   if(raw.letheDotSince!==undefined&&!finite(raw.letheDotSince,0,raw.elapsed))throw Error('遗忘之影记录无效。');
   if(raw.enemy?.chillSeconds!==undefined&&!finite(raw.enemy.chillSeconds,0,1e9))throw Error('冰缓累计无效。');
   if(raw.enemy){

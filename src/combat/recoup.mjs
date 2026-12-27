@@ -15,7 +15,12 @@ export function newRecoup() {
 
 export function addRecoup(s, stats, damageTaken) {
   if (!(damageTaken > 0) || s.playerHp <= 0) return;
-  const perSecond = damageTaken / DURATION;
+  // Nine Lives: recoup effects instead occur over 3 seconds (same
+  // total, faster rate).
+  const duration = stats.recoupDurationSeconds > 0
+    ? stats.recoupDurationSeconds : DURATION;
+  const ticks = Math.round(duration / STEP);
+  const perSecond = damageTaken / duration;
   // Vaal Pact (3.19) only disables Life Regeneration; recoup still recovers.
   const life = perSecond * Math.max(0, stats.lifeRecoup ?? 0);
   const mana = perSecond * Math.max(0, stats.manaRecoup ?? 0);
@@ -24,12 +29,13 @@ export function addRecoup(s, stats, damageTaken) {
 
   // Hits on the same tick expire together, even if their source stats differ.
   const last = s.recoup.at(-1);
-  if (last?.ticks === TICKS) {
+  if (last?.ticks === ticks) {
     last.life += life;
     last.mana += mana;
     last.es += es;
   } else {
-    s.recoup.push({ticks:TICKS, life, mana, es});
+    s.recoup.push({ticks, life, mana, es});
+    s.recoup.sort((a, b) => a.ticks - b.ticks);
   }
 }
 
