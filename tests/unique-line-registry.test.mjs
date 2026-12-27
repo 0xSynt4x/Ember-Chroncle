@@ -28,14 +28,14 @@ test('注册表覆盖全部传奇且标注码与词条逐条对齐', () => {
     const codes = UNIQUE_LINE_NOTES[def.id];
     assert.equal(codes.length, def.lines.length, def.english);
     for (const code of codes) {
-      assert.ok('.fcxtngvb'.includes(code), `${def.english} 未知标注码 ${code}`);
+      assert.ok('.fcxv'.includes(code), `${def.english} 未知标注码 ${code}`);
       counts[code] = (counts[code] ?? 0) + 1;
     }
   }
   // 五类标注齐全：生效不标 / 纯外观 flavour / 工艺系统未开放 / 未生效 /
   // 不做系统。
   assert.ok(counts['.'] > 0 && counts.f > 0 && counts.c > 0 && counts.x > 0);
-  assert.ok(counts.t + counts.n + counts.g + counts.v + counts.b > 0);
+  assert.ok(counts.v > 0);
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0),
     POB_UNIQUES.reduce((sum, def) => sum + def.lines.length, 0));
 });
@@ -44,14 +44,14 @@ test('排除名单与标注码同源：不做系统件与 3.20+ 新增不掉落�
   const excluded = new Set(EXCLUDED_UNIQUE_IDS);
   assert.equal(excluded.size, EXCLUDED_UNIQUE_IDS.length);
   for (const def of POB_UNIQUES) {
-    const hasSystemLine = [...UNIQUE_LINE_NOTES[def.id]].some(code => 'tngvb'.includes(code));
+    const hasSystemLine = [...UNIQUE_LINE_NOTES[def.id]].some(code => code === 'v');
     assert.equal(excluded.has(def.id), hasSystemLine, def.english);
     // 掉落只到 3.19（2026-12-27 定版）：3.20+ 新增同样不进池。
     const inPool = !hasSystemLine && !post319UniqueVersion(def.english);
     assert.equal(uniqueInDropPool(def), inPool, def.english);
     assert.equal(uniqueExclusionReason(def) === null, inPool, def.english);
   }
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 902);
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 915);
 });
 
 test('排除件不进任何获取渠道：掉落/王座兑换/远古石/污秽神话石/追猎', () => {
@@ -70,8 +70,8 @@ test('排除件不进任何获取渠道：掉落/王座兑换/远古石/污秽�
   const s = createGame('witch', 20261226);
   s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
-  const fencoil = find('Fencoil');
-  const result = perform(s, 'legend', {slot: fencoil.slot, uniqueId: fencoil.id, weaponType: fencoil.weaponType});
+  const beltimber = find('Beltimber Blade');
+  const result = perform(s, 'legend', {slot: beltimber.slot, uniqueId: beltimber.id, weaponType: beltimber.weaponType});
   assert.equal(result.ok, false);
 });
 
@@ -89,11 +89,18 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   assert.equal(flavour.code, 'f');
   assert.equal(flavour.note, null);
   assert.equal(flavour.text, 'Extra gore');
-  // 不做系统：陷阱 / 地雷 / 位移 / 旗帜分别标注。
-  assert.match(lineOf('Fencoil', 'Supported by Level 8 Trap').text, /（本游戏不做陷阱）/);
-  assert.match(lineOf('Tremor Rod', 'Blastchain Mine').text, /（本游戏不做地雷）/);
+  // 不做系统只剩位移；陷阱 / 地雷 / 旗帜 2026-12-27 已实施，相关词条生效不标。
+  for (const [english, part] of [
+    ['Fencoil', 'Supported by Level 8 Trap'],
+    ['Tremor Rod', 'Blastchain Mine'],
+    ['Perfidy', 'placed Banner'],
+  ]) {
+    const line = lineOf(english, part);
+    assert.equal(line.code, '.', `${english}: ${line.original}`);
+    assert.equal(line.note, null, `${english}: ${line.original}`);
+    assert.doesNotMatch(line.text, /不做|未生效/, `${english}: ${line.text}`);
+  }
   assert.match(lineOf('Beltimber Blade', 'Movement Skill Recently').text, /（本游戏不做位移）/);
-  assert.match(lineOf('Perfidy', 'placed Banner').text, /（本游戏不做旗帜）/);
   // B1 死键接线后 mapped 附加混沌伤害已生效，不再标未生效。
   const wired = lineOf("Apep's Slumber", 'Adds (50-55) to (72-80) Chaos Damage');
   assert.equal(wired.mapped, true);
@@ -167,23 +174,27 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
     assert.equal(line.note, null, `${english}: ${line.original}`);
     assert.doesNotMatch(line.text, /未生效/, `${english}: ${line.text}`);
   }
-  // 解析不了的插槽辅助（Cluster Trap，陷阱系统不做）不冒充生效。
-  assert.match(lineOf('Mirebough', 'Cluster Trap').text, /（本游戏不做陷阱）/);
+  // Mirebough 的 Cluster Trap（单数原文）插槽辅助注入已生效。
+  assert.equal(lineOf('Mirebough', 'Cluster Trap').note, null);
+  assert.doesNotMatch(lineOf('Mirebough', 'Cluster Trap').text, /不做|未生效/);
   // 二次刷新后未生效只剩真未实现：五类计数与注册表头注一致。
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 82); // 2026-12-27 空间+特殊规则两批合并后
-  assert.equal(counts["."], 6241);
+  assert.equal(counts.x, 79); // 2026-12-27 陷阱/地雷/旗帜恢复批后
+  assert.equal(counts["."], 6285);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
-  assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);
+  assert.equal(counts.v, 22);
 });
 
 test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
   const fencoil = legendDetails(find('Fencoil'));
-  assert.match(fencoil, /不掉落 · 本游戏不做陷阱/);
-  assert.match(fencoil, /本游戏不做陷阱　Socketed Gems are Supported by Level 8 Trap/);
+  assert.doesNotMatch(fencoil, /不掉落/);
+  assert.match(fencoil, /生效　Socketed Gems are Supported by Level 8 Trap/);
+  const beltimber = legendDetails(find('Beltimber Blade'));
+  assert.match(beltimber, /不掉落 · 本游戏不做位移/);
+  assert.match(beltimber, /本游戏不做位移　Skills fire 2 additional Projectiles/);
   const lifesprig = legendDetails(find('Lifesprig'));
   assert.doesNotMatch(lifesprig, /不掉落/);
   // 条件求值接线后 Regenerate 在图鉴里标「生效」。
@@ -200,10 +211,10 @@ test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
   const s = createGame('witch', 20261226);
   s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
-  const view = legendView(s, 'weapon', 'staff', find('Fencoil').id);
+  const view = legendView(s, 'body', undefined, find("Bronn's Lithe").id);
   assert.match(view.body, /其他传奇（物等不足或不掉落）/);
-  assert.match(view.body, /不掉落 · 本游戏不做陷阱/);
-  assert.ok(!view.body.includes(`data-action="legend-pick" data-id="${find('Fencoil').id}"`));
+  assert.match(view.body, /不掉落 · 本游戏不做位移/);
+  assert.ok(!view.body.includes(`data-action="legend-pick" data-id="${find("Bronn's Lithe").id}"`));
   assert.match(view.actions, /disabled/);
 });
 
@@ -216,10 +227,12 @@ test('文案口径：追猎不称独占、wardrobe 排除件显示不掉落原�
   // 追猎 3 件保留进池（与文案一致）。
   for (const {uniqueId} of HUNTS) assert.ok(uniqueInDropPool(pobUniqueDefinition(uniqueId)));
   const esc = text => String(text);
-  const fencoil = generateItem(s, 100, 'unique', 'weapon', 'staff', find('Fencoil').id);
-  const card = itemDetail(s, fencoil, null, esc, {detail: true}).html;
-  assert.match(card, /不掉落 · 本游戏不做陷阱/);
+  const beltimber = generateItem(s, 100, 'unique', 'weapon', 'sword', find('Beltimber Blade').id);
+  const card = itemDetail(s, beltimber, null, esc, {detail: true}).html;
+  assert.match(card, /不掉落 · 本游戏不做位移/);
   assert.doesNotMatch(card, />限定</);
+  const fencoil = generateItem(s, 100, 'unique', 'weapon', 'staff', find('Fencoil').id);
+  assert.match(itemDetail(s, fencoil, null, esc, {detail: true}).html, /常规掉落/);
   const lifesprig = generateItem(s, 100, 'unique', 'weapon', 'wand', find('Lifesprig').id);
   assert.match(itemDetail(s, lifesprig, null, esc, {detail: true}).html, /常规掉落/);
 });

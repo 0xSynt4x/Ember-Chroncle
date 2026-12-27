@@ -14,10 +14,19 @@ const CHANCE_KEYS = [
   // Cluster notables: Enduring Focus / Liquid Inspiration.
   'enduranceChargeChancePerSecondWhileChannelling', 'powerChargeChanceOnManaFlask',
   'frenzyChargeOnHitWhileBleeding',
+  // Trap/mine uniques and Charged Traps/Mines supports (folded into
+  // stats by the engine): registering them keeps the charge system
+  // enabled for trap/mine builds.
+  'powerChargeOnTrapTriggerChance', 'frenzyChargeOnTrapTriggerChance',
+  'enduranceChargeOnTrapTriggerChance',
+  'powerChargeOnTrapThrowChance', 'frenzyChargeOnTrapThrowChance',
+  'enduranceChargeOnTrapThrowChance',
+  'powerChargeOnMineDetonateChance', 'frenzyChargeOnMineDetonateChance',
 ];
 // warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
 // it registers here so the charge system stays enabled for that source.
-const RANDOM_CHANCE_KEYS = ['randomChargeOnKillChance','randomChargeOnBlockChance','warcryChargeChancePerPower'];
+const RANDOM_CHANCE_KEYS = ['randomChargeOnKillChance','randomChargeOnBlockChance','warcryChargeChancePerPower',
+  'randomChargeOnTrapTriggerChance'];
 const ALL_CHANCE_KEYS = [...CHANCE_KEYS, ...RANDOM_CHANCE_KEYS];
 const SOURCE_KEYS = [...DIRECT_SOURCES, ...ALL_CHANCE_KEYS, 'minFrenzyCharges', 'minPowerCharges', 'minEnduranceCharges'];
 // B6: alternative / special charges. Brutal replaces Endurance, Affliction
@@ -180,7 +189,8 @@ function assertState(state) {
     state.lost ??= byType(() => 0);
     state.pendingSelfDamage ??= 0; state.pendingShockSelf ??= 0; state.gluttonArrows ??= 0;
     if (state.sources) for (const key of FLAG_KEYS) state.sources[key] ??= false;
-    if (state.sources) { state.sources.brineChargeChance ??= 0; state.sources.inyaEpiphanyChance ??= 0;
+    if (state.sources) { for (const key of ALL_CHANCE_KEYS) state.sources[key] ??= 0;
+      state.sources.brineChargeChance ??= 0; state.sources.inyaEpiphanyChance ??= 0;
       state.sources.loseChargeSelfDamage ??= 0; state.sources.shockSelfOnMaxPower ??= false;
       state.sources.gluttonousTide ??= false; }
   }

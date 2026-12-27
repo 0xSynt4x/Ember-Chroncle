@@ -50,6 +50,19 @@ export const TRAP_MINE_BANNER_STAT_KEYS = Object.freeze([
   'powerChargeOnTrapThrowChance', 'frenzyChargeOnTrapThrowChance',
   'enduranceChargeOnTrapThrowChance',
   'powerChargeOnMineDetonateChance', 'frenzyChargeOnMineDetonateChance',
+  // Legendary recovery batch (2026-12-27): flat trigger recovery,
+  // random-charge trigger, throw movement speed, chance-based extra
+  // traps, Sunblast trigger/scatter rules, Tremor Rod re-detonation,
+  // Slavedriver life cost + trap area, Machina mine leech / charge
+  // loss, Curtain Call detonation speed.
+  'lifeOnTrapTriggerFlat', 'energyShieldOnTrapTriggerFlat',
+  'phasingOnTrapTriggerChance', 'randomChargeOnTrapTriggerChance',
+  'movementSpeedOnTrapThrowPct', 'movementSpeedOnTrapThrowSeconds',
+  'additionalTrapsChance', 'additionalTrapsMax',
+  'trapsCannotBeTriggeredByEnemies', 'trapsThrownRandomly',
+  'mineDetonateAdditionalTimes', 'trapSkillsCostLife',
+  'trapAreaOfEffectPct', 'mineDamageLifeLeechPct',
+  'losePowerChargePerSecondNoDetonate', 'mineDetonationSpeed',
 ]);
 
 /** Default every contract key to 0 and fold legacy alias channels in. */

@@ -2,17 +2,15 @@
 // 生成：node tools/unique-full-audit-gen.mjs && node tools/gen-unique-line-registry.mjs
 // 口径（用户 2026-12-26 拍板，B13a 二次刷新补充）：生效不标、纯外观
 // flavour 原文展示不标、工艺系统标「工艺系统未开放」、不做系统标
-// 「本游戏不做X」、未实现标「未生效」；含不做系统词条的传奇整件不掉落
-// （工艺类不挡掉落）。
+// 「本游戏不做位移」（陷阱/地雷/旗帜已实施）、未实现标「未生效」；
+// 含位移词条的传奇整件不掉落（工艺类不挡掉落）。
 // UNIQUE_LINE_NOTES：每件传奇一条字符串，与 def.lines 逐条对齐的标注码：
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
-//   t 本游戏不做陷阱 / n 本游戏不做地雷 / g 本游戏不做陷阱/地雷 /
-//   v 本游戏不做位移 / b 本游戏不做旗帜
-// 当前计数（共 6445 条）：生效 6240、flavour 21、
-// 工艺系统未开放 38、未生效 83、
-// 不做系统 63
-// （陷阱 30、地雷 8、陷阱/地雷 2、位移 22、旗帜 1）。
-// EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（28 件），
+//   v 本游戏不做位移
+// 当前计数（共 6445 条）：生效 6285、flavour 21、
+// 工艺系统未开放 38、未生效 79、
+// 不做系统 22（位移 22）。
+// EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（13 件），
 // 由标注码派生，与 UNIQUE_LINE_NOTES 同源；uniqueInDropPool 据此挡池。
 
 export const UNIQUE_LINE_NOTES = {
@@ -259,11 +257,11 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/staff/The Enmity Divine": ".......",
   "pob/unique/staff/The Yielding Mortality": ".......",
   "pob/unique/staff/Femurs of the Saints": ".......",
-  "pob/unique/staff/Fencoil": ".t...",
+  "pob/unique/staff/Fencoil": ".....",
   "pob/unique/staff/Replica Fencoil": ".....",
   "pob/unique/staff/The Burden of Shadows": ".....",
   "pob/unique/staff/The Fulcrum": ".........",
-  "pob/unique/staff/Mirebough": ".ttg...",
+  "pob/unique/staff/Mirebough": ".......",
   "pob/unique/staff/The Grey Spire": "......",
   "pob/unique/staff/Hegemony's Era": ".......",
   "pob/unique/staff/Jiquani's Potential": "....x..",
@@ -279,7 +277,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/staff/The Stormheart": ".......",
   "pob/unique/staff/The Stormwall": ".........",
   "pob/unique/staff/Taryn's Shiver": ".......",
-  "pob/unique/staff/Tremor Rod": "..n..n",
+  "pob/unique/staff/Tremor Rod": "......",
   "pob/unique/staff/The Whispering Ice": "......",
   "pob/unique/staff/Witchhunter's Judgment": "...",
   "pob/unique/staff/The Geomantic Gyre": "......cc",
@@ -354,7 +352,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/shield/Kiloava's Bluster": ".....",
   "pob/unique/shield/Mistwall": ".......",
   "pob/unique/shield/Replica Mistwall": ".......",
-  "pob/unique/shield/Mutewind Pennant": "......x",
+  "pob/unique/shield/Mutewind Pennant": ".......",
   "pob/unique/shield/Thousand Teeth Temu": "......",
   "pob/unique/shield/Cowards' Wail": ".......",
   "pob/unique/shield/Apep's Slumber": ".......",
@@ -365,7 +363,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/shield/Esh's Mirror": "......",
   "pob/unique/shield/Esh's Visage": ".......",
   "pob/unique/shield/The Eternal Apple": ".......",
-  "pob/unique/shield/Kongming's Stratagem": ".t.....",
+  "pob/unique/shield/Kongming's Stratagem": ".......",
   "pob/unique/shield/Light of Lunaris": ".......",
   "pob/unique/shield/Malachai's Loop": ".......",
   "pob/unique/shield/Manastorm": ".......",
@@ -402,7 +400,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/shield/Replica Victario's Charity": ".......",
   "pob/unique/shield/Font of Thunder": "......",
   "pob/unique/shield/Glitterdisc": ".......",
-  "pob/unique/shield/Jaws of Agony": ".tt...t",
+  "pob/unique/shield/Jaws of Agony": ".......",
   "pob/unique/shield/Leper's Alms": "......",
   "pob/unique/shield/Maligaro's Lens": "......",
   "pob/unique/shield/Perepiteia": "........",
@@ -452,7 +450,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/helmet/The Hallowed Monarch": "......",
   "pob/unique/helmet/Alpha's Howl": "......",
   "pob/unique/helmet/Replica Alpha's Howl": ".....x",
-  "pob/unique/helmet/Assailum": ".x...x.",
+  "pob/unique/helmet/Assailum": ".......",
   "pob/unique/helmet/Fairgraves' Tricorne": "....f",
   "pob/unique/helmet/Goldrim": "....",
   "pob/unique/helmet/Heatshiver": "......",
@@ -532,7 +530,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/helmet/Voll's Vision": "......",
   "pob/unique/helmet/Akoya's Gaze": "....",
   "pob/unique/helmet/Crown of the Pale King": ".....",
-  "pob/unique/helmet/Curtain Call": ".nnnn",
+  "pob/unique/helmet/Curtain Call": ".....",
   "pob/unique/helmet/Eye of Malice": "......",
   "pob/unique/helmet/Farrul's Bite": "......",
   "pob/unique/helmet/Fractal Thoughts": ".....",
@@ -567,7 +565,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/body/Lioneye's Vision": "......",
   "pob/unique/body/Iron Heart": "......",
   "pob/unique/body/The Iron Fortress": ".......",
-  "pob/unique/body/Perfidy": "b..x",
+  "pob/unique/body/Perfidy": "....",
   "pob/unique/body/Pragmatism": "....",
   "pob/unique/body/Solaris Lorica": "......",
   "pob/unique/body/Utula's Hunger": "....",
@@ -649,7 +647,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/body/Shroud of the Lightless": ".......",
   "pob/unique/body/Replica Shroud of the Lightless": "..",
   "pob/unique/body/Stasis Prison": "......",
-  "pob/unique/body/Tinkerskin": "..ttttt",
+  "pob/unique/body/Tinkerskin": ".......",
   "pob/unique/body/Victario's Influence": "......",
   "pob/unique/body/Servant of Decay": "...x.",
   "pob/unique/body/Seven Teachings": "....x..",
@@ -681,7 +679,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/gloves/Mercenary's Lot": "......",
   "pob/unique/gloves/Oskarm": "......",
   "pob/unique/gloves/Painseeker": "......",
-  "pob/unique/gloves/Hand of the Lords": ".t...tt",
+  "pob/unique/gloves/Hand of the Lords": ".x.....",
   "pob/unique/gloves/Allelopathy": "....x",
   "pob/unique/gloves/Replica Allelopathy": ".....",
   "pob/unique/gloves/Asenath's Gentle Touch": "........",
@@ -727,14 +725,14 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/gloves/Stormseeker": "......",
   "pob/unique/gloves/Algor Mortis": ".....",
   "pob/unique/gloves/Aukuna's Will": "......",
-  "pob/unique/gloves/Architect's Hand": "..ttt",
-  "pob/unique/gloves/Slavedriver's Hand": "..tttxtt",
+  "pob/unique/gloves/Architect's Hand": ".....",
+  "pob/unique/gloves/Slavedriver's Hand": "........",
   "pob/unique/gloves/Blasphemer's Grasp": ".......",
   "pob/unique/gloves/The Embalmer": ".....",
   "pob/unique/gloves/Facebreaker": "...f",
   "pob/unique/gloves/Fenumus' Weave": "......",
   "pob/unique/gloves/Soul Ascension": "....",
-  "pob/unique/gloves/Machina Mitts": ".n..n",
+  "pob/unique/gloves/Machina Mitts": ".....",
   "pob/unique/gloves/Ondar's Clasp": "....",
   "pob/unique/gloves/Malachai's Mark": ".....",
   "pob/unique/gloves/Shadows and Dust": ".......",
@@ -761,7 +759,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/boots/Abberath's Hooves": "......f",
   "pob/unique/boots/Atziri's Step": "....",
   "pob/unique/boots/The Blood Dance": ".......f",
-  "pob/unique/boots/Deerstalker": "t..tt",
+  "pob/unique/boots/Deerstalker": ".....",
   "pob/unique/boots/Orbala's Stand": "....",
   "pob/unique/boots/Doryani's Delusion/Velour Boots": ".....",
   "pob/unique/boots/Farrul's Chase": "......",
@@ -878,7 +876,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/belt/Replica Soul Tether": "....",
   "pob/unique/belt/Soulthirst": ".......",
   "pob/unique/belt/String of Servitude": "..",
-  "pob/unique/belt/Sunblast": "..t.ttt",
+  "pob/unique/belt/Sunblast": ".......",
   "pob/unique/belt/Survivor's Guilt": "......",
   "pob/unique/belt/The Tides of Time": ".......",
   "pob/unique/belt/Umbilicus Immortalis": ".....",
@@ -886,7 +884,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/belt/Wurm's Molt": "........",
   "pob/unique/belt/Ynda's Stand": ".....",
   "pob/unique/belt/Binds of Bloody Vengeance": ".....",
-  "pob/unique/belt/The Arkhon's Tools": "....xxg",
+  "pob/unique/belt/The Arkhon's Tools": "....xx.",
   "pob/unique/amulet/The Anvil": ".........",
   "pob/unique/amulet/Bloodsoaked Medallion": ".......",
   "pob/unique/amulet/Araku Tiki": "......",
@@ -1097,28 +1095,13 @@ export const EXCLUDED_UNIQUE_IDS = [
   "pob/unique/axe/Moonbender's Wing", // Moonbender's Wing（位移）
   "pob/unique/sword/Beltimber Blade", // Beltimber Blade（位移）
   "pob/unique/bow/Arborix", // Arborix（位移）
-  "pob/unique/staff/Fencoil", // Fencoil（陷阱）
-  "pob/unique/staff/Mirebough", // Mirebough（陷阱/地雷）
-  "pob/unique/staff/Tremor Rod", // Tremor Rod（地雷）
   "pob/unique/claw/Wildslash", // Wildslash（位移）
-  "pob/unique/shield/Kongming's Stratagem", // Kongming's Stratagem（陷阱）
-  "pob/unique/shield/Jaws of Agony", // Jaws of Agony（陷阱）
-  "pob/unique/helmet/Curtain Call", // Curtain Call（地雷）
-  "pob/unique/body/Perfidy", // Perfidy（旗帜）
   "pob/unique/body/Bronn's Lithe", // Bronn's Lithe（位移）
-  "pob/unique/body/Tinkerskin", // Tinkerskin（陷阱）
-  "pob/unique/gloves/Hand of the Lords", // Hand of the Lords（陷阱）
-  "pob/unique/gloves/Architect's Hand", // Architect's Hand（陷阱）
-  "pob/unique/gloves/Slavedriver's Hand", // Slavedriver's Hand（陷阱）
-  "pob/unique/gloves/Machina Mitts", // Machina Mitts（地雷）
-  "pob/unique/boots/Deerstalker", // Deerstalker（陷阱）
   "pob/unique/boots/Temptation Step", // Temptation Step（位移）
   "pob/unique/boots/Scornflux", // Scornflux（位移）
   "pob/unique/boots/The Stampede", // The Stampede（位移）
   "pob/unique/boots/Replica Stampede", // Replica Stampede（位移）
   "pob/unique/belt/Gluttony", // Gluttony（位移）
-  "pob/unique/belt/Sunblast", // Sunblast（陷阱）
-  "pob/unique/belt/The Arkhon's Tools", // The Arkhon's Tools（陷阱/地雷）
   "pob/unique/amulet/Badge of the Brotherhood", // Badge of the Brotherhood（位移）
   "pob/unique/amulet/Replica Badge of the Brotherhood", // Replica Badge of the Brotherhood（位移）
   "pob/unique/amulet/Star of Wraeclast", // Star of Wraeclast（位移）

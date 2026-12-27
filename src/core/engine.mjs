@@ -93,7 +93,7 @@ import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/
 import {POB_ACTIVE_DAMAGE_REGISTRY,pobActiveEncounter,pobActiveExposure,advancePobActiveDots} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
-import {consumeCharges,grantSkillCharge} from '../combat/charges.mjs';
+import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
 import {ensureBounties,claimBounty} from '../game/bounty.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
   trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
@@ -112,7 +112,7 @@ const recentKeys=new Set(['movement','stunEnemy','lifeFlask','minionSkill','crit
   'totemSummon','curseEnemy','cursedKill','minionDeath','heraldCrit',
   'mainHandHit','offHandHit','savageHit','castSpell','chillEnemy','spentLife',
   'consumeCorpse','guardLost','playerignite','playerfreeze','playershock','playerchill',
-  'fireSkill','vaalSkill','stanceChange','weaponCrit','uniqueHit',
+  'fireSkill','vaalSkill','stanceChange','weaponCrit','uniqueHit','mineDetonate',
   // Slot drinks record 'flask_'+base.id for every flask base (life/mana/
   // hybrid tiers included); derive from the base table so a new base
   // cannot outrun this whitelist and break save loading. The kind keys
@@ -188,6 +188,7 @@ function clusterMiscSignature(s,stats){
     s.intensityStacks||0,
     e?.hp>0?1:0,
     s.smokeCloudUntil>s.elapsed?1:0,
+    s.trapThrowMoveSpeedUntil>s.elapsed?1:0,
     Math.floor(elusiveEffect(s)*20),
     s.graspingVines||0,
     guardBuffActive(s)?1:0,
@@ -844,8 +845,8 @@ function trapEventHooks(s, stats, event, support) {
   const roll = chance => chance > 0 && random(s) < Math.min(1, chance);
   if (s.charges?.enabled) {
     const chances = event === 'trigger' ? {
-      power:(stats.powerChargeOnTrapTriggerChance || 0) + (support?.charges?.onTrapPower || 0),
-      frenzy:(stats.frenzyChargeOnTrapTriggerChance || 0) + (support?.charges?.onTrapFrenzy || 0),
+      power:stats.powerChargeOnTrapTriggerChance || 0,
+      frenzy:stats.frenzyChargeOnTrapTriggerChance || 0,
       endurance:stats.enduranceChargeOnTrapTriggerChance || 0,
     } : {
       power:stats.powerChargeOnTrapThrowChance || 0,
@@ -854,6 +855,15 @@ function trapEventHooks(s, stats, event, support) {
     };
     for (const [type, chance] of Object.entries(chances))
       if (roll(chance)) grantSkillCharge(s.charges, type);
+    // Slavedriver's Hand: one random charge type on trap trigger.
+    if (event === 'trigger' && roll(stats.randomChargeOnTrapTriggerChance || 0))
+      grantSkillCharge(s.charges,
+        ['endurance', 'frenzy', 'power'][Math.floor(random(s) * 3)]);
+  }
+  if (event === 'throw' && stats.movementSpeedOnTrapThrowPct) {
+    // Deerstalker: movement speed window on throwing a trap.
+    s.trapThrowMoveSpeedUntil = Math.max(s.trapThrowMoveSpeedUntil || 0,
+      s.elapsed + (stats.movementSpeedOnTrapThrowSeconds || 0));
   }
   if (event === 'trigger') {
     if (stats.lifeOnTrapTriggerPct)
@@ -862,9 +872,19 @@ function trapEventHooks(s, stats, event, support) {
     if (stats.energyShieldOnTrapTriggerPct)
       s.barrier = Math.min(stats.barrierMax,
         s.barrier + stats.barrierMax * stats.energyShieldOnTrapTriggerPct);
-    if (stats.phasingOnTrapTriggerSeconds)
+    // Tinkerskin flat recovery on trap trigger.
+    if (stats.lifeOnTrapTriggerFlat)
+      s.playerHp = Math.min(lifeRecoveryLimit(s, stats),
+        s.playerHp + stats.lifeOnTrapTriggerFlat);
+    if (stats.energyShieldOnTrapTriggerFlat)
+      s.barrier = Math.min(stats.barrierMax,
+        s.barrier + stats.energyShieldOnTrapTriggerFlat);
+    if (stats.phasingOnTrapTriggerSeconds
+        && roll(stats.phasingOnTrapTriggerChance ?? 1))
       s.phasingUntil = Math.max(s.phasingUntil || 0,
         s.elapsed + stats.phasingOnTrapTriggerSeconds);
+    // Kongming's Stratagem: Fog of War on trap trigger.
+    fireUniqueSkillEvent(s, 'trapTrigger', stats, {});
   }
 }
 
@@ -910,11 +930,17 @@ function deploymentForAction(s, stats) {
     ? (random(s) < (stats.assemblySupport.three || 0) ? 3
       : random(s) < (stats.assemblySupport.two || 0) ? 2
       : random(s) < (stats.assemblySupport.one || 0) ? 1 : 0) : 0;
+  // Architect's Hand: chance to throw up to N additional traps
+  // (uniform 1..N, same shape as Swift Assembly's extra count).
+  const chanceExtra = kind === 'trap' && stats.additionalTrapsChance
+    && random(s) < stats.additionalTrapsChance
+    ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalTrapsMax || 1)) : 0;
   const count = Math.max(1, sourceCounts)
     + (kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
     - (kind === 'totem' && stats.runebinder ? 1 : 0)
     + (kind === 'trap' ? Math.trunc(stats.additionalTraps || 0)
-        + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra : 0)
+        + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra
+        + chanceExtra : 0)
     + (kind === 'mine' ? Math.trunc(stats.additionalMines || 0)
         + Math.trunc(stats.mineSupport?.additional || 0) + assemblyExtra : 0);
   if (count <= 0) return null;
@@ -928,12 +954,27 @@ function deploymentForAction(s, stats) {
     increasedPct:stats.totemLifePct || 0,
   }) * count : null;
   const focused = kind === 'totem' ? focusedBallistaInfo(context) : null;
+  // Sunblast random scatter: traps land around the targeted location;
+  // in the pack abstraction that still covers the pack, so scatter
+  // itself changes no number (the cannot-be-triggered expiry delay
+  // below is the real tradeoff).
+  const trapScatter = kind === 'trap' && Boolean(stats.trapsThrownRandomly);
+  void trapScatter;
   const deployment = addDeployment(s.deployments, {
     kind:kind,
     sourceId:context.instance.id,
     count,
-    duration:Number.isFinite(duration) && duration > 0 ? duration : null,
-    interval:kind === 'trap' ? TRAP_TRIGGER_DELAY
+    // Sunblast expiry-triggered traps need the deployment alive at the
+    // expiry tick (deployments expire before actions advance), so the
+    // stored duration carries one trigger-delay of grace.
+    duration:Number.isFinite(duration) && duration > 0
+      ? duration + (kind === 'trap' && stats.trapsCannotBeTriggeredByEnemies
+        ? TRAP_TRIGGER_DELAY : 0) : null,
+    // Sunblast: traps cannot be triggered by enemies, so they only
+    // trigger when their duration expires.
+    interval:kind === 'trap' ? (stats.trapsCannotBeTriggeredByEnemies
+        ? Math.max(TRAP_TRIGGER_DELAY, duration || TRAP_TRIGGER_DELAY)
+        : TRAP_TRIGGER_DELAY)
       : kind === 'mine' ? (effects?.detonationDelay
           ?? (stats.mineSupport?.detonationMs ? stats.mineSupport.detonationMs / 1000 : .25))
       : (periodic
@@ -989,9 +1030,23 @@ function canPlaceMine(s, stats) {
 // Charged Mines grants charges per detonation. Returns true when the
 // encounter ended mid-sequence.
 function detonateArmedMines(s, contexts, recordDamage) {
-  let priorMines = 0;
   const armedTotal = s.deployments.instances.reduce((sum, d) =>
     d.kind === 'mine' && d.status === 'active' ? sum + d.count : sum, 0);
+  if (armedTotal > 0) s.recent.mineDetonate = s.elapsed;
+  // Tremor Rod: mines can be detonated an additional time. The second
+  // sequence runs immediately in the idle model (blastchain prior-mine
+  // count resets per sequence, as a fresh detonation would).
+  let rounds = 1;
+  for (const deployment of s.deployments.instances) {
+    if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
+    const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
+    if (!context) continue;
+    const {stats} = statsForGemContext(s, context);
+    rounds = Math.max(rounds,
+      1 + Math.trunc(stats.mineDetonateAdditionalTimes || 0));
+  }
+  for (let round = 0; round < rounds; round++) {
+  let priorMines = 0;
   for (const deployment of [...s.deployments.instances]) {
     if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
     const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
@@ -1008,10 +1063,6 @@ function detonateArmedMines(s, contexts, recordDamage) {
       if (scale !== 1)
         pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale};
       if (s.charges?.enabled && s.enemy?.hp > 0) {
-        if (support.charges?.onMineFrenzy && random(s) < support.charges.onMineFrenzy)
-          grantSkillCharge(s.charges, 'frenzy');
-        if (support.charges?.onMinePower && random(s) < support.charges.onMinePower)
-          grantSkillCharge(s.charges, 'power');
         if (stats.frenzyChargeOnMineDetonateChance
             && random(s) < stats.frenzyChargeOnMineDetonateChance)
           grantSkillCharge(s.charges, 'frenzy');
@@ -1027,7 +1078,8 @@ function detonateArmedMines(s, contexts, recordDamage) {
         return true;
       }
     }
-    detonateDeployment(s.deployments, deployment.id);
+    if (round === rounds - 1) detonateDeployment(s.deployments, deployment.id);
+  }
   }
   return false;
 }
@@ -1590,7 +1642,7 @@ function calculateStats(s,inactiveEquipment={},context){
   applyPobModConditions(s,result,skill);
   const addedEffectiveness=nativeBase?.addedEffectiveness ??
     gemAddedDamageEffectiveness(skill.id,effectiveGemLevel(s,skill.id,result,layout));
-  Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result)});
+  Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result),configurable:true});
   if(s.charges.enabled&&(result.usesChargeMods||result.usesChargeScaling)){
     result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
   }
@@ -1838,6 +1890,16 @@ function calculateStats(s,inactiveEquipment={},context){
   // default + fold legacy alias channels, resolve deployment modes and
   // the placed-banner aura into the shared stat pools.
   mergeTrapMineBannerStats(result);
+  // Charged Traps/Mines support charge chances fold into the contract
+  // keys so the charge system enables for trap/mine builds and the
+  // event hooks read one channel.
+  if(support.charges){
+    result.powerChargeOnTrapTriggerChance+=support.charges.onTrapPower||0;
+    result.frenzyChargeOnTrapTriggerChance+=support.charges.onTrapFrenzy||0;
+    result.powerChargeOnMineDetonateChance+=support.charges.onMinePower||0;
+    result.frenzyChargeOnMineDetonateChance+=support.charges.onMineFrenzy||0;
+  }
+  Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result),configurable:true});
   result.trapMode=Boolean(support.trapMode);
   result.mineMode=Boolean(support.mineMode);
   result.trapSupport=support.trap||null;
@@ -1871,6 +1933,11 @@ function calculateStats(s,inactiveEquipment={},context){
   result.additionalProjectiles += support.additionalProjectiles || 0;
   result.additionalProjectiles += result.socketedExtraProjectiles || 0;
   result.areaOfEffectPct += support.areaOfEffectPct || 0;
+  // Slavedriver's Hand: trap-used skills gain area.
+  if (result.trapMode) result.areaOfEffectPct += result.trapAreaOfEffectPct || 0;
+  // Deerstalker: movement speed window after throwing a trap.
+  if (s.trapThrowMoveSpeedUntil > s.elapsed)
+    result.movementSpeed += result.movementSpeedOnTrapThrowPct || 0;
   const meleeArea = skill.tags.includes('近战') && skill.tags.includes('范围');
   if (meleeArea) {
     const size = result.stance === 'sand' ? result.sandMeleeAreaSize : result.bloodMeleeAreaSize;
@@ -1918,6 +1985,13 @@ function calculateStats(s,inactiveEquipment={},context){
   for(const check of result.passiveCombatChecks??[])check.active=passiveCombatCondition(check.condition,s,result);
   result.onLowLife=!result.chaosImmune&&(s.playerHp<=result.fullLife*.5||!!result.countAsLowLife);
   applyUniqueLifeConditions(result,s);
+  // Final-phase lines can add mines per throw (Curtain Call attribute
+  // thresholds): refresh the derived throw count / threshold options.
+  result.minePerThrow=1+Math.trunc(result.additionalMines||0)
+    +Math.trunc(support.mine?.additional||0);
+  result.mineThresholdOptions=mineThresholdOptions(result.mineLimitTotal,result.minePerThrow);
+  result.mineDetonateThreshold=clampMineThreshold(
+    s.mineDetonateThreshold??5,result.mineLimitTotal,result.minePerThrow);
   result.accuracy=(result.accuracy+result.dexterity*2)*(1+result.accuracyPct);
   const nativeParts=nativeBase?.hitParts??{};
   const virtualCorpsePerMille=skill.effects.virtualCorpseFirePerMilleStat
@@ -2020,6 +2094,9 @@ function calculateStats(s,inactiveEquipment={},context){
   if(skill.tags.includes('范围'))result.damagePct+=result.areaPct;
   if(result.trapMode)result.damagePct+=result.trapDamagePct||0;
   if(result.mineMode)result.damagePct+=result.mineDamagePct||0;
+  // Machina Mitts: mine damage leeched as life (real leech pipeline;
+  // this skill context's hits are the mine detonations).
+  if(result.mineMode)result.lifeLeech+=result.mineDamageLifeLeechPct||0;
   if(skill.tags.includes('反击'))result.damagePct+=result.retaliationDamagePct||0;
   if(isMinion)result.damagePct+=result.minionPct;
   const isSpell=skill.tags.includes('法术'),isMelee=skill.tags.includes('近战');
@@ -2260,8 +2337,11 @@ function calculateStats(s,inactiveEquipment={},context){
       * (1 + result.actionSpeedPct));
   } else if (result.trapMode) {
     // Trap throw time is 1 second, scaled by trap throwing speed.
+    // Architect's/Slavedriver's Hand: cast speed modifiers also apply.
     result.interval = 1 / Math.max(.01, (1 + (result.trapThrowSpeedPct || 0)
-      + (support.trap?.throwSpeedPct || 0)) * (1 + result.actionSpeedPct));
+      + (support.trap?.throwSpeedPct || 0)
+      + (result.castSpeedAppliesToTrapThrowingSpeed
+        ? result.castSpeed || 0 : 0)) * (1 + result.actionSpeedPct));
   }
   if (skill.id === DETONATE_MINES_ID)
     result.interval = .25 / Math.max(.01, 1 + result.actionSpeedPct);
@@ -5455,6 +5535,11 @@ function advanceGameLoop(s,seconds){
         // Hale Negator: gain a Spirit Charge every second.
         if(stats.spiritChargePerSecond)
           gainSpiritCharge(s,stats.spiritChargeCap||0);
+        // Machina Mitts: lose a Power Charge each second without a
+        // recent mine detonation (Recently = 4s).
+        if(stats.losePowerChargePerSecondNoDetonate&&s.charges.enabled
+          &&!recently(s,'mineDetonate',4))
+          loseOneCharge(s.charges,'power');
       }
       if(stats.nearbyChilled&&e.hp>0){
         e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct)));
@@ -6854,7 +6939,7 @@ export function deserializeGame(text){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
   if(!raw.recent||typeof raw.recent!=='object'||Array.isArray(raw.recent)||
     Object.entries(raw.recent).some(([key,time])=>!recentKeys.has(key)||!finite(time,0,raw.elapsed)))throw Error('近期战斗事件无效。');
-  for(const key of ['elusiveUntil','elusiveAt','unholyMightUntil','smokeCloudUntil','arcaneSurgeUntil','intimidateNextUntil','alchemistGeniusUntil']){
+  for(const key of ['elusiveUntil','elusiveAt','unholyMightUntil','smokeCloudUntil','arcaneSurgeUntil','intimidateNextUntil','alchemistGeniusUntil','trapThrowMoveSpeedUntil']){
     if(raw[key]===undefined)raw[key]=0;
     if(!finite(raw[key],0,raw.elapsed+120))throw Error('增益计时无效。');
   }

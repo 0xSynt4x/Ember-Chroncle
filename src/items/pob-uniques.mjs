@@ -12,8 +12,9 @@ export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/po
 
 const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
 // 掉落池语义（用户 2026-12-26 拍板，2026-12-27 修订）：传奇全部接入进
-// 常规掉落池，不再按 restricted 挡件；例外两类整件不掉落：含陷阱/地雷/
-// 位移/旗帜（本游戏不做系统）词条的（注册表 EXCLUDED_UNIQUE_IDS，28 件），
+// 常规掉落池，不再按 restricted 挡件；例外两类整件不掉落：含位移
+// （本游戏不做系统）词条的（注册表 EXCLUDED_UNIQUE_IDS，13 件；陷阱/
+// 地雷/旗帜已实施，相关 13 件 2026-12-27 恢复进池），
 // 与 3.20+ 新增的（version-exclusions 名单，用户只玩到 3.19）。掉落、
 // 王座兑换 legendChoices、远古石/污秽神话石/机会石都走 pobUniquesFor(Slot)
 // 的 ordinary 池，追猎奖励名单由测试保证不在排除名单内。
@@ -30,8 +31,7 @@ export function uniqueInDropPool(def) {
 // 未实现标「未生效」，不做系统标「本游戏不做X」。注册表缺失/过期时回退
 // 旧口径（未映射标未生效）。
 const NOTE_BY_CODE = {
-  x: '未生效', c: '工艺系统未开放', t: '本游戏不做陷阱', n: '本游戏不做地雷',
-  g: '本游戏不做陷阱/地雷', v: '本游戏不做位移', b: '本游戏不做旗帜',
+  x: '未生效', c: '工艺系统未开放', v: '本游戏不做位移',
 };
 export function uniqueLineAnnotation(def, index) {
   const code = UNIQUE_LINE_NOTES[def?.id]?.[index];
@@ -44,16 +44,7 @@ export function uniqueExclusionReason(def) {
   if (!def || uniqueInDropPool(def)) return null;
   const version = post319UniqueVersion(def.english);
   if (version) return `不掉落 · ${version} 新增，本作只到 3.19`;
-  const systems = [...new Set([...(UNIQUE_LINE_NOTES[def.id] ?? '')]
-    .filter(code => 'tngvb'.includes(code))
-    .map(code => NOTE_BY_CODE[code].replace('本游戏不做', '')))];
-  if (systems.includes('陷阱/地雷')) {
-    for (const part of ['陷阱', '地雷']) {
-      const at = systems.indexOf(part);
-      if (at >= 0) systems.splice(at, 1);
-    }
-  }
-  return `不掉落 · 本游戏不做${systems.join('、') || '陷阱/地雷/位移/旗帜'}`;
+  return '不掉落 · 本游戏不做位移';
 }
 const ordinary = POB_UNIQUES.filter(uniqueInDropPool);
 const byBase = Map.groupBy(ordinary, def => def.baseId);
@@ -519,7 +510,7 @@ function effectCount(line, item, s, isAttack) {
 // Rolled text of an unmapped line, joining split fragments whose second
 // half carries the condition ("Gain ... if you've" + "used a Sapphire
 // Flask Recently"). Yields [text, linesConsumed].
-const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges)$/;
+const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges|of your Traps are Triggered by an Enemy)$/;
 function rolledUniqueText(item, line, index) {
   let text = line.text;
   const rolled = item.uniqueValues?.[index] || [];

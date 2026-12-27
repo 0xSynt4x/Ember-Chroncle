@@ -1,8 +1,9 @@
 // Unique item lines not covered by the generated mapping. Generic rules
-// follow the original text; lines tied to cut systems (movement skills,
-// mines, traps) and pure flavour return {cut:true} / {flavour:true}.
+// follow the original text; lines tied to cut systems (movement skills;
+// trap/mine/banner wired 2026-12-27) and pure flavour return
+// {cut:true} / {flavour:true}.
 const pct = v => Number(v) / 100;
-const CUT = /Trap|Mine|Leap Slam|Smoke Mine|Blink Arrow|Cyclone|Lightning Warp|Dash|Frostblink|Flame Dash|Shield Charge|Whirling Blades|Phase Run|Withering Step|Bodyswap|Flicker Strike/i;
+const CUT = /Leap Slam|Smoke Mine|Blink Arrow|Cyclone|Lightning Warp|Dash|Frostblink|Flame Dash|Shield Charge|Whirling Blades|Phase Run|Withering Step|Bodyswap|Flicker Strike/i;
 // B13a: "Uses both hand slots" / "Counts as Dual Wielding" are real
 // equipment mechanics (equipment-requirements / equipment-stats), and
 // "Cannot roll Caster Modifiers" is a crafting restriction handled by
@@ -2031,8 +2032,73 @@ const B8_UNIMPLEMENTED_LINES = [
 const SPECIAL_IMPLEMENTED_LINES = [
   /^Searing Exarch Item$/,
   /^Eater of Worlds Item$/,
+  // Assailum Snipe: unique-skills tick channels socketed bow skills
+  // and reads the stage bonus from the item line.
+  /^Socketed Non-Channelling Bow Skills are Triggered by Snipe$/,
+  /^\+\d+ to maximum Snipe Stages$/,
 ];
 const SPECIAL_RULES = [
+  // 陷阱/地雷/旗帜传奇恢复批（2026-12-27）：契约键见
+  // src/skills/trap-mine-banner.mjs，结算在 engine 部署/引爆/触发钩子。
+  [/^([\d.]+)% increased Trap Damage$/,
+    m => ({trapDamagePct: pct(m[1])})],
+  [/^([\d.]+)% increased Mine Damage$/,
+    m => ({mineDamagePct: pct(m[1])})],
+  [/^([\d.]+)% (increased|reduced) Trap Throwing Speed$/,
+    m => ({trapThrowSpeedPct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)})],
+  [/^([\d.]+)% (increased|reduced) Mine Throwing Speed$/,
+    m => ({mineThrowSpeedPct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)})],
+  [/^([\d.]+)% (increased|reduced) Trap and Mine Throwing Speed$/,
+    m => ({trapThrowSpeedPct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1),
+      mineThrowSpeedPct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)})],
+  [/^Mines have ([\d.]+)% increased Detonation Speed$/,
+    m => ({mineDetonationSpeed: pct(m[1])})],
+  [/^([\d.]+)% (increased|reduced) Trap Duration$/,
+    m => ({trapDurationPct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)})],
+  [/^Skills which Throw Traps throw up to ([\d.]+) additional Traps$/,
+    m => ({additionalTraps: Number(m[1])})],
+  [/^([\d.]+)% chance to throw up to ([\d.]+) additional Traps$/,
+    m => ({additionalTrapsChance: pct(m[1]),
+      additionalTrapsMax: Number(m[2])})],
+  [/^Can have up to ([\d.]+) additional Traps placed at a time$/,
+    m => ({trapLimit: Number(m[1])})],
+  [/^Traps cannot be triggered by Enemies$/,
+    {trapsCannotBeTriggeredByEnemies: 1}],
+  [/^Traps from Skills are thrown randomly around targeted location$/,
+    {trapsThrownRandomly: 1}],
+  [/^Mines can be Detonated an additional time$/,
+    {mineDetonateAdditionalTimes: 1}],
+  [/^([\d.]+)% chance to gain a (Power|Frenzy|Endurance) Charge when you Throw a Trap$/,
+    m => ({[{Power: 'powerChargeOnTrapThrowChance',
+      Frenzy: 'frenzyChargeOnTrapThrowChance',
+      Endurance: 'enduranceChargeOnTrapThrowChance'}[m[2]]]: pct(m[1])})],
+  [/^([\d.]+)% chance to gain a (Power|Frenzy|Endurance) Charge when your Trap is triggered by an Enemy$/,
+    m => ({[{Power: 'powerChargeOnTrapTriggerChance',
+      Frenzy: 'frenzyChargeOnTrapTriggerChance',
+      Endurance: 'enduranceChargeOnTrapTriggerChance'}[m[2]]]: pct(m[1])})],
+  [/^([\d.]+)% chance to gain an Endurance, Frenzy or Power Charge when any of your Traps are Triggered by an Enemy$/,
+    m => ({randomChargeOnTrapTriggerChance: pct(m[1])})],
+  [/^([\d.]+)% chance to gain Phasing for ([\d.]+) seconds when your Trap is triggered by an Enemy$/,
+    m => ({phasingOnTrapTriggerChance: pct(m[1]),
+      phasingOnTrapTriggerSeconds: Number(m[2])})],
+  [/^Recover ([\d.]+) Life when your Trap is triggered by an Enemy$/,
+    m => ({lifeOnTrapTriggerFlat: Number(m[1])})],
+  [/^Recover ([\d.]+) Energy Shield when your Trap is triggered by an Enemy$/,
+    m => ({energyShieldOnTrapTriggerFlat: Number(m[1])})],
+  [/^([\d.]+)% increased Movement Speed for ([\d.]+) seconds on Throwing a Trap$/,
+    m => ({movementSpeedOnTrapThrowPct: pct(m[1]),
+      movementSpeedOnTrapThrowSeconds: Number(m[2])})],
+  [/^Skills used by Traps have ([\d.]+)% increased Area of Effect$/,
+    m => ({trapAreaOfEffectPct: pct(m[1])})],
+  [/^Skills which throw Traps Cost Life instead of Mana$/,
+    {trapSkillsCostLife: 1}],
+  // Assailum Snipe lines settle in unique-skills tick; cut here.
+  [/^Socketed Non-Channelling Bow Skills are Triggered by Snipe$/, {cut: true}],
+  [/^\+\d+ to maximum Snipe Stages$/, {cut: true}],
+  [/^([\d.]+)% of Damage dealt by your Mines is Leeched to you as Life$/,
+    m => ({mineDamageLifeLeechPct: pct(m[1])})],
+  [/^Lose a Power Charge each second if you have not Detonated Mines Recently$/,
+    {losePowerChargePerSecondNoDetonate: 1}],
   // Sign of the Sin Eater：盟友受击的异常改施加到玩家（engine 敌方回合）
   [/^Enemies inflict Elemental Ailments on you instead of nearby Allies$/,
     {signSinEaterRedirect: 1}],
@@ -2136,6 +2202,20 @@ const SPECIAL_FLAG_KEYS = new Set(SPECIAL_RULES.flatMap(([, fn]) =>
     'grantEnemyChaoticMightOnKillChance', 'enchantmentMagnitudePct',
     'felbogCurseEffectPct', 'felbogCurseThresholdPct',
     'eternalExarchCullPct',
+    // 陷阱/地雷恢复批契约键（engine 部署/触发/引爆钩子消费）
+    'trapDamagePct', 'mineDamagePct', 'trapThrowSpeedPct',
+    'mineThrowSpeedPct', 'mineDetonationSpeed', 'trapDurationPct',
+    'additionalTraps', 'additionalTrapsChance', 'additionalTrapsMax',
+    'trapLimit', 'trapsCannotBeTriggeredByEnemies', 'trapsThrownRandomly',
+    'mineDetonateAdditionalTimes', 'powerChargeOnTrapThrowChance',
+    'frenzyChargeOnTrapThrowChance', 'enduranceChargeOnTrapThrowChance',
+    'powerChargeOnTrapTriggerChance', 'frenzyChargeOnTrapTriggerChance',
+    'enduranceChargeOnTrapTriggerChance', 'randomChargeOnTrapTriggerChance',
+    'phasingOnTrapTriggerChance', 'phasingOnTrapTriggerSeconds',
+    'lifeOnTrapTriggerFlat', 'energyShieldOnTrapTriggerFlat',
+    'movementSpeedOnTrapThrowPct', 'movementSpeedOnTrapThrowSeconds',
+    'trapAreaOfEffectPct', 'trapSkillsCostLife', 'mineDamageLifeLeechPct',
+    'losePowerChargePerSecondNoDetonate',
   ]));
 
 const B13_RULES = [
@@ -2638,6 +2718,12 @@ const PLAYER_AILMENT_WORDS = {
 // generic core mapping would be an estimate. Each entry: [regex, fn(m, ctx)]
 // returning a condGate/condScale result or null.
 const COND_SPECIFIC = [
+  // Curtain Call: attribute thresholds grant an additional mine per
+  // throw (final phase reads the resolved panel attributes).
+  [/^Skills which throw Mines throw up to 1 additional Mine if you have at least ([\d.]+) (Dexterity|Intelligence)$/,
+    (m, ctx) => condGate(ctx.final &&
+      ctx.final[m[2].toLowerCase()] >= Number(m[1]),
+      {additionalMines: 1}, 'final')],
   // Esh's Visage: chaos does not bypass ES while not on Low Life.
   [/^Chaos Damage taken does not bypass Energy Shield while not on Low Life$/,
     (m, ctx) => condGate(ctx.final ? !ctx.final.lowLife : false,
@@ -3177,6 +3263,11 @@ export function conditionalUniqueLineStats(text, ctx = {}) {
     const m = clean.match(re);
     if (m) { found = fn(m, ctx); break; }
   }
+  // Trap/mine/banner lines settle through the text channel's contract
+  // keys (SPECIAL_RULES); the generic conditional cores would fold
+  // them into all-damage / all-area substitutes.
+  if (!found && /\bTraps?\b|\bMines?\b|\bBanner\b|\bValour\b/i.test(clean))
+    return null;
   if (!found) found = condGeneric(clean, ctx);
   if (!found) found = condScaling(clean, ctx);
   if (!found) return null;

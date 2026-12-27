@@ -5,8 +5,8 @@
 // the highest level (resolvePobSupportLinks dedupes by effect).
 // Quality/level/reservation socket lines are parsed here too and applied
 // by gem-loadout (quality/level/XP per member) and the reservation
-// runtime. Trap/mine/movement supports never appear: those uniques are
-// excluded from the pool by user decision.
+// runtime. Trap/mine supports inject like any other (systems wired
+// 2026-12-27); movement supports still never appear.
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
@@ -30,6 +30,9 @@ for (const gem of POB_SUPPORT_GEMS) {
 // gem (no catalog entry, createGemInstance rejects it).
 export const CRAB_TOTEM_ID = 'unique-crab-totem';
 SUPPORT_ID_BY_NAME.set('crab totem', CRAB_TOTEM_ID);
+// Mirebough prints the singular "Cluster Trap"; the gem is Cluster Traps.
+if (SUPPORT_ID_BY_NAME.has('cluster traps'))
+  SUPPORT_ID_BY_NAME.set('cluster trap', SUPPORT_ID_BY_NAME.get('cluster traps'));
 export const CRAB_TOTEM_DEFINITION = Object.freeze({
   id: CRAB_TOTEM_ID, name: '螃蟹图腾', english: 'Crab Totem',
   description: '被辅助的法术改为由螃蟹图腾施放，伤害降低 50%，施法速度降低 40%。',

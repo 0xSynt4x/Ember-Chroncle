@@ -14,9 +14,9 @@ import {rollUniqueFlask, rollUniqueTincture}
   from '../src/items/unique-flasks.mjs';
 import {shopCatalog} from '../src/items/shop.mjs';
 
-test('传奇装备池剔除 3.20+：902 件，Defiance of Destiny 等不在池', () => {
+test('传奇装备池剔除 3.20+：915 件，Defiance of Destiny 等不在池', () => {
   const pool = POB_UNIQUES.filter(uniqueInDropPool);
-  assert.equal(pool.length, 902);
+  assert.equal(pool.length, 915);
   assert.ok(pool.every(d => !post319UniqueVersion(d.english)));
   for (const name of ['Defiance of Destiny', "Rakiata's Dance",
     "Jiquani's Potential", 'Svalinn', 'Original Sin']) {

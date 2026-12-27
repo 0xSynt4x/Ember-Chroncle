@@ -3,7 +3,7 @@
 // 状态口径：
 //  mapped-*      生成器已映射（pob-uniques.mjs 通道）
 //  granted-trigger 授予/触发技能描述符通道（unique-skills.mjs，按运行时
-//                uniqueSkillDescriptors 实测；被排除技能如 Dash/Bear Trap
+//                uniqueSkillDescriptors 实测；被排除技能如 Dash
 //                不产生描述符，如实落到 cut）
 //  implemented-cut 已在状态/系统模块真生效、文本通道 cut 防双计的词条
 //                （unique-effects 的 *_IMPLEMENTED_LINES 清单，via 记清单名：
@@ -55,8 +55,9 @@ const IMPLEMENTED_LISTS = [
   ['special-rules', 'SPECIAL_IMPLEMENTED_LINES'],
 ].map(([via, name]) => [via, implementedList(name)]);
 
-// 插槽辅助注入以辅助名能解析为准：解析不了的（如 Cluster Trap，陷阱
-// 系统不做）注入通道不产生效果，不能因 SOCKETED 清单命中就标生效。
+// 插槽辅助注入以辅助名能解析为准：解析不了的注入通道不产生效果，
+// 不能因 SOCKETED 清单命中就标生效。（Cluster Trap 单数别名已在
+// unique-socketed 注册，陷阱/地雷辅助正常注入。）
 const SUPPORT_LINE = /^Socketed (?:Gems|Spells|Slam Gems|Minion Gems|Curse Gems|Melee Gems) are [Ss]upported by [Ll]evel \d+ (.+)$/;
 const unresolvedSupport = text => {
   const match = text.match(SUPPORT_LINE);
@@ -126,7 +127,7 @@ function conditionalResult(text) {
 
 // 与 pob-uniques unmappedUniqueText 的拼接规则一致：下一条是条件尾巴时
 // 两条拼成一句求值，尾巴本身不再单独结算。
-const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges)$/;
+const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges|of your Traps are Triggered by an Enemy)$/;
 
 // 下游消费语料：src 下全部 .mjs，排除词条生产方本身
 function walk(dir) {
@@ -224,9 +225,8 @@ function classifyTextResult(text, result) {
 
 // 机制分类（有序，先命中先算）
 const CATEGORIES = [
-  ['cut-system-trap-mine', '不做系统·陷阱地雷', /\bTrap\b|\bMine\b|Traps|Mines/i, '与已拍板不做冲突'],
+  // 陷阱/地雷/旗帜已于 2026-12-27 实施，不再是已砍系统；只剩位移。
   ['cut-system-movement', '不做系统·位移', /Movement Skill|Travel Skill|Leap Slam|Blink Arrow|Lightning Warp|Flame Dash|Frostblink|Shield Charge|Whirling Blades|Phase Run|Withering Step|Bodyswap|Flicker Strike|Smoke Mine|\bDash\b|Cyclone/i, '与已拍板不做冲突'],
-  ['cut-system-banner', '不做系统·旗帜', /Banner/i, '与已拍板不做冲突'],
   ['trigger', '触发技能', /^Triggers?\b|Trigger a Socketed|Trigger Socketed|on Critical Strike$|Commandment/i, '需新机制（已有宝石触发通道可复用）'],
   ['granted', '授予技能', /^Grants\b/i, '需新机制'],
   ['socketed-support', '插槽辅助/插槽宝石', /Socketed .*Supported by|Socketed Gems|Level of Socketed|Quality of Socketed|Socketed .* Gems|Gems Socketed/i, '需新机制（插槽系统已有）'],
@@ -342,10 +342,12 @@ for (const def of POB_UNIQUES) {
           row.status = keys.length && deadKeys.length === keys.length
             ? 'text-deadkey' : 'conditional-eval';
         } else {
-          let result = uniqueLineStats(text);
+          // Runtime pobUniqueStats feeds the joined text to both
+          // channels; mirror that here.
+          let result = uniqueLineStats(joined);
           let via = 'unique-effects';
-          if (!result) { result = ascLineStats(text); via = result ? 'ascendancy-effects' : null; }
-          Object.assign(row, classifyTextResult(text, result), {via});
+          if (!result) { result = ascLineStats(joined); via = result ? 'ascendancy-effects' : null; }
+          Object.assign(row, classifyTextResult(joined, result), {via});
           if (unresolved) row.via = `socketed-unresolved:${unresolved}`;
         }
       }

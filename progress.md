@@ -531,3 +531,10 @@ Implementation in progress. Browser and new mechanics checks pending.
 - stats 契约键全部真消费（trap/mine 伤害/投掷/上限/持续/冷却回复/额外颗数、valourGainPct、bannerEffectPct、bannerDurationPct）。
 - 与原版不一致/抽象口径：陷阱触发延迟固定 0.25 秒；英勇按场结算非逐杀；旗帜只做插旗光环未做携带光环，范围放大走怪群范围倍率；Conversion 被转化敌人仍可被玩家伤害（单血池）；冷却陷阱充能次数未建模（仍单冷却）；辅助地雷无每颗保留魔力（原生地雷保留不变）；Snipe 自动蓄满释放。
 - 专项测试 tests/trap-mine-banner.test.mjs 8 项全过；旧陷阱/地雷 skip 测试恢复（active-deployment、pob-mine-runtime）；覆盖矩阵重跑 524/255/1/42 零未决。全量套件 1500 秒超时未跑完（1463 过/63 失败，抽查失败与改前 HEAD 相同为既有）。
+
+## 2026-12-27 · 传奇装备恢复批：陷阱/地雷/旗帜 13 件恢复进池（本地，未打包未推送）
+- 候选 13 件全部真接线恢复，无一落选：Fencoil、Mirebough、Tremor Rod、Kongming's Stratagem、Jaws of Agony、Curtain Call、Perfidy、Tinkerskin、Architect's Hand、Slavedriver's Hand、Machina Mitts、Deerstalker、Sunblast。池 902→915 件（1075 − 13 位移 − 149 件 3.20+ + 2 重叠）；注册表生效 6240→6285/6445、未生效 83→79、不做系统 63→22（只剩位移）；池内未生效 21→18 条、17→15 件（击退 4、钓鱼 3、击中偷球 2、缺系统 8、移动消退 1）。已砍系统 3 条（Mutewind 号召、Assailum 狙击两条）标完成。Hand of the Lords（3.27）/The Arkhon's Tools（3.26）继续版本排除，位移 13 件继续排除。
+- 接线：插槽辅助授予走通用注入（Cluster Trap 单数别名补齐）；unique-effects 新增陷阱/地雷契约键规则并防条件通道顶替；Jaws 授予 25 级熊陷阱自动施放（冷却/伤害读源行、减益同主技能陷阱通道）；Kongming 陷阱触发 Fog of War 致盲 4 秒；Curtain 属性门槛 final 阶段求值并反映每投颗数/阈值；Architect 5% 几率均匀额外 1–4 个；Sunblast +2 陷阱、不能被敌人触发改到期触发、随机落点怪群抽象不改数值；Slavedriver 生命代替魔力+范围+随机球；Machina 地雷偷取进真偷取管线、未引爆每秒掉暴击球；Tinkerskin 触发回血 100/回盾 50/相位/狂怒球；Deerstalker 投掷移速窗；Tremor Rod 引爆两次（第二轮立即、blastchain 计数重置）；Assailum 狙击阶段上限读装备词条。
+- 顺带修两个真问题：陷阱/地雷得球键未注册为球来源导致球系统对陷阱地雷构筑不启用（Charged Traps/Mines 辅助得球一并折叠进契约键、旧存档补默认值）；Sunblast 到期触发被部署过期抢先永不触发（部署寿命加一个触发延迟宽限）。Perfidy 探针异常查清为力量需求未达被卸装，非接线问题。
+- 档位：照社区权重确认 10 件（Fencoil/Jaws/Deerstalker T5、Kongming/Curtain T4、Tremor/Perfidy/Tinkerskin T3、Machina/Sunblast T2），Mirebough/Architect/Slavedriver 未对上社区表默认 T3 已注明。
+- 专项测试 tests/unique-trap-mine-banner-restore.test.mjs 9 项；相关组（trap-mine-banner/unique-line-registry/unique-era-pool/version-exclusions/专项）32 项全过（改前基线 23 项 1 失败为注册表计数过期，本批消除）。

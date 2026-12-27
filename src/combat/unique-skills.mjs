@@ -17,7 +17,7 @@
 // noted inline; nothing is estimated.
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {UNIQUE_SKILL_DATA} from '../data/unique-skill-data.mjs';
-import {DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {DAMAGE_BASE,DAMAGE_INCREMENT,GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {outgoing} from './defense.mjs';
 import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
@@ -104,13 +104,16 @@ export const GRANTED_CATALOG_SKILLS={
   'Enduring Cry':'pob-enduring-cry','Blight':'pob-blight',
   'Scorching Ray':'pob-scorching-ray','Smite':'pob-smite',
   'Snipe':'pob-snipe','Wintertide Brand':'pob-wintertide-brand',
+  'Bear Trap':'pob-bear-trap',
 };
-// Trap/mine/movement/flag granted or triggered skills are excluded
-// from the unique pool by user decision; their lines stay inert.
+// Movement granted/triggered skills stay excluded by user decision;
+// trap/mine/banner wired 2026-12-27 (Bear Trap granted, Fog of War
+// triggered). Support names (Trap/Cluster Trap/Blastchain Mine/Trap
+// And Mine Damage) are socketed-support lines, not granted skills.
 const EXCLUDED_SKILLS=new Set(['Spirit Burst','Tentacle Whip',
   'Summon Volatile Anomaly','Death Walk','Void Shot',
   'Trap','Cluster Trap','Blastchain Mine',
-  'Dash','Frostblink','Lightning Warp','Bear Trap','Fog of War',
+  'Dash','Frostblink','Lightning Warp',
   'Trap And Mine Damage']);
 
 const KNOWN_GRANTED=new Set([...Object.keys(UNIQUE_SKILL_EFFECT_BY_NAME),
@@ -118,6 +121,7 @@ const KNOWN_GRANTED=new Set([...Object.keys(UNIQUE_SKILL_EFFECT_BY_NAME),
   'Animate Weapon',"Assassin's Mark",'Intimidating Cry','Rain of Arrows',
   'Toxic Rain','Summon Raging Spirit','Summon Phantasm']);
 const EVENT_PATTERNS=[
+  [/when your Trap is triggered/i,'trapTrigger'],
   [/on Melee Critical Strike|on Melee Crit/i,'meleeCrit'],
   [/on Critical Strike with this Weapon/i,'weaponCrit'],
   [/on Critical Strike/i,'crit'],
@@ -703,6 +707,8 @@ const SUMMON_TRIGGERS={
 };
 function descriptorCooldown(descriptor){
   if(descriptor.cooldown>0)return descriptor.cooldown;
+  // Bear Trap source row cooldown (4s, stored uses settle as cadence).
+  if(descriptor.name==='Bear Trap')return 4;
   const textCooldown=descriptor.text?.match(/(\d+(?:\.\d+)?) second Cooldown/i);
   if(textCooldown)return Number(textCooldown[1]);
   const data=skillData(descriptor.name);
@@ -731,6 +737,19 @@ function fireDescriptor(state,stats,descriptor,helpers,context={}){
     return true;
   }
   switch(name){
+    case 'Fog of War':{
+      // Kongming's Stratagem: smoke cloud blinds enemies in the area
+      // (standard 4s blind/smoke duration, same channel as Smoke Mine).
+      if(state.enemy?.hp>0){
+        state.enemy.blindUntil=Math.max(state.enemy.blindUntil||0,
+          state.elapsed+4);
+        state.enemy.blindEvasionReduction=Math.max(
+          state.enemy.blindEvasionReduction||0,.2);
+      }
+      state.smokeCloudUntil=Math.max(state.smokeCloudUntil||0,
+        state.elapsed+4);
+      return true;
+    }
     case 'Shade Form':{
       // Replica Eternity Shroud: 20% on Hit (chance rolled above),
       // 3s physical immunity, 40s cooldown not recovering during buff.
@@ -824,7 +843,7 @@ const GRANTED_ACTIVE_CAST=new Set(['Blight','Scorching Ray','Smite',
   'Summon Bestial Ursa',"Summon Doedre's Effigy",'Summon Stone Golem',
   'Animate Weapon','Rain of Arrows','Toxic Rain','Summon Raging Spirit',
   "Assassin's Mark",'Intimidating Cry',
-  'Frostbite','Summon Shaper Memory']);
+  'Frostbite','Summon Shaper Memory','Bear Trap']);
 export function tickUniqueSkills(state,stats,dt,helpers){
   const descriptors=uniqueSkillDescriptors(state);
   if(!descriptors.length)return;
@@ -965,7 +984,11 @@ export function tickUniqueSkills(state,stats,dt,helpers){
       // triggered-bow cooldown. Idle abstraction: always channel to
       // full stages while an enemy is present.
       if(enemy?.hp>0&&state.equipment?.weapon?.weaponType==='bow'){
-        const maxStages=(data?.constantStats?.snipe_max_stacks||6)+2;
+        // Stage bonus read from the item line (+2 on Assailum).
+        const stageBonus=Number(uniqueById.get(descriptor.item?.uniqueId)
+          ?.lines.map(line=>line.text.match(/^\+(\d+) to maximum Snipe Stages$/))
+          .find(Boolean)?.[1]||0);
+        const maxStages=(data?.constantStats?.snipe_max_stacks||6)+stageBonus;
         const stageSeconds=.8/Math.max(.1,1+(stats.attackSpeed||0));
         if(now>=(us.counters.snipeNext||0)){
           us.counters.snipeNext=now+stageSeconds;
@@ -988,8 +1011,11 @@ export function tickUniqueSkills(state,stats,dt,helpers){
         }
       }else us.stacks.snipeStages=0;
     }else if(descriptor.kind==='granted'&&GRANTED_ACTIVE_CAST.has(name)){
-      const cooldown=Math.max(descriptorCooldown(descriptor),
+      let cooldown=Math.max(descriptorCooldown(descriptor),
         data?.castTime||1,1);
+      // Bear Trap is a trap skill: trap cooldown recovery applies.
+      if(name==='Bear Trap')
+        cooldown/=1+(stats.trapCooldownRecoveryPct||0);
       if(now>=(us.readyAt[key]||0)&&enemy?.hp>0){
         us.readyAt[key]=now+cooldown;
         castGrantedActive(state,stats,descriptor,helpers);
@@ -1020,6 +1046,46 @@ function castGrantedActive(state,stats,descriptor,helpers){
   const {name}=descriptor;
   const us=uniqueSkillState(state);
   switch(name){
+    case 'Bear Trap':{
+      // Jaws of Agony granted level 25 Bear Trap: secondary physical
+      // hit from the source level row (type-3 interpolation) plus the
+      // trap/mine damage-taken and movement-speed debuff, same enemy
+      // fields the main-skill trap pulse writes in engine.
+      const gem=GEM_LEVEL_DATA['pob-bear-trap'];
+      const row=gem?.sourceLevelRows[Math.max(0,descriptor.level-1)];
+      const constants=gem?.constantStats??{};
+      const enemy=state.enemy;
+      if(enemy?.hp>0){
+        const seconds=(constants.base_skill_effect_duration??3000)/1000
+          *(1+(stats.skillDurationPct||0));
+        enemy.bearTrapUntil=Math.max(enemy.bearTrapUntil||0,
+          state.elapsed+seconds);
+        enemy.bearTrapTakenPct=
+          (constants['bear_trap_damage_taken_+%_from_traps_and_mines']??25)/100;
+        enemy.bearTrapSlowPct=Math.abs(
+          constants['bear_trap_movement_speed_+%_final']??-80)/100;
+      }
+      const eff=gem?.sourceSkillDefinition?.baseEffectiveness?.value;
+      const inc=gem?.sourceSkillDefinition?.incrementalEffectiveness?.value;
+      if(row&&eff){
+        const scale=effectivenessScale(
+          {baseEffectiveness:eff,incrementalEffectiveness:inc||0},
+          row.levelRequirement||80);
+        const base=((row.statValues.secondary_minimum_base_physical_damage||0)
+          +(row.statValues.secondary_maximum_base_physical_damage||0))/2*scale;
+        const scaled=scaleParts({physical:base},
+          {...stats,damagePct:(stats.damagePct||0)+(stats.trapDamagePct||0)},
+          {area:true});
+        const critChance=Math.min(.95,
+          ((row.sourceFields?.critChance??6)/100)
+          *(1+(stats.critChancePct||0)));
+        const crit=random(state)<critChance;
+        settleHit(state,stats,{amount:scaled.total
+          *(crit?(stats.critMulti||1.5):1),parts:{physical:1},crit},
+          helpers.recordDamage);
+      }
+      return;
+    }
     case 'Enduring Cry':helpers.enduringCry?.(descriptor.level);return;
     case 'Call of Steel':{
       us.stacks.steelShards=Math.min(12,(us.stacks.steelShards||0)+4);
