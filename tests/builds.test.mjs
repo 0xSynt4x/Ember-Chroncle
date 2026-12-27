@@ -352,8 +352,8 @@ test('large-step and quarter-second settlement match during active ailments and 
 test('old versions, invalid socket definitions, disconnected trees and nonfinite effects are rejected',()=>{
   const s=createGame();for(const mutate of [s=>s.version=VERSION-1,s=>s.equipment.weapon.weaponType='sword',s=>s.gemInstances[s.equipment.weapon.sockets.gemIds[0]].definitionId='missing-gem',s=>s.allocated.push('warrior-0-10'),s=>s.barrier='Infinity',s=>s.actionCount=-1,s=>s.equipment.body={}]){const raw=structuredClone(s);mutate(raw);assert.throws(()=>deserializeGame(serializeGame(raw)));}
 });
-test('enemy stats and rarity stay unchanged while wearable drop frequency is reduced',()=>{
-  assert.deepEqual(DROP_RULES,{equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001});
+test('enemy stats stay unchanged and drop rules follow pack tuning',()=>{
+  assert.deepEqual(DROP_RULES,{equipment:.02,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,unique:.028,exalt:.00002,divine:.00001,flask:.01,tincture:.01});
   for(const z of ZONES){const m=monsterStats(z);assert.equal(m.maxHp,Math.round((60+z.level*13)*1.025**z.level));assert.equal(m.interval,1.9);}
 });
 
