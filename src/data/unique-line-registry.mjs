@@ -8,8 +8,8 @@
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   t 本游戏不做陷阱 / n 本游戏不做地雷 / g 本游戏不做陷阱/地雷 /
 //   v 本游戏不做位移 / b 本游戏不做旗帜
-// 当前计数（共 6445 条）：生效 6112、flavour 21、
-// 工艺系统未开放 38、未生效 211、
+// 当前计数（共 6445 条）：生效 6118、flavour 21、
+// 工艺系统未开放 38、未生效 205、
 // 不做系统 63
 // （陷阱 30、地雷 8、陷阱/地雷 2、位移 22、旗帜 1）。
 // EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（28 件），
@@ -249,7 +249,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/staff/The Winds of Fate": ".......",
   "pob/unique/staff/The Blood Thorn": "......",
   "pob/unique/staff/Replica Blood Thorn": "......",
-  "pob/unique/staff/The Broken Elegy": "....xx",
+  "pob/unique/staff/The Broken Elegy": "....x.",
   "pob/unique/staff/Cane of Unravelling": ".......",
   "pob/unique/staff/The Crustacean's Call": "..x...",
   "pob/unique/staff/Disintegrator": "..........",
@@ -689,8 +689,8 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/gloves/Demon Stitcher": "....",
   "pob/unique/gloves/Doedre's Tenure": "...",
   "pob/unique/gloves/Doedre's Malevolence": "......",
-  "pob/unique/gloves/Grip of the Council": ".....x",
-  "pob/unique/gloves/Replica Grip of the Council": ".....x",
+  "pob/unique/gloves/Grip of the Council": "......",
+  "pob/unique/gloves/Replica Grip of the Council": "......",
   "pob/unique/gloves/Kalisa's Grace": ".....",
   "pob/unique/gloves/Replica Kalisa's Grace": ".....",
   "pob/unique/gloves/Sadima's Touch": "....",
@@ -718,7 +718,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/gloves/Saqawal's Winds": "......",
   "pob/unique/gloves/Shackles of the Wretched": "......x",
   "pob/unique/gloves/Shaper's Touch": ".......",
-  "pob/unique/gloves/Southbound": "....x",
+  "pob/unique/gloves/Southbound": ".....",
   "pob/unique/gloves/Triad Grip": "......",
   "pob/unique/gloves/Volkuur's Guidance": "......",
   "pob/unique/gloves/Replica Volkuur's Guidance": "......",
@@ -901,7 +901,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/amulet/Eternal Damnation": "......",
   "pob/unique/amulet/Badge of the Brotherhood": "..v.v.",
   "pob/unique/amulet/Replica Badge of the Brotherhood": "...vv.",
-  "pob/unique/amulet/Bisco's Collar": ".xx",
+  "pob/unique/amulet/Bisco's Collar": "...",
   "pob/unique/amulet/Blightwell": "......",
   "pob/unique/amulet/Blood of Corruption": ".....",
   "pob/unique/amulet/Bloodgrip": ".....x",

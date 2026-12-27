@@ -71,3 +71,23 @@ test('内在信念：狂怒球上限为零（不能获得狂怒球）', () => {
   assert.equal(charges.cap.frenzy, 0);
   assert.equal(charges.cap.power, 3);
 });
+
+test('批2映射：Bisco/Southbound/Esh 条件混沌保护', async () => {
+  assert.deepEqual(uniqueLineStats(
+    '125% increased Rarity of Items Dropped by Slain Magic Enemies'),
+    {biscoMagicRarity: 1.25});
+  assert.deepEqual(uniqueLineStats(
+    '42% increased Quantity of Items Dropped by Slain Normal Enemies'),
+    {biscoNormalQuantity: .42});
+  assert.deepEqual(uniqueLineStats('Your Hits can only Kill Frozen Enemies'),
+    {hitsOnlyKillFrozen: 1});
+  const {conditionalUniqueLineStats} =
+    await import('../src/items/unique-effects.mjs');
+  const line = 'Chaos Damage taken does not bypass Energy Shield while not on Low Life';
+  const ctx = lowLife => ({enemy: {}, player: {ailments: {}},
+    gear: {}, allies: {}, recent: () => false,
+    final: {lowLife, fullLife: !lowLife}});
+  assert.deepEqual(conditionalUniqueLineStats(line, ctx(false))?.stats,
+    {chaosEsProtect: 1});
+  assert.equal(conditionalUniqueLineStats(line, ctx(true))?.stats, null);
+});

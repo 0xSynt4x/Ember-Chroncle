@@ -169,6 +169,8 @@ const DYNAMIC_TEMPLATES = [
     "'armorApplies'+capType(type)"],
   [/^chanceToBe(?:Ignited|Shocked|Chilled|Frozen)$/,
     "'chanceToBe' + pastTense[key]"],
+  [/^minionExtraPhysicalAs(?:Cold|Fire|Lightning|Chaos)$/,
+    "'minionExtraPhysicalAs'+to[0].toUpperCase()+to.slice(1)"],
 ];
 const consumed = key => new RegExp(`\\b${key}\\b`).test(corpus) ||
   (key.endsWith('GemLevel') && corpus.includes("endsWith('GemLevel')")) ||

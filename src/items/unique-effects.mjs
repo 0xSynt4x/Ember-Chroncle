@@ -596,6 +596,11 @@ const BATCH6 = [
     m => ({explodeOnFungalKillChaosLifePct: pct(m[1])})],
   [/^You have Fungal Ground around you while stationary$/, {fungalGroundStationary: 1}],
   [/^Inner Conviction$/, {innerConviction: 1}],
+  [/^([\d.]+)% increased Rarity of Items Dropped by Slain Magic Enemies$/,
+    m => ({biscoMagicRarity: pct(m[1])})],
+  [/^([\d.]+)% increased Quantity of Items Dropped by Slain Normal Enemies$/,
+    m => ({biscoNormalQuantity: pct(m[1])})],
+  [/^Your Hits can only Kill Frozen Enemies$/, {hitsOnlyKillFrozen: 1}],
   [/^Curse Skills cost Life instead of Mana$/, {curseLifeCost: 1}],
   [/^Curse Aura Skills reserve Life instead of Mana$/, {curseLifeReserve: 1}],
   [/^Gain a random Blood Shrine buff every 10 seconds$/, {shrine: 1}],
@@ -2274,7 +2279,8 @@ const B13B_FLAG_KEYS = new Set([
   'nonChaosBypassEsPct', 'flatPhysicalTakenExtra',
   // 2026-12-27 批1真通道 flag（条件词拦截豁免）
   'chargeShareEndurance', 'chaosEsProtect', 'chaosNoBypassPct',
-  'onslaughtOnVaalSeconds', 'innerConviction',
+  'onslaughtOnVaalSeconds', 'innerConviction', 'hitsOnlyKillFrozen',
+  'biscoMagicRarity', 'biscoNormalQuantity',
 ]);
 
 export function uniqueLineStats(text) {
@@ -2443,6 +2449,10 @@ const PLAYER_AILMENT_WORDS = {
 // generic core mapping would be an estimate. Each entry: [regex, fn(m, ctx)]
 // returning a condGate/condScale result or null.
 const COND_SPECIFIC = [
+  // Esh's Visage: chaos does not bypass ES while not on Low Life.
+  [/^Chaos Damage taken does not bypass Energy Shield while not on Low Life$/,
+    (m, ctx) => condGate(ctx.final ? !ctx.final.lowLife : false,
+      {chaosEsProtect: 1}, 'final')],
   // B13b conditionals (enemy/player/gear state the context already has).
   [/^Enemies Frozen by you take ([\d.]+)% increased Damage$/,
     (m, ctx) => condGate(ctx.enemy.frozen,

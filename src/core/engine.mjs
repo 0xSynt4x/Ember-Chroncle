@@ -2293,10 +2293,13 @@ function memberMultipliers(s,stats,kind){
   const frozenBonus=e?.frozen>0?(stats.frozenItemRarity||0):0;
   const shockedBonus=e?.shockTime>0?(stats.shockedItemRarity||0):0;
   return {
-    quantity:quantityMultiplier({playerIIQ:stats.itemQuantity||0,
+    // Bisco's Collar: quantity from normal enemies, rarity from magic.
+    quantity:quantityMultiplier({playerIIQ:(stats.itemQuantity||0)
+      +(kind==='normal'?(stats.biscoNormalQuantity||0):0),
       monsterQuantity:inherent.quantity,mapQuantity:mods.quantity}),
     // 剧情隐藏 IIR 只在此叠加进原始值走递减，不进 stats，面板不显示。
-    rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus+campaignHiddenIIR(s.level),
+    rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus+campaignHiddenIIR(s.level)
+      +(kind==='magic'?(stats.biscoMagicRarity||0):0),
       monsterRarity:inherent.rarity,mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor}),
     mods,
   };
@@ -3574,6 +3577,9 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
   if(isAttack){const gains=curseOnHitGains(s,e);
     if(!stats.vaalPact&&(gains.life||gains.lifeLeech))s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life+actualDamage*gains.lifeLeech);
     if(gains.mana||gains.manaLeech)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana+actualDamage*gains.manaLeech);}
+  // Southbound: your hits can only kill frozen enemies.
+  if(stats.hitsOnlyKillFrozen&&!(e.frozen>0)&&actualDamage>=e.hp)
+    actualDamage=Math.max(0,e.hp-1);
   e.hp=Math.max(0,e.hp-actualDamage);recordDamage(e,'direct',actualDamage);
   if(e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
     s.recent.cull=s.elapsed;
