@@ -8,6 +8,7 @@ import {
   pobUniquesForSlot, uniqueExclusionReason, uniqueInDropPool, uniqueLineAnnotation,
 } from '../src/items/pob-uniques.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../src/data/unique-line-registry.mjs';
+import {post319UniqueVersion} from '../src/data/version-exclusions.mjs';
 import {legendDetails, huntView} from '../src/ui/hunt-view.mjs';
 import {legendView} from '../src/ui/legend-view.mjs';
 import {itemDetail} from '../src/items/wardrobe.mjs';
@@ -39,17 +40,18 @@ test('注册表覆盖全部传奇且标注码与词条逐条对齐', () => {
     POB_UNIQUES.reduce((sum, def) => sum + def.lines.length, 0));
 });
 
-test('排除名单与标注码同源：含不做系统词条的件整件不掉落，其余全进池', () => {
+test('排除名单与标注码同源：不做系统件与 3.20+ 新增不掉落，其余全进池', () => {
   const excluded = new Set(EXCLUDED_UNIQUE_IDS);
   assert.equal(excluded.size, EXCLUDED_UNIQUE_IDS.length);
   for (const def of POB_UNIQUES) {
     const hasSystemLine = [...UNIQUE_LINE_NOTES[def.id]].some(code => 'tngvb'.includes(code));
     assert.equal(excluded.has(def.id), hasSystemLine, def.english);
-    assert.equal(uniqueInDropPool(def), !hasSystemLine, def.english);
-    assert.equal(uniqueExclusionReason(def) === null, !hasSystemLine, def.english);
+    // 掉落只到 3.19（2026-12-27 定版）：3.20+ 新增同样不进池。
+    const inPool = !hasSystemLine && !post319UniqueVersion(def.english);
+    assert.equal(uniqueInDropPool(def), inPool, def.english);
+    assert.equal(uniqueExclusionReason(def) === null, inPool, def.english);
   }
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length,
-    POB_UNIQUES.length - EXCLUDED_UNIQUE_IDS.length);
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 902);
 });
 
 test('排除件不进任何获取渠道：掉落/王座兑换/远古石/污秽神话石/追猎', () => {
@@ -110,7 +112,8 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
     assert.equal(line.code, 'c', `${english}: ${line.original}`);
     assert.equal(line.note, '工艺系统未开放', `${english}: ${line.original}`);
     assert.match(line.text, /（工艺系统未开放）/, `${english}: ${line.text}`);
-    assert.ok(uniqueInDropPool(find(english)), english);
+    // 工艺类整件进池仅限 3.19 及以前；3.20+ 新增件按版本剔除。
+    assert.equal(uniqueInDropPool(find(english)), !post319UniqueVersion(english), english);
   }
   // flavour 真未实现标未生效，不冒充纯外观。
   for (const [english, part] of [
@@ -166,8 +169,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 248);
-  assert.equal(counts['.'], 6075);
+  assert.equal(counts.x, 205); // 2026-12-27 词条批1/2 生效后
+  assert.equal(counts['.'], 6118);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);
@@ -184,10 +187,11 @@ test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
   assert.doesNotMatch(lifesprig, /未生效/);
   // 文本忠实生效的未映射词条在图鉴里标「生效」而非旧口径的「未生效」。
   assert.match(legendDetails(find('Dusktoe')), /生效　\+50% to Chaos Resistance during any Flask Effect/);
-  // 工艺类在图鉴里标「工艺系统未开放」，整件不显示不掉落。
+  // 工艺类在图鉴里标「工艺系统未开放」；Serle's 为 3.25 新增，
+  // 按只到 3.19 显示不掉落原因。
   const serle = legendDetails(find("Serle's Masterwork"));
   assert.match(serle, /工艺系统未开放　Can be Enchanted by a Kalguuran Runesmith/);
-  assert.doesNotMatch(serle, /不掉落/);
+  assert.match(serle, /不掉落 · 3\.25\.0 新增，本作只到 3\.19/);
   // 图鉴列表里排除件只出现在「其他传奇」归档并带不掉落原因，不可选中兑换。
   const s = createGame('witch', 20261226);
   s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;

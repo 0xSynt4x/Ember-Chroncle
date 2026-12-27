@@ -2,7 +2,8 @@ import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
 
 export const HUNTS = [
   {id:'tide', zone:2, boss:'退潮使·弥洛', uniqueId:'pob/unique/amulet/Replica Karui Ward'},
-  {id:'choir', zone:6, boss:'失声指挥·伊芙', uniqueId:'pob/unique/helmet/Replica Heatshiver'},
+  // Replica Heatshiver 为 3.23 新增，掉落只到 3.19，改原版 Heatshiver。
+  {id:'choir', zone:6, boss:'失声指挥·伊芙', uniqueId:'pob/unique/helmet/Heatshiver'},
   {id:'nova', zone:10, boss:'陨星司辰·岚', uniqueId:'pob/unique/gloves/Breathstealer'},
 ].map(hunt => {
   const {name, slot, dropLevel} = pobUniqueDefinition(hunt.uniqueId);

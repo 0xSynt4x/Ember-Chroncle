@@ -84,10 +84,10 @@ test('批2映射：Bisco/Southbound/Esh 条件混沌保护', async () => {
   const {conditionalUniqueLineStats} =
     await import('../src/items/unique-effects.mjs');
   const line = 'Chaos Damage taken does not bypass Energy Shield while not on Low Life';
-  const ctx = lowLife => ({enemy: {}, player: {ailments: {}},
+  const ctx = lowLife => ({phase: 'final', enemy: {}, player: {ailments: {}},
     gear: {}, allies: {}, recent: () => false,
     final: {lowLife, fullLife: !lowLife}});
-  assert.deepEqual(conditionalUniqueLineStats(line, ctx(false))?.stats,
+  assert.deepEqual(conditionalUniqueLineStats(line, ctx(false)),
     {chaosEsProtect: 1});
-  assert.equal(conditionalUniqueLineStats(line, ctx(true))?.stats, null);
+  assert.deepEqual(conditionalUniqueLineStats(line, ctx(true)), {});
 });

@@ -41,7 +41,7 @@ test('eight minutes of fast farming drops equipment per pack member',()=>{
     drops+=s.lootStats.drops;kills+=summary.kills;
     assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   }
-  assert.ok(drops/kills>.08&&drops/kills<.35,`actual wearable drops per encounter: ${drops/kills}`);
+  assert.ok(drops/kills>.3&&drops/kills<1.2,`actual wearable drops per encounter: ${drops/kills}`); // 2026-12-27 掉率上调
 });
 
 test('eight-minute offline loot, combat and currency match online frames exactly',()=>{

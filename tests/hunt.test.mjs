@@ -56,10 +56,10 @@ test('进行中的地图和远征不被追猎打断',()=>{
   }
 });
 
-test('每十敌替换首领，属性增强；取消不改当前遭遇，读档后只发一次印记',()=>{
+test('每二十敌替换首领（2026-12-27 首领节奏定版），属性增强；取消不改当前遭遇，读档后只发一次印记',()=>{
   const s=veteran();act(s,'hunt',first);s.running=true;
   for(let tick=0;tick<400&&!s.enemy?.isBoss;tick++)advanceGame(s,.25);
-  assert.equal(s.kills,9);assert.deepEqual(s.hunt.seals,{});
+  assert.equal(s.kills,19);assert.deepEqual(s.hunt.seals,{});
   const boss=monsterStats(ZONES[first.zone],true);
   assert.equal(s.enemy.name,first.boss);assert.equal(s.enemy.huntId,first.id);
   assert.equal(s.enemy.maxHp,Math.round(boss.maxHp*1.5));assert.equal(s.enemy.damage,boss.damage*1.15);
@@ -76,7 +76,7 @@ test('固定种子离线与在线实战一致，每次胜利给印记且能额�
   const s=reload(start),offline=reload(start);advanceGame(s,3600);const report=claimOffline(offline,3600);
   assert.equal(report.kills,s.kills);assert.ok(s.bossKills>40);
   assert.ok(s.inventory.length<s.inventoryLimit,'追猎传奇需要足够的行囊空间');
-  assert.equal(s.bossKills,Math.floor(s.kills/10));assert.equal(s.hunt.seals[first.id],s.bossKills);
+  assert.equal(s.bossKills,Math.floor(s.kills/20));assert.equal(s.hunt.seals[first.id],s.bossKills);
   assert.deepEqual(offline.hunt,s.hunt);assert.deepEqual(offline.inventory,s.inventory);
   const drops=reload(offline).inventory.filter(item=>item.uniqueId===first.uniqueId);
   assert.ok(drops.length>0);for(const item of drops)checkItem(item,first);

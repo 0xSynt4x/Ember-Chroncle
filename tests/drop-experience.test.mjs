@@ -17,7 +17,7 @@ test('每成员装备期望随数量倍率上升，首领单次判定率独立',
     const chance=equipmentDropChance(false,quantity);
     assert.ok(chance>=previous);previous=chance;
   }
-  assert.equal(equipmentDropChance(false,0),.02);
+  assert.equal(equipmentDropChance(false,0),.08); // 2026-12-27 掉率上调定版
   assert.equal(equipmentDropChance(true,0),.04);
   assert.ok(equipmentDropChance(true,4)>equipmentDropChance(false,0));
 });
@@ -33,8 +33,8 @@ test('成员掉落：普通成员与首领的装备产量落在新模型区间',
     }
     counts.push(drops);
   }
-  // 普通成员：1 次判定 ×2% ≈ 80/4000；首领：5 次判定 ×4% ≈ 800/4000（同种类限制略降）
-  assert.ok(counts[0]>40&&counts[0]<140,JSON.stringify(counts));
+  // 普通成员：1 次判定 ×8% ≈ 320/4000；首领：5 次判定 ×4% ≈ 800/4000（同种类限制略降）
+  assert.ok(counts[0]>200&&counts[0]<460,JSON.stringify(counts));
   assert.ok(counts[1]>500&&counts[1]<1100,JSON.stringify(counts));
 });
 

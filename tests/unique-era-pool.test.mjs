@@ -33,13 +33,14 @@ test('名单内传奇可生成且通过传奇校验', () => {
   assert.ok(validatePobUnique(item));
 });
 
-test('传奇全部接入：除不做系统（陷阱/地雷/位移/旗帜）相关件外全进掉落池', () => {
+test('传奇全部接入：除不做系统相关件与 3.20+ 新增外全进掉落池（只到 3.19）', () => {
   for (const def of POB_UNIQUES) {
     assert.equal(pobUniquesForSlot(def.slot).includes(def), uniqueInDropPool(def), def.english);
     assert.equal(pobUniquesFor(def.baseId).includes(def), uniqueInDropPool(def), def.english);
   }
-  // 1075 件中 28 件含不做系统词条，整件不掉落（名单见 unique-line-registry）。
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, POB_UNIQUES.length - 28);
+  // 1075 件中 28 件含不做系统词条整件不掉落，145 件为 3.20+ 新增
+  // （掉落只到 3.19 定版），池内 902 件。
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 902);
 });
 
 test('王座兑换（legendChoices）含名单内传奇', () => {

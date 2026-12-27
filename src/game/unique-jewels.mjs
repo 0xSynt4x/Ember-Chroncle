@@ -843,6 +843,8 @@ export function unresolvedUniqueJewelLines() {
     resistAlloc: {fire: .5, cold: .5, lightning: .5},
   };
   for (const def of UNIQUE_JEWEL_DEFS) {
+    // 只统计池内件：整件排除与 3.20+ 新增（只到 3.19）不算未解决。
+    if (!uniqueJewelInDropPool(def)) continue;
     for (const line of def.lines) {
       const text = line.replace(RANGE, (m, a, b) => String((Number(a) + Number(b)) / 2));
       const radiusStats = def.radius

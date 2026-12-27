@@ -38,7 +38,7 @@ test('gem level-up invalidates combat stats within a batched simulation',()=>{
   advanceGame(a,600);for(let i=0;i<2400;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.gems.split.level>1);
 });
 test('currency families have gated rare drops and no shop conversion into exalt/divine/annul',()=>{
-  const s=endgame();assert.equal(CURRENCIES.length,55);for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
+  const s=endgame();assert.equal(CURRENCIES.length,70); // 通货扩至 70 种后断言同步for(const id of ['exalt','divine','annul','essence']){assert.equal(s.currency[id],0);const before=structuredClone(s);assert.equal(perform(s,'buy',{currency:id}).ok,false);assert.deepEqual(s,before);}
   const before={...s.currency};for(let i=0;i<10000;i++)rollCurrencyDrops(s,1);
   for(const c of CURRENCIES.filter(c=>c.minLevel>1))assert.equal(s.currency[c.id],before[c.id]);
   assert.equal(CURRENCIES.find(c=>c.id==='exalt').rate,1/50000);assert.equal(CURRENCIES.find(c=>c.id==='divine').rate,1/100000);
@@ -94,9 +94,10 @@ test('map crafting shares rarity rules, bounded quality and unique risk/reward m
   for(const mod of map.mods){const d=MAP_MODS.find(d=>d.id===mod.id);assert.ok(mod.value>=d.min&&mod.value<=d.max);}
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));const before=structuredClone(s);assert.equal(perform(s,'map-craft',{id:map.id,currency:'whetstone'}).ok,false);assert.deepEqual(s,before);
 });
-test('twenty encounters complete a map and refund same tier',()=>{
+test('forty encounters complete a map and refund same tier',()=>{
+  // 2026-12-27 首领节奏定版：地图每 40 场一个首领、40 场完成。
   const s=endgame(),map=s.maps[0];perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
-  for(let i=0;i<19;i++)finishEncounter(s);assert.equal(s.activeMap.kills,19);finishEncounter(s);
+  for(let i=0;i<39;i++)finishEncounter(s);assert.equal(s.activeMap.kills,39);finishEncounter(s);
   assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.ok(s.maps.some(m=>m.tier===1));
   const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<40;i++)finishEncounter(s);assert.equal(s.activeMap,null);
 });

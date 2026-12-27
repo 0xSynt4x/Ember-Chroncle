@@ -44,7 +44,7 @@ test('weapon removal pauses combat, saves empty hands, and re-equipping restores
 });
 
 test('member equipment expectation scales with quantity multiplier',()=>{
-  assert.equal(equipmentDropChance(false,0),.02);
+  assert.equal(equipmentDropChance(false,0),.08); // 2026-12-27 掉率上调定版
   assert.equal(equipmentDropChance(true,0),.04);
   assert.ok(equipmentDropChance(false,2)>equipmentDropChance(false,0));
 });
@@ -61,7 +61,7 @@ test('actual normal and boss kills use multi-roll drops and third-boss condition
     }
     counts.push(drops);if(isBoss)assert.ok(thirdDrops>0);
   }
-  assert.ok(counts[0]>40&&counts[0]<140,JSON.stringify(counts)); // member rolls
+  assert.ok(counts[0]>200&&counts[0]<460,JSON.stringify(counts)); // member rolls 8%
   assert.ok(counts[1]>500&&counts[1]<1100,JSON.stringify(counts)); // boss quantity rolls
 });
 
