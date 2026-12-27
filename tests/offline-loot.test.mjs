@@ -24,11 +24,11 @@ function fastFarmer(seed){
   prepareSupportSockets(s);
   assert.ok(perform(s,'skill',{skillId:'cyclone'}).ok);
   assert.ok(perform(s,'support',{id:'haste',slot:0}).ok);
-  s.playerHp=getStats(s).maxHp;s.running=true;
+  s.playerHp=getStats(s).maxHp;s.running=true;s.autoSalvage='off';s.autoSellTier=-1;
   return s;
 }
 
-test('eight minutes of fast farming keeps wearable loot below half an empty bag',()=>{
+test('eight minutes of fast farming drops equipment per pack member',()=>{
   let drops=0,kills=0;
   // Four seeds: each eight-minute exact simulation now takes ~40s of
   // wall time, so twenty seeds cannot finish inside the per-file budget.
@@ -36,12 +36,12 @@ test('eight minutes of fast farming keeps wearable loot below half an empty bag'
   for(let seed=1;seed<=4;seed++){
     const s=fastFarmer(seed),summary=claimOffline(s,480);
     assert.ok(summary.kills>=500,'fixture must really farm quickly');
-    assert.ok(summary.items<40,`seed ${seed}: ${summary.items} items in eight minutes`);
+    assert.ok(summary.items<96,`seed ${seed}: ${summary.items} items in eight minutes`);
     assert.equal(s.inventory.length,summary.items);assert.equal(s.autoSalvage,'off');
     drops+=summary.items;kills+=summary.kills;
     assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   }
-  assert.ok(drops/kills>.01&&drops/kills<.025,`actual wearable drops per kill: ${drops/kills}`);
+  assert.ok(drops/kills>.08&&drops/kills<.35,`actual wearable drops per encounter: ${drops/kills}`);
 });
 
 test('eight-minute offline loot, combat and currency match online frames exactly',()=>{
