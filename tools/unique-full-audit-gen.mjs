@@ -52,6 +52,7 @@ const IMPLEMENTED_LISTS = [
   ['unique-states', 'B6_IMPLEMENTED_LINES'],
   ['unique-conversion-ailments', 'B7_IMPLEMENTED_LINES'],
   ['unique-systems', 'B8_IMPLEMENTED_LINES'],
+  ['special-rules', 'SPECIAL_IMPLEMENTED_LINES'],
 ].map(([via, name]) => [via, implementedList(name)]);
 
 // 插槽辅助注入以辅助名能解析为准：解析不了的（如 Cluster Trap，陷阱
@@ -136,7 +137,10 @@ function walk(dir) {
 }
 const corpus = walk(new URL('../src', import.meta.url).pathname)
   .filter(p => !/unique-effects\.mjs|pob-unique-data\.mjs|ascendancy-effects\.mjs/.test(p))
-  .filter(p => !p.includes('/src/data/'))
+  // pob-passive-effects.mjs is hand-written logic (passive condition
+  // evaluation, e.g. Rigwald's Curse claw modifiers), not generated data.
+  .filter(p => !p.includes('/src/data/')
+    || p.endsWith('/src/data/pob-passive-effects.mjs'))
   .map(p => readFileSync(p, 'utf8')).join('\n');
 // GemLevel 后缀键由 systems.mjs endsWith('GemLevel') + gem-levels.mjs 字段表动态消费
 // 转化/额外伤害/属性需求键由 conversion.mjs、equipment-requirements.mjs

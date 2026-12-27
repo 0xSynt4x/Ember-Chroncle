@@ -2002,8 +2002,6 @@ const B8_UNIMPLEMENTED_LINES = [
   /^Warcries Knock Back and Interrupt Enemies in a smaller Area$/,
   /^Totems have 100% increased Movement Speed$/,
   /^Count as Blocking Attack Damage from the first target Hit with each Shield Attack$/,
-  /^Spell Skills always deal Critical Strikes on final Repeat$/,
-  /^Spell Skills cannot deal Critical Strikes except on final Repeat$/,
   /^You have Elemental Conflux if the stars are aligned$/,
 ];
 
@@ -2016,6 +2014,124 @@ const B8_UNIMPLEMENTED_LINES = [
 // for the registry's craft annotation. Checked before the generic
 // batches so their estimated substitutes cannot win.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 2026-12-27 特殊规则批（异常/地面/光环/其他特殊规则）：每条返回的键都有
+// 下游真消费者（注释标明文件），行为在对应系统结算。无通道的同批词条
+// （阻碍免疫×2、敌人法力吸取保护×2、移动流血×2、盟友法力回复、智慧卷轴）
+// 不在此表，保持未生效标注，原因见 plan/传奇词条未生效清单.md。
+// ---------------------------------------------------------------------------
+// 已在别处真生效、文本通道 cut 防双计：Eternal Struggle 势力标记由
+// pob-uniques hasInfluence 按词条文本判定（势力计数/对侧戒指条件）。
+const SPECIAL_IMPLEMENTED_LINES = [
+  /^Searing Exarch Item$/,
+  /^Eater of Worlds Item$/,
+];
+const SPECIAL_RULES = [
+  // Sign of the Sin Eater：盟友受击的异常改施加到玩家（engine 敌方回合）
+  [/^Enemies inflict Elemental Ailments on you instead of nearby Allies$/,
+    {signSinEaterRedirect: 1}],
+  // Jorrhast's Blacksteel：allies.mjs minionDuration 只对 Animate Weapon
+  [/^([\d.]+)% less Animate Weapon Duration$/,
+    m => ({animateWeaponDurationLessPct: pct(m[1])})],
+  // Ichimonji：auras.mjs 玩家侧光环/捷/增益效果乘算
+  [/^([\d.]+)% increased Effect of Buffs on you$/,
+    m => ({buffEffectOnYouPct: pct(m[1])})],
+  // Lioneye's Glare：engine performSkill 攻击重复 +1（本人使用）
+  [/^Attacks you use yourself Repeat an additional time$/,
+    {attackRepeatBonus: 1}],
+  // Xoph's Inception：unique-systems late fold 按穿透数加火焰附加
+  [/^Arrows deal ([\d.]+) to ([\d.]+) Added Fire Damage for each time they've Pierced$/,
+    m => ({xophPierceFireMin: Number(m[1]), xophPierceFireMax: Number(m[2])})],
+  // Cane of Kulemak：pob-uniques 生成揭露词缀并按此倍率放大
+  [/^([\d.]+)% increased Unveiled Modifier magnitudes$/,
+    m => ({unveiledMagnitudePct: pct(m[1])})],
+  // Dawnbreaker：engine 近期火焰击中承伤累计扣格挡
+  [/^-([\d.]+)% Chance to Block Attack Damage for every ([\d.]+) Fire Damage taken from Hits Recently$/,
+    m => ({dawnbreakerBlockLossPct: pct(m[1]),
+      dawnbreakerFirePerBlockPoint: Number(m[2])})],
+  // Plume of Pursuit：engine settleCombatHit 按重复序号定暴击
+  [/^Spell Skills always deal Critical Strikes on final Repeat$/,
+    {plumeFinalRepeatCrit: 1}],
+  [/^Spell Skills cannot deal Critical Strikes except on final Repeat$/,
+    {plumeNonFinalNoCrit: 1}],
+  // Deidbell：warcries.mjs exertWarcry 几率不消耗鼓舞次数
+  [/^Skills which Exert an Attack have ([\d.]+)% chance to not count that Attack$/,
+    m => ({exertNotCountChance: pct(m[1])})],
+  // Solaris Lorica：ground-buffs/player-ailments 混沌持续伤害减免池
+  [/^([\d.]+)% reduced Chaos Damage taken over time$/,
+    m => ({chaosDotTakenReducedPct: pct(m[1])})],
+  // The Snowblind Grace：auras.mjs 极地装甲增益数值放大
+  [/^([\d.]+)% increased Arctic Armour Buff Effect$/,
+    m => ({arcticArmourBuffEffectPct: pct(m[1])})],
+  // Garb of the Ephemeral：allies.mjs 盟友行动速度下限为基础值
+  [/^Nearby Allies' Action Speed cannot be modified to below Base Value$/,
+    {allyActionSpeedFloor: 1}],
+  // Steppan Eard：ground-buffs applyGroundStats 按敌方地面开关
+  [/^([\d.]+)% increased Movement Speed on Shocked Ground$/,
+    m => ({movementSpeedOnShockedGroundPct: pct(m[1])})],
+  [/^([\d.]+)% increased Damage on Burning Ground$/,
+    m => ({damageOnBurningGroundPct: pct(m[1])})],
+  // Beacon of Madness：engine killEnemy 光荣疯狂期间击杀爆炸
+  [/^Enemies you Kill while affected by Glorious Madness have a ([\d.]+)% chance to Explode, dealing a quarter of their Life as Chaos Damage$/,
+    m => ({beaconMadnessExplodeChance: pct(m[1]),
+      beaconMadnessExplodeLifePct: .25})],
+  // Auxium：player-ailments 以 100% 能量护盾为冰缓/冰冻阈值
+  [/^Chill Effect and Freeze Duration on you are based on ([\d.]+)% of Energy Shield$/,
+    m => ({auxiumEsThresholdPct: pct(m[1])})],
+  // Ryslatha's Coil：engine 物理攻击伤害 min/max 分别乘算
+  [/^([\d.]+)% more Maximum Physical Attack Damage$/,
+    m => ({physicalAttackMaxMorePct: pct(m[1])})],
+  [/^([\d.]+)% less Minimum Physical Attack Damage$/,
+    m => ({physicalAttackMinLessPct: pct(m[1])})],
+  // Extractor Mentis：engine killEnemy 给附近敌人（下一波）增益
+  [/^([\d.]+)% chance to grant Onslaught to nearby Enemies on Kill$/,
+    m => ({grantEnemyOnslaughtOnKillChance: pct(m[1])})],
+  [/^([\d.]+)% chance to grant Chaotic Might to nearby Enemies on Kill$/,
+    m => ({grantEnemyChaoticMightOnKillChance: pct(m[1])})],
+  // Eyes of the Greatwolf：pob-uniques 生成两条魔符附魔并按此倍率放大
+  [/^([\d.]+)% increased Enchantment Modifier magnitudes$/,
+    m => ({enchantmentMagnitudePct: pct(m[1])})],
+  // The Felbog Fang：unique-systems tick 诅咒过半后效果放大
+  [/^Your Curses have ([\d.]+)% increased Effect if ([\d.]+)% of Curse Duration expired$/,
+    m => ({felbogCurseEffectPct: pct(m[1]),
+      felbogCurseThresholdPct: pct(m[2])})],
+  // Perquil's Toe：engine 敌人闪电部分幸运 / allies 盟友击中幸运
+  [/^Lightning Damage of Enemies Hitting you is Lucky$/,
+    {enemyLightningLucky: 1}],
+  [/^Nearby Allies' Damage with Hits is Lucky$/,
+    {allyHitLucky: 1}],
+  // Rigwald's Curse：pob-passive-effects 爪条件词缀在徒手近战时生效
+  [/^Modifiers to Claw Damage also apply to Unarmed Attack Damage with Melee Skills$/,
+    {rigwaldClawDamageToUnarmed: 1}],
+  [/^Modifiers to Claw Attack Speed also apply to Unarmed Attack Speed with Melee Skills$/,
+    {rigwaldClawAttackSpeedToUnarmed: 1}],
+  [/^Modifiers to Claw Critical Strike Chance also apply to Unarmed Critical Strike Chance with Melee Skills$/,
+    {rigwaldClawCritToUnarmed: 1}],
+  // The Eternal Struggle：pob-uniques 势力标记 + 支配判定，engine 斩杀
+  [/^Searing Exarch Item$/, {cut: true}],
+  [/^Eater of Worlds Item$/, {cut: true}],
+  [/^Kill Enemies that have ([\d.]+)% or lower Life on Hit if The Searing Exarch is dominant$/,
+    m => ({eternalExarchCullPct: pct(m[1])})],
+  // Call of the Void：engine killEnemy 冰缓击杀按冰冻粉碎结算
+  [/^Enemies Chilled by your Hits can be Shattered as though Frozen$/,
+    {callOfVoidShatterChilled: 1}],
+];
+const SPECIAL_FLAG_KEYS = new Set(SPECIAL_RULES.flatMap(([, fn]) =>
+  typeof fn === 'object' ? Object.keys(fn) : [
+    'animateWeaponDurationLessPct', 'buffEffectOnYouPct',
+    'xophPierceFireMin', 'xophPierceFireMax', 'unveiledMagnitudePct',
+    'dawnbreakerBlockLossPct', 'dawnbreakerFirePerBlockPoint',
+    'exertNotCountChance', 'chaosDotTakenReducedPct',
+    'arcticArmourBuffEffectPct', 'movementSpeedOnShockedGroundPct',
+    'damageOnBurningGroundPct', 'beaconMadnessExplodeChance',
+    'beaconMadnessExplodeLifePct', 'auxiumEsThresholdPct',
+    'physicalAttackMaxMorePct', 'physicalAttackMinLessPct',
+    'grantEnemyOnslaughtOnKillChance',
+    'grantEnemyChaoticMightOnKillChance', 'enchantmentMagnitudePct',
+    'felbogCurseEffectPct', 'felbogCurseThresholdPct',
+    'eternalExarchCullPct',
+  ]));
+
 const B13_RULES = [
   // --- Equipment restrictions (equipment-requirements resolveEquipment) ---
   [/^Can't use Chest armour$/, {cannotUseChestArmour: 1}],
@@ -2369,7 +2485,7 @@ function uniqueLineStatsUncached(text) {
   if (FLAVOUR.test(clean)) return {flavour: true};
   if (KEYSTONES[clean]) return KEYSTONES[clean];
   let result = null;
-  for (const [re, fn] of [...B13_RULES, ...B13B_RULES, ...B6_CHARGE_RULES, ...B7_RULES, ...RULES, ...BATCH1, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5, ...BATCH6, ...BATCH7, ...BATCH8, ...BATCH9, ...FALLBACKS]) {
+  for (const [re, fn] of [...SPECIAL_RULES, ...B13_RULES, ...B13B_RULES, ...B6_CHARGE_RULES, ...B7_RULES, ...RULES, ...BATCH1, ...BATCH2, ...BATCH3, ...BATCH4, ...BATCH5, ...BATCH6, ...BATCH7, ...BATCH8, ...BATCH9, ...FALLBACKS]) {
     const m = clean.match(re);
     if (m) { result = typeof fn === 'function' ? fn(m) : fn; break; }
   }
@@ -2385,7 +2501,7 @@ function uniqueLineStatsUncached(text) {
   const flagOnly = result && Object.keys(result).length > 0 &&
     Object.keys(result).every(key => B6_FLAG_KEYS.has(key) ||
       B7_FLAG_KEYS.has(key) || B13_FLAG_KEYS.has(key) ||
-      B13B_FLAG_KEYS.has(key));
+      B13B_FLAG_KEYS.has(key) || SPECIAL_FLAG_KEYS.has(key));
   if (!flagOnly && (UNIMPLEMENTED_LINE.test(clean) || CONDITIONAL_LINE.test(probe))) return {cut: true};
   if (!result) return null;
   if (!flagOnly && /\bwhen\b|On Killing/i.test(probe)) {
@@ -2727,8 +2843,6 @@ const COND_SPECIFIC = [
     () => null], // Minion mana regeneration has no channel.
   [/^Nearby Allies gain ([\d.]+)% of Life Regenerated per second$/,
     (m, ctx) => condGate(ctx.allies.count > 0, {minionRegenPct: pct(m[1])})],
-  [/^Nearby Allies' Damage with Hits is Lucky$/,
-    () => null], // Lucky hits have no true channel.
   [/^If you Consumed a corpse Recently, you and nearby Allies Regenerate ([\d.]+)% of Life per second$/,
     (m, ctx) => condGate(ctx.recent('consumeCorpse'),
       {lifeRegenPct: pct(m[1]), ...(ctx.allies.count > 0 ? {minionRegenPct: pct(m[1])} : {})})],

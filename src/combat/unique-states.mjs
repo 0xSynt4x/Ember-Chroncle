@@ -1156,7 +1156,9 @@ export function tickUniqueStates(s, stats, dt, ctx) {
       poison.remaining -= dt;
     }
     u.poisons = u.poisons.filter(poison => poison.remaining > 0);
-    selfDamage += rate * dt * (1 - (stats.chaosResistance || 0));
+    // Solaris Lorica: reduced chaos damage taken over time (poison).
+    selfDamage += rate * dt * (1 - (stats.chaosResistance || 0))
+      * Math.max(0, 1 - (stats.chaosDotTakenReducedPct || 0));
   }
   // Her Embrace degen: 0.5% of total max Life+ES as Fire per second per
   // character level, mitigated by fire resistance.

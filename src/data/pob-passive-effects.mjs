@@ -1,10 +1,29 @@
 import {baseDefinition} from '../items/item-bases.mjs';
 import {anyFlaskEffectActive} from '../items/flasks.mjs';
 
+const ONE_HANDED_MELEE_TYPES = ['claw', 'dagger', 'sword', 'axe', 'mace',
+  'sceptre'];
 function matchesWeapon(modifier, item, base) {
   if (!item) return false;
   if (modifier.twoHanded !== undefined && base?.twoHanded !== modifier.twoHanded) return false;
-  return !modifier.weapons || modifier.weapons.includes(base?.weaponType ?? item.weaponType);
+  if (!modifier.weapons) return true;
+  if (modifier.weapons.includes(base?.weaponType ?? item.weaponType)) return true;
+  // Varunastra counts as all one handed melee weapon types.
+  return item.uniqueId?.endsWith('/Varunastra')
+    && modifier.weapons.some(type => ONE_HANDED_MELEE_TYPES.includes(type));
+}
+// Rigwald's Curse: claw modifiers also apply to unarmed melee attacks,
+// split by the three lines (damage / attack speed / critical chance).
+const RIGWALD_DAMAGE_KEYS = new Set(['physicalAttackPct', 'attackPct',
+  'poisonPct', 'bleedPct', 'ignitePct', 'critMulti', 'elementalPenetration',
+  'coldPenetration', 'lightningPenetration', 'firePenetration']);
+function rigwaldKeys(modifier, state, skill, stats) {
+  if (state.equipment.weapon || !modifier.weapons?.includes('claw')
+      || !skill?.tags?.includes('近战')) return null;
+  return Object.keys(modifier.stats).filter(key =>
+    (stats?.rigwaldClawDamageToUnarmed && RIGWALD_DAMAGE_KEYS.has(key))
+    || (stats?.rigwaldClawAttackSpeedToUnarmed && key === 'attackSpeed')
+    || (stats?.rigwaldClawCritToUnarmed && key === 'critChancePct'));
 }
 
 // The engine also uses these predicates to invalidate cached combat stats.
@@ -66,9 +85,10 @@ export function passiveStats(node, state, skill, stats) {
   const dualWield = (weapon && offhand?.slot === 'weapon') || stats?.hollowPalmUnencumbered === true;
   const result = {...node.stats};
   for (const modifier of node.conditions) {
+    const rigwald = rigwaldKeys(modifier, state, skill, stats);
     if (modifier.weapons || modifier.twoHanded !== undefined) {
       // Both restrictions must match one hand. Two matches still grant the modifier only once.
-      if (!matchesWeapon(modifier, weapon, main) && !(dualWield && matchesWeapon(modifier, offhand, secondary))) continue;
+      if (!rigwald?.length && !matchesWeapon(modifier, weapon, main) && !(dualWield && matchesWeapon(modifier, offhand, secondary))) continue;
     }
     if (modifier.dualWield && !dualWield) continue;
     if (modifier.differentWeaponTypes) {
@@ -99,6 +119,8 @@ export function passiveStats(node, state, skill, stats) {
       if (!stacks) continue;
     }
     for (const [key, value] of Object.entries(modifier.stats)) {
+      if (rigwald && !rigwald.includes(key)
+          && !matchesWeapon(modifier, weapon, main)) continue;
       let total = value * stacks;
       if (modifier.capPct !== undefined && value > 0)
         total = Math.min(total, modifier.capPct);

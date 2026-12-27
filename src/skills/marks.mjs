@@ -5,14 +5,15 @@ import {AILMENT_RULES,createAilmentModel,applyAilment,advanceAilments,validateAi
 // mechanic gems; impale chance now comes solely from passives/gear
 // (stats.impaleChance) and Withered from minion/player sources below.
 const model=createAilmentModel({wither:{...AILMENT_RULES.wither,enabled:true}});
-export function witherPower(e){
+export function witherPower(e,effectPct=0){
   const minion=e?.minionWither;
   const cap=e?.isBoss?AILMENT_RULES.wither.bossStacks:AILMENT_RULES.wither.maxStacks;
   // Player-inflicted Withered (Eternal Suffering / Unholy Might) uses the
   // original values: 6% increased chaos damage taken per stack, cap 15.
   const player=e?.playerWither;
   const playerPower=player?.remaining>0?Math.min(15,player.stacks)*.06:0;
-  return (minion?.strength||0)*Math.min(cap,minion?.stacks||0)+playerPower;
+  return ((minion?.strength||0)*Math.min(cap,minion?.stacks||0)+playerPower)
+    *(1+effectPct);
 }
 export function applyPlayerWither(e,duration=2){
   if(!e)return 0;

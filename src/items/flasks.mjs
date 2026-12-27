@@ -199,7 +199,11 @@ export function flaskRecovery(flask, stats = {}) {
     * (1 + (stats.flaskRecoveryRatePct || 0)));
   const amountMod = (1 + self.recoveryPct) * (1 + flask.quality / 100)
     * durationMod;
-  const lifeTotal = (base.life || 0) * amountMod * (1 + (stats.flaskPct || 0));
+  // Supreme Decadence (The Burden of Truth): 30% less life recovery
+  // from flasks; the same recovery also applies to energy shield
+  // (settled in survival tickFlaskRecovery / engine instant path).
+  const lifeTotal = (base.life || 0) * amountMod * (1 + (stats.flaskPct || 0))
+    * (stats.supremeDecadence ? .7 : 1);
   const manaTotal = (base.mana || 0) * amountMod
     * (1 + (stats.flaskManaRecoveryPct || 0));
   const duration = Math.max(.1, base.duration * durationMod);

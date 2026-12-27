@@ -368,6 +368,7 @@ export function newUniqueSystems() {
     pendingCurseCarry: null, // Asenath / hex transfer: curse ids for next enemy
     pendingMarkCarry: null, // Mercenary's Lot: mark entries for next enemy
     flameTouchedWas: false,
+    everlastingWasFull: false,
     survivalFlaskHitAt: -99,
   };
 }
@@ -1196,6 +1197,26 @@ export function uniqueSystemsLateStats(s, skill, result, phase = 'early') {
       result.armor = 0; result.evasionRating = 0; result.energyShield = 0;
     }
     if (result.armourAndEsZero) { result.armor = 0; result.energyShield = 0; }
+    // Xoph's Inception: arrows deal added fire for each pierce. In the
+    // pack model an arrow pierces through pack members up to its pierce
+    // count; burning enemies are always pierced (adjacent line), so a
+    // burning pack lets the arrow pierce every other member.
+    if (result.xophPierceFireMin && skill?.tags?.includes('攻击')
+        && s.equipment?.weapon?.weaponType === 'bow' && s.enemy?.hp > 0) {
+      const burning = s.enemy.ailments?.some(a =>
+        a.kind === 'ignite' && a.remaining > 0);
+      const capacity = burning ? Infinity
+        : (result.additionalPierce || 0);
+      const pierces = Math.min(Math.max(0, (s.enemy.packSize || 1) - 1),
+        capacity);
+      if (pierces > 0) {
+        result.attackFireMin = (result.attackFireMin || 0)
+          + result.xophPierceFireMin * pierces;
+        result.attackFireMax = (result.attackFireMax || 0)
+          + result.xophPierceFireMax * pierces;
+        result.xophPierces = pierces;
+      }
+    }
     return result;
   }
   // --- B13a late fold (after applyAuras) ---
@@ -1258,6 +1279,14 @@ export function uniqueSystemsLateStats(s, skill, result, phase = 'early') {
     if (withinShock && Math.abs((result.fullLife || result.maxHp || 0) -
         (result.maxMana || 0)) <= Number(withinShock.match[1]))
       result.shockAvoidance = 1;
+  }
+  // Everlasting Sacrifice buff window: +5% to all maximum resistances.
+  if (s.everlastingSacrificeUntil > s.elapsed) {
+    result.maxFireResistance = (result.maxFireResistance || 0) + .05;
+    result.maxColdResistance = (result.maxColdResistance || 0) + .05;
+    result.maxLightningResistance =
+      (result.maxLightningResistance || 0) + .05;
+    result.maxChaosResistance = (result.maxChaosResistance || 0) + .05;
   }
   if (result.divineFlesh) {
     result.maxChaosResistance = (result.maxChaosResistance || 0) + .05;
@@ -1444,6 +1473,7 @@ export function uniqueSystemsSignature(s) {
     s.enemy?.excommunicatedUntil > now,
     s.enemy?.hp >= s.enemy?.maxHp, // wither-only-on-full-life gate
     s.focusedUntil > now, s.enemy?.shockTime > 0, s.enemy?.frozen > 0,
+    s.everlastingSacrificeUntil > now,
   ]);
 }
 
@@ -1690,14 +1720,34 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
       stats?.curseSelfTemporalChains && s.rage)
     s.rage.value = stats.rageCap || 30;
   // Fated End: hex effect grows toward the cap over its duration.
+  // The Felbog Fang: your curses have increased effect once half of
+  // their duration has expired (applied once per curse application).
   const e = s.enemy;
   if (e?.curseGems) for (const entry of Object.values(e.curseGems)) {
-    if (!entry.fatedEnd) continue;
     const progress = Math.min(1,
       (now - entry.appliedAt) / Math.max(.01, entry.duration));
+    if (stats?.felbogCurseEffectPct && !entry.felbogApplied
+        && progress >= (stats.felbogCurseThresholdPct ?? .5)) {
+      entry.felbogApplied = true;
+      entry.felbogFactor = 1 + stats.felbogCurseEffectPct;
+      if (!entry.fatedEnd) entry.scale *= entry.felbogFactor;
+    }
+    if (!entry.fatedEnd) continue;
     entry.scale = entry.baseScale * (e.isBoss ? .5 : 1) *
-      (1 + (entry.fatedEnd - 1) * progress);
+      (1 + (entry.fatedEnd - 1) * progress) * (entry.felbogFactor || 1);
   }
+  // Everlasting Sacrifice (Mahuxotl's Machination): when you reach
+  // full energy shield, sacrifice all of it for +5% to all maximum
+  // resistances for 4 seconds. Reaching full is a transition: being
+  // already full when the keystone is gained does not trigger it.
+  if (stats?.everlastingSacrifice && stats.barrierMax > 0) {
+    const full = s.barrier >= stats.barrierMax;
+    if (full && !u.everlastingWasFull) {
+      s.barrier = 0;
+      s.everlastingSacrificeUntil = now + 4;
+    }
+    u.everlastingWasFull = s.barrier >= stats.barrierMax;
+  } else u.everlastingWasFull = false;
   // Coiling Whisper: at 90% of hex duration, eat souls per enemy power.
   if (e?.curseGems && has(s, LINES.coilingSoul)) for (const entry of
       Object.values(e.curseGems)) {

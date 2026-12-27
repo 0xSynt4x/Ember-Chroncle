@@ -48,7 +48,7 @@ import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,T
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
-  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges} from '../combat/allies.mjs';
+  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges,inflictAllyAilment} from '../combat/allies.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
@@ -237,7 +237,26 @@ function computeUniqueSource(s){
     ||Object.entries(states).some(([key,value])=>key.endsWith('Until')&&value>s.elapsed)))return true;
   return false;
 }
+// Special-rules batch state that changes panel stats between refreshes:
+// Steppan Eard hostile ground, Dawnbreaker recent fire bucket, Xoph
+// pierce count (enemy burning / pack size).
+function specialRulesSignature(s,stats){
+  if(!stats?.movementSpeedOnShockedGroundPct&&!stats?.damageOnBurningGroundPct
+    &&!stats?.dawnbreakerBlockLossPct&&!stats?.xophPierceFireMin)return '';
+  const ground=s.groundBuffs||{};
+  const recentFire=stats.dawnbreakerBlockLossPct
+    ?Math.floor((s.recentFireHitDamage||[])
+      .filter(entry=>s.elapsed-entry.at<4)
+      .reduce((sum,entry)=>sum+entry.amount,0)
+      /(stats.dawnbreakerFirePerBlockPoint||200)):0;
+  const burning=s.enemy?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0);
+  return [ground.shockedGroundUntil>s.elapsed?1:0,
+    ground.burningGroundUntil>s.elapsed?1:0,recentFire,
+    burning?1:0,s.enemy?.packSize||0].join(',');
+}
 function needsRefresh(s,stats){
+  if(stats.specialRulesSignature!==undefined
+    &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
   if(stats.elderShaperSignature!==undefined&&stats.elderShaperSignature!==elderShaperSignature(s,stats))return true;
   if(stats.uniqueSignaturesRelevant===false&&hasUniqueSource(s))return true;
   if(stats.uniqueSignaturesRelevant!==false){
@@ -1757,6 +1776,15 @@ function calculateStats(s,inactiveEquipment={},context){
   // attack block into spell block at 2:1.
   const maxBlockCap=Math.min(.9,.75+result.maxBlock-(result.versatileCombatant?.1:0));
   const maxSpellBlockCap=Math.min(.9,.75+result.maxSpellBlock-(result.versatileCombatant?.1:0));
+  // Dawnbreaker: -1% chance to block attack damage per 200 fire damage
+  // taken from hits recently (4s window, mitigated fire portion).
+  if(result.dawnbreakerBlockLossPct&&result.dawnbreakerFirePerBlockPoint){
+    const recentFire=(s.recentFireHitDamage||[])
+      .filter(entry=>s.elapsed-entry.at<4)
+      .reduce((sum,entry)=>sum+entry.amount,0);
+    result.block-=Math.floor(recentFire/result.dawnbreakerFirePerBlockPoint)
+      *result.dawnbreakerBlockLossPct;
+  }
   const attackBlockRaw=result.block*(result.glancingBlows?2:1);
   const overcappedBlock=Math.max(0,attackBlockRaw-maxBlockCap);
   result.block=clamp(attackBlockRaw,0,maxBlockCap);
@@ -1826,7 +1854,22 @@ function calculateStats(s,inactiveEquipment={},context){
   const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedEffectiveness;
   const physicalSpread=(nativeBase?.spread||0)+(result.physicalSpread||0)+
     (isAttack?spread('attack')+(weapon?.weaponType==='bow'?spread('bowAttack'):0):spread('spell'))*addedEffectiveness;
-  const {parts,packets,basePackets}=convertHit({physicalBase,fireBase,coldBase,lightningBase,chaosBase,spellPhysicalBase,skill,support:hitSupport,result,globalIncrease,lightningSpread,physicalSpread});
+  // Ryslatha's Coil: more maximum / less minimum physical attack damage
+  // reshape the physical range before conversion; the hit-time roll uses
+  // the reshaped range for the physical share.
+  let physicalBaseFinal=physicalBase,physicalSpreadFinal=physicalSpread;
+  if(isAttack&&(result.physicalAttackMaxMorePct||result.physicalAttackMinLessPct)){
+    const min=Math.max(0,physicalBase-physicalSpread)
+      *(1-(result.physicalAttackMinLessPct||0));
+    const max=(physicalBase+physicalSpread)
+      *(1+(result.physicalAttackMaxMorePct||0));
+    physicalBaseFinal=(min+max)/2;
+    physicalSpreadFinal=(max-min)/2;
+    result.physicalAttackMin=min;result.physicalAttackMax=max;
+    result.physicalRollMinFactor=physicalBaseFinal>0?min/physicalBaseFinal:.9;
+    result.physicalRollMaxFactor=physicalBaseFinal>0?max/physicalBaseFinal:1.1;
+  }
+  const {parts,packets,basePackets}=convertHit({physicalBase:physicalBaseFinal,fireBase,coldBase,lightningBase,chaosBase,spellPhysicalBase,skill,support:hitSupport,result,globalIncrease,lightningSpread,physicalSpread:physicalSpreadFinal});
   if(result.roilingTempest&&parts.lightning){
     result.lightningRollMin=packets.reduce((sum,p)=>sum+p.minimum,0)/parts.lightning;
   }
@@ -2029,12 +2072,15 @@ function calculateStats(s,inactiveEquipment={},context){
   // Long-run direct damage over the 3- and 5-action cycles. HP, target
   // ailments and temporary effects are reported separately in telemetry.
   const sourceHits = result.mine ? mineHitCount(result.mine, result.additionalProjectiles, 0) : Math.max(1,skill.effects?.repeat||1);
-  const repeats=(support.repeatMultipliers||Array(support.repeat).fill(1)).reduce((sum,value)=>sum+value,0)*sourceHits;
+  const repeats=(support.repeatMultipliers||Array(support.repeat).fill(1)).reduce((sum,value)=>sum+value,0)*sourceHits
+    +(isAttack?(result.attackRepeatBonus||0):0);
   const critMultiForDps=result.elementalOverload||result.perfectAgony?1:result.critMulti;
   let repeatScale=0;
   for(let n=1;n<=15;n++){
     const third=n%3===0;
-    const crit=result.noCrit?0:result.critChance;
+    // Plume of Pursuit: only the final repeat crits (and always does).
+    const crit=result.noCrit?0:(result.plumeFinalRepeatCrit&&skill.tags.includes('法术')
+      ?1/Math.max(1,support.repeat||1):result.critChance);
     let weight=repeats;
     if(third)weight*=1+(support.ruthless||0);
     repeatScale+=weight*(1+crit*(critMultiForDps-1))/15;
@@ -2051,6 +2097,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // Stamp last: the signature reads final panel values (low/full life
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
+  result.specialRulesSignature=specialRulesSignature(s,result);
   result.uniqueSignaturesRelevant=hasUniqueSource(s);
   result.uniqueCondSignature=result.uniqueSignaturesRelevant
     ?uniqueConditionSignature(s,result):'';
@@ -2098,7 +2145,7 @@ function spawnEnemy(s,player){
   pack.lastHp=hp;
   const enemyName=isBoss?zone.boss:pick(s,zone.monsters);
   const sourceTag=classifyEnemySource(enemyName);
-  s.enemy={...stats,name:enemyName,sourceKind:sourceTag.kind,sourceProjectileShare:sourceTag.projectileShare,hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
+  s.enemy={...stats,name:enemyName,sourceKind:sourceTag.kind,sourceProjectileShare:sourceTag.projectileShare,hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),onslaughtUntil:(s.enemyOnslaughtNextUntil>s.elapsed?s.enemyOnslaughtNextUntil:0),chaoticMightUntil:(s.enemyChaoticMightNextUntil>s.elapsed?s.enemyChaoticMightNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   if(rolled.rarity==='rare')addLog(s,'boss',`稀有敌人 ${monsterDisplayName(s.enemy)} 出现了。`);
   resetEncounterActions(s);
   uniqueSystemsOnEnemySpawn(s,player);
@@ -2443,6 +2490,17 @@ function settleRemainingMembers(s,stats){
   const {equip,currency}=pack.summary;
   if(equip||currency)addLog(s,'loot',`本群掉落：装备 ×${equip}，通货 ×${currency}。`);
 }
+// Enemy hits on allies can inflict elemental ailments (empowered-map
+// ailment chance). Sign of the Sin Eater: enemies inflict elemental
+// ailments on you instead of nearby allies.
+function inflictAllyOrRedirectedAilment(s,stats,unit,raw,recordDamage){
+  if(stats.signSinEaterRedirect){
+    const kind=inflictAllyAilment(s,stats,unit,raw,random,{dryRun:true});
+    if(kind)inflictPlayerAilment(s,stats,raw,false,random,{forceChance:true});
+    return;
+  }
+  inflictAllyAilment(s,stats,unit,raw,random);
+}
 function killEnemy(s,stats,context){
   const e=s.enemy;if(!e||e.killProcessed)return false;
   // 先打主怪（用户拍板）：主怪死而随从尚存时结算主怪掉落，转入随从池继续战斗。
@@ -2458,6 +2516,10 @@ function killEnemy(s,stats,context){
   }
   e.killProcessed=true;
   const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
+  // Call of the Void: enemies chilled by your hits shatter as though frozen.
+  const shattered=frozen||(playerKill&&context?.dotKill!==true
+    &&stats.callOfVoidShatterChilled&&e.chillTime>0);
+  if(shattered&&!frozen){e.shattered=true;e.destroyed=true;}
   const cursed=enemyCursed(s,e);
   if(cursed)s.recent.cursedKill=s.elapsed;
   {const gains=curseOnKillGains(s,e);
@@ -2495,6 +2557,19 @@ function killEnemy(s,stats,context){
     if(hitKill&&skill.tags.includes('攻击'))
       explode(stats.explodeOnAttackKillChance||0,stats.explodeOnAttackKillLifePct||0,'physical');
     if(playerKill)explode(stats.explodeOnKillChance||0,stats.explodeOnKillLifePct||0,'chaos');
+    // Beacon of Madness: kills under Glorious Madness may explode for a
+    // quarter of the enemy's life as chaos.
+    if(playerKill&&stats.gloriousMadness)
+      explode(stats.beaconMadnessExplodeChance||0,
+        stats.beaconMadnessExplodeLifePct||0,'chaos');
+    // Extractor Mentis: chance to grant Onslaught / Chaotic Might to
+    // nearby enemies on kill (next spawn in the pack model).
+    if(playerKill&&stats.grantEnemyOnslaughtOnKillChance
+        &&random(s)<stats.grantEnemyOnslaughtOnKillChance)
+      s.enemyOnslaughtNextUntil=s.elapsed+4;
+    if(playerKill&&stats.grantEnemyChaoticMightOnKillChance
+        &&random(s)<stats.grantEnemyChaoticMightOnKillChance)
+      s.enemyChaoticMightNextUntil=s.elapsed+10;
     if(playerKill&&e.tauntUntil>s.elapsed)explode(1,stats.explodeOnTauntedKillChaosLifePct||0,'chaos');
     // Unique explode lines, each with its own kill condition and channel.
     // Great Old One's Tentacles: impales on the killed enemy reflect
@@ -2590,7 +2665,7 @@ function killEnemy(s,stats,context){
     &&random(s)<stats.intimidateOnMeleeKillChance)
     s.intimidateNextUntil=s.elapsed+(stats.intimidateOnMeleeKillDuration||4);
   if(playerKill)uniqueStatesOnKill(s,stats,uniqueStatesCtx(s,stats,{enemy:e,
-    shocked:e.shockTime>0,frozen,
+    shocked:e.shockTime>0,frozen:shattered,
     ignited:e.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0),
     igniteRate:e.ailments?.find(a=>a.kind==='ignite')?.rate||0,
     scorched:e.ailments?.some(a=>a.kind==='scorch'&&a.remaining>0),
@@ -2601,8 +2676,8 @@ function killEnemy(s,stats,context){
   if(s.charges.enabled){
     chargeEvent(s.charges,e.isBoss?'boss-kill':'kill',{power:1,endurance:1},()=>random(s));
     rollChargeEvent(s.charges,'kill',stats,()=>random(s));
-    if(playerKill&&frozen)rollChargeEvent(s.charges,'killFrozenEnemy',stats,()=>random(s));
-  if(playerKill&&frozen&&stats.consecratedOnShatter)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
+    if(playerKill&&shattered)rollChargeEvent(s.charges,'killFrozenEnemy',stats,()=>random(s));
+  if(playerKill&&shattered&&stats.consecratedOnShatter)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
     endChargeEncounter(s.charges);
   }
   uniqueSystemsOnKill(s,stats,e,uniqueStatesCtx(s,stats,{skill:skillFor(s)}));
@@ -2870,7 +2945,7 @@ function drinkFlask(s,stats){
   lifeLog(s).flasks++;
   const healing=lifeFlaskRecovery(s,stats);
   s.flaskHealing=healing.duration;
-  s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0));
+  s.flaskHealingRate=healing.rate*(1-(stats.flaskLifeRecoveryLessPct||0))*(stats.supremeDecadence?.7:1);
   onFlaskUse(s,stats,'life');
   return true;
 }
@@ -3074,16 +3149,30 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     }
   }
   if(!support.elementalFocus){
+    // Leper's Alms / Shared Suffering: all damage from hits causes the
+    // elemental ailments you are suffering (100% chance, every damage
+    // type counts); ailments you inflict this way are removed from you.
+    const suffering=stats.ailmentSpread&&s.playerAilments?{
+      ignite:s.playerAilments.ignite>0,chill:s.playerAilments.chill>0,
+      freeze:s.playerAilments.freeze>0,shock:s.playerAilments.shock>0}:{};
+    const sufferingInflicted={};
     const nativeIgnite=(stats.sourceSkillStats?.['base_chance_to_ignite_%']??0)/100;
-    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance),ignites=!stats.secretsOfSuffering&&canAilment&&!damagingBlocked&&!support.brutality&&stats.ailmentRates.ignite>0
+    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance),ignites=!stats.secretsOfSuffering&&canAilment&&!damagingBlocked&&!support.brutality
+      &&((stats.ailmentRates.ignite>0
       &&ailmentEligibleAmount(stats,'ignite',stats.damageParts)>0
-      &&(ailmentCrit||igniteChance>0&&random(s)<igniteChance);
+      &&(ailmentCrit||igniteChance>0&&random(s)<igniteChance))||suffering.ignite);
     if(ignites){
       const seconds=igniteBaseDuration(stats)*duration
         *(1+stats.igniteDurationPct+stats.elementalAilmentDurationPct+(stats.ailmentDurationPct||0))
         *(1-(stats.igniteDurationLessPct||0))/(1+stats.igniteFaster);
       const alreadyIgnited=e.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
       let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale;
+      if(suffering.ignite&&!(igniteRate>0)){
+        // All damage counts toward the ignite base under Shared Suffering.
+        const totalParts=Object.values(stats.damageParts).reduce((a,v)=>a+v,0);
+        igniteRate=totalParts*(stats.skillMultiplier||1)*skill.power*.9
+          *ailmentScale*baseCritScale;
+      }
       if(ailmentCrit&&stats.igniteDotMultiplierFromCrit){
         const before=dotMultiplier(stats,'fire','ignite');
         igniteRate*=(before+stats.igniteDotMultiplierFromCrit)/before;
@@ -3095,7 +3184,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         igniteRate*=(pool+stats.igniteDamageVsChilledPct)/pool;
       }
       const ignite=addAilment(e,'ignite',igniteRate,seconds);
-      if(ignite){
+      if(ignite){sufferingInflicted.ignite=true;
         s.recent.igniteEnemy=s.elapsed;
         if(isAttack)rollChargeEvent(s.charges,'attackIgnite',stats,()=>random(s));
         if(support.combustionFireResist)ignite.combustionFireResist=support.combustionFireResist;
@@ -3123,8 +3212,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     const chillEligible=ailmentEligibleAmount(stats,'chill',stats.damageParts)>0;
     const chillWidened=chillTypes.some(type=>type!=='cold'
       &&(stats.damageParts[type]||0)>0);
-    if(!stats.secretsOfSuffering&&canAilment&&chillEligible
-        &&(chill||chillWidened||(stats.chillChance>0&&random(s)<stats.chillChance))){
+    if(!stats.secretsOfSuffering&&canAilment&&(suffering.chill||chillEligible
+        &&(chill||chillWidened||(stats.chillChance>0&&random(s)<stats.chillChance)))){
+      sufferingInflicted.chill=true;
       e.chill=Math.min(.3,(chill||.1)*(effect+stats.chillEffectPct));
       e.chillTime=2*(coldDuration+(stats.chillDurationPct||0));
       s.recent.chillEnemy=s.elapsed;
@@ -3139,7 +3229,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     const shockEligible=ailmentEligibleAmount(stats,'shock',stats.damageParts)>0;
     const shockChance=(shockEligible ? stats.shockChance : 0)+(shock>0 ? .1 : 0)
       +(inherentNonDamaging&&shockEligible ? 1 : 0);
-    if(!stats.secretsOfSuffering&&canAilment&&(guaranteedShock||(shockChance>0&&random(s)<shockChance))){
+    if(!stats.secretsOfSuffering&&canAilment&&(suffering.shock||guaranteedShock||(shockChance>0&&random(s)<shockChance))){
+      sufferingInflicted.shock=true;
       if(!(e.shockTime>0))s.recentShockNonShocked=[...(s.recentShockNonShocked||[]).filter(at=>s.elapsed-at<4),s.elapsed];
       // Brain Rattler / Story of the Vaal: shock as though dealing more
       // damage scales the magnitude.
@@ -3163,14 +3254,15 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     // inherent part.
     const freezeEligible=ailmentEligibleAmount(stats,'freeze',stats.damageParts)>0;
     const freezeChance=(fx.freeze||0)+(freezeEligible?stats.freezeChance:0)
-      +(inherentNonDamaging&&!stats.critNoInherentFreeze&&freezeEligible?1:0);
+      +(inherentNonDamaging&&!stats.critNoInherentFreeze&&freezeEligible?1:0)
+      +(suffering.freeze?1:0);
     let froze=false;
     if(!stats.secretsOfSuffering&&canAilment&&freezeChance&&random(s)<freezeChance){
       const freezeDuration=Math.max(0,coldDuration+(stats.freezeDurationPct||0))
         *(fx.freezeAsThough ?? 1)*(1+(stats.freezeEffectPct||0))
         *(wasChilled?1+(stats.freezeAsThoughMoreVsChilledPct||0):1);
       if(freezeDuration>0){
-        froze=true;
+        froze=true;sufferingInflicted.freeze=true;
         e.stun=Math.max(e.stun||0,freezeDuration);
         e.frozen=Math.max(e.frozen||0,freezeDuration);
         s.recent.freezeEnemy=s.elapsed;
@@ -3215,6 +3307,13 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(altRoll(stats.sapChance,ailmentEligibleAmount(stats,'sap',stats.damageParts)>0)
         ||(stats.confluxAltAilments&&canAilment)){
       e.sappedUntil=altUntil;e.sappedValue=Math.min(.2,.06*effect);
+    }
+    // Shared Suffering: elemental ailments you inflict are removed from you.
+    if(stats.ailmentSpread&&s.playerAilments){
+      if(sufferingInflicted.ignite){s.playerAilments.ignite=0;s.playerAilments.rate=0;}
+      if(sufferingInflicted.chill){s.playerAilments.chill=0;s.playerAilments.chillEffect=0;}
+      if(sufferingInflicted.freeze)s.playerAilments.freeze=0;
+      if(sufferingInflicted.shock)s.playerAilments.shock=0;
     }
   }
   if(fx.heal&&!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
@@ -3423,6 +3522,9 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const action = resolveActiveUse(skill.id, options);
     if (action.needs.length) { if (action.needs.every(n => n === 'shield' || n === 'weapon')) return false; throw Error('主动技能缺少结算数据：' + skill.id + ' ' + action.needs.join(', ')); }
     const repeats = Array.from({length:Math.max(1, support.repeat)}, (_, index) => support.repeatMultipliers?.[index] ?? 1);
+    // Lioneye's Glare: attacks you use yourself repeat an additional time.
+    if(isAttack&&!deploymentPulse&&stats.attackRepeatBonus)
+      for(let i=0;i<stats.attackRepeatBonus;i++)repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
     executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
     if (skill.id === 'pob-bane') { applyCurseGems(s, stats, 'bane'); resolveDoomBlasts(s, stats, recordDamage); }
@@ -3439,7 +3541,8 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   const skillRepeats = mine ? mineHitCount(mine, stats.additionalProjectiles, deploymentPulse.priorMines)
     : Math.max(1,skill.effects?.repeat||1);
   const projectileRepeats = !mine && skill.tags.includes('投射物') ? Math.max(0,Math.trunc(stats.additionalProjectiles||0)) : 0;
-  const repeats = Math.max(support.repeat,1) * skillRepeats + projectileRepeats;
+  const repeats = Math.max(support.repeat,1) * skillRepeats + projectileRepeats
+    +(isAttack&&!deploymentPulse?(stats.attackRepeatBonus||0):0);
   const nativeDot=skill.effects.nativeDot;
   let critical=false;
   for(let hit=0;hit<repeats;hit++){
@@ -3469,7 +3572,9 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     if(nativeDot?.hitless)continue;
     const repeatScale = support.repeatMultipliers?.[Math.floor(hit / skillRepeats)] ?? 1;
-    const result = settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount:s.actionCount, triggered:deploymentPulse==='triggered'});
+    const result = settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount:s.actionCount, triggered:deploymentPulse==='triggered',
+      repeatIndex:Math.min(Math.max(1,support.repeat)-1,Math.floor(hit/Math.max(1,skillRepeats))),
+      repeatTotal:Math.max(1,support.repeat)});
     critical ||= result?.crit;
     if (e.hp <= 0) break;
   }
@@ -3503,7 +3608,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   return true;
 }
 
-function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount, activeSegment, triggered}) {
+function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount, activeSegment, triggered, repeatIndex=0, repeatTotal=1}) {
   const e = s.enemy;
   const isAttack = skill.tags.includes('攻击');
   const isSpell = skill.tags.includes('法术');
@@ -3516,11 +3621,17 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
       (e.distance??30)<=10&&(e.pack?.alive??1)<=1)return null;
   if(isAttack&&!activeSegment?.effects.alwaysHit&&random(s)>=stats.hitChance)return null;
   const bleedingAtHit=(e.ailments||[]).some(ailment=>ailment.kind==='bleed'&&ailment.rate>0&&ailment.remaining>0);
-  const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
+  const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0,
+    // The Eternal Struggle: Exarch-dominant hits kill at 15% life or lower.
+    stats.dominantSearingExarch?(stats.eternalExarchCullPct||0):0);
   const brittleCrit=e.brittleUntil>s.elapsed?(e.brittleValue||0):0;
   const offHandCrit=weaponHand==='offHand'?(stats.offHandCritChancePct||0):0;
   const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(.95,stats.critChance*(1+offHandCrit)+brittleCrit+s.charges.stacks.power.length*.03+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit) || Boolean(stats.alwaysCritFlask);
+  // Plume of Pursuit: spell skills always crit on the final repeat and
+  // cannot crit except on the final repeat.
+  if(isSpell&&stats.plumeFinalRepeatCrit)
+    crit=repeatIndex>=repeatTotal-1?true:(stats.plumeNonFinalNoCrit?false:crit);
   if(stats.noCrit)crit=false;
   const nativeDamage=activeSegment ? null : nativeSkillDamage(s,skill,stats);
   const weaponDamageMultiplier=isAttack?(nativeDamage?.hit==null?(nativeDamage?.weaponMultiplier??1):1):1;
@@ -3593,6 +3704,18 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
         +share*Math.max(damageRoll,second)/damageRoll)));
     }
   }
+  // Ryslatha's Coil: the physical share rolls inside the reshaped
+  // minimum/maximum range instead of the generic band.
+  if(stats.physicalRollMinFactor!==undefined&&rolledAmount>0){
+    const totalParts=Object.values(hitParts).reduce((a,v)=>a+v,0);
+    const share=totalParts>0?(hitParts.physical||0)/totalParts:0;
+    if(share>0){
+      const lo=stats.physicalRollMinFactor,hi=stats.physicalRollMaxFactor;
+      const second=lo+random(s)*Math.max(0,hi-lo);
+      rolledAmount=Math.max(1,Math.round(rolledAmount*((1-share)
+        +share*second/damageRoll)));
+    }
+  }
   // Supercharge: lightning damage with non-critical strikes is Lucky
   // (rolled twice, higher taken) for the lightning share of the hit.
   if(!crit&&stats.lightningLuckyNonCrit&&rolledAmount>0){
@@ -3644,7 +3767,8 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
     s.unholyMightUntil=s.elapsed+(stats.unholyMightDuration||4);
   if(crit&&stats.elusiveOnCrit)gainElusive(s,stats);
   if(!crit&&isAttack&&stats.powerChargeOnNonCritClawDagger&&s.charges.enabled
-    &&['claw','dagger'].includes(s.equipment.weapon?.weaponType)
+    &&(['claw','dagger'].includes(s.equipment.weapon?.weaponType)
+      ||stats.countsAsAllOneHandedMelee)
     &&random(s)<stats.powerChargeOnNonCritClawDagger)grantSkillCharge(s.charges,'power');
   if(e.isBoss&&stats.arcaneSurgeOnUniqueHitChance&&random(s)<stats.arcaneSurgeOnUniqueHitChance)
     s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
@@ -3653,7 +3777,8 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
   // Command of the Pit with a Hypnotic Eye Jewel socketed.
   if(isSpell&&stats.arcaneSurgeOnSpellHit)s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,s.elapsed+4);
   if(isAttack&&skill.tags.includes('近战')&&stats.fortifyOnMeleeHitMaceSceptreStaff
-    &&['mace','sceptre','staff'].includes(s.equipment.weapon?.weaponType))
+    &&(['mace','sceptre','staff'].includes(s.equipment.weapon?.weaponType)
+      ||stats.countsAsAllOneHandedMelee))
     grantFortification(s,stats,stats.fortifyOnMeleeHitMaceSceptreStaff);
   if(hit===0&&stats.blindOnElementalSkillChance
     &&skill.tags.some(tag=>['火焰','冰霜','闪电'].includes(tag))
@@ -3784,7 +3909,8 @@ function onActiveHit(s, stats, segment, breakdown, crit) {
 function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
   let critical = false;
   const skill = skillFor(s);
-  for (const repeatScale of cast.repeats) {
+  for (let repeatIndex=0;repeatIndex<cast.repeats.length;repeatIndex++) {
+    const repeatScale=cast.repeats[repeatIndex];
     for (const {segment, dots} of entries) {
       if (s.enemy.hp <= 0) return;
       if (needsRefresh(s, stats)) {
@@ -3796,6 +3922,7 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
         const hit = activeHitStats(stats, support, skill, segment);
         result = settleCombatHit(s, hit.stats, support, hit.skill, recordDamage, {
           hit:segment.index, weaponHand:Number(cast.options.hand === 'off'), repeatScale,
+          repeatIndex, repeatTotal:cast.repeats.length,
           exert:cast.exert, pool:cast.pool, actionCount:cast.actionCount, activeSegment:segment,
         });
         if (result?.crit) critical = true;
@@ -4804,6 +4931,11 @@ function advanceGameLoop(s,seconds){
   while(s.running&&s.timeRemainder>=.25-1e-9){
     const dt=.25;s.timeRemainder=Math.max(0,s.timeRemainder-dt);s.elapsed+=dt;
     advanceDeployments(s.deployments,dt);
+    for(const deployment of s.deployments.instances){
+      if(deployment.kind==='totem'&&deployment.igniteUntil>s.elapsed
+          &&deployment.igniteRate>0&&deployment.hp>0)
+        deployment.hp-=deployment.igniteRate*dt*.6;
+    }
     if(stats.totemRegenPct)for(const deployment of s.deployments.instances){
       if(deployment.kind==='totem'&&deployment.status==='active'&&deployment.hp>0)
         deployment.hp=Math.min(deployment.maxHp,
@@ -4905,7 +5037,7 @@ function advanceGameLoop(s,seconds){
         if(recovery.instant){
           if(recovery.lifeTotal>0&&!stats.vaalPact){
             s.playerHp=Math.min(stats.maxHp,s.playerHp+recovery.lifeTotal*stats.lifeRecoveryMod);
-            if(stats.lifeRecoveryFlaskToEs)s.barrier=Math.min(stats.barrierMax,(s.barrier||0)+recovery.lifeTotal);
+            if(stats.lifeRecoveryFlaskToEs||stats.supremeDecadence)s.barrier=Math.min(stats.barrierMax,(s.barrier||0)+recovery.lifeTotal);
           }
           if(recovery.manaTotal>0&&!stats.cannotGainManaFlask)
             s.mana=Math.min(stats.manaCap,(s.mana||0)+recovery.manaTotal);
@@ -5161,7 +5293,7 @@ function advanceGameLoop(s,seconds){
       if(!actionStats.gemLayout.mainActive)continue;
       runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
       if(!busy&&withGemContext(s,context,()=>gemContextActionable(s,actionStats)))runtime.actionTimer=Math.min(
-        runtime.actionTimer+dt*(1-(playerChilled?playerAilmentEffect(actionStats,'chill'):0)),
+        runtime.actionTimer+dt*(1-(playerChilled?playerAilmentEffect(actionStats,'chill',s.playerAilments):0)),
         Math.max(.25,actionIntervalOf(actionStats))+.25,
       );
     }
@@ -5204,7 +5336,7 @@ function advanceGameLoop(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified)s.enemyTimer+=dt*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -5347,6 +5479,7 @@ function advanceGameLoop(s,seconds){
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const totemMaxLife=totemTarget.maxHp/Math.max(1,totemTarget.count);
         const damage=woundTotem(s,stats,totemTarget,raw);
+        inflictAllyOrRedirectedAilment(s,stats,totemTarget,raw,recordDamage);
         // Torchoak Step: totems reflect a share of their maximum life as
         // fire damage to the attacker when hit.
         if(stats.totemReflectFireLifePct>0&&e.hp>0){
@@ -5361,6 +5494,7 @@ function advanceGameLoop(s,seconds){
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const beforeHp=minionTarget.hp,beforeEnergyShield=minionTarget.energyShield||0;
         woundAlly(s,stats,raw,minionTarget,recordDamage);
+        inflictAllyOrRedirectedAilment(s,stats,minionTarget,raw,recordDamage);
         if(stats.minionInstability)explodeLowLifeMinions(s,stats,recordDamage);
         const damage=Math.max(0,beforeHp-Math.max(minionTarget.hp,0))+
           Math.max(0,beforeEnergyShield-(minionTarget.energyShield||0));
@@ -5440,6 +5574,27 @@ function advanceGameLoop(s,seconds){
             +(stats.physicalReduction||0),0,stats.imbalancedGuard?.5:.65)};
         }
         const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed);
+        // Perquil's Toe: lightning damage of enemies hitting you is Lucky
+        // (the spell portion carries the area element in this model).
+        if(stats.enemyLightningLucky&&regionElement(s)==='lightning'&&parts.spell>0){
+          const lucky=Math.max(enemyRoll,.9+random(s)*.2);
+          parts.spell*=lucky/enemyRoll;
+        }
+        // Chaotic Might on the enemy (Extractor Mentis): gain 30% of
+        // physical damage as extra chaos.
+        if(e.chaoticMightUntil>s.elapsed&&!physicalBlock)
+          parts.spell+=hitRaw*.65*.3*(1-(stats.chaosResistance||0));
+        // Dawnbreaker tracks mitigated fire hit damage taken recently.
+        if(stats.dawnbreakerBlockLossPct&&regionElement(s)==='fire'
+            &&!spellBlock&&parts.spell>0){
+          s.recentFireHitDamage=[...(s.recentFireHitDamage||[])
+            .filter(entry=>s.elapsed-entry.at<4),
+            {at:s.elapsed,amount:parts.spell}];
+        }
+        // Greatwolf enchant: chance to freeze enemies when they hit you.
+        if(stats.freezeAttackerOnHitChance&&(parts.attack+parts.spell)>0
+            &&random(s)<stats.freezeAttackerOnHitChance)
+          e.stun=Math.max(e.stun||0,1);
         // Shade Form: immune to physical damage (the attack portion).
         if(s.shadeFormUntil>s.elapsed||stats.physImmune)parts.attack=0;
         if(stats.avoidAllHitChance&&random(s)<stats.avoidAllHitChance){parts.attack=0;parts.spell=0;}
@@ -5601,7 +5756,9 @@ function advanceGameLoop(s,seconds){
           }
         }
         {const fx=monsterModEffects(e);
-         if(fx.leech&&mitigated>0&&e.hp>0)e.hp=Math.min(e.maxHp,e.hp+mitigated*fx.leech);}
+         // Sin Trek: enemies cannot leech life from you.
+         if(fx.leech&&mitigated>0&&e.hp>0&&!stats.lifeLeechProtect)
+           e.hp=Math.min(e.maxHp,e.hp+mitigated*fx.leech);}
         if(!s.playerHp){
           meter.death={enemy:e.name||'未知敌人',area:currentArea(s).name,at:s.elapsed,heavy,raw,mitigated,hp,absorbed:s.lastWound.absorbed,diverted:s.lastWound.diverted};
         }
@@ -6443,6 +6600,8 @@ export function deserializeGame(text){
   if(passivePointSpend(raw)>totalPassiveBudget(raw))throw Error('天赋数据无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
   if(raw.stunTimer===undefined)raw.stunTimer=0;if(!finite(raw.stunTimer,0,.35))throw Error('晕眩状态无效。');
+  if(raw.playerAilments&&raw.playerAilments.chillEffect===undefined)
+    raw.playerAilments.chillEffect=0;
   if(raw.riftTier===undefined)raw.riftTier=0;if(raw.timeRemainder===undefined)raw.timeRemainder=0;
   if(!Number.isInteger(raw.riftTier)||raw.riftTier<0||raw.riftTier>30||(raw.riftTier>0&&raw.bosses[11]<1)||!finite(raw.timeRemainder,0,.25))throw Error('裂隙层级或模拟时钟无效。');
   if(Object.keys(raw.equipment).length!==SLOTS.length)throw Error('装备栏数量无效。');

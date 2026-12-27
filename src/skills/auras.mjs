@@ -410,12 +410,23 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // Generosity: the aura does not affect the player; allies get the
     // increased non-curse effect and the quality area bonus widens the
     // ally coverage for this aura.
+    // Ichimonji: allies' Aura Buffs do not affect you. Guardian's
+    // Blessing is an aura buff sourced from an ally guardian, so the
+    // player share is suppressed exactly like Generosity (allies keep
+    // theirs). Golem/Holy Relic buffs are not auras and still apply.
     const generosity = isAura ? selected.generosity : null;
+    const allyAuraBlocked = Boolean(stats.alliesAuraBuffsDoNotAffectYou
+      && selected.blessing?.type === 'guardian');
     // Effect-on-you applies to aura buffs on the player only: herald
     // buffs are not auras, and enemy auras (Pride) do not buff you.
-    const playerEffect = isAura && !isHerald && !generosity
+    // Ichimonji: increased Effect of Buffs on you multiplies the buff
+    // values you receive (aura/herald buffs here; golem/Holy Relic buffs
+    // in allies.mjs), never the ally share.
+    const buffOnYou = 1 + (stats.buffEffectOnYouPct || 0);
+    const playerEffect = (isAura && !isHerald && !generosity
       ? effect + auraEffectOnYou * (1 + more)
-      : isHerald ? effect * (1 + (stats.heraldBuffEffectMorePct || 0)) : effect;
+      : isHerald ? effect * (1 + (stats.heraldBuffEffectMorePct || 0)) : effect)
+      * buffOnYou;
     const allyCoverage = stats.linkedAuraOnly && !linkedTarget ? 0
       : generosity
       ? Math.min(1, .5 * (1 + (stats.auraAreaPct || 0) + generosity.areaPct))
@@ -431,10 +442,16 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     for (const [key, value] of Object.entries(selected.stats)) {
       if (key === 'stanceCooldownRecovery') continue;
       const buff = selected.stanceCooldown || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
-      const applied = buff ? value : value * playerEffect;
+      // Buff skills scale with buff effect on you; Arctic Armour also
+      // scales with its own buff-effect line (The Snowblind Grace).
+      // Duration/immunity fields are not buff magnitudes.
+      const buffScale = buff ? buffOnYou * (id === 'pob-arctic-armour'
+        && (key === 'arcticPhysicalHitTaken' || key === 'arcticFireHitTaken')
+        ? 1 + (stats.arcticArmourBuffEffectPct || 0) : 1) : 1;
+      const applied = buff ? value * buffScale : value * playerEffect;
       const appliedAlly = buff ? value : value * effect;
       if (key === 'lightningDamageFromMaxManaPct') {
-        if (!generosity) {
+        if (!generosity && !allyAuraBlocked) {
           const addedLightning = stats.maxMana * applied;
           stats.lightningMin = (stats.lightningMin || 0) + addedLightning;
           stats.lightningMax = (stats.lightningMax || 0) + addedLightning;
@@ -442,21 +459,22 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         continue;
       }
       if (key === 'enemyPhysicalDamageTakenPct' || key === 'enemyPhysicalDamageTakenMaxPct') {
-        stats[key] = applied;
+        // Enemy debuff aura (Pride): not a buff on you.
+        stats[key] = value * effect;
         continue;
       }
-      if (!generosity) stats[key] = (stats[key] || 0) + applied;
+      if (!generosity && !allyAuraBlocked) stats[key] = (stats[key] || 0) + applied;
       if (isAura && allyAuraStatFields.has(key) && allyCoverage > 0) {
         stats.allyAura[key] = (stats.allyAura[key] || 0)
           + appliedAlly * allyEffect * allyCoverage;
       }
-      if (!generosity && key === 'spellCritChancePct') stats.critChancePct += applied;
-      if (!generosity && key === 'bonusManaRegen') {
+      if (!generosity && !allyAuraBlocked && key === 'spellCritChancePct') stats.critChancePct += applied;
+      if (!generosity && !allyAuraBlocked && key === 'bonusManaRegen') {
         stats.manaRegen += applied * (1 + (stats.manaRegenPct || 0)) * (stats.manaRecoveryMod || 1);
       }
     }
     if (isAura && damageGrantedPerAura) {
-      if (!generosity) {
+      if (!generosity && !allyAuraBlocked) {
         const damageIncrease = damageGrantedPerAura * playerEffect;
         stats.skillAuraDamagePct += damageIncrease;
         stats.damagePct += damageIncrease;

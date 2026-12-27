@@ -510,3 +510,9 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 新系统：聚焦（自动施放、buff 4 秒、冷却 8 秒不恢复于 buff 期、CDR 专用键）、敌人来源标签（src/combat/enemy-source.mjs）、奉献按类型分槽、召唤喝药扣充能、盟友奥术涌动/低语状态。
 - 顺带真实现此前标注生效但无真通道：Mark/Chains 溅射主行、Lioneye's Vision 穿透、Mother's Embrace 药剂持续、Sire of Shards 圆圈投射；删除 Reach 返回/连锁、Fury Valve 分裂、Hyperboreus 聚焦 CDR 通用冷却等估算顶替；Iron Mass 三倍加近期主手击中门控（此前无条件）。
 - 专项测试 tests/unique-spatial-batch.test.mjs 24 项全过；相关回归（registry/b8/approved/flasks/warcry/ally/loot/pack/defense 等）失败均与改前 HEAD 逐项相同（既有：B9 珠宝、Dark Pact、Ravenous Horde、猛攻掷骰、战吼存档），计数与旧断言已同步新真相。
+## 2026-12-27 · 传奇特殊规则批实施（本地 lane-special，未打包未推送）
+- 完成 38/46 条真实现（48 条中钓鱼 2 条按拍板不做）：注册表生效 6159→6197、未生效 164→126，池内未生效约 101→63。关键石类按原版：Everlasting Sacrifice 满盾跃变牺牲、Shared Suffering 施加并移除自身异常、Supreme Decadence 药剂生命回复 30% less 且同量回盾、Eternal Struggle 双异能阶位/支配/15% 斩杀。
+- 新建通道：盟友元素异常（敌人命中盟友施加、Sign 重定向玩家、Garb 行动速度下限）、Cane 揭露词缀生成、Greatwolf 魔符附魔池 35 条、Eternal 异能阶位生成（旧存档三件缺字段读档时按物品身份确定性迁移补齐）、Rigwald 爪天赋徒手过滤、Varunastra 技能/天赋类型、Dawnbreaker 近期火焰承伤、Ryslatha 物理范围重塑、Extractor 给敌人增益（下一波模型）。
+- 剩余 10 条保持标注：钓鱼 2（拍板不做）；缺系统 8（玩家被阻碍无来源 2、敌人吸魔无魔力池 2、移动流血无移动状态 2、盟友魔力回复无魔力池 1、知识卷轴无鉴定系统 1），逐条缺什么见 plan 清单。
+- 口径待确认：Cane 自动揭露无三选一界面且 Catarina 专属池缺数据；Greatwolf 附魔版为 3.29 改版与 3.19 口径冲突（按仓库数据实现）；Eternal 项链异能隐式数值池缺数据只存阶位；Perquil 盟友幸运按 0.9-1.1 掷值模型；Extractor 混沌之力时长按玩家版 10 秒；Garb 下限对冰冻也生效。相邻假生效登记：Plume 非暴击 -80% 映射估算、Xoph 燃烧全穿透映射多给投射物。
+- 专项测试 tests/unique-special-batch.test.mjs 26 项全过；注册表测试计数同步更新。相关回归：unique/auras/ally/ground/flask/gem/warcry/passive 组失败均为改前 HEAD 既有（warcry 计时、Widowhail、pob-uniques 数项逐项对照相同），本批引入的 3 项（注册表计数、冰缓效果旧夹具、特殊件显示行数/阶位掷值上限）已修。

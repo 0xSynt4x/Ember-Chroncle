@@ -117,8 +117,7 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   }
   // flavour 真未实现标未生效，不冒充纯外观。
   for (const [english, part] of [
-    ['The Eternal Struggle', 'Searing Exarch Item'],
-    ['The Eternal Struggle', 'Eater of Worlds Item'],
+    ['Replica Bated Breath', 'Fishing Pool Consumption'],
     ['Soulbound', 'Lose no Experience'],
   ]) {
     const line = lineOf(english, part);
@@ -128,6 +127,9 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   // flavour 已真生效不标：Venarius 全影响力、已实现系统状态描述。
   for (const [english, part] of [
     ["Venarius' Astrolabe", 'Has Elder, Shaper and all Conqueror Influences'],
+    // 2026-12-27 特殊规则批：Eternal Struggle 双势力标记已真生效。
+    ['The Eternal Struggle', 'Searing Exarch Item'],
+    ['The Eternal Struggle', 'Eater of Worlds Item'],
     ['Legacy of the Rose', 'Maximum 10 Remembrance'],
     ['The Hungry Loop', 'Has not Consumed any Gems'],
   ]) {
@@ -171,8 +173,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 120); // 2026-12-27 空间/敌人细分/药剂聚焦/零散批后
-  assert.equal(counts["."], 6203);
+  assert.equal(counts.x, 82); // 2026-12-27 空间+特殊规则两批合并后
+  assert.equal(counts["."], 6241);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);

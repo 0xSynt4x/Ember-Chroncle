@@ -633,12 +633,15 @@ function minionActionMultiplier(action){
   return action?.damageEffectiveness||action?.baseEffectiveness||action?.baseMultiplier||1;
 }
 
-function minionDuration(spec,r){
+export function minionDuration(spec,r){
   if(/spectre/.test(spec.family||'')&&r.spectreBaseDuration)
     return r.spectreBaseDuration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0));
   if(spec.duration===null||spec.infiniteDuration)return null;
   const duration=Number.isFinite(spec.duration)?spec.duration:0;
-  return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1):null;
+  // Jorrhast's Blacksteel: less Animate Weapon duration (multiplicative).
+  const less=spec.family==='animate-weapon'
+    ?1-(r.animateWeaponDurationLessPct||0):1;
+  return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1)*less:null;
 }
 
 function minionMode(spec){
@@ -1221,6 +1224,45 @@ export function onMinionEnemyKill(s,r,support={}){
   if(summonSentinel(s,r,support,spec,rarity)&&consumesCorpse)consumeCorpses(s.allies,1);
 }
 
+// Ally elemental ailments (enemy hits in empowered maps, same chance
+// channel as the player). Chill/freeze slow the ally action clock,
+// shock increases damage taken, ignite burns over time. Sign of the
+// Sin Eater redirects the application to the player instead (engine).
+export function inflictAllyAilment(s,r,unit,raw,random,{dryRun=false}={}){
+  const chance=Math.min(1,Math.max(0,r.enemyAilmentChance||0));
+  if(!unit||!(raw>0)||chance<=0||random(s)>=chance)return null;
+  const element=['fire','cold','lightning'][s.zoneId%3];
+  if(dryRun)return element==='fire'?'ignite':element==='cold'?'freeze':'shock';
+  if(element==='fire'){
+    const rate=raw*.25*.9;
+    if(rate>=(unit.igniteRate||0))unit.igniteRate=rate;
+    unit.igniteUntil=s.elapsed+4;
+    return 'ignite';
+  }
+  if(element==='cold'){
+    unit.chillEffect=.2;unit.chillUntil=s.elapsed+2;
+    unit.freezeUntil=s.elapsed+1;
+    return 'freeze';
+  }
+  unit.shockEffect=.2;unit.shockUntil=s.elapsed+2;
+  return 'shock';
+}
+// Garb of the Ephemeral: nearby allies' action speed cannot be
+// modified below base value (1), however strong the slow.
+export function allyActionSpeed(s,r,unit,speed){
+  let slowed=speed;
+  if(unit.freezeUntil>s.elapsed)slowed=0;
+  else if(unit.chillUntil>s.elapsed)
+    slowed=speed*(1-Math.min(.3,unit.chillEffect||.2));
+  return r.allyActionSpeedFloor?Math.max(1,slowed):slowed;
+}
+function tickAllyIgnite(s,unit){
+  if(unit.igniteUntil>s.elapsed&&(unit.igniteRate||0)>0){
+    const resistance=Math.min(.75,unit.resistances?.fire??.4);
+    unit.hp-=unit.igniteRate*.25*(1-resistance);
+  }
+}
+
 // The front unit takes hits first. The last surviving member is always the caster.
 export function allyClock(s,r,unit){
   if(allyMode(s)==='pack'){
@@ -1232,14 +1274,16 @@ export function allyClock(s,r,unit){
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+(r.minionShield?.movementSpeed||0)+onslaught
       +(recentSummon?r.minionRecentMovementSpeedPct||0:0));
     const travelTime=unit.travel===0?0:unit.travel/movementSpeed;
-    return {caster,speed:1+(bonus||0)+(speed||0)+onslaught+allyFrenzyCount(s,unit)*.04
-      +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0),
-      interval:actionInterval.pack,movementSpeed,travelTime};
+    return {caster,speed:allyActionSpeed(s,r,unit,1+(bonus||0)+(speed||0)+onslaught+allyFrenzyCount(s,unit)*.04
+      +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0)),
+      interval:actionInterval.pack,
+      movementSpeed:allyActionSpeed(s,r,unit,movementSpeed),travelTime};
   }
   const tags=skillFor(s)?.tags??[];
   const bonus=tags.includes('攻击')?r.totemAttackSpeed:tags.includes('法术')?r.totemCastSpeed:0;
   const speed=1+(bonus||0);
-  return {speed:r.totemActionSpeedFloor?Math.max(1,speed):speed,
+  return {speed:allyActionSpeed(s,r,unit,
+      r.totemActionSpeedFloor?Math.max(1,speed):speed),
     interval:actionInterval.totem,movementSpeed:0,travelTime:0};
 }
 
@@ -1714,7 +1758,12 @@ function applyMinionGolemBuffs(s,r){
 }
 
 export function applyMinionGolemBuffsToStats(s,r){
-  const buff=applyMinionGolemBuffs(s,r);if(!buff)return;
+  const rawBuff=applyMinionGolemBuffs(s,r);if(!rawBuff)return;
+  // Ichimonji: buffs on you (golem buffs are not aura buffs, so the
+  // allies'-aura line does not block them) scale with buff effect.
+  const buffScale=1+(r.buffEffectOnYouPct||0);
+  const buff=Object.fromEntries(Object.entries(rawBuff)
+    .map(([key,value])=>[key,value*buffScale]));
   r.chaosResistance=(r.chaosResistance||0)+(buff.chaosResistancePct||0)/100;
   r.damagePct=(r.damagePct||0)+(buff.damagePct||0)/100;
   r.dotPct=(r.dotPct||0)+(buff.damageOverTimeMultiplier||0)/100;
@@ -1740,7 +1789,8 @@ export function applyHolyRelicBuffsToStats(s,r){
   const relic=s.allies.units.find(unit=>unit.family==='summon-holy-relic');
   const buff=relic?.special?.holyRelic,active=Boolean(buff&&s.allies.holyRelicBoonUntil>s.elapsed);
   r.holyRelicBoonActive=active;
-  if(active)r.regen=(r.regen||0)+(buff.playerLifeRegenerationPerMinute||0)*(buff.skillBuffEffectMultiplier||1)/60;
+  if(active)r.regen=(r.regen||0)+(buff.playerLifeRegenerationPerMinute||0)*(buff.skillBuffEffectMultiplier||1)/60
+    *(1+(r.buffEffectOnYouPct||0));
 }
 
 export function minionDamageTakenShare(s){
@@ -1882,7 +1932,11 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   let outgoingStats=r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r;
   if(r.minionIgnoreResWithEs&&(unit.energyShield||0)>0)
     outgoingStats={...outgoingStats,ignoreFireResistance:1,ignoreColdResistance:1,ignoreLightningResistance:1};
-  let amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2,
+  // Perquil's Toe: nearby allies' damage with hits is Lucky — the hit
+  // damage roll (the game's .9-1.1 roll) is rolled twice, higher taken.
+  const luckyRoll=r.allyHitLucky
+    ?Math.max(.9+randomDraw(s)*.2,.9+randomDraw(s)*.2):1;
+  let amount=Math.min(e.hp,outgoing(s,e,amountBeforeMitigation2*luckyRoll,
     Object.fromEntries(Object.entries(rawParts).map(([type,value])=>[type,amountBeforeMitigation2?value/amountBeforeMitigation2:0])),undefined,
     outgoingStats));
   if(/skeleton/.test(unit.family||'')&&r.skeletonDamageTakenPct)
@@ -2183,6 +2237,7 @@ function tickMinionArmy(s,r,record){
   const relic=s.allies.units.find(unit=>unit.family==='summon-holy-relic'&&unit.hp>0);
   const relicBoon=s.allies.holyRelicBoonUntil>s.elapsed?relic?.special?.holyRelic:null;
   for(const unit of a.units){
+    tickAllyIgnite(s,unit);
     if(unit.targetAt!==e.startedAt&&unit.retarget){unit.targetAt=e.startedAt;unit.travel=r.minionsAggressive||unit.whisperUntil>s.elapsed?0:minionTravel(unit.attackMode);}
     const regen=(unit.regenPerSecond||0)+unit.maxHp*(r.minionRegenPct||0)+(r.allyAura?.regen||0)+
       (unit.kind==='golem'?unit.maxHp*(r.golemRegenPct||0):0)+
@@ -2296,6 +2351,7 @@ function tickMinionArmy(s,r,record){
       (unit.arcaneSurgeUntil>s.elapsed?.1*(unit.arcaneSurgeEffect||1):0)+
       allyFrenzyCount(s,unit)*.04)*
       (1+(unit.sourceAttackSpeed||0))*supportActionSpeed*supportModeSpeed;
+    const actionSpeed=allyActionSpeed(s,r,unit,speed);
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
       (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
       (fresh?(support.freshMeat?.adrenalineSpeed||0):0)+(feeding?(support.feedingFrenzy?.movementSpeed||0):0)+
@@ -2303,7 +2359,7 @@ function tickMinionArmy(s,r,record){
     const travelTime=movementSpeed?Math.min(.25,unit.travel/movementSpeed):.25;
     unit.travel=Math.max(0,unit.travel-travelTime*movementSpeed);
     if(unit.attackMode==='none'){unit.timer=0;setMinionProgress(unit);continue;}
-    unit.timer+=(.25-travelTime)*speed;
+    unit.timer+=(.25-travelTime)*actionSpeed;
     if(unit.conditions?.attackHitTrigger&&!unit.triggerQueued){unit.timer=0;setMinionProgress(unit);continue;}
     setMinionProgress(unit);
     if(unit.damageScale<=0||unit.travel>0||unit.timer+1e-9<unit.interval)continue;
@@ -2351,6 +2407,7 @@ export function tickAllies(s,r,record){
   const shield=pack?r.minionShield:null;
   if(pack)equipmentConvocation(s,r);
   for(const u of a.units){
+    tickAllyIgnite(s,u);
     if(u.hp<u.maxHp){
       let regen=r.allyAura?.regen||0;
       if(pack)regen+=(shield?.regen||0)+u.maxHp*((r.minionRegenPct||0)+(shield?.lifeRegenPct||0));
@@ -2369,7 +2426,8 @@ export function tickAllies(s,r,record){
     const hitScale=pack ? .22*minionCritFactor(r,caster) : .65*totemCritFactor(r);
     const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
     const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*Math.pow(1.04,allyFrenzyCount(s,u));
-    const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1);
+    const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1)
+      *(r.allyHitLucky?Math.max(.9+randomDraw(s)*.2,.9+randomDraw(s)*.2):1);
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
     if(!(amount>0))continue;
     e.hp-=amount;record(e,'direct',amount,u.id);a.damage+=amount;a.hits++;
@@ -2445,7 +2503,9 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const chance=rating/(rating+900+s.level*12)+(shield?.evasion||0);
   const evasion=chance<=.35?chance:.35+.15*(1-Math.exp(-((chance-.35)/.15)));
   // Resolve avoidance as an average without consuming the player's random rolls.
-  const damage=armyUnit?amount:amount*.4;
+  // Shocked allies take increased damage (ally ailment channel).
+  const damage=(armyUnit?amount:amount*.4)
+    *(u.shockUntil>s.elapsed?1+(u.shockEffect||.2):1);
   const fresh=s.elapsed<(u.frenzyUntil||0);
   const adrenalineReduction=fresh?(support.freshMeat?.adrenalinePhysicalDamageReduction||0):0;
   const minionBlock=minionUnit?(r.minionBlock||0):0;
