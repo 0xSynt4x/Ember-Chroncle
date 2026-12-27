@@ -176,6 +176,12 @@ function syncSummons(arena,s,stats,ready){
     node.classList.toggle('expiring',ttl!==null&&ttl<=3);
     const glow=summonAccent(kind,variant,family,actor);
     node.style.setProperty('--summon-glow',glow);
+    // Size lines (Mon'tregul's Grasp zombies, Primordial Chain golems):
+    // pure size only changes the model in the original, so the render
+    // scale is the real effect in this abstraction.
+    const sizePct=kind==='zombie'?(stats.zombieSizePct||0)
+      :kind==='golem'?(stats.golemSizePct||0):0;
+    node.style.setProperty('--summon-size',String(1+sizePct));
     const auraColor=divineSentinelAuraColors[unit.divineSentinelAura];
     if(auraColor){node.dataset.aura=unit.divineSentinelAura;node.style.setProperty('--summon-aura-color',auraColor);}
     else{delete node.dataset.aura;node.style.removeProperty('--summon-aura-color');}
@@ -221,6 +227,7 @@ export function updateStage(s,t,stats=t){
   arena.classList.toggle('motion-paused',!ready);
   arena.classList.toggle('at-rest',!e&&!s.running);arena.classList.toggle('fall',!!s.recovery);
   player.classList.toggle('guarded',!!t.ward.remaining);player.classList.toggle('burning',!!t.flare.remaining);
+  player.style.setProperty('--character-size',String(1+(stats.characterSizePct||0)));
   rival.classList.toggle('winding',t.heavy&&s.running);rival.classList.toggle('breach',!!t.exposed);
   if(e&&art!==prev?.art){
     rival.innerHTML=foe(sceneId(s),e.name,e.isBoss);rival.classList.toggle('boss',e.isBoss);

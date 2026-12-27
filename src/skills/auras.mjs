@@ -381,6 +381,16 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     if (isHerald) {
       stats.heraldCount = (stats.heraldCount || 0) + 1;
       (stats.activeHeralds ??= []).push(id);
+      // Herald of Thunder storm: secondary lightning damage by gem
+      // level, 6s duration, bolt every 0.25s (constantStats).
+      if (id === 'pob-herald-of-thunder') {
+        const row = GEM_LEVEL_DATA[id]?.levelRows?.[level - 1]?.statValues;
+        stats.heraldThunderStorm = {
+          min: row?.secondary_minimum_base_lightning_damage || 0,
+          max: row?.secondary_maximum_base_lightning_damage || 0,
+          level,
+        };
+      }
     }
     const linkedTarget = (state.allies?.units ?? [])
       .some(unit => unit.hp > 0 && unit.linkedUntil > state.elapsed);

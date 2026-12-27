@@ -125,7 +125,7 @@ function conditionalResult(text) {
 
 // 与 pob-uniques unmappedUniqueText 的拼接规则一致：下一条是条件尾巴时
 // 两条拼成一句求值，尾巴本身不再单独结算。
-const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength)$/;
+const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges)$/;
 
 // 下游消费语料：src 下全部 .mjs，排除词条生产方本身
 function walk(dir) {

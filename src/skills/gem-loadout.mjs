@@ -2,7 +2,7 @@ import {SLOTS} from '../core/data.mjs';
 import {socketColorQuality, socketGroups} from '../items/socket-layout.mjs';
 import {GEM_DEFINITIONS, gemDefinition, gemInstance} from './gem-instances.mjs';
 import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_ID,
-  CRAB_TOTEM_DEFINITION} from './unique-socketed.mjs';
+  CRAB_TOTEM_DEFINITION, globalSkillGemQualityBonus} from './unique-socketed.mjs';
 import {itemSupportGems} from '../items/pob-mods.mjs';
 
 const socketColorByName = {red: '红', green: '绿', blue: '蓝'};
@@ -62,6 +62,8 @@ function sourceRecord({slot, item, group, socketIndex, instance, definition, rol
 
 export function equippedGemGroups(state) {
   const groups = [];
+  // Ashes of the Stars: quality of all skill gems (supports included).
+  const globalQuality = globalSkillGemQualityBonus(state);
   // The Squire / Uul-Netol's Vow: supports socketed in that item also
   // support skills from the main hand / body armour.
   const crossSupports = {weapon: [], body: []};
@@ -84,6 +86,7 @@ export function equippedGemGroups(state) {
         if (definition && socketed?.diallaColourQuality) {
           qualityBonus = Math.max(qualityBonus, 10);
         }
+        if (definition) qualityBonus += globalQuality;
         let levelBonus = 0;
         let xpFactor = 1;
         if (definition && socketed) {
@@ -98,6 +101,7 @@ export function equippedGemGroups(state) {
           for (const entry of socketed.levelMods) {
             if (entry.color && socketColorByName[entry.color] !== color) continue;
             if (entry.nonVaal && isVaal) continue;
+            if (entry.curse && !(definition.tags ?? []).some(tag => tag === 'curse' || tag === '诅咒')) continue;
             levelBonus += entry.amount;
           }
           if (socketed.blueXpPct && color === '蓝') {

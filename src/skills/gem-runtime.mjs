@@ -154,18 +154,25 @@ export function canPayVaalSkill(state, instanceId) {
   return runtime.storedUses > 0 || runtime.vaalSouls >= profile.soulCost;
 }
 
-/** Pay one Vaal use and start its source-defined soul-prevention period. */
-export function payVaalSkill(state, instanceId) {
+/** Pay one Vaal use and start its source-defined soul-prevention period.
+ * Options: preventionFactor scales the prevention duration (Yaomac's
+ * Accord reduced Soul Gain Prevention Duration); rageCost pays Rage
+ * instead of Souls/stored uses (Hateforge Vaal Attack Skills). */
+export function payVaalSkill(state, instanceId, options = {}) {
   const profile = requireVaalProfile(state, instanceId);
   const runtime = gemRuntimeFor(state, instanceId);
-  if (runtime.storedUses > 0) {
+  if (options.rageCost != null) {
+    if (!state.rage || state.rage.value < options.rageCost) return false;
+    state.rage.value -= options.rageCost;
+  } else if (runtime.storedUses > 0) {
     runtime.storedUses--;
   } else if (runtime.vaalSouls >= profile.soulCost) {
     runtime.vaalSouls -= profile.soulCost;
   } else {
     return false;
   }
-  runtime.soulPreventionRemaining = profile.soulPreventionDuration;
+  runtime.soulPreventionRemaining = profile.soulPreventionDuration
+    * (options.preventionFactor ?? 1);
   return true;
 }
 

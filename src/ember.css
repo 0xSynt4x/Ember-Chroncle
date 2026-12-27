@@ -262,3 +262,7 @@ body[data-view=creation] .frontispiece::after{background:linear-gradient(100deg,
 @media(max-width:540px){.journey-card>.resource-hud{inset-inline:12px;bottom:56px}.resource-orb{inline-size:clamp(62px,18vw,82px)}}
 @media(prefers-reduced-motion:reduce){.resource-liquid{transition:none}}
 
+
+/* Character/minion size lines: independent scale composes with the breathe transform. */
+.fighter.player>.actor-art{scale:var(--character-size,1);transform-origin:50% 96%}
+.summon-art{scale:var(--summon-size,1);transform-origin:50% 96%}

@@ -1,6 +1,6 @@
 import { baseDefinition } from './item-bases.mjs';
 import { pobModStats } from './pob-mods.mjs';
-import { pobUniqueDefinition, pobUniqueStats } from './pob-uniques.mjs';
+import { pobUniqueDefinition, pobUniqueStats, mirroredEquipment } from './pob-uniques.mjs';
 import { corruptionLines } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
 
@@ -152,7 +152,7 @@ export function equipmentStats(s, result, isAttack, transferShield) {
   // Per-piece defence totals for gear-piece conversions (Prospero's
   // Protection, The Apostate, Ynda's Stand).
   const piece = {bodyArmor: 0, bodyEvasion: 0, shieldArmor: 0, armourEs: 0};
-  for (const [slot, item] of Object.entries(s.equipment)) {
+  for (const [slot, item] of Object.entries(mirroredEquipment(s))) {
     if (!item) continue;
     const stats = gearStats(item, s, isAttack);
     if (slot === 'body') {

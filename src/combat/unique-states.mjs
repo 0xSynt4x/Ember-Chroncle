@@ -1,4 +1,4 @@
-import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges,
   loseOneCharge} from './charges.mjs';
 
@@ -266,7 +266,7 @@ const LINES = {
 };
 
 function equipped(s) {
-  return Object.entries(s?.equipment ?? {})
+  return Object.entries(mirroredEquipment(s))
     .filter(([, item]) => item)
     .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
     .filter(entry => entry.def);
@@ -717,9 +717,10 @@ export function uniqueStatesStats(s, skill, result) {
       result.igniteAvoidance = 1; result.shockAvoidance = 1;
     }
   }
-  if (result.onConsecratedGround)
-    result.damagePct += sumRolled(s,
-      /^([\d.]+)% increased Damage while on Consecrated Ground$/) / 100;
+  // User decision 2026-12-27: "while on Consecrated Ground" item
+  // bonuses are always on (compromise; ground creation/regen unchanged).
+  result.damagePct = (result.damagePct || 0) + sumRolled(s,
+    /^([\d.]+)% increased Damage while on Consecrated Ground$/) / 100;
   result.uniqueStatesSignature = uniqueStatesSignature(s);
   return result;
 }
@@ -936,7 +937,7 @@ export function uniqueStatesOnHit(s, stats, ctx) {
   const allyEndurance = findLines(s, LINES.allyEnduranceOnHit)[0];
   if (allyEndurance && ctx.rng() < Number(allyEndurance.match[1]) / 100)
     u.allyCharges.endurance.push(s.elapsed + 4);
-  if (has(s, LINES.hallowingFlameConsecrated) && ctx.onConsecratedGround)
+  if (has(s, LINES.hallowingFlameConsecrated)) // consecrated bonus always on (2026-12-27)
     ctx.hallowingFlame();
   if (has(s, LINES.chinSolKnockback) && stats.skillTags?.includes('投射物') &&
       s.equipment?.weapon?.weaponType==='bow' && (e.distance ?? 30) <= 20)

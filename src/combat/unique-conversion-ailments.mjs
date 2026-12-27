@@ -1,4 +1,4 @@
-import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {enemyMarked} from '../skills/curse-gems.mjs';
 
@@ -26,6 +26,7 @@ const LINES = {
   akoya: /^Non-Exerted Attacks deal no Damage$/,
   beacon: /^All Damage inflicts Poison while affected by Glorious Madness$/,
   farrulBleed: /^Attacks always inflict Bleeding while you have Cat's Stealth$/,
+  farrulCrimsonDance: /^You have Crimson Dance while you have Cat's Stealth$/,
   venopunctureChill: /^You are Chilled while you are Bleeding$/,
   immortalFlesh: /^([\d.]+)% increased Armour while not Ignited, Frozen or Shocked$/,
   mercenaryLot: /^([\d.]+)% increased Damage with Hits and Ailments against Marked Enemy$/,
@@ -39,7 +40,7 @@ const LINES = {
 };
 
 function equipped(s) {
-  return Object.entries(s?.equipment ?? {})
+  return Object.entries(mirroredEquipment(s))
     .filter(([, item]) => item)
     .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
     .filter(entry => entry.def);
@@ -175,6 +176,10 @@ export function uniqueConversionStats(s, skill, result) {
   if (isAttack && u?.aspectKind === 'cat' && u.aspectPhase === 0
       && has(s, LINES.farrulBleed))
     result.bleedChance = Math.max(result.bleedChance || 0, 1);
+  // Farrul's Pounce: Crimson Dance during Cat's Stealth.
+  if (u?.aspectKind === 'cat' && u.aspectPhase === 0
+      && has(s, LINES.farrulCrimsonDance))
+    result.crimsonDance = 1;
 
   // Venopuncture: chilled while bleeding (engine reads selfChilled as a
   // permanent chill while the gate holds; Icefang Orbit sets it too).

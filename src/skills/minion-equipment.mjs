@@ -200,6 +200,25 @@ function animatedGuardianEquipment(s, spec, equipment) {
   };
 }
 
+// The Iron Mass: skeleton warriors/soldiers wield your main-hand
+// weapon -- same snapshot channel as Animate Weapon, built from the
+// equipped weapon itself.
+export function wieldedWeaponSnapshot(s) {
+  const item = s.equipment?.weapon;
+  const base = baseDefinition(item);
+  if (!item || !base?.weaponType) return null;
+  const stats = weaponStats(item, s, {family: 'summon-skeletons'});
+  if (!stats) return null;
+  return {
+    items: [{slot: 'weapon', id: item.id, baseId: base.id,
+      baseName: base.name, weaponType: base.weaponType}],
+    ...stats, life: 0, hpPct: 0, armor: 0, energyShield: 0,
+    resistances: {fire: 0, cold: 0, lightning: 0, chaos: 0},
+    maximumResistances: {fire: 0, cold: 0, lightning: 0, chaos: 0},
+    block: 0, spellBlock: 0,
+  };
+}
+
 export function minionEquipmentFor(s, spec, stats) {
   if (!spec || !EQUIPMENT_FAMILIES.includes(spec.family)) return null;
   const equipment = activeEquipmentFor(s, stats);

@@ -92,7 +92,10 @@ function parseItemSocketedLines(item) {
     vaalPactAllRed: false, elementalEquilibrium: false,
     secretsOfSuffering: false, supportAlsoMainHand: false,
     supportAlsoBody: false, hungryLoop: false, diallaColourQuality: false,
-    blueXpPct: 0,
+    blueXpPct: 0, doubleDamage: false, projectileSpellHitMorePct: 0,
+    projectileSpellCooldownFlat: 0, projectileSpellExtraProjectiles: 0,
+    projectileSpellDurationLessPct: 0, noCostIfTriggered: false,
+    triggeredBowCooldown: 0,
   };
   let any = false;
   const addSupport = (scope, level, name, source) => {
@@ -150,6 +153,23 @@ function parseItemSocketedLines(item) {
       out.supportAlsoMainHand = true; any = true;
     } else if (/^Socketed Support Gems can also Support Skills from Equipped Body Armour$/.test(text)) {
       out.supportAlsoBody = true; any = true;
+    } else if (/^Socketed Skills deal Double Damage$/.test(text)) {
+      out.doubleDamage = true; any = true;
+    } else if ((m = text.match(/^Socketed Projectile Spells deal ([\d.]+)% more Damage with Hits$/))) {
+      out.projectileSpellHitMorePct += Number(m[1]) / 100; any = true;
+    } else if ((m = text.match(/^Socketed Projectile Spells have \+([\d.]+) seconds to Cooldown$/))) {
+      out.projectileSpellCooldownFlat += Number(m[1]); any = true;
+    } else if ((m = text.match(/^Socketed Projectile Spells fire (\d+) additional Projectiles$/))) {
+      out.projectileSpellExtraProjectiles += Number(m[1]); any = true;
+    } else if ((m = text.match(/^Socketed Projectile Spells have ([\d.]+)% less Skill Effect Duration$/))) {
+      out.projectileSpellDurationLessPct = 1 - (1 - out.projectileSpellDurationLessPct) * (1 - Number(m[1]) / 100);
+      any = true;
+    } else if (/^Socketed Lightning Spells have no Cost if Triggered$/.test(text)) {
+      out.noCostIfTriggered = true; any = true;
+    } else if ((m = text.match(/^Socketed Triggered Bow Skills gain a ([\d.]+) second Cooldown$/))) {
+      out.triggeredBowCooldown = Number(m[1]); any = true;
+    } else if ((m = text.match(/^\+(\d+) to Level of Socketed Curse Gems$/))) {
+      out.levelMods.push({amount: Number(m[1]), curse: true}); any = true;
     } else if (/^Consumes Socketed Uncorrupted Support Gems when they reach Maximum Level$/.test(text) ||
         /^Can Consume \d+ Uncorrupted Support Gems$/.test(text)) {
       out.hungryLoop = true; any = true;
@@ -186,4 +206,21 @@ export function socketedSupportApplies(scope, definition) {
     case 'melee': return tags.includes('近战') || tags.includes('melee') || types.includes('Melee');
     default: return true;
   }
+}
+
+// Ashes of the Stars: +N% to Quality of all Skill Gems. Scanned from
+// equipped uniques (rolled value) so gem-loadout can add it to every
+// gem member's qualityBonus; the stats key allSkillGemQuality carries
+// the same value through the panel channel.
+export function globalSkillGemQualityBonus(state) {
+  let total = 0;
+  for (const item of Object.values(state?.equipment ?? {})) {
+    if (!item?.uniqueId) continue;
+    const def = uniqueById.get(item.uniqueId);
+    def?.lines.forEach((line, index) => {
+      const m = line.text.match(/^\+(?:\((\d+)-(\d+)\)|(\d+))% to Quality of all Skill Gems$/);
+      if (m) total += rolled(item, index, Number(m[3] ?? m[1]));
+    });
+  }
+  return total;
 }

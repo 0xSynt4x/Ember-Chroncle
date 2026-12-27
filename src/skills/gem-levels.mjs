@@ -7,7 +7,7 @@ const tags = {
   Critical:'暴击', Curse:'诅咒', Dexterity:'敏捷', Duration:'持续', Elemental:'元素', Fire:'火焰',
   Intelligence:'智慧', Lightning:'闪电', Melee:'近战', Minion:'召唤生物',
   Mine:'地雷', Physical:'物理', Projectile:'投射物', Spell:'法术', Strength:'力量',
-  Trap:'陷阱', Warcry:'战吼', 'Trap or Mine':'陷阱或地雷',
+  Trap:'陷阱', Warcry:'战吼', 'Trap or Mine':'陷阱或地雷', Vaal:'瓦尔',
 };
 const rules = new Map();
 const labels = new Map();

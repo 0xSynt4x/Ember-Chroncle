@@ -169,8 +169,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 205); // 2026-12-27 词条批1/2 生效后
-  assert.equal(counts['.'], 6118);
+  assert.equal(counts.x, 165); // 2026-12-27 用户拍板批生效后（40 条）
+  assert.equal(counts['.'], 6158);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);

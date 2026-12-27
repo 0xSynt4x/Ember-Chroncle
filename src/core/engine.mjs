@@ -1183,6 +1183,23 @@ function calculateStats(s,inactiveEquipment={},context){
       if (lines.manaCostLess) result.socketedManaCostLess = lines.manaCostLess;
       if (lines.elementalEquilibrium) result.enemyResistDown = Math.max(result.enemyResistDown || 0, .25);
       if (lines.secretsOfSuffering) result.secretsOfSuffering = 1;
+      // Crest of Desire / Black Zenith socketed-scope lines. Black
+      // Zenith only scopes projectile spells.
+      if (lines.doubleDamage) result.socketedDoubleDamage = 1;
+      if (skill.tags.includes('投射物') && skill.tags.includes('法术')) {
+        if (lines.projectileSpellHitMorePct)
+          result.socketedHitMorePct = (result.socketedHitMorePct || 0)
+            + lines.projectileSpellHitMorePct;
+        if (lines.projectileSpellCooldownFlat)
+          result.socketedCooldownFlat = (result.socketedCooldownFlat || 0)
+            + lines.projectileSpellCooldownFlat;
+        if (lines.projectileSpellExtraProjectiles)
+          result.socketedExtraProjectiles = (result.socketedExtraProjectiles || 0)
+            + lines.projectileSpellExtraProjectiles;
+        if (lines.projectileSpellDurationLessPct)
+          result.socketedDurationFactor = (result.socketedDurationFactor ?? 1)
+            * (1 - lines.projectileSpellDurationLessPct);
+      }
     }
     for (const item of Object.values(s.equipment)) {
       if (!item || !itemSocketedLines(item)?.vaalPactAllRed) continue;
@@ -1616,6 +1633,8 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   applyBlasphemyReservations(s,result);
   if(result.bloodMagic){result.maxMana=0;result.manaCap=0;result.manaRegen=0;}
+  // Shavronne's Revelation right ring slot: cannot Regenerate Mana.
+  if(result.cannotRegenerateMana)result.manaRegen=0;
   applyVaalBuffStats(s,result);
   applyActiveEffectStats(s,result);
   applyRejuvenationTotemStats(s,result);
@@ -1856,7 +1875,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
     const skillQuality=s.gemQuality?.[skill.id]||0;
     const baseDuration=nativeDot.durationStat?(result.sourceSkillStats?.[nativeDot.durationStat]??0)/1000:nativeDot.duration||0;
-    result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct));
+    result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1));
   }
   result.damage=round(result.damage);
   result.regen=(result.regen+result.fullLife*result.lifeRegenPct)*(1+(result.lifeRegenRatePct||0))*(1-map.lessRegen)*(result.eternalYouth?.5:1);result.resistance-=map.resistLoss;
@@ -1876,6 +1895,17 @@ function calculateStats(s,inactiveEquipment={},context){
     result.additionalChains=0;
     result.additionalPierce=0;
     result.forkAdditionalProjectileChance=0;
+  }
+  // Snakepit: spell projectiles cannot Chain (left) / cannot Fork
+  // (right), including support-granted topology.
+  if(skill.tags.includes('法术')&&result.spellProjectilesCannotChain){
+    result.additionalChains=0;
+    if(support.projectiles)support.projectiles={...support.projectiles,chains:0};
+    support.additionalChains=0;
+  }
+  if(skill.tags.includes('法术')&&result.spellProjectilesCannotFork){
+    result.forkAdditionalProjectileChance=0;
+    if(support.projectiles)support.projectiles={...support.projectiles,fork:0,additionalForks:0};
   }
   result.noCrit=result.noCrit||result.preciseTechnique||result.resoluteTechnique?1:0;
   if(result.noCrit)result.critChance=0;
@@ -1905,6 +1935,11 @@ function calculateStats(s,inactiveEquipment={},context){
   const enemyEvasion=currentArea(s).level*5*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
   result.chargeRate=result.barrierMax*rechargeFraction*(1+result.energyShieldRechargePct)*result.esRecoveryMod;
+  // Shavronne's Revelation left ring slot: cannot Recharge or
+  // Regenerate Energy Shield (recovery channels still apply).
+  if(result.cannotRechargeOrRegenerateEs){
+    result.chargeRate=0;result.energyShieldRegenPerSecond=0;
+  }
   if(result.wickedWard)result.chargeRate*=.6;
   if(result.eldritchBattery)result.chargeRate*=.5;
   if(result.ghostReaver)result.chargeRate=0;
@@ -1937,6 +1972,10 @@ function calculateStats(s,inactiveEquipment={},context){
     const offHandSpeed=clamp(result.attackSpeed+result.offHandAttackSpeed,0,1.5);
     result.interval*=1-result.offHandTimeShare+result.offHandTimeShare*(1+result.attackSpeed)/(1+offHandSpeed);
   }
+  // Black Zenith: +4 seconds to Cooldown (flat, after recovery scaling;
+  // a projectile spell with no cooldown gains one).
+  if (result.socketedCooldownFlat)
+    result.cooldown = (result.cooldown || 0) + result.socketedCooldownFlat;
   // Brand Recall cooldown recovery (flat passive + per-brand, capped).
   if(skill.id==='pob-brand-recall'&&result.cooldown>0){
     const brands=(s.deployments?.instances||[])
@@ -1987,7 +2026,7 @@ function calculateStats(s,inactiveEquipment={},context){
   repeatScale*=1+result.hitDoubleChance;
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
-  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore/Math.max(.25,result.interval)*result.hitChance):0;
+  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1);
   result.armourForReduction=armourForReduction;
   result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction,0,result.imbalancedGuard?.5:.65);
@@ -2409,6 +2448,8 @@ function killEnemy(s,stats,context){
   s.recent.kill=s.elapsed;
   s.recentKills=[...(s.recentKills||[]).filter(at=>s.elapsed-at<4),s.elapsed];
   if(e.shockTime>0)s.recentShockedKills=[...(s.recentShockedKills||[]).filter(at=>s.elapsed-at<4),s.elapsed];
+  // Herald of Thunder: killing a shocked enemy creates a storm (6s).
+  if(e.shockTime>0&&stats.heraldThunderStorm)s.heraldStormUntil=s.elapsed+6;
   // Cluster misc on-kill channels.
   {
     const skill=skillFor(s);
@@ -2895,6 +2936,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       e.shock=Math.min(.5,.1*(1+stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0)));
       e.shockTime=Math.max(e.shockTime||0,2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct+stats.lightningAilmentDurationPct));
       s.recent.shockEnemy=s.elapsed;
+      if(stats.heraldThunderStormOnShock&&stats.heraldThunderStorm)
+        s.heraldStormUntil=s.elapsed+6;
     }
   }
   const canAilment=!stats.perfectAgony||ailmentCrit;
@@ -3058,6 +3101,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         *(1+(stats.shockAsThoughMorePct||0)));
       e.shockTime=2*(expiry+stats.lightningAilmentDurationPct+(stats.shockDurationPct||0));
       s.recent.shockEnemy=s.elapsed;
+      // Storm Secret: Herald of Thunder also creates a storm when
+      // you Shock an Enemy (6s, same as the kill-triggered storm).
+      if(stats.heraldThunderStormOnShock&&stats.heraldThunderStorm)
+        s.heraldStormUntil=s.elapsed+6;
       if((stats.shockReflect||stats.ailmentReflect)&&s.playerAilments&&!stats.shockImmune)
         s.playerAilments.shock=Math.max(s.playerAilments.shock||0,e.shockTime);
       if(wasChilled&&stats.powerChargeOnShockChilled&&s.charges.enabled
@@ -3431,6 +3478,10 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   let multiplier=s.charges.enabled&&base>0?orbStrike(s.charges,crit):1;
   // Heavy Strike: a chance to deal double damage.
   if(exert.doubleDamage||stats.hitDoubleChance>0&&random(s)<stats.hitDoubleChance)multiplier*=2;
+  // Crest of Desire double damage / Black Zenith more hit damage:
+  // hit-only multipliers (ailments keep their own base).
+  if(stats.socketedDoubleDamage)multiplier*=2;
+  if(stats.socketedHitMorePct)multiplier*=1+stats.socketedHitMorePct;
   if(crit&&stats.critDoubleDamageChance>0&&random(s)<stats.critDoubleDamageChance)multiplier*=2;
   if(stats.tripleDamageChance>0&&random(s)<stats.tripleDamageChance)multiplier*=3;
   if(exert.increased)multiplier*=1+exert.increased/stats.globalIncrease;
@@ -4329,19 +4380,34 @@ function uniqueSkillHelpers(s,stats,recordDamage){
           if(!skill)continue;
           const kind=descriptor.socketKind||'';
           const tags=skill.tags||[];
-          const matches=kind.includes('spell')?tags.includes('法术')
+          // Mjölner scopes to Lightning Spells, not every spell.
+          const matches=(kind.includes('spell')?tags.includes('法术')
             :kind.includes('bow')?skill.weapons?.includes('bow')
             :kind.includes('warcry')?tags.includes('战吼')
             :kind.includes('curse')?tags.includes('诅咒')
             :kind.includes('minion')?tags.includes('召唤')
             :kind.includes('attack')?tags.includes('攻击')
-            :true;
+            :true)
+            &&(!kind.includes('lightning')||tags.includes('闪电'))
+            &&(!kind.includes('fire')||tags.includes('火焰'))
+            &&(!kind.includes('cold')||tags.includes('冰霜'));
           if(!matches)continue;
+          // Assailum: socketed triggered Bow Skills gain a 0.05s
+          // cooldown (per skill, scaled by cooldown recovery).
+          const bowCooldown=itemSocketedLines(descriptor.item)
+            ?.triggeredBowCooldown;
+          if(bowCooldown&&skill.weapons?.includes('bow')){
+            if((s.triggerReadyAt[member.instance.id]??0)>s.elapsed)continue;
+            s.triggerReadyAt[member.instance.id]=s.elapsed+bowCooldown
+              /(1+(triggerStats.globalCooldownRecovery||0));
+          }
           const context=contexts.find(entry=>
             entry.instance.id===member.instance.id);
           if(!context)continue;
           const {stats:castStats,support}=statsForGemContext(s,context);
           if(!castStats.gemLayout.mainActive)continue;
+          // Item triggers pay no cost (Mjölner: socketed Lightning
+          // Spells have no Cost if Triggered) -- pool is null.
           withGemContext(s,context,()=>
             attackEnemy(s,castStats,support,null,record,'triggered'));
           fired=true;
@@ -4999,6 +5065,31 @@ function advanceGameLoop(s,seconds){
     }
     if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     applyCurseGems(s,stats,'tick');
+    // Herald of Thunder storm bolts: every 0.25s (Storm Secret
+    // increased frequency) while the storm lasts; each bolt that hits
+    // also deals Storm Secret's 250 lightning damage to you.
+    if(stats.heraldThunderStorm&&(s.heraldStormUntil||0)>s.elapsed&&e.hp>0){
+      s.heraldStormAcc=(s.heraldStormAcc||0)+dt
+        *(1+(stats.heraldThunderStormFrequencyPct||0));
+      while(s.heraldStormAcc>=.25&&e.hp>0){
+        s.heraldStormAcc-=.25;
+        const storm=stats.heraldThunderStorm;
+        const base=(storm.min+storm.max)/2
+          *(1+(stats.lightningPct||0)+(stats.spellDamagePct||0)
+            +(stats.areaPct||0)+(stats.damagePct||0)
+            +(stats.heraldSkillDamagePct||0));
+        const dealt=Math.min(e.hp,outgoing(s,e,base,{lightning:1},
+          undefined,stats));
+        if(dealt>0){
+          e.hp=Math.max(0,e.hp-dealt);
+          recordDamage(e,'direct',dealt);
+          if(stats.stormSecretDamage)
+            takeHit(s,stats,stats.stormSecretDamage
+              *(1-(stats.lightningResistance||0)));
+        }
+      }
+      if(e.hp<=0&&killEnemy(s,stats,{})){stats=getStats(s);support=supportBonuses(s,stats);continue;}
+    }
     tickUniqueFlasks(s,stats,0,{...uniqueFlaskCtx(s,stats),hexproof:monsterModEffects(e).hexproof});
     applyLinkGems(s,stats);resolveDoomBlasts(s,stats,recordDamage);
     { const lb=linkBuffs(s, stats);
@@ -5011,7 +5102,7 @@ function advanceGameLoop(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned&&!(e.fleeUntil>s.elapsed))s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified)s.enemyTimer+=dt*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -5022,7 +5113,17 @@ function advanceGameLoop(s,seconds){
         const runtime=gemRuntimeFor(s,context.instance.id);
         const skill=context.skill;
         const vaalCost=vaalSoulCost(s,context.instance.id);
-        const vaalReady=vaalCost===null||canPayVaalSkill(s,context.instance.id);
+        // Hateforge: Vaal Attack Skills you use yourself cost Rage
+        // instead of Souls; cost = souls / (1 + Rage Cost Efficiency),
+        // rounded up. Summon/totem Vaal skills are not attacks you use.
+        const hateforgeRageCost=vaalCost!==null&&actionStats.vaalAttackRageCost
+          &&skill.tags.includes('攻击')&&!skill.tags.includes('召唤')
+          &&!skill.tags.includes('图腾')
+          ?Math.ceil(vaalCost/(1+(actionStats.rageCostEfficiencyPct||0)))
+          :null;
+        const vaalReady=vaalCost===null||(hateforgeRageCost!==null
+          ?(s.rage?.value||0)>=hateforgeRageCost
+          :canPayVaalSkill(s,context.instance.id));
         const canAct=withGemContext(s,context,()=>gemContextActionable(s,actionStats)&&
           (!minionMainCastAction(s,actionStats)||minionCanCast(s,actionStats))&&
           (!isAutomaticMinionAction(s)||automaticMinionActionCanUse(s,actionStats)));
@@ -5053,8 +5154,11 @@ function advanceGameLoop(s,seconds){
           storedUses:runtime.storedUses,
           vaalSouls:runtime.vaalSouls,
           soulPreventionRemaining:runtime.soulPreventionRemaining,
+          rageValue:s.rage?.value,
         };
-        if(useVaal&&!payVaalSkill(s,context.instance.id))continue;
+        if(useVaal&&!payVaalSkill(s,context.instance.id,{
+          preventionFactor:1-(actionStats.soulGainPreventionReducedPct||0),
+          rageCost:hateforgeRageCost}))continue;
         if(useVaal&&actionStats.vaalSoulRegainChance&&random(s)<actionStats.vaalSoulRegainChance){
           const cost=vaalSoulCost(s,context.instance.id);
           if(cost)try{gainVaalSouls(s,context.instance.id,cost);}catch{}
@@ -5072,7 +5176,11 @@ function advanceGameLoop(s,seconds){
           else s.vaalCastInstanceId=previousVaalCast;
         }
         if(!acted){
-          if(previousVaalState)Object.assign(runtime,previousVaalState);
+          if(previousVaalState){
+            const {rageValue,...vaalState}=previousVaalState;
+            Object.assign(runtime,vaalState);
+            if(rageValue!==undefined&&s.rage)s.rage.value=rageValue;
+          }
           continue;
         }
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
@@ -5086,7 +5194,11 @@ function advanceGameLoop(s,seconds){
           s.mana=Math.min(actionStats.manaCap,(s.mana||0)+actionStats.maxMana*actionStats.clarityManaRecoverPct);
         uniqueFlaskOnSkillUse(s,actionStats,{manaCost:actionStats.manaCost,vaal:useVaal,
           runtime,rng:()=>random(s),
-          refundSouls:()=>{if(previousVaalState)Object.assign(runtime,previousVaalState);}});
+          refundSouls:()=>{if(previousVaalState){
+            const {rageValue,...vaalState}=previousVaalState;
+            Object.assign(runtime,vaalState);
+            if(rageValue!==undefined&&s.rage)s.rage.value=rageValue;
+          }}});
         {
           const helpers=uniqueSkillHelpers(s,actionStats,recordDamage);
           fireUniqueSkillEvent(s,'skillUse',actionStats,helpers);

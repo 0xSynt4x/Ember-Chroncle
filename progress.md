@@ -492,3 +492,10 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 全量测试（2026-12-27 本地）：3316 项，3090 通过、160 失败、66 跳过。抽查失败多为实施前已存在（在 c54ad81 基线复现：active-effects、click-move、cluster、combat-desk、corruption、custom-economy、deployment、donor、dot、experience、five-support、gem 覆盖等）；本轮新引入并已修复：怪群存活数上限、掉落规则/品质出售/离线快刷/远古石档位/地图势力掉落测试口径。`npm run check` 563 个模块语法通过，后因本地缺 `PathOfBuilding-dev/src/TreeData/3_29/tree.lua` 在导入器检查处 ENOENT（既有环境缺口）。
 - 2026-12-27 定版批（本地未打包未推送）：过滤器 Show 保留不再被稀有度自动出售覆盖（自动出售统一一条判定）；首领节奏剧情每 20 场/地图每 40 场（远征/裂隙保持 10），非首领金怪 12%/魔法 30%/普通 58%，模拟剧情传奇约 8/9/15 分钟（1/34/68 级）、刷图传奇约 5 分钟 T5 约 9 分钟、MF 传奇约 2 分钟 T5 约 3 分钟，只报告不回调；掉落只到 3.19（3.20+ 传奇装备 145 件、传奇珠宝/药剂、酊剂整类、技能石 95 颗剔除获取入口，名单 src/data/version-exclusions.mjs，Wiki 时间线核版本；装备池 902 件、池内 T0 14 件；已有存档不强制删除、酊剂系统保留）；AGENTS.md 新增 3.19 口径与池内词条全生效硬规则。
 - 2026-12-27 全量分组实跑（331 文件，engine.test.mjs 600 秒超时未完）：3221 项，2966 通过、190 失败、64 跳过（修前 progress 记 3316/160/66，含 engine）。本轮已修 b 类过期断言约 25 项（掉率/首领节奏/地图40场/3.19池/酊剂封入口/界面文案/怪群稀有度夹具）并复跑受影响组 78/78 通过；剩余失败绝大多数为既有 pob-*/召唤/宝石运行时数值不一致（抽查 pob-defensive-cores、mana、experience、strategy、dummy 在改前 HEAD 同样失败），登记待后续逐组修，未改断言掩盖。engine.test.mjs 单文件超过 10 分钟，建议拆分或提速。
+
+## 2026-12-27 · 传奇词条用户拍板批实施（本地，未打包未推送）
+- 完成 40 条真实现，未生效池内 142→102（注册表全量生效 6118→6158、未生效 205→165）：体积大小 4（数值+渲染缩放）、插槽宝石作用域 6、宝石等级/品质 3、授予/触发 12、球类 5、左右戒指/对戒复制 5、召唤物特殊 5；奉献地面增益按用户拍板常驻（妥协注明，3 条原本已标注生效只改行为）。
+- 顺带真实现此前标注生效但实为估算/死键：Storm Secret 频率与自伤、Herald of Thunder 风暴本体、召唤物 ES 充能、Dialla 绿孔品质审计误判修正；删除 Chains/Profane/Storm 三处估算顶替规则。
+- 机制问题暂留 3 条待用户拍板（不假装生效）：Surgebinders/The Highwayman 击中偷球（敌人无球系统，需先定敌人得球规则）、Shackles of the Wretched 死亡给盟友狂怒球（死亡盟友解散+复苏 8 秒>球 4 秒，给球必过期）。
+- 选定口径待确认：Hateforge 怒气消耗向上取整且不耗储存次数、Siegebreaker 地面持续 4 秒、石化雕像施法时间未单独建模且叠层随石像消失、Ashes 品质含辅助宝石、Kalandra 左右位条件按所在槽求值、骷髅持武器快照召唤时冻结、Shavronne 左位 Zealot's Oath 转 ES 未挡。
+- 专项测试 tests/unique-approved-batch-20261227.test.mjs 28 项全过；相关回归组 151 项 148 过（B9 珠宝为既有失败、计数断言同步 205→165/6118→6158），ally/equipment/pob-uniques 组 84 项 77 过、7 失败与改前 HEAD 逐项相同（既有）。

@@ -22,6 +22,7 @@ import {outgoing} from './defense.mjs';
 import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
+import {mirroredEquipment} from '../items/pob-uniques.mjs';
 
 const uniqueById=new Map(POB_UNIQUES.map(def=>[def.id,def]));
 const clean=text=>String(text||'').replace(/\s+/g,' ').trim();
@@ -106,7 +107,7 @@ export const GRANTED_CATALOG_SKILLS={
 };
 // Trap/mine/movement/flag granted or triggered skills are excluded
 // from the unique pool by user decision; their lines stay inert.
-const EXCLUDED_SKILLS=new Set(['Shade Form','Spirit Burst','Tentacle Whip',
+const EXCLUDED_SKILLS=new Set(['Spirit Burst','Tentacle Whip',
   'Summon Volatile Anomaly','Death Walk','Void Shot',
   'Trap','Cluster Trap','Blastchain Mine',
   'Dash','Frostblink','Lightning Warp','Bear Trap','Fog of War',
@@ -166,12 +167,32 @@ const SOCKETED_TRIGGER2_RE=/^Socketed (.+?) (?:are|is) Triggered (on .+|when .+)
 // Parse every granted/triggered descriptor from equipped uniques.
 export function uniqueSkillDescriptors(state){
   const descriptors=[];
-  for(const [slot,item] of Object.entries(state.equipment||{})){
+  for(const [slot,item] of Object.entries(mirroredEquipment(state))){
     if(!item?.uniqueId)continue;
     const definition=uniqueById.get(item.uniqueId);
     if(!definition)continue;
     (definition.lines||[]).forEach((line,index)=>{
       const text=lineText(item,line,index);
+      if(/Grants Malachai's Endurance, Frenzy and Power/i.test(text)){
+        descriptors.push({kind:'granted',name:"Malachai's Sequence",
+          level:1,chance:1,event:'granted',item,slot,text});
+        return;
+      }
+      if(/^Grants Level 20 Petrification Statue Skill$/i.test(text)){
+        descriptors.push({kind:'granted',name:'Petrification Statue',
+          level:20,chance:1,event:'granted',item,slot,text});
+        return;
+      }
+      const queens=text.match(/^Queen's Demand can Trigger Level (\d+) (Flames|Storm) of Judgement$/i);
+      if(queens){
+        descriptors.push({kind:'trigger',
+          name:queens[2]+' of Judgement',level:Number(queens[1]),
+          chance:1,event:'queensDemand',item,slot,text});
+        return;
+      }
+      // Shroud of the Lightless Shade Form settles on the abyss channel
+      // (stats.shadeFormTrigger); do not double-trigger it here.
+      if(/Shade Form when you Use a Socketed Skill/i.test(text))return;
       let match=text.match(SOCKETED_TRIGGER_RE)||text.match(SOCKETED_TRIGGER2_RE);
       if(match){
         const chance=match[1]&&/^\d/.test(match[1])?Number(match[1])/100:1;
@@ -222,10 +243,7 @@ export function uniqueSkillDescriptors(state){
       }
       // Item-specific granted/triggered lines without the standard
       // phrasing.
-      if(/Grants Malachai's Endurance, Frenzy and Power/i.test(text))
-        descriptors.push({kind:'granted',name:"Malachai's Sequence",
-          level:1,chance:1,event:'granted',item,slot,text});
-      else if(/Queen's Hunger/i.test(definition.name||'')&&/Offering/i.test(text))
+      if(/Queen's Hunger/i.test(definition.name||'')&&/Offering/i.test(text))
         descriptors.push({kind:'trigger',name:'Offering Cycle',level:1,
           chance:1,event:'periodic',eventValue:5,item,slot,text});
       else if(/Hidden Blade/i.test(definition.name||'')&&/Phasing/i.test(text))
@@ -237,9 +255,6 @@ export function uniqueSkillDescriptors(state){
       else if(/Glimpse of Eternity/i.test(text))
         descriptors.push({kind:'trigger',name:'Glimpse of Eternity',level:1,
           chance:1,event:'hitTaken',item,slot,text});
-      else if(/Petrification Statue/i.test(text))
-        descriptors.push({kind:'granted',name:'Petrification Statue',
-          level:1,chance:1,event:'granted',item,slot,text});
       else if(/Arcane Wake/i.test(text))
         descriptors.push({kind:'granted',name:'Arcane Wake',level:1,
           chance:1,event:'granted',item,slot,text});
@@ -396,6 +411,8 @@ export function uniqueSkillSignature(state){
     .filter(([,until])=>until>state.elapsed).map(([key])=>key).sort();
   return [activeBuffs.join(','),us.stacks.crabBarriers||0,
     us.stacks.spiderWebs||0,us.stacks.steelShards||0,
+    us.aspectPhase.malachai||'',us.stacks.petrifyStacks||0,
+    us.aspectPhase.cat||'',us.aspectPhase.avian||'',
     Object.keys(us.aegis).sort().join(','),
     uniqueSkillDescriptors(state).map(d=>`${d.slot}:${d.name}`).join('|'),
   ].join(';');
@@ -485,10 +502,16 @@ export function uniqueSkillStats(state,skill,result){
         +(data?.constantStats?.['life_regeneration_rate_per_minute_%']||360)/60/100;
     }else if(name==='Glimpse of Eternity'&&buffActive('Glimpse of Eternity')){
       // PoE Wiki: 40% reduced enemy Action Speed for 10s.
-      result.enemyActionSpeedLessPct=Math.max(
-        result.enemyActionSpeedLessPct||0,.4);
+      result.enemyActionSpeedPct=(result.enemyActionSpeedPct||0)-.4;
     }else if(name==='Petrification Statue'){
       result.petrificationStatue=1;
+      const stacks=(us.buffs.petrificationStatueUntil||0)>now
+        ?Math.min(6,us.stacks.petrifyStacks||0):0;
+      if(stacks>0){
+        result.enemyActionSpeedPct=(result.enemyActionSpeedPct||0)
+          -.15*stacks;
+        if(stacks>=6)result.enemyPetrified=1;
+      }
     }else if(name==='Arcane Wake'){
       result.arcaneWake=1;
     }else if(name==='Suspend in Time'){
@@ -695,6 +718,14 @@ function fireDescriptor(state,stats,descriptor,helpers,context={}){
     return true;
   }
   switch(name){
+    case 'Shade Form':{
+      // Replica Eternity Shroud: 20% on Hit (chance rolled above),
+      // 3s physical immunity, 40s cooldown not recovering during buff.
+      if(state.elapsed<(state.shadeFormReadyAt||0))return false;
+      state.shadeFormUntil=state.elapsed+3;
+      state.shadeFormReadyAt=state.shadeFormUntil+40;
+      return true;
+    }
     case 'Void Gaze':us.buffs[name]=state.elapsed+10;return true;
     case 'Shock Ground':us.buffs[name]=state.elapsed+5;return true;
     case 'Contaminate':us.buffs[name]=state.elapsed+5;return true;
@@ -746,6 +777,16 @@ function fireDescriptor(state,stats,descriptor,helpers,context={}){
 }
 export function fireUniqueSkillEvent(state,event,stats,helpers,context={}){
   if(!stats)return;
+  // Malachai's Mark buffs rotate every 6s; the active buff grants a
+  // 10% chance to gain its charge on Hit (PoE Wiki, 3.24 values).
+  if(event==='hit'||event==='weaponHit'||event==='meleeHit'){
+    const malachai=uniqueSkillDescriptors(state)
+      .find(d=>d.name==="Malachai's Sequence");
+    if(malachai&&random(state)<.1){
+      const phase=uniqueSkillState(state).aspectPhase.malachai||'endurance';
+      helpers.gainCharge?.(phase);
+    }
+  }
   for(const descriptor of uniqueSkillDescriptors(state)){
     if(descriptor.kind==='granted')continue;
     if(descriptor.event!==event)continue;
@@ -875,13 +916,31 @@ export function tickUniqueSkills(state,stats,dt,helpers){
           name,level});
       }
     }else if(name==="Malachai's Sequence"){
-      if(now>=(us.aspectPhase.malachaiUntil||0)){
+      if(!us.aspectPhase.malachaiUntil){
+        us.aspectPhase.malachai='endurance';
+        us.aspectPhase.malachaiUntil=now+6;
+      }else if(now>=us.aspectPhase.malachaiUntil){
         const order=['endurance','frenzy','power'];
         const current=us.aspectPhase.malachai||'endurance';
-        const next=order[(order.indexOf(current)+1)%3];
-        us.aspectPhase.malachai=next;
+        us.aspectPhase.malachai=order[(order.indexOf(current)+1)%3];
         us.aspectPhase.malachaiUntil=now+6;
-        helpers.gainCharge?.(next);
+      }
+    }else if(name==='Petrification Statue'){
+      // Granted level 20 skill: 1s cast, 30s cooldown, statue lasts
+      // 4s; enemies in its beam lose 15% Action Speed every 0.3s,
+      // petrified (0 Action Speed) at 6 stacks (PoE Wiki).
+      if(enemy?.hp>0&&now>=(us.readyAt[key]||0)){
+        us.readyAt[key]=now+30/(1+(stats.globalCooldownRecovery||0));
+        us.buffs.petrificationStatueUntil=now+4;
+        us.stacks.petrifyStacks=0;
+        us.counters.petrifyNext=now;
+      }
+      if(enemy?.hp>0&&(us.buffs.petrificationStatueUntil||0)>now){
+        while(now>=(us.counters.petrifyNext||0)
+          &&(us.stacks.petrifyStacks||0)<6){
+          us.stacks.petrifyStacks=(us.stacks.petrifyStacks||0)+1;
+          us.counters.petrifyNext=(us.counters.petrifyNext||now)+.3;
+        }
       }
     }else if(descriptor.kind==='granted'&&GRANTED_ACTIVE_CAST.has(name)){
       const cooldown=Math.max(descriptorCooldown(descriptor),

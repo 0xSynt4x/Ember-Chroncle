@@ -1,4 +1,4 @@
-import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 
 // Elder/Shaper unique mechanics (3.2 six, user decision 2026-12-26,
 // modern values): Voidforge, Disintegrator, Voidfletcher, Indigon,
@@ -177,7 +177,7 @@ export function elderShaperSignature(s, stats = {}) {
 // requirement-met gear at this point.
 // ---------------------------------------------------------------------------
 export function elderShaperStats(s, skill, result) {
-  const items = Object.values(s?.equipment ?? {}).filter(Boolean);
+  const items = Object.values(mirroredEquipment(s)).filter(Boolean);
   if (!items.length) return;
   const isAttack = skill?.tags?.includes('攻击');
   const isMinion = skill?.tags?.includes('召唤') && !skill.effects?.automaticUse;

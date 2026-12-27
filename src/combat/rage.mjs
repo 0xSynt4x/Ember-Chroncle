@@ -18,6 +18,7 @@ export function applyRageStats(s, stats, skill) {
   if (attack && skill.tags.includes('反击')) stats.rageOnHit += stats.rageOnRetaliationHit || 0;
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||
     stats.rageRegenPerSecond || stats.ragePer200Mana ||
+    stats.vaalAttackRageCost ||
     (s.rage?.value && attack && hasEldritchRage(s)));
   stats.rageCap = BASE_CAP + (stats.maxRage || 0);
   if (stats.maxRageHalved) stats.rageCap = Math.floor(stats.rageCap / 2);

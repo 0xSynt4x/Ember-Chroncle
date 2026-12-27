@@ -1,4 +1,4 @@
-import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects, MONSTER_MODS} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -267,10 +267,24 @@ const LINES = {
   devourerCharges: /^Minions count as having the same number of$/,
   manaRecoveryAsLife: /^Non-instant Mana Recovery from Flasks is also Recovered as Life$/,
   dancingDieRampage: /^Manifested Dancing Dervishes die when Rampage ends$/,
+  // 2026-12-27 approved batch (rings / minion specials / Storm Secret)
+  shavronneNoManaRegen: /^Right ring slot: You cannot Regenerate Mana$/,
+  shavronneNoEsRecharge: /^Left ring slot: You cannot Recharge or Regenerate Energy Shield$/,
+  snakepitNoChain: /^Left ring slot: Projectiles from Spells cannot Chain$/,
+  snakepitNoFork: /^Right ring slot: Projectiles from Spells cannot Fork$/,
+  ironMassWield: /^Summoned Skeleton Warriors and Soldiers wield this Weapon while in your Main Hand$/,
+  chainsGuardianPerWeapon: /^Animated Guardian deals ([\d.]+)% increased Damage per Animated Weapon$/,
+  fleshcrafterEsRechargeStart: /^Minions have \(([\d.-]+)\)% faster start of Energy Shield Recharge$/,
+  fleshcrafterLifeToEs: /^Minions Convert ([\d.]+)% of their Maximum Life to Maximum Energy Shield per ([\d.]+)% Chaos Resistance they have$/,
+  siegebreakerCaustic: /^Your Minions spread Caustic Ground on Death, dealing ([\d.]+)% of their maximum Life as Chaos Damage per second$/,
+  siegebreakerBurning: /^Your Minions spread Burning Ground on Death, dealing ([\d.]+)% of their maximum Life as Fire Damage per second$/,
+  sidhebreathColdOnly: /^Minions deal no Non-Cold Damage$/,
+  stormSecretOnShock: /^Herald of Thunder also creates a storm when you Shock an Enemy$/,
+  stormSecretFrequency: /^Herald of Thunder's Storms Hit Enemies with \(([\d.-]+)\)% increased Frequency$/,
 };
 
 function equipped(s) {
-  return Object.entries(s?.equipment ?? {})
+  return Object.entries(mirroredEquipment(s))
     .filter(([, item]) => item)
     .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
     .filter(entry => entry.def);
@@ -520,6 +534,18 @@ export function uniqueSystemsStats(s, skill, result) {
   if (has(s, LINES.minionBlindImmune)) result.minionBlindImmune = 1;
   if (has(s, LINES.minionChaosEs)) result.minionChaosEsProtect = 1;
   if (has(s, LINES.minionIgnoreResEs)) result.minionIgnoreResWithEs = 1;
+  if (findLines(s, LINES.ironMassWield).some(e => e.slot === 'weapon'))
+    result.skeletonWieldWeapon = 1;
+  result.chainsGuardianPerWeaponPct =
+    sumRolled(s, LINES.chainsGuardianPerWeapon) / 100;
+  result.minionEsRechargeStartPct =
+    sumRolled(s, LINES.fleshcrafterEsRechargeStart) / 100;
+  if (has(s, LINES.fleshcrafterLifeToEs)) result.minionLifeToEsPerChaosRes = 1;
+  result.minionDeathCausticGroundPct =
+    sumRolled(s, LINES.siegebreakerCaustic) / 100;
+  result.minionDeathBurningGroundPct =
+    sumRolled(s, LINES.siegebreakerBurning) / 100;
+  if (has(s, LINES.sidhebreathColdOnly)) result.minionDealNoNonCold = 1;
   result.minionSuppression = (result.minionSuppression || 0) +
     sumRolled(s, LINES.minionSuppress) / 100;
   result.minionLifeOnBlockPct = Math.max(result.minionLifeOnBlockPct || 0,
@@ -627,6 +653,23 @@ export function uniqueSystemsStats(s, skill, result) {
   if (has(s, LINES.curseLimitPower))
     result.curseLimitSet = Math.max(0, s.charges?.cap?.power ?? 3);
   result.stormSecretDamage = sumRolled(s, LINES.stormSecret);
+  if (has(s, LINES.stormSecretOnShock)) result.heraldThunderStormOnShock = 1;
+  result.heraldThunderStormFrequencyPct =
+    sumRolled(s, LINES.stormSecretFrequency) / 100;
+  // Left ring slot is ring1, right is ring2 (same convention as the
+  // mapped leftRing/rightRing conditions in pob-uniques).
+  if (findLines(s, LINES.shavronneNoManaRegen).some(e => e.slot === 'ring2'))
+    result.cannotRegenerateMana = 1;
+  if (findLines(s, LINES.shavronneNoEsRecharge).some(e => e.slot === 'ring1'))
+    result.cannotRechargeOrRegenerateEs = 1;
+  if (findLines(s, LINES.snakepitNoChain).some(e => e.slot === 'ring1'))
+    result.spellProjectilesCannotChain = 1;
+  if (findLines(s, LINES.snakepitNoFork).some(e => e.slot === 'ring2'))
+    result.spellProjectilesCannotFork = 1;
+  if (findLines(s, LINES.profaneProxyLeft).some(e => e.slot === 'ring1'))
+    result.profaneProxyLeft = 1;
+  if (findLines(s, LINES.profaneProxyRight).some(e => e.slot === 'ring2'))
+    result.profaneProxyRight = 1;
   result.vaalAuraEffectPct = sumRolled(s, LINES.vaalAuraEffect) / 100;
   for (const e of findLines(s, LINES.auraFromElement))
     result['auraFrom' + e.match[1] + 'Pct'] = rolled(e, 2, 0) / 100;
@@ -807,9 +850,9 @@ export function uniqueSystemsStats(s, skill, result) {
     sumRolled(s, LINES.blockNotCursed) / 100;
   if (cursed) result.spellBlock = (result.spellBlock || 0) +
     sumRolled(s, LINES.spellBlockCursed) / 100;
-  if ((s.groundBuffs?.consecratedUntil || 0) > now || result.stationaryConsecrated)
-    result.block = (result.block || 0) +
-      sumRolled(s, LINES.blockConsecrated) / 100;
+  // User decision 2026-12-27: consecrated-ground item bonuses always on.
+  result.block = (result.block || 0) +
+    sumRolled(s, LINES.blockConsecrated) / 100;
   result.wardRestorationPct = sumRolled(s, LINES.wardFaster) / 100 -
     sumRolled(s, LINES.wardSlower) / 100;
   if (has(s, LINES.esToWard)) result.esIncreasesToWard = 1;

@@ -88,6 +88,27 @@ export function pobUniqueDefinition(itemOrId) {
   return byId.get(typeof itemOrId === 'string' ? itemOrId : itemOrId?.uniqueId);
 }
 
+// Kalandra's Touch: the ring slot holding it reflects the opposite
+// ring's modifiers (unique or rare alike). The mirror is a stat-only
+// clone: socketed gems, consumed supports and abyss jewels are not
+// copied (Kalandra's Touch has no socket), and left/right ring-slot
+// lines evaluate against the slot Kalandra's Touch itself occupies.
+// Two Kalandra's Touch reflect each other and grant nothing.
+export function mirroredEquipment(s) {
+  const equipment = s?.equipment ?? {};
+  const isKalandra = item =>
+    pobUniqueDefinition(item)?.english === "Kalandra's Touch";
+  const {ring1, ring2} = equipment;
+  if (isKalandra(ring1) === isKalandra(ring2)) return equipment;
+  const slot = isKalandra(ring1) ? 'ring1' : 'ring2';
+  const other = slot === 'ring1' ? ring2 : ring1;
+  if (!other) return {...equipment, [slot]: null};
+  const clone = {...other, id: other.id + ':mirror', slot,
+    mirroredSlot: slot, sockets: undefined, consumedSupports: undefined,
+    abyssJewels: undefined};
+  return {...equipment, [slot]: clone};
+}
+
 export function pobUniquesFor(baseId, level = 100) {
   return (byBase.get(baseId) ?? []).filter(def => def.dropLevel <= level);
 }
@@ -289,7 +310,7 @@ function effectCount(line, item, s, isAttack) {
 // Rolled text of an unmapped line, joining split fragments whose second
 // half carries the condition ("Gain ... if you've" + "used a Sapphire
 // Flask Recently"). Yields [text, linesConsumed].
-const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength)$/;
+const JOIN_NEXT_LINE = /^(used an? (?:Sapphire|Ruby|Topaz|Amethyst) Flask Recently|your Skills have dealt a Critical Strike Recently|Fire, Cold, or Lightning Resistance, up to a maximum of [\d.]+%|Physical Damage per [\d.]+ Strength|your maximum number of Power Charges)$/;
 function rolledUniqueText(item, line, index) {
   let text = line.text;
   const rolled = item.uniqueValues?.[index] || [];

@@ -11,6 +11,8 @@ import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 import {monsterModEffects} from '../combat/monster-mods.mjs';
 import {applyCurseToPlayer} from '../combat/unique-systems.mjs';
 import {itemSocketedLines} from './unique-socketed.mjs';
+import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
+const uniqueEnglishById = new Map(POB_UNIQUES.map(d => [d.id, d.english]));
 
 // Any curse (hex or mark) active on the enemy.
 export function enemyCursed(s, e) {
@@ -77,7 +79,16 @@ export function equippedCurseGems(s, stats) {
       const kind = CURSE_GEMS[id].kind;
       // Bane applies linked hexes itself (marks are not hexes and stay
       // self-cast). Blasphemy/hextouch links take precedence as before.
-      const mode = supportIds.some(x => x?.includes('blasphemy')) ? 'blasphemy'
+      // Profane Proxy: a hex socketed in the ring is applied by the
+      // matching skitterbot's aura instead of being self-cast (left
+      // ring = chilling, right ring = shocking).
+      const profane = kind === 'hex'
+        && ['ring1', 'ring2'].includes(group.equipmentSlot)
+        && uniqueEnglishById.get(s.equipment?.[group.equipmentSlot]?.uniqueId)
+          === 'Profane Proxy';
+      const mode = profane ? (group.equipmentSlot === 'ring1'
+          ? 'profane-left' : 'profane-right')
+        : supportIds.some(x => x?.includes('blasphemy')) ? 'blasphemy'
         : supportIds.some(x => x === 'pob-support-hextouch' || x === 'pob-support-awakened-hextouch') ? 'hextouch'
         : supportIds.includes('pob-support-mark-on-hit') ? 'mark-on-hit'
         : baneMember && kind === 'hex' ? 'bane'
@@ -284,13 +295,25 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     const want = trigger === 'hit'
       ? (gem.mode === 'hextouch' || gem.mode === 'mark-on-hit')
       : trigger === 'bane' ? gem.mode === 'bane'
-      : (gem.mode === 'self-cast' || gem.mode === 'blasphemy');
+      : (gem.mode === 'self-cast' || gem.mode === 'blasphemy'
+        || gem.mode.startsWith('profane'));
     if (!want) continue;
+    // Profane Proxy curse rides the skitterbot aura: no skitterbot of
+    // that type alive (or reservation paused), no curse.
+    if (gem.mode.startsWith('profane')) {
+      const variant = gem.mode === 'profane-left' ? 'chill' : 'shock';
+      const alive = (s.allies?.units || []).some(unit => unit.hp > 0
+        && unit.family === 'summon-skitterbots'
+        && unit.variant === variant);
+      if (!alive || stats.minionReservationActive === false) continue;
+    }
     if (gem.mode === 'blasphemy' && stats.blasphemyActive
       && !stats.blasphemyActive.has(gem.id)) continue;
     const existing = e.curseGems[gem.id];
     const active = existing && existing.until > s.elapsed;
-    if (active && existing.level === gem.level && gem.mode !== 'bane') continue;
+    if (active && existing.level === gem.level && gem.mode !== 'bane'
+      && !(gem.mode.startsWith('profane')
+        && existing.until - s.elapsed <= 1)) continue;
     if (gem.mode === 'self-cast' && stats.cannotCastSocketedHex
       && gem.equipmentSlot === 'gloves') continue;
     if (gem.mode === 'self-cast') {
@@ -307,7 +330,7 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     }
     const duration = durationOf(gem, stats, baneCount);
     e.curseGems[gem.id] = {until: s.elapsed + duration,
-      appliedAt: s.elapsed, duration,
+      appliedAt: s.elapsed, duration, mode: gem.mode,
       level: gem.level, quality: gem.quality, scale: effectScale(gem, stats, e),
       ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
@@ -329,6 +352,16 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
     const entry = e.curseGems[id];
     // Item-applied curses (curse on hit/block, B8) persist to expiry.
     if (entry.itemCurse && entry.until > s.elapsed) continue;
+    if (entry.mode?.startsWith('profane')) {
+      const variant = entry.mode === 'profane-left' ? 'chill' : 'shock';
+      const alive = (s.allies?.units || []).some(unit => unit.hp > 0
+        && unit.family === 'summon-skitterbots'
+        && unit.variant === variant);
+      if (!alive || stats.minionReservationActive === false) {
+        delete e.curseGems[id];
+        continue;
+      }
+    }
     if (selected.has(id) && entry.until > s.elapsed) continue;
     if (entry.doom) (s.doomBlastQueue ??= []).push({curseId:id, ...entry.doom});
     delete e.curseGems[id];
