@@ -94,7 +94,7 @@ test('持续技能面板展示装备宝石的生效状态、保留与来源效�
   assert.ok(perform(state,'gem-socket',{slot:'weapon',index:1,id:instance.id}).ok);
   const solo=auraView(state,getStats(state));
   assert.match(solo, /持续技能石 · 1\/1 颗生效/);
-  assert.match(solo, /PoB 保留：50% 最大资源.*当前效果：法术伤害提高 \+15%/);
+  assert.match(solo, /保留：50% 最大资源.*当前效果：法术伤害提高 \+15%/);
 });
 
 test('从主树点亮至高自我后，来源自动启用光环，读档、保留池和返还天赋都重新计算', () => {

@@ -124,5 +124,5 @@ test('current base snapshots retain crafted identity and reject missing base ide
   const restored=deserializeGame(serializeGame(s));assert.deepEqual(restored.inventory,s.inventory);
   const second=deserializeGame(serializeGame(restored));assert.deepEqual(second.inventory,restored.inventory);
   const missing=structuredClone(s);delete missing.inventory[0].baseId;assert.throws(()=>deserializeGame(serializeGame(missing)),/基底/);
-  const bool=structuredClone(s);bool.autoSalvage=true;assert.throws(()=>deserializeGame(serializeGame(bool)),/自动分解/);
+  const bool=structuredClone(s);bool.autoSalvage=true;assert.throws(()=>deserializeGame(serializeGame(bool)),/自动出售/);
 });

@@ -57,7 +57,7 @@ test('each campaign boss drops ordinary rare affixes within the area item-level 
     const s=campaign(zone.id);
     // Fast-forward to a third boss kill and use the engine's loot and inventory path.
     for(let attempt=0;attempt<400&&!s.inventory.some(i=>i.rarity==='rare');attempt++){
-      s.zoneKills[zone.id]=attempt*10+9;
+      s.zoneKills[zone.id]=attempt*20+19; // 剧情每20场首领
       s.bossKills=attempt*3+2;
       advanceGame(s,.25);
       assert.ok(s.enemy?.isBoss,zone.name);

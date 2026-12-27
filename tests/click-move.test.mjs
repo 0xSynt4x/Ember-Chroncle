@@ -7,7 +7,7 @@ const wardrobe=readFileSync(new URL('../src/items/wardrobe.mjs',import.meta.url)
 const hover=readFileSync(new URL('../src/ui/equipment-hover.mjs',import.meta.url),'utf8');
 
 test('点击装备/药剂/地图是移动，没有点击详情页',()=>{
-  assert.ok(!app.includes('function showItem'),'详情页入口已删');
+  assert.ok(!app.includes('function showItem('),'详情页入口已删（showItemDetail 是悬停详情）');
   assert.ok(!app.includes("case 'item':"),'无 item 点击详情分发');
   assert.ok(!wardrobe.includes('data-action="item"'),'行囊/仓库/纸娃娃无点击详情');
   assert.ok(!app.includes('data-action="flask-inspect" data-id'),'药剂点击不打开详情');

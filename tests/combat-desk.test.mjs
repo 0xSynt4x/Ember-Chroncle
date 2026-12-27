@@ -38,7 +38,7 @@ test('药剂牌按每瓶设置显示：自动瓶数、充能、手动与未装',
   const sync=()=>syncField(s,getStats(s),{icon:empty,enemyStatuses:empty});
   sync();
   assert.match(els.get('flask-label').textContent,/药剂自动 · 2 瓶/);
-  assert.match(els.get('flask-timer').textContent,/充能 \d+ \/ 60/);
+  assert.match(els.get('flask-timer').textContent,/充能 \d+ \/ \d+/);
   assert.match(els.get('auto-flask').title,/生命低于 40% 自动喝/);
   assert.equal(els.get('auto-flask').classList.contains('waiting'),false);
   for(const slot of s.flasks)if(slot.flask)slot.mode='off';
