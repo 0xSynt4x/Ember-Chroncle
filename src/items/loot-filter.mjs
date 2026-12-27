@@ -1,9 +1,14 @@
 // PoE 掉落过滤器导入（plan 7.2）：Hide=拾取后自动卖，Show=保留，
-// Continue 继续匹配后续块；展示动作忽略；不支持的条件逐条报告且该块不命中，
-// 不静默误卖。只做条件子集，字段映射见 matchCondition。
+// Continue 继续匹配后续块（后续命中覆盖；无后续命中时 Continue 块的
+// 决定生效，与 PoE 末命中语义一致）；展示动作忽略；不支持的条件逐条
+// 报告且该块不命中，不静默误卖。只做条件子集，字段映射见 matchCondition。
+// 语义要点（与 PoE 一致）：Class/BaseType 无运算符或单 = 为子串匹配，
+// == 为全名精确匹配；SocketGroup 要求颜色在同一连接组内凑齐，白孔
+// 当万能色；DropLevel 是基底掉落等级而非物等；Width/Height 是占格尺寸。
 import {uniqueTier} from './unique-tiers.mjs';
 import {pobUniqueDefinition} from './pob-uniques.mjs';
 import {baseDefinition} from './item-bases.mjs';
+import {itemSize} from './grid-layout.mjs';
 
 const SUPPORTED = new Set([
   'Class', 'BaseType', 'Rarity', 'ItemLevel', 'DropLevel', 'Quality',
@@ -14,8 +19,9 @@ const SUPPORTED = new Set([
 const ACTIONS = new Set([
   'SetTextColor', 'SetBorderColor', 'SetBackgroundColor', 'SetFontSize',
   'PlayAlertSound', 'PlayAlertSoundPositional', 'DisableDropSound',
-  'EnableDropSound', 'CustomAlertSound', 'MinimapIcon', 'PlayEffect',
-  'SetBorderColor', 'DisableDropSoundIfAlertSound',
+  'EnableDropSound', 'CustomAlertSound', 'CustomAlertSoundOptional',
+  'MinimapIcon', 'PlayEffect', 'DisableDropSoundIfAlertSound',
+  'EnableDropSoundIfAlertSound',
 ]);
 
 function parseValues(rest) {
@@ -26,16 +32,28 @@ function parseValues(rest) {
   return values;
 }
 
+// 去掉行内注释，引号内的 # 不算注释。
+function stripComment(raw) {
+  let quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '"') quoted = !quoted;
+    else if (raw[i] === '#' && !quoted) return raw.slice(0, i);
+  }
+  return raw;
+}
+
 export function parseLootFilter(text) {
   const blocks = [];
   const unsupported = new Map(); // 条件名 -> 出现次数
   let current = null;
-  const lines = String(text || '').split(/\r?\n/);
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
   for (const raw of lines) {
-    const line = raw.replace(/#.*$/, '').trim();
+    const line = stripComment(raw).trim();
     if (!line) continue;
+    // Show/Hide/Continue 不看缩进：PoE 里 Continue 本来就缩进写在块内，
+    // 旧实现要求顶格，导致真实过滤器的 Continue 被当未知条件、整块失效。
     const head = line.match(/^(Show|Hide|Continue)\b\s*(.*)$/);
-    if (head && !/^\s/.test(raw)) {
+    if (head) {
       if (head[1] === 'Continue') {
         if (current) current.continue = true;
         continue;
@@ -46,7 +64,7 @@ export function parseLootFilter(text) {
       continue;
     }
     if (!current) continue;
-    const parts = line.match(/^(\S+)\s*(.*)$/);
+    const parts = line.match(/^([A-Za-z]+)\s*(.*)$/);
     if (!parts) continue;
     const [, name, rest] = parts;
     if (ACTIONS.has(name)) continue;
@@ -71,7 +89,7 @@ export function parseLootFilter(text) {
 }
 
 const RARITY_ORDER = {normal: 0, magic: 1, rare: 2, unique: 3};
-const RARITY_NAMES = {Normal: 'normal', Magic: 'magic', Rare: 'rare', Unique: 'unique'};
+const RARITY_NAMES = {normal: 'normal', magic: 'magic', rare: 'rare', unique: 'unique'};
 
 function compare(actual, op, expected) {
   switch (op) {
@@ -83,6 +101,87 @@ function compare(actual, op, expected) {
   }
 }
 
+// True/False 严格解析；写错的值不命中，避免当成 False 误判。
+function boolValue(v) {
+  const s = String(v).toLowerCase();
+  return s === 'true' ? true : s === 'false' ? false : null;
+}
+
+// 本作孔色是中文（红/绿/蓝/白），过滤器里写 R/G/B/W/A。
+const SOCKET_LETTER = {红: 'R', 绿: 'G', 蓝: 'B', 白: 'W',
+  R: 'R', G: 'G', B: 'B', W: 'W', A: 'A'};
+
+// 每个连接组的颜色字母数组；深渊孔各自独立成组。
+function socketGroups(item) {
+  const colors = (item.sockets?.colors || []).map(c => SOCKET_LETTER[c] || '?');
+  const groups = (item.sockets?.linkGroups || [])
+    .map(indexes => indexes.map(i => colors[i]).filter(Boolean));
+  const result = groups.length ? groups : colors.map(c => [c]);
+  for (let i = 0; i < (item.abyssJewels?.length || 0); i++) result.push(['A']);
+  return result;
+}
+
+// 需求颜色能否从池里凑齐：先用同色，白孔最后当万能色补（W 本身只吃白孔）。
+function colorsFit(need, pool) {
+  const rest = [...pool];
+  for (const c of need) {
+    let i = rest.indexOf(c);
+    if (i < 0 && c !== 'W') i = rest.indexOf('W');
+    if (i < 0) return false;
+    rest.splice(i, 1);
+  }
+  return true;
+}
+
+// 解析 Sockets/SocketGroup 的值："6"、"RGB"、"5GGG"（连接数+颜色）。
+function socketValue(v) {
+  const m = String(v).toUpperCase().match(/^(\d*)([RGBWAD]*)$/);
+  if (!m || (!m[1] && !m[2])) return null;
+  return {count: m[1] ? Number(m[1]) : null, colors: [...m[2]]};
+}
+
+// 基底 type -> PoE 类别名（过滤器 Class 写的是这些名字）。
+const TYPE_CLASSES = {
+  'One Handed Axe': 'one hand axes', 'Two Handed Axe': 'two hand axes',
+  'One Handed Mace': 'one hand maces', 'Two Handed Mace': 'two hand maces',
+  Sceptre: 'sceptres', 'One Handed Sword': 'one hand swords',
+  'Two Handed Sword': 'two hand swords', Bow: 'bows', Wand: 'wands',
+  Staff: 'staves', Dagger: 'daggers', Claw: 'claws', Shield: 'shields',
+  Quiver: 'quivers', Helmet: 'helmets', 'Body Armour': 'body armours',
+  Gloves: 'gloves', Boots: 'boots', Belt: 'belts', Amulet: 'amulets',
+  Ring: 'rings',
+};
+const SLOT_CLASSES = {
+  helmet: 'helmets', body: 'body armours', gloves: 'gloves', boots: 'boots',
+  belt: 'belts', amulet: 'amulets', ring: 'rings', ring1: 'rings',
+  ring2: 'rings', offhand: 'shields',
+};
+const WEAPON_CLASSES = {
+  axe: ['one hand axes', 'two hand axes'],
+  mace: ['one hand maces', 'two hand maces'],
+  sword: ['one hand swords', 'two hand swords'],
+  bow: ['bows', 'bows'], wand: ['wands', 'wands'],
+  staff: ['staves', 'staves'], sceptre: ['sceptres', 'sceptres'],
+  dagger: ['daggers', 'daggers'], claw: ['claws', 'claws'],
+};
+
+function itemClasses(item) {
+  const base = baseDefinition(item);
+  const classes = new Set();
+  if (base?.type && TYPE_CLASSES[base.type]) {
+    // 无力量需求的单手剑是细剑，PoE 里是独立类别 Thrusting One Hand Swords。
+    classes.add(base.type === 'One Handed Sword' && !base.requirements?.str
+      ? 'thrusting one hand swords' : TYPE_CLASSES[base.type]);
+  } else if (item.weaponType && WEAPON_CLASSES[item.weaponType]) {
+    const twoHanded = base?.twoHanded ?? item.twoHanded;
+    classes.add(WEAPON_CLASSES[item.weaponType][twoHanded ? 1 : 0]);
+  } else if (SLOT_CLASSES[item.slot]) {
+    classes.add(SLOT_CLASSES[item.slot]);
+  }
+  if (item.itemClass) classes.add(String(item.itemClass).toLowerCase());
+  return classes;
+}
+
 // item: 本作装备/通货伪物品；ctx: {areaLevel, mapTier}
 function matchCondition(cond, item, ctx) {
   const {name, op, values} = cond;
@@ -90,76 +189,68 @@ function matchCondition(cond, item, ctx) {
   switch (name) {
     case 'Rarity': {
       const actual = RARITY_ORDER[item.rarity] ?? 0;
-      return values.some(v => compare(actual, op, RARITY_ORDER[RARITY_NAMES[v] ?? 'normal']));
+      return values.some(v => {
+        const rarity = RARITY_NAMES[String(v).toLowerCase()];
+        return rarity !== undefined && compare(actual, op, RARITY_ORDER[rarity]);
+      });
     }
     case 'ItemLevel': return values.some(v => compare(item.level || 0, op, num(v)));
-    case 'DropLevel': return values.some(v => compare(item.dropLevel ?? item.level ?? 0, op, num(v)));
+    case 'DropLevel': {
+      const dropLevel = baseDefinition(item)?.dropLevel ?? item.dropLevel ?? 0;
+      return values.some(v => compare(dropLevel, op, num(v)));
+    }
     case 'Quality': return values.some(v => compare(item.quality || 0, op, num(v)));
-    case 'Sockets': return values.some(v => compare(item.sockets?.colors?.length || 0, op, num(v)));
+    case 'Sockets': {
+      const pool = socketGroups(item).flat();
+      return values.some(v => {
+        const parsed = socketValue(v);
+        if (!parsed) return false;
+        if (parsed.count !== null && !compare(pool.length, op, parsed.count)) {
+          return false;
+        }
+        return colorsFit(parsed.colors, pool);
+      });
+    }
     case 'LinkedSockets': {
-      const linked = Math.max(0, ...(item.sockets?.linkGroups || []).map(g => g.length));
+      const linked = Math.max(0, ...socketGroups(item).map(g => g.length));
       return values.some(v => compare(linked, op, num(v)));
     }
     case 'SocketGroup': {
-      const colors = (item.sockets?.colors || []).join('');
+      const groups = socketGroups(item);
       return values.some(v => {
-        const need = [...v.toUpperCase()];
-        const pool = [...colors.toUpperCase()];
-        return need.every(c => {
-          const i = pool.indexOf(c);
-          if (i < 0) return false;
-          pool.splice(i, 1);
-          return true;
-        });
+        const parsed = socketValue(v);
+        if (!parsed) return false;
+        return groups.some(group =>
+          (parsed.count === null || compare(group.length, op, parsed.count)) &&
+          colorsFit(parsed.colors, group));
       });
     }
-    case 'Width': return values.some(v => compare(item.width || 1, op, num(v)));
-    case 'Height': return values.some(v => compare(item.height || 1, op, num(v)));
-    case 'Corrupted': return values.some(v => (v === 'True') === !!item.corrupted);
-    case 'Identified': return true; // 本作掉落默认已鉴定
+    case 'Width': return values.some(v =>
+      compare(item.width ?? itemSize(item).w, op, num(v)));
+    case 'Height': return values.some(v =>
+      compare(item.height ?? itemSize(item).h, op, num(v)));
+    case 'Corrupted': return values.some(v => boolValue(v) === !!item.corrupted);
+    case 'Identified': return values.some(v => boolValue(v) === true); // 本作掉落默认已鉴定
     case 'AreaLevel': return values.some(v => compare(ctx.areaLevel || 0, op, num(v)));
     case 'MapTier': return values.some(v => compare(ctx.mapTier || 0, op, num(v)));
     case 'StackSize': return values.some(v => compare(item.stackSize || 1, op, num(v)));
     case 'GemLevel': return values.some(v => compare(item.gemLevel || 0, op, num(v)));
-    case 'AnyEnchantment': return values.some(v => (v === 'True') === !!(item.enchant > 0));
+    case 'AnyEnchantment': return values.some(v => boolValue(v) === !!(item.enchant > 0));
     case 'HasInfluence': {
       const influences = item.influences || [];
-      return values.some(v => influences.includes(v.toLowerCase()));
+      return values.some(v => String(v).toLowerCase() === 'none'
+        ? influences.length === 0
+        : influences.includes(String(v).toLowerCase()));
     }
     case 'Class': {
-      // PoE 类别名映射到本作部位/武器类型；不认识的类别不命中，防误卖。
-      const slotClasses = {
-        helmet: ['helmets', 'helmet'], body: ['body armours', 'body armour'],
-        gloves: ['gloves'], boots: ['boots'], belt: ['belts', 'belt'],
-        amulet: ['amulets', 'amulet'], ring: ['rings', 'ring'],
-        ring1: ['rings', 'ring'], ring2: ['rings', 'ring'],
-        offhand: ['shields', 'shield', 'quivers', 'quiver'],
-      };
-      const weaponClasses = {
-        axe: ['axes', 'axe'], mace: ['maces', 'mace', 'sceptres', 'sceptre'],
-        sword: ['swords', 'sword', 'thrusting swords', 'thrusting sword'],
-        bow: ['bows', 'bow'], wand: ['wands', 'wand'],
-        staff: ['staves', 'staff', 'warstaves', 'warstaff'],
-        sceptre: ['sceptres', 'sceptre'], dagger: ['daggers', 'dagger', 'rune daggers', 'rune dagger'],
-        claw: ['claws', 'claw'],
-      };
-      const base = baseDefinition(item);
-      const classes = new Set([
-        ...(slotClasses[item.slot] || []),
-        ...(item.weaponType ? weaponClasses[item.weaponType] || [] : []),
-        String(item.itemClass || '').toLowerCase(),
-        String(base?.type || '').toLowerCase(),
-        ...(base?.tags || []).map(tag => String(tag).toLowerCase()),
-      ].filter(Boolean));
-      // 副手要分盾/箭袋：箭袋基底 type=Quiver，其余副手按盾。
-      if (item.slot === 'offhand') {
-        if (String(base?.type || '').toLowerCase() === 'quiver') {
-          classes.delete('shields'); classes.delete('shield');
-        } else {
-          classes.delete('quivers'); classes.delete('quiver');
-        }
-      }
-      return values.some(v => classes.has(v.toLowerCase()));
+      const classes = itemClasses(item);
+      return values.some(v => {
+        const value = String(v).toLowerCase();
+        if (!value) return false;
+        return op === '=='
+          ? classes.has(value)
+          : [...classes].some(c => c.includes(value));
+      });
     }
     case 'BaseType': {
       const base = baseDefinition(item);
@@ -167,7 +258,11 @@ function matchCondition(cond, item, ctx) {
       const names = [item.baseName, item.name, item.englishName,
         base?.english, base?.name, unique?.english, unique?.baseName, unique?.name]
         .filter(Boolean).map(n => String(n).toLowerCase());
-      return values.some(v => names.some(n => n === v.toLowerCase() || n.includes(v.toLowerCase())));
+      return values.some(v => {
+        const value = String(v).toLowerCase();
+        if (!value) return false;
+        return names.some(n => op === '==' ? n === value : n.includes(value));
+      });
     }
     default: return false;
   }
@@ -176,13 +271,15 @@ function matchCondition(cond, item, ctx) {
 // 返回 'sell' | 'keep' | null（无规则命中）
 export function filterDecision(parsed, item, ctx = {}) {
   if (!parsed?.blocks?.length) return null;
+  let continued = null; // 最近命中的 Continue 块决定，后续命中覆盖它
   for (const block of parsed.blocks) {
     if (block.unsupported) continue;
     if (!block.conditions.every(c => matchCondition(c, item, ctx))) continue;
-    if (block.continue) continue;
-    return block.action === 'hide' ? 'sell' : 'keep';
+    const decision = block.action === 'hide' ? 'sell' : 'keep';
+    if (!block.continue) return decision;
+    continued = decision;
   }
-  return null;
+  return continued;
 }
 
 // 装备是否应自动出售：过滤器优先，其次档位出售；保护规则最后兜底。
