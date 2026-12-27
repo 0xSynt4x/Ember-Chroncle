@@ -144,7 +144,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
     const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?.2:0;
     const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
-    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
+    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
   }
@@ -166,7 +166,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
     }
   }
-  const extra=result.parts.chaos*witherPower(e);
+  const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
   const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-defenses.physicalReduction))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
   if(breakdown&&sum){

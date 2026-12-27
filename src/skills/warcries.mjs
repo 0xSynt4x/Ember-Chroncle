@@ -241,7 +241,10 @@ export function canExert(id, skill, support) {
 export function exertWarcry(s, r, skill, support, rng = Math.random) {
   const w = s.warcries;
   if (!w.exerts || !canExert(w.id, skill, support)) return {doubleDamage:false, increased:0};
-  w.exerts--;
+  // Deidbell: chance for the exerted attack to not count against the
+  // exert total (the exerted bonuses still apply).
+  if (!(r.exertNotCountChance > 0 && rng() < r.exertNotCountChance))
+    w.exerts--;
   // Rattling Bellow: exerted attacks chance to deal double damage
   // (Intimidating Cry exerts already always double).
   const doubleDamage = w.id === 'intimidating' ||

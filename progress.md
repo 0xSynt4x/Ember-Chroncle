@@ -503,3 +503,10 @@ Implementation in progress. Browser and new mechanics checks pending.
 ## 2026-12-27 · Shackles of the Wretched 整件实施（本地，未打包未推送）
 - 七条全生效（注册表生效 6158→6159、未生效 165→164）：诅咒反射修到原版口径（只认手套插槽、亵渎光环不反射、触发/Hextouch/Bane 联动、增效生效而 less 修正与首领减半不作用于反射、等级行数值、完整时长）；异常免疫窗口核实为被施加后 3 秒起算（既有实现正确）；死亡给盟友狂怒球双向通：玩家穿死亡记录待发、复苏后盟友重召发放（计时从发放起算，无盟友作废），活化守护穿（快照含手套全局词条）死亡给玩家+其他盟友。盟友狂怒球通道新建（上限 3、4 秒共享计时、每球 4% more 伤害与 4% 攻速/施法）。
 - 专项测试 tests/shackles-of-the-wretched.test.mjs 6 项全过。
+
+## 2026-12-27 · 传奇特殊规则批实施（本地 lane-special，未打包未推送）
+- 完成 38/46 条真实现（48 条中钓鱼 2 条按拍板不做）：注册表生效 6159→6197、未生效 164→126，池内未生效约 101→63。关键石类按原版：Everlasting Sacrifice 满盾跃变牺牲、Shared Suffering 施加并移除自身异常、Supreme Decadence 药剂生命回复 30% less 且同量回盾、Eternal Struggle 双异能阶位/支配/15% 斩杀。
+- 新建通道：盟友元素异常（敌人命中盟友施加、Sign 重定向玩家、Garb 行动速度下限）、Cane 揭露词缀生成、Greatwolf 魔符附魔池 35 条、Eternal 异能阶位生成（旧存档三件缺字段读档时按物品身份确定性迁移补齐）、Rigwald 爪天赋徒手过滤、Varunastra 技能/天赋类型、Dawnbreaker 近期火焰承伤、Ryslatha 物理范围重塑、Extractor 给敌人增益（下一波模型）。
+- 剩余 10 条保持标注：钓鱼 2（拍板不做）；缺系统 8（玩家被阻碍无来源 2、敌人吸魔无魔力池 2、移动流血无移动状态 2、盟友魔力回复无魔力池 1、知识卷轴无鉴定系统 1），逐条缺什么见 plan 清单。
+- 口径待确认：Cane 自动揭露无三选一界面且 Catarina 专属池缺数据；Greatwolf 附魔版为 3.29 改版与 3.19 口径冲突（按仓库数据实现）；Eternal 项链异能隐式数值池缺数据只存阶位；Perquil 盟友幸运按 0.9-1.1 掷值模型；Extractor 混沌之力时长按玩家版 10 秒；Garb 下限对冰冻也生效。相邻假生效登记：Plume 非暴击 -80% 映射估算、Xoph 燃烧全穿透映射多给投射物。
+- 专项测试 tests/unique-special-batch.test.mjs 26 项全过；注册表测试计数同步更新。相关回归：unique/auras/ally/ground/flask/gem/warcry/passive 组失败均为改前 HEAD 既有（warcry 计时、Widowhail、pob-uniques 数项逐项对照相同），本批引入的 3 项（注册表计数、冰缓效果旧夹具、特殊件显示行数/阶位掷值上限）已修。

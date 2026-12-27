@@ -118,8 +118,7 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   // flavour 真未实现标未生效，不冒充纯外观。
   for (const [english, part] of [
     ['Incandescent Heart', 'Light Radius is based on Energy Shield'],
-    ['The Eternal Struggle', 'Searing Exarch Item'],
-    ['The Eternal Struggle', 'Eater of Worlds Item'],
+    ['Replica Bated Breath', 'Fishing Pool Consumption'],
     ['Soulbound', 'Lose no Experience'],
   ]) {
     const line = lineOf(english, part);
@@ -129,6 +128,9 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   // flavour 已真生效不标：Venarius 全影响力、已实现系统状态描述。
   for (const [english, part] of [
     ["Venarius' Astrolabe", 'Has Elder, Shaper and all Conqueror Influences'],
+    // 2026-12-27 特殊规则批：Eternal Struggle 双势力标记已真生效。
+    ['The Eternal Struggle', 'Searing Exarch Item'],
+    ['The Eternal Struggle', 'Eater of Worlds Item'],
     ['Legacy of the Rose', 'Maximum 10 Remembrance'],
     ['The Hungry Loop', 'Has not Consumed any Gems'],
   ]) {
@@ -169,8 +171,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 164); // Shackles 死亡给球生效后
-  assert.equal(counts["."], 6159);
+  assert.equal(counts.x, 126); // 2026-12-27 特殊规则批 38 条生效后
+  assert.equal(counts["."], 6197);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);

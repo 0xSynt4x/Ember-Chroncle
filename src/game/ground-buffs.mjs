@@ -58,6 +58,13 @@ export function applyGroundStats(s, result) {
     result.enemyDamageTakenPct = (result.enemyDamageTakenPct || 0) + PROFANE_DAMAGE_TAKEN_PCT;
     result.onProfaneGround = 1;
   }
+  // Steppan Eard: bonuses while standing on hostile ground.
+  if (hostileGroundActive(s, 'shocked') && result.movementSpeedOnShockedGroundPct)
+    result.movementSpeed = (result.movementSpeed || 0)
+      + result.movementSpeedOnShockedGroundPct;
+  if (hostileGroundActive(s, 'burning') && result.damageOnBurningGroundPct)
+    result.damagePct = (result.damagePct || 0)
+      + result.damageOnBurningGroundPct;
   return result;
 }
 
@@ -107,7 +114,11 @@ export function tickHostileGround(s, stats, dt) {
     if (!hostileGroundActive(s, kind) || groundImmuneTo(stats, kind)) continue;
     const rate = ground[kind + 'GroundRate'] || 0;
     if (!(rate > 0)) continue;
-    const mitigated = rate * dt * Math.max(0, 1 - resistance) * dotFactor;
+    // Solaris Lorica: reduced chaos damage taken over time.
+    const chaosDotFactor = kind === 'desecrated'
+      ? Math.max(0, 1 - (stats.chaosDotTakenReducedPct || 0)) : 1;
+    const mitigated = rate * dt * Math.max(0, 1 - resistance) * dotFactor
+      * chaosDotFactor;
     if (mitigated > 0) {
       loseResources(s, stats, mitigated);
       Object.assign(s.lastWound, {kind: kind + 'Ground', raw: rate * dt, mitigated});

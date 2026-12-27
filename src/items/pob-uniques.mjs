@@ -4,7 +4,7 @@ import {gemColor, socketInfo, validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
-import {pobModStats} from './pob-mods.mjs';
+import {pobModStats, pobSpecialModsForItem, makePobMod, pobModText, pobMod} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
@@ -118,6 +118,207 @@ export function pobUniquesForSlot(slot, level = 100, weaponType) {
     def.dropLevel <= level && (!weaponType || weaponType === def.weaponType));
 }
 
+// ---------------------------------------------------------------------------
+// 2026-12-27 特殊规则批：三件传奇的随机生成部分。
+// - Cane of Kulemak 掉落带 3 条隐匿词缀（Catarina 前缀 + 后缀 + 前缀或
+//   后缀），揭露时三选一；本作生成时直接揭露（随机选定），数值按
+//   「揭露词缀幅度」放大。Catarina 专属池不在导入数据内，前缀走通用
+//   隐匿池（Chosen），已在清单注明。
+// - Eyes of the Greatwolf 掉落带两条随机魔符附魔（原版附魔池，见
+//   TALISMAN_ENCHANTS），可缩放数值按「附魔幅度」放大且不向上取整。
+//   隐藏数值的 ActionSpeedReduction 附魔因数值未知不入池。
+// - The Eternal Struggle 带一条焚界者 + 一条灭界者异能隐式，一侧
+//   Grand/Exceptional（3-4 阶）、另一侧 Lesser/Greater（1-2 阶），
+//   高阶一侧为支配方。项链异能隐式池不在导入数据内，只存阶数判定
+//   支配，不虚构隐式数值，已在清单注明。
+// ---------------------------------------------------------------------------
+const TALISMAN_ENCHANTS = [
+  ['area', '16% increased Area of Effect', {areaOfEffectPct: 16}],
+  ['life', '15% increased maximum Life', {hpPct: 15}],
+  ['pierce', 'Projectiles Pierce 3 additional Targets', {additionalPierce: 3}, 'flat'],
+  ['lifeArmour', 'Gain 15% of Maximum Life as Extra Armour', {lifeAsExtraArmour: 15}],
+  ['critMulti', '+40% to Global Critical Strike Multiplier', {critMulti: 40}],
+  ['projSpeed', '30% increased Projectile Speed', {projectileSpeedPct: 30}],
+  ['mana', '30% increased maximum Mana', {manaPct: 30}],
+  ['moveSpeed', '12% increased Movement Speed', {movementSpeed: 12}],
+  ['defences', '30% increased Global Defences',
+    {armorPct: 30, evasionRatingPct: 30, energyShieldPct: 30}],
+  ['ignoreArmour', 'Hits ignore Enemy Physical Damage Reduction',
+    {ignorePhysicalReductionChance: 100}],
+  ['firePen', 'Damage Penetrates 15% Fire Resistance', {firePenetration: 15}],
+  ['wither', '35% increased Effect of Withered', {witherEffectPct: 35}],
+  ['lightningPen', 'Damage Penetrates 15% Lightning Resistance',
+    {lightningPenetration: 15}],
+  ['coldPen', 'Damage Penetrates 15% Cold Resistance', {coldPenetration: 15}],
+  ['maxFireRes', '+4% to maximum Fire Resistance', {maxFireResistance: 4}],
+  ['maxColdRes', '+4% to maximum Cold Resistance', {maxColdResistance: 4}],
+  ['maxLightningRes', '+4% to maximum Lightning Resistance',
+    {maxLightningResistance: 4}],
+  ['minCharges', '+1 to Minimum Endurance, Frenzy and Power Charges',
+    {minEnduranceCharges: 1, minFrenzyCharges: 1, minPowerCharges: 1}, 'flat'],
+  ['cooldown', '20% increased Cooldown Recovery Rate',
+    {globalCooldownRecovery: 20}],
+  ['igniteImmune', 'Unaffected by Ignite', {igniteImmune: 100}],
+  ['exert', 'Warcries Exert 1 additional Attack', {extraExerts: 1}, 'flat'],
+  ['markEffect', '30% increased Effect of your Marks', {curseEffectPct: 30}],
+  ['maxEndurance', '+1 to Maximum Endurance Charges',
+    {maxEnduranceCharges: 1}, 'flat'],
+  ['maxPower', '+1 to Maximum Power Charges', {maxPowerCharges: 1}, 'flat'],
+  ['maxFrenzy', '+1 to Maximum Frenzy Charges', {maxFrenzyCharges: 1}, 'flat'],
+  ['spectre', '+1 to maximum number of Spectres',
+    {minionSpectreLimit: 1}, 'flat'],
+  ['heraldLevel', '+2 to Level of all Herald Skill Gems',
+    {allHeraldSkillGemLevel: 2}, 'flat'],
+  ['utilityFlask', 'Utility Flasks gain 2 Charges every 3 seconds',
+    {utilityFlaskChargesPerSecond: 200 / 3}],
+  ['dotMulti', '+20% to Damage over Time Multiplier', {dotMultiplier: 20}],
+  ['extraProj', 'Skills fire an additional Projectile',
+    {additionalProjectiles: 1}, 'flat'],
+  ['takenAsFire',
+    '100% of Cold and Lightning Damage from Hits taken as Fire Damage',
+    {coldTakenAsFire: 100, lightningTakenAsFire: 100}],
+  ['minionDotMulti', 'Minions have +30% to Damage over Time Multiplier',
+    {minionDotMultiplier: 30}],
+  ['freezeAttacker',
+    '20% chance to Freeze Enemies for 1 second when they Hit you',
+    {freezeAttackerOnHitChance: 20}],
+  ['gemQuality', '+15% to Quality of all Skill Gems',
+    {allSkillGemQuality: 15}, 'flat'],
+  ['attributes', '15% increased Attributes',
+    {strengthPct: 15, dexterityPct: 15, intelligencePct: 15}],
+  ['gemLevel', '+1 to Level of all Skill Gems',
+    {allSkillGemLevel: 1}, 'flat'],
+].map(([id, text, stats, flat]) => ({id, text, stats, flat: Boolean(flat)}));
+const talismanEnchantById = new Map(TALISMAN_ENCHANTS.map(e => [e.id, e]));
+export {TALISMAN_ENCHANTS};
+
+function rollSpecialUnique(item, def, rngInput) {
+  const rng = () => Math.min(.999999, Math.max(0, rngInput()));
+  delete item.unveiledMods;
+  delete item.talismanEnchants;
+  delete item.eternalStruggle;
+  if (def.english === 'Cane of Kulemak') {
+    const used = new Set();
+    const sides = ['prefixes', 'suffixes', rng() < .5 ? 'prefixes' : 'suffixes'];
+    item.unveiledMods = sides.map(side => {
+      const pool = pobSpecialModsForItem(item, 'veiled', side, used)
+        .filter(mod => !used.has(mod.group));
+      const chosen = pool[Math.min(pool.length - 1,
+        Math.floor(rng() * pool.length))];
+      used.add(chosen.group);
+      return {...makePobMod(item, chosen.id, rng), unveiled: true};
+    });
+  } else if (def.english === 'Eyes of the Greatwolf') {
+    const pool = [...TALISMAN_ENCHANTS];
+    item.talismanEnchants = [0, 1].map(() =>
+      pool.splice(Math.min(pool.length - 1,
+        Math.floor(rng() * pool.length)), 1)[0].id);
+  } else if (def.english === 'The Eternal Struggle') {
+    const high = 3 + Math.floor(rng() * 2); // Grand / Exceptional
+    const low = 1 + Math.floor(rng() * 2); // Lesser / Greater
+    item.eternalStruggle = rng() < .5
+      ? {emberRank: high, ichorRank: low}
+      : {emberRank: low, ichorRank: high};
+  }
+}
+
+// Items created before the special-rules batch lack these fields;
+// migrate deterministically from the item identity instead of rejecting
+// the save.
+function ensureSpecialUnique(item, def) {
+  const missing = (def.english === 'Cane of Kulemak' && !item.unveiledMods)
+    || (def.english === 'Eyes of the Greatwolf' && !item.talismanEnchants)
+    || (def.english === 'The Eternal Struggle' && !item.eternalStruggle);
+  if (!missing) return;
+  let seed = 2166136261;
+  for (const ch of String(item.id || def.id))
+    seed = Math.imul(seed ^ ch.codePointAt(0), 16777619);
+  const rng = () => {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519);
+    seed ^= seed >>> 13;
+    return (seed >>> 0) / 4294967296;
+  };
+  rollSpecialUnique(item, def, rng);
+}
+
+function validateSpecialUnique(item, def) {
+  ensureSpecialUnique(item, def);
+  if (def.english === 'Cane of Kulemak') {
+    if (!Array.isArray(item.unveiledMods) || item.unveiledMods.length !== 3)
+      throw Error('Cane of Kulemak 揭露词缀数量无效。');
+    for (const mod of item.unveiledMods) {
+      const modDef = pobMod(mod?.id);
+      if (!modDef || modDef.source !== 'veiled' || mod.unveiled !== true)
+        throw Error('Cane of Kulemak 揭露词缀来源无效。');
+    }
+  } else if (item.unveiledMods !== undefined) {
+    throw Error('揭露词缀只属于 Cane of Kulemak。');
+  }
+  if (def.english === 'Eyes of the Greatwolf') {
+    if (!Array.isArray(item.talismanEnchants)
+        || item.talismanEnchants.length !== 2
+        || new Set(item.talismanEnchants).size !== 2
+        || item.talismanEnchants.some(id => !talismanEnchantById.has(id)))
+      throw Error('Eyes of the Greatwolf 附魔无效。');
+  } else if (item.talismanEnchants !== undefined) {
+    throw Error('魔符附魔只属于 Eyes of the Greatwolf。');
+  }
+  if (def.english === 'The Eternal Struggle') {
+    const ranks = item.eternalStruggle;
+    const valid = ranks && [ranks.emberRank, ranks.ichorRank]
+      .every(rank => Number.isInteger(rank) && rank >= 1 && rank <= 4)
+      && Math.max(ranks.emberRank, ranks.ichorRank) >= 3
+      && Math.min(ranks.emberRank, ranks.ichorRank) <= 2;
+    if (!valid) throw Error('The Eternal Struggle 异能阶数无效。');
+  } else if (item.eternalStruggle !== undefined) {
+    throw Error('异能阶数只属于 The Eternal Struggle。');
+  }
+}
+
+// Magnitude line value (rolled percent) for the special uniques.
+function specialMagnitude(item, def, pattern) {
+  const index = def.lines.findIndex(line => pattern.test(line.text));
+  return index < 0 ? 0 : (item.uniqueValues[index]?.[0] || 0) / 100;
+}
+
+function applySpecialUniqueStats(item, def, result) {
+  if (def.english === 'Cane of Kulemak' && item.unveiledMods) {
+    const scale = 1 + (result.global.unveiledMagnitudePct
+      ?? specialMagnitude(item, def,
+        /increased Unveiled Modifier magnitudes/));
+    for (const mod of item.unveiledMods) {
+      const effects = pobModStats(mod);
+      for (const scope of ['local', 'global'])
+        for (const [key, value] of Object.entries(effects[scope]))
+          result[scope][key] = round((result[scope][key] ?? 0)
+            + value * scale);
+    }
+  }
+  if (def.english === 'Eyes of the Greatwolf' && item.talismanEnchants) {
+    const magnitude = result.global.enchantmentMagnitudePct
+      ?? specialMagnitude(item, def,
+        /increased Enchantment Modifier magnitudes/);
+    for (const id of item.talismanEnchants) {
+      const enchant = talismanEnchantById.get(id);
+      if (!enchant) continue;
+      for (const [key, base] of Object.entries(enchant.stats)) {
+        // Scalable values multiply and truncate (never round up);
+        // flat counts (charges, projectiles, gem levels) truncate too,
+        // so +1 gem level needs exactly 100% magnitude.
+        const scaled = Math.floor(base * (1 + magnitude) + 1e-9);
+        const value = enchant.flat ? scaled : scaled / 100;
+        if (value) result.global[key] =
+          round((result.global[key] ?? 0) + value);
+      }
+    }
+  }
+  if (def.english === 'The Eternal Struggle' && item.eternalStruggle) {
+    const {emberRank, ichorRank} = item.eternalStruggle;
+    if (emberRank > ichorRank) result.global.dominantSearingExarch = 1;
+    if (ichorRank > emberRank) result.global.dominantEaterOfWorlds = 1;
+  }
+}
+
 function rollLine(line, rng) {
   return line.ranges.map(({min, max, step}) => {
     const count = Math.round((max - min) / step);
@@ -144,6 +345,7 @@ export function applyPobUnique(item, definitionOrId, rng = middle) {
     rarity:'unique', name:`${def.name} · ${item.baseName}`, uniqueId:def.id, uniqueValues,
     prefixes:[], suffixes:[],
   });
+  rollSpecialUnique(item, def, rng);
   if (def.flags.includes('Corrupted')) item.corrupted = true;
   if (def.flags.includes('Mirrored')) item.mirrored = true;
   syncUniqueSockets(item);
@@ -159,6 +361,7 @@ export function validatePobUnique(item) {
       def.flags.includes('Corrupted') && !item.corrupted || def.flags.includes('Mirrored') && !item.mirrored) {
     throw Error('传奇装备标记或词缀无效。');
   }
+  validateSpecialUnique(item, def);
   if (!Array.isArray(item.uniqueValues) || item.uniqueValues.length !== def.lines.length) throw Error('传奇词缀数量无效。');
   for (const [index, line] of def.lines.entries()) {
     const values = item.uniqueValues[index];
@@ -199,7 +402,13 @@ function hasInfluence(item, influence) {
   // influence as a line rather than definition flags.
   const allInfluences = def?.lines.some(line =>
     line.text === 'Has Elder, Shaper and all Conqueror Influences');
-  return item?.influences?.includes(influence) || allInfluences ||
+  // The Eternal Struggle is both a Searing Exarch and an Eater of
+  // Worlds item (its two eldritch implicits), whichever is dominant.
+  const eternal = (['searingExarch', 'exarch'].includes(influence)
+      && def?.lines.some(line => line.text === 'Searing Exarch Item'))
+    || (['eaterOfWorlds', 'eater'].includes(influence)
+      && def?.lines.some(line => line.text === 'Eater of Worlds Item'));
+  return item?.influences?.includes(influence) || allInfluences || eternal ||
     def?.flags.includes(
       `${influence[0].toUpperCase()}${influence.slice(1)} Item`);
 }
@@ -573,6 +782,9 @@ export function pobUniqueStats(item, s, isAttack) {
       stats[key] = round((stats[key] ?? 0) + value * line.scale * count);
     }
   }
+  // Special generation (unveiled mods / talisman enchants / eldritch
+  // dominance) reads the rolled magnitude lines settled above.
+  applySpecialUniqueStats(item, def, result);
   return result;
 }
 
@@ -734,6 +946,27 @@ function rolledText(line, values, note) {
 export function pobUniqueLines(item) {
   const def = pobUniqueDefinition(item);
   if (!def) return [];
+  // Special generation detail rides on the owning line's text so line
+  // count/original stay aligned with the definition (registry indexing).
+  const suffixFor = text => {
+    if (item.unveiledMods && /Unveiled Modifier magnitudes/.test(text))
+      return ' · 揭露：' + item.unveiledMods.map(mod => pobModText(mod))
+        .join('；');
+    if (item.talismanEnchants && /Enchantment Modifier magnitudes/.test(text))
+      return ' · 附魔：' + item.talismanEnchants
+        .map(id => talismanEnchantById.get(id)?.text).filter(Boolean)
+        .join('；');
+    if (item.eternalStruggle && /^(Searing Exarch|Eater of Worlds) Item$/.test(text)) {
+      const {emberRank, ichorRank} = item.eternalStruggle;
+      const names = ['低阶', '高阶', '宏伟', '卓越'];
+      const rank = text.startsWith('Searing') ? emberRank : ichorRank;
+      const dominant = text.startsWith('Searing')
+        ? emberRank > ichorRank : ichorRank > emberRank;
+      return ` · 异能隐式${names[rank - 1]}（${rank} 阶）`
+        + (dominant ? ' · 支配' : '');
+    }
+    return '';
+  };
   return def.lines.flatMap((sourceLine, index) => {
     const line = runtimeLine(sourceLine);
     // 运行时补映射的词条已生效，不受注册表旧状态标注（重跑审计后注册表同步）。
@@ -741,7 +974,9 @@ export function pobUniqueLines(item) {
       ? {code:'.', note:null}
       : uniqueLineAnnotation(def, index);
     return replacedImplicit(item, line) ? [] : [{
-    text:rolledText(line, item.uniqueValues[index], note), original:line.text,
+    text:rolledText(line, item.uniqueValues[index], note)
+      + suffixFor(line.text),
+    original:line.text,
     implicit:line.implicit, mapped:line.mapped, code, note,
   }];
   });

@@ -12,7 +12,7 @@ const byElement = {fire:['ignite'], cold:['freeze', 'chill'], lightning:['shock'
 const labels = {ignite:'点燃', freeze:'冰冻', chill:'冰缓', shock:'感电'};
 const specificDurationStats = {ignite:'igniteDurationTakenPct', freeze:'freezeDurationTakenPct', chill:'chillDurationTakenPct', shock:'shockDurationTakenPct'};
 const effectLimits = {chill:.3, shock:.5};
-export const newPlayerAilments = () => ({ignite:0, rate:0, freeze:0, chill:0, shock:0, bleeds:[]});
+export const newPlayerAilments = () => ({ignite:0, rate:0, freeze:0, chill:0, chillEffect:0, shock:0, bleeds:[]});
 const hasEmpoweredMap = s => s.activeMap?.item?.mods?.some(mod => mod.id === 'empowered') === true;
 const probability = (value, name) => {
   if (!Number.isFinite(value) || value < 0) throw Error(`角色${name}无效。`);
@@ -43,11 +43,15 @@ function playerAilmentDuration(stats, key, element) {
 
 // Empowered map ailments start at 20%. PoB applies on-self increased/reduced
 // effect before rounding to whole percentage points and imposing each cap.
-export function playerAilmentEffect(stats, key) {
+export function playerAilmentEffect(stats, key, state) {
   if (!Object.hasOwn(effectLimits, key)) throw Error('角色异常状态效果类型无效。');
   const taken = stats[key + 'EffectTakenPct'] ?? 0;
   if (!Number.isFinite(taken)) throw Error('角色异常状态效果修正无效。');
-  const effect = Math.min(effectLimits[key], Math.floor(20 * Math.max(0, 1 + taken) + 1e-9) / 100);
+  // Auxium stores the threshold-based chill effect at infliction;
+  // other chills use the empowered-map 20% base.
+  const base = key === 'chill' && state?.chill > 0 && state.chillEffect > 0
+    ? state.chillEffect * 100 : 20;
+  const effect = Math.min(effectLimits[key], Math.floor(base * Math.max(0, 1 + taken) + 1e-9) / 100);
   // Winterweave: the effect of chill on you is reversed (action speed
   // penalty becomes a bonus; engine applies 1 - effect).
   return key === 'chill' && stats.chillReversed ? -effect : effect;
@@ -65,7 +69,8 @@ export function enemyCritMultiplier(stats) {
   return 1 + stats.enemyCritExtra * Math.max(0, 1 - stats.reducedExtraCritDamageTaken);
 }
 
-export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
+export function inflictPlayerAilment(s, stats, raw, suppressed, random,
+    {forceChance = false} = {}) {
   const chance = probability(stats.enemyAilmentChance, '异常状态几率');
   if (!Number.isFinite(raw)) throw Error('敌人命中伤害无效。');
   if (raw <= 0) return;
@@ -83,15 +88,18 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
   const blindedNoDamaging = stats.blindedEnemyNoDamagingAilments &&
     s.enemy?.blindUntil > s.elapsed;
   const empowered = hasEmpoweredMap(s);
-  if (!empowered && !ailments.some(key => chanceToBe(key) > 0)) return;
-  if (empowered && chance === 0 && !ailments.some(key => chanceToBe(key) > 0)) return;
+  // forceChance: Sign of the Sin Eater already rolled the ailment
+  // against the ally; it lands on the player instead (immunity and
+  // avoidance below still apply).
+  if (!forceChance && !empowered && !ailments.some(key => chanceToBe(key) > 0)) return;
+  if (!forceChance && empowered && chance === 0 && !ailments.some(key => chanceToBe(key) > 0)) return;
   const spell = raw * .25 * (suppressed ? 1 - suppressionFraction(stats) : 1);
   if (!Number.isFinite(spell)) throw Error('异常状态伤害无效。');
   if (spell <= 0) return;
   const state = s.playerAilments;
   for (const key of ailments) {
     if (blindedNoDamaging && key === 'ignite') continue;
-    const keyChance = Math.min(1, (empowered ? chance : 0) + chanceToBe(key));
+    const keyChance = forceChance ? 1 : Math.min(1, (empowered ? chance : 0) + chanceToBe(key));
     if (keyChance === 0 || roll(() => random(s)) >= keyChance) continue;
     // Immunity (Cannot be Chilled / Unaffected by Ignite / ...).
     if (stats[key + 'Immune'] > 0) continue;
@@ -113,8 +121,32 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random) {
     if(reapplySeconds&&s.elapsed-(s.recent?.['player'+key]??-Infinity)<reapplySeconds)continue;
     // Wrapped in Flame: cannot be Chilled while Burning.
     if(key==='chill'&&stats.cannotChillWhileBurning&&state.ignite>0)continue;
-    const duration = playerAilmentDuration(stats, key, element);
+    let duration = playerAilmentDuration(stats, key, element);
     if (duration === 0) continue;
+    // Auxium: chill effect and freeze duration are based on 100% of
+    // Energy Shield instead of life. Original formulas: chill effect
+    // E = 1/2 * (cold damage / threshold)^0.4 (min 5%, cap 30%);
+    // freeze lasts 60ms per 1% of threshold dealt, discarded under
+    // 0.3s, capped at 3s. Duration modifiers still apply on top.
+    if (stats.auxiumEsThresholdPct > 0 && element === 'cold'
+        && (key === 'chill' || key === 'freeze')) {
+      const threshold = (stats.barrierMax || 0) * stats.auxiumEsThresholdPct;
+      if (!(threshold > 0)) continue;
+      const fraction = spell / threshold;
+      if (key === 'chill') {
+        const effect = Math.min(.3, .5 * Math.pow(fraction, .4));
+        if (effect < .05) continue;
+        state.chillEffect = effect;
+      } else {
+        const base = Math.min(3, .06 * fraction * 100);
+        if (base < .3) continue;
+        duration = base * Math.max(0, 1
+          + (stats.ailmentDurationTakenPct ?? 0)
+          + (stats.elementalAilmentDurationTakenPct ?? 0)
+          + (stats.freezeDurationTakenPct ?? 0));
+        if (duration === 0) continue;
+      }
+    }
     if (key === 'ignite') {
       const rate = spell * .9;
       if (rate < state.rate) continue;
@@ -151,6 +183,9 @@ export function tickPlayerAilments(s, stats, dt) {
   if (!Number.isFinite(dt) || dt < 0) throw Error('异常状态计时无效。');
   const state = s.playerAilments;
   if (!state || typeof state !== 'object' || Array.isArray(state)) throw Error('角色异常状态记录无效。');
+  state.chillEffect ??= 0; // pre-Auxium saves/fixtures
+  if (!Number.isFinite(state.chillEffect) || state.chillEffect < 0
+      || state.chillEffect > .3) throw Error('角色冰缓效果无效。');
   validateBleeds(state.bleeds);
   if (Object.keys(durations).some(key => !Number.isFinite(state[key]) || state[key] < 0 || state[key] > maxDuration) ||
       !Number.isFinite(state.rate) || state.rate < 0 || (state.ignite > 0) !== (state.rate > 0) ||
@@ -162,6 +197,7 @@ export function tickPlayerAilments(s, stats, dt) {
   if(stats.cannotChillWhileBurning&&state.ignite>0)state.chill=0;
   for(const key of Object.keys(durations))
     if(stats[key+'Immune']>0)state[key]=0;
+  if(!state.chill)state.chillEffect=0;
   if(!state.ignite)state.rate=0;
   // Lethe Shade: 50% less damage over time taken if it started in the past second.
   const takingDot = state.ignite > 0 || state.bleeds.length > 0;
@@ -208,9 +244,11 @@ export function tickPlayerAilments(s, stats, dt) {
 
 export function validatePlayerAilments(s) {
   const state = s.playerAilments;
-  if (!state || typeof state !== 'object' || Array.isArray(state) || Object.keys(state).length !== 6 ||
+  if (!state || typeof state !== 'object' || Array.isArray(state) || Object.keys(state).length !== 7 ||
       !Number.isFinite(state.rate) || state.rate < 0 || state.rate > 1e7 ||
       (state.ignite > 0) !== (state.rate > 0)) throw Error('角色异常状态记录无效。');
+  if (!Number.isFinite(state.chillEffect) || state.chillEffect < 0
+      || state.chillEffect > .3) throw Error('角色冰缓效果无效。');
   validateBleeds(state.bleeds);
   if (s.recovery && state.bleeds.length) throw Error('角色流血来源无效。');
   // Ailments also come from item lines (chance to be ailmented,

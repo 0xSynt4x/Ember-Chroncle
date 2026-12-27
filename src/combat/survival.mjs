@@ -4,6 +4,7 @@ import {random} from '../core/systems.mjs';
 import {chargeForManaSpent} from './charges.mjs';
 import {chargeManaFlask} from './mana-flask.mjs';
 import {noteManaSpent} from './elder-shaper.mjs';
+import {flaskBase,flaskChargesMax} from '../items/flasks.mjs';
 
 // PoB 3.29, Modules/Data.lua: WardRechargeDelay. Independent of the guard tactic.
 export const WARD_DELAY = 2;
@@ -336,6 +337,16 @@ export function tickFlaskCharges(s, r) {
     s.flaskCharges = Math.min(30, round(s.flaskCharges + gain));
   }
   if (r.manaFlaskChargesPer3s) chargeManaFlask(s, r, r.manaFlaskChargesPer3s);
+  // Greatwolf enchant: utility flasks gain charges per second.
+  if (r.utilityFlaskChargesPerSecond) {
+    for (const slot of s.flasks || []) {
+      if (!slot.flask || slot.flask.kind === 'tincture') continue;
+      if (flaskBase(slot.flask.baseId)?.kind !== 'utility') continue;
+      slot.charges = Math.min(flaskChargesMax(slot.flask),
+        round((slot.charges || 0) + r.utilityFlaskChargesPerSecond * 3
+          * (1 + (r.flaskChargeGainPct || 0))));
+    }
+  }
 }
 
 export function tickFlaskRecovery(s, r, dt, meter) {
@@ -358,7 +369,7 @@ export function tickFlaskRecovery(s, r, dt, meter) {
         for (const unit of s.allies.units) if (unit.hp > 0)
           unit.hp = Math.min(unit.maxHp, unit.hp + heal);
       } else s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
-      if (r.lifeRecoveryFlaskToEs)
+      if (r.lifeRecoveryFlaskToEs || r.supremeDecadence)
         s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
       if (meter) meter.active += dt;
     }
@@ -369,9 +380,12 @@ export function tickFlaskRecovery(s, r, dt, meter) {
   } else if (s.flaskHealing > 0) {
     const active = Math.min(dt, s.flaskHealing);
     if (meter) meter.active += active;
-    if (!r.vaalPact)
-      s.playerHp = Math.min(r.maxHp,
-        s.playerHp + s.flaskHealingRate * r.lifeRecoveryMod * active);
+    if (!r.vaalPact) {
+      const heal = s.flaskHealingRate * r.lifeRecoveryMod * active;
+      s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
+      if (r.supremeDecadence)
+        s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
+    }
     s.flaskHealing = Math.max(0, s.flaskHealing - dt);
   }
   // Mana: slot recovery first; the legacy mana flask pauses (its

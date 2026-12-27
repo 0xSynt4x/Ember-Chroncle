@@ -617,12 +617,18 @@ export const skillForId = id=>SKILLS.find(k=>k.id===id)
   || pobRuntimeSkill(id);
 export const skillFor = s=>skillForId(s.skillId);
 export const canUseSkill = (skill,weaponType)=>!!skill?.weapons.includes(weaponType);
+// Varunastra counts as all one handed melee weapon types.
+const ONE_HANDED_MELEE_TYPES=['claw','dagger','sword','axe','mace','sceptre'];
+export const weaponCanUseSkill=(skill,weapon)=>!!weapon&&(
+  canUseSkill(skill,weapon.weaponType)
+  ||(weapon.uniqueId?.endsWith('/Varunastra')
+    &&skill?.weapons.some(type=>ONE_HANDED_MELEE_TYPES.includes(type))));
 export function skillWeaponReason(skill, equipment = {}) {
   const {weapon, offhand} = equipment;
   if (!weapon) return '尚未装备主手武器';
-  if (!canUseSkill(skill, weapon.weaponType)) return '主手武器不支持该技能';
+  if (!weaponCanUseSkill(skill, weapon)) return '主手武器不支持该技能';
   // CalcActiveSkill.lua checks both wielded weapons against weaponTypes.
-  if (offhand?.slot === 'weapon' && !canUseSkill(skill, offhand.weaponType)) {
+  if (offhand?.slot === 'weapon' && !weaponCanUseSkill(skill, offhand)) {
     return '副手武器不支持该技能，卸下副手或更换兼容武器后恢复';
   }
   return '';
