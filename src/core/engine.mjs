@@ -1731,17 +1731,6 @@ function calculateStats(s,inactiveEquipment={},context){
     if(result.projectileSpeedMorePct||result.projectileSpeedLessPct)
       result.projectileSpeedPct=(1+result.projectileSpeedPct)
         *(1+(result.projectileSpeedMorePct||0))*(1-(result.projectileSpeedLessPct||0))-1;
-    if(skill.tags.includes('近战')){
-      let strikeRange=result.meleeStrikeRange||0;
-      if(result.meleeStrikeRangeShield&&baseDefinition(s.equipment.offhand)?.type==='Shield')
-        strikeRange+=result.meleeStrikeRangeShield;
-      if(result.meleeStrikeRangeNearby&&(s.enemy?.pack?.size||s.enemy?.packSize||1)>=6)
-        strikeRange+=result.meleeStrikeRangeNearby;
-      if(result.meleeStrikeRangeSword&&s.equipment.weapon?.weaponType==='sword')
-        strikeRange+=result.meleeStrikeRangeSword;
-      if(strikeRange)
-        result.packExtraMultiplier=(result.packExtraMultiplier||0)+strikeRange*.1;
-    }
     if((result.strikeAdditionalTargets||0)>0&&skill.tags.includes('近战'))
       result.packExtraMultiplier=(result.packExtraMultiplier||0)
         +result.strikeAdditionalTargets*.25
@@ -1754,18 +1743,12 @@ function calculateStats(s,inactiveEquipment={},context){
       result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25;
     // Limited-scope area folds into pack coverage at the same rate as
     // generic area (areaOfEffectPct weight .5), capped by packMultiplier.
-    const limitedArea=
-      (skill.tags.includes('诅咒')?(result.hexAreaPct||0)+(result.curseAuraAreaPct||0):0)
-      +(skill.tags.includes('捷')?result.heraldAreaPct||0:0)
-      +(skill.tags.includes('战吼')?result.warcryAreaPct||0:0)
-      +(skill.tags.includes('烙印')?result.brandAttachmentRangePct||0:0)
-      +(skill.tags.includes('图腾')?result.totemPlacementRangePct||0:0)
-      +(skill.tags.includes('连锁')?result.chainRangePct||0:0);
+    const limitedArea=skill.tags.includes('连锁')?result.chainRangePct||0:0;
     if(limitedArea)
       result.packExtraMultiplier=(result.packExtraMultiplier||0)+limitedArea*.5;
     if(result.meleeSplash&&skill.tags.includes('近战'))
       result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25
-        +(result.meleeSplashAreaPct||0)*.5;
+        ;
     if(result.igniteSpreadRadius||result.freezeSpreadRadius)
       result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25;
     if(skill.tags.includes('投射物')&&(result.additionalPierce||0)>0)
