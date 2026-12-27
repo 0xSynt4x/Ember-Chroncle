@@ -2,7 +2,9 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {translatePassive} from './pob-passives.mjs';
 
-const treePath = new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url);
+// The vendored PoB tree next to this repo (Ember-Chroncle/vendor);
+// the old ../PathOfBuilding-dev path does not exist in this workspace.
+const treePath = new URL('../../vendor/PathOfBuilding-v2.67.2/src/TreeData/3_29/tree.lua', import.meta.url);
 
 // The generated tree.lua has one field per line, with either keyed tables or
 // sequences. Parse only data literals. No Lua interpreter is needed to rebuild.

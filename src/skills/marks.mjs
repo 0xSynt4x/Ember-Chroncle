@@ -15,10 +15,14 @@ export function witherPower(e,effectPct=0){
   return ((minion?.strength||0)*Math.min(cap,minion?.stacks||0)+playerPower)
     *(1+effectPct);
 }
-export function applyPlayerWither(e,duration=2){
+// witherDurationPct ("Withered you Inflict expires X% slower", already
+// converted to a duration multiplier in passive-line-effects) stretches
+// every player-inflicted Withered application.
+export function applyPlayerWither(e,duration=2,stats){
   if(!e)return 0;
   const current=e.playerWither?.remaining>0?e.playerWither.stacks:0;
-  e.playerWither={stacks:Math.min(15,current+1),remaining:duration};
+  e.playerWither={stacks:Math.min(15,current+1),
+    remaining:duration*(1+(stats?.witherDurationPct||0))};
   return e.playerWither.stacks;
 }
 const puncture = AILMENT_RULES.puncture;

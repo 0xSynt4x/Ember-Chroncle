@@ -225,7 +225,9 @@ const RULES = [
   [/^You and Allies near your Banner Regenerate ([\d.]+)% of Life per second for each Valour consumed for that Banner$/, m => ({banner: 1, bannerRegenPerValour: pct(m[1])})],
   // Recovering Valour on leaving the banner area has no hook: flag only.
   [/^When you leave your Banner's Area, recover (\d+)% of the Valour consumed for that Banner$/, m => ({banner: 1, bannerValourRecoverPct: pct(m[1])})],
-  [/^Having a placed Banner does not prevent you gaining Valour$/, {bannerValour: 1}],
+  // Worthy Causes: same contract key Perfidy produces; the engine
+  // valour settlement reads placedBannerGainValour.
+  [/^Having a placed Banner does not prevent you gaining Valour$/, {placedBannerGainValour: 1}],
   [/^Banner Skills have (\d+)% increased Duration$/, m => ({bannerDurationPct: pct(m[1])})],
   [/^If you've Impaled an Enemy Recently.*\+1000 to Armour/s, {armor: 1000}],
   [/^You and nearby Allies deal 6 to 12 added Physical Damage/, {damage: 9}],
@@ -262,7 +264,7 @@ const RULES = [
   [/^You and your Totems Regenerate 1% of Life per second for each Summoned Totem$/, {lifeRegenPct: .02}],
   [/^(\d+)% increased Brand Damage$/, m => ({damagePct: pct(m[1])})],
   [/^Brands have 100% more Activation Frequency/, {moreDamagePct: .1}],
-  [/^Brand Recall has 100% increased Cooldown Recovery Rate$/, {cooldownRecoveryPct: .5}],
+  [/^Brand Recall has 100% increased Cooldown Recovery Rate$/, {globalCooldownRecovery: .5}],
   [/^(\d+)% increased Area of Effect while you have Arcane Surge$/, m => ({areaOfEffectPct: pct(m[1])})],
   [/^Inflict Hallowing Flame on Melee Hit$/, {hallowingFlame: 1}],
   [/^You can inflict \+(\d+) Hallowing Flame/, m => ({hallowingLimit: Number(m[1])})],
@@ -305,7 +307,7 @@ const RULES = [
   [/^When your Traps Trigger, your nearby Traps also Trigger$/, {moreDamagePct: .1}],
   [/^150% increased Effect of Auras from Mines$/, {damagePct: .1}],
   [/^Mines Hinder Enemies/, {enemySlowPct: .1}],
-  [/^(\d+)% increased Cooldown Recovery Rate$/, m => ({cooldownRecoveryPct: pct(m[1])})],
+  [/^(\d+)% increased Cooldown Recovery Rate$/, m => ({globalCooldownRecovery: pct(m[1])})],
   [/^Nearby Enemies have 10% reduced Cooldown Recovery Rate$/, {enemySlowPct: .05}],
   [/^Projectiles are fired in random directions$/, {projectileRandomDirections: 1}],
   [/^Prevent \+(\d+)% of Suppressed Spell Damage(?! per Bark)/, m => ({suppressedDamagePrevented: pct(m[1])})],

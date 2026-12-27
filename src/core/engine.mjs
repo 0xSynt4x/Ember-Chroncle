@@ -97,7 +97,8 @@ import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.m
 import {ensureBounties,claimBounty} from '../game/bounty.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
   trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
-  bannerAura,placedBannerEffect} from '../skills/trap-mine-banner.mjs';
+  bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
+  recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
 export {random} from './systems.mjs';
 
@@ -275,6 +276,8 @@ function needsRefresh(s,stats){
   if (stats.activeEffectSignature !== undefined && stats.activeEffectSignature !== activeEffectSignature(s)) return true;
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
   if (stats.bannerSignature !== undefined && stats.bannerSignature !== bannerSignature(s)) return true;
+  if (stats.recentMineDetonations !== undefined
+    && stats.recentMineDetonations !== recentMineDetonationCount(s)) return true;
   if (stats.blessingActive !== undefined && stats.blessingActive !== (s.blessingUntil > s.elapsed)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
@@ -301,11 +304,15 @@ function needsRefresh(s,stats){
   if(stats.lightRadiusFromEs&&stats.lightRadiusEsBucket!==Math.round(clamp(stats.barrierMax>0?(s.barrier||0)/stats.barrierMax:0,0,1)*10)-Math.round(clamp(stats.fullLife>0?s.playerHp/stats.fullLife:1,0,1)*10))return true;
   return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5);
 }
-// Placed banner identity + remaining bucket: aura stats depend on it.
+// Placed banner identity + placed/lingering phase: aura stats depend
+// on it (Bannerman keeps the buff for a few seconds after expiry).
 function bannerSignature(s){
   const placed=s.placedBanner;
-  if(!placed||placed.until<=s.elapsed)return '';
-  return `${placed.id}:${placed.valour}:${placed.level}`;
+  if(!placed)return '';
+  const phase=placed.until>s.elapsed?'placed'
+    :(placed.lingerUntil||0)>s.elapsed?'linger':'';
+  if(!phase)return '';
+  return `${placed.id}:${placed.valour}:${placed.level}:${phase}`;
 }
 function bossPresence(s){
   if(!s.enemy?.isBoss)return 0;
@@ -481,6 +488,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   // Trap/mine/banner state (2026-12-27): detonation threshold in mines,
   // Valour pool and the placed banner aura.
   s.mineDetonateThreshold=5;
+  s.mineDetonationLog=[];
   s.valour=0;
   s.placedBanner=null;
   s.recoup=newRecoup();
@@ -823,6 +831,13 @@ function noteTotemSummon(s, stats) {
     s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
 }
 
+// "Remove Bleeding when you use a Guard Skill" mastery. (The Corrupted
+// Blood twin has no player-side corrupted-blood state to remove.)
+function noteGuardUse(s, stats, definitionId) {
+  if (ACTIVE_EFFECT_DEFINITIONS[definitionId]?.kind !== 'guard') return;
+  if (stats?.guardRemovesBleeding && s.playerAilments) s.playerAilments.bleeds = [];
+}
+
 // Remove oldest deployments of a kind until the armed total fits.
 function trimDeployments(s, kind, limit) {
   if (!Number.isFinite(limit)) return;
@@ -935,9 +950,13 @@ function deploymentForAction(s, stats) {
   const chanceExtra = kind === 'trap' && stats.additionalTrapsChance
     && random(s) < stats.additionalTrapsChance
     ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalTrapsMax || 1)) : 0;
+  // Runebinder's -1 to maximum totems is deducted once, into
+  // stats.totemLimit (calculateStats). Native totem placement reads
+  // only a negative totemLimit here, so a +1 totem source offsets
+  // Runebinder instead of the keystone blocking placement outright.
   const count = Math.max(1, sourceCounts)
     + (kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
-    - (kind === 'totem' && stats.runebinder ? 1 : 0)
+    + (kind === 'totem' ? Math.min(0, stats.totemLimit || 0) : 0)
     + (kind === 'trap' ? Math.trunc(stats.additionalTraps || 0)
         + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra
         + chanceExtra : 0)
@@ -1057,25 +1076,38 @@ function detonateArmedMines(s, contexts, recordDamage) {
     const perDetonation = support.mine?.damagePerDetonation || 0;
     const doublePerMine = support.mine?.doubleDamagePerMine || 0;
     for (let index = 0; index < deployment.count; index++) {
-      let pulseSupport = support;
-      const scale = (1 + perDetonation * priorMines)
-        * (doublePerMine && random(s) < Math.min(1, doublePerMine * armedTotal) ? 2 : 1);
-      if (scale !== 1)
-        pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale};
-      if (s.charges?.enabled && s.enemy?.hp > 0) {
-        if (stats.frenzyChargeOnMineDetonateChance
-            && random(s) < stats.frenzyChargeOnMineDetonateChance)
-          grantSkillCharge(s.charges, 'frenzy');
-        if (stats.powerChargeOnMineDetonateChance
-            && random(s) < stats.powerChargeOnMineDetonateChance)
-          grantSkillCharge(s.charges, 'power');
-      }
-      const pulse = {mine, priorMines};
-      withGemContext(s, context, () => attackEnemy(s, stats, pulseSupport, null, recordDamage, pulse));
-      priorMines++;
-      if (!s.enemy || s.enemy.hp <= 0) {
-        detonateDeployment(s.deployments, deployment.id);
-        return true;
+      // Efficient Explosives: each mine may detonate an additional
+      // time; the extra detonation can roll again (capped so a
+      // stacked 100%+ chance cannot loop forever).
+      let detonations = 1;
+      while (detonations <= 10 && stats.mineAdditionalDetonationChance
+          && random(s) < Math.min(1, stats.mineAdditionalDetonationChance))
+        detonations++;
+      for (let detonation = 0; detonation < detonations; detonation++) {
+        let pulseSupport = support;
+        const scale = (1 + perDetonation * priorMines)
+          * (doublePerMine && random(s) < Math.min(1, doublePerMine * armedTotal) ? 2 : 1);
+        if (scale !== 1)
+          pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale};
+        if (s.charges?.enabled && s.enemy?.hp > 0) {
+          if (stats.frenzyChargeOnMineDetonateChance
+              && random(s) < stats.frenzyChargeOnMineDetonateChance)
+            grantSkillCharge(s.charges, 'frenzy');
+          if (stats.powerChargeOnMineDetonateChance
+              && random(s) < stats.powerChargeOnMineDetonateChance)
+            grantSkillCharge(s.charges, 'power');
+        }
+        const pulse = {mine, priorMines};
+        withGemContext(s, context, () => attackEnemy(s, stats, pulseSupport, null, recordDamage, pulse));
+        priorMines++;
+        // Record every detonation for Blast Waves / Successive
+        // Detonations (Recently = 4 seconds, pruned on write).
+        s.mineDetonationLog = [...(s.mineDetonationLog || [])
+          .filter(at => s.elapsed - at < 4), s.elapsed];
+        if (!s.enemy || s.enemy.hp <= 0) {
+          detonateDeployment(s.deployments, deployment.id);
+          return true;
+        }
       }
     }
     if (round === rounds - 1) detonateDeployment(s.deployments, deployment.id);
@@ -1118,12 +1150,21 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       const {stats, support} = statsForGemContext(s, context);
       if (!stats.gemLayout.mainActive) continue;
       for (let index = 0; index < deployment.count; index++) {
-        trapEventHooks(s, stats, 'trigger', support);
-        withGemContext(s, context, () =>
-          attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
-        if (!s.enemy || s.enemy.hp <= 0) {
-          detonateDeployment(s.deployments, deployment.id);
-          return true;
+        // Clever Construction: each trap may trigger an additional
+        // time; the extra trigger can roll again (capped so a
+        // stacked 100%+ chance cannot loop forever).
+        let triggers = 1;
+        while (triggers <= 10 && stats.trapAdditionalTriggerChance
+            && random(s) < Math.min(1, stats.trapAdditionalTriggerChance))
+          triggers++;
+        for (let trigger = 0; trigger < triggers; trigger++) {
+          trapEventHooks(s, stats, 'trigger', support);
+          withGemContext(s, context, () =>
+            attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
+          if (!s.enemy || s.enemy.hp <= 0) {
+            detonateDeployment(s.deployments, deployment.id);
+            return true;
+          }
         }
       }
       detonateDeployment(s.deployments, deployment.id);
@@ -1300,7 +1341,16 @@ export function pointBlankMore(distance){
   return .3*factor;
 }
 function calculateStats(s,inactiveEquipment={},context){
-  const skill=skillFor(s)||SKILLS[0],isAttack=skill.tags.includes('攻击'),
+  // A support-converted trap/mine skill counts as a trap/mine skill
+  // for tag-scoped conditions (passive crit/penetration/area nodes,
+  // jewel conditions) even though its own tags lack 陷阱/地雷.
+  const baseSkill=skillFor(s)||SKILLS[0];
+  const linkedSupportIds=context
+    ?context.supportInstances.map(member=>member.support.id)
+    :(s.supports||[]);
+  const skill={...baseSkill,
+    tags:effectiveDeploymentTags(baseSkill.tags,linkedSupportIds)};
+  const isAttack=skill.tags.includes('攻击'),
     isMinion=skill.tags.includes('召唤')&&!skill.effects?.automaticUse;
   const weapon=baseDefinition(s.equipment.weapon||{});
   const result={fireMin:0,fireMax:0,spellBlock:0,castSpeed:0,strength:0,dexterity:0,intelligence:0,allAttributes:0,accuracy:100+s.level*2,accuracyPct:0,energyShield:0,evasionRating:0,block:0,movementSpeed:0,stunRecovery:0,stunDuration:0,stunThresholdReduction:0,lifeOnHit:0,lifeOnHitChance:0,lifeOnHitAmount:0,critChancePct:0,intimidateChance:0,blindChance:0,blindDurationPct:0,blindEffectPct:0,spellDamagePct:0,elementalDamagePct:0,attackDamage:0,attackMin:0,attackMax:0,bowAttackMin:0,bowAttackMax:0,fireLightningRes:0,fireResistance:0,coldResistance:0,lightningResistance:0,damage:0,damagePct:0,maxHp:38+s.level*12,hpPct:0,armor:0,evasion:.025,critChance:isAttack&&weapon?weapon.properties.critical_strike_chance/10000:.05,critMulti:1.5,attackSpeed:0,resistance:0,regen:1.3+s.level*.12};
@@ -1912,8 +1962,33 @@ function calculateStats(s,inactiveEquipment={},context){
   result.mineThresholdOptions=mineThresholdOptions(result.mineLimitTotal,result.minePerThrow);
   result.mineDetonateThreshold=clampMineThreshold(
     s.mineDetonateThreshold??5,result.mineLimitTotal,result.minePerThrow);
+  result.maxValour=maxValourOf(result);
+  // Blast Waves / Successive Detonations: fold the mines detonated
+  // Recently (4s) into area, area damage and crit pools. Stamped for
+  // needsRefresh only when a consuming stat is present.
+  if(result.mineAreaIfDetonatedPct||result.mineAreaDamageIfDetonatedPct
+      ||result.critChancePerMineDetonatedPct
+      ||result.critMultiPerMineDetonatedPct){
+    const detonated=recentMineDetonationCount(s);
+    result.recentMineDetonations=detonated;
+    if(detonated>0){
+      if(result.mineMode){
+        result.areaOfEffectPct+=result.mineAreaIfDetonatedPct;
+        result.areaPct+=result.mineAreaDamageIfDetonatedPct;
+      }
+      result.critChancePct+=Math.min(
+        result.critChancePerMineDetonatedCapPct||Infinity,
+        result.critChancePerMineDetonatedPct*detonated);
+      result.critMulti+=Math.min(
+        result.critMultiPerMineDetonatedCapPct||Infinity,
+        result.critMultiPerMineDetonatedPct*detonated);
+    }
+  }
   result.bannerSignature=bannerSignature(s);
-  result.placedBanner=(s.placedBanner&&s.placedBanner.until>s.elapsed)
+  // Bannerman: the banner buff lingers a few seconds after the placed
+  // banner expires (leaving its area in the pack abstraction).
+  result.placedBanner=(s.placedBanner&&(s.placedBanner.until>s.elapsed
+      ||(s.placedBanner.lingerUntil||0)>s.elapsed))
     ?placedBannerEffect(s.placedBanner,result):null;
   if(result.placedBanner){
     const aura=result.placedBanner;
@@ -1921,6 +1996,12 @@ function calculateStats(s,inactiveEquipment={},context){
     result.lifeOnBlock+=aura.lifeOnBlock;
     result.suppression+=aura.suppressionPct;
     result.movementSpeed+=aura.movementSpeedPct;
+    // Rallying Icon elemental resistances (capped with the rest).
+    result.fireResistance+=aura.elementalResistancePct||0;
+    result.coldResistance=(result.coldResistance||0)
+      +(aura.elementalResistancePct||0);
+    result.lightningResistance=(result.lightningResistance||0)
+      +(aura.elementalResistancePct||0);
     result.suppressedDamageTakenFlat=(result.suppressedDamageTakenFlat||0)
       +aura.suppressedDamageTakenFlat;
     result.areaOfEffectPct+=aura.areaOfEffectPct;
@@ -2812,7 +2893,8 @@ function killEnemy(s,stats,context){
   }
   e.killProcessed=true;
   // Valour settles per cleared encounter. A placed banner blocks gain
-  // unless Perfidy/Inspirational (placedBannerGainValour) allows it.
+  // unless Perfidy/Worthy Causes (placedBannerGainValour) allows it.
+  // The cap is maxValourOf (base 50 + maxValourBonus).
   {
     const placedActive=s.placedBanner&&s.placedBanner.until>s.elapsed;
     if(!placedActive||stats.placedBannerGainValour){
@@ -2820,7 +2902,7 @@ function killEnemy(s,stats,context){
         {...e,rarity:e.pack?.wasRare?'rare':e.rarity})
         *(1+(stats.valourGainPct||0));
       if(gain>0){
-        s.valour=Math.min(VALOUR_MAX,(s.valour||0)+gain);
+        s.valour=Math.min(maxValourOf(stats),(s.valour||0)+gain);
         if(s.ascSys)s.ascSys.valour=s.valour;
       }
     }
@@ -2867,6 +2949,11 @@ function killEnemy(s,stats,context){
     if(hitKill&&skill.tags.includes('攻击'))
       explode(stats.explodeOnAttackKillChance||0,stats.explodeOnAttackKillLifePct||0,'physical');
     if(playerKill)explode(stats.explodeOnKillChance||0,stats.explodeOnKillLifePct||0,'chaos');
+    // Awe and Terror: enemies killed near your placed banner may
+    // explode (pack abstraction: the encounter is at the banner
+    // while it is placed; the linger window does not count).
+    if(s.placedBanner&&s.placedBanner.until>s.elapsed)
+      explode(stats.bannerExplodeChance||0,stats.bannerExplodeLifePct||0,'physical');
     // Beacon of Madness: kills under Glorious Madness may explode for a
     // quarter of the enemy's life as chaos.
     if(playerKill&&stats.gloriousMadness)
@@ -3316,7 +3403,10 @@ function grantFortification(s,stats={},duration=6){
   s.fortifyTimer=duration*(1+(stats.fortifyDurationPct||0));
   uniqueStatesOnGainFortification(s,{rng:()=>random(s)});
 }
-function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,fullLife=false,actionCount=s.actionCount){
+// hitContext: {enemyFullLife, stunned} captured by settleCombatHit before
+// this hit's damage/stun roll landed (crush-on-full-life, ignite from a
+// stunning melee hit).
+function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,fullLife=false,actionCount=s.actionCount,hitContext={}){
   const e=s.enemy,fx=skill.effects,isAttack=skill.tags.includes('攻击');
   // Flasks adjacent to an active Tincture gain charges when you Hit an
   // Enemy with a Melee Weapon, no more than once every second.
@@ -3369,7 +3459,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   const canAilment=!stats.perfectAgony||ailmentCrit;
   const baseCritScale=ailmentCrit&&!stats.perfectAgony?1.5:1;
   const duration=support.ailmentDuration||1;
-  const poisonChance=stats.poisonAllDamageVsVined&&
+  // "Critical Strikes with Daggers Poison the Enemy" passive.
+  const daggerCritPoison=stats.daggerCritPoison&&ailmentCrit&&isAttack
+    &&(s.equipment.weapon?.weaponType==='dagger'||stats.countsAsAllOneHandedMelee);
+  const poisonChance=daggerCritPoison?1:stats.poisonAllDamageVsVined&&
     e.vineUntil>s.elapsed&&(e.vineStacks||0)>=3?1:
     Math.min(1,(fx.poisonChance||0)+(support.poisonChance||0)+stats.poisonChance);
   const wasPoisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
@@ -3406,9 +3499,13 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       const pool=1+(stats.baseDamagePct||0)+(stats.poisonPct||0)+(stats.chaosPct||0)+(stats.dotPct||0);
       poisonRate*=(pool+stats.poisonDamageVsNonPoisonedPct)/pool;
     }
-    if(ailmentCrit&&stats.poisonDotMultiplierFromCrit){
+    // DoT multiplier for poison/ailments from critical strikes: the
+    // generic ailment line and the poison-specific line add together.
+    const poisonCritDot=ailmentCrit
+      ?(stats.poisonDotMultiplierFromCrit||0)+(stats.ailmentDotMultiplierFromCrit||0):0;
+    if(poisonCritDot){
       const before=dotMultiplier(stats,'chaos','poison');
-      poisonRate*=(before+stats.poisonDotMultiplierFromCrit)/before;
+      poisonRate*=(before+poisonCritDot)/before;
     }
     if(wasBleeding&&stats.poisonDotMultiplierVsBleeding){
       const before=dotMultiplier(stats,'chaos','poison');
@@ -3444,6 +3541,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(wasPoisoned&&stats.bleedDotMultiplierVsPoisoned){
       const before=dotMultiplier(stats,'physical','bleed');
       bleedRate*=(before+stats.bleedDotMultiplierVsPoisoned)/before;
+    }
+    if(ailmentCrit&&stats.ailmentDotMultiplierFromCrit){
+      const before=dotMultiplier(stats,'physical','bleed');
+      bleedRate*=(before+stats.ailmentDotMultiplierFromCrit)/before;
     }
     inflictedBleed=Boolean(addAilment(e,'bleed',bleedRate,seconds));
     if(inflictedBleed&&stats.goldenRuleReflectBleed&&s.playerAilments){
@@ -3483,10 +3584,15 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         igniteRate=totalParts*(stats.skillMultiplier||1)*skill.power*.9
           *ailmentScale*baseCritScale;
       }
-      if(ailmentCrit&&stats.igniteDotMultiplierFromCrit){
+      const igniteCritDot=ailmentCrit
+        ?(stats.igniteDotMultiplierFromCrit||0)+(stats.ailmentDotMultiplierFromCrit||0):0;
+      if(igniteCritDot){
         const before=dotMultiplier(stats,'fire','ignite');
-        igniteRate*=(before+stats.igniteDotMultiplierFromCrit)/before;
+        igniteRate*=(before+igniteCritDot)/before;
       }
+      // "Ignites from Stunning Melee Hits deal X% more Damage" passive.
+      if(hitContext.stunned&&skill.tags.includes('近战')&&stats.igniteFromStunningHitMorePct)
+        igniteRate*=1+stats.igniteFromStunningHitMorePct;
       // Dyadus: increased ignite damage when inflicted on a chilled enemy.
       if(wasChilled&&stats.igniteDamageVsChilledPct){
         const pool=1+(stats.baseDamagePct||0)+(stats.ignitePct||0)
@@ -3637,6 +3743,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   if(maimChance>0&&random(s)<maimChance)e.maimUntil=s.elapsed+debuffDuration;
   if(stats.hinderChance>0&&random(s)<Math.min(1,stats.hinderChance))
     e.hinderedUntil=s.elapsed+debuffDuration*(1+(stats.hinderDurationPct||0));
+  // "Crush Enemies for X seconds when you Hit them while they are on
+  // Full Life" passive; Crushed settles in combat/defense.mjs.
+  if(stats.crushOnFullLifeSeconds&&hitContext.enemyFullLife)
+    e.crushedUntil=s.elapsed+stats.crushOnFullLifeSeconds;
   for(const type of ['fire','cold','lightning']){
     const chance=stats[type+'ExposureChance']||0;
     if(chance>0&&random(s)<chance){
@@ -3652,9 +3762,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   // sources, and Unholy Might's ability to inflict it with chaos hits.
   const witherStacks=e.playerWither?.remaining>0?e.playerWither.stacks:0;
   if(stats.witherOnHitChance&&witherStacks<=(stats.witherOnHitMaxStacks??5)
-    &&random(s)<stats.witherOnHitChance)applyPlayerWither(e,2);
-  else if(stats.witherChance>0&&random(s)<Math.min(1,stats.witherChance))applyPlayerWither(e,2);
-  else if(stats.unholyMightActive&&stats.damageParts.chaos>0)applyPlayerWither(e,2);
+    &&random(s)<stats.witherOnHitChance)applyPlayerWither(e,2,stats);
+  else if(stats.witherChance>0&&random(s)<Math.min(1,stats.witherChance))applyPlayerWither(e,2,stats);
+  else if(stats.unholyMightActive&&stats.damageParts.chaos>0)applyPlayerWither(e,2,stats);
   // Secrets of Suffering: crits inflict Scorch/Brittle/Sapped at the PoB
   // default magnitudes, scaled by non-damaging ailment effect.
   if(crit&&stats.critInflictsAltAilments){
@@ -3723,6 +3833,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana});
     if (!effect) return false;
     if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
+    noteGuardUse(s, stats, skill.id);
     if (skill.id === 'pob-enduring-cry' && s.charges?.enabled) {
       const gain = Math.min(s.charges.cap.endurance - s.charges.stacks.endurance.length, 1);
       for (let i = 0; i < gain; i++) grantSkillCharge(s.charges, 'endurance');
@@ -3787,10 +3898,20 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const aura = bannerAura(skill.id, level, quality);
     const duration = (aura?.duration ?? 10)
       * (1 + (stats.bannerDurationPct || 0) + (stats.skillDurationPct || 0));
+    const maxValour = maxValourOf(stats);
     s.placedBanner = {id:skill.id, level, quality,
-      valour:Math.max(0, Math.min(VALOUR_MAX, s.valour || 0)),
-      until:s.elapsed + duration};
+      valour:Math.max(0, Math.min(maxValour, s.valour || 0)),
+      until:s.elapsed + duration,
+      // Bannerman linger window after the placed banner expires.
+      lingerUntil:s.elapsed + duration + (stats.bannerLingerSeconds || 0)};
     s.valour = 0;
+    // Defiant Stand: placing at maximum Valour grants charges.
+    if (s.placedBanner.valour >= maxValour && s.charges?.enabled) {
+      for (let i = 0; i < (stats.enduranceChargeOnFullValourBanner || 0); i++)
+        grantSkillCharge(s.charges, 'endurance');
+      for (let i = 0; i < (stats.frenzyChargeOnFullValourBanner || 0); i++)
+        grantSkillCharge(s.charges, 'frenzy');
+    }
     // Mirror into the ascendancy system so Inspirational regen reads
     // the same placed banner.
     if (s.ascSys) {
@@ -4135,7 +4256,7 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
     // hit: non-damaging ailments and debuffs apply.
     if(stats.nonCritNoDamage&&!crit&&base>0)
       applyHitEffects(s,Object.assign(Object.create(stats),{damageParts:hitParts}),
-        support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
+        support,skill,crit,damageRoll,repeatScale,fullLife,actionCount,{enemyFullLife});
     return null;
   }
   if(crit&&stats.elementalOverload){s.elementalOverloadUntil??={};s.elementalOverloadUntil[skill.id]=s.elapsed+8;}
@@ -4211,6 +4332,7 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
     const cullDamage=e.hp;e.hp=0;recordDamage(e,'cull',cullDamage);
   }
   onMinionSkillHit(s,stats,support,{isAttack,amount:actualDamage});
+  let stunnedThisHit=false;
   if(isAttack){
     let lifeOnHit=stats.lifeOnHit+(support.lifeOnHit||0);
     const lifeOnHitChance=Math.min(1,Math.max(0,stats.lifeOnHitChance||0));
@@ -4223,6 +4345,7 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
         let duration=.35*(1+stats.stunDuration);
         if(stats.doubleStunDurationChance>0&&random(s)<Math.min(1,stats.doubleStunDurationChance))duration*=2;
         if(duration>0){
+          stunnedThisHit=true;
           e.stun=Math.max(e.stun||0,duration);
           s.recent.stunEnemy=s.elapsed;
           rollChargeEvent(s.charges,'stun',stats,()=>random(s));
@@ -4253,13 +4376,14 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
   const inflictedBleed=applyHitEffects(s,(voidforgeRoll||randomElementRoll||triggered)
     ?Object.assign(Object.create(stats),{damageParts:hitParts,
       ...(triggered&&isSpell?{triggeredSpellHit:1}:{})}):stats,
-    support,skill,crit,damageRoll,repeatScale,fullLife,actionCount);
+    support,skill,crit,damageRoll,repeatScale,fullLife,actionCount,
+    {enemyFullLife,stunned:stunnedThisHit});
   drainHit(s,exert.increased||exert.doubleDamage?{...stats,exertedHit:1}:stats,actualDamage,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
   uniqueFlaskOnHit(s,stats,{rng:()=>random(s),crit,melee:skill.tags.includes('近战'),
     damage:actualDamage,lightningShare:breakdown?.lightningShare||0,
     fullLifeBefore:enemyFullLife,hexproof:monsterModEffects(e).hexproof,
     grantCharge:type=>{if(s.charges?.enabled)grantSkillCharge(s.charges,type,()=>random(s));},
-    applyWither:(enemy,dur)=>applyPlayerWither(enemy,dur)});
+    applyWither:(enemy,dur)=>applyPlayerWither(enemy,dur,stats)});
   // Cinderswallow crafted: leech 1.5% of expected ignite damage on ignite.
   if(stats.cinderswallowIgniteLeech&&e.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0)&&!stats.vaalPact){
     const rate=Math.max(...e.ailments.filter(a=>a.kind==='ignite').map(a=>a.rate),0);
@@ -4631,6 +4755,7 @@ function automationCast(s, stats) {
           {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana});
         if (!effect) continue;
         if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
+        noteGuardUse(s, stats, member.definition.id);
         if (hostId === 'pob-autoexertion') effect.autoexerted = true;
         const baseCooldown = GEM_LEVEL_DATA[member.definition.id]?.cooldowns?.[level - 1] || 0;
         const recovery = (stats.globalCooldownRecovery ?? 0)
@@ -4720,7 +4845,9 @@ function totemInfoForContext(context, stats) {
   const rule = TOTEM_SUPPORTS[member.definition.id];
   const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context) : null;
   return {member, multiple, rule, focused,
-    limit: Math.max(0, 1 + rule.extraLimit + (multiple ? 2 : 0) - (stats?.runebinder ? 1 : 0)),
+    // stats.totemLimit already carries Runebinder's -1 (and any +1
+    // totem sources); do not deduct the keystone a second time here.
+    limit: Math.max(0, 1 + rule.extraLimit + (multiple ? 2 : 0) + (stats?.totemLimit || 0)),
     placeCount: multiple ? 2 : 1,
     damageMultiplier: (1 + totemDamagePct(member.definition.id, member.instance.level,
       multiple?.instance.level) / 100) * (focused?.damageMore ?? 1),
@@ -5682,12 +5809,29 @@ function advanceGameLoop(s,seconds){
     e.stun=Math.max(0,(e.stun||0)-dt);e.chillTime=Math.max(0,(e.chillTime||0)-dt);e.shockTime=Math.max(0,(e.shockTime||0)-dt);
     {const fx=monsterModEffects(e);
      const poisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
+     // "Enemies Cursed by you have X% reduced Life Regeneration Rate":
+     // the rate is stamped on the enemy when the curse is applied
+     // (skills/curse-gems.mjs) and only bites while a curse is active.
+     const curseRegenLess=enemyCursed(s,e)?Math.min(1,e.curseRegenLessPct||0):0;
      if(fx.regenPct&&e.hp>0&&!(poisoned&&stats.poisonedEnemyNoRegen))
-       e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*dt);
+       e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*(1-curseRegenLess)*dt);
      if(fx.slowImmune){e.chill=0;e.chillTime=0;}
      if(fx.stunImmune)e.stun=0;
      if(s.pendingThorns>0&&s.playerHp>0){const thorns=s.pendingThorns;s.pendingThorns=0;takeHit(s,stats,thorns*(1-stats.reduction)*(1-Math.min(1,stats.reducedReflectedDamageTakenPct||0)));}}
-    if(e.frozen>0)e.frozen=Math.max(0,e.frozen-dt);
+    if(e.frozen>0){
+      e.frozen=Math.max(0,e.frozen-dt);
+      // "Enemies Become Chilled as they Unfreeze, causing X% reduced
+      // Action Speed": the chill lands at the stated magnitude for the
+      // standard chill duration when the freeze timer runs out.
+      if(e.frozen===0&&stats.chillOnUnfreezeActionLessPct&&e.hp>0
+        &&!monsterModEffects(e).slowImmune){
+        e.chill=Math.max(e.chill||0,Math.min(.3,stats.chillOnUnfreezeActionLessPct));
+        e.chillTime=Math.max(e.chillTime||0,2*(1+(stats.ailmentDurationPct||0)
+          +(stats.elementalAilmentDurationPct||0)+(stats.coldAilmentDurationPct||0)
+          +(stats.chillDurationPct||0)));
+        s.recent.chillEnemy=s.elapsed;
+      }
+    }
     for(const context of gemContexts){
       const {stats:actionStats}=statsForGemContext(s,context);
       const runtime=gemRuntimeFor(s,context.instance.id);
@@ -6177,7 +6321,8 @@ function advanceGameLoop(s,seconds){
         }
         {const fx=monsterModEffects(e);
          // Sin Trek: enemies cannot leech life from you.
-         if(fx.leech&&mitigated>0&&e.hp>0&&!stats.lifeLeechProtect)
+         // "Enemies Cannot Leech Life From you" passive.
+         if(fx.leech&&mitigated>0&&e.hp>0&&!stats.lifeLeechProtect&&!stats.enemiesCannotLeechYou)
            e.hp=Math.min(e.maxHp,e.hp+mitigated*fx.leech);}
         if(!s.playerHp){
           meter.death={enemy:e.name||'未知敌人',area:currentArea(s).name,at:s.elapsed,heavy,raw,mitigated,hp,absorbed:s.lastWound.absorbed,diverted:s.lastWound.diverted};
@@ -6960,16 +7105,24 @@ export function deserializeGame(text){
   if(!Number.isInteger(raw.mineDetonateThreshold)
     ||raw.mineDetonateThreshold<1||raw.mineDetonateThreshold>200)
     throw Error('地雷引爆阈值无效。');
+  // Valour cap is build-dependent (VALOUR_MAX + maxValourBonus, tree
+  // alone adds 55); validation only bounds it generously.
   if(raw.valour===undefined)raw.valour=0;
-  if(!finite(raw.valour,0,VALOUR_MAX))throw Error('英勇值无效。');
+  if(!finite(raw.valour,0,VALOUR_MAX+1000))throw Error('英勇值无效。');
+  if(raw.mineDetonationLog===undefined)raw.mineDetonationLog=[];
+  if(!Array.isArray(raw.mineDetonationLog)||raw.mineDetonationLog.length>10000
+    ||raw.mineDetonationLog.some(at=>!finite(at,0,raw.elapsed)))
+    throw Error('地雷引爆记录无效。');
   if(raw.placedBanner===undefined)raw.placedBanner=null;
   if(raw.placedBanner!==null){
     const banner=raw.placedBanner;
     if(!banner||!isBannerId(banner.id)
       ||!Number.isInteger(banner.level)||banner.level<1||banner.level>40
       ||!Number.isInteger(banner.quality)||banner.quality<0||banner.quality>40
-      ||!finite(banner.valour,0,VALOUR_MAX)
-      ||!finite(banner.until,0,raw.elapsed+3600))
+      ||!finite(banner.valour,0,VALOUR_MAX+1000)
+      ||!finite(banner.until,0,raw.elapsed+3600)
+      ||(banner.lingerUntil!==undefined
+        &&!finite(banner.lingerUntil,0,raw.elapsed+3600)))
       throw Error('已插旗帜状态无效。');
   }
   if(raw.forceDetonateMines!==undefined
@@ -7157,8 +7310,9 @@ export function deserializeGame(text){
   if(raw.enemy?.chillSeconds!==undefined&&!finite(raw.enemy.chillSeconds,0,1e9))throw Error('冰缓累计无效。');
   if(raw.enemy){
     const e=raw.enemy;
-    for(const key of ['maimUntil','hinderedUntil','ashUntil','scorchUntil','brittleUntil','sappedUntil'])
+    for(const key of ['maimUntil','hinderedUntil','ashUntil','scorchUntil','brittleUntil','sappedUntil','crushedUntil'])
       if(e[key]!==undefined&&!finite(e[key],0,raw.elapsed+120))throw Error('敌人减益计时无效。');
+    if(e.curseRegenLessPct!==undefined&&!finite(e.curseRegenLessPct,0,1))throw Error('敌人诅咒回复削减无效。');
     for(const key of ['scorchValue','brittleValue','sappedValue'])
       if(e[key]!==undefined&&!finite(e[key],0,1))throw Error('敌人减益数值无效。');
     if(e.destroyed!==undefined&&typeof e.destroyed!=='boolean')throw Error('敌人摧毁标记无效。');

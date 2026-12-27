@@ -38,6 +38,9 @@ function playerAilmentDuration(stats, key, element) {
     duration *= Math.max(0, 1 - .02 * Math.floor((stats.intelligence || 0) / 15));
   // Lethe Shade: 100% more duration of ailments on you.
   if (stats.letheShade) duration *= 2;
+  // "X% reduced Bleed Duration on you" passive.
+  if (key === 'bleed')
+    duration *= Math.max(0, 1 - Math.min(1, stats.bleedDurationOnYouLessPct || 0));
   return duration;
 }
 
@@ -121,6 +124,9 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random,
     if(reapplySeconds&&s.elapsed-(s.recent?.['player'+key]??-Infinity)<reapplySeconds)continue;
     // Wrapped in Flame: cannot be Chilled while Burning.
     if(key==='chill'&&stats.cannotChillWhileBurning&&state.ignite>0)continue;
+    // "Ignited enemies cannot Ignite you" passive.
+    if(key==='ignite'&&stats.ignitedEnemiesCannotIgniteYou
+      &&s.enemy?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0))continue;
     let duration = playerAilmentDuration(stats, key, element);
     if (duration === 0) continue;
     // Auxium: chill effect and freeze duration are based on 100% of
@@ -162,6 +168,9 @@ export function inflictPlayerBleeding(s, stats, physical, random) {
   const avoidance = probability(stats.bleedAvoidance ?? 0, '避免流血几率');
   if (!Number.isFinite(physical) || physical < 0) throw Error('敌人物理攻击伤害无效。');
   if (stats.blindedEnemyNoDamagingAilments && s.enemy?.blindUntil > s.elapsed) return;
+  // "Bleeding enemies cannot inflict Bleeding on you" passive.
+  if (stats.bleedingEnemiesCannotBleedYou
+    && s.enemy?.ailments?.some(a => a.kind === 'bleed' && a.remaining > 0 && a.rate > 0)) return;
   if (stats.bleedImmune > 0 || chance === 0 || avoidance === 1 || physical === 0) return;
   if (roll(() => random(s)) >= chance) return;
   if (avoidance > 0 && roll(() => random(s)) < avoidance) return;

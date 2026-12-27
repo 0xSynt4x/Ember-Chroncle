@@ -804,24 +804,26 @@ body.item-held{cursor:grabbing}
 .craft-right{min-width:0}
 @media(max-width:1100px){.craft-layout{grid-template-columns:minmax(0,1fr)}.craft-right{order:-1}}
 
-/* 铸造通货页：复刻 PoE 通货仓库页整页——上部大槽、中部装备槽、下部小槽分区，一框到底。 */
-.craft-stage{display:grid;gap:10px;padding:14px;margin-block-end:14px;
+/* 铸造通货页：复刻 PoE 3.19 通货仓库页——上部品质/主通货/碎片 3 行 9 列，
+   竖长装备槽居中、两侧通货列，下部扩展区（原版杂项槽位扩行），一框到底。 */
+.craft-stage{display:grid;gap:8px;padding:14px;margin-block-end:14px;
   background:radial-gradient(ellipse 62% 40% at 50% 22%,rgba(237,187,112,.09),transparent 70%),var(--surface)}
 .craft-stash-page{border:1px solid var(--gold-soft);box-shadow:inset 0 0 0 1px #000,inset 0 0 42px rgba(0,0,0,.55)}
-.craft-stash-large{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;
-  padding:10px;border:1px solid var(--line);border-radius:8px;background:#0d1620}
-.craft-stash-large .craft-orb{aspect-ratio:1.35;border-width:2px}
-.craft-stash-large .craft-orb .currency-icon{inline-size:46%;block-size:56%}
-.craft-stash-large .craft-orb-name{font-size:12px}
-.craft-stash-small{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px;
+.craft-stash-top,.craft-stash-extension{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;
   padding:8px;border:1px solid var(--line);border-radius:8px;background:#0d1620}
+.craft-stash-extension{border-style:dashed}
+.craft-stash-middle{display:grid;grid-template-columns:minmax(0,4fr) minmax(230px,3.4fr) minmax(0,3fr);
+  gap:8px;align-items:stretch}
+.craft-stash-side{display:grid;gap:5px;align-content:start;padding:8px;
+  border:1px solid var(--line);border-radius:8px;background:#0d1620}
+.craft-stash-left{grid-template-columns:repeat(4,minmax(0,1fr))}
+.craft-stash-right{grid-template-columns:repeat(3,minmax(0,1fr))}
 .craft-cell-empty{aspect-ratio:1;border:1px solid #1b2836;border-radius:6px;background:rgba(255,255,255,.015)}
 .craft-stage-center{min-inline-size:0;display:grid;align-content:center;justify-items:center;gap:10px;padding:10px 6px;
-  border:1px solid var(--line);border-radius:8px;background:radial-gradient(ellipse 55% 90% at 50% 50%,rgba(237,187,112,.07),transparent 75%),#0a121c}
-.craft-stage-center .plate,.craft-stage-center .inspection{inline-size:min(520px,100%)}
-.craft-stage-center .explicit,.craft-stage-center .innate{max-block-size:46vh;overflow:auto}
+  border:1px solid var(--gold-soft);border-radius:8px;background:radial-gradient(ellipse 55% 90% at 50% 50%,rgba(237,187,112,.07),transparent 75%),#0a121c}
+.craft-stage-center .plate,.craft-stage-center .inspection{inline-size:100%}
 .craft-stage-empty{display:grid;place-items:center;gap:10px;padding:52px 20px;color:var(--muted);font-size:13px;
-  border:1px dashed var(--line);border-radius:8px;inline-size:min(420px,100%);text-align:center}
+  border:1px dashed var(--line);border-radius:8px;inline-size:100%;text-align:center}
 .craft-stage-empty .icon{inline-size:34px;block-size:34px;color:var(--gold-soft)}
 .craft-marks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .craft-mark{font-size:11px;padding:3px 10px;border:1px solid var(--gold-soft);border-radius:999px;color:var(--gold)}
@@ -832,7 +834,7 @@ body.item-held{cursor:grabbing}
   background:radial-gradient(circle at 38% 32%,color-mix(in srgb,var(--socket-color) 55%,transparent),#101923 75%);
   box-shadow:0 0 8px color-mix(in srgb,var(--socket-color) 45%,transparent)}
 .craft-socket-link{inline-size:16px;block-size:4px;background:linear-gradient(90deg,var(--gold-soft),var(--gold));border-radius:2px}
-/* 通货圆钮：沿用 currency-token 圆形质感，放大到可点尺寸；贵重金点、不可用置灰、连用呼吸环 */
+/* 通货格：图标+两字名+数量角标；贵重金点、不可用置灰、连用呼吸环 */
 .craft-orb{inline-size:100%;aspect-ratio:1;min-block-size:44px;cursor:pointer;flex:none;border-radius:8px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
 .craft-orb .currency-icon{inline-size:52%;block-size:52%}
@@ -872,16 +874,16 @@ body.item-held{cursor:grabbing}
 .craft-panel-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-block-end:12px}
 .craft-panel-tab:disabled{opacity:.38;cursor:not-allowed}
 .craft-panel-tab:focus-visible,.craft-repeat-exit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-/* 移动端：装备卡在上、通货网格 10 列自适应缩格，触控尽量≥44px（窄屏格宽优先不溢出） */
+/* 移动端：9 列格位不流动只缩格；中部改装备槽置顶、两侧通货列在下，无横向滚动 */
 @media(max-width:700px){
-  .craft-stage{padding:10px}
-  .craft-stash-large{gap:4px;padding:6px}
-  .craft-stash-small{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:5px}
-  .craft-stash-large .craft-orb-name{font-size:10px}
-  .craft-orb{min-block-size:0}
+  .craft-stage{padding:10px;gap:6px}
+  .craft-stash-top,.craft-stash-extension{gap:3px;padding:5px}
+  .craft-stash-middle{grid-template-columns:minmax(0,1fr)}
+  .craft-stage-center{order:-1}
+  .craft-stash-side{gap:3px;padding:5px}
+  .craft-orb{min-block-size:44px}
   .craft-orb-name{font-size:9px}
   .craft-panel-tab{min-block-size:44px}
-  .craft-stage-center .explicit,.craft-stage-center .innate{max-block-size:38vh}
 }
 
 /* 掉落设置与怪群存活点：沿用金/稀有度色，文字只留状态与报告 */

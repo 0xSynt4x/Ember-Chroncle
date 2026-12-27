@@ -22,6 +22,10 @@ const CHANCE_KEYS = [
   'powerChargeOnTrapThrowChance', 'frenzyChargeOnTrapThrowChance',
   'enduranceChargeOnTrapThrowChance',
   'powerChargeOnMineDetonateChance', 'frenzyChargeOnMineDetonateChance',
+  // Defiant Stand: guaranteed charges on placing a banner at maximum
+  // Valour (counts, clamped to 1 in sources; the engine grants the
+  // full stat count). Registering keeps charges enabled for it.
+  'enduranceChargeOnFullValourBanner', 'frenzyChargeOnFullValourBanner',
 ];
 // warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
 // it registers here so the charge system stays enabled for that source.

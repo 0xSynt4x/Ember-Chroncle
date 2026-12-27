@@ -1,25 +1,50 @@
-// 铸造通货页视图配置与纯函数：复刻 PoE 通货仓库页整页版式。
-// 只管分组/确认清单/词缀变化比对，不碰铸造逻辑（可用与否由 app 层
-// 用 currencyOperation/craftPreflight 算好后传进来渲染圆钮）。
-
-// PoE 通货仓库页整页版式（用户 2026-12-28 澄清：做成通货页那样整页，
-// 本游戏无精华/甲虫等其他仓库页，通货页就够）。复刻原版槽位形状与相对位置：
-// 上部大槽放主洗练通货（原版大格），中部装备槽（原版物品槽位置醒目化），
-// 下部小槽分区放品质/插槽/势力/异能/污秽/碎片（原版小格区）。
-// 70 种全覆盖，位置永不流动，无其他仓库页页签。
-export const STASH_LARGE = [
-  ['transmute','alteration','augment','regal','alchemy','chaos'],
-  ['exalt','divine','annul','scour','blessed','chance'],
-  ['vaal','ancient','mirror','fracture','binding','sacred'],
+// 铸造通货页视图配置与纯函数：复刻 PoE 3.19 通货仓库页整页版式。
+// 只管格位/确认清单/词缀变化比对，不碰铸造逻辑（可用与否由 app 层
+// 用 currencyOperation/craftPreflight 算好后传进来渲染格子）。
+//
+// 格位对位（3.19 原版 9 列）：
+// - 上部 3 行：品质行（原版左上卷轴位本游戏无卷轴，留空槽）、
+//   主通货行、碎片行（魔镜在碎片行中段，原版位）。
+// - 中部：竖长装备槽居中（原版物品槽），左侧插槽/重铸/地图通货、
+//   右侧六势力崇高（原版位）。
+// - 原版无专属槽的通货（异能/污秽/隐匿/觉醒者/支配/分裂/神圣基石/
+//   瓦尔碎片等）进下部扩展区（原版 14 杂项槽位置扩成整行区），
+//   位置同样固定不流动。null = 原版空位/杂项空槽，渲染空槽占位。
+export const STASH_TOP = [
+  [null, null, null, null, null, 'whetstone', 'armourer', 'bauble', 'gemcutter'],
+  ['transmute', 'alteration', 'augment', 'regal', 'alchemy', 'chaos', 'exalt', 'divine', 'chance'],
+  ['transmute-shard', 'alteration-shard', 'alchemy-shard', 'regal-shard', 'chaos-shard', 'mirror', 'exalt-shard', 'annul-shard', 'mirror-shard'],
 ];
-export const STASH_SMALL = [
-  ['whetstone','armourer','bauble','gemcutter','jeweller','fusing','chromatic','chisel','horizon','harbinger','regret','veiled-chaos','veiled-exalt'],
-  ['shaper','elder','crusader','redeemer','hunter','warlord','awakener','dominance','eldritch-chaos','eldritch-exalt','eldritch-annul','conflict','lesser-ember'],
-  ['lesser-ichor','greater-ember','greater-ichor','grand-ember','grand-ichor','exceptional-ember','exceptional-ichor','tainted-chaos','tainted-exalt','tainted-whetstone','tainted-armourer','tainted-jeweller','tainted-fusing'],
-  ['tainted-chromatic','tainted-teardrop','tainted-mythic','transmute-shard','alteration-shard','alchemy-shard','chaos-shard','regal-shard','vaal-shard','annul-shard','exalt-shard','fracture-shard','mirror-shard'],
+export const STASH_LEFT = [
+  [null, 'jeweller', 'fusing', 'chromatic'],
+  ['scour', 'blessed', 'regret', 'vaal'],
+  ['annul', 'ancient', 'chisel', 'binding'],
+  ['horizon', 'harbinger', 'sacred', 'fracture'],
 ];
-// 兼容旧引用：全部格位顺序表
-export const STASH_GRID = [...STASH_LARGE, ...STASH_SMALL];
+export const STASH_RIGHT = [
+  ['shaper', 'elder', 'crusader'],
+  ['redeemer', 'hunter', 'warlord'],
+  ['awakener', 'dominance', 'veiled-chaos'],
+  ['veiled-exalt', 'fracture-shard', 'vaal-shard'],
+];
+export const STASH_EXTENSION = [
+  ['eldritch-chaos', 'eldritch-exalt', 'eldritch-annul', 'conflict', 'lesser-ember', 'lesser-ichor', 'greater-ember', 'greater-ichor', 'grand-ember'],
+  ['grand-ichor', 'exceptional-ember', 'exceptional-ichor', 'tainted-chaos', 'tainted-exalt', 'tainted-whetstone', 'tainted-armourer', 'tainted-jeweller', 'tainted-fusing'],
+  ['tainted-chromatic', 'tainted-teardrop', 'tainted-mythic', null, null, null, null, null, null],
+];
+// 原版专属槽位（3.19）与扩展区清单，汇报/测试核对用。
+export const ORIGINAL_SLOT_IDS = [
+  ...STASH_TOP.flat(), ...STASH_LEFT.slice(0, 3).flat(),
+  ...STASH_LEFT[3].slice(0, 2), ...STASH_RIGHT.slice(0, 2).flat(),
+].filter(Boolean);
+export const EXTENSION_IDS = [
+  'sacred', 'fracture', ...STASH_RIGHT.slice(2).flat(),
+  ...STASH_EXTENSION.flat(),
+].filter(Boolean);
+// 兼容旧引用：全部格位顺序表（DOM 顺序）
+export const STASH_GRID = [
+  ...STASH_TOP, ...STASH_LEFT, ...STASH_RIGHT, ...STASH_EXTENSION,
+];
 
 // 贵重/不可逆清单（用户拍板）：单击先确认；Shift 连用整组只确认一次。
 export const PRECIOUS_CURRENCIES = [
@@ -30,7 +55,7 @@ export const PRECIOUS_CURRENCIES = [
 export const CONFIRM_CURRENCIES = [...PRECIOUS_CURRENCIES, 'tainted-mythic'];
 
 export function allStageCurrencyIds() {
-  return STASH_GRID.flat();
+  return STASH_GRID.flat().filter(Boolean);
 }
 
 // 词缀行比对：rows 为 {label, text}（label 如「前 T2」「隐式」）。
@@ -49,24 +74,24 @@ export function diffRolls(before, after) {
   return { added, removed, changed };
 }
 
-const escAttr = value => String(value ?? '')
-  .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-// 通货页骨架：上部大槽、中部装备槽、下部小槽分区，整页一框。
+// 通货页骨架：上部 3 行、装备槽居中两侧通货、下部扩展区，整页一框。
 // 地图加工保留同一格位，不能加工地图的格子留空占位，肌肉记忆不乱。
 export function craftStageView({
   isMap = false, centerHtml, renderOrb, repeatHtml = '', resultHtml = '',
   mapCurrencyIds = [],
 }) {
-  const cell = id => (!isMap || mapCurrencyIds.includes(id))
+  const cell = id => (id && (!isMap || mapCurrencyIds.includes(id)))
     ? renderOrb(id)
     : '<span class="craft-cell-empty" aria-hidden="true"></span>';
-  const large = STASH_LARGE.flat().map(cell).join('');
-  const small = STASH_SMALL.flat().map(cell).join('');
+  const rows = grid => grid.flat().map(cell).join('');
   return `<section class="panel craft-stage craft-stash-page${isMap ? ' craft-stage-map' : ''}" aria-label="${isMap ? '地图加工通货页' : '铸造通货页'}">
-    <div class="craft-stash-large" role="group" aria-label="主通货">${large}</div>
-    <div class="craft-stage-center" data-drop="craft-stage">${centerHtml}</div>
-    <div class="craft-stash-small" role="group" aria-label="通货小槽">${small}</div>
+    <div class="craft-stash-top" role="group" aria-label="品质与主通货">${rows(STASH_TOP)}</div>
+    <div class="craft-stash-middle">
+      <div class="craft-stash-side craft-stash-left" role="group" aria-label="插槽与地图通货">${rows(STASH_LEFT)}</div>
+      <div class="craft-stage-center" data-drop="craft-stage">${centerHtml}</div>
+      <div class="craft-stash-side craft-stash-right" role="group" aria-label="势力与特殊通货">${rows(STASH_RIGHT)}</div>
+    </div>
+    <div class="craft-stash-extension" role="group" aria-label="扩展通货">${rows(STASH_EXTENSION)}</div>
     ${repeatHtml}${resultHtml}
   </section>`;
 }

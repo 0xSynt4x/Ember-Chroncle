@@ -11,6 +11,7 @@ import {rollUniqueJewel,uniqueJewelDisplayLines,uniqueJewelSocketError,
   adornedEffectPct} from './unique-jewels.mjs';
 import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
 import {connectedWithLeap} from './radius-jewels.mjs';
+import {applyPassiveLineEffects} from './passive-line-effects.mjs';
 export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 
 // Original jewel system: jewels are items with rolled affixes from the PoB
@@ -901,8 +902,12 @@ export function jewelStats(s,skill,baseStats){
           }
         }
       }else if(node.kind==='notable'||node.kind==='keystone'){
-        const def=node.kind==='keystone'
+        const rawDef=node.kind==='keystone'
           ?CLUSTER_KEYSTONES[node.name]:CLUSTER_NOTABLES[node.name];
+        // Lines the data generation left unsupported but that now have
+        // an engine channel (Master of Command banner effect/area)
+        // map through the same passive-line rules as tree nodes.
+        const def=rawDef?applyPassiveLineEffects(rawDef):null;
         if(def)mergeInto(stats,passiveStats(def,s,skill,baseStats));
         if(node.kind==='keystone')stats[`clusterKeystone:${node.name}`]=1;
       }

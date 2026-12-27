@@ -369,7 +369,9 @@ function applyOffering(s,r,{skill,values}){
   consumeCorpses(army,count);
   const duration=(values.base_skill_effect_duration+values.offering_skill_effect_duration_per_corpse*count)/1000*
     (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1);
-  const effect=1+values['offering_spells_effect_+%']/100;
+  // offeringEffectPct is the reserved channel for "increased Effect of
+  // Offering Skills" sources; it adds to the gem's own effect pool.
+  const effect=1+values['offering_spells_effect_+%']/100+(r.offeringEffectPct||0);
   army.offering={skillId:skill.id,startedAt:s.elapsed,expiresAt:s.elapsed+duration,corpseCount:count,
     attackSpeedPct:(values['attack_speed_+%_granted_from_skill']||0)*effect,
     castSpeedPct:(values['cast_speed_+%_granted_from_skill']||0)*effect,

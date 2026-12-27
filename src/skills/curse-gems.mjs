@@ -335,6 +335,34 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
     s.recent.curseEnemy = s.elapsed;
+    // Passive curse riders, settled at application time:
+    // - reduced life regeneration rate on cursed enemies (stamped here,
+    //   consumed by the enemy regen tick while any curse is active);
+    // - refresh chill/shock duration on enemies you curse;
+    // - remove elemental ailments from you when you cast a curse spell
+    //   (self-cast only: hextouch/blasphemy/bane are not your cast).
+    if (stats?.cursedEnemyRegenLessPct)
+      e.curseRegenLessPct = Math.max(e.curseRegenLessPct || 0,
+        stats.cursedEnemyRegenLessPct);
+    if (stats?.curseRefreshChillShock) {
+      if (e.chillTime > 0)
+        e.chillTime = Math.max(e.chillTime, 2 * (1 + (stats.ailmentDurationPct || 0)
+          + (stats.elementalAilmentDurationPct || 0)
+          + (stats.coldAilmentDurationPct || 0) + (stats.chillDurationPct || 0)));
+      if (e.shockTime > 0)
+        e.shockTime = Math.max(e.shockTime, 2 * (1 + (stats.ailmentDurationPct || 0)
+          + (stats.elementalAilmentDurationPct || 0)
+          + (stats.lightningAilmentDurationPct || 0) + (stats.shockDurationPct || 0)));
+    }
+    if (stats?.curseCastCleanseAilments && gem.mode === 'self-cast'
+      && s.playerAilments) {
+      s.playerAilments.ignite = 0;
+      s.playerAilments.rate = 0;
+      s.playerAilments.freeze = 0;
+      s.playerAilments.chill = 0;
+      s.playerAilments.chillEffect = 0;
+      s.playerAilments.shock = 0;
+    }
     // Rotblood Promise: curse auras also affect you.
     if (gem.kind === 'hex' && gem.mode === 'blasphemy'
       && stats.curseAuraAffectsYou)

@@ -17,10 +17,19 @@ function table(){
   }
 }
 const tree=table();
+// Only the 19 standard ascendancies ship. The 3.29 tree also carries
+// bloodline ascendancies (Primalist/Warden/Warlock and kin); without
+// this whitelist a rerun would silently overwrite ascendancy-data.mjs
+// with bloodline trees the game does not support.
+const ASCENDANCIES=new Set(['Juggernaut','Berserker','Chieftain','Deadeye',
+  'Raider','Pathfinder','Elementalist','Occultist','Necromancer','Slayer',
+  'Gladiator','Champion','Inquisitor','Hierophant','Guardian','Assassin',
+  'Saboteur','Trickster','Ascendant']);
 const asc={};
 let unsupported=0,total=0;
 for(const node of Object.values(tree.nodes)){
   if(!node.ascendancyName||!node.skill)continue;
+  if(!ASCENDANCIES.has(node.ascendancyName))continue;
   const name=node.ascendancyName;
   asc[name]??=[];
   const fields=node.isAscendancyStart?{name:'起点',stats:{},description:''}:translatePassive(node);
@@ -34,6 +43,8 @@ for(const k of Object.keys(asc)){
   for(const n of asc[k])n.connections=n.connections.filter(id=>ids.has(id));
   console.log(k,asc[k].length,'start',asc[k].filter(n=>n.start).length);
 }
+if(Object.keys(asc).length!==ASCENDANCIES.size)
+  throw new Error('expected '+ASCENDANCIES.size+' ascendancies, got '+Object.keys(asc).length);
 console.log('nodes',total,'unsupported lines',unsupported);
 writeFileSync('src/data/ascendancy-data.mjs',
  '// PoB 3.29 ascendancy trees.\nexport const ASCENDANCY_TREES='+JSON.stringify(asc)+';\n');

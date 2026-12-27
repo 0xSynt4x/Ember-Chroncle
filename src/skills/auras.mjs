@@ -459,8 +459,10 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         continue;
       }
       if (key === 'enemyPhysicalDamageTakenPct' || key === 'enemyPhysicalDamageTakenMaxPct') {
-        // Enemy debuff aura (Pride): not a buff on you.
-        stats[key] = value * effect;
+        // Enemy debuff aura (Pride): not a buff on you. "Increased
+        // Effect of Non-Curse Auras from your Skills on Enemies" adds
+        // to the increased-effect pool for enemy-side aura values only.
+        stats[key] = value * (effect + (stats.auraEffectOnEnemiesPct || 0) * (1 + more));
         continue;
       }
       if (!generosity && !allyAuraBlocked) stats[key] = (stats[key] || 0) + applied;

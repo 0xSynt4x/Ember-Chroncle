@@ -1,12 +1,13 @@
 // Passive-tree stat lines the PoB translator left in node.unsupported,
 // mapped here into engine stats/conditions. Magnitudes are parsed from
 // the PoB line text, never hardcoded. Lines whose mechanic has no
-// channel in this game (banner/valour: discarded by user decision;
-// purely spatial lines in a single-target model) either stay unmapped
-// (banner) or land in a named stat that is shown on the character
-// sheet but has no combat effect yet; those are marked SPATIAL below
-// and reported as such, never converted into a generic damage bonus
-// (repo AGENTS.md).
+// channel in this game (purely spatial lines whose pack-model
+// conversion factor is not decided yet, or discarded systems) land
+// in a named stat shown on the character sheet but with no combat
+// effect yet; those are marked SPATIAL / 暂无实际效果 below and
+// reported as such, never converted into a generic damage bonus
+// (repo AGENTS.md). Trap/mine/banner lines map into the contract in
+// src/skills/trap-mine-banner.mjs, settled by the engine.
 const pct = v => Number(v) / 100;
 // Rule forms: [regex, fn(match) -> {stats?, conditions?, text}]
 // conditions entries: {tags:[...]} or {stance:'blood'|'sand'} plus stats,
@@ -15,19 +16,19 @@ const S = (stats, text) => ({stats, text});
 const C = (cond, stats, text) => ({conditions: [{...cond, stats}], text});
 const RULES = [
   // --- Curses / hexes / marks ---
-  [/^Curse Skills have (\d+)% increased Cast Speed$/, m => S({curseCastSpeedPct: pct(m[1])}, `诅咒技能施法速度 +${m[1]}%`)],
-  [/^Mark Skills have (\d+)% increased Cast Speed$/, m => S({markCastSpeedPct: pct(m[1])}, `印记技能施法速度 +${m[1]}%`)],
-  [/^(\d+)% increased Area of Effect of Hex Skills$/, m => S({hexAreaPct: pct(m[1])}, `咒术范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^Curse Skills have (\d+)% increased Cast Speed$/, m => S({curseCastSpeedPct: pct(m[1])}, `诅咒技能施法速度 +${m[1]}%（暂无实际效果：诅咒自动施加无施法间隔）`)],
+  [/^Mark Skills have (\d+)% increased Cast Speed$/, m => S({markCastSpeedPct: pct(m[1])}, `印记技能施法速度 +${m[1]}%（暂无实际效果：印记自动施加无施法间隔）`)],
+  [/^(\d+)% increased Area of Effect of Hex Skills$/, m => S({hexAreaPct: pct(m[1])}, `咒术范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^(\d+)% increased Mana Reservation Efficiency of Curse Aura Skills$/, m => S({curseAuraReservationEfficiency: pct(m[1])}, `诅咒光环魔力保留效率 +${m[1]}%`)],
   [/^(\d+)% increased Mana Cost Efficiency of Mark Skills$/, m => S({markCostEfficiency: pct(m[1])}, `印记技能魔力消耗效率 +${m[1]}%`)],
   [/^You can apply an additional Curse$/, () => S({additionalCurse: 1}, '可额外施加 1 个诅咒')],
   [/^(\d+)% reduced Effect of Curses on you$/, m => S({reducedCurseEffectOnPlayerPct: pct(m[1])}, `自身受到的诅咒效果 -${m[1]}%`)],
   [/^Cursed Enemies you Kill are destroyed$/, () => S({destroyCursedOnKill: 1}, '击杀被诅咒敌人时将其摧毁')],
   [/^Enemies Cursed by you have (\d+)% reduced Life Regeneration Rate$/, m => S({cursedEnemyRegenLessPct: pct(m[1])}, `被你诅咒的敌人生命回复 -${m[1]}%`)],
-  [/^Enemies you Curse cannot Recharge Energy Shield$/, () => S({cursedEnemyNoEsRecharge: 1}, '被你诅咒的敌人无法充能护盾')],
+  [/^Enemies you Curse cannot Recharge Energy Shield$/, () => S({cursedEnemyNoEsRecharge: 1}, '被你诅咒的敌人无法充能护盾（暂无实际效果：敌人无能量护盾系统）')],
   [/^Refresh Duration of Chill and Shock on Enemies you Curse$/, () => S({curseRefreshChillShock: 1}, '诅咒敌人时刷新其冰缓与感电持续时间')],
   [/^Remove Elemental Ailments when you Cast a Curse Spell$/, () => S({curseCastCleanseAilments: 1}, '施放诅咒法术时移除元素异常')],
-  [/^Curses are inflicted on you instead of Linked targets$/, () => S({linkCurseTransferToYou: 1}, '连接目标受到的诅咒改为施加于你')],
+  [/^Curses are inflicted on you instead of Linked targets$/, () => S({linkCurseTransferToYou: 1}, '连接目标受到的诅咒改为施加于你（暂无实际效果：链接目标无受诅咒系统）')],
   // --- Links ---
   [/^Link Skills have (\d+)% increased Buff Effect$/, m => S({linkBuffEffectPct: pct(m[1])}, `连接技能增益效果 +${m[1]}%`)],
   [/^Link Skills have (\d+)% increased Skill Effect Duration$/, m => S({linkDurationPct: pct(m[1])}, `连接技能效果持续时间 +${m[1]}%`)],
@@ -45,14 +46,14 @@ const RULES = [
   [/^\+(\d+)% to Brand Critical Strike Multiplier$/, m => C({tags: ['烙印']}, {critMulti: pct(m[1])}, `烙印暴击倍率 +${m[1]}%`)],
   [/^Brand Skills have (\d+)% increased Duration$/, m => S({brandDurationPct: pct(m[1])}, `烙印技能持续时间 +${m[1]}%`)],
   [/^(\d+)% increased Cast Speed with Brand Skills$/, m => C({tags: ['烙印']}, {castSpeed: pct(m[1])}, `烙印技能施法速度 +${m[1]}%`)],
-  [/^(\d+)% increased Brand Attachment range$/, m => S({brandAttachmentRangePct: pct(m[1])}, `烙印附着范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^(\d+)% increased Brand Attachment range$/, m => S({brandAttachmentRangePct: pct(m[1])}, `烙印附着范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^Brand Recall has (\d+)% increased Cooldown Recovery Rate$/, m => S({brandRecallCooldownRecoveryPct: pct(m[1])}, `烙印召回冷却恢复 +${m[1]}%`)],
   [/^You can Cast (\d+) additional Brands$/, m => S({additionalBrands: Number(m[1])}, `可额外施放 ${m[1]} 个烙印`)],
   [/^Enemies take (\d+)% increased Damage for each of your Brands Attached to them$/, m => S({enemyDamageTakenPerBrandPct: pct(m[1])}, `敌人每附着一个你的烙印，承受伤害 +${m[1]}%`)],
   // --- Heralds ---
   [/^(\d+)% increased Mana Reservation Efficiency of Herald Skills$/, m => S({heraldReservationEfficiency: pct(m[1])}, `捷技能魔力保留效率 +${m[1]}%`)],
   [/^(\d+)% increased Effect of Herald Buffs on you$/, m => S({heraldEffectPct: pct(m[1])}, `捷增益效果 +${m[1]}%`)],
-  [/^Herald Skills have (\d+)% increased Area of Effect$/, m => S({heraldAreaPct: pct(m[1])}, `捷技能范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^Herald Skills have (\d+)% increased Area of Effect$/, m => S({heraldAreaPct: pct(m[1])}, `捷技能范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^(\d+)% increased Damage for each Herald affecting you$/, m => S({damagePerHeraldPct: pct(m[1])}, `每个影响你的捷使伤害 +${m[1]}%`)],
   // --- Consecrated ground / arcane surge / withered / elusive ---
   [/^(\d+)% increased Effect of Consecrated Ground you create$/, m => S({consecratedEffectPct: pct(m[1])}, `你创造的奉献地面效果 +${m[1]}%`)],
@@ -96,39 +97,55 @@ const RULES = [
   [/^(\d+)% increased Trap Trigger Area of Effect$/, m => S({trapTriggerAreaPct: pct(m[1])}, `陷阱触发范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
   [/^(\d+)% Chance for Traps to Trigger an additional time$/, m => S({trapAdditionalTriggerChance: pct(m[1])}, `陷阱 ${m[1]}% 几率额外触发一次`)],
   [/^Mines have a (\d+)% chance to be Detonated an Additional Time$/, m => S({mineAdditionalDetonationChance: pct(m[1])}, `地雷 ${m[1]}% 几率额外引爆一次`)],
-  [/^Skills which Throw Traps have \+(\d+) Cooldown Use$/, m => S({trapCooldownUses: Number(m[1])}, `投掷陷阱技能冷却次数 +${m[1]}`)],
+  // "Skills which Throw Traps have +N Cooldown Use" (Overprepared)
+  // stays unmapped/unsupported: the engine cooldown model is a single
+  // cooldownRemaining per gem with no stored-use recharge queue for
+  // non-Vaal skills, so a burst-use count cannot be settled honestly
+  // yet (see trap-mine-banner audit notes).
   [/^(\d+)% chance to gain a (Frenzy|Power) Charge when your Trap is triggered by an Enemy$/, m => S({[m[2] === 'Frenzy' ? 'frenzyChargeOnTrapTriggerChance' : 'powerChargeOnTrapTriggerChance']: pct(m[1])}, `陷阱被敌人触发时 ${m[1]}% 几率获得${m[2] === 'Frenzy' ? '狂怒' : '暴击'}球`)],
   [/^(\d+)% chance to gain a Power Charge when your Mine is Detonated targeting an Enemy$/, m => S({powerChargeOnMineDetonateChance: pct(m[1])}, `地雷引爆敌人时 ${m[1]}% 几率获得暴击球`)],
   [/^(\d+)% increased Critical Strike Chance for each Mine Detonated\s*Recently, up to (\d+)%$/, m => S({critChancePerMineDetonatedPct: pct(m[1]), critChancePerMineDetonatedCapPct: pct(m[2])}, `近期每引爆一颗地雷暴击率 +${m[1]}%，上限 ${m[2]}%`)],
   [/^\+(\d+)% to Critical Strike Multiplier for each Mine Detonated\s*Recently, up to (\d+)%$/, m => S({critMultiPerMineDetonatedPct: pct(m[1]), critMultiPerMineDetonatedCapPct: pct(m[2])}, `近期每引爆一颗地雷暴击倍率 +${m[1]}%，上限 ${m[2]}%`)],
+  // --- Banners / Valour (contract in skills/trap-mine-banner.mjs;
+  // gain/placement/aura settlement in core/engine.mjs) ---
+  [/^(\d+)% increased Valour gained$/, m => S({valourGainPct: pct(m[1])}, `英勇获取 +${m[1]}%`)],
+  [/^Banner Skills have (\d+)% increased Duration$/, m => S({bannerDurationPct: pct(m[1])}, `旗帜技能持续时间 +${m[1]}%`)],
+  [/^Banner Skills have (\d+)% increased Aura Effect$/, m => S({bannerEffectPct: pct(m[1])}, `旗帜技能光环效果 +${m[1]}%`)],
+  [/^Banner Skills have (\d+)% increased Area of Effect$/, m => S({bannerAreaPct: pct(m[1])}, `旗帜技能范围 +${m[1]}%`)],
+  [/^\+(\d+) to maximum Valour$/, m => S({maxValourBonus: Number(m[1])}, `英勇上限 +${m[1]}`)],
+  [/^Gain (\d+) Endurance Charges when you consume maximum Valour to place a Banner$/, m => S({enduranceChargeOnFullValourBanner: Number(m[1])}, `以满英勇插旗时获得 ${m[1]} 颗耐力球`)],
+  [/^Gain (\d+) Frenzy Charges when you consume maximum Valour to place a Banner$/, m => S({frenzyChargeOnFullValourBanner: Number(m[1])}, `以满英勇插旗时获得 ${m[1]} 颗狂怒球`)],
+  [/^Banners also grant \+(\d+)% to all Elemental Resistances to you and Allies$/, m => S({bannerElementalResistancePct: pct(m[1])}, `旗帜使你与盟友元素抗性 +${m[1]}%`)],
+  [/^Your Banner Buffs Linger on you for (\d+) seconds after you leave the Area$/, m => S({bannerLingerSeconds: Number(m[1])}, `离开旗帜范围后旗帜增益残留 ${m[1]} 秒`)],
+  [/^Enemies Killed near your Banner have (\d+)% chance to Explode, dealing a tenth of their Life as Physical Damage$/, m => S({bannerExplodeChance: pct(m[1]), bannerExplodeLifePct: .1}, `在旗帜附近被击杀的敌人 ${m[1]}% 几率爆炸，造成其生命十分之一的物理伤害`)],
   // --- Stances / warcries / movement & guard skills ---
   [/^(\d+)% increased Attack Damage while in Blood Stance$/, m => C({stance: 'blood'}, {attackPct: pct(m[1])}, `血姿态时攻击伤害 +${m[1]}%`)],
   [/^(\d+)% increased Attack Speed while in Sand Stance$/, m => C({stance: 'sand'}, {attackSpeed: pct(m[1])}, `沙姿态时攻击速度 +${m[1]}%`)],
   [/^(\d+)% increased Cooldown Recovery Rate for Stance Skills$/, m => S({stanceCooldownRecoveryPct: pct(m[1])}, `姿态技能冷却恢复 +${m[1]}%`)],
   [/^(\d+)% increased Mana Reservation Efficiency of Stance Skills$/, m => S({stanceReservationEfficiency: pct(m[1])}, `姿态技能魔力保留效率 +${m[1]}%`)],
   [/^You have Onslaught if you've changed Stance Recently$/, () => S({onslaughtOnStanceChange: 1}, '近期切换姿态时获得猛攻')],
-  [/^Warcry Skills have (\d+)% increased Area of Effect$/, m => S({warcryAreaPct: pct(m[1])}, `战吼范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^Warcry Skills have (\d+)% increased Area of Effect$/, m => S({warcryAreaPct: pct(m[1])}, `战吼范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^(\d+)% increased Cooldown Recovery Rate of Movement Skills$/, m => S({movementSkillCooldownRecoveryPct: pct(m[1])}, `位移技能冷却恢复 +${m[1]}%`)],
   [/^(\d+)% increased Mana Regeneration if you've used a Movement Skill Recently$/, m => S({manaRegenIfMovementSkillPct: pct(m[1])}, `近期使用位移技能后魔力回复 +${m[1]}%`)],
-  [/^Remove (Bleeding|Corrupted Blood) when you use a Guard Skill$/, m => S({[m[1] === 'Bleeding' ? 'guardRemovesBleeding' : 'guardRemovesCorruptedBlood']: 1}, `使用守卫技能时移除${m[1] === 'Bleeding' ? '流血' : '腐化之血'}`)],
-  [/^Remove Maim and Hinder when you use a Flask$/, () => S({flaskRemovesMaimHinder: 1}, '使用药剂时移除瘫痪与阻碍')],
+  [/^Remove (Bleeding|Corrupted Blood) when you use a Guard Skill$/, m => S({[m[1] === 'Bleeding' ? 'guardRemovesBleeding' : 'guardRemovesCorruptedBlood']: 1}, `使用守卫技能时移除${m[1] === 'Bleeding' ? '流血' : '腐化之血'}${m[1] === 'Bleeding' ? '' : '（暂无实际效果：玩家无腐化之血状态）'}`)],
+  [/^Remove Maim and Hinder when you use a Flask$/, () => S({flaskRemovesMaimHinder: 1}, '使用药剂时移除瘫痪与阻碍（暂无实际效果：玩家无瘫痪/阻碍状态）')],
   // --- Retaliation ---
   [/^(\d+)% chance when you use a Retaliation Skill for a different Retaliation Skill to become Usable$/, m => S({retaliationUsableChance: pct(m[1])}, `使用报复技能时 ${m[1]}% 几率使另一报复技能可用`)],
   [/^Every fourth Retaliation Skill you use always Critically Strikes$/, () => S({retaliationFourthCrit: 1}, '每第四次报复技能必定暴击')],
   [/^Retaliation Skills Fortify on Melee Hit$/, () => S({retaliationFortifyOnHit: 1}, '报复技能近战命中时获得护体')],
   [/^(\d+)% increased Effect of Non-Curse Auras from your Skills on Enemies$/, m => S({auraEffectOnEnemiesPct: pct(m[1])}, `非诅咒光环对敌人的效果 +${m[1]}%`)],
-  // --- Spatial / projectile shape (single-target model: stat only) ---
-  [/^\+([\d.]+) metres to Melee Strike Range( with Swords)?$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]} 米${m[2] ? '（持剑）' : ''}（单目标模型无额外效果）`)], // SPATIAL
-  [/^\+([\d.]+) metres to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]} 米（单目标模型无额外效果）`)], // SPATIAL
-  [/^(\d+)% increased Chaining range$/, m => S({chainRangePct: pct(m[1])}, `连锁范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
-  [/^Projectiles Pierce (\d+) additional Targets?$/, m => S({additionalPierce: Number(m[1])}, `投射物额外穿透 ${m[1]} 个目标（单目标模型无额外效果）`)], // SPATIAL
-  [/^Projectiles Pierce an additional Target$/, () => S({additionalPierce: 1}, '投射物额外穿透 1 个目标（单目标模型无额外效果）')], // SPATIAL
-  [/^Projectiles have (\d+)% chance for an additional Projectile when Forking$/, m => S({forkAdditionalProjectileChance: pct(m[1])}, `投射物分叉时 ${m[1]}% 几率额外产生一个投射物（单目标模型无额外效果）`)], // SPATIAL
-  [/^(\d+)% (increased|reduced) Projectile Fork angle$/, m => S({forkAnglePct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)}, `投射物分叉角度 ${m[2] === 'reduced' ? '-' : '+'}${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
-  [/^(\d+)% chance to Knock Enemies Back on hit$/, m => S({knockbackChance: pct(m[1])}, `命中时 ${m[1]}% 几率击退敌人（单目标模型无额外效果）`)], // SPATIAL
-  [/^(\d+)% increased Knockback Distance$/, m => S({knockbackDistancePct: pct(m[1])}, `击退距离 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
-  [/^Knocks Back Enemies if you get a Critical Strike with a Staff$/, () => S({knockbackOnStaffCrit: 1}, '持法杖暴击时击退敌人（单目标模型无额外效果）')], // SPATIAL
-  [/^Melee Strike Skills deal Splash Damage to surrounding targets$/, () => S({meleeSplash: 1}, '近战打击技能对周围目标造成溅射伤害（单目标模型无额外效果）')], // SPATIAL
+  // --- Spatial / projectile shape (pack model, factor undecided: stat only) ---
+  [/^\+([\d.]+) metres to Melee Strike Range( with Swords)?$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]} 米${m[2] ? '（持剑）' : ''}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+([\d.]+) metres to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]} 米（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Chaining range$/, m => S({chainRangePct: pct(m[1])}, `连锁范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Projectiles Pierce (\d+) additional Targets?$/, m => S({additionalPierce: Number(m[1])}, `投射物额外穿透 ${m[1]} 个目标（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Projectiles Pierce an additional Target$/, () => S({additionalPierce: 1}, '投射物额外穿透 1 个目标（怪群模型下折算系数未拍板，暂无实际效果）')], // SPATIAL
+  [/^Projectiles have (\d+)% chance for an additional Projectile when Forking$/, m => S({forkAdditionalProjectileChance: pct(m[1])}, `投射物分叉时 ${m[1]}% 几率额外产生一个投射物（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% (increased|reduced) Projectile Fork angle$/, m => S({forkAnglePct: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)}, `投射物分叉角度 ${m[2] === 'reduced' ? '-' : '+'}${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% chance to Knock Enemies Back on hit$/, m => S({knockbackChance: pct(m[1])}, `命中时 ${m[1]}% 几率击退敌人（暂无实际效果：击退已拍板不做）`)], // SPATIAL
+  [/^(\d+)% increased Knockback Distance$/, m => S({knockbackDistancePct: pct(m[1])}, `击退距离 +${m[1]}%（暂无实际效果：击退已拍板不做）`)], // SPATIAL
+  [/^Knocks Back Enemies if you get a Critical Strike with a Staff$/, () => S({knockbackOnStaffCrit: 1}, '持法杖暴击时击退敌人（暂无实际效果：击退已拍板不做）')], // SPATIAL
+  [/^Melee Strike Skills deal Splash Damage to surrounding targets$/, () => S({meleeSplash: 1}, '近战打击技能对周围目标造成溅射伤害（怪群模型下折算系数未拍板，暂无实际效果）')], // SPATIAL
   [/^Ignore all Movement Penalties from Armour$/, () => S({ignoreArmourMovementPenalty: 1}, '无视护甲的移动速度惩罚')],
   // --- Conditional damage / ailment multipliers ---
   [/^\+(\d+)% to Damage over Time Multiplier for Ailments from Critical Strikes$/, m => S({ailmentDotMultiplierFromCrit: pct(m[1])}, `暴击施加异常的持续伤害加成 +${m[1]}%`)],
@@ -154,7 +171,7 @@ const RULES = [
   [/^Bleeding enemies cannot inflict Bleeding on you$/, () => S({bleedingEnemiesCannotBleedYou: 1}, '流血敌人无法使你流血')],
   [/^Ignited enemies cannot Ignite you$/, () => S({ignitedEnemiesCannotIgniteYou: 1}, '点燃敌人无法点燃你')],
   [/^Enemies Cannot Leech Life From you$/, () => S({enemiesCannotLeechYou: 1}, '敌人无法从你身上吸取生命')],
-  [/^Moving while Bleeding doesn't cause Minions to take extra Damage$/, () => S({bleedingMoveMinionSafe: 1}, '流血时移动不使召唤物承受额外伤害')],
+  [/^Moving while Bleeding doesn't cause Minions to take extra Damage$/, () => S({bleedingMoveMinionSafe: 1}, '流血时移动不使召唤物承受额外伤害（暂无实际效果：挂机模型无移动流血）')],
   [/^Regenerate (\d+)% of (Life|Energy Shield) over 1 second when Stunned$/, m => S({[m[2] === 'Life' ? 'lifeRegenOnStunPct' : 'esRegenOnStunPct']: pct(m[1])}, `被击晕时 1 秒内回复 ${m[1]}% ${m[2] === 'Life' ? '生命' : '护盾'}`)],
   [/^(\d+)% of Damage taken from Stunning Hits is Recovered as Life$/, m => S({stunningHitLifeRecoveryPct: pct(m[1])}, `击晕命中伤害的 ${m[1]}% 回复为生命`)],
   [/^Hits Stun as though dealing (\d+)% more Melee Fire Damage$/, m => S({stunAsMoreMeleeFirePct: pct(m[1])}, `命中击晕按 +${m[1]}% 近战火焰伤害计算`)],
@@ -164,7 +181,7 @@ const RULES = [
   [/^Crush Enemies for (\d+) seconds when you Hit them while they are on Full Life$/, m => S({crushOnFullLifeSeconds: Number(m[1])}, `命中满血敌人时碾压其 ${m[1]} 秒`)],
   [/^Nearby Enemies are Covered in Ash if you haven't moved in the past 2 seconds$/, () => S({ashNearbyIfStationary: 1}, '静止 2 秒后附近敌人被灰烬覆盖')],
   [/^Enemies Become Chilled as they Unfreeze, causing (\d+)% reduced Action Speed$/, m => S({chillOnUnfreezeActionLessPct: pct(m[1])}, `敌人解冻时冰缓，行动速度 -${m[1]}%`)],
-  [/^(\d+)% chance to Steal Power, Frenzy, and Endurance Charges on Hit with Claws$/, m => S({chargeStealOnClawHitChance: pct(m[1])}, `爪命中时 ${m[1]}% 几率偷取暴击、狂怒与耐力球`)],
+  [/^(\d+)% chance to Steal Power, Frenzy, and Endurance Charges on Hit with Claws$/, m => S({chargeStealOnClawHitChance: pct(m[1])}, `爪命中时 ${m[1]}% 几率偷取暴击、狂怒与耐力球（暂无实际效果：偷球已拍板不做）`)],
   [/^Flasks adjacent to active Tinctures gain (\d+) charges when you Hit an\s*Enemy with a Melee Weapon, no more than once every second$/, m => S({tinctureAdjacentFlaskCharges: Number(m[1])}, `近战命中时，相邻于生效酊剂的药剂获得 ${m[1]} 充能（每秒至多一次）`)],
   // --- Cluster-jewel notables: conditional lines with a real channel ---
   // recent keys are only ones the engine actually records (s.recent).
@@ -277,7 +294,7 @@ const RULES = [
   [/^(\d+)% reduced Effect of Curses on you during Effect of any Mana Flask$/, m => S({reducedCurseEffectOnPlayerDuringManaFlaskPct: pct(m[1])}, `魔力药剂生效期间自身受到的诅咒效果 -${m[1]}%`)],
   [/^Regenerate ([\d.]+)% of Energy Shield per second if you've Cursed an Enemy Recently$/, m => S({esRegenIfCursedRecentlyPct: pct(m[1])}, `近期诅咒敌人后每秒回复 ${m[1]}% 能量护盾`)],
   [/^Enemies you Curse take (\d+)% increased Damage$/, m => S({cursedEnemyDamageTakenPct: pct(m[1])}, `被你诅咒的敌人承受伤害 +${m[1]}%`)],
-  [/^(\d+)% increased Area of Effect of Curse Aura Skills$/, m => S({curseAuraAreaPct: pct(m[1])}, `诅咒光环范围 +${m[1]}%（单目标模型无额外效果）`)], // SPATIAL
+  [/^(\d+)% increased Area of Effect of Curse Aura Skills$/, m => S({curseAuraAreaPct: pct(m[1])}, `诅咒光环范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^(Enfeeble|Flammability|Frostbite|Conductivity|Despair|Vulnerability|Punishment|Temporal Chains|Elemental Weakness) can affect Hexproof Enemies$/, m => {
     const gems = {Enfeeble: ['pob-enfeeble', '衰弱'], Flammability: ['pob-flammability', '易燃'],
       Frostbite: ['pob-frostbite', '冻伤'], Conductivity: ['pob-conductivity', '导电'],
@@ -469,7 +486,7 @@ export function passiveLineEffect(line) {
 }
 
 // Fold a node's unsupported lines into stats/conditions/description.
-// Unmapped lines (banner/valour: discarded system) stay in unsupported.
+// Unmapped lines (no engine channel yet) stay in unsupported.
 export function applyPassiveLineEffects(node) {
   if (!node.unsupported?.length) return node;
   const stats = {...node.stats};

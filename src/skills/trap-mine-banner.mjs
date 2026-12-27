@@ -12,12 +12,13 @@
 // - Mines detonate in placement order as one sequence; Blastchain Mine
 //   grants more damage per prior mine in the sequence (source row
 //   support_remote_mine_damage_+%_final_per_mine_detonation_cascade).
-// - Banners: placing consumes all Valour (max 50); the placed aura's
-//   effect and area grow per Valour consumed (source rows
+// - Banners: placing consumes all Valour (base max 50, raised by
+//   stats.maxValourBonus); the placed aura's effect and area grow per
+//   Valour consumed (source rows
 //   banner_buff_effect_+%_final_per_resource /
 //   banner_area_of_effect_+%_final_per_resource). While a banner is
 //   placed you cannot gain Valour unless a modifier says otherwise
-//   (Perfidy / Inspirational: stats.placedBannerGainValour).
+//   (Perfidy / Worthy Causes: stats.placedBannerGainValour).
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 
 export const TRAP_BASE_LIMIT = 15;
@@ -33,16 +34,31 @@ export const DETONATE_MINES_ID = 'pob-gem-detonate-mines';
 
 // Stats contract consumed by this system (legendary/passive batches
 // produce these keys; fractions, not percent points). Existing mod
-// channels (trapThrowSpeed, trapCooldownRecovery, mineThrowSpeed,
-// mineDurationPct, bannerDurationPct from ascendancy) merge into the
-// contract keys in mergeTrapMineBannerStats.
+// channels (trapPct/minePct from passives, equipment and cluster
+// jewels; trapThrowSpeed, trapCooldownRecovery, mineThrowSpeed)
+// merge into the contract keys in mergeTrapMineBannerStats.
 export const TRAP_MINE_BANNER_STAT_KEYS = Object.freeze([
   'trapDamagePct', 'mineDamagePct', 'trapThrowSpeedPct', 'mineThrowSpeedPct',
   'trapLimit', 'mineLimit', 'trapDurationPct', 'mineDurationPct',
   'trapCooldownRecoveryPct', 'additionalTraps', 'additionalMines',
   'valourGainPct', 'bannerEffectPct', 'bannerDurationPct',
-  // Perfidy / Inspirational hooks.
+  'bannerAreaPct', 'maxValourBonus',
+  // Perfidy / Worthy Causes hook.
   'placedBannerGainValour',
+  // Banner notables: Defiant Stand (charges at maximum Valour),
+  // Rallying Icon (elemental resistances), Bannerman (linger),
+  // Awe and Terror (explode near the banner).
+  'enduranceChargeOnFullValourBanner', 'frenzyChargeOnFullValourBanner',
+  'bannerElementalResistancePct', 'bannerLingerSeconds',
+  'bannerExplodeChance', 'bannerExplodeLifePct',
+  // Trap/mine notables: Clever Construction / Efficient Explosives
+  // extra trigger/detonation chances, Blast Waves (area + area damage
+  // after a recent detonation), Successive Detonations (crit per mine
+  // detonated recently, capped).
+  'trapAdditionalTriggerChance', 'mineAdditionalDetonationChance',
+  'mineAreaIfDetonatedPct', 'mineAreaDamageIfDetonatedPct',
+  'critChancePerMineDetonatedPct', 'critChancePerMineDetonatedCapPct',
+  'critMultiPerMineDetonatedPct', 'critMultiPerMineDetonatedCapPct',
   // Trap trigger/throw event hooks for legendaries (fractions/chances).
   'powerChargeOnTrapTriggerChance', 'frenzyChargeOnTrapTriggerChance',
   'enduranceChargeOnTrapTriggerChance', 'lifeOnTrapTriggerPct',
@@ -68,10 +84,51 @@ export const TRAP_MINE_BANNER_STAT_KEYS = Object.freeze([
 /** Default every contract key to 0 and fold legacy alias channels in. */
 export function mergeTrapMineBannerStats(result) {
   for (const key of TRAP_MINE_BANNER_STAT_KEYS) result[key] = result[key] || 0;
+  // Passive/equipment/cluster trap & mine damage (trapPct/minePct)
+  // join the legendary contract keys; without this fold those nodes
+  // and mods never reached trap/mine damage.
+  result.trapDamagePct += result.trapPct || 0;
+  result.mineDamagePct += result.minePct || 0;
   result.trapThrowSpeedPct += result.trapThrowSpeed || 0;
   result.mineThrowSpeedPct += result.mineThrowSpeed || 0;
   result.trapCooldownRecoveryPct += result.trapCooldownRecovery || 0;
   return result;
+}
+
+/** Current maximum Valour: base 50 plus passive/equipment bonus. */
+export const maxValourOf = stats =>
+  VALOUR_MAX + Math.max(0, Math.trunc(stats?.maxValourBonus || 0));
+
+// Supports that convert the linked skill into a trap/mine skill. The
+// converted skill counts as a trap/mine skill for tag-scoped passive
+// conditions (crit, penetration, area) even though its own tags do
+// not carry 陷阱/地雷.
+export const TRAP_CONVERSION_SUPPORT_IDS = Object.freeze([
+  'mechanic-rune-trap', 'pob-support-trap',
+]);
+export const MINE_CONVERSION_SUPPORT_IDS = Object.freeze([
+  'mechanic-rune-mine', 'pob-support-blastchain-mine',
+  'pob-support-high-impact-mine',
+]);
+
+/** Skill tags plus 陷阱/地雷 when a conversion support is linked. */
+export function effectiveDeploymentTags(tags, supportIds = []) {
+  const out = [...(tags || [])];
+  if (supportIds.some(id => TRAP_CONVERSION_SUPPORT_IDS.includes(id))
+      && !out.includes('陷阱')) out.push('陷阱');
+  if (supportIds.some(id => MINE_CONVERSION_SUPPORT_IDS.includes(id))
+      && !out.includes('地雷')) out.push('地雷');
+  return out;
+}
+
+/**
+ * Mines detonated within the last `seconds` (Recently = 4s). The log
+ * holds one timestamp per detonation, pruned by the engine.
+ */
+export function recentMineDetonationCount(state, seconds = 4) {
+  const log = state?.mineDetonationLog;
+  if (!Array.isArray(log)) return 0;
+  return log.filter(at => state.elapsed - at < seconds).length;
 }
 
 /** Current trap cap: base + stats + linked support extra limit. */
@@ -155,7 +212,7 @@ export function placedBannerEffect(placed, stats = {}) {
   if (!placed) return null;
   const aura = bannerAura(placed.id, placed.level, placed.quality);
   if (!aura) return null;
-  const valour = Math.max(0, Math.min(VALOUR_MAX, placed.valour || 0));
+  const valour = Math.max(0, Math.min(maxValourOf(stats), placed.valour || 0));
   const scale = (1 + valour * aura.effectPerValourPct / 100)
     * (1 + (stats.bannerEffectPct || 0)) * (1 + (stats.auraEffectPct || 0));
   return {
@@ -169,7 +226,14 @@ export function placedBannerEffect(placed, stats = {}) {
     movementSpeedPct: aura.movementSpeedPct * scale,
     suppressionPct: aura.suppressionPct * scale,
     suppressedDamageTakenFlat: aura.suppressedDamageTakenFlat * scale,
+    // Rallying Icon: flat elemental resistances granted by the banner,
+    // scaled by banner/aura effect but not by consumed Valour.
+    elementalResistancePct: (stats.bannerElementalResistancePct || 0)
+      * (1 + (stats.bannerEffectPct || 0)) * (1 + (stats.auraEffectPct || 0)),
+    // Banner area: per-Valour area plus increased banner area of
+    // effect, both feeding the pack multiplier channel.
     areaOfEffectPct: valour * aura.areaPerValourPct / 100
-      * (1 + (stats.bannerEffectPct || 0)),
+      * (1 + (stats.bannerEffectPct || 0))
+      + (stats.bannerAreaPct || 0),
   };
 }

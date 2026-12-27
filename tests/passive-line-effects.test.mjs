@@ -35,12 +35,13 @@ test('ascendancy can be changed after refunding all ascendancy points', () => {
   assert.equal(perform(s, 'ascend', {id: 'occultist'}).ok, false);
 });
 
-test('passive unsupported lines: only banner/valour remain unmapped', () => {
+test('passive unsupported lines: only Overprepared cooldown use remains', () => {
   const remaining = TREE_NODES.flatMap(n => n.unsupported || []);
-  // 271 lines before this mapping; banners/valour are a discarded
-  // system (user decision), everything else now maps.
-  assert.equal(remaining.length, 25);
-  assert.ok(remaining.every(l => /Banner|Valour/.test(l)), remaining.join(' | '));
+  // Banner/valour lines map into the trap-mine-banner contract now.
+  // Overprepared (+1 trap cooldown use) stays unsupported: the engine
+  // has no stored-use recharge queue for non-Vaal skill cooldowns.
+  assert.deepEqual(remaining,
+    ['Skills which Throw Traps have +1 Cooldown Use']);
 });
 
 test('passive line magnitudes parse from PoB text', () => {

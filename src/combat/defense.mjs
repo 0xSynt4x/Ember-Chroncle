@@ -57,7 +57,10 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
     fireExposure=Math.max(fireExposure,ailment.fireExposure||0);
   }
   resistance.fire+=combustion;
-  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e));
+  // Crushed: 15% reduced physical damage reduction while crushedUntil
+  // runs (same floor-at-zero model as Poacher's Mark above).
+  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e)
+    -(e?.crushedUntil>s.elapsed?.15:0));
   if(stats?.impaleOverwhelmActive)physicalReduction*=1-Math.min(1,stats.impaleOverwhelmPct||0);
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;

@@ -83,9 +83,9 @@ export function ascSystemStats(s, flags) {
     const scale = 1 + (flags.shrineEffectPct || 0);
     for (const [k, v] of Object.entries(a.shrine.stats)) out[k] = (out[k] || 0) + v * scale;
   }
-  // Inspirational: regenerate 0.1% of Life per second per Valour consumed
-  // (magnitude parsed into bannerRegenPerValour). Valour gain/placement
-  // has no rate in PoB data: NOT-EFFECTIVE, see tickAscSystems.
+  // Inspirational: regenerate 0.1% of Life per second per Valour
+  // consumed (magnitude parsed into bannerRegenPerValour; Valour
+  // gain/placement settle in the engine, mirrored into a.bannerValour).
   if (flags.banner && a.bannerUntil > now)
     out.lifeRegenPct = (flags.bannerRegenPerValour || 0) * a.bannerValour;
   // Hallowing Flame: hits against the affected enemy gain 25% of Physical
@@ -161,7 +161,7 @@ export function tickAscSystems(s, stats, dt, random) {
   // Banners wired 2026-12-27: Valour gain/placement live in the
   // engine (s.valour / s.placedBanner) and mirror into a.valour /
   // a.bannerValour / a.bannerUntil for Inspirational.
-  if (stats.banner) a.valour = Math.min(50, a.valour);
+  if (stats.banner) a.valour = Math.min(50 + (stats.maxValourBonus || 0), a.valour);
   // Sentinel of Radiance is a permanent summon (infinite duration). It is
   // summoned once at full life; if it dies there is no recast hook, so it
   // stays dead instead of refilling: NOT-EFFECTIVE after death. Its melee
