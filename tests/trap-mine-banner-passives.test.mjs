@@ -57,6 +57,10 @@ const nodeByName = name => {
 const allocate = (state, ...nodes) => {
   state.allocated = [state.allocated[0], ...nodes.map(node => node.id)];
 };
+// Valour/banner passives beyond Bannerman are post-3.19; the banner
+// system stays, so inject its stat channel through a weapon implicit.
+const grant = (state, stat, value) =>
+  state.equipment.weapon.implicits.push({stat, value});
 
 test('trapPct/minePct fold into trapDamagePct/mineDamagePct', () => {
   const merged = mergeTrapMineBannerStats(
@@ -98,41 +102,56 @@ test('banner nodes map and change valour/duration/effect/area numbers', () => {
   assert.equal(maxValourOf({maxValourBonus:30}), 80);
   assert.equal(maxValourOf({}), 50);
 
-  const state = character('pob-war-banner');
+  // 3.19 tree: Bannerman is the only banner notable.
   const bannerNodes = TREE_NODES.filter(node =>
     /Banner|Valour|Defiant|Rallying|Bannerman|Awe and Terror|Renowned/
       .test(node.pobName));
-  assert.equal(bannerNodes.length, 20);
+  assert.deepEqual(bannerNodes.map(node => node.pobName), ['Bannerman']);
+  const state = character('pob-war-banner');
   allocate(state, ...bannerNodes);
-  const stats = getStats(state);
-  assert.ok(Math.abs(stats.valourGainPct - 1) < 1e-9, '5x20% valour gained');
+  let stats = getStats(state);
+  assert.equal(stats.bannerPlacedAttackPct, .3);
+  assert.equal(stats.auraEffectOnEnemiesPct, .15);
+  // Valour channel still settles when granted (system retained).
+  grant(state, 'valourGainPct', 1);
+  grant(state, 'bannerDurationPct', .78);
+  grant(state, 'bannerEffectPct', .35);
+  grant(state, 'bannerAreaPct', .44);
+  grant(state, 'maxValourBonus', 55);
+  stats = getStats(state);
+  assert.ok(Math.abs(stats.valourGainPct - 1) < 1e-9);
   assert.ok(Math.abs(stats.bannerDurationPct - .78) < 1e-9);
   assert.ok(Math.abs(stats.bannerEffectPct - .35) < 1e-9);
   assert.ok(Math.abs(stats.bannerAreaPct - .44) < 1e-9);
   assert.equal(stats.maxValourBonus, 55);
   assert.equal(stats.maxValour, 105);
 
-  // Placing at 105 valour is no longer clamped to the base 50, and
-  // the aura scale/area include banner effect + banner area nodes.
   state.valour = 105;
   advanceGame(state, 1);
   assert.equal(state.placedBanner?.valour, 105);
   const effect = placedBannerEffect(state.placedBanner, getStats(state));
   assert.ok(effect.scale > 1 + 105 * .1, 'banner effect scales the aura');
   assert.ok(effect.areaOfEffectPct > .44, 'banner area feeds pack area');
+  assert.ok(effect.attackPct > .3, 'Bannerman placed attack damage scales');
   assert.ok(state.placedBanner.until - state.elapsed > 10,
-    'banner duration nodes extend the placed banner');
+    'banner duration extends the placed banner');
 });
 
 test('cluster Master of Command banner lines map through passive rules', () => {
   const def = applyPassiveLineEffects(CLUSTER_NOTABLES['Master of Command']);
-  assert.deepEqual(def.stats, {bannerEffectPct:.1, bannerAreaPct:.2});
+  // 3.19 Master of Command: aura effect on enemies + banner reservation
+  // efficiency (named stat, annotated: banners reserve no mana here).
+  assert.deepEqual(def.stats,
+    {auraEffectOnEnemiesPct:.15, bannerReservationEfficiency:1});
   assert.equal(def.unsupported, undefined);
 });
 
 test('Defiant Stand grants charges at maximum valour, Rallying Icon resists', () => {
   const state = character('pob-war-banner');
-  allocate(state, nodeByName('Defiant Stand'), nodeByName('Rallying Icon'));
+  grant(state, 'enduranceChargeOnFullValourBanner', 3);
+  grant(state, 'frenzyChargeOnFullValourBanner', 3);
+  grant(state, 'bannerElementalResistancePct', .05);
+  grant(state, 'bannerEffectPct', .15);
   const resistBefore = getStats(state).uncappedResistances.fire;
   state.valour = 50;
   advanceGame(state, 1);
@@ -149,23 +168,24 @@ test('Defiant Stand grants charges at maximum valour, Rallying Icon resists', ()
 test('Bannerman linger keeps the banner buff after expiry', () => {
   const state = character('pob-war-banner');
   allocate(state, nodeByName('Bannerman'));
+  grant(state, 'bannerLingerSeconds', 3);
   state.valour = 20;
   advanceGame(state, 1);
   assert.ok(state.placedBanner);
   assert.ok(Math.abs(state.placedBanner.lingerUntil
     - state.placedBanner.until - 3) < 1e-9);
-  // Expire the placed banner; the buff still folds in during linger.
   state.placedBanner.until = state.elapsed - .1;
   assert.ok(getStats(state).placedBanner, 'linger keeps aura stats');
   state.placedBanner.lingerUntil = state.elapsed - .1;
   assert.equal(getStats(state).placedBanner, null);
 });
 
-test('Awe and Terror maps to banner explode stats', () => {
-  const node = nodeByName('Awe and Terror');
-  assert.equal(node.stats.bannerExplodeChance, .2);
-  assert.equal(node.stats.bannerExplodeLifePct, .1);
-  assert.equal(node.stats.bannerAreaPct, .2);
+test('Awe and Terror banner explode lines map to banner explode stats', () => {
+  // Awe and Terror is post-3.19; its lines still map through the rules.
+  assert.equal(TREE_NODES.find(n => n.pobName === 'Awe and Terror'), undefined);
+  assert.deepEqual(passiveLineEffect(
+    'Enemies Killed near your Banner have 20% chance to Explode, dealing a tenth of their Life as Physical Damage').stats,
+    {bannerExplodeChance:.2, bannerExplodeLifePct:.1});
 });
 
 test('Clever Construction traps trigger additional times', () => {

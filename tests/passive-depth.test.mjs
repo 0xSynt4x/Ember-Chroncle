@@ -8,7 +8,7 @@ import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 test('主树各区域的天赋可按源编号区分，数值和条件属性均可解析',()=>{
   const passives=TREE_NODES.filter(n=>n.kind!=='start'&&!n.isJewelSocket);
-  assert.equal(new Set(passives.map(n=>n.pobId)).size,1978);
+  assert.equal(new Set(passives.map(n=>n.pobId)).size,1720); // 3.19 tree
   assert.deepEqual(new Set(passives.map(n=>n.branch)),new Set(Object.keys(CLASS_START_NODES)));
   for(const n of passives){
     assert.ok(n.name&&n.pobName&&n.description,n.id);
@@ -22,7 +22,8 @@ test('主树各区域的天赋可按源编号区分，数值和条件属性均�
 test('every passive can be reached, evaluated and saved',()=>{
   const s=createGame('witch',91);s.level=80;
   for(const n of TREE_NODES){
-    if(n.id===s.allocated[0])continue;
+    // Other classes' starts are never traversed/allocated (3.19 rules).
+    if(n.kind==='start')continue;
     const copy=structuredClone(s);assert.ok(perform(copy,'allocate-path',{nodeId:n.id}).ok,n.id);
     const actual=getStats(copy);
     for(const key of Object.keys(n.stats))assert.ok(Number.isFinite(actual[key]),`${n.id} ${key}`);
@@ -43,7 +44,7 @@ test('specialized damage only benefits compatible skills and flasks heal more',(
     const socketed=perform(state,'gem-socket',{slot:'weapon',index:0,id:instance.id});assert.ok(socketed.ok,skillId+' '+socketed.message);
     return state;
   };
-  for(const [node,match,other] of [['pob-39773','split','cleave'],['pob-55913','cleave','split'],['pob-1201','split','fireball'],['pob-885','fireball','frost']]){
+  for(const [node,match,other] of [['pob-39773','split','cleave'],['pob-30251','cleave','split'],['pob-1201','split','fireball'],['pob-885','fireball','frost']]){
     const compare=skillId=>{
       const state=withSkill(skillId);
       return getStats({...state,allocated:[...state.allocated,node]}).typedDamage-getStats(state).typedDamage;

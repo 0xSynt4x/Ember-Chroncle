@@ -108,7 +108,11 @@ export function buildTree(tree) {
     const center = groups.get(group);
     center.radius = Math.max(center.radius, round(radius));
     const kind = kindOf(node);
-    const fields = kind === 'start' || node.isJewelSocket ? {} : translatePassive(node);
+    // Bake the passive-line fold into the generated data so POB_NODES
+    // carries the same stats/conditions the runtime settles (the runtime
+    // fold in talent-tree.mjs then only sees Doomsday/Overprepared).
+    const fields = kind === 'start' || node.isJewelSocket ? {}
+      : applyPassiveLineEffects(translatePassive(node));
     return {
       pobId:skill, pobName:name, kind, branch, group, orbit, orbitIndex,
       orbitRadius:round(radius), x:round(500 + scale*x + Math.sin(angle)*radius),

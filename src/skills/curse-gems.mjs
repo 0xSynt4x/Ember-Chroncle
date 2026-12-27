@@ -206,6 +206,12 @@ const SPECIFIC_CURSE_EFFECT = {
   'mechanic-curse-frailty': 'frailtyCurseEffectPct',
   'mechanic-curse-chains': 'chainsCurseEffectPct',
   'mechanic-curse-abyss': 'abyssCurseEffectPct',
+  'pob-flammability': 'FlammabilityCurseEffectPct',
+  'pob-conductivity': 'ConductivityCurseEffectPct',
+  'pob-enfeeble': 'EnfeebleCurseEffectPct',
+  'pob-frostbite': 'FrostbiteCurseEffectPct',
+  'pob-punishment': 'PunishmentCurseEffectPct',
+  'pob-vulnerability': 'VulnerabilityCurseEffectPct',
 };
 function effectScale(gem, stats, enemy) {
   let scale = 1 + (stats?.curseEffectPct || 0)

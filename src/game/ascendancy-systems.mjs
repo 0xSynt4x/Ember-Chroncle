@@ -729,7 +729,11 @@ export function tickAscSystems(s, stats, dt, random) {
     const parts = stats.damageParts || {};
     const total = Object.values(parts).reduce((n, v) => n + (v || 0), 0);
     a.panel = {
-      stats,
+      // Only the fields passiveCombatCondition reads; storing the whole
+      // stats object embeds cache signatures that go stale between
+      // stepped and fast-forwarded simulation (replay divergence).
+      stats: {fullLife: stats.fullLife, barrierMax: stats.barrierMax,
+        chaosImmune: stats.chaosImmune},
       skillTags: stats.skillTags || a.panel.skillTags || [],
       lifeFrac: stats.fullLife ? s.playerHp / stats.fullLife : 1,
       esFrac: stats.barrierMax ? (s.barrier || 0) / stats.barrierMax : 1,
@@ -846,8 +850,7 @@ export function tickAscSystems(s, stats, dt, random) {
     const uses = Object.entries(s.recent || {})
       .filter(([k]) => k.startsWith('flask_')).map(([, v]) => v);
     const latest = uses.length ? Math.max(...uses) : null;
-    if (latest != null && a.lastFlaskUseAt != null && latest > a.lastFlaskUseAt &&
-        !stats.vaalPact)
+    if (latest != null && a.lastFlaskUseAt != null && latest > a.lastFlaskUseAt)
       s.playerHp = Math.min(stats.maxHp,
         s.playerHp + stats.fullLife * stats.recoverLifeOnFlaskUsePct);
     if (latest != null) a.lastFlaskUseAt = latest;
@@ -858,7 +861,7 @@ export function tickAscSystems(s, stats, dt, random) {
     s.uniqueStates ??= {};
     if (!((s.uniqueStates.adrenalineUntil || 0) > now)) {
       s.uniqueStates.adrenalineUntil = now + 20;
-      if (stats.recoverLifeOnAdrenalinePct && !stats.vaalPact)
+      if (stats.recoverLifeOnAdrenalinePct)
         s.playerHp = Math.min(stats.maxHp,
           s.playerHp + stats.fullLife * stats.recoverLifeOnAdrenalinePct);
       if (stats.cleanseOnAdrenaline && s.playerAilments)
@@ -920,7 +923,7 @@ export function tickAscSystems(s, stats, dt, random) {
       }
       const types = masteryTypeCount(s);
       if (types > 0) {
-        if (stats.recoverLifeOnKillPerMasteryType && !stats.vaalPact)
+        if (stats.recoverLifeOnKillPerMasteryType)
           s.playerHp = Math.min(stats.maxHp, s.playerHp +
             stats.fullLife * stats.recoverLifeOnKillPerMasteryType * types);
         if (stats.recoverEsOnKillPerMasteryType)

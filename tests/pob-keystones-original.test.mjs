@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceGame,createGame,getStats,perform,pointBlankMore,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {advanceGame,createGame,generateItem,getStats,perform,pointBlankMore,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
-import {dotMultiplier} from '../src/combat/conversion.mjs';
+import {dotMultiplier,perfectAgonyDotBonus} from '../src/combat/conversion.mjs';
 import {incomingParts,outgoing} from '../src/combat/defense.mjs';
 import {drainHit,paymentPool,tickRecovery} from '../src/combat/survival.mjs';
 import {explodeLowLifeMinions,woundAlly} from '../src/combat/allies.mjs';
@@ -119,20 +120,41 @@ test('绯红舞蹈/瓦尔冥约/侧身之击/全能斗士',()=>{
   cd.enemy.ailments=Array.from({length:10},(_,i)=>({kind:'bleed',rate:i+1,remaining:1}));
   advanceGame(cd,.25);
   assert.ok(cd.enemy.dotDamage>0);
+  // Vaal Pact (3.19): leech recovery per second and its cap are doubled,
+  // leech is not instant, Life Regeneration has no effect, and other
+  // recovery (flasks, life on hit/kill, recoup) works again.
   const vp=build('duelist',['vaalPact']),vpStats=getStats(vp);
+  const plainStats=getStats(build('duelist'));
+  near(vpStats.lifeLeechCap,plainStats.lifeLeechCap*2,1e-9);
   const hp=vp.playerHp;
   drainHit(vp,{...vpStats,lifeLeech:.02},10000,1,undefined,false,true);
-  assert.ok(vp.playerHp>hp,'melee leech is instant');
-  const hp2=vp.playerHp;
-  drainHit(vp,{...vpStats,lifeLeech:.02},10000,1,undefined,false,false);
-  assert.equal(vp.playerHp,hp2,'non-melee leech is not instant');
-  assert.equal(perform(vp,'flask').ok,false);
+  assert.equal(vp.playerHp,hp,'melee leech is not instant');
+  assert.equal(vp.leech.life.length,1);
+  near(vp.leech.life[0].time,1.5,1e-9); // 3s instance at doubled rate
+  const regenHp=vp.playerHp;
+  tickRecovery(vp,{...vpStats,regen:1000,chargeRate:0},1);
+  assert.ok(vp.playerHp>regenHp,'leech instance recovers');
+  const vp2=build('duelist',['vaalPact']),vp2Stats=getStats(vp2);
+  const hp2=vp2.playerHp;
+  tickRecovery(vp2,{...vp2Stats,regen:1000,chargeRate:0},1);
+  assert.equal(vp2.playerHp,hp2,'life regeneration has no effect');
+  vp2.flaskCharges=30;vp2.flaskCooldown=0;
+  assert.equal(perform(vp2,'flask').ok,true,'life flask recovery works');
   const gb=getStats(build('duelist',['glancingBlows']));
   assert.equal(gb.blockEffect,.65);
   const parts=incomingParts(build('duelist'),gb,1000,true,true,false);
   assert.ok(parts.attack>0&&parts.spell>0,'blocked hits still deal 65%');
-  const vc=getStats(build('duelist',['versatileCombatant']));
-  assert.ok(vc.block<=.65&&vc.spellBlock<=.65);
+  // Versatile Combatant (3.19): both block caps -25% (75% -> 50%),
+  // overcapped attack block converts to spell block at 2:1.
+  const vcBuild=build('duelist',['versatileCombatant']);
+  const shieldBase=ITEM_BASES.find(b=>b.english==='Splintered Tower Shield');
+  vcBuild.equipment.offhand=applyBase(
+    generateItem(vcBuild,30,'normal','offhand'),shieldBase,()=>.5);
+  vcBuild.allocated.push(...TREE_NODES
+    .filter(n=>n.conditions?.some(c=>c.stats?.block)).map(n=>n.id));
+  const vc=getStats(vcBuild);
+  near(vc.block,.5,1e-9);
+  near(vc.spellBlock,.5,1e-9); // overcapped attack block converts 2:1, capped -25%
 });
 
 test('神圣护盾/狂热誓言/符文绑定',()=>{
@@ -153,9 +175,18 @@ test('神圣护盾/狂热誓言/符文绑定',()=>{
 });
 
 test('完美苦痛/鬼魅舞步/遗忘之影/灵能护体',()=>{
-  near(dotMultiplier({perfectAgony:1,critMulti:2,dotMultiplier:.5},'fire','ignite'),3);
-  near(dotMultiplier({perfectAgony:1,critMulti:9},'fire','ignite'),5);
-  near(dotMultiplier({perfectAgony:1,critMulti:2,dotMultiplier:.5},'fire',undefined),1.5);
+  // Perfect Agony (3.19): crit-multiplier modifiers apply at 50% to the
+  // DoT multiplier of ailments from crits only; hit damage is 30% less.
+  near(perfectAgonyDotBonus({perfectAgony:1,critMulti:2}),.25);
+  near(perfectAgonyDotBonus({perfectAgony:1,critMulti:1.5}),0);
+  near(perfectAgonyDotBonus({critMulti:3}),0);
+  near(dotMultiplier({perfectAgony:1,critMulti:2,dotMultiplier:.5},'fire','ignite',true),1.75);
+  near(dotMultiplier({perfectAgony:1,critMulti:2,dotMultiplier:.5},'fire','ignite'),1.5);
+  near(dotMultiplier({perfectAgony:1,critMulti:2,dotMultiplier:.5},'fire',undefined,true),1.5);
+  const paStats=getStats(build('shadow',['perfectAgony']));
+  const plainShadow=getStats(build('shadow'));
+  near(paStats.typedDamage/plainShadow.typedDamage,.7,.02);
+  assert.deepEqual(paStats.damageParts,plainShadow.damageParts);
   const gd=build('shadow',['ghostDance']);
   advanceGame(gd,2.25);
   assert.ok(gd.ghostShrouds>=1);

@@ -26,8 +26,10 @@ export function applyPlayerWither(e,duration=2,stats){
   return e.playerWither.stacks;
 }
 const puncture = AILMENT_RULES.puncture;
-const impalerLock = 5;
-const impalerLayers = 6;
+// The Impaler (3.19): 4 additional impales (5 layers total), and impaled
+// enemies cannot be impaled again for 4 seconds.
+const impalerLock = 4;
+const impalerLayers = 5;
 const hasEffectiveImpale = enemy => enemy?.impales?.some(layer => layer?.hits > 0 && layer?.remaining > 0) === true;
 
 export function impaleStats(s, stats, targetWasImpaled = hasEffectiveImpale(s.enemy)) {
@@ -118,7 +120,7 @@ export function validateImpaleWither(s){
   const layers = s.enemy?.impales;
   const lock = s.enemy?.impaleLock;
   // The main tree adds at most one hit and 50% duration. Each qualifying hit
-  // can store six layers even if the player changes talents mid-encounter.
+  // can store five layers even if the player changes talents mid-encounter.
   const maxHits = puncture.hits + 6; // tree +1, Woespike extra hits
   if (lock !== undefined && (!Number.isFinite(lock) || lock < 0 || lock > impalerLock)) throw Error('穿刺冷却记录无效。');
   if (layers !== undefined && (!Array.isArray(layers) || layers.length > maxHits * impalerLayers || layers.some(layer =>

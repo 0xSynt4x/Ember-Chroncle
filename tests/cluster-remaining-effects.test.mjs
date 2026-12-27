@@ -15,30 +15,9 @@ import {projectileRules} from '../src/skills/pob-active-segments.mjs';
 import {pobSupportActionPlan} from '../src/skills/pob-support-actions.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
-const EXPECTED_UNSUPPORTED = [
-  '+0.2 metres to Melee Strike Range while Holding a Shield',
-  'Banner Skills have 10% increased Aura Effect',
-  'Banner Skills have 20% increased Area of Effect',
-  'Area Skills have 10% chance to Knock Enemies Back on Hit',
-  '25% increased Totem Placement range',
-  'Arrows gain Critical Strike Chance as they travel farther, up to 100% increased Critical Strike Chance',
-  'Arrows gain Damage as they travel farther, dealing up to 50% increased Damage with Hits to targets',
-  '8% chance to Knock Enemies Back on Hit with Spell Damage',
-  'Ignites you inflict spread to other Enemies within a Radius of 1.5 metres',
-  'Freezes you inflict spread to other Enemies within 1.2 metres',
-  'Your Critical Strikes Knock Back Shocked Enemies',
-  'Minions have 10% chance to Knock Enemies Back on Hit with Attacks',
-  'Projectiles deal 20% increased Damage with Hits and Ailments for',
-  'each remaining Chain, up to a maximum of 100%',
-  'Projectiles deal 35% increased Damage with Hits against nearby Enemies',
-  'Brand Recall grants 20% increased Brand Attachment range to recalled Brands',
-  'Unattached Brands gain 20% increased Brand Attachment Range per',
-  'second, up to a maximum of 100%',
-  "5% increased Movement Speed if you've thrown a Trap or Mine Recently",
-  '10% chance to throw up to 1 additional Trap or Mine',
-  'Gain Arcane Surge when your Mine is Detonated targeting an Enemy',
-  'Gain Arcane Surge when your Trap is Triggered by an Enemy',
-];
+// 3.19 rollback: every cluster line now maps (spatial lines land in
+// named stats annotated 暂无实际效果, never generic damage).
+const EXPECTED_UNSUPPORTED = [];
 
 function withNotables(names, keystone = null) {
   const s = createGame('witch', 777);
@@ -127,7 +106,7 @@ test('remaining cluster lines parse magnitudes from text', () => {
     /无钓鱼系统，暂无实际效果/);
 });
 
-test('target notables/keystones mapped; exactly the 22 spatial/banner/trap lines remain', () => {
+test('target notables/keystones mapped; no cluster line remains unsupported', () => {
   for (const name of ['Enduring Focus', 'Precise Focus', 'Hex Breaker', 'Arcane Adept',
     'Spiked Concoction', 'Fasting', "Mender's Wellspring", 'Numbing Elixir',
     'Liquid Inspiration', 'Provocateur', 'Intensity', 'Seal Mender',

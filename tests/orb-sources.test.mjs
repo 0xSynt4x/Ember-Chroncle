@@ -58,7 +58,7 @@ test('命中、战吼和受击独立于六种获球几率，暴击击杀每色�
 test('关闭、缺少来源、错误事件、满层及必定获得均跳过随机判定', () => {
   const stats = {frenzyChargeOnCrit:1.2, powerChargeOnKill:.25, enduranceChargeOnCrit:-.1};
   const sources = chargeSources({warcries:{id:'enduring'}}, {...stats, callToArms:true}, () => false);
-  assert.equal(sources.warcry, false);
+  assert.equal(sources.warcry, true, 'Call to Arms (3.19) still grants charges');
   assert.equal(sources.frenzyChargeOnCrit, 1);
   assert.equal(sources.enduranceChargeOnCrit, 0);
   rollChargeEvent(createCharges(), 'kill', stats, noDraw);
@@ -69,7 +69,7 @@ test('关闭、缺少来源、错误事件、满层及必定获得均跳过随�
   assert.deepEqual(c.stacks, {frenzy:[4], power:[], endurance:[]});
   fillCharges(c);
   rollChargeEvent(c, 'kill', stats, noDraw);
-  assert.deepEqual(chargeSnapshot(c).stacks, {frenzy:3, power:3, endurance:0});
+  assert.deepEqual(chargeSnapshot(c).stacks, {frenzy:3, power:3, endurance:3});
 });
 
 test('辅助、战吼与概率来源可以叠加，替换同色来源保留原计时', () => {

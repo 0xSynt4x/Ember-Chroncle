@@ -5,7 +5,7 @@ import {TREE_NODES} from '../src/core/talent-tree.mjs';
 import {passiveLineEffect} from '../src/game/passive-line-effects.mjs';
 import {ASCENDANCY_TREES} from '../src/data/ascendancy-data.mjs';
 import {ascLineStats} from '../src/game/ascendancy-effects.mjs';
-import {createGround, CONSECRATED_DURATION} from '../src/game/ground-buffs.mjs';
+import {createGround, applyGroundStats, CONSECRATED_DURATION} from '../src/game/ground-buffs.mjs';
 import {linkBuffs, activeLinkCount} from '../src/skills/link-gems.mjs';
 import {newAscSys, ascOnPlayerHit, ascSystemStats} from '../src/game/ascendancy-systems.mjs';
 
@@ -35,13 +35,18 @@ test('ascendancy can be changed after refunding all ascendancy points', () => {
   assert.equal(perform(s, 'ascend', {id: 'occultist'}).ok, false);
 });
 
-test('passive unsupported lines: only Overprepared cooldown use remains', () => {
+test('passive unsupported lines: Overprepared and Doomsday remain labelled', () => {
   const remaining = TREE_NODES.flatMap(n => n.unsupported || []);
   // Banner/valour lines map into the trap-mine-banner contract now.
   // Overprepared (+1 trap cooldown use) stays unsupported: the engine
   // has no stored-use recharge queue for non-Vaal skill cooldowns.
-  assert.deepEqual(remaining,
-    ['Skills which Throw Traps have +1 Cooldown Use']);
+  // Doomsday (3.19 hex keystone) has no hexed-area/doom settlement
+  // channel, so its four lines stay unsupported and labelled, never
+  // folded into a generic curse bonus.
+  assert.equal(remaining.length, 2);
+  assert.ok(remaining.some(line => line.includes('Hexed Area')
+    && line.includes('maximum Doom')), remaining);
+  assert.ok(remaining.includes('Skills which Throw Traps have +1 Cooldown Use'));
 });
 
 test('passive line magnitudes parse from PoB text', () => {
@@ -69,7 +74,7 @@ test('mapped passive stats reach getStats (curse/link/herald/brand nodes)', () =
   const s = createGame('witch', 3);
   const nodeWith = key => TREE_NODES.find(n => n.stats[key]);
   for (const key of ['curseCastSpeedPct', 'linkBuffEffectPct', 'heraldReservationEfficiency',
-    'consecratedEffectPct', 'arcaneSurgeEffectPct', 'corpseLifePct', 'additionalCurse']) {
+    'arcaneSurgeEffectPct', 'corpseLifePct', 'additionalCurse']) {
     const node = nodeWith(key);
     assert.ok(node, key);
     s.allocated = [s.allocated[0], node.id];
@@ -78,14 +83,14 @@ test('mapped passive stats reach getStats (curse/link/herald/brand nodes)', () =
 });
 
 test('consecrated ground effect scales regen and curse reduction', () => {
+  // No 3.19 tree/ascendancy node grants consecratedEffectPct (the line
+  // survives on uniques), so exercise the ground channel directly.
   const s = createGame('templar', 1);
-  const node = TREE_NODES.find(n => n.stats.consecratedEffectPct === .25);
-  assert.ok(node);
-  s.allocated = [s.allocated[0], node.id];
   createGround(s, 'consecrated', CONSECRATED_DURATION, {});
-  const stats = getStats(s);
-  assert.ok(Math.abs(stats.lifeRegenPct - .06 * 1.25) < 1e-12);
-  assert.ok(Math.abs(stats.reducedCurseEffectOnPlayerPct - .5 * 1.25) < 1e-12);
+  const result = {consecratedEffectPct: .25};
+  applyGroundStats(s, result);
+  assert.ok(Math.abs(result.lifeRegenPct - .06 * 1.25) < 1e-12);
+  assert.ok(Math.abs(result.reducedCurseEffectOnPlayerPct - .5 * 1.25) < 1e-12);
 });
 
 test('link buff effect scales link buffs; link count is exposed', () => {
@@ -110,7 +115,8 @@ test('ascendancy lines: mapped, labelled not-effective, or Path of X', () => {
       for (const line of node.unsupported || []) {
         total++;
         if (ascLineStats(line)) mapped++;
-        else if (/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())) path++;
+        else if (/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())
+            || /^Grants \d+ Passive Skill Points?$/.test(line.trim())) path++;
         else {
           labelled++;
           assert.ok((node.description || '').includes(
@@ -118,7 +124,7 @@ test('ascendancy lines: mapped, labelled not-effective, or Path of X', () => {
         }
       }
   assert.deepEqual({total, mapped, labelled, path},
-    {total: 424, mapped: 373, labelled: 45, path: 6});
+    {total: 424, mapped: 355, labelled: 45, path: 24});
   assert.deepEqual(ascLineStats('30% increased Block Recovery'), {blockRecoveryPct: .3});
   assert.deepEqual(ascLineStats('20% increased Taunt Duration'), {tauntDurationPct: .2});
   assert.deepEqual(ascLineStats('Your Offerings have 50% reduced Effect on you'),

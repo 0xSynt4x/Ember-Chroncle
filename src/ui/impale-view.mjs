@@ -23,6 +23,6 @@ export function impaleView(s,stats={}){
   return '<details class="guide" id="impale-panel">'+
     '<summary style="cursor:pointer;color:var(--gold)">穿刺 · 几率 '+percent(impale.chance)+'</summary>'+
     '<p id="impale-status" style="white-space:pre-line">'+esc(impaleText(s,stats))+'</p>'+
-    '<p>物理命中按穿刺几率在敌人身上储存一层穿刺：每层记录该次物理伤害的 '+percent(impale.strength)+'，在 '+impale.duration+' 秒内的后续 '+impale.hits+' 次物理命中中逐次附加。'+(stats.theImpaler?'穿刺者每次施加 '+impale.layers+' 层，5 秒后可再次穿刺。':'')+'</p>'+
+    '<p>物理命中按穿刺几率在敌人身上储存一层穿刺：每层记录该次物理伤害的 '+percent(impale.strength)+'，在 '+impale.duration+' 秒内的后续 '+impale.hits+' 次物理命中中逐次附加。'+(stats.theImpaler?'穿刺者每次施加 '+impale.layers+' 层，4 秒后可再次穿刺。':'')+'</p>'+
     '</details>';
 }

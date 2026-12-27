@@ -445,14 +445,21 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
 
 const multiplierOf = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 1;
 
-export function dotMultiplier(result, type, kind) {
-  // Perfect Agony: the ailment DoT multiplier equals the critical strike
-  // multiplier (PoB CalcOffence DotMultiplier OVERRIDE), replacing every
-  // other DoT multiplier source for ailments.
-  if (kind && result.perfectAgony) return 1 + Math.max(1.5, Math.min(4, Number(result.critMulti) || 1.5));
+// Perfect Agony (3.19): modifiers to Critical Strike Multiplier also
+// apply to the Damage over Time Multiplier for Ailments from Critical
+// Strikes at 50% of their value. The modifier total is the multiplier
+// above the 150% base (critMulti is clamped to [1.5, 4] in getStats).
+export function perfectAgonyDotBonus(result) {
+  if (!result.perfectAgony) return 0;
+  const critMulti = Math.max(1.5, Math.min(4, Number(result.critMulti) || 1.5));
+  return .5 * (critMulti - 1.5);
+}
+
+export function dotMultiplier(result, type, kind, fromCrit = false) {
   const typed = signed(result[`${type}DotMultiplier`]);
-  const ailment = kind ? signed(result[`${kind}DotMultiplier`]) : 0;
-  return Math.max(0, 1 + signed(result.dotMultiplier) + typed + ailment);
+  const ailment = kind ? signed(result[`${kind}DotMultiplier`]) + signed(result.ailmentDotMultiplier) : 0;
+  const agony = kind && fromCrit ? perfectAgonyDotBonus(result) : 0;
+  return Math.max(0, 1 + signed(result.dotMultiplier) + typed + ailment + agony);
 }
 
 /**

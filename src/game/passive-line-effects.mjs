@@ -257,7 +257,7 @@ const RULES = [
   // Aura effect on you only: added to the player-side aura effect in
   // applyAuras, never to the ally share (that is auraEffectPct).
   [/^Auras from your Skills have (\d+)% increased Effect on you$/, m => S({auraEffectOnYouPct: pct(m[1])}, `你的技能光环对你的效果 +${m[1]}%`)],
-  [/^Auras from your Skills have (\d+)% increased Effect on you for each Herald affecting you, up to a maximum of (\d+)%$/, m => S({auraEffectOnYouPerHeraldPct: pct(m[1]), auraEffectOnYouPerHeraldCapPct: pct(m[2])}, `每个影响你的捷使你的技能光环对你的效果 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^Auras from your Skills have (\d+)% increased Effect on you for each Herald affecting you, up to (?:a maximum of )?(\d+)%$/, m => S({auraEffectOnYouPerHeraldPct: pct(m[1]), auraEffectOnYouPerHeraldCapPct: pct(m[2])}, `每个影响你的捷使你的技能光环对你的效果 +${m[1]}%，上限 ${m[2]}%`)],
   // --- Cluster notables: warcries / exerted / taunt / intimidate / hallowing ---
   // On-warcry effects are consumed in skills/warcries.mjs
   // (applyWarcryUseEffects) for both the auto-warcry system and gem
@@ -473,6 +473,83 @@ const RULES = [
   // No fishing system exists; the stat is recorded and shown, annotated,
   // and grants nothing until such a system exists (user decision).
   [/^(\d+)% increased Fishing Line Strength$/, m => S({fishingLineStrengthPct: pct(m[1])}, `钓鱼线强度 +${m[1]}%（无钓鱼系统，暂无实际效果）`)],
+
+  // --- 3.19 wording variants (tree rollback): same mechanics, older text ---
+  [/^(\d+)% increased Global Accuracy Rating$/, m => S({accuracyPct: pct(m[1])}, `命中值 +${m[1]}%`)],
+  [/^(\d+)% increased Critical Strike Chance for Spells$/, m => C({tags: ['法术']}, {critChancePct: pct(m[1])}, `法术暴击几率 +${m[1]}%`)],
+  [/^(\d+)% increased Global Critical Strike Chance while wielding a Staff$/, m => C({weapons: ['staff']}, {critChancePct: pct(m[1])}, `持长杖时全域暴击几率 +${m[1]}%`)],
+  [/^\+(\d+)% to Global Critical Strike Multiplier while wielding a Staff$/, m => C({weapons: ['staff']}, {critMulti: pct(m[1])}, `持长杖时全域暴击倍率 +${m[1]}%`)],
+  [/^(\d+)% increased Critical Strike Chance against Marked Enemy$/, m => S({critChanceVsMarkedPct: pct(m[1])}, `对被印记敌人暴击几率 +${m[1]}%（暂无实际效果：印记目标与主目标同一结算，待接）`)],
+  [/^(\d+)% increased Critical Strike Chance against Enemies on Full Life$/, m => C({combat: 'enemyFullLife'}, {critChancePct: pct(m[1])}, `对满血敌人暴击几率 +${m[1]}%`)],
+  [/^\+(\d+) Life gained on Kill$/, m => S({lifeOnKill: Number(m[1])}, `击杀回复 ${m[1]} 生命`)],
+  [/^\+(\d+) Mana gained on Kill$/, m => S({manaOnKill: Number(m[1])}, `击杀回复 ${m[1]} 魔力`)],
+  [/^\+(\d+) Energy Shield gained on Kill$/, m => S({esOnKill: Number(m[1])}, `击杀回复 ${m[1]} 能量护盾`)],
+  [/^\+(\d+) Life gained for each Enemy hit by your Attacks$/, m => S({lifeOnHit: Number(m[1])}, `攻击命中回复 ${m[1]} 生命`)],
+  [/^\+(\d+) Mana gained for each Enemy hit by your Attacks$/, m => S({attackManaOnHit: Number(m[1])}, `攻击命中回复 ${m[1]} 魔力`)],
+  [/^Gain (\d+) Mana per Enemy Hit by Attacks if you've used a Mana Flask in the past 10 seconds$/, m => S({manaOnHitIfManaFlaskRecent: Number(m[1])}, `近 10 秒用过魔力药剂时攻击命中回复 ${m[1]} 魔力（暂无实际效果：待接药剂近期条件）`)],
+  [/^(\d+)% reduced Mana Cost of Skills$/, m => S({manaDiscount: pct(m[1])}, `技能魔力消耗 -${m[1]}%`)],
+  [/^(\d+)% reduced Cost of Skills$/, m => S({manaDiscount: pct(m[1])}, `技能消耗 -${m[1]}%`)],
+  [/^(\d+)% reduced Mana Cost of Link Skills$/, m => S({linkCostEfficiency: pct(m[1]) / (1 - pct(m[1]))}, `连接技能魔力消耗 -${m[1]}%`)],
+  [/^(\d+)% reduced Mana Cost of Skills while on Full Energy Shield$/, m => C({combat: 'playerFullEnergyShield'}, {manaDiscount: pct(m[1])}, `满能量护盾时技能魔力消耗 -${m[1]}%`)],
+  [/^(\d+)% reduced Life Cost of Skills$/, m => S({lifeCostLessPct: pct(m[1])}, `技能生命消耗 -${m[1]}%（暂无实际效果：生命代付无折扣通道）`)],
+  [/^(\d+)% increased Damage with Skills that Cost Life$/, m => S({damageWithLifeCostPct: pct(m[1])}, `消耗生命的技能伤害 +${m[1]}%（暂无实际效果：待接生命消耗技能判定）`)],
+  [/^Recover (\d+)% of Life on Kill if you've Spent Life Recently$/, m => S({lifeOnKillIfSpentLifePct: pct(m[1])}, `近期消耗过生命时击杀回复 ${m[1]}% 生命（暂无实际效果：待接近期条件）`)],
+  [/^(\d+)% increased Onslaught Effect$/, m => S({onslaughtEffectPct: pct(m[1])}, `猛攻效果 +${m[1]}%`)],
+  [/^(\d+)% increased Damage with Hits and Ailments against Cursed Enemies$/, m => C({combat: 'enemyCursed'}, {damagePct: pct(m[1])}, `对被诅咒敌人击中与异常伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Attack Damage against Bleeding Enemies$/, m => C({combat: 'enemyBleeding', tags: ['攻击']}, {attackPct: pct(m[1])}, `对流血敌人攻击伤害 +${m[1]}%`)],
+  [/^Your Linked targets deal (\d+)% increased Damage$/, m => S({linkTargetDamagePct: pct(m[1])}, `连接目标伤害 +${m[1]}%（暂无实际效果：连接目标伤害未单独结算）`)],
+  [/^Overwhelm (\d+)% Physical Damage Reduction$/, m => S({overwhelmPct: pct(m[1])}, `压倒 ${m[1]}% 物理减伤（暂无实际效果：敌人无固有物理减伤）`)],
+  [/^Impale Damage dealt to Enemies Impaled by you Overwhelms (\d+)% Physical Damage Reduction$/, m => S({impaleOverwhelmPct: pct(m[1])}, `穿刺伤害压倒 ${m[1]}% 物理减伤（暂无实际效果：敌人无固有物理减伤）`)],
+  [/^Damage with Weapons Penetrates (\d+)% Elemental Resistance$/, m => C({tags: ['攻击']}, {elementalPenetration: pct(m[1])}, `武器伤害穿透 ${m[1]}% 元素抗性`)],
+  [/^(\d+)% chance to Avoid interruption from Stuns while Casting$/, m => S({castingStunAvoidance: pct(m[1])}, `施法时 ${m[1]}% 几率避免被晕眩打断`)],
+  [/^(\d+)% reduced Stun Duration on you$/, m => S({stunDurationOnYouLessPct: pct(m[1])}, `自身晕眩持续时间 -${m[1]}%（暂无实际效果：玩家无晕眩持续结算）`)],
+  [/^\+(\d+) to Melee Strike Range$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range with Swords$/, m => S({meleeStrikeRangeSword: Number(m[1])}, `持剑近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range while Holding a Shield$/, m => S({meleeStrikeRangeShield: Number(m[1])}, `持盾近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Melee Splash Area of Effect$/, m => S({meleeSplashAreaPct: pct(m[1])}, `近战溅射范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Strike Skills target (\d+) additional nearby Enemy$/, m => S({strikeAdditionalTargets: Number(m[1])}, `打击技能额外打击 ${m[1]} 个附近敌人（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  // Doom has no settlement channel (see Doomsday): recorded, annotated.
+  [/^Hexes you inflict have \+(\d+) Doom$/, m => S({hexDoomBonus: Number(m[1])}, `你施加的咒术末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
+  [/^Hexes you inflict have \+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `咒术最大末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
+  [/^\+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `最大末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
+  [/^Hexes have (\d+)% increased Doom gain rate$/, m => S({doomGainRatePct: pct(m[1])}, `咒术末日值获取速度 +${m[1]}%（暂无实际效果：无末日值结算）`)],
+  [/^Hex Skills have (\d+)% increased Skill Effect Duration$/, m => S({curseDurationPct: pct(m[1])}, `咒术技能效果持续时间 +${m[1]}%`)],
+  [/^(\d+)% chance to Avoid Elemental Ailments while holding a Shield$/, m => C({shield: true}, {ailmentAvoidance: pct(m[1])}, `持盾时 ${m[1]}% 几率避免元素异常`)],
+  [/^(\d+)% chance to Avoid being Stunned while holding a Shield$/, m => C({shield: true}, {stunAvoidance: pct(m[1])}, `持盾时 ${m[1]}% 几率避免被晕眩`)],
+  [/^Regenerate (\d+)% of Life per second if you've Hit a Cursed Enemy Recently$/, m => S({lifeRegenIfHitCursedPct: pct(m[1])}, `近期命中被诅咒敌人时每秒回复 ${m[1]}% 生命（暂无实际效果：待接近期条件）`)],
+  [/^(\d+)% chance to gain an Endurance Charge when you Stun an Enemy with a Melee Hit$/, m => S({enduranceChargeOnMeleeStunChance: pct(m[1])}, `近战命中晕眩敌人时 ${m[1]}% 几率获得耐力球`)],
+  [/^Placed Banners also grant (\d+)% increased Attack Damage to you and Allies$/, m => S({bannerPlacedAttackPct: pct(m[1])}, `已插旗帜额外使你与盟友攻击伤害 +${m[1]}%`)],
+  [/^(\d+)% increased Damage with Attack Skills while you have at least 20 Fortification$/, m => S({attackDamageAt20FortificationPct: pct(m[1])}, `至少 20 层护体时攻击技能伤害 +${m[1]}%（暂无实际效果：护体层数未进条件结算）`)],
+  [/^\+(\d+)% to Damage over Time Multiplier for Ailments$/, m => S({ailmentDotMultiplier: pct(m[1])}, `异常持续伤害倍率 +${m[1]}%`)],
+  [/^\+(\d+) Armour per Summoned Totem$/, m => S({armorPerTotem: Number(m[1])}, `每个召唤图腾护甲 +${m[1]}（暂无实际效果：待接图腾计数）`)],
+  [/^(\d+)% increased Effect of Buffs your Ancestor Totems grant while Active$/, m => S({ancestorTotemBuffEffectPct: pct(m[1])}, `先祖图腾增益效果 +${m[1]}%（暂无实际效果：先祖图腾增益未单独结算）`)],
+  [/^(\d+)% increased (Flammability|Despair|Temporal Chains|Conductivity|Enfeeble|Frostbite|Punishment|Vulnerability|Elemental Weakness) Curse Effect$/, m => S({[{Despair:'abyssCurseEffectPct','Temporal Chains':'chainsCurseEffectPct','Elemental Weakness':'frailtyCurseEffectPct'}[m[2]] || `${m[2].replace(/ /g, '')}CurseEffectPct`]: pct(m[1])}, `${m[2]} 诅咒效果 +${m[1]}%`)],
+  [/^(\d+)% chance to Knock Enemies Back on Hit with Spell Damage$/, m => S({spellKnockbackChance: pct(m[1])}, `法术命中 ${m[1]}% 几率击退（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Minions have (\d+)% chance to Knock Enemies Back on Hit with Attacks$/, m => S({minionKnockbackChance: pct(m[1])}, `召唤物攻击命中 ${m[1]}% 几率击退（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Area Skills have (\d+)% chance to Knock Enemies Back on Hit$/, m => S({areaKnockbackChance: pct(m[1])}, `范围技能命中 ${m[1]}% 几率击退（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Your Critical Strikes Knock Back Shocked Enemies$/, () => S({critKnockbackShocked: 1}, '暴击击退感电敌人（怪群模型下折算系数未拍板，暂无实际效果）')], // SPATIAL
+  [/^Minions deal (\d+)% increased Damage against Ignited Enemies$/, m => S({minionDamageVsIgnitedPct: pct(m[1])}, `召唤物对点燃敌人伤害 +${m[1]}%`)],
+  [/^Arrows gain Critical Strike Chance as they travel farther, up to (\d+)% increased Critical Strike Chance$/, m => S({projectileFarCritPct: pct(m[1])}, `箭矢飞行越远暴击几率越高，上限 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Arrows gain Damage as they travel farther, dealing up to (\d+)% increased Damage with Hits to targets$/, m => S({projectileFarDamagePct: pct(m[1])}, `箭矢飞行越远击中伤害越高，上限 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Melee Hits with a Maces, Sceptres or Staves Fortify for (\d+) seconds$/, m => S({fortifyOnMeleeHitMaceSceptreStaff: Number(m[1])}, `锤、权杖或长杖近战命中时获得护体 ${m[1]} 秒`)],
+  [/^(\d+)% increased Movement Speed if you've thrown a Trap or Mine Recently$/, m => S({movementSpeedIfTrapMineRecentPct: pct(m[1])}, `近期投掷过陷阱或地雷时移动速度 +${m[1]}%（暂无实际效果：待接近期条件）`)],
+  [/^Brand Recall grants (\d+)% increased Brand Attachment range to recalled Brands$/, m => S({brandRecallAttachmentRangePct: pct(m[1])}, `符阵召回使被召回符阵附着范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Unattached Brands gain (\d+)% increased Brand Attachment Range per second, up to (\d+)%$/, m => S({brandAttachmentRangePerSecondPct: pct(m[1]), brandAttachmentRangeCapPct: pct(m[2])}, `未附着符阵每秒附着范围 +${m[1]}%，上限 ${m[2]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Mana Reservation Efficiency of Banner Skills$/, m => S({bannerReservationEfficiency: pct(m[1])}, `旗帜技能魔力保留效率 +${m[1]}%（暂无实际效果：旗帜无魔力保留结算）`)],
+  [/^Attacks with Axes or Swords grant (\d+) Rage on Hit, no more than once every second$/, m => S({rageOnAxeSwordHit: Number(m[1])}, `斧或剑攻击命中获得 ${m[1]} 点怒火（每秒至多一次）`)],
+  [/^Freezes you inflict spread to other Enemies within a Radius of (\d+)$/, m => S({freezeSpreadRadius: Number(m[1])}, `你施加的冻结扩散至半径 ${m[1]} 内敌人（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Ignites you inflict spread to other Enemies within a Radius of (\d+)$/, m => S({igniteSpreadRadius: Number(m[1])}, `你施加的点燃扩散至半径 ${m[1]} 内敌人（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Projectiles deal (\d+)% increased Damage with Hits and Ailments for each remaining Chain$/, m => S({projectileDamagePerChainPct: pct(m[1])}, `投射物每剩余一次连锁击中与异常伤害 +${m[1]}%（暂无实际效果：连锁次数未进伤害结算）`)],
+  [/^(\d+)% increased Effect of Infusion$/, m => S({infusionEffectPct: pct(m[1])}, `灌注效果 +${m[1]}%（暂无实际效果：灌注未单独结算）`)],
+  [/^(\d+)% increased Movement Speed while you have Infusion$/, m => S({movementSpeedWithInfusionPct: pct(m[1])}, `拥有灌注时移动速度 +${m[1]}%（暂无实际效果：灌注未单独结算）`)],
+  [/^While stationary, gain (\d+)% increased Area of Effect every second, up to a maximum of (\d+)%$/, m => S({areaPerStationarySecondPct: pct(m[1]), areaPerStationaryCapPct: pct(m[2])}, `静止时每秒范围效果 +${m[1]}%，上限 ${m[2]}%`)],
+  [/^Gain Arcane Surge when your Mine is Detonated targeting an Enemy$/, () => S({arcaneSurgeOnMineDetonate: 1}, '地雷引爆命中敌人时获得秘术增强')],
+  [/^Gain Arcane Surge when your Trap is Triggered by an Enemy$/, () => S({arcaneSurgeOnTrapTrigger: 1}, '陷阱被敌人触发时获得秘术增强')],
+  [/^(\d+)% increased Projectile Damage with Hits against nearby Enemies$/, m => S({projectileCloseDamagePct: pct(m[1])}, `对附近敌人投射物击中伤害 +${m[1]}%`)],
+  [/^Totems' Action Speed cannot be modified to below base value$/, () => S({totemActionSpeedFloor: 1}, '图腾行动速度不低于基础值')],
+  [/^(\d+)% increased Totem Placement range$/, m => S({totemPlacementRangePct: pct(m[1])}, `图腾放置范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% chance to throw up to (\d+) additional Trap or Mine$/, m => S({additionalTrapsChance: pct(m[1]), additionalTrapsMax: Number(m[2]), additionalMinesChance: pct(m[1]), additionalMinesMax: Number(m[2])}, `${m[1]}% 几率额外投掷至多 ${m[2]} 个陷阱或地雷`)],
 
 ];
 

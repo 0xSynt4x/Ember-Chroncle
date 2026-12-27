@@ -78,7 +78,7 @@ export function tickManaFlask(s, stats, dt) {
   // Indigon: non-instant mana recovery from flasks is also recovered
   // as life. Only the flask's own recovery counts, not the regen
   // bonus that rides along during the flask effect.
-  if (stats.indigonManaRecoveryAsLife && !stats.vaalPact) {
+  if (stats.indigonManaRecoveryAsLife) {
     const lifeRate = flask.rate * (stats.manaRecoveryMod ?? 1);
     s.playerHp = Math.min(lifeRecoveryLimit(s, stats),
       s.playerHp + lifeRate * active * (stats.lifeRecoveryMod ?? 1));

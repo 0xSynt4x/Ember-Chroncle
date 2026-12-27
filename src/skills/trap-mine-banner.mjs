@@ -228,6 +228,7 @@ export function placedBannerEffect(placed, stats = {}) {
     suppressedDamageTakenFlat: aura.suppressedDamageTakenFlat * scale,
     // Rallying Icon: flat elemental resistances granted by the banner,
     // scaled by banner/aura effect but not by consumed Valour.
+    attackPct: (stats.bannerPlacedAttackPct || 0) * scale,
     elementalResistancePct: (stats.bannerElementalResistancePct || 0)
       * (1 + (stats.bannerEffectPct || 0)) * (1 + (stats.auraEffectPct || 0)),
     // Banner area: per-Valour area plus increased banner area of

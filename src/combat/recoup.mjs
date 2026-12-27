@@ -16,7 +16,8 @@ export function newRecoup() {
 export function addRecoup(s, stats, damageTaken) {
   if (!(damageTaken > 0) || s.playerHp <= 0) return;
   const perSecond = damageTaken / DURATION;
-  const life = stats.vaalPact ? 0 : perSecond * Math.max(0, stats.lifeRecoup ?? 0); // Vaal Pact: no life recovery other than leech
+  // Vaal Pact (3.19) only disables Life Regeneration; recoup still recovers.
+  const life = perSecond * Math.max(0, stats.lifeRecoup ?? 0);
   const mana = perSecond * Math.max(0, stats.manaRecoup ?? 0);
   const es = perSecond * Math.max(0, stats.esRecoup ?? 0);
   if (!life && !mana && !es) return;

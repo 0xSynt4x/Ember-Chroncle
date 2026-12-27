@@ -14,7 +14,7 @@ import {MINION_ACTION_DATA} from '../data/minion-action-data.mjs';
 import {minionActionDotPayloads,minionActionSourceStatsAtLevel} from '../data/minion-action-dots.mjs';
 import {applyMinionCorruptedBlood,minionActionCorruptedBloodPayload} from '../data/minion-action-corrupted-blood.mjs';
 import {minionEquipmentFor, wieldedWeaponSnapshot} from '../skills/minion-equipment.mjs';
-import {calculateAilmentRates,convertHit,igniteBaseDuration,resolveConversions} from './conversion.mjs';
+import {calculateAilmentRates,convertHit,dotMultiplier,igniteBaseDuration,resolveConversions} from './conversion.mjs';
 import {DEFAULT_SPECTRE_ID, SPECTRE_CATALOG} from '../data/spectre-catalog.mjs';
 import {paymentPool,paySkillCost,recoverLifeOnIgnite} from './survival.mjs';
 import {rollBleedingHitCharge,grantSkillCharge} from './charges.mjs';
@@ -302,22 +302,26 @@ function applySacrificeAilments(s,r,data,hit,critical,more){
     genericIncrease:(r.globalIncrease??1)-1-(r.spellDamagePct||0)-(support.increased?.spell||0)-
       (support.increased?.all||0)-(r.areaPct||0)-(r.damageWithHitsPct||0)});
   const ailmentCrit=critical&&!r.elementalOverload;
-  const canAilment=!r.perfectAgony||ailmentCrit;
+  const canAilment=true;
   const scale=more*(support.damage??1)*(1+(data.values['active_skill_ailment_damage_+%_final']||0)/100)*
-    (ailmentCrit&&!r.perfectAgony?1.5:1);
+    (ailmentCrit?1.5:1);
+  // Perfect Agony (3.19): crit ailments gain 50% of crit-multiplier
+  // modifiers as DoT multiplier (ratio against the panel rate).
+  const agonyRatio=(type,kind)=>ailmentCrit&&r.perfectAgony
+    ?dotMultiplier(r,type,kind,true)/dotMultiplier(r,type,kind):1;
   const enemy=s.enemy;
   const duration=support.ailmentDuration??1;
   const poisonChance=(r.poisonChance||0)+(support.poisonChance||0);
   if(canAilment&&rates.poison>0&&poisonChance>0&&randomDraw(s)<poisonChance){
     const remaining=2*duration*(1+(r.poisonDurationPct||0))/(1+(r.poisonFaster||0));
-    if(remaining>0)enemy.ailments.push({kind:'poison',rate:rates.poison*scale,remaining});
+    if(remaining>0)enemy.ailments.push({kind:'poison',rate:rates.poison*scale*agonyRatio('chaos','poison'),remaining});
   }
   const igniteChance=(r.igniteChance||0)+(support.igniteChance||0);
   if(canAilment&&rates.ignite>0&&(ailmentCrit||igniteChance>0&&randomDraw(s)<igniteChance)){
     const remaining=igniteBaseDuration(r)*duration*(1+(r.igniteDurationPct||0)+(r.elementalAilmentDurationPct||0))/(1+(r.igniteFaster||0));
     if(remaining<=0)return;
     const alreadyIgnited=enemy.ailments.some(effect=>effect.kind==='ignite'&&effect.remaining>0);
-    const ignite={kind:'ignite',rate:rates.ignite*scale,remaining};
+    const ignite={kind:'ignite',rate:rates.ignite*scale*agonyRatio('fire','ignite'),remaining};
     if(support.combustionFireResist)ignite.combustionFireResist=support.combustionFireResist;
     enemy.ailments.push(ignite);
     s.recent.igniteEnemy=s.elapsed;
@@ -346,7 +350,7 @@ function sacrificeHit(s,r,record,data,base,{secondary=false,more=1}={}){
   const total=Object.values(hit.parts).reduce((sum,value)=>sum+value,0);
   if(total<=0)return 0;
   const parts=Object.fromEntries(Object.entries(hit.parts).map(([type,value])=>[type,value/total]));
-  const scaled=total*(support.damage??1)*(support.hitMore??1)*more*(critical?(r.critMulti||1.5):1);
+  const scaled=total*(support.damage??1)*(support.hitMore??1)*more*(critical?(r.critMulti||1.5):1)*(r.perfectAgony?.7:1);
   const actual=Math.min(e.hp,outgoing(s,e,scaled,parts,undefined,r));
   if(actual>0){
     rollBleedingHitCharge(s.charges,e,r,()=>randomDraw(s));
@@ -1958,7 +1962,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const allyCulling=Math.max(support.culling||0,r.minionCullingStrike||0);
   if(allyCulling>0&&e.hp>0&&e.hp<=e.maxHp*allyCulling)e.hp=0;
   record(e,'direct',amount,unit.id);
-  if(unit.kind==='totem'&&r.totemLeechPct>0&&!r.vaalPact)
+  if(unit.kind==='totem'&&r.totemLeechPct>0)
     s.playerHp=Math.min(r.maxHp,s.playerHp+amount*r.totemLeechPct);
   // Replica Bones of Ullr: refresh duration on hitting rare/unique.
   if((e.rarity==='rare'||e.isBoss)&&unit.ttl!==null&&unit.duration){

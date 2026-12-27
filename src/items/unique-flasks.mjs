@@ -597,7 +597,6 @@ export function uniqueFlaskOnUse(s, slot, duration, ctx = {}) {
       break;
     }
     case 'forbidden-taste':
-      if (!stats.vaalPact)
         s.playerHp = Math.min(stats.maxHp || s.playerHp,
           s.playerHp + (stats.maxHp || 0) * v(0) / 100);
       break;
@@ -629,7 +628,6 @@ export function uniqueFlaskOnUse(s, slot, duration, ctx = {}) {
     }
     case 'elixir-of-the-unbroken-circle': {
       const n = chargeCount(s, 'endurance');
-      if (!stats.vaalPact)
         s.playerHp = Math.min(stats.maxHp || s.playerHp,
           s.playerHp + (stats.maxHp || 0) * .04 * n);
       if (s.charges?.stacks?.endurance)
@@ -666,8 +664,7 @@ export function tickUniqueFlasks(s, stats, dt, ctx = {}) {
     const f = slot?.flask;
     if (!f || f.kind === 'tincture') continue;
     if (slot.endEffect && slot.endEffectAt <= s.elapsed) {
-      if (slot.endEffect === 'fullLife' && !stats.vaalPact
-        && s.playerHp > 0) s.playerHp = stats.maxHp;
+      if (slot.endEffect === 'fullLife' && s.playerHp > 0) s.playerHp = stats.maxHp;
       if (slot.endEffect === 'debilitate' && e?.hp > 0)
         e.debilitateUntil = s.elapsed + 2;
       slot.endEffect = null; changed = true;
@@ -747,7 +744,7 @@ export function uniqueFlaskOnHit(s, stats, ctx = {}) {
   if ((s.writhingWorms || 0) > 0) {
     s.writhingWorms--;
     gainAllFlaskCharges(s, 1, stats);
-    if (stats.lifeOnKillPct && !stats.vaalPact)
+    if (stats.lifeOnKillPct)
       s.playerHp = Math.min(stats.maxHp,
         s.playerHp + stats.maxHp * stats.lifeOnKillPct);
     if (stats.manaOnKillPct && !stats.cannotGainManaFlask)
@@ -832,7 +829,7 @@ export function uniqueFlaskOnKill(s, stats, ctx = {}) {
         ['fire', 'cold', 'lightning'][Math.floor(rng() * 3)]);
     if (f.unique === 'cinderswallow-urn') {
       const pct = uniqueValue(f, 2) / 100 * scaleOf(slot, stats);
-      if (f.recoverIndex === 0 && !stats.vaalPact)
+      if (f.recoverIndex === 0)
         s.playerHp = Math.min(stats.maxHp, s.playerHp + stats.maxHp * pct);
       else if (f.recoverIndex === 1 && !stats.cannotGainManaFlask)
         s.mana = Math.min(stats.manaCap, (s.mana || 0) + stats.maxMana * pct);
@@ -886,7 +883,7 @@ export function doctorMods(fx) {
 // Skill-use settlement. ctx: {manaCost, vaal, runtime, rng}.
 export function uniqueFlaskOnSkillUse(s, stats, ctx = {}) {
   const zerphi = activeUniqueFlask(s, 'zerphis-last-breath');
-  if (zerphi && ctx.manaCost > 0 && !stats.vaalPact)
+  if (zerphi && ctx.manaCost > 0)
     s.playerHp = Math.min(stats.maxHp, s.playerHp + ctx.manaCost
       * uniqueValue(zerphi.flask, 0) / 100 * scaleOf(zerphi, stats));
   if (ctx.vaal && ctx.runtime) {

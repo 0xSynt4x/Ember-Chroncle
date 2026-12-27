@@ -5,10 +5,10 @@ import {createGame,perform,passivePoints,getStats,serializeGame,deserializeGame,
 import {talentStatChanges} from '../src/ui/talent-view.mjs';
 
 const byId=new Map(TREE_NODES.map(n=>[n.id,n]));
-test('PoB 3.29 groups keep source ids, symmetric links, distinct tiers and non-overlapping frames',()=>{
-  assert.equal(TREE_NODES.length,2006);assert.equal(byId.size,2006);assert.equal(TREE_GROUPS.length,609);
-  assert.equal(new Set(TREE_NODES.map(n=>n.pobId)).size,2006);
-  assert.equal(TREE_NODES.reduce((sum,n)=>sum+n.connections.length,0),2335*2);
+test('PoB 3.19 groups keep source ids, symmetric links, distinct tiers and non-overlapping frames',()=>{
+  assert.equal(TREE_NODES.length,1748);assert.equal(byId.size,1748);assert.equal(TREE_GROUPS.length,546);
+  assert.equal(new Set(TREE_NODES.map(n=>n.pobId)).size,1748);
+  assert.equal(TREE_NODES.reduce((sum,n)=>sum+n.connections.length,0),2045*2);
   for(const n of TREE_NODES){
     assert.ok(n.x>=TREE_BOUNDS.minX&&n.x<=TREE_BOUNDS.maxX);assert.ok(n.y>=TREE_BOUNDS.minY&&n.y<=TREE_BOUNDS.maxY);
     assert.ok(n.icon&&n.name&&n.description);assert.doesNotMatch(n.name,/ · [力韧悟] \d|内环|二环|三环|外环 \d/);

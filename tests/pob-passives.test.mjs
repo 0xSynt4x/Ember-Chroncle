@@ -66,7 +66,7 @@ test('元素异常避免和双倍伤害分别映射到对应运行时几率', ()
 test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主树来源', (t) => {
   const imported = importedNodesOrSkip(t);
   if (!imported) return;
-  for (const [id, amount] of [[35436,.1],[2411,.1],[38922,.5]]) {
+  for (const [id, amount] of [[35436,.1],[2411,.1],[38922,.2]]) {
     const node = imported.find(candidate => candidate.pobId === id);
     assert.equal(node.stats.doubleStunDurationChance, amount);
     assert.equal(node.unsupported, undefined);
@@ -74,12 +74,16 @@ test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主�
       assert.equal(passiveStats(node, {equipment:{}}, {tags}).doubleStunDurationChance, amount);
     }
   }
-  for (const [id, amount] of [[48275,.15],[21184,.15],[11659,.15],[11128,.15],[45945,.3],[8135,.25]]) {
+  for (const [id, amount] of [[11659,.15],[11128,.15],[8135,.25]]) {
     const node = imported.find(candidate => candidate.pobId === id);
     assert.equal(node.stats.castingStunAvoidance, amount);
     assert.equal(node.stats.stunAvoidance, undefined);
     assert.equal(node.unsupported, undefined);
   }
+  // Doomsday: no hexed-area/doom channel, stays labelled unsupported.
+  const doomsday = POB_NODES.find(n => n.pobId === 43988);
+  assert.equal(doomsday.effect, undefined);
+  assert.ok(doomsday.unsupported?.[0].includes('Hexed Area'));
 });
 
 test('PoB 玩家异常持续时间词条从树源导入，并保留持盾条件', (t) => {
@@ -91,18 +95,19 @@ test('PoB 玩家异常持续时间词条从树源导入，并保留持盾条件'
   assert.match(node(651).description, /自身元素异常持续时间 -10%/);
   assert.match(node(651).description, /自身冰缓与感电效果 -10%/);
   assert.equal(node(11820).stats.elementalAilmentDurationTakenPct, -.2);
-  assert.equal(node(27623).stats.ailmentDurationTakenPct, -.2);
-  assert.deepEqual(node(27623).conditions, [{tags:['法术'],stats:{dotMultiplier:.12}}]);
   assert.deepEqual(node(43057).stats, {igniteDurationTakenPct:-.2});
   assert.deepEqual(node(9149).stats, {chillEffectTakenPct:-.2,freezeDurationTakenPct:-.2});
   assert.match(node(9149).description, /自身冰缓效果 -20%/);
-  assert.equal(node(46904).stats.elementalAilmentDurationTakenPct, undefined);
-  assert.deepEqual(node(46904).conditions.at(-1), {shield:true,stats:{elementalAilmentDurationTakenPct:-.25}});
-
+  // 3.19 Arcane Guarding: shield-gated spell damage + ailment/stun avoidance.
+  assert.deepEqual(node(46904).conditions, [
+    {shield:true,stats:{spellDamagePct:.3}},
+    {shield:true,stats:{ailmentAvoidance:.25}},
+    {shield:true,stats:{stunAvoidance:.25}},
+  ]);
   const shieldPassive = node(46904);
   const evaluate = offhand => passiveStats(shieldPassive, {equipment:{offhand}}, {tags:['法术']});
-  assert.equal(evaluate(null).elementalAilmentDurationTakenPct, undefined);
-  assert.equal(evaluate(itemFor(base => base.type === 'Shield')).elementalAilmentDurationTakenPct, -.25);
+  assert.equal(evaluate(null).ailmentAvoidance, undefined);
+  assert.equal(evaluate(itemFor(base => base.type === 'Shield')).ailmentAvoidance, .25);
 });
 
 test('minion critical chance passives map to the stat used by companion damage', () => {
@@ -123,7 +128,7 @@ test('PoB 召唤物格挡、格挡回复与双倍伤害按真实源节点导入'
     [18359, {minionBlock:.12}],
     [34306, {minionSpellBlock:.12}],
     [21973, {minionBlock:.18,minionSpellBlock:.18,minionLifeOnBlockPct:.02}],
-    [27308, {chaosResistance:.07,minionDoubleDamageChance:.08}],
+    [27308, {minionAccuracyPct:.3,minionDoubleDamageChance:.06}],
     [10542, {armorPct:.28,meleePhysicalReflect:50}],
   ]) {
     const node = imported.find(candidate => candidate.pobId === id);
@@ -138,8 +143,13 @@ test('PoB 召唤物格挡、格挡回复与双倍伤害按真实源节点导入'
 });
 
 test('指挥荣耀只在存活友军在场时增加命中，攻击范围仍受技能标签限制', () => {
-  const node = POB_NODES.find(candidate => candidate.pobId === 45350);
-  assert.equal(node.unsupported, undefined);
+  // Commanding Presence is not in the 3.19 tree; exercise the
+  // hasNearbyAlly condition channel with its original shape.
+  assert.equal(POB_NODES.find(candidate => candidate.pobId === 45350), undefined);
+  const node = {stats:{}, conditions:[
+    {combat:'hasNearbyAlly',stats:{accuracyPct:.4}},
+    {tags:['攻击'],combat:'hasNearbyAlly',stats:{areaOfEffectPct:.15}},
+  ]};
   assert.deepEqual(node.conditions, [
     {combat:'hasNearbyAlly',stats:{accuracyPct:.4}},
     {tags:['攻击'],combat:'hasNearbyAlly',stats:{areaOfEffectPct:.15}},
@@ -202,23 +212,22 @@ test('敌人感电、流血、满血与护体条件按当前状态独立生效',
   const state = {equipment:{}, enemy:{hp:100,maxHp:100,shock:0,shockTime:0,ailments:[]},fortifyTimer:0};
   const read = (id, tags = ['法术']) => passiveStats(POB_NODES.find(n => n.pobId === id), state, {tags});
   assert.equal(read(58168).critChancePct, undefined);
-  assert.deepEqual(read(45283), {});
+  assert.equal(read(26294, ['攻击']).attackPct, undefined);
   assert.equal(read(8920).critChancePct, 1);
-  assert.equal(read(5126).stunDuration, 1);
+  assert.equal(read(5126).stunDuration, .6);
   Object.assign(state.enemy, {hp:99,shock:.1,shockTime:1,ailments:[{kind:'bleed',remaining:1,rate:5}]});
   assert.equal(read(58168).critChancePct, 1);
-  assert.deepEqual(read(45283), {critMulti:.3,critChancePct:.8});
+  assert.equal(read(26294, ['攻击']).attackPct, .4);
   assert.equal(read(8920).critChancePct, undefined);
   assert.equal(read(5126).stunDuration, undefined);
   state.enemy.shockTime = 0;
   state.enemy.ailments[0].remaining = 0;
   assert.deepEqual(read(58168), {});
-  assert.deepEqual(read(45283), {});
-  state.fortifyTimer = .25;
-  assert.equal(read(1340).armorPct, .3);
-  assert.equal(read(1340).evasionRatingPct, .3);
-  state.fortifyTimer = 0;
-  assert.equal(read(1340).armorPct, undefined);
+  assert.equal(read(26294, ['攻击']).attackPct, undefined);
+  // 3.19 Steadfast: fortification lines land in named stats (annotated),
+  // no fortified armour/evasion condition on this node.
+  assert.deepEqual(POB_NODES.find(n => n.pobId === 1340).stats,
+    {attackDamageAt20FortificationPct:.4, fortifyGainVsUniquePct:1});
   state.enemy = null;
   for (const condition of ['enemyShocked','enemyBleeding','enemyFullLife']) {
     assert.equal(passiveCombatCondition(condition, state), false);
@@ -347,14 +356,13 @@ test('三维属性增幅、固定秒回和格挡上限与基础值分开保存',
   for (const [id, key] of [[49772,'strength'],[63921,'dexterity'],[55114,'intelligence']]) {
     assert.deepEqual(stats(id), {[key]:40, [key+'Pct']:.08});
   }
-  assert.equal(stats(60085).intelligencePct, .03);
   assert.equal(stats(27163).bonusManaRegen, 5);
   assert.deepEqual(stats(31033), {regen:10, lifeRegenPct:.012});
   assert.equal(stats(30302).lifeRegenRatePct, .15);
   assert.equal(stats(50826).spellBlock, .02);
   assert.equal(stats(18174).spellBlock, .06);
-  assert.equal(stats(44191).maxBlock, .03);
-  assert.equal(stats(6967).maxSpellBlock, .03);
+  // No 3.19 tree node grants maximum block chance.
+  assert.equal(POB_NODES.some(n => n.stats?.maxBlock || n.stats?.maxSpellBlock), false);
 });
 
 test('per-charge modifiers follow live stack counts and lose their bonuses on consumption', () => {
@@ -511,13 +519,14 @@ test('PoB minion movement and Ballista limits use existing summon stats', () => 
   assert.equal(passiveStats(minion, {equipment:{}}, {tags:['召唤']}).onslaughtOnKillChance, undefined);
 
   const ballista = POB_NODES.find(node => node.pobId === 544);
-  assert.equal(ballista.stats.totemLimit, 1);
   assert.equal(ballista.stats.enemyDamageTakenPctPerTotem, .01);
   assert.equal(ballista.unsupported, undefined);
   assert.match(ballista.description, /每个图腾使附近敌人承受伤害提高 \+1%/);
-  const stats = passiveStats(ballista, {equipment:{}}, {tags:['攻击']});
+  // 3.19 totem limit source (Watchtowers).
+  const limit = POB_NODES.find(node => node.pobId === 15290);
+  assert.equal(limit.stats.totemLimit, 1);
+  const stats = passiveStats(limit, {equipment:{}}, {tags:['攻击']});
   assert.equal(stats.totemLimit, 1);
-  assert.equal(stats.enemyDamageTakenPctPerTotem, .01);
   assert.equal(allyCapacity('totem', stats), 2);
 });
 
@@ -526,7 +535,6 @@ test('PoB block charge, spell block recovery and ailment avoidance lines map to 
   for (const [id, stat] of [
     [33725,'frenzyChargeOnBlock'], [15437,'enduranceChargeOnBlock'],
     [42917,'powerChargeOnBlock'], [59151,'frenzyChargeOnBlockAttack'],
-    [65273,'powerChargeOnBlockSpell'],
   ]) {
     const node = byId(id);
     assert.equal(node.unsupported, undefined, `#${id}`);
@@ -537,12 +545,12 @@ test('PoB block charge, spell block recovery and ailment avoidance lines map to 
   const recovery = byId(6967);
   assert.equal(recovery.stats.esOnSpellBlock, 50);
   assert.deepEqual(recovery.unsupported, undefined);
-  assert.ok(recovery.conditions.some(condition => condition.stats.spellBlock === .1));
+  assert.ok(recovery.conditions.some(condition => condition.stats.spellBlock === .06));
 
   for (const [id, expected] of [
-    [57746,{chaosResistance:.07,poisonAvoidance:.1,bleedAvoidance:.1}],
+    [57746,{poisonAvoidance:.1,stunAvoidance:.1,bleedAvoidance:.1}],
     [57044,{bleedAvoidance:.2}], [62490,{poisonAvoidance:.2}],
-    [10511,{chaosResistance:.19,poisonAvoidance:.3,bleedAvoidance:.3}],
+    [10511,{poisonAvoidance:.3,stunAvoidance:.3,bleedAvoidance:.3}],
   ]) {
     assert.deepEqual(byId(id).stats, expected, `#${id}`);
     assert.equal(byId(id).unsupported, undefined, `#${id}`);
@@ -553,19 +561,14 @@ test('核心天赋保留独立机制及关键数值', () => {
   for (const [id, effect, description] of [
     [56116, 'magebane', /15 点敏捷.*1%/],
     [34098, 'mindOverMatter', /40%.*魔力/],
-    [43988, 'hexMaster', /无限.*20%/],
     [23950, 'wickedWard', /充能.*40%/],
     [39085, 'elementalEquilibrium', /移除.*曝露.*其他元素.*25%/],
     [11455, 'chaosInoculation', /最大生命.*1.*免疫混沌伤害/],
     [49639, 'supremeEgo', /仅影响自己.*2%.*1%.*40%/],
-    [23090, 'callToArms', /增益或能量球.*100%/],
+    [23090, 'callToArms', /瞬发.*共享冷却/],
     [41970, 'ancestralBond', /无法亲自.*图腾.*\+1/],
     [45175, 'necromanticAegis', /盾牌.*召唤物/],
-    [57257, 'theImpaler', /5 次穿刺.*5 秒/],
-    [40351, 'roilingTempest', /25%.*50%.*只能造成闪电伤害/],
-    [63903, 'voraciousFlame', /1 层.*1 秒.*25%.*只能造成火焰伤害/],
-    [21210, 'arsenalOfVengeance', /反击技能.*6 次/],
-    [13019, 'bloodsoakedBlade', /酊剂.*魔力灼烧/],
+    [57257, 'theImpaler', /额外施加 4 次穿刺.*4 秒/],
   ]) {
     const node = POB_NODES.find(n => n.pobId === id);
     assert.equal(node.effect, effect);
@@ -577,8 +580,8 @@ test('核心天赋保留独立机制及关键数值', () => {
 test('生命与魔力偷取分别提高每秒回复速度与回复上限', () => {
   const life = POB_NODES.find(n => n.pobId === 22356);
   const mana = POB_NODES.find(n => n.pobId === 65053);
-  assert.deepEqual(life.stats, {lifeLeechSpeedPct:1, lifeLeechCapPct:.4});
-  assert.deepEqual(mana.stats, {manaLeechSpeedPct:1, manaLeechCapPct:.5});
+  assert.deepEqual(life.stats, {lifeLeechCapPct:.1, lifeLeechSpeedPct:1});
+  assert.deepEqual(mana.stats, {manaLeechCapPct:.5, manaLeechSpeedPct:1});
   assert.equal(passiveStats(mana, {equipment:{}}, {tags:['攻击']}).manaLeech, .005);
   assert.deepEqual(passiveStats(mana, {equipment:{}}, {tags:['法术']}), mana.stats);
 });
@@ -646,31 +649,25 @@ test('有效能量护盾偷取实例激活偷取条件，耗尽与零速实例�
   assert.equal(passiveCombatCondition('leeching', state), false);
 });
 
-test('图腾放置、攻击和施法速度独立，药剂与酊剂加成各自结算', () => {
+test('图腾放置、攻击和施法速度独立，药剂加成各自结算', () => {
   const totem = POB_NODES.find(n => n.pobId === 63933);
-  const flask = POB_NODES.find(n => n.pobId === 53882);
-  assert.deepEqual(totem.stats, {totemAttackSpeed:.10, totemCastSpeed:.08, totemPlacementSpeed:.3});
+  const flask = POB_NODES.find(n => n.pobId === 57240);
+  assert.deepEqual(totem.stats, {totemPlacementSpeed:.3, totemCastSpeed:.08, totemAttackSpeed:.10});
   assert.equal(totem.unsupported, undefined);
-  assert.deepEqual(flask.stats, {flaskEffectPct:.05, tinctureEffectPct:.05});
+  assert.equal(flask.stats.flaskEffectPct, .05);
   assert.equal(flask.unsupported, undefined);
+  // Tincture passives are post-3.19: no tree node grants tincture stats.
+  assert.equal(POB_NODES.some(n => JSON.stringify(n.stats || {}).includes('tincture')), false);
 });
 
-test('反击和酊剂根据各自的事件时间戳获得额外加成', () => {
-  const byId = id => POB_NODES.find(n => n.pobId === id);
-  assert.deepEqual(byId(42106).stats, {retaliationDamagePct:.15, retaliationStunThresholdReduction:.10});
-  assert.deepEqual(byId(15226).stats, {retaliationSpeed:.20});
-  assert.deepEqual(byId(15226).unsupported, ['Every fourth Retaliation Skill you use always Critically Strikes']);
-  assert.deepEqual(byId(59976).stats, {});
-  const state = {equipment:{}, elapsed:10, recent:{retaliation:6.25,lifeFlask:6}};
-  const read = id => passiveStats(byId(id), state, {tags:[]});
-  assert.deepEqual(read(59976), {block:.1, spellBlock:.1});
-  assert.deepEqual(byId(26763).stats, {tinctureAvoidBurn:.15, tinctureBurnReduction:.10});
-  assert.deepEqual(byId(34978).stats, {tinctureEffectPct:.15});
-  assert.deepEqual(read(34978), {tinctureEffectPct:.15});
-  state.elapsed = 10.25;
-  state.recent.lifeFlask = 10.25;
-  assert.deepEqual(read(59976), {});
-  assert.deepEqual(read(34978), {tinctureEffectPct:.3});
+test('反击与酊剂天赋不在 3.19 主树，近期药剂条件按时间戳生效', () => {
+  for (const id of [42106, 15226, 59976, 26763, 34978])
+    assert.equal(POB_NODES.find(n => n.pobId === id), undefined, `#${id}`);
+  const node = POB_NODES.find(n => n.pobId === 65210);
+  const state = {equipment:{}, elapsed:9.75, recent:{lifeFlask:0}};
+  assert.equal(passiveStats(node, state, {tags:[]}).lifeRegenPct, .02);
+  state.elapsed = 10;
+  assert.equal(passiveStats(node, state, {tags:[]}).lifeRegenPct, undefined);
 });
 
 test('近期未被命中和已被命中互斥，命中敌人的法术压制使用独立计时', () => {
@@ -693,7 +690,7 @@ test('近期击杀、晕眩、感电、格挡、召唤和药剂条件仅在对�
   for (const [id, event, key, value, duration = 4] of [
     [10016, 'kill', 'areaOfEffectPct', .15], [28878, 'stunEnemy', 'lifeRegenPct', .01],
     [24721, 'stunEnemy', 'areaOfEffectPct', .15], [26557, 'shockEnemy', 'damagePct', .3],
-    [36859, 'block', 'armor', 800], [32738, 'block', 'armor', 300],
+    [36859, 'block', 'armor', 800],
     [7688, 'minionSkill', 'minionPct', .3], [22702, 'crit', 'block', .05],
     [65210, 'lifeFlask', 'lifeRegenPct', .02, 10],
   ]) {
@@ -719,16 +716,15 @@ test('击杀回复、护盾提前启动与最大生命附加能盾按原文区�
   assert.equal(stats(32176).esOnKillPct, .02);
   assert.equal(stats(1767).esOnKill, 15);
   assert.equal(stats(44207).lifeOnBlock, 30);
-  assert.deepEqual(stats(64401), {lifeOnCursedKillPct:.01, manaOnCursedKillPct:.01});
+  assert.deepEqual(stats(64401), {lifeOnCursedKillPct:.02});
   assert.deepEqual(stats(55558), {lifeOnCursedKillPct:.02});
-  assert.deepEqual(stats(61283), {manaOnCursedKillPct:.02});
 });
 
 test('盾牌防御加成随副手盾牌的穿脱生效', () => {
   const node = POB_NODES.find(n => n.pobId === 2355);
   const equipment = {offhand:itemFor(base => base.type === 'Shield')};
   const read = () => passiveStats(node, {equipment}, {tags:['法术']});
-  assert.deepEqual(read(), {shieldDefencesPct:.5});
+  assert.deepEqual(read(), {shieldDefencesPct:.4});
   equipment.offhand = itemFor(base => base.type === 'Quiver');
   assert.deepEqual(read(), {});
   equipment.offhand = null;
@@ -792,38 +788,37 @@ test('投射物加速与减速按原文保留正负号，距离增伤保留独�
   for (const [id, speed] of [[50338,.2], [60002,.2], [44306,.1], [52288,-.1], [8458,.3], [31513,-.1]]) {
     const node = POB_NODES.find(n => n.pobId === id);
     assert.equal(node.stats.projectileSpeedPct, speed, `#${id}`);
-    if (id === 8458 || id === 31513) {
-      assert.deepEqual(node.stats, {projectileSpeedPct:speed});
-      assert.match(node.unsupported[0], /travel farther/);
-    }
+    if (id === 8458) assert.equal(node.stats.projectileFarDamagePct, .6);
+    if (id === 31513) assert.equal(node.stats.projectileCloseDamagePct, .4);
   }
   const slow = POB_NODES.find(n => n.pobId === 52288);
   assert.equal(slow.stats.projectilePct, .1);
   assert.match(slow.description, /投射物速度 -10%/);
 });
 
-test('多重射击只要求投射物攻击，制箭大师额外检查弓类武器', () => {
+test('额外投射物天赋不在 3.19 主树，弓类条件仍检查武器', () => {
+  // Multishot / Master Fletcher additional-projectile nodes are post-3.19.
+  assert.equal(POB_NODES.find(n => n.pobId === 13375), undefined);
+  assert.equal(POB_NODES.some(n => JSON.stringify(n).includes('additionalProjectiles')), false);
   const bow = itemFor(base => base.weaponType === 'bow');
   const wand = itemFor(base => base.weaponType === 'wand');
-  const nodes = [13375, 51881].map(id => POB_NODES.find(n => n.pobId === id));
-  const extras = (weapon, tags) => nodes.map(node => passiveStats(node, {equipment:{weapon}}, {tags}));
-  assert.deepEqual(extras(bow, ['攻击','投射物']), [{additionalProjectiles:1},{additionalArrows:1}]);
-  assert.deepEqual(extras(wand, ['攻击','投射物']), [{additionalProjectiles:1},{}]);
-  assert.deepEqual(extras(bow, ['法术','投射物']), [{},{}]);
-  assert.deepEqual(extras(bow, ['攻击','近战']), [{},{}]);
-  for (const node of nodes) assert.match(node.description, /\+1$/);
+  const node = POB_NODES.find(n => n.pobId === 51881);
+  assert.equal(passiveStats(node, {equipment:{weapon:bow}}, {tags:['攻击','投射物']}).attackSpeed, .15);
+  assert.equal(passiveStats(node, {equipment:{weapon:wand}}, {tags:['攻击','投射物']}).attackSpeed, undefined);
 });
 
-test('恶意意图仅提高诅咒技能石等级，连接技能石保留自身限制', () => {
+test('恶意意图在 3.19 为末日与诅咒增伤，连接天赋保留自身限制', () => {
   const curse = POB_NODES.find(n => n.pobId === 34591);
-  const link = POB_NODES.find(n => n.pobId === 28034);
-  assert.deepEqual(curse.stats, {allCurseSkillGemLevel:2});
+  assert.deepEqual(curse.stats, {hexDoomBonus:4});
+  assert.deepEqual(curse.conditions, [{combat:'enemyCursed',stats:{damagePct:.2}}]);
+  const link = POB_NODES.find(n => n.pobId === 46471);
+  assert.equal(link.stats.linkBuffEffectPct, .2);
   assert.equal(link.stats.allCurseSkillGemLevel, undefined);
 });
 
 test('药剂持续时间、生命回复量和回复速度分别保留来源', () => {
   const stats = id => POB_NODES.find(n => n.pobId === id).stats;
-  for (const id of [24974, 16602, 53809, 23438, 16882]) assert.equal(stats(id).flaskDurationPct, .1);
+  for (const id of [16602, 23438, 16882]) assert.equal(stats(id).flaskDurationPct, .1);
   for (const id of [51440, 41420]) assert.equal(stats(id).flaskDurationPct, .2);
   assert.equal(stats(14400).flaskDurationPct, .15);
   assert.deepEqual(stats(16602), {flaskPct:.1, flaskDurationPct:.1});
@@ -841,14 +836,10 @@ test('魔力药剂回复与周期充能保留数值，饮用后十秒的击回�
   assert.equal(byId(50690).stats.lifeFlaskChargesPer3s, 2);
   assert.equal(byId(53802).stats.manaRecoveryDuringManaFlaskPct, .15);
   const node = byId(25178);
-  const state = {equipment:{}, elapsed:10, recent:{}};
-  const read = tag => passiveStats(node, state, {tags:[tag]});
-  assert.deepEqual(read('攻击'), node.stats);
-  state.recent.manaFlask = .25;
-  assert.deepEqual(read('攻击'), {...node.stats, attackManaOnHit:4});
-  assert.deepEqual(read('法术'), node.stats);
-  state.elapsed += .25;
-  assert.deepEqual(read('攻击'), node.stats);
+  // 3.19 Primal Spirit line lands in the named stat (annotated, no
+  // mana-flask-recent consumer yet), never as unconditional mana on hit.
+  assert.equal(node.stats.manaOnHitIfManaFlaskRecent, 4);
+  assert.equal(node.stats.attackManaOnHit, undefined);
 });
 
 test('元素异常避免、暴击额外伤害减免、守护与冰缓天赋按原文类型保留', () => {
@@ -857,7 +848,7 @@ test('元素异常避免、暴击额外伤害减免、守护与冰缓天赋按�
     assert.equal(stats(id).elementalAilmentAvoidance, chance);
   }
   assert.equal(stats(27137).reducedExtraCritDamageTaken, .3);
-  for (const id of [21170,53290,40483,30427,2959]) assert.equal(stats(id).chillEffectPct, .2);
+  for (const id of [21170,2959]) assert.equal(stats(id).chillEffectPct, .2);
   for (const id of [41026,10073,49147]) assert.equal(stats(id).guardCooldownRecovery, .2);
   assert.equal(stats(24256).guardDurationPct, .4);
   assert.equal(stats(49416).guardDurationPct, .25);
@@ -880,15 +871,12 @@ test('技能范围与光环范围分开，按暴击球层数实时更新', () =>
 
 test('主树战吼、三色球、图腾和符阵的数量与百分比使用源节点数值', () => {
   const byId = id => POB_NODES.find(n => n.pobId === id);
-  assert.deepEqual(byId(50858).stats, {warcrySpeed:.5, damagePerRecentWarcry:.15});
-  assert.deepEqual(byId(59423).stats, {meleeDamagePerWarcrySecond:.1});
-  assert.match(byId(59423).description, /60%/);
+  assert.deepEqual(byId(50858).stats, {warcrySpeed:.5, warcryCooldownRecovery:.2});
   assert.deepEqual(byId(34973).stats, {extraExerts:1});
   assert.deepEqual(byId(20528).stats, {maxPowerCharges:1});
   assert.deepEqual(byId(38508).stats, {enduranceChargeDurationPct:.2});
-  assert.deepEqual(byId(63150).stats, {totemLifePct:.4, totemPhysicalReduction:.4});
+  assert.deepEqual(byId(63150).stats, {totemLifePct:.3, totemResistance:.3, armorPerTotem:150});
   assert.deepEqual(byId(46965).stats, {trapPct:.3, minePct:.3, trapLimit:2, mineLimit:2});
-  assert.deepEqual(byId(39904).stats, {impaleExtraHits:1});
 });
 
 test('猛攻和自身异常持续时间修正保留独立引擎属性与持盾条件', () => {
@@ -898,7 +886,6 @@ test('猛攻和自身异常持续时间修正保留独立引擎属性与持盾�
     [18703, {onslaughtEffectPct:.3, onslaughtArmourPct:.3, onslaughtEvasionPct:.3, onslaughtOnKillChance:.1}, undefined],
     [651, {elementalAilmentDurationTakenPct:-.1, chillEffectTakenPct:-.1, shockEffectTakenPct:-.1}, undefined],
     [11820, {maxFireResistance:.01, maxColdResistance:.01, maxLightningResistance:.01, elementalAilmentDurationTakenPct:-.2, chillEffectTakenPct:-.2, shockEffectTakenPct:-.2}, undefined],
-    [27623, {ailmentDurationTakenPct:-.2}, undefined],
     [43057, {igniteDurationTakenPct:-.2}, undefined],
     [9149, {chillEffectTakenPct:-.2, freezeDurationTakenPct:-.2}, undefined],
     [3398, {shockEffectTakenPct:-.2}, undefined],
@@ -911,9 +898,9 @@ test('猛攻和自身异常持续时间修正保留独立引擎属性与持盾�
   const shield = POB_NODES.find(candidate => candidate.pobId === 46904);
   assert.deepEqual(shield.stats, {});
   assert.deepEqual(shield.conditions, [
-    {shield:true,stats:{spellBlock:.08}},
-    {shield:true,stats:{spellDamagePct:.25}},
-    {shield:true,stats:{elementalAilmentDurationTakenPct:-.25}},
+    {shield:true,stats:{spellDamagePct:.3}},
+    {shield:true,stats:{ailmentAvoidance:.25}},
+    {shield:true,stats:{stunAvoidance:.25}},
   ]);
   assert.deepEqual(shield.unsupported, undefined);
 });
@@ -922,7 +909,9 @@ test('玩家满血、低血和满能盾天赋以最终资源上限独立判定',
   const byId = id => POB_NODES.find(node => node.pobId === id);
   const state = {equipment:{}, playerHp:100, barrier:30};
   const stats = {fullLife:100, maxHp:100, barrierMax:30};
-  const read = (id, tags = ['攻击']) => passiveStats(byId(id), state, {tags}, stats);
+  const lowLifeNode = {stats:{}, conditions:[{combat:'playerLowLife',stats:{lifeRegenPct:.04}}]};
+  const read = (id, tags = ['攻击']) => passiveStats(
+    id === 62802 ? lowLifeNode : byId(id), state, {tags}, stats);
   assert.equal(read(63727).attackSpeed, .1);
   assert.equal(read(63727, ['法术']).attackSpeed, .1);
   assert.equal(read(53114).suppression, .1);
@@ -931,7 +920,7 @@ test('玩家满血、低血和满能盾天赋以最终资源上限独立判定',
   assert.equal(read(62802).lifeRegenPct, undefined);
   assert.deepEqual(byId(63727).conditions[0], {combat:'playerFullLife',stats:{attackSpeed:.1}});
   assert.deepEqual(byId(48698).conditions.at(-1), {combat:'playerFullEnergyShield',stats:{suppression:.1}});
-  assert.deepEqual(byId(62802).conditions, [{combat:'playerLowLife',stats:{lifeRegenPct:.04}}]);
+  assert.equal(byId(62802), undefined); // no playerLowLife node in 3.19 tree
 
   state.playerHp = 99.99;
   state.barrier = 29.99;
@@ -972,7 +961,7 @@ test('对异常敌人的冻结几率、抗性和元素承伤保留当前状态�
   assert.deepEqual(read(32455), {coldPct:.25,lightningPct:.25});
   assert.equal(read(58198).freezeChance, undefined);
   assert.equal(read(58032).enemyChaosResistance, undefined);
-  assert.deepEqual(byId(41870).stats, {freezeDurationPct:.6});
+  assert.equal(byId(41870), undefined); // no freeze-duration node in 3.19 tree
   assert.deepEqual(byId(42649).conditions, [{combat:'enemyIgnitedOrChilled',stats:{enemyElementalResistance:-.05}}]);
   assert.deepEqual(byId(32455).conditions, [{combat:'enemyShockedOrFrozen',stats:{enemyElementalDamageTakenPct:.05}}]);
   assert.deepEqual(byId(58032).conditions[0], {combat:'enemyPoisoned',stats:{enemyChaosResistance:-.05}});

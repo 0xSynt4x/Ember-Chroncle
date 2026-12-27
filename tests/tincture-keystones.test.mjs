@@ -4,20 +4,18 @@ import {advanceGame, createGame, getStats, perform} from '../src/core/engine.mjs
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {
   generateTincture, tinctureWeaponStats, tinctureBurnRate, tinctureCooldown,
 } from '../src/items/tinctures.mjs';
 import {generateFlask} from '../src/items/flasks.mjs';
 
-// Passive nodes (pob ids): tincture effect +10%, avoid burn 15% +
-// burn reduction 10%, cooldown recovery 25%, mana on kill 1% x2,
-// mana on use 15%, Nature's Concoction (adjacent flask charges).
-const NODE = {
-  effect: 'pob-21019', avoid: 'pob-26763', cooldown: 'pob-37425',
-  manaOnKill: ['pob-11800', 'pob-31438'], manaOnUse: 'pob-52030',
-  adjacent: 'pob-2275',
-};
+// Tincture passives/keystone are post-3.19: the 3.19 tree grants no
+// tincture stats. The tincture system itself stays (drop pool to 3.19
+// only closes acquisition), so these tests inject the stat channel
+// directly through a weapon implicit instead of allocating nodes.
+function grant(state, stat, value) {
+  state.equipment.weapon.implicits.push({stat, value});
+}
 
 function setup(skillId = 'cleave', seed = 11) {
   const state = createGame('duelist', seed);
@@ -71,14 +69,14 @@ test('tincture effect node scales the active tincture in engine stats', () => {
   advanceGame(state, 1);
   assert.equal(slot.tinctureActive, true);
   const plain = getStats(state).elementalDamagePct;
-  state.allocated.push(NODE.effect);
+  grant(state, 'tinctureEffectPct', .1);
   const boosted = getStats(state).elementalDamagePct;
   assert.ok(boosted - plain > .08, `+10% effect on .85 implicit: ${plain} -> ${boosted}`);
 });
 
 test('mana on use recovers maximum mana on activation', () => {
   const state = setup();
-  state.allocated.push(NODE.manaOnUse);
+  grant(state, 'tinctureManaOnUse', .15);
   const slot = equipTincture(state);
   state.mana = 1;
   advanceGame(state, .5);
@@ -89,9 +87,8 @@ test('mana on use recovers maximum mana on activation', () => {
 
 test('avoid burn rolls per stack and burn reduction slows accumulation', () => {
   const state = setup();
-  // Stack the same node to reach 100% avoid (engine sums allocated
-  // nodes); burn reduction also stacks, rate .7*(1-.7)=.21/s.
-  for (let i = 0; i < 7; i++) state.allocated.push(NODE.avoid);
+  grant(state, 'tinctureAvoidBurn', 1.05);
+  grant(state, 'tinctureBurnReduction', .7);
   const slot = equipTincture(state);
   advanceGame(state, 8);
   assert.equal(slot.tinctureActive, true);
@@ -105,7 +102,7 @@ test('avoid burn rolls per stack and burn reduction slows accumulation', () => {
 
 test('cooldown recovery node shortens tincture cooldown', () => {
   const state = setup();
-  state.allocated.push(NODE.cooldown);
+  grant(state, 'tinctureCooldownRecovery', .25);
   const slot = equipTincture(state);
   slot.tinctureThreshold = 1;
   for (let i = 0; i < 40 && slot.tinctureActive !== false || (slot.cooldownUntil || 0) <= state.elapsed; i++) {
@@ -123,7 +120,7 @@ test('mana on kill while tincture active', () => {
   advanceGame(state, 1);
   assert.equal(slot.tinctureActive, true);
   const control = structuredClone(state);
-  state.allocated.push(...NODE.manaOnKill);
+  grant(state, 'tinctureManaOnKill', .02);
   for (const s of [state, control]) {
     s.enemy.hp = 1; s.enemy.maxHp = 1e12;
     s.mana = getStats(s).manaCap / 2;
@@ -137,7 +134,7 @@ test('mana on kill while tincture active', () => {
 
 test('adjacent flasks gain charges on melee hit, once per second', () => {
   const state = setup();
-  state.allocated.push(NODE.adjacent);
+  grant(state, 'tinctureAdjacentFlaskCharges', 2);
   assert.equal(getStats(state).tinctureAdjacentFlaskCharges, 2);
   const slot = equipTincture(state, 2);
   for (const i of [1, 3, 4]) {
@@ -155,11 +152,12 @@ test('adjacent flasks gain charges on melee hit, once per second', () => {
 
 test('Bloodsoaked Blade drains life instead of mana, same threshold rules', () => {
   const state = setup();
-  grantMechanicTalent(state, 'bloodsoakedBlade');
+  grant(state, 'bloodsoakedBlade', 1);
   assert.equal(getStats(state).bloodsoakedBlade, 1);
   const slot = equipTincture(state);
   const control = structuredClone(state);
-  control.allocated = control.allocated.filter(id => id !== 'pob-13019');
+  control.equipment.weapon.implicits =
+    control.equipment.weapon.implicits.filter(m => m.stat !== 'bloodsoakedBlade');
   for (const s of [state, control]) {
     s.playerHp = getStats(s).maxHp;
     s.mana = getStats(s).manaCap;
@@ -175,7 +173,7 @@ test('Bloodsoaked Blade drains life instead of mana, same threshold rules', () =
 
 test('Bloodsoaked Blade tincture activates with no mana and stops at life threshold', () => {
   const state = setup();
-  grantMechanicTalent(state, 'bloodsoakedBlade');
+  grant(state, 'bloodsoakedBlade', 1);
   const slot = equipTincture(state);
   slot.tinctureThreshold = 1;
   state.mana = 0;

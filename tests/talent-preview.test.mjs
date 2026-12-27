@@ -6,10 +6,10 @@ import {talentStatChanges} from '../src/ui/talent-view.mjs';
 
 test('PoB 防御与回复天赋的单点收益、实际分配和返还预览一致',()=>{
   for(const [pobId,key,ratio] of [
-    [8348,'suppression',true], [57746,'chaosResistance',true],
+    [8348,'suppression',true], [54954,'chaosResistance',true],
     [3452,'chargeRate',false], [3452,'energyShieldRechargePct',true],
     [62094,'lifeLeechCap',false],
-    [65053,'manaLeechCap',false], [41819,'lifeLeechSpeedPct',true],
+    [65053,'manaLeechCap',false], [37887,'lifeLeechSpeedPct',true],
     [54872,'manaLeechSpeedPct',true],
   ]){
     const state=createGame('witch',22);

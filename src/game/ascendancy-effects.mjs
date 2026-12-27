@@ -574,12 +574,11 @@ const RULES = [
     {globalCooldownRecovery: .5}],
   [/^Chaos Skills have (\d+)% increased Area of Effect$/, m => ({areaOfEffectPct: pct(m[1])})],
   // --- passive points (Ascendant) ---
-  [/^Grants (\d+) Passive Skill Points?$/, m => ({passivePointsBonus: Number(m[1])})],
-  // "Can Allocate Passives from the X's starting point" has no stat
-  // rule: starting-point allocation is settled by the passive-points
-  // system from the original line, and Path of X grants exactly the
-  // original +2 points from its "Grants 2 Passive Skill Points" line
-  // (the two must not stack into +4).
+  // Neither "Grants N Passive Skill Points" nor "Can Allocate Passives
+  // from the X's starting point" has a stat rule here: both are settled
+  // by the passive-points system (budget + virtual origin) from the
+  // original lines, so Path of X grants exactly the original +2 points
+  // once, with no passivePointsBonus stat mapping to double-count.
   [/^Projectiles have 30% chance to be able to Chain when colliding with terrain$/, {extraChain: 1}],
   [/^If you've Blocked in the past 10 seconds, you and nearby Allies cannot be Stunned$/,
     {stunImmuneBlockedRecently: 1}],

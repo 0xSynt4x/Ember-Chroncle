@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ASCENDANCY_TREES} from '../src/data/ascendancy-data.mjs';
 import {ascLineStats, ascNodeExtraStats} from '../src/game/ascendancy-effects.mjs';
+import {ascNodePassivePoints} from '../src/core/passive-points.mjs';
 import {newAscSys, ascSystemStats, tickAscSystems, ascOnHit} from '../src/game/ascendancy-systems.mjs';
 
 const state = (elapsed = 0) => ({elapsed, level: 80, recent: {}, flasks: [],
@@ -35,7 +36,8 @@ test('every unsupported line maps, is labelled not-effective, or is Path of X', 
       for (const line of n.unsupported || []) {
         total++;
         if (ascLineStats(line)) mapped++;
-        else if (/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())) path++;
+        else if (/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())
+          || /^Grants \d+ Passive Skill Points?$/.test(line.trim())) path++;
         else {
           labelled++;
           assert.ok((n.description || '').includes('未生效：' + line.replace(/\s+/g, ' ')),
@@ -43,15 +45,16 @@ test('every unsupported line maps, is labelled not-effective, or is Path of X', 
         }
       }
   assert.deepEqual({total, mapped, labelled, path},
-    {total: 424, mapped: 373, labelled: 45, path: 6});
+    {total: 424, mapped: 355, labelled: 45, path: 24});
 });
 
-test('Path of X grants exactly +2 passive points, Can Allocate adds no stats', () => {
+test('Path of X grants exactly +2 passive points once, no stat mapping', () => {
   const paths = ASCENDANCY_TREES.Ascendant.filter(n =>
     (n.lines || []).some(l => /^Can Allocate Passives from/.test(l)));
   assert.equal(paths.length, 6);
   for (const n of paths) {
-    assert.equal(ascNodeExtraStats(n).stats.passivePointsBonus, 2, n.pobName);
+    assert.equal(ascNodePassivePoints(n), 2, n.pobName);
+    assert.equal(ascNodeExtraStats(n).stats.passivePointsBonus, undefined, n.pobName);
     const can = n.lines.find(l => /^Can Allocate Passives from/.test(l));
     assert.equal(ascLineStats(can), null);
   }

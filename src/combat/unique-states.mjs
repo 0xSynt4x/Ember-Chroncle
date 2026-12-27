@@ -973,7 +973,7 @@ export function uniqueStatesOnBlock(s, stats, ctx) {
 
 export function uniqueStatesOnSuppress(s, stats, ctx) {
   const life = findLines(s, LINES.lifeOnSuppress)[0];
-  if (life && !stats.vaalPact) ctx.healFlat(rolled(life));
+  if (life) ctx.healFlat(rolled(life));
   const debilitate = findLines(s, LINES.debilitateOnSuppress)[0];
   if (debilitate) ctx.debilitateEnemy(Number(debilitate.match[1]));
 }
@@ -1180,7 +1180,7 @@ export function tickUniqueStates(s, stats, dt, ctx) {
   const kingsguard = sumRolled(s, LINES.kingsguardLifeOnLose);
   if (kingsguard && s.charges) {
     const lost = s.charges.lost.endurance - u.lastLostEndurance;
-    if (lost > 0 && !stats.vaalPact) ctx.healFlat(kingsguard * lost);
+    if (lost > 0) ctx.healFlat(kingsguard * lost);
   }
   if (s.charges) u.lastLostEndurance = s.charges.lost.endurance;
   // Per-second charge gains.

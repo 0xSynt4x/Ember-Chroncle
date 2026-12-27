@@ -79,7 +79,7 @@ function actOnce(s){
   advanceEncounter(s,.25);
 }
 test('specialized passives raise the matching ailment tick, not the direct hit',()=>{
-  for(const [skill,kind,id] of [['heavy','bleed','pob-12033'],['viper','poison','pob-45810'],['fireball','ignite','pob-54396'],['fireball','ignite','pob-46289']]){
+  for(const [skill,kind,id] of [['heavy','bleed','pob-11568'],['viper','poison','pob-45810'],['fireball','ignite','pob-54396'],['fireball','ignite','pob-46289']]){
     const normal=build('scion',skill);if(kind==='bleed')setSupports(normal,['bleed-support']);
     const boosted=structuredClone(normal);boosted.allocated.push(id);
     assert.equal(getStats(normal).typedDamage,getStats(boosted).typedDamage);
@@ -96,6 +96,8 @@ function routesFrom(classId){
   const routes=new Map([[CLASS_START_NODES[classId],[]]]);
   for(const [last,path] of routes){
     for(const id of map.get(last).connections){
+      // Another class's starting node can never be allocated or traversed.
+      if(map.get(id).kind==='start'&&id!==CLASS_START_NODES[classId])continue;
       if(!routes.has(id))routes.set(id,[...path,id]);
     }
   }
@@ -233,15 +235,14 @@ test('active and support instances in separate link groups never share support e
 });
 test('seven roots reach every PoB node within the level 100 budget',()=>{
   assert.equal(new Set(Object.values(CLASS_START_NODES)).size,7);
-  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,48);
-  assert.equal(TREE_NODES.length,2006);
+  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,43);
+  assert.equal(TREE_NODES.length,1748);
   for(const c of CLASSES){
     const s=createGame(c.id,42);s.level=100;assert.equal(passivePoints(s),99);
     const routes=routesFrom(c.id);
-    assert.equal(routes.size,TREE_NODES.length);
-    for(const node of TREE_NODES){
-      const path=routes.get(node.id);
-      assert.ok(path.length<=33,`${c.id}/${node.id}`);
+    assert.equal(routes.size,TREE_NODES.length-6);
+    for(const [id,path] of routes){
+      assert.ok(path.length<=33,`${c.id}/${id}`);
       assert.ok(treeConnected([s.allocated[0],...path],c.id));
     }
     assert.equal(perform(s,'allocate',{nodeId:`${c.id}-0-10`}).ok,false);
@@ -298,9 +299,9 @@ test('crimson dance changes the bleed stack limit; poison stacks are uncapped',(
   const poison=build('scion','viper');poison.enemy.ailments=Array.from({length:10},(_,i)=>({kind:'poison',rate:i+1,remaining:1}));
   advanceEncounter(poison,.25);assert.equal(poison.enemy.ailments.filter(a=>a.kind==='poison').length,10);
 });
-test('vaal pact blocks life recovery other than leech; zealot oath regenerates a damage-absorbing shield',()=>{
+test('vaal pact disables life regeneration only; zealot oath regenerates a damage-absorbing shield',()=>{
   const vaal=build('scion','cleave',['vaalPact']);const hp=vaal.playerHp;advanceEncounter(vaal,1);assert.equal(vaal.playerHp,hp);
-  assert.equal(perform(vaal,'flask').ok,false);
+  assert.equal(perform(vaal,'flask').ok,true,'flask recovery works under Vaal Pact (3.19)');
   const shield=build('scion','cleave',['zealotsOath']);shield.allocated.push(...TREE_NODES.filter(n=>n.stats?.energyShield).slice(0,6).map(n=>n.id));const original=shield.playerHp;advanceEncounter(shield,1);assert.ok(shield.barrier>0);shield.enemy.damage=1;shield.enemy.interval=.25;shield.enemyTimer=1;advanceEncounter(shield,.25);assert.equal(shield.playerHp,original);
 });
 test('elemental overload grants more elemental damage for 8 seconds after a crit',()=>{
@@ -310,10 +311,12 @@ test('elemental overload grants more elemental damage for 8 seconds after a crit
   const active=getStats(s);assert.equal(active.elementalOverloadActive,true);
   assert.ok(active.damageParts.fire>before.damageParts.fire*1.3);
 });
-test('perfect agony sets the ailment DoT multiplier from crit multiplier without reducing hit damage',()=>{
+test('perfect agony: hit damage 30% less, crit ailment DoT multiplier from crit modifiers',()=>{
   const agony=build('scion','viper',['perfectAgony']);const plain=build('scion','viper');
   assert.equal(getStats(agony).skillMultiplier,getStats(plain).skillMultiplier);
-  assert.ok(getStats(agony).ailmentRates.poison>getStats(plain).ailmentRates.poison);
+  assert.ok(Math.abs(getStats(agony).typedDamage/getStats(plain).typedDamage-.7)<.02);
+  // Panel ailment rate is the non-crit rate; the bonus applies on crit.
+  assert.equal(getStats(agony).ailmentRates.poison,getStats(plain).ailmentRates.poison);
 });
 test('point blank scales projectile damage by enemy distance',()=>{
   const near=build('scion','split',['pointBlank']);near.enemy.distance=5;

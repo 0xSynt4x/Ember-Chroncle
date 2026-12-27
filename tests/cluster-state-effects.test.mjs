@@ -69,11 +69,10 @@ test('herald/curse/minion/totem/brand notables have no unsupported lines left', 
   for (const name of done)
     assert.equal(CLUSTER_NOTABLES[name].unsupported, undefined,
       `${name}: ${CLUSTER_NOTABLES[name].unsupported}`);
-  // Spatial lines stay unsupported by design (single-target model).
-  assert.ok(CLUSTER_NOTABLES['Ancestral Reach'].unsupported
-    .some(line => line.includes('Placement range')));
-  assert.ok(CLUSTER_NOTABLES['Chip Away'].unsupported
-    .some(line => line.includes('Attachment range')));
+  // Spatial lines land in named stats annotated 暂无实际效果
+  // (single-target model), never in a generic damage bonus.
+  assert.equal(CLUSTER_NOTABLES['Ancestral Reach'].stats.totemPlacementRangePct, .25);
+  assert.equal(CLUSTER_NOTABLES['Chip Away'].stats.brandRecallAttachmentRangePct, .2);
 });
 
 // Socket a Megalomaniac carrying the given notables and allocate it fully.

@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {readWarcries} from '../tools/import-pob-warcries.mjs';
 import {createCharges} from '../src/combat/charges.mjs';
-import {createGame, perform} from '../src/core/engine.mjs';
+import {createGame, perform, passivePoints, getStats} from '../src/core/engine.mjs';
 import {socketInfo} from '../src/items/sockets.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 import {warcryView} from '../src/ui/warcry-view.mjs';
@@ -275,12 +275,16 @@ test('坚决按威力回复生命，产球遵守来源、上限和战争召唤',
     const boss = session('enduring');
     boss.enemy.isBoss = true;
     const r = {callToArms, warcryPower:.5, warcryBuffEffect:.2, warcryDuration:.2, warcryTauntDamageTaken:.08};
+    // Call to Arms (3.19): instant cast, shared cooldown; duration, buff
+    // and charge grant are unchanged. Instant cast completes on the
+    // first tick, so after 4 ticks 2.25s of the 3s buff remain.
     advance(boss, r, 4);
     assert.equal(boss.warcries.power, 30);
-    assert.equal(boss.warcries.tauntRemaining, callToArms ? 6 : 3);
-    assert.equal(boss.warcries.buffRemaining, callToArms ? 0 : 3);
-    assert.equal(boss.charges.stacks.endurance.length, callToArms ? 0 : 3);
-    near(bonuses(boss, r).lifeRegenPct, callToArms ? 0 : .12);
+    assert.equal(boss.warcries.tauntRemaining, callToArms ? 2.25 : 3);
+    assert.equal(boss.warcries.buffRemaining, callToArms ? 2.25 : 3);
+    assert.equal(boss.charges.stacks.endurance.length, 3);
+    near(bonuses(boss, r).lifeRegenPct, .12);
+    assert.equal(warcryInfo(boss, r).castTime, callToArms ? 0 : warcryInfo(boss, {}).castTime);
     near(warcryDamageTaken(boss, boss.enemy, r, true), .08);
   }
 });
@@ -300,8 +304,15 @@ test('先祖战吼按威力提高元素抗性和上限，仅打击可用，战�
   assert.equal(s.warcries.exerts, 7);
   resetWarcries(s);
   advance(s, {...r,callToArms:true}, 4);
-  assert.equal(bonuses(s, r).resistance, 0);
+  assert.ok(bonuses(s, r).resistance > 0, 'Call to Arms keeps the buff');
   assert.equal(s.warcries.exerts, 8);
+  // Shared cooldown: switching warcry does not refresh it.
+  const shared = session('enduring');
+  advance(shared, {callToArms:true}, 1);
+  assert.ok(shared.warcries.cooldown > 0);
+  const cooldown = shared.warcries.cooldown;
+  assert.ok(chooseWarcry(shared, 'intimidating').ok);
+  assert.equal(shared.warcries.cooldown, cooldown);
 });
 
 test('战吼速度和冷却小数跨帧保留，连续施放次数与实际周期吻合', () => {
@@ -355,4 +366,16 @@ test('技能页显示解锁等级、费用、计时、竭尽和当前构筑限�
   assert.match(quality, /冷却 7.84 秒/);
   assert.match(quality, /每 1% 战吼品质提高 2% 冷却恢复速度/);
   assert.match(quality, /data-action="warcry-quality" data-id="intimidating" disabled/);
+});
+
+test('战争召唤基石真消费天赋点', () => {
+  const s = createGame('duelist', 42);
+  s.level = 100;
+  const before = passivePoints(s);
+  const result = perform(s, 'allocate-path', {nodeId:'pob-23090'});
+  assert.ok(result.ok, result.message);
+  assert.ok(s.allocated.includes('pob-23090'));
+  // Every node on the route, keystone included, spends a real point.
+  assert.equal(before - passivePoints(s), s.allocated.length - 1);
+  assert.equal(getStats(s).callToArms, 1);
 });

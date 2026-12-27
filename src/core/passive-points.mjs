@@ -1,5 +1,4 @@
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
-import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {CLASS_START_NODES} from './talent-tree.mjs';
 
 // Ascendancy id -> PoB tree name. Scion's custom branches share the
@@ -48,16 +47,16 @@ export function pathOriginStartIds(s){
   }
   return origins;
 }
-// Passive points granted by one ascendancy node. Path of X carries both
-// "Can Allocate Passives from ..." and "Grants 2 Passive Skill Points";
-// the original grants 2 points total, so an explicit Grants line is the
-// whole bonus and must not stack with any mapping of the allocate line.
+// Passive points granted by one ascendancy node: the single source is
+// the original "Grants N Passive Skill Points" line. Path of X also
+// carries "Can Allocate Passives from ..." (virtual origin above), which
+// grants no points by itself; the original total is exactly +2.
 export function ascNodePassivePoints(node){
   for(const line of nodeLines(node)){
     const m=String(line).match(/^Grants (\d+) Passive Skill Points?$/);
     if(m)return Number(m[1]);
   }
-  return ascNodeExtraStats(node).stats.passivePointsBonus||0;
+  return 0;
 }
 
 export function totalPassiveBudget(s){

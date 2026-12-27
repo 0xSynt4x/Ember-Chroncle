@@ -50,7 +50,9 @@ test('3.19 专精：55 类 302 效果 257 簇，簇→类型为原版映射', ()
   assert.equal(effects.length, 302);
   assert.equal(new Set(effects.map(effect => effect.effect)).size, 302);
   const selectable = effects.filter(effect => effect.stats);
-  assert.equal(selectable.length, 75);
+  // 79 selectable: 3.19 wording rules additionally settle axe rage,
+  // claw life/mana on hit, reduced mana cost and totem action-speed floor.
+  assert.equal(selectable.length, 79);
   // 可选效果必须全行结算：无 unsupported、无 conditions、文案不带未结算。
   for (const effect of selectable) {
     assert.ok(!effect.unsupported?.length, String(effect.effect));

@@ -24,17 +24,15 @@ function description(s, r, info) {
   if (info.next) text.push(`下一档基础 ${info.next.base} 级需要角色 ${info.next.requirements.level} 级、力量 ${info.next.requirements.strength}。`);
   if (id === 'intimidating') {
     text.push(`嘲讽期间目标受到的攻击伤害提高 10%。接下来 ${info.exerts} 次近战攻击造成双倍伤害。`);
-    if (!r.callToArms) text.push('每 5 威力提高 3% 移动速度，最多计算 30 威力。');
+    text.push('每 5 威力提高 3% 移动速度，最多计算 30 威力。');
   } else if (id === 'enduring') {
-    if (!r.callToArms) {
-      text.push('每 5 威力每秒回复 2% 最大生命，最多计算 25 威力。');
-      text.push(s.charges.enabled ? '每 5 威力获得 1 颗耐力球。' : '开启三色球后，每 5 威力获得 1 颗耐力球。');
-    }
+    text.push('每 5 威力每秒回复 2% 最大生命，最多计算 25 威力。');
+    text.push(s.charges.enabled ? '每 5 威力获得 1 颗耐力球。' : '开启三色球后，每 5 威力获得 1 颗耐力球。');
   } else {
     text.push(`接下来 ${info.exerts} 次打击获得竭尽，可多打击 2 个目标。单体战斗仅触发竭尽天赋。`);
-    if (!r.callToArms) text.push('每 5 威力提高 5% 元素抗性，每 10 威力提高 1% 元素抗性上限，最多计算 30 威力。');
+    text.push('每 5 威力提高 5% 元素抗性，每 10 威力提高 1% 元素抗性上限，最多计算 30 威力。');
   }
-  if (r.callToArms) text.push('战争召唤使持续时间翻倍，取消自身增益和战吼产球。');
+  if (r.callToArms) text.push('战争召唤：战吼瞬发，且共享冷却时间。');
   if (info.exerts && !canExert(id, skillFor(s), {repeat:r.supportRepeats})) {
     text.push('当前主技能或重复辅助无法消耗竭尽。');
   }
@@ -51,7 +49,7 @@ function display(s, r) {
     if (info.bonus) active.push(`基础 ${info.base} 级 · 加成 ${info.bonus > 0 ? '+' : ''}${info.bonus} · 上限 ${info.cap}`);
     if (!info.socketed) active.push('主技能首孔未匹配，插槽加成暂停');
     active.push(`已施放 ${w.casts} 次`);
-    if (w.buffRemaining && !r.callToArms) active.push(`${w.power} 威力`, `增益 ${seconds(w.buffRemaining)}`);
+    if (w.buffRemaining) active.push(`${w.power} 威力`, `增益 ${seconds(w.buffRemaining)}`);
     if (w.tauntRemaining && s.enemy?.startedAt === w.targetStartedAt) active.push(`嘲讽 ${seconds(w.tauntRemaining)}`);
     if (info.exerts) active.push(`剩余竭尽 ${w.exerts} 次`);
   }

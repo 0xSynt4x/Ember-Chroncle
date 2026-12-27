@@ -23,10 +23,11 @@ const NOTABLES = [
   'Uncompromising', 'Sublime Form', 'Mortifying Aspect', 'Frantic Aspect',
   'Replenishing Presence', 'Introspection', 'Purposeful Harbinger',
   'Mob Mentality', 'Haunting Shout', 'Lead By Example', 'Warning Call',
-  'Rattling Bellow', 'Fearsome Warrior', 'Shrieking Bolts', 'Holy Word', 'Fiery Aegis',
+  'Rattling Bellow', 'Fearsome Warrior', 'Shrieking Bolts',
 ];
+// Holy Word / Fiery Aegis are post-3.19 notables: out of the 3.19 pool.
 
-test('星团保留/光环与战吼大点 25 条全部映射，数值从词条文本解析', () => {
+test('星团保留/光环与战吼大点 23 条全部映射，数值从词条文本解析', () => {
   for (const name of NOTABLES)
     assert.equal(CLUSTER_NOTABLES[name].unsupported, undefined, name);
   // Magnitudes parse from the line text, not hardcoded values.
@@ -253,17 +254,13 @@ function clusterGame(notables, classId = 'witch') {
   return s;
 }
 
-test('星团大点经珠宝结算进入 getStats（保留效率/圣焰强度）', () => {
-  const s = clusterGame(['Spiteful Presence', 'Holy Word', 'Fiery Aegis']);
+test('星团大点经珠宝结算进入 getStats（保留效率/捷光环效果）', () => {
+  // Holy Word / Fiery Aegis left the pool with the 3.19 rollback.
+  const s = clusterGame(['Spiteful Presence', 'Purposeful Harbinger']);
   const stats = getStats(s);
   near(stats.hatredReservationEfficiency, .5);
-  assert.equal(stats.warcryHallowingFlame, 1);
-  near(stats.hallowMagnitudePerBlockPct, .005);
-  // Live Hallowing Flame stacks: extra fire tops up with block magnitude.
-  s.ascSys = {...newAscSys(), hallow: 1, hallowBuffUntil: s.elapsed + 6};
-  const withFlame = getStats(s);
-  const expected = .25 * (1 + withFlame.block * 100 * .005);
-  near(withFlame.extraPhysFire - stats.extraPhysFire, expected);
+  near(stats.auraEffectOnYouPerHeraldPct, .08);
+  near(stats.auraEffectOnYouPerHeraldCapPct, .4);
 });
 
 test('自动战吼触发使用效果并可存档恢复（护甲增益状态）', () => {

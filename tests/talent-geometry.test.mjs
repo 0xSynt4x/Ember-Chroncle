@@ -12,9 +12,9 @@ const edges = TREE_NODES.flatMap(node => node.connections
   .filter(id => id > node.id).map(id => [node, byId.get(id)]));
 
 test('PoB 主树各组的画布坐标、轨道半径及节点显示框均有效', () => {
-  assert.equal(TREE_GROUPS.length, 609);
+  assert.equal(TREE_GROUPS.length, 546); // 3.19
   assert.equal(groups.size, TREE_GROUPS.length);
-  assert.equal(TREE_NODES.length, 2006);
+  assert.equal(TREE_NODES.length, 1748); // 3.19
   assert.equal(byId.size, TREE_NODES.length);
   for (const node of TREE_NODES) {
     const center = groups.get(node.group);
@@ -49,13 +49,20 @@ test('同轨连线沿圆心取短弧，反向绘制翻转圆弧方向，其余�
     const center = groups.get(a.group);
     const angle = node => Math.atan2(node.y - center.y, node.x - center.x);
     const delta = (angle(b) - angle(a) + 2*Math.PI) % (2*Math.PI);
-    const sweep = Number(delta < Math.PI);
     const arc = `A${a.orbitRadius} ${a.orbitRadius} 0 0`;
+    if (Math.abs(delta - Math.PI) < 1e-9) {
+      // Diametrically opposite: either semicircle is the short arc, but
+      // the reverse road must draw the same semicircle (sweep flips).
+      const sweep = Number(d.match(/ 0 0 ([01]) /)[1]);
+      assert.equal(talentRoad(b,a), `M${b.x} ${b.y} ${arc} ${1-sweep} ${a.x} ${a.y}`);
+      continue;
+    }
+    const sweep = Number(delta < Math.PI);
     assert.equal(d, `M${a.x} ${a.y} ${arc} ${sweep} ${b.x} ${b.y}`);
     assert.equal(talentRoad(b,a), `M${b.x} ${b.y} ${arc} ${1-sweep} ${a.x} ${a.y}`);
   }
-  assert.equal(edges.length, 2335);
-  assert.equal(arcs, 1415);
+  assert.equal(edges.length, 2045); // 3.19
+  assert.equal(arcs, 1202); // 3.19
 });
 
 function roadDistance(a, b) {

@@ -81,11 +81,14 @@ export function warcryInfo(s, r, id = s.warcries.id) {
   return {
     gem, ...level, socketed, quality, qualityCooldownRecovery, requirements, requirementReason, next,
     cost:Math.max(1, Math.round(row.cost * (1 - discount) / (1 + (r.manaCostEfficiency ?? 0)))),
-    castTime:gem.castTime / ((1 + row.speed + (r.warcrySpeed ?? 0)) * (1 + (r.actionSpeedPct ?? 0))),
+    // Call to Arms (3.19): warcries are instant and share a cooldown
+    // (the single s.warcries.cooldown below, preserved across switches).
+    castTime:r.callToArms ? 0
+      : gem.castTime / ((1 + row.speed + (r.warcrySpeed ?? 0)) * (1 + (r.actionSpeedPct ?? 0))),
     cooldown:r.warcryIgnoreCooldown ? 0
       : r.warcryCooldownSet !== undefined ? r.warcryCooldownSet
       : row.cooldown / (1 + (r.globalCooldownRecovery ?? 0) + (r.warcryCooldownRecovery ?? 0) + qualityCooldownRecovery),
-    duration:row.duration * (1 + (r.warcryDuration ?? 0)) * (r.callToArms ? 2 : 1),
+    duration:row.duration * (1 + (r.warcryDuration ?? 0)),
     exerts:gem.exerts ? gem.exerts + (r.extraExerts ?? 0) : 0,
     // The active target contributes power according to its PoB rarity.
     power:r.warcryInfinitePower ? 30
@@ -153,9 +156,8 @@ function completeCast(s, r, info, rng) {
   w.power = info.power;
   w.tauntRemaining = info.duration;
   w.targetStartedAt = s.enemy.startedAt;
-  w.buffRemaining = r.callToArms ? 0 : info.duration;
-  if (r.callToArms) w.buffElapsed = 0;
-  if (!r.callToArms && w.id === 'enduring' && s.charges.enabled) {
+  w.buffRemaining = info.duration;
+  if (w.id === 'enduring' && s.charges.enabled) {
     const perCharge = info.gem.values.endurance_charge_granted_per_X_monster_power_during_endurance_warcry;
     chargeEvent(s.charges, 'warcry', {endurance:Math.floor(info.power / perCharge)});
   }
@@ -213,7 +215,7 @@ export function tickWarcries(s, r, dt, busy = false, rng = Math.random) {
   if (remaining > 0) return {busy:true, changed};
   completeCast(s, r, info, rng);
   w.cooldown = Math.max(0, w.cooldown + remaining);
-  return {busy:true, changed:true};
+  return {busy:!r.callToArms, changed:true};
 }
 
 export function applyWarcryStats(s, r) {
@@ -224,7 +226,7 @@ export function applyWarcryStats(s, r) {
   if (w.armourBuffRemaining > 0) r.armorPct += w.armourBuffPct || 0;
   if (w.id === 'off') return;
   r.damagePct += w.recent.length * (r.damagePerRecentWarcry ?? 0);
-  if (!w.buffRemaining || r.callToArms) return;
+  if (!w.buffRemaining) return;
   r.meleePct += Math.min(.6, Math.floor(w.buffElapsed) * (r.meleeDamagePerWarcrySecond ?? 0));
   const values = byId.get(w.id).values;
   const effect = (1 + (r.warcryBuffEffect ?? 0)) / 100;

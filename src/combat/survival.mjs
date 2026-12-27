@@ -30,8 +30,9 @@ export function survivalStats(r){
   r.chargeDelay=2/Math.max(.01,1+(r.fasterESRecharge||0));
   r.manaBeforeLife=r.mindOverMatter ? .4 : 0;
   // Eternal Youth halves the life leech recovery cap; Ghost Reaver doubles
-  // the energy shield leech recovery cap.
-  r.lifeLeechCap=r.maxHp*.15*(1+r.lifeLeechCapPct)*(r.eternalYouth?.5:1);
+  // the energy shield leech recovery cap. Vaal Pact (3.19) doubles the
+  // maximum total Life Recovery per second from Leech.
+  r.lifeLeechCap=r.maxHp*.15*(1+r.lifeLeechCapPct)*(r.eternalYouth?.5:1)*(r.vaalPact?2:1);
   r.manaLeechCap=r.manaCap*.1*(1+r.manaLeechCapPct);
   r.energyShieldLeechCap=r.energyShield*.1*Math.max(0,1+(r.energyShieldLeechCapPct||0))*(r.ghostReaver?2:1);
 }
@@ -264,8 +265,8 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,
     lifeRate*=1-instantShare;
     if(!lifeRate&&!manaRate&&!energyShieldRate)return;
   }
-  // Vaal Pact: life leech from melee damage is instant.
-  if((r.vaalPact&&melee||r.exertedHit&&r.exertedInstantLeech)&&lifeRate>0&&s.playerHp<r.maxHp){
+  // Exerted instant leech only; Vaal Pact (3.19) is not instant leech.
+  if(r.exertedHit&&r.exertedInstantLeech&&lifeRate>0&&s.playerHp<r.maxHp){
     const before=s.playerHp;
     s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+damage*lifeRate*(r.lifeRecoveryMod??1));
     if(s.lifeLog)s.lifeLog.lifeLeech+=Math.max(0,s.playerHp-before);
@@ -277,11 +278,11 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,
   // Ghost Reaver: leech energy shield instead of life.
   if(r.ghostReaver&&lifeRate>0){energyShieldRate+=lifeRate;lifeRate=0;}
   const lifeOverleech=r.leechOverleech||r.immortalAmbition;
-  s.leech=leechOnHit(s.leech,{...limits(s,r),maxEnergyShield:r.energyShield,damage,lifeDuration:3/(1+r.lifeLeechSpeedPct),manaDuration:3/(1+r.manaLeechSpeedPct),lifeRate:(s.playerHp<r.maxHp||lifeOverleech)?lifeRate:0,manaRate:s.mana<r.manaCap?manaRate:0,energyShieldRate,energyShieldSpeedMod:Math.max(0,1+(r.energyShieldLeechSpeedPct||0))}).state;
+  s.leech=leechOnHit(s.leech,{...limits(s,r),maxEnergyShield:r.energyShield,damage,lifeDuration:3/((1+r.lifeLeechSpeedPct)*(r.vaalPact?2:1)),manaDuration:3/(1+r.manaLeechSpeedPct),lifeRate:(s.playerHp<r.maxHp||lifeOverleech)?lifeRate:0,manaRate:s.mana<r.manaCap?manaRate:0,energyShieldRate,energyShieldSpeedMod:Math.max(0,1+(r.energyShieldLeechSpeedPct||0))}).state;
 }
 export function canRecharge(s,r){return s.elapsed-s.lastDamageAt>=r.chargeDelay||Boolean(r.vaalEsRechargeNotDelayed)||Boolean(r.wickedWard&&s.rechargeStartedAt!==undefined);}
 export function recoverLifeOnIgnite(s,r,alreadyIgnited){
-  if(alreadyIgnited||r.vaalPact)return 0;
+  if(alreadyIgnited)return 0;
   const amount=r.fullLife*(r.lifeOnIgnitePct||0)+(r.lifeOnIgnite||0);
   if(!(amount>0))return 0;
   const before=s.playerHp;s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+amount);
@@ -301,8 +302,9 @@ export function tickRecovery(s,r,dt){
   const barrierRecharge=r.eternalYouth?0:recharge;
   s.barrier=Math.min(r.barrierMax,s.barrier+(barrierRecharge+divineShieldRegen+(r.energyShieldRegenPerSecond||0)+(r.zealotsOath?r.regen:0))*dt);
   if(s.barrier>=r.barrierMax||!r.wickedWard)delete s.rechargeStartedAt;
-  if(r.eternalYouth&&recharge>0&&!r.vaalPact)
+  if(r.eternalYouth&&recharge>0)
     s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+recharge*dt*(r.lifeRecoveryMod??1));
+  // Vaal Pact (3.19): Life Regeneration has no effect (other recovery does).
   if(!r.zealotsOath&&!r.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+r.regen*dt);
   // Cannot-leech restrictions also cancel instances already running.
   if(r.cannotLeechLife)s.leech.life=[];
@@ -365,16 +367,14 @@ export function tickFlaskRecovery(s, r, dt, meter) {
   }
   // Life: slot recovery first, legacy global flask only without it.
   if (lifeRate > 0) {
-    if (!r.vaalPact) {
-      const heal = lifeRate * r.lifeRecoveryMod * dt;
-      if (r.flaskLifeRecoveryToAllies) {
-        for (const unit of s.allies.units) if (unit.hp > 0)
-          unit.hp = Math.min(unit.maxHp, unit.hp + heal);
-      } else s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
-      if (r.lifeRecoveryFlaskToEs || r.supremeDecadence)
-        s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
-      if (meter) meter.active += dt;
-    }
+    const heal = lifeRate * r.lifeRecoveryMod * dt;
+    if (r.flaskLifeRecoveryToAllies) {
+      for (const unit of s.allies.units) if (unit.hp > 0)
+        unit.hp = Math.min(unit.maxHp, unit.hp + heal);
+    } else s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
+    if (r.lifeRecoveryFlaskToEs || r.supremeDecadence)
+      s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
+    if (meter) meter.active += dt;
     // Mirror the time left after this tick, so the legacy branch below
     // cannot pay the slot recovery a second time once the slot expires.
     s.flaskHealing = Math.max(0, lifeRemaining - dt);
@@ -382,12 +382,10 @@ export function tickFlaskRecovery(s, r, dt, meter) {
   } else if (s.flaskHealing > 0) {
     const active = Math.min(dt, s.flaskHealing);
     if (meter) meter.active += active;
-    if (!r.vaalPact) {
-      const heal = s.flaskHealingRate * r.lifeRecoveryMod * active;
-      s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
-      if (r.supremeDecadence)
-        s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
-    }
+    const heal = s.flaskHealingRate * r.lifeRecoveryMod * active;
+    s.playerHp = Math.min(r.maxHp, s.playerHp + heal);
+    if (r.supremeDecadence)
+      s.barrier = Math.min(r.barrierMax, (s.barrier || 0) + heal);
     s.flaskHealing = Math.max(0, s.flaskHealing - dt);
   }
   // Mana: slot recovery first; the legacy mana flask pauses (its
@@ -395,7 +393,7 @@ export function tickFlaskRecovery(s, r, dt, meter) {
   if (manaRate > 0) {
     if (!r.cannotGainManaFlask) {
       s.mana = Math.min(r.manaCap, (s.mana || 0) + manaRate * dt);
-      if ((r.indigonManaRecoveryAsLife || r.manaFlaskRecoveryAsLife) && !r.vaalPact)
+      if (r.indigonManaRecoveryAsLife || r.manaFlaskRecoveryAsLife)
         s.playerHp = Math.min(lifeRecoveryLimit(s, r),
           s.playerHp + manaRate * dt * r.lifeRecoveryMod);
     }
@@ -408,7 +406,7 @@ export function tickFlaskRecovery(s, r, dt, meter) {
     const rate = flask.rate * (1 + bonus) * (r.manaRecoveryMod ?? 1) +
       (r.manaRegen || 0) * bonus;
     s.mana = Math.min(r.manaCap, s.mana + rate * active);
-    if (r.indigonManaRecoveryAsLife && !r.vaalPact) {
+    if (r.indigonManaRecoveryAsLife) {
       const lifeRate = flask.rate * (r.manaRecoveryMod ?? 1);
       s.playerHp = Math.min(lifeRecoveryLimit(s, r),
         s.playerHp + lifeRate * active * (r.lifeRecoveryMod ?? 1));

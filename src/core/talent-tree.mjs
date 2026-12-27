@@ -177,7 +177,12 @@ export function talentRoad(a, b) {
   const to = b.x + ' ' + b.y;
   if (a.group !== b.group || a.orbit !== b.orbit || !a.orbitRadius) return from + ' L' + to;
   const {x,y} = groupMap.get(a.group);
-  const clockwise = (a.x-x)*(b.y-y) > (a.y-y)*(b.x-x);
+  const cross = (a.x-x)*(b.y-y) - (a.y-y)*(b.x-x);
+  // Diametrically opposite nodes (cross === 0): either semicircle is the
+  // short arc, but the reverse road must flip, so break the tie on the
+  // start node's side of the centre.
+  const clockwise = cross !== 0 ? cross > 0
+    : (a.x-x) > 0 || ((a.x-x) === 0 && (a.y-y) > 0);
   return from + ' A' + a.orbitRadius + ' ' + a.orbitRadius + ' 0 0 ' + Number(clockwise) + ' ' + to;
 }
 // Reachable allocated set from the class start plus any virtual origins

@@ -13,7 +13,10 @@ export function newRage() {
 export function applyRageStats(s, stats, skill) {
   const attack = skill.tags.includes('攻击') && !skill.tags.includes('召唤');
   const melee = stats.rageOnMeleeHit || 0;
-  const onAttack = (stats.rageOnAttackHit || 0) + (stats.rageOnAxeHit || 0);
+  const weaponType = s.equipment?.weapon?.weaponType;
+  const onAttack = (stats.rageOnAttackHit || 0) + (stats.rageOnAxeHit || 0)
+    + ((weaponType === 'axe' || weaponType === 'sword')
+      ? (stats.rageOnAxeSwordHit || 0) : 0);
   stats.rageOnHit = attack ? onAttack + (skill.tags.includes('近战') ? melee : 0) : 0;
   if (attack && skill.tags.includes('反击')) stats.rageOnHit += stats.rageOnRetaliationHit || 0;
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||

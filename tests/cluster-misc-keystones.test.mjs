@@ -58,6 +58,9 @@ test('杂项大点与基石深层词条已映射，仅剩无系统支撑行', ()
 
 test('esRegenPct 消费方：Mystical Ward 每秒回复能盾', () => {
   const s = withCluster(['Mystical Ward']);
+  // 3.19 witch path to the cluster socket grants no flat ES; add one
+  // ES node so barrierMax exists for the regen channel.
+  s.allocated.push('pob-3452');
   const stats = getStats(s);
   assert.equal(stats.esRegenPct, .015);
   assert.ok(stats.barrierMax > 0, '需要能盾上限');
@@ -73,7 +76,8 @@ test('满球格挡：Powerful Ward 暴击球满时法术格挡生效', () => {
   const before = getStats(s).spellBlock;
   s.charges.stacks.power = Array(s.charges.cap.power).fill(4);
   const after = getStats(s).spellBlock;
-  assert.ok(Math.abs(after - before - .1) < 1e-9, `${before} -> ${after}`);
+  // 3.19 Powerful Ward grants +6% spell block at maximum power charges.
+  assert.ok(Math.abs(after - before - .06) < 1e-9, `${before} -> ${after}`);
 });
 
 test('瘫痪/阻碍/曝露/枯萎命中通道真生效', () => {

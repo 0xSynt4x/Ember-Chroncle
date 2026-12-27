@@ -98,20 +98,21 @@ test('穿刺几率只来自构筑且至多 100%', () => {
   assert.match(impaleText(s, stats), /穿刺/);
 });
 
-test('穿刺者一次施加六层，五秒内可以触发已有层，次数耗尽后仍受限制', () => {
+test('穿刺者一次施加五层（额外4次），四秒内可以触发已有层，次数耗尽后仍受限制', () => {
   const s = {enemy:{isBoss:true}};
   const stats = {...physical, impaleChance:1, theImpaler:1};
   assert.equal(impaleHit(s, 100, stats, succeed), 0);
-  assert.equal(s.enemy.impales.length, 6);
-  assert.match(impaleText(s, stats), /6 层剩余 5 次.*8\.0 秒.*5\.0 秒后可再次穿刺/);
-  assert.match(impaleView(s, stats), /几率 100%.*记录该次物理伤害的 10%.*8 秒内.*5 次.*施加 6 层/);
-  for (let i = 0; i < 5; i++) assert.equal(impaleHit(s, 100, stats, noRoll), 60);
+  assert.equal(s.enemy.impales.length, 5);
+  assert.equal(s.enemy.impaleLock, 4);
+  assert.match(impaleText(s, stats), /5 层剩余 5 次.*8\.0 秒.*4\.0 秒后可再次穿刺/);
+  assert.match(impaleView(s, stats), /几率 100%.*记录该次物理伤害的 10%.*8 秒内.*5 次.*施加 5 层.*4 秒后可再次穿刺/);
+  for (let i = 0; i < 5; i++) assert.equal(impaleHit(s, 100, stats, noRoll), 50);
   assert.deepEqual(s.enemy.impales, []);
-  ageImpaleWither(s.enemy, 4.75);
+  ageImpaleWither(s.enemy, 3.75);
   assert.equal(impaleHit(s, 100, stats, noRoll), 0);
   ageImpaleWither(s.enemy, .25);
   assert.equal(impaleHit(s, 100, stats, succeed), 0);
-  assert.equal(s.enemy.impales.length, 6);
+  assert.equal(s.enemy.impales.length, 5);
 });
 
 function encounter() {
@@ -123,13 +124,13 @@ function encounter() {
   return s;
 }
 
-test('实际物理命中按敌方减伤结算六层存伤，只增加直击伤害', () => {
+test('实际物理命中按敌方减伤结算五层存伤，只增加直击伤害', () => {
   const s = encounter();
   s.zoneId = 6;
   s.enemy.monsterMods = ['steel-infused'];
   const stats = getStats(s);
   impaleHit(s, 100, {...physical, impaleChance:1, theImpaler:1}, succeed);
-  const expected = strike(s, s.enemy, 60, {physical:1}, undefined, stats);
+  const expected = strike(s, s.enemy, 50, {physical:1}, undefined, stats);
   assert.ok(expected > 0 && expected < 60);
   const control = structuredClone(s);
   control.enemy.impales = [];
@@ -151,12 +152,12 @@ test('读档验证每层穿刺的剩余次数、伤害、持续时间与冷却',
   impaleHit(s, 100, {...physical, impaleChance:1, theImpaler:1}, succeed);
   const reload = state => deserializeGame(serializeGame(state));
   assert.deepEqual(reload(s).enemy.impales, s.enemy.impales);
-  for (const patch of [{hits:0}, {hits:1.5}, {hits:7}, {damage:-1}, {damage:NaN}, {remaining:0}, {remaining:12.25}]) {
+  for (const patch of [{hits:0}, {hits:1.5}, {hits:12}, {damage:-1}, {damage:NaN}, {remaining:0}, {remaining:12.25}]) {
     const bad = structuredClone(s);
     Object.assign(bad.enemy.impales[0], patch);
     assert.throws(() => reload(bad), /穿刺/);
   }
-  for (const patch of [{impaleLock:-1}, {impaleLock:5.25}, {impales:{}}, {impales:Array(37).fill(s.enemy.impales[0])}]) {
+  for (const patch of [{impaleLock:-1}, {impaleLock:4.25}, {impales:{}}, {impales:Array(56).fill(s.enemy.impales[0])}]) {
     const bad = structuredClone(s);
     Object.assign(bad.enemy, patch);
     assert.throws(() => reload(bad), /穿刺/);
@@ -172,19 +173,19 @@ test('穿刺者实战读档和离线战斗使用同一时钟，暂停冻结计�
   assert.ok(stats.impaleChance > 0, 'talent route supplies impale chance');
   const view = impaleView(s, stats);
   assert.match(view, /穿刺 · 几率/);
-  for (let attempts = 0; !s.enemy.impales?.length && attempts < 20; attempts++) {
+  for (let attempts = 0; !s.enemy.impales?.length && attempts < 80; attempts++) {
     actionTimer(s,stats.interval);
     s.mana = stats.manaCap;
     advanceGame(s, .25);
   }
-  assert.equal(s.enemy.impales?.length, 6);
-  assert.equal(s.enemy.impaleLock, 5);
+  assert.equal(s.enemy.impales?.length, 5);
+  assert.equal(s.enemy.impaleLock, 4);
   s.running = false;
   const before = structuredClone(s.enemy.impales);
   advanceGame(s, 1);
   claimOffline(s, 1);
   assert.deepEqual(s.enemy.impales, before);
-  assert.equal(s.enemy.impaleLock, 5);
+  assert.equal(s.enemy.impaleLock, 4);
   s.enemy.ailments = [];
   actionTimer(s,0);
   s.running = true;
@@ -193,7 +194,7 @@ test('穿刺者实战读档和离线战斗使用同一时钟，暂停冻结计�
   advanceGame(s, .5);
   claimOffline(offline, .5);
   assert.equal(s.enemy.hp, hp);
-  assert.equal(s.enemy.impaleLock, 4.5);
+  assert.equal(s.enemy.impaleLock, 3.5);
   assert.equal(s.enemy.impales[0].remaining, before[0].remaining - .5);
   assert.deepEqual(offline.enemy.impales, s.enemy.impales);
   advanceGame(s, 3);
