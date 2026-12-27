@@ -47,7 +47,7 @@ import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,T
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
-  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon} from '../combat/allies.mjs';
+  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges} from '../combat/allies.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
@@ -2748,6 +2748,12 @@ function defeat(s){
   s.wardBrokenUntil=0;
   s.wardUntil=0;s.flareUntil=0;clearPlayerAilments(s);
   s.clearProgress=0;
+  // Shackles of the Wretched: grant Frenzy Charges to allies on Death.
+  // Allies are dismissed and respawn takes 8s while charges last 4s, so
+  // the grant is recorded and delivered when allies are resummoned
+  // after respawn, with the charge timer starting at delivery.
+  const deathFrenzy=getStats(s).frenzyToAlliesOnDeath||0;
+  s.pendingAllyFrenzy=deathFrenzy>0?Math.round(deathFrenzy):0;
   const minionSource=s.allies.mode==='minion'&&skillFor(s)?.effects?.minion?s.skillId:null;
   dismiss(s);
   if(minionSource)s.allies.sourceSkillId=minionSource;
@@ -4978,6 +4984,10 @@ function advanceGameLoop(s,seconds){
       if(primaryGem)withGemContext(s,primaryGem,tick);
       else tick();
       if(stats.minionInstability)explodeLowLifeMinions(s,stats,recordDamage);
+      if(s.pendingAllyFrenzy>0&&s.recovery<=0){
+        if(grantAllyFrenzyCharges(s,s.pendingAllyFrenzy)>0)s.pendingAllyFrenzy=0;
+        else if(allyMode(s)==='off')s.pendingAllyFrenzy=0;
+      }
       if(e.hp<=0){if(killEnemy(s,stats,kill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     }
     if (s.lastWound?.warded > 0 && s.lastWound.at === s.elapsed && s.triggerWardAt !== s.elapsed) {

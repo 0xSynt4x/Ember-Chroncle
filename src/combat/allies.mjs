@@ -17,7 +17,7 @@ import {minionEquipmentFor, wieldedWeaponSnapshot} from '../skills/minion-equipm
 import {calculateAilmentRates,convertHit,igniteBaseDuration,resolveConversions} from './conversion.mjs';
 import {DEFAULT_SPECTRE_ID, SPECTRE_CATALOG} from '../data/spectre-catalog.mjs';
 import {paymentPool,paySkillCost,recoverLifeOnIgnite} from './survival.mjs';
-import {rollBleedingHitCharge} from './charges.mjs';
+import {rollBleedingHitCharge,grantSkillCharge} from './charges.mjs';
 import {applyMinionWither,impaleHit} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
@@ -67,6 +67,22 @@ export const newAllies=()=>({mode:'off',units:[],deaths:0,sacrifices:0,hits:0,da
   corpseProfile:null,selectedSpectreId:DEFAULT_SPECTRE_ID,virulence:0,virulenceUntil:0,virulenceDecayAt:0,lastAllyHit:null});
 // A triggered support can field minions while the selected skill has no army.
 export const allyMode=s=>s.allies.mode==='off'&&hasGrantedMinions(s)?'minion':s.allies.mode;
+// Ally Frenzy Charges (Shackles of the Wretched death grant): minions cap
+// at 3 by default, 4s shared timer refreshed on gain, each charge grants
+// 4% more damage and 4% increased attack/cast speed (PoE charge values).
+export const allyFrenzyCount=(s,unit)=>
+  unit?.frenzyCharges?.until>s.elapsed?unit.frenzyCharges.count:0;
+export function grantAllyFrenzyCharges(s,count,{excludeId=null}={}){
+  const n=Math.max(0,Math.round(count||0));if(!n)return 0;
+  let granted=0;
+  for(const unit of s.allies?.units||[]){
+    if(unit.hp<=0||unit.kind==='totem'||unit.id===excludeId)continue;
+    const current=allyFrenzyCount(s,unit);
+    unit.frenzyCharges={count:Math.min(3,current+n),until:s.elapsed+4};
+    granted++;
+  }
+  return granted;
+}
 const limit={off:0,pack:2,totem:1,minion:0};
 const actionInterval={pack:1,totem:1.5};
 
@@ -1182,7 +1198,7 @@ export function allyClock(s,r,unit){
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+(r.minionShield?.movementSpeed||0)+onslaught
       +(recentSummon?r.minionRecentMovementSpeedPct||0:0));
     const travelTime=unit.travel===0?0:unit.travel/movementSpeed;
-    return {caster,speed:1+(bonus||0)+(speed||0)+onslaught
+    return {caster,speed:1+(bonus||0)+(speed||0)+onslaught+allyFrenzyCount(s,unit)*.04
       +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0),
       interval:actionInterval.pack,movementSpeed,travelTime};
   }
@@ -1442,6 +1458,7 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(hit&&r.socketedDoubleDamage)more*=2;
   if(r.minionChargesAsYours&&s.charges?.enabled)
     more*=Math.pow(1.04,s.charges.stacks.frenzy.length);
+  more*=Math.pow(1.04,allyFrenzyCount(s,unit));
   for(const stolen of unit.stolenMods||[])
     if(stolen.until>s.elapsed)
       more*=1+stolen.mods.length*.05;
@@ -1909,6 +1926,16 @@ function noteMinionDeath(s,r,unit){
         {type,rate,until:s.elapsed+4,sourceUnitId:unit.id});
     }
   }
+  // Shackles of the Wretched worn by the Animate Guardian (equipment
+  // snapshot global): on death grant Frenzy Charges to allies within
+  // 5 metres -- the player and other allies in this model.
+  const deathFrenzy=unit.equipmentSnapshot?.global?.frenzyToAlliesOnDeath||0;
+  if(deathFrenzy>0){
+    grantAllyFrenzyCharges(s,deathFrenzy,{excludeId:unit.id});
+    if(s.playerHp>0&&s.charges?.enabled)
+      for(let i=0;i<Math.round(deathFrenzy);i++)
+        grantSkillCharge(s.charges,'frenzy',()=>randomDraw(s));
+  }
   // Heartbound Loop: minion death deals physical damage to you.
   if(r.minionDeathSelfDamage>0&&s.playerHp>0){
     const amount=r.minionDeathSelfDamage*(1-Math.min(.9,r.reduction||0));
@@ -2206,7 +2233,8 @@ function tickMinionArmy(s,r,record){
       (caster?support.castSpeed||0:support.attackSpeed||0)+(fresh?(support.freshMeat?.adrenalineSpeed||0):0)+
       (feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0)+
       (virulence?a.virulence*(virulence.attackSpeedPerStack||0):0)+
-      (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0))*
+      (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0)+
+      allyFrenzyCount(s,unit)*.04)*
       (1+(unit.sourceAttackSpeed||0))*supportActionSpeed*supportModeSpeed;
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
       (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
@@ -2280,7 +2308,7 @@ export function tickAllies(s,r,record){
     const extra=shield?(shield.damagePct||0)+(caster?shield.spellDamagePct||0:shield.attackPct||0):0;
     const hitScale=pack ? .22*minionCritFactor(r,caster) : .65*totemCritFactor(r);
     const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
-    const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage);
+    const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*Math.pow(1.04,allyFrenzyCount(s,u));
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1);
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,r));
     if(!(amount>0))continue;
@@ -2538,7 +2566,11 @@ export function restoreAllies(s){
       (unit.blockedUntil===undefined||valid(unit.blockedUntil,s.elapsed+4))&&
       (unit.spawnedAt===undefined||valid(unit.spawnedAt,s.elapsed))&&
       (unit.lastHitAt===null||unit.lastHitAt===undefined||valid(unit.lastHitAt,s.elapsed))&&
-      (unit.deathActionTriggered===undefined||typeof unit.deathActionTriggered==='boolean');
+      (unit.deathActionTriggered===undefined||typeof unit.deathActionTriggered==='boolean')&&
+      (unit.frenzyCharges===undefined||(unit.frenzyCharges&&
+        Number.isSafeInteger(unit.frenzyCharges.count)&&
+        unit.frenzyCharges.count>=0&&unit.frenzyCharges.count<=3&&
+        valid(unit.frenzyCharges.until,s.elapsed+4)));
   };
   if(!a||typeof a.mode!=='string'||!Object.hasOwn(limit,a.mode)||!Array.isArray(a.units)||
     (a.targetAt!==null&&(!['pack','minion'].includes(a.mode)&&

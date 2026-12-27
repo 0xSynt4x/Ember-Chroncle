@@ -335,11 +335,27 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
       ...(gem.doom ? {doom: gem.doom} : {})};
     applied.push(gem.id);
     s.recent.curseEnemy = s.elapsed;
-    // Rotblood Promise: curse auras also affect you. Shackles of the
-    // Wretched: socketed hexes are reflected back to you.
-    if (gem.kind === 'hex' && ((gem.mode === 'blasphemy' && stats.curseAuraAffectsYou)
-      || stats.hexReflectedToYou))
-      applyCurseToPlayer(s, stats, gem.id, Math.min(duration, 8));
+    // Rotblood Promise: curse auras also affect you.
+    if (gem.kind === 'hex' && gem.mode === 'blasphemy'
+      && stats.curseAuraAffectsYou)
+      applyCurseToPlayer(s, stats, gem.id, Math.min(duration, 8),
+        {level: gem.level, scale: effectScale(gem, stats, null)});
+    // Shackles of the Wretched: hexes applied by curse skills socketed
+    // in the gloves are reflected back to you. Blasphemy does not
+    // reflect (wiki); trigger links (Hextouch, Bane) do. Increased
+    // curse effect applies to the reflected curse, less-effect
+    // modifiers (Bane, Hex Master) and the boss halving do not.
+    if (gem.kind === 'hex' && stats.hexReflectedToYou
+      && gem.equipmentSlot === 'gloves' && gem.mode !== 'blasphemy'
+      && !gem.mode.startsWith('profane')) {
+      const q = qualityStats(gem.id);
+      const scale = (1 + (stats?.curseEffectPct || 0)
+        + (stats?.[SPECIFIC_CURSE_EFFECT[gem.id]] || 0))
+        * (1 + ((q['curse_effect_+%'] || 0) * gem.quality) / 100);
+      applyCurseToPlayer(s, stats, gem.id,
+        Number.isFinite(duration) ? duration : 3600,
+        {level: gem.level, scale});
+    }
     if (gem.kind === 'hex' && stats.decayOnCurse) {
       e.ailments ??= [];
       e.ailments.push({kind: 'decay', rate: 700, remaining: 8,

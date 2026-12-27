@@ -8,8 +8,8 @@
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   t 本游戏不做陷阱 / n 本游戏不做地雷 / g 本游戏不做陷阱/地雷 /
 //   v 本游戏不做位移 / b 本游戏不做旗帜
-// 当前计数（共 6445 条）：生效 6158、flavour 21、
-// 工艺系统未开放 38、未生效 165、
+// 当前计数（共 6445 条）：生效 6159、flavour 21、
+// 工艺系统未开放 38、未生效 164、
 // 不做系统 63
 // （陷阱 30、地雷 8、陷阱/地雷 2、位移 22、旗帜 1）。
 // EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（28 件），
@@ -716,7 +716,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/gloves/Offering to the Serpent": "......",
   "pob/unique/gloves/Repentance": "....",
   "pob/unique/gloves/Saqawal's Winds": "......",
-  "pob/unique/gloves/Shackles of the Wretched": "......x",
+  "pob/unique/gloves/Shackles of the Wretched": ".......",
   "pob/unique/gloves/Shaper's Touch": ".......",
   "pob/unique/gloves/Southbound": ".....",
   "pob/unique/gloves/Triad Grip": "......",

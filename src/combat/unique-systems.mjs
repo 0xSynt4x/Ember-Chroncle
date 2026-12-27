@@ -411,7 +411,7 @@ export function curseLimitFor(s, stats) {
 // Curses on the player (Soul Mantle, Shackles, Rotblood, Self-Flagellation
 // counting). Scale 1 = the curse gem's level-1 values; reduced curse
 // effect on you and curse immunity apply at fold time.
-export function applyCurseToPlayer(s, stats, nameOrId, duration = 8) {
+export function applyCurseToPlayer(s, stats, nameOrId, duration = 8, {level = 1, scale = 1} = {}) {
   // Star of Wraeclast: cannot be cursed with Silence.
   if (nameOrId === 'Silence' && stats?.silenceImmune) return null;
   const id = HEX_IDS[nameOrId] || nameOrId;
@@ -438,7 +438,7 @@ export function applyCurseToPlayer(s, stats, nameOrId, duration = 8) {
   const scaledDuration = duration * Math.max(0,
     1 + (stats?.curseDurationOnPlayerPct || 0));
   u.playerCurses[id] = {until: s.elapsed + scaledDuration,
-    appliedAt: s.elapsed, duration: scaledDuration, scale: 1};
+    appliedAt: s.elapsed, duration: scaledDuration, scale, level};
   if (has(s, LINES.hexReflection) && s.enemy?.hp > 0)
     applyUniqueCurse(s, stats, id, {ignoreLimit: true});
   return id;
@@ -449,9 +449,9 @@ export function playerCurseCount(s) {
   return Object.values(u.playerCurses)
     .filter(entry => entry.until > s.elapsed).length;
 }
-function playerCurseValue(id, key) {
+function playerCurseValue(id, key, level = 1) {
   const data = GEM_LEVEL_DATA[id];
-  return data?.sourceLevelRows?.[0]?.statValues?.[key]
+  return data?.sourceLevelRows?.[Math.min(40, Math.max(1, level)) - 1]?.statValues?.[key]
     ?? data?.sourceSkillDefinition?.constantStats?.value?.[key] ?? 0;
 }
 
@@ -778,38 +778,38 @@ export function uniqueSystemsStats(s, skill, result) {
     const scale = entry.scale * curseScale;
     if (id === 'pob-enfeeble') {
       const less = Math.min(.9,
-        -playerCurseValue(id, 'enfeeble_damage_+%_final') * scale / 100);
+        -playerCurseValue(id, 'enfeeble_damage_+%_final', entry.level) * scale / 100);
       result.damagePct = (result.damagePct || 0) - less;
       result.playerEnfeebled = less;
     } else if (id === 'mechanic-curse-chains') {
       const less = Math.min(.75,
-        -playerCurseValue(id, 'temporal_chains_action_speed_+%_final') *
+        -playerCurseValue(id, 'temporal_chains_action_speed_+%_final', entry.level) *
         scale / 100);
       result.actionSpeedPct = (result.actionSpeedPct || 0) - less;
     } else if (id === 'pob-vulnerability') {
       result.physicalDamageTakenPct = (result.physicalDamageTakenPct || 0) +
-        playerCurseValue(id, 'physical_damage_taken_+%') * scale / 100;
+        playerCurseValue(id, 'physical_damage_taken_+%', entry.level) * scale / 100;
     } else if (id === 'mechanic-curse-frailty') {
-      const down = -playerCurseValue(id, 'base_resist_all_elements_%') *
+      const down = -playerCurseValue(id, 'base_resist_all_elements_%', entry.level) *
         scale / 100;
       result.fireResistance = (result.fireResistance || 0) - down;
       result.coldResistance = (result.coldResistance || 0) - down;
       result.lightningResistance = (result.lightningResistance || 0) - down;
     } else if (id === 'pob-flammability') {
       result.fireResistance = (result.fireResistance || 0) +
-        playerCurseValue(id, 'base_fire_damage_resistance_%') * scale / 100;
+        playerCurseValue(id, 'base_fire_damage_resistance_%', entry.level) * scale / 100;
     } else if (id === 'pob-frostbite') {
       result.coldResistance = (result.coldResistance || 0) +
-        playerCurseValue(id, 'base_cold_damage_resistance_%') * scale / 100;
+        playerCurseValue(id, 'base_cold_damage_resistance_%', entry.level) * scale / 100;
     } else if (id === 'pob-conductivity') {
       result.lightningResistance = (result.lightningResistance || 0) +
-        playerCurseValue(id, 'base_lightning_damage_resistance_%') * scale / 100;
+        playerCurseValue(id, 'base_lightning_damage_resistance_%', entry.level) * scale / 100;
     } else if (id === 'mechanic-curse-abyss') {
       result.chaosResistance = (result.chaosResistance || 0) +
-        playerCurseValue(id, 'base_chaos_damage_resistance_%') * scale / 100;
+        playerCurseValue(id, 'base_chaos_damage_resistance_%', entry.level) * scale / 100;
     } else if (id === 'pob-punishment') {
       result.playerPunished = playerCurseValue(id,
-        'damage_taken_+%_on_low_life') * scale / 100;
+        'damage_taken_+%_on_low_life', entry.level) * scale / 100;
     }
   }
   // Coward's Chains / Legacy: permanently cursed with Vulnerability,

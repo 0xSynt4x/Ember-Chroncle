@@ -499,3 +499,7 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 机制问题暂留 3 条待用户拍板（不假装生效）：Surgebinders/The Highwayman 击中偷球（敌人无球系统，需先定敌人得球规则）、Shackles of the Wretched 死亡给盟友狂怒球（死亡盟友解散+复苏 8 秒>球 4 秒，给球必过期）。
 - 选定口径待确认：Hateforge 怒气消耗向上取整且不耗储存次数、Siegebreaker 地面持续 4 秒、石化雕像施法时间未单独建模且叠层随石像消失、Ashes 品质含辅助宝石、Kalandra 左右位条件按所在槽求值、骷髅持武器快照召唤时冻结、Shavronne 左位 Zealot's Oath 转 ES 未挡。
 - 专项测试 tests/unique-approved-batch-20261227.test.mjs 28 项全过；相关回归组 151 项 148 过（B9 珠宝为既有失败、计数断言同步 205→165/6118→6158），ally/equipment/pob-uniques 组 84 项 77 过、7 失败与改前 HEAD 逐项相同（既有）。
+
+## 2026-12-27 · Shackles of the Wretched 整件实施（本地，未打包未推送）
+- 七条全生效（注册表生效 6158→6159、未生效 165→164）：诅咒反射修到原版口径（只认手套插槽、亵渎光环不反射、触发/Hextouch/Bane 联动、增效生效而 less 修正与首领减半不作用于反射、等级行数值、完整时长）；异常免疫窗口核实为被施加后 3 秒起算（既有实现正确）；死亡给盟友狂怒球双向通：玩家穿死亡记录待发、复苏后盟友重召发放（计时从发放起算，无盟友作废），活化守护穿（快照含手套全局词条）死亡给玩家+其他盟友。盟友狂怒球通道新建（上限 3、4 秒共享计时、每球 4% more 伤害与 4% 攻速/施法）。
+- 专项测试 tests/shackles-of-the-wretched.test.mjs 6 项全过。
