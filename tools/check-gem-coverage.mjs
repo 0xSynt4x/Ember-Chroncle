@@ -21,12 +21,14 @@ const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
 // 2026-12-26: retaliation gems discarded (498->491, discarded 86->93).
 // 2026-12-27: trap/mine/banner wired (491->524, deferred 237->255
 // transfigured variants, discarded 93->42).
-const expectedCounts = {'in-scope': 524, deferred: 255, 'user-deferred': 1, discarded: 42};
+// 2026-12-28: Ancestral Warchief/Protector restored from 3.19
+// (524->526, source rows 822->824).
+const expectedCounts = {'in-scope': 526, deferred: 255, 'user-deferred': 1, discarded: 42};
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
-if (matrix.rows.length !== 822) errors.push('expected 822 source rows, found ' + matrix.rows.length);
-if (new Set(matrix.rows.map(row => row.projectId)).size !== 822) errors.push('project IDs are not unique');
+if (matrix.rows.length !== 824) errors.push('expected 824 source rows, found ' + matrix.rows.length);
+if (new Set(matrix.rows.map(row => row.projectId)).size !== 824) errors.push('project IDs are not unique');
 if (JSON.stringify(matrix.scope.counts) !== JSON.stringify(expectedCounts)) errors.push('phase counts differ from the frozen scope');
 if (JSON.stringify(matrix.source.sourceFilesSha256) !== JSON.stringify(baseline.sourceFilesSha256)) errors.push('source hashes differ from the locked baseline');
 if (matrix.validation.mixedActiveSupportRows !== 19) errors.push('mixed active/support source record count is not 19');
@@ -80,5 +82,5 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 822 source rows, 524 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: 824 source rows, 526 completion-scope rows, no unresolved evidence.');
 }

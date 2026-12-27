@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame, advanceGame, perform, serializeGame, deserializeGame, generateItem, getStats}
   from '../src/core/engine.mjs';
-import {LOOT_TUNING, diminishedBonus, quantityMultiplier, rarityMultiplier, packMultiplier,
-  campaignHiddenIIR}
+import {LOOT_TUNING, diminishedBonus, quantityMultiplier, rarityMultiplier, packMultiplier}
   from '../src/core/loot-tuning.mjs';
+import {experienceRewards} from '../src/core/systems.mjs';
 import {uniqueTier, pickUniqueByTier} from '../src/items/unique-tiers.mjs';
 import {parseLootFilter, filterDecision, autoSellDecision} from '../src/items/loot-filter.mjs';
 import {pobUniquesForSlot} from '../src/items/pob-uniques.mjs';
@@ -20,28 +20,19 @@ test('IIQ/IIR 递减与分组叠加公式', () => {
   assert.ok(Math.abs(rm - 4.4) < 1e-9);
 });
 
-test('剧情隐藏 IIR：69 级前逐级递减、69 级归零，与装备 IIR 叠加走递减', () => {
-  assert.equal(LOOT_TUNING.campaignHiddenIIRMax, 2);
-  assert.equal(LOOT_TUNING.campaignHiddenIIREndLevel, 69);
-  assert.ok(Math.abs(campaignHiddenIIR(1) - 2) < 1e-9, '1 级 +200%');
-  assert.ok(Math.abs(campaignHiddenIIR(34) - 2 * 35 / 68) < 1e-9, '34 级约 +103%');
-  assert.ok(Math.abs(campaignHiddenIIR(68) - 2 / 68) < 1e-9, '68 级约 +3%');
-  assert.equal(campaignHiddenIIR(69), 0);
-  assert.equal(campaignHiddenIIR(100), 0);
-  // 与装备 IIR 先相加再递减：34 级穿 100% IIR 装备，原始合计 1+70/68，
-  // 有效值按合计走 x/(1+x/2)，小于两者各自递减后再相加。
-  const equipIIR = 1, hidden = campaignHiddenIIR(34);
-  const rm = rarityMultiplier({playerIIR: equipIIR + hidden});
-  assert.ok(Math.abs(rm - (1 + diminishedBonus(equipIIR + hidden))) < 1e-9);
-  assert.ok(diminishedBonus(equipIIR + hidden)
-    < diminishedBonus(equipIIR) + diminishedBonus(hidden));
-  // 69 级只剩装备 IIR
-  assert.ok(Math.abs(rarityMultiplier({playerIIR: equipIIR + campaignHiddenIIR(69)})
-    - (1 + diminishedBonus(equipIIR))) < 1e-9);
-  // 隐藏值不进 stats，面板 IIR 显示不含它（新角色 1 级裸装为 0）
+test('剧情隐藏 IIR 已去掉、怪物经验降到 1/5（2026-12-28 定版）', () => {
+  assert.equal(LOOT_TUNING.campaignHiddenIIRMax, undefined);
+  assert.equal(LOOT_TUNING.monsterXpFactor, .2);
+  // 裸装 1 级玩家 IIR 为 0，掉落稀有倍率只剩怪物/地图固有
   const s = createGame('ranger', 5);
-  assert.equal(s.level, 1);
   assert.equal(getStats(s).itemRarity || 0, 0);
+  // 经验：普通 = round((9+区域等级*3.1)*等级差系数*收益*0.2)
+  const rewards = experienceRewards(s);
+  const expected = Math.round((9 + rewards.areaLevel * 3.1)
+    * rewards.multiplier * rewards.reward * .2);
+  assert.equal(rewards.normal, expected);
+  assert.equal(rewards.boss, Math.round((9 + rewards.areaLevel * 3.1)
+    * rewards.multiplier * rewards.reward * .2 * 4));
 });
 
 test('范围对群倍率封顶 2.5', () => {

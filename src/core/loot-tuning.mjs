@@ -52,11 +52,9 @@ export const LOOT_TUNING = {
   },
   mapRarityFactor: .5,         // 地图稀有 = 地图数量 × 此系数
   diminishingDivisor: 2,       // 有效玩家加成 = x / (1 + x/2)
-  // 剧情隐藏 IIR（用户定版 2026-12-27）：69 级前逐级递减、69 级归零。
-  // 1 级 +200%、34 级约 +103%、68 级约 +3%。加进玩家 IIR 原始值走递减公式，
-  // 面板不显示（不进 stats.itemRarity，只在掉落结算时叠加）。
-  campaignHiddenIIRMax: 2,
-  campaignHiddenIIREndLevel: 69,
+  // 怪物经验系数（用户定版 2026-12-28）：掉率太高、升级太快，
+  // 剧情隐藏 IIR 已去掉，怪物经验降到 1/5。
+  monsterXpFactor: .2,
   // 通货掉率上调（用户定版 2026-12-27）：.2→.9，混沌约 1-2 分钟一颗，
   // 洗图可持续；通货相对稀有度不变。
   currencyMemberFactor: .9,    // 通货每成员基础率系数
@@ -86,15 +84,6 @@ export function diminishedBonus(x) {
   return v / (1 + v / LOOT_TUNING.diminishingDivisor);
 }
 
-// 剧情隐藏 IIR 原始值：level>=69 为 0，否则 2*(69-level)/68。
-// 与装备等来源的 IIR 先相加，再一起走 diminishedBonus 递减。
-export function campaignHiddenIIR(level) {
-  const end = LOOT_TUNING.campaignHiddenIIREndLevel;
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  if (lv >= end) return 0;
-  return LOOT_TUNING.campaignHiddenIIRMax * (end - lv) / (end - 1);
-}
-
 // 分组叠加：玩家递减后与怪物固有+地图乘算
 export function quantityMultiplier({playerIIQ = 0, monsterQuantity = 0, mapQuantity = 0} = {}) {
   return (1 + diminishedBonus(playerIIQ)) * (1 + Math.max(0, monsterQuantity) + Math.max(0, mapQuantity));
@@ -110,10 +99,24 @@ export function rollCount(multiplier, roll) {
   return whole + (roll() < m - whole ? 1 : 0);
 }
 
+// Far Shot barrage no-spread (3.19, user decision 2026-12-28): the
+// pack-spread share extra projectiles would have contributed. With
+// no spread it leaves the pack multiplier and lands on the leader as
+// extra hits instead (engine reconcilePack).
+export function barragePackShare(stats = {}) {
+  if (!stats.barrageNoSpreadActive) return 0;
+  const weights = LOOT_TUNING.packMultiplierWeights;
+  return Math.max(0, Number(stats.additionalProjectiles) || 0) * weights.additionalProjectiles
+    + Math.max(0, Number(stats.additionalArrows) || 0) * weights.additionalArrows;
+}
+
 // 范围对群倍率（封顶）
 export function packMultiplier(stats = {}, support = {}) {
   let extra = 0;
   for (const [field, weight] of Object.entries(LOOT_TUNING.packMultiplierWeights)) {
+    // No-spread barrage: extra projectiles hit the leader, not the pack.
+    if (stats.barrageNoSpreadActive
+      && (field === 'additionalProjectiles' || field === 'additionalArrows')) continue;
     const v = Number(stats[field]) || 0;
     if (v > 0) extra += v * weight;
   }

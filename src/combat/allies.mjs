@@ -1985,8 +1985,8 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const allyCulling=Math.max(support.culling||0,r.minionCullingStrike||0);
   if(allyCulling>0&&e.hp>0&&e.hp<=e.maxHp*allyCulling)e.hp=0;
   record(e,'direct',amount,unit.id);
-  if(unit.kind==='totem'&&r.totemLeechPct>0)
-    s.playerHp=Math.min(r.maxHp,s.playerHp+amount*r.totemLeechPct);
+  if(unit.kind==='totem'&&((r.totemLeechPct||0)+(r.totemDamageLeechPct||0))>0)
+    s.playerHp=Math.min(r.maxHp,s.playerHp+amount*((r.totemLeechPct||0)+(r.totemDamageLeechPct||0)));
   // Replica Bones of Ullr: refresh duration on hitting rare/unique.
   if((e.rarity==='rare'||e.isBoss)&&unit.ttl!==null&&unit.duration){
     const chance=/phantasm/.test(unit.family||'')?r.phantasmRefreshChance

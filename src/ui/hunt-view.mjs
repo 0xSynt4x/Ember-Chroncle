@@ -25,8 +25,8 @@ export function legendDetails(def) {
   }).join('');
   const rules = def.restrictions.map(rule => rule.replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1')).join(' · ');
   return `<div class="legend-rule" style="overflow-wrap:anywhere">
-    <b>${escapeText(def.english)} · ${escapeText(base.name)}（${escapeText(def.baseName)}）</b>
-    <span>需求等级 ${def.level} · 掉落物等 ${def.dropLevel}${def.league ? ` · ${escapeText(def.league)}` : ''}</span>
+    <b>${escapeText(base.name)}（${escapeText(def.baseName)}）</b>
+    <span>需求等级 ${def.level}${def.league ? ` · ${escapeText(def.league)}` : ''}</span>
     ${ward ? `<span>基底结界 ${ward.min}–${ward.max}</span>` : ''}
     ${uniqueInDropPool(def)
       ? (rules ? `<span class="gold">来源 · ${escapeText(rules)}</span>` : '')

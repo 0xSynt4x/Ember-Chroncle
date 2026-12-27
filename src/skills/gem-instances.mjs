@@ -19,7 +19,7 @@ for (const definition of POB_ACTIVE_GEMS) {
     ...definition,
     category: baseline?.definitionCategory ?? definition.category ?? 'active',
     roles: baseline?.roles ?? definition.roles ?? ['active'],
-    attributeColors: baseline?.attributeColors ?? [],
+    attributeColors: baseline?.attributeColors?.length ? baseline.attributeColors : definition.attributeColors ?? [],
   });
 }
 for (const definition of SKILLS) {
@@ -33,7 +33,7 @@ for (const definition of SKILLS) {
     ...(definition.id === 'cyclone' ? {phaseStatus: undefined} : {}),
     category: baseline?.definitionCategory ?? 'active',
     roles: baseline?.roles ?? ['active'],
-    attributeColors: baseline?.attributeColors ?? [],
+    attributeColors: baseline?.attributeColors?.length ? baseline.attributeColors : definition.attributeColors ?? [],
   });
 }
 for (const definition of SUPPORTS) {
@@ -44,7 +44,7 @@ for (const definition of SUPPORTS) {
     ...definition,
     category: mechanicSupport ? 'support' : baseline?.definitionCategory ?? 'support',
     roles: mechanicSupport ? ['support'] : baseline?.roles ?? ['support'],
-    attributeColors: baseline?.attributeColors ?? [],
+    attributeColors: baseline?.attributeColors?.length ? baseline.attributeColors : definition.attributeColors ?? [],
   });
 }
 // Wired 2026-12-26 by user decision (original mechanics); the generated
@@ -69,7 +69,7 @@ for (const definition of POB_PERSISTENT_EFFECT_GEMS) {
     ...definition,
     category: baseline?.definitionCategory ?? 'persistent',
     roles: baseline?.roles ?? ['persistent'],
-    attributeColors: baseline?.attributeColors ?? [],
+    attributeColors: baseline?.attributeColors?.length ? baseline.attributeColors : definition.attributeColors ?? [],
   });
 }
 

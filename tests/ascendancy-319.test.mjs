@@ -45,7 +45,7 @@ test('every unsupported line maps, is labelled not-effective, or is Path of X', 
         }
       }
   assert.deepEqual({total, mapped, labelled, path},
-    {total: 424, mapped: 393, labelled: 7, path: 24});
+    {total: 424, mapped: 395, labelled: 5, path: 24});
 });
 
 test('Path of X grants exactly +2 passive points once, no stat mapping', () => {
@@ -152,12 +152,19 @@ test('dead-key lines now settle truly or stay labelled', () => {
     'Your Counterattacks deal Double Damage',
     'Mirage Archers are not attached to you',
     'Nearby Enemies cannot gain Power, Frenzy or Endurance Charges',
-    'Projectile Barrages have no spread',
     'Non-Damaging Elemental Ailments you inflict spread to nearby enemies in a radius of 20',
-    '100% increased Effect of Buffs your Ancestor Totems grant while Active',
+    // Activation range has no distance model in the pack abstraction:
+    // labelled not-effective, the buff itself is always active.
     'Ancestor Totems have 100% increased Activation range',
   ]) assert.equal(ascLineStats(line), null, line);
   // Formerly labelled, now truly settled (45-line batch).
+  // Far Shot barrage no-spread and Tukohama ancestor buff effect
+  // wired 2026-12-28 (user decision).
+  assert.deepEqual(ascLineStats('Projectile Barrages have no spread'),
+    {barrageNoSpread: 1});
+  assert.deepEqual(ascLineStats(
+    '100% increased Effect of Buffs your Ancestor Totems grant while Active'),
+    {ancestorTotemBuffEffectPct: 1});
   assert.deepEqual(ascLineStats('Cannot be Stunned by Hits you Block'),
     {blockedHitNoStun: 1});
   assert.deepEqual(

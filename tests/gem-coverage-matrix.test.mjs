@@ -9,9 +9,9 @@ const matrix = JSON.parse(await readFile(new URL('../work/skill-gem-coverage-mat
 const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 
 test('coverage matrix accounts for all PoB source rows and the frozen current phase', () => {
-  assert.equal(matrix.rows.length, 822);
-  assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 822);
-  assert.deepEqual(matrix.scope.counts, {'in-scope': 524, deferred: 255, 'user-deferred': 1, discarded: 42}); // trap/mine/banner wired 2026-12-27
+  assert.equal(matrix.rows.length, 824); // 822 PoB rows + 2 restored 3.19 ancestral totems
+  assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 824);
+  assert.deepEqual(matrix.scope.counts, {'in-scope': 526, deferred: 255, 'user-deferred': 1, discarded: 42}); // trap/mine/banner 2026-12-27, ancestral totems restored 2026-12-28
   assert.equal(matrix.validation.mixedActiveSupportRows, 19);
   assert.deepEqual(matrix.validation.userDeferredEffects, ['Temporal Rift']);
 });

@@ -76,7 +76,15 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     ...hitConversionModifiers(support, stats), extraElementChaos:stats.extraElementChaos || 0,
     weaponIntervalSeconds:1 / (stats.weaponRate || 1), speedMultiplier:stats.sourceSpeed,
     durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct) * (stats.socketedDurationFactor ?? 1) * (stats.skillDurationFactor ?? 1)),
-    additionalProjectiles:count(stats.additionalProjectiles + (bow ? stats.additionalArrows : 0)),
+    // External additional projectiles (supports/affixes/tree) spread
+    // to the pack through packMultiplier's share; they must not become
+    // extra leader-hit segments (GMP shotgun). Skills that convert
+    // projectile count into splits/chains/clusters/shards keep them.
+    additionalProjectiles:(source.flags?.some(flag =>
+      flag.includes('modifiers_to_number_of_projectiles_instead_apply_to')
+      || flag.includes('kinetic_blast_modifiers_to_number_of_projectiles'))
+      || source.stats?.eye_of_winter_base_explosion_shards)
+      ? count(stats.additionalProjectiles + (bow ? stats.additionalArrows : 0)) : 0,
     additionalChains:stats.projectilesCannotPierceForkChain
       || stats.spellProjectilesCannotChain ? 0
       : count((stats.additionalChains || 0) + (support.additionalChains || 0)),

@@ -11,6 +11,7 @@ import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
 import {effectiveGemPhaseStatus} from './gem-scope.mjs';
+import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
 // Class equipment permissions are checked separately by the equip action.
@@ -125,6 +126,26 @@ for(const id of TRAP_MINE_BANNER_ACTIVE_IDS){
   if(!runtime)throw Error('陷阱/地雷/旗帜主动技能缺少运行定义：'+id);
   runtime.description=TRAP_MINE_BANNER_DESCRIPTIONS_ZH[id]??runtime.description;
   if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
+}
+
+// Ancestral Warchief / Protector restored from 3.19 (user decision
+// 2026-12-28): absent from the PoB snapshot, so their shells are built
+// from src/skills/ancestral-totems.mjs and join SKILLS so the
+// shop/drop/starter pools carry them like every other active gem.
+for(const totem of Object.values(ANCESTRAL_TOTEMS)){
+  if(SKILLS.some(gem=>gem.id===totem.id))continue;
+  const entry=skill(totem.id,totem.name,totem.description,'近战',1,1,
+    totem.unlockLevel,'axe',[...totem.tags],[...totem.weapons],
+    {ancestorTotem:{buffKind:totem.buffKind,duration:totem.duration,
+      placementSpeedPct:totem.placementSpeedPct,
+      attackSpeedFactor:totem.attackSpeedFactor}});
+  entry.attributeColors=['red'];
+  entry.phaseStatus='in-scope';
+  entry.pob={effect:totem.effectId,metadataId:totem.metadataId,
+    name:totem.englishName,gemTags:[...totem.gemTags],
+    skillTypes:[...totem.skillTypes],phaseStatus:'in-scope',
+    source:'3.19 (PoE Wiki history)',restored319:true};
+  SKILLS.push(entry);
 }
 
 // These PoB minion-tagged active gems are automatic main-skill actions, but

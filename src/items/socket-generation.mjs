@@ -127,11 +127,3 @@ export function rollGeneratedSockets(item, rng) {
   return item;
 }
 
-export function socketSummary(item) {
-  const layout = item?.sockets;
-  if (!layout?.colors?.length) return '';
-  const groups = layout.linkGroups
-    .map(indexes => indexes.map(index => layout.colors[index]).join('—'))
-    .join(' · ');
-  return `${layout.colors.length} 孔 ${groups}`;
-}

@@ -410,8 +410,8 @@ export function ascSystemStats(s, flags) {
   }
   if (flags.spellLifeLeechArcanePct && arcane)
     add('lifeLeech', flags.spellLifeLeechArcanePct);
-  if (flags.totemDamageLeechPct && totems >= 1)
-    add('lifeLeech', flags.totemDamageLeechPct);
+  // Tukohama totem leech settles on the totems' own damage (engine
+  // deployment pulse + allies pack totems), not as player life leech.
   if (flags.minionDamageLeechPct && minions >= 1)
     add('lifeLeech', flags.minionDamageLeechPct);
   if (flags.periodicLifeRegenPct && now % 4 < 1)

@@ -538,3 +538,13 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 顺带修两个真问题：陷阱/地雷得球键未注册为球来源导致球系统对陷阱地雷构筑不启用（Charged Traps/Mines 辅助得球一并折叠进契约键、旧存档补默认值）；Sunblast 到期触发被部署过期抢先永不触发（部署寿命加一个触发延迟宽限）。Perfidy 探针异常查清为力量需求未达被卸装，非接线问题。
 - 档位：照社区权重确认 10 件（Fencoil/Jaws/Deerstalker T5、Kongming/Curtain T4、Tremor/Perfidy/Tinkerskin T3、Machina/Sunblast T2），Mirebough/Architect/Slavedriver 未对上社区表默认 T3 已注明。
 - 专项测试 tests/unique-trap-mine-banner-restore.test.mjs 9 项；相关组（trap-mine-banner/unique-line-registry/unique-era-pool/version-exclusions/专项）32 项全过（改前基线 23 项 1 失败为注册表计数过期，本批消除）。
+
+## 2026-12-28 · 先祖图腾恢复 + Far Shot 弹幕无散射（本地，未打包未推送）
+- 先祖卫士/先祖保护者按 3.19 端点加回：目录/等级表（中间级线性插值）/运行时/商店掉落全通，技能分母 524→526（覆盖矩阵 824 行零未决）。卫士范围重击 110–166% 武器伤害、90% 基础攻速、增益 (8–18)% more 近战；保护者打击 90–180%、增益 (10–20)% more 攻速；持续 12 秒、放置速度 +50%、增益存活生效不叠加（取最强）。
+- 酋长 Tukohama 接线：先祖增益效果 +100%（卫士 18→36%、保护者 20→40%）、图腾伤害 2% 偷取生命给玩家（按图腾自身伤害结算，拆除旧的玩家生命偷取折算）；激活范围 +100% 怪群抽象无距离模型，如实保留未生效标注（升华标注 7→5 条）。
+- 死眼 Far Shot「Projectile Barrages have no spread」按额外命中实现：弹幕技能/弹幕辅助时额外投射物不再摊怪群（packMultiplier 剔除该份额），份额转为领队额外命中；首领单体本就全命中。
+- 专项 tests/ancestral-totems.test.mjs 8 项全过；相关回归除 trigger-totem-supports 弩炮 1 项为改前 HEAD 既有失败外全过。剩余标注：Tukohama 激活范围、两图腾品质效果（任务未给数值，未编造）。
+- 追加 UI（用户截图）：装备悬停卡孔数文字（「2孔 绿—红」）全删，改为图形孔位（孔色+金色连接线+已镶宝石盘，复用技能页样式），所有装备悬停/详情统一，行囊列表与格子 title 同步去孔数文字；传奇悬停卡去掉重复英文名行与「掉落物等·常规掉落」整张卡，图鉴悬停（legendDetails）同步去英文名与掉落物等。专项 tests/equipment-hover-sockets.test.mjs 2 项全过。
+- 追加投射物辅助审计（用户截图多重投射物）：源数据逐颗核对无误（低阶多重 +2/-6%/魔力130%、多重 +4/-26%/150%、齐射 +2/-3%/130%、高阶齐射 +4/-21%/150%、箭矢新星 +4/-16%/150%、弹幕辅助 +4/-44%/200%、散射 +9%/130%、连锁 -11%/140%，20级）；真 bug 是结算：额外投射物被当完整重复命中领队（segment + repeats 两处），多重领队伤害约 6 倍还摊怪群。修后领队只吃一发带惩罚的命中，额外投射物按每颗 0.25 份额摊怪群（与死眼无散射口径一致，拓扑转化技能除外）；弹幕辅助攻速惩罚（每投射物攻速时间+10%）此前未生效，现接 interval（5 发 +50%）。高阶散射/高阶连锁为 3.28 版本排除、觉醒版不进池。专项 tests/projectile-supports.test.mjs 3 项全过，旧 segment 断言同步新口径。
+- 追加平衡定版：剧情隐藏 IIR 去掉（loot-tuning 参数/函数、引擎叠加、模拟脚本同步删），怪物经验降到 1/5（monsterXpFactor=.2 进 experienceRewards，在线/离线/技能经验一致）。模拟重跑：剧情传奇间隔约 2→4 分钟、T5 约 4→7 分钟。BALANCE.md/AGENTS.md 总账同步，pack-loot 测试更新。
+- 追加通货审计（用户实机：25 级只有 2 棱镜 11 后悔、卖装备所得不进铸造页）：每成员通货期望本身不低（20 级区域每 1000 成员改造约 17、蜕变约 12.5、混沌约 2.8、后悔约 1.8、棱镜约 0.6；在线 10 分钟实测通货 200+），出售/自动出售/批量出售与铸造页同读 s.currency 一份账（碎片 20 合一）。真根因：离线结算 estimateOffline 只发装备不发通货，挂机离线时间越长铸造库存越空。已修：离线按成员数×数量倍率结算通货掉落并在离线报告显示，装备期望同步成员模型。专项 tests/currency-income.test.mjs 3 项。

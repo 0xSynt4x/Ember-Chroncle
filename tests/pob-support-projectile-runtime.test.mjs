@@ -81,14 +81,17 @@ test('PoB additional-projectile supports resolve source count, quality and singl
     support.id + ' records the consumed PoB projectile count');
     assert.equal(bonuses.increased.projectile, qualityPerPoint * 20 / 100,
       support.id + ' quality uses the source projectile damage increase');
-    // Barrage/GMP-style supports trade a damage penalty for the extra
-    // projectiles, so the linked cast can total less than baseline even
-    // when every added projectile settles on the target. Compare against
-    // the penalty-only expectation instead: settling the added
-    // projectiles must beat it by a clear margin.
+    // Pack settlement (user decision 2026-12-28): extra projectiles
+    // spread to the pack share, they do not shotgun the current
+    // target. The single-target cast therefore lands at the damage
+    // penalty expectation, not multiplied by the projectile count.
     const penalty = bonuses.damage * bonuses.projectileMore;
-    assert.ok(singleCastDamage(linked) > singleCastDamage(baseline) * penalty * 1.1,
-      support.id + ' settles each added projectile against the current target');
+    const linkedDamage = singleCastDamage(linked);
+    const baselineDamage = singleCastDamage(baseline);
+    assert.ok(linkedDamage < baselineDamage * penalty * 1.35,
+      support.id + ' extra projectiles do not repeat-hit the target');
+    assert.ok(linkedDamage > baselineDamage * penalty * .6,
+      support.id + ' still lands its penalised hit');
   }
 });
 

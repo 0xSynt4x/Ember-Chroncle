@@ -16,6 +16,7 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {pobGemRuntimeProfile} from '../skills/pob-gem-runtime-profile.mjs';
 import {RETALIATION_DISCARDED_IDS,effectiveGemPhaseStatus} from '../skills/gem-scope.mjs';
 import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
+import {LOOT_TUNING} from './loot-tuning.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -547,7 +548,7 @@ export function experienceRewards(s,map=s.activeMap?.item){
   const expedition=map===undefined&&expeditionArea(s);
   const areaLevel=map?mapLevel(s,map):expedition?expedition.level:ZONES[s.zoneId].level;
   const reward=map?1+mapBonuses(s,map).quantity*.35:expedition?expeditionMods(s).reward:s.zoneId===11?1+(s.riftTier||0)*.1:1;
-  const multiplier=experienceMultiplier(s.level,areaLevel),base=(9+areaLevel*3.1)*multiplier*reward;
+  const multiplier=experienceMultiplier(s.level,areaLevel),base=(9+areaLevel*3.1)*multiplier*reward*LOOT_TUNING.monsterXpFactor;
   return {areaLevel,safeRange:experienceSafeRange(s.level),multiplier,reward,normal:Math.round(base),boss:Math.round(base*4)};
 }
 export function currentArea(s){

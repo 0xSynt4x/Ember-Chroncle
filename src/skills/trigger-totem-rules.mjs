@@ -1,5 +1,6 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_SUPPORT_SECONDARY} from './pob-support-link-rules.mjs';
+import {ancestorTotemLevel} from './ancestral-totems.mjs';
 
 // Original trigger/totem support mechanics. Damage/cooldown values come from
 // the PoB secondary-effect rows in pob-support-link-rules.mjs and the
@@ -175,7 +176,10 @@ export function totemActorLevel({definitionId, level = 20, supportId = null, sup
     const supportLevelValue = rowValue(supportId, supportLevel ?? level, 'totem_support_gem_level');
     if (Number.isFinite(supportLevelValue)) return supportLevelValue;
   }
-  return clampedRow(definitionId, level)?.levelRequirement ?? 1;
+  // Ancestral totems (3.19) have no imported rows; their actor level
+  // is the gem level's character requirement, same rule as native gems.
+  return ancestorTotemLevel(definitionId, level)?.levelRequirement
+    ?? clampedRow(definitionId, level)?.levelRequirement ?? 1;
 }
 
 export function totemMaxLife({definitionId, level = 20, quality = 0, supportId = null,

@@ -18,6 +18,7 @@ import {classifyGemScope, COMPLETION_STATUSES} from '../src/skills/gem-scope.mjs
 import {POB_ACTIVE_DAMAGE_REGISTRY} from '../src/skills/pob-active-damage.mjs';
 import {isVaalBuffGem, resolveVaalBuff} from '../src/skills/vaal-buffs.mjs';
 import {isActiveEffectGem, resolveActiveEffect} from '../src/skills/active-effects.mjs';
+import {ANCESTRAL_TOTEMS} from '../src/skills/ancestral-totems.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -137,7 +138,21 @@ const persistentReservationCases = new Set([
   'pob-flesh-and-stone', 'pob-pride', 'pob-petrified-blood', 'pob-tempest-shield', 'pob-mana-infused-staff',
 ]);
 
-const rows = baseline.rows.map((sourceRow, sourceIndex) => {
+// Ancestral Warchief/Protector restored from 3.19 (user decision
+// 2026-12-28): absent from the PoB snapshot baseline, appended as
+// source rows in the same shape so the denominator counts them.
+const ancestralRows = Object.values(ANCESTRAL_TOTEMS).map(totem => ({
+  id: totem.id, metadataId: totem.metadataId, name: totem.englishName,
+  effect: totem.effectId, tags: totem.gemTags, roles: ['active'],
+  variantTypes: ['base'], phaseStatus: 'in-scope',
+  phaseReason: 'current-phase', completionStatus: 'in-scope',
+  completionReason: 'current-phase', completionEligible: true,
+  vaal: false, category: 'active', source: '3.19 (PoE Wiki history)',
+  skillTypes: totem.skillTypes, projectId: totem.id, levelTable: true,
+  sourceLevelTable: {status: 'sourcePresent', levelCount: 20},
+  coverage: 'configured',
+}));
+const buildRow = (sourceRow, sourceIndex) => {
   const activeGem = activeByEffect.get(sourceRow.effect) ?? null;
   const supportGem = supportByMetadataId.get(sourceRow.metadataId) ?? null;
   const persistentSource = persistentByEffect.get(sourceRow.effect) ?? null;
@@ -152,8 +167,15 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
   const damageSource = damageByEffect.get(sourceRow.effect) ?? null;
   const category = sourceRow.category;
   const phase = phaseStatus(sourceRow);
-  const catalogRequirements = supportGem?.sourceFields.requirements ?? activeGem?.requirements ?? null;
-  const levelData = GEM_LEVEL_DATA[projectId] ?? null;
+  const catalogRequirements = supportGem?.sourceFields.requirements ?? activeGem?.requirements
+    ?? (ANCESTRAL_TOTEMS[projectId] ? {strength: 100, dexterity: 0, intelligence: 0} : null);
+  const levelData = GEM_LEVEL_DATA[projectId]
+    ?? (ANCESTRAL_TOTEMS[projectId] ? {
+      effect: ANCESTRAL_TOTEMS[projectId].effectId,
+      sourceGem: {metadataId: ANCESTRAL_TOTEMS[projectId].metadataId},
+      sourceLevelRows: ANCESTRAL_TOTEMS[projectId].levels,
+      levelRows: ANCESTRAL_TOTEMS[projectId].levels,
+    } : null);
   const supportEffectProfile = supportGem ? supportEffectsById.get(sourceRow.effect) ?? null : null;
   const runtimeProfile = resolveRuntimeProfile({
     sourceRow, projectId, phase, levelData, supportGem, support, supportEffectProfile,
@@ -249,7 +271,9 @@ const rows = baseline.rows.map((sourceRow, sourceIndex) => {
     singleEncounterAdaptation: adaptation,
     unresolved,
   };
-});
+};
+const rows = [...baseline.rows.map(buildRow),
+  ...ancestralRows.map((row, index) => buildRow(row, baseline.rows.length + index))];
 
 const phaseCounts = Object.fromEntries(COMPLETION_STATUSES.map(status => [
   status, rows.filter(row => row.completionStatus === status).length,
@@ -275,14 +299,14 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 524 && phaseCounts.deferred === 255
+    complete: rows.length === 824 && phaseCounts['in-scope'] === 526 && phaseCounts.deferred === 255
       && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 42 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
 };
 
-assert.equal(rows.length, 822, 'Expected all 822 PoB source rows');
+assert.equal(rows.length, 824, 'Expected 822 PoB source rows + 2 restored 3.19 ancestral totems');
 assert.equal(matrix.validation.uniqueProjectIds, true, 'Project IDs must be unique across source rows');
 assert.equal(matrix.validation.allRowsHavePhaseStatus, true, 'Every source row needs a phase status');
 assert.equal(matrix.validation.allRowsHaveSourceIdentity, true, 'Every source row needs a PoB identity and source path');
@@ -334,10 +358,27 @@ function runtime(kind, profile, sourceRow, projectId, sourceFieldConsumers, beha
 function resolveRuntimeProfile(input) {
   const {sourceRow, projectId, phase, levelData, supportGem, support, supportEffectProfile,
     persistentSource, persistentRule, minion, adapter, automaticSkill, activeRuntimeSkill, damageSource} = input;
+  const build = (kind, profile, fields, tests, gap) => runtime(kind, profile, sourceRow, projectId, fields, tests, gap);
+  if (ANCESTRAL_TOTEMS[projectId]) {
+    const totem = ANCESTRAL_TOTEMS[projectId];
+    return build('deployment', totem.englishName + ' ancestor totem', [
+      evidence('damagePct', 'src/skills/ancestral-totems.mjs#levels',
+        'src/core/engine.mjs#calculateStats', 'weapon damage % by gem level'),
+      evidence('buffPct', 'src/skills/ancestral-totems.mjs#levels',
+        'src/skills/ancestral-totems.mjs#ancestorTotemBuffs',
+        totem.buffKind === 'meleeMore' ? 'more melee damage while active' : 'more attack speed while active'),
+      evidence('duration', 'src/skills/ancestral-totems.mjs#ANCESTRAL_TOTEMS',
+        'src/core/engine.mjs#deploymentForAction', 'totem lifetime'),
+      evidence('manaCost', 'src/skills/ancestral-totems.mjs#levels',
+        'src/skills/gem-levels.mjs#gemManaCost', 'mana cost by gem level'),
+    ], [behavior('ancestral-totems.test.mjs',
+      'ancestral totems deploy, attack with the weapon and buff while alive',
+      'Sockets each gem, checks shop/drop availability, deployment, weapon pulses, buff values and expiry.',
+      projectId)]);
+  }
   if (phase.completionStatus !== 'in-scope' || levelData?.effect !== sourceRow.effect
       || levelData.sourceGem?.metadataId !== sourceRow.metadataId || !levelData.sourceLevelRows?.length
       || !(activeRuntimeSkill?.pob?.sourceBacked || isGemAvailable(activeRuntimeSkill?.id ?? projectId))) return null;
-  const build = (kind, profile, fields, tests, gap) => runtime(kind, profile, sourceRow, projectId, fields, tests, gap);
 
   if (sourceRow.category === 'support' || sourceRow.category === 'support-hybrid') {
     return supportRuntimeProfile(input, build);

@@ -38,16 +38,16 @@ test('actual ordinary and boss kills award the shared preview XP to character an
     const xp=isBoss?expected.boss:expected.normal;kill(s,isBoss);
     assert.equal(s.xp,xp);assert.equal(s.gems.split.xp,xp);assert.equal(s.gems['added-fire'].xp,Math.floor(xp*.5));assert.equal(s.kills,1);
   }
-  assert.equal(experienceRewards(mapFixture(100,1)).normal,2);
-  assert.equal(experienceRewards(mapFixture(100,16)).normal,313);
+  assert.equal(experienceRewards(mapFixture(100,1)).normal,0); // monster XP 1/5 (2026-12-28)
+  assert.equal(experienceRewards(mapFixture(100,16)).normal,63);
 });
 test('map quantity and rift rewards apply exactly once and linked gems share the penalized XP',()=>{
   const s=mapFixture(100,16);s.activeMap.item.quality=20;s.mapCompletions=Array(16).fill(true);
-  const reward=experienceRewards(s);assert.equal(reward.reward,1.105);assert.equal(reward.normal,346);assert.equal(reward.boss,1383);
+  const reward=experienceRewards(s);assert.equal(reward.reward,1.07);assert.equal(reward.normal,67);assert.equal(reward.boss,268);
   perform(s,'support',{id:'precision'});perform(s,'support',{id:'guard'});kill(s);
-  assert.equal(s.xp,346);assert.equal(s.gems.split.xp,346);assert.equal(s.gems.precision.xp,173);assert.equal(s.gems.guard.xp,173);
+  assert.equal(s.xp,67);assert.equal(s.gems.split.xp,67);assert.equal(s.gems.precision.xp,33);assert.equal(s.gems.guard.xp,33);
   s.activeMap=null;s.riftTier=10;const rift=experienceRewards(s);assert.equal(rift.reward,2);
-  s.riftTier=0;assert.equal(rift.normal,Math.round((9+78*3.1)*2*experienceMultiplier(100,78)));
+  s.riftTier=0;assert.equal(rift.normal,Math.round((9+78*3.1)*2*experienceMultiplier(100,78)*.2));
 });
 test('rounding does not invent a one-XP floor and zero-XP kills still drop loot and refill flasks',()=>{
   const s=mapFixture(100);s.activeMap=null;s.zoneId=0;s.flaskCharges=0;perform(s,'support',{id:'added-fire'});

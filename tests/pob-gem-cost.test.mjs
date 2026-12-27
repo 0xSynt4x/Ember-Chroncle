@@ -91,7 +91,10 @@ test('所有主技能与已映射链接宝石逐级消耗来自指定 PoB 源文
     ...POB_ACTIVE_GEMS.map(gem=>gem.id),...SKILLS.map(gem=>gem.id),
     ...runtimeMinions.map(gem=>gem.id),...mappedSupports.map(gem=>gem.id),
   ]);
-  for(const id of expectedLevelIds)assert.ok(GEM_LEVEL_DATA[id],id+' has a PoB level table');
+  // Ancestral totems restored from 3.19 carry their own level table
+  // (src/skills/ancestral-totems.mjs), not a PoB import.
+  for(const id of expectedLevelIds)
+    assert.ok(GEM_LEVEL_DATA[id]||id.startsWith('pob-ancestral-'),id+' has a PoB level table');
   assert.ok(mappedSupports.some(gem=>gem.id==='minion-damage'));
   assert.ok(mappedSupports.some(gem=>gem.id==='minion-life'));
   assert.ok(mappedSupports.some(gem=>gem.id==='minion-speed'));

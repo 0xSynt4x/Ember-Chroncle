@@ -1,5 +1,6 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {WARCRIES} from '../data/pob-warcry-data.mjs';
+import {ANCESTRAL_TOTEMS,ancestorTotemLevel} from './ancestral-totems.mjs';
 
 // All importers use the same names for equipment, uniques and corruption.
 const tags = {
@@ -12,6 +13,11 @@ const tags = {
 const rules = new Map();
 const labels = new Map();
 const gems = {...GEM_LEVEL_DATA};
+// Ancestral totems restored from 3.19 have no imported level rows;
+// register their tags/cap so gem-level bonus rules cover them, and
+// resolve cost/requirements from their own level table below.
+for (const totem of Object.values(ANCESTRAL_TOTEMS))
+  gems[totem.id] = {tags: totem.gemTags, cap: 20};
 for (const gem of WARCRIES) gems[gem.source] = {tags:gem.tags, cap:gem.levels.length};
 const modifiers = new Map(Object.keys(gems).map(id => [id, {socketed:[], global:[]}]));
 
@@ -83,6 +89,7 @@ export function gemTrainingCap(id) {
 }
 
 export function gemManaCost(id, level = 1) {
+  if (ANCESTRAL_TOTEMS[id]) return ancestorTotemLevel(id, level).manaCost;
   const {source, index} = gemLevelRow(id, level, '消耗');
   return source.sourceLevelRows?.[index]?.sourceFields?.cost?.Mana ?? source.manaCosts?.[index] ?? 0;
 }
@@ -95,6 +102,7 @@ export function gemSupportManaMultiplier(id, level = 1) {
 }
 
 export function gemAddedDamageEffectiveness(id, level = 1) {
+  if (ANCESTRAL_TOTEMS[id]) return ancestorTotemLevel(id, level).damagePct / 100;
   const {source, index} = gemLevelRow(id, level, '附加伤害效用');
   if (!source.addedDamageEffectiveness) throw Error(`缺少 PoB 宝石附加伤害效用数据：${id}`);
   return source.addedDamageEffectiveness[index];
@@ -114,6 +122,12 @@ export function resolveGemLevel(id, base, stats, socketed) {
 }
 
 export function gemRequirements(id, level, stats) {
+  if (ANCESTRAL_TOTEMS[id]) {
+    const row = ancestorTotemLevel(id, level);
+    const multiplier = Math.max(0, 1 + (stats?.globalAttributeRequirementsPct || 0));
+    return {level: row.levelRequirement,
+      strength: Math.floor(row.strength * multiplier), dexterity: 0, intelligence: 0};
+  }
   const source = GEM_LEVEL_DATA[id];
   if (!source) return {level:0, strength:0, dexterity:0, intelligence:0};
   const index = Math.max(0, Math.min(source.cap - 1, Math.trunc(level || 1) - 1));

@@ -59,6 +59,10 @@ const RULES = [
   // Ricochet terrain chain: the pack model has no terrain; the extra
   // chain itself is the mechanic and lands in the same chain channel.
   [/^Far Shot$/, {farShotMorePct: .3}],
+  // Deadeye Far Shot (3.19): barrage arrows all hit the leader; the
+  // pack-spread share of extra projectiles converts to leader hits
+  // (engine reconcilePack), it does not spread to the pack.
+  [/^Projectile Barrages have no spread$/, {barrageNoSpread: 1}],
   [/^Projectiles have (\d+)% chance to Return to you$/, m => ({projectileReturnChance: pct(m[1])})],
   [/^Hits have (\d+)% chance to deal (\d+)% more Area Damage$/,
     m => ({moreAreaDamageChance: pct(m[1]), moreAreaDamagePct: pct(m[2])})],
@@ -251,6 +255,11 @@ const RULES = [
   [/^(\d+(?:\.\d+)?)% of Spell Damage Leeched as Life/, m => ({lifeLeech: pct(m[1])})],
   [/^(\d+)% of Damage dealt by your Totems is Leeched to you as Life$/,
     m => ({totemDamageLeechPct: pct(m[1])})],
+  // Tukohama, War's Herald (3.19): ancestor-totem buff effect doubles.
+  // The activation-range line has no distance model in the pack
+  // abstraction and deliberately stays labelled not-effective.
+  [/^(\d+)% increased Effect of Buffs your Ancestor Totems grant while Active$/,
+    m => ({ancestorTotemBuffEffectPct: pct(m[1])})],
   [/^Life Leech effects are not removed when Unreserved Life is Filled$/, {leechOverleech: 1}],
   [/^Energy Shield Leech effects are not removed/, {leechOverleech: 1}],
   [/^100% increased Maximum Recovery per Life Leech$/, {lifeLeechCapPct: 1}],
@@ -639,8 +648,8 @@ const RULES = [
   // --- 45-line batch (2026-12-28): flags consumed under their
   // original condition in ascendancy-systems / engine / defense /
   // allies. Lines with no engine system at all (enemy charge gain,
-  // counterattacks, ancestor-totem buffs, mirage attachment, barrage
-  // spread, non-damaging ailment spread) deliberately have no rule
+  // counterattacks, ancestor-totem activation range, mirage
+  // attachment, non-damaging ailment spread) deliberately have no rule
   // and stay labelled 未生效. ---
   [/^Projectiles gain Damage as they travel farther, dealing up to (\d+)% increased Damage with Hits to targets$/,
     m => ({projectileFartherDamagePct: pct(m[1])})],
