@@ -489,3 +489,4 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 铸造界面：装备居中、70 种通货四边固定方位分组（覆盖测试断言无遗漏无重复）、单击使用、贵重确认、Shift 连用整组确认一次、词缀变化高亮、工艺台/揭露/腐化页签、地图加工复用简化舞台、移动端横向滚动与无障碍标签。
 - 截图验收：本机无头 Chrome 被 Hatch WebGL 域策略拦截（`Hatch WebGL domain policy is required for browser startup`），桌面/移动截图未能在本环境生成；需实机或可启动浏览器环境复核铸造舞台与移动布局。
 - 遗留：剧情解析模拟 T5 约 28 分钟略慢于计划带；过滤器只支持条件子集（HasExplicitMod 等不支持块不命中）；传奇珠宝/药剂/酊剂未纳入社区档位表；个别最新列档位与尘值口径冲突（如 Varunastra T0）按最新列记录，待用户决定是否改口径。
+- 全量测试（2026-12-27 本地）：3316 项，3090 通过、160 失败、66 跳过。抽查失败多为实施前已存在（在 c54ad81 基线复现：active-effects、click-move、cluster、combat-desk、corruption、custom-economy、deployment、donor、dot、experience、five-support、gem 覆盖等）；本轮新引入并已修复：怪群存活数上限、掉落规则/品质出售/离线快刷/远古石档位/地图势力掉落测试口径。`npm run check` 563 个模块语法通过，后因本地缺 `PathOfBuilding-dev/src/TreeData/3_29/tree.lua` 在导入器检查处 ENOENT（既有环境缺口）。
