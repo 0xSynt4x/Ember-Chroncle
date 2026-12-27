@@ -134,4 +134,11 @@ for (const sc of SCENARIOS) {
     const n = r.currency[id] || 0;
     console.log(`  ${CURRENCIES.find(c => c.id === id)?.name}: 间隔 ${fmtInterval(n)}`);
   }
+  if (sc.mapQuantity) {
+    // 每图通货收入：地图 40 场、10 场/分钟 = 4 分钟/图（洗图可持续核算）
+    const maps = minutes * sc.encountersPerMinute / sc.bossEvery;
+    const per = id => ((r.currency[id] || 0) / maps).toFixed(2);
+    console.log(`每图通货收入：点金 ${per('alchemy')}、混沌 ${per('chaos')}、` +
+      `凿子 ${per('chisel')}、改造 ${per('alteration')}、蜕变 ${per('transmute')}`);
+  }
 }

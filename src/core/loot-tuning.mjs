@@ -31,7 +31,9 @@ export const LOOT_TUNING = {
   // 辅助宝石侧的连锁/分裂/溅射（supportBonuses 字段，实施时核对）
   packSupportWeights: {chains: .2, fork: .2, additionalForks: .2}, // support.projectiles.*
   // 装备判定
-  memberEquipmentRate: .02,    // 每成员每次判定掉装备概率
+  // 普通装备掉率上调（用户定版 2026-12-27）：.02→.08，刷图约 17 件/分钟；
+  // 传奇连带变快先不管，不下压份额。
+  memberEquipmentRate: .08,    // 每成员每次判定掉装备概率
   bossEquipmentRate: .04,      // 首领每次判定
   uniqueShareBase: .028,        // 传奇占装备份额基数（再乘稀有倍率）
   rareShareBase: .16,
@@ -52,7 +54,9 @@ export const LOOT_TUNING = {
   // 面板不显示（不进 stats.itemRarity，只在掉落结算时叠加）。
   campaignHiddenIIRMax: 2,
   campaignHiddenIIREndLevel: 69,
-  currencyMemberFactor: .2,    // 通货每成员基础率系数
+  // 通货掉率上调（用户定版 2026-12-27）：.2→.9，混沌约 1-2 分钟一颗，
+  // 洗图可持续；通货相对稀有度不变。
+  currencyMemberFactor: .9,    // 通货每成员基础率系数
   // 传奇档位份额（社区 RegularValue 分布，用户定版不压缩）
   tierShares: {5: .543, 4: .340, 3: .109, 2: .008, 1: .00036, 0: .00005},
   defaultTier: 3,              // 未对上社区表的传奇默认档

@@ -2272,6 +2272,9 @@ const B13B_FLAG_KEYS = new Set([
   'minionDeathSelfDamage', 'ragePer200Mana', 'retchPct', 'lifeLeechOnCrit',
   'scoldManaDamagePct', 'lightningFromManaPct', 'physicalBypassEsPct',
   'nonChaosBypassEsPct', 'flatPhysicalTakenExtra',
+  // 2026-12-27 批1真通道 flag（条件词拦截豁免）
+  'chargeShareEndurance', 'chaosEsProtect', 'chaosNoBypassPct',
+  'onslaughtOnVaalSeconds', 'innerConviction',
 ]);
 
 export function uniqueLineStats(text) {
@@ -2410,7 +2413,7 @@ function condCoreStats(text) {
   if (!numeric.length || numeric.length !== Object.keys(result).length) return null;
   // Keys with no downstream consumer would be fake-effective; reject cores
   // that only map to them.
-  const DEAD = new Set(['chaosEsProtect', 'hitLucky', 'flaskInstant',
+  const DEAD = new Set(['hitLucky', 'flaskInstant',
     'movementSpeedSet', 'maxResistance', 'ailmentAvoidance', 'ragePerSecond',
     'lifeRegenFlat', 'esRegenFlat', 'manaRegenFlat', 'damageTakenFlat',
     'conflux', 'gainPowerCharge', 'gainFrenzyCharge', 'gainEnduranceCharge']);

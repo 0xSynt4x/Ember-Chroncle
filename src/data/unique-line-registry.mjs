@@ -8,8 +8,8 @@
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   t 本游戏不做陷阱 / n 本游戏不做地雷 / g 本游戏不做陷阱/地雷 /
 //   v 本游戏不做位移 / b 本游戏不做旗帜
-// 当前计数（共 6445 条）：生效 6110、flavour 21、
-// 工艺系统未开放 38、未生效 213、
+// 当前计数（共 6445 条）：生效 6112、flavour 21、
+// 工艺系统未开放 38、未生效 211、
 // 不做系统 63
 // （陷阱 30、地雷 8、陷阱/地雷 2、位移 22、旗帜 1）。
 // EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（28 件），
@@ -363,7 +363,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/shield/Brinerot Flag": ".....x",
   "pob/unique/shield/The Draugur's Lantern": "....x",
   "pob/unique/shield/Esh's Mirror": "....x.",
-  "pob/unique/shield/Esh's Visage": ".....x.",
+  "pob/unique/shield/Esh's Visage": ".......",
   "pob/unique/shield/The Eternal Apple": ".......",
   "pob/unique/shield/Kongming's Stratagem": ".t.....",
   "pob/unique/shield/Light of Lunaris": ".......",
@@ -617,7 +617,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/body/Lightning Coil": ".....",
   "pob/unique/body/Viper's Scales": "......",
   "pob/unique/body/Rigwald's Hunt": "......",
-  "pob/unique/body/Ambu's Charge": "....x",
+  "pob/unique/body/Ambu's Charge": ".....",
   "pob/unique/body/Replica Ambu's Charge": "......",
   "pob/unique/body/Chains of Command": "....x.x..",
   "pob/unique/body/Doryani's Prototype": "......",

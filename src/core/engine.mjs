@@ -2185,7 +2185,8 @@ function storeDrop(s,item,quiet=false){
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
-    if(!quiet||item.rarity==='unique'||item.rarity==='rare')addLog(s,'loot',`拾取 ${item.name}。`);return;}
+    // 掉率上调后只报传奇拾取，普通/魔法/稀有靠 lootStats 汇总计数，日志不刷屏。
+    if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
   const index=lootReplacementTarget(s.inventory,item);
