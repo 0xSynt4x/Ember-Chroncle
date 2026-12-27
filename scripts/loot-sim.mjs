@@ -2,7 +2,8 @@
 // 用法：node scripts/loot-sim.mjs [--minutes=6000] [--seed=1]
 // 模型与引擎一致：每成员装备判定次数=数量倍率换算，稀有份额乘稀有倍率封顶，
 // 传奇先按社区份额抽档；通货每成员基础率×成员系数×数量判定。
-import {LOOT_TUNING, quantityMultiplier, rarityMultiplier, rollCount, rarityShares}
+import {LOOT_TUNING, quantityMultiplier, rarityMultiplier, rollCount, rarityShares,
+  campaignHiddenIIR}
   from '../src/core/loot-tuning.mjs';
 import {CURRENCIES} from '../src/core/data.mjs';
 
@@ -17,13 +18,16 @@ const roll = () => { // xorshift32，确定性
   return (seed >>> 0) / 4294967296;
 };
 
-// 场景：每分钟遭遇数、群规模分布、怪物档位占比、地图加成、玩家 IIQ/IIR
+// 场景：每分钟遭遇数、群规模分布、怪物档位占比、地图加成、玩家 IIQ/IIR、
+// 角色等级（剧情隐藏 IIR 按等级叠加进玩家 IIR 原始值，69 级起为 0）
 const SCENARIOS = [
   {name: '现状基线（旧口径）', legacy: true, encountersPerMinute: 20},
-  {name: '剧情推进', encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
-  {name: '异界刷图', encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
-  {name: '异界刷图+MF100/100', encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 1, playerIIR: 1},
-  {name: '范围构筑刷图（清群快30%）', encountersPerMinute: 13, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
+  {name: '剧情推进·1级', level: 1, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
+  {name: '剧情推进·34级', level: 34, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
+  {name: '剧情推进·68级', level: 68, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
+  {name: '异界刷图', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
+  {name: '异界刷图+MF100/100', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 1, playerIIR: 1},
+  {name: '范围构筑刷图（清群快30%）', level: 69, encountersPerMinute: 13, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
 ];
 const SIM_CURRENCIES = CURRENCIES.filter(c => c.rate > .0005 || ['chaos','exalt','divine','ancient'].includes(c.id));
 
@@ -66,7 +70,8 @@ function simulate(sc) {
     const inherent = LOOT_TUNING.inherent[kind];
     const qm = quantityMultiplier({playerIIQ: sc.playerIIQ, monsterQuantity: inherent.quantity,
       mapQuantity: sc.mapQuantity});
-    const rm = rarityMultiplier({playerIIR: sc.playerIIR, monsterRarity: inherent.rarity,
+    const rm = rarityMultiplier({playerIIR: sc.playerIIR + campaignHiddenIIR(sc.level ?? 69),
+      monsterRarity: inherent.rarity,
       mapRarity: sc.mapQuantity * LOOT_TUNING.mapRarityFactor});
     const shares = rarityShares(rm, isBoss);
     const rate = isBoss ? LOOT_TUNING.bossEquipmentRate : LOOT_TUNING.memberEquipmentRate;

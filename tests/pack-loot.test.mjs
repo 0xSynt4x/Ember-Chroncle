@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, advanceGame, perform, serializeGame, deserializeGame, generateItem}
+import {createGame, advanceGame, perform, serializeGame, deserializeGame, generateItem, getStats}
   from '../src/core/engine.mjs';
-import {LOOT_TUNING, diminishedBonus, quantityMultiplier, rarityMultiplier, packMultiplier}
+import {LOOT_TUNING, diminishedBonus, quantityMultiplier, rarityMultiplier, packMultiplier,
+  campaignHiddenIIR}
   from '../src/core/loot-tuning.mjs';
 import {uniqueTier, pickUniqueByTier} from '../src/items/unique-tiers.mjs';
 import {parseLootFilter, filterDecision, autoSellDecision} from '../src/items/loot-filter.mjs';
@@ -19,6 +20,30 @@ test('IIQ/IIR 递减与分组叠加公式', () => {
   assert.ok(Math.abs(rm - 4.4) < 1e-9);
 });
 
+test('剧情隐藏 IIR：69 级前逐级递减、69 级归零，与装备 IIR 叠加走递减', () => {
+  assert.equal(LOOT_TUNING.campaignHiddenIIRMax, 2);
+  assert.equal(LOOT_TUNING.campaignHiddenIIREndLevel, 69);
+  assert.ok(Math.abs(campaignHiddenIIR(1) - 2) < 1e-9, '1 级 +200%');
+  assert.ok(Math.abs(campaignHiddenIIR(34) - 2 * 35 / 68) < 1e-9, '34 级约 +103%');
+  assert.ok(Math.abs(campaignHiddenIIR(68) - 2 / 68) < 1e-9, '68 级约 +3%');
+  assert.equal(campaignHiddenIIR(69), 0);
+  assert.equal(campaignHiddenIIR(100), 0);
+  // 与装备 IIR 先相加再递减：34 级穿 100% IIR 装备，原始合计 1+70/68，
+  // 有效值按合计走 x/(1+x/2)，小于两者各自递减后再相加。
+  const equipIIR = 1, hidden = campaignHiddenIIR(34);
+  const rm = rarityMultiplier({playerIIR: equipIIR + hidden});
+  assert.ok(Math.abs(rm - (1 + diminishedBonus(equipIIR + hidden))) < 1e-9);
+  assert.ok(diminishedBonus(equipIIR + hidden)
+    < diminishedBonus(equipIIR) + diminishedBonus(hidden));
+  // 69 级只剩装备 IIR
+  assert.ok(Math.abs(rarityMultiplier({playerIIR: equipIIR + campaignHiddenIIR(69)})
+    - (1 + diminishedBonus(equipIIR))) < 1e-9);
+  // 隐藏值不进 stats，面板 IIR 显示不含它（新角色 1 级裸装为 0）
+  const s = createGame('ranger', 5);
+  assert.equal(s.level, 1);
+  assert.equal(getStats(s).itemRarity || 0, 0);
+});
+
 test('范围对群倍率封顶 2.5', () => {
   assert.equal(packMultiplier({}, {}), 1);
   assert.equal(packMultiplier({areaOfEffectPct: 10, additionalProjectiles: 10}, {}),
@@ -32,7 +57,8 @@ test('档位核对件与抽档份额', () => {
   assert.equal(uniqueTier(headhunter), 0);
   const bodies = pobUniquesForSlot('body', 100);
   const tabula = bodies.find(d => /Tabula/.test(d.id));
-  assert.equal(uniqueTier(tabula), 3);
+  // 用户定版：社区表最新列 T3、旧列 T4，顶多 T4
+  assert.equal(uniqueTier(tabula), 4);
   // 全局抽档份额接近社区权重（T5 约 54%）
   const pool = ['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'belt', 'amulet', 'ring']
     .flatMap(slot => pobUniquesForSlot(slot, 100));

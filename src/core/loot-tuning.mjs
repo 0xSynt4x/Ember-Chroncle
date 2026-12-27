@@ -39,6 +39,11 @@ export const LOOT_TUNING = {
   },
   mapRarityFactor: .5,         // 地图稀有 = 地图数量 × 此系数
   diminishingDivisor: 2,       // 有效玩家加成 = x / (1 + x/2)
+  // 剧情隐藏 IIR（用户定版 2026-12-27）：69 级前逐级递减、69 级归零。
+  // 1 级 +200%、34 级约 +103%、68 级约 +3%。加进玩家 IIR 原始值走递减公式，
+  // 面板不显示（不进 stats.itemRarity，只在掉落结算时叠加）。
+  campaignHiddenIIRMax: 2,
+  campaignHiddenIIREndLevel: 69,
   currencyMemberFactor: .2,    // 通货每成员基础率系数
   // 传奇档位份额（社区 RegularValue 分布，用户定版不压缩）
   tierShares: {5: .543, 4: .340, 3: .109, 2: .008, 1: .00036, 0: .00005},
@@ -64,6 +69,15 @@ export const LOOT_TUNING = {
 export function diminishedBonus(x) {
   const v = Math.max(0, Number(x) || 0);
   return v / (1 + v / LOOT_TUNING.diminishingDivisor);
+}
+
+// 剧情隐藏 IIR 原始值：level>=69 为 0，否则 2*(69-level)/68。
+// 与装备等来源的 IIR 先相加，再一起走 diminishedBonus 递减。
+export function campaignHiddenIIR(level) {
+  const end = LOOT_TUNING.campaignHiddenIIREndLevel;
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  if (lv >= end) return 0;
+  return LOOT_TUNING.campaignHiddenIIRMax * (end - lv) / (end - 1);
 }
 
 // 分组叠加：玩家递减后与怪物固有+地图乘算

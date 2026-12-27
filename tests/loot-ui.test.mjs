@@ -23,6 +23,9 @@ test('面板口径：IIQ/IIR 原始与有效值、旧掉率文案清零', () => 
   assert.match(app, /物品数量 IIQ/);
   assert.match(app, /物品稀有度 IIR/);
   assert.match(app, /diminishedBonus\(stats\.itemQuantity/);
+  // 剧情隐藏 IIR 面板不显示：IIR 行只读 stats.itemRarity，app 不引用隐藏值
+  assert.match(app, /diminishedBonus\(stats\.itemRarity/);
+  assert.doesNotMatch(app, /campaignHiddenIIR/);
   assert.match(app, /每成员装备期望/);
   assert.doesNotMatch(app, /1\.36%|3\.2%|首件最迟|第 20 杀必掉/);
 });

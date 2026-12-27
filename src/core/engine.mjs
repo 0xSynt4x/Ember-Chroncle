@@ -80,7 +80,7 @@ import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,note
 import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget} from './passive-points.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
-import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares} from './loot-tuning.mjs';
+import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares,campaignHiddenIIR} from './loot-tuning.mjs';
 import {pickUniqueByTier} from '../items/unique-tiers.mjs';
 import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
@@ -2285,7 +2285,8 @@ function memberMultipliers(s,stats,kind){
   return {
     quantity:quantityMultiplier({playerIIQ:stats.itemQuantity||0,
       monsterQuantity:inherent.quantity,mapQuantity:mods.quantity}),
-    rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus,
+    // 剧情隐藏 IIR 只在此叠加进原始值走递减，不进 stats，面板不显示。
+    rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus+campaignHiddenIIR(s.level),
       monsterRarity:inherent.rarity,mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor}),
     mods,
   };

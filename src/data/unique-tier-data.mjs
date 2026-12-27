@@ -205,11 +205,12 @@ export const UNIQUE_TIERS = {
   "Reefbane": 0, "Song of the Sirens": 2,
 };
 
-// 手动核对件（2026-12-27 对照 Wiki 最新列逐件确认；与 UNIQUE_TIERS 同值，
-// 供引擎优先取用/防数据表后续编辑漂移）：法血、猎首均为 T0；
-// 白袍 Tabula Rasa 最新列（3.27~3.30）为 T3，3.21 起即 T3，并非 T5。
+// 手动核对件（2026-12-27 对照 Wiki 最新列逐件确认；供引擎优先取用/
+// 防数据表后续编辑漂移）：法血、猎首均为 T0。
+// 白袍 Tabula Rasa 用户定版 T4：社区表最新列 T3、旧列 T4，用户定顶多 T4，
+// 故覆盖表取 4（UNIQUE_TIERS 保留社区表最新列原值 T3 不动）。
 export const UNIQUE_TIER_OVERRIDES = {
   "Mageblood": 0,
   "Headhunter": 0,
-  "Tabula Rasa": 3,
+  "Tabula Rasa": 4,
 };
