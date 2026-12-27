@@ -121,7 +121,7 @@ export function advanceDeployments(state, seconds) {
   const events = [];
   state.instances = state.instances.filter(instance => {
     if (instance.status === 'active' && instance.expiresAt !== null && instance.expiresAt <= end) {
-      events.push({type: 'expired', id: instance.id, kind: instance.kind, sourceId: instance.sourceId, at: instance.expiresAt});
+      events.push({type: 'expired', id: instance.id, kind: instance.kind, sourceId: instance.sourceId, count: instance.count, at: instance.expiresAt});
       return false;
     }
     if (instance.status === 'cooldown' && instance.cooldownUntil <= end) {

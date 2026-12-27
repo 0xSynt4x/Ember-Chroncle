@@ -61,7 +61,7 @@ export function applyLinkGems(s, stats) {
   for (const gem of gems) {
     const values = rowValues(gem.id, gem.level);
     const duration = (values.base_skill_effect_duration ?? 9900) / 1000
-      * (1 + (stats?.linkDurationPct || 0));
+      * (1 + (stats?.linkDurationPct || 0)) * (stats?.skillDurationFactor ?? 1);
     const drainPerSecond = rowCost(gem.id, gem.level) / 60
       / (1 + (stats?.linkCostEfficiency || 0));
     const current = s.linkState[gem.id];
@@ -119,5 +119,7 @@ export function linkBuffs(s, stats) {
       out.frigidBondColdDotPerMinute += rowValues('pob-support-frigid-bond', state.frigidBond).base_cold_damage_to_deal_per_minute ?? 0;
     }
   }
+  if (stats?.linkedTargetDamageTakenReducedPct && activeLinkCount(s) > 0)
+    out.allyDamageTakenLessPct += stats.linkedTargetDamageTakenReducedPct * 100;
   return out;
 }

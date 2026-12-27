@@ -145,6 +145,7 @@ export function validateImpaleWither(s){
 // of the physical hit and adds it to the next physical hits, 5 hits
 // over 8 seconds. Avoidance rolls once per application.
 export function inflictPlayerImpale(s, stats, physicalDamage, chance, rng) {
+  if (stats.impaleImmune) return false;
   if (!(physicalDamage > 0) || !(chance > 0)) return false;
   if (rng() >= Math.min(1, chance)) return false;
   const avoidance = Math.min(1, Math.max(0, stats.impaleAvoidance || 0));

@@ -194,7 +194,7 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
   if (!definition || !resolved) return null;
   state.activeEffects = (state.activeEffects ?? [])
     .filter(effect => effect.definitionId !== instance.definitionId || definition.stacking);
-  let duration = resolved.duration;
+  let duration = resolved.duration * (context.durationFactor ?? 1);
   if (definition.enduranceDuration && context.enduranceCharges > 0) {
     const perCharge = sourceValue(instance.definitionId,
       'buff_effect_duration_+%_per_removable_endurance_charge_limited_to_5', 'const', resolved.level);

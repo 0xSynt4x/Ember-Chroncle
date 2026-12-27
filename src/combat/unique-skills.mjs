@@ -724,7 +724,8 @@ function fireDescriptor(state,stats,descriptor,helpers,context={}){
   if(cooldown>0&&(us.readyAt[key]||0)>state.elapsed)return false;
   if(descriptor.chance<1&&random(state)>=descriptor.chance)return false;
   if(cooldown>0)us.readyAt[key]=state.elapsed+cooldown
-    /(1+(stats.globalCooldownRecovery||0));
+    /(1+(stats.globalCooldownRecovery||0)
+      +(descriptor.name==='Call of Steel'?stats.callOfSteelUseSpeedPct||0:0));
   const {name}=descriptor;
   const pending=context.event==='kill'||!state.enemy||state.enemy.hp<=0;
   if(descriptor.kind==='socketed'){
@@ -1016,6 +1017,8 @@ export function tickUniqueSkills(state,stats,dt,helpers){
       // Bear Trap is a trap skill: trap cooldown recovery applies.
       if(name==='Bear Trap')
         cooldown/=1+(stats.trapCooldownRecoveryPct||0);
+      if(name==='Call of Steel')
+        cooldown/=1+(stats.callOfSteelUseSpeedPct||0);
       if(now>=(us.readyAt[key]||0)&&enemy?.hp>0){
         us.readyAt[key]=now+cooldown;
         castGrantedActive(state,stats,descriptor,helpers);
@@ -1088,7 +1091,8 @@ function castGrantedActive(state,stats,descriptor,helpers){
     }
     case 'Enduring Cry':helpers.enduringCry?.(descriptor.level);return;
     case 'Call of Steel':{
-      us.stacks.steelShards=Math.min(12,(us.stacks.steelShards||0)+4);
+      us.stacks.steelShards=Math.min(12+(stats.steelShardsMaxBonus||0),
+        (us.stacks.steelShards||0)+4);
       // Remove Impale from the enemy; reflected damage is the total
       // remaining stored impale damage (Lord of Steel scales it).
       const enemy=state.enemy;
@@ -1096,7 +1100,11 @@ function castGrantedActive(state,stats,descriptor,helpers){
         const stored=enemy.impales.reduce((sum,layer)=>
           sum+layer.damage*layer.hits,0);
         enemy.impales=[];
-        settleHit(state,stats,{amount:stored*(1+(stats.callOfSteelReflectedPct||0)),
+        // Reflected area (pack abstraction): with followers alive the
+        // reflection also covers them, +50% of the area bonus.
+        const areaScale=(enemy.pack?.alive??1)>1
+          ?1+(stats.callOfSteelAreaPct||0)*.5:1;
+        settleHit(state,stats,{amount:stored*(1+(stats.callOfSteelReflectedPct||0))*areaScale,
           parts:{physical:1}},helpers.recordDamage);
       }
       return;

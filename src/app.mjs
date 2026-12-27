@@ -43,7 +43,7 @@ import {stageStatusDock} from './ui/stage-status.mjs';
 import {gemProgress,gemXpForLevel,effectiveGemLevel,currentArea,mapBonuses,experienceRewards,experienceSafeRange} from './core/systems.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponNames} from './core/class-rules.mjs';
 import {CLASS_START_NODES,rankedTalentSearch} from './core/talent-tree.mjs';
-import {masteryClusters,masteryUnlocked,masteryEffect,clusterForGroup} from './core/mastery.mjs';
+import {masteryClusters,masteryUnlocked,masteryEffect,clusterForGroup,masterySelectable} from './core/mastery.mjs';
 import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,rarityShares} from './core/loot-tuning.mjs';
 import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
@@ -1002,7 +1002,7 @@ function showSchool(group){
   const cluster=clusterForGroup(group);
   if(!cluster?.mastery||!masteryUnlocked(state,group)){showSchools();return;}
   const current=masteryEffect(state,group);
-  const buttons=cluster.mastery.effects.map(e=>`<button class="school-option" ${e.stats?'':'disabled'} data-action="school-apply" data-id="${group}" data-effect="${e.effect}"><b>${esc(e.text)}${current?.effect===e.effect?' · 当前':''}</b></button>`).join('');
+  const buttons=cluster.mastery.effects.map(e=>`<button class="school-option" ${masterySelectable(e)?'':'disabled'} data-action="school-apply" data-id="${group}" data-effect="${e.effect}"><b>${esc(e.text)}${current?.effect===e.effect?' · 当前':''}</b></button>`).join('');
   openModal(cluster.mastery.name,current?`更换消耗 1 颗后悔石，持有 ${state.currency.regret} 颗。`:'分配专精需要 1 点天赋。',buttons,`<button class="btn" data-action="schools">返回专精列表</button>`);
 }
 function inspectGem(kind,id){

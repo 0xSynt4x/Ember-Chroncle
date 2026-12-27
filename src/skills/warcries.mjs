@@ -1,3 +1,4 @@
+import {lifeRecoveryLimit} from '../combat/recoup.mjs';
 import {WARCRIES} from '../data/pob-warcry-data.mjs';
 import {resolveGemLevel} from './gem-levels.mjs';
 import {socketInfo} from '../items/sockets.mjs';
@@ -88,11 +89,11 @@ export function warcryInfo(s, r, id = s.warcries.id) {
     cooldown:r.warcryIgnoreCooldown ? 0
       : r.warcryCooldownSet !== undefined ? r.warcryCooldownSet
       : row.cooldown / (1 + (r.globalCooldownRecovery ?? 0) + (r.warcryCooldownRecovery ?? 0) + qualityCooldownRecovery),
-    duration:row.duration * (1 + (r.warcryDuration ?? 0)),
+    duration:row.duration * (1 + (r.warcryDuration ?? 0)) * (r.skillDurationFactor ?? 1),
     exerts:gem.exerts ? gem.exerts + (r.extraExerts ?? 0) : 0,
     // The active target contributes power according to its PoB rarity.
-    power:r.warcryInfinitePower ? 30
-      : Math.floor(enemyWarcryPower(s.enemy) * (1 + (r.warcryPower ?? 0))),
+    power:Math.max(r.warcryMinimumPower || 0, r.warcryInfinitePower ? 30
+      : Math.floor(enemyWarcryPower(s.enemy) * (1 + (r.warcryPower ?? 0)))),
   };
 }
 
@@ -125,6 +126,20 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
       r.warcryArmourPer5PowerPct * Math.floor(power / 5));
     w.armourBuffRemaining = r.warcryArmourDuration || 0;
   }
+  if (r.warcryRemoveAilment && s.playerAilments) {
+    const pa = s.playerAilments;
+    if (pa.ignite > 0) { pa.ignite = 0; pa.rate = 0; }
+    else if (pa.freeze > 0) pa.freeze = 0;
+    else if (pa.chill > 0) { pa.chill = 0; pa.chillEffect = 0; }
+    else if (pa.shock > 0) pa.shock = 0;
+    else if (pa.bleedStacks?.length) pa.bleedStacks.shift();
+  }
+  if (r.warcryRecoverLifePct)
+    s.playerHp = Math.min(lifeRecoveryLimit(s, r),
+      s.playerHp + (r.fullLife || 0) * r.warcryRecoverLifePct);
+  if (r.warcryDebilitateSeconds && s.enemy?.hp > 0)
+    s.enemy.debilitateUntil = Math.max(s.enemy.debilitateUntil || 0,
+      s.elapsed + r.warcryDebilitateSeconds);
   if (r.warcryTauntIntimidates && s.enemy?.hp > 0) {
     s.enemy.intimidateUntil = Math.max(s.enemy.intimidateUntil || 0,
       s.elapsed + tauntDuration);
@@ -257,6 +272,8 @@ export function canExert(id, skill, support) {
 
 export function exertWarcry(s, r, skill, support, rng = Math.random) {
   const w = s.warcries;
+  if (r.warcryCannotExertTravel && skill?.tags.includes('位移'))
+    return {doubleDamage:false, increased:0};
   if (!w.exerts || !canExert(w.id, skill, support)) return {doubleDamage:false, increased:0};
   // Deidbell: chance for the exerted attack to not count against the
   // exert total (the exerted bonuses still apply).

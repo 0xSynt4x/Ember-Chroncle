@@ -488,7 +488,7 @@ export function calculateAilmentRates({ packets = [], skill = {}, support = {}, 
   const physical = byType.physical;
 
   const increased = support.increased || {};
-  const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot);
+  const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct);
   const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore);
   const more = support.more || {};
   const rate = (base, increase, typedMore, kindMore = 1) =>

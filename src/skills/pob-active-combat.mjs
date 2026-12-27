@@ -75,7 +75,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     unarmed:{physical:{min:2, max:8}}, added:addedParts(stats, support, attack, bow),
     ...hitConversionModifiers(support, stats), extraElementChaos:stats.extraElementChaos || 0,
     weaponIntervalSeconds:1 / (stats.weaponRate || 1), speedMultiplier:stats.sourceSpeed,
-    durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct) * (stats.socketedDurationFactor ?? 1)),
+    durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct) * (stats.socketedDurationFactor ?? 1) * (stats.skillDurationFactor ?? 1)),
     additionalProjectiles:count(stats.additionalProjectiles + (bow ? stats.additionalArrows : 0)),
     additionalChains:stats.projectilesCannotPierceForkChain
       || stats.spellProjectilesCannotChain ? 0

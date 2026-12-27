@@ -105,7 +105,8 @@ function settings(sources, stats = {}) {
   // Inner Conviction: cannot gain Frenzy Charges.
   if (sources.innerConviction) { cap.frenzy = 0; minimum.frenzy = 0; }
   const duration = byType(type => {
-    const seconds = CHARGE_DURATION * (1 + (stats[`${type}ChargeDurationPct`] ?? 0));
+    const seconds = CHARGE_DURATION * (1 + (stats[`${type}ChargeDurationPct`] ?? 0)
+      + (stats.chargeDurationPct ?? 0));
     // Expiration is observed on the first simulation tick at or after the deadline.
     return Math.max(1, Math.ceil(seconds / CHARGE_TICK_SECONDS - 1e-9)) * CHARGE_TICK_SECONDS;
   });

@@ -50,7 +50,26 @@ function covenantCosts(r){
   return {life:Math.round(base*(r.covenantLifeCostPct||0)),
     shield:Math.round(base*(r.covenantEsCostPct||0))};
 }
-function totalLifeCost(s,r){return extraLifeCost(s,r)+(r.skillLifeCost||0)+covenantCosts(r).life;}
+function totalLifeCost(s,r){
+  const total=extraLifeCost(s,r)+(r.skillLifeCost||0)+covenantCosts(r).life;
+  return Math.round(total*(1-Math.min(.9,r.lifeCostReductionPct||0)));
+}
+function lifePoolCost(r,cost){
+  return Math.round(cost*(1-Math.min(.9,r.lifeCostReductionPct||0)));
+}
+function onSkillPaid(s,r,cost){
+  if(r.chaosSkillUseLoseLifeEsPct&&r.skillTags?.includes('混沌')){
+    s.playerHp=Math.max(0,s.playerHp-(r.fullLife||0)*r.chaosSkillUseLoseLifeEsPct);
+    s.barrier=Math.max(0,(s.barrier||0)-(r.barrierMax||0)*r.chaosSkillUseLoseLifeEsPct);
+  }
+  if(r.spellPayManaRefundEvery5&&r.skillTags?.includes('法术')&&cost>0){
+    s.spellPayCount=(s.spellPayCount||0)+1;
+    if(s.spellPayCount%5===0)
+      s.mana=Math.min(manaMaximum(r),(s.mana||0)+cost);
+  }
+  if(r.skillUseManaRecoverChance&&random(s)<r.skillUseManaRecoverChance)
+    s.mana=Math.min(manaMaximum(r),(s.mana||0)+(r.maxMana||0)*.1);
+}
 function totalShieldCost(r){return (r.skillShieldCost||0)+covenantCosts(r).shield;}
 function noteManaPaid(s,r,paid){
   if(!(paid>0))return;
@@ -94,13 +113,18 @@ export function paymentPool(s,r,isAttack){
   if(r.bloodMagic||(r.attackLifeCost&&isAttack)||
     (r.trapSkillsCostLife&&r.trapMode)||
     (r.curseLifeCost&&r.skillTags?.includes('诅咒')))
-    return hp>r.manaCost+lifeCost?'playerHp':null;
+    return hp>lifePoolCost(r,r.manaCost)+lifeCost?'playerHp':null;
   // Whispers of Infinity: ES instead of mana or life.
   if(r.esCost)return shield>=r.manaCost?'barrier':null;
   if(r.eldritchBattery&&shield+mana>=r.manaCost)return 'eldritchBattery';
   return mana>=r.manaCost?'mana':null;
 }
-export function paySkillCost(s,r,pool){
+// opts.mainSkill: only the main skill's own payment triggers the
+// on-use mastery hooks (chaos lose life/ES, spell-pay refund, skill-use
+// mana recovery); secondary payments (curses, warcries, blessings,
+// triggers, equipment convocation) share the main skill's tags in r and
+// must not fire them.
+export function paySkillCost(s,r,pool,opts={}){
   const cost=r.manaCost;
   const lifeCost = totalLifeCost(s, r);
   const shieldCost = totalShieldCost(r);
@@ -112,9 +136,10 @@ export function paySkillCost(s,r,pool){
     const paid=Math.min(availableMana(s,r),cost);
     s.mana=availableMana(s,r)-paid;
     noteManaPaid(s,r,paid);
+    if(opts.mainSkill)onSkillPaid(s,r,cost);
     return true;
   }
-  if (s.playerHp <= lifeCost + (pool === 'playerHp' ? cost : 0) || shieldCost > s.barrier) return false;
+  if (s.playerHp <= lifeCost + (pool === 'playerHp' ? lifePoolCost(r,cost) : 0) || shieldCost > s.barrier) return false;
   if(pool==='eldritchBattery'){
     const barrier=Number(s.barrier)-shieldCost,mana=availableMana(s,r);
     if(!r.eldritchBattery||!Number.isFinite(cost)||cost<0||!Number.isFinite(barrier)||barrier<0||
@@ -128,16 +153,19 @@ export function paySkillCost(s,r,pool){
       noteManaPaid(s,r,manaPaid);
       if(r.manaCostRefundChance>0&&random(s)<r.manaCostRefundChance)s.mana=Math.min(manaMaximum(r),s.mana+manaPaid);
     }
+    if(opts.mainSkill)onSkillPaid(s,r,cost);
     return true;
   }
   if(!['mana','playerHp','barrier'].includes(pool)||!Number.isFinite(cost)||cost<0)return false;
+  const poolCost=pool==='playerHp'?lifePoolCost(r,cost):cost;
   const current=pool==='mana'?availableMana(s,r):pool==='barrier'?s.barrier-shieldCost:s[pool];
-  if(!Number.isFinite(current)||current<cost)return false;
+  if(!Number.isFinite(current)||current<poolCost)return false;
   if (pool !== 'barrier' && shieldCost) s.barrier -= shieldCost;
-  s[pool]=current-cost;
+  s[pool]=current-poolCost;
   if (lifeCost) s.playerHp -= lifeCost;
   if(pool==='mana')noteManaPaid(s,r,cost);
   if(pool==='mana'&&cost>0&&r.manaCostRefundChance>0&&random(s)<r.manaCostRefundChance)s.mana=Math.min(manaMaximum(r),s.mana+cost);
+  if(opts.mainSkill)onSkillPaid(s,r,cost);
   return true;
 }
 export function takeHit(s,r,amount,chaos=0){
@@ -250,7 +278,7 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,
   const esOverleech=r.leechOverleech||r.immortalAmbition;
   if(s.barrier>=r.barrierMax&&!esOverleech)s.leech.energyShield=[];
   let energyShieldRate=(s.barrier<r.barrierMax||esOverleech)?(r.energyShieldLeech||0)+(r.spellEnergyShieldLeech||0):0;
-  if((s.barrier<r.barrierMax||esOverleech)&&breakdown)for(const type of ['fire','cold','lightning'])energyShieldRate+=(r[type+'EnergyShieldLeech']||0)*(breakdown[type+'Share']||0);
+  if((s.barrier<r.barrierMax||esOverleech)&&breakdown)for(const type of ['fire','cold','lightning','chaos'])energyShieldRate+=(r[type+'EnergyShieldLeech']||0)*(breakdown[type+'Share']||0);
   if(!damage||(!lifeRate&&!manaRate&&!energyShieldRate))return;
   // Instant leech share (Bloodseeker leechInstantPct / Nametaker
   // instantLeechPct): that share of the life rate heals immediately.
@@ -291,6 +319,8 @@ export function recoverLifeOnIgnite(s,r,alreadyIgnited){
 export function tickRecovery(s,r,dt){
   const recharge=canRecharge(s,r)?r.chargeRate:0;
   if(r.wickedWard&&recharge>0&&s.barrier<r.barrierMax)s.rechargeStartedAt??=s.elapsed;
+  if(recharge>0&&s.barrier<r.barrierMax)s.esRechargeStartedAt??=s.elapsed;
+  if(s.barrier>=r.barrierMax)delete s.esRechargeStartedAt;
   // Divine Shield regenerates energy shield from physical damage prevented
   // from hits in the past 4 seconds.
   let divineShieldRegen=0;

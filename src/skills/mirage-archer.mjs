@@ -29,7 +29,8 @@ export function mirageDamageMultiplier(level) {
 }
 export function mirageDuration(stats = {}) {
   return MIRAGE_BASE_DURATION *
-    (1 + (stats.mirageDurationPct || 0) + (stats.skillDurationPct || 0));
+    (1 + (stats.mirageDurationPct || 0) + (stats.skillDurationPct || 0))
+    * (stats.skillDurationFactor ?? 1);
 }
 export function mirageLimit(stats = {}) {
   return 1 + Math.max(0, Math.trunc(stats.mirageLimit || 0));

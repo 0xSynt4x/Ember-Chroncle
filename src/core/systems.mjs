@@ -106,8 +106,10 @@ export function minionReservation(s, stats, layout) {
   if(!source?.manaReservationPercents&&!source?.lifeReservationPercents)return {manaPercent:0,lifePercent:0};
   const index=effectiveGemLevel(s,skill.id,stats,layout)-1;
   const multiplier=gemCostInfo(s,stats,layout).multiplier;
+  const skitterbotsEfficiency=skill.id==='summon-skitterbots'
+    ?1+(stats.skitterbotsReservationEfficiency||0):1;
   return {
-    manaPercent:(source.manaReservationPercents?.[index]||0)*multiplier,
+    manaPercent:(source.manaReservationPercents?.[index]||0)*multiplier/skitterbotsEfficiency,
     lifePercent:(source.lifeReservationPercents?.[index]||0)*multiplier,
     aura:skill.effects.minion.supportCompatibility?.sourceTags?.includes('aura')||false,
   };

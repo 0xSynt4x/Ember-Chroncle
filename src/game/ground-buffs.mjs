@@ -22,7 +22,8 @@ export function createGround(s, kind, duration, stats = {}) {
   if (kind === 'consecrated' && stats.profaneInstead) kind = 'profane';
   const key = kind + 'Until';
   const linger = kind === 'consecrated' ? (stats.consecratedLingerSeconds || 0) : 0;
-  ground[key] = Math.max(ground[key] || 0, s.elapsed + duration + linger);
+  ground[key] = Math.max(ground[key] || 0,
+    s.elapsed + duration * (stats.skillDurationFactor ?? 1) + linger);
   if (kind === 'consecrated' && stats.arcaneSurgeOnConsecratedGround)
     s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
   return kind;
@@ -108,7 +109,8 @@ export function tickHostileGround(s, stats, dt) {
   let dealt = 0;
   const dotFactor = Math.max(0, 1 + (stats.damageTakenFromDotPct || 0))
     * (stats.clusterDamageTakenMoreFactor || 1)
-    * Math.max(0, 1 - (stats.lessDamageTaken || 0));
+    * Math.max(0, 1 - (stats.lessDamageTaken || 0))
+    * Math.max(0, 1 - (stats.damageTakenFromDotLessPct || 0));
   for (const [kind, resistance] of [['burning', stats.fireResistance || 0],
       ['desecrated', chaosDotResistance(stats)]]) {
     if (!hostileGroundActive(s, kind) || groundImmuneTo(stats, kind)) continue;

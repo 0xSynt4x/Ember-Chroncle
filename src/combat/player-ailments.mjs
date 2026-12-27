@@ -202,7 +202,7 @@ export function tickPlayerAilments(s, stats, dt) {
       !Number.isFinite(stats.damageTakenFromDotPct)) {
     throw Error('角色异常状态计时或减伤数值无效。');
   }
-  const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct) * (stats.clusterDamageTakenMoreFactor || 1);
+  const damageTakenFromDot = Math.max(0, 1 + stats.damageTakenFromDotPct) * (stats.clusterDamageTakenMoreFactor || 1) * Math.max(0, 1 - (stats.damageTakenFromDotLessPct || 0));
   if(stats.cannotChillWhileBurning&&state.ignite>0)state.chill=0;
   for(const key of Object.keys(durations))
     if(stats[key+'Immune']>0)state[key]=0;
