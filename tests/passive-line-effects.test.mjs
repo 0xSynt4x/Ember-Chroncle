@@ -103,16 +103,22 @@ test('link buff effect scales link buffs; link count is exposed', () => {
   assert.ok(Math.abs(late - base * 1.2) < 1e-9);
 });
 
-test('ascendancy lines: no empty mappings remain', () => {
-  let total = 0;
+test('ascendancy lines: mapped, labelled not-effective, or Path of X', () => {
+  let total = 0, mapped = 0, labelled = 0, path = 0;
   for (const nodes of Object.values(ASCENDANCY_TREES))
     for (const node of nodes)
       for (const line of node.unsupported || []) {
         total++;
-        const stats = ascLineStats(line);
-        assert.ok(stats && Object.keys(stats).length, line);
+        if (ascLineStats(line)) mapped++;
+        else if (/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())) path++;
+        else {
+          labelled++;
+          assert.ok((node.description || '').includes(
+            '未生效：' + line.replace(/\s+/g, ' ')), line);
+        }
       }
-  assert.equal(total, 414);
+  assert.deepEqual({total, mapped, labelled, path},
+    {total: 424, mapped: 373, labelled: 45, path: 6});
   assert.deepEqual(ascLineStats('30% increased Block Recovery'), {blockRecoveryPct: .3});
   assert.deepEqual(ascLineStats('20% increased Taunt Duration'), {tauntDurationPct: .2});
   assert.deepEqual(ascLineStats('Your Offerings have 50% reduced Effect on you'),
@@ -129,7 +135,7 @@ test('defiance stacks gain on hit and are lost at maximum', () => {
 });
 
 test('offering effect on you is scaled by the reduced-effect line', () => {
-  const s = {elapsed: 0, ascSys: newAscSys()};
+  const s = {elapsed: 0, ascSys: newAscSys(), allies: {offering: {skillId: 'flesh-offering', expiresAt: 99, attackSpeedPct: 10, castSpeedPct: 10, movementSpeedPct: 10}}};
   const out = ascSystemStats(s, {offeringAffectsYou: 1, offeringEffectOnYouLessPct: .5});
   assert.equal(out.attackSpeed, .05);
   assert.equal(out.castSpeed, .05);

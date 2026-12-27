@@ -42,7 +42,7 @@ test('fanaticism grants cast speed, area and cost reduction, not damage', () => 
     {castSpeed: .75, areaOfEffectPct: .75, manaDiscount: .75});
   // 1 base + 3 bonus charges, one per second while attacking.
   const t = state(0);
-  for (let i = 0; i < 4; i++) { t.recent.hitEnemy = t.elapsed; tickAscSystems(t, {fanaticism: 1, fanaticMaxBonus: 3, fanaticDuration: 5}, 1, rng(0)); t.elapsed += 1; }
+  for (let i = 0; i < 4; i++) { t.recent.hitEnemy = t.elapsed; tickAscSystems(t, {fanaticism: 1, fanaticGainPerSecond: 1, fanaticLoseOnMax: 1, fanaticMaxBonus: 3, fanaticDuration: 5}, 1, rng(0)); t.elapsed += 1; }
   assert.equal(t.ascSys.fanatic, 0);
   assert.equal(t.ascSys.fanaticUntil, 3 + 5);
 });
