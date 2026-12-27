@@ -10,7 +10,7 @@ import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,storeMap,unlockM
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);return s;}
-function finishEncounter(s){s.enemy={name:'规则测试目标',hp:0,maxHp:1,damage:0,interval:10,isBoss:s.activeMap?.kills===19};s.attackTimer=2;advanceGame(s,.25);}
+function finishEncounter(s){s.enemy={name:'规则测试目标',hp:0,maxHp:1,damage:0,interval:10,isBoss:s.activeMap?.kills===39};s.attackTimer=2;advanceGame(s,.25);}
 
 test('gem experience is independent, exponential, banked and capped at twenty',()=>{
   // Default character is a bow ranger; use gems it can legally link.
@@ -98,10 +98,10 @@ test('twenty encounters complete a map and refund same tier',()=>{
   const s=endgame(),map=s.maps[0];perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
   for(let i=0;i<19;i++)finishEncounter(s);assert.equal(s.activeMap.kills,19);finishEncounter(s);
   assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.ok(s.maps.some(m=>m.tier===1));
-  const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<20;i++)finishEncounter(s);assert.equal(s.activeMap,null);
+  const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<40;i++)finishEncounter(s);assert.equal(s.activeMap,null);
 });
 test('automatic map chaining and offline combat are frame-identical',()=>{
-  const a=endgame();a.autoMaps=true;perform(a,'map-start',{id:a.maps[0].id});a.activeMap.kills=19;a.enemy={name:'规则测试目标',hp:1,maxHp:1,damage:0,interval:10,isBoss:true};a.attackTimer=2;
+  const a=endgame();a.autoMaps=true;perform(a,'map-start',{id:a.maps[0].id});a.activeMap.kills=39;a.enemy={name:'规则测试目标',hp:1,maxHp:1,damage:0,interval:10,isBoss:true};a.attackTimer=2;
   const b=structuredClone(a);claimOffline(a,120);for(let i=0;i<480;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.activeMap);assert.notEqual(a.activeMap.item.id,'map-22');
 });
 test('six deaths exhaust the consumed map and recovery cannot create portals',()=>{
@@ -116,7 +116,7 @@ test('automatic map chaining reserves its refund even when higher-tier maps fill
   const s=endgame();s.maps=[generateMap(s,1)];s.autoMaps=true;perform(s,'map-start',{id:s.maps[0].id});
   while(s.maps.length<47)storeMap(s,generateMap(s,16));assert.equal(storeMap(s,generateMap(s,1)),false);
   const before=structuredClone(s);assert.equal(perform(s,'map-buy').ok,false);assert.deepEqual(s,before);
-  s.activeMap.kills=19;finishEncounter(s);assert.ok(s.activeMap);assert.equal(s.activeMap.item.tier,1);assert.ok(s.maps.length<=47);
+  s.activeMap.kills=39;finishEncounter(s);assert.ok(s.activeMap);assert.equal(s.activeMap.item.tier,1);assert.ok(s.maps.length<=47);
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
 });
 test('new-format map and gem progression round trips without migration',()=>{

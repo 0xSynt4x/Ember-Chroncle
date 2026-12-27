@@ -41,7 +41,8 @@ function huntTarget(s,o){
     s.activeMap?'先结束地图，地图首领不给印记。':s.expedition?.run?'先结束远征，远征首领不给印记。':
     !s.equipment.weapon?'先装备主手再追猎。':'';
   if(blocked)return `<p class="muted">${blocked}</p>`;
-  const left=10-s.zoneKills[o.zoneId]%10;
+  const every=here&&s.riftTier?10:20;
+  const left=every-s.zoneKills[o.zoneId]%every;
   const next=left===1?'本轮只剩首领':`再胜 ${left} 场（含首领）`;
   const action=here&&s.running?'<button type="button" class="text-btn" data-action="close-modal">返回战斗</button>':
     `<button type="button" class="btn small" data-action="hunt-zone" data-id="${o.zoneId}">${here?s.enemy?'继续追猎':'开始追猎':`前往${o.name}追猎`}</button>`;

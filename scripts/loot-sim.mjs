@@ -22,12 +22,12 @@ const roll = () => { // xorshift32，确定性
 // 角色等级（剧情隐藏 IIR 按等级叠加进玩家 IIR 原始值，69 级起为 0）
 const SCENARIOS = [
   {name: '现状基线（旧口径）', legacy: true, encountersPerMinute: 20},
-  {name: '剧情推进·1级', level: 1, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
-  {name: '剧情推进·34级', level: 34, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
-  {name: '剧情推进·68级', level: 68, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0},
-  {name: '异界刷图', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
-  {name: '异界刷图+MF100/100', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 1, playerIIR: 1},
-  {name: '范围构筑刷图（清群快30%）', level: 69, encountersPerMinute: 13, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0},
+  {name: '剧情推进·1级', level: 1, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0, bossEvery: LOOT_TUNING.bossEvery.campaign},
+  {name: '剧情推进·34级', level: 34, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0, bossEvery: LOOT_TUNING.bossEvery.campaign},
+  {name: '剧情推进·68级', level: 68, encountersPerMinute: 9, pack: [6, 10], mapQuantity: 0, playerIIQ: 0, playerIIR: 0, bossEvery: LOOT_TUNING.bossEvery.campaign},
+  {name: '异界刷图', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0, bossEvery: LOOT_TUNING.bossEvery.map},
+  {name: '异界刷图+MF100/100', level: 69, encountersPerMinute: 10, pack: [8, 12], mapQuantity: .8, playerIIQ: 1, playerIIR: 1, bossEvery: LOOT_TUNING.bossEvery.map},
+  {name: '范围构筑刷图（清群快30%）', level: 69, encountersPerMinute: 13, pack: [8, 12], mapQuantity: .8, playerIIQ: 0, playerIIR: 0, bossEvery: LOOT_TUNING.bossEvery.map},
 ];
 const SIM_CURRENCIES = CURRENCIES.filter(c => c.rate > .0005 || ['chaos','exalt','divine','ancient'].includes(c.id));
 
@@ -93,9 +93,12 @@ function simulate(sc) {
           out.currency[c.id] = (out.currency[c.id] || 0) + 1;
   };
   for (let e = 0; e < encounters; e++) {
-    if (e % 10 === 9) { out.bosses++; memberLoot('unique', true); continue; }
+    if (e % sc.bossEvery === sc.bossEvery - 1) { out.bosses++; memberLoot('unique', true); continue; }
+    // 金怪/魔法基础几率与地图数量放大同引擎 rollMonsterRarity
+    const rareChance = LOOT_TUNING.monsterRarityChance.rare * (1 + sc.mapQuantity);
+    const magicChance = LOOT_TUNING.monsterRarityChance.magic * (1 + sc.mapQuantity * .5);
     const r = roll();
-    const kind = r < .05 ? 'rare' : r < .25 ? 'magic' : 'normal';
+    const kind = r < rareChance ? 'rare' : r < rareChance + magicChance ? 'magic' : 'normal';
     const [lo, hi] = sc.pack;
     const size = lo + Math.floor(roll() * (hi - lo + 1));
     if (kind === 'rare') {

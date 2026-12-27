@@ -531,7 +531,7 @@ test('T16 巅峰首领激活鞋靴的点燃、冰冻或感电专属几率和通�
     s.maps.push(map);
     assert.ok(perform(s, 'map-start', {id:map.id}).ok);
     near(getStats(s).elementalAilmentAvoidance, 0);
-    s.activeMap.kills = 19;
+    s.activeMap.kills = 39;
     advanceGame(s, .25);
     const fight = reload(s);
     assert.ok(fight.enemy.isBoss);

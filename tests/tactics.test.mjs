@@ -4,7 +4,7 @@ import {advanceGame,claimOffline,createGame,deserializeGame,perform,serializeGam
 
 function boss(){
   const s=createGame('warrior',742);
-  s.zoneKills[0]=9;perform(s,'toggle');advanceGame(s,.25);
+  s.zoneKills[0]=19;perform(s,'toggle');advanceGame(s,.25);
   assert.ok(s.enemy.isBoss);return s;
 }
 test('战术仅在探索时启动，独立冷却，暂停和存读档均不刷新',()=>{

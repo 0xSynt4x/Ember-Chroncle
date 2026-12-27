@@ -34,7 +34,7 @@ test('travel, retreat, XP, loot and encounter state are identical over batched a
   const old=structuredClone(a);for(const k of ['retreat','failedEncounter','expedition','bounties'])delete old[k];assert.equal(reload(old).expedition.run,null);
 });
 test('a third swing is a heavy attack: timed ward opens a three-second riposte, early ward does not',()=>{
-  const a=createGame('warrior',742);a.zoneKills[0]=9;a.running=true;advanceGame(a,.25);
+  const a=createGame('warrior',742);a.zoneKills[0]=19;a.running=true;advanceGame(a,.25);
   a.enemy.swings=2;a.enemy.hp=a.enemy.maxHp=2000;a.enemyTimer=.2;const b=structuredClone(a);
   assert.ok(tacticState(a).heavy);perform(a,'ward');advanceGame(a,.5);advanceGame(b,.5);perform(b,'ward');advanceGame(a,1);advanceGame(b,1);
   assert.equal(tacticState(a).exposed,0);assert.equal(tacticState(b).exposed,3);assert.equal(tacticState(reload(b)).exposed,3);
@@ -42,7 +42,7 @@ test('a third swing is a heavy attack: timed ward opens a three-second riposte, 
   b.enemy.exposedUntil+=50;assert.throws(()=>reload(b),/交锋/);
 });
 test('responding to the visible heavy warning still parries if an intervening hit delays impact',()=>{
-  const s=createGame('ranger',8);s.zoneKills[0]=9;s.running=true;advanceGame(s,.25);
+  const s=createGame('ranger',8);s.zoneKills[0]=19;s.running=true;advanceGame(s,.25);
   // A lighter boss so the intervening hit can actually stun it, and the
   // socketed gem's own clock primed so that hit lands inside the warning.
   s.enemy.hp=s.enemy.maxHp=150;

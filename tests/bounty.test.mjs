@@ -118,7 +118,7 @@ test('the engine migrates old saves, logs only successful claims and blocks tamp
 test('map and expedition bosses count without paying campaign marks; a rift pays one at base reward level',()=>{
   const s=createGame('ranger',76);s.level=100;s.highestZone=11;s.bosses[11]=11;s.currency.chaos=3;
   assert.ok(perform(s,'map-buy').ok);assert.ok(perform(s,'map-start',{id:s.maps[0].id}).ok);
-  s.activeMap.kills=19;
+  s.activeMap.kills=39;
   function finishBoss(){
     s.enemy={name:'测试首领',hp:0,maxHp:1,damage:0,interval:10,isBoss:true};
     s.attackTimer=2;advanceGame(s,.25);

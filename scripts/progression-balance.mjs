@@ -10,7 +10,7 @@ function build(seed){const s=createGame('ranger',seed);s.level=100;s.highestZone
 function mapRun(tier,rarity,seed){
   const s=build(seed),map=generateMap(s,tier,rarity);map.quality=20;s.maps=[map];perform(s,'map-start',{id:map.id});const stats=getStats(s),quantity=mapBonuses(s).quantity;
   while(s.activeMap&&s.elapsed<7200)advanceGame(s,1);
-  return {tier,rarity,seed,seconds:s.elapsed,kills:s.kills,deaths:s.deaths,complete:!s.activeMap&&s.kills>=20,quantity,dps:stats.dps,returnedSameTier:s.maps.some(m=>m.tier===tier),atlas:s.mapCompletions[tier-1]};
+  return {tier,rarity,seed,seconds:s.elapsed,kills:s.kills,deaths:s.deaths,complete:!s.activeMap&&s.kills>=40,quantity,dps:stats.dps,returnedSameTier:s.maps.some(m=>m.tier===tier),atlas:s.mapCompletions[tier-1]};
 }
 function mapMarathon(seed,hours=72){
   const s=build(seed);s.maps=[generateMap(s,5)];s.autoMaps=true;perform(s,'map-start',{id:s.maps[0].id});const checkpoints=[];

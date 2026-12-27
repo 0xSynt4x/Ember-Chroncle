@@ -1999,7 +1999,8 @@ export function monsterStats(zone,isBoss=false,riftTier=0){
 }
 function spawnEnemy(s,player){
   const zone=currentArea(s),run=s.expedition?.run;
-  const isBoss=run?run.kills===9:s.activeMap?s.activeMap.kills===19:(s.zoneKills[s.zoneId]+1)%10===0;
+  const bossEvery=LOOT_TUNING.bossEvery;
+  const isBoss=run?run.kills===bossEvery.expedition-1:s.activeMap?s.activeMap.kills===bossEvery.map-1:(s.zoneKills[s.zoneId]+1)%(s.riftTier>0?bossEvery.rift:bossEvery.campaign)===0;
   const stats=monsterStats(zone,isBoss,s.activeMap?0:s.riftTier),mods=mapBonuses(s);
   stats.maxHp=Math.round(stats.maxHp*mods.hp*(isBoss?mods.boss:1));stats.damage*=mods.damage*(isBoss?mods.boss:1);stats.interval/=mods.speed;
   const rolled=rollMonsterRarity(()=>random(s),{isBoss,quantity:mods.quantity});
@@ -2624,7 +2625,7 @@ function killEnemy(s,stats,context){
   if(!run&&s.mapGiftClaimed&&random(s)<Math.min(1,(active?.035:.004)*encounterQuantity)){const tier=active?Math.max(1,active.item.tier-(random(s)<.3?1:0)):1;storeMap(s,generateMap(s,tier));}
   const previousLevel=s.level;
   while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;s.playerHp=getStats(s).maxHp;addLog(s,'level',`升至 ${s.level} 级，获得 1 点天赋。${s.level===20?'升华职业已解锁！':''}`);}
-  const finished=active&&++active.kills>=20;
+  const finished=active&&++active.kills>=LOOT_TUNING.bossEvery.map;
   if(finished)finishMap(s);
   const travel=e.isBoss&&campaign&&s.autoAdvance&&s.zoneId<11&&s.level>=advanceLevel(s);
   if(travel){
@@ -6410,13 +6411,14 @@ export function estimateOffline(s,seconds){
   const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
   const boss=monsterStats(zone,true,s.activeMap?0:s.riftTier);
   const dps=Math.max(1,stats.dps||1);
-  // 9 normal + 1 boss per cycle, plus spawn/transition overhead.
-  const cycleTime=9*(normal.maxHp/dps+.45)+(boss.maxHp/dps+.45);
+  // (bossEvery-1) normal + 1 boss per cycle, plus spawn overhead.
+  const every=s.activeMap?LOOT_TUNING.bossEvery.map:s.expedition?.run?LOOT_TUNING.bossEvery.expedition:s.riftTier>0?LOOT_TUNING.bossEvery.rift:LOOT_TUNING.bossEvery.campaign;
+  const cycleTime=(every-1)*(normal.maxHp/dps+.45)+(boss.maxHp/dps+.45);
   const cycles=duration/Math.max(1,cycleTime);
-  const kills=Math.floor(cycles*10);
+  const kills=Math.floor(cycles*every);
   if(kills<=0)return report;
   const rewards=experienceRewards(s);
-  const xp=Math.round(cycles*(9*rewards.normal+rewards.boss)
+  const xp=Math.round(cycles*((every-1)*rewards.normal+rewards.boss)
     *Math.max(0,1+(stats.experiencePct||0)));
   const beforeItems=s.inventory.length,beforeLoot={...(s.lootStats||{})};
   s.kills+=kills;
@@ -6426,7 +6428,7 @@ export function estimateOffline(s,seconds){
   s.playerHp=getStats(s).maxHp;
   // Expected equipment drops (~1.4% normal, 4% boss), generated for real so
   // salvage/retention rules still apply; capped to keep it instant.
-  const expectedDrops=Math.min(200,Math.round(cycles*(9*.014+.04)));
+  const expectedDrops=Math.min(200,Math.round(cycles*((every-1)*.014+.04)));
   for(let i=0;i<expectedDrops;i++){
     const rarity=random(s)<.65?'rare':random(s)<.5?'magic':'normal';
     storeDrop(s,generateItem(s,zone.level,rarity));

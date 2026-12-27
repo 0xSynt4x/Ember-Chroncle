@@ -6,7 +6,7 @@ import {bountyOptions} from '../src/game/bounty.mjs';
 
 test('hunt tracks each region independently and never restarts active combat',()=>{
   const s=createGame('witch',42);delete s.bounties;
-  s.highestZone=1;s.zoneKills[0]=17;s.zoneKills[1]=9;
+  s.highestZone=1;s.zoneKills[0]=17;s.zoneKills[1]=19;
   const before=structuredClone(s);
   assert.match(bountyView(s,0).body,/再胜 3 场（含首领）.*data-action="hunt-zone" data-id="0"/);
   assert.match(bountyView(s,1).body,/本轮只剩首领.*data-action="hunt-zone" data-id="1"/);

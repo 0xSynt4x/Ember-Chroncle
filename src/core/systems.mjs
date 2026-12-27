@@ -578,7 +578,7 @@ export function validateSystems(s,finite){
     const {entryLevel,item}=s.activeMap;
     if(!Number.isInteger(entryLevel)||(item.tier===1?!finite(entryLevel,4,Math.min(item.level,s.level+3)):entryLevel!==item.level))throw Error('地图入场等级无效。');
   }
-  if(s.activeMap&&(!Number.isInteger(s.activeMap.kills)||!finite(s.activeMap.kills,0,19)||!Number.isInteger(s.activeMap.portals)||!finite(s.activeMap.portals,1,6)||s.zoneId!==11||s.bosses[11]<1))throw Error('当前地图进度无效。');
+  if(s.activeMap&&(!Number.isInteger(s.activeMap.kills)||!finite(s.activeMap.kills,0,39)||!Number.isInteger(s.activeMap.portals)||!finite(s.activeMap.portals,1,6)||s.zoneId!==11||s.bosses[11]<1))throw Error('当前地图进度无效。');
 }
 
 

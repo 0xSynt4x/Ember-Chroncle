@@ -4,7 +4,7 @@ import {advanceGame,claimOffline,createGame,perform,serializeGame,deserializeGam
 
 test('挂机自动护幕与燃烬，暂停冻结，读档与离线按相同时间结算',()=>{
   const game=createGame('warrior',742);
-  game.zoneKills[0]=9;
+  game.zoneKills[0]=19;
   assert.ok(perform(game,'toggle').ok);
   advanceGame(game,.25);
   assert.ok(game.enemy.isBoss);

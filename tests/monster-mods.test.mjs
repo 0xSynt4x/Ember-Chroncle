@@ -15,8 +15,9 @@ test('magic monsters roll 1-2 mods, rare 3-4, boss stays unique', () => {
     if (rolled.rarity === 'rare') assert.ok(rolled.mods.length >= 3 && rolled.mods.length <= 4);
     assert.equal(new Set(rolled.mods).size, rolled.mods.length);
   }
-  assert.ok(counts.magic / 4000 > .12 && counts.magic / 4000 < .3, JSON.stringify(counts));
-  assert.ok(counts.rare / 4000 > .02 && counts.rare / 4000 < .09, JSON.stringify(counts));
+  // 用户定版 2026-12-27：金怪约 12%、魔法约 30%、普通约 58%
+  assert.ok(counts.magic / 4000 > .24 && counts.magic / 4000 < .36, JSON.stringify(counts));
+  assert.ok(counts.rare / 4000 > .08 && counts.rare / 4000 < .16, JSON.stringify(counts));
   assert.deepEqual(rollMonsterRarity(seeded(1), {isBoss:true}), {rarity:'unique', mods:[]});
 });
 

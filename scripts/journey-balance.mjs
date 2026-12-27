@@ -204,7 +204,7 @@ async function run(classId,mode){
     if(s.elapsed!==before+step || step<=0)throw Error(`Clock stalled at ${before}, ${classId} ${mode}`);
     if(s.deaths>deaths)plan.retry=s.elapsed+120;
     if(map && !s.activeMap){
-      if(map.kills>=20){plan.finished++;plan.top=Math.max(plan.top,map.item.tier);}
+      if(map.kills>=40){plan.finished++;plan.top=Math.max(plan.top,map.item.tier);}
       else plan.failed++;
     }
     for(const [name,met] of [['firstDrop',s.lootStats.drops],['level20',s.level>=20],['campaign',s.bosses[lastZone]],

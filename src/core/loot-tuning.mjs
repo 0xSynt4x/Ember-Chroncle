@@ -9,6 +9,14 @@ export const LOOT_TUNING = {
     rift: {normal: [8, 12], magic: [6, 10], rare: [6, 10]},
   },
   memberHpFactor: .2,          // 成员血量 = 单怪基础血量 × 此系数
+  // 首领节奏（用户定版 2026-12-27）：剧情每 20 场、地图每 40 场一个首领；
+  // 远征每站 10 场、裂隙每 10 场保持不变（与剧情共用 zoneKills 计数，
+  // 靠 riftTier 区分）。
+  bossEvery: {campaign: 20, map: 40, rift: 10, expedition: 10},
+  // 非首领遭遇基础几率（用户定版 2026-12-27，模拟原版数量）：金怪约
+  // 12%、魔法约 30%、普通约 58%；地图数量加成公式保留（见
+  // monster-mods rollMonsterRarity）。掉落变快先不管，不下压掉率。
+  monsterRarityChance: {rare: .12, magic: .30},
   packDamageBase: .6,         // 群伤害 = 基础 × (base + scale × 存活比例)
   packDamageScale: .4,
   // 范围倍率：1 + Σ(字段值 × 系数)，封顶 packMultiplierCap。

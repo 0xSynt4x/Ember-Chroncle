@@ -1,8 +1,8 @@
 // Magic / rare monster modifiers (PoE monster affixes).
 //
-// Rarity: non-boss encounters roll magic ~20% / rare ~5% of packs, in line
-// with PoE pack rarity frequency (magic packs are common, rare monsters are
-// a few per map). Bosses stay unique. Magic monsters carry 1-2 modifiers,
+// Rarity: non-boss encounters roll rare ~12% / magic ~30% / normal ~58%
+// (user decision 2026-12-27, simulating PoE pack counts: a 40-encounter
+// map has ~5 rare packs, ~12 magic packs, 1 boss). Bosses stay unique. Magic monsters carry 1-2 modifiers,
 // rare monsters 3-4 (user rule 2026-12-26; PoE magic = 1 mod pre-3.18 /
 // Archnemesis-era magic can roll up to 2, rare 3-4).
 //
@@ -13,6 +13,8 @@
 // Inherent rarity scaling and rewards follow PoE monster rarity: magic and
 // rare monsters have more life/damage, grant more experience and have
 // greatly increased item quantity/rarity versus normal monsters.
+import {LOOT_TUNING} from '../core/loot-tuning.mjs';
+
 export const MONSTER_RARITY = {
   normal: {id:'normal', name:'普通', color:'#c8c8c8', life:1, damage:1, xp:1, quantity:0, rarityBonus:0, flaskCharges:1},
   magic: {id:'magic', name:'魔法', color:'#8888ff', life:1.6, damage:1.15, xp:2, quantity:.6, rarityBonus:.6, flaskCharges:2},
@@ -51,8 +53,9 @@ export const monsterMod = id => modById.get(id);
 // seeded random source so online/offline simulations stay identical.
 export function rollMonsterRarity(roll, {isBoss=false, quantity=0} = {}) {
   if (isBoss) return {rarity:'unique', mods:[]};
-  const rareChance = .05 * (1 + Math.max(0, quantity));
-  const magicChance = .20 * (1 + Math.max(0, quantity) * .5);
+  const base = LOOT_TUNING.monsterRarityChance;
+  const rareChance = base.rare * (1 + Math.max(0, quantity));
+  const magicChance = base.magic * (1 + Math.max(0, quantity) * .5);
   const value = roll();
   const rarity = value < rareChance ? 'rare' : value < rareChance + magicChance ? 'magic' : 'normal';
   if (rarity === 'normal') return {rarity, mods:[]};

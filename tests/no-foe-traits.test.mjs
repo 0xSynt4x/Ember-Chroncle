@@ -13,7 +13,7 @@ function encounter(area,tier,boss=false){
     const map=generateMap(s,tier);
     s.maps.push(map);
     assert.ok(perform(s,'map-start',{id:map.id}).ok);
-    if(boss)s.activeMap.kills=19;
+    if(boss)s.activeMap.kills=39;
   }else{
     assert.ok(perform(s,'rift',{tier}).ok);
     if(boss)s.zoneKills[11]=9;

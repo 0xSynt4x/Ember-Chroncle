@@ -171,7 +171,7 @@ test('map ailment state survives saves and is cleared on completion or abandonme
   assert.deepEqual(reload(abandoned).playerAilments,newPlayerAilments());
 
   const finished=reload(saved);
-  finished.activeMap.kills=19;
+  finished.activeMap.kills=39;
   advanceGame(finished,.25);
   assert.ok(finished.enemy?.isBoss);
   finished.enemy.hp=1;
