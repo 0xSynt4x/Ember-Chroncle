@@ -1,54 +1,25 @@
 import {TREE_NODES} from './talent-tree.mjs';
-import {MASTERY_TYPES} from '../data/pob-mastery-data.mjs';
+import {MASTERY_TYPES, MASTERY_CLUSTERS} from '../data/pob-mastery-data.mjs';
 
-// Original mastery rule: each notable cluster (tree group) has one mastery
-// node; allocating it costs 1 passive point and picks one effect, and it
-// requires an allocated notable in that cluster. State is
-// s.masteries = { [groupId]: effectId }. The cluster's mastery type is
-// derived from the dominant stat theme of the cluster's notables until the
-// full PoB mastery-node extraction lands (see pob-mastery-data.mjs).
-const themeOfStat=key=>{
-  if(/^(hpPct|maxHp|regen|life)/.test(key))return 'life';
-  if(/^(mana|bonusMana)/.test(key))return 'mana';
-  if(/^armor/.test(key))return 'armour';
-  if(/^evasion/.test(key))return 'evasion';
-  if(/^energyShield/.test(key))return 'energyShield';
-  if(/^fire/.test(key))return 'fire';
-  if(/^cold/.test(key))return 'cold';
-  if(/^lightning/.test(key))return 'lightning';
-  if(/^chaos/.test(key))return 'chaos';
-  if(/^physical/.test(key))return 'physical';
-  if(/^projectile/.test(key))return 'projectile';
-  if(/^(spell|castSpeed)/.test(key))return 'caster';
-  if(/^crit/.test(key))return 'critical';
-  if(/^minion/.test(key))return 'minion';
-  if(/^flask/.test(key))return 'flask';
-  if(/^accuracy/.test(key))return 'accuracy';
-  if(/^(block|spellBlock|suppression)/.test(key))return 'block';
-  if(/^(dot|bleed|poison|ignite|ailment)/.test(key))return 'dot';
-  if(/^(strength|dexterity|intelligence|allAttributes)/.test(key))return 'attributes';
-  if(/Charge/.test(key))return 'charge';
-  if(/^elemental/.test(key))return 'elemental';
-  if(/Resistance$/.test(key))return 'protection';
-  if(/^(attack|melee|damagePct)/.test(key))return 'attack';
-  return null;
-};
-const clusters=new Map();
+// Original 3.19 mastery rule: each notable cluster (tree group) with a
+// mastery node has exactly one mastery of that node's type; allocating it
+// costs 1 passive point and picks one effect, and it requires an allocated
+// notable in that cluster. State is s.masteries = { [groupId]: effectId }.
+// The cluster -> type mapping is extracted from the 3.19 tree itself
+// (MASTERY_CLUSTERS in pob-mastery-data.mjs); there is no theme heuristic.
+// Effects without `stats` are not selectable (see pob-mastery-data.mjs).
+const notablesByGroup=new Map();
 for(const node of TREE_NODES){
   if(node.kind!=='notable'||node.isJewelSocket)continue;
-  if(!clusters.has(node.group))clusters.set(node.group,{group:node.group,notables:[],themes:new Map()});
-  const cluster=clusters.get(node.group);
-  cluster.notables.push(node);
-  for(const key of Object.keys(node.stats||{})){
-    const theme=themeOfStat(key);
-    if(theme)cluster.themes.set(theme,(cluster.themes.get(theme)||0)+1);
-  }
+  if(!notablesByGroup.has(node.group))notablesByGroup.set(node.group,[]);
+  notablesByGroup.get(node.group).push(node);
 }
-for(const cluster of clusters.values()){
-  cluster.type=[...cluster.themes.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
-  cluster.mastery=cluster.type?MASTERY_TYPES[cluster.type]:null;
-}
-export const masteryClusters=()=>[...clusters.values()].filter(c=>c.mastery);
+const clusters=new Map(MASTERY_CLUSTERS.map(({group,pobId,type})=>[group,{
+  group,pobId,type,
+  notables:notablesByGroup.get(group)||[],
+  mastery:MASTERY_TYPES[type],
+}]));
+export const masteryClusters=()=>[...clusters.values()];
 export const clusterForGroup=group=>clusters.get(Number(group));
 export function masteryUnlocked(s,group){
   const cluster=clusterForGroup(group);

@@ -47,6 +47,7 @@ test('返还簇内大天赋后专精移除并返还点数',()=>{
   const {s,cluster,nodeId}=withNotable();
   const effect=cluster.mastery.effects.find(e=>e.stats);
   assert.ok(perform(s,'mastery',{group:cluster.group,effect:effect.effect}).ok);
+  s.currency.regret=99; // 3.19 路径更长，全退费用超过初始 5 颗
   assert.ok(perform(s,'refund').ok);
   assert.deepEqual(s.masteries,{});
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));

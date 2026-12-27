@@ -8,13 +8,13 @@ import {existsSync} from 'node:fs';
 
 // Local PoB source snapshot is not in the repo; source-comparison tests skip
 // without it instead of crashing the whole file at import time.
-const tree = existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))
+const tree = existsSync(new URL('../../vendor/PathOfBuilding-v2.67.2/src/TreeData/3_19/tree.lua', import.meta.url))
   ? readTree() : null;
 const needsTree = t => { if (!tree) { t.skip('local PoB source snapshot not present'); return true; } return false; };
 const byPob = new Map(TREE_NODES.map(node => [node.pobId, node]));
 const byId = new Map(TREE_NODES.map(node => [node.id, node]));
 
-test('标准主树快照可从本地 PoB 3.29 导出重建', t => {
+test('标准主树快照可从本地 PoB 3.19 导出重建', t => {
   if (needsTree(t)) return;
   const {nodes, groups} = buildTree(tree);
   assert.equal(nodes.length, POB_NODES.length);
@@ -28,7 +28,7 @@ test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双�
   const main = Object.values(tree.nodes).filter(node => node.skill && node.group &&
     !node.ascendancyName && !node.isMastery && !node.isProxy && !tree.groups[node.group].isProxy);
   const blighted = main.filter(node => node.isBlighted);
-  assert.equal(blighted.length, 30);
+  assert.equal(blighted.length, 11);
   assert.ok(blighted.every(node => !byPob.has(node.skill) && node.recipe.length > 0));
   assert.equal(byPob.size, main.length - blighted.length);
   for (const source of main.filter(node => !node.isBlighted)) {
@@ -51,7 +51,7 @@ test('可分配节点与源文件中全部标准主树天赋、珠宝孔及双�
   }
 });
 
-test('PoB 魔像与 Grave Intentions 属性按 3.29 tree.lua 导入', t => {
+test('PoB 魔像与 Grave Intentions 属性按 3.19 tree.lua 导入', t => {
   if (needsTree(t)) return;
   const sourceStats = id => tree.nodes[id]?.stats;
   const imported = id => byPob.get(id);
@@ -106,10 +106,10 @@ test('PoB 编号和英文名可查到同一节点，珠宝插槽与大天赋分�
   assert.deepEqual(searchTalentNodes('完美苦痛'), [byPob.get(23407)]);
   assert.equal(searchTalentNodes('珠宝插槽').length, 21);
   const notables = searchTalentNodes('大天赋');
-  assert.equal(notables.length, 454);
+  assert.equal(notables.length, 392);
   assert.ok(notables.every(node => node.kind === 'notable' && !node.isJewelSocket));
   assert.equal(TREE_NODES.filter(node => node.adapted).length, 0);
-  assert.equal(TREE_NODES.filter(node => node.kind === 'keystone').length, 48);
+  assert.equal(TREE_NODES.filter(node => node.kind === 'keystone').length, 43);
   assert.equal(byPob.get(50288).effect, 'ironWill');
   assert.equal(byPob.get(12926).effect, 'ironGrip');
   assert.equal(byPob.get(31703).effect, 'painAttunement');

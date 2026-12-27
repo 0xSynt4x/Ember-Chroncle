@@ -1,8 +1,22 @@
-// Regenerates src/data/cluster-jewel-data.mjs from the PoB vendor snapshot
-// (../vendor/PathOfBuilding-v2.67.2, override with POB_VENDOR env):
-//   src/Data/ClusterJewels.lua  - sizes, enchants, notable sort order, keystones
-//   src/Data/ModJewelCluster.lua - affix pool (notables / also-grant / effect / corrupted)
-//   src/TreeData/3_29/tree.lua   - notable & keystone stat lines
+// Regenerates src/data/cluster-jewel-data.mjs pinned to 3.19 (user decision
+// 2026-12-28). The vendor snapshot (../vendor/PathOfBuilding-v2.67.2,
+// override with POB_VENDOR env) only keeps historical tree data, so:
+//   src/TreeData/3_19/tree.lua   - the 3.19 pool itself: cluster notable /
+//     keystone / enchant small-passive placeholders define which notables,
+//     keystones and enchants exist and their stat lines (299 notables;
+//     Holy Word / Fiery Aegis / Unrestrained Focus are post-3.19 and out,
+//     Rapid Infusion / Inevitable Doom are back in).
+//   src/Data/ClusterJewels.lua  - sizes, enchant ids/tags, notable sort order
+//   src/Data/ModJewelCluster.lua - affix pool structure and spawn weights
+// The two Data files are current-version, so the pool is reconciled to 3.19:
+// aura/curse medium enchants lose their Legacy marking and roll again with
+// 3.19 values, post-3.19 notable mods are dropped, Unrestrained Focus's mod
+// (id AfflictionNotableRapidInfusion_) grants Rapid Infusion again, and the
+// curse notable mods whose weights were zeroed when the medium curse cluster
+// went legacy get their level-tier peer weight back (lvl50=353, lvl68=132,
+// as on Doedre's Spite / Doedre's Apathy). Inevitable Doom's mod was deleted
+// outright; it is restored on the same lvl68 curse tier. Those restored
+// weights are peer-tier reconstructions, not original 3.19 spawn data.
 // Notable/enchant lines are translated with the same translator the passive
 // tree uses (tools/pob-passives.mjs + src/game/passive-line-effects.mjs), so
 // cluster nodes settle through passiveStats like tree nodes. Lines neither
@@ -10,6 +24,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {translatePassive} from './pob-passives.mjs';
 import {applyPassiveLineEffects} from '../src/game/passive-line-effects.mjs';
+import {readTree} from './import-pob-tree.mjs';
 
 const vendor = process.env.POB_VENDOR
   || new URL('../../vendor/PathOfBuilding-v2.67.2', import.meta.url).pathname;
@@ -23,7 +38,7 @@ for (let i = 1; i < parts.length; i += 2) {
   const size = parts[i].toLowerCase();
   const body = parts[i + 1].split('notableSortOrder')[0];
   const enchants = [];
-  for (const m of body.matchAll(/\["(affliction_[a-z0-9_]+)"\] = \{\s+name = "([^"]+)",.*?tag = "([^"]+)",\s+stats = \{ ([^}]*) \}/gs)) {
+  for (const m of body.matchAll(/\["(affliction_[a-z0-9_-]+)"\] = \{\s+name = "([^"]+)",.*?tag = "([^"]+)",\s+stats = \{ ([^}]*) \}/gs)) {
     enchants.push({id: m[1], name: m[2], tag: m[3],
       lines: [...m[4].matchAll(/"([^"]+)"/g)].map(x => x[1])});
   }
@@ -46,14 +61,26 @@ for (const m of sortSection.matchAll(/\["([^"]+)"\] = (\d+)/g))
 const keystoneNames = [...clusterLua.split('keystones = {')[1].split('}')[0]
   .matchAll(/"([^"]+)"/g)].map(m => m[1]);
 
-// --- tree.lua: notable/keystone stat lines by name ---
-const treeLua = read('src/TreeData/3_29/tree.lua');
+// --- 3.19 tree.lua placeholders: the cluster pool and its stat lines ---
+// Group-less nodes are the cluster placeholders: notables, keystones,
+// mastery types and enchant small passives.
+const placeholders = Object.values(readTree().nodes).filter(node => !node.group && node.name);
 const treeLines = new Map();
-for (const m of treeLua.matchAll(/\["name"\]= "([^"]+)",\s+\["icon"\]= "[^"]+",([\s\S]*?)\["stats"\]= \{([^}]*)\}/g)) {
-  if (!/\["isNotable"\]= true|\["isKeystone"\]= true/.test(m[2])) continue;
-  const lines = [...m[3].matchAll(/"([^"]+)"/g)].map(x => x[1].replace(/\\n/g, '\n'));
-  if (!treeLines.has(m[1])) treeLines.set(m[1], lines);
+for (const node of placeholders) {
+  if ((node.isNotable || node.isKeystone) && !treeLines.has(node.name))
+    treeLines.set(node.name, node.stats || []);
 }
+const clusterNotableNames = [...new Set(
+  placeholders.filter(node => node.isNotable).map(node => node.name))];
+const enchantLines = new Map();
+for (const node of placeholders) {
+  if (!node.isNotable && !node.isKeystone && !node.isMastery && node.stats?.length)
+    enchantLines.set(node.name, node.stats);
+}
+// Sort orders for the two notables the current ClusterJewels.lua no longer
+// lists: Rapid Infusion takes Unrestrained Focus's slot (same mod), and
+// Inevitable Doom takes a gap in the curse block (11456/11458 are unused).
+const restoredSortOrder = {'Rapid Infusion':11330, 'Inevitable Doom':11456};
 
 // --- ModJewelCluster.lua: affix pool ---
 const mods = [];
@@ -80,6 +107,39 @@ for (const line of read('src/Data/ModJewelCluster.lua').split('\n')) {
   });
 }
 
+// --- reconcile the current affix pool to the 3.19 pool ---
+const notableNameSet = new Set(clusterNotableNames);
+const grantedNotable = mod => mod.lines[0]?.match(/^1 Added Passive Skill is (.+)$/)?.[1];
+const curseTierWeight = level => level >= 68 ? 132 : 353;
+for (let i = mods.length - 1; i >= 0; i--) {
+  const mod = mods[i];
+  const granted = grantedNotable(mod);
+  if (granted === 'Unrestrained Focus')
+    mod.lines = ['1 Added Passive Skill is Rapid Infusion'];
+  else if (granted && !notableNameSet.has(granted)) { mods.splice(i, 1); continue; }
+  // Legacy duplicate of Evil Eye with zeroed weights; the live mod remains.
+  if (mod.id === 'AfflictionNotableWhispersofDeath') { mods.splice(i, 1); continue; }
+  mod.weightKey = mod.weightKey.map(key => key.replace(/^old_do_not_use_/, ''));
+  // Curse notable weights zeroed when the medium curse cluster went legacy.
+  if (granted && mod.weightKey[0] === 'affliction_curse_effect' && mod.weightVal[0] === 0) {
+    mod.weightVal[0] = curseTierWeight(mod.level);
+    if (mod.weightKey[1] === 'affliction_curse_effect_small')
+      mod.weightVal[1] = mod.weightVal[0];
+  }
+}
+// Inevitable Doom's mod was deleted with the doom rework; restore it on the
+// lvl68 curse tier, mirroring the other curse notable mods' structure.
+mods.push({
+  id:'AfflictionNotableInevitableDoom', type:'Prefix', affix:'Notable',
+  lines:['1 Added Passive Skill is Inevitable Doom'], level:68,
+  group:'AfflictionNotableInevitableDoom',
+  weightKey:['affliction_curse_effect', 'affliction_curse_effect_small', 'default'],
+  weightVal:[curseTierWeight(68), curseTierWeight(68), 0],
+  multKey:['expansion_jewel_large', 'expansion_jewel_medium',
+    'has_affliction_notable', 'expansion_jewel_small', 'default'],
+  multVal:[100, 100, 0, 100, 0], tags:['has_affliction_notable'],
+});
+
 // --- translate lines into engine stats/conditions ---
 function translate(name, lines) {
   const flat = lines.flatMap(line => line.split('\n'));
@@ -90,10 +150,12 @@ function translate(name, lines) {
   return out;
 }
 const notables = {};
-for (const name of Object.keys(notableSortOrder)) {
+for (const name of clusterNotableNames) {
   const lines = treeLines.get(name);
-  if (!lines) throw new Error(`Cluster notable missing from tree: ${name}`);
-  notables[name] = {...translate(name, lines), sortOrder: notableSortOrder[name]};
+  if (!lines) throw new Error(`Cluster notable missing from 3.19 tree: ${name}`);
+  const sortOrder = notableSortOrder[name] ?? restoredSortOrder[name];
+  if (sortOrder === undefined) throw new Error(`Cluster notable missing sort order: ${name}`);
+  notables[name] = {...translate(name, lines), sortOrder};
 }
 const keystones = {};
 for (const name of keystoneNames) {
@@ -102,11 +164,21 @@ for (const name of keystoneNames) {
   keystones[name] = translate(name, lines);
 }
 for (const size of Object.values(sizes))
-  for (const enchant of size.enchants)
-    Object.assign(enchant, translate(enchant.name, enchant.lines), {id: enchant.id, tag: enchant.tag});
+  for (const enchant of size.enchants) {
+    // 3.19: aura/curse medium enchants are ordinary rollable enchants (the
+    // Legacy marking and old_do_not_use_ tag are post-3.19), and every
+    // enchant's small-passive lines come from the 3.19 placeholder nodes.
+    enchant.name = enchant.name.replace(/ \(Legacy\)$/, '');
+    enchant.tag = enchant.tag.replace(/^old_do_not_use_/, '');
+    const lines = enchantLines.get(enchant.name);
+    if (!lines) throw new Error(`Cluster enchant missing from 3.19 tree: ${enchant.name}`);
+    Object.assign(enchant, translate(enchant.name, lines), {id: enchant.id, tag: enchant.tag});
+  }
 
 const header = `// GENERATED by tools/import-cluster-jewels.mjs from PoB vendor v2.67.2
-// (ClusterJewels.lua / ModJewelCluster.lua / TreeData 3_29). Do not edit.
+// (3.19 pool from TreeData/3_19/tree.lua; structure from ClusterJewels.lua /
+// ModJewelCluster.lua reconciled to 3.19, see tools/import-cluster-jewels.mjs).
+// Do not edit.
 // Item data (c) Grinding Gear Games. Notable/enchant lines are pre-translated
 // to engine stats/conditions; lines in \`unsupported\` have no engine channel
 // yet and grant nothing (reported, never approximated).

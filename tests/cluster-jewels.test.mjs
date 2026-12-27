@@ -10,11 +10,11 @@ const rngFrom=seed=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/42949672
 
 test('星团数据全量：附魔/大点/基石/词缀池来自 PoB',()=>{
   assert.equal(CLUSTER_SIZES.large.enchants.length,17);
-  assert.equal(CLUSTER_SIZES.medium.enchants.length,20);
+  assert.equal(CLUSTER_SIZES.medium.enchants.length,21);
   assert.equal(CLUSTER_SIZES.small.enchants.length,17);
-  assert.equal(Object.keys(CLUSTER_NOTABLES).length,300);
+  assert.equal(Object.keys(CLUSTER_NOTABLES).length,299);
   assert.equal(Object.keys(CLUSTER_KEYSTONES).length,8);
-  assert.equal(CLUSTER_MODS.length,557);
+  assert.equal(CLUSTER_MODS.length,555);
 });
 
 test('星团生成：尺寸/节点/插槽/词缀侧与物等合法',()=>{

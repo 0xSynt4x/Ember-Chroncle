@@ -7,11 +7,14 @@ const labels = new Map([
   ['templar','誓言'],['shadow','暗影'],['scion','命运'],
 ]);
 
-// Original PoB 3.29 keystones (vendor tree.lua) whose stat lines the tree
-// translator left in node.unsupported. Each entry wires the original
-// mechanic in the engine; node ids keep their historical values so saved
-// allocations and routes stay valid. Glacial Cage is a notable in the
-// original tree, not a keystone.
+// Original PoB 3.19 keystones (vendor TreeData/3_19/tree.lua) whose stat
+// lines the tree translator left in node.unsupported. Each entry wires the
+// original mechanic in the engine; node ids keep their historical values so
+// saved allocations and routes stay valid. The five post-3.19 keystones
+// (Arsenal of Vengeance, Bitter Frost, Bloodsoaked Blade, Roiling Tempest,
+// Voracious Flame) and the Glacial Cage notable are gone with the 3.19 tree;
+// Doomsday (43988, replaced by Hex Master after 3.19) has no engine channel
+// yet and stays marked unsupported below instead of pretending to work.
 // pobId: [id, effect, name, description, icon]
 const originalKeystones = {
   31961:['warrior-0-10','resoluteTechnique','坚毅之心','你的命中无法被闪避。永不造成暴击。','hammer'],
@@ -25,16 +28,14 @@ const originalKeystones = {
   22088:['witch-0-10','elementalOverload','元素超载','过去 8 秒内造成过暴击的技能，其元素命中与异常伤害总增 40%。你的暴击不造成额外伤害。异常永不视为来自暴击。','bolt'],
   18663:['witch-1-10','minionInstability','召唤生物不稳定','召唤生物降至低生命时爆炸，对周围敌人造成其生命 33% 的火焰伤害。','flame'],
   44941:['witch-2-10','avatarOfFire','火之化身','50% 物理、冰霜与闪电伤害转化为火焰伤害。无法造成非火焰伤害。','flame'],
-  62849:['core-witch','glacialCage','冰川牢笼','敌人被你冰缓的每一秒，使其永久承受的伤害提高 1%，至多 10%。','snow'],
   17818:['duelist-0-10','crimsonDance','绯红舞蹈','可对敌人施加至多 8 层流血。你的流血在敌人移动时不造成额外伤害，且无法被加剧。流血伤害总降 50%。','bleed'],
-  10808:['duelist-1-10','vaalPact','瓦尔冥约','近战伤害的生命偷取立即生效。无法通过偷取以外的方式回复生命。','heart'],
+  10808:['duelist-1-10','vaalPact','瓦尔冥约','生命偷取每秒总回复量翻倍。偷取每秒生命回复上限翻倍。生命回复无效。','heart'],
   39713:['duelist-2-10','glancingBlows','侧身之击','攻击伤害格挡几率翻倍。法术伤害格挡几率翻倍。被格挡命中时承受 65% 伤害。','shield'],
-  50679:['core-duelist','versatileCombatant','全能斗士','攻击伤害最大格挡几率 -10%。法术伤害最大格挡几率 -10%。每 1% 超出上限的攻击格挡几率，法术格挡几率 +2%。','swords'],
+  50679:['core-duelist','versatileCombatant','全能斗士','攻击伤害最大格挡几率 -25%。法术伤害最大格挡几率 -25%。每 1% 超出上限的攻击格挡几率，法术格挡几率 +2%。','swords'],
   58556:['templar-0-10','divineShield','神圣护盾','能量护盾无法回复至超过护甲值。近期被命中防止的物理伤害的 3% 每秒回复为能量护盾。','barrier'],
   63425:['templar-1-10','zealotsOath','狂热誓言','生命回复改为作用于能量护盾。','shield'],
   42343:['templar-2-10','runebinder','符文绑定','可召唤图腾数量上限 -1。可在敌人身上额外附着一个烙印。','book'],
-  12128:['core-templar','bitterFrost','刺骨严霜','被你的命中冰缓的敌人，其承受的冰霜伤害按冰缓效果提高。处于你的冰缓区域中的敌人同样如此。无法造成非冰霜伤害。','snow'],
-  23407:['shadow-0-10','perfectAgony','完美苦痛','异常的持续伤害倍率等于暴击倍率。暴击不造成额外伤害。非暴击无法施加异常。','crosshair'],
+  23407:['shadow-0-10','perfectAgony','完美苦痛','暴击倍率修正同样以 50% 的数值作用于暴击所施加异常的持续伤害倍率。击中伤害总降 30%。','crosshair'],
   35255:['shadow-1-10','ghostDance','鬼魅舞步','能量护盾无法回复至超过闪避值。每 2 秒获得一层幽影，至多 3 层。被命中时失去一层幽影，回复相当于闪避值 3% 的能量护盾。','ghost'],
   62791:['shadow-2-10','letheShade','遗忘之影','若你在过去一秒内开始承受持续伤害，则承受的持续伤害总降 50%。你身上的异常持续时间总增 100%。','ghost'],
   24426:['core-shadow','ghostReaver','灵能护体','偷取能量护盾而非生命。每秒通过偷取回复的能量护盾上限翻倍。无法充能能量护盾。','barrier'],
@@ -117,10 +118,11 @@ function localNode(source) {
   if (node.pobId === 34098) {
     node.description += ' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。';
   }
-  if (node.pobId === 21210) {
-    // Retaliation gems discarded 2026-12-26 (user decision): no retaliation
-    // skills exist, so this keystone currently has no effect.
-    node.description += '（反击技能已移除，本基石当前无效果。）';
+  if (node.pobId === 43988) {
+    // Doomsday: no hexed-area/doom settlement in the engine yet. Keep the
+    // original lines in unsupported and say so; do not fake an effect.
+    node.name = '末日审判';
+    node.description = '你亲自施放的咒术会在目标区域形成持续 1 秒的咒术区域；区域内的敌人被咒术影响且咒术不会过期，咒术不随时间获得末日值，区域结束时咒术获得至多最大末日值。（未结算：当前无咒术区域与末日值结算，本基石暂无效果。）';
   }
   if (node.pobId === 56075) node.effect = 'eldritchBattery';
   const mapped = applyPassiveLineEffects(node);

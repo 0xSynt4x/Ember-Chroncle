@@ -1,4 +1,5 @@
-// Import-time translation only. Match entire lines so an unknown condition can
+// Import-time translation only. Keystone entries are the 3.19 set;
+// Doomsday has no engine channel yet and is handled in talent-tree.mjs. Match entire lines so an unknown condition can
 // never silently turn a local bonus into an unconditional one.
 const keystones = {
   'Iron Will': ['钢铁意志', 'ironWill', '力量的近战伤害加成也作用于法术伤害。'],
@@ -8,19 +9,14 @@ const keystones = {
   'Unwavering Stance': ['坚毅姿态', 'unwaveringStance', '无法闪避敌人攻击，免疫晕眩。'],
   'Magebane': ['法师克星', 'magebane', '敏捷不再提供固有闪避值加成。每 15 点敏捷使法术压制几率提高 1%。'],
   'Mind Over Matter': ['心灵升华', 'mindOverMatter', '受到的伤害中有 40% 优先由魔力承担，剩余部分由生命承担。'],
-  'Hex Master': ['咒术大师', 'hexMaster', '你的咒术持续时间无限。你施加的诅咒效果总降 20%。'],
   'Wicked Ward': ['恶毒结界', 'wickedWard', '能量护盾开始充能后的 4 秒内，受到伤害不会打断充能。能量护盾充能速度总降 40%。'],
   'Elemental Equilibrium': ['元素之相', 'elementalEquilibrium', '元素伤害命中时，移除敌人对该次命中所含元素的曝露，并对其他元素施加曝露，使对应抗性降低 25%。'],
   'Chaos Inoculation': ['异灵之体', 'chaosInoculation', '最大生命变为 1，免疫混沌伤害。'],
   'Supreme Ego': ['至高自我', 'supremeEgo', '自身技能的光环仅影响自己。光环每保留 2% 最大魔力，其效果总增 1%。光环的魔力保留总增 40%。'],
-  'Call to Arms': ['战争召唤', 'callToArms', '战吼无法为你提供增益或能量球，战吼持续时间总增 100%。'],
+  'Call to Arms': ['战争召唤', 'callToArms', '使用战吼为瞬发。战吼共享冷却时间。'],
   'Ancestral Bond': ['先祖魂约', 'ancestralBond', '你无法亲自用技能造成伤害。可召唤的图腾数量上限 +1。'],
   'Necromantic Aegis': ['灵能神盾', 'necromanticAegis', '已装备盾牌的所有加成转移给召唤物，你失去这些加成。'],
-  'The Impaler': ['穿刺者', 'theImpaler', '穿刺敌人时同时穿刺附近敌人，额外施加 5 次穿刺。被你穿刺的敌人在 5 秒内无法再次被穿刺，也无法被召回穿刺。'],
-  'Roiling Tempest': ['翻涌风暴', 'roilingTempest', '闪电伤害上限总增 25%，下限总降 50%。只能造成闪电伤害。'],
-  'Voracious Flame': ['贪婪烈焰', 'voraciousFlame', '每个敌人可额外受到 1 层点燃。点燃基础持续时间为 1 秒，点燃伤害总降 25%。只能造成火焰伤害。'],
-  'Arsenal of Vengeance': ['复仇武库', 'arsenalOfVengeance', '造成伤害的反击技能改为每被敌人命中 6 次后可用。'],
-  'Bloodsoaked Blade': ['浴血之刃', 'bloodsoakedBlade', '酊剂改为施加流血创伤，所有与魔力灼烧相关的效果转而作用于流血创伤。'],
+  'The Impaler': ['穿刺者', 'theImpaler', '穿刺敌人时同时穿刺附近敌人，额外施加 4 次穿刺。被你穿刺的敌人在 4 秒内无法再次被穿刺，也无法被召回穿刺。'],
 };
 
 // The original English name remains available for search as pobName.

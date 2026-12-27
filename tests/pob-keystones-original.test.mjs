@@ -8,19 +8,19 @@ import {drainHit,paymentPool,tickRecovery} from '../src/combat/survival.mjs';
 import {explodeLowLifeMinions,woundAlly} from '../src/combat/allies.mjs';
 import {inflictPlayerAilment} from '../src/combat/player-ailments.mjs';
 
-// The 28 formerly adapted nodes, restored to the original PoB 3.29 keystone
-// at the same tree position (Glacial Cage is a notable in PoB).
+// The formerly adapted nodes, restored to the original PoB 3.19 keystone
+// at the same tree position (Glacial Cage / Bitter Frost are post-3.19).
 const RESTORED=[
   ['warrior-0-10','resoluteTechnique','坚毅之心'],['warrior-1-10','ironReflexes','霸体'],
   ['warrior-2-10','bloodMagic','血魔法'],['core-warrior','imbalancedGuard','失衡卫士'],
   ['ranger-0-10','pointBlank','零点射击'],['ranger-1-10','windDancer','风舞者'],
   ['ranger-2-10','arrowDancing','箭矢闪跃'],['core-ranger','acrobatics','移形换影'],
   ['witch-0-10','elementalOverload','元素超载'],['witch-1-10','minionInstability','召唤生物不稳定'],
-  ['witch-2-10','avatarOfFire','火之化身'],['core-witch','glacialCage','冰川牢笼'],
+  ['witch-2-10','avatarOfFire','火之化身'],
   ['duelist-0-10','crimsonDance','绯红舞蹈'],['duelist-1-10','vaalPact','瓦尔冥约'],
   ['duelist-2-10','glancingBlows','侧身之击'],['core-duelist','versatileCombatant','全能斗士'],
   ['templar-0-10','divineShield','神圣护盾'],['templar-1-10','zealotsOath','狂热誓言'],
-  ['templar-2-10','runebinder','符文绑定'],['core-templar','bitterFrost','刺骨严霜'],
+  ['templar-2-10','runebinder','符文绑定'],
   ['shadow-0-10','perfectAgony','完美苦痛'],['shadow-1-10','ghostDance','鬼魅舞步'],
   ['shadow-2-10','letheShade','遗忘之影'],['core-shadow','ghostReaver','灵能护体'],
   ['scion-0-10','eternalYouth','青春永驻'],['scion-1-10','conduit','能量连接'],
@@ -44,13 +44,13 @@ function build(classId='scion',effects=[],level=80){
 }
 const near=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 
-test('28 个自创基石已删除并恢复为原版基石（冰川牢笼为大点）',()=>{
+test('自创基石已删除并恢复为 3.19 原版基石',()=>{
   assert.equal(TREE_NODES.filter(n=>n.adapted).length,0);
-  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,48);
+  assert.equal(TREE_NODES.filter(n=>n.kind==='keystone').length,43);
   for(const [id,effect,name] of RESTORED){
     const node=TREE_NODES.find(n=>n.id===id);
     assert.ok(node,id);assert.equal(node.effect,effect,id);assert.equal(node.name,name,id);
-    assert.equal(node.kind,effect==='glacialCage'?'notable':'keystone',id);
+    assert.equal(node.kind,'keystone',id);
     assert.equal(node.unsupported,undefined,id);
   }
   for(const effect of CUSTOM)
@@ -95,7 +95,7 @@ test('零点射击距离曲线/风舞者/箭矢闪跃/移形换影',()=>{
   assert.ok(acroStats.spellDodge>0&&acroStats.spellDodge<=.75);
 });
 
-test('元素超载/召唤生物不稳定/火之化身/冰川牢笼',()=>{
+test('元素超载/召唤生物不稳定/火之化身',()=>{
   const eo=build('witch',['elementalOverload']);
   const before=getStats(eo);
   eo.elementalOverloadUntil={[eo.skillId]:eo.elapsed+8};
@@ -112,12 +112,6 @@ test('元素超载/召唤生物不稳定/火之化身/冰川牢笼',()=>{
   const aof=getStats(build('warrior',['avatarOfFire']));
   assert.ok(aof.damageParts.fire>0);
   assert.equal(aof.damageParts.cold+aof.damageParts.lightning+aof.damageParts.chaos,0);
-  const gc=build('witch',['glacialCage']),gcStats=getStats(gc);
-  gc.enemy.chillTime=2;gc.enemy.chillSeconds=5;
-  const chilled=outgoing(gc,gc.enemy,1000,{fire:1},undefined,gcStats);
-  gc.enemy.chillSeconds=0;
-  const plainHit=outgoing(gc,gc.enemy,1000,{fire:1},undefined,gcStats);
-  assert.ok(chilled>plainHit*1.04);
 });
 
 test('绯红舞蹈/瓦尔冥约/侧身之击/全能斗士',()=>{
@@ -141,7 +135,7 @@ test('绯红舞蹈/瓦尔冥约/侧身之击/全能斗士',()=>{
   assert.ok(vc.block<=.65&&vc.spellBlock<=.65);
 });
 
-test('神圣护盾/狂热誓言/符文绑定/刺骨严霜',()=>{
+test('神圣护盾/狂热誓言/符文绑定',()=>{
   const ds=build('templar',['divineShield']),dsStats=getStats(ds);
   assert.ok(dsStats.barrierMax<=dsStats.armor);
   ds.divineShieldPrevented=[{at:ds.elapsed,amount:1000}];
@@ -156,8 +150,6 @@ test('神圣护盾/狂热誓言/符文绑定/刺骨严霜',()=>{
   const rb=getStats(build('templar',['runebinder']));
   const plain=getStats(build('templar'));
   assert.equal(rb.totemLimit,(plain.totemLimit||0)-1);
-  const bf=getStats(build('witch',['bitterFrost']));
-  assert.equal(bf.damageParts.fire+bf.damageParts.lightning+bf.damageParts.physical+bf.damageParts.chaos,0);
 });
 
 test('完美苦痛/鬼魅舞步/遗忘之影/灵能护体',()=>{
