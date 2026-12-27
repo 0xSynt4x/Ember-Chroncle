@@ -87,8 +87,8 @@ test('new PoB ordinary bases apply supported implicits through real character ge
   }
 });
 
-test('salvage modes handle real new drops at the selected threshold and always keep uniques',()=>{
-  const baseline=createGame('ranger',327);baseline.level=100;baseline.running=true;
+test('quality salvage modes handle real new drops at the selected threshold and keep uniques when tier selling is off',()=>{
+  const baseline=createGame('ranger',327);baseline.level=100;baseline.running=true;baseline.autoSellTier=-1;
   const protectedItem=item(baseline,'Coral Ring','ring1');baseline.inventory=[protectedItem];
   const states=['off','normal','magic','rare'].map(mode=>{const s=structuredClone(baseline);assert.ok(perform(s,'autoSalvage',{mode}).ok);return s;});
   let uniqueDrops=0,normalDrops=0,magicDrops=0,rareDrops=0;
