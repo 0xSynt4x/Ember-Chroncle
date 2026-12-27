@@ -304,8 +304,20 @@ export function tickRecovery(s,r,dt){
   if(s.barrier>=r.barrierMax||!r.wickedWard)delete s.rechargeStartedAt;
   if(r.eternalYouth&&recharge>0)
     s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+recharge*dt*(r.lifeRecoveryMod??1));
+  // Untiring: 1.5% of physical damage prevented from hits in the
+  // past 10 seconds is regenerated as life per second. It is life
+  // regeneration, so Vaal Pact cancels it and Zealot's Oath
+  // converts it to energy shield, like r.regen.
+  let untiringRegen=0;
+  if(r.untiringRegenPct&&s.untiringPrevented?.length){
+    s.untiringPrevented=s.untiringPrevented.filter(entry=>s.elapsed-entry.at<10);
+    untiringRegen=r.untiringRegenPct*
+      s.untiringPrevented.reduce((sum,entry)=>sum+entry.amount,0);
+  }
+  if(untiringRegen>0&&r.zealotsOath)
+    s.barrier=Math.min(r.barrierMax,s.barrier+untiringRegen*dt);
   // Vaal Pact (3.19): Life Regeneration has no effect (other recovery does).
-  if(!r.zealotsOath&&!r.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+r.regen*dt);
+  if(!r.zealotsOath&&!r.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,r),s.playerHp+(r.regen+untiringRegen)*dt);
   // Cannot-leech restrictions also cancel instances already running.
   if(r.cannotLeechLife)s.leech.life=[];
   if(r.cannotLeechMana)s.leech.mana=[];

@@ -8,6 +8,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {LINKED_RESERVATION_GEMS,linkedReservationPct,blessingForGroup,divineBlessingCost,reservationSupportForGroup} from './reservation-links.mjs';
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 import {itemSocketedLines} from './unique-socketed.mjs';
+import {isBannerId} from './trap-mine-banner.mjs';
 
 const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
 const allyAuraStatFields = new Set([
@@ -91,6 +92,14 @@ export function persistentSkillRuntime(state, stats) {
     // socketed in that item.
     const socketedLines = itemSocketedLines(state.equipment?.[group.equipmentSlot]);
     if (socketedLines?.noReservation) {
+      resolved = {...resolved, reservation: Object.freeze({...resolved.reservation,
+        manaPct: 0, manaPercentPresent: true, manaFlat: null,
+        lifePct: 0, lifePercentPresent: false, lifeFlat: null})};
+    }
+    // Inspirational: banner skills have no reservation. (The valour
+    // banner system currently reserves nothing either; this keeps
+    // the line true if a banner reservation is ever wired.)
+    if (stats.bannerNoReservation && isBannerId(definition.id)) {
       resolved = {...resolved, reservation: Object.freeze({...resolved.reservation,
         manaPct: 0, manaPercentPresent: true, manaFlat: null,
         lifePct: 0, lifePercentPresent: false, lifeFlat: null})};
@@ -192,7 +201,10 @@ export function armedMineSignature(state) {
 
 function applyMineAura(stats, mine, count) {
   // Skills/act_int.lua limits SelfCritChance and DamageTaken per active mine stack.
-  const effect = 1 + (stats.auraEffectPct || 0) + (mine.mineAuraEffect || 0);
+  // Demolitions Specialist: 150% increased effect of auras from
+  // mines joins the same increased-effect pool.
+  const effect = 1 + (stats.auraEffectPct || 0) + (mine.mineAuraEffect || 0)
+    + (stats.mineAuraEffectPct || 0);
   if (mine.enemyCritChancePct) {
     stats.mineCritChancePct = Math.min(5, stats.mineCritChancePct + mine.enemyCritChancePct * effect * count);
   }

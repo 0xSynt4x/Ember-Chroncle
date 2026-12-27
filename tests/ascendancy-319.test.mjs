@@ -45,7 +45,7 @@ test('every unsupported line maps, is labelled not-effective, or is Path of X', 
         }
       }
   assert.deepEqual({total, mapped, labelled, path},
-    {total: 424, mapped: 355, labelled: 45, path: 24});
+    {total: 424, mapped: 393, labelled: 7, path: 24});
 });
 
 test('Path of X grants exactly +2 passive points once, no stat mapping', () => {
@@ -73,7 +73,7 @@ test('Perfect Crime: damage per trap, extra trigger chance, trap-only cost', () 
   assert.equal(ascSystemStats(s, extra).manaDiscount, .25);
 });
 
-test('Pyromaniac regen only after trap/mine events and capped; Chain Reaction labelled', () => {
+test('Pyromaniac regen only after trap/mine events and capped; Chain Reaction mapped', () => {
   const s = state(10);
   const flags = {lifeRegenPerTrapMinePct: .02, lifeRegenPerTrapMineCapPct: .1};
   assert.equal(ascSystemStats(s, flags).lifeRegenPct, undefined);
@@ -82,8 +82,10 @@ test('Pyromaniac regen only after trap/mine events and capped; Chain Reaction la
   s.ascSys.trapMineEvents = Array(20).fill(9.9);
   assert.equal(ascSystemStats(s, flags).lifeRegenPct, .1);
   const chain = node('Saboteur', 'Chain Reaction');
-  assert.ok(chain.description.includes('未生效：When your Traps Trigger'));
-  assert.equal(ascLineStats('When your Traps Trigger, your nearby Traps also Trigger'), null);
+  assert.ok(!chain.description.includes('未生效：When your Traps Trigger'));
+  assert.deepEqual(
+    ascLineStats('When your Traps Trigger, your nearby Traps also Trigger'),
+    {trapChainTrigger: 1});
 });
 
 test('conditional damage/defence settle only under their condition', () => {
@@ -145,15 +147,28 @@ test('dead-key lines now settle truly or stay labelled', () => {
   f.enemy = {hp: 100, chillTime: 5, isBoss: false, frozen: 0};
   tickAscSystems(f, {freezeChilledPeriodic: 1}, 4, () => 0);
   assert.equal(f.enemy.frozen, .6);
-  // Labelled, not fake-mapped.
+  // Labelled, not fake-mapped: no engine system exists for these.
   for (const line of [
-    'Cannot be Stunned by Hits you Block',
     'Your Counterattacks deal Double Damage',
     'Mirage Archers are not attached to you',
-    'Critical Strikes which inflict Bleeding also inflict Rupture',
-    'Poison you inflict with Critical Strikes deals 25% more Damage',
-    'Non-Critical Strikes Penetrate 10% of Enemy Elemental Resistances',
+    'Nearby Enemies cannot gain Power, Frenzy or Endurance Charges',
+    'Projectile Barrages have no spread',
+    'Non-Damaging Elemental Ailments you inflict spread to nearby enemies in a radius of 20',
+    '100% increased Effect of Buffs your Ancestor Totems grant while Active',
+    'Ancestor Totems have 100% increased Activation range',
   ]) assert.equal(ascLineStats(line), null, line);
+  // Formerly labelled, now truly settled (45-line batch).
+  assert.deepEqual(ascLineStats('Cannot be Stunned by Hits you Block'),
+    {blockedHitNoStun: 1});
+  assert.deepEqual(
+    ascLineStats('Critical Strikes which inflict Bleeding also inflict Rupture'),
+    {ruptureOnCritBleed: 1});
+  assert.deepEqual(
+    ascLineStats('Poison you inflict with Critical Strikes deals 25% more Damage'),
+    {poisonCritMorePct: .25});
+  assert.deepEqual(
+    ascLineStats('Non-Critical Strikes Penetrate 10% of Enemy Elemental Resistances'),
+    {nonCritElementalPenetration: .1});
 });
 
 test('fanatic and blitz gains are gated by their own lines', () => {

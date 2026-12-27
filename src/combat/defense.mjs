@@ -93,13 +93,16 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   return {resistance,physicalReduction};
 }
 export const dummyMeter=Symbol('dummyMeter');
-export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false){
+export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false,crit=false){
   let dealt=outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage);
   if(dealt>0&&!kind){
     const fx=monsterModEffects(e);
     if(fx.block){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
       if((s.seed>>>0)/4294967296<fx.block)dealt=0;}
-    if(dealt>0&&fx.reflect&&!stats?.reflectImmune)s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
+    // Assassin / Ascendant Assassin: critical strike damage cannot
+    // be reflected.
+    if(dealt>0&&fx.reflect&&!stats?.reflectImmune&&!(crit&&stats?.critReflectImmune))
+      s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect;
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
     const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
@@ -343,13 +346,50 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     if(r.meleePhysicalReflectPct>0&&attackByType.physical>0)
       s.pendingMeleeReflect=(s.pendingMeleeReflect||0)+attackByType.physical*r.meleePhysicalReflectPct;
   }else{s.pendingEsBypassShare=0;s.pendingLightningManaShare=0;}
-  return {attack:Math.max(0,attack),spell};
+  return {attack:Math.max(0,attack),spell,attackByType,spellByType};
 }
 function blockedHitFraction(r){return Math.max(0,Math.min(1,r.blockEffect||0));}
+// Aegis pools absorb mitigated hit damage of their type before life
+// and energy shield: physical/elemental/single-element pools from
+// unique granted skills (state in uniqueSkillState.aegis, caps in
+// stats.aegisPools) and Primal Aegis (Elementalist; elemental only,
+// cap in stats.primalAegisCap, state in ascSys.primalAegis). A pool
+// that is depleted recharges to full after 10 seconds; partial
+// damage does not recharge. Only real hits settle here —
+// expectedIncoming estimates never drain a pool.
+function absorbAegis(s,r,attackByType,spellByType){
+  const pools=[];
+  const us=s.uniqueSkillState?.aegis;
+  if(us&&r.aegisPools)for(const [type,cap] of Object.entries(r.aegisPools)){
+    if(!(cap>0))continue;
+    us[type]??={value:cap,rechargeAt:0};
+    pools.push({pool:us[type],types:type==='elemental'?elements:[type]});
+  }
+  if(r.primalAegisCap>0&&s.ascSys){
+    s.ascSys.primalAegis??={value:r.primalAegisCap,rechargeAt:0};
+    pools.push({pool:s.ascSys.primalAegis,types:elements});
+  }
+  for(const {pool,types} of pools){
+    if(!(pool.value>0))continue;
+    for(const parts of [attackByType,spellByType]){
+      for(const type of types){
+        if(!(pool.value>0))break;
+        const absorbed=Math.min(pool.value,parts[type]||0);
+        if(absorbed>0){parts[type]-=absorbed;pool.value-=absorbed;}
+      }
+      if(!(pool.value>0))break;
+    }
+    if(pool.value<=0){pool.value=0;pool.rechargeAt=s.elapsed+10;}
+  }
+}
 export function incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
-  const {attack,spell}=incomingDamageBySource(s,r,raw,suppressed);
+  const {attackByType,spellByType}=incomingDamageBySource(s,r,raw,suppressed);
   const blockEffect=blockedHitFraction(r);
-  return {attack:attack*(blockedAttack?blockEffect:1),spell:spell*(blockedSpell?blockEffect:1)};
+  if(blockedAttack)for(const type of damageTypes)attackByType[type]*=blockEffect;
+  if(blockedSpell)for(const type of damageTypes)spellByType[type]*=blockEffect;
+  absorbAegis(s,r,attackByType,spellByType);
+  const sum=parts=>damageTypes.reduce((total,type)=>total+(parts[type]||0),0);
+  return {attack:Math.max(0,sum(attackByType)),spell:sum(spellByType)};
 }
 export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
   const {attack,spell}=incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed);

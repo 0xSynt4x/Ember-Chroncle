@@ -493,6 +493,9 @@ export function uniqueSkillStats(state,skill,result){
       result.cindersDotPerSecond=
         (data?.constantStats?.['base_fire_damage_to_deal_per_minute']||20000)/60;
     }else if(name.endsWith(' Aegis')&&row){
+      // Bastion of Elements: other Aegis skills are disabled (the
+      // ascendancy flags merge into result before this runs).
+      if(result.otherAegisDisabled)continue;
       const value=statValue(data,row,'aegis_unique_shield_max_value')
         ??data?.constantStats?.['aegis_unique_shield_max_value']??1000;
       const type=name.split(' ')[0].toLowerCase();

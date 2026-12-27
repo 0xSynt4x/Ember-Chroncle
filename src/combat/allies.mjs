@@ -2072,6 +2072,12 @@ function recordMinionDeath(s,r,record,unit,{enemyKilled=false}={}){
     const spectre=SPECTRE_CATALOG.find(entry=>entry.id===unit.actor);
     const delay=(spectre?.reviveAfterKilledByEnemiesMs||0)/1000;
     if(delay>0)s.allies.castReadyAt=Math.max(s.allies.castReadyAt,s.elapsed+delay);
+    // Liege of the Primordial: golems are resummoned 4 seconds
+    // after being killed (free, no cast); maintainMinions settles.
+    if(unit.kind==='golem'&&r.golemResummonSeconds>0){
+      s.allies.golemResummonQueue??=[];
+      s.allies.golemResummonQueue.push(s.elapsed+r.golemResummonSeconds);
+    }
   }
   s.allies.deaths++;
   allyEvent(s,unit,'death',explosion?.damage||0,explosion?.actionId||null);
@@ -2132,6 +2138,24 @@ function maintainMinions(s,r,support){
   const spec=minionConfigFor(s,r);if(!spec)return;
   const trigger=spec.trigger,capacity=minionCapacity(spec,r);
   const count=s.allies.units.filter(unit=>unit.family===spec.family).length;
+  // Liege of the Primordial resummon: due golems return free,
+  // ignoring cast cooldown and mana.
+  if(spec.kind==='golem'&&s.allies.golemResummonQueue?.length){
+    const due=s.allies.golemResummonQueue.filter(at=>at<=s.elapsed+1e-9).length;
+    if(due>0&&count<capacity){
+      const created=spawnMinionUnits(s,r,support,Math.min(due,capacity-count),spec);
+      if(created){
+        s.allies.golemResummonQueue=s.allies.golemResummonQueue
+          .filter(at=>at>s.elapsed+1e-9);
+        s.allies.sourceSkillId=s.skillId;
+        s.allies.targetAt=s.enemy?.startedAt??null;
+        return;
+      }
+    }
+    if(due>0&&count>=capacity)
+      s.allies.golemResummonQueue=s.allies.golemResummonQueue
+        .filter(at=>at>s.elapsed+1e-9);
+  }
   if(count>=capacity||s.elapsed+1e-9<s.allies.castReadyAt)return;
   if(trigger==='reservation'||trigger==='reservation-and-virulence'){
     if(r.minionReservationActive===false||trigger==='reservation-and-virulence'&&s.allies.virulence<=0)return;
@@ -2526,10 +2550,15 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const linkedLess=unit=>unit.linkedUntil>s.elapsed?1-Math.min(.9,r.linkedMinionLessTakenPct||0):1;
   const devourerEndurance=r.minionChargesAsYours&&s.charges?.enabled
     ?s.charges.stacks.endurance.length:0;
+  // Elemancer golems are immune to elemental damage; Arohongui
+  // totems are immune to fire damage (the spell portion carries
+  // the area element in this model).
+  const elementalImmune=(u.kind==='golem'&&r.golemElementalImmune)
+    ||(u.kind==='totem'&&element==='fire'&&r.totemFireImmune);
   const damageTaken=(attackFraction,spellFraction)=>mitigateDamage({
     damageParts:armyUnit?{physical:damage*.65*(1-evasion)*attackFraction*(1-adrenalineReduction),
-      [element]:damage*.35*spellFraction*suppressionFactor,chaos:0}:{physical:damage*.65*(1-evasion)*attackFraction,
-      [element]:damage*(.35-chaos)*spellFraction,chaos:damage*chaos*spellFraction},
+      [element]:elementalImmune?0:damage*.35*spellFraction*suppressionFactor,chaos:0}:{physical:damage*.65*(1-evasion)*attackFraction,
+      [element]:elementalImmune?0:damage*(.35-chaos)*spellFraction,chaos:damage*chaos*spellFraction},
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
   }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
@@ -2567,6 +2596,13 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   if(lb.esAbsorbHitPct>0&&(s.barrier||0)>0&&u.hp<beforeHp){
     const absorb=Math.min(s.barrier,(beforeHp-Math.max(u.hp,0))*lb.esAbsorbHitPct/100);
     s.barrier-=absorb;u.hp=Math.min(u.maxHp,u.hp+absorb);
+  }
+  // Bone Armour: the buff takes 70% of hit damage up to its pool,
+  // settled before the death check so it can prevent the kill.
+  if(u.boneArmourLeft>0&&s.ascSys?.boneArmourUntil>s.elapsed){
+    const loss=Math.max(0,beforeHp-u.hp)+Math.max(0,beforeEnergyShield-(u.energyShield||0));
+    const absorb=Math.min(u.boneArmourLeft,loss*.7);
+    if(absorb>0){u.boneArmourLeft-=absorb;u.hp=Math.min(u.maxHp,u.hp+absorb);}
   }
   const hitDamage=Math.max(0,beforeHp-Math.max(u.hp,0))+Math.max(0,beforeEnergyShield-(u.energyShield||0));
   if(hitDamage>0){u.lastHitAt=s.elapsed;allyEvent(s,u,'damaged',hitDamage);}

@@ -25,6 +25,19 @@ import {clusterForGroup} from '../core/mastery.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {POB_PERSISTENT_AURA_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
+import {TREE_NODES} from '../core/talent-tree.mjs';
+
+const treeNodeById = new Map(TREE_NODES.map(n => [n.id, n]));
+// Allocated Notable Passive Skills for Primal Aegis: tree notables
+// plus ascendancy notables (both are Notable Passive Skills in the
+// original wording).
+export function allocatedNotableCount(s) {
+  let count = 0;
+  for (const id of s.allocated || [])
+    if (treeNodeById.get(id)?.kind === 'notable') count++;
+  for (const node of allocatedAscNodes(s)) if (node.notable) count++;
+  return count;
+}
 
 const AURA_IDS = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
 const ASC_POB_NAME = {juggernaut: 'Juggernaut', berserker: 'Berserker',
@@ -53,7 +66,11 @@ export function newAscSys() {
     lastFlaskUseAt: null, lastCritAt: null, lastNonCritAt: null,
     lastKillAt: null, lastWarcryCasts: null, cleanseTimer: 0,
     witherTimer: 0, enduranceTimer: 0, frenzyTimer: 0,
-    consumeRegenUntil: 0, panel: {}};
+    consumeRegenUntil: 0, panel: {},
+    // 45-line batch: Primal Aegis pool, Bone Armour buff/cooldown,
+    // Tawhoa's Chosen cooldown.
+    primalAegis: null, boneArmourUntil: 0, boneArmourLeft: 0,
+    boneArmourReadyAt: 0, tawhoaReadyAt: 0};
 }
 // Same seeded generator as core/systems random(), duplicated to avoid
 // importing the whole core into this module; rolls advance s.seed so
@@ -681,6 +698,42 @@ export function ascSystemStats(s, flags) {
       flags.frenzyChargeOnKillMainHandChance ||
       flags.enduranceChargeOnKillOffHandChance)
     out.chargeSource = 1;
+  // --- 45-line batch conditionals ---
+  // Unwavering Crusade: nearby allies' area folds into the pack
+  // multiplier through the area channel (scoped-area decision).
+  if (flags.allyAreaOfEffectPct && allies.length >= 1)
+    add('areaOfEffectPct', flags.allyAreaOfEffectPct);
+  // Illuminated Devotion: non-damaging ailments on you have reduced
+  // effect while Arcane Surge is up (chill/shock taken channels).
+  if (flags.arcaneNonDamagingAilmentLessPct && arcane) {
+    add('chillEffectTakenPct', -flags.arcaneNonDamagingAilmentLessPct);
+    add('shockEffectTakenPct', -flags.arcaneNonDamagingAilmentLessPct);
+  }
+  // Mistwalker: no extra crit damage while Elusive.
+  if (flags.elusiveNoExtraCritDamage && elusive)
+    add('reducedExtraCritDamageTaken', 1);
+  // Unstoppable / One Step Ahead: action speed floor. The panel
+  // action-speed pool is topped up to the floor here; the chill
+  // multiplier on the action timer is floored in the engine.
+  if (flags.actionSpeedFloor) {
+    const floor = Math.min(1.08, flags.actionSpeedFloor);
+    out.actionSpeedFloor = floor;
+    add('actionSpeedPct', Math.max(0, floor - 1 - (flags.actionSpeedPct || 0)));
+  }
+  if (flags.movementSpeedFloor) out.movementSpeedFloor = 1;
+  // Bastion of Elements: Primal Aegis pool cap from allocated
+  // notables; absorption settles in defense.incomingParts.
+  if (flags.primalAegisPerNotable)
+    out.primalAegisCap = flags.primalAegisPerNotable * allocatedNotableCount(s);
+  // Bone Armour buff: immune to bleeding while it is up.
+  if (flags.boneArmour && a.boneArmourUntil > now) out.bleedImmune = 1;
+  // Inspirational: placed-banner regeneration per Stage (Valour
+  // consumed), for you and allies.
+  if (flags.bannerRegenPerStagePct && s.placedBanner?.until > now) {
+    const regen = flags.bannerRegenPerStagePct * (s.placedBanner.valour || 0);
+    add('lifeRegenPct', regen);
+    add('minionRegenPct', regen);
+  }
   // --- post-3.19 subsystems (unique/cluster lines) ---
   if (flags.tailwind || flags.galeForce) {
     out.actionSpeedPct = Math.floor(8 * (1 + (flags.tailwindPerGale || 0) * a.gale)) / 100;
@@ -971,6 +1024,34 @@ export function tickAscSystems(s, stats, dt, random) {
         s.enemy.frozen = Math.max(s.enemy.frozen || 0, .6);
     }
   } else if (a.freezeTimer) a.freezeTimer = 0;
+  // Bone Armour (Necromancer, level 20 granted skill; numbers from
+  // the PoE wiki history page, not in repo data): 3s duration, 3s
+  // cooldown that does not recover during the effect, buff takes
+  // 70% of hit damage up to 2209 for you and each minion, bleed
+  // immunity while up, 16 mana. Idle model auto-casts when ready
+  // and an enemy is present, like other granted guard skills.
+  if (stats.boneArmour && s.enemy?.hp > 0 && s.playerHp > 0 &&
+      now >= (a.boneArmourReadyAt || 0) && (s.mana || 0) >= 16) {
+    s.mana -= 16;
+    const duration = 3 * (1 + (stats.skillDurationPct || 0));
+    a.boneArmourUntil = now + duration;
+    a.boneArmourLeft = 2209;
+    a.boneArmourReadyAt = now + duration +
+      3 / Math.max(.01, 1 + (stats.globalCooldownRecovery || 0));
+    for (const unit of aliveUnits(s))
+      if (unit.kind !== 'totem') unit.boneArmourLeft = 2209;
+  }
+  // Primal Aegis recharge: depleted pool refills after 10 seconds
+  // (aegis recharge delay in the unique-skill data).
+  if (stats.primalAegisCap > 0) {
+    a.primalAegis ??= {value: stats.primalAegisCap, rechargeAt: 0};
+    if (a.primalAegis.value < stats.primalAegisCap &&
+        now >= (a.primalAegis.rechargeAt || 0) &&
+        a.primalAegis.value <= 0)
+      a.primalAegis.value = stats.primalAegisCap;
+    else if (a.primalAegis.value > stats.primalAegisCap)
+      a.primalAegis.value = stats.primalAegisCap;
+  }
   // Endurance charge loss stamp (Valako more damage after losing one).
   {
     const count = chargeCount(s, 'endurance');

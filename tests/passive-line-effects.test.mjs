@@ -124,7 +124,7 @@ test('ascendancy lines: mapped, labelled not-effective, or Path of X', () => {
         }
       }
   assert.deepEqual({total, mapped, labelled, path},
-    {total: 424, mapped: 355, labelled: 45, path: 24});
+    {total: 424, mapped: 393, labelled: 7, path: 24});
   assert.deepEqual(ascLineStats('30% increased Block Recovery'), {blockRecoveryPct: .3});
   assert.deepEqual(ascLineStats('20% increased Taunt Duration'), {tauntDurationPct: .2});
   assert.deepEqual(ascLineStats('Your Offerings have 50% reduced Effect on you'),
