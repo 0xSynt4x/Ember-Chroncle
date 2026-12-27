@@ -118,6 +118,20 @@ export function focusedBallistaMods(level, quality = 0) {
 }
 export const TOTEM_DURATION = 8; // base_totem_duration 8000ms in PoB rows.
 
+// Original maximum summoned totems (3.19): base 1, plus every "+1 to
+// maximum number of Summoned Totems" source (stats.totemLimit, already
+// net of Runebinder's -1), Ancestral Bond's +1, the Ballista Totem
+// support's +2 (extraLimit) and Multiple Totems' +2. A same-type cap
+// (e.g. "cannot have more than 2 Summoned Totems of the same type")
+// bounds the total. Never negative, never unbounded stacking.
+export function totemLimitFor(stats, {extraLimit = 0, multiple = false} = {}) {
+  const limit = 1 + extraLimit + (multiple ? 2 : 0)
+    + (stats?.ancestralBond ? 1 : 0)
+    + Math.trunc(stats?.totemLimit || 0);
+  const cap = stats?.totemSameTypeCap;
+  return Math.max(0, cap ? Math.min(limit, cap) : limit);
+}
+
 export function totemDamagePct(supportId, level, multipleLevel) {
   let pct = rowValue(supportId, level, 'support_totem_damage_+%_final') ?? 0;
   if (multipleLevel) {

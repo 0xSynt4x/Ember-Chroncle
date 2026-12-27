@@ -240,15 +240,16 @@ test('竭尽攻击双倍伤害几率（Rattling Bellow）', () => {
 function clusterGame(notables, classId = 'witch') {
   const s = createGame(classId, 21);
   s.level = 80;
-  const socket = SOCKETS.find(x => x.branch === classId);
+  const socket = SOCKETS.find(x => x.region === classId && x.acceptsClusterJewel)
+    || SOCKETS.find(x => x.acceptsClusterJewel);
   assert.ok(perform(s, 'allocate-path', {nodeId: socket.nodeId}).ok);
   const jewel = {id: 'mega', kind: 'cluster', size: 'medium', nodes: 4, sockets: 0,
     enchant: 'nothingness', level: 80, rarity: 'unique', unique: 'megalomaniac',
     name: 'Megalomaniac',
     affixes: notables.map(name => ({id: `notable:${name}`, side: 'prefixes', values: []}))};
   s.jewelBag = [jewel];
-  s.jewels = {[classId]: 'mega'};
-  s.clusterAlloc = {[classId]: clusterNodeList(jewel).map(node => node.index)};
+  s.jewels = {[socket.branch]: 'mega'};
+  s.clusterAlloc = {[socket.branch]: clusterNodeList(jewel).map(node => node.index)};
   return s;
 }
 

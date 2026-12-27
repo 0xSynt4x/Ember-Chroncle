@@ -101,17 +101,17 @@ test('single allocations and routed allocations draw from the same quest-funded 
 test('cluster jewel allocations share the tree budget and saves validate',()=>{
   const s=characterWithCampaignReward(0);
   s.level=30;
-  const socket=SOCKETS.find(x=>x.branch==='warrior');
+  const socket=SOCKETS.find(x=>x.acceptsClusterJewel&&x.region==='templar');
   assert.ok(perform(s,'allocate-path',{nodeId:socket.nodeId}).ok);
-  s.jewelBag=[{id:'qc1',kind:'cluster',size:'small',nodes:3,enchant:'affliction_maximum_life',notables:[],level:50,rarity:'rare',affixes:[],name:'小型星团珠宝'}];
-  assert.ok(perform(s,'jewel',{branch:'warrior',id:'qc1'}).ok);
+  s.jewelBag=[{id:'qc1',kind:'cluster',size:'small',nodes:3,sockets:0,enchant:'affliction_maximum_life',level:50,rarity:'rare',affixes:[],name:'小型星团珠宝'}];
+  assert.ok(perform(s,'jewel',{branch:socket.branch,id:'qc1'}).ok);
   const points=passivePoints(s);
-  assert.ok(perform(s,'cluster',{branch:'warrior',index:0}).ok);
+  assert.ok(perform(s,'cluster',{branch:socket.branch,index:0}).ok);
   assert.equal(passivePoints(s),points-1);
   const restored=deserializeGame(serializeGame(s));
   assert.deepEqual(restored.clusterAlloc,s.clusterAlloc);
   const forged=structuredClone(s);
-  forged.clusterAlloc={warrior:[0,2]};
+  forged.clusterAlloc={[socket.branch]:[2]};
   assert.throws(()=>deserializeGame(serializeGame(forged)),/星团天赋数据无效/);
 });
 

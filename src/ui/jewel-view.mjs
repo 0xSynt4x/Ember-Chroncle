@@ -1,6 +1,7 @@
 import {TREE_NODES,shortestTalentRoute} from '../core/talent-tree.mjs';
 import {SOCKETS,socketUnlocked,jewelSocketUnlocked,jewelName,jewelLines,clusterNodeList} from '../game/jewels.mjs';
 import {radiusPreviewLines} from '../game/radius-jewels.mjs';
+import {pathOriginStartIds} from '../core/passive-points.mjs';
 
 const facets=`<path fill="currentColor" d="M-10 -3 -5 -9H5L10 -3 0 10Z"/><path fill="#fff" opacity=".45" d="M-10 -3 -5 -9H5L1 -3Z"/><path fill="#11101c" opacity=".52" d="M10 -3 0 10 3 -3 5 -9ZM-10 -3H-4L0 10Z"/>`;
 const icon=color=>`<svg class="jewel-icon" xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24" aria-hidden="true" style="color:${color}">${facets}</svg>`;
@@ -30,7 +31,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
   const owner=j=>Object.entries(state.jewels||{}).find(([,id])=>id===j.id)?.[0];
   const costs=new Map();
   function cost(slot){
-    if(!costs.has(slot))costs.set(slot,shortestTalentRoute(state.allocated,state.classId,slot.nodeId).length);
+    if(!costs.has(slot))costs.set(slot,shortestTalentRoute(state.allocated,state.classId,slot.nodeId,pathOriginStartIds(state)).length);
     return costs.get(slot);
   }
   const lines=(j,branch)=>[...jewelLines(j),...(branch?radiusPreviewLines(state,j,branch):[])].map(line=>`<small>${esc(line)}</small>`).join('');

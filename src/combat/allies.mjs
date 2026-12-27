@@ -23,6 +23,7 @@ import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
 import {linkBuffs} from '../skills/link-gems.mjs';
 import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
+import {totemLimitFor} from '../skills/trigger-totem-rules.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 // Minions from herald skills (Agony crawler, Purity sentinels) are the
@@ -680,8 +681,7 @@ export function allyCapacity(mode,r={}){
     return minionCapacity(spec,r)+(r.minionSupport?.phantasm?.limit||0);
   }
   if(mode!=='totem')return limit[mode];
-  const cap=1+(r.ancestralBond?1:0)+(r.totemLimit||0);
-  return r.totemSameTypeCap?Math.min(cap,r.totemSameTypeCap):cap;
+  return totemLimitFor(r);
 }
 
 function vaalResource(s,spec){

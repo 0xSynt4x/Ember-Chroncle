@@ -191,15 +191,16 @@ test('星团基石传奇 7 件补齐：可滚出、镶嵌点亮基石', () => {
     assert.ok(seen.has(id), `${id} 应能滚出`);
   assert.ok(seen.has('voices') && seen.has('megalomaniac'));
   const s = game();
-  unlockSocket(s);
+  const outer = SOCKETS.find(x => x.region === 'witch' && x.acceptsClusterJewel);
+  unlockSocket(s, outer.branch);
   const jewel = {id: 'own1', kind: 'cluster', size: 'small', nodes: 2, sockets: 0,
     enchant: 'nothingness', level: 80, rarity: 'unique',
     unique: 'one-with-nothing', name: 'One With Nothing',
     affixes: [{id: 'keystone:Hollow Palm Technique', side: 'prefixes', values: []}]};
   s.jewelBag = [jewel];
-  assert.ok(perform(s, 'jewel', {branch: 'witch', id: 'own1'}).ok);
-  assert.ok(perform(s, 'cluster', {branch: 'witch', index: 0}).ok);
-  assert.ok(perform(s, 'cluster', {branch: 'witch', index: 4}).ok);
+  assert.ok(perform(s, 'jewel', {branch: outer.branch, id: 'own1'}).ok);
+  assert.ok(perform(s, 'cluster', {branch: outer.branch, index: 0}).ok);
+  assert.ok(perform(s, 'cluster', {branch: outer.branch, index: 4}).ok);
   assert.equal(jewelStats(s)['clusterKeystone:Hollow Palm Technique'], 1);
   assert.doesNotThrow(() => deserializeGame(serializeGame(s)));
 });

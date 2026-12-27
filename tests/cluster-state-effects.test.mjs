@@ -81,21 +81,21 @@ function withNotables(names) {
   const s = createGame('witch', 21);
   s.level = 100;
   equipGemAttributes(s);
-  const socket = SOCKETS.find(x => x.branch === 'witch');
+  const socket = SOCKETS.find(x => x.region === 'witch' && x.acceptsClusterJewel);
   assert.ok(perform(s, 'allocate-path', {nodeId: socket.nodeId}).ok);
   const jewel = {id: 'mega', kind: 'cluster', size: 'medium', nodes: 4, sockets: 0,
     enchant: 'nothingness', level: 80, rarity: 'unique', unique: 'megalomaniac',
     name: 'Megalomaniac',
     affixes: names.map(name => ({id: `notable:${name}`, side: 'prefixes', values: []}))};
   s.jewelBag = [jewel];
-  assert.ok(perform(s, 'jewel', {branch: 'witch', id: 'mega'}).ok);
+  assert.ok(perform(s, 'jewel', {branch: socket.branch, id: 'mega'}).ok);
   const nodes = clusterNodeList(jewel);
   const order = [nodes[0].index];
   for (let i = 0; i < order.length; i++)
     for (const link of nodes.find(n => n.index === order[i]).links)
       if (!order.includes(link)) order.push(link);
   for (const index of order)
-    assert.ok(perform(s, 'cluster', {branch: 'witch', index}).ok, `allocate ${index}`);
+    assert.ok(perform(s, 'cluster', {branch: socket.branch, index}).ok, `allocate ${index}`);
   return s;
 }
 

@@ -1,4 +1,4 @@
-import {TREE_NODES} from '../core/talent-tree.mjs';
+import {TREE_NODES,isOuterRingJewelSocket} from '../core/talent-tree.mjs';
 import {parseLine,rollRange} from '../items/pob-mods.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
 import {NORMAL_JEWEL_MODS,ABYSS_JEWEL_MODS} from '../data/pob-jewel-data.mjs';
@@ -30,8 +30,18 @@ export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 export const SOCKETS=TREE_NODES.filter(n=>n.isJewelSocket).map(node=>{
   const {id:nodeId,branch:region,x,y,pobId}=node;
   const branch=nodeId===`${region}-1-5`?region:nodeId;
-  return {branch,nodeId,region,x,y,pobId,label:`${node.name} #${pobId}`};
+  const acceptsClusterJewel=isOuterRingJewelSocket(node);
+  return {branch,nodeId,region,x,y,pobId,acceptsClusterJewel,
+    label:`${node.name}${acceptsClusterJewel?'（可镶星团）':'（内圈）'} #${pobId}`};
 });
+// 3.19: cluster jewels only go in outer-ring tree sockets. Nested
+// cluster sockets keep the size rule (smaller cluster or normal/abyss).
+export const CLUSTER_SOCKET_MESSAGE=
+  '星团珠宝只能镶嵌在天赋树外圈的珠宝插槽中，内圈插槽只能镶普通/深渊珠宝。';
+export function clusterSocketAllowed(key){
+  if(key.includes('/'))return true;
+  return !!sockets.get(key)?.acceptsClusterJewel;
+}
 const sockets=new Map(SOCKETS.map(slot=>[slot.branch,slot]));
 const passives=TREE_NODES.filter(n=>!n.isJewelSocket&&['small','travel','notable'].includes(n.kind));
 // Radius preview helper (radius-jewels.mjs owns settlement).
@@ -636,6 +646,8 @@ export function setJewel(s,branch,id){
     return {ok:false,message:'请先从其他插槽取下这颗珠宝。'};
   if(jewelInAbyssSocket(s,id))
     return {ok:false,message:'请先从装备的深渊插槽卸下这颗珠宝。'};
+  if(jewel.kind==='cluster'&&!clusterSocketAllowed(branch))
+    return {ok:false,message:CLUSTER_SOCKET_MESSAGE};
   if(!fitsSocket(jewel,socketSizeLimit(s,branch)))
     return {ok:false,message:'星团插槽只能镶嵌更小的星团珠宝或普通/深渊珠宝。'};
   const uniqueError=uniqueJewelSocketError(s,jewel,old);
@@ -688,8 +700,11 @@ export function toggleClusterNode(s,branch,index,freePoints=0){
   return {ok:true,message:`已点亮星团节点：${node.name}。`};
 }
 export function pruneJewels(s){
+  const bag=new Map((s.jewelBag||[]).map(j=>[j.id,j]));
   for(const key of Object.keys(s.jewels||{}))
-    if(!jewelSocketUnlocked(s,key))clearSocketTree(s,key);
+    if(!jewelSocketUnlocked(s,key)
+      ||bag.get(s.jewels[key])?.kind==='cluster'&&!clusterSocketAllowed(key))
+      clearSocketTree(s,key);
   for(const key of Object.keys(s.clusterAlloc||{}))
     if(!s.jewels?.[key])delete s.clusterAlloc[key];
 }
@@ -859,6 +874,7 @@ export function jewelStats(s,skill,baseStats){
     if(!jewelSocketUnlocked(s,key))continue;
     const jewel=bag.get(id);
     if(!jewel)continue;
+    if(jewel.kind==='cluster'&&!clusterSocketAllowed(key))continue;
     treeJewelIds.push(id);
     treeEntries.push({key,jewel});
   }
@@ -1005,6 +1021,8 @@ export function validateJewels(s){
     const used=new Set();
     for(const [key,id] of Object.entries(s.jewels)){
       const jewel=bag.get(id);
+      if(jewel?.kind==='cluster'&&!clusterSocketAllowed(key))
+        throw Error(CLUSTER_SOCKET_MESSAGE);
       if(!jewel||used.has(id)||!jewelSocketUnlocked(s,key)
         ||!fitsSocket(jewel,socketSizeLimit(s,key)))
         throw Error('珠宝重复、不存在或插槽尚未解锁。');

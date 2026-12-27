@@ -23,7 +23,8 @@
 //   The original seed algorithm / per-node tables are not replicated.
 //   Reclaimed Malevolence affects the allocated path from its socket to
 //   the class start instead of a radius (as in the original).
-import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
+import {TREE_NODES, CLASS_START_NODES, reachableAllocated} from '../core/talent-tree.mjs';
+import {pathOriginStartIds} from '../core/passive-points.mjs';
 import {uniqueJewelDef} from '../data/unique-jewel-data.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
 
@@ -152,23 +153,28 @@ export function leapNodeIds(s) {
   return ids;
 }
 // Every allocated node must reach the class start through allocated
-// nodes, or sit in (or connect through allocated nodes to) a leap ring
-// whose socket is itself allocated and connected.
+// nodes, sit in (or connect through allocated nodes to) a leap ring
+// whose socket is itself allocated and connected, or connect to an
+// Ascendant Path of X starting point. Another class's starting node is
+// never allocated or traversed.
 export function connectedWithLeap(s, allocatedList) {
   const start = CLASS_START_NODES[s?.classId];
   const allocated = new Set(allocatedList || []);
   if (!start || !allocated.has(start)) return false;
   const leap = leapNodeIds({...s, allocated: allocatedList});
-  const seen = new Set([start]);
-  const queue = [start];
+  const origins = pathOriginStartIds(s);
+  // Seed with leap-ring nodes as virtual origins, then flood through
+  // allocated nodes only (reachableAllocated blocks other starts).
+  const seen = reachableAllocated(allocatedList, s.classId, origins);
+  const queue = [...seen];
   const visit = id => {
-    if (!seen.has(id)) { seen.add(id); queue.push(id); }
+    if (allocated.has(id) && !seen.has(id)
+      && nodeById.get(id)?.kind !== 'start') { seen.add(id); queue.push(id); }
   };
   for (const id of allocated) if (leap.has(id)) visit(id);
   while (queue.length) {
     const id = queue.shift();
-    for (const next of nodeById.get(id)?.connections || [])
-      if (allocated.has(next)) visit(next);
+    for (const next of nodeById.get(id)?.connections || []) visit(next);
   }
   return seen.size === allocated.size;
 }

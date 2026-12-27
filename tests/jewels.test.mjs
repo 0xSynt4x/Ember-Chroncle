@@ -48,21 +48,21 @@ test('通货制作重铸珠宝词缀',()=>{
 test('星团珠宝节点花天赋点并生效',()=>{
   const s=createGame('witch',15);
   s.level=60;
-  const socket=SOCKETS.find(x=>x.branch==='witch');
+  const socket=SOCKETS.find(x=>x.region==='witch'&&x.acceptsClusterJewel);
   assert.ok(perform(s,'allocate-path',{nodeId:socket.nodeId}).ok);
   const cluster={id:'c1',kind:'cluster',size:'small',nodes:3,sockets:0,enchant:'affliction_maximum_life',level:60,rarity:'rare',affixes:[],name:'小型星团珠宝'};
   s.jewelBag=[cluster];
-  assert.ok(perform(s,'jewel',{branch:'witch',id:'c1'}).ok);
+  assert.ok(perform(s,'jewel',{branch:socket.branch,id:'c1'}).ok);
   const points=passivePoints(s),before=getStats(s).maxHp;
-  assert.equal(perform(s,'cluster',{branch:'witch',index:1}).ok,false,'须先点入口节点');
-  assert.ok(perform(s,'cluster',{branch:'witch',index:0}).ok);
+  assert.equal(perform(s,'cluster',{branch:socket.branch,index:1}).ok,false,'须先点入口节点');
+  assert.ok(perform(s,'cluster',{branch:socket.branch,index:0}).ok);
   assert.equal(passivePoints(s),points-1);
   assert.ok(getStats(s).maxHp>before,'生命小点 4% 生效');
-  assert.equal(perform(s,'cluster',{branch:'witch',index:0}).ok,true,'尾节点可返还');
+  assert.equal(perform(s,'cluster',{branch:socket.branch,index:0}).ok,true,'尾节点可返还');
   assert.equal(passivePoints(s),points);
-  assert.ok(perform(s,'cluster',{branch:'witch',index:0}).ok);
+  assert.ok(perform(s,'cluster',{branch:socket.branch,index:0}).ok);
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   const forged=structuredClone(s);
-  forged.clusterAlloc={witch:[2]};
+  forged.clusterAlloc={[socket.branch]:[2]};
   assert.throws(()=>deserializeGame(serializeGame(forged)),/星团天赋数据无效/);
 });

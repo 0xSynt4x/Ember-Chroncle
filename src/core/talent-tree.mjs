@@ -7,6 +7,31 @@ const labels = new Map([
   ['templar','誓言'],['shadow','暗影'],['scion','命运'],
 ]);
 
+// 3.19 original rule: cluster jewels only socket into the outer-ring
+// (expansion) jewel sockets; inner basic sockets take normal/abyss jewels
+// only. The marker is read from node attributes, never from a fixed id
+// list, so a regenerated tree keeps working as long as it carries any of
+// the usual expansion-socket markers (explicit flag or the PoB socket
+// name "Large/Expansion Jewel Socket").
+export function isOuterRingJewelSocket(node){
+  if(!node?.isJewelSocket)return false;
+  if(node.acceptsClusterJewel!==undefined)return !!node.acceptsClusterJewel;
+  if(node.isExpansionJewelSocket||node.expansionJewelSocket
+    ||node.isOuterRingJewelSocket||node.isOuterRing||node.outerRing
+    ||node.clusterSocket)return true;
+  const type=String(node.socketType||node.jewelSocketType||'').toLowerCase();
+  if(type==='large'||type==='expansion'||type==='outer')return true;
+  return /\b(large|expansion) jewel socket\b/i.test(node.pobName||node.name||'');
+}
+export const isClassStartNode=node=>node?.kind==='start';
+// Another class's starting node can never be allocated (original rule):
+// routes may not pass through it for 1 point. The Ascendant "Path of X"
+// notables instead grant a virtual origin at that starting point (see
+// passive-points.mjs pathOriginStartIds); the start node itself still
+// stays unallocated.
+export const isOtherClassStart=(node,classId)=>
+  isClassStartNode(node)&&node.id!==CLASS_START_NODES[classId];
+
 // Original PoB 3.19 keystones (vendor TreeData/3_19/tree.lua) whose stat
 // lines the tree translator left in node.unsupported. Each entry wires the
 // original mechanic in the engine; node ids keep their historical values so
@@ -97,13 +122,18 @@ function localNode(source) {
   };
   if (node.kind === 'start') {
     return {...node, id:CLASS_START_NODES[node.branch], name:labels.get(node.branch) + '起点',
-      description:'本职业的免费起点。其他职业可沿连线抵达，花费 1 点天赋。', icon:'spark', stats:{}};
+      description:'本职业的免费起点。其他职业不能点亮或穿行此起点（贵族「Path of X」可从此处开始点亮相邻天赋）。', icon:'spark', stats:{}};
   }
   if (node.isJewelSocket) {
     const anchor = sockets.get(node.pobId);
     const branch = anchor || node.branch;
+    const outer = isOuterRingJewelSocket(node);
     return {...node, branch, id:anchor ? anchor + '-1-5' : node.id, icon:'gem', stats:{},
-      name:labels.get(branch) + '·珠宝插槽', description:'点亮后可在珠宝界面镶入一颗珠宝。'};
+      acceptsClusterJewel:outer,
+      name:labels.get(branch) + (outer?'·外圈珠宝插槽':'·珠宝插槽'),
+      description:outer
+        ?'外圈珠宝插槽：点亮后可镶入星团珠宝（或普通/深渊珠宝）。'
+        :'内圈珠宝插槽：点亮后可镶入普通/深渊珠宝；星团珠宝只能镶外圈插槽。'};
   }
   if (node.pobId === 56075) {
     delete node.unsupported;
@@ -150,20 +180,33 @@ export function talentRoad(a, b) {
   const clockwise = (a.x-x)*(b.y-y) > (a.y-y)*(b.x-x);
   return from + ' A' + a.orbitRadius + ' ' + a.orbitRadius + ' 0 0 ' + Number(clockwise) + ' ' + to;
 }
-export function treeConnected(allocated,classId){
+// Reachable allocated set from the class start plus any virtual origins
+// (Ascendant Path of X starting points). Other classes' starting nodes
+// are never traversed or counted as allocated.
+export function reachableAllocated(allocated,classId,extraOrigins=[]){
+  const start=CLASS_START_NODES[classId],allowed=new Set(allocated);
+  const seen=new Set(),queue=[];
+  const visit=id=>{if(allowed.has(id)&&!seen.has(id)
+    &&!isOtherClassStart(nodes.get(id),classId)){seen.add(id);queue.push(id);}};
+  visit(start);
+  for(const origin of extraOrigins)
+    for(const id of nodes.get(origin)?.connections||[])visit(id);
+  for(let i=0;i<queue.length;i++)
+    for(const id of nodes.get(queue[i])?.connections||[])visit(id);
+  return seen;
+}
+export function treeConnected(allocated,classId,extraOrigins=[]){
   const start=CLASS_START_NODES[classId],allowed=new Set(allocated);
   if(!allowed.has(start))return false;
-  const seen=new Set([start]),queue=[start];
-  for(let i=0;i<queue.length;i++)for(const id of nodes.get(queue[i])?.connections||[])if(allowed.has(id)&&!seen.has(id)){seen.add(id);queue.push(id);}
-  return seen.size===allowed.size;
+  return reachableAllocated(allocated,classId,extraOrigins).size===allowed.size;
 }
 
 // Shared planning helpers never mutate allocations.
-export function talentRefundImpact(allocated,classId,target){
+export function talentRefundImpact(allocated,classId,target,extraOrigins=[]){
   const start=CLASS_START_NODES[classId];
   if(target===start||!allocated.includes(target))return [];
-  const allowed=new Set(allocated.filter(id=>id!==target)),seen=new Set([start]),queue=[start];
-  for(let i=0;i<queue.length;i++)for(const id of nodes.get(queue[i])?.connections||[])if(allowed.has(id)&&!seen.has(id)){seen.add(id);queue.push(id);}
+  const seen=reachableAllocated(
+    allocated.filter(id=>id!==target),classId,extraOrigins);
   return allocated.filter(id=>!seen.has(id));
 }
 const categories = {small:'小天赋', notable:'大天赋', keystone:'机制核心 基石', travel:'属性通路', start:'职业起点'};
@@ -182,20 +225,31 @@ export function searchTalentNodes(query) {
     terms.every(word => searchable[index].includes(word)));
 }
 // One breadth-first traversal for every match, including tentative branches.
-export function rankedTalentSearch(query,allocated){
+export function rankedTalentSearch(query,allocated,extraOrigins=[]){
   const matches=searchTalentNodes(query);if(!matches.length)return [];
-  const queue=[...new Set(allocated)].filter(id=>nodes.has(id));
+  const ownStart=[...new Set(allocated)]
+    .find(id=>nodes.get(id)?.kind==='start');
+  const blocked=id=>nodes.get(id)?.kind==='start'&&id!==ownStart
+    &&!extraOrigins.includes(id);
+  const queue=[...new Set(allocated)].filter(id=>nodes.has(id)&&!blocked(id));
+  for(const origin of extraOrigins)
+    if(nodes.has(origin)&&!queue.includes(origin))queue.push(origin);
   const cost=new Map(queue.map(id=>[id,0]));
   for(let i=0;i<queue.length;i++)for(const id of nodes.get(queue[i]).connections){
-    if(cost.has(id))continue;
+    if(cost.has(id)||blocked(id))continue;
     cost.set(id,cost.get(queue[i])+1);queue.push(id);
   }
   return matches.map(n=>({...n,cost:cost.get(n.id)})).sort((a,b)=>a.cost-b.cost);
 }
-// Returns only unallocated nodes on a cheapest route from the allocated frontier.
-export function shortestTalentRoute(allocated, classId, target) {
-  if (!nodes.has(target)) return [];
-  const queue = [...new Set(allocated)].filter(id => nodes.has(id));
+// Returns only unallocated nodes on a cheapest route from the allocated
+// frontier (plus any virtual Path of X origins). Another class's
+// starting node is never a route step or target.
+export function shortestTalentRoute(allocated, classId, target, extraOrigins=[]) {
+  if (!nodes.has(target)||isOtherClassStart(nodes.get(target),classId)) return [];
+  const queue = [...new Set(allocated)].filter(id => nodes.has(id)
+    &&!isOtherClassStart(nodes.get(id),classId));
+  for(const origin of extraOrigins)
+    if(nodes.has(origin)&&!queue.includes(origin))queue.push(origin);
   if (!queue.length) queue.push(CLASS_START_NODES[classId]);
   const parent = new Map(queue.map(id => [id, null]));
   for (const current of queue) {
@@ -205,7 +259,7 @@ export function shortestTalentRoute(allocated, classId, target) {
       return path.reverse();
     }
     for (const id of nodes.get(current).connections) {
-      if (parent.has(id)) continue;
+      if (parent.has(id)||isOtherClassStart(nodes.get(id),classId)) continue;
       parent.set(id, current);
       queue.push(id);
     }

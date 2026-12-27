@@ -10,7 +10,7 @@ import {CLUSTER_NOTABLES, CLUSTER_KEYSTONES} from '../src/data/cluster-jewel-dat
 function withCluster(notables, keystone = null) {
   const s = createGame('witch', 4242);
   s.level = 80;
-  const socket = SOCKETS.find(x => x.branch === 'witch');
+  const socket = SOCKETS.find(x => x.region === 'witch' && x.acceptsClusterJewel);
   assert.ok(perform(s, 'allocate-path', {nodeId: socket.nodeId}).ok);
   const jewel = keystone
     ? {id: 'ks', kind: 'cluster', size: 'small', nodes: 3, sockets: 0,
@@ -23,9 +23,9 @@ function withCluster(notables, keystone = null) {
          .slice(0, 3).map(name => ({id: `notable:${name}`, side: 'prefixes', values: []})),
        name: 'Megalomaniac'};
   s.jewelBag = [jewel];
-  assert.ok(perform(s, 'jewel', {branch: 'witch', id: jewel.id}).ok);
+  assert.ok(perform(s, 'jewel', {branch: socket.branch, id: jewel.id}).ok);
   for (const node of clusterNodeList(jewel))
-    assert.ok(perform(s, 'cluster', {branch: 'witch', index: node.index}).ok,
+    assert.ok(perform(s, 'cluster', {branch: socket.branch, index: node.index}).ok,
       `点亮星团节点 ${node.index}`);
   const stats = getStats(s);
   s.running = true;

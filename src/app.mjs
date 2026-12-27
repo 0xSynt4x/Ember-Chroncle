@@ -278,7 +278,11 @@ function enterCharacter(next,id){
   const elapsed=Math.min(28800,Math.max(0,(Date.now()-state.lastSaved)/1000));
   talentView.reset();view='explore';lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenMap=null;seenGemLevels='';seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[11]||0;
   resetSelections();closeModal();closeShop();shell();window.scrollTo({top:0,behavior:'instant'});
+  const migrationNotice=state.treeMigration319&&!state.treeMigration319.acknowledged
+    ?state.treeMigration319.message:'';
+  if(migrationNotice)state.treeMigration319.acknowledged=true;
   if(elapsed>0&&state.running){offline=estimateOffline(state,elapsed);save();render();showOffline(offline);}else save();
+  if(migrationNotice)toast(migrationNotice);
 }
 function leaveCharacter(){
   if(!save())return;
@@ -1826,7 +1830,11 @@ document.addEventListener('click',event=>{
       if(!pendingImport||!save(false,pendingImport))return;
       state=pendingImport;offline=null;talentView.reset();resetSelections();view='explore';
       lastTick=performance.now();seenLevel=state.level;seenZone=state.zoneId;seenKills=state.kills;seenHighestZone=state.highestZone;seenFinalBoss=state.bosses[11];
-      closeModal();render();toast('存档已导入，旅途继续。');break;
+      closeModal();render();
+      const migrationNotice=state.treeMigration319&&!state.treeMigration319.acknowledged
+        ?state.treeMigration319.message:'';
+      if(migrationNotice){state.treeMigration319.acknowledged=true;save();}
+      toast('存档已导入，旅途继续。'+(migrationNotice?migrationNotice:''));break;
     }
     case 'reset-dialog':openModal('重新点燃第一粒余烬？','仅清除当前角色，其他角色保留。请确认已经导出备份。','<p class="muted">等级、装备、通货、区域进度与天赋都将重置。这一步会建立新的旅途。</p>','<button class="btn" data-action="close-modal">继续现在的旅途</button><button class="btn primary" data-action="reset-confirm">确认重新开始</button>');break;
     case 'reset-confirm':try{characterStore.remove(activeCharacterId);state=null;activeCharacterId=null;pendingClass=null;talentView.reset();offline=null;closeModal();renderCharacters();}catch{toast('无法清除当前角色，原始进度已保留。',true);}break;

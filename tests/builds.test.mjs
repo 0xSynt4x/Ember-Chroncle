@@ -245,8 +245,8 @@ test('seven roots reach every PoB node within the level 100 budget',()=>{
       assert.ok(treeConnected([s.allocated[0],...path],c.id));
     }
     assert.equal(perform(s,'allocate',{nodeId:`${c.id}-0-10`}).ok,false);
-    for(let i=0;i<99;i++){const n=TREE_NODES.find(n=>!s.allocated.includes(n.id)&&n.connections.some(id=>s.allocated.includes(id)));assert.ok(perform(s,'allocate',{nodeId:n.id}).ok);}
-    assert.equal(passivePoints(s),0);const next=TREE_NODES.find(n=>!s.allocated.includes(n.id)&&n.connections.some(id=>s.allocated.includes(id)));assert.equal(perform(s,'allocate',{nodeId:next.id}).ok,false);
+    for(let i=0;i<99;i++){const n=TREE_NODES.find(n=>n.kind!=='start'&&!s.allocated.includes(n.id)&&n.connections.some(id=>s.allocated.includes(id)));assert.ok(perform(s,'allocate',{nodeId:n.id}).ok);}
+    assert.equal(passivePoints(s),0);const next=TREE_NODES.find(n=>n.kind!=='start'&&!s.allocated.includes(n.id)&&n.connections.some(id=>s.allocated.includes(id)));assert.equal(perform(s,'allocate',{nodeId:next.id}).ok,false);
   }
 });
 test('refund costs one regret per point, preserves adjacency and cannot reset class or ascendancy',()=>{

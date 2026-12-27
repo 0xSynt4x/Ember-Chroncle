@@ -44,7 +44,7 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {itemSocketedLines} from '../skills/unique-socketed.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
-import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods} from '../skills/trigger-totem-rules.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods,totemLimitFor} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -70,7 +70,7 @@ import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponFallback} from './class-rules.mjs';
-import {CLASS_START_NODES,treeConnected,shortestTalentRoute} from './talent-tree.mjs';
+import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
 import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
 import {setAbyssJewel,spiritChargeState,gainSpiritCharge,loseSpiritCharges,clampSpiritCharges,SPIRIT_BURST,SHADE_FORM,DEATH_WALK} from '../game/abyss.mjs';
@@ -78,7 +78,8 @@ import {uniqueSkillStats,uniqueSkillSignature,grantedPersistentEntries,fireUniqu
 import {uniqueStatesStats,uniqueStatesSignature,tickUniqueStates,uniqueStatesOnKill,uniqueStatesOnHit,uniqueStatesOnIgnite,uniqueStatesOnBlock,uniqueStatesOnSuppress,uniqueStatesOnHitTaken,uniqueStatesOnSkillUse,uniqueStatesOnFlaskUse,uniqueStatesOnStun,uniqueStatesOnGainElusive,uniqueStatesOnGainFortification,validateUniqueStates,uniqueStates} from '../combat/unique-states.mjs';
 import {uniqueSystemsStats,uniqueSystemsLateStats,uniqueSystemsFinalStats,uniqueSystemsSignature,uniqueSystemsOnKill,uniqueSystemsOnHit,uniqueSystemsOnBlock,uniqueSystemsOnHitTaken,uniqueSystemsOnSkillUse,uniqueSystemsOnTotemDeath,uniqueSystemsOnEnemySpawn,uniqueSystemsTick,applyCurseToPlayer,validateUniqueSystems,magebloodSlots} from '../combat/unique-systems.mjs';
 import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,noteManaSpent,gainSiphoningCharge,consumeVoidCharge,voidShotHit,tentacleWhipHit,volatileAnomalyHit,voidforgeHitParts,validateElderShaperState,TENTACLE_WHIP,VOLATILE_ANOMALY} from '../combat/elder-shaper.mjs';
-import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget} from './passive-points.mjs';
+import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget,pathOriginStartIds} from './passive-points.mjs';
+import {migrateTree319,TREE_VERSION} from './tree-migration.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
 import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares,campaignHiddenIIR} from './loot-tuning.mjs';
@@ -472,6 +473,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
+  s.passiveTreeVersion=TREE_VERSION;
   s.vaalBuffs=[];
   s.activeEffects=[];
   s.stance = 'blood';
@@ -853,6 +855,29 @@ function trimDeployments(s, kind, limit) {
   }
 }
 
+// Native/support totem cap: placing past the limit replaces the oldest
+// totems of the same skill first (original behaviour), scaling the
+// remaining deployment's life pool with its count.
+function trimTotemDeployments(s, sourceId, limit) {
+  let total = s.deployments.instances.reduce((sum, d) =>
+    d.kind === 'totem' && d.sourceId === sourceId && d.status === 'active'
+      ? sum + d.count : sum, 0);
+  for (const d of [...s.deployments.instances]) {
+    if (total <= limit) break;
+    if (d.kind !== 'totem' || d.sourceId !== sourceId
+      || d.status !== 'active') continue;
+    const cut = Math.min(d.count, total - limit);
+    total -= cut;
+    if (cut >= d.count) removeDeployment(s.deployments, d.id);
+    else {
+      const perTotemHp = d.hp / d.count, perTotemMax = d.maxHp / d.count;
+      d.count -= cut;
+      d.hp = perTotemHp * d.count;
+      d.maxHp = perTotemMax * d.count;
+    }
+  }
+}
+
 // Trap trigger/throw event hooks (legendary contract): charge chances,
 // life/ES recovery and phasing driven by stats keys, plus the Charged
 // Traps support chances folded into supportBonuses.
@@ -950,18 +975,25 @@ function deploymentForAction(s, stats) {
   const chanceExtra = kind === 'trap' && stats.additionalTrapsChance
     && random(s) < stats.additionalTrapsChance
     ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalTrapsMax || 1)) : 0;
-  // Runebinder's -1 to maximum totems is deducted once, into
-  // stats.totemLimit (calculateStats). Native totem placement reads
-  // only a negative totemLimit here, so a +1 totem source offsets
-  // Runebinder instead of the keystone blocking placement outright.
-  const count = Math.max(1, sourceCounts)
+  // Native totems obey the original maximum (base 1 + bonuses, see
+  // totemLimitFor; stats.totemLimit already nets Runebinder's -1).
+  // Multiple Totems summons one extra native totem and raises the cap
+  // by 2. Repeated casts replace the oldest instead of stacking.
+  const multipleTotems = kind === 'totem'
+    && groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
+  const totemLimit = kind === 'totem'
+    ? totemLimitFor(stats, {multiple: !!multipleTotems}) : 0;
+  if (kind === 'totem' && totemLimit <= 0) return null;
+  const count = Math.min(
+    kind === 'totem' ? totemLimit : Infinity,
+    Math.max(1, sourceCounts)
     + (kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
-    + (kind === 'totem' ? Math.min(0, stats.totemLimit || 0) : 0)
+    + (multipleTotems ? 1 : 0)
     + (kind === 'trap' ? Math.trunc(stats.additionalTraps || 0)
         + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra
         + chanceExtra : 0)
     + (kind === 'mine' ? Math.trunc(stats.additionalMines || 0)
-        + Math.trunc(stats.mineSupport?.additional || 0) + assemblyExtra : 0);
+        + Math.trunc(stats.mineSupport?.additional || 0) + assemblyExtra : 0));
   if (count <= 0) return null;
   const periodic = kind === 'totem' || kind === 'brand';
   const totemLife = kind === 'totem' ? totemMaxLife({
@@ -1018,6 +1050,8 @@ function deploymentForAction(s, stats) {
   }
   // Trap/mine caps: placing past the limit removes the oldest first
   // (original behaviour), it never blocks the throw.
+  if (kind === 'totem')
+    trimTotemDeployments(s, context.instance.id, totemLimit);
   if (kind === 'trap') trimDeployments(s, 'trap', stats.trapLimitTotal);
   if (kind === 'mine') trimDeployments(s, 'mine', stats.mineLimitTotal);
   if (kind === 'trap') trapEventHooks(s, stats, 'throw');
@@ -4845,9 +4879,10 @@ function totemInfoForContext(context, stats) {
   const rule = TOTEM_SUPPORTS[member.definition.id];
   const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context) : null;
   return {member, multiple, rule, focused,
-    // stats.totemLimit already carries Runebinder's -1 (and any +1
-    // totem sources); do not deduct the keystone a second time here.
-    limit: Math.max(0, 1 + rule.extraLimit + (multiple ? 2 : 0) + (stats?.totemLimit || 0)),
+    // Base 1 + support extra + Multiple Totems + Ancestral Bond +
+    // stats.totemLimit (already net of Runebinder's -1).
+    limit: totemLimitFor(stats, {extraLimit: rule.extraLimit,
+      multiple: !!multiple}),
     placeCount: multiple ? 2 : 1,
     damageMultiplier: (1 + totemDamagePct(member.definition.id, member.instance.level,
       multiple?.instance.level) / 100) * (focused?.damageMore ?? 1),
@@ -6677,6 +6712,10 @@ export function perform(s,type,p={}){
         while(queue.length){const curId=queue.pop();const cur=tree.find(n=>n.id===curId);
           for(const c of cur?.connections||[])if(others.includes(c)&&!seen.has(c)){seen.add(c);queue.push(c);}}
         if(others.some(id=>!seen.has(id)))return outcome(false,'先退掉后面的节点。');
+        // Refunding a Path of X notable must not strand passives that
+        // were allocated from that class's starting point.
+        if(!connectedWithLeap({...s,ascAllocated:others},s.allocated))
+          return outcome(false,'先返还靠该职业起点点亮的天赋，再退回这个升华节点。');
         // PoE: refunding an ascendancy point costs 5 Orbs of Regret.
         if(s.currency.regret<5)return outcome(false,'退回1点升华需要5颗后悔石。');
         s.currency.regret-=5;
@@ -6922,10 +6961,16 @@ export function perform(s,type,p={}){
     case 'allocate-path':{
       const node=nodeMap.get(p.nodeId);
       if(!node||s.allocated.includes(node.id))return outcome(false,'该节点已点亮或不存在。');
-      const route=p.nodeIds===undefined?shortestTalentRoute(s.allocated,s.classId,node.id):p.nodeIds;
+      if(isOtherClassStart(node,s.classId))
+        return outcome(false,'不能点亮或穿行其他职业的起点。贵族「Path of X」可从该起点开始点亮相邻天赋。');
+      const origins=pathOriginStartIds(s);
+      const route=p.nodeIds===undefined
+        ?shortestTalentRoute(s.allocated,s.classId,node.id,origins):p.nodeIds;
       if(!Array.isArray(route)||!route.length||route.at(-1)!==node.id||new Set(route).size!==route.length)return outcome(false,'天赋路线无效，请重新预览。');
+      if(route.some(id=>isOtherClassStart(nodeMap.get(id),s.classId)))
+        return outcome(false,'不能花 1 点穿行其他职业的起点，请绕行。');
       if(route.length>passivePoints(s))return outcome(false,`这条路线需要${route.length}点天赋，当前只有${passivePoints(s)}点。`);
-      const connected=new Set(s.allocated);
+      const connected=new Set([...s.allocated,...origins]);
       const leap=leapNodeIds(s);
       for(const id of route){const next=nodeMap.get(id);if(!next||connected.has(id)||!(leap.has(id)||next.connections.some(n=>connected.has(n))))return outcome(false,'天赋路线未连续连接到已点节点。');connected.add(id);}
       const addsVoid=route.some(id=>grantsTalent(nodeMap.get(id),'chaosInoculation')||grantsTalent(nodeMap.get(id),'void'));
@@ -6935,8 +6980,11 @@ export function perform(s,type,p={}){
     }
     case 'allocate':{
       const node=nodeMap.get(p.nodeId);if(!node||s.allocated.includes(node.id))return outcome(false,'该节点已点亮或不存在。');
+      if(isOtherClassStart(node,s.classId))
+        return outcome(false,'不能点亮或穿行其他职业的起点。贵族「Path of X」可从该起点开始点亮相邻天赋。');
       if(passivePoints(s)<=0)return outcome(false,'天赋点不足，升级可获得天赋点。');
-      if(!node.connections.some(id=>s.allocated.includes(id))&&!leapNodeIds(s).has(node.id))return outcome(false,'请先点亮一个相邻节点。');
+      const origins=pathOriginStartIds(s);
+      if(!node.connections.some(id=>s.allocated.includes(id)||origins.includes(id))&&!leapNodeIds(s).has(node.id))return outcome(false,'请先点亮一个相邻节点。');
       const addsVoid=grantsTalent(node,'chaosInoculation')||grantsTalent(node,'void');
       const addsBlood=grantsTalent(node,'bloodMagic');
       if(addsVoid&&(hasAllocatedTalent(s,'bloodMagic')||beforeStats.lifeReservedPct>0)||addsBlood&&hasAllocatedTalent(s,'chaosInoculation'))return outcome(false,'空壳不能与血魔法天赋或生命保留并用。');
@@ -7056,6 +7104,15 @@ export function deserializeGame(text){
   if(raw?.sandbox!==undefined)throw Error('沙盒副本不能导入为正式角色。');
   if(!raw||raw.version!==VERSION||!CLASSES.some(c=>c.id===raw.classId)||!Number.isInteger(raw.level)||raw.level<1||raw.level>100)throw Error('存档版本或角色数据无效。');
   if(['skillId','supports','gems','gemQuality'].some(key=>Object.hasOwn(raw,key)))throw Error('存档包含由宝石实例派生的字段。');
+  // 3.19 tree rollback: refund allocations that no longer exist (and
+  // inner-socket cluster jewels / other-class starts) instead of
+  // rejecting the save; leaves raw.treeMigration319 for the UI.
+  migrateTree319(raw);
+  if(raw.treeMigration319!==undefined
+    &&(!raw.treeMigration319||typeof raw.treeMigration319!=='object'
+      ||Array.isArray(raw.treeMigration319)
+      ||typeof raw.treeMigration319.message!=='string'))
+    throw Error('天赋迁移提示记录无效。');
   checkLifeLog(raw);
   validateImpaleWither(raw);
   restoreStrategy(raw);
@@ -7186,7 +7243,7 @@ export function deserializeGame(text){
   delete raw.historyJewel; // self-made history jewel removed (B11); no migration
   for(const [key,max]of [['xp',1e12],['elapsed',1e12],['kills',1e10],['deaths',1e10],['bossKills',1e10],['playerHp',1e9],['lastSaved',Date.now()+86400000],['seed',4294967295],['sequence',1e12],['recovery',8],['attackTimer',10],['enemyTimer',10]])if(!finite(raw[key],0,max))throw Error(`存档字段 ${key} 无效。`);
   if(!Number.isInteger(raw.zoneId)||!Number.isInteger(raw.highestZone)||raw.zoneId<0||raw.zoneId>raw.highestZone||raw.highestZone>11)throw Error('区域进度无效。');
-  if(!Array.isArray(raw.allocated)||!raw.allocated.includes(CLASS_START_NODES[raw.classId])||new Set(raw.allocated).size!==raw.allocated.length||raw.allocated.some(id=>!nodeMap.has(id)))throw Error('天赋数据无效。');
+  if(!Array.isArray(raw.allocated)||!raw.allocated.includes(CLASS_START_NODES[raw.classId])||new Set(raw.allocated).size!==raw.allocated.length||raw.allocated.some(id=>!nodeMap.has(id)||isOtherClassStart(nodeMap.get(id),raw.classId)))throw Error('天赋数据无效。');
   if(!connectedWithLeap(raw,raw.allocated))throw Error('天赋节点未连接到职业起点。');
   if(typeof raw.passiveRebuild!=='boolean')throw Error('天赋重置记录无效。');
   validateMasteries(raw);
@@ -7194,6 +7251,22 @@ export function deserializeGame(text){
   const savedSkill=skillForId(raw.skillId);
   if(!savedSkill||savedSkill.unlockLevel>raw.level||raw.equipment?.weapon&&skillWeaponReason(savedSkill,{weapon:raw.equipment.weapon}))throw Error('技能无效。');
   if(raw.ascendancy!==null&&(!CLASSES.find(c=>c.id===raw.classId).ascendancies.some(a=>a.id===raw.ascendancy)||raw.level<20))throw Error('升华数据无效。');
+  {
+    const tree=ascTree(raw),byId=new Map(tree.map(n=>[n.id,n]));
+    const start=tree.find(n=>n.start);
+    if(!Array.isArray(raw.ascAllocated)
+      ||new Set(raw.ascAllocated).size!==raw.ascAllocated.length
+      ||raw.ascAllocated.length>ascPoints(raw)
+      ||raw.ascAllocated.some(id=>!byId.has(id)||byId.get(id).start))
+      throw Error('升华天赋数据无效。');
+    const seen=new Set(start?[start.id]:[]),queue=[...seen];
+    const kept=new Set(raw.ascAllocated);
+    for(let i=0;i<queue.length;i++)
+      for(const next of byId.get(queue[i])?.connections||[])
+        if(kept.has(next)&&!seen.has(next)){seen.add(next);queue.push(next);}
+    if(raw.ascAllocated.some(id=>!seen.has(id)))
+      throw Error('升华天赋未连接到升华起点。');
+  }
   // Removed currencies (e.g. Orb of Unmaking with the atlas tree) are
   // dropped from legacy saves instead of rejecting them.
   if(raw.currency)for(const id of Object.keys(raw.currency))if(!CURRENCIES.some(c=>c.id===id))delete raw.currency[id];

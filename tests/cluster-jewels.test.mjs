@@ -51,10 +51,11 @@ test('大点按附魔标签出：物理大星团的大点来自物理池',()=>{
   assert.ok(notables>50,'稀有大星团应常出大点');
 });
 
+const OUTER=SOCKETS.find(x=>x.region==='witch'&&x.acceptsClusterJewel).branch;
 function socketedGame(){
   const s=createGame('witch',21);
   s.level=80;
-  const socket=SOCKETS.find(x=>x.branch==='witch');
+  const socket=SOCKETS.find(x=>x.branch===OUTER);
   assert.ok(perform(s,'allocate-path',{nodeId:socket.nodeId}).ok);
   return s;
 }
@@ -71,7 +72,7 @@ test('嵌套插槽：大星团插槽镶中星团，中星团插槽镶小星团�
     enchant:'affliction_maximum_life',level:80,rarity:'rare',affixes:[],
     name:'小型星团珠宝'};
   s.jewelBag=[large,medium,small];
-  assert.ok(perform(s,'jewel',{branch:'witch',id:'L'}).ok);
+  assert.ok(perform(s,'jewel',{branch:OUTER,id:'L'}).ok);
   // 大星团不能镶进自己的插槽（尺寸限制在镶嵌时校验）
   const largeNodes=clusterNodeList(large);
   const socketNode=largeNodes.find(n=>n.kind==='socket');
@@ -83,8 +84,8 @@ test('嵌套插槽：大星团插槽镶中星团，中星团插槽镶小星团�
     path.push(next);
   }
   for(const index of path)
-    assert.ok(perform(s,'cluster',{branch:'witch',index}).ok,`点亮 ${index}`);
-  const nestedKey=`witch/${socketNode.index}`;
+    assert.ok(perform(s,'cluster',{branch:OUTER,index}).ok,`点亮 ${index}`);
+  const nestedKey=`${OUTER}/${socketNode.index}`;
   assert.ok(perform(s,'jewel',{branch:nestedKey,id:'M'}).ok,'中星团镶入大星团插槽');
   const mediumNodes=clusterNodeList(medium);
   const mediumSocket=mediumNodes.find(n=>n.kind==='socket');
@@ -103,7 +104,7 @@ test('嵌套插槽：大星团插槽镶中星团，中星团插槽镶小星团�
   assert.ok(getStats(s).maxHp>before,'嵌套小星团生命小点生效');
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   // 取下大星团级联清空嵌套
-  assert.ok(perform(s,'jewel',{branch:'witch',id:null}).ok);
+  assert.ok(perform(s,'jewel',{branch:OUTER,id:null}).ok);
   assert.deepEqual(s.jewels,{});
   assert.equal(getStats(s).maxHp,before);
 });
@@ -161,15 +162,15 @@ test('星团节点连接规则：入口外不可跳点，返还不许断链',()=
     enchant:'affliction_spell_damage',level:80,rarity:'rare',affixes:[],
     name:'大型星团珠宝'};
   s.jewelBag=[jewel];
-  assert.ok(perform(s,'jewel',{branch:'witch',id:'c9'}).ok);
+  assert.ok(perform(s,'jewel',{branch:OUTER,id:'c9'}).ok);
   const nodes=clusterNodeList(jewel);
   const far=nodes.at(-1);
-  assert.equal(perform(s,'cluster',{branch:'witch',index:far.index}).ok,false,
+  assert.equal(perform(s,'cluster',{branch:OUTER,index:far.index}).ok,false,
     '未连通入口不可点');
-  assert.ok(perform(s,'cluster',{branch:'witch',index:0}).ok);
+  assert.ok(perform(s,'cluster',{branch:OUTER,index:0}).ok);
   const next=nodes.find(n=>n.index===0).links[0];
-  assert.ok(perform(s,'cluster',{branch:'witch',index:next}).ok);
-  assert.equal(perform(s,'cluster',{branch:'witch',index:0}).ok,false,
+  assert.ok(perform(s,'cluster',{branch:OUTER,index:next}).ok);
+  assert.equal(perform(s,'cluster',{branch:OUTER,index:0}).ok,false,
     '返还入口会断链');
   assert.ok(jewelLines(jewel).length>=2);
   assert.ok(passivePoints(s)>=0);
