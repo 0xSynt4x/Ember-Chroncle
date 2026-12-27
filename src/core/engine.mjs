@@ -4128,7 +4128,7 @@ stats.critMulti+(weaponHand==='offHand'?(stats.offHandCritMulti||0):0)+curseCrit
     stats.coldEnergyShieldLeech||stats.lightningEnergyShieldLeech||stats.lightningManaLeech?{}:undefined;
   const ignoreArmour=stats.ignorePhysicalReductionChance>0&&stats.damageParts.physical>0&&rolledAmount>0&&
     random(s)<stats.ignorePhysicalReductionChance;
-  const mitigated=outgoing(s,e,rolledAmount,hitParts,undefined,crit&&stats.critPenetrationPct?{...stats,elementalPenetration:(stats.elementalPenetration||0)+stats.critPenetrationPct}:stats,breakdown,ignoreArmour,0,undefined,isAttack),actualDamage=Math.min(e.hp,mitigated);
+  const mitigated=outgoing(s,e,rolledAmount,hitParts,undefined,crit&&stats.critPenetrationPct?{...stats,elementalPenetration:(stats.elementalPenetration||0)+stats.critPenetrationPct}:stats,breakdown,ignoreArmour,0,undefined,isAttack);let actualDamage=Math.min(e.hp,mitigated);
   if(isAttack)applyAttackHitDebuffs(s,e,stats,skill);
   if(!actualDamage){
     // Non-critical strikes that deal no damage (The Winds of Fate) still
