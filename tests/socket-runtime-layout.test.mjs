@@ -8,6 +8,7 @@ import {effectiveSupports, socketAction, socketInfo, validateSockets} from '../s
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {syncUniqueSockets} from '../src/items/unique-sockets.mjs';
 import {random} from '../src/core/systems.mjs';
+import {pickUniqueByTier} from '../src/items/unique-tiers.mjs';
 import {createGemInstance, socketGemInstance} from '../src/skills/gem-instances.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
@@ -134,7 +135,7 @@ test('currency unique reroll resizes the layout and leaves removed gems in the w
   let seed=1;
   for(;seed<100000;seed++){
     const probe={seed};
-    if(Math.floor(random(probe)*options.length)===targetIndex)break;
+    if(pickUniqueByTier(options,()=>random(probe))===options[targetIndex])break;
   }
   assert.ok(seed<100000,'a deterministic seed must select the smaller-socket unique');
 

@@ -210,11 +210,11 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
 });
 
 test('T16 击杀实际掉落塑界者和裂界者稀有装备，同种子剧情击杀不附带地图势力',()=>{
-  for(const [seed,id] of [[8,'shaper'],[16896,'elder']])for(const map of [true,false]){
+  for(const [seed,id] of [[1419,'shaper'],[1588,'elder']])for(const map of [true,false]){
     const s=createGame('witch',930);
     s.level=100;
     s.zoneId=s.highestZone=11;
-    s.bosses.fill(1);
+    s.bosses.fill(1);s.autoSalvage='off';s.autoSellTier=-1;
     if(map){
       s.maps.push(generateMap(s,16));
       assert.ok(perform(s,'map-start',{id:s.maps[0].id}).ok);
