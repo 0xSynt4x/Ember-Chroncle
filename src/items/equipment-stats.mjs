@@ -205,6 +205,7 @@ export function equipmentStats(s, result, isAttack, transferShield) {
   // Keep the individual, unscaled bases for alternating and merged-hand attacks.
   Object.defineProperty(result, 'weaponHands', {value:weapons.map(hand => hand.weapon)});
   if (shield) Object.defineProperty(result, 'equippedShield', {value:shield});
+  result.bodyArmourEvasion = piece.bodyEvasion;
   if (result.dualWielding) result.block += .15;
   if (isAttack && weapons.length) {
     // Equal numbers of alternating swings, with the duration of each hand.

@@ -16,7 +16,7 @@ import {mitigateDamage as measureHit} from '../combat/mitigation.mjs';
 import {affixes,usedAffixGroups,rollAffix,influenceOptions,rareSourceOptions} from '../items/source-mods.mjs';
 import {pobMod,pobModsForItem,pobSpecialModsForItem,makePobMod,rollPobMod,rerollPobMod,validatePobMod,applyPobModConditions,isPobRestrictionAffix,itemSupportGems} from '../items/pob-mods.mjs';
 import {pobUniqueDefinition,pobUniquesForSlot,applyPobUnique,rerollPobUnique,applyUniqueAttributes,applyUniqueDefences,applyUniqueLifeConditions,pobOnslaughtSources,hasConditionalOnslaught,uniqueConditionSignature} from '../items/pob-uniques.mjs';
-import {canDualWield,equipmentStats} from '../items/equipment-stats.mjs';
+import {canDualWield,equipmentStats,gearStats} from '../items/equipment-stats.mjs';
 import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStatsResolver} from '../items/equipment-requirements.mjs';
 import {unveil} from '../items/unveil.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
@@ -71,7 +71,7 @@ import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickR
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponFallback} from './class-rules.mjs';
 import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
-import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries} from './mastery.mjs';
+import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries,selectedMasteryEffects,masteryResourceConditions} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
 import {setAbyssJewel,spiritChargeState,gainSpiritCharge,loseSpiritCharges,clampSpiritCharges,SPIRIT_BURST,SHADE_FORM,DEATH_WALK} from '../game/abyss.mjs';
 import {uniqueSkillStats,uniqueSkillSignature,grantedPersistentEntries,fireUniqueSkillEvent,tickUniqueSkills,castUniqueSkill,validateUniqueSkillState,uniqueSkillDescriptors} from '../combat/unique-skills.mjs';
@@ -199,6 +199,12 @@ function clusterMiscSignature(s,stats){
     // Enemy age only feeds areaPerStationarySecondPct; without that
     // stat the per-second age flip would invalidate stats every second.
     e&&stats?.areaPerStationarySecondPct?Math.min(10,Math.floor(Math.max(0,s.elapsed-(e.startedAt??s.elapsed)))):0,
+    s.stance||'',s.barrier>0?1:0,
+    stats?.barrierMax>0&&s.barrier>stats.barrierMax*.5?1:0,
+    (s.fortifyStacks||0)>=20?1:0,
+    stats?.bowDistanceCritPct?Math.floor(clamp(((e?.distance??5)-5)/35,0,1)*20):0,
+    s.esRechargeStartedAt!==undefined&&s.elapsed-s.esRechargeStartedAt<4?1:0,
+    activeLinkCount(s),
   ].join(',');
 }
 // The unique-system signatures flip on ordinary combat state (recent
@@ -1583,7 +1589,116 @@ function calculateStats(s,inactiveEquipment={},context){
       result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
     }
   }
-  mergeStats(result,masteryStats(s));
+  mergeStats(result,masteryStats(s,skill,result));
+  {
+    const resourceConditions=masteryResourceConditions(s);
+    if(resourceConditions.length)resourcePassives.push({stats:{},conditions:resourceConditions});
+    for(const effect of selectedMasteryEffects(s)){
+      for(const modifier of effect.conditions??[]){
+        if(modifier.combat&&!resourceCombatConditions.has(modifier.combat)){
+          result.passiveCombatChecks??=[];
+          result.passiveCombatChecks.push({condition:modifier.combat,
+            active:passiveCombatCondition(modifier.combat,s,result)});
+        }
+        if(modifier.recent){
+          result.recentChecks??=[];
+          result.recentChecks.push({key:modifier.recent,seconds:modifier.recentSeconds??4,
+            active:recently(s,modifier.recent,modifier.recentSeconds??4)});
+        }
+        if((modifier.perCharge||modifier.maxCharge)&&s.charges.enabled)
+          result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
+      }
+    }
+    // Mastery early folds (before attribute/defence percentage scaling).
+    const spent=masterySpent(s);
+    if(result.strengthPerMastery)result.strength+=result.strengthPerMastery*spent;
+    if(result.dexterityPerMastery)result.dexterity+=result.dexterityPerMastery*spent;
+    if(result.intelligencePerMastery)result.intelligence+=result.intelligencePerMastery*spent;
+    const pieceGlobal=slot=>s.equipment[slot]
+      ?gearStats(s.equipment[slot],s,isAttack).global:{};
+    if(result.helmetEsToArmour)
+      result.armor+=(pieceGlobal('helmet').energyShield||0)*result.helmetEsToArmour;
+    if(result.glovesArmourToEvasion)
+      result.evasionRating+=(pieceGlobal('gloves').armor||0)*result.glovesArmourToEvasion;
+    if(result.bootsEvasionToEs)
+      result.energyShield+=Math.floor((pieceGlobal('boots').evasionRating||0)/8)
+        *result.bootsEvasionToEs;
+    if(result.shieldArmourPct&&shieldDefences)
+      result.armor+=shieldDefences.armor*result.shieldArmourPct;
+    if(result.bodyArmourEvasionPct)
+      result.evasionRating+=(result.bodyArmourEvasion||0)*result.bodyArmourEvasionPct;
+    if(result.blockPerShieldBlock&&shieldDefences)
+      result.block+=Math.floor(shieldDefences.block*100/5)*.01*result.blockPerShieldBlock;
+    if(result.suppressionEvasionGearPct){
+      const evasionPiece=slot=>(pieceGlobal(slot).evasionRating||0)>0;
+      if(evasionPiece('boots')&&evasionPiece('helmet')&&evasionPiece('gloves'))
+        result.suppression+=result.suppressionEvasionGearPct;
+    }
+    if(result.suppressionPerDagger){
+      const daggers=[s.equipment.weapon,s.equipment.offhand]
+        .filter(item=>item?.weaponType==='dagger').length;
+      result.suppression+=result.suppressionPerDagger*daggers;
+    }
+    if(result.mainHandSocketDefences&&s.equipment.weapon?.sockets?.colors){
+      const colors=s.equipment.weapon.sockets.colors;
+      result.armorPct+=.1*colors.filter(color=>color==='红').length;
+      result.evasionRatingPct+=.1*colors.filter(color=>color==='绿').length;
+    }
+    if(result.bowGreenSocketAccuracy&&s.equipment.weapon?.weaponType==='bow')
+      result.accuracy+=result.bowGreenSocketAccuracy
+        *(s.equipment.weapon.sockets?.colors?.filter(color=>color==='绿').length||0);
+    if(result.dualWieldNoInherentBlock&&result.dualWielding)result.block-=.15;
+    if(result.castingChillFreezeImmune&&skill.tags.includes('法术')){
+      result.chillImmune=1;result.freezeImmune=1;
+    }
+    if(result.freezeImmuneAfterEsRecharge&&s.esRechargeStartedAt!==undefined
+      &&s.elapsed-s.esRechargeStartedAt<4)result.freezeImmune=1;
+    if(result.lifeRegenWhileMovingPct&&s.enemy?.hp>0)
+      result.lifeRegenPct+=result.lifeRegenWhileMovingPct;
+    if(result.manaRegenArcaneSurge&&s.arcaneSurgeUntil>s.elapsed)
+      result.manaRegen+=result.manaRegenArcaneSurge;
+    if(result.skillDurationMorePct||result.skillDurationLessPct)
+      result.skillDurationFactor=(result.skillDurationFactor??1)
+        *(1+(result.skillDurationMorePct||0))*(1-(result.skillDurationLessPct||0));
+    if(result.projectileSpeedMorePct||result.projectileSpeedLessPct)
+      result.projectileSpeedPct=(1+result.projectileSpeedPct)
+        *(1+(result.projectileSpeedMorePct||0))*(1-(result.projectileSpeedLessPct||0))-1;
+    if(skill.tags.includes('近战')){
+      let strikeRange=result.meleeStrikeRange||0;
+      if(result.meleeStrikeRangeShield&&baseDefinition(s.equipment.offhand)?.type==='Shield')
+        strikeRange+=result.meleeStrikeRangeShield;
+      if(result.meleeStrikeRangeNearby&&(s.enemy?.pack?.size||s.enemy?.packSize||1)>=6)
+        strikeRange+=result.meleeStrikeRangeNearby;
+      if(strikeRange)
+        result.packExtraMultiplier=(result.packExtraMultiplier||0)+strikeRange*.1;
+    }
+    if((result.strikeAdditionalTargets||0)>0&&skill.tags.includes('近战'))
+      result.packExtraMultiplier=(result.packExtraMultiplier||0)
+        +result.strikeAdditionalTargets*.25
+          *(1+(result.strikeAdditionalTargetRangePct||0));
+    if(result.brandAttachNewTarget&&skill.tags.includes('烙印'))
+      result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25;
+    if(result.minionAreaPct)
+      result.packExtraMultiplier=(result.packExtraMultiplier||0)+result.minionAreaPct*.5;
+    if(result.shockSpread)
+      result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25;
+    if(result.damagePerLinkedTargetPct)
+      result.damagePct+=result.damagePerLinkedTargetPct*activeLinkCount(s);
+    if(result.linkRedirectElementalAilments&&activeLinkCount(s)>0)
+      result.signSinEaterRedirect=1;
+    if(result.linkedTargetNearbyExposure&&activeLinkCount(s)>0){
+      result.nearbyFireExposure=1;result.nearbyColdExposure=1;result.nearbyLightningExposure=1;
+    }
+    const armedMines=(s.deployments?.instances||[])
+      .filter(d=>d.kind==='mine'&&d.detonation==='armed')
+      .reduce((n,d)=>n+d.count,0);
+    if(result.mineEnemyDamageTakenPerMine&&armedMines)
+      result.enemyDamageTakenPct=(result.enemyDamageTakenPct||0)
+        +Math.min(.1,result.mineEnemyDamageTakenPerMine*armedMines);
+    if(result.mineEnemyDamageDealtPerMine&&armedMines)
+      result.damageTakenPct=(result.damageTakenPct||0)
+        -Math.min(.1,result.mineEnemyDamageDealtPerMine*armedMines);
+  }
   mergeStats(result,jewelStats(s,skill,result));
   // Alchemist's Genius (Spiked Concoction): fixed game buff, 20%
   // increased flask charges gained and 10% increased flask effect.
@@ -1887,6 +2002,54 @@ function calculateStats(s,inactiveEquipment={},context){
   // Cluster misc/keystone folds against live state (see signature above).
   {
     result.clusterMiscSignature=clusterMiscSignature(s,result);
+    if(result.attackDamagePer16Strength)
+      result.attackPct+=Math.floor(result.strength/16)*result.attackDamagePer16Strength;
+    if(result.spellDamagePer16Intelligence)
+      result.spellDamagePct+=Math.floor(result.intelligence/16)*result.spellDamagePer16Intelligence;
+    if(result.fireDamagePer20Strength)
+      result.firePct=(result.firePct||0)+Math.floor(result.strength/20)*result.fireDamagePer20Strength;
+    if(result.projectileDamagePer16Dexterity)
+      result.projectilePct+=Math.floor(result.dexterity/16)*result.projectileDamagePer16Dexterity;
+    if(result.damagePer5LowestAttribute)
+      result.damagePct+=Math.floor(Math.min(result.strength,result.dexterity,result.intelligence)/5)
+        *result.damagePer5LowestAttribute;
+    if(result.chaosDotMultiplierPerChaosRes){
+      const chaosRes=result.chaosResistance+result.resistance*.5+result.intelligence*.001;
+      result.chaosDotMultiplier=(result.chaosDotMultiplier||0)
+        +Math.floor(Math.max(0,chaosRes)*100/4)*result.chaosDotMultiplierPerChaosRes;
+    }
+    if(result.manaPctToShockEffect)
+      result.shockEffectPct+=result.manaPct*result.manaPctToShockEffect;
+    if(result.guardArmourFlat&&guardBuffActive(s))
+      result.armor+=result.guardArmourFlat/(1+result.armorPct);
+    if(result.damagePerAuraHeraldPct&&result.auraHeraldCount)
+      result.damagePct+=result.damagePerAuraHeraldPct*result.auraHeraldCount;
+    if(result.nightbladeElusiveEffectPct
+      &&linkedSupportIds.includes('pob-support-nightblade'))
+      result.elusiveEffectPct=(result.elusiveEffectPct||0)+result.nightbladeElusiveEffectPct;
+    if(result.nightbladeElusiveCritMulti
+      &&linkedSupportIds.includes('pob-support-nightblade'))
+      result.critMulti+=result.nightbladeElusiveCritMulti*elusiveEffect(s);
+    if(result.bowDistanceCritPct&&isAttack&&s.equipment.weapon?.weaponType==='bow')
+      result.critChancePct+=result.bowDistanceCritPct
+        *clamp(((s.enemy?.distance??5)-5)/35,0,1);
+    if(result.spellDamageToWandAttacks&&isAttack
+      &&s.equipment.weapon?.weaponType==='wand')
+      result.attackPct+=result.spellDamagePct;
+    if(result.physicalDamageLifeCostSkillPct
+      &&(result.skillLifeCost>0||result.bloodMagic))
+      result.physicalPct=(result.physicalPct||0)+result.physicalDamageLifeCostSkillPct;
+    if(result.fortify20DotTakenReducedPct&&(s.fortifyStacks||0)>=20)
+      result.damageTakenFromDotPct-=result.fortify20DotTakenReducedPct;
+    if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
+      result.areaOfEffectPct+=result.finalRepeatAreaPct/(support.repeat||1);
+    if(result.projectileSpeedToBowDamage&&isAttack
+      &&s.equipment.weapon?.weaponType==='bow')
+      result.attackPct+=result.projectileSpeedPct;
+    if(result.nonProjectileLightningChainBonus&&skill.tags.includes('闪电')
+      &&!skill.tags.includes('投射物')
+      &&((support.additionalChains||0)>0||skill.tags.includes('连锁')))
+      result.packExtraMultiplier=(result.packExtraMultiplier||0)+.2;
     if(shieldDefences){
       if(result.attackPctPerShieldDefence)
         result.attackPct+=Math.floor((shieldDefences.armor+shieldDefences.evasionRating)/75)
@@ -2122,7 +2285,14 @@ function calculateStats(s,inactiveEquipment={},context){
   result.mineThresholdOptions=mineThresholdOptions(result.mineLimitTotal,result.minePerThrow);
   result.mineDetonateThreshold=clampMineThreshold(
     s.mineDetonateThreshold??5,result.mineLimitTotal,result.minePerThrow);
-  result.accuracy=(result.accuracy+result.dexterity*2)*(1+result.accuracyPct);
+  result.accuracy=(result.accuracy
+    +result.dexterity*(result.dexterityAccuracyPerDex||2)
+    +(result.wandIntelligenceToAccuracy&&s.equipment.weapon?.weaponType==='wand'
+      ?result.intelligence:0))*(1+result.accuracyPct);
+  if(result.offHandAccuracyEqualsMainSword&&result.dualWielding
+    &&s.equipment.weapon?.weaponType==='sword'&&result.weaponHands?.length===2)
+    result.accuracy+=Math.max(0,(result.weaponHands[0].accuracy||0)
+      -(result.weaponHands[1].accuracy||0))/2;
   const nativeParts=nativeBase?.hitParts??{};
   const virtualCorpsePerMille=skill.effects.virtualCorpseFirePerMilleStat
     ? nativeBase?.resolvedStats?.[skill.effects.virtualCorpseFirePerMilleStat] : undefined;
@@ -2145,6 +2315,8 @@ function calculateStats(s,inactiveEquipment={},context){
     result.armor+=result.evasionRating*(1+result.armorPct);
     result.evasionRating=0;
   }
+  if(result.evasionAsArmourPct&&result.evasionRating>0)
+    result.armor+=result.evasionRating*result.evasionAsArmourPct;
   // Energy shield recovery caps: Divine Shield (armour), Ghost Dance
   // (evasion rating), The Agnostic (no energy shield at all).
   if(result.divineShield)result.barrierMax=Math.min(result.barrierMax,Math.floor(result.armor));
@@ -2190,6 +2362,10 @@ function calculateStats(s,inactiveEquipment={},context){
     result.manaRegen*=1+result.manaRegenPerSpellBlockPct*result.spellBlock*100;
   // Convert the capped block ratio to percentage points for the PoB coefficient.
   if(!isMinion)result.damagePct+=result.block*100*result.damagePctPerBlockChance;
+  if(result.spellDamagePer5SpellBlock)
+    result.spellDamagePct+=Math.floor(result.spellBlock*100/5)*result.spellDamagePer5SpellBlock;
+  if(result.attackDamagePer5AttackBlock)
+    result.attackPct+=Math.floor(result.block*100/5)*result.attackDamagePer5AttackBlock;
   // Hallowing Flame cluster sources merge after ascSystemStats: top the
   // extra-fire fraction up to the full magnitude, including Fiery Aegis
   // magnitude per attack block chance (capped block, percentage points).
@@ -2304,6 +2480,9 @@ function calculateStats(s,inactiveEquipment={},context){
   let condMore=0;
   if(result.moreDamageIfKilledRecentlyPct&&s.elapsed-(s.recent?.kill??-99)<=4)condMore+=result.moreDamageIfKilledRecentlyPct;
   if(result.moreDamageVsLowLifePct&&s.enemy&&s.enemy.hp<=s.enemy.maxHp*.5)condMore+=result.moreDamageVsLowLifePct;
+  if(result.moreDamageVsPoisoned5Pct&&s.enemy
+    &&(s.enemy.ailments?.filter(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0).length||0)>=5)
+    condMore+=result.moreDamageVsPoisoned5Pct;
   if(result.finalRepeatMorePct&&(support.repeat||1)>1)condMore+=result.finalRepeatMorePct/(support.repeat||1);
   if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore+=result.projectileReturnChance;
   if(result.extraChaosChanceGain)condMore+=result.extraChaosChanceGain; // chance lines pre-multiplied below
@@ -2330,6 +2509,13 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.elementalMoreFactor)result.ailmentRates.ignite*=result.elementalMoreFactor;
   if(result.ailmentMoreFactor)for(const kind of Object.keys(result.ailmentRates))
     result.ailmentRates[kind]*=result.ailmentMoreFactor;
+  if(result.moreDamageVsLowLifeAilmentPct&&s.enemy&&s.enemy.hp<=s.enemy.maxHp*.5)
+    for(const kind of Object.keys(result.ailmentRates))
+      result.ailmentRates[kind]*=1+result.moreDamageVsLowLifeAilmentPct;
+  if(result.moreDamageVsPoisoned5Pct&&s.enemy
+    &&(s.enemy.ailments?.filter(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0).length||0)>=5)
+    for(const kind of Object.keys(result.ailmentRates))
+      result.ailmentRates[kind]*=1+result.moreDamageVsPoisoned5Pct;
   result.sourceSkillStats=nativeBase?.resolvedStats;
   const nativeDot=skill.effects.nativeDot;
   result.nativeDotRate=0;result.nativeDotDuration=0;
@@ -2346,7 +2532,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
     const skillQuality=s.gemQuality?.[skill.id]||0;
     const baseDuration=nativeDot.durationStat?(result.sourceSkillStats?.[nativeDot.durationStat]??0)/1000:nativeDot.duration||0;
-    result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1));
+    result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1)*(result.skillDurationFactor??1));
   }
   result.damage=round(result.damage);
   result.regen=(result.regen+result.fullLife*result.lifeRegenPct)*(1+(result.lifeRegenRatePct||0))*(1-map.lessRegen)*(result.eternalYouth?.5:1);result.resistance-=map.resistLoss;
@@ -2388,6 +2574,8 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   if(result.preciseTechnique&&isAttack&&result.accuracy>result.fullLife)result.skillMultiplier*=1.4;
   result.suppression=clamp(result.suppression,0,1);
+  if(result.critChanceFromSuppression&&!result.noCrit)
+    result.critChance=clamp(result.critChance*(1+result.suppression),0,.6);
   result.spellDodge=0;
   if(result.acrobatics){result.spellDodge=Math.min(.75,result.suppression*.5);result.suppression=0;}
   if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
@@ -2405,7 +2593,10 @@ function calculateStats(s,inactiveEquipment={},context){
   result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   const enemyEvasion=currentArea(s).level*5*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
-  result.chargeRate=result.barrierMax*rechargeFraction*(1+result.energyShieldRechargePct)*result.esRecoveryMod;
+  result.chargeRate=result.barrierMax*rechargeFraction
+    *(1+result.energyShieldRechargePct
+      +(result.armourPctToEsRechargeRate?result.armorPct*result.armourPctToEsRechargeRate:0))
+    *result.esRecoveryMod;
   // Shavronne's Revelation left ring slot: cannot Recharge or
   // Regenerate Energy Shield (recovery channels still apply).
   if(result.cannotRechargeOrRegenerateEs){
@@ -2524,7 +2715,8 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
   result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
-  const armourForReduction=result.armor*(result.imbalancedGuard?2:1);
+  const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
+    *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
   result.armourForReduction=armourForReduction;
   result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction,0,result.imbalancedGuard?.5:.65);
   // Stamp last: the signature reads final panel values (low/full life

@@ -147,8 +147,8 @@ export const MASTERY_EFFECT_OVERRIDES = {
   25681: {text: '1% 元素伤害偷取为能量护盾',
     stats: {fireEnergyShieldLeech: .01, coldEnergyShieldLeech: .01, lightningEnergyShieldLeech: .01}},
   // energy shield
-  51424: {text: '光照范围 +30%，光照范围基于能量护盾而非生命（怪群模型：折入怪群覆盖）',
-    stats: {areaOfEffectPct: .3}},
+  51424: {text: '光照范围 +30%，光照范围基于能量护盾而非生命',
+    stats: {lightRadiusPct: .3, lightRadiusFromEs: 1}},
   30520: {text: '能量护盾充能近期开始后不能被冻结', stats: {freezeImmuneAfterEsRecharge: 1}},
   571: {text: '晕眩门槛基于 50% 最大能量护盾而非生命', stats: {stunThresholdFromEs: 1}},
   // evasion and energy shield
