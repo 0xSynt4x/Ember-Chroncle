@@ -34,7 +34,7 @@ test('finite deployments last through their duration and expire at the exact dea
   assert.deepEqual(advanceDeployments(state, 1), []);
   assert.equal(state.instances[0].id, trap.id);
   const events = advanceDeployments(state, .5);
-  assert.deepEqual(events, [{type: 'expired', id: trap.id, kind: 'trap', sourceId: 'skill:fire-trap', at: 13.5}]);
+  assert.deepEqual(events, [{type: 'expired', id: trap.id, kind: 'trap', sourceId: 'skill:fire-trap', count: 1, at: 13.5}]);
   assert.deepEqual(state.instances, []);
   assert.equal(validateDeployments(state), true);
 });
