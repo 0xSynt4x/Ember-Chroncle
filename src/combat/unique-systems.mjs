@@ -785,7 +785,8 @@ export function uniqueSystemsStats(s, skill, result) {
   result.extraExerts = (result.extraExerts || 0) +
     sumRolled(s, LINES.warcryCooldownUse);
   if (has(s, LINES.warcrySacrifice)) result.warcryExertSacrificePct = .15;
-  // warcryAreaPct arrives via the text channel (B13a); spatial only.
+  // warcryAreaPct arrives via the text channel (B13a); the scoped-range
+  // fold in calculateStats consumes it while a warcry is in use.
   if (has(s, LINES.warcryIgnoreCooldown)) result.warcryIgnoreCooldown = 1;
   result.warcryLifeCostPct = sumRolled(s, LINES.warcryLifeCost) / 100;
   if (has(s, LINES.exertedInstantLeech)) result.exertedInstantLeech = 1;

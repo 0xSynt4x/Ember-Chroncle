@@ -50,9 +50,11 @@ test('3.19 专精：55 类 302 效果 257 簇，簇→类型为原版映射', ()
   assert.equal(effects.length, 302);
   assert.equal(new Set(effects.map(effect => effect.effect)).size, 302);
   const selectable = effects.filter(effect => effect.stats);
-  // 79 selectable: 3.19 wording rules additionally settle axe rage,
-  // claw life/mana on hit, reduced mana cost and totem action-speed floor.
-  assert.equal(selectable.length, 79);
+  // 83 selectable: 3.19 wording rules additionally settle axe rage,
+  // claw life/mana on hit, reduced mana cost and totem action-speed floor;
+  // scoped-range lines (brand attachment, melee strike range, sword
+  // strike range, totem placement range) settled 2026-12-28.
+  assert.equal(selectable.length, 83);
   // 可选效果必须全行结算：无 unsupported、无 conditions、文案不带未结算。
   for (const effect of selectable) {
     assert.ok(!effect.unsupported?.length, String(effect.effect));
@@ -61,10 +63,10 @@ test('3.19 专精：55 类 302 效果 257 簇，簇→类型为原版映射', ()
   }
   for (const effect of effects.filter(e => !e.stats))
     assert.match(effect.text, /未结算/, String(effect.effect));
-  // 限定范围折算系数未拍板项保持标注且不可选。
+  // 限定范围已定版：烙印附着范围专精可选且带 stats。
   const brandRange = effects.find(effect => effect.effect === 46672);
-  assert.equal(brandRange.stats, undefined);
-  assert.match(brandRange.text, /未拍板/);
+  assert.deepEqual(brandRange.stats, {brandAttachmentRangePct:.4});
+  assert.doesNotMatch(brandRange.text, /未拍板|未结算/);
   // 257 个专精簇，每簇类型与原版专精节点一致且簇内有大天赋。
   assert.equal(MASTERY_CLUSTERS.length, 257);
   assert.equal(masteryClusters().length, 257);

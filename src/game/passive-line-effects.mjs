@@ -18,7 +18,7 @@ const RULES = [
   // --- Curses / hexes / marks ---
   [/^Curse Skills have (\d+)% increased Cast Speed$/, m => S({curseCastSpeedPct: pct(m[1])}, `诅咒技能施法速度 +${m[1]}%（暂无实际效果：诅咒自动施加无施法间隔）`)],
   [/^Mark Skills have (\d+)% increased Cast Speed$/, m => S({markCastSpeedPct: pct(m[1])}, `印记技能施法速度 +${m[1]}%（暂无实际效果：印记自动施加无施法间隔）`)],
-  [/^(\d+)% increased Area of Effect of Hex Skills$/, m => S({hexAreaPct: pct(m[1])}, `咒术范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Area of Effect of Hex Skills$/, m => S({hexAreaPct: pct(m[1])}, `咒术范围 +${m[1]}%`)], // SPATIAL
   [/^(\d+)% increased Mana Reservation Efficiency of Curse Aura Skills$/, m => S({curseAuraReservationEfficiency: pct(m[1])}, `诅咒光环魔力保留效率 +${m[1]}%`)],
   [/^(\d+)% increased Mana Cost Efficiency of Mark Skills$/, m => S({markCostEfficiency: pct(m[1])}, `印记技能魔力消耗效率 +${m[1]}%`)],
   [/^You can apply an additional Curse$/, () => S({additionalCurse: 1}, '可额外施加 1 个诅咒')],
@@ -46,14 +46,14 @@ const RULES = [
   [/^\+(\d+)% to Brand Critical Strike Multiplier$/, m => C({tags: ['烙印']}, {critMulti: pct(m[1])}, `烙印暴击倍率 +${m[1]}%`)],
   [/^Brand Skills have (\d+)% increased Duration$/, m => S({brandDurationPct: pct(m[1])}, `烙印技能持续时间 +${m[1]}%`)],
   [/^(\d+)% increased Cast Speed with Brand Skills$/, m => C({tags: ['烙印']}, {castSpeed: pct(m[1])}, `烙印技能施法速度 +${m[1]}%`)],
-  [/^(\d+)% increased Brand Attachment range$/, m => S({brandAttachmentRangePct: pct(m[1])}, `烙印附着范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Brand Attachment range$/, m => S({brandAttachmentRangePct: pct(m[1])}, `烙印附着范围 +${m[1]}%`)], // SPATIAL
   [/^Brand Recall has (\d+)% increased Cooldown Recovery Rate$/, m => S({brandRecallCooldownRecoveryPct: pct(m[1])}, `烙印召回冷却恢复 +${m[1]}%`)],
   [/^You can Cast (\d+) additional Brands$/, m => S({additionalBrands: Number(m[1])}, `可额外施放 ${m[1]} 个烙印`)],
   [/^Enemies take (\d+)% increased Damage for each of your Brands Attached to them$/, m => S({enemyDamageTakenPerBrandPct: pct(m[1])}, `敌人每附着一个你的烙印，承受伤害 +${m[1]}%`)],
   // --- Heralds ---
   [/^(\d+)% increased Mana Reservation Efficiency of Herald Skills$/, m => S({heraldReservationEfficiency: pct(m[1])}, `捷技能魔力保留效率 +${m[1]}%`)],
   [/^(\d+)% increased Effect of Herald Buffs on you$/, m => S({heraldEffectPct: pct(m[1])}, `捷增益效果 +${m[1]}%`)],
-  [/^Herald Skills have (\d+)% increased Area of Effect$/, m => S({heraldAreaPct: pct(m[1])}, `捷技能范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Herald Skills have (\d+)% increased Area of Effect$/, m => S({heraldAreaPct: pct(m[1])}, `捷技能范围 +${m[1]}%`)], // SPATIAL
   [/^(\d+)% increased Damage for each Herald affecting you$/, m => S({damagePerHeraldPct: pct(m[1])}, `每个影响你的捷使伤害 +${m[1]}%`)],
   // --- Consecrated ground / arcane surge / withered / elusive ---
   [/^(\d+)% increased Effect of Consecrated Ground you create$/, m => S({consecratedEffectPct: pct(m[1])}, `你创造的奉献地面效果 +${m[1]}%`)],
@@ -124,7 +124,7 @@ const RULES = [
   [/^(\d+)% increased Cooldown Recovery Rate for Stance Skills$/, m => S({stanceCooldownRecoveryPct: pct(m[1])}, `姿态技能冷却恢复 +${m[1]}%`)],
   [/^(\d+)% increased Mana Reservation Efficiency of Stance Skills$/, m => S({stanceReservationEfficiency: pct(m[1])}, `姿态技能魔力保留效率 +${m[1]}%`)],
   [/^You have Onslaught if you've changed Stance Recently$/, () => S({onslaughtOnStanceChange: 1}, '近期切换姿态时获得猛攻')],
-  [/^Warcry Skills have (\d+)% increased Area of Effect$/, m => S({warcryAreaPct: pct(m[1])}, `战吼范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Warcry Skills have (\d+)% increased Area of Effect$/, m => S({warcryAreaPct: pct(m[1])}, `战吼范围 +${m[1]}%`)], // SPATIAL
   [/^(\d+)% increased Cooldown Recovery Rate of Movement Skills$/, m => S({movementSkillCooldownRecoveryPct: pct(m[1])}, `位移技能冷却恢复 +${m[1]}%`)],
   [/^(\d+)% increased Mana Regeneration if you've used a Movement Skill Recently$/, m => S({manaRegenIfMovementSkillPct: pct(m[1])}, `近期使用位移技能后魔力回复 +${m[1]}%`)],
   [/^Remove (Bleeding|Corrupted Blood) when you use a Guard Skill$/, m => S({[m[1] === 'Bleeding' ? 'guardRemovesBleeding' : 'guardRemovesCorruptedBlood']: 1}, `使用守卫技能时移除${m[1] === 'Bleeding' ? '流血' : '腐化之血'}${m[1] === 'Bleeding' ? '' : '（暂无实际效果：玩家无腐化之血状态）'}`)],
@@ -135,8 +135,8 @@ const RULES = [
   [/^Retaliation Skills Fortify on Melee Hit$/, () => S({retaliationFortifyOnHit: 1}, '报复技能近战命中时获得护体')],
   [/^(\d+)% increased Effect of Non-Curse Auras from your Skills on Enemies$/, m => S({auraEffectOnEnemiesPct: pct(m[1])}, `非诅咒光环对敌人的效果 +${m[1]}%`)],
   // --- Spatial / projectile shape (pack model, factor undecided: stat only) ---
-  [/^\+([\d.]+) metres to Melee Strike Range( with Swords)?$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]} 米${m[2] ? '（持剑）' : ''}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^\+([\d.]+) metres to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]} 米（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+([\d.]+) metres to Melee Strike Range( with Swords)?$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]} 米${m[2] ? '（持剑）' : ''}`)], // SPATIAL
+  [/^\+([\d.]+) metres to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]} 米`)], // SPATIAL
   [/^(\d+)% increased Chaining range$/, m => S({chainRangePct: pct(m[1])}, `连锁范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^Projectiles Pierce (\d+) additional Targets?$/, m => S({additionalPierce: Number(m[1])}, `投射物额外穿透 ${m[1]} 个目标（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^Projectiles Pierce an additional Target$/, () => S({additionalPierce: 1}, '投射物额外穿透 1 个目标（怪群模型下折算系数未拍板，暂无实际效果）')], // SPATIAL
@@ -294,7 +294,7 @@ const RULES = [
   [/^(\d+)% reduced Effect of Curses on you during Effect of any Mana Flask$/, m => S({reducedCurseEffectOnPlayerDuringManaFlaskPct: pct(m[1])}, `魔力药剂生效期间自身受到的诅咒效果 -${m[1]}%`)],
   [/^Regenerate ([\d.]+)% of Energy Shield per second if you've Cursed an Enemy Recently$/, m => S({esRegenIfCursedRecentlyPct: pct(m[1])}, `近期诅咒敌人后每秒回复 ${m[1]}% 能量护盾`)],
   [/^Enemies you Curse take (\d+)% increased Damage$/, m => S({cursedEnemyDamageTakenPct: pct(m[1])}, `被你诅咒的敌人承受伤害 +${m[1]}%`)],
-  [/^(\d+)% increased Area of Effect of Curse Aura Skills$/, m => S({curseAuraAreaPct: pct(m[1])}, `诅咒光环范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Area of Effect of Curse Aura Skills$/, m => S({curseAuraAreaPct: pct(m[1])}, `诅咒光环范围 +${m[1]}%`)], // SPATIAL
   [/^(Enfeeble|Flammability|Frostbite|Conductivity|Despair|Vulnerability|Punishment|Temporal Chains|Elemental Weakness) can affect Hexproof Enemies$/, m => {
     const gems = {Enfeeble: ['pob-enfeeble', '衰弱'], Flammability: ['pob-flammability', '易燃'],
       Frostbite: ['pob-frostbite', '冻伤'], Conductivity: ['pob-conductivity', '导电'],
@@ -503,11 +503,11 @@ const RULES = [
   [/^Damage with Weapons Penetrates (\d+)% Elemental Resistance$/, m => C({tags: ['攻击']}, {elementalPenetration: pct(m[1])}, `武器伤害穿透 ${m[1]}% 元素抗性`)],
   [/^(\d+)% chance to Avoid interruption from Stuns while Casting$/, m => S({castingStunAvoidance: pct(m[1])}, `施法时 ${m[1]}% 几率避免被晕眩打断`)],
   [/^(\d+)% reduced Stun Duration on you$/, m => S({stunDurationOnYouLessPct: pct(m[1])}, `自身晕眩持续时间 -${m[1]}%（暂无实际效果：玩家无晕眩持续结算）`)],
-  [/^\+(\d+) to Melee Strike Range$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^\+(\d+) to Melee Strike Range with Swords$/, m => S({meleeStrikeRangeSword: Number(m[1])}, `持剑近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^\+(\d+) to Melee Strike Range while Holding a Shield$/, m => S({meleeStrikeRangeShield: Number(m[1])}, `持盾近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^\+(\d+) to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]}（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^(\d+)% increased Melee Splash Area of Effect$/, m => S({meleeSplashAreaPct: pct(m[1])}, `近战溅射范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range$/, m => S({meleeStrikeRange: Number(m[1])}, `近战打击范围 +${m[1]}`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range with Swords$/, m => S({meleeStrikeRangeSword: Number(m[1])}, `持剑近战打击范围 +${m[1]}`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range while Holding a Shield$/, m => S({meleeStrikeRangeShield: Number(m[1])}, `持盾近战打击范围 +${m[1]}`)], // SPATIAL
+  [/^\+(\d+) to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]}`)], // SPATIAL
+  [/^(\d+)% increased Melee Splash Area of Effect$/, m => S({meleeSplashAreaPct: pct(m[1])}, `近战溅射范围 +${m[1]}%`)], // SPATIAL
   [/^Strike Skills target (\d+) additional nearby Enemy$/, m => S({strikeAdditionalTargets: Number(m[1])}, `打击技能额外打击 ${m[1]} 个附近敌人（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   // Doom has no settlement channel (see Doomsday): recorded, annotated.
   [/^Hexes you inflict have \+(\d+) Doom$/, m => S({hexDoomBonus: Number(m[1])}, `你施加的咒术末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
@@ -534,8 +534,8 @@ const RULES = [
   [/^Arrows gain Damage as they travel farther, dealing up to (\d+)% increased Damage with Hits to targets$/, m => S({projectileFarDamagePct: pct(m[1])}, `箭矢飞行越远击中伤害越高，上限 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
   [/^Melee Hits with a Maces, Sceptres or Staves Fortify for (\d+) seconds$/, m => S({fortifyOnMeleeHitMaceSceptreStaff: Number(m[1])}, `锤、权杖或长杖近战命中时获得护体 ${m[1]} 秒`)],
   [/^(\d+)% increased Movement Speed if you've thrown a Trap or Mine Recently$/, m => S({movementSpeedIfTrapMineRecentPct: pct(m[1])}, `近期投掷过陷阱或地雷时移动速度 +${m[1]}%（暂无实际效果：待接近期条件）`)],
-  [/^Brand Recall grants (\d+)% increased Brand Attachment range to recalled Brands$/, m => S({brandRecallAttachmentRangePct: pct(m[1])}, `符阵召回使被召回符阵附着范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
-  [/^Unattached Brands gain (\d+)% increased Brand Attachment Range per second, up to (\d+)%$/, m => S({brandAttachmentRangePerSecondPct: pct(m[1]), brandAttachmentRangeCapPct: pct(m[2])}, `未附着符阵每秒附着范围 +${m[1]}%，上限 ${m[2]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^Brand Recall grants (\d+)% increased Brand Attachment range to recalled Brands$/, m => S({brandRecallAttachmentRangePct: pct(m[1])}, `符阵召回使被召回符阵附着范围 +${m[1]}%`)], // SPATIAL
+  [/^Unattached Brands gain (\d+)% increased Brand Attachment Range per second, up to (\d+)%$/, m => S({brandAttachmentRangePerSecondPct: pct(m[1]), brandAttachmentRangeCapPct: pct(m[2])}, `未附着符阵每秒附着范围 +${m[1]}%，上限 ${m[2]}%`)], // SPATIAL
   [/^(\d+)% increased Mana Reservation Efficiency of Banner Skills$/, m => S({bannerReservationEfficiency: pct(m[1])}, `旗帜技能魔力保留效率 +${m[1]}%（暂无实际效果：旗帜无魔力保留结算）`)],
   [/^Attacks with Axes or Swords grant (\d+) Rage on Hit, no more than once every second$/, m => S({rageOnAxeSwordHit: Number(m[1])}, `斧或剑攻击命中获得 ${m[1]} 点怒火（每秒至多一次）`)],
   [/^Freezes you inflict spread to other Enemies within a Radius of (\d+)$/, m => S({freezeSpreadRadius: Number(m[1])}, `你施加的冻结扩散至半径 ${m[1]} 内敌人（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
@@ -548,7 +548,7 @@ const RULES = [
   [/^Gain Arcane Surge when your Trap is Triggered by an Enemy$/, () => S({arcaneSurgeOnTrapTrigger: 1}, '陷阱被敌人触发时获得秘术增强')],
   [/^(\d+)% increased Projectile Damage with Hits against nearby Enemies$/, m => S({projectileCloseDamagePct: pct(m[1])}, `对附近敌人投射物击中伤害 +${m[1]}%`)],
   [/^Totems' Action Speed cannot be modified to below base value$/, () => S({totemActionSpeedFloor: 1}, '图腾行动速度不低于基础值')],
-  [/^(\d+)% increased Totem Placement range$/, m => S({totemPlacementRangePct: pct(m[1])}, `图腾放置范围 +${m[1]}%（怪群模型下折算系数未拍板，暂无实际效果）`)], // SPATIAL
+  [/^(\d+)% increased Totem Placement range$/, m => S({totemPlacementRangePct: pct(m[1])}, `图腾放置范围 +${m[1]}%`)], // SPATIAL
   [/^(\d+)% chance to throw up to (\d+) additional Trap or Mine$/, m => S({additionalTrapsChance: pct(m[1]), additionalTrapsMax: Number(m[2]), additionalMinesChance: pct(m[1]), additionalMinesMax: Number(m[2])}, `${m[1]}% 几率额外投掷至多 ${m[2]} 个陷阱或地雷`)],
 
 ];

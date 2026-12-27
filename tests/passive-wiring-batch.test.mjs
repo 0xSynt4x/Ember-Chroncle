@@ -367,13 +367,14 @@ test('no-system lines are annotated 暂无实际效果; spatial lines use pack w
     assert.match(passiveLineEffect(line).text, /暂无实际效果/, line);
   assert.doesNotMatch(
     passiveLineEffect('Remove Bleeding when you use a Guard Skill').text, /暂无实际效果/);
+  // Scoped-range lines settled 2026-12-28: fold into the pack
+  // multiplier, so no 未拍板/暂无实际效果 annotation remains.
   for (const line of ['10% increased Area of Effect of Hex Skills',
     'Herald Skills have 10% increased Area of Effect',
     'Warcry Skills have 10% increased Area of Effect',
     '10% increased Area of Effect of Curse Aura Skills']) {
     const text = passiveLineEffect(line).text;
-    assert.match(text, /怪群模型下折算系数未拍板，暂无实际效果/, line);
-    assert.doesNotMatch(text, /单目标模型/, line);
+    assert.doesNotMatch(text, /未拍板|暂无实际效果|单目标模型/, line);
   }
 });
 

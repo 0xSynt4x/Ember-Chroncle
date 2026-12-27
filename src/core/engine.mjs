@@ -260,6 +260,24 @@ function specialRulesSignature(s,stats){
     ground.burningGroundUntil>s.elapsed?1:0,recentFire,
     burning?1:0,s.enemy?.packSize||0].join(',');
 }
+// Unattached-brand attachment range ramp (Seeker Runes): the pack model
+// has no unattached phase, so the ramp runs from brand deployment,
+// whole seconds, capped. Stamped on the panel for needsRefresh.
+function brandAttachmentRampPct(s,stats){
+  const per=stats.brandAttachmentRangePerSecondPct||0;
+  if(!per)return 0;
+  const brand=(s.deployments?.instances||[])
+    .filter(d=>d.kind==='brand'&&d.status==='active')
+    .sort((a,b)=>a.startedAt-b.startedAt)[0];
+  if(!brand)return 0;
+  const seconds=Math.max(0,Math.floor(s.elapsed-(brand.startedAt??s.elapsed)));
+  return Math.min(stats.brandAttachmentRangeCapPct||Infinity,per*seconds);
+}
+// At least 5 enemies nearby, in pack terms: 5+ pack members alive.
+function packNearbyActive(s){
+  return s.enemy?.hp>0
+    &&(s.enemy.pack?.alive??s.enemy.packSize??0)>=5;
+}
 function needsRefresh(s,stats){
   if(stats.specialRulesSignature!==undefined
     &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
@@ -296,6 +314,8 @@ function needsRefresh(s,stats){
   if(stats.enemyCursedActive!==undefined&&stats.enemyCursedActive!==enemyCursed(s,s.enemy))return true;
   if(stats.deploymentSignature!==undefined&&stats.deploymentSignature!==(s.deployments?.instances||[]).map(d=>`${d.kind}:${d.count}:${d.status}`).join(','))return true;
   if(stats.brandHalfActive!==undefined&&stats.brandHalfActive!==(s.deployments?.instances||[]).some(d=>d.kind==='brand'&&d.status==='active'&&d.duration>0&&s.elapsed-d.startedAt>=d.duration/2))return true;
+  if(stats.brandAttachmentRampPct!==undefined&&stats.brandAttachmentRampPct!==brandAttachmentRampPct(s,stats))return true;
+  if(stats.packNearbyActive!==undefined&&stats.packNearbyActive!==packNearbyActive(s))return true;
   if(stats.passiveCombatChecks?.some(({condition,active})=>active!==passiveCombatCondition(condition,s,stats)))return true;
   if(stats.eldritchPresence!==undefined&&stats.eldritchPresence!==bossPresence(s))return true;
   if(stats.chargeCounts && CHARGE_TYPES.some(id=>stats.chargeCounts[id]!==s.charges.stacks[id].length))return true;
@@ -1877,6 +1897,91 @@ function calculateStats(s,inactiveEquipment={},context){
       &&s.elapsed-d.startedAt>=d.duration/2);
     if(result.brandAreaAfterHalfPct&&result.brandHalfActive)
       result.areaOfEffectPct+=result.brandAreaAfterHalfPct;
+    // Scoped-range lines (user decision 2026-12-28): hex / curse-aura /
+    // warcry / herald / brand attachment (+recall, +unattached ramp) /
+    // totem placement / melee splash area and flat melee strike range
+    // fold into the ordinary areaOfEffectPct channel at the same rate,
+    // only while the matching skill type is in use (main skill, equipped
+    // auxiliary gem, active herald/deployment, selected warcry).
+    // packMultiplier then applies the usual .5 weight and 2.5 cap.
+    // Flat strike range converts at +1 = +10% area equivalent, the
+    // weapon-range precedent's magnitude; sword/shield/nearby variants
+    // keep their own conditions. Brand Recall's grant is folded while
+    // brands are in use (no recalled-state channel in the pack model).
+    result.scopedAreaPct=0;
+    if(result.hexAreaPct||result.curseAuraAreaPct||result.warcryAreaPct
+        ||result.heraldAreaPct||result.brandAttachmentRangePct
+        ||result.brandRecallAttachmentRangePct
+        ||result.brandAttachmentRangePerSecondPct
+        ||result.totemPlacementRangePct||result.meleeSplashAreaPct
+        ||result.meleeStrikeRange||result.meleeStrikeRangeSword
+        ||result.meleeStrikeRangeShield||result.meleeStrikeRangeNearby){
+      const groups=equippedGemGroups(s);
+      const equippedActive=groups.flatMap(group=>
+        group.active.filter(member=>member.instance));
+      const hexInUse=CURSE_GEMS[skill.id]?.kind==='hex'
+        ||skill.tags.includes('咒术')
+        ||equippedActive.some(member=>
+          CURSE_GEMS[member.definition?.id]?.kind==='hex');
+      const curseAuraInUse=groups.some(group=>
+          group.active.some(member=>member.instance
+            &&CURSE_GEMS[member.definition?.id]?.kind==='hex')
+          &&group.supports.some(member=>member.instance
+            &&member.definition?.id?.includes('blasphemy')))
+        ||(s.flasks||[]).some(slot=>slot.curseAura
+          &&slot.activeUntil>s.elapsed);
+      const warcryInUse=skill.tags.includes('战吼')
+        ||Boolean(s.warcries?.id&&s.warcries.id!=='off')
+        ||equippedActive.some(member=>
+          ACTIVE_EFFECT_DEFINITIONS[member.definition?.id]?.kind==='warcry');
+      // Native totem/brand gems carry no 图腾/烙印 tag on every runtime
+      // skill, so direct deployment evidence is the type check.
+      const directDeployment=(id,kind)=>
+        pobGemDeploymentProfile(id)?.deploymentEvidence?.some(entry=>
+          entry.kind===kind&&entry.relationship==='direct');
+      const brandInUse=skill.tags.includes('烙印')
+        ||skill.id==='pob-brand-recall'
+        ||directDeployment(skill.id,'brand')
+        ||equippedActive.some(member=>
+          directDeployment(member.definition?.id,'brand'))
+        ||(s.deployments?.instances||[]).some(d=>
+          d.kind==='brand'&&d.status==='active');
+      const heraldInUse=skill.tags.includes('捷')||heralds>0;
+      const totemInUse=totemContext||totemCount>0
+        ||directDeployment(skill.id,'totem')
+        ||equippedActive.some(member=>
+          directDeployment(member.definition?.id,'totem'));
+      let scoped=0;
+      if(hexInUse)scoped+=result.hexAreaPct||0;
+      if(curseAuraInUse)scoped+=result.curseAuraAreaPct||0;
+      if(warcryInUse)scoped+=result.warcryAreaPct||0;
+      if(heraldInUse)scoped+=result.heraldAreaPct||0;
+      if(brandInUse){
+        result.brandAttachmentRampPct=brandAttachmentRampPct(s,result);
+        scoped+=(result.brandAttachmentRangePct||0)
+          +(result.brandRecallAttachmentRangePct||0)
+          +result.brandAttachmentRampPct;
+      }
+      if(totemInUse)scoped+=result.totemPlacementRangePct||0;
+      if(skill.tags.includes('近战')){
+        scoped+=result.meleeSplashAreaPct||0;
+        let strike=result.meleeStrikeRange||0;
+        if([s.equipment.weapon,s.equipment.offhand].some(item=>
+            item&&baseDefinition(item)?.weaponType==='sword'))
+          strike+=result.meleeStrikeRangeSword||0;
+        if(s.equipment.offhand
+            &&baseDefinition(s.equipment.offhand)?.type==='Shield')
+          strike+=result.meleeStrikeRangeShield||0;
+        if(result.meleeStrikeRangeNearby){
+          result.packNearbyActive=packNearbyActive(s);
+          if(result.packNearbyActive)
+            strike+=result.meleeStrikeRangeNearby;
+        }
+        scoped+=strike*.1;
+      }
+      result.scopedAreaPct=scoped;
+      result.areaOfEffectPct+=scoped;
+    }
     if(result.esRegenIfCursedRecentlyPct)recentCheck('curseEnemy');
     // Primal Spirit: attack hits gain mana only within 10s of a mana
     // flask use; recentCheck registers the gate so cached stats refresh

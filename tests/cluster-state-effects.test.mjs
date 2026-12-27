@@ -213,7 +213,9 @@ test('brand area after half duration folds into area of effect', () => {
     expiresAt: s.elapsed + 4, status: 'active', detonatedAt: null,
     cooldownUntil: null, hp: null, maxHp: null});
   const after = getStats(s).areaOfEffectPct;
-  assert.ok(Math.abs(after - before - .25) < 1e-9, `${before} -> ${after}`);
+  // .25 brand area after half duration + .2 Chip Away recall attachment
+  // range (scoped-range fold, 2026-12-28) once a brand is deployed.
+  assert.ok(Math.abs(after - before - .45) < 1e-9, `${before} -> ${after}`);
 });
 
 test('recently created minions gain attack/cast and movement speed', () => {

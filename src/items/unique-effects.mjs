@@ -2329,7 +2329,7 @@ const B13_RULES = [
   [/^Pact Skills have ([\d.]+)% increased Cast Speed$/,
     m => ({pactCastSpeedPct: pct(m[1])})],
   [/^Warcry Skills have ([\d.]+)% increased Area of Effect$/,
-    m => ({warcryAreaPct: pct(m[1])})], // spatial, no consumer yet
+    m => ({warcryAreaPct: pct(m[1])})], // scoped range: folds in engine while a warcry is in use
   // Minion-death ground: rate is exact, ground duration is not in the
   // line; keys stay dead until the ground channel takes a duration.
   [/^Your Minions spread Caustic Ground on Death, dealing ([\d.]+)% of their maximum Life as Chaos Damage per second$/,

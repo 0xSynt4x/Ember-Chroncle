@@ -241,9 +241,10 @@ test('当前版本存档的失效分配仍严格拒绝，不靠迁移放行',()=
   assert.throws(()=>deserializeGame(JSON.stringify(forgedAsc)),/升华/);
 });
 
-test('限定范围词条折算系数未拍板标注保持不动',()=>{
+test('限定范围词条已定版折入怪群倍率，标注去掉未拍板',()=>{
   const effect=passiveLineEffect(
     '10% increased Area of Effect of Hex Skills');
   assert.ok(effect);
-  assert.match(JSON.stringify(effect),/折算系数未拍板/);
+  assert.deepEqual(effect.stats,{hexAreaPct:.1});
+  assert.doesNotMatch(JSON.stringify(effect),/折算系数未拍板|暂无实际效果/);
 });
