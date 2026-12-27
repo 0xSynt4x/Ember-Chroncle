@@ -359,7 +359,13 @@ const BATCH3 = [
   [/^Unaffected by Curses$/, {curseImmune: 1}],
   [/^Inflict Decay on Enemies you Curse/, {dotPct: .2}],
   [/^You have Phasing if you have Blocked Recently$/, {phasing: 1}],
-  [/^Call to Arms$/, {warcryEffectPct: .2}],
+  // Call to Arms keystone (Mutewind Pennant): warcries last twice as
+  // long, grant no buff/charges — consumed in warcries.mjs.
+  [/^Call to Arms$/, {callToArms: 1}],
+  // Perfidy banner lines (banner system wired 2026-12-27).
+  [/^Having a placed Banner does not prevent you gaining Valour$/,
+    {placedBannerGainValour: 1}],
+  [/^([\d.]+)% increased Valour gained$/, m => ({valourGainPct: pct(m[1])})],
   [/^Reflects ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning) Damage to Attackers on Block$/,
     m => ({['reflectOnBlock' + m[3] + 'Damage']: (Number(m[1]) + Number(m[2])) / 2})],
   [/^Totems which would be killed .* become Spectral Totems/, {totemLimit: 1}],

@@ -4,11 +4,12 @@ import { GEM_LEVEL_DATA } from '../data/gem-level-data.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_SUPPORT_STAT_RULES, POB_SUPPORT_FIELD_BOUNDARIES} from './pob-support-stat-rules.mjs';
 import {POB_SUPPORT_SECONDARY} from './pob-support-link-rules.mjs';
+import {effectiveGemPhaseStatus,isWiredGemId} from './gem-scope.mjs';
 
 const definitionSourcePath = 'src/data/pob-gem-definitions.mjs#POB_GEM_DEFINITIONS';
 const levelDataSourcePath = 'src/data/gem-level-data.mjs#GEM_LEVEL_DATA';
 
-const runtimeByEffect = new Map(POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope')
+const runtimeByEffect = new Map(POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope' || isWiredGemId(row.id))
   .map(row => [row.effectId, row.projectSupportId ?? row.id]));
 
 function fieldRecord(fields, sourceKind, statId, sourcePath) {
@@ -113,7 +114,7 @@ const timingTargets = {
 
 function classifyField(definition, field) {
   const {sourcePath, sourceKind, statId} = field;
-  if (definition.phaseStatus !== 'in-scope') return {status: 'deferred', reason: definition.phaseReason, sourcePath};
+  if (effectiveGemPhaseStatus(definition) !== 'in-scope') return {status: 'deferred', reason: definition.phaseReason, sourcePath};
   const runtimeSupportId = runtimeByEffect.get(definition.effectId);
   if ((sourceKind === 'level' || sourceKind === 'timing' || sourceKind === 'manaMultiplier') && field.value === undefined) {
     const missingLevels = GEM_LEVEL_DATA[definition.id].sourceLevelRows.map(row => row.level)
@@ -161,7 +162,7 @@ function makeProfile(definition) {
   }));
   const unsupported = dispositions.filter(field => field.disposition.status === 'unsupported').length;
   const sourceMissing = dispositions.filter(field => field.disposition.status === 'sourceMissing').length;
-  const fullyMapped = definition.phaseStatus === 'in-scope'
+  const fullyMapped = effectiveGemPhaseStatus(definition) === 'in-scope'
     && dispositions.length > 0
     && dispositions.every(field => field.disposition.status === 'mapped');
   return {
@@ -172,15 +173,15 @@ function makeProfile(definition) {
     sourceGemDefinitionPath: definitionSourcePath,
     sourceLevelDataPath: data?.source ?? null,
     sourceLevelDataModule: levelDataSourcePath,
-    phaseStatus: definition.phaseStatus,
+    phaseStatus: effectiveGemPhaseStatus(definition),
     phaseReason: definition.phaseReason,
     poeEligibilityTags: [...definition.tags],
     requireSkillTypes: [...(data?.requireSkillTypes ?? [])],
     excludeSkillTypes: [...(data?.excludeSkillTypes ?? [])],
     addSkillTypes: [...(data?.addSkillTypes ?? [])],
-    runtimeSupportId: definition.phaseStatus === 'in-scope' ? runtimeByEffect.get(definition.effectId) ?? null : null,
+    runtimeSupportId: effectiveGemPhaseStatus(definition) === 'in-scope' ? runtimeByEffect.get(definition.effectId) ?? null : null,
     fields: dispositions,
-    profileStatus: fullyMapped ? 'fully-mapped' : definition.phaseStatus === 'in-scope' ? 'unresolved' : definition.phaseStatus,
+    profileStatus: fullyMapped ? 'fully-mapped' : effectiveGemPhaseStatus(definition) === 'in-scope' ? 'unresolved' : effectiveGemPhaseStatus(definition),
     fieldCounts: {
       total: dispositions.length,
       mapped: dispositions.filter(field => field.disposition.status === 'mapped').length,

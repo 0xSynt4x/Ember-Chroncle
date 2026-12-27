@@ -4,7 +4,7 @@ import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
-import {RETALIATION_DISCARDED_IDS} from './gem-scope.mjs';
+import {RETALIATION_DISCARDED_IDS,WIRED_GEM_IDS} from './gem-scope.mjs';
 
 // Keep the instance layer independent of engine, systems and socket operations.
 // Static catalog entries extend the runtime definitions as the catalog grows.
@@ -56,6 +56,8 @@ const WIRED_PHASE_OVERRIDES = new Set([
   'pob-soul-link', 'pob-flame-link', 'pob-vampiric-link', 'pob-protective-link',
   'pob-intuitive-link', 'pob-destructive-link', 'pob-support-frigid-bond',
 ]);
+// Trap/mine/banner wired 2026-12-27 (see gem-scope WIRED_GEM_IDS).
+for (const id of WIRED_GEM_IDS) WIRED_PHASE_OVERRIDES.add(id);
 for (const id of WIRED_PHASE_OVERRIDES) {
   const baseline = definitionsById.get(id);
   if (baseline) definitionsById.set(id, {...baseline, phaseStatus: 'in-scope'});
@@ -89,8 +91,7 @@ export function gemDefinition(definitionId) {
 
 /** Return whether a catalog definition is available in the current phase. */
 // Custom gems deferred by user decision (2026-12-25): Bodyswap of
-// Sacrifice stays built but unavailable until revisited. (Trap/mine gems
-// were discarded outright 2026-12-26 and removed from the definitions.)
+// Sacrifice stays built but unavailable until revisited.
 const USER_DEFERRED_CUSTOM_GEMS = new Set(['bodyswap-sacrifice', 'holy-strike', 'pob-portal']);
 // Retaliation gems discarded 2026-12-26 (user decision); generated catalog
 // rows still carry in-scope phaseStatus, so close them here. This also

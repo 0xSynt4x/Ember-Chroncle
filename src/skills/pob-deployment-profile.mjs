@@ -1,6 +1,7 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {pobGemRuntimeProfile} from './pob-gem-runtime-profile.mjs';
+import {classifyGemScope,effectiveGemPhaseStatus} from './gem-scope.mjs';
 
 const deploymentTypeBySourceType = new Map([
   ['Trap', {kind: 'trap', relationship: 'direct'}],
@@ -176,8 +177,10 @@ export function pobGemDeploymentProfile(id, options = {}) {
   const base = {
     id: definition.id,
     name: definition.name,
-    phaseStatus: definition.phaseStatus,
-    phaseReason: definition.phaseReason,
+    phaseStatus: effectiveGemPhaseStatus(definition),
+    phaseReason: effectiveGemPhaseStatus(definition) === 'in-scope'
+      ? null : classifyGemScope({effectId:definition.effectId,
+          tags:definition.tags ?? [], skillTypes:sourceTypes}).phaseReason,
     level,
     levelRequirement: levelRow?.levelRequirement ?? null,
     sourceIds: {
@@ -189,15 +192,15 @@ export function pobGemDeploymentProfile(id, options = {}) {
     sourceSkillTypes: [...sourceTypes],
   };
 
-  if (definition.phaseStatus !== 'in-scope') {
+  if (effectiveGemPhaseStatus(definition) !== 'in-scope') {
     return {
       ...base,
       deploymentKinds: [...new Set(deploymentEvidence(sourceTypes).map(entry => entry.kind))],
       deploymentEvidence: deploymentEvidence(sourceTypes),
       runtimeProfileStatus: {
         status: 'phaseDeferred',
-        phaseStatus: definition.phaseStatus,
-        reason: definition.phaseReason,
+        phaseStatus: effectiveGemPhaseStatus(definition),
+        reason: base.phaseReason,
       },
     };
   }

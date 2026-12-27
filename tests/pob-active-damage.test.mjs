@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DAMAGE_BASE, DAMAGE_INCREMENT, GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {POB_ACTIVE_GEMS} from '../src/data/pob-active-gem-catalog.mjs';
+import {effectiveGemPhaseStatus} from '../src/skills/gem-scope.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY, POB_ACTIVE_DAMAGE_TESTS, pobActiveEncounter, pobActiveDamageProfile,
   pobActiveExposure, applyPobActiveDot, advancePobActiveDots, pobRuntimeSkill} from '../src/skills/pob-runtime-skills.mjs';
 
-const candidates = POB_ACTIVE_GEMS.filter(gem => gem.category === 'active' && gem.phaseStatus === 'in-scope'
+const candidates = POB_ACTIVE_GEMS.filter(gem => gem.category === 'active' && effectiveGemPhaseStatus(gem) === 'in-scope'
   && !gem.skillTypes.some(type => ['Minion', 'CreatesMinion', 'Offering'].includes(type))
   && (gem.skillTypes.some(type => ['Attack', 'Damage', 'DamageOverTime'].includes(type))
     || ['MoltenShell', 'VaalMoltenShell', 'PlagueBearer'].includes(gem.effectId)));
@@ -161,10 +162,10 @@ function verifyTopology(gem, result, stats) {
   }
 }
 
-test('active damage registry covers the 343 current damage sources and their 33 Vaal uses exactly once', () => {
-  assert.equal(candidates.length, 343);
+test('active damage registry covers the 369 current damage sources and their 34 Vaal uses exactly once', () => {
+  assert.equal(candidates.length, 369);
   assert.deepEqual(Object.keys(POB_ACTIVE_DAMAGE_REGISTRY).sort(), candidates.map(gem => gem.id).sort());
-  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 33);
+  assert.equal(candidates.filter(gem => gem.skillTypes.includes('Vaal')).length, 34);
   assert.equal(new Set(POB_ACTIVE_DAMAGE_TESTS.map(entry => entry.testName)).size, candidates.length);
   for (const gem of POB_ACTIVE_GEMS.filter(gem => !byEffect.has(gem.effectId))) assert.equal(pobActiveEncounter(gem.id), null, gem.id);
   assert.equal(pobActiveEncounter('no-such-gem'), null);

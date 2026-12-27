@@ -522,3 +522,12 @@ Implementation in progress. Browser and new mechanics checks pending.
 - 「移动时流血消退慢 75%」用户定版不做：条件通道真零冒充已接线已拆除，改回未生效标注。池内未生效 20→21 条、涉及 17 件；注册表全量生效 6241→6240、未生效 82→83。
 - plan/传奇词条未生效清单.md 新增「按装备清单」：17 件逐件中文名/英文名、未生效/总条数、中文说明、类别，与注册表对账；漏报原因已登记（审计按条件通道产键判已接线，未核下游消费）。
 - 专项测试 tests/infinite-pursuit.test.mjs 4 项全过。
+
+## 2026-12-27 · 陷阱/地雷/旗帜三大系统实施（本地，未打包未推送）
+- 技能分母 491→524（恢复 33：主动 19 + 辅助 14，含 Swift Assembly；alt 变体 18 进 deferred completion，discarded 93→42）。≤3.19 陷阱/地雷/旗帜主动与辅助进商店/掉落池；Smoke Mine 位移继续排除，Bloodsoaked/Locus/Invention 靠 version-exclusions 挡获取，alt 不进池。
+- 陷阱：投掷 1 秒时钟、上限 15+stats/辅助、超限移除最旧、0.25 秒触发对群范围伤害吃范围倍率清随从；Trap/Multiple/Cluster/Advanced/Charged/Trap and Mine Damage/Swift Assembly 接线；Bear（减速+陷阱地雷承伤）、Conversion（倒戈，首领免疫）、Siphoning（回复+持续伤害）按源行实现；触发/投掷钩子 stats 键驱动得球回血回盾相位。
+- 地雷：阈值设置 s.mineDetonateThreshold（默认 5），可选上限=当前上限（15+stats.mineLimit+辅助），单次多颗时档位为单次颗数倍数封顶上限，上限变化自动压档；设置页档位下拉。连锁按放置顺序，Blastchain 每颗 prior +5% more（源行），High-Impact 双倍几率、Charged 得球、Minefield、Detonate Mines 主动引爆。
+- 旗帜：三旗插旗消耗全部英勇（上限 50），光环数值读源行并按每点英勇放大效果/范围，持续到消失；英勇按场结算（普通每成员 1/魔法 2/稀有主怪 5+随从/首领 20），插旗期间默认不涨，Perfidy 两词条（placedBannerGainValour/valourGainPct）接线；Mutewind 号召改真 Call to Arms；Assailum 狙击阶段（0.8 秒/阶段、6+2 阶段、每阶段触发技能 +128% more、0.05 秒冷却）。
+- stats 契约键全部真消费（trap/mine 伤害/投掷/上限/持续/冷却回复/额外颗数、valourGainPct、bannerEffectPct、bannerDurationPct）。
+- 与原版不一致/抽象口径：陷阱触发延迟固定 0.25 秒；英勇按场结算非逐杀；旗帜只做插旗光环未做携带光环，范围放大走怪群范围倍率；Conversion 被转化敌人仍可被玩家伤害（单血池）；冷却陷阱充能次数未建模（仍单冷却）；辅助地雷无每颗保留魔力（原生地雷保留不变）；Snipe 自动蓄满释放。
+- 专项测试 tests/trap-mine-banner.test.mjs 8 项全过；旧陷阱/地雷 skip 测试恢复（active-deployment、pob-mine-runtime）；覆盖矩阵重跑 524/255/1/42 零未决。全量套件 1500 秒超时未跑完（1463 过/63 失败，抽查失败与改前 HEAD 相同为既有）。

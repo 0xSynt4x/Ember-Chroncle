@@ -95,6 +95,9 @@ import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiv
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
 import {consumeCharges,grantSkillCharge} from '../combat/charges.mjs';
 import {ensureBounties,claimBounty} from '../game/bounty.mjs';
+import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
+  trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
+  bannerAura,placedBannerEffect} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
 export {random} from './systems.mjs';
 
@@ -270,6 +273,7 @@ function needsRefresh(s,stats){
   if (stats.vaalBuffSignature !== undefined && stats.vaalBuffSignature !== vaalBuffSignature(s)) return true;
   if (stats.activeEffectSignature !== undefined && stats.activeEffectSignature !== activeEffectSignature(s)) return true;
   if (stats.armedMineSignature !== armedMineSignature(s)) return true;
+  if (stats.bannerSignature !== undefined && stats.bannerSignature !== bannerSignature(s)) return true;
   if (stats.blessingActive !== undefined && stats.blessingActive !== (s.blessingUntil > s.elapsed)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
@@ -295,6 +299,12 @@ function needsRefresh(s,stats){
   if(stats.arrowDancing&&stats.arrowDancingProjectile!==((s.enemy?.distance??30)>10))return true;
   if(stats.lightRadiusFromEs&&stats.lightRadiusEsBucket!==Math.round(clamp(stats.barrierMax>0?(s.barrier||0)/stats.barrierMax:0,0,1)*10)-Math.round(clamp(stats.fullLife>0?s.playerHp/stats.fullLife:1,0,1)*10))return true;
   return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5);
+}
+// Placed banner identity + remaining bucket: aura stats depend on it.
+function bannerSignature(s){
+  const placed=s.placedBanner;
+  if(!placed||placed.until<=s.elapsed)return '';
+  return `${placed.id}:${placed.valour}:${placed.level}`;
 }
 function bossPresence(s){
   if(!s.enemy?.isBoss)return 0;
@@ -467,6 +477,11 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.manaFlask=newManaFlask(s.level);
   s.playerAilments=newPlayerAilments();
   s.rage=newRage();
+  // Trap/mine/banner state (2026-12-27): detonation threshold in mines,
+  // Valour pool and the placed banner aura.
+  s.mineDetonateThreshold=5;
+  s.valour=0;
+  s.placedBanner=null;
   s.recoup=newRecoup();
   s.recent={};
   s.wardBrokenUntil=0;
@@ -548,7 +563,8 @@ function activeGemContexts(s) {
     // Equipped reservations act through applyAuras. Only mines and minions
     // also have an independent action on the encounter clock.
     if (active.definition.category === 'persistent' && !skill.effects?.minion &&
-        !active.definition.deploymentEffectRules?.length) return [];
+        !active.definition.deploymentEffectRules?.length &&
+        !isBannerId(active.definition.id)) return [];
     return [{...active, group, item:s.equipment[group.equipmentSlot], equipmentSlot:group.equipmentSlot, skill,
       supportInstances:supportInstancesFor(s, group, skill)}];
   }));
@@ -806,36 +822,104 @@ function noteTotemSummon(s, stats) {
     s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
 }
 
+// Remove oldest deployments of a kind until the armed total fits.
+function trimDeployments(s, kind, limit) {
+  if (!Number.isFinite(limit)) return;
+  let total = s.deployments.instances.reduce((sum, d) =>
+    d.kind === kind && d.status === 'active' ? sum + d.count : sum, 0);
+  for (const d of [...s.deployments.instances]) {
+    if (total <= limit) break;
+    if (d.kind !== kind || d.status !== 'active') continue;
+    const cut = Math.min(d.count, total - limit);
+    total -= cut;
+    if (cut >= d.count) removeDeployment(s.deployments, d.id);
+    else d.count -= cut;
+  }
+}
+
+// Trap trigger/throw event hooks (legendary contract): charge chances,
+// life/ES recovery and phasing driven by stats keys, plus the Charged
+// Traps support chances folded into supportBonuses.
+function trapEventHooks(s, stats, event, support) {
+  const roll = chance => chance > 0 && random(s) < Math.min(1, chance);
+  if (s.charges?.enabled) {
+    const chances = event === 'trigger' ? {
+      power:(stats.powerChargeOnTrapTriggerChance || 0) + (support?.charges?.onTrapPower || 0),
+      frenzy:(stats.frenzyChargeOnTrapTriggerChance || 0) + (support?.charges?.onTrapFrenzy || 0),
+      endurance:stats.enduranceChargeOnTrapTriggerChance || 0,
+    } : {
+      power:stats.powerChargeOnTrapThrowChance || 0,
+      frenzy:stats.frenzyChargeOnTrapThrowChance || 0,
+      endurance:stats.enduranceChargeOnTrapThrowChance || 0,
+    };
+    for (const [type, chance] of Object.entries(chances))
+      if (roll(chance)) grantSkillCharge(s.charges, type);
+  }
+  if (event === 'trigger') {
+    if (stats.lifeOnTrapTriggerPct)
+      s.playerHp = Math.min(lifeRecoveryLimit(s, stats),
+        s.playerHp + stats.fullLife * stats.lifeOnTrapTriggerPct);
+    if (stats.energyShieldOnTrapTriggerPct)
+      s.barrier = Math.min(stats.barrierMax,
+        s.barrier + stats.barrierMax * stats.energyShieldOnTrapTriggerPct);
+    if (stats.phasingOnTrapTriggerSeconds)
+      s.phasingUntil = Math.max(s.phasingUntil || 0,
+        s.elapsed + stats.phasingOnTrapTriggerSeconds);
+  }
+}
+
 function deploymentForAction(s, stats) {
   const context = gemCalculationContexts.get(s);
   if (!context?.instance || !s.enemy || s.deployments.targetAt === null) return null;
   const profile = pobGemDeploymentProfile(context.instance.definitionId, {
     level:stats.gemLevel ?? context.instance.level,
   });
-  if (profile?.runtimeProfileStatus.status !== 'present') return null;
-  const evidence = deploymentKindOrder.flatMap(kind => profile.deploymentEvidence
-    .filter(entry => entry.kind === kind && entry.relationship === 'direct'))[0];
-  if (!evidence) return null;
-  const durationKey = evidence.kind === 'brand'
+  // Support-converted trap/mine (Trap / Blastchain / High-Impact
+  // supports): the host skill has no native deployment evidence, the
+  // support supplies the deployment kind.
+  const convertedKind = stats.trapMode && stats.trapSupport?.enabled ? 'trap'
+    : stats.mineMode && stats.mineSupport?.enabled ? 'mine' : null;
+  if (profile?.runtimeProfileStatus.status !== 'present' && !convertedKind) return null;
+  const evidence = profile ? deploymentKindOrder.flatMap(kind => profile.deploymentEvidence
+    .filter(entry => entry.kind === kind && entry.relationship === 'direct'))[0] : null;
+  if (!evidence && !convertedKind) return null;
+  const kind = evidence?.kind ?? convertedKind;
+  const durationKey = kind === 'brand'
     ? 'base_skill_effect_duration'
-    : 'base_' + evidence.kind + '_duration';
+    : 'base_' + kind + '_duration';
   const quality = context.instance.quality + context.qualityBonus;
   const effects = resolvePersistentDeployment(profile.id, profile.level, quality);
-  const durationScale = 1 + (evidence.kind === 'brand' ? stats.brandDurationPct || 0
-    : evidence.kind === 'totem' ? stats.totemDurationPct || 0
-    : evidence.kind === 'mine' ? stats.mineDurationPct || 0 : 0)
-    + (stats.skillDurationPct || 0) * (evidence.kind === 'brand' ? 1 : 0);
-  const duration = (effects?.mineDuration ?? profile.duration.valuesSeconds[durationKey])
-    * (Number.isFinite(effects?.mineDuration ?? profile.duration.valuesSeconds[durationKey]) ? durationScale : 1);
-  const sourceCounts = profile.countCapacity.sourceStats
+  const durationScale = 1 + (kind === 'brand' ? stats.brandDurationPct || 0
+    : kind === 'totem' ? stats.totemDurationPct || 0
+    : kind === 'mine' ? stats.mineDurationPct || 0
+    : kind === 'trap' ? (stats.trapDurationPct || 0) + (stats.skillDurationPct || 0) : 0)
+    + (stats.skillDurationPct || 0) * (kind === 'brand' ? 1 : 0);
+  const supportDurationMs = kind === 'trap' ? stats.trapSupport?.durationMs
+    : kind === 'mine' ? stats.mineSupport?.durationMs : null;
+  const baseDuration = effects?.mineDuration
+    ?? (supportDurationMs ? supportDurationMs / 1000 : null)
+    ?? profile?.duration.valuesSeconds[durationKey]
+    ?? (kind === 'trap' ? 4 : kind === 'mine' ? 5 : null);
+  const duration = baseDuration
+    * (Number.isFinite(baseDuration) ? durationScale : 1);
+  const sourceCounts = (profile?.countCapacity.sourceStats ?? [])
     .filter(entry => entry.status === 'present' && /(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
     .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
+  // Swift Assembly: chance for 1-3 additional traps/mines per throw.
+  const assemblyExtra = (kind === 'trap' || kind === 'mine') && stats.assemblySupport
+    ? (random(s) < (stats.assemblySupport.three || 0) ? 3
+      : random(s) < (stats.assemblySupport.two || 0) ? 2
+      : random(s) < (stats.assemblySupport.one || 0) ? 1 : 0) : 0;
   const count = Math.max(1, sourceCounts)
-    + (evidence.kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
-    - (evidence.kind === 'totem' && stats.runebinder ? 1 : 0);
+    + (kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
+    - (kind === 'totem' && stats.runebinder ? 1 : 0)
+    + (kind === 'trap' ? Math.trunc(stats.additionalTraps || 0)
+        + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra : 0)
+    + (kind === 'mine' ? Math.trunc(stats.additionalMines || 0)
+        + Math.trunc(stats.mineSupport?.additional || 0) + assemblyExtra : 0);
   if (count <= 0) return null;
-  const periodic = evidence.kind === 'totem' || evidence.kind === 'brand';
-  const totemLife = evidence.kind === 'totem' ? totemMaxLife({
+  const periodic = kind === 'totem' || kind === 'brand';
+  const totemLife = kind === 'totem' ? totemMaxLife({
     definitionId:context.instance.definitionId,
     level:stats.gemLevel ?? context.instance.level,
     quality,
@@ -843,25 +927,28 @@ function deploymentForAction(s, stats) {
     playerLevel:s.level,
     increasedPct:stats.totemLifePct || 0,
   }) * count : null;
-  const focused = evidence.kind === 'totem' ? focusedBallistaInfo(context) : null;
+  const focused = kind === 'totem' ? focusedBallistaInfo(context) : null;
   const deployment = addDeployment(s.deployments, {
-    kind:evidence.kind,
+    kind:kind,
     sourceId:context.instance.id,
     count,
     duration:Number.isFinite(duration) && duration > 0 ? duration : null,
-    interval:effects?.detonationDelay ?? (periodic
+    interval:kind === 'trap' ? TRAP_TRIGGER_DELAY
+      : kind === 'mine' ? (effects?.detonationDelay
+          ?? (stats.mineSupport?.detonationMs ? stats.mineSupport.detonationMs / 1000 : .25))
+      : (periodic
       ? Math.max(.25, stats.interval / (focused?.attackSpeedMore ?? 1)) : null),
-    cooldown:profile.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
+    cooldown:profile?.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
     hp:totemLife,
     maxHp:totemLife,
   });
   // Decoy Totem taunts on placement and keeps refreshing while alive
   // (refreshTaunts); first-taunt-wins still applies against a live taunt.
-  if (evidence.kind === 'totem' && context.instance.definitionId === 'pob-decoy-totem' && s.enemy) {
+  if (kind === 'totem' && context.instance.definitionId === 'pob-decoy-totem' && s.enemy) {
     applyTaunt(s.enemy, {kind:'totem', id:deployment.id}, s.elapsed);
   }
-  if (evidence.kind === 'totem') noteTotemSummon(s, stats);
-  if (evidence.kind === 'brand' && stats.additionalBrandChance
+  if (kind === 'totem') noteTotemSummon(s, stats);
+  if (kind === 'brand' && stats.additionalBrandChance
     && random(s) < stats.additionalBrandChance) {
     addDeployment(s.deployments, {
       kind:'brand', sourceId:context.instance.id, count:1,
@@ -869,9 +956,11 @@ function deploymentForAction(s, stats) {
       cooldown:deployment.cooldown, hp:null, maxHp:null,
     });
   }
-  if (evidence.kind === 'trap' || (evidence.kind === 'mine' && !effects?.detonationDelay)) {
-    const detonated = detonateDeployment(s.deployments, deployment.id);
-  }
+  // Trap/mine caps: placing past the limit removes the oldest first
+  // (original behaviour), it never blocks the throw.
+  if (kind === 'trap') trimDeployments(s, 'trap', stats.trapLimitTotal);
+  if (kind === 'mine') trimDeployments(s, 'mine', stats.mineLimitTotal);
+  if (kind === 'trap') trapEventHooks(s, stats, 'throw');
   return deployment;
 }
 
@@ -887,37 +976,105 @@ function canPlaceMine(s, stats) {
   const armed = s.deployments.instances.reduce((total, instance) =>
     instance.kind === 'mine' && instance.detonation === 'armed' ? total + instance.count : total, 0);
   // Data/Misc.lua, characterConstants.base_number_of_remote_mines_allowed.
-  if (armed >= 15 + (stats.mineLimit || 0)) return false;
+  if (armed >= (stats.mineLimitTotal ?? 15 + (stats.mineLimit || 0))) return false;
   if (status.pool === 'life') {
     return !stats.chaosImmune && stats.lifeReservedPct + status.costPerMine / stats.fullLife <= .900001;
   }
   return status.costPerMine <= stats.manaCap;
 }
 
-function advanceDeployedActions(s, contexts, dt, recordDamage) {
-  // Mines ready during one fixed step form a detonation sequence in placement order.
+// Chain-detonate every armed mine in placement order (one sequence).
+// Blastchain Mine scales each mine by the mines detonated before it in
+// the sequence; High-Impact Mine rolls double damage per active mine;
+// Charged Mines grants charges per detonation. Returns true when the
+// encounter ended mid-sequence.
+function detonateArmedMines(s, contexts, recordDamage) {
   let priorMines = 0;
-  for (const deployment of s.deployments.instances) {
+  const armedTotal = s.deployments.instances.reduce((sum, d) =>
+    d.kind === 'mine' && d.status === 'active' ? sum + d.count : sum, 0);
+  for (const deployment of [...s.deployments.instances]) {
+    if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
+    const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
+    if (!context) continue;
+    const {stats, support} = statsForGemContext(s, context);
+    const status = stats.persistentSkillStatus[deployment.sourceId];
+    const mine = status?.mine ?? {projectiles:0};
+    const perDetonation = support.mine?.damagePerDetonation || 0;
+    const doublePerMine = support.mine?.doubleDamagePerMine || 0;
+    for (let index = 0; index < deployment.count; index++) {
+      let pulseSupport = support;
+      const scale = (1 + perDetonation * priorMines)
+        * (doublePerMine && random(s) < Math.min(1, doublePerMine * armedTotal) ? 2 : 1);
+      if (scale !== 1)
+        pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale};
+      if (s.charges?.enabled && s.enemy?.hp > 0) {
+        if (support.charges?.onMineFrenzy && random(s) < support.charges.onMineFrenzy)
+          grantSkillCharge(s.charges, 'frenzy');
+        if (support.charges?.onMinePower && random(s) < support.charges.onMinePower)
+          grantSkillCharge(s.charges, 'power');
+        if (stats.frenzyChargeOnMineDetonateChance
+            && random(s) < stats.frenzyChargeOnMineDetonateChance)
+          grantSkillCharge(s.charges, 'frenzy');
+        if (stats.powerChargeOnMineDetonateChance
+            && random(s) < stats.powerChargeOnMineDetonateChance)
+          grantSkillCharge(s.charges, 'power');
+      }
+      const pulse = {mine, priorMines};
+      withGemContext(s, context, () => attackEnemy(s, stats, pulseSupport, null, recordDamage, pulse));
+      priorMines++;
+      if (!s.enemy || s.enemy.hp <= 0) {
+        detonateDeployment(s.deployments, deployment.id);
+        return true;
+      }
+    }
+    detonateDeployment(s.deployments, deployment.id);
+  }
+  return false;
+}
+
+function advanceDeployedActions(s, contexts, dt, recordDamage) {
+  // Mines: chain-detonate once the armed count reaches the player's
+  // threshold (or Detonate Mines forces the sequence). The detonation
+  // delay of the oldest armed mine must also have elapsed.
+  const armedMines = s.deployments.instances.filter(d =>
+    d.kind === 'mine' && d.status === 'active');
+  if (armedMines.length && s.enemy?.hp > 0) {
+    const armedTotal = armedMines.reduce((sum, d) => sum + d.count, 0);
+    const oldest = armedMines[0];
+    const context = contexts.find(candidate => candidate.instance.id === oldest.sourceId);
+    if (context) {
+      const {stats} = statsForGemContext(s, context);
+      const delay = (oldest.interval ?? .25)
+        / Math.max(.01, 1 + (stats.mineDetonationSpeed || 0));
+      const ready = s.elapsed - oldest.startedAt + 1e-9 >= delay;
+      if (ready && (s.forceDetonateMines || armedTotal >= stats.mineDetonateThreshold)) {
+        s.forceDetonateMines = false;
+        if (detonateArmedMines(s, contexts, recordDamage)) return true;
+      }
+    }
+  }
+  for (const deployment of [...s.deployments.instances]) {
     if (deployment.status !== 'active' || !Number.isFinite(deployment.interval)) continue;
+    if (deployment.kind === 'mine') continue;
     const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
     if (!context) continue;
     const elapsed = s.elapsed - deployment.startedAt;
-    if (deployment.kind === 'mine') {
+    if (deployment.kind === 'trap') {
+      // A thrown trap triggers on the pack in front of it after the
+      // trigger delay; each trap in the throw triggers once.
+      if (elapsed + 1e-9 < deployment.interval) continue;
       const {stats, support} = statsForGemContext(s, context);
-      const status = stats.persistentSkillStatus[deployment.sourceId];
-      if (!stats.gemLayout.mainActive || !status?.active || !status.mine) continue;
-      const delay = deployment.interval / Math.max(.01, 1 + (stats.mineDetonationSpeed || 0));
-      if (elapsed + 1e-9 < delay) continue;
-      // Keep this mine's aura for its own explosion. Release its reservation
-      // before the next mine or linked action evaluates its budget.
+      if (!stats.gemLayout.mainActive) continue;
       for (let index = 0; index < deployment.count; index++) {
-        const pulse = {mine:status.mine, priorMines};
-        withGemContext(s, context, () => attackEnemy(s, stats, support, null, recordDamage, pulse));
-        priorMines++;
-        if (s.enemy.hp <= 0) break;
+        trapEventHooks(s, stats, 'trigger', support);
+        withGemContext(s, context, () =>
+          attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
+        if (!s.enemy || s.enemy.hp <= 0) {
+          detonateDeployment(s.deployments, deployment.id);
+          return true;
+        }
       }
       detonateDeployment(s.deployments, deployment.id);
-      if (s.enemy.hp <= 0) return true;
       continue;
     }
     const previous = Math.max(0, elapsed - dt);
@@ -1677,6 +1834,40 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.armorMorePct)result.armor*=1+result.armorMorePct;
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
+  // Trap/mine/banner contract keys (legendary batch produces these):
+  // default + fold legacy alias channels, resolve deployment modes and
+  // the placed-banner aura into the shared stat pools.
+  mergeTrapMineBannerStats(result);
+  result.trapMode=Boolean(support.trapMode);
+  result.mineMode=Boolean(support.mineMode);
+  result.trapSupport=support.trap||null;
+  result.mineSupport=support.mine||null;
+  result.assemblySupport=support.assembly||null;
+  result.trapLimitTotal=trapLimitOf(result,support);
+  result.mineLimitTotal=mineLimitOf(result,support);
+  result.minePerThrow=1+Math.trunc(result.additionalMines||0)
+    +Math.trunc(support.mine?.additional||0);
+  result.mineThresholdOptions=mineThresholdOptions(result.mineLimitTotal,result.minePerThrow);
+  result.mineDetonateThreshold=clampMineThreshold(
+    s.mineDetonateThreshold??5,result.mineLimitTotal,result.minePerThrow);
+  result.bannerSignature=bannerSignature(s);
+  result.placedBanner=(s.placedBanner&&s.placedBanner.until>s.elapsed)
+    ?placedBannerEffect(s.placedBanner,result):null;
+  if(result.placedBanner){
+    const aura=result.placedBanner;
+    result.accuracyPct+=aura.accuracyPct;
+    result.lifeOnBlock+=aura.lifeOnBlock;
+    result.suppression+=aura.suppressionPct;
+    result.movementSpeed+=aura.movementSpeedPct;
+    result.suppressedDamageTakenFlat=(result.suppressedDamageTakenFlat||0)
+      +aura.suppressedDamageTakenFlat;
+    result.areaOfEffectPct+=aura.areaOfEffectPct;
+    // War Banner: more melee physical damage (final). Folded as a
+    // more-multiplier on the physical share via meleePhysicalMorePct,
+    // consumed where typed damage is assembled.
+    result.meleePhysicalMorePct=(result.meleePhysicalMorePct||0)
+      +aura.meleePhysicalMorePct/100;
+  }
   result.additionalProjectiles += support.additionalProjectiles || 0;
   result.additionalProjectiles += result.socketedExtraProjectiles || 0;
   result.areaOfEffectPct += support.areaOfEffectPct || 0;
@@ -1785,6 +1976,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.block-=Math.floor(recentFire/result.dawnbreakerFirePerBlockPoint)
       *result.dawnbreakerBlockLossPct;
   }
+  if(result.placedBanner?.blockPct)result.block+=result.placedBanner.blockPct;
   const attackBlockRaw=result.block*(result.glancingBlows?2:1);
   const overcappedBlock=Math.max(0,attackBlockRaw-maxBlockCap);
   result.block=clamp(attackBlockRaw,0,maxBlockCap);
@@ -1826,6 +2018,8 @@ function calculateStats(s,inactiveEquipment={},context){
   if(skill.tags.includes('近战'))result.damagePct+=result.meleePct;
   if(skill.tags.includes('投射物'))result.damagePct+=result.projectilePct;
   if(skill.tags.includes('范围'))result.damagePct+=result.areaPct;
+  if(result.trapMode)result.damagePct+=result.trapDamagePct||0;
+  if(result.mineMode)result.damagePct+=result.mineDamagePct||0;
   if(skill.tags.includes('反击'))result.damagePct+=result.retaliationDamagePct||0;
   if(isMinion)result.damagePct+=result.minionPct;
   const isSpell=skill.tags.includes('法术'),isMelee=skill.tags.includes('近战');
@@ -1892,6 +2086,8 @@ function calculateStats(s,inactiveEquipment={},context){
     result.damageParts[type]=round((result.damageParts[type]||0)*1.4);
   if(result.elementalMoreFactor)for(const type of ['fire','cold','lightning'])
     result.damageParts[type]=round((result.damageParts[type]||0)*result.elementalMoreFactor);
+  if(result.meleePhysicalMorePct&&skill.tags.includes('近战')&&result.damageParts.physical)
+    result.damageParts.physical*=1+result.meleePhysicalMorePct;
   const typedTotal=Object.values(result.damageParts).reduce((a,v)=>a+v,0);
   // Conditional ascendancy effects, evaluated against live state (original rules).
   let condMore=0;
@@ -2053,8 +2249,28 @@ function calculateStats(s,inactiveEquipment={},context){
     result.interval*=1+result.actionSpeedPct;
   if (mine) {
     // PoB CalcSetup.lua defines a separate 0.3 second mine throw clock.
-    result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeed || 0)) * (1 + result.actionSpeedPct));
+    result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
+      + (support.mine?.throwSpeedPct || 0)) * (support.mine?.throwSpeedMore ?? 1)
+      * (1 + result.actionSpeedPct));
     result.mine = result.persistentSkillStatus[context.instance.id]?.mine;
+  } else if (result.mineMode) {
+    // Support-converted mine (Blastchain/High-Impact): same throw clock.
+    result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
+      + (support.mine?.throwSpeedPct || 0)) * (support.mine?.throwSpeedMore ?? 1)
+      * (1 + result.actionSpeedPct));
+  } else if (result.trapMode) {
+    // Trap throw time is 1 second, scaled by trap throwing speed.
+    result.interval = 1 / Math.max(.01, (1 + (result.trapThrowSpeedPct || 0)
+      + (support.trap?.throwSpeedPct || 0)) * (1 + result.actionSpeedPct));
+  }
+  if (skill.id === DETONATE_MINES_ID)
+    result.interval = .25 / Math.max(.01, 1 + result.actionSpeedPct);
+  if (result.trapMode && result.cooldown > 0) {
+    // Trap cooldown recovery (Advanced Traps + stats) stacks with the
+    // global recovery already divided into result.cooldown.
+    const recovery = (result.trapCooldownRecoveryPct || 0)
+      + (support.trap?.cooldownRecoveryPct || 0);
+    if (recovery) result.cooldown /= 1 + recovery;
   }
   // Totem placement speed (Focused Ballista summon cast speed and kin)
   // shortens the placement action only; the totem's own attack interval
@@ -2515,6 +2731,20 @@ function killEnemy(s,stats,context){
     return false;
   }
   e.killProcessed=true;
+  // Valour settles per cleared encounter. A placed banner blocks gain
+  // unless Perfidy/Inspirational (placedBannerGainValour) allows it.
+  {
+    const placedActive=s.placedBanner&&s.placedBanner.until>s.elapsed;
+    if(!placedActive||stats.placedBannerGainValour){
+      const gain=valourGainForEncounter(
+        {...e,rarity:e.pack?.wasRare?'rare':e.rarity})
+        *(1+(stats.valourGainPct||0));
+      if(gain>0){
+        s.valour=Math.min(VALOUR_MAX,(s.valour||0)+gain);
+        if(s.ascSys)s.ascSys.valour=s.valour;
+      }
+    }
+  }
   const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
   // Call of the Void: enemies chilled by your hits shatter as though frozen.
   const shattered=frozen||(playerKill&&context?.dotKill!==true
@@ -3465,6 +3695,93 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     e.actions = (e.actions || 0) + 1;
     return true;
   }
+  // Banner placement: consume all Valour, the placed aura scales with
+  // it and lasts until it expires (source duration + quality +
+  // bannerDurationPct + skill duration).
+  if (!deploymentPulse && isBannerId(skill.id)) {
+    const context = gemCalculationContexts.get(s);
+    if (!context?.instance) return false;
+    if (!paySkillCost(s, stats, pool)) return false;
+    const level = stats.gemLevel ?? context.instance.level;
+    const quality = context.instance.quality + context.qualityBonus;
+    const aura = bannerAura(skill.id, level, quality);
+    const duration = (aura?.duration ?? 10)
+      * (1 + (stats.bannerDurationPct || 0) + (stats.skillDurationPct || 0));
+    s.placedBanner = {id:skill.id, level, quality,
+      valour:Math.max(0, Math.min(VALOUR_MAX, s.valour || 0)),
+      until:s.elapsed + duration};
+    s.valour = 0;
+    // Mirror into the ascendancy system so Inspirational regen reads
+    // the same placed banner.
+    if (s.ascSys) {
+      s.ascSys.valour = 0;
+      s.ascSys.bannerValour = s.placedBanner.valour;
+      s.ascSys.bannerUntil = s.placedBanner.until;
+    }
+    s.actionCount++;
+    if (e) e.actions = (e.actions || 0) + 1;
+    addLog(s, 'combat', `插下${skill.name}，英勇 ${s.placedBanner.valour}。`);
+    return true;
+  }
+  // Detonate Mines: force the armed sequence on the next tick.
+  if (!deploymentPulse && skill.id === DETONATE_MINES_ID) {
+    if (!paySkillCost(s, stats, pool)) return false;
+    s.forceDetonateMines = true;
+    s.actionCount++;
+    if (e) e.actions = (e.actions || 0) + 1;
+    return true;
+  }
+  // Trap throw / support-mine placement: pay once, deploy, no direct
+  // hit. Native mines keep their reservation branch above.
+  if (!deploymentPulse && (stats.trapMode || stats.mineMode)) {
+    if (!paySkillCost(s, stats, pool)) return false;
+    noteBowManaSpent(s, skill, stats, pool);
+    const deployment = deploymentForAction(s, stats);
+    if (!deployment) return false;
+    s.actionCount++;
+    if (e) e.actions = (e.actions || 0) + 1;
+    flushManaforged(s, recordDamage);
+    return true;
+  }
+  // Non-direct trap pulses.
+  if (deploymentPulse?.trap && e?.hp > 0) {
+    const row = GEM_LEVEL_DATA[skill.id]?.sourceLevelRows[
+      Math.max(0, (stats.gemLevel ?? 1) - 1)]?.statValues ?? {};
+    if (skill.id === 'pob-conversion-trap') {
+      // Converted pack members stop attacking and turn on the pack;
+      // bosses/uniques are immune (original). No direct damage.
+      if (!e.isBoss) {
+        const seconds = (row.base_skill_effect_duration ?? 5300) / 1000
+          * (1 + (stats.skillDurationPct || 0));
+        e.convertedUntil = Math.max(e.convertedUntil || 0, s.elapsed + seconds);
+      }
+      return true;
+    }
+    if (skill.id === 'pob-bear-trap') {
+      const constants = GEM_LEVEL_DATA[skill.id]?.constantStats ?? {};
+      const seconds = (constants.base_skill_effect_duration ?? 3000) / 1000
+        * (1 + (stats.skillDurationPct || 0));
+      e.bearTrapUntil = Math.max(e.bearTrapUntil || 0, s.elapsed + seconds);
+      e.bearTrapTakenPct = (constants['bear_trap_damage_taken_+%_from_traps_and_mines'] ?? 25) / 100;
+      e.bearTrapSlowPct = Math.abs(constants['bear_trap_movement_speed_+%_final'] ?? -80) / 100;
+    }
+    if (skill.id === 'pob-siphoning-trap') {
+      const constants = GEM_LEVEL_DATA[skill.id]?.constantStats ?? {};
+      const seconds = (constants.base_skill_effect_duration ?? 3000) / 1000
+        * (1 + (stats.skillDurationPct || 0));
+      const members = Math.min(constants.ice_siphon_trap_max_beam_targets ?? 10,
+        Math.max(1, e.pack?.size || 1));
+      s.siphoningTrap = {until:s.elapsed + seconds,
+        lifeRegen:((row.skill_life_regeneration_per_minute_per_affected_enemy ?? 0) * members
+          + (row.skill_life_regeneration_per_minute_with_at_least_1_affected_enemy ?? 0)) / 60,
+        manaRegen:((row.skill_mana_regeneration_per_minute_per_affected_enemy ?? 0) * members
+          + (row.skill_mana_regeneration_per_minute_with_at_least_1_affected_enemy ?? 0)) / 60};
+    }
+  }
+  // Bear Trap: enemies take increased damage from traps and mines.
+  if ((deploymentPulse?.trap || deploymentPulse?.mine)
+      && e?.bearTrapUntil > s.elapsed && e.bearTrapTakenPct)
+    support = {...support, hitMore:(support.hitMore || 1) * (1 + e.bearTrapTakenPct)};
   if(!deploymentPulse)deploymentForAction(s,stats);
   if(isAutomaticMinionAction(s)){
     castAutomaticMinionAction(s,stats,(enemy,kind,amount,sourceUnitId)=>recordDamage(enemy,kind,amount,sourceUnitId));
@@ -4547,7 +4864,7 @@ function fireTrigger(s, event, recordDamage, amount = 0, spenderId = null) {
 function uniqueSkillHelpers(s,stats,recordDamage){
   return {
     recordDamage,
-    triggerSocketed(descriptor,triggerStats,record){
+    triggerSocketed(descriptor,triggerStats,record,scale=1){
       const contexts=activeGemContexts(s);
       let fired=false;
       for(const group of equippedGemGroups(s)){
@@ -4586,8 +4903,10 @@ function uniqueSkillHelpers(s,stats,recordDamage){
           if(!castStats.gemLayout.mainActive)continue;
           // Item triggers pay no cost (Mjölner: socketed Lightning
           // Spells have no Cost if Triggered) -- pool is null.
+          const scaledSupport=scale!==1
+            ?{...support,hitMore:(support.hitMore||1)*scale}:support;
           withGemContext(s,context,()=>
-            attackEnemy(s,castStats,support,null,record,'triggered'));
+            attackEnemy(s,castStats,scaledSupport,null,record,'triggered'));
           fired=true;
           if(!s.enemy||s.enemy.hp<=0)return fired;
         }
@@ -5336,7 +5655,21 @@ function advanceGameLoop(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified)s.enemyTimer+=dt*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified&&!(e.convertedUntil>s.elapsed))s.enemyTimer+=dt*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?.7:1)*(e.bearTrapUntil>s.elapsed?Math.max(.05,1-(e.bearTrapSlowPct||.8)):1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    // Siphoning Trap regen while its beams hold the pack.
+    if(s.siphoningTrap&&s.siphoningTrap.until>s.elapsed){
+      if(!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
+        s.playerHp+s.siphoningTrap.lifeRegen*dt);
+      s.mana=Math.min(stats.manaCap,(s.mana||0)+s.siphoningTrap.manaRegen*dt);
+    }
+    // Converted pack members turn on the pack (pack abstraction: their
+    // share of pack damage lands on the shared pool each second).
+    if(e.convertedUntil>s.elapsed&&e.hp>0&&!e.isBoss){
+      const amount=e.damage*packDamageFactor(e)*dt;
+      e.hp=Math.max(0,e.hp-amount);
+      recordEnemyDamage(e,'direct',amount,undefined,s.elapsed);
+      reconcilePack(s,stats);
+    }
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
     if(!s.stunTimer)delete s.recent.uninterruptedCast;
     if(needsRefresh(s,stats))stats=getStats(s);
@@ -5566,7 +5899,9 @@ function advanceGameLoop(s,seconds){
           : null;
         const totemRedirect = redirectTotem ? raw * stats.totemDamageRedirectPct : 0;
         if (totemRedirect > 0) woundTotem(s, stats, redirectTotem, totemRedirect);
-        const hitRaw=raw-redirected-totemRedirect;
+        // Defiance Banner: suppressed hits take flat less damage.
+        const hitRaw=Math.max(0,raw-redirected-totemRedirect
+          +(suppressed?(stats.suppressedDamageTakenFlat||0):0));
         let partsStats=stats;
         if(stats.defendDoubleArmourChance&&random(s)<stats.defendDoubleArmourChance){
           const doubled=(stats.armourForReduction||0)*2;
@@ -6327,6 +6662,13 @@ export function perform(s,type,p={}){
       const layout=socketInfo(s,getStats(s));
       res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':layout.inactive.length?'已保存配置，'+layout.inactive.length+' 项辅助暂停。请查看「技能插槽」。':'辅助连接已更新，成长经验分别保留。');break;
     }
+    case 'mine-threshold':{
+      const stats=getStats(s);
+      const value=clampMineThreshold(Number(p.value),
+        stats.mineLimitTotal,stats.minePerThrow);
+      s.mineDetonateThreshold=value;
+      return outcome(true,`地雷攒满 ${value} 颗连锁引爆。`);
+    }
     case 'autoFlask':s.autoFlask=!s.autoFlask;return outcome(true,s.autoFlask?`低于 ${Math.round(s.flaskThreshold*100)}% 生命时自动喝药。`:'自动生命药剂已关闭。');
     case 'autoMaps':s.autoMaps=!s.autoMaps;return outcome(true,s.autoMaps?'完成后自动开启同阶或更低地图。':'完成后返回永夜王座。');
     case 'map-start':{
@@ -6528,6 +6870,32 @@ export function deserializeGame(text){
   if(raw.intensitySkillId!==null&&typeof raw.intensitySkillId!=='string')throw Error('强度状态无效。');
   if(raw.intensityStacks===undefined)raw.intensityStacks=0;
   if(!Number.isInteger(raw.intensityStacks)||raw.intensityStacks<0||raw.intensityStacks>20)throw Error('强度层数无效。');
+  // Trap/mine/banner state defaults + validation (2026-12-27).
+  if(raw.mineDetonateThreshold===undefined)raw.mineDetonateThreshold=5;
+  if(!Number.isInteger(raw.mineDetonateThreshold)
+    ||raw.mineDetonateThreshold<1||raw.mineDetonateThreshold>200)
+    throw Error('地雷引爆阈值无效。');
+  if(raw.valour===undefined)raw.valour=0;
+  if(!finite(raw.valour,0,VALOUR_MAX))throw Error('英勇值无效。');
+  if(raw.placedBanner===undefined)raw.placedBanner=null;
+  if(raw.placedBanner!==null){
+    const banner=raw.placedBanner;
+    if(!banner||!isBannerId(banner.id)
+      ||!Number.isInteger(banner.level)||banner.level<1||banner.level>40
+      ||!Number.isInteger(banner.quality)||banner.quality<0||banner.quality>40
+      ||!finite(banner.valour,0,VALOUR_MAX)
+      ||!finite(banner.until,0,raw.elapsed+3600))
+      throw Error('已插旗帜状态无效。');
+  }
+  if(raw.forceDetonateMines!==undefined
+    &&typeof raw.forceDetonateMines!=='boolean')
+    throw Error('地雷引爆标记无效。');
+  if(raw.siphoningTrap!==undefined&&raw.siphoningTrap!==null){
+    const siphon=raw.siphoningTrap;
+    if(!siphon||!finite(siphon.until,0,raw.elapsed+120)
+      ||!finite(siphon.lifeRegen,0,1e9)||!finite(siphon.manaRegen,0,1e9))
+      throw Error('虹吸陷阱状态无效。');
+  }
   if(raw.unleashSeals===undefined)raw.unleashSeals=0;
   if(!Number.isInteger(raw.unleashSeals)||raw.unleashSeals<0||raw.unleashSeals>10)throw Error('解放印记无效。');
   for(const key of ['unleashSealAcc','unleashSealAt']){
@@ -6653,10 +7021,16 @@ export function deserializeGame(text){
     const mine = POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === definitionId)?.mine;
     if (mine) {
       const source = resolvePersistentDeployment(definitionId);
+      // Count/duration scale with Minefield, additional mines and
+      // mine duration modifiers since the threshold system landed.
       if (deployment.kind !== 'mine' || deployment.interval !== source.detonationDelay ||
-          deployment.duration !== source.mineDuration || deployment.count !== 1 || deployment.cooldown !== 0 ||
+          !(deployment.duration >= source.mineDuration * .5) || deployment.count < 1 ||
+          deployment.cooldown !== 0 ||
           !activeGemContexts(raw).some(context => context.instance.id === deployment.sourceId)) throw Error('地雷部署状态无效。');
-    } else if (deployment.kind === 'mine' && deployment.interval !== null) throw Error('地雷部署来源无效。');
+    } else if (deployment.kind === 'mine'
+        && !(Number.isFinite(deployment.interval) && deployment.interval > 0
+          && deployment.interval <= 2 && deployment.count >= 1))
+      throw Error('地雷部署来源无效。');
   }
   if (!['blood','sand'].includes(raw.stance) || !finite(raw.stanceReadyAt, 0, raw.elapsed + 200)) throw Error('姿态或切换冷却无效。');
   if(!compatibleHands(raw.equipment.weapon,raw.equipment.offhand))throw Error('主副手搭配无效。');

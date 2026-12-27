@@ -158,8 +158,9 @@ export function tickAscSystems(s, stats, dt, random) {
       }
     }
   }
-  // Banners discarded 2026-12-26 (user decision): no Valour is
-  // generated and no banner is placed.
+  // Banners wired 2026-12-27: Valour gain/placement live in the
+  // engine (s.valour / s.placedBanner) and mirror into a.valour /
+  // a.bannerValour / a.bannerUntil for Inspirational.
   if (stats.banner) a.valour = Math.min(50, a.valour);
   // Sentinel of Radiance is a permanent summon (infinite duration). It is
   // summoned once at full life; if it dies there is no recast hook, so it

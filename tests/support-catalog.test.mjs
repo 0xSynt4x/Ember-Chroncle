@@ -16,6 +16,7 @@ import {makePobMod} from '../src/items/pob-mods.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {isGemAvailable} from '../src/skills/gem-instances.mjs';
+import {isWiredGemId} from '../src/skills/gem-scope.mjs';
 import {enemyDefense} from '../src/combat/defense.mjs';
 
 const gem=id=>SUPPORTS.find(g=>g.id===id);
@@ -24,8 +25,9 @@ const coverage=JSON.parse(readFileSync(new URL('../work/skill-gem-coverage-basel
 const deferredSupportIds=new Set(coverage.rows
   .filter(row=>row.roles.includes('support')&&['deferred','user-deferred'].includes(row.phaseStatus))
   .map(row=>row.id));
-// User decision 2026-12-25: traps/mines cut, rune supports deferred.
-for (const id of ['mechanic-rune-trap','mechanic-rune-mine']) deferredSupportIds.add(id);
+// Trap/mine/banner supports wired 2026-12-27: the frozen baseline
+// still marks them deferred, availability follows the wired scope.
+for (const id of [...deferredSupportIds]) if (isWiredGemId(id)) deferredSupportIds.delete(id);
 // A level-100 character with only the given support linked, at the given gem level.
 function linked(id,level=20,quality=0,skillId='cleave'){
   const s=createGame('scion',5);s.level=100;

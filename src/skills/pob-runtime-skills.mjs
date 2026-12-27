@@ -8,14 +8,15 @@ import {pobActiveSkillEffects} from './pob-active-damage.mjs';
 export {POB_ACTIVE_DAMAGE_REGISTRY, POB_ACTIVE_DAMAGE_TESTS, pobActiveEncounter, pobActiveDamageProfile,
   pobActiveSkillEffects, pobActiveExposure, applyPobActiveDot, advancePobActiveDots} from './pob-active-damage.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
+import {effectiveGemPhaseStatus,isWiredGemId} from './gem-scope.mjs';
 
 const definitions = new Map(POB_GEM_DEFINITIONS
-  .filter(definition => definition.phaseStatus === 'in-scope' && definition.roles.includes('active'))
+  .filter(definition => effectiveGemPhaseStatus(definition) === 'in-scope' && definition.roles.includes('active'))
   .map(definition => [definition.id, definition]));
 const skillCache = new Map();
 const vaalProfileCache = new Map();
 const displayProfileCache = new Map();
-const inScopeDefinitions = POB_GEM_DEFINITIONS.filter(definition => definition.phaseStatus === 'in-scope');
+const inScopeDefinitions = POB_GEM_DEFINITIONS.filter(definition => effectiveGemPhaseStatus(definition) === 'in-scope');
 const definitionsByEffect = new Map(inScopeDefinitions.map(definition => [definition.effectId, definition]));
 const supportCatalogById = new Map(POB_SUPPORT_GEMS.map(entry => [entry.id, entry]));
 const localizedNames = new Map(POB_PERSISTENT_EFFECT_GEMS.map(entry => [entry.id, entry.name]));
@@ -25,8 +26,9 @@ const localizedTypes = {
   Attack:'攻击', Melee:'近战', Spell:'法术', Minion:'召唤', Duration:'持续', Area:'范围',
   Projectile:'投射物', Chaining:'连锁', Chains:'连锁', Fire:'火焰', Cold:'冰霜', Lightning:'闪电',
   Chaos:'混沌', Physical:'物理', Warcry:'战吼', Movement:'位移', Travel:'旅行', Mine:'地雷',
-  Trap:'陷阱', Totem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'咒印',
-  Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击', Retaliation:'反击',
+  Trap:'陷阱', Trapped:'陷阱', RemoteMined:'地雷', trap:'陷阱', mine:'地雷', banner:'旗帜',
+  Totem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'咒印',
+  Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击', Retaliation:'反击', Banner:'旗帜',
 };
 const weaponTypes = {
   'One Handed Axe':'axe', 'Two Handed Axe':'axe',
@@ -60,7 +62,7 @@ function sourceNotApplicable(sourcePath, reason) {
 function supportDisplayProfile(id, options) {
   const catalog = supportCatalogById.get(id);
   const data = GEM_LEVEL_DATA[id];
-  if (!catalog || catalog.phaseStatus !== 'in-scope' || !data?.sourceLevelRows?.length) return null;
+  if (!catalog || (catalog.phaseStatus !== 'in-scope' && !isWiredGemId(catalog.id)) || !data?.sourceLevelRows?.length) return null;
 
   const level = options.level ?? 1;
   if (!Number.isInteger(level) || level < 1 || level > data.sourceLevelRows.length) {
@@ -83,7 +85,7 @@ function supportDisplayProfile(id, options) {
     name:definition?.name ?? catalog.name,
     roles:definition?.roles ?? ['support'],
     category:definition?.definitionCategory ?? 'support',
-    phaseStatus:catalog.phaseStatus,
+    phaseStatus:isWiredGemId(catalog.id) ? 'in-scope' : catalog.phaseStatus,
     phaseReason:catalog.phaseReason,
     level,
     levelRequirement:data.requirements?.[level - 1] ?? row.levelRequirement,
@@ -304,7 +306,7 @@ export function pobRuntimeSkill(id, options = {}) {
       requirements:structuredClone(rows.sourceGem.requirements),
       sourceLevelRequirements:[...rows.requirements],
       sourceFields:structuredClone(profile.sourceEvidence.sourceLevelRow.sourceFields ?? {}),
-      phaseStatus:definition.phaseStatus,
+      phaseStatus:effectiveGemPhaseStatus(definition),
     },
   };
   skillCache.set(cacheKey, skill);

@@ -11,9 +11,9 @@ const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 test('coverage matrix accounts for all PoB source rows and the frozen current phase', () => {
   assert.equal(matrix.rows.length, 822);
   assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 822);
-  assert.deepEqual(matrix.scope.counts, {'in-scope': 470, deferred: 268, 'user-deferred': 4, discarded: 80}); // 2026-12-25 scope decisions
+  assert.deepEqual(matrix.scope.counts, {'in-scope': 524, deferred: 255, 'user-deferred': 1, discarded: 42}); // trap/mine/banner wired 2026-12-27
   assert.equal(matrix.validation.mixedActiveSupportRows, 19);
-  assert.deepEqual(matrix.validation.userDeferredEffects, ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
+  assert.deepEqual(matrix.validation.userDeferredEffects, ['Temporal Rift']);
 });
 
 test('runtime and behavior evidence comes from explicit profiles with named assertions', () => {
@@ -112,7 +112,7 @@ test('every current-phase gap remains attached to its source row and blocks comp
 
 test('user-deferred gems remain individually recorded with a reason and next phase', () => {
   const userDeferred = matrix.rows.filter(row => row.phaseStatus === 'user-deferred');
-  assert.deepEqual(userDeferred.map(row => row.name).sort(), ['Defiance Banner', 'Dread Banner', 'Temporal Rift', 'War Banner']);
+  assert.deepEqual(userDeferred.map(row => row.name).sort(), ['Temporal Rift']);
   for (const row of userDeferred) {
     assert.ok(row.phaseReason);
     assert.ok(row.nextPhase);

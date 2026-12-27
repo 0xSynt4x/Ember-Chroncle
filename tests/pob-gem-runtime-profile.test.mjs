@@ -12,6 +12,7 @@ import {
   POB_GEM_DEFINITIONS,
   POB_GEM_DEFINITION_SOURCE_SHA256,
 } from '../src/data/pob-gem-definitions.mjs';
+import {effectiveGemPhaseStatus} from '../src/skills/gem-scope.mjs';
 import {
   POB_GEM_RUNTIME_PROFILE_IDS,
   pobGemRuntimeProfile,
@@ -22,7 +23,7 @@ const sourceRoot = new URL('../PathOfBuilding-dev/src/Data/', import.meta.url);
 const sourceFiles = new Map();
 
 function currentRuntimeDefinitions() {
-  return POB_GEM_DEFINITIONS.filter(gem => gem.phaseStatus === 'in-scope'
+  return POB_GEM_DEFINITIONS.filter(gem => effectiveGemPhaseStatus(gem) === 'in-scope'
     && gem.roles.some(role => role === 'active' || role === 'persistent'));
 }
 
@@ -64,7 +65,7 @@ test('runtime profiles expose every current in-scope active and persistent sourc
   // Bodyswap of Sacrifice) minus 4 user-deferred banners/Temporal Rift
   // leaves 517 phase in-scope active/persistent gems (built transfigured
   // gems stay usable).
-  assert.equal(eligible.length, 485); // trap/mine discarded 2026-12-26
+  assert.equal(eligible.length, 528); // trap/mine/banner wired 2026-12-27
   assert.equal(POB_GEM_RUNTIME_PROFILE_IDS.length, eligible.length);
   assert.deepEqual(POB_GEM_RUNTIME_PROFILE_IDS, eligible.map(gem => gem.id));
 
@@ -225,7 +226,7 @@ test('native damage, sequence, resource, and mechanic records preserve separate 
   assert.ok(pobGemRuntimeProfile('fireball').unresolvedMechanics.some(mechanic =>
     mechanic.mechanic === 'projectile-hit-count'));
   assert.equal(pobGemRuntimeProfile('pob-detonate-dead').mechanics.corpses.status, 'present');
-  assert.equal(pobGemRuntimeProfile('pob-fire-trap'), null); // trap/mine discarded 2026-12-26
+  assert.ok(pobGemRuntimeProfile('pob-fire-trap')); // trap/mine wired 2026-12-27
   assert.equal(pobGemRuntimeProfile('pob-cold-snap').mechanics.ground.status, 'present');
   assert.equal(pobGemRuntimeProfile('fireball').weaponTypes.status, 'notApplicable');
   assert.equal(profile.consumerStatus.status, 'not-integrated');

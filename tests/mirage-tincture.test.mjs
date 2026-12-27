@@ -95,10 +95,10 @@ test('equipped tincture activates, burns mana, deactivates at threshold', () => 
   assert.ok((slot.cooldownUntil || 0) > 0, 'deactivated into cooldown at threshold');
 });
 
-test('banners are discarded by user decision', () => {
+test('banners are in scope since the banner system landed', () => {
   for (const effectId of ['WarBanner', 'DreadBanner', 'DefianceBanner', 'SupportBloodsoakedBanner']) {
     const scope = classifyGemScope({effectId});
-    assert.equal(scope.completionStatus, 'discarded', effectId);
-    assert.equal(scope.phaseStatus, 'deferred', effectId);
+    assert.equal(scope.completionStatus, 'in-scope', effectId);
+    assert.equal(scope.phaseStatus, 'in-scope', effectId);
   }
 });

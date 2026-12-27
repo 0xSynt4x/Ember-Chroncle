@@ -9,6 +9,7 @@ import {
   POB_GEM_DEFINITION_SOURCE_SHA256,
 } from '../data/pob-gem-definitions.mjs';
 import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
+import {effectiveGemPhaseStatus} from './gem-scope.mjs';
 
 // These requirements are imported from the exact PoB skill declarations by
 // tools/import-pob-active-gem-catalog.mjs. Keep the runtime profile on that
@@ -20,7 +21,7 @@ const sourceWeaponRequirementsById = new Map(
 );
 
 const runtimeDefinitions = POB_GEM_DEFINITIONS.filter(gem =>
-  gem.phaseStatus === 'in-scope'
+  effectiveGemPhaseStatus(gem) === 'in-scope'
   && gem.roles.some(role => role === 'active' || role === 'persistent'));
 const definitionById = new Map(runtimeDefinitions.map(gem => [gem.id, gem]));
 
@@ -430,7 +431,7 @@ function profileFor(definition, data, level, quality, requestedActorLevel) {
     name: definition.name,
     roles: [...definition.roles],
     category: definition.definitionCategory,
-    phaseStatus: definition.phaseStatus,
+    phaseStatus: effectiveGemPhaseStatus(definition),
     phaseReason: definition.phaseReason,
     level,
     levelRequirement: row.levelRequirement,

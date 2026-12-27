@@ -14,7 +14,7 @@ import {resolvedEquipmentStats} from '../items/equipment-requirements.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {pobGemRuntimeProfile} from '../skills/pob-gem-runtime-profile.mjs';
-import {RETALIATION_DISCARDED_IDS} from '../skills/gem-scope.mjs';
+import {RETALIATION_DISCARDED_IDS,effectiveGemPhaseStatus} from '../skills/gem-scope.mjs';
 import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
@@ -23,7 +23,7 @@ export const GEM_IDS=[...new Set([
   ...SKILLS.map(g=>g.id),
   ...SUPPORTS.map(g=>g.id).filter(id=>!RETALIATION_DISCARDED_IDS.has(id)),
   ...POB_PERSISTENT_EFFECT_GEMS.map(g=>g.id),
-  ...POB_GEM_DEFINITIONS.filter(g => g.phaseStatus === 'in-scope' && !RETALIATION_DISCARDED_IDS.has(g.id)).map(g => g.id),
+  ...POB_GEM_DEFINITIONS.filter(g => effectiveGemPhaseStatus(g) === 'in-scope' && !RETALIATION_DISCARDED_IDS.has(g.id)).map(g => g.id),
 ])];
 export const newGems=()=>Object.fromEntries(GEM_IDS.map(id=>[id,{level:1,xp:0}]));
 export const gemXpForLevel=level=>level>=20?0:Math.round(2500*1.75**(level-1));
@@ -464,9 +464,30 @@ export function supportBonuses(s, stats, excludeId){
         s.actorLevel ?? source.requirements[index]),
         {permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
          minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length,
+         // Charged Traps/Mines per-charge lines read live charge counts.
+         frenzyCharges:s.charges?.stacks?.frenzy?.length||0,
+         powerCharges:s.charges?.stacks?.power?.length||0,
          // Intensity stacks (base cap 3, +maxIntensityBonus from the
          // Intensity cluster notable) scale Intensify/Pinpoint lines.
          intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0))});
+    }
+  }
+  // Trap/mine supports (wired 2026-12-27): fold the deployment
+  // channels into the shared damage/increased pools when the linked
+  // skill actually is a trap/mine (native tag or support-converted).
+  // Throw counts, limits and event chances stay on b.trap/b.mine/
+  // b.assembly/b.charges for the engine deployment path.
+  {
+    const tags = skillFor(s)?.tags || [];
+    if (b.trap?.enabled || tags.includes('陷阱')) {
+      b.damage *= (b.trap?.damageMore ?? 1) * (b.deploymentDamageMore ?? 1);
+      b.increased.all += b.trap?.damagePct || 0;
+      b.trapMode = true;
+    }
+    if (b.mine?.enabled || tags.includes('地雷')) {
+      b.damage *= (b.mine?.damageMore ?? 1) * (b.deploymentDamageMore ?? 1);
+      b.increased.all += b.mine?.damagePct || 0;
+      b.mineMode = true;
     }
   }
   // Seal Mender: Unleash seals gain faster.

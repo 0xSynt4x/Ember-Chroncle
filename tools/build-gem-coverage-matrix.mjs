@@ -275,8 +275,8 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 822 && phaseCounts['in-scope'] === 491 && phaseCounts.deferred === 237
-      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 93 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: rows.length === 822 && phaseCounts['in-scope'] === 524 && phaseCounts.deferred === 255
+      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 42 && new Set(rows.map(row => row.projectId)).size === rows.length
       && unresolvedRows.length === 0,
   },
   rows,
@@ -420,6 +420,29 @@ function resolveRuntimeProfile(input) {
       [behavior('link-pact-gems.test.mjs',
         'link gems establish on a living minion and grant level-row buffs',
         'Sockets link gems, links to a living minion, and checks level-row buff values.', projectId)]);
+  }
+  // Trap/mine/banner actives without a damage-registry profile
+  // (wired 2026-12-27): conversion trap, detonate mines, banners.
+  if (['pob-conversion-trap','pob-gem-detonate-mines','pob-war-banner',
+      'pob-dread-banner','pob-defiance-banner'].includes(projectId)) {
+    const banner = projectId.endsWith('-banner');
+    return build('deployment', banner ? 'placed banner aura'
+        : projectId === 'pob-gem-detonate-mines' ? 'mine detonation trigger'
+        : 'conversion trap',
+      [evidence('base_skill_effect_duration', levelData.source,
+        banner ? 'src/skills/trap-mine-banner.mjs#bannerAura'
+          : 'src/core/engine.mjs#attackEnemy',
+        banner ? 'placed banner duration and valour scaling'
+          : projectId === 'pob-gem-detonate-mines'
+            ? 'forced mine chain detonation'
+            : 'converted pack duration')],
+      [behavior('trap-mine-banner.test.mjs',
+        banner ? 'valour settles per encounter and placed banner consumes it'
+          : projectId === 'pob-gem-detonate-mines'
+            ? 'blastchain mines wait for the threshold then chain as one sequence'
+            : 'trap triggers on the pack and clears minions through the pack multiplier',
+        'Sockets the gem, runs combat ticks and checks the trap/mine/banner settlement.',
+        projectId)]);
   }
   const deployment = deploymentRuntimeProfile(projectId, build);
   if (deployment) return deployment;

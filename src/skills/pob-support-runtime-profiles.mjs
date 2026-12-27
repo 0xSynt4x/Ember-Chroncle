@@ -11,6 +11,7 @@ const supportBonusIds = [
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_SUPPORT_EFFECT_PROFILES} from './pob-support-effect-rules.mjs';
 import {POB_SUPPORT_SECONDARY} from './pob-support-link-rules.mjs';
+import {isWiredGemId} from './gem-scope.mjs';
 
 const supportBonusProfile = {
   runtimeConsumer: {path: 'src/core/systems.mjs', export: 'supportBonuses'},
@@ -729,7 +730,7 @@ function runtimeProfile(row) {
 const profiles = {};
 const consumersByEffect = {};
 for (const row of POB_SUPPORT_GEMS) {
-  if (row.phaseStatus !== 'in-scope') continue;
+  if (row.phaseStatus !== 'in-scope' && !isWiredGemId(row.id)) continue;
   const profile = runtimeProfile(row);
   consumersByEffect[row.effectId] = profile;
   const canonical = sourceProfiles.get(row.effectId).id;

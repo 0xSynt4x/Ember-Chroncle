@@ -10,7 +10,7 @@ import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
-import {isTrapMineGem} from './gem-scope.mjs';
+import {effectiveGemPhaseStatus} from './gem-scope.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
 // Class equipment permissions are checked separately by the equip action.
@@ -87,6 +87,45 @@ const POB_DIRECT_SKILLS=Object.entries(POB_ACTIVE_ADAPTERS).map(([id,adapter])=>
   return result;
 });
 SKILLS.push(...POB_DIRECT_SKILLS);
+
+// Trap/mine/banner actives wired 2026-12-27: source-backed runtime
+// shells join SKILLS so the shop/drop/starter pools (which read
+// SKILLS+SUPPORTS) carry them. Transfigured variants stay out of the
+// pools via the alt rule; Smoke Mine stays discarded (movement).
+const TRAP_MINE_BANNER_ACTIVE_IDS=[
+  'pob-bear-trap','pob-blade-trap','pob-conversion-trap','pob-explosive-trap',
+  'pob-fire-trap','pob-flamethrower-trap','pob-ice-trap','pob-lightning-spire-trap',
+  'pob-lightning-trap','pob-seismic-trap','pob-siphoning-trap','pob-vaal-lightning-trap',
+  'pob-icicle-mine','pob-pyroclast-mine','pob-stormblast-mine','pob-gem-detonate-mines',
+  'pob-war-banner','pob-dread-banner','pob-defiance-banner',
+];
+const TRAP_MINE_BANNER_DESCRIPTIONS_ZH={
+  'pob-bear-trap':'投掷捕熊陷阱，触发时造成物理伤害并使敌人减速，期间敌人从陷阱与地雷承受更多伤害。',
+  'pob-blade-trap':'投掷飞刃陷阱，触发时旋转并对周围敌人造成武器伤害。',
+  'pob-conversion-trap':'投掷转化陷阱，触发时使敌人倒戈攻击同伴一段时间。',
+  'pob-explosive-trap':'投掷爆裂陷阱，触发时爆炸并产生多次次级爆炸。',
+  'pob-fire-trap':'投掷火焰陷阱，触发时爆炸并留下燃烧地面。',
+  'pob-flamethrower-trap':'投掷喷火陷阱，触发后持续喷射火焰。',
+  'pob-ice-trap':'投掷冰霜陷阱，触发时对范围造成冰霜伤害。',
+  'pob-lightning-spire-trap':'投掷电塔陷阱，触发后持续射出闪电束。',
+  'pob-lightning-trap':'投掷闪电陷阱，触发时射出多道闪电投射物。',
+  'pob-seismic-trap':'投掷地震陷阱，触发后连续引发多次地震波。',
+  'pob-siphoning-trap':'投掷虹吸陷阱，触发后连接敌人造成冰霜持续伤害并回复生命与魔力。',
+  'pob-vaal-lightning-trap':'投掷瓦尔闪电陷阱，触发时射出闪电并留下感电地面。',
+  'pob-icicle-mine':'布置冰锥地雷，引爆时射出冰锥投射物；武装时降低附近敌人暴击抗性。',
+  'pob-pyroclast-mine':'布置火山地雷，引爆时喷发火焰投射物；武装时使附近敌人火焰暴露。',
+  'pob-stormblast-mine':'布置风暴爆破地雷，引爆时造成闪电范围伤害；武装时敌人承受更多伤害。',
+  'pob-gem-detonate-mines':'立即连锁引爆全部已布置的地雷。',
+  'pob-war-banner':'插下战争旗帜，消耗全部英勇，提高近战物理伤害与命中，消耗越多效果越强。',
+  'pob-dread-banner':'插下恐惧旗帜，消耗全部英勇，提高格挡几率，格挡时回复生命。',
+  'pob-defiance-banner':'插下抗争旗帜，消耗全部英勇，提高移动速度与法术压制。',
+};
+for(const id of TRAP_MINE_BANNER_ACTIVE_IDS){
+  const runtime=pobRuntimeSkill(id);
+  if(!runtime)throw Error('陷阱/地雷/旗帜主动技能缺少运行定义：'+id);
+  runtime.description=TRAP_MINE_BANNER_DESCRIPTIONS_ZH[id]??runtime.description;
+  if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
+}
 
 // These PoB minion-tagged active gems are automatic main-skill actions, but
 // their ally-targeting and sacrifice effects still need runtime integration.
@@ -541,24 +580,31 @@ for (const row of POB_SUPPORT_GEMS) {
   if (!SUPPORTS.some(candidate => candidate.id === definition.id)) SUPPORTS.push(definition);
 }
 
-// Trap/mine gems discarded as a class (user decision 2026-12-26): remove
-// them from the playable definitions and therefore from every drop pool.
-{
-  const definitionById = new Map(POB_GEM_DEFINITIONS.map(d => [d.id, d]));
-  const isDiscarded = gem => {
-    const definition = definitionById.get(gem.id)
-      ?? POB_SUPPORT_GEMS.find(row => row.projectSupportId === gem.id || row.id === gem.id);
-    const tags = definition?.tags ?? definition?.sourceFields?.tags ?? [];
-    return isTrapMineGem({effectId: definition?.effectId, tags});
-  };
-  for (const list of [SKILLS, SUPPORTS]) {
-    for (let i = list.length - 1; i >= 0; i--) if (isDiscarded(list[i])) list.splice(i, 1);
-  }
-}
+// Trap/mine/banner gems are in scope since 2026-12-27; their supports
+// arrive through the POB_SUPPORT_GEMS loop above like every other
+// source support. Post-3.19 members (Bloodsoaked Banner, Locus Mine,
+// Invention) stay out of acquisition via version-exclusions.
 
-const MANUAL_GEM_NAMES_ZH={split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵魂汲取'};
+const MANUAL_GEM_DESCRIPTIONS_ZH={
+  'mechanic-rune-trap':'辅助法术或弓/法杖攻击技能：改为投掷陷阱，敌人靠近时由陷阱施放该技能。',
+  'mechanic-rune-mine':'辅助法术或弓/法杖攻击技能：改为布置地雷，引爆时施放该技能，连锁中每颗先爆地雷提高后续伤害。',
+  'pob-support-multiple-traps':'辅助陷阱技能：额外投掷两个陷阱，并提高陷阱上限。',
+  'pob-support-cluster-traps':'辅助陷阱技能：额外投掷两个陷阱，并大幅提高陷阱上限。',
+  'pob-support-trap-and-mine-damage':'辅助陷阱或地雷技能：提高伤害，但降低投掷速度。',
+  'pob-support-minefield':'辅助地雷技能：额外布置四颗地雷并提高地雷上限，但降低投掷速度。',
+  'pob-support-advanced-traps':'辅助陷阱技能：提高陷阱冷却回复与投掷速度。',
+  'pob-support-charged-traps':'辅助陷阱技能：陷阱触发时有几率获得暴击球与狂怒球，并按球数提高投掷速度与暴击伤害。',
+  'pob-support-charged-mines':'辅助地雷技能：地雷引爆时有几率获得暴击球与狂怒球，并按球数提高投掷速度与暴击几率。',
+  'pob-support-high-impact-mine':'辅助技能改为地雷：附近每颗武装地雷提高双倍伤害几率。',
+  'pob-support-swift-assembly':'辅助陷阱或地雷技能：投掷时有几率额外投掷一至三颗。',
+  'pob-support-locus-mine':'辅助技能改为地雷，布置在敌人位置附近。',
+  'pob-support-invention':'辅助陷阱或地雷技能，提高其效果。',
+  'pob-support-bloodsoaked-banner':'辅助旗帜技能，插旗时产生额外效果。',
+};
+const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵魂汲取'};
 for (const gem of [...SKILLS, ...SUPPORTS]) {
   if (MANUAL_GEM_NAMES_ZH[gem.id]) gem.name = MANUAL_GEM_NAMES_ZH[gem.id];
+  if (MANUAL_GEM_DESCRIPTIONS_ZH[gem.id]) gem.description = MANUAL_GEM_DESCRIPTIONS_ZH[gem.id];
   if (GEM_NAMES_ZH[gem.id]) gem.name = GEM_NAMES_ZH[gem.id];
   if (GEM_DESC_ZH[gem.description]) gem.description = GEM_DESC_ZH[gem.description];
 }
@@ -570,7 +616,7 @@ const supportById = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.id,gem]));
 const supportByEffect = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.effectId,gem]));
 
 export const POB_CATALOG_DEFINITIONS = Object.freeze(POB_GEM_DEFINITIONS
-  .filter(definition=>definition.phaseStatus==='in-scope'));
+  .filter(definition=>effectiveGemPhaseStatus(definition)==='in-scope'));
 
 /** Resolve a catalogue label to an existing project name or an explicit Chinese PoB entry. */
 export function pobGemDisplayName(id, role='active') {

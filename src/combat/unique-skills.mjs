@@ -955,6 +955,38 @@ export function tickUniqueSkills(state,stats,dt,helpers){
           us.counters.petrifyNext=(us.counters.petrifyNext||now)+.3;
         }
       }
+    }else if(name==='Snipe'){
+      // Assailum Snipe (original stage mechanism): channel stages at
+      // the skill's attack-time cadence (1s cast x 80% attack speed
+      // multiplier = 0.8s/stage, scaled by attack speed), up to
+      // snipe_max_stacks (6) + Assailum's +2, then release: socketed
+      // non-channelling bow skills trigger with per-stage more hit
+      // damage (source row, level 30: +128% per stage) and the 0.05s
+      // triggered-bow cooldown. Idle abstraction: always channel to
+      // full stages while an enemy is present.
+      if(enemy?.hp>0&&state.equipment?.weapon?.weaponType==='bow'){
+        const maxStages=(data?.constantStats?.snipe_max_stacks||6)+2;
+        const stageSeconds=.8/Math.max(.1,1+(stats.attackSpeed||0));
+        if(now>=(us.counters.snipeNext||0)){
+          us.counters.snipeNext=now+stageSeconds;
+          us.stacks.snipeStages=(us.stacks.snipeStages||0)+1;
+          if(us.stacks.snipeStages>=maxStages){
+            const stages=us.stacks.snipeStages;
+            us.stacks.snipeStages=0;
+            const perStage=row?.statValues?.[
+              'snipe_triggered_skill_hit_damage_+%_final_per_stage']??128;
+            const scale=1+stages*perStage/100;
+            const fired=helpers.triggerSocketed?.(
+              {...descriptor,kind:'socketed',socketKind:'bow'},
+              stats,helpers.recordDamage,scale);
+            if(!fired){
+              const hit=uniqueSkillHit(state,stats,descriptor);
+              settleHit(state,stats,{...hit,amount:hit.amount*scale},
+                helpers.recordDamage);
+            }
+          }
+        }
+      }else us.stacks.snipeStages=0;
     }else if(descriptor.kind==='granted'&&GRANTED_ACTIVE_CAST.has(name)){
       const cooldown=Math.max(descriptorCooldown(descriptor),
         data?.castTime||1,1);

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-// Mine gems discarded as a class by user decision 2026-12-26; the runtime
-// behavior below is retained as reference for a possible future revisit.
-const testMine = (name, fn) => test(name, {skip: 'mine gems discarded 2026-12-26'}, fn);
+// Mine system wired 2026-12-27 with a detonation threshold; these
+// cases pin the threshold to 1 to keep the original per-mine cadence.
+const testMine = (name, fn) => test(name, fn);
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {nativeSkillDamage} from '../src/core/systems.mjs';
 import {enemyDefense, outgoing} from '../src/combat/defense.mjs';
@@ -16,6 +16,7 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function encounter(ids, level = 1, quality = 0) {
   const state = createGame('witch', 9304);
+  state.mineDetonateThreshold = 1;
   state.level = 100;
   equipGemAttributes(state);
   assert.ok(perform(state, 'gem-unsocket', {slot:'weapon', index:0}).ok);
