@@ -70,6 +70,11 @@ function encounter(mode='pack',classId='witch'){
   s.running=true;s.autoFlask=false;
   advanceGame(s,.25);
   Object.assign(s.enemy,{hp:1e6,maxHp:1e6,interval:100,damage:10});
+  // 金怪/魔法几率定版后种子怪可能是整群血量池；夹具固定为单体主怪，
+  // 使随从伤害直接记在主怪血量上（与稀有度无关）。
+  Object.assign(s.enemy.pack,{size:1,alive:1,memberHp:1e6,minionHp:0,
+    minionMaxHp:0,leaderAlive:true,phase:'leader',lastHp:1e6});
+  s.enemy.packSize=1;s.enemy.rarity='normal';s.enemy.monsterMods=[];
   s.stunTimer=60;
   order(s,mode);
   if(mode==='pack')assert.equal(s.allies.units.length,2);
