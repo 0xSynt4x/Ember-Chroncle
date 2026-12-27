@@ -51,7 +51,9 @@ test('召唤专属：附加伤害/家族 more/上限系数/Avatar 通道', () =>
   assert.equal(mont.minionZombieCapFactor, .5);
   assert.equal(mont.minionZombieLifeFlat, 5000);
   assert.ok(mont.minionFamilyMore.zombie > 0);
-  const iron = fold(stateWith('The Iron Mass', 'weapon'));
+  const ironState = stateWith('The Iron Mass', 'weapon');
+  ironState.recent = {mainHandHit: ironState.elapsed};
+  const iron = fold(ironState);
   assert.equal(iron.minionFamilyMore.skeleton, 2); // triple damage
   const earendel = fold(stateWith("Earendel's Embrace", 'weapon'));
   assert.equal(earendel.skeletonAvatarOfFire, 1);
@@ -319,8 +321,9 @@ test('存档校验：uniqueSystems 结构', () => {
 });
 
 test('未接管行如实不生效，不估数值', () => {
-  assert.equal(uniqueLineStats('Minions are Aggressive'), null);
+  // 2026-12-27 空间批后激进/聚焦幸运已真实现，文本通道 cut 防双计。
+  assert.deepEqual(uniqueLineStats('Minions are Aggressive'), {cut: true});
   assert.equal(uniqueLineStats('Totems have 100% increased Movement Speed'), null);
-  assert.equal(uniqueLineStats('Your Critical Strike Chance is Lucky while Focused'), null);
+  assert.deepEqual(uniqueLineStats('Your Critical Strike Chance is Lucky while Focused'), {cut: true});
   assert.equal(uniqueLineStats('You have Elemental Conflux if the stars are aligned'), null);
 });

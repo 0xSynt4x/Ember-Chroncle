@@ -127,6 +127,21 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
       s.elapsed + tauntDuration);
   }
   if (r.warcryHallowingFlame && s.enemy?.hp > 0) inflictHallowingFlame(s, r);
+  // Brinerot Flag: Warcries grant Arcane Surge to you and Allies, with
+  // 10% increased effect per 5 power, up to 50% (4s base duration).
+  if (r.warcryArcaneSurge) {
+    const effect = 1 + Math.min(.5, .1 * Math.floor(power / 5));
+    s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
+    s.arcaneSurgeEffectBonus = Math.max(s.arcaneSurgeEffectBonus || 0,
+      effect - 1);
+    s.arcaneSurgeEffectUntil = s.arcaneSurgeUntil;
+    for (const unit of s.allies?.units ?? []) {
+      if (unit.hp <= 0) continue;
+      unit.arcaneSurgeUntil = Math.max(unit.arcaneSurgeUntil || 0,
+        s.elapsed + 4);
+      unit.arcaneSurgeEffect = effect;
+    }
+  }
 }
 
 function completeCast(s, r, info, rng) {

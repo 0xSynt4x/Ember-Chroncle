@@ -800,7 +800,7 @@ const BATCH7 = [
 ];
 const BATCH8 = [
   [/^Your Critical Strike Chance is Lucky while Focused$/, {critLucky: 1}],
-  [/^Focus has ([\d.]+)% increased Cooldown Recovery Rate$/, m => ({cooldownRecoveryPct: pct(m[1])})],
+  [/^Focus has ([\d.]+)% increased Cooldown Recovery Rate$/, m => ({focusCooldownRecoveryPct: pct(m[1])})],
   [/^Take no Burning Damage if you've stopped taking Burning Damage Recently$/, {igniteImmune: 1}],
   [/^Nearby Enemies Convert ([\d.]+)% of their Physical Damage to Fire$/, {lessDamageTaken: .05}],
   [/^You can have an Offering of each type$/, {offeringLimit: 3}],
@@ -1944,6 +1944,50 @@ const B8_IMPLEMENTED_LINES = [
   /^Unaffected by Shock while Leeching Energy Shield$/,
   /^Unaffected by Ignite or Shock if Maximum Life and Maximum Mana are within 500$/,
   /^When you lose Temporal Chains you gain maximum Rage$/,
+  // 2026-12-27 spatial / enemy-source / flask-focus / misc batch
+  // (unique-systems fold + engine/allies/defense channels; abstract
+  // mappings documented in plan/传奇词条未生效清单.md).
+  /^[\d.]+% increased Scorching Ray beam length$/,
+  /^Arrows fired from the first firing points always Pierce$/,
+  /^Arrows fired from the second firing points Fork$/,
+  /^Arrows fired from the third firing points Return to you$/,
+  /^Arrows fired from the fourth firing points Chain \+[\d.]+ times$/,
+  /^Shocks you inflict spread to other Enemies within 1\.5 metres$/,
+  /^Freezes you inflict spread to other Enemies within 1\.5 metres$/,
+  /^Damage to Surrounding Targets$/,
+  /^Damage to surrounding targets$/,
+  /^Projectiles cannot collide with Enemies in Close Range$/,
+  /^Minions can hear the whispers for 5 seconds after they deal a Critical Strike$/,
+  /^Minions are Aggressive$/,
+  /^Light Radius is based on Energy Shield instead of Life$/,
+  /^Melee Strike Skills deal Splash Damage to surrounding targets$/,
+  /^[\d.]+% chance for Impales on Enemies you Kill to Reflect Damage to surrounding Enemies$/,
+  /^\([\d.-]+\)% chance to Sap Enemies in Chilling Areas$/,
+  /^Nearby stationary Enemies gain a Grasping Vine every 0\.5 seconds$/,
+  /^All Damage inflicts Poison against Enemies affected by at least 3 Grasping Vines$/,
+  /^[\d.]+% chance to Avoid Projectiles while Phasing$/,
+  /^Projectiles Pierce [\d.]+ additional Targets while you have Phasing$/,
+  /^Projectiles Chain \+[\d.]+ times while you have Phasing$/,
+  /^Chill nearby Enemies when you Focus, causing 30% reduced Action Speed$/,
+  /^Nova Spells Cast at the targeted location instead of around you$/,
+  /^[\d.]+% chance to Cause Monsters to Flee$/,
+  /^Strike Skills also target the previous location they were used$/,
+  /^Socketed Projectile Spells fire Projectiles in a circle$/,
+  /^[\d.]+% increased Damage taken from Ghosts$/,
+  /^-[\d.]+ Physical Damage taken from Projectile Attacks$/,
+  /^-\([\d.]+-[\d.]+\) Physical Damage taken from Projectile Attacks$/,
+  /^[\d.]+% increased Armour against Projectiles$/,
+  /^-\([\d.]+-[\d.]+\) Physical Damage taken from Hits by Animals$/,
+  /^[\d.]+% of Damage from Hits is taken from Marked Target's Life before you$/,
+  /^Your Critical Strike Chance is Lucky while Focused$/,
+  /^You can have an Offering of each type$/,
+  /^Minions have \([\d.-]+\)% reduced Flask Charges used$/,
+  /^Weapon if you've Hit with this Weapon Recently$/,
+  /^Warcries grant Arcane Surge to you and Allies, with 10% increased effect per 5 power, up to 50%$/,
+  /^Nearby allies Recover [\d.]+% of your Maximum Life when you Die$/,
+  /^wielding a Bow, with a [\d.]+ second Cooldown$/,
+  /^Modifiers to number of Projectiles instead apply$/,
+  /^to the number of targets Projectiles Split towards$/,
 ];
 // B8 lines with no real channel in the single-target model yet
 // (size, Aggressive stance, knockback distance, projectile split,
@@ -1952,21 +1996,15 @@ const B8_IMPLEMENTED_LINES = [
 // warcry knockback/area, splash to other enemies, Elemental Conflux
 // alignment). They return null: honestly inactive, never estimated.
 const B8_UNIMPLEMENTED_LINES = [
-  /^Minions can hear the whispers for 5 seconds after they deal a Critical Strike$/,
-  /^Minions are Aggressive$/,
   /^Summoned Skitterbots' Auras affect you as well as Enemies$/,
   /^\(50-75\)% increased Effect of Non-Damaging Ailments inflicted by Summoned Skitterbots$/,
   /^100% increased Knockback Distance$/,
   /^Warcries Knock Back and Interrupt Enemies in a smaller Area$/,
   /^Totems have 100% increased Movement Speed$/,
   /^Count as Blocking Attack Damage from the first target Hit with each Shield Attack$/,
-  /^to the number of targets Projectiles Split towards$/,
   /^Spell Skills always deal Critical Strikes on final Repeat$/,
   /^Spell Skills cannot deal Critical Strikes except on final Repeat$/,
-  /^Your Critical Strike Chance is Lucky while Focused$/,
   /^You have Elemental Conflux if the stars are aligned$/,
-  /deal Fire-only Splash Damage$/,
-  /Melee Strikes deal Splash Damage$/,
 ];
 
 // ---------------------------------------------------------------------------

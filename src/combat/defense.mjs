@@ -2,6 +2,7 @@ import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
 import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
+import {enemySource} from './enemy-source.mjs';
 
 // Enemy base defence follows Path of Building (vendor v2.67.2,
 // src/Modules/ConfigOptions.lua "Is the enemy a Boss?"): ordinary monsters
@@ -278,6 +279,47 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     }
   }
   if(r.flatPhysicalTakenExtra>0)attackByType.physical+=r.flatPhysicalTakenExtra;
+  // Enemy damage-source subdivision (2026-12-27): the attack portion
+  // is tagged projectile by share, creature kind by name. Flat
+  // physical taken reductions settle on the mitigated physical attack
+  // portion scaled by the matching share; armour against projectiles
+  // recomputes the armour reduction at the increased armour value and
+  // blends it over the projectile share; ghost hits deal increased
+  // damage; phasing projectile avoidance removes the projectile share.
+  {
+    const source = enemySource(s.enemy);
+    const share = source.projectileShare;
+    if (share > 0 && r.avoidProjectilesWhilePhasingChance > 0 &&
+        rollSeed() < Math.min(1, r.avoidProjectilesWhilePhasingChance)) {
+      for (const type of damageTypes)
+        attackByType[type] *= 1 - share;
+    } else {
+      if (share > 0 && r.armourVsProjectilesPct > 0 && attackByType.physical > 0) {
+        const armour = Math.max(0, r.armor || 0);
+        const denom = 180 + (s.level || 1) * 12;
+        const baseRed = Math.min(.65, r.reduction ??
+          armour / (armour + denom) + (r.physicalReduction || 0));
+        const projArmour = armour * (1 + r.armourVsProjectilesPct);
+        const projRed = Math.min(.65, projArmour / (projArmour + denom) +
+          (r.physicalReduction || 0));
+        if (baseRed < 1)
+          attackByType.physical *= 1 - share +
+            share * (1 - projRed) / (1 - baseRed);
+      }
+      if (share > 0 && r.flatPhysicalTakenFromProjectiles > 0)
+        attackByType.physical = Math.max(0, attackByType.physical -
+          r.flatPhysicalTakenFromProjectiles * share);
+    }
+    if (source.kind === 'animal' && r.flatPhysicalTakenFromAnimals > 0)
+      attackByType.physical = Math.max(0, attackByType.physical -
+        r.flatPhysicalTakenFromAnimals);
+    if (source.kind === 'ghost' && r.ghostDamageTakenPct > 0) {
+      for (const type of damageTypes) {
+        attackByType[type] *= 1 + r.ghostDamageTakenPct;
+        spellByType[type] *= 1 + r.ghostDamageTakenPct;
+      }
+    }
+  }
   const attack=damageTypes.reduce((sum,type)=>sum+attackByType[type],0);
   const spell=damageTypes.reduce((sum,type)=>sum+spellByType[type],0);
   const totalTaken=attack+spell;

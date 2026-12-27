@@ -281,6 +281,46 @@ const LINES = {
   sidhebreathColdOnly: /^Minions deal no Non-Cold Damage$/,
   stormSecretOnShock: /^Herald of Thunder also creates a storm when you Shock an Enemy$/,
   stormSecretFrequency: /^Herald of Thunder's Storms Hit Enemies with \(([\d.-]+)\)% increased Frequency$/,
+  // 2026-12-27 spatial / enemy-source / flask-focus / misc batch.
+  // Abstract mappings are documented per line in
+  // plan/传奇词条未生效清单.md; pack effects fold into
+  // result.packExtraMultiplier (loot-tuning packMultiplier channel).
+  balefireBeam: /^([\d.]+)% increased Scorching Ray beam length$/,
+  reachPierce: /^Arrows fired from the first firing points always Pierce$/,
+  reachFork: /^Arrows fired from the second firing points Fork$/,
+  reachReturn: /^Arrows fired from the third firing points Return to you$/,
+  reachChain: /^Arrows fired from the fourth firing points Chain \+([\d.]+) times$/,
+  shockSpread: /^Shocks you inflict spread to other Enemies within 1\.5 metres$/,
+  freezeSpread: /^Freezes you inflict spread to other Enemies within 1\.5 metres$/,
+  srsSplashFragment: /^Damage to Surrounding Targets$/,
+  chainsSplashFragment: /^Damage to surrounding targets$/,
+  fledglingClose: /^Projectiles cannot collide with Enemies in Close Range$/,
+  lightRadiusEs: /^Light Radius is based on Energy Shield instead of Life$/,
+  meginordSplash: /^Melee Strike Skills deal Splash Damage to surrounding targets$/,
+  impaleReflect: /^([\d.]+)% chance for Impales on Enemies you Kill to Reflect Damage to surrounding Enemies$/,
+  algorSap: /^\(([\d.-]+)\)% chance to Sap Enemies in Chilling Areas$/,
+  vineNearby: /^Nearby stationary Enemies gain a Grasping Vine every 0\.5 seconds$/,
+  vinePoison: /^All Damage inflicts Poison against Enemies affected by at least 3 Grasping Vines$/,
+  voidwalkerAvoid: /^([\d.]+)% chance to Avoid Projectiles while Phasing$/,
+  voidwalkerPierce: /^Projectiles Pierce ([\d.]+) additional Targets while you have Phasing$/,
+  replicaVoidwalkerChain: /^Projectiles Chain \+([\d.]+) times while you have Phasing$/,
+  hyperboreusChill: /^Chill nearby Enemies when you Focus, causing 30% reduced Action Speed$/,
+  astralNova: /^Nova Spells Cast at the targeted location instead of around you$/,
+  fleeOnHit: /^([\d.]+)% chance to Cause Monsters to Flee$/,
+  warriorLegacy: /^Strike Skills also target the previous location they were used$/,
+  ghostDamageTaken: /^([\d.]+)% increased Damage taken from Ghosts$/,
+  flatProjTaken: /^-([\d.]+) Physical Damage taken from Projectile Attacks$/,
+  flatProjTakenRolled: /^-\(([\d.]+)-([\d.]+)\) Physical Damage taken from Projectile Attacks$/,
+  armourVsProjectiles: /^([\d.]+)% increased Armour against Projectiles$/,
+  flatAnimalTaken: /^-\(([\d.]+)-([\d.]+)\) Physical Damage taken from Hits by Animals$/,
+  markedShare: /^([\d.]+)% of Damage from Hits is taken from Marked Target's Life before you$/,
+  offeringEachType: /^You can have an Offering of each type$/,
+  ironMassRecent: /^Weapon if you've Hit with this Weapon Recently$/,
+  brinerotSurge: /^Warcries grant Arcane Surge to you and Allies, with 10% increased effect per 5 power, up to 50%$/,
+  maligaroRecover: /^Nearby allies Recover ([\d.]+)% of your Maximum Life when you Die$/,
+  furyValveA: /^Modifiers to number of Projectiles instead apply$/,
+  furyValveB: /^to the number of targets Projectiles Split towards$/,
+
 };
 
 function equipped(s) {
@@ -516,7 +556,11 @@ export function uniqueSystemsStats(s, skill, result) {
   const familyMore = {};
   for (const e of findLines(s, LINES.zombieMorePhys))
     familyMore.zombie = (familyMore.zombie || 0) + rolled(e) / 100;
-  if (has(s, LINES.skeletonTriple)) familyMore.skeleton = 2; // triple total
+  // The Iron Mass: triple damage only while you've Hit with this
+  // Weapon Recently (main-hand hit within 4s, weapon slot).
+  if (findLines(s, LINES.skeletonTriple).some(e => e.slot === 'weapon') &&
+      s.elapsed - (s.recent?.mainHandHit ?? -99) <= 4)
+    familyMore.skeleton = 2; // triple total
   if (Object.keys(familyMore).length) result.minionFamilyMore = familyMore;
   result.minionZombieCapFactor = 1 - sumRolled(s, LINES.zombieCapLess) / 100;
   result.minionSrsCapFactor = 1 - sumRolled(s, LINES.srsCapLess) / 100;
@@ -975,6 +1019,99 @@ export function uniqueSystemsStats(s, skill, result) {
       result.areaOfEffectPct = (result.areaOfEffectPct || 0) + .2; }
     if (kind === 'resistance') result.resistance = (result.resistance || 0) + .1;
   }
+  // --- 2026-12-27 spatial / enemy-source / flask-focus / misc batch ---
+  // Pack abstraction weights (documented in the清单): pierce/chain/
+  // fork/split target = .2 pack extra each (same as support chain/fork
+  // weights), full splash to surrounding = .5, shares scale linearly.
+  // Bosses are single: packExtra never applies to them (reconcilePack),
+  // return/flee/focus etc. settle on the single target directly.
+  {
+    let packExtra = 0;
+    const units = (s.allies?.units || []).filter(u => u.hp > 0);
+    const phasing = Boolean(result.phasing || s.phasingUntil > now);
+    // Balefire: beam length only extends pack coverage for Scorching Ray.
+    result.scorchingRayBeamLengthPct = sumRolled(s, LINES.balefireBeam) / 100;
+    if (result.scorchingRayBeamLengthPct && skill?.id === 'pob-scorching-ray')
+      packExtra += result.scorchingRayBeamLengthPct * .5;
+    // Reach of the Council: four firing-point rows, 1/4 of arrows each.
+    if (has(s, LINES.reachPierce)) packExtra += .2 / 4;
+    if (has(s, LINES.reachFork)) packExtra += .2 / 4;
+    if (has(s, LINES.reachReturn))
+      result.projectileReturnChance = (result.projectileReturnChance || 0) + .25;
+    packExtra += sumRolled(s, LINES.reachChain) * .2 / 4;
+    // Ailment spread to the pack: while the main enemy carries the
+    // ailment, pack members share it (shock: extra pack damage equal
+    // to half the shock magnitude; freeze: frozen members clear at
+    // .25 pack extra).
+    if (has(s, LINES.shockSpread) && s.enemy?.shockTime > 0)
+      packExtra += (s.enemy.shock || 0) * .5;
+    if (has(s, LINES.freezeSpread) && s.enemy?.frozen > 0)
+      packExtra += .25;
+    result.shockSpread = has(s, LINES.shockSpread) ? 1 : 0;
+    result.freezeSpread = has(s, LINES.freezeSpread) ? 1 : 0;
+    // Splash fragments complete their main lines: SRS fire-only splash
+    // (full), animated/manifested splash (50% less line already on the
+    // item), Meginord melee-strike splash (full, strike skills only).
+    if (has(s, LINES.srsSplashFragment) &&
+        units.some(u => /raging-spirit/.test(u.family || '')))
+      packExtra += .5;
+    if (has(s, LINES.chainsSplashFragment) &&
+        units.some(u => /animate|manifested|dancing/.test(u.family || '')))
+      packExtra += .25;
+    if (has(s, LINES.meginordSplash) && tags.includes('打击') &&
+        tags.includes('近战'))
+      packExtra += .5;
+    if (has(s, LINES.warriorLegacy) && tags.includes('打击'))
+      packExtra += .5;
+    if (has(s, LINES.astralNova) && tags.includes('新星'))
+      packExtra += .25;
+    // Phasing projectile topology.
+    if (phasing) {
+      packExtra += sumRolled(s, LINES.voidwalkerPierce) * .2;
+      packExtra += sumRolled(s, LINES.replicaVoidwalkerChain) * .2;
+      result.avoidProjectilesWhilePhasingChance =
+        sumRolled(s, LINES.voidwalkerAvoid) / 100;
+    }
+    result.packExtraMultiplier = (result.packExtraMultiplier || 0) + packExtra;
+    // Single-target / state channels.
+    if (has(s, LINES.fledglingClose)) result.projectileCloseRangeNoCollide = 1;
+    if (has(s, LINES.lightRadiusEs)) result.lightRadiusFromEs = 1;
+    result.impaleReflectChance = sumRolled(s, LINES.impaleReflect) / 100;
+    result.sapInChillingAreaChance = sumRolled(s, LINES.algorSap) / 100;
+    if (has(s, LINES.vineNearby)) result.vineNearbyStationary = 1;
+    if (has(s, LINES.vinePoison)) result.poisonAllDamageVsVined = 1;
+    result.fleeOnHitChance = sumRolled(s, LINES.fleeOnHit) / 100;
+    if (has(s, LINES.whispers)) result.minionWhispersOnCrit = 1;
+    if (has(s, LINES.minionsAggressive)) result.minionsAggressive = 1;
+    // Enemy-source taken modifiers (defense.mjs settles by source tag).
+    result.ghostDamageTakenPct = sumRolled(s, LINES.ghostDamageTaken) / 100;
+    result.flatPhysicalTakenFromProjectiles =
+      sumRolled(s, LINES.flatProjTaken) +
+      findLines(s, LINES.flatProjTakenRolled)
+        .reduce((sum, e) => sum + Math.abs(rolled(e)), 0);
+    result.armourVsProjectilesPct =
+      sumRolled(s, LINES.armourVsProjectiles) / 100;
+    result.flatPhysicalTakenFromAnimals =
+      findLines(s, LINES.flatAnimalTaken)
+        .reduce((sum, e) => sum + Math.abs(rolled(e)), 0);
+    result.markedTargetDamageSharePct = sumRolled(s, LINES.markedShare) / 100;
+    // Offering / flask / focus.
+    if (has(s, LINES.offeringEachType)) result.offeringEachType = 1;
+    result.minionFlaskChargesLessPct =
+      sumRolled(s, LINES.minionFlaskChargesLess) / 100;
+    if (has(s, LINES.hyperboreusChill)) result.focusChillNearby = 1;
+    if (has(s, LINES.focusCritLucky)) result.focusCritLucky = 1;
+    if (result.focusChillNearby || result.focusCritLucky ||
+        result.focusCooldownRecoveryPct)
+      result.hasFocusSkill = 1;
+    result.focused = s.focusedUntil > now ? 1 : 0;
+    if (result.focused && result.focusCritLucky) result.critLucky = 1;
+    // Misc.
+    if (has(s, LINES.brinerotSurge)) result.warcryArcaneSurge = 1;
+    result.allyRecoverOnDeathPct = sumRolled(s, LINES.maligaroRecover) / 100;
+    if (has(s, LINES.furyValveA) && has(s, LINES.furyValveB))
+      result.furyValveSplit = 1;
+  }
   result.uniqueSystemsSignature = uniqueSystemsSignature(s);
   return result;
 }
@@ -1196,6 +1333,23 @@ export function uniqueSystemsFinalStats(s, skill, result) {
       if (result.uncappedResistances[type] < 0)
         result[type + 'Resistance'] = result.uncappedResistances[type];
   }
+  // Fury Valve: modifiers to number of Projectiles instead apply to
+  // the number of targets Projectiles Split towards. The projectile
+  // count (including arrows and socketed extra projectiles) is removed
+  // from the single-target hit count and converted to split targets at
+  // the .2 pack weight per target.
+  if (result.furyValveSplit) {
+    // socketedExtraProjectiles is already folded into
+    // additionalProjectiles by calculateStats before this final fold.
+    const converted = Math.max(0, result.additionalProjectiles || 0) +
+      Math.max(0, result.additionalArrows || 0);
+    result.splitTargets = (result.splitTargets || 0) + converted;
+    result.packExtraMultiplier =
+      (result.packExtraMultiplier || 0) + converted * .2;
+    result.additionalProjectiles = 0;
+    result.additionalArrows = 0;
+    result.socketedExtraProjectiles = 0;
+  }
   // Crit setting / caps / less / more.
   if (result.critMultiSet !== undefined) result.critMulti = result.critMultiSet;
   if (result.critChanceLessPct)
@@ -1289,6 +1443,7 @@ export function uniqueSystemsSignature(s) {
     Math.floor(now / 5) % 6, // Bound Fate rotation phase
     s.enemy?.excommunicatedUntil > now,
     s.enemy?.hp >= s.enemy?.maxHp, // wither-only-on-full-life gate
+    s.focusedUntil > now, s.enemy?.shockTime > 0, s.enemy?.frozen > 0,
   ]);
 }
 
@@ -1399,6 +1554,11 @@ export function uniqueSystemsOnHit(s, stats, hit, ctx = {}) {
   const rng = ctx.rng || (() => Math.random());
   const e = s.enemy;
   if (!e || e.hp <= 0) return;
+  // Blackheart / Voidheart: chance to Cause Monsters to Flee. Bosses
+  // are immune; fleeing pauses the attack timer, increases distance,
+  // and halves the monster's damage (user-approved mapping).
+  if (stats?.fleeOnHitChance && !e.isBoss && rng() < stats.fleeOnHitChance)
+    e.fleeUntil = Math.max(e.fleeUntil || 0, s.elapsed + 2);
   // Hand of Heresy: melee hits excommunicate for the stated seconds.
   if (stats?.excommunicateOnMeleeHitSeconds &&
       stats.skillTags?.includes('近战'))

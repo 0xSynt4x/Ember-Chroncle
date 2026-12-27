@@ -22,6 +22,7 @@ import {applyMinionWither,impaleHit} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
 import {linkBuffs} from '../skills/link-gems.mjs';
+import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 // Minions from herald skills (Agony crawler, Purity sentinels) are the
@@ -230,6 +231,11 @@ function automaticActionData(s,r){
   return {skill,source,index,values,kind};
 }
 const activeOffering=(s)=>s.allies.offering&&s.allies.offering.expiresAt>s.elapsed?s.allies.offering:null;
+// Leash of Oblation: one Offering of each type. Without it the newest
+// offering replaces the rest (single slot kept for compatibility).
+const activeOfferings=(s,r)=>r?.offeringEachType&&s.allies.offerings
+  ?Object.values(s.allies.offerings).filter(o=>o&&o.expiresAt>s.elapsed)
+  :(activeOffering(s)?[activeOffering(s)]:[]);
 const livingAllies=s=>s.allies.units.filter(unit=>unit?.hp>0&&unit.kind!=='totem');
 const damageableMinion=unit=>!unit.conditions?.invulnerable;
 const isSkeletonUnit=unit=>unit.family==='summon-skeletons'||unit.kind==='skeleton'||
@@ -246,7 +252,10 @@ export function automaticMinionActionCanUse(s,r){
   const {kind,values}=data;
   if(kind==='convocation')return livingAllies(s).some(unit=>unit.travel>0||unit.hp<unit.maxHp);
   if(kind==='offering'){
-    const current=activeOffering(s);
+    const current=r.offeringEachType
+      ?s.allies.offerings?.[data.skill.id]&&s.allies.offerings[data.skill.id].expiresAt>s.elapsed
+        ?s.allies.offerings[data.skill.id]:null
+      :activeOffering(s);
     const canSummon=r.minionActionSupport?.trigger?.hiveborn>0;
     return (canSummon||livingAllies(s).length>0)&&(!current||current.skillId!==data.skill.id||current.expiresAt-s.elapsed<=Math.max(.25,r.interval));
   }
@@ -266,21 +275,24 @@ export function applyMinionOfferingBuffsToStats(s,r){
     const spec=minionConfigFor(s,r);
     if(spec.cooldown>0)r.cooldown=spec.cooldown;
   }
-  const offering=activeOffering(s);
-  r.minionOfferingUntil=offering?.expiresAt||0;
-  if(!offering)return;
-  if(offering.skillId==='flesh-offering'){
-    r.minionAttackSpeed=(r.minionAttackSpeed||0)+offering.attackSpeedPct/100;
-    r.minionCastSpeed=(r.minionCastSpeed||0)+offering.castSpeedPct/100;
-    r.minionMovementSpeed=(r.minionMovementSpeed||0)+offering.movementSpeedPct/100;
-  }else if(offering.skillId==='spirit-offering'){
-    r.minionCritChancePct=(r.minionCritChancePct||0)+offering.criticalStrikeChancePct/100;
-    r.minionCritMulti=(r.minionCritMulti||0)+offering.criticalStrikeMultiplier/100;
-  }else if(offering.skillId==='bone-offering'){
-    r.minionBlock=(r.minionBlock||0)+offering.blockChancePct/100;
-    r.minionSpellBlock=(r.minionSpellBlock||0)+offering.spellBlockChancePct/100;
+  const offerings=activeOfferings(s,r);
+  r.minionOfferingUntil=Math.max(0,...offerings.map(o=>o.expiresAt));
+  if(!offerings.length)return;
+  for(const offering of offerings){
+    if(offering.skillId==='flesh-offering'){
+      r.minionAttackSpeed=(r.minionAttackSpeed||0)+offering.attackSpeedPct/100;
+      r.minionCastSpeed=(r.minionCastSpeed||0)+offering.castSpeedPct/100;
+      r.minionMovementSpeed=(r.minionMovementSpeed||0)+offering.movementSpeedPct/100;
+    }else if(offering.skillId==='spirit-offering'){
+      r.minionCritChancePct=(r.minionCritChancePct||0)+offering.criticalStrikeChancePct/100;
+      r.minionCritMulti=(r.minionCritMulti||0)+offering.criticalStrikeMultiplier/100;
+    }else if(offering.skillId==='bone-offering'){
+      r.minionBlock=(r.minionBlock||0)+offering.blockChancePct/100;
+      r.minionSpellBlock=(r.minionSpellBlock||0)+offering.spellBlockChancePct/100;
+    }
   }
-  r.minionOffering=offering;
+  r.minionOffering=offerings.at(-1);
+  r.minionOfferings=offerings;
 }
 
 function applySacrificeAilments(s,r,data,hit,critical,more){
@@ -367,6 +379,10 @@ function applyOffering(s,r,{skill,values}){
     blockedRegenPctPerSecond:(values['minion_life_regeneration_rate_per_minute_%_if_blocked_recently']||0)*effect/6000,
     criticalStrikeChancePct:(values['spirit_offering_critical_strike_chance_+%']||0)*effect,
     criticalStrikeMultiplier:(values['spirit_offering_critical_strike_multiplier_+']||0)*effect};
+  if(r.offeringEachType){
+    army.offerings??={};
+    army.offerings[skill.id]=army.offering;
+  }else army.offerings={[skill.id]:army.offering};
   grantMinionsForEvent(s,r,r.minionActionSupport,{type:'offering'});
   return {target:'all-minions',corpsesConsumed:count,damage:0};
 }
@@ -875,7 +891,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     }
     const unit={id,family:spec.family,kind:spec.kind,actor:profile.actorId||spec.actor||'corpse',
       variant:spec.family==='summon-skitterbots'?(profile.actorId==='SkitterbotLightning'?'shock':'chill'):spec.variant||'base',
-      hp:life,maxHp:life,ttl,duration,timer:0,travel:minionTravel(attackMode),interval,onslaughtUntil:0,
+      hp:life,maxHp:life,ttl,duration,timer:0,travel:(r.minionsAggressive?0:minionTravel(attackMode)),interval,onslaughtUntil:0,
       baseLife:baseLife*lifeMore,levelScale,actorLevel:spec.actorLevel,
       damageScale,sourceBaseDamage,
       ...(spec.attacks?{attacksRemaining:spec.attacks}:{}),
@@ -916,6 +932,24 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
         s.elapsed+(ttl??frenzy.maxDurationMs/1000)*frenzy.durationPctOfSummonDuration):0,
     };
     setMinionProgress(unit);a.units.push(unit);
+  }
+  // Mother's Embrace: minions use your Flasks when summoned. Each
+  // flask is drunk once per summon batch at the reduced charge cost
+  // (Minions have reduced Flask Charges used); the effect window is
+  // extended by Minions' increased Flask Effect Duration and shared
+  // to minions through the flasksApplyToMinions stats fold. Flasks
+  // without enough charges are not drunk.
+  if(count>0&&r.flasksApplyToMinions){
+    for(const slot of s.flasks||[]){
+      if(!slot?.flask||slot.flask.kind==='tincture')continue;
+      const use=Math.max(1,Math.round(flaskChargesUse(slot.flask,r)*
+        (1-Math.min(.9,r.minionFlaskChargesLessPct||0))));
+      if(slot.charges<use)continue;
+      slot.charges-=use;
+      slot.activeUntil=Math.max(slot.activeUntil||0,s.elapsed+
+        flaskDuration(slot.flask,r)*(1+(r.minionFlaskDurationPct||0)));
+      slot.minionDrunkAt=s.elapsed;
+    }
   }
   return count;
 }
@@ -1252,7 +1286,7 @@ export function syncAllies(s,r){
   }
   if(a.mode==='minion'&&a.targetAt!==(s.enemy?.startedAt??null)){
     a.targetAt=s.enemy?.startedAt??null;
-    for(const unit of a.units)if(unit.retarget)unit.travel=minionTravel(unit.attackMode);
+    for(const unit of a.units)if(unit.retarget)unit.travel=r.minionsAggressive?0:minionTravel(unit.attackMode);
   }
   const capacity=allyCapacity(a.mode,r);
   if(a.mode==='off'){
@@ -1261,7 +1295,7 @@ export function syncAllies(s,r){
     const targetAt=a.units.length?(s.enemy?.startedAt??null):null;
     if(a.targetAt!==targetAt){
       a.targetAt=targetAt;
-      for(const unit of a.units)if(unit.retarget)unit.travel=minionTravel(unit.attackMode);
+      for(const unit of a.units)if(unit.retarget)unit.travel=r.minionsAggressive?0:minionTravel(unit.attackMode);
     }
     for(const unit of a.units){
       const maxHp=unit.kind==='living-lightning'?1:Math.max(1,Math.round(minionMaxLife(r,unit.baseLife||1,{minionSupport:r.minionSupport},unit.levelScale||1,unit.kind==='golem',unit.family)));
@@ -1439,6 +1473,15 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   }
   if(unit.hp>=unit.maxHp)more*=actionSupport.fullLifeMore||1;
   if(frenzy)more*=support.feedingFrenzy?.damageMore||1;
+  // Ancient Skull whispers: 50% increased damage (and attack speed via
+  // allyClock bonus below) while hearing the whispers.
+  if(unit.whisperUntil>s.elapsed)increased+=.5;
+  // Brinerot Flag Arcane Surge on allies: 10% more spell damage scaled
+  // by the surge effect; attack minions gain it as increased damage.
+  if(unit.arcaneSurgeUntil>s.elapsed){
+    if(action?.actionMode==='spell')more*=1+.1*(unit.arcaneSurgeEffect||1);
+    else increased+=.1*(unit.arcaneSurgeEffect||1);
+  }
   if(fresh)increased+=support.freshMeat?.adrenalineDamage||0;
   more*=unit.sourceDamageMore||1;
   // B8 family-specific more (Mon'tregul zombies, Iron Mass skeletons),
@@ -1809,6 +1852,12 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   if(unit.family?.startsWith('herald-of-')&&r.heraldMinionDamageMorePct)
     for(const type of Object.keys(rawParts))rawParts[type]*=1+r.heraldMinionDamageMorePct;
+  // Ancient Skull: minions hear the whispers for 5 seconds after they
+  // deal a Critical Strike (rolled at the minion crit chance).
+  if(r.minionWhispersOnCrit&&unit.kind!=='totem'&&
+      randomDraw(s)<minionCriticalStrike(unit,s,r,action).chance){
+    unit.whisperUntil=s.elapsed+5;unit.travel=0;
+  }
   const amountBeforeMitigation=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   const corruptedBlood=minionActionCorruptedBloodPayload(unit,action,r,amountBeforeMitigation/hitChance);
   const corruptedBloodHit=corruptedBlood&&(spell||hitChance>=1||randomDraw(s)<hitChance);
@@ -2134,7 +2183,7 @@ function tickMinionArmy(s,r,record){
   const relic=s.allies.units.find(unit=>unit.family==='summon-holy-relic'&&unit.hp>0);
   const relicBoon=s.allies.holyRelicBoonUntil>s.elapsed?relic?.special?.holyRelic:null;
   for(const unit of a.units){
-    if(unit.targetAt!==e.startedAt&&unit.retarget){unit.targetAt=e.startedAt;unit.travel=minionTravel(unit.attackMode);}
+    if(unit.targetAt!==e.startedAt&&unit.retarget){unit.targetAt=e.startedAt;unit.travel=r.minionsAggressive||unit.whisperUntil>s.elapsed?0:minionTravel(unit.attackMode);}
     const regen=(unit.regenPerSecond||0)+unit.maxHp*(r.minionRegenPct||0)+(r.allyAura?.regen||0)+
       (unit.kind==='golem'?unit.maxHp*(r.golemRegenPct||0):0)+
       (relicBoon?.minionLifeRegenerationPerSecond||0)*(relicBoon?.skillBuffEffectMultiplier||1)+
@@ -2179,6 +2228,15 @@ function tickMinionArmy(s,r,record){
         unit.hp-=amount;
         if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
       }
+    }
+    // Ancient Skull whispers: 20% of maximum Life as chaos damage per
+    // second while hearing them (chaos resistance mitigates, ES first).
+    if(unit.whisperUntil>s.elapsed&&!unit.conditions?.invulnerable){
+      const chaosRes=Math.min(.75,(unit.resistances?.chaos||0)+(r.minionResistance||0));
+      let amount=unit.maxHp*.2*(1-chaosRes)*.25;
+      if(unit.energyShield>0){const absorbed=Math.min(unit.energyShield,amount);unit.energyShield-=absorbed;amount-=absorbed;}
+      unit.hp-=amount;
+      if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
     }
     if(guardianDrain(s,r,unit)){recordMinionDeath(s,r,record,unit);continue;}
     if(legion?.areaFireDamagePerSecond&&unit.travel<=0){
@@ -2234,6 +2292,8 @@ function tickMinionArmy(s,r,record){
       (feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0)+
       (virulence?a.virulence*(virulence.attackSpeedPerStack||0):0)+
       (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0)+
+      (unit.whisperUntil>s.elapsed?.5:0)+
+      (unit.arcaneSurgeUntil>s.elapsed?.1*(unit.arcaneSurgeEffect||1):0)+
       allyFrenzyCount(s,unit)*.04)*
       (1+(unit.sourceAttackSpeed||0))*supportActionSpeed*supportModeSpeed;
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
@@ -2582,7 +2642,10 @@ export function restoreAllies(s){
     !valid(a.castCooldown,3600)||!valid(a.soulCharges,1000)||!valid(a.soulReadyAt,s.elapsed+1e8)||!valid(a.corpses,1000)||
     !Number.isSafeInteger(a.corpsesProduced)||a.corpsesProduced<0||a.corpsesProduced>1e9||
     !Number.isSafeInteger(a.corpsesConsumed)||a.corpsesConsumed<0||a.corpsesConsumed>1e9||
-    !valid(a.holyRelicBoonUntil,s.elapsed+4)||!validOffering(a.offering)||!validAutoAction(a.lastAutoAction)||
+    !valid(a.holyRelicBoonUntil,s.elapsed+4)||!validOffering(a.offering)||
+    (a.offerings!==undefined&&(!a.offerings||typeof a.offerings!=='object'||Array.isArray(a.offerings)||
+      Object.entries(a.offerings).some(([id,o])=>o?.skillId!==id||!validOffering(o))))||
+    !validAutoAction(a.lastAutoAction)||
     !Number.isSafeInteger(a.nextUnitId)||a.nextUnitId<1||!valid(a.damage,Number.MAX_VALUE)||
     !SPECTRE_CATALOG.some(entry=>entry.id===a.selectedSpectreId)||
     !valid(a.virulence,1000)||!valid(a.virulenceUntil,s.elapsed+3600)||!valid(a.virulenceDecayAt,s.elapsed+3600)||!validLastHit(a.lastAllyHit)||

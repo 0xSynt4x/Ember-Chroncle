@@ -117,7 +117,6 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   }
   // flavour 真未实现标未生效，不冒充纯外观。
   for (const [english, part] of [
-    ['Incandescent Heart', 'Light Radius is based on Energy Shield'],
     ['The Eternal Struggle', 'Searing Exarch Item'],
     ['The Eternal Struggle', 'Eater of Worlds Item'],
     ['Soulbound', 'Lose no Experience'],
@@ -136,6 +135,9 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
     assert.equal(line.code, '.', `${english}: ${line.original}`);
     assert.equal(line.note, null, `${english}: ${line.original}`);
   }
+  // 2026-12-27 空间批：光照按 ES 已真实现，不再标未生效。
+  assert.equal(lineOf('Incandescent Heart',
+    'Light Radius is based on Energy Shield').code, '.');
   // B13 刷新后 Apep's Slumber 中毒回复已真生效，不再标未生效。
   assert.equal(lineOf("Apep's Slumber", 'Regenerate 80 Energy Shield').note, null);
 });
@@ -169,8 +171,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 164); // Shackles 死亡给球生效后
-  assert.equal(counts["."], 6159);
+  assert.equal(counts.x, 120); // 2026-12-27 空间/敌人细分/药剂聚焦/零散批后
+  assert.equal(counts["."], 6203);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.t + counts.n + counts.g + counts.v + counts.b, 63);

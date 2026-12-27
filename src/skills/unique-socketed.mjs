@@ -94,7 +94,8 @@ function parseItemSocketedLines(item) {
     supportAlsoBody: false, hungryLoop: false, diallaColourQuality: false,
     blueXpPct: 0, doubleDamage: false, projectileSpellHitMorePct: 0,
     projectileSpellCooldownFlat: 0, projectileSpellExtraProjectiles: 0,
-    projectileSpellDurationLessPct: 0, noCostIfTriggered: false,
+    projectileSpellDurationLessPct: 0, projectileSpellCircle: false,
+    noCostIfTriggered: false,
     triggeredBowCooldown: 0,
   };
   let any = false;
@@ -164,6 +165,8 @@ function parseItemSocketedLines(item) {
     } else if ((m = text.match(/^Socketed Projectile Spells have ([\d.]+)% less Skill Effect Duration$/))) {
       out.projectileSpellDurationLessPct = 1 - (1 - out.projectileSpellDurationLessPct) * (1 - Number(m[1]) / 100);
       any = true;
+    } else if (/^Socketed Projectile Spells fire Projectiles in a circle$/.test(text)) {
+      out.projectileSpellCircle = true; any = true;
     } else if (/^Socketed Lightning Spells have no Cost if Triggered$/.test(text)) {
       out.noCostIfTriggered = true; any = true;
     } else if ((m = text.match(/^Socketed Triggered Bow Skills gain a ([\d.]+) second Cooldown$/))) {

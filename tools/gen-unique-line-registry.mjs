@@ -52,10 +52,10 @@ const CRAFT = [
   /^Implicit Modifiers Cannot Be Changed$/,
   /^Maximum Quality is \d+%$/,
 ];
-// flavour 里真未实现（4 条）：照亮来源、异能标签、连接免经验损失，
-// 没有对应系统，如实标未生效，不冒充纯外观。
+// flavour 里真未实现：异能标签、连接免经验损失，没有对应系统，
+// 如实标未生效，不冒充纯外观。（光照按 ES 已于 2026-12-27 真实现，
+// 走 implemented-cut 通道，不再在此列。）
 const FLAVOUR_UNIMPLEMENTED = [
-  /^Light Radius is based on Energy Shield instead of Life$/,
   /^(?:Searing Exarch|Eater of Worlds) Item$/,
   /^Lose no Experience when you die\b/,
 ];

@@ -27,6 +27,9 @@ export const LOOT_TUNING = {
     areaPct: .25,              // 范围伤害词条（近战范围等）
     additionalProjectiles: .25,// 每额外投射物 +0.25
     additionalArrows: .25,
+    // 空间/位置传奇词条的怪群抽象通道（2026-12-27 用户拍板）：溅射/
+    // 穿透/连锁/分裂/扩散等按份额折算后直接累加，权重 1。
+    packExtraMultiplier: 1,
   },
   // 辅助宝石侧的连锁/分裂/溅射（supportBonuses 字段，实施时核对）
   packSupportWeights: {chains: .2, fork: .2, additionalForks: .2}, // support.projectiles.*

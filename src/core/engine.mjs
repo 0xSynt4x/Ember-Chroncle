@@ -26,6 +26,7 @@ import {buyGem,sellPreview} from '../items/shop.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
+import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
 import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
 import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed,enemyMarked} from '../skills/curse-gems.mjs';
@@ -273,6 +274,7 @@ function needsRefresh(s,stats){
   if(stats.elementalOverloadActive!==undefined&&stats.elementalOverloadActive!==((s.elementalOverloadUntil?.[s.skillId]||0)>s.elapsed))return true;
   if(stats.windDancer&&stats.windDancerRecent!==(s.elapsed-(s.lastAttackHitAt??-10)<4))return true;
   if(stats.arrowDancing&&stats.arrowDancingProjectile!==((s.enemy?.distance??30)>10))return true;
+  if(stats.lightRadiusFromEs&&stats.lightRadiusEsBucket!==Math.round(clamp(stats.barrierMax>0?(s.barrier||0)/stats.barrierMax:0,0,1)*10)-Math.round(clamp(stats.fullLife>0?s.playerHp/stats.fullLife:1,0,1)*10))return true;
   return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5);
 }
 function bossPresence(s){
@@ -1199,6 +1201,11 @@ function calculateStats(s,inactiveEquipment={},context){
         if (lines.projectileSpellDurationLessPct)
           result.socketedDurationFactor = (result.socketedDurationFactor ?? 1)
             * (1 - lines.projectileSpellDurationLessPct);
+        // Black Zenith: socketed projectile spells fire in a circle;
+        // the ring covers the pack around you (.4 pack extra, the
+        // +4 projectiles at .1 each in all directions).
+        if (lines.projectileSpellCircle || lines.circleProjectiles)
+          result.packExtraMultiplier = (result.packExtraMultiplier || 0) + .4;
       }
     }
     for (const item of Object.values(s.equipment)) {
@@ -1582,7 +1589,8 @@ function calculateStats(s,inactiveEquipment={},context){
       ||(result.arcaneSurgeAfterChannellingSeconds&&skill.tags.includes('引导')
         &&s.channelSkillId===skill.id
         &&(s.channelSeconds||0)>=result.arcaneSurgeAfterChannellingSeconds)){
-      const surge=1+(result.arcaneSurgeEffectPct||0);
+      const surge=1+(result.arcaneSurgeEffectPct||0)+
+        (s.arcaneSurgeEffectUntil>s.elapsed?s.arcaneSurgeEffectBonus||0:0);
       result.arcaneSurgeActive=1;
       result.castSpeed+=.1*surge;
       result.manaRegen*=1+.3*surge;
@@ -1728,6 +1736,16 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.divineShield)result.barrierMax=Math.min(result.barrierMax,Math.floor(result.armor));
   if(result.ghostDance)result.barrierMax=Math.min(result.barrierMax,Math.floor(result.evasionRating));
   if(result.theAgnostic)result.barrierMax=0;
+  // Incandescent Heart: Light Radius is based on Energy Shield instead
+  // of Life. Light radius scales with the pool fraction (full pool =
+  // full radius, empty = half), so the ES fraction replaces the life
+  // fraction: +-50% light radius across the swing.
+  if(result.lightRadiusFromEs){
+    const esFrac=result.barrierMax>0?clamp((s.barrier||0)/result.barrierMax,0,1):0;
+    const lifeFrac=result.fullLife>0?clamp(s.playerHp/result.fullLife,0,1):1;
+    result.lightRadiusPct=(result.lightRadiusPct||0)+(esFrac-lifeFrac)*.5;
+    result.lightRadiusEsBucket=Math.round(esFrac*10)-Math.round(lifeFrac*10);
+  }
   if(result.esRegenIfCursedRecentlyPct&&recently(s,'curseEnemy',4))
     result.energyShieldRegenPerSecond=(result.energyShieldRegenPerSecond||0)
       +result.barrierMax*result.esRegenIfCursedRecentlyPct;
@@ -2078,7 +2096,9 @@ function spawnEnemy(s,player){
     hp=maxHp=memberHp*size;
   }
   pack.lastHp=hp;
-  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
+  const enemyName=isBoss?zone.boss:pick(s,zone.monsters);
+  const sourceTag=classifyEnemySource(enemyName);
+  s.enemy={...stats,name:enemyName,sourceKind:sourceTag.kind,sourceProjectileShare:sourceTag.projectileShare,hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   if(rolled.rarity==='rare')addLog(s,'boss',`稀有敌人 ${monsterDisplayName(s.enemy)} 出现了。`);
   resetEncounterActions(s);
   uniqueSystemsOnEnemySpawn(s,player);
@@ -2477,6 +2497,14 @@ function killEnemy(s,stats,context){
     if(playerKill)explode(stats.explodeOnKillChance||0,stats.explodeOnKillLifePct||0,'chaos');
     if(playerKill&&e.tauntUntil>s.elapsed)explode(1,stats.explodeOnTauntedKillChaosLifePct||0,'chaos');
     // Unique explode lines, each with its own kill condition and channel.
+    // Great Old One's Tentacles: impales on the killed enemy reflect
+    // their remaining stored damage to surrounding enemies (next pack).
+    if(stats.impaleReflectChance&&e.impales?.length&&
+        random(s)<stats.impaleReflectChance){
+      const stored=e.impales.reduce((sum,layer)=>
+        sum+(layer.damage||0)*(layer.hits||0),0);
+      if(stored>0)explode(1,stored/Math.max(1,e.maxHp),'physical');
+    }
     explode(1,stats.explodeOnAnyKillFireLifePct||0,'fire');
     if(playerKill&&stats.fungalGroundStationary)
       explode(1,stats.explodeOnFungalKillChaosLifePct||0,'chaos');
@@ -2752,8 +2780,15 @@ function defeat(s){
   // Allies are dismissed and respawn takes 8s while charges last 4s, so
   // the grant is recorded and delivered when allies are resummoned
   // after respawn, with the charge timer starting at delivery.
-  const deathFrenzy=getStats(s).frenzyToAlliesOnDeath||0;
+  const deathStats=getStats(s);
+  const deathFrenzy=deathStats.frenzyToAlliesOnDeath||0;
   s.pendingAllyFrenzy=deathFrenzy>0?Math.round(deathFrenzy):0;
+  // Maligaro's Lens: nearby allies Recover 1% of your Maximum Life
+  // when you Die. Allies are dismissed on death, so like the Shackles
+  // frenzy grant the recovery is recorded and delivered to allies
+  // resummoned after respawn (no allies = forfeited).
+  s.pendingAllyRecover=deathStats.allyRecoverOnDeathPct>0
+    ?deathStats.fullLife*deathStats.allyRecoverOnDeathPct:0;
   const minionSource=s.allies.mode==='minion'&&skillFor(s)?.effects?.minion?s.skillId:null;
   dismiss(s);
   if(minionSource)s.allies.sourceSkillId=minionSource;
@@ -2949,7 +2984,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   const canAilment=!stats.perfectAgony||ailmentCrit;
   const baseCritScale=ailmentCrit&&!stats.perfectAgony?1.5:1;
   const duration=support.ailmentDuration||1;
-  const poisonChance=Math.min(1,(fx.poisonChance||0)+(support.poisonChance||0)+stats.poisonChance);
+  const poisonChance=stats.poisonAllDamageVsVined&&
+    e.vineUntil>s.elapsed&&(e.vineStacks||0)>=3?1:
+    Math.min(1,(fx.poisonChance||0)+(support.poisonChance||0)+stats.poisonChance);
   const wasPoisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
   const wasBleeding=e.ailments?.some(a=>a.kind==='bleed'&&a.remaining>0&&a.rate>0);
   const wasChilled=e.chillTime>0&&e.chill>0;
@@ -2959,8 +2996,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   const damagingBlocked=stats.nonCritNoDamage&&!crit;
   const poisonStacksNow=(e.ailments||[]).filter(a=>a.kind==='poison'&&a.remaining>0).length;
   const triggeredPoison=stats.triggeredSpellHit&&stats.triggeredSpellsCanPoison;
+  const vinedPoison=stats.poisonAllDamageVsVined&&
+    e.vineUntil>s.elapsed&&(e.vineStacks||0)>=3;
   const poisonEligible=ailmentEligibleAmount(stats,'poison',stats.damageParts)>0
-    ||triggeredPoison;
+    ||triggeredPoison||vinedPoison;
   if(canAilment&&!damagingBlocked&&poisonEligible&&poisonChance>0&&!support.brutality
       &&!(stats.cannotPoisonAtStacks&&poisonStacksNow>=stats.cannotPoisonAtStacks)
       &&random(s)<poisonChance){
@@ -2968,7 +3007,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       *(1+stats.poisonDurationPct+(stats.ailmentDurationPct||0))
       *(1-(stats.poisonDurationLessPct||0))/(1+stats.poisonFaster);
     let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale;
-    if(triggeredPoison&&!ailmentEligibleAmount(stats,'poison',stats.damageParts)){
+    if((triggeredPoison||vinedPoison)&&
+        !ailmentEligibleAmount(stats,'poison',stats.damageParts)){
       // Panel rate only counts native poison types; a triggered spell
       // poisons with its whole hit.
       const native=(stats.damageParts.physical||0)+(stats.damageParts.chaos||0);
@@ -3469,6 +3509,11 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const isSpell = skill.tags.includes('法术');
   const fullLife = s.playerHp >= stats.maxHp;
   const enemyFullLife = e.hp >= e.maxHp;
+  // The Fledgling: projectiles cannot collide with enemies in close
+  // range (distance<=10). Against a pack they hit far members (pack
+  // pool); against a single enemy (boss) the hit passes through.
+  if(stats.projectileCloseRangeNoCollide&&skill.tags.includes('投射物')&&
+      (e.distance??30)<=10&&(e.pack?.alive??1)<=1)return null;
   if(isAttack&&!activeSegment?.effects.alwaysHit&&random(s)>=stats.hitChance)return null;
   const bleedingAtHit=(e.ailments||[]).some(ailment=>ailment.kind==='bleed'&&ailment.rate>0&&ailment.remaining>0);
   const weaponCull=Math.max(isAttack&&bleedingAtHit?stats.weaponCullBleedingByHand?.[weaponHand]||0:0,stats.cullingStrike||0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0);
@@ -4774,6 +4819,45 @@ function advanceGameLoop(s,seconds){
       if(s.enemy.fleeUntil>s.elapsed)s.enemy.distance=Math.min(40,(s.enemy.distance??30)+dt*10*vineSlow);
       else s.enemy.distance=Math.max(5,(s.enemy.distance??30)-dt*10*slow*vineSlow);
       if(s.enemy.chillTime>0)s.enemy.chillSeconds=(s.enemy.chillSeconds||0)+dt;}
+    // Focus (Hyperboreus): instant buff, 4s duration, 8s cooldown that
+    // does not recover during the buff; auto-cast when ready (idle).
+    if(stats.hasFocusSkill&&s.enemy?.hp>0&&s.recovery<=0&&
+        s.elapsed>=(s.focusReadyAt??0)&&
+        !(stats.focusChillNearby&&(s.enemy.distance??30)>20)){
+      s.focusedUntil=s.elapsed+4;
+      s.focusReadyAt=s.focusedUntil+8/(1+(stats.focusCooldownRecoveryPct||0));
+      if(stats.focusChillNearby&&(s.enemy.distance??30)<=20){
+        s.enemy.chill=Math.max(s.enemy.chill||0,.3);
+        s.enemy.chillTime=Math.max(s.enemy.chillTime||0,2);
+        s.recent.chillEnemy=s.elapsed;
+      }
+    }
+    // Inextricable Fate: nearby stationary enemies gain a Grasping
+    // Vine every 0.5s (nearby = distance<=15, stationary = in melee
+    // range or frozen/stunned; cap 10, each 8% slow via vineSlow).
+    if(stats.vineNearbyStationary&&s.enemy?.hp>0){
+      s.vineAcc=(s.vineAcc||0)+dt;
+      while(s.vineAcc>=.5){s.vineAcc-=.5;
+        const e=s.enemy;
+        if((e.distance??30)<=15&&((e.distance??30)<=5||e.frozen>0||e.stun>0)){
+          e.vineStacks=Math.min(10,(e.vineStacks||0)+1);
+          e.vineUntil=s.elapsed+2;
+        }else if(!(e.vineUntil>s.elapsed))e.vineStacks=0;
+      }
+    }
+    // Algor Mortis: chance to Sap enemies in chilling areas, rolled
+    // once per second while the enemy is chilled (chilling-area
+    // abstraction); Sap magnitude follows the alt-ailment channel.
+    if(stats.sapInChillingAreaChance&&s.enemy?.hp>0&&s.enemy.chillTime>0){
+      s.sapAcc=(s.sapAcc||0)+dt;
+      while(s.sapAcc>=1){s.sapAcc-=1;
+        if(random(s)<stats.sapInChillingAreaChance){
+          s.enemy.sappedUntil=s.elapsed+4;
+          s.enemy.sappedValue=Math.max(s.enemy.sappedValue||0,
+            Math.min(.2,.06*(1+(stats.nonDamagingAilmentEffect||0))));
+        }
+      }
+    }
     if(needsRefresh(s,stats))stats=getStats(s);
     if(!stats.cannotGainManaFlask)s.mana=Math.min(stats.manaCap,s.mana+stats.manaRegen*dt);
     if(s.recovery>0){s.recovery=Math.max(0,s.recovery-dt);if(s.recovery>0)continue;s.playerHp=stats.maxHp;s.mana=stats.manaCap;if(stats.chaosImmune)s.barrier=stats.barrierMax;}
@@ -4987,6 +5071,14 @@ function advanceGameLoop(s,seconds){
       if(s.pendingAllyFrenzy>0&&s.recovery<=0){
         if(grantAllyFrenzyCharges(s,s.pendingAllyFrenzy)>0)s.pendingAllyFrenzy=0;
         else if(allyMode(s)==='off')s.pendingAllyFrenzy=0;
+      }
+      if(s.pendingAllyRecover>0&&s.recovery<=0){
+        const allies=s.allies.units.filter(unit=>unit.hp>0&&unit.kind!=='totem');
+        if(allies.length){
+          for(const unit of allies)
+            unit.hp=Math.min(unit.maxHp,unit.hp+s.pendingAllyRecover);
+          s.pendingAllyRecover=0;
+        }else if(allyMode(s)==='off')s.pendingAllyRecover=0;
       }
       if(e.hp<=0){if(killEnemy(s,stats,kill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     }
@@ -5397,6 +5489,15 @@ function advanceGameLoop(s,seconds){
             (stats.reducedCurseEffectOnPlayerPct||0)
             +(s.manaFlask?.remaining>0?stats.reducedCurseEffectOnPlayerDuringManaFlaskPct||0:0))));
         if(stats.sentinelShare&&s.ascSys?.sentinelHp>0){const share=Math.min(s.ascSys.sentinelHp,damage*stats.sentinelShare);s.ascSys.sentinelHp-=share;damage-=share;}
+        // Mercenary's Lot: 8% of hit damage is taken from the Marked
+        // Target's Life before you.
+        if(stats.markedTargetDamageSharePct&&enemyMarked(s,e)&&e.hp>0){
+          const share=Math.min(e.hp,damage*stats.markedTargetDamageSharePct);
+          e.hp-=share;damage-=share;recordDamage(e,'direct',share);
+        }
+        // Fleeing monsters deal reduced damage (user-approved mapping;
+        // the flee window also pauses their attack timer).
+        if(e.fleeUntil>s.elapsed)damage*=.5;
         ascOnPlayerHit(s,stats,spellBlock||raw>0&&e.spell);
         if(stats.lessFromBlindedPct&&e.blindUntil>s.elapsed)damage*=1-stats.lessFromBlindedPct;
         if(stats.lessFromChilledPct&&e.chillTime>s.elapsed)damage*=1-stats.lessFromChilledPct;
@@ -5413,6 +5514,12 @@ function advanceGameLoop(s,seconds){
         const mitigated=damage,hp=s.playerHp;
         s.lastHitBlocked=physicalBlock||spellBlock;s.lastHitSuppressed=suppressed;
         damage=takeHit(s,stats,damage);
+        // Lioneye's Vision: enemy projectiles Pierce you and hit the
+        // ally behind you with the same raw hit (ally mitigation).
+        if(stats.enemyProjectilesPierceYou&&enemySource(e).projectileShare>0){
+          const behind=s.allies.units.find(unit=>unit.hp>0&&unit.kind!=='totem');
+          if(behind)woundAlly(s,stats,raw*enemySource(e).projectileShare,behind,recordDamage);
+        }
         if(stats.progenesisFlask&&hp>s.playerHp&&s.playerHp>0){
           const deferred=(hp-s.playerHp)*.25;
           s.playerHp+=deferred;

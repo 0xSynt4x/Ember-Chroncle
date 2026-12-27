@@ -198,9 +198,19 @@ export function uniqueSkillDescriptors(state){
         const chance=match[1]&&/^\d/.test(match[1])?Number(match[1])/100:1;
         const socketKind=(match[2]||match[1]).toLowerCase();
         const eventText=match[3]||match[2];
-        descriptors.push({kind:'socketed',name:`Socketed ${socketKind}`,
+        const descriptor={kind:'socketed',name:`Socketed ${socketKind}`,
           socketKind,level:null,chance,...parseEvent(eventText),
-          item,slot,text});
+          item,slot,text};
+        // Replica Maloney's Mechanism splits its condition onto the
+        // next line: "wielding a Bow, with a 1 second Cooldown".
+        const tail=definition.lines[index+1]?.text||'';
+        const tailMatch=tail.match(
+          /^wielding a Bow, with a ([\d.]+) second Cooldown$/i);
+        if(tailMatch){
+          descriptor.cooldown=Number(tailMatch[1]);
+          descriptor.requiresBow=true;
+        }
+        descriptors.push(descriptor);
         return;
       }
       match=text.match(TRIGGER_RE);
@@ -692,6 +702,7 @@ const SUMMON_TRIGGERS={
   "Animate Guardian's Weapon":{kind:'animatedWeapon',cap:14,duration:20},
 };
 function descriptorCooldown(descriptor){
+  if(descriptor.cooldown>0)return descriptor.cooldown;
   const textCooldown=descriptor.text?.match(/(\d+(?:\.\d+)?) second Cooldown/i);
   if(textCooldown)return Number(textCooldown[1]);
   const data=skillData(descriptor.name);
@@ -701,6 +712,8 @@ function descriptorCooldown(descriptor){
 function fireDescriptor(state,stats,descriptor,helpers,context={}){
   const us=uniqueSkillState(state);
   const key=`${descriptor.slot}:${descriptor.name}`;
+  if(descriptor.requiresBow&&
+      state.equipment?.weapon?.weaponType!=='bow')return false;
   const cooldown=descriptorCooldown(descriptor);
   if(cooldown>0&&(us.readyAt[key]||0)>state.elapsed)return false;
   if(descriptor.chance<1&&random(state)>=descriptor.chance)return false;

@@ -503,3 +503,10 @@ Implementation in progress. Browser and new mechanics checks pending.
 ## 2026-12-27 · Shackles of the Wretched 整件实施（本地，未打包未推送）
 - 七条全生效（注册表生效 6158→6159、未生效 165→164）：诅咒反射修到原版口径（只认手套插槽、亵渎光环不反射、触发/Hextouch/Bane 联动、增效生效而 less 修正与首领减半不作用于反射、等级行数值、完整时长）；异常免疫窗口核实为被施加后 3 秒起算（既有实现正确）；死亡给盟友狂怒球双向通：玩家穿死亡记录待发、复苏后盟友重召发放（计时从发放起算，无盟友作废），活化守护穿（快照含手套全局词条）死亡给玩家+其他盟友。盟友狂怒球通道新建（上限 3、4 秒共享计时、每球 4% more 伤害与 4% 攻速/施法）。
 - 专项测试 tests/shackles-of-the-wretched.test.mjs 6 项全过。
+
+## 2026-12-27 · 传奇词条空间/敌人细分/药剂奉献聚焦/零散批实施（本地 lane-spatial，未打包未推送）
+- 完成 43 条真实现：空间/位置 29（击退 4 条用户拍板不做、保持标注整件不移池）、敌人类型细分 6、药剂/奉献/聚焦 3、其他零散 5（钓鱼 1 条不做）。池内未生效 102→59；注册表全量生效 6159→6203、未生效 164→120（审计两命令已重跑，work/ 产物未提交）。
+- 抽象口径（用户拍板，逐条映射写进 plan/传奇词条未生效清单.md）：箭矢轨迹/溅射/扩散走怪群范围倍率通道 packExtraMultiplier（穿透/连锁/分叉/分裂每目标 +0.2、全额溅射 +0.5、50% less +0.25，封顶 2.5，首领不吃，返回走 25% 几率期望）；逃跑=行动暂停+距离拉远+伤害减半（首领免疫）；光照按 ES 比例；近身按 enemy.distance（≤10 单体投射物不命中，首领战逼近后投射物失效为抽象真实后果）；敌人来源分类（幽灵/动物/构造/人形+投射物份额）进承伤结算。
+- 新系统：聚焦（自动施放、buff 4 秒、冷却 8 秒不恢复于 buff 期、CDR 专用键）、敌人来源标签（src/combat/enemy-source.mjs）、奉献按类型分槽、召唤喝药扣充能、盟友奥术涌动/低语状态。
+- 顺带真实现此前标注生效但无真通道：Mark/Chains 溅射主行、Lioneye's Vision 穿透、Mother's Embrace 药剂持续、Sire of Shards 圆圈投射；删除 Reach 返回/连锁、Fury Valve 分裂、Hyperboreus 聚焦 CDR 通用冷却等估算顶替；Iron Mass 三倍加近期主手击中门控（此前无条件）。
+- 专项测试 tests/unique-spatial-batch.test.mjs 24 项全过；相关回归（registry/b8/approved/flasks/warcry/ally/loot/pack/defense 等）失败均与改前 HEAD 逐项相同（既有：B9 珠宝、Dark Pact、Ravenous Horde、猛攻掷骰、战吼存档），计数与旧断言已同步新真相。
