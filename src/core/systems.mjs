@@ -545,10 +545,14 @@ export function unlockMaps(s){
   if(s.bosses[11]>0&&!s.mapGiftClaimed){s.mapGiftClaimed=true;for(let i=0;i<3;i++)storeMap(s,generateMap(s,1));return true;}
   return false;
 }
-export function rollCurrencyDrops(s,level,{quantity=0,inMap=false}={}){
+export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,memberFactor=1}={}){
   const found=[];
-  const bonus=inMap?Math.min(2,1+quantity*.5):1;
-  for(const c of CURRENCIES)if(level>=c.minLevel&&random(s)<c.rate*bonus){s.currency[c.id]++;found.push(c.id);}
+  // 新口径：multiplier 为数量倍率，换算判定次数；memberFactor 为每成员基础率系数。
+  // 旧调用（quantity/inMap）保留兼容：等价倍率 1+quantity*.5（封顶 2）。
+  const mult=multiplier!==undefined?multiplier:(inMap?Math.min(2,1+quantity*.5):1);
+  const rolls=Math.floor(mult)+(random(s)<mult-Math.floor(mult)?1:0);
+  for(let i=0;i<rolls;i++)
+    for(const c of CURRENCIES)if(level>=c.minLevel&&random(s)<c.rate*memberFactor){s.currency[c.id]++;found.push(c.id);}
   for(const [shard,orb] of Object.entries(SHARD_ORBS)){
     const whole=Math.floor((s.currency[shard]||0)/20);
     if(whole){s.currency[shard]-=whole*20;s.currency[orb]=(s.currency[orb]||0)+whole;}

@@ -10,6 +10,7 @@ import {createSocketLayout,resizeSocketLayout} from './socket-layout.mjs';
 import {validateSockets,socketLimit} from './sockets.mjs';
 import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generation.mjs';
 import {socketRules} from './unique-sockets.mjs';
+import {pickUniqueByTier} from './unique-tiers.mjs';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
@@ -22,7 +23,7 @@ export function itemMetadata(item){
 function makeUnique(s,item,changeBase=false){
   const options=changeBase?pobUniquesForSlot(item.slot,item.level,item.weaponType):pobUniquesFor(item.baseId,item.level);
   if(!options.length)return false;
-  const def=choose(s,options);
+  const def=pickUniqueByTier(options,()=>random(s));
   if(def.baseId!==item.baseId){
     if(item.sockets!==undefined)validateSockets(item);
     applyBase(item,baseDefinition(def),()=>random(s));

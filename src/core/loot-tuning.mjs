@@ -1,0 +1,106 @@
+// 掉落/怪群参数表（plan/怪群抽象与掉落同步计划.md 第 9 节）。
+// 所有可调数值集中在此，调参只改这里。用户拍板口径见 plan 第 10 节。
+export const LOOT_TUNING = {
+  // 怪群构成：[最小, 最大] 成员数（稀有为随从数，主怪另算；首领单体）
+  packSize: {
+    campaign: {normal: [6, 10], magic: [6, 10], rare: [6, 10]},
+    map: {normal: [8, 12], magic: [6, 10], rare: [6, 10]},
+    expedition: {normal: [6, 10], magic: [6, 10], rare: [6, 10]},
+    rift: {normal: [8, 12], magic: [6, 10], rare: [6, 10]},
+  },
+  memberHpFactor: .2,          // 成员血量 = 单怪基础血量 × 此系数
+  packDamageBase: .6,         // 群伤害 = 基础 × (base + scale × 存活比例)
+  packDamageScale: .4,
+  // 范围倍率：1 + Σ(字段值 × 系数)，封顶 packMultiplierCap。
+  // 额外部分打随从群；首领单体不吃。
+  packMultiplierCap: 2.5,
+  packMultiplierWeights: {
+    areaOfEffectPct: .5,       // 范围效果 +100% → +0.5
+    areaPct: .25,              // 范围伤害词条（近战范围等）
+    additionalProjectiles: .25,// 每额外投射物 +0.25
+    additionalArrows: .25,
+  },
+  // 辅助宝石侧的连锁/分裂/溅射（supportBonuses 字段，实施时核对）
+  packSupportWeights: {chains: .2, fork: .2, additionalForks: .2}, // support.projectiles.*
+  // 装备判定
+  memberEquipmentRate: .02,    // 每成员每次判定掉装备概率
+  bossEquipmentRate: .04,      // 首领每次判定
+  uniqueShareBase: .028,        // 传奇占装备份额基数（再乘稀有倍率）
+  rareShareBase: .16,
+  magicShareBase: .52,
+  bossRareShare: .65,
+  shareCaps: {unique: .10, rare: .60, magic: .90},
+  // 怪物固有数量/稀有（与 monster-mods 的 MONSTER_RARITY 同步维护）
+  inherent: {
+    normal: {quantity: 0, rarity: 0},
+    magic: {quantity: .6, rarity: .6},
+    rare: {quantity: 2.2, rarity: 1.8},
+    unique: {quantity: 4, rarity: 3},   // 首领
+  },
+  mapRarityFactor: .5,         // 地图稀有 = 地图数量 × 此系数
+  diminishingDivisor: 2,       // 有效玩家加成 = x / (1 + x/2)
+  currencyMemberFactor: .2,    // 通货每成员基础率系数
+  // 传奇档位份额（社区 RegularValue 分布，用户定版不压缩）
+  tierShares: {5: .543, 4: .340, 3: .109, 2: .008, 1: .00036, 0: .00005},
+  defaultTier: 3,              // 未对上社区表的传奇默认档
+  // 自动出售
+  autoSellTierDefault: 4,      // 默认自动卖 T4 及以下；-1 关闭
+  filterProtectTier: 2,        // 过滤器默认不许卖 T2 以上
+  // 击杀触发每场封顶（登记表：触发类别 -> 每场最多生效次数）
+  onKillCaps: {
+    charges: 1,          // 充能球事件
+    flaskCharges: 1,     // 药剂充能（按场给，沿用档位值）
+    lifeOnKill: 3,
+    manaOnKill: 3,
+    explosion: 3,
+    onslaught: 1,
+    vaalSouls: 1,
+    curseGain: 1,
+  },
+};
+
+// 玩家 IIQ/IIR 递减（本作口径，plan 5.2）：x/(1+x/2)
+export function diminishedBonus(x) {
+  const v = Math.max(0, Number(x) || 0);
+  return v / (1 + v / LOOT_TUNING.diminishingDivisor);
+}
+
+// 分组叠加：玩家递减后与怪物固有+地图乘算
+export function quantityMultiplier({playerIIQ = 0, monsterQuantity = 0, mapQuantity = 0} = {}) {
+  return (1 + diminishedBonus(playerIIQ)) * (1 + Math.max(0, monsterQuantity) + Math.max(0, mapQuantity));
+}
+export function rarityMultiplier({playerIIR = 0, monsterRarity = 0, mapRarity = 0} = {}) {
+  return (1 + diminishedBonus(playerIIR)) * (1 + Math.max(0, monsterRarity) + Math.max(0, mapRarity));
+}
+
+// 数量倍率换算判定次数：整数必给，小数按概率多给一次。roll: ()=>[0,1)
+export function rollCount(multiplier, roll) {
+  const m = Math.max(0, Number(multiplier) || 0);
+  const whole = Math.floor(m);
+  return whole + (roll() < m - whole ? 1 : 0);
+}
+
+// 范围对群倍率（封顶）
+export function packMultiplier(stats = {}, support = {}) {
+  let extra = 0;
+  for (const [field, weight] of Object.entries(LOOT_TUNING.packMultiplierWeights)) {
+    const v = Number(stats[field]) || 0;
+    if (v > 0) extra += v * weight;
+  }
+  for (const [field, weight] of Object.entries(LOOT_TUNING.packSupportWeights)) {
+    const v = Number(support.projectiles?.[field] ?? support[field]) || 0;
+    if (v > 0) extra += v * weight;
+  }
+  return Math.min(LOOT_TUNING.packMultiplierCap, 1 + extra);
+}
+
+// 装备稀有度份额（乘稀有倍率后封顶）
+export function rarityShares(multiplier, isBoss = false) {
+  const m = Math.max(0, multiplier);
+  return {
+    unique: Math.min(LOOT_TUNING.shareCaps.unique, LOOT_TUNING.uniqueShareBase * m),
+    rare: Math.min(LOOT_TUNING.shareCaps.rare,
+      (isBoss ? LOOT_TUNING.bossRareShare : LOOT_TUNING.rareShareBase) * m),
+    magic: Math.min(LOOT_TUNING.shareCaps.magic, LOOT_TUNING.magicShareBase * m),
+  };
+}

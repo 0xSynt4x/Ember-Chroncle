@@ -43,14 +43,14 @@ test('weapon removal pauses combat, saves empty hands, and re-equipping restores
   assert.ok(perform(restored,'toggle').ok);advanceGame(restored,30);assert.ok(restored.kills>0);
 });
 
-test('wearable drop probabilities are reduced again, including boss and quantity caps',()=>{
-  for(const quantity of [0,.2,1,3,10])assert.ok(Math.abs(equipmentDropChance(false,quantity)-Math.min(.16,.068*(1+quantity))/5)<1e-12);
-  assert.equal(equipmentDropChance(true),.04);
-  assert.equal(equipmentDropChance(true,10),.04);
+test('member equipment expectation scales with quantity multiplier',()=>{
+  assert.equal(equipmentDropChance(false,0),.02);
+  assert.equal(equipmentDropChance(true,0),.04);
+  assert.ok(equipmentDropChance(false,2)>equipmentDropChance(false,0));
 });
 
 test('actual normal and boss kills use multi-roll drops and third-boss conditional rarity',()=>{
-  const s=createGame('ranger',721);s.level=100;s.running=true;
+  const s=createGame('ranger',721);s.level=100;s.running=true;s.autoSalvage='off';s.autoSellTier=-1;
   const counts=[];
   for(const isBoss of [false,true]){
     let drops=0,thirdDrops=0;
@@ -61,9 +61,8 @@ test('actual normal and boss kills use multi-roll drops and third-boss condition
     }
     counts.push(drops);if(isBoss)assert.ok(thirdDrops>0);
   }
-  assert.ok(counts[0]>30&&counts[0]<110,JSON.stringify(counts)); // multi-roll drops
-  assert.ok(counts[1]>250&&counts[1]<450,JSON.stringify(counts)); // boss 3 equipment rolls
-  assert.equal(s.currency.chaos,0);assert.equal(s.currency.exalt,0);assert.equal(s.currency.divine,0);
+  assert.ok(counts[0]>40&&counts[0]<140,JSON.stringify(counts)); // member rolls
+  assert.ok(counts[1]>500&&counts[1]<1100,JSON.stringify(counts)); // boss quantity rolls
 });
 
 test('new roster starts independently and leaves incompatible older storage untouched',()=>{

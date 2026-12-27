@@ -76,6 +76,7 @@ for (const [key, stat, label] of [
   ['Strength','strengthPct','力量'], ['Dexterity','dexterityPct','敏捷'], ['Intelligence','intelligencePct','智慧'],
   ['Attributes',['strengthPct','dexterityPct','intelligencePct'],'全属性'],
   ['Rarity of Items found','itemRarity','物品稀有度'],
+  ['Quantity of Items found','itemQuantity','物品数量'],
   ['Attack and Cast Speed',['attackSpeed','castSpeed'],'攻击和施法速度'], ['Global Physical Damage','physicalPct','全域物理伤害'],
   ['Mana Cost Efficiency','manaCostEfficiency','魔力消耗效能'], ['Effect of your Curses','curseEffectPct','诅咒效果'],
   ['Maximum total Life Recovery per second from Leech','lifeLeechCapPct','每秒生命偷取总恢复量上限'],

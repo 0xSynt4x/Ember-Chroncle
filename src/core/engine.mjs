@@ -80,6 +80,9 @@ import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,note
 import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget} from './passive-points.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
+import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,rarityShares,diminishedBonus} from './loot-tuning.mjs';
+import {pickUniqueByTier,uniqueTier} from '../items/unique-tiers.mjs';
+import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
 import {canUseSkill,skillWeaponReason,canSupport,skillFor,skillForId,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
 
@@ -382,10 +385,14 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
       if(!unique||level<unique.dropLevel)throw Error('无效的传奇编号或物等。');
       slot??=unique.slot==='ring'?'ring1':unique.slot;
     }else{
-      const validSlots=(slot?[slot]:SLOTS.map(d=>d.id)).filter(part=>pobUniquesForSlot(part,level,weaponType).length);
-      if(validSlots.length){
-        slot??=pick(s,validSlots);
-        unique=pick(s,pobUniquesForSlot(slot,level,weaponType));
+      // 档位权重抽取（plan 第 6 节）：全局合格池先抽档再抽件；
+      // 指定部位/武器类型时在限定池内归一化。
+      const pool=slot?pobUniquesForSlot(slot,level,weaponType)
+        :SLOTS.flatMap(d=>pobUniquesForSlot(d.id,level,weaponType))
+          .filter((def,i,all)=>all.indexOf(def)===i);
+      if(pool.length){
+        unique=pickUniqueByTier(pool,()=>random(s));
+        slot??=unique.slot==='ring'?(random(s)<.5?'ring1':'ring2'):unique.slot;
       }else rarity='rare';
     }
     if(unique&&weaponType&&unique.weaponType!==weaponType)throw Error('传奇武器类型不符。');
@@ -421,7 +428,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'off',enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
@@ -1120,7 +1127,7 @@ function calculateStats(s,inactiveEquipment={},context){
     areaOfEffectPct:0,projectileSpeedPct:0,additionalArrows:0,additionalProjectiles:0,convocationLevel:0,
     frozenItemRarity:0,shockedItemRarity:0,
     localAttackSpeed:0,localCritChancePct:0,mainHandAttackPct:0,offHandAttackSpeed:0,
-    ward:0,wardPct:0,itemRarity:0,maxSpellBlock:0,shieldEnergyShieldPct:0,
+    ward:0,wardPct:0,itemRarity:0,itemQuantity:0,maxSpellBlock:0,shieldEnergyShieldPct:0,
     physicalReduction:0,fasterESRecharge:0,manaRegenFraction:0,
     actionSpeedPct:0,lessDamageTaken:0,damageTakenFromDotPct:0,ailmentDurationPct:0,nonDamagingAilmentEffect:0,
     igniteFaster:0,poisonFaster:0,bleedFaster:0,
@@ -1996,8 +2003,34 @@ function spawnEnemy(s,player){
   const stats=monsterStats(zone,isBoss,s.activeMap?0:s.riftTier),mods=mapBonuses(s);
   stats.maxHp=Math.round(stats.maxHp*mods.hp*(isBoss?mods.boss:1));stats.damage*=mods.damage*(isBoss?mods.boss:1);stats.interval/=mods.speed;
   const rolled=rollMonsterRarity(()=>random(s),{isBoss,quantity:mods.quantity});
+  const baseHp=stats.maxHp,baseDamage=stats.damage;
   applyMonsterRarity(stats,rolled);
-  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp:stats.maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,packSize:isBoss?1:rolled.rarity==='magic'?5:3,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
+  // 怪群抽象：普通/魔法整群一个血量池；稀有=主怪（先打）+随从池；
+  // 首领单体。成员血量=单怪基础×memberHpFactor（魔法再乘生命倍率）。
+  const packContext=run?'expedition':s.activeMap?'map':s.riftTier>0?'rift':'campaign';
+  let pack,hp,maxHp;
+  if(isBoss){
+    pack={size:1,alive:1,memberHp:stats.maxHp,minionHp:0,minionMaxHp:0,leaderAlive:true,
+      phase:'leader',looted:0,summary:{equip:0,currency:0}};
+    hp=maxHp=stats.maxHp;
+  }else if(rolled.rarity==='rare'){
+    const [lo,hi]=LOOT_TUNING.packSize[packContext].rare;
+    const minions=lo+Math.floor(random(s)*(hi-lo+1));
+    const memberHp=Math.max(1,Math.round(baseHp*LOOT_TUNING.memberHpFactor));
+    pack={size:minions+1,alive:minions+1,memberHp,minionHp:memberHp*minions,
+      minionMaxHp:memberHp*minions,leaderAlive:true,phase:'leader',looted:0,
+      summary:{equip:0,currency:0}};
+    hp=maxHp=stats.maxHp;
+  }else{
+    const [lo,hi]=LOOT_TUNING.packSize[packContext][rolled.rarity];
+    const size=lo+Math.floor(random(s)*(hi-lo+1));
+    const memberHp=Math.max(1,Math.round(stats.maxHp*LOOT_TUNING.memberHpFactor));
+    pack={size,alive:size,memberHp,minionHp:0,minionMaxHp:0,leaderAlive:false,
+      phase:'pool',looted:0,summary:{equip:0,currency:0}};
+    hp=maxHp=memberHp*size;
+  }
+  pack.lastHp=hp;
+  s.enemy={...stats,name:isBoss?zone.boss:pick(s,zone.monsters),hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   if(rolled.rarity==='rare')addLog(s,'boss',`稀有敌人 ${monsterDisplayName(s.enemy)} 出现了。`);
   resetEncounterActions(s);
   uniqueSystemsOnEnemySpawn(s,player);
@@ -2056,32 +2089,18 @@ function spawnEnemy(s,player){
     }
   }
   const hunt=isBoss&&targetBoss(s);
-  if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;}
+  if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;if(e.pack)e.pack.lastHp=e.hp;}
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
 export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
-export const DROP_RULES={equipment:.0136,bossEquipment:.04,rare:.16,magic:.52,bossRare:.65,exalt:.00002,divine:.00001,flask:.01,tincture:.01};
-const EQUIPMENT_CAP=.032, UNIQUE_CHANCE=.0005, FIRST_DROP_KILL=20;
-// dry is the sum of missed base chances, not elapsed time. Richer maps therefore
-// recover faster; near the cap we shrink both the initial dip and the recovery.
-// For base 1.36%, 55% + 60% × dry gives a mean wait of ~74 rolls (flat: 73.5).
-export function equipmentDropChance(isBoss,quantity=0,dry){
-  if(isBoss)return DROP_RULES.bossEquipment;
-  const base=clamp(DROP_RULES.equipment*(1+quantity),0,EQUIPMENT_CAP);
-  if(dry===undefined)return base;
-  const swing=Math.min(base,EQUIPMENT_CAP-base);
-  return Math.min(EQUIPMENT_CAP,base+swing*clamp(.6*dry-.45,-.45,1));
-}
-function rollEquipment(s,isBoss,quantity){
-  const loot=s.lootStats??=EMPTY_LOOT_STATS();
-  // The opening roll is never discounted. Auto-salvage and overflow count as
-  // drops too: neither changing the filter nor emptying the bag earns a reroll.
-  const hit=random(s)<equipmentDropChance(isBoss,quantity,loot.dry)||
-    (s.kills===FIRST_DROP_KILL&&!loot.drops);
-  if(hit)loot.dry=0;
-  else if(loot.drops)loot.dry=Math.min(2.5,(loot.dry??.75)+equipmentDropChance(isBoss,quantity));
-  return hit;
+export const DROP_RULES={equipment:LOOT_TUNING.memberEquipmentRate,bossEquipment:LOOT_TUNING.bossEquipmentRate,
+  rare:LOOT_TUNING.rareShareBase,magic:LOOT_TUNING.magicShareBase,bossRare:LOOT_TUNING.bossRareShare,
+  unique:LOOT_TUNING.uniqueShareBase,exalt:.00002,divine:.00001,flask:.01,tincture:.01};
+// 每成员期望装备件数（判定次数×单次概率），供面板展示与测试。
+export function equipmentDropChance(isBoss,quantity=0){
+  const rate=isBoss?DROP_RULES.bossEquipment:DROP_RULES.equipment;
+  return rate*Math.max(0,1+quantity);
 }
 export const isRingSlot=slot=>slot==='ring1'||slot==='ring2';
 export const equipmentTarget=(s,item,slot)=>slot||(isRingSlot(item.slot)?['ring1','ring2'].find(id=>!s.equipment[id])||item.slot:item.slot);
@@ -2149,11 +2168,15 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
   plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
-function storeDrop(s,item){
+function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');
   const mode=s.autoSalvage;
+  const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
+  if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
+    if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
   if(item.protected!==true&&item.rarity!=='unique'&&['normal','magic','rare'].indexOf(item.rarity)<=['normal','magic','rare'].indexOf(mode)){recordLoot(s,'salvaged');sellItems(s,[item]);return;}
-  if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');addLog(s,'loot',`拾取 ${item.name}。`);return;}
+  if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
+    if(!quiet||item.rarity==='unique'||item.rarity==='rare')addLog(s,'loot',`拾取 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
   const index=lootReplacementTarget(s.inventory,item);
@@ -2245,8 +2268,121 @@ function soulRipperLoseCharges(s){
   for(const slot of s.flasks||[])
     if(slot.flask?.unique==='soul-ripper')slot.charges=0;
 }
+
+function packDamageFactor(e){
+  const pack=e?.pack;
+  if(!pack||pack.size<=1)return 1;
+  return LOOT_TUNING.packDamageBase+LOOT_TUNING.packDamageScale*
+    Math.max(0,Math.min(1,pack.alive/pack.size));
+}
+// ---- 怪群成员掉落（plan 第 4/5 节）----
+// 每成员独立判定装备与通货；数量倍率换算判定次数，稀有倍率乘份额。
+function memberMultipliers(s,stats,kind){
+  const mods=mapBonuses(s),inherent=LOOT_TUNING.inherent[kind]||LOOT_TUNING.inherent.normal;
+  const e=s.enemy;
+  const frozenBonus=e?.frozen>0?(stats.frozenItemRarity||0):0;
+  const shockedBonus=e?.shockTime>0?(stats.shockedItemRarity||0):0;
+  return {
+    quantity:quantityMultiplier({playerIIQ:stats.itemQuantity||0,
+      monsterQuantity:inherent.quantity,mapQuantity:mods.quantity}),
+    rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus,
+      monsterRarity:inherent.rarity,mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor}),
+    mods,
+  };
+}
+function rollMemberLoot(s,stats,kind,isBoss=false){
+  const e=s.enemy,zone=currentArea(s),active=s.activeMap;
+  const {quantity,rarity}=memberMultipliers(s,stats,kind);
+  const droppedTypes=new Set();
+  const rolls=rollCount(quantity,()=>random(s));
+  const rate=isBoss?LOOT_TUNING.bossEquipmentRate:LOOT_TUNING.memberEquipmentRate;
+  for(let i=0;i<rolls;i++){
+    if(random(s)>=rate)continue;
+    const itemRarity=equipmentRarity(s,isBoss,rarity);
+    const level=clamp(zone.level+Math.floor(random(s)*4)+(!active&&zone.id===11?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
+    const influenceRoll=active&&itemRarity==='rare'?random(s):1;
+    const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
+    const item=generateItem(s,level,itemRarity,undefined,undefined,undefined,influence);
+    if(item.rarity!=='unique'){
+      const typeKey=item.slot+':'+(item.weaponType||item.baseType||'');
+      if(droppedTypes.has(typeKey))continue;
+      droppedTypes.add(typeKey);
+    }
+    if(e?.pack)e.pack.summary.equip++;
+    storeDrop(s,item,true);
+  }
+  const found=rollCurrencyDrops(s,zone.level,{multiplier:quantity,
+    memberFactor:isBoss?1:LOOT_TUNING.currencyMemberFactor});
+  if(e?.pack)e.pack.summary.currency+=found.length;
+  for(const id of found)
+    if(CURRENCIES.find(c=>c.id===id).rate<=.0003)
+      addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
+  if(e?.pack)e.pack.looted++;
+}
+// 群结算：按血量变化推成员死亡，范围倍率额外伤害打随从/整群。
+// 击杀触发不在此逐成员触发——整场结束时 killEnemy 统一结算（每场封顶口径）。
+function reconcilePack(s,stats){
+  const e=s.enemy,pack=e?.pack;
+  if(!pack||pack.size<=1)return;
+  const mult=packMultiplier(stats,supportBonuses(s,stats));
+  const dealt=Math.max(0,(pack.lastHp??e.hp)-e.hp);
+  if(pack.phase==='leader'){
+    if(dealt>0&&mult>1&&pack.minionHp>0){
+      pack.minionHp=Math.max(0,pack.minionHp-dealt*(mult-1));
+      const minionsTotal=pack.size-1;
+      const minionsAlive=pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0;
+      const deadNow=(minionsTotal-minionsAlive)-(pack.minionsLooted||0);
+      for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,'normal');
+      pack.minionsLooted=(pack.minionsLooted||0)+Math.max(0,deadNow);
+    }
+    pack.alive=(pack.leaderAlive?1:0)+(pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0);
+  }else{
+    if(dealt>0&&mult>1&&e.hp>0){
+      e.hp=Math.max(0,e.hp-dealt*(mult-1));
+    }
+    const alive=e.hp>0?Math.ceil(e.hp/pack.memberHp):0;
+    const deadNow=(pack.size-alive)-pack.looted;
+    const kind=e.rarity==='magic'?'magic':'normal';
+    for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,kind);
+    pack.alive=alive;
+  }
+  e.packSize=Math.max(1,pack.alive);
+  pack.lastHp=e.hp;
+}
+// 整场结束时补齐未结算成员的掉落（主怪/首领/最后成员），保证每成员恰好判定一次。
+function settleRemainingMembers(s,stats){
+  const e=s.enemy,pack=e?.pack;
+  if(!pack){rollMemberLoot(s,stats,e.isBoss?'unique':e.rarity,e.isBoss);return;}
+  if(e.isBoss){if(!pack.looted)rollMemberLoot(s,stats,'unique',true);return;}
+  if(pack.phase==='leader'&&pack.leaderAlive){
+    rollMemberLoot(s,stats,'rare');
+    pack.leaderAlive=false;
+  }
+  const minionsTotal=pack.size-(pack.phase==='leader'||pack.wasRare?1:0);
+  if(pack.phase==='leader'){
+    const left=minionsTotal-(pack.minionsLooted||0);
+    for(let i=0;i<left;i++)rollMemberLoot(s,stats,'normal');
+    pack.minionsLooted=minionsTotal;
+  }else{
+    const kind=e.rarity==='magic'?'magic':'normal';
+    while(pack.looted<pack.size)rollMemberLoot(s,stats,kind);
+  }
+  const {equip,currency}=pack.summary;
+  if(equip||currency)addLog(s,'loot',`本群掉落：装备 ×${equip}，通货 ×${currency}。`);
+}
 function killEnemy(s,stats,context){
   const e=s.enemy;if(!e||e.killProcessed)return false;
+  // 先打主怪（用户拍板）：主怪死而随从尚存时结算主怪掉落，转入随从池继续战斗。
+  if(e.pack?.phase==='leader'&&e.pack.leaderAlive&&!e.isBoss&&e.pack.minionHp>0){
+    reconcilePack(s,stats);
+    rollMemberLoot(s,stats,'rare');
+    e.pack.leaderAlive=false;e.pack.wasRare=true;e.pack.phase='pool';
+    e.hp=e.pack.minionHp;e.maxHp=e.pack.minionMaxHp;e.pack.lastHp=e.hp;
+    e.rarity='normal';e.monsterMods=[];e.rareCount=0;
+    e.pack.alive=Math.ceil(e.hp/e.pack.memberHp);e.packSize=Math.max(1,e.pack.alive);
+    addLog(s,'combat',`主怪倒下，剩余 ${e.pack.alive} 只随从。`);
+    return false;
+  }
   e.killProcessed=true;
   const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
   const cursed=enemyCursed(s,e);
@@ -2437,27 +2573,9 @@ function killEnemy(s,stats,context){
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
-  // No hard cap on equipment drops (PoE has none): each extra piece rolls
-  // with the same continuation chance, so counts are unbounded.
-  const droppedTypes=new Set();
-  for(let roll=0;;roll++){
-    if(roll>0&&random(s)>=(e.isBoss?.6:.25))break;
-    if(!rollEquipment(s,e.isBoss,mods.quantity+tier.quantity))continue;
-    const rarityBonus=stats.itemRarity+tier.rarityBonus+(e.frozen>0?stats.frozenItemRarity:0)+(e.shockTime>0?stats.shockedItemRarity:0);
-    const rarity=equipmentRarity(s,e.isBoss,rarityBonus);
-    const level=clamp(zone.level+Math.floor(random(s)*4)+(!active&&zone.id===11?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
-    const influenceRoll=active&&rarity==='rare'?random(s):1;
-    const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
-    const item=generateItem(s,level,rarity,undefined,undefined,undefined,influence);
-    // PoE rule: at most one non-unique piece per equipment type per kill;
-    // uniques roll separately and are exempt from the type limit.
-    if(item.rarity!=='unique'){
-      const typeKey=item.slot+':'+(item.weaponType||item.baseType||'');
-      if(droppedTypes.has(typeKey))continue;
-      droppedTypes.add(typeKey);
-    }
-    storeDrop(s,item);
-  }
+  // 装备与通货按成员判定（成员死亡时已逐个结算，此处补齐剩余成员）。
+  reconcilePack(s,stats);
+  settleRemainingMembers(s,stats);
   if(random(s)<(e.isBoss?.4:zone.level<30?.06:.03)){
     const bracket=zone.level;
     // Transfigured gems removed from drops 2026-12-26 (definitions retained).
@@ -2494,10 +2612,7 @@ function killEnemy(s,stats,context){
     s.flaskBag??=[];s.flaskBag.push(tincture);settleItem(s,'bag',tincture);
     addLog(s,'loot',`酊剂掉落：${tincture.name}（物等 ${tincture.level}），已放入行囊。`);
   }
-  for(const id of rollCurrencyDrops(s,zone.level,{quantity:mods.quantity+tier.quantity,inMap:!!active||tier.quantity>0})){
-    if(CURRENCIES.find(c=>c.id===id).rate<=.0003)addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
-  }
-  if(random(s)<(e.isBoss?.25:.015)*(1+mods.quantity+tier.quantity)){
+  if(random(s)<Math.min(1,(e.isBoss?.25:.015)*memberMultipliers(s,stats,e.isBoss?'unique':e.rarity).quantity)){
     const kind=zone.level>=43&&random(s)<.25?'cluster':zone.level>=30&&random(s)<.3?'abyss':'normal';
     const jewel=rollJewel(()=>random(s),{kind,level:zone.level,id:uid(s,'jewel')});
     s.jewelBag??=[];s.jewelBag.push(jewel);
@@ -2528,13 +2643,13 @@ function killEnemy(s,stats,context){
   if(run){const text=expeditionKill(s,e.isBoss);if(text)addLog(s,'boss',text);}
   return changed;
 }
-function equipmentRarity(s,boss,increased){
-  const multiplier=Math.max(0,1+increased);
+function equipmentRarity(s,boss,multiplier){
+  const shares=rarityShares(multiplier,boss);
+  if(random(s)<shares.unique)return 'unique';
   const chance=random(s);
-  if(random(s)<UNIQUE_CHANCE*multiplier)return 'unique';
-  if(boss)return s.bossKills%3===0||chance<DROP_RULES.bossRare*multiplier?'rare':'magic';
-  if(chance<DROP_RULES.rare*multiplier)return 'rare';
-  return chance<(DROP_RULES.rare+DROP_RULES.magic)*multiplier?'magic':'normal';
+  if(boss)return s.bossKills%3===0||chance<shares.rare?'rare':'magic';
+  if(chance<shares.rare)return 'rare';
+  return chance<shares.rare+shares.magic?'magic':'normal';
 }
 // Boss victories unlock immediately. Only automatic travel waits for the XP band.
 export function advanceLevel(s){
@@ -4728,6 +4843,7 @@ function advanceGameLoop(s,seconds){
         e.blindUntil=Math.max(e.blindUntil||0,s.smokeCloudUntil);
     }
     if(needsRefresh(s,stats))stats=getStats(s);
+    reconcilePack(s,stats);
     if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const previousWarcryCasts=s.warcries.casts;
     decayThreat(e,dt);
@@ -4994,7 +5110,7 @@ function advanceGameLoop(s,seconds){
       const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
       if(totemTarget){
         const berserk=monsterModEffects(e).berserk&&e.hp<e.maxHp*.5?1.3:1;
-        const baseRaw=s.enemy.damage*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=!stats.enemyCritImmune&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const totemMaxLife=totemTarget.maxHp/Math.max(1,totemTarget.count);
@@ -5008,7 +5124,7 @@ function advanceGameLoop(s,seconds){
         }
         s.lastWound={at:s.elapsed,raw,mitigated:damage,amount:damage,crit,totemTarget:totemTarget.id};
       }else if(minionTarget){
-        const baseRaw=s.enemy.damage*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
         const crit=!stats.enemyCritImmune&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const beforeHp=minionTarget.hp,beforeEnergyShield=minionTarget.energyShield||0;
@@ -5064,7 +5180,7 @@ function advanceGameLoop(s,seconds){
           }
         }
         const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.9+random(s)*.2,.9+random(s)*.2):stats.enemyHitLucky?Math.max(.9+random(s)*.2,.9+random(s)*.2):.9+random(s)*.2;
-        const baseRaw=s.enemy.damage*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*(e.isBoss?(heavy?1.3:.85):1)*enemyRoll;
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*(e.isBoss?(heavy?1.3:.85):1)*enemyRoll;
         const crit=!stats.enemyCritImmune&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
@@ -5492,7 +5608,35 @@ export function perform(s,type,p={}){
     case 'autoSalvage':{
       const mode=p.mode??(s.autoSalvage==='off'?'magic':'off');
       if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动出售选项。');
-      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动出售。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落，传奇不参与品质自动出售。`);
+      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动出售。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落。`);
+    }
+    case 'autoSellTier':{
+      const tier=p.tier;
+      if(!Number.isInteger(tier)||tier<-1||tier>5)return outcome(false,'无效的档位出售选项。');
+      s.autoSellTier=tier;
+      return outcome(true,tier<0?'关闭传奇档位自动出售。':`已设置自动出售 T${tier} 及以下传奇（拾取后出售，锁定装备不受影响）。`);
+    }
+    case 'lootFilter':{
+      if(p.action==='import'){
+        const text=String(p.text||'');
+        if(text.length>2000000)return outcome(false,'过滤器文本过大。');
+        const parsed=parseLootFilter(text);
+        if(!parsed.blocks.length)return outcome(false,'未解析到任何 Show/Hide 规则，未启用。');
+        s.lootFilter={enabled:true,text,parsed,report:parsed.report};
+        const r=parsed.report;
+        return outcome(true,`过滤器已启用：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}），`+
+          (r.unsupported.length?`不支持的条件 ${r.unsupported.map(u=>u.name).join('、')} 所在 ${r.unsupportedBlocks} 个块按不命中处理。`:'全部条件支持。'));
+      }
+      if(p.action==='toggle'){
+        if(!s.lootFilter?.parsed)return outcome(false,'尚未导入过滤器。');
+        s.lootFilter.enabled=p.enabled!==undefined?!!p.enabled:!s.lootFilter.enabled;
+        return outcome(true,s.lootFilter.enabled?'过滤器自动出售已启用。':'过滤器自动出售已停用，回到档位出售。');
+      }
+      if(p.action==='protect'){
+        s.filterProtect=p.enabled!==undefined?!!p.enabled:!s.filterProtect;
+        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不许过滤器自动卖。`:'已关闭传奇保护，过滤器可卖任意档位。');
+      }
+      return outcome(false,'无效的过滤器操作。');
     }
     case 'equip':{
       const index=s.inventory.findIndex(i=>i.id===p.id);if(index<0)return outcome(false,'找不到这件装备。');
@@ -5939,6 +6083,17 @@ export function deserializeGame(text){
   restoreStrategy(raw);
   restoreAllies(raw);
   restoreHunt(raw);
+  if(raw.autoSellTier===undefined)raw.autoSellTier=LOOT_TUNING.autoSellTierDefault;
+  if(!Number.isInteger(raw.autoSellTier)||raw.autoSellTier<-1||raw.autoSellTier>5)throw Error('档位出售设置无效。');
+  if(raw.filterProtect===undefined)raw.filterProtect=true;
+  if(typeof raw.filterProtect!=='boolean')throw Error('过滤器保护设置无效。');
+  if(raw.filterProtectTier===undefined)raw.filterProtectTier=LOOT_TUNING.filterProtectTier;
+  if(!Number.isInteger(raw.filterProtectTier)||raw.filterProtectTier<0||raw.filterProtectTier>5)throw Error('过滤器保护档位无效。');
+  if(raw.lootFilter===undefined)raw.lootFilter={enabled:false,text:'',parsed:null};
+  if(!raw.lootFilter||typeof raw.lootFilter.enabled!=='boolean'||typeof raw.lootFilter.text!=='string'
+    ||raw.lootFilter.text.length>2000000)throw Error('过滤器设置无效。');
+  raw.lootFilter.parsed=raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
+  raw.lootFilter.report=raw.lootFilter.parsed?.report;
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
@@ -6109,7 +6264,13 @@ export function deserializeGame(text){
   if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动出售选项无效。');
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
-  if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
+  if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');
+    if(e.pack!==undefined){const pk=e.pack;
+      if(!pk||!Number.isInteger(pk.size)||pk.size<1||pk.size>30||!Number.isInteger(pk.alive)||pk.alive<0||pk.alive>pk.size
+        ||!finite(pk.memberHp,0,1e9)||!finite(pk.minionHp,0,1e9)||!finite(pk.minionMaxHp,0,1e9)
+        ||typeof pk.leaderAlive!=='boolean'||!['leader','pool'].includes(pk.phase)
+        ||!Number.isInteger(pk.looted)||pk.looted<0||pk.looted>pk.size+1)throw Error('怪群数据无效。');
+      pk.summary??={equip:0,currency:0};pk.lastHp=e.hp;}for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
   if(raw.combatTelemetry!==undefined){if(!Array.isArray(raw.combatTelemetry)||raw.combatTelemetry.length>8)throw Error('战斗记录无效。');for(const entry of raw.combatTelemetry)if(!entry||typeof entry.name!=='string'||entry.name.length>80||typeof entry.isBoss!=='boolean'||!finite(entry.seconds,.25,1e9)||!finite(entry.direct,0,1e12)||!finite(entry.dot,0,1e12)||!finite(entry.cull,0,1e12)||!finite(entry.total,0,1e12)||!finite(entry.dps,0,1e12)||!finite(entry.at,0,raw.elapsed)||Math.abs(entry.total-entry.direct-entry.dot-entry.cull)>.03||Math.abs(entry.dps-entry.total/entry.seconds)>.03)throw Error('战斗记录无效。');}
   for(const [key,max] of [['barrier',1e9],['fortifyTimer',30],['fortifyStacks',40],['ghostCooldown',2],['flaskHealing',30],['flaskHealingRate',1e9],['actionCount',1e12]])if(!finite(raw[key],0,max))throw Error('战斗机制状态无效。');
   if(!Number.isInteger(raw.fortifyStacks)||(raw.fortifyStacks>0&&raw.fortifyTimer<=0)||(raw.fortifyStacks===0&&raw.fortifyTimer>0))throw Error('护体层数无效。');
