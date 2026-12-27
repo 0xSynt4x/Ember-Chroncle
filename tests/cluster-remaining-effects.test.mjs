@@ -53,8 +53,18 @@ function withNotables(names, keystone = null) {
 
 function equipGem(s, id, index, slot = 'body') {
   if (!s.equipment[slot]) s.equipment[slot] = generateItem(s, 1, 'normal', slot);
-  if (!s.equipment[slot].sockets?.colors?.length)
-    s.equipment[slot].sockets = createSocketLayout(Array(6).fill('白'), [[0, 1, 2, 3, 4, 5]]);
+  // A generated item already carries 1-2 sockets, so only checking for
+  // an empty layout leaves index >= colors.length invalid. Expand to
+  // the requested index, preserving already-socketed gems.
+  const colors = s.equipment[slot].sockets?.colors || [];
+  if (colors.length <= index) {
+    const gemIds = s.equipment[slot].sockets?.gemIds || [];
+    const layout = createSocketLayout(
+      [...colors, ...Array(index + 1 - colors.length).fill('白')],
+      [Array.from({length: index + 1}, (_, i) => i)]);
+    layout.gemIds = layout.gemIds.map((_, i) => gemIds[i] ?? null);
+    s.equipment[slot].sockets = layout;
+  }
   const instance = createGemInstance(s, id, {level: 20});
   const result = perform(s, 'gem-socket', {slot, index, id: instance.id});
   assert.ok(result.ok, result.message);
@@ -189,9 +199,11 @@ test('Liquid Inspiration: mana flask use can grant a power charge', () => {
   let gained = false;
   for (let i = 0; i < 60 && !gained; i++) {
     // A hybrid flask counts as a mana flask for the on-use roll.
-    s.flasks[0] = {flask: {id: 'hybrid-test', baseId: 'hybrid', kind: 'hybrid',
-        name: '混合药剂', level: 1, rarity: 'normal', quality: 0, affixes: []},
-      charges: 30, activeUntil: 0, mode: 'full'};
+    // Real base id (hybrid-small: 20 charges used / 40 max); 'full'
+    // mode only drinks at max charges, so refill to 40 each try.
+    s.flasks[0] = {flask: {id: 'hybrid-test', baseId: 'hybrid-small', kind: 'hybrid',
+        name: '小型混合药剂', level: 10, rarity: 'normal', quality: 0, affixes: []},
+      charges: 40, activeUntil: 0, mode: 'full'};
     advanceGame(s, .25);
     gained = (s.charges.stacks.power?.length || 0) > 0;
   }

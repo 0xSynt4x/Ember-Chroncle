@@ -154,7 +154,9 @@ test('双势力锈斧可击杀获绿红球和暴击获红球，升华词缀使�
   strike(crit, 320);
   assert.equal(crit.lastHit.crit, true);
   assert.deepEqual(crit.charges.stacks, {frenzy:[], power:[], endurance:[4]});
-  strike(s, 23, true);
+  // Kill seed re-derived after combat RNG consumption changed (same as the
+  // ranger case below); wiring verified by rate: ~19% any-charge, ~1% both.
+  strike(s, 126, true);
   assert.equal(s.lastHit.crit, false);
   assert.deepEqual(s.charges.stacks, {frenzy:[6], power:[], endurance:[4]});
   assert.match(orbText(s), /绿球 1\/3 · 每层 6 秒 .*击杀 10%/);
@@ -175,7 +177,7 @@ test('救赎者权杖仅在击杀时获蓝球，清空策略仍统计生成次�
     strike(boss, 14);
     assert.equal(boss.lastHit.crit, true);
     assert.equal(boss.charges.stats.generated, 0);
-    strike(s, 8, true);
+    strike(s, 15, true); // seed re-derived, see warrior case above
     assert.deepEqual(s.charges.stacks.power, strategy === 'retain' ? [4] : []);
     assert.equal(s.charges.stats.generated, 1);
     assert.equal(s.charges.stats.kills, 1);

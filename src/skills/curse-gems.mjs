@@ -292,8 +292,11 @@ export function applyCurseGems(s, stats, trigger = 'tick') {
   const hexproof = monsterModEffects(e).hexproof;
   for (const gem of gems) {
     // Hexproof enemies cannot be hexed (marks still apply) unless the
-    // specific curse has a "can affect Hexproof Enemies" passive.
-    if (hexproof && gem.kind === 'hex' && !stats?.[`hexproofPierce:${gem.id}`]) continue;
+    // specific curse has a "can affect Hexproof Enemies" passive, or a
+    // generic source covers all hexes (Occultist Profane Bloom /
+    // Cospri's Will fold into stats.hexproofPierce).
+    if (hexproof && gem.kind === 'hex' && !stats?.hexproofPierce
+      && !stats?.[`hexproofPierce:${gem.id}`]) continue;
     if (counts[gem.kind] >= limits[gem.kind]) continue;
     if (gem.mode === 'bane' && !baneLinkedHexes(s, stats).some(g => g.id === gem.id)) continue;
     counts[gem.kind]++;

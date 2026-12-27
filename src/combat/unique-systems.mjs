@@ -416,7 +416,7 @@ export function applyUniqueCurse(s, stats, nameOrId, {ignoreLimit = false,
   if (!Object.values(HEX_IDS).includes(id)) return null;
   if (has(s, LINES.hexUnaffected)) return null;
   const hexproof = monsterModEffects(e).hexproof;
-  if (hexproof && !has(s, LINES.hexproofPierce) &&
+  if (hexproof && !has(s, LINES.hexproofPierce) && !stats?.hexproofPierce &&
       !stats?.[`hexproofPierce:${id}`]) return null;
   e.curseGems ??= {};
   if (!ignoreLimit && !e.curseGems[id]) {

@@ -5584,8 +5584,12 @@ function advanceGameLoop(s,seconds){
     if(!hasLifeFlask&&s.autoFlask&&s.playerHp<stats.maxHp*(s.flaskThreshold||.4))drinkFlask(s,stats);
     for(const slot of s.flasks||[]){
       if(!slot.flask||isTincture(slot.flask))continue;
-      if(stats.flaskChargesPerSecond)gainFlaskSlotCharges(s,slot,stats.flaskChargesPerSecond*dt,stats);
       const base=flaskBase(slot.flask.baseId);
+      // Unknown baseId (corrupt/legacy slot data): the flask can never
+      // drink, but it must not crash the whole game loop reading
+      // base.kind/charges/recovery off undefined.
+      if(!base)continue;
+      if(stats.flaskChargesPerSecond)gainFlaskSlotCharges(s,slot,stats.flaskChargesPerSecond*dt,stats);
       // Recovery effects queue rather than stack: a life/mana slot does
       // not drink while that resource's recovery (slot or legacy global)
       // is already settling. flaskHealing mirrors slot life recovery.

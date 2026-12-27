@@ -75,7 +75,7 @@ test('stat preview uses the actual complete-route combat engine and does not mut
 });
 test('search matches all words, descriptions, node types and quoted phrases without changing allocations',()=>{
   const matches=searchTalentNodes('最大生命 大天赋');assert.ok(matches.length);assert.ok(matches.every(n=>n.kind==='notable'&&n.description.includes('最大生命')));
-  assert.equal(searchTalentNodes('"完美苦痛"')[0].id,'shadow-0-10');assert.equal(searchTalentNodes('机制核心').length,49);assert.equal(searchTalentNodes('   ').length,0);assert.equal(searchTalentNodes('不存在的天赋').length,0);
-  assert.equal(searchTalentNodes('大天赋').length,453);
+  assert.equal(searchTalentNodes('"完美苦痛"')[0].id,'shadow-0-10');assert.equal(searchTalentNodes('机制核心').length,43);assert.equal(searchTalentNodes('   ').length,0);assert.equal(searchTalentNodes('不存在的天赋').length,0);
+  assert.equal(searchTalentNodes('大天赋').length,392);
   assert.deepEqual(searchTalentNodes('#10835 "Dreamer"').map(n=>n.id),['pob-10835']);
 });

@@ -167,6 +167,10 @@ export function validateChargeSources(state, sources, stats) {
       SOURCE_KEYS.some(key => state.sources[key] !== expected.sources[key]) ||
       FLAG_KEYS.some(key => !!state.sources[key] !== !!expected.sources[key]) ||
       state.sources.brineChargeChance !== expected.sources.brineChargeChance ||
+      state.sources.inyaEpiphanyChance !== expected.sources.inyaEpiphanyChance ||
+      state.sources.loseChargeSelfDamage !== expected.sources.loseChargeSelfDamage ||
+      !!state.sources.shockSelfOnMaxPower !== !!expected.sources.shockSelfOnMaxPower ||
+      !!state.sources.gluttonousTide !== !!expected.sources.gluttonousTide ||
       CHARGE_TYPES.some(type => state.minimum[type] !== expected.minimum[type] || state.cap[type] !== expected.cap[type] || state.duration[type] !== expected.duration[type])) {
     throw Error('三色球来源或天赋与构筑不符。');
   }
@@ -192,11 +196,10 @@ function assertState(state) {
     state.sinceGain ??= byType(() => 99); state.sinceLoss ??= byType(() => 99);
     state.lost ??= byType(() => 0);
     state.pendingSelfDamage ??= 0; state.pendingShockSelf ??= 0; state.gluttonArrows ??= 0;
-    if (state.sources) for (const key of FLAG_KEYS) state.sources[key] ??= false;
-    if (state.sources) { for (const key of ALL_CHANCE_KEYS) state.sources[key] ??= 0;
-      state.sources.brineChargeChance ??= 0; state.sources.inyaEpiphanyChance ??= 0;
-      state.sources.loseChargeSelfDamage ??= 0; state.sources.shockSelfOnMaxPower ??= false;
-      state.sources.gluttonousTide ??= false; }
+    // Sources are never defaulted here: a save missing a source field is
+    // forged/corrupt, not an old save to migrate (project policy), and
+    // filling 0/false would let a removed zero-valued field slip past the
+    // recomputed-source comparison in validateChargeSources.
   }
   if (!state || state.version !== SAVE_VERSION || typeof state.enabled !== 'boolean' || !['clear', 'retain'].includes(state.strategy)) throw new TypeError('Invalid charges save');
   if (!Number.isSafeInteger(state.manaSpent) || state.manaSpent < 0 || state.manaSpent >= 200 ||
@@ -207,6 +210,15 @@ function assertState(state) {
     const chance = state.sources[key];
     if (!Number.isFinite(chance) || chance < 0 || chance > 1) throw new TypeError('Invalid charge chance');
   }
+  for (const key of [...FLAG_KEYS, 'shockSelfOnMaxPower', 'gluttonousTide']) {
+    if (typeof state.sources[key] !== 'boolean') throw new TypeError('Invalid charge source flag');
+  }
+  for (const key of ['brineChargeChance', 'inyaEpiphanyChance']) {
+    const chance = state.sources[key];
+    if (!Number.isFinite(chance) || chance < 0 || chance > 1) throw new TypeError('Invalid charge chance');
+  }
+  if (!Number.isFinite(state.sources.loseChargeSelfDamage) || state.sources.loseChargeSelfDamage < 0)
+    throw new TypeError('Invalid charge self damage');
   let timedTotal = 0;
   for (const type of CHARGE_TYPES) {
     const cap = state.cap?.[type], duration = state.duration?.[type];

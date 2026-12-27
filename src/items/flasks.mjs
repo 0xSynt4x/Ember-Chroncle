@@ -244,7 +244,7 @@ export function activeFlaskStats(s, stats = {}) {
   for (const {slot, scale} of byBase.values()) {
     const base = flaskBase(slot.flask.baseId);
     if (!(slot.flask.rarity === 'unique' && slot.flask.baseBuff === false))
-      for (const [k, v] of Object.entries(base.stats || {}))
+      for (const [k, v] of Object.entries(base?.stats || {}))
         out[k] = (out[k] || 0) + v * scale;
     for (const a of slot.flask.affixes) {
       if (['chargesMaxPct', 'chargeGainPct', 'durationPct', 'recoveryPct',

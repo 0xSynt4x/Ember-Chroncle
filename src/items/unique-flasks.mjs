@@ -553,7 +553,7 @@ const chargeCount = (s, type) => s.charges?.stacks?.[type]?.length || 0;
 export function flaskImplicitOnUse(s, slot, duration, ctx = {}) {
   const base = flaskBase(slot.flask.baseId);
   if (slot.flask.baseBuff === false) return;
-  switch (base.implicitOnUse) {
+  switch (base?.implicitOnUse) {
     case 'taunt': ctx.taunt?.(); break;
     case 'chilledGround': ctx.chilledGround?.(duration); break;
     case 'smokeCloud': ctx.smoke?.(duration); break;

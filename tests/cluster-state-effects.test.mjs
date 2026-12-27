@@ -100,8 +100,18 @@ function withNotables(names) {
 
 function equipGem(s, id, index = 1) {
   if (!s.equipment.body) s.equipment.body = generateItem(s, 1, 'normal', 'body');
-  if (!s.equipment.body.sockets?.colors?.length)
-    s.equipment.body.sockets = createSocketLayout(Array(6).fill('白'), [[0, 1, 2, 3, 4, 5]]);
+  // A generated body armour already carries 2 sockets, so only checking
+  // for an empty layout leaves index 2 invalid ('插槽位置无效').
+  // Expand to the requested index, preserving already-socketed gems.
+  const colors = s.equipment.body.sockets?.colors || [];
+  if (colors.length <= index) {
+    const gemIds = s.equipment.body.sockets?.gemIds || [];
+    const layout = createSocketLayout(
+      [...colors, ...Array(index + 1 - colors.length).fill('白')],
+      [Array.from({length: index + 1}, (_, i) => i)]);
+    layout.gemIds = layout.gemIds.map((_, i) => gemIds[i] ?? null);
+    s.equipment.body.sockets = layout;
+  }
   const instance = createGemInstance(s, id, {level: 20});
   const result = perform(s, 'gem-socket', {slot: 'body', index, id: instance.id});
   assert.ok(result.ok, result.message);
@@ -137,6 +147,12 @@ test('heraldry exposure lowers enemy resistance only with that herald', () => {
 
 test('hexproof blocks hexes, pierce passive and marks still apply', () => {
   const s = withNotables(["Doedre's Spite", 'Evil Eye', 'Victim Maker']);
+  // 3.19 cluster notables carry no per-curse hexproof pierce (that was
+  // the post-3.19 curse rework); the 3.19 pierce source is Occultist
+  // Profane Bloom: "Your Hexes can affect Hexproof Enemies".
+  assert.ok(perform(s, 'ascend', {id: 'occultist'}).ok);
+  assert.ok(perform(s, 'asc-allocate', {id: 31984}).ok); // ES, Curse Effect
+  assert.ok(perform(s, 'asc-allocate', {id: 37127}).ok); // Profane Bloom
   equipGem(s, 'pob-enfeeble', 1);
   equipGem(s, 'pob-assassins-mark', 2);
   s.running = true;
@@ -144,12 +160,13 @@ test('hexproof blocks hexes, pierce passive and marks still apply', () => {
   Object.assign(s.enemy, {hp: 1e7, maxHp: 1e7, interval: 10, monsterMods: ['hexproof']});
   delete s.enemy.curseGems;
   s.mana = getStats(s).manaCap;
-  const noPierce = {...getStats(s), 'hexproofPierce:pob-enfeeble': 0};
+  const noPierce = {...getStats(s), hexproofPierce: 0,
+    'hexproofPierce:pob-enfeeble': 0};
   const applied = applyCurseGems(s, noPierce, 'tick');
   assert.ok(!applied.includes('pob-enfeeble'), 'hex blocked by hexproof');
   assert.ok(applied.includes('pob-assassins-mark'), 'mark unaffected');
-  // Doedre's Spite is the Enfeeble pierce notable.
-  assert.equal(getStats(s)['hexproofPierce:pob-enfeeble'], 1);
+  // Profane Bloom folds into the generic pierce stat.
+  assert.equal(getStats(s).hexproofPierce, 1);
   delete s.enemy.curseGems;
   const pierced = applyCurseGems(s, getStats(s), 'tick');
   assert.ok(pierced.includes('pob-enfeeble'), 'pierce passive lets the hex apply');
