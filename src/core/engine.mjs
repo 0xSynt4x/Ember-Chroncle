@@ -8363,6 +8363,7 @@ export function estimateOffline(s,seconds){
   const xp=Math.round(cycles*((every-1)*rewards.normal+rewards.boss)
     *Math.max(0,1+(stats.experiencePct||0)));
   const beforeItems=s.inventory.length,beforeLoot={...(s.lootStats||{})};
+  const currencyTotal=()=>Object.values(s.currency).reduce((a,b)=>a+b,0),beforeCurrency=currencyTotal();
   s.kills+=kills;
   if(!s.activeMap&&!s.expedition?.run)s.zoneKills[s.zoneId]+=kills;
   s.xp+=xp;grantEquippedGemXp(s,xp);
@@ -8388,17 +8389,19 @@ export function estimateOffline(s,seconds){
   s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
   if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(beforeLoot[key]||0));
-  return {...report,kills,xp,currency:currencyFound.length,items:s.inventory.length-beforeItems,
+  // Report the actual stock increment (drops + auto-sell shards, after
+  // 20-shard conversion) so the number matches the crafting page delta.
+  return {...report,kills,xp,currency:currencyTotal()-beforeCurrency,items:s.inventory.length-beforeItems,
     drops:statDelta('drops'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
     replacements:statDelta('replacements'),protected:statDelta('protected')};
 }
 export function claimOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
   const clock=s.elapsed+(s.timeRemainder||0);
-  const before={kills:s.kills,items:s.inventory.length,level:s.level,xp:s.xp,lootStats:{...(s.lootStats||{})},itemIds:new Set(s.inventory.map(item=>item.id))};
+  const before={kills:s.kills,items:s.inventory.length,level:s.level,xp:s.xp,lootStats:{...(s.lootStats||{})},itemIds:new Set(s.inventory.map(item=>item.id)),currency:Object.values(s.currency).reduce((a,b)=>a+b,0)};
   if(s.running&&duration>0)advanceGame(s,duration);
   let xp=s.xp-before.xp;for(let l=before.level;l<s.level;l++)xp+=xpForLevel(l);
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(before.lootStats[key]||0));
   const retained=s.inventory.filter(item=>item.drop===true&&!before.itemIds.has(item.id)).length;
-  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,xp,items:s.inventory.length-before.items,drops:statDelta('drops'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
+  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,xp,currency:Object.values(s.currency).reduce((a,b)=>a+b,0)-before.currency,items:s.inventory.length-before.items,drops:statDelta('drops'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
 }
