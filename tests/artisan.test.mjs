@@ -7,6 +7,7 @@ import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
 import {pobMod,pobSpecialModsForItem,makePobMod,validatePobMod} from '../src/items/pob-mods.mjs';
 import {usedAffixGroups} from '../src/items/source-mods.mjs';
 import {gearStats} from '../src/items/equipment-stats.mjs';
+import {unlockBenchRecipe} from '../src/items/crafting-bench.mjs';
 
 const kinds=['essence','veiled'];
 const all=item=>[...item.prefixes,...item.suffixes];
@@ -138,7 +139,9 @@ test('existing veil and missing stones reject atomically; specials charge no fee
   roll(s,veil,'veiled-exalt');reject(s,veil,'veiled-exalt');
   // A crafted modifier does not block a veiled exalt; it may be removed.
   const bench=rare(s);bench.prefixes.length=bench.suffixes.length=2;
-  const [mod]=pobSpecialModsForItem(bench,'bench',undefined,usedAffixGroups(all(bench)));
+  const mod=pobSpecialModsForItem(bench,'bench',undefined,usedAffixGroups(all(bench))).find(d=>d.mapped);
+  for(const id of Object.keys(s.currency))s.currency[id]=1000;
+  unlockBenchRecipe(s,mod.id);
   assert.ok(perform(s,'bench',{id:bench.id,mod:mod.id}).ok);roll(s,bench,'veiled-exalt');
   for(const currency of ['veiled-chaos','veiled-exalt']){
     const item=rare(s);item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,2);
@@ -209,7 +212,7 @@ test('cannot-be-changed locks are respected by both veiled orbs',()=>{
   const lockPrefixes=item=>{
     const mod=pobSpecialModsForItem(item,'bench')
       .find(d=>d.group==='ItemGenerationCannotChangePrefixes');
-    assert.ok(mod);
+    assert.ok(mod);unlockBenchRecipe(s,mod.id);
     const result=perform(s,'bench',{id:item.id,mod:mod.id});
     assert.ok(result.ok,result.message);
   };
