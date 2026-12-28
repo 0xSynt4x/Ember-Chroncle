@@ -869,11 +869,9 @@ body.item-held{cursor:grabbing}
 .craft-stage-center .roll-corrupted b{color:var(--red)}
 .craft-stage-center .roll-unique{border-inline-start-color:var(--orange)}
 .craft-stage-center .roll-unique b{color:var(--orange)}
-/* 词缀变化高亮：新增绿/数值变化金/移除红影 */
+/* 词缀变化高亮：新增绿/数值变化金；移除的旧词缀不显示 */
 .craft-stage-center .roll-added{background:rgba(125,223,176,.14);border-inline-start-color:#7ddfb0}
 .craft-stage-center .roll-changed{background:rgba(237,187,112,.16);border-inline-start-color:var(--gold)}
-.craft-stage-center .roll-removed{background:rgba(239,126,135,.1);border-inline-start-color:var(--red);opacity:.65}
-.craft-stage-center .roll-removed span{text-decoration:line-through}
 .craft-panel-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-block-end:12px}
 .craft-panel-tab:disabled{opacity:.38;cursor:not-allowed}
 .craft-panel-tab:focus-visible,.craft-repeat-exit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}

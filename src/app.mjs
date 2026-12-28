@@ -1158,7 +1158,7 @@ function currencyWorkbench(item,isMap=false) {
   });
 }
 function craftOptions(item,isMap=false){return currencyWorkbench(item,isMap);}
-// 词缀变化高亮：使用前快照中央卡词缀行，结果渲染后比对标色，移除行留影。
+// 词缀变化高亮：使用前快照中央卡词缀行，结果渲染后比对标色。铸造页只显示当前词缀，移除的旧词缀不留影（用户定版）。
 function captureCraftRows() {
   const center=$('.craft-stage-center');
   if(!center)return null;
@@ -1177,7 +1177,7 @@ function applyCraftDiff() {
     label:row.querySelector('b')?.textContent.trim()||'',
     text:row.querySelector('span')?.textContent.trim()||row.textContent.trim(),
   }));
-  const {added,removed,changed}=diffRolls(before,after);
+  const {added,changed}=diffRolls(before,after);
   const mark=(list,cls)=>{
     const used=new Set();
     for(const target of list){
@@ -1186,11 +1186,6 @@ function applyCraftDiff() {
     }
   };
   mark(added,'roll-added');mark(changed,'roll-changed');
-  if(removed.length){
-    const host=center.querySelector('.explicit')||center;
-    host.insertAdjacentHTML('beforeend',removed.map(row=>
-      `<div class="roll roll-removed" aria-label="已移除：${esc(row.text)}"><b>${esc(row.label)}</b><span>${esc(row.text)}</span></div>`).join(''));
-  }
 }
 // 真正执行一次铸造（确认/连用判定在 requestCraft 与圆钮处理里做完）。
 function showCraftResult(message) {
