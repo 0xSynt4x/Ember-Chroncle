@@ -164,7 +164,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .socket-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .12s}
 :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:1}
 body.item-dragging .socket-overlay{opacity:0}
-.socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,32cqw);margin:0}
+.socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}
 .socket-overlay .gem-socket{border-width:2px;cursor:default}
 .socket-overlay .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px);font-size:9px}

@@ -90,3 +90,33 @@ test('unique hover card has no English-name line and no drop-level card', () => 
   assert.ok(!tip.includes('Goldrim'), 'catalogue hover: no English name');
   assert.ok(!tip.includes('掉落物等'), 'catalogue hover: no drop level');
 });
+
+test('socket layout follows item footprint: 1-wide stacks vertically', async () => {
+  const {socketPositions, socketBoardHtml} = await import('../src/ui/socket-board.mjs');
+  const item = (baseId, count) => ({baseId, sockets: {
+    colors: Array(count).fill('红'), gemIds: Array(count).fill(null),
+    linkGroups: [Array.from({length: count}, (_, i) => i)]}});
+  const dagger = 'Metadata/Items/Weapons/OneHandWeapons/Daggers/Dagger1';
+  const wand = 'Metadata/Items/Weapons/OneHandWeapons/Wands/Wand1';
+  const body = 'pob/body/Plate Vest';
+  const helmet = 'Metadata/Items/Armours/Helmets/HelmetStr1';
+  const bow = 'Metadata/Items/Weapons/TwoHandWeapons/Bows/Bow1';
+  // 1x3 dagger/wand: three sockets in one vertical column.
+  assert.deepEqual(socketPositions(item(dagger, 3), 3), [[0, 0], [0, 1], [0, 2]]);
+  assert.deepEqual(socketPositions(item(wand, 3), 3), [[0, 0], [0, 1], [0, 2]]);
+  assert.deepEqual(socketPositions(item(dagger, 2), 2), [[0, 0], [0, 1]]);
+  // 2x3 body / 2x4 bow: six sockets, two-column snake.
+  const six = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2]];
+  assert.deepEqual(socketPositions(item(body, 6), 6), six);
+  assert.deepEqual(socketPositions(item(bow, 6), 6), six);
+  // 2x2 helmet: four sockets.
+  assert.deepEqual(socketPositions(item(helmet, 4), 4), [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  // Board html: dagger board is 1 col x 3 rows, links vertical only.
+  const s = createGame('ranger', 3);
+  const html = socketBoardHtml(s, item(dagger, 3));
+  assert.match(html, /--rows:3;--cols:1;/);
+  assert.equal((html.match(/gem-link-v/g) ?? []).length, 2, 'vertical link bars');
+  assert.ok(!html.includes('gem-link-h'), 'no horizontal link bars on 1-wide item');
+  const bodyHtml = socketBoardHtml(s, item(body, 6));
+  assert.match(bodyHtml, /--rows:3;--cols:2;/);
+});

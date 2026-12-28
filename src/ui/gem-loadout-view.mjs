@@ -17,6 +17,7 @@ import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gearArt} from './gear-art.mjs';
 import {gemDisplayModel,gemTagZh,requirementLine} from './gem-display.mjs';
+import {socketPositions} from './socket-board.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -25,8 +26,8 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
 const slotNames = new Map(SLOTS.map(slot => [slot.id, slot.name]));
 const colorClass = {'红': 'red', '绿': 'green', '蓝': 'blue', '白': 'white'};
 const colorRank = {'红': 0, '绿': 1, '蓝': 2, '白': 3};
-// Classic PoE socket positions: two columns, snake order.
-const positions = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2]];
+// Socket positions follow the item footprint (see socket-board.mjs):
+// 1-wide items stack vertically, 2-wide items snake in two columns.
 
 let selectedSocket = null;
 let focusedGemId = null;
@@ -159,7 +160,7 @@ function renderGemDisc(instance, definition, small = false) {
   return `<span class="gem-disc gem-disc-${color}${support ? ' gem-disc-support' : ''}${small ? ' gem-disc-small' : ''}" aria-hidden="true"><span class="gem-disc-face">${escapeHtml(displayName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`;
 }
 
-function linkBars(layout) {
+function linkBars(layout, positions) {
   const bars = [];
   for (const group of layout.linkGroups) {
     for (let i = 0; i + 1 < group.length; i++) {
@@ -172,11 +173,11 @@ function linkBars(layout) {
   return bars.join('');
 }
 
-function renderSocket(state, item, slot, index, color) {
+function renderSocket(state, item, slot, index, color, positions) {
   const instanceId = item.sockets.gemIds[index];
   const instance = instanceId === null ? null : gemInstance(state, instanceId);
   const definition = instance ? GEM_DEFINITIONS[instance.definitionId] : null;
-  const [x, y] = positions[index] ?? [index % 2, Math.floor(index / 2)];
+  const [x, y] = positions[index];
   const selected = selectedSocket?.slot === slot && selectedSocket?.index === index;
   const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
   const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
@@ -205,11 +206,12 @@ function renderDollSlot(state, slot) {
   } else if (!hasSockets) {
     inner = `<span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot})}</span><span class="gem-doll-nosocket">无插槽</span>`;
   } else {
-    const rows = Math.max(...layout.colors.map((_, index) => positions[index]?.[1] ?? 0)) + 1;
-    const cols = Math.max(...layout.colors.map((_, index) => positions[index]?.[0] ?? 0)) + 1;
-    const sockets = layout.colors.map((color, index) => renderSocket(state, item, slot, index, color)).join('');
+    const positions = socketPositions(item, layout.colors.length);
+    const rows = Math.max(...positions.map(([, y]) => y)) + 1;
+    const cols = Math.max(...positions.map(([x]) => x)) + 1;
+    const sockets = layout.colors.map((color, index) => renderSocket(state, item, slot, index, color, positions)).join('');
     inner = `<span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot})}</span>
-      <div class="gem-board" style="--rows:${rows};--cols:${cols}" role="group" aria-label="${escapeHtml(name)}插槽">${linkBars(layout)}${sockets}</div>
+      <div class="gem-board" style="--rows:${rows};--cols:${cols}" role="group" aria-label="${escapeHtml(name)}插槽">${linkBars(layout, positions)}${sockets}</div>
       ${linkCount > 1 ? `<em class="gem-doll-link">${linkCount}连</em>` : ''}`;
   }
   return `<div class="doll-slot slot-${escapeHtml(slot)} gem-doll-slot${item ? '' : ' gem-equipment-empty'}" data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}">${inner}</div>`;
