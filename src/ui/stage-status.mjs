@@ -4,6 +4,7 @@ import {enemyCritMultiplier} from '../combat/player-ailments.mjs';
 import {mitigationText} from './defense-view.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {flaskName} from '../items/flasks.mjs';
+import {pobGemDisplayName} from '../skills/skill-data.mjs';
 
 // 动画页悬浮状态组：地图词缀 / 角色状态 / 实战减免悬浮显示，挂机预测点击展开。
 // 角色状态参考 PoE 增益栏：常驻光环/状态与异常分两组，异常带层数与剩余时间。
@@ -76,12 +77,34 @@ function ailmentRows(s,icon){
   return {count:rows.length,html:rows.map(row=>`<li style="--chip:${row.color}"><span class="stage-chip-icon">${icon(row.glyph)}</span><span class="stage-chip-copy"><strong>${esc(row.name)}</strong><small>${esc(row.note)}</small></span></li>`).join('')};
 }
 
+// 部署物（陷阱/地雷/图腾/烙印）：自动投掷在战斗里跑，玩家得看得见
+// 场上有几颗。按来源技能聚合计数，陷阱触发后即消失、计数随同步刷新。
+const DEPLOYMENT_KINDS={trap:['陷阱','crosshair','#ffb35c'],mine:['地雷','gem','#c39bff'],
+  totem:['图腾','mountain','#8edce2'],brand:['烙印','spark','#ff9a5c']};
+function deploymentRows(s,icon){
+  const groups=new Map();
+  for(const d of s.deployments?.instances||[]){
+    if(d.status!=='active')continue;
+    const key=`${d.kind}:${d.sourceId}`;
+    groups.set(key,(groups.get(key)||0)+(d.count||1));
+  }
+  return [...groups].map(([key,count])=>{
+    const [kind,sourceId]=key.split(':');
+    const [label,glyph,color]=DEPLOYMENT_KINDS[kind]||[kind,'spark','#edbb70'];
+    const definitionId=s.gemInstances?.[sourceId]?.definitionId;
+    const name=definitionId?pobGemDisplayName(definitionId).replace(/^PoB [^·]+· /,''):label;
+    return `<li style="--chip:${color}"><span class="stage-chip-icon">${icon(glyph)}</span><span class="stage-chip-copy"><strong>${esc(name)} ×${count}</strong><small>${label} · 自动投掷</small></span></li>`;
+  }).join('');
+}
+
 function statusPop(s,stats,icon){
   const persistent=persistentRows(s,stats,icon);
   const ailments=ailmentRows(s,icon);
+  const deployments=deploymentRows(s,icon);
   return `<div class="stage-pop-head">${icon('spark')}<strong>角色状态</strong></div>
     <div class="stage-pop-group">常驻光环 / 状态</div>
     ${persistent?`<ul class="stage-chip-list">${persistent}</ul>`:'<p class="stage-pop-empty">无常驻状态</p>'}
+    ${deployments?`<div class="stage-pop-group">部署物</div><ul class="stage-chip-list">${deployments}</ul>`:''}
     <div class="stage-pop-group ailment">异常</div>
     ${ailments.count?`<ul class="stage-chip-list">${ailments.html}</ul>`:'<p class="stage-pop-empty">无异常</p>'}`;
 }

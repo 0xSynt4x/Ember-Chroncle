@@ -96,3 +96,18 @@ test('战斗同步原地更新悬浮组：不替换节点，悬停不闪、不�
   assert.doesNotMatch(css,/\.stage-pop\{[^}]*pointer-events:auto/,'悬浮框不接收鼠标不钉住');
   assert.doesNotMatch(css,/focus-within \.stage-pop/,'点击焦点不钉住悬浮框');
 });
+
+test('部署物：陷阱自动投掷在角色状态里可见并聚合计数',()=>{
+  const s=createGame('shadow',14);
+  s.gemInstances={g1:{id:'g1',definitionId:'pob-fire-trap'}};
+  s.deployments={targetAt:0,instances:[
+    {id:'d1',kind:'trap',sourceId:'g1',count:3,status:'active'},
+    {id:'d2',kind:'trap',sourceId:'g1',count:2,status:'active'},
+    {id:'d3',kind:'mine',sourceId:'g1',count:1,status:'expired'},
+  ]};
+  const html=dock(s);
+  assert.match(html,/部署物/);
+  assert.match(html,/火焰陷阱 ×5/);
+  assert.match(html,/陷阱 · 自动投掷/);
+  assert.doesNotMatch(html,/地雷 · 自动投掷/);
+});
