@@ -449,6 +449,9 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .gem-stats-unmet b{color:#e05252}.gem-stats{display:flex;gap:14px;border-block:1px solid var(--line);padding-block:7px}
 .plate-requirements{padding-block:4px 0;font-size:11px;color:var(--muted)}
 .req-unmet{color:#e05252;font-weight:600}
+/* Requirement entries stay on one line inside hover cards: the generic
+   .equipment-tooltip span{display:block} must not split them. */
+.equipment-tooltip .plate-requirements span,.equipment-tooltip .gem-card-note span,.equipment-tooltip .base-field{display:inline}
 .plate .gem-chips{margin-block-end:2px}
 .gem-stat{display:grid;justify-items:center;gap:1px}
 .gem-stat b{font-size:13px;color:var(--ink)}

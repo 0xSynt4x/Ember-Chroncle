@@ -30,6 +30,9 @@ test('equipment card shows full requirement line, unmet entries red (PoE style)'
   assert.match(unmet,/plate-requirements">需求：<span class="req-unmet">等级 18<\/span>/);
   assert.match(unmet,/<span class="req-unmet">智慧 65<\/span>/);
   assert.match(gridCell(s,hard,String),/grid-item normal unusable[\s\S]*req-mark/);
+  // Requirement entries render on one line in hover cards, not stacked.
+  const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.equipment-tooltip \.plate-requirements span[^{]*\{display:inline\}/);
 });
 
 test('no visible PoB wording remains in UI sources',()=>{
