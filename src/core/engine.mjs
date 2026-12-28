@@ -505,7 +505,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
@@ -3121,7 +3121,7 @@ export function itemPotential(item){
 }
 const lootValues=new WeakMap();
 function lootValue(item){if(!lootValues.has(item))lootValues.set(item,itemPotential(item));return lootValues.get(item);}
-const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0});
+const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0});
 function recordLoot(s,key,amount=1){s.lootStats??=EMPTY_LOOT_STATS();s.lootStats[key]=(s.lootStats[key]||0)+amount;}
 function hasCrafting(item,ignoreQuality=false){return item.drop===false||item.crafted===true||item.mirrored===true||(!ignoreQuality&&item.quality>0)||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
 function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasCrafting(item);}
@@ -3181,7 +3181,7 @@ function sweepAutoSellUniques(s){
   return sold.length;
 }
 function storeDrop(s,item,quiet=false){
-  item.drop=true;recordLoot(s,'drops');
+  item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
   // 自动出售只走 autoSellDecision 一条判定：过滤器 Show 保留不被
   // 稀有度/档位出售覆盖（见 loot-filter.mjs）。
@@ -8270,6 +8270,8 @@ export function deserializeGame(text){
   if(raw.lootStats!==undefined){
     if(!raw.lootStats||typeof raw.lootStats!=='object'||Array.isArray(raw.lootStats))throw Error('掉落统计无效。');
     for(const key of ['drops','retained','salvaged','replacements','protected'])if(!finite(raw.lootStats[key],0,1e12)||!Number.isInteger(raw.lootStats[key]))throw Error('掉落统计无效。');
+    if(raw.lootStats.uniques===undefined)raw.lootStats.uniques=0;
+    if(!finite(raw.lootStats.uniques,0,1e12)||!Number.isInteger(raw.lootStats.uniques))throw Error('掉落统计无效。');
     if(raw.lootStats.dry!==undefined&&!finite(raw.lootStats.dry,0,2.5))throw Error('掉落进度无效。');
   }
   if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动出售选项无效。');
@@ -8446,7 +8448,7 @@ export function deserializeGame(text){
 }
 export function estimateOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
-  const report={seconds:duration,kills:0,xp:0,items:0,drops:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
+  const report={seconds:duration,kills:0,xp:0,items:0,drops:0,uniques:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
   if(!s.running||duration<=0||!s.equipment.weapon)return report;
   const stats=getStats(s),zone=currentArea(s);
   const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
@@ -8481,9 +8483,37 @@ export function estimateOffline(s,seconds){
   // Expected equipment drops at the member rate, generated for real so
   // salvage/retention rules still apply; capped to keep it instant.
   const expectedDrops=Math.min(200,Math.round(members*quantity*LOOT_TUNING.memberEquipmentRate));
+  // Equipment rarity rolls at the online caliber (user decision
+  // 2026-12-28: offline uniques same as online). Each generated drop
+  // first picks its source member kind weighted by that kind's
+  // expected equipment contribution (members x quantity multiplier x
+  // equipment rate, encounter mix from rollMonsterRarity), then rolls
+  // rarity through equipmentRarity with the kind's rarity multiplier,
+  // so unique share, tier weights (generateItem) and auto-sell/filter
+  // (storeDrop) all match online member loot.
+  const mapQuantity=mapBonuses(s).quantity;
+  const rareChance=Math.min(1,LOOT_TUNING.monsterRarityChance.rare*(1+Math.max(0,mapQuantity)));
+  const magicChance=Math.min(1-rareChance,LOOT_TUNING.monsterRarityChance.magic*(1+Math.max(0,mapQuantity)*.5));
+  const nonBoss=Math.max(0,kills-cycles);
+  const segments=[
+    ['normal',nonBoss*((1-rareChance-magicChance)*avgPack+rareChance*(avgPack-1)),LOOT_TUNING.memberEquipmentRate],
+    ['magic',nonBoss*magicChance*avgPack,LOOT_TUNING.memberEquipmentRate],
+    ['rare',nonBoss*rareChance,LOOT_TUNING.memberEquipmentRate],
+    ['unique',cycles,LOOT_TUNING.bossEquipmentRate],
+  ].map(([kind,count,rate])=>{
+    const mult=memberMultipliers(s,stats,kind);
+    return {kind,weight:count*mult.quantity*rate,rarity:mult.rarity};
+  }).filter(seg=>seg.weight>0);
+  const segmentTotal=segments.reduce((sum,seg)=>sum+seg.weight,0);
   for(let i=0;i<expectedDrops;i++){
-    const rarity=random(s)<.65?'rare':random(s)<.5?'magic':'normal';
-    storeDrop(s,generateItem(s,zone.level,rarity));
+    let pickRoll=random(s)*segmentTotal,seg=segments.at(-1);
+    for(const candidate of segments){pickRoll-=candidate.weight;if(pickRoll<0){seg=candidate;break;}}
+    const isBoss=seg.kind==='unique';
+    const rarity=equipmentRarity(s,isBoss,seg.rarity);
+    const level=clamp(zone.level+Math.floor(random(s)*4)+(!s.activeMap&&zone.id===11?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
+    const influenceRoll=s.activeMap&&rarity==='rare'?random(s):1;
+    const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
+    storeDrop(s,generateItem(s,level,rarity,undefined,undefined,undefined,influence),true);
   }
   s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
   if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
@@ -8491,7 +8521,7 @@ export function estimateOffline(s,seconds){
   // Report the actual stock increment (drops + auto-sell shards, after
   // 20-shard conversion) so the number matches the crafting page delta.
   return {...report,kills,xp,currency:currencyTotal()-beforeCurrency,items:s.inventory.length-beforeItems,
-    drops:statDelta('drops'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
+    drops:statDelta('drops'),uniques:statDelta('uniques'),retained:statDelta('retained'),salvaged:statDelta('salvaged'),
     replacements:statDelta('replacements'),protected:statDelta('protected')};
 }
 export function claimOffline(s,seconds){
@@ -8502,5 +8532,5 @@ export function claimOffline(s,seconds){
   let xp=s.xp-before.xp;for(let l=before.level;l<s.level;l++)xp+=xpForLevel(l);
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(before.lootStats[key]||0));
   const retained=s.inventory.filter(item=>item.drop===true&&!before.itemIds.has(item.id)).length;
-  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,xp,currency:Object.values(s.currency).reduce((a,b)=>a+b,0)-before.currency,items:s.inventory.length-before.items,drops:statDelta('drops'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
+  return {seconds:s.running?duration:Math.max(0,Math.min(duration,s.elapsed-clock)),kills:s.kills-before.kills,xp,currency:Object.values(s.currency).reduce((a,b)=>a+b,0)-before.currency,items:s.inventory.length-before.items,drops:statDelta('drops'),uniques:statDelta('uniques'),retained,salvaged:statDelta('salvaged'),replacements:statDelta('replacements'),protected:statDelta('protected')};
 }
