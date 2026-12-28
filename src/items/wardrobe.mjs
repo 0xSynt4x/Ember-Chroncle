@@ -180,7 +180,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   const bagCount=n=>items.filter(i=>bagPos.get(i.id)?.page===n).length+(flasks||[]).filter(fl=>bagPos.get(fl.id)?.page===n).length;
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   const pageTabs=(action,pages,current,count)=>Array.from({length:pages},(_,n)=>
-    `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)||''}</b></button>`).join('');
+    `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)}</b></button>`).join('');
   return `<section class="wardrobe poe-inventory">
   <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
   <div class="poe-bag">
@@ -191,7 +191,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
   ${hideStash?'':`<div class="poe-stash">
-  <div class="bag-bar"><strong>仓库 <span>${stash.length} 件</span></strong><div class="page-tabs stash-tabs" role="group" aria-label="仓库页">${pageTabs('stash-page',stashPages,stashPage,stashCount)}</div></div>
+  <div class="bag-bar-compact stash-bar"><div class="page-tabs stash-tabs" role="group" aria-label="仓库页，共 ${stash.length} 件">${pageTabs('stash-page',stashPages,stashPage,stashCount)}</div></div>
   <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
   </div>`}</section>`;
 }

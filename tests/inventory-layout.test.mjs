@@ -17,6 +17,11 @@ test('装备行囊页：左列纸娃娃+药剂+行囊，仓库在右侧列',()=>
   assert.ok(left>=0&&doll>left&&row>doll&&bag>row,'行囊应在纸娃娃药剂下面、同一左列');
   assert.ok(stash>bag,'仓库应在左列之后（右侧列）');
   assert.doesNotMatch(html,/poe-top|poe-doll-column/);
+  // 顶部对齐：无「仓库 N 件」标题行，件数在页签徽章（0 也显示）。
+  assert.doesNotMatch(html,/<strong>仓库/);
+  assert.match(html,/bag-bar-compact stash-bar/);
+  assert.match(html,/aria-label="仓库页，共 0 件"/);
+  assert.match(html,/data-action="stash-page" data-id="1"[^>]*>1<b data-page-count="1">0<\/b>/);
 });
 
 test('布局样式：cell封顶48px整页居中、同一cell、纸娃娃12×6展开、窄屏单列',()=>{
@@ -42,6 +47,14 @@ test('布局样式：cell封顶48px整页居中、同一cell、纸娃娃12×6展
   // 触屏可点：页签/锁定钮放大、锁定钮常显。
   assert.match(css,/@media\(pointer:coarse\)\{\.page-tab\{min-height:44px/);
   assert.match(css,/\.item-lock\{width:24px;height:24px;opacity:\.85\}/);
+  // 页签行同高：行囊/仓库共用 bag-bar-compact 32px+8px，页签定高 32px；
+  // 左列下移 40px 使纸娃娃顶与仓库网格顶对齐，窄屏单列取消，触屏 44+8。
+  assert.match(css,/\.bag-bar-compact\{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-height:32px;margin-bottom:8px\}/);
+  assert.match(css,/\.page-tab\{position:relative;min-width:44px;height:32px/);
+  assert.match(css,/\.poe-inventory:has\(>\.poe-stash\) \.poe-left-column\{padding-top:40px\}/);
+  assert.match(css,/\.poe-stash\{margin-top:8px\}\.poe-inventory:has\(>\.poe-stash\) \.poe-left-column\{padding-top:0\}/);
+  assert.match(css,/@media\(min-width:1101px\) and \(pointer:coarse\)\{\.poe-inventory:has\(>\.poe-stash\) \.poe-left-column\{padding-top:52px\}\}/);
+  assert.doesNotMatch(css,/\.bag-bar\{/);
 });
 
 test('触屏点按查看：第一次点按看卡、第二次点同一件才拿起',()=>{

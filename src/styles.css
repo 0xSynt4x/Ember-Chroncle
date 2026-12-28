@@ -19,8 +19,6 @@
 .socket button:hover,.socket button:focus-visible{background-color:#ffffff10;color:var(--gold)}
 .relic{display:grid;place-items:center;background:radial-gradient(ellipse,color-mix(in srgb,var(--tone) 14%,transparent),transparent 74%)}
 .relic svg{display:block;width:46px;height:46px;max-width:100%;filter:drop-shadow(0 3px 2px #04091099)}
-.bag-bar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:12px;padding-block:6px}
-.bag-bar strong{font:600 17px var(--serif);color:var(--gold)}
 .bag-summary,.bag-summary .text-btn{color:var(--muted)}.bag-summary .text-btn:hover{color:var(--ink)}
 .wardrobe .item-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,254px),1fr));gap:7px}
 .item-card.loot{grid-template-columns:52px minmax(0,1fr);padding:10px;gap:10px;min-height:92px;border:1px solid var(--edge);background:linear-gradient(105deg,color-mix(in srgb,var(--tone) 9%,#121e29),#111d28 68%)}
@@ -29,7 +27,7 @@
 .loot-copy b{color:var(--tone);font:600 15px/1.4 var(--serif)}.loot-copy small:not(.gold){color:var(--muted);font-size:12px}.loot-copy em{color:var(--red);font-style:normal}
 .item-card.loot:is(:hover,:focus-visible){border-color:var(--tone);background:#203141}
 .wardrobe :focus-visible,.inspection :focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-@container(max-width:625px){.rack{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:8px}.bag-bar{gap:6px}}
+@container(max-width:625px){.rack{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:8px}}
 .equipment-tooltip.equipment-preview{box-sizing:border-box;width:min(310px,100vw - 16px);padding:4px;background:#09121c;border-color:#4b5863}
 .equipment-preview:has(.paired){width:min(584px,100vw - 16px)}
 dialog:has(.inspection){width:min(848px,100vw - 20px);max-width:none;inline-size:min(848px,100vw - 20px);max-inline-size:none}
@@ -94,7 +92,7 @@ body:has(.tree-expanded){overflow:hidden}
 .salvage-list{margin-block:10px 16px}.salvage-list summary{color:var(--gold);cursor:pointer;padding-block:6px}.salvage-list ul{max-height:30dvh;overflow:auto;padding:6px 12px;background:#101b27;list-style:none}.salvage-list li{padding-block:4px;font-size:13px}
 @media(hover:none){.hover-help{display:none}}
 dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#152330;padding:10px 0;border-top:1px solid var(--line);gap:8px}
-@media(pointer:coarse){.socket button,.bag-bar button{min-height:44px}}
+@media(pointer:coarse){.socket button{min-height:44px}}
 @media(max-width:600px){dialog:has(.inspection) .modal-body{padding:10px}.plate header,.equipment-preview .plate header{display:block;text-align:center;padding:6px;font-size:12px}.plate h3{font-size:15px}.plate>div,.plate footer{margin-inline:6px}.inspection,.plate .foundation{font-size:12px}.roll,.equipment-preview .roll{display:block}.roll b{display:block;font-size:11px}.inspection small{font-size:11px}dialog:has(.inspection) .modal-actions .btn{padding-inline:6px;font-size:12px;flex:1 1 42%}}
 @layer views {
   .roster-page{max-inline-size:1120px}
@@ -488,6 +486,8 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .poe-inventory{display:grid;grid-template-columns:auto auto;justify-content:center;gap:14px;align-items:start;width:100%}
 .poe-left-column,.poe-stash{--cell:min(48px,calc((100cqw - 70px)/24));min-width:0}
 .poe-left-column{display:flex;flex-direction:column;align-items:center;gap:8px}
+/* 仓库页签行 32px+8px 间距：左列下移同高，纸娃娃顶与仓库网格顶对齐。 */
+.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:40px}
 /* 纸娃娃 12×6 格铺满左列（原版式展开）：武器/副手 2×4 两侧，头盔 2×2、
    项链 1×1、胸甲 2×3 居中，手套/鞋 2×2 下角，戒指 1×1 夹腰带 2×1。 */
 .paper-doll{display:grid;grid-template-columns:repeat(12,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:radial-gradient(ellipse 34% 62% at 50% 46%,rgba(237,187,112,.13),transparent 72%),linear-gradient(180deg,#0d1622,#0a111b)}
@@ -519,7 +519,7 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .stash-grid{grid-template-rows:repeat(20,var(--cell))}
 .page-tabs{display:flex;gap:5px;flex-wrap:wrap}
 .bag-pages{margin-bottom:8px}
-.page-tab{position:relative;min-width:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);font:600 13px var(--mono);cursor:pointer}
+.page-tab{position:relative;min-width:44px;height:32px;padding:7px 10px;border:1px solid var(--line);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);font:600 13px var(--mono);cursor:pointer}
 .page-tab b{margin-left:5px;font-size:10px;font-weight:400;opacity:.65}
 .page-tab:hover{border-color:var(--gold);color:var(--gold)}
 .page-tab.active{color:var(--gold);border-color:var(--gold);background:radial-gradient(ellipse at 50% 0%,rgba(237,187,112,.22),transparent 80%);box-shadow:0 0 10px rgba(201,168,106,.2)}
@@ -544,9 +544,10 @@ body.item-dragging *{cursor:grabbing!important}
 .item-lock.locked{color:var(--gold);opacity:1}
 /* 窄屏单列：仓库在下，cell 按整页宽 12 格反推（同样封顶 48px 居中）。
    移动端 390px 宽时 cell≈30px，12 列刚好满宽不横滚。 */
-@media(max-width:1100px){.poe-inventory{grid-template-columns:auto}.poe-left-column,.poe-stash{--cell:min(48px,calc((100cqw - 28px)/12))}.poe-stash{margin-top:8px}}
+@media(max-width:1100px){.poe-inventory{grid-template-columns:auto}.poe-left-column,.poe-stash{--cell:min(48px,calc((100cqw - 28px)/12))}.poe-stash{margin-top:8px}.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:0}}
 /* 触屏：页签/锁定按钮放大到可点，锁定钮常显（无 hover）。 */
 @media(pointer:coarse){.page-tab{min-height:44px;min-width:48px}.item-lock{width:24px;height:24px;opacity:.85}.bag-settings-btn{min-width:44px;min-height:44px}}
+@media(min-width:1101px) and (pointer:coarse){.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:52px}}
 
 [data-drop].drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
 [data-drop].drop-invalid{outline:2px solid #e05252;outline-offset:-2px}
@@ -633,7 +634,9 @@ dialog:has(.flask-settings) .modal-actions,dialog:has(.bag-settings-panel) .moda
 .flask-gauge-slider:disabled{cursor:default}
 
 /* 行囊本体只留页签+设置小按钮；筛选/搜索/自动出售/整理/批量出售在设置弹窗 */
-.bag-bar-compact{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:8px}
+/* 行囊/仓库页签行同高 32px、同 8px 间距，网格顶对齐（触屏 44px）。 */
+.bag-bar-compact{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-height:32px;margin-bottom:8px}
+@media(pointer:coarse){.bag-bar-compact{min-height:44px}}
 .bag-bar-compact .bag-pages{margin-bottom:0}
 .bag-settings-btn{position:relative;flex:none;width:30px;height:30px;padding:6px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);cursor:pointer}
 .bag-settings-btn .icon{width:100%;height:100%}

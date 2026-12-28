@@ -515,7 +515,7 @@ function syncInventory(){
     for(const badge of document.querySelectorAll('.bag-pages [data-page-count]')){
       const n=Number(badge.dataset.pageCount)-1;
       const count=allItems.filter(i=>pos.get(i.id)?.page===n).length+allFlasks.filter(f=>pos.get(f.id)?.page===n).length;
-      badge.textContent=count||'';
+      badge.textContent=count;
     }
   }
   const entries=[...items.map(item=>({id:item.id,html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id))})),
