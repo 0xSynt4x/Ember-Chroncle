@@ -171,7 +171,7 @@ test('all recipes open: location, prophecy and Jun crafts usable without unlocks
 
 test('3.20+ bench recipe forms are filtered out; already-crafted affixes stay', () => {
   const s = game();
-  assert.equal(POST_319_BENCH_RECIPES.length, 16);
+  assert.equal(POST_319_BENCH_RECIPES.length, 7, '714-722 slot-rolled back to amulet, no longer excluded');
   for (const {id} of POST_319_BENCH_RECIPES) {
     assert.equal(isBenchRecipeUnlocked(s, pobMod(id)), false, id);
     assert.equal(unlockBenchRecipe(s, id), false, id);
@@ -224,4 +224,22 @@ test('newly mapped bench stats settle: minimum charges craft is mapped', () => {
   const affix = craftedAffixes(item).find(a => a.group === 'MinimumEnduranceCharges');
   assert.ok(affix);
   assert.equal(pobMod(affix.id).effects[0].stats[0], 'minEnduranceCharges');
+});
+
+test('bench recipe slots follow 3.19, not 3.26 (user rollback)', () => {
+  const s = game();
+  const has = (slot, id) => benchRecipes(s, rare(s, slot)).some(r => r.mod.id === id);
+  // Resistances craftable on weapons again (3.26 removed).
+  assert.equal(has('weapon', 'bench:2'), true, 'fire res on weapon');
+  assert.equal(has('weapon', 'bench:683'), true, 'fire+chaos res on weapon');
+  // AoE/projectile/melee hybrids back on amulet, off gloves.
+  assert.equal(has('amulet', 'bench:714'), true, 'AoE hybrid on amulet');
+  assert.equal(has('gloves', 'bench:714'), false, 'AoE hybrid not on gloves');
+  assert.equal(has('amulet', 'bench:720'), true, 'melee hybrid on amulet');
+  // Socketed-gem hybrids back on gloves (helmet kept).
+  assert.equal(has('gloves', 'bench:531'), true, 'AoE gem hybrid on gloves');
+  assert.equal(has('helmet', 'bench:531'), true, 'AoE gem hybrid on helmet');
+  // Hybrid added elemental off amulet, ring/shield/quiver kept.
+  assert.equal(has('amulet', 'bench:567'), false, 'added ele not on amulet');
+  assert.equal(has('ring1', 'bench:567'), true, 'added ele on ring');
 });

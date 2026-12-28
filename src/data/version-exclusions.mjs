@@ -342,8 +342,10 @@ export const post319GemVersion = id => post319GemById.get(id) ?? null;
 // 表内序号（见 pob-mods registerRow）。来源：PoE Wiki Crafting Bench /
 // Veiled modifier / Gravicius Reborn 版本史（2026-12-28 查证）：
 // - 3.25.0 Gravicius 招牌隐匿词缀改为旗帜光环效果，工艺版随之新增；
-// - 3.26.0 双手武器魔力回复工艺单独成行且数值更高；范围/投射物/近战
-//   混合工艺由项链改到手套；武器物理吸取工艺数值上调为新形态。
+// - 3.26.0 双手武器魔力回复工艺单独成行且数值更高；武器物理吸取
+//   工艺数值上调为新形态。
+// 范围/投射物/近战混合工艺 3.26 由项链改手套，属部位改动，已按
+// 3.19 部位回退（见 BENCH_319_TYPE_OVERRIDES），不再整行剔除。
 export const POST_319_BENCH_RECIPES = [
   {id: 'bench:44', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
   {id: 'bench:45', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
@@ -352,15 +354,56 @@ export const POST_319_BENCH_RECIPES = [
   {id: 'bench:61', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
   {id: 'bench:651', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
   {id: 'bench:652', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
-  {id: 'bench:714', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
-  {id: 'bench:715', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
-  {id: 'bench:716', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
-  {id: 'bench:717', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
-  {id: 'bench:718', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
-  {id: 'bench:719', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
-  {id: 'bench:720', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
-  {id: 'bench:721', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
-  {id: 'bench:722', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
 ];
 const post319BenchById = new Map(POST_319_BENCH_RECIPES.map(e => [e.id, e.version]));
 export const post319BenchRecipeVersion = id => post319BenchById.get(id) ?? null;
+
+// 工艺配方适用部位 3.19 回退（用户定版 2026-12-28「回退」）。数据源
+// ModMaster 为新版 PoB，部位是 3.26 口径；以下按 PoE Wiki Crafting
+// Bench 版本史 3.26.0 条目逐条反向（2026-12-28 查证），只改打造
+// 入口的适用部位，已打造存档不动：
+// - 抗性工艺（单抗/双抗/元素+混沌抗）3.26 起不能上武器 → 恢复武器；
+// - 范围效果+范围伤害/投射物速度+伤害/近战伤害+打击范围 3.26 由
+//   项链改手套 → 恢复项链、去掉手套；
+// - 范围+插槽范围宝石/穿透+插槽投射物宝石/打击范围+插槽近战宝石
+//   3.26 起不能上手套（头盔保留）→ 恢复手套；
+// - 混合附加元素伤害 3.26 起可上项链（原戒指/盾牌/箭袋）→ 去项链。
+// 3.20–3.25 工艺台版本史无部位改动（3.21 药剂充能腰带词缀移除、
+// 3.25 物理转元素移除属整行消失，非部位口径，不在此列）。
+const BENCH_WEAPON_TYPES = [
+  'Dagger','One Handed Axe','One Handed Mace','One Handed Sword','Claw',
+  'Sceptre','Thrusting One Handed Sword','Wand','Two Handed Axe',
+  'Two Handed Mace','Two Handed Sword','Staff','Bow',
+];
+const BENCH_319_TYPE_OVERRIDES = {
+  // 抗性恢复上武器
+  FireResistance: {add: BENCH_WEAPON_TYPES},
+  ColdResistance: {add: BENCH_WEAPON_TYPES},
+  LightningResistance: {add: BENCH_WEAPON_TYPES},
+  FireAndColdResistance: {add: BENCH_WEAPON_TYPES},
+  ColdAndLightningResistance: {add: BENCH_WEAPON_TYPES},
+  FireAndLightningResistance: {add: BENCH_WEAPON_TYPES},
+  FireAndChaosDamageResistance: {add: BENCH_WEAPON_TYPES},
+  LightningAndChaosDamageResistance: {add: BENCH_WEAPON_TYPES},
+  ColdAndChaosDamageResistance: {add: BENCH_WEAPON_TYPES},
+  // 混合伤害回项链
+  AreaDamageAndAreaOfEffect: {set: ['Amulet']},
+  ProjectileDamageAndProjectileSpeed: {set: ['Amulet']},
+  MeleeDamageAndMeleeRange: {set: ['Amulet']},
+  // 插槽宝石混合恢复手套
+  SkillAreaOfEffectPercentAndAreaOfEffectGemLevel: {add: ['Gloves']},
+  ProjectilePierceAndProjectileGemLevel: {add: ['Gloves']},
+  MeleeRangeAndMeleeGemLevel: {add: ['Gloves']},
+  // 混合附加元素去项链
+  AddedFireAndColdDamage: {remove: ['Amulet']},
+  AddedFireAndLightningDamage: {remove: ['Amulet']},
+  AddedColdAndLightningDamage: {remove: ['Amulet']},
+};
+export function bench319Types(group, types) {
+  const o = BENCH_319_TYPE_OVERRIDES[group];
+  if (!o || !types) return types;
+  if (o.set) return [...o.set];
+  const out = types.filter(t => !o.remove?.includes(t));
+  for (const t of o.add || []) if (!out.includes(t)) out.push(t);
+  return out;
+}

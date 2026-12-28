@@ -7,6 +7,7 @@ import {SUPPORTS} from '../skills/skill-data.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 import {isUnrevealedVeiled} from './affix-groups.mjs';
+import {bench319Types} from '../data/version-exclusions.mjs';
 export {isUnrevealedVeiled};
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
@@ -745,7 +746,7 @@ function registerRow(row, source) {
   const mapped = effects.every(effect => effect.stats);
   register({id,source,sourceId,side,name,lines,level,group,modifierGroups,tags:modTags,addsTags,modTags,restrictionFlags,ranges,effects,stat,statOrder,mapped,
     ...(elevated ? {elevated:true} : {}),
-    ...(source === 'veiled' ? {artisan:'veiled'} : {}), ...(source === 'bench' ? {types,crafted:true} : {}),
+    ...(source === 'veiled' ? {artisan:'veiled'} : {}), ...(source === 'bench' ? {types:bench319Types(group, types),crafted:true} : {}),
     partial:!mapped && !!primary, weights:POB_WEIGHT_TABLES[weightIndex], multipliers:POB_WEIGHT_TABLES[multiplierIndex]});
 }
 for (const row of POB_MOD_ROWS) registerRow(row, 'explicit');
