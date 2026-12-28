@@ -3167,8 +3167,8 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
 // 行囊里，且批量出售不卖传奇、无从清理。改设置与读档时按当前设置补卖
 // 一次。只卖 drop===true（掉落后没被移动/装备/入仓/加工过，动过即
 // drop=false 视为玩家有意保留）、未锁定、且 autoSellDecision 命中的；
-// 装备中、仓库、药剂/珠宝不碰。过滤器 Show 保留与 T2 保护照常拦截，
-// 与新掉落同一口径。
+// 装备中、仓库、药剂/珠宝不碰。档位出售不看过滤器 Show，锁定与
+// T2 保护（按设置）拦截，与新掉落同一口径。
 function sweepAutoSellUniques(s){
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
   const sold=s.inventory.filter(item=>item.rarity==='unique'&&item.drop===true
@@ -3183,8 +3183,8 @@ function sweepAutoSellUniques(s){
 function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
-  // 自动出售只走 autoSellDecision 一条判定：过滤器 Show 保留不被
-  // 稀有度/档位出售覆盖（见 loot-filter.mjs）。
+  // 自动出售只走 autoSellDecision 一条判定：传奇档位出售不看过滤器
+  // Show，锁定不卖（见 loot-filter.mjs）。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
   if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
@@ -7539,7 +7539,7 @@ export function perform(s,type,p={}){
       }
       if(p.action==='protect'){
         s.filterProtect=p.enabled!==undefined?!!p.enabled:!s.filterProtect;
-        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不许过滤器自动卖。`:'已关闭传奇保护，过滤器可卖任意档位。');
+        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不自动卖。`:'已关闭传奇保护，档位与过滤器可卖任意档位。');
       }
       return outcome(false,'无效的过滤器操作。');
     }

@@ -52,13 +52,15 @@ test('读档补卖旧存档传奇，设置本身存取不丢', () => {
   assert.deepEqual(back.inventory.map(i => i.id), [t2.id]);
 });
 
-test('过滤器 Show 保留不被补卖覆盖，Hide 仍受 T2 保护', () => {
+test('补卖不看过滤器 Show，锁定留下，Hide 仍受 T2 保护', () => {
   const s = createGame('ranger', 14);
   perform(s, 'autoSellTier', {tier: 3});
   perform(s, 'lootFilter', {action: 'import', text: 'Show\n    Rarity Unique'});
-  const kept = drop(s, T3);
+  const sold = drop(s, T3);
+  const locked = drop(s, T3, {protected: true});
   perform(s, 'autoSellTier', {tier: 3});
-  assert.deepEqual(s.inventory.map(i => i.id), [kept.id]);
+  assert.deepEqual(s.inventory.map(i => i.id), [locked.id]);
+  assert.ok(!s.inventory.includes(sold));
 
   const s2 = createGame('ranger', 15);
   perform(s2, 'lootFilter', {action: 'import', text: 'Hide\n    Rarity Unique'});

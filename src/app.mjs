@@ -552,7 +552,7 @@ function salvageControl(id){return `<label class="salvage-control" for="${id}">�
 const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下']];
 function mineThresholdControl(id){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">引爆阈值<select class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" data-tip="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
 function tierControl(id){return `<label class="salvage-control tier-control" for="${id}">传奇档位<select class="select" id="${id}" name="autoSellTier" data-setting="autoSellTier" data-tip="拾取后自动出售低档传奇，锁定装备不受影响">${TIER_SELL_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSellTier===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
-function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖，Show=保留" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
+function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖；传奇档位出售不看 Show，锁定不卖" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
 function lootControls(){return `${tierControl('inventory-tier')}${lootFilterButton()}`;}
 function filterReportText(){
   const r=state.lootFilter?.report;
@@ -563,7 +563,7 @@ function filterReportText(){
 }
 function showLootFilter(){
   const f=state.lootFilter||{enabled:false,text:''};
-  openModal('掉落过滤器','Hide 自动卖 · Show 保留 · 只影响新掉落',`
+  openModal('掉落过滤器','Hide 自动卖 · 档位出售不看 Show · 只影响新掉落',`
     <div class="loot-filter-panel">
       <div class="loot-filter-status">
         <span class="loot-filter-chip${f.enabled?' on':''}">${f.enabled?'已启用':'未启用'}</span>

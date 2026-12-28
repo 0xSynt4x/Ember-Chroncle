@@ -341,10 +341,19 @@ test('T2 及以上传奇保护：过滤器 Hide 也卖不掉，低档可卖', ()
   assert.equal(autoSellDecision({...s, filterProtect: false}, mageblood), true);
   assert.equal(autoSellDecision({...s, filterProtect: false},
     {...tabula, protected: true}), false);
-  // 过滤器 Show 保留优先于档位出售
+  // 档位出售不看过滤器：Show 命中也按字面档位卖（想留就锁定）
   const s2 = {autoSellTier: 4, filterProtect: true, filterProtectTier: 2,
     lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}};
-  assert.equal(autoSellDecision(s2, tabula), false);
+  assert.equal(autoSellDecision(s2, tabula), true, 'Show 不保留档位命中的传奇');
+  assert.equal(autoSellDecision(s2, {...tabula, protected: true}), false, '锁定不卖');
+  // 档位未命中时 Show 保留、Hide 独立卖
+  assert.equal(autoSellDecision({...s2, autoSellTier: 5}, tabula), false);
+  assert.equal(autoSellDecision({...s, autoSellTier: 5}, tabula), true, 'Hide 独立卖');
+  // T2 保护按设置拦截档位出售：保护开卖 T2 及以下也不卖 T2，关了才卖
+  const s3 = {autoSellTier: 2, filterProtect: true, filterProtectTier: 2,
+    lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}};
+  assert.equal(autoSellDecision(s3, kaom), false, 'T2 保护开');
+  assert.equal(autoSellDecision({...s3, filterProtect: false}, kaom), true, 'T2 保护关');
 });
 
 test('过滤器 Show 保留不被稀有度自动出售覆盖，Hide 卖，未命中走稀有度', () => {
