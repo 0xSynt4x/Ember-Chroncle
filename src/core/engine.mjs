@@ -3162,6 +3162,24 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
   plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
+// 补卖行囊里未动过的掉落传奇：档位判定只在掉落瞬间跑一次，设置改严
+// （如默认 T4 改卖 T3 及以下）或旧存档里设置生效前掉的传奇会一直堆在
+// 行囊里，且批量出售不卖传奇、无从清理。改设置与读档时按当前设置补卖
+// 一次。只卖 drop===true（掉落后没被移动/装备/入仓/加工过，动过即
+// drop=false 视为玩家有意保留）、未锁定、且 autoSellDecision 命中的；
+// 装备中、仓库、药剂/珠宝不碰。过滤器 Show 保留与 T2 保护照常拦截，
+// 与新掉落同一口径。
+function sweepAutoSellUniques(s){
+  const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
+  const sold=s.inventory.filter(item=>item.rarity==='unique'&&item.drop===true
+    &&autoSellDecision(s,item,ctx));
+  if(!sold.length)return 0;
+  const ids=new Set(sold.map(item=>item.id));
+  s.inventory=s.inventory.filter(item=>!ids.has(item.id));
+  recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
+  addLog(s,'loot',`按传奇档位自动出售补卖行囊中 ${sold.length} 件传奇。`);
+  return sold.length;
+}
 function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
@@ -7500,7 +7518,8 @@ export function perform(s,type,p={}){
       const tier=p.tier;
       if(!Number.isInteger(tier)||tier<-1||tier>5)return outcome(false,'无效的档位出售选项。');
       s.autoSellTier=tier;
-      return outcome(true,tier<0?'关闭传奇档位自动出售。':`已设置自动出售 T${tier} 及以下传奇（拾取后出售，锁定装备不受影响）。`);
+      const swept=tier<0?0:sweepAutoSellUniques(s);
+      return outcome(true,tier<0?'关闭传奇档位自动出售。':`已设置自动出售 T${tier} 及以下传奇（拾取后出售，锁定装备不受影响）${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
     }
     case 'lootFilter':{
       if(p.action==='import'){
@@ -8421,6 +8440,8 @@ export function deserializeGame(text){
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);
   if(!raw.equipment.weapon)raw.running=false;
+  // 旧存档补卖：设置生效前掉落、未动过的低档传奇按当前设置清掉。
+  sweepAutoSellUniques(raw);
   addLog(raw,'system','旅途已从存档中恢复。');return raw;
 }
 export function estimateOffline(s,seconds){
