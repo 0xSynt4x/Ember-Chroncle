@@ -13,6 +13,10 @@ import {UNIQUE_FLASK_DEFS} from '../src/data/unique-flask-data.mjs';
 import {rollUniqueFlask, rollUniqueTincture}
   from '../src/items/unique-flasks.mjs';
 import {shopCatalog} from '../src/items/shop.mjs';
+import {pobModsForItem, pobSpecialModsForItem, makePobMod, validatePobMod}
+  from '../src/items/pob-mods.mjs';
+import {POST_319_EXPLICIT_MOD_IDS, POST_319_VEILED_MOD_IDS}
+  from '../src/data/version-exclusions.mjs';
 
 test('传奇装备池剔除 3.20+：915 件，Defiance of Destiny 等不在池', () => {
   const pool = POB_UNIQUES.filter(uniqueInDropPool);
@@ -64,4 +68,46 @@ test('技能石商店不卖 3.20+，名单 id 真实存在于目录口径', () =
   assert.equal(post319GemVersion('pob-volcanic-fissure'), '3.20.0');
   assert.equal(post319GemVersion('pob-support-trauma'), '3.22.0');
   assert.equal(post319GemVersion('pob-arc'), null);
+});
+
+test('显式池回退 3.19：偷取是前缀旧数值、抗性可上武器、3.26 后缀偷取不进池', () => {
+  const sword = {baseId:'Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/OneHandSword1',
+    level:85, rarity:'rare', prefixes:[], suffixes:[]};
+  const pool = pobModsForItem(sword);
+  assert.ok(pool.every(d => !POST_319_EXPLICIT_MOD_IDS.has(d.sourceId)));
+  const leech = pool.filter(d => /Leech/.test(d.group));
+  assert.deepEqual(leech.map(d => d.id).sort(), [
+    'LifeLeechPermyriadLocal1', 'LifeLeechPermyriadLocal2',
+    'LifeLeechPermyriadLocal3', 'ManaLeechPermyriadLocal1']);
+  assert.ok(leech.every(d => d.side === 'prefixes'));
+  assert.match(leech.find(d => d.id === 'LifeLeechPermyriadLocal3').lines[0],
+    /\(1-1\.2\)%/);
+  assert.equal(pool.filter(d => d.group === 'FireResistance').length, 8,
+    'fire resistance rolls on weapons again');
+  assert.ok(pool.some(d => d.group === 'ChaosResistance'));
+  const ring = {baseId:'Metadata/Items/Rings/Ring1',
+    level:85, rarity:'rare', prefixes:[], suffixes:[]};
+  const ringLeech = pobModsForItem(ring).filter(d => /Leech/.test(d.group));
+  assert.deepEqual(ringLeech.map(d => d.id).sort(),
+    ['LifeLeechPermyriad1', 'ManaLeechPermyriad1']);
+  // 已有存档的 3.26 后缀偷取词缀定义保留、校验仍过。
+  const saved = makePobMod(ring, 'LifeLeechPermyriadSuffix1', () => 0.5);
+  assert.ok(saved);
+  assert.equal(validatePobMod(ring, 'suffixes', saved), true);
+});
+
+test('隐匿池回退 3.19：旗帜/战吼招牌不进池，专注异常持续是 81-90', () => {
+  const helm = {baseId:'Metadata/Items/Armours/Helmets/HelmetStr1',
+    level:85, rarity:'rare', prefixes:[], suffixes:[]};
+  const pool = pobSpecialModsForItem(helm, 'veiled');
+  assert.ok(pool.every(d => !POST_319_VEILED_MOD_IDS.has(d.sourceId)));
+  assert.ok(!pool.some(d => d.group === 'WarcryBuffEffect'));
+  const ailment = pool.filter(
+    d => d.group === 'StatusAilmentsYouInflictDurationWhileFocused');
+  assert.equal(ailment.length, 1);
+  assert.match(ailment[0].lines[0], /\(81-90\)%/);
+  const body = {baseId:'pob/body/Plate Vest',
+    level:85, rarity:'rare', prefixes:[], suffixes:[]};
+  assert.ok(!pobSpecialModsForItem(body, 'veiled')
+    .some(d => d.group === 'BannerEffect'));
 });

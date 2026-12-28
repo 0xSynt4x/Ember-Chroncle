@@ -5,6 +5,7 @@ import {POB_MOD_ROWS,POB_BASE_TAG_IDS,POB_UNIQUE_BASE_TAG_IDS,POB_BASE_TAGS,POB_
 import {pobMod,pobModsForItem,pobSpecialModsForItem,rollPobMod} from '../src/items/pob-mods.mjs';
 import {POB_CORRUPTION_ROWS,POB_CORRUPTION_WEIGHTS} from '../src/data/pob-corruption-data.mjs';
 import {corruptionPool} from '../src/items/corruption.mjs';
+import {POST_319_EXPLICIT_MOD_IDS,EXPLICIT_319_WEIGHT_OVERRIDES,EXPLICIT_319_RESIST_WEAPON_GROUPS} from '../src/data/version-exclusions.mjs';
 
 const itemFor=(name,level=100)=>({baseId:ITEM_BASES.find(b=>b.english===name).id,level});
 const pool=(name,stat,level)=>pobModsForItem(itemFor(name,level)).filter(d=>d.stat===stat);
@@ -62,7 +63,13 @@ test('each ordinary base uses the first matching PoB weight and multiplier, incl
     const first=table=>POB_WEIGHT_TABLES[table].find(([tag])=>tags.has(tag))?.[1];
     const expected=[];
     for(const [id,side,,,level,group,weights,multipliers] of POB_MOD_ROWS){
-      const weight=(first(weights)??0)*(first(multipliers)??100)/100;
+      // 3.19 回退：3.26 后缀偷取行不进池；旧前缀偷取与武器抗性按 3.19 权重。
+      if(POST_319_EXPLICIT_MOD_IDS.has(id))continue;
+      const table=EXPLICIT_319_WEIGHT_OVERRIDES[id]
+        ??(EXPLICIT_319_RESIST_WEAPON_GROUPS[group]&&!POB_WEIGHT_TABLES[weights].some(([tag])=>tag==='weapon')
+          ?[['weapon',EXPLICIT_319_RESIST_WEAPON_GROUPS[group]],...POB_WEIGHT_TABLES[weights]]
+          :POB_WEIGHT_TABLES[weights]);
+      const weight=(table.find(([tag])=>tags.has(tag))?.[1]??0)*(first(multipliers)??100)/100;
       if(level<=100&&weight>0)expected.push([id,side?'suffixes':'prefixes',group,weight]);
     }
     expectedByTag.set(tagId,expected);

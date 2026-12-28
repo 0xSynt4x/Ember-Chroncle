@@ -7,7 +7,10 @@ import {SUPPORTS} from '../skills/skill-data.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 import {isUnrevealedVeiled} from './affix-groups.mjs';
-import {bench319Types} from '../data/version-exclusions.mjs';
+import {bench319Types, POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
+  EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../data/version-exclusions.mjs';
+import {RESTORED_319_BENCH_ROWS, RESTORED_319_VEILED_ROWS,
+  RESTORED_319_VEILED_WEIGHTS} from '../data/bench-319-restored.mjs';
 export {isUnrevealedVeiled};
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
@@ -182,6 +185,7 @@ for (const [pattern, stat, label] of [
   ['+# to Strength and Intelligence',['strength','intelligence'],'力量和智慧'],
   ['+# to Strength and Dexterity',['strength','dexterity'],'力量和敏捷'],
   ['#% reduced Enemy Stun Threshold','stunThresholdReduction','敌人晕眩门槛降低'], ['#% reduced Flask Charges used','flaskChargeUsePct','药剂充能消耗降低'],
+  ['#% chance for Flasks you use to not consume Charges','flaskNoConsumeChance','使用药剂时不消耗充能几率'],
   ['Flasks applied to you have #% increased Effect','flaskEffectPct','药剂效果'], ['#% Chance to Block Spell Damage','spellBlock','法术格挡'],
   ['+#% Chance to Block Spell Damage','spellBlock','法术格挡'], ['+#% Chance to Block Attack Damage','block','攻击格挡'],
   ['#% Chance to Block Attack Damage','block','攻击格挡'], ['+#% to maximum Chance to Block Attack Damage','maxBlock','攻击格挡上限'],
@@ -744,14 +748,26 @@ function registerRow(row, source) {
   const primary = effects.find(line => line.stats);
   const stat = primary?.stats[0] || 'pobText';
   const mapped = effects.every(effect => effect.stats);
+  // 3.19 权重回退（version-exclusions）：旧偷取前缀行权重被新版
+  // 数据清零、抗性行丢了 weapon 部位，在此按 3.19 口径恢复。
+  let weights = POB_WEIGHT_TABLES[weightIndex];
+  if (source === 'explicit' && EXPLICIT_319_WEIGHT_OVERRIDES[sourceId])
+    weights = EXPLICIT_319_WEIGHT_OVERRIDES[sourceId];
+  else if (source === 'explicit' && EXPLICIT_319_RESIST_WEAPON_GROUPS[group] &&
+      !weights.some(([tag]) => tag === 'weapon'))
+    weights = [['weapon', EXPLICIT_319_RESIST_WEAPON_GROUPS[group]], ...weights];
+  else if (source === 'veiled' && RESTORED_319_VEILED_WEIGHTS[sourceId])
+    weights = RESTORED_319_VEILED_WEIGHTS[sourceId];
   register({id,source,sourceId,side,name,lines,level,group,modifierGroups,tags:modTags,addsTags,modTags,restrictionFlags,ranges,effects,stat,statOrder,mapped,
     ...(elevated ? {elevated:true} : {}),
     ...(source === 'veiled' ? {artisan:'veiled'} : {}), ...(source === 'bench' ? {types:bench319Types(group, types),crafted:true} : {}),
-    partial:!mapped && !!primary, weights:POB_WEIGHT_TABLES[weightIndex], multipliers:POB_WEIGHT_TABLES[multiplierIndex]});
+    partial:!mapped && !!primary, weights, multipliers:POB_WEIGHT_TABLES[multiplierIndex]});
 }
 for (const row of POB_MOD_ROWS) registerRow(row, 'explicit');
 for (const row of POB_VEILED_ROWS) registerRow(row, 'veiled');
+for (const row of RESTORED_319_VEILED_ROWS) registerRow(row, 'veiled');
 for (const row of POB_BENCH_ROWS) registerRow(row, 'bench');
+for (const row of RESTORED_319_BENCH_ROWS) registerRow(row, 'bench');
 for (const [essenceId,essenceName,essenceType,essenceTier,mods] of POB_ESSENCES) {
   for (const [sourceId,types] of mods) {
     const id = `essence:${essenceType}:${essenceTier}:${sourceId}`;
@@ -889,14 +905,21 @@ function candidates(item, source = 'explicit') {
 }
 
 export function pobModsForItem(item, side, usedGroups = new Set()) {
-  return eligible(candidates(item), item, side, usedGroups);
+  // 3.20+ 显式形态（3.26 后缀偷取）不进滚动池；定义与候选表保留，
+  // 已有存档词缀的校验/结算/神圣石重骰不受影响。
+  return eligible(candidates(item), item, side, usedGroups)
+    .filter(def => !POST_319_EXPLICIT_MOD_IDS.has(def.sourceId));
 }
 
 export function pobSpecialModsForItem(item, source, side, usedGroups = new Set()) {
   if (source === 'explicit' || !source) return [];
   // Cannot-roll-attack/caster crafts do not restrict the veiled pool:
   // unveiling ignores them in the original.
-  return eligible(candidates(item, source), item, side, usedGroups, source === 'veiled');
+  const pool = eligible(candidates(item, source), item, side, usedGroups, source === 'veiled');
+  // 3.20+ 隐匿形态不进揭露池（定义保留，存档校验不受影响）。
+  return source === 'veiled'
+    ? pool.filter(def => !POST_319_VEILED_MOD_IDS.has(def.sourceId))
+    : pool;
 }
 
 function eligible(pool, item, side, usedGroups, ignoreRestrictions = false) {

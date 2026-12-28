@@ -121,6 +121,13 @@ const EXACT_COSTS = {
   'bench:612': {chaos:8}, 'bench:613': {exalt:4},
   'bench:622': {gemcutter:8}, 'bench:623': {exalt:4},
   'bench:628': {exalt:4},
+  // 补回的 3.19 配方（bench-319-restored.mjs）：药剂充能腰带
+  // Rank1 3 玻璃弹珠 / Rank2 3 混沌石；专注异常持续
+  // 4 改造 / 4 点金 / 4 混沌；守卫死亡掉落 1 混沌石。
+  // Gravicius/Korell 旧招牌费用未查到确切价，走 Jun 分档。
+  'bench:733': {bauble:3}, 'bench:734': {chaos:3},
+  'bench:739': {alteration:4}, 'bench:740': {alchemy:4},
+  'bench:741': {chaos:4}, 'bench:743': {chaos:1},
 };
 
 export function benchCost(mod) {

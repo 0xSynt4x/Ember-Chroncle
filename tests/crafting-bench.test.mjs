@@ -171,7 +171,8 @@ test('all recipes open: location, prophecy and Jun crafts usable without unlocks
 
 test('3.20+ bench recipe forms are filtered out; already-crafted affixes stay', () => {
   const s = game();
-  assert.equal(POST_319_BENCH_RECIPES.length, 7, '714-722 slot-rolled back to amulet, no longer excluded');
+  assert.equal(POST_319_BENCH_RECIPES.length, 12,
+    'leech/mana-regen 3.26, banner/warcry signature 3.25, ailment-duration 3.22');
   for (const {id} of POST_319_BENCH_RECIPES) {
     assert.equal(isBenchRecipeUnlocked(s, pobMod(id)), false, id);
     assert.equal(unlockBenchRecipe(s, id), false, id);
@@ -242,4 +243,74 @@ test('bench recipe slots follow 3.19, not 3.26 (user rollback)', () => {
   // Hybrid added elemental off amulet, ring/shield/quiver kept.
   assert.equal(has('amulet', 'bench:567'), false, 'added ele not on amulet');
   assert.equal(has('ring1', 'bench:567'), true, 'added ele on ring');
+});
+
+test('restored 3.19 recipes: flask belt, Gravicius/Korell signatures settle; unmapped labelled', () => {
+  const s = game();
+  s.currency.bauble = 100;
+  // Flask-charge belt prefix (removed 3.21): both ranks listed, mapped,
+  // exact costs, craftable and settling to flaskNoConsumeChance.
+  const belt = rare(s, 'belt');
+  const flaskRows = benchRecipes(s, belt)
+    .filter(r => r.mod.group === 'FlaskChanceToNotConsumeCharges');
+  assert.deepEqual(flaskRows.map(r => r.mod.id).sort(), ['bench:733', 'bench:734']);
+  assert.ok(flaskRows.every(r => !r.unmapped && r.mod.side === 'prefixes'));
+  assert.deepEqual(benchCost(pobMod('bench:733')), {bauble:3});
+  assert.deepEqual(benchCost(pobMod('bench:734')), {chaos:3});
+  belt.prefixes = belt.prefixes.slice(0, 1);
+  const baubleBefore = s.currency.bauble;
+  assert.equal(perform(s, 'bench', {id:belt.id, mod:'bench:733'}).ok, true);
+  assert.equal(s.currency.bauble, baubleBefore - 3);
+  const flaskAffix = craftedAffixes(belt)
+    .find(a => a.group === 'FlaskChanceToNotConsumeCharges');
+  assert.ok(flaskAffix && flaskAffix.value >= 0.05 && flaskAffix.value <= 0.06);
+  assert.equal(pobMod(flaskAffix.id).effects[0].stats[0], 'flaskNoConsumeChance');
+  // Unveil of the same group grants the restored recipes too.
+  const s2 = game();
+  assert.deepEqual(
+    unlockBenchRecipesForUnveil(s2, {group:'FlaskChanceToNotConsumeCharges'}),
+    [], 'already granted by game() unlock sweep');
+  // Gravicius old signature on body armour, Korell on helmet: mapped
+  // physical-taken-as lines, banner/warcry replacements absent.
+  const body = generateItem(s, 100, 'rare', 'body'); s.inventory = [body];
+  body.prefixes = body.prefixes.slice(0, 1); body.suffixes = body.suffixes.slice(0, 1);
+  const grav = benchRecipes(s, body)
+    .filter(r => r.mod.group === 'PhysicalDamageTakenAsFireAndLightningPercent');
+  assert.deepEqual(grav.map(r => r.mod.id).sort(), ['bench:735', 'bench:736']);
+  assert.ok(grav.every(r => !r.unmapped));
+  assert.ok(!benchRecipes(s, body).some(r => r.mod.group === 'BannerEffect'));
+  body.prefixes = body.prefixes.slice(0, 1);
+  assert.equal(perform(s, 'bench', {id:body.id, mod:'bench:736'}).ok, true);
+  const gravAffix = craftedAffixes(body)
+    .find(a => a.group === 'PhysicalDamageTakenAsFireAndLightningPercent');
+  assert.deepEqual(pobMod(gravAffix.id).effects.map(e => e.stats[0]),
+    ['physicalTakenAsFire', 'physicalTakenAsLightning']);
+  const helm = generateItem(s, 100, 'rare', 'helmet'); s.inventory = [helm];
+  helm.prefixes = helm.prefixes.slice(0, 1); helm.suffixes = helm.suffixes.slice(0, 1);
+  const korell = benchRecipes(s, helm)
+    .filter(r => r.mod.group === 'PhysicalDamageTakenAsFirePercent');
+  assert.deepEqual(korell.map(r => r.mod.id).sort(), ['bench:737', 'bench:738']);
+  assert.ok(!benchRecipes(s, helm).some(r => r.mod.group === 'WarcryBuffEffect'));
+  // Ailment-duration-while-focused: 3.19 values listed, focus group
+  // stays unmapped (labelled, cannot craft, no charge).
+  const ailment = benchRecipes(s, helm)
+    .filter(r => r.mod.group === 'StatusAilmentsYouInflictDurationWhileFocused');
+  assert.deepEqual(ailment.map(r => r.mod.id).sort(),
+    ['bench:739', 'bench:740', 'bench:741']);
+  assert.ok(ailment.every(r => r.unmapped));
+  assert.match(pobMod('bench:741').lines[0], /\(61-70\)%/);
+  const before = {...s.currency};
+  assert.equal(perform(s, 'bench', {id:helm.id, mod:'bench:741'}).ok, false);
+  assert.deepEqual(s.currency, before);
+  // Animated Guardian drop craft restored as unmapped on body armour.
+  const ag = benchRecipes(s, rare(s, 'body')).find(r => r.mod.id === 'bench:743');
+  assert.ok(ag && ag.unmapped);
+  assert.deepEqual(ag.cost, {chaos:1});
+  // Restored crafted affixes survive save/load.
+  s.inventory = [belt, body];
+  const reloaded = deserializeGame(serializeGame(s));
+  assert.ok(reloaded.inventory.find(i => i.id === belt.id)
+    .prefixes.some(a => a.id === 'bench:733' && a.crafted));
+  assert.ok(reloaded.inventory.find(i => i.id === body.id)
+    .prefixes.some(a => a.id === 'bench:736' && a.crafted));
 });

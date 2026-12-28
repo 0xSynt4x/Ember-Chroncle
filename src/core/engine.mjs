@@ -3935,7 +3935,10 @@ function drinkFlask(s,stats){
   const slotLifeActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.lifeRateUntil>s.elapsed);
   // 通用规则：满血也能喝生命药剂，判定层不因满血拒绝（自动策略仍按阈值）。
   if(stats.cantUseLifeFlasks||s.recovery>0||s.playerHp<=0||s.flaskCharges<cost||s.flaskCooldown>0||s.flaskHealing>0||slotLifeActive)return false;
-  s.flaskCharges=round(s.flaskCharges-cost);s.flaskCooldown=8;
+  // 不消耗充能几率（腰带工艺/升华）与槽位药剂同口径。
+  if(!(stats.flaskNoConsumeChance&&random(s)<stats.flaskNoConsumeChance))
+    s.flaskCharges=round(s.flaskCharges-cost);
+  s.flaskCooldown=8;
   s.recent.lifeFlask=s.elapsed;
   lifeLog(s).flasks++;
   const healing=lifeFlaskRecovery(s,stats);
@@ -6744,11 +6747,11 @@ function advanceGameLoop(s,seconds){
           &&!skill.tags.includes('召唤')&&!skill.tags.includes('图腾')
           &&!recently(s,'manaFlask',10)){
           const slotManaActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.manaRateUntil>s.elapsed);
-          if(!slotManaActive&&drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
+          if(!slotManaActive&&drinkManaFlask(s,actionStats,()=>random(s)))onFlaskUse(s,actionStats,'mana');
         }
         if(!pool){
           const slotManaActive=(s.flasks||[]).some(slot=>slot.flask&&slot.flask.kind!=='tincture'&&slot.manaRateUntil>s.elapsed);
-          if(!slotManaActive&&drinkManaFlask(s,actionStats))onFlaskUse(s,actionStats,'mana');
+          if(!slotManaActive&&drinkManaFlask(s,actionStats,()=>random(s)))onFlaskUse(s,actionStats,'mana');
           if(e[dummyMeter])e[dummyMeter].starved+=dt;
           continue;
         }

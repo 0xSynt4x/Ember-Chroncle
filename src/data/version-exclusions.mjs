@@ -342,8 +342,12 @@ export const post319GemVersion = id => post319GemById.get(id) ?? null;
 // 表内序号（见 pob-mods registerRow）。来源：PoE Wiki Crafting Bench /
 // Veiled modifier / Gravicius Reborn 版本史（2026-12-28 查证）：
 // - 3.25.0 Gravicius 招牌隐匿词缀改为旗帜光环效果，工艺版随之新增；
+//   Korell 招牌改为战吼增益效果，工艺版随之新增（旧招牌物理转
+//   元素工艺版整行消失，已在 bench-319-restored.mjs 补回 3.19 版）；
+// - 3.22.0 专注时异常持续工艺数值下调为新形态（3.19 版已补回）；
 // - 3.26.0 双手武器魔力回复工艺单独成行且数值更高；武器物理吸取
-//   工艺数值上调为新形态。
+//   工艺数值上调为新形态（旧数值工艺版未查到确切档位，暂不补回，
+//   新形态保持剔除）。
 // 范围/投射物/近战混合工艺 3.26 由项链改手套，属部位改动，已按
 // 3.19 部位回退（见 BENCH_319_TYPE_OVERRIDES），不再整行剔除。
 export const POST_319_BENCH_RECIPES = [
@@ -354,6 +358,11 @@ export const POST_319_BENCH_RECIPES = [
   {id: 'bench:61', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
   {id: 'bench:651', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
   {id: 'bench:652', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
+  {id: 'bench:654', version: '3.25.0', form: '战吼增益效果（Korell 招牌）'},
+  {id: 'bench:655', version: '3.25.0', form: '战吼增益效果（Korell 招牌）'},
+  {id: 'bench:599', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
+  {id: 'bench:600', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
+  {id: 'bench:601', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
 ];
 const post319BenchById = new Map(POST_319_BENCH_RECIPES.map(e => [e.id, e.version]));
 export const post319BenchRecipeVersion = id => post319BenchById.get(id) ?? null;
@@ -407,3 +416,47 @@ export function bench319Types(group, types) {
   for (const t of o.add || []) if (!out.includes(t)) out.push(t);
   return out;
 }
+
+// 显式词缀池 3.20+ 形态剔除 + 3.19 形态权重回退（2026-12-28 全量
+// 扫查证，PoE Wiki Leech / Crafting Bench 版本史）：
+// - 3.26.0 生命/魔力偷取词缀由前缀改为后缀，武器本地偷取数值
+//   大幅上调（生命 0.2–1.2%→2–4.5%、魔力 0.2–0.4%→2.6–3.2%）。
+//   生成表里新后缀行带权重、旧前缀行权重清零。剔除新后缀行进
+//   滚动池（定义保留，已有存档词缀校验/结算不动），旧前缀行按
+//   新行同部位权重回退（部位口径未变，只变前后缀与武器数值）。
+// - 3.26.0 抗性词缀不能再骰在武器上；生成表权重已无 weapon。
+//   3.19 可上武器，按同档权重补回 weapon（单抗 1000、混沌抗 250）。
+export const POST_319_EXPLICIT_MOD_IDS = new Set([
+  'LifeLeechPermyriadSuffix1', 'LifeLeechPermyriadSuffix2',
+  'LifeLeechPermyriadSuffix3', 'ManaLeechPermyriadSuffix1',
+  'ManaLeechPermyriadSuffix2', 'LifeLeechPermyriadLocalSuffix1',
+  'LifeLeechPermyriadLocalSuffix2', 'LifeLeechPermyriadLocalSuffix3',
+  'ManaLeechPermyriadLocalSuffix1',
+]);
+export const EXPLICIT_319_WEIGHT_OVERRIDES = {
+  LifeLeechPermyriad1: [['ring', 1000], ['amulet', 1000], ['gloves', 1000], ['quiver', 1000], ['default', 0]],
+  LifeLeechPermyriad2: [['ranged', 0], ['amulet', 500], ['default', 0]],
+  LifeLeechPermyriad3: [['ranged', 0], ['amulet', 250], ['default', 0]],
+  ManaLeechPermyriad1: [['ring', 1000], ['amulet', 1000], ['gloves', 1000], ['quiver', 1000], ['default', 0]],
+  ManaLeechPermyriad2: [['amulet', 1000], ['default', 0]],
+  LifeLeechPermyriadLocal1: [['weapon', 1000], ['default', 0]],
+  LifeLeechPermyriadLocal2: [['ranged', 0], ['weapon', 500], ['default', 0]],
+  LifeLeechPermyriadLocal3: [['ranged', 0], ['weapon', 250], ['default', 0]],
+  ManaLeechPermyriadLocal1: [['weapon', 1000], ['default', 0]],
+};
+// 抗性组显式权重补 weapon（按组判定，覆盖全部阶级行）。
+export const EXPLICIT_319_RESIST_WEAPON_GROUPS = {
+  FireResistance: 1000, ColdResistance: 1000,
+  LightningResistance: 1000, ChaosResistance: 250,
+};
+
+// 隐匿池 3.20+ 形态剔除（只封揭露入口，定义保留）：
+// - Gravicius 旗帜 / Korell 战吼招牌隐匿版（3.25.0 新增；权重挂
+//   招牌标签本就骰不到，仍显式剔除防未来权重变化）；
+// - 专注时异常持续隐匿版 3.22.0 下调后数值 (36-40)%（3.19 版
+//   (81-90)% 已在 bench-319-restored.mjs 补回）。
+export const POST_319_VEILED_MOD_IDS = new Set([
+  'JunMasterVeiledBannerEffect',
+  'JunMasterVeiledWarcryBuffEffect',
+  'JunMasterVeiledStatusAilmentsYouInflictDurationWhileFocused_',
+]);

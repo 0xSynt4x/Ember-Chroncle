@@ -1084,18 +1084,19 @@ function currencyOperationText(operation) {
   return operation.blocked||operation.note||'单击使用 · Shift 连用';
 }
 function currencyDescription(currency,item,isMap) {
-  const operation=currencyOperation(currency,item,isMap),rate=+(currency.rate*100).toFixed(8),operationText=currencyOperationText(operation);
-  return `<div class="currency-copy" style="--currency-color:${currencyColors[currency.id]}"><strong>${esc(currency.name)}</strong><p>${esc(currency.description)}</p><small>区域 Lv.${currency.minLevel} 起 · 基础每杀 ${rate}% · 持有 ${num(state.currency[currency.id])}</small><small class="currency-operation-note">${esc(operationText)}</small></div>`;
+  const operation=currencyOperation(currency,item,isMap),operationText=currencyOperationText(operation);
+  return `<div class="currency-copy" style="--currency-color:${currencyColors[currency.id]}"><strong>${esc(currency.name)}</strong><p>${esc(currency.description)}</p><small>持有 ${num(state.currency[currency.id])}</small><small class="currency-operation-note">${esc(operationText)}</small></div>`;
 }
 // 单圆钮：悬停/聚焦看说明（equipmentHints），单击直接使用，不再两段式。
-// 不可用不禁用按钮（aria-disabled，不置灰），键盘/触控点它能听到/看到原因。
+// 灰显只看数量（用户定版）：0 灰色，>0 正常颜色，不分可用不可用、不做可用高亮。
+// 不可用不禁用按钮（aria-disabled），键盘/触控点它能听到/看到原因。
 function currencyEntry(currency,item,isMap=false) {
   const operation=currencyOperation(currency,item,isMap),count=num(state.currency[currency.id]);
   const type=isMap?'map-craft':'craft';
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===(item?.id||'')&&repeatCraft.currency===currency.id;
   const precious=CONFIRM_CURRENCIES.includes(currency.id);
   const status=operation.blocked?`不可用：${operation.blocked}`:operation.note||'单击使用，Shift 连用';
-  return `<button type="button" class="currency-token craft-orb${operation.blocked?' unavailable':''}${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc(currency.name.replace('的','').slice(0,2))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
+  return `<button type="button" class="currency-token craft-orb${count>0?'':' empty'}"${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc(currency.name.replace('的','').slice(0,2))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
 }
 let seenCraftResources='';
 function syncCurrencyWorkbench() {
@@ -1110,7 +1111,7 @@ function syncCurrencyWorkbench() {
     const item=isMap?state.maps.find(map=>map.id===orb.dataset.id):findItem(orb.dataset.id);
     const operation=currencyOperation(currency,item,isMap);
     orb.querySelector('[data-currency-count]').textContent=num(state.currency[currency.id]);
-    orb.classList.toggle('unavailable',!!operation.blocked);
+    orb.classList.toggle('empty',!(state.currency[currency.id]>0));
     orb.setAttribute('aria-disabled',String(!!operation.blocked));
     orb.setAttribute('aria-label',`${currency.name}，持有 ${num(state.currency[currency.id])} 枚，${operation.blocked?`不可用：${operation.blocked}`:operation.note||'单击使用，Shift 连用'}`);
   });

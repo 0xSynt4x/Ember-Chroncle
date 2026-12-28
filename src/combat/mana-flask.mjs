@@ -41,7 +41,7 @@ export function chargeManaFlask(s, stats, amount, extraGain = 0) {
   flask.charges = Math.min(manaFlaskBase(s.level).chargesMax, round(flask.charges + gain));
 }
 
-export function drinkManaFlask(s, stats) {
+export function drinkManaFlask(s, stats, rng = Math.random) {
   const flask = s.manaFlask;
   // 通用规则（用户定版）：所有药剂不管生命满还是魔力满都能喝，
   // 判定层不因满血满魔拒绝；自动喝药策略仍可按阈值决定何时喝。
@@ -54,7 +54,9 @@ export function drinkManaFlask(s, stats) {
   // recovery speed compresses that same total into a shorter interval.
   const speed = (1 + (stats.flaskRecoveryRatePct || 0)) * (1 + (stats.flaskManaRecoveryRatePct || 0));
   const recovery = base.mana * (1 + (stats.flaskManaRecoveryPct || 0)) * (1 + (stats.flaskEffectPct || 0));
-  flask.charges = round(flask.charges - cost);
+  // 不消耗充能几率（腰带工艺/升华）与槽位药剂同口径。
+  if (!(stats.flaskNoConsumeChance && rng() < stats.flaskNoConsumeChance))
+    flask.charges = round(flask.charges - cost);
   flask.remaining = base.duration * (1 + (stats.flaskDurationPct || 0)) / speed;
   flask.rate = recovery * speed / base.duration;
   flask.uses++;
