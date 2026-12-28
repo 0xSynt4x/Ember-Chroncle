@@ -73,9 +73,10 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     if(open)show(trigger,focus);
     else if(current===trigger)hide();
   }
+  // 悬浮框不做停留（用户定版）：鼠标离开触发格立即消失，框本身不接收鼠标。
   function deferHide(){
     clearTimeout(hideTimer);
-    hideTimer=setTimeout(()=>{if(!keyboard&&!tip.matches(':hover')&&!current?.matches(':hover'))hide();},150);
+    if(!keyboard)hide();
   }
   document.addEventListener('pointerover',event=>{
     if(event.pointerType==='touch')return;
@@ -85,8 +86,6 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   document.addEventListener('pointerout',event=>{
     if(current?.contains(event.target)&&!current.contains(event.relatedTarget))deferHide();
   });
-  tip.addEventListener('pointerenter',()=>clearTimeout(hideTimer));
-  tip.addEventListener('pointerleave',deferHide);
   document.addEventListener('focusin',event=>{
     if(event.target.matches(selector)&&event.target.matches(':focus-visible'))show(event.target,true);
     else if(current&&!tip.contains(event.target))hide();
