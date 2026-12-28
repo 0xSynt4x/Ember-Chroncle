@@ -94,6 +94,15 @@ export function organizeBag(s){
   return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
 const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
+// 原版式孔位：孔与连接不进悬浮框，鼠标悬停装备格时覆盖显示在图标上，
+// 离开即隐藏（CSS :hover/:focus-visible 控制，见 styles.css .socket-overlay）。
+// 覆盖层去掉 title/role，避免原生提示与装备悬浮框打架、读屏重复播报。
+export function socketOverlayHtml(s,i){
+  const board=socketBoardHtml(s,i);
+  if(!board)return '';
+  const clean=board.replace(/ title="[^"]*"/g,'').replace(' role="img" aria-label="插槽"','');
+  return `<span class="socket-overlay" aria-hidden="true">${clean}</span>`;
+}
 export function bagCard(s,i,esc,preferred){
   const {required,missing,ok,message}=wearRequirements(s,i,preferred);
   const wrongClass=wrongProfession(s,i);
@@ -104,7 +113,7 @@ export function bagCard(s,i,esc,preferred){
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
     [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>pobModText(a)),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
-    <span class="relic">${gearArt(i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
+    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
@@ -118,12 +127,12 @@ export function gridCell(s,i,esc,preferred,pos){
   const wrongClass=wrongProfession(s,i);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
     const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}</button>`
+    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
@@ -226,7 +235,10 @@ function affixGuide(item,pool,esc){
   return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><p>物等 ${item.level}，列出当前基底与势力可生成的各系列最高阶。权重按同侧候选计算，同组词缀互斥。标注“未结算”的效果仅作展示。</p><ul>${rows}</ul></details>`;
 }
 
-function plate(s,i,caption,{esc,detail,slot,pool}){
+// showSockets 只给点击详情弹窗：悬停卡只剩属性文本，孔与连接改在装备
+// 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央卡走悬停路径不带孔板，
+// 它自带常显孔行（app.mjs craftCenterHtml 的 .craft-sockets）。
+function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
   const {required,missing}=wearRequirements(s,i,slot);
   const wrongClass=wrongProfession(s,i);
@@ -267,7 +279,7 @@ function plate(s,i,caption,{esc,detail,slot,pool}){
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName)}</small></div></header>
   <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
-  ${socketBoardHtml(s,i)}
+  ${showSockets?socketBoardHtml(s,i):''}
   ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
   ${requirementHtml}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
@@ -333,7 +345,7 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
   const summary=old&&swap?.after?impact(getStats(s),swap.after,swap.skillId):'';
   const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,detail:advanced,slot})}${plate(s,i,caption,{esc,detail:advanced,slot})}</div>`
-    :plate(s,i,caption,{esc,detail:detail||advanced,slot,pool});
+    :plate(s,i,caption,{esc,detail:detail||advanced,slot,pool,showSockets:detail});
   const abyssPanel=detail&&abyssSocketCount(i)?abyssSocketPanel(s,i,esc):'';
   const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};

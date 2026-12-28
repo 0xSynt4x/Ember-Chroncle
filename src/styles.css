@@ -156,6 +156,23 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
 .socket-board-hover .gem-socket{cursor:default}
 .socket-board-hover .gem-disc{width:19px;height:19px;font-size:10px}
+/* 原版式孔位覆盖层：悬停装备格时孔与连接显示在图标上，不悬停不显示。
+   格子是 inline-size 容器，孔径随格宽缩放（有孔装备最小占 2×2 格，
+   3 行孔板高 ≈ 格宽，32cqw 不溢出）；无容器时 cqw 退化为视口单位，
+   min() 的 28px 上限兜底。 */
+.grid-item,.doll-item{container-type:inline-size}
+.doll-item{position:relative}
+.loot .relic{position:relative}
+.socket-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .12s}
+:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:1}
+body.item-dragging .socket-overlay{opacity:0}
+.socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,32cqw);margin:0}
+.loot .socket-overlay .socket-board-hover{--sock:18px}
+.socket-overlay .gem-socket{border-width:2px;cursor:default}
+.socket-overlay .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px);font-size:9px}
+.socket-overlay .gem-disc-level{right:-4px;bottom:-4px;min-width:12px;height:12px;font-size:8px;line-height:10px}
+.socket-overlay .gem-link-h{top:calc(var(--y)*var(--sock) + var(--sock)/2 - 3px);height:6px}
+.socket-overlay .gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)/2 - 3px);width:6px}
 .gem-board{--sock:40px;position:relative;width:calc(var(--cols,2)*var(--sock));height:calc(var(--rows)*var(--sock));margin-inline:auto;z-index:1}
 .gem-link-bar{position:absolute;background:linear-gradient(180deg,#d8b25c,#8a6d2f);box-shadow:0 0 4px #0009;z-index:0}
 .gem-link-h{left:calc(var(--x)*var(--sock) + var(--sock)/2);top:calc(var(--y)*var(--sock) + var(--sock)/2 - 4px);width:var(--sock);height:8px}
