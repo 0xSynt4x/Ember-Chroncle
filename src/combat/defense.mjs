@@ -283,6 +283,9 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     const modifier = type === 'physical' ? r.arcticPhysicalHitTaken : type === 'fire' ? r.arcticFireHitTaken : 0;
     const arctic = 1 + (modifier || 0);
     let amount=(parts[type] || 0) * (1 - mitigated.reductions[type]) * arctic * sand * chillLess;
+    // Reduced <type> Damage taken (corruption implicits): less taken of
+    // that type after resistance, both attack and spell portions.
+    amount *= Math.max(0, 1 - (r[type + 'DamageTakenLessPct'] || 0));
     // B13b: Armour also applies to the named type (Doryani's Prototype /
     // The Fourth Vow): the armour fraction of the physical reduction is
     // applied after resistance, like armour applying to that hit portion.

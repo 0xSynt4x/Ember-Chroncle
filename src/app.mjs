@@ -1809,7 +1809,7 @@ document.addEventListener('click',event=>{
     case 'craft-select':if(craftId!==id){repeatCraft=null;pendingCraftDiff=null;}craftId=id;render();$('#main-content').scrollIntoView({block:'start',behavior:'smooth'});break;
     case 'double-corrupt':{
       const item=findItem(id),reason=corruptionError(state,item);if(reason){toast(reason,true);break;}
-      openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>25% 仅腐化，50% 用两条不同组的腐化隐式替换原有隐式。幸存装备无法再进行普通打造。</p><p>任何结果都消耗 3 枚瓦尔宝珠。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
+      openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>其余各 25%：两条腐化隐式替换原有隐式、全部插槽变白、重铸为同基底稀有（6 条词缀）。无费用，幸存装备无法再普通打造。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
     }
     case 'double-confirm':{const before=captureCraftRows();const result=act('double-corrupt',{id,confirm:true},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
     case 'unveil':{

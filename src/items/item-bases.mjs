@@ -74,7 +74,11 @@ export function applyBase(item,def,rng=()=>.5){
 }
 export function validateBase(item,finite){
   const def=baseDefinition(item);
-  if(def?.uniqueOnly && (item.rarity!=='unique' || !item.uniqueId))throw Error('此基底只供指定传奇装备使用。');
+  // A unique bricked by double corruption stays on its unique-only
+  // base as a corrupted rare; that is the only non-unique form allowed.
+  if(def?.uniqueOnly && !(item.rarity==='unique' && item.uniqueId) &&
+      !(item.rarity==='rare' && item.corrupted && !item.uniqueId))
+    throw Error('此基底只供指定传奇装备使用。');
   if(!def||item.baseId!==def.id||item.baseName!==def.name||!(def.slot===item.slot||def.slot==='ring'&&['ring1','ring2'].includes(item.slot))||def.weaponType!==item.weaponType)throw Error('装备基底无效。');
   const lower=rollBase(def,()=>0),upper=rollBase(def,()=>.999999);
   if (!item.base || typeof item.base !== 'object' || Array.isArray(item.base) ||

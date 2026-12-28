@@ -184,7 +184,13 @@ function parseItemSocketedLines(item) {
   for (const mod of item.corruptionMods ?? []) {
     for (const text of corruptionById.get(mod.id) ?? []) {
       const m = text.match(SUPPORT_LINE);
-      if (m) addSupport(SCOPE_BY_WORD[m[1]], m[2], m[3], 'corruption');
+      if (m) { addSupport(SCOPE_BY_WORD[m[1]], m[2], m[3], 'corruption'); continue; }
+      // "+(5-10)% to Quality of Socketed Gems": rolled value rides on
+      // corruptionMods, same quality channel as unique lines.
+      if (/^\+\([\d.-]+\)% to Quality of Socketed Gems$/.test(text)) {
+        out.quality.push({amount: mod.values?.[0] ?? 0, scope: 'all'});
+        any = true;
+      }
     }
   }
   // The Hungry Loop: consumed supports support socketed gems at the
