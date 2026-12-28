@@ -171,6 +171,12 @@ test('essence, bench, veiled and influenced rolls keep their source and modifier
   const html=itemDetail(s,item,null,String,{advanced:true}).html;
   for(const label of ['精华 · Whispering Essence of Hatred','工艺台','隐匿','势力 · 圣战者'])assert.ok(html.includes(label),label);
   for(const def of options){
+    if(def.artisan==='veiled'){
+      // Unknown until unveiled: only the side is shown, never the mod.
+      assert.ok(html.includes(def.side==='prefixes'?'隐匿前缀':'隐匿后缀'));
+      assert.ok(!html.includes(`权重 ${def.weight} · 组 ${def.group}`));
+      continue;
+    }
     assert.ok(html.includes(def.name));
     assert.ok(html.includes(`权重 ${def.weight} · 组 ${def.group}`));
   }

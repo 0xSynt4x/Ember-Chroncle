@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {SLOTS} from '../src/core/data.mjs';
 import {makePobMod,pobSpecialModsForItem,pobModText,transferPobRoll,validatePobMod} from '../src/items/pob-mods.mjs';
 import {advanceGame,claimOffline,craftPreflight,createGame,deserializeGame,generateItem,perform,serializeGame} from '../src/core/engine.mjs';
-import {unveilOffer} from '../src/items/unveil.mjs';
+import {unveilOffer,benchGroupForVeiledGroup,benchGroupForVeiledMod,isBenchRecipeUnlocked,isVeiledBenchGroup,recordBenchUnlock} from '../src/items/unveil.mjs';
+import {pobModGroups,pobModStats} from '../src/items/pob-mods.mjs';
+import {gearStats} from '../src/items/equipment-stats.mjs';
+import {ITEM_BASES} from '../src/items/item-bases.mjs';
 import {unveilView} from '../src/ui/unveil-view.mjs';
 import {usedAffixGroups} from '../src/items/source-mods.mjs';
 
@@ -40,7 +43,8 @@ test('offers are pure, stable through reload and restricted by slot, level, side
     const side=item.prefixes.includes(veil(item))?'prefixes':'suffixes';sides.add(side);
     assert.ok(choices.length>=1&&choices.length<=3);
     assert.equal(new Set(choices.map(a=>a.id)).size,choices.length);
-    assert.deepEqual(choices[0],current);
+    assert.equal(new Set(choices.map(a=>a.group)).size,choices.length);
+    assert.ok(Number.isInteger(veil(item).unveilSeed));
     const used=usedAffixGroups(all(item).filter(a=>a!==current));
     const defs=pobSpecialModsForItem(item,'veiled',side,used);
     const view=unveilView(s,item,String);
@@ -90,22 +94,32 @@ test('unmodified rare gear has no current veil and cannot reveal a handcrafted r
   reject(s,{id:plain.id,mod:veil(item).id});
 });
 
-test('an unrevealed PoB veil can be kept for free, exactly once even after reload',()=>{
+test('unveiling is free, exactly once even after reload, and unlocks the bench recipe',()=>{
   const s=reload(fixture().s),[item]=s.inventory;
-  const expected=structuredClone(item);veil(expected).unveiled=true;
-  const payload={id:item.id,mod:veil(item).id};
-  assert.ok(!unveilOffer(s,item).reason);
+  const {choices,current}=unveilOffer(s,item),chosen=choices[0];
+  const side=item.prefixes.includes(current)?'prefixes':'suffixes';
+  const expected=structuredClone(item);
+  expected[side][item[side].indexOf(current)]={...chosen,unveiled:true};
+  const payload={id:item.id,mod:chosen.id};
+  assert.deepEqual(s.benchUnlocks,[]);
   const result=perform(s,'unveil',payload);assert.ok(result.ok,result.message);
   assert.deepEqual(s.inventory,[expected]);
+  const group=benchGroupForVeiledMod(chosen);
+  assert.equal(result.unlockedGroup,group);
+  assert.deepEqual(s.benchUnlocks,[group]);
+  assert.ok(isVeiledBenchGroup(group));
+  assert.ok(isBenchRecipeUnlocked(s,{group}));
+  assert.ok(!isBenchRecipeUnlocked(s,{group:'IncreasedLife'}));
   reject(s,payload);
   const loaded=reload(s);assert.deepEqual(loaded.inventory,[expected]);
+  assert.deepEqual(loaded.benchUnlocks,[group]);
   assert.ok(unveilOffer(loaded,loaded.inventory[0]).reason);reject(loaded,payload);
 });
 
-test('switching is free and applies only the selected roll',()=>{
+test('choosing another candidate applies only the selected roll',()=>{
   const {s,item}=fixture('body',100,834651,true),{choices,current}=unveilOffer(s,item);
-  const next=choices.find(a=>a.id!==current.id);assert.ok(next);
-  const payload={id:item.id,mod:next.id},original=current.id;
+  const next=choices[1];assert.ok(next);
+  const payload={id:item.id,mod:next.id};
   const expected=structuredClone(item),currency=structuredClone(s.currency);
   const side=item.prefixes.includes(current)?'prefixes':'suffixes';
   expected[side][item[side].indexOf(current)]={...next,unveiled:true};
@@ -113,11 +127,11 @@ test('switching is free and applies only the selected roll',()=>{
   assert.deepEqual(s.currency,currency);
   assert.deepEqual(s.inventory,[expected]);
   const loaded=reload(s);expected.pos=loaded.inventory[0].pos;assert.deepEqual(loaded.inventory,[expected]);
-  reject(loaded,{id:item.id,mod:original});
+  for(const a of choices)reject(loaded,{id:item.id,mod:a.id});
 });
 
 test('missing, malformed, unknown and off-list choices fail without mutating state',()=>{
-  const {s,item}=fixture(),id=item.id,mod=veil(item).id;
+  const {s,item}=fixture(),id=item.id,mod=unveilOffer(s,item).choices[0].id;
   const defs=pobSpecialModsForItem(item,'veiled');
   const side=item.prefixes.includes(veil(item))?'prefixes':'suffixes';
   const other=defs.find(d=>d.side!==side);
@@ -144,6 +158,22 @@ test('save validation rejects a forged marker on ordinary affixes or a nonboolea
   assert.throws(()=>reload(s));
 });
 
+test('save validation rejects forged unveil seeds and unlock records',()=>{
+  const {s,item}=fixture();
+  for(const seed of [-1,1.5,0x100000000,'7']){
+    const bad=structuredClone(s);veil(bad.inventory[0]).unveilSeed=seed;
+    assert.throws(()=>reload(bad),String(seed));
+  }
+  const bad=structuredClone(s);
+  all(bad.inventory[0]).find(a=>!a.artisan).unveilSeed=7;
+  assert.throws(()=>reload(bad));
+  for(const unlocks of ['IncreasedLife',[7],['A','A'],['']]){
+    const forged=structuredClone(s);forged.benchUnlocks=unlocks;
+    assert.throws(()=>reload(forged),JSON.stringify(unlocks));
+  }
+  assert.deepEqual(reload(s).benchUnlocks,[]);
+});
+
 test('equipped unveiling persists through divine and an hour of online and offline combat',()=>{
   const {s,item}=fixture('ring1',100,834651,true);assert.ok(perform(s,'equip',{id:item.id}).ok);
   const next=unveilOffer(s,item).choices[1];assert.ok(perform(s,'unveil',{id:item.id,mod:next.id}).ok);
@@ -151,4 +181,91 @@ test('equipped unveiling persists through divine and an hour of online and offli
   assert.equal(veil(item).unveiled,true);assert.equal(veil(item).id,next.id);
   s.running=true;const a=reload(s),b=reload(s);advanceGame(a,3600);claimOffline(b,3600);
   assert.ok(a.kills>0);for(const key of ['kills','seed','playerHp','inventory','equipment'])assert.deepEqual(a[key],b[key],key);
+});
+
+test('an unrevealed veiled modifier contributes nothing until unveiled',()=>{
+  const s=createGame('scion',777);s.level=100;
+  const ring=generateItem(s,100,'rare','ring1');s.inventory=[ring];
+  ring.prefixes=[];ring.suffixes=[];
+  const baseline=gearStats(ring).global;
+  const mod=makePobMod(ring,'veiled:JunMasterVeiledAddedFireAndColdDamage',()=>.5);
+  mod.unveilSeed=12345;ring.prefixes=[mod];
+  assert.deepEqual(pobModStats(mod),{local:{},global:{}});
+  assert.deepEqual(gearStats(ring).global,baseline);
+  const view=unveilView(s,ring,String);
+  assert.ok(view.includes('隐匿前缀'));
+  // The stored mod is unknown to the player: its text must not leak
+  // outside the three offered candidates.
+  const offered=unveilOffer(s,ring).choices.map(a=>pobModText(a));
+  assert.ok(offered.every(text=>view.includes(text)));
+  mod.unveiled=true;delete mod.unveilSeed;
+  const revealed=gearStats(ring).global;
+  for(const [i,key] of ['fireMin','fireMax','coldMin','coldMax'].entries())
+    assert.equal(revealed[key]-(baseline[key]||0),mod.values[i]);
+});
+
+test('candidates are drawn by spawn weight, not uniformly or by item id',()=>{
+  const s=createGame('scion',778);s.level=100;
+  const item=generateItem(s,100,'rare','body');s.inventory=[item];
+  item.suffixes=[];
+  const veilMod=pobSpecialModsForItem(item,'veiled','prefixes')[0];
+  item.prefixes=[makePobMod(item,veilMod.id,()=>.5)];
+  const pool=pobSpecialModsForItem(item,'veiled','prefixes');
+  const counts=new Map(pool.map(d=>[d.id,0]));
+  const trials=3000;
+  for(let seed=0;seed<trials;seed++){
+    veil(item).unveilSeed=seed;
+    const [first]=unveilOffer(s,item).choices;
+    counts.set(first.id,counts.get(first.id)+1);
+  }
+  const totalWeight=pool.reduce((sum,d)=>sum+d.weight,0);
+  for(const d of pool){
+    const expected=trials*d.weight/totalWeight;
+    assert.ok(counts.get(d.id)>expected*.55&&counts.get(d.id)<expected*1.6,
+      `${d.id} weight ${d.weight}: got ${counts.get(d.id)}, expected ~${Math.round(expected)}`);
+  }
+  // Same affix seed on a different equipment id offers the same choices.
+  veil(item).unveilSeed=99;
+  const choices=unveilOffer(s,item).choices.map(a=>a.id);
+  item.id='item-completely-different';
+  assert.deepEqual(unveilOffer(s,item).choices.map(a=>a.id),choices);
+});
+
+test('a crafted modifier blocks its group from the unveil offer',()=>{
+  let s,item,choices,current,blocked,bench;
+  for(let seed=834651;seed<834651+50&&!bench;seed++){
+    ({s,item}=fixture('body',100,seed,true));
+    ({choices,current}=unveilOffer(s,item));
+    blocked=choices[0].group;
+    bench=pobSpecialModsForItem(item,'bench')
+      .find(d=>d.group===blocked&&item[d.side].length<3);
+  }
+  assert.ok(bench,`bench counterpart for ${blocked}`);
+  item[bench.side].push(makePobMod(item,bench.id,()=>.5));
+  const next=unveilOffer(s,item);
+  assert.ok(!next.reason,next.reason);
+  assert.ok(next.choices.every(a=>a.group!==blocked));
+  assert.ok(next.choices.length>=1);
+  assert.equal(veil(item),current);
+});
+
+test('every reachable veiled group maps to an existing bench recipe group',()=>{
+  const benchGroups=new Set(pobModGroups('bench'));
+  // Legacy/flask/signature rows in ModVeiled.lua are unreachable on gear;
+  // only groups that can actually be unveiled need a bench counterpart.
+  const reachable=new Set();
+  for(const base of ITEM_BASES)
+    for(const d of pobSpecialModsForItem({baseId:base.id,level:100},'veiled'))
+      reachable.add(d.group);
+  assert.ok(reachable.size>50);
+  for(const group of reachable){
+    const benchGroup=benchGroupForVeiledGroup(group);
+    assert.ok(benchGroups.has(benchGroup),`${group} -> ${benchGroup}`);
+    assert.ok(isVeiledBenchGroup(benchGroup),benchGroup);
+  }
+  const s={benchUnlocks:[]};
+  assert.equal(recordBenchUnlock(s,{group:'MinimumPowerChargesAndOnKillChance'}),
+    'MinimumPowerCharges');
+  assert.equal(recordBenchUnlock(s,{group:'MinimumPowerChargesAndOnKillChance'}),null);
+  assert.deepEqual(s.benchUnlocks,['MinimumPowerCharges']);
 });

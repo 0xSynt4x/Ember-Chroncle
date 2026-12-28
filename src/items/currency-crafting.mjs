@@ -4,7 +4,8 @@ import {affixes,usedAffixGroups} from './source-mods.mjs';
 import {affixesHaveGroupConflict} from './affix-groups.mjs';
 import {random,generateMap,storeMap} from '../core/systems.mjs';
 import {baseDefinition,rollBase,applyBase} from './item-bases.mjs';
-import {stepPobMod,pobSpecialModsForItem,rollPobMod,transferPobRoll,isPobRestrictionAffix,pobElevationFor,makePobMod} from './pob-mods.mjs';
+import {stepPobMod,pobSpecialModsForItem,rollPobMod,transferPobRoll,isPobRestrictionAffix,pobElevationFor,makePobMod,pobModText} from './pob-mods.mjs';
+import {lockedSide} from './crafting-bench.mjs';
 import {pobUniquesFor,pobUniquesForSlot,applyPobUnique,validatePobUnique} from './pob-uniques.mjs';
 import {createSocketLayout,resizeSocketLayout} from './socket-layout.mjs';
 import {validateSockets,socketLimit} from './sockets.mjs';
@@ -38,12 +39,48 @@ function makeUnique(s,item,changeBase=false){
   applyPobUnique(item,def,()=>random(s));
   return true;
 }
-function veiledOptions(item,reroll){
-  // A reroll keeps only fractured mods, so only their groups stay occupied;
-  // an added veiled mod must avoid every existing group and full sides.
-  const kept=reroll?affixes(item).filter(a=>a.fractured):affixes(item);
+// Veiled modifiers are drawn by their original spawn weights
+// (ModVeiled.lua via pobSpecialModsForItem), never uniformly.
+function weightedVeiledDef(s,pool){
+  let roll=random(s)*pool.reduce((sum,d)=>sum+d.weight,0);
+  return pool.find(d=>(roll-=d.weight)<0)||pool.at(-1);
+}
+// Rare reforge affix count, same distribution as a chaos reforge.
+function weightedCount(s){
+  let roll=random(s)*100;
+  return [4,5,6].find((count,i)=>(roll-=[60,32,8][i])<0)||6;
+}
+function stampVeiledSeed(s,item){
+  const affix=affixes(item).find(a=>a.artisan==='veiled'&&!a.unveiled);
+  if(affix)affix.unveilSeed=Math.floor(random(s)*0x100000000)>>>0;
+  return affix;
+}
+// Affixes a veiled exalt may remove: never fractured, and never on the
+// side protected by a prefixes/suffixes-cannot-be-changed craft.
+function veiledRemovable(item){
+  const locked=lockedSide(item);
+  return affixes(item).filter(a=>!a.fractured&&
+    (!locked||!item[locked].includes(a)));
+}
+// Veiled pool after `removed` leaves the item (null = nothing removed):
+// groups still present stay occupied, full sides and the locked side
+// cannot receive the veiled modifier.
+function veiledPoolAfter(item,removed){
+  const locked=lockedSide(item);
+  const kept=affixes(item).filter(a=>a!==removed);
+  const count=side=>kept.filter(a=>item[side].includes(a)).length;
   return pobSpecialModsForItem(item,'veiled',undefined,usedAffixGroups(kept))
-    .filter(d=>reroll||item[d.side].length<3);
+    .filter(d=>d.side!==locked&&count(d.side)<3);
+}
+function veiledChaosOptions(item){
+  // A reroll keeps fractured mods (and the locked side, if any), so only
+  // their groups stay occupied; the guaranteed veiled modifier lands on
+  // the side being rerolled.
+  const locked=lockedSide(item);
+  const kept=affixes(item).filter(a=>a.fractured||isPobRestrictionAffix(a)||
+    (locked&&item[locked].includes(a)));
+  return pobSpecialModsForItem(item,'veiled',undefined,usedAffixGroups(kept))
+    .filter(d=>d.side!==locked);
 }
 function dominancePlan(item){
   const pool=affixes(item).filter(a=>a.influence&&!a.fractured);
@@ -87,9 +124,26 @@ export function extraCraftError(s,item,id,isMap,donorId){
   if(INFLUENCE_EXALTS.includes(id)&&(item.influences.length||Object.keys(item.eldritch).length||affixes(item).some(a=>a.fractured)||affixes(item).length>=6))return '需要无势力、无异能、无分裂且有空位的稀有装备。';
   if(id==='dominance'&&!dominancePlan(item))return '需要至少两条非分裂势力词缀，且其中一条可升为升华词缀。';
   if(id==='awakener'&&!awakeningPlan(s,item,donorId))return '需要同部位、不同单势力的稀有装备，各有一条能在目标上共存的势力词缀。排除受保护的祭品及腐化、镜像或分裂的装备。';
-  if(id==='veiled-exalt'&&affixes(item).some(a=>a.crafted||a.artisan==='veiled'))return '已有工艺或隐匿词缀，不能再添加隐匿词缀。';
-  if(id==='veiled-exalt'&&affixes(item).length>=6)return '词缀已满。';
-  if(id.startsWith('veiled-')&&!veiledOptions(item,id==='veiled-chaos').length)return '当前部位、物等和现有词缀没有可用的隐匿词缀。';
+  // Only an existing veiled/unveiled modifier blocks it; crafted mods
+  // (including cannot-be-changed locks) may be the random removal.
+  if(id==='veiled-exalt'&&affixes(item).some(a=>a.artisan==='veiled'))return '已有隐匿或已揭露词缀，不能再添加隐匿词缀。';
+  // Removes a random modifier first, so a full item is fine; it only
+  // needs a removable modifier whose removal leaves a veiled pool.
+  if(id==='veiled-exalt'&&!veiledRemovable(item).some(a=>veiledPoolAfter(item,a).length))
+    return '没有可移除的词缀，或当前部位、物等和现有词缀没有可用的隐匿词缀。';
+  if(id==='veiled-chaos'){
+    // Cannot end up with two veiled modifiers: a fractured veiled mod, or
+    // one kept by a cannot-be-changed craft, blocks the reroll.
+    const locked=lockedSide(item);
+    if(affixes(item).some(a=>a.artisan==='veiled'&&(a.fractured||locked&&item[locked].includes(a))))
+      return '已有被分裂或工艺锁定保留的隐匿词缀，不能再获得一条。';
+    if(!veiledChaosOptions(item).length)return '当前部位、物等和现有词缀没有可用的隐匿词缀。';
+    if(locked){
+      const other=locked==='prefixes'?'suffixes':'prefixes';
+      if(item[other].filter(a=>a.fractured||isPobRestrictionAffix(a)).length>=3)
+        return '未锁定的一侧已被分裂或限制词缀占满，没有隐匿词缀的位置。';
+    }
+  }
   if(TAINTED_SOCKETS.includes(id)){const error=taintedSocketError(item,id);if(error)return error;}
   if(id.endsWith('-ember')||id.endsWith('-ichor')){if(!['helmet','body','gloves','boots'].includes(item.slot)||item.influences.length||affixes(item).some(a=>a.fractured))return '异能仅适用于无势力、无分裂的头盔、胸甲、手套和鞋靴。';}
   if(id==='conflict'&&(!item.eldritch.ember||!item.eldritch.ichor))return '需要同时拥有两种异能基底词缀。';
@@ -168,11 +222,45 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
     }
     return '已变为稀有装备。此部位没有插槽。';
   }
-  if(id==='veiled-chaos')reroll(choose(s,veiledOptions(item,true)));
+  if(id==='veiled-chaos'){
+    const locked=lockedSide(item);
+    if(!locked){
+      reroll(weightedVeiledDef(s,veiledChaosOptions(item)));
+    }else{
+      // Prefixes/suffixes cannot be changed: the locked side is kept, the
+      // other side is reforged (consuming the lock craft itself) with a
+      // guaranteed veiled modifier, like a veiled chaos orb in the
+      // original. Fractured mods on the rerolled side are kept.
+      const other=locked==='prefixes'?'suffixes':'prefixes';
+      const def=weightedVeiledDef(s,veiledChaosOptions(item));
+      const fractured=item[other].filter(a=>a.fractured||isPobRestrictionAffix(a));
+      item[other]=[...fractured];
+      const veiled=makePobMod(item,def.id,()=>random(s));
+      item[other].push(veiled);
+      const total=weightedCount(s),keep=item[locked].length;
+      const want=Math.max(item[other].length,Math.min(3,total-keep));
+      while(item[other].length<want){
+        const affix=rollPobMod(item,other,()=>random(s),usedAffixGroups(affixes(item)));
+        if(!affix)break;
+        item[other].push(affix);
+      }
+      item.rarity='rare';
+    }
+    stampVeiledSeed(s,item);
+  }
   if(id==='veiled-exalt'){
-    const def=choose(s,veiledOptions(item,false));
+    // Remove a random modifier first, then add a random veiled modifier.
+    // Removal candidates are those whose removal leaves a veiled pool, so
+    // the orb never fizzles after removing.
+    const removable=veiledRemovable(item).filter(a=>veiledPoolAfter(item,a).length);
+    const removed=choose(s,removable);
+    const list=item.prefixes.includes(removed)?item.prefixes:item.suffixes;
+    list.splice(list.indexOf(removed),1);
+    const def=weightedVeiledDef(s,veiledPoolAfter(item,null));
     const affix=rollAffix(s,item,[def],usedAffixGroups(affixes(item)));
     if(affix)item[def.side].push(affix);
+    stampVeiledSeed(s,item);
+    return `随机移除了「${pobModText(removed)}」，并添加了一条隐匿词缀。`;
   }
   if(INFLUENCE_EXALTS.includes(id)){ctx.addInfluence(s,item,id);item.influences=[id];}
   if(id==='dominance'){

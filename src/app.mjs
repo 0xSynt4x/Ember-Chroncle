@@ -1813,9 +1813,9 @@ document.addEventListener('click',event=>{
     }
     case 'double-confirm':{const before=captureCraftRows();const result=act('double-corrupt',{id,confirm:true},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
     case 'unveil':{
-      const item=findItem(id),{current,choices}=unveilOffer(state,item);
+      const item=findItem(id),{choices}=unveilOffer(state,item);
       const chosen=choices.find(a=>a.id===target.dataset.mod);if(!chosen)break;
-      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>${esc(pobModText(current))} → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>此条词缀只能揭露一次，其他候选将失效。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
+      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>隐匿词缀 → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>揭露后生效，并解锁对应工艺配方；其他候选将失效。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
     }
     case 'unveil-confirm':{
       {const before=captureCraftRows();const result=act('unveil',{id,mod:target.dataset.mod},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);$('#unveil-panel').open=true;$('#unveil-panel summary').focus();}break;}

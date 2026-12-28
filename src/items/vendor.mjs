@@ -62,8 +62,9 @@ function itemValue(item,gains,recipes){
     add('alteration-shard',affixes(item).reduce((n,a)=>n+tierShards(a.tier),0)+bonus);
   }else if(item.rarity==='rare'){
     add('alteration-shard',2+affixes(item).reduce((n,a)=>n+tierShards(a.tier),0)+bonus);
-    // Increased rarity mod pays alchemy shards.
-    if(affixes(item).some(a=>a.stat==='itemRarity'))add('alchemy-shard',2);
+    // Increased rarity mod pays alchemy shards; an unrevealed veiled mod
+    // is unknown and pays nothing until unveiled.
+    if(affixes(item).some(a=>a.stat==='itemRarity'&&!(a.artisan==='veiled'&&a.unveiled!==true)))add('alchemy-shard',2);
   }else if(item.rarity==='unique'){
     add('alchemy-shard',5+bonus);
   }
