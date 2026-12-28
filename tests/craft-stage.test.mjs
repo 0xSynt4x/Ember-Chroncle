@@ -128,10 +128,13 @@ test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shi
 test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流动无横滚、行囊自适应无滚动条', () => {
   assert.match(css, /\.craft-stash-top,\.craft-stash-extension\{display:grid;grid-template-columns:repeat\(9,minmax\(0,1fr\)\)/);
   assert.match(css, /\.craft-stash-middle\{display:grid;grid-template-columns:minmax\(0,4fr\) auto minmax\(0,3fr\);/);
-  // 工匠石左边原版空位与通货格同尺寸：两侧行不拉伸、空格与圆钮同为正方
-  assert.match(css, /\.craft-stash-side\{[^}]*grid-auto-rows:min-content/);
-  assert.match(css, /\.craft-stash-side>\*\{align-self:start\}/);
-  assert.match(css, /\.craft-cell-empty\{inline-size:100%;aspect-ratio:1/);
+  // 中段三列格子同宽同高：左右 4fr/3fr 每列等宽，行高统一 --orb-h，
+  // 工匠石左边原版空位与通货格同尺寸（旧版通货锁 42px、空位正方形撑高）
+  assert.match(css, /\.craft-stage\{--cell:[^;]+;--orb-h:clamp\(44px,7vw,56px\)/);
+  assert.match(css, /\.craft-stash-side\{[^}]*grid-template-rows:repeat\(4,var\(--orb-h\)\)/);
+  assert.match(css, /\.craft-cell-empty\{inline-size:100%;block-size:var\(--orb-h\)/);
+  assert.match(css, /\.craft-orb\{inline-size:100%;block-size:var\(--orb-h\)/);
+  assert.doesNotMatch(css, /\.craft-cell-empty\{[^}]*aspect-ratio/);
   // 中央装备位与胸甲同为 2×3 格、只显示图标，属性悬停看不展开
   assert.match(css, /\.craft-center-slot\{[^}]*inline-size:calc\(2\*var\(--cell\) \+ 2px\);block-size:calc\(3\*var\(--cell\) \+ 4px\)/);
   const centerFn = app.slice(app.indexOf('function craftCenterHtml'), app.indexOf('function mapCenterHtml'));

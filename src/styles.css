@@ -839,24 +839,24 @@ body.item-held{cursor:grabbing}
 
 /* 铸造通货页：复刻 PoE 3.19 通货仓库页——上部品质/主通货/碎片 3 行 9 列，
    竖长装备槽居中、两侧通货列，下部扩展区（原版杂项槽位扩行），一框到底。 */
-.craft-stage{--cell:min(48px,11vw);display:grid;gap:8px;padding:14px;margin-block-end:14px;
+.craft-stage{--cell:min(48px,11vw);--orb-h:clamp(44px,7vw,56px);display:grid;gap:8px;padding:14px;margin-block-end:14px;
   background:radial-gradient(ellipse 62% 40% at 50% 22%,rgba(237,187,112,.09),transparent 70%),var(--surface)}
 .craft-stash-page{border:1px solid var(--gold-soft);box-shadow:inset 0 0 0 1px #000,inset 0 0 42px rgba(0,0,0,.55)}
 .craft-stash-top,.craft-stash-extension{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;
   padding:8px;border:1px solid var(--line);border-radius:8px;background:#0d1620}
 .craft-stash-extension{border-style:dashed}
-/* 中部：两侧通货列 + 中央装备位（与胸甲同为 2×3 格，只显示图标，
-   属性悬停看）。两侧行高按格子本身，不随中部高度拉伸——工匠石左边
-   原版空位曾被拉成大格，就是行拉伸撑的。 */
+/* 中部三列：左通货 4 列 + 中央 2×3 装备位 + 右通货 3 列。
+   左右按 4fr/3fr 分宽，每列等宽；行高统一 --orb-h，通货格与
+   原版空位同宽同高——旧版通货格被 .currency-token 锁死 42px 高、
+   空位按 aspect-ratio:1 撑成正方形，工匠石左边空位因此大一截。 */
 .craft-stash-middle{display:grid;grid-template-columns:minmax(0,4fr) auto minmax(0,3fr);
   gap:8px;align-items:center}
 .craft-stage-map .craft-stash-middle{grid-template-columns:minmax(0,4fr) minmax(230px,3.4fr) minmax(0,3fr)}
-.craft-stash-side{display:grid;gap:5px;align-content:start;grid-auto-rows:min-content;padding:8px;
+.craft-stash-side{display:grid;gap:5px;align-content:start;grid-template-rows:repeat(4,var(--orb-h));padding:8px;
   border:1px solid var(--line);border-radius:8px;background:#0d1620}
 .craft-stash-left{grid-template-columns:repeat(4,minmax(0,1fr))}
 .craft-stash-right{grid-template-columns:repeat(3,minmax(0,1fr))}
-.craft-stash-side>*{align-self:start}
-.craft-cell-empty{inline-size:100%;aspect-ratio:1;border:1px solid #1b2836;border-radius:6px;background:rgba(255,255,255,.015)}
+.craft-cell-empty{inline-size:100%;block-size:var(--orb-h);border:1px solid #1b2836;border-radius:6px;background:rgba(255,255,255,.015)}
 .craft-stage-center{min-inline-size:0;display:grid;place-items:center;padding:10px 6px;
   border:1px solid var(--gold-soft);border-radius:8px;background:radial-gradient(ellipse 55% 90% at 50% 50%,rgba(237,187,112,.07),transparent 75%),#0a121c}
 .craft-stage-center .plate,.craft-stage-center .inspection{inline-size:100%}
@@ -874,7 +874,7 @@ body.item-held{cursor:grabbing}
   border-radius:999px;color:var(--gold);background:rgba(8,14,22,.78)}
 .craft-mark.corrupted{border-color:var(--red);color:var(--red)}
 /* 通货格：图标+两字名+数量角标；贵重金点、连用呼吸环。灰显只看数量（用户定版）：0 灰色，>0 正常颜色，不分可用不可用 */
-.craft-orb{inline-size:100%;aspect-ratio:1;min-block-size:44px;cursor:pointer;flex:none;border-radius:8px;
+.craft-orb{inline-size:100%;block-size:var(--orb-h);min-block-size:44px;cursor:pointer;flex:none;border-radius:8px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
 .craft-orb .currency-icon{inline-size:52%;block-size:52%}
 .craft-orb-name{font-size:10px;line-height:1;color:var(--currency-color);letter-spacing:.08em}
