@@ -237,8 +237,7 @@ function affixGuide(item,pool,esc){
 }
 
 // showSockets 只给点击详情弹窗：悬停卡只剩属性文本，孔与连接改在装备
-// 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央卡走悬停路径不带孔板，
-// 它自带常显孔行（app.mjs craftCenterHtml 的 .craft-sockets）。
+// 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央位同为图标+悬停覆盖。
 function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
   const {required,missing}=wearRequirements(s,i,slot);

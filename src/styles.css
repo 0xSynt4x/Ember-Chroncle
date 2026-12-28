@@ -836,34 +836,40 @@ body.item-held{cursor:grabbing}
 
 /* 铸造通货页：复刻 PoE 3.19 通货仓库页——上部品质/主通货/碎片 3 行 9 列，
    竖长装备槽居中、两侧通货列，下部扩展区（原版杂项槽位扩行），一框到底。 */
-.craft-stage{display:grid;gap:8px;padding:14px;margin-block-end:14px;
+.craft-stage{--cell:min(48px,11vw);display:grid;gap:8px;padding:14px;margin-block-end:14px;
   background:radial-gradient(ellipse 62% 40% at 50% 22%,rgba(237,187,112,.09),transparent 70%),var(--surface)}
 .craft-stash-page{border:1px solid var(--gold-soft);box-shadow:inset 0 0 0 1px #000,inset 0 0 42px rgba(0,0,0,.55)}
 .craft-stash-top,.craft-stash-extension{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;
   padding:8px;border:1px solid var(--line);border-radius:8px;background:#0d1620}
 .craft-stash-extension{border-style:dashed}
-.craft-stash-middle{display:grid;grid-template-columns:minmax(0,4fr) minmax(230px,3.4fr) minmax(0,3fr);
-  gap:8px;align-items:stretch}
-.craft-stash-side{display:grid;gap:5px;align-content:start;padding:8px;
+/* 中部：两侧通货列 + 中央装备位（与胸甲同为 2×3 格，只显示图标，
+   属性悬停看）。两侧行高按格子本身，不随中部高度拉伸——工匠石左边
+   原版空位曾被拉成大格，就是行拉伸撑的。 */
+.craft-stash-middle{display:grid;grid-template-columns:minmax(0,4fr) auto minmax(0,3fr);
+  gap:8px;align-items:center}
+.craft-stage-map .craft-stash-middle{grid-template-columns:minmax(0,4fr) minmax(230px,3.4fr) minmax(0,3fr)}
+.craft-stash-side{display:grid;gap:5px;align-content:start;grid-auto-rows:min-content;padding:8px;
   border:1px solid var(--line);border-radius:8px;background:#0d1620}
 .craft-stash-left{grid-template-columns:repeat(4,minmax(0,1fr))}
 .craft-stash-right{grid-template-columns:repeat(3,minmax(0,1fr))}
-.craft-cell-empty{aspect-ratio:1;border:1px solid #1b2836;border-radius:6px;background:rgba(255,255,255,.015)}
-.craft-stage-center{min-inline-size:0;display:grid;align-content:center;justify-items:center;gap:10px;padding:10px 6px;
+.craft-stash-side>*{align-self:start}
+.craft-cell-empty{inline-size:100%;aspect-ratio:1;border:1px solid #1b2836;border-radius:6px;background:rgba(255,255,255,.015)}
+.craft-stage-center{min-inline-size:0;display:grid;place-items:center;padding:10px 6px;
   border:1px solid var(--gold-soft);border-radius:8px;background:radial-gradient(ellipse 55% 90% at 50% 50%,rgba(237,187,112,.07),transparent 75%),#0a121c}
 .craft-stage-center .plate,.craft-stage-center .inspection{inline-size:100%}
-.craft-stage-empty{display:grid;place-items:center;gap:10px;padding:52px 20px;color:var(--muted);font-size:13px;
-  border:1px dashed var(--line);border-radius:8px;inline-size:100%;text-align:center}
+.craft-center-slot{position:relative;inline-size:calc(2*var(--cell) + 2px);block-size:calc(3*var(--cell) + 4px)}
+.craft-center-item{inline-size:100%;block-size:100%;border-radius:4px;
+  background:radial-gradient(ellipse 80% 60% at 50% 42%,rgba(237,187,112,.1),transparent 75%),rgba(20,32,44,.85)}
+.craft-center-item.drag-source{opacity:.3}
+.craft-stage-empty{display:grid;place-items:center;color:var(--muted);
+  border:1px dashed var(--line);border-radius:4px}
 .craft-stage-empty .icon{inline-size:34px;block-size:34px;color:var(--gold-soft)}
-.craft-marks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-.craft-mark{font-size:11px;padding:3px 10px;border:1px solid var(--gold-soft);border-radius:999px;color:var(--gold)}
+.craft-stage-map .craft-stage-empty{gap:10px;padding:52px 20px;font-size:13px;inline-size:100%;text-align:center}
+.craft-marks{position:absolute;inset-block-start:2px;inset-inline-start:2px;z-index:3;
+  display:flex;flex-direction:column;gap:2px;align-items:flex-start;pointer-events:none}
+.craft-mark{font-size:10px;line-height:1.4;padding:0 5px;border:1px solid var(--gold-soft);
+  border-radius:999px;color:var(--gold);background:rgba(8,14,22,.78)}
 .craft-mark.corrupted{border-color:var(--red);color:var(--red)}
-.craft-sockets{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:center}
-.craft-socket-group{display:flex;align-items:center}
-.craft-socket{inline-size:20px;block-size:20px;border-radius:50%;border:2px solid var(--socket-color);
-  background:radial-gradient(circle at 38% 32%,color-mix(in srgb,var(--socket-color) 55%,transparent),#101923 75%);
-  box-shadow:0 0 8px color-mix(in srgb,var(--socket-color) 45%,transparent)}
-.craft-socket-link{inline-size:16px;block-size:4px;background:linear-gradient(90deg,var(--gold-soft),var(--gold));border-radius:2px}
 /* 通货格：图标+两字名+数量角标；贵重金点、连用呼吸环。灰显只看数量（用户定版）：0 灰色，>0 正常颜色，不分可用不可用 */
 .craft-orb{inline-size:100%;aspect-ratio:1;min-block-size:44px;cursor:pointer;flex:none;border-radius:8px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
@@ -884,22 +890,9 @@ body.item-held{cursor:grabbing}
 .craft-repeat-exit{min-block-size:30px;padding:4px 12px;border:1px solid var(--gold-soft);border-radius:999px;
   background:rgba(237,187,112,.12);color:var(--gold);font-size:12px;cursor:pointer}
 .craft-result{text-align:center;color:var(--muted);font-size:12px;margin:0}
-/* 词缀分色：前缀蓝/后缀紫/工艺浅蓝/隐式金/腐化红/传奇橙，只染标签与左边线 */
-.craft-stage-center .roll{border-inline-start:2px solid transparent;padding-inline-start:8px}
-.craft-stage-center .roll-prefix{border-inline-start-color:var(--blue)}
-.craft-stage-center .roll-prefix b{color:var(--blue)}
-.craft-stage-center .roll-suffix{border-inline-start-color:var(--purple)}
-.craft-stage-center .roll-suffix b{color:var(--purple)}
-.craft-stage-center .roll-crafted b{color:#9db8e8}
-.craft-stage-center .roll-implicit{border-inline-start-color:var(--gold-soft)}
-.craft-stage-center .roll-implicit b{color:var(--gold-soft)}
-.craft-stage-center .roll-corrupted{border-inline-start-color:var(--red)}
-.craft-stage-center .roll-corrupted b{color:var(--red)}
-.craft-stage-center .roll-unique{border-inline-start-color:var(--unique)}
-.craft-stage-center .roll-unique b{color:var(--unique)}
-/* 词缀变化高亮：新增绿/数值变化金；移除的旧词缀不显示 */
-.craft-stage-center .roll-added{background:rgba(125,223,176,.14);border-inline-start-color:#7ddfb0}
-.craft-stage-center .roll-changed{background:rgba(237,187,112,.16);border-inline-start-color:var(--gold)}
+/* 词缀变化高亮（悬停属性卡内）：新增绿/数值变化金；移除的旧词缀不显示 */
+.equipment-tooltip .roll-added{background:rgba(125,223,176,.14);border-inline-start:2px solid #7ddfb0;padding-inline-start:6px}
+.equipment-tooltip .roll-changed{background:rgba(237,187,112,.16);border-inline-start:2px solid var(--gold);padding-inline-start:6px}
 .craft-panel-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-block-end:12px}
 .craft-panel-tab:disabled{opacity:.38;cursor:not-allowed}
 .craft-panel-tab:focus-visible,.craft-repeat-exit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}

@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag,socketOverlayHtml} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopView,shopGemTip} from './ui/shop-view.mjs';
 import {BAG_CELLS,GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
@@ -26,7 +26,7 @@ import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,es
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
-import {gearIcon,slotIconName} from './ui/gear-art.mjs';
+import {gearIcon,slotIconName,gearArt} from './ui/gear-art.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {benchView} from './ui/bench-view.mjs';
 import {unveilOffer} from './items/unveil.mjs';
@@ -734,8 +734,8 @@ function dragSource(el){
   }
   const id=itemEl.dataset.dragId,item=findItem(id);
   if(!item)return null;
-  const from=zone==='equip'?'equip':zone==='stash'?'stash':'bag';
-  return {kind:'item',id,item,from,el:itemEl};
+  const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='craft-stage'&&Object.values(state.equipment).some(i=>i?.id===id)?'equip':'bag';
+  return {kind:'item',id,item,from,center:!!itemEl.dataset.craftCenter,el:itemEl};
 }
 document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
@@ -989,9 +989,13 @@ window.addEventListener('pointerup',e=>{
     return;
   }
   if(d.active){e.preventDefault();updateDrag(e);dropDrag();endDrag();return;}
-  // 铸造页单击装备 = 选中铸造；其他页单击 = 拿起跟随鼠标。
+  // 铸造页单击行囊装备 = 选中铸造；单击中央装备 = 拿起跟随鼠标拖回行囊；
+  // 其他页单击 = 拿起跟随鼠标。
   e.preventDefault();
-  if(view==='craft'&&d.kind==='item'){dragState=null;craftId=d.id;render();return;}
+  if(view==='craft'&&d.kind==='item'&&!d.center){dragState=null;craftId=d.id;lastCraftMarks=null;render();return;}
+  if(d.center&&e.pointerType==='touch'&&equipmentHints.current()!==d.el){
+    dragState=null;equipmentHints.showFor(d.el);return;
+  }
   // 触屏无悬停：第一次点按先看属性卡，第二次点同一件才拿起。
   if(e.pointerType==='touch'&&d.el.matches('[data-hover-item],[data-flask-tip]')&&equipmentHints.current()!==d.el){
     dragState=null;equipmentHints.showFor(d.el);return;
@@ -1129,29 +1133,18 @@ function syncCurrencyWorkbench() {
   });
   equipmentHints.refresh();
 }
-// 中央装备卡：复用装备详情 plate（图标/名称稀有度色/基底/物等/品质/词缀），
-// 只取目标装备那张（详情默认带已装备对比），词缀行按前后缀/工艺/隐式分色。
+// 中央装备位：与胸甲同为 2×3 格，只显示图标（原版式），属性悬停看
+// （equipmentHints，不钉住），孔位悬停覆盖在图标上。data-drag-id +
+// data-craft-center 让它能点击拿起/拖回行囊，与装备页交互一致。
 function craftCenterHtml(item) {
-  if(!item)return `<div class="craft-stage-empty">${icon('hammer')}<p>从左侧点击或拖入一件装备</p></div>`;
-  let html=equipmentAffixes(item);
-  const plates=html.split('<section class="plate ');
-  if(plates.length>2)html=('<section class="plate '+plates.at(-1)).replace(/(\s*<\/div>)+\s*$/,'');
-  html=html.replace(/<div class="roll"><b>([^<]*)/g,(match,label)=>{
-    const side=label.startsWith('前')?'prefix':label.startsWith('后')?'suffix'
-      :label.startsWith('腐化')?'corrupted':label.startsWith('传奇')?'unique':'implicit';
-    const crafted=label.includes('工艺')?' crafted':'';
-    return `<div class="roll roll-${side}${crafted}"><b>${label}`;
-  });
+  if(!item)return `<div class="craft-center-slot craft-stage-empty" role="img" aria-label="从左侧点击或拖入一件装备">${icon('hammer')}</div>`;
   const marks=[
     ...new Set((item.influences||[]).map(influenceName)),
     Object.values(item.eldritch||{}).some(Boolean)&&'异能',
     [...(item.prefixes||[]),...(item.suffixes||[])].some(a=>a.fractured)&&'分裂',
     item.corrupted&&'已腐化',item.mirrored&&'镜像',item.protected&&'已锁定',
   ].filter(Boolean);
-  const shades={'白':'#eee8da','红':'#ff998d','绿':'#91daaa','蓝':'#94c6ff'};
-  const sockets=item.sockets?.colors?.length?`<div class="craft-sockets" role="img" aria-label="插槽 ${item.sockets.linkGroups.map(g=>g.map(i=>item.sockets.colors[i]).join('—')).join(' · ')}">${item.sockets.linkGroups.map(group=>
-    `<span class="craft-socket-group">${group.map(i=>`<span class="craft-socket" style="--socket-color:${shades[item.sockets.colors[i]]||'#eee8da'}"></span>`).join('<span class="craft-socket-link"></span>')}</span>`).join('')}</div>`:'';
-  return `${marks.length?`<div class="craft-marks">${marks.map(mark=>`<span class="craft-mark${mark==='已腐化'?' corrupted':''}">${esc(mark)}</span>`).join('')}</div>`:''}${html}${sockets}`;
+  return `<div class="craft-center-slot"><button type="button" class="grid-item craft-center-item ${item.rarity}" data-drag-id="${esc(item.id)}" data-craft-center="1" data-hover-item data-id="${esc(item.id)}" aria-label="${esc(item.name)}，悬停看属性，点击拿起拖回行囊">${gearArt(item)}${socketOverlayHtml(state,item)}${item.quality?`<small>+${item.quality}%</small>`:''}</button>${marks.length?`<span class="craft-marks">${marks.map(mark=>`<span class="craft-mark${mark==='已腐化'?' corrupted':''}">${esc(mark)}</span>`).join('')}</span>`:''}</div>`;
 }
 function mapCenterHtml(map) {
   if(!map)return `<div class="craft-stage-empty">${icon('map')}<p>选择一张地图加工</p></div>`;
@@ -1178,34 +1171,32 @@ function currencyWorkbench(item,isMap=false) {
   });
 }
 function craftOptions(item,isMap=false){return currencyWorkbench(item,isMap);}
-// 词缀变化高亮：使用前快照中央卡词缀行，结果渲染后比对标色。铸造页只显示当前词缀，移除的旧词缀不留影（用户定版）。
-function captureCraftRows() {
-  const center=$('.craft-stage-center');
-  if(!center)return null;
-  return [...center.querySelectorAll('.roll')].map(row=>({
+// 词缀变化高亮：中央位只剩图标，词缀行从装备卡 HTML 取（只取目标装备
+// 那张，不带已装备对比）；变化标记存 lastCraftMarks，下次悬停中央装备时
+// equipmentAffixes 把新增/变化行标色。移除的旧词缀不显示（用户定版）。
+let lastCraftMarks=null;
+function craftRollRows(item) {
+  if(!item)return [];
+  let html=itemDetail(state,item,bagTarget(item),esc,{}).html;
+  const plates=html.split('<section class="plate ');
+  if(plates.length>2)html='<section class="plate '+plates.at(-1);
+  const tpl=document.createElement('template');tpl.innerHTML=html;
+  return [...tpl.content.querySelectorAll('.roll')].map(row=>({
     label:row.querySelector('b')?.textContent.trim()||'',
     text:row.querySelector('span')?.textContent.trim()||row.textContent.trim(),
   }));
 }
+function captureCraftRows() {
+  lastCraftMarks=null;
+  return craftRollRows(findItem(craftId));
+}
 function applyCraftDiff() {
   if(!pendingCraftDiff)return;
   const before=pendingCraftDiff;pendingCraftDiff=null;
-  const center=$('.craft-stage-center');
-  if(!center)return;
-  const rows=[...center.querySelectorAll('.roll')];
-  const after=rows.map(row=>({
-    label:row.querySelector('b')?.textContent.trim()||'',
-    text:row.querySelector('span')?.textContent.trim()||row.textContent.trim(),
-  }));
+  const after=craftRollRows(findItem(craftId));
   const {added,changed}=diffRolls(before,after);
-  const mark=(list,cls)=>{
-    const used=new Set();
-    for(const target of list){
-      const index=after.findIndex((row,i)=>!used.has(i)&&row.label===target.label&&row.text===target.text);
-      if(index>=0){used.add(index);rows[index].classList.add(cls);}
-    }
-  };
-  mark(added,'roll-added');mark(changed,'roll-changed');
+  if(added.length||changed.length)lastCraftMarks={id:craftId,added,changed};
+  equipmentHints.refresh();
 }
 // 真正执行一次铸造（确认/连用判定在 requestCraft 与圆钮处理里做完）。
 function showCraftResult(message) {
@@ -1378,7 +1369,24 @@ function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;hideEqu
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
 function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
-function equipmentAffixes(item,trigger,advanced){return itemDetail(state,item,bagTarget(item),esc,{advanced}).html;}
+function equipmentAffixes(item,trigger,advanced){
+  let html=itemDetail(state,item,bagTarget(item),esc,{advanced}).html;
+  if(lastCraftMarks?.id===item.id){
+    const rows=craftRollRows(item),used=new Set(),markAt=new Map();
+    for(const [list,cls] of [[lastCraftMarks.added,'roll-added'],[lastCraftMarks.changed,'roll-changed']])
+      for(const target of list){
+        const index=rows.findIndex((row,i)=>!used.has(i)&&row.label===target.label&&row.text===target.text);
+        if(index>=0){used.add(index);markAt.set(index,cls);}
+      }
+    let seen=-1;const segments=html.split('<section class="plate ');const offset=segments.length>2?segments.slice(0,-1).join('').split('<div class="roll">').length-1:0;
+    html=html.replace(/<div class="roll">/g,match=>{
+      seen++;
+      const cls=markAt.get(seen-offset);
+      return cls?`<div class="roll ${cls}">`:match;
+    });
+  }
+  return html;
+}
 function showItemDetail(id){
   const item=findItem(id);if(!item)return;
   const detail=itemDetail(state,item,bagTarget(item),esc,{detail:true});
