@@ -160,6 +160,9 @@ test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流�
   // 中央装备可点击拿起/拖回行囊：单击不走选中分支
   assert.match(app, /view==='craft'&&d\.kind==='item'&&!d\.center/);
   assert.match(app, /center:!!itemEl\.dataset\.craftCenter/);
+  // 中央装备拖回行囊即下台（清 craftId），拖到行囊区非格子处也算放回
+  assert.match(app, /if\(d\.center&&craftId===d\.id\)\{craftId=null/);
+  assert.match(app, /zone:'bag-return'/);
   assert.match(css, /\.craft-stash-left\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
   assert.match(css, /\.craft-stash-right\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
   assert.match(css, /@media\(max-width:700px\)\{[\s\S]*?\.craft-stash-middle\{grid-template-columns:minmax\(0,1fr\)\}/);

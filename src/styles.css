@@ -563,7 +563,7 @@ body.item-dragging *{cursor:grabbing!important}
 @media(pointer:coarse){.page-tab{min-height:44px;min-width:48px}.item-lock{width:24px;height:24px;opacity:.85}.bag-settings-btn{min-width:44px;min-height:44px}}
 @media(min-width:1101px) and (pointer:coarse){.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:52px}}
 
-[data-drop].drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
+[data-drop].drop-hover,.poe-bag.drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
 [data-drop].drop-invalid{outline:2px solid #e05252;outline-offset:-2px}
 
 .flask-panel{margin:0}

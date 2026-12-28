@@ -820,7 +820,7 @@ for(const type of ['pointerup','pointercancel','pointermove'])
 
 function clearDragHints(){
   document.querySelectorAll('.drop-ghost').forEach(el=>el.remove());
-  document.querySelectorAll('[data-drop].drop-hover,[data-drop].drop-invalid').forEach(el=>el.classList.remove('drop-hover','drop-invalid'));
+  document.querySelectorAll('[data-drop].drop-hover,[data-drop].drop-invalid,.poe-bag.drop-hover').forEach(el=>el.classList.remove('drop-hover','drop-invalid'));
   document.querySelectorAll('.gem-drop-blank').forEach(el=>el.classList.remove('gem-drop-blank'));
   document.querySelectorAll('.page-tab.tab-hover').forEach(el=>el.classList.remove('tab-hover'));
 }
@@ -897,7 +897,13 @@ function updateDrag(e){
     return;
   }
   clearTimeout(d.tabTimer);d.hoverTab=null;
-  const zone=target.closest('[data-drop]');if(!zone)return;
+  const zone=target.closest('[data-drop]');
+  if(!zone){
+    // 中央装备拖到行囊区非格子处也算放回行囊（下台），不要求精确落格。
+    const bagArea=d.center&&target.closest('.poe-bag')&&!target.closest('button,input,select,[data-action]');
+    if(bagArea){bagArea.classList.add('drop-hover');d.cell={zone:'bag-return',verdict:{kind:'ok'}};}
+    return;
+  }
   const kind=zone.dataset.drop;
   if(kind==='bag'||kind==='stash'){
     const at=gridCellAt(zone,e),{w,h}=itemSize(d.item);
@@ -948,6 +954,13 @@ function dropDrag(){
     return result.ok;
   }
   if(cell.verdict.kind==='invalid'){toast(cell.verdict.reason||'这里放不下。',true);return false;}
+  // 中央装备拖回行囊/仓库即下台：不清 craftId 的话装备还留在台上，
+  // 看起来像没拖回来（数据其实已移动）。
+  const leaveBench=()=>{if(d.center&&craftId===d.id){craftId=null;repeatCraft=null;pendingCraftDiff=null;lastCraftMarks=null;}};
+  if(cell.zone==='bag-return'){
+    if(d.from==='equip'&&!perform(state,'unequip',{id:d.id}).ok){toast('行囊已满，请先腾出一个位置。',true);return false;}
+    leaveBench();save();render();return true;
+  }
   if(cell.zone==='craft-stage'){craftId=d.id;repeatCraft=null;pendingCraftDiff=null;render();return true;}
   if(cell.zone==='map-device'){
     selectedMapId=d.id;render();
@@ -972,7 +985,7 @@ function dropDrag(){
   if(d.from==='bag'||d.from==='stash'){
     const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
     if(!result.ok||result.message.includes('交换'))toast(result.message,!result.ok);
-    if(result.ok){save();render();}
+    if(result.ok){leaveBench();save();render();}
     return result.ok;
   }
   // 从装备位/药剂位拖入：先卸下入行囊，再按落点移动（可与单件交换）。
@@ -983,6 +996,7 @@ function dropDrag(){
   }
   const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
   toast(result.ok?`已放入${cell.zone==='bag'?'行囊':'仓库'}。`:result.message,!result.ok);
+  if(result.ok)leaveBench();
   save();render();
   return result.ok;
 }
