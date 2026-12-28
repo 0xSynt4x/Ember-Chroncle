@@ -1,6 +1,6 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
-import {applyBenchCraft,removeCraftedMods,lockedSide} from '../items/crafting-bench.mjs';
+import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
@@ -505,7 +505,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
   const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0}};
-  Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
+  Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.passiveTreeVersion=TREE_VERSION;
@@ -8094,6 +8094,8 @@ export function deserializeGame(text){
   if(raw.currency)for(const c of CURRENCIES)if(raw.currency[c.id]===undefined)raw.currency[c.id]=0;
   if(!raw.currency||Object.keys(raw.currency).length!==CURRENCIES.length)throw Error('通货目录无效。');
   for(const c of CURRENCIES)if(!finite(raw.currency?.[c.id],0,1e9)||!Number.isInteger(raw.currency[c.id]))throw Error('通货数据无效。');
+  if(raw.benchUnlocks===undefined)raw.benchUnlocks=[];
+  if(!Array.isArray(raw.benchUnlocks)||raw.benchUnlocks.length>732||new Set(raw.benchUnlocks).size!==raw.benchUnlocks.length||raw.benchUnlocks.some(id=>pobMod(id)?.source!=='bench'))throw Error('工艺台配方解锁数据无效。');
   for(const key of ['zoneKills','bosses'])if(!Array.isArray(raw[key])||raw[key].length!==12||raw[key].some(v=>!finite(v,0,1e10)||!Number.isInteger(v)))throw Error('区域计数无效。');
   if(raw.bosses.some((clears,zone)=>clears>0&&raw.highestZone<Math.min(11,zone+1)))throw Error('首领记录超出已解锁区域。');
   validateJewels(raw);
@@ -8131,7 +8133,7 @@ export function deserializeGame(text){
     if(!item.base||typeof item.base!=='object')throw Error('基底数值无效。');
     validateBase(item,finite);
     if(raw.version===VERSION&&affixesHaveGroupConflict(affixes(item),a=>pobMod(a.id)))throw Error('词缀组跨前后缀重复。');
-    if(!Number.isInteger(item.quality)||!finite(item.quality,0,20)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>1))throw Error('品质或工艺词缀无效。');
+    if(!Number.isInteger(item.quality)||!finite(item.quality,0,20)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>craftedLimit(item)))throw Error('品质或工艺词缀无效。');
     validateItemMetadata(item,finite);
     validateSockets(item);
     if(item.drop!==undefined&&typeof item.drop!=='boolean')throw Error('战利品标记无效。');

@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame, generateItem, perform, serializeGame, deserializeGame} from '../src/core/engine.mjs';
-import {benchRecipes, benchCost, craftedAffixes, lockedSide, META_GROUPS} from '../src/items/crafting-bench.mjs';
+import {benchRecipes, benchCost, craftedAffixes, lockedSide, META_GROUPS, unlockBenchRecipe, unlockBenchRecipesForUnveil, isBenchRecipeUnlocked, benchRecipeSource} from '../src/items/crafting-bench.mjs';
+import {pobMod} from '../src/items/pob-mods.mjs';
 import {benchView} from '../src/ui/bench-view.mjs';
 
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;');
 function game() {
   const s = createGame('scion', 4242); s.level = 100;
-  for (const id of ['alteration','chaos','regal','exalt','divine','scour','annul','augment'])
+  for (const id of ['alteration','chaos','regal','exalt','divine','scour','annul','augment','transmute','alchemy','gemcutter','vaal'])
     s.currency[id] = 100;
+  // Most tests exercise crafting mechanics, not unlock sources.
+  for (let n = 1; pobMod(`bench:${n}`); n++) unlockBenchRecipe(s, `bench:${n}`);
   return s;
 }
 function rare(s, slot = 'body') {
@@ -87,10 +90,103 @@ test('insufficient currency rejects without side effects; bench view lists group
   assert.ok(reloaded.inventory.length);
 });
 
-test('bench cost tiers by recipe level', () => {
-  assert.deepEqual(benchCost({level:15, group:'IncreasedLife'}), {alteration:2});
-  assert.deepEqual(benchCost({level:40, group:'x'}), {chaos:1});
-  assert.deepEqual(benchCost({level:60, group:'x'}), {chaos:2});
-  assert.deepEqual(benchCost({level:72, group:'x'}), {regal:2});
-  assert.deepEqual(benchCost({level:81, group:'x'}), {exalt:1});
+test('bench costs: 3.19 meta, starting and special exact, rank bands otherwise', () => {
+  const cost = id => benchCost(pobMod(id));
+  // 3.19 moved locks and multimod to 2 Divine; cannot-roll stayed 1 Exalted.
+  assert.deepEqual(cost('bench:728'), {divine:2});
+  assert.deepEqual(cost('bench:729'), {divine:2});
+  assert.deepEqual(cost('bench:730'), {divine:2});
+  assert.deepEqual(cost('bench:731'), {exalt:1});
+  assert.deepEqual(cost('bench:732'), {exalt:1});
+  assert.deepEqual(cost('bench:1'), {alteration:1});
+  assert.deepEqual(cost('bench:2'), {transmute:1});
+  assert.deepEqual(cost('bench:5'), {augment:1});
+  assert.deepEqual(cost('bench:55'), {augment:3});
+  assert.deepEqual(cost('bench:35'), {augment:3});
+  assert.deepEqual(cost('bench:37'), {chaos:4});
+  assert.deepEqual(cost('bench:41'), {chaos:4});
+  assert.deepEqual(cost('bench:471'), {exalt:4});
+  assert.deepEqual(cost('bench:628'), {exalt:4});
+  assert.deepEqual(cost('bench:304'), {chaos:3});
+  // Rank bands: Jun 1/3/8 chaos, location low ranks pay basic currency.
+  const jun = [60, 72, 81].map(level =>
+    benchCost({id:'bench:x', level, group:'x', tags:['unveiled_mod']}));
+  assert.deepEqual(jun, [{chaos:1}, {chaos:3}, {chaos:8}]);
+  assert.deepEqual(benchCost({id:'bench:x', level:30, group:'x', tags:[]}), {alchemy:2});
+  assert.deepEqual(benchCost({id:'bench:x', level:81, group:'FireAddedAsChaos', tags:[]}), {vaal:8});
+});
+
+test('multimod item with 3 crafted mods survives save round trip', () => {
+  const s = game(), item = rare(s);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:recipe(s, item, 'multimod').mod.id}).ok, true);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:plain(s, item, 'prefixes').mod.id}).ok, true);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:plain(s, item, 'suffixes').mod.id}).ok, true);
+  assert.equal(craftedAffixes(item).length, 3);
+  const reloaded = deserializeGame(serializeGame(s));
+  const back = reloaded.inventory.find(i => i.id === item.id);
+  assert.equal(craftedAffixes(back).length, 3);
+  assert.deepEqual(reloaded.benchUnlocks, s.benchUnlocks);
+  // Without the multimod affix, 2 crafted mods are still invalid.
+  const raw = JSON.parse(serializeGame(s));
+  const target = raw.inventory.find(i => i.id === item.id);
+  target.suffixes = target.suffixes.filter(a => a.group !== 'ItemGenerationCanHaveMultipleCraftedMods');
+  target.prefixes = target.prefixes.filter(a => a.group !== 'ItemGenerationCanHaveMultipleCraftedMods');
+  assert.equal([...target.prefixes, ...target.suffixes].filter(a => a.crafted).length, 2);
+  assert.throws(() => deserializeGame(JSON.stringify(raw)), /工艺词缀/);
+});
+
+test('unlock sources: starting open, location and prophecy locked, unveil grants Jun', () => {
+  const s = createGame('scion', 4242); s.level = 100;
+  for (const id of Object.keys(s.currency)) s.currency[id] = 100;
+  const item = rare(s);
+  const recipes = benchRecipes(s, item);
+  const starting = recipes.find(r => r.source.kind === 'default' && !r.blocked);
+  assert.ok(starting, 'a starting recipe is craftable');
+  assert.equal(perform(s, 'bench', {id:item.id, mod:starting.mod.id}).ok, true);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:'remove'}).ok, true);
+  const location = recipes.find(r => r.source.kind === 'location' && !r.unmapped);
+  assert.ok(location && !location.unlocked);
+  assert.match(location.blocked, /未解锁/);
+  const before = {...s.currency};
+  assert.equal(perform(s, 'bench', {id:item.id, mod:location.mod.id}).ok, false);
+  assert.deepEqual(s.currency, before, 'locked recipe charges nothing');
+  const multi = recipe(s, item, 'multimod');
+  assert.equal(multi.source.kind, 'prophecy');
+  assert.equal(multi.unlocked, false);
+  // Unveil interface: unveiling a veiled group unlocks its Jun bench ranks.
+  const jun = recipes.find(r => r.source.kind === 'unveil' && !r.unmapped);
+  assert.ok(jun && !isBenchRecipeUnlocked(s, jun.mod));
+  const granted = unlockBenchRecipesForUnveil(s, {group: jun.mod.group});
+  assert.ok(granted.includes(jun.mod.id));
+  assert.equal(isBenchRecipeUnlocked(s, jun.mod), true);
+  assert.deepEqual(unlockBenchRecipesForUnveil(s, {group: jun.mod.group}), []);
+  // Alias: hybrid veiled group unlocks the plain minimum-charge craft.
+  assert.ok(unlockBenchRecipesForUnveil(s, {group:'MinimumEnduranceChargesAndOnKillChance'})
+    .includes('bench:471'));
+  assert.equal(benchRecipeSource(pobMod('bench:1')).kind, 'default');
+});
+
+test('unmapped recipes are labelled and cannot be crafted even when unlocked', () => {
+  const s = game();
+  const item = rare(s, 'helmet');
+  const unmapped = benchRecipes(s, item).find(r => r.unmapped);
+  assert.ok(unmapped, 'helmet has an unmapped focus recipe');
+  assert.equal(unmapped.unlocked, true);
+  assert.match(unmapped.blocked, /未结算/);
+  const before = {...s.currency};
+  const result = perform(s, 'bench', {id:item.id, mod:unmapped.mod.id});
+  assert.equal(result.ok, false);
+  assert.match(result.message, /未结算/);
+  assert.deepEqual(s.currency, before);
+  assert.ok(benchView(s, item, esc).includes('未结算'));
+});
+
+test('newly mapped bench stats settle: minimum charges craft is mapped', () => {
+  const s = game(), item = rare(s, 'ring1');
+  const minCharge = benchRecipes(s, item).find(r => r.mod.id === 'bench:471');
+  assert.ok(minCharge && !minCharge.unmapped && !minCharge.blocked);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:'bench:471'}).ok, true);
+  const affix = craftedAffixes(item).find(a => a.group === 'MinimumEnduranceCharges');
+  assert.ok(affix);
+  assert.equal(pobMod(affix.id).effects[0].stats[0], 'minEnduranceCharges');
 });

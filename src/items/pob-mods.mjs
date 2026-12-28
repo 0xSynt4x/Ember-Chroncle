@@ -384,10 +384,29 @@ for (const [pattern,target,label] of [
   rule(`${pattern} during any Flask Effect`, key, `任意药剂生效期间${label}`);
   flaskBonuses.set(key,target);
 }
+// Bench crafts whose stats already settle elsewhere (charges, banner,
+// brand, player ailments, conversion gain edges) map onto those stats.
+for (const [type,stat,label] of [
+  ['Endurance','minEnduranceCharges','最低耐力球数量'],
+  ['Frenzy','minFrenzyCharges','最低狂怒球数量'],
+  ['Power','minPowerCharges','最低暴击球数量'],
+]) rule(`+# to Minimum ${type} Charges`, stat, label);
+rule('Banner Skills have #% increased Aura Effect','bannerEffectPct','旗帜技能光环效果');
+rule('#% increased Brand Attachment range','brandAttachmentRangePct','烙印附着范围');
+rule('+#% Chaos Resistance against Damage Over Time','chaosResistanceAgainstDotPct','对持续伤害的混沌抗性');
+for (const [element,label] of [['Fire','火焰'],['Cold','冰霜'],['Lightning','闪电']]) {
+  rule(`Gain #% of ${element} Damage as Extra Chaos Damage`,
+    `extra${element}AsChaos`, `按${label}伤害额外获得混沌伤害`);
+}
+rule('#% chance to Blind Enemies on hit','blindChance','击中致盲几率');
+rule('#% chance to gain Arcane Surge when you Kill an Enemy','arcaneSurgeOnKillChance','击杀获得奥术涌动几率');
+rule('+# metres to Melee Strike Range','meleeStrikeRange','近战打击范围');
+
 const nearbyBonuses = new Map();
 for (const [pattern,target,label] of [
   ['#% increased Attack Speed','attackSpeed','攻击速度'],
   ['+#% Critical Strike Multiplier','critMulti','暴击伤害倍率'],
+  ['Regenerate # Energy Shield per second','energyShieldRegenPerSecond','每秒能量护盾回复'],
 ]) {
   const key = `${target}IfRareOrUniqueNearby`;
   rule(`${pattern} while a Rare or Unique Enemy is Nearby`, key, `附近有稀有或传奇敌人时${label}`);
@@ -546,6 +565,30 @@ function equipmentLine(text, group, ranges) {
     return {offset, scope:'global', stats:['chillEffectTakenPct','shockEffectTakenPct'],
       label:'自身冰缓与感电效果', scale:100, sign:-1};
   }
+  if (pattern === '#% reduced Effect of Chill on you') {
+    return {offset, scope:'global', stats:['chillEffectTakenPct'],
+      label:'自身冰缓效果', scale:100, sign:-1};
+  }
+  if (pattern === '#% reduced Effect of Shock on you') {
+    return {offset, scope:'global', stats:['shockEffectTakenPct'],
+      label:'自身感电效果', scale:100, sign:-1};
+  }
+  if (pattern === '#% reduced Ignite Duration on you') {
+    return {offset, scope:'global', stats:['igniteDurationTakenPct'],
+      label:'自身点燃持续时间', scale:100, sign:-1};
+  }
+  if (pattern === '#% reduced Effect of Curses on you') {
+    return {offset, scope:'global', stats:['reducedCurseEffectOnPlayerPct'],
+      label:'自身受到的诅咒效果降低', scale:100};
+  }
+  if (text === 'Projectiles Pierce an additional Target') {
+    return {offset, scope:'global', stats:['additionalPierce'],
+      label:'投射物额外穿透 1 个目标', constant:1};
+  }
+  if (text === 'Light Radius is based on Energy Shield instead of Life') {
+    return {offset, scope:'global', stats:['lightRadiusFromEs'],
+      label:'照亮范围按能量护盾计算', constant:1};
+  }
   if (text === "Hits can't be Evaded") {
     return {offset, scope:'local', stats:['hitsCantBeEvaded'], label:'本武器击中无法被闪避', constant:1};
   }
@@ -679,7 +722,7 @@ function registerRow(row, source) {
     const effect = equipmentLine(text, group, ranges);
     return (effect.effects || [effect]).map(parsed =>
       parsed.stats?.length === 1 && parsed.stats[0] === 'globalCooldownRecovery' &&
-      !NATURAL_GLOBAL_COOLDOWN_MOD_IDS.has(sourceId)
+      source !== 'bench' && !NATURAL_GLOBAL_COOLDOWN_MOD_IDS.has(sourceId)
         ? {offset:parsed.offset,text}
         : parsed,
     );

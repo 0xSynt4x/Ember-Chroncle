@@ -16,10 +16,10 @@ export function benchView(s, item, esc) {
   const crafted = craftedAffixes(item);
   const recipes = benchRecipes(s, item);
   const group = (title, list) => list.length ? `<h3 class="bench-group">${title} · ${list.length}</h3>
-    <div class="bench-recipes">${list.map(({mod, cost, text, blocked}) =>
+    <div class="bench-recipes">${list.map(({mod, cost, text, blocked, unlocked, unmapped}) =>
       `<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
         ${blocked ? 'disabled' : ''} title="${esc(blocked || text)}">
-        <span class="bench-recipe-text">${esc(text)}</span>
+        <span class="bench-recipe-text">${esc(text)}${unmapped ? ' · 未结算' : unlocked ? '' : ' · 未解锁'}</span>
         <span class="bench-recipe-cost">${esc(costText(cost))}</span>
       </button>`).join('')}</div>` : '';
   const current = crafted.length ? `<div class="bench-current">
