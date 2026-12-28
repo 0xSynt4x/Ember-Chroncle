@@ -5,6 +5,7 @@ import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../item
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
+import {gemIcon} from './poe-icon.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -21,7 +22,7 @@ function gemCard(s,entry,icon){
   return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
     data-action="shop-buy" data-id="${esc(entry.id)}" data-shop-gem="${esc(entry.id)}"
     aria-label="购买${esc(entry.name)}，${entry.kind==='skill'?'主动':'辅助'}，${esc(entry.price.text)}${owned?`，持有 ${owned}`:''}${note?`，${note}`:''}">
-    <span class="shop-gem-disc" aria-hidden="true">${icon(entry.icon)}</span>
+    <span class="shop-gem-disc" aria-hidden="true">${gemIcon(entry.id)||icon(entry.icon)}</span>
     <span class="shop-gem-name">${esc(entry.name)}</span>
     ${owned?`<span class="shop-gem-owned" aria-hidden="true">${owned}</span>`:''}
     <span class="shop-gem-price">${esc(entry.price.text.replace('石',''))}</span>
@@ -37,7 +38,7 @@ export function shopGemTip(s,entry,icon=()=>'',stats){
   const chips=(model?.tags?.length?model.tags:entry.tags).map(tag=>`<span class="gem-chip">${esc(gemTagZh(tag))}</span>`).join('');
   const meta=requirementMetaHtml(model,{level:s.level,strength:stats?.strength,dexterity:stats?.dexterity,intelligence:stats?.intelligence},esc);
   return `<div class="gem-card">
-    <div class="hover-name" style="color:var(--gem-color,#cfc8b4)">${icon(entry.icon)}${esc(entry.name)}<span class="gem-card-level">等级1</span></div>
+    <div class="hover-name" style="color:var(--gem-color,#cfc8b4)">${gemIcon(entry.id)||icon(entry.icon)}${esc(entry.name)}<span class="gem-card-level">等级1</span></div>
     <div class="gem-chips">${chips}</div>
     ${meta}
     ${model?.description?`<p class="gem-effect">${esc(model.description)}</p>`:''}

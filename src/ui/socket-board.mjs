@@ -4,6 +4,7 @@
 import {GEM_DEFINITIONS, gemInstance} from '../skills/gem-instances.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
+import {gemIcon} from './poe-icon.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -59,7 +60,7 @@ export function socketBoardHtml(state, item) {
     const [x, y] = positions[index];
     const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'} ${instance ? 'filled' : 'empty'}`;
     const disc = instance
-      ? `<span class="gem-disc gem-disc-${colorClass[gemColorName(definition)]}${definition?.category === 'support' ? ' gem-disc-support' : ''}" aria-hidden="true"><span class="gem-disc-face">${escapeHtml(gemName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`
+      ? `<span class="gem-disc gem-disc-${colorClass[gemColorName(definition)]}${definition?.category === 'support' ? ' gem-disc-support' : ''}" aria-hidden="true"><span class="gem-disc-face">${gemIcon(instance.definitionId)||escapeHtml(gemName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`
       : '';
     return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}">${disc}</span>`;
   }).join('');

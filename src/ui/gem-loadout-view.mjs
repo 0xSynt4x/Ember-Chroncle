@@ -16,6 +16,7 @@ import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../ski
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gearArt} from './gear-art.mjs';
+import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 import {socketPositions} from './socket-board.mjs';
 
@@ -144,7 +145,7 @@ export function gemInstanceTip(state, instanceId, icon = () => '', note = '', st
     .map(tag => `<span class="gem-chip">${escapeHtml(gemTagZh(tag))}</span>`).join('');
   const meta = requirementMetaHtml(model, {level: state.level, strength: stats?.strength, dexterity: stats?.dexterity, intelligence: stats?.intelligence}, escapeHtml);
   return `<div class="gem-card">
-    <div class="hover-name">${icon(definition?.icon || 'gem')}${escapeHtml(name)}<span class="gem-card-level">等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}</span></div>
+    <div class="hover-name">${gemIcon(instance.definitionId)||icon(definition?.icon || 'gem')}${escapeHtml(name)}<span class="gem-card-level">等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}</span></div>
     <div class="gem-chips">${chips}</div>
     ${meta}
     ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
@@ -157,7 +158,7 @@ export function gemInstanceTip(state, instanceId, icon = () => '', note = '', st
 function renderGemDisc(instance, definition, small = false) {
   const color = colorClass[gemColorName(definition)] ?? 'white';
   const support = gemRoles(definition).includes('辅助');
-  return `<span class="gem-disc gem-disc-${color}${support ? ' gem-disc-support' : ''}${small ? ' gem-disc-small' : ''}" aria-hidden="true"><span class="gem-disc-face">${escapeHtml(displayName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`;
+  return `<span class="gem-disc gem-disc-${color}${support ? ' gem-disc-support' : ''}${small ? ' gem-disc-small' : ''}" aria-hidden="true"><span class="gem-disc-face">${gemIcon(instance.definitionId)||escapeHtml(displayName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`;
 }
 
 function linkBars(layout, positions) {

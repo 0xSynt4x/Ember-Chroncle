@@ -1,5 +1,6 @@
 import {baseDefinition} from '../items/item-bases.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
+import {gearIconImg} from './poe-icon.mjs';
 
 // Inline inventory miniatures. No SVG ids or paint servers: the same item can
 // be visible in equipment, the bag and a detail panel simultaneously.
@@ -118,6 +119,8 @@ export const isQuiver = item =>
   item?.slot === 'offhand' && (item.type === 'Quiver' || baseDefinition(item)?.type === 'Quiver');
 
 export function gearArt(item) {
+  const real = gearIconImg(item);
+  if (real) return real;
   const slot = item?.slot;
   if (slot === 'ring' || slot === 'ring1' || slot === 'ring2') {
     return rings.get(item.baseName ?? item.name) ?? defaultRing;

@@ -6,6 +6,7 @@ import {socketInfo,socketHint} from '../items/sockets.mjs';
 import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
+import {gemIcon} from './poe-icon.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tagZh=gemTagZh;
@@ -64,7 +65,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1
     ?gemRequirementReason(s,gem.id,playerStats,p.level+1):'';
   return `<div class="gem-card">
-    <div class="hover-name" style="color:${colorOf(normalized,required)}">${icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}</span></div>
+    <div class="hover-name" style="color:${colorOf(normalized,required)}">${gemIcon(gem.id)||icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}</span></div>
     <div class="gem-chips">${chips}</div>
     ${meta}
     ${description?`<p class="gem-effect">${esc(description)}</p>`:''}
@@ -90,7 +91,7 @@ function gemTile(s,gem,kind,icon,level,paused=false,stats){
   // Tile shows only the icon and the level number; name/status/effect
   // live in the hover tooltip (data-gem-name keeps codex search working).
   return `<button class="gem-tile ${kind} ${selected?'selected':''} ${locked?'locked':''}" style="--skill-color:${color}" data-action="${kind==='skill'?'gem-preview':kind}" data-id="${gem.id}" data-gem-tile="${gem.id}" data-gem-name="${esc(gem.name)}" data-gem-tags="${esc(gem.tags.join('|'))}" ${kind==='skill'?`data-equipped="${selected}"`:''} aria-label="${label}，${status}，等级 ${level}${ariaReason?`，${ariaReason}`:''}${pauseReason?`，已装配实例暂停：${pauseReason}`:''}，点按查看详情" ${kind==='skill'?'':`aria-pressed="${selected}"`} ${preview?'aria-haspopup="dialog"':''}>
-    <span class="gem-tile-icon">${icon(gem.icon)}</span><span class="gem-tile-level" data-gem-level="${gem.id}">${level}</span>
+    <span class="gem-tile-icon">${gemIcon(gem.id)||icon(gem.icon)}</span><span class="gem-tile-level" data-gem-level="${gem.id}">${level}</span>
   </button>`;
 }
 export function renderSkillTiles(s,{icon,stats=gemEquipmentStats(s)}){
