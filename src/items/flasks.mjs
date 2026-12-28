@@ -1,3 +1,4 @@
+import {englishNameZh} from './equipment-text.mjs';
 // Flask system: 5 slots, PoE-style bases and affixes, auto-use modes.
 // Base table is the modern PoB v2.67.2 Data/Bases/flask.lua table
 // (life/mana/hybrid level tiers, utility buffs, Iron/Ward flask,
@@ -290,7 +291,7 @@ export function flaskShouldDrink(slot, {hpPct, manaPct, active}, stats = {}) {
   }
 }
 export function flaskName(flask) {
-  if (flask.rarity === 'unique' && flask.name) return flask.name;
+  if (flask.rarity === 'unique' && flask.name) return englishNameZh(flask.name);
   const base = flaskBase(flask.baseId);
   const pre = flask.affixes.find(a => PREFIXES.some(d => d.id === a.id));
   const suf = flask.affixes.find(a => SUFFIXES.some(d => d.id === a.id));

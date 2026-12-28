@@ -274,6 +274,15 @@ export function requirementLineHtml(requirements, available = {}) {
   return `需求：${parts.join(' · ')}`;
 }
 
+// Gem card meta: requirement on its own single line (unmet red), the
+// cost/multiplier lines below it — never stacked requirement entries.
+export function requirementMetaHtml(model, available, esc) {
+  if (!model) return '';
+  const meta = model.metaLines.map(esc).join(' · ');
+  return `<div class="plate-requirements">${requirementLineHtml(model.requirements, available)}</div>`
+    + (meta ? `<div class="gem-card-note">${meta}</div>` : '');
+}
+
 export function requirementLine(requirements) {
   const parts = [`等级 ${requirements.level}`];
   if (requirements.strength) parts.push(`力量 ${requirements.strength}`);

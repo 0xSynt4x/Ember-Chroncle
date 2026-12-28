@@ -12,6 +12,7 @@ import {rollUniqueJewel,uniqueJewelDisplayLines,uniqueJewelSocketError,
 import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
 import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
+import {englishNameZh} from '../items/equipment-text.mjs';
 export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 
 // Original jewel system: jewels are items with rolled affixes from the PoB
@@ -520,8 +521,8 @@ export function craftJewel(s,jewelId,currency,rng){
   return {ok:true,message:`已制作：${jewelName(jewel)}`};
 }
 export function jewelName(jewel){
-  if(jewel.kind!=='cluster')return jewel.name;
-  if(jewel.rarity==='unique')return jewel.name;
+  if(jewel.kind!=='cluster')return englishNameZh(jewel.name);
+  if(jewel.rarity==='unique')return englishNameZh(jewel.name);
   const enchant=clusterEnchant(jewel);
   return `${CLUSTER_SIZE_NAMES[jewel.size]} · ${enchant?.name||''}`;
 }

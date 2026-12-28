@@ -2,7 +2,7 @@ import {SLOTS,ZONES} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {bountyOptions} from '../game/bounty.mjs';
 import {HUNTS} from '../game/hunts.mjs';
-import {pobUniqueDefinition,uniqueInDropPool,uniqueExclusionReason,uniqueLineAnnotation} from '../items/pob-uniques.mjs';
+import {pobUniqueDefinition,uniqueInDropPool,uniqueExclusionReason,pobUniqueLines,uniqueDisplayName} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 
 const option=(id,label,pick)=>`<option value="${id}"${id===pick?' selected':''}>${label}</option>`;
@@ -13,25 +13,22 @@ const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').r
 export function legendDetails(def) {
   const base = baseDefinition(def);
   const ward = base.properties.ward;
-  const rows = def.lines.map((line, index) => {
-    const tag = line.implicit ? '隐式' : '显式';
-    // 标注注册表驱动：生效不标、纯外观 flavour 原文展示、工艺系统未开放/
-    // 不做系统/未实现如实标。
-    const {code, note} = uniqueLineAnnotation(def, index);
-    const label = line.mapped
-      ? `${line.local ? '本地·' : ''}${line.label}${note ? `（${note}）` : ''}`
-      : note ?? (code === 'f' ? '原文' : '生效');
-    return `<span class="${note ? 'muted' : ''}">${tag} · ${label}　${escapeText(line.text)}</span>`;
-  }).join('');
-  const rules = def.restrictions.map(rule => rule.replace(/(?:unique|normal|currency|magic|rare)\{([^}]+)\}/g,'$1')).join(' · ');
+  // Chinese lines at mid roll, same text as the equipment hover card.
+  const preview = {uniqueId: def.id,
+    uniqueValues: def.lines.map(line => line.ranges.map(r => (r.min + r.max) / 2))};
+  const rows = pobUniqueLines(preview).map(line =>
+    `<span>${line.implicit ? '隐式' : '显式'} · ${escapeText(line.text)}</span>`).join('');
+  const rules = def.restrictions.filter(rule => !/[A-Za-z]{2,}/.test(rule)).join(' · ');
+  const sockets = def.sockets?.replaceAll('R', '红').replaceAll('G', '绿')
+    .replaceAll('B', '蓝').replaceAll('W', '白');
   return `<div class="legend-rule" style="overflow-wrap:anywhere">
-    <b>${escapeText(base.name)}（${escapeText(def.baseName)}）</b>
-    <span>需求等级 ${def.level}${def.league ? ` · ${escapeText(def.league)}` : ''}</span>
+    <b>${escapeText(uniqueDisplayName(def))} · ${escapeText(base.name)}</b>
+    <span>需求等级 ${def.level}</span>
     ${ward ? `<span>基底结界 ${ward.min}–${ward.max}</span>` : ''}
     ${uniqueInDropPool(def)
       ? (rules ? `<span class="gold">来源 · ${escapeText(rules)}</span>` : '')
       : `<span class="gold">${uniqueExclusionReason(def)}${rules ? ` · ${escapeText(rules)}` : ''}</span>`}
-    ${def.sockets ? `<span>原作插槽 ${escapeText(def.sockets)}</span>` : ''}${rows}
+    ${sockets ? `<span>原作插槽 ${escapeText(sockets)}</span>` : ''}${rows}
   </div>`;
 }
 

@@ -3,7 +3,7 @@ import {CLASS_RULES, WEAPON_TYPES} from '../core/class-rules.mjs';
 import {legendOffer} from '../items/legends.mjs';
 import {gearArt} from './gear-art.mjs';
 import {huntView, legendDetails} from './hunt-view.mjs';
-import {POB_UNIQUES, uniqueInDropPool} from '../items/pob-uniques.mjs';
+import {POB_UNIQUES, uniqueInDropPool, uniqueDisplayName} from '../items/pob-uniques.mjs';
 import {uniqueTier} from '../items/unique-tiers.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 
@@ -25,10 +25,10 @@ function legendCard(def, selected, owned, eligible) {
   const search = `${def.name} ${def.english} ${baseDefinition(def).name}`.toLowerCase();
   return `<button class="legend-card${owned ? ' owned' : ' unowned'}${eligible ? '' : ' ineligible'}"
     data-action="legend-pick" data-id="${escapeText(def.id)}" aria-pressed="${selected === def}"
-    data-search="${escapeText(search)}" aria-label="${escapeText(def.name)}，T${tier}${owned ? '，已获得' : '，未获得'}">
+    data-search="${escapeText(search)}" aria-label="${escapeText(uniqueDisplayName(def))}，T${tier}${owned ? '，已获得' : '，未获得'}">
     <span class="legend-tier" style="--tier-color:${TIER_COLORS[tier]}">T${tier}</span>
     <span class="relic">${gearArt({slot: def.slot, weaponType: def.weaponType, baseId: def.baseId})}</span>
-    <span class="legend-name">${escapeText(def.name)}</span>
+    <span class="legend-name">${escapeText(uniqueDisplayName(def))}</span>
     <span class="legend-base">${escapeText(baseDefinition(def).name)} · ${def.dropLevel}</span>
     <span class="legend-tip" role="tooltip">${legendDetails(def)}</span>
   </button>`;
@@ -73,6 +73,6 @@ export function legendView(s, part, weapon, uniqueId, filters = {}) {
   </div>`;
   const canClaim = selected && eligible(selected) && offer.canClaim;
   const actions = `<button class="btn" data-action="bounties">首领悬赏</button>
-    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(selected.name)}」` : '请先选择传奇'}</button>`;
+    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(uniqueDisplayName(selected))}」` : '请先选择传奇'}</button>`;
   return {title:'传奇图鉴', subtitle:'', body:huntView(s) + body, actions};
 }

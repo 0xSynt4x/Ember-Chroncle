@@ -32,7 +32,8 @@ test('equipment card shows full requirement line, unmet entries red (PoE style)'
   assert.match(gridCell(s,hard,String),/grid-item normal unusable[\s\S]*req-mark/);
   // Requirement entries render on one line in hover cards, not stacked.
   const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
-  assert.match(css,/\.equipment-tooltip \.plate-requirements span[^{]*\{display:inline\}/);
+  assert.match(css,/\.plate-requirements span[^{]*\{display:inline\}/);
+  assert.match(css,/\.plate-requirements\{[^}]*white-space:nowrap\}/);
 });
 
 test('no visible PoB wording remains in UI sources',()=>{

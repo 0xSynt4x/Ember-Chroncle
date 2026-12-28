@@ -50,7 +50,7 @@ import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
-import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
+import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {uniqueFlaskDisplayLines} from './items/unique-flasks.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
@@ -605,7 +605,7 @@ function flaskTip(flask,slot){
     const state=slot?.tinctureActive?`生效中 · 魔力燃烧 ${Math.floor(slot.manaBurn||0)} 层`
       :slot&&(slot.cooldownUntil||0)>state.elapsed?`冷却中 ${Math.ceil(slot.cooldownUntil-state.elapsed)} 秒`:'待激活';
     return `<div class="flask-tip ${flask.rarity}">
-    <strong>${esc(flask.name)}</strong>
+    <strong>${esc(flaskName(flask))}</strong>
     <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
     <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
     ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).slice(tinctureImplicitLabels(flask).length).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
@@ -617,7 +617,7 @@ function flaskTip(flask,slot){
   const charges=slot?`${Math.floor(slot.charges)} / ${flaskChargesMax(flask)}`:`上限 ${flaskChargesMax(flask)}`;
   const divination=flask.unique==='wine-of-the-prophet'&&state.divinationBuff?.until>state.elapsed?` · 神谕：${state.divinationBuff.name} ${Math.ceil(state.divinationBuff.until-state.elapsed)} 秒`:'';
   return `<div class="flask-tip ${flask.rarity}">
-    <strong>${esc(flask.name)}</strong>
+    <strong>${esc(flaskName(flask))}</strong>
     <div class="flask-tip-effect">${esc(effect)}</div>
     <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}${divination}</div>
     ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}

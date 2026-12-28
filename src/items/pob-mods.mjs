@@ -7,6 +7,7 @@ import {SUPPORTS} from '../skills/skill-data.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 import {isUnrevealedVeiled} from './affix-groups.mjs';
+import {translatedModText} from './equipment-text.mjs';
 import {bench319Types, POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
   EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../data/version-exclusions.mjs';
 import {RESTORED_319_BENCH_ROWS, RESTORED_319_VEILED_ROWS,
@@ -1045,7 +1046,8 @@ export function pobModText(affix) {
     if (constant !== undefined) return label;
     if (!stats) {
       let cursor = offset;
-      return `${text.replace(numberPattern, () => affix.values[cursor++])}（未结算）`;
+      const zh = translatedModText(text, affix.values.slice(cursor));
+      return `${zh ?? text.replace(numberPattern, () => affix.values[cursor++])}（未结算）`;
     }
     const number = value(offset) * sign;
     const amount = pair ? `${number}–${value(offset+1)}` : `${number >= 0 ? '+' : ''}${number}${scale === 100 ? '%' : ''}`;

@@ -25,6 +25,7 @@ import {ensureGridLayout,settleItem,moveItem as moveGridItem} from '../items/gri
 import {buyGem,sellPreview} from '../items/shop.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
+import {modNameZh} from '../items/equipment-text.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
 import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
@@ -451,7 +452,7 @@ function rollRare(s,item,reservedSource,retained=[]){
   const prefixCount=clamp(plannedPre,Math.max(reservedPre,count-3),Math.min(3,count-reservedSuffix));
   return fillAffixes(s,item,prefixCount,count-prefixCount,sources);
 }
-function nameItem(item){if(item.rarity==='unique')return;const hash=[...item.id].reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,7);item.name=item.rarity==='rare'?`${['余烬','暮光','裂风','苍穹','星尘','寂夜'][hash%6]}${['之誓','回响','守望','之握'][Math.floor(hash/6)%4]} · ${item.baseName}`:item.rarity==='magic'?`${item.prefixes[0]?.name||''}${item.baseName}${item.suffixes[0]?` · ${item.suffixes[0].name}`:''}`:item.baseName;}
+function nameItem(item){if(item.rarity==='unique')return;const hash=[...item.id].reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,7);item.name=item.rarity==='rare'?`${['余烬','暮光','裂风','苍穹','星尘','寂夜'][hash%6]}${['之誓','回响','守望','之握'][Math.floor(hash/6)%4]} · ${item.baseName}`:item.rarity==='magic'?`${item.prefixes[0]?modNameZh(item.prefixes[0].name):''}${item.baseName}${item.suffixes[0]?` · ${modNameZh(item.suffixes[0].name)}`:''}`:item.baseName;}
 export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,mapInfluence){
   level=clamp(Math.floor(level),1,100);
   let unique;

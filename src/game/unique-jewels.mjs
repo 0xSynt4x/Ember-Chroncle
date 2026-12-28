@@ -16,6 +16,7 @@
 import {UNIQUE_JEWEL_DEFS, WATCHER_EYE_MODS, uniqueJewelDef,
   socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
 import {parseLine, rollRange} from '../items/pob-mods.mjs';
+import {translatedLineText} from '../items/equipment-text.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from '../items/unique-effects.mjs';
 import {uniqueConditionContext} from '../items/pob-uniques.mjs';
 import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
@@ -107,8 +108,10 @@ export function rollUniqueJewel(rng, {kind = 'normal', level = 1, id} = {}) {
 
 // Substitute rolled values into a def line. `cursor` tracks the flat
 // values array across lines.
-function substitute(line, values, cursor) {
-  return line.replace(RANGE, () => {
+const CONQUEROR_ZH = {Asenath:'阿森纳斯',Nasima:'纳西玛',Balbala:'巴尔巴拉',Cadiro:'卡迪罗',Victario:'维多里奥',Caspiro:'卡斯皮罗',Doryani:'多里亚尼',Xibaqua:'西巴夸',Ahuana:'阿胡阿纳',Vorana:'沃拉娜',Uhtred:'乌特雷德',Medved:'梅德韦德',Kaom:'冈姆',Rakiata:'拉基亚塔',Akoya:'阿科亚',Avarius:'阿瓦里乌斯',Dominus:'多米纳斯',Maxarius:'马克萨里乌斯',Tecrod:'特克罗德',Ulaman:'乌拉曼',Kurgal:'库尔加尔',Amanamu:'阿玛纳穆',Zorath:'佐拉斯'};
+const LIMIT_GROUP_ZH = {'grand-spectrum':'宏伟光谱','split-personality':'分裂人格','combat-focus':'战斗专注',survival:'生存',historic:'历史'};
+function substitute(line, values, cursor, display = false) {
+  return ((display && translatedLineText(line)) || line).replace(RANGE, () => {
     const value = values[cursor.index++];
     return value === undefined ? '?' : String(Math.round(value * 100) / 100);
   });
@@ -119,21 +122,21 @@ export function uniqueJewelDisplayLines(jewel) {
     return [`${baseLabel}提高 ${jewel.watcher.baseValue}%`,
       ...jewel.watcher.mods.map(mod => {
         const def = watcherModById.get(mod.id);
-        return def ? substitute(def.lines[0], mod.values, {index: 0}) : mod.id;
+        return def ? substitute(def.lines[0], mod.values, {index: 0}, true) : mod.id;
       })];
   }
   const def = uniqueJewelDef(jewel.unique);
   if (!def) return [];
   const cursor = {index: 0};
-  const lines = def.lines.map(line => substitute(line, jewel.values || [], cursor)
-    .replace('{conqueror}', jewel.conqueror || def.conquerors?.[0] || ''));
+  const lines = def.lines.map(line => substitute(line, jewel.values || [], cursor, true)
+    .replace('{conqueror}', CONQUEROR_ZH[jewel.conqueror || def.conquerors?.[0]] || jewel.conqueror || def.conquerors?.[0] || ''));
   if (def.radius) lines.push(`半径：${RADIUS_TIERS[def.radius].label}`);
   if (def.faction) {
     lines.push('模拟口径：种子决定半径内节点的征服结果，不复刻原版种子算法；仅镶嵌于天赋树插槽时生效。');
     for (const index of jewel.devotion || [])
-      if (def.devotionLines?.[index]) lines.push(def.devotionLines[index]);
+      if (def.devotionLines?.[index]) lines.push(translatedLineText(def.devotionLines[index]) ?? def.devotionLines[index]);
   }
-  if (def.limit) lines.push(`限制：最多镶嵌 ${def.limit} 颗${def.limitGroup ? `（${def.limitGroup} 组）` : ''}`);
+  if (def.limit) lines.push(`限制：最多镶嵌 ${def.limit} 颗${def.limitGroup ? `（${LIMIT_GROUP_ZH[def.limitGroup] || def.limitGroup} 组）` : ''}`);
   if (def.requiresLevel) lines.push(`需要等级 ${def.requiresLevel}`);
   if (jewel.corrupted) lines.push('已腐化');
   return lines;

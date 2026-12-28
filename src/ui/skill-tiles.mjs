@@ -5,7 +5,7 @@ import {gemProgress,gemXpForLevel,gemTrainingCap,gemEquipmentStats,gemLevelInfo,
 import {socketInfo,socketHint} from '../items/sockets.mjs';
 import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
-import {gemDisplayModel,gemTagZh,requirementLineHtml} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tagZh=gemTagZh;
@@ -56,7 +56,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     :selected?(main?'已装配':'已连接'):'';
   const tags=model?.tags?.length?model.tags:['通用'];
   const chips=tags.map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
-  const meta=model?[requirementLineHtml(model.requirements,{level:s.level,strength:stats.strength,dexterity:stats.dexterity,intelligence:stats.intelligence}),...model.metaLines.map(esc)].join(' · '):'';
+  const meta=requirementMetaHtml(model,{level:s.level,strength:stats.strength,dexterity:stats.dexterity,intelligence:stats.intelligence},esc);
   const description=model?.description||'';
   const statLines=model?.statLines||[];
   const qualityLines=model?.qualityLines||[];
@@ -66,7 +66,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   return `<div class="gem-card">
     <div class="hover-name" style="color:${colorOf(normalized,required)}">${icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}</span></div>
     <div class="gem-chips">${chips}</div>
-    ${meta?`<div class="gem-card-note">${meta}</div>`:''}
+    ${meta}
     ${description?`<p class="gem-effect">${esc(description)}</p>`:''}
     ${statLines.length?`<p class="gem-effect">${statLines.map(esc).join('<br>')}</p>`:''}
     ${qualityLines.length?`<div class="gem-card-note">${qualityLines.map(esc).join('<br>')}</div>`:''}

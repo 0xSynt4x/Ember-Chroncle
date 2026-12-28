@@ -17,6 +17,7 @@ import {itemSize,organizeGrid} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
 import {requirementLineHtml} from '../ui/gem-display.mjs';
+import {itemDisplayName, translatedModText} from './equipment-text.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -30,9 +31,16 @@ const mapInfluences={shaper:'塑界者',elder:'裂界者'};
 export function influenceName(id){
   return mapInfluences[id]||CURRENCIES.find(c=>c.id===id)?.name.replace('的崇高石','')||id;
 }
+const ESSENCE_TIER_ZH={Whispering:'低语',Muttering:'呢喃',Weeping:'哀泣',Wailing:'悲鸣',Screaming:'尖啸',Shrieking:'咆哮',Deafening:'震耳'};
+const ESSENCE_TYPE_ZH={Hatred:'憎恨',Woe:'悲伤',Greed:'贪婪',Contempt:'蔑视',Sorrow:'悲哀',Anger:'愤怒',Torment:'折磨',Fear:'恐惧',Suffering:'苦难',Rage:'狂怒',Wrath:'愤怒',Doubt:'疑虑',Anguish:'痛苦',Loathing:'厌恶',Spite:'怨恨',Zeal:'热忱',Misery:'苦难',Dread:'恐惧',Scorn:'轻蔑',Envy:'嫉妒',Hysteria:'歇斯底里',Insanity:'疯狂',Horror:'恐惧',Delirium:'谵妄'};
+export function essenceNameZh(name){
+  const m=/^(?:(\w+) )?Essence of (\w+)$/.exec(name||'');
+  if(!m)return '精华';
+  return `${m[1]?ESSENCE_TIER_ZH[m[1]]||'':''}${ESSENCE_TYPE_ZH[m[2]]||''}精华`;
+}
 function sourceName(def,influence=def.influence){
   if(influence)return `势力 · ${influenceName(influence)}`;
-  if(def.source==='essence')return `精华 · ${def.essenceName}`;
+  if(def.source==='essence')return `精华 · ${essenceNameZh(def.essenceName)}`;
   return {explicit:'自然生成',veiled:'隐匿',bench:'工艺台'}[def.source];
 }
 
@@ -113,7 +121,7 @@ export function bagCard(s,i,esc,preferred){
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
     [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>isUnrevealedVeiled(a)?'隐匿词缀':pobModText(a)),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
-    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
+    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
@@ -126,12 +134,12 @@ export function gridCell(s,i,esc,preferred,pos){
   const {ok}=wearRequirements(s,i,preferred);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}${ok?'':'，需求未满足'}">${gearArt(i)}${socketOverlayHtml(s,i)}${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(itemDisplayName(i,legendFor(i)))}${ok?'':'，需求未满足'}">${gearArt(i)}${socketOverlayHtml(s,i)}${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
     const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
+    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(itemDisplayName(i,legendFor(i)))}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
@@ -199,7 +207,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
 
 function rangeText(def){
   return def.effects.map((effect,index)=>{
-    if(!effect.stats)return `${effect.text}（未结算）`;
+    if(!effect.stats)return `${translatedModText(effect.text, def.ranges.slice(effect.offset).map(r=>r.min===r.max?r.min:`${r.min}–${r.max}`)) ?? effect.text}（未结算）`;
     const end=def.effects[index+1]?.offset??def.ranges.length;
     const unit=effect.scale===100?'%':'';
     const ranges=def.ranges.slice(effect.offset,end).map(({min,max},index)=>{
@@ -211,7 +219,7 @@ function rangeText(def){
 }
 
 function modInfo(def){
-  return `${sourceName(def)} · 物等 ${def.level} 起 · 权重 ${def.weight} · 组 ${modifierGroups(def).join(' / ')}`;
+  return `${sourceName(def)} · 物等 ${def.level} 起 · 权重 ${def.weight}`;
 }
 
 function affixGuide(item,pool,esc){
@@ -226,9 +234,9 @@ function affixGuide(item,pool,esc){
   }
   const rows=Array.from(best.values(),def=>{
     const existing=modifierGroups(def).map(group=>occupied.get(group)).find(Boolean);
-    const conflict=existing?`与 ${existing.name} T${existing.tier} 互斥`:'';
+    const conflict=existing?`与已有 T${existing.tier} 词缀互斥`:'';
     const side=def.side==='prefixes'?'前缀':'后缀';
-    return `<li><span>${esc(rangeText(def))}<small>${side} · ${esc(def.name)} · T${def.tier} · ${esc(modInfo(def))}</small></span>${conflict?`<b>${esc(conflict)}</b>`:''}</li>`;
+    return `<li><span>${esc(rangeText(def))}<small>${side} · T${def.tier} · ${esc(modInfo(def))}</small></span>${conflict?`<b>${esc(conflict)}</b>`:''}</li>`;
   }).join('');
   const tier=Math.min(...pool.map(def=>def.tier));
   return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><p>物等 ${item.level}，列出当前基底与势力可生成的各系列最高阶。权重按同侧候选计算，同组词缀互斥。标注“未结算”的效果仅作展示。</p><ul>${rows}</ul></details>`;
@@ -263,18 +271,18 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     if(detail){
       const options=spec.source==='explicit'?(pool??=pobModsForItem(i)):pobSpecialModsForItem(i,spec.source);
       const entry=options.find(def=>def.id===affix.id);
-      more=[affix.name,entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
+      more=[entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
     return renderRoll(title,pobModText(affix),more);
   };
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
-    renderRoll(implicit?'隐式':'传奇',line.text,line.original===line.text?'':line.original)).join('');
+    renderRoll(implicit?'隐式':'传奇',line.text)).join('');
   const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name)).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
-    <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(i.name)}</h3>
+    <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(itemDisplayName(i,legendFor(i)))}</h3>
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName)}</small></div></header>
   <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}

@@ -152,10 +152,10 @@ test('hybrids expose each roll, the base-specific tier, spawn weights and blocke
     assert.match(html,/局部物理伤害 \+15% · 局部命中值 \+16/);
     assert.match(html,/范围 局部物理伤害 15–19% · 局部命中值 16–20/);
     assert.match(html,/下限 1 \/ 上限 2–3/);
-    assert.match(html,/自然生成 · 物等 1 起 · 权重 500 · 组 LocalIncreasedPhysicalDamagePercentAndAccuracyRating/);
+    assert.match(html,/自然生成 · 物等 1 起 · 权重 500/);
     assert.match(html,/（未结算）/);
   }
-  assert.match(detail,/与 Squire's T8 互斥/);
+  assert.match(detail,/与已有 T8 词缀互斥/);
   assert.doesNotMatch(detail,/区域专属|区域词缀/);
   assert.doesNotMatch(advanced,/可洗词缀/);
   assert.deepEqual(bagItems(s,{...filters,query:'Quartz t8 命中值'}),[item]);
@@ -170,16 +170,16 @@ test('essence, bench, veiled and influenced rolls keep their source and modifier
   options.push(pobModsForItem(item).find(d=>d.influence==='crusader'));
   for(const def of options)item[def.side].push(makePobMod(item,def.id,()=>0));
   const html=itemDetail(s,item,null,String,{advanced:true}).html;
-  for(const label of ['精华 · Whispering Essence of Hatred','工艺台','隐匿','势力 · 圣战者'])assert.ok(html.includes(label),label);
+  for(const label of ['精华 · 低语憎恨精华','工艺台','隐匿','势力 · 圣战者'])assert.ok(html.includes(label),label);
   for(const def of options){
     if(def.artisan==='veiled'){
       // Unknown until unveiled: only the side is shown, never the mod.
       assert.ok(html.includes(def.side==='prefixes'?'隐匿前缀':'隐匿后缀'));
-      assert.ok(!html.includes(`权重 ${def.weight} · 组 ${def.group}`));
+      assert.ok(!html.includes(def.group));
       continue;
     }
-    assert.ok(html.includes(def.name));
-    assert.ok(html.includes(`权重 ${def.weight} · 组 ${def.group}`));
+    assert.ok(!html.includes(def.name), def.name);
+    assert.ok(html.includes(`权重 ${def.weight}`));
   }
 });
 
@@ -259,7 +259,7 @@ test('unique rolls replace the ordinary base implicit in filters, hover, and ins
   s.inventory.push(item);
   assert.equal(item.implicits[0].stat,'resistance');
   const {html}=itemDetail(s,item,null,String,{detail:true});
-  assert.match(html,/Circle of Ambition/);
+  assert.match(html,/野心之环/);
   assert.match(html,/（未生效）/);
   assert.doesNotMatch(html,/<b>隐式<\/b>|可洗词缀/);
   assert.doesNotMatch(itemDetail(s,item,null,String).html,/<b>隐式<\/b>/);

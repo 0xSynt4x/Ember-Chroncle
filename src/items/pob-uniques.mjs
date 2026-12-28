@@ -8,6 +8,8 @@ import {pobModStats, pobSpecialModsForItem, makePobMod, pobModText, pobMod} from
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
+import {uniqueDisplayName, translatedLineText} from './equipment-text.mjs';
+export {uniqueDisplayName, itemDisplayName} from './equipment-text.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
 const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
@@ -333,7 +335,7 @@ export function applyPobUnique(item, definitionOrId, rng = middle) {
   delete item.huntId;
   delete item.uniqueTemplate;
   Object.assign(item, {
-    rarity:'unique', name:`${def.name} · ${item.baseName}`, uniqueId:def.id, uniqueValues,
+    rarity:'unique', name:`${uniqueDisplayName(def)} · ${item.baseName}`, uniqueId:def.id, uniqueValues,
     prefixes:[], suffixes:[],
   });
   rollSpecialUnique(item, def, rng);
@@ -346,7 +348,7 @@ export function applyPobUnique(item, definitionOrId, rng = middle) {
 export function validatePobUnique(item) {
   const def = pobUniqueDefinition(item);
   checkBase(item, def);
-  if (item.rarity !== 'unique' || item.name !== `${def.name} · ${item.baseName}` ||
+  if (item.rarity !== 'unique' || ![`${def.name} · ${item.baseName}`, `${uniqueDisplayName(def)} · ${item.baseName}`].includes(item.name) ||
       item.huntId !== undefined || item.uniqueTemplate !== undefined ||
       !Array.isArray(item.prefixes) || item.prefixes.length || !Array.isArray(item.suffixes) || item.suffixes.length ||
       def.flags.includes('Corrupted') && !item.corrupted || def.flags.includes('Mirrored') && !item.mirrored) {
@@ -934,6 +936,8 @@ function rolledText(line, values, note) {
   const suffix = note ? `（${note}）` : '';
   if (line.flag) return `${line.local ? '本地·' : ''}${line.label}${suffix}`;
   if (!line.mapped) {
+    const zh = translatedLineText(line.text, values);
+    if (zh) return `${zh}${suffix}`;
     if (UNMAPPED_LINE_ZH[line.text]) return `${UNMAPPED_LINE_ZH[line.text]}${suffix}`;
     let index = 0;
     const text = line.text.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, () => String(values[index++]));

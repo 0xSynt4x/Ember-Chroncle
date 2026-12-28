@@ -77,7 +77,7 @@ test('传奇珠宝镶嵌真生效、取下失效、存档往返', () => {
   const after = getStats(s);
   assert.ok(after.damagePct > before.damagePct, '10% 伤害生效');
   assert.ok(after.strength > before.strength, '力量提高生效');
-  assert.ok(jewelLines(jewel).some(line => line.includes('increased Damage')));
+  assert.ok(jewelLines(jewel).some(line => line.includes('伤害提高')));
   assert.ok(perform(s, 'jewel', {branch: 'witch', id: null}).ok);
   assert.equal(getStats(s).damagePct, before.damagePct);
   s.jewelBag = [jewel];

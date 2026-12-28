@@ -4,7 +4,7 @@
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
-import {gemDisplayModel,gemTagZh,requirementLineHtml} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -35,11 +35,11 @@ export function shopGemTip(s,entry,icon=()=>'',stats){
   const have=s.currency[entry.price.currency]||0;
   const owned=ownedGemCount(s,entry.id);
   const chips=(model?.tags?.length?model.tags:entry.tags).map(tag=>`<span class="gem-chip">${esc(gemTagZh(tag))}</span>`).join('');
-  const meta=model?[requirementLineHtml(model.requirements,{level:s.level,strength:stats?.strength,dexterity:stats?.dexterity,intelligence:stats?.intelligence}),...model.metaLines.map(esc)].join(' · '):'';
+  const meta=requirementMetaHtml(model,{level:s.level,strength:stats?.strength,dexterity:stats?.dexterity,intelligence:stats?.intelligence},esc);
   return `<div class="gem-card">
     <div class="hover-name" style="color:var(--gem-color,#cfc8b4)">${icon(entry.icon)}${esc(entry.name)}<span class="gem-card-level">等级1</span></div>
     <div class="gem-chips">${chips}</div>
-    ${meta?`<div class="gem-card-note">${meta}</div>`:''}
+    ${meta}
     ${model?.description?`<p class="gem-effect">${esc(model.description)}</p>`:''}
     ${model?.statLines.length?`<p class="gem-effect">${model.statLines.map(esc).join('<br>')}</p>`:''}
     ${model?.qualityLines.length?`<div class="gem-card-note">${model.qualityLines.map(esc).join('<br>')}</div>`:''}

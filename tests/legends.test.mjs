@@ -109,13 +109,13 @@ test('限定来源、职业、部位、等级、货币及生成身份校验失�
   assert.equal(s.currency.ancient, 1);
 });
 
-test('图鉴以字符串 ID 选中，分类列出来源、英文名、原文范围和词条标注', () => {
+test('图鉴以字符串 ID 选中，分类列出来源、中文名、中文词条和标注', () => {
   const s = fixture(), before = structuredClone(s);
   const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
   const view = legendView(s, 'weapon', 'wand', wand.id);
   assert.ok(view.body.includes(`data-id="${wand.id}" aria-pressed="true"`));
-  assert.ok(view.body.includes(wand.english));
-  assert.ok(view.body.includes('(8-12)% increased Spell Damage'));
+  assert.ok(view.body.includes('生机之记'));
+  assert.ok(!/[A-Za-z]{2,}/.test(view.body.replace(/<[^>]+>/g, ' ').replace(/data-[a-z-]+="[^"]*"/g, '')), '图鉴仍有英文');
   // 注册表刷新后 Lifesprig 词条全生效（含条件求值的 Regenerate），
   // 图鉴不再误标未生效。
   assert.doesNotMatch(view.body, /未生效　Regenerate/);

@@ -12,6 +12,7 @@ import {flaskBase, flaskChargesMax, flaskEffectScale,
   flaskSelfMods} from './flasks.mjs';
 import {tinctureBase} from './tinctures.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
+import {translatedLineText} from './equipment-text.mjs';
 
 export const UNIQUE_FLASK_CHANCE = .02;
 // Whole-item pool exclusions: data stays importable/displayable, the
@@ -52,7 +53,8 @@ export function uniqueFlaskDisplayLines(item) {
   let vi = 0;
   return uniqueFlaskLines(item).map((line, i) => {
     if (i < (def.implicits || 0) && uniqueTinctureDef(item.unique)) return line;
-    return line.replace(rangeRe, () => {
+    const zh = translatedLineText(line);
+    return (zh ?? line).replace(rangeRe, () => {
       const v = item.values?.[vi++];
       return v === undefined ? '?' : String(Math.round(v * 100) / 100);
     });
