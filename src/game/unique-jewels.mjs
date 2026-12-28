@@ -129,7 +129,7 @@ export function uniqueJewelDisplayLines(jewel) {
   if (!def) return [];
   const cursor = {index: 0};
   const lines = def.lines.map(line => substitute(line, jewel.values || [], cursor, true)
-    .replace('{conqueror}', CONQUEROR_ZH[jewel.conqueror || def.conquerors?.[0]] || jewel.conqueror || def.conquerors?.[0] || ''));
+    .replace(/\{(?:conqueror|征服者)\}/, CONQUEROR_ZH[jewel.conqueror || def.conquerors?.[0]] || jewel.conqueror || def.conquerors?.[0] || ''));
   if (def.radius) lines.push(`半径：${RADIUS_TIERS[def.radius].label}`);
   if (def.faction) {
     lines.push('模拟口径：种子决定半径内节点的征服结果，不复刻原版种子算法；仅镶嵌于天赋树插槽时生效。');
