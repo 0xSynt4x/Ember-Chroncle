@@ -133,7 +133,7 @@ test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流�
   assert.match(css, /@media\(max-width:700px\)\{[\s\S]*?\.craft-stash-middle\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.doesNotMatch(css, /\.craft-stash-(top|extension|side)[^}]*overflow-x:auto/);
   assert.doesNotMatch(css, /\.craft-stage-center \.explicit[^}]*overflow:auto/);
-  assert.match(css, /\.bag-grid\{grid-template-rows:repeat\(8,minmax\(0,1fr\)\);aspect-ratio:12\/8\}/);
+  assert.match(css, /\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
   assert.doesNotMatch(css, /\.bag-grid\{[^}]*overflow-x:auto/);
   assert.doesNotMatch(css, /\.stash-grid\{[^}]*overflow-x:auto/);
   assert.match(css, /\.poe-grid\{[^}]*overflow:hidden/);

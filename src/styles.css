@@ -480,45 +480,42 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .attribute-orb small{color:var(--muted)}
 .character-title{display:flex;justify-content:flex-end}
 
-/* PoE inventory */
-.poe-inventory{--cell:48px;display:grid;grid-template-columns:repeat(2,minmax(0,602px));justify-content:center;gap:16px;align-items:start}
-/* 左列：纸娃娃+药剂+行囊同宽（行囊 12 格宽），仓库占右侧列并排。
-   两列同宽封顶：行囊与仓库同为 12 列，容器同宽则格子同尺寸、缩放一致；
-   右列若占剩余宽度（1fr），宽屏仓库格子会比行囊大、窄屏又比行囊小。
-   列宽必须显式定值：auto 列按内容 max-content 定宽，左列的百分比宽度上限
-   不参与轨道计算，会把右列挤成窄条（锻造页左列则被挤成窄条）。 */
-.poe-left-column{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;container-type:inline-size}
-/* 同一 cell 基准：行囊 12 列格宽=(列宽-边框2-内边距4-间隙22)/12，
-   纸娃娃与药剂按此 cell 定尺寸居中，不拉满列宽（拉满时 8 列摊开，
-   每格约为行囊格 1.5 倍，装备比例失调）。 */
-.poe-left-column>:is(.paper-doll,.flask-panel,.poe-bag){--cell:calc((100cqw - 28px)/12)}
-.poe-left-column .flask-slots{justify-content:center;gap:2px}
-.poe-left-column .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
-.poe-bag{width:100%;min-width:0}
-.paper-doll{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:2px;width:fit-content;margin-inline:auto;padding:6px;border:1px solid var(--line);border-radius:10px;background:radial-gradient(ellipse 46% 58% at 50% 44%,rgba(237,187,112,.09),transparent 70%),linear-gradient(180deg,#0d1622,#0a111b)}
-.doll-slot{border:1px solid var(--line);background:#0d1620;display:flex}
+/* PoE inventory —— 整页重写（2026-12-28）：左右两列各 12 格宽、填满可用
+   宽度，同一 --cell 由整页宽反推：列宽=(页宽-14)/2，格宽=(列宽-28)/12
+   =(页宽-70)/24（28=边框2+内边距4+11 道 2px 间隙）。纸娃娃/药剂/行囊/
+   仓库共用此 cell，仓库格永远与行囊同尺寸。 */
+.poe-inventory{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;width:100%}
+.poe-left-column,.poe-stash{--cell:calc((100cqw - 70px)/24);min-width:0}
+.poe-left-column{display:flex;flex-direction:column;gap:8px}
+/* 纸娃娃 12×6 格铺满左列（原版式展开）：武器/副手 2×4 两侧，头盔 2×2、
+   项链 1×1、胸甲 2×3 居中，手套/鞋 2×2 下角，戒指 1×1 夹腰带 2×1。 */
+.paper-doll{display:grid;grid-template-columns:repeat(12,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:radial-gradient(ellipse 34% 62% at 50% 46%,rgba(237,187,112,.13),transparent 72%),linear-gradient(180deg,#0d1622,#0a111b)}
+.doll-slot{border:1px solid var(--line);background:#0d1620d9;display:flex;border-radius:3px}
 .doll-slot.selected{outline:2px solid var(--gold)}
 .slot-weapon{grid-column:1/3;grid-row:1/5}
-.slot-offhand{grid-column:7/9;grid-row:1/5}
-.slot-helmet{grid-column:4/6;grid-row:1/3}
-.slot-amulet{grid-column:6/7;grid-row:1/2}
-.slot-body{grid-column:4/6;grid-row:3/6}
+.slot-offhand{grid-column:11/13;grid-row:1/5}
+.slot-helmet{grid-column:6/8;grid-row:1/3}
+.slot-amulet{grid-column:8/9;grid-row:1/2}
+.slot-body{grid-column:6/8;grid-row:3/6}
 .slot-gloves{grid-column:1/3;grid-row:5/7}
-.slot-boots{grid-column:7/9;grid-row:5/7}
-.slot-belt{grid-column:4/6;grid-row:6/7}
-.slot-ring1{grid-column:3/4;grid-row:6/7}
-.slot-ring2{grid-column:6/7;grid-row:6/7}
-.doll-item,.doll-empty{flex:1;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#5b6b7a;padding:2px}
+.slot-boots{grid-column:11/13;grid-row:5/7}
+.slot-ring1{grid-column:5/6;grid-row:6/7}
+.slot-belt{grid-column:6/8;grid-row:6/7}
+.slot-ring2{grid-column:8/9;grid-row:6/7}
+.doll-item,.doll-empty{flex:1;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#5b6b7a;padding:2px;min-width:0}
 .doll-item svg,.grid-item svg{width:100%;height:100%;max-height:100%}
 .doll-item.unique,.grid-item.unique{box-shadow:inset 0 0 0 2px var(--unique)}
 .doll-item.rare,.grid-item.rare{box-shadow:inset 0 0 0 2px var(--rare)}
 .doll-item.magic,.grid-item.magic{box-shadow:inset 0 0 0 2px #9abfff}
 .doll-item.normal,.grid-item.normal{box-shadow:inset 0 0 0 1px #3a4a5a}
-/* 行囊每页 12 列 × 8 行；仓库每页 12 列 × 20 行（竖版），与行囊同一 --cell。 */
-.poe-grid{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;padding:2px;border:1px solid var(--line);box-sizing:border-box;width:100%;overflow:hidden;
- background-color:#0d1620;background-image:linear-gradient(to right,#22303f 1px,transparent 1px),linear-gradient(to bottom,#22303f 1px,transparent 1px);background-size:calc((100% - 4px)/12) calc((100% - 4px)/12);background-position:1px 1px}
-.bag-grid{grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:12/8}
-.stash-grid{grid-template-rows:repeat(20,minmax(0,1fr));aspect-ratio:12/20}
+/* 药剂 5 格一行居中，每格 1×2 cell。 */
+.poe-left-column .flask-slots{justify-content:center;gap:2px}
+.poe-left-column .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
+/* 行囊 12×8、仓库 12×20，格子同为 --cell。 */
+.poe-grid{position:relative;display:grid;grid-template-columns:repeat(12,var(--cell));gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;box-sizing:border-box;width:100%;overflow:hidden;
+ background-color:#0d1620;background-image:linear-gradient(to right,#22303f 1px,transparent 1px),linear-gradient(to bottom,#22303f 1px,transparent 1px);background-size:calc(var(--cell) + 2px) calc(var(--cell) + 2px);background-position:1px 1px}
+.bag-grid{grid-template-rows:repeat(8,var(--cell))}
+.stash-grid{grid-template-rows:repeat(20,var(--cell))}
 .page-tabs{display:flex;gap:5px;flex-wrap:wrap}
 .bag-pages{margin-bottom:8px}
 .page-tab{position:relative;min-width:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,rgba(255,255,255,.05),transparent),#101a26;color:var(--muted);font:600 13px var(--mono);cursor:pointer}
@@ -544,8 +541,8 @@ body.item-dragging *{cursor:grabbing!important}
 .grid-cell-wrap:hover .item-lock,.item-lock:focus-visible{opacity:1}
 .item-lock:hover{color:#e8d9ae}
 .item-lock.locked{color:var(--gold);opacity:1}
-.poe-stash{min-width:0}
-@media(max-width:1100px){.poe-inventory{grid-template-columns:minmax(0,1fr)}.poe-stash{margin-top:8px}}
+/* 窄屏单列：仓库在下，cell 按整页宽 12 格反推。 */
+@media(max-width:1100px){.poe-inventory{grid-template-columns:minmax(0,1fr)}.poe-left-column,.poe-stash{--cell:calc((100cqw - 28px)/12)}.poe-stash{margin-top:8px}}
 
 [data-drop].drop-hover{outline:2px solid var(--gold);outline-offset:-2px}
 [data-drop].drop-invalid{outline:2px solid #e05252;outline-offset:-2px}
@@ -829,6 +826,7 @@ body.item-held{cursor:grabbing}
 .bench-crafted{font-size:11px;color:#9db8e8;border:1px solid #45678f;padding:4px 8px;border-radius:3px}
 .craft-left{min-width:0}
 .craft-left .poe-inventory{grid-template-columns:minmax(0,1fr)}
+.craft-left .poe-left-column{--cell:calc((100cqw - 28px)/12)}
 .craft-right{min-width:0}
 @media(max-width:1100px){.craft-layout{grid-template-columns:minmax(0,1fr)}.craft-right{order:-1}}
 

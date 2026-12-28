@@ -94,9 +94,9 @@ test('仓库固定 12 列 × 20 行（竖版）：同 cell、与行囊同宽',()
   assert.match(html,/grid-column:11\/span 2;grid-row:19\/span 2/);
   const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/\.stash-grid\{--cell:/);
-  assert.match(css,/\.stash-grid\{grid-template-rows:repeat\(20,minmax\(0,1fr\)\);aspect-ratio:12\/20\}/);
+  assert.match(css,/\.stash-grid\{grid-template-rows:repeat\(20,var\(--cell\)\)\}/);
   assert.doesNotMatch(css,/\.stash-grid\{[^}]*overflow-x:auto/);
-  assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(8,minmax\(0,1fr\)\);aspect-ratio:12\/8\}/);
+  assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
 });
 
 test('仓库坐标超出 12×20 时回退安置到空位，不丢物品',()=>{
