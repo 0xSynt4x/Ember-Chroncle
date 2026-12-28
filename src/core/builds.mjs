@@ -64,12 +64,11 @@ export function changeLibrary(row,index){
 export function buildsView(esc){
   let options='';
   try{options=library().map((r,i)=>`<option value="${i}">${esc(r.name)}</option>`).join('');}catch{options='<option disabled>无法读取本地方案</option>';}
-  return `<details class="panel bench-panel" id="builds"><summary>构筑研究 · 升级对比与方案库</summary>
-    <div class="bench-actions"><button class="btn primary" data-action="build-review">分析装备与天赋</button></div><div id="upgrades" style="padding-inline:14px;overflow-wrap:anywhere"></div>
-    <p>本地最多 12 套，所有角色共用。仅保留构筑，不带行囊、货币与战斗进度。载入会替换当前试配，正式角色不变。</p>
-    <div class="bench-actions"><input class="select" id="build-name" aria-label="新方案名称" maxlength="24" placeholder="新方案名称" style="min-width:0;max-width:100%"><button class="btn" data-action="build-store">保存当前方案</button></div>
-    <div class="bench-actions"><select class="select" aria-label="本地方案" style="min-width:0;max-width:100%" id="build-list">${options||'<option disabled>尚无方案</option>'}</select>${options?'<button class="btn" data-action="build-load">载入沙盒</button><button class="btn" data-action="build-delete">移除</button>':''}</div>
-    <p>导出后复制下方文字分享。收到方案后粘贴到这里，再导入沙盒。</p>
-    <textarea class="select" id="build-text" aria-label="构筑分享内容" maxlength="200000" style="width:100%;height:70px;white-space:pre-wrap;overflow-wrap:anywhere"></textarea>
-    <div class="bench-actions"><button class="btn" data-action="build-export">导出当前方案</button><button class="btn" data-action="build-import">导入沙盒</button></div></details>`;
+  return `<details class="panel bench-panel" id="builds"><summary>构筑研究</summary>
+    <div class="bench-actions"><button class="btn primary" data-action="build-review">升级分析</button></div><div id="upgrades" style="padding-inline:14px;overflow-wrap:anywhere"></div>
+    <p class="muted">最多 12 套 · 共用 · 仅构筑</p>
+    <div class="bench-actions"><input class="select" id="build-name" aria-label="新方案名称" maxlength="24" placeholder="方案名" style="min-width:0;max-width:100%"><button class="btn" data-action="build-store">保存</button></div>
+    <div class="bench-actions"><select class="select" aria-label="本地方案" style="min-width:0;max-width:100%" id="build-list">${options||'<option disabled>尚无方案</option>'}</select>${options?'<button class="btn" data-action="build-load">载入</button><button class="btn" data-action="build-delete">移除</button>':''}</div>
+    <textarea class="select" id="build-text" placeholder="粘贴方案文本" aria-label="构筑分享内容" maxlength="200000" style="width:100%;height:70px;white-space:pre-wrap;overflow-wrap:anywhere"></textarea>
+    <div class="bench-actions"><button class="btn" data-action="build-export">导出</button><button class="btn" data-action="build-import">导入</button></div></details>`;
 }

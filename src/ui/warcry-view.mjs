@@ -54,7 +54,7 @@ function display(s, r) {
     if (info.exerts) active.push(`剩余竭尽 ${w.exerts} 次`);
   }
   return {
-    title:`自动战吼 · ${name}${status(s, r, info)}`,
+    title:`战吼 · ${name}${status(s, r, info)}`,
     stats,
     active:active.join(' · '),
     description:description(s, r, info),
@@ -74,9 +74,8 @@ export function warcryView(s, r) {
     <strong data-warcry="stats" class="gold">${content.stats}</strong>
     <div data-warcry="active">${content.active}</div>
     <p data-warcry="description">${content.description}</p>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${WARCRIES.map(gem => `<button type="button" class="btn small" data-action="warcry-quality" data-id="${gem.id}"${s.level < gem.unlockLevel || s.warcries.quality[gem.id] >= 20 || !(s.currency?.gemcutter > 0) ? ' disabled' : ''}>${gem.name} · 品质 ${s.warcries.quality[gem.id]}% · 棱石 +1%</button>`).join('')}</div>
-    <div>每 1% 战吼品质提高 ${WARCRIES[0].qualityStats['base_cooldown_speed_+%']}% 冷却恢复速度，与天赋的冷却恢复速度相加。</div>
-    <div>战斗中有有效目标、冷却结束且魔力足够时自动施放。当前挂机战斗按单体目标位于战吼范围内处理，普通、魔法、稀有、首领/唯一目标分别提供 1、2、10、20 威力。战吼共享主技能的连接部位，首孔匹配时享受插槽等级加成。基础等级自动选择角色等级与最终属性满足的最高一档，需求跟随宝石等级表。装备加级提高效果，属性需求由基础等级决定。一级需求也未满足时自动暂停，属性补足后继续施放。施放期间主技能暂停，切换战吼共用冷却。</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${WARCRIES.map(gem => `<button type="button" class="btn small" data-action="warcry-quality" data-id="${gem.id}"${s.level < gem.unlockLevel || s.warcries.quality[gem.id] >= 20 || !(s.currency?.gemcutter > 0) ? ' disabled' : ''}>${gem.name} ${s.warcries.quality[gem.id]}% · 棱石 +1%</button>`).join('')}</div>
+    <div class="muted">威力 普通 1 · 魔法 2 · 稀有 10 · 首领 20 · 品质每 1% 冷却恢复 +${WARCRIES[0].qualityStats['base_cooldown_speed_+%']}%</div>
   </details>`;
 }
 
@@ -99,7 +98,7 @@ export function updateWarcryView(s, r) {
     const gem = choices.find(item => item.id === button.dataset.id);
     const quality = s.warcries.quality[gem.id];
     button.disabled = s.level < gem.unlockLevel || quality >= 20 || !(s.currency?.gemcutter > 0);
-    const text = `${gem.name} · 品质 ${quality}% · 棱石 +1%`;
+    const text = `${gem.name} ${quality}% · 棱石 +1%`;
     if (text !== button.textContent) button.textContent = text;
   }
 }

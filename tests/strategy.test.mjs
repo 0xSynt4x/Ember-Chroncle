@@ -39,7 +39,7 @@ test('策略只允许生命药剂动作，并以原子方式拒绝技能和机�
 test('战斗策略界面不提供主技能切换，说明装备中的主动技能组都会自动释放',()=>{
   const html=strategyView(createGame('witch',732),value=>String(value));
   assert.doesNotMatch(html,/切换主技能|value=\"skill:/);
-  assert.match(html,/已装备的主动技能组都会自动释放/);
+  assert.match(html,/战斗策略 · 关 · 0\/8/);
   assert.match(html,/喝生命药剂/);
 });
 

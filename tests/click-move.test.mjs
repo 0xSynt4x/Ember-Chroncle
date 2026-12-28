@@ -26,8 +26,8 @@ test('悬停对比保留，拿起时不弹悬停',()=>{
 
 test('右键菜单保留工坊/洗练/出售入口',()=>{
   assert.ok(app.includes("addEventListener('contextmenu'"),'右键菜单');
-  assert.ok(app.includes("btn('open-craft','前往工坊（洗练）')"),'装备工坊入口');
-  assert.ok(app.includes("btn('flask-inspect','洗练药剂')"),'药剂洗练入口');
-  assert.ok(app.includes("btn('map-select','放入地图仪（加工/开启）')"),'地图加工入口');
+  assert.ok(app.includes("btn('open-craft','工坊')"),'装备工坊入口');
+  assert.ok(app.includes("btn('flask-inspect','洗练')"),'药剂洗练入口');
+  assert.ok(app.includes("btn('map-select','地图仪')"),'地图加工入口');
   assert.ok(app.includes("btn('salvage','出售'"),'出售入口');
 });

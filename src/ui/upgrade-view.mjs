@@ -9,14 +9,14 @@ function delta(n){
 }
 
 function weakness(s,r){
-  if(!s.equipment.weapon)return '主手空缺，直击参考 DPS 为 0，先装备主手。';
+  if(!s.equipment.weapon)return '主手空缺 · DPS 0';
   const gaps=[];
-  if(r.hitChance<.95)gaps.push(`命中率 ${pct(r.hitChance)}，可补命中值`);
+  if(r.hitChance<.95)gaps.push(`命中 ${pct(r.hitChance)}`);
   const low=Math.min(r.fireResistance,r.coldResistance,r.lightningResistance);
   const types=['火','冰','雷'].filter((_,i)=>[r.fireResistance,r.coldResistance,r.lightningResistance][i]===low);
   if(low<r.resistCap)gaps.push(`${types.join('、')}抗 ${pct(low)}，上限 ${pct(r.resistCap)}`);
-  if(s.zoneId>=6&&!r.chaosImmune&&r.chaosResistance<.75)gaps.push(`本区有混沌伤害，混沌抗性 ${pct(r.chaosResistance)}`);
-  return gaps.length?gaps.join('；')+'。':'命中与本区抗性暂无明显缺口。';
+  if(s.zoneId>=6&&!r.chaosImmune&&r.chaosResistance<.75)gaps.push(`混沌抗 ${pct(r.chaosResistance)}`);
+  return gaps.length?gaps.join(' · '):'无明显缺口';
 }
 
 export function upgradeView(s,esc){
@@ -48,21 +48,20 @@ export function upgradeView(s,esc){
   function row(x,title=''){
     return `<div style="padding-block:8px;border-block-start:1px solid var(--line)">
       ${title?`<strong class="gold">${title} · </strong>`:''}${esc(x.label)}
-      <div style="display:flex;flex-wrap:wrap;gap:2px 16px"><span>DPS ${delta(x.dps)}</span><span>平均有效生命 ${delta(x.hp)}</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:2px 16px"><span>DPS ${delta(x.dps)}</span><span>有效生命 ${delta(x.hp)}</span></div>
       ${x.notes?`<div class="gold">${esc(x.notes)}</div>`:''}</div>`;
   }
   function group(label,items,empty){
     return items.length?`<details><summary style="cursor:pointer;padding-block:10px">${label} · ${items.length} 种</summary>${items.map(x=>row(x)).join('')}</details>`:`<div class="muted">${empty}</div>`;
   }
   return `<div style="min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.7">
-    <div>直击参考 DPS <b>${fmt(stats.dps)}</b>　平均有效生命 <b>${fmt(ehp)}</b></div>
+    <div>DPS <b>${fmt(stats.dps)}</b>　有效生命 <b>${fmt(ehp)}</b></div>
     <p><strong class="gold">构筑短板</strong> · ${weakness(base,stats)}</p>
     <h3>推荐升级</h3>
-    <p class="muted">每次只换一件或点一处。推荐取另一项不降时的最大增幅，不计持续伤害。仅预览，不花点。</p>
     ${damage?row(damage,damage===tank?'攻防兼顾':'提升直击'):''}
     ${tank&&tank!==damage?row(tank,'提升生存'):''}
-    ${!damage&&!tank?'暂无能让一项提升、另一项不降的方案。':''}
-    ${group('行囊换装',gear,'行囊中暂无可装备的物品。')}
-    ${group('相邻天赋',talents,points?'暂无可点亮的相邻天赋。':'没有剩余天赋点。')}
+    ${!damage&&!tank?'<p class="muted">无双升方案</p>':''}
+    ${group('行囊换装',gear,'无可换装备')}
+    ${group('相邻天赋',talents,points?'无相邻天赋':'无天赋点')}
   </div>`;
 }

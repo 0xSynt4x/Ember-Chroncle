@@ -124,7 +124,7 @@ export function bagCard(s,i,esc,preferred){
     <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
-export function emptyBag(s){return `<div class="empty">${s.inventory.length?'没有符合筛选的装备。<button class="text-btn" data-action="bag-reset">清空筛选</button>':'行囊还是空的。<button class="text-btn" data-view="explore">去荒野寻宝</button>'}</div>`;}
+export function emptyBag(s){return `<div class="empty">${s.inventory.length?'无匹配<button class="text-btn" data-action="bag-reset">清空</button>':'空<button class="text-btn" data-view="explore">探索</button>'}</div>`;}
 // Paper-doll slot dimensions only; bag/stash footprints come from
 // itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
@@ -163,9 +163,9 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
     <div class="bag-settings-row">
       ${salvageControl('inventory-salvage')}${lootControl()}
       <span class="bag-actions-spacer"></span>
-      <button class="bag-action" data-action="legends" data-tip="传奇图鉴">${icon('book')}<span>图鉴</span></button>
-      <button class="bag-action" data-action="bag-organize" data-tip="自动整理">${icon('refresh')}<span>整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" data-tip="批量出售" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+      <button class="bag-action" data-action="legends">${icon('book')}<span>图鉴</span></button>
+      <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>整理</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
     </div>
   </div>`;
 }
@@ -239,7 +239,7 @@ function affixGuide(item,pool,esc){
     return `<li><span>${esc(rangeText(def))}<small>${side} · T${def.tier} · ${esc(modInfo(def))}</small></span>${conflict?`<b>${esc(conflict)}</b>`:''}</li>`;
   }).join('');
   const tier=Math.min(...pool.map(def=>def.tier));
-  return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><p>物等 ${item.level}，列出当前基底与势力可生成的各系列最高阶。权重按同侧候选计算，同组词缀互斥。标注“未结算”的效果仅作展示。</p><ul>${rows}</ul></details>`;
+  return `<details class="affix-guide"><summary>可洗词缀 · 最高 T${tier}</summary><ul>${rows}</ul></details>`;
 }
 
 // showSockets 只给点击详情弹窗：悬停卡只剩属性文本，孔与连接改在装备
@@ -284,18 +284,18 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
     <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(itemDisplayName(i,legendFor(i)))}</h3>
     <small>${fields(!i.name.includes(i.baseName)&&i.baseName)}</small></div></header>
-  <div class="foundation">${fields(`物品等级 ${i.level}`,`品质 ${i.quality||0}%`,
+  <div class="foundation">${fields(`物等 ${i.level}`,i.quality?`品质 +${i.quality}%`:'',
     i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
   ${showSockets?socketBoardHtml(s,i):''}
-  ${properties?`<div>${p?'':'基底 '}${properties}</div>`:''}
+  ${properties?`<div>${properties}</div>`:''}
   ${requirementHtml}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${abyssSocketCount(i)?`<div class="abyss-sockets">${socketedAbyssJewels(s,i).map((jewel,index)=>{
     const subsumed=i.subsumedModifiers?.[index];
-    return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${subsumed?'已吞噬稀有深渊珠宝（词缀保留）':jewel?esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`):'空孔 · 右键装备选择「深渊孔镶嵌」'}</span></div>`;
+    return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${subsumed?'已吞噬 · 词缀保留':jewel?esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`):'空孔'}</span></div>`;
   }).join('')}</div>`:''}
-  ${detail&&['rare','magic'].includes(i.rarity)?`<footer>前缀 ${i.prefixes.length}/${i.rarity==='rare'?3:1} · 后缀 ${i.suffixes.length}/${i.rarity==='rare'?3:1}</footer>`:''}${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
+  ${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
 }
 // Stat deltas if the candidate replaced the worn piece (hover compare).
 function impact(before,after,skillId){
@@ -326,14 +326,14 @@ function abyssSocketPanel(s,i,esc){
     &&!jewelInAbyssSocket(s,jewel.id));
   const holes=socketed.map((jewel,index)=>{
     const subsumed=i.subsumedModifiers?.[index];
-    if(subsumed)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>已吞噬稀有深渊珠宝，一条词缀保留于此孔</span></div>`;
+    if(subsumed)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>已吞噬 · 词缀保留</span></div>`;
     if(jewel)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}<small>${esc(jewelLines(jewel).join(' · '))}</small></span><button class="btn" data-action="abyss-unsocket" data-id="${esc(i.id)}" data-index="${index}">卸下</button></div>`;
     return `<div class="roll"><b>深渊孔 ${index+1}</b><span>空孔</span></div>`;
   }).join('');
   const list=candidates.length?candidates.map(jewel=>
     `<button class="btn" data-action="abyss-socket" data-id="${esc(i.id)}" data-index="${firstEmpty}" data-jewel="${esc(jewel.id)}" ${firstEmpty<0?'disabled':''} data-tip="${esc(jewelLines(jewel).join(' · '))}">${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}</button>`).join('')
-    :'<span class="muted">珠宝仓库中没有可镶嵌的深渊珠宝。</span>';
-  return `<div class="abyss-panel"><h4>深渊插槽</h4>${holes}<div class="abyss-candidates">${list}</div></div>`;
+    :'<span class="muted">无深渊珠宝</span>';
+  return `<div class="abyss-panel">${holes}<div class="abyss-candidates">${list}</div></div>`;
 }
 // Hover (detail=false) compares against the worn piece in the target
 // slot: worn plate + candidate plate + red/green stat deltas. The click
@@ -359,6 +359,6 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁装备':'锁定装备'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">前往工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下装备'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
-  return {title:`${name} · 装备详情`,html,actions};
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  return {title:name,html,actions};
 }

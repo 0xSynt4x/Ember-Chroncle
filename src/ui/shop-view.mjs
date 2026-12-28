@@ -52,14 +52,14 @@ function sellCounter(pendingSell,notice){
   if(pendingSell?.ok){
     body=`<div class="shop-sell-preview">
       <b>${esc(pendingSell.item.name)}</b>
-      <span>商人回收：<strong class="gold">${esc(pendingSell.text)}</strong></span>
+      <span>回收 <strong class="gold">${esc(pendingSell.text)}</strong></span>
       ${pendingSell.recipes.length?`<small>${pendingSell.recipes.map(esc).join('；')}</small>`:''}
       <span class="shop-sell-actions">
         <button type="button" class="btn primary" data-action="shop-sell-confirm" data-id="${esc(pendingSell.item.id)}">确认出售</button>
         <button type="button" class="btn" data-action="shop-sell-cancel">取消</button>
       </span></div>`;
   }else{
-    body=`<p class="shop-sell-hint">把行囊或仓库里的装备、药剂拖到这里售出，确认前先看回收收益。锁定物品不可售；整套稀有配方请用行囊的批量出售。</p>
+    body=`<p class="shop-sell-hint">拖装备 / 药剂到此出售</p>
       ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}`;
   }
   return `<section class="shop-sell" data-drop="shop" aria-label="出售柜台">
@@ -80,7 +80,7 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
     byLevel.get(entry.unlockLevel).push(entry);
   }
   const sections=[...byLevel].map(([level,group])=>`<section class="shop-level">
-    <h3>需求等级 ${level}<small>${esc(group[0].price.text)} / 颗</small></h3>
+    <h3>Lv.${level}</h3>
     <div class="shop-gems">${group.map(entry=>gemCard(s,entry,icon)).join('')}</div>
   </section>`).join('');
   const chip=(action,value,label,active)=>`<button type="button" class="filter-btn ${active?'active':''}" data-action="${action}" data-value="${value}" aria-pressed="${active}">${label}</button>`;
@@ -90,7 +90,7 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
     ${sellCounter(pendingSell,notice)}
     <div class="shop-tools">
       <div class="filter-group" role="group" aria-label="按属性筛选">
-        ${chip('shop-attr','all','全部属性',filters.attr==='all')}
+        ${chip('shop-attr','all','全部',filters.attr==='all')}
         ${SHOP_ATTRIBUTES.map(a=>chip('shop-attr',a.id,`${a.color} · ${a.name}`,filters.attr===a.id)).join('')}
       </div>
       <div class="filter-group" role="group" aria-label="按类型筛选">
@@ -98,8 +98,8 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
         ${chip('shop-kind','skill','主动',filters.kind==='skill')}
         ${chip('shop-kind','support','辅助',filters.kind==='support')}
       </div>
-      <label class="bag-search shop-search"><input id="shop-search" type="search" aria-label="搜索技能石" placeholder="搜技能石名称" value="${esc(filters.query||'')}"></label>
+      <label class="bag-search shop-search"><input id="shop-search" type="search" aria-label="搜索技能石" placeholder="搜名称" value="${esc(filters.query||'')}"></label>
     </div>
-    <div class="shop-catalog">${sections||'<p class="muted">没有符合筛选的技能石。</p>'}</div>
+    <div class="shop-catalog">${sections||'<p class="muted">无匹配</p>'}</div>
   </div>`;
 }

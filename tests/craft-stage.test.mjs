@@ -117,7 +117,7 @@ test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shi
   assert.doesNotMatch(app, /currency-grid|currency-action/);
   assert.match(app, /aria-disabled="\$\{!!operation\.blocked\}"/);
   assert.match(app, /CONFIRM_CURRENCIES\.includes\(currency\)/);
-  assert.match(app, /整组连用只确认这一次/);
+  assert.match(app, /连用中/);
   assert.match(app, /event\.shiftKey&&armed/);
   assert.match(app, /case 'craft-panel-tab'/);
   assert.match(app, /cell\.zone==='craft-stage'/);

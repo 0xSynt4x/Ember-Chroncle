@@ -11,8 +11,7 @@ export const costText = cost =>
 export function benchView(s, item, esc) {
   if (!item) return '';
   if (!['magic','rare'].includes(item.rarity) || item.corrupted || item.mirrored)
-    return `<section class="panel bench-panel"><div class="panel-head"><h2 class="panel-title">工艺台</h2></div>
-      <p class="bench-note">工艺台需要未腐化的魔法或稀有装备。</p></section>`;
+    return `<section class="panel bench-panel"><p class="bench-note">需未腐化魔法 / 稀有装备</p></section>`;
   const crafted = craftedAffixes(item);
   const recipes = benchRecipes(s, item);
   const group = (title, list) => list.length ? `<h3 class="bench-group">${title} · ${list.length}</h3>
@@ -25,14 +24,13 @@ export function benchView(s, item, esc) {
   const current = crafted.length ? `<div class="bench-current">
       ${crafted.map(a => `<span class="bench-crafted">${esc(META_GROUPS[a.group]?.name || pobModText(a))}</span>`).join('')}
       <button type="button" class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="remove">
-        移除工艺词缀 · ${esc(costText(REMOVE_CRAFTED_COST))}</button></div>` : '';
+        移除 · ${esc(costText(REMOVE_CRAFTED_COST))}</button></div>` : '';
   return `<section class="panel bench-panel"><div class="panel-head">
-      <h2 class="panel-title">工艺台</h2>
-      <span class="panel-sub">工艺词缀 ${crafted.length}/${craftedLimit(item)}</span></div>
+      <span class="panel-sub">工艺 ${crafted.length}/${craftedLimit(item)}</span></div>
     ${current}
     ${group('元工艺', recipes.filter(r => r.meta))}
     ${group('前缀', recipes.filter(r => !r.meta && r.mod.side === 'prefixes'))}
     ${group('后缀', recipes.filter(r => !r.meta && r.mod.side === 'suffixes'))}
-    ${recipes.length ? '' : '<p class="bench-note">没有符合部位与物等的配方。</p>'}
+    ${recipes.length ? '' : '<p class="bench-note">无配方</p>'}
   </section>`;
 }

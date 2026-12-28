@@ -191,7 +191,7 @@ export function filterGearBases(input){
   }
   const first=choices.find(choice=>!choice.hidden);
   const empty=!first;
-  automatic.textContent=empty?'没有匹配的基底':'自动选择基底';
+  automatic.textContent=empty?'无匹配基底':'自动基底';
   automatic.hidden=Boolean(query&&first);
   select.disabled=empty;
   panel.querySelector('[data-op="blank"]').disabled=empty;
@@ -223,16 +223,16 @@ export function gearView(s,esc,slot='helmet'){
   return `<details id="sand-gear" class="panel bench-panel" style="min-width:0;overflow-wrap:anywhere"><summary>装备试配</summary>
     <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-block:8px">
       <div style="${row}"><select class="select" id="sand-slot" aria-label="装备部位" style="${field}">${SLOTS.map(d=>`<option value="${d.id}"${slot===d.id?' selected':''}>${d.name}</option>`).join('')}</select>
-        <input type="search" class="select" id="sand-base-search" aria-label="搜索装备基底" aria-controls="sand-base" placeholder="中文名或英文名" style="${field}"${disabled}></div>
-      <div style="${row}"><select class="select" id="sand-base" aria-label="装备基底及需求等级" style="${field}"${disabled}><option value="">${bases.length?'自动选择基底':'暂无可用基底'}</option>${baseOptions}</select>
-        <button ${button} data-op="blank"${disabled}>${item?'替换为':'生成'}空白稀有装备</button></div>
+        <input type="search" class="select" id="sand-base-search" aria-label="搜索装备基底" aria-controls="sand-base" placeholder="搜基底" style="${field}"${disabled}></div>
+      <div style="${row}"><select class="select" id="sand-base" aria-label="装备基底及需求等级" style="${field}"${disabled}><option value="">${bases.length?'自动基底':'无可用基底'}</option>${baseOptions}</select>
+        <button ${button} data-op="blank"${disabled}>${item?'替换':'生成'}稀有</button></div>
       ${bases.length?'':`<small>${esc(noBaseReason(s,slot))}</small>`}
       ${weaponReason?`<p class="notice">主技能暂停：${esc(weaponReason)}。</p>`:''}
-      <strong>${item?`${esc(item.name)} · ${item.level} 级`:'此部位尚未装备'}</strong>
+      <strong>${item?`${esc(item.name)} · Lv.${item.level}`:'未装备'}</strong>
       ${lines}
-      <small>${editable?`前缀 ${item.prefixes.length}/3 · 后缀 ${item.suffixes.length}/3 · ${options.length?'取所选阶级上限':'无可添加词缀'}`:'生成后可添加普通词缀，仅替换沙盒内的装备。'}</small>
-      <select class="select" id="sand-mod" aria-label="普通词缀" style="${field};width:100%" ${options.length?'':'disabled'}>${modOptions||'<option>暂无可选词缀</option>'}</select>
+      <small>${editable?`前 ${item.prefixes.length}/3 · 后 ${item.suffixes.length}/3`:''}</small>
+      <select class="select" id="sand-mod" aria-label="普通词缀" style="${field};width:100%" ${options.length?'':'disabled'}>${modOptions||'<option>无词缀</option>'}</select>
       <div style="${row}"><select class="select" id="sand-tier" aria-label="词缀阶级" style="${field}" ${options.length?'':'disabled'}>${tierOptions||'<option>阶级</option>'}</select>
-        <button ${button} data-op="add" ${options.length?'':'disabled'}>添加词缀</button></div>
+        <button ${button} data-op="add" ${options.length?'':'disabled'}>添加</button></div>
     </div></details>`;
 }

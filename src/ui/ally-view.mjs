@@ -242,7 +242,7 @@ export function allyText(s,stats={}){
   const summaryName=source.isMinion?source.name:baseName;
   const formation=source.kind?displayKind(source.kind):source.family?displayFamily(source.family):baseName;
   const countLabel=capacity===null?units.length+' 名在场':'在场 '+units.length+'/'+capacity;
-  const lines=[summaryName+' · '+formation+' · '+countLabel];
+  const lines=[summaryName+(formation&&formation!==summaryName?' · '+formation:'')+' · '+countLabel];
   if(source.family){
     const family=displayFamily(source.family);
     if(family&&family!==source.name)lines[0]+=' · '+family;
@@ -323,7 +323,6 @@ export function allyView(s,access={},stats={}){
   const recallRemaining=Math.max(0,(Number(allies.recallAt)||0)-(Number(s.elapsed)||0));
   const recallDisabled=!allies.units?.length||recallRemaining>0;
   const buttons='<button type="button" class="btn small" style="min-height:44px;min-width:44px" data-action="ally" data-id="recall"'+(recallDisabled?' disabled':'')+'>'+ (recallRemaining>0?'召回 · '+seconds(recallRemaining):'召回')+'</button>';
-  const sourceLine=source.isMinion?'<p>召唤来源 · '+escape(source.name)+(source.family?' · '+escape(displayFamily(source.family)):'')+(source.kind?' · '+escape(displayKind(source.kind)):'')+(source.variant&&source.variant!=='base'?' · '+escape(displayVariant(source.variant,source.gem)):'')+'</p>':'';
   const mechanicSources=stats.mechanicAccess?.sources??[];
   const totemNames=mechanicSources.filter(entry=>entry.type==='ally'&&entry.id==='totem').map(entry=>entry.name);
   if(stats.ancestralBond)totemNames.push('先祖魂约天赋');
@@ -332,25 +331,23 @@ export function allyView(s,access={},stats={}){
   if(access.minion&&source.isMinion)sourceStates.push('召唤技能 · '+(source.name||'当前主技能'));
   if(access.totem)sourceStates.push('代施图腾 · '+(totemNames.join('、')||'有效图腾来源'));
   const sourceStatus=sourceStates.length
-    ?'<p>有效来源 · '+sourceStates.map(escape).join('；')+'</p>'
-    :'<p>当前没有有效召唤或图腾来源。来源恢复后按自动调度规则运行。</p>';
+    ?'<p>'+sourceStates.map(escape).join('；')+'</p>'
+    :'<p class="muted">无有效来源</p>';
   const spectreId=SPECTRE_CATALOG.some(entry=>entry.id===allies.selectedSpectreId)?allies.selectedSpectreId:DEFAULT_SPECTRE_ID;
   const spectreControl=source.family==='raise-spectre'
     ?'<label for="ally-spectre">幽魂类型</label><select id="ally-spectre" class="select" style="max-width:100%">'+
       SPECTRE_CATALOG.map(entry=>'<option value="'+escape(entry.id)+'"'+(entry.id===spectreId?' selected':'')+'>'+escape(entry.name)+' · '+escape(entry.id.split('/').at(-1))+'</option>').join('')+
-      '</select><p class="muted">从怪物目录选择幽魂，挂机时会自动按该怪物的生命、抗性与技能配置召唤。</p>'
+      '</select>'
     :'';
   const details=source.gem?.idleSimulation?.proxies?.join('；');
-  const instructions=source.gem
-    ? '<p>'+(details?escape(details)+'。':'')+'触发、冷却和召唤数量按当前技能状态显示。</p>'
-    : '<p>本作挂机调度器会使用已装配的召唤技能；图腾按有效来源自动代施。来源失效后停止新施放或补召，已生成单位按自身生命周期结算。</p>';
+  const instructions=details?'<p class="muted">'+escape(details)+'</p>':'';
   return '<details class="guide" id="ally-panel">'+
     '<summary style="cursor:pointer;color:var(--gold)">召唤物 · '+escape(source.name||modes[mode]||'待机')+'</summary>'+ 
-    '<p id="ally-status" style="white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums">'+status+'</p>'+sourceLine+
+    '<p id="ally-status" style="white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums">'+status+'</p>'+
     sourceStatus+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+buttons+'</div>'+spectreControl+instructions+
-    (mode==='pack'?'<p><strong>侍从小队</strong> · 战士在前排攻击，法师在后排施法。基础间隔各 1 秒，每次造成主技能基础直击伤害的 22%。发现新目标、召回或号召后会自动接敌。基础行走用时为战士 0.5 秒、法师 0.25 秒，召唤物移动速度缩短行走用时。</p>':'')+
-    (mode==='totem'?'<p><strong>代施图腾</strong> · 最多 '+allyCapacity('totem',stats)+' 座，每座基础代施间隔 1.5 秒，造成主技能基础直击伤害的 65%，沿用其伤害类型。</p>':'')+
-    (stats.convocationLevel&&['pack','minion'].includes(mode)?'<p><strong>自动号召</strong>由装备授予。召唤物受伤时消耗 6 点魔力，使存活召唤物每秒回复 2% 最大生命，持续 2 秒。冷却 3 秒，与手动召回分别计时。</p>':'')+
-    (mode==='pack'||mode==='totem'?'<p>敌人对你造成有效伤害时，前排额外承受该伤害的 40%。侍从生命不高于 25% 时自动献祭，为你回复最大生命的 8%。出战和减员补齐耗时为侍从 4 秒、图腾 '+seconds(placementDelay('totem',stats))+'。</p>':'')+
+    (mode==='pack'?'<p class="muted">间隔 1 秒 · 直击 22% · 行走 战士 0.5 秒 / 法师 0.25 秒</p>':'')+
+    (mode==='totem'?'<p class="muted">最多 '+allyCapacity('totem',stats)+' 座 · 间隔 1.5 秒 · 直击 65%</p>':'')+
+    (stats.convocationLevel&&['pack','minion'].includes(mode)?'<p class="muted">自动号召 · 6 魔力 · 回复 2%/秒 ×2 秒 · 冷却 3 秒</p>':'')+
+    (mode==='pack'||mode==='totem'?'<p class="muted">前排承伤 40% · 侍从 ≤25% 献祭回 8% · 补齐 侍从 4 秒 / 图腾 '+seconds(placementDelay('totem',stats))+'</p>':'')+
     '</details>';
 }

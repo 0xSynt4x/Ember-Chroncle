@@ -23,7 +23,7 @@ function cell(color, label, value, tip, attr = '') {
   return `<div class="sheet-cell" style="--cell-color:${color}" data-tip="${tip}"${attr}><i></i><span>${label}</span><strong>${value}</strong></div>`;
 }
 function group(title, cells) {
-  return `<section class="sheet-group"><h3>${title}</h3><div class="sheet-grid">${cells.join('')}</div></section>`;
+  return `<section class="sheet-group">${title?`<h3>${title}</h3>`:''}<div class="sheet-grid">${cells.join('')}</div></section>`;
 }
 
 export function renderCharacterSheet(stats, { charges } = {}) {
@@ -41,7 +41,7 @@ export function renderCharacterSheet(stats, { charges } = {}) {
   };
   const parts = s.damageParts || {};
   return `<div class="character-sheet">` +
-    group('生命 · 魔力 · 护盾', [
+    group('', [
       cell('#e05252', '生命', n(s.maxHp), `生命上限 ${n(s.maxHp)}${s.fullLife > s.maxHp ? `（总量 ${n(s.fullLife)}，预留 ${n(s.fullLife - s.maxHp)}）` : ''}`),
       cell('#4a7fd4', '魔力', n(s.manaCap), `可用魔力 ${n(s.manaCap)}${s.maxMana > s.manaCap ? `（总量 ${n(s.maxMana)}，预留 ${n(s.maxMana - s.manaCap)}）` : ''}`),
       cell('#7fd4e0', '护盾', n(s.barrierMax), `能量护盾上限 ${n(s.barrierMax)}，充能 ${n(s.chargeRate)}/秒`),
@@ -81,7 +81,7 @@ export function renderCharacterSheet(stats, { charges } = {}) {
       cell('#ffd21f', '闪电', n(parts.lightning), `单次闪电伤害 ${n(parts.lightning)}，闪电穿透 ${p1((s.elementalPenetration || 0) + (s.lightningPenetration || 0))}`),
       cell('#b06fd4', '混沌', n(parts.chaos), `单次混沌伤害 ${n(parts.chaos)}，混沌穿透 ${p1(s.chaosPenetration)}`),
     ]) +
-    group('吸血 · 回复', [
+    group('', [
       cell('#e05252', '生命偷取', p1(s.lifeLeech), `生命偷取 ${p1(s.lifeLeech)}，每秒上限 ${n(s.lifeLeechCap)}`),
       cell('#4a7fd4', '魔力偷取', p1(s.manaLeech), `魔力偷取 ${p1(s.manaLeech)}，每秒上限 ${n(s.manaLeechCap)}`),
       cell('#7fd4e0', '护盾偷取', p1(s.energyShieldLeech), `能量护盾偷取 ${p1(s.energyShieldLeech)}`),
@@ -89,12 +89,12 @@ export function renderCharacterSheet(stats, { charges } = {}) {
       cell('#e8b8b8', '击杀回血', n(s.lifeOnKill), `击杀回复生命 ${n(s.lifeOnKill)}`),
       cell('#8ab8e8', '击杀回魔', n(s.manaOnKill), `击杀回复魔力 ${n(s.manaOnKill)}`),
     ]) +
-    group('充能球', [
+    group('', [
       cell('#4caf6d', '狂怒', `${cur('frenzy')}<small>/${cap.frenzy}</small>`, `狂怒球 ${cur('frenzy')} / 上限 ${cap.frenzy}`),
       cell('#4a7fd4', '暴击', `${cur('power')}<small>/${cap.power}</small>`, `暴击球 ${cur('power')} / 上限 ${cap.power}`),
       cell('#e05252', '耐力', `${cur('endurance')}<small>/${cap.endurance}</small>`, `耐力球 ${cur('endurance')} / 上限 ${cap.endurance}`),
     ]) +
-    group('掉落', [
+    group('', [
       cell('#ffd21f', '数量 IIQ', p1(s.itemQuantity), `物品数量 ${p1(s.itemQuantity)}，递减后有效 ${p1(dim(s.itemQuantity))}`),
       cell('#ff9a3c', '稀有 IIR', p1(s.itemRarity), `物品稀有度 ${p1(s.itemRarity)}，递减后有效 ${p1(dim(s.itemRarity))}`),
       cell('#a8d48a', '经验', p1(s.experiencePct), `经验加成 ${p1(s.experiencePct)}`),

@@ -51,7 +51,7 @@ test('先点仓库技能选中 → 点空孔装入（反序也能装）', () => 
   assert.match(gemLoadoutView(state), new RegExp(`data-action="gem-focus" data-id="${gem.id}"`));
   focusGem(gem.id);
   const html = gemLoadoutView(state);
-  assert.match(html, /已选技能，点左侧空孔装入/);
+  assert.match(html, /gem-detail-bar/); // 选中条只留名称/等级徽章，操作说明在悬停里
   assert.match(html, new RegExp(
     `data-slot="weapon" data-index="${emptyIndex}" data-color="[^"]*" data-drop="gem-socket" data-occupied-by="" data-action="gem-socket" data-id="${gem.id}"`));
   const socketed = perform(state, 'gem-socket', {slot: 'weapon', index: emptyIndex, id: gem.id});

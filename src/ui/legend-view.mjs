@@ -52,13 +52,13 @@ export function legendView(s, part, weapon, uniqueId, filters = {}) {
   const selected = catalogue.find(def => def.id === uniqueId);
   const eligible = def => def.dropLevel <= offer.itemLevel;
   const controls = `<div class="legend-controls">
-    <input id="legend-search" type="search" placeholder="搜索传奇" aria-label="搜索传奇">
+    <input id="legend-search" type="search" placeholder="搜名称" aria-label="搜索传奇">
     <select class="select" id="legend-part" aria-label="部位">
-      ${option('all', '全部部位', slot)}${SLOTS.map(p => option(p.id, p.name, slot)).join('')}
+      ${option('all', '全部', slot)}${SLOTS.map(p => option(p.id, p.name, slot)).join('')}
     </select>
     ${slot === 'weapon' ? `<select class="select" id="legend-type" aria-label="武器类别">${Object.keys(WEAPON_TYPES).map(t => option(t, WEAPON_TYPES[t].name, type)).join('')}</select>` : ''}
     <select class="select" id="legend-tier" aria-label="档位">
-      ${option('all', '全部档位', filters.tier ?? 'all')}${[0,1,2,3,4,5].map(t => option(t, `T${t}`, filters.tier ?? 'all')).join('')}
+      ${option('all', '全部', filters.tier ?? 'all')}${[0,1,2,3,4,5].map(t => option(t, `T${t}`, filters.tier ?? 'all')).join('')}
     </select>
     <label class="legend-owned-toggle"><input type="checkbox" id="legend-owned" ${filters.ownedOnly ? 'checked' : ''}>已获得</label>
     <span class="legend-count">${owned.size} / ${pool.length}</span>
@@ -73,6 +73,6 @@ export function legendView(s, part, weapon, uniqueId, filters = {}) {
   </div>`;
   const canClaim = selected && eligible(selected) && offer.canClaim;
   const actions = `<button class="btn" data-action="bounties">首领悬赏</button>
-    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(uniqueDisplayName(selected))}」` : '请先选择传奇'}</button>`;
+    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(uniqueDisplayName(selected))}」` : '选一件传奇'}</button>`;
   return {title:'传奇图鉴', subtitle:'', body:huntView(s) + body, actions};
 }

@@ -18,7 +18,7 @@ test('随从出手倒计时包含当前移速下的剩余接敌与行动用时',
   const text=allyText(state,stats);
   assert.match(text,/战士侍从.*1.01 秒后攻击 · 接敌 0.39 秒/);
   assert.match(text,/法师侍从.*0.6 秒后施法 · 接敌 0.2 秒/);
-  assert.match(allyView(state,{pack:true},stats),/基础行走用时为战士 0.5 秒、法师 0.25 秒/);
+  assert.match(allyView(state,{pack:true},stats),/行走 战士 0.5 秒 \/ 法师 0.25 秒/);
 });
 
 test('零移动速度显示接敌暂停，抵达后的随从继续显示正常行动时钟',()=>{

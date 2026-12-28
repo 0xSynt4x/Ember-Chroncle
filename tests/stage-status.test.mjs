@@ -16,10 +16,10 @@ test('悬浮状态组：四按钮齐全，地图词缀与实战减免悬浮显�
     assert.ok(html.includes(`aria-label="${label}"`),`缺按钮 ${label}`);
   assert.match(html,/致命/);
   assert.match(html,/怪物暴击几率提高 180%/);
-  assert.match(html,/敌人暴击/);
+  assert.match(html,/敌暴击/);
   assert.match(html,/最近直击/);
   assert.match(html,/data-action="toggle-forecast"/);
-  assert.match(html,/已存 0\/4 套方案/);
+  assert.match(html,/0\/4 · 点击展开/);
 });
 
 test('角色状态：常驻与异常分组，异常带层数与剩余时间',()=>{
@@ -31,7 +31,7 @@ test('角色状态：常驻与异常分组，异常带层数与剩余时间',()=
   const stats=getStats(s);
   stats.persistentSkillStatus={x:{id:'pob-haste',active:true,level:20,pool:'mana',reservation:{cost:120}}};
   const html=dock(s,stats);
-  assert.match(html,/常驻光环 \/ 状态/);
+  assert.match(html,/常驻/);
   assert.match(html,/迅捷 · Lv\.20/);
   assert.match(html,/保留 120 魔力/);
   assert.match(html,/暴击球 ×3/);
@@ -39,7 +39,7 @@ test('角色状态：常驻与异常分组，异常带层数与剩余时间',()=
   assert.match(html,/异常/);
   assert.match(html,/点燃/);
   assert.match(html,/流血 ×2/);
-  assert.match(html,/剩余 5 秒/,'流血剩余取最长并向上取整');
+  assert.match(html,/流血 ×2<\/strong><small>5 秒/,'流血剩余取最长并向上取整');
   assert.match(html,/stage-dock-btn alert/,'有异常时状态按钮告警');
   assert.match(html,/stage-dock-badge alert">2</,'异常徽标计数');
 });
@@ -47,8 +47,8 @@ test('角色状态：常驻与异常分组，异常带层数与剩余时间',()=
 test('无地图无状态时显示空态，动画页整合且旧散乱面板移除',async t=>{
   const s=createGame('ranger',13);
   const html=dock(s);
-  assert.match(html,/当前没有地图词缀/);
-  assert.match(html,/无常驻状态/);
+  assert.match(html,/无词缀/);
+  assert.match(html,/常驻<\/div>\s*<p class="stage-pop-empty">无</);
   assert.match(html,/无异常/);
 
   globalThis.window={matchMedia:()=>({matches:true})};
@@ -108,6 +108,6 @@ test('部署物：陷阱自动投掷在角色状态里可见并聚合计数',()=
   const html=dock(s);
   assert.match(html,/部署物/);
   assert.match(html,/火焰陷阱 ×5/);
-  assert.match(html,/陷阱 · 自动投掷/);
+  assert.match(html,/火焰陷阱 ×5/);
   assert.doesNotMatch(html,/地雷 · 自动投掷/);
 });

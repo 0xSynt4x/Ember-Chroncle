@@ -76,7 +76,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   function render(){
     const s=state();if(owner!==s.classId){reset();owner=s.classId;}
     if(!selected)selected=CLASS_START_NODES[s.classId];
-    const allocated=new Set(s.allocated),cls=CLASSES.find(c=>c.id===s.classId);
+    const allocated=new Set(s.allocated);
     const lines=nodeDefinitions+roads.map(({a,b,d,main})=>`<path d="${d}" class="tree-connection ${main?'artery':''} ${allocated.has(a)&&allocated.has(b)?'active':''}" data-a="${a}" data-b="${b}"/>`).join('');
     const labels=CLASSES.map(c=>{const n=nodes.get(CLASS_START_NODES[c.id]);return `<text x="${n.x}" y="${n.y+50}" class="tree-label" style="--branch-color:${c.color}">${c.name}</text>`;}).join('');
     const marks=TREE_NODES.map(n=>{
@@ -88,7 +88,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
         ${seal||active?`<circle class="node-halo" r="${r*2.7}"/>`:''}<circle class="node-hit" r="${hit}"/>
         ${crowns[n.kind]||''}<circle class="node-frame" r="${r}"/>${badge}</g>`;
     }).join('');
-    return `<div class="tree-summary"><span><b>${cls.name}</b> · ${TREE_NODES.length} 节点 / ${TREE_NODES.filter(n=>n.kind==='keystone').length} 机制核心</span><span>${TREE_NODES.filter(n=>n.isJewelSocket).length} 个珠宝插槽</span></div><section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-tools"><div class="tree-tools-left"><b class="tree-point-count">${passivePoints(s)}<small>点可用</small></b><span>主树 <b>${refundCost(s)}</b> · 星团 ${clusterSpent(s)}<br><small>后悔石 ${s.currency.regret}</small><br><small>满级预算：99 个等级点 + Act 1–10 任务 23 点 + 默认全杀盗贼奖励 1 点 = 123；力量、敏捷、智慧无独立可分配点</small></span></div><div class="tree-actions"><button class="btn small" data-talent="home">${icon('crosshair')}职业起点</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="talent-route-tools"><label for="talent-search">${icon('crosshair')}<span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="名称、效果或编号" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；方向键选节点，回车分配，Shift描绘路线"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><div class="tree-legend" aria-hidden="true"><span><i class="socket"></i>珠宝插槽</span><span><i></i>小天赋</span><span><i class="notable"></i>大天赋</span><span><i class="keystone"></i>机制核心</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span class="tree-mouse-help">拖动平移 · 滚轮缩放 · 悬停看收益</span><span class="tree-touch-help">拖动平移 · 双指缩放 · 点按预览</span><span>点击分配路线 · Shift 描线 · 返还需确认</span></div></section>`;
+    return `<section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-tools"><div class="tree-tools-left"><b class="tree-point-count">${passivePoints(s)}<small>点可用</small></b><span>主树 <b>${refundCost(s)}</b> · 星团 ${clusterSpent(s)} · 后悔石 ${s.currency.regret}</span></div><div class="tree-actions"><button class="btn small" data-talent="home">${icon('crosshair')}起点</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="talent-route-tools"><label for="talent-search">${icon('crosshair')}<span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="名称、效果或编号" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；方向键选节点，回车分配，Shift描绘路线"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><div class="tree-legend" aria-hidden="true"><span><i class="socket"></i>珠宝</span><span><i></i>小点</span><span><i class="notable"></i>大点</span><span><i class="keystone"></i>核心</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span>拖动 · 滚轮/双指缩放 · 点击分配 · Shift 描线</span></div></section>`;
   }
   function clsFor(id){return CLASSES.find(c=>c.id===id);}
   function mount(){
@@ -200,12 +200,12 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     root.classList.toggle('is-searching',!!query.trim());
     for(const el of svg.querySelectorAll('.search-match'))el.classList.remove('search-match');
     for(const n of matches)markers.get(n.id).classList.add('search-match');
-    root.querySelector('#talent-search-count').textContent=query.trim()?`${matches.length} 个匹配`:'';
+    root.querySelector('#talent-search-count').textContent=query.trim()?`${matches.length}`:'';
     const results=root.querySelector('#talent-results');results.hidden=!show||!query.trim();
     results.replaceChildren();
     if(results.hidden)return;
     if(matches.length)appendResults(results);
-    else results.innerHTML='<span class="muted">没有匹配的天赋。试试“生命”或“暴击”。</span>';
+    else results.innerHTML='<span class="muted">无匹配</span>';
   }
   function appendResults(results){
     const batch=matches.slice(shown,shown+40);
@@ -229,20 +229,20 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,route,impact,start:id===CLASS_START_NODES[s.classId],canPay:route.length>0&&route.length<=passivePoints(s)};
   }
   function summary(p){
-    if(planning&&planned().includes(p.node.id))return '已加入试点 · 尚未花点';
-    if(planning&&p.active)return '试点期间保留已点天赋，退出试点后可返还。';
+    if(planning&&planned().includes(p.node.id))return '试点中';
+    if(planning&&p.active)return '已点亮 · 退出试点后返还';
     if(planning&&p.route.length)return `追加 ${p.route.length} 点 · 整组共 ${planned().length+p.route.length} 点`;
-    if(p.start)return '免费的职业起点 · 满级含全部剧情奖励共 123 点（等级 99 + Act 1–10 任务 23 + 默认全杀盗贼 1）';
-    if(p.active)return p.impact.length>1?`返还会断开 ${p.impact.length-1} 个已点节点 · 红色标出依赖，需先返还末端`:`可返还 1 点 · 消耗 1 颗后悔石，持有 ${p.s.currency.regret}`;
-    if(!p.route.length)return '描线时只能连接相邻节点；松开 Shift 恢复最短路线。';
-    return `${trace.length&&trace.at(-1)===p.node.id?'描绘路线':'最短路线'} ${p.route.length} 点 · 当前可用 ${passivePoints(p.s)} 点${p.canPay?'':` · 还缺 ${Math.max(0,p.route.length-passivePoints(p.s))} 点`}`;
+    if(p.start)return '起点 · 共 123 点';
+    if(p.active)return p.impact.length>1?`断开 ${p.impact.length-1} 个 · 先返末端`:`返还 1 点 · 1 后悔石（持有 ${p.s.currency.regret}）`;
+    if(!p.route.length)return '只能连相邻点';
+    return `路线 ${p.route.length} 点 · 可用 ${passivePoints(p.s)}${p.canPay?'':` · 缺 ${Math.max(0,p.route.length-passivePoints(p.s))}`}`;
   }
   function statCopy(p){
     if(planning&&p.node)p={...p,active:false,start:false,route:[...planned(),...p.route]};
     if(!p.active&&!p.route.length)return '';
     if(p.start)return '';
     const ids=p.active?p.impact:p.route,changes=talentStatChanges(p.s,ids,p.active),effects=ids.map(id=>nodes.get(id)).filter(n=>n.effect);
-    return `<div class="talent-stat-preview"><small>${p.active?'返还影响预览':'整条路线收益预览'} · 不会花点</small>${changes.length?changes.map(c=>`<div class="talent-stat-row" data-stat="${c.key}" data-before="${c.before}" data-after="${c.after}"><span>${c.label}</span><span>${num(c.before*(c.ratio?100:1))}${c.ratio?'%':''} → ${num(c.after*(c.ratio?100:1))}${c.ratio?'%':''}</span><b class="${c.good?'positive':'red'}">${c.delta>0?'+':''}${num(c.delta*(c.ratio?100:1))}${c.ratio?'百分点':''}</b></div>`).join(''):'<p>当前技能的面板属性没有变化。</p>'}${effects.length?`<p class="talent-mechanic-note">${effects.map(n=>`<b>${esc(n.name)}</b>：${esc(n.description)}`).join('<br>')}</p>`:''}<small>参考 DPS 不含持续、周期及条件伤害；机制收益与代价见说明。</small></div>`;
+    return `<div class="talent-stat-preview"><small>${p.active?'返还预览':'路线预览'}</small>${changes.length?changes.map(c=>`<div class="talent-stat-row" data-stat="${c.key}" data-before="${c.before}" data-after="${c.after}"><span>${c.label}</span><span>${num(c.before*(c.ratio?100:1))}${c.ratio?'%':''} → ${num(c.after*(c.ratio?100:1))}${c.ratio?'%':''}</span><b class="${c.good?'positive':'red'}">${c.delta>0?'+':''}${num(c.delta*(c.ratio?100:1))}${c.ratio?'百分点':''}</b></div>`).join(''):'<p>无面板变化</p>'}${effects.length?`<p class="talent-mechanic-note">${effects.map(n=>`<b>${esc(n.name)}</b>：${esc(n.description)}`).join('<br>')}</p>`:''}</div>`;
   }
   function refresh(){
     if(!root||!nodes.has(nodeId()))return;const p=preview(nodeId()),draft=planned(),route=new Set([...draft,...p.route]),impact=new Set(planning?[]:p.impact),routeEdges=new Set();
@@ -251,7 +251,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     const bar=root.querySelector('.talent-draft');bar.hidden=!planning;
     if(planning){
       const missing=draft.length-passivePoints(p.s);
-      const html=draft.length?`<b>试点 ${draft.length} 点 · ${missing>0?`还缺 ${missing} 点`:`分配后剩 ${-missing} 点`}</b><button class="text-btn" data-talent="undo">撤销上步</button><button class="text-btn" data-talent="review">整组收益</button><button class="btn primary small" data-talent="apply" ${missing>0?'disabled':''}>确认分配 ${draft.length} 点</button>`:'选择多个目标试点，确认分配才会花点。退出会清空试点。';
+      const html=draft.length?`<b>试点 ${draft.length} 点 · ${missing>0?`缺 ${missing} 点`:`剩 ${-missing} 点`}</b><button class="text-btn" data-talent="undo">撤销上步</button><button class="text-btn" data-talent="review">整组收益</button><button class="btn primary small" data-talent="apply" ${missing>0?'disabled':''}>确认分配 ${draft.length} 点</button>`:'选目标试点';
       if(bar.dataset.summary!==html){bar.innerHTML=html;bar.dataset.summary=html;}
     }
     for(const el of svg.querySelectorAll('.route,.refund-impact'))el.classList.remove('route','refund-impact');
@@ -270,12 +270,12 @@ export function createTalentView({getState,act,icon,openModal,toast}){
         if(p.s.allocated.includes(neighbor))links.get(edgeKey(id,neighbor))?.classList.add('refund-impact');
       }
     }
-    root.querySelector('#talent-route-summary').innerHTML=`<b>${esc(p.node.name)}</b><span>${esc(summary(p))}</span>${trace.length?'<button class="text-btn" data-talent="clear-trace">取消描线</button>':''}`;
-    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${p.start?'<span class="badge">起点不消耗点数</span>':p.active?`<button class="btn" data-talent="refund-node" data-id="${p.node.id}" ${!canRefundNode(p.s,p.node.id)||p.s.currency.regret<1?'disabled':''}>返还 · 1 后悔石</button>`:`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canPay?'':'disabled'}>分配${p.route.length>1?'路线':'天赋'} · ${p.route.length} 点</button>`}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
+    root.querySelector('#talent-route-summary').innerHTML=`<span>${esc(summary(p))}</span>${trace.length?'<button class="text-btn" data-talent="clear-trace">取消描线</button>':''}`;
+    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${p.start?'<span class="badge">起点 · 免费</span>':p.active?`<button class="btn" data-talent="refund-node" data-id="${p.node.id}" ${!canRefundNode(p.s,p.node.id)||p.s.currency.regret<1?'disabled':''}>返还 · 1 后悔石</button>`:`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canPay?'':'disabled'}>分配${p.route.length>1?'路线':'天赋'} · ${p.route.length} 点</button>`}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
     if(planning)root.querySelector('.talent-selection-action').innerHTML=`<button class="btn" data-talent="allocate" data-id="${p.node.id}" ${p.route.length?'':'disabled'}>${p.route.length?`加入试点 · ${p.route.length} 点`:p.active?'已点亮':'已在试点中'}</button><button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化</button>`;
     if(p.node.isJewelSocket){
       root.querySelector('.talent-selection-action').insertAdjacentHTML('beforeend',
-        `<button type="button" class="btn small" data-jewel-node="${p.node.id}">查看珠宝</button>`);
+        `<button type="button" class="btn small" data-jewel-node="${p.node.id}">珠宝</button>`);
     }
   }
   function showTip(el,event){
@@ -301,7 +301,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       }
       case 'undo':steps.pop();trace=[];hover=null;selected=planned().at(-1)||CLASS_START_NODES[state().classId];search(false);refresh();break;
       case 'review':{
-        const route=planned();openModal('整组试点收益',`共 ${route.length} 点 · 尚未分配`,steps.map(segment=>`<p>${esc(nodes.get(segment.at(-1)).name)} · ${segment.length} 点</p>`).join('')+statCopy({s:state(),route}));break;
+        const route=planned();openModal('试点收益',`${route.length} 点`,steps.map(segment=>`<p>${esc(nodes.get(segment.at(-1)).name)} · ${segment.length} 点</p>`).join('')+statCopy({s:state(),route}));break;
       }
       case 'apply':{
         const ids=planned();if(!planning||!ids.length||ids.length>passivePoints(state()))break;
@@ -317,9 +317,9 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       case 'allocate':commit(id);break;
       case 'details':{const p=preview(id);openModal(p.node.name,nodeSource(p.node),`${nodeDescription(p.node,true)}<p class="talent-tip-cost">${esc(summary(p))}</p>${statCopy(p)}`);break;}
       case 'refund-node':{
-        const p=preview(id);if(!canRefundNode(p.s,id)){toast(p.start?'职业起点不能返还。':summary(p),true);refresh();break;}
-        if(p.s.currency.regret<1){toast('返还需要 1 颗后悔石。',true);break;}
-        openModal(`返还${p.node.name}？`,'消耗 1 颗后悔石，返还 1 点天赋。',`${nodeDescription(p.node)}${p.node.kind==='notable'&&!p.node.isJewelSocket?'<p class="gold">返还区域内最后一个大天赋会清除该区专精。</p>':''}${statCopy(p)}`,`<button class="btn" data-action="close-modal" autofocus>保留天赋</button><button class="btn primary" data-action="talent-refund-confirm" data-id="${id}">确认消耗 1 颗后悔石</button>`);break;
+        const p=preview(id);if(!canRefundNode(p.s,id)){toast(p.start?'起点不能返还':summary(p),true);refresh();break;}
+        if(p.s.currency.regret<1){toast('需要 1 后悔石',true);break;}
+        openModal(`返还${p.node.name}？`,'1 后悔石 · 返还 1 点',`${nodeDescription(p.node)}${p.node.kind==='notable'&&!p.node.isJewelSocket?'<p class="gold">返还区域内最后一个大天赋会清除该区专精。</p>':''}${statCopy(p)}`,`<button class="btn" data-action="close-modal" autofocus>取消</button><button class="btn primary" data-action="talent-refund-confirm" data-id="${id}">确认返还</button>`);break;
       }
     }
   }

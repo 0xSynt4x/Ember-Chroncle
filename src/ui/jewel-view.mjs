@@ -44,7 +44,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
       const jewel=current(slot.branch);
       const status=jewel?esc(jewelName(jewel)):ready(slot)?'空槽':`还需 ${cost(slot)} 点`;
       return `<div class="school-row"><div><b>${slot.label}</b><small>${status}</small>${jewel?lines(jewel,slot.branch):''}</div>
-        <button class="btn small" data-jewel-socket="${esc(slot.branch)}" ${ready(slot)?'':'disabled'}>${jewel?'更换/取下':'镶嵌'}</button>
+        <button class="btn small" data-jewel-socket="${esc(slot.branch)}" ${ready(slot)?'':'disabled'}>${jewel?'更换':'镶嵌'}</button>
         <button class="btn small" data-jewel-locate="${slot.nodeId}">定位</button></div>`;
     }).join('');
     const bagRows=bag().map(j=>{
@@ -54,8 +54,8 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
           `<button class="btn small" data-jewel-craft="${id}" data-id="${esc(j.id)}" ${held||!state.currency[id]?'disabled':''}>${label}（${state.currency[id]||0}）</button>`).join('');
       return `<div class="school-row"><div><b>${esc(jewelTitle(j))}</b><small>${kindName[j.kind]} · ${rarityName[j.rarity]||''} · 物等 ${j.level}${held?' · 已镶嵌':''}</small>${lines(j)}</div><div>${craft}</div></div>`;
     }).join('');
-    openModal('珠宝','普通/深渊/星团珠宝按原版词缀掉落，判定内有传奇档（含守望之眼：光环词条只在对应光环开启时生效）；镶入已点亮的珠宝插槽生效，星团节点另花天赋点，星团插槽可嵌套更小的星团珠宝，深渊眼珠也可镶入装备深渊孔。',
-      `<h3>插槽</h3><div class="jewel-list">${socketRows}</div><h3>珠宝仓库（${bag().length}）</h3><div class="jewel-list">${bagRows||'<p class="muted">尚无珠宝，击败首领有几率掉落。</p>'}</div>`);
+    openModal('珠宝','',
+      `<h3>插槽</h3><div class="jewel-list">${socketRows}</div><h3>仓库（${bag().length}）</h3><div class="jewel-list">${bagRows||'<p class="muted">无珠宝</p>'}</div>`);
     document.querySelectorAll('[data-jewel-socket]').forEach(b=>b.onclick=()=>socketMenu(b.dataset.jewelSocket));
     document.querySelectorAll('[data-jewel-locate]').forEach(b=>b.onclick=()=>{closeModal();locate(b.dataset.jewelLocate);});
     document.querySelectorAll('[data-jewel-craft]').forEach(b=>b.onclick=()=>{if(act('jewel-craft',{id:b.dataset.id,currency:b.dataset.jewelCraft}).ok)overview();});
@@ -71,14 +71,14 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
       const kindLabel=node.kind==='notable'?' · 大点':node.kind==='keystone'?' · 基石'
         :node.kind==='socket'?' · 插槽':'';
       return `<div class="school-row"><div><b>${on?'✓ ':''}${esc(node.name)}${kindLabel}</b>${node.lines.map(l=>`<small>${esc(l)}</small>`).join('')}${nested?`<small>已镶：${esc(jewelName(nested))}</small>`:''}</div>
-        <div><button class="btn small" data-cluster-node="${node.index}">${on?'返还':'点亮（1 点）'}</button>
-        ${node.kind==='socket'&&on?`<button class="btn small" data-nested-socket="${esc(branch)}/${node.index}">${nested?'更换/取下':'镶嵌珠宝'}</button>`:''}</div></div>`;
+        <div><button class="btn small" data-cluster-node="${node.index}">${on?'返还':'点亮 · 1 点'}</button>
+        ${node.kind==='socket'&&on?`<button class="btn small" data-nested-socket="${esc(branch)}/${node.index}">${nested?'更换':'镶嵌'}</button>`:''}</div></div>`;
     }).join('')}`:'';
     const parent=branch.includes('/')?branch.slice(0,branch.lastIndexOf('/')):null;
     openModal(parent?'星团插槽':(SOCKETS.find(s=>s.branch===branch)?.label||branch),
-      jewel?`当前：${jewelName(jewel)}`:'选择一颗珠宝镶嵌。',
-      `${jewel?lines(jewel,branch):''}${cluster}<h3>仓库珠宝</h3>${options||'<p class="muted">仓库里没有未镶嵌的珠宝。</p>'}`,
-      `<button class="btn" data-jewel-back>返回</button>${jewel?'<button class="btn" data-jewel-remove>取下珠宝</button>':''}`);
+      jewel?jewelName(jewel):'',
+      `${jewel?lines(jewel,branch):''}${cluster}<h3>仓库</h3>${options||'<p class="muted">无可镶嵌珠宝</p>'}`,
+      `<button class="btn" data-jewel-back>返回</button>${jewel?'<button class="btn" data-jewel-remove>取下</button>':''}`);
     document.querySelector('[data-jewel-back]').onclick=()=>parent?socketMenu(parent):overview();
     document.querySelector('[data-jewel-remove]')?.addEventListener('click',()=>{if(act('jewel',{branch,id:null}).ok)socketMenu(branch);});
     document.querySelectorAll('[data-jewel-set]').forEach(b=>b.onclick=()=>{if(act('jewel',{branch,id:b.dataset.jewelSet}).ok)socketMenu(branch);});
