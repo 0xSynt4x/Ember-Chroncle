@@ -1,6 +1,8 @@
 import {pobRuntimeVaalProfile} from './pob-runtime-skills.mjs';
 
-const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool'];
+const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool', 'trapCharges', 'trapChargeTimer'];
+// Cooldown traps store 3 uses (PoE original); charges refill one by one.
+export const TRAP_CHARGE_CAP = 3;
 const runtimePools = new Set(['mana', 'life', 'none']);
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isPlainRecord = value => isRecord(value) &&
@@ -52,6 +54,8 @@ function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
       !Number.isSafeInteger(runtime.castCount) || runtime.castCount < 0 || runtime.castCount > 1e12 ||
       !Number.isSafeInteger(runtime.vaalSouls) || runtime.vaalSouls < 0 || runtime.vaalSouls > 100000 ||
       !Number.isSafeInteger(runtime.storedUses) || runtime.storedUses < 0 || runtime.storedUses > 1000 ||
+      !Number.isSafeInteger(runtime.trapCharges) || runtime.trapCharges < 0 || runtime.trapCharges > 10 ||
+      !Number.isFinite(runtime.trapChargeTimer) || runtime.trapChargeTimer < 0 || runtime.trapChargeTimer > 10000 ||
       !runtimePools.has(runtime.reservationPool)) {
     throw new Error('宝石运行状态数值无效：' + instanceId);
   }
@@ -79,6 +83,8 @@ export function newGemRuntimeEntry(definitionId, level = 1) {
     vaalSouls: 0,
     storedUses: 0,
     reservationPool: 'mana',
+    trapCharges: TRAP_CHARGE_CAP,
+    trapChargeTimer: 0,
     ...(profile ? {soulPreventionRemaining: 0} : {}),
   };
 }
@@ -92,6 +98,10 @@ export function gemRuntimeFor(state, instanceId) {
     state.gemRuntime[instanceId] = newGemRuntimeEntry(instance.definitionId, instance.level);
   }
   const runtime = state.gemRuntime[instanceId];
+  if (isPlainRecord(runtime)) {
+    if (runtime.trapCharges === undefined) runtime.trapCharges = TRAP_CHARGE_CAP;
+    if (runtime.trapChargeTimer === undefined) runtime.trapChargeTimer = 0;
+  }
   assertSerializableRuntimeEntry(instanceId, runtime, instance);
   return runtime;
 }

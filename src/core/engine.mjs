@@ -37,7 +37,7 @@ import {socketInfo,socketAction,validateSockets,SOCKET_CAP,gemColor} from '../it
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
-import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost} from '../skills/gem-runtime.mjs';
+import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost,TRAP_CHARGE_CAP} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
 import {BASE_WEIGHTS,DEFENSIVE_WEIGHT_MULTIPLIER,addDamageThreat,applyTaunt,chooseEnemyTarget,clearTaunt,decayThreat,validateThreat} from '../combat/threat.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
@@ -6623,6 +6623,18 @@ function advanceGameLoop(s,seconds){
       }
       if(!actionStats.gemLayout.mainActive)continue;
       runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
+      // Cooldown traps: 3 stored uses, refilled one at a time over the
+      // (recovery-scaled) cooldown; throwing speed gates the throw rate.
+      if(actionStats.trapMode&&actionStats.cooldown>0){
+        if(runtime.trapCharges===undefined){runtime.trapCharges=TRAP_CHARGE_CAP;runtime.trapChargeTimer=0;}
+        if(runtime.trapCharges<TRAP_CHARGE_CAP){
+          runtime.trapChargeTimer+=dt;
+          while(runtime.trapCharges<TRAP_CHARGE_CAP&&runtime.trapChargeTimer>=actionStats.cooldown){
+            runtime.trapCharges++;runtime.trapChargeTimer-=actionStats.cooldown;
+          }
+          if(runtime.trapCharges>=TRAP_CHARGE_CAP)runtime.trapChargeTimer=0;
+        }
+      }
       // Action speed floor: net action speed is
       // (1+actionSpeedPct)*(1-chill); the timer factor is floored
       // so the net never drops below the floor (interval already
@@ -6740,7 +6752,7 @@ function advanceGameLoop(s,seconds){
         }
         if(!actionStats.gemLayout.mainActive||!canAct||
             vaalCost!==null&&!vaalReady&&!minionFallback||
-            runtime.actionTimer<actionIntervalOf(actionStats)||runtime.cooldownRemaining>0||
+            runtime.actionTimer<actionIntervalOf(actionStats)||(actionStats.trapMode&&actionStats.cooldown>0?(runtime.trapCharges??TRAP_CHARGE_CAP)<=0:runtime.cooldownRemaining>0)||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(pool&&actionStats.manaOnHitIfManaFlaskRecent&&skill.tags.includes('攻击')
@@ -6816,7 +6828,11 @@ function advanceGameLoop(s,seconds){
         }
         runtime.castCount++;
         if(skill.tags.includes('反击'))s.recent.retaliation=s.elapsed;
-        runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
+        if(actionStats.trapMode&&actionStats.cooldown>0){
+          if(runtime.trapCharges===undefined){runtime.trapCharges=TRAP_CHARGE_CAP;runtime.trapChargeTimer=0;}
+          if(runtime.trapCharges>=TRAP_CHARGE_CAP)runtime.trapChargeTimer=0;
+          runtime.trapCharges=Math.max(0,runtime.trapCharges-1);
+        }else runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
           stats=getStats(s);support=supportBonuses(s,stats);
@@ -8201,6 +8217,12 @@ export function deserializeGame(text){
     if(item===null||item?.slot===id||isRingSlot(id)&&isRingSlot(item?.slot))continue;
     if(id==='offhand'&&item?.slot==='weapon')continue;
     throw Error('装备栏无效。');
+  }
+  for(const runtime of Object.values(raw.gemRuntime)){
+    if(runtime&&typeof runtime==='object'){
+      if(runtime.trapCharges===undefined)runtime.trapCharges=TRAP_CHARGE_CAP;
+      if(runtime.trapChargeTimer===undefined)runtime.trapChargeTimer=0;
+    }
   }
   try{validateGemRuntime(raw);}catch(error){throw Error('宝石运行状态无效：'+error.message);}
   validateActiveClock(raw, activeGemContexts(raw));

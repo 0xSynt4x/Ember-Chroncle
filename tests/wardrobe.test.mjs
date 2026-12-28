@@ -36,7 +36,7 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
     assert.match(html,/每秒 1\.45 次/);
     assert.match(html,/\d 孔/);
     assert.doesNotMatch(html,/PoB|游戏穿戴/);
-    assert.match(html,/gem-stats-unmet[^>]*><span><b>18<\/b><small>需求等级<\/small><\/span><span><b>65<\/b><small>智慧<\/small>/);
+    assert.match(html,/plate-requirements">需求：<span class="req-unmet">等级 18<\/span> · <span class="req-unmet">智慧 65<\/span>/);
     assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
   }
   assert.match(detail.actions,/data-action="equip"[^>]*disabled/);
@@ -109,7 +109,7 @@ test('an unwearable piece explains the exact modifier level requirement without 
   const {html,actions}=itemDetail(s,i,null,String,{detail:true});
   assert.match(html,/穿戴需要等级 65（还差 64）/);assert.doesNotMatch(html,/可穿戴|class="impact"/);
   assert.doesNotMatch(html,/PoB|游戏穿戴/);
-  assert.match(html,/gem-stats-unmet[^>]*><span><b>65<\/b><small>需求等级<\/small>/);
+  assert.match(html,/plate-requirements">需求：<span class="req-unmet">等级 65<\/span>/);
   assert.match(actions,/data-action="equip"[^>]*disabled/);
   assert.match(bagCard(s,i,String),/data-level="65"/);
 });

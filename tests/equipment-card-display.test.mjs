@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createGame,generateItem} from '../src/core/engine.mjs';
-import {itemDetail} from '../src/items/wardrobe.mjs';
+import {itemDetail,gridCell} from '../src/items/wardrobe.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 
 function candidate(s,english){
@@ -14,21 +14,22 @@ function candidate(s,english){
   return item;
 }
 
-test('equipment card hides met requirements and shows unmet ones red, gem-card style',()=>{
+test('equipment card shows full requirement line, unmet entries red (PoE style)',()=>{
   const s=createGame('witch',7);
   s.level=100;
   const easy=candidate(s,'Iron Ring');
   const met=itemDetail(s,easy,null,String).html;
-  assert.doesNotMatch(met,/PoB|游戏穿戴|gem-stats-unmet|需求等级/);
+  assert.doesNotMatch(met,/PoB|游戏穿戴|req-unmet/);
+  assert.match(met,/plate-requirements">需求：<span class="">等级 \d+<\/span>/);
   assert.match(met,/gem-chips/);
   assert.match(met,/gem-chip/);
   s.level=1;
   const hard=candidate(s,'Quartz Wand');
   const unmet=itemDetail(s,hard,null,String).html;
   assert.doesNotMatch(unmet,/PoB|游戏穿戴/);
-  assert.match(unmet,/gem-stats gem-stats-unmet plate-requirements/);
-  assert.match(unmet,/<b>18<\/b><small>需求等级<\/small>/);
-  assert.match(unmet,/<b>65<\/b><small>智慧<\/small>/);
+  assert.match(unmet,/plate-requirements">需求：<span class="req-unmet">等级 18<\/span>/);
+  assert.match(unmet,/<span class="req-unmet">智慧 65<\/span>/);
+  assert.match(gridCell(s,hard,String),/grid-item normal unusable[\s\S]*req-mark/);
 });
 
 test('no visible PoB wording remains in UI sources',()=>{

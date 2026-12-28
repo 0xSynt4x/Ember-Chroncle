@@ -88,7 +88,14 @@ function deploymentRows(s,icon){
     const key=`${d.kind}:${d.sourceId}`;
     groups.set(key,(groups.get(key)||0)+(d.count||1));
   }
-  return [...groups].map(([key,count])=>{
+  const chargeRows=Object.entries(s.gemRuntime||{})
+    .filter(([,runtime])=>runtime&&(runtime.trapCharges??3)<3)
+    .map(([instanceId,runtime])=>{
+      const definitionId=s.gemInstances?.[instanceId]?.definitionId;
+      const name=definitionId?pobGemDisplayName(definitionId).replace(/^PoB [^·]+· /,''):'陷阱';
+      return `<li style="--chip:#ffb35c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(name)} 充能 ${runtime.trapCharges}/3</strong><small>陷阱 · 冷却逐个回复</small></span></li>`;
+    }).join('');
+  return chargeRows+[...groups].map(([key,count])=>{
     const [kind,sourceId]=key.split(':');
     const [label,glyph,color]=DEPLOYMENT_KINDS[kind]||[kind,'spark','#edbb70'];
     const definitionId=s.gemInstances?.[sourceId]?.definitionId;

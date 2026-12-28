@@ -239,6 +239,7 @@ export function gemDisplayModel(id, {level = 1, quality = 0, name, description, 
   const attackSpeed = row.sourceTiming?.attackSpeedMultiplier;
   if (attackSpeed) metaLines.push(`基础攻击速度提高 ${fmt(attackSpeed)}%`);
   if (row.cooldown) metaLines.push(`冷却 ${fmt(row.cooldown)} 秒`);
+  if (row.cooldown && (data.tags||[]).some(tag=>/trap|陷阱/i.test(tag))) metaLines.push('可储存 3 次使用');
   if (row.soulPreventionDuration) metaLines.push(`灵魂获取受阻 ${fmt(row.soulPreventionDuration)} 秒`);
   if (row.vaalStoredUses > 1) metaLines.push(`可储存 ${row.vaalStoredUses} 次使用`);
 
@@ -256,6 +257,21 @@ export function gemDisplayModel(id, {level = 1, quality = 0, name, description, 
     statLines: gemStatLines(values),
     qualityLines,
   };
+}
+
+// Full requirement line with unmet entries in red (PoE style).
+// available: {level,strength,dexterity,intelligence}; missing keys
+// are treated as met so text-only surfaces stay neutral.
+export function requirementLineHtml(requirements, available = {}) {
+  const part = (label, key) => {
+    const value = requirements[key];
+    if (!value && key !== 'level') return '';
+    const unmet = available[key] !== undefined && available[key] < value;
+    return `<span class="${unmet ? 'req-unmet' : ''}">${label} ${value}</span>`;
+  };
+  const parts = [part('等级', 'level'), part('力量', 'strength'),
+    part('敏捷', 'dexterity'), part('智慧', 'intelligence')].filter(Boolean);
+  return `需求：${parts.join(' · ')}`;
 }
 
 export function requirementLine(requirements) {

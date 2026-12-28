@@ -16,7 +16,7 @@ import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../ski
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gearArt} from './gear-art.mjs';
-import {gemDisplayModel,gemTagZh,requirementLine} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementLine,requirementLineHtml} from './gem-display.mjs';
 import {socketPositions} from './socket-board.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -131,7 +131,7 @@ const gemTitle = (instance, definition) =>
 // shown by the shared custom hover system — never a native title, so the
 // two never stack. Covers definitions outside the catalogue lists too,
 // at the instance's own level/quality.
-export function gemInstanceTip(state, instanceId, icon = () => '', note = '') {
+export function gemInstanceTip(state, instanceId, icon = () => '', note = '', stats) {
   const instance = gemInstance(state, instanceId);
   if (!instance) return '';
   const definition = GEM_DEFINITIONS[instance.definitionId];
@@ -142,11 +142,11 @@ export function gemInstanceTip(state, instanceId, icon = () => '', note = '') {
   });
   const chips = (model?.tags?.length ? model.tags : ['通用'])
     .map(tag => `<span class="gem-chip">${escapeHtml(gemTagZh(tag))}</span>`).join('');
-  const meta = model ? [requirementLine(model.requirements), ...model.metaLines].join(' · ') : '';
+  const meta = model ? [requirementLineHtml(model.requirements, {level: state.level, strength: stats?.strength, dexterity: stats?.dexterity, intelligence: stats?.intelligence}), ...model.metaLines.map(escapeHtml)].join(' · ') : '';
   return `<div class="gem-card">
     <div class="hover-name">${icon(definition?.icon || 'gem')}${escapeHtml(name)}<span class="gem-card-level">等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}</span></div>
     <div class="gem-chips">${chips}</div>
-    ${meta ? `<div class="gem-card-note">${escapeHtml(meta)}</div>` : ''}
+    ${meta ? `<div class="gem-card-note">${meta}</div>` : ''}
     ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
     ${model?.statLines.length ? `<p class="gem-effect">${model.statLines.map(escapeHtml).join('<br>')}</p>` : ''}
     ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}

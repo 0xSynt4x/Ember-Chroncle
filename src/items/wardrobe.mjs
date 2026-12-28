@@ -16,6 +16,7 @@ import {BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,STASH_COLS,stashDisplayRows,bagLay
 import {itemSize,organizeGrid} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
+import {requirementLineHtml} from '../ui/gem-display.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -125,7 +126,7 @@ export function gridCell(s,i,esc,preferred,pos){
   const {ok}=wearRequirements(s,i,preferred);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}${ok?'':'，需求未满足'}">${gearArt(i)}${socketOverlayHtml(s,i)}${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
@@ -237,13 +238,11 @@ function affixGuide(item,pool,esc){
 // 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央位同为图标+悬停覆盖。
 function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
-  const {required,missing}=wearRequirements(s,i,slot);
+  const {required,available}=wearRequirements(s,i,slot);
   const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
   const type=baseTypeLabel(def);
-  // Same style as gem cards: only unmet requirements show, in red.
-  const unmet=[['需求等级','level'],['力量','strength'],['敏捷','dexterity'],['智慧','intelligence']]
-    .filter(([,key])=>missing[key]>0);
-  const requirementHtml=unmet.length?`<div class="gem-stats gem-stats-unmet plate-requirements">${unmet.map(([label,key])=>`<span><b>${required[key]}</b><small>${label}</small></span>`).join('')}</div>`:'';
+  // PoE style: full requirement line, unmet entries in red.
+  const requirementHtml=`<div class="plate-requirements">${requirementLineHtml(required,available)}</div>`;
   const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));

@@ -50,6 +50,8 @@ test('new Vaal instances expose source cost, stored-use capacity and prevention 
     vaalSouls: 0,
     storedUses: 0,
     reservationPool: 'mana',
+    trapCharges: 3,
+    trapChargeTimer: 0,
     soulPreventionRemaining: 0,
   });
   assert.equal(vaalSoulCost(state, instanceId), 30);
@@ -136,6 +138,8 @@ test('ordinary active skills keep the original runtime shape and stored-use beha
     vaalSouls: 0,
     storedUses: 0,
     reservationPool: 'mana',
+    trapCharges: 3,
+    trapChargeTimer: 0,
   });
   assert.deepEqual(gemRuntimeFor(state, instanceId), newGemRuntimeEntry());
   assert.equal(vaalSoulCost(state, instanceId), null);

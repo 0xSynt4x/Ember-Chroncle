@@ -256,9 +256,9 @@ const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content
   }
   if(el.dataset.shopGem){
     const entry=shopEntry(el.dataset.shopGem);
-    return entry?shopGemTip(state,entry,icon):'';
+    return entry?shopGemTip(state,entry,icon,getStats(state)):'';
   }
-  if(el.dataset.gemInstance)return gemInstanceTip(state,el.dataset.gemInstance,icon,el.dataset.gemNote||'');
+  if(el.dataset.gemInstance)return gemInstanceTip(state,el.dataset.gemInstance,icon,el.dataset.gemNote||'',getStats(state));
   const id=el.dataset.gemTile,g=[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(x=>x.id===id);
   return g?gemTileTip(state,g,SKILLS.includes(g)?'skill':'support',icon,getStats(state)):'';
 },extraClass:el=>el.dataset.tip?'text-tooltip':el.matches('[data-currency-tooltip]')?'currency-tooltip':el.dataset.flaskTip?'flask-tooltip':'gem-tooltip',onHide:el=>{

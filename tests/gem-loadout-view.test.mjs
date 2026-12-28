@@ -131,7 +131,7 @@ test('picker lists every copy level and sockets the chosen one', () => {
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
   assert.ok(!html.includes('title='));
-  assert.match(gemInstanceTip(state, high.id), /需求：等级 \d+/);
+  assert.match(gemInstanceTip(state, high.id), /需求：<span class="[^"]*">等级 \d+<\/span>/);
   // 弹窗固定 2 行 × 3 列 = 6 格：2 颗 + 4 个空位
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);
