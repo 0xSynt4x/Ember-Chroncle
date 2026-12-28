@@ -143,7 +143,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .skilllayout-left{--cell:min(48px,max(30px,calc((100cqw - 372px)/12)))}
 .skilllayout-doll{display:grid;gap:8px;justify-items:center}
 .skilllayout-doll .gem-paper-doll{--cell:inherit}
-.skilllayout-doll .gem-board{--sock:min(40px,calc(var(--cell)*.84))}
+.skilllayout-doll .gem-board{--sock:min(34px,calc(var(--cell)*.72))}
 .skilllayout-doll .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px)}
 .skilllayout-warehouse{width:100%}
 .skilllayout-catalog{border:1px solid var(--line);border-radius:8px;padding:14px}
@@ -152,13 +152,15 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .skilllayout-catalog .codex-search{flex:1 1 140px;min-width:0}
 .skilllayout-catalog .codex-category{background:#15161b;border:1px solid var(--line);color:var(--ink);padding:9px;border-radius:3px;min-width:0}
 @media(max-width:1100px){.skilllayout-page{grid-template-columns:minmax(0,1fr)}.skilllayout-left{--cell:min(48px,calc((100cqw - 56px)/12));justify-self:center;width:min(100%,632px)}}
-.gem-doll-slot{position:relative;overflow:hidden;align-items:center;justify-content:center}
-.gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;opacity:.45;pointer-events:none}
+/* Skill doll = bag doll cell verbatim (.doll-item rarity border, natural
+   art); only the interactive socket board overlays it, centred. */
+.gem-doll-slot{position:relative;overflow:hidden}
+.gem-doll-item{cursor:default}
+.gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gem-doll-art svg{max-width:100%;max-height:100%}
-.gem-doll-empty{color:#5b6b7a;font-size:12px}
-.gem-doll-nosocket{position:relative;color:var(--muted);font-size:10px;background:#0d1620cc;padding:1px 5px;border-radius:3px}
-.gem-doll-link{position:absolute;right:3px;top:2px;color:var(--gold);font-style:normal;font-size:10px;z-index:2}
-.gem-equipment-empty{opacity:.55}
+.gem-doll-item .gem-board{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0}
+.skilllayout-doll .flask-slots{justify-content:center;gap:2px}
+.skilllayout-doll .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
 .socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
 .socket-board-hover .gem-socket{cursor:default}
 .socket-board-hover .gem-disc{width:19px;height:19px;font-size:10px}

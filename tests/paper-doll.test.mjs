@@ -30,7 +30,7 @@ test('wardrobe and gem loadout both render through paperDollHtml', () => {
   assert.match(wardrobe, /import \{paperDollHtml\} from '\.\.\/ui\/paper-doll\.mjs'/);
   assert.match(wardrobe, /return paperDollHtml\(SLOTS,/);
   assert.match(loadout, /import \{paperDollHtml\} from '\.\/paper-doll\.mjs'/);
-  assert.match(loadout, /paperDollHtml\(SLOTS, \(\{id\}\) => renderDollSlot\(state, id\)/);
+  assert.match(loadout, /paperDollHtml\(SLOTS, \(\{id\}\) => renderDollSlot\(state, id, icon\)/);
   // Neither page hand-rolls doll-slot markup any more.
   assert.doesNotMatch(wardrobe, /class="doll-slot/);
   assert.doesNotMatch(loadout, /class="doll-slot/);

@@ -39,7 +39,7 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   assert.equal((html.match(/data-equipment-slot=/g) ?? []).length, equipmentSlotOrder.length);
   assert.match(html, /data-color="蓝"/);
   assert.match(html, /data-color="绿"/);
-  assert.match(html, /3连/);
+  assert.doesNotMatch(html, /3连|无插槽/);
   assert.equal((html.match(/gem-link-bar/g) ?? []).length, 2);
   assert.ok(!html.includes('title='), 'no native title fighting the custom hover card');
   assert.match(html, /data-gem-instance="gem-1" data-gem-note="点击卸下，或拖到仓库卸下"/);
@@ -185,11 +185,21 @@ test('技能页左纸娃娃+仓库、右目录，品质行与魔力行已删', (
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   const renderSkills = app.slice(app.indexOf('function renderSkills()'), app.indexOf('function formatStats'));
   assert.ok(renderSkills.indexOf('skilllayout-left') < renderSkills.indexOf('skilllayout-right'));
-  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state\)\}/);
+  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state,\{flaskRow:flaskRow\(\),icon\}\)\}/);
   assert.match(renderSkills, /skilllayout-right">\$\{renderSkillTiles/);
   assert.doesNotMatch(renderSkills, /gem-quality-bar|quality-mode|manaStrip/);
   assert.doesNotMatch(app, /qualityMode|quality-mode|supportManaNames/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.skilllayout-page\{[^}]*grid-template-columns:auto minmax\(0,1fr\)/);
   assert.doesNotMatch(css, /gem-quality-bar|gem-socket-layout|gem-doll-column/);
+});
+
+test('skill doll reuses bag doll visuals: rarity border, slot glyph, flask row, no text labels', () => {
+  const state = newState();
+  state.equipment.body = {id: 'b', name: '胸甲', rarity: 'rare', sockets: createSocketLayout([])};
+  const html = gemLoadoutView(state, {flaskRow: '<section class="flask-panel">FLASKS</section>', icon: name => `<svg data-icon="${name}"></svg>`});
+  assert.match(html, /class="doll-item rare gem-doll-item"/);
+  assert.match(html, /class="doll-empty"[^>]*><svg data-icon="sword">/);
+  assert.match(html, /FLASKS/);
+  assert.doesNotMatch(html, /无插槽|gem-doll-nosocket|gem-doll-link|gem-doll-empty/);
 });

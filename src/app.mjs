@@ -1052,7 +1052,7 @@ function inspectGem(kind,id){
 function renderSkills(){
   const stats=getStats(state);
   // Left: paper doll + gem warehouse in the bag's place. Right: catalog.
-  return `<div class="skilllayout-page"><div class="skilllayout-left">${gemLoadoutView(state)}</div><div class="skilllayout-right">${renderSkillTiles(state,{icon,stats})}</div></div>`;
+  return `<div class="skilllayout-page"><div class="skilllayout-left">${gemLoadoutView(state,{flaskRow:flaskRow(),icon})}</div><div class="skilllayout-right">${renderSkillTiles(state,{icon,stats})}</div></div>`;
 }
 function formatStats(stats) {
   return Object.entries(stats).map(([key, value]) => `${STAT_NAMES[key] || key} ${value >= 0 ? "+" : ""}${RATIO_STATS.includes(key) ? pct(value) : num(value)}`).join(" · ");
