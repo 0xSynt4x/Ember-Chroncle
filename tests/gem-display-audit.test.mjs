@@ -8,7 +8,8 @@ import {POB_PERSISTENT_EFFECT_GEMS} from '../src/skills/pob-persistent-effect-ru
 import {pobGemDisplayName} from '../src/skills/skill-data.mjs';
 import {gemDisplayModel, gemDisplayText} from '../src/ui/gem-display.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
-import {shopView} from '../src/ui/shop-view.mjs';
+import {shopView,shopGemTip} from '../src/ui/shop-view.mjs';
+import {shopEntry} from '../src/items/shop.mjs';
 
 // Display completeness audit for the 526 in-scope gems (coverage-matrix
 // denominator, including the two restored ancestral totems): every gem
@@ -140,9 +141,13 @@ test('hover card uses effective level and survives persistent gems', () => {
   assert.ok(tip.includes('品质效果'), tip);
 });
 
-test('shop card title carries the full gem card', () => {
+test('shop tiles are icon-only and hover carries the full gem card', () => {
   const s = createGame('shadow', 5);
   const html = shopView(s, {attr: 'all', kind: 'all', query: '多重投射物'}, null, '');
-  assert.ok(html.includes('发射 2 额外 投射物'), '商店悬停应写明多重投射物加几根');
-  assert.ok(html.includes('魔力倍率 130%'));
+  assert.ok(html.includes('data-shop-gem='), '商店格走统一悬停');
+  assert.ok(!html.includes('title='), '商店格不用原生 title 说明书');
+  const entry = shopEntry('pob-support-lesser-multiple-projectiles');
+  const tip = shopGemTip(s, entry);
+  assert.ok(tip.includes('发射 2 额外 投射物'), '商店悬停应写明多重投射物加几根');
+  assert.ok(tip.includes('魔力倍率 130%'));
 });

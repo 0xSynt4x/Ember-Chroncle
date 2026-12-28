@@ -1,9 +1,9 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
 import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
-import {shopView} from './ui/shop-view.mjs';
+import {shopView,shopGemTip} from './ui/shop-view.mjs';
 import {BAG_CELLS,GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
-import {sellPreview} from './items/shop.mjs';
+import {sellPreview,shopEntry} from './items/shop.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
@@ -242,7 +242,7 @@ const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['shop','coin','商店'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、查看并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
 
-const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-currency-tooltip],[data-flask-tip]',extraContent:el=>{
+const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip]',extraContent:el=>{
   if(el.matches('[data-currency-tooltip]')){
     const currency=CURRENCIES.find(c=>c.id===el.dataset.currencyTooltip),isMap=el.dataset.map==='true';
     const item=isMap?state.maps.find(m=>m.id===el.dataset.id):findItem(el.dataset.id);
@@ -252,6 +252,10 @@ const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content
     const slot=(state.flasks||[]).find(x=>x.flask?.id===el.dataset.flaskTip);
     const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===el.dataset.flaskTip);
     return flask?flaskTip(flask,slot):'';
+  }
+  if(el.dataset.shopGem){
+    const entry=shopEntry(el.dataset.shopGem);
+    return entry?shopGemTip(state,entry,icon):'';
   }
   const id=el.dataset.gemTile,g=[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(x=>x.id===id);
   return g?gemTileTip(state,g,SKILLS.includes(g)?'skill':'support',icon,getStats(state)):'';
@@ -1389,7 +1393,7 @@ function shopDialog(){
 }
 function renderShop(){
   const dialog=shopDialog();
-  dialog.innerHTML=`<div class="modal-head shop-head"><div><h2 id="shop-title">商店</h2><p>技能石按需求等级与属性陈列，购买入技能石仓库；拖装备到柜台售出。</p></div><button class="modal-close" data-action="shop-close" aria-label="关闭商店">${icon('close')}</button></div><div class="modal-body shop-body">${shopView(state,shopFilters,pendingShopSell,shopNotice)}</div>`;
+  dialog.innerHTML=`<div class="modal-head shop-head"><div><h2 id="shop-title">商店</h2><p>技能石按需求等级与属性陈列，购买入技能石仓库；拖装备到柜台售出。</p></div><button class="modal-close" data-action="shop-close" aria-label="关闭商店">${icon('close')}</button></div><div class="modal-body shop-body">${shopView(state,shopFilters,pendingShopSell,shopNotice,icon)}</div>`;
 }
 function openShop(){
   if(!state)return;

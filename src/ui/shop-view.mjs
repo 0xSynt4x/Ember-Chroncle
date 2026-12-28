@@ -4,25 +4,47 @@
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
-import {gemDisplayText} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementLine} from './gem-display.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
 
-function gemCard(s,entry){
+// Icon tile only: icon + small name + price badge. Details live in the
+// hover card (shopGemTip), shown by the shared hover system and hidden
+// as soon as the pointer leaves the tile (never pinned).
+function gemCard(s,entry,icon){
   const have=s.currency[entry.price.currency]||0;
   const afford=have>=entry.price.count;
   const owned=ownedGemCount(s,entry.id);
   const warehouseFull=gemWarehouseFull(s,entry.id);
+  const note=warehouseFull?'仓库已满':afford?'':`持有 ${have}，余额不足`;
   return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
-    data-action="shop-buy" data-id="${esc(entry.id)}"
-    title="${esc(gemDisplayText(entry.id,{level:1,name:entry.name,tags:entry.tags})||entry.name)}\n${esc(entry.price.text)}${warehouseFull?'（仓库已有 6 颗，放不下）':afford?'':`（持有 ${have}，余额不足）`}"
-    aria-label="购买${esc(entry.name)}，${esc(entry.price.text)}">
-    <span class="shop-gem-disc" aria-hidden="true">${esc(entry.name.slice(0,1))}</span>
-    <span class="shop-gem-copy"><b>${esc(entry.name)}</b>
-    <small>${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name}${owned?` · 持有 ${owned}`:''}${warehouseFull?' · 仓库已满':''}</small></span>
-    <span class="shop-gem-price">${esc(entry.price.text)}</span>
+    data-action="shop-buy" data-id="${esc(entry.id)}" data-shop-gem="${esc(entry.id)}"
+    aria-label="购买${esc(entry.name)}，${entry.kind==='skill'?'主动':'辅助'}，${esc(entry.price.text)}${owned?`，持有 ${owned}`:''}${note?`，${note}`:''}">
+    <span class="shop-gem-disc" aria-hidden="true">${icon(entry.icon)}</span>
+    <span class="shop-gem-name">${esc(entry.name)}</span>
+    ${owned?`<span class="shop-gem-owned" aria-hidden="true">${owned}</span>`:''}
+    <span class="shop-gem-price">${esc(entry.price.text.replace('石',''))}</span>
   </button>`;
+}
+
+// Unified gem card (same markup as skill tiles) at the sold level 1,
+// plus the price line. Rendered by the shared hover system.
+export function shopGemTip(s,entry,icon=()=>''){
+  const model=gemDisplayModel(entry.id,{level:1,name:entry.name,description:entry.description,tags:entry.tags});
+  const have=s.currency[entry.price.currency]||0;
+  const owned=ownedGemCount(s,entry.id);
+  const chips=(model?.tags?.length?model.tags:entry.tags).map(tag=>`<span class="gem-chip">${esc(gemTagZh(tag))}</span>`).join('');
+  const meta=model?[requirementLine(model.requirements),...model.metaLines].join(' · '):'';
+  return `<div class="gem-card">
+    <div class="hover-name" style="color:var(--gem-color,#cfc8b4)">${icon(entry.icon)}${esc(entry.name)}<span class="gem-card-level">等级1</span></div>
+    <div class="gem-chips">${chips}</div>
+    ${meta?`<div class="gem-card-note">${esc(meta)}</div>`:''}
+    ${model?.description?`<p class="gem-effect">${esc(model.description)}</p>`:''}
+    ${model?.statLines.length?`<p class="gem-effect">${model.statLines.map(esc).join('<br>')}</p>`:''}
+    ${model?.qualityLines.length?`<div class="gem-card-note">${model.qualityLines.map(esc).join('<br>')}</div>`:''}
+    <div class="gem-card-status">${esc(entry.price.text)} · 持有 ${have}${owned?` · 已拥有 ${owned} 颗`:''}</div>
+  </div>`;
 }
 
 function sellCounter(pendingSell,notice){
@@ -45,7 +67,7 @@ function sellCounter(pendingSell,notice){
 }
 
 // filters: {attr:'all'|attribute id, kind:'all'|'skill'|'support', query}
-export function shopView(s,filters,pendingSell,notice){
+export function shopView(s,filters,pendingSell,notice,icon=()=>''){
   const query=(filters.query||'').trim().toLowerCase();
   const entries=shopCatalog().filter(entry=>
     (filters.attr==='all'||entry.attribute.id===filters.attr)
@@ -59,7 +81,7 @@ export function shopView(s,filters,pendingSell,notice){
   }
   const sections=[...byLevel].map(([level,group])=>`<section class="shop-level">
     <h3>需求等级 ${level}<small>${esc(group[0].price.text)} / 颗</small></h3>
-    <div class="shop-gems">${group.map(entry=>gemCard(s,entry)).join('')}</div>
+    <div class="shop-gems">${group.map(entry=>gemCard(s,entry,icon)).join('')}</div>
   </section>`).join('');
   const chip=(action,value,label,active)=>`<button type="button" class="filter-btn ${active?'active':''}" data-action="${action}" data-value="${value}" aria-pressed="${active}">${label}</button>`;
   return `<div class="shop">

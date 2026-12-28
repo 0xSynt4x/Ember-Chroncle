@@ -58,7 +58,7 @@ export function shopCatalog(){
     ...SKILLS.filter(sellable).map(gem=>({...gem,kind:'skill'})),
     ...SUPPORTS.filter(sellable).map(gem=>({...gem,kind:'support'})),
   ].map(gem=>({
-    id:gem.id,name:gem.name,kind:gem.kind,
+    id:gem.id,name:gem.name,kind:gem.kind,icon:gem.icon,description:gem.description,
     unlockLevel:gem.unlockLevel||1,
     attribute:attributeOf(gem),
     price:gemPrice(gem),
