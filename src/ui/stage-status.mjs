@@ -32,8 +32,8 @@ function mapModsPop(s,stats,icon){
     return def?`<li><b>${esc(def.name)}</b><span>${esc(mapRiskText(map,def,mod.value))}</span></li>`:'';
   }).filter(Boolean)||[];
   return `<div class="stage-pop-head">${icon('mountain')}<strong>${map?`T${map.tier} · ${esc(map.name)}`:'地图词缀'}</strong></div>
-    ${mods.length?`<ul class="stage-mod-list">${mods.join('')}</ul>`:'<p class="stage-pop-empty">当前没有地图词缀</p>'}
-    <div class="stage-pop-foot">敌人暴击 ${pct(stats.enemyCritChance||0)} · 额外暴击倍率 +${pct(enemyCritMultiplier(stats)-1)}</div>`;
+    ${mods.length?`<ul class="stage-mod-list">${mods.join('')}</ul>`:'<p class="stage-pop-empty">无词缀</p>'}
+    <div class="stage-pop-foot">敌暴击 ${pct(stats.enemyCritChance||0)} · 倍率 +${pct(enemyCritMultiplier(stats)-1)}</div>`;
 }
 
 function persistentRows(s,stats,icon){
@@ -50,17 +50,17 @@ function persistentRows(s,stats,icon){
     const stacks=s.charges.stacks[id]||[];
     if(!stacks.length)continue;
     const remain=Math.max(...stacks);
-    rows.push({glyph,color,name:`${name} ×${stacks.length}`,note:remain>0?`剩余 ${secs(remain)}`:'常驻'});
+    rows.push({glyph,color,name:`${name} ×${stacks.length}`,note:remain>0?secs(remain):'常驻'});
   }
-  if(s.fortifyStacks>0)rows.push({glyph:'shield',color:'#8edce2',name:`护体 ×${s.fortifyStacks}`,note:`剩余 ${secs(s.fortifyTimer)}`});
+  if(s.fortifyStacks>0)rows.push({glyph:'shield',color:'#8edce2',name:`护体 ×${s.fortifyStacks}`,note:secs(s.fortifyTimer)});
   const onslaughtRemain=(s.onslaughtUntil||0)-s.elapsed;
   if(stats.onslaughtActive||onslaughtRemain>0)
-    rows.push({glyph:'wind',color:'#a8e6a1',name:'猛攻',note:onslaughtRemain>0?`剩余 ${secs(onslaughtRemain)}`:'常驻'});
+    rows.push({glyph:'wind',color:'#a8e6a1',name:'猛攻',note:onslaughtRemain>0?secs(onslaughtRemain):'常驻'});
   for(const slot of s.flasks||[]){
     if(!slot.flask||slot.activeUntil<=s.elapsed)continue;
-    rows.push({glyph:'potion',color:'#ff9184',name:flaskName(slot.flask),note:`效果剩余 ${secs(slot.activeUntil-s.elapsed)}`});
+    rows.push({glyph:'potion',color:'#ff9184',name:flaskName(slot.flask),note:secs(slot.activeUntil-s.elapsed)});
   }
-  if(s.flaskHealing>0)rows.push({glyph:'heart',color:'#ff8f9a',name:'生命药剂回复',note:'持续回复中'});
+  if(s.flaskHealing>0)rows.push({glyph:'heart',color:'#ff8f9a',name:'生命药剂',note:'回复中'});
   return rows.map(row=>`<li style="--chip:${row.color}"><span class="stage-chip-icon">${icon(row.glyph)}</span><span class="stage-chip-copy"><strong>${esc(row.name)}</strong><small>${esc(row.note)}</small></span></li>`).join('');
 }
 
@@ -68,12 +68,12 @@ function ailmentRows(s,icon){
   const state=s.playerAilments||{};
   const rows=[];
   for(const [id,name,glyph,color] of AILMENTS){
-    if(state[id]>0)rows.push({glyph,color,name,note:`剩余 ${secs(state[id])}`});
+    if(state[id]>0)rows.push({glyph,color,name,note:secs(state[id])});
   }
   const bleeds=state.bleeds||[];
   if(bleeds.length)rows.push({glyph:'bleed',color:'#ff6b6b',name:`流血 ×${bleeds.length}`,
-    note:`剩余 ${secs(Math.max(...bleeds.map(b=>b.remaining)))}`});
-  if(s.stunTimer>0)rows.push({glyph:'crosshair',color:'#d8b77a',name:'眩晕',note:`剩余 ${secs(s.stunTimer)}`});
+    note:secs(Math.max(...bleeds.map(b=>b.remaining)))});
+  if(s.stunTimer>0)rows.push({glyph:'crosshair',color:'#d8b77a',name:'眩晕',note:secs(s.stunTimer)});
   return {count:rows.length,html:rows.map(row=>`<li style="--chip:${row.color}"><span class="stage-chip-icon">${icon(row.glyph)}</span><span class="stage-chip-copy"><strong>${esc(row.name)}</strong><small>${esc(row.note)}</small></span></li>`).join('')};
 }
 
@@ -93,14 +93,14 @@ function deploymentRows(s,icon){
     .map(([instanceId,runtime])=>{
       const definitionId=s.gemInstances?.[instanceId]?.definitionId;
       const name=definitionId?pobGemDisplayName(definitionId).replace(/^PoB [^·]+· /,''):'陷阱';
-      return `<li style="--chip:#ffb35c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(name)} 充能 ${runtime.trapCharges}/3</strong><small>陷阱 · 冷却逐个回复</small></span></li>`;
+      return `<li style="--chip:#ffb35c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(name)} 充能 ${runtime.trapCharges}/3</strong><small>冷却回复</small></span></li>`;
     }).join('');
   return chargeRows+[...groups].map(([key,count])=>{
     const [kind,sourceId]=key.split(':');
     const [label,glyph,color]=DEPLOYMENT_KINDS[kind]||[kind,'spark','#edbb70'];
     const definitionId=s.gemInstances?.[sourceId]?.definitionId;
     const name=definitionId?pobGemDisplayName(definitionId).replace(/^PoB [^·]+· /,''):label;
-    return `<li style="--chip:${color}"><span class="stage-chip-icon">${icon(glyph)}</span><span class="stage-chip-copy"><strong>${esc(name)} ×${count}</strong><small>${label} · 自动投掷</small></span></li>`;
+    return `<li style="--chip:${color}"><span class="stage-chip-icon">${icon(glyph)}</span><span class="stage-chip-copy"><strong>${esc(name)} ×${count}</strong><small>${label}</small></span></li>`;
   }).join('');
 }
 
@@ -109,10 +109,10 @@ function statusPop(s,stats,icon){
   const ailments=ailmentRows(s,icon);
   const deployments=deploymentRows(s,icon);
   const paused=stats.gemLayout&&!stats.gemLayout.mainActive&&stats.gemLayout.mainReason
-    ?`<div class="stage-pop-group ailment">主技能暂停</div><ul class="stage-chip-list"><li style="--chip:#ff9a5c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(stats.gemLayout.mainReason)}</strong><small>满足前以普通攻击兜底</small></span></li></ul>`:'';
+    ?`<div class="stage-pop-group ailment">主技能暂停</div><ul class="stage-chip-list"><li style="--chip:#ff9a5c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(stats.gemLayout.mainReason)}</strong><small>普通攻击兜底</small></span></li></ul>`:'';
   return `<div class="stage-pop-head">${icon('spark')}<strong>角色状态</strong></div>${paused}
-    <div class="stage-pop-group">常驻光环 / 状态</div>
-    ${persistent?`<ul class="stage-chip-list">${persistent}</ul>`:'<p class="stage-pop-empty">无常驻状态</p>'}
+    <div class="stage-pop-group">常驻</div>
+    ${persistent?`<ul class="stage-chip-list">${persistent}</ul>`:'<p class="stage-pop-empty">无</p>'}
     ${deployments?`<div class="stage-pop-group">部署物</div><ul class="stage-chip-list">${deployments}</ul>`:''}
     <div class="stage-pop-group ailment">异常</div>
     ${ailments.count?`<ul class="stage-chip-list">${ailments.html}</ul>`:'<p class="stage-pop-empty">无异常</p>'}`;
@@ -141,7 +141,7 @@ export function stageStatusDock(s,stats,{icon}){
     ${item('shield','实战减免',0,mitigationPop(s,icon))}
     <div class="stage-dock-item">
       <button type="button" class="stage-dock-btn" data-action="toggle-forecast" aria-expanded="false" aria-label="挂机预测">${icon('clock')}${plans?`<b class="stage-dock-badge">${plans}</b>`:''}</button>
-      <div class="stage-pop stage-pop-hint" role="tooltip"><div class="stage-pop-head">${icon('clock')}<strong>挂机预测</strong></div><p class="stage-pop-empty">已存 ${plans}/4 套方案 · 点击展开</p></div>
+      <div class="stage-pop stage-pop-hint" role="tooltip"><div class="stage-pop-head">${icon('clock')}<strong>挂机预测</strong></div><p class="stage-pop-empty">${plans}/4 · 点击展开</p></div>
     </div>
   </div>`;
 }

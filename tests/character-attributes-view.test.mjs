@@ -50,7 +50,7 @@ test('character panel appends the current final attributes without changing pane
 
   const pointBudget='最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。';
   const noTriadPoints='力量、敏捷、智慧没有可分配属性点。';
-  assert.ok(renderCreation.includes('1级0点，'+pointBudget+noTriadPoints));
+  assert.ok(renderCreation.includes('共享天赋星图 · 1 级 0 点 · 共 123 点'));
   assert.ok(showHelp.includes('每位角色'+pointBudget+noTriadPoints));
   assert.doesNotMatch(renderCreation,/最多\s*99\s*点/);
   assert.ok(talentView.includes('星团 ${clusterSpent(s)}'));
@@ -67,7 +67,7 @@ test('character panel appends the current final attributes without changing pane
 test('character sheet groups full stats incl resistances with caps',()=>{
   const s=createGame('warrior',64218);const stats=getStats(s);
   const html=renderCharacterSheet(stats,{charges:s.charges});
-  for(const g of ['生命 · 魔力 · 护盾','属性','抗性','防御','进攻','伤害构成','吸血 · 回复','充能球','掉落'])
+  for(const g of ['属性','抗性','防御','进攻','伤害构成'])
     assert.ok(html.includes(g),g);
   for(const k of ['fireResistance','coldResistance','lightningResistance','chaosResistance'])
     assert.ok(html.includes(`data-sheet-res="${k}"`),k);

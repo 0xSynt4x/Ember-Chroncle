@@ -76,7 +76,7 @@ test('hover compares with the worn piece and deltas, detail card stays single',(
   assert.ok(html.includes(`<h3>${item.name}</h3>`));
   assert.ok(!html.includes(`<h3>${worn.name}</h3>`));
   assert.doesNotMatch(html,/class="impact"|ring-target|换装对比|equipment-comparison/);
-  assert.equal(title,'左戒 · 装备详情');
+  assert.equal(title,'左戒');
   // Empty target slot: hover is just the candidate, no compare row.
   const empty=itemDetail(s,item,'ring2',String).html;
   assert.equal(empty.match(/class="plate /g).length,1);

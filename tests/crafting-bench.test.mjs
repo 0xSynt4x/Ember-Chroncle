@@ -85,7 +85,7 @@ test('insufficient currency rejects without side effects; bench view lists group
   assert.equal(perform(s, 'bench', {id:item.id, mod:recipe(s, item, 'multimod').mod.id}).ok, false);
   assert.deepEqual(item, before);
   const html = benchView(s, item, esc);
-  for (const text of ['工艺台','元工艺','前缀','后缀','神圣石 ×2','工艺词缀 0/1'])
+  for (const text of ['元工艺','前缀','后缀','神圣石 ×2','工艺 0/1'])
     assert.ok(html.includes(text), text);
   const reloaded = deserializeGame(serializeGame(s));
   assert.ok(reloaded.inventory.length);

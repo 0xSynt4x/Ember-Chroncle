@@ -60,11 +60,11 @@ function persistentCard(state, stats, member) {
   const required = gemRequirements(definition.id, status.level||instance.level, stats);
   const trainingCap = gemLevelCap(definition.id);
   const progress = instance.level===trainingCap
-    ? '已达升级上限'
+    ? '上限'
     : num(instance.xp)+' / '+num(gemXpForLevel(instance.level))+' 经验';
   const stateLabel = status.active
-    ? '生效中 · 保留 '+num(status.reservation?.cost||0)+' '+(status.pool==='life'?'生命':'魔力')
-    : status.pauseReason || '等待保留预算检查';
+    ? '生效 · '+num(status.reservation?.cost||0)+' '+(status.pool==='life'?'生命':'魔力')
+    : status.pauseReason || '等待预算';
   const model = gemDisplayModel(definition.id, {level: status.level||instance.level, quality,
     name: definition.name, description: definition.description, tags: definition.tags});
   const modelLines = model ? [...model.metaLines, ...model.statLines, ...model.qualityLines] : [];
@@ -72,12 +72,12 @@ function persistentCard(state, stats, member) {
     .map(item=>item.reason).filter(Boolean);
 
   return '<article style="display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px;border:1px solid '+(status.active?'#96784c':'#423929')+';background:#14171c;line-height:1.6;font-size:12px">'+
-    '<strong style="font-size:15px;color:var(--gold)">'+esc(definition.name)+' · 等级'+(status.level||instance.level)+'</strong>'+
+    '<strong style="font-size:15px;color:var(--gold)">'+esc(definition.name)+' · Lv.'+(status.level||instance.level)+'</strong>'+
     '<div>'+esc(definition.description)+'</div>'+
-    '<div class="muted">状态：'+esc(stateLabel)+' · 保留：'+esc(reservationText(source))+' · 属性需求：等级'+required.level+' / 力 '+required.strength+' / 敏 '+required.dexterity+' / 智 '+required.intelligence+'</div>'+
+    '<div class="muted">'+esc(stateLabel)+' · 保留 '+esc(reservationText(source))+' · 需求 Lv.'+required.level+' 力'+required.strength+' 敏'+required.dexterity+' 智'+required.intelligence+'</div>'+
     (modelLines.length?'<div>'+modelLines.map(esc).join('<br>')+'</div>':'')+
-    '<div>当前效果：'+esc(effectsText(source, status, definition))+'</div>'+
-    '<div class="muted">有效品质 '+quality+'%（孔色 +'+qualityBonus+'%） · 实例经验 '+esc(progress)+'</div>'+
+    '<div>'+esc(effectsText(source, status, definition))+'</div>'+
+    '<div class="muted">品质 '+quality+'%（孔色 +'+qualityBonus+'%） · 经验 '+esc(progress)+'</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="'+esc(definition.name)+'保留池">'+reservationButtons(instance.id,status.pool)+'</div>'+
     (status.stance ? '<button type="button" class="btn small" data-action="gem-stance" data-instance-id="'+esc(instance.id)+'">切换为'+(status.stance==='blood'?'沙':'血')+'姿态</button>' : '')+
     (unsupported.length?'<details><summary class="muted">未适配机制 '+unsupported.length+' 项</summary><ul>'+unsupported.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></details>':'')+
@@ -90,8 +90,7 @@ export function auraView(state,getStats) {
   const cards=installed.map(member=>persistentCard(state,stats,member)).join('');
   const active=installed.filter(member=>stats.persistentSkillStatus?.[member.instance.id]?.active).length;
   return '<details class="guide" id="aura-panel">'+
-    '<summary style="cursor:pointer;color:var(--gold)">持续技能石 · '+active+'/'+installed.length+' 颗生效</summary>'+
-    '<p>持续技能石随装备孔位自动启用，并按装备部位和孔位顺序尝试保留。资源不足或属性不符时暂停，条件恢复后自动重试。同名效果只保留最早成功启用的一份。</p>'+
-    (cards?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px">'+cards+'</div>':'<p class="muted">当前没有已装备且具有本阶段运行规则的持续技能石。</p>')+
+    '<summary style="cursor:pointer;color:var(--gold)" title="随孔位自动启用 · 同名只保留一份">持续技能 · '+active+'/'+installed.length+'</summary>'+
+    (cards?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px">'+cards+'</div>':'<p class="muted">无</p>')+
     '</details>';
 }

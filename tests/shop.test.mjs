@@ -64,7 +64,7 @@ test('商店窗口按等级分组、属性筛选与余额提示',()=>{
   for(const id of ['transmute','alteration','chance','alchemy'])s.currency[id]=0;
   const html=shopView(s,{attr:'all',kind:'all',query:''},null,'');
   assert.match(html,/data-drop="shop"/,'出售柜台是拖拽落点');
-  assert.match(html,/需求等级 1/);
+  assert.match(html,/Lv\.1/);
   assert.match(html,/cant-afford/,'买不起的石有标记');
   assert.match(html,/余额不足/);
   const red=shopView(s,{attr:'red',kind:'support',query:''},null,'');

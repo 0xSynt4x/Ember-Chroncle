@@ -12,9 +12,8 @@ export function unveilView(s, item, esc) {
       <span><strong class="gold">${esc(mod.name)}</strong><br>${esc(pobModText(mod))}</span>
     </button>`).join('');
   return `<details id="unveil-panel" class="panel bench-panel">
-    <summary>隐匿揭露 · ${esc(heading)}</summary>
-    ${ready ? `<p>选一条揭露，揭露后才生效。工艺配方已全开。</p>
-      <div class="bench-actions" role="group" aria-label="选择揭露词缀">${buttons}</div>`
-      : `<p>${esc(reason || '先用隐匿混沌石或隐匿崇高石获得隐匿词缀，再来揭露。')}</p>`}
+    <summary>${esc(heading)}</summary>
+    ${ready ? `<div class="bench-actions" role="group" aria-label="选择揭露词缀">${buttons}</div>`
+      : `<p>${esc(reason || '先获取隐匿词缀')}</p>`}
   </details>`;
 }

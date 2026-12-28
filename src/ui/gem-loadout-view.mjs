@@ -16,7 +16,7 @@ import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../ski
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gearArt} from './gear-art.mjs';
-import {gemDisplayModel,gemTagZh,requirementLine,requirementMetaHtml} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 import {socketPositions} from './socket-board.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -217,23 +217,11 @@ function renderDollSlot(state, slot) {
   return `<div class="doll-slot slot-${escapeHtml(slot)} gem-doll-slot${item ? '' : ' gem-equipment-empty'}" data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}">${inner}</div>`;
 }
 
-function detailLines(instance, definition) {
-  const model = gemDisplayModel(instance.definitionId, {
-    level: instance.level, quality: instance.quality,
-    name: displayName(instance, definition),
-    description: definition?.description, tags: definition?.tags,
-  });
-  if (!model) return '';
-  const lines = [requirementLine(model.requirements), ...model.metaLines,
-    model.description, ...model.statLines, ...model.qualityLines].filter(Boolean);
-  return lines.length ? `<br>${lines.map(escapeHtml).join('<br>')}` : '';
-}
-
 function detailBar(state, equippedGroups) {
   if (selectedSocket) {
     const item = state.equipment?.[selectedSocket.slot];
     const color = item?.sockets?.colors?.[selectedSocket.index];
-    return `<div class="gem-detail-bar">已选 ${escapeHtml(slotNames.get(selectedSocket.slot) ?? selectedSocket.slot)} 第 ${selectedSocket.index + 1} 孔（${escapeHtml(color ?? '')}孔）— 点击右侧仓库技能装入，再点孔位取消。</div>`;
+    return `<div class="gem-detail-bar">${escapeHtml(slotNames.get(selectedSocket.slot) ?? selectedSocket.slot)} · 第 ${selectedSocket.index + 1} 孔 · ${escapeHtml(color ?? '')}孔</div>`;
   }
   const instance = focusedGemId ? gemInstance(state, focusedGemId) : null;
   if (instance) {
@@ -249,9 +237,9 @@ function detailBar(state, equippedGroups) {
         targets = ` · 同组兼容：${names.length ? names.map(escapeHtml).join('、') : '无'}`;
       }
     }
-    return `<div class="gem-detail-bar"><strong>${escapeHtml(displayName(instance, definition))}</strong> 等级${instance.level} · 品质 ${instance.quality}%${roles ? ` · ${roles}` : ''}${targets} — 已选技能，点左侧空孔装入，再点仓库里这颗取消。${detailLines(instance, definition)}</div>`;
+    return `<div class="gem-detail-bar"><strong>${escapeHtml(displayName(instance, definition))}</strong> Lv.${instance.level}${instance.quality?` · 品质 ${instance.quality}%`:''}${roles ? ` · ${roles}` : ''}${targets}</div>`;
   }
-  return '<div class="gem-detail-bar muted">点仓库技能展开后点选装入，或直接把技能拖到孔上；已装宝石点一下或拖回仓库卸下。</div>';
+  return '';
 }
 
 // Group warehouse copies by skill; sort tiles by color, then requirement
@@ -344,10 +332,9 @@ export function gemLoadoutView(state) {
   const dollHtml = equipmentSlotOrder.map(slot => renderDollSlot(state, slot)).join('');
   const warehouseHtml = groups.length
     ? groups.map(renderWarehouseTile).join('')
-    : '<p class="muted">仓库为空。</p>';
+    : '<p class="muted">空</p>';
 
   return `<section class="guide gem-loadout-view" id="gem-loadout-panel" aria-label="技能石仓库与装备插槽">
-    <h2>技能石</h2>
     <div class="gem-socket-layout">
       <div class="gem-doll-column">
         <div class="paper-doll gem-paper-doll" aria-label="装备插槽">${dollHtml}</div>

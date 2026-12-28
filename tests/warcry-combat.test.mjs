@@ -81,7 +81,7 @@ test('战吼施放暂停主技能，武器攻击正常计时。中途存档恢�
 
 test('自动战吼没有有效敌人时等待目标并保留可施放状态', () => {
   const s = character('intimidating');
-  assert.match(warcryView(s, getStats(s)), /自动战吼.*威吓战吼.*等待目标/);
+  assert.match(warcryView(s, getStats(s)), /战吼.*威吓战吼.*等待目标/);
   assert.equal(s.warcries.casts, 0);
   startEncounter(s);
   assert.ok(s.warcries.castRemaining > 0);
