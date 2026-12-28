@@ -106,10 +106,11 @@ test('拖拽装入与拖出卸下走引擎结算（判定结果直接喂 perform
   reset();
 });
 
-test('app 拖拽接线：pointer 拖宝石、品质模式不拖、纯点击放行点选', () => {
+test('app 拖拽接线：pointer 拖宝石、纯点击放行点选', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /closest\?\.\('\[data-drag-gem\]'\)/);
-  assert.match(app, /gemEl&&state&&!qualityMode/);
+  assert.match(app, /gemEl&&state\)\{/);
+  assert.doesNotMatch(app, /qualityMode/);
   assert.match(app, /resolveGemDrop\(d,descriptor\)/);
   assert.match(app, /if\(d\.kind==='gem'&&!d\.active\)\{dragState=null;return;\}/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');

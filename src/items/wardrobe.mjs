@@ -12,7 +12,7 @@ import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
-import {BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,ensureGridLayout} from '../ui/bag-grid.mjs';
+import {BAG_COLS,BAG_ROWS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,bagCells,ensureGridLayout} from '../ui/bag-grid.mjs';
 import {itemSize,organizeGrid} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
@@ -149,13 +149,13 @@ function paperDoll(s,f,{esc,icon,slotIcon}){
 export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=()=>'',flaskCount=0}){
   const bagAll=[...s.inventory,...(s.flaskBag||[])];
   const rarityCount=id=>id==='all'?bagAll.length:bagAll.filter(i=>i.rarity===id).length;
-  const usedCells=bagOccupiedCells(s);
-  const fillPct=Math.min(100,Math.round(usedCells/BAG_CELLS*100));
+  const usedCells=bagOccupiedCells(s),pages=bagPageCount(s),cells=bagCells(s);
+  const fillPct=Math.min(100,Math.round(usedCells/cells*100));
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   return `<div class="bag-settings-panel">
-    <div class="bag-settings-capacity" data-tip="行囊 ${BAG_PAGES} 页 × ${BAG_COLS}×${BAG_ROWS} = ${BAG_CELLS} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
+    <div class="bag-settings-capacity" data-tip="行囊 ${pages} 页 × ${BAG_COLS}×${BAG_ROWS} = ${cells} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
       <span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span>
-      <span id="bag-count">${usedCells} / ${BAG_CELLS} 格</span>
+      <span id="bag-count">${usedCells} / ${cells} 格</span>
       <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
     </div>
     <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
@@ -169,7 +169,9 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
     </div>
   </div>`;
 }
-export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false}){
+// rightHtml/shopOpen：行囊页点 ￥ 后右侧仓库区整体换成商店（app 传入
+// shopView 渲染结果）；hideStash 的铸造页无右侧区，不出 ￥ 与留白。
+export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml=''}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -188,23 +190,35 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   // 页签角标是当前筛选下每页的件数，搜到别页的物品时一眼能看到在哪页。
   const bagCount=n=>items.filter(i=>bagPos.get(i.id)?.page===n).length+(flasks||[]).filter(fl=>bagPos.get(fl.id)?.page===n).length;
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
-  const pageTabs=(action,pages,current,count)=>Array.from({length:pages},(_,n)=>
-    `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)}</b></button>`).join('');
-  return `<section class="wardrobe poe-inventory">
+  // 页签条：8 页起横向滚动（箭头滚条、「+」加一页并持久化），不再换行撑高。
+  const pageBar=(action,container,label,pages,current,count,extra='',groupLabel)=>{
+    const tabs=Array.from({length:pages},(_,n)=>
+      `<button class="page-tab ${current===n+1?'active':''}" data-action="${action}" data-id="${n+1}" aria-pressed="${current===n+1}" aria-label="第 ${n+1} 页，${count(n)} 件">${n+1}<b data-page-count="${n+1}">${count(n)}</b></button>`).join('');
+    return `<div class="shopbag-pagebar">
+      <button type="button" class="shopbag-arrow" data-action="shopbag-scroll" data-target="${action}" data-dir="-1" aria-label="${label}页签向左滚动">‹</button>
+      <div class="page-tabs shopbag-tabs" data-shopbag-tabs="${action}" role="group" aria-label="${groupLabel||label+'页'}">${tabs}</div>
+      <button type="button" class="shopbag-arrow" data-action="shopbag-scroll" data-target="${action}" data-dir="1" aria-label="${label}页签向右滚动">›</button>
+      <button type="button" class="shopbag-add" data-action="shopbag-add-page" data-id="${container}" data-tip="加一页${label}" aria-label="加一页${label}">+</button>
+      ${extra}</div>`;
+  };
+  const shopBtn=hideStash?'':`<button type="button" class="shopbag-yen${shopOpen?' active':''}" data-action="shopbag-toggle" data-tip="${shopOpen?'回到仓库':'商店'}" aria-label="${shopOpen?'关闭商店，回到仓库':'打开商店'}" aria-pressed="${shopOpen}">￥</button>`;
+  const right=hideStash?'':shopOpen
+    ?`<div class="poe-stash shopbag-shop" aria-label="商店">${rightHtml}</div>`
+    :`<div class="poe-stash">
+  <div class="bag-bar-compact stash-bar">${pageBar('stash-page','stash','仓库',stashPages,stashPage,stashCount,'',`仓库页，共 ${stash.length} 件`)}</div>
+  <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
+  </div>`;
+  return `<section class="wardrobe poe-inventory${hideStash?'':' shopbag-wardrobe'}">
   <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
+  ${hideStash?'':'<div class="shopbag-spacer" aria-hidden="true"></div>'}
   <div class="poe-bag">
   <div class="bag-bar-compact">
-    <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
-    <button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>
+    ${pageBar('bag-page','bag','行囊',bagPages,bagPage,bagCount,`${shopBtn}<button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>`)}
   </div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
-  ${hideStash?'':`<div class="poe-stash">
-  <div class="bag-bar-compact stash-bar"><div class="page-tabs stash-tabs" role="group" aria-label="仓库页，共 ${stash.length} 件">${pageTabs('stash-page',stashPages,stashPage,stashCount)}</div></div>
-  <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
-  </div>`}</section>`;
+  ${right}</section>`;
 }
-
 function rangeText(def){
   return def.effects.map((effect,index)=>{
     if(!effect.stats)return `${translatedModText(effect.text, def.ranges.slice(effect.offset).map(r=>r.min===r.max?r.min:`${r.min}–${r.max}`)) ?? effect.text}（未结算）`;
@@ -359,6 +373,6 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const full=s.inventory.length>=s.inventoryLimit;
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
   return {title:name,html,actions};
 }

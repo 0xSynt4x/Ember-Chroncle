@@ -107,8 +107,10 @@ test('warehouse groups copies by skill, sorted by color then requirement level',
   assert.equal((html.match(/gem-warehouse-tile/g) ?? []).length, 3);
   assert.match(html, /×2/);
   assert.match(html, /data-action="gem-group" data-definition-id="fireball"/);
-  // Doll layout: paper doll on the left, warehouse on the right.
+  // Left column: paper doll on top, warehouse below in the bag's place.
+  assert.ok(html.indexOf('skilllayout-doll') < html.indexOf('skilllayout-warehouse'));
   assert.ok(html.indexOf('gem-paper-doll') < html.indexOf('gem-inventory'));
+  assert.doesNotMatch(html, /skilllayout-catalog/);
   assert.match(html, /slot-weapon/);
   assert.match(html, /slot-belt/);
 });
@@ -176,4 +178,18 @@ test('warehouse tiles and picker cells show icon only; picker holds only the cli
   assert.deepEqual(cellTiles, ['fireball', 'fireball']);
   assert.equal((picker.match(/gem-picker-cell empty/g) ?? []).length, 4);
   assert.doesNotMatch(picker, /faster-casting|pob-haste/);
+});
+
+import {readFileSync} from 'node:fs';
+test('技能页左纸娃娃+仓库、右目录，品质行与魔力行已删', () => {
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  const renderSkills = app.slice(app.indexOf('function renderSkills()'), app.indexOf('function formatStats'));
+  assert.ok(renderSkills.indexOf('skilllayout-left') < renderSkills.indexOf('skilllayout-right'));
+  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state\)\}/);
+  assert.match(renderSkills, /skilllayout-right">\$\{renderSkillTiles/);
+  assert.doesNotMatch(renderSkills, /gem-quality-bar|quality-mode|manaStrip/);
+  assert.doesNotMatch(app, /qualityMode|quality-mode|supportManaNames/);
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.skilllayout-page\{[^}]*grid-template-columns:auto minmax\(0,1fr\)/);
+  assert.doesNotMatch(css, /gem-quality-bar|gem-socket-layout|gem-doll-column/);
 });

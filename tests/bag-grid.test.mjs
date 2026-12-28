@@ -16,9 +16,9 @@ const render=(s,f=filters,items=bagItems(s,f))=>wardrobe(s,f,items,{
   flaskCount:(s.flaskBag||[]).filter(fl=>f.rarity==='all'||fl.rarity===f.rarity).length,
 });
 
-test('行囊容量口径：4 页 × 12 列 × 8 行 = 384 格，按占格计',()=>{
-  assert.equal(BAG_COLS,12);assert.equal(BAG_ROWS,8);assert.equal(BAG_PAGES,4);
-  assert.equal(BAG_CELLS,384);
+test('行囊容量口径：8 页 × 12 列 × 8 行 = 768 格，按占格计',()=>{
+  assert.equal(BAG_COLS,12);assert.equal(BAG_ROWS,8);assert.equal(BAG_PAGES,8);
+  assert.equal(BAG_CELLS,768);
   const s=createGame('ranger',31);
   const belt=generateItem(s,10,'rare','belt'); // 2x1
   const ring=generateItem(s,10,'rare','ring1'); // 1x1
@@ -27,9 +27,10 @@ test('行囊容量口径：4 页 × 12 列 × 8 行 = 384 格，按占格计',()
   assert.equal(bagOccupiedCells(s),2+1+2);
   const html=render(s);
   const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',salvageControl:()=>'',flaskCount:1});
-  assert.match(panel,/id="bag-count">5 \/ 384 格</);
-  assert.match(panel,/行囊 4 页 × 12×8 = 384 格/);
-  assert.equal((html.match(/data-action="bag-page"/g)||[]).length,4);
+  assert.match(panel,/id="bag-count">5 \/ 768 格</);
+  assert.match(panel,/行囊 8 页 × 12×8 = 768 格/);
+  assert.equal((html.match(/data-action="bag-page"/g)||[]).length,8);
+  assert.equal((html.match(/data-action="stash-page"/g)||[]).length,8,'仓库同样 8 页起');
   assert.match(html,/class="poe-grid bag-grid" data-drop="bag" data-cols="12" data-rows="8" data-page="1"/);
 });
 
@@ -41,7 +42,7 @@ test('行囊多页：坐标按 8 行切页，页签切换只显示本页且按�
   s.inventory.push(a,b,c);
   assert.deepEqual(bagDisplayPos(b),{page:1,x:5,y:4});
   assert.deepEqual(bagDataPos(1,5,4),{page:1,x:5,y:4});
-  assert.equal(bagPageCount(s),4);
+  assert.equal(bagPageCount(s),8);
   const page1=render(s);
   assert.ok(page1.includes(`data-id="${a.id}"`));
   assert.ok(!page1.includes(`data-drag-id="${b.id}"`),'别页物品不在本页显示');

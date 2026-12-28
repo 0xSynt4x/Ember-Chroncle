@@ -108,7 +108,7 @@ test('跨容器移动与交换：仓库分页、药剂不入仓、行囊满时�
   const helm=itemOnBase(s,'Iron Hat');helm.pos={x:0,y:0,page:2};
   s.inventory.push(belt);s.stash.push(helm);s.flaskBag.push(flask('f1'));
   ensureGridLayout(s);
-  assert.equal(stashPageCount(s),4);
+  assert.equal(stashPageCount(s),8);
   // Bag -> stash page 3 empty cell.
   let moved=moveItem(s,belt.id,'stash',{x:10,y:19,page:3});
   assert.equal(moved.ok,true);

@@ -109,11 +109,12 @@ export function renderSkillTiles(s,{icon,stats=gemEquipmentStats(s)}){
   const sorted=items=>[...items].sort((a,b)=>colorRank(a)-colorRank(b)||(a.unlockLevel||0)-(b.unlockLevel||0)||a.name.localeCompare(b.name,'zh'));
   const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
   const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tagZh(tag))}</option>`).join('');
-  return `    ${pausedNote}<details class="skill-catalog"><summary>技能目录</summary>${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
+  // Right column of the skill page: always-visible catalog (no fold).
+  return `    ${pausedNote}<section class="skilllayout-catalog" aria-label="技能目录"><h2 class="skilllayout-catalog-title">技能目录</h2>${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
     <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(SKILLS)}</select><span class="muted">${SKILLS.length} 种</span></div>
     <div class="card-grid gem-grid gem-tiles">${sorted(SKILLS).map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>
     <div class="toolbar skill-codex-tools" data-codex-kind="support"><h2>辅助</h2><input id="support-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索辅助宝石"><select id="support-codex-category" class="codex-category" aria-label="辅助宝石分类"><option value="">全部分类</option>${categoryOptions(SUPPORTS)}</select><span class="muted">已装配 ${socketedRoleIds(s,'support').size}</span></div>
-    <div class="card-grid gem-grid gem-tiles">${sorted(SUPPORTS).map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div></details>`;
+    <div class="card-grid gem-grid gem-tiles">${sorted(SUPPORTS).map(g=>gemTile(s,g,'support',icon,level(g.id),layout.inactive.includes(g.id),stats)).join('')}</div></section>`;
 }
 export function filterSkillCodex(tools){
   const query=(tools.querySelector('.codex-search')?.value||'').trim().toLowerCase();

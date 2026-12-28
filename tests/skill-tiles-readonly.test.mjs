@@ -39,6 +39,9 @@ test('主动技能目录只读预览并按装备宝石实例显示状态', () =>
   const activeTile = html.match(/<button class="gem-tile skill[^>]*data-id="fireball"[^>]*>/)?.[0];
 
   assert.ok(activeTile);
+  // 右侧目录常显，不再折叠在 details 里。
+  assert.match(html, /<section class="skilllayout-catalog" aria-label="技能目录">/);
+  assert.doesNotMatch(html, /<details class="skill-catalog">/);
   assert.match(activeTile, /data-action="gem-preview"/);
   assert.match(activeTile, /data-equipped="true"/);
   assert.match(activeTile, /已装配/);

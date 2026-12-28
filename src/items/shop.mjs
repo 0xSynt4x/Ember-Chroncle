@@ -108,11 +108,14 @@ function findSellable(s,id){
 }
 
 // Preview what the vendor recipes pay for one dragged piece, before the
-// player confirms. Locked or equipped pieces cannot be sold here.
+// player confirms. Only bag pieces sell: stash pieces must be taken
+// out first, equipped pieces unequipped, locked pieces unlocked.
 export function sellPreview(s,id){
   const found=findSellable(s,id);
   if(!found)return {ok:false,message:'找不到这件物品。'};
   const {item,source}=found;
+  if(source==='stash')return {ok:false,item,source,
+    message:`${item.name} 在仓库里，先取出到行囊再出售。`};
   if(source==='equipment')return {ok:false,item,source,
     message:`${item.name} 已装备，先卸下再出售。`};
   if(source==='flask-equipped')return {ok:false,item,source,

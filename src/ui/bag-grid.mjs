@@ -4,17 +4,20 @@
 //   ensureGridLayout() 首-fit 安置。拖到单件物品上时数据层会交换位置，界面据此提示。
 //
 // 几何与容量口径：
-//   - 行囊 4 页 × 12 列 × 8 行 = 384 格（按占格计，武器 2×3/2×4、戒指 1×1、
-//     药剂 1×2），页签切换；占格超过时临时扩页显示不丢物品。
+//   - 行囊 8 页起 × 12 列 × 8 行（按占格计，武器 2×3/2×4、戒指 1×1、
+//     药剂 1×2），页签横滚切换、「+」加页；占格超过时临时扩页显示不丢物品。
 //   - state.inventoryLimit（现 96）仍是数据层件数上限，掉落/取出按件数判定，
 //     界面同时显示格数（容量条）与件数（悬停说明）。
 //   - 仓库每页 12 列 × 20 行（竖版，与行囊同宽，移动端也能看），格子与
-//     行囊同尺寸（同一 --cell）；至少 4 页、按需扩页，件数上限由数据层判定。
-import {itemSize,canPlace,ensureGridLayout,containerItems,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
+//     行囊同尺寸（同一 --cell）；8 页起、「+」加页，件数上限由数据层判定。
+//   - 加页数存 state.gridPages（数据层 normalizeGridPages/addGridPage），
+//     旧存档无此字段时按 8 页扩，读时写回、随下次存档持久化。
+import {itemSize,canPlace,ensureGridLayout,containerItems,GRID_BASE_PAGES,GRID_MAX_PAGES,normalizeGridPages,addGridPage,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
 
-export const BAG_COLS=12,BAG_ROWS=8,BAG_PAGES=4;
+export const BAG_COLS=12,BAG_ROWS=8,BAG_PAGES=GRID_BASE_PAGES;
 export const BAG_CELLS=BAG_COLS*BAG_ROWS*BAG_PAGES;
-export const STASH_COLS=12,STASH_ROWS=20,STASH_MIN_PAGES=4,STASH_MAX_COLS=STASH_COLS;
+export const STASH_COLS=12,STASH_ROWS=20,STASH_MIN_PAGES=GRID_BASE_PAGES,STASH_MAX_COLS=STASH_COLS;
+export {GRID_MAX_PAGES,normalizeGridPages,addGridPage};
 export const GRID_GAP=2,GRID_PAD=2;
 export {itemSize,ensureGridLayout};
 
@@ -60,6 +63,8 @@ export const bagLayout=s=>displayLayout(containerItems(s,'bag'),BAG_COLS);
 export const stashLayout=(s,cols)=>displayLayout(containerItems(s,'stash'),cols);
 export const bagPageCount=s=>Math.max(BAG_PAGES,dataBagPageCount(s));
 export const stashPageCount=s=>Math.max(STASH_MIN_PAGES,dataStashPageCount(s));
+// 格数随加页增长（容量条口径）；BAG_CELLS 是 8 页基准值。
+export const bagCells=s=>BAG_COLS*BAG_ROWS*bagPageCount(s);
 export const bagOccupiedCells=s=>containerItems(s,'bag').reduce((sum,i)=>sum+itemSize(i).w*itemSize(i).h,0);
 
 // 落点判定（界面提示用）：ok=可放，swap=压住单件可交换，invalid=不可放并给出原因。

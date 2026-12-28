@@ -1,6 +1,7 @@
-// Shop window: skill gems grouped by required level, filterable by
+// Shop panel: skill gems grouped by required level, filterable by
 // attribute and kind, plus a drag-in sell counter with a收益 preview.
-// Rendered into a non-modal dialog so the bag stays reachable for drags.
+// Rendered inline in place of the stash column on the inventory page
+// (￥ toggle); only bag pieces can be sold here.
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
@@ -60,10 +61,10 @@ function sellCounter(pendingSell,notice){
         <button type="button" class="btn" data-action="shop-sell-cancel">取消</button>
       </span></div>`;
   }else{
-    body=`<p class="shop-sell-hint">拖装备 / 药剂到此出售</p>
+    body=`<p class="shop-sell-hint">拖行囊装备 / 药剂到此出售</p>
       ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}`;
   }
-  return `<section class="shop-sell" data-drop="shop" aria-label="出售柜台">
+  return `<section class="shop-sell shopbag-sell" data-drop="shop" aria-label="出售柜台，只能出售行囊物品">
     <h3>出售柜台</h3>${body}</section>`;
 }
 
@@ -85,7 +86,8 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
     <div class="shop-gems">${group.map(entry=>gemCard(s,entry,icon)).join('')}</div>
   </section>`).join('');
   const chip=(action,value,label,active)=>`<button type="button" class="filter-btn ${active?'active':''}" data-action="${action}" data-value="${value}" aria-pressed="${active}">${label}</button>`;
-  return `<div class="shop">
+  return `<div class="shop shopbag-panel">
+    <div class="shopbag-head"><h2>￥ 商店</h2><span>只能出售行囊物品</span></div>
     <div class="shop-balances" aria-label="通货余额">${SHOP_CURRENCIES.map(id=>
       `<span>${esc(currencyName(id))} <b>${s.currency[id]||0}</b></span>`).join('')}</div>
     ${sellCounter(pendingSell,notice)}

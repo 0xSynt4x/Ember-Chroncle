@@ -59,7 +59,7 @@ test('购买扣通货并入宝石仓库，余额不足不扣不入',()=>{
   assert.equal(buyGem(s,'no-such-gem').ok,false);
 });
 
-test('商店窗口按等级分组、属性筛选与余额提示',()=>{
+test('商店面板按等级分组、属性筛选与余额提示',()=>{
   const s=createGame('ranger',8);
   for(const id of ['transmute','alteration','chance','alchemy'])s.currency[id]=0;
   const html=shopView(s,{attr:'all',kind:'all',query:''},null,'');
@@ -94,7 +94,7 @@ test('拖拽售出预览走商人配方，确认后入账并移除',()=>{
   assert.equal(perform(s,'shop-sell',{id:item.id}).ok,false,'不能重复出售');
 });
 
-test('锁定与已装备不可售，仓库装备可售',()=>{
+test('锁定、已装备与仓库装备不可售，只能行囊出售',()=>{
   const s=createGame('warrior',10);
   const locked=generateItem(s,20,'rare','boots');
   locked.protected=true;
@@ -112,7 +112,8 @@ test('锁定与已装备不可售，仓库装备可售',()=>{
 
   const stashed=generateItem(s,20,'magic','gloves');
   s.stash.push(stashed);
-  assert.equal(sellPreview(s,stashed.id).ok,true);
-  assert.equal(perform(s,'shop-sell',{id:stashed.id}).ok,true);
-  assert.ok(!s.stash.includes(stashed));
+  assert.equal(sellPreview(s,stashed.id).ok,false);
+  assert.match(sellPreview(s,stashed.id).message,/仓库.*取出到行囊/);
+  assert.equal(perform(s,'shop-sell',{id:stashed.id}).ok,false);
+  assert.ok(s.stash.includes(stashed),'仓库物品不被出售移除');
 });

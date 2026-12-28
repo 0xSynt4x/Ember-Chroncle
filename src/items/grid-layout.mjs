@@ -3,7 +3,7 @@
 // Every item in those containers carries a persisted cell position:
 //   item.pos = {page, x, y}   // x/y are the top-left cell, 0-based
 // Geometry matches the UI lane (src/ui/bag-grid.mjs): the bag is
-// 12 cols x 8 rows per page (at least 4 pages, expanding when full) and
+// 12 cols x 8 rows per page (at least 8 pages, expanding when full) and
 // a stash page is 12 cols x 20 rows (竖版，移动端也能看). Callers that know a tighter visible
 // column count may pass it as `cols` to canPlace/moveItem. Item-count
 // limits (inventoryLimit, stash cap) stay as they were and coexist with
@@ -18,9 +18,11 @@ import {baseDefinition} from './item-bases.mjs';
 import {FLASK_BASES} from './flasks.mjs';
 import {TINCTURE_BASES} from './tinctures.mjs';
 
+export const GRID_BASE_PAGES=8;
+export const GRID_MAX_PAGES=128;
 export const GRID_CONTAINERS={
-  bag:{cols:12,rows:8,pages:4,expandablePages:true},
-  stash:{cols:12,rows:20,pages:4,expandablePages:true},
+  bag:{cols:12,rows:8,pages:GRID_BASE_PAGES,expandablePages:true},
+  stash:{cols:12,rows:20,pages:GRID_BASE_PAGES,expandablePages:true},
 };
 export const STASH_ITEM_LIMIT=288*4;
 const MAX_PAGE=128;
@@ -86,14 +88,37 @@ export function findGridItem(state,id){
   }
   return null;
 }
+// Added pages persist on the save as state.gridPages={bag,stash}.
+// Old saves (4 pages, no field) expand to the 8-page base on first
+// read; the normalized value is written back so the next save keeps it.
+const clampPages=value=>{
+  const n=Math.floor(Number(value));
+  return Number.isFinite(n)?Math.min(GRID_MAX_PAGES,Math.max(GRID_BASE_PAGES,n)):GRID_BASE_PAGES;
+};
+export function normalizeGridPages(state){
+  if(!state||typeof state!=='object')return {bag:GRID_BASE_PAGES,stash:GRID_BASE_PAGES};
+  const raw=state.gridPages&&typeof state.gridPages==='object'&&!Array.isArray(state.gridPages)
+    ?state.gridPages:{};
+  state.gridPages={bag:clampPages(raw.bag),stash:clampPages(raw.stash)};
+  return state.gridPages;
+}
 function pageCount(state,container){
-  let pages=GRID_CONTAINERS[container].pages;
+  let pages=Math.max(GRID_CONTAINERS[container].pages,normalizeGridPages(state)[container]);
   for(const item of containerItems(state,container))
     if(Number.isInteger(item.pos?.page))pages=Math.max(pages,item.pos.page+1);
   return pages;
 }
 export const stashPageCount=state=>pageCount(state,'stash');
 export const bagPageCount=state=>pageCount(state,'bag');
+// Append one page past everything currently visible (persisted count
+// or overflow items, whichever is further) and persist the new count.
+export function addGridPage(state,container){
+  if(!GRID_CONTAINERS[container])return {ok:false,pages:0,message:'未知容器。'};
+  const current=pageCount(state,container);
+  if(current>=GRID_MAX_PAGES)return {ok:false,pages:current,message:'页数已达上限。'};
+  normalizeGridPages(state)[container]=current+1;
+  return {ok:true,pages:current+1};
+}
 
 const isInt=v=>Number.isInteger(v);
 export function normalizePos(pos,container){
