@@ -7,7 +7,7 @@ import {gearArt} from '../ui/gear-art.mjs';
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
-import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem} from './pob-mods.mjs';
+import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeiled} from './pob-mods.mjs';
 import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
@@ -65,6 +65,7 @@ export function bagItems(s,{slot,rarity:r,query}){
     const legend=legendFor(i);
     const identity=[i.name,i.baseName,baseDefinition(i).english,kind(i),rarity[i.rarity],legend?.english,...i.influences,...statuses(i)].join(' ').toLowerCase();
     const searchMod=a=>{
+      if(isUnrevealedVeiled(a))return '隐匿词缀 veiled';
       const def=pobMod(a.id);
       return [a.name,pobModText(a),sourceName(def,a.influence),...modifierGroups(def),...def.lines].join(' ').toLowerCase();
     };
@@ -111,7 +112,7 @@ export function bagCard(s,i,esc,preferred){
   const implicit=innate(i).map(line=>line.text);
   const special=statuses(i);
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
-    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>pobModText(a)),...implicit,...baseLines(i).map(label)];
+    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>isUnrevealedVeiled(a)?'隐匿词缀':pobModText(a)),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
     <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(i.name)}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
@@ -258,6 +259,10 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '));
   };
   const explicit=(affix,side)=>{
+    // An unrevealed veiled modifier is unknown: show only its side.
+    if(isUnrevealedVeiled(affix))
+      return renderRoll([side,'隐匿',affix.fractured&&'分裂'].filter(Boolean).join(' '),
+        side==='前'?'隐匿前缀':'隐匿后缀');
     const title=[side,`T${affix.tier}`,affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
     const spec=pobMod(affix.id);
     let more='';

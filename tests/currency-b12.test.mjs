@@ -79,7 +79,7 @@ test('orb of dominance elevates one influence mod and removes another',()=>{
   assert.ok(craftPreflight(s,plain,'dominance'));
 });
 
-test('veiled chaos guarantees one veiled mod, veiled exalt adds one and respects crafted mods',()=>{
+test('veiled chaos guarantees one veiled mod, veiled exalt removes one and adds a veiled mod',()=>{
   const s=game();
   const item=generateItem(s,85,'rare','body');s.inventory=[item];
   assert.ok(perform(s,'craft',{id:item.id,currency:'veiled-chaos'}).ok);
@@ -90,7 +90,7 @@ test('veiled chaos guarantees one veiled mod, veiled exalt adds one and respects
   s.inventory=[other];
   const count=all(other).length;
   assert.ok(perform(s,'craft',{id:other.id,currency:'veiled-exalt'}).ok);
-  assert.equal(all(other).length,count+1);
+  assert.equal(all(other).length,count);
   assert.equal(all(other).filter(a=>a.artisan==='veiled').length,1);
   const before=structuredClone(s);
   assert.equal(perform(s,'craft',{id:other.id,currency:'veiled-exalt'}).ok,false);

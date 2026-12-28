@@ -46,8 +46,13 @@ function roll(s,item,currency){
   assert.equal(a.group,d.group);assert.equal(a.stat,d.stat);
   assert.ok(validatePobMod(item,d.side,a));
   if(currency==='veiled-exalt'){
-    assert.equal(after.length,before.length+1);
-    for(const kept of after.filter(m=>m!==a))assert.deepEqual(kept,before.find(m=>m.id===kept.id));
+    // Removes a random modifier, then adds the veiled one: same count,
+    // exactly one previous modifier gone, the rest untouched.
+    assert.equal(after.length,before.length);
+    const kept=after.filter(m=>m!==a);
+    assert.equal(kept.length,before.length-1);
+    for(const mod of kept)assert.deepEqual(mod,before.find(m=>m.id===mod.id));
+    assert.ok(Number.isInteger(a.unveilSeed));
   }else assert.ok(after.length>=4&&after.length<=6);
   return a;
 }
@@ -117,20 +122,24 @@ test('veiled chaos respects a fractured life group and veiled dual damage contri
   const ring=rare(s,'ring1');ring.prefixes=[];ring.suffixes=[];
   const baseline=gearStats(ring).global;
   const mod=makePobMod(ring,'veiled:JunMasterVeiledAddedFireAndColdDamage',()=>0);
-  ring.prefixes=[mod];craft(s,ring,'divine');
+  ring.prefixes=[mod];
+  // Unknown until unveiled: no contribution yet.
+  assert.deepEqual(gearStats(ring).global,baseline);
+  mod.unveiled=true;craft(s,ring,'divine');
   const actual=gearStats(reload(s).inventory[0]).global;
   for(const [i,key] of ['fireMin','fireMax','coldMin','coldMax'].entries()){
     assert.equal(actual[key]-(baseline[key]||0),mod.values[i]);
   }
 });
 
-test('existing veil, bench craft and missing stones reject atomically; specials charge no fee',()=>{
+test('existing veil and missing stones reject atomically; specials charge no fee',()=>{
   const s=game();
   const veil=rare(s);veil.prefixes=veil.prefixes.slice(0,2);veil.suffixes=veil.suffixes.slice(0,2);
   roll(s,veil,'veiled-exalt');reject(s,veil,'veiled-exalt');
+  // A crafted modifier does not block a veiled exalt; it may be removed.
   const bench=rare(s);bench.prefixes.length=bench.suffixes.length=2;
   const [mod]=pobSpecialModsForItem(bench,'bench',undefined,usedAffixGroups(all(bench)));
-  assert.ok(perform(s,'bench',{id:bench.id,mod:mod.id}).ok);reject(s,bench,'veiled-exalt');
+  assert.ok(perform(s,'bench',{id:bench.id,mod:mod.id}).ok);roll(s,bench,'veiled-exalt');
   for(const currency of ['veiled-chaos','veiled-exalt']){
     const item=rare(s);item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,2);
     item.corrupted=true;reject(s,item,currency);item.corrupted=false;
@@ -168,4 +177,69 @@ test('both veiled effects and currency drops agree for an hour of campaign comba
   }
   const online=reload(s),offline=reload(s);advanceGame(online,3600);claimOffline(offline,3600);
   assert.ok(online.kills>0);for(const key of ['kills','seed','currency','equipment','inventory','playerHp'])assert.deepEqual(offline[key],online[key],key);
+});
+
+test('veiled exalt works on a full item and never removes fractured or locked mods',()=>{
+  const s=game();
+  // Full 3+3 item: remove one, add veiled, still 3+3 with one veiled.
+  let item;
+  for(let i=0;i<200&&!item;i++){
+    const candidate=rare(s);
+    if(candidate.prefixes.length===3&&candidate.suffixes.length===3)item=candidate;
+  }
+  assert.ok(item,'full rare fixture');
+  const before=structuredClone(all(item));
+  craft(s,item,'veiled-exalt');
+  assert.equal(all(item).length,6);
+  assert.equal(all(item).filter(a=>a.artisan==='veiled').length,1);
+  assert.equal(all(item).filter(a=>a.artisan!=='veiled')
+    .every(a=>before.some(b=>b.id===a.id)),true);
+  // Only one removable modifier: it is the one removed.
+  const guarded=rare(s);guarded.prefixes=guarded.prefixes.slice(0,2);guarded.suffixes=guarded.suffixes.slice(0,2);
+  const removable=all(guarded)[0];
+  for(const a of all(guarded))if(a!==removable)a.fractured=true;
+  craft(s,guarded,'veiled-exalt');
+  assert.ok(!all(guarded).includes(removable));
+  assert.equal(all(guarded).filter(a=>a.fractured).length,3);
+  assert.equal(all(guarded).filter(a=>a.artisan==='veiled').length,1);
+});
+
+test('cannot-be-changed locks are respected by both veiled orbs',()=>{
+  const s=game();s.currency.divine=100;
+  const lockPrefixes=item=>{
+    const mod=pobSpecialModsForItem(item,'bench')
+      .find(d=>d.group==='ItemGenerationCannotChangePrefixes');
+    assert.ok(mod);
+    const result=perform(s,'bench',{id:item.id,mod:mod.id});
+    assert.ok(result.ok,result.message);
+  };
+  // Veiled exalt: prefixes untouched, removal and veiled mod are suffixes.
+  const item=rare(s);item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,1);
+  lockPrefixes(item);
+  const keptPrefixes=structuredClone(item.prefixes);
+  craft(s,item,'veiled-exalt');
+  assert.deepEqual(item.prefixes,keptPrefixes);
+  assert.equal(item.suffixes.filter(a=>a.artisan==='veiled').length,1);
+  // Veiled chaos: prefixes kept verbatim, suffixes reforged with a veil,
+  // and the lock craft itself is consumed.
+  const chaosItem=rare(s);chaosItem.prefixes=chaosItem.prefixes.slice(0,2);chaosItem.suffixes=chaosItem.suffixes.slice(0,1);
+  lockPrefixes(chaosItem);
+  const chaosPrefixes=structuredClone(chaosItem.prefixes);
+  craft(s,chaosItem,'veiled-chaos');
+  assert.deepEqual(chaosItem.prefixes,chaosPrefixes);
+  assert.equal(chaosItem.suffixes.filter(a=>a.artisan==='veiled').length,1);
+  assert.ok(!all(chaosItem).some(a=>a.group==='ItemGenerationCannotChangePrefixes'));
+  assert.ok(chaosItem.suffixes.length>=1&&chaosItem.suffixes.length<=3);
+  assert.deepEqual(reload(s).inventory,[chaosItem]);
+});
+
+test('veiled chaos cannot leave two veiled modifiers behind',()=>{
+  const s=game();
+  const item=rare(s);item.prefixes=item.prefixes.slice(0,2);item.suffixes=item.suffixes.slice(0,2);
+  roll(s,item,'veiled-exalt');
+  // Unfractured veil is reforged away: exactly one veiled mod remains.
+  roll(s,item,'veiled-chaos');
+  // Fractured veil would be kept, so a second veiled mod is refused.
+  all(item).find(a=>a.artisan==='veiled').fractured=true;
+  reject(s,item,'veiled-chaos');
 });

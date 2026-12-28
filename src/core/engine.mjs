@@ -509,6 +509,8 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.passiveTreeVersion=TREE_VERSION;
+  // Crafting bench recipe groups unlocked by unveiling (see unveil.mjs).
+  s.benchUnlocks=[];
   s.vaalBuffs=[];
   s.activeEffects=[];
   s.stance = 'blood';
@@ -7236,7 +7238,7 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   if(item.corrupted&&!id.startsWith('tainted-'))return '腐化物品只能使用相符的污秽通货。';
   if(!isMap&&item.rarity==='unique'&&!['ancient','divine','blessed','whetstone','armourer','vaal','sacred','tainted-whetstone','tainted-armourer','tainted-jeweller','tainted-fusing','tainted-chromatic'].includes(id))return '该通货不能用于传奇装备。';
   const extraError=extraCraftError(s,item,id,isMap,donorId);if(extraError)return extraError;
-  if(!isMap&&lockedSide(item)&&['veiled-chaos','dominance'].includes(id))return '已有前缀/后缀无法变更的工艺锁定，先移除工艺词缀再使用。';
+  if(!isMap&&lockedSide(item)&&id==='dominance')return '已有前缀/后缀无法变更的工艺锁定，先移除工艺词缀再使用。';
   const count=()=>isMap?item.mods.length:item.uniqueId?pobUniqueDefinition(item).lines.filter(l=>!l.implicit&&l.ranges.length).length:affixes(item).length;
   if(isMap&&['blessed','whetstone','armourer'].includes(id)||!isMap&&id==='chisel')return '该通货不能用于此类物品。';
   if(['transmute','alchemy'].includes(id)&&item.rarity!=='normal')return '蜕变石和点金石只能用于普通物品。';
@@ -7966,6 +7968,10 @@ export function deserializeGame(text){
     ||raw.lootFilter.text.length>2000000)throw Error('过滤器设置无效。');
   raw.lootFilter.parsed=raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
   raw.lootFilter.report=raw.lootFilter.parsed?.report;
+  if(raw.benchUnlocks===undefined)raw.benchUnlocks=[];
+  if(!Array.isArray(raw.benchUnlocks)||raw.benchUnlocks.length>512||
+    raw.benchUnlocks.some(g=>typeof g!=='string'||!g||g.length>120)||
+    new Set(raw.benchUnlocks).size!==raw.benchUnlocks.length)throw Error('工艺配方解锁记录无效。');
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
@@ -8139,6 +8145,8 @@ export function deserializeGame(text){
       for(const a of list){
         validatePobMod(item,side,a);
         if(a.zone!==undefined||a.unveiled!==undefined&&(a.unveiled!==true||a.artisan!=='veiled'))throw Error('词缀来源无效。');
+        if(a.unveilSeed!==undefined&&(a.artisan!=='veiled'||a.unveiled===true||
+          !Number.isInteger(a.unveilSeed)||a.unveilSeed<0||a.unveilSeed>0xffffffff))throw Error('隐匿词缀揭露种子无效。');
         if(a.elevated!==undefined){
           if(elevatedInfluences.has(a.influence)||a.elevated!==true||!a.influence||a.tier!==1||a.fractured)throw Error('势力升华无效。');
           elevatedInfluences.add(a.influence);

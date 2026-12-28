@@ -49,11 +49,15 @@ test('noAttack and noCaster exclude only their matching PoB modTags',()=>{
   assert.ok(modifierTags(noCaster,'attack').length);
   assert.ok(noAttack.some(mod=>!mod.modTags.includes('attack')));
   assert.ok(noCaster.some(mod=>!mod.modTags.includes('caster')));
-  for(const source of ['veiled','essence','bench']){
+  for(const source of ['essence','bench']){
     const candidates=pobSpecialModsForItem({...sceptre,noAttack:true},source);
     assert.ok(candidates.length,source);
     assert.equal(modifierTags(candidates,'attack').length,0,source);
   }
+  // Cannot-roll crafts are ignored by unveiling in the original, so the
+  // veiled pool keeps its attack-tagged modifiers.
+  const veiled=pobSpecialModsForItem({...sceptre,noAttack:true},'veiled');
+  assert.ok(modifierTags(veiled,'attack').length);
 });
 
 test('each only damage flag excludes every other damage tag and retains allowed and untyped mods',()=>{
@@ -104,6 +108,9 @@ test('chaos and veiled chaos rerolls retain bench restrictions and filter every 
     assert.ok([...item.prefixes,...item.suffixes].some(isPobRestrictionAffix),currency);
     for(const affix of [...item.prefixes,...item.suffixes]){
       if(isPobRestrictionAffix(affix))continue;
+      // The reforge respects cannot-roll-attack; the veiled modifier
+      // itself does not (unveiling ignores the craft in the original).
+      if(affix.artisan==='veiled')continue;
       assert.equal(pobMod(affix.id).modTags.includes('attack'),false,`${currency}: ${affix.id}`);
     }
   }

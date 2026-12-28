@@ -35,8 +35,8 @@ export function gearStats(item, s, isAttack) {
   // plus a mutation signature (quality/enchant/affix values).
   if (item && !item.uniqueId && !hasEldritch(item) && !item.corruptionMods?.length) {
     const sig = [isAttack ? 1 : 0, item.quality || 0, item.enchant || 0,
-      ...(item.prefixes || []).flatMap(a => a.values || []),
-      ...(item.suffixes || []).flatMap(a => a.values || []),
+      ...(item.prefixes || []).flatMap(a => [a.id, a.unveiled ? 1 : 0, ...(a.values || [])]),
+      ...(item.suffixes || []).flatMap(a => [a.id, a.unveiled ? 1 : 0, ...(a.values || [])]),
       ...(item.implicits || []).map(a => a.value),
       item.corruptionMods?.length || 0].join(',');
     const hit = gearCache.get(item);

@@ -6,6 +6,8 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {SUPPORTS} from '../skills/skill-data.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
+import {isUnrevealedVeiled} from './affix-groups.mjs';
+export {isUnrevealedVeiled};
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
 // Unique-only bases (Marble Amulet etc.) carry their own tag entries;
@@ -761,12 +763,18 @@ export function pobMod(id) {
   return definitions.get(id);
 }
 
+// Modifier groups present in one source table (explicit/veiled/bench/...).
+export function pobModGroups(source) {
+  return [...new Set((sources[source] || []).map(def => def.group))];
+}
+
 const damageTags = ['fire','cold','lightning','chaos','physical'];
 const restrictionFlagNames = ['noAttack','noCaster',...damageTags.map(type => `only${type[0].toUpperCase()}${type.slice(1)}Damage`)];
 
 export function pobRestrictionFlags(item) {
   const flags = new Set(restrictionFlagNames.filter(flag => item?.[flag] === true));
   for (const affix of [...(item?.prefixes || []),...(item?.suffixes || [])]) {
+    if (isUnrevealedVeiled(affix)) continue;
     for (const flag of pobMod(affix.id)?.restrictionFlags || []) flags.add(flag);
   }
   return flags;
@@ -788,6 +796,7 @@ function modIsRestricted(def, flags) {
 export function itemSupportGems(item) {
   const grants = [];
   for (const affix of [...(item?.prefixes || []),...(item?.suffixes || [])]) {
+    if (isUnrevealedVeiled(affix)) continue;
     const def = pobMod(affix.id);
     if (!def) continue;
     for (const effect of def.effects) {
@@ -884,11 +893,13 @@ export function pobModsForItem(item, side, usedGroups = new Set()) {
 
 export function pobSpecialModsForItem(item, source, side, usedGroups = new Set()) {
   if (source === 'explicit' || !source) return [];
-  return eligible(candidates(item, source), item, side, usedGroups);
+  // Cannot-roll-attack/caster crafts do not restrict the veiled pool:
+  // unveiling ignores them in the original.
+  return eligible(candidates(item, source), item, side, usedGroups, source === 'veiled');
 }
 
-function eligible(pool, item, side, usedGroups) {
-  const restrictions = pobRestrictionFlags(item);
+function eligible(pool, item, side, usedGroups, ignoreRestrictions = false) {
+  const restrictions = ignoreRestrictions ? new Set() : pobRestrictionFlags(item);
   return pool.filter(def => (!side || def.side === side) && def.level <= item.level &&
     !usedGroups.has(def.group) && !def.modifierGroups.some(group => usedGroups.has(group)) &&
     !modIsRestricted(def, restrictions));
@@ -911,7 +922,8 @@ function available(item, id, allowRestricted = false) {
     return upgrade && elevationFor(item, upgrade.originalId, allowRestricted);
   }
   const entry = def && candidates(item, def.source).find(entry => entry.id === id && entry.level <= item.level);
-  return entry && (allowRestricted || !modIsRestricted(entry, pobRestrictionFlags(item))) ? entry : undefined;
+  return entry && (allowRestricted || def.source === 'veiled' ||
+    !modIsRestricted(entry, pobRestrictionFlags(item))) ? entry : undefined;
 }
 
 export function rollRange({min,max,step}, rng) {
@@ -986,6 +998,7 @@ export function stepPobMod(item, affix, direction, rng = Math.random) {
 
 export function pobModStats(affix) {
   const result = {local:{},global:{}};
+  if (isUnrevealedVeiled(affix)) return result;
   const def = pobMod(affix.id);
   if (!def) return result;
   for (const {stats,scope,offset,pair,scale,sign = 1,constant} of def.effects) {
