@@ -32,14 +32,16 @@ test('character panel appends the current final attributes without changing pane
   const renderCreation=app.slice(app.indexOf('function renderCreation(){'),app.indexOf('function shell(){'));
   const showHelp=app.slice(app.indexOf('function showHelp(){'),app.indexOf('function act('));
   const talentView=readFileSync(new URL('../src/ui/talent-view.mjs',import.meta.url),'utf8');
+  // 样板 char-top：左档案栏（标题/立绘/资源条/升华/技能/战斗推演）+ 右属性格
   const panelOrder=[
     'class="character-title"',
     'class="character-profile"',
     'class="character-bars"',
-    'renderCharacterSheet(stats,{charges:state.charges})',
     '$'+'{ascendancyEntry()}',
     'class="character-skill"',
-    'class="character-foot"',
+    'class="entry-row character-balance"',
+    'class="character-sheet-wrap"',
+    'renderCharacterSheet(stats,{charges:state.charges})',
   ];
   assert.ok(app.includes("import {renderCharacterAttributes,renderCharacterSheet} from './ui/character-attributes-view.mjs';"));
   assert.ok(characterMarkup.includes('renderCharacterSheet(stats,{charges:state.charges})'));

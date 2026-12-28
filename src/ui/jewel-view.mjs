@@ -35,8 +35,8 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
     return costs.get(slot);
   }
   const lines=(j,branch)=>[...jewelLines(j),...(branch?radiusPreviewLines(state,j,branch):[])].map(line=>`<small>${esc(line)}</small>`).join('');
-  const tools=root.querySelector('.tree-actions');
-  tools.insertAdjacentHTML('afterbegin',`<button class="btn small" data-jewels>${icon('var(--tree-gold)')}珠宝 ${Object.keys(state.jewels||{}).length} 已镶 · 仓库 ${bag().length}</button>`);
+  const tools=root.querySelector('.tree-entry-actions');
+  tools.insertAdjacentHTML('beforeend',`<button class="btn small" data-jewels>${icon('var(--tree-gold)')}珠宝 ${Object.keys(state.jewels||{}).length} 已镶 · 仓库 ${bag().length}</button>`);
   tools.querySelector('[data-jewels]').onclick=overview;
   document.addEventListener('click',e=>{const b=e.target.closest('[data-jewel-node]');if(b)overview();});
 

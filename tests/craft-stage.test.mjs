@@ -111,6 +111,21 @@ test('面板页签：通货台/工艺台/揭露/腐化，未选装备也可点',
   assert.doesNotMatch(html, /disabled/);
 });
 
+test('铸造右栏顺序照样板：通货台→页签→面板，点页签把面板滚进视口', () => {
+  // 页签在通货台上方时，工艺台/揭露/腐化面板被约 690px 高的通货台
+  // 隔到首屏外，点了看不见内容。顺序必须与样板一致且相邻。
+  const renderCraft = app.slice(app.indexOf('function renderCraft()'), app.indexOf('function mapRiskList'));
+  const order = ['currencyWorkbench(item)', 'craftPanelTabs(craftPanelTab)', '${panel}']
+    .map(token => renderCraft.indexOf(token));
+  assert.ok(order.every(i => i >= 0), JSON.stringify(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.match(app, /case 'craft-panel-tab':\{[\s\S]{0,300}?scrollIntoView/);
+  // 三页签内容仍接现有面板
+  assert.match(renderCraft, /craftPanelTab==='bench'\?benchView\(state,item,esc\)/);
+  assert.match(renderCraft, /craftPanelTab==='unveil'\?unveilView\(state,item,esc\)/);
+  assert.match(renderCraft, /corruptionView\(state,item,esc\)/);
+});
+
 test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shift 连用整组一次', () => {
   assert.match(app, /data-action="craft-orb"/);
   assert.doesNotMatch(app, /currency-grid|currency-action/);

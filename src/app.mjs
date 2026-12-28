@@ -308,7 +308,7 @@ function renderCreation(){
 }
 
 function shell(){
-  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">蚀日</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="version" data-tip="余烬纪元 · 蚀日 v2.0"><span>v2.0</span></div></div></aside><div class="workspace"><header class="topbar"><div class="top-bars" aria-label="生命魔力护盾">${[['life','生命','heart'],['mana','魔力','bleed'],['shield','护盾','barrier']].map(([id,label,ic])=>`<div class="top-bar ${id}" data-tip="${label}">${icon(ic)}<span class="top-bar-track"><span class="top-bar-fill" id="top-${id}-fill"></span></span><strong id="top-${id}">0/0</strong></div>`).join('')}</div><div class="top-resources">${[['chaos','混沌石'],['exalt','崇高石'],['divine','神圣石']].map(([id,label])=>`<div class="resource" data-tip="${label}">${currencyIcon(id)||icon('gem')}<span class="sr-only">${label}</span><strong id="top-${id}">${state.currency[id]||0}</strong></div>`).join('')}<div class="resource" data-tip="天赋点">${icon('spark')}<span class="sr-only">天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status" data-tip="自动存档">${icon('check')}<span class="sr-only" id="save-status">自动存档</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南" data-tip="玩法指南 · 空格 开始/暂停 · F 全屏">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div></main></div></div>`;
+  $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="rail-portrait" data-tip="${esc(characterName())} · Lv.${state.level}">${icon('helmet')}<span class="rail-lv num" id="rail-level">${state.level}</span></div><div class="sidebar-rule"></div><nav aria-label="主导航"><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="nav-sep" aria-hidden="true"></li><li><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><button class="nav-btn ${view==='settings'?'active':''}" data-view="settings" ${view==='settings'?'aria-current="page"':''}>${icon('settings')}<span>旅途设置</span></button><div class="version" data-tip="余烬纪元 · 蚀日 v2.0"><span>v2.0</span></div></div></aside><div class="workspace"><header class="topbar"><div class="top-bars" aria-label="生命魔力护盾">${[['life','生命','heart'],['mana','魔力','bleed'],['shield','护盾','barrier']].map(([id,label,ic])=>`<div class="top-bar ${id}" data-tip="${label}">${icon(ic)}<span class="top-bar-track"><span class="top-bar-fill" id="top-${id}-fill"></span></span><strong id="top-${id}">0/0</strong></div>`).join('')}</div><div class="top-resources">${[['chaos','混沌石'],['exalt','崇高石'],['divine','神圣石']].map(([id,label])=>`<div class="resource" data-tip="${label}">${currencyIcon(id)||icon('gem')}<span class="sr-only">${label}</span><strong id="top-${id}">${state.currency[id]||0}</strong></div>`).join('')}<div class="resource" data-tip="天赋点">${icon('spark')}<span class="sr-only">天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status" data-tip="自动存档">${icon('check')}<span class="sr-only" id="save-status">自动存档</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南" data-tip="玩法指南 · 空格 开始/暂停 · F 全屏">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div></main></div></div>`;
   for(const btn of document.querySelectorAll('.nav-btn')){
     const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);btn.dataset.tip=label;
     const shortLabel=({explore:'探索',inventory:'行囊',skills:'技能',craft:'铸造',maps:'世界',tree:'天赋',journal:'纪事',settings:'设置',character:'角色'})[btn.dataset.view]||label;
@@ -372,7 +372,7 @@ function render(){
     if(state.passiveRebuild)$('.tree-actions [data-action=refund]').textContent='免费重置 · 1 次';
     mountJewels({state,act,openModal,closeModal,locate:talentView.locate,esc});
     const count=masteryClusters().filter(c=>masteryUnlocked(state,c.group)&&!state.masteries?.[c.group]).length;
-    $('.pob-tree .tree-actions').insertAdjacentHTML('afterbegin',`<button class="btn small ${count?'primary':''}" data-action="schools">专精${count?` · ${count} 可选`:''}</button>`);
+    $('.pob-tree .tree-entry-actions').insertAdjacentHTML('afterbegin',`<button class="btn small ${count?'primary':''}" data-action="schools">专精${count?` · ${count} 可选`:''}</button>`);
   }
   if(view==='skills'||view==='explore')equipmentHints.sync();
   if(view==='inventory')measureStashCols();
@@ -384,7 +384,7 @@ function render(){
 }
 function characterMarkup(){
   const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=SKILLS.find(s=>s.id===state.skillId);
-  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn" data-action="character-list" data-tip="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${icon(cls.icon)}${cls.name}${asc?` · ${asc.name}`:''} <span class="muted">/</span> <span class="mono" id="char-level">LV.${state.level}</span></div></div></div><div class="character-bars"><div class="progress-label"><b id="char-hp-label">${Math.ceil(state.playerHp)} <span class="muted">/ ${stats.maxHp}</span></b></div><div class="progress-track"><div class="progress-fill hp" id="char-hp-bar" style="width:${pct(state.playerHp/stats.maxHp)}"></div></div><div class="progress-label"><b id="char-xp-label">${num(state.xp)} <span class="muted">/ ${num(xpForLevel(state.level))}</span></b></div><div class="progress-track"><div class="progress-fill" id="char-xp-bar" style="width:${pct(state.xp/xpForLevel(state.level))}"></div></div></div>${renderCharacterSheet(stats,{charges:state.charges})}${ascendancyEntry()}<div class="character-skill"><button class="active-skill" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span><strong>${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span></strong><small>${state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'}</small></span>${icon('chevron')}</button></div><div class="character-foot"><button class="text-btn" data-view="balance" data-tip="数值详情">${icon('outward')}</button></div></div>`;
+  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn character-switch" data-action="character-list" data-tip="切换角色" aria-label="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div class="character-id"><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${cls.name}${asc?` · ${asc.name}`:''} · <span class="mono" id="char-level">Lv.${state.level}</span></div></div></div><div class="character-bars"></div>${ascendancyEntry()}<div class="character-skill"><button class="active-skill entry-row" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span class="active-skill-copy"><strong>${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span></strong><small>${state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'}</small></span>${icon('chevron')}</button></div><button class="entry-row character-balance" data-view="balance">${icon('outward')}<b>战斗推演</b>${icon('chevron')}</button></div><div class="character-sheet-wrap">${renderCharacterSheet(stats,{charges:state.charges})}</div>`;
 }
 function characterResourceMarkup(id,label,current,maximum,total,reserved){
   const maximumValue=Math.max(0,Number(maximum)||0),totalValue=Math.max(0,Number(total)||0);
@@ -401,7 +401,7 @@ function renderCharacterBars(s,stats){
   bars.innerHTML=characterResourceMarkup('life','生命',s.playerHp,stats.maxHp,stats.fullLife,Math.max(0,stats.fullLife-stats.maxHp))+
     characterResourceMarkup('mana','魔力',s.mana,stats.manaCap,stats.maxMana,Math.max(0,stats.maxMana-stats.manaCap))+
     characterResourceMarkup('shield','护盾',s.barrier,stats.barrierMax,stats.barrierMax,0)+
-    '<div class="progress-label"><b id="char-xp-label">'+num(s.xp)+' <span class="muted">/ '+num(xpForLevel(s.level))+'</span></b></div><div class="progress-track"><div class="progress-fill" id="char-xp-bar" style="width:'+pct(s.xp/xpForLevel(s.level))+'"></div></div>';
+    '<div class="character-resource-row xp"><div class="character-resource-head"><span>经验</span><strong id="char-xp-label" title="'+num(s.xp)+' / '+num(xpForLevel(s.level))+'">'+pct(s.xp/xpForLevel(s.level))+'</strong></div><div class="character-resource-track"><div class="progress-fill" id="char-xp-bar" style="width:'+pct(s.xp/xpForLevel(s.level))+'"></div></div></div>';
 }
 function syncCharacterBars(s,stats){
   const rows=[
@@ -422,11 +422,11 @@ function syncCharacterBars(s,stats){
     }
   }
   const xp=$('#char-xp-label'),xpBar=$('#char-xp-bar');
-  if(xp)xp.innerHTML=num(s.xp)+' <span class="muted">/ '+num(xpForLevel(s.level))+'</span>';
+  if(xp){xp.textContent=pct(s.xp/xpForLevel(s.level));xp.title=num(s.xp)+' / '+num(xpForLevel(s.level));}
   if(xpBar)xpBar.style.width=pct(s.xp/xpForLevel(s.level));
 }
 function renderCharacterPage(){return '<div id="character-content" class="character-page"></div>';}
-function renderCharacter(){const target=$('#character-content');if(!target)return;const panel=target.querySelector('.character-panel');if(panel){const tmp=document.createElement('div');tmp.innerHTML=characterMarkup();panel.replaceWith(tmp.firstElementChild);}else target.innerHTML=characterMarkup();renderCharacterBars(state,getStats(state));equipmentHints.sync();}function gemMeter(id){const g=gemProgress(state,id),max=gemXpForLevel(g.level);return `<div class="gem-progress"><span class="gem-xp" data-gem-xp="${id}">${g.level===20?'已达等级上限':`${num(g.xp)} / ${num(max)} 经验`}</span><progress data-gem-bar="${id}" value="${g.level===20?1:g.xp}" max="${max||1}" aria-label="${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(g=>g.id===id).name}升级经验"></progress></div>`;}
+function renderCharacter(){const target=$('#character-content');if(!target)return;target.querySelectorAll('.character-panel,.character-sheet-wrap').forEach(el=>el.remove());target.insertAdjacentHTML('afterbegin',characterMarkup());renderCharacterBars(state,getStats(state));equipmentHints.sync();}function gemMeter(id){const g=gemProgress(state,id),max=gemXpForLevel(g.level);return `<div class="gem-progress"><span class="gem-xp" data-gem-xp="${id}">${g.level===20?'已达等级上限':`${num(g.xp)} / ${num(max)} 经验`}</span><progress data-gem-bar="${id}" value="${g.level===20?1:g.xp}" max="${max||1}" aria-label="${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(g=>g.id===id).name}升级经验"></progress></div>`;}
 function manaReadout(stats){
   const pool=paymentPool(state,stats,SKILLS.find(x=>x.id===state.skillId)?.tags.includes('攻击'));
   const waiting=!pool;
@@ -1086,7 +1086,7 @@ function ascendancyCards(cls, preview = false) {
 }
 function ascendancyEntry() {
   const cls = CLASSES.find((c) => c.id === state.classId), asc = cls.ascendancies.find((a) => a.id === state.ascendancy);
-  return `<button class="ascendancy-entry" data-action="show-ascendancy">${icon(asc ? "check" : "crown")}<span>${asc ? asc.name : state.level >= 20 ? "选择升华" : "升华 · Lv.20 解锁"}</span>${icon("chevron")}</button>`;
+  return `<button class="ascendancy-entry entry-row" data-action="show-ascendancy">${icon(asc ? "check" : "crown")}<span>${asc ? asc.name : state.level >= 20 ? "选择升华" : "升华 · Lv.20 解锁"}</span>${icon("chevron")}</button>`;
 }
 function ascNodeList() {
   if (!state.ascendancy) return "";
@@ -1261,7 +1261,9 @@ function renderCraft(){
     :craftPanelTab==='bench'?benchView(state,item,esc)
     :craftPanelTab==='unveil'?unveilView(state,item,esc).replace('<details id="unveil-panel"','<details open id="unveil-panel"')
     :corruptionView(state,item,esc).replace('<details id="corruption-panel"','<details open id="corruption-panel"');
-  const right=`${craftPanelTabs(craftPanelTab)}${currencyWorkbench(item)}${panel}`;
+  // 样板顺序：通货台 → 页签 → 面板。页签在台上方时面板被整座通货台
+  // （约 690px 高）隔到首屏外，点了页签看不见内容，像功能没了。
+  const right=`${currencyWorkbench(item)}${craftPanelTabs(craftPanelTab)}${panel}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){
@@ -1281,7 +1283,7 @@ function renderBalance(){const stats=getStats(state),monster=monsterStats(curren
 function updateHeader(){
   if(!state||!$('#top-chaos'))return;
   for(const id of ['chaos','exalt','divine'])$('#top-'+id).textContent=state.currency[id]||0;
-  $('#top-points').textContent=passivePoints(state);const nav=$('#nav-points');if(nav)nav.textContent=passivePoints(state)||'';
+  $('#top-points').textContent=passivePoints(state);const nav=$('#nav-points');if(nav)nav.textContent=passivePoints(state)||'';const railLv=$('#rail-level');if(railLv)railLv.textContent=state.level;
   const stats=getStats(state);
   const bars=[['life',state.playerHp,stats.maxHp],['mana',state.mana,stats.manaCap],['shield',state.barrier,stats.barrierMax]];
   for(const [id,cur,max] of bars){const el=$('#top-'+id),fill=$('#top-'+id+'-fill');if(!el)continue;
@@ -1882,7 +1884,7 @@ document.addEventListener('click',event=>{
     }
     case 'craft':requestCraft('craft',id,target.dataset.currency);break;
     case 'craft-orb':handleCraftOrb(target,event);break;
-    case 'craft-panel-tab':craftPanelTab=id;render();$(`[data-action="craft-panel-tab"][data-id="${id}"]`)?.focus({preventScroll:true});break;
+    case 'craft-panel-tab':{craftPanelTab=id;render();const tab=$(`[data-action="craft-panel-tab"][data-id="${id}"]`);tab?.focus({preventScroll:true});tab?.closest('.craft-panel-tabs')?.scrollIntoView({block:'start',behavior:'smooth'});break;}
     case 'craft-repeat-exit':repeatCraft=null;render();break;
     case 'export':{
       const blob=new Blob([serializeGame(state)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`余烬纪元-Lv${state.level}-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('旅途存档已导出。');break;
