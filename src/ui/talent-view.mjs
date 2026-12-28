@@ -279,7 +279,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     }
   }
   function showTip(el,event){
-    if(!tooltip)return;root.querySelector('[aria-describedby="talent-tooltip"]')?.removeAttribute('aria-describedby');el.setAttribute('aria-describedby','talent-tooltip');const p=preview(el.dataset.id);tooltip.innerHTML=`<header><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':''}</small><h3>${esc(p.node.name)}</h3></header>${nodeDescription(p.node)}<p class="talent-tip-cost">${esc(summary(p))}</p>${statCopy(p)}`;tooltip.hidden=false;
+    if(!tooltip)return;root.querySelector('[aria-describedby="talent-tooltip"]')?.removeAttribute('aria-describedby');el.setAttribute('aria-describedby','talent-tooltip');const p=preview(el.dataset.id);tooltip.innerHTML=`<h3>${esc(p.node.name)}</h3><p>${esc(p.node.description)}</p>`;tooltip.hidden=false;
     const rect=el.getBoundingClientRect(),x=event?.clientX??rect.right,y=event?.clientY??rect.top;
     const t=tooltip.getBoundingClientRect();tooltip.style.left=`${Math.max(8,Math.min(innerWidth-t.width-8,x+t.width+24>innerWidth?x-t.width-14:x+18))}px`;tooltip.style.top=`${Math.max(8,Math.min(innerHeight-t.height-8,y+12))}px`;
   }
