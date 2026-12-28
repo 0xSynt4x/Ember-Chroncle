@@ -487,11 +487,15 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
    右列若占剩余宽度（1fr），宽屏仓库格子会比行囊大、窄屏又比行囊小。
    列宽必须显式定值：auto 列按内容 max-content 定宽，左列的百分比宽度上限
    不参与轨道计算，会把右列挤成窄条（锻造页左列则被挤成窄条）。 */
-.poe-left-column{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0}
-.poe-left-column .paper-doll{width:100%;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(6,1fr);aspect-ratio:4/3}
-.poe-left-column .flask-slots{justify-content:space-between}
+.poe-left-column{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;container-type:inline-size}
+/* 同一 cell 基准：行囊 12 列格宽=(列宽-边框2-内边距4-间隙22)/12，
+   纸娃娃与药剂按此 cell 定尺寸居中，不拉满列宽（拉满时 8 列摊开，
+   每格约为行囊格 1.5 倍，装备比例失调）。 */
+.poe-left-column>:is(.paper-doll,.flask-panel,.poe-bag){--cell:calc((100cqw - 28px)/12)}
+.poe-left-column .flask-slots{justify-content:center;gap:2px}
+.poe-left-column .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
 .poe-bag{width:100%;min-width:0}
-.paper-doll{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:4px}
+.paper-doll{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(6,var(--cell));gap:2px;width:fit-content;margin-inline:auto;padding:6px;border:1px solid var(--line);border-radius:10px;background:radial-gradient(ellipse 46% 58% at 50% 44%,rgba(237,187,112,.09),transparent 70%),linear-gradient(180deg,#0d1622,#0a111b)}
 .doll-slot{border:1px solid var(--line);background:#0d1620;display:flex}
 .doll-slot.selected{outline:2px solid var(--gold)}
 .slot-weapon{grid-column:1/3;grid-row:1/5}
