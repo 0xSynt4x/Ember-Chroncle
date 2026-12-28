@@ -21,7 +21,7 @@ import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStat
 import {unveil} from '../items/unveil.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
-import {ensureGridLayout,settleItem,moveItem as moveGridItem} from '../items/grid-layout.mjs';
+import {ensureGridLayout,settleItem,moveItem as moveGridItem,bagItemLimit,effectiveBagLimit,syncInventoryLimit} from '../items/grid-layout.mjs';
 import {buyGem,sellPreview} from '../items/shop.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
@@ -505,8 +505,9 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:96,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
+  syncInventoryLimit(s);
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.passiveTreeVersion=TREE_VERSION;
@@ -3187,7 +3188,7 @@ function storeDrop(s,item,quiet=false){
   // Show，锁定不卖（见 loot-filter.mjs）。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
-  if(s.inventory.length<s.inventoryLimit){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
+  if(s.inventory.length<effectiveBagLimit(s)){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
     // 掉率上调后只报传奇拾取，普通/魔法/稀有靠 lootStats 汇总计数，日志不刷屏。
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}。`);return;}
   const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
@@ -7552,7 +7553,7 @@ export function perform(s,type,p={}){
       if(!SLOTS.some(s=>s.id===slot)||slot!==item.slot&&!alternate)return outcome(false,'这件装备不能放入该槽位。');
       if(slot==='offhand'&&!compatibleHands(s.equipment.weapon,item))return outcome(false,'箭袋需要弓，盾牌需要空手或单手武器。双持需要两把单手武器，法杖只能与法杖搭配。');
       const removeOffhand=slot==='weapon'&&!compatibleHands(item,s.equipment.offhand);
-      if(removeOffhand&&s.equipment.weapon&&s.inventory.length>=s.inventoryLimit)return outcome(false,'更换主手需要同时卸下副手，请先腾出一个位置。');
+      if(removeOffhand&&s.equipment.weapon&&s.inventory.length>=effectiveBagLimit(s))return outcome(false,'更换主手需要同时卸下副手，请先腾出一个位置。');
       const requirements=wearRequirements(s,item,slot);
       if(!requirements.ok)return outcome(false,requirements.message);
       const equipment={...s.equipment,[slot]:item};
@@ -7592,7 +7593,7 @@ export function perform(s,type,p={}){
       const slot=Object.keys(s.equipment).find(slot=>s.equipment[slot]&&s.equipment[slot].id===p.id);
       if(!slot)return outcome(false,'这件物品尚未装备。');
       const removeOffhand=slot==='weapon'&&!compatibleHands(null,s.equipment.offhand);
-      if(s.inventory.length+1+Number(removeOffhand)>s.inventoryLimit)return outcome(false,removeOffhand?'卸下主手和副手需要两个行囊位置。':'行囊已满，请先腾出一个位置。');
+      if(s.inventory.length+1+Number(removeOffhand)>effectiveBagLimit(s))return outcome(false,removeOffhand?'卸下主手和副手需要两个行囊位置。':'行囊已满，请先腾出一个位置。');
       if(removeOffhand){s.inventory.push(s.equipment.offhand);settleItem(s,'bag',s.equipment.offhand);s.equipment.offhand=null;}
       const item=s.equipment[slot];s.equipment[slot]=null;item.drop=false;s.inventory.push(item);settleItem(s,'bag',item);
       if(slot==='weapon'){s.running=false;s.attackTimer=0;s.actionCount=0;s.weaponSwingIndex=0;}
@@ -7714,7 +7715,7 @@ export function perform(s,type,p={}){
         const moved=moveGridItem(s,p.id,'bag',{x:p.x,y:p.y,page:p.page});
         res=outcome(moved.ok,moved.ok?`已取出：${s.inventory.find(item=>item.id===p.id).name}。`:moved.message);break;
       }
-      if(s.inventory.length>=s.inventoryLimit)return outcome(false,'行囊已满，请先腾出一个位置。');
+      if(s.inventory.length>=effectiveBagLimit(s))return outcome(false,'行囊已满，请先腾出一个位置。');
       const [item]=s.stash.splice(i,1);s.inventory.push(item);settleItem(s,'bag',item);
       res=outcome(true,`已取出：${item.name}。`);break;
     }
@@ -8042,7 +8043,7 @@ export function deserializeGame(text){
   raw.lootFilter.report=raw.lootFilter.parsed?.report;
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
-  if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
+  if(!Array.isArray(raw.inventory)||raw.inventory.length>bagItemLimit(raw)||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
   try{validateGemInstances(raw);}catch(error){throw Error(`宝石实例或孔位引用无效：${error.message}`);}
   syncSkillProjection(raw);
   try{raw.charges=restoreOrbs(raw.charges);}catch{throw Error('三色球记录无效。');}
@@ -8190,7 +8191,7 @@ export function deserializeGame(text){
   if(raw.bosses.some((clears,zone)=>clears>0&&raw.highestZone<Math.min(11,zone+1)))throw Error('首领记录超出已解锁区域。');
   validateJewels(raw);
   if(passivePointSpend(raw)>totalPassiveBudget(raw))throw Error('天赋数据无效。');
-  if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
+  if(!Array.isArray(raw.inventory)||raw.inventory.length>bagItemLimit(raw)||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
   if(raw.stunTimer===undefined)raw.stunTimer=0;if(!finite(raw.stunTimer,0,.35))throw Error('晕眩状态无效。');
   if(raw.playerAilments&&raw.playerAilments.chillEffect===undefined)
     raw.playerAilments.chillEffect=0;
@@ -8437,7 +8438,7 @@ export function deserializeGame(text){
   syncAllies(raw,restored);
   validateAllyLimits(raw,restored);
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
-  raw.inventoryLimit=96;if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
+  syncInventoryLimit(raw);if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);

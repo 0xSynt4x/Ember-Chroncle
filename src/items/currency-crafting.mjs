@@ -12,6 +12,7 @@ import {validateSockets,socketLimit} from './sockets.mjs';
 import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generation.mjs';
 import {socketRules} from './unique-sockets.mjs';
 import {pickUniqueByTier} from './unique-tiers.mjs';
+import {effectiveBagLimit} from './grid-layout.mjs';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
@@ -114,7 +115,7 @@ export function extraCraftError(s,item,id,isMap,donorId){
   if(id==='ancient'&&!pobUniquesForSlot(item.slot,item.level,item.weaponType).length)return '此部位与物等没有可重铸的常规传奇。';
   if(id==='tainted-mythic'&&!pobUniquesFor(item.baseId,item.level).length)return '此基底与物等没有可用传奇。';
   if(id==='mirror'&&(item.rarity!=='rare'||item.corrupted||item.mirrored))return '魔镜需要非腐化、非镜像稀有装备。';
-  if(id==='mirror'&&s.inventory.length>=80)return '行囊已满，无法接收镜像副本。';
+  if(id==='mirror'&&s.inventory.length>=effectiveBagLimit(s))return '行囊已满，无法接收镜像副本。';
   if(id.startsWith('tainted-')&&!item.corrupted)return '污秽通货需要腐化装备。';
   if(['tainted-chaos','tainted-exalt','tainted-teardrop','tainted-mythic'].includes(id)&&item.rarity==='unique')return '传奇装备不能进行此加工。';
   if(['tainted-exalt','tainted-teardrop'].includes(id)&&item.rarity!=='rare')return '需要腐化稀有装备。';

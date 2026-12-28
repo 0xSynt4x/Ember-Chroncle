@@ -1,5 +1,6 @@
 import {SLOTS,ZONES} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
+import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 // Each campaign boss pays one local mark, including the first kill. Online
 // and offline share these counters; maps and expeditions grant no marks.
@@ -16,7 +17,7 @@ export function ensureBounties(s){
 }
 
 export function bountyOptions(s){
-  const full=s.inventory.length>=s.inventoryLimit;
+  const limit=effectiveBagLimit(s),full=s.inventory.length>=limit;
   return ZONES.map(({id:zoneId,name,boss,level})=>{
     const {firstClaimed=false,redeemed=0}=s.bounties?.[zoneId]??{};
     const bosses=s.bosses[zoneId],unlocked=bosses>0,markCost=markCostFor(zoneId);
@@ -24,7 +25,7 @@ export function bountyOptions(s){
     // Match the normal equip window; changing the selected map/rift cannot
     // turn stockpiled marks into gear from an area the player never cleared.
     const rarity=zoneId<4?'magic':'rare',itemLevel=Math.min(level+2,s.level+8);
-    const repeatCount=Math.max(0,Math.min(Math.floor(marks/markCost),s.inventoryLimit-s.inventory.length));
+    const repeatCount=Math.max(0,Math.min(Math.floor(marks/markCost),limit-s.inventory.length));
     return {zoneId,name,boss,level,bosses,unlocked,firstClaimed,marks,markCost,rarity,itemLevel,full,
       canFirst:unlocked&&!firstClaimed&&!full,repeatCount,canRepeat:repeatCount>0};
   });

@@ -14,7 +14,7 @@ import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
 import {BAG_COLS,BAG_ROWS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,bagCells,ensureGridLayout} from '../ui/bag-grid.mjs';
-import {itemSize,organizeGrid} from './grid-layout.mjs';
+import {itemSize,organizeGrid,effectiveBagLimit} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
 import {requirementLineHtml} from '../ui/gem-display.mjs';
@@ -144,7 +144,7 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
   const fillPct=Math.min(100,Math.round(usedCells/cells*100));
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   return `<div class="bag-settings-panel">
-    <div class="bag-settings-capacity" data-tip="行囊 ${pages} 页 × ${BAG_COLS}×${BAG_ROWS} = ${cells} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
+    <div class="bag-settings-capacity" data-tip="行囊 ${pages} 页 × ${BAG_COLS}×${BAG_ROWS} = ${cells} 格（按占格计）；装备件数 ${s.inventory.length} / ${effectiveBagLimit(s)}">
       <span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span>
       <span id="bag-count">${usedCells} / ${cells} 格</span>
       <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
@@ -361,7 +361,7 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const abyssPanel=detail&&abyssSocketCount(i)?abyssSocketPanel(s,i,esc):'';
   const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};
-  const full=s.inventory.length>=s.inventoryLimit;
+  const full=s.inventory.length>=effectiveBagLimit(s);
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
   const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;

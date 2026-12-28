@@ -5,6 +5,7 @@ import {flaskChargesMax,flaskModeName,flaskName} from '../items/flasks.mjs';
 import {currentArea} from '../core/systems.mjs';
 import {bountyOptions} from './bounty.mjs';
 import {syncStageStatus} from '../ui/stage-status.mjs';
+import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 const $=id=>document.getElementById(id);
 const text=(el,value)=>{if(el&&el.textContent!==String(value))el.textContent=String(value);};
@@ -58,7 +59,7 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
   </section>
   ${routeTools(s,icon)}
   <div class="field-bottom">
-    <article class="panel recent-loot"><div class="panel-head"><h2 class="panel-title">${icon('bag')}最近入袋</h2><button class="text-btn" data-view="inventory">行囊 <span class="mono" id="inventory-count">${s.inventory.length}/80</span> ${icon('outward')}</button></div><div class="loot-list" id="recent-loot">${recentLoot()}</div></article>
+    <article class="panel recent-loot"><div class="panel-head"><h2 class="panel-title">${icon('bag')}最近入袋</h2><button class="text-btn" data-view="inventory">行囊 <span class="mono" id="inventory-count">${s.inventory.length}/${effectiveBagLimit(s)}</span> ${icon('outward')}</button></div><div class="loot-list" id="recent-loot">${recentLoot()}</div></article>
     <article class="panel field-log"><div class="panel-head"><h2 class="panel-title">${icon('scroll')}战斗纪事</h2><button class="text-btn" data-view="journal">全部 ${icon('outward')}</button></div><div class="combat-log" id="combat-log">${logLines(3)}</div></article>
   </div>`;
 }
@@ -121,7 +122,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   text($('flask-label'),slots.length?autoSlots.length?`药剂自动 · ${autoSlots.length} 瓶`:'药剂手动':'未装药剂');
   text($('flask-timer'),flaskActive?'生效中':autoSlots.length?`充能 ${Math.floor(autoSlots.reduce((n,slot)=>n+slot.charges,0))} / ${autoSlots.reduce((n,slot)=>n+flaskChargesMax(slot.flask),0)}`:'');
   $('rest-heal').disabled=!!(s.running||s.enemy||run&&!run.camp||recovering||s.playerHp>=stats.maxHp);
-  text($('inventory-count'),`${s.inventory.length}/80`);text($('map-run-portals'),s.activeMap?.portals);
+  text($('inventory-count'),`${s.inventory.length}/${effectiveBagLimit(s)}`);text($('map-run-portals'),s.activeMap?.portals);
 }
 function syncResourceHud(s,stats){
   const shieldTarget=stats.barrierMax?(stats.eldritchBattery?'mana':'life'):'';

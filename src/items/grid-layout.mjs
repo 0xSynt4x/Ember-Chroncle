@@ -6,8 +6,8 @@
 // 12 cols x 8 rows per page (at least 8 pages, expanding when full) and
 // a stash page is 12 cols x 20 rows (竖版，移动端也能看). Callers that know a tighter visible
 // column count may pass it as `cols` to canPlace/moveItem. Item-count
-// limits (inventoryLimit, stash cap) stay as they were and coexist with
-// the cell geometry.
+// Bag item-count capacity scales with owned pages (see bagItemLimit);
+// the stash cap stays as it was. Both coexist with the cell geometry.
 //
 // Item footprints follow PoE1 base sizes ([width, height] in cells):
 // belts are 2 wide x 1 tall, shields are 2x2 for every family (tower /
@@ -25,6 +25,25 @@ export const GRID_CONTAINERS={
   stash:{cols:12,rows:20,pages:GRID_BASE_PAGES,expandablePages:true},
 };
 export const STASH_ITEM_LIMIT=288*4;
+// Bag capacity is item-count based: 24 pieces per owned page. That was
+// the old 4-page bag's 96-piece limit; when the base grew to 8 pages
+// (and players add more), pickup must grow with it or the new pages
+// stay unusable. Derived from persisted gridPages only -- overflow
+// items sitting past the owned pages must not inflate capacity.
+export const BAG_ITEMS_PER_PAGE=24;
+export const bagItemLimit=state=>BAG_ITEMS_PER_PAGE*normalizeGridPages(state).bag;
+// Effective limit for fullness checks. state.inventoryLimit is the
+// synced cache of bagItemLimit (create/load/add-page refresh it); a
+// lower explicit value still caps pickup, a stale higher one cannot
+// exceed what the owned pages allow.
+export function effectiveBagLimit(state){
+  const derived=bagItemLimit(state),explicit=Number(state?.inventoryLimit);
+  return Number.isFinite(explicit)?Math.min(derived,Math.max(0,explicit)):derived;
+}
+export function syncInventoryLimit(state){
+  if(state&&typeof state==='object')state.inventoryLimit=bagItemLimit(state);
+  return state?.inventoryLimit;
+}
 const MAX_PAGE=128;
 
 
@@ -117,6 +136,7 @@ export function addGridPage(state,container){
   const current=pageCount(state,container);
   if(current>=GRID_MAX_PAGES)return {ok:false,pages:current,message:'页数已达上限。'};
   normalizeGridPages(state)[container]=current+1;
+  if(container==='bag')syncInventoryLimit(state);
   return {ok:true,pages:current+1};
 }
 
@@ -277,7 +297,7 @@ function addToContainer(state,container,item){
 function capacityError(state,container,item){
   if(container==='stash'&&(state.stash||[]).length>=STASH_ITEM_LIMIT)return '仓库已满。';
   if(container==='bag'&&!isFlaskItem(item)&&
-    (state.inventory||[]).length>=(state.inventoryLimit??96))return '行囊已满，请先腾出一个位置。';
+    (state.inventory||[]).length>=effectiveBagLimit(state))return '行囊已满，请先腾出一个位置。';
   return null;
 }
 

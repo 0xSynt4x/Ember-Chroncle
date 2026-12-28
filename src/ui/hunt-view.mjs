@@ -4,6 +4,7 @@ import {bountyOptions} from '../game/bounty.mjs';
 import {HUNTS} from '../game/hunts.mjs';
 import {pobUniqueDefinition,uniqueInDropPool,uniqueExclusionReason,pobUniqueLines,uniqueDisplayName} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
+import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 const option=(id,label,pick)=>`<option value="${id}"${id===pick?' selected':''}>${label}</option>`;
 const count=n=>n.toLocaleString('zh-CN');
@@ -72,13 +73,13 @@ export function bountyView(s,zoneId,slot,weaponType){
   const attrs=`data-action="claim-bounty" data-zone-id="${offer.zoneId}" data-slot="${part.id}"${main?` data-weapon-type="${type}"`:''}`;
   const button=(kind,label,enabled,primary)=>`<button type="button" class="btn${primary?' primary':''}" ${attrs} data-kind="${kind}"${enabled?'':' disabled'}>${label}</button>`;
   const actions=button('first',offer.firstClaimed?'首通已领':'领首通',offer.canFirst,offer.canFirst)+button('repeat','印记兑换',offer.canRepeat,offer.canRepeat&&!offer.canFirst);
-  return {title:'首领悬赏',subtitle:`首通待领 ${offers.filter(unclaimed).length} 区 · 行囊 ${s.inventory.length}/${s.inventoryLimit}`,body,actions};
+  return {title:'首领悬赏',subtitle:`首通待领 ${offers.filter(unclaimed).length} 区 · 行囊 ${s.inventory.length}/${effectiveBagLimit(s)}`,body,actions};
 }
 
 export function huntView(s){
   const target=HUNTS.find(h=>h.id===s.hunt?.target);
   const busy=s.activeMap?'地图':s.expedition?.run?'远征':'';
-  const full=s.inventory.length>=s.inventoryLimit;
+  const full=s.inventory.length>=effectiveBagLimit(s);
   const rows=HUNTS.map(h=>{
     const selected=h===target,locked=h.zone>s.highestZone;
     const seals=s.hunt?.seals?.[h.id]??0;

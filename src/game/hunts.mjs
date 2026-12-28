@@ -1,4 +1,5 @@
 import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
+import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 export const HUNTS = [
   {id:'tide', zone:2, boss:'退潮使·弥洛', uniqueId:'pob/unique/amulet/Replica Karui Ward'},
@@ -31,14 +32,14 @@ function relic(s,h,generate,level){
 export function claimHunt(s,id,generate,level){
   const h=huntFor(id);
   if(!h||!(s.hunt.seals[id]>=40))return {ok:false,message:'需要 40 枚对应追猎印记。'};
-  if(s.inventory.length>=s.inventoryLimit)return {ok:false,message:'请先腾出行囊空间。'};
+  if(s.inventory.length>=effectiveBagLimit(s))return {ok:false,message:'请先腾出行囊空间。'};
   const item=relic(s,h,generate,level);s.hunt.seals[id]-=40;s.inventory.push(item);
   return {ok:true,item,message:`已兑换${h.name}。`};
 }
 export function huntReward(s,h,roll,generate,level,store){
   const seals=s.hunt.seals;seals[h.id]=(seals[h.id]||0)+1;
   if(roll<.02){
-    if(s.inventory.length>=s.inventoryLimit){seals[h.id]+=40;return `${h.name}掉落，行囊已满，折为 40 枚印记。另获 1 枚。`;}
+    if(s.inventory.length>=effectiveBagLimit(s)){seals[h.id]+=40;return `${h.name}掉落，行囊已满，折为 40 枚印记。另获 1 枚。`;}
     store(s,relic(s,h,generate,level));
   }
   return `${h.boss}印记 +1，持有 ${seals[h.id]} 枚。`;

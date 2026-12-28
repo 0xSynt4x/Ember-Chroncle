@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createGame,generateItem,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
 import {wardrobe,bagItems,itemDetail} from '../src/items/wardrobe.mjs';
 import {bagPageCount,stashPageCount,addGridPage,bagCells} from '../src/ui/bag-grid.mjs';
+import {bagItemLimit,effectiveBagLimit,moveItem} from '../src/items/grid-layout.mjs';
 import {sellPreview} from '../src/items/shop.mjs';
 import {shopView} from '../src/ui/shop-view.mjs';
 
@@ -88,4 +89,33 @@ test('商店去弹窗去独立导航，只能行囊出售',()=>{
   assert.doesNotMatch(stashDetail.actions,/data-action="salvage"/);
   const bagDetail=itemDetail(s,inBag,undefined,String,{detail:true});
   assert.match(bagDetail.actions,/data-action="salvage"/);
+});
+
+test('行囊容量随页数走：8 页 192 件，加页 +24，满后加页可继续拾取',()=>{
+  const s=createGame('ranger',45);
+  assert.equal(bagItemLimit(s),192,'8 页 × 24 件/页（旧 4 页 96 件口径）');
+  assert.equal(s.inventoryLimit,192,'建角同步上限');
+  assert.equal(effectiveBagLimit(s),192);
+  // Fill the bag to the 8-page limit with 1x1 rings.
+  const ring=id=>({id,slot:'ring1',name:id,rarity:'normal',level:1});
+  for(let i=0;i<192;i++)s.inventory.push(ring('fill-'+i));
+  const extra=ring('extra');extra.pos={page:0,x:0,y:0};s.stash.push(extra);
+  assert.equal(moveItem(s,'extra','bag',{page:8,x:0,y:0}).ok,false,'192 件已满，取出被拒');
+  assert.equal(addGridPage(s,'bag').pages,9);
+  assert.equal(s.inventoryLimit,216,'加页同步上限 +24');
+  assert.equal(effectiveBagLimit(s),216);
+  assert.equal(moveItem(s,'extra','bag',{page:8,x:0,y:0}).ok,true,'加页后新页可拾取');
+  assert.equal(s.inventory.length,193);
+});
+
+test('超过旧 96 件上限的行囊可存读，旧存档上限按页数刷新',()=>{
+  const s=createGame('ranger',46);
+  for(let i=0;i<120;i++)s.inventory.push(generateItem(s,1,'normal','boots'));
+  const raw=JSON.parse(serializeGame(s));
+  raw.inventoryLimit=96;          // 修复前存档的旧上限
+  raw.gridPages={bag:9,stash:8};  // 玩家已加过一页
+  const loaded=deserializeGame(JSON.stringify(raw));
+  assert.equal(loaded.inventory.length,120,'120 件不再被旧 96 校验拒绝');
+  assert.equal(loaded.inventoryLimit,216,'读档按 9 页刷新上限');
+  assert.equal(effectiveBagLimit(loaded),216);
 });
