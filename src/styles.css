@@ -1067,3 +1067,11 @@ body[data-view="balance"] .topbar::before{content:'战斗推演'}
   .shopbag-tabs .page-tab{min-width:48px;min-height:44px}
   .shopbag-arrow,.shopbag-add,.shopbag-yen{width:36px;min-height:44px}
 }
+.top-bars{display:flex;gap:8px;flex:1;max-inline-size:520px;margin-inline-start:18px}
+.top-bar{position:relative;flex:1;min-inline-size:72px;block-size:20px;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:#0b0f14}
+.top-bar-fill{position:absolute;inset-block:0;inset-inline-start:0;transition:inline-size .25s}
+.top-bar.life .top-bar-fill{background:linear-gradient(180deg,#d84a4a,#8e1f1f)}
+.top-bar.mana .top-bar-fill{background:linear-gradient(180deg,#4a7fd8,#1f3f8e)}
+.top-bar.shield .top-bar-fill{background:linear-gradient(180deg,#7fd8d0,#2a7f78)}
+.top-bar strong{position:relative;display:block;text-align:center;font:11px/20px var(--mono);color:#fff;text-shadow:0 1px 2px #000}
+@media(max-width:700px){.top-bars{margin-inline-start:8px;gap:4px}.top-bar{min-inline-size:48px}.top-bar strong{font-size:10px}.top-resources .resource:nth-child(2),.top-resources .resource:nth-child(3){display:none}}
