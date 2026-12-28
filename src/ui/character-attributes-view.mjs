@@ -20,7 +20,7 @@ const p0 = v => `${Math.round((Number(v) || 0) * 100)}%`;
 const dim = x => { const v = Number(x) || 0; return v / (1 + v / 2); }; // 与 loot-tuning diminishedBonus 同式
 
 function cell(color, label, value, tip, attr = '') {
-  return `<div class="sheet-cell" style="--cell-color:${color}" data-tip="${tip}"${attr}><i></i><span>${label}</span><strong>${value}</strong></div>`;
+  return `<div class="sheet-cell" tabindex="0" style="--cell-color:${color}" data-tip="${tip}"${attr}><i></i><span>${label}</span><strong>${value}</strong></div>`;
 }
 function group(title, cells) {
   return `<section class="sheet-group">${title?`<h3>${title}</h3>`:''}<div class="sheet-grid">${cells.join('')}</div></section>`;

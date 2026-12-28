@@ -24,7 +24,7 @@ export function defenseRows(s,stats){
 }
 export function defenseView(s,stats){
   return `<details class="guide" id="defense-panel">
-    <summary style="cursor:pointer;color:var(--gold)" title="首领元素抗 40% · 混沌抗 25% · 敌方含曝露/诅咒减抗，不含穿透">敌方防御</summary>
+    <summary style="cursor:pointer;color:var(--gold)" data-tip="首领元素抗 40% · 混沌抗 25% · 敌方含曝露/诅咒减抗，不含穿透">敌方防御</summary>
     <div id="defense-rows" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;padding:10px;border:1px solid #423929;background:#14171c;line-height:1.6;font-size:12px">${defenseRows(s,stats)}</div>
     <div class="muted">${stats.chaosImmune?'空壳 · 混沌免疫':''}</div>
     <p id="defense-recent">${mitigationText(s)}</p>

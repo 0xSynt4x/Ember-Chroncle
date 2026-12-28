@@ -23,7 +23,7 @@ export function strategyView(s,esc){
     </div>`;
   }).join('');
   return `<details id="strategy-panel" class="panel bench-panel" style="min-width:0;overflow-wrap:anywhere">
-    <summary title="按顺序检查 · 喝药冷却 2 秒 · 自动喝药独立运行">战斗策略 · ${enabled?'开':'关'} · ${rules.length}/8</summary>
+    <summary data-tip="按顺序检查 · 喝药冷却 2 秒 · 自动喝药独立运行">战斗策略 · ${enabled?'开':'关'} · ${rules.length}/8</summary>
     <div class="bench-actions" style="align-items:center">
       <button type="button" class="btn small ${enabled?'primary':''}" data-action="strategy-toggle" style="${control}" aria-pressed="${!!enabled}">${enabled?'关闭':'开启'}</button>
     </div>

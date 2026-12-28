@@ -56,8 +56,8 @@ import {uniqueFlaskDisplayLines} from './items/unique-flasks.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
-import {defenseRows,mitigationText} from './ui/defense-view.mjs';
-import {impaleText} from './ui/impale-view.mjs';
+import {defenseRows,mitigationText,defenseView} from './ui/defense-view.mjs';
+import {impaleText,impaleView} from './ui/impale-view.mjs';
 import {warcryView,updateWarcryView} from './ui/warcry-view.mjs';
 import {affixes,usedAffixGroups} from './items/source-mods.mjs';
 import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/pob-mods.mjs';
@@ -318,6 +318,9 @@ function shell(){
   render();
 }
 function render(){
+  const keepOpen=new Set([...document.querySelectorAll('details[open][id]')].map(d=>d.id));
+  const keepSelect=new Map([...document.querySelectorAll('select[id]')].map(s=>[s.id,s.value]));
+  const keepScroll=window.scrollY;
   talentView.destroy();
   hideEquipmentTooltip();
   document.body.dataset.view=view;
@@ -336,14 +339,14 @@ function render(){
   const keepLife=$('#life-report')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
   const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
-  const life=formal||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
-  $('#main-content').innerHTML=banner+gear+life+(formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]());if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
+  const life=(formal&&view!=='character')||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
+  const viewHtml=formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]();$('#main-content').innerHTML=view==='tree'?viewHtml+banner+gear+life:banner+gear+life+viewHtml;if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
   if(view==='character'){
     const cStats=getStats(state),cAccess=cStats.mechanicAccess;
     $('#character-content')?.insertAdjacentHTML('beforeend',
       `<div class="character-tactics">${strategyView(state,esc)}${survivalReportView(survivalReport(state),esc)}</div>`
-      +`<div class="character-mechanisms">${auraView(state,getStats)}</div>`);
+      +`<div class="character-mechanisms">${auraView(state,getStats)}${defenseView(state,cStats)}${damageView(cStats)}${impaleView(state,cStats)}${warcryView(state,cStats)}${orbView(state,cAccess)}${socketView(state,cStats)}${allyView(state,cAccess,cStats)}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
     if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
@@ -375,6 +378,9 @@ function render(){
   if(view==='inventory')measureStashCols();
   if(view==='inventory'||view==='craft')syncShopbagTabs();
   if(view==='explore'){mountScenery();syncField(state,getStats(state),{icon,enemyStatuses});}
+  for(const id of keepOpen){const d=document.getElementById(id);if(d)d.open=true;}
+  for(const [id,v] of keepSelect){const s=document.getElementById(id);if(s&&[...s.options].some(o=>o.value===v))s.value=v;}
+  window.scrollTo(0,keepScroll);
 }
 function characterMarkup(){
   const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=SKILLS.find(s=>s.id===state.skillId);
@@ -420,7 +426,7 @@ function syncCharacterBars(s,stats){
   if(xpBar)xpBar.style.width=pct(s.xp/xpForLevel(s.level));
 }
 function renderCharacterPage(){return '<div id="character-content" class="character-page"></div>';}
-function renderCharacter(){const target=$('#character-content');if(!target)return;target.innerHTML=characterMarkup();renderCharacterBars(state,getStats(state));equipmentHints.sync();}function gemMeter(id){const g=gemProgress(state,id),max=gemXpForLevel(g.level);return `<div class="gem-progress"><span class="gem-xp" data-gem-xp="${id}">${g.level===20?'已达等级上限':`${num(g.xp)} / ${num(max)} 经验`}</span><progress data-gem-bar="${id}" value="${g.level===20?1:g.xp}" max="${max||1}" aria-label="${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(g=>g.id===id).name}升级经验"></progress></div>`;}
+function renderCharacter(){const target=$('#character-content');if(!target)return;const panel=target.querySelector('.character-panel');if(panel){const tmp=document.createElement('div');tmp.innerHTML=characterMarkup();panel.replaceWith(tmp.firstElementChild);}else target.innerHTML=characterMarkup();renderCharacterBars(state,getStats(state));equipmentHints.sync();}function gemMeter(id){const g=gemProgress(state,id),max=gemXpForLevel(g.level);return `<div class="gem-progress"><span class="gem-xp" data-gem-xp="${id}">${g.level===20?'已达等级上限':`${num(g.xp)} / ${num(max)} 经验`}</span><progress data-gem-bar="${id}" value="${g.level===20?1:g.xp}" max="${max||1}" aria-label="${[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(g=>g.id===id).name}升级经验"></progress></div>`;}
 function manaReadout(stats){
   const pool=paymentPool(state,stats,SKILLS.find(x=>x.id===state.skillId)?.tags.includes('攻击'));
   const waiting=!pool;
@@ -463,9 +469,12 @@ function resourceHud(){
 function renderExplore(){return field(state,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip,resourceHud,stageStatus:()=>stageStatusDock(state,getStats(state),{icon})})+`<div id="forecast-dock" hidden>${forecastView(state,esc)}</div>`;}
 function showPanel({title,subtitle,body,actions}){openModal(title,subtitle,body,actions);}
 function showLegends(index=-1,focus){
+  const dialog=$('#modal'),scroll=dialog.open?dialog.scrollTop:0,query=$('#legend-search')?.value;
   const slot=$('#legend-part')?.value||$('#bounty-slot')?.value||'weapon';
   showPanel(legendView(state,slot,$('#legend-type')?.value||$('#bounty-weapon')?.value,index,
     {tier:$('#legend-tier')?.value,ownedOnly:$('#legend-owned')?.checked}));
+  if(query){const input=$('#legend-search');if(input){input.value=query;input.dispatchEvent(new Event('input',{bubbles:true}));}}
+  dialog.scrollTop=scroll;
   $(focus||'.legend-card[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function updateBounty(focus){
@@ -494,7 +503,7 @@ function syncInventory(){
     const bagCountEl=$('#bag-count');if(bagCountEl)bagCountEl.textContent=`${bagOccupiedCells(state)} / ${bagCells(state)} 格`;
     const bagResultsEl=$('#bag-results');if(bagResultsEl)bagResultsEl.textContent=`${allItems.length+allFlasks.length} 件`;
     const bulkBtn=$('[data-action="salvage-bulk"]');if(bulkBtn)bulkBtn.disabled=!(allItems.length+allFlasks.length);
-    for(const badge of document.querySelectorAll('.bag-pages [data-page-count]')){
+    for(const badge of document.querySelectorAll('[data-shopbag-tabs="bag-page"] [data-page-count]')){
       const n=Number(badge.dataset.pageCount)-1;
       const count=allItems.filter(i=>pos.get(i.id)?.page===n).length+allFlasks.filter(f=>pos.get(f.id)?.page===n).length;
       badge.textContent=count;
@@ -502,7 +511,7 @@ function syncInventory(){
   }
   const entries=[...items.map(item=>({id:item.id,html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id))})),
     ...flasks.map(f=>({id:f.id,html:()=>flaskBagCell(f,pos.get(f.id))}))];
-  const cards=new Map(Array.from(grid.querySelectorAll('.item-card,.grid-cell-wrap,.flask-cell'),el=>[el.dataset.id,el]));
+  const cards=new Map(Array.from(grid.querySelectorAll('.grid-cell-wrap'),el=>[el.dataset.id,el]));
   if(!entries.length){grid.innerHTML='';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
   entries.forEach((entry,index)=>{
@@ -534,7 +543,7 @@ function itemCard(item,equipped=false){
   </button>`;
 }
 function salvageControl(id){return `<label class="salvage-control" for="${id}">自动出售<select class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
-const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下']];
+const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下'],[2,'卖 T2 及以下'],[1,'卖 T1 及以下'],[0,'卖全部传奇']];
 function mineThresholdControl(id){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">引爆阈值<select class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" data-tip="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
 function tierControl(id){return `<label class="salvage-control tier-control" for="${id}">传奇档位<select class="select" id="${id}" name="autoSellTier" data-setting="autoSellTier" data-tip="拾取后自动出售低档传奇，锁定装备不受影响">${TIER_SELL_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSellTier===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖；传奇档位出售不看 Show，锁定不卖" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
@@ -796,6 +805,17 @@ document.addEventListener('contextmenu',e=>{
 document.addEventListener('pointerdown',e=>{
   if(!e.target.closest?.('.item-menu'))closeItemMenu();
 },true);
+// 触屏长按出物品菜单（右键菜单的触屏等价入口）
+let longPressTimer=null;
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||heldState)return;
+  const source=!e.target.closest?.('.item-lock')&&dragSource(e.target);
+  if(!source||source.kind==='gem')return;
+  const x=e.clientX,y=e.clientY;
+  longPressTimer=setTimeout(()=>{longPressTimer=null;openItemMenu(source,{clientX:x,clientY:y});},520);
+});
+for(const type of ['pointerup','pointercancel','pointermove'])
+  document.addEventListener(type,()=>{if(longPressTimer){clearTimeout(longPressTimer);longPressTimer=null;}});
 
 function clearDragHints(){
   document.querySelectorAll('.drop-ghost').forEach(el=>el.remove());
@@ -1117,7 +1137,7 @@ function currencyEntry(currency,item,isMap=false) {
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===(item?.id||'')&&repeatCraft.currency===currency.id;
   const precious=CONFIRM_CURRENCIES.includes(currency.id);
   const status=operation.blocked?`不可用：${operation.blocked}`:operation.note||'单击使用，Shift 连用';
-  return `<button type="button" class="currency-token craft-orb${count>0?'':' empty'}"${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${currencyIcon(currency.id)||icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc(currency.name.replace('的','').slice(0,2))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
+  return `<button type="button" class="currency-token craft-orb${count>0?'':' empty'}"${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${currencyIcon(currency.id)||icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc((n=>n.length>3?n[0]+n[2]:n.slice(0,2))(currency.name.replace('的','')))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
 }
 let seenCraftResources='';
 function syncCurrencyWorkbench() {
@@ -1241,7 +1261,7 @@ function renderCraft(){
     :craftPanelTab==='bench'?benchView(state,item,esc)
     :craftPanelTab==='unveil'?unveilView(state,item,esc).replace('<details id="unveil-panel"','<details open id="unveil-panel"')
     :corruptionView(state,item,esc).replace('<details id="corruption-panel"','<details open id="corruption-panel"');
-  const right=`${currencyWorkbench(item)}${craftPanelTabs(craftPanelTab)}${panel}`;
+  const right=`${craftPanelTabs(craftPanelTab)}${currencyWorkbench(item)}${panel}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){
@@ -1251,7 +1271,7 @@ function mapRiskList(map){
 function renderMaps(){
   const active=state.activeMap,map=state.maps.find(m=>m.id===selectedMapId),complete=state.mapCompletions.filter(Boolean).length;
   const currentZone=active||state.expedition.run||state.riftTier?null:state.zoneId;
-  return `${routeTools(state,icon,true)}${riftControls(state)}<div class="quick-note experience-note" id="experience-range"><span>Lv.${state.level} · 满额 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))}</span>${hint('击败永夜之王解锁 T1–T16；T1 随入场等级 +3，最高 68 级。40 次遭遇，6 道传送门。完成返还同阶，18% 额外高一阶。等级差过大会双向衰减经验。', '地图规则')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 <span class="muted">12 区${active||state.expedition.run?' · 先结束地图/远征':state.riftTier?' · 选区离开裂隙':''}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel" data-drop="map-device"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2>${state.bosses[11]?'':'<span class="badge">击败永夜之王解锁</span>'}</div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/40 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">战斗</button><button class="btn small" data-action="map-abandon">放弃</button></div></div>`:'<p class="muted">拖地图到此加工 / 开启</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>自动续图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]&&state.currency.chaos>=3?'':'disabled'}>购买 T1 · 3 混沌石</button></div><div class="atlas-progress"><span>首通 ${complete}/16</span></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory" data-drop="map-bag">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-drag-map="${esc(m.id)}" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('map')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · 品质 ${m.quality}% · ${m.mods.length} 词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">无地图</div>'}</div>`;
+  return `${routeTools(state,icon,true)}${riftControls(state)}<div class="quick-note experience-note" id="experience-range"><span>Lv.${state.level} · 满额 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))}</span>${hint('击败永夜之王解锁 T1–T16；T1 随入场等级 +3，最高 68 级。40 次遭遇，6 道传送门。完成返还同阶，18% 额外高一阶。等级差过大会双向衰减经验。', '地图规则')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情世界 <span class="muted">12 区${active||state.expedition.run?' · 先结束地图/远征':state.riftTier?' · 选区离开裂隙':''}</span></summary><div class="campaign-grid">${ZONES.map(z=>`<button class="campaign-zone ${currentZone===z.id?'selected':''}" ${currentZone===z.id?'aria-current="location"':''} style="--zone-color:${z.color}" data-action="zone" data-id="${z.id}" ${z.id>state.highestZone||active||state.expedition.run?'disabled':''}><span class="mono">${String(z.id+1).padStart(2,'0')} · Lv.${z.level}</span><strong>${z.name}</strong><small>${z.id>state.highestZone?`击败${ZONES[z.id-1].boss}解锁`:`${state.bosses[z.id]?'✓ ':''}首领：${z.boss}`}</small><small>经验 ${pct(experienceRewards({...state,zoneId:z.id,riftTier:0},null).multiplier)}</small></button>`).join('')}</div></details><section class="panel atlas-panel" data-drop="map-device"><div class="panel-head"><h2 class="panel-title">${icon('compass')}异界地图仪</h2>${state.bosses[11]?'':'<span class="badge">击败永夜之王解锁</span>'}</div><div class="atlas-body">${active?`<div class="map-active"><h3 class="gold">T${active.item.tier} · ${esc(active.item.name)}</h3><p><b data-map-kills>${active.kills}</b>/40 遭遇 · <b data-map-portals>${active.portals}</b>/6 传送门 · 物品数量 +${pct(mapBonuses(state).quantity)}</p>${mapRiskList(active.item)}<div class="bench-actions"><button class="btn small primary" data-view="explore">战斗</button><button class="btn small" data-action="map-abandon">放弃</button></div></div>`:'<p class="muted">拖地图到此加工 / 开启</p>'}<div class="toolbar"><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${state.autoMaps?'checked':''}>自动续图</label><button class="btn small" data-action="map-buy" ${state.bosses[11]&&state.currency.chaos>=3?'':'disabled'}>购买 T1 · 3 混沌石</button></div><div class="atlas-progress"><span>首通 ${complete}/16</span></div><div class="atlas-track">${state.mapCompletions.map((done,i)=>`<span class="${done?'done':''}">T${i+1}${done?' ✓':''}</span>`).join('')}</div></div></section><div class="toolbar craft-inventory-heading"><h2>地图仓库</h2><span class="muted">${state.maps.length}/48</span></div>${map?`<section class="panel selected-map"><div class="panel-head"><h3 class="gold">T${map.tier} · ${esc(map.name)}</h3><button class="btn primary small" data-action="map-start" data-id="${esc(map.id)}" ${active||state.expedition.run||!state.equipment.weapon?'disabled':''}>消耗并开启</button></div><div class="atlas-body"><p class="experience-note" data-selected-map-xp>${experienceDescription(map)}</p>${craftOptions(map,true)}</div></section>`:''}<div class="map-inventory" data-drop="map-bag">${state.maps.map(m=>`<button class="map-card ${m.rarity} ${selectedMapId===m.id?'selected':''}" data-action="map-select" data-drag-map="${esc(m.id)}" data-id="${esc(m.id)}" aria-pressed="${selectedMapId===m.id}">${icon('map')}<span><strong>T${m.tier} · ${esc(m.name)}</strong><small>Lv.${experienceRewards(state,m).areaLevel} · 品质 ${m.quality}% · ${m.mods.length} 词缀</small><small data-map-xp="${esc(m.id)}">经验 ${pct(experienceRewards(state,m).multiplier)} · 普通怪 ${experienceRewards(state,m).normal}</small></span><b>+${pct(mapBonuses(state,m).quantity)}</b></button>`).join('')||'<div class="empty">无地图</div>'}</div>`;
 }
 
 function renderJournal(){return `<div class="session-stats">${[[state.kills,'击败敌人'],[state.bossKills,'击败首领'],[state.deaths,'营火复苏'],[duration(state.elapsed),'累计冒险']].map(([val,label])=>`<div class="session-stat"><strong>${typeof val==='number'?num(val):val}</strong><span>${label}</span></div>`).join('')}</div><article class="panel"><div class="journal-body">${logLines()}</div></article>`;}
@@ -1271,7 +1291,7 @@ function updateHeader(){
 }
 let seenLevel=state?.level,seenKills=state?.kills,seenZone=state?.zoneId,seenMap=state?.activeMap?.item.id,seenGemLevels=state?Object.values(state.gems).map(g=>g.level).join(','):'',seenHighestZone=state?.highestZone,seenFinalBoss=state?.bosses?.[11]||0;
 function updateFortificationStatus(){
-  const stats=$('#character .character-stats');if(!stats)return;
+  const stats=$('#character-content .character-panel');if(!stats||!state)return;
   let row=$('#fortification-status');
   if(!row){row=document.createElement('div');row.id='fortification-status';row.className='stat-row';row.innerHTML='<span>护体</span><strong></strong>';stats.append(row);}
   row.hidden=state.fortifyStacks===0;
@@ -1350,11 +1370,11 @@ function updateLive(){
     }
   }
   syncCurrencyWorkbench();
-  if(historyChanged&&view==='journal')$('#main-content').innerHTML=renderJournal();
+  if(historyChanged&&view==='journal'){const jb=$('.journal-body');if(jb){jb.innerHTML=logLines();const st=document.querySelectorAll('.session-stat strong');[state.kills,state.bossKills,state.deaths].forEach((v,i)=>{if(st[i])st[i].textContent=num(v);});}else $('#main-content').innerHTML=renderJournal();}
   if(view==='inventory'&&seenKills!==state.kills&&$('#drop-readout'))$('#drop-readout').textContent=dropReadout();
   seenKills=state.kills;
 }
-function toast(message,error=false){clearTimeout(toastTimer);const el=$('#toast');el.textContent=message;el.className=`visible ${error?'error':''}`;toastTimer=setTimeout(()=>{el.className='';},3500);}
+function toast(message,error=false){clearTimeout(toastTimer);const el=$('#toast');el.textContent=message;el.className=`visible ${error?'error':''}`;try{if(el.showPopover&&!el.matches(':popover-open'))el.showPopover();}catch{}toastTimer=setTimeout(()=>{el.className='';try{el.hidePopover?.();}catch{}},3500);}
 let saveError='';
 function save(show=false,candidate=state){
   if(formal||candidate?.sandbox){if(show)toast('沙盒不写入正式角色。');return false;}
@@ -1884,6 +1904,7 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&repeatCraft){repeatCraft=null;render();toast('已退出连用。');}
+  if(event.key==='Escape'&&gemPickerOpen()){closeGemPicker();render();}
   if(event.key==='Escape'){
     document.querySelectorAll('.tooltip-wrap:not(.is-dismissed)').forEach(wrap=>{if(wrap.matches(':hover,:focus-within,.is-open'))dismissTooltip(wrap,true);});
   }

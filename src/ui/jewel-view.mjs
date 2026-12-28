@@ -38,6 +38,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
   const tools=root.querySelector('.tree-actions');
   tools.insertAdjacentHTML('afterbegin',`<button class="btn small" data-jewels>${icon('var(--tree-gold)')}珠宝 ${Object.keys(state.jewels||{}).length} 已镶 · 仓库 ${bag().length}</button>`);
   tools.querySelector('[data-jewels]').onclick=overview;
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-jewel-node]');if(b)overview();});
 
   function overview(){
     const socketRows=SOCKETS.map(slot=>{

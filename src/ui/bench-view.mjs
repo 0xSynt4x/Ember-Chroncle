@@ -19,7 +19,7 @@ export function benchView(s, item, esc) {
       `${blocked ? `<span class="tip-wrap" data-tip="${esc(blocked)}">` : ''}<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
         ${blocked ? `disabled aria-label="${esc(text)}，${esc(blocked)}"` : ''}>
         <span class="bench-recipe-text">${esc(text)}${unmapped ? ' · 未结算' : ''}</span>
-        <span class="bench-recipe-cost">${esc(costText(cost))}</span>
+        <span class="bench-recipe-cost">${esc(costText(cost))}${blocked?` · ${esc(blocked)}`:''}</span>
       </button>${blocked ? '</span>' : ''}`).join('')}</div>` : '';
   const current = crafted.length ? `<div class="bench-current">
       ${crafted.map(a => `<span class="bench-crafted">${esc(META_GROUPS[a.group]?.name || pobModText(a))}</span>`).join('')}

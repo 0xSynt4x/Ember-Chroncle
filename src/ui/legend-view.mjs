@@ -22,7 +22,7 @@ function ownedUniqueIds(s) {
 
 function legendCard(def, selected, owned, eligible) {
   const tier = uniqueTier(def);
-  const search = `${def.name} ${def.english} ${baseDefinition(def).name}`.toLowerCase();
+  const search = `${def.name} ${def.english} ${uniqueDisplayName(def)} ${baseDefinition(def).name}`.toLowerCase();
   return `<button class="legend-card${owned ? ' owned' : ' unowned'}${eligible ? '' : ' ineligible'}"
     data-action="legend-pick" data-id="${escapeText(def.id)}" aria-pressed="${selected === def}"
     data-search="${escapeText(search)}" aria-label="${escapeText(uniqueDisplayName(def))}，T${tier}${owned ? '，已获得' : '，未获得'}">

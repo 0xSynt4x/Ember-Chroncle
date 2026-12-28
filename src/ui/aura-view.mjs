@@ -90,7 +90,7 @@ export function auraView(state,getStats) {
   const cards=installed.map(member=>persistentCard(state,stats,member)).join('');
   const active=installed.filter(member=>stats.persistentSkillStatus?.[member.instance.id]?.active).length;
   return '<details class="guide" id="aura-panel">'+
-    '<summary style="cursor:pointer;color:var(--gold)" title="随孔位自动启用 · 同名只保留一份">持续技能 · '+active+'/'+installed.length+'</summary>'+
+    '<summary style="cursor:pointer;color:var(--gold)" data-tip="随孔位自动启用 · 同名只保留一份">持续技能 · '+active+'/'+installed.length+'</summary>'+
     (cards?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px">'+cards+'</div>':'<p class="muted">无</p>')+
     '</details>';
 }
