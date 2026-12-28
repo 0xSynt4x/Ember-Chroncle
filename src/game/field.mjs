@@ -15,7 +15,7 @@ export function routeTools(s,icon,inAtlas=false){
   return `<nav class="route-tools" aria-label="旅途入口">
     ${card('data-action="bounties"','trophy','首领悬赏','',`<b data-claim-count>${bountyLabel(s)}</b>`)}
     ${card('data-action="expedition"',unlocked?'spark':'lock',run?`远征 · 第 ${run.depth} 站`:'星烬远征',unlocked?'':'击败永夜之王解锁')}
-    ${inAtlas||s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
+    ${inAtlas?card('data-action="legends"','book','传奇图鉴',''):s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
   </nav>`;
 }
 function bountyLabel(s){

@@ -1293,3 +1293,69 @@ dialog{background:linear-gradient(180deg,#1a1c24,#12141a);border:1px solid #3a3e
 }
 .modal-actions{position:sticky;bottom:0;background:var(--panel,#14161c);padding-block:8px}
 @media(max-width:760px){.journey-top{padding-top:54px}}
+
+/* ===== 剩余样板视觉逐页套上（2026-12-29） ===== */
+/* 顶栏：小条 + 图标，数字在条外 */
+.top-bars{max-inline-size:430px;gap:16px;margin-inline-start:22px}
+.top-bar{display:grid;grid-template-columns:16px minmax(54px,1fr) auto;align-items:center;gap:7px;
+  block-size:auto;border:0;border-radius:0;background:transparent;overflow:visible}
+.top-bar>.icon{inline-size:15px;block-size:15px}
+.top-bar.life>.icon{color:#e05252}.top-bar.mana>.icon{color:#5b8fe0}.top-bar.shield>.icon{color:#2ea8a0}
+.top-bar-track{position:relative;display:block;block-size:7px;border:1px solid var(--line);border-radius:99px;background:#101218;overflow:hidden}
+.top-bar-fill{position:absolute;inset-block:0;inset-inline-start:0}
+.top-bar strong{position:static;font:11px/1 var(--mono);color:var(--muted);text-align:start;text-shadow:none;white-space:nowrap}
+.top-resources{gap:7px}.top-resources .resource{padding:3px 9px 3px 5px;font-size:11px}
+/* 技能目录/仓库：裸图标，无砖框 */
+.skilllayout-catalog{border:0;background:transparent;padding:2px 0 0}
+.skilllayout-catalog-title{font-size:14px;letter-spacing:2px}
+.gem-tiles.card-grid{gap:10px 8px;grid-template-columns:repeat(auto-fill,52px)}
+.gem-tile{inline-size:52px;block-size:52px;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none}
+.gem-tile:hover{border-color:#3a3e4c;background:#ffffff06}
+.gem-tile.selected{border-color:#9a7a42;background:#1a1712;box-shadow:none}
+.gem-tile.locked{opacity:.38}
+.gem-tile-icon{inline-size:42px;block-size:42px;border:0;background:transparent}
+.gem-tile-icon .poe-icon-gem{inline-size:42px;block-size:42px}
+.gem-tile-icon .icon{inline-size:26px;block-size:26px}
+.gem-tile-level{right:0;bottom:0}
+.gem-inventory{background:transparent;border:0;padding:0}
+.gem-inventory>h3{font-size:12px;color:var(--muted);letter-spacing:2px;margin:0 0 8px}
+.gem-inventory-list{grid-template-columns:repeat(auto-fill,52px);gap:8px}
+.gem-warehouse-tile{inline-size:52px;block-size:52px;border:1px solid transparent;border-inline-start:1px solid transparent;border-radius:12px;background:transparent;padding:0}
+.gem-warehouse-tile:hover{border-color:#3a3e4c;background:#ffffff06}
+.gem-warehouse-tile.selected{border-color:#9a7a42;background:#1a1712}
+.gem-warehouse-tile .gem-disc{inline-size:42px;block-size:42px}
+.gem-picker-cell{border-color:transparent;background:transparent}
+/* 角色：左右两栏，左档案右策略/机制 */
+.character-page{max-inline-size:1240px;margin-inline:auto;display:grid;
+  grid-template-columns:minmax(0,1.45fr) minmax(300px,.75fr);gap:16px;align-items:start}
+.character-page>.character-panel{grid-column:1;grid-row:1}
+.character-tactics,.character-mechanisms{grid-column:2;display:grid;gap:12px;min-width:0}
+.character-tactics{grid-row:1}.character-mechanisms{grid-row:2}
+.character-page .sheet-grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+@media(max-width:1100px){.character-page{grid-template-columns:minmax(0,1fr)}
+ .character-page>.character-panel,.character-tactics,.character-mechanisms{grid-column:1;grid-row:auto}}
+/* 设置：居中窄列 + 行图标 */
+.settings-page{max-inline-size:720px;margin-inline:auto;display:grid;gap:14px}
+.settings-page .notice{margin:0}
+.settings-page>.panel{padding:4px 20px}
+.settings-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:14px;min-height:58px;padding:10px 0}
+.settings-row-icon{display:grid;place-items:center;inline-size:34px;block-size:34px;border:1px solid var(--line);border-radius:50%;background:#101218;color:#c9a45c}
+.settings-row-icon .icon{inline-size:16px;block-size:16px}
+.settings-row>div{min-width:0}.settings-row strong{font-size:13px}
+.settings-row .salvage-control{display:flex;align-items:center}
+@media(max-width:540px){.settings-page>.panel{padding-inline:14px}.settings-row{grid-template-columns:30px minmax(0,1fr) auto;gap:10px}
+ .settings-row-icon{inline-size:30px;block-size:30px}}
+/* 世界：区域卡密度 + 图鉴入口卡同排，面板回样板中性色 */
+.route-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.route-tools{grid-template-columns:minmax(0,1fr)}}
+.campaign-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:4px 14px 14px}
+.campaign-zone{min-height:96px;padding:13px 14px;gap:4px;background:#101218;border-top:1px solid var(--line)}
+.campaign-zone>strong{font-size:16px;letter-spacing:1px}
+.atlas-body,.map-active{background:transparent}
+.atlas-panel .atlas-body{background:linear-gradient(180deg,#14161c,#101218)}
+.map-inventory{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}
+@media(max-width:900px){.campaign-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.campaign-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:10px}
+ .campaign-zone{min-height:86px;padding:11px}}
+@media(max-width:700px){.top-bars{gap:10px;margin-inline-start:10px}.top-bar{grid-template-columns:14px minmax(34px,1fr) auto;gap:5px}}
+.character-tactics,.character-mechanisms{grid-template-columns:minmax(0,1fr);margin-top:0}
