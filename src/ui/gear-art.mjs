@@ -1,3 +1,6 @@
+import {baseDefinition} from '../items/item-bases.mjs';
+import {WEAPON_TYPES} from '../core/class-rules.mjs';
+
 // Inline inventory miniatures. No SVG ids or paint servers: the same item can
 // be visible in equipment, the bag and a detail panel simultaneously.
 const ink = '#090f20', bronze = '#8a4b2a', gold = '#e4a451', gilt = '#ffdf91', glint = '#fff6ce';
@@ -34,10 +37,21 @@ const pairWide = art => art + group('translate(128 0) scale(-1 1)', art);
 
 // Build once, so repeated inventory refreshes only look up the finished markup.
 const armorArt = {
-  offhand: svg(plate('M32 3Q43 12 58 12L55 35Q51 49 32 61Q13 49 9 35L6 12Q21 12 32 3Z') +
+  shield: svg(plate('M32 3Q43 12 58 12L55 35Q51 49 32 61Q13 49 9 35L6 12Q21 12 32 3Z') +
     path(shadow,'M32 8V56Q49 44 51 34L54 16Z') +
     line(gilt,'M32 7Q41 14 54 15L51 34Q48 46 32 56Q16 46 13 34L10 15Q23 14 32 7Z',3) +
     pair(path(gold,'M32 25 14 19 18 28 29 36 32 52Z') + path(glint,'M14 19 32 25V29Z')) + jewel(ruby,32,30,9,12)),
+  // Quiver shares the offhand slot with shields: arrows fletching-up out of a
+  // tapered leather bag, so it never reads as a shield at inventory size.
+  quiver: svg(
+    line(ink,'M21 30 15 8M32 30V4M43 30 49 8',5) + line(bronze,'M21 30 15 8M32 30V4M43 30 49 8',2.5) +
+    path(ruby[2],'M15 2 20 12 12 14Z',ink) + path(jade[2],'M32 0 37 11 27 11Z',ink) +
+    path(tide[2],'M49 2 52 14 44 12Z',ink) +
+    path(bronze,'M16 27H48L43 57Q32 62 21 57Z',ink,2.5) +
+    path(shadow,'M32 27H48L43 57Q37 60 32 61Z') +
+    path(gold,'M15 24H49L48 33H16Z',ink) + path(glint,'M15 24H32L31 33H16Z') +
+    line(gilt,'M19 42Q32 47 45 42',3) + line(ink,'M20 50Q32 55 44 50',2) +
+    jewel(jade,32,44,7,9)),
   helmet: svg(plate('M9 35Q8 9 32 6Q56 9 55 35L58 49 41 59 32 50 23 59 6 49Z') +
     path(silver,'M12 29Q15 10 32 9L25 27Z') + path(shadow,'M32 9Q50 14 52 30L37 26Z') +
     pair(path(ink,'M10 31 32 35V51L24 55 20 41 13 39Z') + trim('M5 20 32 31V38L10 31Z') +
@@ -98,11 +112,29 @@ const mainArt = {
     plate('M25 38 28 7 32-5 37 8 39 38Z') + path(frost,'M32-5 32 35H25L28 7Z') + trim('M7 30 32 36 57 30 51 45 41 54 23 54 13 45Z') + jewel(jade,32,43,11,12)),
 };
 
+// Shields and quivers share slot 'offhand'; only the base type tells them
+// apart, so every offhand display must go through this check.
+export const isQuiver = item =>
+  item?.slot === 'offhand' && (item.type === 'Quiver' || baseDefinition(item)?.type === 'Quiver');
+
 export function gearArt(item) {
   const slot = item?.slot;
   if (slot === 'ring' || slot === 'ring1' || slot === 'ring2') {
     return rings.get(item.baseName ?? item.name) ?? defaultRing;
   }
+  if (slot === 'offhand') return isQuiver(item) ? armorArt.quiver : armorArt.shield;
   const art = slot === 'weapon' ? mainArt[item.weaponType] : armorArt[slot];
   return typeof art === 'string' ? art : relic;
+}
+
+// Small line-icon names (paths live in app.mjs) for mini slots and item rows.
+// Weapon names come from WEAPON_TYPES so each class of weapon keeps its own
+// glyph; bag rings carry slot 'ring', equipped ones 'ring1'/'ring2'.
+const slotIcons = {weapon:'sword',offhand:'shield',helmet:'helmet',body:'body',
+  gloves:'gloves',boots:'boots',belt:'belt',amulet:'amulet',ring:'ring',ring1:'ring',ring2:'ring'};
+export const slotIconName = id => slotIcons[id] || 'gem';
+export function gearIcon(item) {
+  if (item?.weaponType && WEAPON_TYPES[item.weaponType]) return WEAPON_TYPES[item.weaponType].icon;
+  if (isQuiver(item)) return 'quiver';
+  return slotIconName(item?.slot);
 }

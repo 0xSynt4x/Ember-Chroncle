@@ -4,11 +4,11 @@ export const WEAPON_TYPES = {
   mace:{name:'锤',icon:'hammer'},
   sword:{name:'剑',icon:'sword'},
   bow:{name:'弓',icon:'bow'},
-  wand:{name:'魔杖',icon:'spark'},
-  staff:{name:'长杖',icon:'sun'},
-  sceptre:{name:'权杖',icon:'crown'},
+  wand:{name:'魔杖',icon:'wand'},
+  staff:{name:'长杖',icon:'staff'},
+  sceptre:{name:'权杖',icon:'sceptre'},
   dagger:{name:'匕首',icon:'dagger'},
-  claw:{name:'爪',icon:'gloves'},
+  claw:{name:'爪',icon:'claw'},
 };
 
 for(const [id,type] of Object.entries(WEAPON_TYPES))type.bases=ITEM_BASES.filter(b=>b.weaponType===id).map(b=>b.name);

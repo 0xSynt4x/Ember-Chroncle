@@ -27,7 +27,7 @@ function legendCard(def, selected, owned, eligible) {
     data-action="legend-pick" data-id="${escapeText(def.id)}" aria-pressed="${selected === def}"
     data-search="${escapeText(search)}" aria-label="${escapeText(def.name)}，T${tier}${owned ? '，已获得' : '，未获得'}">
     <span class="legend-tier" style="--tier-color:${TIER_COLORS[tier]}">T${tier}</span>
-    <span class="relic">${gearArt({slot: def.slot, weaponType: def.weaponType})}</span>
+    <span class="relic">${gearArt({slot: def.slot, weaponType: def.weaponType, baseId: def.baseId})}</span>
     <span class="legend-name">${escapeText(def.name)}</span>
     <span class="legend-base">${escapeText(baseDefinition(def).name)} · ${def.dropLevel}</span>
     <span class="legend-tip" role="tooltip">${legendDetails(def)}</span>
