@@ -1078,111 +1078,177 @@ body[data-view="balance"] .topbar::before{content:'战斗推演'}
 .top-bar strong{position:relative;display:block;text-align:center;font:11px/20px var(--mono);color:#fff;text-shadow:0 1px 2px #000}
 @media(max-width:700px){.top-bars{margin-inline-start:8px;gap:4px}.top-bar{min-inline-size:48px}.top-bar strong{font-size:10px}.top-resources .resource:nth-child(2),.top-resources .resource:nth-child(3){display:none}}
 
-/* ===== sample-theme: 设计稿全站视觉（2026-12-29）=====
-   样板口径：深海军蓝底、青金细边、12px 卡片圆角、圆章图标、
-   战斗黄昏场景 + 红蓝球。置于文件末尾且不进 layer，压过旧层。 */
-:root{--sample-bg:#08111d;--sample-panel:#0d1826;--sample-panel2:#101e2e;
-  --sample-line:#2b3d4f;--sample-line2:#3d5468;--sample-gold:#d8b25c;
-  --sample-teal:#5fc6c9;--sample-ink:#e8eef4;--sample-muted:#93a5b5}
-body{background:radial-gradient(1200px 600px at 70% -10%,#16283c 0,transparent 60%),var(--sample-bg);color:var(--sample-ink)}
+/* ===== sample-copy: 照搬样板 yu-jin-ji-yuan-bu-ju-yang-ban 原色原组件（2026-12-29）=====
+   样板变量原值：--bg:#0b0c0f --panel:#14161c --panel2:#191c23 --cell:#101218
+   --line:#2b2e38 --line2:#3a3e4c --brass:#9a7a42 --brass2:#c9a45c
+   --ink:#e8e2d4 --ink2:#a79f8d --ink3:#6f6a5e --ember:#ff7a2f --ember2:#ffb03a
+   置于文件末尾且不进 layer，压过旧层；功能 DOM 不动。 */
+:root{--bg:#0b0c0f;--side:#0e0f13;--surface:#14161c;--raised:#191c23;
+  --line:#2b2e38;--line-soft:#23252f;--ink:#e8e2d4;--muted:#a79f8d;--faint:#6f6a5e;
+  --gold:#c9a45c;--gold-soft:#9a7a42;--red:#e05252;--positive:#2ea8a0;--blue:#5b8fe0;
+  --purple:#a58fd6;--orange:#ffb03a;--view-accent:#ffb03a;
+  --sans:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+body{color:var(--ink);font:14px/1.45 var(--sans);
+  background:radial-gradient(1100px 520px at 70% -10%,#241a12 0,transparent 55%),
+  radial-gradient(900px 600px at 0 110%,#12161f 0,transparent 55%),var(--bg)}
 .shell{background:transparent}
-.sidebar{background:linear-gradient(180deg,#0e1a29,#0a141f 70%);border-inline-end:1px solid var(--sample-line)}
-.brand-name{color:#f2d492}.brand-sub{color:var(--sample-gold)}
-.sidebar-rule{background:linear-gradient(90deg,transparent,#8a6f45,transparent)}
-.nav-btn{border-radius:10px;color:var(--sample-muted)}
-.nav-btn:hover{background:#16263a;color:var(--sample-ink)}
-.nav-btn.active{background:linear-gradient(90deg,rgba(216,178,92,.18),rgba(216,178,92,.04));border-color:rgba(216,178,92,.55);color:#f2d492;box-shadow:inset 0 0 0 1px rgba(216,178,92,.15)}
-.nav-btn.active::before{background:var(--sample-gold);border-radius:2px}
-.topbar{background:linear-gradient(180deg,#101e2ef5,#0c1726f5);border-block-end:1px solid var(--sample-line);box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.top-bar{border-radius:99px;border-color:var(--sample-line2);background:#060d16}
-.top-resources .resource{background:#0d1826;border:1px solid var(--sample-line);border-radius:99px;padding:4px 10px 4px 6px}
-.page{padding-top:18px}
-.panel,.card,.session-stat,.notice,.shopbag-shop{border:1px solid var(--sample-line);border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.035),transparent 55%),var(--sample-panel);box-shadow:0 10px 26px rgba(0,0,0,.28)}
-.panel-head{border-block-end:1px solid rgba(61,84,104,.55)}
-.panel-title{color:#e9d9ae;letter-spacing:2px}
-.btn{border-radius:10px;border-color:var(--sample-line2);background:linear-gradient(180deg,rgba(255,255,255,.06),transparent),#122033;color:var(--sample-ink)}
-.btn:hover:not(:disabled){border-color:var(--sample-gold);background:#182a40;color:#ffe9b8}
-.btn.primary{background:linear-gradient(180deg,#e8c87a,#c49a45);border-color:#e8c87a;color:#241a08}
-.text-btn{color:var(--sample-gold)}
-.badge{border-radius:99px;border-color:var(--sample-line2);background:#0a1522}
-input,select,textarea{border-radius:9px!important;border-color:var(--sample-line2)!important;background:#0a1522!important;color:var(--sample-ink)}
-.filter-group,.toolbar .filter-group{background:#0a1522;border:1px solid var(--sample-line);border-radius:99px;padding:3px}
-.filter-btn{border-radius:99px}
-.filter-btn.active{background:rgba(216,178,92,.18);color:#f2d492}
-dialog{border:1px solid #8a6f45;border-radius:14px;background:linear-gradient(180deg,#122033,#0c1726);box-shadow:0 24px 60px rgba(0,0,0,.55)}
-.equipment-tooltip,.text-tooltip{border:1px solid #8a6f45;border-radius:10px;background:#0a1420f5;box-shadow:0 14px 34px rgba(0,0,0,.5)}
-/* 战斗：黄昏场景 + 红蓝球 + 卡片按钮 */
-.journey-card{border:1px solid #6d5a3d;border-radius:14px 14px 0 0;aspect-ratio:2.55;
-  background:linear-gradient(180deg,#f0a35e 0%,#d97b4a 26%,#8a4a3a 44%,#3a2a33 62%,#14101c 82%,#0a0d16 100%)}
-.journey-card .stage{position:absolute;inset:0}
-.journey-card .scenery{position:absolute;inset:0;width:100%;height:100%;opacity:.5;mix-blend-mode:multiply;filter:saturate(1.2)}
-.journey-card .stage::before{content:'';position:absolute;inset:auto 0 0;height:46%;pointer-events:none;
-  background:linear-gradient(180deg,transparent,rgba(10,8,18,.55) 55%,rgba(6,6,12,.92));
-  clip-path:polygon(0 62%,7% 38%,14% 55%,22% 30%,30% 52%,38% 36%,47% 58%,55% 34%,63% 54%,71% 40%,79% 60%,87% 42%,94% 58%,100% 48%,100% 100%,0 100%)}
-.journey-card .stage::after{content:'';position:absolute;left:50%;top:6%;width:120px;height:120px;transform:translateX(-50%);border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,rgba(255,214,150,.85),rgba(255,160,90,.35) 55%,transparent 72%)}
-.journey-card>.resource-hud{inset:auto 3% clamp(52px,12%,76px)}
-.resource-orb{inline-size:clamp(92px,8.6vw,128px);border-width:3px;box-shadow:inset 0 0 0 3px #0a1118,inset 0 -18px 30px rgba(0,0,0,.45),0 10px 24px rgba(0,0,0,.5)}
-.resource-orb.life{border-color:#c98a7d}.resource-orb.mana{border-color:#7fb6d9}
-.combat-desk{border:1px solid var(--sample-line);border-top:2px solid rgba(216,178,92,.65);border-radius:0 0 14px 14px;padding:14px 18px 12px;
-  background:linear-gradient(180deg,rgba(95,198,201,.05),transparent 45%),linear-gradient(100deg,#122033,#0c1726)}
+.page{max-width:1300px;margin-inline:auto;padding:16px}
+/* 左栏：品牌横排 + 导航卡（样板 rail 配色，横排为用户定版） */
+.sidebar{background:linear-gradient(180deg,#14151b,#0e0f13);border-inline-end:1px solid var(--line)}
+.brand-name{color:var(--ink)}.brand-sub{color:var(--gold)}
+.brand-mark{color:var(--gold)}
+.sidebar-rule{background:var(--line)}
+.nav-btn{border:1px solid transparent;border-radius:10px;color:var(--muted)}
+.nav-btn>.icon{color:var(--muted)}
+.nav-btn:hover{color:var(--ink);background:#1a1c24}
+.nav-btn.active{color:#ffb03a;background:linear-gradient(180deg,#26201a,#1b1712);
+  border-color:#4a3a24;box-shadow:0 0 14px #ff7a2f22}
+.nav-btn.active>.icon{color:#ffb03a}
+.nav-btn.active::before{background:#ff7a2f;box-shadow:0 0 8px #ff7a2f;border-radius:2px}
+.nav-btn .nav-count{border:1px solid #4a3a24;background:#1d160e;color:#ffb03a}
+.version{color:var(--faint)}
+/* 顶栏 banner：样板 topbar 56px + 黄铜底线 */
+.topbar{height:56px;background:linear-gradient(180deg,#171922,#11131a);
+  border-block-end:1px solid var(--line);box-shadow:none;position:relative}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;opacity:.55;
+  background:linear-gradient(90deg,transparent,#c9a45c 0,#c9a45c 62%,transparent 62%)}
+.top-bar{border:1px solid var(--line);border-radius:99px;background:#101218}
+.top-bar.life .top-bar-fill{background:linear-gradient(90deg,#7d1616,#c22e2e)}
+.top-bar.mana .top-bar-fill{background:linear-gradient(90deg,#173a75,#2e5fc2)}
+.top-bar.shield .top-bar-fill{background:linear-gradient(90deg,#14524d,#2ea8a0)}
+.top-resources .resource{background:#12141a;border:1px solid var(--line);border-radius:99px;padding:4px 10px 4px 6px;color:var(--ink)}
+.save-status,.help-button{color:var(--muted)}
+/* 通用面板/按钮/输入：样板 panel/chip/dialog 原值 */
+.panel,.card,.session-stat,.notice,.shopbag-shop,.atlas-panel,.campaign-panel,.bench-panel,.selected-map{
+  background:linear-gradient(180deg,#191c23,#14161c);border:1px solid var(--line);border-radius:12px;
+  box-shadow:inset 0 0 0 1px #0a0b0e,inset 0 1px 0 #ffffff10,0 10px 30px #0006}
+.panel-head{border-block-end:1px solid var(--line)}
+.panel-title{color:var(--ink);letter-spacing:1px}
+.btn{border:1px solid var(--line);border-radius:9px;background:#12141a;color:var(--muted);min-height:36px}
+.btn:hover:not(:disabled){border-color:#9a7a42;color:var(--ink)}
+.btn.primary{background:linear-gradient(180deg,#26201a,#1b1712);border-color:#4a3a24;color:#ffb03a}
+.btn.primary:hover:not(:disabled){border-color:#9a7a42;color:#ffb03a}
+.text-btn{color:#c9a45c}
+.badge{border:1px solid var(--line);border-radius:99px;background:#12141a;color:var(--muted)}
+input,select,textarea{border:1px solid var(--line)!important;border-radius:8px!important;background:#101218!important;color:var(--ink)!important}
+.filter-group,.toolbar .filter-group{background:#12141a;border:1px solid var(--line);border-radius:9px;padding:3px}
+.filter-btn{border-radius:7px;color:var(--muted)}
+.filter-btn.active{background:#26201a;color:#ffb03a}
+dialog{background:linear-gradient(180deg,#1a1c24,#12141a);border:1px solid #3a3e4c;border-radius:14px;box-shadow:0 26px 70px #000d;color:var(--ink)}
+.modal-head{border-block-end:1px solid var(--line)}
+.equipment-tooltip,.text-tooltip{background:#0d0e12f5;border:1px solid #3a3e4c;border-radius:11px;box-shadow:0 16px 44px #000c}
+.page-heading h1{font-family:"Noto Serif SC","Songti SC",serif;font-size:26px;color:var(--ink)}
+.muted,.empty{color:var(--muted)}
+/* 探索：样板 stage 原背景 + tactic/route-card */
+.journey-card{border:1px solid var(--line);border-radius:14px;aspect-ratio:2.55;
+  background:radial-gradient(700px 320px at 50% 96%,#3a2413 0,transparent 62%),
+  radial-gradient(900px 460px at 50% -12%,#1c2233 0,transparent 60%),
+  linear-gradient(180deg,#141824,#101016 56%,#171008);
+  box-shadow:inset 0 0 0 1px #0a0b0e,inset 0 0 110px #000a}
+.journey-card .scenery{opacity:.35}
+.zone-copy h2{font-family:"Noto Serif SC","Songti SC",serif;font-size:26px;color:var(--ink)}
+.resource-orb{inline-size:88px;border:2px solid #3a3e4c;background:#0d0e12;
+  box-shadow:0 0 0 3px #0a0b0e,inset 0 0 22px #000c}
+.resource-orb.life{border-color:#3a3e4c}.resource-orb.mana{border-color:#3a3e4c}
+.progress-track{background:#23252f;border-radius:99px}
+.progress-fill{background:linear-gradient(90deg,#b8862e,#ffb03a)}
+.combat-desk{border:1px solid var(--line);border-radius:12px;padding:14px;
+  background:linear-gradient(180deg,#191c23,#14161c);box-shadow:inset 0 0 0 1px #0a0b0e}
 .battle-controls{gap:12px}
-.battle-main,.battle-controls .tactic{min-height:74px;border-radius:12px}
-.battle-main{background:radial-gradient(ellipse at 15% 0%,rgba(95,198,201,.4),transparent 70%),linear-gradient(180deg,#17333d,#0e2230);border-color:#4d8b96;color:#d9f6f7}
-.battle-main.running{background:radial-gradient(ellipse at 15% 0%,rgba(95,198,201,.45),transparent 70%),linear-gradient(180deg,#17333d,#0e2230);border-color:#5fc6c9}
-.battle-controls .tactic{background:linear-gradient(180deg,rgba(255,255,255,.045),transparent),#0e1a29;border-color:var(--sample-line)}
-.battle-meta .journey-switch,.battle-action{border-radius:99px;border-color:var(--sample-line2);background:#0a1522}
+.battle-main,.battle-controls .tactic{min-height:62px;border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(180deg,#191c23,#14161c);color:var(--ink)}
+.battle-main{background:linear-gradient(180deg,#26201a,#1b1712);border-color:#4a3a24;color:#ffb03a}
+.battle-main.running{background:linear-gradient(180deg,#26201a,#1b1712);border-color:#9a7a42;color:#ffb03a}
+.battle-controls .tactic{border-inline-start:1px solid var(--line)}
+.battle-controls .tactic .icon{color:#c9a45c}
+.battle-meta .journey-switch,.battle-action{border:1px solid var(--line);border-radius:9px;background:#12141a;color:var(--muted)}
 .route-tools{gap:12px;margin:14px 0}
-.route-card{min-height:74px;border-radius:12px;border-color:var(--sample-line);background:linear-gradient(180deg,rgba(216,178,92,.06),transparent 60%),#0e1a29}
-.route-card:hover{border-color:var(--sample-gold)}
+.route-card{min-height:62px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(180deg,#191c23,#14161c);color:var(--ink)}
+.route-card:hover{border-color:#9a7a42}
 .field-bottom{gap:14px}
-/* 行囊/装备/技能/铸造/天赋/地图/角色/纪事/设置：卡片统一 */
+/* 行囊/装备：样板 cell #101218 + line，doll 深底 */
 .wardrobe,.bag-grid,.stash-grid,.paper-doll,.shopbag-shop{border-radius:12px}
-.bag-cell,.stash-cell,.doll-slot,.gem-tile,.skill-entry,.skill-card,.support-card,
-.campaign-zone,.zone-card,.map-card,.legend-card,.sheet-cell,.attribute-orb,
-.settings-row,.journal-entry,.craft-stage,.craft-orb,.currency-tile,.item-card{
-  border-radius:10px}
-.bag-cell,.stash-cell,.doll-slot{background:#0a1522;border-color:var(--sample-line)}
-.skill-entry,.skill-card,.support-card,.campaign-zone,.zone-card,.map-card,.legend-card,.item-card{
-  background:linear-gradient(180deg,rgba(255,255,255,.035),transparent 60%),#0e1a29;border-color:var(--sample-line)}
-.skill-entry:hover,.skill-card:hover,.campaign-zone:hover:enabled,.map-card:hover,.legend-card:hover{border-color:var(--sample-gold)}
-.tree-panel{border-radius:12px;background:radial-gradient(ellipse at center,#1a2438,#0a1220 75%)}
-.craft-stage{background:linear-gradient(180deg,rgba(216,178,92,.05),transparent 40%),#0c1726;border:1px solid var(--sample-line)}
-.craft-orb{background:radial-gradient(circle at 42% 32%,rgba(255,255,255,.07),#0d1826 72%);border-color:var(--sample-line2)}
-.sheet-cell,.attribute-orb{background:#0d1826;border-color:var(--sample-line)}
-.settings-row{border-block-end:1px solid rgba(61,84,104,.5)}
-.page-tab,.shopbag-arrow,.shopbag-add,.shopbag-yen{border-radius:9px;border-color:var(--sample-line2);background:#0e1a29}
-.page-tab.active{border-color:var(--sample-gold);color:#f2d492;background:rgba(216,178,92,.14)}
+.paper-doll{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,#12141c,#0c0e13)}
+.bag-cell,.stash-cell{background:#101218;border-color:var(--line);border-radius:3px}
+.doll-slot{background:#0d0e12d9;border-color:var(--line);border-radius:3px}
+.doll-empty{color:#4c4638}
+.page-tab,.shopbag-arrow,.shopbag-add,.shopbag-yen{border:1px solid var(--line);border-radius:9px;background:#12141a;color:var(--muted)}
+.page-tab.active{border-color:#4a3a24;background:#26201a;color:#ffb03a}
+.shop-gem{border:1px solid var(--line);border-radius:11px;background:#101218}
+.shop-gem:hover{border-color:#9a7a42}
+.item-card{border:1px solid var(--line);border-radius:11px;background:#101218}
+.item-card:hover{border-color:#9a7a42}
+/* 技能：样板 gem-tile/catalog 卡 */
+.skill-entry,.skill-card,.support-card{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--ink)}
+.skill-entry:hover,.skill-card:hover,.support-card:hover{border-color:#9a7a42}
+.skill-entry.selected,.skill-card.selected,.support-card.selected{border-color:#9a7a42;background:#1a1712}
+.gem-tile{border-radius:11px}
+.gem-tile:hover{border-color:#3a3e4c}
+.gem-warehouse,.skilllayout-right{border-color:var(--line)}
+/* 天赋：样板 tree-panel */
+.tree-panel,.pob-tree{border:1px solid var(--line);border-radius:12px;
+  background:radial-gradient(820px 520px at 50% 45%,#1a1d28,#0d0e12 78%)}
+.ascendancy-card,.school-option{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--muted)}
+.ascendancy-card:hover,.school-option:hover{border-color:#9a7a42}
+/* 铸造：样板 craft-stage/curr-orb */
+.craft-stage{border:1px solid var(--line);border-radius:12px;padding:14px;
+  background:linear-gradient(180deg,#191c23,#14161c)}
+.craft-orb{border:1px solid var(--line);border-radius:50%;
+  background:radial-gradient(circle at 40% 32%,#232633,#0d0e12 78%)}
+.craft-orb:hover{border-color:#c9a45c}
+.craft-orb.zero,.craft-orb.empty{opacity:.38;filter:grayscale(.7)}
+.craft-panel-tab{border:1px solid var(--line);border-radius:9px;background:#12141a;color:var(--muted)}
+.craft-panel-tab.active{color:#ffb03a;border-color:#4a3a24;background:#211a12}
+.bench-recipe,.unveil-card{border:1px solid var(--line);border-radius:11px;background:#101218}
+.bench-recipe:hover,.unveil-card:hover{border-color:#9a7a42}
+/* 世界：样板 zone-card/map-card/legend-card */
+.campaign-zone,.zone-card,.map-card,.legend-card{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--ink)}
+.campaign-zone:hover:enabled,.zone-card:hover,.map-card:hover,.legend-card:hover{border-color:#9a7a42}
+.campaign-zone.selected,.zone-card.sel,.map-card.selected,.legend-card[aria-pressed=true]{border-color:#c9a45c;background:#1a1712}
+.legend-card.unowned{opacity:.42;filter:grayscale(.6)}
+.atlas-track>span{border-color:var(--line);color:var(--muted)}
+.atlas-track>span.done{color:#ffb03a;border-color:#4a3a24;background:#1d160e}
+/* 角色：样板 sheet-cell/attr-orb */
+.sheet-cell,.attribute-orb{border:1px solid var(--line);border-radius:9px;background:#101218}
+.character-panel,.character-profile{border-color:var(--line)}
+.roster-card,.class-card{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--muted)}
+.roster-card:hover,.class-card:hover{border-color:#9a7a42}
+.class-card.selected,.class-card[aria-pressed=true]{border-color:#9a7a42;background:#1a1712;color:var(--ink)}
+/* 纪事/设置：样板 stat-card/set-row */
+.session-stat{text-align:center}
+.settings-row{border-block-end:1px solid #23252f;min-height:56px}
+.journal-entry,.log-line{border-block-end:1px solid #23252f}
+.switch-label{color:var(--muted)}
 @media(max-width:760px){
   .journey-card{aspect-ratio:1.7}
-  .resource-orb{inline-size:clamp(72px,20vw,96px)}
-  .battle-main,.battle-controls .tactic{min-height:64px}
-  .route-card{min-height:64px}
+  .resource-orb{inline-size:56px}
+  .battle-main,.battle-controls .tactic{min-height:56px}
+  .route-card{min-height:56px}
+  .page{padding:12px}
 }
 @media(max-width:540px){
-  .sidebar{background:#0b1624f7;border-block-start:1px solid var(--sample-line)}
-  .nav-btn.active{background:transparent;color:#f2d492}
-  .top-resources .resource{padding:3px 8px 3px 5px}
+  .sidebar{background:#0e0f13f7;border-block-start:1px solid var(--line)}
+  .nav-btn.active{background:transparent;color:#ffb03a}
+  .topbar{height:52px}
 }
-
-/* 左栏按样板原样：品牌区 + 横排导航卡，禁止中宽断点压成竖排图标栏 */
+/* 左栏横排定版（用户拍板，配色照样板） */
 @media(min-width:541px){
   .shell{grid-template-columns:248px minmax(0,1fr)}
-  .sidebar{align-items:stretch;padding:24px 16px 18px;background:linear-gradient(180deg,#0d1b2c,#0a1522 72%)}
+  .sidebar{align-items:stretch;padding:24px 16px 18px}
   .brand{display:flex;align-items:center;justify-content:flex-start;gap:13px;padding:2px 8px 20px}
   .brand-text{display:block}
-  .brand-mark{inline-size:34px;block-size:50px;color:var(--sample-gold);flex:none}
-  .brand-name{font:700 26px/1.25 var(--serif);letter-spacing:3px;color:#f2d492;white-space:nowrap}
-  .brand-sub{font:12px/1.5 var(--serif);letter-spacing:8px;color:var(--sample-gold);white-space:nowrap}
+  .brand-mark{inline-size:34px;block-size:50px;flex:none}
+  .brand-name{font:700 26px/1.25 "Noto Serif SC","Songti SC",serif;letter-spacing:3px;white-space:nowrap}
+  .brand-sub{font:12px/1.5 "Noto Serif SC","Songti SC",serif;letter-spacing:8px;white-space:nowrap}
   .sidebar-rule{inline-size:auto;margin:0 4px 20px}
   .sidebar nav,.side-bottom{inline-size:100%}
   .nav-list{display:grid;gap:8px}
-  .nav-btn{flex-direction:row;justify-content:flex-start;align-items:center;gap:14px;min-block-size:52px;padding:0 16px;border-radius:10px;text-align:start}
-  .nav-btn>.icon{inline-size:20px;block-size:20px;flex:none;color:var(--sample-muted)}
-  .nav-btn.active>.icon{color:#f2d492}
+  .nav-btn{flex-direction:row;justify-content:flex-start;align-items:center;gap:14px;min-block-size:52px;padding:0 16px;text-align:start}
+  .nav-btn>.icon{inline-size:20px;block-size:20px;flex:none}
   .nav-btn>span{display:block}
   .nav-btn>span::after{font-size:15px;letter-spacing:3px}
-  .nav-btn .nav-count{position:static;margin-inline-start:auto;padding:2px 8px;border:1px solid #725434;border-radius:6px;background:#4b3828;color:#f2d492;font:12px var(--mono)}
+  .nav-btn .nav-count{position:static;margin-inline-start:auto;padding:2px 8px;border-radius:6px;font:12px var(--mono)}
   .side-bottom{padding-block-start:18px;display:grid;gap:8px}
   .version{display:flex}
 }
@@ -1192,4 +1258,4 @@ dialog{border:1px solid #8a6f45;border-radius:14px;background:linear-gradient(18
   .brand-name{font-size:22px}
   .nav-btn{padding-inline:12px;gap:11px}
 }
-/* ===== /sample-theme ===== */
+/* ===== /sample-copy ===== */
