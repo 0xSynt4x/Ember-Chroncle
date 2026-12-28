@@ -1081,7 +1081,7 @@ function currencyDescription(currency,item,isMap) {
   return `<div class="currency-copy" style="--currency-color:${currencyColors[currency.id]}"><strong>${esc(currency.name)}</strong><p>${esc(currency.description)}</p><small>区域 Lv.${currency.minLevel} 起 · 基础每杀 ${rate}% · 持有 ${num(state.currency[currency.id])}</small><small class="currency-operation-note">${esc(operationText)}</small></div>`;
 }
 // 单圆钮：悬停/聚焦看说明（equipmentHints），单击直接使用，不再两段式。
-// 不可用不禁用按钮（置灰+aria-disabled），键盘/触控点它能听到/看到原因。
+// 不可用不禁用按钮（aria-disabled，不置灰），键盘/触控点它能听到/看到原因。
 function currencyEntry(currency,item,isMap=false) {
   const operation=currencyOperation(currency,item,isMap),count=num(state.currency[currency.id]);
   const type=isMap?'map-craft':'craft';
