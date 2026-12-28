@@ -7275,11 +7275,10 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   const currency=CURRENCIES.find(c=>c.id===id);
   if(!currency)return '未知通货。';
   if(!currency.targets.includes(isMap?'map':'gear'))return '该通货不能用于此目标。';
-  if(['jeweller','fusing','chromatic'].includes(id))return '插槽通货请在技能插槽中使用。';
   if(item.mirrored)return '镜像副本无法加工。';
   if(id==='blessed'&&!hasEldritch(item)&&!(item.uniqueId?pobUniqueDefinition(item).lines.some(l=>l.implicit&&l.ranges.length):item.implicits?.length))return '此基底没有可重随机的隐式词缀。';
   if(item.corrupted&&!id.startsWith('tainted-'))return '腐化物品只能使用相符的污秽通货。';
-  if(!isMap&&item.rarity==='unique'&&!['ancient','divine','blessed','whetstone','armourer','vaal','sacred','tainted-whetstone','tainted-armourer','tainted-jeweller','tainted-fusing','tainted-chromatic'].includes(id))return '该通货不能用于传奇装备。';
+  if(!isMap&&item.rarity==='unique'&&!['ancient','divine','blessed','whetstone','armourer','vaal','sacred','tainted-whetstone','tainted-armourer','jeweller','fusing','chromatic','tainted-jeweller','tainted-fusing','tainted-chromatic'].includes(id))return '该通货不能用于传奇装备。';
   const extraError=extraCraftError(s,item,id,isMap,donorId);if(extraError)return extraError;
   if(!isMap&&lockedSide(item)&&id==='dominance')return '已有前缀/后缀无法变更的工艺锁定，先移除工艺词缀再使用。';
   const count=()=>isMap?item.mods.length:item.uniqueId?pobUniqueDefinition(item).lines.filter(l=>!l.implicit&&l.ranges.length).length:affixes(item).length;

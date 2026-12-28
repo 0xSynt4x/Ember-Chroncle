@@ -89,13 +89,15 @@ function dominancePlan(item){
   return pairs.length?{pairs}:null;
 }
 const TAINTED_SOCKETS=['tainted-jeweller','tainted-fusing','tainted-chromatic'];
-function taintedSocketError(item,id){
+const SOCKET_ORBS=['jeweller','fusing','chromatic',...TAINTED_SOCKETS];
+function socketOrbError(item,id){
   const rule=socketRules(item),limit=socketLimit(item);
   if(!limit)return '此装备没有插槽。';
   if(rule.locked)return '该传奇的插槽无法修改。';
-  if(id==='tainted-jeweller'&&rule.fixed)return '该传奇的插槽数量固定，无法修改。';
-  if(id==='tainted-chromatic'&&(rule.colors||rule.white))return '该传奇的插槽颜色固定，无法修改。';
-  if(id!=='tainted-jeweller'&&!item.sockets?.colors.length)return '此装备尚无插槽，先用污秽工匠石重随机孔数。';
+  if(id.endsWith('jeweller')&&rule.fixed)return '该传奇的插槽数量固定，无法修改。';
+  if(id.endsWith('chromatic')&&(rule.colors||rule.white))return '该传奇的插槽颜色固定，无法修改。';
+  if(!id.endsWith('jeweller')&&!item.sockets?.colors.length)
+    return id.startsWith('tainted-')?'此装备尚无插槽，先用污秽工匠石重随机孔数。':'此装备尚无插槽，先用工匠石开孔。';
   return null;
 }
 function changeTier(s,item,a,direction){
@@ -144,7 +146,7 @@ export function extraCraftError(s,item,id,isMap,donorId){
         return '未锁定的一侧已被分裂或限制词缀占满，没有隐匿词缀的位置。';
     }
   }
-  if(TAINTED_SOCKETS.includes(id)){const error=taintedSocketError(item,id);if(error)return error;}
+  if(SOCKET_ORBS.includes(id)){const error=socketOrbError(item,id);if(error)return error;}
   if(id.endsWith('-ember')||id.endsWith('-ichor')){if(!['helmet','body','gloves','boots'].includes(item.slot)||item.influences.length||affixes(item).some(a=>a.fractured))return '异能仅适用于无势力、无分裂的头盔、胸甲、手套和鞋靴。';}
   if(id==='conflict'&&(!item.eldritch.ember||!item.eldritch.ichor))return '需要同时拥有两种异能基底词缀。';
   if(id==='conflict'&&eldritchRank(item,'ember')===6&&eldritchRank(item,'ichor')===6)return '两条异能基底词缀均已达到最高阶。';
@@ -272,10 +274,12 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
     upgradeList[upgradeList.indexOf(upgrade)]=elevated;
     return `「${upgrade.name}」已升为升华词缀，「${removeAffix.name}」已被移除。`;
   }
-  if(TAINTED_SOCKETS.includes(id)){
+  if(SOCKET_ORBS.includes(id)){
     const limit=socketLimit(item),requirements=baseDefinition(item)?.requirements;
-    if(id==='tainted-jeweller'){
-      const count=rollSocketCount(limit,100,()=>random(s));
+    if(id.endsWith('jeweller')){
+      // Plain jeweller respects the item-level socket cap (original);
+      // tainted ignores it on corrupted gear.
+      const count=rollSocketCount(limit,id.startsWith('tainted-')?100:item.level,()=>random(s));
       if(!item.sockets){
         item.sockets=createSocketLayout(rollSocketColours(count,requirements,()=>random(s)),rollLinkGroups(count,limit,()=>random(s)));
       }else{
@@ -285,11 +289,11 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
       }
       return `插槽数量已重随机为 ${item.sockets.colors.length} 孔。`;
     }
-    if(id==='tainted-fusing'){
+    if(id.endsWith('fusing')){
       item.sockets.linkGroups=rollLinkGroups(item.sockets.colors.length,limit,()=>random(s));
       return '插槽连接已重随机。';
     }
-    item.sockets.colors=item.sockets.colors.map(()=>random(s)<.1?'白':rollSocketColours(1,requirements,()=>random(s))[0]);
+    item.sockets.colors=item.sockets.colors.map(()=>id.startsWith('tainted-')&&random(s)<.1?'白':rollSocketColours(1,requirements,()=>random(s))[0]);
     return '插槽颜色已重随机。';
   }
   if(id==='awakener'){
