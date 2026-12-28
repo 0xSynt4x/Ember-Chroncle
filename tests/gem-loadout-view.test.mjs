@@ -41,9 +41,9 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   assert.match(html, /data-color="绿"/);
   assert.match(html, /3连/);
   assert.equal((html.match(/gem-link-bar/g) ?? []).length, 2);
-  assert.match(html, /title="火球术 Lv\.7 · 品质 12%（点击卸下，或拖到仓库卸下）"/);
-  assert.match(html, /title="快速施放辅助 Lv\.4 · 品质 3%（点击卸下，或拖到仓库卸下）"/);
-  assert.match(html, /title="迅捷 Lv\.9 · 品质 20%（点击卸下，或拖到仓库卸下）"/);
+  assert.match(html, /title="火球术 等级7 · 品质 12%\n[\s\S]*?耗魔 9[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
+  assert.match(html, /title="快速施放辅助 等级4 · 品质 3%\n[\s\S]*?魔力倍率 110%[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
+  assert.match(html, /title="迅捷 等级9 · 品质 20%\n[\s\S]*?保留 50% 魔力[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
   assert.match(html, /仓库 · 1/);
   assert.match(html, /暴风之盾/);
   assert.match(html, /data-action="gem-unsocket" data-id="gem-1"/);
@@ -124,10 +124,10 @@ test('picker lists every copy level and sockets the chosen one', () => {
   assert.match(html, /gem-picker/);
   assert.doesNotMatch(html, /颗 ·/); // 弹框无标题说明文字
   const picker = html.slice(html.indexOf('gem-picker-grid'));
-  assert.ok(picker.indexOf('Lv.12') < picker.indexOf('Lv.3'));
+  assert.ok(picker.indexOf('等级12') < picker.indexOf('等级3'));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
-  assert.match(html, /需求等级 \d+/);
+  assert.match(html, /需求：等级 \d+/);
   // 弹窗固定 2 行 × 3 列 = 6 格：2 颗 + 4 个空位
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);

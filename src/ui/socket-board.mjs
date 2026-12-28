@@ -3,6 +3,7 @@
 // classes as the skill page paper doll), no socket-count text.
 import {GEM_DEFINITIONS, gemInstance} from '../skills/gem-instances.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';
+import {gemDisplayText} from './gem-display.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -48,7 +49,9 @@ export function socketBoardHtml(state, item) {
       ? `<span class="gem-disc gem-disc-${colorClass[gemColorName(definition)]}${definition?.category === 'support' ? ' gem-disc-support' : ''}" aria-hidden="true"><span class="gem-disc-face">${escapeHtml(gemName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`
       : '';
     const title = instance
-      ? `${gemName(instance, definition)} Lv.${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`
+      ? gemDisplayText(instance.definitionId, {level: instance.level, quality: instance.quality,
+          name: gemName(instance, definition), description: definition?.description, tags: definition?.tags})
+        || `${gemName(instance, definition)} 等级${instance.level}`
       : `${color}孔`;
     return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}" title="${escapeHtml(title)}">${disc}</span>`;
   }).join('');

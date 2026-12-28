@@ -212,8 +212,9 @@ test('normal saved and offline combat preserve identical Combustion applications
 test('support effect and skill tooltip disclose the imported ignite chance and fire resistance debuff',()=>{
   const state=arena();
   const stats=getStats(state);
-  for (const text of [supportEffectLine(state,gem,stats),gemTileTip(state,gem,'support',()=>'',stats)]) {
-    assert.match(text,/25%.*几率点燃/);
-    assert.match(text,/火焰抗性 −10%/);
-  }
+  assert.match(supportEffectLine(state,gem,stats),/25%.*几率点燃/);
+  assert.match(supportEffectLine(state,gem,stats),/火焰抗性 −10%/);
+  const tip=gemTileTip(state,gem,'support',()=>'',stats);
+  assert.match(tip,/25% 点燃几率/);
+  assert.match(tip,/火焰抗性 -10%/);
 });

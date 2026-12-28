@@ -4,6 +4,7 @@
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
+import {gemDisplayText} from './gem-display.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -15,7 +16,7 @@ function gemCard(s,entry){
   const warehouseFull=gemWarehouseFull(s,entry.id);
   return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
     data-action="shop-buy" data-id="${esc(entry.id)}"
-    title="${esc(entry.name)} · ${entry.kind==='skill'?'主动':'辅助'} · ${entry.attribute.name} · 需求等级 ${entry.unlockLevel} · ${esc(entry.price.text)}${warehouseFull?'（仓库已有 6 颗，放不下）':afford?'':`（持有 ${have}，余额不足）`}"
+    title="${esc(gemDisplayText(entry.id,{level:1,name:entry.name,tags:entry.tags})||entry.name)}\n${esc(entry.price.text)}${warehouseFull?'（仓库已有 6 颗，放不下）':afford?'':`（持有 ${have}，余额不足）`}"
     aria-label="购买${esc(entry.name)}，${esc(entry.price.text)}">
     <span class="shop-gem-disc" aria-hidden="true">${esc(entry.name.slice(0,1))}</span>
     <span class="shop-gem-copy"><b>${esc(entry.name)}</b>

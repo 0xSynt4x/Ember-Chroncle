@@ -1,5 +1,12 @@
 // PoE Chinese gem names (official TW/CN naming) for in-scope gems.
 export const GEM_NAMES_ZH = {
+ "summon-skeletons": "召唤骷髅",
+ "pob-soul-link": "灵魂链接",
+ "pob-flame-link": "烈焰链接",
+ "pob-vampiric-link": "吸血链接",
+ "pob-protective-link": "守护链接",
+ "pob-intuitive-link": "直觉链接",
+ "pob-destructive-link": "毁灭链接",
  "pob-blade-flurry": "刀锋乱舞",
  "pob-vaal-ground-slam": "瓦尔·裂地之击",
  "pob-lacerate": "撕裂",
