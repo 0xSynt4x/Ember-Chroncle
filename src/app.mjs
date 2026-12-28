@@ -1258,8 +1258,20 @@ function renderCraft(){
   bagPage=Math.min(bagPage,bagPageCount(state));
   const flasks=filteredBagFlasks();
   const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
+  // 未选装备时三面板不能只显示一个「空」：给出面板名+选装备引导+
+  // 快选（已装备优先），点选后直接出配方/揭露/腐化内容。
+  const emptyPanel=()=>{
+    const meta={bench:['工艺台','hammer','选一件未腐化魔法 / 稀有装备，配方按部位列出'],
+      unveil:['揭露','eye','选一件带隐匿词缀的装备，三选一揭露'],
+      corruption:['腐化','flame','选一件稀有 / 传奇装备，双重腐化 2 神圣石']}[craftPanelTab];
+    const picks=[...Object.values(state.equipment).filter(Boolean),...state.inventory].slice(0,6);
+    return `<section class="panel bench-panel craft-panel-empty">${icon(meta[1])}
+      <strong>${meta[0]}</strong><p>${meta[2]}</p>
+      ${picks.length?`<div class="craft-pick-list">${picks.map(i=>itemCard(i,Object.values(state.equipment).includes(i))).join('')}</div>
+      <p class="muted">或点左侧纸娃娃 / 行囊任意装备</p>`:'<p class="muted">暂无装备，先去探索掉落</p>'}</section>`;
+  };
   const panel=craftPanelTab==='currency'?''
-    :!item?'<div class="empty">空</div>'
+    :!item?emptyPanel()
     :craftPanelTab==='bench'?benchView(state,item,esc)
     :craftPanelTab==='unveil'?unveilView(state,item,esc).replace('<details id="unveil-panel"','<details open id="unveil-panel"')
     :corruptionView(state,item,esc).replace('<details id="corruption-panel"','<details open id="corruption-panel"');
