@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SLOTS,ZONES} from '../src/core/data.mjs';
-import {CLASS_RULES} from '../src/core/class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES} from '../src/core/class-rules.mjs';
 import {applyBase,basesFor} from '../src/items/item-bases.mjs';
 import {createGame,generateItem,perform,advanceGame,claimOffline,serializeGame,deserializeGame,bulkSalvagePlan} from '../src/core/engine.mjs';
 import {ensureBounties,bountyOptions,claimBounty} from '../src/game/bounty.mjs';
@@ -55,20 +55,18 @@ test('all twelve areas pay once for free and charge only the advertised local ma
   assert.deepEqual(loaded.inventory,s.inventory);
 });
 
-test('all classes can target every compatible weapon, defaulting to the equipped type or class starter',()=>{
+test('all classes can target every weapon type, defaulting to the equipped type or class starter',()=>{
   const onyx=basesFor('amulet').find(base=>base.english==='Onyx Amulet');
   for(const [classId,rule] of Object.entries(CLASS_RULES)){
-    const s=createGame(classId,123);s.level=20;s.bosses[0]=4*(rule.weapons.length+1);
+    const s=createGame(classId,123);s.level=20;s.bosses[0]=4*(Object.keys(WEAPON_TYPES).length+2);
     const amulet=applyBase(generateItem(s,20,'normal','amulet'),onyx);
     s.inventory.push(amulet);
     assert.ok(perform(s,'equip',{id:amulet.id}).ok);
     const weapon={...repeat,slot:'weapon'};
-    for(const weaponType of rule.weapons){
+    for(const weaponType of Object.keys(WEAPON_TYPES)){
       const item=claim(s,{...weapon,weaponType});assert.equal(item.weaponType,weaponType);
-      const result=perform(s,'equip',{id:item.id});
-      assert.ok(result.ok,`${classId} ${weaponType}: ${result.message}`);
     }
-    assert.equal(claim(s,weapon).weaponType,rule.weapons.at(-1));
+    assert.equal(claim(s,weapon).weaponType,rule.weapon);
     assert.ok(perform(s,'unequip',{id:s.equipment.weapon.id}).ok);
     assert.equal(claim(s,{...weapon,kind:'first'}).weaponType,rule.weapon);
   }
@@ -79,7 +77,7 @@ test('locked, malformed, unrelated, incompatible and unaffordable requests fail 
   reject(s,first,/先击败/);s.bosses[0]=999;s.bosses[11]=11;
   for(const zoneId of [-1,12,.1,'0',null,NaN])reject(s,{...first,zoneId},/无效/);
   reject(s,{...first,kind:'free'},/无效/);reject(s,{...first,slot:'ring'},/部位/);
-  reject(s,{...first,weaponType:'bow'},/主手/);reject(s,{...first,slot:'weapon',weaponType:'axe'},/职业/);
+  reject(s,{...first,weaponType:'bow'},/主手/);reject(s,{...first,slot:'weapon',weaponType:'gun'},/武器类别/);
   reject(s,{...repeat,zoneId:11},/印记/);
   s.bosses[11]++;const late={...repeat,zoneId:11};
   assert.equal(claim(s,late).level,s.level+8);assert.equal(bountyOptions(s)[0].marks,999);
@@ -138,12 +136,12 @@ test('the bounty dialog defaults to the latest pending area and submits only the
   s.equipment.weapon=generateItem(s,1,'normal','weapon','claw');
   const before=structuredClone(s),view=bountyView(s);
   assert.match(view.body,/<option value="3" selected/);assert.match(view.body,/<option value="claw" selected/);
-  assert.doesNotMatch(view.body,/<option value="axe"/);assert.match(view.actions,/data-zone-id="3"/);
+  assert.match(view.body,/<option value="axe"/);assert.match(view.actions,/data-zone-id="3"/);
   assert.match(view.actions,/data-weapon-type="claw"/);assert.match(view.actions,/data-kind="repeat" disabled/);
   const other=bountyView(s,'0','ring2','bow');assert.match(other.actions,/data-zone-id="0" data-slot="ring2"/);
   assert.doesNotMatch(other.body+other.actions,/bounty-weapon|data-weapon-type| disabled/);
   assert.match(bountyView(s,0,'weapon','dagger').actions,/data-weapon-type="dagger"/);
-  assert.doesNotMatch(bountyView(s,0,'weapon','axe').actions,/axe/);assert.deepEqual(s,before);
+  assert.match(bountyView(s,0,'weapon','axe').actions,/data-weapon-type="axe"/);assert.deepEqual(s,before);
   s.inventoryLimit=0;const full=bountyView(s,0);assert.match(full.body,/行囊已满/);assert.equal(full.actions.match(/ disabled/g).length,2);
 });
 

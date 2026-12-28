@@ -1,5 +1,5 @@
 import {SLOTS,ZONES} from '../core/data.mjs';
-import {CLASS_RULES,canUseWeapon} from '../core/class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 
 // Each campaign boss pays one local mark, including the first kill. Online
 // and offline share these counters; maps and expeditions grant no marks.
@@ -38,8 +38,8 @@ export function claimBounty(s,p,generateItem){
   let weaponType=p.weaponType;
   if(slot==='weapon'){
     const equipped=s.equipment.weapon?.weaponType;
-    if(weaponType===undefined)weaponType=canUseWeapon(s.classId,equipped)?equipped:CLASS_RULES[s.classId].weapon;
-    if(!canUseWeapon(s.classId,weaponType))return reject('当前职业不能使用这类武器。');
+    if(weaponType===undefined)weaponType=equipped??CLASS_RULES[s.classId].weapon;
+    if(!WEAPON_TYPES[weaponType])return reject('请选择有效的武器类别。');
   }else if(weaponType!==undefined)return reject('只有主手可以指定武器类型。');
 
   const offer=bountyOptions(s)[zoneId],first=kind==='first';

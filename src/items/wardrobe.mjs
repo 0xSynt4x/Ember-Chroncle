@@ -2,7 +2,7 @@ import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/d
 import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,getStats} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketBoardHtml} from '../ui/socket-board.mjs';
-import {canUseWeapon,WEAPON_TYPES} from '../core/class-rules.mjs';
+import {WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
@@ -94,7 +94,6 @@ export function organizeBag(s){
   organizeGrid(s,'bag');
   return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
-const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
 // 原版式孔位：孔与连接不进悬浮框，鼠标悬停装备格时覆盖显示在图标上，
 // 离开即隐藏（CSS :hover/:focus-visible 控制，见 styles.css .socket-overlay）。
 // 覆盖层去掉 role/aria-label，避免读屏与装备悬浮框重复播报。
@@ -106,9 +105,8 @@ export function socketOverlayHtml(s,i){
 }
 export function bagCard(s,i,esc,preferred){
   const {required,missing,ok,message}=wearRequirements(s,i,preferred);
-  const wrongClass=wrongProfession(s,i);
-  const levelOnly=!wrongClass&&missing.level&&!missing.strength&&!missing.dexterity&&!missing.intelligence;
-  const issue=wrongClass?'职业不符':ok?'':message;
+  const levelOnly=missing.level&&!missing.strength&&!missing.dexterity&&!missing.intelligence;
+  const issue=ok?'':message;
   const implicit=innate(i).map(line=>line.text);
   const special=statuses(i);
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
@@ -125,10 +123,9 @@ const lockIcon=locked=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 export function gridCell(s,i,esc,preferred,pos){
   const {w,h}=itemSize(i);
   const {ok}=wearRequirements(s,i,preferred);
-  const wrongClass=wrongProfession(s,i);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
@@ -241,13 +238,12 @@ function affixGuide(item,pool,esc){
 function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const def=baseDefinition(i),p=def.weaponType&&def.properties;
   const {required,missing}=wearRequirements(s,i,slot);
-  const wrongClass=wrongProfession(s,i);
   const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
   const type=baseTypeLabel(def);
   // Same style as gem cards: only unmet requirements show, in red.
   const unmet=[['需求等级','level'],['力量','strength'],['敏捷','dexterity'],['智慧','intelligence']]
     .filter(([,key])=>missing[key]>0);
-  const requirementHtml=unmet.length||wrongClass?`<div class="gem-stats gem-stats-unmet plate-requirements">${unmet.map(([label,key])=>`<span><b>${required[key]}</b><small>${label}</small></span>`).join('')}${wrongClass?`<span class="plate-wrong-class"><b>职业不符</b></span>`:''}</div>`:'';
+  const requirementHtml=unmet.length?`<div class="gem-stats gem-stats-unmet plate-requirements">${unmet.map(([label,key])=>`<span><b>${required[key]}</b><small>${label}</small></span>`).join('')}</div>`:'';
   const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));

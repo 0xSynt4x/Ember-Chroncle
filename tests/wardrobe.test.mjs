@@ -48,7 +48,8 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   assert.match(rejected.html,/双手剑/);
   assert.match(rejected.html,/\d 孔/);
   assert.doesNotMatch(rejected.html,/PoB|游戏穿戴/);
-  assert.match(rejected.html,/职业不符/);
+  assert.doesNotMatch(rejected.html,/职业不符/);
+  assert.match(rejected.html,/力量/);
   assert.match(rejected.actions,/data-action="equip"[^>]*disabled/);
   const quiver=candidate(s,'Serrated Arrow Quiver');
   assert.match(itemDetail(s,quiver,null,String).html,/无插槽/);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CLASSES,SKILLS,SUPPORTS,TREE_NODES,VERSION,ZONES} from '../src/core/data.mjs';
-import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponFallback} from '../src/core/class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from '../src/core/class-rules.mjs';
 import {CLASS_START_NODES,shortestTalentRoute,treeConnected} from '../src/core/talent-tree.mjs';
 import {canUseSkill,canSupport} from '../src/skills/skill-data.mjs';
 import {createGemInstance,gemDefinition,isGemAvailable} from '../src/skills/gem-instances.mjs';
@@ -9,7 +9,7 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups,supportedActiveGems} from '../src/skills/gem-loadout.mjs';
 import {createSocketLayout,resizeSocketLayout} from '../src/items/socket-layout.mjs';
 import {setDeploymentTarget} from '../src/combat/deployment-runtime.mjs';
-import {createGame,generateItem,perform,getStats,advanceGame,passivePoints,serializeGame,deserializeGame,canRefundNode,monsterStats,DROP_RULES,previewEquipment} from '../src/core/engine.mjs';
+import {createGame,generateItem,perform,getStats,advanceGame,passivePoints,serializeGame,deserializeGame,canRefundNode,monsterStats,DROP_RULES,previewEquipment,wearRequirements} from '../src/core/engine.mjs';
 import {supportBonuses} from '../src/core/systems.mjs';
 import {exportBuild,importBuild} from '../src/core/builds.mjs';
 import {makeSandbox} from '../src/core/sandbox.mjs';
@@ -54,7 +54,7 @@ function setSupports(s,definitionIds,{level=1}={}){
 
 function build(classId='scion',skillId='cleave',effects=[]){
   const s=createGame(classId,881);s.level=100;s.running=true;s.autoFlask=false;
-  const skill=SKILLS.find(k=>k.id===skillId),weapon=skill.weapons.find(type=>canUseWeapon(classId,type));
+  const skill=SKILLS.find(k=>k.id===skillId),weapon=skill.weapons[0];
   s.equipment.weapon=generateItem(s,1,'normal','weapon',weapon);
   s.equipment.weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
   equipGemAttributes(s);
@@ -137,10 +137,10 @@ test('class choice is locked; ascendancy changes only with no points spent, reje
   const locked=structuredClone(s);for(const id of ['juggernaut','deadeye']){assert.equal(perform(s,'ascend',{id}).ok,false);assert.deepEqual(s,locked);}
   assert.ok(perform(s,'ascend',{id:'berserker'}).ok);assert.equal(s.ascendancy,'berserker');
 });
-test('every allowed weapon equips; every disallowed weapon is rejected without mutations',()=>{
+test('weapons have no class requirement; only level and attributes gate equipping',()=>{
   for(const c of CLASSES)for(const type of Object.keys(WEAPON_TYPES)){
-    const s=createGame(c.id,57),weapon=generateItem(s,1,'normal','weapon',type);weapon.sockets=createSocketLayout(['白'],[[0]]);s.inventory.push(weapon);const before=structuredClone(s),r=perform(s,'equip',{id:weapon.id});
-    assert.equal(r.ok,canUseWeapon(c.id,type),`${c.id}/${type}`);
+    const s=createGame(c.id,57),weapon=generateItem(s,1,'normal','weapon',type);weapon.sockets=createSocketLayout(['白'],[[0]]);s.inventory.push(weapon);const before=structuredClone(s),expected=wearRequirements(s,weapon).ok,r=perform(s,'equip',{id:weapon.id});
+    assert.equal(r.ok,expected,`${c.id}/${type}: ${r.message}`);
     if(r.ok){
       assert.equal(s.equipment.weapon.id,weapon.id);
       const fallback=weaponFallback(type),gem=createGemInstance(s,fallback);
@@ -196,7 +196,7 @@ test('equipment previews preserve independent socketed loadouts without changing
   assert.equal(equippedGemGroups(s).find(group=>group.active.length).supports[0].instance.id,projectile.id);
   assert.ok(s.inventory.some(item=>item.id!==bow.id&&item.sockets?.gemIds?.some(id=>before.gemInstances[id])));
   const wand=generateItem(s,1,'normal','weapon','wand');s.inventory.push(wand);const locked=structuredClone(s);
-  assert.equal(previewEquipment(s,wand),null);assert.deepEqual(s,locked);
+  assert.notEqual(previewEquipment(s,wand),null,'no class gate on weapons');assert.deepEqual(s,locked);
 });
 test('linked support instances use one group, retain PoB eligibility, and occupy the linked socket count',()=>{
   const melee=build('scion','cleave');

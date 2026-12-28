@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SKILLS} from '../src/core/data.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
-import {canUseWeapon} from '../src/core/class-rules.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {supportBonuses} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
@@ -20,7 +19,7 @@ function build({multistrike = false} = {}) {
   state.autoFlask = false;
 
   const skill = SKILLS.find(candidate => candidate.id === 'cleave');
-  const weaponType = skill.weapons.find(type => canUseWeapon(state.classId, type));
+  const weaponType = skill.weapons[0];
   state.equipment.weapon = generateItem(state, 1, 'normal', 'weapon', weaponType);
   state.equipment.weapon.sockets=createSocketLayout(multistrike?['白','白']:['白'],multistrike?[[0,1]]:[[0]]);
   equipGemAttributes(state);

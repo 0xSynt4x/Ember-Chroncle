@@ -1,4 +1,3 @@
-import {canUseWeapon} from '../core/class-rules.mjs';
 import {bountyOptions, ensureBounties} from '../game/bounty.mjs';
 import {pobUniqueDefinition, pobUniquesForSlot, validatePobUnique} from './pob-uniques.mjs';
 
@@ -20,7 +19,6 @@ export function claimLegend(s, p, generateItem) {
   const def = typeof uniqueId === 'string' && pobUniqueDefinition(uniqueId);
   if (!def || slot === 'ring' || !legendChoices(slot).includes(def)) return reject('请选择该部位可用王座印记兑换的传奇。');
   if (weaponType !== undefined && weaponType !== def.weaponType) return reject('传奇与指定的武器类型不匹配。');
-  if (slot === 'weapon' && !canUseWeapon(s.classId, def.weaponType)) return reject('当前职业不能使用这类武器。');
   const offer = legendOffer(s);
   if (def.dropLevel > offer.itemLevel) return reject(`该传奇需要物等 ${def.dropLevel}。`);
   if (!offer.canClaim) return reject(offer.reason);

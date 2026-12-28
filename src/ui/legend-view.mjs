@@ -38,7 +38,7 @@ function legendCard(def, selected, owned, eligible) {
 export function legendView(s, part, weapon, uniqueId, filters = {}) {
   const slot = part === 'all' ? 'all' : (SLOTS.find(p => p.id === part) || SLOTS[0]).id;
   const rule = CLASS_RULES[s.classId];
-  const type = [weapon, s.equipment.weapon?.weaponType, rule.weapon].find(t => rule.weapons.includes(t));
+  const type = [weapon, s.equipment.weapon?.weaponType, rule.weapon].find(t => WEAPON_TYPES[t]);
   const offer = legendOffer(s);
   const owned = ownedUniqueIds(s);
   const pool = POB_UNIQUES.filter(uniqueInDropPool);
@@ -50,14 +50,13 @@ export function legendView(s, part, weapon, uniqueId, filters = {}) {
   if (filters.ownedOnly) catalogue = catalogue.filter(def => owned.has(def.id));
   catalogue.sort((a, b) => uniqueTier(a) - uniqueTier(b) || a.dropLevel - b.dropLevel);
   const selected = catalogue.find(def => def.id === uniqueId);
-  const eligible = def => def.dropLevel <= offer.itemLevel &&
-    (def.slot !== 'weapon' || rule.weapons.includes(def.weaponType));
+  const eligible = def => def.dropLevel <= offer.itemLevel;
   const controls = `<div class="legend-controls">
     <input id="legend-search" type="search" placeholder="搜索传奇" aria-label="搜索传奇">
     <select class="select" id="legend-part" aria-label="部位">
       ${option('all', '全部部位', slot)}${SLOTS.map(p => option(p.id, p.name, slot)).join('')}
     </select>
-    ${slot === 'weapon' ? `<select class="select" id="legend-type" aria-label="武器类别">${rule.weapons.map(t => option(t, WEAPON_TYPES[t].name, type)).join('')}</select>` : ''}
+    ${slot === 'weapon' ? `<select class="select" id="legend-type" aria-label="武器类别">${Object.keys(WEAPON_TYPES).map(t => option(t, WEAPON_TYPES[t].name, type)).join('')}</select>` : ''}
     <select class="select" id="legend-tier" aria-label="档位">
       ${option('all', '全部档位', filters.tier ?? 'all')}${[0,1,2,3,4,5].map(t => option(t, `T${t}`, filters.tier ?? 'all')).join('')}
     </select>

@@ -2,7 +2,7 @@ import {SLOTS} from './data.mjs';
 import {compatibleHands,generateItem,getStats,perform} from './engine.mjs';
 import {equipmentRequirements} from '../items/equipment-requirements.mjs';
 import {applyBase,basesFor} from '../items/item-bases.mjs';
-import {CLASS_RULES,canUseWeapon,weaponFallback} from './class-rules.mjs';
+import {CLASS_RULES,weaponFallback} from './class-rules.mjs';
 import {affixes,usedAffixGroups} from '../items/source-mods.mjs';
 import {makePobMod,pobMod,pobModsForItem,pobModText} from '../items/pob-mods.mjs';
 import {canUseSkill,skillFor,skillForId,skillWeaponReason} from '../skills/skill-data.mjs';
@@ -43,7 +43,7 @@ function trialBases(s,slot){
   const stats=getStats({...s,equipment});
   let withoutOffhand;
   return basesFor(slot).filter(base=>{
-    if(base.requirements.level>s.level||base.weaponType&&!canUseWeapon(s.classId,base.weaponType))return false;
+    if(base.requirements.level>s.level)return false;
     const item={baseId:base.id,slot,weaponType:base.weaponType,prefixes:[],suffixes:[]};
     if(slot==='offhand'&&!compatibleHands(equipment.weapon,item))return false;
     // Replacing the main hand can also remove the attributes on a shield or quiver.
@@ -119,11 +119,11 @@ export function editGear(s,{slot,op,mod,tier,baseId=''}={}){
     const bases=trialBases(s,slot);
     const base=bases.find(candidate=>candidate.id===baseId);
     if(!bases.length)return fail(noBaseReason(s,slot));
-    if(baseId!==''&&!base)return fail('请选择满足部位、职业、等级和属性要求的基底。');
-    const currentType=canUseWeapon(s.classId,item?.weaponType)?item.weaponType:CLASS_RULES[s.classId]?.weapon;
+    if(baseId!==''&&!base)return fail('请选择满足部位、等级和属性要求的基底。');
+    const currentType=item?.weaponType??CLASS_RULES[s.classId]?.weapon;
     const preferred=base??bases.find(candidate=>candidate.weaponType===currentType)??bases[0];
     const type=preferred.weaponType;
-    if(slot==='weapon'&&!type)return fail('当前职业无适用主手。');
+    if(slot==='weapon'&&!type)return fail('没有可用的主手基底。');
     // 试配不推进战斗随机流；同等级同部位重新生成时，基底保持一致。
     const trial={seed:75,sequence:s.sequence};
     const blank=generateItem(trial,s.level,'normal',slot,type);

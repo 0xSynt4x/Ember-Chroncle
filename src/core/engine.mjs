@@ -69,7 +69,7 @@ import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/r
 import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries,applyWarcryStats,warcryDamageTaken,exertWarcry,restoreWarcries,applyWarcryUseEffects} from '../skills/warcries.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
-import {CLASS_RULES,WEAPON_TYPES,canUseWeapon,weaponFallback} from './class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from './class-rules.mjs';
 import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
 import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries,selectedMasteryEffects,masteryResourceConditions} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
@@ -7477,7 +7477,6 @@ export function perform(s,type,p={}){
       const index=s.inventory.findIndex(i=>i.id===p.id);if(index<0)return outcome(false,'找不到这件装备。');
       const item=s.inventory[index];
       try{validateSockets(item);validateGemInstances(s);}catch(error){return outcome(false,error.message);}
-      if(item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType))return outcome(false,'当前职业不能使用这类武器。');
       const slot=equipmentTarget(s,item,p.slot);
       const alternate=slot==='offhand'&&item.slot==='weapon'||isRingSlot(slot)&&isRingSlot(item.slot);
       if(!SLOTS.some(s=>s.id===slot)||slot!==item.slot&&!alternate)return outcome(false,'这件装备不能放入该槽位。');
@@ -8191,9 +8190,6 @@ export function deserializeGame(text){
   }
   if (!['blood','sand'].includes(raw.stance) || !finite(raw.stanceReadyAt, 0, raw.elapsed + 200)) throw Error('姿态或切换冷却无效。');
   if(!compatibleHands(raw.equipment.weapon,raw.equipment.offhand))throw Error('主副手搭配无效。');
-  for(const item of [raw.equipment.weapon,raw.equipment.offhand]){
-    if(item?.slot==='weapon'&&!canUseWeapon(raw.classId,item.weaponType))throw Error('当前职业的武器无效。');
-  }
 
   if(raw.lootStats!==undefined){
     if(!raw.lootStats||typeof raw.lootStats!=='object'||Array.isArray(raw.lootStats))throw Error('掉落统计无效。');

@@ -56,10 +56,10 @@ export function bountyView(s,zoneId,slot,weaponType){
   const offer=offers.find(o=>o.zoneId===zoneId||String(o.zoneId)===zoneId)??latest.find(unclaimed)??latest.find(o=>o.canRepeat)??offers[s.zoneId];
   const part=SLOTS.find(x=>x.id===slot)??SLOTS[0],main=part.id==='weapon';
   const rule=CLASS_RULES[s.classId],equipped=s.equipment.weapon?.weaponType;
-  const type=[weaponType,equipped,rule.weapon].find(id=>rule.weapons.includes(id));
+  const type=[weaponType,equipped,rule.weapon].find(id=>WEAPON_TYPES[id]);
   const zones=offers.map(o=>option(o.zoneId,`${o.name} · ${unclaimed(o)?'首通待领':o.canRepeat?'可兑换':o.zoneId>s.highestZone?'未解锁':!o.unlocked?'可首通':`${count(o.marks)}/${o.markCost} 印记`}`,offer.zoneId)).join('');
   const parts=SLOTS.map(x=>option(x.id,`${x.name} · ${s.equipment[x.id]?`物等 ${s.equipment[x.id].level}`:'空位'}`,part.id)).join('');
-  const weapons=main?`<label>武器类别<select id="bounty-weapon">${rule.weapons.map(id=>option(id,WEAPON_TYPES[id].name,type)).join('')}</select></label>`:'';
+  const weapons=main?`<label>武器类别<select id="bounty-weapon">${Object.keys(WEAPON_TYPES).map(id=>option(id,WEAPON_TYPES[id].name,type)).join('')}</select></label>`:'';
   const missing=[];
   if(offer.marks<offer.markCost)missing.push(`${offer.markCost-offer.marks} 枚印记`);
   const body=`<div class="bounty-view">
