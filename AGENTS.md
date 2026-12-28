@@ -92,3 +92,4 @@
 - 2026-12-29 左栏按样板文件实际 CSS（更正此前误记的横排品牌栏）：84px rail、52px 圆形头像+等级角标、纵排图标 24px+短标签 12px 导航（探索/行囊/天赋/技能/铸造/世界，分隔线后角色/纪事，设置沉底）、天赋角标 absolute 右上橙底；≤720px rail 58px，手机端底部导航。字体：正文 14px/1.45 PingFang/Microsoft YaHei/Noto Sans SC，衬线（Noto Serif SC/Songti SC）仅区域名/怪物名/悬浮名/弹窗标题/角色名。
 - 2026-12-29 用户定版：照搬样板视觉原色（中性黑 #0b0c0f/面板 #14161c/线 #2b2e38/黄铜 #9a7a42/余烬橙 #ff7a2f），禁止自创深蓝青金主题；逐页套样板组件，功能入口全保留。
 - 2026-12-29 用户定版：行囊/技能/铸造三个页面都有纸娃娃，必须复用一套代码——纸娃娃格子统一 `src/ui/paper-doll.mjs`（equipmentPaperDollHtml/equipmentItemCellHtml），孔位/连线/宝石盘统一 `src/ui/socket-board.mjs`（详情/悬停覆盖/技能交互三模式），禁止各页自带一套孔位渲染。孔位必须正圆：全局 button min-height 不许撑孔，孔径按 --sockfit/cqw 算不许用 --cell 公式（doll-item 容器内会塌到下限）。
+- 2026-12-29 修复：行囊药剂图标全丢——`--cell` 是格子尺寸（cqw 定义），未注册时在 `.grid-item` 容器内重算塌成负数，样板主题又把 `--cell` 用作背景色。定版：`@property --cell` 注册为 length、背景色改 `--cell-bg`、行囊药剂瓶宽 100%，禁止再用 `--cell` 表颜色。

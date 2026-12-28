@@ -2,6 +2,13 @@
 @import url('./talent-view.css') layer(talent);
 @import url('./ember.css') layer(ember);
 @import url('./jewel-view.css');
+/* --cell is the inventory cell SIZE (length). Registering it makes the
+   cqw in its definition resolve once on the defining column and inherit
+   as px; unregistered, cqw re-resolves at each use site, so inside a
+   .grid-item container (48px wide) --cell collapsed negative and bag
+   flask icons vanished. The sample's cell background colour is
+   --cell-bg, never --cell. */
+@property --cell{syntax:'<length>';inherits:true;initial-value:48px}
 /* Inspect the item and its replacement side by side. */
 .wardrobe{container-type:inline-size}
 .rack{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-bottom:18px}
@@ -221,7 +228,8 @@ body.item-dragging .socket-overlay{opacity:0}
 .resource .poe-icon-currency{width:20px;height:20px}
 .flask-bottle .poe-icon-flask{width:auto;height:auto;max-width:100%;max-height:calc(var(--cell,48px)*2 - 8px)}
 /* 1x2 flask cells: natural icon size (40x80) centred, capped to the cell. */
-.flask-slot .flask-bottle,.grid-item.flask-cell .flask-bottle{width:calc(var(--cell,48px) - 6px);height:100%;align-items:center;justify-content:center}
+.flask-slot .flask-bottle{width:calc(var(--cell,48px) - 6px);height:100%;align-items:center;justify-content:center}
+.grid-item.flask-cell .flask-bottle{width:100%;height:100%;align-items:center;justify-content:center}
 :is(.flask-slot,.grid-item.flask-cell) .flask-bottle .poe-icon-flask{width:auto;height:auto;max-width:100%;max-height:100%}
 .flask-bottle:has(.poe-icon-flask) .flask-neck,.flask-bottle:has(.poe-icon-flask) .flask-body{display:none}
 .flask-bottle:has(.poe-icon-flask){filter:saturate(calc(35% + var(--fill,100%)*.65)) brightness(calc(55% + var(--fill,100%)*.45))}
@@ -1078,7 +1086,7 @@ body[data-view="balance"] .topbar::before{content:'战斗推演'}
 @media(max-width:700px){.top-bars{margin-inline-start:8px;gap:4px}.top-bar{min-inline-size:48px}.top-bar strong{font-size:10px}.top-resources .resource:nth-child(2),.top-resources .resource:nth-child(3){display:none}}
 
 /* ===== sample-copy: 照搬样板 yu-jin-ji-yuan-bu-ju-yang-ban 原色原组件（2026-12-29）=====
-   样板变量原值：--bg:#0b0c0f --panel:#14161c --panel2:#191c23 --cell:#101218
+   样板变量原值：--bg:#0b0c0f --panel:#14161c --panel2:#191c23 --cell-bg:#101218
    --line:#2b2e38 --line2:#3a3e4c --brass:#9a7a42 --brass2:#c9a45c
    --ink:#e8e2d4 --ink2:#a79f8d --ink3:#6f6a5e --ember:#ff7a2f --ember2:#ffb03a
    置于文件末尾且不进 layer，压过旧层；功能 DOM 不动。 */
@@ -1474,7 +1482,7 @@ body[data-view="tree"] #main-content>details.bench-panel>summary::-webkit-detail
    衬线仅 zone/monster/tooltip-name/dialog-head/char-name。
    此前 248px 横排品牌栏与样板不符，已删除。 */
 :root{
-  --panel:#14161c;--panel2:#191c23;--cell:#101218;--line2:#3a3e4c;
+  --panel:#14161c;--panel2:#191c23;--cell-bg:#101218;--line2:#3a3e4c;
   --brass:#9a7a42;--brass2:#c9a45c;--ink2:#a79f8d;--ink3:#6f6a5e;
   --ember:#ff7a2f;--ember2:#ffb03a;--hp:#c22e2e;--mp:#2e5fc2;--es:#2ea8a0;
   --r-normal:#c8c8c8;--r-magic:#8f8fff;--r-rare:#ffd21f;--r-unique:#ff5c1f;--r-gem:#2ec27e;--r-curr:#d8b36a;

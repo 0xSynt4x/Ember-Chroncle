@@ -43,6 +43,17 @@ test('gear icons render at natural size, capped to their cell', () => {
   assert.match(css, /\.loot \.relic \.poe-icon-gear\{max-height:56px\}/);
 });
 
+// Bag flask icons vanished: --cell (cell size, defined with cqw) was
+// re-resolved inside the .grid-item container and collapsed negative,
+// and the sample theme also used --cell for a background colour.
+test('bag flask cell icon cannot collapse via --cell', () => {
+  assert.match(css, /@property --cell\{syntax:'<length>';inherits:true;initial-value:48px\}/);
+  assert.doesNotMatch(css, /--cell:#/);
+  assert.match(css, /\.grid-item\.flask-cell \.flask-bottle\{width:100%;height:100%/);
+  assert.match(flaskIcon({baseId: 'mana-small'}), /poe-icon-flask/);
+  assert.match(flaskIcon({unique: 'lions-roar', baseId: 'granite'}), /poe-icon-flask/);
+});
+
 test('gem icons show without coloured disc base, badges kept', () => {
   assert.match(css, /\.gem-disc:has\(\.poe-icon-gem\)\{background:none\}/);
   assert.match(css, /\.shop-gem-disc:has\(\.poe-icon-gem\)\{background:none;border-color:transparent\}/);
