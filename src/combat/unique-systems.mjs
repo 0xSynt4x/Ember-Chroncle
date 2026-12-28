@@ -2,6 +2,8 @@ import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects, MONSTER_MODS} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
+const CORRUPTION_LINES = new Map(POB_CORRUPTION_ROWS.map(row => [row[0], row[1]]));
 
 // B8: system-linkage unique lines the text channel cannot settle alone:
 // minion-specific channels, aura/reservation specifics, flask linkage,
@@ -1552,6 +1554,10 @@ export function uniqueSystemsOnKill(s, stats, enemy, ctx = {}) {
       ctx.skill?.tags?.includes('近战') &&
       rng() < stats.unholyMightOnMeleeKillChance)
     s.unholyMightUntil = Math.max(s.unholyMightUntil || 0, s.elapsed + 4);
+  // Corruption implicit: chance for Unholy Might on any kill.
+  if (stats?.unholyMightOnKillChance &&
+      rng() < stats.unholyMightOnKillChance)
+    s.unholyMightUntil = Math.max(s.unholyMightUntil || 0, s.elapsed + 4);
   // Vaal soul jewels: chance for an extra soul on kill / shatter.
   if (stats?.vaalSoulsOnKillChance && ctx.grantVaalSoul &&
       rng() < stats.vaalSoulsOnKillChance) ctx.grantVaalSoul(1);
@@ -1597,6 +1603,16 @@ export function uniqueSystemsOnHit(s, stats, hit, ctx = {}) {
       s.elapsed + stats.excommunicateOnMeleeHitSeconds);
   for (const entry of findLines(s, LINES.curseOnHit))
     applyUniqueCurse(s, stats, entry.match[1]);
+  // Corruption implicits "Curse Enemies with X on Hit" settle through
+  // the same item-curse channel (level 1, like unique lines).
+  for (const item of Object.values(mirroredEquipment(s))) {
+    for (const mod of item?.corruptionMods ?? []) {
+      for (const text of CORRUPTION_LINES.get(mod.id) ?? []) {
+        const m = text.match(LINES.curseOnHit);
+        if (m) applyUniqueCurse(s, stats, m[1]);
+      }
+    }
+  }
   for (const entry of findLines(s, LINES.curseOnHitChance)) {
     const already = Object.values(e.curseGems || {})
       .some(cur => cur.until > s.elapsed);

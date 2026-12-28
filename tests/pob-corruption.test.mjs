@@ -55,7 +55,11 @@ test('ModCorrupted.lua 快照可重建，普通与传奇专属基底的正权重
       assert.equal(lines.filter(line => line.text).length, def.lines.length, def.id);
       for (const line of lines) {
         if (line.stat) assert.ok(Number.isFinite(line.value) && line.min <= line.value && line.value <= line.max, def.id);
-        else assert.match(line.text, /未结算/);
+        // Settled outside the stat sum (socketed support / curse on
+        // hit / aura grant) must not be labelled 未结算, and anything
+        // else without a stat must be.
+        else if (def.mapped) assert.doesNotMatch(line.text, /未结算/, def.id);
+        else assert.match(line.text, /未结算/, def.id);
         assert.doesNotMatch(line.text, /undefined|NaN/);
       }
     }
@@ -140,17 +144,36 @@ test('腐化宝石等级按共用标签解析，保留装备限制、整数等�
   }
 });
 
-test('工坊列出所选部位词池、范围、权重和未结算效果，说明原隐式被替换', () => {
+test('工坊列出所选部位词池、范围、权重和未结算效果，说明祭坛四结果无费用', () => {
   const ring = item('Iron Ring', 31);
-  const s = {inventory:[ring], currency:{vaal:3}};
+  const s = {inventory:[ring], currency:{vaal:0}};
   const view = corruptionView(s, ring, String);
   for (const def of corruptionPool(ring)) {
     assert.ok(view.includes(corruptionRange(def)), def.id);
     assert.ok(view.includes(`权重 ${def.weight} · ${def.group}`), def.id);
   }
-  assert.match(view, /替换原有隐式/);
+  assert.match(view, /无费用，四种结果各 25%/);
+  assert.match(view, /永久销毁/);
+  assert.match(view, /全部插槽变白/);
+  assert.match(view, /重铸为同基底稀有（6 条词缀）/);
   assert.match(view, /未结算/);
-  assert.doesNotMatch(view, /局部攻击速度|全域附加冰霜伤害 12–16| disabled/);
-  s.currency.vaal = 2;
-  assert.match(corruptionView(s, ring, String), / disabled/);
+  assert.doesNotMatch(view, /局部攻击速度|全域附加冰霜伤害 12–16| disabled|瓦尔宝珠/);
+});
+
+test('腐化池结算计数：371 条中 341 完全结算，可达池 227/234，其余如实标注', () => {
+  assert.equal(CORRUPT_MODS.length, 371);
+  assert.equal(CORRUPT_MODS.filter(def => def.mapped).length, 341);
+  assert.equal(CORRUPT_MODS.filter(def => def.partial).length, 1);
+  const reachable = new Set();
+  for (const base of [...ITEM_BASES, ...UNIQUE_BASES])
+    for (const def of corruptionPool({baseId:base.id, level:100})) reachable.add(def.id);
+  const pool = CORRUPT_MODS.filter(def => reachable.has(def.id));
+  assert.equal(pool.length, 234);
+  assert.equal(pool.filter(def => def.mapped).length, 227);
+  // Every unsettled effect is labelled; none masquerades as settled.
+  for (const def of CORRUPT_MODS.filter(def => !def.mapped)) {
+    const lines = corruptionLines({corruptionMods:[{id:def.id,
+      values:def.ranges.map(range => range.max)}]});
+    assert.ok(lines.some(line => /未结算/.test(line.text)), def.id);
+  }
 });

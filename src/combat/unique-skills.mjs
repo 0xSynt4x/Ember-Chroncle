@@ -23,6 +23,12 @@ import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
+import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
+const CORRUPTION_LINES=new Map(POB_CORRUPTION_ROWS.map(row=>[row[0],row[1]]));
+const GRANTED_AURA_NAMES=new Set(['Wrath','Anger','Hatred','Grace',
+  'Determination','Discipline','Haste','Vitality','Clarity',
+  'Malevolence','Zealotry','Pride','Purity of Fire','Purity of Ice',
+  'Purity of Lightning','Purity of Elements']);
 
 const uniqueById=new Map(POB_UNIQUES.map(def=>[def.id,def]));
 const clean=text=>String(text||'').replace(/\s+/g,' ').trim();
@@ -100,6 +106,12 @@ export const UNIQUE_SKILL_EFFECT_BY_NAME={
 export const GRANTED_CATALOG_SKILLS={
   'Hatred':'pob-hatred','Purity of Elements':'pob-purity-of-elements',
   'Purity of Lightning':'pob-purity-of-lightning','Precision':'pob-precision',
+  'Wrath':'pob-wrath','Anger':'pob-anger','Grace':'pob-grace',
+  'Determination':'pob-determination','Discipline':'pob-discipline',
+  'Haste':'pob-haste','Vitality':'pob-vitality','Clarity':'pob-clarity',
+  'Malevolence':'pob-malevolence','Zealotry':'pob-zealotry',
+  'Pride':'pob-pride','Purity of Fire':'pob-purity-of-fire',
+  'Purity of Ice':'pob-purity-of-ice',
   'Frostbite':'pob-frostbite','Summon Stone Golem':'pob-summon-stone-golem',
   'Enduring Cry':'pob-enduring-cry','Blight':'pob-blight',
   'Scorching Ray':'pob-scorching-ray','Smite':'pob-smite',
@@ -280,6 +292,21 @@ export function uniqueSkillDescriptors(state){
           chance:1,event:'granted',item,slot,text});
     });
   }
+  // Corruption implicits granting an aura ("Grants Level 21 Wrath
+  // Skill") join the same granted-persistent runtime. Curse/mark
+  // grants stay unimplemented (labelled 未结算 on the item).
+  for(const [slot,item] of Object.entries(mirroredEquipment(state))){
+    for(const mod of item?.corruptionMods??[]){
+      for(const text of CORRUPTION_LINES.get(mod.id)??[]){
+        const match=text.match(GRANT_RE);
+        if(!match)continue;
+        const name=match[2].trim().replace(/,.*$/,'');
+        if(!GRANTED_CATALOG_SKILLS[name]||!GRANTED_AURA_NAMES.has(name))continue;
+        descriptors.push({kind:'granted',name,level:Number(match[1]),
+          chance:1,event:'granted',item,slot,text});
+      }
+    }
+  }
   return descriptors;
 }
 
@@ -341,6 +368,11 @@ function statValue(data,row,statName){
 // runtime; Envy/Aspect/Herald/Thirst fold their PoB stats here. All
 // join persistentSkillRuntime so reservation, aura effect and the
 // suspended-skill budget apply exactly like socketed persistent gems.
+const GRANTED_AURA_IDS=new Set(['pob-hatred','pob-purity-of-elements',
+  'pob-purity-of-lightning','pob-precision','pob-wrath','pob-anger',
+  'pob-grace','pob-determination','pob-discipline','pob-haste',
+  'pob-vitality','pob-clarity','pob-malevolence','pob-zealotry',
+  'pob-pride','pob-purity-of-fire','pob-purity-of-ice']);
 const PERSISTENT_GRANTED=new Set(['Envy','Thirst for Blood',
   'Herald of the Hive','Aspect of the Cat','Aspect of the Crab',
   'Aspect of the Spider','Aspect of the Avian']);
@@ -349,8 +381,7 @@ export function grantedPersistentEntries(state){
   for(const descriptor of uniqueSkillDescriptors(state)){
     if(descriptor.kind!=='granted')continue;
     const catalogId=GRANTED_CATALOG_SKILLS[descriptor.name];
-    if(catalogId&&['pob-hatred','pob-purity-of-elements',
-      'pob-purity-of-lightning','pob-precision'].includes(catalogId)){
+    if(catalogId&&GRANTED_AURA_IDS.has(catalogId)){
       const resolved=resolvePobPersistentAuraGem(catalogId,
         descriptor.level,0);
       if(!resolved)continue;

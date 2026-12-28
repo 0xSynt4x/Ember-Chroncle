@@ -168,6 +168,29 @@ const NAMED_AURA_RESERVATION_EFFICIENCY = {
   'pob-precision': 'precisionReservationEfficiency',
   'pob-vitality': 'vitalityReservationEfficiency',
   'pob-clarity': 'clarityReservationEfficiency',
+  'pob-purity-of-elements': 'purityOfElementsReservationEfficiency',
+};
+
+// Named-aura increased effect (corruption implicits such as
+// "Wrath has (20-30)% increased Aura Effect"): scoped to that aura only,
+// joining the same increased-effect sum as auraEffectPct.
+const NAMED_AURA_EFFECT = {
+  'pob-anger': 'angerAuraEffectPct',
+  'pob-determination': 'determinationAuraEffectPct',
+  'pob-discipline': 'disciplineAuraEffectPct',
+  'pob-grace': 'graceAuraEffectPct',
+  'pob-haste': 'hasteAuraEffectPct',
+  'pob-hatred': 'hatredAuraEffectPct',
+  'pob-malevolence': 'malevolenceAuraEffectPct',
+  'pob-pride': 'prideAuraEffectPct',
+  'pob-purity-of-fire': 'purityOfFireAuraEffectPct',
+  'pob-purity-of-ice': 'purityOfIceAuraEffectPct',
+  'pob-purity-of-lightning': 'purityOfLightningAuraEffectPct',
+  'pob-purity-of-elements': 'purityOfElementsAuraEffectPct',
+  'pob-wrath': 'wrathAuraEffectPct',
+  'pob-zealotry': 'zealotryAuraEffectPct',
+  'pob-vitality': 'vitalityAuraEffectPct',
+  'pob-clarity': 'clarityAuraEffectPct',
 };
 
 // Tag-scoped reservation efficiency passives (herald/stance/mine skills).
@@ -414,6 +437,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
       + (isHerald ? stats.heraldEffectPct || 0 : 0)
       + (linkedTarget ? stats.linkedAuraEffectPct || 0 : 0)
+      + (stats[NAMED_AURA_EFFECT[id]] || 0)
       + (id.startsWith('pob-vaal-') ? stats.vaalAuraEffectPct || 0 : 0)) * (1 + more);
     // Will of the Lords / Sundered Will: auras from skills of one
     // element gain effect, capped at 150% of their value.

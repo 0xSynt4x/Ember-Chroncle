@@ -1863,6 +1863,11 @@ function calculateStats(s,inactiveEquipment={},context){
   // in combat (user decision, annotated in the passive text).
   if(result.suppressionWhileMovingPct&&s.enemy?.hp>0)
     result.suppression+=result.suppressionWhileMovingPct;
+  // Corruption implicits with the same while-moving judgement.
+  if(result.evasionRatingWhileMoving&&s.enemy?.hp>0)
+    result.evasionRating+=result.evasionRatingWhileMoving;
+  if(result.lifeRegenWhileMovingFlat&&s.enemy?.hp>0)
+    result.regen=(result.regen||0)+result.lifeRegenWhileMovingFlat;
   // Precise Focus: crit multiplier after channelling long enough.
   if(result.critMultiIfChannellingPct&&skill.tags.includes('引导')
     &&s.channelSkillId===skill.id
@@ -7699,7 +7704,18 @@ export function perform(s,type,p={}){
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
-      const result=doubleCorrupt(s,item,p.confirm);
+      // Brick outcome: same base, rare, six affixes; unique identity,
+      // influences and eldritch implicits are gone, quality/enchant and
+      // sockets stay. Restriction (metamod) affixes are kept by
+      // fillAffixes, matching the altar respecting metamods.
+      const brickRare=(state,gear)=>{
+        delete gear.uniqueId;delete gear.uniqueValues;
+        delete gear.huntId;delete gear.uniqueTemplate;
+        delete gear.consumedSupports;
+        gear.influences=[];gear.eldritch={};gear.rarity='rare';
+        fillAffixes(state,gear,3,3);
+      };
+      const result=doubleCorrupt(s,item,p.confirm,brickRare);
       if(result.ok){lootValues.delete(item);addLog(s,'craft',`${item.name}：${result.message}`);}
       return result;
     }

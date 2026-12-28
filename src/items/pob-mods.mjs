@@ -1,20 +1,24 @@
-import {ITEM_BASES} from '../data/item-base-data.mjs';
+import {ITEM_BASES, UNIQUE_BASES} from '../data/item-base-data.mjs';
 import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {gemLevelLabel, gemLevelStat} from '../skills/gem-levels.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {SUPPORTS} from '../skills/skill-data.mjs';
-import {POB_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
+import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
+// Unique-only bases (Marble Amulet etc.) carry their own tag entries;
+// a bricked unique keeps its base and must roll rare affixes from it.
+const uniqueBaseIds = new Set(UNIQUE_BASES.map(base => base.id));
+UNIQUE_BASES.forEach((base, index) => baseIds.set(base.id, POB_UNIQUE_BASE_TAG_IDS[index]));
 // Hand-added bases reuse the tag entry of a same-slot base (belt/amulet/ring
 // pools are slot-wide in PoB), so affix pools match the original.
 for(const extra of ITEM_BASE_EXTRA){
   const donor=ITEM_BASES.findIndex(b=>b.slot===extra.slot);
   if(donor>=0)baseIds.set(extra.id,POB_BASE_TAG_IDS[donor]);
 }
-const baseTypes = new Map([...ITEM_BASES,...ITEM_BASE_EXTRA].map(base => [base.id, base.type]));
+const baseTypes = new Map([...ITEM_BASES,...UNIQUE_BASES,...ITEM_BASE_EXTRA].map(base => [base.id, base.type]));
 const pools = new Map();
 const elevations = new WeakMap();
 const numberPattern = /-?\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g;
@@ -379,6 +383,8 @@ for (const [pattern,target,label] of [
   ['#% increased Spell Damage','spellDamagePct','法术伤害'],
   ['+#% to Chaos Resistance','chaosResistance','混沌抗性'],
   ['Damage Penetrates #% Elemental Resistances','elementalPenetration','元素抗性穿透'],
+  ['+#% to Critical Strike Multiplier','critMulti','暴击伤害倍率'],
+  ['#% increased Critical Strike Chance','critChancePct','暴击率'],
 ]) {
   const key = `${target}DuringFlask`;
   rule(`${pattern} during any Flask Effect`, key, `任意药剂生效期间${label}`);
@@ -440,7 +446,7 @@ const targetAilmentOffenseLines = new Map([
 
 // Conditional gear modifiers are resolved after both hands and attributes are
 // known. Other importers using parseLine have their own source-specific gates.
-function equipmentLine(text, group, ranges) {
+export function equipmentLine(text, group, ranges) {
   const parsed = parseLine(text, group, ranges);
   if (parsed.stats) {
     if (group === 'CullingStrikeOnBleedingEnemiesUber' && parsed.stats.includes('physicalPct')) {
@@ -768,6 +774,10 @@ function indexElevations(pool, upgrades) {
 }
 
 function candidates(item, source = 'explicit') {
+  // Unique-only bases stay out of ordinary crafting pools; only a
+  // bricked (corrupted rare) item on such a base rolls affixes.
+  if (uniqueBaseIds.has(item?.baseId) &&
+      !(item.rarity === 'rare' && item.corrupted)) return [];
   const index = baseIds.get(item?.baseId);
   const base = POB_BASE_TAGS[index];
   if (!base || !Object.hasOwn(sources,source)) return [];
