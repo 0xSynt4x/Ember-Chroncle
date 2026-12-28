@@ -19,12 +19,11 @@ test('装备行囊页：左列纸娃娃+药剂+行囊，仓库在右侧列',()=>
   assert.doesNotMatch(html,/poe-top|poe-doll-column/);
 });
 
-test('布局样式：整页填满两列各12格、同一cell、纸娃娃12×6展开、窄屏单列',()=>{
-  // 两列等宽填满可用宽度（不封顶居中），同一 --cell 由整页宽反推，
+test('布局样式：cell封顶48px整页居中、同一cell、纸娃娃12×6展开、窄屏单列',()=>{
+  // cell 由整页宽反推但封顶 48px，宽屏整页按内容宽居中不填满；
   // 纸娃娃/药剂/行囊/仓库共用，仓库格与行囊同尺寸。
-  assert.match(css,/\.poe-inventory\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\);gap:14px;align-items:start;width:100%\}/);
-  assert.doesNotMatch(css,/\.poe-inventory\{[^}]*602px/);
-  assert.match(css,/\.poe-left-column,\.poe-stash\{--cell:calc\(\(100cqw - 70px\)\/24\);min-width:0\}/);
+  assert.match(css,/\.poe-inventory\{display:grid;grid-template-columns:auto auto;justify-content:center;gap:14px;align-items:start;width:100%\}/);
+  assert.match(css,/\.poe-left-column,\.poe-stash\{--cell:min\(48px,calc\(\(100cqw - 70px\)\/24\)\);min-width:0\}/);
   assert.match(css,/\.paper-doll\{display:grid;grid-template-columns:repeat\(12,var\(--cell\)\);grid-template-rows:repeat\(6,var\(--cell\)\)/);
   assert.doesNotMatch(css,/\.paper-doll\{[^}]*width:fit-content/);
   // 原版部位占格：武器/副手 2×4 两侧，头盔 2×2、项链 1×1、胸甲 2×3 居中，
@@ -39,14 +38,24 @@ test('布局样式：整页填满两列各12格、同一cell、纸娃娃12×6展
   assert.match(css,/\.poe-grid\{[^}]*grid-template-columns:repeat\(12,var\(--cell\)\)/);
   assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
   assert.match(css,/\.stash-grid\{grid-template-rows:repeat\(20,var\(--cell\)\)\}/);
-  assert.match(css,/@media\(max-width:1100px\)\{\.poe-inventory\{grid-template-columns:minmax\(0,1fr\)\}\.poe-left-column,\.poe-stash\{--cell:calc\(\(100cqw - 28px\)\/12\)\}/);
+  assert.match(css,/@media\(max-width:1100px\)\{\.poe-inventory\{grid-template-columns:auto\}\.poe-left-column,\.poe-stash\{--cell:min\(48px,calc\(\(100cqw - 28px\)\/12\)\)\}/);
+  // 触屏可点：页签/锁定钮放大、锁定钮常显。
+  assert.match(css,/@media\(pointer:coarse\)\{\.page-tab\{min-height:44px/);
+  assert.match(css,/\.item-lock\{width:24px;height:24px;opacity:\.85\}/);
+});
+
+test('触屏点按查看：第一次点按看卡、第二次点同一件才拿起',()=>{
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8');
+  const hover=readFileSync(new URL('../src/ui/equipment-hover.mjs',import.meta.url),'utf8');
+  assert.match(hover,/function showFor\(trigger\)/);
+  assert.match(app,/e\.pointerType==='touch'&&d\.el\.matches\('\[data-hover-item\],\[data-flask-tip\]'\)&&equipmentHints\.current\(\)!==d\.el/);
 });
 
 test('锻造页布局：左列同宽显式定值、右列占剩余、窄屏单列铸造在上',()=>{
   assert.match(css,/\.craft-layout\{--cell:48px;display:grid;grid-template-columns:minmax\(0,602px\) minmax\(0,1fr\)/);
   assert.doesNotMatch(css,/\.craft-layout\{[^}]*grid-template-columns:auto/);
   assert.match(css,/\.craft-left\{min-width:0\}/);
-  assert.match(css,/\.craft-left \.poe-inventory\{grid-template-columns:minmax\(0,1fr\)\}/);
-  assert.match(css,/\.craft-left \.poe-left-column\{--cell:calc\(\(100cqw - 28px\)\/12\)\}/);
+  assert.match(css,/\.craft-left \.poe-inventory\{grid-template-columns:auto\}/);
+  assert.match(css,/\.craft-left \.poe-left-column\{--cell:min\(48px,calc\(\(100cqw - 28px\)\/12\)\)\}/);
   assert.match(css,/@media\(max-width:1100px\)\{\.craft-layout\{grid-template-columns:minmax\(0,1fr\)\}\.craft-right\{order:-1\}\}/);
 });

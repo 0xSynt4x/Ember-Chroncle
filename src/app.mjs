@@ -992,6 +992,10 @@ window.addEventListener('pointerup',e=>{
   // 铸造页单击装备 = 选中铸造；其他页单击 = 拿起跟随鼠标。
   e.preventDefault();
   if(view==='craft'&&d.kind==='item'){dragState=null;craftId=d.id;render();return;}
+  // 触屏无悬停：第一次点按先看属性卡，第二次点同一件才拿起。
+  if(e.pointerType==='touch'&&d.el.matches('[data-hover-item],[data-flask-tip]')&&equipmentHints.current()!==d.el){
+    dragState=null;equipmentHints.showFor(d.el);return;
+  }
   pickUp(d,e);
 });
 window.addEventListener('pointercancel',()=>{if(!heldState)endDrag();});

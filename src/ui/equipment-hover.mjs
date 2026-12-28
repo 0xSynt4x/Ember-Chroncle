@@ -118,5 +118,8 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   },true);
   window.addEventListener('resize',()=>{if(current)position();});
   window.addEventListener('blur',()=>{advanced=false;hide();});
-  return {hide,sync:refresh,refresh,toggleExtra};
+  // 触屏点按查看（无 hover）：app 在点按拿起前先调 showFor 显示卡，
+  // 已显示同一件时第二次点按才拿起（拿起时 hide）。点别处由 click 捕获关闭。
+  function showFor(trigger){if(trigger?.matches(selector))show(trigger,false);}
+  return {hide,sync:refresh,refresh,toggleExtra,showFor,current:()=>current};
 }
