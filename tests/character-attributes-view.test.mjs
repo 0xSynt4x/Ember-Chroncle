@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createGame,getStats} from '../src/core/engine.mjs';
-import {renderCharacterAttributes} from '../src/ui/character-attributes-view.mjs';
+import {renderCharacterAttributes,renderCharacterSheet} from '../src/ui/character-attributes-view.mjs';
 
 test('renders final Strength, Dexterity, and Intelligence in stat rows',()=>{
   const html=renderCharacterAttributes({strength:42,dexterity:37,intelligence:51},String);
@@ -36,14 +36,14 @@ test('character panel appends the current final attributes without changing pane
     'class="character-title"',
     'class="character-profile"',
     'class="character-bars"',
-    'class="character-stats"',
+    'renderCharacterSheet(stats,{charges:state.charges})',
     '$'+'{ascendancyEntry()}',
     'class="character-skill"',
-    'class="equipment-mini"',
     'class="character-foot"',
   ];
-  assert.ok(app.includes("import {renderCharacterAttributes} from './ui/character-attributes-view.mjs';"));
-  assert.ok(characterMarkup.includes('renderCharacterAttributes(stats,num)'));
+  assert.ok(app.includes("import {renderCharacterAttributes,renderCharacterSheet} from './ui/character-attributes-view.mjs';"));
+  assert.ok(characterMarkup.includes('renderCharacterSheet(stats,{charges:state.charges})'));
+  assert.ok(!characterMarkup.includes('equipment-mini'));
   const panelPositions=panelOrder.map(marker=>characterMarkup.indexOf(marker));
   assert.ok(panelPositions.every(position=>position>=0));
   assert.deepEqual(panelPositions,[...panelPositions].sort((a,b)=>a-b));
@@ -62,4 +62,15 @@ test('character panel appends the current final attributes without changing pane
     [...html.matchAll(/data-character-attribute="(?:strength|dexterity|intelligence)">([0-9]+)<\/strong>/g)].map(match=>Number(match[1])),
     values,
   );
+});
+
+test('character sheet groups full stats incl resistances with caps',()=>{
+  const s=createGame('warrior',64218);const stats=getStats(s);
+  const html=renderCharacterSheet(stats,{charges:s.charges});
+  for(const g of ['生命 · 魔力 · 护盾','属性','抗性','防御','进攻','伤害构成','吸血 · 回复','充能球','掉落'])
+    assert.ok(html.includes(g),g);
+  for(const k of ['fireResistance','coldResistance','lightningResistance','chaosResistance'])
+    assert.ok(html.includes(`data-sheet-res="${k}"`),k);
+  assert.match(html,/火<\/span><strong>\d+%<small>\/75%<\/small>/);
+  assert.ok(!html.includes('title='));
 });

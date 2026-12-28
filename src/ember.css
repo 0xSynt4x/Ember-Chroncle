@@ -266,3 +266,17 @@ body[data-view=creation] .frontispiece::after{background:linear-gradient(100deg,
 /* Character/minion size lines: independent scale composes with the breathe transform. */
 .fighter.player>.actor-art{scale:var(--character-size,1);transform-origin:50% 96%}
 .summon-art{scale:var(--summon-size,1);transform-origin:50% 96%}
+
+/* 角色档案属性面板：分组图标+数字，悬停 data-tip 说明不钉住 */
+.character-sheet{margin:15px 18px 13px;display:grid;gap:12px}
+.sheet-group h3{font-size:11px;letter-spacing:2px;color:var(--faint);margin:0 0 6px;font-weight:400}
+.sheet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.sheet-cell{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--line-soft);border-radius:6px;background:#ffffff08}
+.sheet-cell i{inline-size:8px;block-size:8px;border-radius:50%;background:var(--cell-color);flex-shrink:0;box-shadow:0 0 6px var(--cell-color)}
+.sheet-cell span{font-size:11px;color:var(--muted)}
+.sheet-cell strong{margin-inline-start:auto;font:13px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.sheet-cell strong small{color:var(--faint);font-size:10px}
+.sheet-cell[data-overcap] strong{color:#8fd48a}
+.character-sheet .character-attributes{margin:0}
+.character-page .character-sheet{margin:20px 22px 17px}
+.character-page .sheet-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
