@@ -481,8 +481,10 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .character-title{display:flex;justify-content:flex-end}
 
 /* PoE inventory */
-.poe-inventory{--cell:48px;display:grid;grid-template-columns:minmax(0,602px) minmax(0,1fr);gap:16px;align-items:start}
+.poe-inventory{--cell:48px;display:grid;grid-template-columns:repeat(2,minmax(0,602px));justify-content:center;gap:16px;align-items:start}
 /* 左列：纸娃娃+药剂+行囊同宽（行囊 12 格宽），仓库占右侧列并排。
+   两列同宽封顶：行囊与仓库同为 12 列，容器同宽则格子同尺寸、缩放一致；
+   右列若占剩余宽度（1fr），宽屏仓库格子会比行囊大、窄屏又比行囊小。
    列宽必须显式定值：auto 列按内容 max-content 定宽，左列的百分比宽度上限
    不参与轨道计算，会把右列挤成窄条（锻造页左列则被挤成窄条）。 */
 .poe-left-column{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0}

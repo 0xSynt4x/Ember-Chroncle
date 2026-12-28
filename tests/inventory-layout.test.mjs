@@ -19,9 +19,12 @@ test('装备行囊页：左列纸娃娃+药剂+行囊，仓库在右侧列',()=>
   assert.doesNotMatch(html,/poe-top|poe-doll-column/);
 });
 
-test('布局样式：左列显式定宽与行囊同宽、仓库右列占剩余、窄屏单列仓库在下',()=>{
+test('布局样式：行囊仓库两列同宽封顶格子同尺寸、窄屏单列仓库在下',()=>{
   // 列宽必须显式定值，auto 列会按内容 max-content 定宽把另一列挤成窄条。
-  assert.match(css,/\.poe-inventory\{[^}]*display:grid;grid-template-columns:minmax\(0,602px\) minmax\(0,1fr\)/);
+  // 两列同宽：同为 12 列，格子才一样大；右列占剩余宽度时宽屏仓库格子
+  // 比行囊大、窄屏又比行囊小（缩放不一致）。
+  assert.match(css,/\.poe-inventory\{[^}]*display:grid;grid-template-columns:repeat\(2,minmax\(0,602px\)\)/);
+  assert.doesNotMatch(css,/\.poe-inventory\{[^}]*grid-template-columns:minmax\(0,602px\) minmax\(0,1fr\)/);
   assert.doesNotMatch(css,/\.poe-inventory\{[^}]*grid-template-columns:auto/);
   assert.match(css,/\.poe-left-column\{[^}]*width:100%;min-width:0/);
   assert.match(css,/\.poe-left-column \.paper-doll\{width:100%/);
