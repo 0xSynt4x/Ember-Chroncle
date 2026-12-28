@@ -21,6 +21,7 @@ import {gearArt} from './gear-art.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 import {socketPositions} from './socket-board.mjs';
+import {paperDollHtml} from './paper-doll.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -186,7 +187,8 @@ function renderSocket(state, item, slot, index, color, positions) {
   return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" data-tip="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
 }
 
-// One paper-doll cell: item art behind, socket board overlaid. Empty slots
+// One paper-doll cell (shared component with the bag page, see
+// paper-doll.mjs): item art behind, socket board overlaid. Empty slots
 // and socketless items show the slot name so the doll reads like the
 // equipment page.
 function renderDollSlot(state, slot) {
@@ -210,7 +212,11 @@ function renderDollSlot(state, slot) {
       <div class="gem-board" style="--rows:${rows};--cols:${cols}" role="group" aria-label="${escapeHtml(name)}插槽">${linkBars(layout, positions)}${sockets}</div>
       ${linkCount > 1 ? `<em class="gem-doll-link">${linkCount}连</em>` : ''}`;
   }
-  return `<div class="doll-slot slot-${escapeHtml(slot)} gem-doll-slot${item ? '' : ' gem-equipment-empty'}" data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}">${inner}</div>`;
+  return {
+    inner,
+    className: `gem-doll-slot${item ? '' : ' gem-equipment-empty'}`,
+    attrs: `data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}"`,
+  };
 }
 
 function detailBar(state, equippedGroups) {
@@ -325,7 +331,9 @@ export function gemLoadoutView(state) {
   const inventory = gemInventory(state);
   if (focusedGemId && !inventory.some(instance => instance.id === focusedGemId)) focusedGemId = null;
   const groups = groupWarehouseGems(inventory);
-  const dollHtml = equipmentSlotOrder.map(slot => renderDollSlot(state, slot)).join('');
+  // Same paper-doll component/layout as the bag page, socket contents only.
+  const dollHtml = paperDollHtml(SLOTS, ({id}) => renderDollSlot(state, id),
+    {className: 'gem-paper-doll', label: '装备插槽'});
   const warehouseHtml = groups.length
     ? groups.map(renderWarehouseTile).join('')
     : '<p class="muted">空</p>';
@@ -335,7 +343,7 @@ export function gemLoadoutView(state) {
   // socketed gem on the catalog column does not unsocket it as "blank".
   return `<section class="guide gem-loadout-view skilllayout-loadout" id="gem-loadout-panel" aria-label="技能石仓库与装备插槽">
     <div class="skilllayout-doll">
-      <div class="paper-doll gem-paper-doll" aria-label="装备插槽">${dollHtml}</div>
+      ${dollHtml}
       ${detailBar(state, equippedGroups)}
     </div>
     <section class="gem-inventory skilllayout-warehouse" data-drop="gem-warehouse" aria-label="未装配技能石仓库">

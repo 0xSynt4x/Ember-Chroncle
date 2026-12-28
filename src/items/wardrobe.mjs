@@ -4,6 +4,7 @@ import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
 import {socketBoardHtml} from '../ui/socket-board.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
+import {paperDollHtml} from '../ui/paper-doll.mjs';
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
@@ -136,13 +137,15 @@ export function gridCell(s,i,esc,preferred,pos){
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
   return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(itemDisplayName(i,legendFor(i)))}${ok?'':'，需求未满足'}">${gearArt(i)}${socketOverlayHtml(s,i)}${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
+// Bag page paper doll via the shared component (src/ui/paper-doll.mjs);
+// the skill page reuses the same component/layout with socket boards.
 function paperDoll(s,f,{esc,icon,slotIcon}){
-  return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
-    const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
+  return paperDollHtml(SLOTS,({id,name})=>{
+    const i=s.equipment[id];
     const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(itemDisplayName(i,legendFor(i)))}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
-    return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
-  }).join('')}</div>`;
+    return {inner,className:f.slot===id?'selected':'',attrs:`data-drop="equip" data-slot="${id}"`};
+  });
 }
 // 行囊设置弹窗内容：筛选/搜索/自动出售/整理/批量出售全收进弹窗，
 // 行囊本体只留页签+设置按钮。紧凑排版，图标与颜色代替说明文字。

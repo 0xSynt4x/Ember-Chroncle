@@ -8,10 +8,12 @@ const ink = '#090f20', bronze = '#8a4b2a', gold = '#e4a451', gilt = '#ffdf91', g
 const tide = ['#123354', '#057cab', '#37dbef', '#dcffff'];
 const path = (fill, d, stroke, width = 2) => `<path fill="${fill}" d="${d}"${stroke ? ` stroke="${stroke}" stroke-width="${width}"` : ''}/>`;
 const group = (transform, art) => `<g transform="${transform}">${art}</g>`;
-const svg = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%" stroke-linejoin="round">${art}</svg>`;
+// Fallback art carries a natural pixel size like the real icons; CSS
+// centres it unscaled and only caps it to the cell when it would overflow.
+const svg = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" stroke-linejoin="round">${art}</svg>`;
 // Belt occupies 2x1 cells, so its icon is drawn on a 2:1 canvas instead of
 // forcing a square icon into the wide cell with CSS height constraints.
-const svgWide = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="100%" height="100%" stroke-linejoin="round">${art}</svg>`;
+const svgWide = art => `<svg class="gear-art" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="96" height="48" stroke-linejoin="round">${art}</svg>`;
 
 // A high table, dark pavilion and a single hard reflection stay legible at 40px.
 function jewel([dark, mid, light, flash], x, y, size, height = size) {

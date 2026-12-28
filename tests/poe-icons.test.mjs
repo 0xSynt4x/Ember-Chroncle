@@ -28,13 +28,17 @@ test('icon helpers render webp img or empty fallback', () => {
   assert.match(gearArt({slot: 'belt'}), /<svg/);
 });
 
-// Icon-to-cell fit: every footprint (1x3, 2x3, 2x4, 2x1, 1x2 flask)
-// contain-fits inside its cell instead of sizing off the intrinsic
-// image inside an auto grid track (long icons spilled/cropped).
-test('gear icons contain-fit their cell for every footprint', () => {
-  assert.match(css, /:is\(\.grid-item,\.doll-item\)>\.poe-icon-gear,\n:is\(\.grid-item,\.doll-item\)>svg\.gear-art\{position:absolute;inset:2px;width:calc\(100% - 4px\);height:calc\(100% - 4px\);object-fit:contain\}/);
-  assert.match(css, /\.gem-doll-art>\.poe-icon-gear\{position:absolute;inset:2px;[^}]*object-fit:contain\}/);
-  assert.match(css, /:is\(\.flask-slot,\.grid-item\.flask-cell\) \.flask-bottle \.poe-icon-flask\{width:auto;height:100%;max-width:100%;max-height:100%;object-fit:contain\}/);
+// Equipment icons show at natural pixel size, centred, no scaling to
+// fill the cell (2026-12-29 user定版); max-width/height only cap
+// oversize art (78px ring/amulet) and small-screen cells.
+test('gear icons render at natural size, capped to their cell', () => {
+  assert.match(css, /\.poe-icon-gear,svg\.gear-art\{width:auto;height:auto;max-width:100%;max-height:100%\}/);
+  assert.doesNotMatch(css, /\.poe-icon-gear\{[^}]*width:100%/);
+  assert.doesNotMatch(css, />\.poe-icon-gear[^{]*\{[^}]*position:absolute/);
+  assert.match(css, /:is\(\.flask-slot,\.grid-item\.flask-cell\) \.flask-bottle \.poe-icon-flask\{width:auto;height:auto;max-width:100%;max-height:100%\}/);
+  // Fallback SVG art carries a natural size too, belt on a 2:1 canvas.
+  assert.match(gearArt({slot: 'belt'}), /viewBox="0 0 128 64" width="96" height="48"/);
+  assert.match(gearArt({slot: 'helmet'}), /viewBox="0 0 64 64" width="64" height="64"/);
   // Loot relic strip is 60px tall; a 2x4 icon must not exceed it.
   assert.match(css, /\.loot \.relic \.poe-icon-gear\{max-height:56px\}/);
 });

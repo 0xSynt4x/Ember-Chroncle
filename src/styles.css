@@ -154,7 +154,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 @media(max-width:1100px){.skilllayout-page{grid-template-columns:minmax(0,1fr)}.skilllayout-left{--cell:min(48px,calc((100cqw - 56px)/12));justify-self:center;width:min(100%,632px)}}
 .gem-doll-slot{position:relative;overflow:hidden;align-items:center;justify-content:center}
 .gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;opacity:.45;pointer-events:none}
-.gem-doll-art svg{width:100%;height:100%}
+.gem-doll-art svg{max-width:100%;max-height:100%}
 .gem-doll-empty{color:#5b6b7a;font-size:12px}
 .gem-doll-nosocket{position:relative;color:var(--muted);font-size:10px;background:#0d1620cc;padding:1px 5px;border-radius:3px}
 .gem-doll-link{position:absolute;right:3px;top:2px;color:var(--gold);font-style:normal;font-size:10px;z-index:2}
@@ -196,17 +196,15 @@ body.item-dragging .socket-overlay{opacity:0}
 .gem-disc-level{position:absolute;right:-3px;bottom:-3px;min-width:15px;height:15px;border-radius:8px;background:#101116;border:1px solid var(--gold-soft);color:var(--gold);font-size:9px;line-height:13px;text-align:center;padding-inline:2px}
 .gem-disc-small{width:30px;height:30px;font-size:12px;flex:none}
 /* Real PoE inventory icons (WebP data URIs, src/ui/poe-icon.mjs).
-   Grid/doll cells: the icon is absolutely inset into the cell and
-   object-fit:contain scales it by its own aspect ratio, so every
-   footprint (1x3 wand, 2x3 body, 2x4 staff, 2x1 belt...) fills the
-   cell without stretching, overflowing or hugging one edge. A plain
-   width/height:100% img inside the auto-sized grid track resolves
-   against its intrinsic size instead and long icons spill out. */
+   Equipment icons show at their natural pixel size, centred in the
+   cell — no scaling to fill (2026-12-29 user: 不用缩放刚好). The
+   fetched icons are already footprint-proportioned (2x2=96px,
+   2x3=64x96, 2x4=48x96, 1x3=32x96, 2x1=96x48 at the 48px cell cap),
+   so natural size sits right; max-width/height only cap the few
+   oversize ones (1x1 ring/amulet art is 78px) and small-screen cells
+   so nothing ever overflows its footprint. */
 .poe-icon{display:block;object-fit:contain;pointer-events:none;user-select:none}
-.poe-icon-gear{width:100%;height:100%;max-width:100%;max-height:100%}
-:is(.grid-item,.doll-item)>.poe-icon-gear,
-:is(.grid-item,.doll-item)>svg.gear-art{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain}
-.gem-doll-art>.poe-icon-gear{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain}
+.poe-icon-gear,svg.gear-art{width:auto;height:auto;max-width:100%;max-height:100%}
 .relic .poe-icon-gear{width:auto;height:auto;max-width:72px;max-height:72px}
 .loot .relic .poe-icon-gear{max-height:56px}
 .legend-card .relic .poe-icon-gear{max-width:56px;max-height:56px}
@@ -220,10 +218,10 @@ body.item-dragging .socket-overlay{opacity:0}
 .currency-token .poe-icon-currency{width:30px;height:30px}
 .hover-name .poe-icon-gem{display:inline-block;width:24px;height:24px;vertical-align:-6px;margin-right:4px}
 .resource .poe-icon-currency{width:20px;height:20px}
-.flask-bottle .poe-icon-flask{width:100%;height:auto;max-height:calc(var(--cell,48px)*2 - 8px)}
-/* 1x2 flask cells: bottle fills the cell, icon contain-fits by height. */
+.flask-bottle .poe-icon-flask{width:auto;height:auto;max-width:100%;max-height:calc(var(--cell,48px)*2 - 8px)}
+/* 1x2 flask cells: natural icon size (40x80) centred, capped to the cell. */
 .flask-slot .flask-bottle,.grid-item.flask-cell .flask-bottle{width:calc(var(--cell,48px) - 6px);height:100%;align-items:center;justify-content:center}
-:is(.flask-slot,.grid-item.flask-cell) .flask-bottle .poe-icon-flask{width:auto;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+:is(.flask-slot,.grid-item.flask-cell) .flask-bottle .poe-icon-flask{width:auto;height:auto;max-width:100%;max-height:100%}
 .flask-bottle:has(.poe-icon-flask) .flask-neck,.flask-bottle:has(.poe-icon-flask) .flask-body{display:none}
 .flask-bottle:has(.poe-icon-flask){filter:saturate(calc(35% + var(--fill,100%)*.65)) brightness(calc(55% + var(--fill,100%)*.45))}
 .gem-detail-bar{min-height:20px;max-width:calc(8*52px + 28px);font-size:11px;color:var(--ink);border-block:1px solid var(--line);padding-block:6px}
@@ -518,7 +516,7 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .slot-belt{grid-column:6/8;grid-row:6/7}
 .slot-ring2{grid-column:8/9;grid-row:6/7}
 .doll-item,.doll-empty{flex:1;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#5b6b7a;padding:2px;min-width:0}
-.doll-item svg,.grid-item svg{width:100%;height:100%;max-height:100%}
+.doll-item svg:not(.gear-art),.grid-item svg:not(.gear-art){width:100%;height:100%;max-height:100%}
 .doll-item.unique,.grid-item.unique{box-shadow:inset 0 0 0 2px var(--unique)}
 .doll-item.rare,.grid-item.rare{box-shadow:inset 0 0 0 2px var(--rare)}
 .doll-item.magic,.grid-item.magic{box-shadow:inset 0 0 0 2px #9abfff}
