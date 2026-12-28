@@ -101,9 +101,9 @@ export const CRAFT_PANEL_TABS = [
   ['currency', '通货台'], ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'],
 ];
 
-export function craftPanelTabs(active, { disabled = false } = {}) {
+export function craftPanelTabs(active) {
   return `<div class="craft-panel-tabs" role="tablist" aria-label="铸造面板">${CRAFT_PANEL_TABS.map(([id, label]) =>
     `<button type="button" role="tab" class="craft-panel-tab${id === active ? ' active' : ''}"
       data-action="craft-panel-tab" data-id="${id}" aria-selected="${id === active}"
-      ${disabled && id !== 'currency' ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
+      >${label}</button>`).join('')}</div>`;
 }

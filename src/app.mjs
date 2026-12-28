@@ -1236,11 +1236,12 @@ function renderCraft(){
   bagPage=Math.min(bagPage,bagPageCount(state));
   const flasks=filteredBagFlasks();
   const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
-  const panel=!item||craftPanelTab==='currency'?''
+  const panel=craftPanelTab==='currency'?''
+    :!item?'<div class="empty">空</div>'
     :craftPanelTab==='bench'?benchView(state,item,esc)
     :craftPanelTab==='unveil'?unveilView(state,item,esc).replace('<details id="unveil-panel"','<details open id="unveil-panel"')
     :corruptionView(state,item,esc).replace('<details id="corruption-panel"','<details open id="corruption-panel"');
-  const right=`${currencyWorkbench(item)}${craftPanelTabs(craftPanelTab,{disabled:!item})}${panel}`;
+  const right=`${currencyWorkbench(item)}${craftPanelTabs(craftPanelTab)}${panel}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){

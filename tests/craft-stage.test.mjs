@@ -105,11 +105,10 @@ test('通货页 DOM：上部行→左列→装备槽居中→右列→扩展区�
   assert.match(html, /craft-stash-page/);
 });
 
-test('面板页签：通货台/工艺台/揭露/腐化，未选装备时后三者禁用', () => {
-  const html = craftPanelTabs('bench', {disabled: true});
+test('面板页签：通货台/工艺台/揭露/腐化，未选装备也可点', () => {
+  const html = craftPanelTabs('bench');
   for (const label of ['通货台', '工艺台', '揭露', '腐化']) assert.ok(html.includes(label));
-  assert.match(html, /data-id="bench" aria-selected="true"\s+disabled/);
-  assert.doesNotMatch(html, /data-id="currency" aria-selected="false"\s+disabled/);
+  assert.doesNotMatch(html, /disabled/);
 });
 
 test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shift 连用整组一次', () => {
