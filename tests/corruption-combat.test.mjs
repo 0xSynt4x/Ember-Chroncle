@@ -166,7 +166,7 @@ test('腐化法杖的火焰法术等级作用于火球首击，换装和读档�
 test('传奇专属基底使用对应的腐化词池，天生腐化或镜像的传奇受保护',()=>{
   const s=createGame('witch',42);
   s.level=100;
-  s.currency.vaal=3;
+  s.currency.vaal=3;s.currency.divine=3;
   s.inventory=UNIQUE_BASES.map(base=>{
     const def=POB_UNIQUES.find(entry=>entry.baseId===base.id);
     return generateItem(s,100,'unique',undefined,undefined,def.id);
@@ -185,7 +185,7 @@ test('传奇专属基底使用对应的腐化词池，天生腐化或镜像的�
 });
 
 for(const double of [false,true])test(`corruption ${double?'pair':'single'} applies once, survives tainted chaos and offline combat`,()=>{
-  const s=createGame('witch',931);s.level=100;s.currency.vaal=300;
+  const s=createGame('witch',931);s.level=100;s.currency.vaal=300;s.currency.divine=300;
   let item;
   for(let n=0;n<100;n++){
     item=generateItem(s,1,'rare','helmet');s.inventory=[item];

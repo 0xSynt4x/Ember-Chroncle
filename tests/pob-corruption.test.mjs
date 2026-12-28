@@ -144,15 +144,15 @@ test('腐化宝石等级按共用标签解析，保留装备限制、整数等�
   }
 });
 
-test('工坊列出所选部位词池、范围、权重和未结算效果，说明祭坛四结果无费用', () => {
+test('工坊列出所选部位词池、范围、权重和未结算效果，说明祭坛四结果费用 2 神圣', () => {
   const ring = item('Iron Ring', 31);
-  const s = {inventory:[ring], currency:{vaal:0}};
+  const s = {inventory:[ring], currency:{vaal:0, divine:2}};
   const view = corruptionView(s, ring, String);
   for (const def of corruptionPool(ring)) {
     assert.ok(view.includes(corruptionRange(def)), def.id);
     assert.ok(view.includes(`权重 ${def.weight} · ${def.group}`), def.id);
   }
-  assert.match(view, /无费用，四种结果各 25%/);
+  assert.match(view, /费用 2 颗神圣石，四种结果各 25%/);
   assert.match(view, /永久销毁/);
   assert.match(view, /全部插槽变白/);
   assert.match(view, /重铸为同基底稀有（6 条词缀）/);

@@ -8,7 +8,7 @@ import {createGame,generateItem,perform,serializeGame,deserializeGame,getStats} 
 const reload=s=>deserializeGame(serializeGame(s));
 const corrupt=(s,id)=>perform(s,'double-corrupt',{id,confirm:true});
 function fixture(){
-  const s=createGame('scion',78291);s.level=100;s.currency.vaal=0;
+  const s=createGame('scion',78291);s.level=100;s.currency.vaal=0;s.currency.divine=100000;
   const item=generateItem(s,100,'rare','ring1');s.inventory=[item];
   return {s,item};
 }
@@ -18,13 +18,16 @@ function reject(s,p,label){
   assert.deepEqual(s,before,label);
 }
 
-test('double corruption needs literal confirmation and a live inventory ID, costs nothing; refusal leaves even RNG untouched',()=>{
+test('double corruption needs literal confirmation, a live inventory ID and 2 divine; refusal leaves even RNG untouched',()=>{
   const {s,item}=fixture(),id=item.id;
   reject(s,{id},'missing confirmation');
   for(const confirm of [false,1,'true',null])reject(s,{id,confirm},String(confirm));
   reject(s,{confirm:true},'no ID');reject(s,{id:'missing',confirm:true},'stale ID');
   assert.ok(perform(s,'equip',{id}).ok);
   reject(s,{id,confirm:true},'worn');
+  // Insufficient divine refuses without charge or RNG use.
+  const poor=fixture();poor.s.currency.divine=1;
+  reject(poor.s,{id:poor.item.id,confirm:true},'only 1 divine');
 });
 
 test('unsafe items and lower rarities cannot be sacrificed',()=>{
@@ -38,7 +41,7 @@ test('unsafe items and lower rarities cannot be sacrificed',()=>{
   }
 });
 
-test('altar outcomes: destroy / double implicit / all white sockets / brick rare, each 25%, no cost',t=>{
+test('altar outcomes: destroy / double implicit / all white sockets / brick rare, each 25%, 2 divine each',t=>{
   const {s,item:spare}=fixture();
   const ids=new Set(CORRUPT_MODS.map(m=>m.id));assert.equal(ids.size,CORRUPT_MODS.length);
   const n=4000,counts=[0,0,0,0],checked=new Set();
@@ -50,7 +53,7 @@ test('altar outcomes: destroy / double implicit / all white sockets / brick rare
     s.inventory=[item,spare];
     const currency={...s.currency};
     const result=corrupt(s,item.id);assert.ok(result.ok,result.message);
-    assert.deepEqual(s.currency,currency,'altar is free');
+    assert.deepEqual(s.currency,{...currency,divine:currency.divine-2},'altar charges 2 divine');
     const after=s.inventory.find(a=>a.id===item.id);
     const branch=!after?0:after.corruptionMods?1:result.message.includes('重铸')?3:2;
     counts[branch]++;

@@ -4,20 +4,13 @@
 // already registered as bench mods in pob-mods; this module adds recipe
 // unlocks, costs, limits and lock rules.
 //
-// Unlocks follow the original sources:
-// - a few rank-1 recipes start unlocked;
-// - Jun recipes (modTags includes 'unveiled_mod') unlock by unveiling a
-//   veiled modifier of the same group — see unlockBenchRecipesForUnveil,
-//   the interface the unveil flow calls;
-// - Helena recipes are found as objects in campaign areas / maps and the
-//   meta crafts at the end of Pale Court prophecy chains. This game has
-//   neither named areas nor prophecies, so those recipes stay locked and
-//   labelled with their original source instead of being silently opened
-//   or given an invented unlock. unlockBenchRecipe is the single entry
-//   point a future user-approved source (e.g. map completion) grants
-//   through.
-// Unlocked recipe ids live on the save as s.benchUnlocks (array of
-// 'bench:<n>' ids); starting recipes are implicit and never stored.
+// All recipes are open (user decision 2026-12-28: 工艺配方直接全开，
+// 地点/元工艺/揭露配方全部可用，不做解锁门槛). benchRecipeSource keeps
+// the original source classification for reference only; the unveil flow
+// still records grants into s.benchUnlocks, but nothing gates on it.
+// The one exception is version filtering: 3.20+ recipe forms listed in
+// version-exclusions are removed from the pool (already-crafted affixes
+// on saved items are untouched).
 //
 // Costs: meta crafts, starting recipes and the well-known special crafts
 // carry their exact 3.19 prices (3.19 moved the locks and multimod from
@@ -33,6 +26,7 @@
 import {pobSpecialModsForItem, makePobMod, pobMod, pobModText} from './pob-mods.mjs';
 import {affixes, usedAffixGroups} from './source-mods.mjs';
 import {random} from '../core/systems.mjs';
+import {post319BenchRecipeVersion} from '../data/version-exclusions.mjs';
 
 export const META_GROUPS = {
   ItemGenerationCannotChangePrefixes: {kind:'lock-prefixes', name:'前缀无法变更', cost:{divine:2}},
@@ -57,16 +51,18 @@ export function benchRecipeSource(mod) {
   return {kind:'location', label:'原版：剧情区域/地图配方物件（本游戏无对应区域）'};
 }
 
+export const isBenchRecipeExcluded = mod =>
+  Boolean(mod && post319BenchRecipeVersion(mod.id));
+// All-open: every non-excluded recipe is usable, whatever its source.
 export const isBenchRecipeUnlocked = (s, mod) =>
-  benchRecipeSource(mod)?.kind === 'default' ||
-  (Array.isArray(s?.benchUnlocks) && s.benchUnlocks.includes(mod.id));
+  Boolean(mod) && !isBenchRecipeExcluded(mod);
 
 // Grant one recipe. Returns true when it was newly unlocked. This is the
 // only write path for s.benchUnlocks; unveil and any future approved
 // source go through here so save validation stays simple.
 export function unlockBenchRecipe(s, modId) {
   const mod = pobMod(modId);
-  if (!mod || mod.source !== 'bench') return false;
+  if (!mod || mod.source !== 'bench' || isBenchRecipeExcluded(mod)) return false;
   if (!Array.isArray(s.benchUnlocks)) s.benchUnlocks = [];
   if (STARTING_RECIPES.has(modId) || s.benchUnlocks.includes(modId)) return false;
   s.benchUnlocks.push(modId);
@@ -175,9 +171,8 @@ export function benchError(s, item, mod) {
   if (!item || !['magic','rare'].includes(item.rarity) || item.corrupted || item.mirrored)
     return '工艺台需要未腐化的魔法或稀有装备。';
   if (!mod) return '该配方不适用于这件装备。';
+  if (isBenchRecipeExcluded(mod)) return '该配方为 3.20+ 形态，已剔除。';
   if (!isBenchRecipeMapped(mod)) return '未结算，不可打造。';
-  if (!isBenchRecipeUnlocked(s, mod))
-    return `配方未解锁（${benchRecipeSource(mod).label}）。`;
   if (item[mod.side].length >= sideCap(item))
     return mod.side === 'prefixes' ? '前缀已满。' : '后缀已满。';
   const crafted = craftedAffixes(item);
@@ -196,6 +191,7 @@ export function benchRecipes(s, item) {
   if (!item || !['magic','rare'].includes(item.rarity)) return [];
   const used = usedAffixGroups(affixes(item));
   return pobSpecialModsForItem(item, 'bench', undefined, used)
+    .filter(mod => !isBenchRecipeExcluded(mod))
     .map(mod => ({
       mod, cost: benchCost(mod), meta: META_GROUPS[mod.group] || null,
       source: benchRecipeSource(mod),

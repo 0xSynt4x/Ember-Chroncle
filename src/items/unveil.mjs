@@ -114,5 +114,5 @@ export function unveil(s,item,mod){
   item.drop=false;
   const unlockedGroup=recordBenchUnlock(s,chosen);
   return {ok:true,unlockedGroup,
-    message:`已揭露「${chosen.name}」T${chosen.tier}。${unlockedGroup?'对应工艺配方已解锁。':''}`};
+    message:`已揭露「${chosen.name}」T${chosen.tier}。${unlockedGroup?'对应工艺配方已全开。':''}`};
 }

@@ -336,3 +336,31 @@ export const POST_319_GEMS = [
 ];
 const post319GemById = new Map(POST_319_GEMS.map(e => [e.id, e.version]));
 export const post319GemVersion = id => post319GemById.get(id) ?? null;
+
+// 3.20+ 形态的工艺台配方（用户定版 2026-12-28：剔除）。只封打造入口，
+// 已打造在存档装备上的词缀不动，数据定义保留。bench id 为 ModMaster
+// 表内序号（见 pob-mods registerRow）。来源：PoE Wiki Crafting Bench /
+// Veiled modifier / Gravicius Reborn 版本史（2026-12-28 查证）：
+// - 3.25.0 Gravicius 招牌隐匿词缀改为旗帜光环效果，工艺版随之新增；
+// - 3.26.0 双手武器魔力回复工艺单独成行且数值更高；范围/投射物/近战
+//   混合工艺由项链改到手套；武器物理吸取工艺数值上调为新形态。
+export const POST_319_BENCH_RECIPES = [
+  {id: 'bench:44', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
+  {id: 'bench:45', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
+  {id: 'bench:46', version: '3.26.0', form: '武器物理吸取魔力（新数值）'},
+  {id: 'bench:60', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
+  {id: 'bench:61', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
+  {id: 'bench:651', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
+  {id: 'bench:652', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
+  {id: 'bench:714', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
+  {id: 'bench:715', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
+  {id: 'bench:716', version: '3.26.0', form: '范围效果+范围伤害（改到手套）'},
+  {id: 'bench:717', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
+  {id: 'bench:718', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
+  {id: 'bench:719', version: '3.26.0', form: '投射物速度+投射物伤害（改到手套）'},
+  {id: 'bench:720', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
+  {id: 'bench:721', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
+  {id: 'bench:722', version: '3.26.0', form: '近战伤害+近战打击范围（改到手套）'},
+];
+const post319BenchById = new Map(POST_319_BENCH_RECIPES.map(e => [e.id, e.version]));
+export const post319BenchRecipeVersion = id => post319BenchById.get(id) ?? null;

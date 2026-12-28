@@ -1809,13 +1809,13 @@ document.addEventListener('click',event=>{
     case 'craft-select':if(craftId!==id){repeatCraft=null;pendingCraftDiff=null;}craftId=id;render();$('#main-content').scrollIntoView({block:'start',behavior:'smooth'});break;
     case 'double-corrupt':{
       const item=findItem(id),reason=corruptionError(state,item);if(reason){toast(reason,true);break;}
-      openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>其余各 25%：两条腐化隐式替换原有隐式、全部插槽变白、重铸为同基底稀有（6 条词缀）。无费用，幸存装备无法再普通打造。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
+      openModal('冒险双重腐化？',`${esc(item.name)} · 物等 ${item.level} · ${esc(id)}`,`<div class="guide"><p class="red">25% 永久销毁整件装备，无法恢复。</p><p>其余各 25%：两条腐化隐式替换原有隐式、全部插槽变白、重铸为同基底稀有（6 条词缀）。费用 2 颗神圣石，幸存装备无法再普通打造。</p></div>`,`<button class="btn" data-action="close-modal">保留装备</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">接受损毁风险并腐化</button>`);break;
     }
     case 'double-confirm':{const before=captureCraftRows();const result=act('double-corrupt',{id,confirm:true},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
     case 'unveil':{
       const item=findItem(id),{choices}=unveilOffer(state,item);
       const chosen=choices.find(a=>a.id===target.dataset.mod);if(!chosen)break;
-      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>隐匿词缀 → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>揭露后生效，并解锁对应工艺配方；其他候选将失效。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
+      openModal('确认揭露？',esc(item.name),`<div class="guide"><p>隐匿词缀 → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p>揭露后生效；其他候选将失效。工艺配方已全开。</p></div>`,`<button class="btn" data-action="close-modal">再想想</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">确定揭露</button>`);break;
     }
     case 'unveil-confirm':{
       {const before=captureCraftRows();const result=act('unveil',{id,mod:target.dataset.mod},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);$('#unveil-panel').open=true;$('#unveil-panel summary').focus();}break;}

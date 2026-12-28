@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame, generateItem, perform, serializeGame, deserializeGame} from '../src/core/engine.mjs';
 import {benchRecipes, benchCost, craftedAffixes, lockedSide, META_GROUPS, unlockBenchRecipe, unlockBenchRecipesForUnveil, isBenchRecipeUnlocked, benchRecipeSource} from '../src/items/crafting-bench.mjs';
-import {pobMod} from '../src/items/pob-mods.mjs';
+import {pobMod, makePobMod} from '../src/items/pob-mods.mjs';
+import {POST_319_BENCH_RECIPES} from '../src/data/version-exclusions.mjs';
 import {benchView} from '../src/ui/bench-view.mjs';
 
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;');
@@ -135,35 +136,69 @@ test('multimod item with 3 crafted mods survives save round trip', () => {
   assert.throws(() => deserializeGame(JSON.stringify(raw)), /工艺词缀/);
 });
 
-test('unlock sources: starting open, location and prophecy locked, unveil grants Jun', () => {
+test('all recipes open: location, prophecy and Jun crafts usable without unlocks', () => {
   const s = createGame('scion', 4242); s.level = 100;
   for (const id of Object.keys(s.currency)) s.currency[id] = 100;
+  assert.deepEqual(s.benchUnlocks, []);
   const item = rare(s);
   const recipes = benchRecipes(s, item);
-  const starting = recipes.find(r => r.source.kind === 'default' && !r.blocked);
-  assert.ok(starting, 'a starting recipe is craftable');
-  assert.equal(perform(s, 'bench', {id:item.id, mod:starting.mod.id}).ok, true);
+  assert.ok(recipes.every(r => r.unlocked), 'every listed recipe is open');
+  assert.ok(!benchView(s, item, esc).includes('未解锁'), 'no lock label in UI');
+  // Location recipe crafts directly.
+  const location = recipes.find(r => r.source.kind === 'location' && !r.unmapped && !r.blocked);
+  assert.ok(location);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:location.mod.id}).ok, true);
   assert.equal(perform(s, 'bench', {id:item.id, mod:'remove'}).ok, true);
-  const location = recipes.find(r => r.source.kind === 'location' && !r.unmapped);
-  assert.ok(location && !location.unlocked);
-  assert.match(location.blocked, /未解锁/);
-  const before = {...s.currency};
-  assert.equal(perform(s, 'bench', {id:item.id, mod:location.mod.id}).ok, false);
-  assert.deepEqual(s.currency, before, 'locked recipe charges nothing');
+  // Meta craft (prophecy source) crafts directly.
   const multi = recipe(s, item, 'multimod');
   assert.equal(multi.source.kind, 'prophecy');
-  assert.equal(multi.unlocked, false);
-  // Unveil interface: unveiling a veiled group unlocks its Jun bench ranks.
-  const jun = recipes.find(r => r.source.kind === 'unveil' && !r.unmapped);
-  assert.ok(jun && !isBenchRecipeUnlocked(s, jun.mod));
+  assert.equal(perform(s, 'bench', {id:item.id, mod:multi.mod.id}).ok, true);
+  assert.equal(perform(s, 'bench', {id:item.id, mod:'remove'}).ok, true);
+  // Jun recipe crafts without unveiling; unveil grant logic still records.
+  const jun = recipes.find(r => r.source.kind === 'unveil' && !r.unmapped && !r.blocked);
+  assert.ok(jun && isBenchRecipeUnlocked(s, jun.mod));
+  assert.equal(perform(s, 'bench', {id:item.id, mod:jun.mod.id}).ok, true);
   const granted = unlockBenchRecipesForUnveil(s, {group: jun.mod.group});
   assert.ok(granted.includes(jun.mod.id));
-  assert.equal(isBenchRecipeUnlocked(s, jun.mod), true);
   assert.deepEqual(unlockBenchRecipesForUnveil(s, {group: jun.mod.group}), []);
-  // Alias: hybrid veiled group unlocks the plain minimum-charge craft.
   assert.ok(unlockBenchRecipesForUnveil(s, {group:'MinimumEnduranceChargesAndOnKillChance'})
     .includes('bench:471'));
   assert.equal(benchRecipeSource(pobMod('bench:1')).kind, 'default');
+  // Forged/legacy unlock lists still validate on load.
+  const reloaded = deserializeGame(serializeGame(s));
+  assert.deepEqual(reloaded.benchUnlocks, s.benchUnlocks);
+});
+
+test('3.20+ bench recipe forms are filtered out; already-crafted affixes stay', () => {
+  const s = game();
+  assert.equal(POST_319_BENCH_RECIPES.length, 16);
+  for (const {id} of POST_319_BENCH_RECIPES) {
+    assert.equal(isBenchRecipeUnlocked(s, pobMod(id)), false, id);
+    assert.equal(unlockBenchRecipe(s, id), false, id);
+  }
+  // None of them appear in any recipe list.
+  for (const slot of ['body','gloves','weapon']) {
+    const item = generateItem(s, 100, 'rare', slot); s.inventory = [item];
+    item.prefixes = item.prefixes.slice(0, 1); item.suffixes = item.suffixes.slice(0, 1);
+    const ids = new Set(benchRecipes(s, item).map(r => r.mod.id));
+    for (const {id} of POST_319_BENCH_RECIPES) assert.ok(!ids.has(id), `${slot} ${id}`);
+  }
+  // Direct craft attempt is refused and charges nothing.
+  const item = rare(s);
+  const before = {...s.currency};
+  const refused = perform(s, 'bench', {id:item.id, mod:'bench:651'});
+  assert.equal(refused.ok, false);
+  assert.match(refused.message, /3\.20\+ 形态，已剔除/);
+  assert.deepEqual(s.currency, before);
+  // An affix crafted before the filter survives save/load untouched.
+  const legacy = rare(s);
+  legacy.prefixes = legacy.prefixes.slice(0, 1); legacy.suffixes = [];
+  const affix = makePobMod(legacy, 'bench:651', () => 0.5);
+  assert.ok(affix, 'definition retained for existing items');
+  legacy.prefixes.push(affix);
+  const reloaded = deserializeGame(serializeGame(s));
+  const back = reloaded.inventory.find(i => i.id === legacy.id);
+  assert.ok(back.prefixes.some(a => a.id === 'bench:651' && a.crafted));
 });
 
 test('unmapped recipes are labelled and cannot be crafted even when unlocked', () => {
