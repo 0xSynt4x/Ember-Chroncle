@@ -18,14 +18,14 @@
 // item's current affixes on every offer.
 import {pobMod,pobModGroups,pobSpecialModsForItem,transferPobRoll,validatePobMod} from './pob-mods.mjs';
 import {affixes,usedAffixGroups} from './source-mods.mjs';
+import {unlockBenchRecipesForUnveil,isBenchRecipeUnlocked as benchRecipeUnlocked} from './crafting-bench.mjs';
 
 // --- Crafting bench unlock interface -------------------------------------
 // Unlock state lives on the game state as `s.benchUnlocks`: an array of
-// bench recipe modifier groups (strings), one entry per unlocked recipe
-// family, covering all tiers of that group. The bench line gates recipes
-// with isBenchRecipeUnlocked / isVeiledBenchGroup; unveiling records new
-// unlocks through recordBenchUnlock. Other unlock sources may append to
-// the same array.
+// bench recipe ids ('bench:<n>'), owned by crafting-bench.mjs. Unveiling
+// grants every Jun rank of the unveiled group through
+// unlockBenchRecipesForUnveil; recordBenchUnlock is the unveil-side entry
+// point and returns the bench group when newly unlocked.
 const BENCH_GROUP_ALIASES = {
   // Veiled groups whose bench counterpart carries a different group name.
   MinimumEnduranceChargesAndOnKillChance: 'MinimumEnduranceCharges',
@@ -50,17 +50,13 @@ export function isVeiledBenchGroup(group) {
   veiledBenchGroups ??= new Set(pobModGroups('veiled').map(benchGroupForVeiledGroup));
   return veiledBenchGroups.has(group);
 }
-export const isBenchRecipeUnlocked = (s, benchMod) =>
-  Array.isArray(s?.benchUnlocks) && s.benchUnlocks.includes(benchMod?.group);
-// Record the bench recipe unlocked by unveiling `chosen`. Returns the
-// bench group when newly unlocked, or null when it was already unlocked.
+export const isBenchRecipeUnlocked = benchRecipeUnlocked;
+// Record the bench recipes unlocked by unveiling `chosen`. Returns the
+// bench group when newly unlocked, or null when already unlocked.
 export function recordBenchUnlock(s, chosen) {
   const group = benchGroupForVeiledMod(chosen);
   if (!group) return null;
-  s.benchUnlocks ??= [];
-  if (s.benchUnlocks.includes(group)) return null;
-  s.benchUnlocks.push(group);
-  return group;
+  return unlockBenchRecipesForUnveil(s, chosen).length ? group : null;
 }
 
 // --- Unveil offer ---------------------------------------------------------

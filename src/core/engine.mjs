@@ -7968,10 +7968,6 @@ export function deserializeGame(text){
     ||raw.lootFilter.text.length>2000000)throw Error('过滤器设置无效。');
   raw.lootFilter.parsed=raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
   raw.lootFilter.report=raw.lootFilter.parsed?.report;
-  if(raw.benchUnlocks===undefined)raw.benchUnlocks=[];
-  if(!Array.isArray(raw.benchUnlocks)||raw.benchUnlocks.length>512||
-    raw.benchUnlocks.some(g=>typeof g!=='string'||!g||g.length>120)||
-    new Set(raw.benchUnlocks).size!==raw.benchUnlocks.length)throw Error('工艺配方解锁记录无效。');
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>96||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');

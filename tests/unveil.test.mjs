@@ -4,7 +4,7 @@ import {SLOTS} from '../src/core/data.mjs';
 import {makePobMod,pobSpecialModsForItem,pobModText,transferPobRoll,validatePobMod} from '../src/items/pob-mods.mjs';
 import {advanceGame,claimOffline,craftPreflight,createGame,deserializeGame,generateItem,perform,serializeGame} from '../src/core/engine.mjs';
 import {unveilOffer,benchGroupForVeiledGroup,benchGroupForVeiledMod,isBenchRecipeUnlocked,isVeiledBenchGroup,recordBenchUnlock} from '../src/items/unveil.mjs';
-import {pobModGroups,pobModStats} from '../src/items/pob-mods.mjs';
+import {pobMod,pobModGroups,pobModStats} from '../src/items/pob-mods.mjs';
 import {gearStats} from '../src/items/equipment-stats.mjs';
 import {ITEM_BASES} from '../src/items/item-bases.mjs';
 import {unveilView} from '../src/ui/unveil-view.mjs';
@@ -106,13 +106,13 @@ test('unveiling is free, exactly once even after reload, and unlocks the bench r
   assert.deepEqual(s.inventory,[expected]);
   const group=benchGroupForVeiledMod(chosen);
   assert.equal(result.unlockedGroup,group);
-  assert.deepEqual(s.benchUnlocks,[group]);
+  assert.ok(s.benchUnlocks.length>0);
+  assert.ok(s.benchUnlocks.every(id=>pobMod(id)?.source==='bench'&&pobMod(id).group===group));
   assert.ok(isVeiledBenchGroup(group));
-  assert.ok(isBenchRecipeUnlocked(s,{group}));
-  assert.ok(!isBenchRecipeUnlocked(s,{group:'IncreasedLife'}));
+  assert.ok(isBenchRecipeUnlocked(s,pobMod(s.benchUnlocks[0])));
   reject(s,payload);
   const loaded=reload(s);assert.deepEqual(loaded.inventory,[expected]);
-  assert.deepEqual(loaded.benchUnlocks,[group]);
+  assert.deepEqual(loaded.benchUnlocks,s.benchUnlocks);
   assert.ok(unveilOffer(loaded,loaded.inventory[0]).reason);reject(loaded,payload);
 });
 
@@ -267,5 +267,5 @@ test('every reachable veiled group maps to an existing bench recipe group',()=>{
   assert.equal(recordBenchUnlock(s,{group:'MinimumPowerChargesAndOnKillChance'}),
     'MinimumPowerCharges');
   assert.equal(recordBenchUnlock(s,{group:'MinimumPowerChargesAndOnKillChance'}),null);
-  assert.deepEqual(s.benchUnlocks,['MinimumPowerCharges']);
+  assert.ok(s.benchUnlocks.length>0&&s.benchUnlocks.every(id=>pobMod(id)?.group==='MinimumPowerCharges'));
 });
