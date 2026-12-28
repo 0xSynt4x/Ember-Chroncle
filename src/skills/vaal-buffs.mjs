@@ -147,10 +147,6 @@ export function resolveVaalBuff(id, level = 20, quality = 0) {
   };
 }
 
-export function newVaalBuffs() {
-  return [];
-}
-
 export function castVaalBuff(state, instance, level, quality, enduranceCharges = 0, stats = {}) {
   const resolved = resolveVaalBuff(instance.definitionId, level, quality);
   if (!resolved) return null;

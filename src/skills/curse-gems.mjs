@@ -601,14 +601,6 @@ export function curseOnKillGains(s, e) {
 }
 // Ailment chance granted against cursed enemies (Flammability etc. 25%,
 // Vulnerability bleed 25% on attack hit).
-export function curseAilmentChance(s, e, ailment) {
-  const map = {ignite:['pob-flammability','chance_to_be_ignited_%'],
-    freeze:['pob-frostbite','chance_to_be_frozen_%'],
-    shock:['pob-conductivity','chance_to_be_shocked_%'],
-    bleed:['pob-vulnerability','receive_bleeding_chance_%_when_hit_by_attack']};
-  const entry = map[ailment];
-  return entry ? val(s, e, entry[0], entry[1]) / 100 : 0;
-}
 
 // Alchemist's Mark ground (single-target model: ground applies to the marked
 // enemy directly). Ignites/poisons inflicted on the marked enemy create

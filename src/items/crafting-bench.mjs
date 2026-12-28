@@ -168,7 +168,6 @@ export function lockedSide(item) {
   }
   return null;
 }
-export const isMetaAffix = a => Boolean(META_GROUPS[a.group]);
 // Meta crafts settle through lock/multimod rules, not stat mapping.
 export const isBenchRecipeMapped = mod => Boolean(mod && (mod.mapped || META_GROUPS[mod.group]));
 

@@ -204,7 +204,6 @@ export const minionConfigFor=(s,stats)=>{
     weaponProxy,conditions,
   };
 };
-export const isMinionSummonSkill=skill=>Boolean(skill?.effects?.minion||skill?.tags?.includes('召唤'));
 const sourceFor=(s,spec=rawMinionConfigFor(s))=>{
   const sourceId=spec?.sourceId||spec?.gemId||spec?.levelDataId||s.skillId;
   return MINION_GEM_DATA.find(gem=>gem.id===sourceId||gem.grantedEffect===sourceId)||

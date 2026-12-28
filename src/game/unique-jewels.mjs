@@ -35,7 +35,6 @@ export function lineRanges(line) {
 }
 const defRanges = def => def.lines.flatMap(lineRanges);
 const watcherModById = new Map(WATCHER_EYE_MODS.map(mod => [mod.id, mod]));
-export function watcherModDef(id) { return watcherModById.get(id); }
 
 // Aura gem ids for the 16 auras in the Watcher's Eye pool.
 export const WATCHER_AURA_GEMS = {

@@ -334,12 +334,6 @@ export function altChargeCount(state, alt) {
 }
 // Effective count for per-charge scaling: alternative charges do not count
 // as the basic type; "count as maximum" does.
-export function effectiveChargeCount(state, type) {
-  if (!state?.enabled) return 0;
-  const countKey = 'countAsMax' + type[0].toUpperCase() + type.slice(1);
-  if (state.sources[countKey]) return state.cap[type];
-  return state.stacks[type].length;
-}
 
 export function grantSkillCharge(state, type, rng) {
   if (state.enabled && CHARGE_TYPES.includes(type)) grantStacks(state, type, 1, rng);
@@ -349,13 +343,6 @@ export function grantChargesToMax(state, type, rng) {
   return grantStacks(state, type, state.cap[type], rng);
 }
 // +N seconds to remaining duration of timed stacks (Goblinedge culling).
-export function extendChargeDuration(state, seconds) {
-  if (!state.enabled) return;
-  for (const type of CHARGE_TYPES) {
-    const list = state.stacks[type];
-    for (let i = state.minimum[type]; i < list.length; i++) list[i] += seconds;
-  }
-}
 
 /** Apply an explicit event grant; hit/kill events are counted for coverage analytics. */
 export function chargeEvent(state, event, grant = {}, rng) {

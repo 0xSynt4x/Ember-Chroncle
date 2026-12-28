@@ -23,8 +23,6 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 
 export const TRAP_BASE_LIMIT = 15;
 export const MINE_BASE_LIMIT = 15;
-export const TRAP_THROW_SECONDS = 1;
-export const MINE_THROW_SECONDS = 0.3;
 // One fixed tick: a thrown trap triggers on the pack in front of it.
 export const TRAP_TRIGGER_DELAY = 0.25;
 export const VALOUR_MAX = 50;

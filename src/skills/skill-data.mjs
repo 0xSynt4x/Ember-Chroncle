@@ -659,19 +659,6 @@ function escapedName(value) {
 }
 
 /** Localize PoB names in the existing equipment, socket, and tile markup. */
-export function localizePobGemMarkup(markup) {
-  let result=String(markup);
-  const definitions=[...POB_CATALOG_DEFINITIONS]
-    .sort((left,right)=>right.name.length-left.name.length);
-  for(const definition of definitions){
-    const role=definition.roles.includes('support')&&!definition.roles.includes('active')
-      ?'support':definition.roles.includes('persistent')&&!definition.roles.includes('active')
-        ?'persistent':'active';
-    const label=pobGemDisplayName(definition.id,role);
-    if(label!==definition.name)result=result.replaceAll(escapedName(definition.name),escapedName(label));
-  }
-  return result;
-}
 
 /** Return source catalog data for one in-scope support definition. */
 export function pobSupportDefinition(id) {

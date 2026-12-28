@@ -4,7 +4,7 @@
 // hand-drawn fallback art.
 import {
   POE_ICONS_GEM, POE_ICONS_CURRENCY, POE_ICONS_FLASK, POE_ICONS_UNIQUEFLASK,
-  POE_ICONS_BASE, POE_ICONS_UNIQUE, POE_ICONS_UNIQUEJEWEL,
+  POE_ICONS_BASE, POE_ICONS_UNIQUE,
 } from '../data/poe-icons.mjs';
 
 const img = (src, cls) => src
@@ -15,7 +15,6 @@ export const gemIcon = id => img(POE_ICONS_GEM[id], 'poe-icon-gem');
 export const currencyIcon = id => img(POE_ICONS_CURRENCY[id], 'poe-icon-currency');
 export const flaskIcon = flask => img(
   POE_ICONS_UNIQUEFLASK[flask?.unique] || POE_ICONS_FLASK[flask?.baseId], 'poe-icon-flask');
-export const uniqueJewelIcon = id => img(POE_ICONS_UNIQUEJEWEL[id], 'poe-icon-jewel');
 // Equipment: unique art wins, otherwise the base type art.
 export const gearIconImg = item => img(
   POE_ICONS_UNIQUE[item?.uniqueId] || POE_ICONS_BASE[item?.baseId], 'poe-icon-gear');

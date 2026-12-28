@@ -1268,7 +1268,6 @@ function onCatPhase(s, ctx) {
     grantChargesToMax(s.charges, 'endurance', ctx.rng);
   }
 }
-export {LINES as UNIQUE_STATE_LINES, findLines as findUniqueStateLines};
 
 export function uniqueStatesOnStun(s, stats, ctx) {
   const entry = findLines(s, LINES.frenzyOnStun)[0];

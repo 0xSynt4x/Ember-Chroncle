@@ -1,6 +1,6 @@
 import {SLOTS} from '../core/data.mjs';
 import {socketColorQuality, socketGroups} from '../items/socket-layout.mjs';
-import {GEM_DEFINITIONS, gemDefinition, gemInstance} from './gem-instances.mjs';
+import {gemDefinition, gemInstance} from './gem-instances.mjs';
 import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_ID,
   CRAB_TOTEM_DEFINITION, globalSkillGemQualityBonus} from './unique-socketed.mjs';
 import {itemSupportGems} from '../items/pob-mods.mjs';
@@ -14,7 +14,6 @@ const definitionColors = definition => (definition?.attributeColors ?? [])
 
 export {gemDefinition};
 export const equipmentSlotOrder = Object.freeze([...equipmentOrder]);
-export const gemCatalog = Object.freeze(Object.values(GEM_DEFINITIONS));
 
 function itemGroups(item) {
   if (!item?.sockets) return [];

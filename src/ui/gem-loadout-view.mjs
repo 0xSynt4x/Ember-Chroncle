@@ -111,13 +111,6 @@ function gemColorName(definition) {
 
 // Character level required to use this copy: the requirement row for the
 // gem's own level, falling back to the definition's base requirement.
-export function gemRequirementLevel(instance) {
-  const rows = GEM_LEVEL_DATA[instance.definitionId]?.requirements;
-  const atLevel = Array.isArray(rows) ? rows[instance.level - 1] : undefined;
-  if (Number.isFinite(atLevel)) return atLevel;
-  const definition = GEM_DEFINITIONS[instance.definitionId];
-  return definition?.unlockLevel ?? rows?.[0] ?? 1;
-}
 
 function baseRequirementLevel(definitionId) {
   const rows = GEM_LEVEL_DATA[definitionId]?.requirements;

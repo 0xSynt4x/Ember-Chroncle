@@ -129,34 +129,6 @@ function supportDisplayProfile(id, options) {
 }
 
 /** Return source-backed display fields for an active, persistent, or support gem. */
-export function pobGemDisplayProfile(id, options = {}) {
-  const level = options.level ?? 1;
-  const quality = options.quality ?? 0;
-  const actorLevel = options.actorLevel ?? '';
-  const cacheKey = id + ':' + level + ':' + quality + ':' + actorLevel;
-  if (displayProfileCache.has(cacheKey)) return displayProfileCache.get(cacheKey);
-
-  const data = GEM_LEVEL_DATA[id];
-  const activeProfile = pobGemRuntimeProfile(id, options);
-  let profile = activeProfile;
-  if (!profile) profile = supportDisplayProfile(id, options);
-  if (!profile) {
-    displayProfileCache.set(cacheKey, null);
-    return null;
-  }
-
-  const definition = definitionsByEffect.get(data?.effect);
-  const result = {
-    ...profile,
-    attributeRequirements:sourceAttributeRequirements(id, data, level),
-    attributeColors:[...(definition?.attributeColors ?? profile.attributeColors ?? [])],
-    attributeColorSourceStatus:definition?.attributeColorSourceStatus ?? profile.attributeColorSourceStatus ?? 'source',
-    levelCap:Math.min(20, data?.naturalMaxLevel ?? data?.sourceLevelRows.length ?? 20),
-    source:data?.source ?? profile.source,
-  };
-  displayProfileCache.set(cacheKey, result);
-  return result;
-}
 
 function inferredTags(definition, source) {
   const tags = new Set();

@@ -76,4 +76,3 @@ export const SHARD_ORBS={
 };
 
 export const CURRENCY_GROUPS=['基础','品质','插槽','碎片','天赋','地图','腐化','势力','异能','污秽','特殊'];
-export const UNIQUE_NAMES={weapon:['余烬守誓','夜歌之刃'],offhand:['不眠壁垒','渡鸦之翼'],helmet:['灰王之冠','星语面纱'],body:['长夜衣钵','薪火之躯'],gloves:['命运之握','焚星手套'],boots:['逐月者','无声之途'],belt:['余生之结','群山腰带'],amulet:['晨曦之泪','虚空低语'],ring1:['不落星环','赤砂之誓'],ring2:['归乡之环','寒潮之心']};

@@ -98,8 +98,6 @@ export const DEFERRED_SUPPORT_ARCHETYPES = new Map([]);
 // Trap/mine/banner gems are in scope since 2026-12-27 (see WIRED_GEM_IDS
 // above). Summon Skitterbots only carries the trap/mine tags because it
 // interacts with traps/mines; it is a minion gem and stays.
-export const isTrapMineGem = ({effectId, tags = []} = {}) =>
-  effectId !== 'SummonSkitterbots' && (tags.includes('trap') || tags.includes('mine'));
 
 // Retaliation skill gems discarded as a class (user decision 2026-12-26:
 // remove them outright, keep only the older Cast when Stunned support).

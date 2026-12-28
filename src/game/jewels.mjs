@@ -46,12 +46,6 @@ export function clusterSocketAllowed(key){
 const sockets=new Map(SOCKETS.map(slot=>[slot.branch,slot]));
 const passives=TREE_NODES.filter(n=>!n.isJewelSocket&&['small','travel','notable'].includes(n.kind));
 // Radius preview helper (radius-jewels.mjs owns settlement).
-export function jewelTargets(slot,radius,kind='all'){
-  return passives.filter(n=>{
-    const type=n.kind==='travel'?'small':n.kind;
-    return (kind==='all'||type===kind)&&Math.hypot(n.x-slot.x,n.y-slot.y)<=radius;
-  });
-}
 export function socketUnlocked(s,branch){
   const socket=sockets.get(branch);
   return !!socket&&s.allocated.includes(socket.nodeId);

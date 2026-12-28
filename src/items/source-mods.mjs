@@ -3,7 +3,6 @@ import {groupsUsedByAffixes, conflictsWithGroups} from './affix-groups.mjs';
 import {random} from '../core/systems.mjs';
 
 export const modDefinition = pobMod;
-export const sourceMod = pobMod;
 export const affixes = item => [...item.prefixes, ...item.suffixes];
 export const usedAffixGroups = list => groupsUsedByAffixes(list, a => pobMod(a.id) || a);
 

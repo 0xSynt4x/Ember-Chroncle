@@ -18,11 +18,6 @@ export function conflictsWithGroups(def,groups){
   return modifierGroups(def).some(group=>groups.has(group));
 }
 
-export function conflictsWithAffixes(def,affixes,resolve=affix=>affix){
-  const groups=groupsUsedByAffixes(affixes,resolve);
-  return conflictsWithGroups(def,groups);
-}
-
 export function affixesHaveGroupConflict(affixes,resolve=affix=>affix){
   const used=new Set();
   for(const affix of affixes){

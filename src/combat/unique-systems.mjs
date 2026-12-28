@@ -1,5 +1,5 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
-import {monsterModEffects, MONSTER_MODS} from './monster-mods.mjs';
+import {monsterModEffects} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
@@ -399,7 +399,6 @@ const HEX_IDS = {
   'Despair': 'mechanic-curse-abyss', 'Punishment': 'pob-punishment',
 };
 const HEX_NAMES = Object.keys(HEX_IDS);
-export const curseIdForName = name => HEX_IDS[name] || null;
 
 function curseDuration(id, stats) {
   const data = GEM_LEVEL_DATA[id];
@@ -1827,4 +1826,3 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
   for (const slot of magebloodSlots(s))
     slot.activeUntil = Math.max(slot.activeUntil || 0, now + 60);
 }
-export {LINES as UNIQUE_SYSTEM_LINES};

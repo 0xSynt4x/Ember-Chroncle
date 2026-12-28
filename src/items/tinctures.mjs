@@ -84,8 +84,6 @@ const SUFFIXES = [
   {id:'tincture-ignore-phys', name:'重击', stat:'ignorePhysicalReductionChance', min:.30, max:.60,
     label:v=>`近战武器击中有 ${Math.round(v*100)}% 几率无视敌人物理减伤`},
 ];
-export const TINCTURE_PREFIXES = PREFIXES;
-export const TINCTURE_SUFFIXES = SUFFIXES;
 
 function rollFrom(random, pool, excludeIds) {
   const options = pool.filter(d => !excludeIds.includes(d.id));
