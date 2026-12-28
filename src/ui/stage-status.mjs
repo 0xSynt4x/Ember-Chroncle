@@ -114,19 +114,35 @@ export function stageStatusDock(s,stats,{icon}){
   </div>`;
 }
 
+// 原地更新：绝不整组替换节点。战斗每次同步都会调用这里（状态倒计时每秒变、
+// 签名几乎每次都不同），旧实现 replaceWith 把鼠标正悬停的图标与悬浮框一起销毁
+// 重建，淡入动画重跑，表现为攻击一次闪一次。保留图标/悬浮框节点本身、只换
+// 内部内容，悬停状态不中断：鼠标放上一直显示，离开由 CSS 立刻隐藏，不钉住。
 export function syncStageStatus(s,stats,{icon}){
   const dock=document.getElementById('stage-dock');
-  if(!dock||typeof dock.querySelector!=='function'||typeof dock.replaceWith!=='function')return;
+  if(!dock||typeof dock.querySelectorAll!=='function')return;
   const next=stageStatusDock(s,stats,{icon});
   const signature=next.replace(/id="stage-dock"/,'');
   if(dock.dataset.signature===signature)return;
-  const expanded=dock.querySelector('[data-action="toggle-forecast"]')?.getAttribute('aria-expanded');
-  const focusedLabel=dock.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
   const holder=document.createElement('div');
   holder.innerHTML=next;
   const fresh=holder.firstElementChild;
-  fresh.dataset.signature=signature;
-  if(expanded)fresh.querySelector('[data-action="toggle-forecast"]')?.setAttribute('aria-expanded',expanded);
-  dock.replaceWith(fresh);
-  if(focusedLabel)fresh.querySelector(`[aria-label="${focusedLabel}"]`)?.focus({preventScroll:true});
+  const items=dock.querySelectorAll(':scope > .stage-dock-item');
+  const freshItems=fresh.querySelectorAll(':scope > .stage-dock-item');
+  if(items.length!==freshItems.length){dock.replaceWith(fresh);fresh.dataset.signature=signature;return;}
+  items.forEach((item,index)=>{
+    const freshItem=freshItems[index];
+    const btn=item.querySelector('.stage-dock-btn'),freshBtn=freshItem.querySelector('.stage-dock-btn');
+    if(btn&&freshBtn){
+      if(btn.className!==freshBtn.className)btn.className=freshBtn.className;
+      if(btn.innerHTML!==freshBtn.innerHTML)btn.innerHTML=freshBtn.innerHTML;
+      // aria-expanded 由挂机预测展开动作维护，不被同步覆盖回 false。
+    }
+    const pop=item.querySelector('.stage-pop'),freshPop=freshItem.querySelector('.stage-pop');
+    if(pop&&freshPop){
+      if(pop.className!==freshPop.className)pop.className=freshPop.className;
+      if(pop.innerHTML!==freshPop.innerHTML)pop.innerHTML=freshPop.innerHTML;
+    }
+  });
+  dock.dataset.signature=signature;
 }

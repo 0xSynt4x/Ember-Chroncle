@@ -741,7 +741,9 @@ dialog:has(.flask-settings) .modal-actions,dialog:has(.bag-settings-panel) .moda
 .stage-dock-badge{position:absolute;top:-4px;right:-5px;min-width:17px;height:17px;padding:0 4px;display:grid;place-items:center;border:1px solid #795d36;border-radius:99px;background:#4a3928;color:#ffda97;font:11px var(--mono);font-weight:400}
 .stage-dock-badge.alert{border-color:#e05252;background:#5a1f1f;color:#ffc4c4}
 .stage-pop{position:absolute;left:calc(100% + 12px);top:50%;width:min(320px,72vw);max-height:min(320px,88cqw);overflow:auto;padding:13px 15px;border:1px solid color-mix(in srgb,var(--gold) 40%,#42505b);border-radius:12px;background:linear-gradient(180deg,rgba(237,187,112,.07),transparent 45%),rgba(13,22,34,.96);box-shadow:0 12px 32px rgba(0,0,0,.55);color:var(--ink);font-size:12px;line-height:1.6;opacity:0;visibility:hidden;transform:translate(6px,-50%);transition:opacity .16s,transform .16s,visibility .16s;pointer-events:none}
-.stage-dock-item:hover .stage-pop,.stage-dock-item:focus-within .stage-pop{opacity:1;visibility:visible;transform:translate(0,-50%);pointer-events:auto}
+/* 悬浮框不接收鼠标、不钉住：只随图标悬停显示，鼠标离开图标立刻消失；
+   键盘聚焦（focus-visible）同样显示，点击留下的焦点不钉住。 */
+.stage-dock-item:hover .stage-pop,.stage-dock-btn:focus-visible + .stage-pop{opacity:1;visibility:visible;transform:translate(0,-50%)}
 .stage-pop-head{display:flex;align-items:center;gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line-soft,#26313d);color:var(--gold)}
 .stage-pop-head .icon{width:16px;height:16px}
 .stage-pop-head strong{font:600 14px var(--serif);letter-spacing:2px}

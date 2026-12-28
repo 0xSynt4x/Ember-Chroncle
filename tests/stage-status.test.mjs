@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createGame,getStats} from '../src/core/engine.mjs';
-import {stageStatusDock} from '../src/ui/stage-status.mjs';
+import {stageStatusDock,syncStageStatus} from '../src/ui/stage-status.mjs';
 
 const icon=name=>`<svg data-icon="${name}"></svg>`;
 const dock=(s,stats=getStats(s))=>stageStatusDock(s,stats,{icon});
@@ -64,4 +64,35 @@ test('无地图无状态时显示空态，动画页整合且旧散乱面板移�
   assert.doesNotMatch(app,/id="fight-reductions"/,'旧实战减免面板已移除');
   assert.match(app,/id="forecast-dock" hidden/,'挂机预测默认收起在动画页');
   assert.match(app,/case 'toggle-forecast'/,'挂机预测展开动作已接');
+});
+
+test('战斗同步原地更新悬浮组：不替换节点，悬停不闪、不钉住',t=>{
+  const s=createGame('ranger',14);
+  s.fortifyStacks=3;s.fortifyTimer=9;
+  const stats=getStats(s);
+  // 最小 DOM 替身：只验证同步保留原节点、只换内部内容。
+  const makeItem=()=>{const btn={className:'stage-dock-btn',innerHTML:'旧图标',attrs:{'aria-expanded':'true'}};
+    const pop={className:'stage-pop',innerHTML:'旧内容'};
+    return {btn,pop,querySelector:sel=>sel.includes('btn')?btn:pop};};
+  const items=[makeItem(),makeItem(),makeItem(),makeItem()];
+  const dockEl={dataset:{},querySelectorAll:()=>items,replaceWith(){throw Error('不应整组替换');}};
+  const freshItems=[makeItem(),makeItem(),makeItem(),makeItem()];
+  freshItems.forEach((item,i)=>{item.pop.innerHTML=`新内容${i}`;item.btn.innerHTML=`新图标${i}`;});
+  const holder={};
+  Object.defineProperty(holder,'innerHTML',{set(){this.firstElementChild={dataset:{},querySelectorAll:()=>freshItems};}});
+  globalThis.document={getElementById:()=>dockEl,createElement:()=>holder};
+  t.after(()=>{delete globalThis.document;});
+  syncStageStatus(s,stats,{icon});
+  assert.equal(items[1].pop.innerHTML,'新内容1','悬浮框内容原地更新');
+  assert.equal(items[3].btn.attrs['aria-expanded'],'true','展开状态不被同步覆盖');
+  const signature=dockEl.dataset.signature;
+  assert.ok(signature,'签名已记录');
+  items[0].pop.innerHTML='哨兵';
+  syncStageStatus(s,stats,{icon});
+  assert.equal(items[0].pop.innerHTML,'哨兵','签名未变不重复更新');
+
+  const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.stage-dock-item:hover \.stage-pop[^{]*\{opacity:1/,'悬停显示');
+  assert.doesNotMatch(css,/\.stage-pop\{[^}]*pointer-events:auto/,'悬浮框不接收鼠标不钉住');
+  assert.doesNotMatch(css,/focus-within \.stage-pop/,'点击焦点不钉住悬浮框');
 });
