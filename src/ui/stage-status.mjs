@@ -101,7 +101,9 @@ function statusPop(s,stats,icon){
   const persistent=persistentRows(s,stats,icon);
   const ailments=ailmentRows(s,icon);
   const deployments=deploymentRows(s,icon);
-  return `<div class="stage-pop-head">${icon('spark')}<strong>角色状态</strong></div>
+  const paused=stats.gemLayout&&!stats.gemLayout.mainActive&&stats.gemLayout.mainReason
+    ?`<div class="stage-pop-group ailment">主技能暂停</div><ul class="stage-chip-list"><li style="--chip:#ff9a5c"><span class="stage-chip-icon">${icon('crosshair')}</span><span class="stage-chip-copy"><strong>${esc(stats.gemLayout.mainReason)}</strong><small>满足前以普通攻击兜底</small></span></li></ul>`:'';
+  return `<div class="stage-pop-head">${icon('spark')}<strong>角色状态</strong></div>${paused}
     <div class="stage-pop-group">常驻光环 / 状态</div>
     ${persistent?`<ul class="stage-chip-list">${persistent}</ul>`:'<p class="stage-pop-empty">无常驻状态</p>'}
     ${deployments?`<div class="stage-pop-group">部署物</div><ul class="stage-chip-list">${deployments}</ul>`:''}

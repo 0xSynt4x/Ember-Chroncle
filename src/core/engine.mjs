@@ -6639,7 +6639,7 @@ function advanceGameLoop(s,seconds){
         Math.max(.25,actionIntervalOf(actionStats))+.25,
       );
     }
-    if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
+    if(primaryGem&&statsForGemContext(s,primaryGem).stats.gemLayout.mainActive)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     applyCurseGems(s,stats,'tick');
     // Herald of Thunder storm bolts: every 0.25s (Storm Secret
     // increased frequency) while the storm lasts; each bolt that hits
@@ -6825,8 +6825,32 @@ function advanceGameLoop(s,seconds){
         }
       }
     }
-    if(primaryGem)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
+    if(primaryGem&&statsForGemContext(s,primaryGem).stats.gemLayout.mainActive)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     if(playerKilledEnemy)continue;
+    // Default-attack fallback: when every socketed active gem is paused
+    // (e.g. its level/attribute requirement is not met yet — Fire Trap
+    // needs character level 12), the original still lets you swing the
+    // weapon. Without this the idle loop deadlocks: no attacks, no xp,
+    // never reaching the requirement.
+    if(!busy&&e.hp>0&&s.equipment.weapon&&
+        !gemContexts.some(context=>statsForGemContext(s,context).stats.gemLayout.mainActive)){
+      s.attackTimer+=dt;
+      const interval=Math.max(.25,stats.interval||1);
+      while(s.attackTimer>=interval&&e.hp>0){
+        s.attackTimer-=interval;
+        const physical=Math.max(1,stats.mainHandDamage?.damage||s.equipment.weapon?.base?.damage||1);
+        const fire=((stats.mainHandDamage?.attackFireMin||0)+(stats.mainHandDamage?.attackFireMax||0))/2;
+        const raw=(physical+fire)*(1+(stats.attackPct||0));
+        const shares=fire>0?{physical:physical/(physical+fire),fire:fire/(physical+fire)}:{physical:1};
+        const amount=Math.min(e.hp,outgoing(s,e,raw,shares,undefined,stats));
+        if(amount>0){
+          e.hp=Math.max(0,e.hp-amount);recordDamage(e,'direct',amount);
+          s.actionCount++;e.actions=(e.actions||0)+1;
+          s.lastAttackHitAt=s.elapsed;
+        }
+      }
+      if(e.hp<=0){killEnemy(s,stats,{playerKill:true});continue;}
+    }
     // An attack already due this tick resolves simultaneously; new stun affects the next wind-up.
     if(s.enemy&&s.enemyTimer>=s.enemy.interval&&!stunned){
       if(needsRefresh(s,stats))stats=getStats(s);
@@ -7388,7 +7412,18 @@ export function perform(s,type,p={}){
         ?socketGemInstance(s,{itemId:item.id,socketIndex:p.index,instanceId:p.id})
         :unsocketGemInstance(s,{itemId:item.id,socketIndex:p.index});
       if(!result.ok)return outcome(false,result.message);
-      res=outcome(true,result.message);break;
+      // Socketing a gem whose requirement is not met yet (e.g. Fire Trap
+      // at character level 9) pauses the main skill — say so immediately
+      // instead of leaving the player wondering why nothing is thrown.
+      let pauseNote='';
+      if(type==='gem-socket'){
+        syncSkillProjection(s);
+        const context=activeGemContexts(s).find(entry=>entry.instance.id===p.id);
+        const layout=context?statsForGemContext(s,context).stats.gemLayout:null;
+        if(layout&&!layout.mainActive&&layout.mainReason)
+          pauseNote=` 该技能暂停：${layout.mainReason}，满足前不施放。`;
+      }
+      res=outcome(true,result.message+pauseNote);break;
     }
     case 'orb':{
       if(!['retain','clear'].includes(p.id))return outcome(false,'三色球策略无效。');

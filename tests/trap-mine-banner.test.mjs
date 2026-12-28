@@ -167,3 +167,25 @@ test('trap, mine threshold and banner state survive a save round-trip', () => {
   assert.equal(restored.placedBanner?.valour, 25);
   assert.equal(getStats(restored).minePerThrow, 5);
 });
+
+test('需求未满足的陷阱暂停并提示，普通攻击兜底不卡死', () => {
+  const state = createGame('shadow', 912);
+  state.level = 9; // Fire Trap requires character level 12 (original).
+  perform(state, 'gem-unsocket', {slot:'weapon', index:0});
+  const item = generateItem(state, 6, 'normal', 'body');
+  state.inventory.push(item);
+  perform(state, 'equip', {id:item.id, slot:'body'});
+  state.equipment.body.sockets = createSocketLayout(['白','白','白'], [[0,1,2]]);
+  const trap = createGemInstance(state, 'pob-fire-trap', {level:1});
+  const socketed = perform(state, 'gem-socket', {slot:'body', index:1, id:trap.id});
+  assert.ok(socketed.ok);
+  assert.match(socketed.message, /该技能暂停：角色等级12，当前等级9/);
+  assert.equal(getStats(state).gemLayout.mainActive, false);
+  state.running = true;
+  state.playerHp = getStats(state).maxHp;
+  const actions = state.actionCount;
+  advanceGame(state, 30);
+  assert.equal(state.gemRuntime[trap.id]?.castCount ?? 0, 0, '陷阱未满足需求不投掷');
+  assert.ok(state.actionCount > actions, '普通攻击兜底持续行动');
+  assert.ok(state.kills > 0, '兜底能击杀推进，不卡死');
+});
