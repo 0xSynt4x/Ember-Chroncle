@@ -13,12 +13,12 @@ test('equipment cell carries a small lock button with hover tip',()=>{
   const item=drop(s,68,'rare','body');s.inventory=[item];
   const unlocked=gridCell(s,item,esc);
   assert.match(unlocked,/class="item-lock" data-action="protect"/);
-  assert.match(unlocked,/title="锁定"/);
+  assert.match(unlocked,/data-tip="锁定"/);
   assert.match(unlocked,/aria-pressed="false"/);
   item.protected=true;
   const locked=gridCell(s,item,esc);
   assert.match(locked,/class="item-lock locked" data-action="protect"/);
-  assert.match(locked,/title="解锁"/);
+  assert.match(locked,/data-tip="解锁"/);
   assert.match(locked,/aria-pressed="true"/);
 });
 

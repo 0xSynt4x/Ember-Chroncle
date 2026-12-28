@@ -97,11 +97,11 @@ export function organizeBag(s){
 const wrongProfession=(s,item)=>item.slot==='weapon'&&!canUseWeapon(s.classId,item.weaponType);
 // 原版式孔位：孔与连接不进悬浮框，鼠标悬停装备格时覆盖显示在图标上，
 // 离开即隐藏（CSS :hover/:focus-visible 控制，见 styles.css .socket-overlay）。
-// 覆盖层去掉 title/role，避免原生提示与装备悬浮框打架、读屏重复播报。
+// 覆盖层去掉 role/aria-label，避免读屏与装备悬浮框重复播报。
 export function socketOverlayHtml(s,i){
   const board=socketBoardHtml(s,i);
   if(!board)return '';
-  const clean=board.replace(/ title="[^"]*"/g,'').replace(' role="img" aria-label="插槽"','');
+  const clean=board.replace(/ role="img" aria-label="[^"]*"/,'');
   return `<span class="socket-overlay" aria-hidden="true">${clean}</span>`;
 }
 export function bagCard(s,i,esc,preferred){
@@ -128,12 +128,12 @@ export function gridCell(s,i,esc,preferred,pos){
   const wrongClass=wrongProfession(s,i);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)} · ${kind(i)} · 物等 ${i.level}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${wrongClass||!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(i.name)}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 function paperDoll(s,f,{esc,icon,slotIcon}){
   return `<div class="paper-doll" aria-label="装备">${SLOTS.map(({id,name})=>{
     const i=s.equipment[id];const [w,h]=SLOT_SIZE[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" title="${esc(i.name)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
+    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(i.name)}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
       :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
     return `<div class="doll-slot slot-${id}${f.slot===id?' selected':''}" data-drop="equip" data-slot="${id}">${inner}</div>`;
   }).join('')}</div>`;
@@ -147,19 +147,19 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
   const fillPct=Math.min(100,Math.round(usedCells/BAG_CELLS*100));
   const filtered=f.rarity!=='all'||f.slot!=='all'||f.query.trim();
   return `<div class="bag-settings-panel">
-    <div class="bag-settings-capacity" title="行囊 ${BAG_PAGES} 页 × ${BAG_COLS}×${BAG_ROWS} = ${BAG_CELLS} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
+    <div class="bag-settings-capacity" data-tip="行囊 ${BAG_PAGES} 页 × ${BAG_COLS}×${BAG_ROWS} = ${BAG_CELLS} 格（按占格计）；装备件数 ${s.inventory.length} / ${s.inventoryLimit}">
       <span class="bag-capacity-bar"><span style="width:${fillPct}%"></span></span>
       <span id="bag-count">${usedCells} / ${BAG_CELLS} 格</span>
       <span class="bag-results" id="bag-results" aria-live="polite">${items.length+flaskCount} 件</span>
     </div>
     <div class="bag-rarity-tabs" role="group" aria-label="按稀有度筛选">${Object.entries({all:'全部',...rarity}).map(([id,n])=>`<button class="filter-btn rarity-tab tab-${id} ${f.rarity===id?'active':''}" data-action="filter" data-value="${id}" aria-pressed="${f.rarity===id}"><i></i>${n}<b>${rarityCount(id)}</b></button>`).join('')}</div>
-    <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}"><button type="button" class="bag-search-clear" data-action="bag-reset" title="清空筛选" aria-label="清空筛选" ${filtered?'':'hidden'}>${icon('close')}</button></label>
+    <label class="bag-search">${icon('eye')}<input id="bag-search" type="search" aria-label="搜索名称、基底或词缀" placeholder="搜名称 / 基底 / 词缀" value="${esc(f.query)}"><button type="button" class="bag-search-clear" data-action="bag-reset" data-tip="清空筛选" aria-label="清空筛选" ${filtered?'':'hidden'}>${icon('close')}</button></label>
     <div class="bag-settings-row">
       ${salvageControl('inventory-salvage')}${lootControl()}
       <span class="bag-actions-spacer"></span>
-      <button class="bag-action" data-action="legends" title="传奇图鉴">${icon('book')}<span>图鉴</span></button>
-      <button class="bag-action" data-action="bag-organize" title="自动整理">${icon('refresh')}<span>整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" title="批量出售" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+      <button class="bag-action" data-action="legends" data-tip="传奇图鉴">${icon('book')}<span>图鉴</span></button>
+      <button class="bag-action" data-action="bag-organize" data-tip="自动整理">${icon('refresh')}<span>整理</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" data-tip="批量出售" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
     </div>
   </div>`;
 }
@@ -189,7 +189,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   <div class="poe-bag">
   <div class="bag-bar-compact">
     <div class="page-tabs bag-pages" role="group" aria-label="行囊页">${pageTabs('bag-page',bagPages,bagPage,bagCount)}</div>
-    <button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" title="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>
+    <button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>
   </div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
@@ -329,7 +329,7 @@ function abyssSocketPanel(s,i,esc){
     return `<div class="roll"><b>深渊孔 ${index+1}</b><span>空孔</span></div>`;
   }).join('');
   const list=candidates.length?candidates.map(jewel=>
-    `<button class="btn" data-action="abyss-socket" data-id="${esc(i.id)}" data-index="${firstEmpty}" data-jewel="${esc(jewel.id)}" ${firstEmpty<0?'disabled':''} title="${esc(jewelLines(jewel).join(' · '))}">${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}</button>`).join('')
+    `<button class="btn" data-action="abyss-socket" data-id="${esc(i.id)}" data-index="${firstEmpty}" data-jewel="${esc(jewel.id)}" ${firstEmpty<0?'disabled':''} data-tip="${esc(jewelLines(jewel).join(' · '))}">${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}</button>`).join('')
     :'<span class="muted">珠宝仓库中没有可镶嵌的深渊珠宝。</span>';
   return `<div class="abyss-panel"><h4>深渊插槽</h4>${holes}<div class="abyss-candidates">${list}</div></div>`;
 }

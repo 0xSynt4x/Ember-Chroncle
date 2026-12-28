@@ -6,7 +6,7 @@ const ATTRIBUTE_ROWS = [
 
 export function renderCharacterAttributes(stats, formatValue) {
   const rows = ATTRIBUTE_ROWS.map(([attribute, label, color]) => `
-      <div class="attribute-orb" style="--attr-color:${color}" title="${label}">
+      <div class="attribute-orb" style="--attr-color:${color}" data-tip="${label}">
         <strong data-character-attribute="${attribute}">${formatValue(stats[attribute])}</strong>
         <small>${label}</small>
       </div>`).join('');

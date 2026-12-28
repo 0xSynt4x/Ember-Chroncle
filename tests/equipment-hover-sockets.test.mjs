@@ -35,7 +35,8 @@ test('hover card has no socket board; detail modal keeps it, no socket-count tex
   assert.equal((detail.match(/gem-socket gem-socket-/g) ?? []).length, 2, 'two socket discs');
   assert.ok(detail.includes('gem-link-bar gem-link-h'), 'link bar drawn');
   assert.ok(detail.includes('gem-disc'), 'socketed gem drawn');
-  assert.ok(detail.includes('title="分裂箭'), 'socketed gem named on its disc');
+  assert.ok(!detail.includes('title='), 'detail board has no native title');
+  assert.match(detail, /aria-label="插槽：分裂箭 等级\d+、/, 'socketed gem named in board label');
 });
 
 test('bag/stash cell, equipped doll and loot card overlay sockets on the icon', () => {

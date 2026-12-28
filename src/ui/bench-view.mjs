@@ -17,11 +17,11 @@ export function benchView(s, item, esc) {
   const recipes = benchRecipes(s, item);
   const group = (title, list) => list.length ? `<h3 class="bench-group">${title} · ${list.length}</h3>
     <div class="bench-recipes">${list.map(({mod, cost, text, blocked, unmapped}) =>
-      `<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
-        ${blocked ? 'disabled' : ''} title="${esc(blocked || text)}">
+      `${blocked ? `<span class="tip-wrap" data-tip="${esc(blocked)}">` : ''}<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
+        ${blocked ? `disabled aria-label="${esc(text)}，${esc(blocked)}"` : ''}>
         <span class="bench-recipe-text">${esc(text)}${unmapped ? ' · 未结算' : ''}</span>
         <span class="bench-recipe-cost">${esc(costText(cost))}</span>
-      </button>`).join('')}</div>` : '';
+      </button>${blocked ? '</span>' : ''}`).join('')}</div>` : '';
   const current = crafted.length ? `<div class="bench-current">
       ${crafted.map(a => `<span class="bench-crafted">${esc(META_GROUPS[a.group]?.name || pobModText(a))}</span>`).join('')}
       <button type="button" class="btn small" data-action="bench" data-id="${esc(item.id)}" data-mod="remove">

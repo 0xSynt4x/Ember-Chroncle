@@ -4,7 +4,7 @@ import {SLOTS} from '../src/core/data.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipmentSlotOrder} from '../src/skills/gem-loadout.mjs';
-import {gemLoadoutView} from '../src/ui/gem-loadout-view.mjs';
+import {gemLoadoutView,gemInstanceTip} from '../src/ui/gem-loadout-view.mjs';
 
 function newState() {
   return {
@@ -41,9 +41,12 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   assert.match(html, /data-color="绿"/);
   assert.match(html, /3连/);
   assert.equal((html.match(/gem-link-bar/g) ?? []).length, 2);
-  assert.match(html, /title="火球术 等级7 · 品质 12%\n[\s\S]*?耗魔 9[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
-  assert.match(html, /title="快速施放辅助 等级4 · 品质 3%\n[\s\S]*?魔力倍率 110%[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
-  assert.match(html, /title="迅捷 等级9 · 品质 20%\n[\s\S]*?保留 50% 魔力[\s\S]*?（点击卸下，或拖到仓库卸下）"/);
+  assert.ok(!html.includes('title='), 'no native title fighting the custom hover card');
+  assert.match(html, /data-gem-instance="gem-1" data-gem-note="点击卸下，或拖到仓库卸下"/);
+  const fireballTip = gemInstanceTip(state, active.id, () => '', '点击卸下，或拖到仓库卸下');
+  assert.match(fireballTip, /火球术[\s\S]*?等级7 · 品质 12%[\s\S]*?耗魔 9[\s\S]*?点击卸下，或拖到仓库卸下/);
+  assert.match(gemInstanceTip(state, support.id), /快速施放辅助[\s\S]*?等级4 · 品质 3%[\s\S]*?魔力倍率 110%/);
+  assert.match(gemInstanceTip(state, persistent.id), /迅捷[\s\S]*?等级9 · 品质 20%[\s\S]*?保留 50% 魔力/);
   assert.match(html, /仓库 · 1/);
   assert.match(html, /暴风之盾/);
   assert.match(html, /data-action="gem-unsocket" data-id="gem-1"/);
@@ -127,7 +130,8 @@ test('picker lists every copy level and sockets the chosen one', () => {
   assert.ok(picker.indexOf('等级12') < picker.indexOf('等级3'));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${high.id}"`));
   assert.match(html, new RegExp(`data-action="gem-socket" data-slot="weapon" data-index="0" data-id="${low.id}"`));
-  assert.match(html, /需求：等级 \d+/);
+  assert.ok(!html.includes('title='));
+  assert.match(gemInstanceTip(state, high.id), /需求：等级 \d+/);
   // 弹窗固定 2 行 × 3 列 = 6 格：2 颗 + 4 个空位
   assert.equal((html.match(/gem-picker-cell/g) ?? []).length, 6);
   assert.equal((html.match(/gem-picker-cell empty/g) ?? []).length, 4);

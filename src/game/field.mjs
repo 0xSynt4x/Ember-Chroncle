@@ -43,7 +43,7 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
     <div class="intent"><span class="intent-mark">${icon('swords')}</span><span id="enemy-intent"></span><span class="charge-track"><i id="intent-clock"></i></span><span id="combat-feedback"></span></div>
     <div class="battle-controls">
       <button class="battle-main ${s.running?'running':''}" id="battle-toggle" data-action="${run?.camp?'expedition':'toggle'}"><span class="battle-main-orb">${icon(run?.camp?'compass':s.running?'pause':'play')}</span><span class="battle-main-copy"><strong>${run?.camp?'营地抉择':s.running?'暂停战斗':s.enemy||s.recovery||run?'继续战斗':'踏入荒野'}</strong><small>${run?.camp?'战利品已封存':s.running?'战斗进行中 · 空格暂停':'空格开始'}</small></span></button>
-      ${Object.entries(TACTICS).map(([id,t])=>`<div class="tactic ${id}" id="auto-${id}" title="${id==='ward'?'首领重击前':'首领露出破绽时'}自动触发。${t.description}，持续 ${t.duration} 秒，冷却 ${t.delay} 秒"><span class="tactic-medal">${icon(id==='ward'?'shield':'flame')}</span><span class="tactic-copy"><strong>自动${t.name}</strong><small id="${id}-timer"></small></span><i class="tactic-pip" aria-hidden="true"></i></div>`).join('')}
+      ${Object.entries(TACTICS).map(([id,t])=>`<div class="tactic ${id}" id="auto-${id}" data-tip="${id==='ward'?'首领重击前':'首领露出破绽时'}自动触发。${t.description}，持续 ${t.duration} 秒，冷却 ${t.delay} 秒"><span class="tactic-medal">${icon(id==='ward'?'shield':'flame')}</span><span class="tactic-copy"><strong>自动${t.name}</strong><small id="${id}-timer"></small></span><i class="tactic-pip" aria-hidden="true"></i></div>`).join('')}
       <div class="tactic flask" id="auto-flask"><span class="tactic-medal">${icon('potion')}</span><span class="tactic-copy"><strong id="flask-label">药剂</strong><small id="flask-timer"></small></span><i class="tactic-pip" aria-hidden="true"></i></div>
     </div>
     <div class="battle-meta">
@@ -51,7 +51,7 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
       ${map?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>地图仪 · 剩余 <b id="map-run-portals">${map.portals}</b> 道门</span></button><label class="switch-label"><input type="checkbox" data-setting="autoMaps" ${s.autoMaps?'checked':''}>自动续图</label>`:run?`<button class="journey-chip" data-action="expedition">${icon('spark')}<span>战利品已封存 · ${run.camp?'选择下一步':'查看路线'}</span></button>`:s.riftTier?`<button class="journey-chip" data-view="maps">${icon('mountain')}<span>裂隙 ${s.riftTier} 层 · 调整层数</span></button>`:`<label class="switch-label"><input type="checkbox" id="auto-advance" data-setting="autoAdvance" ${auto?'checked':''}>自动推进</label>${hint('击败首领即解锁新区域。自动推进等到下一区域能拿满经验才出发，倒下会退一区，再升两级重试。可随时手动越级。','自动推进规则')}`}
       </div>
       <div class="battle-actions">
-        <button class="battle-action" id="rest-heal" data-action="heal" title="战斗外恢复全部生命">${icon('fire')}<span>休整</span><b>免费</b></button>
+        <button class="battle-action" id="rest-heal" data-action="heal" data-tip="战斗外恢复全部生命">${icon('fire')}<span>休整</span><b>免费</b></button>
         <button class="battle-action" data-action="battle-detail">${icon('scroll')}<span>战报</span>${icon('outward')}</button>
       </div>
     </div>
@@ -83,7 +83,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
       pips.innerHTML=key?Array.from({length:pack.size},(_,i)=>
         `<i class="${i<pack.alive?'alive':'dead'}${pack.phase==='leader'&&pack.leaderAlive&&i===0?' leader':''}"></i>`).join(''):'';
       pips.setAttribute('aria-label',key?`怪群存活 ${pack.alive} / ${pack.size}`:'');
-      pips.title=key?(pack.phase==='leader'?'先打主怪，范围伤害清随从':'整群共享血池，成员逐个倒下掉落'):'';
+      pips.dataset.tip=key?(pack.phase==='leader'?'先打主怪，范围伤害清随从':'整群共享血池，成员逐个倒下掉落'):'';
     }
   }
   const glyph=run?.camp||recovering?'fire':e&&!e.isBoss?'skull':'crown';
@@ -115,7 +115,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const slots=(s.flasks||[]).filter(slot=>slot.flask);
   const autoSlots=slots.filter(slot=>slot.mode&&slot.mode!=='off');
   const flaskActive=slots.some(slot=>slot.activeUntil>s.elapsed)||s.flaskHealing>0;
-  flask.title=slots.length?slots.map(slot=>`${flaskName(slot.flask)}：${flaskModeName(slot.mode,slot.threshold)}（充能 ${Math.floor(slot.charges)} / ${flaskChargesMax(slot.flask)}）`).join('\n')+'\n在装备行囊的药剂设置里调整每瓶逻辑。':'未装备药剂，去装备行囊装配并设置喝药逻辑。';
+  flask.dataset.tip=slots.length?slots.map(slot=>`${flaskName(slot.flask)}：${flaskModeName(slot.mode,slot.threshold)}（充能 ${Math.floor(slot.charges)} / ${flaskChargesMax(slot.flask)}）`).join('\n')+'\n在装备行囊的药剂设置里调整每瓶逻辑。':'未装备药剂，去装备行囊装配并设置喝药逻辑。';
   flask.classList.toggle('casting',flaskActive);
   flask.classList.toggle('waiting',!autoSlots.length);
   text($('flask-label'),slots.length?autoSlots.length?`药剂自动 · ${autoSlots.length} 瓶`:'药剂手动':'未装药剂');

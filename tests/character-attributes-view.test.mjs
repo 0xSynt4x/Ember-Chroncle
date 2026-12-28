@@ -9,7 +9,7 @@ test('renders final Strength, Dexterity, and Intelligence in stat rows',()=>{
 
   assert.match(html,/<section class="character-attributes">/);
   for(const [attribute,label,value] of [['strength','力',42],['dexterity','敏',37],['intelligence','智',51]]){
-    assert.match(html,new RegExp('<div class="attribute-orb"[^>]*title="'+label+'">\\s*<strong data-character-attribute="'+attribute+'">'+value+'<\\/strong>'));
+    assert.match(html,new RegExp('<div class="attribute-orb"[^>]*data-tip="'+label+'">\\s*<strong data-character-attribute="'+attribute+'">'+value+'<\\/strong>'));
   }
 });
 

@@ -3,7 +3,6 @@
 // classes as the skill page paper doll), no socket-count text.
 import {GEM_DEFINITIONS, gemInstance} from '../skills/gem-instances.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';
-import {gemDisplayText} from './gem-display.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -48,14 +47,14 @@ export function socketBoardHtml(state, item) {
     const disc = instance
       ? `<span class="gem-disc gem-disc-${colorClass[gemColorName(definition)]}${definition?.category === 'support' ? ' gem-disc-support' : ''}" aria-hidden="true"><span class="gem-disc-face">${escapeHtml(gemName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`
       : '';
-    const title = instance
-      ? gemDisplayText(instance.definitionId, {level: instance.level, quality: instance.quality,
-          name: gemName(instance, definition), description: definition?.description, tags: definition?.tags})
-        || `${gemName(instance, definition)} 等级${instance.level}`
-      : `${color}孔`;
-    return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}" title="${escapeHtml(title)}">${disc}</span>`;
+    return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}">${disc}</span>`;
   }).join('');
   const rows = Math.max(...layout.colors.map((_, index) => positions[index]?.[1] ?? 0)) + 1;
   const cols = Math.max(...layout.colors.map((_, index) => positions[index]?.[0] ?? 0)) + 1;
-  return `<div class="gem-board socket-board-hover" style="--rows:${rows};--cols:${cols}" role="img" aria-label="插槽">${bars.join('')}${sockets}</div>`;
+  const names = layout.colors.map((color, index) => {
+    const instanceId = layout.gemIds?.[index];
+    const instance = instanceId ? gemInstance(state, instanceId) : null;
+    return instance ? `${gemName(instance, GEM_DEFINITIONS[instance.definitionId])} 等级${instance.level}` : `${color}孔`;
+  });
+  return `<div class="gem-board socket-board-hover" style="--rows:${rows};--cols:${cols}" role="img" aria-label="插槽：${escapeHtml(names.join('、'))}">${bars.join('')}${sockets}</div>`;
 }

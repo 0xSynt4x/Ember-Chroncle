@@ -16,7 +16,7 @@ import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../ski
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gearArt} from './gear-art.mjs';
-import {gemDisplayModel,gemDisplayText,requirementLine} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementLine} from './gem-display.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -126,13 +126,32 @@ function baseRequirementLevel(definitionId) {
 const displayName = (instance, definition) => definition ? pobGemDisplayName(instance.definitionId, gemRoles(definition).includes('辅助') ? 'support' : 'active').replace(/^PoB [^·]+· /, '') : `未知宝石（${instance.definitionId}）`;
 const gemTitle = (instance, definition) =>
   `${displayName(instance, definition)} 等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
-// Full PoE-style card as native tooltip text: warehouse/socket gems whose
-// definition id is outside the catalogue lists still show every line.
-const gemCardTitle = (instance, definition) => gemDisplayText(instance.definitionId, {
-  level: instance.level, quality: instance.quality,
-  name: displayName(instance, definition),
-  description: definition?.description, tags: definition?.tags,
-}) || gemTitle(instance, definition);
+// Full PoE-style card for one owned instance (warehouse/picker/socket),
+// shown by the shared custom hover system — never a native title, so the
+// two never stack. Covers definitions outside the catalogue lists too,
+// at the instance's own level/quality.
+export function gemInstanceTip(state, instanceId, icon = () => '', note = '') {
+  const instance = gemInstance(state, instanceId);
+  if (!instance) return '';
+  const definition = GEM_DEFINITIONS[instance.definitionId];
+  const name = displayName(instance, definition);
+  const model = gemDisplayModel(instance.definitionId, {
+    level: instance.level, quality: instance.quality,
+    name, description: definition?.description, tags: definition?.tags,
+  });
+  const chips = (model?.tags?.length ? model.tags : ['通用'])
+    .map(tag => `<span class="gem-chip">${escapeHtml(gemTagZh(tag))}</span>`).join('');
+  const meta = model ? [requirementLine(model.requirements), ...model.metaLines].join(' · ') : '';
+  return `<div class="gem-card">
+    <div class="hover-name">${icon(definition?.icon || 'gem')}${escapeHtml(name)}<span class="gem-card-level">等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}</span></div>
+    <div class="gem-chips">${chips}</div>
+    ${meta ? `<div class="gem-card-note">${escapeHtml(meta)}</div>` : ''}
+    ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
+    ${model?.statLines.length ? `<p class="gem-effect">${model.statLines.map(escapeHtml).join('<br>')}</p>` : ''}
+    ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}
+    ${note ? `<div class="gem-card-status">${escapeHtml(note)}</div>` : ''}
+  </div>`;
+}
 
 function renderGemDisc(instance, definition, small = false) {
   const color = colorClass[gemColorName(definition)] ?? 'white';
@@ -162,12 +181,12 @@ function renderSocket(state, item, slot, index, color) {
   const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
   const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
   if (instance) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" title="${escapeHtml(gemCardTitle(instance, definition))}\n（点击卸下，或拖到仓库卸下）" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
+    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击卸下，或拖到仓库卸下" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
   }
   if (focusedGemId) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" title="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
+    return `<button type="button" class="${cls}" ${style} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" data-tip="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
   }
-  return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" title="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
+  return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" data-tip="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
 }
 
 // One paper-doll cell: item art behind, socket board overlaid. Empty slots
@@ -193,7 +212,7 @@ function renderDollSlot(state, slot) {
       <div class="gem-board" style="--rows:${rows};--cols:${cols}" role="group" aria-label="${escapeHtml(name)}插槽">${linkBars(layout)}${sockets}</div>
       ${linkCount > 1 ? `<em class="gem-doll-link">${linkCount}连</em>` : ''}`;
   }
-  return `<div class="doll-slot slot-${escapeHtml(slot)} gem-doll-slot${item ? '' : ' gem-equipment-empty'}" data-equipment-slot="${escapeHtml(slot)}" title="${escapeHtml(label)}">${inner}</div>`;
+  return `<div class="doll-slot slot-${escapeHtml(slot)} gem-doll-slot${item ? '' : ' gem-equipment-empty'}" data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}">${inner}</div>`;
 }
 
 function detailLines(instance, definition) {
@@ -271,7 +290,7 @@ function renderWarehouseTile(group) {
   // Tile shows only the gem icon (level badge on the disc) and the copy
   // count; name/requirements live in the hover tooltip.
   const expanded = pickerDefinitionId === definitionId;
-  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" title="${escapeHtml(gemCardTitle(top, definition))}\n${copies.length} 颗，点击展开选择，或拖到孔上装入">
+  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" data-gem-instance="${escapeHtml(top.id)}" data-gem-note="${copies.length} 颗，点击展开选择，或拖到孔上装入">
     ${renderGemDisc(top, definition, true)}
     ${copies.length > 1 ? `<span class="gem-count-badge" aria-label="${copies.length} 颗">×${copies.length}</span>` : ''}
   </button>`;
@@ -291,7 +310,7 @@ function renderPicker(state, groups) {
       : `data-action="gem-focus" data-id="${escapeHtml(instance.id)}"`;
     // Cell shows only the gem icon with its level badge; quality and
     // requirement stay in the hover tooltip.
-    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" title="${escapeHtml(gemCardTitle(instance, definition))}\n点击选中或拖到孔上">
+    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击选中或拖到孔上">
       ${renderGemDisc(instance, definition, true)}
     </button>`;
   });

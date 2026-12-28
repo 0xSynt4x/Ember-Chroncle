@@ -72,7 +72,7 @@ import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterAttributes} from './ui/character-attributes-view.mjs';
-import {gemLoadoutView,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
+import {gemLoadoutView,gemInstanceTip,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -242,7 +242,8 @@ const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['shop','coin','商店'],['maps','mountain','世界图鉴']];
 const viewTitles={character:['角色档案','查看当前角色的属性、技能与装备。'],maps:['世界图鉴','地图与区域。'],explore:['荒野探索','自动战斗、战利品与区域进度。'],inventory:['装备行囊','筛选、查看并装备战利品。'],tree:['天赋星图','从职业起点出发，构建独特流派。'],skills:['技能典籍','装配技能与辅助，持续升级。'],craft:['锻造工坊','使用通货重铸装备与地图。'],journal:['旅途纪事','近期战斗与旅程统计。'],settings:['旅途设置','挂机偏好与存档。'],balance:['战斗推演','查看角色属性与战斗规则。']};
 
-const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip]',extraContent:el=>{
+const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip],[data-tip]',extraContent:el=>{
+  if(el.dataset.tip)return `<div class="text-tip">${esc(el.dataset.tip).replace(/\n/g,'<br>')}</div>`;
   if(el.matches('[data-currency-tooltip]')){
     const currency=CURRENCIES.find(c=>c.id===el.dataset.currencyTooltip),isMap=el.dataset.map==='true';
     const item=isMap?state.maps.find(m=>m.id===el.dataset.id):findItem(el.dataset.id);
@@ -257,9 +258,10 @@ const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content
     const entry=shopEntry(el.dataset.shopGem);
     return entry?shopGemTip(state,entry,icon):'';
   }
+  if(el.dataset.gemInstance)return gemInstanceTip(state,el.dataset.gemInstance,icon,el.dataset.gemNote||'');
   const id=el.dataset.gemTile,g=[...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS].find(x=>x.id===id);
   return g?gemTileTip(state,g,SKILLS.includes(g)?'skill':'support',icon,getStats(state)):'';
-},extraClass:el=>el.matches('[data-currency-tooltip]')?'currency-tooltip':el.dataset.flaskTip?'flask-tooltip':'gem-tooltip',onHide:el=>{
+},extraClass:el=>el.dataset.tip?'text-tooltip':el.matches('[data-currency-tooltip]')?'currency-tooltip':el.dataset.flaskTip?'flask-tooltip':'gem-tooltip',onHide:el=>{
   if(!el.matches('[data-currency-tooltip]'))return;
   el.closest('.currency-entry')?.classList.remove('is-open');
   el.setAttribute('aria-expanded','false');
@@ -268,7 +270,7 @@ function renderCharacters(){
   refreshRoster();talentView.destroy();
   startScreen='characters';document.body.dataset.view='characters';hideEquipmentTooltip();
   const characters=characterStore?.characters||[];
-  const deleteButton=c=>`<button class="roster-delete" type="button" data-action="delete-character" data-id="${esc(c.id)}" aria-label="删除存档：${esc(c.name)}" title="删除存档">${icon('trash')}</button>`;
+  const deleteButton=c=>`<button class="roster-delete" type="button" data-action="delete-character" data-id="${esc(c.id)}" aria-label="删除存档：${esc(c.name)}" data-tip="删除存档">${icon('trash')}</button>`;
   let lead;try{if(characters.length)lead=characterStore.load(characters[0].id);}catch{/* unreadable records stay visible */}
   $('#app').innerHTML=`<main class="creation-page roster-page" id="main">${titleScene(lead)}
     <header class="creation-head"><div class="roster-sigil">${brandMark}营火之间</div><h1>余烬纪元</h1>
@@ -325,7 +327,7 @@ function renderCreation(){
 function shell(){
   $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="brand">${brandMark}<div class="brand-text"><div class="brand-name">余烬纪元</div><div class="brand-sub">EMBER CHRONICLE</div></div></div><div class="sidebar-rule"></div><nav aria-label="主导航"><p class="nav-label">你的旅途</p><ul class="nav-list">${navItems.map(([id,ic,name])=>id==='shop'?`<li><button class="nav-btn" data-action="shop-open" aria-haspopup="dialog">${icon(ic)}<span>${name}</span></button></li>`:`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="mobile-character-nav"><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li class="mobile-journal-nav"><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><p class="nav-label">营火之间</p><button class="nav-btn" data-view="character">${icon('helmet')}<span>角色档案</span></button><button class="nav-btn" data-view="journal">${icon('scroll')}<span>旅途纪事</span></button><button class="nav-btn" data-view="settings">${icon('settings')}<span>旅途设置</span></button><div class="side-quote">“纵使长夜将至，<br>总有余烬未熄。”<span>— THE FIRST EXILE</span></div><div class="version"><span>v2.0 · 蚀日</span><span><i class="online-dot"></i>本地世界</span></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${icon('compass')}<span>流亡者手札</span><span class="muted">/</span><b id="breadcrumb-current">荒野探索</b></div><div class="top-resources"><div class="resource">${icon('gem')}<span>混沌石</span><strong id="top-chaos">${state.currency.chaos}</strong></div><div class="resource">${icon('spark')}<span>天赋点</span><strong id="top-points">${passivePoints(state)}</strong></div><div class="top-separator"></div><div class="save-status">${icon('check')}<span id="save-status">自动存档已开启</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南">${icon('info')}</button></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div><footer class="page-footer"><span>余烬未熄，旅途不止。<span class="muted"> · 离线收益最多累计 8 小时</span></span><span class="footer-coords">空格 开始或暂停　F 全屏</span></footer></main></div></div>`;
   for(const btn of document.querySelectorAll('.nav-btn')){
-    const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);btn.title=label;
+    const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);btn.dataset.tip=label;
     const shortLabel=({explore:'探索',inventory:'行囊',skills:'技能',craft:'铸造',shop:'商店',maps:'世界',tree:'天赋',journal:'纪事',settings:'设置',character:'角色'})[btn.dataset.view]||label;
     btn.querySelector('span').dataset.short=shortLabel;
   }
@@ -394,7 +396,7 @@ function render(){
 }
 function characterMarkup(){
   const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=SKILLS.find(s=>s.id===state.skillId);
-  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn" data-action="character-list" title="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${icon(cls.icon)}${cls.name}${asc?` · ${asc.name}`:''} <span class="muted">/</span> <span class="mono" id="char-level">LV.${state.level}</span></div></div></div><div class="character-bars"><div class="progress-label"><b id="char-hp-label">${Math.ceil(state.playerHp)} <span class="muted">/ ${stats.maxHp}</span></b></div><div class="progress-track"><div class="progress-fill hp" id="char-hp-bar" style="width:${pct(state.playerHp/stats.maxHp)}"></div></div><div class="progress-label"><b id="char-xp-label">${num(state.xp)} <span class="muted">/ ${num(xpForLevel(state.level))}</span></b></div><div class="progress-track"><div class="progress-fill" id="char-xp-bar" style="width:${pct(state.xp/xpForLevel(state.level))}"></div></div></div><div class="character-stats">${[['swords','DPS',num(stats.dps)],['heart','生命',num(stats.maxHp)],['shield','护甲',num(stats.armor)],['crosshair','暴击',pct(stats.critChance)],['wind','闪避',pct(stats.evasion)],['sun','抗性',pct(stats.resistance)]].map(([ic,name,value])=>`<div class="stat-cell" title="${name}">${icon(ic)}<strong>${value}</strong><small>${name}</small></div>`).join('')}</div>${renderCharacterAttributes(stats,num)}${ascendancyEntry()}<div class="character-skill"><button class="active-skill" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span><strong>${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span></strong><small>${state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'}</small></span>${icon('chevron')}</button></div><div class="equipment-mini">${SLOTS.map(slot=>{const item=state.equipment[slot.id];if(!item)return `<span class="mini-item empty-slot" aria-label="${slot.name}未装备">${icon(slotIcon(slot.id))}</span>`;return `<button class="mini-item ${item.rarity}" data-hover-item data-id="${esc(item.id)}" aria-label="${slot.name}：${esc(item.name)}">${icon(itemIcon(item))}</button>`;}).join('')}</div><div class="character-foot"><button class="text-btn" data-view="balance" title="数值详情">${icon('outward')}</button></div></div>`;
+  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn" data-action="character-list" data-tip="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${icon(cls.icon)}${cls.name}${asc?` · ${asc.name}`:''} <span class="muted">/</span> <span class="mono" id="char-level">LV.${state.level}</span></div></div></div><div class="character-bars"><div class="progress-label"><b id="char-hp-label">${Math.ceil(state.playerHp)} <span class="muted">/ ${stats.maxHp}</span></b></div><div class="progress-track"><div class="progress-fill hp" id="char-hp-bar" style="width:${pct(state.playerHp/stats.maxHp)}"></div></div><div class="progress-label"><b id="char-xp-label">${num(state.xp)} <span class="muted">/ ${num(xpForLevel(state.level))}</span></b></div><div class="progress-track"><div class="progress-fill" id="char-xp-bar" style="width:${pct(state.xp/xpForLevel(state.level))}"></div></div></div><div class="character-stats">${[['swords','DPS',num(stats.dps)],['heart','生命',num(stats.maxHp)],['shield','护甲',num(stats.armor)],['crosshair','暴击',pct(stats.critChance)],['wind','闪避',pct(stats.evasion)],['sun','抗性',pct(stats.resistance)]].map(([ic,name,value])=>`<div class="stat-cell" data-tip="${name}">${icon(ic)}<strong>${value}</strong><small>${name}</small></div>`).join('')}</div>${renderCharacterAttributes(stats,num)}${ascendancyEntry()}<div class="character-skill"><button class="active-skill" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span><strong>${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span></strong><small>${state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'}</small></span>${icon('chevron')}</button></div><div class="equipment-mini">${SLOTS.map(slot=>{const item=state.equipment[slot.id];if(!item)return `<span class="mini-item empty-slot" aria-label="${slot.name}未装备">${icon(slotIcon(slot.id))}</span>`;return `<button class="mini-item ${item.rarity}" data-hover-item data-id="${esc(item.id)}" aria-label="${slot.name}：${esc(item.name)}">${icon(itemIcon(item))}</button>`;}).join('')}</div><div class="character-foot"><button class="text-btn" data-view="balance" data-tip="数值详情">${icon('outward')}</button></div></div>`;
 }
 function characterResourceMarkup(id,label,current,maximum,total,reserved){
   const maximumValue=Math.max(0,Number(maximum)||0),totalValue=Math.max(0,Number(total)||0);
@@ -551,9 +553,9 @@ function itemCard(item,equipped=false){
 }
 function salvageControl(id){return `<label class="salvage-control" for="${id}">自动出售<select class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下']];
-function mineThresholdControl(id){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">引爆阈值<select class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" title="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
-function tierControl(id){return `<label class="salvage-control tier-control" for="${id}">传奇档位<select class="select" id="${id}" name="autoSellTier" data-setting="autoSellTier" title="拾取后自动出售低档传奇，锁定装备不受影响">${TIER_SELL_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSellTier===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
-function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" title="PoE 掉落过滤器：Hide=拾取后自动卖，Show=保留" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
+function mineThresholdControl(id){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">引爆阈值<select class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" data-tip="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
+function tierControl(id){return `<label class="salvage-control tier-control" for="${id}">传奇档位<select class="select" id="${id}" name="autoSellTier" data-setting="autoSellTier" data-tip="拾取后自动出售低档传奇，锁定装备不受影响">${TIER_SELL_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSellTier===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
+function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖，Show=保留" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
 function lootControls(){return `${tierControl('inventory-tier')}${lootFilterButton()}`;}
 function filterReportText(){
   const r=state.lootFilter?.report;
@@ -634,8 +636,8 @@ function flaskRow(){
       <button type="button" class="flask-main" data-drag-flask="${esc(slot.flask.id)}" data-id="${esc(slot.flask.id)}" data-flask-tip="${esc(slot.flask.id)}" aria-label="${esc(slot.flask.name)}，${tincture?'酊剂':`充能 ${Math.floor(slot.charges)} / ${max}`}，${esc(modeTitle)}">
         ${flaskBottle(slot.flask,tincture?(active?1:.3):slot.charges/max,active,{quality:false})}
       </button>
-      <span class="flask-mode-badge" title="${esc(modeTitle)}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}</span>
-      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" title="药剂设置" aria-label="药剂设置">${icon('settings')}</button>
+      <span class="flask-mode-badge" data-tip="${esc(modeTitle)}">${icon(tincture?'flame':FLASK_MODES.find(m=>m.id===slot.mode)?.icon||'clock')}</span>
+      <button type="button" class="flask-settings-btn" data-action="flask-settings" data-id="${i}" data-tip="药剂设置" aria-label="药剂设置">${icon('settings')}</button>
       </div>`;
   }).join('');
   return `<section class="flask-panel" aria-label="已装备药剂"><div class="flask-slots">${slotHtml}</div></section>`;
@@ -654,7 +656,7 @@ function filteredBagFlasks(){
 function flaskBagCell(f,pos){
   const place=pos?`grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2`:'grid-column:span 1;grid-row:span 2';
   const locked=f.protected===true;
-  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" title="${esc(f.name)}" aria-label="${esc(f.name)}">${flaskBottle(f,1,false,{quality:false})}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" title="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f,1,false,{quality:false})}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -665,7 +667,8 @@ function showFlask(id){
     const blocked=!count||(cid==='transmute'&&flask.rarity!=='normal')||(cid==='alteration'&&flask.rarity!=='magic')
       ||(cid==='augment'&&(flask.rarity!=='magic'||flask.affixes.length>=2))||(cid==='scour'&&(flask.rarity==='normal'||flask.rarity==='unique'))||(flask.rarity==='unique'&&cid!=='bauble')
       ||(cid==='bauble'&&flask.quality>=20);
-    return `<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?'disabled':''} title="${esc(c.description)}">${esc(c.name)} <small>×${count}</small></button>`;
+    const btn=`<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?`disabled aria-label="${esc(c.name)}，${esc(c.description)}"`:`data-tip="${esc(c.description)}"`}>${esc(c.name)} <small>×${count}</small></button>`;
+    return blocked?`<span class="tip-wrap" data-tip="${esc(c.description)}">${btn}</span>`:btn;
   }).join('');
   openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
@@ -680,8 +683,8 @@ function showFlaskSettings(i){
   const threshold=slot.threshold??40;
   const gaugeMode=slot.mode==='life'?'life':slot.mode==='mana'?'mana':'';
   const modes=tincture?[[6,'6 层'],[12,'12 层'],[20,'20 层'],[999,'耗尽']].map(([v,n])=>
-      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}" title="魔力燃烧 ${n}自动关闭">${icon('flame')}<span>${n}</span></button>`).join('')
-    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}" title="${esc(flaskModeName(m.id,threshold))}">${icon(m.icon)}<span>${m.name}</span></button>`).join('');
+      `<button type="button" class="flask-mode-tile ${(slot.tinctureThreshold??12)===v?'active':''}" data-action="flask-config" data-id="${i}" data-threshold="${v}" aria-pressed="${(slot.tinctureThreshold??12)===v}" data-tip="魔力燃烧 ${n}自动关闭">${icon('flame')}<span>${n}</span></button>`).join('')
+    :FLASK_MODES.map(m=>`<button type="button" class="flask-mode-tile mode-${m.id} ${slot.mode===m.id?'active':''}" data-action="flask-config" data-id="${i}" data-mode="${m.id}" aria-pressed="${slot.mode===m.id}" data-tip="${esc(flaskModeName(m.id,threshold))}">${icon(m.icon)}<span>${m.name}</span></button>`).join('');
   const gauge=tincture?'':`<div class="flask-gauge ${gaugeMode||'idle'}">
     <div class="flask-gauge-orb"><span class="flask-gauge-liquid" style="height:${threshold}%"></span><b>${threshold}%</b></div>
     <input type="range" class="flask-gauge-slider" min="5" max="95" step="5" value="${threshold}" data-flask-threshold="${i}" aria-label="喝药阈值百分比" ${gaugeMode?'':'disabled'}>
@@ -1061,7 +1064,8 @@ function ascNodeList() {
     const reachable = n.connections.some(c => c === start.id || allocated.includes(c));
     const desc = n.description || "升华机制（已接）";
     const tip = [n.description, ...(n.unsupported || [])].filter(Boolean).join("；");
-    return `<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? "disabled" : ""} title="${esc(tip)}"><strong>${esc(n.pobName)}</strong><small>${esc(desc)}</small></button>`;
+    const btn=`<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? `disabled aria-label="${esc(n.pobName)}，${esc(tip)}"` : `data-tip="${esc(tip)}"`}><strong>${esc(n.pobName)}</strong><small>${esc(desc)}</small></button>`;
+    return !on && !reachable ? `<span class="tip-wrap" data-tip="${esc(tip)}">${btn}</span>` : btn;
   }).join("");
   return `<h3>升华天赋 ${allocated.length}/${ascPoints(state)} 点</h3><div class="asc-nodes">${nodes}</div>`;
 }

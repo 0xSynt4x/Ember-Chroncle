@@ -929,3 +929,10 @@ dialog:has(.loot-filter-panel){inline-size:min(560px,calc(100% - 32px))}
   .loot-filter-actions .btn{min-block-size:44px;flex:1}
   .enemy-pack-pips i{inline-size:6px;block-size:6px}
 }
+
+/* 自定义文本悬浮（data-tip）：全界面只用自定义悬浮框，不用原生 title；
+   禁用按钮包一层 tip-wrap 承接悬停。悬浮框 pointer-events:none 不钉住。 */
+.tip-wrap{display:block}
+.tip-wrap>.bench-recipe,.tip-wrap>.asc-node{inline-size:100%}
+.flask-craft-row .tip-wrap{display:inline-flex}
+.equipment-tooltip.text-tooltip{color:var(--ink);max-inline-size:min(320px,calc(100vw - 16px))}
