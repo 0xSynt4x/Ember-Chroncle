@@ -143,8 +143,6 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .skilllayout-left{--cell:min(48px,max(30px,calc((100cqw - 372px)/12)))}
 .skilllayout-doll{display:grid;gap:8px;justify-items:center}
 .skilllayout-doll .gem-paper-doll{--cell:inherit}
-.skilllayout-doll .gem-board{--sock:min(34px,calc(var(--cell)*.72))}
-.skilllayout-doll .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px)}
 .skilllayout-warehouse{width:100%}
 .skilllayout-catalog{border:1px solid var(--line);border-radius:8px;padding:14px}
 .skilllayout-catalog-title{margin:0 0 10px;font-size:16px;color:var(--gold)}
@@ -161,9 +159,9 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-doll-item .gem-board{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0}
 .skilllayout-doll .flask-slots{justify-content:center;gap:2px}
 .skilllayout-doll .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
-.socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
+.gem-board.socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
 .socket-board-hover .gem-socket{cursor:default}
-.socket-board-hover .gem-disc{width:19px;height:19px;font-size:10px}
+.socket-board-hover .gem-disc{font-size:10px}
 /* 原版式孔位覆盖层：悬停装备格时孔与连接显示在图标上，不悬停不显示。
    格子是 inline-size 容器，孔径随格宽缩放（有孔装备最小占 2×2 格，
    3 行孔板高 ≈ 格宽，32cqw 不溢出）；无容器时 cqw 退化为视口单位，
@@ -177,15 +175,16 @@ body.item-dragging .socket-overlay{opacity:0}
 .socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}
 .socket-overlay .gem-socket{border-width:2px;cursor:default}
-.socket-overlay .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px);font-size:9px}
+.socket-overlay .gem-disc{font-size:9px}
 .socket-overlay .gem-disc-level{right:-4px;bottom:-4px;min-width:12px;height:12px;font-size:8px;line-height:10px}
 .socket-overlay .gem-link-h{top:calc(var(--y)*var(--sock) + var(--sock)/2 - 3px);height:6px}
 .socket-overlay .gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)/2 - 3px);width:6px}
-.gem-board{--sock:40px;position:relative;width:calc(var(--cols,2)*var(--sock));height:calc(var(--rows)*var(--sock));margin-inline:auto;z-index:1}
+.gem-board{--sock:min(34px,calc(var(--sockfit,46)*1cqw));position:relative;flex:none;width:calc(var(--cols,2)*var(--sock));height:calc(var(--rows)*var(--sock));margin-inline:auto;z-index:1}
+.gem-board .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px)}
 .gem-link-bar{position:absolute;background:linear-gradient(180deg,#d8b25c,#8a6d2f);box-shadow:0 0 4px #0009;z-index:0}
 .gem-link-h{left:calc(var(--x)*var(--sock) + var(--sock)/2);top:calc(var(--y)*var(--sock) + var(--sock)/2 - 4px);width:var(--sock);height:8px}
 .gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)/2 - 4px);top:calc(var(--y)*var(--sock) + var(--sock)/2);width:8px;height:var(--sock)}
-.gem-socket{position:absolute;left:calc(var(--x)*var(--sock) + 3px);top:calc(var(--y)*var(--sock) + 3px);width:calc(var(--sock) - 6px);height:calc(var(--sock) - 6px);border-radius:50%;border:3px solid;padding:0;background:radial-gradient(circle at 50% 42%,#26282f,#101116 72%);cursor:pointer;z-index:1;display:grid;place-items:center}
+.gem-socket{position:absolute;left:calc(var(--x)*var(--sock) + 3px);top:calc(var(--y)*var(--sock) + 3px);width:calc(var(--sock) - 6px);height:calc(var(--sock) - 6px);min-width:0;min-height:0;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:3px solid;padding:0;background:radial-gradient(circle at 50% 42%,#26282f,#101116 72%);cursor:pointer;z-index:1;display:grid;place-items:center}
 .gem-socket-red{border-color:#c33d31}.gem-socket-green{border-color:#3f9e57}.gem-socket-blue{border-color:#3d6fc3}.gem-socket-white{border-color:#cfc8b4}
 .gem-socket.empty:hover{filter:brightness(1.5)}
 .gem-socket.selected{box-shadow:0 0 0 2px var(--gold),0 0 12px #d8b25c88}

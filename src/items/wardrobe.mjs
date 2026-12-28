@@ -1,10 +1,10 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
 import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,getStats} from '../core/engine.mjs';
 import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
-import {socketBoardHtml} from '../ui/socket-board.mjs';
+import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
-import {paperDollHtml} from '../ui/paper-doll.mjs';
+import {equipmentPaperDollHtml, equipmentItemCellHtml} from '../ui/paper-doll.mjs';
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
@@ -104,15 +104,6 @@ export function organizeBag(s){
   organizeGrid(s,'bag');
   return {items:s.inventory.length,flasks:(s.flaskBag||[]).length};
 }
-// 原版式孔位：孔与连接不进悬浮框，鼠标悬停装备格时覆盖显示在图标上，
-// 离开即隐藏（CSS :hover/:focus-visible 控制，见 styles.css .socket-overlay）。
-// 覆盖层去掉 role/aria-label，避免读屏与装备悬浮框重复播报。
-export function socketOverlayHtml(s,i){
-  const board=socketBoardHtml(s,i);
-  if(!board)return '';
-  const clean=board.replace(/ role="img" aria-label="[^"]*"/,'');
-  return `<span class="socket-overlay" aria-hidden="true">${clean}</span>`;
-}
 export function bagCard(s,i,esc,preferred){
   const {required,missing,ok,message}=wearRequirements(s,i,preferred);
   const levelOnly=missing.level&&!missing.strength&&!missing.dexterity&&!missing.intelligence;
@@ -135,17 +126,14 @@ export function gridCell(s,i,esc,preferred,pos){
   const {ok}=wearRequirements(s,i,preferred);
   const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}"><button class="grid-item ${i.rarity}${!ok?' unusable':''}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(itemDisplayName(i,legendFor(i)))}${ok?'':'，需求未满足'}">${gearArt(i)}${socketOverlayHtml(s,i)}${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}`});
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}<button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
-// Bag page paper doll via the shared component (src/ui/paper-doll.mjs);
-// the skill page reuses the same component/layout with socket boards.
+// Bag/craft paper doll via the shared component (src/ui/paper-doll.mjs);
+// the skill page renders the same component in skill mode.
 function paperDoll(s,f,{esc,icon,slotIcon}){
-  return paperDollHtml(SLOTS,({id,name})=>{
-    const i=s.equipment[id];
-    const inner=i?`<button class="doll-item ${i.rarity}" data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}" aria-label="已装备${name}，${esc(itemDisplayName(i,legendFor(i)))}">${gearArt(i)}${socketOverlayHtml(s,i)}</button>`
-      :`<button class="doll-empty" data-action="bag-slot" data-id="${id}" aria-pressed="${f.slot===id}" aria-label="筛选${name}，空位">${icon(slotIcon(id))}</button>`;
-    return {inner,className:f.slot===id?'selected':'',attrs:`data-drop="equip" data-slot="${id}"`};
-  });
+  return equipmentPaperDollHtml(s,{slots:SLOTS,esc,icon,slotIcon,mode:'bag',
+    selectedSlot:f.slot,itemLabel:i=>itemDisplayName(i,legendFor(i))});
 }
 // 行囊设置弹窗内容：筛选/搜索/自动出售/整理/批量出售全收进弹窗，
 // 行囊本体只留页签+设置按钮。紧凑排版，图标与颜色代替说明文字。

@@ -155,7 +155,7 @@ test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流�
   assert.match(centerFn, /data-craft-center="1"/);
   assert.match(centerFn, /data-drag-id=/);
   assert.match(centerFn, /data-hover-item/);
-  assert.match(centerFn, /gearArt\(item\)/);
+  assert.match(centerFn, /equipmentItemCellHtml\(state,item,/); // 中央位与纸娃娃同一格子组件（图标+孔位覆盖）
   assert.doesNotMatch(centerFn, /equipmentAffixes|class="plate|craft-sockets/);
   // 中央装备可点击拿起/拖回行囊：单击不走选中分支
   assert.match(app, /view==='craft'&&d\.kind==='item'&&!d\.center/);

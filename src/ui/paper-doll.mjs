@@ -1,10 +1,19 @@
-// Shared paper doll: the equipment (bag) page and the skill page render
-// the exact same 12x6 slot layout through this component — only the slot
-// contents differ (bag: drag/hover item or filter button; skill: item art
-// with the interactive socket board overlaid). Slot positions live in
-// styles.css (.slot-weapon etc.), so both pages always line up.
-// renderSlot({id, name}) returns the slot's inner HTML, or
-// {inner, className, attrs} to add slot classes/attributes.
+// Shared paper doll: bag page, skill page and craft page (its left
+// column is the same wardrobe) all render the exact same 12x6 slot
+// layout and slot cells through equipmentPaperDollHtml — only the mode
+// differs (bag/craft: drag/hover item with hover socket overlay, empty
+// slot filters the bag; skill: item art with the interactive socket
+// board overlaid). Socket drawing itself lives in socket-board.mjs.
+// Slot positions live in styles.css (.slot-weapon etc.).
+import {gearArt, slotIconName} from './gear-art.mjs';
+import {socketBoardHtml, socketOverlayHtml} from './socket-board.mjs';
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[character]));
+
+// Low-level layout: renderSlot({id, name}) returns inner HTML or
+// {inner, className, attrs}.
 export function paperDollHtml(slots, renderSlot, {className = '', label = '装备'} = {}) {
   const cells = slots.map(slot => {
     const rendered = renderSlot(slot) || '';
@@ -14,4 +23,59 @@ export function paperDollHtml(slots, renderSlot, {className = '', label = '装�
     return `<div class="doll-slot slot-${slot.id}${extraClass ? ` ${extraClass}` : ''}"${attrs ? ` ${attrs}` : ''}>${inner}</div>`;
   }).join('');
   return `<div class="paper-doll${className ? ` ${className}` : ''}" aria-label="${label}">${cells}</div>`;
+}
+
+// One equipment cell: natural-size art + hover socket overlay inside a
+// rarity-bordered button. Used by the bag/craft doll, bag/stash grid
+// cells and the craft centre slot.
+export function equipmentItemCellHtml(state, item, {
+  esc = escapeHtml, className = 'doll-item', suffixClass = '', attrs = '', ariaLabel = '', extra = '',
+} = {}) {
+  return `<button type="button" class="${className} ${escapeHtml(item.rarity ?? 'normal')}${suffixClass ? ` ${suffixClass}` : ''}" ${attrs} aria-label="${esc(ariaLabel)}">${gearArt(item)}${socketOverlayHtml(state, item)}${extra}</button>`;
+}
+
+export function equipmentPaperDollHtml(state, {
+  slots, esc = escapeHtml, icon = null, slotIcon = slotIconName,
+  mode = 'bag', selectedSlot = null, focusedGemId = null, selectedSocket = null,
+  itemLabel = item => item?.name ?? '已装备物品',
+} = {}) {
+  const skill = mode === 'skill';
+  return paperDollHtml(slots, ({id, name}) => {
+    const item = state.equipment?.[id] ?? null;
+    if (!item) {
+      const glyph = icon ? icon(slotIcon(id)) : '';
+      return skill
+        ? {
+          inner: `<span class="doll-empty" aria-hidden="true">${glyph}</span>`,
+          className: 'gem-doll-slot',
+          attrs: `data-equipment-slot="${escapeHtml(id)}" data-tip="${esc(`${name} · 未装备`)}"`,
+        }
+        : {
+          inner: `<button type="button" class="doll-empty" data-action="bag-slot" data-id="${escapeHtml(id)}" aria-pressed="${selectedSlot === id}" aria-label="筛选${esc(name)}，空位">${glyph}</button>`,
+          className: selectedSlot === id ? 'selected' : '',
+          attrs: `data-drop="equip" data-slot="${escapeHtml(id)}"`,
+        };
+    }
+    if (skill) {
+      const board = socketBoardHtml(state, item, {
+        mode: 'interactive', slot: id, slotName: name, selectedSocket, focusedGemId,
+      });
+      return {
+        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
+        className: 'gem-doll-slot',
+        attrs: `data-equipment-slot="${escapeHtml(id)}" data-tip="${esc(`${name} · ${itemLabel(item)}`)}"`,
+      };
+    }
+    return {
+      inner: equipmentItemCellHtml(state, item, {
+        esc,
+        attrs: `data-drag-id="${esc(item.id)}" data-hover-item data-id="${esc(item.id)}"`,
+        ariaLabel: `已装备${name}，${itemLabel(item)}`,
+      }),
+      className: selectedSlot === id ? 'selected' : '',
+      attrs: `data-drop="equip" data-slot="${escapeHtml(id)}"`,
+    };
+  }, skill
+    ? {className: 'gem-paper-doll', label: '装备插槽'}
+    : {label: '装备'});
 }

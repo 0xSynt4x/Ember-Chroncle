@@ -17,11 +17,10 @@ import {GEM_DEFINITIONS, gemInstance, gemInventory} from '../skills/gem-instance
 import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../skills/gem-loadout.mjs';
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {gearArt, slotIconName} from './gear-art.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
-import {socketPositions} from './socket-board.mjs';
-import {paperDollHtml} from './paper-doll.mjs';
+import {gemColorName, gemDisplayName as displayName, gemDiscHtml} from './socket-board.mjs';
+import {equipmentPaperDollHtml} from './paper-doll.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -100,18 +99,6 @@ function gemRoles(definition) {
   return roles;
 }
 
-function gemColorName(definition) {
-  const colors = definition?.attributeColors ?? [];
-  if (colors.includes('red')) return '红';
-  if (colors.includes('green')) return '绿';
-  if (colors.includes('blue')) return '蓝';
-  const tags = definition?.tags ?? [];
-  if (tags.includes('strength')) return '红';
-  if (tags.includes('dexterity')) return '绿';
-  if (tags.includes('intelligence')) return '蓝';
-  return '白';
-}
-
 // Character level required to use this copy: the requirement row for the
 // gem's own level, falling back to the definition's base requirement.
 
@@ -121,7 +108,6 @@ function baseRequirementLevel(definitionId) {
   return GEM_DEFINITIONS[definitionId]?.unlockLevel ?? 1;
 }
 
-const displayName = (instance, definition) => definition ? pobGemDisplayName(instance.definitionId, gemRoles(definition).includes('辅助') ? 'support' : 'active').replace(/^PoB [^·]+· /, '') : `未知宝石（${instance.definitionId}）`;
 const gemTitle = (instance, definition) =>
   `${displayName(instance, definition)} 等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
 // Full PoE-style card for one owned instance (warehouse/picker/socket),
@@ -149,76 +135,6 @@ export function gemInstanceTip(state, instanceId, icon = () => '', note = '', st
     ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}
     ${note ? `<div class="gem-card-status">${escapeHtml(note)}</div>` : ''}
   </div>`;
-}
-
-function renderGemDisc(instance, definition, small = false) {
-  const color = colorClass[gemColorName(definition)] ?? 'white';
-  const support = gemRoles(definition).includes('辅助');
-  return `<span class="gem-disc gem-disc-${color}${support ? ' gem-disc-support' : ''}${small ? ' gem-disc-small' : ''}" aria-hidden="true"><span class="gem-disc-face">${gemIcon(instance.definitionId)||escapeHtml(displayName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`;
-}
-
-function linkBars(layout, positions) {
-  const bars = [];
-  for (const group of layout.linkGroups) {
-    for (let i = 0; i + 1 < group.length; i++) {
-      const [x1, y1] = positions[group[i]] ?? [0, 0];
-      const [x2, y2] = positions[group[i + 1]] ?? [0, 0];
-      const horizontal = y1 === y2;
-      bars.push(`<span class="gem-link-bar ${horizontal ? 'gem-link-h' : 'gem-link-v'}" style="--x:${Math.min(x1, x2)};--y:${Math.min(y1, y2)}" aria-hidden="true"></span>`);
-    }
-  }
-  return bars.join('');
-}
-
-function renderSocket(state, item, slot, index, color, positions) {
-  const instanceId = item.sockets.gemIds[index];
-  const instance = instanceId === null ? null : gemInstance(state, instanceId);
-  const definition = instance ? GEM_DEFINITIONS[instance.definitionId] : null;
-  const [x, y] = positions[index];
-  const selected = selectedSocket?.slot === slot && selectedSocket?.index === index;
-  const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
-  const style = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
-  if (instance) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击卸下，或拖到仓库卸下" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${renderGemDisc(instance, definition)}</button>`;
-  }
-  if (focusedGemId) {
-    return `<button type="button" class="${cls}" ${style} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" data-tip="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
-  }
-  return `<button type="button" class="${cls}" ${style} data-action="gem-pick-socket" data-tip="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotNames.get(slot) ?? slot)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
-}
-
-// One paper-doll cell (shared component with the bag page, see
-// paper-doll.mjs): item art behind, socket board overlaid. Empty slots
-// and socketless items show the slot name so the doll reads like the
-// equipment page.
-function renderDollSlot(state, slot, icon) {
-  const name = slotNames.get(slot) ?? slot;
-  const item = state.equipment?.[slot] ?? null;
-  const layout = socketLayout(item);
-  const hasSockets = Boolean(layout?.colors.length);
-  const label = item ? `${name} · ${item.name ?? '已装备物品'}` : `${name} · 未装备`;
-  let inner;
-  if (!item) {
-    // Same empty slot as the bag page: slot glyph, no text.
-    inner = `<span class="doll-empty" aria-hidden="true">${icon ? icon(slotIconName(slot)) : ''}</span>`;
-  } else {
-    // Same doll-item cell as the bag page (rarity inset border, natural-size
-    // art at full opacity); the skill page only overlays the socket board.
-    let board = '';
-    if (hasSockets) {
-      const positions = socketPositions(item, layout.colors.length);
-      const rows = Math.max(...positions.map(([, y]) => y)) + 1;
-      const cols = Math.max(...positions.map(([x]) => x)) + 1;
-      const sockets = layout.colors.map((color, index) => renderSocket(state, item, slot, index, color, positions)).join('');
-      board = `<div class="gem-board" style="--rows:${rows};--cols:${cols}" role="group" aria-label="${escapeHtml(name)}插槽">${linkBars(layout, positions)}${sockets}</div>`;
-    }
-    inner = `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot})}</span>${board}</div>`;
-  }
-  return {
-    inner,
-    className: 'gem-doll-slot',
-    attrs: `data-equipment-slot="${escapeHtml(slot)}" data-tip="${escapeHtml(label)}"`,
-  };
 }
 
 function detailBar(state, equippedGroups) {
@@ -285,7 +201,7 @@ function renderWarehouseTile(group) {
   // count; name/requirements live in the hover tooltip.
   const expanded = pickerDefinitionId === definitionId;
   return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" data-gem-instance="${escapeHtml(top.id)}" data-gem-note="${copies.length} 颗，点击展开选择，或拖到孔上装入">
-    ${renderGemDisc(top, definition, true)}
+    ${gemDiscHtml(top, definition, {small:true})}
     ${copies.length > 1 ? `<span class="gem-count-badge" aria-label="${copies.length} 颗">×${copies.length}</span>` : ''}
   </button>`;
 }
@@ -305,7 +221,7 @@ function renderPicker(state, groups) {
     // Cell shows only the gem icon with its level badge; quality and
     // requirement stay in the hover tooltip.
     return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击选中或拖到孔上">
-      ${renderGemDisc(instance, definition, true)}
+      ${gemDiscHtml(instance, definition, {small:true})}
     </button>`;
   });
   // 不足 6 颗也补空位，面板始终是 2×3 六格。
@@ -333,9 +249,9 @@ export function gemLoadoutView(state, {flaskRow = '', icon = null} = {}) {
   const inventory = gemInventory(state);
   if (focusedGemId && !inventory.some(instance => instance.id === focusedGemId)) focusedGemId = null;
   const groups = groupWarehouseGems(inventory);
-  // Same paper-doll component/layout as the bag page, socket contents only.
-  const dollHtml = paperDollHtml(SLOTS, ({id}) => renderDollSlot(state, id, icon),
-    {className: 'gem-paper-doll', label: '装备插槽'});
+  // Same paper-doll component as bag/craft pages, skill mode.
+  const dollHtml = equipmentPaperDollHtml(state, {slots: SLOTS, icon, mode: 'skill',
+    focusedGemId, selectedSocket});
   const warehouseHtml = groups.length
     ? groups.map(renderWarehouseTile).join('')
     : '<p class="muted">空</p>';

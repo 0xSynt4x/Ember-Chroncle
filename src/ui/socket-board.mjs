@@ -1,20 +1,22 @@
-// Read-only socket board for equipment hover/detail cards: socket
-// colours, gold link bars and socketed gems drawn graphically (same
-// classes as the skill page paper doll), no socket-count text.
+// The one socket renderer for every page: bag/craft hover overlay,
+// click-detail card and the skill page's interactive board all draw
+// through socketBoardHtml — same positions, link bars and gem discs,
+// only the mode differs. Socket positions follow the item footprint,
+// PoE-style: a 1-wide item (dagger/wand 1x3, thrusting sword 1x4)
+// stacks its sockets in one vertical column; a 2-wide item uses two
+// columns in snake order (2x2 up to 4, 2x3/2x4 up to 6). Link bars
+// connect consecutive positions, so they follow the same layout.
 import {GEM_DEFINITIONS, gemInstance} from '../skills/gem-instances.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
+import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {gemIcon} from './poe-icon.mjs';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
 const colorClass = {'红': 'red', '绿': 'green', '蓝': 'blue', '白': 'white'};
-// Socket positions follow the item footprint, PoE-style: a 1-wide item
-// (dagger/wand 1x3, thrusting sword 1x4) stacks its sockets in one
-// vertical column; a 2-wide item uses two columns in snake order
-// (2x2 up to 4, 2x3/2x4 up to 6). Link bars connect consecutive
-// positions, so they follow the same layout.
+
 export function socketPositions(item, count) {
   const {w} = itemSize(item);
   const cols = Math.max(1, Math.min(w, count));
@@ -25,26 +27,40 @@ export function socketPositions(item, count) {
   });
 }
 
-function gemColorName(definition) {
+export function gemColorName(definition) {
   const colors = definition?.attributeColors ?? [];
   if (colors.includes('red')) return '红';
   if (colors.includes('green')) return '绿';
   if (colors.includes('blue')) return '蓝';
+  const tags = definition?.tags ?? [];
+  if (tags.includes('strength')) return '红';
+  if (tags.includes('dexterity')) return '绿';
+  if (tags.includes('intelligence')) return '蓝';
   return '白';
 }
 
-function gemName(instance, definition) {
+const isSupport = definition => definition?.category === 'support'
+  || definition?.category === 'support-hybrid'
+  || (definition?.roles ?? []).includes('support');
+
+export function gemDisplayName(instance, definition) {
   if (!definition) return `未知宝石（${instance.definitionId}）`;
-  const support = definition.category === 'support'
-    || (definition.roles ?? []).includes('support');
-  return pobGemDisplayName(instance.definitionId, support ? 'support' : 'active')
+  return pobGemDisplayName(instance.definitionId, isSupport(definition) ? 'support' : 'active')
     .replace(/^PoB [^·]+· /, '');
 }
 
-export function socketBoardHtml(state, item) {
-  const layout = item?.sockets;
-  if (!layout?.colors?.length) return '';
-  const positions = socketPositions(item, layout.colors.length);
+const gemTitle = (instance, definition) =>
+  `${gemDisplayName(instance, definition)} 等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
+
+// Gem disc: real icon when available, coloured disc + first character
+// as fallback, level badge always. Shared by socket boards and the
+// gem warehouse/picker tiles.
+export function gemDiscHtml(instance, definition, {small = false} = {}) {
+  const color = colorClass[gemColorName(definition)] ?? 'white';
+  return `<span class="gem-disc gem-disc-${color}${isSupport(definition) ? ' gem-disc-support' : ''}${small ? ' gem-disc-small' : ''}" aria-hidden="true"><span class="gem-disc-face">${gemIcon(instance.definitionId) || escapeHtml(gemDisplayName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`;
+}
+
+function linkBarsHtml(layout, positions) {
   const bars = [];
   for (const group of layout.linkGroups ?? []) {
     for (let i = 0; i + 1 < group.length; i++) {
@@ -53,28 +69,69 @@ export function socketBoardHtml(state, item) {
       bars.push(`<span class="gem-link-bar ${y1 === y2 ? 'gem-link-h' : 'gem-link-v'}" style="--x:${Math.min(x1, x2)};--y:${Math.min(y1, y2)}" aria-hidden="true"></span>`);
     }
   }
+  return bars.join('');
+}
+
+// mode 'detail': read-only board for the click detail card.
+// mode 'overlay': read-only board inside the hover overlay (aria-hidden
+//   wrapper added by socketOverlayHtml).
+// mode 'interactive': skill page buttons (socket / unsocket / pick,
+//   drag source/target) — needs slot, slotName, selectedSocket,
+//   focusedGemId.
+export function socketBoardHtml(state, item, {
+  mode = 'detail', slot = '', slotName = '', selectedSocket = null, focusedGemId = null,
+} = {}) {
+  const layout = item?.sockets;
+  if (!layout?.colors?.length) return '';
+  validateSocketLayout(layout, layout.colors.length);
+  const positions = socketPositions(item, layout.colors.length);
   const sockets = layout.colors.map((color, index) => {
     const instanceId = layout.gemIds?.[index];
     const instance = instanceId ? gemInstance(state, instanceId) : null;
     const definition = instance ? GEM_DEFINITIONS[instance.definitionId] : null;
     const [x, y] = positions[index];
-    const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'} ${instance ? 'filled' : 'empty'}`;
-    const disc = instance
-      ? `<span class="gem-disc gem-disc-${colorClass[gemColorName(definition)]}${definition?.category === 'support' ? ' gem-disc-support' : ''}" aria-hidden="true"><span class="gem-disc-face">${gemIcon(instance.definitionId)||escapeHtml(gemName(instance, definition).slice(0, 1))}</span><span class="gem-disc-level">${instance.level}</span></span>`
-      : '';
-    return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}">${disc}</span>`;
+    const selected = mode === 'interactive'
+      && selectedSocket?.slot === slot && selectedSocket?.index === index;
+    const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
+    const disc = instance ? gemDiscHtml(instance, definition) : '';
+    if (mode !== 'interactive') {
+      return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}">${disc}</span>`;
+    }
+    const base = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
+    if (instance) {
+      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击卸下，或拖到仓库卸下" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
+    }
+    if (focusedGemId) {
+      return `<button type="button" class="${cls}" ${base} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" data-tip="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
+    }
+    return `<button type="button" class="${cls}" ${base} data-action="gem-pick-socket" data-tip="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
   }).join('');
   const rows = Math.max(...positions.map(([, y]) => y)) + 1;
   const cols = Math.max(...positions.map(([x]) => x)) + 1;
-  // Overlay fit: socket diameter as a share of the cell width (cqw),
-  // bounded by board width and item height so a 1-wide column is not
-  // squeezed by the two-column assumption.
+  // Socket diameter as a share of the item cell width (cqw), bounded by
+  // board width and item height so the board never overflows its
+  // footprint at any cell size.
   const {w, h} = itemSize(item);
   const fit = Math.floor(Math.min(92 / cols, 92 * h / (w * rows)));
+  const style = `--rows:${rows};--cols:${cols};--sockfit:${fit}`;
+  if (mode === 'interactive') {
+    return `<div class="gem-board socket-board-interactive" style="${style}" role="group" aria-label="${escapeHtml(slotName)}插槽">${linkBarsHtml(layout, positions)}${sockets}</div>`;
+  }
+  if (mode === 'overlay') {
+    return `<div class="gem-board socket-board-hover" style="${style}">${linkBarsHtml(layout, positions)}${sockets}</div>`;
+  }
   const names = layout.colors.map((color, index) => {
     const instanceId = layout.gemIds?.[index];
     const instance = instanceId ? gemInstance(state, instanceId) : null;
-    return instance ? `${gemName(instance, GEM_DEFINITIONS[instance.definitionId])} 等级${instance.level}` : `${color}孔`;
+    return instance ? `${gemDisplayName(instance, GEM_DEFINITIONS[instance.definitionId])} 等级${instance.level}` : `${color}孔`;
   });
-  return `<div class="gem-board socket-board-hover" style="--rows:${rows};--cols:${cols};--sockfit:${fit}" role="img" aria-label="插槽：${escapeHtml(names.join('、'))}">${bars.join('')}${sockets}</div>`;
+  return `<div class="gem-board socket-board-hover" style="${style}" role="img" aria-label="插槽：${escapeHtml(names.join('、'))}">${linkBarsHtml(layout, positions)}${sockets}</div>`;
+}
+
+// Hover overlay: sockets/links over the item icon while its cell is
+// hovered or focused (CSS :hover/:focus-visible), hidden otherwise.
+// aria-hidden so screen readers don't repeat the equipment tooltip.
+export function socketOverlayHtml(state, item) {
+  const board = socketBoardHtml(state, item, {mode: 'overlay'});
+  return board ? `<span class="socket-overlay" aria-hidden="true">${board}</span>` : '';
 }

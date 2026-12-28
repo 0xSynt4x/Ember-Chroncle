@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag,socketOverlayHtml} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopView,shopGemTip} from './ui/shop-view.mjs';
 import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
@@ -26,7 +26,8 @@ import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,es
 import {bountyView} from './ui/hunt-view.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
-import {gearIcon,slotIconName,gearArt} from './ui/gear-art.mjs';
+import {gearIcon,slotIconName} from './ui/gear-art.mjs';
+import {equipmentItemCellHtml} from './ui/paper-doll.mjs';
 import {currencyIcon,flaskIcon} from './ui/poe-icon.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {benchView} from './ui/bench-view.mjs';
@@ -1169,7 +1170,8 @@ function craftCenterHtml(item) {
     [...(item.prefixes||[]),...(item.suffixes||[])].some(a=>a.fractured)&&'分裂',
     item.corrupted&&'已腐化',item.mirrored&&'镜像',item.protected&&'已锁定',
   ].filter(Boolean);
-  return `<div class="craft-center-slot"><button type="button" class="grid-item craft-center-item ${item.rarity}" data-drag-id="${esc(item.id)}" data-craft-center="1" data-hover-item data-id="${esc(item.id)}" aria-label="${esc(item.name)}，悬停看属性，点击拿起拖回行囊">${gearArt(item)}${socketOverlayHtml(state,item)}${item.quality?`<small>+${item.quality}%</small>`:''}</button>${marks.length?`<span class="craft-marks">${marks.map(mark=>`<span class="craft-mark${mark==='已腐化'?' corrupted':''}">${esc(mark)}</span>`).join('')}</span>`:''}</div>`;
+  const cell=equipmentItemCellHtml(state,item,{esc,className:'grid-item craft-center-item',attrs:`data-drag-id="${esc(item.id)}" data-craft-center="1" data-hover-item data-id="${esc(item.id)}"`,ariaLabel:`${item.name}，悬停看属性，点击拿起拖回行囊`,extra:item.quality?`<small>+${item.quality}%</small>`:''});
+  return `<div class="craft-center-slot">${cell}${marks.length?`<span class="craft-marks">${marks.map(mark=>`<span class="craft-mark${mark==='已腐化'?' corrupted':''}">${esc(mark)}</span>`).join('')}</span>`:''}</div>`;
 }
 function mapCenterHtml(map) {
   if(!map)return `<div class="craft-stage-empty" role="img" aria-label="选择地图加工">${icon('map')}</div>`;
