@@ -74,7 +74,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const recovering=s.recovery>0,paused=!s.running;
   area.dataset.state=run?.camp?'camp':recovering?'recover':paused?'idle':e?.isBoss?'boss':'battle';
   text($('combat-status'),run?.camp?'营地抉择':recovering?'复苏中':paused?s.enemy?'已暂停':'营火休整':e?.isBoss?'首领战':'探索中');
-  text($('enemy-name'),(e?monsterDisplayName(e):null)||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':z.boss));
+  text($('enemy-name'),(e?monsterDisplayName(e):null)||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':(z.boss||`${z.name}首领`)));
   const pack=e?.pack;
   text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?e.isBoss?'首领':pack&&pack.size>1?`${pack.phase==='leader'?'主怪 + 随从':(MONSTER_RARITY[e.rarity]?.name||'敌人')+'怪群'} ×${pack.alive}/${pack.size}`:`${MONSTER_RARITY[e.rarity]?.name||'敌人'}`:s.running?'前行中':'区域首领');
   const pips=$('enemy-pack-pips');

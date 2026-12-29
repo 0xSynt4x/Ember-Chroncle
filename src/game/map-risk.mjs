@@ -17,7 +17,8 @@ export function mapModValue(def, tier, roll) {
   if (def.id === 'deadliness') {
     return (range.critMin + Math.floor(roll * (range.critMax - range.critMin + 1))) / 100;
   }
-  return +(def.min + (def.max - def.min) * roll).toFixed(3);
+  const [min,max]=def.bands?def.bands[tier<=5?0:tier<=10?1:2]:[def.min,def.max];
+  return +(min + (max - min) * roll).toFixed(3);
 }
 
 export function validMapMod(def, tier, value) {
@@ -28,7 +29,8 @@ export function validMapMod(def, tier, value) {
     const percent = Math.round(value * 100);
     return value === percent / 100 && percent >= range.critMin && percent <= range.critMax;
   }
-  return value >= def.min && value <= def.max;
+  const [min,max]=def.bands?def.bands[tier<=5?0:tier<=10?1:2]:[def.min,def.max];
+  return value >= min && value <= max;
 }
 
 export function critBonus(tier, value) {

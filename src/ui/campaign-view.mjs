@@ -47,7 +47,7 @@ function chapterTip(summary, unlocked) {
 function nodeTip(zone, status) {
   const lines = [
     `${zone.name} · Lv.${zone.level}`,
-    `首领：${zone.boss}`,
+    ...(zone.boss ? [`首领：${zone.boss}`] : []),
     status === 'current' ? '当前所在'
       : status === 'done' ? '已通关 · 点击前往'
         : status === 'locked' ? '未解锁 · 先击败前一区域首领'
@@ -106,7 +106,7 @@ export function campaignMapHtml({ zones, currentZone = null, highestZone = 0, bo
     return `<button type="button" class="campaign-node ${status}${isFinal ? ' final' : ''}"
       style="left:${pos[i].x}%;top:${pos[i].y}%;--zone-color:${zone.color}"
       data-action="zone" data-id="${zone.id}" ${status === 'locked' || busy ? 'aria-disabled="true"' : ''}
-      aria-label="${esc(zone.name)}，等级 ${zone.level}，首领 ${esc(zone.boss)}，${status === 'current' ? '当前所在' : status === 'done' ? '已通关' : status === 'locked' ? '未解锁' : '已解锁'}"
+      aria-label="${esc(zone.name)}，等级 ${zone.level}${zone.boss ? `，首领 ${esc(zone.boss)}` : '，无具名首领'}，${status === 'current' ? '当前所在' : status === 'done' ? '已通关' : status === 'locked' ? '未解锁' : '已解锁'}"
       data-tip="${esc(nodeTip(zone, status))}">${status === 'current' ? '<i class="campaign-node-pin" aria-hidden="true"></i>' : ''}<span class="campaign-node-dot"><b>${glyph}</b></span>${label}</button>`;
   }).join('');
 

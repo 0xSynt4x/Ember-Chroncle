@@ -7,10 +7,11 @@
 // 条件后缀，condition 字段写明触发条件，lines 为中文原文，引擎按条件结算。
 //
 // 万神殿效果为 3.19 版（含 3.20 才改的瑞斯拉萨：低血药剂回复在升级里、
-// 不在基础里）。升级 boss/地图分配随异界图池每赛季轮换，此处用 PoE Wiki
-// 万神殿表的一套完整分配（boss 与地图均 ≤3.19 已存在），未锁定 3.19 当季
-// 分配；引擎接线时如需当季口径再逐个核。boss/地图中文名未核实的保留英文，
-// 与 campaign-data.mjs 同口径，不编造译名。
+// 不在基础里）。升级 boss/地图分配已锁定 3.19 当季（Lake of Kalandra）：
+// 依据 GGG 2022-08-16 官方过滤器帖的 11 槽改名名单 + PoE Wiki 数据模块
+// Module:Pantheon/pantheon souls 2022-12-02 当季修订逐槽核对；Wiki 万神殿
+// 主表当时滞后未更新（旧分配），不可用。boss/map 为简中名（PoEDB cn /
+// 踩蘑菇核实），bossEn/mapEn 为英文键，解锁按 mapEn 稳定匹配。
 
 const freeze = value => {
   if (value && typeof value === 'object') {
@@ -68,12 +69,12 @@ export const PANTHEON_MAJOR = freeze([
         stats: { movementSpeedPerNearbyEnemy: .01, movementSpeedCap: .08 } },
     ],
     upgrades: [
-      { id: 'lunaris-1', boss: "Sebbert, Crescent's Point", map: 'Moon Temple Map',
+      { id: 'lunaris-1', boss: '新月之纪瑟伯特', bossEn: "Sebbert, Crescent's Point", map: '月影神殿', mapEn: 'Moon Temple',
         effects: [{ text: '10% 几率闪避投射物', stats: { avoidProjectilesChance: .10 } }] },
-      { id: 'lunaris-2', boss: 'The Winged Death', map: 'Channel Map',
+      { id: 'lunaris-2', boss: '骨法师伯托克', bossEn: 'Burtok', map: '魔影墓场', mapEn: 'Necropolis',
         effects: [{ text: '近期受击时，承受的元素伤害降低 6%', condition: 'hitRecently',
           stats: { elementalDamageTakenPct: -.06 } }] },
-      { id: 'lunaris-3', boss: 'Ormud, Fiend of the Flood', map: 'Forking River Map',
+      { id: 'lunaris-3', boss: '丛林巨石', bossEn: 'Titan of the Grove', map: '干潮林地', mapEn: 'Peninsula',
         effects: [{ text: '闪避已连锁的投射物', stats: { avoidChainedProjectiles: true } }] },
     ],
   },
@@ -84,12 +85,12 @@ export const PANTHEON_MAJOR = freeze([
       { text: '承受的持续伤害降低 10%', stats: { dotDamageTakenPct: -.10 } },
     ],
     upgrades: [
-      { id: 'arakaali-1', boss: 'Maligaro the Mutilator', map: 'Overgrown Shrine Map',
+      { id: 'arakaali-1', boss: '巨猿原祖', bossEn: 'The Primal One', map: '惊惧树丛', mapEn: 'Thicket',
         effects: [{ text: '近期停止承受持续伤害时，生命与能量护盾回复速度提高 20%',
           condition: 'stoppedTakingDotRecently', stats: { recoveryRatePct: .20 } }] },
-      { id: 'arakaali-2', boss: 'Enticer of Rot', map: 'Spider Forest Map',
+      { id: 'arakaali-2', boss: '丛林皇蛛', bossEn: 'Queen of the Great Tangle', map: '剧毒林谷', mapEn: 'Jungle Valley',
         effects: [{ text: '你身上的减益效果消退速度加快 20%', stats: { debuffExpireFasterPct: .20 } }] },
-      { id: 'arakaali-3', boss: 'Hybrid Widow', map: 'Arachnid Tomb Map',
+      { id: 'arakaali-3', boss: '虚空之异', bossEn: 'Void Anomaly', map: '幽暗地穴', mapEn: 'Grotto',
         effects: [{ text: '+40% 混沌抗性（仅对持续伤害）', stats: { chaosResistanceAgainstDot: .40 } }] },
     ],
   },
@@ -103,13 +104,13 @@ export const PANTHEON_MAJOR = freeze([
         stats: { areaHitDamageTakenLessChance: .20, areaHitDamageTakenLessPct: .50 } },
     ],
     upgrades: [
-      { id: 'solaris-1', boss: 'Fire and Fury', map: 'Lava Chamber Map',
+      { id: 'solaris-1', boss: '炎灵密卡拉', bossEn: 'Megaera', map: '陨坑', mapEn: 'Crater',
         effects: [{ text: '近期未受击时，承受的元素伤害降低 8%', condition: 'notHitRecently',
           stats: { elementalDamageTakenPct: -.08 } }] },
-      { id: 'solaris-2', boss: 'Kitava, The Destroyer', map: 'Lava Lake Map',
+      { id: 'solaris-2', boss: '炽怒之灵', bossEn: 'Fire and Fury', map: '熔岩之殿', mapEn: 'Lava Chamber',
         effects: [{ text: '近期承受过暴击时，暴击不对你造成额外伤害', condition: 'takenCritRecently',
           stats: { noExtraDamageFromCrits: true } }] },
-      { id: 'solaris-3', boss: "Jorus, Sky's Edge", map: 'Temple Map',
+      { id: 'solaris-3', boss: '毁灭者奇塔弗', bossEn: 'Kitava, The Destroyer', map: '熔岩之湖', mapEn: 'Lava Lake',
         effects: [{ text: '50% 几率避免暴击造成的异常状态', stats: { avoidAilmentsFromCritChance: .50 } }] },
     ],
   },
@@ -121,11 +122,11 @@ export const PANTHEON_MAJOR = freeze([
         stats: { stunImmuneAfterStunOrBlockSeconds: 2 } },
     ],
     upgrades: [
-      { id: 'brineKing-1', boss: 'Puruna, the Challenger', map: 'Atoll Map',
+      { id: 'brineKing-1', boss: '被诅咒的克莱奔船长', bossEn: 'Captain Clayborne', map: '冻结之舱', mapEn: 'Frozen Cabins',
         effects: [{ text: '30% 眩晕与格挡回复提高', stats: { stunAndBlockRecoveryPct: .30 } }] },
-      { id: 'brineKing-2', boss: 'Merveil, the Returned', map: 'Underground Sea Map',
-        effects: [{ text: '100% 几率避免被冰冻', stats: { avoidFreezeChance: 1 } }] },
-      { id: 'brineKing-3', boss: 'Glace', map: 'Beach Map',
+      { id: 'brineKing-2', boss: '光明姐妹娥拉', bossEn: 'Ara, Sister of Light', map: '寒霜之河', mapEn: 'Cold River',
+        effects: [{ text: '不会被冰冻', stats: { cannotBeFrozen: true } }] },
+      { id: 'brineKing-3', boss: '复生者莫薇儿', bossEn: 'Merveil, the Returned', map: '滨海幽穴', mapEn: 'Underground Sea',
         effects: [{ text: '冰缓对你的效果降低 50%', stats: { chillEffectTakenPct: -.50 } }] },
     ],
   },
@@ -140,7 +141,7 @@ export const PANTHEON_MINOR = freeze([
       { text: '50% 几率反射诅咒', stats: { reflectHexChance: .50 } },
     ],
     upgrades: [
-      { id: 'yugul-1', boss: "Oriath's Vigil", map: 'Courtyard Map',
+      { id: 'yugul-1', boss: '苦痛主教', bossEn: 'Pagan Bishop of Agony', map: '咒怨陵墓', mapEn: 'Cursed Crypt',
         effects: [{ text: '诅咒对你的效果降低 30%', stats: { curseEffectTakenPct: -.30 } }] },
     ],
   },
@@ -153,7 +154,7 @@ export const PANTHEON_MINOR = freeze([
       { text: '流血时移动不会使你承受额外伤害', stats: { movingWhileBleedingNoExtraDamage: true } },
     ],
     upgrades: [
-      { id: 'ralakesh-1', boss: 'Leif, the Swift-Handed', map: 'Castle Ruins Map',
+      { id: 'ralakesh-1', boss: '玫红女妖', bossEn: 'The Sanguine Siren', map: '玫红神殿', mapEn: 'Crimson Temple',
         effects: [{ text: '身上有至少 5 层腐化之血时，不会被施加腐化之血',
           stats: { corruptedBloodImmuneAtStacks: 5 } }] },
     ],
@@ -166,7 +167,7 @@ export const PANTHEON_MINOR = freeze([
       { text: '身上有至少 3 层中毒时，你不会中毒', stats: { poisonImmuneAtStacks: 3 } },
     ],
     upgrades: [
-      { id: 'shakari-1', boss: 'Terror of the Infinite Drifts', map: 'Desert Spring Map',
+      { id: 'shakari-1', boss: '不息之影', bossEn: 'The Restless Shade', map: '荒坟凹地', mapEn: 'Grave Trough',
         effects: [
           { text: '承受的混沌伤害降低 5%', stats: { chaosDamageTakenPct: -.05 } },
           { text: '站在腐蚀地面上时，承受的混沌持续伤害降低 25%', condition: 'onCausticGround',
@@ -181,7 +182,7 @@ export const PANTHEON_MINOR = freeze([
       { text: '你身上的点燃持续时间缩短 60%', stats: { igniteDurationTakenLessPct: .60 } },
     ],
     upgrades: [
-      { id: 'abberath-1', boss: 'Mephod, the Earth Scorcher', map: 'Summit Map',
+      { id: 'abberath-1', boss: '撼地者米福德', bossEn: 'Mephod, the Earth Scorcher', map: '寒顶之巅', mapEn: 'Summit',
         effects: [
           { text: '不受燃烧地面影响', stats: { unaffectedByBurningGround: true } },
           { text: '在燃烧地面上时移动速度提高 10%', condition: 'onBurningGround',
@@ -197,7 +198,7 @@ export const PANTHEON_MINOR = freeze([
         stats: { physicalDamageReductionPerSecondStationary: .03, physicalDamageReductionCap: .09 } },
     ],
     upgrades: [
-      { id: 'tukohama-1', boss: 'Sumter the Twisted', map: 'Estuary Map',
+      { id: 'tukohama-1', boss: '诅咒之王', bossEn: 'The Cursed King', map: '夜语幽林', mapEn: 'Dark Forest',
         effects: [{ text: '静止时每秒回复 2% 生命', condition: 'stationary',
           stats: { lifeRegenPct: .02 } }] },
     ],
@@ -210,7 +211,7 @@ export const PANTHEON_MINOR = freeze([
         stats: { lifeFlaskChargesPer3Seconds: 3 } },
     ],
     upgrades: [
-      { id: 'ryslatha-1', boss: 'Gorulis, Will-Thief', map: 'Infested Valley Map',
+      { id: 'ryslatha-1', boss: '利希斯啸夜', bossEn: 'Lycius', map: '巢穴', mapEn: 'Lair',
         effects: [{ text: '低血时使用药剂的生命回复提高 60%', condition: 'lowLife',
           stats: { lifeRecoveryFromFlasksPct: .60 } }] },
     ],
@@ -222,7 +223,7 @@ export const PANTHEON_MINOR = freeze([
       { text: '感电对你的效果降低 60%', stats: { shockEffectTakenPct: -.60 } },
     ],
     upgrades: [
-      { id: 'garukhan-1', boss: 'Preethi, Eye-Pecker', map: 'Desert Map',
+      { id: 'garukhan-1', boss: '瓦瑟瑞斯', bossEn: 'Visceris', map: '长草遗迹', mapEn: 'Overgrown Ruin',
         effects: [
           { text: '不会被致盲', stats: { cannotBeBlinded: true } },
           { text: '不会被阻碍', stats: { cannotBeMaimed: true } },
@@ -237,7 +238,7 @@ export const PANTHEON_MINOR = freeze([
         stats: { physicalDamageReductionPerHitTakenRecently: .01, physicalDamageReductionCap: .05 } },
     ],
     upgrades: [
-      { id: 'gruthkul-1', boss: "Erebix, Light's Bane", map: 'Cemetery Map',
+      { id: 'gruthkul-1', boss: '光明克星阿尔碧斯', bossEn: "Erebix, Light's Bane", map: '晨曦墓地', mapEn: 'Cemetery',
         effects: [{ text: '近期用攻击击中你的敌人攻击速度降低 8%', condition: 'enemyHitYouRecently',
           stats: { enemyAttackSpeedReducedPct: .08 } }] },
     ],
@@ -276,6 +277,127 @@ export function pantheonEffects(majorId = null, minorId = null, upgradedIds = []
     }
   }
   return { lines, stats, conditions };
+}
+
+// ---- 万神殿运行时结算 ----
+// 把条件型效果按当前战斗状态折成引擎已有 stat 通道。context 由引擎
+// 提供：nearbyEnemies 附近存活敌人数、hitRecently/takenCritRecently/
+// stoppedTakingDotRecently/lifeFlaskUsedRecently 近期（4 秒）标记、
+// stationarySeconds 本场静止秒数、hitsTakenRecently 近期受击次数、
+// onBurningGround/onCausticGround 敌对地面、lowLife 低血、inCombat
+// 战斗中（「移动时」按用户拍板以战斗中判定，与 Darting Movements
+// 同口径）、stunnedOrBlockedStunRecently 过去 2 秒被眩晕或格挡了
+// 眩晕击中。无对应模型的条件（连锁投射物、范围击中份额、玩家
+// 腐化之血来源）不在此处近似，stats 原样保留在 pantheonEffects
+// 里并在计划文件列拍板。
+export function pantheonRuntimeStats(majorId = null, minorId = null,
+    upgradedIds = [], context = {}) {
+  const {stats} = pantheonEffects(majorId, minorId, upgradedIds);
+  const out = {};
+  const add = (key, value) => { if (value) out[key] = (out[key] || 0) + value; };
+  const nearby = Math.max(0, Math.floor(context.nearbyEnemies || 0));
+  // 月影：附近每敌 1% 额外物理减免/移速，各封顶 8%。
+  if (stats.physicalDamageReductionPerNearbyEnemy)
+    add('physicalReduction', Math.min(.08,
+      stats.physicalDamageReductionPerNearbyEnemy * nearby));
+  if (stats.movementSpeedPerNearbyEnemy)
+    add('movementSpeed', Math.min(.08,
+      stats.movementSpeedPerNearbyEnemy * nearby));
+  if (stats.avoidProjectilesChance)
+    add('avoidProjectilesChance', stats.avoidProjectilesChance);
+  // 日耀：附近只有一个敌人时 6% 额外物理减免。
+  if (majorId === 'solaris' && nearby === 1)
+    add('physicalReduction', .06);
+  // 元素承伤降低：月影升级（近期受击）与日耀升级（近期未受击）
+  // 二选一激活，条件不满足不生效。
+  if (stats.elementalDamageTakenPct) {
+    const active = majorId === 'lunaris' ? context.hitRecently
+      : majorId === 'solaris' ? !context.hitRecently : false;
+    if (active) { add('elementalDamageTakenLessPct', -stats.elementalDamageTakenPct);
+      add('elementalDotDamageTakenLessPct', -stats.elementalDamageTakenPct); }
+  }
+  if (stats.noExtraDamageFromCrits && context.takenCritRecently)
+    out.noExtraCritDamageTaken = 1;
+  if (stats.avoidAilmentsFromCritChance)
+    add('avoidAilmentsFromCritChance', stats.avoidAilmentsFromCritChance);
+  // 阿拉卡力：持续伤害承伤、回复速度、减益消退、混沌抗性对持续伤害。
+  if (stats.dotDamageTakenPct) add('damageTakenFromDotPct', stats.dotDamageTakenPct);
+  if (stats.recoveryRatePct && context.stoppedTakingDotRecently) {
+    add('lifeRecoveryRatePct', stats.recoveryRatePct);
+    add('energyShieldRecoveryRatePct', stats.recoveryRatePct);
+  }
+  if (stats.debuffExpireFasterPct)
+    add('debuffExpireFasterPct', stats.debuffExpireFasterPct);
+  if (stats.chaosResistanceAgainstDot)
+    add('chaosResistanceAgainstDotPct', stats.chaosResistanceAgainstDot);
+  // 惊海之王：眩晕免疫窗、眩晕/格挡回复、冰冻避免、冰缓效果。
+  if (stats.stunImmuneAfterStunOrBlockSeconds
+      && context.stunnedOrBlockedStunRecently)
+    out.pantheonStunImmune = 1;
+  if (stats.stunAndBlockRecoveryPct) {
+    add('stunRecovery', stats.stunAndBlockRecoveryPct);
+    add('blockRecoveryPct', stats.stunAndBlockRecoveryPct);
+  }
+  if (stats.avoidFreezeChance) add('freezeAvoidance', stats.avoidFreezeChance);
+  if (stats.cannotBeFrozen) out.freezeImmune = 1;
+  if (stats.chillEffectTakenPct) add('chillEffectTakenPct', stats.chillEffectTakenPct);
+  // 尤古尔：反伤降低、反射诅咒、诅咒效果降低。
+  if (stats.reflectedDamageTakenPct) {
+    add('reducedReflectedDamageTakenPct', -stats.reflectedDamageTakenPct);
+    add('reducedReflectedPhysicalDamageTakenPct', -stats.reflectedDamageTakenPct);
+    add('reducedReflectedElementalDamageTakenPct', -stats.reflectedDamageTakenPct);
+  }
+  if (stats.reflectHexChance) add('reflectHexChance', stats.reflectHexChance);
+  if (stats.curseEffectTakenPct)
+    add('reducedCurseEffectOnPlayerPct', -stats.curseEffectTakenPct);
+  // 拉克斯：移动（战斗中判定）时物理持续伤害降低。
+  if (stats.physicalDotDamageTakenPct && context.inCombat)
+    add('physicalDotDamageTakenLessPct', -stats.physicalDotDamageTakenPct);
+  if (stats.corruptedBloodImmuneAtStacks)
+    out.corruptedBloodImmuneAtStacks = stats.corruptedBloodImmuneAtStacks;
+  // 沙卡丽：中毒持续时间/层数免疫、混沌承伤、腐蚀地面混沌持续承伤。
+  if (stats.poisonDurationTakenLessPct)
+    add('poisonDurationTakenLessPct', stats.poisonDurationTakenLessPct);
+  if (stats.poisonImmuneAtStacks)
+    out.poisonImmuneAtStacks = stats.poisonImmuneAtStacks;
+  if (stats.chaosDamageTakenPct) {
+    add('chaosDamageTakenLessPct', -stats.chaosDamageTakenPct);
+    add('chaosDotTakenReducedPct', -stats.chaosDamageTakenPct);
+  }
+  if (stats.chaosDotDamageTakenPct && context.onCausticGround)
+    add('chaosDotTakenReducedPct', -stats.chaosDotDamageTakenPct);
+  // 艾贝拉斯：点燃持续时间、燃烧地面免疫与移速。
+  if (stats.igniteDurationTakenLessPct)
+    add('igniteDurationTakenPct', -stats.igniteDurationTakenLessPct);
+  if (stats.unaffectedByBurningGround) out.unaffectedByBurningGround = 1;
+  if (minorId === 'abberath' && upgradedIds.includes('abberath-1')
+      && context.onBurningGround)
+    add('movementSpeed', .10);
+  // 图克哈玛：静止每秒 3% 额外物理减免封顶 9%，升级静止回血。
+  if (stats.physicalDamageReductionPerSecondStationary)
+    add('physicalReduction', Math.min(.09,
+      stats.physicalDamageReductionPerSecondStationary
+        * Math.floor(Math.max(0, context.stationarySeconds || 0))));
+  if (minorId === 'tukohama' && upgradedIds.includes('tukohama-1')
+      && context.inCombat)
+    add('lifeRegenPct', .02);
+  // 瑞斯拉萨：近期未用生命药剂时充能，低血药剂回复。
+  if (stats.lifeFlaskChargesPer3Seconds && !context.lifeFlaskUsedRecently)
+    add('lifeFlaskChargesPer3s', stats.lifeFlaskChargesPer3Seconds);
+  if (stats.lifeRecoveryFromFlasksPct && context.lowLife)
+    add('flaskLifeRecoveryPct', stats.lifeRecoveryFromFlasksPct);
+  // 加鲁汗：感电效果、致盲/阻碍免疫。
+  if (stats.shockEffectTakenPct) add('shockEffectTakenPct', stats.shockEffectTakenPct);
+  if (stats.cannotBeBlinded) out.blindImmune = 1;
+  if (stats.cannotBeMaimed) out.maimImmune = 1;
+  // 格鲁斯库尔：近期每受击 1% 额外物理减免封顶 5%，攻击者减攻速。
+  if (stats.physicalDamageReductionPerHitTakenRecently)
+    add('physicalReduction', Math.min(.05,
+      stats.physicalDamageReductionPerHitTakenRecently
+        * Math.max(0, Math.floor(context.hitsTakenRecently || 0))));
+  if (stats.enemyAttackSpeedReducedPct)
+    add('enemyAttackSpeedReducedPct', stats.enemyAttackSpeedReducedPct);
+  return out;
 }
 
 // ---- 升华试炼 / 迷宫（普通/残酷/无情/永恒，各 +2 升华点，共 8 点） ----

@@ -44,7 +44,7 @@ test('pantheon: 4 major with 3 upgrades, 8 minor with 1, all named and unlockabl
       assert.ok(effect.stats && Object.keys(effect.stats).length, `${god.id}: ${effect.text}`);
     }
     for (const upgrade of god.upgrades) {
-      assert.ok(upgrade.boss && upgrade.map.endsWith(' Map'), upgrade.id);
+      assert.ok(/[\u4e00-\u9fff]/.test(upgrade.boss) && /[\u4e00-\u9fff]/.test(upgrade.map) && upgrade.bossEn && upgrade.mapEn, upgrade.id);
       upgradeIds.push(upgrade.id);
     }
   }
@@ -124,7 +124,7 @@ test('campaignRewardStats aggregates bandit + pantheon + penalty + points', () =
   });
   assert.equal(result.stats.elementalResistance, .15);
   assert.equal(result.stats.manaRegenFlat, 5);
-  assert.equal(result.stats.avoidFreezeChance, 1);
+  assert.equal(result.stats.cannotBeFrozen, true);
   assert.equal(result.stats.chaosResistance, -.6);
   assert.equal(result.passivePoints, 0);
   assert.equal(result.ascendancyPoints, 4);

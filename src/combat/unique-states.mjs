@@ -1002,9 +1002,11 @@ export function uniqueStatesOnHitTaken(s, stats, ctx) {
   // Player poison infliction (Apep's): poison DPS is 30% of the hit per
   // second for 2 seconds, the original poison base.
   const poisonChance = sumRolled(s, LINES.poisonChanceSelf) / 100;
-  if (poisonChance > 0 && !stats.poisonImmune && ctx.rng() < poisonChance) {
+  if (poisonChance > 0 && !stats.poisonImmune && ctx.rng() < poisonChance
+      && !(stats.poisonImmuneAtStacks && u.poisons.length >= stats.poisonImmuneAtStacks)) {
     const slower = sumRolled(s, LINES.poisonExpireSlower) / 100;
-    u.poisons.push({rate: ctx.raw * .3, remaining: 2 * (1 + slower)});
+    u.poisons.push({rate: ctx.raw * .3,
+      remaining: 2 * (1 + slower) * Math.max(0, 1 - (stats.poisonDurationTakenLessPct || 0))});
   }
   const smoke=findLines(s, LINES.maloneySmoke)[0];
   if (smoke && ctx.rng() < Number(smoke.match[1])/100)
@@ -1153,7 +1155,7 @@ export function tickUniqueStates(s, stats, dt, ctx) {
     let rate = 0;
     for (const poison of u.poisons) {
       rate += poison.rate;
-      poison.remaining -= dt;
+      poison.remaining -= dt * (1 + Math.max(0, stats.debuffExpireFasterPct || 0));
     }
     u.poisons = u.poisons.filter(poison => poison.remaining > 0);
     // Solaris Lorica: reduced chaos damage taken over time (poison).

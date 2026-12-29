@@ -563,7 +563,7 @@ export function experienceRewards(s,map=s.activeMap?.item){
 }
 export function currentArea(s){
   if(!s.activeMap)return expeditionArea(s)??ZONES[s.zoneId];
-  const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`,boss:map.boss||def?.boss||'',monsters:['异界怪物','地图守卫','虚空生物'],color:'#c897e8',subtitle:def?.en||''};
+  const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`,boss:map.boss||def?.boss||'',monsters:['骷髅','僵尸','蜘蛛'],color:'#c897e8',subtitle:def?.en||''};
 }
 export function storeMap(s,map){
   // Keep one slot for the completion refund while a map is being consumed.

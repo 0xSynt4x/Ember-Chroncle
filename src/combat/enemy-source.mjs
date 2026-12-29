@@ -13,10 +13,10 @@
 // (share .5); constructs occasionally shoot (share .25); animals and
 // ghosts never make projectile attacks (share 0, their elemental
 // portion is the spell channel already modelled in defense.mjs).
-const GHOST = /亡魂|怨灵|幽灵|亡者|缚魂|界外之影|无名之王|永夜之王/;
-const ANIMAL = /蟹|狼|蛛|蝎|兽|蠕行者|食腐者|潜行者|孢子行者|吞噬者|永冻之喉|腐根/;
-const CONSTRUCT = /魔像|巨人|傀儡|圣像|群星之遗|守望者/;
-const RANGED = /猎手|弓|弩|投掷/;
+const GHOST = /亡魂|怨灵|幽灵|亡者|亡灵|浮灵|缚魂|界外之影|无名之王|永夜之王|Ghost|Wraith|Spirit/;
+const ANIMAL = /蟹|狼|蛛|蝎|兽|鸟|蛇|猿|鬣狗|蠕行者|食腐者|潜行者|孢子行者|吞噬者|永冻之喉|腐根|织网者|海妖|Basilisk|Boulderback|Droolmaw|Plaguewing|Brood|Widow|Beast|Tunnelworm/;
+const CONSTRUCT = /魔像|巨人|傀儡|圣像|构造体|群星之遗|守望者|Golem|Construct/;
+const RANGED = /猎手|弓|弩|投掷|箭|Archer|Hunter/;
 
 export function classifyEnemySource(name = '') {
   const kind = GHOST.test(name) ? 'ghost'

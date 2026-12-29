@@ -382,6 +382,12 @@ export function tickFlaskCharges(s, r) {
   if (r.lifeFlaskChargesPer3s) {
     const gain = r.lifeFlaskChargesPer3s * (1 + (r.flaskChargeGainPct || 0));
     s.flaskCharges = Math.min(30, round(s.flaskCharges + gain));
+    for (const slot of s.flasks || []) {
+      if (!slot.flask || slot.flask.kind === 'tincture') continue;
+      if (!['life', 'hybrid'].includes(flaskBase(slot.flask.baseId)?.kind)) continue;
+      slot.charges = Math.min(flaskChargesMax(slot.flask),
+        round((slot.charges || 0) + gain));
+    }
   }
   if (r.manaFlaskChargesPer3s) chargeManaFlask(s, r, r.manaFlaskChargesPer3s);
   // Greatwolf enchant: utility flasks gain charges per second.

@@ -69,11 +69,12 @@ export function playerAilmentText(state = {}) {
 }
 
 export function enemyCritMultiplier(stats) {
+  if (stats.noExtraCritDamageTaken) return 1;
   return 1 + stats.enemyCritExtra * Math.max(0, 1 - stats.reducedExtraCritDamageTaken);
 }
 
 export function inflictPlayerAilment(s, stats, raw, suppressed, random,
-    {forceChance = false} = {}) {
+    {forceChance = false, crit = false} = {}) {
   const chance = probability(stats.enemyAilmentChance, '异常状态几率');
   if (!Number.isFinite(raw)) throw Error('敌人命中伤害无效。');
   if (raw <= 0) return;
@@ -109,7 +110,9 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random,
     const elementalAvoidance = probability(stats.elementalAilmentAvoidance, '元素异常避免几率');
     const specificAvoidance = probability(stats[key + 'Avoidance'], `${labels[key]}避免几率`);
     // Elemental and ailment-specific avoidance add together, capped at certainty.
-    const avoidance = Math.min(1, elementalAvoidance + specificAvoidance);
+    const critAvoidance = crit
+      ? probability(stats.avoidAilmentsFromCritChance, '避免暴击异常几率') : 0;
+    const avoidance = Math.min(1, elementalAvoidance + specificAvoidance + critAvoidance);
     if (avoidance === 1 || (avoidance > 0 && roll(() => random(s)) < avoidance)) continue;
     // Fire Attunement / Hibernator / Capacitor: cannot be re-ailmented if
     // ailmented recently (4 seconds).
@@ -217,7 +220,8 @@ export function tickPlayerAilments(s, stats, dt) {
   if (state.ignite > 0) {
     const raw = state.rate * Math.min(dt, state.ignite);
     if (!Number.isFinite(raw)) throw Error('点燃伤害无效。');
-    const mitigated = Math.max(0, raw * (1 - stats.fireResistance) * damageTakenFromDot * lessDamageTakenFromDot);
+    const mitigated = Math.max(0, raw * (1 - stats.fireResistance) * damageTakenFromDot * lessDamageTakenFromDot
+      * Math.max(0, 1 - (stats.elementalDotDamageTakenLessPct || 0)));
     loseResources(s, stats, mitigated);
     Object.assign(s.lastWound, {kind:'ignite', raw, mitigated});
   }
@@ -242,12 +246,15 @@ export function tickPlayerAilments(s, stats, dt) {
     const bleedReduction = stats.bleedDamageTakenAsChaos
       ? Math.min(.9, Math.max(0, stats.chaosImmune ? 1 : stats.chaosResistance ?? 0))
       : Math.min(.9, Math.max(0, reduction));
-    const mitigated = raw * (1 - bleedReduction) * damageTakenFromDot * lessDamageTakenFromDot;
+    const mitigated = raw * (1 - bleedReduction) * damageTakenFromDot * lessDamageTakenFromDot
+      * Math.max(0, 1 - (stats.physicalDotDamageTakenLessPct || 0));
     loseResources(s, stats, mitigated);
     Object.assign(s.lastWound, {kind:'bleed', raw, mitigated});
   }
-  state.bleeds = state.bleeds.map(bleed => ({...bleed, remaining:bleed.remaining-dt})).filter(bleed => bleed.remaining > 0);
-  for (const key of Object.keys(durations)) state[key] = Math.max(0, state[key] - dt);
+  const expireFactor = 1 + Math.max(0, stats.debuffExpireFasterPct || 0);
+  state.bleeds = state.bleeds.map(bleed => ({...bleed, remaining:bleed.remaining-dt*expireFactor})).filter(bleed => bleed.remaining > 0);
+  for (const key of Object.keys(durations)) state[key] = Math.max(0, state[key] - dt*expireFactor);
+
   if (!state.ignite) state.rate = 0;
 }
 

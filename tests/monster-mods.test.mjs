@@ -32,10 +32,10 @@ test('rarity and mods scale life, damage and speed', () => {
 
 test('resistance and physical reduction mods reach enemy defense', () => {
   const s = createGame('shadow', 3);
-  const e = {hp:100, maxHp:100, rarity:'rare', monsterMods:['empowered-elements','steel-infused'], ailments:[]};
+  const e = {hp:100, maxHp:100, rarity:'rare', monsterMods:['flameweaver','steel-infused'], ailments:[]};
   const plain = enemyDefense(s, {hp:100, maxHp:100, ailments:[]}, {});
   const modded = enemyDefense(s, e, {});
-  assert.ok(Math.abs(modded.resistance.fire - plain.resistance.fire - .3) < 1e-9);
+  assert.ok(Math.abs(modded.resistance.fire - plain.resistance.fire - .5) < 1e-9);
   assert.ok(modded.physicalReduction >= plain.physicalReduction + .24);
 });
 

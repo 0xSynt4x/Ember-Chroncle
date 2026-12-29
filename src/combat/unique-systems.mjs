@@ -483,6 +483,10 @@ export function applyCurseToPlayer(s, stats, nameOrId, duration = 8, {level = 1,
     appliedAt: s.elapsed, duration: scaledDuration, scale, level};
   if (has(s, LINES.hexReflection) && s.enemy?.hp > 0)
     applyUniqueCurse(s, stats, id, {ignoreLimit: true});
+  // Yugul: chance to reflect the hex to the enemy (you stay cursed).
+  else if (stats?.reflectHexChance && s.enemy?.hp > 0
+      && (()=>{let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;})() < Math.min(1, stats.reflectHexChance))
+    applyUniqueCurse(s, stats, id, {ignoreLimit: true});
   return id;
 }
 export function playerCurseCount(s) {
@@ -1740,8 +1744,11 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
   const now = s.elapsed;
   u.stolen = u.stolen.filter(entry => entry.until > now);
   const hadTemporalChains = Boolean(u.playerCurses['mechanic-curse-chains']);
-  for (const [id, entry] of Object.entries(u.playerCurses))
+  for (const [id, entry] of Object.entries(u.playerCurses)) {
+    if (stats?.debuffExpireFasterPct && entry.until > now)
+      entry.until -= dt * Math.max(0, stats.debuffExpireFasterPct);
     if (entry.until <= now) delete u.playerCurses[id];
+  }
   if (hadTemporalChains && !u.playerCurses['mechanic-curse-chains'] &&
       stats?.curseSelfTemporalChains && s.rage)
     s.rage.value = stats.rageCap || 50;

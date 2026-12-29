@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ZONES } from '../src/core/data.mjs';
 import { campaignMapHtml, actSummary, nodePositions } from '../src/ui/campaign-view.mjs';
+import { CAMPAIGN_AREAS } from '../src/data/campaign-data.mjs';
+import { MAP_CATALOG } from '../src/data/map-data.mjs';
 
 const bosses = Array(ZONES.length).fill(0);
 bosses[0] = 1; bosses[1] = 1;
@@ -64,4 +66,15 @@ test('app wires the graphical map and drops the old text route', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.campaign-canvas\{/);
   assert.doesNotMatch(css, /\.campaign-route\{|\.campaign-track\{|\.campaign-link\{/);
+});
+
+test('boss display names are Chinese; 22 campaign areas have no named boss', () => {
+  const zh = /[\u4e00-\u9fff]/;
+  assert.equal(CAMPAIGN_AREAS.length, 138);
+  assert.equal(CAMPAIGN_AREAS.filter(a => !a.boss).length, 22);
+  for (const area of CAMPAIGN_AREAS) assert.ok(!area.boss || zh.test(area.boss), `${area.name} ${area.boss}`);
+  for (const map of MAP_CATALOG) assert.ok(zh.test(map.boss), `${map.name} ${map.boss}`);
+  const html = campaignMapHtml({ zones: ZONES, currentZone: 0, highestZone: ZONES.length - 1, bosses: Array(ZONES.length).fill(1), viewAct: 3 });
+  assert.doesNotMatch(html, /Undying Blockage|Warden/);
+  assert.match(html, /下水道，等级 26，无具名首领/);
 });

@@ -43,22 +43,20 @@ export const CURRENCIES = [
 ].map(c=>({...c,group:c.group||(['exalt','divine','annul'].includes(c.id)?'特殊':c.id==='chisel'?'地图':['whetstone','armourer'].includes(c.id)?'品质':'基础'),targets:c.targets||(c.id==='chisel'?['map']:['blessed','whetstone','armourer'].includes(c.id)?['gear']:['gear','map'])}));
 
 export const MAP_MODS = [
-  {id:'fortified',name:'坚城',description:'怪物生命提高 20–30%',stat:'hp',min:.2,max:.3,quantity:.1},
-  {id:'ferocious',name:'凶暴',description:'怪物伤害提高 12–20%',stat:'damage',min:.12,max:.2,quantity:.12},
-  {id:'hasty',name:'疾行',description:'怪物攻击速度提高 10–16%',stat:'speed',min:.1,max:.16,quantity:.1},
-  {id:'unyielding',name:'重甲',description:'怪物受到的伤害降低 8–12%',stat:'lessDamage',min:.08,max:.12,quantity:.1},
-  {id:'drought',name:'枯竭',description:'玩家生命回复降低 20–30%',stat:'lessRegen',min:.2,max:.3,quantity:.12},
-  {id:'exposed',name:'曝露',description:'玩家元素抗性降低 6–10%',stat:'resistLoss',min:.06,max:.1,quantity:.1},
+  {id:'fortified',name:'坚城',description:'怪物生命提高',stat:'hp',bands:[[.2,.29],[.3,.39],[.4,.49]],quantity:.14},
+  {id:'ferocious',name:'凶暴',description:'怪物伤害提高',stat:'damage',bands:[[.14,.17],[.18,.21],[.22,.25]],quantity:.14},
+  {id:'hasty',name:'疾行',description:'怪物攻击速度提高',stat:'speed',bands:[[.2,.25],[.25,.35],[.35,.45]],quantity:.14},
+  {id:'drought',name:'枯竭',description:'玩家恢复速率降低',stat:'lessRegen',bands:[[.2,.2],[.4,.4],[.6,.6]],quantity:.14},
+  {id:'exposed',name:'曝露',description:'玩家最大抗性降低',stat:'resistLoss',bands:[[.05,.08],[.05,.08],[.09,.12]],quantity:.14},
   {id:'sovereign',name:'王权',description:'首领生命与伤害提高 15–25%',stat:'boss',min:.15,max:.25,quantity:.12},
-  {id:'bountiful',name:'丰饶',description:'怪物生命提高 12–18%',stat:'hp',min:.12,max:.18,quantity:.08},
   {id:'deadliness',name:'致命',description:'怪物暴击几率和暴击倍率提高',stat:'critIncrease',min:1.6,max:4,quantity:.12},
   {id:'empowered',name:'赋能',description:'怪物的元素命中可造成异常状态',stat:'ailmentChance',min:.15,max:.2,quantity:.12},
-  {id:'extra-fire',name:'炽焰',description:'怪物造成额外物理伤害的火焰伤害',stat:'extraFire',min:.5,max:1.1,quantity:.12},
-  {id:'extra-cold',name:'极寒',description:'怪物造成额外物理伤害的冰霜伤害',stat:'extraCold',min:.5,max:1.1,quantity:.12},
-  {id:'extra-lightning',name:'雷暴',description:'怪物造成额外物理伤害的闪电伤害',stat:'extraLightning',min:.5,max:1.1,quantity:.12},
+  {id:'extra-fire',name:'炽焰',description:'怪物造成额外物理伤害的火焰伤害',stat:'extraFire',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
+  {id:'extra-cold',name:'极寒',description:'怪物造成额外物理伤害的冰霜伤害',stat:'extraCold',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
+  {id:'extra-lightning',name:'雷暴',description:'怪物造成额外物理伤害的闪电伤害',stat:'extraLightning',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
   {id:'extra-chaos',name:'混沌侵蚀',description:'怪物造成额外混沌伤害',stat:'extraChaos',min:.15,max:.35,quantity:.12},
-  {id:'monster-resist',name:'元素壁垒',description:'怪物元素抗性提高',stat:'monsterResist',min:.25,max:.4,quantity:.1},
-  {id:'monster-armour',name:'钢铁之躯',description:'怪物物理减伤提高',stat:'monsterPhysicalReduction',min:.15,max:.3,quantity:.1},
+  {id:'monster-resist',name:'元素壁垒',description:'怪物元素抗性提高',stat:'monsterResist',bands:[[.2,.2],[.3,.3],[.4,.4]],quantity:.1},
+  {id:'monster-armour',name:'钢铁之躯',description:'怪物物理减伤提高',stat:'monsterPhysicalReduction',bands:[[.2,.2],[.3,.3],[.4,.4]],quantity:.1},
 ];
 export const STAT_NAMES = {damage:'基础伤害',damagePct:'伤害',maxHp:'最大生命',hpPct:'最大生命',armor:'护甲',evasion:'闪避率',critChance:'暴击率',critMulti:'暴击倍率',attackSpeed:'攻击速度',resistance:'元素抗性',regen:'每秒生命回复'};
 export const RATIO_STATS = ['damagePct','hpPct','evasion','critChance','critMulti','attackSpeed','resistance'];
