@@ -10,7 +10,8 @@ import {createGame, perform, serializeGame, deserializeGame, generateItem}
 import {itemDetail} from '../src/items/wardrobe.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {pobMod} from '../src/items/pob-mods.mjs';
-import {isImportantAffix, affixTierClass} from '../src/items/affix-style.mjs';
+import {isImportantAffix, affixTierClass, affixCategory}
+  from '../src/items/affix-style.mjs';
 import {jewelLineDetails} from '../src/game/jewels.mjs';
 
 test('内置预设：NeverSink 8.8.3（3.19）七档齐全、条件全部支持', () => {
@@ -82,14 +83,43 @@ test('词缀阶级数：各词缀/基底不同，不是固定 5 级或 7 级', (
   assert.equal(isImportantAffix({tier: 1}, pobMod('MovementVelocity6')), true);
   assert.equal(isImportantAffix({tier: 1}, pobMod('StunRecovery6')), false);
   assert.equal(affixTierClass({tier: 1}, pobMod('IncreasedLife12')),
-    'roll-tier-1 roll-tier-1-important');
+    'roll-tier-1 roll-tier-1-important roll-cat-life roll-tier-text-1');
   assert.equal(affixTierClass({tier: 1}, pobMod('AttackerTakesDamage4')),
-    'roll-tier-1 roll-tier-1-other');
-  assert.equal(affixTierClass({tier: 2}, pobMod('FireResist7')), 'roll-tier-2');
+    'roll-tier-1 roll-tier-1-other roll-cat-weapon roll-tier-text-1');
+  assert.equal(affixTierClass({tier: 2}, pobMod('FireResist7')),
+    'roll-tier-2 roll-cat-element roll-tier-text-2');
+  // T3+ 不做通用配色：无类别色、无加粗，保持原版蓝
   assert.equal(affixTierClass({tier: 3}, pobMod('FireResist6')), '');
+  assert.equal(affixTierClass({tier: 8}, pobMod('IncreasedLife12')), '');
 });
 
-test('词缀加色：重要T1紫/其他T1青绿/T2蓝，不覆盖原版正文色', () => {
+test('词缀类别色：武器红/元素蓝/法术绿/全域紫/生命橘/速度青绿/召唤粉/数量金', () => {
+  const cat = line => affixCategory({tier: 1}, {lines: [line]});
+  assert.equal(cat('(170-179)% increased Physical Damage'), 'weapon');
+  assert.equal(cat('Adds 10 to 20 Fire Damage to Attacks'), 'element');
+  assert.equal(cat('+(46-48)% to Fire Resistance'), 'element');
+  assert.equal(cat('(90-99)% increased Spell Damage'), 'spell');
+  assert.equal(cat('(14-16)% increased Cast Speed'), 'spell');
+  assert.equal(cat('+(43-50) to Strength'), 'global');
+  assert.equal(cat('+(175-189) to maximum Life'), 'life');
+  assert.equal(cat('(101-110)% increased Energy Shield'), 'life');
+  assert.equal(cat('35% increased Movement Speed'), 'speed');
+  assert.equal(cat('Minions deal (60-69)% increased Damage'), 'minion');
+  assert.equal(cat('Minions have (30-39)% increased maximum Life'), 'minion');
+  assert.equal(cat('(8-10)% increased Quantity of Items found'), 'quantity');
+  assert.equal(cat('(14-16)% increased Rarity of Items found'), 'quantity');
+  // 防御行不冒充武器/法术，全域紫
+  assert.equal(cat('+(13-15)% Chance to Block Attack Damage'), 'global');
+  assert.equal(cat('+(13-15)% Chance to Suppress Spell Damage'), 'global');
+  assert.equal(cat('Minions have (12-15)% increased Attack and Cast Speed'),
+    'minion');
+  assert.equal(cat('+(1-2)% to all maximum Resistances'), 'element');
+  assert.equal(cat('(80-89)% increased Armour and Energy Shield'), 'life');
+  assert.equal(affixCategory({tier: 1}, pobMod('MovementVelocity6')), 'speed');
+  assert.equal(affixCategory({tier: 1}, pobMod('StunRecovery6')), 'global');
+});
+
+test('词缀加色：底色重要T1紫/其他T1青绿/T2蓝，类别正文只给T1加粗/T2不加粗', () => {
   const s = createGame('witch', 7);
   s.level = 100;
   const base = ITEM_BASES.find(b => b.english === 'Astral Plate');
@@ -111,12 +141,14 @@ test('词缀加色：重要T1紫/其他T1青绿/T2蓝，不覆盖原版正文色
   ];
   s.inventory.push(item);
   const html = itemDetail(s, item, null, String).html;
-  assert.match(html, /roll roll-tier-1 roll-tier-1-important/);
-  assert.match(html, /roll roll-tier-1 roll-tier-1-other/);
-  assert.match(html, /roll roll-tier-2/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-important roll-cat-life roll-tier-text-1/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-other roll-cat-weapon roll-tier-text-1/);
+  assert.match(html, /roll roll-tier-2 roll-cat-element roll-tier-text-2/);
+  // T3 工艺词缀无类别色类（原版蓝/浅蓝，不做通用配色）
+  assert.doesNotMatch(html, /roll-cat-life roll-tier-text-1 roll-crafted/);
   assert.match(html, /roll roll-crafted/);
-  assert.match(html, /roll roll-tier-1 roll-tier-1-other roll-fractured roll-influence-shaper/);
-  assert.match(html, /roll roll-tier-1 roll-tier-1-important roll-unveiled/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-other roll-cat-global roll-tier-text-1 roll-fractured roll-influence-shaper/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-important roll-cat-speed roll-tier-text-1 roll-unveiled/);
   assert.match(html, /roll roll-veiled roll-veiled-prefix/);
   assert.match(html, /roll roll-veiled roll-veiled-suffix roll-fractured/);
   assert.match(html, /plate-status plate-status-red">已腐化/);
@@ -132,6 +164,22 @@ test('词缀加色：重要T1紫/其他T1青绿/T2蓝，不覆盖原版正文色
   assert.match(css, /\.roll-tier-1-important\{background:linear-gradient\(90deg,rgba\(168,85,247/);
   assert.match(css, /\.roll-tier-1-other\{background:linear-gradient\(90deg,rgba\(45,212,191/);
   assert.match(css, /\.roll-tier-2\{background:linear-gradient\(90deg,rgba\(59,130,246/);
+  // 类别正文色只给 T1/T2：T1 加粗、T2 不加粗，八类齐全
+  assert.match(css, /\.roll-tier-text-1>span\{font-weight:700\}/);
+  assert.match(css, /\.roll-tier-text-2>span\{font-weight:400\}/);
+  assert.match(css, /\.roll-cat-weapon>span\{color:#ff6b6f\}/);
+  assert.match(css, /\.roll-cat-element>span\{color:#6cb2ff\}/);
+  assert.match(css, /\.roll-cat-spell>span\{color:#63d68a\}/);
+  assert.match(css, /\.roll-cat-global>span\{color:#c084fc\}/);
+  assert.match(css, /\.roll-cat-life>span\{color:#ff8a3d\}/);
+  assert.match(css, /\.roll-cat-speed>span\{color:#2dd4bf\}/);
+  assert.match(css, /\.roll-cat-minion>span\{color:#f06ba8\}/);
+  assert.match(css, /\.roll-cat-quantity>span\{color:#ffc53d\}/);
+  // 原版特殊色优先于类别色（分裂金/工艺浅蓝在类别规则之后）
+  assert.ok(css.indexOf('.roll-fractured>span') >
+    css.indexOf('.roll-cat-quantity>span'));
+  assert.ok(css.indexOf('.roll-crafted>span') >
+    css.indexOf('.roll-cat-quantity>span'));
   // 未揭露马赛克：前缀宽、后缀窄、动画、文字透明
   assert.match(css, /\.roll-veiled span\{[^}]*color:transparent/);
   assert.match(css, /\.roll-veiled span\{[^}]*repeating-conic-gradient/);

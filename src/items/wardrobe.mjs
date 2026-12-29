@@ -263,10 +263,12 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const special=statuses(i);
   const renderRoll=(title,text,more='',cls='')=>`<div class="roll${cls?` ${cls}`:''}"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
   // 词缀默认加色（2026-12-29 定版）：阶级底色重要 T1 紫、其他 T1
-  // 青绿、T2 蓝，只作背景/边线/标签，不覆盖原版正文色。原版正文：
-  // 隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露普通蓝，分裂金，腐化
-  // 隐式蓝（状态行红），异能焚界红/灭界青；精华/势力/升华不另染。
-  // 未揭露隐匿为原版马赛克图形，前缀条宽、后缀条窄。
+  // 青绿、T2 蓝作背景/边线/标签；类别正文色（武器红/元素蓝/法术绿/
+  // 全域紫/有效生命橘/速度青绿/召唤粉/数量金）只给该底子最高档 T1
+  // （加粗）与次高档 T2（不加粗），T3+ 原版蓝，不做通用配色。原版
+  // 正文：隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露普通蓝，分裂金，
+  // 腐化隐式蓝（状态行红），异能焚界红/灭界青；分裂/工艺/精华等
+  // 原版特殊色优先于类别色。未揭露隐匿为原版马赛克，前缀宽后缀窄。
   const innateClass=(type,text)=>type==='腐化'?'roll-corrupted'
     :type==='附魔'?'roll-enchant'
     :type==='异能'?(String(text).startsWith('焚界者')?'roll-eldritch-ember':'roll-eldritch-ichor'):'';

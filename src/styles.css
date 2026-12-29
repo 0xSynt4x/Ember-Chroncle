@@ -93,7 +93,10 @@ body:has(.tree-expanded){overflow:hidden}
 .innate,.explicit{color:#8b93ff}
 /* 词缀样式：正文照原版（隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露
    普通蓝，分裂金，腐化隐式蓝，异能焚界红/灭界青；精华/势力/升华
-   不另染）。阶级只加底色：重要 T1 紫、其他 T1 青绿、T2 蓝。
+   不另染）。阶级底色：重要 T1 紫、其他 T1 青绿、T2 蓝。类别正文色
+   （武器红/元素蓝/法术绿/全域紫/有效生命橘/速度青绿/召唤粉/数量金，
+   深底提亮同色相）只给 T1（加粗）/T2（不加粗），T3+ 原版蓝；
+   分裂金/工艺浅蓝/精华蓝等原版特殊色仍优先于类别色。
    铸造新增/变化高亮（roll-added/changed）仍在上层。 */
 .roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding-block:3px;padding-inline:6px 4px;border-inline-start:3px solid transparent;border-radius:3px}
 .roll b{color:#a7b6c5;font-size:12px;font-weight:400}
@@ -108,6 +111,20 @@ body:has(.tree-expanded){overflow:hidden}
 .roll-tier-1-other b{color:#99f6e4;font-weight:700}
 .roll-tier-2{background:linear-gradient(90deg,rgba(59,130,246,.22),rgba(59,130,246,.08) 58%,transparent);border-inline-start-color:#60a5fa}
 .roll-tier-2 b{color:#bfdbfe;font-weight:700}
+.roll-tier-text-1>span{font-weight:700}
+.roll-tier-text-2>span{font-weight:400}
+.roll-cat-weapon>span{color:#ff6b6f}
+.roll-cat-element>span{color:#6cb2ff}
+.roll-cat-spell>span{color:#63d68a}
+.roll-cat-global>span{color:#c084fc}
+.roll-cat-life>span{color:#ff8a3d}
+.roll-cat-speed>span{color:#2dd4bf}
+.roll-cat-minion>span{color:#f06ba8}
+.roll-cat-quantity>span{color:#ffc53d}
+.roll-fractured>span{color:#e3c07f}
+.roll-crafted>span{color:#b8c8ff}
+.roll-essence>span{color:#8b93ff}
+.plate .roll>span>small{color:#a7b6c5;font-weight:400}
 /* 未揭露隐匿：原版马赛克图形，前缀条宽、后缀条窄，带轻微跳动。 */
 .roll-veiled span{display:block;justify-self:start;min-block-size:1.35em;border-radius:2px;color:transparent;user-select:none;background-image:repeating-conic-gradient(from 0deg,#9fb7d9 0 25%,#46536b 0 50%,#c7d7ee 0 75%,#232b3a 0),repeating-linear-gradient(90deg,rgba(255,255,255,.20) 0 7px,transparent 7px 14px);background-size:14px 14px,28px 7px;animation:veiled-mosaic 1.2s steps(6) infinite}
 .roll-veiled-prefix span{inline-size:min(100%,15em)}
