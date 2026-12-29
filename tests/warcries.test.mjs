@@ -264,3 +264,11 @@ test('战争召唤基石真消费天赋点', () => {
   assert.equal(before - passivePoints(s), s.allocated.length - 1);
   assert.equal(getStats(s).callToArms, 1);
 });
+
+test('每5威力整档跳：威力12按2档、14同12、15跳3档', () => {
+  const at = power => resolveActiveEffect('pob-intimidating-cry', 20, 0, {power}).stats.movementSpeed;
+  near(at(12), at(10));
+  near(at(14), at(12));
+  near(at(15), at(10) * 1.5);
+  near(at(4), 0);
+});

@@ -282,6 +282,8 @@ export const POST_319_GEMS = [
   {id: 'pob-support-trauma', name: "Trauma Support", version: '3.22.0'},
   {id: 'pob-support-volatility', name: "Volatility Support", version: '3.22.0'},
   {id: 'pob-support-sacred-wisps', name: "Sacred Wisps Support", version: '3.24.0'},
+  {id: 'pob-automation', name: "Automation", version: '3.24.0'},
+  {id: 'pob-autoexertion', name: "Autoexertion", version: '3.24.0'},
   {id: 'pob-support-expert-retaliation', name: "Expert Retaliation Support", version: '3.25.0'},
   {id: 'pob-support-overexertion', name: "Overexertion Support", version: '3.25.0'},
   {id: 'pob-support-rupture', name: "Rupture Support", version: '3.25.0'},

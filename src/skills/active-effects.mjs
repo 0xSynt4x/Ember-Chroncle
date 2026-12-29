@@ -156,11 +156,11 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
       if (bossRaw !== null) raw = bossRaw;
     }
     // Warcry power caps per cry: per-5-power buffs cap at 25 counted
-    // power, the per-10 maximum-resistance line at 30. Continuous
-    // scaling between steps (整档/连续 is a pending user decision).
+    // power, the per-10 maximum-resistance line at 30. Whole steps
+    // only (整档跳, 2026-12-29 decision): power 12 counts as 2 steps.
     const powerScale = /per_10_power/.test(stat)
-      ? Math.min(3, power / 10)
-      : /per_5_power/.test(stat) ? Math.min(5, power / 5) : 1;
+      ? Math.min(3, Math.floor(power / 10))
+      : /per_5_power/.test(stat) ? Math.min(5, Math.floor(power / 5)) : 1;
     const value = raw * scale * powerScale;
     stats[field] = (stats[field] ?? 0) + value;
     fields.push({stat, source, field, value});
@@ -218,8 +218,8 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
   };
   // Exerts live in their own pool (state.warcryExerts), separate from
   // the timed buff: they do not expire with it. Recasting the same cry
-  // resets its pool entry to the new count (叠加/重置 pending decision,
-  // current behaviour kept); different cries hold separate entries.
+  // resets its pool entry to the new count, never stacks (重置,
+  // 2026-12-29 decision); different cries hold separate entries.
   if (definition.kind === 'warcry' && resolved.empowerCount) {
     const left = resolved.empowerCount + (context.extraExerts || 0);
     state.warcryExerts = (state.warcryExerts ?? [])
@@ -318,7 +318,7 @@ export function applyActiveEffectStats(state, stats) {
     }
     if (definition?.ragePerSecondStat) {
       const perMinute = sourceValue(effect.definitionId, definition.ragePerSecondStat, 'const', effect.level);
-      if (perMinute !== null) stats.warcryRagePerSecond = perMinute / 60 * Math.min(1, power / 25);
+      if (perMinute !== null) stats.warcryRagePerSecond = perMinute / 60 * Math.min(1, Math.floor(power / 5) / 5);
     }
   }
   return stats;

@@ -659,8 +659,12 @@ function syncSkillProjection(s) {
 }
 
 function socketedSkillInstance(s, skillId) {
-  const instance = Object.values(s.gemInstances).find(gem => gem.definitionId === skillId) ??
-    createGemInstance(s, skillId);
+  const owned = Object.values(s.gemInstances).find(gem => gem.definitionId === skillId);
+  // 3.20+ gems are sealed: no new copies from any entrance; an
+  // already-owned copy may still be socketed.
+  if (!owned && post319GemVersion(skillId))
+    return {ok:false, message:'该技能石已封存（3.20+）。'};
+  const instance = owned ?? createGemInstance(s, skillId);
   const groups = equippedGemGroups(s);
   // Already socketed: keep its place, the main link follows the gem.
   const existing = groups.flatMap(group => group.members)
@@ -707,8 +711,10 @@ function toggleSocketedSupport(s, supportId) {
   } else {
     const index = group.indexes.find(socketIndex => s.equipment[group.equipmentSlot].sockets.gemIds[socketIndex] === null);
     if (index === undefined) return {ok:false, message:'辅助插槽已满，请先卸下一枚。'};
-    const instance = Object.values(s.gemInstances).find(gem => gem.definitionId === supportId) ??
-      createGemInstance(s, supportId);
+    const ownedSupport = Object.values(s.gemInstances).find(gem => gem.definitionId === supportId);
+    if (!ownedSupport && post319GemVersion(supportId))
+      return {ok:false, message:'该辅助宝石已封存（3.20+）。'};
+    const instance = ownedSupport ?? createGemInstance(s, supportId);
     const result = socketGemInstance(s, {itemId:group.itemId, socketIndex:index, instanceId:instance.id});
     if (!result.ok) return result;
   }
@@ -7064,9 +7070,9 @@ function advanceGameLoop(s,seconds){
             runtime.cooldownCharges=Math.max(0,runtime.cooldownCharges-1);
           }
         }
-        // Call to Arms: warcries are instant and share a cooldown
-        // (whether the cast still occupies an action beat is a
-        // pending user decision; current interval kept).
+        // Call to Arms: warcries are instant and share a cooldown;
+        // the cast still occupies its 0.25s action beat
+        // (2026-12-29 decision: 占).
         if(actionStats.callToArms&&skill.tags.includes('战吼')){
           for(const other of gemContexts){
             if(other.instance.id===context.instance.id)continue;

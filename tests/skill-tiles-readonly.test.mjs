@@ -4,6 +4,7 @@ import {createGame, perform} from '../src/core/engine.mjs';
 import {SKILLS, SUPPORTS} from '../src/core/data.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {bindSkillCodexFilters, renderSkillTiles} from '../src/ui/skill-tiles.mjs';
+import {post319GemVersion} from '../src/data/version-exclusions.mjs';
 
 function catalogDom(gems){
   const listeners=new Map();
@@ -73,9 +74,10 @@ test('技能典籍按 gem.tags 渲染分类选项和卡片标签',()=>{
   const state=createGame('witch',603);
   const html=renderSkillTiles(state,{icon:()=>'',ruleChip:()=>''});
 
+  // Catalog hides 3.20+ sealed gems (2026-12-29 decision).
   for(const [kind,gems,selectId] of [
-    ['skill',SKILLS,'skill-codex-category'],
-    ['support',SUPPORTS,'support-codex-category'],
+    ['skill',SKILLS.filter(g=>!post319GemVersion(g.id)),'skill-codex-category'],
+    ['support',SUPPORTS.filter(g=>!post319GemVersion(g.id)),'support-codex-category'],
   ]){
     const select=html.match(new RegExp('<select id="'+selectId+'"[\\s\\S]*?<\\/select>'))?.[0];
     assert.ok(select,kind+' category select is rendered');
@@ -118,4 +120,13 @@ test('主动与辅助目录 DOM 筛选响应名称、标签、分类和组合条
     assert.deepEqual(visibleIds(dom,gems),gems.filter(gem=>gem.name.toLowerCase().includes(query)||
       gem.tags.some(tag=>tag.toLowerCase().includes(query))).map(gem=>gem.id));
   }
+});
+
+test('技能目录隐藏3.20+宝石（自动威吓/自动化/水晶坠落）', () => {
+  const state = createGame('witch', 602);
+  state.level = 90;
+  const html = renderSkillTiles(state, {icon:() => '', ruleChip:() => ''});
+  for (const id of ['pob-autoexertion', 'pob-automation', 'pob-support-crystalfall'])
+    assert.ok(!html.includes(`data-id="${id}"`), id + ' hidden from catalog');
+  assert.ok(html.includes('data-id="fireball"'), '3.19 gem still shown');
 });

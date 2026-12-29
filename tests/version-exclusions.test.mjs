@@ -68,6 +68,8 @@ test('技能石商店不卖 3.20+，名单 id 真实存在于目录口径', () =
   assert.equal(post319GemVersion('pob-volcanic-fissure'), '3.20.0');
   assert.equal(post319GemVersion('pob-support-trauma'), '3.22.0');
   assert.equal(post319GemVersion('pob-support-crystalfall'), '3.29.0');
+  assert.equal(post319GemVersion('pob-automation'), '3.24.0');
+  assert.equal(post319GemVersion('pob-autoexertion'), '3.24.0');
   assert.equal(post319GemVersion('pob-arc'), null);
 });
 
