@@ -8607,7 +8607,7 @@ export function deserializeGame(text){
   for(const item of [...raw.inventory,...raw.stash,...Object.values(raw.equipment).filter(Boolean)]){
     if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
     if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
-    if(item.catalyst!==undefined)throw Error('催化品质无效。');
+    if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
     validateCorruption(item);
     const elevatedInfluences=new Set();
     if(typeof item.name!=='string'||item.name.length>150||typeof item.baseName!=='string'||item.baseName.length>60)throw Error('装备名称无效。');
