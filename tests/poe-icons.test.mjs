@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {POE_ICON_COVERAGE} from '../src/data/poe-icons.mjs';
+import {POE_ICON_COVERAGE, POE_ICONS_GEM} from '../src/data/poe-icons.mjs';
+import {GEM_DEFINITIONS} from '../src/skills/gem-instances.mjs';
+import {SKILLS, SUPPORTS} from '../src/core/data.mjs';
+import {post319GemVersion} from '../src/data/version-exclusions.mjs';
 import {gemIcon, currencyIcon, flaskIcon, gearIconImg} from '../src/ui/poe-icon.mjs';
 import {gearArt} from '../src/ui/gear-art.mjs';
 import {readFileSync} from 'node:fs';
@@ -10,11 +13,26 @@ const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 // Real PoE icons fetched from PoE Wiki CDN (tools/fetch-poe-icons.py).
 // Coverage floors: misses keep the hand-drawn fallback art.
 test('poe icon coverage floors', () => {
-  assert.ok(POE_ICON_COVERAGE.gem.ok >= 500, JSON.stringify(POE_ICON_COVERAGE));
+  assert.equal(POE_ICON_COVERAGE.gem.ok, POE_ICON_COVERAGE.gem.total, JSON.stringify(POE_ICON_COVERAGE));
+  assert.ok(POE_ICON_COVERAGE.gem.ok >= 871);
   assert.ok(POE_ICON_COVERAGE.currency.ok >= 65);
   assert.ok(POE_ICON_COVERAGE.flask.ok >= 45);
   assert.ok(POE_ICON_COVERAGE.base.ok >= 700);
   assert.ok(POE_ICON_COVERAGE.unique.ok >= 900);
+});
+
+// Regression (2026-12-30): catalog showed many drawn fallback icons
+// because the fetch list only covered the in-scope denominator, missing
+// awakened/transfigured catalog entries and warehouse/shop definitions.
+test('every gem definition and visible catalog entry has a real icon', () => {
+  const missingDefs = Object.keys(GEM_DEFINITIONS).filter(id => !POE_ICONS_GEM[id]);
+  assert.deepEqual(missingDefs, []);
+  const visible = [...SKILLS, ...SUPPORTS].filter(g => !post319GemVersion(g.id));
+  assert.deepEqual(visible.filter(g => !POE_ICONS_GEM[g.id]).map(g => g.id), []);
+  for (const id of ['cyclone', 'summon', 'summon-skeletons',
+    'pob-support-awakened-added-fire-damage', 'summon-zombie-slamming']) {
+    assert.match(gemIcon(id), /poe-icon-gem/, id);
+  }
 });
 
 test('icon helpers render webp img or empty fallback', () => {
