@@ -90,7 +90,7 @@ test('labyrinth: normal/cruel/merciless/eternal, 2 ascendancy points each, trial
   assert.deepEqual(LABYRINTH_TIERS.map(tier => tier.areaLevel), [33, 55, 68, 75]);
   assert.deepEqual(LABYRINTH_TIERS.map(tier => tier.trials.length), [6, 3, 3, 6]);
   assert.ok(LABYRINTH_TIERS.every(tier => tier.ascendancyPoints === 2));
-  assert.equal(labyrinthTier('eternal').requiresOffering, true);
+  assert.equal(labyrinthTier('eternal').requiresOffering, false); // 女神祭品已去掉
   assert.ok(LABYRINTH_TIERS.slice(0, 3).every(tier => !tier.requiresOffering));
   for (const tier of LABYRINTH_TIERS)
     for (const trial of tier.trials) assert.ok(trial.area, tier.id);

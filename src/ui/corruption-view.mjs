@@ -18,6 +18,6 @@ export function corruptionView(s, item, esc) {
       <div style="max-height:20rem;overflow:auto;font-size:13px">${rows}</div>
     </details>
     ${reason ? `<p><strong class="gold">${esc(reason)}</strong></p>` : ''}
-    <div class="bench-actions"><button type="button" class="btn small" style="min-block-size:44px" data-action="double-corrupt" data-id="${esc(item.id)}" aria-describedby="corruption-risk"${reason ? ' disabled' : ''}>执行 · 神圣石 ×2</button></div>
+    <div class="bench-actions"><button type="button" class="btn small" style="min-block-size:44px" data-action="double-corrupt" data-id="${esc(item.id)}" aria-describedby="corruption-risk"${reason ? ' disabled' : ''}>开启 · 崇高石 ×2</button></div>
   </details>`;
 }

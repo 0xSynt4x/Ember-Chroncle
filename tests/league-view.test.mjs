@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  leagueViewHtml, leaguePanelsHtml, leagueEncountersHtml, eldritchAltarHtml,
+} from '../src/ui/league-view.mjs';
+import {
+  LEAGUE_PANELS, createLeagueState,
+} from '../src/game/league-panels.mjs';
+import {LEAGUE_ENCOUNTERS, rollEncounter} from '../src/game/league-encounters.mjs';
+import {
+  createEldritchAtlas, createAltarRun, rollAltar, chooseAltar,
+} from '../src/game/eldritch-atlas.mjs';
+
+const actions = html => [...html.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]);
+
+test('panels: tab chips for every panel, body follows the active panel', () => {
+  const state = createLeagueState({essences: {'hatred-7': 2}});
+  const html = leaguePanelsHtml(state);
+  assert.equal((html.match(/data-action="league-panel"/g) || []).length, LEAGUE_PANELS.length);
+  for (const panel of LEAGUE_PANELS) assert.match(html, new RegExp(`>${panel.name}<`));
+  // Default panel is essence: owned essence chip + apply chip, no other bodies.
+  assert.match(html, /data-action="league-essence" data-id="hatred-7"[^>]*aria-pressed="false"/);
+  assert.match(html, /震耳憎恨精华/);
+  assert.match(html, /data-action="league-apply" data-id="essence"/);
+  assert.doesNotMatch(html, /league-anoint-recipe|league-merchant/);
+  assert.doesNotMatch(html, / title=/);
+  assert.ok(actions(html).every(a => a.startsWith('league-')));
+});
+
+test('panels: each panel renders its own choice chips from state', () => {
+  const base = createLeagueState({
+    oils: {crimson: 2, golden: 1}, catalysts: {fertile: 3},
+    lifeforce: {wild: 100, vivid: 0, primal: 0},
+    beasts: [{id: 'b1', kind: 'craicic-chimeral', level: 80}],
+    imprints: [{id: 'imprint-1', itemId: 'i1', item: {name: '测试戒指'}}],
+    metamorphParts: [{id: 'p1', part: 'brain', level: 82, mods: []}],
+    expeditionArtifacts: {'greater-black-scythe': 2},
+    expeditionCoins: {'exotic-coinage': 1},
+    currency: {exalt: 5},
+  });
+  const anoint = leaguePanelsHtml({...base, panel: 'anoint', selectedRecipe: 'constitution'});
+  assert.match(anoint, /data-action="league-anoint-recipe" data-id="constitution"[^>]*aria-pressed="true"/);
+  assert.match(anoint, /体魄/);
+  assert.match(anoint, /绯红×2 黄金×1/);
+  assert.match(anoint, /data-action="league-apply" data-id="anoint"/);
+
+  const harvest = leaguePanelsHtml({...base, panel: 'harvest', selectedTag: 'fire'});
+  assert.match(harvest, /野生生命力/);
+  assert.match(harvest, /data-action="league-harvest-craft" data-id="reforge"/);
+  assert.match(harvest, /data-action="league-harvest-tag" data-id="fire"[^>]*aria-pressed="true"/);
+  assert.match(harvest, /data-action="league-harvest-quality" data-id="speed"/);
+
+  const beast = leaguePanelsHtml({...base, panel: 'beast'});
+  assert.match(beast, /data-action="league-beast-craft" data-id="imprint"[^>]*>.*奇美拉 ×1/s);
+  assert.match(beast, /data-action="league-restore-imprint" data-id="imprint-1"/);
+
+  const metamorph = leaguePanelsHtml({...base, panel: 'metamorph'});
+  assert.match(metamorph, /大脑/);
+  assert.match(metamorph, /×1 · 最高 Lv\.82/);
+  assert.match(metamorph, /data-action="league-apply" data-id="metamorph-assemble"/);
+  const assembled = leaguePanelsHtml({...base, panel: 'metamorph',
+    metamorph: {level: 80, mods: ['额外火焰伤害'], reward: {chaos: 3}}});
+  assert.match(assembled, /data-action="league-apply" data-id="metamorph-claim"/);
+  assert.match(assembled, /额外火焰伤害/);
+
+  const expedition = leaguePanelsHtml({...base, panel: 'expedition'});
+  assert.match(expedition, /data-action="league-merchant" data-id="tujen"[^>]*aria-pressed="true"/);
+  assert.match(expedition, /data-action="league-expedition-offer" data-id="tujen-chaos"/);
+  assert.match(expedition, /data-action="league-apply" data-id="expedition-reroll"/);
+  assert.doesNotMatch(expedition, /league-expedition-offer" data-id="gwennen/);
+
+  const catalyst = leaguePanelsHtml({...base, panel: 'catalyst', selectedCatalyst: 'fertile'});
+  assert.match(catalyst, /data-action="league-catalyst" data-id="fertile"[^>]*aria-pressed="true"/);
+  assert.match(catalyst, /丰饶催化剂/);
+
+  const corrupt = leaguePanelsHtml({...base, panel: 'double-corruption'});
+  assert.match(corrupt, /崇高石×2（持有 ×5）/);
+  assert.match(corrupt, /data-action="league-corrupt-confirm"[^>]*aria-pressed="false"/);
+  assert.match(corrupt, /data-action="league-apply" data-id="double-corrupt"[^>]*disabled/);
+  const confirmed = leaguePanelsHtml({...base, panel: 'double-corruption', corruptConfirmed: true});
+  assert.doesNotMatch(confirmed, /data-action="league-apply" data-id="double-corrupt"[^>]*disabled/);
+});
+
+test('panels: empty state and nested league state stay chip-only', () => {
+  const html = leaguePanelsHtml({league: createLeagueState(), panel: 'essence'});
+  assert.match(html, /无精华/);
+  assert.doesNotMatch(html, /<p[ >]/);
+  const withItem = leaguePanelsHtml({...createLeagueState(), selectedItem: {id: 'i9', name: '测试项链'}});
+  assert.match(withItem, /data-action="league-item" data-id="i9"/);
+  assert.match(withItem, /测试项链/);
+});
+
+test('encounters: toggle chips with chance/level, active encounter settles', () => {
+  const html = leagueEncountersHtml({level: 70, isMap: true, disabledEncounters: ['ritual']});
+  assert.equal((html.match(/data-action="league-encounter-toggle"/g) || []).length,
+    LEAGUE_ENCOUNTERS.length);
+  assert.match(html, /data-action="league-encounter-toggle" data-id="ritual"[^>]*aria-pressed="false"/);
+  assert.match(html, /精华囚笼/);
+  assert.match(html, /8% · Lv\.1\+/);
+  // Description is hover-only, not visible text pile.
+  assert.match(html, /data-tip="[^"]*被精华囚禁的怪物/);
+
+  const encounter = rollEncounter({level: 83, isMap: true, only: ['essence']}, () => 0);
+  const active = leagueEncountersHtml({encounter});
+  assert.match(active, /data-action="league-encounter-resolve" data-id="essence"/);
+  assert.match(active, /敌生命 ×1\.35/);
+  assert.match(active, /data-action="league-encounter-reward" data-id="essence"/);
+  assert.ok(actions(active).every(a => a.startsWith('league-')));
+});
+
+test('eldritch: influence progress, boss entry, altar two-choice chips', () => {
+  const atlas = createEldritchAtlas({
+    influence: 'exarch', progress: {exarch: 13, eater: 0},
+    invitations: {polaric: 1}, defeated: {'black-star': true},
+  });
+  const altar = rollAltar('exarch', 42);
+  const run = createAltarRun('exarch');
+  const taken = chooseAltar(run, rollAltar('exarch', 7), 0);
+  assert.equal(taken.ok, true);
+  const html = eldritchAltarHtml({eldritch: atlas, altar, altarRun: taken.run});
+  assert.match(html, /data-action="league-influence" data-id="exarch"[^>]*aria-pressed="true"/);
+  assert.match(html, /焚界者 · 净化之火/);
+  assert.match(html, /13\/28 · 还差 1 张得极地请柬/);
+  assert.match(html, /data-action="league-boss" data-id="black-star"(?![^>]*disabled)/);
+  assert.match(html, /黑星 ✓/);
+  assert.match(html, /data-action="league-boss" data-id="searing-exarch"[^>]*disabled/);
+  // Exactly two altar choices, each with upside and downside lines.
+  assert.equal((html.match(/data-action="league-altar-choice"/g) || []).length, 2);
+  assert.match(html, /data-action="league-altar-choice" data-id="0"/);
+  assert.match(html, /data-action="league-altar-choice" data-id="1"/);
+  for (const choice of altar.choices) {
+    assert.ok(html.includes(`＋${choice.upside.text}`), choice.upside.text);
+    assert.ok(html.includes(`－${choice.downside.text}`), choice.downside.text);
+  }
+  assert.match(html, /data-action="league-altar-taken"/);
+  assert.doesNotMatch(html, / title=/);
+});
+
+test('whole view composes all three sections, escaped, league-* only', () => {
+  const html = leagueViewHtml({
+    ...createLeagueState(),
+    selectedItem: {id: 'x"><script>', name: '<b>注入</b>'},
+    eldritch: createEldritchAtlas(),
+  });
+  assert.match(html, /league-panels/);
+  assert.match(html, /league-encounters/);
+  assert.match(html, /league-eldritch/);
+  assert.doesNotMatch(html, /<script>|<b>注入<\/b>/);
+  assert.match(html, /&lt;b&gt;注入&lt;\/b&gt;/);
+  assert.ok(actions(html).length > 0);
+  assert.ok(actions(html).every(a => a.startsWith('league-')));
+  // Pure: same state renders identically and is not mutated.
+  const state = {...createLeagueState({oils: {golden: 1}}), panel: 'anoint'};
+  const before = JSON.stringify(state);
+  assert.equal(leagueViewHtml(state), leagueViewHtml(state));
+  assert.equal(JSON.stringify(state), before);
+});

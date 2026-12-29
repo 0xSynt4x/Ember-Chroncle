@@ -106,6 +106,10 @@ import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMine
   bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
   recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
+import {createLeagueState,leagueAction} from '../game/league-panels.mjs';
+import {rollEncounter,resolveEncounter} from '../game/league-encounters.mjs';
+import {rollLeagueDrops} from '../game/league-drops.mjs';
+import {createEldritchAtlas,toggleInfluence,rollAltar,createAltarRun,chooseAltar,recordMapBossKill,recordBossKill,canEnterBoss} from '../game/eldritch-atlas.mjs';
 export {random} from './systems.mjs';
 
 const nodeMap=new Map(TREE_NODES.map(n=>[n.id,n]));
@@ -572,7 +576,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -3532,6 +3536,13 @@ function rollMemberLoot(s,stats,kind,isBoss=false){
   const found=rollCurrencyDrops(s,zone.level,{multiplier:quantity,
     memberFactor:isBoss?1:LOOT_TUNING.currencyMemberFactor});
   if(e?.pack)e.pack.summary.currency+=found.length;
+  // 赛季抽象：直接掉落 + 几率遭遇（boss 必掷，普通按成员稀释）。
+  if(isBoss||random(s)<.02){
+    for(const d of rollLeagueDrops({level:zone.level,isMap:!!active},()=>random(s)))
+      if(s.currency[d.id]!==undefined)s.currency[d.id]+=d.count||1;
+    const enc=rollEncounter({level:zone.level,isMap:!!active},()=>random(s));
+    if(enc){const r=resolveEncounter(enc);for(const [id,n] of Object.entries(r.currency))if(s.currency[id]!==undefined)s.currency[id]+=n;addLog(s,'loot',r.message);}
+  }
   for(const id of found)
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)
       addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
@@ -8323,14 +8334,33 @@ export function perform(s,type,p={}){
         return outcome(false,`先完成${LABYRINTH_TIERS[order-1].name}。`);
       const need={normal:3,cruel:7,merciless:10,eternal:10}[p.id];
       if(!(s.bosses?.[ACT_FINAL_ZONES[need-1]]>0))return outcome(false,`打通第${need}章后开启试炼。`);
-      // Eternal Labyrinth consumes one Offering to the Goddess per
-      // entry; enforced here, not only in the UI. Source of offerings
-      // is a pending user decision (map trials), see plan file.
-      if(tier.requiresOffering&&!((s.offerings||0)>=1))
-        return outcome(false,'需要女神的祭品 ×1。');
-      if(tier.requiresOffering)s.offerings-=1;
+      // 女神祭品已去掉（2026-12-30）：地图上选迷宫，打得过给奖励。
       s.labyrinths=[...(s.labyrinths||[]),p.id];
       return outcome(true,`完成${tier.name}，升华点 +2。`);}
+    case 'league':{
+      s.league??=createLeagueState();s.eldritch??=createEldritchAtlas();s.leagueUi??={};
+      const ui=p.uiAction,id=p.id;
+      const sel={ 'league-panel':'panel','league-essence':'selectedEssence','league-oil':'selectedOil','league-anoint-recipe':'selectedRecipe','league-lifeforce':'selectedLifeforce','league-harvest-craft':'selectedCraft','league-harvest-tag':'selectedTag','league-harvest-quality':'selectedQualityType','league-beast-craft':'selectedBeastCraft','league-merchant':'selectedMerchant','league-expedition-offer':'selectedOffer','league-catalyst':'selectedCatalyst','league-metamorph-part':'selectedPart'};
+      if(sel[ui]){s.leagueUi[sel[ui]]=id;return outcome(true,'已选择。');}
+      if(ui==='league-influence'){s.eldritch=toggleInfluence(s.eldritch,id);return outcome(true,'古灵影响已切换。');}
+      if(ui==='league-altar-choice'){
+        if(!s.leagueUi.altar)return outcome(false,'当前没有祭坛。');
+        s.leagueUi.altarRun=chooseAltar(s.leagueUi.altarRun||createAltarRun(s.eldritch),s.leagueUi.altar,Number(id));
+        s.leagueUi.altar=null;return outcome(true,'祭坛选择已生效。');}
+      if(ui==='league-boss'){
+        if(!canEnterBoss(s.eldritch,id))return outcome(false,'没有对应邀请图。');
+        const r=recordBossKill(s.eldritch,id,()=>random(s));s.eldritch=r.state||s.eldritch;
+        for(const d of r.rewards||[])if(s.currency[d.id]!==undefined)s.currency[d.id]+=d.count||1;
+        return outcome(true,'古灵首领已击败。');}
+      if(ui==='league-encounter-resolve')return outcome(true,'遭遇奖励已自动结算。');
+      if(ui==='league-apply'||ui==='league-corrupt-confirm'){
+        s.league.currency=s.currency;s.league.inventory=s.inventory;
+        // 材料库存与通货同步：精华/油/催化剂等直接掉落进 currency。
+        s.league.essences[s.leagueUi.selectedEssence||'hatred-7']=(s.league.essences[s.leagueUi.selectedEssence||'hatred-7']||0)+(s.currency.essence||0);s.currency.essence=0;
+        const action=ui==='league-corrupt-confirm'?'double-corrupt':id;
+        const r=leagueAction(s.league,action,{...s.leagueUi,itemId:p.itemId,essenceId:s.leagueUi.selectedEssence,recipeId:s.leagueUi.selectedRecipe,craftId:s.leagueUi.selectedCraft,tag:s.leagueUi.selectedTag,qualityType:s.leagueUi.selectedQualityType,beastCraftId:s.leagueUi.selectedBeastCraft,merchantId:s.leagueUi.selectedMerchant,offerId:s.leagueUi.selectedOffer,catalystId:s.leagueUi.selectedCatalyst,partId:s.leagueUi.selectedPart,confirm:true,rng:()=>random(s)});
+        return outcome(r.ok,r.message);}
+      return outcome(true,'已选择。');}
     case 'zone':{
       if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const id=Number(p.zoneId);if(!Number.isInteger(id)||id<0||id>FINAL_ZONE||!zoneUnlocked(s.highestZone,id))return outcome(false,'先击败前一区域的首领解锁。');if(id===s.zoneId&&!s.riftTier)return outcome(true,'你已经在这个区域。');s.riftTier=0;s.retreat=null;s.failedEncounter=false;s.zoneId=id;soulRipperLoseCharges(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,`已前往${ZONES[id].name}。`);
     }
@@ -8764,7 +8794,7 @@ export function deserializeGame(text){
     const banditIds=['alira','kraityn','oak','killAll'];
     if(raw.bandit!==null&&raw.bandit!==undefined&&!banditIds.includes(raw.bandit))throw Error('盗贼选择无效。');
     if(raw.bandit&&!(raw.bosses?.[ACT_FINAL_ZONES[1]]>0))throw Error('盗贼选择超出进度。');
-    raw.pantheonUpgrades??=[];raw.labyrinths??=[];raw.offerings??=0;raw.throneRedeemed??=0;
+    raw.pantheonUpgrades??=[];raw.labyrinths??=[];raw.offerings??=0;raw.throneRedeemed??=0;raw.league??=createLeagueState();raw.eldritch??=createEldritchAtlas();raw.leagueUi??={};for(const c of CURRENCIES)raw.currency[c.id]??=0;
     const godById=new Map(PANTHEON_GODS.map(g=>[g.id,g]));
     for(const [field,tier] of [['pantheonMajor','major'],['pantheonMinor','minor']]){
       const id=raw[field];if(id===null||id===undefined)continue;

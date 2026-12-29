@@ -247,6 +247,7 @@ export const PANTHEON_MINOR = freeze([
 
 export const PANTHEON_GODS = freeze([...PANTHEON_MAJOR, ...PANTHEON_MINOR]);
 
+export const PANTHEON_UNMODELED_TEXTS=freeze(['闪避已连锁的投射物','20% 几率少承受 50% 范围击中伤害','流血时移动不会使你承受额外伤害','身上有至少 5 层腐化之血时，不会被施加腐化之血']);
 export const pantheonGod = id => PANTHEON_GODS.find(god => god.id === id) ?? null;
 
 const mergeStats = (into, stats) => {
@@ -270,7 +271,7 @@ export function pantheonEffects(majorId = null, minorId = null, upgradedIds = []
     const effects = [...god.base,
       ...god.upgrades.filter(upgrade => upgraded.has(upgrade.id)).flatMap(upgrade => upgrade.effects)];
     for (const effect of effects) {
-      lines.push(effect.text);
+      lines.push(PANTHEON_UNMODELED_TEXTS.includes(effect.text)?effect.text+'（未生效）':effect.text);
       mergeStats(stats, effect.stats);
       if (effect.condition)
         for (const key of Object.keys(effect.stats ?? {})) conditions[key] = effect.condition;
@@ -438,7 +439,7 @@ export const LABYRINTH_TIERS = freeze([
       { act: null, area: '滞留痛苦试炼', en: 'Trial of Lingering Pain' },
       { act: null, area: '刺痛疑虑试炼', en: 'Trial of Stinging Doubt' },
     ],
-    enchant: ['手套', '鞋子', '头盔'], requiresOffering: true,
+    enchant: ['手套', '鞋子', '头盔'], requiresOffering: false,
   },
 ]);
 

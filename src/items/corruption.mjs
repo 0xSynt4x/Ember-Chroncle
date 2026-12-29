@@ -241,15 +241,15 @@ export function validateCorruption(item) {
     }
   }
 }
-// Double corruption fee (user decision 2026-12-28: 收 2 神圣，不用
+// Double corruption fee (user decision 2026-12-28: 收 2 崇高，不用
 // 3 瓦尔，替代此前的无费用口径). Charged on every confirmed attempt,
 // including the destroy outcome; refusals charge nothing.
-export const DOUBLE_CORRUPT_COST = {divine:2};
+export const DOUBLE_CORRUPT_COST = {exalt:2};
 export function corruptionError(s,item){
   if(!item||!s.inventory.includes(item)||!['rare','unique'].includes(item.rarity))return '仅限行囊中的稀有或传奇装备。';
   if(item.protected||item.mirrored||item.corrupted||[...item.prefixes,...item.suffixes].some(a=>a.fractured))return '保护、分裂、镜像或已腐化装备不可用。';
   if(new Set(corruptionPool(item).map(def=>def.group)).size<2)return '此基底与物等没有两组可用腐化隐式。';
-  if((s.currency?.divine||0)<DOUBLE_CORRUPT_COST.divine)return '双重腐化需要 2 颗神圣石。';
+  if((s.currency?.exalt||0)<DOUBLE_CORRUPT_COST.exalt)return '双重腐化需要 2 颗崇高石开启。';
   return '';
 }
 export function grantCorruption(s, item, count) {
@@ -297,7 +297,7 @@ export function grantAllWhiteSockets(item) {
   return `全部 ${colors.length} 个插槽变为白色。`;
 }
 // Double corruption follows the Locus of Corruption altar (3.19)
-// outcomes with a user-set fee of 2 Divine Orbs: four equally likely
+// outcomes with a user-set fee of 2 Exalted Orbs: four equally likely
 // outcomes — destroy the item,
 // grant two corrupted implicits, turn all sockets white, or brick it
 // into a rare of the same base with six random affixes. `brickRare`
@@ -305,7 +305,7 @@ export function grantAllWhiteSockets(item) {
 export function doubleCorrupt(s,item,confirm,brickRare){
   const reason=corruptionError(s,item);
   if(reason||confirm!==true)return {ok:false,message:reason||'请先确认永久损毁风险。'};
-  s.currency.divine-=DOUBLE_CORRUPT_COST.divine;
+  s.currency.exalt-=DOUBLE_CORRUPT_COST.exalt;
   const outcome=Math.floor(random(s)*4);
   if(outcome===0){s.inventory.splice(s.inventory.indexOf(item),1);return {ok:true,message:'双重腐化：装备永久销毁。'};}
   item.corrupted=true;item.drop=false;

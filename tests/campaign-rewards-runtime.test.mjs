@@ -105,18 +105,15 @@ test('pantheon selection requires the god unlock boss', () => {
   assert.equal(s.pantheonMajor, 'lunaris');
 });
 
-test('labyrinth order and eternal offering consumption are enforced', () => {
+test('labyrinth order enforced, eternal needs no offering', () => {
   const s = createGame('ranger', 9);
   for (const zone of ACT_FINAL_ZONES) s.bosses[zone] = 1;
   assert.equal(perform(s, 'labyrinth', {id: 'eternal'}).ok, false);
   assert.equal(perform(s, 'labyrinth', {id: 'normal'}).ok, true);
   assert.equal(perform(s, 'labyrinth', {id: 'cruel'}).ok, true);
   assert.equal(perform(s, 'labyrinth', {id: 'merciless'}).ok, true);
-  assert.equal(perform(s, 'labyrinth', {id: 'eternal'}).ok, false);
-  assert.deepEqual(s.labyrinths, ['normal', 'cruel', 'merciless']);
-  s.offerings = 1;
-  assert.equal(perform(s, 'labyrinth', {id: 'eternal'}).ok, true);
-  assert.equal(s.offerings, 0);
+  assert.equal(perform(s, 'labyrinth', {id: 'eternal'}).ok, true); // 无祭品直接进
+  assert.deepEqual(s.labyrinths, ['normal', 'cruel', 'merciless', 'eternal']);
 });
 
 test('resistance penalty applies in full to chaos resistance', () => {
