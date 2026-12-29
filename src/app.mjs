@@ -1207,7 +1207,7 @@ function currencyEntry(currency,item,isMap=false) {
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===(item?.id||'')&&repeatCraft.currency===currency.id;
   const precious=CONFIRM_CURRENCIES.includes(currency.id);
   const status=operation.blocked?`不可用：${operation.blocked}`:operation.note||'单击使用，Shift 连用';
-  return `<button type="button" class="currency-token craft-orb${count>0?'':' empty'}"${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${currencyIcon(currency.id)||icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="craft-orb-name">${esc((n=>n.length>3?n[0]+n[2]:n.slice(0,2))(currency.name.replace('的','')))}</span><span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
+  return `<button type="button" class="currency-token craft-orb${count>0?'':' empty'}"${precious?' precious':''}${armed?' repeat-armed':''}" style="--currency-color:${currencyColors[currency.id]}" data-action="craft-orb" data-currency-tooltip="${currency.id}" data-currency="${currency.id}" data-id="${esc(item?.id||'')}" data-map="${isMap}" aria-disabled="${!!operation.blocked}" aria-pressed="${!!armed}" aria-label="${esc(currency.name)}，持有 ${count} 枚，${esc(status)}">${currencyIcon(currency.id)||icon(currencyIcons[currency.id]||'gem','currency-icon')}<span class="currency-token-count" data-currency-count="${currency.id}">${count}</span></button>`;
 }
 let seenCraftResources='';
 function syncCurrencyWorkbench() {
@@ -1341,11 +1341,16 @@ function renderCraft(){
     :craftPanelTab==='league'?leaguePanel()
     :!item?emptyPanel()
     :craftPanelTab==='bench'?benchView(state,item,esc)
-    :craftPanelTab==='unveil'?unveilView(state,item,esc).replace('<details id="unveil-panel"','<details open id="unveil-panel"')
-    :corruptionView(state,item,esc).replace('<details id="corruption-panel"','<details open id="corruption-panel"');
-  // 样板顺序：通货台 → 页签 → 面板。页签在台上方时面板被整座通货台
-  // （约 690px 高）隔到首屏外，点了页签看不见内容，像功能没了。
-  const right=`${currencyWorkbench(item)}${craftPanelTabs(craftPanelTab)}${panel}`;
+    :craftPanelTab==='unveil'?unveilView(state,item,esc)
+    :corruptionView(state,item,esc);
+  // 切换标签在台面上方（2026-12-30 拍板）：切换即换台面，不再
+  // 通货台下堆面板；非通货台面带中央装备位（官方工艺台式）。
+  const benchStage=craftPanelTab==='league'?panel
+    :`<section class="craft-bench-stage craft-bench-${craftPanelTab}" aria-label="工艺台面">
+      <div class="craft-bench-pedestal"><div class="craft-stage-center" data-drop="craft-stage">${craftCenterHtml(item)}</div>
+      <span class="craft-bench-itemname">${item?esc(item.name):'未选装备'}</span></div>
+      <div class="craft-bench-body">${panel}</div></section>`;
+  const right=`${craftPanelTabs(craftPanelTab)}${craftPanelTab==='currency'?currencyWorkbench(item):benchStage}`;
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){

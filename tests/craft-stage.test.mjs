@@ -111,11 +111,9 @@ test('面板页签：通货台/工艺台/揭露/腐化，未选装备也可点',
   assert.doesNotMatch(html, /disabled/);
 });
 
-test('铸造右栏顺序照样板：通货台→页签→面板，点页签把面板滚进视口', () => {
-  // 页签在通货台上方时，工艺台/揭露/腐化面板被约 690px 高的通货台
-  // 隔到首屏外，点了看不见内容。顺序必须与样板一致且相邻。
+test('铸造右栏顺序：切换标签在台面上方，切换即换台面（2026-12-30 拍板）', () => {
   const renderCraft = app.slice(app.indexOf('function renderCraft()'), app.indexOf('function mapRiskList'));
-  const order = ['currencyWorkbench(item)', 'craftPanelTabs(craftPanelTab)', '${panel}']
+  const order = ['craftPanelTabs(craftPanelTab)', "craftPanelTab==='currency'?currencyWorkbench(item):benchStage"]
     .map(token => renderCraft.indexOf(token));
   assert.ok(order.every(i => i >= 0), JSON.stringify(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
@@ -172,5 +170,5 @@ test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流�
   assert.doesNotMatch(css, /\.bag-grid\{[^}]*overflow-x:auto/);
   assert.doesNotMatch(css, /\.stash-grid\{[^}]*overflow-x:auto/);
   assert.match(css, /\.poe-grid\{[^}]*overflow:hidden/);
-  assert.match(app, /craft-orb-name/);
+  assert.doesNotMatch(app, /craft-orb-name/, '通货格不显示名称，名称走悬停弹窗');
 });

@@ -144,16 +144,16 @@ test('腐化宝石等级按共用标签解析，保留装备限制、整数等�
   }
 });
 
-test('工坊列出所选部位词池、范围、权重和未结算效果，说明祭坛四结果费用 2 神圣', () => {
+test('工坊列出所选部位词池、范围、权重和未结算效果，说明祭坛四结果费用 2 崇高', () => {
   const ring = item('Iron Ring', 31);
-  const s = {inventory:[ring], currency:{vaal:0, divine:2}};
+  const s = {inventory:[ring], currency:{vaal:0, exalt:2}};
   const view = corruptionView(s, ring, String);
   for (const def of corruptionPool(ring)) {
     assert.ok(view.includes(corruptionRange(def)), def.id);
     assert.ok(view.includes(`权重 ${def.weight} · ${def.group}`), def.id);
   }
   assert.match(view, /四结果各 25%：<strong class="red">销毁<\/strong> · 双腐化隐式 · 全白孔 · 重铸稀有 6 词缀/);
-  assert.match(view, /执行 · 神圣石 ×2/);
+  assert.match(view, /崇高石 ×2/);
   // 未结算效果如实标注;该戒指词池现已全部结算则无此字样。
   if (corruptionPool(ring).some(def => !def.mapped)) assert.match(view, /未结算/);
   assert.doesNotMatch(view, /局部攻击速度|全域附加冰霜伤害 12–16| disabled|瓦尔宝珠/);

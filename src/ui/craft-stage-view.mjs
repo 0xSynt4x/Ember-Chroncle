@@ -96,14 +96,23 @@ export function craftStageView({
   </section>`;
 }
 
-// 舞台下方页签：通货台 / 工艺台 / 揭露 / 腐化（内容沿用现有面板，只换容器）。
+// 台面上方切换标签（2026-12-30 拍板）：仓库页签式，图标徽章+名，
+// 切换即换台面。图标为内嵌线描（与全站 icon 同风格）。
 export const CRAFT_PANEL_TABS = [
   ['currency', '通货台'], ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'], ['league', '赛季工艺'],
 ];
+const TAB_ICON_PATHS = {
+  currency: '<path d="m7 3-5 6 10 13L22 9l-5-6H7ZM2 9h20M7 3l5 19 5-19M7 9l5-6 5 6"/>',
+  bench: '<path d="m13 3 8 8-4 4-8-8 4-4ZM11 9 3 17a2.8 2.8 0 0 0 4 4l8-8M7 4l3-3M20 14l3-3"/>',
+  unveil: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+  corruption: '<path d="M12 2c1 6 7 8 7 13a7 7 0 0 1-14 0c0-3 2-5 4-7 0 4 2 4 2 4 2-3 1-7 1-10Z"/>',
+  league: '<path d="M12 2 3 7v10l9 5 9-5V7Zm0 4-4 6 4 6 4-6Z"/>',
+};
+const tabIcon = id => `<svg class="icon craft-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICON_PATHS[id] || ''}</svg>`;
 
 export function craftPanelTabs(active) {
   return `<div class="craft-panel-tabs" role="tablist" aria-label="铸造面板">${CRAFT_PANEL_TABS.map(([id, label]) =>
     `<button type="button" role="tab" class="craft-panel-tab${id === active ? ' active' : ''}"
       data-action="craft-panel-tab" data-id="${id}" aria-selected="${id === active}"
-      >${label}</button>`).join('')}</div>`;
+      ><span class="craft-tab-medallion">${tabIcon(id)}</span><span class="craft-tab-label">${label}</span></button>`).join('')}</div>`;
 }

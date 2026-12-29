@@ -1807,3 +1807,146 @@ h1,h2,h3{font-family:var(--sans)}
 .league-target-slot{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed #9a7a42;border-radius:8px;background:#14161c}
 .league-target-icon{font-size:20px;color:#ffb03a}
 @media (max-width:720px){.league-stations{grid-template-columns:repeat(4,1fr)}}
+
+/* ===== 铸造页图形界面（2026-12-30 拍板）：标签上台面、通货只图标、
+   各工艺台官方式图形台面，精致游戏界面非控制台 ===== */
+.craft-panel-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 10px}
+.craft-panel-tab{display:grid;justify-items:center;gap:3px;min-height:58px;padding:8px 2px 7px;
+  border:1px solid #2b2e38;border-bottom:2px solid #1c1e26;border-radius:10px 10px 4px 4px;
+  background:linear-gradient(180deg,#1a1c24,#101218);color:var(--muted);font-size:13px;cursor:pointer;
+  box-shadow:inset 0 1px 0 #ffffff12}
+.craft-tab-medallion{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;
+  border:1px solid #3a3e4c;background:radial-gradient(circle at 40% 32%,#262a36,#0d0e12 78%);color:#9a7a42}
+.craft-tab-icon{width:17px;height:17px}
+.craft-panel-tab:hover{border-color:#9a7a42;color:var(--ink)}
+.craft-panel-tab.active{color:#ffb03a;border-color:#9a7a42;border-bottom-color:#ff7a2f;
+  background:linear-gradient(180deg,#2a2114,#171208);box-shadow:inset 0 1px 0 #c9a45c55,0 6px 18px #0009}
+.craft-panel-tab.active .craft-tab-medallion{border-color:#c9a45c;color:#ffb03a;
+  box-shadow:0 0 12px #ff7a2f44,inset 0 0 8px #ff7a2f33}
+/* 通货槽：方形仓库格，真实图标居中放大，数量角标，名称走悬停弹窗 */
+.craft-orb{border-radius:8px;background:radial-gradient(circle at 50% 42%,#1d2029,#0d0e12 80%);
+  box-shadow:inset 0 1px 0 #ffffff10,inset 0 0 14px #000a}
+.craft-orb img.poe-icon-currency{width:80%;height:80%;object-fit:contain;pointer-events:none}
+.craft-orb .currency-icon{inline-size:62%;block-size:62%}
+.craft-orb .currency-token-count{position:absolute;right:2px;bottom:1px;z-index:2;
+  font:700 11px var(--mono);color:#e8d9ae;text-shadow:0 1px 3px #000,0 0 6px #000}
+/* 工艺台面：中央装备位 + 配方牌区，整框台面 */
+.craft-bench-stage{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:start;
+  padding:16px;border:1px solid var(--line);border-radius:12px;
+  background:radial-gradient(120% 90% at 50% 0,#1a1c22,#101218);box-shadow:inset 0 0 42px #0008}
+.craft-bench-pedestal{display:grid;justify-items:center;gap:8px;position:sticky;top:12px}
+.craft-bench-pedestal .craft-stage-center{--cell:48px;width:132px;padding:14px 6px}
+.craft-bench-itemname{font:600 13px var(--serif);color:var(--gold);text-align:center;overflow-wrap:anywhere}
+.craft-bench-body{min-width:0}
+.craft-bench-body .bench-panel{border:0;background:transparent;padding:0}
+.bench-group{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font:600 13px var(--serif);
+  color:#c9a45c;letter-spacing:.14em}
+.bench-group i{flex:1;height:1px;background:linear-gradient(90deg,#9a7a4266,transparent)}
+.bench-group b{font:700 11px var(--mono);color:var(--muted)}
+.bench-recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px;padding:0;max-height:560px}
+.bench-recipe{display:flex;align-items:center;gap:9px;padding:9px 11px;text-align:start;cursor:pointer;
+  border:1px solid #2b2e38;border-radius:8px;background:linear-gradient(180deg,#191b22,#101218);
+  box-shadow:inset 0 1px 0 #ffffff0d;font-size:12.5px;color:var(--ink)}
+.bench-recipe:hover:not(:disabled){border-color:#c9a45c;box-shadow:0 0 0 1px #c9a45c44,0 4px 14px #0009}
+.bench-recipe:disabled{opacity:.42;cursor:not-allowed}
+.bench-recipe-gem{flex:none;width:9px;height:9px;transform:rotate(45deg);
+  border:1px solid #c9a45c;background:radial-gradient(circle,#ffb03a,#7a4a12)}
+.bench-recipe-text{flex:1;min-width:0;color:#b8c8ff;overflow-wrap:anywhere;line-height:1.45}
+.bench-cost-chips{display:inline-flex;gap:6px;flex:none;align-items:center}
+.bench-cost-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 6px 2px 2px;
+  border:1px solid #3a3e4c;border-radius:999px;background:#0d0e12;color:#e8d9ae;font:700 11px var(--mono)}
+.bench-cost-chip img{width:20px;height:20px;object-fit:contain}
+.bench-current{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:2px 0 4px}
+.bench-pips{display:inline-flex;gap:5px;padding:7px 9px;border:1px solid #2b2e38;border-radius:999px;background:#0d0e12}
+.bench-pip{width:11px;height:11px;border-radius:50%;border:1px solid #9a7a42;background:transparent}
+.bench-pip.filled{background:radial-gradient(circle at 40% 35%,#ffd9a0,#b97a1e);box-shadow:0 0 8px #ff7a2f66}
+.bench-crafted{font-size:12px;color:#b8c8ff;border:1px solid #45678f;border-radius:999px;
+  padding:5px 10px;background:linear-gradient(180deg,#16202e,#0e141d)}
+.bench-remove{display:inline-flex;align-items:center;gap:7px}
+/* 揭露三牌 */
+.unveil-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.unveil-card{display:grid;gap:8px;justify-items:center;padding:16px 14px 18px;cursor:pointer;text-align:center;
+  border:1px solid #4a3a24;border-radius:12px;color:var(--ink);
+  background:linear-gradient(180deg,#1d1a14,#101218);box-shadow:inset 0 1px 0 #c9a45c33,0 8px 22px #0009}
+.unveil-card:hover{border-color:#c9a45c;transform:translateY(-2px);box-shadow:0 0 0 1px #c9a45c55,0 12px 26px #000a}
+.unveil-veil{width:100%;height:26px;border-radius:5px;border:1px solid #3a4a66;
+  background:repeating-linear-gradient(45deg,#33415c 0 8px,#232e44 8px 16px,#3d4f73 16px 24px);
+  box-shadow:inset 0 0 12px #000a}
+.unveil-name{font:600 16px var(--serif);color:#e8c87a;letter-spacing:.06em}
+.unveil-choice-text{color:#8b93ff;line-height:1.6;font-size:13px;overflow-wrap:anywhere}
+/* 腐化祭坛转盘 */
+.corruption-altar{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:center}
+.corruption-wheel{position:relative;width:180px;height:180px;border-radius:50%;margin:auto;
+  border:3px solid #4a3a24;box-shadow:0 0 0 2px #0d0e12,0 0 26px #7a1e1e55,inset 0 0 30px #000c;
+  background:conic-gradient(from -45deg,#5c1a1a 0 25%,#1d2b3d 25% 50%,#3d341d 50% 75%,#24351f 75% 100%)}
+.corruption-wheel-core{position:absolute;inset:31%;display:grid;place-content:center;text-align:center;
+  border-radius:50%;border:2px solid #c9a45c;background:radial-gradient(circle at 40% 35%,#2a2114,#0d0e12);
+  font:700 22px var(--mono);color:#ffb03a;line-height:1}
+.corruption-wheel-core small{font-size:11px;color:var(--muted)}
+.corruption-wheel-label{position:absolute;font:600 12px var(--serif);color:#e8d9ae;
+  text-shadow:0 1px 4px #000,0 0 8px #000;transform:translate(-50%,-50%);white-space:nowrap}
+.wl-destroy{left:50%;top:15%}.wl-implicit{left:84%;top:50%}
+.wl-socket{left:50%;top:86%}.wl-reforge{left:16%;top:50%}
+.corruption-altar-side{display:grid;gap:12px;justify-items:start}
+.corruption-altar-side p{margin:0;line-height:1.7;color:var(--muted);font-size:13px}
+.corruption-open{display:inline-flex;align-items:center;gap:9px;min-height:52px;padding:10px 22px;
+  border:1px solid #c9a45c;border-radius:10px;cursor:pointer;font:600 15px var(--serif);color:#ffb03a;
+  background:linear-gradient(180deg,#33200f,#171208);box-shadow:0 0 18px #ff7a2f33,inset 0 1px 0 #c9a45c66}
+.corruption-open:hover:not(:disabled){box-shadow:0 0 26px #ff7a2f55,inset 0 1px 0 #c9a45c88}
+.corruption-open:disabled{opacity:.42;cursor:not-allowed}
+.corruption-open img{width:26px;height:26px;object-fit:contain}
+.corruption-pool{margin-top:16px;border:1px solid #2b2e38;border-radius:10px;background:#0d0e12;padding:10px 12px}
+.corruption-pool summary{cursor:pointer;color:#c9a45c;font-size:13px}
+.corruption-pool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;
+  max-height:300px;overflow:auto;margin-top:10px}
+.corruption-pool-row{padding:7px 9px;border:1px solid #23252f;border-radius:7px;background:#12141a}
+.corruption-pool-text{color:#b8c8ff;font-size:12.5px;line-height:1.45}
+.corruption-pool-row.unsettled .corruption-pool-text{color:var(--muted)}
+.corruption-pool-row small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+/* 赛季工坊槽格 */
+.league-stations .league-tab{min-height:64px}
+.league-stations .league-tab-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  border:1px solid #3a3e4c;background:radial-gradient(circle at 40% 32%,#262a36,#0d0e12 78%);font-size:18px}
+.league-stations .league-tab[aria-pressed=true] .league-tab-icon{border-color:#c9a45c;box-shadow:0 0 12px #ff7a2f44}
+.league-group-title{display:flex;align-items:center;gap:10px;font:600 13px var(--serif);color:#c9a45c;letter-spacing:.1em}
+.league-group-title::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#9a7a4266,transparent)}
+.league-slot-chip{display:inline-grid;justify-items:center;gap:3px;min-width:84px;padding:9px 8px}
+.league-slot-chip img{width:34px;height:34px;object-fit:contain}
+.league-slot-name{font-size:11.5px;line-height:1.3;text-align:center;overflow-wrap:anywhere}
+.league-slot-count{font:700 11px var(--mono);color:#e8d9ae}
+.league-vial{width:22px;height:30px;border-radius:6px 6px 10px 10px;border:1px solid #c9a45c;
+  background:linear-gradient(180deg,#3d4f73,#16202e);box-shadow:inset 0 -9px 0 #5b8fe0aa}
+.league-vial[data-tier="7"],.league-vial[data-tier="8"]{box-shadow:inset 0 -12px 0 #ffb03acc,0 0 10px #ff7a2f55}
+.league-stock-slots{display:flex;flex-wrap:wrap;gap:6px}
+.league-stock-slot{display:inline-grid;justify-items:center;gap:2px;min-width:52px;padding:7px 4px;
+  border:1px solid #2b2e38;border-radius:8px;background:linear-gradient(180deg,#191b22,#0d0e12);
+  font:700 11px var(--mono);color:#e8d9ae}
+.league-stock-slot.empty{opacity:.38;filter:grayscale(.8)}
+.league-oil-drop{width:15px;height:20px;border-radius:50% 50% 60% 60%/62% 62% 40% 40%;
+  border:1px solid #c9a45c;background:radial-gradient(circle at 40% 30%,#ffd9a0,#b97a1e)}
+.league-lifeforce-orb{width:19px;height:19px;border-radius:50%;border:1px solid #c9a45c;
+  background:radial-gradient(circle at 38% 32%,#c8f2c0,#2e7a3d 75%)}
+.league-lifeforce-orb[data-lf="vivid"]{background:radial-gradient(circle at 38% 32%,#ffd9a0,#b94a1e 75%)}
+.league-lifeforce-orb[data-lf="primal"]{background:radial-gradient(circle at 38% 32%,#d9c8ff,#5b3da8 75%)}
+.league-target-slot{gap:12px}
+.league-target-icon{display:grid;place-items:center;width:52px;height:52px;border:1px solid #4a3a24;
+  border-radius:8px;background:radial-gradient(circle at 50% 42%,#1d2029,#0d0e12 80%);color:#ffb03a;font-size:20px}
+.league-target-icon img{max-width:46px;max-height:46px;object-fit:contain}
+.league-apply{min-height:50px;padding:10px 24px;border-radius:10px;font:600 14px var(--serif);
+  box-shadow:0 0 16px #ff7a2f2e,inset 0 1px 0 #c9a45c55}
+@media(max-width:760px){
+  .craft-bench-stage{grid-template-columns:minmax(0,1fr)}
+  .craft-bench-pedestal{position:static}
+  .corruption-altar{grid-template-columns:minmax(0,1fr)}
+  .craft-panel-tab{font-size:11.5px;min-height:52px}
+}
+.craft-bench-body .panel{border:0;background:transparent;box-shadow:none}
+.league-recipe-chip{display:flex;align-items:center;gap:10px;text-align:left}
+.league-recipe-name{flex:1;min-width:0;line-height:1.45}
+.league-recipe-cost{display:inline-flex;gap:4px;align-items:center;flex:none}
+.league-oil-drop.small{width:11px;height:15px}
+.league-lifeforce-orb.small{width:14px;height:14px}
+.league-cost-orb{display:inline-flex;align-items:center;gap:3px;font:700 11px var(--mono);color:#e8d9ae}
+.league-tag-chip{display:inline-flex;align-items:center;gap:7px}
+.league-tag-dot{width:10px;height:10px;border-radius:50%;box-shadow:0 0 7px currentColor;flex:none}
+.league-workshop .league-chip{box-shadow:inset 0 1px 0 #ffffff0d}

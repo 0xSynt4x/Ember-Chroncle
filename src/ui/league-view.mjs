@@ -11,6 +11,7 @@ import {
   essenceById, essenceGuaranteedText,
 } from '../game/league-panels.mjs';
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
+import {gearIconImg, currencyIcon} from './poe-icon.mjs';
 import {
   ELDRITCH_INFLUENCES, ELDRITCH_BOSSES, ELDRITCH_INVITATIONS,
   influenceProgress, canEnterBoss,
@@ -51,7 +52,7 @@ function targetRow(state) {
   // 铸造页：目标与中央装备同一件，只显示不另选（2026-12-30 拍板）。
   if (state.craftTarget !== undefined) {
     return group('目标装备', state.craftTarget
-      ? `<div class="league-target-slot"><span class="league-target-icon" aria-hidden="true">◆</span><strong>${esc(state.craftTarget.name)}</strong></div>`
+      ? `<div class="league-target-slot"><span class="league-target-icon" aria-hidden="true">${gearIconImg(state.craftTarget) || '◆'}</span><strong>${esc(state.craftTarget.name)}</strong></div>`
       : '<p class="league-empty">在左侧行囊 / 纸娃娃点选一件装备放到铸造台。</p>');
   }
   const items = state.targetItems || [];
@@ -91,7 +92,11 @@ function essenceBody(state) {
       ESSENCE_TIER_NAMES[t] || `${t} 阶`, {pressed: filter === String(t)})));
   const list = shown.length
     ? row(...shown.map(({key, n, def}) => chip('league-essence', key,
-      `${esc(def.nameZh)} ×${n}`, {pressed: state.selectedEssence === key})))
+      `<span class="league-vial" data-tier="${def.tier}" aria-hidden="true"></span>`
+      + `<span class="league-slot-count">×${n}</span>`
+      + `<span class="league-slot-name">${esc(def.nameZh)}</span>`,
+      {pressed: state.selectedEssence === key, cls: 'league-slot-chip',
+        tip: `${def.nameZh} ×${n}`})))
     : '<p class="league-empty">无精华（精华囚笼遭遇或直掉获得，按种类入账）。</p>';
   const target = selectedTarget(state);
   const selected = state.selectedEssence && essenceById(state.selectedEssence);
@@ -110,7 +115,10 @@ function essenceBody(state) {
 
 function anointBody(state) {
   const oils = state.oils || {};
-  const stock = BLIGHT_OILS.map(o => `${o.name}×${oils[o.id] || 0}`).join(' ');
+  const stock = `<div class="league-stock-slots">${BLIGHT_OILS.map(o =>
+    `<span class="league-stock-slot${oils[o.id] ? '' : ' empty'}" data-tip="${esc(o.name)}×${oils[o.id] || 0}">`
+    + `<span class="league-oil-drop" data-oil="${esc(o.id)}" aria-hidden="true"></span>`
+    + `<b>${oils[o.id] || 0}</b><span class="sr-only">${esc(o.name)}×${oils[o.id] || 0}</span></span>`).join('')}</div>`;
   const enoughOf = r => r.oils.every(id =>
     (oils[id] || 0) >= r.oils.filter(x => x === id).length);
   // 全配方 392 条：油够的优先展示（选中项恒展示），其余按油价升序补位，
@@ -124,12 +132,14 @@ function anointBody(state) {
   if (selected && !shown.includes(selected)) shown.unshift(selected);
   const recipes = shown.map(r => {
     const cost = r.oils.map(id => BLIGHT_OILS.find(o => o.id === id)?.name || id).join('+');
+    const drops = r.oils.map(id =>
+      `<span class="league-oil-drop small" data-oil="${esc(id)}" aria-hidden="true"></span>`).join('');
     return chip('league-anoint-recipe', r.id,
-      `${esc(r.notable)}（${cost}）`,
-      {pressed: state.selectedRecipe === r.id, disabled: !enoughOf(r),
-        tip: `${r.notable}：${r.desc}`});
+      `<span class="league-recipe-name">${esc(r.notable)}</span><span class="league-recipe-cost">${drops}</span>`,
+      {pressed: state.selectedRecipe === r.id, disabled: !enoughOf(r), cls: 'league-recipe-chip',
+        tip: `${r.notable}（${cost}）：${r.desc}`});
   });
-  return group('油库存', `<p class="league-stock">${esc(stock)}</p>`)
+  return group('油库存', stock)
     + group('涂油配方', row(...recipes),
       `全配方 ${ANOINT_RECIPES.length} 条 · 油够的优先`)
     + targetRow(state)
@@ -138,25 +148,37 @@ function anointBody(state) {
 
 function harvestBody(state) {
   const lf = state.lifeforce || {};
-  const stock = LIFEFORCE_TYPES.map(t => `${t.name} ×${lf[t.id] || 0}`).join(' · ');
-  const crafts = HARVEST_CRAFTS.map(c => chip('league-harvest-craft', c.id,
-    Object.keys(c.cost).length
-      ? `${esc(c.name)}（${Object.entries(c.cost)
-        .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`
-      : esc(c.name),
-    {pressed: state.selectedCraft === c.id}));
+  const stock = `<div class="league-stock-slots">${LIFEFORCE_TYPES.map(t =>
+    `<span class="league-stock-slot${lf[t.id] ? '' : ' empty'}" data-tip="${esc(t.name)} ×${lf[t.id] || 0}">`
+    + `<span class="league-lifeforce-orb" data-lf="${esc(t.id)}" aria-hidden="true"></span>`
+    + `<b>${lf[t.id] || 0}</b><span class="sr-only">${esc(t.name)} ×${lf[t.id] || 0}</span></span>`).join('')}</div>`;
+  const crafts = HARVEST_CRAFTS.map(c => {
+    const costText = Object.entries(c.cost)
+      .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ');
+    const orbs = Object.entries(c.cost).map(([k, v]) =>
+      `<span class="league-cost-orb"><span class="league-lifeforce-orb small" data-lf="${esc(k)}" aria-hidden="true"></span><b>${v}</b></span>`).join('');
+    return chip('league-harvest-craft', c.id,
+      `<span class="league-recipe-name">${esc(c.name)}</span>`
+      + (orbs ? `<span class="league-recipe-cost">${orbs}</span>` : ''),
+      {pressed: state.selectedCraft === c.id, cls: 'league-recipe-chip',
+        tip: costText ? `${c.name}（${costText}）` : c.name});
+  });
   const tagNames = {fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',
     physical:'物理',life:'生命',defence:'防御',speed:'速度',critical:'暴击',
     attack:'攻击',caster:'施法',resistance:'抗性'};
-  const tags = HARVEST_TAGS.map(t => chip('league-harvest-tag', t, tagNames[t] || t,
-    {pressed: state.selectedTag === t}));
+  const tagColors = {fire:'#e05252',cold:'#5b8fe0',lightning:'#e6c976',chaos:'#b06bc9',
+    physical:'#c9b896',life:'#e05252',defence:'#8fa3b8',speed:'#2ea8a0',critical:'#ffb03a',
+    attack:'#ef9180',caster:'#83b8f5',resistance:'#7ddfb0'};
+  const tags = HARVEST_TAGS.map(t => chip('league-harvest-tag', t,
+    `<span class="league-tag-dot" style="background:${tagColors[t] || '#9a7a42'}" aria-hidden="true"></span>${tagNames[t] || t}`,
+    {pressed: state.selectedTag === t, cls: 'league-tag-chip'}));
   const quality = QUALITY_ENCHANTS.map(e =>
     chip('league-harvest-quality', e.id,
       `${e.slot === 'weapon' ? '武器' : '胸甲'}·${e.name}`,
       {pressed: state.selectedQualityType === e.id,
         tip: `${e.desc}（${Object.entries(e.cost)
           .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`}));
-  return group('生命力库存', `<p class="league-stock">${esc(stock)}</p>`)
+  return group('生命力库存', stock)
     + group('庄园工艺', row(...crafts))
     + group('词缀类别', row(...tags))
     + group('品质附魔通道', row(...quality))
@@ -228,8 +250,10 @@ function expeditionBody(state) {
 
 function catalystBody(state) {
   const chips = CATALYSTS.map(c => chip('league-catalyst', c.id,
-    `${esc(c.name)} ×${state.catalysts?.[c.id] || 0}`,
-    {pressed: state.selectedCatalyst === c.id}));
+    `${currencyIcon('bauble')}<span class="league-slot-name">${esc(c.name)}</span>`
+    + `<span class="league-slot-count">×${state.catalysts?.[c.id] || 0}</span>`,
+    {pressed: state.selectedCatalyst === c.id, cls: 'league-slot-chip',
+      tip: `${c.name} ×${state.catalysts?.[c.id] || 0}`}));
   return group('催化剂库存', row(...chips))
     + targetRow(state)
     + group('执行', row(chip('league-apply', 'catalyst', '催化品质 · 执行',
@@ -267,8 +291,13 @@ function materialsBody(state) {
       'legion-emblem': '4 枚开启军团冲突',
       incubator: '击杀自动孵化（每 25 场一个）',
     }[id];
-    return chip('league-material-use', id, `${name} ×${n}`,
-      {disabled: n <= 0, tip});
+    const matIcon = {'delirium-orb': 'chaos', 'timeless-map': 'ancient',
+      'expedition-logbook': 'horizon', 'legion-emblem': 'regal',
+      incubator: 'binding'}[id];
+    return chip('league-material-use', id,
+      `${currencyIcon(matIcon)}<span class="league-slot-name">${esc(name)}</span>`
+      + `<span class="league-slot-count">×${n}</span>`,
+      {disabled: n <= 0, tip: `${name} ×${n} · ${tip}`, cls: 'league-slot-chip'});
   });
   return group('赛季材料', row(...chips));
 }
