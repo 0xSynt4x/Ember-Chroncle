@@ -1368,6 +1368,8 @@ function runtimeGemLayout(s, context, stats, inactiveEquipment) {
     links:context.group.indexes.length,
     linkedIndexes:[...context.group.indexes],
     activeSocketIndexes:supports.map(member => member.socketIndex),
+    mainSocketIndex:context.socketIndex ?? null,
+    mainDefinitionId:context.definition?.id ?? context.skill.id,
     mainOK,
     mainActive,
     mainReason,
@@ -1375,8 +1377,6 @@ function runtimeGemLayout(s, context, stats, inactiveEquipment) {
       .map(member => member.support.id),
     inactive:[],
     inactiveReasons:{},
-    source:null,
-    builtin:supports.find(member => member.sourceKind === 'builtin')?.support.id ?? null,
     matched:(context.qualityBonus > 0 ? 1 : 0) + supports.filter(member => member.qualityBonus > 0).length,
     grants:supports.filter(member => member.sourceKind === 'affix' || member.sourceKind === 'unique').map(member => ({
       id:member.support.id, level:member.instance.level, reason:'',

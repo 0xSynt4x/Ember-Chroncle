@@ -66,7 +66,8 @@ test('最终属性变化会级联停用装备，插槽效果暂停并在需求�
   const bodyLayout = socketInfo(s, bodyStats);
   assert.equal(bodyLayout.mainActive, true);
   assert.equal(gemLevelInfo(s, 'faster-casting', bodyStats, bodyLayout).bonus, 1);
-  assert.ok(bodyLayout.builtin);
+  assert.equal('builtin' in bodyLayout, false);
+  assert.equal('source' in bodyLayout, false);
 
   const shield = generateItem(s, 100, 'normal', 'offhand');
   applyBase(shield, base('Pinnacle Tower Shield'));
@@ -88,7 +89,7 @@ test('最终属性变化会级联停用装备，插槽效果暂停并在需求�
   assert.match(suspended.gemLayout.mainReason, /装备暂停/);
   assert.deepEqual(s.supports, ['faster-casting']);
   assert.deepEqual(socketInfo(s).grants, []);
-  assert.equal(socketInfo(s).builtin, null);
+  assert.equal('builtin' in socketInfo(s), false);
   assert.deepEqual(effectiveSupports(s), []);
   assert.equal(gemLevelInfo(s, 'faster-casting').bonus, 0);
 

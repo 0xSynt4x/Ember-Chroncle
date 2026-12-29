@@ -1,5 +1,5 @@
 import {SUPPORTS} from '../core/data.mjs';
-import {skillFor,skillForId,skillWeaponReason,canSupport,supportsConflict} from '../skills/skill-data.mjs';
+import {skillFor,skillForId,skillWeaponReason,canSupport} from '../skills/skill-data.mjs';
 import {baseDefinition,ITEM_BASES} from './item-bases.mjs';
 import {itemSupportGems} from './pob-mods.mjs';
 import {socketRules} from './unique-sockets.mjs';
@@ -25,14 +25,26 @@ for (const unique of POB_UNIQUES) {
 }
 export const socketLimit = item => item?.uniqueId ? socketRules(item).limit : baseDefinition(item)?.socketLimit ?? 0;
 const palette=['红','绿','蓝'];
-const builtins={weapon:'precision',offhand:'guard',helmet:'faster-casting',body:'crit-damage',gloves:'haste',boots:'culling'};
 const gems=new Map(SUPPORTS.map(g=>[g.id,g]));
+const colorNames={red:'红',green:'绿',blue:'蓝'};
 export function gemColor(g){
+  // PoB catalog rows carry the real attribute colour; hand-authored
+  // supports get it merged in from their source row as well.
+  for(const color of g?.attributeColors??[]){
+    if(colorNames[color])return colorNames[color];
+  }
   const tags=g?.tags||[];
-  if(tags.includes('法术')||tags.includes('闪电'))return '蓝';
-  if(tags.includes('投射物')||tags.includes('中毒')||tags.includes('冰霜')||['haste','precision','culling'].includes(g?.id))return '绿';
-  return tags.includes('攻击')||tags.includes('近战')||tags.includes('火焰')?'红':'蓝';
+  if(tags.includes('intelligence')||tags.includes('法术')||tags.includes('闪电'))return '蓝';
+  if(tags.includes('dexterity')||tags.includes('投射物')||tags.includes('中毒')||tags.includes('冰霜'))return '绿';
+  return tags.includes('strength')||tags.includes('攻击')||tags.includes('近战')||tags.includes('火焰')?'红':'蓝';
 }
+const isActiveDefinition=definition=>Boolean(definition)&&(
+  definition.roles?.includes('active')||definition.category==='active');
+const isPersistentDefinition=definition=>Boolean(definition)&&(
+  definition.roles?.includes('persistent')||definition.category==='persistent');
+const isSupportDefinition=definition=>Boolean(definition)&&(
+  definition.roles?.includes('support')||definition.category==='support'||
+  definition.category==='support-hybrid');
 export function socketInfo(s,stats){
   stats??=resolvedEquipmentStats(s);
   const equipment=stats?.activeEquipment??s.equipment;
@@ -43,33 +55,55 @@ export function socketInfo(s,stats){
   const layout=cap&&item?.sockets?item.sockets:null;
   const colors=layout?.colors??[];
   const groups=layout?socketGroups(item):[];
-  const mainGroup=groups.find(group=>group.indexes.includes(0));
+  // The main gem is whichever active gem sits in a link group, at any
+  // socket position -- a support in the first socket does not become
+  // the main skill. Prefer the projected active instance / skill id,
+  // then the first active (or persistent) gem on the item.
+  const members=groups.flatMap(group=>group.indexes.map(index=>{
+    const instanceId=layout.gemIds[index]??null;
+    const instance=instanceId?s.gemInstances?.[instanceId]:null;
+    return {group,index,instanceId,instance,
+      definition:instance?gemDefinition(instance.definitionId):null};
+  }));
+  const mainMember=members.find(member=>member.instanceId&&
+      member.instanceId===s.activeGemInstanceId&&
+      (isActiveDefinition(member.definition)||isPersistentDefinition(member.definition)))
+    ??members.find(member=>isActiveDefinition(member.definition)&&
+      member.definition.id===s.skillId)
+    ??members.find(member=>isActiveDefinition(member.definition))
+    ??members.find(member=>isPersistentDefinition(member.definition))
+    ??null;
+  const mainGroup=mainMember?.group
+    ??groups.find(group=>group.indexes.includes(0))??groups[0]??null;
   const linkedIndexes=mainGroup?.indexes??[];
   const links=linkedIndexes.length;
   const mainOK=true,active=[],inactive=[],activeSocketIndexes=[];
-  const free=linkedIndexes.slice(1).map(index=>({index,color:colors[index]}));
   const disabled=inactiveEquipment.weapon||inactiveEquipment[slot];
-  const mainInstanceId=layout?.gemIds?.[0] ?? null;
-  const mainDefinition=mainInstanceId ? gemDefinition(s.gemInstances?.[mainInstanceId]?.definitionId) : null;
-  const selectedSkill=mainDefinition?.id ? skillForId(mainDefinition.id) : skill;
-  const mainReason=!mainInstanceId?'':disabled?'装备暂停：'+disabled.reason:
-    skillWeaponReason(selectedSkill,equipment)||gemRequirementReason(s,selectedSkill.id,stats);
-  const mainActive=Boolean(mainInstanceId&&!mainReason);
+  const mainDefinition=mainMember?.definition??null;
+  const selectedSkill=(mainDefinition?.id?skillForId(mainDefinition.id):null)??skill;
+  const mainReason=!mainMember?(layout?'尚未镶嵌主技能':'')
+    :disabled?'装备暂停：'+disabled.reason
+    :skillWeaponReason(selectedSkill,equipment)
+      ||gemRequirementReason(s,selectedSkill.id,stats,mainMember.instance?.level);
+  const mainActive=Boolean(mainMember&&!mainReason);
   const inactiveReasons={};
-  let matched=mainOK&&colors[0]!=='白'?1:0;
-  const socketedSupportIds=linkedIndexes.slice(1).map(index=>s.gemInstances?.[layout.gemIds[index]]?.definitionId)
-    .filter(id=>gems.has(id));
-  for(const id of socketedSupportIds){
-    const gem=gems.get(id),color=gemColor(gem);
-    const i=free.findIndex(socket=>socket!==undefined);
-    const reason=i<0?'没有匹配的连孔':!canSupport(gem,selectedSkill)?'不支持当前主技能':!mainActive?'主技能暂停：'+mainReason:gemRequirementReason(s,id,stats);
+  let matched=mainMember&&colors[mainMember.index]!=='白'?1:0;
+  for(const member of members){
+    if(member.group!==mainGroup||member===mainMember)continue;
+    if(!isSupportDefinition(member.definition))continue;
+    const id=member.definition.id;
+    // PoB support ids (pob-support-*) resolve through the same SUPPORTS
+    // catalog as hand-authored supports; fall back to the instance
+    // definition so no socketed support is silently dropped.
+    const gem=gems.get(id)??member.definition;
+    const reason=!canSupport(gem,selectedSkill)?'不支持当前主技能'
+      :!mainActive?'主技能暂停：'+mainReason
+      :gemRequirementReason(s,id,stats,member.instance?.level);
     if(reason){inactive.push(id);inactiveReasons[id]=reason;continue;}
-    if(free[i].color===color)matched++;
-    activeSocketIndexes.push(free[i].index);
-    free.splice(i,1);active.push(id);
+    if(colors[member.index]===gemColor(gem))matched++;
+    activeSocketIndexes.push(member.index);
+    active.push(id);
   }
-  const source=cap&&['rare','unique'].includes(item?.rarity)?builtins[slot]:null;
-  const builtin=source&&mainOK&&mainActive&&!active.includes(source)&&s.level>=gems.get(source).unlockLevel&&canSupport(gems.get(source),selectedSkill)&&!supportsConflict([...active,source])?source:null;
   // A support granted by an affix needs the main socket only. Keep the
   // rejected grants so the socket panel can explain why they are inactive.
   const grants=[...itemSupportGems(item),
@@ -79,14 +113,16 @@ export function socketInfo(s,stats){
     if(!colors.length)grant.reason='尚未开孔';
     else if(!mainActive)grant.reason='主技能暂停：'+mainReason;
     else if(!socketedSupportApplies(grant.scope,selectedSkill))grant.reason='不支持当前主技能';
-    else if(!canSupport(gems.get(grant.id) ?? CRAB_TOTEM_DEFINITION,selectedSkill))grant.reason='不支持当前主技能';
+    else if(!canSupport(gems.get(grant.id) ?? gemDefinition(grant.id) ?? CRAB_TOTEM_DEFINITION,selectedSkill))grant.reason='不支持当前主技能';
   }
-  return {colors,links,linkedIndexes:[...linkedIndexes],activeSocketIndexes,mainOK,mainActive,mainReason,active,inactive,inactiveReasons,source,builtin,matched,grants};
+  return {colors,links,linkedIndexes:[...linkedIndexes],activeSocketIndexes,
+    mainSocketIndex:mainMember?.index??null,
+    mainDefinitionId:mainDefinition?.id??null,
+    mainOK,mainActive,mainReason,active,inactive,inactiveReasons,matched,grants};
 }
 export function effectiveSupports(s,layout=socketInfo(s)){
-  const {active,builtin,grants}=layout;
-  const linked=builtin?[...active,builtin]:[...active];
-  for(const {id,reason} of grants){
+  const linked=[...layout.active];
+  for(const {id,reason} of layout.grants){
     if(!reason&&!linked.includes(id))linked.push(id);
   }
   return linked;

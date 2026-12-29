@@ -65,9 +65,9 @@ export const effectiveGemLevel = (s, id, stats, layout) => gemLevelInfo(s, id, s
 export function supportSource(s, id, stats, layout = stats?.gemLayout ?? socketInfo(s, stats)) {
   const manual = layout.active.includes(id);
   let best = null;
-  if (manual || layout.builtin === id) {
+  if (manual) {
     const info = gemLevelInfo(s, id, stats, layout);
-    best = {...info, kind:manual ? 'manual' : 'builtin'};
+    best = {...info, kind:'manual'};
   }
   for (const grant of layout.grants) {
     if (grant.id !== id || grant.reason) continue;
@@ -79,11 +79,8 @@ export function supportSource(s, id, stats, layout = stats?.gemLayout ?? socketI
   }
   return best;
 }
-export function supportManaCount(s, layout = socketInfo(s), stats) {
-  if (!layout.grants.length) return layout.active.length;
-  const ids = effectiveSupports(s, layout);
-  const free = layout.builtin && supportSource(s, layout.builtin, stats, layout).kind === 'builtin';
-  return ids.length - (free ? 1 : 0);
+export function supportManaCount(s, layout = socketInfo(s)) {
+  return effectiveSupports(s, layout).length;
 }
 export function gemCostInfo(s, stats, layout) {
   const attributes = stats ?? gemEquipmentStats(s);

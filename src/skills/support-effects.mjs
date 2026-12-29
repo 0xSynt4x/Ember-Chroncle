@@ -25,7 +25,7 @@ export function supportGrantText(s, grant, stats, layout) {
   if (grant.reason) return `${label} · ${grant.reason}`;
   const winner = supportSource(s, grant.id, stats, layout);
   if (winner.grant === grant) return `${label} · 生效`;
-  const source = {builtin:'部位内置', manual:'手动宝石', affix:'另一词缀'}[winner.kind];
+  const source = {manual:'手动宝石', affix:'另一词缀'}[winner.kind];
   return `${label} · 采用${source} 等级${winner.level}`;
 }
 

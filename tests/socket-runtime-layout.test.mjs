@@ -171,3 +171,35 @@ test('mirroring copies the socket layout with empty gem references', () => {
   assert.deepEqual(item.sockets.gemIds, [source.id, null]);
   assert.deepEqual(Object.keys(state.gemInstances), [source.id]);
 });
+
+test('socketInfo finds the active gem at any socket position and recognises PoB supports', () => {
+  // Regression: efficacy (support) in socket 1, Fire Trap in socket 2,
+  // Added Cold in socket 3 on a rare body armour. The old logic treated
+  // socket 1 as the main skill, reported the wand as incompatible, and
+  // invented a built-in Increased Critical Damage support.
+  const base = ITEM_BASES.find(item => item.english === 'Padded Vest');
+  const body = {id:'body-1', slot:'body', baseId:base.id, rarity:'rare',
+    prefixes:[], suffixes:[],
+    sockets:createSocketLayout(['蓝','绿','绿'], [[0,1,2]])};
+  const wand = {id:'wand-1', slot:'weapon', weaponType:'wand', rarity:'rare',
+    prefixes:[], suffixes:[]};
+  const state = socketState(body, 'body');
+  state.equipment.weapon = wand;
+  state.skillId = 'pob-fire-trap';
+  placeGem(state, body, 0, 'pob-support-efficacy', {level:9});
+  placeGem(state, body, 1, 'pob-fire-trap', {level:6});
+  placeGem(state, body, 2, 'added-cold', {level:7});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  const info = socketInfo(state, stats);
+  assert.equal(info.mainSocketIndex, 1);
+  assert.equal(info.mainDefinitionId, 'pob-fire-trap');
+  assert.equal(info.mainActive, true, info.mainReason);
+  assert.deepEqual(info.active, ['pob-support-efficacy', 'added-cold']);
+  assert.deepEqual(info.activeSocketIndexes, [0, 2]);
+  assert.deepEqual(info.inactive, []);
+  assert.equal('builtin' in info, false);
+  assert.equal('source' in info, false);
+  assert.deepEqual(effectiveSupports(state, info),
+    ['pob-support-efficacy', 'added-cold']);
+});

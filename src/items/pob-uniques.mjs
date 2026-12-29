@@ -1,6 +1,6 @@
 import {baseDefinition} from './item-bases.mjs';
 import {SKILLS} from '../core/data.mjs';
-import {gemColor, socketInfo, validateSockets} from './sockets.mjs';
+import {socketInfo, validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
@@ -434,7 +434,7 @@ function emptySockets(s, item) {
   if (item !== s?.equipment?.[s?.socketSlot]) return colors.filter((_,index)=>!occupied.has(index));
   const layout = socketInfo(s);
   if (layout.mainOK) {
-    occupied.add(0);
+    if (Number.isInteger(layout.mainSocketIndex)) occupied.add(layout.mainSocketIndex);
     for (const index of layout.activeSocketIndexes) occupied.add(index);
   }
   return colors.filter((_,index)=>!occupied.has(index));

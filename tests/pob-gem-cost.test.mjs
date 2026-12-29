@@ -186,7 +186,7 @@ test('主技能消耗使用生效等级，辅助乘积先保留四位再向下�
   assert.deepEqual(gemCostInfo(fire,raised),{base:21,multiplier:1,cost:21});
 });
 
-test('真实装备、内置与手动同名辅助只计一次，失配或属性不足撤销倍率',()=>{
+test('真实装备词缀与手动同名辅助只计一次，失配或属性不足撤销倍率',()=>{
   const state = character('duelist');
   const gloves = generateItem(state,100,'normal','gloves');
   applyBase(gloves,ITEM_BASES.find(base=>base.english==='Iron Gauntlets'),()=>0);

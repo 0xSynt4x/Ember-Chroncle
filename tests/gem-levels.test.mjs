@@ -140,7 +140,7 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   assert.deepEqual(s.gemInstances, before.gemInstances);
 });
 
-test('孔色和连线决定局部等级，内置辅助和暂停宝石不消耗插槽等级', () => {
+test('孔色和连线决定局部等级，未镶嵌辅助和暂停宝石不消耗插槽等级', () => {
   const s = witch();
   const local = itemFor(s, 'Driftwood Wand');
   applyPobUnique(local, POB_UNIQUES.find(entry => entry.english === 'Lifesprig'));
@@ -152,13 +152,13 @@ test('孔色和连线决定局部等级，内置辅助和暂停宝石不消耗�
   assert.equal(effectiveGemLevel(s, 'fireball', stats), 25);
   assert.equal(effectiveGemLevel(s, 'faster-casting', stats), 23);
   assert.equal(effectiveGemLevel(s, 'precision', stats), 1);
-  assert.equal(supportBonuses(s, stats).crit, .6);
+  assert.equal(supportBonuses(s, stats).crit, 0);
   local.sockets.linkGroups = [[0], [1]];
   assert.equal(effectiveGemLevel(s, 'faster-casting', stats), 20);
   assert.equal(supportBonuses(s, stats).castSpeed, 1);
   local.sockets.colors[0] = '红';
   assert.equal(effectiveGemLevel(s, 'fireball', stats), 25);
-  assert.equal(supportBonuses(s, stats).crit, .6);
+  assert.equal(supportBonuses(s, stats).crit, 0);
   assert.equal(effectiveGemLevel(s, 'fireball', {...stats, allFireSkillGemLevel:1}), 26);
 });
 
