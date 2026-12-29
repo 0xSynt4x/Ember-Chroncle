@@ -36,13 +36,11 @@ test('旧存档 4 页扩 8 页，加页数持久化',()=>{
   assert.equal(stashPageCount(reloaded),128);
 });
 
-test('行囊页：￥ 在设置左侧、左栏留白、页签箭头滚动+加页',()=>{
+test('行囊页：无￥商店切换（商店独立页）、左栏留白、页签箭头滚动+加页',()=>{
   const s=createGame('ranger',42);
   const html=render(s);
-  const yen=html.indexOf('data-action="shopbag-toggle"');
-  const settings=html.indexOf('data-action="bag-settings"');
-  assert.ok(yen>=0&&settings>yen,'￥ 应在行囊设置按钮左侧');
-  assert.match(html,/class="shopbag-yen"[^>]*>￥<\/button>/);
+  assert.doesNotMatch(html,/shopbag-toggle|shopbag-yen/,'商店已领出独立页');
+  assert.match(html,/data-action="bag-settings"/);
   const row=html.indexOf('FLASK-ROW'),spacer=html.indexOf('shopbag-spacer'),bag=html.indexOf('poe-bag');
   assert.ok(row>=0&&spacer>row&&bag>spacer,'留白在药剂行与行囊之间（左栏中间）');
   assert.equal((html.match(/data-action="shopbag-scroll"/g)||[]).length,4,'行囊/仓库各一对滚动箭头');
@@ -57,23 +55,22 @@ test('行囊页：￥ 在设置左侧、左栏留白、页签箭头滚动+加页
   assert.match(css,/\.shopbag-tabs\{[^}]*flex-wrap:nowrap;overflow-x:auto/);
 });
 
-test('￥ 打开后右侧仓库区换成商店，铸造页无 ￥ 无留白',()=>{
+test('行囊右侧仓库常显，商店货架含柜台说明',()=>{
   const s=createGame('ranger',43);
   const shop=shopView(s,{attr:'all',kind:'all',query:''},null,'');
-  const html=render(s,{shopOpen:true,rightHtml:shop});
-  assert.match(html,/class="poe-stash shopbag-shop" aria-label="商店"/);
-  assert.match(html,/￥ 商店/);
-  assert.doesNotMatch(html,/stash-grid/,'商店打开时仓库区被整体替换');
-  assert.match(html,/shopbag-yen active/);
-  assert.match(html,/拖入出售 · <kbd>Ctrl<\/kbd> 点击直售/,'柜台说明含 Ctrl 直售');
+  const html=render(s);
+  assert.match(html,/class="poe-grid stash-grid"/,'仓库常显');
+  assert.match(shop,/￥ 商店/);
+  assert.match(shop,/拖入出售 · <kbd>Ctrl<\/kbd> 点击直售/,'柜台说明含 Ctrl 直售');
   const craft=render(s,{hideStash:true});
-  assert.doesNotMatch(craft,/shopbag-toggle|shopbag-spacer|shopbag-shop/);
+  assert.doesNotMatch(craft,/shopbag-toggle|shopbag-spacer/);
 });
 
-test('商店去弹窗去独立导航，只能行囊出售',()=>{
+test('商店独立页导航，只能行囊出售',()=>{
   assert.doesNotMatch(app,/shop-dialog|shop-open|openShop|closeShop/);
-  assert.doesNotMatch(app,/\['shop','coin','商店'\]/,'导航无商店项');
-  assert.match(app,/case 'shopbag-toggle':toggleShop\(\)/);
+  assert.match(app,/\['shop','gem','商人商店'\]/,'导航有商店独立页');
+  assert.match(app,/case 'shop-tab':/);
+  assert.match(app,/case 'shop-exchange':/);
   assert.match(app,/case 'shopbag-add-page':/);
   assert.match(app,/kind==='shop'.*d\.from==='bag'/,'柜台只收行囊来源');
   assert.match(app,/只能从行囊出售，仓库\/已装备的先取出或卸下/);

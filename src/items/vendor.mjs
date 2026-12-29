@@ -30,11 +30,13 @@ function itemValue(item,gains,recipes){
   const add=(id,n)=>{if(n>0)gains[id]=(gains[id]||0)+n;};
   const quality=item.quality||0;
   const qualityBonus=Math.floor(quality/5);
-  // Six-link: Divine Orb (corrupted six-link pays 20 Orb of Fusing).
-  if(maxLink(item)>=6){
-    if(item.corrupted){add('fusing',20);recipes.push('腐化六连 → 链接石 ×20');}
-    else{add('divine',1);recipes.push('六连 → 神圣石');}
-  }
+  // Six-link: 20 Orb of Fusing (3.19 changed this from Divine Orb).
+  if(maxLink(item)>=6){add('fusing',20);recipes.push('六连 → 链接石 ×20');}
+  // Six-affix rare: Orb of Augmentation; two-affix rare: Orb of Scouring.
+  if(item.rarity==='rare'&&affixes(item).length>=6){
+    add('augment',1);recipes.push('六词缀稀有 → 增幅石');}
+  if(item.rarity==='rare'&&affixes(item).length===2){
+    add('scour',1);recipes.push('双词缀稀有 → 重铸石');}
   // Six sockets: 7 Jeweller's Orbs.
   if(socketColors(item).length>=6){add('jeweller',7);recipes.push('六孔 → 工匠石 ×7');}
   // Linked red+green+blue: one Chromatic Orb per such link group.

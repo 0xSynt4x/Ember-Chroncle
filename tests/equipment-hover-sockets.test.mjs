@@ -187,12 +187,12 @@ test('sockets hidden normally, hover reveals, Alt shows all equipment', () => {
 // failure reports once (shop panel, no toast on top).
 test('shop Ctrl+click sells on release, inventory-page shop only', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /const shopVisible=\(\)=>view==='inventory'&&shopOpen&&!!document\.querySelector\('\.shopbag-shop'\)/,
-    'shop visible means inventory page + open + panel in DOM');
+  assert.match(app, /const shopVisible=\(\)=>view==='shop'&&!!document\.querySelector\('\.shop-page'\)/,
+    'shop visible means shop page + panel in DOM');
   assert.match(app, /const ctrlSell=shopVisible\(\)&&\(e\.ctrlKey\|\|e\.metaKey\)/,
     'press only arms the sale');
-  assert.match(app, /if\(view!=='inventory'&&shopOpen\)resetShop\(\);/,
-    'leaving inventory clears shop residual');
+  assert.match(app, /if\(view!=='shop'\)resetShop\(\);/,
+    'leaving shop clears shop residual');
   assert.match(app, /d\.ctrlSell=false; \/\/ dragged away: sale cancelled/,
     'dragging away cancels into a normal drag');
   assert.match(app, /dragState\?\.ctrlSell\)\)\{[\s\S]{0,120}endDrag\(\);/,

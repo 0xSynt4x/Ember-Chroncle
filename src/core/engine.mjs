@@ -1,4 +1,4 @@
-import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
+import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase,ITEM_BASES_ALL} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
@@ -26,6 +26,7 @@ import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
 import {ensureGridLayout,settleItem,moveItem as moveGridItem,bagItemLimit,effectiveBagLimit,syncInventoryLimit} from '../items/grid-layout.mjs';
 import {buyGem,sellPreview} from '../items/shop.mjs';
+import {executeVendorRecipe} from '../items/vendor-recipes.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {modNameZh} from '../items/equipment-text.mjs';
@@ -572,6 +573,22 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
   }
   else if(rarity==='magic')fillAffixes(s,item,1,1);
   else {item.rarity='normal';nameItem(item);}
+  rollGeneratedSockets(item,()=>random(s));
+  return item;
+}
+// Fresh item on a named base (merchant exchange results).
+export function makeBaseItem(s,english,level=1,rarity='normal'){
+  const def=Object.values(ITEM_BASES_ALL).flat().find(b=>b.english===english);
+  if(!def)throw Error('未知基底：'+english);
+  level=clamp(Math.floor(level)||1,1,100);
+  const slot=def.slot==='ring'?'ring1':def.slot;
+  const item={id:uid(s,'item'),name:'',baseName:def.name,slot,level,
+    rarity,prefixes:[],suffixes:[],quality:0};
+  if(slot==='weapon')item.weaponType=def.weaponType;
+  applyBase(item,def,()=>random(s));itemMetadata(item);
+  if(rarity==='rare')rollRare(s,item,undefined,[]);
+  else if(rarity==='magic')fillAffixes(s,item,1,1);
+  else{item.rarity='normal';nameItem(item);}
   rollGeneratedSockets(item,()=>random(s));
   return item;
 }
@@ -8349,6 +8366,13 @@ export function perform(s,type,p={}){
       recordLoot(s,'salvaged');
       const sold=sellItems(s,[preview.item]);
       return outcome(true,`已出售 ${preview.item.name}，获得 ${sold.text||'无'}。`);
+    }
+    case 'shop-exchange':{
+      const result=executeVendorRecipe(s,p.id,{
+        generateItem,makeBaseItem,generateMap,storeMap,
+        rng:()=>random(s),uid:prefix=>uid(s,prefix),
+        uniqueDropLevel:id=>pobUniqueDefinition(id)?.dropLevel||1});
+      return outcome(result.ok,result.message);
     }
     case 'salvage-bulk':{
       const rarity=p.rarity??'all',slot=p.slot??'all';

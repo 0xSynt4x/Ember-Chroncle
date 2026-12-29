@@ -6,7 +6,8 @@ import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../item
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
-import {gemIcon} from './poe-icon.mjs';
+import {gemIcon,currencyIcon} from './poe-icon.mjs';
+import {vendorRecipeStatus} from '../items/vendor-recipes.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -26,7 +27,7 @@ function gemCard(s,entry,icon){
     <span class="shop-gem-disc" aria-hidden="true">${gemIcon(entry.id)||icon(entry.icon)}</span>
     <span class="shop-gem-name">${esc(entry.name)}</span>
     ${owned?`<span class="shop-gem-owned" aria-hidden="true">${owned}</span>`:''}
-    <span class="shop-gem-price">${esc(entry.price.text.replace('石',''))}</span>
+    <span class="shop-gem-price">${currencyIcon(entry.price.currency)}<b>${entry.price.count}</b></span>
   </button>`;
 }
 
@@ -105,4 +106,52 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
     </div>
     <div class="shop-catalog">${sections||'<p class="muted">无匹配</p>'}</div>
   </div>`;
+}
+
+
+// Independent shop page (2026-12-30): tabs styled like the crafting
+// panel tabs; skill shelf / merchant exchange switch inside the shop.
+export function shopTabs(active){
+  const tabs=[['gems','技能购买'],['exchange','商人兑换']];
+  return `<div class="craft-panel-tabs shop-tabs" role="tablist" aria-label="商店面板">${tabs.map(([id,label])=>
+    `<button type="button" role="tab" class="craft-panel-tab${id===active?' active':''}"
+      data-action="shop-tab" data-id="${id}" aria-selected="${id===active}"
+      ><span class="craft-tab-medallion">${id==='gems'?currencyIcon('alchemy'):currencyIcon('chaos')}</span><span class="craft-tab-label">${label}</span></button>`).join('')}</div>`;
+}
+function exchangeView(s,notice){
+  const status=vendorRecipeStatus(s);
+  const groups=new Map();
+  for(const r of status){
+    if(!groups.has(r.group))groups.set(r.group,[]);
+    groups.get(r.group).push(r);
+  }
+  const sections=[...groups].map(([group,recipes])=>`<section class="shop-exchange-group">
+    <h3>${esc(group)}</h3>
+    <div class="shop-recipes">${recipes.map(r=>`<button type="button"
+      class="shop-recipe${r.ready?' ready':''}" data-action="shop-exchange"
+      data-id="${esc(r.id)}" ${r.ready?'':'disabled'}
+      aria-label="${esc(r.name)}：${esc(r.inputs.map(i=>`${i.label} ${i.have}/${i.need}`).join('，'))}，获得${esc(r.result)}">
+      <span class="shop-recipe-name">${esc(r.name)}</span>
+      <span class="shop-recipe-inputs">${r.inputs.map(i=>
+        `<span class="${i.have>=i.need?'met':''}">${esc(i.label)} <b>${i.have}/${i.need}</b></span>`).join('')}</span>
+      <span class="shop-recipe-result">→ ${esc(r.result)}</span>
+    </button>`).join('')}</div></section>`).join('');
+  return `<div class="shop-exchange">
+    ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}
+    ${sections}</div>`;
+}
+function sellShelf(s,pendingSell,notice,icon){
+  const items=(s.inventory||[]).slice(0,60);
+  return `${sellCounter(pendingSell,notice)}
+    <div class="shop-sell-items" aria-label="行囊物品，点击预览出售">${items.map(item=>
+      `<button type="button" class="shop-sell-item rarity-${esc(item.rarity||'normal')}"
+        data-action="shop-sell-pick" data-id="${esc(item.id)}" data-drag-id="${esc(item.id)}"
+        data-tip="${esc(item.name)}">${icon(item.slot==='weapon'?'swords':'bag')}<span>${esc(item.name)}</span></button>`).join('')
+      ||'<p class="muted">行囊为空</p>'}</div>`;
+}
+export function shopPageView(s,{tab='gems',filters,pendingSell,notice,icon=()=>'',exchangeNotice=''}={}){
+  const body=tab==='exchange'
+    ?exchangeView(s,exchangeNotice)+sellShelf(s,pendingSell,notice,icon)
+    :shopView(s,filters,pendingSell,notice,icon);
+  return `<section class="shop-page" aria-label="商店">${shopTabs(tab)}${body}</section>`;
 }

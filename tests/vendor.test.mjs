@@ -56,12 +56,13 @@ test('bulk sell preview shows gains and selling a set pays a chaos orb',()=>{
   assert.equal(s.inventory.length,0);
 });
 
-test('socket recipes: six-link divine, six sockets jewellers, RGB chromatic, corrupted six-link fusings',()=>{
+test('socket recipes: six-link fusings (3.19), six sockets jewellers, RGB chromatic',()=>{
   const s=createGame('shadow',53);
   const body=generateItem(s,68,'rare','body');
   body.sockets={colors:['红','绿','蓝','红','绿','蓝'],gemIds:Array(6).fill(null),linkGroups:[[0,1,2,3,4,5]]};
   const value=vendorValue([body]);
-  assert.equal(value.gains.divine,1);
+  assert.equal(value.gains.fusing,20);
+  assert.equal(value.gains.divine,undefined);
   assert.equal(value.gains.jeweller,7);
   assert.equal(value.gains.chromatic,1);
   body.corrupted=true;

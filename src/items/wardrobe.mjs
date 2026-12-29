@@ -246,10 +246,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
       <button type="button" class="shopbag-add" data-action="shopbag-add-page" data-id="${container}" data-tip="加一页${label}" aria-label="加一页${label}">+</button>
       ${extra}</div>`;
   };
-  const shopBtn=hideStash?'':`<button type="button" class="shopbag-yen${shopOpen?' active':''}" data-action="shopbag-toggle" data-tip="${shopOpen?'回到仓库':'商店'}" aria-label="${shopOpen?'关闭商店，回到仓库':'打开商店'}" aria-pressed="${shopOpen}">￥</button>`;
-  const right=hideStash?'':shopOpen
-    ?`<div class="poe-stash shopbag-shop" aria-label="商店">${rightHtml}</div>`
-    :`<div class="poe-stash">
+  const right=hideStash?'':`<div class="poe-stash">
   <div class="bag-bar-compact stash-bar">${pageBar('stash-page','stash','仓库',stashPages,stashPage,stashCount,'',`仓库页，共 ${stash.length} 件`)}</div>
   <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
   </div>`;
@@ -258,7 +255,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   ${hideStash?'':'<div class="shopbag-spacer" aria-hidden="true"></div>'}
   <div class="poe-bag">
   <div class="bag-bar-compact">
-    ${pageBar('bag-page','bag','行囊',bagPages,bagPage,bagCount,`${shopBtn}<button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>`)}
+    ${pageBar('bag-page','bag','行囊',bagPages,bagPage,bagCount,`<button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>`)}
   </div>
   <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
   </div></div>
