@@ -1567,8 +1567,13 @@ function renderShop(){
     state.inventory.some(i=>i.id===id));
   stagedFlaskIds=stagedFlaskIds.filter(id=>
     (state.flaskBag||[]).some(f=>f.id===id));
+  bagPage=Math.min(bagPage,bagPageCount(state));
+  const flasks=filteredBagFlasks();
+  const leftHtml=wardrobe(state,bagFilters(),filteredInventoryItems(),
+    {esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,
+     flaskCount:flasks.length,hideStash:true});
   return shopPageView(state,{tab:shopTab,filters:shopFilters,
-    notice:shopNotice,exchangeNotice,icon,stagedItemIds,stagedFlaskIds});
+    notice:shopNotice,exchangeNotice,icon,stagedItemIds,stagedFlaskIds,leftHtml});
 }
 function toggleStage(id,kind){
   const list=kind==='flask'?stagedFlaskIds:stagedItemIds;

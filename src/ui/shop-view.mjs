@@ -2,9 +2,11 @@
 //  - buy window split in two pages: active gems / support gems shelf
 //    (warehouse frame, slot grid, real icons, currency price corner,
 //    hover gem card);
-//  - sell window: empty vendor window on the left, bag grid on the
-//    right; Ctrl+left-click puts bag pieces in, recipes auto-match
-//    and the offer shows as icons; ✅ sells everything, ❌ returns all;
+//  - sell window (user figure 1): merchant offer grid on top, your
+//    offer grid below, accept bottom-left / cancel bottom-right;
+//    paper doll + bag stay on the LEFT of the page (PoE has them on
+//    the right, this game on the left), Ctrl+left-click stages bag
+//    pieces, recipes auto-match into the merchant offer grid;
 //  - recipe guide: every merchant recipe as icon chips with hover
 //    detail; currency/gem/material recipes execute from the guide,
 //    item recipes auto-stage their inputs into the sell window.
@@ -44,9 +46,9 @@ function gemCard(s,entry,icon){
   const note=warehouseFull?'仓库已满':afford?'':`持有 ${have}，余额不足`;
   return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
     data-action="shop-buy" data-id="${esc(entry.id)}" data-shop-gem="${esc(entry.id)}"
-    aria-label="购买${esc(entry.name)}，${entry.kind==='skill'?'主动':'辅助'}，${esc(entry.price.text)}${owned?`，持有 ${owned}`:''}${note?`，${note}`:''}">
+    data-tip="${esc(entry.name)} · Lv.${entry.unlockLevel} · ${esc(entry.price.text)}"
+    aria-label="购买${esc(entry.name)}，Lv.${entry.unlockLevel}，${entry.kind==='skill'?'主动':'辅助'}，${esc(entry.price.text)}${owned?`，持有 ${owned}`:''}${note?`，${note}`:''}">
     <span class="shop-gem-disc" aria-hidden="true">${gemIcon(entry.id)||icon(entry.icon)}</span>
-    <span class="shop-gem-name">${esc(entry.name)}</span>
     ${owned?`<span class="shop-gem-owned" aria-hidden="true">${owned}</span>`:''}
     <span class="shop-gem-price">${currencyIcon(entry.price.currency)}<b>${entry.price.count}</b></span>
   </button>`;
@@ -122,38 +124,36 @@ function sellWindowView(s,{stagedItemIds=[],stagedFlaskIds=[],notice='',icon=()=
     .find(i=>i.id===id)).filter(Boolean);
   const stagedFlasks=stagedFlaskIds.map(id=>(s.flaskBag||[])
     .find(f=>f.id===id)).filter(Boolean);
+  const staged=[...stagedItems,...stagedFlasks];
   const offer=stagedOffer(stagedItems,stagedFlasks);
-  const stagedSet=new Set([...stagedItemIds,...stagedFlaskIds]);
-  const gainChips=Object.entries(offer.gains).filter(([,n])=>n>0)
-    .map(([id,n])=>`<span class="shop-offer-gain" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>${n}</b></span>`).join('');
-  const matchChips=offer.matches.map(m=>
-    `<span class="shop-offer-match" data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(m.recipe.resultIcons?.[0],icon)}<span>${esc(m.recipe.name)}</span></span>`).join('');
-  const bagPieces=[...(s.inventory||[]),...(s.flaskBag||[])];
-  return `<div class="shop-sell-window">
-    <section class="shop-vendor-window" data-drop="shop" aria-label="商人出售窗">
-      <h3 class="shop-window-title">商人出价</h3>
-      <div class="shop-staged-grid">${[...stagedItems,...stagedFlasks]
-        .map(item=>pieceSlot(item,{staged:true,inWindow:true,action:'shop-stage-toggle',icon})).join('')
-        ||'<p class="shop-window-empty">Ctrl + 左键把行囊物品放进来</p>'}</div>
-      <div class="shop-offer" aria-label="商人出价">
-        ${matchChips}${gainChips}
-        ${stagedSet.size&&!matchChips&&!gainChips?'<span class="muted">无收益</span>':''}
-      </div>
-      ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}
-      <div class="shop-window-actions">
-        <button type="button" class="shop-accept" data-action="shop-sell-accept"
-          ${stagedSet.size?'':'disabled'} aria-label="全部出售" data-tip="全部出售">✅</button>
-        <button type="button" class="shop-cancel" data-action="shop-sell-return"
-          ${stagedSet.size?'':'disabled'} aria-label="全部返回背包" data-tip="全部返回背包">❌</button>
-      </div>
-    </section>
-    <section class="shop-bag-window" aria-label="行囊">
-      <h3 class="shop-window-title">行囊</h3>
-      <div class="shop-bag-grid">${bagPieces.map(item=>pieceSlot(item,{
-        staged:stagedSet.has(item.id),locked:item.protected===true,
-        action:'shop-stage-toggle',icon})).join('')
-        ||'<p class="muted">行囊为空</p>'}</div>
-    </section>
+  // Figure 1 top grid: merchant offer — recipe result icons and
+  // currency gains occupy grid cells, empty cells fill the lattice.
+  const offerCells=[
+    ...offer.matches.flatMap(m=>(m.recipe.resultIcons?.length
+      ?m.recipe.resultIcons:[null]).map(d=>`<span class="shop-offer-cell"
+        data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(d,icon)}${d?.count>1?`<b>×${d.count}</b>`:''}</span>`)),
+    ...Object.entries(offer.gains).filter(([,n])=>n>0)
+      .map(([id,n])=>`<span class="shop-offer-cell" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>${n}</b></span>`),
+  ];
+  const lattice=(cells,min)=>cells.join('')
+    +'<span class="shop-lattice-empty" aria-hidden="true"></span>'
+      .repeat(Math.max(0,min-cells.length));
+  return `<div class="shop-sell-window" data-drop="shop" aria-label="商人出售窗">
+    <div class="shop-sell-head"><span class="shop-sell-title">出售</span></div>
+    <h3 class="shop-offer-label">商人出价</h3>
+    <div class="shop-offer-grid" aria-label="商人出价">${lattice(offerCells,24)}</div>
+    <h3 class="shop-offer-label">你的出价</h3>
+    <div class="shop-your-grid" aria-label="你的出价">${lattice(
+      staged.map(item=>pieceSlot(item,{staged:true,inWindow:true,
+        action:'shop-stage-toggle',icon})),24)}</div>
+    ${staged.length?'':'<p class="shop-window-empty">Ctrl + 左键把行囊物品放进来</p>'}
+    ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}
+    <div class="shop-window-actions">
+      <button type="button" class="shop-accept" data-action="shop-sell-accept"
+        ${staged.length?'':'disabled'} aria-label="接受，全部出售">✅ 接受</button>
+      <button type="button" class="shop-cancel" data-action="shop-sell-return"
+        ${staged.length?'':'disabled'} aria-label="取消，全部返回背包">❌ 取消</button>
+    </div>
   </div>`;
 }
 
@@ -196,12 +196,14 @@ export function shopTabs(active){
       ><span class="craft-tab-medallion">${currencyIcon(cur)}</span><span class="craft-tab-label">${label}</span></button>`).join('')}</div>`;
 }
 export function shopPageView(s,{tab='active',filters,notice='',icon=()=>'',
-  exchangeNotice='',stagedItemIds=[],stagedFlaskIds=[]}={}){
+  exchangeNotice='',stagedItemIds=[],stagedFlaskIds=[],leftHtml=''}={}){
   const kind=tab==='support'?'support':'skill';
   const body=tab==='sell'
     ?sellWindowView(s,{stagedItemIds,stagedFlaskIds,notice:exchangeNotice,icon})
     :tab==='guide'
       ?guideView(s,{notice:exchangeNotice,icon,stagedItemIds,stagedFlaskIds})
       :shopView(s,{...filters,kind},null,notice,icon);
-  return `<section class="shop-page" aria-label="商店">${shopTabs(tab)}${body}</section>`;
+  // Paper doll + bag on the left, merchant window on the right.
+  return `<div class="shop-layout"><div class="shop-left">${leftHtml}</div>
+    <section class="shop-page" aria-label="商店">${shopTabs(tab)}${body}</section></div>`;
 }

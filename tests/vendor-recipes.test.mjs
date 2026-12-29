@@ -111,3 +111,21 @@ test('sell window same-name rares match, unmatched rares not eaten',()=>{
   assert.equal(s.currency.alchemy,alchemy+1,'同名三件换点金石');
   assert.ok(s.inventory.some(i=>i.id==='d'),'未放入的物品不动');
 });
+
+test('sell window figure 1: merchant offer above your offer, accept left cancel right',()=>{
+  const s=createGame('ranger',37);
+  const item={id:'staged1',name:'普通头盔',baseName:'铁盔',slot:'helmet',
+    level:10,rarity:'normal',prefixes:[],suffixes:[],quality:0};
+  s.inventory.push(item);
+  const sell=shopPageView(s,{tab:'sell',filters:{attr:'all',query:''},
+    stagedItemIds:['staged1'],leftHtml:'<div>LEFT-DOLL-BAG</div>'});
+  assert.ok(sell.indexOf('LEFT-DOLL-BAG')<sell.indexOf('商人出价'),
+    '纸娃娃行囊在左');
+  assert.ok(sell.indexOf('商人出价')<sell.indexOf('你的出价'),
+    '上商人出价下你的出价');
+  assert.ok(sell.indexOf('shop-accept')<sell.indexOf('shop-cancel'),
+    '接受左取消右');
+  assert.match(sell,/接受/);assert.match(sell,/取消/);
+  assert.match(sell,/shop-offer-grid/);assert.match(sell,/shop-your-grid/);
+  assert.doesNotMatch(sell,/shop-bag-window/,'出售窗不再自带行囊格阵');
+});

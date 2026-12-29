@@ -2338,3 +2338,46 @@ h1,h2,h3{font-family:var(--sans)}
 @media(max-width:860px){.shop-sell-window{grid-template-columns:1fr}}
 @media(max-width:720px){.shop-tabs{grid-template-columns:repeat(4,1fr)}
   .shop-tabs .craft-tab-label{font-size:11px}}
+
+/* 商店照图一图二（2026-12-30）：左纸娃娃行囊，右商人窗；
+   出售上商人出价下你的出价，购买技能格阵 */
+.shop-layout{--cell:48px;display:grid;grid-template-columns:minmax(0,602px) minmax(0,1fr);gap:16px;align-items:start}
+.shop-left{min-width:0}
+.shop-left .poe-inventory{grid-template-columns:auto}
+.shop-left .poe-left-column{--cell:min(48px,calc((100cqw - 28px)/12))}
+@media(max-width:1100px){.shop-layout{grid-template-columns:minmax(0,1fr)}.shop-page{order:-1}}
+.shop-sell-window{display:grid;gap:8px;border:2px solid #9a7a42;outline:1px solid #2b2e38;
+  outline-offset:-6px;background:linear-gradient(180deg,#17181f,#101116);padding:14px}
+.shop-sell-head{display:flex;justify-content:center}
+.shop-sell-title{padding:6px 44px;border:1px solid #9a7a42;border-radius:4px;
+  background:linear-gradient(180deg,#3a2c16,#211a12);color:#e8d9ae;
+  font:600 16px var(--serif);letter-spacing:.5em;text-indent:.5em}
+.shop-offer-label{margin:4px 0 0;color:#c9a45c;font-size:14px;letter-spacing:.2em}
+.shop-offer-grid,.shop-your-grid{display:grid;gap:2px;
+  grid-template-columns:repeat(12,1fr);padding:2px;border:1px solid #2b2e38;
+  background:#0b0c10}
+.shop-offer-cell,.shop-lattice-empty,.shop-your-grid .shop-piece{
+  aspect-ratio:1;display:grid;place-items:center;position:relative;
+  background:radial-gradient(circle at 50% 40%,#191b22,#0d0e13);
+  border:1px solid #23252f;border-radius:0;box-shadow:none}
+.shop-offer-cell img{max-width:88%;max-height:88%;object-fit:contain;
+  filter:drop-shadow(0 3px 6px #000)}
+.shop-offer-cell b{position:absolute;right:2px;bottom:1px;color:#ffb03a;
+  font:700 11px var(--mono);text-shadow:0 1px 2px #000}
+.shop-your-grid .shop-piece{padding:2px}
+.shop-window-actions{display:flex;justify-content:space-between;gap:16px;margin-top:6px}
+.shop-accept,.shop-cancel{width:auto;height:auto;padding:10px 34px;font-size:15px;
+  letter-spacing:.3em;text-indent:.3em;color:#e8d9ae;border-radius:4px;
+  background:linear-gradient(180deg,#3a2c16,#211a12);border:1px solid #9a7a42}
+.shop-accept:hover:not(:disabled),.shop-cancel:hover:not(:disabled){
+  box-shadow:0 0 14px #ff7a2f33;border-color:#ffb03a}
+.shop-gems{grid-template-columns:repeat(auto-fill,minmax(min(100%,64px),1fr));gap:2px}
+.shop-gem{aspect-ratio:1;display:grid;place-items:center;position:relative;padding:2px;
+  border-radius:0;background:radial-gradient(circle at 50% 40%,#191b22,#0d0e13)}
+.shop-gem-disc{width:auto;height:auto}
+.shop-gem-price{position:absolute;right:2px;bottom:1px}
+.shop-gem-owned{position:absolute;left:2px;top:1px;color:#8fd18b;
+  font:700 11px var(--mono);text-shadow:0 1px 2px #000}
+.shop-sell-window{grid-template-columns:1fr}
+.shop-sell-window .shop-window-empty{min-height:0;padding:8px;text-align:center}
+.shop-gem-owned{inset-inline-end:auto;min-width:0;height:auto;border:0;background:none;font-size:11px;line-height:1;padding:0}
