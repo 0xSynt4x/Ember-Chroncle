@@ -26,7 +26,9 @@ export function upgradeView(s,esc){
     const copy=structuredClone(base);
     if(!perform(copy,action,payload).ok)return;
     const after=getStats(copy),notes=[];
-    if(copy.skillId!==base.skillId)notes.push(`主技能改为${SKILLS.find(x=>x.id===copy.skillId).name}`);
+    if(copy.skillId!==base.skillId)notes.push(copy.skillId
+      ?`主技能改为${SKILLS.find(x=>x.id===copy.skillId).name}`
+      :'自动释放取消（无技能石）');
     if(copy.supports.join()!==base.supports.join())notes.push('辅助组合改变');
     list.push({label,notes:notes.join(' · '),dps:after.dps-stats.dps,hp:survivalReport(copy,after).ehp-ehp});
   }

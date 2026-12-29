@@ -140,8 +140,8 @@ testMine('mine removal cancels detonation and malformed source timings fail save
   assert.deepEqual(state.deployments.instances, []);
   assert.equal(getStats(state).mineFireExposure, 0);
   advanceGame(state, .5);
-  // No main skill remains, so the basic-attack fallback may chip the
-  // enemy; the cancelled mine itself must never detonate.
+  // No main skill remains and there is no basic-attack fallback: the
+  // cancelled mine must never detonate and nothing chips the enemy.
   assert.equal(state.enemy.mineHits ?? 0, 0);
-  assert.ok(state.enemy.maxHp - state.enemy.hp < 100);
+  assert.equal(state.enemy.hp,state.enemy.maxHp);
 });

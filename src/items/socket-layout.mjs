@@ -1,6 +1,12 @@
 const SOCKET_COLORS = ['白', '红', '绿', '蓝'];
 const SOCKET_COLOR_SET = new Set(SOCKET_COLORS);
 
+// Any physically socketed gem (active, support or persistent) makes the
+// host unsellable until the gem is removed (2026-12-30). Granted socketed
+// lines and abyss jewels are not gemIds and do not count here.
+export const hasSocketedGems = item =>
+  Array.isArray(item?.sockets?.gemIds) && item.sockets.gemIds.some(Boolean);
+
 function fail(message) {
   throw new Error(`插槽布局无效：${message}`);
 }

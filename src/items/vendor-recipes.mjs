@@ -12,10 +12,11 @@ import {settleItem,itemSize} from './grid-layout.mjs';
 import {createGemInstance,GEM_DEFINITIONS} from '../skills/gem-instances.mjs';
 import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
+import {hasSocketedGems} from './socket-layout.mjs';
 
 const escName=item=>item?.name||'装备';
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
-  .filter(i=>i&&i.protected!==true);
+  .filter(i=>i&&i.protected!==true&&!hasSocketedGems(i));
 export const poolFlasks=s=>(s.flaskBag||[]).filter(f=>f&&f.protected!==true);
 export function poolGems(s){
   const socketed=new Set();
@@ -977,6 +978,8 @@ export function executeStagedSale(s,itemIds,flaskIds,ctx){
     return {ok:false,message:'出售窗里有物品不在行囊中，未出售。'};
   if([...items,...flasks].some(i=>i.protected===true))
     return {ok:false,message:'出售窗里有锁定物品，解锁后才能出售。'};
+  if(items.some(i=>hasSocketedGems(i)))
+    return {ok:false,message:'出售窗里有镶宝石装备，先卸下宝石才能出售。'};
   if(!items.length&&!flasks.length)
     return {ok:false,message:'出售窗是空的。'};
   const offer=stagedOffer(items,flasks);
@@ -1011,7 +1014,7 @@ export function stageRecipeInputs(s,id){
   const recipe=VENDOR_RECIPES.find(r=>r.id===id);
   if(!recipe||!recipe.inputs.every(i=>i.kind==='item'||i.kind==='flask'))
     return null;
-  let bagItems=(s.inventory||[]).filter(i=>i.protected!==true);
+  let bagItems=(s.inventory||[]).filter(i=>i.protected!==true&&!hasSocketedGems(i));
   let bagFlasks=(s.flaskBag||[]).filter(f=>f.protected!==true);
   const matcher=stagedMatchers().find(m=>m.recipe.id===id);
   if(matcher){

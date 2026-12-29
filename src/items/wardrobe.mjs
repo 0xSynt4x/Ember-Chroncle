@@ -23,6 +23,7 @@ import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES}
 import {jewelName,jewelLines} from '../game/jewels.mjs';
 import {requirementLineHtml} from '../ui/gem-display.mjs';
 import {itemDisplayName, translatedModText, officialModLine, modNameZh} from './equipment-text.mjs';
+import {hasSocketedGems} from './socket-layout.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -442,7 +443,9 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const caption=`${equipped?'已装备':old?'新装备':'装备'} · ${name}`;
   const warnings=[];
   if(swap?.reason)warnings.push(swap.reason);
-  if(swap?.ok&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
+  if(swap?.ok&&swap.skillId!==s.skillId)warnings.push(swap.skillId
+    ?`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`
+    :'原技能随装备卸下，自动释放将取消');
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
   const panels=old?`<div class="plates paired">${plate(s,i,caption,{esc,advanced,slot,compareLabel:'新装备'})}${plate(s,old,`已装备 · ${name}`,{esc,advanced,slot,compareLabel:'已装备'})}</div>`
     :plate(s,i,caption,{esc,detail,advanced,slot,pool,showSockets:detail});
@@ -452,6 +455,6 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const full=s.inventory.length>=effectiveBagLimit(s);
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.ok?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected||hasSocketedGems(i)?'disabled':''}>${hasSocketedGems(i)?'镶有宝石不可出售':`出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}`}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.ok?'':'disabled'}>装备到${name}</button>`}`;
   return {title:name,html,actions};
 }

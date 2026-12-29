@@ -91,6 +91,7 @@ export function gemTrainingCap(id) {
 const isAncestralTotem = id => Object.hasOwn(ANCESTRAL_TOTEMS, id);
 
 export function gemManaCost(id, level = 1) {
+  if (!id) return 0;
   if (isAncestralTotem(id)) return ancestorTotemLevel(id, level).manaCost;
   const {source, index} = gemLevelRow(id, level, '消耗');
   return source.sourceLevelRows?.[index]?.sourceFields?.cost?.Mana ?? source.manaCosts?.[index] ?? 0;
@@ -104,6 +105,7 @@ export function gemSupportManaMultiplier(id, level = 1) {
 }
 
 export function gemAddedDamageEffectiveness(id, level = 1) {
+  if (!id) return 0;
   if (isAncestralTotem(id)) return ancestorTotemLevel(id, level).damagePct / 100;
   const {source, index} = gemLevelRow(id, level, '附加伤害效用');
   if (source.addedDamageEffectiveness) return source.addedDamageEffectiveness[index];

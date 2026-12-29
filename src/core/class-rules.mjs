@@ -22,5 +22,3 @@ export const CLASS_RULES = {
   shadow:{weapon:'dagger',base:'玻璃利片',skill:'viper'},
   scion:{weapon:'sword',base:'锈刺剑',skill:'cleave'},
 };
-
-export const weaponFallback = type=>({axe:'heavy',mace:'heavy',sword:'cleave',bow:'split',wand:'fireball',staff:'fireball',sceptre:'smite',dagger:'viper',claw:'viper'})[type];

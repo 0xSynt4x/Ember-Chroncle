@@ -22,7 +22,7 @@ test('overflow replacement selects only weaker, unprotected generated items in t
 test('protection toggles on bag and equipped items and blocks direct salvage atomically',()=>{
   const s=createGame('ranger',103),item=generateItem(s,10,'rare','helmet');s.inventory=[item];
   assert.equal(perform(s,'protect',{id:item.id}).ok,true);assert.equal(item.protected,true);
-  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,protected:1,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''});
+  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,protected:1,crafted:0,unique:0,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''});
   const before=structuredClone(s);
   assert.equal(perform(s,'salvage',{id:item.id}).ok,false);assert.deepEqual(s,before);
   const bulkBefore=structuredClone(s);assert.equal(perform(s,'salvage-bulk',{ids:[item.id]}).ok,false);assert.deepEqual(s,bulkBefore);

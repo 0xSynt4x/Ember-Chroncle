@@ -68,6 +68,8 @@ import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/po
 import {pobUniqueLines} from './items/pob-uniques.mjs';
 import {craftStageView,craftPanelTabs,CONFIRM_CURRENCIES,diffRolls} from './ui/craft-stage-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
+import {hasSocketedGems} from './items/socket-layout.mjs';
+import {skillFor} from './skills/skill-data.mjs';
 import {recoupRates} from './combat/recoup.mjs';
 import {allyView,allyText,hasMinionSkill} from './ui/ally-view.mjs';
 import {outgoing} from './combat/defense.mjs';
@@ -387,8 +389,8 @@ function render(){
   if(dragState?.active)markDragSource(dragState);
 }
 function characterMarkup(){
-  const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=SKILLS.find(s=>s.id===state.skillId);
-  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn character-switch" data-action="character-list" data-tip="切换角色" aria-label="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div class="character-id"><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${cls.name}${asc?` · ${asc.name}`:''} · <span class="mono" id="char-level">Lv.${state.level}</span></div></div></div><div class="character-bars"></div>${ascendancyEntry()}<div class="character-skill"><button class="active-skill entry-row" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span class="active-skill-copy"><strong>${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span></strong><small>${state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'}</small></span>${icon('chevron')}</button></div><button class="entry-row character-balance" data-view="balance">${icon('outward')}<b>战斗推演</b>${icon('chevron')}</button></div><div class="character-sheet-wrap">${renderCharacterSheet(stats,{charges:state.charges})}</div>`;
+  const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=skillFor(state);
+  return `<div class="panel character-panel"><div class="character-title"><button class="text-btn character-switch" data-action="character-list" data-tip="切换角色" aria-label="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div class="character-id"><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${cls.name}${asc?` · ${asc.name}`:''} · <span class="mono" id="char-level">Lv.${state.level}</span></div></div></div><div class="character-bars"></div>${ascendancyEntry()}<div class="character-skill"><button class="active-skill entry-row" style="--skill-color:${skillColor(skill)}" data-view="skills"><span class="skill-gem">${icon(skill.icon)}</span><span class="active-skill-copy"><strong>${skill.id?`${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span>`:'无技能'}</strong><small>${skill.id?(state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'):'镶嵌主动技能石后自动释放'}</small></span>${icon('chevron')}</button></div><button class="entry-row character-balance" data-view="balance">${icon('outward')}<b>战斗推演</b>${icon('chevron')}</button></div><div class="character-sheet-wrap">${renderCharacterSheet(stats,{charges:state.charges})}</div>`;
 }
 function characterResourceMarkup(id,label,current,maximum,total,reserved){
   const maximumValue=Math.max(0,Number(maximum)||0),totalValue=Math.max(0,Number(total)||0);
@@ -828,7 +830,7 @@ function openItemMenu(source,e){
         :btn('equip','装备',`data-slot="${esc(bagTarget(item)||item.slot)}"`)
          +(from==='stash'?btn('stash-take','取出'):btn('stash-put','存入仓库'))
          +btn('protect',item.protected?'解锁':'锁定')
-         +(from==='stash'?'':btn('salvage','出售',item.protected?'disabled':'')));
+         +(from==='stash'?'':btn('salvage',hasSocketedGems(item)?'出售（先卸宝石）':'出售',item.protected||hasSocketedGems(item)?'disabled':'')));
   }else if(kind==='flask'){
     const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
     rows=btn('flask-inspect','洗练')
@@ -1064,6 +1066,10 @@ function dropDrag(){
   if(cell.zone==='shop'){
     if(d.item?.protected===true){
       exchangeNotice=`${d.item.name} 已锁定，解锁后才能出售。`;
+      toast(exchangeNotice,true);renderShopPanel();return false;
+    }
+    if(hasSocketedGems(d.item)){
+      exchangeNotice=`${d.item.name} 镶有宝石，先卸下宝石才能出售。`;
       toast(exchangeNotice,true);renderShopPanel();return false;
     }
     const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
@@ -1650,7 +1656,7 @@ function equipmentAffixes(item,trigger,advanced){
     });
   }
   if(trigger?.dataset?.shopPrice)
-    html+=`<div class="gem-card-status">出售：${esc(trigger.dataset.shopPrice)}</div>`;
+    html+=`<div class="gem-card-status">${trigger.dataset.shopPrice.includes('不可出售')?esc(trigger.dataset.shopPrice):'出售：'+esc(trigger.dataset.shopPrice)}</div>`;
   return html;
 }
 function showItemDetail(id){
@@ -1693,6 +1699,10 @@ function toggleStage(id,kind){
     exchangeNotice=`${piece.name} 已锁定，解锁后才能出售。`;
     renderShopPanel();return;
   }
+  if(kind!=='flask'&&hasSocketedGems(piece)&&!list.includes(id)){
+    exchangeNotice=`${piece.name} 镶有宝石，先卸下宝石才能出售。`;
+    renderShopPanel();return;
+  }
   const at=list.indexOf(id);
   if(at>=0)list.splice(at,1);else list.push(id);
   exchangeNotice='';renderShopPanel();
@@ -1722,7 +1732,7 @@ function riftControls(state){
       <p class="muted" data-tip="同一遭遇连败两次原层暂停">生命 ×1.075/层 · 伤害 ×1.035/层 · 经验 +10% · 物等 +2</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在技能页看暂停原因；开孔、连孔、改色在铸造页对中央装备用工匠石、链接石、幻色石。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（工坊洗练、出售、锁定），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在技能页看暂停原因；开孔、连孔、改色在铸造页对中央装备用工匠石、链接石、幻色石。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（工坊洗练、出售、锁定），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){save();if(options.close)closeModal();render();}
@@ -1736,7 +1746,7 @@ function requestBulkSalvage(){
   const slot=isRingSlot(slotFilter)?'戒指':SLOTS.find(s=>s.id===slotFilter)?.name;
   const filter=[rarityNames[inventoryFilter],slot,bagQuery.trim()&&`搜索“${esc(bagQuery.trim())}”`].filter(Boolean).join(' · ');
   const lines=items.filter(i=>plan.ids.includes(i.id)).map(i=>`<li>${esc(i.name)} · ${rarityNames[i.rarity]} · 物等 ${i.level}</li>`).join('');
-  openModal('批量出售',filter||'全部',`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件</small></div></div><p class="gold salvage-gains">回收 ${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">仅清单内 · 新掉落不受影响</p>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
+  openModal('批量出售',filter||'全部',`<div class="salvage-plan"><div><span>可出售</span><strong class="salvage-plan-count">${plan.count}</strong><small>件</small></div></div><p class="gold salvage-gains">回收 ${esc(plan.gainsText||'无收益')}${plan.recipes.length?`<br><small>${plan.recipes.map(esc).join('；')}</small>`:''}</p><p class="muted salvage-exclusions">已排除：锁定 ${plan.protected} 件 · 镶宝石 ${plan.socketed} 件 · 打造或保留 ${plan.crafted} 件 · 传奇 ${plan.unique} 件</p><details class="salvage-list" ${plan.count<=6?'open':''}><summary>清单 · ${plan.count} 件</summary><ul>${lines}</ul></details><p class="red">仅清单内 · 新掉落不受影响</p>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="salvage-bulk-confirm" data-count="${plan.count}">出售 ${plan.count} 件</button>`);
 }
 function requestCraft(type,id,currency,donorId,options={}) {
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===id&&repeatCraft.currency===currency;

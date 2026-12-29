@@ -43,11 +43,12 @@ test('ring preview follows empty hand and explicit replacement hand even at inve
   assert.ok(s.inventory.includes(rings[1]));assert.equal(s.inventory.length,s.inventoryLimit);
 });
 
-test('skill fallback previews only incompatible supports and leaves their experience intact',()=>{
+test('swapping to gemless gear previews cancelled auto-cast and leaves support experience intact',()=>{
   const s=createGame('duelist',42);s.level=30;s.supports=['melee-physical','guard'];const mpInstance=Object.values(s.gemInstances).find(g=>g.definitionId==='melee-physical');if(mpInstance)mpInstance.xp=23;
   const bow=generateItem(s,1,'normal','weapon','bow');s.inventory.push(bow);
   const preview=checkSwap(s,bow);
-  assert.equal(preview.skillId,'cleave'); // user decision: incompatible skill stays, disabledassert.deepEqual(preview.removed,['melee-physical']);
+  assert.equal(preview.skillId,null); // gemless gear cancels auto-cast, no fallback
+  assert.deepEqual(preview.removed,['melee-physical','guard']);
   assert.deepEqual(s.supports,[]);assert.equal(mpInstance?mpInstance.xp:23,23);
 });
 

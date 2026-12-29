@@ -18,6 +18,7 @@ import {gemIcon,currencyIcon,gearIconImg,flaskIcon,leagueIcon,
   uniqueIcon,uniqueIconByEnglish,flaskBaseIcon,baseIcon} from './poe-icon.mjs';
 import {vendorRecipeStatus,stagedOffer} from '../items/vendor-recipes.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
+import {hasSocketedGems} from '../items/socket-layout.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -108,13 +109,14 @@ function pieceSlot(item,{staged=false,inWindow=false,locked=false,action,icon}={
   const isFlask=!!item.baseId&&!item.slot;
   const {w,h}=inWindow?itemSize(item):{w:1,h:1};
   const art=isFlask?flaskIcon(item):gearIconImg(item);
+  const socketed=!isFlask&&hasSocketedGems(item);
   return `<button type="button" class="shop-piece rarity-${esc(item.rarity||'normal')}${staged&&!inWindow?' staged':''}${locked?' locked':''}"
     data-action="${action}" data-id="${esc(item.id)}" data-kind="${isFlask?'flask':'item'}"
     ${isFlask?`data-drag-flask="${esc(item.id)}"`:`data-drag-id="${esc(item.id)}"`}
     ${inWindow?`style="grid-column:span ${w};grid-row:span ${h}"`:''}
     ${isFlask?`data-flask-tip="${esc(item.id)}"`:'data-hover-item'}
-    data-shop-price="${esc(gainsText(isFlask?stagedOffer([],[item]).gains:vendorValue([item]).gains))}"
-    aria-label="${esc(item.name)}${locked?'，已锁定不可出售':staged?'，已放入出售窗，点击拿起':'，放入出售窗'}">
+    data-shop-price="${esc(socketed?'镶有宝石不可出售，先卸下宝石':gainsText(isFlask?stagedOffer([],[item]).gains:vendorValue([item]).gains))}"
+    aria-label="${esc(item.name)}${locked?'，已锁定不可出售':socketed?'，镶有宝石不可出售，先卸下宝石':staged?'，已放入出售窗，点击拿起':'，放入出售窗'}">
     <span class="shop-piece-art">${art||icon(isFlask?'flask':'bag')}</span>
     ${locked?`<span class="shop-piece-lock">${icon('lock')}</span>`:''}
     ${staged&&!inWindow?'<span class="shop-piece-check">✓</span>':''}

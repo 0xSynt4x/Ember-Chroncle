@@ -95,7 +95,7 @@ test('试配副手在首个箭袋解锁前禁用，切换主手后按搭配筛�
   assert.ok(!withDagger.includes(quiver.english));
 });
 
-test('sandbox weapon swaps pause an incompatible skill without fallback and keep inventory and combat RNG isolated',()=>{
+test('sandbox weapon swaps keep the socketed gem paused without fallback and keep inventory and combat RNG isolated',()=>{
   const live=createGame('scion',285),before=structuredClone(live),s=makeSandbox(live,true);
   assert.ok(perform(s,'support',{id:'guard'}).ok);
   const original=s.equipment.weapon;
@@ -106,8 +106,11 @@ test('sandbox weapon swaps pause an incompatible skill without fallback and keep
   const swap=baseId=>editGear(s,{slot:'weapon',op:'blank',baseId});
   assert.ok(swap(byEnglish('Driftwood Wand').id).ok);
   assert.equal(s.equipment.weapon.weaponType,'wand');
-  // No automatic fallback: skill stays selected but paused until re-socketed.
+  // No fallback gem is swapped in: the same socketed gem stays, paused
+  // by the incompatible trial weapon, and no saved-link state appears.
   assert.equal(s.skillId,skillId);
+  assert.equal('savedLink' in s,false);
+  assert.equal('sandboxSavedGem' in s,false);
   assert.ok(swap(original.baseId).ok);
   assert.equal(s.skillId,skillId);
   assert.equal(s.inventory,inventory);

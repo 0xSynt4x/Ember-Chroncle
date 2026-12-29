@@ -96,7 +96,7 @@ test('界面接线：药剂格锁按钮、详情出售按钮、拖到商店、�
   const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8');
   assert.match(app,/flaskBagCell[\s\S]*?class="item-lock/,'药剂格有小锁按钮');
   assert.match(app,/data-action="salvage" data-id="\$\{esc\(flask\.id\)\}"/,'详情卡出售按钮');
-  assert.match(app,/kind==='shop'\?\(d\.kind==='item'\|\|d\.kind==='flask'\)&&d\.from==='bag'/,'行囊药剂可拖到商店柜台');
+  assert.match(app,/kind==='shop'\?\(d\.kind==='item'\|\|d\.kind==='flask'\)&&\(d\.from==='bag'\|\|d\.from==='shop'\)/,'行囊药剂可拖到商店柜台');
   assert.doesNotMatch(app,/药剂不能在商店出售/);
   assert.match(app,/filteredInventoryItems\(\),\.\.\.filteredBagFlasks\(\)/,'批量出售含筛选后药剂');
 });

@@ -15,6 +15,7 @@ import {SKILLS,SUPPORTS} from '../core/data.mjs';
 import {GEM_DEFINITIONS,createGemInstance,isGemAvailable,isSealedGemVariant,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
 import {vendorValue,gainsText,currencyName} from './vendor.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
+import {hasSocketedGems} from './socket-layout.mjs';
 
 export const SHOP_PRICE_TIERS=[
   {maxUnlock:4,currency:'transmute',count:1},
@@ -122,6 +123,8 @@ export function sellPreview(s,id){
     message:`${item.name} 已装配，先卸下再出售。`};
   if(item.protected===true)return {ok:false,item,source,
     message:`${item.name} 已锁定，解锁后才能出售。`};
+  if(hasSocketedGems(item))return {ok:false,item,source,
+    message:`${item.name} 镶有宝石，先卸下宝石才能出售。`};
   const {gains,recipes}=vendorValue([item]);
   return {ok:true,item,source,gains,recipes,
     text:gainsText(gains)||'无收益',

@@ -10,6 +10,7 @@ import {pobUniqueDefinition} from './pob-uniques.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {itemSize} from './grid-layout.mjs';
 import {eldritchRank} from './pob-eldritch.mjs';
+import {hasSocketedGems} from './socket-layout.mjs';
 
 const SUPPORTED = new Set([
   'Class', 'BaseType', 'Rarity', 'ItemLevel', 'DropLevel', 'Quality',
@@ -333,7 +334,7 @@ export function filterDecision(parsed, item, ctx = {}) {
 // 档位未命中时过滤器 Hide 独立卖；非传奇仍 Show 保留、Hide 卖、
 // 未命中走稀有度（白/蓝/金）出售。
 export function autoSellDecision(s, item, ctx = {}) {
-  if (!item || item.protected === true) return false;
+  if (!item || item.protected === true || hasSocketedGems(item)) return false;
   const tier = item.rarity === 'unique' ? uniqueTier(pobUniqueDefinition(item)) : null;
   const protectTier = s.filterProtectTier ?? 2;
   const protectOn = s.filterProtect !== false;

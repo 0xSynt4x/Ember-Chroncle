@@ -669,7 +669,15 @@ export function pobSupportDefinition(id) {
 export const skillForId = id=>SKILLS.find(k=>k.id===id)
   || (id==='summon-skeletons'&&SKILLS.find(k=>k.id==='summon'))
   || pobRuntimeSkill(id);
-export const skillFor = s=>skillForId(s.skillId);
+// Empty projection for "no active gem socketed": it carries no tags,
+// effects or power and can never cast. It exists only so stat/UI readers
+// do not crash; it is not a fallback skill (deleted 2026-12-30).
+export const NO_SKILL = Object.freeze({id:'',name:'无技能',
+  description:'尚未镶嵌主动技能石。',type:'无',power:0,interval:1,
+  unlockLevel:1,icon:'gem',tags:Object.freeze([]),
+  weapons:Object.freeze([]),effects:Object.freeze({}),
+  bonuses:Object.freeze({})});
+export const skillFor = s=>s?.skillId?skillForId(s.skillId):NO_SKILL;
 export const canUseSkill = (skill,weaponType)=>!!skill?.weapons.includes(weaponType);
 // Varunastra counts as all one handed melee weapon types.
 const ONE_HANDED_MELEE_TYPES=['claw','dagger','sword','axe','mace','sceptre'];
@@ -678,6 +686,7 @@ export const weaponCanUseSkill=(skill,weapon)=>!!weapon&&(
   ||(weapon.uniqueId?.endsWith('/Varunastra')
     &&skill?.weapons.some(type=>ONE_HANDED_MELEE_TYPES.includes(type))));
 export function skillWeaponReason(skill, equipment = {}) {
+  if (!skill?.id) return '尚未镶嵌主技能';
   const {weapon, offhand} = equipment;
   if (!weapon) return '尚未装备主手武器';
   if (!weaponCanUseSkill(skill, weapon)) return '主手武器不支持该技能';
@@ -695,7 +704,7 @@ const isSpellSkill=tags=>tags.includes('法术');
 const canHit=tags=>isAttackSkill(tags)||isSpellSkill(tags);
 const repeatRestrictions=['引导','触发','召唤','瞬发','保留','瓦尔','反击','位移','旅行'];
 export function canSupport(gem,skill){
-  if(!gem||!skill)return false;
+  if(!gem||!skill?.id)return false;
   const effects=skill.effects||{};
   const minionLevelId=effects.minion?.levelDataId;
   const minionGem=minionDefinitions.get(minionLevelId==='summon'?'summon-skeletons':minionLevelId);

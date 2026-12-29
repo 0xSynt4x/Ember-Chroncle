@@ -140,9 +140,9 @@ test('自动挂机时不兼容副手暂停真实攻击，卸下后自动恢复�
   primeActiveCast(s);
   const actions = s.actionCount;
   advanceGame(s, 3);
-  // Only the weak default-attack fallback swings; heavy itself is paused.
-  assert.ok(enemy.hp < 1e6 && enemy.hp > 999000, `fallback-only damage, hp ${enemy.hp}`);
-  assert.ok(s.actionCount > actions);
+  // No default-attack fallback: a paused skill deals no damage at all.
+  assert.equal(enemy.hp,1e6);
+  assert.equal(s.actionCount,actions);
   assert.ok(perform(s, 'unequip', {id:item.id}).ok);
   assert.equal(s.running, true);
   assert.deepEqual(activeSkillIds(s), ['heavy']);
@@ -222,7 +222,7 @@ test('暂停的双持构筑在离线与在线执行相同，卸下副手后恢�
   const offline = reload(live);
   claimOffline(offline, 3);
   for (let i = 0; i < 12; i++) advanceGame(live, .25);
-  assert.ok(offline.enemy.hp < 1e6 && offline.enemy.hp > 999000);
+  assert.equal(offline.enemy.hp,1e6); // paused skill, no fallback attack
   assert.equal(offline.enemy.hp, live.enemy.hp);
   assert.equal(offline.actionCount, live.actionCount);
   assert.equal(offline.mana, live.mana);

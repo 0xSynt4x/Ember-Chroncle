@@ -3,7 +3,7 @@ import {CLASSES,FINAL_ZONE} from './data.mjs';
 import {makeSandbox} from './sandbox.mjs';
 import {newGemRuntimeEntry} from '../skills/gem-runtime.mjs';
 const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
-const optional=['savedLink','jewels','jewelBag','clusterAlloc','masteries'];
+const optional=['jewels','jewelBag','clusterAlloc','masteries'];
 const modes=[];
 // Legacy build fields from the deleted self-selected warcry engine:
 // accepted on import and ignored.

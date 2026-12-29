@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CLASSES,SKILLS,SUPPORTS,TREE_NODES,VERSION,ZONES} from '../src/core/data.mjs';
-import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from '../src/core/class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES} from '../src/core/class-rules.mjs';
 import {CLASS_START_NODES,shortestTalentRoute,treeConnected} from '../src/core/talent-tree.mjs';
 import {canUseSkill,canSupport} from '../src/skills/skill-data.mjs';
 import {createGemInstance,gemDefinition,isGemAvailable} from '../src/skills/gem-instances.mjs';
@@ -154,9 +154,10 @@ test('weapons have no class requirement; only level and attributes gate equippin
     assert.equal(r.ok,expected,`${c.id}/${type}: ${r.message}`);
     if(r.ok){
       assert.equal(s.equipment.weapon.id,weapon.id);
-      const fallback=weaponFallback(type),gem=createGemInstance(s,fallback);
+      // No weapon fallback skill: socketing a real gem is what drives it.
+      const gem=createGemInstance(s,'fireball');
       assert.ok(perform(s,'gem-socket',{slot:'weapon',index:0,id:gem.id}).ok);
-      assert.equal(equippedGemGroups(s).flatMap(group=>group.active).find(member=>member.instance.id===gem.id).definition.id,fallback);
+      assert.equal(equippedGemGroups(s).flatMap(group=>group.active).find(member=>member.instance.id===gem.id).definition.id,'fireball');
       assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
     }
     else assert.deepEqual(s,before);
@@ -178,9 +179,8 @@ test('weapon swaps preserve socketed gem instances and allow an independent comp
   assert.equal(s.gemInstances[projectileSupport.id].definitionId,'projectiles');
   assert.ok(s.inventory.some(item=>item.id!==bow.id&&item.sockets?.gemIds?.includes(cleave.id)));
 });
-test('all main skills and supports have working requirements and valid fallback skills',()=>{
+test('all main skills and supports have working requirements',()=>{
   assert.equal(new Set([...SKILLS,...SUPPORTS].map(g=>g.id)).size,SKILLS.length+SUPPORTS.length);
-  for(const type of Object.keys(WEAPON_TYPES)){const skill=SKILLS.find(k=>k.id===weaponFallback(type));assert.equal(skill.unlockLevel,1);assert.ok(canUseSkill(skill,type));}
   for(const skill of SKILLS){
     if(!isGemAvailable(skill.id))continue;
     const s=build('scion',skill.id);s.running=false;setActiveGem(s,skill.id);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));

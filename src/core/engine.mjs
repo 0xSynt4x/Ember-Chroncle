@@ -39,7 +39,7 @@ import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,validateSockets,SOCKET_CAP,socketColorMatches,supportEffectKey} from '../items/sockets.mjs';
-import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
+import {createSocketLayout,socketColorQuality,hasSocketedGems} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,isSealedGemVariant,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost,TRAP_CHARGE_CAP} from '../skills/gem-runtime.mjs';
@@ -74,7 +74,7 @@ import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/r
 import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,clearWarcryEffects} from '../skills/warcries.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
-import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from './class-rules.mjs';
+import {CLASS_RULES,WEAPON_TYPES} from './class-rules.mjs';
 import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
 import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries,selectedMasteryEffects,masteryResourceConditions} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
@@ -720,10 +720,12 @@ function activeGemContexts(s) {
 function syncSkillProjection(s) {
   const contexts = activeGemContexts(s);
   const active = contexts[0];
-  s.skillId = active?.definition.id ?? CLASS_RULES[s.classId].skill;
+  // No fallback skill (2026-12-30): only a physically socketed active
+  // gem on equipped gear drives auto-cast. No such gem means no skill.
+  s.skillId = active?.definition.id ?? null;
   // Legacy socketSlot consumers follow the primary gem's item; the
   // main link itself is derived from all equipment in socketInfo.
-  if(active)s.socketSlot = active.equipmentSlot;
+  s.socketSlot = active?.equipmentSlot ?? null;
   s.supports = active?.supportInstances.filter(member => !member.sourceKind).map(member => member.definition.id) ?? [];
   // Reuse the projection objects: rebuilding the full gem catalogue
   // on every kill was pure allocation churn in long simulations.
@@ -1644,7 +1646,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // A support-converted trap/mine skill counts as a trap/mine skill
   // for tag-scoped conditions (passive crit/penetration/area nodes,
   // jewel conditions) even though its own tags lack 陷阱/地雷.
-  const baseSkill=skillFor(s)||SKILLS[0];
+  const baseSkill=skillFor(s);
   const linkedSupportIds=context
     ?context.supportInstances.map(member=>member.support.id)
     :(s.supports||[]);
@@ -3400,7 +3402,7 @@ function lootValue(item){if(!lootValues.has(item))lootValues.set(item,itemPotent
 const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0});
 function recordLoot(s,key,amount=1){s.lootStats??=EMPTY_LOOT_STATS();s.lootStats[key]=(s.lootStats[key]||0)+amount;}
 function hasCrafting(item,ignoreQuality=false){return item.drop===false||item.crafted===true||item.mirrored===true||(!ignoreQuality&&item.quality>0)||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
-function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasCrafting(item);}
+function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasSocketedGems(item)&&!hasCrafting(item);}
 export function lootReplacementTarget(inventory,item){
   let target=-1,lowest=Infinity;
   for(let index=0;index<inventory.length;index++){
@@ -3413,6 +3415,7 @@ function bulkSelectorMatches(item,rarity,slot){return (rarity==='all'||item.rari
 const isFlaskLike=item=>Array.isArray(item.affixes)&&!item.prefixes;
 function bulkExclusion(s,item){
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
+  if(hasSocketedGems(item))return 'socketed';
   if(item.protected===true)return 'protected';
   if(item.rarity==='unique')return 'unique';
   // Flasks/tinctures have no crafted marker; locking is how the player
@@ -3425,7 +3428,7 @@ function bulkExclusion(s,item){
   return null;
 }
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
-  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,gains:{},recipes:[],gainsText:''};
+  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
   const bag=[...s.inventory,...(s.flaskBag||[])];
   for(const item of bag){
@@ -7477,30 +7480,6 @@ function advanceGameLoop(s,seconds){
     }
     if(primaryGem&&statsForGemContext(s,primaryGem).stats.gemLayout.mainActive)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     if(playerKilledEnemy)continue;
-    // Default-attack fallback: when every socketed active gem is paused
-    // (e.g. its level/attribute requirement is not met yet — Fire Trap
-    // needs character level 12), the original still lets you swing the
-    // weapon. Without this the idle loop deadlocks: no attacks, no xp,
-    // never reaching the requirement.
-    if(!busy&&e.hp>0&&s.equipment.weapon&&
-        !gemContexts.some(context=>statsForGemContext(s,context).stats.gemLayout.mainActive)){
-      s.attackTimer+=dt;
-      const interval=Math.max(.25,stats.interval||1);
-      while(s.attackTimer>=interval&&e.hp>0){
-        s.attackTimer-=interval;
-        const physical=Math.max(1,stats.mainHandDamage?.damage||s.equipment.weapon?.base?.damage||1);
-        const fire=((stats.mainHandDamage?.attackFireMin||0)+(stats.mainHandDamage?.attackFireMax||0))/2;
-        const raw=(physical+fire)*(1+(stats.attackPct||0));
-        const shares=fire>0?{physical:physical/(physical+fire),fire:fire/(physical+fire)}:{physical:1};
-        const amount=Math.min(e.hp,outgoing(s,e,raw,shares,undefined,stats));
-        if(amount>0){
-          e.hp=Math.max(0,e.hp-amount);recordDamage(e,'direct',amount);
-          s.actionCount++;e.actions=(e.actions||0)+1;
-          s.lastAttackHitAt=s.elapsed;
-        }
-      }
-      if(e.hp<=0){killEnemy(s,stats,{playerKill:true});continue;}
-    }
     // An attack already due this tick resolves simultaneously; new stun affects the next wind-up.
     if(s.enemy&&s.enemyTimer>=s.enemy.interval&&!stunned){
       if(needsRefresh(s,stats))stats=getStats(s);
@@ -7905,6 +7884,15 @@ function advanceGameLoop(s,seconds){
   }
 }
 function outcome(ok,message){return {ok,message};}
+// Gear/gem changes drive the skill projection (2026-12-30): removing
+// the gem's gear cancels auto-cast, gear carrying another gem replaces
+// the skill. There is no fallback skill to announce instead.
+function skillChangeNote(s,previousSkillId,goneText='原技能随装备卸下，自动释放已取消。'){
+  if(previousSkillId===s.skillId)return '';
+  if(!s.skillId)return ' '+goneText;
+  return previousSkillId?` 主技能已替换为${skillFor(s).name}。`
+    :` 主技能已切换为${skillFor(s).name}。`;
+}
 // Swap preview for hover/detail warnings only: whether the equip works,
 // which skill it leaves active, and which supports fall off. It does not
 // calculate character stats — the compare card no longer shows stat
@@ -8068,16 +8056,18 @@ export function perform(s,type,p={}){
       const item=s.equipment?.[p.slot];
       if(!item)return outcome(false,'该部位没有装备。');
       if(!Number.isSafeInteger(p.index)||p.index<0||p.index>=item.sockets?.colors?.length)return outcome(false,'插槽位置无效。');
+      const previousSkillId=s.skillId;
       const result=type==='gem-socket'
         ?socketGemInstance(s,{itemId:item.id,socketIndex:p.index,instanceId:p.id})
         :unsocketGemInstance(s,{itemId:item.id,socketIndex:p.index});
       if(!result.ok)return outcome(false,result.message);
+      syncSkillProjection(s);
       // Socketing a gem whose requirement is not met yet (e.g. Fire Trap
       // at character level 9) pauses the main skill — say so immediately
       // instead of leaving the player wondering why nothing is thrown.
-      let pauseNote='';
+      let pauseNote=skillChangeNote(s,previousSkillId,
+        '原技能石已卸下，自动释放已取消。');
       if(type==='gem-socket'){
-        syncSkillProjection(s);
         const context=activeGemContexts(s).find(entry=>entry.instance.id===p.id);
         const layout=context?statsForGemContext(s,context).stats.gemLayout:null;
         if(layout&&!layout.mainActive&&layout.mainReason)
@@ -8183,47 +8173,40 @@ export function perform(s,type,p={}){
       if(!requirements.ok)return outcome(false,requirements.message);
       const equipment={...s.equipment,[slot]:item};
       if(removeOffhand)equipment.offhand=null;
+      const previousSkillId=s.skillId,previousSupports=[...s.supports];
       const old=s.equipment[slot];s.inventory.splice(index,1);if(old){s.inventory.push(old);settleItem(s,'bag',old);}item.drop=false;s.equipment[slot]=item;
-      let fallback='';
+      let note='';
       if(removeOffhand){
         s.inventory.push(s.equipment.offhand);settleItem(s,'bag',s.equipment.offhand);
         s.equipment.offhand=null;
-        fallback=' 不兼容的副手已放回行囊。';
+        note=' 不兼容的副手已放回行囊。';
       }
-      if(slot==='weapon'){
-        s.weaponSwingIndex=0;
-        const previousSkillId=s.skillId;
-        // No automatic fallback (2026-12-25 decision): an incompatible
-        // weapon pauses the main skill until the player re-sockets manually.
-        if(!canUseSkill(skillFor(s),item.weaponType)){
-          fallback+=` 主技能与新武器不兼容，已停用，请手动重镶。`;
-        }
-        const selectedMinion=skillFor(s)?.effects?.minion;
-        if(selectedMinion){
-          const restored=s.skillId!==previousSkillId;
-          if(restored){dismiss(s);s.allies.mode='minion';s.allies.targetAt=s.enemy?.startedAt??null;}
-          s.allies.sourceSkillId=s.skillId;
-        }else if(s.allies.mode==='minion'){
-          s.allies.mode='off';dismiss(s);
-        }
-        const before=s.supports.length;s.supports=activeSupportIds(s);if(s.supports.length<before)fallback+=' 不兼容的辅助已卸下，经验保留。';
-        s.attackTimer=0;s.actionCount=0;
+      syncSkillProjection(s);
+      note+=skillChangeNote(s,previousSkillId);
+      const removedSupports=previousSupports.filter(id=>!s.supports.includes(id));
+      if(removedSupports.length)
+        note+=` 原辅助不再生效：${removedSupports.map(id=>SUPPORTS.find(g=>g.id===id)?.name||id).join('、')}。`;
+      if(slot==='weapon'||previousSkillId!==s.skillId){
+        s.weaponSwingIndex=0;s.attackTimer=0;s.actionCount=0;
       }
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
-      const weaponReason=skillWeaponReason(skillFor(s),s.equipment);
-      if(weaponReason)fallback+=' 当前主技能暂停：'+weaponReason+'。';
-      res=outcome(true,`已装备 ${item.name}。${fallback}`);break;
+      const weaponReason=s.skillId?skillWeaponReason(skillFor(s),s.equipment):'';
+      if(weaponReason)note+=' 当前主技能暂停：'+weaponReason+'。';
+      res=outcome(true,`已装备 ${item.name}。${note}`);break;
     }
     case 'unequip':{
       const slot=Object.keys(s.equipment).find(slot=>s.equipment[slot]&&s.equipment[slot].id===p.id);
       if(!slot)return outcome(false,'这件物品尚未装备。');
       const removeOffhand=slot==='weapon'&&!compatibleHands(null,s.equipment.offhand);
       if(s.inventory.length+1+Number(removeOffhand)>effectiveBagLimit(s))return outcome(false,removeOffhand?'卸下主手和副手需要两个行囊位置。':'行囊已满，请先腾出一个位置。');
+      const previousSkillId=s.skillId;
       if(removeOffhand){s.inventory.push(s.equipment.offhand);settleItem(s,'bag',s.equipment.offhand);s.equipment.offhand=null;}
       const item=s.equipment[slot];s.equipment[slot]=null;item.drop=false;s.inventory.push(item);settleItem(s,'bag',item);
+      syncSkillProjection(s);
       if(slot==='weapon'){s.running=false;s.attackTimer=0;s.actionCount=0;s.weaponSwingIndex=0;}
+      else if(previousSkillId!==s.skillId){s.attackTimer=0;s.actionCount=0;}
       if(slot==='offhand'&&item.slot==='weapon')s.weaponSwingIndex=0;
-      res=outcome(true,`已卸下 ${item.name}。${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
+      res=outcome(true,`已卸下 ${item.name}。${skillChangeNote(s,previousSkillId)}${slot==='weapon'?'战斗已暂停，装备武器后可继续。':''}`);break;
     }
     case 'asc-allocate':{
       if(!s.ascendancy)return outcome(false,'尚未选择升华。');
@@ -8355,6 +8338,7 @@ export function perform(s,type,p={}){
       if(!list)return outcome(false,'已装备或已装配的物品无法直接出售。');
       const i=list.findIndex(item=>item.id===p.id);
       const item=list[i];if(item.protected===true)return outcome(false,'这件物品已锁定，请先解锁再出售。');
+      if(hasSocketedGems(item))return outcome(false,`${item.name} 镶有宝石，先卸下宝石才能出售。`);
       list.splice(i,1);recordLoot(s,'salvaged');
       const sold=sellItems(s,[item]);
       return outcome(true,`已出售 ${item.name}，获得 ${sold.text||'无'}。`);
@@ -8403,6 +8387,7 @@ export function perform(s,type,p={}){
           const item=s.inventory.find(i=>i.id===id)||(s.flaskBag||[]).find(i=>i.id===id),equipped=Object.values(s.equipment||{}).some(i=>i?.id===id);
           if(!item){if(equipped)return outcome(false,'确认失败：清单中的装备已穿戴，无法批量出售。');return outcome(false,'确认失败：出售清单已变化，请重新预览。');}
           const reason=bulkExclusion(s,item);
+          if(reason==='socketed')return outcome(false,'确认失败：所选装备镶有宝石，先卸下宝石才能出售，请重新预览。');
           if(reason==='protected')return outcome(false,'确认失败：所选物品已锁定，请重新预览。');
           if(reason==='unique')return outcome(false,'确认失败：传奇物品不能批量出售。');
           if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
@@ -8416,7 +8401,7 @@ export function perform(s,type,p={}){
       if(s.flaskBag)s.flaskBag=s.flaskBag.filter(item=>!selected.has(item.id));
       recordLoot(s,'salvaged',plan.count);
       const sold=sellItems(s,items);
-      return outcome(true,`批量出售 ${plan.count} 件物品，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定物品未处理。`:''}`);
+      return outcome(true,`批量出售 ${plan.count} 件物品，获得 ${sold.text||'无'}。${skipped.protected?`另有 ${skipped.protected} 件锁定物品未处理。`:''}${skipped.socketed?`另有 ${skipped.socketed} 件镶宝石装备未处理。`:''}`);
     }
     case 'double-corrupt':{
       const item=s.inventory.find(i=>i.id===p.id);
@@ -8585,7 +8570,7 @@ export function perform(s,type,p={}){
       const previousArmySource=s.allies.mode==='minion'
         ? previousMinion?previousSkillId:isAutomaticMinionAction(s)?s.allies.sourceSkillId:null
         : null;
-      delete s.savedLink;s.skillId=skill.id;s.attackTimer=0;s.actionCount=0;
+      s.skillId=skill.id;s.attackTimer=0;s.actionCount=0;
       if(skill.effects?.minion){
         const preserve=s.allies.mode==='minion'&&previousMinion?.family===skill.effects.minion.family;
         s.allies.mode='minion';if(!preserve)dismiss(s);s.allies.mode='minion';
@@ -8606,7 +8591,7 @@ export function perform(s,type,p={}){
       const previous=s.supports.length;s.supports=activeSupportIds(s);
       const layout=socketInfo(s,getStats(s));
       const pause=layout.mainActive?'':' 当前主技能暂停：'+layout.mainReason+'。';
-      const removed=previous>s.supports.length?' 不兼容的辅助已卸下，经验保留。':'';
+      const removed=previous>s.supports.length?' 原辅助不再生效，经验保留。':'';
       res=outcome(true,'主技能已切换为'+skill.name+'。'+pause+removed);break;
     }
     case 'flask':return drinkFlask(s,getStats(s))?outcome(true,'饮用生命药剂。'):outcome(false,'充能不足或药剂仍在冷却中。');
@@ -8957,8 +8942,12 @@ export function deserializeGame(text){
     ?parseLootFilter(lootFilterPreset(raw.lootFilter.preset).text)
     :raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
   raw.lootFilter.report=raw.lootFilter.parsed?.report;
-  if(raw.socketSlot===undefined)raw.socketSlot='weapon';
-  if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');
+  // Skill fallback deleted 2026-12-30; old fallback fields are invalid,
+  // not migrated (no old-save compatibility).
+  if(raw.savedLink!==undefined||raw.sandboxSavedGem!==undefined)
+    throw Error('技能回退字段已删除。');
+  if(raw.socketSlot===undefined)raw.socketSlot=null;
+  if(raw.socketSlot!==null&&(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot)))throw Error('插槽部位无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>bagItemLimit(raw)||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
   try{validateGemInstances(raw);}catch(error){throw Error(`宝石实例或孔位引用无效：${error.message}`);}
   syncSkillProjection(raw);
@@ -9075,9 +9064,11 @@ export function deserializeGame(text){
   if(!connectedWithLeap(raw,raw.allocated))throw Error('天赋节点未连接到职业起点。');
   if(typeof raw.passiveRebuild!=='boolean')throw Error('天赋重置记录无效。');
   validateMasteries(raw);
-  // A valid main-hand skill remains selected while an incompatible off hand pauses it.
+  // skillId is derived from equipped gems by syncSkillProjection above:
+  // null (no active gem) is valid, and an incompatible/unmet gem stays
+  // socketed but paused instead of invalidating the save.
   const savedSkill=skillForId(raw.skillId);
-  if(!savedSkill||savedSkill.unlockLevel>raw.level||raw.equipment?.weapon&&skillWeaponReason(savedSkill,{weapon:raw.equipment.weapon}))throw Error('技能无效。');
+  if(raw.skillId!==null&&!savedSkill)throw Error('技能无效。');
   if(raw.ascendancy!==null&&(!CLASSES.find(c=>c.id===raw.classId).ascendancies.some(a=>a.id===raw.ascendancy)||raw.level<20))throw Error('升华数据无效。');
   {
     const tree=ascTree(raw),byId=new Map(tree.map(n=>[n.id,n]));
@@ -9337,10 +9328,6 @@ export function deserializeGame(text){
   restorePlans(raw,SALVAGE_MODES);
   if(raw.mapHunt===undefined)raw.mapHunt='';
   if(raw.mapHunt!==''&&(!raw.bosses[FINAL_ZONE]||!huntFor(raw.mapHunt)))throw Error('地图追猎目标无效。');
-  if(raw.savedLink!==undefined){
-    const skill=skillForId(raw.savedLink?.skillId),ids=raw.savedLink?.supports;
-    if(!skill||skill.unlockLevel>raw.level||!Array.isArray(ids)||ids.length>SUPPORT_LIMIT||new Set(ids).size!==ids.length||supportsConflict(ids)||ids.some(id=>!SUPPORTS.some(g=>g.id===id&&g.unlockLevel<=raw.level&&canSupport(g,skill))))throw Error('备用技能连接无效。');
-  }
   delete raw.bounties;ensureExpedition(raw);
   if(raw.retreat===undefined)raw.retreat=null;
   if(raw.failedEncounter===undefined)raw.failedEncounter=false;

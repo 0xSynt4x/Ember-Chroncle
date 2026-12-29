@@ -2,11 +2,10 @@ import {SLOTS} from './data.mjs';
 import {compatibleHands,generateItem,getStats,perform} from './engine.mjs';
 import {equipmentRequirements} from '../items/equipment-requirements.mjs';
 import {applyBase,basesFor} from '../items/item-bases.mjs';
-import {CLASS_RULES,weaponFallback} from './class-rules.mjs';
+import {CLASS_RULES} from './class-rules.mjs';
 import {affixes,usedAffixGroups} from '../items/source-mods.mjs';
 import {makePobMod,pobMod,pobModsForItem,pobModText} from '../items/pob-mods.mjs';
-import {canUseSkill,skillFor,skillForId,skillWeaponReason} from '../skills/skill-data.mjs';
-import {createGemInstance} from '../skills/gem-instances.mjs';
+import {skillFor,skillWeaponReason} from '../skills/skill-data.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 
 const sides={prefixes:'前缀',suffixes:'后缀'};
@@ -70,46 +69,6 @@ function slotMainGem(s,slot){
     .flatMap(group=>group.active).find(member=>member.instance);
 }
 
-function replaceWeaponMainGem(s,instance){
-  const main=slotMainGem(s,'weapon');
-  if(!main||main.instance.id===instance.id)return false;
-  const removed=perform(s,'gem-unsocket',{slot:'weapon',index:main.socketIndex});
-  if(!removed.ok)return false;
-  return perform(s,'gem-socket',{slot:'weapon',index:main.socketIndex,id:instance.id}).ok;
-}
-
-// Trial weapons keep the socketed gems. When the main gem cannot use the
-// trial weapon, swap in the weapon fallback gem (the engine records the
-// original skill in savedLink) and swap the original instance back when a
-// compatible weapon returns, so supports and gem progress are preserved.
-function reconcileSandboxWeaponSkill(s){
-  const main=slotMainGem(s,'weapon');
-  if(!main)return;
-  const weaponType=s.equipment.weapon?.weaponType;
-  if(s.savedLink){
-    const fallback=weaponFallback(weaponType);
-    if(!fallback||main.definition.id===fallback)return;
-    if(main.definition.id!==s.savedLink.skillId&&main.definition.id!==s.sandboxSavedGem?.fallbackId)return;
-    const savedInstanceId=main.definition.id===s.savedLink.skillId
-      ?main.instance.id:s.sandboxSavedGem?.instanceId;
-    const socketed=new Set(equippedGemGroups(s).flatMap(group=>group.members)
-      .map(member=>member.instance?.id));
-    const instance=Object.values(s.gemInstances??{})
-      .find(gem=>gem.definitionId===fallback&&!socketed.has(gem.id))
-      ??createGemInstance(s,fallback);
-    if(replaceWeaponMainGem(s,instance)){
-      s.sandboxSavedGem={instanceId:savedInstanceId,fallbackId:fallback};
-    }
-    return;
-  }
-  const saved=s.sandboxSavedGem;
-  if(!saved)return;
-  if(main.definition.id!==saved.fallbackId){delete s.sandboxSavedGem;return;}
-  const original=s.gemInstances?.[saved.instanceId];
-  if(!original||!canUseSkill(skillForId(original.definitionId),weaponType))return;
-  if(replaceWeaponMainGem(s,original))delete s.sandboxSavedGem;
-}
-
 export function editGear(s,{slot,op,mod,tier,baseId=''}={}){
   if(s?.sandbox!==true)return fail('只能在沙盒中试配。');
   if(!SLOTS.some(d=>d.id===slot)||!s.equipment)return fail('请选择装备部位。');
@@ -152,7 +111,6 @@ export function editGear(s,{slot,op,mod,tier,baseId=''}={}){
             if(removed.ok)perform(s,'gem-socket',{slot,index:main.socketIndex,id:main.instance.id});
           }
         }
-        if(slot==='weapon')reconcileSandboxWeaponSkill(s);
       }
       return result;
     }finally{
