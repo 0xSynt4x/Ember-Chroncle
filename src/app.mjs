@@ -24,7 +24,7 @@ import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {BANDIT_REWARDS,PANTHEON_MAJOR,PANTHEON_MINOR,LABYRINTH_TIERS} from './game/campaign-rewards.mjs';
-import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODSACT_FINAL_ZONES} from './core/data.mjs';
+import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ACT_FINAL_ZONES} from './core/data.mjs';
 import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints} from './core/engine.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
