@@ -1779,3 +1779,15 @@ h1,h2,h3{font-family:var(--sans)}
 .reward-chip.selected{border-color:#c9a45c;background:#1a1712;box-shadow:inset 0 0 0 1px #c9a45c66}
 .reward-chip.done{border-color:#3f7a4d;background:#101a12}
 .reward-chip.claimable{border-color:#ff7a2f}
+
+/* 赛季工艺工坊（2026-12-30 迁铸造）：站台图标格 + 材料槽格，仿原版仓库页 */
+.league-workshop{padding:14px;border:1px solid var(--line);border-radius:14px;background:radial-gradient(120% 90% at 50% 0,#1a1c22,#101218)}
+.league-stations{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:6px}
+.league-stations .league-tab{display:grid;justify-items:center;gap:4px;min-width:0;padding:10px 2px;border:1px solid #2b2e38;border-radius:8px;background:linear-gradient(#1c1e26,#12141a);color:var(--muted);font-size:12px}
+.league-stations .league-tab .league-tab-icon{margin:0;font-size:22px;line-height:1;color:#9a7a42}
+.league-stations .league-tab[aria-pressed=true]{border-color:#9a7a42;color:#ffb03a;background:linear-gradient(#2a2114,#171208);box-shadow:inset 0 0 0 1px #9a7a4255,0 0 12px #ff7a2f22}
+.league-workshop .league-chip{border-radius:6px;background:linear-gradient(#191b22,#101218);box-shadow:inset 0 1px 0 #ffffff10}
+.league-workshop .league-chip[aria-pressed=true]{border-color:#c9a45c;background:linear-gradient(#2a2114,#171208)}
+.league-target-slot{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px dashed #9a7a42;border-radius:8px;background:#14161c}
+.league-target-icon{font-size:20px;color:#ffb03a}
+@media (max-width:720px){.league-stations{grid-template-columns:repeat(4,1fr)}}

@@ -48,6 +48,12 @@ const activePanel = state => LEAGUE_PANELS.some(p => p.id === state.panel)
 
 // 目标装备：面板内可选（行囊 + 已装备，app 传入 targetItems）。
 function targetRow(state) {
+  // 铸造页：目标与中央装备同一件，只显示不另选（2026-12-30 拍板）。
+  if (state.craftTarget !== undefined) {
+    return group('目标装备', state.craftTarget
+      ? `<div class="league-target-slot"><span class="league-target-icon" aria-hidden="true">◆</span><strong>${esc(state.craftTarget.name)}</strong></div>`
+      : '<p class="league-empty">在左侧行囊 / 纸娃娃点选一件装备放到铸造台。</p>');
+  }
   const items = state.targetItems || [];
   if (!items.length) {
     return group('目标装备', '<p class="league-empty">行囊与身上没有可加工的装备。</p>');
@@ -272,8 +278,8 @@ export function leaguePanelsHtml(state = {}) {
   const tabs = LEAGUE_PANELS.map(p => chip('league-panel', p.id,
     `<span class="league-tab-icon" aria-hidden="true">${PANEL_ICONS[p.id] || '◆'}</span>${esc(p.name)}`,
     {pressed: panel === p.id, cls: 'league-tab'}));
-  return `<section class="league-panels" aria-label="赛季工艺面板">`
-    + row(...tabs)
+  return `<section class="league-panels league-workshop" aria-label="赛季工艺面板">`
+    + `<div class="league-stations" role="tablist" aria-label="赛季工坊站台">${tabs.join('')}</div>`
     + materialsBody(state)
     + PANEL_BODIES[panel](state)
     + `</section>`;
@@ -366,20 +372,20 @@ export function eldritchAltarHtml(state = {}) {
     + `</section>`;
 }
 
+// 世界页只留遭遇/古灵（工艺已迁铸造页，2026-12-30 拍板）。
 const SECTIONS = [
-  {id: 'panels', name: '工艺面板', icon: '◆'},
   {id: 'encounters', name: '赛季遭遇', icon: '▲'},
   {id: 'eldritch', name: '古灵祭坛', icon: '●'},
 ];
 
 export function leagueViewHtml(state = {}) {
+  if (state.mode === 'craft') return leaguePanelsHtml(state);
   const section = SECTIONS.some(s => s.id === state.section)
-    ? state.section : 'panels';
+    ? state.section : 'encounters';
   const pending = leaguePendingHtml(state);
   const altarPending = state.altar?.choices?.length === 2
     ? eldritchAltarHtml(state) : '';
-  const body = section === 'panels' ? leaguePanelsHtml(state)
-    : section === 'encounters' ? leagueEncountersHtml(state)
+  const body = section === 'encounters' ? leagueEncountersHtml(state)
       : (altarPending || eldritchAltarHtml(state));
   const tabs = SECTIONS.map(s => chip('league-section', s.id,
     `<span class="league-tab-icon" aria-hidden="true">${s.icon}</span>${s.name}`,

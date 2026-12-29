@@ -98,7 +98,7 @@ export function craftStageView({
 
 // 舞台下方页签：通货台 / 工艺台 / 揭露 / 腐化（内容沿用现有面板，只换容器）。
 export const CRAFT_PANEL_TABS = [
-  ['currency', '通货台'], ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'],
+  ['currency', '通货台'], ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'], ['league', '赛季工艺'],
 ];
 
 export function craftPanelTabs(active) {

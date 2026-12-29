@@ -145,19 +145,24 @@ test('whole view: titled sections, one expanded at a time, escaped', () => {
     eldritch: createEldritchAtlas(),
   });
   assert.match(html, /赛季/);
-  assert.match(html, /工艺面板/);
+  assert.doesNotMatch(html, /工艺面板/);
   assert.match(html, /赛季遭遇/);
   assert.match(html, /古灵祭坛/);
-  // 三段不全展开：默认只展开工艺面板。
-  assert.match(html, /league-panels/);
-  assert.doesNotMatch(html, /league-encounters/);
+  assert.doesNotMatch(html, /league-panels/);
+  assert.match(html, /league-encounters/);
   assert.doesNotMatch(html, /league-eldritch/);
   const enc = leagueViewHtml({...createLeagueState(), section: 'encounters',
     eldritch: createEldritchAtlas()});
   assert.match(enc, /league-encounters/);
   assert.doesNotMatch(enc, /league-panels/);
+  // 铸造模式：站台格 + 目标同中央装备、无目标另选。
+  const craft = leagueViewHtml({...createLeagueState(), mode: 'craft',
+    craftTarget: {id: 'i1', name: '中央装备'}, targetItems: [{id: 'i1', name: '中央装备'}]});
+  assert.match(craft, /league-workshop/);
+  assert.match(craft, /league-stations/);
+  assert.match(craft, /中央装备/);
+  assert.doesNotMatch(craft, /data-action="league-item"/);
   assert.doesNotMatch(html, /<script>|<b>注入<\/b>/);
-  assert.match(html, /&lt;b&gt;注入&lt;\/b&gt;/);
   assert.ok(actions(html).length > 0);
   assert.ok(actions(html).every(a => a.startsWith('league-')));
   // Pure: same state renders identically and is not mutated.
