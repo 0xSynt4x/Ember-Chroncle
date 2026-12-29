@@ -677,7 +677,9 @@ function toggleSocketedSupport(s, supportId) {
   if (!support || !skill || !canSupport(support, skill)) {
     return {ok:false, message:'该辅助不支持当前主技能。'};
   }
-  const existing = group.supports.find(member => member.definition?.id === supportId);
+  // Equipment-granted supports are not socketed gems: toggling the
+  // manual gem must not unsocket the host's first socket.
+  const existing = group.supports.find(member => member.definition?.id === supportId && !member.sourceKind);
   if (existing) {
     const result = unsocketGemInstance(s, {itemId:group.itemId, socketIndex:existing.socketIndex});
     if (!result.ok) return result;
@@ -2025,6 +2027,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const mine = context?.definition.mine;
   if (source?.fields.critChance !== undefined && !isAttack) result.critChance = source.fields.critChance / 100;
   if (mine) result.critChance = GEM_LEVEL_DATA[skill.id].sourceLevelRows[gemLevelIndex].sourceFields.critChance / 100;
+  if (result.sandstormWeaponCrit && !isAttack) result.critChance = result.sandstormWeaponCrit;
   result.cooldown=(GEM_LEVEL_DATA[skill.id]?.cooldowns?.[gemLevelIndex]||0)/
     Math.max(.01,1+result.globalCooldownRecovery)+(result.cooldownFlat||0);
   // The documented custom socket discount joins increased/reduced cost. PoB

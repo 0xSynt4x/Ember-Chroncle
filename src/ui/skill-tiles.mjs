@@ -40,8 +40,13 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const selected=main?socketedRoleIds(s,'active').has(gem.id):socketedRoleIds(s,'support').has(gem.id);
   const trial=main||selected?s:{...s,supports:[...s.supports,gem.id]};
   const stats=playerStats??gemEquipmentStats(trial),layout=socketInfo(trial,playerStats);
-  const {level,bonus}=gemLevelInfo(trial,gem.id,stats,layout);
-  const grant=main?null:supportSource(trial,gem.id,stats,layout)?.grant;
+  const info=gemLevelInfo(trial,gem.id,stats,layout);
+  const source=main?null:supportSource(trial,gem.id,stats,layout);
+  const grant=source?.grant;
+  // An equipment grant that wins over the manual gem sets the level
+  // the card describes; the manual gem's own level would mislead.
+  const level=grant?source.level:info.level;
+  const bonus=grant?0:info.bonus;
   const required=gemRequirements(gem.id,p.level,stats);
   // Persistent/definition-shaped gems may lack tags/unlockLevel; the
   // display model fills them from the level data.

@@ -115,18 +115,19 @@ test('leeching attack damage starts and ends on the same online and offline comb
 });
 
 test('fortify damage defences expire after their timer during batched online and offline ticks',()=>{
-  const game=build('duelist',[1340],'cleave',['fortify']);
+  const game=build('duelist',[50515],'cleave',['fortify']);
   startEnemy(game,1e12);
   game.enemy.damage=1;
   game.enemy.interval=.25;
   game.seed=73;
+  const unfortifiedAttackPct=getStats(game).attackPct;
   const first=attack(game);
   assert.ok(first);
   assert.ok(game.fortifyTimer>0);
-  assert.equal(getStats(game).armorPct>=.3,true);
+  assert.ok(getStats(game).attackPct>unfortifiedAttackPct,'fortified attack damage applies');
   assert.ok(perform(game,'support',{id:'fortify'}).ok,'disable the support that granted fortify');
   const live=expectOnlineOfflineSame(game,7);
   assert.equal(live.fortifyTimer,0);
-  assert.equal(getStats(live).armorPct>=.3,false);
+  assert.ok(getStats(live).attackPct<unfortifiedAttackPct+.14,'fortified bonus expired');
   assert.equal(getStats(live).passiveCombatChecks.find(check=>check.condition==='fortified')?.active,false);
 });

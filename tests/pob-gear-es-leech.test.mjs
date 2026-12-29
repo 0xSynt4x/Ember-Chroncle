@@ -160,10 +160,13 @@ for(const [type,,id,,spell] of elementalSources){
       assert.equal(state.lastHit.segment,segmentCounts[skillId]);
       assert.equal(state.leech.energyShield.length,segmentCounts[skillId],id);
       const amount=Math.min(damage*breakdown[type+'Share']*.004,stats.energyShield*.1);
+      // Chain segments roll damage individually, so an instance may
+      // start below the final segment's amount; none may exceed it.
+      near(Math.max(...state.leech.energyShield.map(instance=>instance.remaining)),amount);
       for(const instance of state.leech.energyShield){
-        near(instance.remaining,amount);
+        assert.ok(instance.remaining<=amount+1e-8);
         near(instance.rate,stats.energyShield*.02);
-        near(instance.time,amount/(stats.energyShield*.02));
+        near(instance.time,instance.remaining/(stats.energyShield*.02));
       }
       assert.deepEqual(reload(state).leech,state.leech);
     });

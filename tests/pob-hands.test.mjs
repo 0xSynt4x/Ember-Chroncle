@@ -212,7 +212,7 @@ test('卸弓需为箭袋另留空间，位置不足时完整保留战斗和背�
   assert.equal(reload(s).running, false);
 });
 
-test('读档拒绝双手配盾、无弓箭袋、混搭法杖、孤立副手及跨职业武器', () => {
+test('读档拒绝双手配盾、无弓箭袋、混搭法杖及孤立副手；武器无职业需求', () => {
   for (const [classId, english, unarmed = false] of [
     ['ranger', 'Goathide Buckler'], ['duelist', 'Serrated Arrow Quiver'],
     ['witch', 'Glass Shank'], ['shadow', 'Driftwood Wand'],
@@ -225,9 +225,9 @@ test('读档拒绝双手配盾、无弓箭袋、混搭法杖、孤立副手及�
     s.equipment.offhand = s.inventory.pop();
     assert.throws(() => reload(s), /主副手搭配无效/, `${classId} ${english}`);
   }
+  // 武器没有职业需求(2026-12-28 定版):决斗者副手匕首合法且可读档。
   const s = createGame('duelist', 62);
   const dagger = addItem(s, 'Glass Shank');
-  swap(s, dagger, 'offhand', /职业/);
-  s.equipment.offhand = s.inventory.pop();
-  assert.throws(() => reload(s), /当前职业的武器无效/);
+  swap(s, dagger, 'offhand');
+  assert.equal(reload(s).equipment.offhand.baseId, dagger.baseId);
 });

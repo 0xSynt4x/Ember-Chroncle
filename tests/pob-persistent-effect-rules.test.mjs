@@ -123,7 +123,8 @@ test('unsupported immunity, conversion, duration, distance and conditional groun
   assert.ok(hasUnsupported('pob-purity-of-elements', 'immune_to_status_ailments'));
   assert.equal(hasUnsupported('pob-hatred', 'physical_damage_%_to_add_as_cold'), false);
   assert.ok(hasUnsupported('pob-malevolence', 'delirium_skill_effect_duration_+%'));
-  assert.ok(hasUnsupported('pob-zealotry', 'create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy'));
+  // Zealotry 奉献地面已在引擎命中入口实装(10%),按 hitEffectRules 分类,不再标 unsupported。
+  assert.ok(byId.get('pob-zealotry').hitEffectRules.some(rule => rule.statId === 'create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy'));
   for (const id of expectedIds) assert.ok(hasUnsupported(id, 'active_skill_base_radius_+'), id + ' records aura distance as unsupported');
 });
 

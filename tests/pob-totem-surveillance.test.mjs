@@ -33,7 +33,8 @@ function surveillanceEncounter(seed=544){
   equipGemAttributes(state);
   action(state,'allocate-path',{nodeId:'pob-544'});
   // mechanic-ally-totem was deleted; Ancestral Bond is the remaining
-  // original totem source. Capacity is 3 (base + Surveillance + Bond).
+  // original totem source. Capacity is 2 (base + Bond); Surveillance
+  // itself grants no extra totem in 3.19.
   grantMechanicTalent(state,'ancestralBond');
   state.running=true;
   state.autoFlask=false;
@@ -41,7 +42,7 @@ function surveillanceEncounter(seed=544){
   advanceGame(state,.25);
   Object.assign(state.enemy,{hp:1e9,maxHp:1e9,interval:10,damage:1});
   advanceGame(state,4.25);
-  assert.equal(state.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,3);
+  assert.equal(state.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,2);
   resetTarget(state);
   return state;
 }
@@ -238,7 +239,7 @@ test('saved exposure state has identical online and offline damage for deployed 
   const initial=surveillanceEncounter(1729);
   initial.enemy.ailments=[{kind:'ignite',rate:100,remaining:8,damageType:'fire',sourceUnitId:321}];
   const saved=reload(initial);
-  assert.equal(saved.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,3);
+  assert.equal(saved.allies.units.filter(unit=>unit.kind==='totem'&&unit.hp>0).length,2);
   const online=structuredClone(saved),offline=structuredClone(saved);
   for(let step=0;step<24;step++)advanceGame(online,.25);
   claimOffline(offline,6);

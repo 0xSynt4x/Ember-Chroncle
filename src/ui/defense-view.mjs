@@ -17,7 +17,7 @@ export function mitigationText(s){
 }
 
 export function defenseRows(s,stats){
-  const enemy=enemyDefense(s,s.enemy,stats);
+  const enemy=enemyDefense(s,s.enemy,stats,0,true);
   const rows=TYPES.map(([type,label,key])=>`<div style="display:flex;justify-content:space-between;gap:8px"><span>${label}抗性</span><strong>${pct(stats[key])}</strong><span class="muted">敌方 ${pct(enemy.resistance[type])}</span></div>`).join('');
   return rows+`<div style="display:flex;justify-content:space-between;gap:8px"><span>物理减伤</span><strong>${pct(stats.reduction)}</strong><span class="muted">敌方 ${pct(enemy.physicalReduction)}</span></div>
     <div>法术压制 ${pct(stats.suppression)}</div>`;

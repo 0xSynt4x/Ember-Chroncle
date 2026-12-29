@@ -9,6 +9,7 @@ import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
+import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 
 const reload = state => deserializeGame(serializeGame(state));
 
@@ -25,6 +26,9 @@ function installSkillGroup(state, skillId, supports = []) {
     }
   }
   const body = generateItem(state, 100, 'normal', 'body');
+  // Pin a low-requirement base: a random level-100 body can demand
+  // more dexterity than the fixture has, pausing the whole group.
+  applyBase(body, ITEM_BASES.find(base => base.english === 'Plate Vest'));
   const count = supports.length + 1;
   body.sockets = createSocketLayout(
     Array(count).fill('白'),
@@ -76,10 +80,25 @@ function encounter(classId='witch', skillId='fireball') {
 
 function prepareHit(state) {
   const stats = getStats(state);
-  state.seed = 20000;
-  state.playerHp = stats.maxHp;
-  state.enemy.damage = stats.maxHp * .22;
-  state.enemyTimer = state.enemy.interval - .25;
+  // Fixed seeds go stale when evasion/block change; search for a seed
+  // whose hit actually lands and stuns, without mutating state.
+  for (let sample = 1; sample <= 400; sample++) {
+    const seed = (sample * 7919) >>> 0 || 1;
+    const trial = structuredClone(state);
+    trial.seed = seed;
+    trial.playerHp = stats.maxHp;
+    trial.enemy.damage = stats.maxHp * .22;
+    trial.enemyTimer = trial.enemy.interval - .25;
+    advanceGame(trial, .25);
+    if (trial.lastWound?.mitigated > 0 && trial.stunTimer > .25) {
+      state.seed = seed;
+      state.playerHp = stats.maxHp;
+      state.enemy.damage = stats.maxHp * .22;
+      state.enemyTimer = state.enemy.interval - .25;
+      return;
+    }
+  }
+  assert.fail('no seed produced a stunning hit');
 }
 
 function takeStunningHit(state) {
@@ -105,9 +124,11 @@ test('Sandstorm Visage 保留全部 PoB 词条并提供 100% 施法中断防护'
   assert.equal(line.text, '施法时忽略晕眩');
   assert.deepEqual(pobUniqueStats(helmet, state), {
     local:{energyShieldPct:2.5},
-    global:{castSpeed:.1,castingStunAvoidance:1,critChance:.02},
+    global:{castSpeed:.1,castingStunAvoidance:1},
   });
   assert.equal(getStats(reload(state)).castingStunAvoidance, 1);
+  // 法术基础暴击 = 主手武器暴击(漂木魔杖 8.3%),覆盖宝石自身基础暴击。
+  assert.ok(Math.abs(getStats(state).baseCritChance - .083) < 1e-9, getStats(state).baseCritChance);
   act(state, 'unequip', {id:helmet.id});
   assert.equal(getStats(state).castingStunAvoidance || 0, 0);
 });
@@ -159,8 +180,9 @@ test('Sandstorm Visage 在缺蓝而无法施法时保留原有晕眩停顿', () 
   assert.ok(stats.manaRegen / 4 < stats.manaCost);
   state.mana = 0;
   setActiveActionTimer(state, stats.interval);
-  const before = state.actionCount;
   takeStunningHit(state);
+  // 普通攻击兜底可能在受击 tick 先行动;晕眩停顿从受击后计。
+  const before = state.actionCount;
   assert.equal(state.recent.uninterruptedCast, undefined);
   state.mana = getStats(state).manaCap;
   advanceGame(state, .25);

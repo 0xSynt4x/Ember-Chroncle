@@ -42,7 +42,7 @@ test('格挡球天赋通过实际挂机格挡入口生成球，存档保留几�
   assert.equal(getStats(state).enduranceChargeOnBlock,.25);
   assert.equal(getStats(state).powerChargeOnBlock,.2);
   assert.equal(getStats(state).frenzyChargeOnBlockAttack,.2);
-  assert.equal(getStats(state).powerChargeOnBlockSpell,.25);
+  assert.equal(getStats(state).powerChargeOnBlockSpell,0); // 3.19 树无此来源
   let generated = null;
   for(let seed=10000;seed<=10400&&!generated;seed++){
     const attempt = structuredClone(state);

@@ -39,7 +39,7 @@ test('Atziri’s Foible scales item and gem requirements with PoB flooring, with
   assert.equal(gemRequirementReason(game, 'fireball', stats), '智慧 116，当前 32');
   assert.equal(gemRequirementReason(game, 'fireball', {...stats, intelligence:115}), '智慧 116，当前 115');
   game.level = 69;
-  assert.equal(gemRequirementReason(game, 'fireball', stats), '角色 Lv.70，当前 Lv.69');
+  assert.equal(gemRequirementReason(game, 'fireball', stats), '角色等级70，当前等级69');
 
   game.level = 100;
   const body = makeBody(game, 'Astral Plate');

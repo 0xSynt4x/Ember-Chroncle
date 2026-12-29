@@ -98,26 +98,32 @@ test('Extractor Mentis rolls its own Onslaught chance on real enemy kills',()=>{
 });
 
 test('Tanu Ahi rolls Onslaught when real life leech fills unreserved life',()=>{
+  const game=createGame('duelist',15838);
+  game.level=100;
+  equipGemAttributes(game);
+  wear(game,'Relentless Fury','weapon');
+  wear(game,'Tanu Ahi','gloves');
+  socketSkill(game,'heavy');
+  game.running=true;
+  advanceGame(game,.25);
+  game.enemy.hp=game.enemy.maxHp=1e9;
+  game.enemy.damage=0;
+  game.enemy.interval=10;
+  const stats=getStats(game);
+  // Deep enough that the creating tick cannot fill life and clear
+  // the leech instance before the fill event below.
+  game.playerHp=Math.max(1,stats.maxHp-500);
+  mainRuntime(game).actionTimer=stats.interval;
+  advanceGame(game,.25);
+  assert.ok(game.leech.life.length,'the hit creates a real leech instance');
+  // The proc is a 10% roll per fill event; repeat the fill in the
+  // same game, re-arming a leech instance after each removal.
   let succeeded=false;
-  for(let seed=1;seed<=50&&!succeeded;seed++){
-    const game=createGame('duelist',seed);
-    game.level=100;
-    equipGemAttributes(game);
-    wear(game,'Relentless Fury','weapon');
-    wear(game,'Tanu Ahi','gloves');
-    socketSkill(game,'heavy');
-    game.running=true;
+  for(let i=0;i<100&&!succeeded;i++){
+    if(!game.leech.life.length)game.leech.life=[{remaining:10,rate:100,time:.1}];
+    game.playerHp=getStats(game).maxHp-1;
     advanceGame(game,.25);
-    game.enemy.hp=game.enemy.maxHp=1e9;
-    const stats=getStats(game);
-    game.playerHp=stats.maxHp-20;
-    mainRuntime(game).actionTimer=stats.interval;
-    advanceGame(game,.25);
-    if(game.leech.life.length){
-      game.playerHp=getStats(game).maxHp-1;
-      advanceGame(game,.25);
-      succeeded=game.onslaughtUntil>game.elapsed;
-    }
+    succeeded=game.onslaughtUntil>game.elapsed;
   }
   assert.ok(succeeded);
   const line=POB_UNIQUES.find(item=>item.english==='Tanu Ahi').lines.find(item=>item.onslaughtEvent==='leechFilled');

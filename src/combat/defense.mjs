@@ -19,7 +19,7 @@ const elements=['fire','cold','lightning'];
 const damageTypes=['physical','fire','cold','lightning','chaos'];
 export const regionElement=s=>elements[(s.activeMap?.item?.layout??s.zoneId??0)%3];
 export const suppressionFraction=r=>Math.max(0,Math.min(1,.5+(r.suppressedDamagePrevented||0)));
-export function enemyDefense(s,e,stats,ailmentOffset=0){
+export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   const base=ENEMY_BASE_DEFENSE[e?.isBoss?'boss':'normal'];
   const resistance={fire:base.fire,cold:base.cold,lightning:base.lightning,chaos:base.chaos};
   {const fx=monsterModEffects(e);for(const type in resistance)resistance[type]+=fx.resist[type]||0;}
@@ -65,8 +65,10 @@ export function enemyDefense(s,e,stats,ailmentOffset=0){
   // runs (same floor-at-zero model as Poacher's Mark above).
   let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e)
     -(e?.crushedUntil>s.elapsed?.15:0));
-  if(stats?.overwhelmPct)physicalReduction*=1-Math.min(1,stats.overwhelmPct);
-  if(stats?.impaleOverwhelmActive)physicalReduction*=1-Math.min(1,stats.impaleOverwhelmPct||0);
+  // Overwhelm subtracts percentage points from enemy physical damage
+  // reduction on hits only (not damage over time), floored at zero.
+  if(hit&&stats?.overwhelmPct)physicalReduction=Math.max(0,physicalReduction-stats.overwhelmPct);
+  if(hit&&stats?.impaleOverwhelmActive)physicalReduction=Math.max(0,physicalReduction-(stats.impaleOverwhelmPct||0));
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
   const minionApplies=minionExposureActive;
@@ -136,7 +138,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     const hitOrAilment=!kind||kind==='ignite'||kind==='bleed'||kind==='poison';
     amount*=(1+(hitOrAilment?stats.markedHitAilmentDamagePct||0:0))*(1+(stats.markedDamageTakenPct||0));
   }
-  const defenses=enemyDefense(s,e,stats,ailmentOffset);
+  const defenses=enemyDefense(s,e,stats,ailmentOffset,!kind);
   const shock=e.shockTime>0?e.shock||0:0;
   const deployedTotems=s.allies?.units?.filter(unit=>unit.kind==='totem'&&unit.hp>0).length||0;
   const totemDamageTaken=deployedTotems*(stats?.enemyDamageTakenPctPerTotem||0);

@@ -7,9 +7,11 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} ≠ ${expected}`);
-const fixtureNode=TREE_NODES.find(node=>node.kind==='small'&&Object.keys(node.stats||{}).length===0&&
+// 3.19 tree has no statless small nodes; inject into any plain small
+// node instead (its own stats are replaced, then restored).
+const fixtureNode=TREE_NODES.find(node=>node.kind==='small'&&
   !node.conditions?.length&&!node.effect);
-assert.ok(fixtureNode,'a statless passive node is needed for the runtime stat fixture');
+assert.ok(fixtureNode,'a plain passive node is needed for the runtime stat fixture');
 
 function character(classId,skillId,seed){
   const state=createGame(classId,seed);

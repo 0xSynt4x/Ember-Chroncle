@@ -218,7 +218,9 @@ export function equipmentStats(s, result, isAttack, transferShield) {
     const perAttributeKey = /Per(?:Strength|Dexterity|Intelligence)$/;
     const weaponsWithAttributeDamage = weapons
       .filter(hand => Object.keys(hand.weapon).some(key => perAttributeKey.test(key)))
-      .map(hand => ({weight:1 / weapons.length, weapon:hand.weapon}));
+      // Copy: applyPobModConditions deletes the per-attribute keys, and
+      // hand.weapon may be the shared gearStats cache entry.
+      .map(hand => ({weight:1 / weapons.length, weapon:{...hand.weapon}}));
     if (weaponsWithAttributeDamage.length) result.weaponAttributeDamage = weaponsWithAttributeDamage;
     for (const hand of weapons) {
       for (const [key, value] of Object.entries(hand.weapon)) {

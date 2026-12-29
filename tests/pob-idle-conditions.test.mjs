@@ -90,7 +90,7 @@ test('totem placement speed shortens initial deployment and replacement after a 
   near(stats.totemPlacementSpeed, .45);
   near(s.allies.ready - s.elapsed, 4 / 1.45);
   const view = allyView(s, stats.mechanicAccess.allies, stats);
-  assert.match(view, /有效来源 · 代施图腾/);
+  assert.match(view, /代施图腾 · 先祖魂约天赋/);
   assert.match(view, /图腾 2\.76 秒/);
   advanceGame(s, 2.75);
   assert.equal(s.allies.units.length, 0);
@@ -142,7 +142,14 @@ for (const [classId, id, color] of [
     const s = encounter(classId, id);
     action(s, 'orb', {id:'retain'});
     const minimum = id === 58921 || id === 64882 ? [0] : [];
-    const killSeed=seedFor(s,candidate=>candidate.charges.stacks[color].length>minimum.length,candidate=>{candidate.enemy.hp=1;});
+    // Pack enemies die as a pool when hp drops to a member's hp;
+    // shrink the pack too so the killing blow is a real hit.
+    const setHp1 = state => {
+      state.enemy.hp = 1;
+      if (state.enemy.pack) Object.assign(state.enemy.pack,
+        {alive:1, memberHp:1, lastHp:1, leaderAlive:true});
+    };
+    const killSeed=seedFor(s,candidate=>candidate.charges.stacks[color].length>minimum.length,setHp1);
     const nonlethal = structuredClone(s);
     hit(nonlethal, killSeed);
     assert.equal(nonlethal.kills, 0);
@@ -151,7 +158,7 @@ for (const [classId, id, color] of [
       frenzy:color === 'frenzy' ? minimum : [],
       endurance:color === 'endurance' ? minimum : [],
     });
-    s.enemy.hp = 1;
+    setHp1(s);
     hit(s, killSeed);
     assert.equal(s.kills, 1);
     const loaded = reload(s);
@@ -173,15 +180,16 @@ test('PoB 51559 rolls endurance on melee critical hits and never grants ordinary
   assert.deepEqual(reload(s).charges.stacks, {power:[], frenzy:[], endurance:[4]});
 });
 
-test('PoB 65107 ignore-physical-reduction chance is recorded; bleed uses monster-mod reduction', () => {
+test('PoB 65107 Bastion Breaker overwhelms 20% physical reduction on hits; bleed uses monster-mod reduction', () => {
   const s = encounter('warrior', 65107);
   s.zoneId = s.highestZone = 5;
   const stats = getStats(s);
-  near(stats.ignorePhysicalReductionChance, .5);
+  near(stats.overwhelmPct, .2);
   // Ordinary monsters have no inherent physical reduction (PoB口径);
-  // a steel-infused monster mod supplies 25% for bleed and hits alike.
+  // a steel-infused monster mod supplies 25%. Overwhelm subtracts
+  // 20 points on hits only, so bleed still takes the full 25%.
   near(outgoing(s, s.enemy, 100, {}, 'bleed', stats), 100);
   s.enemy.monsterMods = ['steel-infused'];
   near(outgoing(s, s.enemy, 100, {}, 'bleed', stats), 75);
-  near(outgoing(s, s.enemy, 100, {physical:1}, undefined, stats, undefined, true), 100);
+  near(outgoing(s, s.enemy, 100, {physical:100}, undefined, stats), 95);
 });

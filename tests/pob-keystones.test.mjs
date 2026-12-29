@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
-import {grantMechanicGem} from './mechanic-sources.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
@@ -151,10 +150,16 @@ test('Precise Technique requires accuracy strictly above full life and prevents 
   replay(s);
 });
 
-for (const classId of ['witch', 'duelist']) {
+for (const [classId, ascendancy, ascNode] of [
+  ['scion', 'ascendant', [31598, 38689, 49532, 8656]], // Raider: frenzy on rare/unique hit
+  ['shadow', 'assassin', [12850, 4242]], // Unstable Infusion: power on non-crit
+]) {
   test(`${classId} updates per-charge stats during boss combat, consumption, expiry and replay`, () => {
     const s = build(classId, [56158, 16213, 48109, 12888, 16954, 12783]);
-    for (const orb of ['frenzy', 'power', 'endurance']) grantMechanicGem(s, 'orb', orb);
+    // Custom orb supports were removed; charge-granting ascendancy
+    // procs are the real source that enables the charge system.
+    s.ascendancy = ascendancy;
+    s.ascAllocated = ascNode;
     assert.ok(perform(s, 'orb', {id: 'retain'}).ok);
     Object.assign(s.enemy, {isBoss: true, damage: 8});
     const base = getStats(s);
@@ -165,22 +170,21 @@ for (const classId of ['witch', 'duelist']) {
       strike(s);
       const stats = getStats(s);
       assert.deepEqual(stats.chargeCounts, {frenzy: count, power: count, endurance: count});
-      near(stats.attackSpeed - base.attackSpeed, .02 * count);
+      near(stats.attackSpeed - base.attackSpeed, .02 * count + (classId === 'scion' && count === 3 ? .2 : 0)); // Raider Onslaught on full frenzy
       near(stats.spellDamagePct - base.spellDamagePct, .04 * count);
       near(stats.critChancePct - base.critChancePct, .08 * count);
       near(stats.critMulti - base.critMulti, .05 * count);
       near(stats.manaRegenPct - base.manaRegenPct, .08 * count);
       near(stats.regen - base.regen, base.fullLife * .002 * count);
-      if (classId === 'witch') assert.ok(stats.typedDamage > base.typedDamage);
-      else assert.ok(stats.interval < base.interval);
+      assert.ok(stats.interval < base.interval);
     }
     const after = replay(s);
     assert.ok(after.charges.stats.consumed > s.charges.stats.consumed);
     const spent = structuredClone(s);
     spent.enemyTimer = spent.enemy.interval;
     strike(spent);
-    // The witch's route also takes 8302 (+20% duration) and 20528 (+1 power).
-    const power = classId === 'witch' ? 4 : 3;
+    // Assassin's Unstable Infusion also grants +1 maximum power charge.
+    const power = classId === 'shadow' ? 4 : 3;
     assert.deepEqual(getStats(spent).chargeCounts, {frenzy: 1, power, endurance: 1});
     near(getStats(spent).spellDamagePct - base.spellDamagePct, .04 * power);
     assert.equal(spent.charges.stats.consumed, 6);
@@ -189,7 +193,7 @@ for (const classId of ['witch', 'duelist']) {
     const expiring = structuredClone(s);
     expiring.enemy.interval = 10;
     // Keep both combatants between swings until the final stack times out.
-    for (let frame = 0; frame < (classId === 'witch' ? 20 : 16); frame++) {
+    for (let frame = 0; frame < 24; frame++) {
       for (const active of equippedGemGroups(expiring).flatMap(group => group.active)) {
         gemRuntimeFor(expiring, active.instance.id).actionTimer = 0;
       }

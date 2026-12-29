@@ -1,4 +1,5 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
+import {baseDefinition} from '../items/item-bases.mjs';
 import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges,
   loseOneCharge} from './charges.mjs';
 
@@ -689,8 +690,10 @@ export function uniqueStatesStats(s, skill, result) {
     result.chillEffectPct=(result.chillEffectPct||0)+
       sumRolled(s, LINES.stormseekerMana)/100;
   if (has(s, LINES.sandstormVisage) && tags.includes('法术')) {
-    const weaponCrit=s.equipment?.weapon?.properties?.critical_strike_chance;
-    if (weaponCrit) result.baseCritChance=weaponCrit/10000;
+    // Item instances carry no properties; the base definition does.
+    // Engine applies this after the gem's own base crit override.
+    const weaponCrit=baseDefinition(s.equipment?.weapon)?.properties?.critical_strike_chance;
+    if (weaponCrit) result.sandstormWeaponCrit=weaponCrit/10000;
   }
   // Apep's Slumber ES regen per poison on you.
   for (const entry of findLines(s, LINES.apepEsPoison))

@@ -21,6 +21,7 @@ function moveActiveGemToBody(game) {
   const removed = perform(game, 'gem-unsocket', {slot:active.equipmentSlot, index:active.socketIndex});
   assert.ok(removed.ok, removed.message);
   const body = generateItem(game, 100, 'normal', 'body');
+  applyBase(body, ITEM_BASES.find(base => base.english === 'Plate Vest'));
   body.sockets = createSocketLayout(['白'], [[0]]);
   game.equipment.body = body;
   const instance = createGemInstance(game, definitionId);
@@ -45,8 +46,11 @@ function bowBuild(withWidowhail) {
   game.equipment.offhand = quiver;
 
   if (withWidowhail) {
-    const def = pobUniquesFor(ITEM_BASES.find(base => base.english === 'Crude Bow').id)
-      .find(item => item.english === 'Widowhail');
+    // Widowhail is 3.21: acquisition is sealed (not in the drop pool),
+    // but existing copies keep working, so build it from the data table.
+    assert.equal(pobUniquesFor(ITEM_BASES.find(base => base.english === 'Crude Bow').id)
+      .some(item => item.english === 'Widowhail'), false);
+    const def = POB_UNIQUES.find(item => item.english === 'Widowhail');
     const bow = generateItem(game, 100, 'unique', 'weapon', 'bow', def.id);
     game.equipment.weapon = applyPobUnique(bow, def.id, () => 1);
   }

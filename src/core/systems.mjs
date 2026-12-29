@@ -584,7 +584,7 @@ export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,mem
   return found;
 }
 export function validateSystems(s,finite){
-  if(!s.gemQuality||Object.keys(s.gemQuality).length!==GEM_IDS.length||GEM_IDS.some(id=>!Number.isInteger(s.gemQuality[id])||!finite(s.gemQuality[id],0,20))||!Number.isInteger(s.flaskQuality)||!finite(s.flaskQuality,0,20)||![.3,.4,.5].includes(s.flaskThreshold)||!finite(s.flaskEffect,0,.25))throw Error('宝石或药剂品质无效。');
+  if(!s.gemQuality||Object.keys(s.gemQuality).length!==GEM_IDS.length||GEM_IDS.some(id=>!Number.isInteger(s.gemQuality[id])||!finite(s.gemQuality[id],0,30))||!Number.isInteger(s.flaskQuality)||!finite(s.flaskQuality,0,20)||![.3,.4,.5].includes(s.flaskThreshold)||!finite(s.flaskEffect,0,.25))throw Error('宝石或药剂品质无效。');
   if(!s.gems||Object.keys(s.gems).length!==GEM_IDS.length||GEM_IDS.some(id=>{const g=s.gems[id],cap=gemTrainingCap(id);return !g||!Number.isInteger(g.level)||g.level<1||g.level>cap||!Number.isInteger(g.xp)||!finite(g.xp,0,g.level===cap?0:gemXpForLevel(g.level)-1);}))throw Error('技能等级或经验无效。');
   if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id&&canSupport(g,skillFor(s)))))throw Error('辅助技能连接无效。');
   if(typeof s.autoFlask!=='boolean'||typeof s.autoMaps!=='boolean'||!finite(s.flaskCharges,0,30)||Math.round(s.flaskCharges*1000)/1000!==s.flaskCharges||!finite(s.flaskCooldown,0,10))throw Error('药剂或自动地图设置无效。');

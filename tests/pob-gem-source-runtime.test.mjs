@@ -25,9 +25,8 @@ function reducerTarget() {
 }
 
 test('all in-scope PoB supports expose source rows and a registered runtime consumer', () => {
-  // 225 minus the two deferred Vaal supports, link-deferred Frigid Bond
-  // and user-deferred SupportVoidstorm.
-  assert.equal(inScopeSupports.length, 221);
+  // 3.19 定版:3.20+ 辅助剔除后 in-scope 210。
+  assert.equal(inScopeSupports.length, 210);
   for (const row of inScopeSupports) {
     const projectId = row.projectSupportId ?? row.id;
     const source = GEM_LEVEL_DATA[row.id];
@@ -76,7 +75,7 @@ test('all in-scope source-backed active skills and mixed-role shells resolve thr
     }
   }
   // Movement/discarded and other deferred actives left the in-scope set.
-  assert.equal(sourceBackedCount, 423);
+  assert.equal(sourceBackedCount, 405); // 3.19 定版
 });
 
 test('all in-scope PoB supports reach the source-backed qualification and reducer paths', () => {

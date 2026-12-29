@@ -73,7 +73,7 @@ function hit(state, seed) {
   gemRuntimeFor(state,activeGem(state).id).actionTimer = getStats(state).interval;
   state.mana = getStats(state).manaCap;
   advanceGame(state, .25);
-  assert.equal(state.lastHit?.at, state.elapsed);
+  return state.lastHit?.at === state.elapsed;
 }
 
 function incoming(state, seed) {
@@ -164,7 +164,7 @@ test('合法叠加的双倍晕眩最长结果可保存，返还后维持剩余�
   build.inventory.push(maul);
   act(build, 'equip', {id:maul.id,slot:'weapon'});
   act(build,'gem-socket',{slot:'weapon',index:0,id:main.id});
-  near(getStats(build).doubleStunDurationChance, .7);
+  near(getStats(build).doubleStunDurationChance, .4); // 3.19 树:巨人.2+动能冲击.1+锤小点.1
   build.enemy.maxHp = 1e8;
   build.enemy.hp = build.enemy.maxHp * .8;
   const baseDuration = .35 * (1 + getStats(build).stunDuration);

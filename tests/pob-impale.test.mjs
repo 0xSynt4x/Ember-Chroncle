@@ -105,7 +105,7 @@ test('穿刺者一次施加五层（额外4次），四秒内可以触发已有�
   assert.equal(s.enemy.impales.length, 5);
   assert.equal(s.enemy.impaleLock, 4);
   assert.match(impaleText(s, stats), /5 层剩余 5 次.*8\.0 秒.*4\.0 秒后可再次穿刺/);
-  assert.match(impaleView(s, stats), /几率 100%.*记录该次物理伤害的 10%.*8 秒内.*5 次.*施加 5 层.*4 秒后可再次穿刺/);
+  assert.match(impaleView(s, stats), /几率 100%.*每层存 10% 物理 · 8 秒内 5 次命中附加 · 穿刺者 5 层\/次，间隔 4 秒/);
   for (let i = 0; i < 5; i++) assert.equal(impaleHit(s, 100, stats, noRoll), 50);
   assert.deepEqual(s.enemy.impales, []);
   ageImpaleWither(s.enemy, 3.75);

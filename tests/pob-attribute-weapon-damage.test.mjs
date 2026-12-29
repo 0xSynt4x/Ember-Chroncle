@@ -25,11 +25,15 @@ const expectedModifiers = new Map([
   ['AddedLightningDamagePerIntelligenceTwoHandedUber1', {attribute:'Intelligence',element:'Lightning',ranges:[[1,1],[7,8]]}],
 ]);
 
-function makeWeapon(state, baseName, influence, modifierId, rng = low) {
+function makeWeapon(state, baseName, influence, modifierId, rng = low, preserveSockets = false) {
   const base = ITEM_BASES.find(entry => entry.english === baseName);
   assert.ok(base, `missing weapon base ${baseName}`);
   const item = generateItem(state, 100, 'normal', 'weapon', base.weaponType);
   applyBase(item, base, low);
+  // Keep the starting weapon's socketed main skill: replacing the weapon
+  // outright leaves only an aura context, so attack stats never settle.
+  if (preserveSockets && state.equipment.weapon?.sockets)
+    item.sockets = structuredClone(state.equipment.weapon.sockets);
   item.rarity = 'rare';
   item.influences = [influence];
   if (modifierId) {
@@ -72,7 +76,7 @@ test('one-handed and two-handed weapons scale their own attack damage by final S
   ]) {
     const state = createGame('duelist', 1201);
     state.level = 100;
-    const item = makeWeapon(state, baseName, influence, modifierId, high);
+    const item = makeWeapon(state, baseName, influence, modifierId, high, true);
     state.equipment.weapon = item;
     const baseline = structuredClone(state);
     baseline.equipment.weapon.prefixes = [];
@@ -99,7 +103,7 @@ test('Dexterity and Intelligence scale the local cold and lightning rolls respec
   ]) {
     const state = createGame('ranger', 1204);
     state.level = 100;
-    state.equipment.weapon = makeWeapon(state, baseName, influence, modifierId, high);
+    state.equipment.weapon = makeWeapon(state, baseName, influence, modifierId, high, true);
     const baseline = structuredClone(state);
     baseline.equipment.weapon.prefixes = [];
 
@@ -122,7 +126,7 @@ test('dual wield weights attribute damage by the modded weapon only and spells d
   const state = createGame('duelist', 1202);
   state.level = 100;
   const mainHand = makeWeapon(state, 'Rusted Hatchet', 'hunter',
-    'AddedFireDamagePerStrengthInfluence1', high);
+    'AddedFireDamagePerStrengthInfluence1', high, true);
   const offHand = makeWeapon(state, 'Rusted Hatchet', 'hunter', null);
   state.equipment.weapon = mainHand;
   state.equipment.offhand = offHand;
@@ -142,7 +146,7 @@ test('dual wield weights attribute damage by the modded weapon only and spells d
   const spellState = createGame('witch', 1203);
   spellState.level = 100;
   spellState.equipment.weapon = makeWeapon(spellState, 'Rusted Hatchet', 'hunter',
-    'AddedFireDamagePerStrengthInfluence1', high);
+    'AddedFireDamagePerStrengthInfluence1', high, true);
   const spellBaseline = structuredClone(spellState);
   spellBaseline.equipment.weapon.prefixes = [];
   const spellBefore = getStats(spellBaseline);

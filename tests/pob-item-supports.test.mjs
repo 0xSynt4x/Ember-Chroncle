@@ -118,7 +118,7 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
   assert.equal(supportSource(s, 'haste').kind, 'manual');
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   assert.equal(supportBonuses(s).increased.all, .1);
-  assert.match(socketView(s), /采用手动宝石 Lv.20/);
+  assert.match(socketView(s), /采用手动宝石 等级20/);
   setGemValue(s,'haste','xp',0);
   setGemValue(s,'haste','level',20);
   assert.equal(supportBonuses(reload(s)).attackSpeed, 1.45);
@@ -128,18 +128,19 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
 test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容均显示原因', () => {
   const s = character();
   const gloves = equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3'], 0);
-  assert.match(socketView(s), /迅捷辅助 Lv.20 · 尚未开孔/);
+  assert.match(socketView(s), /迅捷辅助 等级20 · 尚未开孔/);
   assert.equal(supportManaCount(s), 0);
   s.currency.augment = 1;
   s.currency.transmute = 2;
+  s.currency.chromatic = 2;
+  s.currency.jeweller = 1;
   act(s, 'socket', 'add');
   act(s, 'skill', s.skillId);
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   act(s, 'socket', 'paint0');
-  act(s, 'socket', 'paint0');
   assert.equal(gloves.sockets.colors[0], '绿');
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
-  assert.match(socketView(s), /迅捷辅助 Lv.20/);
+  assert.match(socketView(s), /迅捷辅助 等级20/);
   gloves.sockets.colors[0] = '白';
   act(s, 'socket', 'weapon');
   assert.deepEqual(effectiveSupports(reload(s)), []);
@@ -147,7 +148,7 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   const witch = character('witch');
   equip(witch, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3']);
-  assert.match(socketView(witch), /迅捷辅助 Lv.20 · 不支持当前主技能/);
+  assert.match(socketView(witch), /迅捷辅助 等级20 · 不支持当前主技能/);
   assert.equal(supportManaCount(witch), 0);
 });
 
@@ -161,8 +162,8 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   const bonus = supportBonuses(s);
   assert.equal(bonus.attackSpeed, 1.44);
   assert.equal(bonus.bleedChance, .25);
-  assert.match(gemTileTip(s, haste, 'support'), /攻击速度 \+44%[\s\S]*装备词缀 of the Elder · 固定 Lv.20/);
-  assert.match(renderSkillTiles(s, {ruleChip:() => '', icon:() => ''}), /迅捷辅助 Lv.20 · 生效.*流血辅助 Lv.20 · 生效/);
+  assert.match(gemTileTip(s, haste, 'support'), /44% 提高攻击速度[\s\S]*装备词缀授予 · 固定等级20/);
+  assert.match(renderSkillTiles(s, {ruleChip:() => '', icon:() => ''}), /迅捷辅助 等级20 · 生效.*流血辅助 等级20 · 生效/);
   act(s, 'support', 'haste');
   assert.equal(supportSource(s, 'haste').kind, 'affix');
   assert.equal(supportManaCount(s), 2);
