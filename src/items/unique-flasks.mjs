@@ -165,6 +165,16 @@ export function uniqueFlaskRequiresLevel(item) {
 export function uniqueTinctureRequiresLevel(item) {
   return uniqueTinctureDef(item.unique)?.requiresLevel || 0;
 }
+// Single requirement口径 for every flask/tincture (equip判定与界面
+// 显示共用): unique defs may raise the base requirement (e.g. Rumi's
+// 68 on a Granite base), otherwise the base reqLevel rules — Lion's
+// Roar is a Granite Flask, Requires Level 27 in the original.
+export function flaskRequiresLevel(item) {
+  if (!item) return 0;
+  if (item.kind === 'tincture') return uniqueTinctureRequiresLevel(item);
+  if (item.rarity === 'unique') return uniqueFlaskRequiresLevel(item);
+  return flaskBase(item.baseId)?.reqLevel || 0;
+}
 // Active unique flask slots, deduped by def (same unique twice does
 // not stack; the longest remaining effect wins).
 export function activeUniqueFlaskSlots(s) {

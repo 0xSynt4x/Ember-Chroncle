@@ -53,7 +53,8 @@ import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip,supportPaused} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
-import {uniqueFlaskDisplayLines} from './items/unique-flasks.mjs';
+import {uniqueFlaskDisplayLines,flaskRequiresLevel} from './items/unique-flasks.mjs';
+import {requirementLineHtml} from './ui/gem-display.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
@@ -590,6 +591,10 @@ function flaskBottle(flask,fill=1,active=false,{quality=true}={}){
     ${flaskIcon(flask)}<span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
     ${quality&&flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
 }
+function flaskRequirementHtml(flask){
+  const req=flaskRequiresLevel(flask);
+  return req?`<div class="plate-requirements">${requirementLineHtml({level:req},{level:state.level})}</div>`:'';
+}
 function flaskTip(flask,slot){
   if(isTincture(flask)){
     const base=tinctureBase(flask.baseId);
@@ -598,6 +603,7 @@ function flaskTip(flask,slot){
     return `<div class="flask-tip ${flask.rarity}">
     <strong>${esc(flaskName(flask))}</strong>
     <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
+    ${flaskRequirementHtml(flask)}
     <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
     ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).slice(tinctureImplicitLabels(flask).length).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
@@ -610,6 +616,7 @@ function flaskTip(flask,slot){
   return `<div class="flask-tip ${flask.rarity}">
     <strong>${esc(flaskName(flask))}</strong>
     <div class="flask-tip-effect">${esc(effect)}</div>
+    ${flaskRequirementHtml(flask)}
     <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}${divination}</div>
     ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
@@ -647,7 +654,8 @@ function filteredBagFlasks(){
 function flaskBagCell(f,pos){
   const place=pos?`grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2`:'grid-column:span 1;grid-row:span 2';
   const locked=f.protected===true;
-  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}">${flaskBottle(f,1,false,{quality:false})}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
+  const reqLevel=flaskRequiresLevel(f),unmet=state.level<reqLevel;
+  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}${unmet?' unusable':''}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}${unmet?`，需求未满足，需要 ${reqLevel} 级`:''}">${unmet?'<small class="req-mark" aria-hidden="true">!</small>':''}${flaskBottle(f,1,false,{quality:false})}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -663,7 +671,7 @@ function showFlask(id){
   }).join('');
   openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
-    `${slot?'':`<button class="btn" data-action="protect" data-id="${esc(flask.id)}" aria-pressed="${!!flask.protected}">${flask.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${esc(flask.id)}" ${flask.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([flask]).gains)||'无收益')}</button><button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}">装配</button>`}<button class="btn" data-action="close-modal">返回</button>`);
+    `${slot?'':`<button class="btn" data-action="protect" data-id="${esc(flask.id)}" aria-pressed="${!!flask.protected}">${flask.protected?'解锁':'锁定'}</button><button class="btn" data-action="salvage" data-id="${esc(flask.id)}" ${flask.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([flask]).gains)||'无收益')}</button><button class="btn" data-action="flask-equip" data-id="${esc(flask.id)}" ${state.level<flaskRequiresLevel(flask)?'disabled':''}>装配${state.level<flaskRequiresLevel(flask)?` · 需 ${flaskRequiresLevel(flask)} 级`:''}</button>`}<button class="btn" data-action="close-modal">返回</button>`);
 }
 
 // 药剂设置弹窗（紧凑）：一排逻辑牌（图标+短名）+ 液面滑杆定阈值，
@@ -797,7 +805,7 @@ function openItemMenu(source,e){
     const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
     rows=btn('flask-inspect','洗练')
       +(slot>=0?btn('flask-settings','设置')+`<button type="button" data-action="flask-unequip" data-id="${slot}">卸下</button>`
-        :btn('flask-equip','装配')+btn('protect',item.protected?'解锁':'锁定')
+        :btn('flask-equip',state.level<flaskRequiresLevel(item)?`装配 · 需 ${flaskRequiresLevel(item)} 级`:'装配',state.level<flaskRequiresLevel(item)?'disabled':'')+btn('protect',item.protected?'解锁':'锁定')
          +btn('salvage','出售',item.protected?'disabled':''));
     if(slot>=0)rows=rows.replace(`data-action="flask-settings" data-id="${esc(id)}"`,`data-action="flask-settings" data-id="${slot}"`);
   }else{

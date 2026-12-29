@@ -22,6 +22,7 @@ test('喝药逻辑判定：生命/魔力阈值、充能满、效果结束、关�
 test('装配按种类给默认逻辑，flask-config 每瓶独立改模式与阈值',()=>{
   const s=createGame('ranger',21);
   assert.equal(s.flasks[0].mode,'life');assert.equal(s.flasks[1].mode,'mana');
+  s.level=27; // 花岗岩药剂需求 27 级（原版）
   s.flasks.forEach(x=>{x.flask=null;});
   s.flaskBag=[flask('g','granite'),flask('l','life-small')];
   perform(s,'flask-equip',{id:'g',slot:0});perform(s,'flask-equip',{id:'l',slot:1});

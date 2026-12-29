@@ -11,7 +11,8 @@ import {rollUniqueFlask, rollUniqueTincture, activeUniqueFlaskStats,
   divinationStats, DIVINATION_BUFFS, uniqueFlaskOnUse, tickUniqueFlasks,
   uniqueFlaskOnHit, uniqueFlaskOnKill, gainFlaskSlotCharges,
   unresolvedUniqueFlaskLines, UNIQUE_FLASK_POOL_EXCLUSIONS,
-  UNIQUE_FLASK_CHANCE} from '../src/items/unique-flasks.mjs';
+  UNIQUE_FLASK_CHANCE, flaskRequiresLevel} from '../src/items/unique-flasks.mjs';
+import {readFileSync} from 'node:fs';
 
 const mid = () => .5;
 function gameWith(defId, {level = 80, charges = 999} = {}) {
@@ -77,6 +78,32 @@ test('传奇制作限制与装配等级门', () => {
   const res = perform(s, 'flask-equip', {id: s.flaskBag[0].id, slot: 0});
   assert.equal(res.ok, false);
   assert.match(res.message, /68/);
+});
+
+test('狮吼精华需求 27 级：判定与界面需求行同口径', () => {
+  const lion = rollUniqueFlask(mid, {defId: 'lions-roar'});
+  assert.equal(flaskRequiresLevel(lion), 27);
+  const s = createGame('ranger', 3);
+  s.level = 9;
+  s.flaskBag = [lion];
+  const res = perform(s, 'flask-equip', {id: lion.id, slot: 0});
+  assert.equal(res.ok, false);
+  assert.match(res.message, /需要 27 级/);
+  s.level = 27;
+  assert.equal(perform(s, 'flask-equip', {id: lion.id, slot: 0}).ok, true);
+  // 普通/魔法药剂同走基底需求，不再绕过等级门
+  const granite = {id: 'g1', baseId: 'granite', name: '花岗岩药剂',
+    level: 9, rarity: 'magic', quality: 0, affixes: []};
+  assert.equal(flaskRequiresLevel(granite), 27);
+  s.level = 9;
+  s.flaskBag = [granite];
+  assert.equal(perform(s, 'flask-equip', {id: 'g1', slot: 1}).ok, false);
+  // 界面：悬停卡需求行（不够标红）+ 行囊格红框角标 + 装配钮禁用
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /flaskRequirementHtml\(flask\)/);
+  assert.match(app, /requirementLineHtml\(\{level:req\},\{level:state\.level\}\)/);
+  assert.match(app, /unmet\?' unusable':''/);
+  assert.match(app, /装配\$\{state\.level<flaskRequiresLevel\(flask\)/);
 });
 
 test('功能药剂 during 词条真生效（抽查逐类）', () => {

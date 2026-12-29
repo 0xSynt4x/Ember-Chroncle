@@ -54,7 +54,7 @@ import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createC
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask,flaskBase,FLASK_BASES,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask,FLASK_MODES,flaskModeName,defaultFlaskConfig,flaskShouldDrink,flaskEffectScale,flaskRecovery,flaskSelfMods} from '../items/flasks.mjs';
-import {UNIQUE_FLASK_CHANCE,rollUniqueFlask,rollUniqueTincture,uniqueFlaskRequiresLevel,uniqueTinctureRequiresLevel,activeUniqueFlaskStats,divinationStats,uniqueTinctureStats,flaskImplicitOnUse,uniqueFlaskOnUse,tickUniqueFlasks,uniqueFlaskOnHit,uniqueFlaskOnKill,uniqueFlaskOnSkillUse,gainFlaskSlotCharges,gainAllFlaskCharges,uniqueFlaskSignature,activeUniqueFlask} from '../items/unique-flasks.mjs';
+import {UNIQUE_FLASK_CHANCE,rollUniqueFlask,rollUniqueTincture,flaskRequiresLevel,activeUniqueFlaskStats,divinationStats,uniqueTinctureStats,flaskImplicitOnUse,uniqueFlaskOnUse,tickUniqueFlasks,uniqueFlaskOnHit,uniqueFlaskOnKill,uniqueFlaskOnSkillUse,gainFlaskSlotCharges,gainAllFlaskCharges,uniqueFlaskSignature,activeUniqueFlask} from '../items/unique-flasks.mjs';
 import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
@@ -7861,8 +7861,7 @@ export function perform(s,type,p={}){
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
       const candidate=s.flaskBag[i];
-      const reqLevel=candidate.rarity==='unique'
-        ?(isTincture(candidate)?uniqueTinctureRequiresLevel(candidate):uniqueFlaskRequiresLevel(candidate)):0;
+      const reqLevel=flaskRequiresLevel(candidate);
       if(s.level<reqLevel)return outcome(false,`需要 ${reqLevel} 级才能装配${candidate.name}。`);
       if(slot.flask){s.flaskBag.push(slot.flask);settleItem(s,'bag',slot.flask);}
       slot.flask=s.flaskBag.splice(i,1)[0];slot.charges=isTincture(slot.flask)?0:flaskChargesMax(slot.flask);slot.activeUntil=0;slot.tinctureActive=false;slot.manaBurn=0;slot.cooldownUntil=0;slot.lingerUntil=0;slot.manaRate=0;slot.lifeRate=0;slot.lifeRateUntil=0;slot.manaRateUntil=0;slot.endEffect=null;slot.curseAura=null;
