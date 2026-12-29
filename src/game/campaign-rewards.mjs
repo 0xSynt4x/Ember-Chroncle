@@ -177,7 +177,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'abberath', name: '艾贝拉斯之魂', en: 'Soul of Abberath', tier: 'minor',
-    unlock: { act: 6, area: '监狱大门', boss: '艾贝拉斯', areaEn: "The Prison Gate" },
+    unlock: { act: 6, area: '监狱大门', boss: '艾贝拉斯', areaEn: "Prisoner's Gate" },
     base: [
       { text: '你身上的点燃持续时间缩短 60%', stats: { igniteDurationTakenLessPct: .60 } },
     ],
@@ -232,7 +232,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'gruthkul', name: '格鲁斯库尔之魂', en: 'Soul of Gruthkul', tier: 'minor',
-    unlock: { act: 7, area: '惊魂树洞', boss: '格鲁斯库尔', areaEn: "The Den" },
+    unlock: { act: 7, area: '惊魂树洞', boss: '格鲁斯库尔', areaEn: "The Dread Thicket" },
     base: [
       { text: '近期每承受一次击中，获得 1% 额外物理伤害减免，最多 5%', condition: 'hitsTakenRecently',
         stats: { physicalDamageReductionPerHitTakenRecently: .01, physicalDamageReductionCap: .05 } },

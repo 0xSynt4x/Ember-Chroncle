@@ -163,8 +163,8 @@ const sharedUpsides = side => [
     `异能爪牙有 {v}% 几率额外掉落一枚${side === 'ember' ? '异能余烬' : '异能灵液'}`),
   mod('basic-currency-chance', 'minions', 'basicCurrencyChancePct', 3, 6,
     '异能爪牙有 {v}% 几率额外掉落一枚基础通货'),
-  mod('divination-duplicate', 'player', 'divinationDuplicateChancePct', 15, 30,
-    '被击杀敌人掉落的命运卡有 {v}% 几率复制一份'),
+  mod('currency-duplicate', 'player', 'currencyDuplicateChancePct', 15, 30,
+    '被击杀敌人掉落的通货有 {v}% 几率复制一份'),
   mod('boss-quantity', 'boss', 'bossQuantityPct', 30, 60,
     '地图首领掉落物品数量提高 {v}%'),
 ];

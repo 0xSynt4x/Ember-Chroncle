@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pantheonRuntimeStats} from '../src/game/campaign-rewards.mjs';
-import {createGame,getStats,perform} from '../src/core/engine.mjs';
+import {createGame,getStats,perform,generateItem} from '../src/core/engine.mjs';
+import {SLOTS} from '../src/core/data.mjs';
 import {ACT_FINAL_ZONES,ZONES} from '../src/core/data.mjs';
 
 test('pantheon runtime: conditional effects settle per context', () => {
@@ -107,6 +108,10 @@ test('pantheon selection requires the god unlock boss', () => {
 
 test('labyrinth order enforced, eternal needs no offering', () => {
   const s = createGame('ranger', 9);
+  s.level = 100;
+  for (const {id} of SLOTS) if (id !== 'weapon' && id !== 'offhand' && id !== 'body') s.equipment[id] = generateItem(s, 80, 'rare', id);
+  s.equipment.weapon = generateItem(s, 80, 'rare', 'weapon', 'bow');
+  s.playerHp = getStats(s).maxHp;
   for (const zone of ACT_FINAL_ZONES) s.bosses[zone] = 1;
   assert.equal(perform(s, 'labyrinth', {id: 'eternal'}).ok, false);
   assert.equal(perform(s, 'labyrinth', {id: 'normal'}).ok, true);

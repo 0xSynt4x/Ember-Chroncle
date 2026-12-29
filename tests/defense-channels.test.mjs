@@ -5,18 +5,21 @@ import {mitigationText,defenseView} from '../src/ui/defense-view.mjs';
 import {createGame,perform,advanceGame,deserializeGame,serializeGame,getStats} from '../src/core/engine.mjs';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} vs ${b}`);
 
-test('area rotation, spell block, chaos immunity and boss penetration affect only their own channels',()=>{
+// 怪物数值对齐 3.19 后：基础击中为物理，元素/混沌只来自怪物词缀转换
+// 与附加（enemyExtraAs）；区域元素轮转已不存在。各通道互不串扰。
+test('physical base, extra-as channels, block and chaos immunity stay separate',()=>{
   const s=createGame('witch',10),r={reduction:.2,fireResistance:.5,coldResistance:.1,lightningResistance:.6,chaosResistance:.25};
-  close(incoming(s,r,100,false,false),52+17.5);
-  s.zoneId=1;close(incoming(s,r,100,false,false),52+31.5);
-  s.zoneId=8;s.enemy={isBoss:true};close(incoming(s,r,100,true,false),25*.45+7.5);
-  close(incoming(s,{...r,chaosImmune:true},100,true,false),25*.45);
-  close(incoming(s,r,100,false,true),52);
+  close(incoming(s,r,100,false,false),80);
+  s.zoneId=1;close(incoming(s,r,100,false,false),80);
+  close(incoming(s,{...r,enemyExtraAs:{fire:.5}},100,false,false),80+25);
+  close(incoming(s,{...r,enemyExtraAs:{chaos:.4}},100,false,false),80+30);
+  close(incoming(s,{...r,enemyExtraAs:{chaos:.4},chaosImmune:true},100,false,false),80);
+  close(incoming(s,r,100,true,false),0);
+  close(incoming(s,r,100,false,true),80);
 });
 
-// Enemy base defence follows Path of Building (vendor v2.67.2
-// ConfigOptions "Is the enemy a Boss?"): ordinary monsters 0, standard
-// boss 40% elemental / 25% chaos, no zone/rift/map-tier scaling.
+// 敌人基础抗性按 3.19 对齐口径：普通怪 0；剧情首领 1–5 章 15/7、
+// 6–10 章 30/20；地图首领 40/25（bossResistance）。
 test('enemy base defence does not scale with zone, rift tier or map tier',()=>{
   const s=createGame('warrior',5);
   for(const zoneId of [0,1,5,11]){
@@ -34,19 +37,23 @@ test('enemy base defence does not scale with zone, rift tier or map tier',()=>{
   assert.equal(mapped.physicalReduction,0);
 });
 
-test('standard boss base is 40% elemental and 25% chaos, monster mods stack on top',()=>{
+test('boss base resistance follows act bands and map 40/25, monster mods stack',()=>{
   const s=createGame('warrior',5);s.zoneId=s.bosses.length-1;s.riftTier=30;
-  const boss=enemyDefense(s,{hp:1,maxHp:1,isBoss:true,ailments:[]},{});
-  assert.deepEqual(boss.resistance,{fire:.4,cold:.4,lightning:.4,chaos:.25});
+  const boss=enemyDefense(s,{hp:1,maxHp:1,isBoss:true,act:10,ailments:[]},{});
+  assert.deepEqual(boss.resistance,{fire:.3,cold:.3,lightning:.3,chaos:.2});
+  const early=enemyDefense(s,{hp:1,maxHp:1,isBoss:true,act:3,ailments:[]},{});
+  assert.deepEqual(early.resistance,{fire:.15,cold:.15,lightning:.15,chaos:.07});
+  const mapBoss=enemyDefense(s,{hp:1,maxHp:1,isBoss:true,act:10,inMap:true,ailments:[]},{});
+  assert.deepEqual(mapBoss.resistance,{fire:.4,cold:.4,lightning:.4,chaos:.25});
   assert.equal(boss.physicalReduction,0);
   assert.equal(ENEMY_BASE_DEFENSE.boss.fire,.4);
-  const modded=enemyDefense(s,{hp:1,maxHp:1,ailments:[],monsterMods:['empowered-elements','steel-infused','corrupter']},{});
-  close(modded.resistance.fire,.3);close(modded.resistance.cold,.3);
-  close(modded.resistance.lightning,.3);close(modded.resistance.chaos,.3);
-  close(modded.physicalReduction,.25);
+  const modded=enemyDefense(s,{hp:1,maxHp:1,ailments:[],monsterMods:['flameweaver','frostweaver','stormweaver','chaosweaver','steel-infused']},{});
+  close(modded.resistance.fire,.5);close(modded.resistance.cold,.5);
+  close(modded.resistance.lightning,.5);close(modded.resistance.chaos,.4);
+  close(modded.physicalReduction,.5);
   // Mixed hit against a boss: physical unreduced, fire at 40%.
-  close(outgoing(s,{hp:1,maxHp:1,isBoss:true,ailments:[],startedAt:0},100,{physical:.75,fire:.25}),75+15);
-  close(outgoing(s,{hp:1,maxHp:1,isBoss:true,ailments:[],startedAt:0},100,null,'ignite'),60);
+  close(outgoing(s,{hp:1,maxHp:1,isBoss:true,inMap:true,ailments:[],startedAt:0},100,{physical:.75,fire:.25}),75+15);
+  close(outgoing(s,{hp:1,maxHp:1,isBoss:true,inMap:true,ailments:[],startedAt:0},100,null,'ignite'),60);
 });
 
 test('invented tactic/mark/trigger/rune/legacy-curse state is gone',()=>{

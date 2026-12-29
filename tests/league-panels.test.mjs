@@ -6,7 +6,7 @@ import {
   DOUBLE_CORRUPT_COST, createLeagueState, leagueCatalog, leagueAction,
   essenceCraft, anoint, applyCatalyst, catalystMultiplier, harvestCraft,
   beastCraft, restoreImprint, assembleMetamorph, claimMetamorph,
-  expeditionBuy, expeditionReroll, expeditionOfferPrice, doubleCorruption,
+  expeditionBuy, expeditionReroll, expeditionOfferPrice,
 } from '../src/game/league-panels.mjs';
 import {rollPobMod, validatePobMod} from '../src/items/pob-mods.mjs';
 
@@ -44,7 +44,7 @@ test('catalog exposes every panel, the real essence table and the 2-exalt gate',
   const catalog = leagueCatalog();
   assert.equal(catalog.essences, ESSENCES);
   assert.deepEqual(catalog.doubleCorruptCost, {exalt:2});
-  assert.ok(LEAGUE_ACTIONS.includes('double-corrupt'));
+  assert.ok(!LEAGUE_ACTIONS.includes('double-corrupt'), '双重腐化走铸造页同一实现');
   assert.equal(leagueAction(createLeagueState(), 'nope').ok, false);
 });
 
@@ -81,7 +81,7 @@ test('anoint spends the recipe oils, replaces an existing anointment, refuses at
   const state = createLeagueState({oils:{crimson:2, golden:1}, inventory:[amulet]});
   const result = anoint(state, {item:amulet, recipeId:'constitution'});
   assert.ok(result.ok, result.message);
-  assert.equal(amulet.anointment.notable, '体魄');
+  assert.equal(amulet.anointment.notable, '体质');
   assert.deepEqual(state.oils, {crimson:0, golden:0});
   const before = structuredClone(state);
   assert.equal(anoint(state, {item:amulet, recipeId:'constitution'}).ok, false);
@@ -232,52 +232,6 @@ test('expedition merchant: buy spends artifacts once, reroll restocks and rotate
   assert.equal(s2.inventory[0].rarity, 'rare');
   assert.ok(expeditionBuy(s2, {offerId:'dannig-exchange'}).ok);
   assert.equal(s2.expeditionArtifacts['greater-sun'], 1);
-});
-
-test('double corruption gates on confirmation and exactly 2 exalted, refusals are atomic', () => {
-  const item = rareRing();
-  const state = createLeagueState({currency:{exalt:1}, inventory:[item]});
-  for (const params of [{item}, {item, confirm:false}, {item, confirm:'true'}, {item, confirm:true}]) {
-    const before = structuredClone(state);
-    assert.equal(doubleCorruption(state, params).ok, false, JSON.stringify(params.confirm));
-    assert.deepEqual(state, before);
-  }
-  state.currency.exalt = 2;
-  const corrupted = ring({corrupted:true});
-  assert.equal(doubleCorruption(state, {item:corrupted, confirm:true}).ok, false);
-  assert.equal(state.currency.exalt, 2);
-});
-
-test('double corruption settles all four outcomes for 2 exalted each', () => {
-  const run = roll => {
-    const item = rareRing();
-    item.sockets = {colors:['红','绿','蓝']};
-    const state = createLeagueState({currency:{exalt:2}, inventory:[item]});
-    const result = doubleCorruption(state, {item, confirm:true, rng:seq([roll, .3, .6, .15, .45, .75, .05, .95])});
-    assert.ok(result.ok, result.message);
-    assert.equal(state.currency.exalt, 0);
-    return {state, item, result};
-  };
-  const destroyed = run(0);
-  assert.equal(destroyed.result.outcome, 'destroyed');
-  assert.equal(destroyed.state.inventory.length, 0);
-
-  const implicit = run(.3);
-  assert.equal(implicit.result.outcome, 'double-implicit');
-  assert.equal(implicit.item.corrupted, true);
-  assert.equal(implicit.item.corruptionMods.length, 2);
-
-  const white = run(.6);
-  assert.equal(white.result.outcome, 'white-sockets');
-  assert.deepEqual(white.item.sockets.colors, ['白','白','白']);
-  assert.equal(white.item.corrupted, true);
-
-  const brick = run(.9);
-  assert.equal(brick.result.outcome, 'brick');
-  assert.equal(brick.item.rarity, 'rare');
-  assert.equal(brick.item.corrupted, true);
-  assert.equal(brick.item.prefixes.length, 3);
-  assert.equal(brick.item.suffixes.length, 3);
 });
 
 test('dispatcher routes panel actions', () => {

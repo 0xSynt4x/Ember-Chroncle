@@ -71,21 +71,25 @@ function mergedImplicit(mods){
   return {type:'隐式',text:mods.map(label).join(' · '),name:names.join(' ')};
 }
 function innate(item){
+  const extra=[];
+  if(item.anointment)extra.push({type:'涂油',text:`涂油：${item.anointment.notable}${item.anointment.desc?' · '+item.anointment.desc:''}`,name:item.anointment.notable});
+  if(item.catalyst)extra.push({type:'催化',text:`催化品质 ${item.catalyst.quality}%（${{attack:'攻击',speed:'速度',life:'生命与魔力',caster:'施法',attribute:'属性',chaos:'物理与混沌持续伤害',resistance:'抗性',defence:'防御',elemental:'元素伤害',critical:'暴击'}[item.catalyst.tag]||item.catalyst.tag}词缀）`,name:'催化品质'});
+  if(item.qualityEnchant)extra.push({type:'附魔',text:`品质附魔：${{attack:'攻击（每 8% 品质 +1% 攻速）',defence:'防御（每 8% 品质 +1% 防御）',speed:'速度（每 8% 品质 +1% 移速）'}[item.qualityEnchant.type]||item.qualityEnchant.type}`,name:'品质附魔'});
   if(item.corruptionMods?.length){
-    return corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}));
+    return [...extra,...corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}))];
   }
-  if(item.uniqueId)return [];
-  if(hasEldritch(item))return eldritchDetails(item);
+  if(item.uniqueId)return extra;
+  if(hasEldritch(item))return [...extra,...eldritchDetails(item)];
   // 按基底定义的词缀边界切分平铺 stat：混合隐式（附加伤害+穿透）
   // 同 id 拆成两条定义，原版就是两行，不能只按 id 合并成一行。
   const def=baseDefinition(item);
   if(def&&def.implicits.reduce((n,mod)=>n+mod.stats.length,0)===item.implicits.length){
     let index=0;
-    return def.implicits.map(mod=>{
+    return [...extra,...def.implicits.map(mod=>{
       const group=item.implicits.slice(index,index+mod.stats.length);
       index+=mod.stats.length;
       return mergedImplicit(group);
-    });
+    })];
   }
   const groups=[];
   for(const mod of item.implicits){
@@ -93,7 +97,7 @@ function innate(item){
     if(last&&mod.id&&last[0].id===mod.id)last.push(mod);
     else groups.push([mod]);
   }
-  return groups.map(mergedImplicit);
+  return [...extra,...groups.map(mergedImplicit)];
 }
 // 隐式行数按合并后的词缀条数计，不按平铺 stat 数。
 export function implicitLineCount(item){

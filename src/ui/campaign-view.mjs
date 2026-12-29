@@ -12,13 +12,18 @@ export function actZones(zones, act) {
 
 export function actSummary(zones, act, bosses = []) {
   const list = actZones(zones, act);
-  const done = list.filter(z => bosses[z.id] > 0).length;
+  // 进度环只算主线；支线单独计数，不串主线进度。
+  const main = list.filter(z => !z.optional);
+  const side = list.filter(z => z.optional);
+  const done = main.filter(z => bosses[z.id] > 0).length;
   return {
     act,
     zones: list,
     done,
-    total: list.length,
-    complete: list.length > 0 && done === list.length,
+    total: main.length,
+    sideDone: side.filter(z => bosses[z.id] > 0).length,
+    sideTotal: side.length,
+    complete: main.length > 0 && done === main.length,
     minLevel: list.length?Math.min(...list.map(z=>z.level)):0,
     maxLevel: list.length?Math.max(...list.map(z=>z.level)):0,
     finalBoss: list[list.length - 1]?.boss ?? '',
@@ -34,11 +39,33 @@ export function nodePositions(count, act) {
   }));
 }
 
+// 主线节点沿路均布；支线从前一主线节点分叉，偏移到路侧，不串主线。
+export function zonePositions(list, act) {
+  const main = list.filter(z => !z.optional);
+  const mainPos = nodePositions(main.length, act);
+  const pos = new Map();
+  main.forEach((z, i) => pos.set(z.id, mainPos[i]));
+  let lastMain = null, branch = 0;
+  for (const z of list) {
+    if (!z.optional) { lastMain = z; branch = 0; continue; }
+    const anchor = lastMain ? pos.get(lastMain.id) : {x: 7, y: 50};
+    branch++;
+    const dir = (branch % 2 === 1) ? -1 : 1;
+    const spacing = main.length > 1 ? 86 / (main.length - 1) : 10;
+    pos.set(z.id, {
+      x: Math.min(95, anchor.x + spacing * 0.5 * branch),
+      y: Math.max(10, Math.min(90, anchor.y + dir * (26 + 8 * (branch - 1)))),
+    });
+  }
+  return list.map(z => pos.get(z.id));
+}
+
 function chapterTip(summary, unlocked) {
   const lines = [
     `第${summary.act}章 · Lv.${summary.minLevel}–${summary.maxLevel}`,
     `章末首领：${summary.finalBoss}`,
-    summary.complete ? '本章已通关' : `已通 ${summary.done}/${summary.total} 区`,
+    summary.complete ? '本章主线已通关' : `主线已通 ${summary.done}/${summary.total} 区`,
+    ...(summary.sideTotal ? [`支线 ${summary.sideDone}/${summary.sideTotal}`] : []),
   ];
   if (!unlocked) lines.push('尚未解锁');
   return lines.join('\n');
@@ -82,17 +109,29 @@ export function campaignMapHtml({ zones, currentZone = null, highestZone = 0, bo
     return `<button type="button" role="tab" class="campaign-act-tab${act === i + 1 ? ' active' : ''}${summary.complete ? ' complete' : ''}${unlocked ? '' : ' locked'}"
       style="--zone-color:${summary.color};--p:${pct}" data-action="campaign-act" data-id="${i + 1}"
       aria-selected="${act === i + 1}" aria-label="第${i + 1}章，已通 ${summary.done}/${summary.total} 区${unlocked ? '' : '，未解锁'}"
-      data-tip="${esc(chapterTip(summary, unlocked))}"><span class="campaign-act-ring"><b>${roman}</b></span>${summary.complete ? '<i class="campaign-act-check" aria-hidden="true">✓</i>' : ''}</button>`;
+      data-tip="${esc(chapterTip(summary, unlocked))}"><span class="campaign-act-ring" aria-hidden="true"></span><b class="campaign-act-roman">${roman}</b>${summary.complete ? '<i class="campaign-act-check" aria-hidden="true">✓</i>' : ''}</button>`;
   }).join('');
 
   const summary = actSummary(zones, act, bosses);
   const list = summary.zones;
-  const pos = nodePositions(list.length, act);
-  const frontier = list.reduce((last, z, i) => (!z.optional&&z.id <= highestZone ? i : last), -1);
-  const pts = pos.map(p => `${(p.x * 10).toFixed(1)},${(p.y * 4).toFixed(1)}`);
+  const pos = zonePositions(list, act);
+  const mainIdx = list.map((z, i) => z.optional ? -1 : i).filter(i => i >= 0);
+  const frontierMain = mainIdx.reduce((last, i, k) =>
+    (list[i].id <= highestZone ? k : last), -1);
+  const pt = i => `${(pos[i].x * 10).toFixed(1)},${(pos[i].y * 4).toFixed(1)}`;
+  const mainPts = mainIdx.map(pt);
+  // 支线分叉线：从前一主线节点连到支线节点。
+  const spurs = list.map((z, i) => {
+    if (!z.optional) return '';
+    const anchor = [...list.slice(0, i)].reverse().find(x => !x.optional);
+    if (!anchor) return '';
+    const ai = list.indexOf(anchor);
+    return `<line x1="${pos[ai].x * 10}" y1="${pos[ai].y * 4}" x2="${pos[i].x * 10}" y2="${pos[i].y * 4}" stroke="var(--line)" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>`;
+  }).join('');
   const road = `<svg class="campaign-road" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
-    <polyline points="${pts.join(' ')}" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
-    ${frontier > 0 ? `<polyline points="${pts.slice(0, frontier + 1).join(' ')}" fill="none" stroke="#c9a45c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+    <polyline points="${mainPts.join(' ')}" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
+    ${spurs}
+    ${frontierMain > 0 ? `<polyline points="${mainPts.slice(0, frontierMain + 1).join(' ')}" fill="none" stroke="#c9a45c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
   </svg>`;
 
   const nodes = list.map((zone, i) => {

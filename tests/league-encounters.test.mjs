@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
+import {isLeagueMaterialId} from '../src/game/league-panels.mjs';
 import {
   LEAGUE_ENCOUNTERS, LEAGUE_ENCOUNTER_CATALOG, leagueEncounterById,
   rollEncounter, rollLeagueEncounter, resolveEncounter, resolve,
@@ -15,7 +16,7 @@ function seq(...values){
   return rng;
 }
 
-test('catalog is data-driven: five zh-labelled encounters, sane chances, real currency ids',()=>{
+test('catalog is data-driven: five zh-labelled encounters, sane chances, real currency/material ids',()=>{
   assert.equal(LEAGUE_ENCOUNTER_CATALOG,LEAGUE_ENCOUNTERS);
   assert.deepEqual(LEAGUE_ENCOUNTERS.map(e=>e.id),
     ['essence','legion','ritual','ultimatum','torment']);
@@ -33,7 +34,7 @@ test('catalog is data-driven: five zh-labelled encounters, sane chances, real cu
     assert.ok(entry.rewards.some(r=>r.chance===1),'every encounter guarantees a reward');
     for(const reward of entry.rewards){
       assert.equal(reward.kind,'currency');
-      assert.ok(currencyIds.has(reward.id),`unknown currency id ${reward.id}`);
+      assert.ok(currencyIds.has(reward.id)||isLeagueMaterialId(reward.id),`unknown reward id ${reward.id}`);
       assert.match(reward.label,/[\u4e00-\u9fff]/);
       assert.ok(reward.chance>0&&reward.chance<=1);
       assert.ok(Number.isInteger(reward.min)&&reward.min>=1&&reward.max>=reward.min);

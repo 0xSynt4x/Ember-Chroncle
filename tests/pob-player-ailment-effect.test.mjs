@@ -20,8 +20,8 @@ function mapReady(seed,layout) {
     const result = perform(state,'allocate-path',{nodeId:node.id});
     assert.ok(result.ok,result.message);
   }
-  state.zoneId = state.highestZone = 11;
-  state.bosses[state.bosses.length-1] = 1;
+  state.zoneId = state.highestZone = state.bosses.length-1;
+  state.bosses.fill(1);
   const map = generateMap(state,6,'magic',layout);
   map.mods = [{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
   state.maps.push(map);

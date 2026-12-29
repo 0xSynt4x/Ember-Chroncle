@@ -17,7 +17,7 @@ test('panels: tab chips for every panel, body follows the active panel', () => {
   const state = createLeagueState({essences: {'hatred-7': 2}});
   const html = leaguePanelsHtml(state);
   assert.equal((html.match(/data-action="league-panel"/g) || []).length, LEAGUE_PANELS.length);
-  for (const panel of LEAGUE_PANELS) assert.match(html, new RegExp(`>${panel.name}<`));
+  for (const panel of LEAGUE_PANELS) assert.ok(html.includes(panel.name), panel.name);
   // Default panel is essence: owned essence chip + apply chip, no other bodies.
   assert.match(html, /data-action="league-essence" data-id="hatred-7"[^>]*aria-pressed="false"/);
   assert.match(html, /震耳憎恨精华/);
@@ -40,8 +40,8 @@ test('panels: each panel renders its own choice chips from state', () => {
   });
   const anoint = leaguePanelsHtml({...base, panel: 'anoint', selectedRecipe: 'constitution'});
   assert.match(anoint, /data-action="league-anoint-recipe" data-id="constitution"[^>]*aria-pressed="true"/);
-  assert.match(anoint, /体魄/);
-  assert.match(anoint, /绯红×2 黄金×1/);
+  assert.match(anoint, /体质/);
+  assert.match(anoint, /绯红圣油×2/);assert.match(anoint, /黄金圣油×1/);
   assert.match(anoint, /data-action="league-apply" data-id="anoint"/);
 
   const harvest = leaguePanelsHtml({...base, panel: 'harvest', selectedTag: 'fire'});
@@ -74,38 +74,40 @@ test('panels: each panel renders its own choice chips from state', () => {
   assert.match(catalyst, /丰饶催化剂/);
 
   const corrupt = leaguePanelsHtml({...base, panel: 'double-corruption'});
-  assert.match(corrupt, /崇高石×2（持有 ×5）/);
+  assert.match(corrupt, /2 枚崇高石/);
   assert.match(corrupt, /data-action="league-corrupt-confirm"[^>]*aria-pressed="false"/);
   assert.match(corrupt, /data-action="league-apply" data-id="double-corrupt"[^>]*disabled/);
   const confirmed = leaguePanelsHtml({...base, panel: 'double-corruption', corruptConfirmed: true});
   assert.doesNotMatch(confirmed, /data-action="league-apply" data-id="double-corrupt"[^>]*disabled/);
 });
 
-test('panels: empty state and nested league state stay chip-only', () => {
-  const html = leaguePanelsHtml({league: createLeagueState(), panel: 'essence'});
+test('panels: empty state shows grouped titles and target picker', () => {
+  const html = leaguePanelsHtml({...createLeagueState(), panel: 'essence'});
   assert.match(html, /无精华/);
-  assert.doesNotMatch(html, /<p[ >]/);
-  const withItem = leaguePanelsHtml({...createLeagueState(), selectedItem: {id: 'i9', name: '测试项链'}});
+  assert.match(html, /精华库存（按种类）/);
+  assert.match(html, /目标装备/);
+  const withItem = leaguePanelsHtml({...createLeagueState(),
+    targetItems: [{id: 'i9', name: '测试项链'}]});
   assert.match(withItem, /data-action="league-item" data-id="i9"/);
   assert.match(withItem, /测试项链/);
 });
 
-test('encounters: toggle chips with chance/level, active encounter settles', () => {
+test('encounters: toggle chips with state, pending ritual/ultimatum point-select', () => {
   const html = leagueEncountersHtml({level: 70, isMap: true, disabledEncounters: ['ritual']});
   assert.equal((html.match(/data-action="league-encounter-toggle"/g) || []).length,
     LEAGUE_ENCOUNTERS.length);
   assert.match(html, /data-action="league-encounter-toggle" data-id="ritual"[^>]*aria-pressed="false"/);
   assert.match(html, /精华囚笼/);
-  assert.match(html, /8% · Lv\.1\+/);
-  // Description is hover-only, not visible text pile.
-  assert.match(html, /data-tip="[^"]*被精华囚禁的怪物/);
+  assert.match(html, /已关闭/);
+  assert.match(html, /data-tip="[^"]*几率 8%/);
 
-  const encounter = rollEncounter({level: 83, isMap: true, only: ['essence']}, () => 0);
-  const active = leagueEncountersHtml({encounter});
-  assert.match(active, /data-action="league-encounter-resolve" data-id="essence"/);
-  assert.match(active, /敌生命 ×1\.35/);
-  assert.match(active, /data-action="league-encounter-reward" data-id="essence"/);
-  assert.ok(actions(active).every(a => a.startsWith('league-')));
+  const pending = leagueViewHtml({...createLeagueState(), section: 'encounters',
+    ritual: {tribute: 100, offers: [{id: 'chaos', name: '混沌石', count: 2, cost: 60}]},
+    ultimatum: {wave: 2, pending: true, rewards: [{id: 'chaos', count: 1}]}});
+  assert.match(pending, /data-action="league-ritual-buy" data-id="0"/);
+  assert.match(pending, /data-action="league-ultimatum-take"/);
+  assert.match(pending, /data-action="league-ultimatum-next"/);
+  assert.ok(actions(pending).every(a => a.startsWith('league-')));
 });
 
 test('eldritch: influence progress, boss entry, altar two-choice chips', () => {
@@ -120,7 +122,7 @@ test('eldritch: influence progress, boss entry, altar two-choice chips', () => {
   const html = eldritchAltarHtml({eldritch: atlas, altar, altarRun: taken.run});
   assert.match(html, /data-action="league-influence" data-id="exarch"[^>]*aria-pressed="true"/);
   assert.match(html, /焚界者 · 净化之火/);
-  assert.match(html, /13\/28 · 还差 1 张得极地请柬/);
+  assert.match(html, /13\/28 · 还差 1 张得邀请图/);
   assert.match(html, /data-action="league-boss" data-id="black-star"(?![^>]*disabled)/);
   assert.match(html, /黑星 ✓/);
   assert.match(html, /data-action="league-boss" data-id="searing-exarch"[^>]*disabled/);
@@ -132,19 +134,28 @@ test('eldritch: influence progress, boss entry, altar two-choice chips', () => {
     assert.ok(html.includes(`＋${choice.upside.text}`), choice.upside.text);
     assert.ok(html.includes(`－${choice.downside.text}`), choice.downside.text);
   }
-  assert.match(html, /data-action="league-altar-taken"/);
+  assert.match(html, /本图已选祭坛效果/);
   assert.doesNotMatch(html, / title=/);
 });
 
-test('whole view composes all three sections, escaped, league-* only', () => {
+test('whole view: titled sections, one expanded at a time, escaped', () => {
   const html = leagueViewHtml({
     ...createLeagueState(),
-    selectedItem: {id: 'x"><script>', name: '<b>注入</b>'},
+    targetItems: [{id: 'x"><script>', name: '<b>注入</b>'}],
     eldritch: createEldritchAtlas(),
   });
+  assert.match(html, /赛季/);
+  assert.match(html, /工艺面板/);
+  assert.match(html, /赛季遭遇/);
+  assert.match(html, /古灵祭坛/);
+  // 三段不全展开：默认只展开工艺面板。
   assert.match(html, /league-panels/);
-  assert.match(html, /league-encounters/);
-  assert.match(html, /league-eldritch/);
+  assert.doesNotMatch(html, /league-encounters/);
+  assert.doesNotMatch(html, /league-eldritch/);
+  const enc = leagueViewHtml({...createLeagueState(), section: 'encounters',
+    eldritch: createEldritchAtlas()});
+  assert.match(enc, /league-encounters/);
+  assert.doesNotMatch(enc, /league-panels/);
   assert.doesNotMatch(html, /<script>|<b>注入<\/b>/);
   assert.match(html, /&lt;b&gt;注入&lt;\/b&gt;/);
   assert.ok(actions(html).length > 0);

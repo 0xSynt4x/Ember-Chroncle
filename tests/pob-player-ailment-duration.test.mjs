@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceGame,deserializeGame,serializeGame,perform} from '../src/core/engine.mjs';
+import {advanceGame,deserializeGame,serializeGame,perform,getStats} from '../src/core/engine.mjs';
 import {inflictPlayerAilment,newPlayerAilments} from '../src/combat/player-ailments.mjs';
 import {mapModValue} from '../src/game/map-risk.mjs';
 import {generateMap} from '../src/core/systems.mjs';
@@ -14,11 +14,15 @@ const reload=state=>deserializeGame(serializeGame(state));
 
 function mapReady(seed,layout) {
   const state=createTestGame('ranger',seed);
-  state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses[state.bosses.length-1]=1;
+  state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses.fill(1);
   const map=generateMap(state,6,'magic',layout);
   map.mods=[{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
   state.maps.push(map);
   assert.ok(perform(state,'map-start',{id:map.id}).ok);
+  // 夹具隔离：异常计时不依赖承伤，敌人伤害清零避免低血夹具被地图怪打死。
+  state.playerHp=getStats(state).maxHp;
+  state.running=true;advanceGame(state,.01);
+  if(state.enemy){state.enemy.damage=0;state.enemy.interval=1e6;state.enemy.hp=state.enemy.maxHp=1e9;}
   return state;
 }
 

@@ -28,7 +28,7 @@ export const MONSTER_RARITY = {
 export const MONSTER_MODS = [
   // 3.19 Archnemesis modifiers (core values; reward conversion and
   // minion-aura parts not modelled in the pack abstraction).
-  {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤 +30%，物理伤害提高', physicalReduction:.5, damagePct:.4, overwhelm:.1},
+  {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤 +50%，物理伤害提高', physicalReduction:.5, damagePct:.4, overwhelm:.1},
   {id:'flameweaver', name:'火焰编织者', desc:'25% 物理转火焰，50% 物理附加火焰，抗火 +50%', convert:{fire:.25}, extraAs:{fire:.5}, elementDamagePct:{fire:.5}, resist:{fire:.5}},
   {id:'frostweaver', name:'冰霜编织者', desc:'25% 物理转冰霜，50% 物理附加冰霜，抗冰 +50%', convert:{cold:.25}, extraAs:{cold:.5}, elementDamagePct:{cold:.5}, resist:{cold:.5}},
   {id:'stormweaver', name:'风暴编织者', desc:'25% 物理转闪电，50% 物理附加闪电，抗电 +50%', convert:{lightning:.25}, extraAs:{lightning:.5}, elementDamagePct:{lightning:.5}, resist:{lightning:.5}},

@@ -1,195 +1,232 @@
-// League panels / encounters / eldritch altar, rendered as choice chips.
-// Pure string builders over plain state; no engine, save or DOM access.
-// Descriptions live in data-tip hover text only — visible text is names,
-// counts and costs. Every interactive element carries data-action
-// "league-*" plus data-id, for the caller to wire to leagueAction /
-// resolveEncounter / toggleInfluence / chooseAltar.
-//
-// State (all optional):
-//   league fields as in createLeagueState() (essences/oils/catalysts/
-//     lifeforce/beasts/imprints/metamorphParts/metamorph/
-//     expeditionArtifacts/expeditionCoins/currency/...), either flat on
-//     `state` or nested under state.league
-//   panel / activePanel        selected LEAGUE_PANELS id (default first)
-//   selectedItem               {name} chip shown above the panel body
-//   selectedEssence / selectedRecipe / selectedCraft / selectedTag /
-//   selectedQualityType / selectedBeastCraft / selectedMerchant /
-//   selectedCatalyst           current chip picks (ids)
-//   corruptConfirmed           double-corruption confirm toggle
-//   level / isMap              encounter eligibility context
-//   disabledEncounters         [encounter id] toggled off
-//   encounter                  active rollEncounter() instance or null
-//   eldritch / atlas           eldritch-atlas state (influence/progress/...)
-//   altar                      rollAltar() result awaiting a choice
-//   altarRun                   createAltarRun() run with taken choices
+// 赛季抽象 UI：工艺面板 / 赛季遭遇 / 古灵祭坛 三分区，同一时间只展开一个
+// （祭坛二选一、仪式贡品、终局试炼抉择出现时置顶，不会被分区藏住）。
+// 纯字符串构建；所有按钮 data-action="league-*"，由 app 转 perform('league')。
+// 材料只读 state.league 单库存（与面板扣费同一本账）。
 
 import {
-  LEAGUE_PANELS, ESSENCES, OILS, ANOINT_RECIPES, CATALYSTS, LIFEFORCE_TYPES,
-  HARVEST_CRAFTS, HARVEST_TAGS, BEAST_CRAFTS, METAMORPH_PARTS,
-  EXPEDITION_MERCHANTS, EXPEDITION_ARTIFACTS, EXPEDITION_OFFERS,
-  DOUBLE_CORRUPT_COST, expeditionOfferPrice, expeditionStockOf,
+  LEAGUE_PANELS, ESSENCES, OILS as BLIGHT_OILS, ANOINT_RECIPES, HARVEST_CRAFTS,
+  HARVEST_TAGS, LIFEFORCE_TYPES, BEAST_CRAFTS,
+  METAMORPH_PARTS, EXPEDITION_MERCHANTS, EXPEDITION_ARTIFACTS,
+  EXPEDITION_OFFERS, CATALYSTS, MATERIAL_NAMES,
+  essenceById, essenceGuaranteedText,
 } from '../game/league-panels.mjs';
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
 import {
-  ELDRITCH_INFLUENCES, ELDRITCH_INVITATIONS, ELDRITCH_BOSSES,
-  ELDRITCH_THRESHOLDS, influenceProgress, normalizeEldritchAtlas,
+  ELDRITCH_INFLUENCES, ELDRITCH_BOSSES, ELDRITCH_INVITATIONS,
+  influenceProgress, canEnterBoss,
 } from '../game/eldritch-atlas.mjs';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g,
+const esc = v => String(v ?? '').replace(/[&<>"']/g,
   c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const count = (map, key) => {
-  const n = map?.[key];
-  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+
+const PANEL_ICONS = {
+  essence: '◆', anoint: '●', harvest: '▲', beast: '■',
+  metamorph: '✦', expedition: '⬢', catalyst: '◉', 'double-corruption': '✕',
 };
-const ROW = 'display:flex;flex-wrap:wrap;gap:6px';
-const chip = ({action, id, label, sub = '', pressed = null, disabled = false, tip = '', cls = ''}) =>
-  `<button type="button" class="choice-chip league-chip${cls ? ` ${cls}` : ''}" style="min-height:44px" data-action="${action}" data-id="${esc(id)}"${
-    pressed === null ? '' : ` aria-pressed="${pressed}"`}${disabled ? ' disabled' : ''}${
-    tip ? ` data-tip="${esc(tip)}"` : ''}><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-const row = (label, chips) =>
-  `<div class="league-row" role="group" aria-label="${esc(label)}" style="${ROW}">${chips}</div>`;
-const emptyChip = label =>
-  `<button type="button" class="choice-chip league-chip" style="min-height:44px" disabled><b>${esc(label)}</b></button>`;
 
-const TAG_ZH = {fire: '火焰', cold: '冰霜', lightning: '闪电', chaos: '混沌',
-  physical: '物理', life: '生命', defence: '防御', speed: '速度',
-  critical: '暴击', attack: '攻击', caster: '施法', resistance: '抗性'};
-const CURRENCY_ZH = {exalt: '崇高石', divine: '神圣石', chaos: '混沌石',
-  regal: '富豪石', vaal: '瓦尔宝珠', alchemy: '点金石'};
-const oilShort = id => (OILS.find(o => o.id === id)?.name ?? id).replace(/圣油$/, '');
-const costText = (cost, nameOf) => Object.entries(cost)
-  .map(([key, n]) => `${nameOf(key)}×${n}`).join(' ');
-const canAfford = (map, cost) =>
-  Object.entries(cost).every(([key, n]) => count(map, key) >= n);
-
-// ------------------------------------------------------------------ panels
-
-function essenceBody(s) {
-  const owned = ESSENCES.filter(e => count(s.essences, e.key) + count(s.essences, e.id) > 0);
-  if (!owned.length) return row('精华', emptyChip('无精华'));
-  return row('精华', owned.map(e => {
-    const n = count(s.essences, e.key) + count(s.essences, e.id);
-    return chip({action: 'league-essence', id: e.key, label: e.nameZh, sub: `×${n}`,
-      pressed: s.selectedEssence === e.key || s.selectedEssence === e.id});
-  }).join(''));
+function chip(action, id, label, {pressed = false, disabled = false, tip = '', cls = ''} = {}) {
+  return `<button type="button" class="choice-chip league-chip${cls ? ` ${cls}` : ''}" data-action="${action}"`
+    + (id === undefined ? '' : ` data-id="${esc(id)}"`)
+    + ` aria-pressed="${pressed ? 'true' : 'false'}"`
+    + (disabled ? ' disabled' : '')
+    + (tip ? ` data-tip="${esc(tip)}"` : '')
+    + `>${label}</button>`;
 }
 
-function anointBody(s) {
-  const oils = row('圣油', OILS.filter(o => count(s.oils, o.id) > 0)
-    .map(o => chip({action: 'league-oil', id: o.id, label: o.name,
-      sub: `×${count(s.oils, o.id)}`, disabled: true})).join('') || emptyChip('无圣油'));
-  const recipes = row('涂油配方', ANOINT_RECIPES.map(r => {
-    const cost = {};
-    for (const oil of r.oils) cost[oil] = (cost[oil] || 0) + 1;
-    const afford = canAfford(s.oils, cost);
-    return chip({action: 'league-anoint-recipe', id: r.id, label: r.notable,
-      sub: costText(cost, oilShort), pressed: s.selectedRecipe === r.id,
-      cls: afford ? '' : 'lack', tip: afford ? '' : '圣油不足'});
-  }).join(''));
-  return oils + recipes;
+function row(...chips) {
+  return `<div class="league-row">${chips.join('')}</div>`;
 }
 
-function harvestBody(s) {
-  const lifeforce = row('生命力', LIFEFORCE_TYPES.map(t =>
-    chip({action: 'league-lifeforce', id: t.id, label: t.name,
-      sub: `${count(s.lifeforce, t.id)}`, disabled: true})).join(''));
-  const crafts = row('庄园工艺', HARVEST_CRAFTS.map(c => {
-    const afford = canAfford(s.lifeforce, c.cost);
-    return chip({action: 'league-harvest-craft', id: c.id,
-      label: c.name.split('（')[0],
-      sub: costText(c.cost, id => LIFEFORCE_TYPES.find(t => t.id === id)?.name ?? id),
-      pressed: s.selectedCraft === c.id, cls: afford ? '' : 'lack', tip: c.name});
-  }).join(''));
-  const tags = row('标签', HARVEST_TAGS.map(tag =>
-    chip({action: 'league-harvest-tag', id: tag, label: TAG_ZH[tag] ?? tag,
-      pressed: s.selectedTag === tag})).join(''));
-  const quality = row('品质附魔', [['attack', '攻击'], ['defence', '防御'], ['speed', '速度']]
-    .map(([id, label]) => chip({action: 'league-harvest-quality', id, label,
-      pressed: s.selectedQualityType === id})).join(''));
-  return lifeforce + crafts + tags + quality;
+function group(title, body, note = '') {
+  return `<div class="league-group"><h4 class="league-group-title">${esc(title)}`
+    + (note ? `<span class="league-note">${esc(note)}</span>` : '')
+    + `</h4>${body}</div>`;
 }
 
-function beastBody(s) {
-  const crafts = row('野兽工艺', BEAST_CRAFTS.map(c => {
-    const n = (s.beasts || []).filter(b => b.kind === c.beastKind).length;
-    return chip({action: 'league-beast-craft', id: c.id, label: c.name,
-      sub: `${c.beastName} ×${n}`, pressed: s.selectedBeastCraft === c.id,
-      cls: n ? '' : 'lack', tip: n ? '' : `缺少${c.beastName}`});
-  }).join(''));
-  const imprints = (s.imprints || []).length
-    ? row('印记', s.imprints.map(i => chip({action: 'league-restore-imprint',
-        id: i.id, label: '恢复印记', sub: i.item?.name ?? i.itemId ?? ''})).join(''))
-    : '';
-  return crafts + imprints;
-}
+const activePanel = state => LEAGUE_PANELS.some(p => p.id === state.panel)
+  ? state.panel : 'essence';
 
-function metamorphBody(s) {
-  if (s.metamorph) {
-    const mods = (s.metamorph.mods || []).map(m =>
-      chip({action: 'league-metamorph-mod', id: m, label: m, disabled: true})).join('');
-    return row('异形', chip({action: 'league-apply', id: 'metamorph-claim',
-      label: '领取奖励', sub: `Lv.${s.metamorph.level ?? '?'}`}) + mods);
+// 目标装备：面板内可选（行囊 + 已装备，app 传入 targetItems）。
+function targetRow(state) {
+  const items = state.targetItems || [];
+  if (!items.length) {
+    return group('目标装备', '<p class="league-empty">行囊与身上没有可加工的装备。</p>');
   }
-  const parts = METAMORPH_PARTS.map(part => {
-    const owned = (s.metamorphParts || []).filter(p => p.part === part.id);
-    const best = owned.reduce((a, p) => Math.max(a, p.level || 0), 0);
-    return chip({action: 'league-metamorph-part', id: part.id, label: part.name,
-      sub: owned.length ? `×${owned.length} · 最高 Lv.${best}` : '缺',
-      disabled: !owned.length, cls: owned.length ? '' : 'lack'});
-  }).join('');
-  const ready = METAMORPH_PARTS.every(part =>
-    (s.metamorphParts || []).some(p => p.part === part.id));
-  return row('异形部件', parts) + row('执行', chip({action: 'league-apply',
-    id: 'metamorph-assemble', label: '异形组装', sub: '执行',
-    disabled: !ready, cls: 'primary'}));
+  const selected = state.selectedItemId
+    || state.selectedItem?.id || items[0].id;
+  return group('目标装备', row(...items.slice(0, 24).map(item =>
+    chip('league-item', item.id,
+      `${esc(item.name)}${item.equipped ? '（已装备）' : ''}`,
+      {pressed: item.id === selected, cls: 'league-item-chip'}))));
 }
 
-function expeditionBody(s) {
-  const merchantId = EXPEDITION_MERCHANTS.some(m => m.id === s.selectedMerchant)
-    ? s.selectedMerchant : EXPEDITION_MERCHANTS[0].id;
-  const merchant = EXPEDITION_MERCHANTS.find(m => m.id === merchantId);
-  const merchants = row('探险商人', EXPEDITION_MERCHANTS.map(m =>
-    chip({action: 'league-merchant', id: m.id, label: m.name,
-      sub: `${m.coinName} ×${count(s.expeditionCoins, m.coin)}`,
-      pressed: m.id === merchantId})).join(''));
-  const artifactShort = id => {
-    const a = EXPEDITION_ARTIFACTS.find(x => x.id === id);
-    return a ? a.name.replace(merchant.name, '') : id;
-  };
-  const offers = row('货物', EXPEDITION_OFFERS.filter(o => o.merchant === merchantId)
-    .map(o => {
-      const price = expeditionOfferPrice(s, o);
-      const stock = expeditionStockOf(s, o.id);
-      const afford = canAfford(s.expeditionArtifacts, price);
-      return chip({action: 'league-expedition-offer', id: o.id, label: o.name,
-        sub: stock < 1 ? '已售罄' : costText(price, artifactShort),
-        disabled: stock < 1, cls: afford && stock >= 1 ? '' : 'lack',
-        tip: stock < 1 ? '刷新商人后再来' : afford ? '' : '文物不足'});
-    }).join(''));
-  const reroll = row('刷新', chip({action: 'league-apply', id: 'expedition-reroll',
-    label: '刷新货物', sub: `${merchant.coinName} ×${count(s.expeditionCoins, merchant.coin)}`,
-    disabled: count(s.expeditionCoins, merchant.coin) < 1}));
-  return merchants + offers + reroll;
+function selectedTarget(state) {
+  const items = state.targetItems || [];
+  const id = state.selectedItemId || state.selectedItem?.id;
+  return items.find(i => i.id === id) || state.selectedItem || items[0] || null;
 }
 
-function catalystBody(s) {
-  return row('催化剂', CATALYSTS.map(c => {
-    const n = count(s.catalysts, c.id);
-    return chip({action: 'league-catalyst', id: c.id, label: c.name,
-      sub: `${c.label} · ×${n}`, pressed: s.selectedCatalyst === c.id,
-      cls: n ? '' : 'lack'});
-  }).join(''));
+// ---- 工艺面板 ----
+const ESSENCE_TIER_NAMES = ['全部', '低语', '嘶吼', '尖啸', '咆哮', '怒吼', '震怒', '震耳', '特殊'];
+
+function essenceBody(state) {
+  const owned = Object.entries(state.essences || {})
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => ({key, n, def: essenceById(key)}))
+    .filter(e => e.def)
+    .sort((a, b) => b.def.tier - a.def.tier || a.def.name.localeCompare(b.def.name));
+  const filter = state.essenceFilter || 'all';
+  const shown = filter === 'all' ? owned
+    : owned.filter(e => e.def.tier === Number(filter));
+  const tiers = [...new Set(owned.map(e => e.def.tier))].sort((a, b) => b - a);
+  const filterRow = row(
+    chip('league-essence-filter', 'all', '全部阶级', {pressed: filter === 'all'}),
+    ...tiers.map(t => chip('league-essence-filter', String(t),
+      ESSENCE_TIER_NAMES[t] || `${t} 阶`, {pressed: filter === String(t)})));
+  const list = shown.length
+    ? row(...shown.map(({key, n, def}) => chip('league-essence', key,
+      `${esc(def.nameZh)} ×${n}`, {pressed: state.selectedEssence === key})))
+    : '<p class="league-empty">无精华（精华囚笼遭遇或直掉获得，按种类入账）。</p>';
+  const target = selectedTarget(state);
+  const selected = state.selectedEssence && essenceById(state.selectedEssence);
+  let preview = '';
+  if (selected) {
+    const text = target?.item ? essenceGuaranteedText(state.selectedEssence, target.item) : null;
+    preview = `<p class="league-preview">保证词缀：${text
+      ? esc(text)
+      : '对当前目标装备（基底/物等）无保证词缀，换一件或换精华。'}</p>`;
+  }
+  return group('精华库存（按种类）', filterRow + list)
+    + targetRow(state)
+    + group('执行', preview + row(chip('league-apply', 'essence', '精华工艺 · 执行',
+      {cls: 'league-apply'})));
 }
 
-function doubleCorruptionBody(s) {
-  const cost = costText(DOUBLE_CORRUPT_COST, id => CURRENCY_ZH[id] ?? id);
-  const afford = canAfford(s.currency, DOUBLE_CORRUPT_COST);
-  return row('双重腐化',
-    chip({action: 'league-corrupt-cost', id: 'cost', label: '开启费用',
-      sub: `${cost}（持有 ×${count(s.currency, 'exalt')}）`, disabled: true,
-      cls: afford ? '' : 'lack'})
-    + chip({action: 'league-corrupt-confirm', id: 'confirm', label: '确认损毁风险',
-      sub: '销毁 / 双隐式 / 全白孔 / 重铸', pressed: s.corruptConfirmed === true}));
+function anointBody(state) {
+  const oils = state.oils || {};
+  const stock = BLIGHT_OILS.map(o => `${o.name}×${oils[o.id] || 0}`).join(' ');
+  const recipes = ANOINT_RECIPES.map(r => {
+    const cost = r.oils.map(id => BLIGHT_OILS.find(o => o.id === id)?.name || id).join('+');
+    const enough = r.oils.every(id =>
+      (oils[id] || 0) >= r.oils.filter(x => x === id).length);
+    return chip('league-anoint-recipe', r.id,
+      `${esc(r.notable)}（${cost}）`,
+      {pressed: state.selectedRecipe === r.id, disabled: !enough,
+        tip: `${r.notable}：${r.desc}`});
+  });
+  return group('油库存', `<p class="league-stock">${esc(stock)}</p>`)
+    + group('涂油配方', row(...recipes), '常用天赋子集')
+    + targetRow(state)
+    + group('执行', row(chip('league-apply', 'anoint', '涂油 · 执行', {cls: 'league-apply'})));
+}
+
+function harvestBody(state) {
+  const lf = state.lifeforce || {};
+  const stock = LIFEFORCE_TYPES.map(t => `${t.name} ×${lf[t.id] || 0}`).join(' · ');
+  const crafts = HARVEST_CRAFTS.map(c => chip('league-harvest-craft', c.id,
+    `${esc(c.name)}（${Object.entries(c.cost)
+      .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`,
+    {pressed: state.selectedCraft === c.id}));
+  const tagNames = {fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',
+    physical:'物理',life:'生命',defence:'防御',speed:'速度',critical:'暴击',
+    attack:'攻击',caster:'施法',resistance:'抗性'};
+  const tags = HARVEST_TAGS.map(t => chip('league-harvest-tag', t, tagNames[t] || t,
+    {pressed: state.selectedTag === t}));
+  const quality = [['attack','攻击速度'],['defence','防御'],['speed','移动速度']]
+    .map(([id, name]) => chip('league-harvest-quality', id, name,
+      {pressed: state.selectedQualityType === id}));
+  return group('生命力库存', `<p class="league-stock">${esc(stock)}</p>`)
+    + group('庄园工艺', row(...crafts), '常用工艺子集')
+    + group('词缀类别', row(...tags))
+    + group('品质附魔通道', row(...quality))
+    + targetRow(state)
+    + group('执行', row(chip('league-apply', 'harvest', '庄园工艺 · 执行', {cls: 'league-apply'})));
+}
+
+function beastBody(state) {
+  const beasts = state.beasts || [];
+  const crafts = BEAST_CRAFTS.map(c => {
+    const n = beasts.filter(b => b.kind === c.beastKind).length;
+    return chip('league-beast-craft', c.id,
+      `${esc(c.name)}（${esc(c.beastName)} ×${n}）`,
+      {pressed: state.selectedBeastCraft === c.id});
+  });
+  const imprints = (state.imprints || []).map(im => chip('league-restore-imprint',
+    im.id, `恢复印记：${esc(im.item?.name || '装备')}`));
+  return group('野兽工艺', row(...crafts), '常用工艺子集')
+    + (imprints.length ? group('恢复印记', row(...imprints)) : '')
+    + targetRow(state)
+    + group('执行', row(chip('league-apply', 'beast', '野兽工艺 · 执行', {cls: 'league-apply'})));
+}
+
+function metamorphBody(state) {
+  const parts = state.metamorphParts || [];
+  const chips = METAMORPH_PARTS.map(p => {
+    const mine = parts.filter(x => x.part === p.id);
+    const max = mine.length ? Math.max(...mine.map(x => x.level || 0)) : 0;
+    return chip('league-metamorph-part', p.id,
+      `${p.name} ×${mine.length}${mine.length ? ` · 最高 Lv.${max}` : ''}`,
+      {pressed: state.selectedPart === p.id});
+  });
+  const assembled = state.metamorph
+    ? `<p class="league-preview">已组装 ${state.metamorph.parts?.length ?? 0} 个器官`
+      + `${state.metamorph.mods?.length ? `：${state.metamorph.mods.map(esc).join('、')}` : ''}`
+      + `，预计奖励 ${state.metamorph.rewards?.length ?? 0} 份。</p>` : '';
+  return group('器官库存', row(...chips))
+    + group('组装与领取', assembled + row(
+      chip('league-apply', 'metamorph-assemble', '组装器官'),
+      chip('league-apply', 'metamorph-claim', '领取奖励', {cls: 'league-apply'})));
+}
+
+function expeditionBody(state) {
+  const merchant = EXPEDITION_MERCHANTS.some(m => m.id === state.selectedMerchant)
+    ? state.selectedMerchant : 'tujen';
+  const merchants = EXPEDITION_MERCHANTS.map(m =>
+    chip('league-merchant', m.id, m.name, {pressed: merchant === m.id}));
+  const artifacts = EXPEDITION_ARTIFACTS
+    .filter(a => (state.expeditionArtifacts?.[a.id] || 0) > 0)
+    .map(a => `${a.name} ×${state.expeditionArtifacts[a.id]}`).join(' · ');
+  const coins = EXPEDITION_MERCHANTS
+    .map(m => `${m.coinName} ×${state.expeditionCoins?.[m.coin] || 0}`).join(' · ');
+  const offers = EXPEDITION_OFFERS.filter(o => o.merchant === merchant).map(o => {
+    const cost = Object.entries(o.cost)
+      .map(([k, v]) => `${EXPEDITION_ARTIFACTS.find(a => a.id === k)?.name || k} ${v}`)
+      .join(' ');
+    const stock = state.expeditionStock?.[o.id] ?? o.stock;
+    return chip('league-expedition-offer', o.id,
+      `${esc(o.name)}（${cost} · 库存 ${stock}）`,
+      {disabled: stock <= 0, tip: '点击直接购买'});
+  });
+  return group('商人', row(...merchants))
+    + group('神器与货币',
+      `<p class="league-stock">${esc(artifacts || '无神器')} · ${esc(coins)}</p>`)
+    + group('货物（点击购买）', row(...offers), '常用货物子集')
+    + group('刷新', row(chip('league-apply', 'expedition-reroll',
+      `刷新货物（商人币 ×1，已刷新 ${state.expeditionRerolls?.[merchant] || 0} 次）`)));
+}
+
+function catalystBody(state) {
+  const chips = CATALYSTS.map(c => chip('league-catalyst', c.id,
+    `${esc(c.name)} ×${state.catalysts?.[c.id] || 0}`,
+    {pressed: state.selectedCatalyst === c.id}));
+  return group('催化剂库存', row(...chips))
+    + targetRow(state)
+    + group('执行', row(chip('league-apply', 'catalyst', '催化品质 · 执行',
+      {cls: 'league-apply'})));
+}
+
+function doubleCorruptionBody(state) {
+  const confirmed = state.corruptConfirmed === true;
+  return group('双重腐化（与铸造页同一实现）',
+    `<p class="league-preview">消耗 2 枚崇高石开启神庙祭坛：随机两条腐化结果，`
+    + `装备可能损毁。</p>`
+    + targetRow(state)
+    + row(
+      chip('league-corrupt-confirm', 'confirm',
+        confirmed ? '已确认损毁风险（点击取消）' : '确认损毁风险',
+        {pressed: confirmed}),
+      chip('league-apply', 'double-corrupt', '执行双重腐化',
+        {disabled: !confirmed, cls: 'league-apply'})));
 }
 
 const PANEL_BODIES = {
@@ -197,127 +234,146 @@ const PANEL_BODIES = {
   beast: beastBody, metamorph: metamorphBody, expedition: expeditionBody,
   catalyst: catalystBody, 'double-corruption': doubleCorruptionBody,
 };
-// Panels whose apply step is already a chip inside the body.
-const SELF_APPLYING = new Set(['metamorph', 'expedition']);
+
+function materialsBody(state) {
+  const mats = state.materials || {};
+  const chips = Object.entries(MATERIAL_NAMES).map(([id, name]) => {
+    const n = mats[id] || 0;
+    const tip = {
+      'delirium-orb': '给地图仓库第一张地图上谵妄（数量/稀有提高，怪物强化）',
+      'timeless-map': '开启永恒地图，产出永恒珠宝',
+      'expedition-logbook': '开启探险日志，获得神器与商人币',
+      'legion-emblem': '4 枚开启军团冲突',
+      incubator: '击杀自动孵化（每 25 场一个）',
+    }[id];
+    return chip('league-material-use', id, `${name} ×${n}`,
+      {disabled: n <= 0, tip});
+  });
+  return group('赛季材料', row(...chips));
+}
 
 export function leaguePanelsHtml(state = {}) {
-  const s = {...(state.league ?? state), ...pickUi(state)};
-  const active = LEAGUE_PANELS.some(p => p.id === (s.panel ?? s.activePanel))
-    ? (s.panel ?? s.activePanel) : LEAGUE_PANELS[0].id;
-  const panel = LEAGUE_PANELS.find(p => p.id === active);
-  const tabs = row('赛季面板', LEAGUE_PANELS.map(p =>
-    chip({action: 'league-panel', id: p.id, label: p.name,
-      pressed: p.id === active})).join(''));
-  const item = s.selectedItem
-    ? row('目标装备', chip({action: 'league-item', id: s.selectedItem.id ?? '',
-        label: s.selectedItem.name ?? '已选装备', disabled: true}))
-    : '';
-  const applyDisabled = active === 'double-corruption' && s.corruptConfirmed !== true;
-  const apply = SELF_APPLYING.has(active) ? ''
-    : row('执行', chip({action: 'league-apply', id: panel.action,
-        label: panel.name, sub: '执行', disabled: applyDisabled, cls: 'primary'}));
-  return `<section class="league-panels" aria-label="赛季面板">${tabs}${item}${
-    PANEL_BODIES[active](s)}${apply}</section>`;
+  const panel = activePanel(state);
+  const tabs = LEAGUE_PANELS.map(p => chip('league-panel', p.id,
+    `<span class="league-tab-icon" aria-hidden="true">${PANEL_ICONS[p.id] || '◆'}</span>${esc(p.name)}`,
+    {pressed: panel === p.id, cls: 'league-tab'}));
+  return `<section class="league-panels" aria-label="赛季工艺面板">`
+    + row(...tabs)
+    + materialsBody(state)
+    + PANEL_BODIES[panel](state)
+    + `</section>`;
 }
 
-function pickUi(state) {
-  const ui = {};
-  for (const key of ['panel', 'activePanel', 'selectedItem', 'selectedEssence',
-    'selectedRecipe', 'selectedCraft', 'selectedTag', 'selectedQualityType',
-    'selectedBeastCraft', 'selectedMerchant', 'selectedCatalyst',
-    'corruptConfirmed'])
-    if (state[key] !== undefined) ui[key] = state[key];
-  return ui;
-}
-
-// -------------------------------------------------------------- encounters
-
-const pct = value => `${Math.round(value * 1000) / 10}%`;
-
+// ---- 赛季遭遇 ----
 export function leagueEncountersHtml(state = {}) {
-  const disabled = new Set(state.disabledEncounters ?? state.exclude ?? []);
-  const level = state.level ?? state.areaLevel ?? null;
+  const disabled = new Set(state.disabledEncounters || []);
+  const level = state.level || 1;
   const chips = LEAGUE_ENCOUNTERS.map(e => {
-    const locked = (level !== null && level < e.minLevel)
-      || (e.mapOnly && state.isMap === false);
-    const sub = [pct(e.chance), e.mapOnly ? '地图' : '', `Lv.${e.minLevel}+`]
-      .filter(Boolean).join(' · ');
-    return chip({action: 'league-encounter-toggle', id: e.id, label: e.name,
-      sub, pressed: !disabled.has(e.id), cls: locked ? 'lack' : '',
-      tip: locked ? `${e.description}\n尚未解锁` : e.description});
-  }).join('');
-  let active = '';
-  const encounter = state.encounter;
-  if (encounter) {
-    const m = encounter.modifiers ?? {};
-    const mods = [
-      m.enemyHpMultiplier > 1 ? `敌生命 ×${m.enemyHpMultiplier}` : '',
-      m.enemyDamageMultiplier > 1 ? `敌伤害 ×${m.enemyDamageMultiplier}` : '',
-      m.quantityBonus ? `数量 +${pct(m.quantityBonus)}` : '',
-      m.rarityBonus ? `稀有 +${pct(m.rarityBonus)}` : '',
-      m.extraPacks ? `怪群 +${m.extraPacks}` : '',
-    ].filter(Boolean).map(label =>
-      chip({action: 'league-encounter-mod', id: label, label, disabled: true})).join('');
-    const rewards = (encounter.rewards || []).map(r =>
-      chip({action: 'league-encounter-reward', id: r.id,
-        label: r.label ?? CURRENCY_ZH[r.id] ?? r.id, sub: `×${r.count}`,
-        disabled: true})).join('');
-    active = row('进行中遭遇',
-      chip({action: 'league-encounter-resolve', id: encounter.encounterId ?? encounter.id ?? '',
-        label: encounter.name ?? '赛季遭遇', sub: '结算', cls: 'primary'})
-      + mods + rewards);
-  }
-  return `<section class="league-encounters" aria-label="赛季遭遇">${
-    row('赛季遭遇', chips)}${active}</section>`;
+    const locked = level < e.minLevel;
+    const off = disabled.has(e.id);
+    const label = `${esc(e.name)}${e.mapOnly ? '（地图）' : ''}`
+      + (locked ? ` · ${e.minLevel} 级解锁` : off ? ' · 已关闭' : ' · 开启');
+    return chip('league-encounter-toggle', e.id, label,
+      {pressed: !off && !locked, disabled: locked,
+        tip: `${e.name}：几率 ${Math.round(e.chance * 100)}%，${e.mapOnly ? '仅地图' : '剧情与地图'}出现。点击${off ? '开启' : '关闭'}。`});
+  });
+  return `<section class="league-encounters" aria-label="赛季遭遇">`
+    + group('遭遇开关', row(...chips),
+      '遭遇敌人强化并掉对应奖励')
+    + `</section>`;
 }
 
-// ----------------------------------------------------------- eldritch altar
+// 仪式贡品点选 + 终局试炼波次点选（待抉择时置顶显示）。
+export function leaguePendingHtml(state = {}) {
+  let html = '';
+  const ritual = state.ritual;
+  if (ritual && (ritual.tribute > 0 || ritual.offers?.length)) {
+    const offers = (ritual.offers || []).map((o, i) =>
+      chip('league-ritual-buy', String(i),
+        `${esc(o.name)} ×${o.count}（贡品 ${o.cost}）`,
+        {disabled: ritual.tribute < o.cost}));
+    html += `<section class="league-pending" aria-label="祭祀贡品">`
+      + group(`祭祀贡品 ${ritual.tribute}`,
+        row(...offers, chip('league-ritual-reroll', 'reroll', '刷新奖励（贡品 20）',
+          {disabled: ritual.tribute < 20})))
+      + `</section>`;
+  }
+  const u = state.ultimatum;
+  if (u?.pending) {
+    html += `<section class="league-pending" aria-label="终局试炼">`
+      + group(`终局试炼 · 第 ${u.wave} 波完成`,
+        `<p class="league-preview">累积奖励 ${u.rewards.length} 份。继续下一波敌人显著强化，死亡全失。</p>`
+        + row(chip('league-ultimatum-take', 'take', '拿走奖励', {cls: 'league-apply'}),
+          chip('league-ultimatum-next', 'next', `继续第 ${u.wave + 1} 波`)))
+      + `</section>`;
+  } else if (u) {
+    html += `<section class="league-pending" aria-label="终局试炼">`
+      + `<p class="league-preview">终局试炼第 ${u.wave} 波进行中，累积奖励 ${u.rewards.length} 份。</p></section>`;
+  }
+  return html;
+}
 
-const CATEGORY_ZH = {player: '玩家', minions: '异能爪牙', boss: '地图首领'};
-
+// ---- 古灵祭坛 ----
 export function eldritchAltarHtml(state = {}) {
-  const atlas = normalizeEldritchAtlas(state.eldritch ?? state.atlas ?? {});
-  const influences = row('异能影响', Object.values(ELDRITCH_INFLUENCES).map(inf => {
-    const progress = influenceProgress(atlas, inf.id);
-    const invitation = ELDRITCH_INVITATIONS[progress.nextInvitationId];
-    return chip({action: 'league-influence', id: inf.id,
-      label: `${inf.nameZh} · ${inf.forceZh}`,
-      sub: `${progress.current}/${ELDRITCH_THRESHOLDS.pinnacleAt} · 还差 ${progress.remaining} 张得${invitation.nameZh}`,
-      pressed: atlas.influence === inf.id, cls: inf.color});
-  }).join(''));
-  const bosses = row('异能首领', Object.values(ELDRITCH_BOSSES).map(boss => {
-    const invitations = count(atlas.invitations, boss.invitationId);
-    return chip({action: 'league-boss', id: boss.id,
-      label: `${boss.nameZh}${atlas.defeated[boss.id] ? ' ✓' : ''}`,
-      sub: `${ELDRITCH_INVITATIONS[boss.invitationId].nameZh} ×${invitations} · Lv.${boss.level}`,
-      disabled: invitations < 1, cls: invitations ? '' : 'lack',
-      tip: boss.arenaZh});
-  }).join(''));
-
+  const atlas = state.eldritch || state.atlas || {};
+  const influences = Object.values(ELDRITCH_INFLUENCES).map(inf => {
+    const p = influenceProgress(atlas, inf.id);
+    return chip('league-influence', inf.id,
+      `${inf.nameZh} · ${inf.forceZh} · 进度 ${p.current}/28`
+      + (p.remaining ? ` · 还差 ${p.remaining} 张得邀请图` : ''),
+      {pressed: atlas.influence === inf.id,
+        tip: 'T14+ 地图首领计数，14/28 张掉邀请图；地图内出现祭坛二选一。'});
+  });
   let altar = '';
-  const pending = state.altar;
-  if (pending?.choices?.length) {
-    const inf = ELDRITCH_INFLUENCES[pending.influence];
-    altar = `<div class="league-altar" role="group" aria-label="异能祭坛" style="${ROW}">${
-      pending.choices.map((choice, i) => {
-        const index = choice.index ?? i;
-        return `<button type="button" class="choice-chip league-altar-choice ${inf?.color ?? ''}" style="min-height:44px" data-action="league-altar-choice" data-id="${esc(index)}" aria-label="选择${esc(CATEGORY_ZH[choice.category] ?? choice.category)}：${esc(choice.upside?.text ?? '')}；${esc(choice.downside?.text ?? '')}"><b>${esc(CATEGORY_ZH[choice.category] ?? choice.category)}</b><small class="league-altar-up">＋${esc(choice.upside?.text ?? '')}</small><small class="league-altar-down">－${esc(choice.downside?.text ?? '')}</small></button>`;
-      }).join('')}</div>`;
+  if (state.altar?.choices?.length === 2) {
+    altar = group('异能祭坛 · 二选一', row(...state.altar.choices.map((c, i) =>
+      chip('league-altar-choice', String(i),
+        `＋${esc(c.upside.text)} ／ －${esc(c.downside.text)}`,
+        {cls: 'league-altar-choice'}))));
   }
-  const taken = state.altarRun?.choices ?? [];
-  const takenRow = taken.length
-    ? row('已选祭坛', taken.map(choice =>
-        chip({action: 'league-altar-taken', id: choice.downside?.id ?? '',
-          label: CATEGORY_ZH[choice.category] ?? choice.category,
-          sub: choice.upside?.text ?? '', disabled: true,
-          tip: `－${choice.downside?.text ?? ''}`})).join(''))
+  const taken = state.altarRun?.choices || [];
+  const takenHtml = taken.length
+    ? group('本图已选祭坛效果', `<ul class="league-taken">${taken.map(c =>
+      `<li>＋${esc(c.upside.text)} ／ －${esc(c.downside.text)}</li>`).join('')}</ul>`)
     : '';
-  return `<section class="league-eldritch" aria-label="异能祭坛">${influences}${bosses}${altar}${takenRow}</section>`;
+  const bosses = Object.values(ELDRITCH_BOSSES).map(b => {
+    const inv = ELDRITCH_INVITATIONS[b.invitation];
+    const n = atlas.invitations?.[b.invitation] || 0;
+    return chip('league-boss', b.id,
+      `${esc(b.nameZh)}${atlas.defeated?.[b.id] ? ' ✓' : ''}（${esc(inv?.nameZh || '邀请图')} ×${n}）`,
+      {disabled: !canEnterBoss(atlas, b.id),
+        tip: `消耗 1 张邀请图挑战 ${b.level} 级首领；打不过不消耗。`});
+  });
+  return `<section class="league-eldritch" aria-label="古灵祭坛">`
+    + group('古灵影响（地图装置）', row(...influences))
+    + altar + takenHtml
+    + group('古灵首领', row(...bosses))
+    + `</section>`;
 }
 
-// ------------------------------------------------------------------- whole
+const SECTIONS = [
+  {id: 'panels', name: '工艺面板', icon: '◆'},
+  {id: 'encounters', name: '赛季遭遇', icon: '▲'},
+  {id: 'eldritch', name: '古灵祭坛', icon: '●'},
+];
 
 export function leagueViewHtml(state = {}) {
-  return `<div class="league-view">${leaguePanelsHtml(state)}${
-    leagueEncountersHtml(state)}${eldritchAltarHtml(state)}</div>`;
+  const section = SECTIONS.some(s => s.id === state.section)
+    ? state.section : 'panels';
+  const pending = leaguePendingHtml(state);
+  const altarPending = state.altar?.choices?.length === 2
+    ? eldritchAltarHtml(state) : '';
+  const body = section === 'panels' ? leaguePanelsHtml(state)
+    : section === 'encounters' ? leagueEncountersHtml(state)
+      : (altarPending || eldritchAltarHtml(state));
+  const tabs = SECTIONS.map(s => chip('league-section', s.id,
+    `<span class="league-tab-icon" aria-hidden="true">${s.icon}</span>${s.name}`,
+    {pressed: section === s.id, cls: 'league-tab'}));
+  return `<section class="league-view" aria-label="赛季">`
+    + `<header class="league-head"><h3><span class="league-tab-icon" aria-hidden="true">✦</span>赛季</h3>`
+    + row(...tabs) + `</header>`
+    + pending
+    + (section !== 'eldritch' ? altarPending : '')
+    + body
+    + `</section>`;
 }

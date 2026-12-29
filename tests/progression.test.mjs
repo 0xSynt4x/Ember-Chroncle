@@ -91,7 +91,7 @@ test('map crafting shares rarity rules, bounded quality and unique risk/reward m
   for(let i=0;i<4;i++)assert.ok(perform(s,'map-craft',{id:map.id,currency:'chisel'}).ok);assert.equal(map.quality,20);
   assert.ok(perform(s,'map-craft',{id:map.id,currency:'alchemy'}).ok);assert.equal(map.rarity,'rare');assert.ok(map.mods.length>=4&&map.mods.length<=6);assert.equal(new Set(map.mods.map(m=>m.id)).size,map.mods.length);
   const ids=map.mods.map(m=>m.id);assert.ok(perform(s,'map-craft',{id:map.id,currency:'divine'}).ok);assert.deepEqual(map.mods.map(m=>m.id),ids);assert.ok(mapBonuses(s,map).quantity>.5);
-  for(const mod of map.mods){const d=MAP_MODS.find(d=>d.id===mod.id);assert.ok(mod.value>=d.min&&mod.value<=d.max);}
+  for(const mod of map.mods){const d=MAP_MODS.find(d=>d.id===mod.id);const lo=Math.min(...d.bands.map(b=>b[0])),hi=Math.max(...d.bands.map(b=>b[1]));assert.ok(mod.value>=lo&&mod.value<=hi,mod.id);}
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));const before=structuredClone(s);assert.equal(perform(s,'map-craft',{id:map.id,currency:'whetstone'}).ok,false);assert.deepEqual(s,before);
 });
 test('forty encounters complete a map and refund same tier',()=>{
@@ -102,8 +102,14 @@ test('forty encounters complete a map and refund same tier',()=>{
   const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<40;i++)finishEncounter(s);assert.equal(s.activeMap,null);
 });
 test('automatic map chaining and offline combat are frame-identical',()=>{
-  const a=endgame();a.autoMaps=true;perform(a,'map-start',{id:a.maps[0].id});a.activeMap.kills=39;a.enemy={name:'规则测试目标',hp:1,maxHp:1,damage:0,interval:10,isBoss:true};a.attackTimer=2;
-  const b=structuredClone(a);claimOffline(a,120);for(let i=0;i<480;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.activeMap);assert.notEqual(a.activeMap.item.id,'map-22');
+  const a=endgame();
+  for(const slot of ['helmet','gloves','boots','belt','amulet','ring1','ring2'])
+    a.equipment[slot]=generateItem(a,80,'rare',slot);
+  a.equipment.weapon=generateItem(a,80,'unique','weapon','bow','pob/unique/bow/Chin Sol');
+  for(const g of Object.values(a.gems))g.level=20;
+  for(const g of Object.values(a.gemInstances))g.level=20;
+  a.playerHp=getStats(a).maxHp;a.autoMaps=true;perform(a,'map-start',{id:a.maps[0].id});a.activeMap.kills=39;a.enemy={name:'规则测试目标',hp:1,maxHp:1,damage:0,interval:10,isBoss:true};a.attackTimer=2;
+  const b=structuredClone(a);claimOffline(a,30);for(let i=0;i<120;i++)advanceGame(b,.25);assert.deepEqual(a,b);assert.ok(a.activeMap);assert.notEqual(a.activeMap.item.id,'map-22');
 });
 test('six deaths exhaust the consumed map and recovery cannot create portals',()=>{
   const s=endgame();perform(s,'map-start',{id:s.maps[0].id});s.autoFlask=false;

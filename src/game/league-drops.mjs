@@ -33,8 +33,8 @@ export const REPLICA_DROP_POLICY = freeze({
   note: '仿品（Replica）传奇已在普通传奇池内按档位掉落，本模块不单独掷仿品，避免双重掉落。',
 });
 
-// 枯疫油油种：权重与等级门槛对齐 currency-data 的 rate/minLevel
-// （权重 = rate × 1e6 取整），低等级只掉低阶油。
+// 枯疫油 13 种（与涂油面板 OILS 一致，含靛蓝油）：低等级只掉低阶油，
+// 入账走 league 单库存（grantLeagueMaterial），不再是通货。
 export const BLIGHT_OILS = freeze([
   { id: 'clear-oil', label: '清澈油', minLevel: 20, weight: 1000 },
   { id: 'sepia-oil', label: '深褐油', minLevel: 30, weight: 800 },
@@ -42,6 +42,7 @@ export const BLIGHT_OILS = freeze([
   { id: 'verdant-oil', label: '翠绿油', minLevel: 50, weight: 400 },
   { id: 'teal-oil', label: '青蓝油', minLevel: 60, weight: 250 },
   { id: 'azure-oil', label: '蔚蓝油', minLevel: 68, weight: 150 },
+  { id: 'indigo-oil', label: '靛蓝油', minLevel: 68, weight: 110 },
   { id: 'violet-oil', label: '紫罗兰油', minLevel: 68, weight: 80 },
   { id: 'crimson-oil', label: '绯红油', minLevel: 75, weight: 40 },
   { id: 'black-oil', label: '漆黑油', minLevel: 80, weight: 20 },

@@ -106,10 +106,10 @@ import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMine
   bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
   recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
-import {createLeagueState,leagueAction} from '../game/league-panels.mjs';
-import {rollEncounter,resolveEncounter} from '../game/league-encounters.mjs';
+import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState} from '../game/league-panels.mjs';
+import {rollEncounter} from '../game/league-encounters.mjs';
 import {rollLeagueDrops} from '../game/league-drops.mjs';
-import {createEldritchAtlas,toggleInfluence,rollAltar,createAltarRun,chooseAltar,recordMapBossKill,recordBossKill,canEnterBoss} from '../game/eldritch-atlas.mjs';
+import {createEldritchAtlas,toggleInfluence,rollAltar,createAltarRun,chooseAltar,recordMapBossKill,recordBossKill,canEnterBoss,consumeInvitation,altarEffects,normalizeEldritchAtlas,ELDRITCH_BOSSES} from '../game/eldritch-atlas.mjs';
 export {random} from './systems.mjs';
 
 const nodeMap=new Map(TREE_NODES.map(n=>[n.id,n]));
@@ -608,6 +608,8 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.recent={};
   s.wardBrokenUntil=0;
   s.clearProgress=0;
+  if(s.leagueUi?.ultimatum){s.leagueUi.ultimatum=null;s.leagueUi.ultimatumForce=0;
+    addLog(s,'boss','终局试炼失败：累积奖励全失。');}
   s.socketSlot='weapon';
   s.allies=newAllies();
   s.hunt=newHunt();
@@ -2595,6 +2597,23 @@ function calculateStats(s,inactiveEquipment={},context){
   result.enemyCritExtra=map.enemyCritExtra??.3;
   result.enemyAilmentChance=map.ailmentChance||0;
   result.enemyExtraAs=map.enemyExtraAs||null;
+  { // 古灵祭坛已选效果消费（本图内）。
+    const fx=altarFx(s),boss=!!s.enemy?.isBoss;
+    if(Object.keys(fx).length){
+      const extra={...(result.enemyExtraAs||{})};
+      const addExtra=(type,pct)=>{if(pct)extra[type]=(extra[type]||0)+pct/100;};
+      if(boss){addExtra('fire',fx.bossExtraFirePct);addExtra('cold',fx.bossExtraColdPct);
+        result.enemyFireResistance=(result.enemyFireResistance||0)+(fx.bossFireChaosResistPct||0)/100;
+        result.enemyChaosResistance=(result.enemyChaosResistance||0)+(fx.bossFireChaosResistPct||0)/100;
+        result.enemyColdResistance=(result.enemyColdResistance||0)+(fx.bossColdLightningResistPct||0)/100;
+        result.enemyLightningResistance=(result.enemyLightningResistance||0)+(fx.bossColdLightningResistPct||0)/100;
+      }else{addExtra('fire',fx.minionExtraFirePct);addExtra('cold',fx.minionExtraColdPct);
+        result.enemyAilmentChance+=((fx.minionIgniteChancePct||0)
+          +(fx.minionChillShockChancePct||0))/100;}
+      result.enemyExtraAs=extra;
+      result.altarEffects=fx;
+    }
+  }
   result.mapMonsterResist=map.monsterResist||0;
   result.mapMonsterPhysicalReduction=map.monsterPhysicalReduction||0;
   result.supportRepeats=support.repeat;
@@ -2906,6 +2925,10 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   result.damage=round(result.damage);
   result.regen=(result.regen+result.fullLife*result.lifeRegenPct)*(1+(result.lifeRegenRatePct||0))*(1-map.lessRegen)*(result.eternalYouth?.5:1);result.resistance-=map.resistLoss;
+  if(result.altarEffects?.reducedRecoveryPct){
+    result.lifeRecoveryRatePct-=result.altarEffects.reducedRecoveryPct/100;
+    result.energyShieldRecoveryRatePct-=result.altarEffects.reducedRecoveryPct/100;
+  }
   result.lifeRecoveryMod=Math.max(0,1+result.lifeRecoveryRatePct);
   result.esRecoveryMod=Math.max(0,1+result.energyShieldRecoveryRatePct);
   result.regen*=result.zealotsOath?result.esRecoveryMod:result.lifeRecoveryMod;
@@ -2973,6 +2996,16 @@ function calculateStats(s,inactiveEquipment={},context){
   result.coldResistance=clamp(result.resistance+result.coldResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
   result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
   result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,-2,Math.min(resistCapLimit,.75+result.maxChaosResistance));
+  if(result.altarEffects){
+    const fx=result.altarEffects,capCut=(fx.reducedMaxResistPct||0)/100;
+    if(capCut){result.fireResistance=Math.min(result.fireResistance,result.resistCap-capCut);
+      result.coldResistance=Math.min(result.coldResistance,result.resistCap-capCut);
+      result.lightningResistance=Math.min(result.lightningResistance,result.resistCap-capCut);}
+    const fc=(fx.monsterFireChaosPenetrationPct||0)/100,
+      cl=(fx.monsterColdLightningPenetrationPct||0)/100;
+    result.fireResistance-=fc;result.chaosResistance-=fc;
+    result.coldResistance-=cl;result.lightningResistance-=cl;
+  }
   result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   const enemyEvasion=monsterBaseEvasion(currentArea(s).level)*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
@@ -3185,6 +3218,21 @@ export function monsterStats(zone,isBoss=false,riftTier=0,inMap=false){
     accuracy:monsterBaseAccuracy(l),level:l,act:zone.act||10,inMap:!!inMap,
     interval:1/1.2};
 }
+// 迷宫「打得过」判定（用户定版：选迷宫、打得过给奖励，不点选领奖）：
+// 以该层迷宫首领（areaLevel 首领数值）估算击杀耗时与承受伤害，
+// 耗时 <= 300 秒且单次击中不致命、持续承伤不超过回复+血池/耗时即算打得过。
+export function labyrinthReady(s,tier){
+  const stats=getStats(s);
+  const boss=monsterStats({level:tier.areaLevel,act:10},true);
+  const bossHp=boss.maxHp;
+  const dps=Math.max(1,stats.dps||0,(stats.damage||0)/Math.max(.1,stats.interval||1));
+  const killSeconds=bossHp/dps;
+  const hit=boss.damage*(1-(stats.reduction||0))*(1-(stats.evasion||0)*.5);
+  const incomingDps=hit/boss.interval;
+  const sustain=(stats.regen||0)+stats.maxHp/Math.max(1,killSeconds)+stats.maxHp/3;
+  return {ready:killSeconds<=300&&hit<stats.maxHp&&incomingDps<=sustain*1.5,
+    killSeconds:Math.round(killSeconds),bossHp,hit:Math.round(hit)};
+}
 function spawnEnemy(s,player){
   const zone=currentArea(s),run=s.expedition?.run;
   const bossEvery=LOOT_TUNING.bossEvery;
@@ -3290,6 +3338,7 @@ function spawnEnemy(s,player){
   }
   const hunt=isBoss&&targetBoss(s);
   if(hunt){const e=s.enemy;e.huntId=hunt.id;e.name=hunt.boss;e.hp=e.maxHp=Math.round(e.maxHp*1.5);e.damage*=1.15;if(e.pack)e.pack.lastHp=e.hp;}
+  startLeagueEncounter(s,s.enemy,zone);
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
@@ -3410,13 +3459,22 @@ function storeDrop(s,item,quiet=false){
     if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已出售。`);
   }
 }
+function openMapAltar(s){
+  s.leagueUi??={};s.leagueUi.altar=null;s.leagueUi.altarRun=null;
+  if(s.activeMap)s.activeMap.eldritchInfluence=s.eldritch?.influence||null;
+  if(s.eldritch?.influence){
+    s.leagueUi.altarRun=createAltarRun(s.eldritch);
+    try{s.leagueUi.altar=rollAltar(s.eldritch,()=>random(s));
+      addLog(s,'boss','异能祭坛出现：在世界页二选一。');}catch{/* 无可用类别 */}
+  }
+}
 function finishMap(s){
   const active=s.activeMap,map=active.item;
   if(map.rarity==='rare'&&!s.mapCompletions[map.tier-1]){s.mapCompletions[map.tier-1]=true;addLog(s,'level',`首次完成 T${map.tier} 稀有地图。`);}
   const returned=generateMap(s,map.tier),extra=random(s)<.18?generateMap(s,Math.min(16,map.tier+1)):null;
   addLog(s,'boss',`完成 T${map.tier} ${map.name}。获得一张同阶地图。`);
-  s.activeMap=null;s.riftTier=0;clearPlayerAilments(s);soulRipperLoseCharges(s);const stored=storeMap(s,returned);
-  if(s.autoMaps){const next=s.maps.filter(m=>m.tier<=map.tier).sort((a,b)=>b.tier-a.tier||a.mods.length-b.mods.length)[0]||(!stored?returned:null);if(next){const index=s.maps.indexOf(next);if(index>=0)s.maps.splice(index,1);s.activeMap={item:next,kills:0,portals:6,entryLevel:mapLevel(s,next)};addLog(s,'travel',`自动开启 T${next.tier} ${next.name}。`);}}
+  s.activeMap=null;s.riftTier=0;clearPlayerAilments(s);soulRipperLoseCharges(s);if(s.leagueUi){s.leagueUi.altar=null;s.leagueUi.altarRun=null;}const stored=storeMap(s,returned);
+  if(s.autoMaps){const next=s.maps.filter(m=>m.tier<=map.tier).sort((a,b)=>b.tier-a.tier||a.mods.length-b.mods.length)[0]||(!stored?returned:null);if(next){const index=s.maps.indexOf(next);if(index>=0)s.maps.splice(index,1);s.activeMap={item:next,kills:0,portals:6,entryLevel:mapLevel(s,next)};openMapAltar(s);addLog(s,'travel',`自动开启 T${next.tier} ${next.name}。`);}}
   if(extra)storeMap(s,extra);
 }
 const enemyDamageFrames=new WeakMap();
@@ -3494,6 +3552,162 @@ function packDamageFactor(e){
   return LOOT_TUNING.packDamageBase+LOOT_TUNING.packDamageScale*
     Math.max(0,Math.min(1,pack.alive/pack.size));
 }
+
+// ---- 赛季材料单库存 / 遭遇 / 古灵祭坛接线 ----
+// 材料只进 state.league（grantLeagueMaterial），通货只进 state.currency，
+// 两套账不再并行。遭遇在 spawn 时掷、modifiers 套到本场敌人、击杀结算；
+// 仪式贡品与致命贪婪波次由玩家在赛季面板点选（leagueUi 待选状态）。
+function leagueStock(s){s.league??=createLeagueState();return s.league;}
+function grantDrop(s,id,count=1,level=currentArea(s).level){
+  const label=grantLeagueMaterial(leagueStock(s),id,count,()=>random(s),level);
+  if(label)return label;
+  if(s.currency[id]!==undefined){s.currency[id]+=count;
+    return CURRENCIES.find(c=>c.id===id)?.name||id;}
+  return null;
+}
+function grantRewardList(s,rewards,level){
+  const labels=[];
+  for(const r of rewards||[]){
+    const label=grantDrop(s,r.id,r.count||1,level);
+    if(label)labels.push(`${label} ×${r.count||1}`);
+  }
+  return labels;
+}
+const altarFx=s=>s.activeMap&&s.leagueUi?.altarRun
+  ?altarEffects(s.leagueUi.altarRun):{};
+function rollRitualOffers(s,level){
+  const pool=[
+    {id:'chaos',label:'混沌石',count:2,cost:60},{id:'regal',label:'富豪石',count:2,cost:50},
+    {id:'essence',label:'精华',count:1,cost:45},{id:'catalyst',label:'催化剂',count:1,cost:55},
+    {id:'alteration',label:'改造石',count:6,cost:35},{id:'vaal',label:'瓦尔宝珠',count:1,cost:80},
+    {id:'exalt-shard',label:'崇高石碎片',count:1,cost:90},
+    {id:'beast',label:'野兽',count:1,cost:50},
+    {id:'expedition-logbook',label:'探险日志',count:1,cost:100},
+  ];
+  const offers=[];
+  while(offers.length<3){
+    const pick=pool[Math.floor(random(s)*pool.length)];
+    if(!offers.some(o=>o.id===pick.id))offers.push({...pick});
+  }
+  return offers;
+}
+function startLeagueEncounter(s,e,zone){
+  if(e.isBoss||s.expedition?.run)return;
+  s.leagueUi??={};
+  // 致命贪婪下一波：强制续上同一遭遇，波次倍率叠加。
+  const forced=s.leagueUi.ultimatumForce;
+  let enc=null;
+  if(forced){
+    s.leagueUi.ultimatumForce=0;
+    enc={id:'ultimatum',encounterId:'ultimatum',name:'终局试炼',
+      modifiers:{enemyHpMultiplier:1.25+.15*forced,enemyDamageMultiplier:1.3+.12*forced,
+        quantityBonus:.2,rarityBonus:.2,extraPacks:1},rewards:[]};
+  }else{
+    enc=rollEncounter({level:zone.level,isMap:!!s.activeMap,
+      disabled:leagueStock(s).disabledEncounters||[]},()=>random(s));
+  }
+  if(!enc)return;
+  const m=enc.modifiers||{};
+  e.leagueEncounter=enc.id;e.leagueModifiers=m;
+  e.hp=e.maxHp=Math.round(e.maxHp*(m.enemyHpMultiplier||1));
+  e.damage*=(m.enemyDamageMultiplier||1);
+  if(m.extraPacks&&e.pack&&e.pack.phase==='pool'){
+    const memberHp=e.pack.memberHp;
+    e.pack.size+=m.extraPacks;e.pack.alive+=m.extraPacks;
+    e.hp=e.maxHp=e.hp+memberHp*m.extraPacks;e.packSize=e.pack.alive;
+  }
+  if(e.pack)e.pack.lastHp=e.hp;
+  e.leagueRewards=enc.rewards||[];
+  addLog(s,'boss',`赛季遭遇：${enc.name}。`);
+  if(enc.id==='ritual'&&!s.leagueUi.ritual)
+    s.leagueUi.ritual={tribute:0,offers:rollRitualOffers(s,zone.level)};
+  if(enc.id==='ultimatum'&&!s.leagueUi.ultimatum)
+    s.leagueUi.ultimatum={wave:1,pending:false,rewards:[]};
+}
+function settleLeagueEncounter(s,e,zone){
+  if(!e.leagueEncounter)return;
+  const id=e.leagueEncounter;
+  if(id==='ritual'){
+    s.leagueUi??={};
+    s.leagueUi.ritual??={tribute:0,offers:rollRitualOffers(s,zone.level)};
+    const gain=40+Math.floor(zone.level/2);
+    s.leagueUi.ritual.tribute+=gain;
+    addLog(s,'loot',`祭祀祭坛：贡品 +${gain}（持有 ${s.leagueUi.ritual.tribute}），在赛季面板兑换。`);
+    return;
+  }
+  if(id==='ultimatum'){
+    s.leagueUi??={};
+    const u=s.leagueUi.ultimatum??={wave:1,pending:false,rewards:[]};
+    u.rewards.push({id:u.wave>=3?'catalyst':'chaos',count:u.wave>=3?1:u.wave});
+    u.pending=true;
+    addLog(s,'loot',`终局试炼第 ${u.wave} 波完成：在赛季面板选择拿走奖励或继续下一波。`);
+    return;
+  }
+  const labels=grantRewardList(s,e.leagueRewards,zone.level);
+  if(labels.length)addLog(s,'loot',`赛季遭遇奖励：${labels.join('、')}。`);
+}
+// 非通货直掉生成真物品：深渊珠宝/隐匿装备/裂隙普通与强化传奇。
+const BREACH_UNIQUES={
+  normal:['pob/unique/amulet/The Halcyon','pob/unique/body/The Snowblind Grace',
+    "pob/unique/amulet/Xoph's Heart",'pob/unique/helmet/The Formless Flame',
+    "pob/unique/shield/Esh's Mirror",'pob/unique/amulet/Voice of the Storm',
+    "pob/unique/axe/Uul-Netol's Kiss",'pob/unique/shield/The Surrender',
+    'pob/unique/body/Skin of the Loyal'],
+  upgraded:['pob/unique/amulet/The Pandemonius',"pob/unique/amulet/Xoph's Blood",
+    'pob/unique/helmet/The Formless Inferno',"pob/unique/shield/Esh's Visage",
+    'pob/unique/amulet/Choir of the Storm',"pob/unique/axe/Uul-Netol's Embrace",
+    'pob/unique/boots/The Red Trail','pob/unique/claw/Hand of Wisdom and Action',
+    'pob/unique/amulet/Presence of Chayula'],
+};
+function storeLeagueItemDrop(s,drop,zone){
+  const level=clamp(zone.level,1,100);
+  if(drop.kind==='abyss-jewel'){
+    const jewel=rollJewel(()=>random(s),{kind:'abyss',level,id:uid(s,'jewel')});
+    s.jewelBag??=[];s.jewelBag.push(jewel);
+    addLog(s,'loot',`深渊珠宝掉落：${jewelName(jewel)}，已放入珠宝仓库。`);
+    return true;
+  }
+  if(drop.kind==='veiled-item'){
+    const item=generateItem(s,level,'rare');
+    const side=item.prefixes.length<3?'prefixes':item.suffixes.length<3?'suffixes':null;
+    if(side){
+      const pool=pobSpecialModsForItem(item,'veiled',side,usedAffixGroups(item));
+      if(pool.length){
+        const def=pool[Math.floor(random(s)*pool.length)];
+        const mod=makePobMod(item,def.id,()=>random(s));
+        if(mod){mod.unveilSeed=Math.floor(random(s)*0x100000000)>>>0;item[side].push(mod);}
+      }
+    }
+    storeDrop(s,item,true);
+    addLog(s,'loot',`隐匿装备掉落：${item.name}，在铸造页揭露。`);
+    return true;
+  }
+  if(drop.kind==='breach-unique'){
+    const names=BREACH_UNIQUES[drop.tier]||BREACH_UNIQUES.normal;
+    for(let tries=0;tries<names.length;tries++){
+      const name=names[Math.floor(random(s)*names.length)];
+      try{
+        const item=generateItem(s,Math.max(level,68),'unique',undefined,undefined,name);
+        if(drop.tier==='upgraded')item.breachUpgraded=true;
+        storeDrop(s,item,true);
+        addLog(s,'loot',`裂隙传奇${drop.tier==='upgraded'?'（强化）':''}掉落：${item.name}。`);
+        return true;
+      }catch{/* 该件不在池/物等不足，换一件 */}
+    }
+    return false;
+  }
+  return false;
+}
+function rollLeagueDirectDrops(s,zone,active){
+  for(const d of rollLeagueDrops({level:zone.level,isMap:!!active,
+      mapTier:active?.item.tier},()=>random(s))){
+    if(d.kind==='currency'){
+      const label=grantDrop(s,d.currencyId,d.count||1,zone.level);
+      if(label)addLog(s,'loot',`赛季直掉：${label} ×${d.count||1}。`);
+    }else storeLeagueItemDrop(s,d,zone);
+  }
+}
+
 // ---- 怪群成员掉落（plan 第 4/5 节）----
 // 每成员独立判定装备与通货；数量倍率换算判定次数，稀有倍率乘份额。
 function memberMultipliers(s,stats,kind){
@@ -3501,14 +3715,19 @@ function memberMultipliers(s,stats,kind){
   const e=s.enemy;
   const frozenBonus=e?.frozen>0?(stats.frozenItemRarity||0):0;
   const shockedBonus=e?.shockTime>0?(stats.shockedItemRarity||0):0;
+  const fx=altarFx(s),enc=e?.leagueModifiers||{};
   return {
     // Bisco's Collar: quantity from normal enemies, rarity from magic.
     quantity:quantityMultiplier({playerIIQ:(stats.itemQuantity||0)
       +(kind==='normal'?(stats.biscoNormalQuantity||0):0),
-      monsterQuantity:inherent.quantity,mapQuantity:mods.quantity}),
+      monsterQuantity:inherent.quantity,
+      mapQuantity:mods.quantity+(enc.quantityBonus||0)
+        +(fx.quantityPct||0)/100+(kind==='unique'?(fx.bossQuantityPct||0)/100:0)}),
     rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus
       +(kind==='magic'?(stats.biscoMagicRarity||0):0),
-      monsterRarity:inherent.rarity,mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor}),
+      monsterRarity:inherent.rarity,
+      mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor+(enc.rarityBonus||0)
+        +(fx.rarityPct||0)/100}),
     mods,
   };
 }
@@ -3536,12 +3755,20 @@ function rollMemberLoot(s,stats,kind,isBoss=false){
   const found=rollCurrencyDrops(s,zone.level,{multiplier:quantity,
     memberFactor:isBoss?1:LOOT_TUNING.currencyMemberFactor});
   if(e?.pack)e.pack.summary.currency+=found.length;
-  // 赛季抽象：直接掉落 + 几率遭遇（boss 必掷，普通按成员稀释）。
-  if(isBoss||random(s)<.02){
-    for(const d of rollLeagueDrops({level:zone.level,isMap:!!active},()=>random(s)))
-      if(s.currency[d.id]!==undefined)s.currency[d.id]+=d.count||1;
-    const enc=rollEncounter({level:zone.level,isMap:!!active},()=>random(s));
-    if(enc){const r=resolveEncounter(enc);for(const [id,n] of Object.entries(r.currency))if(s.currency[id]!==undefined)s.currency[id]+=n;addLog(s,'loot',r.message);}
+  // 赛季直掉：每成员按直掉表几率掷（通货类经 currencyId 入单库存，
+  // 非通货生成真物品）；通货池已无材料条目，不会双掉。
+  rollLeagueDirectDrops(s,zone,active);
+  // 祭坛通货几率：异能爪牙额外掉异能/基础通货，复制几率复制本成员通货。
+  {const fx=altarFx(s);
+   if(fx.eldritchCurrencyChancePct&&random(s)<fx.eldritchCurrencyChancePct/100){
+     const side=s.eldritch?.influence==='eater'?'ichor':'ember';
+     const rank=active.item.tier>=14?'grand':active.item.tier>=8?'greater':'lesser';
+     grantDrop(s,`${rank}-${side}`,1,zone.level);
+   }
+   if(fx.basicCurrencyChancePct&&random(s)<fx.basicCurrencyChancePct/100)
+     grantDrop(s,['transmute','alteration','augment','chance'][Math.floor(random(s)*4)],1,zone.level);
+   if(fx.currencyDuplicateChancePct&&found.length&&random(s)<fx.currencyDuplicateChancePct/100)
+     grantDrop(s,found[Math.floor(random(s)*found.length)],1,zone.level);
   }
   for(const id of found)
     if(CURRENCIES.find(c=>c.id===id).rate<=.0003)
@@ -3938,6 +4165,17 @@ function killEnemy(s,stats,context){
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
+  settleLeagueEncounter(s,e,zone);
+  if(e.isBoss&&active){
+    // 古灵：T14+ 影响地图首领计数，14/28 张掉邀请图。
+    if(s.eldritch?.influence){
+      const r=recordMapBossKill(s.eldritch,{tier:active.item.tier,
+        influence:active.eldritchInfluence||s.eldritch.influence});
+      s.eldritch=r.state;
+      if(r.counted)addLog(s,'loot',`古灵进度 ${r.progress.current}/28${r.invitation?`，获得${r.invitation.nameZh}！`:''}`);
+    }
+    // 万神殿升级捕获目标在奖励区标注（见 app godChip），此处真捕获已在上方。
+  }
   // 装备与通货按成员判定（成员死亡时已逐个结算，此处补齐剩余成员）。
   reconcilePack(s,stats);
   settleRemainingMembers(s,stats);
@@ -3983,7 +4221,23 @@ function killEnemy(s,stats,context){
   if(!run&&s.mapGiftClaimed&&random(s)<Math.min(1,(active?.035:.004)*encounterQuantity)){const tier=active?Math.max(1,active.item.tier-(random(s)<.3?1:0)):1;storeMap(s,generateMap(s,tier));}
   const previousLevel=s.level;
   while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;s.playerHp=getStats(s).maxHp;addLog(s,'level',`升至 ${s.level} 级，获得 1 点天赋。${s.level===20?'升华职业已解锁！':''}`);}
+  // 孵化器：击杀计数孵化（每 25 场孵一个，产通货/材料）。
+  {const mats=leagueStock(s).materials;
+   if(mats.incubator>0){
+     s.leagueUi??={};s.leagueUi.incubatorKills=(s.leagueUi.incubatorKills||0)+1;
+     if(s.leagueUi.incubatorKills>=25){
+       s.leagueUi.incubatorKills=0;mats.incubator--;
+       const label=grantDrop(s,['chaos','regal','essence','catalyst'][Math.floor(random(s)*4)],1,zone.level);
+       addLog(s,'loot',`孵化器孵化完成：${label}。`);
+     }
+   }}
   const finished=active&&++active.kills>=LOOT_TUNING.bossEvery.map;
+  if(active&&!finished&&s.eldritch?.influence&&active.kills%10===0
+      &&!s.leagueUi?.altar&&s.leagueUi?.altarRun){
+    try{s.leagueUi.altar=rollAltar(s.eldritch,()=>random(s),
+      {activeDownsideIds:s.leagueUi.altarRun.choices.map(c=>c.downside.id)});
+      addLog(s,'boss','异能祭坛出现：在世界页二选一。');}catch{/* 负面已取完 */}
+  }
   if(finished)finishMap(s);
   const travel=e.isBoss&&campaign&&s.autoAdvance&&nextMainlineZone(s.zoneId)!==null&&s.level>=advanceLevel(s);
   if(travel){
@@ -8201,12 +8455,12 @@ export function perform(s,type,p={}){
       if(s.activeMap)return outcome(false,'请先完成或放弃当前地图。');
       if(s.recovery>0)return outcome(false,'复苏结束后才能开启地图。');
       const i=s.maps.findIndex(m=>m.id===p.id);if(i<0)return outcome(false,'地图不在仓库中。');
-      const map=s.maps.splice(i,1)[0];s.retreat=null;s.failedEncounter=false;clearPlayerAilments(s);soulRipperLoseCharges(s);s.activeMap={item:map,kills:0,portals:6,entryLevel:mapLevel(s,map)};s.zoneId=FINAL_ZONE;s.riftTier=0;s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;s.running=true;return outcome(true,`消耗地图，开启 T${map.tier} ${map.name}。`);
+      const map=s.maps.splice(i,1)[0];s.retreat=null;s.failedEncounter=false;clearPlayerAilments(s);soulRipperLoseCharges(s);s.activeMap={item:map,kills:0,portals:6,entryLevel:mapLevel(s,map)};openMapAltar(s);s.zoneId=FINAL_ZONE;s.riftTier=0;s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;s.running=true;return outcome(true,`消耗地图，开启 T${map.tier} ${map.name}。`);
     }
     case 'map-abandon':{
       if(!s.activeMap)return outcome(false,'没有进行中的地图。');
       if(p.id!==undefined&&p.id!==s.activeMap.item.id)return outcome(false,'上一张地图已结束，当前地图未被放弃。');
-      s.activeMap=null;clearPlayerAilments(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,'当前地图已关闭，返回饲槽。');
+      s.activeMap=null;clearPlayerAilments(s);s.enemy=null;if(s.leagueUi){s.leagueUi.altar=null;s.leagueUi.altarRun=null;}setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,'当前地图已关闭，返回饲槽。');
     }
     case 'map-buy':if(s.bosses[FINAL_ZONE]<1)return outcome(false,'尚未解锁地图仪。');if(s.maps.length>=(s.activeMap?47:48))return outcome(false,'地图仓库已满；刷图期间为完成返还预留一格。');if(s.currency.chaos<3)return outcome(false,'一张 T1 地图需要 3 枚混沌石。');s.currency.chaos-=3;storeMap(s,generateMap(s,1));return outcome(true,'获得一张普通 T1 地图。');
     case 'map-hunt':{
@@ -8334,33 +8588,175 @@ export function perform(s,type,p={}){
         return outcome(false,`先完成${LABYRINTH_TIERS[order-1].name}。`);
       const need={normal:3,cruel:7,merciless:10,eternal:10}[p.id];
       if(!(s.bosses?.[ACT_FINAL_ZONES[need-1]]>0))return outcome(false,`打通第${need}章后开启试炼。`);
-      // 女神祭品已去掉（2026-12-30）：地图上选迷宫，打得过给奖励。
+      // 女神祭品已去掉（2026-12-30）：地图上选迷宫，打得过给奖励；
+      // 打不过不给（不是点选领奖），提示差距。
+      const ready=labyrinthReady(s,tier);
+      if(!ready.ready)return outcome(false,
+        `${tier.name}还打不过：预计击杀 ${ready.killSeconds} 秒、首领单次击中约 ${ready.hit}。提升装备/等级再来。`);
       s.labyrinths=[...(s.labyrinths||[]),p.id];
-      return outcome(true,`完成${tier.name}，升华点 +2。`);}
+      return outcome(true,`打通${tier.name}，升华点 +2。`);}
     case 'league':{
-      s.league??=createLeagueState();s.eldritch??=createEldritchAtlas();s.leagueUi??={};
+      leagueStock(s);s.eldritch??=createEldritchAtlas();s.leagueUi??={};
       const ui=p.uiAction,id=p.id;
-      const sel={ 'league-panel':'panel','league-essence':'selectedEssence','league-oil':'selectedOil','league-anoint-recipe':'selectedRecipe','league-lifeforce':'selectedLifeforce','league-harvest-craft':'selectedCraft','league-harvest-tag':'selectedTag','league-harvest-quality':'selectedQualityType','league-beast-craft':'selectedBeastCraft','league-merchant':'selectedMerchant','league-expedition-offer':'selectedOffer','league-catalyst':'selectedCatalyst','league-metamorph-part':'selectedPart'};
+      const sel={ 'league-panel':'panel','league-essence':'selectedEssence','league-essence-filter':'essenceFilter','league-oil':'selectedOil','league-anoint-recipe':'selectedRecipe','league-lifeforce':'selectedLifeforce','league-harvest-craft':'selectedCraft','league-harvest-tag':'selectedTag','league-harvest-quality':'selectedQualityType','league-beast-craft':'selectedBeastCraft','league-merchant':'selectedMerchant','league-catalyst':'selectedCatalyst','league-metamorph-part':'selectedPart','league-item':'selectedItemId'};
       if(sel[ui]){s.leagueUi[sel[ui]]=id;return outcome(true,'已选择。');}
-      if(ui==='league-influence'){s.eldritch=toggleInfluence(s.eldritch,id);return outcome(true,'古灵影响已切换。');}
+      if(ui==='league-section'){s.leagueUi.section=id;return outcome(true,'已选择。');}
+      if(ui==='league-encounter-toggle'){
+        const list=leagueStock(s).disabledEncounters??=[];
+        const i=list.indexOf(id);
+        if(i>=0)list.splice(i,1);else list.push(id);
+        leagueStock(s).disabledEncounters=list;
+        return outcome(true,i>=0?'遭遇已开启。':'遭遇已关闭。');}
+      if(ui==='league-influence'){
+        if(s.activeMap)return outcome(false,'地图进行中不能切换古灵影响，下一张图生效。');
+        s.eldritch=toggleInfluence(s.eldritch,id);
+        return outcome(true,s.eldritch.influence?'古灵影响已开启，下一张图出现祭坛。':'古灵影响已关闭。');}
       if(ui==='league-altar-choice'){
         if(!s.leagueUi.altar)return outcome(false,'当前没有祭坛。');
-        s.leagueUi.altarRun=chooseAltar(s.leagueUi.altarRun||createAltarRun(s.eldritch),s.leagueUi.altar,Number(id));
-        s.leagueUi.altar=null;return outcome(true,'祭坛选择已生效。');}
+        if(!s.activeMap)return outcome(false,'祭坛只在地图内生效。');
+        const r=chooseAltar(s.leagueUi.altarRun||createAltarRun(s.eldritch),
+          s.leagueUi.altar,Number(id));
+        if(!r.ok)return outcome(false,'祭坛选择无效（负面效果已取得或影响不符）。');
+        s.leagueUi.altarRun=r.run;s.leagueUi.altar=null;
+        return outcome(true,'祭坛选择已生效（本图）。');}
       if(ui==='league-boss'){
+        const boss=ELDRITCH_BOSSES[id];
+        if(!boss)return outcome(false,'古灵首领无效。');
         if(!canEnterBoss(s.eldritch,id))return outcome(false,'没有对应邀请图。');
-        const r=recordBossKill(s.eldritch,id,()=>random(s));s.eldritch=r.state||s.eldritch;
-        for(const d of r.rewards||[])if(s.currency[d.id]!==undefined)s.currency[d.id]+=d.count||1;
-        return outcome(true,'古灵首领已击败。');}
-      if(ui==='league-encounter-resolve')return outcome(true,'遭遇奖励已自动结算。');
-      if(ui==='league-apply'||ui==='league-corrupt-confirm'){
+        // 打得过判定同迷宫口径：打不过不消耗邀请图。
+        const ready=labyrinthReady(s,{areaLevel:boss.level});
+        if(!ready.ready)return outcome(false,
+          `${boss.nameZh}还打不过：预计击杀 ${ready.killSeconds} 秒、单次击中约 ${ready.hit}。邀请图未消耗。`);
+        const consumed=consumeInvitation(s.eldritch,id);
+        if(!consumed.ok)return outcome(false,'没有对应邀请图。');
+        s.eldritch=consumed.state;
+        const r=recordBossKill(s.eldritch,id,()=>random(s));
+        s.eldritch=r.state;
+        const labels=[];
+        for(const d of r.rewards||[]){
+          if(d.kind==='unique'){
+            labels.push(d.nameZh);
+            // 按英文名逐部位试传奇 id 生成真装备，池外退化为随机传奇。
+            let made=null;
+            for(const slot of SLOTS.map(x=>x.id)){
+              try{made=generateItem(s,Math.max(68,boss.level),'unique',slot,undefined,
+                `pob/unique/${slot}/${d.nameEn}`);break;}catch{/* 部位不符 */}
+            }
+            if(!made)made=generateItem(s,Math.max(68,boss.level),'unique');
+            storeDrop(s,made,true);
+          }else if(d.kind==='jewel'){
+            const jewel=rollJewel(()=>random(s),{kind:'normal',level:boss.level,id:uid(s,'jewel')});
+            s.jewelBag??=[];s.jewelBag.push(jewel);labels.push(d.nameZh);
+          }else if(d.kind==='voidstone'){labels.push(d.nameZh);}
+          else{const label=grantDrop(s,d.id,d.count||1,boss.level);if(label)labels.push(label);}
+        }
+        return outcome(true,`击败${boss.nameZh}！获得：${labels.join('、')}。`);}
+      if(ui==='league-ritual-buy'){
+        const ritual=s.leagueUi.ritual;
+        const offer=ritual?.offers?.[Number(id)];
+        if(!offer)return outcome(false,'没有可兑换的祭祀奖励。');
+        if(ritual.tribute<offer.cost)return outcome(false,`贡品不足（需 ${offer.cost}，持有 ${ritual.tribute}）。`);
+        ritual.tribute-=offer.cost;
+        const label=grantDrop(s,offer.id,offer.count,currentArea(s).level);
+        ritual.offers=rollRitualOffers(s,currentArea(s).level);
+        return outcome(true,`祭祀兑换：${label} ×${offer.count}，剩余贡品 ${ritual.tribute}。`);}
+      if(ui==='league-ritual-reroll'){
+        const ritual=s.leagueUi.ritual;
+        if(!ritual)return outcome(false,'还没有祭祀贡品。');
+        if(ritual.tribute<20)return outcome(false,'刷新奖励需要 20 贡品。');
+        ritual.tribute-=20;ritual.offers=rollRitualOffers(s,currentArea(s).level);
+        return outcome(true,'祭祀奖励已刷新。');}
+      if(ui==='league-ultimatum-take'){
+        const u=s.leagueUi.ultimatum;
+        if(!u?.pending)return outcome(false,'没有可拿走的试炼奖励。');
+        const labels=grantRewardList(s,u.rewards,currentArea(s).level);
+        s.leagueUi.ultimatum=null;
+        return outcome(true,`拿走试炼奖励：${labels.join('、')}。`);}
+      if(ui==='league-ultimatum-next'){
+        const u=s.leagueUi.ultimatum;
+        if(!u?.pending)return outcome(false,'当前不在试炼抉择点。');
+        u.wave++;u.pending=false;s.leagueUi.ultimatumForce=u.wave;
+        return outcome(true,`继续终局试炼第 ${u.wave} 波：下一场敌人显著强化，死亡奖励全失。`);}
+      if(ui==='league-material-use'){
+        const mats=leagueStock(s).materials;
+        if(!(mats[id]>0))return outcome(false,'材料不足。');
+        if(id==='delirium-orb'){
+          const map=s.maps.find(m=>m.id===p.itemId)||s.maps[0];
+          if(!map)return outcome(false,'地图仓库里没有可上谵妄的地图。');
+          if(map.delirium>=5)return outcome(false,'该地图谵妄已满（5 层）。');
+          mats[id]--;map.delirium=(map.delirium||0)+1;
+          return outcome(true,`谵妄宝珠已上图：T${map.tier} ${map.name} 谵妄 ${map.delirium} 层（数量/稀有提高，怪物强化）。`);
+        }
+        if(id==='timeless-map'){
+          if(s.activeMap)return outcome(false,'先完成当前地图。');
+          mats[id]--;
+          const jewel=rollJewel(()=>random(s),{kind:'normal',level:80,rarity:'rare',id:uid(s,'jewel')});
+          jewel.timeless=true;jewel.name=`永恒珠宝 · ${jewel.name}`;
+          s.jewelBag??=[];s.jewelBag.push(jewel);
+          const label=grantDrop(s,'chaos',3,80);
+          return outcome(true,`开启永恒地图：获得永恒珠宝（${jewelName(jewel)}）与${label} ×3。`);
+        }
+        if(id==='expedition-logbook'){
+          mats[id]--;
+          const labels=grantRewardList(s,[{id:'exotic-coinage',count:2},
+            {id:'astragali',count:2},{id:'scrap-metal',count:2},
+            {id:'burial-medallion',count:2},{id:'chaos',count:2}],80);
+          return outcome(true,`开启探险日志：${labels.join('、')}。探险商人处消费。`);
+        }
+        if(id==='legion-emblem'){
+          if((mats[id]||0)<4)return outcome(false,'军团徽章需要 4 枚开启军团冲突。');
+          mats[id]-=4;
+          const labels=grantRewardList(s,[{id:'incubator',count:2},
+            {id:'chaos',count:4},{id:'essence',count:1}],80);
+          return outcome(true,`军团冲突完成：${labels.join('、')}。`);
+        }
+        if(id==='incubator')return outcome(false,'孵化器击杀自动孵化（每 25 场一个），无需手动使用。');
+        return outcome(false,'该材料不能直接使用。');
+      }
+      if(ui==='league-corrupt-confirm'){
+        // 只切换确认状态，不直接执行；执行走 league-apply double-corrupt。
+        s.leagueUi.corruptConfirmed=s.leagueUi.corruptConfirmed!==true;
+        return outcome(true,s.leagueUi.corruptConfirmed
+          ?'已确认损毁风险，再点执行双重腐化。':'已取消确认。');}
+      if(ui==='league-expedition-offer'){
+        s.leagueUi.selectedOffer=id;
+        return perform(s,'league',{uiAction:'league-apply',id:'expedition-buy',itemId:p.itemId});}
+      if(ui==='league-restore-imprint'){
+        return perform(s,'league',{uiAction:'league-apply',id:'restore-imprint',
+          itemId:p.itemId,imprintId:id});}
+      if(ui==='league-apply'){
+        const action=id;
+        if(action==='double-corrupt'&&s.leagueUi.corruptConfirmed!==true)
+          return outcome(false,'先确认损毁风险再执行双重腐化。');
+        // 与铸造页同一套双重腐化实现（items/corruption.mjs）。
+        if(action==='double-corrupt'){
+          const itemId=p.itemId||s.leagueUi.selectedItemId;
+          const r=perform(s,'double-corrupt',{id:itemId,confirm:true});
+          if(r.ok)s.leagueUi.corruptConfirmed=false;
+          return r;
+        }
         s.league.currency=s.currency;s.league.inventory=s.inventory;
-        // 材料库存与通货同步：精华/油/催化剂等直接掉落进 currency。
-        s.league.essences[s.leagueUi.selectedEssence||'hatred-7']=(s.league.essences[s.leagueUi.selectedEssence||'hatred-7']||0)+(s.currency.essence||0);s.currency.essence=0;
-        const action=ui==='league-corrupt-confirm'?'double-corrupt':id;
-        const r=leagueAction(s.league,action,{...s.leagueUi,itemId:p.itemId,essenceId:s.leagueUi.selectedEssence,recipeId:s.leagueUi.selectedRecipe,craftId:s.leagueUi.selectedCraft,tag:s.leagueUi.selectedTag,qualityType:s.leagueUi.selectedQualityType,beastCraftId:s.leagueUi.selectedBeastCraft,merchantId:s.leagueUi.selectedMerchant,offerId:s.leagueUi.selectedOffer,catalystId:s.leagueUi.selectedCatalyst,partId:s.leagueUi.selectedPart,confirm:true,rng:()=>random(s)});
+        s.league.inventoryCapacity=effectiveBagLimit(s);
+        const targetId=p.itemId||s.leagueUi.selectedItemId;
+        const targetItem=s.inventory.find(i=>i.id===targetId)
+          ||Object.values(s.equipment).find(i=>i?.id===targetId)||null;
+        const r=leagueAction(s.league,action,{...s.leagueUi,
+          item:targetItem,itemId:targetId,
+          essenceId:s.leagueUi.selectedEssence,
+          recipeId:s.leagueUi.selectedRecipe,
+          craftId:action==='beast'?s.leagueUi.selectedBeastCraft:s.leagueUi.selectedCraft,
+          tag:s.leagueUi.selectedTag,qualityType:s.leagueUi.selectedQualityType,
+          merchantId:s.leagueUi.selectedMerchant,offerId:s.leagueUi.selectedOffer,
+          catalystId:s.leagueUi.selectedCatalyst,
+          imprintId:p.imprintId,confirm:true,rng:()=>random(s)});
+        if(r.ok&&action==='expedition-buy'&&r.item){
+          // 商人装备模板补全为真装备（基底/词缀/插槽）。
+          const idx=s.inventory.indexOf(r.item);
+          if(idx>=0){const made=generateItem(s,r.item.level||80,'rare',r.item.slot);
+            s.inventory[idx]=made;settleItem(s,'bag',made);}
+        }
         return outcome(r.ok,r.message);}
-      return outcome(true,'已选择。');}
+      return outcome(false,'未知的赛季操作。');}
     case 'zone':{
       if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const id=Number(p.zoneId);if(!Number.isInteger(id)||id<0||id>FINAL_ZONE||!zoneUnlocked(s.highestZone,id))return outcome(false,'先击败前一区域的首领解锁。');if(id===s.zoneId&&!s.riftTier)return outcome(true,'你已经在这个区域。');s.riftTier=0;s.retreat=null;s.failedEncounter=false;s.zoneId=id;soulRipperLoseCharges(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,`已前往${ZONES[id].name}。`);
     }
@@ -8395,6 +8791,70 @@ export function perform(s,type,p={}){
   if(res?.ok&&type!=='allocate')addLog(s,'system',res.message);
   return res;
 }
+// leagueUi 只保留已知键（别名清理）：面板选择/祭坛/仪式/试炼待选状态。
+// 形状不对直接拒绝存档，不静默吞掉玩家进度。
+function validateLeagueUi(raw){
+  if(raw===undefined)return {};
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('赛季界面状态无效。');
+  const out={};
+  const strKeys=['panel','section','selectedEssence','essenceFilter','selectedOil',
+    'selectedRecipe','selectedLifeforce','selectedCraft','selectedTag',
+    'selectedQualityType','selectedBeastCraft','selectedMerchant',
+    'selectedOffer','selectedCatalyst','selectedPart','selectedItemId'];
+  for(const key of strKeys){
+    if(raw[key]===undefined)continue;
+    if(typeof raw[key]!=='string'||raw[key].length>80)throw Error('赛季界面状态无效。');
+    out[key]=raw[key];
+  }
+  if(raw.corruptConfirmed!==undefined){
+    if(typeof raw.corruptConfirmed!=='boolean')throw Error('赛季界面状态无效。');
+    out.corruptConfirmed=raw.corruptConfirmed;
+  }
+  if(raw.incubatorKills!==undefined){
+    if(!Number.isInteger(raw.incubatorKills)||raw.incubatorKills<0||raw.incubatorKills>=25)
+      throw Error('孵化器进度无效。');
+    out.incubatorKills=raw.incubatorKills;
+  }
+  const altarChoice=c=>c&&typeof c==='object'
+    &&['player','minions','boss'].includes(c.category)
+    &&c.upside&&typeof c.upside.id==='string'&&c.downside&&typeof c.downside.id==='string';
+  if(raw.altar!==undefined&&raw.altar!==null){
+    const a=raw.altar;
+    if(!a||!['exarch','eater'].includes(a.influence)||!Array.isArray(a.choices)
+      ||a.choices.length!==2||!a.choices.every(altarChoice))
+      throw Error('异能祭坛状态无效。');
+    out.altar=structuredClone(a);
+  }
+  if(raw.altarRun!==undefined&&raw.altarRun!==null){
+    const r=raw.altarRun;
+    if(!r||!['exarch','eater'].includes(r.influence)||!Array.isArray(r.choices)
+      ||r.choices.length>8||!r.choices.every(altarChoice))
+      throw Error('异能祭坛状态无效。');
+    out.altarRun=structuredClone(r);
+  }
+  if(raw.ritual!==undefined&&raw.ritual!==null){
+    const r=raw.ritual;
+    if(!r||!Number.isSafeInteger(r.tribute)||r.tribute<0||!Array.isArray(r.offers)
+      ||r.offers.length>3||r.offers.some(o=>!o||typeof o.id!=='string'
+        ||!Number.isSafeInteger(o.count)||!Number.isSafeInteger(o.cost)))
+      throw Error('祭祀状态无效。');
+    out.ritual=structuredClone(r);
+  }
+  if(raw.ultimatum!==undefined&&raw.ultimatum!==null){
+    const u=raw.ultimatum;
+    if(!u||!Number.isInteger(u.wave)||u.wave<1||u.wave>10
+      ||typeof u.pending!=='boolean'||!Array.isArray(u.rewards)
+      ||u.rewards.some(r=>!r||typeof r.id!=='string'||!Number.isSafeInteger(r.count)))
+      throw Error('终局试炼状态无效。');
+    out.ultimatum=structuredClone(u);
+  }
+  if(raw.ultimatumForce!==undefined){
+    if(!Number.isInteger(raw.ultimatumForce)||raw.ultimatumForce<0||raw.ultimatumForce>10)
+      throw Error('终局试炼状态无效。');
+    out.ultimatumForce=raw.ultimatumForce;
+  }
+  return out;
+}
 export function serializeGame(s){
   if(s.sandbox!==undefined)throw Error('沙盒副本不能保存为正式角色。');
   // Persist a valid manual-placement layout for every bag/stash item,
@@ -8404,6 +8864,11 @@ export function serializeGame(s){
     activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed),
     warcryEvents:(s.warcryEvents||[]).filter(entry=>s.elapsed-entry.at<4)};
   delete save.pendingExertWarcries;
+  // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
+  // 否则通货与行囊会在存档里复制一份。
+  if(save.league){save.league={...save.league};
+    delete save.league.currency;delete save.league.inventory;
+    delete save.league.inventoryCapacity;}
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
   if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||'',preset:save.lootFilter.preset||null};
@@ -8608,6 +9073,8 @@ export function deserializeGame(text){
     if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
     if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
     if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
+    if(item.anointment!==undefined&&(!item.anointment||typeof item.anointment.recipeId!=='string'||typeof item.anointment.notable!=='string'||!item.anointment.stats||typeof item.anointment.stats!=='object'||Object.values(item.anointment.stats).some(v=>!Number.isFinite(v))))throw Error('涂油无效。');
+    if(item.qualityEnchant!==undefined&&(!item.qualityEnchant||!['attack','defence','speed'].includes(item.qualityEnchant.type)))throw Error('品质附魔无效。');
     validateCorruption(item);
     const elevatedInfluences=new Set();
     if(typeof item.name!=='string'||item.name.length>150||typeof item.baseName!=='string'||item.baseName.length>60)throw Error('装备名称无效。');
@@ -8794,7 +9261,11 @@ export function deserializeGame(text){
     const banditIds=['alira','kraityn','oak','killAll'];
     if(raw.bandit!==null&&raw.bandit!==undefined&&!banditIds.includes(raw.bandit))throw Error('盗贼选择无效。');
     if(raw.bandit&&!(raw.bosses?.[ACT_FINAL_ZONES[1]]>0))throw Error('盗贼选择超出进度。');
-    raw.pantheonUpgrades??=[];raw.labyrinths??=[];raw.offerings??=0;raw.throneRedeemed??=0;raw.league??=createLeagueState();raw.eldritch??=createEldritchAtlas();raw.leagueUi??={};for(const c of CURRENCIES)raw.currency[c.id]??=0;
+    raw.pantheonUpgrades??=[];raw.labyrinths??=[];raw.offerings??=0;raw.throneRedeemed??=0;
+    raw.league=normalizeLeagueState(raw.league??createLeagueState());
+    raw.eldritch=normalizeEldritchAtlas(raw.eldritch??{});
+    raw.leagueUi=validateLeagueUi(raw.leagueUi);
+    for(const c of CURRENCIES)raw.currency[c.id]??=0;
     const godById=new Map(PANTHEON_GODS.map(g=>[g.id,g]));
     for(const [field,tier] of [['pantheonMajor','major'],['pantheonMinor','minor']]){
       const id=raw[field];if(id===null||id===undefined)continue;

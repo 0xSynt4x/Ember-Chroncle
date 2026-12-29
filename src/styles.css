@@ -1752,3 +1752,30 @@ h1,h2,h3{font-family:var(--sans)}
 .choice-chip small{color:var(--muted);font-size:10px}
 .choice-chip:disabled{opacity:.4}
 .campaign-node.optional .campaign-node-dot{width:26px;height:26px;border-style:dashed;opacity:.85}
+
+/* 赛季分区与奖励分组（2026-12-30 UI 修复批） */
+.league-view{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:#14161c}
+.league-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.league-head h3{margin:0;font:600 17px var(--serif);color:var(--gold)}
+.league-row{display:flex;flex-wrap:wrap;gap:8px}
+.league-chip{min-width:0;min-height:44px;align-content:center}
+.league-tab{font-weight:600}
+.league-tab-icon{color:#9a7a42;margin-right:6px}
+.league-group{margin-top:12px}
+.league-group-title{margin:0 0 8px;font-size:13px;color:var(--muted);letter-spacing:.04em}
+.league-note{margin-left:8px;font-size:11px;color:#9a7a42}
+.league-stock,.league-preview,.league-empty{margin:0;color:var(--muted);font-size:13px}
+.league-preview{margin-bottom:8px;color:var(--ink)}
+.league-apply{border-color:#9a7a42;background:#1a1712;color:var(--gold);font-weight:600}
+.league-pending{margin:10px 0;padding:10px;border:1px solid #9a7a42;border-radius:12px;background:#1a1712}
+.league-taken{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+.league-altar-choice{flex:1 1 260px;text-align:left}
+.reward-section{margin-top:14px}
+.reward-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;font:600 16px var(--serif);color:var(--gold)}
+.reward-group{margin-top:12px}
+.reward-group-title{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;color:var(--muted)}
+.reward-claimable{padding:1px 8px;border-radius:999px;background:#ff7a2f;color:#14161c;font-size:11px;font-weight:700}
+.reward-chip.locked{opacity:.45}
+.reward-chip.selected{border-color:#c9a45c;background:#1a1712;box-shadow:inset 0 0 0 1px #c9a45c66}
+.reward-chip.done{border-color:#3f7a4d;background:#101a12}
+.reward-chip.claimable{border-color:#ff7a2f}

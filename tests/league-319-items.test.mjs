@@ -139,6 +139,12 @@ test('永恒迷宫不要女神祭品：数据层不要求，引擎零祭品可�
   assert.equal(labyrinthTier('eternal').requiresOffering, false);
 
   const s = createGame('ranger', 31901);
+  s.level = 100;
+  for (const slot of ['helmet','gloves','boots','belt','amulet','ring1','ring2'])
+    s.equipment[slot] = generateItem(s, 80, 'rare', slot);
+  s.equipment.weapon = generateItem(s, 80, 'unique', 'weapon', 'bow', 'pob/unique/bow/Chin Sol');
+  for (const g of Object.values(s.gems)) g.level = 20;
+  for (const g of Object.values(s.gemInstances)) g.level = 20;
   for (const zone of ACT_FINAL_ZONES) s.bosses[zone] = 1;
   s.offerings = 0;
   for (const id of ['normal', 'cruel', 'merciless']) {

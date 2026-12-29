@@ -167,12 +167,23 @@ test('Oro only grants on a new attack ignite; an existing ignite and its DoT tic
     if (ignited) applied = state;
   }
   assert.ok(applied, 'seeded attacks should produce an ignite');
-  const generated = applied.charges.stats.generated;
+  const generated = applied.charges.stacks.frenzy.length;
   const hp = applied.enemy.hp;
-  gemRuntimeFor(applied,activeGem(applied).id).actionTimer = 60;
+  // 停掉全部宝石计时，只让点燃 DoT 跳，不混入其他攻击点燃。
+  for (const group of equippedGemGroups(applied))
+    for (const member of group.active)
+      if (member.instance) gemRuntimeFor(applied, member.instance.id).actionTimer = 60;
+  applied.attackTimer = 60;
+  // 卸下全部主动宝石，确保 advance 期间只有点燃 DoT、没有第二次攻击。
+  for (const group of equippedGemGroups(applied))
+    for (const member of group.active)
+      if (member.instance)
+        act(applied, 'gem-unsocket', {slot: group.equipmentSlot, index: member.socketIndex});
+  // 怪群成员血量拉满，避免点燃 DoT 击杀随从触发击杀得球混入计数。
+  if (applied.enemy.pack) for (const m of applied.enemy.pack.members || []) m.hp = 1e12;
   advanceGame(applied, .75);
   assert.ok(applied.enemy.hp < hp, 'the existing ignite should tick');
-  assert.equal(applied.charges.stats.generated, generated, 'DoT ticks are not attack ignite events');
+  assert.equal(applied.charges.stacks.frenzy.length, generated, 'DoT ticks are not attack ignite events');
 
   const existing = encounter("Oro's Sacrifice");
   const body=existing.equipment.body;

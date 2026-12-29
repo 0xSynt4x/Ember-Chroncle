@@ -1,5 +1,5 @@
 import { baseDefinition } from './item-bases.mjs';
-import { pobModStats } from './pob-mods.mjs';
+import { pobMod, pobModStats } from './pob-mods.mjs';
 import { pobUniqueDefinition, pobUniqueStats, mirroredEquipment } from './pob-uniques.mjs';
 import { corruptionLines } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
@@ -42,7 +42,9 @@ export function gearStats(item, s, isAttack) {
       ...(item.prefixes || []).flatMap(a => [a.id, a.unveiled ? 1 : 0, ...(a.values || [])]),
       ...(item.suffixes || []).flatMap(a => [a.id, a.unveiled ? 1 : 0, ...(a.values || [])]),
       ...(item.implicits || []).flatMap(a => [a.id || a.stat || '', a.value]),
-      item.corruptionMods?.length || 0].join(',');
+      item.corruptionMods?.length || 0, item.anointment?.recipeId || '',
+      item.catalyst ? `${item.catalyst.id}:${item.catalyst.quality}` : '',
+      item.qualityEnchant?.type || ''].join(',');
     const hit = gearCache.get(item);
     if (hit?.sig === sig) return hit.result;
     const result = gearStatsUncached(item, s, isAttack);
@@ -96,10 +98,27 @@ function gearStatsUncached(item, s, isAttack) {
   }
   for (const mod of [...item.prefixes, ...item.suffixes]) {
     const effects = pobModStats(mod);
+    // Catalyst quality scales affixes carrying the catalyst tag.
+    const scale = item.catalyst && (pobMod(mod.id)?.tags || []).includes(item.catalyst.tag)
+      ? 1 + item.catalyst.quality / 100 : 1;
     for (const [scope, target] of [['local',local], ['global',global]]) {
       for (const [key, value] of Object.entries(effects[scope])) {
-        add(target, key, value);
+        add(target, key, value * scale);
       }
+    }
+  }
+  // Anointment grants the notable's stats while worn.
+  if (item.anointment?.stats)
+    for (const [key, value] of Object.entries(item.anointment.stats))
+      if (typeof value === 'number') add(global, key, value);
+  // Harvest quality enchant: per 8% quality, +1% of its channel.
+  if (item.qualityEnchant?.type && item.quality > 0) {
+    const bonus = Math.floor(item.quality / 8) / 100;
+    if (item.qualityEnchant.type === 'attack') add(global, 'attackSpeed', bonus);
+    else if (item.qualityEnchant.type === 'speed') add(global, 'movementSpeed', bonus);
+    else if (item.qualityEnchant.type === 'defence') {
+      add(global, 'armorPct', bonus); add(global, 'evasionPct', bonus);
+      add(global, 'energyShieldPct', bonus);
     }
   }
   const quality = 1 + item.quality / 100;

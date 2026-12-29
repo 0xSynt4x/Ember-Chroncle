@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
+import {isLeagueMaterialId} from '../src/game/league-panels.mjs';
 import {
   LEAGUE_DROPS, LEAGUE_DROP_CATALOG, BLIGHT_OILS, REPLICA_DROP_POLICY,
   ELDRITCH_INVITATION_DROPS, leagueDropById, leagueDropChance,
@@ -18,7 +19,7 @@ function seq(...values){
 }
 const approx=(a,b)=>Math.abs(a-b)<1e-12;
 
-test('catalog covers every direct-drop family with real currency ids; replica stays in normal pool',()=>{
+test('catalog covers every direct-drop family with real currency/material ids; replica stays in normal pool',()=>{
   assert.equal(LEAGUE_DROP_CATALOG,LEAGUE_DROPS);
   assert.deepEqual(LEAGUE_DROPS.map(e=>e.id),[
     'harbinger','abyss-jewel','veiled-item','delirium-orb','oil',
@@ -33,7 +34,7 @@ test('catalog covers every direct-drop family with real currency ids; replica st
     if(entry.deterministic) assert.equal(entry.baseChance,0);
     else assert.ok(entry.baseChance>0&&entry.baseChance<.01);
     if(entry.kind==='currency'&&entry.currencyId)
-      assert.ok(currencyIds.has(entry.currencyId),`unknown currency id ${entry.currencyId}`);
+      assert.ok(currencyIds.has(entry.currencyId)||isLeagueMaterialId(entry.currencyId),`unknown drop id ${entry.currencyId}`);
     assert.equal(leagueDropById(entry.id),entry);
   }
   assert.equal(leagueDropById('nope'),null);
@@ -45,9 +46,9 @@ test('catalog covers every direct-drop family with real currency ids; replica st
   assert.equal(REPLICA_DROP_POLICY.separateRoll,false);
   assert.match(REPLICA_DROP_POLICY.note,/普通传奇池/);
   assert.ok(!LEAGUE_DROPS.some(e=>/replica/i.test(e.id)));
-  // Oils: twelve real currency ids, weights/minLevels strictly ordered.
-  assert.equal(BLIGHT_OILS.length,12);
-  for(const oil of BLIGHT_OILS) assert.ok(currencyIds.has(oil.id),oil.id);
+  // Oils: thirteen kinds into league single stock, weights ordered.
+  assert.equal(BLIGHT_OILS.length,13);
+  for(const oil of BLIGHT_OILS) assert.ok(isLeagueMaterialId(oil.id),oil.id);
   for(let i=1;i<BLIGHT_OILS.length;i++){
     assert.ok(BLIGHT_OILS[i].weight<BLIGHT_OILS[i-1].weight);
     assert.ok(BLIGHT_OILS[i].minLevel>=BLIGHT_OILS[i-1].minLevel);

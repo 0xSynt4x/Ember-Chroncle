@@ -33,8 +33,8 @@
 // full 3.19 tables; each entry is real data the actions below settle.
 
 import {POB_ESSENCES} from '../data/pob-mod-data.mjs';
-import {makePobMod, pobModsForItem, pobSpecialModsForItem, rerollPobMod, rollPobMod, rollRange} from '../items/pob-mods.mjs';
-import {corruptionPool, DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
+import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod, rollRange} from '../items/pob-mods.mjs';
+import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
 
 export {DOUBLE_CORRUPT_COST};
 
@@ -56,10 +56,10 @@ export const LEAGUE_PANELS = [
 const ESSENCE_TIER_ZH = {Whispering:'低语', Muttering:'呢喃', Weeping:'哀泣', Wailing:'悲鸣',
   Screaming:'尖啸', Shrieking:'咆哮', Deafening:'震耳'};
 const ESSENCE_TYPE_ZH = {Hatred:'憎恨', Woe:'悲伤', Greed:'贪婪', Contempt:'蔑视', Sorrow:'悲哀',
-  Anger:'愤怒', Torment:'折磨', Fear:'恐惧', Suffering:'苦难', Rage:'狂怒', Wrath:'愤怒',
-  Doubt:'疑虑', Anguish:'痛苦', Loathing:'厌恶', Spite:'怨恨', Zeal:'热忱', Misery:'苦难',
-  Dread:'恐惧', Scorn:'轻蔑', Envy:'嫉妒', Hysteria:'歇斯底里', Insanity:'疯狂',
-  Horror:'恐惧', Delirium:'谵妄'};
+  Anger:'愤怒', Torment:'折磨', Fear:'恐惧', Suffering:'苦难', Rage:'狂怒', Wrath:'怒火',
+  Doubt:'疑虑', Anguish:'痛苦', Loathing:'厌恶', Spite:'怨恨', Zeal:'热忱', Misery:'悲惨',
+  Dread:'畏惧', Scorn:'轻蔑', Envy:'嫉妒', Hysteria:'歇斯底里', Insanity:'疯狂',
+  Horror:'惊恐', Delirium:'谵妄'};
 function essenceNameZh(name) {
   const m = /^(?:(\w+) )?Essence of (\w+)$/.exec(name || '');
   return m ? `${m[1] ? ESSENCE_TIER_ZH[m[1]] || '' : ''}${ESSENCE_TYPE_ZH[m[2]] || ''}精华` : '精华';
@@ -86,18 +86,18 @@ export const OILS = [
 // Simplified anoint recipes (notable + the three oils it costs). Amulets
 // take any recipe; rings take the same recipe in this panel.
 export const ANOINT_RECIPES = [
-  {id:'constitution', notable:'体魄', oils:['crimson','crimson','golden']},
-  {id:'heart-of-flame', notable:'烈焰之心', oils:['crimson','crimson','crimson']},
-  {id:'heart-of-ice', notable:'寒冰之心', oils:['azure','azure','azure']},
-  {id:'heart-of-thunder', notable:'雷霆之心', oils:['teal','teal','teal']},
-  {id:'whispers-of-doom', notable:'厄运低语', oils:['golden','golden','golden']},
-  {id:'charisma', notable:'魅力', oils:['golden','opalescent','azure']},
-  {id:'influence', notable:'影响力', oils:['silver','silver','silver']},
-  {id:'solipsism', notable:'唯我论', oils:['black','black','black']},
-  {id:'tranquility', notable:'宁静', oils:['azure','azure','opalescent']},
-  {id:'cleansed-thoughts', notable:'纯净思想', oils:['sepia','sepia','sepia']},
-  {id:'diamond-skin', notable:'钻石皮肤', oils:['sepia','amber','verdant']},
-  {id:'finesse', notable:'灵巧', oils:['clear','sepia','amber']},
+  {id:'constitution', notable:'体质', oils:['crimson','crimson','golden'], stats:{maxHp:20,hpPct:.1}, desc:'最大生命 +20，最大生命 +10%'},
+  {id:'heart-of-flame', notable:'烈焰之心', oils:['crimson','crimson','crimson'], stats:{firePct:.3,firePenetration:.06}, desc:'火焰伤害 +30%，穿透火焰抗性 +6%'},
+  {id:'heart-of-ice', notable:'寒冰之心', oils:['azure','azure','azure'], stats:{coldPct:.3,coldPenetration:.06}, desc:'冰霜伤害 +30%，穿透冰霜抗性 +6%'},
+  {id:'heart-of-thunder', notable:'雷霆之心', oils:['teal','teal','teal'], stats:{lightningPct:.3,lightningPenetration:.06}, desc:'闪电伤害 +30%，穿透闪电抗性 +6%'},
+  {id:'whispers-of-doom', notable:'末日低语', oils:['golden','golden','golden'], stats:{additionalCurse:1}, desc:'你可以额外施加一个诅咒'},
+  {id:'charisma', notable:'魅力', oils:['golden','opalescent','azure'], stats:{manaReservationEfficiency:.16,auraEffectPct:.06}, desc:'保留效率 +16%，光环效果 +6%'},
+  {id:'influence', notable:'影响力', oils:['silver','silver','silver'], stats:{auraEffectPct:.14}, desc:'光环效果 +14%'},
+  {id:'divine-judgement', notable:'神圣审判', oils:['black','black','black'], stats:{elementalDamagePct:.5}, desc:'元素伤害 +50%'},
+  {id:'breath-of-flames', notable:'烈焰之息', oils:['azure','azure','opalescent'], stats:{fireDotMultiplier:.1,firePct:.3}, desc:'火焰持续伤害加成 +10%，火焰伤害 +30%'},
+  {id:'heart-of-oak', notable:'橡木之心', oils:['sepia','sepia','sepia'], stats:{hpPct:.08,stunAvoidance:.2}, desc:'最大生命 +8%，避免晕眩几率 +20%'},
+  {id:'diamond-skin', notable:'钻石皮肤', oils:['sepia','amber','verdant'], stats:{resistance:.15}, desc:'全部元素抗性 +15%'},
+  {id:'finesse', notable:'灵巧', oils:['clear','sepia','amber'], stats:{attackSpeed:.08,dexterity:20,accuracyPct:.15}, desc:'攻击速度 +8%，敏捷 +20，命中值 +15%'},
 ];
 
 export const CATALYSTS = [
@@ -127,6 +127,8 @@ export const HARVEST_CRAFTS = [
   {id:'reroll-values', name:'重随机全部词缀数值', cost:{wild:50, vivid:50}},
   {id:'fracture', name:'随机分裂一条词缀', cost:{primal:10000}},
   {id:'quality-enchant', name:'品质附魔（攻击/防御/速度）', cost:{vivid:200}},
+  {id:'keep-prefixes', name:'重铸稀有装备（保留前缀）', cost:{vivid:100}},
+  {id:'keep-suffixes', name:'重铸稀有装备（保留后缀）', cost:{vivid:100}},
 ];
 
 export const BEAST_CRAFTS = [
@@ -165,6 +167,15 @@ export const EXPEDITION_OFFERS = [
   {id:'rog-divine', merchant:'rog', name:'神圣石 ×1', cost:{'exceptional-broken-circle':1}, reward:{currency:{divine:1}}},
   {id:'dannig-exchange', merchant:'dannig', name:'文物兑换：高阶太阳文物', cost:{'greater-order':1}, reward:{artifacts:{'greater-sun':1}}},
   {id:'dannig-vaal', merchant:'dannig', name:'瓦尔宝珠 ×2', cost:{'grand-order':1}, reward:{currency:{vaal:2}}},
+  {id:'tujen-ancient', merchant:'tujen', name:'远古石 ×1', cost:{'exceptional-black-scythe':2}, reward:{currency:{ancient:1}}},
+  {id:'tujen-chaos-shard', merchant:'tujen', name:'混沌石碎片 ×10', cost:{'lesser-black-scythe':2}, reward:{currency:{'chaos-shard':10}}},
+  {id:'gwennen-amulet', merchant:'gwennen', name:'未鉴定稀有项链', cost:{'greater-sun':1},
+    reward:{item:{baseId:'Metadata/Items/Amulets/Amulet1', slot:'amulet', rarity:'rare', level:80, prefixes:[], suffixes:[]}}},
+  {id:'gwennen-regal', merchant:'gwennen', name:'富豪石 ×2', cost:{'lesser-sun':4}, reward:{currency:{regal:2}}},
+  {id:'rog-exalt', merchant:'rog', name:'崇高石 ×1', cost:{'exceptional-broken-circle':2}, reward:{currency:{exalt:1}}},
+  {id:'rog-chaos', merchant:'rog', name:'混沌石 ×4', cost:{'greater-broken-circle':1}, reward:{currency:{chaos:4}}},
+  {id:'dannig-logbook', merchant:'dannig', name:'探险日志 ×1', cost:{'grand-order':2}, reward:{materials:{'expedition-logbook':1}}},
+  {id:'dannig-coin', merchant:'dannig', name:'异国货币 ×2', cost:{'greater-order':1}, reward:{coins:{'exotic-coinage':2}}},
 ];
 
 export function createLeagueState(overrides = {}) {
@@ -173,6 +184,7 @@ export function createLeagueState(overrides = {}) {
     lifeforce:{wild:0, vivid:0, primal:0},
     beasts:[], imprints:[], metamorphParts:[], metamorph:null,
     expeditionArtifacts:{}, expeditionCoins:{}, expeditionStock:{}, expeditionRerolls:{},
+    materials:{}, disabledEncounters:[],
     inventory:[], ...overrides,
   };
 }
@@ -289,7 +301,7 @@ export function anoint(state, params = {}) {
   if (!canPay(state.oils, cost)) return fail('圣油不足。');
   pay(state.oils, cost);
   const replaced = item.anointment?.notable;
-  item.anointment = {recipeId:recipe.id, notable:recipe.notable, oils:[...recipe.oils]};
+  item.anointment = {recipeId:recipe.id, notable:recipe.notable, oils:[...recipe.oils], stats:{...recipe.stats}, desc:recipe.desc};
   return ok(`已涂油「${recipe.notable}」${replaced ? `，替换原「${replaced}」` : ''}。`,
     {item, recipe});
 }
@@ -382,6 +394,17 @@ export function harvestCraft(state, params = {}) {
     if (affixesOf(clone).some(a => a.fractured)) return fail('已有分裂词缀。');
     const choices = affixesOf(clone);
     choices[Math.floor(rng() * choices.length)].fractured = true;
+  } else if (craft.id === 'keep-prefixes' || craft.id === 'keep-suffixes') {
+    const keep = craft.id === 'keep-prefixes' ? 'prefixes' : 'suffixes';
+    const other = keep === 'prefixes' ? 'suffixes' : 'prefixes';
+    const kept = clone[other].filter(a => a.fractured);
+    const target = Math.max(1, clone[other].length);
+    clone[other] = kept;
+    while (clone[other].length < target) {
+      const mod = rollPobMod(clone, other, rng, usedGroups(clone));
+      if (!mod) break;
+      clone[other].push(mod);
+    }
   } else if (craft.id === 'quality-enchant') {
     const type = params.qualityType;
     if (!['attack','defence','speed'].includes(type)) return fail('请选择品质附魔类型。');
@@ -542,6 +565,8 @@ export function expeditionBuy(state, params = {}) {
   (state.expeditionStock ??= {})[offer.id] = expeditionStockOf(state, offer.id) - 1;
   grant(state.currency ??= {}, offer.reward.currency);
   grant(state.expeditionArtifacts, offer.reward.artifacts);
+  grant(state.materials ??= {}, offer.reward.materials);
+  grant(state.expeditionCoins ??= {}, offer.reward.coins);
   let item = null;
   if (offer.reward.item) {
     state.expeditionSeq = (state.expeditionSeq || 0) + 1;
@@ -564,67 +589,6 @@ export function expeditionReroll(state, params = {}) {
   return ok(`${merchant.name}的货物已刷新。`, {merchant});
 }
 
-// ----------------------------------------------------------- double corrupt
-
-// Locus-of-Corruption style altar, gated on literal confirmation and
-// DOUBLE_CORRUPT_COST (2 exalted orbs, charged on every confirmed
-// attempt including destruction; refusals charge nothing). Four equally
-// likely outcomes: destroyed / double-implicit / white-sockets / brick.
-export function doubleCorruption(state, params = {}) {
-  const item = resolveItem(state, params);
-  const error = itemError(item, {rarities:['rare','unique']});
-  if (error) return fail(error);
-  if (affixesOf(item).some(a => a.fractured)) return fail('带分裂词缀的装备不可用。');
-  if (params.confirm !== true) return fail('请先确认永久损毁风险。');
-  if (!canPay(state.currency, DOUBLE_CORRUPT_COST))
-    return fail(`双重腐化需要 ${DOUBLE_CORRUPT_COST.exalt} 颗崇高石开启。`);
-  const pool = corruptionPool(item);
-  if (new Set(pool.map(def => def.group)).size < 2)
-    return fail('此基底与物等没有两组可用腐化隐式。');
-  const rng = rngOf(params);
-  pay(state.currency, DOUBLE_CORRUPT_COST);
-  const outcome = ['destroyed','double-implicit','white-sockets','brick'][Math.floor(rng() * 4)];
-
-  if (outcome === 'destroyed') {
-    const index = (state.inventory || []).indexOf(item);
-    if (index >= 0) state.inventory.splice(index, 1);
-    else { item.destroyed = true; item.prefixes = []; item.suffixes = []; }
-    return ok('双重腐化：装备永久销毁。', {item, outcome});
-  }
-  const clone = structuredClone(item);
-  clone.corrupted = true;
-  if (outcome === 'double-implicit') {
-    let candidates = pool;
-    const mods = [];
-    while (candidates.length && mods.length < 2) {
-      let roll = rng() * candidates.reduce((sum, def) => sum + def.weight, 0);
-      const def = candidates.find(d => (roll -= d.weight) < 0) || candidates.at(-1);
-      mods.push({id:def.id, values:def.ranges.map(bounds => rollRange(bounds, rng))});
-      candidates = candidates.filter(d => d.group !== def.group);
-    }
-    clone.corruptionMods = mods;
-  } else if (outcome === 'white-sockets') {
-    if (clone.sockets?.colors?.length)
-      clone.sockets.colors = clone.sockets.colors.map(() => '白');
-  } else { // brick: same base, rare, six fresh affixes
-    clone.rarity = 'rare';
-    delete clone.uniqueId; delete clone.uniqueValues; delete clone.corruptionMods;
-    delete clone.anointment; delete clone.catalyst;
-    if (clone.baseName) clone.name = clone.baseName;
-    clone.prefixes = []; clone.suffixes = [];
-    for (const side of ['prefixes','suffixes'])
-      while (clone[side].length < 3) {
-        const mod = rollPobMod(clone, side, rng, usedGroups(clone));
-        if (!mod) break;
-        clone[side].push(mod);
-      }
-  }
-  commit(item, clone);
-  return ok(`双重腐化：${{ 'double-implicit':'获得两条腐化隐式。',
-    'white-sockets':'全部插槽变为白色。', brick:'装备被重铸为同基底稀有装备。' }[outcome]}`,
-    {item, outcome});
-}
-
 // ---------------------------------------------------------------- dispatcher
 
 const ACTIONS = {
@@ -632,10 +596,210 @@ const ACTIONS = {
   'beast': beastCraft, 'restore-imprint': restoreImprint,
   'metamorph-assemble': assembleMetamorph, 'metamorph-claim': claimMetamorph,
   'expedition-buy': expeditionBuy, 'expedition-reroll': expeditionReroll,
-  'catalyst': applyCatalyst, 'double-corrupt': doubleCorruption,
+  'catalyst': applyCatalyst,
 };
 export const LEAGUE_ACTIONS = Object.keys(ACTIONS);
 export function leagueAction(state, action, params = {}) {
   const fn = ACTIONS[action];
   return fn ? fn(state, params) : fail(`未知的面板操作：${action}`);
+}
+
+// ------------------------------------------------------- single inventory
+// Materials live ONLY in the league stock (essences/oils/catalysts/
+// lifeforce/beasts/metamorphParts/expedition*/materials). Drops, encounter
+// rewards and merchant rewards all credit through grantLeagueMaterial;
+// panels spend from the same stock. There is no parallel currency account
+// for these families.
+export const OIL_CURRENCY_IDS = {
+  'clear-oil':'clear','sepia-oil':'sepia','amber-oil':'amber',
+  'verdant-oil':'verdant','teal-oil':'teal','azure-oil':'azure',
+  'indigo-oil':'indigo','violet-oil':'violet','crimson-oil':'crimson',
+  'black-oil':'black','opal-oil':'opalescent','silver-oil':'silver',
+  'golden-oil':'golden',
+};
+export const MATERIAL_IDS = ['delirium-orb','timeless-map','expedition-logbook',
+  'legion-emblem','incubator'];
+export const MATERIAL_NAMES = {'delirium-orb':'谵妄宝珠','timeless-map':'永恒地图',
+  'expedition-logbook':'探险日志','legion-emblem':'军团徽章','incubator':'孵化器'};
+// Essence tier available at an area level (3.19-ish bands): low areas only
+// drop low tiers; the special tier-8 essences stay rare at high level.
+export function rollEssenceKey(level, rng = Math.random) {
+  const maxTier = level >= 68 ? 7 : level >= 55 ? 6 : level >= 40 ? 5
+    : level >= 28 ? 4 : level >= 18 ? 3 : level >= 10 ? 2 : 1;
+  const pool = ESSENCES.filter(e => e.tier <= maxTier && e.tier <= 7);
+  // Weight higher tiers up as level rises, but never only the top tier.
+  const weights = pool.map(e => 1 + Math.max(0, e.tier - (maxTier - 2)) * 2);
+  let roll = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll < 0) return pool[i].key; }
+  return pool.at(-1).key;
+}
+let beastSeq = 0, partSeq = 0;
+// Credit `count` of drop id `id` into the league stock. Returns the
+// Chinese label actually credited (specific essence/oil/catalyst/beast/
+// organ), or null when `id` is not a league material (plain currency).
+export function grantLeagueMaterial(league, id, count = 1, rng = Math.random, level = 68) {
+  if (!league || !Number.isSafeInteger(count) || count <= 0) return null;
+  league.essences ??= {}; league.oils ??= {}; league.catalysts ??= {};
+  league.lifeforce ??= {wild:0, vivid:0, primal:0};
+  league.beasts ??= []; league.metamorphParts ??= [];
+  league.expeditionArtifacts ??= {}; league.expeditionCoins ??= {};
+  league.materials ??= {};
+  if (id === 'essence') {
+    const labels = [];
+    for (let i = 0; i < count; i++) {
+      const key = rollEssenceKey(level, rng);
+      league.essences[key] = (league.essences[key] || 0) + 1;
+      labels.push(essenceById(key).nameZh);
+    }
+    return labels.join('、');
+  }
+  const essence = essenceById(id);
+  if (essence && (id === essence.key || id === essence.id)) {
+    league.essences[essence.key] = (league.essences[essence.key] || 0) + count;
+    return essence.nameZh;
+  }
+  if (OIL_CURRENCY_IDS[id] || OILS.some(o => o.id === id)) {
+    const oilId = OIL_CURRENCY_IDS[id] || id;
+    league.oils[oilId] = (league.oils[oilId] || 0) + count;
+    return OILS.find(o => o.id === oilId).name;
+  }
+  if (id === 'catalyst' || CATALYSTS.some(c => c.id === id)) {
+    const labels = [];
+    for (let i = 0; i < count; i++) {
+      const c = id === 'catalyst' ? CATALYSTS[Math.floor(rng() * CATALYSTS.length)]
+        : CATALYSTS.find(x => x.id === id);
+      league.catalysts[c.id] = (league.catalysts[c.id] || 0) + 1;
+      labels.push(c.name);
+    }
+    return labels.join('、');
+  }
+  if (id === 'harvest-seed' || LIFEFORCE_TYPES.some(t => t.id === id)) {
+    const labels = [];
+    for (let i = 0; i < count; i++) {
+      const t = id === 'harvest-seed'
+        ? LIFEFORCE_TYPES[Math.floor(rng() * LIFEFORCE_TYPES.length)]
+        : LIFEFORCE_TYPES.find(x => x.id === id);
+      const amount = 25 + Math.floor(rng() * 50);
+      league.lifeforce[t.id] = (league.lifeforce[t.id] || 0) + amount;
+      labels.push(`${t.name} +${amount}`);
+    }
+    return labels.join('、');
+  }
+  if (id === 'beast' || BEAST_CRAFTS.some(c => c.beastKind === id)) {
+    const labels = [];
+    for (let i = 0; i < count; i++) {
+      const craft = id === 'beast'
+        ? BEAST_CRAFTS[Math.floor(rng() * BEAST_CRAFTS.length)]
+        : BEAST_CRAFTS.find(c => c.beastKind === id);
+      league.beasts.push({id:`beast-${Date.now().toString(36)}-${++beastSeq}`,
+        kind:craft.beastKind, name:craft.beastName, level});
+      labels.push(craft.beastName);
+    }
+    return labels.join('、');
+  }
+  if (id === 'metamorph-organ' || METAMORPH_PARTS.some(p => p.id === id)) {
+    const labels = [];
+    for (let i = 0; i < count; i++) {
+      const part = id === 'metamorph-organ'
+        ? METAMORPH_PARTS[Math.floor(rng() * METAMORPH_PARTS.length)]
+        : METAMORPH_PARTS.find(p => p.id === id);
+      league.metamorphParts.push({id:`organ-${Date.now().toString(36)}-${++partSeq}`,
+        part:part.id, level, mods:[]});
+      labels.push(`化身${part.name}`);
+    }
+    return labels.join('、');
+  }
+  if (EXPEDITION_ARTIFACTS.some(a => a.id === id)) {
+    league.expeditionArtifacts[id] = (league.expeditionArtifacts[id] || 0) + count;
+    return EXPEDITION_ARTIFACTS.find(a => a.id === id).name;
+  }
+  if (EXPEDITION_MERCHANTS.some(m => m.coin === id)) {
+    league.expeditionCoins[id] = (league.expeditionCoins[id] || 0) + count;
+    return EXPEDITION_MERCHANTS.find(m => m.coin === id).coinName;
+  }
+  if (MATERIAL_IDS.includes(id)) {
+    league.materials[id] = (league.materials[id] || 0) + count;
+    return MATERIAL_NAMES[id];
+  }
+  return null;
+}
+export const isLeagueMaterialId = id => id === 'essence' || id === 'catalyst'
+  || id === 'harvest-seed' || id === 'beast' || id === 'metamorph-organ'
+  || !!OIL_CURRENCY_IDS[id] || MATERIAL_IDS.includes(id)
+  || EXPEDITION_ARTIFACTS.some(a => a.id === id)
+  || EXPEDITION_MERCHANTS.some(m => m.coin === id);
+
+// Guaranteed-mod preview for an essence on a target item (Chinese line),
+// or null when the essence has no guaranteed mod for that base/ilvl.
+export function essenceGuaranteedText(essenceId, item) {
+  const essence = essenceById(essenceId);
+  if (!essence || !item) return null;
+  const def = pobSpecialModsForItem(item, 'essence')
+    .find(d => d.essenceId === essence.id);
+  if (!def) return null;
+  const mod = makePobMod(item, def.id, () => .5);
+  return mod ? pobModText(mod) : null;
+}
+
+// Validate/normalize a save-loaded league stock. Unknown keys are dropped
+// (aliases cleaned), counts must be non-negative integers, entity lists
+// are shape-checked. Throws Error with a Chinese message on bad data.
+export function normalizeLeagueState(raw) {
+  const fail = () => { throw Error('赛季材料库存无效。'); };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail();
+  const out = createLeagueState();
+  const counts = (value, allowed) => {
+    if (value === undefined) return {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
+    const map = {};
+    for (const [key, n] of Object.entries(value)) {
+      if (!allowed.has(key)) continue; // alias/unknown key: clean, don't keep
+      if (!Number.isSafeInteger(n) || n < 0 || n > 1e9) fail();
+      if (n > 0) map[key] = n;
+    }
+    return map;
+  };
+  out.essences = counts(raw.essences, new Set(ESSENCES.map(e => e.key)));
+  out.oils = counts(raw.oils, new Set(OILS.map(o => o.id)));
+  out.catalysts = counts(raw.catalysts, new Set(CATALYSTS.map(c => c.id)));
+  out.lifeforce = {wild:0, vivid:0, primal:0,
+    ...counts(raw.lifeforce, new Set(LIFEFORCE_TYPES.map(t => t.id)))};
+  out.expeditionArtifacts = counts(raw.expeditionArtifacts,
+    new Set(EXPEDITION_ARTIFACTS.map(a => a.id)));
+  out.expeditionCoins = counts(raw.expeditionCoins,
+    new Set(EXPEDITION_MERCHANTS.map(m => m.coin)));
+  out.materials = counts(raw.materials, new Set(MATERIAL_IDS));
+  out.expeditionStock = counts(raw.expeditionStock,
+    new Set(EXPEDITION_OFFERS.map(o => o.id)));
+  out.expeditionRerolls = counts(raw.expeditionRerolls,
+    new Set(EXPEDITION_MERCHANTS.map(m => m.id)));
+  const list = (value, check) => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 512) fail();
+    for (const entry of value) if (!check(entry)) fail();
+    return structuredClone(value);
+  };
+  out.beasts = list(raw.beasts, b => b && typeof b.id === 'string'
+    && BEAST_CRAFTS.some(c => c.beastKind === b.kind)
+    && Number.isInteger(b.level) && b.level >= 1 && b.level <= 100);
+  out.metamorphParts = list(raw.metamorphParts, p => p && typeof p.id === 'string'
+    && METAMORPH_PARTS.some(x => x.id === p.part)
+    && Number.isInteger(p.level) && p.level >= 1 && p.level <= 100
+    && Array.isArray(p.mods));
+  out.imprints = list(raw.imprints, i => i && typeof i.id === 'string'
+    && typeof i.itemId === 'string' && i.item && typeof i.item === 'object');
+  if (raw.metamorph !== undefined && raw.metamorph !== null) {
+    const m = raw.metamorph;
+    if (!m || typeof m !== 'object' || !Number.isInteger(m.level)
+      || !Array.isArray(m.mods) || !m.reward || typeof m.reward !== 'object') fail();
+    out.metamorph = structuredClone(m);
+  }
+  if (raw.disabledEncounters !== undefined) {
+    if (!Array.isArray(raw.disabledEncounters)
+      || raw.disabledEncounters.some(id => typeof id !== 'string')) fail();
+    out.disabledEncounters = [...new Set(raw.disabledEncounters)];
+  }
+  for (const key of ['imprintSeq','splitSeq','expeditionSeq'])
+    if (Number.isSafeInteger(raw[key]) && raw[key] >= 0) out[key] = raw[key];
+  return out;
 }
