@@ -305,6 +305,33 @@ export function essenceCraft(state, params = {}) {
   return ok(`${essence.nameZh}重铸完成，保证词缀已加入。`, {item, essence, affix:mod});
 }
 
+// Essence stash tab Upgrade button (official): 3 essences of the same
+// type and tier -> 1 of the next tier, up to Deafening (tier 7).
+// Special tier-8 essences cannot be upgraded.
+export function essenceUpgrade(state, params = {}) {
+  const essence = essenceById(params.essenceId);
+  if (!essence) return fail('请选择要升级的精华。');
+  if (essence.tier >= 7)
+    return fail(`${essence.nameZh}已是最高阶，不能再升级。`);
+  const next = ESSENCES.find(e => e.type === essence.type
+    && e.tier === essence.tier + 1);
+  if (!next) return fail(`${essence.nameZh}没有下一阶。`);
+  state.essences ??= {};
+  const have = (state.essences[essence.key] || 0)
+    + (state.essences[essence.id] || 0);
+  if (have < 3)
+    return fail(`升级需要 3 枚${essence.nameZh}（持有 ${have}）。`);
+  let need = 3;
+  for (const key of [essence.key, essence.id]) {
+    const take = Math.min(need, state.essences[key] || 0);
+    if (take) { state.essences[key] -= take; need -= take; }
+    if (!need) break;
+  }
+  state.essences[next.key] = (state.essences[next.key] || 0) + 1;
+  return ok(`精华升级：3 枚${essence.nameZh}合成 1 枚${next.nameZh}。`,
+    {essence, next});
+}
+
 // ------------------------------------------------------------------- anoint
 
 export function anoint(state, params = {}) {
@@ -618,7 +645,8 @@ export function expeditionReroll(state, params = {}) {
 // ---------------------------------------------------------------- dispatcher
 
 const ACTIONS = {
-  'essence': essenceCraft, 'anoint': anoint, 'harvest': harvestCraft,
+  'essence': essenceCraft, 'essence-upgrade': essenceUpgrade,
+  'anoint': anoint, 'harvest': harvestCraft,
   'beast': beastCraft, 'restore-imprint': restoreImprint,
   'metamorph-assemble': assembleMetamorph, 'metamorph-claim': claimMetamorph,
   'expedition-buy': expeditionBuy, 'expedition-reroll': expeditionReroll,

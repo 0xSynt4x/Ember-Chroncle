@@ -240,3 +240,15 @@ test('dispatcher routes panel actions', () => {
   assert.ok(leagueAction(state, 'catalyst', {item, catalystId:'fertile'}).ok);
   assert.equal(item.catalyst.quality, 3);
 });
+
+test('essence upgrade: 3 same type+tier -> 1 next tier, cap at deafening', () => {
+  const state = createLeagueState({essences:{'hatred-6':4, 'hatred-7':1, 'hysteria-8':3}});
+  const r = leagueAction(state, 'essence-upgrade', {essenceId:'hatred-6'});
+  assert.ok(r.ok, r.message);
+  assert.equal(state.essences['hatred-6'], 1);
+  assert.equal(state.essences['hatred-7'], 2);
+  assert.equal(leagueAction(state, 'essence-upgrade', {essenceId:'hatred-6'}).ok, false, 'only 1 left');
+  assert.equal(leagueAction(state, 'essence-upgrade', {essenceId:'hatred-7'}).ok, false, 'deafening is cap');
+  assert.equal(leagueAction(state, 'essence-upgrade', {essenceId:'hysteria-8'}).ok, false, 'special cannot upgrade');
+  assert.equal(state.essences['hysteria-8'], 3);
+});

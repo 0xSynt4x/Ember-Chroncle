@@ -22,7 +22,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g,
 
 const PANEL_ICON_KEYS = {
   essence: 'essences:hatred-7', anoint: 'oils:golden', harvest: 'lifeforce:wild',
-  beast: 'material:bestiary-orb', metamorph: 'catalysts:abrasive',
+  beast: 'beasts:farric-wolf-alpha', metamorph: 'catalysts:abrasive',
   expedition: 'material:expedition-logbook', catalyst: 'catalysts:turbulent',
 };
 const panelIcon = id => id === 'double-corruption' ? currencyIcon('vaal')
@@ -91,8 +91,8 @@ function essenceBody(state) {
     return chip('league-essence', def.key,
       `${leagueIcon(`essences:${def.key}`)}<span class="league-slot-count">${n || ''}</span>`,
       {pressed: state.selectedEssence === def.key, disabled: !n,
-        cls: `stash-cell${n ? '' : ' empty'}`,
-        tip: `${def.nameZh} ×${n}`});
+        cls: `stash-cell${n ? '' : ' empty'}${n >= 3 && def.tier < 7 ? ' upgradeable' : ''}`,
+        tip: `${def.nameZh} ×${n}${n >= 3 && def.tier < 7 ? ' · 可 3 合 1 升级' : ''}`});
   };
   const rows = types.map(t => {
     const cells = [1,2,3,4,5,6,7].map(tier =>
@@ -108,11 +108,19 @@ function essenceBody(state) {
     preview = `<p class="league-preview">${esc(selected.nameZh)} · 保证词缀：${text
       ? esc(text) : '对当前目标装备无保证词缀，换一件或换精华。'}</p>`;
   }
+  const canUpgrade = selected && selected.tier < 7 && countOf(selected) >= 3;
   return group('精华仓库', `<div class="stash-grid essence-stash">${rows}`
       + `<div class="stash-row special"><span class="stash-row-name">特殊</span>${special}</div></div>`)
     + targetRow(state)
-    + group('执行', preview + row(chip('league-apply', 'essence', '精华工艺 · 执行',
-      {cls: 'league-apply'})));
+    + group('执行', preview + row(
+      chip('league-apply', 'essence-upgrade', '升级精华（3 合 1）',
+        {disabled: !canUpgrade,
+          tip: selected
+            ? (selected.tier >= 7 ? `${selected.nameZh}已是最高阶`
+              : `3 枚${selected.nameZh}合成 1 枚下一阶（持有 ${countOf(selected)}）`)
+            : '先选中一枚精华，3 枚同种同阶合成 1 枚下一阶'}),
+      chip('league-apply', 'essence', '精华工艺 · 执行',
+        {cls: 'league-apply'})));
 }
 
 function anointBody(state) {
@@ -193,8 +201,9 @@ function beastBody(state) {
   const crafts = BEAST_CRAFTS.map(c => {
     const n = beasts.filter(b => b.kind === c.beastKind).length;
     return chip('league-beast-craft', c.id,
-      `${leagueIcon('material:bestiary-orb')}<span class="league-recipe-name">${esc(c.name)}（${esc(c.beastName)} ×${n}）</span>`,
-      {pressed: state.selectedBeastCraft === c.id});
+      `${leagueIcon(`beasts:${c.beastKind}`)}<span class="league-recipe-name">${esc(c.name)}（${esc(c.beastName)} ×${n}）</span>`,
+      {pressed: state.selectedBeastCraft === c.id,
+        tip: `${c.beastName} ×${n}`});
   });
   const imprints = (state.imprints || []).map(im => chip('league-restore-imprint',
     im.id, `恢复印记：${esc(im.item?.name || '装备')}`));

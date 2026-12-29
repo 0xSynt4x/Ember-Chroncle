@@ -172,3 +172,20 @@ test('whole view: titled sections, one expanded at a time, escaped', () => {
   assert.equal(leagueViewHtml(state), leagueViewHtml(state));
   assert.equal(JSON.stringify(state), before);
 });
+
+test('essence upgrade button + beast body icons', async () => {
+  const {LEAGUE_ICONS} = await import('../src/data/league-icons.mjs');
+  for (const kind of ['craicic-chimeral','fenumal-plagued-arachnid',
+    'farric-wolf-alpha','farric-lynx-alpha','craicic-vassal'])
+    assert.ok(LEAGUE_ICONS[`beasts:${kind}`]?.startsWith('data:image/webp'),
+      `beast icon ${kind}`);
+  const ready = leaguePanelsHtml(createLeagueState(
+    {essences: {'hatred-6': 3}, panel: 'essence', selectedEssence: 'hatred-6'}));
+  assert.match(ready, /data-action="league-apply" data-id="essence-upgrade"(?![^>]*disabled)/);
+  assert.match(ready, /upgradeable/);
+  const capped = leaguePanelsHtml(createLeagueState(
+    {essences: {'hatred-7': 9}, panel: 'essence', selectedEssence: 'hatred-7'}));
+  assert.match(capped, /data-action="league-apply" data-id="essence-upgrade"[^>]*disabled/);
+  const beast = leaguePanelsHtml(createLeagueState({panel: 'beast'}));
+  assert.doesNotMatch(beast, /bestiary-orb/);
+});

@@ -77,8 +77,18 @@ def fetch(url):
     buf = io.BytesIO(); im.save(buf,'WEBP',quality=72,method=6)
     return 'data:image/webp;base64,'+base64.b64encode(buf.getvalue()).decode()
 
+# Beast body icons: Bestiary ItemIcons art (poedb CDN; wiki has no
+# inventory icon for beasts). Keys match BEAST_CRAFTS beastKind.
+DIRECT = {
+  'beasts:craicic-chimeral':'https://cdn.poedb.tw/image/Art/2DArt/UIImages/InGame/Bestiary/ItemIcons/GemFrog.webp',
+  'beasts:fenumal-plagued-arachnid':'https://cdn.poedb.tw/image/Art/2DArt/UIImages/InGame/Bestiary/ItemIcons/PlagueSpider.webp',
+  'beasts:farric-wolf-alpha':'https://cdn.poedb.tw/image/Art/2DArt/UIImages/InGame/Bestiary/ItemIcons/Wolf.webp',
+  'beasts:farric-lynx-alpha':'https://cdn.poedb.tw/image/Art/2DArt/UIImages/InGame/Bestiary/ItemIcons/Lynx.webp',
+  'beasts:craicic-vassal':'https://cdn.poedb.tw/image/Art/2DArt/UIImages/InGame/Bestiary/ItemIcons/ParasiticSquid.webp',
+}
+
 def main():
-    t = titles(); urls = resolve(t)
+    t = titles(); urls = resolve(t); urls.update(DIRECT)
     missing = [k for k in t if k not in urls]
     for k in list(missing):
         u = fallback(t[k])
