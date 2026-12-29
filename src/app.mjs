@@ -546,10 +546,13 @@ function mineThresholdControl(id,compact=false){const stats=getStats(state);cons
 function tierControl(id,compact=false){return `<label class="salvage-control tier-control" for="${id}">${compact?'':'传奇档位'}<select aria-label="传奇档位" class="select" id="${id}" name="autoSellTier" data-setting="autoSellTier" data-tip="拾取后自动出售低档传奇，锁定装备不受影响">${TIER_SELL_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSellTier===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖；传奇档位出售不看 Show，锁定不卖" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
 function lootControls(){return `${tierControl('inventory-tier')}${lootFilterButton()}`;}
+let lootFilterDraftOrigin=null; // 编辑框草稿来源档位；文件载入置 null=自定义
 function filterReportText(){
   const r=state.lootFilter?.report;
   const preset=lootFilterPreset(state.lootFilter?.preset);
   if(preset)return `${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}`+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
+  const copy=lootFilterPreset(state.lootFilter?.copyOf);
+  if(copy)return `${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${copy.label} 副本`+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
   if(!state.lootFilter?.text)return '尚未导入';
   if(!r)return '已导入';
   return `${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`+
@@ -557,10 +560,14 @@ function filterReportText(){
 }
 function showLootFilter(){
   const f=state.lootFilter||{enabled:false,text:''};
+  // 选定内置档后编辑框填入该档规则可编辑；副本/自定义填已存全文。
+  const editorText=f.preset?lootFilterPreset(f.preset)?.text||'':f.text||'';
+  lootFilterDraftOrigin=f.preset||f.copyOf||null;
   openModal('掉落过滤器','Hide 自动卖 · 档位出售不看 Show · 启用时补卖行囊存量',`
     <div class="loot-filter-panel">
       <div class="loot-filter-status">
         <span class="loot-filter-chip${f.enabled?' on':''}">${f.enabled?'已启用':'未启用'}</span>
+        ${f.copyOf?`<span class="loot-filter-chip on">副本 · 源自 ${esc(lootFilterPreset(f.copyOf)?.label||'')}</span>`:''}
         <span class="loot-filter-chip${state.filterProtect?' on':''}">T${state.filterProtectTier} 以上保护${state.filterProtect?'开':'关'}</span>
         <span class="loot-filter-report">${esc(filterReportText())}</span>
       </div>
@@ -570,7 +577,7 @@ function showLootFilter(){
         <span class="loot-filter-source">来源 GitHub NeverSinkDev/NeverSink-Filter 8.8.3 · MIT · 作者 NeverSink</span>
       </div>
       <textarea id="loot-filter-text" class="loot-filter-text" rows="9" spellcheck="false"
-        aria-label="过滤器文本" placeholder="粘贴 PoE .filter 文本…">${esc(f.text||'')}</textarea>
+        aria-label="过滤器文本" placeholder="粘贴 PoE .filter 文本…">${esc(editorText)}</textarea>
       <div class="loot-filter-actions">
         <button type="button" class="btn small" data-action="loot-filter-file">${icon('upload')}选择文件</button>
         <input type="file" id="loot-filter-file" accept=".filter,text/plain" hidden>
@@ -578,7 +585,7 @@ function showLootFilter(){
         <button type="button" class="btn small" data-action="loot-filter-protect" aria-pressed="${!!state.filterProtect}">${state.filterProtect?'关闭':'开启'} T${state.filterProtectTier} 保护</button>
       </div>
     </div>`,
-    `<button class="btn" data-action="close-modal">关闭</button><button class="btn primary" data-action="loot-filter-import">导入启用</button>`);
+    `<button class="btn" data-action="close-modal">关闭</button><button class="btn primary" data-action="loot-filter-import">应用</button>`);
 }
 function dropReadout(){
   const stats=getStats(state),mods=mapBonuses(state);
@@ -2028,7 +2035,7 @@ document.addEventListener('click',event=>{
     case 'loot-filter-file':$('#loot-filter-file')?.click();break;
     case 'loot-filter-import':{
       const text=$('#loot-filter-text')?.value||'';
-      const result=perform(state,'lootFilter',{action:'import',text});
+      const result=perform(state,'lootFilter',{action:'import',text,copyOf:lootFilterDraftOrigin});
       toast(result.message,!result.ok);
       if(result.ok){save();if(view==='settings')render();showLootFilter();}
       break;
@@ -2285,7 +2292,7 @@ document.addEventListener('change',async event=>{
   if(el.id==='loot-filter-file'&&el.files[0]){
     const file=el.files[0];el.value='';
     if(file.size>2000000){toast('过滤器文件过大（最多 2 MB）。',true);return;}
-    try{const text=await file.text();const box=$('#loot-filter-text');if(box){box.value=text;box.focus();}toast('已载入文件，点「导入并启用」确认。');}
+    try{const text=await file.text();const box=$('#loot-filter-text');if(box){box.value=text;box.focus();lootFilterDraftOrigin=null;}toast('已载入文件，点「应用」确认。');}
     catch(error){toast(`读取失败：${error.message}`,true);}
     return;
   }
