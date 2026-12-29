@@ -9403,14 +9403,24 @@ export function deserializeGame(text){
   sweepAutoSellUniques(raw);
   addLog(raw,'system','旅途已从存档中恢复。');return raw;
 }
+// Away longer than this settles offline (fast model) instead of
+// synchronously re-simulating every tick on return, which froze the
+// tab for a time proportional to the absence (user decision
+// 2026-12-30: settle offline early). The real-simulation sample is
+// capped at the same bound, so return cost no longer grows with
+// absence length.
+export const OFFLINE_SETTLEMENT_THRESHOLD_SECONDS=10;
 export function estimateOffline(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
-  if(!s.running||duration<=900||!s.equipment.weapon)return claimOffline(s,duration);
-  // Long offline: real-simulate a 5-minute sample (captures deaths,
-  // auto-advance, pack/magic/rare mix, mitigation), then extrapolate the
-  // remainder with the fast model from the post-sample state.
-  const sample=claimOffline(s,300);
-  const rest=estimateOfflineModel(s,duration-300);
+  const canFight=Boolean(s.equipment.weapon)||getStats(s).hollowPalmUnencumbered;
+  if(!s.running||duration<=OFFLINE_SETTLEMENT_THRESHOLD_SECONDS||!canFight)
+    return claimOffline(s,duration);
+  // Real-simulate a capped sample (captures deaths, auto-advance,
+  // pack/magic/rare mix, mitigation), then extrapolate the remainder
+  // with the fast model from the post-sample state.
+  const sampleSeconds=OFFLINE_SETTLEMENT_THRESHOLD_SECONDS;
+  const sample=claimOffline(s,sampleSeconds);
+  const rest=estimateOfflineModel(s,duration-sampleSeconds);
   const sum=k=>(sample[k]||0)+(rest[k]||0);
   return {seconds:duration,kills:sum('kills'),xp:sum('xp'),items:sum('items'),
     drops:sum('drops'),uniques:sum('uniques'),retained:sum('retained'),
@@ -9420,8 +9430,9 @@ export function estimateOffline(s,seconds){
 function estimateOfflineModel(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
   const report={seconds:duration,kills:0,xp:0,items:0,drops:0,uniques:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
-  if(!s.running||duration<=0||!s.equipment.weapon)return report;
+  if(!s.running||duration<=0)return report;
   const stats=getStats(s),zone=currentArea(s);
+  if(!s.equipment.weapon&&!stats.hollowPalmUnencumbered)return report;
   const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
   const boss=monsterStats(zone,true,s.activeMap?0:s.riftTier);
   const dps=Math.max(1,stats.dps||1);

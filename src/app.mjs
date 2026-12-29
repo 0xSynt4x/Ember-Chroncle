@@ -26,7 +26,7 @@ import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {BANDIT_REWARDS,PANTHEON_MAJOR,PANTHEON_MINOR,LABYRINTH_TIERS,PANTHEON_UNMODELED_TEXTS} from './game/campaign-rewards.mjs';
 import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ACT_FINAL_ZONES} from './core/data.mjs';
-import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,xpForLevel,passivePoints,monsterStats,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints,labyrinthReady} from './core/engine.mjs';
+import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,OFFLINE_SETTLEMENT_THRESHOLD_SECONDS,xpForLevel,passivePoints,monsterStats,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints,labyrinthReady} from './core/engine.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
 import {gearIcon,slotIconName} from './ui/gear-art.mjs';
@@ -2284,7 +2284,7 @@ document.addEventListener('keydown',event=>{
 });
 $('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeModal();}});
 window.addEventListener('pagehide',()=>{if(!document.hidden)save();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>30&&state.running){const result=estimateOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>OFFLINE_SETTLEMENT_THRESHOLD_SECONDS&&state.running){const result=estimateOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
 function showOffline(result){
   if(result.seconds<=0||(result.seconds<30&&state.running))return;
   const stopped=state.running?'':state.expedition.run?.camp?`第 ${state.expedition.run.depth} 站已攻克 · 战利品已封存`:state.log.at(-1)?.text||'营火暂停';
@@ -2296,5 +2296,5 @@ window.advanceTime=ms=>{if(state)advanceGame(state,Math.max(0,ms)/1000);lastTick
 renderCharacters();
 if(saveWarning)setTimeout(()=>toast(saveWarning,true),500);
 
-setInterval(()=>{if(document.hidden||!state)return;const now=performance.now(),seconds=(now-lastTick)/1000;lastTick=now;advanceGame(state,seconds);updateLive();if(!formal&&Date.now()-lastSave>10000)save();},250);
+setInterval(()=>{if(document.hidden||!state)return;const now=performance.now(),seconds=(now-lastTick)/1000;lastTick=now;if(seconds>OFFLINE_SETTLEMENT_THRESHOLD_SECONDS&&state.running){const result=estimateOffline(state,seconds);updateLive();save();showOffline(result);return;}advanceGame(state,seconds);updateLive();if(!formal&&Date.now()-lastSave>10000)save();},250);
 

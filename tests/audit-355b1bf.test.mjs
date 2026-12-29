@@ -24,10 +24,13 @@ test('bandit switch away from killAll blocked when passive points spent',()=>{
   assert.ok(perform(s,'bandit',{id:'alira'}).ok);
   assert.equal(s.bandit,'alira');
 });
-test('offline estimate is real simulation',()=>{
+test('offline estimate within threshold is real simulation',()=>{
+  // 2026-12-30 user decision: beyond the 10s threshold settlement is
+  // the fast offline model (tab return must not freeze); within it the
+  // estimate is still the exact real simulation.
   const a=createGame('duelist',11),b=structuredClone(a);
   a.running=b.running=true;
-  const ra=estimateOffline(a,600),rb=claimOffline(b,600);
+  const ra=estimateOffline(a,10),rb=claimOffline(b,10);
   assert.equal(ra.kills,rb.kills);assert.equal(a.kills,b.kills);
 });
 test('save validation rejects forged campaign rewards',()=>{
