@@ -68,7 +68,7 @@ export function zonePositions(list, act) {
 }
 
 // 该区打通给什么，如实说清：天赋点通任务节点当时结算（原版逐任务
-// 对位），无任务点的支线只有首领掉落。禁止编奖励。
+// 对位），无奖励的支线不留奖励行。禁止编奖励。
 export function zoneRewardLines(zone, zones) {
   const lines = [];
   const gods = [...PANTHEON_MAJOR, ...PANTHEON_MINOR]
@@ -83,8 +83,6 @@ export function zoneRewardLines(zone, zones) {
     if (LAB_OPEN[zone.act]) lines.push(`奖励：${LAB_OPEN[zone.act]}开启（+2 升华点）`);
     if (zone.act === 5) lines.push('代价：全部抗性 -30%（奇塔弗诅咒，含混沌）');
     if (zone.act === 10) lines.push('代价：全部抗性再 -30%（累计 -60%，含混沌）');
-  } else if (zone.optional && !quest) {
-    lines.push('首领掉落照常（装备/通货）');
   }
   return lines;
 }
