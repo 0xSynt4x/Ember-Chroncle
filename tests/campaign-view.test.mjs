@@ -83,10 +83,12 @@ test('boss display names are Chinese; 22 campaign areas have no named boss', () 
 test('side-zone tooltip states rewards truthfully; act-final and pantheon zones too', () => {
   const byEn = en => ZONES.find(z => z.en === en);
   // 天赋点通任务节点当时结算：水声之渊 +1，章末怨愤之窟深处无点。
+  // 无单独奖励支线不专门写一句，只留首领掉落行（2026-12-30 用户拍板）。
   assert.deepEqual(zoneRewardLines(byEn('The Tidal Island'), ZONES), [
-    '支线奖励：无单独剧情奖励',
     '首领掉落照常（装备/通货）',
   ]);
+  for (const zone of ZONES)
+    assert.doesNotMatch(zoneRewardLines(zone, ZONES).join('\n'), /无单独剧情奖励/, zone.name);
   assert.match(zoneRewardLines(ZONES.find(z=>z.act===1&&z.en==='The Flooded Depths'), ZONES).join('\n'),
     /奖励：\+1 天赋点（深渊异客，首通当时结算）/);
   assert.doesNotMatch(zoneRewardLines(byEn('The Cavern of Anger'), ZONES).join('\n'), /天赋点/);

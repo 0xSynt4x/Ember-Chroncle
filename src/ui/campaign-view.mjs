@@ -84,7 +84,6 @@ export function zoneRewardLines(zone, zones) {
     if (zone.act === 5) lines.push('代价：全部抗性 -30%（奇塔弗诅咒，含混沌）');
     if (zone.act === 10) lines.push('代价：全部抗性再 -30%（累计 -60%，含混沌）');
   } else if (zone.optional && !quest) {
-    if (!gods.length) lines.push('支线奖励：无单独剧情奖励');
     lines.push('首领掉落照常（装备/通货）');
   }
   return lines;
