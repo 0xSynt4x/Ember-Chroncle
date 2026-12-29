@@ -60,10 +60,11 @@ test('shop page tabs: active/support buy, sell window, recipe guide',()=>{
   assert.match(active,/craft-panel-tab/);
   const guide=shopPageView(s,{tab:'guide',filters});
   assert.match(guide,/织命者/);
-  assert.match(guide,/×60/,'60 传奇戒指图标牌');
+  assert.match(guide,/<b>60<\/b>/,'60 传奇戒指图标牌');
+  assert.doesNotMatch(guide,/shop-recipe-name/,'配方说明只图标悬浮');
   assert.match(guide,/data-tip="[^"]*传奇戒指/,'悬浮说明材料');
   const sell=shopPageView(s,{tab:'sell',filters});
-  assert.match(sell,/商人出价/);assert.match(sell,/✅/);assert.match(sell,/❌/);
+  assert.match(sell,/商人出价/);assert.match(sell,/接受/);assert.match(sell,/取消/);assert.doesNotMatch(sell,/✅|❌/);
   assert.ok(vendorRecipeStatus(s).length>=80);
 });
 

@@ -2381,3 +2381,51 @@ h1,h2,h3{font-family:var(--sans)}
 .shop-sell-window{grid-template-columns:1fr}
 .shop-sell-window .shop-window-empty{min-height:0;padding:8px;text-align:center}
 .shop-gem-owned{inset-inline-end:auto;min-width:0;height:auto;border:0;background:none;font-size:11px;line-height:1;padding:0}
+
+/* 商店购买照图二/出售照图一补完（2026-12-30）：连续格阵、减文字 */
+.shop-buy-head{display:flex;justify-content:center;margin-bottom:8px}
+.shop-buy-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;
+  padding:2px;border:1px solid #2b2e38;background:#0b0c10;
+  max-height:min(72vh,760px);overflow-y:auto;align-content:start}
+.shop-buy-grid .shop-gem,.shop-buy-grid .shop-lattice-empty{aspect-ratio:1;
+  display:grid;place-items:center;position:relative;padding:2px;border-radius:0;
+  background:radial-gradient(circle at 50% 40%,#191b22,#0d0e13);
+  border:1px solid #23252f;box-shadow:none}
+.shop-buy-grid .shop-gem:hover,.shop-buy-grid .shop-gem:focus-visible{
+  border-color:#9a7a42;background:radial-gradient(circle at 50% 40%,#26202a,#14101c)}
+.shop-buy-grid .shop-gem-disc{width:100%;height:100%}
+.shop-buy-grid .shop-gem-disc .poe-icon-gem{width:92%;height:92%;max-width:52px;max-height:52px}
+.shop-buy-grid .shop-gem.cant-afford .shop-gem-disc{opacity:.45;filter:grayscale(.4)}
+.shop-buy-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px}
+.shop-attr-dots{display:flex;gap:6px}
+.shop-attr-dot-btn{display:grid;place-items:center;width:26px;height:26px;padding:0;
+  background:#0d0e13;border:1px solid #2b2e38;border-radius:50%;cursor:pointer}
+.shop-attr-dot-btn.active{border-color:#ffb03a;box-shadow:0 0 8px #ff7a2f44}
+.dot-all{background:linear-gradient(135deg,#c0392b 0 33%,#2e8b57 33% 66%,#2f6fb2 66%)}
+.shop-highlight{flex:1;min-width:180px;display:flex;align-items:center;gap:8px;
+  padding:5px 12px;background:#0d0e13;border:1px solid #2b2e38;border-radius:999px;color:#c9a45c}
+.shop-highlight input{flex:1;background:none;border:0;outline:0;color:#e8e2d4;font-size:13px}
+.shop-buy-foot .shop-balances{padding:0;background:none;border:0}
+.shop-buy-foot .shop-balance img{width:20px;height:20px}
+.shop-offer-grid,.shop-your-grid{grid-auto-rows:1fr;grid-auto-flow:dense}
+.shop-offer-grid>*{min-height:0}
+.shop-your-grid .shop-piece{aspect-ratio:auto;height:100%}
+.shop-your-grid .shop-piece-art img{max-width:94%;max-height:94%}
+@media(max-width:720px){.shop-buy-grid{grid-template-columns:repeat(8,1fr)}
+  .shop-offer-grid,.shop-your-grid{grid-template-columns:repeat(8,1fr)}}
+.shop-offer-grid,.shop-your-grid{aspect-ratio:12/5;grid-template-rows:repeat(5,1fr)}
+@media(max-width:720px){.shop-offer-grid,.shop-your-grid{aspect-ratio:8/8;grid-template-rows:repeat(8,1fr)}}
+.shop-recipe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,76px),1fr));gap:2px;
+  padding:2px;border:1px solid #2b2e38;background:#0b0c10}
+.shop-recipe-tile{display:grid;place-items:center;gap:3px;aspect-ratio:1;padding:5px 3px;cursor:pointer;
+  background:radial-gradient(circle at 50% 40%,#191b22,#0d0e13);border:1px solid #23252f;border-radius:0}
+.shop-recipe-tile.ready{border-color:#9a7a42}
+.shop-recipe-tile.ready:hover{border-color:#ffb03a;box-shadow:inset 0 0 0 1px #9a7a4255}
+.shop-recipe-tile:disabled{opacity:.45;cursor:default}
+.shop-recipe-result{display:grid;place-items:center}
+.shop-recipe-result img{width:38px;height:38px;object-fit:contain;filter:drop-shadow(0 3px 6px #000)}
+.shop-recipe-tile .shop-recipe-inputs{display:flex;gap:2px;justify-content:center;flex-wrap:wrap}
+.shop-recipe-tile .shop-recipe-input{position:relative;padding:0;border:0;background:none}
+.shop-recipe-tile .shop-recipe-input img{width:18px;height:18px}
+.shop-recipe-tile .shop-recipe-input b{position:absolute;right:-3px;bottom:-3px;color:#ffb03a;
+  font:700 9px var(--mono);text-shadow:0 1px 2px #000}

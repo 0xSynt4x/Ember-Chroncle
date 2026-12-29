@@ -228,16 +228,18 @@ const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备�
 const viewTitles={character:'角色档案',maps:'世界图鉴',explore:'荒野探索',inventory:'装备行囊',tree:'天赋星图',skills:'技能典籍',craft:'铸造工坊',shop:'商人商店',journal:'旅途纪事',settings:'旅途设置',balance:'战斗推演'};
 
 const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip],[data-tip]',extraContent:el=>{
-  if(el.dataset.tip)return `<div class="text-tip">${esc(el.dataset.tip).replace(/\n/g,'<br>')}</div>`;
   if(el.matches('[data-currency-tooltip]')){
     const currency=CURRENCIES.find(c=>c.id===el.dataset.currencyTooltip),isMap=el.dataset.map==='true';
     const item=isMap?state.maps.find(m=>m.id===el.dataset.id):findItem(el.dataset.id);
-    return currency?currencyDescription(currency,item,isMap):'';
+    const desc=currency?currencyDescription(currency,item,isMap):'';
+    return el.dataset.tip?`${desc}<div class="gem-card-status">${esc(el.dataset.tip)}</div>`:desc;
   }
+  if(el.dataset.tip)return `<div class="text-tip">${esc(el.dataset.tip).replace(/\n/g,'<br>')}</div>`;
   if(el.dataset.flaskTip){
     const slot=(state.flasks||[]).find(x=>x.flask?.id===el.dataset.flaskTip);
     const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===el.dataset.flaskTip);
-    return flask?flaskTip(flask,slot):'';
+    const tip=flask?flaskTip(flask,slot):'';
+    return el.dataset.shopPrice?`${tip}<div class="gem-card-status">出售：${esc(el.dataset.shopPrice)}</div>`:tip;
   }
   if(el.dataset.shopGem){
     const entry=shopEntry(el.dataset.shopGem);
@@ -1547,6 +1549,8 @@ function equipmentAffixes(item,trigger,advanced){
       return cls?`<div class="roll${rest} ${cls}">`:match;
     });
   }
+  if(trigger?.dataset?.shopPrice)
+    html+=`<div class="gem-card-status">出售：${esc(trigger.dataset.shopPrice)}</div>`;
   return html;
 }
 function showItemDetail(id){

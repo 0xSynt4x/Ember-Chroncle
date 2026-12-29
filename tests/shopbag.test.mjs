@@ -61,8 +61,16 @@ test('行囊右侧仓库常显，商店货架含柜台说明',()=>{
   const html=render(s);
   assert.match(html,/class="poe-grid stash-grid"/,'仓库常显');
   assert.match(shop,/商人出价/,'出售窗商人出价区');
-  assert.match(shop,/Ctrl \+ 左键把行囊物品放进来/,'出售窗说明 Ctrl 放入');
-  assert.match(shop,/✅/);assert.match(shop,/❌/);
+  assert.match(shop,/你的出价/,'出售窗你的出价区');
+  assert.doesNotMatch(shop,/Ctrl \+ 左键把行囊物品放进来|✅|❌/,'出售减文字无说明无 emoji');
+  assert.equal((shop.match(/shop-lattice-empty/g)||[]).length,120,'上下各 12×5 格阵');
+  assert.match(shop,/接受/);assert.match(shop,/取消/);
+  const staged=shopPageView(s,{tab:'sell',filters:{attr:'all',query:''},
+    stagedItemIds:[generateItem(s,40,'rare','body')].map(i=>{s.inventory.push(i);return i.id;})});
+  assert.match(staged,/grid-column:span 2;grid-row:span 3/,'2x3 占格跨格不只占一格');
+  const guide=shopPageView(s,{tab:'guide',filters:{attr:'all',query:''}});
+  assert.match(guide,/shop-recipe-grid/);
+  assert.doesNotMatch(guide,/shop-recipe-name|shop-exchange-group/,'配方说明只图标悬浮无多字');
   const craft=render(s,{hideStash:true});
   assert.doesNotMatch(craft,/shopbag-toggle|shopbag-spacer/);
 });
