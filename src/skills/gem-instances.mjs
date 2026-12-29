@@ -130,11 +130,16 @@ export function gemLevelCap(definitionId) {
 /** Return the experience required to advance from level, with level 20 terminal. */
 export function gemXpForLevel(level) {
   if (!Number.isSafeInteger(level) || level < 1) throw new RangeError('宝石等级无效。');
-  return level >= 20 ? 0 : Math.round(2500 * 1.75 ** (level - 1));
+  return level >= 20 ? 0 : Math.round(250 * 2 ** (level - 1));
 }
 
 function xpLimit(definitionId, level) {
-  return level === gemLevelCap(definitionId) ? 0 : gemXpForLevel(level) - 1;
+  if (level === gemLevelCap(definitionId)) return 0;
+  // Stored xp may exceed the next threshold (curve recalibration);
+  // the award loop levels through it, so allow up to the remaining total.
+  let total = 0;
+  for (let l = level; l < 20; l++) total += gemXpForLevel(l);
+  return total - 1;
 }
 
 function assertState(state) {

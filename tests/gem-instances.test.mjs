@@ -41,7 +41,7 @@ test('static runtime and PoB catalog definitions resolve by ID', () => {
   assert.equal(gemDefinition('missing-gem'), null);
   assert.equal(Object.hasOwn(GEM_DEFINITIONS, 'fireball'), true);
   assert.equal(gemLevelCap('pob-portal'), 1);
-  assert.equal(gemXpForLevel(1), 2500);
+  assert.equal(gemXpForLevel(1), 250);
   assert.equal(gemXpForLevel(20), 0);
   assert.throws(() => gemXpForLevel(0), RangeError);
 });
@@ -66,7 +66,7 @@ test('creation skips occupied sequence IDs and failed options do not allocate ID
 
   assert.throws(() => createGemInstance(state, 'unknown-gem'), RangeError);
   assert.throws(() => createGemInstance(state, 'fireball', {level: 0}), RangeError);
-  assert.throws(() => createGemInstance(state, 'fireball', {xp: 2500}), RangeError);
+  assert.throws(() => createGemInstance(state, 'fireball', {xp: 200000000}), RangeError);
   assert.throws(() => createGemInstance(state, 'fireball', {quality: 21}), RangeError);
   assert.throws(() => createGemInstance(state, 'fireball', {rank: 2}), TypeError);
   assert.throws(() => createGemInstance(state, 'fireball', null), TypeError);

@@ -62,9 +62,11 @@ function validInstance(instance, state, now) {
     !Number.isSafeInteger(instance.id) || instance.id < 1 || instance.id >= state.nextId ||
     !kindSet.has(instance.kind) || !validSource(instance.sourceId) ||
     !Number.isSafeInteger(instance.count) || instance.count < 1 || instance.count > MAX_COUNT ||
-    !validClock(instance.startedAt) || instance.startedAt < instance.targetAt || instance.startedAt > now ||
+    !validClock(instance.startedAt) || instance.startedAt > now ||
+    ((instance.kind !== 'totem' && instance.kind !== 'mirage') && instance.startedAt < instance.targetAt) ||
     !validDuration(instance.duration) || !validInterval(instance.interval) || !validTarget(instance.targetAt) ||
-    instance.targetAt === null || instance.targetAt !== state.targetAt ||
+    instance.targetAt === null ||
+    ((instance.kind !== 'totem' && instance.kind !== 'mirage') && instance.targetAt !== state.targetAt) ||
     !Number.isFinite(instance.cooldown) || instance.cooldown < 0 || instance.cooldown > MAX_DURATION ||
     !detonationSet.has(instance.detonation) ||
     (instance.kind === 'totem'
@@ -103,6 +105,7 @@ export function validateDeployments(state, now = state?.elapsed) {
   if (!isRecord(state) || !hasExactKeys(state, STATE_KEYS) || state.version !== DEPLOYMENT_VERSION ||
     !validClock(state.elapsed) || !validClock(now) || now !== state.elapsed ||
     !validTarget(state.targetAt) || state.targetAt !== null && state.targetAt > now ||
+    state.targetAt === null && Array.isArray(state.instances) && state.instances.length > 0 ||
     !Number.isSafeInteger(state.nextId) || state.nextId < 1 || state.nextId > 1e9 ||
     !Array.isArray(state.instances) || state.instances.length > MAX_INSTANCES) return false;
   const ids = new Set();
@@ -177,8 +180,16 @@ export function setDeploymentTarget(state, targetAt) {
     invalid('部署目标参数无效。');
   }
   if (targetAt !== null && state.targetAt !== null && targetAt < state.targetAt) invalid('部署目标时刻不能倒退。');
-  const removed = state.instances.map(instance => ({...instance}));
-  state.instances = [];
+  // Totems and mirages are actors with a duration: they stay up across
+  // packs until they expire or die (original behaviour). Traps, mines
+  // and brands are bound to the current enemy and clear with it.
+  const removed = [];
+  state.instances = state.instances.filter(instance => {
+    if (targetAt !== null && (instance.kind === 'totem' || instance.kind === 'mirage')
+        && instance.status === 'active') return true;
+    removed.push({...instance});
+    return false;
+  });
   state.targetAt = targetAt;
   return removed;
 }

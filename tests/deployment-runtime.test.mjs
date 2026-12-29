@@ -95,7 +95,7 @@ test('deployment records round-trip and reject invalid counts, clocks, targets a
     {...state, position: {x: 4, y: 8}},
     {...state, instances: [{...state.instances[0], count: 0}]},
     {...state, instances: [{...state.instances[0], duration: -1}]},
-    {...state, instances: [{...state.instances[0], targetAt: 11}]},
+    {...state, instances: [{...state.instances[0], targetAt: null}]},
     {...state, instances: [{...state.instances[0], remaining: 9}]},
     {...state, instances: [{...state.instances[0], expiresAt: 30}]},
     {...state, instances: [{...state.instances[0], startedAt: 11}]},

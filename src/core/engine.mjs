@@ -1160,6 +1160,12 @@ function deploymentForAction(s, stats) {
   const totemLimit = kind === 'totem'
     ? totemLimitFor(stats, {multiple: !!multipleTotems}) : 0;
   if (kind === 'totem' && totemLimit <= 0) return null;
+  if (kind === 'totem') {
+    const placed = s.deployments.instances.reduce((sum, d) =>
+      d.kind === 'totem' && d.sourceId === context.instance.id
+        && d.status === 'active' ? sum + d.count : sum, 0);
+    if (placed >= totemLimit) return null;
+  }
   const count = Math.min(
     kind === 'totem' ? totemLimit : Infinity,
     Math.max(1, sourceCounts)
@@ -1430,8 +1436,8 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       pulses = Math.floor((effective(elapsed) + 1e-9) / period)
         - Math.floor((effective(previous) + 1e-9) / period);
       if (pulses <= 0) continue;
-    } else if (Math.floor((elapsed + 1e-9) / period)
-        <= Math.floor((previous + 1e-9) / period)) continue;
+    } else if (Math.floor((elapsed + (deployment.kind === 'totem' || deployment.kind === 'mirage' ? Math.max(0, period - .25) : 0) + 1e-9) / period)
+        <= Math.floor((previous + (deployment.kind === 'totem' || deployment.kind === 'mirage' ? Math.max(0, period - .25) : 0) + 1e-9) / period)) continue;
     const pulseRecord = deployment.kind === 'totem'
       ? (enemy, kind, amount, sourceUnitId) => {
           // Tukohama: 2% of damage dealt by your totems is leeched to
@@ -5009,6 +5015,12 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   const totemContext = gemCalculationContexts.get(s);
   const totemInfo = totemContext ? totemInfoForContext(totemContext, stats) : null;
   if (totemInfo && !deploymentPulse) {
+    // At the totem limit the placed totems keep firing; recasting would
+    // replace the oldest and reset its pulse phase for no gain.
+    const placed = s.deployments.instances.reduce((sum, d) =>
+      d.kind === 'totem' && d.sourceId === totemContext.instance.id
+        && d.status === 'active' ? sum + d.count : sum, 0);
+    if (placed >= totemInfo.limit) return true;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     noteBowManaSpent(s, skill, stats, pool);
     if (!placeSupportTotem(s, totemContext, stats)) return false;
@@ -5033,6 +5045,10 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   // Ancestral totem placement: pay and deploy; the totem itself
   // attacks on its deployment pulses, the player does not hit.
   if (!deploymentPulse && isAncestorTotemId(skill.id)) {
+    const placed = s.deployments.instances.reduce((sum, d) =>
+      d.kind === 'totem' && d.sourceId === totemContext?.instance.id
+        && d.status === 'active' ? sum + d.count : sum, 0);
+    if (placed >= totemLimitFor(stats)) return true;
     if (!paySkillCost(s, stats, pool, {mainSkill:true})) return false;
     if (!deploymentForAction(s, stats)) return false;
     s.actionCount++; e.actions = (e.actions || 0) + 1;
