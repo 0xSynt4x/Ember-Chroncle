@@ -54,6 +54,16 @@ function encounter(classId, passiveIds, skillId) {
   return state;
 }
 
+// Winter's Embrace (41870) is post-3.19; in 3.19 the same +60% freeze
+// duration is Cold Mastery effect 38814.
+function grantFreezeMastery(state, group) {
+  act(state, 'mastery', {group, effect:38814});
+}
+function dropFreezeMastery(state, group) {
+  state.currency.regret = 1;
+  act(state, 'mastery', {group, effect:4116});
+}
+
 function hitOnce(state) {
   const stats = getStats(state);
   gemRuntimeFor(state,activeGem(state).id).actionTimer = stats.interval;
@@ -64,8 +74,9 @@ function hitOnce(state) {
   return state.lastHit;
 }
 
-test('Winter’s Embrace adds freeze duration to elemental duration while leaving chill duration independent', () => {
-  const state = encounter('ranger', [41870], 'ice-shot');
+test('Cold Mastery freeze duration adds freeze duration to elemental duration while leaving chill duration independent', () => {
+  const state = encounter('ranger', [43385], 'ice-shot');
+  grantFreezeMastery(state, 581);
   const unique = POB_UNIQUES.find(item => item.english === "Rashkaldor's Patience");
   const amulet = generateItem(state, 100, 'unique', 'amulet', undefined, unique.id);
   state.inventory.push(applyPobUnique(amulet, unique.id, () => 0));
@@ -74,8 +85,7 @@ test('Winter’s Embrace adds freeze duration to elemental duration while leavin
   near(stats.freezeDurationPct, .6);
   near(stats.elementalAilmentDurationPct, -.2);
   const control = structuredClone(state);
-  control.currency.regret = 1;
-  act(control, 'refund-node', {nodeId:'pob-41870'});
+  dropFreezeMastery(control, 581);
 
   hitOnce(control);
   hitOnce(state);
@@ -83,18 +93,19 @@ test('Winter’s Embrace adds freeze duration to elemental duration while leavin
   near(control.enemy.stun, .8);
   near(state.enemy.frozen, 1.4);
   near(state.enemy.stun, 1.4);
-  near(control.enemy.chillTime, 1.6);
-  near(state.enemy.chillTime, 1.6);
+  // Ice Shot's handwritten fixed chill was removed (no chill-strength
+  // model yet), so neither hit chills; freeze duration is unaffected.
+  near(control.enemy.chillTime, 0);
+  near(state.enemy.chillTime, 0);
 
   const resumed = reload(state);
   near(resumed.enemy.frozen, 1.4);
   near(resumed.enemy.stun, 1.4);
-  resumed.currency.regret = 1;
-  act(resumed, 'refund-node', {nodeId:'pob-41870'});
+  dropFreezeMastery(resumed, 581);
   hitOnce(resumed);
   near(resumed.enemy.frozen, 1.15);
   near(resumed.enemy.stun, 1.15);
-  near(resumed.enemy.chillTime, 1.6);
+  near(resumed.enemy.chillTime, 0);
 
   const offline = reload(state), online = structuredClone(offline);
   claimOffline(offline, 2);
@@ -145,8 +156,9 @@ test('Snowforged changes elemental resistance only after a live main-skill chill
   near(getStats(state).enemyElementalResistance, -.05);
 });
 
-test('stacked real freeze-duration passives and unique ailments survive saves beyond three seconds', () => {
-  const state = encounter('witch', [41870,21460,14209,42686], 'frost');
+test('stacked real freeze-duration passives and unique ailments survive saves beyond two seconds', () => {
+  const state = encounter('witch', [21460,14209,42686], 'frost');
+  grantFreezeMastery(state, 349);
   for (const name of ["Leper's Alms",'The Tempest Rising']) {
     const definition = POB_UNIQUES.find(item => item.english === name);
     const item = generateItem(state, 100, 'unique', definition.slot, undefined, definition.id);
@@ -154,20 +166,20 @@ test('stacked real freeze-duration passives and unique ailments survive saves be
     act(state, 'equip', {id:item.id,slot:definition.slot});
   }
   const stats = getStats(state);
-  near(stats.coldAilmentDurationPct, .7);
+  near(stats.coldAilmentDurationPct, .2);
   near(stats.ailmentDurationPct, .65);
   near(stats.elementalAilmentDurationPct, .2);
   near(stats.freezeDurationPct, .6);
   hitOnce(state);
-  near(state.enemy.frozen, 3.15);
-  near(state.enemy.stun, 3.15);
+  near(state.enemy.frozen, 2.65);
+  near(state.enemy.stun, 2.65);
   const resumed = reload(state);
-  near(resumed.enemy.frozen, 3.15);
-  near(resumed.enemy.stun, 3.15);
+  near(resumed.enemy.frozen, 2.65);
+  near(resumed.enemy.stun, 2.65);
   resumed.stunTimer = 1;
   advanceGame(resumed, .25);
-  near(resumed.enemy.frozen, 2.9);
-  near(resumed.enemy.stun, 2.9);
+  near(resumed.enemy.frozen, 2.4);
+  near(resumed.enemy.stun, 2.4);
   const invalid = structuredClone(state);
   invalid.enemy.frozen = 1e7 + 1;
   assert.throws(() => reload(invalid), /敌人冰冻时间无效/);

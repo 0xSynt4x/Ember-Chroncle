@@ -4,19 +4,20 @@ import {TREE_NODES,shortestTalentRoute,treeConnected} from '../src/core/talent-t
 import {createGame,getStats,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
 import {talentStatChanges} from '../src/ui/talent-view.mjs';
 
-// The seven outer nodes are the original PoB keystones at those positions
-// (Glacial Cage is a notable in PoB, not a keystone).
+// Five outer nodes keep historical core-* ids for the original PoB
+// keystones at those positions. Glacial Cage / Bitter Frost are post-3.19,
+// so witch and templar have no core-* node in the 3.19 tree.
 const OUTER={
   warrior:['imbalancedGuard','失衡卫士','keystone'],
   ranger:['acrobatics','移形换影','keystone'],
-  witch:['glacialCage','冰川牢笼','notable'],
   duelist:['versatileCombatant','全能斗士','keystone'],
-  templar:['bitterFrost','刺骨严霜','keystone'],
   shadow:['ghostReaver','灵能护体','keystone'],
   scion:['solipsism','唯我论','keystone'],
 };
 
-test('七个外围节点是原版 PoB 基石（冰川牢笼为大点）并双向连接',()=>{
+test('五个外围节点是原版 PoB 基石并双向连接，女巫/圣堂无 core 节点',()=>{
+  assert.equal(TREE_NODES.find(n=>n.id==='core-witch'),undefined);
+  assert.equal(TREE_NODES.find(n=>n.id==='core-templar'),undefined);
   const sources=new Set();
   for(const [branch,[effect,name,kind]] of Object.entries(OUTER)){
     const core=TREE_NODES.find(n=>n.id===`core-${branch}`);
@@ -30,7 +31,7 @@ test('七个外围节点是原版 PoB 基石（冰川牢笼为大点）并双向
     const feed=TREE_NODES.find(n=>n.id===core.connections[0]);
     assert.ok(feed.connections.includes(core.id));
   }
-  assert.equal(sources.size,7);
+  assert.equal(sources.size,5);
   assert.equal(TREE_NODES.filter(n=>n.adapted).length,0);
 });
 

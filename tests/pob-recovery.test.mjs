@@ -4,7 +4,7 @@ import {
   advanceGame, claimOffline, createGame, deserializeGame, flaskCost, flaskFraction, generateItem,
   getStats, perform, serializeGame,
 } from '../src/core/engine.mjs';
-import {makePobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
+import {makePobMod, pobMod, pobModsForItem} from '../src/items/pob-mods.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -47,7 +47,10 @@ function build(classId, ...targets) {
   const s = createGame(classId, 61);
   s.level = 100;
   s.currency.regret = 3;
-  for (const id of targets) act(s, 'allocate-path', {nodeId: `pob-${id}`});
+  for (const id of targets) {
+    if (typeof id === 'function') id(s);
+    else act(s, 'allocate-path', {nodeId: `pob-${id}`});
+  }
   const stats = getStats(s);
   s.playerHp = stats.maxHp / 2;
   s.mana = stats.manaCap / 2;
@@ -201,29 +204,42 @@ test('PoB 34591 increases curse gem levels through a save and refund', () => {
   assert.equal(resolveGemLevel(mainGem.instance.definitionId, mainGem.instance.level, active, true).level, 1);
 });
 
-test('PoB 13375 and 51881 accumulate the fractional opening lead between packs and exclude bosses', () => {
-  const s = build('ranger', 13375, 51881);
+test('additional projectile affix and PoB 51881 accumulate the fractional opening lead between packs and exclude bosses', () => {
+  // Multishot (13375) is post-3.19; a Warlord bow affix carries the same
+  // +1 additional projectile in 3.19.
+  const s = build('ranger', 51881, state => {
+    const bow = state.equipment.weapon;
+    bow.level = 100;
+    bow.rarity = 'rare';
+    bow.influences = ['warlord'];
+    const affix = makePobMod(bow, 'AdditionalProjectileWeaponInfluence1_', () => 0);
+    assert.ok(affix);
+    bow[pobMod(affix.id).side].push(affix);
+  });
   const stats = getStats(s);
   assert.equal(stats.additionalProjectiles, 1);
-  assert.equal(stats.additionalArrows, 1);
-  near(stats.packLead, .2);
-  near(s.clearProgress, .2);
-  for (const id of [13375, 51881]) {
-    const control = getStats(refund(s, id));
-    near(control.packLead, .1);
-    near(control.dps, stats.dps);
-  }
+  assert.equal(stats.additionalArrows, 0);
+  near(stats.packLead, .17);
+  near(s.clearProgress, .17);
+  const noAffix = structuredClone(s);
+  noAffix.equipment.weapon[pobMod('AdditionalProjectileWeaponInfluence1_').side] =
+    noAffix.equipment.weapon[pobMod('AdditionalProjectileWeaponInfluence1_').side]
+      .filter(affix => affix.id !== 'AdditionalProjectileWeaponInfluence1_');
+  near(getStats(noAffix).packLead, .07);
+  near(getStats(noAffix).dps, stats.dps);
+  near(getStats(refund(s, 51881)).packLead, .1);
   s.enemy.hp = 1;
+  if (s.enemy.pack) s.enemy.pack.lastHp = 1;
   hit(s);
   const pack = reload(s), boss = structuredClone(pack);
-  boss.zoneKills[boss.zoneId] = 9;
+  boss.zoneKills[boss.zoneId] = 19;
   holdActiveGem(boss);
   advanceGame(pack, .25);
   advanceGame(boss, .25);
-  near(pack.clearProgress, .15);
+  near(pack.clearProgress, .09);
   assert.equal(pack.lastHit.at, pack.elapsed);
   assert.ok(boss.enemy.isBoss);
-  near(boss.clearProgress, .2);
+  near(boss.clearProgress, .17);
   assert.ok(boss.lastHit.at < boss.elapsed);
 });
 
@@ -335,7 +351,7 @@ test('stationary combat grants armour and mana regeneration while light radius a
   const stats = getStats(armour), base = getStats(refund(armour, 54629));
   near(stats.armorPct - base.armorPct, .5);
   near(stats.armor / base.armor, (1 + stats.armorPct) / (1 + base.armorPct));
-  const mage = build('witch', 45945), control = refund(mage, 45945);
+  const mage = build('witch', 9432), control = refund(mage, 9432);
   const ordinary = getStats(control);
   advanceGame(mage, .25);
   advanceGame(control, .25);
@@ -537,15 +553,16 @@ test('PoB 6043 and Prismatic Skin raise individual and shared caps only with eno
   near(base.lastWound.mitigated - s.lastWound.mitigated, s.lastWound.raw * .35 * .03);
 });
 
-const leechNodes = [36704, 29359, 27422];
+// Spirit of War (27422) is post-3.19; 51420 is the 3.19 attack mana leech node.
+const leechNodes = [36704, 29359, 51420];
 
 test('attack leech uses actual life lost and the physical share after boss mitigation', () => {
   const s = build('shadow', ...leechNodes);
   const stats = getStats(s);
   near(stats.lifeLeech, .004);
-  near(stats.manaLeech, .004);
+  near(stats.manaLeech, .008);
   near(stats.physicalLifeLeech, .004);
-  near(stats.physicalManaLeech, .005);
+  near(stats.physicalManaLeech, 0);
   const {physical, chaos} = stats.damageParts;
   assert.ok(physical > 0 && chaos > 0);
   // Standard boss: no physical reduction, 25% chaos resistance.
@@ -556,8 +573,8 @@ test('attack leech uses actual life lost and the physical share after boss mitig
   for (const state of [s, killing]) {
     const dealt = hit(state);
     assert.equal(dealt, state === killing ? 7 : state.lastHit.mitigated);
-    for (const [pool, physicalRate] of [['life', .004], ['mana', .005]]) {
-      const total = dealt * (.004 + physicalRate * share);
+    for (const [pool, totalRate] of [['life', .004 + .004 * share], ['mana', .008]]) {
+      const total = dealt * totalRate;
       assert.equal(state.leech[pool].length, 1);
       const [instance] = state.leech[pool];
       // stats.damageParts are rounded to 3 decimals for display while the
@@ -582,7 +599,7 @@ test('passive leech recovers over twelve ticks, survives a mid-effect save and m
   const lifeGain = s.leech.life.reduce((total, instance) => total + instance.remaining, 0);
   const manaGain = s.leech.mana.reduce((total, instance) => total + instance.remaining, 0);
   assert.ok(s.leech.life.length > 1 && lifeGain > dealt * .008);
-  near(manaGain / lifeGain, .009 / .008);
+  near(manaGain / lifeGain, .008 / .008);
   let live = s;
   for (let frame = 1; frame <= 12; frame++) {
     // Keep the next hit out of the single-instance measurement.

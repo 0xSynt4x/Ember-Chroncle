@@ -199,15 +199,15 @@ test('PoB 15085 grants damage and speed only when the two equipped hands attack 
   assert.deepEqual(getStats(reload(state)), baseline);
 });
 
-test('PoB 53882 adds five percentage points to the legacy flask effect before flask quality scales healing', () => {
-  const state = build('ranger', 53882);
+test('PoB 57240 adds five percentage points to the legacy flask effect before flask quality scales healing', () => {
+  const state = build('ranger', 57240);
   // Bauble is single-bottle only; the global fallback fields are set
   // directly here to keep covering the legacy life-flask arithmetic.
   state.flaskQuality = 1;
   for (const enchanted of [false, true]) {
     if (enchanted) state.flaskEffect = .2;
     const roll = state.flaskEffect;
-    for (const [trial, bonus] of [[reload(state), .05], [refund(state, 53882), 0]]) {
+    for (const [trial, bonus] of [[reload(state), .05], [refund(state, 57240), 0]]) {
       const stats = getStats(trial);
       near(stats.flaskEffectPct, bonus);
       const fraction = .3 * 1.01 * (1 + roll + bonus);

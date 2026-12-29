@@ -145,7 +145,6 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const now = Number.isFinite(s.elapsed) ? s.elapsed : 0;
   const auraTime = Math.max(0, now - (e?.startedAt ?? now));
   const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
-  const glacialCageTaken=stats?.glacialCage?Math.min(.1,Math.floor(e.chillSeconds||0)*.01):0;
   // Cursed-enemy passives: Evil Eye (increased damage taken), Malediction
   // (+10% taken once enough curse duration expired), Unnerve (+10% spell
   // damage taken; spell source is read from the acting skill's tags).
@@ -159,7 +158,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     +(!kind&&parts?(stats?.enemyElementalHitDamageTakenPct||0)
       *((parts.fire||0)+(parts.cold||0)+(parts.lightning||0))
       /Math.max(1e-9,Object.values(parts).reduce((a,v)=>a+v,0)):0)
-    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)+glacialCageTaken
+    +(e.hp<=e.maxHp*.5?(stats?.enemyLowLifeDamageTakenPct||0):0)
     +(cursed ? stats.cursedEnemyDamageTakenPct || 0 : 0)+malediction+unnerve;
   // Bitter Frost: chilled enemies take increased cold damage equal to the
   // chill effect on them.

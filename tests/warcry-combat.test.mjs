@@ -289,36 +289,40 @@ test('坚决战吼通过实战产球和回复生命。战争召唤保留嘲讽�
   assert.deepEqual(reload(keystone).warcries, active);
 });
 
-test('先祖战吼读取真实天赋，首领威力、抗性、竭尽、近期和每秒近战增伤逐项生效', () => {
-  const s = character('ancestral', [34973,50858,31257,59423,64226]);
+test('先祖战吼读取真实天赋，首领威力、抗性、竭尽和近期增伤逐项生效', () => {
+  const s = character('ancestral', [34973,50858,31257,49445]);
+  // Admonisher's recent-warcry damage is post-3.19; Warcry Mastery 12916
+  // carries it in 3.19 at 20% per recent warcry.
+  action(s, 'mastery', {group:101, effect:12916});
   const base = getStats(s);
   assert.equal(base.extraExerts, 1);
-  near(base.warcryPower, .25);
-  near(base.warcryTauntDamageTaken, .08);
-  near(base.meleeDamagePerWarcrySecond, .1);
-  near(base.damagePerRecentWarcry, .15);
-  assert.ok(base.warcryBuffEffect >= .2 && base.warcryDuration > 0);
+  near(base.warcryPower, .2);
+  near(base.warcryTauntDamageTaken, .06);
+  assert.equal(base.meleeDamagePerWarcrySecond, undefined, 'Escalation is post-3.19');
+  near(base.damagePerRecentWarcry, .2);
+  assert.ok(base.warcryBuffEffect >= .2);
   assert.ok(base.exertedAttackDamage > 0 && base.warcrySpeed >= .5);
   const info = warcryInfo(s, base);
+  assert.ok(info.duration > 0);
   near(info.cooldown, 8 / (1 + base.warcryCooldownRecovery));
   startEncounter(s, true);
   advanceGame(s, .25);
-  assert.equal(s.warcries.power, 25);
+  assert.equal(s.warcries.power, 24);
   assert.equal(s.warcries.exerts, 9);
   near(s.warcries.buffRemaining, info.duration);
   const active = getStats(s);
-  near(active.damagePct - base.damagePct, .15);
-  near(active.resistance - base.resistance, .25 * (1 + base.warcryBuffEffect));
+  near(active.damagePct - base.damagePct, .2);
+  near(active.resistance - base.resistance, .2 * (1 + base.warcryBuffEffect));
   near(active.maxColdResistance - base.maxColdResistance, .02 * (1 + base.warcryBuffEffect));
   advanceGame(s, 1);
-  near(getStats(s).meleePct - active.meleePct, .1);
+  near(getStats(s).meleePct - active.meleePct, 0);
   advanceGame(s, 1);
   assert.ok(s.warcries.exerts < 9);
 });
 
 for (const id of ['intimidating','enduring','ancestral']) {
   test(`${id} 20% 品质施放中读档后一刻钟离线与逐帧在线完整状态一致`, () => {
-    const s = character(id, [34973,50858,31257,59423,64226]);
+    const s = character(id, [34973,50858,31257,49445]);
     s.currency.gemcutter = 20;
     for (let i = 0; i < 20; i++) action(s, 'warcry-quality', {id});
     assert.equal(warcryInfo(s, getStats(s)).quality, 20);

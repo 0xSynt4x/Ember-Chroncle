@@ -5,6 +5,7 @@ import {applyBase,ITEM_BASES} from '../src/items/item-bases.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
+import {applyPobUnique,POB_UNIQUES} from '../src/items/pob-uniques.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
 const reload=state=>deserializeGame(serializeGame(state));
@@ -18,7 +19,7 @@ function build(classId,pobId){
   const state=createGame(classId,8181);
   state.level=100;
   equipGemAttributes(state);
-  action(state,'allocate-path',{nodeId:`pob-${pobId}`});
+  if(pobId)action(state,'allocate-path',{nodeId:`pob-${pobId}`});
   const stats=getStats(state);
   state.playerHp=stats.maxHp;
   state.mana=stats.manaCap;
@@ -120,11 +121,19 @@ test('满能盾伤害影响正常直击面板并跟随自动护盾回复刷新',
 });
 
 test('低血再生按最终最大生命的50%边界判断，在线离线一致',()=>{
-  const state=build('duelist',62802);
+  // 3.19 tree has no Brink of Death (62802 is post-3.19); The Oak shield
+  // carries the same low-life regeneration line at 3% in 3.19.
+  const state=build('duelist',null);
+  const unique=POB_UNIQUES.find(item=>item.english==='The Oak');
+  const shield=generateItem(state,100,'unique',unique.slot,undefined,unique.id);
+  state.inventory.push(applyPobUnique(shield,unique.id,()=>0));
+  action(state,'equip',{id:shield.id,slot:unique.slot});
   const normal=getStats(state);
+  state.playerHp=normal.fullLife;
+  near(getStats(state).regen,normal.regen);
   state.playerHp=normal.fullLife*.5;
   const low=getStats(state);
-  near(low.regen-normal.regen,normal.fullLife*.04*normal.lifeRecoveryMod*(1+(normal.lifeRegenRatePct||0)));
+  near(low.regen-normal.regen,normal.fullLife*.03*normal.lifeRecoveryMod*(1+(normal.lifeRegenRatePct||0)));
   state.playerHp=normal.fullLife*.5+.001;
   near(getStats(state).regen,normal.regen);
   state.playerHp=normal.fullLife*.49;
@@ -133,5 +142,5 @@ test('低血再生按最终最大生命的50%边界判断，在线离线一致',
   Object.assign(state.enemy,{hp:1e9,maxHp:1e9,interval:10,damage:0});
   const resumed=onlineOffline(state,4);
   assert.ok(resumed.playerHp>normal.fullLife*.5);
-  assert.equal(getStats(resumed).passiveCombatChecks.find(check=>check.condition==='playerLowLife').active,false);
+  near(getStats(resumed).regen,normal.regen);
 });

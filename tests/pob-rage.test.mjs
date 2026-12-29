@@ -6,14 +6,17 @@ import {
 import {fillRage, newRage, rageEvent, tickRage} from '../src/combat/rage.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {mainPassives, readTree} from '../tools/import-pob-tree.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
+import {ASCENDANCY_TREES} from '../src/data/ascendancy-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
-import {existsSync} from 'node:fs';
 
+// 3.19 rage sources: Berserker Crave the Slaughter (1 Rage on attack hit,
+// +10 maximum), Axe Mastery 233 (axe/sword hits grant 1 Rage), and the
+// tree's Berserking/Slaughter maximum and slower-loss small nodes. The
+// 3.25 tree rage cluster (1354, 53840, 50842, ...) does not exist in 3.19.
 const reload = s => deserializeGame(serializeGame(s));
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 
@@ -36,11 +39,33 @@ function mainRuntime(s) {
   return gemRuntimeFor(s,active.instance.id);
 }
 
+function ascendTo(s, ascendancy, notableName) {
+  act(s, 'ascend', {id:ascendancy});
+  const tree = ASCENDANCY_TREES[ascendancy[0].toUpperCase() + ascendancy.slice(1)];
+  const start = tree.find(node => node.start);
+  const target = tree.find(node => node.pobName === notableName);
+  assert.ok(start && target, `${ascendancy} ${notableName}`);
+  const parent = new Map([[start.id, null]]);
+  const queue = [start.id];
+  for (const current of queue) {
+    if (current === target.id) break;
+    for (const next of tree.find(node => node.id === current).connections) {
+      if (!parent.has(next)) { parent.set(next, current); queue.push(next); }
+    }
+  }
+  const path = [];
+  for (let id = target.id; id !== start.id; id = parent.get(id)) path.push(id);
+  for (const id of path.reverse()) act(s, 'asc-allocate', {id});
+  return target.id;
+}
+const berserker = s => ascendTo(s, 'berserker', 'Crave the Slaughter');
+
 function build(classId, ...targets) {
   const s = createGame(classId, 61);
   s.level = 100;
-  s.currency.regret = 3;
+  s.currency.regret = 10;
   for (const id of targets) {
+    if (typeof id === 'function') { id(s); continue; }
     const nodeId = `pob-${id}`;
     if (!s.allocated.includes(nodeId)) act(s, 'allocate-path', {nodeId});
   }
@@ -79,33 +104,30 @@ function takeHit(s) {
   assert.equal(s.recent.hitTaken, s.elapsed);
 }
 
-test('all 23 ordinary Rage lines match the 3.29 tree including the shared 0.5 s gate', t => {
-  if (!existsSync(new URL('../PathOfBuilding-dev/src/TreeData/3_29/tree.lua', import.meta.url))) {
-    t.skip('local PoB source snapshot not present'); return;
-  }
-  const source = mainPassives(readTree()).filter(node => node.stats.some(line => /\bRage\b/.test(line)));
-  assert.equal(source.length, 21);
-  assert.equal(source.flatMap(node => node.stats).filter(line => /\bRage\b/.test(line)).length, 23);
-  for (const node of source) {
-    const mapped = POB_NODES.find(n => n.pobId === node.skill);
-    assert.equal(mapped.unsupported, undefined, `#${node.skill}`);
-    assert.match(mapped.description, /怒火/);
-    if (node.stats.some(line => /^Gain \d+ Rage/.test(line))) {
-      assert.ok(node.reminderText.some(line => /one Hit every 0\.5 seconds/.test(line)));
-    }
-  }
+test('3.19 tree rage lines are only the maximum and slower-loss nodes', () => {
+  const rageNodes = POB_NODES.filter(node => /怒火/.test(node.description || ''));
+  assert.deepEqual(rageNodes.map(node => node.pobId).sort((a, b) => a - b),
+    [12809, 23038, 27718, 29292]);
+  for (const node of rageNodes) assert.equal(node.unsupported, undefined, `#${node.pobId}`);
+  const byId = id => POB_NODES.find(node => node.pobId === id);
+  assert.equal(byId(12809).stats.maxRage, 10);
+  assert.equal(byId(23038).stats.maxRage, 5);
+  assert.equal(byId(27718).stats.slowerRageLoss, .2);
+  assert.equal(byId(29292).stats.slowerRageLoss, .2);
 });
 
-test('melee and axe hit sources sum under the shared half-second gate', () => {
-  const s = build('duelist', 1354, 23038);
-  socketSkill(s,'heavy');
-  assert.equal(getStats(s).rageOnHit, 1);
+test('Berserker and Axe Mastery hit sources sum under the shared half-second gate', () => {
+  const s = build('warrior', berserker, 23038);
+  socketSkill(s, 'heavy');
   equip(s, 'Rusted Hatchet');
   installWeaponSockets(s);
-  socketSkill(s,'heavy');
+  socketSkill(s, 'heavy');
+  assert.equal(getStats(s).rageOnHit, 1);
+  assert.equal(getStats(s).rageCap, 45);
+  // Axe Mastery (group 38 via Slaughter): axe/sword hits grant 1 more Rage.
+  act(s, 'mastery', {group:38, effect:233});
   const base = getStats(s);
   assert.equal(base.rageOnHit, 2);
-  assert.equal(base.rageCap, 30);
   hit(s);
   assert.equal(s.rage.value, 2);
   const resumed = reload(s);
@@ -115,52 +137,51 @@ test('melee and axe hit sources sum under the shared half-second gate', () => {
   assert.equal(resumed.rage.value, 4);
   const active = getStats(resumed);
   near(active.skillMultiplier, base.skillMultiplier * 1.04);
-  assert.equal(active.dps, Math.round(base.dps * 1.04 * 1000) / 1000);
+  assert.ok(Math.abs(active.dps - base.dps * 1.04) < .01, `${active.dps} vs ${base.dps * 1.04}`);
   assert.deepEqual(active.ailmentRates, base.ailmentRates);
-  equip(resumed, 'Rusted Sword');
+  equip(resumed, 'Driftwood Club');
   assert.equal(getStats(resumed).rageOnHit, 1);
-  act(resumed, 'refund-node', {nodeId:'pob-1354'});
+  // Removing both sources disables Rage and clears the pool on reload.
+  const crave = ASCENDANCY_TREES.Berserker.find(node => node.pobName === 'Crave the Slaughter');
+  act(resumed, 'asc-allocate', {id:crave.id});
+  resumed.currency.regret = 1;
+  act(resumed, 'mastery', {group:38, effect:11049});
   assert.equal(getStats(resumed).rageEnabled, false);
   assert.deepEqual(reload(resumed).rage, newRage());
 });
 
-test('Vengeance grants three Rage when hit, shares the cooldown and scales base armour per point', () => {
-  const s = build('duelist', 53840);
-  equip(s, 'Plate Vest');
-  const base = getStats(s);
+test('no 3.19 source grants Rage when hit or armour per Rage', () => {
+  for (const node of POB_NODES) {
+    assert.equal(node.stats?.rageWhenHit, undefined);
+    assert.equal(node.stats?.armorPerRage, undefined);
+  }
+  for (const tree of Object.values(ASCENDANCY_TREES)) {
+    for (const node of tree) {
+      assert.equal(node.stats?.rageWhenHit, undefined);
+      assert.equal(node.stats?.armorPerRage, undefined);
+    }
+  }
+  const s = build('warrior', berserker);
+  socketSkill(s, 'heavy');
   takeHit(s);
-  assert.equal(s.rage.value, 3);
-  const active = getStats(s);
-  near(active.armorPct - base.armorPct, .03);
-  near(active.armor - base.armor, 23 * .03);
-  hit(s);
-  assert.equal(s.rage.value, 3);
-  hit(s);
-  assert.equal(s.rage.value, 4);
-  const spell = build('witch', 53840);
-  const caster = getStats(spell);
-  takeHit(spell);
-  assert.equal(spell.rage.value, 3);
-  near(getStats(spell).skillMultiplier, caster.skillMultiplier);
-  assert.equal(getStats(spell).rageOnHit, 0);
-  hit(spell);
-  hit(spell);
-  assert.equal(spell.rage.value, 3);
+  assert.equal(s.rage.value, 0, 'being hit alone grants no Rage in 3.19');
 });
 
-test('all five maximum passives cap Rage at 53, then a refund immediately clamps the pool', () => {
-  const s = build('duelist', 50842, 24716, 12809, 40189, 9361, 15543);
-  assert.equal(getStats(s).rageCap, 53);
-  advanceGame(s, 20);
-  assert.equal(s.rage.value, 53);
+test('maximum sources cap Rage at 55, then a refund immediately clamps the pool', () => {
+  const s = build('warrior', berserker, 12809, 23038);
+  assert.equal(getStats(s).rageCap, 55);
+  fillRage(s, getStats(s));
+  assert.equal(s.rage.value, 55);
   act(s, 'refund-node', {nodeId:'pob-12809'});
-  assert.equal(s.rage.value, 48);
-  assert.equal(getStats(reload(s)).rageCap, 48);
+  assert.equal(s.rage.value, 45);
+  assert.equal(getStats(reload(s)).rageCap, 45);
 });
 
 test('loss waits two full seconds from a hit taken and carries half-points across reload', () => {
-  const s = build('duelist', 1354);
+  const s = build('warrior', berserker);
+  socketSkill(s, 'heavy');
   fillRage(s, getStats(s));
+  assert.equal(s.rage.value, 40);
   takeHit(s);
   const since = s.elapsed;
   const wait = (state, ticks) => {
@@ -171,39 +192,42 @@ test('loss waits two full seconds from a hit taken and carries half-points acros
   };
   wait(s, 8);
   assert.equal(s.elapsed - since, 2);
-  assert.equal(s.rage.value, 30);
+  assert.equal(s.rage.value, 40);
   wait(s, 1);
-  assert.equal(s.rage.value, 28);
+  assert.equal(s.rage.value, 38);
   const resumed = reload(s);
   wait(resumed, 1);
-  assert.equal(resumed.rage.value, 25);
-  wait(resumed, 10);
+  assert.equal(resumed.rage.value, 35);
+  wait(resumed, 14);
   assert.deepEqual(resumed.rage, newRage());
 });
 
-test('Veteran’s Wrath delays loss by one second and all slower loss passives combine additively', () => {
-  const s = build('duelist', 50842, 30170, 22706);
+test('tree slower-loss passives combine additively', () => {
+  const s = build('warrior', berserker, 27718, 29292);
   const r = getStats(s);
-  near(r.slowerRageLoss, .48);
-  assert.equal(r.rageLossDelay, 1);
+  near(r.slowerRageLoss, .4);
+  assert.equal(r.rageLossDelay || 0, 0);
   fillRage(s, r);
+  assert.equal(s.rage.value, 40);
   for (let i = 1; i <= 32; i++) {
     s.elapsed += .25;
     tickRage(s, r);
-    const lost = Math.floor(Math.max(0, i - 12) * 1.3);
-    assert.equal(s.rage.value, 30 - lost, `quarter tick ${i}`);
+    const lost = Math.floor(Math.max(0, i - 8) * 1.5);
+    assert.equal(s.rage.value, 40 - lost, `quarter tick ${i}`);
   }
   rageEvent(s, r, 'hit');
-  assert.equal(s.rage.value, 10);
+  assert.equal(s.rage.value, 5);
   assert.equal(s.rage.lossProgress, 0);
 });
 
 test('retaliation gems discarded 2026-12-26 cannot enable retaliation Rage', () => {
-  const s = equipGemAttributes(build('duelist', 56330));
+  const s = equipGemAttributes(build('duelist'));
   assert.throws(() => socketSkill(s, 'pob-eviscerate'), /暂不开放/);
 });
+
 test('the dummy starts cold or at the cap independently of live Rage and never changes the player', () => {
-  const s = build('duelist', 1354);
+  const s = build('warrior', berserker);
+  socketSkill(s, 'heavy');
   hit(s);
   const before = structuredClone(s);
   const options = {seconds:10, boss:true, full:false};
@@ -217,7 +241,8 @@ test('the dummy starts cold or at the cap independently of live Rage and never c
 });
 
 test('Rage pauses and stays deterministic across offline, fast-forward and quarter-second combat', () => {
-  const initial = build('duelist', 50842, 53840, 24716);
+  const initial = build('warrior', berserker, 12809, 23038);
+  socketSkill(initial, 'heavy');
   hit(initial);
   initial.running = false;
   const paused = structuredClone(initial);
@@ -234,10 +259,11 @@ test('Rage pauses and stays deterministic across offline, fast-forward and quart
 });
 
 test('loading rejects impossible Rage counts, timers, progress and missing sources', () => {
-  const s = build('duelist', 1354);
+  const s = build('warrior', berserker);
+  socketSkill(s, 'heavy');
   hit(s);
   for (const overrides of [
-    {value:-1}, {value:1.5}, {value:31}, {lastGain:null}, {lastGain:-.25},
+    {value:-1}, {value:1.5}, {value:41}, {lastGain:null}, {lastGain:-.25},
     {lastGain:.1}, {lastGain:s.elapsed + .25}, {lossProgress:-1}, {lossProgress:400}, {lossProgress:.5},
   ]) assert.throws(() => reload({...s, rage:{...s.rage, ...overrides}}), /怒火/);
   const inactive = build('duelist');

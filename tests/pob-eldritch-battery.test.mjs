@@ -69,11 +69,9 @@ test('PoB Eldritch Battery keeps its own node ID, imported name, and Chinese rul
   assert.match(battery.description,/技能费用先消耗能量护盾/);
   assert.doesNotMatch(battery.description,/仅供路径连接/);
 
-  const core=TREE_NODES.find(node=>node.id==='core-witch');
-  assert.equal(core.effect,'glacialCage');
-  assert.equal(core.kind,'notable');
-  assert.ok(!core.passiveEffects?.includes('eldritchBattery'));
-  assert.notEqual(core.pobId,56075);
+  // Glacial Cage is post-3.19: no witch core node exists in the 3.19 tree.
+  assert.equal(TREE_NODES.find(node=>node.id==='core-witch'),undefined);
+  assert.ok(!TREE_NODES.some(node=>node.pobName==='Glacial Cage'));
 });
 
 test('allocating and refunding pob-56075 toggles EB and survives save round-trip',()=>{
@@ -90,9 +88,9 @@ test('allocating and refunding pob-56075 toggles EB and survives save round-trip
   assert.equal(getStats(reload(state)).eldritchBattery,undefined);
 });
 
-test('the Glacial Cage witch core keeps its own shield and normal recharge delay',()=>{
-  const state=witch('core-witch'),stats=getStats(state);
-  assert.equal(stats.glacialCage,1);
+test('a witch without EB keeps her own shield and normal recharge delay',()=>{
+  const state=witch(),stats=getStats(state);
+  assert.equal(stats.glacialCage,undefined);
   assert.equal(stats.borrowLight,undefined);
   assert.equal(stats.eldritchBattery,undefined);
   assert.equal(stats.chargeDelay,2/Math.max(.01,1+(stats.fasterESRecharge||0)));
