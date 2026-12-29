@@ -196,6 +196,19 @@ export const EXPEDITION_OFFERS = [
   {id:'dannig-coin', merchant:'dannig', name:'异国货币 ×2', cost:{'greater-order':1}, reward:{coins:{'exotic-coinage':2}}},
 ];
 
+// Opening an expedition logbook yields artifacts for every merchant
+// faction and tier (lesser 4 / greater 2 / grand 2 / exceptional 1),
+// plus reroll coins and chaos. Artifacts have no other source, so the
+// logbook must cover all 16 kinds or merchant offers stay unbuyable.
+export const EXPEDITION_LOGBOOK_REWARDS = Object.freeze([
+  ...EXPEDITION_ARTIFACTS.map(a => Object.freeze({
+    id: a.id,
+    count: {lesser: 4, greater: 2, grand: 2, exceptional: 1}[a.tier],
+  })),
+  ...EXPEDITION_MERCHANTS.map(m => Object.freeze({id: m.coin, count: 2})),
+  Object.freeze({id: 'chaos', count: 2}),
+]);
+
 export function createLeagueState(overrides = {}) {
   return {
     currency:{}, essences:{}, oils:{}, catalysts:{},
@@ -680,9 +693,13 @@ export const MATERIAL_NAMES = {'delirium-orb':'谵妄宝珠','timeless-map':'永
 export function rollEssenceKey(level, rng = Math.random) {
   const maxTier = level >= 68 ? 7 : level >= 55 ? 6 : level >= 40 ? 5
     : level >= 28 ? 4 : level >= 18 ? 3 : level >= 10 ? 2 : 1;
-  const pool = ESSENCES.filter(e => e.tier <= maxTier && e.tier <= 7);
+  // Special tier-8 essences (Hysteria/Insanity/Horror/Delirium) join the
+  // pool at map level with a low flat weight (doubled at 83+), so the
+  // four special stash cells have a real source; below 68 they never roll.
+  const pool = ESSENCES.filter(e => e.tier <= maxTier || (level >= 68 && e.tier === 8));
   // Weight higher tiers up as level rises, but never only the top tier.
-  const weights = pool.map(e => 1 + Math.max(0, e.tier - (maxTier - 2)) * 2);
+  const weights = pool.map(e => e.tier === 8 ? (level >= 83 ? 2 : 1)
+    : 1 + Math.max(0, e.tier - (maxTier - 2)) * 2);
   let roll = rng() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll < 0) return pool[i].key; }
   return pool.at(-1).key;

@@ -245,7 +245,7 @@ function expeditionBody(state) {
     const cost = Object.entries(o.cost)
       .map(([k, v]) => `${EXPEDITION_ARTIFACTS.find(a => a.id === k)?.name || k} ${v}`)
       .join(' ');
-    const stock = state.expeditionStock?.[o.id] ?? o.stock;
+    const stock = state.expeditionStock?.[o.id] ?? 1;
     return chip('league-expedition-offer', o.id,
       `${esc(o.name)}（${cost} · 库存 ${stock}）`,
       {disabled: stock <= 0, tip: '点击直接购买'});

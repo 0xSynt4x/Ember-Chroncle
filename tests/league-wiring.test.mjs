@@ -5,7 +5,7 @@ import {
 } from '../src/core/engine.mjs';
 import {PANTHEON_GODS, LABYRINTH_TIERS} from '../src/game/campaign-rewards.mjs';
 import {CAMPAIGN_AREAS} from '../src/data/campaign-data.mjs';
-import {grantLeagueMaterial, createLeagueState} from '../src/game/league-panels.mjs';
+import {grantLeagueMaterial, createLeagueState, EXPEDITION_ARTIFACTS, EXPEDITION_OFFERS} from '../src/game/league-panels.mjs';
 import {zonePositions, actSummary} from '../src/ui/campaign-view.mjs';
 import {ZONES} from '../src/core/data.mjs';
 
@@ -94,6 +94,16 @@ test('material consumers: logbook, emblem, timeless map, delirium orb', () => {
   assert.equal(perform(s, 'league',
     {uiAction: 'league-material-use', id: 'expedition-logbook'}).ok, true);
   assert.equal(s.league.expeditionCoins['exotic-coinage'], 2);
+  // Logbook yields every artifact kind, so every merchant offer is buyable.
+  for (const a of EXPEDITION_ARTIFACTS)
+    assert.ok(s.league.expeditionArtifacts[a.id] >= 1, a.id);
+  assert.equal(s.league.expeditionArtifacts['lesser-sun'], 4);
+  assert.equal(s.league.expeditionArtifacts['exceptional-order'], 1);
+  // One logbook covers all but the two double-exceptional offers.
+  for (const offer of EXPEDITION_OFFERS.filter(o =>
+    !['tujen-ancient', 'rog-exalt'].includes(o.id)))
+    for (const [id, n] of Object.entries(offer.cost))
+      assert.ok(s.league.expeditionArtifacts[id] >= n, `${offer.id} cost ${id}`);
   s.league.materials['legion-emblem'] = 4;
   assert.equal(perform(s, 'league',
     {uiAction: 'league-material-use', id: 'legion-emblem'}).ok, true);

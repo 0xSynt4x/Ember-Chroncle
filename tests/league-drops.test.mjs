@@ -246,3 +246,9 @@ test('invalid rng and context values throw instead of silently skewing odds',()=
   assert.throws(()=>rollLeagueDrops({chanceMultiplier:-1},seq(0)),RangeError);
   assert.throws(()=>rollLeagueDrops({chances:{beast:1.5}},seq(0)),RangeError);
 });
+
+test('harbinger drops from the league table only, not the currency pool',()=>{
+  // Single判定: currency-pool rate is zero, league direct drop is the source.
+  assert.equal(CURRENCIES.find(c=>c.id==='harbinger').rate,0);
+  assert.ok(leagueDropById('harbinger').baseChance>0);
+});

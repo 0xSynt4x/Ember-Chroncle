@@ -107,7 +107,7 @@ import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMine
   bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
   recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
-import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState,QUALITY_ENCHANTS} from '../game/league-panels.mjs';
+import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState,QUALITY_ENCHANTS,EXPEDITION_LOGBOOK_REWARDS} from '../game/league-panels.mjs';
 const QUALITY_ENCHANT_IDS=QUALITY_ENCHANTS.map(e=>e.id);
 import {rollEncounter} from '../game/league-encounters.mjs';
 import {rollLeagueDrops} from '../game/league-drops.mjs';
@@ -8702,10 +8702,10 @@ export function perform(s,type,p={}){
         }
         if(id==='expedition-logbook'){
           mats[id]--;
-          const labels=grantRewardList(s,[{id:'exotic-coinage',count:2},
-            {id:'astragali',count:2},{id:'scrap-metal',count:2},
-            {id:'burial-medallion',count:2},{id:'chaos',count:2}],80);
-          return outcome(true,`开启探险日志：${labels.join('、')}。探险商人处消费。`);
+          // 文物全档产出（四商人各低阶4/高阶2/宏伟2/卓越1）+商人币+混沌，
+          // 文物无其他来源，日志必须覆盖全部 16 种商人货物才买得起。
+          grantRewardList(s,EXPEDITION_LOGBOOK_REWARDS,80);
+          return outcome(true,'开启探险日志：四商人文物（各低阶×4、高阶×2、宏伟×2、卓越×1）、商人币各×2、混沌石×2。探险商人处消费。');
         }
         if(id==='legion-emblem'){
           if((mats[id]||0)<4)return outcome(false,'军团徽章需要 4 枚开启军团冲突。');

@@ -68,6 +68,8 @@ test('panels: each panel renders its own choice chips from state', () => {
   assert.match(expedition, /data-action="league-expedition-offer" data-id="tujen-chaos"/);
   assert.match(expedition, /data-action="league-apply" data-id="expedition-reroll"/);
   assert.doesNotMatch(expedition, /league-expedition-offer" data-id="gwennen/);
+  assert.doesNotMatch(expedition, /undefined/);
+  assert.match(expedition, /库存 1/);
 
   const catalyst = leaguePanelsHtml({...base, panel: 'catalyst', selectedCatalyst: 'fertile'});
   assert.match(catalyst, /data-action="league-catalyst" data-id="fertile"[^>]*aria-pressed="true"/);

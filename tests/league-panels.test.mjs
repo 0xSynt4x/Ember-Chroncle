@@ -6,7 +6,7 @@ import {
   DOUBLE_CORRUPT_COST, createLeagueState, leagueCatalog, leagueAction,
   essenceCraft, anoint, applyCatalyst, catalystMultiplier, harvestCraft,
   beastCraft, restoreImprint, assembleMetamorph, claimMetamorph,
-  expeditionBuy, expeditionReroll, expeditionOfferPrice,
+  expeditionBuy, expeditionReroll, expeditionOfferPrice, rollEssenceKey,
 } from '../src/game/league-panels.mjs';
 import {rollPobMod, validatePobMod} from '../src/items/pob-mods.mjs';
 
@@ -251,4 +251,17 @@ test('essence upgrade: 3 same type+tier -> 1 next tier, cap at deafening', () =>
   assert.equal(leagueAction(state, 'essence-upgrade', {essenceId:'hatred-7'}).ok, false, 'deafening is cap');
   assert.equal(leagueAction(state, 'essence-upgrade', {essenceId:'hysteria-8'}).ok, false, 'special cannot upgrade');
   assert.equal(state.essences['hysteria-8'], 3);
+});
+
+test('special tier-8 essences roll only in the high-level pool', () => {
+  const special = ['hysteria-8', 'insanity-8', 'horror-8', 'delirium-8'];
+  // Top of the weight range lands on the special essences at map level.
+  assert.ok(special.includes(rollEssenceKey(68, () => .9999)));
+  assert.ok(special.includes(rollEssenceKey(83, () => .9999)));
+  // Below 68 they never roll, whatever the draw.
+  for (const level of [1, 30, 55, 67])
+    for (const r of [0, .25, .5, .75, .9999])
+      assert.ok(!special.includes(rollEssenceKey(level, () => r)), `${level} ${r}`);
+  // Ordinary essences still dominate at map level.
+  assert.ok(!special.includes(rollEssenceKey(83, () => .5)));
 });
