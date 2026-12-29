@@ -125,3 +125,39 @@ test('超过旧 96 件上限的行囊可存读，旧存档上限按页数刷新'
   assert.equal(loaded.inventoryLimit,216,'读档按 9 页刷新上限');
   assert.equal(effectiveBagLimit(loaded),216);
 });
+
+test('出售窗已放入装备/药剂从左行囊消失，取消返回',()=>{
+  // renderShop must exclude staged ids from the left bag lists.
+  assert.match(app,/filteredBagFlasks\(\)\.filter\(f=>!stagedFlasks\.has\(f\.id\)\)/,
+    '已放入药剂不进左行囊');
+  assert.match(app,/filteredInventoryItems\(\)\.filter\(i=>!stagedItems\.has\(i\.id\)\)/,
+    '已放入装备不进左行囊');
+  assert.match(app,/case 'shop-sell-return':\s*\n\s*stagedItemIds=\[\];stagedFlaskIds=\[\]/,
+    '取消清空放入列表，物品返回行囊');
+  const s=createGame('ranger',47);
+  const item=generateItem(s,20,'rare','body');s.inventory.push(item);
+  const flask={id:'staged-flask',name:'生命药剂',baseId:'life-medium',
+    rarity:'normal',level:1,quality:0,affixes:[]};
+  s.flaskBag.push(flask);
+  const left=(stagedIds,stagedFlaskIds)=>wardrobe(s,filters,
+    bagItems(s,filters).filter(i=>!stagedIds.includes(i.id)),
+    {esc:String,icon:()=>'',slotIcon:()=>'',flaskRow:'',
+     flasks:s.flaskBag.filter(f=>!stagedFlaskIds.includes(f.id)),
+     flaskCell:f=>`<span data-bag-flask="${f.id}"></span>`,
+     flaskCount:1,hideStash:true});
+  const stagedHtml=left([item.id],[flask.id]);
+  assert.doesNotMatch(stagedHtml,new RegExp(`data-id="${item.id}"`),
+    '放入后左行囊无该装备');
+  assert.doesNotMatch(stagedHtml,/data-bag-flask="staged-flask"/,
+    '放入后左行囊无该药剂');
+  const returnedHtml=left([],[]);
+  assert.match(returnedHtml,new RegExp(`data-id="${item.id}"`),
+    '取消后装备返回行囊');
+  assert.match(returnedHtml,/data-bag-flask="staged-flask"/,
+    '取消后药剂返回行囊');
+  // Accept still sells for real.
+  assert.ok(perform(s,'shop-sell-staged',
+    {itemIds:[item.id],flaskIds:[flask.id]}).ok);
+  assert.ok(!s.inventory.some(i=>i.id===item.id),'接受后装备真出售');
+  assert.ok(!s.flaskBag.some(f=>f.id===flask.id),'接受后药剂真出售');
+});

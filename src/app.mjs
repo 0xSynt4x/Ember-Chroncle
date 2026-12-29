@@ -1572,8 +1572,13 @@ function renderShop(){
   stagedFlaskIds=stagedFlaskIds.filter(id=>
     (state.flaskBag||[]).some(f=>f.id===id));
   bagPage=Math.min(bagPage,bagPageCount(state));
-  const flasks=filteredBagFlasks();
-  const leftHtml=wardrobe(state,bagFilters(),filteredInventoryItems(),
+  // Staged pieces live in the sell window only: hide them from the
+  // left bag (their grid spot stays empty) until cancel/take-back
+  // returns them or accept sells them for real.
+  const stagedItems=new Set(stagedItemIds),stagedFlasks=new Set(stagedFlaskIds);
+  const flasks=filteredBagFlasks().filter(f=>!stagedFlasks.has(f.id));
+  const bagItems=filteredInventoryItems().filter(i=>!stagedItems.has(i.id));
+  const leftHtml=wardrobe(state,bagFilters(),bagItems,
     {esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,
      flaskCount:flasks.length,hideStash:true});
   return shopPageView(state,{tab:shopTab,filters:shopFilters,
