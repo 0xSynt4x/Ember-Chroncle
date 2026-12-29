@@ -355,7 +355,7 @@ function golemBuffs(gem, values, qualityValues) {
   return buffs;
 }
 
-function specialRules(gem, values, qualityValues, actorRules) {
+function specialRules(gem, values, qualityValues, actorRules, quality = 0) {
   const special = {};
   if (gem.sourceFamily === 'summon-raging-spirit') {
     special.ragingSpirit = {
@@ -404,8 +404,10 @@ function specialRules(gem, values, qualityValues, actorRules) {
       nonReaperMinionDamagePct: values['active_skill_non_reaper_minion_damage_+%_final'],
       nonReaperMinionLifePct: values['active_skill_non_reaper_minion_maximum_life_+%_final'],
       bleedDamagePct: values['active_skill_minion_bleeding_damage_+%_final'] || 0,
-      bleedChancePct: values['bleed_on_hit_with_attacks_%'] || 0,
-      aggravateBleedChancePct: qualityValues['minion_aggravate_bleeding_on_attack_hit_chance_%'] || 0,
+      // 3.19 quality: Minion's Attacks have +1% chance to inflict
+      // Bleeding per quality (aggravate quality is 3.25, cleaned
+      // 2026-12-29 per user decision).
+      bleedChancePct: (values['bleed_on_hit_with_attacks_%'] || 0) + quality,
       passiveUntilRecast: isEviscerating,
       recastAction: gem.variant === 'revenants' ? null : 'SummonedReaperUltimate',
       consumeSkills: ['ReaperConsumeMinionForHeal', 'ReaperConsumeMinionForBuff'],
@@ -465,7 +467,7 @@ export function minionFamilyRulesFor(gemId, options = {}) {
   for (const [stat, value] of Object.entries(qualityStats)) sourceStats[stat] = (sourceStats[stat] || 0) + value;
   const conversion = gemConversion(sourceStats);
   const actorRules = actorRulesFor(gem, conversion, sourceStats);
-  const special = specialRules(gem, sourceStats, qualityStats, actorRules);
+  const special = specialRules(gem, sourceStats, qualityStats, actorRules, qualityAmount);
   const selectedActor = Object.values(actorRules)[0] || null;
   const actorDamageConversion = Object.values(actorRules).find(actor => actor.damageConversion)?.damageConversion;
   const resolvedConversion = conversion || actorDamageConversion || null;

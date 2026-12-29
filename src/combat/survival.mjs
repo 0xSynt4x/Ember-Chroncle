@@ -87,7 +87,7 @@ function noteManaPaid(s,r,paid){
     s.rageManaSpent=(s.rageManaSpent||0)+paid;
     while(s.rageManaSpent>=200){
       s.rageManaSpent-=200;
-      const cap=r.rageCap||30;
+      const cap=r.rageCap||50;
       s.rage.value=Math.min(cap,(s.rage.value||0)+r.ragePer200Mana);
       s.rage.lastGain=s.elapsed;s.rage.lossProgress=0;
     }

@@ -1518,7 +1518,7 @@ function calculateStats(s,inactiveEquipment={},context){
   Object.assign(result,{
     armorPct:0,evasionRatingPct:0,energyShieldPct:0,bonusMana:0,manaPct:0,manaRegenPct:0,lifeRegenPct:0,manaCostEfficiency:0,
     physicalPct:0,coldPct:0,lightningPct:0,chaosPct:0,areaPct:0,chaosResistance:0,suppression:0,elementalAttackPct:0,
-    bleedChance:0,aggravateBleedChance:0,aggravateBleedOnHitChance:0,poisonChance:0,igniteChance:0,skillDurationPct:0,bleedDurationPct:0,poisonDurationPct:0,igniteDurationPct:0,
+    bleedChance:0,poisonChance:0,igniteChance:0,skillDurationPct:0,bleedDurationPct:0,poisonDurationPct:0,igniteDurationPct:0,
     lifeOnKill:0,manaOnKill:0,esOnKill:0,lifeOnKillPct:0,manaOnKillPct:0,esOnKillPct:0,
     lifeOnCursedKillPct:0,manaOnCursedKillPct:0,
     lifeOnBlock:0,manaOnBlock:0,esOnBlockPerArmour:0,lifeAsExtraES:0,manaCostFlat:0,manaCostRefundChance:0,
@@ -3995,18 +3995,6 @@ function addAilment(enemy,kind,rate,remaining,metadata={}){
   enemy.ailments.push(ailment);
   return ailment;
 }
-function aggravateExistingBleeding(s,stats,skill,crit){
-  if(!skill.tags.includes('攻击')||stats.crimsonDance)return; // Crimson Dance bleeding cannot be aggravated
-  const bleeds=(s.enemy?.ailments||[]).filter(a=>a.kind==='bleed'&&a.rate>0&&a.remaining>0);
-  if(!bleeds.length)return;
-  const chanceOnCritical=crit?Math.min(1,Math.max(0,stats.aggravateBleedChance||0)):0;
-  const chanceOnHit=Math.min(1,Math.max(0,stats.aggravateBleedOnHitChance||0));
-  const criticalAggravates=chanceOnCritical>0&&random(s)<chanceOnCritical;
-  const hitAggravates=chanceOnHit>0&&random(s)<chanceOnHit;
-  const aggravated=criticalAggravates||hitAggravates;
-  if(!aggravated)return;
-  for(const bleed of bleeds)bleed.aggravated=true;
-}
 function applyAttackHitDebuffs(s,e,stats,skill){
   const intimidateChance=clamp(stats.intimidateChance||0,0,1);
   if(intimidateChance>0&&random(s)<intimidateChance)e.intimidateUntil=s.elapsed+4;
@@ -5138,7 +5126,6 @@ stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).mu
     s.lastHit.mineSourceId = s.activeGemInstanceId;
     s.lastHit.segment = hit + 1;
   }
-  aggravateExistingBleeding(s,stats,skill,crit);
   const inflictedBleed=applyHitEffects(s,(voidforgeRoll||randomElementRoll||triggered)
     ?Object.assign(Object.create(stats),{damageParts:hitParts,
       ...(triggered&&isSpell?{triggeredSpellHit:1}:{})}):stats,
@@ -6585,12 +6572,11 @@ function advanceGameLoop(s,seconds){
         const sourceUnitId=minionOwned&&active.every(a=>a.sourceUnitId===active[0].sourceUnitId)?active[0].sourceUnitId:
           minionOwned?null:undefined;
         const moving=kind==='bleed'&&e.moving&&!stats.crimsonDance?3:1;
-        const aggravated=kind==='bleed'&&!stats.crimsonDance&&same.some(a=>a.aggravated&&a.remaining>times[i-1])?3:1;
         // Rupture: 25% more bleeding damage taken per stack.
         const ruptureStacks=kind==='bleed'
           ?(e.ruptures||[]).filter(remaining=>remaining>0).length:0;
         const bleedScale=kind==='bleed'
-          ?Math.max(moving,aggravated)*(1+.25*ruptureStacks):1;
+          ?moving*(1+.25*ruptureStacks):1;
         const chilled=support.chilledMore&&e.chillTime>0&&['poison','bleed','ignite'].includes(kind)?support.chilledMore:1;
         if(kind==='corrupted-blood'){
           for(const stack of active){
@@ -8381,7 +8367,6 @@ export function deserializeGame(text){
           a.repeatPolicy==='stacking'&&(!Number.isSafeInteger(a.maxStacks)||a.maxStacks<2||a.maxStacks>10))||
         a.kind==='corrupted-blood'&&(a.damageType!=='physical'||a.rate<=0||a.remaining<=0||
           typeof a.sourceActionId!=='string'||!a.sourceActionId||!Number.isSafeInteger(a.sourceUnitId)||a.sourceUnitId<1))throw Error('持续伤害类型无效。');
-      if(a.aggravated!==undefined&&(a.kind!=='bleed'||typeof a.aggravated!=='boolean'))throw Error('流血加剧记录无效。');
       if(a.stage!==undefined||a.fireExposure!==undefined){
         const maxStages=GEM_LEVEL_DATA.void.constantStats.display_max_fire_beam_stacks;
         if(a.kind!=='native-dot'||a.sourceActionId!=='void'||a.damageType!=='fire'||a.repeatPolicy!=='strongest'||

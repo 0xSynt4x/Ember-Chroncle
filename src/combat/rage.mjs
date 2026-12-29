@@ -1,24 +1,36 @@
 import {hasEldritchRage} from '../items/pob-eldritch.mjs';
 
-// PoB 3.29, Data/Misc.lua and the reminders on passives 1354 and 53840.
-const BASE_CAP = 30;
-const GAIN_INTERVAL = .5;
-const LOSS_DELAY = 2;
-const LOSS_PER_SECOND = 10;
+// PoE 3.19 rage (user decision 2026-12-29, rolled back from the 3.25
+// rules): base cap 50; each Rage grants 1% increased attack damage,
+// 0.5% increased attack speed and 0.2% increased movement speed; lose
+// 1 Rage every 0.5s after not gaining Rage or being hit recently (4s).
+// Rage-on-hit sources are independent and do not share cooldowns.
+const BASE_CAP = 50;
+const LOSS_DELAY = 4;
+const LOSS_PER_SECOND = 2;
+// Per-source gain cooldowns (seconds) as worded/hidden in 3.19:
+// Crave the Slaughter 0.3, Axe Mastery 1, eldritch glove implicit
+// 0.7 (0.6 unique presence / 0.4 pinnacle presence, folded into the
+// eldritch channel value by pob-eldritch), melee-hit uniques none.
+const GAIN_COOLDOWNS = {attack:.3, axeSword:1, eldritch:.7, melee:0, axe:0, taken:0};
 
 export function newRage() {
-  return {value:0, lastGain:null, lossProgress:0};
+  return {value:0, lastGain:null, lossProgress:0, gainAt:{}};
 }
 
 export function applyRageStats(s, stats, skill) {
   const attack = skill.tags.includes('攻击') && !skill.tags.includes('召唤');
-  const melee = stats.rageOnMeleeHit || 0;
   const weaponType = s.equipment?.weapon?.weaponType;
-  const onAttack = (stats.rageOnAttackHit || 0) + (stats.rageOnAxeHit || 0)
-    + ((weaponType === 'axe' || weaponType === 'sword')
-      ? (stats.rageOnAxeSwordHit || 0) : 0);
-  stats.rageOnHit = attack ? onAttack + (skill.tags.includes('近战') ? melee : 0) : 0;
-  if (attack && skill.tags.includes('反击')) stats.rageOnHit += stats.rageOnRetaliationHit || 0;
+  stats.rageGainChannels = attack ? {
+    attack: stats.rageOnAttackHit || 0,
+    eldritch: stats.rageOnAttackHitEldritch || 0,
+    axe: stats.rageOnAxeHit || 0,
+    axeSword: (weaponType === 'axe' || weaponType === 'sword')
+      ? (stats.rageOnAxeSwordHit || 0) : 0,
+    melee: skill.tags.includes('近战') ? (stats.rageOnMeleeHit || 0) : 0,
+  } : {};
+  stats.rageOnHit = Object.values(stats.rageGainChannels)
+    .reduce((sum, value) => sum + value, 0);
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||
     stats.rageRegenPerSecond || stats.ragePer200Mana ||
     stats.vaalAttackRageCost ||
@@ -26,12 +38,21 @@ export function applyRageStats(s, stats, skill) {
   stats.rageCap = BASE_CAP + (stats.maxRage || 0);
   if (stats.maxRageHalved) stats.rageCap = Math.floor(stats.rageCap / 2);
   stats.rage = stats.rageEnabled ? Math.min(s.rage?.value || 0, stats.rageCap) : 0;
-  // Ravenous Passion: rage grants spell damage instead of attack damage.
+  // 3.19 inherent effect, scaled by increased Rage Effect and Rite of
+  // Ruin's tripled inherent effects.
+  const effect = (1 + (stats.rageEffectPct || 0)) *
+    (stats.rageEffectTripled ? 3 : 1);
+  stats.rageAttackMore = 0;
   if (stats.rageSpell) {
-    stats.rageAttackMore = 0;
+    // Ravenous Passion (post-3.19, sealed): spell damage instead.
     if (skill.tags.includes('法术') && !skill.tags.includes('召唤'))
-      stats.moreDamagePct = (stats.moreDamagePct || 0) + stats.rage / 100;
-  } else stats.rageAttackMore = stats.rage / 100;
+      stats.spellDamagePct = (stats.spellDamagePct || 0) +
+        stats.rage * effect / 100;
+  } else if (attack) {
+    stats.attackPct = (stats.attackPct || 0) + stats.rage * effect / 100;
+  }
+  stats.attackSpeed = (stats.attackSpeed || 0) + stats.rage * effect * .005;
+  stats.movementSpeed = (stats.movementSpeed || 0) + stats.rage * effect * .002;
   if (stats.armorPerRage) stats.armorPct += stats.armorPerRage * stats.rage;
 }
 
@@ -44,7 +65,7 @@ export function syncRage(s, stats) {
 }
 
 export function fillRage(s, stats) {
-  if (stats.rageEnabled) s.rage = {value:stats.rageCap, lastGain:s.elapsed, lossProgress:0};
+  if (stats.rageEnabled) s.rage = {value:stats.rageCap, lastGain:s.elapsed, lossProgress:0, gainAt:{}};
 }
 
 // Hateforge: no rage gain while any Vaal skill is in soul gain
@@ -58,10 +79,27 @@ function rageGainBlocked(s, stats) {
 export function rageEvent(s, stats, event) {
   if (!stats.rageEnabled || rageGainBlocked(s, stats)) return;
   const rage = s.rage;
-  if (event === 'taken') rage.lossProgress = 0;
-  const gain = event === 'hit' ? stats.rageOnHit : stats.rageWhenHit;
-  if (!gain || (rage.lastGain !== null && s.elapsed - rage.lastGain < GAIN_INTERVAL)) return;
-  rage.value = Math.min(stats.rageCap, rage.value + gain);
+  rage.gainAt ??= {};
+  if (event === 'taken') {
+    rage.lossProgress = 0;
+    if (!stats.rageWhenHit) return;
+    rage.value = Math.min(stats.rageCap, rage.value + stats.rageWhenHit);
+    rage.lastGain = s.elapsed;
+    return;
+  }
+  let gained = 0;
+  for (const [channel, amount] of Object.entries(stats.rageGainChannels || {})) {
+    if (!amount) continue;
+    const cooldown = channel === 'eldritch'
+      ? (stats.rageEldritchCooldown ?? GAIN_COOLDOWNS.eldritch)
+      : GAIN_COOLDOWNS[channel] ?? 0;
+    const last = rage.gainAt[channel];
+    if (last !== undefined && s.elapsed - last < cooldown) continue;
+    rage.gainAt[channel] = s.elapsed;
+    gained += amount;
+  }
+  if (!gained) return;
+  rage.value = Math.min(stats.rageCap, rage.value + gained);
   // Eligible hits at the cap keep the current stacks alive.
   rage.lastGain = s.elapsed;
   rage.lossProgress = 0;
@@ -103,9 +141,12 @@ export function validateRage(s, stats) {
   const rage = s.rage;
   if (!rage || !Number.isInteger(rage.value) || rage.value < 0 || rage.value > stats.rageCap ||
       !Number.isInteger(rage.lossProgress) || rage.lossProgress < 0 || rage.lossProgress >= 400 ||
+      (rage.gainAt !== undefined && (typeof rage.gainAt !== 'object' ||
+        rage.gainAt === null || Object.values(rage.gainAt).some(at =>
+          !Number.isFinite(at) || at < 0 || at > s.elapsed))) ||
       (rage.value === 0 ? rage.lastGain !== null || rage.lossProgress !== 0
         : !stats.rageEnabled || !Number.isFinite(rage.lastGain) || rage.lastGain < 0 ||
-          rage.lastGain > s.elapsed || !Number.isInteger(rage.lastGain * 4))) {
+          rage.lastGain > s.elapsed)) {
     throw Error('怒火层数、获得时间或衰减进度无效。');
   }
 }

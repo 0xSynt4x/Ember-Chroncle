@@ -375,12 +375,10 @@ export function ascSystemStats(s, flags) {
   }
   if (flags.attackSpeedPerRagePct)
     add('attackSpeed', flags.attackSpeedPerRagePct * rage);
-  if (flags.rageEffectTripled && rage)
-    // Inherent Rage: 1% more attack damage per Rage (engine rage
-    // system); tripled adds the other two shares.
-    add('moreDamagePct', 2 * rage / 100);
+  // Rite of Ruin tripled inherent Rage effects settle in
+  // combat/rage.mjs applyRageStats (3.19 increased damage/speed).
   if (flags.lifeLossPerRagePct && rage &&
-      now - (s.rage?.lastGain ?? -99) > 2)
+      now - Math.max(s.rage?.lastGain ?? -99, s.recent?.hitTaken ?? -99) > 4)
     add('lifeLossPctPerSecond', flags.lifeLossPerRagePct * rage);
   // Blitz / Challenger charges (duration 10s / 10s in the original;
   // refreshed on gain, capped by the node's maximum).

@@ -100,6 +100,9 @@ function effectFor(text, group, ranges) {
 const definitions = new Map();
 const pools = new Map();
 for (const [slot, side, group, tiers] of POB_ELDRITCH_FAMILIES) {
+  // Aggravated Bleeding is a 3.25 mechanic (user decision 2026-12-29:
+  // clean residual sources); its eldritch families never roll.
+  if (/AggravateBleed/.test(group)) continue;
   if (!tiers.some(([, , weight]) => weight > 0)) continue;
   // Positive weight controls the pool. All siblings remain valid conflict outcomes.
   for (const [index, [id, text, weight]] of tiers.entries()) {
@@ -201,6 +204,16 @@ export function eldritchStats(item, s, isAttack) {
     if (!count) continue;
     const {stats:keys, scale, pair} = def.effect;
     keys.forEach((key, index) => {
+      // Eldritch rage-on-hit is its own source in 3.19 with a hidden
+      // cooldown by presence tier (0.7/0.6/0.4s), independent of
+      // Crave the Slaughter's 0.3s.
+      if (key === 'rageOnAttackHit') {
+        stats.rageOnAttackHitEldritch = (stats.rageOnAttackHitEldritch || 0) +
+          mod.rolls[pair ? index : 0] * count / scale;
+        stats.rageEldritchCooldown = def.presence === 'pinnacle' ? .4
+          : def.presence === 'boss' ? .6 : .7;
+        return;
+      }
       stats[key] = (stats[key] || 0) + mod.rolls[pair ? index : 0] * count / scale;
     });
   }

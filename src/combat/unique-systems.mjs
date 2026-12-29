@@ -1734,7 +1734,7 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
     if (entry.until <= now) delete u.playerCurses[id];
   if (hadTemporalChains && !u.playerCurses['mechanic-curse-chains'] &&
       stats?.curseSelfTemporalChains && s.rage)
-    s.rage.value = stats.rageCap || 30;
+    s.rage.value = stats.rageCap || 50;
   // Fated End: hex effect grows toward the cap over its duration.
   // The Felbog Fang: your curses have increased effect once half of
   // their duration has expired (applied once per curse application).

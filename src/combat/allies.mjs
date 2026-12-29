@@ -1666,13 +1666,12 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   const reaper=unit.special?.reaper;
   const bleedChance=attack?minionAilmentChance(action,unit,r,'bleed',critChance):0;
   if(bleedChance&&phys>0){
-    const aggravated=Boolean(reaper?.aggravateBleedChancePct&&randomDraw(s)<reaper.aggravateBleedChancePct/100);
     const physicalRate=.7*phys*minionSupportDamage(unit,s,r,'physical',false,action,['physical'],false,'bleed');
     const typedIncrease=(r.bleedPct||0)+(r.dotPct||0)+(actionSupport.increased?.bleed||0)+(actionSupport.increased?.dot||0)+
       (reaper?.bleedDamagePct||0)/100;
     const typedMore=1+(r.bleedDotMultiplier||0);
     const sourceBleedMore=Math.max(0,1+(sourceStats['active_skill_bleeding_damage_+%_final']||0)/100);
-    add('bleed',physicalRate*(1+typedIncrease)*typedMore*sourceBleedMore*(1+(r.minionDotMultiplier||0)),bleedChance,5,{aggravated});
+    add('bleed',physicalRate*(1+typedIncrease)*typedMore*sourceBleedMore*(1+(r.minionDotMultiplier||0)),bleedChance,5);
   }
   const igniteChance=actionSupport.elementalFocus?0:minionAilmentChance(action,unit,r,'ignite',critChance);
   if(igniteChance&&fire>0){

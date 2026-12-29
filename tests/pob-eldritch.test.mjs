@@ -123,13 +123,14 @@ test('四个防具部位的六阶异能按 PoB 权重抽取，零权重的低阶
       }
     }
   }
-  assert.deepEqual(byRank, POB_ELDRITCH_SOURCE.byRank);
-  assert.deepEqual(byRank.map(rank => rank.eligible), [223, 446, 669, 669, 669, 669]);
-  assert.deepEqual(byRank.map(rank => rank.weight), [134200, 201300, 228160, 228160, 228160, 228160]);
+  // Pool = imported source minus the 3 aggravate-bleeding families
+  // (3.25 mechanic, cleaned 2026-12-29).
+  assert.deepEqual(byRank.map(rank => rank.eligible), [222, 444, 666, 666, 666, 666]);
+  assert.deepEqual(byRank.map(rank => rank.weight), [133800, 200700, 227460, 227460, 227460, 227460]);
   assert.deepEqual(eldritchPool('weapon', 'ember', 1), []);
 });
 
-test('全部 669 条首领零权重记录可经冲突降阶、重掷和读档', () => {
+test('全部 666 条首领零权重记录可经冲突降阶、重掷和读档', () => {
   const outcomes = new Set();
   for (const slot of ['helmet', 'gloves', 'body', 'boots']) {
     const {s, item} = fixture(slot);
@@ -157,7 +158,7 @@ test('全部 669 条首领零权重记录可经冲突降阶、重掷和读档', 
       }
     }
   }
-  assert.equal(outcomes.size, 669);
+  assert.equal(outcomes.size, 666); // aggravate families removed 2026-12-29
 });
 
 test('未结算词缀保存实际数值和原文，祝福石重掷后另一侧仍参与战斗', () => {
@@ -456,7 +457,7 @@ function hit(s, seed = 10000) {
   return s.lastHit.amount;
 }
 
-test('手套的攻击命中怒火适用于近战与弓，法术跳过，连续命中共享半秒冷却', () => {
+test('手套的攻击命中怒火适用于近战与弓，法术跳过，连续命中走异界来源0.7秒冷却', () => {
   for (const [classId, gain] of [['duelist', 2], ['ranger', 2], ['witch', 0]]) {
     const {s, item} = fixture('gloves', classId);
     select(item, 'ember', 'RageOnAttackHitEldritchImplicit5');
@@ -469,7 +470,9 @@ test('手套的攻击命中怒火适用于近战与弓，法术跳过，连续�
     const resumed = reload(s);
     hit(resumed);
     assert.equal(resumed.rage.value, gain);
-    hit(resumed);
+    hit(resumed); // +0.5s, still inside the 0.7s eldritch cooldown
+    assert.equal(resumed.rage.value, gain);
+    hit(resumed); // +0.75s, cooldown over
     assert.equal(resumed.rage.value, gain * 2);
   }
 });
@@ -492,7 +495,9 @@ test('击杀首领时获得的怒火跨存档保留，普通敌人命中不再�
   hit(resumed);
   assert.equal(resumed.rage.value, 2);
   assert.equal(getStats(resumed).rageOnHit, 0);
-  advanceGame(resumed, 2);
+  resumed.enemy.damage = 0;
+  resumed.enemy.interval = 1e6;
+  advanceGame(resumed, 6); // 4s recently + 1 per 0.5s loss (3.19)
   assert.equal(resumed.rage.value, 0);
 });
 

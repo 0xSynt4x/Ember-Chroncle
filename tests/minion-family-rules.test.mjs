@@ -119,8 +119,9 @@ test('holy relic and reaper special actions retain cooldowns, triggers, and tran
   assert.equal(reaper.special.reaper.nonReaperMinionDamagePct, -29);
   assert.equal(reaper.special.reaper.nonReaperMinionLifePct, -29);
   assert.equal(reaper.special.reaper.bleedDamagePct, 87);
-  assert.equal(reaper.special.reaper.bleedChancePct, 50);
-  assert.equal(reaper.special.reaper.aggravateBleedChancePct, 40);
+  // 3.19 quality: +1% bleed chance per quality, no aggravate.
+  assert.equal(reaper.special.reaper.bleedChancePct, 70);
+  assert.equal(reaper.special.reaper.aggravateBleedChancePct, undefined);
   assert.equal(reaper.special.reaper.recastAction, 'SummonedReaperUltimate');
   assert.equal(reaper.special.reaper.consumeBuff.cooldown, 25);
 });

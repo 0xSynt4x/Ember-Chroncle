@@ -4,6 +4,7 @@ import {createGame, getStats, perform} from '../src/core/engine.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {ASCENDANCY_TREES} from '../src/data/ascendancy-data.mjs';
 import {MASTERY_TYPES} from '../src/data/pob-mastery-data.mjs';
+import {eldritchPool} from '../src/items/pob-eldritch.mjs';
 
 // Aggravated Bleeding is a 3.25 mechanic. The 3.19 tree, masteries and
 // ascendancies carry no aggravate source, so the old 57651/12215 crit
@@ -49,4 +50,12 @@ test('Bloodletting keeps its 3.19 bleed lines without aggravate', () => {
   assert.deepEqual(stats.passiveCombatChecks, [
     {condition:'enemyBleeding', active:false},
   ]);
+});
+
+test('eldritch aggravate families never roll (cleaned 2026-12-29)', () => {
+  for (let rank = 1; rank <= 6; rank++) {
+    for (const def of eldritchPool('gloves', 'ichor', rank)) {
+      assert.doesNotMatch(def.text, /Aggravat/);
+    }
+  }
 });

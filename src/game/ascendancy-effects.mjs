@@ -406,7 +406,6 @@ const RULES = [
     {freezeChilledUniquePeriodic: 1}],
   [/^Every 4 seconds, Freeze nearby Chilled Non-Unique Enemies for 0\.6 seconds$/,
     {freezeChilledPeriodic: 1}],
-  [/^Bleeding you inflict is Aggravated$/, {aggravateBleed: 1}],
   // --- heralds / auras / golems / minions / corpses / offerings ---
   [/^(\d+)% increased Effect of Herald Buffs on you$/, m => ({auraEffectPct: pct(m[1])})],
   [/^(\d+)% increased Mana Reservation Efficiency of Herald Skills$/,

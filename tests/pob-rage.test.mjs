@@ -116,14 +116,14 @@ test('3.19 tree rage lines are only the maximum and slower-loss nodes', () => {
   assert.equal(byId(29292).stats.slowerRageLoss, .2);
 });
 
-test('Berserker and Axe Mastery hit sources sum under the shared half-second gate', () => {
+test('Berserker and Axe Mastery hit sources are independent (3.19, no shared gate)', () => {
   const s = build('warrior', berserker, 23038);
   socketSkill(s, 'heavy');
   equip(s, 'Rusted Hatchet');
   installWeaponSockets(s);
   socketSkill(s, 'heavy');
   assert.equal(getStats(s).rageOnHit, 1);
-  assert.equal(getStats(s).rageCap, 45);
+  assert.equal(getStats(s).rageCap, 65);
   // Axe Mastery (group 38 via Slaughter): axe/sword hits grant 1 more Rage.
   act(s, 'mastery', {group:38, effect:233});
   const base = getStats(s);
@@ -131,13 +131,17 @@ test('Berserker and Axe Mastery hit sources sum under the shared half-second gat
   hit(s);
   assert.equal(s.rage.value, 2);
   const resumed = reload(s);
-  hit(resumed);
+  hit(resumed); // +0.25s: Crave (0.3s) and Mastery (1s) both cooling down
   assert.equal(resumed.rage.value, 2);
-  hit(resumed);
-  assert.equal(resumed.rage.value, 4);
+  hit(resumed); // +0.5s: Crave ready again, Mastery still cooling down
+  assert.equal(resumed.rage.value, 3);
   const active = getStats(resumed);
-  near(active.skillMultiplier, base.skillMultiplier * 1.04);
-  assert.ok(Math.abs(active.dps - base.dps * 1.04) < .01, `${active.dps} vs ${base.dps * 1.04}`);
+  // 3.19 inherent: 1% increased attack damage, 0.5% attack speed,
+  // 0.2% movement speed per Rage (not 3.25 more damage).
+  near(active.attackPct - base.attackPct, .03);
+  near(active.attackSpeed - base.attackSpeed, .015);
+  near(active.movementSpeed - base.movementSpeed, .006);
+  assert.equal(active.rageAttackMore, 0);
   assert.deepEqual(active.ailmentRates, base.ailmentRates);
   equip(resumed, 'Driftwood Club');
   assert.equal(getStats(resumed).rageOnHit, 1);
@@ -167,38 +171,32 @@ test('no 3.19 source grants Rage when hit or armour per Rage', () => {
   assert.equal(s.rage.value, 0, 'being hit alone grants no Rage in 3.19');
 });
 
-test('maximum sources cap Rage at 55, then a refund immediately clamps the pool', () => {
+test('maximum sources cap Rage at 75, then a refund immediately clamps the pool', () => {
   const s = build('warrior', berserker, 12809, 23038);
-  assert.equal(getStats(s).rageCap, 55);
+  assert.equal(getStats(s).rageCap, 75);
   fillRage(s, getStats(s));
-  assert.equal(s.rage.value, 55);
+  assert.equal(s.rage.value, 75);
   act(s, 'refund-node', {nodeId:'pob-12809'});
-  assert.equal(s.rage.value, 45);
-  assert.equal(getStats(reload(s)).rageCap, 45);
+  assert.equal(s.rage.value, 65);
+  assert.equal(getStats(reload(s)).rageCap, 65);
 });
 
-test('loss waits two full seconds from a hit taken and carries half-points across reload', () => {
+test('loss waits four seconds (recently) from a hit taken, then 1 per 0.5s', () => {
   const s = build('warrior', berserker);
   socketSkill(s, 'heavy');
-  fillRage(s, getStats(s));
-  assert.equal(s.rage.value, 40);
-  takeHit(s);
-  const since = s.elapsed;
-  const wait = (state, ticks) => {
-    for (let i = 0; i < ticks; i++) {
-      mainRuntime(state).actionTimer = 0;
-      advanceGame(state, .25);
-    }
-  };
-  wait(s, 8);
-  assert.equal(s.elapsed - since, 2);
-  assert.equal(s.rage.value, 40);
-  wait(s, 1);
-  assert.equal(s.rage.value, 38);
-  const resumed = reload(s);
-  wait(resumed, 1);
-  assert.equal(resumed.rage.value, 35);
-  wait(resumed, 14);
+  const stats = getStats(s);
+  fillRage(s, stats);
+  assert.equal(s.rage.value, 60);
+  s.recent.hitTaken = s.elapsed;
+  const tick = state => { state.elapsed += .25; tickRage(state, stats); };
+  for (let i = 0; i < 16; i++) tick(s);
+  assert.equal(s.rage.value, 60);
+  tick(s); tick(s);
+  assert.equal(s.rage.value, 59);
+  const resumed = structuredClone(s);
+  tick(resumed); tick(resumed);
+  assert.equal(resumed.rage.value, 58);
+  for (let i = 0; i < 116; i++) tick(resumed);
   assert.deepEqual(resumed.rage, newRage());
 });
 
@@ -208,15 +206,15 @@ test('tree slower-loss passives combine additively', () => {
   near(r.slowerRageLoss, .4);
   assert.equal(r.rageLossDelay || 0, 0);
   fillRage(s, r);
-  assert.equal(s.rage.value, 40);
-  for (let i = 1; i <= 32; i++) {
+  assert.equal(s.rage.value, 60);
+  for (let i = 1; i <= 48; i++) {
     s.elapsed += .25;
     tickRage(s, r);
-    const lost = Math.floor(Math.max(0, i - 8) * 1.5);
-    assert.equal(s.rage.value, 40 - lost, `quarter tick ${i}`);
+    const lost = Math.floor(Math.max(0, i - 16) * .3);
+    assert.equal(s.rage.value, 60 - lost, `quarter tick ${i}`);
   }
   rageEvent(s, r, 'hit');
-  assert.equal(s.rage.value, 5);
+  assert.equal(s.rage.value, 52);
   assert.equal(s.rage.lossProgress, 0);
 });
 
@@ -263,8 +261,8 @@ test('loading rejects impossible Rage counts, timers, progress and missing sourc
   socketSkill(s, 'heavy');
   hit(s);
   for (const overrides of [
-    {value:-1}, {value:1.5}, {value:41}, {lastGain:null}, {lastGain:-.25},
-    {lastGain:.1}, {lastGain:s.elapsed + .25}, {lossProgress:-1}, {lossProgress:400}, {lossProgress:.5},
+    {value:-1}, {value:1.5}, {value:61}, {lastGain:null}, {lastGain:-.25},
+    {lastGain:s.elapsed + .25}, {lossProgress:-1}, {lossProgress:400}, {lossProgress:.5},
   ]) assert.throws(() => reload({...s, rage:{...s.rage, ...overrides}}), /怒火/);
   const inactive = build('duelist');
   inactive.rage = {value:1, lastGain:inactive.elapsed, lossProgress:0};

@@ -209,7 +209,7 @@ const passiveAndImplicitRatios = {
   areaPct:'范围伤害提高', physicalPct:'全域物理伤害提高', physicalAttackPct:'攻击物理伤害提高',
   elementalAttackPct:'攻击技能元素伤害提高', elementalPenetration:'元素抗性穿透',
   coldPct:'冰霜伤害提高', lightningPct:'闪电伤害提高', chaosPct:'混沌伤害提高',
-  bleedChance:'流血几率', aggravateBleedChance:'攻击暴击时加剧流血几率', aggravateBleedOnHitChance:'攻击命中时加剧流血几率', poisonChance:'中毒几率', igniteChance:'点燃几率', freezeChance:'冻结几率', shockChance:'感电几率',
+  bleedChance:'流血几率', poisonChance:'中毒几率', igniteChance:'点燃几率', freezeChance:'冻结几率', shockChance:'感电几率',
   bleedDurationPct:'流血持续时间', poisonDurationPct:'中毒持续时间', igniteDurationPct:'点燃持续时间',
   dotMultiplier:'持续伤害加成', physicalDotMultiplier:'物理持续伤害加成', fireDotMultiplier:'火焰持续伤害加成',
   lifeOnIgnitePct:'对未点燃的敌人造成点燃时回复最大生命',
