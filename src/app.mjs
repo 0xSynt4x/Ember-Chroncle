@@ -64,7 +64,6 @@ import {impaleText,impaleView} from './ui/impale-view.mjs';
 import {affixes,usedAffixGroups} from './items/source-mods.mjs';
 import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/pob-mods.mjs';
 import {pobUniqueLines} from './items/pob-uniques.mjs';
-import {orbView,orbText} from './ui/orb-view.mjs';
 import {craftStageView,craftPanelTabs,CONFIRM_CURRENCIES,diffRolls} from './ui/craft-stage-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
 import {recoupRates} from './combat/recoup.mjs';
@@ -335,7 +334,6 @@ function render(){
   const views={character:renderCharacterPage,maps:renderMaps,explore:renderExplore,inventory:renderInventory,tree:renderTree,skills:renderSkills,craft:renderCraft,journal:renderJournal,settings:renderSettings,balance:renderBalance};
   const keepAuras=view==='character'&&$('#aura-panel')?.open;
   const keepImpale=view==='character'&&$('#impale-panel')?.open;
-  const keepOrbs=view==='character'&&$('#orb-panel')?.open;
   const keepAllies=view==='character'&&$('#ally-panel')?.open;
   const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
@@ -352,7 +350,7 @@ function render(){
     const cStats=getStats(state),cAccess=cStats.mechanicAccess;
     $('#character-content')?.insertAdjacentHTML('beforeend',
       `<div class="character-tactics">${strategyView(state,esc)}</div>`
-      +`<div class="character-mechanisms">${auraView(state,getStats)}${impaleView(state,cStats)}${orbView(state,cAccess)}${allyView(state,cAccess,cStats)}</div>`);
+      +`<div class="character-mechanisms">${auraView(state,getStats)}${impaleView(state,cStats)}${allyView(state,cAccess,cStats)}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
   }
   if(view==='maps'){
@@ -367,7 +365,6 @@ function render(){
   if(formal&&$('#save-status')){$('#save-status').textContent='沙盒 · 不保存';$('#save-status').parentElement.dataset.tip='沙盒 · 不保存';}
   if(keepAuras)$('#aura-panel').open=true;
   if(keepImpale)$('#impale-panel').open=true;
-  if(keepOrbs)$('#orb-panel').open=true;
   if(keepAllies)$('#ally-panel').open=true;
   if(view==='tree'){
     talentView.mount();
@@ -531,7 +528,7 @@ function itemSlotName(item){const slot=Object.keys(state.equipment).find(slot=>s
 function itemModSummary(item){
   const corrupted=item.corruptionMods?.length||0;
   const eldritch=Object.values(item.eldritch||{}).filter(Boolean).length;
-  const implicit=corrupted?`腐化 ${corrupted}`:eldritch?`异能 ${eldritch}`:`基底 ${item.implicits.length}`;
+  const implicit=corrupted?`腐化 ${corrupted}`:eldritch?`异能 ${eldritch}`:`基底 ${new Set(item.implicits.map(mod=>mod.id)).size}`;
   if(item.uniqueId)return `${corrupted?implicit+' · ':''}传奇词条 ${pobUniqueLines(item).length}`;
   const cap=item.rarity==='magic'?1:3;
   return `${implicit} · 前 ${item.prefixes.length}/${cap} · 后 ${item.suffixes.length}/${cap}`;
@@ -1404,7 +1401,6 @@ function updateLive(){
   const fortifyStatus=$('#fortification-status');
   if(fortifyStatus){fortifyStatus.hidden=state.fortifyStacks===0;fortifyStatus.querySelector('strong').textContent=`${state.fortifyStacks}层 · ${state.fortifyTimer.toFixed(1)}秒`;}
   const impale=$('#impale-status');if(impale)impale.textContent=impaleText(state,stats);
-  const orbs=$('#orb-status');if(orbs)orbs.textContent=orbText(state);
   const allyStatus=$('#ally-status');if(allyStatus)allyStatus.textContent=allyText(state,stats);
   const recallButton=$('#ally-panel [data-action="ally"][data-id="recall"]');
   if(recallButton){
@@ -1744,10 +1740,6 @@ document.addEventListener('click',event=>{
       const slot=target.dataset.slot,index=Number(target.dataset.index);
       const result=act(a,{slot,index,id});
       if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
-      break;
-    }
-    case 'orb':{
-      if(act('orb',{id}).ok)$(`#orb-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
     case 'gem-stance':{

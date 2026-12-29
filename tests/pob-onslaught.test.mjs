@@ -138,9 +138,10 @@ test('Daresso Onslaught scales per Endurance Charge, persists after unequip, and
   const baseAttackSpeed=getStats(game).attackSpeed;
   const daresso=wear(game,"Daresso's Defiance",'body');
   game.level=70;
-  assert.ok(perform(game,'warcry',{id:'enduring'}).ok);
-  assert.ok(perform(game,'orb',{id:'clear'}).ok);
-  game.charges.stacks.endurance=[4,4];
+  // Daresso itself is the endurance source (charge on kill); there is
+  // no warcry selection or orb strategy action any more.
+  assert.equal(perform(game,'orb',{id:'clear'}).ok,false);
+  game.charges.stacks.endurance=[10,10];
   game.charges.stats.generated=2;
   assert.equal(POB_UNIQUES.find(item=>item.english==="Daresso's Defiance").lines.find(line=>line.onslaughtEvent==='hitTaken').onslaughtPerEndurance,true);
   game.running=true;
@@ -168,8 +169,9 @@ test('Mutewind Pennant starts Onslaught when an automated warcry finishes castin
   equipGemAttributes(game);
   socketSkill(game,'heavy');
   wear(game,'Mutewind Pennant','offhand');
-  const selected=perform(game,'warcry',{id:'intimidating'});
-  assert.ok(selected.ok,selected.message);
+  // Gem warcries only: socket Intimidating Cry and let it auto-cast.
+  const cry=createGemInstance(game,'pob-intimidating-cry',{level:20});
+  assert.ok(perform(game,'gem-socket',{slot:'weapon',index:1,id:cry.id}).ok);
   game.running=true;
   game.mana=getStats(game).manaCap;
   advanceGame(game,.25);

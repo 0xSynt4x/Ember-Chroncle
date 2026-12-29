@@ -7,7 +7,6 @@ import {
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {rollChargeEvent, createCharges, fillCharges} from '../src/combat/charges.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
-import {orbText, orbView} from '../src/ui/orb-view.mjs';
 import {readTree} from '../tools/import-pob-tree.mjs';
 import {existsSync} from 'node:fs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -29,7 +28,7 @@ function act(state, action, payload) {
   assert.ok(result.ok, result.message);
 }
 
-function build({allocate = true, shield = true, orb = true} = {}) {
+function build({allocate = true, shield = true} = {}) {
   const state = createGame('warrior', 8421);
   state.level = 100;
   if (allocate) act(state, 'allocate-path', {nodeId:`pob-${POB_ID}`});
@@ -41,7 +40,7 @@ function build({allocate = true, shield = true, orb = true} = {}) {
     state.inventory.push(item);
     act(state, 'equip', {id:item.id});
   }
-  if (orb) act(state, 'orb', {id:'retain'});
+  // The talent source enables charges by itself; there is no orb action.
   state.running = true;
   state.autoFlask = false;
   state.playerHp = getStats(state).maxHp;
@@ -85,11 +84,15 @@ test('PoB 3.29 #54629 将受击获耐力球几率导入为可结算属性', () =
 
   const allocated = build({shield:false});
   assert.equal(getStats(allocated)[MOD], 0.25);
+  assert.equal(allocated.charges.enabled, true);
   assert.equal(allocated.charges.sources[MOD], 0.25);
-  assert.match(orbView(allocated, getStats(allocated).mechanicAccess), /受到击中 25%/);
+  assert.equal(getStats(allocated).mechanicAccess.orbs[MOD], 0.25);
+  assert.equal(allocated.charges.duration.endurance, 10);
+  assert.equal(allocated.charges.cap.endurance, 3);
 
-  const plain = build({allocate:false, shield:false, orb:false});
+  const plain = build({allocate:false, shield:false});
   assert.equal(getStats(plain)[MOD], 0);
+  assert.equal(plain.charges.enabled, false);
   assert.equal(perform(plain, 'orb', {id:'retain'}).ok, false);
 });
 
@@ -99,7 +102,7 @@ test('0.25 几率边界、必定触发、无来源和满层跳过掷骰', () => 
 
   const success = state(0.25);
   rollChargeEvent(success, 'hitTaken', stats, () => 0.249999);
-  assert.deepEqual(success.stacks.endurance, [4]);
+  assert.deepEqual(success.stacks.endurance, [10]);
 
   const boundary = state(0.25);
   rollChargeEvent(boundary, 'hitTaken', stats, () => 0.25);
@@ -107,12 +110,12 @@ test('0.25 几率边界、必定触发、无来源和满层跳过掷骰', () => 
 
   const guaranteed = state(1);
   rollChargeEvent(guaranteed, 'hitTaken', {[MOD]:1}, noDraw);
-  assert.deepEqual(guaranteed.stacks.endurance, [4]);
+  assert.deepEqual(guaranteed.stacks.endurance, [10]);
 
   const capped = state(0.25);
   fillCharges(capped);
   rollChargeEvent(capped, 'hitTaken', stats, noDraw);
-  assert.deepEqual(capped.stacks.endurance, [4]);
+  assert.deepEqual(capped.stacks.endurance, [10]);
 
   rollChargeEvent(createCharges(), 'hitTaken', stats, noDraw);
 });
@@ -140,7 +143,8 @@ test('失去天赋来源后自动停用，来源校验、读档与在线离线�
   const active = findIncoming(build(), state => state.recent.hitTaken === state.elapsed &&
     state.charges.stacks.endurance.length === 1);
   assert.equal(active.charges.sources[MOD], 0.25);
-  assert.match(orbText(active), /受到击中 25%/);
+  assert.equal(active.charges.stacks.endurance.length, 1);
+  assert.ok(active.charges.stacks.endurance[0] > 9 && active.charges.stacks.endurance[0] <= 10);
 
   const restored = reload(active);
   assert.equal(restored.charges.sources[MOD], 0.25);
@@ -150,7 +154,7 @@ test('失去天赋来源后自动停用，来源校验、读档与在线离线�
   tampered.charges.sources[MOD] = 0.4;
   assert.throws(() => reload(tampered), /三色球来源/);
 
-  const disabled = build({allocate:false,shield:false,orb:false});
+  const disabled = build({allocate:false,shield:false});
   assert.equal(disabled.charges.enabled, false);
   assert.equal(getStats(disabled).mechanicAccess.orb,false);
   assert.equal(incoming(disabled, 1).charges.stats.generated, 0);

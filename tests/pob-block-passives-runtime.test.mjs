@@ -36,8 +36,8 @@ function blockTick(state,seed){
 
 test('格挡球天赋通过实际挂机格挡入口生成球，存档保留几率来源与当前球',()=>{
   const state = encounter('templar',[33725,15437,42917,59151,65273,6967]);
-  const enabled = perform(state,'orb',{id:'retain'});
-  assert.ok(enabled.ok,enabled.message);
+  assert.equal(state.charges.enabled,true);
+  assert.equal(perform(state,'orb',{id:'retain'}).ok,false);
   assert.equal(getStats(state).frenzyChargeOnBlock,.25);
   assert.equal(getStats(state).enduranceChargeOnBlock,.25);
   assert.equal(getStats(state).powerChargeOnBlock,.2);

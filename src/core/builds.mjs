@@ -4,10 +4,10 @@ import {makeSandbox} from './sandbox.mjs';
 import {newGemRuntimeEntry} from '../skills/gem-runtime.mjs';
 const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
 const optional=['savedLink','jewels','jewelBag','clusterAlloc','masteries'];
-const modes=['orbStrategy'];
+const modes=[];
 // Legacy build fields from the deleted self-selected warcry engine:
 // accepted on import and ignored.
-const legacy=['warcry','warcryQuality'];
+const legacy=['warcry','warcryQuality','orbStrategy'];
 const allowed=new Set([...fields,...optional,...modes,...legacy]);
 function buildGemRuntime(state){
   return Object.fromEntries(Object.entries(state.gemInstances).map(([instanceId,instance])=>[instanceId,{
@@ -17,9 +17,6 @@ function buildGemRuntime(state){
 }
 export function exportBuild(s){
   const build=Object.fromEntries([...fields,...optional].map(k=>[k,k==='gemRuntime'?buildGemRuntime(s):s[k]]));
-  Object.assign(build,{
-    orbStrategy:s.charges.strategy,
-  });
   const text=JSON.stringify({version:6,build});
   importBuild(text);
   return text;
@@ -33,11 +30,10 @@ export function importBuild(text){
   });}catch{throw Error('方案内容无效，请粘贴完整方案。');}
   const b=data?.build;
   if(data?.version!==6||!b||Object.keys(data).length!==2)throw Error('构筑方案版本无效，需要第 6 版。');
-  if(Object.keys(b).some(k=>!allowed.has(k))||[...fields,...modes].some(k=>!Object.hasOwn(b,k))||!CLASSES.some(c=>c.id===b.classId)||!['clear','retain'].includes(b.orbStrategy))throw Error('构筑字段无效。');
+  if(Object.keys(b).some(k=>!allowed.has(k))||[...fields,...modes].some(k=>!Object.hasOwn(b,k))||!CLASSES.some(c=>c.id===b.classId))throw Error('构筑字段无效。');
   const s=createGame(b.classId,931);
   for(const k of [...fields,...optional])if(Object.hasOwn(b,k))s[k]=b[k];
   s.inventory=[];s.sequence=1e8;s.bosses.fill(1);s.highestZone=11;
-  s.charges.strategy=b.orbStrategy;
   // 低级沙盒允许预选升华；不放宽正式角色的存档规则。
   const early=s.level<20&&s.ascendancy!==null;
   if(early){if(!CLASSES.find(c=>c.id===s.classId).ascendancies.some(a=>a.id===s.ascendancy))throw Error('升华无效。');s.ascendancy=null;}

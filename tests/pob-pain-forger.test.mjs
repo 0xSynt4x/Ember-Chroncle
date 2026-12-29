@@ -53,7 +53,7 @@ function encounter({classId='templar',skillId='heavy',weaponType='sceptre',suppo
   Object.assign(state.enemy,{hp:1e12,maxHp:1e12,interval:100,damage:0,stun:0});
   state.enemyTimer=100;
   delete state.recent.stunEnemy;
-  act(state,'orb',{id:'retain'});
+  assert.equal(state.charges.enabled,true);
   return state;
 }
 
@@ -91,7 +91,7 @@ test('Pain Forger rolls only on actual player melee stuns and preserves the 10 p
   const stats={powerChargeOnMeleeStun:.1};
   const below=createCharges({enabled:true,sources:stats});
   rollChargeEvent(below,'meleeStun',stats,()=>.099999);
-  assert.deepEqual(below.stacks.power,[4]);
+  assert.deepEqual(below.stacks.power,[10]);
   const boundary=createCharges({enabled:true,sources:stats});
   rollChargeEvent(boundary,'meleeStun',stats,()=>.1);
   assert.deepEqual(boundary.stacks.power,[]);

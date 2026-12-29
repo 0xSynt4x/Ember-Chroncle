@@ -347,13 +347,13 @@ test('狂怒球数量立即调整每球伤害，跨读档与逐帧推进一致�
   weapon[pobMod(affix.id).side].push(affix);
   s.inventory.push(weapon);
   equip(s, weapon);
-  assert.ok(perform(s, 'orb', {id:'retain'}).ok);
+  assert.equal(s.charges.enabled,true);
   s.running = true;
   advanceGame(s, .25);
   Object.assign(s.enemy, {hp:1e6, maxHp:1e6, interval:10});
   const base = getStats(s);
   for (const count of [1, 2, 3, 1]) {
-    s.charges.stacks.frenzy = Array(count).fill(4);
+    s.charges.stacks.frenzy = Array(count).fill(10);
     s.charges.stats.generated = Math.max(s.charges.stats.generated, count);
     assert.equal(s.charges.stacks.frenzy.length, count);
     // Measure through a reload: gear stats are cached per item identity and

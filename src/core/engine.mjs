@@ -50,7 +50,7 @@ import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
   applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges,inflictAllyAilment} from '../combat/allies.mjs';
-import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,endChargeEncounter,orbStrike,orbGuard,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
+import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,frenzyDamageMultiplier,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask,flaskBase,FLASK_BASES,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask,FLASK_MODES,flaskModeName,defaultFlaskConfig,flaskShouldDrink,flaskEffectScale,flaskRecovery,flaskSelfMods} from '../items/flasks.mjs';
@@ -401,7 +401,7 @@ function reconcileMechanics(s){
   if(access.orb){
     s.charges.enabled=true;
     syncCharges(s.charges,access.orbs,stats);
-  }else s.charges=createCharges({strategy:s.charges.strategy});
+  }else s.charges=createCharges();
   syncRage(s,stats);
   syncManaFlask(s,stats);
   const minionContext=activeGemContexts(s).find(context=>context.skill.effects?.minion);
@@ -2840,6 +2840,16 @@ function calculateStats(s,inactiveEquipment={},context){
   if(isAttack)result.critChance+=result.attackCritFlat;
   else if(isSpell&&!isMinion)result.critChance+=result.spellCritFlat;
   result.baseCritChance = result.critChance;
+  // Original charge effects (3.19): Frenzy +4% attack/cast speed and
+  // 4% more damage (hit multiplier) per charge; Power 40% increased
+  // crit chance per charge; Endurance +4% elemental resistances and
+  // 4% additional physical reduction per charge (resistance/reduction
+  // folds below). No full-stack auto-consume.
+  const chargeCounts=s.charges?.enabled?Object.fromEntries(CHARGE_TYPES.map(k=>[k,s.charges.stacks[k].length])):{frenzy:0,power:0,endurance:0};
+  result.chargeCounts=chargeCounts;
+  result.attackSpeed+=.04*chargeCounts.frenzy;
+  result.castSpeed+=.04*chargeCounts.frenzy;
+  result.critChancePct+=.4*chargeCounts.power;
   result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,.6);result.critMulti=clamp(result.critMulti,1.5,4);
   if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
   // Kineticism removes chain entirely, including the single-target
@@ -2882,6 +2892,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // A soft knee keeps additional evasion useful after 35%, while approaching
   // (never exceeding) the 50% hard limit. It prevents dead endgame suffixes.
   result.evasion=result.evasion<=.35?Math.max(0,result.evasion):.35+.15*(1-Math.exp(-(result.evasion-.35)/.15));
+  result.resistance+=.04*chargeCounts.endurance;
   result.uncappedResistances={fire:result.resistance+result.fireLightningRes+result.fireResistance,cold:result.resistance+result.coldResistance,lightning:result.resistance+result.fireLightningRes+result.lightningResistance,chaos:result.chaosResistance+result.resistance*.5+result.intelligence*.001};
   const resistCapLimit=result.imbalancedGuard?.5:.9;
   result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
@@ -3070,7 +3081,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
     *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
   result.armourForReduction=armourForReduction;
-  result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction,0,result.imbalancedGuard?.5:.65);
+  result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction+.04*chargeCounts.endurance,0,result.imbalancedGuard?.5:.65);
   // Stamp last: the signature reads final panel values (low/full life
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
@@ -3773,7 +3784,6 @@ function killEnemy(s,stats,context){
     rollChargeEvent(s.charges,'kill',stats,()=>random(s));
     if(playerKill&&shattered)rollChargeEvent(s.charges,'killFrozenEnemy',stats,()=>random(s));
   if(playerKill&&shattered&&stats.consecratedOnShatter)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
-    endChargeEncounter(s.charges);
   }
   uniqueSystemsOnKill(s,stats,e,uniqueStatesCtx(s,stats,{skill:skillFor(s)}));
   if(playerKill)uniqueFlaskOnKill(s,stats,{rng:()=>random(s),enemy:e,
@@ -4981,7 +4991,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const brittleCrit=e.brittleUntil>s.elapsed?(e.brittleValue||0):0;
   const isOffHand=weaponHand===1||weaponHand==='offHand';
   const offHandCrit=isOffHand?(stats.offHandCritChancePct||0):0;
-  const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(.95,stats.critChance*(1+offHandCrit)+(isOffHand?stats.offHandCritFlat||0:0)+brittleCrit+s.charges.stacks.power.length*.03+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
+  const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(.95,stats.critChance*(1+offHandCrit)+(isOffHand?stats.offHandCritFlat||0:0)+brittleCrit+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit) || Boolean(stats.alwaysCritFlask);
   // Plume of Pursuit: spell skills always crit on the final repeat and
   // cannot crit except on the final repeat.
@@ -4992,7 +5002,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const weaponDamageMultiplier=isAttack?(nativeDamage?.hit==null?(nativeDamage?.weaponMultiplier??1):1):1;
   const base=stats.damage*stats.skillMultiplier*skill.power*weaponDamageMultiplier*
     (activeSegment?.hitMore??1)*(repeatScale);
-  let multiplier=s.charges.enabled&&base>0?orbStrike(s.charges,crit):1;
+  let multiplier=base>0?frenzyDamageMultiplier(s.charges):1;
   // Heavy Strike: a chance to deal double damage.
   if(exert.doubleDamage||stats.hitDoubleChance>0&&random(s)<stats.hitDoubleChance)multiplier*=2;
   // Crest of Desire double damage / Black Zenith more hit damage:
@@ -5544,7 +5554,7 @@ function resolveDoomBlasts(s, stats, recordDamage) {
     const increased = 1 + (stats.damagePct || 0) + (stats.spellDamagePct || 0)
       + (stats.chaosPct || 0) + (stats.areaPct || 0);
     const crit = random(s) < base.critChance + (stats.spellCritFlat || 0)
-      + s.charges.stacks.power.length * .03;
+      + base.critChance * .4 * s.charges.stacks.power.length;
     const raw = avg * increased * (crit ? (stats.critMulti || 1.5) : 1);
     const amount = Math.min(s.enemy.hp,
       outgoing(s, s.enemy, raw, {chaos:1}, undefined, stats));
@@ -6167,7 +6177,7 @@ function abyssSkillUseTriggers(s,stats,context,recordDamage){
         const increased=1+(stats.damagePct||0)+(stats.spellDamagePct||0)
           +(stats.physicalPct||0)+(stats.projectilePct||0);
         const crit=random(s)<SPIRIT_BURST.critChance+(stats.spellCritFlat||0)
-          +(s.charges?.stacks.power.length||0)*.03;
+          +SPIRIT_BURST.critChance*.4*(s.charges?.stacks.power.length||0);
         const raw=(roll+added*SPIRIT_BURST.addedEffectiveness)*increased
           *(1+(stats.moreDamagePct||0))*(crit?(stats.critMulti||1.5):1);
         const amount=Math.min(e.hp,outgoing(s,e,raw,{physical:1},undefined,stats));
@@ -7331,7 +7341,7 @@ function advanceGameLoop(s,seconds){
           s.ghostShrouds--;
           s.barrier=Math.min(stats.barrierMax,s.barrier+stats.evasionRating*.03);
         }
-        let damage=orbGuard(s.charges,parts.attack+parts.spell);
+        let damage=parts.attack+parts.spell;
         damage = guardAbsorb(s, damage);
         // Bone Armour: the buff takes 70% of hit damage up to its
         // remaining pool.
@@ -7686,13 +7696,6 @@ export function perform(s,type,p={}){
           pauseNote=` 该技能暂停：${layout.mainReason}，满足前不施放。`;
       }
       res=outcome(true,result.message+pauseNote);break;
-    }
-    case 'orb':{
-      if(!['retain','clear'].includes(p.id))return outcome(false,'三色球策略无效。');
-      if(!access.orb)return outcome(false,'当前没有充能球来源。');
-      if(s.charges.strategy!==p.id)s.charges=createCharges({enabled:true,strategy:p.id});
-      syncCharges(s.charges,access.orbs,beforeStats);
-      return outcome(true,p.id==='retain'?'跨遭遇保留未过期的球。':'击杀后清空三色球。');
     }
     case 'gem-stance':{
       const status = beforeStats.persistentSkillStatus[p.instanceId];
@@ -8667,7 +8670,7 @@ export function deserializeGame(text){
   if(access.orb){
     raw.charges.enabled=true;
     syncCharges(raw.charges,access.orbs,sourceStats);
-  }else raw.charges=createCharges({strategy:raw.charges.strategy});
+  }else raw.charges=createCharges();
   let restored=getStats(raw);
   validateManaFlask(raw,restored);
   validateRage(raw,restored);

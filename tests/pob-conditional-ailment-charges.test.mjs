@@ -42,7 +42,7 @@ function encounter(uniqueName, skillId, seed = 871) {
   const main=createGemInstance(state,activeSkillId,{level:20});
   act(state,'gem-socket',{slot:'body',index:0,id:main.id});
   gemRuntimeFor(state,main.id).actionTimer=0;
-  act(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   state.running = true;
   state.autoFlask = false;
   state.playerHp = getStats(state).maxHp;
@@ -86,7 +86,7 @@ test('conditional charge rolls honor the 30% boundary, guaranteed grants, source
   const powerStats = {powerChargeOnStun:.3};
   const below = createCharges({enabled:true,sources:powerStats});
   rollChargeEvent(below, 'stun', powerStats, () => .299999);
-  assert.deepEqual(below.stacks.power, [4]);
+  assert.deepEqual(below.stacks.power, [10]);
   const boundary = createCharges({enabled:true,sources:powerStats});
   rollChargeEvent(boundary, 'stun', powerStats, () => .3);
   assert.deepEqual(boundary.stacks.power, []);
@@ -96,13 +96,13 @@ test('conditional charge rolls honor the 30% boundary, guaranteed grants, source
   const noDraw = () => assert.fail('guaranteed, disabled or capped charge must not draw RNG');
   rollChargeEvent(guaranteed, 'attackIgnite', guaranteedStats, noDraw);
   rollChargeEvent(guaranteed, 'attackFreeze', guaranteedStats, noDraw);
-  assert.deepEqual(guaranteed.stacks, {frenzy:[4],power:[],endurance:[4]});
+  assert.deepEqual(guaranteed.stacks, {frenzy:[10],power:[],endurance:[10]});
 
   const capped = createCharges({enabled:true,sources:powerStats});
   fillCharges(capped);
   rollChargeEvent(capped, 'stun', powerStats, noDraw);
   assert.equal(capped.stats.generated, 3);
-  assert.deepEqual(capped.stacks.power, [4,4,4]);
+  assert.deepEqual(capped.stacks.power, [10,10,10]);
 
   const disabled = createCharges();
   rollChargeEvent(disabled, 'stun', powerStats, noDraw);
@@ -215,7 +215,7 @@ test('replacing the unique weapon replaces only its own conditional charge sourc
   const state = encounter("Death's Hand");
   const death = state.equipment.weapon;
   rollChargeEvent(state.charges, 'stun', getStats(state), () => 0);
-  assert.deepEqual(state.charges.stacks.power, [4]);
+  assert.deepEqual(state.charges.stacks.power, [10]);
   const oroDef = POB_UNIQUES.find(row => row.english === "Oro's Sacrifice");
   const oro = generateItem(state, 100, 'unique', 'weapon', 'sword', oroDef.id);
   state.inventory.push(oro);

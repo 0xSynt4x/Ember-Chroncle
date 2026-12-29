@@ -541,7 +541,7 @@ test('必定和概率获球传奇词缀保留有限数值并接入自动命中�
   assert.equal(line.mapped, true);
 
   const game = fight('Terminus Est', 'duelist');
-  assert.ok(perform(game, 'orb', {id:'retain'}).ok);
+  assert.equal(game.charges.enabled,true);
   game.seed = 1;
   advanceGame(game, .25);
   assert.equal(game.lastHit.crit, true);

@@ -140,7 +140,7 @@ for (const [classId, id, color] of [
 ]) {
   test(`PoB ${id} grants ${color} charges on kill without an orb support`, () => {
     const s = encounter(classId, id);
-    action(s, 'orb', {id:'retain'});
+    assert.equal(s.charges.enabled, true);
     const minimum = id === 58921 || id === 64882 ? [0] : [];
     // Pack enemies die as a pool when hp drops to a member's hp;
     // shrink the pack too so the killing blow is a real hit.
@@ -162,7 +162,7 @@ for (const [classId, id, color] of [
     hit(s, killSeed);
     assert.equal(s.kills, 1);
     const loaded = reload(s);
-    assert.deepEqual(loaded.charges.stacks[color], [...minimum, 4]);
+    assert.deepEqual(loaded.charges.stacks[color], [...minimum, 10]);
     action(loaded, 'refund-node', {nodeId:`pob-${id}`});
     assert.equal(loaded.charges.enabled, false);
     assert.deepEqual(loaded.charges.stacks[color], []);
@@ -171,13 +171,13 @@ for (const [classId, id, color] of [
 
 test('PoB 51559 rolls endurance on melee critical hits and never grants ordinary hit charges', () => {
   const s = encounter('warrior', 51559);
-  action(s, 'orb', {id:'retain'});
+  assert.equal(s.charges.enabled, true);
   const noncritSeed=seedFor(s,(_,result)=>!result.crit);
   const critSeed=seedFor(s,(candidate,result)=>result.crit&&candidate.charges.stacks.endurance.length>0);
   assert.equal(hit(s, noncritSeed).crit, false);
   assert.equal(s.charges.stacks.endurance.length, 0);
   assert.equal(hit(s, critSeed).crit, true);
-  assert.deepEqual(reload(s).charges.stacks, {power:[], frenzy:[], endurance:[4]});
+  assert.deepEqual(reload(s).charges.stacks, {power:[], frenzy:[], endurance:[10]});
 });
 
 test('PoB 65107 Bastion Breaker overwhelms 20% physical reduction on hits; bleed uses monster-mod reduction', () => {

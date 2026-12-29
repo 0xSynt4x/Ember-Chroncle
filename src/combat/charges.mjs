@@ -2,8 +2,8 @@
 export const CHARGE_TYPES = Object.freeze(['frenzy', 'power', 'endurance']);
 export const CHARGE_TICK_SECONDS = 0.25;
 export const CHARGE_CAP = 3;
-export const CHARGE_DURATION = 4;
-const SAVE_VERSION = 8;
+export const CHARGE_DURATION = 10; // PoE original: 10s, gaining refreshes whole type
+const SAVE_VERSION = 9;
 const DIRECT_SOURCES = [...CHARGE_TYPES, 'warcry', 'powerChargeOnManaSpent'];
 const CHARGE_EVENTS = ['Kill','Crit','Block','BlockAttack','BlockSpell'];
 const CHANCE_KEYS = [
@@ -116,13 +116,11 @@ function settings(sources, stats = {}) {
 }
 
 export function createCharges(options = {}) {
-  const strategy = options.strategy ?? 'clear';
-  if (!['clear', 'retain'].includes(strategy)) throw new TypeError('Invalid encounter strategy');
   const enabled = options.enabled === true;
   const sources = options.sources ?? byType(() => enabled);
   const {cap, duration} = options;
   return assertState({
-    version: SAVE_VERSION, enabled, strategy, manaSpent:0,
+    version: SAVE_VERSION, enabled, manaSpent:0,
     sources: sourceSettings(enabled ? sources : {}),
     duration: byType(type => duration?.[type] ?? duration ?? CHARGE_DURATION),
     cap: byType(type => cap?.[type] ?? cap ?? CHARGE_CAP),
@@ -204,7 +202,7 @@ function assertState(state) {
     // filling 0/false would let a removed zero-valued field slip past the
     // recomputed-source comparison in validateChargeSources.
   }
-  if (!state || state.version !== SAVE_VERSION || typeof state.enabled !== 'boolean' || !['clear', 'retain'].includes(state.strategy)) throw new TypeError('Invalid charges save');
+  if (!state || state.version !== SAVE_VERSION || typeof state.enabled !== 'boolean') throw new TypeError('Invalid charges save');
   if (!Number.isSafeInteger(state.manaSpent) || state.manaSpent < 0 || state.manaSpent >= 200 ||
       (!state.sources?.powerChargeOnManaSpent && state.manaSpent !== 0)) throw new TypeError('Invalid Mana spent progress');
   if (!state.stacks || !state.stats || DIRECT_SOURCES.some(key => typeof state.sources?.[key] !== 'boolean')) throw new TypeError('Invalid charges save');
@@ -264,6 +262,9 @@ export function chargeForManaSpent(state, amount) {
 }
 
 function pushStacks(state, list, baseType, amount) {
+  // Original: gaining a charge refreshes duration of all charges of
+  // that type, including when already at cap (added may be 0).
+  for (let i = 0; i < list.length; i++) if (list[i] > 0) list[i] = state.duration[baseType];
   const added = Math.min(amount, state.cap[baseType] - list.length);
   for (let i = 0; i < added; i++) list.push(state.duration[baseType]);
   state.stats.generated += added;
@@ -464,17 +465,6 @@ export function consumeCharges(state, type, count = 1) {
   return spent;
 }
 
-/** Encounter boundary: clear by default; retain keeps unexpired charges. */
-export function endChargeEncounter(state) {
-  if (state.strategy === 'clear') {
-    for (const type of CHARGE_TYPES) state.stacks[type] = Array(state.minimum[type]).fill(0);
-    for (const alt of ALT_CHARGE_TYPES)
-      state.alt[alt] = state.sources[alt + 'ChargeReplace'] || (alt === 'brine' && state.sources.brineChargeChance > 0)
-        ? Array(state.minimum[BASE_OF_ALT[alt]]).fill(0) : [];
-  }
-  return state;
-}
-
 export function chargeSnapshot(state) {
   assertState(state);
   const { bossTicks, bossCoveredTicks } = state.stats;
@@ -497,18 +487,8 @@ export function restoreOrbs(value){
   if (CHARGE_TYPES.some(type => c.stacks[type].some(t => !Number.isInteger(t / CHARGE_TICK_SECONDS)))) throw Error('三色球计时无效。');
   return c;
 }
-export function orbStrike(c,crit){
-  const green=c.stacks.frenzy.length,blue=c.stacks.power.length;
-  const surge=green===c.cap.frenzy,focus=crit&&blue===c.cap.power;
-  if(surge)consumeCharges(c,'frenzy',green);
-  if(focus)consumeCharges(c,'power',blue);
-  return (surge?1.25:1+green*.04)*(focus?1.25:1);
-}
-export function orbGuard(c,amount){
-  if(!amount||!c.enabled)return amount;
-  const red = c.stacks.endurance.length;
-  const full = red === c.cap.endurance;
-  if (full) consumeCharges(c, 'endurance', red);
-  if (c.sources.endurance) grantStacks(c, 'endurance', 1);
-  return amount * (full ? .7 : 1 - red * .04);
+// Original Frenzy effect: 4% more Damage per charge (speed/crit/resistance
+// folds live in getStats). Charges are never auto-consumed at full stacks.
+export function frenzyDamageMultiplier(c){
+  return c?.enabled ? Math.pow(1.04, c.stacks.frenzy.length) : 1;
 }

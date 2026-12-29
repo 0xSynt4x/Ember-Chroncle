@@ -938,9 +938,10 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
   endurance.level=100;
   equip(endurance,'Rusted Sword',['AdditionalBlockChancePerEnduranceChargeUber1_'],['elder']);
   // mechanic-orb-* gems were deleted; the block affix itself is the
-  // original endurance-charge source.
-  assert.ok(perform(endurance,'orb',{id:'retain'}).ok);
-  endurance.charges.stacks.endurance=[4,4];
+  // original endurance-charge source. A build action reconciles it.
+  endurance.running=true;advanceGame(endurance,.25);
+  assert.equal(endurance.charges.enabled,true);
+  endurance.charges.stacks.endurance=[10,10];
   const enduranceBase=structuredClone(endurance);
   enduranceBase.equipment.weapon.suffixes=[];
   near(getStats(endurance).block-getStats(enduranceBase).block,.02);
@@ -948,8 +949,9 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
   const frenzy=createGame('ranger',402);
   frenzy.level=100;
   equip(frenzy,'Rusted Sword',['AccuracyRatingPerFrenzyChargeUber1'],['shaper']);
-  assert.ok(perform(frenzy,'orb',{id:'retain'}).ok);
-  frenzy.charges.stacks.frenzy=[4,4];
+  frenzy.running=true;advanceGame(frenzy,.25);
+  assert.equal(frenzy.charges.enabled,true);
+  frenzy.charges.stacks.frenzy=[10,10];
   const frenzyBase=structuredClone(frenzy);
   frenzyBase.equipment.weapon.suffixes=[];
   near(getStats(frenzy).accuracyPct-getStats(frenzyBase).accuracyPct,.1);
@@ -960,9 +962,9 @@ test('PoB 格挡词缀映射到已有的三色球事件并由实际格挡触发'
     state.level=100;
     equip(state,'Splintered Tower Shield',['essence:21:8:PowerChargeOnBlockEssence1']);
     assert.equal(getStats(state).powerChargeOnBlock,.25);
-    assert.ok(perform(state,'orb',{id:'retain'}).ok);
     state.running=true;
     advanceGame(state,.25);
+    assert.equal(state.charges.enabled,true);
     Object.assign(state.enemy,{hp:1e9,maxHp:1e9,damage:100,interval:.25});
     state.enemyTimer=0;
     advanceGame(state,.25);
@@ -1178,7 +1180,8 @@ test('势力按最终属性取整、魔力百分比回复与狂怒球独立双�
   // mechanic-orb-frenzy was deleted; elder gloves granting frenzy charges
   // on kill are the original charge source here.
   equip(s, 'Iron Gauntlets', ['ChanceToGainFrenzyChargeOnKillUberElder1'], ['elder']);
-  assert.ok(perform(s, 'orb', {id:'retain'}).ok);
+  assert.ok(perform(s,'skill',{skillId:s.skillId}).ok);
+  assert.equal(s.charges.enabled,true);
   const base = getStats(s);
   fillCharges(s.charges);
   const charged = getStats(reload(s));

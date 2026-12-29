@@ -5,7 +5,6 @@ import {SKILLS} from '../src/skills/skill-data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod, pobModStats, pobModText} from '../src/items/pob-mods.mjs';
-import {orbText} from '../src/ui/orb-view.mjs';
 import {paySkillCost} from '../src/combat/survival.mjs';
 import {skillWeaponReason} from '../src/skills/skill-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
@@ -131,7 +130,7 @@ test('Mana 每满 200 点获一颗暴击球，支付余数保留并受球体上�
   const state = createGame('witch', 724);
   state.level = 100;
   addAffix(state, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
-  use(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   state.mana = 2000;
   const cost = manaCost => ({manaCost, manaCostRefundChance:0, manaCap:2000});
 
@@ -164,7 +163,9 @@ test('Mana 每满 200 点获一颗暴击球，支付余数保留并受球体上�
 
   const saved = deserializeGame(serializeGame(state));
   assert.deepEqual(saved.charges, state.charges);
-  assert.match(orbText(saved), /累计支付魔力：38\/200/);
+  assert.equal(saved.charges.manaSpent, 38);
+  assert.equal(saved.charges.sources.powerChargeOnManaSpent, true);
+  assert.deepEqual(saved.charges.stacks.power, [10, 10]);
   for (const manaSpent of [undefined, -1, 0.5, 200, NaN]) {
     const tampered = JSON.parse(serializeGame(state));
     if (manaSpent === undefined) delete tampered.charges.manaSpent;
@@ -180,7 +181,7 @@ test('单次支付超过 200 Mana 时按每个完整门槛获得球并保留余�
   const state = createGame('witch', 729);
   state.level = 100;
   addAffix(state, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
-  use(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   state.mana = 1000;
 
   assert.equal(paySkillCost(state, {manaCost:450, manaCostRefundChance:0, manaCap:1000}, 'mana'), true);
@@ -192,7 +193,7 @@ test('生命、结界、零费用与支付失败不增加 Mana 进度', () => {
   const state = createGame('witch', 725);
   state.level = 100;
   addAffix(state, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
-  use(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   state.mana = 50;
   state.playerHp = 500;
   state.barrier = 500;
@@ -212,7 +213,7 @@ test('卸下耗魔获球词缀后清除未达门槛的进度并同步球体来�
   const state = createGame('witch', 728);
   state.level = 100;
   const wand = addAffix(state, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
-  use(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   assert.equal(state.charges.sources.powerChargeOnManaSpent, true);
 
   assert.equal(paySkillCost(state, {manaCost:50, manaCostRefundChance:0, manaCap:500}, 'mana'), true);
@@ -221,7 +222,8 @@ test('卸下耗魔获球词缀后清除未达门槛的进度并同步球体来�
 
   assert.equal(state.charges.sources.powerChargeOnManaSpent, false);
   assert.equal(state.charges.manaSpent, 0);
-  assert.doesNotMatch(orbText(state), /累计支付魔力/);
+  assert.equal(state.charges.enabled, false);
+  assert.deepEqual(state.charges.stacks.power, []);
 });
 
 test('PoB wand 词缀启用球体来源，技能重复命中只记一次支付，在线离线模拟一致', () => {
@@ -231,7 +233,7 @@ test('PoB wand 词缀启用球体来源，技能重复命中只记一次支付�
   const wand = addAffix(state, 'Driftwood Wand', 'weapon', 'shaper', 'PowerChargeOnManaSpentUber1');
   const active=socketSkillGroup(state,'fireball',['echo'],'weapon',1);
   state.mana=getStats(state).manaCap;
-  use(state, 'orb', {id:'retain'});
+  assert.equal(state.charges.enabled, true);
   assert.equal(getStats(state).mechanicAccess.orbs.powerChargeOnManaSpent, true);
   assert.equal(state.charges.sources.powerChargeOnManaSpent, true);
 

@@ -9,7 +9,6 @@ import {
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod, pobModsForItem, pobModStats, pobModText, rollPobMod} from '../src/items/pob-mods.mjs';
 import {POB_UNIQUES, pobUniqueLines, pobUniqueStats} from '../src/items/pob-uniques.mjs';
-import {orbText, orbView} from '../src/ui/orb-view.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -87,7 +86,9 @@ function build(name = 'axe') {
   const definitionId = name === 'axe' ? 'cleave' : 'fireball';
   const skillGem = socketGem(s, definitionId, 0);
   assert.equal(activeGem(s).instance.id, skillGem.id);
-  act(s, 'orb', {id:'retain'});
+  // The equipped charge source enables charges by itself; no orb action.
+  assert.equal(s.charges.enabled, true);
+  assert.equal('strategy' in s.charges, false);
   s.running = true;
   s.autoFlask = false;
   s.playerHp = getStats(s).maxHp;
@@ -169,10 +170,12 @@ test('条件获球沿用上限、持续时间和开关，满层与必定获得�
   rollChargeEvent(c, 'crit', sources, noDraw);
   assert.equal(c.stats.generated, 0);
   rollChargeEvent(c, 'killFrozenEnemy', sources, noDraw);
-  assert.deepEqual(c.stacks.power, [6]);
+  assert.deepEqual(c.stacks.power, [15]);
   rollBleedingHitCharge(c, {ailments:[bleed()]}, sources, () => 0);
-  assert.deepEqual(c.stacks.endurance, [5]);
+  assert.deepEqual(c.stacks.endurance, [12.5]);
   fillCharges(c);
+  assert.deepEqual(c.stacks.power, [15,15,15,15]);
+  assert.deepEqual(c.stacks.endurance, [12.5,12.5,12.5,12.5,12.5]);
   tickCharges(c);
   const snapshot = structuredClone(c);
   rollBleedingHitCharge(c, {ailments:[bleed()]}, sources, noDraw);
@@ -180,8 +183,12 @@ test('条件获球沿用上限、持续时间和开关，满层与必定获得�
   assert.deepEqual(c, snapshot);
   assert.equal(c.stacks.endurance.length, 5);
   assert.equal(c.stacks.power.length, 4);
-  for (let i = 0; i < 23; i++) tickCharges(c);
+  // Endurance (12.5s) expires before power (15s); neither is consumed.
+  for (let i = 0; i < 49; i++) tickCharges(c);
+  assert.deepEqual(c.stacks, {frenzy:[],power:[2.5,2.5,2.5,2.5],endurance:[]});
+  for (let i = 0; i < 10; i++) tickCharges(c);
   assert.deepEqual(c.stacks, {frenzy:[],power:[],endurance:[]});
+  assert.equal(c.stats.consumed, 0);
   const off = createCharges();
   rollBleedingHitCharge(off, {ailments:[bleed()]}, sources, noDraw);
   rollChargeEvent(off, 'killFrozenEnemy', sources, noDraw);
@@ -235,13 +242,14 @@ for (const name of ['Tulborn','Tulfall']) {
       strike(s);
       assert.equal(s.kills, 1);
       assert.equal(s.charges.stats.generated, expected);
-      assert.deepEqual(s.charges.stacks.power, expected ? [4] : []);
+      assert.deepEqual(s.charges.stacks.power, expected ? [10] : []);
     }
-    assert.match(orbText(original), /击杀冰冻敌人 [+]1/);
+    assert.equal(original.charges.sources[BLUE], 1);
+    assert.equal(original.charges.duration.power, 10);
   });
 }
 
-test('冰冻击杀按怪群口径逐怪结算，满层失去全部蓝球，击杀清空策略继续有效', () => {
+test('冰冻击杀按怪群口径逐怪结算，满层失去全部蓝球，击杀后保留不清空', () => {
   const original = build('Tulfall');
   fillCharges(original.charges);
   const full = structuredClone(original);
@@ -254,13 +262,14 @@ test('冰冻击杀按怪群口径逐怪结算，满层失去全部蓝球，击�
   // （lost.power=3）并得 1 颗狂怒球，再加冰冻击杀得 1 颗蓝球。
   assert.equal(full.charges.stats.generated, 5);
   assert.equal(full.charges.lost.power, 3);
-  assert.deepEqual(full.charges.stacks.power, [4]);
+  assert.deepEqual(full.charges.stacks.power, [10]);
   const s=build('Tulborn');
-  act(s,'orb',{id:'clear'});
+  assert.equal(perform(s,'orb',{id:'clear'}).ok,false);
   s.enemy.hp=1;s.enemy.frozen=2;
   strike(s);
   assert.equal(s.charges.stats.generated,1);
-  assert.deepEqual(s.charges.stacks.power,[]);
+  // No clear-on-kill strategy: the granted charge stays for 10 seconds.
+  assert.deepEqual(s.charges.stacks.power,[10]);
 });
 
 test('DoT 击杀按玩家归属结算，按实际死亡时刻检查冻结且不触发流血命中', () => {
@@ -345,7 +354,9 @@ test('换装重算两个来源，关闭预览与保存读取后新效果保持�
     assert.equal(s.charges.sources[key], 0);
     equip(s, s.inventory.splice(s.inventory.findIndex(row => row.id === item.id), 1)[0]);
     assert.equal(s.charges.enabled,true);
-    assert.match(orbView(s, getStats(s).mechanicAccess), name === 'axe' ? /击中流血敌人 10%/ : /击杀冰冻敌人 [+]1/);
+    assert.equal(s.charges.sources[key], name === 'axe' ? .1 : 1);
+    assert.equal(getStats(s).mechanicAccess.orbs[key], name === 'axe' ? .1 : 1);
+    assert.deepEqual(s.charges.duration, {frenzy:10, power:10, endurance:10});
     const saved = reload(s);
     assert.deepEqual(saved.charges.sources, restored.charges.sources);
     assert.deepEqual(saved.gemRuntime, s.gemRuntime);

@@ -28,7 +28,7 @@ function group(title, cells) {
 
 export function renderCharacterSheet(stats, { charges } = {}) {
   const s = stats;
-  const cap = charges?.cap || { frenzy: 3, power: 3, endurance: 3 };
+  const cap = charges?.enabled ? charges.cap : { frenzy: 3 + (s.maxFrenzyCharges||0), power: 3 + (s.maxPowerCharges||0), endurance: 3 + (s.maxEnduranceCharges||0) };
   const cur = k => charges?.stacks?.[k]?.length || 0;
   const res = (key, label, color, maxKey) => {
     const value = s[key] || 0;
@@ -90,9 +90,9 @@ export function renderCharacterSheet(stats, { charges } = {}) {
       cell('#8ab8e8', '击杀回魔', n(s.manaOnKill), `击杀回复魔力 ${n(s.manaOnKill)}`),
     ]) +
     group('', [
-      cell('#4caf6d', '狂怒', `${cur('frenzy')}<small>/${cap.frenzy}</small>`, `狂怒球 ${cur('frenzy')} / 上限 ${cap.frenzy}`),
-      cell('#4a7fd4', '暴击', `${cur('power')}<small>/${cap.power}</small>`, `暴击球 ${cur('power')} / 上限 ${cap.power}`),
-      cell('#e05252', '耐力', `${cur('endurance')}<small>/${cap.endurance}</small>`, `耐力球 ${cur('endurance')} / 上限 ${cap.endurance}`),
+      cell('#4caf6d', '狂怒球', `${cur('frenzy')}<small>/${cap.frenzy}</small>`, `狂怒球 ${cur('frenzy')} / 上限 ${cap.frenzy}`),
+      cell('#4a7fd4', '暴击球', `${cur('power')}<small>/${cap.power}</small>`, `暴击球 ${cur('power')} / 上限 ${cap.power}`),
+      cell('#e05252', '耐力球', `${cur('endurance')}<small>/${cap.endurance}</small>`, `耐力球 ${cur('endurance')} / 上限 ${cap.endurance}`),
     ]) +
     group('', [
       cell('#ffd21f', '数量 IIQ', p1(s.itemQuantity), `物品数量 ${p1(s.itemQuantity)}，递减后有效 ${p1(dim(s.itemQuantity))}`),

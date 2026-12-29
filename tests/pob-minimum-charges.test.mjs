@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {TREE_NODES} from '../src/core/data.mjs';
 import {POB_NODES} from '../src/data/pob-tree-data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
-import {orbView} from '../src/ui/orb-view.mjs';
+import {renderCharacterSheet} from '../src/ui/character-attributes-view.mjs';
 import {readTree} from '../tools/import-pob-tree.mjs';
 
 const minimumNodes = [
@@ -22,7 +22,8 @@ function build(pobId) {
   const state = createGame('scion', 3017);
   state.level = 100;
   act(state, 'allocate-path', {nodeId:`pob-${pobId}`});
-  act(state, 'orb', {id:'retain'});
+  // Minimum charges are a source by themselves; no orb action exists.
+  assert.equal(state.charges.enabled, true);
   return state;
 }
 
@@ -40,19 +41,43 @@ test('PoB minimum charge notables map to live minimum charge stats', (t) => {
 });
 
 test('minimum charge passives unlock orbs and count for per-charge stats', () => {
+  const labels = {frenzy:'狂怒球', power:'暴击球', endurance:'耐力球'};
   for (const [pobId, key] of minimumNodes) {
+    const type = key === 'minPowerCharges' ? 'power' : key === 'minFrenzyCharges' ? 'frenzy' : 'endurance';
     const state = build(pobId);
     const stats = getStats(state);
     assert.equal(stats[key], 1);
-    assert.equal(state.charges.minimum[key.replace('min', '').replace('Charges', '').toLowerCase()], 1);
-    assert.equal(state.charges.stacks[
-      key === 'minPowerCharges' ? 'power' : key === 'minFrenzyCharges' ? 'frenzy' : 'endurance'
-    ][0], 0);
-    assert.match(orbView(state, stats.mechanicAccess), /天赋最低 1 层/);
-    assert.doesNotMatch(orbView(state, stats.mechanicAccess), /0 秒后掉层/);
-    const withMinimum = stats.damagePct;
+    assert.equal(state.charges.minimum[type], 1);
+    assert.deepEqual(state.charges.stacks[type], [0]);
+    assert.equal(state.charges.sources[key], 1);
+    assert.equal(state.charges.duration[type], 10);
+    assert.equal(state.charges.cap[type], 3);
+    assert.equal(stats.chargeCounts[type], 1);
+    // Counts live on the character sheet; there is no orb card.
+    const sheet = renderCharacterSheet(stats, {charges: state.charges});
+    assert.match(sheet, new RegExp(`${labels[type]} 1 / 上限 3`));
+    assert.doesNotMatch(sheet, /orb-panel|三色球策略|击杀后清空|跨遭遇保留/);
+    // The minimum charge carries the original per-charge effect:
+    // frenzy +4% attack/cast speed, power 40% increased crit chance,
+    // endurance +4% elemental resistance and +4% physical reduction.
+    const bare = structuredClone(state);
+    bare.charges.stacks[type] = [];
+    const bareStats = getStats(bare);
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${type}: ${a} vs ${b}`);
+    if (type === 'frenzy') {
+      // 4% from the charge itself plus the path's per-frenzy-charge
+      // attack speed passive (pob-16213, 2%); cast speed is the base 4%.
+      near(stats.attackSpeed - bareStats.attackSpeed, .06);
+      near(stats.castSpeed - bareStats.castSpeed, .04);
+    } else if (type === 'power') {
+      // 40% increased crit chance from the charge itself, plus the
+      // path's per-power-charge crit passive (pob-16954, 8%).
+      near(stats.critChancePct - bareStats.critChancePct, .48);
+    } else {
+      near(stats.resistance - bareStats.resistance, .04);
+      near(stats.reduction - bareStats.reduction, .04);
+    }
     assert.equal(state.charges.enabled,true);
-    assert.equal(getStats(state).damagePct,withMinimum);
   }
 });
 

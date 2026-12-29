@@ -224,7 +224,7 @@ for (const id of ['intimidating', 'enduring', 'ancestral']) {
 
 test('坚决战吼通过实战产球和回复。战争召唤点出后增益照常', () => {
   const {s, stats} = character('enduring');
-  action(s, 'orb', {id: 'retain'});
+  assert.equal(s.charges.enabled, true);
   startEncounter(s, true);
   advanceGame(s, .75);
   assert.equal(s.charges.stacks.endurance.length, 3);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
+import {grantSkillCharge} from '../src/combat/charges.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -160,7 +161,11 @@ for (const [classId, ascendancy, ascNode] of [
     // procs are the real source that enables the charge system.
     s.ascendancy = ascendancy;
     s.ascAllocated = ascNode;
-    assert.ok(perform(s, 'orb', {id: 'retain'}).ok);
+    // No orb strategy action: the next combat tick reconciles the
+    // ascendancy source and enables charges by itself.
+    assert.equal(perform(s, 'orb', {id: 'retain'}).ok, false);
+    advanceGame(s, .25);
+    assert.equal(s.charges.enabled, true);
     Object.assign(s.enemy, {isBoss: true, damage: 8});
     const base = getStats(s);
     s.playerHp = base.maxHp * .7;
@@ -168,32 +173,46 @@ for (const [classId, ascendancy, ascNode] of [
     for (let count = 1; count <= 3; count++) {
       s.enemyTimer = s.enemy.interval;
       strike(s);
+      // Frenzy/power come from the ascendancy procs above; endurance
+      // has no guaranteed on-hit source any more (the old orb guard
+      // granted it), so grant it directly to test the per-charge folds.
+      grantSkillCharge(s.charges, 'endurance');
       const stats = getStats(s);
       assert.deepEqual(stats.chargeCounts, {frenzy: count, power: count, endurance: count});
-      near(stats.attackSpeed - base.attackSpeed, .02 * count + (classId === 'scion' && count === 3 ? .2 : 0)); // Raider Onslaught on full frenzy
+      // Per-frenzy passive 2% plus the charge's own 4% attack speed.
+      near(stats.attackSpeed - base.attackSpeed, .06 * count + (classId === 'scion' && count === 3 ? .2 : 0)); // Raider Onslaught on full frenzy
       near(stats.spellDamagePct - base.spellDamagePct, .04 * count);
-      near(stats.critChancePct - base.critChancePct, .08 * count);
+      // Per-power passive 8% plus the charge's own 40% increased crit.
+      near(stats.critChancePct - base.critChancePct, .48 * count);
       near(stats.critMulti - base.critMulti, .05 * count);
       near(stats.manaRegenPct - base.manaRegenPct, .08 * count);
       near(stats.regen - base.regen, base.fullLife * .002 * count);
       assert.ok(stats.interval < base.interval);
     }
     const after = replay(s);
-    assert.ok(after.charges.stats.consumed > s.charges.stats.consumed);
+    // Gaining at cap refreshes the proc colour for another 10 seconds,
+    // so it stays full through the 30s replay without new generation;
+    // the colours without a live source expire.
+    assert.deepEqual(getStats(after).chargeCounts,
+      {frenzy: 3, power: classId === 'shadow' ? 4 : 3, endurance: 0});
+    assert.equal(after.charges.stats.consumed, s.charges.stats.consumed);
     const spent = structuredClone(s);
     spent.enemyTimer = spent.enemy.interval;
     strike(spent);
     // Assassin's Unstable Infusion also grants +1 maximum power charge.
+    // Full stacks are never auto-consumed by the strike or the reply hit.
     const power = classId === 'shadow' ? 4 : 3;
-    assert.deepEqual(getStats(spent).chargeCounts, {frenzy: 1, power, endurance: 1});
+    assert.deepEqual(getStats(spent).chargeCounts, {frenzy: 3, power, endurance: 3});
     near(getStats(spent).spellDamagePct - base.spellDamagePct, .04 * power);
-    assert.equal(spent.charges.stats.consumed, 6);
-    near(getStats(spent).attackSpeed - base.attackSpeed, .02);
-    near(getStats(spent).regen - base.regen, base.fullLife * .002);
+    assert.equal(spent.charges.stats.consumed, 0);
+    near(getStats(spent).attackSpeed - base.attackSpeed,
+      .18 + (classId === 'scion' ? .2 : 0));
+    near(getStats(spent).regen - base.regen, base.fullLife * .006);
     const expiring = structuredClone(s);
     expiring.enemy.interval = 10;
-    // Keep both combatants between swings until the final stack times out.
-    for (let frame = 0; frame < 24; frame++) {
+    // Keep both combatants between swings until the final stack times
+    // out (10 second duration, refreshed by the last gain).
+    for (let frame = 0; frame < 48; frame++) {
       for (const active of equippedGemGroups(expiring).flatMap(group => group.active)) {
         gemRuntimeFor(expiring, active.instance.id).actionTimer = 0;
       }

@@ -122,8 +122,7 @@ test('requested unique mappings reach their existing block and stun consumers', 
   assert.equal(getStats(kongor.state).doubleStunDurationChance, .25);
 
   const rain = combatState('The Bringer of Rain', 0);
-  const enabled = perform(rain.state, 'orb', {id:'retain'});
-  assert.ok(enabled.ok, enabled.message);
+  assert.equal(rain.state.charges.enabled, true);
   let blocked;
   for (let seed = 10000; seed <= 10500 && !blocked; seed++) {
     const attempt = structuredClone(rain.state);
@@ -154,8 +153,7 @@ test('requested unique mappings reach the existing stun, kill, mana and chill co
   assert.ok(doubled, 'Kongor should reach the existing double stun duration roll');
 
   const lochtonial = combatState('Lochtonial Caress', 0);
-  const enabled = perform(lochtonial.state, 'orb', {id:'retain'});
-  assert.ok(enabled.ok, enabled.message);
+  assert.equal(lochtonial.state.charges.enabled, true);
   lochtonial.state.enemy.hp = 1;
   lochtonial.state.enemy.maxHp = 1;
   readyActiveGem(lochtonial.state);
@@ -170,8 +168,7 @@ test('requested unique mappings reach the existing stun, kill, mana and chill co
   assert.equal(kill.charges.stacks.frenzy.length + kill.charges.stacks.power.length + kill.charges.stacks.endurance.length, 1);
 
   const cane = equipUnique('Cane of Unravelling', 0);
-  const caneEnabled = perform(cane.state, 'orb', {id:'retain'});
-  assert.ok(caneEnabled.ok, caneEnabled.message);
+  assert.equal(cane.state.charges.enabled, true);
   cane.state.mana = 1000;
   assert.equal(paySkillCost(cane.state, {manaCost:199}, 'mana'), true);
   assert.equal(cane.state.charges.manaSpent, 199);

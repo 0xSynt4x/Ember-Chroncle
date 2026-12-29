@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chargeEvent, chargeSnapshot, grantSkillCharge, chargeSources, createCharges, fillCharges, orbGuard,
+  chargeEvent, chargeSnapshot, grantSkillCharge, chargeSources, createCharges, fillCharges,
   rollChargeEvent, syncCharges, tickCharges,
 } from '../src/combat/charges.mjs';
 import {
@@ -10,7 +10,6 @@ import {
 import {exportBuild, importBuild} from '../src/core/builds.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod} from '../src/items/pob-mods.mjs';
-import {orbText, orbView} from '../src/ui/orb-view.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -49,15 +48,17 @@ test('命中、战吼和受击独立于六种获球几率，暴击击杀每色�
   const c = createCharges({enabled:true, sources});
   chargeEvent(c, 'boss-hit', {frenzy:1, power:1});
   assert.throws(() => chargeEvent(c, 'warcry', {endurance:3}), /Unknown charge event/);
-  assert.equal(orbGuard(c, 100), 100);
+  // Being hit grants nothing by itself and never consumes endurance.
+  assert.deepEqual(c.stacks, {frenzy:[], power:[], endurance:[]});
   assert.equal(c.stats.generated, 0);
   const rolls = [.1, .19, .29, .39, .5, .59];
   rollChargeEvent(c, 'crit', stats, () => rolls.shift());
-  assert.deepEqual(c.stacks, {frenzy:[], power:[4], endurance:[4]});
+  assert.deepEqual(c.stacks, {frenzy:[], power:[10], endurance:[10]});
   chargeEvent(c, 'boss-kill', {power:1, endurance:1});
   rollChargeEvent(c, 'kill', stats, () => rolls.shift());
   assert.deepEqual(rolls, []);
-  assert.deepEqual(c.stacks, {frenzy:[4], power:[4], endurance:[4,4]});
+  // The kill does not clear anything; power refreshes to a full 10 seconds.
+  assert.deepEqual(c.stacks, {frenzy:[10], power:[10], endurance:[10,10]});
   assert.equal(c.stats.hits, 1);
   assert.equal(c.stats.kills, 1);
   assert.equal(c.stats.generated, 4);
@@ -85,7 +86,7 @@ test('关闭、缺少来源、错误事件、满层及必定获得均跳过随�
   assert.throws(() => rollChargeEvent(c, 'hit', stats, noDraw), /Unknown charge roll/);
   rollChargeEvent(c, 'crit', {...stats, powerChargeOnCrit:.5}, noDraw);
   rollChargeEvent(c, 'kill', {}, noDraw);
-  assert.deepEqual(c.stacks, {frenzy:[4], power:[], endurance:[]});
+  assert.deepEqual(c.stacks, {frenzy:[10], power:[], endurance:[]});
   fillCharges(c);
   rollChargeEvent(c, 'kill', stats, noDraw);
   assert.deepEqual(chargeSnapshot(c).stacks, {frenzy:3, power:3, endurance:3});
@@ -101,9 +102,9 @@ test('辅助、战吼与概率来源可以叠加，替换同色来源保留原�
   rollChargeEvent(c, 'kill', stats, () => .1);
   tickCharges(c);
   syncCharges(c, stats);
-  assert.deepEqual(c.stacks, {frenzy:[3.75,3.75], power:[], endurance:[3.75,3.75]});
+  assert.deepEqual(c.stacks, {frenzy:[9.75,9.75], power:[], endurance:[9.75,9.75]});
   syncCharges(c, {frenzyChargeOnKill:.2});
-  assert.deepEqual(c.stacks, {frenzy:[3.75,3.75], power:[], endurance:[]});
+  assert.deepEqual(c.stacks, {frenzy:[9.75,9.75], power:[], endurance:[]});
   syncCharges(c, {});
   assert.equal(c.enabled, false);
 });
@@ -128,7 +129,7 @@ function equip(s, english, influences, ids) {
   act(s, 'equip', {id:gear.id});
 }
 
-function encounter(classId, strategy = 'retain') {
+function encounter(classId) {
   const s = createGame(classId, 42);
   const activeInstance = equippedGemGroups(s).flatMap(group => group.active)
     .find(member => member.instance)?.instance;
@@ -144,7 +145,10 @@ function encounter(classId, strategy = 'retain') {
     equip(s, 'Serrated Arrow Quiver', [], ['bench:551']);
   }
   socketActiveGem(s, activeInstance);
-  act(s, 'orb', {id:strategy});
+  // No orb strategy action exists: equipping a charge source enables
+  // the charges by itself, and kills never clear them.
+  assert.equal(s.charges.enabled, true);
+  assert.equal('strategy' in s.charges, false);
   s.running = true;
   s.mana = getStats(s).manaCap;
   s.playerHp = getStats(s).maxHp;
@@ -162,7 +166,7 @@ function strike(s, seed, kill = false) {
   assert.equal(s.kills, Number(kill));
 }
 
-test('双势力锈斧可击杀获绿红球和暴击获红球，升华词缀使绿球持续六秒', () => {
+test('双势力锈斧可击杀获绿红球和暴击获红球，升华词缀使绿球持续十五秒', () => {
   const s = encounter('warrior');
   const stats = getStats(s);
   assert.equal(stats.frenzyChargeOnKill, .1);
@@ -172,14 +176,18 @@ test('双势力锈斧可击杀获绿红球和暴击获红球，升华词缀使�
   const crit = structuredClone(s);
   strike(crit, 320);
   assert.equal(crit.lastHit.crit, true);
-  assert.deepEqual(crit.charges.stacks, {frenzy:[], power:[], endurance:[4]});
+  assert.deepEqual(crit.charges.stacks, {frenzy:[], power:[], endurance:[10]});
   // Kill seed re-derived after combat RNG consumption changed (same as the
   // ranger case below); wiring verified by rate: ~19% any-charge, ~1% both.
   strike(s, 126, true);
   assert.equal(s.lastHit.crit, false);
-  assert.deepEqual(s.charges.stacks, {frenzy:[6], power:[], endurance:[4]});
-  assert.match(orbText(s), /绿球 1\/3 · 每层 6 秒 .*击杀 10%/);
-  assert.match(orbText(s), /红球 1\/3 .*击杀 10%、暴击 10%/);
+  assert.deepEqual(s.charges.stacks, {frenzy:[15], power:[], endurance:[10]});
+  assert.equal(s.charges.duration.frenzy, 15);
+  assert.equal(s.charges.duration.endurance, 10);
+  assert.deepEqual(s.charges.cap, {frenzy:3, power:3, endurance:3});
+  assert.equal(s.charges.sources.frenzyChargeOnKill, .1);
+  assert.equal(s.charges.sources.enduranceChargeOnKill, .1);
+  assert.equal(s.charges.sources.enduranceChargeOnCrit, .1);
   assert.deepEqual(reload(s).charges, s.charges);
   const box = importBuild(exportBuild(s));
   assert.deepEqual(box.charges.sources, s.charges.sources);
@@ -187,20 +195,21 @@ test('双势力锈斧可击杀获绿红球和暴击获红球，升华词缀使�
   assert.equal(box.charges.stats.generated, 0);
 });
 
-test('救赎者权杖仅在击杀时获蓝球，清空策略仍统计生成次数', () => {
-  for (const strategy of ['retain','clear']) {
-    const s = encounter('templar', strategy);
-    assert.equal(getStats(s).powerChargeOnKill, .1);
-    const boss = structuredClone(s);
-    boss.enemy.isBoss = true;
-    strike(boss, 14);
-    assert.equal(boss.lastHit.crit, true);
-    assert.equal(boss.charges.stats.generated, 0);
-    strike(s, 15, true); // seed re-derived, see warrior case above
-    assert.deepEqual(s.charges.stacks.power, strategy === 'retain' ? [4] : []);
-    assert.equal(s.charges.stats.generated, 1);
-    assert.equal(s.charges.stats.kills, 1);
-  }
+test('救赎者权杖仅在击杀时获蓝球，击杀后保留不清空', () => {
+  const s = encounter('templar');
+  assert.equal(getStats(s).powerChargeOnKill, .1);
+  const boss = structuredClone(s);
+  boss.enemy.isBoss = true;
+  strike(boss, 14);
+  assert.equal(boss.lastHit.crit, true);
+  assert.equal(boss.charges.stats.generated, 0);
+  strike(s, 15, true); // seed re-derived, see warrior case above
+  // The killing blow grants the charge and nothing clears it afterwards.
+  assert.deepEqual(s.charges.stacks.power, [10]);
+  assert.equal(s.charges.stats.generated, 1);
+  assert.equal(s.charges.stats.kills, 1);
+  assert.equal(perform(s, 'orb', {id:'clear'}).ok, false);
+  assert.deepEqual(s.charges.stacks.power, [10]);
 });
 
 test('塑界者弓和工艺箭袋分别提供暴击蓝绿球，卸下箭袋仅移除绿球', () => {
@@ -214,17 +223,17 @@ test('塑界者弓和工艺箭袋分别提供暴击蓝绿球，卸下箭袋仅�
   assert.equal(s.charges.stats.generated, 0);
   strike(s, 964);
   assert.equal(s.lastHit.crit, true);
-  assert.deepEqual(s.charges.stacks.frenzy, [4]);
+  assert.deepEqual(s.charges.stacks.frenzy, [10]);
   strike(s, 417);
-  assert.deepEqual(s.charges.stacks, {frenzy:[3.75], power:[4], endurance:[]});
+  assert.deepEqual(s.charges.stacks, {frenzy:[9.75], power:[10], endurance:[]});
   s.running = false;
-  assert.match(orbText(s), /绿球 1\/3 .*暴击 5%/);
+  assert.equal(s.charges.sources.frenzyChargeOnCrit, .05);
   act(s, 'unequip', {id:s.equipment.offhand.id});
-  assert.deepEqual(s.charges.stacks, {frenzy:[], power:[4], endurance:[]});
+  assert.deepEqual(s.charges.stacks, {frenzy:[], power:[10], endurance:[]});
   assert.deepEqual(reload(s).charges, s.charges);
-  const preview = orbView(s, getStats(s).mechanicAccess);
-  assert.match(preview, /蓝球 .*暴击 10%/);
-  assert.doesNotMatch(preview, /绿球 .*暴击 5%/);
+  assert.equal(s.charges.sources.powerChargeOnCrit, .1);
+  assert.equal(s.charges.sources.frenzyChargeOnCrit, 0);
+  assert.equal(getStats(s).mechanicAccess.orbs.powerChargeOnCrit, .1);
   act(s, 'unequip', {id:s.equipment.weapon.id});
   assert.equal(s.charges.enabled, false);
   assert.equal(perform(s, 'orb', {id:'retain'}).ok, false);
@@ -273,12 +282,13 @@ test('随机三色球天赋自动启用，读档和离线结算保持一致', ()
   assert.equal(getStats(s).mechanicAccess.orb,true);
   assert.equal(s.charges.enabled,true);
   assert.equal(s.charges.sources.randomChargeOnKillChance,.12);
-  assert.match(orbText(s),/击杀随机获得一种球 12%/);
+  assert.deepEqual(s.charges.duration, {frenzy:10, power:10, endurance:10});
+  assert.deepEqual(s.charges.cap, {frenzy:3, power:3, endurance:3});
 
   const uiState = reload(s);
   assert.equal(uiState.charges.enabled,true);
   assert.equal(uiState.charges.sources.randomChargeOnKillChance,.12);
-  assert.match(orbView(uiState,getStats(uiState).mechanicAccess),/击杀随机获得一种球 12%/);
+  assert.deepEqual(uiState.charges, s.charges);
 
   s.running = true;
   s.autoFlask = false;
@@ -309,7 +319,7 @@ test('PoB 两条随机格挡获球词缀沿用球体开关、读档和离线事�
     const s=createGame('warrior',9261);s.level=100;
     equip(s,'Splintered Tower Shield',[influence],[id]);
     assert.equal(getStats(s).randomChargeOnBlockChance,1,id);
-    act(s,'orb',{id:'retain'});
+    assert.equal(s.charges.enabled,true,id);
     assert.equal(s.charges.sources.randomChargeOnBlockChance,1,id);
     s.running=true;s.autoFlask=false;
     advanceGame(s,.25);
