@@ -2,7 +2,7 @@ import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBas
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
-import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct} from '../data/monster-data.mjs';
+import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct,rarityLevelLifePct} from '../data/monster-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,prevMainlineZone,zoneUnlocked,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
@@ -9417,46 +9417,142 @@ export function estimateOffline(s,seconds){
     return claimOffline(s,duration);
   // Real-simulate a capped sample (captures deaths, auto-advance,
   // pack/magic/rare mix, mitigation), then extrapolate the remainder
-  // with the fast model from the post-sample state.
+  // with the fast model from the post-sample state. Calibration
+  // (user decision 2026-12-30): scale the model's effective duration
+  // by the sample's actual kill rate versus the model's expectation
+  // for the same window, so kills/xp/currency/drops all settle at
+  // the online rate instead of the theoretical-DPS rate (which ran
+  // ~2.5x hot for a new character). The ratio is shrunk halfway to
+  // 1: a 10s sample is noisy (one rare pack or a death swings it),
+  // and progression during the absence (levels/gear/zone advance)
+  // makes the opening rate a floor, not the average. Partial credit
+  // for the enemy left standing keeps a slow first pack from
+  // reading as zero rate; a truly zero sample (no skill, cannot
+  // kill) calibrates to zero rewards.
   const sampleSeconds=OFFLINE_SETTLEMENT_THRESHOLD_SECONDS;
+  const expectedSampleKills=offlineModelExpectedKills(s,sampleSeconds);
+  // Expected xp per kill at the opening state, for the xp-rate
+  // calibration below (rarity xp mix as in estimateOfflineModel).
+  const openingModel=offlineEncounterModel(s);
+  const openingRewards=experienceRewards(s);
+  const openingXpFactor=(1-openingModel.rareChance-openingModel.magicChance)*MONSTER_RARITY.normal.xp
+    +openingModel.magicChance*MONSTER_RARITY.magic.xp
+    +openingModel.rareChance*MONSTER_RARITY.rare.xp;
+  const expectedXpPerKill=((openingModel.every-1)*openingRewards.normal*openingXpFactor
+    +openingRewards.boss)/openingModel.every;
   const sample=claimOffline(s,sampleSeconds);
-  const rest=estimateOfflineModel(s,duration-sampleSeconds);
+  const progress=s.enemy&&s.enemy.maxHp>0
+    ?clamp(1-s.enemy.hp/s.enemy.maxHp,0,1):0;
+  const observed=sample.kills+progress;
+  const rawRatio=expectedSampleKills>0?observed/expectedSampleKills:1;
+  const calibration=observed<=.01?0:clamp((rawRatio+1)/2,.25,2);
+  // XP per kill calibrates the same way: the rarity-mix model
+  // overstates it when the sample's actual mix/penalty differs.
+  const xpCalibration=sample.kills>0&&expectedXpPerKill>0
+    ?clamp(((sample.xp/sample.kills)/expectedXpPerKill+1)/2,.25,2):1;
+  const restSeconds=duration-sampleSeconds;
+  const rest=estimateOfflineModel(s,restSeconds*calibration,restSeconds,xpCalibration);
   const sum=k=>(sample[k]||0)+(rest[k]||0);
   return {seconds:duration,kills:sum('kills'),xp:sum('xp'),items:sum('items'),
     drops:sum('drops'),uniques:sum('uniques'),retained:sum('retained'),
     salvaged:sum('salvaged'),replacements:sum('replacements'),
     protected:sum('protected'),currency:sum('currency')};
 }
-function estimateOfflineModel(s,seconds){
-  const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
-  const report={seconds:duration,kills:0,xp:0,items:0,drops:0,uniques:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
-  if(!s.running||duration<=0)return report;
-  const stats=getStats(s),zone=currentArea(s);
-  if(!s.equipment.weapon&&!stats.hollowPalmUnencumbered)return report;
-  const normal=monsterStats(zone,false,s.activeMap?0:s.riftTier);
-  const boss=monsterStats(zone,true,s.activeMap?0:s.riftTier);
+// Encounter-time model shared by the calibration expectation and the
+// fast settlement, so both sides price an encounter identically.
+// Encounter life is the pack pool / leader life the real simulation
+// chews through (member factor x pack size, rarity life multiplier
+// and level layer, boss unique multiplier, map life layers) — the
+// old model priced a whole encounter at one normal monster's base
+// life, which is where most of the offline overrate came from.
+// Pool damage runs at dps x pack multiplier (reconcilePack), leader
+// and boss at plain dps; spawn overhead per encounter as before.
+function offlineEncounterModel(s,stats=getStats(s)){
+  const zone=currentArea(s),mods=mapBonuses(s);
+  const base=monsterStats(zone,false,s.activeMap?0:s.riftTier,!!s.activeMap);
+  const bossBase=monsterStats(zone,true,s.activeMap?0:s.riftTier,!!s.activeMap);
+  const baseHp=base.maxHp*mods.hp;
+  const bossHp=bossBase.maxHp*mods.hp*mods.boss*MONSTER_RARITY.unique.life;
   const dps=Math.max(1,stats.dps||1);
-  // (bossEvery-1) normal + 1 boss per cycle, plus spawn overhead.
+  const packMult=Math.max(1,packMultiplier(stats,supportBonuses(s,stats)));
+  const context=s.expedition?.run?'expedition':s.activeMap?'map':s.riftTier>0?'rift':'campaign';
+  const sizes=LOOT_TUNING.packSize[context];
+  const avgSize=range=>(range[0]+range[1])/2;
+  const member=LOOT_TUNING.memberHpFactor;
+  const rarityHp=rarity=>baseHp*MONSTER_RARITY[rarity].life
+    *(1+rarityLevelLifePct(rarity,zone.level)/100);
+  const normalTime=baseHp*member*avgSize(sizes.normal)/(dps*packMult);
+  const magicTime=rarityHp('magic')*member*avgSize(sizes.magic)/(dps*packMult);
+  const leaderHp=rarityHp('rare');
+  const minionPool=baseHp*member*avgSize(sizes.rare);
+  const rareTime=leaderHp/dps
+    +Math.max(0,minionPool-leaderHp*(packMult-1))/(dps*packMult);
+  const bossTime=bossHp/dps;
+  const mapQuantity=mods.quantity;
+  const rareChance=Math.min(1,LOOT_TUNING.monsterRarityChance.rare*(1+Math.max(0,mapQuantity)));
+  const magicChance=Math.min(1-rareChance,LOOT_TUNING.monsterRarityChance.magic*(1+Math.max(0,mapQuantity)*.5));
+  const normalChance=Math.max(0,1-rareChance-magicChance);
+  const nonBossTime=normalChance*normalTime+magicChance*magicTime+rareChance*rareTime;
   const every=s.activeMap?LOOT_TUNING.bossEvery.map:s.expedition?.run?LOOT_TUNING.bossEvery.expedition:s.riftTier>0?LOOT_TUNING.bossEvery.rift:LOOT_TUNING.bossEvery.campaign;
-  const cycleTime=(every-1)*(normal.maxHp/dps+.45)+(boss.maxHp/dps+.45);
-  const cycles=duration/Math.max(1,cycleTime);
+  const cycleTime=(every-1)*(nonBossTime+.45)+(bossTime+.45);
+  const avgPack=normalChance*avgSize(sizes.normal)+magicChance*avgSize(sizes.magic)
+    +rareChance*(avgSize(sizes.rare)+1);
+  return {zone,every,cycleTime,avgPack,rareChance,magicChance};
+}
+export function offlineModelExpectedKills(s,seconds){
+  const stats=getStats(s);
+  if(!s.running||(!s.equipment.weapon&&!stats.hollowPalmUnencumbered))return 0;
+  const model=offlineEncounterModel(s,stats);
+  return seconds/Math.max(1,model.cycleTime)*model.every;
+}
+// `seconds` is the calibrated effective duration that prices rewards;
+// `elapsedSeconds` is the real absence the clock advances by. They
+// differ exactly by the calibration factor.
+function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
+  const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
+  const elapsed=Math.min(28800,Math.max(0,Number(elapsedSeconds)||0));
+  const report={seconds:elapsed,kills:0,xp:0,items:0,drops:0,uniques:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
+  if(!s.running||elapsed<=0)return report;
+  const stats=getStats(s);
+  if(!s.equipment.weapon&&!stats.hollowPalmUnencumbered)return report;
+  const model=offlineEncounterModel(s,stats),zone=model.zone,every=model.every;
+  const cycles=duration/Math.max(1,model.cycleTime);
   const kills=Math.floor(cycles*every);
-  if(kills<=0)return report;
-  const rewards=experienceRewards(s);
-  const xp=Math.round(cycles*((every-1)*rewards.normal+rewards.boss)
-    *Math.max(0,1+(stats.experiencePct||0)));
+  if(kills<=0){
+    // Calibrated to (near) zero: time still passes, no rewards.
+    s.elapsed+=elapsed;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
+    if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
+    return report;
+  }
   const beforeItems=s.inventory.length,beforeLoot={...(s.lootStats||{})};
   const currencyTotal=()=>Object.values(s.currency).reduce((a,b)=>a+b,0),beforeCurrency=currencyTotal();
   s.kills+=kills;
   if(!s.activeMap&&!s.expedition?.run)s.zoneKills[s.zoneId]+=kills;
-  s.xp+=xp;grantEquippedGemXp(s,xp);
-  while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
+  // XP at the online caliber: non-boss encounters pay the rarity xp
+  // multiplier (magic 3.5x / rare 8.5x, killEnemy), boss pays the
+  // boss reward. Settled in chunks so level-ups during the absence
+  // feed the experience penalty curve instead of pricing the whole
+  // absence at the opening level.
+  const xpFactor=(1-model.rareChance-model.magicChance)*MONSTER_RARITY.normal.xp
+    +model.magicChance*MONSTER_RARITY.magic.xp
+    +model.rareChance*MONSTER_RARITY.rare.xp;
+  let xp=0;
+  const chunks=Math.min(50,Math.max(1,Math.ceil(cycles)));
+  for(let i=0;i<chunks;i++){
+    const rewards=experienceRewards(s);
+    const chunkXp=Math.round(cycles/chunks
+      *((every-1)*rewards.normal*xpFactor+rewards.boss)
+      *Math.max(0,1+(stats.experiencePct||0))*xpCalibration);
+    xp+=chunkXp;s.xp+=chunkXp;
+    while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
+  }
+  grantEquippedGemXp(s,xp);
   s.playerHp=getStats(s).maxHp;
   // Currency drops settle offline too (user report 2026-12-28: offline
   // time granted equipment but no currency, so crafting stock stayed
   // empty). Members = encounters x average pack size; quantity uses
   // the same multiplier model as online member loot.
-  const avgPack=s.activeMap?10:8;
+  const avgPack=model.avgPack;
   const members=Math.max(0,(kills-cycles)*avgPack+cycles);
   const quantity=quantityMultiplier({playerIIQ:stats.itemQuantity||0,
     monsterQuantity:.3,mapQuantity:mapBonuses(s).quantity});
@@ -9464,7 +9560,10 @@ function estimateOfflineModel(s,seconds){
     {multiplier:members*quantity,memberFactor:LOOT_TUNING.currencyMemberFactor});
   // Expected equipment drops at the member rate, generated for real so
   // salvage/retention rules still apply; capped to keep it instant.
-  const expectedDrops=Math.min(200,Math.round(members*quantity*LOOT_TUNING.memberEquipmentRate));
+  // Cap 400 (was 200): at the calibrated rate a 10-minute absence
+  // already expects ~250 drops online, and the old cap silently
+  // truncated offline equipment/uniques below the online rate.
+  const expectedDrops=Math.min(400,Math.round(members*quantity*LOOT_TUNING.memberEquipmentRate));
   // Equipment rarity rolls at the online caliber (user decision
   // 2026-12-28: offline uniques same as online). Each generated drop
   // first picks its source member kind weighted by that kind's
@@ -9473,9 +9572,7 @@ function estimateOfflineModel(s,seconds){
   // rarity through equipmentRarity with the kind's rarity multiplier,
   // so unique share, tier weights (generateItem) and auto-sell/filter
   // (storeDrop) all match online member loot.
-  const mapQuantity=mapBonuses(s).quantity;
-  const rareChance=Math.min(1,LOOT_TUNING.monsterRarityChance.rare*(1+Math.max(0,mapQuantity)));
-  const magicChance=Math.min(1-rareChance,LOOT_TUNING.monsterRarityChance.magic*(1+Math.max(0,mapQuantity)*.5));
+  const rareChance=model.rareChance,magicChance=model.magicChance;
   const nonBoss=Math.max(0,kills-cycles);
   const segments=[
     ['normal',nonBoss*((1-rareChance-magicChance)*avgPack+rareChance*(avgPack-1)),LOOT_TUNING.memberEquipmentRate],
@@ -9497,7 +9594,7 @@ function estimateOfflineModel(s,seconds){
     const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
     storeDrop(s,generateItem(s,level,rarity,undefined,undefined,undefined,influence),true);
   }
-  s.elapsed+=duration;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
+  s.elapsed+=elapsed;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
   if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}
   const statDelta=key=>Math.max(0,(s.lootStats?.[key]||0)-(beforeLoot[key]||0));
   // Report the actual stock increment (drops + auto-sell shards, after

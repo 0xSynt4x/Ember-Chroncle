@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createGame,estimateOffline,claimOffline,OFFLINE_SETTLEMENT_THRESHOLD_SECONDS} from '../src/core/engine.mjs';
+import {createGame,estimateOffline,claimOffline,offlineModelExpectedKills,OFFLINE_SETTLEMENT_THRESHOLD_SECONDS} from '../src/core/engine.mjs';
 
 test('offline settlement threshold is early (10s) so tab return cannot freeze',()=>{
   assert.equal(OFFLINE_SETTLEMENT_THRESHOLD_SECONDS,10);
@@ -42,6 +42,45 @@ test('long absence cost does not grow with absence length',()=>{
     assert.ok(report.kills>0);
   }
   assert.ok(Math.max(...costs)<3000,`costs ${costs.map(c=>Math.round(c))}ms`);
+});
+
+test('encounter model prices pack pools and rarity life, not one normal monster',()=>{
+  const s=createGame('ranger',12345);s.running=true;
+  const expected=offlineModelExpectedKills(s,600);
+  // Old model priced an encounter at one normal monster's base life
+  // and expected ~800 kills here; pack pool + rarity life lands
+  // near the real-simulation rate (~310).
+  assert.ok(expected>200&&expected<500,`expected ${expected}`);
+});
+
+test('calibrated offline rewards track the real simulation rate',()=>{
+  const real=createGame('ranger',12345);real.running=true;
+  const est=structuredClone(real);
+  const realReport=claimOffline(real,300);
+  const estReport=estimateOffline(est,300);
+  const ratio=(a,b)=>a/Math.max(1,b);
+  assert.ok(ratio(estReport.kills,realReport.kills)>.55
+    &&ratio(estReport.kills,realReport.kills)<1.6,
+    `kills est ${estReport.kills} real ${realReport.kills}`);
+  assert.ok(ratio(estReport.xp,realReport.xp)>.5
+    &&ratio(estReport.xp,realReport.xp)<1.8,
+    `xp est ${estReport.xp} real ${realReport.xp}`);
+  assert.ok(ratio(estReport.currency,realReport.currency)>.4
+    &&ratio(estReport.currency,realReport.currency)<2.2,
+    `currency est ${estReport.currency} real ${realReport.currency}`);
+  assert.ok(ratio(estReport.drops,realReport.drops)>.4
+    &&ratio(estReport.drops,realReport.drops)<2.2,
+    `drops est ${estReport.drops} real ${realReport.drops}`);
+  // Clock advances by the real absence, not the calibrated duration.
+  assert.ok(Math.abs(est.elapsed-300)<1,`elapsed ${est.elapsed}`);
+});
+
+test('zero-rate sample calibrates to zero rewards but time still passes',()=>{
+  const s=createGame('ranger',5);s.running=true;s.zoneId=60;
+  const report=estimateOffline(s,600);
+  assert.equal(report.kills,0);
+  assert.equal(report.xp,0);
+  assert.ok(Math.abs(s.elapsed-600)<1,`elapsed ${s.elapsed}`);
 });
 
 test('app routes tab return and long frames through offline settlement at the threshold',()=>{
