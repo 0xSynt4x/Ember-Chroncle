@@ -84,7 +84,7 @@ import {uniqueSkillStats,uniqueSkillSignature,grantedPersistentEntries,fireUniqu
 import {uniqueStatesStats,uniqueStatesSignature,tickUniqueStates,uniqueStatesOnKill,uniqueStatesOnHit,uniqueStatesOnIgnite,uniqueStatesOnBlock,uniqueStatesOnSuppress,uniqueStatesOnHitTaken,uniqueStatesOnSkillUse,uniqueStatesOnFlaskUse,uniqueStatesOnStun,uniqueStatesOnGainElusive,uniqueStatesOnGainFortification,validateUniqueStates,uniqueStates} from '../combat/unique-states.mjs';
 import {uniqueSystemsStats,uniqueSystemsLateStats,uniqueSystemsFinalStats,uniqueSystemsSignature,uniqueSystemsOnKill,uniqueSystemsOnHit,uniqueSystemsOnBlock,uniqueSystemsOnHitTaken,uniqueSystemsOnSkillUse,uniqueSystemsOnTotemDeath,uniqueSystemsOnEnemySpawn,uniqueSystemsTick,applyCurseToPlayer,validateUniqueSystems,magebloodSlots} from '../combat/unique-systems.mjs';
 import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,noteManaSpent,gainSiphoningCharge,consumeVoidCharge,voidShotHit,tentacleWhipHit,volatileAnomalyHit,voidforgeHitParts,validateElderShaperState,TENTACLE_WHIP,VOLATILE_ANOMALY} from '../combat/elder-shaper.mjs';
-import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget,pathOriginStartIds} from './passive-points.mjs';
+import {campaignQuestPointsForZone,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget,pathOriginStartIds} from './passive-points.mjs';
 import {migrateTree319,TREE_VERSION} from './tree-migration.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
@@ -4202,8 +4202,7 @@ function killEnemy(s,stats,context){
     if(campaign){
       if(e.huntId)addLog(s,'loot',huntReward(s,huntFor(e.huntId),random(s),generateItem,zone.level,storeDrop));
       if(++s.bosses[s.zoneId]===1){
-        const actIndex=ACT_FINAL_ZONES.indexOf(s.zoneId);
-        const questPoints=actIndex>=0?CAMPAIGN_QUEST_PASSIVE_REWARDS[actIndex]||0:0;
+        const questPoints=campaignQuestPointsForZone(s.zoneId);
         if(questPoints)addLog(s,'loot','获得 '+questPoints+' 点剧情天赋。');
         addLog(s,'loot',`首通${zone.name}！`);
       }

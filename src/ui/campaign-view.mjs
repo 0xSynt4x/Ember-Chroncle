@@ -2,7 +2,7 @@
 // act seal tabs on top, one act map at a time, areas as waypoint
 // nodes on a smooth road, chapter/area descriptions and rewards
 // only in the hover tooltip. No text cards.
-import { CAMPAIGN_QUEST_PASSIVE_REWARDS, PANTHEON_MAJOR, PANTHEON_MINOR }
+import { CAMPAIGN_PASSIVE_QUESTS, CAMPAIGN_QUEST_PASSIVE_REWARDS, PANTHEON_MAJOR, PANTHEON_MINOR }
   from '../game/campaign-rewards.mjs';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,25 +67,24 @@ export function zonePositions(list, act) {
   return list.map(z => pos.get(z.id));
 }
 
-// 该区打通给什么，如实说清：天赋点是章末统一发放，支线本身无单独
-// 剧情奖励（只有首领掉落），个别区是万神殿解锁区。禁止编奖励。
+// 该区打通给什么，如实说清：天赋点通任务节点当时结算（原版逐任务
+// 对位），无任务点的支线只有首领掉落。禁止编奖励。
 export function zoneRewardLines(zone, zones) {
   const lines = [];
   const gods = [...PANTHEON_MAJOR, ...PANTHEON_MINOR]
     .filter(g => g.unlock.act === zone.act && g.unlock.areaEn === zone.en);
   for (const god of gods) lines.push(`奖励：解锁万神殿「${god.name}」`);
+  const quest = CAMPAIGN_PASSIVE_QUESTS.find(q => q.act === zone.act && q.areaEn === zone.en);
+  if (quest) lines.push(`奖励：+${quest.points} 天赋点（${quest.quest}，首通当时结算）`);
   const list = actZones(zones, zone.act);
   const isFinal = list[list.length - 1]?.id === zone.id;
-  const points = CAMPAIGN_QUEST_PASSIVE_REWARDS[zone.act - 1] ?? 0;
   if (isFinal) {
-    lines.push(`奖励：+${points} 天赋点（本章剧情点，首通发放）`);
     if (zone.act === 2) lines.push('奖励：盗贼抉择开启（帮一位或全杀）');
     if (LAB_OPEN[zone.act]) lines.push(`奖励：${LAB_OPEN[zone.act]}开启（+2 升华点）`);
     if (zone.act === 5) lines.push('代价：全部抗性 -30%（奇塔弗诅咒，含混沌）');
     if (zone.act === 10) lines.push('代价：全部抗性再 -30%（累计 -60%，含混沌）');
-  } else if (zone.optional) {
+  } else if (zone.optional && !quest) {
     if (!gods.length) lines.push('支线奖励：无单独剧情奖励');
-    lines.push(`本章 +${points} 天赋点在章末统一发放`);
     lines.push('首领掉落照常（装备/通货）');
   }
   return lines;
@@ -95,9 +94,9 @@ function chapterTip(summary, unlocked) {
   const lines = [
     `第${summary.act}章 · Lv.${summary.minLevel}–${summary.maxLevel}`,
     `章末首领：${summary.finalBoss}`,
-    `章末奖励：+${CAMPAIGN_QUEST_PASSIVE_REWARDS[summary.act - 1] ?? 0} 天赋点`,
+    `本章天赋点：+${CAMPAIGN_QUEST_PASSIVE_REWARDS[summary.act - 1] ?? 0}（任务节点首通当时结算）`,
     summary.complete ? '本章主线已通关' : `主线已通 ${summary.done}/${summary.total} 区`,
-    ...(summary.sideTotal ? [`支线 ${summary.sideDone}/${summary.sideTotal}（可选，无单独剧情奖励）`] : []),
+    ...(summary.sideTotal ? [`支线 ${summary.sideDone}/${summary.sideTotal}（可选）`] : []),
   ];
   if (!unlocked) lines.push('尚未解锁');
   return lines.join('\n');

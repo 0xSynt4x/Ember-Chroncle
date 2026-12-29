@@ -1,6 +1,6 @@
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {CLASS_START_NODES} from './talent-tree.mjs';
-import {ACT_FINAL_ZONES,ZONES} from './data.mjs';
+import {ZONES} from './data.mjs';
 
 // Ascendancy id -> PoB tree name. Scion's custom branches share the
 // Ascendant tree (original Path of X notables live there).
@@ -13,8 +13,12 @@ export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',
   trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',
   fateweaver:'Ascendant'};
 export const ascendancyTreeFor=s=>ASCENDANCY_TREES[ASC_POB_NAME[s?.ascendancy]]||[];
-export {CAMPAIGN_QUEST_PASSIVE_REWARDS} from '../game/campaign-rewards.mjs';
-import {CAMPAIGN_QUEST_PASSIVE_REWARDS} from '../game/campaign-rewards.mjs';
+export {CAMPAIGN_QUEST_PASSIVE_REWARDS,CAMPAIGN_PASSIVE_QUESTS} from '../game/campaign-rewards.mjs';
+import {CAMPAIGN_PASSIVE_QUESTS} from '../game/campaign-rewards.mjs';
+// 任务节点 -> 点数：按章+区域英文名对位（同名区域跨章不串）。
+const QUEST_POINTS_BY_ZONE=new Map();
+for(const q of CAMPAIGN_PASSIVE_QUESTS){const zone=ZONES.find(z=>z.act===q.act&&z.en===q.areaEn);if(!zone)throw Error('剧情天赋点节点不存在：'+q.act+' '+q.areaEn);QUEST_POINTS_BY_ZONE.set(zone.id,(QUEST_POINTS_BY_ZONE.get(zone.id)||0)+q.points);}
+export const campaignQuestPointsForZone=zoneId=>QUEST_POINTS_BY_ZONE.get(zoneId)||0;
 export const DEFAULT_BANDIT_PASSIVE_REWARD=1;
 
 // Original class names in "Path of the X" / "Can Allocate Passives from
@@ -62,8 +66,10 @@ export function ascNodePassivePoints(node){
 }
 
 export function totalPassiveBudget(s){
-  const campaignRewards=CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((total,points,act)=>
-    total+(s.bosses?.[ACT_FINAL_ZONES[act]]>0?points:0),0);
+  // 通节点当时结算：预算由已通任务节点推导，已通自动补发、重复不重复。
+  let campaignRewards=0;
+  for(const [zoneId,points] of QUEST_POINTS_BY_ZONE)
+    if(s.bosses?.[zoneId]>0)campaignRewards+=points;
   const banditReward=s.bandit==='killAll'?DEFAULT_BANDIT_PASSIVE_REWARD:0;
   let ascBonus=0;
   const tree=ascendancyTreeFor(s);

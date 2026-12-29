@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,deserializeGame,passivePoints,perform,serializeGame} from '../src/core/engine.mjs';
 import {SOCKETS} from '../src/game/jewels.mjs';
-import {ACT_FINAL_ZONES} from '../src/core/data.mjs';
+import {ACT_FINAL_ZONES,ZONES} from '../src/core/data.mjs';
+import {CAMPAIGN_PASSIVE_QUESTS,campaignQuestPointsForZone} from '../src/core/passive-points.mjs';
+const QUEST_ZONES=CAMPAIGN_PASSIVE_QUESTS.map(q=>({zone:ZONES.find(z=>z.act===q.act&&z.en===q.areaEn).id,points:q.points}));
 import {shortestTalentRoute} from '../src/core/talent-tree.mjs';
 
 const campaignQuestRewards=[2,2,2,1,2,3,3,3,2,3];
@@ -25,7 +27,7 @@ function clearBoss(s,zone,killCount=9){
   advanceGame(s,.25);
 }
 
-function characterWithCampaignReward(zone=ACT_FINAL_ZONES[0]){
+function characterWithCampaignReward(zone=QUEST_ZONES[0].zone){
   const s=createGame('warrior',42);
   s.highestZone=zone+1;
   s.zoneKills[zone]=10;
@@ -38,37 +40,51 @@ test('leveling grants 99 points by level 100 and campaign milestones raise the t
   s.level=100;
   assert.equal(passivePoints(s),99);
 
-  for(let act=0;act<campaignQuestRewards.length;act++)clearBoss(s,ACT_FINAL_ZONES[act]);s.bandit='killAll';
+  for(const q of QUEST_ZONES)clearBoss(s,q.zone);s.bandit='killAll';
 
   assert.equal(campaignQuestRewards.reduce((sum,points)=>sum+points,0),23);
   assert.equal(passivePoints(s),123);
 });
 
-test('campaign rewards arrive at first-clear milestones, with the Act 2 bandit point separate',()=>{
+test('campaign rewards settle at each quest node first clear, bandit separate',()=>{
   const s=createGame('warrior',42);
   s.level=100;
-
-  for(let act=0;act<campaignQuestRewards.length;act++){
-    const before=passivePoints(s),zone=ACT_FINAL_ZONES[act];
-    clearBoss(s,zone);
-    assert.equal(s.bosses[zone],1);
-    assert.equal(passivePoints(s),before+campaignQuestRewards[act],'act '+(act+1));
+  // 章末节点本身无点（第一章怨愤之窟深处），任务节点当时结算。
+  clearBoss(s,ACT_FINAL_ZONES[0]);
+  assert.equal(passivePoints(s),99);
+  for(const q of QUEST_ZONES){
+    const before=passivePoints(s);
+    clearBoss(s,q.zone);
+    assert.equal(s.bosses[q.zone],1);
+    assert.equal(passivePoints(s),before+q.points,'zone '+q.zone);
   }
   const before=passivePoints(s);s.bandit='killAll';
   assert.equal(passivePoints(s),before+1);
 });
 
+test('already-cleared quest nodes backfill from bosses, repeat clears do not duplicate',()=>{
+  const s=createGame('warrior',42);
+  s.level=1;
+  // 模拟旧进度：已通水声之渊但未通章末，预算推导自动补发 +1。
+  s.bosses[QUEST_ZONES[0].zone]=1;
+  assert.equal(passivePoints(s),1);
+  const before=passivePoints(s);
+  clearBoss(s,QUEST_ZONES[0].zone,19);
+  assert.equal(s.bosses[QUEST_ZONES[0].zone],2);
+  assert.equal(passivePoints(s),before+(s.level-1));
+});
+
 test('repeat clears and first boss clears in zones 10–11 grant no additional quest points',()=>{
   const s=createGame('warrior',42);
   s.level=100;
-  clearBoss(s,ACT_FINAL_ZONES[0]);
-  clearBoss(s,ACT_FINAL_ZONES[1]);
+  clearBoss(s,QUEST_ZONES[0].zone);
+  clearBoss(s,QUEST_ZONES[1].zone);
   const afterCampaignRewards=passivePoints(s);
 
-  clearBoss(s,ACT_FINAL_ZONES[0],19);
-  clearBoss(s,ACT_FINAL_ZONES[1],19);
-  assert.equal(s.bosses[ACT_FINAL_ZONES[0]],2);
-  assert.equal(s.bosses[ACT_FINAL_ZONES[1]],2);
+  clearBoss(s,QUEST_ZONES[0].zone,19);
+  clearBoss(s,QUEST_ZONES[1].zone,19);
+  assert.equal(s.bosses[QUEST_ZONES[0].zone],2);
+  assert.equal(s.bosses[QUEST_ZONES[1].zone],2);
   assert.equal(passivePoints(s),afterCampaignRewards);
 
   clearBoss(s,10);
@@ -78,6 +94,7 @@ test('repeat clears and first boss clears in zones 10–11 grant no additional q
 
 test('single allocations and routed allocations draw from the same quest-funded budget',()=>{
   const s=characterWithCampaignReward();
+  s.bosses[QUEST_ZONES[1].zone]=1;s.highestZone=Math.max(s.highestZone,QUEST_ZONES[1].zone+1);
   s.level=1;
   const route=shortestTalentRoute(s.allocated,s.classId,'pob-22627');
   assert.equal(route.length,2);
@@ -90,6 +107,7 @@ test('single allocations and routed allocations draw from the same quest-funded 
   assert.deepEqual(s,before);
 
   const routed=characterWithCampaignReward();
+  routed.bosses[QUEST_ZONES[1].zone]=1;routed.highestZone=Math.max(routed.highestZone,QUEST_ZONES[1].zone+1);
   routed.level=1;
   assert.ok(perform(routed,'allocate-path',{nodeId:'pob-22627'}).ok);
   assert.equal(passivePoints(routed),0);
@@ -115,6 +133,7 @@ test('cluster jewel allocations share the tree budget and saves validate',()=>{
 
 test('quest-funded allocations round-trip and over-budget saves are rejected',()=>{
   const s=characterWithCampaignReward();
+  s.bosses[QUEST_ZONES[1].zone]=1;s.highestZone=Math.max(s.highestZone,QUEST_ZONES[1].zone+1);
   s.level=1;
   const route=shortestTalentRoute(s.allocated,s.classId,'pob-22627');
   assert.ok(perform(s,'allocate-path',{nodeId:'pob-22627'}).ok);
@@ -129,18 +148,19 @@ test('quest-funded allocations round-trip and over-budget saves are rejected',()
   assert.throws(()=>deserializeGame(serializeGame(forged)),/天赋数据无效/);
 
   const lostReward=JSON.parse(serializeGame(s));
-  lostReward.bosses[ACT_FINAL_ZONES[0]]=0;
+  lostReward.bosses[QUEST_ZONES[0].zone]=0;
   assert.throws(()=>deserializeGame(serializeGame(lostReward)),/天赋数据无效/);
 });
 
 test('the Act 2 bandit reward and point total survive save-load',()=>{
-  const s=characterWithCampaignReward(ACT_FINAL_ZONES[1]);s.bandit='killAll';
+  const s=characterWithCampaignReward(QUEST_ZONES[2].zone);s.bandit='killAll';
+  s.bosses[ACT_FINAL_ZONES[1]]=1;s.highestZone=Math.max(s.highestZone,ACT_FINAL_ZONES[1]+1);
   s.level=1;
-  assert.equal(passivePoints(s),3);
+  assert.equal(passivePoints(s),2);
 
   const restored=deserializeGame(serializeGame(s));
-  assert.equal(restored.bosses[ACT_FINAL_ZONES[1]],1);
-  assert.equal(passivePoints(restored),3);
+  assert.equal(restored.bosses[QUEST_ZONES[2].zone],1);
+  assert.equal(passivePoints(restored),2);
 });
 
 test('save validation rejects a first boss clear beyond the highest unlocked zone',()=>{
@@ -153,7 +173,7 @@ test('save validation rejects a first boss clear beyond the highest unlocked zon
 test('online and offline boss processing award identical quest points',()=>{
   const online=createGame('warrior',71);
   online.level=100;
-  pendingBoss(online,ACT_FINAL_ZONES[1]);online.bandit='killAll';
+  pendingBoss(online,QUEST_ZONES[2].zone);online.bosses[ACT_FINAL_ZONES[1]]=1;online.bandit='killAll';
   const offline=structuredClone(online);
 
   advanceGame(online,.25);
@@ -161,5 +181,5 @@ test('online and offline boss processing award identical quest points',()=>{
 
   assert.deepEqual(offline,online);
   assert.equal(passivePoints(online),passivePoints(offline));
-  assert.equal(passivePoints(online),102);
+  assert.equal(passivePoints(online),101);
 });

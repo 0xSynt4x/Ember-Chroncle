@@ -82,14 +82,14 @@ test('boss display names are Chinese; 22 campaign areas have no named boss', () 
 
 test('side-zone tooltip states rewards truthfully; act-final and pantheon zones too', () => {
   const byEn = en => ZONES.find(z => z.en === en);
-  // 支线无单独剧情奖励，天赋点章末统一发放，弹窗必须说清不编奖励。
+  // 天赋点通任务节点当时结算：水声之渊 +1，章末怨愤之窟深处无点。
   assert.deepEqual(zoneRewardLines(byEn('The Tidal Island'), ZONES), [
     '支线奖励：无单独剧情奖励',
-    '本章 +2 天赋点在章末统一发放',
     '首领掉落照常（装备/通货）',
   ]);
-  assert.match(zoneRewardLines(byEn('The Cavern of Anger'), ZONES).join('\n'),
-    /奖励：\+2 天赋点（本章剧情点，首通发放）/);
+  assert.match(zoneRewardLines(ZONES.find(z=>z.act===1&&z.en==='The Flooded Depths'), ZONES).join('\n'),
+    /奖励：\+1 天赋点（深渊异客，首通当时结算）/);
+  assert.doesNotMatch(zoneRewardLines(byEn('The Cavern of Anger'), ZONES).join('\n'), /天赋点/);
   assert.match(zoneRewardLines(byEn('The Ancient Pyramid'), ZONES).join('\n'), /盗贼抉择开启/);
   const bridge = zoneRewardLines(byEn('The Harbour Bridge'), ZONES).join('\n');
   assert.match(bridge, /解锁万神殿「月影女神之魂」/);
@@ -98,10 +98,10 @@ test('side-zone tooltip states rewards truthfully; act-final and pantheon zones 
   assert.doesNotMatch(zoneRewardLines(byEn('The Dread Thicket'), ZONES).join('\n'), /万神殿/);
   // 每个支线弹窗都带奖励说明；天赋点表共 23 点单一真相源。
   for (const zone of ZONES.filter(z => z.optional))
-    assert.ok(zoneRewardLines(zone, ZONES).length >= 2, zone.name);
+    assert.ok(zoneRewardLines(zone, ZONES).length >= 1, zone.name);
   assert.equal(CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((a, b) => a + b, 0), 23);
   const html = campaignMapHtml({ zones: ZONES, currentZone: 2, highestZone: 2, bosses });
-  assert.match(html, /支线奖励：无单独剧情奖励/);
+  assert.match(html, /奖励：\+1 天赋点（深渊异客，首通当时结算）/);
   assert.match(html, /campaign-node-badge/);
   assert.match(html, /campaign-node-ring/);
 });

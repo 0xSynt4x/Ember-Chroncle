@@ -16,7 +16,7 @@ import {makeSandbox} from '../src/core/sandbox.mjs';
 import {editGear} from '../src/core/sandbox-gear.mjs';
 import {pobModsForItem} from '../src/items/pob-mods.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD} from '../src/core/passive-points.mjs';
+import {campaignQuestPointsForZone} from '../src/core/passive-points.mjs';
 
 function linkedWeapon(s,count){
   const item=s.equipment.weapon;
@@ -123,8 +123,7 @@ test('all classes start with zero spendable points and earn their first point at
     // Campaign quest rewards (PoE passive-point quests, abstracted per
     // zone boss) can land before level two: witch clears the first boss
     // (20-encounter cadence) while still level 1 after the xp cut.
-    const questPoints=CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((sum,points,zone)=>sum+(s.bosses[zone]>0?points:0),0)
-      +(s.bosses[1]>0?DEFAULT_BANDIT_PASSIVE_REWARD:0);
+    const questPoints=s.bosses.reduce((sum,clears,zone)=>sum+(clears>0?campaignQuestPointsForZone(zone):0),0);
     const budget=1+questPoints;
     assert.equal(s.level,2,c.id);assert.equal(passivePoints(s),budget,c.id);
     assert.ok(perform(s,'allocate',{nodeId:first.id}).ok);assert.equal(passivePoints(s),budget-1);

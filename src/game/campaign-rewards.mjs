@@ -456,9 +456,40 @@ export function ascendancyPointsFor(completedIds = []) {
   return points;
 }
 
-// ---- 剧情天赋点（原版支线任务点抽象为章末统一发放，共 23 点） ----
+// ---- 剧情天赋点（原版 23 点逐任务对位，通节点当时结算） ----
 // 单一真相源：引擎发放、预算与路线图弹窗文案共用此表，禁止另抄一份。
-export const CAMPAIGN_QUEST_PASSIVE_REWARDS = freeze([2, 2, 2, 1, 2, 3, 3, 3, 2, 3]);
+// 2026-12-30 用户拍板：通了哪个节点就当时结算，不章末统一发放。
+// areaEn 为任务所在区域（本作节点），首通该节点即结算；盗贼全杀 +1
+// 单独走 bandit，不在此表。每章点数 [2,2,2,1,2,3,3,3,2,3] 共 23。
+export const CAMPAIGN_PASSIVE_QUESTS = freeze([
+  { act: 1, areaEn: 'The Flooded Depths', quest: '深渊异客', points: 1 },
+  { act: 1, areaEn: 'The Ship Graveyard', quest: '船难水手', points: 1 },
+  { act: 2, areaEn: 'The Crypt Level 2', quest: '神圣之基', points: 1 },
+  { act: 2, areaEn: 'The Western Forest', quest: '前进之路', points: 1 },
+  { act: 3, areaEn: 'The Sewers', quest: '维多里奥的秘密', points: 1 },
+  { act: 3, areaEn: 'The Lunaris Temple Level 2', quest: '派蒂的宠物', points: 1 },
+  { act: 4, areaEn: 'The Mines Level 2', quest: '不屈之魂', points: 1 },
+  { act: 5, areaEn: 'The Control Blocks', quest: '为科学服务', points: 1 },
+  { act: 5, areaEn: 'The Reliquary', quest: '奇塔弗的折磨', points: 1 },
+  { act: 6, areaEn: 'The Karui Fortress', quest: '战争之父', points: 1 },
+  { act: 6, areaEn: "Prisoner's Gate", quest: '裂蹄者', points: 1 },
+  { act: 6, areaEn: 'The Wetlands', quest: '傀儡女王', points: 1 },
+  { act: 7, areaEn: 'The Ashen Fields', quest: '千面之主', points: 1 },
+  { act: 7, areaEn: 'The Dread Thicket', quest: '绝望女王', points: 1 },
+  { act: 7, areaEn: 'The Causeway', quest: '奇沙拉之星', points: 1 },
+  { act: 8, areaEn: 'The High Gardens', quest: '恐怖倒影', points: 1 },
+  { act: 8, areaEn: 'The Quay', quest: '爱已死', points: 1 },
+  { act: 8, areaEn: 'The Grain Gate', quest: '宝石军团', points: 1 },
+  { act: 9, areaEn: 'The Oasis', quest: '沙漠女王', points: 1 },
+  { act: 9, areaEn: 'The Quarry', quest: '统治者', points: 1 },
+  { act: 10, areaEn: 'The Control Blocks', quest: '薇伦塔的复仇', points: 1 },
+  { act: 10, areaEn: 'The Feeding Trough', quest: '终结饥饿', points: 2 },
+]);
+
+// 每章剧情天赋点合计（由上表推导，禁止另抄）。
+export const CAMPAIGN_QUEST_PASSIVE_REWARDS = freeze(
+  Array.from({ length: 10 }, (_, i) => CAMPAIGN_PASSIVE_QUESTS
+    .filter(q => q.act === i + 1).reduce((sum, q) => sum + q.points, 0)));
 
 // ---- 抗性惩罚（第五章奇塔弗后 -30，第十章奇塔弗后共 -60，含混沌抗性） ----
 export const RESISTANCE_PENALTIES = freeze([
