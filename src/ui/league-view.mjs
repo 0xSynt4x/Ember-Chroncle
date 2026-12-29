@@ -456,10 +456,12 @@ export function leaguePanelsHtml(state = {}) {
   const tabs = LEAGUE_PANELS.map(p => chip('league-panel', p.id,
     `<span class="league-tab-icon" aria-hidden="true">${panelIcon(p.id)}</span>${esc(p.name)}`,
     {pressed: panel === p.id, cls: 'league-tab'}));
+  // 站台与材料条固定，面板区固定高度内滚（2026-12-30 拍板：
+  // 切换站台页面大小不变，按最大面板固定）。
   return `<section class="league-panels league-workshop" aria-label="赛季工艺面板">`
     + `<div class="league-stations" role="tablist" aria-label="赛季工坊站台">${tabs.join('')}</div>`
     + materialsBody(state)
-    + PANEL_BODIES[panel](state)
+    + `<div class="league-panel-body">${PANEL_BODIES[panel](state)}</div>`
     + `</section>`;
 }
 
