@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,generateItem,perform} from '../src/core/engine.mjs';
-import {VENDOR_RECIPES,vendorRecipeStatus} from '../src/items/vendor-recipes.mjs';
+import {VENDOR_RECIPES,vendorRecipeStatus,stagedOffer}
+  from '../src/items/vendor-recipes.mjs';
 import {shopPageView} from '../src/ui/shop-view.mjs';
 
 test('merchant exchange catalog covers official groups incl 60 unique rings',()=>{
@@ -129,4 +130,85 @@ test('sell window figure 1: merchant offer above your offer, accept left cancel 
   assert.match(sell,/接受/);assert.match(sell,/取消/);
   assert.match(sell,/shop-offer-grid/);assert.match(sell,/shop-your-grid/);
   assert.doesNotMatch(sell,/shop-bag-window/,'出售窗不再自带行囊格阵');
+});
+
+test('sell offer adapts per recipe category without duplicate currency cells',()=>{
+  const s=createGame('ranger',41);
+  const item=(id,slot,extra={})=>({id,name:id,baseName:'铁盔',slot,
+    level:70,rarity:'rare',prefixes:[],suffixes:[],quality:0,...extra});
+  const flask=(id,baseId,extra={})=>({id,name:baseId,baseId,level:70,
+    rarity:'normal',affixes:[],quality:0,...extra});
+  const offerHtml=(items,flasks=[])=>{
+    s.inventory=items;s.flaskBag=flasks;
+    const html=shopPageView(s,{tab:'sell',filters:{attr:'all',query:''},
+      stagedItemIds:items.map(i=>i.id),
+      stagedFlaskIds:flasks.map(f=>f.id)});
+    return html.match(/<div class="shop-offer-grid"[^>]*>(.*?)<\/div>\s*<h3/s)[1];
+  };
+  // Currency result: exactly one total-gains cell, no recipe duplicate.
+  const same=[0,1,2].map(i=>item('same'+i,'helmet',{name:'同名盔'}));
+  assert.deepEqual(stagedOffer(same,[]).matches.map(m=>m.recipe.id),
+    ['same-name-3']);
+  assert.equal((offerHtml(same).match(/data-currency-tooltip="alchemy"/g)||[])
+    .length,1,'点金石只显示一格');
+  assert.doesNotMatch(offerHtml(same),/data-offer-recipe="same-name-3"/);
+  // Item result: real icon at real footprint (body 2x3, flask 1x2).
+  const five=Array.from({length:5},(_,i)=>
+    item('five'+i,'body',{baseId:'pob/body/Zodiac Leather',
+      baseName:'星辰皮甲',name:'稀有星辰皮甲'+i}));
+  assert.deepEqual(stagedOffer(five,[]).matches.map(m=>m.recipe.id),
+    ['five-to-one-rare'],'五换一优先于同名组合');
+  assert.match(offerHtml(five),
+    /data-offer-recipe="five-to-one-rare"[^>]*grid-column:span 2;grid-row:span 3[^>]*><img/);
+  const lore=Array.from({length:60},(_,i)=>item('ring'+i,'ring1',
+    {rarity:'unique',uniqueId:'pob/unique/ring/X'+i}));
+  assert.match(offerHtml(lore),
+    /data-offer-recipe="unique-loreweave"[^>]*grid-column:span 2;grid-row:span 3[^>]*><img/,
+    '织命者胸甲占 2x3');
+  const flaskUp=[0,1,2].map(i=>flask('fu'+i,'life-small'));
+  assert.deepEqual(stagedOffer([],flaskUp).matches.map(m=>m.recipe.id),
+    ['flask-up-life']);
+  assert.match(offerHtml([],flaskUp),
+    /data-offer-recipe="flask-up-life"[^>]*grid-column:span 1;grid-row:span 2[^>]*><img/,
+    '升阶药剂占 1x2');
+  // Basic item result: prismatic ring icon in one cell.
+  const prismatic=[0,1,2].map(i=>item('prism'+i,'ring1',
+    {baseId:'Metadata/Items/Rings/Ring12',baseName:'双玉戒指',
+     rarity:'normal',implicits:[{stat:'res'+i}]}));
+  assert.deepEqual(stagedOffer(prismatic,[]).matches.map(m=>m.recipe.id),
+    ['ring-prismatic']);
+  assert.match(offerHtml(prismatic),
+    /data-offer-recipe="ring-prismatic"[^>]*grid-column:span 1;grid-row:span 1[^>]*><img/);
+  // Quality total across pieces matches in the sell window and pays.
+  const quality=[0,1,2,3].map(i=>
+    item('qual'+i,'body',{rarity:'normal',quality:10}));
+  assert.deepEqual(stagedOffer(quality,[]).matches.map(m=>m.recipe.id),
+    ['qual-armour']);
+  assert.deepEqual(stagedOffer(quality,[]).gains,{armourer:1});
+  s.inventory=quality;
+  const armourer=s.currency.armourer||0;
+  assert.ok(perform(s,'shop-sell-staged',
+    {itemIds:quality.map(i=>i.id),flaskIds:[]}).ok);
+  assert.equal(s.currency.armourer,armourer+1);
+  assert.equal(s.inventory.length,0);
+  const qualityFlasks=[0,1].map(i=>
+    flask('qflask'+i,'life-medium',{rarity:'magic',quality:20}));
+  assert.deepEqual(stagedOffer([],qualityFlasks).gains,{bauble:1});
+  // Rare set dynamic orb adapts to lowest item level.
+  const set=['helmet','body','gloves','boots','belt','amulet','ring1','ring2']
+    .map((slot,i)=>item('set'+i,slot,{level:68,baseName:'基底'+i}));
+  set.push(item('setbow','weapon',
+    {level:68,weaponType:'bow',baseName:'长弓'}));
+  assert.deepEqual(stagedOffer(set,[]).matches.map(m=>m.recipe.id),
+    ['rare-set']);
+  assert.deepEqual(stagedOffer(set,[]).gains,{chaos:1});
+  // Socket recipes adapt through total gains cells.
+  const sixLink=item('sixlink','body',{sockets:{
+    colors:['红','绿','蓝','红','绿','蓝'],
+    gemIds:Array(6).fill(null),linkGroups:[[0,1,2,3,4,5]]}});
+  assert.equal(stagedOffer([sixLink],[]).gains.fusing,20);
+  assert.match(offerHtml([sixLink]),/data-currency-tooltip="fusing"[^>]*><img[^>]*><b>20<\/b>/);
+  // Every catalog recipe carries a result icon descriptor for the guide.
+  for(const recipe of VENDOR_RECIPES)
+    assert.ok(recipe.resultIcons?.length,recipe.id);
 });

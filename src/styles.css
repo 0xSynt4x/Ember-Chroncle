@@ -2409,7 +2409,8 @@ h1,h2,h3{font-family:var(--sans)}
 .shop-buy-foot .shop-balance img{width:20px;height:20px}
 .shop-offer-grid,.shop-your-grid{grid-auto-rows:1fr;grid-auto-flow:dense}
 .shop-offer-grid>*{min-height:0}
-.shop-your-grid .shop-piece{aspect-ratio:auto;height:100%}
+.shop-your-grid .shop-piece,.shop-offer-grid .shop-offer-result{aspect-ratio:auto;height:100%}
+.shop-offer-result img{max-width:94%;max-height:94%}
 .shop-your-grid .shop-piece-art img{max-width:94%;max-height:94%}
 @media(max-width:720px){.shop-buy-grid{grid-template-columns:repeat(8,1fr)}
   .shop-offer-grid,.shop-your-grid{grid-template-columns:repeat(8,1fr)}}

@@ -15,7 +15,7 @@ import {currencyName,vendorValue,gainsText} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 import {gemIcon,currencyIcon,gearIconImg,flaskIcon,leagueIcon,
-  uniqueIcon,uniqueIconByEnglish,flaskBaseIcon} from './poe-icon.mjs';
+  uniqueIcon,uniqueIconByEnglish,flaskBaseIcon,baseIcon} from './poe-icon.mjs';
 import {vendorRecipeStatus,stagedOffer} from '../items/vendor-recipes.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
 
@@ -32,6 +32,9 @@ export function recipeIconHtml(desc,icon=()=>''){
       :uniqueIconByEnglish(desc.english))||icon('crown');
     case 'flaskBase':return flaskBaseIcon(desc.baseId)||icon('flask');
     case 'flask':return flaskBaseIcon('life-medium')||icon('flask');
+    case 'base':return baseIcon(desc.baseId)||icon('bag');
+    case 'item':return (desc.item&&gearIconImg(desc.item))
+      ||baseIcon(desc.baseId)||icon('bag');
     case 'gem':return gemIcon('fireball')||icon('gem');
     case 'map':return icon('mountain');
     default:return icon('bag');
@@ -125,22 +128,29 @@ function sellWindowView(s,{stagedItemIds=[],stagedFlaskIds=[],notice='',icon=()=
     .find(f=>f.id===id)).filter(Boolean);
   const staged=[...stagedItems,...stagedFlasks];
   const offer=stagedOffer(stagedItems,stagedFlasks);
-  // Figure 1 top grid: merchant offer — recipe result icons and
-  // currency gains occupy grid cells, empty cells fill the lattice.
-  const offerCells=[
-    ...offer.matches.flatMap(m=>(m.recipe.resultIcons?.length
-      ?m.recipe.resultIcons:[null]).map(d=>`<span class="shop-offer-cell"
-        data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(d,icon)}${d?.count>1?`<b>×${d.count}</b>`:''}</span>`)),
-    ...Object.entries(offer.gains).filter(([,n])=>n>0)
-      .map(([id,n])=>`<span class="shop-offer-cell" data-currency-tooltip="${esc(id)}" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>${n}</b></span>`),
-  ];
+  // Figure 1 top grid: merchant offer adapts to the trade result.
+  // Equipment/flask results occupy their real footprint with the real
+  // icon; currency results appear once as the total gains per kind
+  // (recipe currency is already inside offer.gains, never duplicated).
+  const resultCells=offer.matches.flatMap(m=>(m.offer||[]).map(d=>{
+    const w=d.w||1,h=d.h||1;
+    return {area:w*h,html:`<span class="shop-offer-cell shop-offer-result"
+      data-offer-recipe="${esc(m.recipe.id)}"
+      style="grid-column:span ${w};grid-row:span ${h}"
+      data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(d,icon)}${d.count>1?`<b>×${d.count}</b>`:''}</span>`};
+  }));
+  const gainCells=Object.entries(offer.gains).filter(([,n])=>n>0)
+    .map(([id,n])=>({area:1,html:`<span class="shop-offer-cell" data-currency-tooltip="${esc(id)}" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>${n}</b></span>`}));
+  const offerCells=[...resultCells,...gainCells];
+  const offerArea=offerCells.reduce((n,c)=>n+c.area,0);
   const lattice=(cells,area=0)=>cells.join('')
     +'<span class="shop-lattice-empty" aria-hidden="true"></span>'
       .repeat(Math.max(0,60-Math.max(area,cells.length)));
   return `<div class="shop-sell-window" data-drop="shop" aria-label="商人出售窗">
     <div class="shop-sell-head"><span class="shop-sell-title">出售</span></div>
     <h3 class="shop-offer-label">商人出价</h3>
-    <div class="shop-offer-grid" aria-label="商人出价">${lattice(offerCells)}</div>
+    <div class="shop-offer-grid" aria-label="商人出价">${lattice(
+      offerCells.map(c=>c.html),offerArea)}</div>
     <h3 class="shop-offer-label">你的出价</h3>
     <div class="shop-your-grid" aria-label="你的出价">${lattice(
       staged.map(item=>pieceSlot(item,{staged:true,inWindow:true,

@@ -99,7 +99,8 @@ function extractRareSet(items){
   const weapon=take(i=>i.slot==='weapon');
   if(!weapon)return null;
   set.push(weapon);
-  if(!baseDefinition(weapon)?.twoHanded){
+  if(!(baseDefinition(weapon)?.twoHanded
+    ||['bow','staff'].includes(weapon.weaponType))){
     const offhand=take(i=>i.slot==='offhand'||i.slot==='weapon');
     if(!offhand)return null;
     set.push(offhand);

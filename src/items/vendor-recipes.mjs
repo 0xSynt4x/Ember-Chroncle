@@ -5,10 +5,10 @@
 // not have (scrolls, Breach rings, scarabs, nets, sextants, Divine
 // Vessel items, divination cards) have no fake entries here.
 import {currencyName,grantVendorGains,vendorValue} from './vendor.mjs';
-import {baseDefinition} from './item-bases.mjs';
+import {baseDefinition,ITEM_BASES_ALL,UNIQUE_BASES} from './item-bases.mjs';
 import {pobModsForItem,makePobMod} from './pob-mods.mjs';
 import {modNameZh} from './equipment-text.mjs';
-import {settleItem} from './grid-layout.mjs';
+import {settleItem,itemSize} from './grid-layout.mjs';
 import {createGemInstance,GEM_DEFINITIONS} from '../skills/gem-instances.mjs';
 import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
@@ -66,6 +66,31 @@ function removeItems(s,taken){
   s.stash=(s.stash||[]).filter(i=>!ids.has(i.id));
 }
 const byLevelAsc=(a,b)=>(a.level||0)-(b.level||0);
+// Result descriptors carry the real icon source plus the footprint the
+// result occupies in the merchant offer grid (figure 1 top lattice).
+const baseByEnglish=new Map([...ITEM_BASES_ALL,...UNIQUE_BASES]
+  .map(b=>[b.english,b]));
+export function baseResultIcon(english,count=1){
+  const def=baseByEnglish.get(english);
+  const size=def?itemSize({baseId:def.id,slot:def.slot,
+    weaponType:def.weaponType}):{w:1,h:1};
+  return {type:'base',english,baseId:def?.id,count,...size};
+}
+const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,4],staff:[2,4],
+  shield:[2,2],belt:[2,1],ring:[1,1],amulet:[1,1],quiver:[2,3],
+  sword:[2,3],mace:[2,3],helmet:[2,2],gloves:[2,2],boots:[2,2],
+  dagger:[1,3],wand:[1,3],claw:[2,2]};
+export function uniqueResultIcon(uniqueId,count=1){
+  const slot=String(uniqueId||'').split('/')[2]||'';
+  const [w,h]=UNIQUE_SLOT_SIZE[slot]||[1,1];
+  return {type:'unique',uniqueId,count,w,h};
+}
+const flaskResultIcon=(baseId,count=1)=>
+  ({type:'flaskBase',baseId,count,w:1,h:2});
+const baseByName=new Map([...ITEM_BASES_ALL,...UNIQUE_BASES]
+  .map(b=>[b.name,b]));
+const itemResultIcon=item=>({type:'item',item,count:1,
+  baseId:item.baseId||baseByName.get(item.baseName)?.id,...itemSize(item)});
 
 // ---- result helpers ----
 function grant(s,gains){return grantVendorGains(s,gains);}
@@ -116,7 +141,7 @@ function uniqueRecipe(id,name,uniqueId,inputs,levelOf){
       'unique',undefined,undefined,uniqueId);
     addItem(s,item);
     return `商人兑换完成，获得传奇「${item.name}」。`;},
-    {resultIcons:[{type:'unique',uniqueId}]});
+    {resultIcons:[uniqueResultIcon(uniqueId)]});
 }
 const uniqueNamed=(english,label)=>items(label||`传奇「${english}」`,1,
   i=>i.rarity==='unique'&&!i.corrupted
@@ -522,26 +547,32 @@ function restoreItems(s,taken){
   for(const item of taken)if(item?.id&&item.slot)addItem(s,item);}
 
 // Quality recipes consume enough pieces to reach 40% total (or one
-// normal 20% piece); the matcher only guarantees one candidate, so the
-// run step pulls the rest and refunds when the total cannot reach 40.
+// normal 20% piece). The guide matcher guarantees one candidate and
+// this step pulls the rest from the pool; the sell window stages every
+// piece up front, so taken may already hold the whole combination.
 function qualityRun(s,taken,orb,orbZh,flaskOrGem=false){
-  const first=taken.flat()[0];
+  const staged=taken.flat();
+  const first=staged[0];
+  const armourSlots=['helmet','body','gloves','boots','offhand'];
   const pool=flaskOrGem
     ?(first.baseId?poolFlasks(s):poolGems(s))
-      .filter(x=>(x.quality||0)>0)
-    :poolItems(s).filter(i=>i.slot===first.slot&&(i.quality||0)>0);
-  const single=first.rarity==='normal'&&(first.quality||0)>=20;
-  let total=first.quality||0;const extra=[];
-  if(!single){
-    for(const cand of pool){
+      .filter(x=>(x.quality||0)>0&&!staged.includes(x))
+    :poolItems(s).filter(i=>(i.quality||0)>0&&!staged.includes(i)
+      &&(orb==='armourer'?armourSlots.includes(i.slot)
+        :orb==='whetstone'?i.slot==='weapon':i.slot===first.slot));
+  const single=staged.length===1&&first.rarity==='normal'
+    &&(first.quality||0)>=20;
+  let total=staged.reduce((n,x)=>n+(x.quality||0),0);
+  const extra=[];
+  if(!single&&total<40){
+    for(const cand of [...pool].sort((a,b)=>(b.quality||0)-(a.quality||0))){
       if(total>=40)break;
-      if(cand===first)continue;
       extra.push(cand);total+=cand.quality||0;
     }
     if(total<40){
-      if(flaskOrGem){if(first.baseId)s.flaskBag.push(first);
-        else s.gemInstances[first.id]=first;}
-      else restoreItems(s,[first]);
+      if(flaskOrGem){if(first.baseId)s.flaskBag.push(...staged);
+        else for(const g of staged)s.gemInstances[g.id]=g;}
+      else restoreItems(s,staged);
       return {ok:false,message:`品质合计不足 40%（当前可凑 ${total}%），未消耗。`};
     }
     if(flaskOrGem){
@@ -594,7 +625,8 @@ function extractSet(pool){
     if(!ring)return null;set.push(ring);}
   const weapon=take(i=>i.slot==='weapon');
   if(weapon){set.push(weapon);
-    if(!baseDefinition(weapon)?.twoHanded){
+    if(!(baseDefinition(weapon)?.twoHanded
+      ||['bow','staff'].includes(weapon.weaponType))){
       const off=take(i=>i.slot==='offhand'||i.slot==='weapon');
       if(!off)return null;set.push(off);}}
   else{const a=take(i=>i.slot==='offhand'),b=take(i=>i.slot==='offhand');
@@ -718,7 +750,60 @@ export function executeVendorRecipe(s,id,ctx){
 }
 
 
-const RESULT_ICONS={'sock-rgb':[{type:'currency',id:'chromatic',count:1}],'sock-six':[{type:'currency',id:'jeweller',count:7}],'sock-6link':[{type:'currency',id:'fusing',count:20}],'qual-armour':[{type:'currency',id:'armourer',count:1}],'qual-weapon':[{type:'currency',id:'whetstone',count:1}],'qual-flask':[{type:'currency',id:'bauble',count:1}],'qual-gem':[{type:'currency',id:'gemcutter',count:1}],'six-affix':[{type:'currency',id:'augment',count:1}],'two-affix-rare':[{type:'currency',id:'scour',count:1}],'same-name-2':[{type:'currency',id:'chance',count:1}],'same-name-3':[{type:'currency',id:'alchemy',count:1}],'same-name-2q':[{type:'currency',id:'alchemy',count:1}],'same-name-3q':[{type:'currency',id:'regal',count:1}],'straight-flush':[{type:'currency',id:'augment',count:1}],'straight-flush-q':[{type:'currency',id:'alchemy',count:1}],'straight-flush-u':[{type:'currency',id:'chance',count:5}],'rare-set-influence':[{type:'currency',id:'exalt-shard',count:2}]};
+const curIcon=(id,count=1)=>({type:'currency',id,count,w:1,h:1});
+const RESULT_ICONS={
+  'sock-rgb':[curIcon('chromatic')],'sock-six':[curIcon('jeweller',7)],
+  'sock-6link':[curIcon('fusing',20)],'qual-armour':[curIcon('armourer')],
+  'qual-weapon':[curIcon('whetstone')],'qual-flask':[curIcon('bauble')],
+  'qual-gem':[curIcon('gemcutter')],'six-affix':[curIcon('augment')],
+  'two-affix-rare':[curIcon('scour')],'same-name-2':[curIcon('chance')],
+  'same-name-3':[curIcon('alchemy')],'same-name-2q':[curIcon('alchemy')],
+  'same-name-3q':[curIcon('regal')],'straight-flush':[curIcon('augment')],
+  'straight-flush-q':[curIcon('alchemy')],
+  'straight-flush-u':[curIcon('chance',5)],
+  'rare-set':[curIcon('chaos')],
+  'rare-set-influence':[curIcon('exalt-shard',2)],
+  'five-to-one-magic':[{type:'item',slot:'body',w:2,h:3}],
+  'five-to-one-rare':[{type:'item',slot:'body',w:2,h:3}],
+  'ring-ruby':[baseResultIcon('Ruby Ring')],
+  'ring-topaz':[baseResultIcon('Topaz Ring')],
+  'ring-sapphire':[baseResultIcon('Sapphire Ring')],
+  'ring-prismatic':[baseResultIcon('Prismatic Ring')],
+  'amulet-coral':[baseResultIcon('Coral Amulet')],
+  'amulet-paua':[baseResultIcon('Paua Amulet')],
+  'amulet-onyx':[baseResultIcon('Onyx Amulet')],
+  'amulet-agate':[baseResultIcon('Agate Amulet')],
+  'amulet-turquoise':[baseResultIcon('Turquoise Amulet')],
+  'amulet-citrine':[baseResultIcon('Citrine Amulet')],
+  'craft-boots-ms':[{type:'item',slot:'boots',w:2,h:2}],
+  'craft-ring-chaos':[baseResultIcon('Coral Ring')],
+  'craft-plus1-minion':[{type:'item',slot:'helmet',w:2,h:2}],
+  'flask-hybrid':[flaskResultIcon('hybrid-small')],
+  'flask-up-life':[flaskResultIcon('life-medium')],
+  'flask-up-mana':[flaskResultIcon('mana-medium')],
+  'flask-up-hybrid':[flaskResultIcon('hybrid-medium')],
+  'flask-jade':[flaskResultIcon('jade')],
+  'flask-granite':[flaskResultIcon('granite')],
+  'flask-novice':[flaskResultIcon('life-medium')],
+  'unique-reroll':[{type:'item',slot:'body',w:2,h:3}],
+  'gem-level-down':[{type:'gem',w:1,h:1}],
+  'gem-level-reset':[{type:'gem',w:1,h:1}],
+  'gem-20q':[{type:'gem',w:1,h:1}],
+  'gem-blink-mirror':[{type:'gem',w:1,h:1}],
+  'map-three':[{type:'map',w:1,h:1}],
+  'essence-up':[{type:'league',key:'essences:greed-7',w:1,h:1}],
+  'oil-up':[{type:'league',key:'oils:golden',w:1,h:1}],
+  'catalyst-reroll':[{type:'league',key:'catalysts:abrasive',w:1,h:1}],
+  'bandit-kraityn':[baseResultIcon('Jade Amulet')],
+  'bandit-alira':[baseResultIcon('Lapis Amulet')],
+  'bandit-oak':[baseResultIcon('Amber Amulet')],
+  'bandit-killAll':[baseResultIcon('Onyx Amulet')],
+};
+for(const id of ['craft-weapon-phys','craft-weapon-fire','craft-weapon-cold',
+  'craft-weapon-lightning','craft-rustic','craft-chain','craft-plus1-fire',
+  'craft-plus1-cold','craft-plus1-lightning','craft-plus1-physical',
+  'craft-plus1-chaos'])
+  RESULT_ICONS[id]=[{type:'item',slot:'weapon',w:2,h:3}];
 for(const recipe of VENDOR_RECIPES)
   if(!recipe.resultIcons&&RESULT_ICONS[recipe.id])
     recipe.resultIcons=RESULT_ICONS[recipe.id];
@@ -731,7 +816,7 @@ const groupBy=(list,key)=>{const m=new Map();
   return m;};
 function stagedMatchers(){
   const byId=id=>VENDOR_RECIPES.find(r=>r.id===id);
-  const M=(id,gains,find)=>({recipe:byId(id),gains,find});
+  const M=(id,gains,find,offer)=>({recipe:byId(id),gains,find,offer});
   const sameName=(need,quality)=>items=>{
     const pool=items.filter(i=>i.rarity==='rare'
       &&(!quality||(i.quality||0)>=20));
@@ -748,10 +833,27 @@ function stagedMatchers(){
   const five=rarity=>items=>{
     for(const group of groupBy(items.filter(i=>i.rarity===rarity),
       i=>i.baseName).values())
-      if(group.length>=5)return {taken:[group.slice(0,5)]};
+      if(group.length>=5){
+        const taken=group.slice(0,5);
+        return {taken:[taken],offer:[itemResultIcon(taken[0])]};}
     return null;};
   const named=english=>items=>items.find(i=>i.rarity==='unique'
     &&!i.corrupted&&(i.uniqueId||'').endsWith('/'+english))||null;
+  // Quality total: one normal 20% piece, or enough pieces to reach
+  // 40% (highest quality first so the window keeps the leftovers).
+  const qualityTotal=pred=>list=>{
+    const pool=list.filter(x=>pred(x)&&(x.quality||0)>0);
+    const single=pool.find(x=>x.rarity==='normal'&&(x.quality||0)>=20);
+    if(single)return {taken:[[single]]};
+    const chosen=[];let total=0;
+    for(const cand of [...pool].sort((a,b)=>(b.quality||0)-(a.quality||0))){
+      if(total>=40)break;
+      chosen.push(cand);total+=cand.quality||0;
+    }
+    return total>=40?{taken:[chosen]}:null;};
+  const armourSlots=['helmet','body','gloves','boots','offhand'];
+  // Specific combinations match before generic same-name/flush ones,
+  // so staging a recipe from the guide yields that recipe's result.
   return [
     M('unique-loreweave',null,items=>{
       const rings=items.filter(i=>i.rarity==='unique'&&isRing(i))
@@ -764,7 +866,9 @@ function stagedMatchers(){
     M('unique-reroll',null,items=>{
       for(const group of groupBy(items.filter(i=>i.rarity==='unique'
         &&!i.corrupted),i=>i.uniqueId).values())
-        if(group.length>=3)return {taken:[group.slice(0,3)]};
+        if(group.length>=3){
+          const taken=group.slice(0,3);
+          return {taken:[taken],offer:[itemResultIcon(taken[0])]};}
       return null;}),
     M('rare-set-influence',{'exalt-shard':2},items=>{
       for(const inf of ['shaper','elder','crusader','redeemer','hunter','warlord']){
@@ -772,15 +876,21 @@ function stagedMatchers(){
           &&i.influences?.includes(inf)));
         if(set)return {taken:[set]};}
       return null;}),
-    M('same-name-3q',{regal:1},sameName(3,true)),
-    M('same-name-3',{alchemy:1},sameName(3,false)),
-    M('same-name-2q',{alchemy:1},sameName(2,true)),
-    M('same-name-2',{chance:1},sameName(2,false)),
-    M('straight-flush-u',{chance:5},flush(['normal','magic','rare','unique'])),
-    M('straight-flush-q',{alchemy:1},flush(['normal','magic','rare'],true)),
-    M('straight-flush',{augment:1},flush(['normal','magic','rare'])),
-    M('five-to-one-rare',null,five('rare')),
-    M('five-to-one-magic',null,five('magic')),
+    M('rare-set',null,items=>{
+      const set=extractSet(items.filter(i=>i.rarity==='rare'
+        &&!i.corrupted&&!i.mirrored));
+      if(!set)return null;
+      const lowest=Math.min(...set.map(i=>i.level||0));
+      const orb=lowest>=75?'regal':lowest>=60?'chaos':'chance';
+      const count=set.every(i=>['belt','amulet'].includes(i.slot)
+        ||isRing(i)||(i.quality||0)>=20)?2:1;
+      return {taken:[set],gains:{[orb]:count}};}),
+    M('qual-armour',{armourer:1},
+      qualityTotal(i=>armourSlots.includes(i.slot))),
+    M('qual-weapon',{whetstone:1},qualityTotal(i=>i.slot==='weapon')),
+    M('qual-flask',{bauble:1},(items,flasks)=>{
+      const found=qualityTotal(()=>true)(flasks);
+      return found?{...found,flaskTaken:true}:null;}),
     ...[['amulet-coral','Coral Ring'],['amulet-paua','Paua Ring']]
       .map(([id,ring])=>M(id,null,items=>{
         const iron=items.filter(i=>baseEn(i)==='Iron Ring'
@@ -804,7 +914,8 @@ function stagedMatchers(){
           const idx=order.findIndex(b=>b.id===group[0].baseId);
           if(group.length>=3&&idx>=0&&idx<order.length-1
             &&(kind==='hybrid'||!/divine|eternal/.test(order[idx+1].id)))
-            return {taken:[group.slice(0,3)],flaskTaken:true};}
+            return {taken:[group.slice(0,3)],flaskTaken:true,
+              offer:[flaskResultIcon(order[idx+1].id)]};}
         return null;})),
     ...[['flask-jade','evasion'],['flask-granite','armour']]
       .map(([id,stat])=>M(id,null,(items,flasks)=>{
@@ -813,6 +924,15 @@ function stagedMatchers(){
             String(a.stat||'').toLowerCase().includes(stat))));
         return parts.every(Boolean)
           ?{taken:parts.map(p=>[p]),flaskTaken:true}:null;})),
+    M('five-to-one-rare',null,five('rare')),
+    M('five-to-one-magic',null,five('magic')),
+    M('straight-flush-u',{chance:5},flush(['normal','magic','rare','unique'])),
+    M('straight-flush-q',{alchemy:1},flush(['normal','magic','rare'],true)),
+    M('straight-flush',{augment:1},flush(['normal','magic','rare'])),
+    M('same-name-3q',{regal:1},sameName(3,true)),
+    M('same-name-3',{alchemy:1},sameName(3,false)),
+    M('same-name-2q',{alchemy:1},sameName(2,true)),
+    M('same-name-2',{chance:1},sameName(2,false)),
   ].filter(m=>m.recipe);
 }
 // Preview the vendor offer for the staged window contents.
@@ -828,7 +948,14 @@ export function stagedOffer(items,flasks){
       restItems=restItems.filter(i=>!consumedItems.includes(i));
       restFlasks=restFlasks.filter(f=>!consumedFlasks.includes(f));
       matches.push({recipe:matcher.recipe,taken:found.taken,
-        flaskTaken:!!found.flaskTaken,gains:matcher.gains,
+        flaskTaken:!!found.flaskTaken,
+        gains:found.gains??matcher.gains,
+        // Item/flask results occupy offer-grid cells at their real
+        // footprint; currency results are represented once by the
+        // total gains cells, never duplicated per recipe.
+        offer:found.offer??matcher.offer
+          ??(matcher.recipe.resultIcons||[])
+            .filter(d=>d.type!=='currency'),
         items:consumedItems,flasks:consumedFlasks});
     }
   }
