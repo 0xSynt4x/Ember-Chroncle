@@ -191,3 +191,16 @@ test('essence upgrade button + beast body icons', async () => {
   const beast = leaguePanelsHtml(createLeagueState({panel: 'beast'}));
   assert.doesNotMatch(beast, /bestiary-orb/);
 });
+
+test('essence stash: official tab placement (left 12 / right 4 cols / special bottom-right)', () => {
+  const html = leaguePanelsHtml({...createLeagueState(), panel: 'essence',
+    essences: {'greed-7': 1, 'dread-7': 1, 'delirium-8': 1}, craftTarget: null});
+  // 左上第一格震耳贪婪，阶级自左向右递减；右下特殊谵妄在最右列第 9 行。
+  assert.match(html, /style="grid-column:1;grid-row:1"[^>]*data-id="greed-7"/);
+  assert.match(html, /style="grid-column:7;grid-row:1"[^>]*data-id="greed-1"/);
+  assert.match(html, /style="grid-column:10;grid-row:8"[^>]*data-id="dread-7"/);
+  assert.match(html, /style="grid-column:12;grid-row:9"[^>]*data-id="delirium-8"/);
+  assert.match(html, /essence-emblem/);
+  assert.match(html, /essence-item-slot/);
+  assert.equal((html.match(/data-action="league-essence"/g) || []).length, 104);
+});

@@ -80,27 +80,60 @@ function selectedTarget(state) {
 const ESSENCE_TIER_NAMES = ['全部', '低语', '嘶吼', '尖啸', '咆哮', '怒吼', '震怒', '震耳', '特殊'];
 
 function essenceBody(state) {
-  // 官方精华仓库页版式：种类行 × 阶级列格阵 + 特殊精华行，中央装备位在下。
+  // 官方精华仓库页逐格对位（2026-12-30 用户贴图）：12 列格阵，
+  // 左 12 种、右四列 8 种，每行阶级自左向右递减（震耳最左），
+  // 中间爪痕纹章 + 下方中央装备位，特殊精华右下最右列纵排，
+  // 其左一列为官方杂项槽。
   const stock = state.essences || {};
   const countOf = def => stock[def.key] || stock[def.id] || 0;
-  const types = [...new Map(ESSENCES.filter(e => e.tier < 8)
-    .map(e => [e.type, e])).values()];
-  const cell = def => {
-    if (!def) return '<span class="lg-cell empty" aria-hidden="true"></span>';
+  // 官方种类顺序（wiki 精华表 A–E 组序，与仓库页行序一致）。
+  const TYPE_ORDER = ['greed','contempt','hatred','woe','fear','anger','torment','sorrow',
+    'rage','suffering','wrath','doubt','loathing','zeal','anguish','spite',
+    'scorn','envy','misery','dread'];
+  const typeOf = def => def.key.replace(/-\d+$/, '');
+  const types = TYPE_ORDER.map(name =>
+    ESSENCES.find(e => typeOf(e) === name)?.type).filter(t => t !== undefined);
+  const cell = (def, col, rowIdx) => {
     const n = countOf(def);
     return chip('league-essence', def.key,
       `${leagueIcon(`essences:${def.key}`)}<span class="league-slot-count">${n || ''}</span>`,
       {pressed: state.selectedEssence === def.key, disabled: !n,
-        cls: `lg-cell${n ? '' : ' empty'}${n >= 3 && def.tier < 7 ? ' upgradeable' : ''}`,
-        tip: `${def.nameZh} ×${n}${n >= 3 && def.tier < 7 ? ' · 可 3 合 1 升级' : ''}`});
+        cls: `lg-cell essence-cell${n ? '' : ' empty'}${n >= 3 && def.tier < 7 ? ' upgradeable' : ''}`,
+        tip: `${def.nameZh} ×${n}${n >= 3 && def.tier < 7 ? ' · 可 3 合 1 升级' : ''}`})
+      .replace('class="choice-chip', `style="grid-column:${col};grid-row:${rowIdx}" class="choice-chip`);
   };
-  const rows = types.map(t => {
-    const cells = [1,2,3,4,5,6,7].map(tier =>
-      cell(ESSENCES.find(e => e.type === t.type && e.tier === tier))).join('');
-    return `<div class="lg-row">${cells}</div>`;
-  }).join('');
-  const special = ESSENCES.filter(e => e.tier === 8).map(cell).join('');
+  const cells = [];
+  types.forEach((type, i) => {
+    const defs = ESSENCES.filter(e => e.type === type)
+      .sort((a, b) => b.tier - a.tier);
+    if (i < 12) { // 左格阵：第 i+1 行，左对齐
+      defs.forEach((def, j) => cells.push(cell(def, j + 1, i + 1)));
+    } else { // 右四列：第 i-11 行，右对齐（3 阶组空出最左列）
+      const startCol = 13 - defs.length;
+      defs.forEach((def, j) => cells.push(cell(def, startCol + j, i - 11)));
+    }
+  });
+  ['delirium','horror','insanity','hysteria'].forEach((name, i) => {
+    const def = ESSENCES.find(e => e.key === `${name}-8`);
+    if (def) cells.push(cell(def, 12, 9 + i));
+  });
+  const misc = [9, 10, 11, 12].map(r =>
+    `<span class="lg-cell essence-cell misc" style="grid-column:11;grid-row:${r}" aria-hidden="true"></span>`).join('');
+  const emblem = '<div class="essence-emblem" aria-hidden="true"><svg viewBox="0 0 120 210" preserveAspectRatio="xMidYMid meet">'
+    + '<path d="M60 2 Q66 80 62 150 Q61 185 58 208 Q54 160 54 100 Q54 45 60 2Z"/>'
+    + '<path d="M36 22 Q44 85 40 140 Q38 168 34 186 Q29 135 30 88 Q31 50 36 22Z"/>'
+    + '<path d="M84 22 Q89 50 90 88 Q91 135 86 186 Q82 168 80 140 Q76 85 84 22Z"/>'
+    + '<path d="M15 54 Q24 100 20 138 Q18 155 14 166 Q9 125 10 92 Q11 70 15 54Z"/>'
+    + '<path d="M105 54 Q109 70 110 92 Q111 125 106 166 Q102 155 100 138 Q96 100 105 54Z"/></svg></div>';
   const target = selectedTarget(state);
+  const slotItem = state.craftTarget !== undefined ? state.craftTarget : target;
+  const itemSlot = `<div class="essence-item-slot" data-tip="${slotItem
+      ? esc(slotItem.name) : '在左侧行囊 / 纸娃娃点选一件装备放到铸造台'}">`
+    + (slotItem
+      ? `<span class="essence-item-icon" aria-hidden="true">${gearIconImg(slotItem) || '◆'}</span>`
+        + `<span class="essence-item-name">${esc(slotItem.name)}</span>`
+      : '')
+    + '</div>';
   const selected = state.selectedEssence && essenceById(state.selectedEssence);
   let preview = '';
   if (selected) {
@@ -109,9 +142,9 @@ function essenceBody(state) {
       ? esc(text) : '对当前目标装备无保证词缀，换一件或换精华。'}</p>`;
   }
   const canUpgrade = selected && selected.tier < 7 && countOf(selected) >= 3;
-  return group('精华仓库', `<div class="lg-stash-grid essence-stash">${rows}`
-      + `<div class="lg-row special">${special}</div></div>`)
-    + targetRow(state)
+  return group('精华仓库', `<div class="lg-stash-grid essence-stash">`
+      + `${cells.join('')}${misc}${emblem}${itemSlot}</div>`)
+    + (state.craftTarget === undefined ? targetRow(state) : '')
     + group('执行', preview + row(
       chip('league-apply', 'essence-upgrade', '升级精华（3 合 1）',
         {disabled: !canUpgrade,

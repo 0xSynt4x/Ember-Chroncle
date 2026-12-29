@@ -2047,3 +2047,37 @@ h1,h2,h3{font-family:var(--sans)}
 .league-workshop .league-slot-chip .league-slot-count{position:absolute;right:4px;bottom:2px}
 .essence-stash{max-width:600px;margin:0 auto}
 .lg-cell{height:50px}
+
+/* ===== 精华仓库页官方对位（2026-12-30 用户贴图）：12列格阵/纹章/中央装备位 ===== */
+.essence-stash{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(12,1fr);
+  gap:3px;max-width:640px;aspect-ratio:1;padding:14px;
+  background:radial-gradient(75% 70% at 50% 42%,#1d2129,#0d0f13 78%);
+  border:2px solid #33363f;border-radius:4px;
+  box-shadow:inset 0 0 0 1px #000,inset 0 0 70px #000d}
+.essence-stash .essence-cell{height:auto;aspect-ratio:auto;min-height:0;padding:2px;
+  border:1px solid #3a3d47;border-radius:3px;
+  background:radial-gradient(circle at 50% 42%,#15171d,#050607 85%);
+  box-shadow:inset 0 1px 0 #ffffff0d,inset 0 0 10px #000}
+.essence-stash .essence-cell img{width:94%;height:94%}
+.essence-stash .essence-cell.empty{opacity:.92;filter:none}
+.essence-stash .essence-cell.empty img{opacity:.52;filter:grayscale(.3)}
+.essence-stash .essence-cell.misc{background:radial-gradient(circle at 50% 42%,#101216,#050607 85%)}
+.essence-emblem{grid-column:7/10;grid-row:5/9;display:grid;place-items:center;pointer-events:none}
+.essence-emblem svg{height:96%;max-width:100%}
+.essence-emblem path{fill:#8b98a8;opacity:.55;filter:drop-shadow(0 2px 3px #000)}
+.essence-item-slot{grid-column:7/10;grid-row:9/13;justify-self:center;align-self:center;
+  width:64%;height:94%;display:grid;place-items:center;align-content:center;gap:8px;
+  border:2px solid #4a3a24;border-radius:4px;position:relative;
+  background:radial-gradient(70% 60% at 50% 38%,#14161c,#050607 85%);
+  box-shadow:inset 0 0 0 1px #000,inset 0 0 34px #000,0 0 0 1px #9a7a4233}
+.essence-item-slot::before,.essence-item-slot::after{content:'';position:absolute;left:50%;
+  width:46%;height:12px;transform:translateX(-50%);
+  border:1px solid #9a7a4255;border-radius:50%}
+.essence-item-slot::before{top:-7px;border-bottom:0}
+.essence-item-slot::after{bottom:-7px;border-top:0}
+.essence-item-icon{display:grid;place-items:center}
+.essence-item-icon img{max-width:76px;max-height:110px;object-fit:contain;filter:drop-shadow(0 3px 5px #000)}
+.essence-item-name{max-width:92%;font:600 12px var(--serif);color:#e8d9ae;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){.essence-stash{padding:8px;gap:2px}
+  .essence-item-name{font-size:10px}}
