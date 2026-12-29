@@ -402,7 +402,7 @@ function renderCharacterBars(s,stats){
   bars.innerHTML=characterResourceMarkup('life','生命',s.playerHp,stats.maxHp,stats.fullLife,Math.max(0,stats.fullLife-stats.maxHp))+
     characterResourceMarkup('mana','魔力',s.mana,stats.manaCap,stats.maxMana,Math.max(0,stats.maxMana-stats.manaCap))+
     characterResourceMarkup('shield','护盾',s.barrier,stats.barrierMax,stats.barrierMax,0)+
-    '<div class="character-resource-row xp"><div class="character-resource-head"><span>经验</span><strong id="char-xp-label" title="'+num(s.xp)+' / '+num(xpForLevel(s.level))+'">'+pct(s.xp/xpForLevel(s.level))+'</strong></div><div class="character-resource-track"><div class="progress-fill" id="char-xp-bar" style="width:'+pct(s.xp/xpForLevel(s.level))+'"></div></div></div>';
+    '<div class="character-resource-row xp"><div class="character-resource-head"><span>经验</span><strong id="char-xp-label" data-tip="'+num(s.xp)+' / '+num(xpForLevel(s.level))+'">'+pct(s.xp/xpForLevel(s.level))+'</strong></div><div class="character-resource-track"><div class="progress-fill" id="char-xp-bar" style="width:'+pct(s.xp/xpForLevel(s.level))+'"></div></div></div>';
 }
 function syncCharacterBars(s,stats){
   const rows=[
@@ -423,7 +423,7 @@ function syncCharacterBars(s,stats){
     }
   }
   const xp=$('#char-xp-label'),xpBar=$('#char-xp-bar');
-  if(xp){xp.textContent=pct(s.xp/xpForLevel(s.level));xp.title=num(s.xp)+' / '+num(xpForLevel(s.level));}
+  if(xp){xp.textContent=pct(s.xp/xpForLevel(s.level));xp.dataset.tip=num(s.xp)+' / '+num(xpForLevel(s.level));}
   if(xpBar)xpBar.style.width=pct(s.xp/xpForLevel(s.level));
 }
 function renderCharacterPage(){return '<div id="character-content" class="character-page"></div>';}

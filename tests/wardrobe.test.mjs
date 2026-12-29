@@ -31,14 +31,15 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   const detail=itemDetail(s,item,null,String,{detail:true});
   for(const {html} of [detail,itemDetail(s,item,null,String)]){
     assert.match(html,/石英法杖/);
-    assert.match(html,/Quartz Wand/);
+    assert.doesNotMatch(html,/Quartz Wand/); // 全中文定版，不再带英文基底名
     assert.match(html,/法杖/);
     assert.match(html,/每秒 1\.45 次/);
-    assert.match(html,/\d 孔/);
     assert.doesNotMatch(html,/PoB|游戏穿戴/);
     assert.match(html,/plate-requirements">需求：<span class="req-unmet">等级 18<\/span> · <span class="req-unmet">智慧 65<\/span>/);
     assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
   }
+  // 孔位板在详情卡上逐孔对位；悬浮卡靠行囊格子上的孔位覆盖层。
+  assert.match(detail.html,/aria-label="插槽：蓝孔、蓝孔、红孔"/);
   assert.match(detail.actions,/data-action="equip"[^>]*disabled/);
   assert.match(bagCard(s,item,String),/智慧 65（还差 33）/);
   assert.doesNotMatch(bagCard(s,item,String),/data-level=/);
@@ -46,13 +47,13 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   const sword=candidate(s,'Vaal Greatsword');
   const rejected=itemDetail(s,sword,null,String,{detail:true});
   assert.match(rejected.html,/双手剑/);
-  assert.match(rejected.html,/\d 孔/);
+  assert.match(rejected.html,/aria-label="插槽：绿孔"/);
   assert.doesNotMatch(rejected.html,/PoB|游戏穿戴/);
   assert.doesNotMatch(rejected.html,/职业不符/);
   assert.match(rejected.html,/力量/);
   assert.match(rejected.actions,/data-action="equip"[^>]*disabled/);
   const quiver=candidate(s,'Serrated Arrow Quiver');
-  assert.match(itemDetail(s,quiver,null,String).html,/无插槽/);
+  assert.doesNotMatch(itemDetail(s,quiver,null,String).html,/gem-socket/); // 箭袋无孔位板
 });
 
 test('hover compares with the worn piece and deltas, detail card stays single',()=>{
@@ -260,7 +261,9 @@ test('unique rolls replace the ordinary base implicit in filters, hover, and ins
   assert.equal(item.implicits[0].stat,'resistance');
   const {html}=itemDetail(s,item,null,String,{detail:true});
   assert.match(html,/野心之环/);
-  assert.match(html,/（未生效）/);
+  // 捷技能词条已接线生效，不再标未生效。
+  assert.match(html,/雷霆之捷的增益效果提高/);
+  assert.doesNotMatch(html,/（未生效）/);
   assert.doesNotMatch(html,/<b>隐式<\/b>|可洗词缀/);
   assert.doesNotMatch(itemDetail(s,item,null,String).html,/<b>隐式<\/b>/);
   assert.deepEqual(bagItems(s,{...filters,query:'Herald of Thunder'}),[item]);

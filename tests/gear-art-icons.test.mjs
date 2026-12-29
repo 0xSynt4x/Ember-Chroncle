@@ -12,15 +12,17 @@ test('箭袋与盾牌同占副手位但图标不同（大图与小图标）', ()
   const quivers = bases.filter(b => b.type === 'Quiver');
   const shields = bases.filter(b => b.type === 'Shield');
   assert.ok(quivers.length > 0 && shields.length > 0);
-  const shieldArt = gearArt(itemOf(shields[0]));
+  // 真实 PoE 图标定版：每个基底各有自己的图，不再同类共用一张。
+  const shieldArts = new Set(shields.map(def => gearArt(itemOf(def))));
+  const quiverArts = new Set(quivers.map(def => gearArt(itemOf(def))));
   for (const def of quivers) {
     assert.equal(isQuiver(itemOf(def)), true, def.name);
-    assert.notEqual(gearArt(itemOf(def)), shieldArt, `${def.name} 不能画成盾牌`);
+    assert.ok(!shieldArts.has(gearArt(itemOf(def))), `${def.name} 不能画成盾牌`);
     assert.equal(gearIcon(itemOf(def)), 'quiver', def.name);
   }
   for (const def of shields) {
     assert.equal(isQuiver(itemOf(def)), false, def.name);
-    assert.equal(gearArt(itemOf(def)), shieldArt, def.name);
+    assert.ok(!quiverArts.has(gearArt(itemOf(def))), `${def.name} 不能画成箭袋`);
     assert.equal(gearIcon(itemOf(def)), 'shield', def.name);
   }
 });

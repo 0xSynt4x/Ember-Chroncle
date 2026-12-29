@@ -7,11 +7,13 @@ import {expeditionOptions} from '../src/game/expedition.mjs';
 import {pobSpecialModsForItem} from '../src/items/pob-mods.mjs';
 import {usedAffixGroups} from '../src/items/source-mods.mjs';
 
-test('no gold currency, shop prices, dominance orb or insurance lock remain',()=>{
+test('no gold currency, shop prices or insurance lock remain; dominance orb is a real currency',()=>{
   const s=createGame('ranger',7);
   assert.equal('gold' in s,false);
-  assert.equal(CURRENCIES.length,62);
-  assert.equal(CURRENCIES.some(c=>c.id==='dominance'||c.id==='lock'),false);
+  // 铸造页 70 种固定格位（用户定版）；支配石是原版真通货，不再是自创经济。
+  assert.equal(CURRENCIES.length,70);
+  assert.equal(CURRENCIES.some(c=>c.id==='dominance'),true);
+  assert.equal(CURRENCIES.some(c=>c.id==='lock'),false);
   assert.ok(CURRENCIES.every(c=>!('price' in c)));
   for(const action of ['buy','elevate','fuse','reforge'])
     assert.equal(perform(s,action,{}).ok,false,action);
@@ -99,6 +101,6 @@ test('save/load round-trips without gold and strips legacy economy fields',()=>{
   if(legacy.inventory[0])legacy.inventory[0].insured=true;
   const stripped=deserializeGame(JSON.stringify(legacy));
   assert.equal('gold' in stripped,false);
-  assert.equal('dominance' in stripped.currency,false);
+  assert.equal(stripped.currency.dominance,4); // 真通货，读档保留
   assert.equal('lock' in stripped.currency,false);
 });

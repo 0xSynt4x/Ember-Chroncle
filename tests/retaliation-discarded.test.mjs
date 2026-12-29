@@ -36,8 +36,7 @@ test('cast when stunned stays in scope and available', () => {
   assert.ok(GEM_IDS.includes('pob-support-cast-when-stunned'));
 });
 
-test('arsenal of vengeance keystone is annotated as no-effect', () => {
-  const node = TREE_NODES.find(n => n.pobId === 21210);
-  assert.ok(node);
-  assert.match(node.description, /反击技能已移除，本基石当前无效果/);
+test('arsenal of vengeance keystone is gone with the 3.19 tree', () => {
+  // Arsenal of Vengeance 是 3.19 之后新增基石，天赋树回退 3.19 定版后整点移除。
+  assert.equal(TREE_NODES.find(n => n.pobId === 21210), undefined);
 });

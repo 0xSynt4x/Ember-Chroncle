@@ -72,10 +72,10 @@ test('词条标注：三条生效中文说明，两条移动相关保持未生�
   const byOriginal = Object.fromEntries(lines.map(l => [l.original, l]));
   assert.equal(byOriginal['Cannot be Poisoned while Bleeding'].code, '.');
   assert.equal(byOriginal['Cannot be Poisoned while Bleeding'].text,
-    '流血时不能被中毒');
+    '流血时不会被中毒');
   assert.equal(byOriginal['Cannot be Stunned while Bleeding'].code, '.');
   assert.equal(byOriginal['Cannot be Stunned while Bleeding'].text,
-    '流血时不能被眩晕');
+    '流血时不会被晕眩');
   assert.equal(
     byOriginal['20% increased Movement Speed while Bleeding'].code, '.');
   assert.equal(

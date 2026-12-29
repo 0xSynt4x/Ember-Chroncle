@@ -359,12 +359,12 @@ test('技能页显示解锁等级、费用、计时、竭尽和当前构筑限�
   assert.match(active, /重复辅助无法消耗竭尽/);
   assert.match(warcryView(s, {callToArms:true}), /战争召唤/);
   s.currency = {gemcutter:1};
-  assert.match(warcryView(s, {}), /data-action="warcry-quality" data-id="intimidating">威吓战吼 · 品质 0% · 棱石 \+1%/);
+  assert.match(warcryView(s, {}), /data-action="warcry-quality" data-id="intimidating">威吓战吼 0% · 棱石 \+1%/);
   improveWarcryQuality(s, 'intimidating');
   const quality = warcryView(s, {});
   assert.match(quality, /品质 1%/);
   assert.match(quality, /冷却 7.84 秒/);
-  assert.match(quality, /每 1% 战吼品质提高 2% 冷却恢复速度/);
+  assert.match(quality, /品质每 1% 冷却恢复 \+2%/);
   assert.match(quality, /data-action="warcry-quality" data-id="intimidating" disabled/);
 });
 

@@ -84,11 +84,11 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   assert.equal(faithful.mapped, false);
   assert.equal(faithful.note, null);
   assert.doesNotMatch(faithful.text, /未生效/);
-  // flavour 原文展示不标。
+  // flavour 展示不标（全中文定版，译文展示）。
   const flavour = lineOf('Gorebreaker', 'Extra gore');
   assert.equal(flavour.code, 'f');
   assert.equal(flavour.note, null);
-  assert.equal(flavour.text, 'Extra gore');
+  assert.equal(flavour.text, '更多血腥效果');
   // 不做系统只剩位移；陷阱 / 地雷 / 旗帜 2026-12-27 已实施，相关词条生效不标。
   for (const [english, part] of [
     ['Fencoil', 'Supported by Level 8 Trap'],
@@ -189,31 +189,35 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
 });
 
 test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
+  // 图鉴与装备悬浮同文：中文显式/隐式行，生效不标、未生效/不做带后缀。
   const fencoil = legendDetails(find('Fencoil'));
   assert.doesNotMatch(fencoil, /不掉落/);
-  assert.match(fencoil, /生效　Socketed Gems are Supported by Level 8 Trap/);
+  assert.match(fencoil, /显式 · 插槽内宝石受到 8 级陷阱辅助/);
+  assert.doesNotMatch(fencoil, /未生效|不做/);
   const beltimber = legendDetails(find('Beltimber Blade'));
   assert.match(beltimber, /不掉落 · 本游戏不做位移/);
-  assert.match(beltimber, /本游戏不做位移　Skills fire 2 additional Projectiles/);
+  assert.match(beltimber, /技能额外发射 2 个投射物（本游戏不做位移）/);
   const lifesprig = legendDetails(find('Lifesprig'));
   assert.doesNotMatch(lifesprig, /不掉落/);
-  // 条件求值接线后 Regenerate 在图鉴里标「生效」。
-  assert.match(lifesprig, /生效　Regenerate/);
+  assert.match(lifesprig, /你每施放一个法术，在 1 秒内回复 7 生命/);
   assert.doesNotMatch(lifesprig, /未生效/);
-  // 文本忠实生效的未映射词条在图鉴里标「生效」而非旧口径的「未生效」。
-  assert.match(legendDetails(find('Dusktoe')), /生效　\+50% to Chaos Resistance during any Flask Effect/);
-  // 工艺类在图鉴里标「工艺系统未开放」；Serle's 为 3.25 新增，
+  // 文本忠实生效的未映射词条不标未生效。
+  const dusktoe = legendDetails(find('Dusktoe'));
+  assert.match(dusktoe, /任意药剂效果期间混沌抗性 \+50%/);
+  assert.doesNotMatch(dusktoe, /未生效/);
+  // 工艺类带「工艺系统未开放」后缀；Serle's 为 3.25 新增，
   // 按只到 3.19 显示不掉落原因。
   const serle = legendDetails(find("Serle's Masterwork"));
-  assert.match(serle, /工艺系统未开放　Can be Enchanted by a Kalguuran Runesmith/);
+  assert.match(serle, /可由卡尔古尔符文匠附魔（工艺系统未开放）/);
   assert.match(serle, /不掉落 · 3\.25\.0 新增，本作只到 3\.19/);
-  // 图鉴列表里排除件只出现在「其他传奇」归档并带不掉落原因，不可选中兑换。
+  // 图鉴网格只列池内 915 件；排除件不出现、不可选中兑换，
+  // 不掉落原因在 legendDetails 里如实标注（上文 beltimber/serle）。
   const s = createGame('witch', 20261226);
   s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
   const view = legendView(s, 'body', undefined, find("Bronn's Lithe").id);
-  assert.match(view.body, /其他传奇（物等不足或不掉落）/);
-  assert.match(view.body, /不掉落 · 本游戏不做位移/);
+  assert.match(view.body, /0 \/ 915/);
+  assert.ok(!view.body.includes('布朗的轻盈'));
   assert.ok(!view.body.includes(`data-action="legend-pick" data-id="${find("Bronn's Lithe").id}"`));
   assert.match(view.actions, /disabled/);
 });
@@ -222,19 +226,19 @@ test('文案口径：追猎不称独占、wardrobe 排除件显示不掉落原�
   const s = createGame('witch', 20261226);
   const hunt = huntView(s);
   assert.doesNotMatch(hunt, /独占/);
-  assert.match(hunt, /3 款追猎传奇/);
-  assert.match(hunt, /也进常规掉落池/);
+  assert.match(hunt, /传奇追猎 · 3 款/);
   // 追猎 3 件保留进池（与文案一致）。
   for (const {uniqueId} of HUNTS) assert.ok(uniqueInDropPool(pobUniqueDefinition(uniqueId)));
   const esc = text => String(text);
   const beltimber = generateItem(s, 100, 'unique', 'weapon', 'sword', find('Beltimber Blade').id);
   const card = itemDetail(s, beltimber, null, esc, {detail: true}).html;
-  assert.match(card, /不掉落 · 本游戏不做位移/);
+  // 装备卡减文字后不再挂来源标签；不做位移标注在词条行上。
+  assert.match(card, /（本游戏不做位移）/);
   assert.doesNotMatch(card, />限定</);
   const fencoil = generateItem(s, 100, 'unique', 'weapon', 'staff', find('Fencoil').id);
-  assert.match(itemDetail(s, fencoil, null, esc, {detail: true}).html, /常规掉落/);
+  assert.doesNotMatch(itemDetail(s, fencoil, null, esc, {detail: true}).html, /不掉落|限定/);
   const lifesprig = generateItem(s, 100, 'unique', 'weapon', 'wand', find('Lifesprig').id);
-  assert.match(itemDetail(s, lifesprig, null, esc, {detail: true}).html, /常规掉落/);
+  assert.doesNotMatch(itemDetail(s, lifesprig, null, esc, {detail: true}).html, /不掉落|限定/);
 });
 
 test('标注与 uniqueLineAnnotation 一致（全量抽查口径）', () => {

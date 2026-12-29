@@ -9,6 +9,7 @@ import {WEAPON_TYPES} from '../src/core/class-rules.mjs';
 import {affixesHaveGroupConflict} from '../src/items/affix-groups.mjs';
 import {modDefinition} from '../src/items/source-mods.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {modNameZh} from '../src/items/equipment-text.mjs';
 
 const attributes=['strength','dexterity','intelligence','allAttributes'];
 const affix=(item,stat,tier=1)=>{
@@ -198,9 +199,9 @@ test('magic names describe only actual affixes and never invent the fallback suf
   const s=fixture(111),item=generateItem(s,85,'magic','body');s.inventory=[item];
   const prefix=structuredClone(item.prefixes[0]),suffix=structuredClone(item.suffixes[0]);
   item.prefixes=[{...prefix,fractured:true}];item.suffixes=[];
-  craft(s,item,'scour');assert.equal(item.name,`${prefix.name}${item.baseName}`);
+  craft(s,item,'scour');assert.equal(item.name,`${modNameZh(prefix.name)}${item.baseName}`);
   item.prefixes=[];item.suffixes=[{...suffix,fractured:true}];item.rarity='rare';
-  craft(s,item,'scour');assert.equal(item.name,`${item.baseName} · ${suffix.name}`);
+  craft(s,item,'scour');assert.equal(item.name,`${item.baseName} · ${modNameZh(suffix.name)}`);
 });
 
 test('save validation rejects fractional, duplicated, misplaced and over-budget attribute suffixes',()=>{

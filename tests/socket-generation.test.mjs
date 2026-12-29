@@ -121,10 +121,12 @@ test('starting weapon keeps its guaranteed linked sockets and saves round-trip',
 test('equipment UI shows actual sockets and links', () => {
   const s = createGame('ranger', 3);
   const item = generateItem(s, 68, 'rare', 'body');
+  s.inventory = [item];
   const esc = text => String(text);
-  const card = bagCard(s, item, esc);
-  assert.match(card, new RegExp(`${item.sockets.colors.length} 孔`));
-  const detail = itemDetail(s, item, undefined, esc);
-  assert.match(detail.html, new RegExp(`${item.sockets.colors.length} 孔`));
+  // 孔位只画孔位板（定版禁止「N 孔」文字标签），颜色逐孔对位。
+  const coloursOf = html => [...html.matchAll(/data-color="(.)"/g)].map(m => m[1]);
+  assert.deepEqual(coloursOf(bagCard(s, item, esc)), item.sockets.colors);
+  const detail = itemDetail(s, item, null, esc, {detail: true});
+  assert.deepEqual(coloursOf(detail.html), item.sockets.colors);
   assert.equal(baseDefinition(item).socketLimit, 6);
 });

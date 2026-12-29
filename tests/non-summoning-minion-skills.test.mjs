@@ -35,7 +35,7 @@ test('可选技能说明均已本地化为简体中文',()=>{
   assert.match(skillsById.get('dominating-blow').description,/继承敌人的稀有度、前缀和后缀词缀/);
   const lockedSkill=skillsById.get('dominating-blow');
   const tooltip=gemTileTip(createGame('witch',17),lockedSkill,'skill');
-  assert.match(tooltip,/<b>28<\/b><small>需求等级<\/small>/);
+  assert.match(tooltip,/plate-requirements">需求：<span class="req-unmet">等级 28<\/span>/);
   assert.doesNotMatch(tooltip,/当前不可用|角色 Lv\.\d+ 解锁/);
 });
 

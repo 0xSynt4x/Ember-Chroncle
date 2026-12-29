@@ -149,7 +149,7 @@ const passiveAndImplicitRatios = {
   witherAuraEffectPct:'暮蚀光环效果提高', frailtyCurseEffectPct:'元素要害诅咒效果提高', chainsCurseEffectPct:'时空锁链诅咒效果提高',
   abyssCurseEffectPct:'绝望诅咒效果提高', markEffectPct:'印记效果提高',
   lifeRegenPct:'每秒回复最大生命', manaPct:'最大魔力提高', manaRegenPct:'魔力回复速度提高',
-  manaCostEfficiency:'魔力消耗效率', manaReservationEfficiency:'技能魔力保留效率',
+  manaCostEfficiency:'魔力消耗效率', linkCostEfficiency:'连接技能魔力消耗效率', manaReservationEfficiency:'技能魔力保留效率',
   manaCostRefundChance:'支付技能魔力费用时返还等量魔力的几率',
   lifeLeech:'伤害偷取生命', manaLeech:'伤害偷取魔力',
   physicalLifeLeech:'物理攻击伤害偷取生命', physicalManaLeech:'物理攻击伤害偷取魔力',

@@ -54,7 +54,7 @@ test('thorns reflect accumulates and sentinel can block hits', () => {
 test('display name and color carry mods and rarity', () => {
   const e = {name:'腐尸', rarity:'rare', monsterMods:['hasted','vampiric']};
   assert.equal(monsterDisplayName(e), '迅捷 · 吸血的腐尸');
-  assert.equal(monsterRarityColor(e), '#ffff77');
+  assert.equal(monsterRarityColor(e), '#ffd21f'); // 稀有黄定版
   assert.equal(monsterRarityColor({rarity:'magic'}), '#8888ff');
   assert.ok(MONSTER_MODS.length >= 18);
 });

@@ -24,9 +24,10 @@ test('稀有度颜色：普通白、魔法蓝、稀有黄', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.flask-bottle\.normal \.flask-body\{border-color:#e8e8e8\}/);
   assert.match(css, /\.flask-bottle\.magic \.flask-body\{border-color:#7d9bf0\}/);
-  assert.match(css, /\.flask-bottle\.rare \.flask-body\{border-color:#e8c84a\}/);
+  assert.match(css, /--rare:#ffd21f/); // 稀有黄定版，与传奇橙红拉开
+  assert.match(css, /\.flask-bottle\.rare \.flask-body\{border-color:var\(--rare\)\}/);
   assert.match(css, /\.flask-tip\.normal strong\{color:#f0f0f0\}/);
   assert.match(css, /\.flask-tip\.magic strong\{color:#8fb0ff\}/);
-  assert.match(css, /\.flask-tip\.rare strong\{color:#ffff77\}/);
-  assert.match(css, /\.flask-slot\.rare\{border-color:#e8c84a\}/);
+  assert.match(css, /\.flask-tip\.rare strong\{color:var\(--rare\)\}/);
+  assert.match(css, /\.flask-slot\.rare\{border-color:var\(--rare\)\}/);
 });
