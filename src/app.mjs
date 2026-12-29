@@ -327,7 +327,6 @@ function render(){
   document.querySelectorAll('[data-view].nav-btn').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const views={character:renderCharacterPage,maps:renderMaps,explore:renderExplore,inventory:renderInventory,tree:renderTree,skills:renderSkills,craft:renderCraft,journal:renderJournal,settings:renderSettings,balance:renderBalance};
   const keepAuras=view==='character'&&$('#aura-panel')?.open;
-  const keepDefense=view==='character'&&$('#defense-panel')?.open;
   const keepImpale=view==='character'&&$('#impale-panel')?.open;
   const keepOrbs=view==='character'&&$('#orb-panel')?.open;
   const keepAllies=view==='character'&&$('#ally-panel')?.open;
@@ -336,16 +335,15 @@ function render(){
   const keepLife=$('#life-report')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
   const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
-  const life=(formal&&view!=='character')||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc):'';
+  const life=(formal&&view!=='character')||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc,defenseView(state,getStats(state))+damageView(getStats(state))):'';
   const viewHtml=formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]();$('#main-content').innerHTML=view==='tree'?viewHtml+banner+gear+life:banner+gear+life+viewHtml;if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
   if(view==='character'){
     const cStats=getStats(state),cAccess=cStats.mechanicAccess;
     $('#character-content')?.insertAdjacentHTML('beforeend',
-      `<div class="character-tactics">${strategyView(state,esc)}${survivalReportView(survivalReport(state),esc)}</div>`
-      +`<div class="character-mechanisms">${auraView(state,getStats)}${defenseView(state,cStats)}${damageView(cStats)}${impaleView(state,cStats)}${orbView(state,cAccess)}${allyView(state,cAccess,cStats)}</div>`);
+      `<div class="character-tactics">${strategyView(state,esc)}</div>`
+      +`<div class="character-mechanisms">${auraView(state,getStats)}${impaleView(state,cStats)}${orbView(state,cAccess)}${allyView(state,cAccess,cStats)}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
-    if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
   if(view==='maps'){
     $('#main-content').insertAdjacentHTML('beforeend',forecastView(state,esc));
@@ -358,7 +356,6 @@ function render(){
   }
   if(formal&&$('#save-status')){$('#save-status').textContent='沙盒 · 不保存';$('#save-status').parentElement.dataset.tip='沙盒 · 不保存';}
   if(keepAuras)$('#aura-panel').open=true;
-  if(keepDefense)$('#defense-panel').open=true;
   if(keepImpale)$('#impale-panel').open=true;
   if(keepOrbs)$('#orb-panel').open=true;
   if(keepAllies)$('#ally-panel').open=true;
@@ -1336,8 +1333,8 @@ function updateLive(){
     const el=$('#strategy-log'),html=strategyLog(state,esc);if(el.innerHTML!==html)el.innerHTML=html;
   }
   if($('#life-report')?.open){
-    const el=$('#life-values'),next=document.createElement('div');next.innerHTML=survivalReportView(survivalReport(state,stats),esc);
-    const html=next.querySelector('#life-values').innerHTML;if(el.innerHTML!==html)el.innerHTML=html;
+    const el=$('#life-values'),next=document.createElement('div');next.innerHTML=survivalReportView(survivalReport(state,stats),esc,defenseView(state,stats)+damageView(stats));
+    const html=next.querySelector('#life-values').innerHTML;if(el.innerHTML!==html){const defenseOpen=$('#defense-panel')?.open,damageOpen=$('#damage-paths')?.open;el.innerHTML=html;if(defenseOpen)$('#defense-panel').open=true;if(damageOpen)$('#damage-paths').open=true;}
   }
   const mana=$('#mana-readout');if(mana)mana.textContent=manaReadout(stats);
   const fortifyStatus=$('#fortification-status');

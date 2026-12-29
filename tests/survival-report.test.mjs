@@ -117,3 +117,18 @@ test('live and offline steps accumulate the same report across a save boundary',
   assert.equal(report.seconds,32);
   assert.deepEqual(survivalReport(offline),report);
 });
+
+test('survival report card lives only in balance view, not character page', async () => {
+  const {readFileSync} = await import('node:fs');
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  // 战斗推演(balance)经 life 注入同一套 survivalReportView
+  assert.match(app, /\['balance','tree'\]\.includes\(view\)\?survivalReportView\(survivalReport\(state\),esc,/);
+  // 角色页 character-tactics 只剩战斗策略，不再重复生存报告
+  const tactics = app.slice(app.indexOf('character-tactics'), app.indexOf('character-mechanisms'));
+  assert.match(tactics, /strategyView\(state,esc\)/);
+  assert.doesNotMatch(tactics, /survivalReport/);
+  // 敌方防御移入生存报告：life 注入时带 defenseView，角色机制区不再单独放
+  assert.match(app, /survivalReportView\(survivalReport\(state\),esc,defenseView\(state,getStats\(state\)\)\+damageView\(getStats\(state\)\)\)/);
+  const mechanisms = app.slice(app.indexOf('character-mechanisms'), app.indexOf('character-mechanisms') + 400);
+  assert.doesNotMatch(mechanisms, /defenseView|damageView/);
+});

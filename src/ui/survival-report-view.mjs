@@ -16,7 +16,7 @@ function lastDeath(d, esc) {
     ${stats([['护盾吸收', fmt(d.absorbed)], ['魔力分担', fmt(d.diverted)], ['受击前生命', fmt(d.hp)]])}`;
 }
 
-export function survivalReportView(r, esc) {
+export function survivalReportView(r, esc, defenseHtml = '') {
   return `<details id="life-report" class="panel bench-panel" style="min-width:0;overflow-wrap:anywhere">
     <summary style="min-block-size:44px">生存报告</summary>
     <div id="life-values" style="display:grid;gap:10px;padding:0 14px 14px;line-height:1.8;font-variant-numeric:tabular-nums">
@@ -34,6 +34,7 @@ export function survivalReportView(r, esc) {
         <div>药剂 ${fmt(r.flasks)} 次 · 覆盖 ${percent(r.coverage)}</div>
               </section>
       <section style="border-top:1px solid var(--line);padding-top:8px">${lastDeath(r.death, esc)}</section>
+      ${defenseHtml}
     </div>
   </details>`;
 }
