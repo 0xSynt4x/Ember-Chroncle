@@ -27,6 +27,7 @@ import {TREE_NODES, CLASS_START_NODES, reachableAllocated} from '../core/talent-
 import {pathOriginStartIds} from '../core/passive-points.mjs';
 import {uniqueJewelDef} from '../data/unique-jewel-data.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
+import {recentWarcryCount} from '../skills/active-effects.mjs';
 
 export const RADIUS_TIERS = {
   small: {inner: 0, outer: 432, label: '小'},
@@ -548,7 +549,7 @@ function thresholdEffect(text, def, env) {
   if (/Rarity of Items dropped by Enemies Shattered/.test(text)) return null;
   if (/^Animate Weapon can Animate/.test(text)) return null;
   if ((m = text.match(/^([\d.]+)% of Damage taken Recouped as Mana if you've Warcried Recently$/)))
-    return (env.s?.warcries?.recent?.length || 0) > 0
+    return recentWarcryCount(env.s) > 0
       ? {manaRecoup: pct(m[1])} : {};
   if (/^Blight inflicts Withered/.test(text))
     return only(['pob-blight'], {witherOnHitChance: 1});

@@ -1,6 +1,7 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
+import {empoweredAttackCount} from '../skills/active-effects.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
 const CORRUPTION_LINES = new Map(POB_CORRUPTION_ROWS.map(row => [row[0], row[1]]));
@@ -1712,7 +1713,7 @@ export function uniqueSystemsOnSkillUse(s, stats, skill, ctx = {}) {
   // Echoes of Creation: each exerting warcry sacrifices life when the
   // exerted attack is used.
   if (stats?.warcryExertSacrificePct && skill?.tags?.includes('攻击') &&
-      (s.warcries?.exerts || 0) > 0 && ctx.selfDamage)
+      empoweredAttackCount(s) > 0 && ctx.selfDamage)
     ctx.selfDamage(stats.fullLife * stats.warcryExertSacrificePct);
   if (stats?.nextAttackAlwaysCrit && skill?.tags?.includes('攻击') &&
       !skill?.tags?.includes('引导'))

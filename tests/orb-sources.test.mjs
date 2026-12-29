@@ -17,6 +17,13 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const noDraw = () => assert.fail('该事件不应消耗随机数');
+// Gem warcries only (self-selected warcry engine deleted): the warcry
+// charge source is a socketed Enduring Cry gem, nothing else.
+const enduringGemState = {
+  equipment: {weapon: {sockets: {gemIds: ['cry-gem']}}},
+  gemInstances: {'cry-gem': {id: 'cry-gem', definitionId: 'pob-enduring-cry'}},
+};
+const noWarcryGemState = {equipment: {}, gemInstances: {}};
 const reload = s => deserializeGame(serializeGame(s));
 function setActionTimer(s, value) {
   const active = equippedGemGroups(s).flatMap(group => group.active).find(member => member.instance);
@@ -37,7 +44,8 @@ test('命中、战吼和受击独立于六种获球几率，暴击击杀每色�
     frenzyChargeOnCrit: .1, powerChargeOnCrit: .2, enduranceChargeOnCrit: .3,
     frenzyChargeOnKill: .4, powerChargeOnKill: .5, enduranceChargeOnKill: .6,
   };
-  const sources = chargeSources({warcries:{id:'off'}}, stats, () => false);
+  const sources = chargeSources(noWarcryGemState, stats, () => false);
+  assert.equal(sources.warcry, false, 'no socketed Enduring Cry, no warcry source');
   const c = createCharges({enabled:true, sources});
   chargeEvent(c, 'boss-hit', {frenzy:1, power:1});
   chargeEvent(c, 'warcry', {endurance:3});
@@ -57,8 +65,19 @@ test('命中、战吼和受击独立于六种获球几率，暴击击杀每色�
 
 test('关闭、缺少来源、错误事件、满层及必定获得均跳过随机判定', () => {
   const stats = {frenzyChargeOnCrit:1.2, powerChargeOnKill:.25, enduranceChargeOnCrit:-.1};
-  const sources = chargeSources({warcries:{id:'enduring'}}, {...stats, callToArms:true}, () => false);
-  assert.equal(sources.warcry, true, 'Call to Arms (3.19) still grants charges');
+  const sources = chargeSources(enduringGemState, {...stats, callToArms:true}, () => false);
+  assert.equal(sources.warcry, true, 'socketed Enduring Cry gem is the warcry charge source');
+  // Call to Arms alone (no socketed cry) grants nothing; another cry
+  // gem socketed does not count either.
+  assert.equal(chargeSources(noWarcryGemState, {callToArms:true}, () => false).warcry, false);
+  const otherCry = {
+    equipment: {weapon: {sockets: {gemIds: ['cry-gem']}}},
+    gemInstances: {'cry-gem': {id: 'cry-gem', definitionId: 'pob-intimidating-cry'}},
+  };
+  assert.equal(chargeSources(otherCry, {}, () => false).warcry, false);
+  // An unsocketed Enduring Cry instance in the bag is not a source.
+  assert.equal(chargeSources(
+    {equipment: {}, gemInstances: enduringGemState.gemInstances}, {}, () => false).warcry, false);
   assert.equal(sources.frenzyChargeOnCrit, 1);
   assert.equal(sources.enduranceChargeOnCrit, 0);
   rollChargeEvent(createCharges(), 'kill', stats, noDraw);
@@ -74,7 +93,7 @@ test('关闭、缺少来源、错误事件、满层及必定获得均跳过随�
 
 test('辅助、战吼与概率来源可以叠加，替换同色来源保留原计时', () => {
   const stats = {frenzyChargeOnCrit:.25, enduranceChargeOnKill:.5};
-  const sources = chargeSources({warcries:{id:'enduring'}}, stats, (type,id) => type === 'orb' && id === 'frenzy');
+  const sources = chargeSources(enduringGemState, stats, (type,id) => type === 'orb' && id === 'frenzy');
   const c = createCharges({enabled:true, sources});
   chargeEvent(c, 'hit', {frenzy:1});
   rollChargeEvent(c, 'crit', stats, () => .1);

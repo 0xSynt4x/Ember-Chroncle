@@ -1,5 +1,6 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
+import {empoweredAttackCount} from '../skills/active-effects.mjs';
 import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges,
   loseOneCharge} from './charges.mjs';
 
@@ -1044,7 +1045,7 @@ export function uniqueStatesOnSkillUse(s, stats, ctx) {
   }
   if (ctx.isAttack) {
     const echoes=findLines(s, LINES.echoesExert)[0];
-    const exerting=s.warcries?.exerts||0;
+    const exerting=empoweredAttackCount(s);
     if (echoes && exerting>0)
       ctx.selfDamage(stats.fullLife*rolled(echoes)/100*exerting*
         (1-Math.min(.9,stats.reduction||0)));

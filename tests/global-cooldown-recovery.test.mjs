@@ -11,7 +11,7 @@ import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {generateTincture,tinctureCooldown} from '../src/items/tinctures.mjs';
 import {allyClock} from '../src/combat/allies.mjs';
 import {makePobMod,pobMod,pobModStats,pobModsForItem} from '../src/items/pob-mods.mjs';
-import {chooseWarcry,tickWarcries,warcryInfo} from '../src/skills/warcries.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const SOURCE = new URL('../PathOfBuilding-dev/src/Data/ModExplicit.lua', import.meta.url);
@@ -107,23 +107,30 @@ test('战吼、反击、战术和触发技使用全局恢复率，并在换装�
   const warcry = equipGemAttributes(createGame('duelist', 802));
   warcry.level = 70;
   equipGlobal(warcry, 'CooldownRecoveryInfluence1');
-  assert.equal(chooseWarcry(warcry, 'intimidating').ok, true);
-  const warcryStats = getStats(warcry);
-  const warcryResult = warcryInfo(warcry, warcryStats);
-  near(warcryResult.cooldown, 8 / (1 + (warcryStats.globalCooldownRecovery ?? 0) + (warcryStats.warcryCooldownRecovery ?? 0) + warcryResult.qualityCooldownRecovery));
-  warcry.enemy = {startedAt:0,hp:1e9,maxHp:1e9,isBoss:false,rarity:'normal'};
-  warcry.mana = 100;
-  tickWarcries(warcry, warcryStats, .25);
-  assert.ok(warcry.warcries.castRemaining > 0);
-  while (warcry.warcries.castRemaining) {
-    warcry.elapsed += .25;
-    tickWarcries(warcry, warcryStats, .25);
+  if (!warcry.equipment.weapon) warcry.equipment.weapon = generateItem(warcry, 1, 'normal', 'weapon');
+  warcry.equipment.weapon.sockets = createSocketLayout(['白','白'], [[0],[1]]);
+  for (const equipped of Object.values(warcry.equipment)) {
+    if (equipped?.id !== warcry.equipment.weapon.id && equipped?.sockets) equipped.sockets.gemIds.fill(null);
   }
-  const warcryCooldown = warcry.warcries.cooldown;
+  const cry = createGemInstance(warcry, 'pob-intimidating-cry', {level:20});
+  assert.equal(perform(warcry, 'gem-socket', {slot:'weapon', index:0, id:cry.id}).ok, true);
+  const warcryStats = getStats(warcry);
+  near(warcryStats.cooldown, 8 / (1 + (warcryStats.globalCooldownRecovery ?? 0) + (warcryStats.warcryCooldownRecovery ?? 0)));
+  warcry.running = true;
+  warcry.autoFlask = false;
+  for (const slot of warcry.flasks) slot.mode = 'off';
+  advanceGame(warcry, .25);
+  Object.assign(warcry.enemy, {hp:1e9,maxHp:1e9,damage:0,interval:10});
+  warcry.enemyTimer = 0;
+  warcry.mana = getStats(warcry).manaCap;
+  gemRuntimeFor(warcry, cry.id).actionTimer = getStats(warcry).interval;
+  advanceGame(warcry, .25);
+  assert.equal(gemRuntimeFor(warcry, cry.id).castCount, 1);
+  const warcryCooldown = gemRuntimeFor(warcry, cry.id).cooldownRemaining;
+  near(warcryCooldown, warcryStats.cooldown);
   warcry.equipment.boots = null;
-  const unboostedWarcryStats = getStats(warcry);
-  tickWarcries(warcry, unboostedWarcryStats, .25);
-  near(warcry.warcries.cooldown, warcryCooldown - .25);
+  advanceGame(warcry, .25);
+  near(gemRuntimeFor(warcry, cry.id).cooldownRemaining, warcryCooldown - .25);
 
   // Retaliation gems discarded 2026-12-26; retaliation cooldown channel has no gem consumer.
   const tactic = createGame('ranger', 804);

@@ -5,7 +5,6 @@ import {
 } from '../src/core/engine.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {gemLevelInfo} from '../src/core/systems.mjs';
-import {warcryInfo} from '../src/skills/warcries.mjs';
 import {outgoing} from '../src/combat/defense.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
@@ -51,32 +50,47 @@ function outfit(tags, gems = []) {
   return reload(s);
 }
 
-test('战吼只共享有效首孔，20 级以上仍按源表支付、施放和计时', () => {
+test('镶嵌战吼宝石吃腐化 +2，20 级以上仍按源表支付、施放和计时', () => {
   const s = outfit(['Warcry']);
-  act(s, 'warcry', 'intimidating');
-  const r = getStats(s);
-  const info = warcryInfo(s, r);
+  // 自选战吼引擎已删：威吓战吼作为宝石镶进腐化胸甲首孔，吃 +2 战吼宝石等级。
+  assert.ok(perform(s, 'gem-unsocket', {slot:'body', index:0}).ok);
+  const cry = createGemInstance(s, 'pob-intimidating-cry', {level:20});
+  placeGem(s, 'body', 0, 'pob-intimidating-cry', cry.id);
+  const info = gemLevelInfo(s);
   assert.equal(info.base, 20);
-  assert.equal(info.level, 22);
-  assert.equal(info.cost, 20);
-  near(info.castTime, .8 / 1.41);
-  near(info.duration, 3.5);
   assert.equal(info.bonus, 2);
+  assert.equal(info.level, 22);
   assert.equal(info.cap, 40);
-  assert.equal(gemLevelInfo(s).level, 1);
+  const r = getStats(s);
+  assert.equal(r.gemLevel, 22);
+  assert.equal(r.manaCost, 20);
+  // 源表 22 级 warcry_speed 41%：施放间隔 .8/1.41。
+  near(r.interval, .8 / 1.41);
   const mismatch = structuredClone(s);
   mismatch.equipment.body.sockets.colors[0] = '红';
-  assert.equal(warcryInfo(mismatch, getStats(mismatch)).level, 22);
+  assert.equal(getStats(mismatch).gemLevel, 22);
   act(mismatch, 'socket', 'weapon');
-  assert.equal(warcryInfo(mismatch, getStats(mismatch)).level, 22);
+  assert.equal(getStats(mismatch).gemLevel, 22);
+  s.autoFlask = false;
+  for (const slot of s.flasks) slot.mode = 'off';
   s.running = true;
-  s.mana = r.manaCap;
-  advanceGame(s, .25);
-  near(s.mana, r.manaCap - info.cost);
-  near(s.warcries.castRemaining, info.castTime - .25);
+  s.mana = r.manaCap / 2;
+  const before = s.mana;
+  advanceGame(s, 1);
+  const effect = s.activeEffects.find(entry => entry.definitionId === 'pob-intimidating-cry');
+  assert.ok(effect, '镶嵌的战吼宝石应自动释放');
+  assert.equal(effect.level, 22);
+  assert.equal(effect.empoweredLeft, 2);
+  near(effect.until - effect.at, 3.5);
+  near(s.mana, before + r.manaRegen - r.manaCost);
+  assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);
   const restored = reload(s);
   advanceGame(restored, .5);
-  near(restored.warcries.buffRemaining, info.duration);
+  const restoredEffect = restored.activeEffects
+    .find(entry => entry.definitionId === 'pob-intimidating-cry');
+  assert.ok(restoredEffect);
+  near(restoredEffect.until - restored.elapsed, effect.until - s.elapsed - .5);
+  assert.equal(gemRuntimeFor(restored, cry.id).castCount, 1);
 });
 
 // curse-support-* 自创诅咒辅助已删，目录里暂无原版诅咒宝石：诅咒宝石等级/面板用例 skip，

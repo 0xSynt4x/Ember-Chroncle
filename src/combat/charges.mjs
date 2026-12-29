@@ -67,7 +67,9 @@ function chances(stats) {
 /** Keep conditional rolls distinct from the guaranteed grants of gems and warcries. */
 export function chargeSources(s, stats, fromGem) {
   const sources = byType(type => fromGem('orb', type) || !!stats.chargeSource);
-  sources.warcry = s.warcries.id === 'enduring';
+  sources.warcry = Object.values(s.equipment || {}).some(item =>
+    (item?.sockets?.gemIds || []).some(id =>
+      s.gemInstances?.[id]?.definitionId === 'pob-enduring-cry'));
   sources.powerChargeOnManaSpent = !!stats.powerChargeOnManaSpent;
   Object.assign(sources, chances(stats));
   for (const key of Object.values(minimumKeys)) sources[key] = Math.max(0, Math.floor(stats[key] ?? 0));

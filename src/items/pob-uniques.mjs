@@ -6,6 +6,7 @@ import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
 import {pobModStats, pobSpecialModsForItem, makePobMod, pobModText, pobMod} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
+import {empoweredAttackCount, recentWarcryCount} from '../skills/active-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {uniqueDisplayName, translatedLineText} from './equipment-text.mjs';
@@ -471,7 +472,7 @@ function effectCount(line, item, s, isAttack) {
     case 'dual': return Number(countsAsDualWielding(equipment));
     case 'shield': return Number(baseDefinition(equipment.offhand)?.type === 'Shield');
     case 'emptyOffhand': return Number(!equipment.offhand);
-    case 'recentWarcry': return Number(s.warcries?.recent.length > 0);
+    case 'recentWarcry': return Number(recentWarcryCount(s) > 0);
     case 'magicLeftRing': return Number(equipment.ring1?.rarity === 'magic');
     case 'leftRing': return Number(item === equipment.ring1);
     case 'rightRing': return Number(item === equipment.ring2);
@@ -658,7 +659,7 @@ export function uniqueConditionContext(s, item, isAttack, phase = 'state', resul
       flaskActive: (s?.flasks || []).some(slot => slot?.activeUntil > (s?.elapsed || 0)),
       energyShield: s?.barrier || 0,
       physicalAegisUp: false,
-      exertingWarcries: s?.warcries?.exerts > 0 ? 1 : 0,
+      exertingWarcries: empoweredAttackCount(s) > 0 ? 1 : 0,
     },
     recent: (key, seconds = 4) => {
       const age = (s?.elapsed ?? 0) - s?.recent?.[key];

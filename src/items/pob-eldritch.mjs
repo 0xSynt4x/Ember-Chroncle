@@ -1,6 +1,7 @@
 import {POB_ELDRITCH_FAMILIES} from '../data/pob-eldritch-data.mjs';
 import {parseLine, rollRange} from './pob-mods.mjs';
 import {SKILLS} from '../skills/skill-data.mjs';
+import {liveWarcryEffects} from '../skills/active-effects.mjs';
 
 export {POB_ELDRITCH_SOURCE} from '../data/pob-eldritch-data.mjs';
 
@@ -189,7 +190,7 @@ function multiplier({presence, effect}, s, isAttack) {
     const tags = SKILLS.find(skill => skill.id === s?.skillId)?.tags;
     return tags?.includes('法术') && !tags.includes('召唤') ? 1 : 0;
   }
-  if (['enduring', 'intimidating', 'ancestral'].includes(condition)) return s?.warcries?.id === condition ? 1 : 0;
+  if (['enduring', 'intimidating', 'ancestral'].includes(condition)) return liveWarcryEffects(s).some(effect => effect.definitionId === `pob-${condition}-cry`) ? 1 : 0;
   return s?.charges?.enabled ? s.charges.stacks[condition].length : 0;
 }
 

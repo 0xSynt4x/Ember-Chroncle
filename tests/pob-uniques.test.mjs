@@ -5,7 +5,7 @@ import {gearStats} from '../src/items/equipment-stats.mjs';
 import {grantCorruption} from '../src/items/corruption.mjs';
 import {createGame, generateItem, getStats, serializeGame, deserializeGame, perform, advanceGame, claimOffline, flaskFraction} from '../src/core/engine.mjs';
 import {drinkManaFlask, manaFlaskBase} from '../src/combat/mana-flask.mjs';
-import {warcryInfo} from '../src/skills/warcries.mjs';
+import {recentWarcryCount} from '../src/skills/active-effects.mjs';
 import {effectiveGemLevel} from '../src/core/systems.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -133,22 +133,25 @@ function fight(name, classId = 'witch', level = 65, tier = 9, skillId = classId 
   return game;
 }
 
-test('战吼施放完成后触发传奇攻击、施法、移动与元素增伤，四秒后失效', () => {
+test('战吼宝石释放后触发传奇攻击、施法、移动与元素增伤，四秒后失效', () => {
   const game = createGame('duelist', 46);
   game.level = 70;
   equipGemAttributes(game);
   wear(game, "Debeon's Dirge");
   wear(game, 'Deidbellow');
-  assert.ok(perform(game, 'warcry', {id:'enduring'}).ok);
+  const cry = createGemInstance(game, 'pob-enduring-cry', {level:20});
+  assert.ok(perform(game, 'gem-socket', {slot:'weapon', index:1, id:cry.id}).ok);
   const before = getStats(game);
   game.playerHp = before.maxHp;
   game.mana = before.manaCap;
+  game.autoFlask = false;
+  for (const slot of game.flasks) slot.mode = 'off';
   game.running = true;
   advanceGame(game, .25);
   Object.assign(game.enemy, {hp:1e8, maxHp:1e8, damage:1, interval:10});
   near(getStats(game).elementalDamagePct, before.elementalDamagePct);
-  advanceGame(game, .5);
-  assert.deepEqual(game.warcries.recent, [4]);
+  advanceGame(game, .75);
+  assert.equal(recentWarcryCount(game), 1);
   const during = getStats(game);
   near(during.attackSpeed - before.attackSpeed, .2);
   near(during.castSpeed - before.castSpeed, .2);
@@ -157,14 +160,21 @@ test('战吼施放完成后触发传奇攻击、施法、移动与元素增伤�
   assert.ok(during.interval < before.interval);
   assert.ok(during.damageParts.cold > before.damageParts.cold);
   advanceGame(game, 4);
-  assert.deepEqual(game.warcries.recent, []);
+  assert.equal(recentWarcryCount(game), 0);
   near(getStats(game).damageParts.cold, before.damageParts.cold);
-  wear(game, 'Redblade Banner');
-  wear(game, "Kaom's Command");
-  const info = warcryInfo(game, getStats(game));
-  const baseline = warcryInfo(game, before);
-  assert.ok(info.castTime < baseline.castTime);
-  near(info.cooldown, baseline.cooldown / 1.5);
+  // Redblade Banner 战吼冷却恢复 +50%、Kaom's Command 战吼速度：
+  // 以战吼宝石为主技能时应缩短其冷却与施放间隔。
+  const cryGame = createGame('duelist', 47);
+  cryGame.level = 70;
+  equipGemAttributes(cryGame);
+  equipActiveGem(cryGame, 'pob-enduring-cry', {level:20});
+  const baseline = getStats(cryGame);
+  wear(cryGame, 'Redblade Banner');
+  wear(cryGame, "Kaom's Command");
+  const boosted = getStats(cryGame);
+  assert.ok(boosted.interval < baseline.interval,
+    `warcry speed should shorten cast interval: ${boosted.interval} !< ${baseline.interval}`);
+  near(boosted.cooldown, 8 / (8 / baseline.cooldown + .5));
 });
 
 test('时光之潮提高两种药剂回复并每三秒补充充能，等级影响持续时间和药效', () => {
@@ -501,7 +511,7 @@ test('诗人之笔按角色等级整档提高宝石与攻击伤害，实用主�
 test('传奇近战怒火按真实命中获得并折算额外火焰，法术和怒火上限单独验证', () => {
   const game = fight("Kaom's Primacy", 'duelist');
   const belt = wear(game, "Bear's Girdle");
-  near(getStats(game).rageCap, 40);
+  near(getStats(game).rageCap, 60);
   game.seed = 10000;
   advanceGame(game, .25);
   assert.equal(game.rage.value, 5);

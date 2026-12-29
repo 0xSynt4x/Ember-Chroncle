@@ -1,370 +1,251 @@
 import test from 'node:test';
-import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {readWarcries} from '../tools/import-pob-warcries.mjs';
 import {createCharges} from '../src/combat/charges.mjs';
-import {createGame, perform, passivePoints, getStats} from '../src/core/engine.mjs';
-import {socketInfo} from '../src/items/sockets.mjs';
+import {createGame, perform, passivePoints, getStats, serializeGame, deserializeGame} from '../src/core/engine.mjs';
+import {exportBuild, importBuild} from '../src/core/builds.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
+import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {
-  WARCRIES, applyWarcryStats, chooseWarcry, exertWarcry, newWarcries, resetWarcries,
-  improveWarcryQuality, restoreWarcries, tickWarcries, warcryDamageTaken, warcryInfo,
+  ACTIVE_EFFECT_DEFINITIONS, liveWarcryEffects, empoweredAttackCount,
+  recentWarcryCount, resolveActiveEffect,
+} from '../src/skills/active-effects.mjs';
+import {
+  applyWarcryStats, applyWarcryUseEffects, clearWarcryEffects, exertWarcry,
+  warcryDamageTaken,
 } from '../src/skills/warcries.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+
+// Gem warcries only: the self-selected warcry engine (chooseWarcry /
+// improveWarcryQuality / tickWarcries / warcryInfo / s.warcries) was
+// deleted. Socketed warcry gems auto-cast and pay mana; buffs/exerts
+// live on s.activeEffects, Warning Call armour on s.warcryArmourBuff.
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
 const skill = id => SKILLS.find(entry => entry.id === id);
+const CRY_IDS = ['pob-intimidating-cry', 'pob-enduring-cry', 'pob-ancestral-cry'];
 
-function session(id = 'intimidating', level = 10) {
-  const s = createGame('duelist', 42);
-  s.level = level;
-  assert.ok(perform(s, 'skill', {skillId:'heavy'}).ok);
-  assert.ok(socketInfo(s).mainOK && socketInfo(s).mainActive, 'The fixture needs a live main gem in a matching linked socket.');
-  s.elapsed = 0;
-  s.enemy = {isBoss:false, rarity:'normal', startedAt:0, hp:100, maxHp:100};
-  s.mana = 100;
-  s.playerHp = 200;
-  s.barrier = 50;
-  s.charges = createCharges({enabled:true, sources:{warcry:true}});
-  assert.ok(chooseWarcry(s, id).ok);
-  return s;
+function effect(definitionId, empoweredLeft, {at = 9, until = 13, ...rest} = {}) {
+  return {instanceId: 'cry', definitionId, level: 20, quality: 0, at, until,
+    ...(empoweredLeft === undefined ? {} : {empoweredLeft}), ...rest};
 }
-
-function advance(s, r = {}, ticks = 1) {
-  let result;
-  for (let i = 0; i < ticks; i++) {
-    s.elapsed += .25;
-    result = tickWarcries(s, r, .25);
-  }
-  return result;
-}
-
-function bonuses(s, options = {}) {
-  const r = {
-    damagePct:0, meleePct:0, lifeRegenPct:0, movementSpeed:0, resistance:0,
-    maxFireResistance:0, maxColdResistance:0, maxLightningResistance:0, ...options,
+function state(effects = [], elapsed = 10) {
+  return {
+    elapsed, activeEffects: effects,
+    enemy: {hp: 100, maxHp: 100, startedAt: 0, threat: {taunt: null}},
+    charges: createCharges({enabled: true, sources: {warcry: true}}),
+    playerHp: 200,
   };
+}
+function bonuses(s, options = {}) {
+  const r = {armorPct: 0, damagePct: 0, meleePct: 0, ...options};
   applyWarcryStats(s, r);
   return r;
 }
 
-test('战吼源表逐级核对本地宝石，按角色等级解锁并封顶', (t) => {
-  if (!existsSync(new URL('../PathOfBuilding-dev/src/Data/Gems.lua', import.meta.url))) { t.skip('local PoB source snapshot not present'); return; }
-  assert.deepEqual(WARCRIES, readWarcries());
-  for (const gem of WARCRIES) {
-    assert.equal(gem.naturalMaxLevel, 20);
-    assert.deepEqual(gem.qualityStats, {'base_cooldown_speed_+%':2});
-    assert.equal(gem.levels.length, 40);
-    const s = session('off', gem.unlockLevel - 1);
-    assert.equal(chooseWarcry(s, gem.id).ok, false);
-    assert.equal(warcryInfo(s, {}, gem.id), null);
-    assert.equal(s.warcries.id, 'off');
-    for (const row of gem.levels) {
-      assert.deepEqual(row.attributes, {strength:Math.round((20 + (row.requirement - 3) * 3) * .7),dexterity:0,intelligence:0});
-      s.level = row.requirement;
-      const info = warcryInfo(s, {allWarcrySkillGemLevel:Math.max(0, row.level - gem.naturalMaxLevel)}, gem.id);
-      assert.equal(info.level, row.level);
-      assert.equal(info.cost, row.cost);
-      near(info.castTime, .8 / (1 + row.speed));
-      assert.equal(info.duration, row.duration);
-      assert.equal(info.cooldown, 8);
-    }
-    s.level = 100;
-    assert.equal(warcryInfo(s, {}, gem.id).level, 20);
+test('战吼宝石源表：三吼等级/耗魔/持续/冷却/品质词条按 PoB 数据', () => {
+  for (const id of CRY_IDS) {
+    const data = GEM_LEVEL_DATA[id];
+    assert.ok(data, id);
+    assert.equal(ACTIVE_EFFECT_DEFINITIONS[id].kind, 'warcry', id);
+    assert.equal(data.naturalMaxLevel, 20, id);
+    assert.deepEqual(data.qualityStats, {'base_cooldown_speed_+%': 2}, id);
+    assert.equal(data.levelRows.length, 40, id);
+    assert.ok(data.cooldowns.every(cooldown => cooldown === 8), id + ' cooldown 8s');
+    const first = data.levelRows[0], twentieth = data.levelRows[19];
+    assert.equal(twentieth.levelRequirement, 70, id);
+    assert.deepEqual(twentieth.attributes, {strength: 155, dexterity: 0, intelligence: 0}, id);
+    assert.equal(twentieth.manaCost, 19, id);
+    assert.equal(resolveActiveEffect(id, 1, 0).duration, 2.5, id);
+    assert.equal(resolveActiveEffect(id, 20, 0).duration, 3.4, id);
+    assert.ok(first.manaCost < twentieth.manaCost, id);
   }
-  assert.equal(chooseWarcry(session(), 'other').ok, false);
+  // Empower counts come from the gem source, per cry.
+  assert.equal(resolveActiveEffect('pob-intimidating-cry', 20, 0).empowerCount, 2);
+  assert.equal(resolveActiveEffect('pob-intimidating-cry', 20, 0).empowerDamageMultiplier, 2);
+  assert.equal(resolveActiveEffect('pob-ancestral-cry', 20, 0).empowerCount, 8);
+  assert.equal(resolveActiveEffect('pob-enduring-cry', 20, 0).empowerCount, null);
+  // Per-5-power buffs scale with the counted power (boss 20 / else 10
+  // in the engine cast context), capped by the source formula.
+  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 10}).stats.movementSpeed, .06);
+  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 20}).stats.movementSpeed, .12);
+  near(resolveActiveEffect('pob-enduring-cry', 20, 0, {power: 10}).stats.lifeRegenPct, .024);
+  near(resolveActiveEffect('pob-enduring-cry', 20, 0, {power: 20}).stats.lifeRegenPct, .048);
+  const ancestral = resolveActiveEffect('pob-ancestral-cry', 20, 0, {power: 20}).stats;
+  near(ancestral.resistance, .2);
+  near(ancestral.maxElementalResistance, .02);
 });
 
-test('战吼按最终属性选择最高可用 PoB 基础等级，加级保留基础门槛，需求减免逐项取整', () => {
-  for (const gem of WARCRIES) {
-    const s = session(gem.id, 70);
-    const base = warcryInfo(s, {strength:154,dexterity:0,intelligence:0});
-    assert.equal(base.base, 19);
-    assert.deepEqual(base.requirements, {level:68,strength:151,dexterity:0,intelligence:0});
-    assert.equal(base.requirementReason, '');
-    assert.deepEqual(base.next, {base:20,requirements:{level:70,strength:155,dexterity:0,intelligence:0}});
-    const boosted = warcryInfo(s, {strength:155,allWarcrySkillGemLevel:2});
-    assert.equal(boosted.level, 22);
-    assert.deepEqual(boosted.requirements, {level:70,strength:155,dexterity:0,intelligence:0});
-    assert.equal(boosted.next, null);
-    assert.equal(boosted.requirementReason, '');
-    const lowerBoosted = warcryInfo(s, {strength:154,allWarcrySkillGemLevel:2});
-    assert.equal(lowerBoosted.level, 21);
-    assert.deepEqual(lowerBoosted.requirements, base.requirements);
-    const reduced = warcryInfo(s, {strength:124,globalAttributeRequirementsPct:-.2});
-    assert.equal(reduced.base, 20);
-    assert.equal(reduced.requirements.strength, 124);
-    assert.equal(reduced.requirementReason, '');
-  }
-  const s = session('intimidating', 70);
-  const paused = {strength:28},ready = {strength:29};
-  assert.equal(advance(s, paused, 4).busy, false);
-  assert.equal(s.warcries.casts, 0);
-  assert.equal(s.mana, 100);
-  assert.equal(advance(s, ready).busy, true);
-  const paid = s.mana,remaining = s.warcries.castRemaining;
-  assert.ok(remaining > 0);
-  assert.equal(advance(s, paused, 4).busy, false);
-  assert.equal(s.mana, paid);
-  assert.equal(s.warcries.castRemaining, remaining);
-  restoreWarcries(s);
-  assert.equal(advance(s, ready, 3).busy, true);
-  assert.equal(s.warcries.casts, 1);
-  assert.equal(s.mana, paid);
-  assert.match(warcryInfo(s, paused).requirementReason, /力量 29，当前 28/);
-  assert.equal(warcryInfo(s, ready).next.requirements.strength, 35);
-});
-
-test('挂机升级后继续使用属性满足的战吼等级，补属性自动升档', () => {
-  const s = session('intimidating', 10);
-  const stats = {strength:29};
-  assert.equal(warcryInfo(s, stats).base, 1);
-  s.level = 70;
-  assert.equal(warcryInfo(s, stats).base, 1);
-  assert.equal(advance(s, stats, 4).busy, true);
-  assert.equal(s.warcries.casts, 1);
-  stats.strength = 35;
-  assert.equal(warcryInfo(s, stats).base, 2);
-  stats.strength = 155;
-  assert.equal(warcryInfo(s, stats).base, 20);
-});
-
-test('三种战吼品质逐点读取 PoB 冷却恢复速度，棱石支付与状态重置独立', () => {
-  const s = session('intimidating', 70);
-  s.currency = {gemcutter:60};
-  for (const gem of WARCRIES) {
-    chooseWarcry(s, gem.id);
-    const base = warcryInfo(s, {});
-    for (let quality = 0; quality <= 20; quality++) {
-      const info = warcryInfo(s, {warcryCooldownRecovery:.3});
-      assert.equal(info.quality, quality);
-      near(info.qualityCooldownRecovery, quality * .02);
-      near(info.cooldown, 8 / (1.3 + quality * .02));
-      near(info.castTime, base.castTime);
-      assert.equal(info.cost, base.cost);
-      assert.equal(info.duration, base.duration);
-      assert.equal(info.exerts, base.exerts);
-      if (quality < 20) assert.ok(improveWarcryQuality(s, gem.id).ok);
-    }
-    const before = s.currency.gemcutter;
-    assert.equal(improveWarcryQuality(s, gem.id).ok, false);
-    assert.equal(s.currency.gemcutter, before);
-    advance(s, {}, 4);
-    resetWarcries(s);
-    assert.equal(s.warcries.quality[gem.id], 20);
-    restoreWarcries(s);
-  }
-  assert.equal(s.currency.gemcutter, 0);
-  assert.deepEqual(s.warcries.quality, {intimidating:20,enduring:20,ancestral:20});
-  chooseWarcry(s, 'off');
-  restoreWarcries(s);
-  assert.deepEqual(s.warcries.quality, {intimidating:20,enduring:20,ancestral:20});
-  const unpaid = session();
-  unpaid.currency = {gemcutter:0};
-  assert.equal(improveWarcryQuality(unpaid, 'intimidating').ok, false);
-  unpaid.currency.gemcutter = 1;
-  assert.equal(improveWarcryQuality(unpaid, 'ancestral').ok, false);
-  assert.equal(improveWarcryQuality(unpaid, 'other').ok, false);
-  assert.equal(unpaid.currency.gemcutter, 1);
-  assert.equal(unpaid.warcries.quality.intimidating, 0);
-});
-
-test('首次施放只支付一次，施放中读档、切换和重选均保留已付费用及共享冷却', () => {
-  const s = session();
-  assert.deepEqual(advance(s), {busy:true, changed:false});
-  assert.equal(s.mana, 87);
-  near(s.warcries.castRemaining, .55);
-  const copy = structuredClone(s);
-  restoreWarcries(copy);
-  assert.deepEqual(advance(copy, {}, 3), {busy:true, changed:true});
-  assert.equal(copy.mana, 87);
-  assert.equal(copy.warcries.casts, 1);
-  assert.equal(copy.warcries.exerts, 2);
-  near(copy.warcries.cooldown, 7.8);
-  chooseWarcry(copy, 'intimidating');
-  assert.equal(copy.warcries.exerts, 2);
-  chooseWarcry(copy, 'off');
-  assert.equal(copy.warcries.exerts, 0);
-  assert.equal(copy.warcries.buffRemaining, 0);
-  advance(copy, {}, 4);
-  chooseWarcry(copy, 'enduring');
-  near(copy.warcries.cooldown, 6.8);
-  assert.equal(advance(copy).busy, false);
-  resetWarcries(copy);
-  assert.deepEqual(copy.warcries, {...newWarcries(), id:'enduring', casts:1});
-});
-
-test('缺少魔力时不锁定主技能，眩晕等待，血魔法和异能魔力沿用技能付款规则', () => {
-  const s = session();
-  s.mana = 12;
-  assert.deepEqual(advance(s), {busy:false, changed:false});
-  assert.equal(s.mana, 12);
-  s.stunTimer = .25;
-  assert.equal(advance(s, {manaDiscount:.25}).busy, false);
-  s.stunTimer = 0;
-  assert.equal(advance(s, {manaDiscount:.25, manaCostEfficiency:.2}).busy, true);
-  assert.equal(s.mana, 4);
-  for (const [talent,pool] of [['bloodMagic','playerHp'],['eldritchBattery','barrier']]) {
-    const other = session();
-    const before = other[pool];
-    advance(other, {[talent]:true}, 4);
-    assert.equal(other[pool], before - 13);
-    assert.equal(other.mana, 100);
+test('自选战吼引擎已删：无 s.warcries，perform 旧动作拒绝', () => {
+  const s = createGame('duelist', 42);
+  assert.equal('warcries' in s, false);
+  for (const [type, payload] of [
+    ['warcry', {id: 'intimidating'}], ['warcry', {id: 'off'}],
+    ['warcry-quality', {id: 'intimidating'}],
+  ]) {
+    assert.equal(perform(s, type, payload).ok, false, type);
+    assert.equal('warcries' in s, false, type);
   }
 });
 
-test('其他技能施放时战吼等待并保留已付施放进度，冷却和增益照常推进', () => {
-  const s = session();
-  const occupied = () => tickWarcries(s, {}, .25, true);
-  assert.deepEqual(occupied(), {busy:false, changed:false});
-  assert.equal(s.mana, 100);
-  advance(s);
-  const casting = structuredClone(s.warcries);
-  occupied();
-  assert.deepEqual(s.warcries, casting);
-  advance(s, {}, 3);
-  assert.equal(s.mana, 87);
-  const {cooldown, buffRemaining, tauntRemaining} = s.warcries;
-  occupied();
-  near(s.warcries.cooldown, cooldown - .25);
-  near(s.warcries.buffRemaining, buffRemaining - .25);
-  near(s.warcries.tauntRemaining, tauntRemaining - .25);
+test('威吓鼓舞只消耗合格近战行动，竭尽双倍并带竭尽增伤', () => {
+  const s = state([effect('pob-intimidating-cry', 3)]);
+  const r = {exertedAttackDamage: .2};
+  for (const [id, repeat] of [['cyclone', 1], ['split', 1], ['fireball', 1], ['heavy', 3]]) {
+    assert.deepEqual(exertWarcry(s, r, skill(id), {repeat}),
+      {doubleDamage: false, increased: 0}, id);
+  }
+  assert.equal(empoweredAttackCount(s), 3, 'ineligible actions consume nothing');
+  for (const id of ['double', 'heavy', 'cleave']) {
+    assert.deepEqual(exertWarcry(s, r, skill(id), {}),
+      {doubleDamage: true, increased: .2}, id);
+  }
+  assert.equal(empoweredAttackCount(s), 0);
+  assert.deepEqual(exertWarcry(s, r, skill('heavy'), {}),
+    {doubleDamage: false, increased: 0});
 });
 
-test('威吓嘲讽绑定当前目标，增益和近期计时独立，竭尽只消耗合格的近战行动', () => {
-  const s = session();
-  s.enemy.rarity = 'rare';
-  const r = {
-    extraExerts:1, warcryTauntDamageTaken:.08, warcryBuffEffect:.2, damagePerRecentWarcry:.15,
-    meleeDamagePerWarcrySecond:.1, exertedAttackDamage:.2,
-  };
-  advance(s, r, 4);
-  near(bonuses(s, r).movementSpeed, .072);
+test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率生效', () => {
+  const s = state([effect('pob-ancestral-cry', 8)]);
+  const r = {exertedAttackDamage: .35};
+  assert.equal(exertWarcry(s, r, skill('cleave')).increased, 0);
+  assert.equal(empoweredAttackCount(s), 8);
+  assert.deepEqual(exertWarcry(s, r, skill('smite')),
+    {doubleDamage: false, increased: .35});
+  assert.equal(empoweredAttackCount(s), 7);
+  // Warcry mastery: travel skills cannot be exerted.
+  const travel = SKILLS.find(entry => entry.tags.includes('位移')
+    && entry.tags.includes('近战') && entry.tags.includes('攻击'));
+  if (travel) {
+    assert.deepEqual(
+      exertWarcry(s, {...r, warcryCannotExertTravel: 1}, travel, {}),
+      {doubleDamage: false, increased: 0});
+    assert.equal(empoweredAttackCount(s), 7);
+  }
+  // Deidbell: chance for the exerted attack to not count.
+  const deidbell = state([effect('pob-intimidating-cry', 2)]);
+  assert.equal(exertWarcry(deidbell, {exertNotCountChance: .5},
+    skill('heavy'), {}, () => .1).doubleDamage, true);
+  assert.equal(empoweredAttackCount(deidbell), 2, 'not-count roll keeps the exert');
+  exertWarcry(deidbell, {exertNotCountChance: .5}, skill('heavy'), {}, () => .9);
+  assert.equal(empoweredAttackCount(deidbell), 1);
+});
+
+test('近期战吼增伤、增益秒数近战增伤与嘲讽承伤按存活效果结算，过期清零', () => {
+  const s = state([effect('pob-intimidating-cry', 2, {at: 8, until: 11.4})]);
+  s.enemy.threat.taunt = {kind: 'player', id: null, until: 11.4};
+  const r = {damagePerRecentWarcry: .15, meleeDamagePerWarcrySecond: .1,
+    warcryTauntDamageTaken: .08};
+  assert.equal(recentWarcryCount(s), 1);
+  assert.equal(liveWarcryEffects(s).length, 1);
+  // 2s into the buff: +15% recent damage, +20% melee (per-second).
+  near(bonuses(s, r).damagePct, .15);
+  near(bonuses(s, r).meleePct, .2);
+  // Taunted enemy: ascendancy +8%, Intimidating Cry +10% vs attacks.
   near(warcryDamageTaken(s, s.enemy, r, true), .18);
   near(warcryDamageTaken(s, s.enemy, r, false), .08);
-  assert.equal(warcryDamageTaken(s, {startedAt:1}, r, true), 0);
-  assert.equal(advance(s, r, 4).changed, true);
-  near(bonuses(s, r).meleePct, .1);
-  assert.equal(advance(s, r, 6).changed, true);
-  assert.equal(bonuses(s, r).movementSpeed, 0);
-  assert.equal(bonuses(s, r).meleePct, 0);
+  assert.equal(warcryDamageTaken(s, {threat: {taunt: null}}, r, true), 0);
+  assert.equal(warcryDamageTaken(s,
+    {threat: {taunt: {kind: 'totem', id: 1, until: 99}}}, r, true), 0,
+    'totem taunt is not a warcry taunt');
+  // Recent window (4s) lapses before the buff does: recent damage ends.
+  s.elapsed = 12.1;
+  s.activeEffects[0].until = 13;
+  s.enemy.threat.taunt.until = 13;
+  assert.equal(recentWarcryCount(s), 0);
+  near(bonuses(s, r).damagePct, 0);
+  // Buff expiry ends everything.
+  s.elapsed = 13;
+  assert.equal(liveWarcryEffects(s).length, 0);
+  near(bonuses(s, r).meleePct, 0);
   assert.equal(warcryDamageTaken(s, s.enemy, r, true), 0);
-  near(bonuses(s, r).damagePct, .15);
-  assert.equal(advance(s, r, 6).changed, true);
-  assert.equal(bonuses(s, r).damagePct, 0);
-  for (const [id,repeat] of [['cyclone',1],['split',1],['fireball',1],['heavy',3]]) {
-    assert.deepEqual(exertWarcry(s, r, skill(id), {repeat}), {doubleDamage:false, increased:0});
-  }
-  assert.equal(s.warcries.exerts, 3);
-  for (const id of ['double','heavy','cleave']) {
-    assert.deepEqual(exertWarcry(s, r, skill(id), {}), {doubleDamage:true, increased:.2});
-  }
-  assert.equal(s.warcries.exerts, 0);
-  assert.deepEqual(exertWarcry(s, r, skill('heavy'), {}), {doubleDamage:false, increased:0});
+  // Autoexerted warcries exert only: no recent/melee buff credit.
+  const auto = state([effect('pob-intimidating-cry', 2, {at: 8, autoexerted: true})]);
+  near(bonuses(auto, r).damagePct, 0);
+  near(bonuses(auto, r).meleePct, 0);
+  assert.equal(empoweredAttackCount(auto), 2, 'autoexerted exerts still count');
 });
 
-test('坚决按威力回复生命，产球遵守来源、上限和战争召唤', () => {
-  const s = session('enduring');
-  s.enemy.rarity = 'rare';
-  advance(s, {}, 4);
-  near(bonuses(s).lifeRegenPct, .04);
-  assert.deepEqual(s.charges.stacks.endurance, [4,4]);
-  assert.equal(s.charges.stats.hits, 0);
-  assert.equal(s.warcries.exerts, 0);
-  for (const callToArms of [true,false]) {
-    const boss = session('enduring');
-    boss.enemy.isBoss = true;
-    const r = {callToArms, warcryPower:.5, warcryBuffEffect:.2, warcryDuration:.2, warcryTauntDamageTaken:.08};
-    // Call to Arms (3.19): instant cast, shared cooldown; duration, buff
-    // and charge grant are unchanged. Instant cast completes on the
-    // first tick, so after 4 ticks 2.25s of the 3s buff remain.
-    advance(boss, r, 4);
-    assert.equal(boss.warcries.power, 30);
-    assert.equal(boss.warcries.tauntRemaining, callToArms ? 2.25 : 3);
-    assert.equal(boss.warcries.buffRemaining, callToArms ? 2.25 : 3);
-    assert.equal(boss.charges.stacks.endurance.length, 3);
-    near(bonuses(boss, r).lifeRegenPct, .12);
-    assert.equal(warcryInfo(boss, r).castTime, callToArms ? 0 : warcryInfo(boss, {}).castTime);
-    near(warcryDamageTaken(boss, boss.enemy, r, true), .08);
-  }
+test('Warning Call 护甲增益按威力封顶、按时钟过期', () => {
+  const s = state();
+  const warning = {warcryArmourPer5PowerPct: .25, warcryArmourDuration: 8,
+    warcryArmourCapPct: 1};
+  applyWarcryUseEffects(s, warning, 12, 4, () => 0);
+  assert.deepEqual(s.warcryArmourBuff, {pct: .5, until: 18});
+  near(bonuses(s).armorPct, .5);
+  applyWarcryUseEffects(s, warning, 40, 4, () => 0);
+  near(s.warcryArmourBuff.pct, 1, 'capped at 100%');
+  s.elapsed = 17.75;
+  near(bonuses(s).armorPct, 1);
+  s.elapsed = 18;
+  near(bonuses(s).armorPct, 0, 'expired at until');
 });
 
-test('先祖战吼按威力提高元素抗性和上限，仅打击可用，战争召唤保留竭尽', () => {
-  const s = session('ancestral', 16);
-  s.enemy.isBoss = true;
-  const r = {warcryPower:.25, warcryBuffEffect:.2, exertedAttackDamage:.35};
-  advance(s, r, 4);
-  const stats = bonuses(s, r);
-  near(stats.resistance, .3);
-  for (const type of ['Fire','Cold','Lightning']) near(stats[`max${type}Resistance`], .024);
-  assert.equal(s.warcries.exerts, 8);
-  assert.equal(exertWarcry(s, r, skill('cleave')).increased, 0);
-  assert.equal(s.warcries.exerts, 8);
-  assert.deepEqual(exertWarcry(s, r, skill('smite')), {doubleDamage:false, increased:.35});
-  assert.equal(s.warcries.exerts, 7);
-  resetWarcries(s);
-  advance(s, {...r,callToArms:true}, 4);
-  assert.ok(bonuses(s, r).resistance > 0, 'Call to Arms keeps the buff');
-  assert.equal(s.warcries.exerts, 8);
-  // Shared cooldown: switching warcry does not refresh it.
-  const shared = session('enduring');
-  advance(shared, {callToArms:true}, 1);
-  assert.ok(shared.warcries.cooldown > 0);
-  const cooldown = shared.warcries.cooldown;
-  assert.ok(chooseWarcry(shared, 'intimidating').ok);
-  assert.equal(shared.warcries.cooldown, cooldown);
+test('clearWarcryEffects 只清战吼效果与护甲增益，保留其他主动效果', () => {
+  const s = state([
+    effect('pob-intimidating-cry', 2),
+    effect('pob-enduring-cry', undefined),
+    {instanceId: 'curse', definitionId: 'pob-enfeeble', level: 20, quality: 0, at: 9, until: 20},
+  ]);
+  s.warcryArmourBuff = {pct: .5, until: 18};
+  clearWarcryEffects(s);
+  assert.deepEqual(s.activeEffects.map(entry => entry.definitionId), ['pob-enfeeble']);
+  assert.equal('warcryArmourBuff' in s, false);
+  assert.equal(empoweredAttackCount(s), 0);
 });
 
-test('战吼速度和冷却小数跨帧保留，连续施放次数与实际周期吻合', () => {
-  const s = session('intimidating', 70);
-  s.mana = 1e5;
-  const r = {warcrySpeed:.15, warcryCooldownRecovery:.47};
-  const {castTime, cooldown} = warcryInfo(s, r);
-  near(castTime, .8 / 1.53);
-  near(cooldown, 8 / 1.47);
-  advance(s, r, 4000);
-  assert.equal(s.warcries.casts, 1 + Math.floor((s.elapsed - castTime) / (castTime + cooldown)));
-  restoreWarcries(s);
+test('旧存档 warcries 字段读档删除，仅迁移存活的护甲增益；伪造护甲增益丢弃', () => {
+  const s = createGame('duelist', 42);
+  const baseArmorPct = getStats(s).armorPct;
+  const legacy = JSON.parse(serializeGame(s));
+  legacy.warcries = {id: 'intimidating',
+    quality: {intimidating: 20, enduring: 0, ancestral: 0},
+    casts: 99, exerts: 2, armourBuffPct: .5, armourBuffRemaining: 6};
+  const loaded = deserializeGame(JSON.stringify(legacy));
+  assert.equal('warcries' in loaded, false);
+  assert.deepEqual(loaded.warcryArmourBuff, {pct: .5, until: loaded.elapsed + 6});
+  near(getStats(loaded).armorPct - baseArmorPct, .5);
+  // No live armour buff in the legacy record: nothing migrates.
+  const plain = JSON.parse(serializeGame(s));
+  plain.warcries = {id: 'off', quality: {}, armourBuffPct: 0, armourBuffRemaining: 0};
+  const plainLoaded = deserializeGame(JSON.stringify(plain));
+  assert.equal('warcries' in plainLoaded, false);
+  assert.equal(plainLoaded.warcryArmourBuff, undefined);
+  // A forged out-of-range armour buff is dropped, not honoured.
+  const forged = JSON.parse(serializeGame(s));
+  forged.warcryArmourBuff = {pct: 99, until: forged.elapsed + 9999};
+  assert.equal(deserializeGame(JSON.stringify(forged)).warcryArmourBuff, undefined);
+  // A valid current-format armour buff survives the round trip.
+  const current = JSON.parse(serializeGame(s));
+  current.warcryArmourBuff = {pct: .5, until: current.elapsed + 6};
+  const currentLoaded = deserializeGame(JSON.stringify(current));
+  assert.deepEqual(currentLoaded.warcryArmourBuff, {pct: .5, until: current.elapsed + 6});
 });
 
-test('战吼存档拒绝伪造的种类、等级、时间、次数、目标和竭尽', () => {
-  const s = session();
-  advance(s, {}, 4);
-  restoreWarcries(s);
-  for (const patch of [
-    {id:'invalid'}, {id:'ancestral'}, {id:'off'}, {castRemaining:.3}, {cooldown:Infinity},
-    {casts:-1}, {recent:[5]}, {recent:[2,3]}, {exerts:4}, {power:1.5}, {targetStartedAt:3},
-    {buffElapsed:8}, {buffRemaining:10}, {tauntRemaining:NaN}, {id:'enduring',exerts:1},
-    {quality:null}, {quality:{intimidating:0,enduring:0}},
-    {quality:{intimidating:21,enduring:0,ancestral:0}},
-    {quality:{intimidating:.5,enduring:0,ancestral:0}},
-    {quality:{intimidating:0,enduring:0,ancestral:0,other:0}},
-  ]) {
-    assert.throws(() => restoreWarcries({...s, warcries:{...s.warcries, ...patch}}), /战吼记录/);
-  }
-});
-
-test('战吼数值按源表结算（角色页自选卡已删，镶嵌宝石自动释放）', () => {
-  const s = session();
-  const info = warcryInfo(s, {});
-  assert.equal(info.cost, 13);
-  near(info.castTime, .8);
-  assert.equal(info.cooldown, 8);
-  assert.equal(info.duration, 2.5);
-  advance(s);
-  assert.ok(s.warcries.castRemaining > 0);
-  advance(s, {}, 3);
-  assert.equal(s.warcries.exerts, 2);
-  s.currency = {gemcutter:1};
-  improveWarcryQuality(s, 'intimidating');
-  assert.equal(s.warcries.quality.intimidating, 1);
-  near(warcryInfo(s, {}).cooldown, 8 / 1.02);
+test('构筑方案不再导出 warcry 字段，旧方案 warcry/warcryQuality 导入忽略', () => {
+  const s = createGame('duelist', 46);
+  s.level = 70;
+  equipGemAttributes(s);
+  const heavy = createGemInstance(s, 'heavy');
+  assert.ok(perform(s, 'gem-socket', {slot: 'weapon', index: 0, id: heavy.id}).ok);
+  const cry = createGemInstance(s, 'pob-enduring-cry', {level: 20});
+  assert.ok(perform(s, 'gem-socket', {slot: 'weapon', index: 1, id: cry.id}).ok);
+  const parsed = JSON.parse(exportBuild(s));
+  assert.equal('warcry' in parsed.build, false);
+  assert.equal('warcryQuality' in parsed.build, false);
+  parsed.build.warcry = 'enduring';
+  parsed.build.warcryQuality = {enduring: 20};
+  const box = importBuild(JSON.stringify(parsed));
+  assert.equal('warcries' in box, false);
+  // The socketed Enduring Cry gem still drives the charge source.
+  assert.equal(box.charges.sources.warcry, true);
 });
 
 test('战争召唤基石真消费天赋点', () => {
   const s = createGame('duelist', 42);
   s.level = 100;
   const before = passivePoints(s);
-  const result = perform(s, 'allocate-path', {nodeId:'pob-23090'});
+  const result = perform(s, 'allocate-path', {nodeId: 'pob-23090'});
   assert.ok(result.ok, result.message);
   assert.ok(s.allocated.includes('pob-23090'));
   // Every node on the route, keystone included, spends a real point.

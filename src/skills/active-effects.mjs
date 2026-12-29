@@ -62,7 +62,7 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     unsupported: ['alchemists_mark_grant_attacker_x_flask_charges_when_hit_once_per_3s 药剂充能未建模']},
   // Warcries (empower next melee attacks; power assumed from current enemy)
   'pob-enduring-cry': {name: '坚决战吼', kind: 'warcry',
-    effects: [['enduring_cry_life_regeneration_rate_per_minute_%_per_5_power_up_to_cap', 'const', 'regenPct', 0.0001]],
+    effects: [['enduring_cry_life_regeneration_rate_per_minute_%_per_5_power_up_to_cap', 'const', 'lifeRegenPct', 0.0001]],
     charges: {type: 'endurance', perPowerStat: 'endurance_charge_granted_per_X_monster_power_during_endurance_warcry'},
     unsupported: ['warcry_speed_+% 只影响施放速度']},
   'pob-rallying-cry': {name: '集结战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
@@ -252,7 +252,7 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
 }
 
 export function liveActiveEffects(state) {
-  return (state.activeEffects ?? []).filter(effect => effect.until > state.elapsed);
+  return (state?.activeEffects ?? []).filter(effect => effect.until > state.elapsed);
 }
 
 export function activeEffectSignature(state) {
@@ -271,8 +271,15 @@ export function applyActiveEffectStats(state, stats) {
     if (!resolved) continue;
     // Autoexertion warcries exert only: no buffs or charges to you/allies.
     if (effect.autoexerted) continue;
+    const buffScale = resolved.kind === 'warcry'
+      ? 1 + (stats.warcryBuffEffect || 0) : 1;
     for (const [field, value] of Object.entries(resolved.stats)) {
-      stats[field] = (stats[field] ?? 0) + value;
+      stats[field] = (stats[field] ?? 0) + value * buffScale;
+      if (field === 'maxElementalResistance') {
+        for (const key of ['maxFireResistance', 'maxColdResistance',
+          'maxLightningResistance'])
+          stats[key] = (stats[key] ?? 0) + value * buffScale;
+      }
     }
     if (effect.addedLightning) {
       stats.addedLightningMin = (stats.addedLightningMin ?? 0) + effect.addedLightning;
@@ -301,6 +308,22 @@ export function guardAbsorb(state, damage) {
     remaining -= absorbed;
   }
   return remaining;
+}
+
+// Gem warcry state lives on activeEffects (the self-selected warcry
+// engine was deleted 2026-12-29; socketed warcry gems are the only
+// source). These helpers are the shared read side.
+export function liveWarcryEffects(state) {
+  return liveActiveEffects(state)
+    .filter(effect => ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind === 'warcry');
+}
+export function empoweredAttackCount(state) {
+  return liveWarcryEffects(state)
+    .reduce((sum, effect) => sum + (effect.empoweredLeft || 0), 0);
+}
+export function recentWarcryCount(state, seconds = 4) {
+  return liveWarcryEffects(state)
+    .filter(effect => (state?.elapsed ?? 0) - effect.at < seconds).length;
 }
 
 export function consumeEmpoweredAttack(state) {

@@ -260,8 +260,7 @@ const RULES = [
   [/^Auras from your Skills have (\d+)% increased Effect on you for each Herald affecting you, up to (?:a maximum of )?(\d+)%$/, m => S({auraEffectOnYouPerHeraldPct: pct(m[1]), auraEffectOnYouPerHeraldCapPct: pct(m[2])}, `每个影响你的捷使你的技能光环对你的效果 +${m[1]}%，上限 ${m[2]}%`)],
   // --- Cluster notables: warcries / exerted / taunt / intimidate / hallowing ---
   // On-warcry effects are consumed in skills/warcries.mjs
-  // (applyWarcryUseEffects) for both the auto-warcry system and gem
-  // warcries; magnitudes below are parsed, never hardcoded there.
+  // (applyWarcryUseEffects) for gem warcries; magnitudes below are parsed, never hardcoded there.
   [/^Warcries have (\d+)% Chance to grant an Endurance, Frenzy or Power Charge per Power$/, m => S({warcryChargeChancePerPower: pct(m[1])}, `战吼每点威力有 ${m[1]}% 几率给予一颗耐力、狂怒或暴击球`)],
   [/^Enemies Taunted by your Warcries are Intimidated$/, () => S({warcryTauntIntimidates: 1}, '被你的战吼嘲讽的敌人被威吓')],
   [/^When you Warcry, you and nearby Allies gain Onslaught for (\d+) seconds$/, m => S({warcryOnslaughtDuration: Number(m[1])}, `使用战吼时，你与附近盟友获得猛攻 ${m[1]} 秒`)],

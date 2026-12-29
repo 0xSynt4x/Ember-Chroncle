@@ -118,7 +118,7 @@ test('战吼/咒术/捷范围：对应技能使用时才折入', () => {
   const warcry = state('cleave');
   allocate(warcry, 64181); // 战吼范围 +20%
   near(getStats(warcry).scopedAreaPct, 0);
-  warcry.warcries.id = 'pob-rallying-cry';
+  warcry.place(1, 'pob-rallying-cry');
   near(getStats(warcry).scopedAreaPct, .2);
 
   const hex = state('fireball', 'wand');

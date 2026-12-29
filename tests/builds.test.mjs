@@ -420,31 +420,48 @@ test('build v5 exports gem instances and reservation pools with reset combat run
   assert.equal('curseOrder' in getStats(copy).mechanicAccess,false);
 });
 
-test('战吼品质经真实棱石入口保存到构筑，导入后的品质记录相互独立',()=>{
+test('战吼宝石品质经真实棱石入口保存到构筑，导入后相互独立，旧战吼字段导入忽略不导出',()=>{
   const live=createGame('duelist',98);
   live.level=70;
+  equipGemAttributes(live);
   live.currency.gemcutter=9;
-  assert.ok(perform(live,'warcry',{id:'intimidating'}).ok);
-  for(const [id,quality] of [['intimidating',2],['enduring',3],['ancestral',4]]){
-    for(let i=0;i<quality;i++)assert.ok(perform(live,'warcry-quality',{id}).ok);
+  const body=generateItem(live,70,'normal','body');
+  body.sockets=createSocketLayout(Array(4).fill('白'),[[0,1,2,3]]);
+  live.equipment.body=body;
+  const cries={};
+  for(const [index,id] of ['pob-intimidating-cry','pob-enduring-cry','pob-ancestral-cry'].entries()){
+    const instance=createGemInstance(live,id,{level:20});
+    cries[id]=instance;
+    assert.ok(perform(live,'gem-socket',{slot:'body',index,id:instance.id}).ok);
+  }
+  for(const [id,quality] of [['pob-intimidating-cry',2],['pob-enduring-cry',3],['pob-ancestral-cry',4]]){
+    for(let i=0;i<quality;i++)assert.ok(perform(live,'currency-use',{currency:'gemcutter',id}).ok);
   }
   assert.equal(live.currency.gemcutter,0);
+  const qualities=state=>Object.fromEntries(Object.entries(cries)
+    .map(([id,instance])=>[id,state.gemInstances[instance.id].quality]));
+  const expected={'pob-intimidating-cry':2,'pob-enduring-cry':3,'pob-ancestral-cry':4};
   const saved=deserializeGame(serializeGame(live));
-  assert.deepEqual(saved.warcries.quality,{intimidating:2,enduring:3,ancestral:4});
+  assert.deepEqual(qualities(saved),expected);
+  assert.equal(saved.warcries,undefined);
   const text=exportBuild(saved),a=importBuild(text),b=importBuild(text);
-  assert.deepEqual(JSON.parse(text).build.warcryQuality,saved.warcries.quality);
-  assert.deepEqual(a.warcries.quality,saved.warcries.quality);
-  assert.equal(a.warcries.id,'intimidating');
-  a.warcries.quality.intimidating++;
-  assert.deepEqual(b.warcries.quality,saved.warcries.quality);
+  const packet=JSON.parse(text);
+  assert.equal(Object.hasOwn(packet.build,'warcry'),false);
+  assert.equal(Object.hasOwn(packet.build,'warcryQuality'),false);
+  assert.deepEqual(qualities(a),expected);
+  a.gemInstances[cries['pob-intimidating-cry'].id].quality++;
+  assert.deepEqual(qualities(b),expected);
+  // Legacy self-selected warcry fields: accepted on import, ignored.
   for(const mutate of [
-    p=>delete p.build.warcryQuality,
-    p=>p.build.warcryQuality.intimidating=21,
-    p=>p.build.warcryQuality.ancestral=.5,
-    p=>p.build.warcryQuality.unknown=1,
+    p=>{p.build.warcry='intimidating';p.build.warcryQuality={intimidating:2,enduring:3,ancestral:4};},
+    p=>p.build.warcryQuality={intimidating:21},
+    p=>p.build.warcryQuality={ancestral:.5},
+    p=>{p.build.warcry='bogus';p.build.warcryQuality={unknown:1};},
   ]){
-    const packet=JSON.parse(text);mutate(packet);
-    assert.throws(()=>importBuild(JSON.stringify(packet)));
+    const legacy=JSON.parse(text);mutate(legacy);
+    const imported=importBuild(JSON.stringify(legacy));
+    assert.equal(imported.warcries,undefined);
+    assert.deepEqual(qualities(imported),expected);
   }
 });
 

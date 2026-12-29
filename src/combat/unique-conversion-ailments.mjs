@@ -1,6 +1,7 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {enemyMarked} from '../skills/curse-gems.mjs';
+import {empoweredAttackCount} from '../skills/active-effects.mjs';
 
 // B7 fold: conversion/ailment unique lines that need live state the
 // text-only channel (unique-effects.mjs) and the conditional context
@@ -104,7 +105,7 @@ export function uniqueConversionSignature(s) {
       + (alive && e.brittleUntil > s.elapsed ? 1 : 0)
       + (alive && e.sappedUntil > s.elapsed ? 1 : 0),
     alive && enemyMarked(s, e) ? 1 : 0,
-    s?.warcries?.exerts > 0 ? 1 : 0,
+    empoweredAttackCount(s) > 0 ? 1 : 0,
     u?.aspectKind === 'cat' ? u.aspectPhase : -1,
     (s?.playerAilments?.bleeds || []).some(b => b.remaining > 0) ? 1 : 0,
     ['ignite', 'freeze', 'shock'].map(k => s?.playerAilments?.[k] > 0 ? 1 : 0).join(''),
@@ -160,7 +161,7 @@ export function uniqueConversionStats(s, skill, result) {
       + sumRolled(s, LINES.vulconus) / 100;
 
   // Akoya's Gaze: attacks that are not exerted deal no damage.
-  if (isAttack && has(s, LINES.akoya) && !(s?.warcries?.exerts > 0))
+  if (isAttack && has(s, LINES.akoya) && !(empoweredAttackCount(s) > 0))
     result.dealNoAllDamage = 1;
 
   // Beacon of Madness: all damage inflicts poison under Glorious Madness

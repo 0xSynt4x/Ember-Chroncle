@@ -21,6 +21,7 @@
 // of being approximated (repo AGENTS.md).
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {grantSkillCharge, grantChargesToMax} from '../combat/charges.mjs';
+import {liveWarcryEffects} from '../skills/active-effects.mjs';
 import {clusterForGroup} from '../core/mastery.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
@@ -64,7 +65,7 @@ export function newAscSys() {
     spellCastTimes: [], trapMineEvents: [], corpseConsumeEvents: [],
     lastTrapMineCount: null, lastCorpsesConsumed: null,
     lastFlaskUseAt: null, lastCritAt: null, lastNonCritAt: null,
-    lastKillAt: null, lastWarcryCasts: null, cleanseTimer: 0,
+    lastKillAt: null, lastWarcryAt: null, cleanseTimer: 0,
     witherTimer: 0, enduranceTimer: 0, frenzyTimer: 0,
     consumeRegenUntil: 0, panel: {},
     // 45-line batch: Primal Aegis pool, Bone Armour buff/cooldown,
@@ -986,12 +987,12 @@ export function tickAscSystems(s, stats, dt, random) {
       }
     }
   }
-  // War Bringer rage grant/sacrifice on warcry casts.
-  if ((stats.warcryRageGrant || stats.warcryRageSacrifice) &&
-      s.warcries?.casts != null) {
-    if (a.lastWarcryCasts != null && s.warcries.casts > a.lastWarcryCasts &&
-        s.rage) {
-      const power = s.warcries.power || 0;
+  // War Bringer rage grant/sacrifice on gem warcry casts.
+  if (stats.warcryRageGrant || stats.warcryRageSacrifice) {
+    const lastCastAt = Math.max(-1,
+      ...liveWarcryEffects(s).map(effect => effect.at));
+    if (a.lastWarcryAt != null && lastCastAt > a.lastWarcryAt && s.rage) {
+      const power = s.enemy?.isBoss ? 20 : 10;
       if (stats.warcryRageGrant && s.rage.value < 25)
         s.rage.value = Math.min(stats.rageCap || 50,
           s.rage.value + Math.floor(power / 5) * 10);
@@ -1001,7 +1002,7 @@ export function tickAscSystems(s, stats, dt, random) {
       }
       s.recent.warcry = now;
     }
-    a.lastWarcryCasts = s.warcries.casts;
+    a.lastWarcryAt = lastCastAt;
   }
   if (stats.enduranceChargeOnStunChance && s.recent?.stunEnemy != null &&
       a.lastStunAt !== s.recent.stunEnemy) {

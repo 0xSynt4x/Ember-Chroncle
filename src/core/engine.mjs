@@ -5,7 +5,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem,castActiveEffect,guardOnCooldown,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS} from '../skills/active-effects.mjs';
+import {isActiveEffectGem,castActiveEffect,guardOnCooldown,applyActiveEffectStats,activeEffectSignature,guardAbsorb,consumeEmpoweredAttack,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS,liveWarcryEffects} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -67,7 +67,7 @@ export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
 import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
-import {newWarcries,resetWarcries,chooseWarcry,improveWarcryQuality,tickWarcries,applyWarcryStats,warcryDamageTaken,exertWarcry,restoreWarcries,applyWarcryUseEffects} from '../skills/warcries.mjs';
+import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,clearWarcryEffects} from '../skills/warcries.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from './class-rules.mjs';
@@ -116,7 +116,7 @@ const recentKeys=new Set(['movement','stunEnemy','lifeFlask','minionSkill','crit
   'totemSummon','curseEnemy','cursedKill','minionDeath','heraldCrit',
   'mainHandHit','offHandHit','savageHit','castSpell','chillEnemy','spentLife',
   'consumeCorpse','guardLost','playerignite','playerfreeze','playershock','playerchill',
-  'fireSkill','vaalSkill','stanceChange','weaponCrit','uniqueHit','mineDetonate',
+  'fireSkill','vaalSkill','stanceChange','weaponCrit','uniqueHit','mineDetonate','warcry',
   // Slot drinks record 'flask_'+base.id for every flask base (life/mana/
   // hybrid tiers included); derive from the base table so a new base
   // cannot outrun this whitelist and break save loading. The kind keys
@@ -522,7 +522,6 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.delayedLifeLoss = [];
   s.leech=createLeechState();
   s.charges=createCharges();
-  s.warcries=newWarcries();
   s.manaFlask=newManaFlask(s.level);
   s.playerAilments=newPlayerAilments();
   s.rage=newRage();
@@ -1411,7 +1410,6 @@ function applyRejuvenationTotemStats(s, result) {
 const advancingStates=new WeakSet();
 const statsCache=new WeakMap();
 function statsFingerprint(s,context){
-  const w=s.warcries||{};
   return JSON.stringify([
     s.level,s.classId,s.ascendancy,s.ascAllocated,s.allocated,s.clusterAlloc,
     // s.gems/s.gemQuality are projections of gemInstances + context
@@ -1427,8 +1425,9 @@ function statsFingerprint(s,context){
     (s.flasks||[]).map(slot=>[slot.flask,slot.mode,slot.threshold,
       slot.activeUntil>s.elapsed,Boolean(slot.tinctureActive),
       slot.lifeRateUntil>s.elapsed,slot.manaRateUntil>s.elapsed]),
-    [w.id,w.exerts,w.power,w.buffRemaining>0,Math.floor(w.buffElapsed||0),
-      w.armourBuffPct,w.armourBuffRemaining>0,w.recent?.length,w.quality],
+    [liveWarcryEffects(s).map(effect=>[effect.definitionId,effect.empoweredLeft||0,
+      Math.floor(s.elapsed-effect.at)]),
+      s.warcryArmourBuff?.until>s.elapsed?s.warcryArmourBuff.pct:0],
     s.allies?.mode,(s.allies?.units||[]).map(unit=>[unit.kind,unit.id,unit.hp>0]),
     [s.fortifyStacks,s.fortifyTimer>0,s.ghostShrouds,s.barrier>0,
       s.blessingUntil>s.elapsed,s.phasingUntil>s.elapsed,
@@ -2129,7 +2128,7 @@ function calculateStats(s,inactiveEquipment={},context){
     // totem placement / melee splash area and flat melee strike range
     // fold into the ordinary areaOfEffectPct channel at the same rate,
     // only while the matching skill type is in use (main skill, equipped
-    // auxiliary gem, active herald/deployment, selected warcry).
+    // auxiliary gem, active herald/deployment, socketed warcry).
     // packMultiplier then applies the usual .5 weight and 2.5 cap.
     // Flat strike range converts at +1 = +10% area equivalent, the
     // weapon-range precedent's magnitude; sword/shield/nearby variants
@@ -2158,7 +2157,6 @@ function calculateStats(s,inactiveEquipment={},context){
         ||(s.flasks||[]).some(slot=>slot.curseAura
           &&slot.activeUntil>s.elapsed);
       const warcryInUse=skill.tags.includes('战吼')
-        ||Boolean(s.warcries?.id&&s.warcries.id!=='off')
         ||equippedActive.some(member=>
           ACTIVE_EFFECT_DEFINITIONS[member.definition?.id]?.kind==='warcry');
       // Native totem/brand gems carry no 图腾/烙印 tag on every runtime
@@ -2882,6 +2880,20 @@ function calculateStats(s,inactiveEquipment={},context){
   if (result.socketedCooldownFlat)
     result.cooldown = (result.cooldown || 0) + result.socketedCooldownFlat;
   // Brand Recall cooldown recovery (flat passive + per-brand, capped).
+  if(skill.tags.includes('战吼')){
+    const rowSpeed=(GEM_LEVEL_DATA[skill.id]?.levelRows?.[result.gemLevel-1]
+      ?.statValues?.['warcry_speed_+%']||0)/100;
+    result.interval=result.callToArms?.25
+      :result.interval/(1+(result.warcrySpeed||0)+rowSpeed);
+    if(result.warcryIgnoreCooldown)result.cooldown=0;
+    else if(result.warcryCooldownSet!==undefined)
+      result.cooldown=result.warcryCooldownSet;
+    else if(result.cooldown>0){
+      const qualityRecovery=(GEM_LEVEL_DATA[skill.id]?.qualityStats?.['base_cooldown_speed_+%']||0)
+        *(s.gemQuality?.[skill.id]||0)/100;
+      result.cooldown/=1+(result.warcryCooldownRecovery||0)+qualityRecovery;
+    }
+  }
   if(skill.id==='pob-brand-recall'&&result.cooldown>0){
     const brands=(s.deployments?.instances||[])
       .filter(d=>d.kind==='brand'&&d.status==='active')
@@ -3870,7 +3882,7 @@ function defeat(s){
   const minionSource=s.allies.mode==='minion'&&skillFor(s)?.effects?.minion?s.skillId:null;
   dismiss(s);
   if(minionSource)s.allies.sourceSkillId=minionSource;
-  resetWarcries(s);
+  clearWarcryEffects(s);
   s.charges.stacks=createCharges().stacks;
   s.leech=createLeechState();
   s.ghostShrouds=0;delete s.elementalOverloadUntil;delete s.divineShieldPrevented;delete s.letheDotSince;
@@ -4492,24 +4504,43 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       endurance = s.charges.stacks.endurance.length;
       if (endurance) consumeCharges(s.charges, 'endurance', endurance);
     }
+    const warcryPower = ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry'
+      ? Math.max(stats.warcryMinimumPower || 0, stats.warcryInfinitePower ? 30
+        : Math.floor((e?.isBoss ? 20 : 10) * (1 + (stats.warcryPower || 0))))
+      : e?.isBoss ? 20 : 10;
     const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
-      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana,
-        durationFactor: stats.skillDurationFactor ?? 1,
+      {boss: Boolean(e?.isBoss), power: warcryPower, enduranceCharges: endurance, mana: s.mana,
+        durationFactor: (stats.skillDurationFactor ?? 1)
+          * (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry'
+            ? 1 + (stats.warcryDuration || 0) : 1),
         cooldownRecovery: stats.globalCooldownRecovery || 0});
+    if (effect?.empoweredLeft > 0 && stats.extraExerts)
+      effect.empoweredLeft += stats.extraExerts;
     if (!effect) return false;
     if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
     noteGuardUse(s, stats, skill.id);
     if (skill.id === 'pob-enduring-cry' && s.charges?.enabled) {
-      const gain = Math.min(s.charges.cap.endurance - s.charges.stacks.endurance.length, 1);
+      const perCharge = GEM_LEVEL_DATA[skill.id]?.constantStats
+        ?.endurance_charge_granted_per_X_monster_power_during_endurance_warcry || 10;
+      const gain = Math.min(s.charges.cap.endurance - s.charges.stacks.endurance.length,
+        Math.floor(warcryPower / perCharge));
       for (let i = 0; i < gain; i++) grantSkillCharge(s.charges, 'endurance');
     }
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
-      // Gem warcries taunt like the auto-warcry system and trigger the
+      // Gem warcries taunt and trigger the
       // cluster on-warcry effects; power follows the cast context above.
       const duration = Math.max(0, effect.until - s.elapsed);
       if (e?.hp > 0) applyTaunt(e, {kind:'player'}, s.elapsed, duration);
-      applyWarcryUseEffects(s, stats, e?.isBoss ? 20 : 10, duration, () => random(s));
+      // Haunting Shout: enemies taunted by your warcries are intimidated
+      // for as long as the warcry taunt holds.
+      if (e?.hp > 0 && stats.warcryTauntIntimidates)
+        e.intimidateUntil = Math.max(e.intimidateUntil || 0, s.elapsed + duration);
+      applyWarcryUseEffects(s, stats, warcryPower, duration, () => random(s));
+      if (stats.warcryLifeCostPct)
+        s.playerHp = Math.max(1, s.playerHp - stats.fullLife * stats.warcryLifeCostPct);
+      s.recent.warcry = s.elapsed;
+      triggerUniqueOnslaught(s, 'warcry');
     }
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem') deploymentForAction(s, stats);
     if (skill.id === 'pob-brand-recall') {
@@ -6097,7 +6128,7 @@ export function runDummy(source,{seconds,boss,full}){
     manaFlask:newManaFlask(s.level),playerAilments:newPlayerAilments(),rage:newRage(),recoup:newRecoup(),leech:createLeechState(),charges:createCharges(s.charges),
     allies:{...newAllies(),mode:s.allies.mode,sourceSkillId:s.allies.sourceSkillId,
       selectedSpectreId:s.allies.selectedSpectreId}});
-  resetWarcries(s);
+  clearWarcryEffects(s);
   reconcileMechanics(s);
   if(full){fillCharges(s.charges);fillRage(s,getStats(s));}
   const meter={seconds,boss,full,starved:0,crit:0,parts:{physical:0,fire:0,cold:0,lightning:0,chaos:0}};
@@ -6118,19 +6149,11 @@ function chillAttacker(enemy, stats, duration) {
 
 
 // Taunt sources share one slot on the enemy (combat/threat.mjs):
-// Decoy Totem refreshes while alive, warcries taunt to the player for
-// their taunt window, Meat Shield minions taunt on hit in allies.mjs.
+// Decoy Totem refreshes while alive, gem warcries taunt at cast time,
+// Meat Shield minions taunt on hit in allies.mjs.
 function refreshTaunts(s, stats) {
   const e = s.enemy;
   if (!e) return;
-  if (s.warcries?.tauntRemaining > 0 && s.warcries.targetStartedAt === e.startedAt) {
-    applyTaunt(e, {kind:'player'}, s.elapsed, s.warcries.tauntRemaining);
-    // Haunting Shout: enemies taunted by your warcries are intimidated
-    // for as long as the warcry taunt holds.
-    if (stats?.warcryTauntIntimidates)
-      e.intimidateUntil = Math.max(e.intimidateUntil || 0,
-        s.elapsed + s.warcries.tauntRemaining);
-  }
   for (const deployment of s.deployments.instances) {
     if (deployment.kind !== 'totem' || deployment.status !== 'active') continue;
     if (s.gemInstances?.[deployment.sourceId]?.definitionId !== 'pob-decoy-totem') continue;
@@ -6458,16 +6481,12 @@ function advanceGameLoop(s,seconds){
     if(needsRefresh(s,stats))stats=getStats(s);
     reconcilePack(s,stats);
     if(e.hp<=0){if(killEnemy(s,stats,{frozen:e.frozen>dt})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
-    const previousWarcryCasts=s.warcries.casts;
     decayThreat(e,dt);
-    const cry=tickWarcries(s,stats,dt,playerFrozen,()=>random(s));
     refreshTaunts(s,stats);
-    if(s.warcries.casts>previousWarcryCasts)triggerUniqueOnslaught(s,'warcry');
-    if(cry.changed)stats=getStats(s);
     const petrified=Boolean(stats.petrifiedFlask)&&!stats.actionSpeedFloor;
     // Unstoppable / One Step Ahead: action speed cannot go below
     // the floor, so freeze does not stop your actions either.
-    const busy=cry.busy||petrified||(stats.ancestralBond&&!stats.minionSpec)
+    const busy=petrified||(stats.ancestralBond&&!stats.minionSpec)
       ||(playerFrozen&&!(stats.actionSpeedFloor>=1))
       ||(s.blessingCastUntil||0)>s.elapsed;
     // Continuous channelling time for the channelling cluster notables
@@ -6848,6 +6867,16 @@ function advanceGameLoop(s,seconds){
           if(runtime.trapCharges>=TRAP_CHARGE_CAP)runtime.trapChargeTimer=0;
           runtime.trapCharges=Math.max(0,runtime.trapCharges-1);
         }else runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
+        // Call to Arms: warcries are instant and share a cooldown.
+        if(actionStats.callToArms&&skill.tags.includes('战吼')){
+          for(const other of gemContexts){
+            if(other.instance.id===context.instance.id)continue;
+            if(!other.skill.tags.includes('战吼'))continue;
+            const otherRuntime=gemRuntimeFor(s,other.instance.id);
+            otherRuntime.cooldownRemaining=Math.max(
+              otherRuntime.cooldownRemaining||0,runtime.cooldownRemaining);
+          }
+        }
         if(s.enemy.hp<=0){
           killEnemy(s,actionStats,{playerKill:true});
           stats=getStats(s);support=supportBonuses(s,stats);
@@ -7421,10 +7450,6 @@ export function perform(s,type,p={}){
   const beforeStats=getStats(s),beforeHp=beforeStats.maxHp,access=beforeStats.mechanicAccess;
   let res;
   switch(type){
-    case 'warcry':
-      res=chooseWarcry(s,p.id);if(!res.ok)return res;break;
-    case 'warcry-quality':
-      res=improveWarcryQuality(s,p.id);if(!res.ok)return res;break;
     case 'rune':{
       return outcome(false,'符阵由当前有效来源自动运行。');
     }
@@ -7983,7 +8008,7 @@ export function perform(s,type,p={}){
     s.deployments.instances = s.deployments.instances.filter(instance => equipped.has(instance.sourceId));
   }
   // Changing a build preserves health ratio and cannot refill its shield.
-  if(['warcry','socket','gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','unveil','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster'].includes(type)){
+  if(['socket','gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','unveil','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster'].includes(type)){
     reconcileMechanics(s);
     const after=getStats(s);
     const gainedChaosInoculation=!beforeStats.chaosInoculation&&after.chaosInoculation;
@@ -8000,7 +8025,8 @@ export function serializeGame(s){
   // Persist a valid manual-placement layout for every bag/stash item,
   // including ones that entered through paths that do not settle them.
   ensureGridLayout(s);
-  const save={...s,lastSaved:Date.now()};
+  const save={...s,lastSaved:Date.now(),
+    activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed)};
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
   if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||''};
@@ -8404,7 +8430,17 @@ export function deserializeGame(text){
     entry&&finite(entry.at,0,raw.elapsed)&&typeof entry.text==='string'&&entry.text.length<=512&&
     ['combat','system','level','loot','travel','boss'].includes(entry.type)
   ).map(({at,type,text},i)=>({id:`history-${i}`,at,type,text}));
-  restoreWarcries(raw);
+  // Self-selected warcry engine deleted 2026-12-29: old saves carry a
+  // warcries record (selection/quality/casts) that no longer drives
+  // anything; drop it, migrating only a live Warning Call armour buff.
+  if(raw.warcries?.armourBuffRemaining>0&&raw.warcries.armourBuffPct>0)
+    raw.warcryArmourBuff={pct:raw.warcries.armourBuffPct,
+      until:raw.elapsed+raw.warcries.armourBuffRemaining};
+  delete raw.warcries;
+  if(raw.warcryArmourBuff!==undefined&&
+    !(raw.warcryArmourBuff?.pct>0&&raw.warcryArmourBuff.pct<=5&&
+      finite(raw.warcryArmourBuff.until,0,raw.elapsed+60)))
+    delete raw.warcryArmourBuff;
   const sourceStats=getStats(raw),access=sourceStats.mechanicAccess;
   validateChargeSources(raw.charges,access.orbs,sourceStats);
   if(access.orb){
@@ -8418,7 +8454,8 @@ export function deserializeGame(text){
   validateDelayedLifeLoss(raw);
   raw.vaalBuffs ??= [];
   validateVaalBuffs(raw);
-  raw.activeEffects ??= [];
+  raw.activeEffects = (raw.activeEffects ?? [])
+    .filter(effect => effect?.until > raw.elapsed);
   validateActiveEffects(raw);
   validateChargeSources(raw.charges,access.orbs,restored);
   if(raw.enemy?.equilibrium&&!restored.elementalEquilibrium)throw Error('元素曝露缺少对应天赋。');

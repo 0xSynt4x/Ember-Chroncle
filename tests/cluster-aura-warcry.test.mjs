@@ -5,7 +5,8 @@ import {CLUSTER_NOTABLES} from '../src/data/cluster-jewel-data.mjs';
 import {applyAuras, tickBlessings} from '../src/skills/auras.mjs';
 import {castVaalBuff} from '../src/skills/vaal-buffs.mjs';
 import {resolvePobPersistentAuraGem} from '../src/skills/pob-persistent-effect-rules.mjs';
-import {applyWarcryUseEffects, applyWarcryStats, exertWarcry, newWarcries, tickWarcries, chooseWarcry} from '../src/skills/warcries.mjs';
+import {applyWarcryUseEffects, applyWarcryStats, exertWarcry} from '../src/skills/warcries.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createCharges, chargeSources, syncCharges} from '../src/combat/charges.mjs';
 import {hallowingFlameExtra, newAscSys} from '../src/game/ascendancy-systems.mjs';
 import {createGame, getStats, perform, advanceGame, serializeGame, deserializeGame} from '../src/core/engine.mjs';
@@ -167,9 +168,11 @@ test('非诅咒光环持续：神圣祝福与瓦尔光环延长，守卫不受�
   near(guard.until, guardPlain.until);
 });
 
+// Gem warcries only: buffs/exerts live on activeEffects, the Warning
+// Call armour buff on s.warcryArmourBuff{pct,until}.
 function warcryState() {
   return {
-    elapsed: 10, onslaughtUntil: 0, warcries: newWarcries(),
+    elapsed: 10, onslaughtUntil: 0, activeEffects: [],
     enemy: {hp: 100, maxHp: 100, startedAt: 0, intimidateUntil: 0},
     allies: {units: [{id: 1, hp: 50, onslaughtUntil: 0}, {id: 2, hp: 0, onslaughtUntil: 0}]},
     charges: createCharges({enabled: true}),
@@ -186,7 +189,7 @@ test('战吼使用效果：随机球/猛攻/护甲/威吓/圣焰逐条生效', (
   assert.equal(total, 1);
   assert.equal(s1.charges.stacks.endurance.length, 1);
   // The notable alone keeps the charge system enabled.
-  const sources = chargeSources({warcries: {id: 'off'}},
+  const sources = chargeSources({equipment: {}, gemInstances: {}},
     {warcryChargeChancePerPower: .05}, () => false);
   const synced = syncCharges(createCharges({enabled: true}), sources,
     {warcryChargeChancePerPower: .05});
@@ -198,21 +201,27 @@ test('战吼使用效果：随机球/猛攻/护甲/威吓/圣焰逐条生效', (
   assert.equal(s2.onslaughtUntil, 14);
   assert.equal(s2.allies.units[0].onslaughtUntil, 14);
   assert.equal(s2.allies.units[1].onslaughtUntil, 0);
-  // Warning Call: 25% per 5 power capped at 100%, 8 seconds.
+  // Warning Call: 25% per 5 power capped at 100%, 8 seconds, stored as
+  // s.warcryArmourBuff{pct,until} against the elapsed clock.
   const s3 = warcryState();
   const warning = {warcryArmourPer5PowerPct: .25, warcryArmourDuration: 8, warcryArmourCapPct: 1};
   applyWarcryUseEffects(s3, warning, 12, 4, () => 0);
-  near(s3.warcries.armourBuffPct, .5);
-  assert.equal(s3.warcries.armourBuffRemaining, 8);
+  near(s3.warcryArmourBuff.pct, .5);
+  assert.equal(s3.warcryArmourBuff.until, s3.elapsed + 8);
   const r = {armorPct: .2, damagePct: 0};
   applyWarcryStats(s3, r);
   near(r.armorPct, .7);
   applyWarcryUseEffects(s3, warning, 40, 4, () => 0);
-  near(s3.warcries.armourBuffPct, 1);
-  // Armour buff ages out through tickWarcries even with auto-warcry off.
-  for (let i = 0; i < 40 && s3.warcries.armourBuffRemaining > 0; i++)
-    tickWarcries(s3, {}, .25);
-  assert.equal(s3.warcries.armourBuffPct, 0);
+  near(s3.warcryArmourBuff.pct, 1);
+  // Armour buff ages out by the clock: at/past `until` it adds nothing.
+  s3.elapsed = s3.warcryArmourBuff.until - .25;
+  const stillUp = {armorPct: .2, damagePct: 0};
+  applyWarcryStats(s3, stillUp);
+  near(stillUp.armorPct, 1.2);
+  s3.elapsed = s3.warcryArmourBuff.until;
+  const expired = {armorPct: .2, damagePct: 0};
+  applyWarcryStats(s3, expired);
+  near(expired.armorPct, .2);
   // Haunting Shout + Holy Word.
   const s4 = warcryState();
   applyWarcryUseEffects(s4, {warcryTauntIntimidates: 1, warcryHallowingFlame: 1}, 10, 6, () => 0);
@@ -226,15 +235,24 @@ test('战吼使用效果：随机球/猛攻/护甲/威吓/圣焰逐条生效', (
 test('竭尽攻击双倍伤害几率（Rattling Bellow）', () => {
   const heavy = SKILLS.find(skill => skill.id === 'heavy');
   const s = warcryState();
-  s.warcries.id = 'ancestral';
-  s.warcries.exerts = 2;
+  // Empowered attacks live on the gem warcry's activeEffect.
+  s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-ancestral-cry',
+    level: 20, quality: 0, at: 9, until: 13, empoweredLeft: 2}];
   assert.equal(exertWarcry(s, {exertedDoubleDamageChance: .08}, heavy, {}, () => .01)
     .doubleDamage, true);
   assert.equal(exertWarcry(s, {exertedDoubleDamageChance: .08}, heavy, {}, () => .5)
     .doubleDamage, false);
-  s.warcries.id = 'intimidating';
-  s.warcries.exerts = 1;
+  assert.equal(s.activeEffects[0].empoweredLeft, 0);
+  // Intimidating Cry exerts always double, no roll needed.
+  s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry',
+    level: 20, quality: 0, at: 9, until: 13, empoweredLeft: 1}];
   assert.equal(exertWarcry(s, {}, heavy, {}, () => .99).doubleDamage, true);
+  assert.equal(s.activeEffects[0].empoweredLeft, 0);
+  // Expired effects exert nothing.
+  s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry',
+    level: 20, quality: 0, at: 1, until: 10, empoweredLeft: 1}];
+  assert.deepEqual(exertWarcry(s, {}, heavy, {}, () => 0),
+    {doubleDamage: false, increased: 0});
 });
 
 // Socket a Megalomaniac carrying the given notables and allocate its ring.
@@ -263,12 +281,14 @@ test('星团大点经珠宝结算进入 getStats（保留效率/捷光环效果�
   near(stats.auraEffectOnYouPerHeraldCapPct, .4);
 });
 
-test('自动战吼触发使用效果并可存档恢复（护甲增益状态）', () => {
+test('镶嵌战吼宝石自动释放触发使用效果并可存档恢复（护甲增益状态）', () => {
   const s = clusterGame(['Warning Call', 'Lead By Example', 'Haunting Shout'], 'duelist');
   equipGemAttributes(s);
   const instance = createGemInstance(s, 'heavy');
   assert.ok(perform(s, 'gem-socket', {slot: 'weapon', index: 0, id: instance.id}).ok);
-  assert.ok(chooseWarcry(s, 'intimidating').ok);
+  const cry = createGemInstance(s, 'pob-intimidating-cry', {level: 20});
+  assert.ok(perform(s, 'gem-socket', {slot: 'weapon', index: 1, id: cry.id}).ok);
+  assert.equal('warcries' in s, false, 'self-selected warcry state is gone');
   s.running = true;
   const stats = getStats(s);
   s.playerHp = stats.maxHp;
@@ -276,12 +296,17 @@ test('自动战吼触发使用效果并可存档恢复（护甲增益状态）',
   advanceGame(s, .25);
   Object.assign(s.enemy, {hp: 1e6, maxHp: 1e6, interval: 10, isBoss: true});
   advanceGame(s, 2);
-  assert.ok(s.warcries.casts >= 1, '战吼应已施放');
-  assert.ok(s.warcries.armourBuffRemaining > 0, 'Warning Call 护甲增益生效');
+  assert.ok(gemRuntimeFor(s, cry.id).castCount >= 1, '战吼宝石应已自动施放');
+  // Boss power 20: 25% per 5 power reaches the 100% cap for 8 seconds.
+  near(s.warcryArmourBuff.pct, 1);
+  assert.ok(s.warcryArmourBuff.until > s.elapsed, 'Warning Call 护甲增益生效');
+  near(getStats(s).armorPct - stats.armorPct, 1);
   assert.ok(s.onslaughtUntil > s.elapsed, 'Lead By Example 猛攻生效');
   assert.ok(s.enemy.intimidateUntil > s.elapsed, 'Haunting Shout 威吓生效');
+  assert.equal(s.enemy.threat?.taunt?.kind, 'player', '战吼嘲讽当前目标');
   const loaded = deserializeGame(serializeGame(s));
-  assert.deepEqual(loaded.warcries, s.warcries);
+  assert.deepEqual(loaded.warcryArmourBuff, s.warcryArmourBuff);
+  assert.deepEqual(loaded.activeEffects, s.activeEffects);
 });
 
 test('近战击杀威吓与投射物命中嘲讽在战斗中触发', () => {

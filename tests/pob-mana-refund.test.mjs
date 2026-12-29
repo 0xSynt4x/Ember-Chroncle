@@ -8,7 +8,6 @@ import {POB_UNIQUES,applyPobUnique} from '../src/items/pob-uniques.mjs';
 import {castAutomaticMinionAction,castMinion,tickAllies} from '../src/combat/allies.mjs';
 import {random,supportBonuses} from '../src/core/systems.mjs';
 import {paymentPool,paySkillCost} from '../src/combat/survival.mjs';
-import {tickWarcries,warcryInfo} from '../src/skills/warcries.mjs';
 import {bagCard,itemDetail} from '../src/items/wardrobe.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
@@ -268,36 +267,48 @@ test('automatic Offerings and Dark Pact pay and refund through their active loop
   }
 });
 
-test('automatic warcries refund once when payment starts and never reroll a saved cast in progress',()=>{
+test('socketed warcry gem refunds once when it pays and never rerolls after save/reload',()=>{
   for(const english of BASES){
     for(const seed of [SUCCESS_SEED,FAILURE_SEED]){
-      const s=character(english);readyCombat(s,seed);act(s,'warcry',{id:'intimidating'});
-      const r=getStats(s),cost=warcryInfo(s,r).cost;s.mana=r.manaCap/2;
+      const s=character(english,'pob-intimidating-cry');readyCombat(s,seed);
+      const cry=equippedGemGroups(s).flatMap(group=>group.active)[0].instance;
+      const r=getStats(s),cost=r.manaCost;s.mana=r.manaCap/2;
       const before=s.mana,expected=expectedRoll(seed,r.manaCostRefundChance);
       advanceGame(s,STEP);
-      assert.ok(s.warcries.castRemaining>0);assert.equal(s.seed,expected.seed);
+      assert.equal(s.activeEffects.filter(effect=>effect.definitionId==='pob-intimidating-cry').length,1);
+      assert.equal(gemRuntimeFor(s,cry.id).castCount,1);assert.equal(s.seed,expected.seed);
       near(s.mana,before+r.manaRegen*STEP-(expected.success?0:cost));
       const saved=reload(s),paid=saved.mana;
       advanceGame(saved,.5);
-      assert.equal(saved.warcries.casts,1);assert.equal(saved.seed,expected.seed);
+      assert.equal(gemRuntimeFor(saved,cry.id).castCount,1);assert.equal(saved.seed,expected.seed);
       near(saved.mana,paid+r.manaRegen*.5);
     }
   }
 });
 
-test('warcry life/barrier payments and unavailable payments do not consume a refund roll',()=>{
+test('warcry gem life/barrier payments and unavailable payments do not consume a refund roll',()=>{
   for(const [effect,pool] of [['bloodMagic','playerHp'],['eldritchBattery','barrier']]){
-    const s=character();readyCombat(s);act(s,'warcry',{id:'intimidating'});
+    const s=character(BASES[0],'pob-intimidating-cry');
+    if(effect==='eldritchBattery'){
+      // Barrier payments need a real energy-shield pool above the cost.
+      s.equipment.body=applyBase(generateItem(s,100,'normal','body'),
+        ITEM_BASES.find(base=>base.english==='Vaal Regalia'),()=>0);
+    }
+    readyCombat(s);
     grantMechanicTalent(s,effect);
-    s.running=false;
-    const r=getStats(s),cost=warcryInfo(s,r).cost;s[pool]=100;s.seed=SUCCESS_SEED;
-    const mana=s.mana;tickWarcries(s,r,STEP);
-    assert.ok(s.warcries.castRemaining>0);assert.equal(s[pool],100-cost);
-    assert.equal(s.mana,mana);assert.equal(s.seed,SUCCESS_SEED);
+    const cry=equippedGemGroups(s).flatMap(group=>group.active)[0].instance;
+    const r=getStats(s),cost=r.manaCost;s[pool]=100;s.seed=SUCCESS_SEED;
+    if(pool==='barrier')s.lastDamageAt=s.elapsed;
+    const mana=s.mana;advanceGame(s,STEP);
+    assert.equal(gemRuntimeFor(s,cry.id).castCount,1);
+    near(s[pool],100-cost+(pool==='playerHp'?r.regen*STEP:0));
+    near(s.mana,pool==='playerHp'?mana:mana+r.manaRegen*STEP);
+    assert.equal(s.seed,SUCCESS_SEED);
   }
-  const s=character();readyCombat(s);act(s,'warcry',{id:'intimidating'});s.mana=0;
-  tickWarcries(s,getStats(s),STEP);
-  assert.equal(s.warcries.castRemaining,0);assert.equal(s.seed,SUCCESS_SEED);
+  const s=character(BASES[0],'pob-intimidating-cry');readyCombat(s);s.mana=0;s.seed=SUCCESS_SEED;
+  advanceGame(s,STEP);
+  assert.equal(s.activeEffects.length,0);assert.equal(s.seed,SUCCESS_SEED);
+  near(s.mana,getStats(s).manaRegen*STEP);
 });
 
 test('automatic Convocation refunds its independent six-Mana payment without repeating during recall',()=>{
@@ -338,7 +349,11 @@ test('a free player cast and failed real casts never gain Mana or consume the re
 test('all three bases preserve refund RNG and combat after save/reload and offline settlement',()=>{
   for(const english of BASES){
     const s=character(english,'fireball',.999999);readyCombat(s,329087);
-    act(s,'warcry',{id:'intimidating'});s.mana=getStats(s).manaCap/2;
+    if(!s.equipment.body)s.equipment.body=generateItem(s,1,'normal','body');
+    s.equipment.body.sockets=createSocketLayout(['白'],[[0]]);
+    const cry=createGemInstance(s,'pob-intimidating-cry',{level:20});
+    act(s,'gem-socket',{slot:'body',index:0,id:cry.id});
+    s.mana=getStats(s).manaCap/2;
     const uninterrupted=reload(s),resumed=reload(s),offline=reload(s);
     const initialSeed=uninterrupted.seed,initialActions=uninterrupted.actionCount;
     for(let tick=0;tick<32;tick++)advanceGame(uninterrupted,STEP);
