@@ -8443,8 +8443,10 @@ export function perform(s,type,p={}){
       const c=CURRENCIES.find(c=>c.id===p.currency);if(!c||!c.targets.some(t=>['gem','flask','account'].includes(t)))return outcome(false,'请选择正确的通货目标。');
       if(s.currency[c.id]<=0)return outcome(false,'通货不足。');
       if(c.id==='gemcutter'){
-        if(!GEM_IDS.includes(p.id))return outcome(false,'请选择技能。');
-        const instance=Object.values(s.gemInstances).find(gem=>gem.definitionId===p.id);
+        const instance=p.instanceId?s.gemInstances?.[p.instanceId]
+          :Object.values(s.gemInstances).find(gem=>gem.definitionId===p.id);
+        if(p.instanceId&&!instance)return outcome(false,'没有这颗技能石实例。');
+        if(!p.instanceId&&!GEM_IDS.includes(p.id))return outcome(false,'请选择技能。');
         if(!instance)return outcome(false,'没有这颗技能石实例。');
         if(instance.quality>=20)return outcome(false,'宝石品质已满。');
         instance.quality++;syncSkillProjection(s);

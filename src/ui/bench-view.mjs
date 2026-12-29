@@ -12,6 +12,10 @@ export const costText = cost =>
 const costChips = (cost, esc) => `<span class="bench-cost-chips">${Object.entries(cost).map(([id, n]) =>
   `<span class="bench-cost-chip" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>×${n}</b><span class="sr-only">${esc(currencyName(id))} ×${n}</span></span>`).join('')}</span>`;
 
+export const BENCH_CONFIRM_CURRENCIES = ['exalt','divine','annul','vaal','mirror','fracture','ancient','awakener','dominance'];
+export const benchNeedsConfirm = cost => Object.keys(cost || {})
+  .some(id => BENCH_CONFIRM_CURRENCIES.includes(id));
+
 export function benchView(s, item, esc) {
   if (!item) return '';
   if (!['magic','rare'].includes(item.rarity) || item.corrupted || item.mirrored)

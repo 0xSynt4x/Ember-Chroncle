@@ -531,7 +531,7 @@ export function rollMap(s,map,rarity){
 export function mapBonuses(s,map=s.activeMap?.item){
   const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0,extraFire:0,extraCold:0,extraLightning:0,extraChaos:0,monsterResist:0,monsterPhysicalReduction:0};
   if(!map)return expeditionMods(s)??b;
-  b.quantity=map.quality/100;
+  b.quantity=map.quality/100+(map.unidentified&&map.rarity!=='normal'?.3:0);
   if(map.delirium){b.quantity+=map.delirium*.1;b.hp*=1+map.delirium*.08;
     b.damage*=1+map.delirium*.08;}
   for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value;b.quantity+=d.quantity;}
@@ -606,7 +606,7 @@ export function validateSystems(s,finite){
   delete s.atlas;
   const ids=new Set();
   for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
-    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||map.name!==MAP_CATALOG[map.layout].name||map.boss!==MAP_CATALOG[map.layout].boss||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
+    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||map.name!==MAP_CATALOG[map.layout].name||map.boss!==MAP_CATALOG[map.layout].boss||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||(map.unidentified!==undefined&&(map.unidentified!==true||!map.corrupted||map.rarity==='normal'))||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
     ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
     delete map.atlasExtraMod;
     if(map.delirium!==undefined&&(!Number.isInteger(map.delirium)||map.delirium<0||map.delirium>5))throw Error('地图谵妄层数无效。');

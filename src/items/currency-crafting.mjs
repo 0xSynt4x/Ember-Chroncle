@@ -200,7 +200,26 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='horizon')item.name=MAP_CATALOG[item.layout].name;
   if(id==='vaal'){
     item.corrupted=true;const outcome=Math.floor(random(s)*4);
-    if(isMap){if(outcome===1){ctx.rollMap(s,item,'rare');while(item.mods.length<8)ctx.addMapMod(s,item);}else if(outcome===2){item.tier=Math.min(16,item.tier+1);item.level=67+item.tier;}}
+    if(isMap){
+      // 3.19 瓦尔地图四结果各 25%：无变化 / 重铸稀有 4-6 词缀
+      // （半数升一阶换基底）/ 八词缀 / 未鉴定（数量 +30%）。
+      if(outcome===1){
+        if(item.tier<16&&random(s)<.5){
+          item.tier+=1;item.level=67+item.tier;
+          const pool=MAP_CATALOG.map((m,i)=>i).filter(i=>MAP_CATALOG[i].tier===item.tier&&!MAP_CATALOG[i].special);
+          item.layout=pool[Math.floor(random(s)*pool.length)];
+          item.name=MAP_CATALOG[item.layout].name;item.boss=MAP_CATALOG[item.layout].boss;
+        }
+        ctx.rollMap(s,item,'rare');delete item.unidentified;
+        return '腐化：地图已重铸为稀有。';
+      }
+      if(outcome===2){ctx.rollMap(s,item,'rare');while(item.mods.length<8)ctx.addMapMod(s,item);delete item.unidentified;return '腐化：地图变为八词缀稀有。';}
+      if(outcome===3){
+        if(item.rarity==='normal')return '仅腐化，属性不变。';
+        item.unidentified=true;return '腐化：地图变为未鉴定，物品数量 +30%。';
+      }
+      return '仅腐化，属性不变。';
+    }
     else if(outcome===1&&item.rarity!=='unique'){reroll();return '腐化：显式词缀已重铸，分裂保留。';}
     else if(outcome===2)return grantCorruption(s,item,1);
     else if(outcome===3)return grantWhiteSockets(s,item);

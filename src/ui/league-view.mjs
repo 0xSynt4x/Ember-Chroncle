@@ -8,7 +8,7 @@ import {
   HARVEST_TAGS, LIFEFORCE_TYPES, BEAST_CRAFTS,
   METAMORPH_PARTS, EXPEDITION_MERCHANTS, EXPEDITION_ARTIFACTS,
   EXPEDITION_OFFERS, CATALYSTS, MATERIAL_NAMES, QUALITY_ENCHANTS,
-  essenceById, essenceGuaranteedText,
+  essenceById, essenceGuaranteedText, expeditionOfferPrice,
 } from '../game/league-panels.mjs';
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
 import {gearIconImg, currencyIcon, leagueIcon} from './poe-icon.mjs';
@@ -191,9 +191,9 @@ function anointBody(state) {
   const sorted = [...ANOINT_RECIPES].sort((a, b) =>
     (enoughOf(b) - enoughOf(a))
     || (Math.max(...a.oils.map(oilRank)) - Math.max(...b.oils.map(oilRank))));
-  const shown = sorted.slice(0, 60);
+  // 392 条配方全部进滚动区可达（够料在前），不再只显示前 60 条。
+  const shown = sorted;
   const selected = ANOINT_RECIPES.find(r => r.id === state.selectedRecipe);
-  if (selected && !shown.includes(selected)) shown.unshift(selected);
   const recipes = shown.map(r => {
     const cost = r.oils.map(id => BLIGHT_OILS.find(o => o.id === id)?.name || id).join('+');
     const drops = r.oils.map(id =>
@@ -284,8 +284,14 @@ function beastBody(state) {
         tip: `${c.name}（${c.beastName} ×${n}）`});
   });
   const selected = BEAST_CRAFTS.find(c => c.id === state.selectedBeastCraft);
-  const imprints = (state.imprints || []).map(im => chip('league-restore-imprint',
-    im.id, `恢复印记：${esc(im.item?.name || '装备')}`, {cls: 'league-recipe-chip'}));
+  const target = pageTarget(state);
+  const imprints = (state.imprints || []).map(im => {
+    const mine = target && im.itemId === target.id;
+    return chip('league-restore-imprint', im.id,
+      `恢复印记：${esc(im.item?.name || '装备')}${mine ? '' : '（原装备）'}`,
+      {cls: 'league-recipe-chip', disabled: !mine,
+        tip: mine ? '恢复当前装备到印记状态' : '印记只能恢复制作印记的那件装备，先把原装备放到铸造台'});
+  });
   return stashPage('beast-page',
       `<div class="lg-beast-grid">${cages.join('')}</div>`
       + `<div class="lg-center-row altar-row">${itemSlot(state, 'altar-slot')}</div>`
@@ -309,6 +315,26 @@ function metamorphBody(state) {
         cls: `lg-cell organ-cell${mine.length ? '' : ' empty'}`,
         tip: `${p.name} ×${mine.length}`});
   });
+  const selPart = METAMORPH_PARTS.find(p => p.id === state.selectedPart);
+  const selMine = selPart ? parts.filter(x => x.part === selPart.id)
+    .sort((a, b) => (b.level || 0) - (a.level || 0)) : [];
+  const modText = m => typeof m === 'string' ? m : m?.text || m?.id || '';
+  const previewParts = METAMORPH_PARTS.map(p => parts.filter(x => x.part === p.id)
+    .sort((a, b) => (b.level || 0) - (a.level || 0))[0]).filter(Boolean);
+  const previewMods = [...new Set(previewParts.flatMap(x => (x.mods || []).map(modText)).filter(Boolean))];
+  const organPreview = selPart
+    ? `<p class="league-preview">${esc(selPart.name)} ×${selMine.length}`
+      + (selMine.length
+        ? ` · 最高 Lv.${selMine[0].level || 0}`
+          + `${selMine[0].mods?.length ? ` · ${selMine[0].mods.map(m => esc(modText(m))).join('、')}` : ''}`
+        : ' · 暂无此器官')
+      + (previewParts.length === METAMORPH_PARTS.length
+        ? `；组装预览：平均 Lv.${Math.round(previewParts.reduce((n, x) => n + (x.level || 0), 0) / previewParts.length)}`
+          + `，${previewMods.length} 条词缀${previewMods.length ? `（${previewMods.map(esc).join('、')}）` : ''}`
+          + `，预计奖励混沌石 ×${2 + previewMods.length}${previewMods.length >= 5 ? ' + 富豪石 ×1' : ''}`
+        : `；还缺 ${METAMORPH_PARTS.filter(p => !previewParts.some(x => x.part === p.id)).map(p => p.name).join('、')}`)
+      + '</p>'
+    : '<p class="league-preview">点器官格预览等级、词缀与组装奖励。</p>';
   const assembled = state.metamorph
     ? `<p class="league-preview">已组装 ${state.metamorph.parts?.length ?? 0} 个器官`
       + `${state.metamorph.mods?.length ? `：${state.metamorph.mods.map(esc).join('、')}` : ''}`
@@ -316,7 +342,7 @@ function metamorphBody(state) {
   return stashPage('metamorph-page',
       `<div class="lg-organ-grid">${cells.join('')}</div>`
       + `<div class="lg-center-row">${itemSlot(state, 'vial-slot')}</div>`
-      + assembled)
+      + organPreview + assembled)
     + applyBar(
       chip('league-apply', 'metamorph-assemble', '组装器官'),
       chip('league-apply', 'metamorph-claim', '领取奖励', {cls: 'league-apply'}));
@@ -335,10 +361,11 @@ function expeditionBody(state) {
       data-tip="${esc(a.name)}×${state.expeditionArtifacts?.[a.id] || 0}">${leagueIcon(`artifacts:${a.id}`)}`
     + `<span class="league-slot-count">${state.expeditionArtifacts?.[a.id] || 0}</span></span>`).join('');
   const offers = EXPEDITION_OFFERS.filter(o => o.merchant === merchant).map(o => {
-    const costText = Object.entries(o.cost)
+    const price = expeditionOfferPrice(state, o);
+    const costText = Object.entries(price)
       .map(([k, v]) => `${EXPEDITION_ARTIFACTS.find(a => a.id === k)?.name || k} ${v}`)
       .join(' ');
-    const costIcons = Object.entries(o.cost).map(([k, v]) =>
+    const costIcons = Object.entries(price).map(([k, v]) =>
       `<span class="league-cost-orb">${leagueIcon(`artifacts:${k}`)}<b>${v}</b></span>`).join('');
     const stock = state.expeditionStock?.[o.id] ?? 1;
     return chip('league-expedition-offer', o.id,
@@ -412,11 +439,14 @@ function materialsBody(state) {
       'timeless-map': '开启永恒地图，产出永恒珠宝',
       'expedition-logbook': '开启探险日志，获得神器与商人币',
       'legion-emblem': '4 枚开启军团冲突',
-      incubator: '击杀自动孵化（每 25 场一个）',
+      incubator: `击杀自动孵化（每 25 场一个，进度 ${state.incubatorKills || 0}/25）`,
     }[id];
+    const passive = id === 'incubator';
     return chip('league-material-use', id,
-      `${leagueIcon(`material:${id}`)}<span class="league-slot-count">${n || ''}</span><span class="sr-only">${esc(name)}×${n}</span>`,
-      {disabled: n <= 0, tip: `${name} ×${n} · ${tip}`, cls: 'lg-cell material-cell'});
+      `${leagueIcon(`material:${id}`)}<span class="league-slot-count">${n || ''}</span>`
+      + (passive && n ? `<span class="lg-incubator-progress">${state.incubatorKills || 0}/25</span>` : '')
+      + `<span class="sr-only">${esc(name)}×${n}</span>`,
+      {disabled: n <= 0 || passive, tip: `${name} ×${n} · ${tip}`, cls: 'lg-cell material-cell'});
   });
   return `<div class="league-materials" aria-label="赛季材料"><div class="lg-stash-grid materials-grid">${chips.join('')}</div></div>`;
 }

@@ -576,6 +576,8 @@ export function restoreImprint(state, params = {}) {
     ? imprints.find(i => i.id === params.imprintId)
     : imprints.find(i => i.itemId === item.id);
   if (!imprint) return fail('没有可用的印记。');
+  if (imprint.itemId !== item.id)
+    return fail('印记只能恢复制作印记的那件装备，不能跨装备使用。');
   const restored = structuredClone(imprint.item);
   restored.id = item.id;
   commit(item, restored);

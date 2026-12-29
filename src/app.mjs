@@ -30,7 +30,7 @@ import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
 import {gearIcon,slotIconName} from './ui/gear-art.mjs';
 import {equipmentItemCellHtml} from './ui/paper-doll.mjs';
-import {currencyIcon,flaskIcon} from './ui/poe-icon.mjs';
+import {currencyIcon,flaskIcon,gemIcon} from './ui/poe-icon.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {benchView} from './ui/bench-view.mjs';
 import {leagueViewHtml} from './ui/league-view.mjs';
@@ -221,7 +221,7 @@ function refreshRoster(){
   catch(error){characterStore=null;saveWarning=`存档未能恢复：${error.message}`;}
 }
 let pendingClass=null;
-let view='explore',campaignAct=null,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,selectedMapId=null,craftPanelTab='currency',repeatCraft=null,pendingCraftDiff=null,lastCraftResult='',lastTick=performance.now(),lastSave=Date.now(),toastTimer;
+let view='explore',campaignAct=null,inventoryFilter='all',slotFilter='all',bagQuery='',craftId=null,craftGemId=null,selectedMapId=null,craftPanelTab='currency',repeatCraft=null,pendingCraftDiff=null,lastCraftResult='',lastTick=performance.now(),lastSave=Date.now(),toastTimer;
 const talentView=createTalentView({getState:()=>state,act:(...args)=>act(...args),icon,openModal:(...args)=>openModal(...args),toast:(...args)=>toast(...args)});
 const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备行囊'],['tree','tree','天赋星图'],['skills','book','技能典籍'],['craft','hammer','铸造工坊'],['shop','gem','商人商店'],['maps','mountain','世界图鉴']];
 const viewTitles={character:'角色档案',maps:'世界图鉴',explore:'荒野探索',inventory:'装备行囊',tree:'天赋星图',skills:'技能典籍',craft:'铸造工坊',shop:'商人商店',journal:'旅途纪事',settings:'旅途设置',balance:'战斗推演'};
@@ -265,7 +265,7 @@ function renderCharacters(){
   mountScenery();
 }
 function resetSelections(){
-  selectedMapId=craftId=pendingBulkSalvage=pendingImport=campaignAct=null;inventoryFilter=slotFilter='all';bagQuery='';
+  selectedMapId=craftId=craftGemId=pendingBulkSalvage=pendingImport=campaignAct=null;inventoryFilter=slotFilter='all';bagQuery='';
   seenRoute=routeKey();seenBossKills=state.bossKills;seenDeaths=state.deaths;
   seenRetained=state.lootStats?.retained||0;seenLog=state.log.at(-1)?.id;
   seenMap=state.activeMap?.item.id;seenGemLevels=Object.values(state.gems).map(g=>g.level).join(',');
@@ -974,7 +974,7 @@ function dropDrag(){
     if(d.from==='equip'&&!perform(state,'unequip',{id:d.id}).ok){toast('行囊已满，请先腾出一个位置。',true);return false;}
     leaveBench();save();render();return true;
   }
-  if(cell.zone==='craft-stage'){craftId=d.id;repeatCraft=null;pendingCraftDiff=null;render();return true;}
+  if(cell.zone==='craft-stage'){craftId=d.id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;render();return true;}
   if(cell.zone==='map-device'){
     selectedMapId=d.id;render();
     $('.selected-map')?.scrollIntoView({block:'start',behavior:'smooth'});
@@ -1058,7 +1058,7 @@ window.addEventListener('pointerup',e=>{
   // 铸造页单击行囊装备 = 选中铸造；单击中央装备 = 拿起跟随鼠标拖回行囊；
   // 其他页单击 = 拿起跟随鼠标。
   e.preventDefault();
-  if(view==='craft'&&d.kind==='item'&&!d.center){dragState=null;craftId=d.id;lastCraftMarks=null;render();return;}
+  if(view==='craft'&&d.kind==='item'&&!d.center){dragState=null;craftId=d.id;craftGemId=null;lastCraftMarks=null;render();return;}
   if(d.center&&e.pointerType==='touch'&&equipmentHints.current()!==d.el){
     dragState=null;equipmentHints.showFor(d.el);return;
   }
@@ -1173,7 +1173,13 @@ function currencyOperation(currency,item,isMap) {
     const blocked=item?craftPreflight(state,item,currency.id,isMap,sample?.id)||'':isMap?'先选择一张地图':'先选择一件装备';
     return {action:isMap?'map-craft':'craft',icon:'hammer',blocked,id:item?.id||''};
   }
-  if(!isMap&&currency.targets.includes('gem'))return {view:'skills',icon:'book',note:'在技能页使用'};
+  if(!isMap&&currency.targets.includes('gem')){
+    const gem=craftGemId?state.gemInstances?.[craftGemId]:null;
+    if(!gem)return {action:'craft-gem-pick',icon:'gem',note:'点选技能石放中间'};
+    if(gem.quality>=20)return {icon:'gem',blocked:'中间技能石品质已满'};
+    if(!(state.currency[currency.id]>0))return {icon:'gem',blocked:'通货不足'};
+    return {action:'craft-gem-quality',icon:'gem',note:'对中间技能石 +1% 品质'};
+  }
   if(!isMap&&currency.targets.includes('flask'))return {icon:'potion',blocked:'在药剂详情中使用'};
   if(!isMap&&currency.targets.includes('account')){
     const blocked=state.currency[currency.id]>0?'':'尚未持有此通货';
@@ -1221,8 +1227,29 @@ function syncCurrencyWorkbench() {
 // 中央装备位：与胸甲同为 2×3 格，只显示图标（原版式），属性悬停看
 // （equipmentHints，不钉住），孔位悬停覆盖在图标上。data-drag-id +
 // data-craft-center 让它能点击拿起/拖回行囊，与装备页交互一致。
+function craftGemInstance(){return craftGemId?state.gemInstances?.[craftGemId]||null:null;}
+function gemDefinition(id){return SKILLS.find(g=>g.id===id)||SUPPORTS.find(g=>g.id===id)||null;}
+function showCraftGemPicker(){
+  const gems=Object.values(state.gemInstances||{})
+    .sort((a,b)=>(gemDefinition(a.definitionId)?.name||'').localeCompare(gemDefinition(b.definitionId)?.name||'','zh')||b.level-a.level||b.quality-a.quality);
+  const rows=gems.map(gem=>{
+    const def=gemDefinition(gem.definitionId);
+    return `<p><button class="btn" style="white-space:normal;overflow-wrap:anywhere;width:100%" data-action="craft-gem-place" data-id="${esc(gem.id)}">${esc(def?.name||gem.definitionId)} · Lv.${gem.level} · 品质 ${gem.quality}%${gem.quality>=20?'（已满）':''}</button></p>`;
+  }).join('');
+  openModal('把技能石放中间','放好后点宝石匠的棱石提品质',`<div class="guide">${rows||'<p class="muted">没有技能石</p>'}</div>`,
+    '<button class="btn" data-action="close-modal">取消</button>');
+}
 function craftCenterHtml(item) {
-  if(!item)return `<div class="craft-center-slot craft-stage-empty" role="img" aria-label="从左侧点击或拖入一件装备" data-tip="从左侧点击或拖入一件装备"></div>`;
+  const gem=!item?craftGemInstance():null;
+  if(gem){
+    const def=gemDefinition(gem.definitionId);
+    return `<div class="craft-center-slot craft-center-gem" role="img" aria-label="中间技能石 ${esc(def?.name||'')} 等级 ${gem.level} 品质 ${gem.quality}%" data-tip="${esc(def?.name||'')} · Lv.${gem.level} · 品质 ${gem.quality}% · 点宝石匠的棱石 +1%">
+      <span class="craft-center-gem-icon" aria-hidden="true">${gemIcon(gem.definitionId)||icon('gem')}</span>
+      <span class="craft-center-gem-name">${esc(def?.name||'技能石')}</span>
+      <span class="craft-marks"><span class="craft-mark">Lv.${gem.level}</span><span class="craft-mark">品质 ${gem.quality}%</span></span>
+      <button type="button" class="btn small" data-action="craft-gem-clear">取下</button></div>`;
+  }
+  if(!item)return `<button type="button" class="craft-center-slot craft-stage-empty" data-action="craft-gem-pick" aria-label="从左侧点击装备，或点此把技能石放中间" data-tip="左侧点装备放中间 · 点此把技能石放中间"></button>`;
   const marks=[
     ...new Set((item.influences||[]).map(influenceName)),
     Object.values(item.eldritch||{}).some(Boolean)&&'异能',
@@ -1234,12 +1261,12 @@ function craftCenterHtml(item) {
 }
 function mapCenterHtml(map) {
   if(!map)return `<div class="craft-stage-empty" role="img" aria-label="选择地图加工">${icon('map')}</div>`;
-  const rows=map.mods.map(mod=>{
+  const rows=map.unidentified?`<div class="roll roll-map"><span>未鉴定 · 物品数量 +30%</span></div>`:map.mods.map(mod=>{
     const definition=MAP_MODS.find(entry=>entry.id===mod.id);
     return definition?`<div class="roll roll-map"><span>${esc(mapRiskText(map,definition,mod.value))}</span></div>`:'';
   }).join('');
   return `<section class="plate ${map.rarity} craft-map-card"><header><div class="relic">${icon('map')}</div><div>
-    <div class="gem-chips"><span class="gem-chip">${rarityNames[map.rarity]}</span><span class="gem-chip">品质 ${map.quality}%</span><span class="gem-chip">数量 +${pct(mapBonuses(state,map).quantity)}</span></div>
+    <div class="gem-chips"><span class="gem-chip">${rarityNames[map.rarity]}</span><span class="gem-chip">品质 ${map.quality}%</span><span class="gem-chip">数量 +${pct(mapBonuses(state,map).quantity)}</span>${map.unidentified?'<span class="gem-chip">未鉴定</span>':''}</div>
     <h3>T${map.tier} · ${esc(map.name)}</h3></div></header>
     <div class="explicit">${rows||'<div class="roll roll-map"><span class="muted">无词缀</span></div>'}</div></section>`;
 }
@@ -1607,6 +1634,12 @@ function handleCraftOrb(target,event) {
   const type=isMap?'map-craft':'craft';
   const armed=repeatCraft&&repeatCraft.type===type&&repeatCraft.id===itemId&&repeatCraft.currency===currency.id;
   if(event.shiftKey&&armed){repeatCraft=null;render();toast(`已退出${currency.name}连用。`);return;}
+  if(operation.action==='craft-gem-pick'){showCraftGemPicker();return;}
+  if(operation.action==='craft-gem-quality'){
+    const result=act('currency-use',{currency:currency.id,instanceId:craftGemId});
+    if(result.ok)showCraftResult(result.message);
+    return;
+  }
   if(operation.view){view=operation.view;render();window.scrollTo({top:0,behavior:'instant'});return;}
   if(operation.blocked){
     if(armed){repeatCraft=null;render();}
@@ -1774,7 +1807,18 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'support':act('support',{id});break;
-    case 'bench':{const before=captureCraftRows();const result=act('bench',{id,mod:target.dataset.mod});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
+    case 'bench':{
+      if(target.dataset.confirmCost){
+        const item=findItem(id);
+        openModal('确认贵重工艺？',esc(item?.name||''),`<div class="guide"><p>${esc(target.getAttribute('aria-label')||'')}</p><p class="red">费用：${esc(target.dataset.confirmCost)}，确认后立即扣除。</p></div>`,
+          `<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="bench-confirm" data-id="${esc(id)}" data-mod="${esc(target.dataset.mod)}">确认打造</button>`);
+        break;
+      }
+      const before=captureCraftRows();const result=act('bench',{id,mod:target.dataset.mod});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
+    case 'bench-confirm':{const before=captureCraftRows();const result=act('bench',{id,mod:target.dataset.mod},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);}break;}
+    case 'craft-gem-pick':showCraftGemPicker();break;
+    case 'craft-gem-place':craftGemId=id;craftId=null;repeatCraft=null;pendingCraftDiff=null;closeModal();view='craft';craftPanelTab='currency';render();toast('技能石已放中间，点宝石匠的棱石提品质。');break;
+    case 'craft-gem-clear':craftGemId=null;render();break;
     case 'map-select':if(selectedMapId!==id){repeatCraft=null;pendingCraftDiff=null;}selectedMapId=id;render();$('.selected-map')?.scrollIntoView({block:'start',behavior:'smooth'});break;
     case 'map-craft':requestCraft('map-craft',id,target.dataset.currency);break;
     case 'pick-donor':if(target.dataset.armed)craftAct('craft',id,'awakener',target.dataset.donor,{close:true});else requestCraft('craft',id,'awakener',target.dataset.donor,{repeat:!!target.dataset.repeat});$('#modal [data-action=close-modal]').focus();break;
@@ -1975,8 +2019,8 @@ document.addEventListener('click',event=>{
     }
     case 'ascend-confirm':act('ascend',{id},{close:true});break;
 
-    case 'open-craft':craftId=id;repeatCraft=null;pendingCraftDiff=null;view='craft';closeModal();render();break;
-    case 'craft-select':if(craftId!==id){repeatCraft=null;pendingCraftDiff=null;}craftId=id;render();$('#main-content').scrollIntoView({block:'start',behavior:'smooth'});break;
+    case 'open-craft':craftId=id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;view='craft';closeModal();render();break;
+    case 'craft-select':if(craftId!==id){repeatCraft=null;pendingCraftDiff=null;}craftId=id;craftGemId=null;render();$('#main-content').scrollIntoView({block:'start',behavior:'smooth'});break;
     case 'double-corrupt':{
       const item=findItem(id),reason=corruptionError(state,item);if(reason){toast(reason,true);break;}
       openModal('双重腐化？',`${esc(item.name)} · 物等 ${item.level}`,`<div class="guide"><p class="red">25% 销毁，无法恢复</p><p class="muted">其余各 25%：双隐式 / 全白孔 / 重铸稀有 6 词缀 · 2 崇高石开启</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">确认腐化</button>`);break;
@@ -1988,7 +2032,7 @@ document.addEventListener('click',event=>{
       openModal('确认揭露？',esc(item.name),`<div class="guide"><p>隐匿词缀 → ${esc(pobModText(chosen))} · T${chosen.tier}</p><p class="muted">其他候选失效</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="unveil-confirm" data-id="${esc(id)}" data-mod="${esc(chosen.id)}">揭露</button>`);break;
     }
     case 'unveil-confirm':{
-      {const before=captureCraftRows();const result=act('unveil',{id,mod:target.dataset.mod},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);$('#unveil-panel').open=true;$('#unveil-panel summary').focus();}break;}
+      {const before=captureCraftRows();const result=act('unveil',{id,mod:target.dataset.mod},{close:true});if(result.ok){pendingCraftDiff=before;applyCraftDiff();showCraftResult(result.message);$('#unveil-panel')?.scrollIntoView({block:'nearest'});}break;}
     }
     case 'craft':requestCraft('craft',id,target.dataset.currency);break;
     case 'craft-orb':handleCraftOrb(target,event);break;
