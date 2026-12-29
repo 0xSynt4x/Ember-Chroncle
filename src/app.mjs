@@ -1503,11 +1503,11 @@ function equipmentAffixes(item,trigger,advanced){
         const index=rows.findIndex((row,i)=>!used.has(i)&&row.label===target.label&&row.text===target.text);
         if(index>=0){used.add(index);markAt.set(index,cls);}
       }
-    let seen=-1;const segments=html.split('<section class="plate ');const offset=segments.length>2?segments.slice(0,-1).join('').split('<div class="roll">').length-1:0;
-    html=html.replace(/<div class="roll">/g,match=>{
+    let seen=-1;const segments=html.split('<section class="plate ');const offset=segments.length>2?(segments.slice(0,-1).join('').match(/<div class="roll[ "]/g)||[]).length:0;
+    html=html.replace(/<div class="roll([^"]*)">/g,(match,rest)=>{
       seen++;
       const cls=markAt.get(seen-offset);
-      return cls?`<div class="roll ${cls}">`:match;
+      return cls?`<div class="roll${rest} ${cls}">`:match;
     });
   }
   return html;

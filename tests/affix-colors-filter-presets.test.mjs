@@ -90,12 +90,15 @@ test('词缀加色：阶级标签/类型正文，底色不覆盖', () => {
   // 原版底色保留
   assert.match(css, /\.innate\{color:#edc891\}\.explicit\{color:#b1c6ff\}/);
   assert.match(css, /\.roll-tier-1 b\{color:#ffd21f/);
-  assert.match(css, /\.roll-crafted\{color:#d9deff\}/);
+  assert.match(css, /\.roll-crafted\{color:#a8dcff\}/);
   assert.match(css, /\.roll-fractured\{color:#e3c07f\}/);
-  assert.match(css, /\.roll-veiled\{color:#8fe3b0\}/);
-  assert.match(css, /\.roll-corrupted\{color:#ff8a7a\}/);
+  assert.match(css, /\.roll-veiled\{color:#c9b8e8/);
+  assert.match(css, /\.roll-corrupted b\{color:#ff6b5e\}/);
+  assert.match(css, /\.roll-unique\{color:#f0a35e\}/);
   // 弹窗预设入口与来源署名
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /data-action="loot-filter-preset"/);
   assert.match(app, /NeverSinkDev\/NeverSink-Filter 8\.8\.3/);
+  // 铸造 diff 高亮正则兼容带加色类名的 roll 行
+  assert.match(app, /<div class="roll\(\[\^"\]\*\)">/);
 });

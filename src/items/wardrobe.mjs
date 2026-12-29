@@ -287,7 +287,7 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
       more=[entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
     const cls=[affix.tier===1&&'roll-tier-1',affix.tier===2&&'roll-tier-2',
-      affix.fractured?'roll-fractured':affix.crafted?'roll-crafted':'',
+      affix.fractured?'roll-fractured':(affix.crafted||affix.unveiled)?'roll-crafted':affix.artisan==='essence'?'roll-essence':'',
       affix.elevated&&'roll-elevated',
       affix.influence&&`roll-influence-${affix.influence}`].filter(Boolean).join(' ');
     return renderRoll(title,pobModText(affix),more,cls);
@@ -295,7 +295,7 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
-    renderRoll(implicit?'隐式':'传奇',line.text)).join('');
+    renderRoll(implicit?'隐式':'传奇',line.text,'',implicit?'':'roll-unique')).join('');
   const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name,innateClass(type,text))).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>

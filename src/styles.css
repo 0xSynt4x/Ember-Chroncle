@@ -97,12 +97,15 @@ body:has(.tree-expanded){overflow:hidden}
 .roll-tier-1{border-inline-start:2px solid #ffd21f;padding-inline-start:6px}
 .roll-tier-1 b{color:#ffd21f;font-weight:700}
 .roll-tier-2 b{color:#e8cf8f}
-.roll-crafted{color:#d9deff}
+.roll-crafted{color:#a8dcff}
 .roll-fractured{color:#e3c07f}
-.roll-veiled{color:#8fe3b0}
+.roll-veiled{color:#c9b8e8;font-style:italic}
+.roll-essence b{color:#6fd3b8}
+.roll-unique{color:#f0a35e}
 .roll-elevated b{color:#ffd21f}
-.roll-corrupted{color:#ff8a7a}
-.roll-enchant{color:#c9a7ff}
+.roll-corrupted{border-inline-start:2px solid #ff6b5e;padding-inline-start:6px}
+.roll-corrupted b{color:#ff6b5e}
+.roll-enchant{color:#a8dcff}
 .roll-eldritch-ember{color:#ff9a75}
 .roll-eldritch-ichor{color:#7ad3e8}
 .roll-influence-shaper b{color:#8fb7ff}
