@@ -7,7 +7,7 @@ import {SUPPORTS} from '../skills/skill-data.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TABLES, POB_MOD_ROWS, POB_VEILED_ROWS, POB_BENCH_ROWS, POB_ESSENCES, POB_MOD_PRECISION} from '../data/pob-mod-data.mjs';
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 import {isUnrevealedVeiled} from './affix-groups.mjs';
-import {translatedModText} from './equipment-text.mjs';
+import {translatedModText, officialModLine} from './equipment-text.mjs';
 import {bench319Types, POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
   EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../data/version-exclusions.mjs';
 import {RESTORED_319_BENCH_ROWS, RESTORED_319_VEILED_ROWS,
@@ -1078,12 +1078,14 @@ export function pobModStats(affix) {
   return result;
 }
 
-export function pobModText(affix) {
+// One official line per effect: hybrids are separate lines in the
+// original tooltip, never joined with separators.
+export function pobModLines(affix) {
   const def = pobMod(affix.id);
-  if (!def) return '';
+  if (!def) return [];
   // Values are stored in display units; round float noise before formatting.
   const value = index => Math.round(affix.values[index] * 1e6) / 1e6;
-  return def.effects.map(({stats,offset,scope,label,scale,pair,text,sign = 1,constant}) => {
+  return def.effects.map(({stats,offset,label,scale,pair,text,sign = 1,constant}) => {
     if (constant !== undefined) return label;
     if (!stats) {
       let cursor = offset;
@@ -1091,9 +1093,14 @@ export function pobModText(affix) {
       return `${zh ?? text.replace(numberPattern, () => affix.values[cursor++])}（未结算）`;
     }
     const number = value(offset) * sign;
-    const amount = pair ? `${number}–${value(offset+1)}` : `${number >= 0 ? '+' : ''}${number}${scale === 100 ? '%' : ''}`;
-    return `${scope === 'local' ? '局部' : ''}${label} ${amount}`;
-  }).join(' · ');
+    return pair
+      ? officialModLine(label, `${number}–${value(offset + 1)}`, {pair:true})
+      : officialModLine(label, number, {percent:scale === 100});
+  });
+}
+
+export function pobModText(affix) {
+  return pobModLines(affix).join(' · ');
 }
 
 export function validatePobMod(item, side, affix) {

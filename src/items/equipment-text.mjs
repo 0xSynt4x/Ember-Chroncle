@@ -66,6 +66,41 @@ export function translatedLineText(text, values) {
   return filled;
 }
 
+// Official Chinese modifier phrasing from the internal noun label:
+// "物理伤害提高 41%", "攻击附加 3–6 火焰伤害", "火焰抗性 +9%".
+// The word 局部 never appears in the original tooltip.
+export function officialModLine(label, amount, {pair = false, percent = false} = {}) {
+  const text = String(label || '').replace(/^局部/, '');
+  if (pair) {
+    const added = /^(.+附加)(.+伤害)$/.exec(text);
+    return added ? `${added[1]} ${amount} ${added[2]}` : `${text} ${amount}`;
+  }
+  if (percent) {
+    const value = Number(amount);
+    if (!Number.isFinite(value)) {
+      if (/(提高|降低)$/.test(text)) return `${text} ${amount}%`;
+      if (/几率|抗性$|上限$|倍率$|加成$|减免$|穿透$|转为|偷取|补偿为|恢复最大/.test(text))
+        return `${text} +${amount}%`;
+      const noun = text.endsWith('持续时间') ? text : text.endsWith('时间') ? `${text.slice(0, -2)}持续时间` : text;
+      return `${noun}提高 ${amount}%`;
+    }
+    const shown = Math.round(Math.abs(value) * 1e6) / 1e6;
+    if (/(提高|降低)$/.test(text)) return `${text} ${shown}%`;
+    if (/几率|抗性$|上限$|倍率$|加成$|减免$|穿透$|转为|偷取|补偿为|恢复最大|额外.+伤害$|承受.+提高/.test(text))
+      return `${text} ${value >= 0 ? '+' : ''}${Math.round(value * 1e6) / 1e6}%`;
+    const noun = text.endsWith('持续时间') ? text : text.endsWith('时间') ? `${text.slice(0, -2)}持续时间` : text;
+    return `${noun}${value >= 0 ? '提高' : '降低'} ${shown}%`;
+  }
+  const value = Number(amount);
+  const reflect = /^(对.+反射)(.+伤害)$/.exec(text);
+  if (reflect && Number.isFinite(value)) return `${reflect[1]} ${value} 点${reflect[2]}`;
+  if (text.endsWith('额外箭矢') && Number.isFinite(value))
+    return `${text.slice(0, -4)}额外发射 ${value} 枚箭矢`;
+  if (text.endsWith('额外投射物') && Number.isFinite(value))
+    return `${text.slice(0, -5)}额外发射 ${value} 枚投射物`;
+  return `${text} ${Number.isFinite(value) && value >= 0 ? '+' : ''}${amount}`;
+}
+
 export function translatedModText(text, values) {
   const zh = MOD_TEXTS_ZH[text] ?? UNIQUE_LINES_ZH[text];
   if (!zh) return null;

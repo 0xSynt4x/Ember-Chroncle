@@ -83,13 +83,20 @@ body:has(.tree-expanded){overflow:hidden}
 
 .affix-guide{padding:10px 2px;color:#bfcad3;font-size:13px}.affix-guide summary{cursor:pointer;color:var(--gold)}.affix-guide ul{list-style:none;padding:0;margin:0}.affix-guide li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:6px 0;border-top:1px solid #35404a}.affix-guide li>span{color:#8b93ff}.affix-guide li small{color:#a7b6c5}.affix-guide b{color:#c1d9ef}
 .plate{background:#0e1824;border:1px solid var(--edge);color:#dce3e9;min-width:0;overflow-wrap:anywhere}
-.plate header{background:linear-gradient(100deg,color-mix(in srgb,var(--tone) 17%,#101923),#101923);display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:9px;padding:10px;color:var(--tone);font-size:13px;border-top:2px solid var(--tone)}
+.plate header{background:linear-gradient(100deg,color-mix(in srgb,var(--tone) 17%,#101923),#101923);padding:10px;color:var(--tone);font-size:13px;border-top:2px solid var(--tone);text-align:center}
 .plate h3{font:600 18px/1.4 var(--serif);margin:2px 0;color:var(--tone)}
+.plate-base{font:600 15px/1.4 var(--serif);color:var(--tone)}
 .inspection small,.plate footer{display:block;font-size:12px;margin:0;color:#acbdcc}.plate footer.gold{color:var(--gold)}
 .plate>div,.plate footer{margin-inline:12px;padding:8px 0;border-top:1px solid var(--edge)}
 .plate .foundation,.plate footer{text-align:center;line-height:1.65}.plate .foundation{font-size:13px}
-.inspection .plate .base-field{display:inline-block;max-inline-size:100%;overflow-wrap:anywhere}
 .plate header,.plate .foundation{text-wrap:balance}
+/* 官方基础属性逐行：标签与未改数值白色，被词缀/品质改过的数值蓝色，
+   元素伤害按元素色。属性颜色边界不许改版打破。 */
+.prop-line{color:#e8e8e8;line-height:1.55}
+.prop-value{color:#fff}
+.prop-modified{color:#8b93ff}
+.prop-fire{color:#ff6b5e}.prop-cold{color:#6cb2ff}.prop-lightning{color:#ffd21f}.prop-chaos{color:#d070ff}
+.plate-item-level{text-align:center;color:#c8c8c8;font-size:13px}
 .innate,.explicit{color:#8b93ff}
 /* 词缀样式：正文照原版（隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露
    普通蓝，分裂金，腐化隐式蓝，异能焚界红/灭界青；精华/势力/升华
@@ -98,8 +105,9 @@ body:has(.tree-expanded){overflow:hidden}
    深底提亮同色相）只给 T1（加粗）/T2（不加粗），T3+ 原版蓝；
    分裂金/工艺浅蓝/精华蓝等原版特殊色仍优先于类别色。
    铸造新增/变化高亮（roll-added/changed）仍在上层。 */
-.roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding-block:3px;padding-inline:6px 4px;border-inline-start:3px solid transparent;border-radius:3px}
-.roll b{color:#a7b6c5;font-size:12px;font-weight:400}
+.roll{display:block;padding-block:3px;padding-inline:6px 4px;border-inline-start:3px solid transparent;border-radius:3px;text-align:center}
+.roll b{display:block;color:#a7b6c5;font-size:12px;font-weight:400}
+.plate .gem-board.socket-board-hover{margin-inline:auto}
 .roll-crafted,.roll-enchant{color:#b8c8ff}
 .roll-fractured{color:#e3c07f}
 .roll-unveiled,.roll-unique,.roll-corrupted,.roll-essence{color:#8b93ff}
@@ -126,7 +134,7 @@ body:has(.tree-expanded){overflow:hidden}
 .roll-essence>span{color:#8b93ff}
 .plate .roll>span>small{color:#a7b6c5;font-weight:400}
 /* 未揭露隐匿：原版马赛克图形，前缀条宽、后缀条窄，带轻微跳动。 */
-.roll-veiled span{display:block;justify-self:start;min-block-size:1.35em;border-radius:2px;color:transparent;user-select:none;background-image:repeating-conic-gradient(from 0deg,#9fb7d9 0 25%,#46536b 0 50%,#c7d7ee 0 75%,#232b3a 0),repeating-linear-gradient(90deg,rgba(255,255,255,.20) 0 7px,transparent 7px 14px);background-size:14px 14px,28px 7px;animation:veiled-mosaic 1.2s steps(6) infinite}
+.roll-veiled span{display:block;justify-self:center;margin-inline:auto;min-block-size:1.35em;border-radius:2px;color:transparent;user-select:none;background-image:repeating-conic-gradient(from 0deg,#9fb7d9 0 25%,#46536b 0 50%,#c7d7ee 0 75%,#232b3a 0),repeating-linear-gradient(90deg,rgba(255,255,255,.20) 0 7px,transparent 7px 14px);background-size:14px 14px,28px 7px;animation:veiled-mosaic 1.2s steps(6) infinite}
 .roll-veiled-prefix span{inline-size:min(100%,15em)}
 .roll-veiled-suffix span{inline-size:min(100%,9em)}
 .roll-veiled.roll-fractured{border-inline-start-color:#e3c07f}

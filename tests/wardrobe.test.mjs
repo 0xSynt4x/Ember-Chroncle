@@ -33,7 +33,7 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
     assert.match(html,/石英法杖/);
     assert.doesNotMatch(html,/Quartz Wand/); // 全中文定版，不再带英文基底名
     assert.match(html,/法杖/);
-    assert.match(html,/每秒 1\.45 次/);
+    assert.match(html,/每秒攻击次数：<span class="prop-value">1\.45<\/span>/);
     assert.doesNotMatch(html,/PoB|游戏穿戴/);
     assert.match(html,/plate-requirements">需求：<span class="req-unmet">等级 18<\/span> · <span class="req-unmet">智慧 65<\/span>/);
     assert.match(html,/等级 18（还差 8）、智慧 65（还差 33）/);
@@ -46,7 +46,7 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   s.level=100;
   const sword=candidate(s,'Vaal Greatsword');
   const rejected=itemDetail(s,sword,null,String,{detail:true});
-  assert.match(rejected.html,/双手剑/);
+  assert.match(rejected.html,/瓦尔巨剑/);
   assert.match(rejected.html,/aria-label="插槽：绿孔"/);
   assert.doesNotMatch(rejected.html,/PoB|游戏穿戴/);
   assert.doesNotMatch(rejected.html,/职业不符/);
@@ -94,11 +94,11 @@ test('both rings share a filter but inspection and the equip button honor the ch
     const rings=bagItems(s,{...filters,slot});assert.equal(rings.length,2);
     const item=rings[0],{html,actions}=itemDetail(s,item,slot,String,{detail:true});
     assert.ok(!html.includes(`<h3>${s.equipment[slot].name}</h3>`));
-    assert.ok(html.includes(`<h3>${item.name}</h3>`));
+    assert.ok(html.includes(`<h3>${item.name.split(' · ')[0]}</h3>`));
     assert.ok(actions.includes(`data-slot="${slot}"`));
     assert.equal(html.match(/class="plate /g).length,1);
-    assert.match(html,/范围/);
-    assert.doesNotMatch(itemDetail(s,item,slot,String).html,/范围/);
+    assert.doesNotMatch(html.split('<details')[0],/范围 [^<]*·/);
+    assert.doesNotMatch(itemDetail(s,item,slot,String).html,/范围 [^<]*·/);
     assert.match(itemDetail(s,item,slot,String,{advanced:true}).html,/范围/);
   }
   assert.deepEqual(s,before);
@@ -149,13 +149,17 @@ test('hybrids expose each roll, the base-specific tier, spawn weights and blocke
   const detail=itemDetail(s,item,null,String,{detail:true}).html;
   const advanced=itemDetail(s,item,null,String,{advanced:true}).html;
   for(const html of [detail,advanced]){
-    assert.match(html,/前 T8/);
-    assert.match(html,/局部物理伤害 \+15% · 局部命中值 \+16/);
-    assert.match(html,/范围 局部物理伤害 15–19% · 局部命中值 16–20/);
-    assert.match(html,/下限 1 \/ 上限 2–3/);
-    assert.match(html,/自然生成 · 物等 1 起 · 权重 500/);
+    assert.match(html,/物理伤害提高 15%/);
+    assert.match(html,/命中值 \+16/);
     assert.match(html,/（未结算）/);
+    assert.doesNotMatch(html,/局部/);
   }
+  assert.doesNotMatch(detail.split('<details')[0],/前缀 T8|范围 [^<]*·|权重/);
+  assert.match(advanced,/前缀 T8/);
+  assert.match(advanced,/范围 物理伤害提高 15–19%/);
+  assert.match(advanced,/命中值 16–20/);
+  assert.match(advanced,/攻击附加 1 至 2–3 物理伤害/);
+  assert.match(advanced,/自然生成 · 物等 1 起 · 权重 500/);
   assert.match(detail,/与已有 T8 词缀互斥/);
   assert.doesNotMatch(detail,/区域专属|区域词缀/);
   assert.doesNotMatch(advanced,/可洗词缀/);
@@ -285,8 +289,9 @@ test('both real eldritch rolls replace the base implicit for search, cards, and 
   item.eldritch.ichor=rollEldritch(item,'ichor',2,()=>0);
   const lines=eldritchLines(item);
   assert.equal(lines.length,2);
+  assert.ok(itemDetail(s,item,null,String,{advanced:true}).html.includes(lines[0]));
   for(const html of [itemDetail(s,item,null,String).html,bagCard(s,item,String)]){
-    for(const line of lines)assert.ok(html.includes(line),line);
+    for(const line of lines)assert.ok(html.includes(line.replace(/^(焚界者|灭界者) \d+ 阶 · /,'')),line);
     assert.doesNotMatch(html,/<b>隐式<\/b>|NaN/);
   }
   assert.deepEqual(bagItems(s,{...filters,query:'焚界者 灭界者'}),[item]);
@@ -316,12 +321,13 @@ test('corruption replaces base, eldritch and unique implicits in item views and 
     const hover=itemDetail(saved,gear,null,String).html;
     for(const line of lines){
       assert.deepEqual(bagItems(saved,{...filters,query:line.text}),[gear]);
-      assert.ok(detail.includes(line.name)&&detail.includes(line.text));
+      assert.ok(detail.includes(line.text));
+      assert.ok(itemDetail(saved,gear,null,String,{advanced:true}).html.includes(line.text));
       assert.ok(hover.includes(line.text));
     }
     assert.ok(card.includes(lines[0].text));
     for(const html of [detail,hover]){
-      assert.equal(html.match(/<b>腐化<\/b>/g)?.length,lines.length);
+      assert.equal(html.match(/<b>腐化<\/b>/g)?.length??0,0);
       assert.doesNotMatch(html,/焚界者|NaN|undefined/);
     }
   }

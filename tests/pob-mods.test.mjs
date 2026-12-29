@@ -270,8 +270,8 @@ test('普通属性词缀的生成阶级与PoB源行等级一致', () => {
 
 test('百分数显示消除二进制浮点尾数，原始词缀仍按源表取整', () => {
   const mod = makePobMod(item('Iron Ring'),'FireDamagePercent2',low);
-  assert.equal(pobModText({...mod,values:[14.3]}),'火焰伤害 +14.3%');
-  assert.equal(pobModText(mod),'火焰伤害 +13%');
+  assert.equal(pobModText({...mod,values:[14.3]}),'火焰伤害提高 14.3%');
+  assert.equal(pobModText(mod),'火焰伤害提高 13%');
 });
 
 test('同一生命词缀按基底排阶，物等限制获取与升阶，跨来源按原组排斥', () => {
@@ -813,17 +813,17 @@ test('普通弓后缀保留真实抽取区间与同组排斥，照明、魔力�
   const speed = makePobMod(bow, 'ProjectileSpeed1', high);
   assert.equal(speed.tier, 5);
   assert.deepEqual(speed.values, [17]);
-  assert.equal(pobModText(speed), '投射物速度 +17%');
+  assert.equal(pobModText(speed), '投射物速度提高 17%');
   assert.deepEqual(pobModStats(speed), {local:{}, global:{projectileSpeedPct:.17}});
   assert.equal(stepPobMod(bow, speed, -1, low).id, 'ProjectileSpeed2');
   assert.ok(!pobModsForItem(bow, 'suffixes', new Set([speed.group])).some(def => def.id === 'ProjectileSpeed2'));
   const hybrid = makePobMod(bow, 'LocalLightRadiusAndAccuracy3', low);
   assert.deepEqual(pobModStats(hybrid).global, {accuracyPct:.16,lightRadiusPct:.15});
-  assert.equal(pobModText(hybrid), '全域命中值 +16% · 照亮范围 +15%');
+  assert.equal(pobModText(hybrid), '全域命中值提高 16% · 照亮范围提高 15%');
   for (const [base,id,expected,stats] of [
-    ['Rustic Sash','BeltFlaskManaRecoveryRate6','药剂魔力恢复速度 +40%',{flaskManaRecoveryRatePct:.4}],
+    ['Rustic Sash','BeltFlaskManaRecoveryRate6','药剂魔力恢复速度提高 40%',{flaskManaRecoveryRatePct:.4}],
     ['Splintered Tower Shield','ChanceToAvoidElementalStatusAilments4','避免元素异常状态几率 +35%',{elementalAilmentAvoidance:.35}],
-    ['Splintered Tower Shield','ReducedExtraDamageFromCrits4__','受到的暴击额外伤害降低 +60%',{reducedExtraCritDamageTaken:.6}],
+    ['Splintered Tower Shield','ReducedExtraDamageFromCrits4__','受到的暴击额外伤害降低 60%',{reducedExtraCritDamageTaken:.6}],
   ]) {
     const affix = makePobMod(item(base), id, high);
     assert.equal(pobModText(affix), expected);
@@ -841,7 +841,7 @@ test('弓箭数量保留无数字原文与固定值两种来源，箭袋只开�
   assert.deepEqual(pobModStats(single).global, {additionalArrows:1});
   assert.deepEqual(pobModStats(double).global, {additionalArrows:2});
   assert.equal(pobModText(single), '弓攻击额外箭矢 +1');
-  assert.equal(pobModText(double), '弓攻击额外箭矢 +2');
+  assert.equal(pobModText(double), '弓攻击额外发射 2 枚箭矢');
   assert.equal(makePobMod(item('Crude Bow',85), double.id, low), null);
   assert.equal(makePobMod(quiver, double.id, low), null);
   assert.equal(makePobMod(quiver, 'AdditionalArrowQuiver1_', high).tier, 1);
@@ -850,11 +850,11 @@ test('弓箭数量保留无数字原文与固定值两种来源，箭袋只开�
 
 test('药剂持续与生命恢复速度、承伤补偿、近战反伤和号召按来源区分比例与整数', () => {
   for (const [base,id,stats,text] of [
-    ['Rustic Sash','BeltIncreasedFlaskDuration5_',{flaskDurationPct:.33},'药剂效果持续时间 +33%'],
-    ['Rustic Sash','BeltFlaskLifeRecoveryRate6',{flaskLifeRecoveryRatePct:.4},'药剂生命恢复速度 +40%'],
+    ['Rustic Sash','BeltIncreasedFlaskDuration5_',{flaskDurationPct:.33},'药剂效果持续时间提高 33%'],
+    ['Rustic Sash','BeltFlaskLifeRecoveryRate6',{flaskLifeRecoveryRatePct:.4},'药剂生命恢复速度提高 40%'],
     ['Iron Ring','DamageTakenGainedAsLife4_',{lifeRecoup:.15},'承受伤害补偿为生命 +15%'],
     ['Paua Amulet','bench:480',{bonusMana:30,manaRecoup:.04},'最大魔力 +30 · 承受伤害补偿为魔力 +4%'],
-    ['Splintered Tower Shield','AttackerTakesDamage4',{meleePhysicalReflect:50},'对近战攻击者反射物理伤害 +50'],
+    ['Splintered Tower Shield','AttackerTakesDamage4',{meleePhysicalReflect:50},'对近战攻击者反射 50 点物理伤害'],
     ['Calling Wand','MinionGrantsConvocation1',{convocationLevel:1},'授予 1 级号召技能'],
   ]) {
     const target = item(base);
@@ -1104,7 +1104,7 @@ test('工艺与召唤物的同值复用、独立副行、负向数值和常量�
   assert.deepEqual(flask.values, [20,10]);
   assert.equal(flask.value, -.2);
   assert.deepEqual(pobModStats(flask).global, {flaskChargeGainPct:-.2,flaskEffectPct:.10});
-  assert.equal(pobModText(flask), '药剂充能获取 -20% · 药剂效果 +10%');
+  assert.equal(pobModText(flask), '药剂充能获取降低 20% · 药剂效果提高 10%');
   assert.throws(() => validatePobMod(belt, pobMod(flask.id).side, {...flask,value:.2}), /词缀/);
 });
 

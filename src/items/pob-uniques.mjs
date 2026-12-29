@@ -9,7 +9,7 @@ import {ascLineStats} from '../game/ascendancy-effects.mjs';
 import {exertingWarcryCount, recentWarcryCount} from '../skills/active-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
-import {uniqueDisplayName, translatedLineText} from './equipment-text.mjs';
+import {uniqueDisplayName, translatedLineText, officialModLine} from './equipment-text.mjs';
 export {uniqueDisplayName, itemDisplayName} from './equipment-text.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
@@ -929,7 +929,7 @@ const UNMAPPED_LINE_ZH = {
 
 function rolledText(line, values, note) {
   const suffix = note ? `（${note}）` : '';
-  if (line.flag) return `${line.local ? '本地·' : ''}${line.label}${suffix}`;
+  if (line.flag) return `${line.label}${suffix}`;
   if (!line.mapped) {
     const zh = translatedLineText(line.text, values);
     if (zh) return `${zh}${suffix}`;
@@ -943,7 +943,12 @@ function rolledText(line, values, note) {
   if (line.perLevels || line.timeInText || line.attribute && !line.proportional && !line.perUnit) numbers.pop();
   const value = numbers[0] * Math.sign(line.scale);
   const amount = numbers.length > 1 ? numbers.join('–') : `${value > 0 ? '+' : ''}${value}${Math.abs(line.scale) === .01 ? '%' : ''}`;
-  return `${line.local ? '本地·' : ''}${line.label} ${amount}${suffix}`;
+  const official = numbers.length > 1
+    ? officialModLine(line.label, amount, {pair: true})
+    : Math.abs(line.scale) === .01
+      ? officialModLine(line.label, value, {percent: true})
+      : officialModLine(line.label, value);
+  return `${official}${suffix}`;
 }
 
 export function pobUniqueLines(item) {

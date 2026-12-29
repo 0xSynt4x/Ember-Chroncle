@@ -1,6 +1,7 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
 import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,getStats} from '../core/engine.mjs';
-import {baseDefinition,baseTypeLabel} from './item-bases.mjs';
+import {baseDefinition} from './item-bases.mjs';
+import {gearStats} from './equipment-stats.mjs';
 import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
@@ -8,7 +9,7 @@ import {equipmentPaperDollHtml, equipmentItemCellHtml} from '../ui/paper-doll.mj
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
-import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeiled} from './pob-mods.mjs';
+import {pobMod,pobModText,pobModLines,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeiled} from './pob-mods.mjs';
 import {affixTierClass} from './affix-style.mjs';
 import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
@@ -21,14 +22,15 @@ import {itemSize,organizeGrid,effectiveBagLimit} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
 import {requirementLineHtml} from '../ui/gem-display.mjs';
-import {itemDisplayName, translatedModText} from './equipment-text.mjs';
+import {itemDisplayName, translatedModText, officialModLine, modNameZh} from './equipment-text.mjs';
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
 const kind=i=>WEAPON_TYPES[i.weaponType]?.name||(isRingSlot(i.slot)?'戒指':slotName(i.slot));
 const number=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3});
 const fmt=(stat,v)=>RATIO_STATS.includes(stat)?`${number.format(v*100)}%`:number.format(v);
-const label=a=>`${STAT_NAMES[a.stat]||a.stat} ${a.value>=0?'+':''}${fmt(a.stat,a.value)}`;
+const label=a=>officialModLine(STAT_NAMES[a.stat]||a.stat,
+  RATIO_STATS.includes(a.stat)?a.value*100:a.value,{percent:RATIO_STATS.includes(a.stat)});
 const oneHanded=item=>item.slot==='weapon'&&!baseDefinition(item).twoHanded;
 
 const mapInfluences={shaper:'塑界者',elder:'裂界者'};
@@ -58,7 +60,8 @@ function mergedImplicit(mods){
   const names=mods.map(mod=>STAT_NAMES[mod.stat]||mod.name||mod.stat);
   const [a,b]=mods;
   if(mods.length===2&&a.stat.endsWith('Min')&&b.stat===`${a.stat.slice(0,-3)}Max`){
-    return {type:'隐式',text:`${names[0].replace(/下限$/,'')} ${fmt(a.stat,a.value)}–${fmt(b.stat,b.value)}`,
+    return {type:'隐式',text:officialModLine(names[0].replace(/下限$/,''),
+      `${fmt(a.stat,a.value)}–${fmt(b.stat,b.value)}`,{pair:true}),
       name:names.join(' '),
       more:`范围 下限 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)} · 上限 ${fmt(b.stat,b.min)}–${fmt(b.stat,b.max)}`};
   }
@@ -67,16 +70,16 @@ function mergedImplicit(mods){
     while(names.every(name=>name.length>suffix.length+1&&name.endsWith(names[0].slice(-(suffix.length+1)))))
       suffix=names[0].slice(-(suffix.length+1));
     const merged=names.map(name=>suffix?name.slice(0,-suffix.length):name).join('与')+suffix;
-    return {type:'隐式',text:`${merged} ${a.value>=0?'+':''}${fmt(a.stat,a.value)}`,name:names.join(' '),
+    return {type:'隐式',text:officialModLine(merged,
+      RATIO_STATS.includes(a.stat)?a.value*100:a.value,{percent:RATIO_STATS.includes(a.stat)}),name:names.join(' '),
       more:a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:''};
   }
   return {type:'隐式',text:mods.map(label).join(' · '),name:names.join(' ')};
 }
 function innate(item){
   const extra=[];
-  if(item.anointment)extra.push({type:'涂油',text:`涂油：${item.anointment.notable}${item.anointment.desc?' · '+item.anointment.desc:''}`,name:item.anointment.notable});
-  if(item.catalyst)extra.push({type:'催化',text:`催化品质 ${item.catalyst.quality}%（${{attack:'攻击',speed:'速度',life:'生命与魔力',caster:'施法',attribute:'属性',chaos:'物理与混沌持续伤害',resistance:'抗性',defence:'防御',elemental:'元素伤害',critical:'暴击'}[item.catalyst.tag]||item.catalyst.tag}词缀）`,name:'催化品质'});
-  if(item.qualityEnchant)extra.push({type:'附魔',text:`品质附魔：${QUALITY_ENCHANT_TEXT[item.qualityEnchant.type]||item.qualityEnchant.type}`,name:'品质附魔'});
+  if(item.anointment)extra.push({type:'涂油',text:item.anointment.notable,name:item.anointment.desc||item.anointment.notable});
+  if(item.qualityEnchant)extra.push({type:'附魔',text:QUALITY_ENCHANT_TEXT[item.qualityEnchant.type]||item.qualityEnchant.type,name:'品质附魔'});
   if(item.corruptionMods?.length){
     return [...extra,...corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}))];
   }
@@ -265,12 +268,11 @@ function rangeText(def){
   return def.effects.map((effect,index)=>{
     if(!effect.stats)return `${translatedModText(effect.text, def.ranges.slice(effect.offset).map(r=>r.min===r.max?r.min:`${r.min}–${r.max}`)) ?? effect.text}（未结算）`;
     const end=def.effects[index+1]?.offset??def.ranges.length;
-    const unit=effect.scale===100?'%':'';
-    const ranges=def.ranges.slice(effect.offset,end).map(({min,max},index)=>{
-      const bound=effect.pair?(index?'上限 ':'下限 '):'';
-      return `${bound}${min===max?min:`${min}–${max}`}${unit}`;
-    });
-    return `${effect.scope==='local'?'局部':''}${effect.label} ${ranges.join(' / ')}`;
+    const ranges=def.ranges.slice(effect.offset,end).map(({min,max})=>
+      min===max?min:`${min}–${max}`);
+    return effect.pair
+      ? officialModLine(effect.label,ranges.join(' 至 '),{pair:true})
+      : officialModLine(effect.label,ranges[0],{percent:effect.scale===100});
   }).join(' · ');
 }
 
@@ -300,18 +302,47 @@ function affixGuide(item,pool,esc){
 
 // showSockets 只给点击详情弹窗：悬停卡只剩属性文本，孔与连接改在装备
 // 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央位同为图标+悬停覆盖。
-function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
-  const def=baseDefinition(i),p=def.weaponType&&def.properties;
+function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=false}){
   const {required,available}=wearRequirements(s,i,slot);
-  const fields=(...values)=>values.filter(Boolean).map(value=>`<span class="base-field">${esc(value)}</span>`).join(' · ');
-  const type=baseTypeLabel(def);
-  // PoE style: full requirement line, unmet entries in red.
+  // Official format: quality / damage / crit / speed / range / defence
+  // each on its own line, final values after quality and local mods,
+  // modified values blue, unmodified white. Requirements one line,
+  // unmet entries red.
   const requirementHtml=`<div class="plate-requirements">${requirementLineHtml(required,available)}</div>`;
-  const properties=p?fields(`物理 ${p.physical_damage_min}–${p.physical_damage_max}`,
-    `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
-    fields(...baseLines(i).map(a=>label(a)));
+  const props=gearStats(i,s,true).properties||{defence:{}};
+  const propValue=(value,modified,cls='')=>
+    `<span class="prop-value${modified?' prop-modified':''}${cls?` ${cls}`:''}">${esc(value)}</span>`;
+  const propLine=(name,value,modified=false,cls='')=>
+    `<div class="prop-line">${esc(name)}：${propValue(value,modified,cls)}</div>`;
+  const catalystTag=i.catalyst?{attack:'攻击',speed:'速度',life:'生命与魔力',caster:'施法',attribute:'属性',chaos:'物理与混沌持续伤害',resistance:'抗性',defence:'防御',elemental:'元素伤害',critical:'暴击'}[i.catalyst.tag]||i.catalyst.tag:'';
+  const propertyLines=[];
+  if(i.quality)propertyLines.push(propLine(`品质${catalystTag?`（${catalystTag}词缀）`:''}`,`+${i.quality}%`,true));
+  if(props.weapon){
+    const w=props.weapon;
+    propertyLines.push(propLine('物理伤害',`${Math.round(w.physicalMin)}–${Math.round(w.physicalMax)}`,w.physicalModified));
+    const elemental=Object.entries(w.elemental||{}).filter(([element])=>element!=='Chaos');
+    if(elemental.length)propertyLines.push(`<div class="prop-line">元素伤害：${elemental.map(([element,[min,max]])=>
+      propValue(`${Math.round(min)}–${Math.round(max)}`,true,`prop-${element.toLowerCase()}`)).join('，')}</div>`);
+    if(w.elemental?.Chaos)propertyLines.push(propLine('混沌伤害',
+      `${Math.round(w.elemental.Chaos[0])}–${Math.round(w.elemental.Chaos[1])}`,true,'prop-chaos'));
+    propertyLines.push(propLine('暴击率',`${(w.crit*100).toFixed(2)}%`,w.critModified));
+    propertyLines.push(propLine('每秒攻击次数',w.speed.toFixed(2),w.speedModified));
+    if(w.range)propertyLines.push(propLine('武器范围',`${number.format(w.range)} 米`));
+  }
+  for(const [key,name] of [['armor','护甲'],['evasionRating','闪避值'],['energyShield','能量护盾'],['ward','结界']]){
+    const entry=props.defence?.[key];
+    if(entry)propertyLines.push(propLine(name,number.format(Math.round(entry.value)),entry.modified));
+  }
+  if(props.block)propertyLines.push(propLine('格挡几率',`${number.format(Math.round(props.block.value*1000)/10)}%`,props.block.modified));
+  if(props.movementSpeed)propertyLines.push(propLine('移动速度',`${number.format(props.movementSpeed*100)}%`));
+  const properties=propertyLines.join('');
   const special=statuses(i);
-  const renderRoll=(title,text,more='',cls='')=>`<div class="roll${cls?` ${cls}`:''}"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
+  // Default tooltip has no affix labels; Alt advanced shows the
+  // prefix/suffix, tier, source and roll ranges. Tier backgrounds and
+  // category text colours are a boundary and stay in both views.
+  const renderRoll=(title,text,more='',cls='')=>advanced&&title
+    ?`<div class="roll${cls?` ${cls}`:''}"><b>${esc(title)}</b><span>${esc(text)}${more?`<small>${esc(more)}</small>`:''}</span></div>`
+    :`<div class="roll${cls?` ${cls}`:''} roll-plain"><span>${esc(text)}</span></div>`;
   // 词缀默认加色（2026-12-29 定版）：阶级底色重要 T1 紫、其他 T1
   // 青绿、T2 蓝作背景/边线/标签；类别正文色（武器红/元素蓝/法术绿/
   // 全域紫/有效生命橘/速度青绿/召唤粉/数量金）只给该底子最高档 T1
@@ -320,7 +351,7 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   // 腐化隐式蓝（状态行红），异能焚界红/灭界青；分裂/工艺/精华等
   // 原版特殊色优先于类别色。未揭露隐匿为原版马赛克，前缀宽后缀窄。
   const innateClass=(type,text)=>type==='腐化'?'roll-corrupted'
-    :type==='附魔'?'roll-enchant'
+    :type==='附魔'||type==='涂油'?'roll-enchant'
     :type==='异能'?(String(text).startsWith('焚界者')?'roll-eldritch-ember':'roll-eldritch-ichor'):'';
   const row=(a,type)=>{
     const range=Number.isFinite(a.min)&&a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:'';
@@ -334,10 +365,12 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
       return renderRoll([side,'隐匿',affix.fractured&&'分裂'].filter(Boolean).join(' '),
         side==='前'?'隐匿前缀':'隐匿后缀','',
         `roll-veiled roll-veiled-${side==='前'?'prefix':'suffix'}${affix.fractured?' roll-fractured':''}`);
-    const title=[side,`T${affix.tier}`,affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
     const spec=pobMod(affix.id);
+    const zhName=modNameZh(affix.name);
+    const title=[side==='前'?'前缀':'后缀',`T${affix.tier}`,/[A-Za-z]{2,}/.test(zhName)?'':zhName,
+      affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
     let more='';
-    if(detail){
+    if(advanced){
       const options=spec.source==='explicit'?(pool??=pobModsForItem(i)):pobSpecialModsForItem(i,spec.source);
       const entry=options.find(def=>def.id===affix.id);
       more=[entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
@@ -346,29 +379,35 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
       affix.fractured?'roll-fractured':affix.crafted?'roll-crafted':affix.unveiled?'roll-unveiled':affix.artisan==='essence'?'roll-essence':'',
       affix.elevated&&'roll-elevated',
       affix.influence&&`roll-influence-${affix.influence}`].filter(Boolean).join(' ');
-    return renderRoll(title,pobModText(affix),more,cls);
+    return pobModLines(affix).map((line,index)=>
+      renderRoll(index?'':title,line,index?'':more,cls)).join('');
   };
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
     renderRoll(implicit?'隐式':'传奇',line.text,'',implicit?'':'roll-unique')).join('');
-  const innates=implicit.map(({type,text,name,mod,more})=>mod?row(mod,type):renderRoll(type,text,more||name,innateClass(type,text))).join('')+uniqueRows(true);
+  const innates=implicit.map(({type,text,name,mod,more})=>mod?row(mod,type)
+    :renderRoll(type,advanced?text:text.replace(/^(焚界者|灭界者) \d+ 阶 · /,''),
+      more||name,innateClass(type,text))).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
-  return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
-    <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(itemDisplayName(i,legendFor(i)))}</h3>
-    <small>${fields(!i.name.includes(i.baseName)&&i.baseName)}</small></div></header>
-  <div class="foundation">${fields(`物等 ${i.level}`,i.quality?`品质 +${i.quality}%`:'',
-    i.defenseRoll&&i.defenseRoll!==1&&`防御倍率 ${number.format(i.defenseRoll)}`)}
-  ${showSockets?socketBoardHtml(s,i):''}
-  ${properties?`<div>${properties}</div>`:''}
-  ${requirementHtml}</div>
+  const displayName=itemDisplayName(i,legendFor(i));
+  const nameLine=i.rarity==='normal'?i.baseName:displayName.replace(` · ${i.baseName}`,'');
+  const baseLine=['rare','unique'].includes(i.rarity)?i.baseName:'';
+  const shownSpecial=advanced?special:special.filter(status=>['已腐化','镜像'].includes(status));
+  return `<section class="plate ${i.rarity}" aria-label="${esc(caption)}"><header>
+    <h3>${esc(nameLine)}</h3>${baseLine&&baseLine!==nameLine?`<div class="plate-base">${esc(baseLine)}</div>`:''}</header>
+  <div class="foundation">
+  ${properties}
+  ${requirementHtml}
+  ${showSockets?socketBoardHtml(s,i):''}</div>
   ${innates||i.enchant?`<div class="innate">${innates}${i.enchant?row({stat:i.slot==='weapon'?'damagePct':'hpPct',value:i.enchant},'附魔'):''}</div>`:''}
   ${explicits?`<div class="explicit">${explicits}</div>`:''}
   ${abyssSocketCount(i)?`<div class="abyss-sockets">${socketedAbyssJewels(s,i).map((jewel,index)=>{
     const subsumed=i.subsumedModifiers?.[index];
-    return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${subsumed?'已吞噬 · 词缀保留':jewel?esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`):'空孔'}</span></div>`;
+    return renderRoll(`深渊孔 ${index+1}`,subsumed?'已吞噬 · 词缀保留':jewel?`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`:'空孔');
   }).join('')}</div>`:''}
-  ${special.length?`<footer class="gold">${special.map(status=>`<span class="plate-status${['已腐化','镜像'].includes(status)?' plate-status-red':''}">${esc(status)}</span>`).join(' · ')}</footer>`:''}</section>`;
+  <div class="plate-item-level">物品等级：${i.level}</div>
+  ${shownSpecial.length?`<footer class="gold">${shownSpecial.map(status=>`<span class="plate-status${['已腐化','镜像'].includes(status)?' plate-status-red':''}">${esc(status)}</span>`).join(' · ')}</footer>`:''}</section>`;
 }
 // Stat deltas if the candidate replaced the worn piece (hover compare).
 function impact(before,after,skillId){
@@ -424,8 +463,8 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   if(swap?.after&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
   const summary=old&&swap?.after?impact(getStats(s),swap.after,swap.skillId):'';
-  const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,detail:advanced,slot})}${plate(s,i,caption,{esc,detail:advanced,slot})}</div>`
-    :plate(s,i,caption,{esc,detail:detail||advanced,slot,pool,showSockets:detail});
+  const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,advanced,slot})}${plate(s,i,caption,{esc,advanced,slot})}</div>`
+    :plate(s,i,caption,{esc,detail,advanced,slot,pool,showSockets:detail});
   const abyssPanel=detail&&abyssSocketCount(i)?abyssSocketPanel(s,i,esc):'';
   const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};

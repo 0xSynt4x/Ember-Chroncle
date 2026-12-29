@@ -122,21 +122,31 @@ function gearStatsUncached(item, s, isAttack) {
   const quality = qEnchant ? 1 : 1 + item.quality / 100;
   const baseOverrides = pobUniqueDefinition(item)?.baseOverrides;
   const shield = base?.type === 'Shield' ? {armor:0, evasionRating:0, energyShield:0, block:0} : null;
+  // Official tooltip properties: final values after quality and local
+  // modifiers, with a flag for values the item itself modified (shown
+  // blue in the original; unmodified values stay white).
+  const properties = {quality:item.quality || 0, defence:{}};
   for (const key of ['armor', 'evasionRating', 'energyShield', 'ward']) {
-    const flat = (baseOverrides?.[key] ?? item.base[key] ?? 0) * item.defenseRoll + (local[key] || 0);
+    const baseValue = baseOverrides?.[key] ?? item.base[key] ?? 0;
+    const flat = baseValue * item.defenseRoll + (local[key] || 0);
     if (!flat) continue;
     const value = flat * quality * (1 + (local[key + 'Pct'] || 0));
+    properties.defence[key] = {value, modified:Math.abs(value - baseValue) > 1e-9};
     add(global, key, value);
     if (shield && key !== 'ward') shield[key] = value;
   }
-  if (item.base.movementSpeed) add(global, 'movementSpeed', item.base.movementSpeed);
+  if (item.base.movementSpeed) {
+    add(global, 'movementSpeed', item.base.movementSpeed);
+    properties.movementSpeed = item.base.movementSpeed;
+  }
   if (item.base.block || local.block) {
     const block = ((item.base.block || 0) + (local.block || 0)) * (1 + (local.blockPct || 0));
+    properties.block = {value:block, modified:Math.abs(block - (item.base.block || 0)) > 1e-9};
     add(global, 'block', block);
     if (shield) shield.block = block;
   }
-  if (shield) return {global, shield};
-  if (!base?.weaponType) return {global};
+  if (shield) return {global, shield, properties};
+  if (!base?.weaponType) return {global, properties};
   const physicalScale = quality * (1 + (local.physicalPct || 0));
   const physical = (item.base.damage + ((local.attackMin || 0) + (local.attackMax || 0)) / 2) * physicalScale;
   const width = (base.properties.physical_damage_max || 0) - (base.properties.physical_damage_min || 0);
@@ -159,9 +169,21 @@ function gearStatsUncached(item, s, isAttack) {
   for (const key of ['lifeOnHit','attackManaOnHit','impaleChance','bleedChance','poisonChance','physicalLifeLeech','physicalManaLeech','hitsCantBeEvaded','weaponCullBleeding']) {
     if (local[key]) weapon[key] = local[key];
   }
-  return {global, weapon,
-    speed:base.properties.attack_rate * (1 + (local.localAttackSpeed || 0)),
-    crit:base.properties.critical_strike_chance / 10000 * (1 + (local.localCritChancePct || 0))};
+  const speed = base.properties.attack_rate * (1 + (local.localAttackSpeed || 0));
+  const crit = base.properties.critical_strike_chance / 10000 * (1 + (local.localCritChancePct || 0));
+  const physicalMin = physical - physicalSpread, physicalMax = physical + physicalSpread;
+  properties.weapon = {
+    physicalMin, physicalMax,
+    physicalModified:Math.abs(physicalMin - base.properties.physical_damage_min) > 1e-9 ||
+      Math.abs(physicalMax - base.properties.physical_damage_max) > 1e-9,
+    elemental:Object.fromEntries(['Fire','Cold','Lightning','Chaos']
+      .filter(element => weapon[`attack${element}Min`] || weapon[`attack${element}Max`])
+      .map(element => [element, [weapon[`attack${element}Min`] || 0, weapon[`attack${element}Max`] || 0]])),
+    crit, critModified:Math.abs(crit - base.properties.critical_strike_chance / 10000) > 1e-12,
+    speed, speedModified:Math.abs(speed - base.properties.attack_rate) > 1e-12,
+    range:base.properties.range ? base.properties.range / 10 : 0,
+  };
+  return {global, weapon, speed, crit, properties};
 }
 
 export function equipmentStats(s, result, isAttack, transferShield) {

@@ -3,7 +3,7 @@ import {socketRules, syncUniqueSockets} from './unique-sockets.mjs';
 import {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_EXTRA} from './item-bases.mjs';
 import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS} from '../data/pob-mod-data.mjs';
 import {equipmentLine, rollRange} from './pob-mods.mjs';
-import {translatedModText} from './equipment-text.mjs';
+import {translatedModText, officialModLine} from './equipment-text.mjs';
 import {POB_CORRUPTION_ROWS, POB_CORRUPTION_WEIGHTS} from '../data/pob-corruption-data.mjs';
 export {POB_CORRUPTION_SOURCE} from '../data/pob-corruption-data.mjs';
 
@@ -183,10 +183,11 @@ function describe(effect, values) {
     return `${zh ?? effect.text.replace(numberPattern, () => values[i++])}（未结算）`;
   }
   if (constant || settled && !qualityRange) return label;
-  if (qualityRange) return `${label} +${values[offset]}%`;
+  if (qualityRange) return officialModLine(label, values[offset], {percent:true});
   const shown = effect.sign ? Math.abs(values[offset]) : values[offset];
-  const amount = pair ? `${values[offset]} 至 ${values[offset + 1]}` : `+${shown}${scale === 100 ? '%' : ''}`;
-  return `${scope === 'local' ? '局部' : ''}${label} ${amount}`;
+  return pair
+    ? officialModLine(label, `${values[offset]}–${values[offset + 1]}`, {pair:true})
+    : officialModLine(label, shown, {percent:scale === 100});
 }
 
 export function corruptionRange(def) {
