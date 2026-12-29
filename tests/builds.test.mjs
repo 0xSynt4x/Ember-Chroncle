@@ -16,6 +16,7 @@ import {makeSandbox} from '../src/core/sandbox.mjs';
 import {editGear} from '../src/core/sandbox-gear.mjs';
 import {pobModsForItem} from '../src/items/pob-mods.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {CAMPAIGN_QUEST_PASSIVE_REWARDS,DEFAULT_BANDIT_PASSIVE_REWARD} from '../src/core/passive-points.mjs';
 
 function linkedWeapon(s,count){
   const item=s.equipment.weapon;
@@ -119,13 +120,23 @@ test('all classes start with zero spendable points and earn their first point at
     const s=createGame(c.id,42),first=TREE_NODES.find(n=>n.connections.includes(CLASS_START_NODES[c.id]));
     const before=structuredClone(s);assert.equal(perform(s,'allocate',{nodeId:first.id}).ok,false);assert.deepEqual(s,before);
     s.running=true;for(let frame=0;s.level===1&&frame<1200;frame++)advanceEncounter(s,.25);s.running=false;
-    assert.equal(s.level,2,c.id);assert.equal(passivePoints(s),1,c.id);
-    assert.ok(perform(s,'allocate',{nodeId:first.id}).ok);assert.equal(passivePoints(s),0);
-    assert.equal(passivePoints(deserializeGame(serializeGame(s))),0);
-    const forged=structuredClone(s),extra=TREE_NODES.find(n=>!s.allocated.includes(n.id)&&n.connections.some(id=>s.allocated.includes(id)));
-    forged.allocated.push(extra.id);assert.throws(()=>deserializeGame(serializeGame(forged)),/天赋/);
-    s.currency.regret=1;assert.ok(perform(s,'refund-node',{nodeId:first.id}).ok);assert.equal(passivePoints(s),1);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);
-    for(let level=2;level<=100;level++){s.level=level;assert.equal(passivePoints(s),level-1);}
+    // Campaign quest rewards (PoE passive-point quests, abstracted per
+    // zone boss) can land before level two: witch clears the first boss
+    // (20-encounter cadence) while still level 1 after the xp cut.
+    const questPoints=CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((sum,points,zone)=>sum+(s.bosses[zone]>0?points:0),0)
+      +(s.bosses[1]>0?DEFAULT_BANDIT_PASSIVE_REWARD:0);
+    const budget=1+questPoints;
+    assert.equal(s.level,2,c.id);assert.equal(passivePoints(s),budget,c.id);
+    assert.ok(perform(s,'allocate',{nodeId:first.id}).ok);assert.equal(passivePoints(s),budget-1);
+    assert.equal(passivePoints(deserializeGame(serializeGame(s))),budget-1);
+    const forged=structuredClone(s);
+    for(let n=0;n<budget;n++){
+      const extra=TREE_NODES.find(node=>node.kind!=='start'&&!forged.allocated.includes(node.id)&&node.connections.some(id=>forged.allocated.includes(id)));
+      forged.allocated.push(extra.id);
+    }
+    assert.throws(()=>deserializeGame(serializeGame(forged)),/天赋/);
+    s.currency.regret=1;assert.ok(perform(s,'refund-node',{nodeId:first.id}).ok);assert.equal(passivePoints(s),budget);assert.deepEqual(s.allocated,[CLASS_START_NODES[c.id]]);
+    for(let level=2;level<=100;level++){s.level=level;assert.equal(passivePoints(s),level-1+questPoints);}
   }
 });
 test('class choice is locked; ascendancy changes only with no points spent, rejected operations are atomic',()=>{

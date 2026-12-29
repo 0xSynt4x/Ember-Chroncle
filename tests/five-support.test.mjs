@@ -55,20 +55,26 @@ test('all five support effects and XP participate, and five-link combat is ident
   assert.deepEqual(s,online);assert.ok(s.kills>0);assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
 });
 
-test('deleted socket currencies have no catalogue, crafting, purchase or drop entry',()=>{
-  assert.equal(CURRENCIES.length,55);assert.ok(!CURRENCY_GROUPS.includes('插槽'));
+test('socket currencies are in the 70-currency forge catalogue and craft for real',()=>{
+  // 2026-12-28 定版: forge page mirrors the PoE currency tab (70 slots);
+  // jeweller/fusing/chromatic and their tainted variants are back.
+  assert.equal(CURRENCIES.length,70);assert.ok(CURRENCY_GROUPS.includes('插槽'));
   const s=createGame('scion',918);s.level=100;
   for(const id of removed){
-    assert.ok(!CURRENCIES.some(c=>c.id===id),id);
-    const before=structuredClone(s);
-    assert.equal(perform(s,'craft',{id:s.equipment.weapon.id,currency:id}).ok,false,id);
-    assert.equal(perform(s,'buy',{currency:id}).ok,false,id);assert.deepEqual(s,before);
+    assert.ok(CURRENCIES.some(c=>c.id===id),id);
+    assert.ok(id in s.currency,id);
+    s.currency[id]=5;
+    const item=generateItem(s,85,'rare','body');
+    if(id.startsWith('tainted'))item.corrupted=true;
+    if(id==='binding')item.rarity='normal';
+    s.inventory.push(item);
+    const result=perform(s,'craft',{id:item.id,currency:id,confirm:true});
+    assert.ok(result.ok,`${id}: ${result.message}`);
+    assert.ok(item.sockets?.colors.length>0,id);
   }
-  for(let n=0;n<10000;n++)assert.ok(rollCurrencyDrops(s,100).every(id=>!removed.includes(id)));
-  assert.ok(removed.every(id=>!(id in s.currency)));
 });
 
-test('new equipment has no sockets until configured, and equipped gems derive combat from real sockets',()=>{
+test('new equipment rolls real sockets on socketable slots, and equipped gems derive combat from real sockets',()=>{
   const s=createGame('scion',517);s.level=100;s.currency.vaal=100;
   const before=getStats(s),forged=structuredClone(s);
   Object.assign(forged.equipment.weapon,{sockets:socketLayoutWithMainLink(['白','白','白'])});
@@ -76,9 +82,14 @@ test('new equipment has no sockets until configured, and equipped gems derive co
   assert.notEqual(getStats(forged).dps,before.dps);
   for(const slot of SLOTS){
     const item=generateItem(s,85,'rare',slot.id);s.inventory.push(item);
-    assert.ok(!('sockets' in item),slot.id+' starts without a configured socket layout');
-    assert.ok(perform(s,'craft',{id:item.id,currency:'vaal'}).ok);
-    for(const key of ['sockets','links','colors'])assert.ok(!(key in item),slot.id+'/'+key);
+    if(['belt','amulet','ring1','ring2'].includes(slot.id)||(slot.id==='offhand'&&!item.sockets)){
+      assert.ok(!('sockets' in item),slot.id+' has no sockets in PoE'); // jewellery, and quivers when offhand rolls one
+    }else{
+      assert.ok(item.sockets.colors.length>0,slot.id+' rolls sockets');
+      assert.ok(item.sockets.gemIds.every(id=>id===null),slot.id+' starts empty');
+    }
+    assert.ok(perform(s,'craft',{id:item.id,currency:'vaal',confirm:true}).ok);
+    for(const key of ['links','colors'])assert.ok(!(key in item),slot.id+'/'+key);
   }
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   const old=structuredClone(s);old.version=5;assert.throws(()=>deserializeGame(serializeGame(old)),/版本/);

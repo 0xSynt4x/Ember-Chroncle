@@ -80,7 +80,7 @@ test('定向兑换扣除共享王座印记和远古石，推进随机流，不�
 
 test('限定来源、职业、部位、等级、货币及生成身份校验失败均不扣费', () => {
   const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
-  const request = {slot:'weapon', uniqueId:wand.id};
+  const request = {slot:'weapon', uniqueId:wand.id, weaponType:'wand'};
   // 传奇全部接入后池外无件，forbidden 用不存在的传奇编号。
   const forbidden = {id:'pob/unique/wand/NoSuchUnique'};
   const axe = legendChoices('weapon', 80, 'axe')[0];

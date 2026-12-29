@@ -28,7 +28,7 @@ function veteran(){
 }
 function checkItem(item,h){
   assert.equal(item.uniqueId,h.uniqueId);assert.equal(item.rarity,'unique');
-  assert.ok(pobUniqueDefinition(item).restricted);assert.ok(validatePobUnique(item));
+  assert.ok(pobUniqueDefinition(item));assert.ok(validatePobUnique(item)); // Heatshiver (3.19) is general-drop, not restricted-source
   assert.equal(item.slot,h.slot);assert.ok(item.name.includes(h.name));
 }
 

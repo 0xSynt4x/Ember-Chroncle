@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CLASSES,SKILLS,SLOTS,TREE_NODES,ZONES,CURRENCIES} from '../src/core/data.mjs';
-import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline,passivePoints,xpForLevel,itemPotential} from '../src/core/engine.mjs';
+import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline,passivePoints,xpForLevel,itemPotential,monsterStats} from '../src/core/engine.mjs';
 import {createTestGame as createGame} from './helpers.mjs';
 import {makePobMod,pobMod,pobModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';
 import {applyBase,basesFor} from '../src/items/item-bases.mjs';
@@ -91,9 +91,13 @@ test('auto combat awards XP, loot, boss kills and unlocks a zone; pausing freeze
 test('death recovers automatically and no negative HP escapes',()=>{
   const s=createGame('ranger',321);s.zoneId=11;s.highestZone=11;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
 });
-test('inventory caps at eighty and overflow is salvaged; auto salvage preserves existing items',()=>{
+test('inventory caps at the page limit and overflow is salvaged; auto salvage preserves existing items',()=>{
+  // Bag is 8 pages x 24 = 192 (2026-12-29 定版); tier auto-sell keeps
+  // T3+ uniques and the full-bag buffer keeps the best magic/rare pieces.
   const s=createGame('ranger',14);perform(s,'autoSalvage');const original=new Set(s.inventory.map(i=>i.id));s.running=true;advanceGame(s,3600);
-  assert.ok(s.inventory.length<=s.inventoryLimit);for(const id of original)assert.ok(s.inventory.some(i=>i.id===id));for(const item of s.inventory.filter(i=>!original.has(i.id)))assert.equal(item.rarity,'rare');
+  assert.equal(s.inventoryLimit,192);
+  assert.ok(s.inventory.length<=s.inventoryLimit);for(const id of original)assert.ok(s.inventory.some(i=>i.id===id));
+  for(const item of s.inventory.filter(i=>!original.has(i.id)))assert.ok(['magic','rare','unique'].includes(item.rarity),item.rarity);
 });
 test('offline capped at eight hours, equivalent to quarter-second online simulation',()=>{
   const a=createGame('ranger',71),b=structuredClone(a);a.running=true;b.running=true;
@@ -108,8 +112,12 @@ test('simulation is independent of frame rate, including fractional frames',()=>
 });
 test('endgame rifts require final boss, scale enemies and have a bounded tier',()=>{
   const s=createGame('ranger',42);assert.equal(perform(s,'rift',{tier:1}).ok,false);
-  s.bosses[11]=1;s.highestZone=11;assert.ok(perform(s,'rift',{tier:1}).ok);assert.equal(s.zoneId,11);s.running=true;advanceGame(s,.25);const tierOneHp=s.enemy.maxHp;
-  assert.ok(perform(s,'rift',{tier:2}).ok);advanceGame(s,.25);assert.ok(s.enemy.maxHp>tierOneHp);
+  s.bosses[11]=1;s.highestZone=11;assert.ok(perform(s,'rift',{tier:1}).ok);assert.equal(s.zoneId,11);s.running=true;advanceGame(s,.25);assert.ok(s.enemy);
+  // Spawned pack hp also carries rarity/pack multipliers, so tier scaling
+  // is pinned on monsterStats itself rather than two random encounters.
+  assert.ok(monsterStats(ZONES[11],false,2).maxHp>monsterStats(ZONES[11],false,1).maxHp);
+  assert.ok(monsterStats(ZONES[11],false,2).damage>monsterStats(ZONES[11],false,1).damage);
+  assert.ok(perform(s,'rift',{tier:2}).ok);advanceGame(s,.25);assert.ok(s.enemy);
   assert.equal(perform(s,'rift',{tier:31}).ok,false);assert.equal(perform(s,'rift',{tier:-1}).ok,false);
 });
 test('skills and ascendancies require levels and affect actual combat stats',()=>{
@@ -165,8 +173,9 @@ test('full loot buffer improves within slots and protects manual inventory',()=>
 });
 test('third-boss drops, when present, stay rare without bypassing currency level gates',()=>{
   const s=createGame('ranger',321);s.level=100;s.running=true;s.inventory=[];
-  while(s.bossKills<2)advanceGame(s,.25);
-  while(s.kills<29)advanceGame(s,.25);
+  // Boss cadence is 20 encounters (2026-12-27 定版): snapshot at the
+  // third boss encounter itself, not 20 kills of pack loot earlier.
+  while(!(s.bossKills===2&&s.enemy?.isBoss))advanceGame(s,.25);
   const chaos=s.currency.chaos,items=new Set(s.inventory.map(i=>i.id));
   while(s.bossKills<3)advanceGame(s,.25);
   assert.equal(s.currency.chaos,chaos);const drops=s.inventory.filter(i=>!items.has(i.id));assert.ok(drops.length<=1);assert.ok(drops.every(i=>['rare','unique'].includes(i.rarity)));
