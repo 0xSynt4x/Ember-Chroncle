@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
 import {createGame,generateItem,perform,serializeGame,deserializeGame,getStats,bulkSalvagePlan,advanceGame} from '../src/core/engine.mjs';
-import {bountyOptions} from '../src/game/bounty.mjs';
 import {expeditionOptions} from '../src/game/expedition.mjs';
 import {pobSpecialModsForItem} from '../src/items/pob-mods.mjs';
 import {usedAffixGroups} from '../src/items/source-mods.mjs';
@@ -56,14 +55,7 @@ test('camp rest is free',()=>{
   assert.equal(s.playerHp,getStats(s).maxHp);
 });
 
-test('bounty repeats cost marks only',()=>{
-  const s=createGame('witch',19);s.bosses[0]=8;
-  assert.equal(bountyOptions(s)[0].repeatCount,2);
-  assert.ok(perform(s,'bounty',{zoneId:0,kind:'repeat',slot:'boots'}).ok);
-  assert.equal(bountyOptions(s)[0].marks,4);
-  assert.ok(perform(s,'bounty',{zoneId:0,kind:'repeat',slot:'boots'}).ok);
-  assert.equal(bountyOptions(s)[0].marks,0);
-});
+test('bounty action removed',()=>{const s=createGame('witch',19);assert.equal(perform(s,'bounty',{zoneId:0,kind:'repeat',slot:'boots'}).ok,false);assert.equal('bounties' in s,false);});
 
 test('expedition chest pays original currency, scaled by route, depth and milestones',()=>{
   const s=createGame('ranger',23);s.bosses[s.bosses.length-1]=1;s.highestZone=s.bosses.length-1;

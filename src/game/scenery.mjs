@@ -29,7 +29,7 @@ export function mountScenery(){
 function draw(c,id,title){
   let seed=39854+id*873;
   const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const [night,sky,dawn,sun,ink]=palettes[id]||palettes[0];
+  const [night,sky,dawn,sun,ink]=palettes[Math.abs(id)%palettes.length];
   c.scale(1.5,1.5);
   const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
   const disk=(x,y,rad,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,rad,0,7);c.fill();};
@@ -43,7 +43,7 @@ function draw(c,id,title){
   }
   // At centred cover the common safe window is x=116..844, y=75..465.
   // The top of the eclipse (including the fine outer arc) stays below that cut.
-  const X=title?636:id===11?480:484,Y=title?194:id===11?167:173,R=title?92:id===11?70:66;
+  const X=title?636:484,Y=title?194:173,R=title?92:66;
   const near='#101522',deep='#090f1a';
   function shape(d,fill,edge,width=1){
     const p=new Path2D(d);
@@ -398,11 +398,11 @@ function draw(c,id,title){
     });
   }
   const places=[coast,woods,halls,mines,wastes,graves,glacier,abyss,sanctum,starfall,voidlands,throne];
-  (places[id]||coast)();
+  places[Math.abs(id)%places.length]();
   mist(321,57,dawn+(id===0?'17':'3b'));
   const ground=title?404:364;
   // Both crop extremes put the feet on this shelf (logical y=368..405).
-  const paved=[2,8,9,11].includes(id);
+  const paved=Math.abs(id)%12===2||Math.abs(id)%12===8;
   const rocks=ridge(0,ground-5,960,ground-4,paved?2:9,8);
   poly([...rocks,[960,ground-4],[960,540],[0,540]],grad(ground-6,ground+100,[ink,near,deep]));
   poly([...rocks,[960,ground],[480,ground+2],[0,ground+4]],dawn+'51');

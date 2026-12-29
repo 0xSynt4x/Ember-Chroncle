@@ -1,15 +1,15 @@
-import {ACT_FINAL_ZONES} from '../core/data.mjs';
+import {ACT_FINAL_ZONES,ZONES} from '../core/data.mjs';
 import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 export const HUNTS = [
-  {id:'tide', zone:ACT_FINAL_ZONES[2], boss:'神主多米纳斯', uniqueId:'pob/unique/amulet/Replica Karui Ward'},
+  {id:'tide', zone:ACT_FINAL_ZONES[2],  uniqueId:'pob/unique/amulet/Replica Karui Ward'},
   // Replica Heatshiver 为 3.23 新增，掉落只到 3.19，改原版 Heatshiver。
-  {id:'choir', zone:ACT_FINAL_ZONES[6], boss:'暗影织网者阿拉卡力', uniqueId:'pob/unique/helmet/Heatshiver'},
-  {id:'nova', zone:ACT_FINAL_ZONES[9], boss:'黑暗之灵奇塔弗', uniqueId:'pob/unique/gloves/Breathstealer'},
+  {id:'choir', zone:ACT_FINAL_ZONES[6],  uniqueId:'pob/unique/helmet/Heatshiver'},
+  {id:'nova', zone:ACT_FINAL_ZONES[9],  uniqueId:'pob/unique/gloves/Breathstealer'},
 ].map(hunt => {
   const {name, slot, dropLevel} = pobUniqueDefinition(hunt.uniqueId);
-  return {...hunt, name, slot, dropLevel};
+  return {...hunt, boss:ZONES[hunt.zone].boss, name, slot, dropLevel};
 });
 export const newHunt=()=>({target:null,seals:{}});
 export const huntFor=id=>HUNTS.find(x=>x.id===id);

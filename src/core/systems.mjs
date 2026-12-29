@@ -512,7 +512,7 @@ export function supportBonuses(s, stats, excludeId){
 }
 export function generateMap(s,tier=1,rarity='normal',layout){
   tier=clamp(Math.floor(tier),1,16);
-  const pool=MAP_CATALOG.map((m,i)=>[m,i]).filter(([m])=>m.tier===tier);
+  const pool=MAP_CATALOG.map((m,i)=>[m,i]).filter(([m])=>m.tier===tier&&!m.special);
   layout=layout??pool[Math.floor(random(s)*pool.length)][1];
   const def=MAP_CATALOG[layout];
   s.sequence++;const map={id:`map-${s.sequence}`,tier,layout,name:def.name,boss:def.boss,level:67+tier,rarity,quality:0,mods:[],corrupted:false};
@@ -563,7 +563,7 @@ export function experienceRewards(s,map=s.activeMap?.item){
 }
 export function currentArea(s){
   if(!s.activeMap)return expeditionArea(s)??ZONES[s.zoneId];
-  const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`,boss:map.boss||def?.boss||'',monsters:['骷髅','僵尸','蜘蛛'],color:'#c897e8',subtitle:def?.en||''};
+  const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${def?.name||map.name}`,boss:def?.boss||'',monsters:['骷髅','僵尸','蜘蛛'],color:'#c897e8',subtitle:def?.en||''};
 }
 export function storeMap(s,map){
   // Keep one slot for the completion refund while a map is being consumed.
@@ -604,7 +604,7 @@ export function validateSystems(s,finite){
   delete s.atlas;
   const ids=new Set();
   for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
-    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||typeof map.name!=='string'||map.name.length>80||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
+    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||map.name!==MAP_CATALOG[map.layout].name||map.boss!==MAP_CATALOG[map.layout].boss||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
     ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
     delete map.atlasExtraMod;
   }

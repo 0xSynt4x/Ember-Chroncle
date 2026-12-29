@@ -72,7 +72,6 @@ export function legendView(s, part, weapon, uniqueId, filters = {}) {
       '<p class="muted legend-none">无匹配传奇</p>'}</div>
   </div>`;
   const canClaim = selected && eligible(selected) && offer.canClaim;
-  const actions = `<button class="btn" data-action="bounties">首领悬赏</button>
-    <button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(uniqueDisplayName(selected))}」` : '选一件传奇'}</button>`;
+  const actions = `<button class="btn primary" data-action="legend-confirm" data-id="${escapeText(selected?.id ?? '')}" ${canClaim ? '' : 'disabled'}>${selected ? `兑换「${escapeText(uniqueDisplayName(selected))}」` : '选一件传奇'}</button>`;
   return {title:'传奇图鉴', subtitle:'', body:huntView(s) + body, actions};
 }

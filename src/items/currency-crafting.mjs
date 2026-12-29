@@ -195,7 +195,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   const remove=()=>{const choices=affixes(item).filter(a=>!a.fractured);if(!choices.length)return;const chosen=choose(s,choices);const list=item.prefixes.includes(chosen)?item.prefixes:item.suffixes;list.splice(list.indexOf(chosen),1);};
   const reroll=requiredSource=>{item.rarity='rare';rollRare(s,item,requiredSource);};
   if(id==='chance'){if(!isMap&&random(s)<.001&&makeUnique(s,item))return '机会石将此基底转化为传奇。';else if(random(s)<.2){if(isMap)ctx.rollMap(s,item,'rare');else reroll();}else if(isMap)ctx.rollMap(s,item,'magic');else{item.rarity='magic';fillAffixes(s,item,1,1);}}
-  if(id==='horizon'){const pool=MAP_CATALOG.map((m,i)=>i).filter(i=>MAP_CATALOG[i].tier===item.tier&&i!==item.layout);item.layout=pool[Math.floor(random(s)*pool.length)];item.boss=MAP_CATALOG[item.layout].boss;}
+  if(id==='horizon'){const pool=MAP_CATALOG.map((m,i)=>i).filter(i=>MAP_CATALOG[i].tier===item.tier&&!MAP_CATALOG[i].special&&i!==item.layout);item.layout=pool[Math.floor(random(s)*pool.length)];item.boss=MAP_CATALOG[item.layout].boss;}
   if(id==='harbinger'){item.tier=Math.min(16,item.tier+1);item.level=67+item.tier;if(random(s)<.2)storeMap(s,generateMap(s,item.tier));}
   if(id==='horizon')item.name=MAP_CATALOG[item.layout].name;
   if(id==='vaal'){

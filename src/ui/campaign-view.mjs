@@ -19,8 +19,8 @@ export function actSummary(zones, act, bosses = []) {
     done,
     total: list.length,
     complete: list.length > 0 && done === list.length,
-    minLevel: list[0]?.level ?? 0,
-    maxLevel: list[list.length - 1]?.level ?? 0,
+    minLevel: list.length?Math.min(...list.map(z=>z.level)):0,
+    maxLevel: list.length?Math.max(...list.map(z=>z.level)):0,
     finalBoss: list[list.length - 1]?.boss ?? '',
     color: list[0]?.color ?? '#9a7a42',
   };
@@ -48,10 +48,10 @@ function nodeTip(zone, status) {
   const lines = [
     `${zone.name} · Lv.${zone.level}`,
     ...(zone.boss ? [`首领：${zone.boss}`] : []),
-    status === 'current' ? '当前所在'
+    (zone.optional?'支线 · 可选\n':'')+(status === 'current' ? '当前所在'
       : status === 'done' ? '已通关 · 点击前往'
         : status === 'locked' ? '未解锁 · 先击败前一区域首领'
-          : '已解锁 · 点击前往',
+          : '已解锁 · 点击前往'),
   ];
   return lines.join('\n');
 }
@@ -88,7 +88,7 @@ export function campaignMapHtml({ zones, currentZone = null, highestZone = 0, bo
   const summary = actSummary(zones, act, bosses);
   const list = summary.zones;
   const pos = nodePositions(list.length, act);
-  const frontier = list.reduce((last, z, i) => (z.id <= highestZone ? i : last), -1);
+  const frontier = list.reduce((last, z, i) => (!z.optional&&z.id <= highestZone ? i : last), -1);
   const pts = pos.map(p => `${(p.x * 10).toFixed(1)},${(p.y * 4).toFixed(1)}`);
   const road = `<svg class="campaign-road" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
     <polyline points="${pts.join(' ')}" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
@@ -99,14 +99,14 @@ export function campaignMapHtml({ zones, currentZone = null, highestZone = 0, bo
     const isFinal = i === list.length - 1;
     const status = zone.id === currentZone ? 'current'
       : bosses[zone.id] > 0 ? 'done'
-        : zone.id > highestZone ? 'locked' : 'open';
+        : (zone.optional?[...zones].reverse().find(z=>z.id<zone.id&&!z.optional)?.id>highestZone:zone.id>highestZone) ? 'locked' : 'open';
     const label = status === 'current' || isFinal
       ? `<span class="campaign-node-name">${esc(zone.name)}</span>` : '';
     const glyph = status === 'done' ? '✓' : status === 'locked' ? '' : zone.level;
-    return `<button type="button" class="campaign-node ${status}${isFinal ? ' final' : ''}"
+    return `<button type="button" class="campaign-node ${status}${isFinal ? ' final' : ''}${zone.optional?' optional':''}"
       style="left:${pos[i].x}%;top:${pos[i].y}%;--zone-color:${zone.color}"
       data-action="zone" data-id="${zone.id}" ${status === 'locked' || busy ? 'aria-disabled="true"' : ''}
-      aria-label="${esc(zone.name)}，等级 ${zone.level}${zone.boss ? `，首领 ${esc(zone.boss)}` : '，无具名首领'}，${status === 'current' ? '当前所在' : status === 'done' ? '已通关' : status === 'locked' ? '未解锁' : '已解锁'}"
+      aria-label="${esc(zone.name)}，等级 ${zone.level}${zone.boss ? `，首领 ${esc(zone.boss)}` : '，无具名首领'}，${(zone.optional?'支线 · 可选\n':'')+(status === 'current' ? '当前所在' : status === 'done' ? '已通关' : status === 'locked' ? '未解锁' : '已解锁')}"
       data-tip="${esc(nodeTip(zone, status))}">${status === 'current' ? '<i class="campaign-node-pin" aria-hidden="true"></i>' : ''}<span class="campaign-node-dot"><b>${glyph}</b></span>${label}</button>`;
   }).join('');
 

@@ -2,9 +2,9 @@ import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBas
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
-import {monsterBaseLife,monsterBaseDamage,mapLifePct,mapDamagePct,mapBossLifePct} from '../data/monster-data.mjs';
+import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct} from '../data/monster-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
-import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
+import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,prevMainlineZone,zoneUnlocked,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
@@ -101,7 +101,6 @@ import {POB_ACTIVE_DAMAGE_REGISTRY,pobActiveEncounter,pobActiveExposure,advanceP
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
 import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
-import {ensureBounties,claimBounty} from '../game/bounty.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
   trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
   bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
@@ -138,6 +137,7 @@ function recently(s,key,seconds){
   const age=s.elapsed-s.recent[key];
   return age>=0&&age<seconds;
 }
+
 // Campaign rewards (bandit + pantheon) fold into the panel before damage,
 // regen and mana derivations, so every channel settles for real. Dynamic
 // pantheon conditions read live combat state; pantheonSignature below
@@ -360,10 +360,10 @@ function deploymentSignatureOf(s){
   }).join(',');
 }
 function needsRefresh(s,stats){
-  if(stats.pantheonSignature!==undefined
-    &&stats.pantheonSignature!==pantheonSignature(s,stats))return true;
   if(stats.specialRulesSignature!==undefined
     &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
+  if(stats.pantheonSignature!==undefined
+    &&stats.pantheonSignature!==pantheonSignature(s,stats))return true;
   if(stats.elderShaperSignature!==undefined&&stats.elderShaperSignature!==elderShaperSignature(s,stats))return true;
   if(stats.uniqueSignaturesRelevant===false&&hasUniqueSource(s))return true;
   if(stats.uniqueSignaturesRelevant!==false){
@@ -572,10 +572,10 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
-  ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
+  ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
   s.passiveRebuild=false;
   s.passiveTreeVersion=TREE_VERSION;
   // Crafting bench recipe groups unlocked by unveiling (see unveil.mjs).
@@ -1540,11 +1540,11 @@ const statsCache=new WeakMap();
 function statsFingerprint(s,context){
   return JSON.stringify([
     s.level,s.classId,s.ascendancy,s.ascAllocated,s.allocated,s.clusterAlloc,
-    s.bandit,s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades,s.labyrinths,s.bosses,
     // s.gems/s.gemQuality are projections of gemInstances + context
     // (below); stringifying both full catalogues cost more than it saved.
     s.equipment,s.jewels,s.skillId,s.supports,s.socketSlot,
     s.flaskQuality,s.flaskEffect,s.stance,s.zoneId,s.riftTier,
+    s.bandit,s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades,s.labyrinths,s.bosses,
     s.activeMap?.item?.tier,s.activeMap?.item?.mods?.map(mod=>mod.id),
     // Only socketed instances feed the panel; the bag of dropped
     // instances grows all run and must not inflate the fingerprint.
@@ -2587,9 +2587,12 @@ function calculateStats(s,inactiveEquipment={},context){
   result.minionSkillActive=layout.mainActive;
   result.minionSupport=support.minionSupport;
   result.minionActionSupport=support;
-  result.enemyCritChance=map.enemyCritChance||0;
-  result.enemyCritExtra=map.enemyCritExtra||0;
+  result.enemyCritChance=map.enemyCritChance??.05;
+  result.enemyCritExtra=map.enemyCritExtra??.3;
   result.enemyAilmentChance=map.ailmentChance||0;
+  result.enemyExtraAs=map.enemyExtraAs||null;
+  result.mapMonsterResist=map.monsterResist||0;
+  result.mapMonsterPhysicalReduction=map.monsterPhysicalReduction||0;
   result.supportRepeats=support.repeat;
   result.fullLife=Math.round(result.maxHp*(1+result.hpPct)*support.hp*(result.bloodMagic?1.1:1));
   result.lifeBeforeChaosInoculation=result.fullLife;
@@ -2724,7 +2727,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.accuracy*=Math.max(0,1-result.accuracyLessPct);
   result.arrowDancingProjectile=(s.enemy?.distance??30)>10;
   const evasionRatingForChance=result.evasionRating*(result.arrowDancing?(result.arrowDancingProjectile?2:.75):1);
-  result.evasion+=evasionRatingForChance/(evasionRatingForChance+900+s.level*12);
+  result.evasion+=1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),evasionRatingForChance);
   result.windDancerRecent=s.elapsed-(s.lastAttackHitAt??-10)<4;
   if(result.windDancer&&result.windDancerRecent)result.evasion*=1.1;
   if(isAttack&&!isMinion){
@@ -2955,21 +2958,19 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
   if(skill.tags.includes('反击'))result.attackSpeed+=result.retaliationSpeed||0;
   result.attackSpeed=clamp(result.attackSpeed,0,1.5);
-  // A soft knee keeps additional evasion useful after 35%, while approaching
-  // (never exceeding) the 50% hard limit. It prevents dead endgame suffixes.
-  result.evasion=result.evasion<=.35?Math.max(0,result.evasion):.35+.15*(1-Math.exp(-(result.evasion-.35)/.15));
+  result.evasion=clamp(result.evasion,0,.95);
   result.resistance+=.04*chargeCounts.endurance;
   {const completedAct=[10,5].find(act=>s.bosses?.[ACT_FINAL_ZONES[act-1]]>0)||0;
    result.resistancePenalty=resistancePenalty(completedAct)/100;
    result.resistance+=result.resistancePenalty;}
   result.uncappedResistances={fire:result.resistance+result.fireLightningRes+result.fireResistance,cold:result.resistance+result.coldResistance,lightning:result.resistance+result.fireLightningRes+result.lightningResistance,chaos:result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001};
   const resistCapLimit=result.imbalancedGuard?.5:.9;
-  result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
-  result.coldResistance=clamp(result.resistance+result.coldResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
-  result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
-  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,0,Math.min(resistCapLimit,.75+result.maxChaosResistance));
+  result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
+  result.coldResistance=clamp(result.resistance+result.coldResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
+  result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
+  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,-2,Math.min(resistCapLimit,.75+result.maxChaosResistance));
   result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
-  const enemyEvasion=currentArea(s).level*5*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
+  const enemyEvasion=monsterBaseEvasion(currentArea(s).level)*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
   result.chargeRate=result.barrierMax*rechargeFraction
     *(1+result.energyShieldRechargePct
@@ -2992,7 +2993,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.resistance=(result.fireResistance+result.coldResistance+result.lightningResistance)/3;
   // Blind on the player (reflected blind): 20% less accuracy rating.
   if((s.playerBlindUntil||0)>s.elapsed&&!result.blindImmune)result.accuracy*=.8;
-  result.hitChance=isAttack?clamp(result.accuracy/(result.accuracy+Math.pow(enemyEvasion/4,.8)),.05,1):1;
+  result.hitChance=isAttack?hitChanceVsEvasion(result.accuracy,enemyEvasion):1;
   if(isAttack&&result.hitsCantBeEvaded)result.hitChance+=(1-result.hitChance)*Math.min(1,result.hitsCantBeEvaded);
   if(isAttack&&result.hitChanceBonus)result.hitChance=clamp(result.hitChance+result.hitChanceBonus,.05,1);
   if(isAttack&&result.resoluteTechnique)result.hitChance=1;
@@ -3154,8 +3155,8 @@ function calculateStats(s,inactiveEquipment={},context){
   // Stamp last: the signature reads final panel values (low/full life
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
-  result.pantheonSignature=pantheonSignature(s,result);
   result.specialRulesSignature=specialRulesSignature(s,result);
+  result.pantheonSignature=pantheonSignature(s,result);
   // Same reason: clusterMiscSignature reads barrierMax/area/bow fields
   // that are only final here; the mid-calculation stamp at the cluster
   // fold mismatched forever (barrier>half), disabling the stats cache.
@@ -3176,7 +3177,9 @@ export function monsterStats(zone,isBoss=false,riftTier=0,inMap=false){
   const dmgPct=inMap?mapDamagePct(l):0;
   return {maxHp:Math.round(monsterBaseLife(l)*(1+lifePct/100)*Math.pow(1.075,rift)),
     damage:round(monsterBaseDamage(l)*(1+dmgPct/100)*Math.pow(1.035,rift)),
-    interval:isBoss?1.5:1.9};
+    armour:monsterBaseArmour(l),evasion:monsterBaseEvasion(l),
+    accuracy:monsterBaseAccuracy(l),level:l,act:zone.act||10,inMap:!!inMap,
+    interval:1/1.2};
 }
 function spawnEnemy(s,player){
   const zone=currentArea(s),run=s.expedition?.run;
@@ -3918,9 +3921,9 @@ function killEnemy(s,stats,context){
         const actIndex=ACT_FINAL_ZONES.indexOf(s.zoneId);
         const questPoints=actIndex>=0?CAMPAIGN_QUEST_PASSIVE_REWARDS[actIndex]||0:0;
         if(questPoints)addLog(s,'loot','获得 '+questPoints+' 点剧情天赋。');
-        addLog(s,'loot',`首通${zone.name}！可在首领悬赏中自选一个装备部位。`);
+        addLog(s,'loot',`首通${zone.name}！`);
       }
-      s.highestZone=Math.max(s.highestZone,Math.min(FINAL_ZONE,s.zoneId+1));
+      if(!zone.optional)s.highestZone=Math.max(s.highestZone,nextMainlineZone(s.zoneId)??FINAL_ZONE);
       if(unlockMaps(s))addLog(s,'system','获得 3 张 T1 地图。异界地图、星烬远征与余烬裂隙已解锁。');
     }
   }
@@ -3971,9 +3974,9 @@ function killEnemy(s,stats,context){
   while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;s.playerHp=getStats(s).maxHp;addLog(s,'level',`升至 ${s.level} 级，获得 1 点天赋。${s.level===20?'升华职业已解锁！':''}`);}
   const finished=active&&++active.kills>=LOOT_TUNING.bossEvery.map;
   if(finished)finishMap(s);
-  const travel=e.isBoss&&campaign&&s.autoAdvance&&s.zoneId<FINAL_ZONE&&s.level>=advanceLevel(s);
+  const travel=e.isBoss&&campaign&&s.autoAdvance&&nextMainlineZone(s.zoneId)!==null&&s.level>=advanceLevel(s);
   if(travel){
-    s.zoneId++;s.retreat=null;soulRipperLoseCharges(s);
+    s.zoneId=nextMainlineZone(s.zoneId);s.retreat=null;soulRipperLoseCharges(s);
     addLog(s,'travel',`自动推进至${ZONES[s.zoneId].name}。`);
   }
   const changed=s.level!==previousLevel||gemLevelChanged||finished||travel;
@@ -4001,7 +4004,7 @@ function equipmentRarity(s,boss,multiplier){
 }
 // Boss victories unlock immediately. Only automatic travel waits for the XP band.
 export function advanceLevel(s){
-  const next=ZONES[s.zoneId+1];if(!next)return Infinity;
+  const nextId=nextMainlineZone(s.zoneId);const next=nextId===null?null:ZONES[nextId];if(!next)return Infinity;
   let level=next.level;
   while(level>1&&level-1+experienceSafeRange(level-1)>=next.level)level--;
   return Math.max(level,s.retreat?.retryAt||0);
@@ -4079,7 +4082,7 @@ function defeat(s){
   }else if(!s.riftTier&&(s.autoAdvance||s.failedEncounter)){
     // A manual challenge gets a second attempt. Never idle in a loss-only loop.
     if(s.zoneId>0){
-      s.riftTier=0;s.zoneId--;s.failedEncounter=false;
+      s.riftTier=0;s.zoneId=prevMainlineZone(s.zoneId);s.failedEncounter=false;
       s.retreat={retryAt:Math.min(101,s.level+2)};
       message=`退守${ZONES[s.zoneId].name}，8 秒后复苏。可随时手动再战。`;
     }else{
@@ -6467,15 +6470,10 @@ function woundTotem(s, stats, deployment, raw) {
   const physicalReduction = Math.min(.9, stats.totemPhysicalReduction || 0);
   const resistance = Math.min(.75, stats.totemResistance || 0);
   const chaosResistance = Math.min(.75, stats.totemChaosResistance || 0);
-  // Same incoming split as the player: chaos share appears from zone 6.
-  const chaos = s.zoneId >= 6 ? .10 : 0;
   const lb = linkBuffs(s, stats);
-  // Arohongui: totems are immune to fire damage (the elemental
-  // share carries the area element).
-  const elementalShare = stats.totemFireImmune && regionElement(s) === 'fire'
-    ? 0 : (.35 - chaos) * (1 - resistance);
-  let dealt = raw * (.65 * (1 - physicalReduction)
-    + elementalShare + chaos * (1 - chaosResistance)) *
+  // Base monster hit is physical; elemental portions come from monster
+  // modifiers and are settled in the player incoming path.
+  let dealt = raw * (1 - physicalReduction) *
     (1 - Math.min(.9, lb.allyDamageTakenLessPct / 100));
   if (lb.esAbsorbHitPct > 0 && (s.barrier || 0) > 0) {
     const absorb = Math.min(s.barrier, dealt * lb.esAbsorbHitPct / 100);
@@ -7235,9 +7233,9 @@ function advanceGameLoop(s,seconds){
       const minionTarget=enemyTarget.kind==='minion'?enemyTarget.unit:null;
       const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
       if(totemTarget){
-        const berserk=monsterModEffects(e).berserk&&e.hp<e.maxHp*.5?1.3:1;
-        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
-        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
+        const berserk=monsterModEffects(e).berserk?1+.4*(1-Math.max(0,e.hp)/e.maxHp):1;
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(.8+random(s)*.4);
+        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const totemMaxLife=totemTarget.maxHp/Math.max(1,totemTarget.count);
         const damage=woundTotem(s,stats,totemTarget,raw);
@@ -7251,8 +7249,8 @@ function advanceGameLoop(s,seconds){
         }
         s.lastWound={at:s.elapsed,raw,mitigated:damage,amount:damage,crit,totemTarget:totemTarget.id};
       }else if(minionTarget){
-        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(e.isBoss?(heavy?1.3:.85):1)*(.9+random(s)*.2);
-        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(.8+random(s)*.4);
+        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const beforeHp=minionTarget.hp,beforeEnergyShield=minionTarget.energyShield||0;
         woundAlly(s,stats,raw,minionTarget,recordDamage);
@@ -7262,8 +7260,8 @@ function advanceGameLoop(s,seconds){
           Math.max(0,beforeEnergyShield-(minionTarget.energyShield||0));
         s.lastWound={at:s.elapsed,raw,mitigated:raw,amount:damage,crit,minionTarget:minionTarget.id};
       }else if(random(s)>=stats.evasion+(1-stats.evasion)*markedMiss
-        &&!(stats.elusiveAvoidChance&&random(s)<stats.elusiveAvoidChance)
-        &&!(stats.attackDodgeChance&&random(s)<stats.attackDodgeChance)){
+        &&!(stats.attackDodgeChance&&random(s)<stats.attackDodgeChance)
+        &&!(stats.elusiveAvoidChance&&random(s)<stats.elusiveAvoidChance)){
         // The shared action clock represents the funded automatic spell wind-up.
         const casting=!busy&&(!s.stunTimer||s.recent.uninterruptedCast!==undefined)&&gemContexts.some(context=>{
           const {stats:actionStats}=statsForGemContext(s,context);
@@ -7329,9 +7327,9 @@ function advanceGameLoop(s,seconds){
             s.recent.shockEnemy=s.elapsed;
           }
         }
-        const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.9+random(s)*.2,.9+random(s)*.2):stats.enemyHitLucky?Math.max(.9+random(s)*.2,.9+random(s)*.2):.9+random(s)*.2;
-        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*(e.isBoss?(heavy?1.3:.85):1)*enemyRoll;
-        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
+        const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.8+random(s)*.4,.8+random(s)*.4):stats.enemyHitLucky?Math.max(.8+random(s)*.4,.8+random(s)*.4):.8+random(s)*.4;
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*enemyRoll;
+        const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
         if(crit)s.recentCritTakenAt=s.elapsed;
         const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
         const raw=crit&&suppressed&&stats.suppressedCritExtraDamageReducedPct
@@ -7375,13 +7373,13 @@ function advanceGameLoop(s,seconds){
         // Perquil's Toe: lightning damage of enemies hitting you is Lucky
         // (the spell portion carries the area element in this model).
         if(stats.enemyLightningLucky&&regionElement(s)==='lightning'&&parts.spell>0){
-          const lucky=Math.max(enemyRoll,.9+random(s)*.2);
+          const lucky=Math.max(enemyRoll,.8+random(s)*.4);
           parts.spell*=lucky/enemyRoll;
         }
         // Chaotic Might on the enemy (Extractor Mentis): gain 30% of
         // physical damage as extra chaos.
         if(e.chaoticMightUntil>s.elapsed&&!physicalBlock)
-          parts.spell+=hitRaw*.65*.3*(1-(stats.chaosResistance||0));
+          parts.spell+=hitRaw*.3*(1-(stats.chaosResistance||0));
         // Dawnbreaker tracks mitigated fire hit damage taken recently.
         if(stats.dawnbreakerBlockLossPct&&regionElement(s)==='fire'
             &&!spellBlock&&parts.spell>0){
@@ -7412,17 +7410,17 @@ function advanceGameLoop(s,seconds){
           parts.attack+=consumePlayerImpales(s);
           const impaleChance=monsterModEffects(e).impaleChance;
           if(impaleChance>0)
-            inflictPlayerImpale(s,stats,hitRaw*.65,impaleChance,()=>random(s));
+            inflictPlayerImpale(s,stats,hitRaw,impaleChance,()=>random(s));
         }
         // Divine Shield tracks physical damage prevented from hits.
         if(stats.divineShield){
-          const prevented=Math.max(0,hitRaw*.65-parts.attack);
+          const prevented=Math.max(0,hitRaw-parts.attack);
           if(prevented>0){s.divineShieldPrevented??=[];s.divineShieldPrevented.push({at:s.elapsed,amount:prevented});}
         }
         // Untiring tracks the same prevented physical damage over
         // a 10-second window (regen settles in tickRecovery).
         if(stats.untiringRegenPct){
-          const prevented=Math.max(0,hitRaw*.65-parts.attack);
+          const prevented=Math.max(0,hitRaw-parts.attack);
           if(prevented>0){s.untiringPrevented??=[];s.untiringPrevented.push({at:s.elapsed,amount:prevented});}
         }
         // Wind Dancer keys off the previous attack hit, then this hit counts.
@@ -7535,7 +7533,7 @@ function advanceGameLoop(s,seconds){
           if(reflectedTotal)s.lastWound.reflected=reflectedTotal;
         }
         Object.assign(s.lastWound,{raw,mitigated,crit,physicalBlock,spellBlock});
-        if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw*.65,random);
+        if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw,random);
         if(s.playerHp>0&&!spellBlock&&mitigated>0&&!(stats.cursedEnemyAilmentImmune&&enemyCursed(s,e)))inflictPlayerAilment(s,stats,raw,suppressed,random,{crit});
         // B7 hit-taken ailment lines: Brine Crown chilled ground, Xoph's
         // Blood ash, Mokou's Embrace / Call of the Void self-ailments,
@@ -7664,7 +7662,7 @@ export function craftPreflight(s,item,id,isMap=false,donorId){
   if(['whetstone','armourer','chisel'].includes(id)&&(item.quality||0)>=20)return '品质已经达到 20%。';
   if(!isMap&&!item.uniqueId&&['annul','divine'].includes(id)&&![...item.prefixes,...item.suffixes].some(a=>!a.fractured))return '没有可改变的词缀。';
   if(['blessed','whetstone','armourer'].includes(id)&&isMap)return '该通货不能用于地图。';
-  if(!(s.currency[id]>0))return '通货不足。通货由击杀掉落，远征与悬赏也可补充。';
+  if(!(s.currency[id]>0))return '通货不足。通货由击杀掉落，远征也可补充。';
   return null;
 }
 function craftItem(s,item,id,isMap,donorId){
@@ -7822,7 +7820,6 @@ export function perform(s,type,p={}){
       res=outcome(true,message);
       break;
     }
-    case 'bounty':res=claimBounty(s,p,generateItem);break;
     case 'legend':res=claimLegend(s,p,generateItem);break;
     case 'hunt':return startHunt(s,p.id);
     case 'hunt-claim':return claimHunt(s,p.id,generateItem,ZONES[huntFor(p.id)?.zone]?.level);
@@ -8304,15 +8301,17 @@ export function perform(s,type,p={}){
     case 'bandit':{
       if(!(s.bosses?.[ACT_FINAL_ZONES[1]]>0))return outcome(false,'打通第二章后选择盗贼奖励。');
       if(!banditReward(p.id))return outcome(false,'盗贼选择无效。');
+      if(s.bandit==='killAll'&&p.id!=='killAll'&&passivePoints(s)<1)
+        return outcome(false,'天赋点已用满：先返还 1 点再改选盗贼奖励。');
       s.bandit=p.id;return outcome(true,`盗贼奖励：${banditReward(p.id).name}。`);}
     case 'pantheon':{
       const {tier,id}=p;if(!['major','minor'].includes(tier))return outcome(false,'万神殿选择无效。');
-      const god=PANTHEON_GODS.find(g=>g.id===id);
-      const unlockZone=ZONES.findIndex(z=>z.act===god.unlock.act&&z.name===god.unlock.area);
-      if(!(unlockZone>=0&&s.bosses?.[unlockZone]>0))
-        return outcome(false,`击败${god.unlock.boss}后解锁${god.name}。`);
       try{pantheonEffects(tier==='major'?id:s.pantheonMajor,tier==='minor'?id:s.pantheonMinor,s.pantheonUpgrades||[]);}
       catch{return outcome(false,'万神殿选择无效。');}
+      const god=PANTHEON_GODS.find(g=>g.id===id);
+      const unlockZone=ZONES.findIndex(z=>z.act===god.unlock.act&&z.en===god.unlock.areaEn);
+      if(!(unlockZone>=0&&s.bosses?.[unlockZone]>0))
+        return outcome(false,`击败${god.unlock.boss}后解锁${god.name}。`);
       if(tier==='major')s.pantheonMajor=id;else s.pantheonMinor=id;
       return outcome(true,'万神殿已切换。');}
     case 'labyrinth':{
@@ -8333,7 +8332,7 @@ export function perform(s,type,p={}){
       s.labyrinths=[...(s.labyrinths||[]),p.id];
       return outcome(true,`完成${tier.name}，升华点 +2。`);}
     case 'zone':{
-      if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const id=Number(p.zoneId);if(!Number.isInteger(id)||id<0||id>s.highestZone||id>FINAL_ZONE)return outcome(false,'先击败前一区域的首领解锁。');if(id===s.zoneId&&!s.riftTier)return outcome(true,'你已经在这个区域。');s.riftTier=0;s.retreat=null;s.failedEncounter=false;s.zoneId=id;soulRipperLoseCharges(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,`已前往${ZONES[id].name}。`);
+      if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const id=Number(p.zoneId);if(!Number.isInteger(id)||id<0||id>FINAL_ZONE||!zoneUnlocked(s.highestZone,id))return outcome(false,'先击败前一区域的首领解锁。');if(id===s.zoneId&&!s.riftTier)return outcome(true,'你已经在这个区域。');s.riftTier=0;s.retreat=null;s.failedEncounter=false;s.zoneId=id;soulRipperLoseCharges(s);s.enemy=null;setDeploymentTarget(s.deployments,null);s.attackTimer=0;s.enemyTimer=0;return outcome(true,`已前往${ZONES[id].name}。`);
     }
     case 'rift':{
       if(s.activeMap)return outcome(false,'先完成或放弃当前地图。');const tier=Number(p.tier);if(!Number.isInteger(tier)||tier<0||tier>30)return outcome(false,'裂隙层级为 0–30。');
@@ -8529,7 +8528,7 @@ export function deserializeGame(text){
   delete raw.gold;
   delete raw.historyJewel; // self-made history jewel removed (B11); no migration
   for(const [key,max]of [['xp',1e12],['elapsed',1e12],['kills',1e10],['deaths',1e10],['bossKills',1e10],['playerHp',1e9],['lastSaved',Date.now()+86400000],['seed',4294967295],['sequence',1e12],['recovery',8],['attackTimer',10],['enemyTimer',10]])if(!finite(raw[key],0,max))throw Error(`存档字段 ${key} 无效。`);
-  if(!Number.isInteger(raw.zoneId)||!Number.isInteger(raw.highestZone)||raw.zoneId<0||raw.zoneId>raw.highestZone||raw.highestZone>FINAL_ZONE)throw Error('区域进度无效。');
+  if(!Number.isInteger(raw.zoneId)||!Number.isInteger(raw.highestZone)||raw.zoneId<0||raw.highestZone<0||raw.highestZone>FINAL_ZONE||ZONES[raw.highestZone]?.optional||!zoneUnlocked(raw.highestZone,raw.zoneId))throw Error('区域进度无效。');
   if(!Array.isArray(raw.allocated)||!raw.allocated.includes(CLASS_START_NODES[raw.classId])||new Set(raw.allocated).size!==raw.allocated.length||raw.allocated.some(id=>!nodeMap.has(id)||isOtherClassStart(nodeMap.get(id),raw.classId)))throw Error('天赋数据无效。');
   if(!connectedWithLeap(raw,raw.allocated))throw Error('天赋节点未连接到职业起点。');
   if(typeof raw.passiveRebuild!=='boolean')throw Error('天赋重置记录无效。');
@@ -8563,7 +8562,7 @@ export function deserializeGame(text){
   if(raw.benchUnlocks===undefined)raw.benchUnlocks=[];
   if(!Array.isArray(raw.benchUnlocks)||raw.benchUnlocks.length>732||new Set(raw.benchUnlocks).size!==raw.benchUnlocks.length||raw.benchUnlocks.some(id=>pobMod(id)?.source!=='bench'))throw Error('工艺台配方解锁数据无效。');
   for(const key of ['zoneKills','bosses'])if(!Array.isArray(raw[key])||raw[key].length!==ZONES.length||raw[key].some(v=>!finite(v,0,1e10)||!Number.isInteger(v)))throw Error('区域计数无效。');
-  if(raw.bosses.some((clears,zone)=>clears>0&&raw.highestZone<Math.min(FINAL_ZONE,zone+1)))throw Error('首领记录超出已解锁区域。');
+  if(raw.bosses.some((clears,zone)=>clears>0&&!zoneUnlocked(raw.highestZone,zone)))throw Error('首领记录超出已解锁区域。');
   validateJewels(raw);
   if(passivePointSpend(raw)>totalPassiveBudget(raw))throw Error('天赋数据无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>bagItemLimit(raw)||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances)||!raw.gemRuntime||typeof raw.gemRuntime!=='object'||Array.isArray(raw.gemRuntime)||!raw.pobActiveSkillState||typeof raw.pobActiveSkillState!=='object'||Array.isArray(raw.pobActiveSkillState)||Object.keys(raw.pobActiveSkillState).some(id=>!Object.hasOwn(raw.gemInstances,id))||!raw.deployments)throw Error('行囊、宝石实例、运行状态或部署数据无效。');
@@ -8761,6 +8760,26 @@ export function deserializeGame(text){
     if(e.blindEvasionReduction!==undefined&&!finite(e.blindEvasionReduction,0,1))throw Error('敌人致盲效果无效。');
     if(e.frozen!==undefined&&!finite(e.frozen,0,1e7))throw Error('敌人冰冻时间无效。');
   }
+  { // campaign-reward / throne save validation
+    const banditIds=['alira','kraityn','oak','killAll'];
+    if(raw.bandit!==null&&raw.bandit!==undefined&&!banditIds.includes(raw.bandit))throw Error('盗贼选择无效。');
+    if(raw.bandit&&!(raw.bosses?.[ACT_FINAL_ZONES[1]]>0))throw Error('盗贼选择超出进度。');
+    raw.pantheonUpgrades??=[];raw.labyrinths??=[];raw.offerings??=0;raw.throneRedeemed??=0;
+    const godById=new Map(PANTHEON_GODS.map(g=>[g.id,g]));
+    for(const [field,tier] of [['pantheonMajor','major'],['pantheonMinor','minor']]){
+      const id=raw[field];if(id===null||id===undefined)continue;
+      const god=godById.get(id);if(!god||god.tier!==tier)throw Error('万神殿选择无效。');
+      const uz=ZONES.findIndex(z=>z.act===god.unlock.act&&z.en===god.unlock.areaEn);
+      if(!(uz>=0&&raw.bosses?.[uz]>0))throw Error('万神殿选择未解锁。');
+    }
+    const upIds=new Set(PANTHEON_GODS.flatMap(g=>g.upgrades.map(u=>u.id)));
+    if(!Array.isArray(raw.pantheonUpgrades)||new Set(raw.pantheonUpgrades).size!==raw.pantheonUpgrades.length||raw.pantheonUpgrades.some(id=>!upIds.has(id)))throw Error('万神殿升级无效。');
+    const labIds=LABYRINTH_TIERS.map(x=>x.id);
+    if(!Array.isArray(raw.labyrinths)||raw.labyrinths.some((id,i)=>labIds[i]!==id))throw Error('升华试炼进度无效。');
+    if(!Number.isInteger(raw.offerings)||raw.offerings<0)throw Error('女神的祭品无效。');
+    if(!Number.isInteger(raw.throneRedeemed)||raw.throneRedeemed<0||raw.throneRedeemed*48>(raw.bosses?.[FINAL_ZONE]||0))throw Error('王座兑换记录无效。');
+    if(raw.ascAllocated?.length>ascPoints(raw))throw Error('升华点超出试炼进度。');
+  }
   validateSystems(raw,finite);
   validatePlayerAilments(raw);
   validateElderShaperState(raw);
@@ -8774,7 +8793,7 @@ export function deserializeGame(text){
     const skill=skillForId(raw.savedLink?.skillId),ids=raw.savedLink?.supports;
     if(!skill||skill.unlockLevel>raw.level||!Array.isArray(ids)||ids.length>SUPPORT_LIMIT||new Set(ids).size!==ids.length||supportsConflict(ids)||ids.some(id=>!SUPPORTS.some(g=>g.id===id&&g.unlockLevel<=raw.level&&canSupport(g,skill))))throw Error('备用技能连接无效。');
   }
-  ensureBounties(raw);ensureExpedition(raw);
+  delete raw.bounties;ensureExpedition(raw);
   if(raw.retreat===undefined)raw.retreat=null;
   if(raw.failedEncounter===undefined)raw.failedEncounter=false;
   if(typeof raw.failedEncounter!=='boolean'||(raw.retreat!==null&&(!Number.isInteger(raw.retreat?.retryAt)||!finite(raw.retreat.retryAt,1,101))))throw Error('退守进度无效。');
@@ -8837,6 +8856,20 @@ export function deserializeGame(text){
   addLog(raw,'system','旅途已从存档中恢复。');return raw;
 }
 export function estimateOffline(s,seconds){
+  const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
+  if(!s.running||duration<=900||!s.equipment.weapon)return claimOffline(s,duration);
+  // Long offline: real-simulate a 5-minute sample (captures deaths,
+  // auto-advance, pack/magic/rare mix, mitigation), then extrapolate the
+  // remainder with the fast model from the post-sample state.
+  const sample=claimOffline(s,300);
+  const rest=estimateOfflineModel(s,duration-300);
+  const sum=k=>(sample[k]||0)+(rest[k]||0);
+  return {seconds:duration,kills:sum('kills'),xp:sum('xp'),items:sum('items'),
+    drops:sum('drops'),uniques:sum('uniques'),retained:sum('retained'),
+    salvaged:sum('salvaged'),replacements:sum('replacements'),
+    protected:sum('protected'),currency:sum('currency')};
+}
+function estimateOfflineModel(s,seconds){
   const duration=Math.min(28800,Math.max(0,Number(seconds)||0));
   const report={seconds:duration,kills:0,xp:0,items:0,drops:0,uniques:0,retained:0,salvaged:0,replacements:0,protected:0,currency:0};
   if(!s.running||duration<=0||!s.equipment.weapon)return report;

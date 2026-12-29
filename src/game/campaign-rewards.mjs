@@ -61,7 +61,7 @@ export const banditReward = id => BANDIT_REWARDS.find(entry => entry.id === id) 
 export const PANTHEON_MAJOR = freeze([
   {
     id: 'lunaris', name: '月影女神之魂', en: 'Soul of Lunaris', tier: 'major',
-    unlock: { act: 8, area: '港湾大桥', boss: '月影女神' },
+    unlock: { act: 8, area: '港湾大桥', boss: '月影女神', areaEn: "The Harbour Bridge" },
     base: [
       { text: '附近每个敌人使你获得 1% 额外物理伤害减免，最多 8%', condition: 'nearbyEnemies',
         stats: { physicalDamageReductionPerNearbyEnemy: .01, physicalDamageReductionCap: .08 } },
@@ -80,7 +80,7 @@ export const PANTHEON_MAJOR = freeze([
   },
   {
     id: 'arakaali', name: '阿拉卡力之魂', en: 'Soul of Arakaali', tier: 'major',
-    unlock: { act: 7, area: '坠欲之殿2层', boss: '暗影织网者阿拉卡力' },
+    unlock: { act: 7, area: '坠欲之殿2层', boss: '暗影织网者阿拉卡力', areaEn: "The Temple of Decay Level 2" },
     base: [
       { text: '承受的持续伤害降低 10%', stats: { dotDamageTakenPct: -.10 } },
     ],
@@ -96,7 +96,7 @@ export const PANTHEON_MAJOR = freeze([
   },
   {
     id: 'solaris', name: '日耀女神之魂', en: 'Soul of Solaris', tier: 'major',
-    unlock: { act: 8, area: '港湾大桥', boss: '日耀女神' },
+    unlock: { act: 8, area: '港湾大桥', boss: '日耀女神', areaEn: "The Harbour Bridge" },
     base: [
       { text: '附近只有一个敌人时，获得 6% 额外物理伤害减免', condition: 'singleNearbyEnemy',
         stats: { physicalDamageReduction: .06 } },
@@ -116,7 +116,7 @@ export const PANTHEON_MAJOR = freeze([
   },
   {
     id: 'brineKing', name: '惊海之王之魂', en: 'Soul of the Brine King', tier: 'major',
-    unlock: { act: 6, area: '惊海之王的海礁', boss: '惊海之王索亚格斯' },
+    unlock: { act: 6, area: '惊海之王的海礁', boss: '惊海之王索亚格斯', areaEn: "The Brine King's Reef" },
     base: [
       { text: '过去 2 秒内被眩晕或格挡了眩晕击中时，你不会被眩晕', condition: 'stunnedOrBlockedStunRecently',
         stats: { stunImmuneAfterStunOrBlockSeconds: 2 } },
@@ -135,7 +135,7 @@ export const PANTHEON_MAJOR = freeze([
 export const PANTHEON_MINOR = freeze([
   {
     id: 'yugul', name: '尤古尔之魂', en: 'Soul of Yugul', tier: 'minor',
-    unlock: { act: 8, area: '贵族花园', boss: '尤古尔' },
+    unlock: { act: 8, area: '贵族花园', boss: '尤古尔', areaEn: "The High Gardens" },
     base: [
       { text: '你和你的召唤物承受的反伤降低 50%', stats: { reflectedDamageTakenPct: -.50 } },
       { text: '50% 几率反射诅咒', stats: { reflectHexChance: .50 } },
@@ -147,7 +147,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'ralakesh', name: '拉克斯之魂', en: 'Soul of Ralakesh', tier: 'minor',
-    unlock: { act: 7, area: '灰原', boss: '拉克斯' },
+    unlock: { act: 7, area: '灰原', boss: '拉克斯', areaEn: "The Ashen Fields" },
     base: [
       { text: '移动时承受的物理持续伤害降低 25%', condition: 'moving',
         stats: { physicalDotDamageTakenPct: -.25 } },
@@ -161,7 +161,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'shakari', name: '沙卡丽之魂', en: 'Soul of Shakari', tier: 'minor',
-    unlock: { act: 9, area: '绿洲', boss: '沙卡丽' },
+    unlock: { act: 9, area: '绿洲', boss: '沙卡丽', areaEn: "The Oasis" },
     base: [
       { text: '你身上的中毒持续时间缩短 50%', stats: { poisonDurationTakenLessPct: .50 } },
       { text: '身上有至少 3 层中毒时，你不会中毒', stats: { poisonImmuneAtStacks: 3 } },
@@ -177,7 +177,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'abberath', name: '艾贝拉斯之魂', en: 'Soul of Abberath', tier: 'minor',
-    unlock: { act: 6, area: '监狱大门', boss: '艾贝拉斯' },
+    unlock: { act: 6, area: '监狱大门', boss: '艾贝拉斯', areaEn: "The Prison Gate" },
     base: [
       { text: '你身上的点燃持续时间缩短 60%', stats: { igniteDurationTakenLessPct: .60 } },
     ],
@@ -192,7 +192,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'tukohama', name: '图克哈玛之魂', en: 'Soul of Tukohama', tier: 'minor',
-    unlock: { act: 6, area: '卡鲁要塞', boss: '图克哈玛' },
+    unlock: { act: 6, area: '卡鲁要塞', boss: '图克哈玛', areaEn: "The Karui Fortress" },
     base: [
       { text: '静止时每秒获得 3% 额外物理伤害减免，最多 9%', condition: 'stationary',
         stats: { physicalDamageReductionPerSecondStationary: .03, physicalDamageReductionCap: .09 } },
@@ -205,7 +205,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'ryslatha', name: '瑞斯拉萨之魂', en: 'Soul of Ryslatha', tier: 'minor',
-    unlock: { act: 6, area: '湿地', boss: '瑞斯拉萨' },
+    unlock: { act: 6, area: '湿地', boss: '瑞斯拉萨', areaEn: "The Wetlands" },
     base: [
       { text: '近期未使用生命药剂时，生命药剂每 3 秒获得 3 点充能', condition: 'notUsedLifeFlaskRecently',
         stats: { lifeFlaskChargesPer3Seconds: 3 } },
@@ -218,7 +218,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'garukhan', name: '加鲁汗之魂', en: 'Soul of Garukhan', tier: 'minor',
-    unlock: { act: 9, area: '采石场', boss: '加鲁汗' },
+    unlock: { act: 9, area: '采石场', boss: '加鲁汗', areaEn: "The Quarry" },
     base: [
       { text: '感电对你的效果降低 60%', stats: { shockEffectTakenPct: -.60 } },
     ],
@@ -232,7 +232,7 @@ export const PANTHEON_MINOR = freeze([
   },
   {
     id: 'gruthkul', name: '格鲁斯库尔之魂', en: 'Soul of Gruthkul', tier: 'minor',
-    unlock: { act: 7, area: '惊魂树洞', boss: '格鲁斯库尔' },
+    unlock: { act: 7, area: '惊魂树洞', boss: '格鲁斯库尔', areaEn: "The Den" },
     base: [
       { text: '近期每承受一次击中，获得 1% 额外物理伤害减免，最多 5%', condition: 'hitsTakenRecently',
         stats: { physicalDamageReductionPerHitTakenRecently: .01, physicalDamageReductionCap: .05 } },

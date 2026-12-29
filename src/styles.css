@@ -1751,3 +1751,4 @@ h1,h2,h3{font-family:var(--sans)}
 .choice-chip[aria-pressed=true]{border-color:#c9a45c;background:#1a1712}
 .choice-chip small{color:var(--muted);font-size:10px}
 .choice-chip:disabled{opacity:.4}
+.campaign-node.optional .campaign-node-dot{width:26px;height:26px;border-style:dashed;opacity:.85}

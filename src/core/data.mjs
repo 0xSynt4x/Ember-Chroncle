@@ -23,6 +23,15 @@ export const SLOTS = [
 export const ZONES=CAMPAIGN_AREAS.map((a,id)=>({id,...a,subtitle:`ACT ${a.act} · ${a.en.toUpperCase()}`,description:`第${a.act}章 · ${a.name}`}));
 export const FINAL_ZONE=ZONES.length-1;
 export const ACT_FINAL_ZONES=ZONES.filter((z,i)=>i===FINAL_ZONE||ZONES[i+1].act!==z.act).map(z=>z.id);
+// Side areas are optional (user decision 2026-12-29): auto-advance only
+// walks the mainline; a side area unlocks with its preceding mainline area.
+export const MAINLINE_ZONES=ZONES.filter(z=>!z.optional).map(z=>z.id);
+export const nextMainlineZone=id=>MAINLINE_ZONES.find(z=>z>id)??null;
+export const prevMainlineZone=id=>[...MAINLINE_ZONES].reverse().find(z=>z<id)??0;
+export function zoneUnlocked(highestZone,id){
+  const zone=ZONES[id];if(!zone)return false;
+  return zone.optional?prevMainlineZone(id)<=highestZone:id<=highestZone;
+}
 
 export const CURRENCIES = [
   {id:'transmute',name:'蜕变石',description:'普通 → 魔法，生成 1–2 条词缀。',rate:.014,minLevel:1},

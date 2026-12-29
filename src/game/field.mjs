@@ -4,7 +4,6 @@ import {advanceLevel,TACTICS,tacticState} from '../core/engine.mjs';
 import {flaskChargesMax,flaskModeName,flaskName} from '../items/flasks.mjs';
 import {currentArea} from '../core/systems.mjs';
 import {FINAL_ZONE} from '../core/data.mjs';
-import {bountyOptions} from './bounty.mjs';
 import {syncStageStatus} from '../ui/stage-status.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
@@ -15,14 +14,10 @@ export function routeTools(s,icon,inAtlas=false){
   const run=s.expedition.run,unlocked=run||s.bosses[FINAL_ZONE];
   const card=(attrs,glyph,name,sub,extra='')=>`<button class="route-card" ${attrs}><span class="route-medal">${icon(glyph)}</span><span class="route-copy"><strong>${name}</strong>${sub?`<small>${sub}</small>`:''}</span>${extra}</button>`;
   return `<nav class="route-tools" aria-label="旅途入口">
-    ${card('data-action="bounties"','trophy','首领悬赏','',`<b data-claim-count>${bountyLabel(s)}</b>`)}
+    ${card('data-action="legends"','trophy','传奇图鉴','')}
     ${card('data-action="expedition"',unlocked?'spark':'lock',run?`远征 · 第 ${run.depth} 站`:'星烬远征',unlocked?'':'击败奇塔弗解锁')}
     ${inAtlas?card('data-action="legends"','book','传奇图鉴',''):s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
   </nav>`;
-}
-function bountyLabel(s){
-  const rows=bountyOptions(s),free=rows.filter(o=>o.unlocked&&!o.firstClaimed).length;
-  return free?`${free} 待领`:rows.some(o=>o.canRepeat)?'可兑换':'';
 }
 export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=()=>'',resourceHud=()=>'',stageStatus=()=>''}){
   const z=currentArea(s),run=s.expedition.run,map=s.activeMap,auto=s.autoAdvance;
@@ -103,7 +98,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const guidance=!run&&!s.activeMap&&s.zoneId<FINAL_ZONE&&s.bosses[s.zoneId]>0&&!s.autoAdvance;
   const feedback=t.exposed?`破绽 +35% · ${clock(t.exposed)}`:impact&&t.ward.remaining?'护幕已开启':
     run?.camp?'战利品已封存':!s.equipment.weapon?'去行囊装备':recovering?'':
-    paused?(s.riftTier?'可调整裂隙层数':s.enemy?'冷却与遭遇保留':run?'继续前进或放弃':s.activeMap?'传送门与进度保留':'击败首领可选装备'):e?.isBoss?'第三击为重击':
+    paused?(s.riftTier?'可调整裂隙层数':s.enemy?'冷却与遭遇保留':run?'继续前进或放弃':s.activeMap?'传送门与进度保留':'击败首领解锁下一区'):e?.isBoss?'第三击为重击':
     guidance&&s.level>=wait?'可前往下一区':hit?`${hit.crit?'暴击':'命中'} ${Math.round(hit.amount)}`:'';
   text($('combat-feedback'),feedback);
   for(const id of ['flare','ward']){
@@ -156,4 +151,3 @@ function syncResourceHud(s,stats){
     text(document.getElementById('resource-'+resource.id+'-note'),note);
   }
 }
-export function updateClaims(s){const value=bountyLabel(s);document.querySelectorAll('[data-claim-count]').forEach(el=>text(el,value));}

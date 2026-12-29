@@ -3,6 +3,7 @@ import {witherPower} from '../skills/marks.mjs';
 import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
+import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
 
 // Enemy base defence follows Path of Building (vendor v2.67.2,
 // src/Modules/ConfigOptions.lua "Is the enemy a Boss?"): ordinary monsters
@@ -15,15 +16,22 @@ export const ENEMY_BASE_DEFENSE={
   normal:{fire:0,cold:0,lightning:0,chaos:0,physicalReduction:0},
   boss:{fire:.4,cold:.4,lightning:.4,chaos:.25,physicalReduction:0},
 };
+// Boss base resistance follows the ActBoss/MapBoss resistance group by
+// campaign part (acts 1-5: 15/15/15/7, acts 6-10: 30/30/30/20,
+// maps: 40/40/40/25). Normal monsters use resistance group None (0)
+// unless monster modifiers add resistances.
+export const enemyBaseResistance=e=>e?.isBoss
+ ?bossResistance(e.act??10,!!e.inMap)
+ :{fire:0,cold:0,lightning:0,chaos:0};
 const elements=['fire','cold','lightning'];
 const damageTypes=['physical','fire','cold','lightning','chaos'];
 export const regionElement=s=>elements[(s.activeMap?.item?.layout??s.zoneId??0)%3];
 export const suppressionFraction=r=>Math.max(0,Math.min(1,.5+(r.suppressedDamagePrevented||0)));
 export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   const base=ENEMY_BASE_DEFENSE[e?.isBoss?'boss':'normal'];
-  const resistance={fire:base.fire,cold:base.cold,lightning:base.lightning,chaos:base.chaos};
+  const resistance={...enemyBaseResistance(e)};
   {const fx=monsterModEffects(e);for(const type in resistance)resistance[type]+=fx.resist[type]||0;}
-  for(const type of elements)resistance[type]+=stats?.enemyElementalResistance||0;
+  for(const type of elements)resistance[type]+=(stats?.enemyElementalResistance||0)+(stats?.mapMonsterResist||0);
   if(stats?.enemyResistDown)for(const type of elements)resistance[type]-=stats.enemyResistDown;
   // Cluster exposure / ash / scorch / cooked-alive channels. Exposure is
   // -10% to the affected resistance for 4 seconds (PoB default).
@@ -63,7 +71,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.fire+=combustion;
   // Crushed: 15% reduced physical damage reduction while crushedUntil
   // runs (same floor-at-zero model as Poacher's Mark above).
-  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction-cursePhysicalReductionLess(s,e)
+  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)-cursePhysicalReductionLess(s,e)
     -(e?.crushedUntil>s.elapsed?.15:0));
   // Overwhelm subtracts percentage points from enemy physical damage
   // reduction on hits only (not damage over time), floored at zero.
@@ -105,7 +113,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
     const lowest=Math.min(resistance.fire,resistance.cold,resistance.lightning);
     for(const k of elements)resistance[k]=lowest;
   }
-  return {resistance,physicalReduction};
+  return {resistance,physicalReduction,monsterArmour:Math.max(0,e?.armour||0)*(1+(monsterModEffects(e).armourPct||0))};
 }
 export const dummyMeter=Symbol('dummyMeter');
 export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false,crit=false){
@@ -175,7 +183,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
   }
-  if(ignoreArmour)defenses.physicalReduction=0;
+  if(ignoreArmour){defenses.physicalReduction=0;defenses.monsterArmour=0;}
   const element=stats?.elementalPenetration||0;
   const result=mitigateDamage({damageParts:parts,defenses,penetration:{
     fire:element+(stats?.firePenetration||0),cold:element+(stats?.coldPenetration||0),
@@ -229,17 +237,38 @@ export function shiftPhysicalDamage(parts,r){
 }
 function incomingDamageBySource(s,r,raw,suppressed=false){
   const zone=s.zoneId||0,element=regionElement(s);
-  // Late areas mix chaos into the spell portion; the first areas remain elemental.
-  const chaos=zone>=6?.10:0;
+  // Original composition: the base hit is physical. Elemental/chaos
+  // portions come only from monster-modifier conversion / gain-as-extra
+  // and map-modifier extra damage. Converted elemental damage carries
+  // the monster conversion multiplier (up to x4 at level 80+).
+  const fx=monsterModEffects(s.enemy);
+  const level=s.enemy?.level||1;
+  const enemyPhysical={physical:raw};
+  {
+    let remaining=1;
+    for(const type of ['fire','cold','lightning','chaos']){
+      const share=Math.min(remaining,Math.max(0,fx.convert[type]||0));
+      if(share>0){
+        const more=type==='chaos'?0:monsterConversionMore(level);
+        enemyPhysical[type]=(enemyPhysical[type]||0)+raw*share*(1+more)*(1+(fx.elementDamagePct[type]||0));
+        remaining-=share;
+      }
+    }
+    for(const type of ['fire','cold','lightning','chaos']){
+      const extra=(fx.extraAs[type]||0)+(r.enemyExtraAs?.[type]||0);
+      if(extra>0)enemyPhysical[type]=(enemyPhysical[type]||0)+raw*extra*(1+(fx.elementDamagePct[type]||0));
+    }
+    enemyPhysical.physical=raw*remaining;
+  }
   // Enemy-side physical conversion (Kaom's Binding nearby, Pyroshock
   // Clasp ignited/shocked): part of the enemy's physical hit arrives as
   // elemental damage, before the player's own taken-as shifts.
-  const enemyPhysical={physical:raw*.65};
   {
     const e=s.enemy;
     const ignited=e?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0&&a.rate>0);
     const shocked=e?.shockTime>0;
     let remaining=1;
+    const physicalBase=enemyPhysical.physical;
     for(const [type,fraction] of [
       ['fire',(r.enemyPhysicalConvertedToFire||0)
         +(ignited?r.enemyPhysicalConvertedToFireIfIgnited||0:0)],
@@ -249,13 +278,14 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
       ['chaos',r.enemyPhysicalConvertedToChaos||0],
     ]){
       const share=Math.min(remaining,Math.max(0,fraction||0));
-      if(share>0){enemyPhysical[type]=raw*.65*share;remaining-=share;}
+      if(share>0){enemyPhysical[type]=(enemyPhysical[type]||0)+physicalBase*share;remaining-=share;}
     }
-    enemyPhysical.physical=raw*.65*remaining;
+    enemyPhysical.physical=physicalBase*remaining;
   }
   const attackParts=shiftDamageTaken(enemyPhysical,r);
-  const spellAmount=raw*(suppressed?1-suppressionFraction(r):1);
-  const spellParts=shiftDamageTaken({[element]:spellAmount*(.35-chaos),chaos:spellAmount*chaos},r);
+  // No generic spell portion: spell hits come from specific monster
+  // skills, which the pack abstraction does not model.
+  const spellParts=Object.fromEntries(damageTypes.map(type=>[type,0]));
   // B13b: typed avoid-from-hits rolls (Glitterdisc). One roll per typed
   // portion present; avoided type is removed before mitigation.
   const rollSeed=()=>{let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;};
@@ -273,7 +303,7 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     if((s.seed>>>0)/4294967296<r.kiloavaResist90Chance)
       for(const k of elements)resistance[k]=Math.max(resistance[k],.9);
   }
-  const penetration=s.enemy?.isBoss&&zone>=8?{[element]:.05}:0;
+  const penetration=0;
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.reduction,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
   const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;

@@ -335,8 +335,8 @@ function eclipse({coat,lit,fire,eyes}) {
     eyes('M43 80 56 55 65 79 57 100Z');
 }
 
-// Rows follow zone order. Name lookup also resolves map layouts (all report
-// id 11) and milestone prefixes. Only trusted, pre-drawn cuts enter the SVG.
+// Pre-drawn art sets rotate by zone/layout id; name lookup resolves known
+// bosses/creatures and milestone prefixes. Only trusted cuts enter the SVG.
 const bosses = new Map(), creatures = new Map(), regions = [];
 function region(colors, title, draw, residents) {
   const p = palette(...colors);
@@ -426,7 +426,7 @@ region(['#584288','#b78bcf','#eb7afb'], '吞星之眼', eclipse, ({coat,lit}) =>
 ]);
 
 export function foe(zoneId, name, isBoss = false) {
-  const home = regions[zoneId] ?? regions[0];
+  const home = regions[Math.abs(zoneId||0)%regions.length];
   const key = typeof name === 'string' ? name.replace(/^陨星守门人 · /, '') : '';
   const art = isBoss ? bosses.get(key) ?? home.boss : creatures.get(key) ?? home.common;
   return `<svg class="foe-art" aria-hidden="true" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg" data-rank="${isBoss ? 'boss' : 'common'}"><g class="foe-body">${art}</g></svg>`;

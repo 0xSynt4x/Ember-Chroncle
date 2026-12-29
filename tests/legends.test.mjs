@@ -5,16 +5,15 @@ import {SLOTS} from '../src/core/data.mjs';
 import {legendFor, legendChoices, legendOffer, claimLegend} from '../src/items/legends.mjs';
 import {legendView} from '../src/ui/legend-view.mjs';
 import {POB_UNIQUES, uniqueInDropPool} from '../src/items/pob-uniques.mjs';
-import {bountyOptions} from '../src/game/bounty.mjs';
 
 function fixture(classId = 'witch', count = 1) {
   const s = createGame(classId, 7291);
   s.level = 84;
-  s.highestZone = 11;
+  s.highestZone = s.bosses.length-1;
   s.bosses[s.bosses.length-1] = 48 * count;
   s.bossKills = s.bosses[s.bosses.length-1];
   s.kills = s.bossKills * 10;
-  s.zoneKills[11] = s.kills;
+  s.zoneKills[s.bosses.length-1] = s.kills;
   s.currency.ancient = count;
   return s;
 }
@@ -34,7 +33,7 @@ test('各部位王座兑换锁定具体传奇和基底，预览、穿戴和读�
   };
   for (const {id:slot} of SLOTS) {
     const s = fixture();
-    const choices = legendChoices(slot, 80, slot === 'weapon' ? 'wand' : undefined);
+    const choices = legendChoices(slot, 83, slot === 'weapon' ? 'wand' : undefined);
     assert.ok(choices.length > 2);
     const def = choices.find(choice => choice.english === wearable[slot]);
     const item = redeem(s, slot, def);
@@ -56,8 +55,8 @@ test('定向兑换扣除共享王座印记和远古石，推进随机流，不�
   s.autoSalvage = 'rare';
   const offer = legendOffer(s);
   assert.equal(offer.marks, 96);
-  assert.equal(offer.itemLevel, 80);
-  const bow = legendChoices('weapon', 80, 'bow').find(def => def.english === 'Quill Rain');
+  assert.equal(offer.itemLevel, 83);
+  const bow = legendChoices('weapon', 83, 'bow').find(def => def.english === 'Quill Rain');
   const first = redeem(s, 'weapon', bow);
   assert.equal(first.weaponType, 'bow');
   assert.equal(first.drop, false);
@@ -67,7 +66,6 @@ test('定向兑换扣除共享王座印记和远古石，推进随机流，不�
   assert.equal(legendOffer(s).marks, 48);
   assert.equal(s.currency.ancient, 1);
   assert.equal(s.lootStats.drops, 0);
-  assert.equal(bountyOptions(s)[11].canFirst, true);
   const seed = s.seed;
   const second = redeem(s, 'weapon', bow);
   assert.notEqual(second.id, first.id);
@@ -75,15 +73,15 @@ test('定向兑换扣除共享王座印记和远古石，推进随机流，不�
   assert.equal(legendOffer(s).marks, 0);
   assert.equal(s.currency.ancient, 0);
   assert.equal(s.inventory.length, 2);
-  assert.equal(bountyOptions(deserializeGame(serializeGame(s)))[11].marks, 0);
+  assert.equal(legendOffer(deserializeGame(serializeGame(s))).marks, 0);
 });
 
 test('限定来源、职业、部位、等级、货币及生成身份校验失败均不扣费', () => {
-  const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
+  const wand = legendChoices('weapon', 83, 'wand').find(def => def.english === 'Lifesprig');
   const request = {slot:'weapon', uniqueId:wand.id, weaponType:'wand'};
   // 传奇全部接入后池外无件，forbidden 用不存在的传奇编号。
   const forbidden = {id:'pob/unique/wand/NoSuchUnique'};
-  const axe = legendChoices('weapon', 80, 'axe')[0];
+  const axe = legendChoices('weapon', 83, 'axe')[0];
   for (const patch of [
     {slot:'unknown'}, {slot:'__proto__'}, {uniqueId:0}, {uniqueId:'0'}, {uniqueId:forbidden.id},
     {uniqueId:axe.id}, {slot:'belt'}, {weaponType:'axe'}, {slot:'ring', uniqueId:legendChoices('ring1')[0].id},
@@ -92,7 +90,7 @@ test('限定来源、职业、部位、等级、货币及生成身份校验失�
     assert.equal(perform(s, 'legend', {...request, ...patch}).ok, false);
     assert.deepEqual(s, before);
   }
-  for (const mutate of [s => s.bosses[s.bosses.length-1]--, s => s.bounties[11].redeemed++, s => s.currency.ancient = 0, s => s.inventoryLimit = 0]) {
+  for (const mutate of [s => s.bosses[s.bosses.length-1]--, s => s.throneRedeemed++, s => s.currency.ancient = 0, s => s.inventoryLimit = 0]) {
     const s = fixture();
     mutate(s);
     const before = structuredClone(s);
@@ -104,14 +102,14 @@ test('限定来源、职业、部位、等级、货币及生成身份校验失�
   assert.equal(claimLegend(s, request, r => generateItem(r, 80, 'normal', 'weapon', 'wand')).ok, false);
   assert.deepEqual(s, before);
   s.level = 1;
-  const high = legendChoices('weapon', 80, 'wand').find(def => def.dropLevel > 20);
+  const high = legendChoices('weapon', 83, 'wand').find(def => def.dropLevel > 20);
   assert.equal(perform(s, 'legend', {...request, uniqueId:high.id}).ok, false);
   assert.equal(s.currency.ancient, 1);
 });
 
 test('图鉴以字符串 ID 选中，分类列出来源、中文名、中文词条和标注', () => {
   const s = fixture(), before = structuredClone(s);
-  const wand = legendChoices('weapon', 80, 'wand').find(def => def.english === 'Lifesprig');
+  const wand = legendChoices('weapon', 83, 'wand').find(def => def.english === 'Lifesprig');
   const view = legendView(s, 'weapon', 'wand', wand.id);
   assert.ok(view.body.includes(`data-id="${wand.id}" aria-pressed="true"`));
   assert.ok(view.body.includes('生机之记'));

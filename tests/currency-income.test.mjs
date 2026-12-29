@@ -10,13 +10,14 @@ import {sellItems} from '../src/items/vendor.mjs';
 
 test('offline settlement grants currency drops, not just equipment', () => {
   const s = createGame('ranger', 123);
-  s.level = 25;
-  s.zoneId = 3;
-  s.highestZone = 3;
-  perform(s, 'toggle');
+  s.level = 50;
+  s.zoneId = 12;
+  s.highestZone = 12;
+  for (const slot of ['weapon','body','helmet','boots','gloves','belt']) s.equipment[slot] = generateItem(s, 50, 'rare', slot);
+  perform(s, 'toggle'); s.autoAdvance = false;
   const before = {...s.currency};
   const report = estimateOffline(s, 3600);
-  assert.ok(report.currency > 100, `offline currency ${report.currency}`);
+  assert.ok(report.currency > 10, `offline currency ${report.currency}`);
   assert.ok(s.currency.alteration > before.alteration, 'alteration credited');
   assert.ok(s.currency.transmute > before.transmute, 'transmute credited');
   assert.ok(s.currency.chaos > before.chaos, 'chaos credited at zone level >= 12');

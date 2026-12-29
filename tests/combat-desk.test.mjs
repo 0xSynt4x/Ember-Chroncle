@@ -18,7 +18,7 @@ test('战斗控制栏：无自动喝药开关，功能入口齐全',async t=>{
   assert.doesNotMatch(html,/data-setting="autoFlask"/);
   for(const marker of ['id="battle-toggle"','踏入荒野','id="auto-flare"','自动燃烬','id="auto-ward"','自动护幕',
     'id="auto-flask"','id="flask-label"','id="auto-advance"','自动推进','id="rest-heal"','休整',
-    'data-action="battle-detail"','战报','data-action="bounties"','首领悬赏','data-action="expedition"',
+    'data-action="battle-detail"','战报','data-action="legends"','传奇图鉴','data-action="expedition"',
     '星烬远征','data-view="maps"','世界图鉴','id="enemy-intent"','id="intent-clock"','id="combat-feedback"'])
     assert.ok(html.includes(marker),`缺 ${marker}`);
   s.running=true;

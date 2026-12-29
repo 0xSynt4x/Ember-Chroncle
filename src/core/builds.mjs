@@ -1,5 +1,5 @@
 import {createGame,deserializeGame,getStats,serializeGame} from './engine.mjs';
-import {CLASSES} from './data.mjs';
+import {CLASSES,FINAL_ZONE} from './data.mjs';
 import {makeSandbox} from './sandbox.mjs';
 import {newGemRuntimeEntry} from '../skills/gem-runtime.mjs';
 const fields='classId level ascendancy equipment gemInstances gemRuntime stance allocated autoFlask flaskQuality flaskThreshold flaskEffect'.split(' ');
@@ -33,7 +33,7 @@ export function importBuild(text){
   if(Object.keys(b).some(k=>!allowed.has(k))||[...fields,...modes].some(k=>!Object.hasOwn(b,k))||!CLASSES.some(c=>c.id===b.classId))throw Error('构筑字段无效。');
   const s=createGame(b.classId,931);
   for(const k of [...fields,...optional])if(Object.hasOwn(b,k))s[k]=b[k];
-  s.inventory=[];s.sequence=1e8;s.bosses.fill(1);s.highestZone=11;
+  s.inventory=[];s.sequence=1e8;s.bosses.fill(1);s.highestZone=FINAL_ZONE;
   // 低级沙盒允许预选升华；不放宽正式角色的存档规则。
   const early=s.level<20&&s.ascendancy!==null;
   if(early){if(!CLASSES.find(c=>c.id===s.classId).ascendancies.some(a=>a.id===s.ascendancy))throw Error('升华无效。');s.ascendancy=null;}

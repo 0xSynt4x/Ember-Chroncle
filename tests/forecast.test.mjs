@@ -68,7 +68,7 @@ test('saved plans switch between campaign and rift without sharing rules or rest
   loaded.strategy.rules[0].value=10;
   loaded.running=true;advanceGame(loaded,.25);assert.ok(loaded.enemy);
   act(loaded,'load',rift);assert.equal(loaded.enemy,null);
-  assert.deepEqual(settings(),[11,7,false,true,true,'off',false,[],1234]);
+  assert.deepEqual(settings(),[s.bosses.length-1,7,false,true,true,'off',false,[],1234]);
   act(loaded,'load',campaign);assert.deepEqual(loaded.strategy.rules,rules);
 });
 

@@ -43,7 +43,7 @@ export const LOOT_TUNING = {
   magicShareBase: .52,
   bossRareShare: .65,
   shareCaps: {unique: .10, rare: .60, magic: .90},
-  // 怪物固有数量/稀有（与 monster-mods 的 MONSTER_RARITY 同步维护）
+  // 怪物固有数量/稀有唯一真相源（monster-mods 不再复制第二轨）
   inherent: {
     normal: {quantity: 0, rarity: 0},
     magic: {quantity: .6, rarity: .6},

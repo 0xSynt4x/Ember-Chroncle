@@ -25,13 +25,13 @@ const at=(table,level)=>table[Math.min(90,Math.max(66,level))-66]||0;
 export const mapLifePct=level=>level<66?0:at(MAP_LIFE_PCT,level);
 export const mapDamagePct=level=>level<66?0:at(MAP_DAMAGE_PCT,level);
 export const mapBossLifePct=level=>level<66?0:at(MAP_BOSS_LIFE_PCT,level);
-// Rarity layers (3.19): lifeMore/damageMore plus speed compensation
+// Rarity layers (3.19): speed compensation
 // (more speed, less damage per hit).
 export const RARITY_LAYERS={
- normal:{lifeMore:0,damageMore:0,speedMore:0},
- magic:{lifeMore:1.48,damageMore:.30,speedMore:.20},
- rare:{lifeMore:3.90,damageMore:.50,speedMore:.33},
- unique:{lifeMore:6.98,damageMore:.70,speedMore:.33},
+ normal:{speedMore:0},
+ magic:{speedMore:.20},
+ rare:{speedMore:.33},
+ unique:{speedMore:.33},
 };
 export function magicLevelLifePct(level){
  const table=[[68,75],[65,74],[62,73],[60,72],[57,71],[54,70],[52,69],[49,68],[46,67],[43,66],[41,65],[38,64],[35,63],[33,62],[30,61],[27,60],[24,59],[22,58],[19,57],[16,56],[14,55],[11,54],[8,53],[6,52],[3,51],[1,50]];
