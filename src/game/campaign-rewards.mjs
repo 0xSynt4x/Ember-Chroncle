@@ -456,6 +456,10 @@ export function ascendancyPointsFor(completedIds = []) {
   return points;
 }
 
+// ---- 剧情天赋点（原版支线任务点抽象为章末统一发放，共 23 点） ----
+// 单一真相源：引擎发放、预算与路线图弹窗文案共用此表，禁止另抄一份。
+export const CAMPAIGN_QUEST_PASSIVE_REWARDS = freeze([2, 2, 2, 1, 2, 3, 3, 3, 2, 3]);
+
 // ---- 抗性惩罚（第五章奇塔弗后 -30，第十章奇塔弗后共 -60，含混沌抗性） ----
 export const RESISTANCE_PENALTIES = freeze([
   { afterAct: 5, total: -30 },

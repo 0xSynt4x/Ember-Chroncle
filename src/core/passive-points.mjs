@@ -13,7 +13,8 @@ export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',
   trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',
   fateweaver:'Ascendant'};
 export const ascendancyTreeFor=s=>ASCENDANCY_TREES[ASC_POB_NAME[s?.ascendancy]]||[];
-export const CAMPAIGN_QUEST_PASSIVE_REWARDS=Object.freeze([2,2,2,1,2,3,3,3,2,3]);
+export {CAMPAIGN_QUEST_PASSIVE_REWARDS} from '../game/campaign-rewards.mjs';
+import {CAMPAIGN_QUEST_PASSIVE_REWARDS} from '../game/campaign-rewards.mjs';
 export const DEFAULT_BANDIT_PASSIVE_REWARD=1;
 
 // Original class names in "Path of the X" / "Can Allocate Passives from
