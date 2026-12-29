@@ -557,7 +557,7 @@ function filterReportText(){
 }
 function showLootFilter(){
   const f=state.lootFilter||{enabled:false,text:''};
-  openModal('掉落过滤器','Hide 自动卖 · 档位出售不看 Show · 只影响新掉落',`
+  openModal('掉落过滤器','Hide 自动卖 · 档位出售不看 Show · 启用时补卖行囊存量',`
     <div class="loot-filter-panel">
       <div class="loot-filter-status">
         <span class="loot-filter-chip${f.enabled?' on':''}">${f.enabled?'已启用':'未启用'}</span>

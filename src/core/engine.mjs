@@ -3459,6 +3459,22 @@ function sweepAutoSellUniques(s){
   addLog(s,'loot',`按传奇档位自动出售补卖行囊中 ${sold.length} 件传奇。`);
   return sold.length;
 }
+// 启用过滤器（预设/导入/启用）时补卖行囊存量：过滤器只影响新掉落，
+// 已有蓝装不清会让玩家以为很严格还在捡。只卖未动过的掉落
+// （drop===true）、未锁定、autoSellDecision 命中的，与传奇补卖同口径。
+function sweepAutoSellFilter(s){
+  // 存量掉落区域未知，按物品等级近似掉落区域等级，避免在低等级区
+  // 启用过滤器时练级 Show 规则把高物等蓝装全保留。
+  const sold=s.inventory.filter(item=>item.drop===true
+    &&autoSellDecision(s,item,{areaLevel:item.level||currentArea(s).level,
+      mapTier:s.activeMap?.item.tier||0}));
+  if(!sold.length)return 0;
+  const ids=new Set(sold.map(item=>item.id));
+  s.inventory=s.inventory.filter(item=>!ids.has(item.id));
+  recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
+  addLog(s,'loot',`按掉落过滤器自动出售补卖行囊中 ${sold.length} 件。`);
+  return sold.length;
+}
 function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
@@ -8136,8 +8152,8 @@ export function perform(s,type,p={}){
         const parsed=parseLootFilter(text);
         if(!parsed.blocks.length)return outcome(false,'未解析到任何 Show/Hide 规则，未启用。');
         s.lootFilter={enabled:true,text,preset:null,parsed,report:parsed.report};
-        const r=parsed.report;
-        return outcome(true,`过滤器已启用：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}），`+
+        const r=parsed.report,swept=sweepAutoSellFilter(s);
+        return outcome(true,`过滤器已启用：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}，`+
           (r.unsupported.length?`不支持的条件 ${r.unsupported.map(u=>u.name).join('、')} 所在 ${r.unsupportedBlocks} 个块按不命中处理。`:'全部条件支持。'));
       }
       if(p.action==='preset'){
@@ -8145,13 +8161,14 @@ export function perform(s,type,p={}){
         if(!preset)return outcome(false,'无效的内置过滤器预设。');
         const parsed=parseLootFilter(preset.text);
         s.lootFilter={enabled:true,text:'',preset:preset.id,parsed,report:parsed.report};
-        const r=parsed.report;
-        return outcome(true,`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）。`);
+        const r=parsed.report,swept=sweepAutoSellFilter(s);
+        return outcome(true,`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
       }
       if(p.action==='toggle'){
         if(!s.lootFilter?.parsed)return outcome(false,'尚未导入过滤器。');
         s.lootFilter.enabled=p.enabled!==undefined?!!p.enabled:!s.lootFilter.enabled;
-        return outcome(true,s.lootFilter.enabled?'过滤器自动出售已启用。':'过滤器自动出售已停用，回到档位出售。');
+        const swept=s.lootFilter.enabled?sweepAutoSellFilter(s):0;
+        return outcome(true,s.lootFilter.enabled?`过滤器自动出售已启用${swept?`，已补卖行囊中 ${swept} 件`:''}。`:'过滤器自动出售已停用，回到档位出售。');
       }
       if(p.action==='protect'){
         s.filterProtect=p.enabled!==undefined?!!p.enabled:!s.filterProtect;

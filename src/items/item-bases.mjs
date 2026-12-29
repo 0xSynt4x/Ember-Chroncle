@@ -105,6 +105,17 @@ export function validateBase(item,finite){
 // quiver / armour defence type) so numerous bases of one class do not
 // dilute two-handed weapons and quivers to invisibility, then a base
 // within the category weighted toward higher drop levels.
+// 特殊基底（带取舍隐式的头盔/手套/鞋，NeverSink 任意稀有度 Show）：
+// 原版是稀有特殊基底，本作曾按普通权重出，导致很严格过滤器仍不断
+// 保留蓝装。掉落权重压到普通基底的 3%，稀有但不绝迹。
+export const SPECIAL_BASE_ENGLISH=new Set([
+  'Aetherwind Gloves','Archdemon Crown','Atonement Mask','Basemetal Treads',
+  'Blizzard Crown','Brimstone Treads','Cloudwhisper Boots','Darksteel Treads',
+  'Debilitation Gauntlets','Demon Crown','Dreamquest Slippers',
+  'Duskwalk Slippers','Gale Crown','Gauche Gloves','Gruelling Gauntlets',
+  'Imp Crown','Leyline Gloves','Nexus Gloves','Nightwind Slippers',
+  'Penitent Mask','Sinistral Gloves','Sorrow Mask','Southswing Gloves',
+  'Stormrider Boots','Taxing Gauntlets','Windbreak Boots','Winter Crown']);
 export function pickDropBase(slot,weaponType,level,rng){
   const candidates=basesFor(slot,weaponType);
   let eligible=candidates.filter(b=>b.dropLevel<=level);
@@ -117,7 +128,7 @@ export function pickDropBase(slot,weaponType,level,rng){
   let catRoll=rng()*keys.reduce((n,k)=>n+catWeight(k),0),chosen=keys.at(-1);
   for(const k of keys){catRoll-=catWeight(k);if(catRoll<=0){chosen=k;break;}}
   const group=groups.get(chosen);
-  const weighted=group.map(b=>({b,w:1+Math.max(0,b.dropLevel)/25}));
+  const weighted=group.map(b=>({b,w:(1+Math.max(0,b.dropLevel)/25)*(SPECIAL_BASE_ENGLISH.has(b.english)?.03:1)}));
   let roll=rng()*weighted.reduce((n,x)=>n+x.w,0);
   for(const x of weighted){roll-=x.w;if(roll<=0)return x.b;}
   return weighted.at(-1).b;
