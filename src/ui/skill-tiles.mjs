@@ -8,6 +8,7 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
+import {isGemAvailable,isSealedGemVariant} from '../skills/gem-instances.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tagZh=gemTagZh;
@@ -110,10 +111,13 @@ function gemTile(s,gem,kind,icon,level,paused=false,stats){
   </button>`;
 }
 export function renderSkillTiles(s,{icon,stats=gemEquipmentStats(s)}){
-  // 3.20+ gems are sealed and hidden from the catalog (2026-12-29
-  // decision); owned/socketed copies still work via the warehouse.
-  const catalogSkills=SKILLS.filter(g=>!post319GemVersion(g.id));
-  const catalogSupports=SUPPORTS.filter(g=>!post319GemVersion(g.id));
+  // Skill-gem boundary fixed at 3.19, never to change (2026-12-30):
+  // transfigured/awakened/alternate-quality and 3.20+ gems are sealed
+  // and hidden from the catalog; owned/socketed copies still work via
+  // the warehouse. Unavailable (discarded movement etc.) gems hide too.
+  const catalogVisible=g=>isGemAvailable(g.id)&&!isSealedGemVariant(g.id)&&!post319GemVersion(g.id);
+  const catalogSkills=SKILLS.filter(catalogVisible);
+  const catalogSupports=SUPPORTS.filter(catalogVisible);
   const layout=socketInfo(s,stats);
   const level=id=>effectiveGemLevel(s,id,stats,layout);
   const grants=layout.grants.map((grant,index)=>

@@ -41,7 +41,7 @@ import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,validateSockets,SOCKET_CAP,socketColorMatches,supportEffectKey} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
-import {createGemInstance,isGemAvailable,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
+import {createGemInstance,isGemAvailable,isSealedGemVariant,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost,TRAP_CHARGE_CAP} from '../skills/gem-runtime.mjs';
 import {advanceDeployments,deploy as addDeployment,detonateDeployment,newDeployments,removeDeployment,setDeploymentTarget,validateDeployments} from '../combat/deployment-runtime.mjs';
 import {BASE_WEIGHTS,DEFENSIVE_WEIGHT_MULTIPLIER,addDamageThreat,applyTaunt,chooseEnemyTarget,clearTaunt,decayThreat,validateThreat} from '../combat/threat.mjs';
@@ -644,7 +644,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
     s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);Object.assign(s.flasks[i],defaultFlaskConfig(f));
   }
   const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
-  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&!post319GemVersion(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
+  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!isSealedGemVariant(g.id)&&!post319GemVersion(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
   for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
   // Sync the skill/quality projection so a matching starter socket colour
   // shows its +10 quality bonus from the first frame, not after an action.
@@ -4208,7 +4208,7 @@ function killEnemy(s,stats,context){
     // 仓库已有 6 颗的技能自动不捡：从掉落池剔除，不占掉落名额。
     const warehouseCounts=new Map();
     for(const instance of gemInventory(s))warehouseCounts.set(instance.definitionId,(warehouseCounts.get(instance.definitionId)||0)+1);
-    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!/-alt-[xy]$/.test(g.id)&&!post319GemVersion(g.id)&&(warehouseCounts.get(g.id)||0)<GEM_WAREHOUSE_CAP).filter(g=>{
+    const pool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!isSealedGemVariant(g.id)&&!post319GemVersion(g.id)&&(warehouseCounts.get(g.id)||0)<GEM_WAREHOUSE_CAP).filter(g=>{
       const special=(g.tags||[]).some(t=>['awakened','exceptional'].includes(t));
       if(special)return bracket>=68;
       return (g.unlockLevel||1)<=bracket+8;

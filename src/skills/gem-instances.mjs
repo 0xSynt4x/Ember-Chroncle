@@ -104,6 +104,22 @@ export function isGemAvailable(definitionId) {
   return Boolean(definition) && (definition.phaseStatus === undefined || definition.phaseStatus === 'in-scope');
 }
 
+// Skill-gem boundary fixed at 3.19, never to change (2026-12-30 user
+// decision): transfigured (3.23), awakened and alternate-quality gems are
+// sealed from acquisition (drops/shop/starter) and hidden from the skill
+// catalog. Owned copies stay socketable/usable; definitions and icons are
+// retained. Judge by definition variantTypes, not only the -alt-x/y id
+// suffix: custom-id transfigured variants (summon/golem/herald lines)
+// carry no suffix and leaked into the drop pool and catalog.
+const SEALED_GEM_VARIANTS = new Set(['transfigured', 'awakened', 'alternate-quality']);
+export function isSealedGemVariant(definitionId) {
+  if (/-alt-[xy]$/.test(definitionId ?? '')) return true;
+  const definition = definitionsById.get(definitionId);
+  if (!definition) return false;
+  if ((definition.variantTypes ?? []).some(type => SEALED_GEM_VARIANTS.has(type))) return true;
+  return (definition.tags ?? []).some(tag => tag === 'awakened' || tag === 'transfigured');
+}
+
 /** Return this definition's existing training cap, or null when it is unknown. */
 export function gemLevelCap(definitionId) {
   if (!definitionsById.has(definitionId)) return null;

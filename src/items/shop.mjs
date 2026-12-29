@@ -12,7 +12,7 @@
 // vendor: transfigured (alt-x/alt-y), exceptional and Vaal gems, plus
 // anything outside the available catalog.
 import {SKILLS,SUPPORTS} from '../core/data.mjs';
-import {GEM_DEFINITIONS,createGemInstance,isGemAvailable,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
+import {GEM_DEFINITIONS,createGemInstance,isGemAvailable,isSealedGemVariant,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
 import {vendorValue,gainsText,currencyName} from './vendor.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
 
@@ -43,7 +43,7 @@ export function gemPrice(gem){
 }
 
 const sellable=gem=>isGemAvailable(gem.id)
-  &&!/-alt-[xy]$/.test(gem.id)
+  &&!isSealedGemVariant(gem.id)
   &&!post319GemVersion(gem.id)
   &&!(gem.tags||[]).some(tag=>['exceptional','awakened','瓦尔'].includes(tag));
 
