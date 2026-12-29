@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
-import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {ACTIVE_EFFECT_DEFINITIONS, resolveActiveEffect} from '../src/skills/active-effects.mjs';
 import {isCurseGem} from '../src/skills/curse-gems.mjs';
@@ -29,7 +29,9 @@ function castEffect(id, level = 20) {
 }
 
 // Curse/mark gems are cast by the curse system (curse-gems.test.mjs), not active effects.
-for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id))) {
+// Discarded gems (retaliation class incl. Vengeful Cry, post-3.19) keep a
+// definition row but are not obtainable, so they cannot be cast.
+for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id) && isGemAvailable(id))) {
   test('Active effect ' + id + ' casts, applies source effects and saves', () => {
     const level = id === 'pob-brand-recall' ? 1 : 20;
     const resolved = resolveActiveEffect(id, level, 0, {power: 10});

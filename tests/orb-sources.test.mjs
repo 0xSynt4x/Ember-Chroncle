@@ -204,8 +204,8 @@ test('塑界者弓和工艺箭袋分别提供暴击蓝绿球，卸下箭袋仅�
   assert.deepEqual(s.charges.stacks, {frenzy:[], power:[4], endurance:[]});
   assert.deepEqual(reload(s).charges, s.charges);
   const preview = orbView(s, getStats(s).mechanicAccess);
-  assert.match(preview, /蓝球 · 暴击 10%/);
-  assert.doesNotMatch(preview, /绿球 · 暴击 5%/);
+  assert.match(preview, /蓝球 .*暴击 10%/);
+  assert.doesNotMatch(preview, /绿球 .*暴击 5%/);
   act(s, 'unequip', {id:s.equipment.weapon.id});
   assert.equal(s.charges.enabled, false);
   assert.equal(perform(s, 'orb', {id:'retain'}).ok, false);

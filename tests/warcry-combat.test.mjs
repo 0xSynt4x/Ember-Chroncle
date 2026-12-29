@@ -67,7 +67,8 @@ test('战吼施放暂停主技能，武器攻击正常计时。中途存档恢�
   assert.equal(saved.warcries.casts, 1);
   assert.equal(saved.attackTimer, 0);
   near(saved.mana, stats.manaCap - 19 + stats.manaRegen * .5);
-  near(getStats(saved).movementSpeed - stats.movementSpeed, 0);
+  assert.equal(saved.warcries.power, 10);
+  near(getStats(saved).movementSpeed - stats.movementSpeed, .06);
   assert.equal(saved.warcries.exerts, 2);
   assert.deepEqual(reload(saved).warcries, saved.warcries);
   advanceGame(saved, .25);
@@ -263,7 +264,7 @@ test('正常分配与撤回力量天赋自动调整战吼等级，配置和已�
   near(resumed.mana, getStats(resumed).manaRegen * .5);
 });
 
-test('坚决战吼通过实战产球和回复生命。战争召唤保留嘲讽并阻止自身增益', () => {
+test('坚决战吼通过实战产球和回复生命。战争召唤瞬发且增益照常', () => {
   const s = character('enduring');
   action(s, 'orb', {id:'retain'});
   const base = getStats(s);
@@ -282,10 +283,11 @@ test('坚决战吼通过实战产球和回复生命。战争召唤保留嘲讽�
   startEncounter(keystone, true);
   advanceGame(keystone, .5);
   const active = keystone.warcries;
-  assert.equal(active.buffRemaining, 0);
-  assert.ok(active.tauntRemaining > 6);
-  assert.deepEqual(keystone.charges.stacks.endurance, []);
-  near(getStats(keystone).lifeRegenPct, core.lifeRegenPct);
+  assert.equal(active.castRemaining, 0);
+  assert.ok(active.buffRemaining > 0);
+  assert.ok(active.tauntRemaining > 0);
+  assert.ok(keystone.charges.stacks.endurance.length >= 1);
+  assert.ok(getStats(keystone).lifeRegenPct > core.lifeRegenPct);
   assert.deepEqual(reload(keystone).warcries, active);
 });
 

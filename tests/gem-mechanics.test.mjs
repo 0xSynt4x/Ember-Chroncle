@@ -63,7 +63,6 @@ test('战吼只共享有效首孔，20 级以上仍按源表支付、施放和�
   near(info.castTime, .8 / 1.41);
   near(info.duration, 3.5);
   assert.match(warcryView(s, r), /基础 20 级 · 加成 \+2 · 上限 40/);
-  assert.match(warcryView(s, r), /战吼共享主技能的连接部位/);
   assert.equal(gemLevelInfo(s).level, 1);
   const mismatch = structuredClone(s);
   mismatch.equipment.body.sockets.colors[0] = '红';

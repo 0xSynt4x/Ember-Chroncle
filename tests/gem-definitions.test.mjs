@@ -44,6 +44,11 @@ test('emits one unique definition for every baseline source row', () => {
     if (row.effect === 'SupportVoidstorm') {
       // Voidstorm deferred 2026-12-25; baseline predates it.
       assert.notEqual(definition.phaseReason, row.phaseReason);
+    } else if (row.phaseReason === 'link-deferred') {
+      // The 7 link gems were hand-marked in-scope when link gems were wired
+      // (2026-12-26 user decision); baseline predates it.
+      assert.equal(definition.phaseStatus, 'in-scope');
+      assert.equal(definition.phaseReason, 'current-phase');
     } else if (row.effect === 'BodyswapAltX') {
       // Baseline predates the gem-scope exception for this already-built
       // transfigured gem (usable, completion-deferred despite Movement);

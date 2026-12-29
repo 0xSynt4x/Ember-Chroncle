@@ -14,7 +14,7 @@ test('explicit affixes diversify real stats while both ring slots share the same
   const ids=new Set(slots.flatMap(([,mods])=>[...mods]));
   const defs=Array.from(ids,pobMod);
   assert.equal(ids.size,1155);
-  assert.equal(defs.filter(d=>d.side==='prefixes').length,692);
+  assert.equal(defs.filter(d=>d.side==='prefixes').length,701);
   assert.ok(new Set(defs.map(d=>d.stat)).size>=70);
   assert.deepEqual(forSlot('ring1'),forSlot('ring2'));
   assert.equal(new Set(slots.map(([,mods])=>[...mods].sort().join(','))).size,9);

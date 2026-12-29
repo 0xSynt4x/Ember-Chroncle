@@ -17,7 +17,7 @@ test('deployments record source, count, lifetime, cooldown and single-enemy owne
   const brand = deploy(state, {kind: 'brand', sourceId: 'gem:storm-brand', duration: 6});
   const summon = deploy(state, {kind: 'summon', sourceId: 'skill:summon', count: 4, duration: 20});
 
-  assert.deepEqual(DEPLOYMENT_KINDS, ['trap', 'mine', 'totem', 'brand', 'summon']);
+  assert.deepEqual(DEPLOYMENT_KINDS, ['trap', 'mine', 'totem', 'brand', 'summon', 'mirage']);
   assert.equal(trap.count, 3);
   assert.equal(trap.expiresAt, 20);
   assert.equal(trap.detonation, 'armed');

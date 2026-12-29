@@ -128,7 +128,13 @@ test('crushOnFullLifeSeconds crushes a full-life enemy; Crushed cuts physical re
     .physicalReduction, .10);
 });
 
-test('igniteFromStunningHitMorePct raises ignite from a stunning melee hit', () => {
+test('igniteFromStunningHitMorePct has no 3.19 source (post-3.19 node)', () => {
+  // Node 19794 does not exist in the 3.19 tree and no mastery/ascendancy
+  // carries the line, so the wiring stays dormant until a source exists.
+  const s = state('cleave', ['added-fire'], 'duelist');
+  assert.equal(getStats(s).igniteFromStunningHitMorePct, undefined);
+});
+test.skip('igniteFromStunningHitMorePct raises ignite from a stunning melee hit', () => {
   const trial = state('cleave', ['added-fire'], 'duelist');
   hitOnce(trial, {seed: 1});
   const targetHp = trial.lastHit.mitigated * 2.5;
@@ -153,7 +159,9 @@ test('igniteFromStunningHitMorePct raises ignite from a stunning melee hit', () 
 
 test('chillOnUnfreezeActionLessPct chills the enemy as it unfreezes', () => {
   const s = state('cleave', [], 'duelist');
-  allocate(s, 'pob-58198'); // chilled as they unfreeze, 30% reduced action speed
+  // 3.19 source is Cold Mastery effect 4116 (group 581, notable 43385).
+  allocate(s, 'pob-43385');
+  s.masteries = {581: 4116};
   s.running = true;
   s.stunTimer = 60;
   s.enemy = {name: '测试靶', hp: 1e12, maxHp: 1e12, damage: 0, interval: 1e6,
@@ -326,7 +334,7 @@ test('Runebinder deducts one totem exactly once across ally/support/native paths
   const support = withBonus => {
     const s = state('fireball', ['pob-support-spell-totem'], 'templar');
     allocate(s, 'templar-2-10');
-    if (withBonus) allocate(s, 'pob-544'); // +1 maximum totems
+    if (withBonus) allocate(s, 'pob-15290'); // Watchtowers: +1 maximum totems
     s.running = true;
     advanceGame(s, .25);
     Object.assign(s.enemy, {hp: 1e12, maxHp: 1e12, damage: 0, interval: 1e6});
@@ -340,7 +348,7 @@ test('Runebinder deducts one totem exactly once across ally/support/native paths
   const native = withBonus => {
     const s = state('pob-holy-flame-totem', [], 'templar');
     allocate(s, 'templar-2-10');
-    if (withBonus) allocate(s, 'pob-544');
+    if (withBonus) allocate(s, 'pob-15290');
     s.running = true;
     advanceGame(s, .25);
     if (s.enemy) Object.assign(s.enemy, {hp: 1e12, maxHp: 1e12, damage: 0, interval: 1e6});

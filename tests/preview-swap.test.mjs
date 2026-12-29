@@ -53,6 +53,8 @@ test('invalid slots, level, class and missing items show actual rejection withou
   const s=createGame('ranger',42),ring=generateItem(s,1,'rare','ring1'),high=generateItem(s,12,'normal','ring2'),wand=generateItem(s,1,'normal','weapon','wand');
   applyBase(high,ITEM_BASES.find(b=>b.english==='Topaz Ring'));
   s.inventory.push(ring,high,wand);
-  for(const [item,slot] of [[ring,'body'],[high],[wand],[s.equipment.weapon]])assert.ok(checkSwap(s,item,slot).reason);
+  for(const [item,slot] of [[ring,'body'],[high],[s.equipment.weapon]])assert.ok(checkSwap(s,item,slot).reason);
+  // 武器无职业需求（2026-12-28 定版）：游侠也能预览/装备法杖。
+  assert.equal(checkSwap(s,wand).reason,'');
   const before=structuredClone(s);assert.equal(perform(s,'unequip',{}).ok,false);assert.deepEqual(s,before);
 });

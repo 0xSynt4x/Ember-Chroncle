@@ -141,6 +141,8 @@ test('Disintegrator：上限按长老/塑界装备数、每充能四项生效、
   equip(s, 'Mark of the Elder', 'ring1');
   equip(s, 'Mark of the Shaper', 'ring2');
   boostAttributes(s);
+  // Indigon needs 154 intelligence; the fixture lands at 152.
+  s.allocated = [...s.allocated, 'pob-18033'];
   let stats = getStats(s);
   assert.deepEqual(Object.keys(stats.inactiveEquipment || {}), [],
     '四件都满足需求');

@@ -32,12 +32,11 @@ test('三条追猎发放三件传奇，追猎件保留进常规池（王座兑�
   for (const hunt of HUNTS) {
     const s = claim(hunt);
     const def = legendFor(s.equipment[hunt.slot]);
-    assert.ok(def.source && def.restricted);
-    // 全进池口径：追猎只是定向获取的另一条路，不再独占。
+    // 全进池口径：追猎只是定向获取的另一条路，不再独占（寒焰本就是
+    // 常规掉落件，无限定来源）。
     assert.ok(legendChoices(hunt.slot).includes(def));
-    assert.match(huntView(s), /原作来源/);
-    assert.ok(huntView(s).includes(def.english));
-    assert.ok(huntView(s).includes(def.lines[0].text));
+    assert.ok(huntView(s).includes(hunt.name));
+    assert.match(huntView(s), /<summary>词条<\/summary>/);
   }
 });
 

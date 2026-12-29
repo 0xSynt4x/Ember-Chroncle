@@ -19,7 +19,7 @@ function setup(classId, gemIds) {
   }
   s.running = true;
   advanceGame(s, .25);
-  Object.assign(s.enemy, {hp:1e9, maxHp:1e9, interval:10});
+  Object.assign(s.enemy, {hp:1e12, maxHp:1e12, interval:10, monsterMods:[]});
   s.mana = getStats(s).manaCap;
   return s;
 }
@@ -50,8 +50,9 @@ test('poisoning the marked enemy creates caustic ground on it', () => {
 test('igniting the marked enemy creates burning ground on it', () => {
   const s = setup('witch', ['fireball', 'pob-alchemists-mark', 'combustion']);
   let sawIgnite = false, sawBurn = false;
-  for (let t = 0; t < 120; t++) {
+  for (let t = 0; t < 120 && !(sawIgnite && sawBurn); t++) {
     advanceGame(s, .5);
+    if (!s.enemy) continue;
     const burn = s.enemy.ailments.filter(a => a.kind === 'burn');
     const ignite = s.enemy.ailments.filter(a => a.kind === 'ignite');
     if (ignite.length) sawIgnite = true;

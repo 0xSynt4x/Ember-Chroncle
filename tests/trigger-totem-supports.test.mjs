@@ -26,7 +26,7 @@ function setup(definitionIds, seed = 7, classId = 'shadow') {
   state.mana = getStats(state).manaCap;
   advanceGame(state, .25);
   assert.ok(state.enemy);
-  Object.assign(state.enemy, {hp:1e12, maxHp:1e12, damage:0, interval:10});
+  Object.assign(state.enemy, {hp:1e12, maxHp:1e12, damage:0, interval:10, monsterMods:[]});
   state.mana = getStats(state).manaCap;
   return {state, instances};
 }

@@ -113,7 +113,7 @@ test('六势力全部 30 种目标与祭品组合保留原词缀与全部掷值�
   for(const left of Object.entries(gloveMods))for(const right of Object.entries(gloveMods)){
     if(left[0]===right[0])continue;
     const {s,target,donor,p}=gloves(left,right);
-    for(const id of ['shaper','elder'])assert.ok(!Object.hasOwn(s.currency,id));
+    for(const id of ['shaper','elder'])assert.equal(s.currency[id]??0,0,id);
     const original=structuredClone(s.inventory.flatMap(affixes));
     const before=structuredClone(s);
     assert.deepEqual(awakeningCandidates(s,target),[donor]);
