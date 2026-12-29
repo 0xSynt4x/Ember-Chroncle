@@ -435,6 +435,19 @@ export const POST_319_EXPLICIT_MOD_IDS = new Set([
   'ManaLeechPermyriadSuffix2', 'LifeLeechPermyriadLocalSuffix1',
   'LifeLeechPermyriadLocalSuffix2', 'LifeLeechPermyriadLocalSuffix3',
   'ManaLeechPermyriadLocalSuffix1',
+  // 2026-12-29 定点扫查补（PoEDB/Wiki 版本页核对，只封滚动入口）：
+  // - 3.24.0 召唤武器/盾新增「授予 1 级召集」后缀；
+  // - 3.26.0 长杖专属高档回魔（最高 105%），3.19 长杖走普通
+  //   回魔行（权重在下方覆盖表补 staff）；
+  // - 3.29.0 长杖单系法术宝石 +4 新档（3.19 最高 +3）。
+  'MinionGrantsConvocation1',
+  'ManaRegenerationTwoHand1', 'ManaRegenerationTwoHand2',
+  'ManaRegenerationTwoHand3', 'ManaRegenerationTwoHand4',
+  'ManaRegenerationTwoHand5', 'ManaRegenerationTwoHand6',
+  'GlobalFireSpellGemsLevelTwoHand3', 'GlobalColdSpellGemsLevelTwoHand3',
+  'GlobalLightningSpellGemsLevelTwoHand3',
+  'GlobalChaosSpellGemsLevelTwoHand3',
+  'GlobalPhysicalSpellGemsLevelTwoHand3',
 ]);
 export const EXPLICIT_319_WEIGHT_OVERRIDES = {
   LifeLeechPermyriad1: [['ring', 1000], ['amulet', 1000], ['gloves', 1000], ['quiver', 1000], ['default', 0]],
@@ -446,6 +459,20 @@ export const EXPLICIT_319_WEIGHT_OVERRIDES = {
   LifeLeechPermyriadLocal2: [['ranged', 0], ['weapon', 500], ['default', 0]],
   LifeLeechPermyriadLocal3: [['ranged', 0], ['weapon', 250], ['default', 0]],
   ManaLeechPermyriadLocal1: [['weapon', 1000], ['default', 0]],
+  // 3.26.0 长杖回魔改专属高档行后，普通回魔行丢了 staff 部位；
+  // 3.19 长杖与权杖/法杖同走普通行（权重同为 1000）。
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(tier => [
+    `ManaRegeneration${tier}`,
+    [['ring', 1000], ['amulet', 1000], ['focus', 1000], ['sceptre', 1000],
+     ['wand', 1000], ['claw', 1000], ['dagger', 1000], ['staff', 1000],
+     ['str_int_shield', 1000], ['dex_int_shield', 1000], ['default', 0]],
+  ])),
+  // 3.29.0 长杖新增攻击/法术格挡后缀；3.19 只有战杖（warstaff）
+  // 能骰这两组，去掉 staff 部位保留 warstaff 原权重。
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap(tier => [
+    [`StaffAttackBlockPercentage${tier}`, [['warstaff', 1000], ['default', 0]]],
+    [`StaffSpellBlockPercentage${tier}`, [['warstaff', 500], ['default', 0]]],
+  ])),
 };
 // 抗性组显式权重补 weapon（按组判定，覆盖全部阶级行）。
 export const EXPLICIT_319_RESIST_WEAPON_GROUPS = {
@@ -462,4 +489,9 @@ export const POST_319_VEILED_MOD_IDS = new Set([
   'JunMasterVeiledBannerEffect',
   'JunMasterVeiledWarcryBuffEffect',
   'JunMasterVeiledStatusAilmentsYouInflictDurationWhileFocused_',
+  // 3.29.0 戒指/项链「魔力+降低魔耗」隐匿版改为「魔力+魔耗
+  // 效率」；新行剔除，旧行权重在 bench-319-restored 补回
+  // （ring/amulet 600，与新行同权重）。工艺台对应行 477–479
+  // 数值已是效率版、旧值未核到，暂保留标注（见边界.md）。
+  'JunMasterVeiledManaAndManaCostEfficiency',
 ]);

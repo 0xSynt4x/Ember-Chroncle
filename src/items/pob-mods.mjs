@@ -918,18 +918,55 @@ export function pobSpecialModsForItem(item, source, side, usedGroups = new Set()
   if (source === 'explicit' || !source) return [];
   // Cannot-roll-attack/caster crafts do not restrict the veiled pool:
   // unveiling ignores them in the original.
-  const pool = eligible(candidates(item, source), item, side, usedGroups, source === 'veiled');
+  const pool = eligible(candidates(item, source), item, side, usedGroups, source === 'veiled', source);
   // 3.20+ 隐匿形态不进揭露池（定义保留，存档校验不受影响）。
   return source === 'veiled'
     ? pool.filter(def => !POST_319_VEILED_MOD_IDS.has(def.sourceId))
     : pool;
 }
 
-function eligible(pool, item, side, usedGroups, ignoreRestrictions = false) {
+// Existing affixes can add spawn tags to the item (PoB addsTags, e.g.
+// grants_2h_support from a Maim-support suffix). Generation weights are
+// first-match over base + influence + added tags, so an added tag ahead of
+// the static match can zero out (or reweight) a candidate: a second
+// two-handed support grant must not roll once the tag is present.
+function addedSpawnTags(item) {
+  const tags = new Set();
+  for (const affix of [...(item?.prefixes || []), ...(item?.suffixes || [])]) {
+    if (isUnrevealedVeiled(affix)) continue;
+    for (const tag of pobMod(affix.id)?.addsTags || []) tags.add(tag);
+  }
+  return tags;
+}
+
+function eligible(pool, item, side, usedGroups, ignoreRestrictions = false, source = 'explicit') {
   const restrictions = ignoreRestrictions ? new Set() : pobRestrictionFlags(item);
-  return pool.filter(def => (!side || def.side === side) && def.level <= item.level &&
+  const basic = def => (!side || def.side === side) && def.level <= item.level &&
     !usedGroups.has(def.group) && !def.modifierGroups.some(group => usedGroups.has(group)) &&
-    !modIsRestricted(def, restrictions));
+    !modIsRestricted(def, restrictions);
+  const added = addedSpawnTags(item);
+  if (!added.size) return pool.filter(basic);
+  const base = POB_BASE_TAGS[baseIds.get(item?.baseId)];
+  const tags = new Set(base?.tags || []);
+  if (source === 'explicit' && base) {
+    for (const [id, tag] of Object.entries(base.influenceTags)) {
+      if (item.influences?.includes(id)) tags.add(tag);
+    }
+  }
+  for (const tag of added) tags.add(tag);
+  const result = [];
+  for (const def of pool) {
+    if (!basic(def)) continue;
+    // Bench/essence entries match by exact item type, not spawn weights.
+    if (def.types) { result.push(def); continue; }
+    const match = def.weights.find(([tag]) => tags.has(tag));
+    if (!match || !match[1]) continue;
+    const multiplier = def.multipliers.find(([tag]) => tags.has(tag))?.[1] ?? 100;
+    const weight = match[1] * multiplier / 100;
+    if (weight <= 0) continue;
+    result.push(weight === def.weight ? def : {...def, weight});
+  }
+  return result;
 }
 
 function elevationFor(item, originalId, allowRestricted = false) {
@@ -1019,7 +1056,9 @@ export function stepPobMod(item, affix, direction, rng = Math.random) {
   }
   const restrictions = pobRestrictionFlags(item);
   const next = candidates(item, current.source).find(def => def.series === current.series &&
-    def.tier === current.tier + direction && def.level <= item.level && !modIsRestricted(def, restrictions));
+    def.tier === current.tier + direction && def.level <= item.level && !modIsRestricted(def, restrictions) &&
+    // 升降阶不能步入 3.20+ 封存形态（如长杖 +4 法术宝石档）。
+    !POST_319_EXPLICIT_MOD_IDS.has(def.sourceId) && !POST_319_VEILED_MOD_IDS.has(def.sourceId));
   return rerollPobMod(item, {...affix, id:next?.id || current.id}, rng);
 }
 

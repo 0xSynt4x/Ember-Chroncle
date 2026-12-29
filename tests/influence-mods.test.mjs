@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SLOTS} from '../src/core/data.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {craftPreflight,createGame,deserializeGame,generateItem,perform,serializeGame} from '../src/core/engine.mjs';
-import {makePobMod,pobModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';
+import {makePobMod,pobModsForItem,pobSpecialModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';
 import {affixes,influenceOptions} from '../src/items/source-mods.mjs';
 import {gearStats} from '../src/items/equipment-stats.mjs';
 import {random} from '../src/core/systems.mjs';
@@ -149,4 +149,43 @@ test('divine preserves faction and source rank while weapon damage and penetrati
     }
     assert.ok(rolls.size>1);
   }
+});
+
+test('addsTags spawn tags exclude a second two-handed support grant',()=>{
+  const base=ITEM_BASES.find(b=>b.type==='Two Handed Sword');
+  const item={baseId:base.id,level:100,influences:['shaper'],prefixes:[],suffixes:[]};
+  assert.ok(pobModsForItem(item,'prefixes').some(d=>d.id==='SupportedByCastOnCritUber1'));
+  // A Maim-support affix carries addsTags grants_2h_support; generation
+  // weights are first-match, so every grants_2h_support-weighted support
+  // prefix drops out of the pool while unrelated prefixes remain.
+  item.suffixes=[{id:'ChanceToMaimUber1'}];
+  const pool=pobModsForItem(item,'prefixes');
+  assert.ok(!pool.some(d=>d.weights?.some(([tag])=>tag==='grants_2h_support')));
+  assert.ok(pool.length>0);
+});
+
+test('3.20+ explicit/veiled leaks stay out of the 3.19 pool',()=>{
+  const staff=ITEM_BASES.find(b=>b.type==='Staff');
+  const item={baseId:staff.id,level:100,influences:[],prefixes:[],suffixes:[]};
+  const pool=pobModsForItem(item);
+  // 3.26 staff mana regen rolls on the ordinary rows again.
+  assert.ok(pool.some(d=>d.id==='ManaRegeneration6'));
+  assert.ok(!pool.some(d=>d.id.startsWith('ManaRegenerationTwoHand')));
+  // 3.29 +4 spell-gem staff tier and staff block suffixes are gone.
+  assert.ok(!pool.some(d=>/SpellGemsLevelTwoHand3/.test(d.id)));
+  assert.ok(!pool.some(d=>d.id.startsWith('StaffAttackBlock')));
+  assert.ok(!pool.some(d=>d.id.startsWith('StaffSpellBlock')));
+  // 3.24 Convocation grant never rolls.
+  assert.ok(!pool.some(d=>d.id==='MinionGrantsConvocation1'));
+  // 3.21 belt veiled flask-charge mod unveils again; 3.29 ring
+  // mana-cost-efficiency veiled mod is replaced by the old row.
+  const belt=ITEM_BASES.find(b=>b.type==='Belt');
+  const beltVeiled=pobSpecialModsForItem(
+    {baseId:belt.id,level:100,influences:[],prefixes:[],suffixes:[]},'veiled');
+  assert.ok(beltVeiled.some(d=>d.id==='veiled:JunMasterVeiledChanceToNotConsumeFlaskCharges'));
+  const ring=ITEM_BASES.find(b=>b.type==='Ring');
+  const ringVeiled=pobSpecialModsForItem(
+    {baseId:ring.id,level:100,influences:[],prefixes:[],suffixes:[]},'veiled');
+  assert.ok(ringVeiled.some(d=>d.id==='veiled:JunMasterVeiledManaAndManaCostPercent'));
+  assert.ok(!ringVeiled.some(d=>/ManaCostEfficiency/.test(d.id)));
 });

@@ -76,4 +76,12 @@ export const RESTORED_319_VEILED_ROWS = [
 ];
 export const RESTORED_319_VEILED_WEIGHTS = {
   JunMasterVeiledStatusAilmentsYouInflictDurationWhileFocused319: [['helmet', 1000], ['default', 0]],
+  // 3.21.0 腰带隐匿「药剂不耗充能」被移除、生成表权重清零；
+  // 3.19 可揭露，权重按隐匿行常规 1000 补回（工艺版已在上方
+  // RESTORED_319_BENCH_ROWS 补回，Elder/Hunter 版旧权重未核到
+  // 暂不恢复，见 docs/边界.md 不确定清单）。
+  JunMasterVeiledChanceToNotConsumeFlaskCharges: [['belt', 1000], ['default', 0]],
+  // 3.29.0 效率版替换后旧「降低魔耗」行权重清零，按新行同
+  // 权重 ring/amulet 600 补回。
+  JunMasterVeiledManaAndManaCostPercent: [['ring', 600], ['amulet', 600], ['default', 0]],
 };
