@@ -32,7 +32,7 @@ function character(english=BASES[0],skillId='fireball',roll=0,supports=[]){
   const def=ITEM_BASES.find(base=>base.english===english);
   const item=applyBase(generateItem(s,100,'normal','gloves'),def,()=>roll);
   s.inventory.push(item);act(s,'equip',{id:item.id});
-  const r=getStats(s);s.playerHp=r.maxHp;s.mana=r.manaCap;s.autoFlask=false;
+  const r=getStats(s);s.playerHp=r.maxHp;s.mana=r.manaCap;s.autoFlask=false;for(const slot of s.flasks)slot.mode='off';
   return s;
 }
 

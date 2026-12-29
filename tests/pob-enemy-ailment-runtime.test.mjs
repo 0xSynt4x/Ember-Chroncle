@@ -113,26 +113,17 @@ test('Cold Mastery freeze duration adds freeze duration to elemental duration wh
   assert.deepEqual(offline, online);
 });
 
-test('Snowforged changes elemental resistance only after a live main-skill chill and stops on expiry', () => {
+test('Snowforged changes elemental resistance only while the enemy is ignited or chilled', () => {
   const state = encounter('ranger', [42649], 'ice-shot');
   const enemy = state.enemy;
   assert.equal(getStats(state).enemyElementalResistance, undefined);
-  // Ice Shot hits in two segments: the projectile applies the chill, so
-  // only the following cold cone segment of the same cast benefits. A
-  // pre-chilled clone takes more total damage because its projectile
-  // segment benefits as well.
-  const preChilled = structuredClone(state);
-  preChilled.enemy.chill = .2;
-  preChilled.enemy.chillTime = 2;
-  const first = hitOnce(state);
-  const preFirst = hitOnce(preChilled);
-  assert.equal(first.segment, 2);
-  assert.equal(first.activeSegmentPart, 'cone');
-  near(first.mitigated, first.raw * 1.05);
-  near(preFirst.raw, first.raw);
-  near(preFirst.mitigated, first.mitigated);
-  assert.ok(1e8 - preChilled.enemy.hp > 1e8 - enemy.hp,
-    'the projectile segment benefits only when the chill was already live');
+  // Ice Shot's chill strength is not modelled (fixed chill removed), so
+  // drive the live-chill condition directly: Snowforged keys off the
+  // enemy being chilled/ignited, however the ailment was applied.
+  const plain = getStats(state);
+  for (const type of ['fire','cold','lightning']) near(strike(state, enemy, 100, {[type]:1}, null, plain), 100);
+  enemy.chill = .2;
+  enemy.chillTime = 2;
   const active = getStats(state);
   near(active.enemyElementalResistance, -.05);
   assert.deepEqual(enemyDefense(state, enemy, active).resistance, {fire:-.05,cold:-.05,lightning:-.05,chaos:0});
@@ -141,11 +132,9 @@ test('Snowforged changes elemental resistance only after a live main-skill chill
   for (const type of ['fire','cold','lightning']) near(strike(state, enemy, 100, {[type]:1}, null, active), 105);
   near(outgoing(state, enemy, 100, null, 'ignite', active), 105);
   near(outgoing(state, enemy, 100, null, 'poison', active), 100);
-  const expected = outgoing(state, enemy, first.raw, first.activeDamageParts, null, active);
-  const second = hitOnce(state);
-  near(second.raw, first.raw);
-  near(second.mitigated, expected);
-  assert.ok(second.mitigated > second.raw);
+  const hit = hitOnce(state);
+  near(hit.mitigated, outgoing(state, enemy, hit.raw, hit.activeDamageParts, null, active));
+  assert.ok(hit.mitigated > hit.raw);
 
   enemy.chillTime = 0;
   enemy.ailments = [];

@@ -189,8 +189,10 @@ test('Vile Toxins scales poison separately and grants per-stack hit MORE without
     target.enemy={name:'叠层测试靶',hp:1e9,maxHp:1e9,damage:0,interval:1e6,isBoss:false,actions:0,ailments:Array.from({length:poisons},()=>({kind:'poison',rate:1,remaining:2})),chill:0,chillTime:0,shock:0,shockTime:0,stun:0};
     advanceGame(target,.25);return target.lastHit.amount;
   };
-  assert.ok(Math.abs(hit(1)/hit(0)-1.05)<.002);
-  assert.ok(Math.abs(hit(12)/hit(0)-1.4)<.002);
+  // Hit amounts are rounded to integers, so allow one point of rounding.
+  const baseHit=hit(0);
+  assert.ok(Math.abs(hit(1)-baseHit*1.05)<=1);
+  assert.ok(Math.abs(hit(12)-baseHit*1.4)<=1);
   const uncapped=state('viper',['poison-support','vile-toxins']);uncapped.running=true;uncapped.seed=17;primeActiveCast(uncapped);
   uncapped.enemy={name:'无限中毒靶',hp:1e9,maxHp:1e9,damage:0,interval:1e6,isBoss:false,actions:0,ailments:Array.from({length:12},()=>({kind:'poison',rate:1,remaining:2})),chill:0,chillTime:0,shock:0,shockTime:0,stun:0};
   advanceGame(uncapped,.25);
@@ -211,11 +213,11 @@ test('ailment modifiers stay in scope and duration-only supports do not extend p
 });
 
 test('critical ailments receive the PoE 1.5 multiplier, independent of ordinary critical multiplier',()=>{
-  const segment=segmentAilment(state('fireball'),'ignite');
+  const segment=segmentAilment(state('fireball',['crit-damage']),'ignite');
   let critical=false,ordinary=false;
   for(let sample=1;sample<=1000&&(!critical||!ordinary);sample++){
     const seed=sample*7919;
-    const s=state('fireball'),stats=getStats(s),ignite=hitOnce(s,{seed}).find(a=>a.kind==='ignite');
+    const s=state('fireball',['crit-damage']),stats=getStats(s),ignite=hitOnce(s,{seed}).find(a=>a.kind==='ignite');
     if(!ignite)continue;
     const ratio=ignite.rate/segment.rate;
     if(s.lastHit.crit){critical=true;assert.ok(inRollRange(ratio/1.5,segment),`critical ailment ratio ${ratio}`);assert.ok(stats.critMulti>1.5);}

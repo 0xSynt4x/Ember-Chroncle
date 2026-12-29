@@ -182,19 +182,18 @@ for (const spell of spellSkills) {
   });
 }
 
-test('普通法术可由持剑角色选用，职业自身的武器穿戴权限照常校验', () => {
+test('普通法术可由持剑角色选用，武器无职业需求只看等级与三维', () => {
   const warrior = createGame('warrior', 683);
   assert.ok(perform(warrior, 'skill', {skillId:'fireball'}).ok);
   assert.equal(socketInfo(warrior, getStats(warrior)).mainActive, true);
   const witch = createGame('witch', 684);
+  // 定版:武器没有职业需求,只有等级与三维需求;满足需求即可穿戴。
   for (const [s, type] of [[warrior,'wand'],[witch,'claw']]) {
     const item = generateItem(s, 1, 'normal', 'weapon', type);
     s.inventory.push(item);
-    const before = structuredClone(s);
     const result = perform(s, 'equip', {id:item.id});
-    assert.equal(result.ok, false);
-    assert.match(result.message, /职业/);
-    assert.deepEqual(s, before);
+    assert.equal(result.ok, true, result.message);
+    assert.equal(s.equipment.weapon.id, item.id);
   }
 });
 
@@ -215,6 +214,7 @@ test('Cybil’s Paw 经影刺者正常穿戴和火球选择入口后，实战法
   const s = createGame('shadow', 685);
   s.level = 100;
   s.autoFlask = false;
+  for (const slot of s.flasks) slot.mode = 'off';
   equipGemAttributes(s);
   const definition = POB_UNIQUES.find(entry => entry.english === "Cybil's Paw");
   const item = generateItem(s, 100, 'unique', 'weapon', definition.weaponType, definition.id);

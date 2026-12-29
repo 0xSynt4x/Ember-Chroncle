@@ -2948,9 +2948,11 @@ const COND_SPECIFIC = [
   [/^Enemies Cursed by you are Hindered if ([\d.]+)% of Curse Duration expired$/,
     (m, ctx) => condGate(ctx.enemy.cursed && ctx.enemy.curseExpiredFraction >= pct(m[1]),
       {hinderChance: 1})],
+  // The grant itself is conditional (engine checks bleeding on hit);
+  // the source stat must stay present or charge-source validation sees
+  // it vanish when the bleed expires and rejects the save.
   [/^Gain a Frenzy Charge on Hit while Bleeding$/,
-    (m, ctx) => condGate(ctx.player.ailments.bleed,
-      {frenzyChargeOnHitWhileBleeding: 1})],
+    () => condGate(true, {frenzyChargeOnHitWhileBleeding: 1})],
   [/^Regenerate ([\d.]+)% of Life per second for each different Ailment affecting you$/,
     (m, ctx) => condScale(Object.values(ctx.player.ailments).filter(Boolean).length,
       {lifeRegenPct: pct(m[1])})],

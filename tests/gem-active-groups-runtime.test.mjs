@@ -24,6 +24,9 @@ const runtimeFields = [
   'vaalSouls',
   'storedUses',
   'reservationPool',
+  // 冷却陷阱 3 充能定版新增的陷阱充能运行态。
+  'trapCharges',
+  'trapChargeTimer',
 ].sort();
 
 function makeCharacter({
@@ -38,6 +41,7 @@ function makeCharacter({
   equipGemAttributes(state);
   state.skillId = primarySkillId;
   state.autoFlask = false;
+  for (const slot of state.flasks) slot.mode = 'off';
   state.gemInstances = {};
   state.gemRuntime = {};
 
@@ -91,6 +95,8 @@ function runtimeFor(state, instanceId) {
   assert.ok(Number.isSafeInteger(runtime.castCount), 'castCount should be an integer');
   assert.ok(Number.isSafeInteger(runtime.vaalSouls), 'vaalSouls should be an integer');
   assert.ok(Number.isSafeInteger(runtime.storedUses), 'storedUses should be an integer');
+  assert.ok(Number.isSafeInteger(runtime.trapCharges), 'trapCharges should be an integer');
+  assert.ok(Number.isFinite(runtime.trapChargeTimer), 'trapChargeTimer should be numeric');
   assert.ok(['mana', 'life', 'none'].includes(runtime.reservationPool));
   return runtime;
 }
@@ -320,7 +326,7 @@ test('辅助效果只作用于同组且符合 PoE 技能类型的主动', () => 
   assert.equal(isolatedHit.manaSpent, bareSecondHit.manaSpent);
 });
 
-test('保存读取保留六字段运行态，离线结算与在线推进一致并共用单敌人', () => {
+test('保存读取保留八字段运行态，离线结算与在线推进一致并共用单敌人', () => {
   const {state, instances} = makeCharacter({
     primarySkillId: 'fireball',
     layouts: {weapon: {colors: ['白', '白'], groups: [[0, 1]]}},

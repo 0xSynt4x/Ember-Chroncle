@@ -8,7 +8,7 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 test('every starter class can recover from empty mana and keep auto-combat running',()=>{
   for(const {id} of CLASSES){
-    const s=createGame(id,3),a=getStats(s);
+    const s=createGame(id,3);for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='off';const a=getStats(s);
     assert.equal(s.mana,a.manaCap);
     assert.ok(a.manaCost<=a.manaCap,id);
     assert.ok(a.manaRegen>0,id);
@@ -17,6 +17,9 @@ test('every starter class can recover from empty mana and keep auto-combat runni
     advanceGame(s,.25);
     assert.equal(s.actionCount,0,id);
     assert.equal(s.mana,a.manaRegen/4,id);
+    // Restore the starter mana flask for the long run: exact-regen
+    // isolation above, normal auto-drink survival below.
+    for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='mana';
     advanceGame(s,60);
     const actions=s.actionCount,kills=s.kills;
     assert.ok(actions>0,id);assert.ok(kills>0,id);
@@ -27,7 +30,7 @@ test('every starter class can recover from empty mana and keep auto-combat runni
   }
 });
 test('empty mana holds the ready action; echo costs once; no pause regeneration',()=>{
-  const s=createGame('witch',42);s.running=true;s.level=25;linkSupports(s,['echo']);
+  const s=createGame('witch',42);for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='off';s.running=true;s.level=25;linkSupports(s,['echo']);
   advanceGame(s,.25);s.enemy.hp=s.enemy.maxHp=1e7;
   const a=getStats(s);s.mana=0;s.attackTimer=a.interval;
   advanceGame(s,.25);assert.equal(s.actionCount,0);assert.equal(s.mana,a.manaRegen/4);
@@ -37,7 +40,7 @@ test('empty mana holds the ready action; echo costs once; no pause regeneration'
 });
 test('mana passives affect costs, hit recovery and natural regeneration',()=>{
   for(const [id,node,key,direction] of [['witch','pob-10835','manaCost',-1],['ranger','pob-49481','manaPerHit',1],['templar','pob-22315','manaRegen',1]]){
-    const s=createGame(id,8),before=getStats(s);s.allocated.push(node);const after=getStats(s);
+    const s=createGame(id,8);for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='off';if(id==='witch')equippedGemGroups(s).flatMap(g=>g.active)[0].instance.level=20;const before=getStats(s);s.allocated.push(node);const after=getStats(s);
     assert.ok((after[key]-before[key])*direction>0,node);
     if(id==='ranger'){
       assert.equal(after.manaPerHit-before.manaPerHit,3);

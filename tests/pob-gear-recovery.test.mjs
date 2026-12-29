@@ -44,6 +44,7 @@ function leechBuild() {
   const stats = getStats(state);
   state.running = true;
   state.autoFlask = false;
+  for (const slot of state.flasks) slot.mode = 'off';
   state.playerHp = stats.maxHp / 4;
   state.mana = stats.manaCap / 4;
   advanceGame(state, .25);
@@ -53,12 +54,13 @@ function leechBuild() {
 
 test('PoB 22356 and 65053 shorten each leech independently and preserve the amount owed per hit through reload', () => {
   const both = leechBuild();
-  // The route already grants 60% life leech speed and 0.8% mana leech.
-  // Essence Sap adds 0.5% attack mana leech alongside its speed bonus.
+  // 3.19 route: 50% life leech speed and 0.8% mana leech on the path;
+  // Hematophagy adds 100% life leech speed, Essence Sap 0.5% attack
+  // mana leech and 100% mana leech speed.
   for (const [trial, lifeSpeed, manaSpeed, manaFraction] of [
-    [refund(both, 22356), .6, 1, .013],
-    [refund(both, 65053), 1.6, 0, .008],
-    [both, 1.6, 1, .013],
+    [refund(both, 22356), .5, 1, .013],
+    [refund(both, 65053), 1.5, 0, .008],
+    [both, 1.5, 1, .013],
   ]) {
     let state = trial;
     const stats = getStats(state);
@@ -71,7 +73,8 @@ test('PoB 22356 and 65053 shorten each leech independently and preserve the amou
     assert.equal(state.lastHit.at, state.elapsed);
     const damage = state.lastHit.amount;
     assert.ok(damage > 0);
-    const lifeTotal = damage * .01, manaTotal = damage * manaFraction;
+    // 0.4% attack life leech + 1.2% physical life leech on the 3.19 route.
+    const lifeTotal = damage * .016, manaTotal = damage * manaFraction;
     const lifeTime = 3 / (1 + lifeSpeed), manaTime = 3 / (1 + manaSpeed);
     const {playerHp, mana} = state;
     for (const [pool, total, duration] of [['life', lifeTotal, lifeTime], ['mana', manaTotal, manaTime]]) {
@@ -96,12 +99,12 @@ test('PoB 22356 and 65053 shorten each leech independently and preserve the amou
   }
 });
 
-test('PoB 22356 and 65053 raise the shared recovery limits to 21% of life and 15% of mana per second', () => {
+test('PoB 22356 and 65053 raise the shared recovery limits to 16.5% of life and 15% of mana per second', () => {
   const both = leechBuild();
   for (const [state, lifeFraction, manaFraction] of [
     [refund(both, 22356), .15, .15],
-    [refund(both, 65053), .21, .10],
-    [both, .21, .15],
+    [refund(both, 65053), .165, .10],
+    [both, .165, .15],
   ]) {
     const stats = getStats(state);
     const lifeCap = stats.maxHp * lifeFraction, manaCap = stats.manaCap * manaFraction;
@@ -147,12 +150,12 @@ test('PoB 2355 scales only the equipped shield’s three defences across shield 
   ]) {
     equipBase(state, name);
     const active = getStats(reload(state)), control = getStats(refund(state, 2355));
-    near(active.shieldDefencesPct, .5);
+    near(active.shieldDefencesPct, .4);
     near(active.block, control.block);
     for (const key of defences) {
       const contribution = control[key] - baseline[key];
       if (boosted.includes(key)) assert.ok(contribution > 0, `${name} ${key}`);
-      near(active[key] - control[key], boosted.includes(key) ? contribution * .5 : 0);
+      near(active[key] - control[key], boosted.includes(key) ? contribution * .4 : 0);
     }
   }
   act(state, 'unequip', {id: state.equipment.offhand.id});

@@ -43,6 +43,7 @@ function character(classId = 'witch') {
   const s = createGame(classId, 42);
   s.level = 100;
   s.autoFlask = false;
+  for (const slot of s.flasks) slot.mode = 'off';
   equipGemAttributes(s);
   equip(s, 'Leather Belt', 'elder', ['LifeRecoveryRateUber1']);
   if (classId === 'witch') equip(s, 'Simple Robe', 'crusader', ['EnergyShieldRecoveryRateBodyInfluence1']);

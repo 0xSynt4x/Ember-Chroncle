@@ -64,6 +64,7 @@ function setGemValue(state,definitionId,field,value) {
 function character(classId='witch',supports=[],skillId) {
   const state = createGame(classId,3021);
   state.level = 100;
+  for (const slot of state.flasks) slot.mode = 'off';
   equipGemAttributes(state);
   const active=equippedGemGroups(state).flatMap(group=>group.active)[0];
   const slot=supports.length>2?'body':'weapon';

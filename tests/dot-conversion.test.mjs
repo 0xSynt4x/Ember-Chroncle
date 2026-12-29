@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateAilmentRates, convertHit } from '../src/combat/conversion.mjs';
+import { calculateAilmentRates, convertHit, dotMultiplier, perfectAgonyDotBonus } from '../src/combat/conversion.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
 const packet = (type, amount) => ({ path: [type], amount });
@@ -82,9 +82,14 @@ test('hit categories, hit-only less, crit and conditional or external scaling do
     speed: 4, attackSpeed: 5, castSpeed: 6, duration: 7, ailmentDuration: 8,
   };
   const result = { damagePct: 10, attackPct: 20, meleePct: 30, spellDamagePct: 40, projectilePct: 50, strength: 1000, critMulti: 10, perfectAgony: 1 };
-  // Perfect Agony replaces the ailment DoT multiplier with the crit
-  // multiplier (capped at 400%): rates scale by 1 + 4.
-  assert.deepEqual(calculateAilmentRates({ packets: mixedPackets, skill, support, result }), { poison: 180, bleed: 350, ignite: 225 });
+  // Perfect Agony (3.19) does not enter the base rates: crit-multiplier
+  // modifiers apply at 50% to the DoT multiplier of ailments from crits
+  // only, applied by the caller. critMulti clamps to 4, so the bonus is
+  // .5 * (4 - 1.5) = 1.25 on crit ailments and 0 otherwise.
+  assert.deepEqual(calculateAilmentRates({ packets: mixedPackets, skill, support, result }), { poison: 36, bleed: 70, ignite: 45 });
+  assert.equal(perfectAgonyDotBonus(result), 1.25);
+  assert.equal(dotMultiplier(result, 'chaos', 'poison', true), 2.25);
+  assert.equal(dotMultiplier(result, 'chaos', 'poison', false), 1);
 });
 
 test('converted fire and chaos use only their final ailment type increases and More', () => {

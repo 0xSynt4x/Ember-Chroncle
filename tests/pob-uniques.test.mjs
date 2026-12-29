@@ -390,6 +390,7 @@ test('雾墙近期格挡后失去满格挡，禁格挡与法术击中生命按�
   wear(game, "Saffell's Frame");
   near(getStats(game).block, 0);
   game.playerHp = 40;
+  for (const slot of game.flasks) slot.mode = 'off';
   game.seed = 10000;
   readyActiveGem(game);
   advanceGame(game, .25);

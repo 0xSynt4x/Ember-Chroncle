@@ -119,13 +119,13 @@ test('异常效果接入保留存档的来源、范围与字段校验',()=>{
   for (const invalid of [
     {...state.playerAilments,shock:-1},
     {...state.playerAilments,shock:Infinity},
-    {...state.playerAilments,chill:1},
+    {...state.playerAilments,chillEffect:.31},
     {...state.playerAilments,shockEffect:.1},
     {...state.playerAilments,rate:1},
   ]) {
     const corrupted = structuredClone(state);
     corrupted.playerAilments = invalid;
-    assert.throws(()=>reload(corrupted),/角色(点燃|异常状态)/);
+    assert.throws(()=>reload(corrupted),/角色(点燃|异常状态|冰缓效果)/);
   }
 });
 

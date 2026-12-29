@@ -131,9 +131,9 @@ function validParts(parts) {
 function validateSnapshot(id, options, elapsed) {
   const flags = ['includePackets','stanceChanged','fullLifeEnemy','attached','bleeding','burning','stunned','sphereShocked',
     'sphereFrozen','hexed','closeRange','secondForm','castOnFrostbolt','shatter','detonate','infect','activation','expired',
-    'detached','release','onHit','waveOnly','consecratedGround','enemyDied'];
-  const counts = ['additionalProjectiles','additionalChains','lingeringBlades','frostbolts','nearbyAllies','releaseCaught','activeTotems'];
-  const values = ['extraElementChaos','armour','maxLife','maxMana','maxEnergyShield','life','mana','unreservedMana','intelligence',
+    'detached','release','onHit','waveOnly','consecratedGround','enemyDied','noPierceForkChain'];
+  const counts = ['additionalProjectiles','additionalChains','lingeringBlades','frostbolts','nearbyAllies','releaseCaught','activeTotems','intensity','cursesApplied'];
+  const values = ['extraElementChaos','extraNonChaosChaos','armour','maxLife','maxMana','maxEnergyShield','life','mana','unreservedMana','intelligence',
     'corpseLife','rage','bloodCharges','igniteRate','inflictedPoison','plagueBearerMaxPct','elementalAilments','shockPct','chillPct','pendingBursts','channelSeconds',
     'manaSpentPerRune','extraCorpseRoll','preserveChargeRoll','preserveHexRoll','onCastRoll','ruinRoll','absorbedDamage','enemyMaxLife'];
   const parts = ['weapon','offHand','dagger','unarmed','added'];
