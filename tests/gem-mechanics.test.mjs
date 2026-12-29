@@ -6,7 +6,6 @@ import {
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {gemLevelInfo} from '../src/core/systems.mjs';
 import {warcryInfo} from '../src/skills/warcries.mjs';
-import {warcryView} from '../src/ui/warcry-view.mjs';
 import {outgoing} from '../src/combat/defense.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
@@ -62,7 +61,8 @@ test('战吼只共享有效首孔，20 级以上仍按源表支付、施放和�
   assert.equal(info.cost, 20);
   near(info.castTime, .8 / 1.41);
   near(info.duration, 3.5);
-  assert.match(warcryView(s, r), /基础 20 级 · 加成 \+2 · 上限 40/);
+  assert.equal(info.bonus, 2);
+  assert.equal(info.cap, 40);
   assert.equal(gemLevelInfo(s).level, 1);
   const mismatch = structuredClone(s);
   mismatch.equipment.body.sockets.colors[0] = '红';

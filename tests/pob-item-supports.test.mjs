@@ -8,7 +8,6 @@ import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod} from '../src/items/pob-mods.mjs';
 import {effectiveSupports, socketInfo} from '../src/items/sockets.mjs';
 import {grantGemXp, supportBonuses, supportManaCount, supportSource} from '../src/core/systems.mjs';
-import {socketView} from '../src/ui/socket-view.mjs';
 import {gemTileTip, renderSkillTiles} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -118,7 +117,7 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
   assert.equal(supportSource(s, 'haste').kind, 'manual');
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   assert.equal(supportBonuses(s).increased.all, .1);
-  assert.match(socketView(s), /采用手动宝石 等级20/);
+  assert.match(renderSkillTiles(s, {icon:() => ''}), /采用手动宝石 等级20/);
   setGemValue(s,'haste','xp',0);
   setGemValue(s,'haste','level',20);
   assert.equal(supportBonuses(reload(s)).attackSpeed, 1.45);
@@ -128,7 +127,7 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
 test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容均显示原因', () => {
   const s = character();
   const gloves = equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3'], 0);
-  assert.match(socketView(s), /迅捷辅助 等级20 · 尚未开孔/);
+  assert.match(renderSkillTiles(s, {icon:() => ''}), /迅捷辅助 等级20 · 尚未开孔/);
   assert.equal(supportManaCount(s), 0);
   s.currency.augment = 1;
   s.currency.transmute = 2;
@@ -140,7 +139,7 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   act(s, 'socket', 'paint0');
   assert.equal(gloves.sockets.colors[0], '绿');
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
-  assert.match(socketView(s), /迅捷辅助 等级20/);
+  assert.match(renderSkillTiles(s, {icon:() => ''}), /迅捷辅助 等级20/);
   gloves.sockets.colors[0] = '白';
   act(s, 'socket', 'weapon');
   assert.deepEqual(effectiveSupports(reload(s)), []);
@@ -148,7 +147,7 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   const witch = character('witch');
   equip(witch, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3']);
-  assert.match(socketView(witch), /迅捷辅助 等级20 · 不支持当前主技能/);
+  assert.match(renderSkillTiles(witch, {icon:() => ''}), /迅捷辅助 等级20 · 不支持当前主技能/);
   assert.equal(supportManaCount(witch), 0);
 });
 

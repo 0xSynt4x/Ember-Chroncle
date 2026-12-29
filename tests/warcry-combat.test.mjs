@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {warcryInfo} from '../src/skills/warcries.mjs';
-import {warcryView} from '../src/ui/warcry-view.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
@@ -82,7 +81,6 @@ test('战吼施放暂停主技能，武器攻击正常计时。中途存档恢�
 
 test('自动战吼没有有效敌人时等待目标并保留可施放状态', () => {
   const s = character('intimidating');
-  assert.match(warcryView(s, getStats(s)), /战吼.*威吓战吼.*等待目标/);
   assert.equal(s.warcries.casts, 0);
   startEncounter(s);
   assert.ok(s.warcries.castRemaining > 0);
@@ -191,7 +189,6 @@ for (const id of ['intimidating','enduring','ancestral']) {
     const minimum = info.gem.levels[0].attributes.strength;
     assert.equal(warcryInfo(s, getStats(s)).base, 1);
     assert.match(warcryInfo(s, getStats(s)).requirementReason, new RegExp(`力量 ${minimum}`));
-    assert.match(warcryView(s, getStats(s)), new RegExp(`已暂停 · 需要力量 ${minimum}`));
     const save = serializeGame(s);
     const live = deserializeGame(save),offline = deserializeGame(save);
     for (let i = 0; i < 20; i++) advanceGame(live, .25);

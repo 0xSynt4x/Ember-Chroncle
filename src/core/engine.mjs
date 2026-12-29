@@ -7836,7 +7836,7 @@ export function perform(s,type,p={}){
       const toggled=toggleSocketedSupport(s,p.id);
       if(!toggled.ok)return outcome(false,toggled.message);
       const layout=socketInfo(s,getStats(s));
-      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':layout.inactive.length?'已保存配置，'+layout.inactive.length+' 项辅助暂停。请查看「技能插槽」。':'辅助连接已更新，成长经验分别保留。');break;
+      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':layout.inactive.length?'已保存配置，'+layout.inactive.length+' 项辅助暂停。请查看技能页。':'辅助连接已更新，成长经验分别保留。');break;
     }
     case 'mine-threshold':{
       const stats=getStats(s);

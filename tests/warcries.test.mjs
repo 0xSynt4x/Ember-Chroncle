@@ -6,7 +6,6 @@ import {createCharges} from '../src/combat/charges.mjs';
 import {createGame, perform, passivePoints, getStats} from '../src/core/engine.mjs';
 import {socketInfo} from '../src/items/sockets.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
-import {warcryView} from '../src/ui/warcry-view.mjs';
 import {
   WARCRIES, applyWarcryStats, chooseWarcry, exertWarcry, newWarcries, resetWarcries,
   improveWarcryQuality, restoreWarcries, tickWarcries, warcryDamageTaken, warcryInfo,
@@ -111,8 +110,8 @@ test('战吼按最终属性选择最高可用 PoB 基础等级，加级保留基
   assert.equal(advance(s, ready, 3).busy, true);
   assert.equal(s.warcries.casts, 1);
   assert.equal(s.mana, paid);
-  assert.match(warcryView(s, paused), /已暂停 · 需要力量 29，当前 28/);
-  assert.match(warcryView(s, ready), /下一档基础 2 级需要角色 13 级、力量 35/);
+  assert.match(warcryInfo(s, paused).requirementReason, /力量 29，当前 28/);
+  assert.equal(warcryInfo(s, ready).next.requirements.strength, 35);
 });
 
 test('挂机升级后继续使用属性满足的战吼等级，补属性自动升档', () => {
@@ -344,28 +343,21 @@ test('战吼存档拒绝伪造的种类、等级、时间、次数、目标和�
   }
 });
 
-test('技能页显示解锁等级、费用、计时、竭尽和当前构筑限制', () => {
+test('战吼数值按源表结算（角色页自选卡已删，镶嵌宝石自动释放）', () => {
   const s = session();
-  const first = warcryView(s, {});
-  assert.match(first, /data-action="warcry" data-id="intimidating" aria-pressed="true"/);
-  assert.match(first, /disabled>先祖战吼<\/button>/);
-  assert.doesNotMatch(first, /级解锁/);
-  assert.match(first, /13 魔力 · 施放 0.8 秒 · 冷却 8 秒 · 持续 2.5 秒/);
+  const info = warcryInfo(s, {});
+  assert.equal(info.cost, 13);
+  near(info.castTime, .8);
+  assert.equal(info.cooldown, 8);
+  assert.equal(info.duration, 2.5);
   advance(s);
-  assert.match(warcryView(s, {}), /施放中 0.55 秒/);
+  assert.ok(s.warcries.castRemaining > 0);
   advance(s, {}, 3);
-  const active = warcryView(s, {supportRepeats:3});
-  assert.match(active, /剩余竭尽 2 次/);
-  assert.match(active, /重复辅助无法消耗竭尽/);
-  assert.match(warcryView(s, {callToArms:true}), /战争召唤/);
+  assert.equal(s.warcries.exerts, 2);
   s.currency = {gemcutter:1};
-  assert.match(warcryView(s, {}), /data-action="warcry-quality" data-id="intimidating">威吓战吼 0% · 棱石 \+1%/);
   improveWarcryQuality(s, 'intimidating');
-  const quality = warcryView(s, {});
-  assert.match(quality, /品质 1%/);
-  assert.match(quality, /冷却 7.84 秒/);
-  assert.match(quality, /品质每 1% 冷却恢复 \+2%/);
-  assert.match(quality, /data-action="warcry-quality" data-id="intimidating" disabled/);
+  assert.equal(s.warcries.quality.intimidating, 1);
+  near(warcryInfo(s, {}).cooldown, 8 / 1.02);
 });
 
 test('战争召唤基石真消费天赋点', () => {

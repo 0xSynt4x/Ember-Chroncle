@@ -59,12 +59,10 @@ import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
 import {defenseRows,mitigationText,defenseView} from './ui/defense-view.mjs';
 import {impaleText,impaleView} from './ui/impale-view.mjs';
-import {warcryView,updateWarcryView} from './ui/warcry-view.mjs';
 import {affixes,usedAffixGroups} from './items/source-mods.mjs';
 import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/pob-mods.mjs';
 import {pobUniqueLines} from './items/pob-uniques.mjs';
 import {orbView,orbText} from './ui/orb-view.mjs';
-import {socketView} from './ui/socket-view.mjs';
 import {craftStageView,craftPanelTabs,CONFIRM_CURRENCIES,diffRolls} from './ui/craft-stage-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
 import {recoupRates} from './combat/recoup.mjs';
@@ -331,9 +329,7 @@ function render(){
   const keepAuras=view==='character'&&$('#aura-panel')?.open;
   const keepDefense=view==='character'&&$('#defense-panel')?.open;
   const keepImpale=view==='character'&&$('#impale-panel')?.open;
-  const keepWarcries=view==='character'&&$('#warcry-panel')?.open;
   const keepOrbs=view==='character'&&$('#orb-panel')?.open;
-  const keepSockets=view==='character'&&$('#socket-panel')?.open;
   const keepAllies=view==='character'&&$('#ally-panel')?.open;
   const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
   const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
@@ -347,7 +343,7 @@ function render(){
     const cStats=getStats(state),cAccess=cStats.mechanicAccess;
     $('#character-content')?.insertAdjacentHTML('beforeend',
       `<div class="character-tactics">${strategyView(state,esc)}${survivalReportView(survivalReport(state),esc)}</div>`
-      +`<div class="character-mechanisms">${auraView(state,getStats)}${defenseView(state,cStats)}${damageView(cStats)}${impaleView(state,cStats)}${warcryView(state,cStats)}${orbView(state,cAccess)}${socketView(state,cStats)}${allyView(state,cAccess,cStats)}</div>`);
+      +`<div class="character-mechanisms">${auraView(state,getStats)}${defenseView(state,cStats)}${damageView(cStats)}${impaleView(state,cStats)}${orbView(state,cAccess)}${allyView(state,cAccess,cStats)}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
     if(keepLife&&$('#life-report'))$('#life-report').open=true;
   }
@@ -364,9 +360,7 @@ function render(){
   if(keepAuras)$('#aura-panel').open=true;
   if(keepDefense)$('#defense-panel').open=true;
   if(keepImpale)$('#impale-panel').open=true;
-  if(keepWarcries)$('#warcry-panel').open=true;
   if(keepOrbs)$('#orb-panel').open=true;
-  if(keepSockets)$('#socket-panel').open=true;
   if(keepAllies)$('#ally-panel').open=true;
   if(view==='tree'){
     talentView.mount();
@@ -1338,7 +1332,6 @@ function updateLive(){
   const fortifyStatus=$('#fortification-status');
   if(fortifyStatus){fortifyStatus.hidden=state.fortifyStacks===0;fortifyStatus.querySelector('strong').textContent=`${state.fortifyStacks}层 · ${state.fortifyTimer.toFixed(1)}秒`;}
   const impale=$('#impale-status');if(impale)impale.textContent=impaleText(state,stats);
-  updateWarcryView(state,stats);
   const orbs=$('#orb-status');if(orbs)orbs.textContent=orbText(state);
   const allyStatus=$('#ally-status');if(allyStatus)allyStatus.textContent=allyText(state,stats);
   const recallButton=$('#ally-panel [data-action="ally"][data-id="recall"]');
@@ -1489,7 +1482,7 @@ function riftControls(state){
       <p class="muted" data-tip="同一遭遇连败两次原层暂停">生命 ×1.075/层 · 伤害 ×1.035/层 · 经验 +10% · 物等 +2</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 20 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在「技能典籍 → 技能插槽」切换部位，或用工匠石开孔、链接石连接、幻色石改色。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（工坊洗练、出售、锁定），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。回到荒野探索，点击“踏入荒野”开始自动战斗。默认自动推进。想留在本区收集印记时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>第 20 场为区域首领，第三次攻击是重击。护幕冷却完成时，角色会在重击前自动开启护幕。护幕挡下重击会让首领露出 3 秒破绽，直击增伤 35%，并自动施放已就绪的燃烬。首通可在首领悬赏免费选一件装备，同区反复击杀可用印记兑换。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败永夜之王后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，再用「试点模式」预览路线。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。20级通过角色面板选择三种升华之一，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在技能页看暂停原因；开孔、连孔、改色在铸造页对中央装备用工匠石、链接石、幻色石。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。技能受武器限制，不兼容时回退到新武器的基础技能；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十二个剧情区域。永夜之王解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（工坊洗练、出售、锁定），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · F 全屏 · Esc 关闭窗口<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){save();if(options.close)closeModal();render();}
@@ -1654,10 +1647,6 @@ document.addEventListener('click',event=>{
       if(act('ally',{id}).ok)$(`#ally-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
-    case 'socket':{
-      if(act('socket',{id}).ok)$(`#socket-panel [data-id="${id}"]`)?.focus({preventScroll:true});
-      break;
-    }
     case 'gem-pick-socket':{
       pickGemSocket(target.dataset.slot,Number(target.dataset.index));
       render();
@@ -1683,10 +1672,6 @@ document.addEventListener('click',event=>{
       const slot=target.dataset.slot,index=Number(target.dataset.index);
       const result=act(a,{slot,index,id});
       if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
-      break;
-    }
-    case 'warcry':case 'warcry-quality':{
-      if(act(a,{id}).ok)$(`[data-action="${a}"][data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
     case 'orb':{
