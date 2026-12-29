@@ -9,7 +9,7 @@ export function unveilView(s, item, esc) {
     : current?.unveiled ? '已揭露' : '暂无可揭露词缀';
   const buttons = ready && choices.map(mod => `
     <button type="button" class="btn small" style="flex:1 1 12rem;min-inline-size:0;overflow-wrap:anywhere;line-height:1.7" data-action="unveil" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}">
-      <span><strong class="gold">${esc(mod.name)}</strong><br>${esc(pobModText(mod))}</span>
+      <span><strong class="gold">${esc(mod.name)}</strong><br><span class="unveil-choice-text">${esc(pobModText(mod))}</span></span>
     </button>`).join('');
   return `<details id="unveil-panel" class="panel bench-panel">
     <summary>${esc(heading)}</summary>

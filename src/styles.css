@@ -81,7 +81,7 @@ dialog:has(.inspection):not(:has(.paired)){inline-size:min(585px,100vw - 20px)}
 body:has(.tree-expanded){overflow:hidden}
 .pob-tree .tree-actions .btn.primary[data-action=schools]{color:#211808}
 
-.affix-guide{padding:10px 2px;color:#bfcad3;font-size:13px}.affix-guide summary{cursor:pointer;color:var(--gold)}.affix-guide ul{list-style:none;padding:0;margin:0}.affix-guide li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:6px 0;border-top:1px solid #35404a}.affix-guide b{color:#c1d9ef}
+.affix-guide{padding:10px 2px;color:#bfcad3;font-size:13px}.affix-guide summary{cursor:pointer;color:var(--gold)}.affix-guide ul{list-style:none;padding:0;margin:0}.affix-guide li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:6px 0;border-top:1px solid #35404a}.affix-guide li>span{color:#8b93ff}.affix-guide li small{color:#a7b6c5}.affix-guide b{color:#c1d9ef}
 .plate{background:#0e1824;border:1px solid var(--edge);color:#dce3e9;min-width:0;overflow-wrap:anywhere}
 .plate header{background:linear-gradient(100deg,color-mix(in srgb,var(--tone) 17%,#101923),#101923);display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:9px;padding:10px;color:var(--tone);font-size:13px;border-top:2px solid var(--tone)}
 .plate h3{font:600 18px/1.4 var(--serif);margin:2px 0;color:var(--tone)}
@@ -90,31 +90,35 @@ body:has(.tree-expanded){overflow:hidden}
 .plate .foundation,.plate footer{text-align:center;line-height:1.65}.plate .foundation{font-size:13px}
 .inspection .plate .base-field{display:inline-block;max-inline-size:100%;overflow-wrap:anywhere}
 .plate header,.plate .foundation{text-wrap:balance}
-.innate{color:#edc891}.explicit{color:#b1c6ff}
-/* 词缀默认加色：底色不覆盖（隐式黄/显式蓝）；阶级染标签+边线，
-   类型按原版染正文（工艺浅蓝/分裂金/隐匿绿/腐化红/附魔紫/异界红青），
-   势力染标签。铸造新增/变化高亮（roll-added/changed）仍在上层。 */
-.roll-tier-1{border-inline-start:2px solid #ffd21f;padding-inline-start:6px}
-.roll-tier-1 b{color:#ffd21f;font-weight:700}
-.roll-tier-2 b{color:#e8cf8f}
-.roll-crafted{color:#a8dcff}
+.innate,.explicit{color:#8b93ff}
+/* 词缀样式：正文照原版（隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露
+   普通蓝，分裂金，腐化隐式蓝，异能焚界红/灭界青；精华/势力/升华
+   不另染）。阶级只加底色：重要 T1 紫、其他 T1 青绿、T2 蓝。
+   铸造新增/变化高亮（roll-added/changed）仍在上层。 */
+.roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding-block:3px;padding-inline:6px 4px;border-inline-start:3px solid transparent;border-radius:3px}
+.roll b{color:#a7b6c5;font-size:12px;font-weight:400}
+.roll-crafted,.roll-enchant{color:#b8c8ff}
 .roll-fractured{color:#e3c07f}
-.roll-veiled{color:#c9b8e8;font-style:italic}
-.roll-essence b{color:#6fd3b8}
-.roll-unique{color:#f0a35e}
-.roll-elevated b{color:#ffd21f}
-.roll-corrupted{border-inline-start:2px solid #ff6b5e;padding-inline-start:6px}
-.roll-corrupted b{color:#ff6b5e}
-.roll-enchant{color:#a8dcff}
+.roll-unveiled,.roll-unique,.roll-corrupted,.roll-essence{color:#8b93ff}
 .roll-eldritch-ember{color:#ff9a75}
 .roll-eldritch-ichor{color:#7ad3e8}
-.roll-influence-shaper b{color:#8fb7ff}
-.roll-influence-elder b{color:#c9a7ff}
-.roll-influence-crusader b{color:#ff9a8a}
-.roll-influence-hunter b{color:#9fe3a8}
-.roll-influence-redeemer b{color:#8fe0e8}
-.roll-influence-warlord b{color:#ffb36b}.roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding:3px 0}.roll b{color:#a7b6c5;font-size:12px;font-weight:400}
-.equipment-preview .inspection{font-size:13px}.equipment-preview .plate header{grid-template-columns:38px minmax(0,1fr);padding:7px}.equipment-preview .plate h3{font-size:15px}.equipment-preview .plate>div{margin-inline:8px;padding-block:5px}.equipment-preview .roll{grid-template-columns:54px minmax(0,1fr);padding:1px 0}
+.roll-tier-1-important{background:linear-gradient(90deg,rgba(168,85,247,.30),rgba(168,85,247,.11) 58%,transparent);border-inline-start-color:#c084fc}
+.roll-tier-1-important b{color:#e9d5ff;font-weight:700}
+.roll-tier-1-other{background:linear-gradient(90deg,rgba(45,212,191,.24),rgba(45,212,191,.09) 58%,transparent);border-inline-start-color:#2dd4bf}
+.roll-tier-1-other b{color:#99f6e4;font-weight:700}
+.roll-tier-2{background:linear-gradient(90deg,rgba(59,130,246,.22),rgba(59,130,246,.08) 58%,transparent);border-inline-start-color:#60a5fa}
+.roll-tier-2 b{color:#bfdbfe;font-weight:700}
+/* 未揭露隐匿：原版马赛克图形，前缀条宽、后缀条窄，带轻微跳动。 */
+.roll-veiled span{display:block;justify-self:start;min-block-size:1.35em;border-radius:2px;color:transparent;user-select:none;background-image:repeating-conic-gradient(from 0deg,#9fb7d9 0 25%,#46536b 0 50%,#c7d7ee 0 75%,#232b3a 0),repeating-linear-gradient(90deg,rgba(255,255,255,.20) 0 7px,transparent 7px 14px);background-size:14px 14px,28px 7px;animation:veiled-mosaic 1.2s steps(6) infinite}
+.roll-veiled-prefix span{inline-size:min(100%,15em)}
+.roll-veiled-suffix span{inline-size:min(100%,9em)}
+.roll-veiled.roll-fractured{border-inline-start-color:#e3c07f}
+.roll-veiled.roll-fractured b{color:#e3c07f}
+@keyframes veiled-mosaic{to{background-position:28px 14px,-28px 7px}}
+@media(prefers-reduced-motion:reduce){.roll-veiled span{animation:none}}
+.plate footer .plate-status-red{color:#ff6b5e}
+.jewel-affix-lines{color:#8b93ff}
+.equipment-preview .inspection{font-size:13px}.equipment-preview .plate header{grid-template-columns:38px minmax(0,1fr);padding:7px}.equipment-preview .plate h3{font-size:15px}.equipment-preview .plate>div{margin-inline:8px;padding-block:5px}.equipment-preview .roll{grid-template-columns:54px minmax(0,1fr);padding-block:1px}
 .swap-warning{margin-bottom:7px;padding:8px 12px;background:#0e1923;color:#ffc08e}
 .impact{margin-bottom:7px;padding:8px 12px;background:#0e1923;display:flex;gap:4px 15px;flex-wrap:wrap;justify-content:center;text-wrap:balance}
 .plates{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
@@ -652,13 +656,17 @@ body.item-dragging *{cursor:grabbing!important}
 .grid-item.flask-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit}
 .flask-tooltip .flask-tip strong{font-size:15px}
 .flask-tip.normal strong{color:#f0f0f0}
-.flask-tip.magic strong{color:#8fb0ff}
+.flask-tip.magic strong{color:#8b93ff}
 .flask-tip.rare strong{color:var(--rare)}
 .flask-tip.unique strong{color:var(--unique)}
-.flask-tip-affixes.unique-lines{color:color-mix(in srgb,var(--unique) 42%,#eee9e3)}
-.flask-tip-effect{margin:3px 0;color:var(--gold,#c9a86a)}
+.flask-tip-effect{margin:3px 0;color:#eee9e3}
+.flask-tip-effect.implicit{color:#8b93ff}
 .flask-tip-meta{opacity:.75;font-size:12px}
-.flask-tip-affixes{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--border,#333);list-style:none;color:#8fb0ff}
+.flask-tip-affixes{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--border,#333);list-style:none;color:#8b93ff}
+.flask-tip-affixes .flask-line-crafted{color:#b8c8ff}
+.map-mods{color:#8b93ff}
+.map-mods b{color:#a7b6c5}
+.map-mods .map-corrupted{color:#ff6b5e}
 .flask-inspect{display:flex;gap:16px;align-items:center}
 .flask-inspect .flask-bottle{transform:scale(1.6);margin:14px}
 .flask-craft-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
@@ -895,10 +903,11 @@ body.item-held{cursor:grabbing}
 .bench-recipe{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:start;padding:7px 10px;border:1px solid var(--line);background:var(--surface);border-radius:3px;font-size:11px;min-inline-size:0}
 .bench-recipe:hover:not(:disabled){border-color:#8b6a40}
 .bench-recipe:disabled{opacity:.45}
-.bench-recipe-text{overflow-wrap:anywhere;min-inline-size:0}
+.bench-recipe-text{overflow-wrap:anywhere;min-inline-size:0;color:#b8c8ff}
 .bench-recipe-cost{color:var(--gold);white-space:nowrap;font-family:var(--mono)}
 .bench-current{display:flex;flex-wrap:wrap;gap:7px;align-items:center;padding:10px 14px 0}
-.bench-crafted{font-size:11px;color:#9db8e8;border:1px solid #45678f;padding:4px 8px;border-radius:3px}
+.bench-crafted{font-size:11px;color:#b8c8ff;border:1px solid #45678f;padding:4px 8px;border-radius:3px}
+.unveil-choice-text{color:#8b93ff}
 .craft-left{min-width:0}
 .craft-left .poe-inventory{grid-template-columns:auto}
 .craft-left .poe-left-column{--cell:min(48px,calc((100cqw - 28px)/12))}
@@ -962,8 +971,8 @@ body.item-held{cursor:grabbing}
   background:rgba(237,187,112,.12);color:var(--gold);font-size:12px;cursor:pointer}
 .craft-result{text-align:center;color:var(--muted);font-size:12px;margin:0}
 /* 词缀变化高亮（悬停属性卡内）：新增绿/数值变化金；移除的旧词缀不显示 */
-.equipment-tooltip .roll-added{background:rgba(125,223,176,.14);border-inline-start:2px solid #7ddfb0;padding-inline-start:6px}
-.equipment-tooltip .roll-changed{background:rgba(237,187,112,.16);border-inline-start:2px solid var(--gold);padding-inline-start:6px}
+.equipment-tooltip .roll-added{background:rgba(125,223,176,.18);border-inline-start:3px solid #7ddfb0}
+.equipment-tooltip .roll-changed{background:rgba(237,187,112,.20);border-inline-start:3px solid var(--gold)}
 .craft-panel-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-block-end:12px}
 .craft-panel-tab:disabled{opacity:.38;cursor:not-allowed}
 .craft-panel-tab:focus-visible,.craft-repeat-exit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}

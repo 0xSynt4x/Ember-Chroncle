@@ -47,18 +47,28 @@ function valueLines(def, item) {
   if (def.craftedLines) lines.push(def.craftedLines[item?.craftedIndex || 0]);
   return lines;
 }
-export function uniqueFlaskDisplayLines(item) {
+// Line kinds drive original colours: implicit/explicit blue, the crafted
+// line (Cinderswallow Urn) light blue.
+export function uniqueFlaskDisplayLineDetails(item) {
   const def = uniqueFlaskDef(item.unique) || uniqueTinctureDef(item.unique);
   if (!def) return [];
+  const rawLines = uniqueFlaskLines(item);
   let vi = 0;
-  return uniqueFlaskLines(item).map((line, i) => {
-    if (i < (def.implicits || 0) && uniqueTinctureDef(item.unique)) return line;
+  return rawLines.map((line, i) => {
+    const kind = def.craftedLines && i === rawLines.length - 1 ? 'crafted'
+      : i < (def.implicits || 0) ? 'implicit' : 'explicit';
+    if (i < (def.implicits || 0) && uniqueTinctureDef(item.unique))
+      return {text: line, kind};
     const zh = translatedLineText(line);
-    return (zh ?? line).replace(rangeRe, () => {
+    const text = (zh ?? line).replace(rangeRe, () => {
       const v = item.values?.[vi++];
       return v === undefined ? '?' : String(Math.round(v * 100) / 100);
     });
+    return {text, kind};
   });
+}
+export function uniqueFlaskDisplayLines(item) {
+  return uniqueFlaskDisplayLineDetails(item).map(line => line.text);
 }
 // Self-modifying lines parsed into item.uniqueMods at roll time; the
 // same parser backs the coverage audit. Values are consumed in order.

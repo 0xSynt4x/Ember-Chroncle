@@ -9,6 +9,7 @@ import {legendFor} from './legends.mjs';
 import {pobUniqueLines} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
 import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeiled} from './pob-mods.mjs';
+import {affixTierClass} from './affix-style.mjs';
 import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
 import {modifierGroups} from './affix-groups.mjs';
@@ -261,10 +262,11 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     fields(...baseLines(i).map(a=>label(a)));
   const special=statuses(i);
   const renderRoll=(title,text,more='',cls='')=>`<div class="roll${cls?` ${cls}`:''}"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
-  // 词缀默认加色（2026-12-29 定版）：原版已有颜色不覆盖——隐式黄、
-  // 显式蓝为底；阶级只染左侧标签与边线（T1 金、T2 淡金），类型按
-  // 原版口径染正文（工艺更浅的蓝、分裂金、未揭露隐匿绿、腐化红、
-  // 附魔紫、异界焚界红/灭界青），势力染标签。优先级：分裂>工艺>隐匿。
+  // 词缀默认加色（2026-12-29 定版）：阶级底色重要 T1 紫、其他 T1
+  // 青绿、T2 蓝，只作背景/边线/标签，不覆盖原版正文色。原版正文：
+  // 隐式/显式/传奇蓝，工艺/附魔浅蓝，已揭露普通蓝，分裂金，腐化
+  // 隐式蓝（状态行红），异能焚界红/灭界青；精华/势力/升华不另染。
+  // 未揭露隐匿为原版马赛克图形，前缀条宽、后缀条窄。
   const innateClass=(type,text)=>type==='腐化'?'roll-corrupted'
     :type==='附魔'?'roll-enchant'
     :type==='异能'?(String(text).startsWith('焚界者')?'roll-eldritch-ember':'roll-eldritch-ichor'):'';
@@ -273,11 +275,13 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '),innateClass(type,label(a)));
   };
   const explicit=(affix,side)=>{
-    // An unrevealed veiled modifier is unknown: show only its side.
+    // An unrevealed veiled modifier is unknown: original mosaic graphic,
+    // wider for a prefix and thinner for a suffix. The text stays in the
+    // DOM for accessibility/search but is visually covered by CSS.
     if(isUnrevealedVeiled(affix))
       return renderRoll([side,'隐匿',affix.fractured&&'分裂'].filter(Boolean).join(' '),
         side==='前'?'隐匿前缀':'隐匿后缀','',
-        affix.fractured?'roll-fractured':'roll-veiled');
+        `roll-veiled roll-veiled-${side==='前'?'prefix':'suffix'}${affix.fractured?' roll-fractured':''}`);
     const title=[side,`T${affix.tier}`,affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
     const spec=pobMod(affix.id);
     let more='';
@@ -286,8 +290,8 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
       const entry=options.find(def=>def.id===affix.id);
       more=[entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
-    const cls=[affix.tier===1&&'roll-tier-1',affix.tier===2&&'roll-tier-2',
-      affix.fractured?'roll-fractured':(affix.crafted||affix.unveiled)?'roll-crafted':affix.artisan==='essence'?'roll-essence':'',
+    const cls=[affixTierClass(affix,spec),
+      affix.fractured?'roll-fractured':affix.crafted?'roll-crafted':affix.unveiled?'roll-unveiled':affix.artisan==='essence'?'roll-essence':'',
       affix.elevated&&'roll-elevated',
       affix.influence&&`roll-influence-${affix.influence}`].filter(Boolean).join(' ');
     return renderRoll(title,pobModText(affix),more,cls);
@@ -312,7 +316,7 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     const subsumed=i.subsumedModifiers?.[index];
     return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${subsumed?'已吞噬 · 词缀保留':jewel?esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`):'空孔'}</span></div>`;
   }).join('')}</div>`:''}
-  ${special.length?`<footer class="gold">${esc(special.join(' · '))}</footer>`:''}</section>`;
+  ${special.length?`<footer class="gold">${special.map(status=>`<span class="plate-status${['已腐化','镜像'].includes(status)?' plate-status-red':''}">${esc(status)}</span>`).join(' · ')}</footer>`:''}</section>`;
 }
 // Stat deltas if the candidate replaced the worn piece (hover compare).
 function impact(before,after,skillId){
@@ -344,7 +348,7 @@ function abyssSocketPanel(s,i,esc){
   const holes=socketed.map((jewel,index)=>{
     const subsumed=i.subsumedModifiers?.[index];
     if(subsumed)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>已吞噬 · 词缀保留</span></div>`;
-    if(jewel)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}<small>${esc(jewelLines(jewel).join(' · '))}</small></span><button class="btn" data-action="abyss-unsocket" data-id="${esc(i.id)}" data-index="${index}">卸下</button></div>`;
+    if(jewel)return `<div class="roll"><b>深渊孔 ${index+1}</b><span>${esc(`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`)}<small class="jewel-affix-lines">${esc(jewelLines(jewel).join(' · '))}</small></span><button class="btn" data-action="abyss-unsocket" data-id="${esc(i.id)}" data-index="${index}">卸下</button></div>`;
     return `<div class="roll"><b>深渊孔 ${index+1}</b><span>空孔</span></div>`;
   }).join('');
   const list=candidates.length?candidates.map(jewel=>

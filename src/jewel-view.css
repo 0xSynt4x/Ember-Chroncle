@@ -12,3 +12,6 @@
 .jewel-preview{line-height:1.7;font-size:14px}.jewel-preview h3{display:flex;align-items:center;gap:8px;font-size:20px;color:var(--gold)}.jewel-preview p{margin-block:6px}
 .jewel-detail+.modal-actions{flex-wrap:wrap;gap:8px}.jewel-detail+.modal-actions button{min-height:44px;font-size:13px;padding-inline:12px}
 @media(max-width:540px){.jewel-detail+.modal-actions button{flex:1 1 42%}.jewel-row{padding-inline:2px;gap:6px}.jewel-row b{flex-shrink:0}.jewel-inspect button{min-height:42px;min-width:42px}}
+.jewel-line-explicit,.jewel-line-unique,.jewel-line-implicit{color:#8b93ff}
+.jewel-line-enchant{color:#b8c8ff}
+.jewel-line-corrupted{color:#ff6b5e}

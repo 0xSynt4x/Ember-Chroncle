@@ -9,6 +9,9 @@ import {createGame, perform, serializeGame, deserializeGame, generateItem}
   from '../src/core/engine.mjs';
 import {itemDetail} from '../src/items/wardrobe.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
+import {pobMod} from '../src/items/pob-mods.mjs';
+import {isImportantAffix, affixTierClass} from '../src/items/affix-style.mjs';
+import {jewelLineDetails} from '../src/game/jewels.mjs';
 
 test('内置预设：NeverSink 8.8.3（3.19）七档齐全、条件全部支持', () => {
   assert.equal(LOOT_FILTER_PRESET_SOURCE.version, '8.8.3');
@@ -68,33 +71,92 @@ test('NeverSink 条件接线：词缀名/异界隐式/分裂/镜像/腐化词缀
   assert.equal(decide('Show\n\tBlightedMap True', item), null);
 });
 
-test('词缀加色：阶级标签/类型正文，底色不覆盖', () => {
+test('词缀阶级数：各词缀/基底不同，不是固定 5 级或 7 级', () => {
+  // 同一生命词缀族在不同基底可用阶级数不同；单基底内各族也不同。
+  // 这里用确定性词缀定义核对分类与阶级类，完整分布见汇报统计。
+  assert.equal(isImportantAffix({tier: 1}, pobMod('IncreasedLife12')), true);
+  assert.equal(isImportantAffix({tier: 1}, pobMod('AttackerTakesDamage4')), false);
+  assert.equal(isImportantAffix({tier: 1}, pobMod('FireResist8')), true);
+  assert.equal(isImportantAffix({tier: 1},
+    pobMod('LocalIncreasedPhysicalDamagePercent8')), true);
+  assert.equal(isImportantAffix({tier: 1}, pobMod('MovementVelocity6')), true);
+  assert.equal(isImportantAffix({tier: 1}, pobMod('StunRecovery6')), false);
+  assert.equal(affixTierClass({tier: 1}, pobMod('IncreasedLife12')),
+    'roll-tier-1 roll-tier-1-important');
+  assert.equal(affixTierClass({tier: 1}, pobMod('AttackerTakesDamage4')),
+    'roll-tier-1 roll-tier-1-other');
+  assert.equal(affixTierClass({tier: 2}, pobMod('FireResist7')), 'roll-tier-2');
+  assert.equal(affixTierClass({tier: 3}, pobMod('FireResist6')), '');
+});
+
+test('词缀加色：重要T1紫/其他T1青绿/T2蓝，不覆盖原版正文色', () => {
   const s = createGame('witch', 7);
   s.level = 100;
   const base = ITEM_BASES.find(b => b.english === 'Astral Plate');
   const item = generateItem(s, 86, 'rare', 'body');
   applyBase(item, base);
+  item.corrupted = true;
   item.prefixes = [
-    {id: item.prefixes[0]?.id, name: 'Merciless', tier: 1, stat: 'damagePct', value: 1, values: [100]},
-    {id: item.prefixes[0]?.id, name: 'Crafted', tier: 3, stat: 'hp', value: 10, values: [10], crafted: true},
+    {id: 'IncreasedLife12', name: 'Prime', tier: 1, stat: 'hp', value: 189, values: [189]},
+    {id: 'AttackerTakesDamage4', name: 'Jagged', tier: 1, stat: 'reflect', value: 50, values: [50]},
+    {id: 'IncreasedLife11', name: 'Crafted', tier: 3, stat: 'hp', value: 100, values: [100], crafted: true},
+    {id: 'veiled:prefix', name: 'Veiled', tier: 1, artisan: 'veiled', unveiled: false, values: []},
   ];
   item.suffixes = [
-    {id: item.suffixes[0]?.id, name: 'of the Underground', tier: 2, stat: 'hp', value: 10, values: [10], fractured: true, influence: 'shaper'},
+    {id: 'FireResist8', name: 'of Tzteosh', tier: 1, stat: 'fireResistance', value: 48, values: [48]},
+    {id: 'FireResist7', name: 'of the Magma', tier: 2, stat: 'fireResistance', value: 45, values: [45]},
+    {id: 'StunRecovery6', name: 'of Corundum Skin', tier: 1, stat: 'stunRecovery', value: 28, values: [28], fractured: true, influence: 'shaper'},
+    {id: 'MovementVelocity6', name: "Hellion's", tier: 1, stat: 'movementSpeed', value: .35, values: [35], artisan: 'veiled', unveiled: true},
+    {id: 'veiled:suffix', name: 'Veiled', tier: 1, artisan: 'veiled', unveiled: false, fractured: true, values: []},
   ];
   s.inventory.push(item);
   const html = itemDetail(s, item, null, String).html;
-  assert.match(html, /roll roll-tier-1/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-important/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-other/);
+  assert.match(html, /roll roll-tier-2/);
   assert.match(html, /roll roll-crafted/);
-  assert.match(html, /roll roll-tier-2 roll-fractured roll-influence-shaper/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-other roll-fractured roll-influence-shaper/);
+  assert.match(html, /roll roll-tier-1 roll-tier-1-important roll-unveiled/);
+  assert.match(html, /roll roll-veiled roll-veiled-prefix/);
+  assert.match(html, /roll roll-veiled roll-veiled-suffix roll-fractured/);
+  assert.match(html, /plate-status plate-status-red">已腐化/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  // 原版底色保留
-  assert.match(css, /\.innate\{color:#edc891\}\.explicit\{color:#b1c6ff\}/);
-  assert.match(css, /\.roll-tier-1 b\{color:#ffd21f/);
-  assert.match(css, /\.roll-crafted\{color:#a8dcff\}/);
+  // 原版正文色：隐式/显式/传奇/已揭露/腐化隐式蓝，工艺/附魔浅蓝，分裂金
+  assert.match(css, /\.innate,\.explicit\{color:#8b93ff\}/);
+  assert.match(css, /\.roll-crafted,\.roll-enchant\{color:#b8c8ff\}/);
   assert.match(css, /\.roll-fractured\{color:#e3c07f\}/);
-  assert.match(css, /\.roll-veiled\{color:#c9b8e8/);
-  assert.match(css, /\.roll-corrupted b\{color:#ff6b5e\}/);
-  assert.match(css, /\.roll-unique\{color:#f0a35e\}/);
+  assert.match(css, /\.roll-unveiled,\.roll-unique,\.roll-corrupted,\.roll-essence\{color:#8b93ff\}/);
+  assert.match(css, /\.roll-eldritch-ember\{color:#ff9a75\}/);
+  assert.match(css, /\.roll-eldritch-ichor\{color:#7ad3e8\}/);
+  // 阶级底色：重要 T1 紫、其他 T1 青绿、T2 蓝
+  assert.match(css, /\.roll-tier-1-important\{background:linear-gradient\(90deg,rgba\(168,85,247/);
+  assert.match(css, /\.roll-tier-1-other\{background:linear-gradient\(90deg,rgba\(45,212,191/);
+  assert.match(css, /\.roll-tier-2\{background:linear-gradient\(90deg,rgba\(59,130,246/);
+  // 未揭露马赛克：前缀宽、后缀窄、动画、文字透明
+  assert.match(css, /\.roll-veiled span\{[^}]*color:transparent/);
+  assert.match(css, /\.roll-veiled span\{[^}]*repeating-conic-gradient/);
+  assert.match(css, /\.roll-veiled-prefix span\{inline-size:min\(100%,15em\)\}/);
+  assert.match(css, /\.roll-veiled-suffix span\{inline-size:min\(100%,9em\)\}/);
+  assert.match(css, /@keyframes veiled-mosaic/);
+  assert.match(css, /\.plate footer \.plate-status-red\{color:#ff6b5e\}/);
+  // 药剂/地图/工艺台/揭露候选同口径
+  assert.match(css, /\.flask-tip-effect\.implicit\{color:#8b93ff\}/);
+  assert.match(css, /\.flask-tip-affixes\{[^}]*color:#8b93ff\}/);
+  assert.match(css, /\.flask-tip-affixes \.flask-line-crafted\{color:#b8c8ff\}/);
+  assert.match(css, /\.map-mods\{color:#8b93ff\}/);
+  assert.match(css, /\.map-mods \.map-corrupted\{color:#ff6b5e\}/);
+  assert.match(css, /\.bench-recipe-text\{[^}]*color:#b8c8ff\}/);
+  assert.match(css, /\.unveil-choice-text\{color:#8b93ff\}/);
+  // 铸造 diff 高亮仍在阶级底色上层
+  assert.match(css, /\.equipment-tooltip \.roll-added\{background:rgba\(125,223,176/);
+  assert.match(css, /\.equipment-tooltip \.roll-changed\{background:rgba\(237,187,112/);
+  // 珠宝行类型：腐化状态单独红行
+  assert.deepEqual(jewelLineDetails({kind: 'normal', rarity: 'rare',
+    affixes: [], implicit: null, corrupted: true}),
+    [{text: '已腐化', kind: 'corrupted'}]);
+  const jewelCss = readFileSync(new URL('../src/jewel-view.css', import.meta.url), 'utf8');
+  assert.match(jewelCss, /\.jewel-line-enchant\{color:#b8c8ff\}/);
+  assert.match(jewelCss, /\.jewel-line-corrupted\{color:#ff6b5e\}/);
   // 弹窗预设入口与来源署名
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /data-action="loot-filter-preset"/);

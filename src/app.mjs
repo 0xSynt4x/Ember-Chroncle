@@ -54,7 +54,7 @@ import {equipmentHover} from './ui/equipment-hover.mjs';
 import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip,supportPaused} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
-import {uniqueFlaskDisplayLines,flaskRequiresLevel} from './items/unique-flasks.mjs';
+import {uniqueFlaskDisplayLineDetails,flaskRequiresLevel} from './items/unique-flasks.mjs';
 import {requirementLineHtml} from './ui/gem-display.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './skills/pob-persistent-effect-rules.mjs';
 import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
@@ -610,10 +610,10 @@ function flaskTip(flask,slot){
       :slot&&(slot.cooldownUntil||0)>state.elapsed?`冷却中 ${Math.ceil(slot.cooldownUntil-state.elapsed)} 秒`:'待激活';
     return `<div class="flask-tip ${flask.rarity}">
     <strong>${esc(flaskName(flask))}</strong>
-    <div class="flask-tip-effect">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
+    <div class="flask-tip-effect implicit">${tinctureImplicitLabels(flask).map(esc).join('<br>')}</div>
     ${flaskRequirementHtml(flask)}
     <div class="flask-tip-meta">酊剂 · 魔力燃烧 ${base.manaBurn}/秒 · 冷却 ${base.cooldown} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level} · ${state}</div>
-    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).slice(tinctureImplicitLabels(flask).length).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
+    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLineDetails(flask).slice(tinctureImplicitLabels(flask).length).map(l=>`<li class="flask-line-${l.kind}">${esc(l.text)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(tinctureAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
   }
   const base=flaskBase(flask.baseId);
@@ -623,10 +623,10 @@ function flaskTip(flask,slot){
   const divination=flask.unique==='wine-of-the-prophet'&&state.divinationBuff?.until>state.elapsed?` · 神谕：${state.divinationBuff.name} ${Math.ceil(state.divinationBuff.until-state.elapsed)} 秒`:'';
   return `<div class="flask-tip ${flask.rarity}">
     <strong>${esc(flaskName(flask))}</strong>
-    <div class="flask-tip-effect">${esc(effect)}</div>
+    <div class="flask-tip-effect${['life','mana','hybrid'].includes(base.kind)?'':' implicit'}">${esc(effect)}</div>
     ${flaskRequirementHtml(flask)}
     <div class="flask-tip-meta">充能 ${charges} · 每次 ${flaskChargesUse(flask)} · ${flaskDuration(flask).toFixed(1)} 秒${flask.quality?` · 品质 +${flask.quality}%`:''} · Lv.${flask.level}${divination}</div>
-    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLines(flask).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
+    ${flask.rarity==='unique'?`<ul class="flask-tip-affixes unique-lines">${uniqueFlaskDisplayLineDetails(flask).map(l=>`<li class="flask-line-${l.kind}">${esc(l.text)}</li>`).join('')}</ul>`:flask.affixes.length?`<ul class="flask-tip-affixes">${flask.affixes.map(a=>`<li>${esc(flaskAffixLabel(a))}</li>`).join('')}</ul>`:''}
   </div>`;
 }
 // 已装备药剂行：纸娃娃下面一行，每瓶只占 1×2 格——瓶身液体高度即充能，
@@ -1358,6 +1358,7 @@ function renderCraft(){
 }
 function mapRiskList(map){
   const risks=map.mods.map(mod=>{const definition=MAP_MODS.find(entry=>entry.id===mod.id);return definition?`<li><b>${esc(definition.name)}</b> ${esc(mapRiskText(map,definition,mod.value))}</li>`:'';}).filter(Boolean);
+  if(map.corrupted)risks.push('<li class="map-corrupted">已腐化</li>');
   return `<ul class="map-mods">${risks.join('')||'<li class="muted">无词缀</li>'}</ul>`;
 }
 function renderMaps(){

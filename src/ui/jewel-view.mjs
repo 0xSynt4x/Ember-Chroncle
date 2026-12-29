@@ -1,5 +1,5 @@
 import {TREE_NODES,shortestTalentRoute} from '../core/talent-tree.mjs';
-import {SOCKETS,socketUnlocked,jewelSocketUnlocked,jewelName,jewelLines,clusterNodeList} from '../game/jewels.mjs';
+import {SOCKETS,socketUnlocked,jewelSocketUnlocked,jewelName,jewelLineDetails,clusterNodeList} from '../game/jewels.mjs';
 import {radiusPreviewLines} from '../game/radius-jewels.mjs';
 import {pathOriginStartIds} from '../core/passive-points.mjs';
 
@@ -34,7 +34,9 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
     if(!costs.has(slot))costs.set(slot,shortestTalentRoute(state.allocated,state.classId,slot.nodeId,pathOriginStartIds(state)).length);
     return costs.get(slot);
   }
-  const lines=(j,branch)=>[...jewelLines(j),...(branch?radiusPreviewLines(state,j,branch):[])].map(line=>`<small>${esc(line)}</small>`).join('');
+  const lines=(j,branch)=>[...jewelLineDetails(j),
+    ...(branch?radiusPreviewLines(state,j,branch).map(text=>({text,kind:'preview'})):[])]
+    .map(line=>`<small class="jewel-line jewel-line-${line.kind}">${esc(line.text)}</small>`).join('');
   const tools=root.querySelector('.tree-entry-actions');
   tools.insertAdjacentHTML('beforeend',`<button class="btn small" data-jewels>${icon('var(--tree-gold)')}珠宝 ${Object.keys(state.jewels||{}).length} 已镶 · 仓库 ${bag().length}</button>`);
   tools.querySelector('[data-jewels]').onclick=overview;

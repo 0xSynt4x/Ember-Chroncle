@@ -527,49 +527,56 @@ function affixLineText(affix){
   return mod.lines.map(line=>line.replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g,
     ()=>affix.values[valueIndex++]??'')).join('；');
 }
-export function jewelLines(jewel){
+// Line kinds drive original colours in the UI: cluster enchants light
+// blue, explicit/unique/corrupted-implicit blue, corrupted status red.
+export function jewelLineDetails(jewel){
+  const line=(text,kind)=>({text,kind});
   if(jewel.kind==='cluster'){
     const enchant=clusterEnchant(jewel);
-    const lines=[`增加 ${jewel.nodes} 个天赋点`];
+    const lines=[line(`增加 ${jewel.nodes} 个天赋点`,'enchant')];
     if(jewel.enchant==='nothingness')
-      lines.push(jewel.unique==='voices'
+      lines.push(line(jewel.unique==='voices'
         ?`增加 ${jewel.smallNothing} 个不给予任何效果的小天赋`
-        :'增加的小天赋不给予任何效果');
-    else lines.push(`增加的小天赋给予：${enchant?.lines.join('；')||''}`);
+        :'增加的小天赋不给予任何效果','enchant'));
+    else lines.push(line(`增加的小天赋给予：${enchant?.lines.join('；')||''}`,'enchant'));
     if(jewel.sockets)
-      lines.push(jewel.sockets===1?'增加的天赋中有 1 个珠宝插槽'
-        :`增加的天赋中有 ${jewel.sockets} 个珠宝插槽`);
+      lines.push(line(jewel.sockets===1?'增加的天赋中有 1 个珠宝插槽'
+        :`增加的天赋中有 ${jewel.sockets} 个珠宝插槽`,'enchant'));
     for(const affix of jewel.affixes||[]){
       if(affix.id.startsWith('keystone:'))
-        lines.push(`1 个增加的天赋为基石 ${affix.id.slice(9)}`);
+        lines.push(line(`1 个增加的天赋为基石 ${affix.id.slice(9)}`,'explicit'));
       else if(affix.id.startsWith('notable:'))
-        lines.push(`1 个增加的天赋为 ${affix.id.slice(8)}`);
-      else lines.push(affixLineText(affix)
+        lines.push(line(`1 个增加的天赋为 ${affix.id.slice(8)}`,'explicit'));
+      else lines.push(line(affixLineText(affix)
         .replace('Added Small Passive Skills also grant:','增加的小天赋还给予：')
         .replace(/Added Small Passive Skills have (\d+)% increased Effect/,
           '增加的小天赋效果提高 $1%')
-        .replace('1 Added Passive Skill is','1 个增加的天赋为'));
+        .replace('1 Added Passive Skill is','1 个增加的天赋为'),'explicit'));
     }
-    if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
-    if(jewel.corrupted)lines.push('已腐化');
+    if(jewel.implicit)lines.push(line(`腐化隐式：${affixLineText(jewel.implicit)}`,'implicit'));
+    if(jewel.corrupted)lines.push(line('已腐化','corrupted'));
     return lines;
   }
   if(jewel.rarity==='unique'){
-    const lines=uniqueJewelDisplayLines(jewel);
-    if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
+    const lines=uniqueJewelDisplayLines(jewel).map(text=>line(text,'unique'));
+    if(jewel.implicit)lines.push(line(`腐化隐式：${affixLineText(jewel.implicit)}`,'implicit'));
+    if(jewel.corrupted)lines.push(line('已腐化','corrupted'));
     return lines;
   }
   const lines=jewel.affixes.map(affix=>{
     const def=jewelModDef(affix.id);
-    return def.effects.map(effect=>{
+    return line(def.effects.map(effect=>{
       if(!effect.stats)return affix.id;
       const value=affix.values[effect.offset];
       return `${effect.label} ${value>=0?'+':''}${value}${effect.scale===100?'%':''}`;
-    }).join(' · ');
+    }).join(' · '),'explicit');
   });
-  if(jewel.implicit)lines.push(`腐化隐式：${affixLineText(jewel.implicit)}`);
-  if(jewel.corrupted)lines.push('已腐化');
+  if(jewel.implicit)lines.push(line(`腐化隐式：${affixLineText(jewel.implicit)}`,'implicit'));
+  if(jewel.corrupted)lines.push(line('已腐化','corrupted'));
   return lines;
+}
+export function jewelLines(jewel){
+  return jewelLineDetails(jewel).map(line=>line.text);
 }
 
 // ---------------------------------------------------------------------------
