@@ -36,6 +36,39 @@ test('equipment card shows full requirement line, unmet entries red (PoE style)'
   assert.match(css,/\.plate-requirements\{[^}]*white-space:nowrap\}/);
 });
 
+test('base implicits merge into one original-style line (added damage pair, hybrid stats)',()=>{
+  const s=createGame('ranger',7);
+  s.level=100;
+  // Serrated Arrow Quiver: Adds 1 to 4 Physical Damage to Bow Attacks is
+  // ONE implicit line in the original, not separate min/max rows.
+  const quiver=candidate(s,'Serrated Arrow Quiver');
+  const quiverHtml=itemDetail(s,quiver,null,String).html;
+  assert.match(quiverHtml,/<b>隐式<\/b><span>攻击附加物理伤害 1–4<\/span>/);
+  assert.doesNotMatch(quiverHtml,/下限|上限/);
+  assert.equal((quiverHtml.match(/<b>隐式<\/b>/g)||[]).length,1);
+  // Detail view keeps the roll ranges for both bounds.
+  const detail=itemDetail(s,quiver,null,String,{detail:true}).html;
+  assert.match(detail,/范围 下限 1–1 · 上限 4–4/);
+  // Wand added-damage implicit merges the same way.
+  const wand=candidate(s,'Quartz Wand');
+  const wandHtml=itemDetail(s,wand,null,String).html;
+  assert.match(wandHtml,/攻击与法术附加冰霜伤害 \d+–\d+/);
+  assert.doesNotMatch(wandHtml,/下限|上限/);
+  // Hybrid attribute and two-stone resistance implicits share one value
+  // and merge into a single line with a combined name.
+  const amulet=candidate(s,'Turquoise Amulet');
+  assert.match(itemDetail(s,amulet,null,String).html,/<b>隐式<\/b><span>敏捷与智慧 \+\d+<\/span>/);
+  const ring=candidate(s,'Two-Stone Ring (Fire/Cold)');
+  assert.match(itemDetail(s,ring,null,String).html,/<b>隐式<\/b><span>火焰与冰霜抗性 \+\d+%<\/span>/);
+  // Hybrid implicit (added damage + penetration, same mod id) stays two
+  // original lines: the pair merges, penetration keeps its own row.
+  const crown=candidate(s,'Gale Crown');
+  const crownHtml=itemDetail(s,crown,null,String).html;
+  assert.equal((crownHtml.match(/<b>隐式<\/b>/g)||[]).length,2);
+  assert.match(crownHtml,/攻击与法术附加冰霜伤害 \d+–\d+/);
+  assert.doesNotMatch(crownHtml,/下限|上限/);
+});
+
 test('no visible PoB wording remains in UI sources',()=>{
   const files=[...readdirSync(new URL('../src/ui',import.meta.url)).map(name=>'src/ui/'+name),
     'src/items/wardrobe.mjs','src/app.mjs'];

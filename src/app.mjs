@@ -1,5 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag} from './items/wardrobe.mjs';
+import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag,implicitLineCount} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopView,shopGemTip} from './ui/shop-view.mjs';
 import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
@@ -528,7 +528,7 @@ function itemSlotName(item){const slot=Object.keys(state.equipment).find(slot=>s
 function itemModSummary(item){
   const corrupted=item.corruptionMods?.length||0;
   const eldritch=Object.values(item.eldritch||{}).filter(Boolean).length;
-  const implicit=corrupted?`腐化 ${corrupted}`:eldritch?`异能 ${eldritch}`:`基底 ${new Set(item.implicits.map(mod=>mod.id)).size}`;
+  const implicit=corrupted?`腐化 ${corrupted}`:eldritch?`异能 ${eldritch}`:`基底 ${implicitLineCount(item)}`;
   if(item.uniqueId)return `${corrupted?implicit+' · ':''}传奇词条 ${pobUniqueLines(item).length}`;
   const cap=item.rarity==='magic'?1:3;
   return `${implicit} · 前 ${item.prefixes.length}/${cap} · 后 ${item.suffixes.length}/${cap}`;

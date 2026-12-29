@@ -47,13 +47,57 @@ function sourceName(def,influence=def.influence){
 }
 
 
+// 基底隐式在数据层按 stat 平铺（一条词缀可拆成下限/上限或混合
+// 属性两个 stat），显示必须按原版合并回一行：附加伤害成对显示
+// 「攻击附加物理伤害 1–4」，混合属性/双抗/护甲+闪避同值合并名称，
+// 不许把下限/上限拆成两行隐式。
+function mergedImplicit(mods){
+  if(mods.length===1)return {type:'隐式',text:label(mods[0]),name:mods[0].name,mod:mods[0]};
+  const names=mods.map(mod=>STAT_NAMES[mod.stat]||mod.name||mod.stat);
+  const [a,b]=mods;
+  if(mods.length===2&&a.stat.endsWith('Min')&&b.stat===`${a.stat.slice(0,-3)}Max`){
+    return {type:'隐式',text:`${names[0].replace(/下限$/,'')} ${fmt(a.stat,a.value)}–${fmt(b.stat,b.value)}`,
+      name:names.join(' '),
+      more:`范围 下限 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)} · 上限 ${fmt(b.stat,b.min)}–${fmt(b.stat,b.max)}`};
+  }
+  if(mods.every(mod=>mod.value===a.value)){
+    let suffix='';
+    while(names.every(name=>name.length>suffix.length+1&&name.endsWith(names[0].slice(-(suffix.length+1)))))
+      suffix=names[0].slice(-(suffix.length+1));
+    const merged=names.map(name=>suffix?name.slice(0,-suffix.length):name).join('与')+suffix;
+    return {type:'隐式',text:`${merged} ${a.value>=0?'+':''}${fmt(a.stat,a.value)}`,name:names.join(' '),
+      more:a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:''};
+  }
+  return {type:'隐式',text:mods.map(label).join(' · '),name:names.join(' ')};
+}
 function innate(item){
   if(item.corruptionMods?.length){
     return corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}));
   }
   if(item.uniqueId)return [];
   if(hasEldritch(item))return eldritchDetails(item);
-  return item.implicits.map(mod=>({type:'隐式',text:label(mod),name:mod.name,mod}));
+  // 按基底定义的词缀边界切分平铺 stat：混合隐式（附加伤害+穿透）
+  // 同 id 拆成两条定义，原版就是两行，不能只按 id 合并成一行。
+  const def=baseDefinition(item);
+  if(def&&def.implicits.reduce((n,mod)=>n+mod.stats.length,0)===item.implicits.length){
+    let index=0;
+    return def.implicits.map(mod=>{
+      const group=item.implicits.slice(index,index+mod.stats.length);
+      index+=mod.stats.length;
+      return mergedImplicit(group);
+    });
+  }
+  const groups=[];
+  for(const mod of item.implicits){
+    const last=groups.at(-1);
+    if(last&&mod.id&&last[0].id===mod.id)last.push(mod);
+    else groups.push([mod]);
+  }
+  return groups.map(mergedImplicit);
+}
+// 隐式行数按合并后的词缀条数计，不按平铺 stat 数。
+export function implicitLineCount(item){
+  return baseDefinition(item)?.implicits.length??new Set(item.implicits.map(mod=>mod.id)).size;
 }
 function statuses(i){
   const flags=legendFor(i)?.flags||[];
@@ -302,7 +346,7 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
   const legendLines=pobUniqueLines(i);
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
     renderRoll(implicit?'隐式':'传奇',line.text,'',implicit?'':'roll-unique')).join('');
-  const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name,innateClass(type,text))).join('')+uniqueRows(true);
+  const innates=implicit.map(({type,text,name,mod,more})=>mod?row(mod,type):renderRoll(type,text,more||name,innateClass(type,text))).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
     <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(itemDisplayName(i,legendFor(i)))}</h3>
