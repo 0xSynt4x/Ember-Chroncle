@@ -189,7 +189,7 @@ test('技能页左纸娃娃+仓库、右目录，品质行与魔力行已删', (
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   const renderSkills = app.slice(app.indexOf('function renderSkills()'), app.indexOf('function formatStats'));
   assert.ok(renderSkills.indexOf('skilllayout-left') < renderSkills.indexOf('skilllayout-right'));
-  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state,\{flaskRow:flaskRow\(\),icon\}\)\}/);
+  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state,\{flaskRow:flaskRow\(\),icon,revealedSlot:touchSocketSlot\}\)\}/);
   assert.match(renderSkills, /skilllayout-right">\$\{renderSkillTiles/);
   assert.doesNotMatch(renderSkills, /gem-quality-bar|quality-mode|manaStrip/);
   assert.doesNotMatch(app, /qualityMode|quality-mode|supportManaNames/);

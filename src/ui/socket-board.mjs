@@ -73,8 +73,9 @@ function linkBarsHtml(layout, positions) {
 }
 
 // mode 'detail': read-only board for the click detail card.
-// mode 'overlay': read-only board inside the hover overlay (aria-hidden
-//   wrapper added by socketOverlayHtml).
+// mode 'overlay': board inside the bag/craft hover overlay (aria-hidden
+//   wrapper added by socketOverlayHtml); a filled socket is the nested
+//   gem-card hover trigger, an empty socket is just equipment.
 // mode 'interactive': skill page buttons (socket / unsocket / pick,
 //   drag source/target) — needs slot, slotName, selectedSocket,
 //   focusedGemId.
@@ -110,7 +111,9 @@ export function socketBoardHtml(state, item, {
       return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击卸下，或拖到仓库卸下" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
     }
     if (focusedGemId) {
-      return `<button type="button" class="${cls}" ${base} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" data-tip="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
+      // No text tip even with a gem selected: hovering the empty socket
+      // is hovering the equipment, so the equipment card shows.
+      return `<button type="button" class="${cls}" ${base} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" aria-label="把已选技能装入${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
     }
     // No text tip: hovering an empty socket is hovering the equipment,
     // so the equipment card shows (same as bag/craft overlay).
@@ -139,8 +142,12 @@ export function socketBoardHtml(state, item, {
 }
 
 // Hover overlay: sockets/links over the item icon while its cell is
-// hovered or focused (CSS :hover/:focus-visible), hidden otherwise.
-// aria-hidden so screen readers don't repeat the equipment tooltip.
+// hovered/focused (or Alt/touch-revealed on the skill doll), hidden
+// otherwise. Nested hover定版: equipment -> equipment card, socketed
+// gem -> gem card, empty socket -> equipment card, no text tip ever
+// shadows a card. aria-hidden wrapper: the filled socket is a pointer
+// hover trigger only, not a separate screen-reader stop (the equipment
+// cell label + card carry the information).
 export function socketOverlayHtml(state, item) {
   const board = socketBoardHtml(state, item, {mode: 'overlay'});
   return board ? `<span class="socket-overlay" aria-hidden="true">${board}</span>` : '';

@@ -36,7 +36,7 @@ export function equipmentItemCellHtml(state, item, {
 
 export function equipmentPaperDollHtml(state, {
   slots, esc = escapeHtml, icon = null, slotIcon = slotIconName,
-  mode = 'bag', selectedSlot = null, focusedGemId = null, selectedSocket = null,
+  mode = 'bag', selectedSlot = null, focusedGemId = null, selectedSocket = null, revealedSlot = null,
   itemLabel = item => item?.name ?? '已装备物品',
 } = {}) {
   const skill = mode === 'skill';
@@ -46,9 +46,10 @@ export function equipmentPaperDollHtml(state, {
       const glyph = icon ? icon(slotIcon(id)) : '';
       return skill
         ? {
+          // Empty slot: no text tip (定版) — the glyph + aria label only.
           inner: `<span class="doll-empty" aria-hidden="true">${glyph}</span>`,
           className: 'gem-doll-slot',
-          attrs: `data-equipment-slot="${escapeHtml(id)}" data-tip="${esc(`${name} · 未装备`)}"`,
+          attrs: `data-equipment-slot="${escapeHtml(id)}" role="img" aria-label="${esc(`${name} · 未装备`)}"`,
         }
         : {
           inner: `<button type="button" class="doll-empty" data-action="bag-slot" data-id="${escapeHtml(id)}" aria-pressed="${selectedSlot === id}" aria-label="筛选${esc(name)}，空位">${glyph}</button>`,
@@ -62,10 +63,16 @@ export function equipmentPaperDollHtml(state, {
       });
       // Same hover contract as bag/craft: hovering the equipment shows
       // the equipment card (data-hover-item), hovering a socketed gem
-      // button inside swaps to the gem card. No text tip on the slot —
-      // it would shadow both.
+      // button inside swaps to the gem card, an empty socket counts as
+      // equipment. No text tip on the slot — it would shadow both.
+      // Keyboard: the cell itself is focusable (tabindex 0, like the
+      // bag/craft doll buttons) so focus shows the equipment card and
+      // focus-within reveals the board; socket buttons are next stops.
+      // Touch: tapping the equipment toggles .sockets-revealed (app.mjs
+      // keeps revealedSlot across renders) so the board is reachable
+      // without hover and gems can be socketed/unsocketed by tap.
       return {
-        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item" data-hover-item data-id="${esc(item.id)}"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
+        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item${revealedSlot === id ? ' sockets-revealed' : ''}" data-hover-item data-id="${esc(item.id)}" data-skill-slot="${escapeHtml(id)}" tabindex="0" role="group" aria-label="已装备${esc(name)}，${esc(itemLabel(item))}"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
         className: 'gem-doll-slot',
         attrs: `data-equipment-slot="${escapeHtml(id)}"`,
       };

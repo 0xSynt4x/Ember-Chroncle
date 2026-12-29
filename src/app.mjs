@@ -317,6 +317,11 @@ function shell(){
   render();
 }
 function render(){
+  // Cross-page residuals never survive a page change: the shop only
+  // exists on the inventory page (Ctrl direct-sell included), and the
+  // touch-revealed skill socket board only on the skills page.
+  if(view!=='inventory'&&shopOpen)resetShop();
+  if(view!=='skills')touchSocketSlot=null;
   const keepOpen=new Set([...document.querySelectorAll('details[open][id]')].map(d=>d.id));
   const keepSelect=new Map([...document.querySelectorAll('select[id]')].map(s=>[s.id,s.value]));
   const keepScroll=window.scrollY;
@@ -693,6 +698,10 @@ function renderInventory(){bagPage=Math.min(bagPage,bagPageCount(state));stashPa
 // 详情页，悬停对比保留，工坊/洗练等入口在右键菜单。
 // 移动本身走数据层 perform('grid-move')，界面只算显示坐标到存档坐标的映射。
 let dragState=null,heldState=null,suppressClickUntil=0;
+// Touch-revealed skill socket board slot (tap equipment to show/hide);
+// kept across renders so socket/unsocket taps don't collapse the board.
+let touchSocketSlot=null;
+const shopVisible=()=>view==='inventory'&&shopOpen&&!!document.querySelector('.shopbag-shop');
 function dragSource(el){
   const gemEl=el.closest?.('[data-drag-gem]');
   if(gemEl&&state){
@@ -725,17 +734,16 @@ document.addEventListener('pointerdown',e=>{
   if(heldState||e.target.closest?.('.item-lock,.item-menu,.flask-settings-btn'))return;
   const source=dragSource(e.target);if(!source)return;
   // PoE vendor shortcut: Ctrl+left-click (Cmd on Mac) a bag item/flask
-  // while the shop is open sells it immediately, no confirmation.
-  // Shift is stack-splitting in PoE, not selling. Locked/equipped/stash
-  // pieces are refused by the shop-sell action itself.
-  if(shopOpen&&(e.ctrlKey||e.metaKey)&&(source.kind==='item'||source.kind==='flask')&&source.from==='bag'){
-    e.preventDefault();suppressClickUntil=Date.now()+250;
-    pendingShopSell=null;shopNotice='';
-    const result=act('shop-sell',{id:source.id});
-    if(!result.ok){shopNotice=result.message;renderShopPanel();}
-    return;
-  }
-  dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null};
+  // while the shop is visible on the inventory page sells it, no
+  // confirmation — but only on release over the same cell. Pressing
+  // merely arms it: dragging away turns into a normal drag, Esc (or
+  // releasing the modifier / off the cell) cancels. Shift is
+  // stack-splitting in PoE, not selling. Locked pieces are refused by
+  // the shop-sell action itself.
+  const ctrlSell=shopVisible()&&(e.ctrlKey||e.metaKey)
+    &&(source.kind==='item'||source.kind==='flask')&&source.from==='bag';
+  if(ctrlSell)e.preventDefault();
+  dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null,ctrlSell};
 });
 function startClone(d,e){
   const rect=d.el.getBoundingClientRect();
@@ -747,6 +755,7 @@ function startClone(d,e){
   document.body.appendChild(d.clone);
   (d.el.closest('.grid-cell-wrap')||d.el).classList.add('drag-source');
   document.body.classList.add('item-dragging');
+  if(d.kind==='gem')document.body.classList.add('gem-dragging');
   hideEquipmentTooltip();
   d.active=true;
 }
@@ -800,6 +809,7 @@ function openItemMenu(source,e){
   menu.querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
 document.addEventListener('contextmenu',e=>{
+  if(dragState?.ctrlSell)endDrag(); // right-click cancels an armed Ctrl sale
   if(heldState){e.preventDefault();endDrag();return;}
   const source=!e.target.closest?.('.item-lock')&&dragSource(e.target);
   if(!source||source.kind==='gem')return;
@@ -831,7 +841,7 @@ function endDrag(){
   clearTimeout(dragState.tabTimer);clearDragHints();
   dragState.clone?.remove();
   document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
-  document.body.classList.remove('item-dragging','item-held');
+  document.body.classList.remove('item-dragging','gem-dragging','item-held');
   if(heldState===dragState)heldState=null;
   dragState=null;
 }
@@ -939,6 +949,7 @@ window.addEventListener('pointermove',e=>{
   const d=dragState;if(!d)return;
   if(!d.active){
     if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<7)return;
+    d.ctrlSell=false; // dragged away: sale cancelled, normal drag now
     startClone(d,{clientX:d.startX,clientY:d.startY});
   }
   e.preventDefault();updateDrag(e);
@@ -1005,6 +1016,19 @@ function dropDrag(){
 window.addEventListener('pointerup',e=>{
   if(e.button!==undefined&&e.button>0)return;
   const d=dragState;if(!d)return;
+  if(d.ctrlSell){
+    dragState=null;suppressClickUntil=Date.now()+250;e.preventDefault();
+    const releaseTarget=document.elementFromPoint(e.clientX,e.clientY);
+    const onCell=releaseTarget&&(d.el===releaseTarget||d.el.contains(releaseTarget));
+    if(onCell&&(e.ctrlKey||e.metaKey)&&shopVisible()){
+      pendingShopSell=null;shopNotice='';
+      const result=perform(state,'shop-sell',{id:d.id});
+      // Failure reports once, in the shop panel — no toast on top.
+      if(result.ok){toast(result.message);save();render();}
+      else{shopNotice=result.message;renderShopPanel();}
+    }
+    return;
+  }
   // 宝石没拖动（纯点击）：放行 click 走点选装入/展开/卸下，不拿起跟随。
   if(d.kind==='gem'&&!d.active){dragState=null;return;}
   suppressClickUntil=Date.now()+250;
@@ -1046,7 +1070,27 @@ window.addEventListener('pointerup',e=>{
   pickUp(d,e);
 });
 window.addEventListener('pointercancel',()=>{if(!heldState)endDrag();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(heldState||dragState?.active))endDrag();closeItemMenu();});
+window.addEventListener('blur',()=>{if(dragState?.ctrlSell)endDrag();});
+// Touch has no hover: tapping skill-page equipment reveals its socket
+// board (tap again hides it), then socket buttons take taps directly
+// for socket/unsocket. Tapping a socket itself is left to its action.
+document.addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch'||view!=='skills')return;
+  const itemEl=e.target.closest?.('.gem-doll-item');
+  if(!itemEl||e.target.closest?.('.gem-socket'))return;
+  const slot=itemEl.dataset.skillSlot;
+  touchSocketSlot=touchSocketSlot===slot?null:slot;
+  for(const el of document.querySelectorAll('.gem-doll-item'))
+    el.classList.toggle('sockets-revealed',el.dataset.skillSlot===touchSocketSlot);
+  if(touchSocketSlot)equipmentHints.showFor(itemEl);else hideEquipmentTooltip();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&(heldState||dragState?.active||dragState?.ctrlSell)){
+    if(dragState?.ctrlSell)suppressClickUntil=Date.now()+250;
+    endDrag();
+  }
+  closeItemMenu();
+});
 document.addEventListener('change',e=>{
   if(e.target.id==='strategy-when'){
     const field=$('#strategy-value'),when=e.target.value;
@@ -1089,7 +1133,7 @@ function inspectGem(kind,id){
 function renderSkills(){
   const stats=getStats(state);
   // Left: paper doll + gem warehouse in the bag's place. Right: catalog.
-  return `<div class="skilllayout-page"><div class="skilllayout-left">${gemLoadoutView(state,{flaskRow:flaskRow(),icon})}</div><div class="skilllayout-right">${renderSkillTiles(state,{icon,stats})}</div></div>`;
+  return `<div class="skilllayout-page"><div class="skilllayout-left">${gemLoadoutView(state,{flaskRow:flaskRow(),icon,revealedSlot:touchSocketSlot})}</div><div class="skilllayout-right">${renderSkillTiles(state,{icon,stats})}</div></div>`;
 }
 function formatStats(stats) {
   return Object.entries(stats).map(([key, value]) => `${STAT_NAMES[key] || key} ${value >= 0 ? "+" : ""}${RATIO_STATS.includes(key) ? pct(value) : num(value)}`).join(" · ");
@@ -1427,7 +1471,7 @@ function save(show=false,candidate=state){
     return false;
   }
 }
-function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
+function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;document.body.classList.remove('show-sockets');hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
 function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
@@ -1979,7 +2023,12 @@ document.addEventListener('change',async event=>{
 // PoE highlight key: holding Alt shows sockets/gems on all equipment
 // (normally hidden until hover). Release/blur hides them again.
 document.addEventListener('keydown',event=>{
-  if(event.key==='Alt'){event.preventDefault();document.body.classList.add('show-sockets');}
+  if(event.key!=='Alt')return;
+  // Never hijack Alt while typing or while a modal is open.
+  if(event.target.closest?.('input,select,textarea,[contenteditable]')||$('#modal').open){
+    document.body.classList.remove('show-sockets');return;
+  }
+  event.preventDefault();document.body.classList.add('show-sockets');
 });
 document.addEventListener('keyup',event=>{
   if(event.key==='Alt')document.body.classList.remove('show-sockets');

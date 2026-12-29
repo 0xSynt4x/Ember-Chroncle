@@ -164,11 +164,18 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gem-doll-art svg{max-width:100%;max-height:100%}
 .gem-doll-item .gem-board{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0}
-/* Sockets/gems hidden normally (PoE-style): reveal on hover/focus of
-   the equipment, or all at once while Alt is held (body.show-sockets).
-   Same rule for bag/craft overlay below and skill interactive board. */
+/* Sockets/gems hidden normally (PoE-style), one rule on all three
+   paper dolls: reveal on hover/focus of the equipment, all at once
+   while Alt is held (body.show-sockets), on the skill doll also by
+   touch tap (.sockets-revealed) and while a gem is being dragged
+   (body.gem-dragging, so drop targets are visible). Invisible gems
+   never take the pointer: socket pointer-events follow visibility
+   exactly, in both the interactive board and the overlay below. */
+.gem-doll-item:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .gem-doll-item .socket-board-interactive{opacity:0;pointer-events:none;transition:opacity .12s}
-.gem-doll-item:is(:hover,:focus-within) .socket-board-interactive,body.show-sockets .gem-doll-item .socket-board-interactive{opacity:1;pointer-events:auto}
+.gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
+.gem-doll-item:is(:hover,:focus-within,.sockets-revealed) .socket-board-interactive,body.show-sockets .gem-doll-item .socket-board-interactive,body.gem-dragging .gem-doll-item .socket-board-interactive{opacity:1;pointer-events:auto}
+.gem-doll-item:is(:hover,:focus-within,.sockets-revealed) .socket-board-interactive .gem-socket,body.show-sockets .gem-doll-item .socket-board-interactive .gem-socket,body.gem-dragging .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:auto}
 .skilllayout-doll .flask-slots{justify-content:center;gap:2px}
 .skilllayout-doll .flask-slot{flex:0 0 var(--cell);max-width:var(--cell);height:calc(2*var(--cell) + 2px);aspect-ratio:auto}
 .gem-board.socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
@@ -189,7 +196,14 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket.filled{pointer-events:auto}
 body.show-sockets .socket-overlay{opacity:1}
 body.show-sockets .socket-overlay .gem-socket.filled{pointer-events:auto}
-body.item-dragging .socket-overlay{opacity:0}
+/* Dragging hides sockets everywhere consistently (overlay + skill
+   board), except gem-dragging reveals the skill board as drop target
+   above. Hidden means inert: no invisible gem intercepts the pointer
+   or the drop hit-test. */
+body.item-dragging .socket-overlay,body.item-dragging :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:0}
+body.item-dragging .socket-overlay .gem-socket.filled,body.item-dragging :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket.filled{pointer-events:none}
+body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive{opacity:0;pointer-events:none}
+body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
 .socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}
 .socket-overlay .gem-socket{border-width:2px;cursor:default}

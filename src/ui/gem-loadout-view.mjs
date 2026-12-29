@@ -36,7 +36,7 @@ let selectedSocket = null;
 let focusedGemId = null;
 let pickerDefinitionId = null;
 let pickerPage = 0;
-// 选择等级面板固定 2 行 × 3 列 = 6 个格子；仓库同技能上限 6 颗，旧存档超 6 颗时翻页仍可看全。
+// 选择等级面板固定 2 行 × 3 列 = 6 个格子；仓库同技能上限 6 颗，超上限的拷贝翻页仍可看全。
 export const GEM_PICKER_COLS = 3;
 export const GEM_PICKER_ROWS = 2;
 export const GEM_PICKER_CELLS = GEM_PICKER_COLS * GEM_PICKER_ROWS;
@@ -235,11 +235,11 @@ function renderPicker(state, groups) {
   // and reachable for drag-and-drop while choosing.
   // Picker is just the 2x3 grid: no title, hint text or close button.
   // Close by clicking outside or clicking the same tile again; the pager
-  // arrows appear only for legacy saves holding more than 6 copies.
+  // arrows appear only when more than 6 copies are held.
   return `<section class="gem-picker gem-picker-float" role="region" aria-label="选择${escapeHtml(name)}等级"><div class="gem-picker-grid">${cells.join('')}</div>${pager}</section>`;
 }
 
-export function gemLoadoutView(state, {flaskRow = '', icon = null} = {}) {
+export function gemLoadoutView(state, {flaskRow = '', icon = null, revealedSlot = null} = {}) {
   const equipment = state?.equipment ?? {};
   for (const slot of equipmentSlotOrder) socketLayout(equipment[slot]);
   if (selectedSocket && !equipment[selectedSocket.slot]?.sockets?.colors?.[selectedSocket.index]) {
@@ -251,7 +251,7 @@ export function gemLoadoutView(state, {flaskRow = '', icon = null} = {}) {
   const groups = groupWarehouseGems(inventory);
   // Same paper-doll component as bag/craft pages, skill mode.
   const dollHtml = equipmentPaperDollHtml(state, {slots: SLOTS, icon, mode: 'skill',
-    focusedGemId, selectedSocket});
+    focusedGemId, selectedSocket, revealedSlot});
   const warehouseHtml = groups.length
     ? groups.map(renderWarehouseTile).join('')
     : '<p class="muted">空</p>';

@@ -25,6 +25,26 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   document.body.append(tip);
   let current=null,html='',hideTimer,keyboard=false,advanced=false;
   let equipmentAnchor;
+  // Esc suppression: closing a card with Escape must not let the same
+  // cell immediately re-pop it while the pointer/focus is still on it
+  // (moving within the cell refires pointerover from child elements).
+  // Suppressed by trigger key (survives re-render replacing the node)
+  // until the pointer or focus actually leaves that trigger; explicit
+  // showFor/toggleExtra (touch tap, tooltip button) bypass it.
+  let suppressed=null,suppressedKey='';
+  const triggerKey=el=>el?[
+    el.hasAttribute('data-hover-item')?`item:${el.dataset.id}`:'',
+    el.dataset.gemInstance?`gem:${el.dataset.gemInstance}`:'',
+    el.dataset.gemTile?`tile:${el.dataset.gemTile}:${el.dataset.id||''}`:'',
+    el.dataset.tip?`tip:${el.dataset.tip}`:'',
+    el.dataset.flaskTip?`flask:${el.dataset.flaskTip}`:'',
+    el.dataset.currencyTooltip?`currency:${el.dataset.currencyTooltip}:${el.dataset.id||''}`:'',
+    el.dataset.shopGem?`shop:${el.dataset.shopGem}`:'',
+    el.dataset.action?`action:${el.dataset.action}:${el.dataset.id||''}`:'',
+  ].filter(Boolean).join('|')||el.className:'';
+  function clearSuppression(){suppressed=null;suppressedKey='';}
+  const altBlocked=event=>!!event.target?.closest?.('input,select,textarea,[contenteditable]')
+    ||!!document.querySelector('#modal')?.open;
   function hide(){
     clearTimeout(hideTimer);
     if(!current)return;
@@ -57,8 +77,10 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     if(popovers){if(!tip.matches(':popover-open'))tip.showPopover();}else tip.hidden=false;
     position();
   }
-  function show(trigger,focus){
+  function show(trigger,focus,explicit=false){
     if(document.body.classList.contains('item-held'))return;
+    if(!explicit&&suppressedKey&&triggerKey(trigger)===suppressedKey)return;
+    if(explicit)clearSuppression();
     clearTimeout(hideTimer);
     if(trigger!==current){
       hide();current=trigger;
@@ -70,7 +92,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   }
   function toggleExtra(trigger,open,focus=true){
     if(!trigger?.matches(extraSelector||'')||!extraContent)return;
-    if(open)show(trigger,focus);
+    if(open)show(trigger,focus,true);
     else if(current===trigger)hide();
   }
   // 悬浮框不做停留（用户定版）：鼠标离开触发格立即消失，框本身不接收鼠标。
@@ -91,15 +113,36 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     if(trigger&&trigger!==current)show(trigger,false);
   });
   document.addEventListener('pointerout',event=>{
+    // Leaving the Esc-suppressed trigger (to anywhere, including a
+    // nested/other trigger) re-arms it; returning later shows again.
+    if(suppressedKey){
+      const from=event.target.closest?.(selector);
+      const to=event.relatedTarget?.closest?.(selector);
+      if(from&&triggerKey(from)===suppressedKey&&(!to||triggerKey(to)!==suppressedKey)
+        &&!suppressed?.contains(event.relatedTarget))clearSuppression();
+    }
     if(!current?.contains(event.target)||current.contains(event.relatedTarget))return;
     if(event.relatedTarget?.closest?.(selector))return;
     deferHide();
   });
   document.addEventListener('focusin',event=>{
-    if(event.target.matches(selector)&&event.target.matches(':focus-visible'))show(event.target,true);
+    if(!event.target.matches?.(':focus-visible'))return;
+    if(event.target.matches(selector))show(event.target,true);
+    // Empty socket button (skill doll): counts as equipment, so focus
+    // shows the ancestor equipment card — same as hovering it. Filled
+    // sockets match the selector themselves and show the gem card.
+    else if(event.target.closest?.('.gem-socket.empty')){
+      const equipment=event.target.closest(items);
+      if(equipment)show(equipment,true);
+      else if(current&&!tip.contains(event.target))hide();
+    }
     else if(current&&!tip.contains(event.target))hide();
   });
-  document.addEventListener('focusout',event=>{if(event.target===current){keyboard=false;deferHide();}});
+  document.addEventListener('focusout',event=>{
+    if(suppressedKey&&triggerKey(event.target.closest?.(selector)||event.target)===suppressedKey
+      &&!suppressed?.contains(event.relatedTarget))clearSuppression();
+    if(event.target===current){keyboard=false;deferHide();}
+  });
   function setAdvanced(on){
     if(advanced===on)return;
     advanced=on;
@@ -107,9 +150,10 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   }
   document.addEventListener('keyup',event=>{if(event.key==='Alt')setAdvanced(false);});
   document.addEventListener('keydown',event=>{
-    if(event.key==='Alt')setAdvanced(true);
+    // Alt advanced view: never while typing or a modal is open.
+    if(event.key==='Alt')setAdvanced(!altBlocked(event));
     if(!current)return;
-    if(event.key==='Escape')return hide();
+    if(event.key==='Escape'){suppressed=current;suppressedKey=triggerKey(current);return hide();}
     if(event.target!==current||event.altKey||event.ctrlKey||event.metaKey||tip.scrollHeight<=tip.clientHeight)return;
     const step={ArrowDown:36,ArrowUp:-36,PageDown:tip.clientHeight,PageUp:-tip.clientHeight}[event.key];
     if(step){event.preventDefault();tip.scrollTop+=step;}
@@ -129,6 +173,6 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   window.addEventListener('blur',()=>{advanced=false;hide();});
   // 触屏点按查看（无 hover）：app 在点按拿起前先调 showFor 显示卡，
   // 已显示同一件时第二次点按才拿起（拿起时 hide）。点别处由 click 捕获关闭。
-  function showFor(trigger){if(trigger?.matches(selector))show(trigger,false);}
+  function showFor(trigger){if(trigger?.matches(selector))show(trigger,false,true);}
   return {hide,sync:refresh,refresh,toggleExtra,showFor,current:()=>current};
 }

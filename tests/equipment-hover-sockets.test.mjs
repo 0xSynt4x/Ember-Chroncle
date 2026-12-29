@@ -165,26 +165,79 @@ test('sockets hidden normally, hover reveals, Alt shows all equipment', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(css, /\.gem-doll-item \.socket-board-interactive\{opacity:0;pointer-events:none/,
     'skill board hidden and inert by default');
-  assert.match(css, /\.gem-doll-item:is\(:hover,:focus-within\) \.socket-board-interactive,body\.show-sockets \.gem-doll-item \.socket-board-interactive\{opacity:1;pointer-events:auto\}/,
-    'skill board shown on hover/focus or Alt');
+  assert.match(css, /\.gem-doll-item:is\(:hover,:focus-within,\.sockets-revealed\) \.socket-board-interactive,body\.show-sockets \.gem-doll-item \.socket-board-interactive,body\.gem-dragging \.gem-doll-item \.socket-board-interactive\{opacity:1;pointer-events:auto\}/,
+    'skill board shown on hover/focus, touch reveal, Alt or gem drag');
   assert.match(css, /body\.show-sockets \.socket-overlay\{opacity:1\}/,
     'Alt shows bag/craft/grid overlays');
   assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\.filled\{pointer-events:auto\}/,
     'Alt-shown gems still hoverable');
-  assert.match(app, /event\.key==='Alt'\)\{event\.preventDefault\(\);document\.body\.classList\.add\('show-sockets'\)/,
+  assert.match(app, /event\.key!=='Alt'\)return;[\s\S]{0,300}event\.preventDefault\(\);document\.body\.classList\.add\('show-sockets'\)/,
     'Alt keydown shows sockets');
+  assert.match(app, /closest\?\.\('input,select,textarea,\[contenteditable\]'\)\|\|\$\('#modal'\)\.open/,
+    'Alt guarded in inputs and modal');
   assert.match(app, /keyup[\s\S]{0,120}classList\.remove\('show-sockets'\)/,
     'Alt keyup hides sockets');
   assert.match(app, /addEventListener\('blur',\(\)=>document\.body\.classList\.remove\('show-sockets'\)\)/,
     'window blur hides sockets');
 });
 
-// PoE vendor shortcut (user定版 2026-12-29): Ctrl+click sells directly.
-test('shop Ctrl+click sells bag item directly without confirmation', () => {
+// PoE vendor shortcut (user定版 2026-12-29 + audit UI group): Ctrl+click
+// sells directly, but only on release over the same cell, only while
+// the shop is visible on the inventory page; drag-away/Esc cancels and
+// failure reports once (shop panel, no toast on top).
+test('shop Ctrl+click sells on release, inventory-page shop only', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /shopOpen&&\(e\.ctrlKey\|\|e\.metaKey\)&&\(source\.kind==='item'\|\|source\.kind==='flask'\)&&source\.from==='bag'/,
-    'only shop-open Ctrl/Cmd click on bag item/flask');
-  assert.match(app, /pendingShopSell=null;shopNotice='';\s*const result=act\('shop-sell',\{id:source\.id\}\)/,
-    'sells immediately, no pending confirmation');
+  assert.match(app, /const shopVisible=\(\)=>view==='inventory'&&shopOpen&&!!document\.querySelector\('\.shopbag-shop'\)/,
+    'shop visible means inventory page + open + panel in DOM');
+  assert.match(app, /const ctrlSell=shopVisible\(\)&&\(e\.ctrlKey\|\|e\.metaKey\)/,
+    'press only arms the sale');
+  assert.match(app, /if\(view!=='inventory'&&shopOpen\)resetShop\(\);/,
+    'leaving inventory clears shop residual');
+  assert.match(app, /d\.ctrlSell=false; \/\/ dragged away: sale cancelled/,
+    'dragging away cancels into a normal drag');
+  assert.match(app, /dragState\?\.ctrlSell\)\)\{[\s\S]{0,120}endDrag\(\);/,
+    'Esc cancels the armed sale');
+  const release = app.slice(app.indexOf('if(d.ctrlSell){'));
+  assert.match(release, /onCell&&\(e\.ctrlKey\|\|e\.metaKey\)&&shopVisible\(\)/,
+    'release on the same cell with modifier held sells');
+  assert.match(release, /const result=perform\(state,'shop-sell',\{id:d\.id\}\);[\s\S]{0,200}else\{shopNotice=result\.message;renderShopPanel\(\);\}/,
+    'failure goes to shop notice only, no double toast');
   assert.ok(!/shiftKey[\s\S]{0,80}shop-sell/.test(app), 'Shift does not sell');
+});
+
+// Audit UI group: touch skill board, empty-socket/empty-slot text tips,
+// keyboard focus parity, Esc same-cell suppression, drag visibility.
+test('touch reveal, keyboard focus and no empty text tips on skill doll', async () => {
+  const {equipmentPaperDollHtml} = await import('../src/ui/paper-doll.mjs');
+  const {socketBoardHtml} = await import('../src/ui/socket-board.mjs');
+  const {SLOTS} = await import('../src/core/data.mjs');
+  const s = createGame('ranger', 3);
+  const html = equipmentPaperDollHtml(s, {slots: SLOTS, icon: () => '', mode: 'skill', revealedSlot: 'weapon'});
+  assert.match(html, /gem-doll-item sockets-revealed" data-hover-item[^>]*tabindex="0"/,
+    'skill equipment focusable and touch-revealed board class');
+  assert.ok(!html.includes('data-tip'), 'no text tip anywhere on skill doll (empty slots included)');
+  assert.match(html, /role="img" aria-label="[^"]+ · 未装备"/, 'empty slot labelled, not tipped');
+  const bow = {...s.equipment.weapon, sockets: {colors: ['红'], gemIds: [null], linkGroups: [[0]]}};
+  const board = socketBoardHtml(s, bow, {mode: 'interactive', slot: 'weapon', slotName: '武器', focusedGemId: 'gem-x'});
+  assert.match(board, /data-action="gem-socket" data-id="gem-x" aria-label=/,
+    'selected-gem empty socket keeps its action');
+  assert.ok(!board.includes('data-tip'), 'selected-gem empty socket: equipment card, no text tip');
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /e\.pointerType!=='touch'\|\|view!=='skills'/, 'touch tap handler scoped to skills page');
+  assert.match(app, /touchSocketSlot=touchSocketSlot===slot\?null:slot;/, 'tap equipment toggles board');
+  assert.match(app, /revealedSlot:touchSocketSlot/, 'revealed board survives re-render');
+  const hover = readFileSync(new URL('../src/ui/equipment-hover.mjs', import.meta.url), 'utf8');
+  assert.match(hover, /closest\?\.\('\.gem-socket\.empty'\)[\s\S]{0,200}show\(equipment,true\)/,
+    'empty socket focus shows equipment card');
+  assert.match(hover, /suppressed=current;suppressedKey=triggerKey\(current\);return hide\(\);/,
+    'Esc suppresses same-cell re-pop');
+  assert.match(hover, /altBlocked/, 'Alt advanced view guarded in inputs/modal');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /body\.item-dragging:not\(\.gem-dragging\) \.gem-doll-item \.socket-board-interactive\{opacity:0;pointer-events:none\}/,
+    'item drag hides skill board like the overlay');
+  assert.match(css, /body\.item-dragging[\s\S]{0,220}\.socket-overlay \.gem-socket\.filled[\s\S]{0,160}pointer-events:none\}/,
+    'invisible overlay gem takes no pointer while dragging');
+  const docs = readFileSync(new URL('../docs/边界.md', import.meta.url), 'utf8');
+  assert.match(docs, /嵌套悬停定版/, 'nested hover定版 recorded');
+  assert.match(docs, /旧存档兼容不做.*2026-12-29 用户拍板/, 'old-save compatibility decision recorded');
 });
