@@ -317,7 +317,7 @@ function needsRefresh(s,stats){
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
   if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
-  if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== (s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0 || stats.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4))) return true;
+  if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== Boolean(stats.onslaughtFlask>0 || s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0 || stats.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4))) return true;
   if(stats.anyFlaskActive!==undefined&&stats.anyFlaskActive!==anyFlaskEffectActive(s))return true;
   const life=stats.uniqueLifeChecks;
   if(life&&(life.low!==(!stats.chaosImmune&&s.playerHp<=stats.fullLife*.5)||life.full!==(s.playerHp>=stats.maxHp)))return true;
@@ -2974,6 +2974,10 @@ function calculateStats(s,inactiveEquipment={},context){
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
   result.specialRulesSignature=specialRulesSignature(s,result);
+  // Same reason: clusterMiscSignature reads barrierMax/area/bow fields
+  // that are only final here; the mid-calculation stamp at the cluster
+  // fold mismatched forever (barrier>half), disabling the stats cache.
+  result.clusterMiscSignature=clusterMiscSignature(s,result);
   result.uniqueSignaturesRelevant=hasUniqueSource(s);
   result.uniqueCondSignature=result.uniqueSignaturesRelevant
     ?uniqueConditionSignature(s,result):'';
