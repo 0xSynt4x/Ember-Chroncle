@@ -72,7 +72,11 @@ test('escapes dynamic item names and instance IDs in text and action attributes'
   };
 
   const html = gemLoadoutView(state);
-  assert.ok(html.includes('&lt;script&gt;alert(&quot;socket&quot;)&lt;/script&gt;'));
+  // Equipment name is no longer rendered as a text tip on the skill
+  // doll (hover shows the equipment card instead); it must not leak
+  // unescaped anywhere either.
+  assert.ok(!html.includes(maliciousName));
+  assert.ok(html.includes('data-hover-item data-id="item-body"'));
   assert.ok(html.includes('data-id="gem-&quot; data-injected=&quot;yes"'));
   assert.doesNotMatch(html, /<script>alert\("socket"\)<\/script>/);
   assert.doesNotMatch(html, /data-injected="yes"/);

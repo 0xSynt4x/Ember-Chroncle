@@ -178,6 +178,10 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .loot .relic{position:relative}
 .socket-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .12s}
 :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:1}
+/* Filled overlay sockets take the pointer while shown so hovering a
+   socketed gem swaps the equipment card for the gem card (PoE-style);
+   hidden overlay never blocks the cell's own hover/click/drag. */
+:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket.filled{pointer-events:auto}
 body.item-dragging .socket-overlay{opacity:0}
 .socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}

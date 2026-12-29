@@ -60,10 +60,14 @@ export function equipmentPaperDollHtml(state, {
       const board = socketBoardHtml(state, item, {
         mode: 'interactive', slot: id, slotName: name, selectedSocket, focusedGemId,
       });
+      // Same hover contract as bag/craft: hovering the equipment shows
+      // the equipment card (data-hover-item), hovering a socketed gem
+      // button inside swaps to the gem card. No text tip on the slot —
+      // it would shadow both.
       return {
-        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
+        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item" data-hover-item data-id="${esc(item.id)}"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
         className: 'gem-doll-slot',
-        attrs: `data-equipment-slot="${escapeHtml(id)}" data-tip="${esc(`${name} · ${itemLabel(item)}`)}"`,
+        attrs: `data-equipment-slot="${escapeHtml(id)}"`,
       };
     }
     return {

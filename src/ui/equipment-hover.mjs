@@ -78,13 +78,22 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     clearTimeout(hideTimer);
     if(!keyboard)hide();
   }
+  // Nested triggers (PoE-style paper doll): a socketed gem sits inside
+  // the equipment cell, so equipment -> gem and gem -> equipment must
+  // swap cards without leaving the cell. closest() resolves the
+  // innermost trigger; any change of trigger shows the new card, and
+  // pointerout only hides when the pointer is not heading into another
+  // trigger (pointerover handles that switch). Leaving to nowhere
+  // hides immediately — never pinned.
   document.addEventListener('pointerover',event=>{
     if(event.pointerType==='touch')return;
     const trigger=event.target.closest(selector);
-    if(trigger&&!trigger.contains(event.relatedTarget))show(trigger,false);
+    if(trigger&&trigger!==current)show(trigger,false);
   });
   document.addEventListener('pointerout',event=>{
-    if(current?.contains(event.target)&&!current.contains(event.relatedTarget))deferHide();
+    if(!current?.contains(event.target)||current.contains(event.relatedTarget))return;
+    if(event.relatedTarget?.closest?.(selector))return;
+    deferHide();
   });
   document.addEventListener('focusin',event=>{
     if(event.target.matches(selector)&&event.target.matches(':focus-visible'))show(event.target,true);

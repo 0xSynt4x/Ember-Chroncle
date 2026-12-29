@@ -66,6 +66,43 @@ test('overlay is hidden until the cell is hovered or focused', () => {
     'shown on hover/focus only');
 });
 
+// PoE-style nested hover (user定版 2026-12-29, repeated): bag/craft
+// hovering a socketed gem shows the gem card, skill page hovering the
+// equipment shows the equipment card; one paper doll + one hover logic
+// for all three pages, card never pinned, leaving hides immediately.
+test('socketed gem in overlay is the gem-card hover trigger', () => {
+  const s = createGame('ranger', 3);
+  const bow = s.equipment.weapon;
+  const cell = gridCell(s, bow, esc, undefined, {x: 0, y: 0, page: 0});
+  const overlay = cell.slice(cell.indexOf('socket-overlay'), cell.indexOf('</button>'));
+  assert.match(overlay, /data-gem-tile="[^"]+" data-gem-instance="[^"]+"/,
+    'filled overlay socket carries gem hover attrs');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /:is\(:hover,:focus-visible\) \.socket-overlay \.gem-socket\.filled\{pointer-events:auto\}/,
+    'filled overlay socket takes pointer while shown');
+  // Detail board stays read-only: no nested gem trigger inside a card.
+  const detail = itemDetail(s, bow, null, esc, {detail: true}).html;
+  assert.ok(!detail.includes('data-gem-tile'), 'detail board has no gem hover trigger');
+});
+
+test('skill doll equipment carries equipment hover, no shadowing text tip', async () => {
+  const {equipmentPaperDollHtml} = await import('../src/ui/paper-doll.mjs');
+  const {SLOTS} = await import('../src/core/data.mjs');
+  const s = createGame('ranger', 3);
+  const html = equipmentPaperDollHtml(s, {slots: SLOTS, icon: () => '', mode: 'skill'});
+  assert.match(html, /gem-doll-item" data-hover-item data-id="[^"]+"/,
+    'skill equipment is equipment-card trigger');
+  assert.match(html, /data-action="gem-unsocket"[^>]*data-gem-tile="[^"]+" data-gem-instance="[^"]+"/,
+    'socketed gem button is gem-card trigger');
+  assert.ok(!/data-equipment-slot="weapon" data-tip/.test(html),
+    'equipped slot has no text tip shadowing the cards');
+  const hover = readFileSync(new URL('../src/ui/equipment-hover.mjs', import.meta.url), 'utf8');
+  assert.match(hover, /trigger&&trigger!==current\)show\(trigger,false\)/,
+    'nested trigger change swaps card');
+  assert.match(hover, /relatedTarget\?\.closest\?\.\(selector\)\)return;/,
+    'pointerout into another trigger does not hide');
+});
+
 test('unique hover card has no English-name line and no drop-level card', () => {
   const s = createGame('witch', 7291);
   s.level = 84;

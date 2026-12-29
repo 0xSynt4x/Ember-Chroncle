@@ -95,7 +95,15 @@ export function socketBoardHtml(state, item, {
     const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
     const disc = instance ? gemDiscHtml(instance, definition) : '';
     if (mode !== 'interactive') {
-      return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}">${disc}</span>`;
+      // Overlay (bag/craft doll, grid cells, craft centre): a filled
+      // socket is itself the hover trigger for the gem card, PoE-style
+      // — hovering the item shows the equipment card, hovering the
+      // socketed gem swaps to the gem card, leaving hides it. The
+      // detail board stays read-only (it lives inside a card already).
+      const gemAttrs = mode === 'overlay' && instance
+        ? ` data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}"`
+        : '';
+      return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}"${gemAttrs}>${disc}</span>`;
     }
     const base = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
     if (instance) {
@@ -104,7 +112,9 @@ export function socketBoardHtml(state, item, {
     if (focusedGemId) {
       return `<button type="button" class="${cls}" ${base} data-action="gem-socket" data-id="${escapeHtml(focusedGemId)}" data-tip="${escapeHtml(color)}孔（点击装入已选技能）" aria-label="把已选技能装入${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔"></button>`;
     }
-    return `<button type="button" class="${cls}" ${base} data-action="gem-pick-socket" data-tip="${escapeHtml(color)}孔（点击选择，再点仓库宝石装入）" aria-label="选择${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
+    // No text tip: hovering an empty socket is hovering the equipment,
+    // so the equipment card shows (same as bag/craft overlay).
+    return `<button type="button" class="${cls}" ${base} data-action="gem-pick-socket" aria-label="选择${escapeHtml(slotName)}第 ${index + 1} 孔，${escapeHtml(color)}孔" aria-pressed="${selected}"></button>`;
   }).join('');
   const rows = Math.max(...positions.map(([, y]) => y)) + 1;
   const cols = Math.max(...positions.map(([x]) => x)) + 1;
