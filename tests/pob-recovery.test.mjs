@@ -193,12 +193,15 @@ test('PoB 49969 times incoming armour and outgoing suppression independently in 
   near(getStats(resumed).suppression, base.suppression + .15);
 });
 
-test('PoB 34591 increases curse gem levels through a save and refund', () => {
+test('PoB 34591 grants hex doom through a save and refund, not curse gem levels', () => {
+  // 3.19 Malicious Intent: +4 Doom and 20% damage against cursed enemies.
+  // The +2 curse gem levels are a later version and must not apply.
   const s = build('witch', 34591);
   const gem = 'mechanic-curse-frailty';
   const active = getStats(reload(s));
   const control = getStats(reload(refund(s, 34591)));
-  assert.equal(resolveGemLevel(gem, 1, active, true).level, 3);
+  assert.equal((active.hexDoomBonus||0)-(control.hexDoomBonus||0), 4);
+  assert.equal(resolveGemLevel(gem, 1, active, true).level, 1);
   assert.equal(resolveGemLevel(gem, 1, control, true).level, 1);
   const mainGem = activeGem(s);
   assert.equal(resolveGemLevel(mainGem.instance.definitionId, mainGem.instance.level, active, true).level, 1);
@@ -426,7 +429,7 @@ test('PoB 14001 raises the incoming stun threshold above a hit that would otherw
   }
   assert.ok(s, 'a seeded hit should stun the control but not the threshold build');
   near(s.lastWound.mitigated, control.lastWound.mitigated);
-  near(getStats(s).stunThresholdPct - getStats(control).stunThresholdPct, .5);
+  near(getStats(s).stunThresholdPct - getStats(control).stunThresholdPct, .3); // 3.19 Unfaltering is +30%
   assert.equal(s.stunTimer, 0);
   near(control.stunTimer, .35);
 });

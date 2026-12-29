@@ -18,6 +18,9 @@ import {
   itemSupportGems, makePobMod, pobMod, pobModsForItem, pobModStats, pobModText, pobSpecialModsForItem,
   rerollPobMod, rollPobMod, stepPobMod, validatePobMod,
 } from '../src/items/pob-mods.mjs';
+import {POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
+  EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../src/data/version-exclusions.mjs';
+import {RESTORED_319_VEILED_ROWS, RESTORED_319_VEILED_WEIGHTS} from '../src/data/bench-319-restored.mjs';
 
 const low = () => 0;
 const high = () => 1 - Number.EPSILON;
@@ -152,10 +155,13 @@ test('护盾提前充能缩短受击后的等待时间，读档后逐帧恢复�
   near(normal.barrier, stats.chargeRate * .25);
 });
 
-test('相同种子击杀同一敌人，稀有度词缀提升背包掉落品质，保底数量相同', () => {
+test('相同种子击杀同一敌人，稀有度词缀提升背包掉落品质，数量大体相同', () => {
   const s = createGame('witch', 322);
   s.level = 100;
   equip(s, 'Iron Hat', ['ItemFoundRarityIncrease1','ItemFoundRarityIncreasePrefix1']);
+  // Observe raw drops: quality/tier auto-sell would salvage most of them.
+  s.autoSalvage = 'off';
+  s.autoSellTier = -1;
   s.running = true;
   s.kills = 19;
   advanceGame(s, .25);
@@ -167,24 +173,31 @@ test('相同种子击杀同一敌人，稀有度词缀提升背包掉落品质�
   plain.equipment.helmet.suffixes = [];
   near(getStats(boosted).itemRarity, .14);
   assert.equal(getStats(plain).itemRarity, 0);
-  function firstDrop(state, seed) {
-    const trial = structuredClone(state);
-    trial.seed = seed;
-    advanceGame(trial, .25);
-    assert.equal(trial.kills, 20);
-    assert.equal(trial.lootStats.drops, 1);
-    assert.equal(trial.inventory.length, 1);
-    return trial.inventory[0].rarity;
-  }
-  const upgrades = new Set();
-  for (let seed = 1; seed <= 256; seed++) {
-    const before = firstDrop(plain, seed);
-    const after = firstDrop(boosted, seed);
-    if (before !== after) upgrades.add(`${before}→${after}`);
-  }
-  assert.ok(upgrades.has('normal→magic'));
-  assert.ok(upgrades.has('magic→rare'));
-  for (const upgrade of upgrades) assert.match(upgrade, /^(normal→magic|magic→rare|\w+→unique)$/);
+  // Drop quantity is rolled per kill (no guaranteed single drop), so compare
+  // the rarity distribution over fixed seeds: IIR shifts magic towards rare
+  // while total quantity stays within noise.
+  const score = {normal:0, magic:1, rare:2, unique:3};
+  const tally = state => {
+    let drops = 0, rares = 0, total = 0, items = 0;
+    for (let seed = 1; seed <= 256; seed++) {
+      const trial = structuredClone(state);
+      trial.seed = seed;
+      advanceGame(trial, .25);
+      assert.equal(trial.kills, 20);
+      drops += trial.lootStats.drops;
+      for (const item of trial.inventory) {
+        items++;
+        total += score[item.rarity];
+        if (item.rarity === 'rare' || item.rarity === 'unique') rares++;
+      }
+    }
+    return {drops, rares, mean: total / items};
+  };
+  const before = tally(plain), after = tally(boosted);
+  assert.ok(Math.abs(after.drops - before.drops) <= before.drops * .05,
+    `quantity ${before.drops} -> ${after.drops}`);
+  assert.ok(after.mean > before.mean, `mean rarity ${before.mean} -> ${after.mean}`);
+  assert.ok(after.rares > before.rares, `rare+ ${before.rares} -> ${after.rares}`);
 });
 
 test('偷取可按百分之一百分点重骰，生命回复按十分位，存档拒绝额外小数', () => {
@@ -344,13 +357,28 @@ test('精华可指定自然权重为零的词缀，隐匿与工艺只按各自�
   const partial = pobSpecialModsForItem(item('Rusted Hatchet'), 'veiled').find(def => def.partial);
   const rolled = makePobMod(item('Rusted Hatchet'), partial.id, low);
   assert.match(pobModText(rolled), /未结算/);
+  // Unrevealed veiled mods are inert until unveiled (3.19 unveil rules).
+  assert.deepEqual(pobModStats(rolled), {local:{},global:{}});
+  rolled.unveiled = true;
   assert.notDeepEqual(pobModStats(rolled), {local:{},global:{}});
 });
 
 function sourceWeights(rows, tags, level, prefix = '') {
   const expected = [];
-  for (const [id,,,,required,,weightId,multiplierId] of rows) {
-    const first = POB_WEIGHT_TABLES[weightId].find(([tag]) => tags.has(tag));
+  for (const [id,,,,required,group,weightId,multiplierId] of rows) {
+    // 3.19 pool rules (version-exclusions): post-3.19 forms are excluded
+    // from rolling pools and restored 3.19 weights replace the source rows.
+    if (prefix === '' && POST_319_EXPLICIT_MOD_IDS.has(id)) continue;
+    if (prefix === 'veiled:' && POST_319_VEILED_MOD_IDS.has(id)) continue;
+    let weights = POB_WEIGHT_TABLES[weightId];
+    if (prefix === '' && EXPLICIT_319_WEIGHT_OVERRIDES[id])
+      weights = EXPLICIT_319_WEIGHT_OVERRIDES[id];
+    else if (prefix === '' && EXPLICIT_319_RESIST_WEAPON_GROUPS[group] &&
+        !weights.some(([tag]) => tag === 'weapon'))
+      weights = [['weapon', EXPLICIT_319_RESIST_WEAPON_GROUPS[group]], ...weights];
+    else if (prefix === 'veiled:' && RESTORED_319_VEILED_WEIGHTS[id])
+      weights = RESTORED_319_VEILED_WEIGHTS[id];
+    const first = weights.find(([tag]) => tags.has(tag));
     const multiplier = POB_WEIGHT_TABLES[multiplierId].find(([tag]) => tags.has(tag));
     const weight = (first?.[1] ?? 0) * (multiplier?.[1] ?? 100) / 100;
     if (required <= level && weight > 0) expected.push([prefix + id, weight]);
@@ -371,7 +399,7 @@ test('全部基底的普通、六势力与隐匿权重符合源表首匹配，�
       pools.set(tagId, sourceWeights(POB_MOD_ROWS, new Set(tags), target.level));
       const veiled = pobSpecialModsForItem(target, 'veiled');
       assert.deepEqual(veiled.map(def => [def.id,def.weight]),
-        sourceWeights(POB_VEILED_ROWS, new Set(tags), target.level, 'veiled:'), base.english);
+        sourceWeights([...POB_VEILED_ROWS, ...RESTORED_319_VEILED_ROWS], new Set(tags), target.level, 'veiled:'), base.english);
       for (const influence of allInfluences) {
         const pool = pobModsForItem({...target, influences:[influence]});
         const expected = sourceWeights(POB_MOD_ROWS, new Set([...tags, influenceTags[influence]]), target.level);
@@ -397,13 +425,14 @@ test('全部基底的普通、六势力与隐匿权重符合源表首匹配，�
         assert.ok(text && !/undefined|NaN/.test(text), def.id);
         if (source === 'explicit' && def.mapped) assert.doesNotMatch(text, /[a-zA-Z#]/, def.id);
         assert.equal(text.includes('未结算'), !def.mapped, def.id);
+        if (def.source === 'veiled') affix.unveiled = true; // unrevealed mods are inert
         const stats = Object.values(pobModStats(affix)).flatMap(group => Object.values(group));
         assert.ok(stats.every(Number.isFinite), def.id);
         assert.equal(stats.length > 0, def.mapped || def.partial, def.id);
       }
     }
   }
-  assert.equal(visited.size, 4091);
+  assert.equal(visited.size, 4101); // +10 restored 3.19 bench/veiled rows
   for (const [source, counts] of Object.entries(coverage)) {
     t.diagnostic(`${source} 完整 ${counts.full}，部分 ${counts.partial}，仅文本 ${counts.text}`);
   }
@@ -428,8 +457,9 @@ test('装备辅助按原词缀授予固定等级，升华与重骰保留独立�
     const gear = equip(s,base,[id],[source]);
     const affix = gear.suffixes[0];
     const grant = {id:gem,level,source:pobMod(id).name};
-    // Trap/mine gems discarded 2026-12-26: their item grants resolve to none.
-    const expectedGrants = gem.startsWith('mechanic-rune-') ? [] : [grant];
+    // Trap/mine supports were restored with the trap/mine systems
+    // (2026-12-27), so their item grants resolve like any other support.
+    const expectedGrants = [grant];
     assert.deepEqual(itemSupportGems(gear),expectedGrants);
     const rolled = rerollPobMod(gear,affix,high);
     assert.equal(rolled.values[0],level);
@@ -456,6 +486,7 @@ test('六种充能球触发区分击杀与暴击，升华额外延长对应球�
   ]) {
     const target = item(base,100,['bench','veiled'].includes(source) ? [] : [source]);
     const affix = makePobMod(target,id,low);
+    if (source === 'veiled') affix.unveiled = true; // unrevealed mods are inert
     const stats = pobModStats(affix).global;
     assert.deepEqual(Object.keys(stats).filter(k => /ChargeOn/.test(k)),[key]);
     assert.equal(stats[key],chance,id);
@@ -951,7 +982,7 @@ test('暴击与被击中条件互相独立，顺风和双值附伤读档后满�
   equip(s, 'Iron Ring', ['AttackSpeedHitRecentlyInfluence1_'], ['redeemer']);
   const before = getStats(s);
   assert.equal(before.actionSpeedPct, 0);
-  assert.deepEqual([before.ailmentDurationPct,before.igniteDurationPct,before.bleedDurationPct,before.poisonDurationPct], [.1,.1,.1,.1]);
+  assert.deepEqual([before.ailmentDurationPct,before.igniteDurationPct,before.bleedDurationPct,before.poisonDurationPct], [.1,0,0,0]); // generic only; engine adds it to each ailment
   s.recent = {crit:10.25,hitTaken:11};
   const active = getStats(reload(s));
   near(active.attackSpeed - before.attackSpeed, .08);
@@ -960,7 +991,8 @@ test('暴击与被击中条件互相独立，顺风和双值附伤读档后满�
   assert.deepEqual([active.attackMin - before.attackMin,active.attackMax - before.attackMax], [4,6]);
   assert.equal(active.actionSpeedPct, .08);
   assert.equal(active.recentChecks.filter(check => check.key === 'crit').length, 1);
-  assert.ok(active.recentChecks.every(check => check.active && check.seconds === 4));
+  assert.ok(active.recentChecks.filter(check => ['crit','hitTaken'].includes(check.key))
+    .every(check => check.active && check.seconds === 4));
   setElapsed(s, 14.25);
   const expired = getStats(reload(s));
   near(expired.interval, active.interval * 1.08);

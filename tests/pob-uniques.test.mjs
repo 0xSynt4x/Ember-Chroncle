@@ -268,7 +268,7 @@ test('属性严格比较、低血与左栏魔法戒指分别控制免疫和暴�
 test('暮光长杖根据实际暴击和非暴击分别计时，四秒与八秒效果精确失效', () => {
   const game = fight('Duskdawn');
   const initial = getStats(game);
-  near(initial.critMulti, 1.65 + initial.block);
+  near(initial.critMulti, 1.5 + initial.block); // base crit multiplier is 150%
   game.seed = 1;
   advanceGame(game, .25);
   assert.equal(game.lastHit.crit, true);
@@ -456,6 +456,7 @@ test('诗人之笔按角色等级整档提高宝石与攻击伤害，实用主�
     const item = applyBase(generateItem(game, 100, 'rare', slot), base);
     item.prefixes = [];
     item.suffixes = [makePobMod(item, 'Strength6', () => .99999)];
+    item.sockets = undefined; // generated sockets would pollute empty-socket counts below
     game.equipment[slot] = item;
   }
   pen.sockets = createSocketLayout(['蓝','白','红'], [[0,1],[2]]);
@@ -575,19 +576,31 @@ test('点燃加速使每秒伤害与持续时间反向变化，总伤害保持�
 test('裂风按死亡时的冻结与感电状态独立提高实际掉落稀有度', () => {
   const game = fight('Windripper', 'ranger');
   assert.ok(perform(game, 'allocate-path', {nodeId:'pob-59370'}).ok);
-  const drop = (seed, frozen, shocked) => {
-    const state = structuredClone(game);
-    state.seed = seed;
-    Object.assign(state.enemy, {hp:1, ailments:[{kind:'bleed',rate:1e4,remaining:1}],
-      frozen:frozen ? 1 : 0, shockTime:shocked ? 1 : 0, shock:.2});
-    advanceGame(state, .25);
-    return state.inventory.at(-1).rarity;
+  near(getStats(game).frozenItemRarity, .3);
+  near(getStats(game).shockedItemRarity, .3);
+  // Quantity is rolled per kill, so compare rarity distributions over fixed
+  // seeds instead of a single guaranteed drop.
+  const score = {normal:0, magic:1, rare:2, unique:3};
+  const tally = (frozen, shocked) => {
+    let items = 0, total = 0;
+    for (let seed = 1; seed <= 256; seed++) {
+      const state = structuredClone(game);
+      state.seed = seed;
+      state.autoSalvage = 'off'; // observe raw drops, not auto-sold salvage
+      state.autoSellTier = -1;
+      const before = state.inventory.length;
+      Object.assign(state.enemy, {hp:1, ailments:[{kind:'bleed',rate:1e4,remaining:1}],
+        frozen:frozen ? 1 : 0, shockTime:shocked ? 1 : 0, shock:.2});
+      advanceGame(state, .25);
+      for (const item of state.inventory.slice(before)) { items++; total += score[item.rarity]; }
+    }
+    return total / items;
   };
-  assert.equal(drop(11, false, false), 'magic');
-  assert.equal(drop(11, true, false), 'rare');
-  assert.equal(drop(11, false, true), 'rare');
-  assert.equal(drop(14, false, true), 'magic');
-  assert.equal(drop(14, true, true), 'rare');
+  const plain = tally(false, false), frozen = tally(true, false);
+  const shocked = tally(false, true), both = tally(true, true);
+  assert.ok(frozen > plain, `frozen ${plain} -> ${frozen}`);
+  assert.ok(shocked > plain, `shocked ${plain} -> ${shocked}`);
+  assert.ok(both >= frozen && both >= shocked, `both ${both} vs ${frozen}/${shocked}`);
 });
 
 test('当前传奇按原文区分火焰转混沌、全元素转混沌及额外混沌伤害', () => {
@@ -655,7 +668,9 @@ test('传奇专属基底只通过指定传奇创建，126 件新匹配传奇都�
   for (const base of UNIQUE_BASES) {
     assert.ok(!ITEM_BASES.includes(base));
     assert.ok(!basesFor(base.slot, base.weaponType).includes(base));
-    assert.deepEqual(pobUniquesFor(base.id), []);
+    // Drop-pool ruling: restricted uniques are in the ordinary pool, but a
+    // unique-only base only ever yields its designated uniques.
+    assert.ok(pobUniquesFor(base.id).every(def => def.baseId === base.id && def.restricted), base.english);
     assert.ok(newlyMatched.some(def => def.baseId === base.id && def.restricted), base.english);
   }
   const game = createGame('witch', 901);
@@ -680,9 +695,9 @@ test('结界在指定传奇、图鉴、读档与远古石变更中保持一致',
   const factor = 1 + pobUniqueStats(item).local.wardPct;
   assert.equal(gearStats(item).global.ward, item.base.ward * item.defenseRoll * factor);
   const view = legendView(game, 'helmet', undefined, def.id);
-  assert.match(view.body, /Faithguard.*符文战盔/);
+  assert.match(view.body, /信仰之卫 · 符文战盔/);
   assert.match(view.body, /基底结界 41–47/);
-  assert.doesNotMatch(view.actions, /Faithguard/);
+  assert.match(view.actions, /兑换「信仰之卫」/);
   game.inventory.push(item);
   game.currency.ancient = 1;
   assert.ok(perform(game, 'craft', {id:item.id, currency:'ancient'}).ok);
@@ -1006,7 +1021,7 @@ test('武器和盾牌局部属性与全域修正分离，复合词条共享数�
   const conditional = make(find('Dusktoe'));
   assert.equal(pobUniqueStats(conditional).global.chaosResistance, undefined);
   // 药剂期间才生效的条件词条：数值受条件门控，但词条本身已生效，不标未生效。
-  assert.match(pobUniqueLines(conditional).at(-1).text, /during any Flask Effect/);
+  assert.match(pobUniqueLines(conditional).at(-1).text, /任意药剂效果期间/);
   assert.doesNotMatch(pobUniqueLines(conditional).at(-1).text, /未生效/);
   assert.equal(pobUniqueStats(make(find('Echoforge'))).global.maxHp, -200);
   assert.equal(pobUniqueStats(make(find('Echoforge'))).local.localAttackSpeed, .16);

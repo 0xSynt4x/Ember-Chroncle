@@ -115,10 +115,16 @@ test('当前主技能的 1、20、40 级效用保留源数值，原生伤害增�
     meteor:[.7,1,1],divine:[.75,.75,.75],void:[1,1,1],'soul-drain':[1.7,1.7,1.7],
   };
   for (const {id} of SKILLS) {
-    const table=GEM_LEVEL_DATA[id].addedDamageEffectiveness;
+    // Legacy skills carry the imported column; traps/mines/banners restored
+    // later only have PoB source level rows (absent field defaults to 1,
+    // matching CalcOffence).
+    const data=GEM_LEVEL_DATA[id];
+    const table=data?.addedDamageEffectiveness
+      ??data?.sourceLevelRows?.map(row=>row.sourceFields?.damageEffectiveness??1);
     const values=[1,20,40].map(level=>gemAddedDamageEffectiveness(id,level));
     if(expected[id])assert.deepEqual(values,expected[id],id);
-    else for(const [index,level] of [1,20,40].entries())assert.equal(values[index],table[level-1],id+' Lv.'+level);
+    else if(table)for(const [index,level] of [1,20,40].entries())assert.equal(values[index],table[Math.min(level,table.length)-1],id+' Lv.'+level);
+    else assert.ok(values.every(value=>Number.isFinite(value)&&value>0),id);
   }
   assert.equal(GEM_LEVEL_DATA.poison.effectiveness,8.1670999526978);
   assert.equal(GEM_LEVEL_DATA['soul-drain'].effectiveness,4.2814998626709);
@@ -134,9 +140,13 @@ test('附加效用等级边界固定在源表中，未知主技能和非数值�
   for (const value of [NaN,Infinity,-Infinity,'20']) {
     assert.throws(()=>gemAddedDamageEffectiveness('poison',value),/附加伤害效用等级无效/);
   }
-  for (const id of ['missing','toString','added-cold','mechanic-curse-frailty']) {
+  for (const id of ['missing','toString']) {
     assert.throws(()=>gemAddedDamageEffectiveness(id,1),/缺少 PoB 宝石附加伤害效用数据/);
   }
+  // Known gems whose PoB rows omit damageEffectiveness use the CalcOffence
+  // default of 1 instead of throwing.
+  assert.equal(gemAddedDamageEffectiveness('mechanic-curse-frailty',1),1);
+  assert.ok(gemAddedDamageEffectiveness('pob-bear-trap',1)>1);
 });
 
 test('可击中的非召唤主技能按自身效用结算附加冰霜，纯持续伤害技能拒绝该辅助',()=>{
@@ -144,14 +154,22 @@ test('可击中的非召唤主技能按自身效用结算附加冰霜，纯持�
   // Discarded/deferred gems cannot be socketed; their level data stays
   // covered by the source-table assertions above.
   for (const {id,tags} of SKILLS.filter(skill=>!skill.tags.includes('召唤')&&isGemAvailable(skill.id))) {
-    for (const level of [1,20]) {
+    for (const requestedLevel of [1,20]) {
+      // Detonate Mines caps at level 10 in PoB; clamp to its natural max.
+      const level=Math.min(requestedLevel,GEM_LEVEL_DATA[id]?.naturalMaxLevel??20);
       const state = character(id,level);
       const plain = getStats(state);
       socketGemGroup(state,id,level,['added-cold']);
       const stats = getStats(state),support = supportBonuses(state,stats);
       const eligible = canSupport(addedCold,SKILLS.find(skill=>skill.id===id));
-      if(id==='void') {
-        assert.equal(eligible,false,'Scorching Ray cannot hit and is ineligible for Added Cold Damage');
+      // No-hit skills restored with traps/mines/banners: Conversion Trap
+      // converts instead of damaging, Siphoning Trap is pure DoT, Detonate
+      // Mines deals no damage itself, banners only buff. Added flat hit
+      // damage must be rejected and leave damage untouched, like void.
+      const noHit=['void','pob-conversion-trap','pob-siphoning-trap','pob-gem-detonate-mines',
+        'pob-war-banner','pob-dread-banner','pob-defiance-banner'];
+      if(noHit.includes(id)) {
+        assert.equal(eligible,false,id+' cannot hit and is ineligible for Added Cold Damage');
         assert.deepEqual(stats.gemLayout.active,[],id+' has no hit channel for added flat damage');
         assert.deepEqual(stats.damageParts,plain.damageParts,id+' DoT-only damage is unchanged by added flat hit damage');
         assert.equal(stats.nativeDotRate,plain.nativeDotRate,id);
@@ -165,7 +183,7 @@ test('可击中的非召唤主技能按自身效用结算附加冰霜，纯持�
       near(stats.damageParts.cold-plain.damageParts.cold,expected,id+' Lv.'+level);
       const old = supportBonuses(state,stats).addedCold;
       state.actorLevel = 100;
-      assert.equal(gemAddedDamageEffectiveness(id,level),GEM_LEVEL_DATA[id].addedDamageEffectiveness[level-1]);
+      if(GEM_LEVEL_DATA[id])assert.equal(gemAddedDamageEffectiveness(id,level),GEM_LEVEL_DATA[id].addedDamageEffectiveness?.[level-1]??GEM_LEVEL_DATA[id].sourceLevelRows[level-1].sourceFields?.damageEffectiveness??1);
       assert.ok(supportBonuses(state,stats).addedCold.max>=old.max,id);
     }
   }

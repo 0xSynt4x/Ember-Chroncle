@@ -311,7 +311,7 @@ test('普通敌人、首领和巅峰首领切换时刷新异能，击杀后加�
   equip(s, item);
   const normal = getStats(s);
   s.running = true;
-  s.zoneKills[s.zoneId] = 9;
+  s.zoneKills[s.zoneId] = 19; // story boss every 20 packs
   advanceGame(s, .25);
   assert.ok(s.enemy.isBoss);
   const boss = getStats(s);
@@ -439,9 +439,10 @@ test('异能物理转混沌与三种额外伤害沿用原始物理基数，火�
 function encounter(s, boss = false) {
   s.running = true;
   s.autoFlask = false;
+  for (const slot of s.flasks) slot.mode = 'off'; // per-bottle auto-drink isolation
   s.playerHp = getStats(s).maxHp / 2;
   s.mana = getStats(s).manaCap;
-  if (boss) s.zoneKills[s.zoneId] = 9;
+  if (boss) s.zoneKills[s.zoneId] = 19; // story boss every 20 packs
   advanceGame(s, .25);
   Object.assign(s.enemy, {hp:1e6, maxHp:1e6, interval:10, damage:0});
   assert.equal(s.enemy.isBoss, boss);
@@ -462,7 +463,7 @@ test('手套的攻击命中怒火适用于近战与弓，法术跳过，连续�
     equip(s, item);
     encounter(s);
     assert.equal(getStats(s).rageOnHit, gain);
-    assert.equal(getStats(s).rageOnCounter, 2);
+    assert.equal(getStats(s).rageOnCounter ?? 0, 0); // retaliation skills are not implemented (discarded)
     hit(s);
     assert.equal(s.rage.value, gain);
     const resumed = reload(s);
@@ -669,12 +670,18 @@ test('异能行动速度缩短技能间隔，感电效果和持续时间由不�
   near(getStats(s).interval, interval / 1.04);
   equip(s, item);
   for (const [source, power, duration] of [
-    ['IncreasedAilmentEffectOnEnemies',.08 * 1.14,2], ['IncreasedAilmentDuration',.08,2 * 1.13],
+    // Base shock effect is 10%; shock itself is chance-based, so search seeds.
+    ['IncreasedAilmentEffectOnEnemies',.1 * 1.14,2], ['IncreasedAilmentDuration',.1,2 * 1.13],
   ]) {
     select(item, 'ichor', `${source}EldritchImplicit1`);
-    const fight = reload(s);
-    encounter(fight);
-    hit(fight);
+    let fight;
+    for (let seed = 10000; seed < 10100 && !fight; seed++) {
+      const candidate = reload(s);
+      encounter(candidate);
+      hit(candidate, seed);
+      if (candidate.enemy.shockTime > 0) fight = candidate;
+    }
+    assert.ok(fight, source);
     near(fight.enemy.shock, power);
     near(fight.enemy.shockTime, duration);
     near(reload(fight).enemy.shockTime, duration);
@@ -777,10 +784,11 @@ test('首领限定偷取在击杀后保留已产生的恢复量，读档后对�
   encounter(s, true);
   const rate = getStats(s).fireLifeLeech;
   assert.ok(rate > 0);
-  s.enemy.hp = 10;
+  s.enemy.hp = 1;
+  if (s.enemy.pack) s.enemy.pack.lastHp = 1;
   hit(s);
   assert.equal(s.enemy, null);
-  near(s.leech.life[0].remaining, 10 * rate);
+  near(s.leech.life[0].remaining, 1 * rate);
   const loaded = reload(s);
   assert.deepEqual(loaded.leech, s.leech);
   near(getStats(loaded).fireLifeLeech, 0);
@@ -789,7 +797,7 @@ test('首领限定偷取在击杀后保留已产生的恢复量，读档后对�
   loaded.enemy.hp = loaded.enemy.maxHp = 1e6;
   hit(loaded);
   assert.equal(loaded.leech.life.length, 1);
-  near(loaded.leech.life[0].remaining, 10 * rate * 2.5 / 3);
+  near(loaded.leech.life[0].remaining, 1 * rate * 2.5 / 3);
 });
 
 test('衣甲的生命和护盾恢复速度分别提高实战再生和充能', () => {

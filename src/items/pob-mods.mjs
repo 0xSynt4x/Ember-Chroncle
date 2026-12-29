@@ -81,7 +81,9 @@ for (const [key, stat, label] of [
   ['Energy Shield Recovery rate','energyShieldRecoveryRatePct','能量护盾恢复速度'],
   ['Effect of your Marks','markEffectPct','印记诅咒效果'],
   ['Effect of Non-Damaging Ailments','nonDamagingAilmentEffect','非伤害型异常状态效果'],
-  ['Duration of Ailments on Enemies',['ailmentDurationPct','igniteDurationPct','poisonDurationPct','bleedDurationPct'],'对敌异常状态持续时间'],
+  // Generic ailment duration only: the engine already adds ailmentDurationPct
+  // to each specific duration, so also writing the specific fields double-counts.
+  ['Duration of Ailments on Enemies','ailmentDurationPct','对敌异常状态持续时间'],
   ['Attack Damage','attackPct','攻击伤害'], ['Melee Damage','meleePct','近战伤害'], ['Projectile Damage','projectilePct','投射物伤害'],
   ['Area Damage','areaPct','范围伤害'], ['Damage over Time','dotPct','持续伤害'], ['Skill Effect Duration','skillDurationPct','技能持续时间'],
   ['Strength','strengthPct','力量'], ['Dexterity','dexterityPct','敏捷'], ['Intelligence','intelligencePct','智慧'],

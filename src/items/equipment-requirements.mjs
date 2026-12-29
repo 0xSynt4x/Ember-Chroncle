@@ -20,8 +20,18 @@ export function setEquipmentStatsResolver(resolve) {
   statsResolver = resolve;
 }
 
+let resolvingStats = false;
 export function resolvedEquipmentStats(s) {
-  return s.equipmentResolved ? null : statsResolver?.(s) ?? null;
+  // Re-entrancy guard: resolving equipment evaluates unique lines, and
+  // empty-socket conditions ask socketInfo for stats again. Without this
+  // the cycle getStats -> resolveEquipment -> pobUniqueStats ->
+  // emptySockets -> socketInfo -> getStats recurses until stack overflow
+  // (The Untouched Soul). Inner callers fall back to raw equipment.
+  if (s.equipmentResolved || resolvingStats) return null;
+  if (!statsResolver) return null;
+  resolvingStats = true;
+  try { return statsResolver(s) ?? null; }
+  finally { resolvingStats = false; }
 }
 
 // Initial equip passes stats with the destination slot empty. Worn equipment

@@ -168,6 +168,7 @@ test('附近稀有传奇敌人的工艺与隐匿区间沿用单手和双手源�
     assert.ok(definition?.mapped, id);
     assert.deepEqual(definition.ranges, [{min,max,step:1}], id);
     const affix = makePobMod(item,id,low);
+    if (source === 'veiled') affix.unveiled = true; // unrevealed mods are inert
     assert.deepEqual(pobModStats(affix), {local:{},global:{[key]:min / 100}});
     assert.ok(validatePobMod(item,'suffixes',affix));
     assert.doesNotMatch(pobModText(affix), /未结算/);
@@ -199,7 +200,8 @@ test('猎人三种汇流为同级互斥变体，词缀行顺序不会伪造成�
 test('工艺台真实加词缀后，首领遭遇激活附近条件，离场和读档同步撤销', () => {
   const state = createGame('warrior', 867);
   state.level = 100;
-  
+  state.currency.chaos = 100; // bench recipes charge real currency
+
   const item = gear(state, 'Rusted Hatchet');
   equipGemAttributes(state);
   selectSkill(state,state.skillId);
@@ -209,7 +211,7 @@ test('工艺台真实加词缀后，首领遭遇激活附近条件，离场和�
   const value = item.suffixes[0].values[0] / 100;
   assert.equal(getStats(state).critMulti, before.critMulti);
   assert.equal(getStats(state).rareOrUniqueEnemyNearby, false);
-  state.zoneKills[0] = 9;
+  state.zoneKills[0] = 19; // story boss every 20 packs
   state.running = true;
   advanceGame(state, .25);
   assert.equal(state.enemy.isBoss, true);
@@ -229,7 +231,7 @@ test('附近条件的攻击速度实际加快挂机首领输出，普通木桩�
   const item = gear(state, 'Stone Axe');
   equipGemAttributes(state);
   selectSkill(state,state.skillId);
-  item.suffixes.push(makePobMod(item,'veiled:JunMasterVeiledAttackSpeedPercentIfRareOrUniqueEnemyNearby2h',low));
+  item.suffixes.push({...makePobMod(item,'veiled:JunMasterVeiledAttackSpeedPercentIfRareOrUniqueEnemyNearby2h',low),unveiled:true});
   const control = structuredClone(state);
   control.equipment.weapon.suffixes = [];
   for (const boss of [false,true]) {
@@ -333,6 +335,7 @@ test('图腾放置工艺、隐匿和精华保留各自的等级区间与词缀�
     assert.deepEqual([definition.level,definition.tier,definition.group],[level,tier,'SummonTotemCastSpeed'],id);
     assert.deepEqual(definition.ranges,[{min,max,step:1}],id);
     const affix = makePobMod(item,id,low);
+    if (source === 'veiled') affix.unveiled = true; // unrevealed mods are inert
     assert.deepEqual(pobModStats(affix),{local:{},global:{totemPlacementSpeed:min / 100}},id);
     assert.doesNotMatch(pobModText(affix),/未结算/);
     assert.equal(makePobMod({...item,level:level-1},id,low),null,id);
@@ -344,7 +347,8 @@ test('图腾放置工艺、隐匿和精华保留各自的等级区间与词缀�
 test('真实图腾工艺缩短自动放置等待，读档后继续挂机并提前产生图腾命中', () => {
   const state = createGame('witch',874);
   state.level = 100;
-  
+  state.currency.chaos = 100; // bench recipes charge real currency
+
   equipGemAttributes(state);
   const boots = gear(state,'Wool Shoes');
   assert.ok(perform(state,'bench',{id:boots.id,mod:'bench:566'}).ok);
@@ -441,7 +445,8 @@ test('督军升华召唤物生命回复在挂机中逐帧恢复受伤侍从，�
 test('冰缓感电效果工艺以负向属性接入角色异常状态，按源区间叠加', () => {
   const state = createGame('witch',877);
   state.level = 100;
-  
+  state.currency.chaos = 100; // bench recipes charge real currency
+
   for (const [id,min,max] of [['bench:230',24,30],['bench:231',31,40]]) {
     const boots = gear(state,'Wool Shoes');
     const definition = pobSpecialModsForItem(boots,'bench').find(mod => mod.id === id);

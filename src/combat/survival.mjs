@@ -20,12 +20,13 @@ export function survivalStats(r){
   r.chaosImmune=!!r.chaosInoculation;
   if(r.chaosInoculation){r.fullLife=r.maxHp=1;r.barrierMax+=Math.ceil(fullLife*.8);}
   // Mask of the Spirit Drinker / Stitched Demon: cannot gain energy
-  // shield (and it starts at zero), so the pool itself is zero.
+  // shield (and it starts at zero), so the current pool stays zero.
+  // Maximum energy shield still exists: the masks' life-regen tiers and
+  // Ephemeral Edge scale from it, so keep r.energyShield and only zero
+  // the gainable pool (barrier clamps to barrierMax everywhere).
   if(r.cannotGainEnergyShield){
-    // Both masks also state energyShieldStartsAtZero; with no way to
-    // gain ES the pool stays at that zero.
     void r.energyShieldStartsAtZero;
-    r.barrierMax=0;r.energyShield=0;
+    r.barrierMax=0;
   }
   r.chargeDelay=2/Math.max(.01,1+(r.fasterESRecharge||0));
   r.manaBeforeLife=r.mindOverMatter ? .4 : 0;

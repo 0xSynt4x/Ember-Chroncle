@@ -88,8 +88,10 @@ export function gemTrainingCap(id) {
   return Number.isInteger(naturalMaxLevel)?Math.min(20,naturalMaxLevel):20;
 }
 
+const isAncestralTotem = id => Object.hasOwn(ANCESTRAL_TOTEMS, id);
+
 export function gemManaCost(id, level = 1) {
-  if (ANCESTRAL_TOTEMS[id]) return ancestorTotemLevel(id, level).manaCost;
+  if (isAncestralTotem(id)) return ancestorTotemLevel(id, level).manaCost;
   const {source, index} = gemLevelRow(id, level, '消耗');
   return source.sourceLevelRows?.[index]?.sourceFields?.cost?.Mana ?? source.manaCosts?.[index] ?? 0;
 }
@@ -102,10 +104,16 @@ export function gemSupportManaMultiplier(id, level = 1) {
 }
 
 export function gemAddedDamageEffectiveness(id, level = 1) {
-  if (ANCESTRAL_TOTEMS[id]) return ancestorTotemLevel(id, level).damagePct / 100;
+  if (isAncestralTotem(id)) return ancestorTotemLevel(id, level).damagePct / 100;
   const {source, index} = gemLevelRow(id, level, '附加伤害效用');
-  if (!source.addedDamageEffectiveness) throw Error(`缺少 PoB 宝石附加伤害效用数据：${id}`);
-  return source.addedDamageEffectiveness[index];
+  if (source.addedDamageEffectiveness) return source.addedDamageEffectiveness[index];
+  // Traps/mines/banners restored after the legacy import carry no
+  // addedDamageEffectiveness column; their PoB level rows do. Mirror
+  // CalcOffence: grantedEffectLevel.damageEffectiveness or 1.
+  const rows = source.sourceLevelRows;
+  if (!Array.isArray(rows) || rows.length !== source.cap)
+    throw Error(`缺少 PoB 宝石附加伤害效用数据：${id}`);
+  return rows[index]?.sourceFields?.damageEffectiveness ?? 1;
 }
 
 export function resolveGemLevel(id, base, stats, socketed) {
@@ -122,7 +130,7 @@ export function resolveGemLevel(id, base, stats, socketed) {
 }
 
 export function gemRequirements(id, level, stats) {
-  if (ANCESTRAL_TOTEMS[id]) {
+  if (isAncestralTotem(id)) {
     const row = ancestorTotemLevel(id, level);
     const multiplier = Math.max(0, 1 + (stats?.globalAttributeRequirementsPct || 0));
     return {level: row.levelRequirement,
