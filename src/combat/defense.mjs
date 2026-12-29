@@ -287,6 +287,10 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     // Reduced <type> Damage taken (corruption implicits): less taken of
     // that type after resistance, both attack and spell portions.
     amount *= Math.max(0, 1 - (r[type + 'DamageTakenLessPct'] || 0));
+    // Pantheon reduced elemental/chaos damage taken (Lunaris/Solaris/
+    // Shakari upgrades), settled per typed portion after resistance.
+    if(elements.includes(type))amount*=Math.max(0,1-(r.elementalDamageTakenLessPct||0));
+    if(type==='chaos')amount*=Math.max(0,1-(r.chaosDamageTakenLessPct||0));
     // B13b: Armour also applies to the named type (Doryani's Prototype /
     // The Fourth Vow): the armour fraction of the physical reduction is
     // applied after resistance, like armour applying to that hit portion.
@@ -318,8 +322,10 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   {
     const source = enemySource(s.enemy);
     const share = source.projectileShare;
-    if (share > 0 && r.avoidProjectilesWhilePhasingChance > 0 &&
-        rollSeed() < Math.min(1, r.avoidProjectilesWhilePhasingChance)) {
+    if (share > 0 && ((r.avoidProjectilesWhilePhasingChance || 0)
+        + (r.avoidProjectilesChance || 0)) > 0 &&
+        rollSeed() < Math.min(1, (r.avoidProjectilesWhilePhasingChance || 0)
+          + (r.avoidProjectilesChance || 0))) {
       for (const type of damageTypes)
         attackByType[type] *= 1 - share;
     } else {
@@ -421,7 +427,8 @@ export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
 export function expectedIncoming(s,r,raw){
   const {attack,spell}=incomingDamageBySource(s,r,raw);
   const blockEffect=blockedHitFraction(r);
-  const attackTaken=attack*(1-(r.block||0)*(1-blockEffect));
+  const attackTaken=attack*(1-(r.block||0)*(1-blockEffect))
+    *(1-Math.min(.75,r.attackDodgeChance||0));
   const spellTaken=spell*(1-(r.spellBlock||0)*(1-blockEffect))*(1-(r.spellDodge||0));
   return attackTaken+spellTaken*(1-(r.suppression||0)*suppressionFraction(r));
 }

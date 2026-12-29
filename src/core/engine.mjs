@@ -1,8 +1,9 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
-import {banditReward,pantheonEffects,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
+import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
 import {monsterBaseLife,monsterBaseDamage,mapLifePct,mapDamagePct,mapBossLifePct} from '../data/monster-data.mjs';
+import {MAP_CATALOG} from '../data/map-data.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
@@ -61,7 +62,7 @@ import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBur
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
-import {createGround,applyGroundStats,tickHostileGround,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
+import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra,inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>ascendancyPointsFor(s.labyrinths||[]);
@@ -136,6 +137,64 @@ function recently(s,key,seconds){
   if(key==='warcry')return recentWarcryCount(s,seconds)>0;
   const age=s.elapsed-s.recent[key];
   return age>=0&&age<seconds;
+}
+// Campaign rewards (bandit + pantheon) fold into the panel before damage,
+// regen and mana derivations, so every channel settles for real. Dynamic
+// pantheon conditions read live combat state; pantheonSignature below
+// invalidates the stats cache when any condition flips.
+function pantheonContext(s,result){
+  const fullLife=result?.fullLife||Math.round((result?.maxHp||s.playerHp||1)*(1+(result?.hpPct||0)));
+  return {
+    nearbyEnemies:s.enemy?.hp>0?(s.enemy.pack?.alive??s.enemy.packSize??1):0,
+    hitRecently:recently(s,'hitTaken',4),
+    takenCritRecently:s.elapsed-(s.recentCritTakenAt??-99)<4,
+    stoppedTakingDotRecently:!s.takingDot&&s.elapsed-(s.dotStoppedAt??-99)<4,
+    stationarySeconds:s.enemy?.hp>0?Math.max(0,s.elapsed-(s.enemy.startedAt??s.elapsed)):0,
+    hitsTakenRecently:(s.recentHitTakenAts||[]).filter(at=>s.elapsed-at<4).length,
+    onBurningGround:hostileGroundActive(s,'burning'),
+    onCausticGround:hostileGroundActive(s,'desecrated'),
+    lifeFlaskUsedRecently:recently(s,'lifeFlask',4),
+    lowLife:fullLife>0&&s.playerHp<=fullLife*.5,
+    inCombat:s.enemy?.hp>0,
+    stunnedOrBlockedStunRecently:s.elapsed-(s.recentStunAt??-99)<2
+      ||s.elapsed-(s.blockedStunningHitAt??-99)<2,
+  };
+}
+function pantheonSignature(s,stats){
+  if(!s.pantheonMajor&&!s.pantheonMinor)return '';
+  const c=pantheonContext(s,stats);
+  return [s.pantheonMajor,s.pantheonMinor,(s.pantheonUpgrades||[]).join('+'),
+    Math.min(8,c.nearbyEnemies),c.hitRecently?1:0,c.takenCritRecently?1:0,
+    c.stoppedTakingDotRecently?1:0,Math.min(3,Math.floor(c.stationarySeconds)),
+    Math.min(5,c.hitsTakenRecently),c.onBurningGround?1:0,
+    c.onCausticGround?1:0,c.lifeFlaskUsedRecently?1:0,c.lowLife?1:0,
+    c.inCombat?1:0,c.stunnedOrBlockedStunRecently?1:0].join(',');
+}
+function applyCampaignRewards(s,result){
+  const bandit=banditReward(s.bandit);
+  if(bandit){const b=bandit.stats;
+    if(b.elementalResistance)result.resistance+=b.elementalResistance;
+    if(b.critMulti)result.critMulti+=b.critMulti;
+    if(b.movementSpeed)result.movementSpeed+=b.movementSpeed;
+    if(b.attackSpeed)result.attackSpeed+=b.attackSpeed;
+    if(b.castSpeed)result.castSpeed+=b.castSpeed;
+    if(b.lifeRegenPct)result.lifeRegenPct=(result.lifeRegenPct||0)+b.lifeRegenPct;
+    if(b.physicalPct)result.physicalPct=(result.physicalPct||0)+b.physicalPct;
+    if(b.manaRegenFlat)result.bonusManaRegen=(result.bonusManaRegen||0)+b.manaRegenFlat;
+    if(b.attackDodgeChance)result.attackDodgeChance=Math.min(.75,(result.attackDodgeChance||0)+b.attackDodgeChance);
+    if(b.spellDodgeChance)result.banditSpellDodgeChance=b.spellDodgeChance;
+    if(b.physicalDamageReduction)result.physicalReduction=(result.physicalReduction||0)+b.physicalDamageReduction;
+  }
+  try{
+    const pan=pantheonEffects(s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades||[]);
+    result.pantheonLines=pan.lines;result.pantheonStats=pan.stats;
+    const runtime=pantheonRuntimeStats(s.pantheonMajor,s.pantheonMinor,
+      s.pantheonUpgrades||[],pantheonContext(s,result));
+    for(const [key,value] of Object.entries(runtime)){
+      if(typeof value==='number'&&value!==1)result[key]=(result[key]||0)+value;
+      else result[key]=value;
+    }
+  }catch{result.pantheonLines=[];result.pantheonStats={};}
 }
 function targetOffenseConditions(s){
   const enemy=s.enemy,ailments=enemy?.ailments||[];
@@ -301,6 +360,8 @@ function deploymentSignatureOf(s){
   }).join(',');
 }
 function needsRefresh(s,stats){
+  if(stats.pantheonSignature!==undefined
+    &&stats.pantheonSignature!==pantheonSignature(s,stats))return true;
   if(stats.specialRulesSignature!==undefined
     &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
   if(stats.elderShaperSignature!==undefined&&stats.elderShaperSignature!==elderShaperSignature(s,stats))return true;
@@ -511,7 +572,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -1479,6 +1540,7 @@ const statsCache=new WeakMap();
 function statsFingerprint(s,context){
   return JSON.stringify([
     s.level,s.classId,s.ascendancy,s.ascAllocated,s.allocated,s.clusterAlloc,
+    s.bandit,s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades,s.labyrinths,s.bosses,
     // s.gems/s.gemQuality are projections of gemInstances + context
     // (below); stringifying both full catalogues cost more than it saved.
     s.equipment,s.jewels,s.skillId,s.supports,s.socketSlot,
@@ -1946,6 +2008,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.critMulti+=result.critMultiIfChannellingPct;
   mergeStats(result,activeTinctureStats(s,skill,result));
   applyGroundStats(s,result);
+  applyCampaignRewards(s,result);
   result.linkBuffs=linkBuffs(s,result);
   if(result.linkBuffs.allyCritMultiBonus){
     result.minionCritMulti=(result.minionCritMulti||0)+result.linkBuffs.allyCritMultiBonus/100;
@@ -2888,6 +2951,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.critChance=clamp(result.critChance*(1+result.suppression),0,.6);
   result.spellDodge=0;
   if(result.acrobatics){result.spellDodge=Math.min(.75,result.suppression*.5);result.suppression=0;}
+  if(result.banditSpellDodgeChance)result.spellDodge=Math.min(.75,result.spellDodge+result.banditSpellDodgeChance);
   if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
   if(skill.tags.includes('反击'))result.attackSpeed+=result.retaliationSpeed||0;
   result.attackSpeed=clamp(result.attackSpeed,0,1.5);
@@ -2895,24 +2959,15 @@ function calculateStats(s,inactiveEquipment={},context){
   // (never exceeding) the 50% hard limit. It prevents dead endgame suffixes.
   result.evasion=result.evasion<=.35?Math.max(0,result.evasion):.35+.15*(1-Math.exp(-(result.evasion-.35)/.15));
   result.resistance+=.04*chargeCounts.endurance;
-  {const completedAct=[5,10].filter(act=>s.bosses?.[ACT_FINAL_ZONES[act-1]]>0).length?([10,5].find(act=>s.bosses?.[ACT_FINAL_ZONES[act-1]]>0)||0):0;
-   result.resistance+=resistancePenalty(completedAct)/100;
-   const bandit=banditReward(s.bandit);if(bandit){const b=bandit.stats;
-     if(b.elementalResistance)result.resistance+=b.elementalResistance;
-     if(b.critMulti)result.critMulti+=b.critMulti;
-     if(b.movementSpeed)result.movementSpeed+=b.movementSpeed;
-     if(b.attackSpeed)result.attackSpeed+=b.attackSpeed;
-     if(b.castSpeed)result.castSpeed+=b.castSpeed;
-     if(b.lifeRegenPct)result.lifeRegenPct=(result.lifeRegenPct||0)+b.lifeRegenPct;
-     if(b.physicalPct)result.physicalPct=(result.physicalPct||0)+b.physicalPct;}
-   try{const pan=pantheonEffects(s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades||[]);
-     result.pantheonLines=pan.lines;result.pantheonStats=pan.stats;}catch{result.pantheonLines=[];}}
-  result.uncappedResistances={fire:result.resistance+result.fireLightningRes+result.fireResistance,cold:result.resistance+result.coldResistance,lightning:result.resistance+result.fireLightningRes+result.lightningResistance,chaos:result.chaosResistance+result.resistance*.5+result.intelligence*.001};
+  {const completedAct=[10,5].find(act=>s.bosses?.[ACT_FINAL_ZONES[act-1]]>0)||0;
+   result.resistancePenalty=resistancePenalty(completedAct)/100;
+   result.resistance+=result.resistancePenalty;}
+  result.uncappedResistances={fire:result.resistance+result.fireLightningRes+result.fireResistance,cold:result.resistance+result.coldResistance,lightning:result.resistance+result.fireLightningRes+result.lightningResistance,chaos:result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001};
   const resistCapLimit=result.imbalancedGuard?.5:.9;
   result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
   result.coldResistance=clamp(result.resistance+result.coldResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
   result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,0,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
-  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+result.resistance*.5+result.intelligence*.001,0,Math.min(resistCapLimit,.75+result.maxChaosResistance));
+  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,0,Math.min(resistCapLimit,.75+result.maxChaosResistance));
   result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   const enemyEvasion=currentArea(s).level*5*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
@@ -3099,6 +3154,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // Stamp last: the signature reads final panel values (low/full life
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
+  result.pantheonSignature=pantheonSignature(s,result);
   result.specialRulesSignature=specialRulesSignature(s,result);
   // Same reason: clusterMiscSignature reads barrierMax/area/bow fields
   // that are only final here; the mid-calculation stamp at the cluster
@@ -3156,7 +3212,7 @@ function spawnEnemy(s,player){
     hp=maxHp=memberHp*size;
   }
   pack.lastHp=hp;
-  const enemyName=isBoss?zone.boss:pick(s,zone.monsters);
+  const enemyName=isBoss?(zone.boss||`${zone.name}首领`):pick(s,zone.monsters);
   const sourceTag=classifyEnemySource(enemyName);
   s.enemy={...stats,name:enemyName,sourceKind:sourceTag.kind,sourceProjectileShare:sourceTag.projectileShare,hp,maxHp,isBoss,rarity:rolled.rarity,monsterMods:rolled.mods,actions:0,ailments:[],chill:0,chillTime:0,shock:0,shockTime:0,stun:0,intimidateUntil:(s.intimidateNextUntil>s.elapsed?s.intimidateNextUntil:0),onslaughtUntil:(s.enemyOnslaughtNextUntil>s.elapsed?s.enemyOnslaughtNextUntil:0),chaoticMightUntil:(s.enemyChaoticMightNextUntil>s.elapsed?s.enemyChaoticMightNextUntil:0),blindUntil:0,blindEvasionReduction:0,startedAt:s.elapsed,distance:isBoss?40:30,pack,packSize:pack.alive,rareCount:isBoss||rolled.rarity==='rare'?1:0,directDamage:0,dotDamage:0,cullDamage:0};s.attackTimer=0;s.enemyTimer=.4;
   if(rolled.rarity==='rare')addLog(s,'boss',`稀有敌人 ${monsterDisplayName(s.enemy)} 出现了。`);
@@ -3849,7 +3905,7 @@ function killEnemy(s,stats,context){
   addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验。`);
   if(e.isBoss){
     s.bossKills++;
-    if(active){const up=PANTHEON_GODS.flatMap(g=>g.upgrades).find(u=>u.map.replace(/ Map$/,'')===active.item.name||u.boss===e.name);
+    if(active){const up=PANTHEON_GODS.flatMap(g=>g.upgrades).find(u=>u.mapEn===MAP_CATALOG[active.item.layout]?.en);
       if(up&&!(s.pantheonUpgrades||[]).includes(up.id)){s.pantheonUpgrades=[...(s.pantheonUpgrades||[]),up.id];addLog(s,'loot','神圣之瓶捕获灵魂，万神殿升级解锁。');}}
     if(active&&s.mapHunt){
       const h=huntFor(s.mapHunt),seals=s.hunt.seals;
@@ -4278,8 +4334,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       poisonCount=Math.min(poisonCount,stats.cannotPoisonAtStacks-poisonStacksNow);
     for(let i=0;i<poisonCount;i++)
       addAilment(e,'poison',poisonRate*poisonMore,seconds);
-    if(stats.goldenRuleReflectPoison&&!stats.poisonImmune&&uniqueStates(s).poisons.length<100)
-      uniqueStates(s).poisons.push({rate:poisonRate*poisonMore,remaining:seconds});
+    if(stats.goldenRuleReflectPoison&&!stats.poisonImmune&&uniqueStates(s).poisons.length<100
+      &&!(stats.poisonImmuneAtStacks&&uniqueStates(s).poisons.length>=stats.poisonImmuneAtStacks))
+      uniqueStates(s).poisons.push({rate:poisonRate*poisonMore,
+        remaining:seconds*Math.max(0,1-(stats.poisonDurationTakenLessPct||0))});
     if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
   }
   const kineticismBleed=stats.kineticism&&isAttack&&skill.tags.includes('投射物');
@@ -4376,7 +4434,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         if((stats.igniteReflect||stats.ailmentReflect)&&s.playerAilments
             &&!(stats.igniteImmune||stats.igniteAvoidance>=1)){
           if(ignite.rate>=(s.playerAilments.rate||0))s.playerAilments.rate=ignite.rate;
-          s.playerAilments.ignite=Math.max(s.playerAilments.ignite||0,seconds);
+          s.playerAilments.ignite=Math.max(s.playerAilments.ignite||0,seconds*Math.max(0,1+(stats.igniteDurationTakenPct||0)));
         }
       }
     }
@@ -6635,6 +6693,13 @@ function advanceGameLoop(s,seconds){
     tickDelayedLifeLoss(s);
     if (s.playerHp > 0) tickPlayerAilments(s,stats,dt);
     if (s.playerHp > 0) tickHostileGround(s,stats,dt);
+    { // Arakaali upgrade: record the moment damage over time stops.
+      const takingDot=(s.playerAilments?.ignite>0||s.playerAilments?.bleeds?.length>0
+        ||uniqueStates(s).poisons.length>0
+        ||hostileGroundActive(s,'burning')||hostileGroundActive(s,'desecrated'));
+      if(s.takingDot&&!takingDot)s.dotStoppedAt=s.elapsed;
+      s.takingDot=takingDot;
+    }
     agePlayerImpales(s,dt);
     if(!s.playerHp){
       const wound=s.lastWound;
@@ -6954,7 +7019,7 @@ function advanceGameLoop(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified&&!(e.convertedUntil>s.elapsed))s.enemyTimer+=dt*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?1-(e.hinderSlowPct??.3):1)*(e.bearTrapUntil>s.elapsed?Math.max(.05,1-(e.bearTrapSlowPct||.8)):1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0));
+    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified&&!(e.convertedUntil>s.elapsed))s.enemyTimer+=dt*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?1-(e.hinderSlowPct??.3):1)*(e.bearTrapUntil>s.elapsed?Math.max(.05,1-(e.bearTrapSlowPct||.8)):1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0))*(e.gruthkulSlowUntil>s.elapsed?1-(stats.enemyAttackSpeedReducedPct||0):1);
     // Siphoning Trap regen while its beams hold the pack.
     if(s.siphoningTrap&&s.siphoningTrap.until>s.elapsed){
       if(!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
@@ -7197,7 +7262,8 @@ function advanceGameLoop(s,seconds){
           Math.max(0,beforeEnergyShield-(minionTarget.energyShield||0));
         s.lastWound={at:s.elapsed,raw,mitigated:raw,amount:damage,crit,minionTarget:minionTarget.id};
       }else if(random(s)>=stats.evasion+(1-stats.evasion)*markedMiss
-        &&!(stats.elusiveAvoidChance&&random(s)<stats.elusiveAvoidChance)){
+        &&!(stats.elusiveAvoidChance&&random(s)<stats.elusiveAvoidChance)
+        &&!(stats.attackDodgeChance&&random(s)<stats.attackDodgeChance)){
         // The shared action clock represents the funded automatic spell wind-up.
         const casting=!busy&&(!s.stunTimer||s.recent.uninterruptedCast!==undefined)&&gemContexts.some(context=>{
           const {stats:actionStats}=statsForGemContext(s,context);
@@ -7209,6 +7275,8 @@ function advanceGameLoop(s,seconds){
         // Existing encounters mix physical attacks and elemental spells.
         const physicalBlock=random(s)<stats.block,spellBlock=random(s)<stats.spellBlock;
         s.recent.hitTaken=s.elapsed;
+        s.recentHitTakenAts=[...(s.recentHitTakenAts||[]).filter(at=>s.elapsed-at<4),s.elapsed];
+        if(stats.enemyAttackSpeedReducedPct)e.gruthkulSlowUntil=s.elapsed+4;
         if(s.charges.enabled)rollChargeEvent(s.charges,'hitTaken',stats,()=>random(s));
         triggerUniqueOnslaught(s,'hitTaken');
         rageEvent(s,stats,'taken');
@@ -7264,6 +7332,7 @@ function advanceGameLoop(s,seconds){
         const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.9+random(s)*.2,.9+random(s)*.2):stats.enemyHitLucky?Math.max(.9+random(s)*.2,.9+random(s)*.2):.9+random(s)*.2;
         const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*(e.isBoss?(heavy?1.3:.85):1)*enemyRoll;
         const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||random(s)<(stats.enemyCritChance||0)+monsterModEffects(e).critChance);
+        if(crit)s.recentCritTakenAt=s.elapsed;
         const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
         const raw=crit&&suppressed&&stats.suppressedCritExtraDamageReducedPct
           ?baseRaw*(1+(enemyCritMultiplier(stats)-1)
@@ -7467,7 +7536,7 @@ function advanceGameLoop(s,seconds){
         }
         Object.assign(s.lastWound,{raw,mitigated,crit,physicalBlock,spellBlock});
         if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw*.65,random);
-        if(s.playerHp>0&&!spellBlock&&mitigated>0&&!(stats.cursedEnemyAilmentImmune&&enemyCursed(s,e)))inflictPlayerAilment(s,stats,raw,suppressed,random);
+        if(s.playerHp>0&&!spellBlock&&mitigated>0&&!(stats.cursedEnemyAilmentImmune&&enemyCursed(s,e)))inflictPlayerAilment(s,stats,raw,suppressed,random,{crit});
         // B7 hit-taken ailment lines: Brine Crown chilled ground, Xoph's
         // Blood ash, Mokou's Embrace / Call of the Void self-ailments,
         // Replica Red Trail poison from spell hits.
@@ -7485,7 +7554,7 @@ function advanceGameLoop(s,seconds){
           if(stats.selfIgniteOnHitTaken&&s.playerAilments&&!stats.igniteImmune){
             const rate=raw*.25*.9;
             if(rate>=(s.playerAilments.rate||0))s.playerAilments.rate=rate;
-            s.playerAilments.ignite=Math.max(s.playerAilments.ignite||0,4);
+            s.playerAilments.ignite=Math.max(s.playerAilments.ignite||0,4*Math.max(0,1+(stats.igniteDurationTakenPct||0)));
             if(s.recent)s.recent.playerignite=s.elapsed;
           }
           if(stats.selfChillOnHitTaken&&s.playerAilments&&!stats.chillImmune){
@@ -7495,7 +7564,9 @@ function advanceGameLoop(s,seconds){
           if(stats.poisonSelfOnSpellHitChance&&!spellBlock&&!stats.poisonImmune
               &&random(s)<stats.poisonSelfOnSpellHitChance){
             const u=uniqueStates(s);
-            u.poisons.push({rate:raw*.35*.3,remaining:2});
+            if(!(stats.poisonImmuneAtStacks&&u.poisons.length>=stats.poisonImmuneAtStacks))
+              u.poisons.push({rate:raw*.3,
+                remaining:2*Math.max(0,1-(stats.poisonDurationTakenLessPct||0))});
           }
         }
         {const fx=monsterModEffects(e);
@@ -7527,8 +7598,11 @@ function advanceGameLoop(s,seconds){
             /(parts.attack+parts.spell):1;
         const stunChance=suppressed&&stats.suppressNoStun?0:2*damage*stunShare*blockedStunShare/(stunBase*Math.max(.1,1+stats.stunThresholdPct));
         const castingAvoidance=casting?Math.min(1,stats.castingStunAvoidance||0):0;
-        if(!stats.unwaveringStance&&!stats.cannotBeStunned&&!stats.stunImmune&&!(s.corundumStunImmuneUntil>s.elapsed)&&stunChance>=.2&&random(s)<Math.min(1,stunChance)*(1-stats.stunAvoidance)){
-          s.stunTimer=.35/(1+stats.stunRecovery);
+        if((physicalBlock||spellBlock)
+          &&2*hitRaw/(stunBase*Math.max(.1,1+stats.stunThresholdPct))>=.2)
+          s.blockedStunningHitAt=s.elapsed;
+        if(!stats.unwaveringStance&&!stats.cannotBeStunned&&!stats.stunImmune&&!stats.pantheonStunImmune&&!(s.corundumStunImmuneUntil>s.elapsed)&&stunChance>=.2&&random(s)<Math.min(1,stunChance)*(1-stats.stunAvoidance)){
+          s.stunTimer=.35/(1+stats.stunRecovery);s.recentStunAt=s.elapsed;
           if(stats.corundumStunImmuneAfterStun)s.corundumStunImmuneUntil=Math.max(s.corundumStunImmuneUntil||0,s.elapsed+4);
           if(stats.bloodnotchRecoverPct)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+damage*stats.bloodnotchRecoverPct);
           if(castingAvoidance>0&&random(s)<castingAvoidance)s.recent.uninterruptedCast=s.elapsed;
@@ -8233,6 +8307,10 @@ export function perform(s,type,p={}){
       s.bandit=p.id;return outcome(true,`盗贼奖励：${banditReward(p.id).name}。`);}
     case 'pantheon':{
       const {tier,id}=p;if(!['major','minor'].includes(tier))return outcome(false,'万神殿选择无效。');
+      const god=PANTHEON_GODS.find(g=>g.id===id);
+      const unlockZone=ZONES.findIndex(z=>z.act===god.unlock.act&&z.name===god.unlock.area);
+      if(!(unlockZone>=0&&s.bosses?.[unlockZone]>0))
+        return outcome(false,`击败${god.unlock.boss}后解锁${god.name}。`);
       try{pantheonEffects(tier==='major'?id:s.pantheonMajor,tier==='minor'?id:s.pantheonMinor,s.pantheonUpgrades||[]);}
       catch{return outcome(false,'万神殿选择无效。');}
       if(tier==='major')s.pantheonMajor=id;else s.pantheonMinor=id;
@@ -8241,8 +8319,17 @@ export function perform(s,type,p={}){
       const tier=LABYRINTH_TIERS.find(t=>t.id===p.id);
       if(!tier)return outcome(false,'试炼无效。');
       if((s.labyrinths||[]).includes(p.id))return outcome(false,'该试炼已完成。');
+      const order=LABYRINTH_TIERS.findIndex(t=>t.id===p.id);
+      if(order>0&&!(s.labyrinths||[]).includes(LABYRINTH_TIERS[order-1].id))
+        return outcome(false,`先完成${LABYRINTH_TIERS[order-1].name}。`);
       const need={normal:3,cruel:7,merciless:10,eternal:10}[p.id];
       if(!(s.bosses?.[ACT_FINAL_ZONES[need-1]]>0))return outcome(false,`打通第${need}章后开启试炼。`);
+      // Eternal Labyrinth consumes one Offering to the Goddess per
+      // entry; enforced here, not only in the UI. Source of offerings
+      // is a pending user decision (map trials), see plan file.
+      if(tier.requiresOffering&&!((s.offerings||0)>=1))
+        return outcome(false,'需要女神的祭品 ×1。');
+      if(tier.requiresOffering)s.offerings-=1;
       s.labyrinths=[...(s.labyrinths||[]),p.id];
       return outcome(true,`完成${tier.name}，升华点 +2。`);}
     case 'zone':{
@@ -8312,6 +8399,8 @@ export function deserializeGame(text){
   restoreStrategy(raw);
   restoreAllies(raw);
   restoreHunt(raw);
+  if(raw.offerings===undefined)raw.offerings=0;
+  if(!Number.isInteger(raw.offerings)||raw.offerings<0||raw.offerings>1e6)throw Error('女神的祭品数量无效。');
   if(raw.autoSellTier===undefined)raw.autoSellTier=LOOT_TUNING.autoSellTierDefault;
   if(!Number.isInteger(raw.autoSellTier)||raw.autoSellTier<-1||raw.autoSellTier>5)throw Error('档位出售设置无效。');
   if(raw.filterProtect===undefined)raw.filterProtect=true;
