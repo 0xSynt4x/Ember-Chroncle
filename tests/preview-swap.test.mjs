@@ -4,17 +4,19 @@ import {createGame,generateItem,perform,getStats,previewEquipment,previewSwap} f
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 
 function checkSwap(s,item,slot){
-  const before=structuredClone(s),result=previewSwap(s,item,slot);
-  assert.deepEqual(previewEquipment(s,item,slot),result.after);
+  const before=structuredClone(s),result=previewSwap(s,item,slot),after=previewEquipment(s,item,slot);
+  assert.equal(result.ok,after!==null);
   assert.deepEqual(s,before);
   const equip=perform(s,'equip',{id:item.id,slot});
   if(equip.ok){
-    assert.deepEqual(result,{after:getStats(s),reason:'',skillId:s.skillId,removed:before.supports.filter(id=>!s.supports.includes(id))});
+    assert.deepEqual(after,getStats(s));
+    assert.deepEqual(result,{ok:true,reason:'',skillId:s.skillId,removed:before.supports.filter(id=>!s.supports.includes(id))});
   }else{
-    assert.deepEqual(result,{after:null,reason:equip.message,skillId:s.skillId,removed:[]});
+    assert.equal(after,null);
+    assert.deepEqual(result,{ok:false,reason:equip.message,skillId:s.skillId,removed:[]});
     assert.deepEqual(s,before);
   }
-  return result;
+  return {...result,after};
 }
 
 test('every slot previews full character stats on first equip and replacement, preserving health fraction',()=>{

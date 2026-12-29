@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, generateItem, perform, getStats, serializeGame, deserializeGame, advanceGame, claimOffline, previewSwap} from '../src/core/engine.mjs';
+import {createGame, generateItem, perform, getStats, serializeGame, deserializeGame, advanceGame, claimOffline, previewEquipment, previewSwap} from '../src/core/engine.mjs';
 import {SLOTS} from '../src/core/data.mjs';
 import {legendFor, legendChoices, legendOffer, claimLegend} from '../src/items/legends.mjs';
 import {legendView} from '../src/ui/legend-view.mjs';
@@ -42,11 +42,11 @@ test('各部位王座兑换锁定具体传奇和基底，预览、穿戴和读�
     assert.equal(legendFor(item), def);
     assert.equal(legendFor({...item, rarity:'rare'}), null);
     const target = slot === 'ring1' ? 'ring2' : slot === 'ring2' ? 'ring1' : slot;
-    const preview = previewSwap(s, item, target);
+    const preview = previewSwap(s, item, target), after = previewEquipment(s, item, target);
     assert.ok(perform(s, 'equip', {id:item.id, slot:target}).ok, preview.reason);
     const saved = deserializeGame(serializeGame(s));
     assert.equal(legendFor(saved.equipment[target]), def);
-    assert.deepEqual(getStats(saved), preview.after);
+    assert.deepEqual(getStats(saved), after);
   }
 });
 

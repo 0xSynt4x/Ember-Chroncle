@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, deserializeGame, generateItem, getStats, perform, previewSwap,
-  serializeGame, wearRequirements,
+  previewEquipment, serializeGame, wearRequirements,
 } from '../src/core/engine.mjs';
 import {CLASS_ATTRIBUTES} from '../src/items/equipment-requirements.mjs';
 import {ITEM_BASES, applyBase, baseDefinition} from '../src/items/item-bases.mjs';
@@ -37,23 +37,25 @@ function activeDefinitionIds(s,slot='weapon'){
 
 function swap(s, item, slot = item.slot, rejection) {
   const before = structuredClone(s);
-  const preview = previewSwap(s, item, slot);
+  const preview = previewSwap(s, item, slot), after = previewEquipment(s, item, slot);
   assert.deepEqual(s, before);
   const result = perform(s, 'equip', {id:item.id, slot});
   if (rejection) {
     assert.equal(result.ok, false);
     assert.match(result.message, rejection);
-    assert.deepEqual(preview, {after:null, reason:result.message, skillId:before.skillId, removed:[]});
+    assert.equal(after, null);
+    assert.deepEqual(preview, {ok:false, reason:result.message, skillId:before.skillId, removed:[]});
     assert.deepEqual(s, before);
     return;
   }
   assert.ok(result.ok, result.message);
   assert.equal(s.equipment[slot], item);
+  assert.deepEqual(after, getStats(s));
   assert.deepEqual(preview, {
-    after:getStats(s), reason:'', skillId:s.skillId,
+    ok:true, reason:'', skillId:s.skillId,
     removed:before.supports.filter(id => !s.supports.includes(id)),
   });
-  return preview.after;
+  return after;
 }
 
 test('七职业的初始主手都可凭裸装属性重新装备并存读档', () => {

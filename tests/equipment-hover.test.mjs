@@ -1,12 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {previewPlacement} from '../src/ui/equipment-hover.mjs';
+import {previewPlacement,compareNearSide} from '../src/ui/equipment-hover.mjs';
 
 test('tall previews use available side space before shortening the card',()=>{
   const box={left:70,right:210,top:260,bottom:330};
   assert.equal(previewPlacement(box,560,450,900,600).left,214);
   assert.equal(previewPlacement({...box,left:700,right:840},560,450,900,600).left,136);
   assert.equal(previewPlacement(box,560,450,600,600).maxHeight,258);
+});
+
+test('compare candidate sits on the mouse side, including after edge flip',()=>{
+  // Card to the right of the pointer: near side is left.
+  assert.equal(compareNearSide(100,214,560),'left');
+  // Card flipped to the left of a right-edge trigger: near side is right.
+  const box={left:700,right:840,top:260,bottom:330};
+  const flipped=previewPlacement(box,560,450,900,600);
+  assert.ok(flipped.left+560<=900-8);
+  assert.equal(compareNearSide(770,flipped.left,560),'right');
+  // Pointer over the left/right half of an above/below card.
+  assert.equal(compareNearSide(200,136,560),'left');
+  assert.equal(compareNearSide(600,136,560),'right');
 });
 
 test('equipment and gem previews stay inside the screen and off the trigger',()=>{

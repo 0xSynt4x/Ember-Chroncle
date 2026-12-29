@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,getStats} from '../core/engine.mjs';
+import {previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {gearStats} from './equipment-stats.mjs';
 import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
@@ -299,7 +299,7 @@ function affixGuide(item,pool,esc){
 
 // showSockets 只给点击详情弹窗：悬停卡只剩属性文本，孔与连接改在装备
 // 图标上悬停覆盖显示（socketOverlayHtml）；铸造中央位同为图标+悬停覆盖。
-function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=false}){
+function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=false,compareLabel=''}){
   const {required,available}=wearRequirements(s,i,slot);
   // Official format: quality / damage / crit / speed / range / defence
   // each on its own line, final values after quality and local mods,
@@ -391,7 +391,7 @@ function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=fals
   const nameLine=i.rarity==='normal'?i.baseName:displayName.replace(` · ${i.baseName}`,'');
   const baseLine=['rare','unique'].includes(i.rarity)?i.baseName:'';
   const shownSpecial=advanced?special:special.filter(status=>['已腐化','镜像'].includes(status));
-  return `<section class="plate ${i.rarity}" aria-label="${esc(caption)}"><header>
+  return `<section class="plate ${i.rarity}${compareLabel?` plate-${compareLabel==='已装备'?'equipped':'new'}`:''}" aria-label="${esc(caption)}"><header>
     <h3>${esc(nameLine)}</h3>${baseLine&&baseLine!==nameLine?`<div class="plate-base">${esc(baseLine)}</div>`:''}</header>
   <div class="foundation">
   ${properties}
@@ -404,25 +404,8 @@ function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=fals
     return renderRoll(`深渊孔 ${index+1}`,subsumed?'已吞噬 · 词缀保留':jewel?`${ABYSS_EYE_NAMES[jewel.base]||''} · ${jewelName(jewel)}`:'空孔');
   }).join('')}</div>`:''}
   <div class="plate-item-level">物品等级：${i.level}</div>
-  ${shownSpecial.length?`<footer class="gold">${shownSpecial.map(status=>`<span class="plate-status${['已腐化','镜像'].includes(status)?' plate-status-red':''}">${esc(status)}</span>`).join(' · ')}</footer>`:''}</section>`;
-}
-// Stat deltas if the candidate replaced the worn piece (hover compare).
-function impact(before,after,skillId){
-  const tags=SKILLS.find(skill=>skill.id===skillId)?.tags||[];
-  const interval=tags.includes('法术')?'施放间隔':tags.includes('攻击')?'攻击间隔':'技能间隔';
-  const rows=[
-    ['dps','直击 DPS'],['interval',interval,'秒'],['critChance','暴击','百分点'],
-    ['maxHp','生命'],['regen','生命秒回'],['maxMana','最大魔力'],['manaRegen','魔力秒回'],
-    ['energyShield','能量护盾'],['barrierMax','屏障上限'],['ward','结界'],['armor','护甲'],['evasion','闪避','百分点'],
-    ['block','攻击格挡','百分点'],['spellBlock','法术格挡','百分点'],['suppression','法术压制','百分点'],
-    ['resistance','平均元素抗性','百分点'],['chaosResistance','混沌抗性','百分点'],
-  ];
-  return rows.map(([key,name,unit])=>{
-    const delta=(after[key]-before[key])*(unit==='百分点'?100:1);
-    if(!Number.isFinite(delta)||Math.abs(delta)<.0005)return '';
-    const better=key==='interval'?delta<0:delta>0;
-    return `<span>${name} <b class="${better?'positive':'red'}">${delta>0?'+':''}${number.format(delta)}${unit?` ${unit}`:''}</b></span>`;
-  }).join('');
+  ${shownSpecial.length?`<footer class="gold">${shownSpecial.map(status=>`<span class="plate-status${['已腐化','镜像'].includes(status)?' plate-status-red':''}">${esc(status)}</span>`).join(' · ')}</footer>`:''}
+  ${compareLabel?`<footer class="plate-compare-label">${esc(compareLabel)}</footer>`:''}</section>`;
 }
 // Abyssal socket panel in the click detail card: each hole shows its
 // jewel (click to unsocket) and the free abyss jewels in the jewel bag
@@ -445,7 +428,9 @@ function abyssSocketPanel(s,i,esc){
   return `<div class="abyss-panel">${holes}<div class="abyss-candidates">${list}</div></div>`;
 }
 // Hover (detail=false) compares against the worn piece in the target
-// slot: worn plate + candidate plate + red/green stat deltas. The click
+// slot: candidate plate + worn plate, each labelled at the bottom
+// （新装备 / 已装备）, no stat-delta row (2026-12-30). The hover layer
+// orders the pair so the candidate sits on the mouse side. The click
 // detail card (detail=true) stays single-item with affix guide/actions;
 // advanced=true is the hover card with expanded roll ranges.
 export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
@@ -454,20 +439,19 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const pool=detail&&!i.uniqueId?pobModsForItem(i):undefined;
   const swap=equipped?null:previewSwap(s,i,slot);
   const old=!detail&&!equipped?s.equipment[slot]:null;
-  const caption=`${equipped?'已装备':old?'候选':'装备'} · ${name}`;
+  const caption=`${equipped?'已装备':old?'新装备':'装备'} · ${name}`;
   const warnings=[];
   if(swap?.reason)warnings.push(swap.reason);
-  if(swap?.after&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
+  if(swap?.ok&&swap.skillId!==s.skillId)warnings.push(`主技能将切换为${SKILLS.find(k=>k.id===swap.skillId)?.name}`);
   if(swap?.removed.length)warnings.push(`将卸下辅助 ${swap.removed.map(id=>SUPPORTS.find(k=>k.id===id)?.name).join('、')}`);
-  const summary=old&&swap?.after?impact(getStats(s),swap.after,swap.skillId):'';
-  const panels=old?`<div class="plates paired">${plate(s,old,`已装备 · ${name}`,{esc,advanced,slot})}${plate(s,i,caption,{esc,advanced,slot})}</div>`
+  const panels=old?`<div class="plates paired">${plate(s,i,caption,{esc,advanced,slot,compareLabel:'新装备'})}${plate(s,old,`已装备 · ${name}`,{esc,advanced,slot,compareLabel:'已装备'})}</div>`
     :plate(s,i,caption,{esc,detail,advanced,slot,pool,showSockets:detail});
   const abyssPanel=detail&&abyssSocketCount(i)?abyssSocketPanel(s,i,esc):'';
-  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${summary?`<div class="impact">${summary}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
+  const html=`<div class="inspection" style="overflow-wrap:anywhere" data-inspect="${id}" data-slot="${slot}">${warnings.length?`<div class="swap-warning">${esc(warnings.join(' · '))}</div>`:''}${panels}${abyssPanel}${pool?affixGuide(i,pool,esc):''}</div>`;
   if(!detail)return {html};
   const full=s.inventory.length>=effectiveBagLimit(s);
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.after?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected?'disabled':''}>出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.ok?'':'disabled'}>装备到${name}</button>`}`;
   return {title:name,html,actions};
 }

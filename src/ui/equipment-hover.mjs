@@ -13,6 +13,16 @@ export function previewPlacement(box,width,height,vw,vh){
   return {left,top:below>=above?box.bottom+gap:margin,maxHeight:Math.max(0,below,above)};
 }
 
+// Compare pair ordering: the candidate （新装备） sits on the mouse side,
+// the worn piece （已装备） on the far side. Pointer left of the card
+// centre means the near side is left, and vice versa. Edge flipping is
+// previewPlacement's job (the card always stays on screen); ordering
+// follows the pointer after placement, so a flipped card still puts
+// the candidate nearest the mouse.
+export function compareNearSide(pointerX,left,width){
+  return pointerX<=left+width/2?'left':'right';
+}
+
 // One lazy preview for equipment and gems. Delegation also covers replaced cards.
 export function equipmentHover({getItem,content,extraSelector,extraContent,extraClass,onHide}){
   const items='[data-hover-item],[data-action="craft-select"]';
@@ -24,7 +34,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   if(popovers)tip.setAttribute('popover','manual');else tip.hidden=true;
   document.body.append(tip);
   let current=null,html='',hideTimer,keyboard=false,advanced=false;
-  let equipmentAnchor;
+  let equipmentAnchor,pointerX=null;
   // Esc suppression: closing a card with Escape must not let the same
   // cell immediately re-pop it while the pointer/focus is still on it
   // (moving within the cell refires pointerover from child elements).
@@ -65,6 +75,10 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     if(tip.offsetWidth>vw-2*margin)tip.style.maxWidth=`${vw-2*margin}px`;
     const {left,top,maxHeight}=previewPlacement(box,tip.offsetWidth,tip.offsetHeight,vw,vh);
     tip.style.left=`${left}px`;tip.style.top=`${top}px`;tip.style.maxHeight=`${maxHeight}px`;
+    if(tip.querySelector('.plates.paired')){
+      const near=pointerX??(box.left+box.width/2);
+      tip.dataset.compareNear=compareNearSide(near,left,tip.offsetWidth);
+    }else delete tip.dataset.compareNear;
   }
   function refresh(){
     if(!current)return;
@@ -78,6 +92,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     position();
   }
   function show(trigger,focus,explicit=false){
+    if(focus)pointerX=null;
     if(document.body.classList.contains('item-held'))return;
     if(!explicit&&suppressedKey&&triggerKey(trigger)===suppressedKey)return;
     if(explicit)clearSuppression();
@@ -109,8 +124,18 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   // hides immediately — never pinned.
   document.addEventListener('pointerover',event=>{
     if(event.pointerType==='touch')return;
+    pointerX=event.clientX;
     const trigger=event.target.closest(selector);
     if(trigger&&trigger!==current)show(trigger,false);
+    else if(trigger&&trigger===current)position();
+  });
+  document.addEventListener('pointermove',event=>{
+    if(event.pointerType==='touch'||!current?.matches(items))return;
+    pointerX=event.clientX;
+    if(tip.querySelector('.plates.paired')){
+      const rect=tip.getBoundingClientRect();
+      tip.dataset.compareNear=compareNearSide(pointerX,rect.left,rect.width);
+    }
   });
   document.addEventListener('pointerout',event=>{
     // Leaving the Esc-suppressed trigger (to anywhere, including a
@@ -173,6 +198,6 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
   window.addEventListener('blur',()=>{advanced=false;hide();});
   // 触屏点按查看（无 hover）：app 在点按拿起前先调 showFor 显示卡，
   // 已显示同一件时第二次点按才拿起（拿起时 hide）。点别处由 click 捕获关闭。
-  function showFor(trigger){if(trigger?.matches(selector))show(trigger,false,true);}
+  function showFor(trigger){pointerX=null;if(trigger?.matches(selector))show(trigger,false,true);}
   return {hide,sync:refresh,refresh,toggleExtra,showFor,current:()=>current};
 }

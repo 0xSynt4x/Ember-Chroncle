@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, deserializeGame, generateItem, getStats, perform, previewSwap, serializeGame,
+  createGame, deserializeGame, generateItem, getStats, perform, previewEquipment, previewSwap, serializeGame,
 } from '../src/core/engine.mjs';
 import {
   effectiveGemLevel, gemDamageMultiplier, gemLevelInfo, gemTrainingCap, gemXpForLevel, grantGemXp,
@@ -121,11 +121,12 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
     fireball:{level:20}, 'faster-casting':{level:20},
   });
   const before = structuredClone(s);
-  const preview = previewSwap(s, local, 'weapon');
+  const preview = previewSwap(s, local, 'weapon'), after = previewEquipment(s, local, 'weapon');
   assert.deepEqual(s, before);
   equip(s, local);
   const stats = getStats(s);
-  assert.deepEqual(stats, preview.after);
+  assert.equal(preview.ok,true);
+  assert.deepEqual(stats, after);
   near(gemDamageMultiplier(s) / baselineMultiplier, 2999 / 2354);
   assert.ok(stats.typedDamage > baseline.typedDamage);
   assert.equal(effectiveGemLevel(s), 22);

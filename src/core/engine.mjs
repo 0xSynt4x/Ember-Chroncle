@@ -7905,14 +7905,21 @@ function advanceGameLoop(s,seconds){
   }
 }
 function outcome(ok,message){return {ok,message};}
+// Swap preview for hover/detail warnings only: whether the equip works,
+// which skill it leaves active, and which supports fall off. It does not
+// calculate character stats — the compare card no longer shows stat
+// deltas (2026-12-30), so hover must not pay for a full getStats pass.
 export function previewSwap(s,item,slot){
   const preview=structuredClone(s);
   const result=perform(preview,'equip',{id:item?.id,slot});
-  if(!result.ok)return {after:null,reason:result.message,skillId:s.skillId,removed:[]};
-  return {after:getStats(preview),reason:'',skillId:preview.skillId,removed:s.supports.filter(id=>!preview.supports.includes(id))};
+  if(!result.ok)return {ok:false,reason:result.message,skillId:s.skillId,removed:[]};
+  return {ok:true,reason:'',skillId:preview.skillId,removed:s.supports.filter(id=>!preview.supports.includes(id))};
 }
+// Explicit full-stat preview for callers that really need the numbers.
 export function previewEquipment(s,item,slot){
-  return previewSwap(s,item,slot).after;
+  const preview=structuredClone(s);
+  const result=perform(preview,'equip',{id:item?.id,slot});
+  return result.ok?getStats(preview):null;
 }
 export function craftPreflight(s,item,id,isMap=false,donorId){
   const currency=CURRENCIES.find(c=>c.id===id);

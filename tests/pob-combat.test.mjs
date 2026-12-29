@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,generateItem,getStats,perform,previewSwap,runDummy,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {createGame,generateItem,getStats,perform,previewEquipment,runDummy,serializeGame,deserializeGame} from '../src/core/engine.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
 import {convertHit,calculateAilmentRates} from '../src/combat/conversion.mjs';
 import {incoming} from '../src/combat/defense.mjs';
@@ -20,9 +20,9 @@ test('PoB 13231 follows the current weapon through the swap preview, combat, and
   assert.ok(active.interval<base.interval);
   const dagger=generateItem(s,1,'normal','weapon','dagger');
   s.inventory.push(dagger);
-  const swap=previewSwap(s,dagger);
+  const swap=previewEquipment(s,dagger);
   assert.ok(perform(s,'equip',{id:dagger.id}).ok);
-  assert.equal(getStats(s).interval,swap.after.interval);
+  assert.equal(getStats(s).interval,swap.interval);
   assert.equal(getStats(s).interval,getStats(without()).interval);
   assert.deepEqual(dummy(s),dummy(without()));
   assert.ok(perform(s,'equip',{id:bow.id}).ok);

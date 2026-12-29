@@ -56,7 +56,7 @@ test('hover and details show only unmet requirements in red, gem-card style',()=
   assert.doesNotMatch(itemDetail(s,quiver,null,String).html,/gem-socket/); // 箭袋无孔位板
 });
 
-test('hover compares with the worn piece and deltas, detail card stays single',()=>{
+test('hover compares with the worn piece without stat deltas, detail card stays single',()=>{
   const s=createGame('witch',52);
   s.level=100;
   const worn=candidate(s,'Moonstone Ring');
@@ -69,9 +69,14 @@ test('hover compares with the worn piece and deltas, detail card stays single',(
   assert.ok(hover.includes(`<h3>${worn.name}</h3>`));
   assert.ok(hover.includes(`<h3>${item.name}</h3>`));
   assert.match(hover,/已装备 · 左戒/);
-  assert.match(hover,/候选 · 左戒/);
-  assert.match(hover,/class="impact"/);
-  assert.match(hover,/class="(positive|red)"/);
+  assert.match(hover,/新装备 · 左戒/);
+  // No top stat-delta row (2026-12-30); bottom labels tell the pair apart.
+  assert.doesNotMatch(hover,/class="impact"/);
+  assert.match(hover,/plate-new[\s\S]*plate-compare-label">新装备<\/footer>/);
+  assert.match(hover,/plate-equipped[\s\S]*plate-compare-label">已装备<\/footer>/);
+  // DOM order is new-then-equipped; the hover layer flips visually so
+  // the candidate stays on the mouse side.
+  assert.ok(hover.indexOf('plate-new')<hover.indexOf('plate-equipped'));
   const {html,title}=itemDetail(s,item,'ring1',String,{detail:true});
   assert.equal(html.match(/class="plate /g).length,1);
   assert.ok(html.includes(`<h3>${item.name}</h3>`));

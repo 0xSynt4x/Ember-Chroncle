@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {
   advanceGame, claimOffline, createGame, deserializeGame, generateItem,
-  getStats, perform, previewSwap, serializeGame,
+  getStats, perform, previewEquipment, previewSwap, serializeGame,
 } from '../src/core/engine.mjs';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {SKILLS} from '../src/core/data.mjs';
@@ -69,11 +69,12 @@ function equipWeapon(s, english, slot = 'weapon', gemGroup) {
   s.inventory.push(item);
   if(gemGroup)installGemGroup(s,item,gemGroup.skillId,gemGroup.supports??[]);
   const before = structuredClone(s);
-  const preview = previewSwap(s, item, slot);
+  const preview = previewSwap(s, item, slot), after = previewEquipment(s, item, slot);
   assert.deepEqual(s, before);
   const result = perform(s, 'equip', {id:item.id, slot});
   assert.ok(result.ok, result.message);
-  assert.deepEqual(preview.after, getStats(s));
+  assert.equal(preview.ok,true);
+  assert.deepEqual(after, getStats(s));
   return {item, result};
 }
 
