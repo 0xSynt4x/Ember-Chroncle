@@ -8,7 +8,7 @@ import {
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {SKILLS} from '../src/core/data.mjs';
 import {socketInfo, socketHint} from '../src/items/sockets.mjs';
-import {gemTileTip,renderSkillTiles} from '../src/ui/skill-tiles.mjs';
+import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {makeSandbox} from '../src/core/sandbox.mjs';
 import {editGear, gearView} from '../src/core/sandbox-gear.mjs';
 import {createGemInstance,socketGemInstance} from '../src/skills/gem-instances.mjs';
@@ -123,7 +123,6 @@ test('正常穿戴不兼容副手后保留攻击与辅助，预览、存档和�
   assert.deepEqual(layout.inactive, ['force']);
   assert.match(layout.inactiveReasons.force, /主技能暂停.*副手/);
   assert.match(socketHint(s, layout), /副手.*不支持/);
-  assert.match(renderSkillTiles(s, {icon:()=>'', ruleChip:()=>''}), /主技能暂停.*副手/);
   assert.match(gemTileTip(s, SKILLS.find(skill => skill.id === 'heavy'), 'skill'), /已暂停：副手武器不支持/);
   const restored = reload(s);
   assert.equal(restored.equipment.offhand.id, item.id);
@@ -158,11 +157,6 @@ test('主手兼容的攻击可在双持不兼容时选配，切换为兼容攻�
   const s = attackBuild(416);
   equipWeapon(s, 'Glass Shank', 'offhand');
   assert.ok(replaceActiveSkill(s,'double').ok);
-  const tiles = renderSkillTiles(s, {icon:()=>'', ruleChip:()=>''});
-  const heavyTile = tiles.match(/<button class="gem-tile skill[^>]*data-id="heavy"[^>]*>/)?.[0];
-  assert.ok(heavyTile);
-  assert.doesNotMatch(heavyTile, /locked/);
-  assert.match(heavyTile, /data-action="gem-preview"/);
   assert.doesNotMatch(gemTileTip(s, SKILLS.find(skill => skill.id === 'heavy'), 'skill'), /切换主技能|切换后主技能|选中后主技能/);
   assert.equal(socketInfo(s, getStats(s)).mainActive, true);
   assert.ok(replaceActiveSkill(s,'heavy').ok);

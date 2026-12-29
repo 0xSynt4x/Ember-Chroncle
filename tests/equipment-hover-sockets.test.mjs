@@ -90,7 +90,7 @@ test('skill doll equipment carries equipment hover, no shadowing text tip', asyn
   const {SLOTS} = await import('../src/core/data.mjs');
   const s = createGame('ranger', 3);
   const html = equipmentPaperDollHtml(s, {slots: SLOTS, icon: () => '', mode: 'skill'});
-  assert.match(html, /gem-doll-item" data-hover-item data-id="[^"]+"/,
+  assert.match(html, /gem-doll-item" data-drag-id="[^"]+" data-hover-item data-id="[^"]+"/,
     'skill equipment is equipment-card trigger');
   assert.match(html, /data-action="gem-unsocket"[^>]*data-gem-tile="[^"]+" data-gem-instance="[^"]+"/,
     'socketed gem button is gem-card trigger');
@@ -189,7 +189,7 @@ test('shop Ctrl+click sells on release, inventory-page shop only', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /const shopVisible=\(\)=>view==='shop'&&!!document\.querySelector\('\.shop-page'\)/,
     'shop visible means shop page + panel in DOM');
-  assert.match(app, /const ctrlSell=shopVisible\(\)&&\(e\.ctrlKey\|\|e\.metaKey\)/,
+  assert.match(app, /const ctrlSell=shopVisible\(\)&&shopTab==='sell'&&\(e\.ctrlKey\|\|e\.metaKey\)/,
     'press only arms the sale');
   assert.match(app, /if\(view!=='shop'\)resetShop\(\);/,
     'leaving shop clears shop residual');
@@ -200,8 +200,8 @@ test('shop Ctrl+click sells on release, inventory-page shop only', () => {
   const release = app.slice(app.indexOf('if(d.ctrlSell){'));
   assert.match(release, /onCell&&\(e\.ctrlKey\|\|e\.metaKey\)&&shopVisible\(\)/,
     'release on the same cell with modifier held sells');
-  assert.match(release, /const result=perform\(state,'shop-sell',\{id:d\.id\}\);[\s\S]{0,200}else\{shopNotice=result\.message;renderShopPanel\(\);\}/,
-    'failure goes to shop notice only, no double toast');
+  assert.match(release, /toggleStage\(d\.id,d\.kind\)/,
+    'release stages into the sell window (accept sells, cancel returns)');
   assert.ok(!/shiftKey[\s\S]{0,80}shop-sell/.test(app), 'Shift does not sell');
 });
 
@@ -213,7 +213,7 @@ test('touch reveal, keyboard focus and no empty text tips on skill doll', async 
   const {SLOTS} = await import('../src/core/data.mjs');
   const s = createGame('ranger', 3);
   const html = equipmentPaperDollHtml(s, {slots: SLOTS, icon: () => '', mode: 'skill', revealedSlot: 'weapon'});
-  assert.match(html, /gem-doll-item sockets-revealed" data-hover-item[^>]*tabindex="0"/,
+  assert.match(html, /gem-doll-item sockets-revealed" data-drag-id="[^"]+" data-hover-item[^>]*tabindex="0"/,
     'skill equipment focusable and touch-revealed board class');
   assert.ok(!html.includes('data-tip'), 'no text tip anywhere on skill doll (empty slots included)');
   assert.match(html, /role="img" aria-label="[^"]+ · 未装备"/, 'empty slot labelled, not tipped');
@@ -223,7 +223,7 @@ test('touch reveal, keyboard focus and no empty text tips on skill doll', async 
     'selected-gem empty socket keeps its action');
   assert.ok(!board.includes('data-tip'), 'selected-gem empty socket: equipment card, no text tip');
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /e\.pointerType!=='touch'\|\|view!=='skills'/, 'touch tap handler scoped to skills page');
+  assert.match(app, /e\.pointerType!=='touch'\|\|view!=='inventory'\|\|stashTab!=='skills'/, 'touch tap handler scoped to stash skill tab');
   assert.match(app, /touchSocketSlot=touchSocketSlot===slot\?null:slot;/, 'tap equipment toggles board');
   assert.match(app, /revealedSlot:touchSocketSlot/, 'revealed board survives re-render');
   const hover = readFileSync(new URL('../src/ui/equipment-hover.mjs', import.meta.url), 'utf8');

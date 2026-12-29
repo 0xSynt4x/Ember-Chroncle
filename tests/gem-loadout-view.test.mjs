@@ -186,11 +186,12 @@ test('warehouse tiles and picker cells show icon only; picker holds only the cli
 });
 
 import {readFileSync} from 'node:fs';
-test('技能页已删：技能仓库+目录并入仓库技能页签，左纸娃娃孔位模式', () => {
+test('技能页已删：技能仓库并入仓库技能页签（目录已删），左纸娃娃孔位模式', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /renderSkills|技能典籍|data-view="skills"/);
   assert.match(app, /\['skills','技能'\]/);
-  assert.match(app, /stash-skill-panel">\$\{gemWarehouseView\(state\)\}\$\{renderSkillTiles/);
+  assert.match(app, /stash-skill-panel">\$\{gemWarehouseView\(state\)\}<\/div>/);
+  assert.doesNotMatch(app, /renderSkillTiles|gem-preview|codex-search|codex-category/);
   assert.match(app, /dollMode:stashTab==='skills'\?'skill':'bag'/);
   assert.doesNotMatch(app, /gem-quality-bar|qualityMode|quality-mode|supportManaNames/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');

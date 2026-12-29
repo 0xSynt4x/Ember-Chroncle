@@ -17,7 +17,7 @@ import {POB_UNIQUES, applyPobUnique} from '../src/items/pob-uniques.mjs';
 import {SKILLS, SUPPORTS} from '../src/skills/skill-data.mjs';
 import {createGemInstance, socketGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
-import {gemTileTip, renderSkillTiles} from '../src/ui/skill-tiles.mjs';
+import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {linkSupports, setGemInstanceProgress} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
@@ -354,9 +354,6 @@ test('技能卡与悬浮详情显示实际等级及基础训练进度，未连�
   const fireball = SKILLS.find(entry => entry.id === 'fireball');
   const faster = SUPPORTS.find(entry => entry.id === 'faster-casting');
   const before = structuredClone(s);
-  const html = renderSkillTiles(s, {icon:() => '', ruleChip:() => ''});
-  assert.match(html, /data-gem-level="fireball">21</);
-  assert.match(html, /data-gem-level="faster-casting">21</);
   const fireballTip=gemTileTip(s, fireball, 'skill');
   assert.match(fireballTip, /等级21 \(20\+1\)/);
   assert.doesNotMatch(fireballTip, /当前经验|当前不可用|伤害倍率|施放间隔/);

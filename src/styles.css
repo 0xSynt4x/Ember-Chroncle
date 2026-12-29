@@ -200,20 +200,15 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
   .tree-selection>div{min-inline-size:0}.tree-selection p{line-height:1.9}
   dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
 }
-/* Stash skill tab (2026-12-30, standalone skill page deleted): gem
-   warehouse + catalog inside the fixed-height stash panel, scrolling
-   internally; interactive sockets live on the left paper doll. */
+/* Stash skill tab (2026-12-30, standalone skill page and skill catalog
+   deleted): gem warehouse only inside the fixed-height stash panel;
+   interactive sockets live on the left paper doll. */
 .stash-skill-panel{display:grid;gap:14px;align-content:start;overflow-y:auto;padding:12px}
 .skilllayout-warehouse{width:100%}
-.skilllayout-catalog{border:1px solid var(--line);border-radius:8px;padding:14px}
-.skilllayout-catalog-title{margin:0 0 10px;font-size:16px;color:var(--gold)}
-.skilllayout-catalog .toolbar{margin-block-end:10px}
-.skilllayout-catalog .codex-search{flex:1 1 140px;min-width:0}
-.skilllayout-catalog .codex-category{background:#15161b;border:1px solid var(--line);color:var(--ink);padding:9px;border-radius:3px;min-width:0}
 /* Skill doll = bag doll cell verbatim (.doll-item rarity border, natural
    art); only the interactive socket board overlays it, centred. */
 .gem-doll-slot{position:relative;overflow:hidden}
-.gem-doll-item{cursor:default}
+.gem-doll-item{cursor:grab}
 .gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gem-doll-art svg{max-width:100%;max-height:100%}
 .gem-doll-item .gem-board{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0}
@@ -297,8 +292,6 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
    (level/count badges stay). Letter fallback keeps its disc. */
 .gem-disc:has(.poe-icon-gem){background:none}
 .shop-gem-disc:has(.poe-icon-gem){background:none;border-color:transparent}
-.gem-tile-icon:has(.poe-icon-gem){background:none;border-color:transparent}
-.gem-tile-icon .poe-icon-gem,.shop-gem-disc .poe-icon-gem{width:34px;height:34px}
 .currency-token .poe-icon-currency{width:30px;height:30px}
 .hover-name .poe-icon-gem{display:inline-block;width:24px;height:24px;vertical-align:-6px;margin-right:4px}
 .resource .poe-icon-currency{width:20px;height:20px}
@@ -332,7 +325,6 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .gem-picker-pager{display:flex;align-items:center;justify-content:center;gap:8px}
 .gem-picker-pager button{background:none;border:0;color:var(--muted);font-size:14px;line-height:1;padding:0 6px;cursor:pointer}
 .gem-picker-pager button:disabled{opacity:.35;cursor:default}
-@media(max-width:760px){.skilllayout-catalog{padding:10px}}
 @layer responsive {
   @media(max-width:900px){.creation-layout{grid-template-columns:minmax(0,1fr) 260px}.creation-grid{grid-template-columns:1fr}}
   @media(max-width:600px){.creation-page{padding:27px 16px}.creation-head{padding-inline-start:45px}.creation-head h1{font-size:26px;letter-spacing:2px}.creation-head>.brand-mark{inline-size:27px;block-size:54px}.creation-layout{display:flex;flex-direction:column}.creation-grid,.creation-detail{inline-size:100%}.creation-detail{position:static}.creation-grid .class-card{min-block-size:140px}.tree-selection{flex-wrap:wrap}.tree-selection>.btn{margin-inline-start:auto}}
@@ -507,15 +499,6 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
   .offline-detail-grid .modal-value{min-inline-size:0}.loadout-icon .icon{inline-size:17px;block-size:17px}
   .support-slot.filled{border-style:solid;border-color:#647f9d;color:var(--blue);background:#202833}.support-slot .icon{inline-size:15px;block-size:15px}.support-slot b{font:10px var(--mono)}
   .main-column:has(.gem-grid) .gem-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr));gap:6px}
-  /* Skill tiles: icon + level number only; details in the hover tooltip. */
-  .gem-tiles.card-grid{display:grid;grid-template-columns:repeat(auto-fill,48px);gap:6px;justify-content:start}
-  .gem-tile{position:relative;display:grid;place-items:center;inline-size:48px;block-size:48px;padding:0;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink);transition:border-color .15s,background .15s}
-  .gem-tile:hover,.gem-tile:focus-visible{border-color:var(--skill-color);background:color-mix(in srgb,var(--skill-color) 8%,var(--surface))}
-  .gem-tile.selected{border-color:var(--skill-color);background:color-mix(in srgb,var(--skill-color) 14%,var(--surface));box-shadow:inset 0 0 0 1px var(--skill-color)}
-  .gem-tile.locked{opacity:.5}
-  .gem-tile-icon{display:grid;place-items:center;inline-size:32px;block-size:32px;border:1px solid color-mix(in srgb,var(--skill-color) 55%,transparent);color:var(--skill-color);background:color-mix(in srgb,var(--skill-color) 12%,transparent)}
-  .gem-tile-icon .icon{inline-size:20px;block-size:20px}
-  .gem-tile-level{position:absolute;right:2px;bottom:2px;min-width:15px;height:15px;border-radius:8px;background:#101116;border:1px solid var(--gold-soft);color:var(--gold);font-size:9px;line-height:13px;text-align:center;padding-inline:2px}
   .gem-tooltip{color:#dfe4ee;max-inline-size:min(340px,calc(100vw - 16px))}
   .gem-tooltip .hover-name{display:flex;align-items:center;gap:7px;font-size:14px}
   .gem-tooltip .hover-name .icon{inline-size:18px;block-size:18px}
@@ -537,7 +520,7 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
   .telemetry-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px;padding:5px 7px;border-inline-start:2px solid #78634b;background:#202126;font-size:10px;color:var(--muted)}
   .telemetry-row>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}.telemetry-row>span:nth-child(2){color:var(--gold);font:10px var(--mono)}.telemetry-row small{grid-column:1/-1;font-size:9px;color:var(--muted)}
   @media(max-width:900px){.support-panel .support-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  @media(max-width:600px){.support-panel .support-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.gem-tiles.card-grid{grid-template-columns:repeat(auto-fill,48px)}.offline-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.talent-route-tools>label{align-items:flex-start;flex-direction:column}.talent-route-tools input{inline-size:100%;flex:auto}}
+  @media(max-width:600px){.support-panel .support-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.offline-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.talent-route-tools>label{align-items:flex-start;flex-direction:column}.talent-route-tools input{inline-size:100%;flex:auto}}
   @media(max-width:360px){.support-panel .support-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
 .gem-card{display:grid;gap:8px;box-sizing:border-box;width:min(320px,calc(100vw - 48px));min-width:0}
@@ -1277,12 +1260,10 @@ dialog{background:linear-gradient(180deg,#1a1c24,#12141a);border:1px solid #3a3e
 .shop-gem:hover{border-color:#9a7a42}
 .item-card{border:1px solid var(--line);border-radius:11px;background:#101218}
 .item-card:hover{border-color:#9a7a42}
-/* 技能：样板 gem-tile/catalog 卡 */
+/* 技能卡 */
 .skill-entry,.skill-card,.support-card{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--ink)}
 .skill-entry:hover,.skill-card:hover,.support-card:hover{border-color:#9a7a42}
 .skill-entry.selected,.skill-card.selected,.support-card.selected{border-color:#9a7a42;background:#1a1712}
-.gem-tile{border-radius:11px}
-.gem-tile:hover{border-color:#3a3e4c}
 .gem-warehouse{border-color:var(--line)}
 /* 天赋：样板 tree-panel */
 .tree-panel,.pob-tree{border:1px solid var(--line);border-radius:12px;
@@ -1383,18 +1364,7 @@ dialog{background:linear-gradient(180deg,#1a1c24,#12141a);border:1px solid #3a3e
 .top-bar-fill{position:absolute;inset-block:0;inset-inline-start:0}
 .top-bar strong{position:static;font:11px/1 var(--mono);color:var(--muted);text-align:start;text-shadow:none;white-space:nowrap}
 .top-resources{gap:7px}.top-resources .resource{padding:3px 9px 3px 5px;font-size:11px}
-/* 技能目录/仓库：裸图标，无砖框 */
-.skilllayout-catalog{border:0;background:transparent;padding:2px 0 0}
-.skilllayout-catalog-title{font-size:14px;letter-spacing:2px}
-.gem-tiles.card-grid{gap:10px 8px;grid-template-columns:repeat(auto-fill,52px)}
-.gem-tile{inline-size:52px;block-size:52px;border:1px solid transparent;border-radius:12px;background:transparent;box-shadow:none}
-.gem-tile:hover{border-color:#3a3e4c;background:#ffffff06}
-.gem-tile.selected{border-color:#9a7a42;background:#1a1712;box-shadow:none}
-.gem-tile.locked{opacity:.38}
-.gem-tile-icon{inline-size:42px;block-size:42px;border:0;background:transparent}
-.gem-tile-icon .poe-icon-gem{inline-size:42px;block-size:42px}
-.gem-tile-icon .icon{inline-size:26px;block-size:26px}
-.gem-tile-level{right:0;bottom:0}
+/* 技能仓库：裸图标，无砖框 */
 .gem-inventory{background:transparent;border:0;padding:0}
 .gem-inventory>h3{font-size:12px;color:var(--muted);letter-spacing:2px;margin:0 0 8px}
 .gem-inventory-list{grid-template-columns:repeat(auto-fill,52px);gap:8px}

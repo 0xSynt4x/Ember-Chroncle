@@ -161,7 +161,7 @@ test('样式：通货仓库页一整页 9 列格阵、中央槽跨 2×4、移动
   assert.match(centerFn, /data-hover-item/);
   assert.match(centerFn, /equipmentItemCellHtml\(state,item,/);
   assert.doesNotMatch(centerFn, /equipmentAffixes|class="plate|craft-sockets/);
-  assert.match(app, /view==='craft'\|\|\(view==='inventory'&&stashTab!=='equipment'\)\)&&d\.kind==='item'&&!d\.center/);
+  assert.doesNotMatch(app, /craftId=d\.id;craftGemId=null;lastCraftMarks=null;render\(\);return/, '铸造单击不抢拿起，拖中央才铸造');
   assert.match(app, /center:!!itemEl\.dataset\.craftCenter/);
   assert.match(app, /if\(d\.center&&craftId===d\.id\)\{craftId=null/);
   assert.match(app, /zone:'bag-return'/);

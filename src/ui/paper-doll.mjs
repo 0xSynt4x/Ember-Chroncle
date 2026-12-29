@@ -49,7 +49,7 @@ export function equipmentPaperDollHtml(state, {
           // Empty slot: no text tip (定版) — the glyph + aria label only.
           inner: `<span class="doll-empty" aria-hidden="true">${glyph}</span>`,
           className: 'gem-doll-slot',
-          attrs: `data-equipment-slot="${escapeHtml(id)}" role="img" aria-label="${esc(`${name} · 未装备`)}"`,
+          attrs: `data-equipment-slot="${escapeHtml(id)}" data-drop="equip" data-slot="${escapeHtml(id)}" role="img" aria-label="${esc(`${name} · 未装备`)}"`,
         }
         : {
           inner: `<button type="button" class="doll-empty" data-action="bag-slot" data-id="${escapeHtml(id)}" aria-pressed="${selectedSlot === id}" aria-label="筛选${esc(name)}，空位">${glyph}</button>`,
@@ -72,9 +72,9 @@ export function equipmentPaperDollHtml(state, {
       // keeps revealedSlot across renders) so the board is reachable
       // without hover and gems can be socketed/unsocketed by tap.
       return {
-        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item${revealedSlot === id ? ' sockets-revealed' : ''}" data-hover-item data-id="${esc(item.id)}" data-skill-slot="${escapeHtml(id)}" tabindex="0" role="group" aria-label="已装备${esc(name)}，${esc(itemLabel(item))}"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
+        inner: `<div class="doll-item ${escapeHtml(item.rarity ?? 'normal')} gem-doll-item${revealedSlot === id ? ' sockets-revealed' : ''}" data-drag-id="${esc(item.id)}" data-hover-item data-id="${esc(item.id)}" data-skill-slot="${escapeHtml(id)}" tabindex="0" role="group" aria-label="已装备${esc(name)}，${esc(itemLabel(item))}"><span class="gem-doll-art" aria-hidden="true">${gearArt({...item, slot: id})}</span>${board}</div>`,
         className: 'gem-doll-slot',
-        attrs: `data-equipment-slot="${escapeHtml(id)}"`,
+        attrs: `data-equipment-slot="${escapeHtml(id)}" data-drop="equip" data-slot="${escapeHtml(id)}"`,
       };
     }
     return {

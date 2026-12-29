@@ -5,7 +5,7 @@ import {advanceGame,createGame,deserializeGame,getStats,perform,serializeGame} f
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
 import {SKILLS,canSupport} from '../src/skills/skill-data.mjs';
 import {socketInfo} from '../src/items/sockets.mjs';
-import {gemTileTip,renderSkillTiles} from '../src/ui/skill-tiles.mjs';
+import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const actionIds=['flesh-offering','bone-offering','spirit-offering','dark-pact','bodyswap-sacrifice'];
@@ -192,8 +192,6 @@ test('正常召唤僵尸后依次自动施放祭献与牺牲技能，并按技�
     const consumedBefore=state.allies.corpsesConsumed,corpsesBefore=state.allies.corpses,producedBefore=state.allies.corpsesProduced;
     selectAction(state,id);
     state.mana=getStats(state).manaCap;
-    const tileHtml=renderSkillTiles(state,{icon:()=>'',ruleChip:value=>value,stats:getStats(state)});
-    assert.match(tileHtml,new RegExp('data-action="gem-preview" data-id="'+id+'"'));
     waitForAction(state,id);
     assert.equal(state.allies.corpses,0,id+' consumes all available corpses');
     // Zombie resummoning during the wait also produces/consumes corpses, and

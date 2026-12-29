@@ -25,7 +25,7 @@ export function compareNearSide(pointerX,left,width){
 
 // One lazy preview for equipment and gems. Delegation also covers replaced cards.
 export function equipmentHover({getItem,content,extraSelector,extraContent,extraClass,onHide}){
-  const items='[data-hover-item],[data-action="craft-select"]';
+  const items='[data-hover-item]';
   const selector=extraSelector?`${items},${extraSelector}`:items;
   const tip=document.createElement('div');
   tip.id='equipment-affixes';tip.tabIndex=-1;tip.setAttribute('role','tooltip');

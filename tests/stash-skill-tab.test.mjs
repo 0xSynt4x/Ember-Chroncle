@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {createGame, perform} from '../src/core/engine.mjs';
 import {shopCatalog} from '../src/items/shop.mjs';
 import {gemWarehouseView, gemDollView} from '../src/ui/gem-loadout-view.mjs';
-import {renderSkillTiles} from '../src/ui/skill-tiles.mjs';
 
 const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 
@@ -18,18 +17,18 @@ test('独立技能页删除：导航/标题/入口全改仓库技能页签', () 
   assert.match(sandbox, /data-stash-tab="skills"/);
 });
 
-test('技能页签面板：技能仓库在上、目录在下，左纸娃娃孔位模式', () => {
+test('技能页签面板：只留技能仓库（目录已删），左纸娃娃孔位模式', () => {
   const s = createGame('witch', 11);
-  const panel = gemWarehouseView(s) + renderSkillTiles(s, {icon: () => ''});
-  assert.ok(panel.indexOf('技能仓库') < panel.indexOf('技能目录'));
+  const panel = gemWarehouseView(s);
+  assert.match(panel, /技能仓库/);
+  assert.doesNotMatch(panel, /技能目录|搜索名称或标签|全部分类/);
+  assert.doesNotMatch(app, /renderSkillTiles|gem-preview|codex-search|codex-category/);
   assert.match(panel, /data-drop="gem-warehouse"/);
-  assert.match(panel, /主动/);
-  assert.match(panel, /辅助/);
   const doll = gemDollView(s, {icon: () => ''});
   assert.match(doll, /gem-doll-item|doll-empty/);
-  // 技能页签下单击装备不误选铸造目标：铸造判定只认通货/赛季页签
-  assert.match(app, /stashTab==='currency'\|\|stashTab==='league'/);
-  assert.doesNotMatch(app, /stashTab!=='equipment'\)&&d\.kind==='item'/);
+  // 拖放统一：铸造单击不抢拿起，拖中央才铸造
+  assert.doesNotMatch(app, /craftId=d\.id;craftGemId=null;lastCraftMarks=null;render\(\);return/);
+  assert.ok(app.includes("cell.zone==='craft-stage'){craftId=d.id"));
 });
 
 test('商店买技能入仓后在技能仓库可见', () => {
@@ -41,4 +40,30 @@ test('商店买技能入仓后在技能仓库可见', () => {
   const html = gemWarehouseView(s);
   assert.match(html, new RegExp(`data-gem-tile="${entry.id}"`));
   assert.ok((html.match(/gem-warehouse-tile/g) || []).length >= before);
+});
+
+test('技能页签行囊装备可装备纸娃娃、仓库宝石可拖入孔位互换', () => {
+  const s = createGame('witch', 13);
+  const doll = gemDollView(s, {icon: () => ''});
+  // 已装备件是拖源（可拖回行囊/互换），每个纸娃娃槽（含空槽）是装备落点，
+  // 行囊装备拖/拿起到槽上走既有 equip 互换（旧件回光标）。
+  assert.match(doll, /gem-doll-item[^>]*data-drag-id=/);
+  assert.match(doll, /data-drop="equip" data-slot="weapon"/);
+  assert.match(doll, /data-drop="equip" data-slot="helmet"/);
+  assert.match(app, /cell\.zone==='equip'[\s\S]*?d\.swapPickup=\{kind:'item',id:old\.id\}/);
+  // 孔位是宝石落点，占用孔拖入互换、被换下宝石回光标。
+  assert.match(doll, /data-drop="gem-socket"/);
+  assert.match(app, /verdict\.occupiedBy[\s\S]*?d\.swapPickup=\{kind:'gem',id:verdict\.occupiedBy\}/);
+  // 点孔不误起装备拖拽；触屏点按纸娃娃显孔不拿起。
+  assert.match(app, /el\.closest\?\.\('\.gem-socket'\)\)return null/);
+  assert.match(app, /stashTab==='skills'&&d\.el\.classList\?\.contains\('gem-doll-item'\)/);
+});
+
+test('拖放统一一套：行囊装备/放仓库/仓库直装/商店同口径', () => {
+  // 落点统一 dropDrag：装备位（行囊与仓库直装，仓库先取出）、行囊/仓库格、商店、铸造中央
+  assert.match(app, /cell\.zone==='equip'[\s\S]*?stash-take[\s\S]*?act\('equip'/);
+  assert.match(app, /perform\(state,'grid-move',\{id:d\.id,container:cell\.zone/);
+  assert.match(app, /cell\.zone==='shop'/);
+  assert.match(app, /cell\.zone==='craft-stage'/);
+  assert.doesNotMatch(app, /craft-select/);
 });

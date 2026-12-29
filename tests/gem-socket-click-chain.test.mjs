@@ -87,11 +87,7 @@ test('多颗同技能：展开面板选等级 → 点空孔装入选中的那颗
   reset();
 });
 
-test('触摸详情拦截只管技能墙，不吞镶嵌页装入/展开/卸下点击', () => {
+test('技能目录已删：无目录详情拦截吞镶嵌页装入/展开/卸下点击', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  const line = app.split('\n').find(text => text.includes("a==='gem-preview'"));
-  assert.ok(line, '详情拦截应存在');
-  assert.match(line, /a==='gem-preview'/);
-  assert.match(line, /a==='support'/);
-  assert.doesNotMatch(line, /gem-socket|gem-group|gem-unsocket|gem-focus/);
+  assert.doesNotMatch(app, /gem-preview|inspectGem|confirm-gem/);
 });

@@ -53,7 +53,7 @@ import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,raritySh
 import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
-import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip,supportPaused} from './ui/skill-tiles.mjs';
+import {gemTileTip} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {uniqueFlaskDisplayLineDetails,flaskRequiresLevel} from './items/unique-flasks.mjs';
@@ -532,14 +532,6 @@ function itemModSummary(item){
   const cap=item.rarity==='magic'?1:3;
   return `${implicit} · 前 ${item.prefixes.length}/${cap} · 后 ${item.suffixes.length}/${cap}`;
 }
-function itemCard(item,equipped=false){
-  const crafting=view==='craft',selected=crafting&&craftId===item.id;
-  return `<button class="item-card ${item.rarity}${selected?' selected':''}${itemProtected(item)?' protected-item':''}" ${crafting?`data-action="craft-select" aria-pressed="${selected}"`:'data-hover-item'} data-id="${esc(item.id)}">
-    <span class="item-symbol">${icon(itemIcon(item),'item-art')}</span>
-    <span class="item-summary"><strong class="item-name">${esc(item.name)}</strong><span class="item-type">${itemSlotName(item)} · <span class="rarity-label">${rarityNames[item.rarity]}</span>${equipped?' <span class="equipped-tag">已装备</span>':''}${itemProtected(item)?' <span class="protection-tag">已锁定</span>':''}${itemCrafted(item)?' <span class="crafting-tag">打造保留</span>':''}${selected?' <span class="selected-tag">✓ 已选</span>':''}</span></span>
-    <span class="item-meta"><span class="item-ilvl">iLv.${item.level}</span><span class="item-affix-count">${itemModSummary(item)}</span></span>
-  </button>`;
-}
 function salvageControl(id,compact=false){return `<label class="salvage-control" for="${id}">${compact?'':'自动出售'}<select aria-label="自动出售" class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下'],[2,'卖 T2 及以下'],[1,'卖 T1 及以下'],[0,'卖全部传奇']];
 function mineThresholdControl(id,compact=false){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">${compact?'':'引爆阈值'}<select aria-label="引爆阈值" class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" data-tip="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
@@ -715,7 +707,7 @@ function showBagSettings(){
 
 // 仓库页签（2026-12-30 拍板）：装备/通货/赛季工艺/技能都在仓库；
   // 通货与赛季全角色通用，技能仓库随角色；铸造页只留工艺台/揭露/腐化，
-  // 独立技能页已删除，技能仓库与目录并入技能页签、孔位在左纸娃娃。
+  // 独立技能页已删除，技能仓库并入技能页签（技能目录已删）、孔位在左纸娃娃。
   function stashTabsHtml(){
     const tabs=[['equipment','装备'],['currency','通货'],['league','赛季工艺'],['skills','技能']];
     return `<div class="craft-panel-tabs stash-tabs" role="tablist" aria-label="仓库页签">${tabs.map(([id,label])=>
@@ -731,7 +723,7 @@ function showBagSettings(){
     const item=[...state.inventory,...Object.values(state.equipment).filter(Boolean)]
       .find(i=>i.id===craftId);
     const panel=stashTab==='skills'
-      ?`<div class="stash-skill-panel">${gemWarehouseView(state)}${renderSkillTiles(state,{icon,stats:getStats(state)})}</div>`
+      ?`<div class="stash-skill-panel">${gemWarehouseView(state)}</div>`
       :stashTab==='currency'?currencyWorkbench(item)
       :leagueViewHtml({...state.league,...(state.leagueUi||{}),mode:'craft',
         league:state.league,craftTarget:item||null,selectedItemId:craftId,
@@ -768,6 +760,7 @@ function dragSource(el){
     const map=(state.maps||[]).find(m=>m.id===mapEl.dataset.dragMap);
     return map?{kind:'map',id:map.id,item:map,from:'map-bag',el:mapEl}:null;
   }
+  if(el.closest?.('.gem-socket'))return null;
   const flaskEl=el.closest('[data-drag-flask]');
   const itemEl=flaskEl||el.closest('[data-drag-id]');
   if(!itemEl||!state)return null;
@@ -1200,12 +1193,15 @@ window.addEventListener('pointerup',e=>{
     else if(gemPutBack)endDrag();
     else{heldState=d;document.body.classList.add('item-held');updateDrag(e);}
     return;}
-  // 铸造页单击行囊装备 = 选中铸造；单击中央装备 = 拿起跟随鼠标拖回行囊；
-  // 其他页单击 = 拿起跟随鼠标。
+  // 拖放统一一套：所有页单击装备/药剂/地图 = 拿起跟随鼠标，铸造不抢
+  // 单击——拖到中央位才选为铸造目标（dropDrag craft-stage）。
   e.preventDefault();
-  if((view==='craft'||(view==='inventory'&&(stashTab==='currency'||stashTab==='league')))&&d.kind==='item'&&!d.center){dragState=null;craftId=d.id;craftGemId=null;lastCraftMarks=null;render();return;}
   if(d.center&&e.pointerType==='touch'&&equipmentHints.current()!==d.el){
     dragState=null;equipmentHints.showFor(d.el);return;
+  }
+  // 技能页签触屏点按纸娃娃装备是显孔/藏孔（下方监听），不拿起；拖拽换装照常。
+  if(e.pointerType==='touch'&&view==='inventory'&&stashTab==='skills'&&d.el.classList?.contains('gem-doll-item')){
+    dragState=null;return;
   }
   // 触屏无悬停：第一次点按先看属性卡，第二次点同一件才拿起。
   if(e.pointerType==='touch'&&d.el.matches('[data-hover-item],[data-flask-tip]')&&equipmentHints.current()!==d.el){
@@ -1257,22 +1253,6 @@ function showSchool(group){
   const current=masteryEffect(state,group);
   const buttons=cluster.mastery.effects.map(e=>`<button class="school-option" ${masterySelectable(e)?'':'disabled'} data-action="school-apply" data-id="${group}" data-effect="${e.effect}"><b>${esc(e.text)}${current?.effect===e.effect?' · 当前':''}</b></button>`).join('');
   openModal(cluster.mastery.name,current?`更换 1 后悔石 · 持有 ${state.currency.regret}`:'分配 1 点',buttons,`<button class="btn" data-action="schools">返回</button>`);
-}
-function inspectGem(kind,id){
-  const main=kind==='skill',gem=(main?SKILLS:SUPPORTS).find(g=>g.id===id);if(!gem)return;
-  if(main){
-    openModal('主动技能','',`<div class="gem-inspect">${gemTileTip(state,gem,kind,icon,getStats(state))}</div>`,`<button class="btn" data-action="close-modal">返回</button>`);
-    return;
-  }
-  const selected=state.supports.includes(id);
-  const copy=structuredClone(state),result=perform(copy,'support',{id});
-  const before=getStats(state),after=getStats(copy);
-  const diff=result.ok?`<p class="gem-delta">DPS ${num(before.dps)} → ${num(after.dps)}<br>生命 ${before.maxHp} → ${after.maxHp}</p>`:'';
-  const paused=!main&&supportPaused(socketInfo(selected?state:copy),id);
-  const action=selected?'卸下':paused?'保留暂停':'连接';
-  const confirm=result.ok?`<button class="btn primary" data-action="confirm-gem" data-kind="support" data-id="${gem.id}">${action}</button>`:'';
-  const status=selected?(paused?'已连接 · 暂停':'已连接'):'';
-  openModal('辅助',status,`<div class="gem-inspect">${gemTileTip(state,gem,'support',icon,after)}${diff}</div>`,`<button class="btn" data-action="close-modal">返回</button>${confirm}`);
 }
 function formatStats(stats) {
   return Object.entries(stats).map(([key, value]) => `${STAT_NAMES[key] || key} ${value >= 0 ? "+" : ""}${RATIO_STATS.includes(key) ? pct(value) : num(value)}`).join(" · ");
@@ -1612,7 +1592,7 @@ function updateLive(){
   const gemLayout=socketInfo(state);
   document.querySelectorAll('[data-gem-level]').forEach(el=>el.textContent=effectiveGemLevel(state,el.dataset.gemLevel,stats,gemLayout));
   document.querySelectorAll('[data-gem-xp]').forEach(el=>{const g=gemProgress(state,el.dataset.gemXp);el.textContent=g.level===20?'已达等级上限':`${num(g.xp)} / ${num(gemXpForLevel(g.level))} 经验`;});
-  document.querySelectorAll('[data-gem-bar]').forEach(el=>{const g=gemProgress(state,el.dataset.gemBar);el.max=gemXpForLevel(g.level)||1;el.value=g.level===20?1:g.xp;});updateGemTileEffects(state,stats,gemLayout);if(view==='inventory'&&stashTab==='skills'&&seenKills!==state.kills)equipmentHints.refresh();
+  document.querySelectorAll('[data-gem-bar]').forEach(el=>{const g=gemProgress(state,el.dataset.gemBar);el.max=gemXpForLevel(g.level)||1;el.value=g.level===20?1:g.xp;});if(view==='inventory'&&stashTab==='skills'&&seenKills!==state.kills)equipmentHints.refresh();
   document.querySelectorAll('[data-map-kills]').forEach(el=>el.textContent=state.activeMap?.kills||0);
   document.querySelectorAll('[data-map-portals]').forEach(el=>el.textContent=state.activeMap?.portals||0);
   syncCharacterBars(state,stats);
@@ -1872,11 +1852,6 @@ document.addEventListener('click',event=>{
   if(target.getAttribute('aria-disabled')==='true'&&target.hasAttribute('data-tip')){
     equipmentHints.showFor(target);return;
   }
-  // 详情拦截只管技能墙目录砖（gem-preview/support）。镶嵌页仓库宝石/弹窗/
-  // 已装宝石也带 data-gem-tile，触摸设备上不能把装入/选等级/卸下吞掉。
-  if(target.hasAttribute('data-gem-tile')&&(a==='gem-preview'||a==='support'&&(event.pointerType==='touch'||matchMedia('(pointer:coarse)').matches||target.classList.contains('locked')))){
-    inspectGem(a==='gem-preview'?'skill':a,id);return;
-  }
   switch(a){
     case 'sand-copy':case 'sand-max':case 'sand-exit':switchSandbox(a.slice(5));break;
     case 'build-review':$('#upgrades').innerHTML=upgradeView(state,esc);break;
@@ -1932,7 +1907,6 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'currency-use':act('currency-use',{currency:target.dataset.currency,id:$('#gem-quality-target')?.value||state.skillId});break;
-    case 'confirm-gem':if(target.dataset.kind==='support')act('support',{id},{close:true});break;
     case 'ally':{
       if(act('ally',{id}).ok)$(`#ally-panel [data-id="${id}"]`)?.focus({preventScroll:true});
       break;
@@ -1980,7 +1954,6 @@ document.addEventListener('click',event=>{
       }
       break;
     }
-    case 'support':act('support',{id});break;
     case 'bench':{
       if(target.dataset.confirmCost){
         const item=findItem(id);
@@ -2202,7 +2175,6 @@ document.addEventListener('click',event=>{
       openModal('返还全部天赋？',state.passiveRebuild?`免费返还 ${points} 点一次`:`${cost} 后悔石 · 返还 ${points} 点`,`<p class="muted">持有 ${state.currency.regret} · 专精清空 · 珠宝取下</p>`,`<button class="btn" data-action="close-modal" autofocus>取消</button><button class="btn primary" data-action="refund-confirm" ${state.currency.regret<cost?'disabled':''}>${cost?'确认':'免费重置'}</button>`);break;
     }
     case 'refund-confirm':act('refund',{}, {close:true});break;
-    case 'gem-preview':inspectGem('skill',id);break;
     case 'show-ascendancy':showAscendancy();break;
     case 'ascend':{
       const asc=CLASSES.find(c=>c.id===state.classId).ascendancies.find(a=>a.id===id);
@@ -2211,7 +2183,6 @@ document.addEventListener('click',event=>{
     case 'ascend-confirm':act('ascend',{id},{close:true});break;
 
     case 'open-craft':craftId=id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;view='craft';craftPanelTab='bench';closeModal();render();break;
-    case 'craft-select':if(craftId!==id){repeatCraft=null;pendingCraftDiff=null;}craftId=id;craftGemId=null;render();$('#main-content').scrollIntoView({block:'start',behavior:'smooth'});break;
     case 'double-corrupt':{
       const item=findItem(id),reason=corruptionError(state,item);if(reason){toast(reason,true);break;}
       openModal('双重腐化？',`${esc(item.name)} · 物等 ${item.level}`,`<div class="guide"><p class="red">25% 销毁，无法恢复</p><p class="muted">其余各 25%：双隐式 / 全白孔 / 重铸稀有 6 词缀 · 2 崇高石开启</p></div>`,`<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="double-confirm" data-id="${esc(id)}">确认腐化</button>`);break;
@@ -2259,7 +2230,6 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('pointerout',event=>{if(!(event.target instanceof Element))return;const wrap=event.target.closest('.tooltip-wrap');if(!wrap||wrap.contains(event.relatedTarget))return;requestAnimationFrame(()=>{if(!wrap.matches(':hover,:focus-within'))wrap.classList.remove('is-dismissed');});},true);
 document.addEventListener('focusout',event=>{if(!(event.target instanceof Element))return;const wrap=event.target.closest('.tooltip-wrap');if(!wrap)return;setTimeout(()=>{if(!wrap.matches(':hover,:focus-within'))wrap.classList.remove('is-dismissed');},0);},true);
 let pendingImport=null,importRequest=0;
-bindSkillCodexFilters(document);
 document.addEventListener('input',event=>{if(event.target.id==='legend-search'){const q=event.target.value.trim().toLowerCase();document.querySelectorAll('.legend-card').forEach(el=>el.hidden=!!q&&!el.dataset.search.includes(q));}if(event.target.id==='currency-search'){const q=event.target.value.trim();document.querySelectorAll('[data-currency-name]').forEach(el=>el.hidden=!el.dataset.currencyName.includes(q));document.querySelectorAll('.currency-group').forEach(el=>{if(q)el.open=true;});}if(event.target.id==='character-name'||event.target.id==='rename-character-name'){if(event.target.id==='character-name')pendingCharacterName=event.target.value;const value=event.target.value,err=event.target.closest('.character-name-field')?.querySelector('.name-error');if(!err)return;try{if(!value.trim()){err.textContent=event.target.id==='character-name'?'':'角色名称不能为空。';return;}const name=validateCharacterName(value);err.textContent=characterStore.characters.some(c=>c.id!==(event.target.id==='rename-character-name'?activeCharacterId:null)&&c.name===name)?'角色名称已存在。':'';}catch(error){err.textContent=error.message;}}});
 document.addEventListener('input',event=>{
   if(formal&&event.target.id==='sand-base-search')filterGearBases(event.target);

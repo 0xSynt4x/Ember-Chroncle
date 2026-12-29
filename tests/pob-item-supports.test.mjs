@@ -8,7 +8,7 @@ import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod} from '../src/items/pob-mods.mjs';
 import {effectiveSupports, socketInfo} from '../src/items/sockets.mjs';
 import {grantGemXp, supportBonuses, supportManaCount, supportSource} from '../src/core/systems.mjs';
-import {gemTileTip, renderSkillTiles} from '../src/ui/skill-tiles.mjs';
+import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
@@ -121,7 +121,6 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
   assert.equal(supportSource(s, 'haste').kind, 'manual');
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   assert.equal(supportBonuses(s).increased.all, .1);
-  assert.match(renderSkillTiles(s, {icon:() => ''}), /采用手动宝石 等级20/);
   setGemValue(s,'haste','xp',0);
   setGemValue(s,'haste','level',20);
   assert.equal(supportBonuses(reload(s)).attackSpeed, 1.45);
@@ -131,7 +130,6 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
 test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容均显示原因', () => {
   const s = character();
   const gloves = equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3'], 0);
-  assert.match(renderSkillTiles(s, {icon:() => ''}), /迅捷辅助 等级20 · 尚未开孔/);
   assert.equal(supportManaCount(s), 0);
   s.currency.augment = 1;
   s.currency.transmute = 2;
@@ -147,7 +145,6 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   assert.ok(perform(s, 'craft', {id:gloves.id, currency:'chromatic'}).ok);
   assert.ok(['红','绿','蓝'].includes(gloves.sockets.colors[0]));
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
-  assert.match(renderSkillTiles(s, {icon:() => ''}), /迅捷辅助 等级20/);
   gloves.sockets.colors[0] = '白';
   // Dragging the main gem back to the weapon makes the grant non-main.
   assert.ok(perform(s, 'gem-socket', {slot:'weapon', index:0, id:main.instance.id}).ok);
@@ -156,7 +153,6 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   const witch = character('witch');
   equip(witch, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3']);
-  assert.match(renderSkillTiles(witch, {icon:() => ''}), /迅捷辅助 等级20 · 不支持当前主技能/);
   assert.equal(supportManaCount(witch), 0);
 });
 
@@ -171,7 +167,6 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   assert.equal(bonus.attackSpeed, 1.44);
   assert.equal(bonus.bleedChance, .25);
   assert.match(gemTileTip(s, haste, 'support'), /44% 提高攻击速度[\s\S]*装备词缀授予 · 固定等级20/);
-  assert.match(renderSkillTiles(s, {ruleChip:() => '', icon:() => ''}), /迅捷辅助 等级20 · 生效.*流血辅助 等级20 · 生效/);
   act(s, 'support', 'haste');
   assert.equal(supportSource(s, 'haste').kind, 'affix');
   assert.equal(supportManaCount(s), 2);

@@ -3,7 +3,7 @@
 // sockets is the inventory page's left column in skill mode; this module
 // renders the warehouse grouped by skill (one tile per definition, count
 // badge), sorted by color (red, green, blue, white) then requirement
-// level. The skill catalog sits below it in the same stash panel.
+// level. The skill catalog is deleted; the tab keeps only the warehouse.
 // Clicking a warehouse tile
 // (one copy or several) opens the 2×3 picker floating over the warehouse
 // list (absolute, inside the warehouse column only) — it covers warehouse
@@ -264,7 +264,7 @@ export function gemWarehouseView(state) {
     ? groups.map(renderWarehouseTile).join('')
     : '<p class="muted">空</p>';
   // #gem-loadout-panel scopes the blank-drop unsocket verdict to the
-  // warehouse area only; dropping on the catalog below does not unsocket.
+  // warehouse area only; dropping elsewhere in the panel does not unsocket.
   return `<section class="gem-inventory skilllayout-warehouse" id="gem-loadout-panel" data-drop="gem-warehouse" aria-label="未装配技能石仓库">
       <h3>技能仓库 · ${inventory.length}</h3>
       ${detailBar(state, equippedGroups)}
