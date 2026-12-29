@@ -1300,6 +1300,12 @@ dialog{background:linear-gradient(180deg,#1a1c24,#12141a);border:1px solid #3a3e
 .character-panel,.character-profile{border-color:var(--line)}
 .roster-card,.class-card{border:1px solid var(--line);border-radius:11px;background:#101218;color:var(--muted)}
 .roster-card:hover,.class-card:hover{border-color:#9a7a42}
+/* 新建角色不是存量卡：无存档时它是唯一入口，必须保持金色主按钮，
+   不能被上面的样板灰卡压掉（ember.css 在 layer 里，无层规则优先）。 */
+.roster-page .roster-new{border-color:#e9ba77;color:var(--ink)}
+.roster-page .roster-new:only-child{background:linear-gradient(115deg,#ffd599,#e6a755);color:#2c2317;border-color:#ffdca2;box-shadow:0 8px 40px #0003}
+.roster-page .roster-new:only-child :is(strong,.icon){color:#2c2317}
+.roster-page .roster-new:hover{border-color:#fff0bb;filter:brightness(1.09)}
 .class-card.selected,.class-card[aria-pressed=true]{border-color:#9a7a42;background:#1a1712;color:var(--ink)}
 /* 纪事/设置：样板 stat-card/set-row */
 .session-stat{text-align:center}
