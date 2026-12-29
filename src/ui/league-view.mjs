@@ -156,16 +156,37 @@ function essenceBody(state) {
         {cls: 'league-apply'})));
 }
 
+// ---- 官方仓库页/台面共用件（2026-12-30 剩余页对位）----
+const pageTarget = state => state.craftTarget !== undefined
+  ? state.craftTarget : selectedTarget(state);
+
+function itemSlot(state, cls = '') {
+  const item = pageTarget(state);
+  return `<div class="lg-item-slot ${cls}" data-tip="${item
+      ? esc(item.name) : '在左侧行囊 / 纸娃娃点选一件装备放到铸造台'}">`
+    + (item
+      ? `<span class="lg-item-icon" aria-hidden="true">${gearIconImg(item) || '◆'}</span>`
+        + `<span class="lg-item-name">${esc(item.name)}</span>`
+      : '')
+    + '</div>';
+}
+const stashPage = (cls, inner) => `<div class="lg-page ${cls}">${inner}</div>`;
+const applyBar = (...chips) => `<div class="lg-apply-bar">${chips.join('')}</div>`;
+const targetPicker = state => state.craftTarget === undefined ? targetRow(state) : '';
+const slotCell = (action, id, icon, count, opts = {}) => chip(action, id,
+  `${icon}<span class="league-slot-count">${count || ''}</span>`,
+  {...opts, cls: `lg-cell${opts.cls ? ` ${opts.cls}` : ''}${count ? '' : ' empty'}`});
+
 function anointBody(state) {
+  // 枯疫仓库页：13 油格阵 + 中央装备位 + 三油位涂油 + 油升级。
   const oils = state.oils || {};
-  const stock = `<div class="league-stock-slots">${BLIGHT_OILS.map(o =>
-    `<span class="league-stock-slot${oils[o.id] ? '' : ' empty'}" data-tip="${esc(o.name)}×${oils[o.id] || 0}">`
-    + `${leagueIcon(`oils:${o.id}`)}`
-    + `<b>${oils[o.id] || 0}</b><span class="sr-only">${esc(o.name)}×${oils[o.id] || 0}</span></span>`).join('')}</div>`;
+  const oilCells = BLIGHT_OILS.map((o, i) => slotCell('league-oil', o.id,
+    leagueIcon(`oils:${o.id}`), oils[o.id] || 0,
+    {pressed: state.selectedOil === o.id,
+      cls: `oil-cell${(oils[o.id] || 0) >= 3 && i < BLIGHT_OILS.length - 1 ? ' upgradeable' : ''}`,
+      tip: `${o.name}×${oils[o.id] || 0}`}));
   const enoughOf = r => r.oils.every(id =>
     (oils[id] || 0) >= r.oils.filter(x => x === id).length);
-  // 全配方 392 条：油够的优先展示（选中项恒展示），其余按油价升序补位，
-  // 界面不堆 392 个按钮；攒够油后对应配方自动进入可展示区。
   const oilRank = id => BLIGHT_OILS.findIndex(o => o.id === id);
   const sorted = [...ANOINT_RECIPES].sort((a, b) =>
     (enoughOf(b) - enoughOf(a))
@@ -182,24 +203,42 @@ function anointBody(state) {
       {pressed: state.selectedRecipe === r.id, disabled: !enoughOf(r), cls: 'league-recipe-chip',
         tip: `${r.notable}（${cost}）：${r.desc}`});
   });
-  return group('油库存', stock)
-    + group('涂油配方', row(...recipes),
-      `全配方 ${ANOINT_RECIPES.length} 条 · 油够的优先`)
-    + targetRow(state)
-    + group('执行', row(chip('league-apply', 'anoint', '涂油 · 执行', {cls: 'league-apply'})));
+  const sockets = [0, 1, 2].map(i => {
+    const oilId = selected?.oils[i];
+    return `<span class="lg-oil-socket${oilId ? ' filled' : ''}" data-tip="${oilId
+      ? esc(BLIGHT_OILS.find(o => o.id === oilId)?.name || oilId) : '涂油油位'}">`
+      + (oilId ? leagueIcon(`oils:${oilId}`) : '') + '</span>';
+  }).join('');
+  const selOilIdx = BLIGHT_OILS.findIndex(o => o.id === state.selectedOil);
+  const canUpgrade = selOilIdx >= 0 && selOilIdx < BLIGHT_OILS.length - 1
+    && (oils[state.selectedOil] || 0) >= 3;
+  return stashPage('blight-page',
+      `<div class="lg-oil-grid">${oilCells.join('')}</div>`
+      + `<div class="lg-anoint-center">${itemSlot(state)}`
+      + `<div class="lg-oil-sockets">${sockets}</div></div>`
+      + `<div class="lg-recipe-scroll"><div class="lg-recipe-grid">${recipes.join('')}</div></div>`)
+    + targetPicker(state)
+    + applyBar(
+      chip('league-apply', 'oil-upgrade', '升级圣油（3 合 1）',
+        {disabled: !canUpgrade,
+          tip: selOilIdx < 0 ? '先选中一种圣油，3 瓶合成 1 瓶下一阶'
+            : selOilIdx >= BLIGHT_OILS.length - 1 ? '黄金圣油已是最高阶'
+            : `3 瓶${BLIGHT_OILS[selOilIdx].name}合成 1 瓶${BLIGHT_OILS[selOilIdx + 1].name}`}),
+      chip('league-apply', 'anoint', '涂油 · 执行', {cls: 'league-apply'}));
 }
 
 function harvestBody(state) {
+  // 园艺台：三色生命力槽格 + 中央装备位 + 工艺牌格。
   const lf = state.lifeforce || {};
-  const stock = `<div class="league-stock-slots">${LIFEFORCE_TYPES.map(t =>
-    `<span class="league-stock-slot${lf[t.id] ? '' : ' empty'}" data-tip="${esc(t.name)} ×${lf[t.id] || 0}">`
-    + `${leagueIcon(`lifeforce:${t.id}`)}`
-    + `<b>${lf[t.id] || 0}</b><span class="sr-only">${esc(t.name)} ×${lf[t.id] || 0}</span></span>`).join('')}</div>`;
+  const lfCells = LIFEFORCE_TYPES.map(t => `<span class="lg-cell lifeforce-cell${lf[t.id] ? '' : ' empty'}"
+      data-tip="${esc(t.name)} ×${lf[t.id] || 0}">${leagueIcon(`lifeforce:${t.id}`)}`
+    + `<span class="league-slot-count">${lf[t.id] || 0}</span>`
+    + `<span class="sr-only">${esc(t.name)} ×${lf[t.id] || 0}</span></span>`).join('');
   const crafts = HARVEST_CRAFTS.map(c => {
     const costText = Object.entries(c.cost)
       .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ');
     const orbs = Object.entries(c.cost).map(([k, v]) =>
-      `<span class="league-cost-orb"><span class="league-lifeforce-orb small" data-lf="${esc(k)}" aria-hidden="true"></span><b>${v}</b></span>`).join('');
+      `<span class="league-cost-orb">${leagueIcon(`lifeforce:${k}`)}<b>${v}</b></span>`).join('');
     return chip('league-harvest-craft', c.id,
       `<span class="league-recipe-name">${esc(c.name)}</span>`
       + (orbs ? `<span class="league-recipe-cost">${orbs}</span>` : ''),
@@ -218,103 +257,144 @@ function harvestBody(state) {
   const quality = QUALITY_ENCHANTS.map(e =>
     chip('league-harvest-quality', e.id,
       `${e.slot === 'weapon' ? '武器' : '胸甲'}·${e.name}`,
-      {pressed: state.selectedQualityType === e.id,
+      {pressed: state.selectedQualityType === e.id, cls: 'league-recipe-chip',
         tip: `${e.desc}（${Object.entries(e.cost)
           .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`}));
-  return group('生命力库存', stock)
-    + group('庄园工艺', row(...crafts))
-    + group('词缀类别', row(...tags))
-    + group('品质附魔通道', row(...quality))
-    + targetRow(state)
-    + group('执行', row(chip('league-apply', 'harvest', '庄园工艺 · 执行', {cls: 'league-apply'})));
+  return stashPage('harvest-page',
+      `<div class="lg-lifeforce-row">${lfCells}</div>`
+      + `<div class="lg-center-row">${itemSlot(state)}</div>`
+      + `<div class="lg-recipe-grid">${crafts.join('')}</div>`
+      + `<div class="lg-tag-row">${tags.join('')}</div>`
+      + `<div class="lg-recipe-grid quality-grid">${quality.join('')}</div>`)
+    + targetPicker(state)
+    + applyBar(chip('league-apply', 'harvest', '庄园工艺 · 执行', {cls: 'league-apply'}));
 }
 
 function beastBody(state) {
+  // 血祭坛：五兽笼格 + 中央祭坛装备位。
   const beasts = state.beasts || [];
-  const crafts = BEAST_CRAFTS.map(c => {
+  const cages = BEAST_CRAFTS.map(c => {
     const n = beasts.filter(b => b.kind === c.beastKind).length;
     return chip('league-beast-craft', c.id,
-      `${leagueIcon(`beasts:${c.beastKind}`)}<span class="league-recipe-name">${esc(c.name)}（${esc(c.beastName)} ×${n}）</span>`,
+      `${leagueIcon(`beasts:${c.beastKind}`)}`
+      + `<span class="lg-cage-name">${esc(c.beastName)}</span>`
+      + `<span class="league-slot-count">×${n}</span>`,
       {pressed: state.selectedBeastCraft === c.id,
-        tip: `${c.beastName} ×${n}`});
+        cls: `lg-cell beast-cage${n ? '' : ' empty'}`,
+        tip: `${c.name}（${c.beastName} ×${n}）`});
   });
+  const selected = BEAST_CRAFTS.find(c => c.id === state.selectedBeastCraft);
   const imprints = (state.imprints || []).map(im => chip('league-restore-imprint',
-    im.id, `恢复印记：${esc(im.item?.name || '装备')}`));
-  return group('野兽工艺', row(...crafts))
-    + (imprints.length ? group('恢复印记', row(...imprints)) : '')
-    + targetRow(state)
-    + group('执行', row(chip('league-apply', 'beast', '野兽工艺 · 执行', {cls: 'league-apply'})));
+    im.id, `恢复印记：${esc(im.item?.name || '装备')}`, {cls: 'league-recipe-chip'}));
+  return stashPage('beast-page',
+      `<div class="lg-beast-grid">${cages.join('')}</div>`
+      + `<div class="lg-center-row altar-row">${itemSlot(state, 'altar-slot')}</div>`
+      + (selected ? `<p class="league-preview">${esc(selected.name)}</p>` : '')
+      + (imprints.length ? `<div class="lg-recipe-grid">${imprints.join('')}</div>` : ''))
+    + targetPicker(state)
+    + applyBar(chip('league-apply', 'beast', '野兽工艺 · 执行', {cls: 'league-apply'}));
 }
 
 function metamorphBody(state) {
+  // 异形仓库页：器官格阵 + 中央组装位。
   const parts = state.metamorphParts || [];
-  const chips = METAMORPH_PARTS.map(p => {
+  const cells = METAMORPH_PARTS.map(p => {
     const mine = parts.filter(x => x.part === p.id);
     const max = mine.length ? Math.max(...mine.map(x => x.level || 0)) : 0;
     return chip('league-metamorph-part', p.id,
-      `${leagueIcon(`parts:${p.id}`)}<span class="sr-only">${p.name}</span><span class="league-slot-count">×${mine.length}${mine.length ? ` · 最高 Lv.${max}` : ''}</span>`,
-      {pressed: state.selectedPart === p.id, cls: 'league-slot-chip'});
+      `${leagueIcon(`parts:${p.id}`)}<span class="sr-only">${p.name}</span>`
+      + `<span class="lg-cage-name">${p.name}</span>`
+      + `<span class="league-slot-count">×${mine.length}${mine.length ? ` · 最高 Lv.${max}` : ''}</span>`,
+      {pressed: state.selectedPart === p.id,
+        cls: `lg-cell organ-cell${mine.length ? '' : ' empty'}`,
+        tip: `${p.name} ×${mine.length}`});
   });
   const assembled = state.metamorph
     ? `<p class="league-preview">已组装 ${state.metamorph.parts?.length ?? 0} 个器官`
       + `${state.metamorph.mods?.length ? `：${state.metamorph.mods.map(esc).join('、')}` : ''}`
       + `，预计奖励 ${state.metamorph.rewards?.length ?? 0} 份。</p>` : '';
-  return group('器官库存', row(...chips))
-    + group('组装与领取', assembled + row(
+  return stashPage('metamorph-page',
+      `<div class="lg-organ-grid">${cells.join('')}</div>`
+      + `<div class="lg-center-row">${itemSlot(state, 'vial-slot')}</div>`
+      + assembled)
+    + applyBar(
       chip('league-apply', 'metamorph-assemble', '组装器官'),
-      chip('league-apply', 'metamorph-claim', '领取奖励', {cls: 'league-apply'})));
+      chip('league-apply', 'metamorph-claim', '领取奖励', {cls: 'league-apply'}));
 }
 
 function expeditionBody(state) {
+  // 商人货架：四商人页签 + 文物/币槽格 + 货物货架格。
   const merchant = EXPEDITION_MERCHANTS.some(m => m.id === state.selectedMerchant)
     ? state.selectedMerchant : 'tujen';
   const merchants = EXPEDITION_MERCHANTS.map(m =>
-    chip('league-merchant', m.id, m.name, {pressed: merchant === m.id}));
-  const artifacts = `<div class="league-stock-slots">${EXPEDITION_ARTIFACTS.map(a =>
-    `<span class="league-stock-slot${state.expeditionArtifacts?.[a.id] ? '' : ' empty'}" data-tip="${esc(a.name)}×${state.expeditionArtifacts?.[a.id] || 0}">${leagueIcon(`artifacts:${a.id}`)}<b>${state.expeditionArtifacts?.[a.id] || 0}</b></span>`).join('')}</div>`;
-  const coins = `<div class="league-stock-slots">${EXPEDITION_MERCHANTS.map(m =>
-    `<span class="league-stock-slot${state.expeditionCoins?.[m.coin] ? '' : ' empty'}" data-tip="${esc(m.coinName)}×${state.expeditionCoins?.[m.coin] || 0}">${leagueIcon(`coins:${m.coin}`)}<b>${state.expeditionCoins?.[m.coin] || 0}</b></span>`).join('')}</div>`;
+    chip('league-merchant', m.id,
+      `${leagueIcon(`coins:${m.coin}`)}<span>${m.name}</span>`,
+      {pressed: merchant === m.id, cls: 'lg-merchant-tab',
+        tip: `${m.name} · ${m.coinName} ×${state.expeditionCoins?.[m.coin] || 0}`}));
+  const artifacts = EXPEDITION_ARTIFACTS.map(a => `<span class="lg-cell artifact-cell${state.expeditionArtifacts?.[a.id] ? '' : ' empty'}"
+      data-tip="${esc(a.name)}×${state.expeditionArtifacts?.[a.id] || 0}">${leagueIcon(`artifacts:${a.id}`)}`
+    + `<span class="league-slot-count">${state.expeditionArtifacts?.[a.id] || 0}</span></span>`).join('');
   const offers = EXPEDITION_OFFERS.filter(o => o.merchant === merchant).map(o => {
-    const cost = Object.entries(o.cost)
+    const costText = Object.entries(o.cost)
       .map(([k, v]) => `${EXPEDITION_ARTIFACTS.find(a => a.id === k)?.name || k} ${v}`)
       .join(' ');
+    const costIcons = Object.entries(o.cost).map(([k, v]) =>
+      `<span class="league-cost-orb">${leagueIcon(`artifacts:${k}`)}<b>${v}</b></span>`).join('');
     const stock = state.expeditionStock?.[o.id] ?? 1;
     return chip('league-expedition-offer', o.id,
-      `${esc(o.name)}（${cost} · 库存 ${stock}）`,
-      {disabled: stock <= 0, tip: '点击直接购买'});
+      `<span class="league-recipe-name">${esc(o.name)}</span>`
+      + `<span class="league-recipe-cost">${costIcons}</span>`
+      + `<span class="lg-offer-stock">库存 ${stock}</span>`,
+      {disabled: stock <= 0, cls: 'league-recipe-chip lg-offer',
+        tip: `${o.name}（${costText} · 库存 ${stock}）点击直接购买`});
   });
-  return group('商人', row(...merchants))
-    + group('神器与货币',
-      artifacts + coins)
-    + group('货物（点击购买）', row(...offers), '常用货物子集')
-    + group('刷新', row(chip('league-apply', 'expedition-reroll',
-      `刷新货物（商人币 ×1，已刷新 ${state.expeditionRerolls?.[merchant] || 0} 次）`)));
+  const coin = EXPEDITION_MERCHANTS.find(m => m.id === merchant);
+  return stashPage('expedition-page',
+      `<div class="lg-merchant-tabs">${merchants.join('')}</div>`
+      + `<div class="lg-artifact-grid">${artifacts}</div>`
+      + `<div class="lg-recipe-grid">${offers.join('')}</div>`)
+    + applyBar(chip('league-apply', 'expedition-reroll',
+      `${leagueIcon(`coins:${coin.coin}`)} 刷新货物（${coin.coinName} ×1，已刷新 ${state.expeditionRerolls?.[merchant] || 0} 次）`,
+      {cls: 'lg-reroll'}));
 }
 
 function catalystBody(state) {
-  const chips = CATALYSTS.map(c => chip('league-catalyst', c.id,
-    `${leagueIcon(`catalysts:${c.id}`)}<span class="sr-only">${esc(c.name)}</span>`
-    + `<span class="league-slot-count">×${state.catalysts?.[c.id] || 0}</span>`,
-    {pressed: state.selectedCatalyst === c.id, cls: 'league-slot-chip',
-      tip: `${c.name} ×${state.catalysts?.[c.id] || 0}`}));
-  return group('催化剂库存', row(...chips))
-    + targetRow(state)
-    + group('执行', row(chip('league-apply', 'catalyst', '催化品质 · 执行',
-      {cls: 'league-apply'})));
+  // 异形仓库页：催化剂格阵 + 中央装备位。
+  const cells = CATALYSTS.map(c => slotCell('league-catalyst', c.id,
+    leagueIcon(`catalysts:${c.id}`), state.catalysts?.[c.id] || 0,
+    {pressed: state.selectedCatalyst === c.id, cls: 'catalyst-cell',
+      tip: `${c.name} ×${state.catalysts?.[c.id] || 0} · ${c.label}`}));
+  const selected = CATALYSTS.find(c => c.id === state.selectedCatalyst);
+  return stashPage('metamorph-page catalyst-page',
+      `<div class="lg-catalyst-grid">${cells.join('')}</div>`
+      + `<div class="lg-center-row">${itemSlot(state)}</div>`
+      + (selected ? `<p class="league-preview">${esc(selected.name)} · ${esc(selected.label)}品质</p>` : ''))
+    + targetPicker(state)
+    + applyBar(chip('league-apply', 'catalyst', '催化品质 · 执行',
+      {cls: 'league-apply'}));
 }
 
 function doubleCorruptionBody(state) {
+  // 神庙祭坛：四结果转盘 + 中央装备位 + 崇高石祭坛按钮。
   const confirmed = state.corruptConfirmed === true;
-  return group('双重腐化（与铸造页同一实现）',
-    `<p class="league-preview">消耗 2 枚崇高石开启神庙祭坛：随机两条腐化结果，`
-    + `装备可能损毁。</p>`
-    + targetRow(state)
-    + row(
+  const wheel = `<div class="corruption-wheel" role="img" aria-label="四结果各 25%：销毁、双腐化隐式、全白孔、重铸稀有">
+      <span class="corruption-wheel-core">25%<small>×4</small></span>
+      <span class="corruption-wheel-label wl-destroy">销毁</span>
+      <span class="corruption-wheel-label wl-implicit">双隐式</span>
+      <span class="corruption-wheel-label wl-socket">全白孔</span>
+      <span class="corruption-wheel-label wl-reforge">重铸稀有</span>
+    </div>`;
+  return stashPage('corruption-page',
+      `<div class="lg-corruption-altar">${wheel}${itemSlot(state, 'altar-slot')}</div>`
+      + `<p class="league-preview">消耗 2 枚崇高石开启神庙祭坛：随机两条腐化结果，装备可能损毁。</p>`)
+    + targetPicker(state)
+    + applyBar(
       chip('league-corrupt-confirm', 'confirm',
         confirmed ? '已确认损毁风险（点击取消）' : '确认损毁风险',
         {pressed: confirmed}),
-      chip('league-apply', 'double-corrupt', '执行双重腐化',
-        {disabled: !confirmed, cls: 'league-apply'})));
+      chip('league-apply', 'double-corrupt',
+        `${currencyIcon('exalt')} 执行双重腐化 ×2`,
+        {disabled: !confirmed, cls: 'league-apply'}));
 }
 
 const PANEL_BODIES = {

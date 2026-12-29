@@ -345,6 +345,23 @@ export function essenceUpgrade(state, params = {}) {
     {essence, next});
 }
 
+// Blight stash tab Upgrade button (official): 3 oils of one kind ->
+// 1 of the next kind, up to Golden Oil.
+export function oilUpgrade(state, params = {}) {
+  const idx = OILS.findIndex(o => o.id === params.oilId);
+  if (idx < 0) return fail('请选择要升级的圣油。');
+  if (idx >= OILS.length - 1)
+    return fail(`${OILS[idx].name}已是最高阶，不能再升级。`);
+  state.oils ??= {};
+  const have = state.oils[OILS[idx].id] || 0;
+  if (have < 3)
+    return fail(`升级需要 3 瓶${OILS[idx].name}（持有 ${have}）。`);
+  state.oils[OILS[idx].id] -= 3;
+  state.oils[OILS[idx + 1].id] = (state.oils[OILS[idx + 1].id] || 0) + 1;
+  return ok(`圣油升级：3 瓶${OILS[idx].name}合成 1 瓶${OILS[idx + 1].name}。`,
+    {oil: OILS[idx], next: OILS[idx + 1]});
+}
+
 // ------------------------------------------------------------------- anoint
 
 export function anoint(state, params = {}) {
@@ -659,7 +676,7 @@ export function expeditionReroll(state, params = {}) {
 
 const ACTIONS = {
   'essence': essenceCraft, 'essence-upgrade': essenceUpgrade,
-  'anoint': anoint, 'harvest': harvestCraft,
+  'anoint': anoint, 'oil-upgrade': oilUpgrade, 'harvest': harvestCraft,
   'beast': beastCraft, 'restore-imprint': restoreImprint,
   'metamorph-assemble': assembleMetamorph, 'metamorph-claim': claimMetamorph,
   'expedition-buy': expeditionBuy, 'expedition-reroll': expeditionReroll,

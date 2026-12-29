@@ -8747,7 +8747,7 @@ export function perform(s,type,p={}){
         const r=leagueAction(s.league,action,{...s.leagueUi,
           item:targetItem,itemId:targetId,
           essenceId:s.leagueUi.selectedEssence,
-          recipeId:s.leagueUi.selectedRecipe,
+          recipeId:s.leagueUi.selectedRecipe,oilId:s.leagueUi.selectedOil,
           craftId:action==='beast'?s.leagueUi.selectedBeastCraft:s.leagueUi.selectedCraft,
           tag:s.leagueUi.selectedTag,qualityType:s.leagueUi.selectedQualityType,
           merchantId:s.leagueUi.selectedMerchant,offerId:s.leagueUi.selectedOffer,

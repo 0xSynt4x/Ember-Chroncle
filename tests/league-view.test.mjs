@@ -51,7 +51,7 @@ test('panels: each panel renders its own choice chips from state', () => {
   assert.match(harvest, /data-action="league-harvest-quality" data-id="attack-speed"/);
 
   const beast = leaguePanelsHtml({...base, panel: 'beast'});
-  assert.match(beast, /data-action="league-beast-craft" data-id="imprint"[^>]*>.*奇美拉 ×1/s);
+  assert.match(beast, /data-action="league-beast-craft" data-id="imprint"[^>]*>.*奇美拉.*×1/s);
   assert.match(beast, /data-action="league-restore-imprint" data-id="imprint-1"/);
 
   const metamorph = leaguePanelsHtml({...base, panel: 'metamorph'});
@@ -203,4 +203,48 @@ test('essence stash: official tab placement (left 12 / right 4 cols / special bo
   assert.match(html, /essence-emblem/);
   assert.match(html, /essence-item-slot/);
   assert.equal((html.match(/data-action="league-essence"/g) || []).length, 104);
+});
+
+test('remaining league pages: official stash-page layouts + oil upgrade', async () => {
+  const {leagueAction} = await import('../src/game/league-panels.mjs');
+  const base = createLeagueState({
+    oils: {teal: 3, violet: 1, golden: 1}, catalysts: {fertile: 2},
+    lifeforce: {wild: 100, vivid: 50, primal: 25},
+    beasts: [{id: 'b1', kind: 'craicic-chimeral', level: 80}],
+    metamorphParts: [{id: 'p1', part: 'brain', level: 82, mods: []}],
+    expeditionArtifacts: {'greater-black-scythe': 2},
+    expeditionCoins: {'exotic-coinage': 1},
+  });
+  const craft = {craftTarget: {id: 'i1', name: '中央装备'}};
+  const anoint = leaguePanelsHtml({...base, ...craft, panel: 'anoint',
+    selectedOil: 'teal', selectedRecipe: 'anoint-55485'});
+  assert.match(anoint, /lg-page blight-page/);
+  assert.equal((anoint.match(/data-action="league-oil"/g) || []).length, 13);
+  assert.equal((anoint.match(/lg-oil-socket filled/g) || []).length, 3);
+  assert.match(anoint, /data-action="league-apply" data-id="oil-upgrade"(?![^>]*disabled)/);
+  const upgraded = leagueAction(structuredClone(base), 'oil-upgrade', {oilId: 'teal'});
+  assert.equal(upgraded.ok, true);
+  const harvest = leaguePanelsHtml({...base, ...craft, panel: 'harvest'});
+  assert.match(harvest, /lg-page harvest-page/);
+  assert.match(harvest, /lg-lifeforce-row/);
+  const beast = leaguePanelsHtml({...base, ...craft, panel: 'beast'});
+  assert.match(beast, /lg-page beast-page/);
+  assert.equal((beast.match(/beast-cage/g) || []).length, 5);
+  const meta = leaguePanelsHtml({...base, ...craft, panel: 'metamorph'});
+  assert.match(meta, /lg-page metamorph-page/);
+  assert.equal((meta.match(/organ-cell/g) || []).length, 5);
+  const exp = leaguePanelsHtml({...base, ...craft, panel: 'expedition'});
+  assert.match(exp, /lg-page expedition-page/);
+  assert.equal((exp.match(/artifact-cell/g) || []).length, 16);
+  const cat = leaguePanelsHtml({...base, ...craft, panel: 'catalyst'});
+  assert.match(cat, /catalyst-page/);
+  assert.equal((cat.match(/catalyst-cell/g) || []).length, 10);
+  const corrupt = leaguePanelsHtml({...base, ...craft, panel: 'double-corruption'});
+  assert.match(corrupt, /lg-page corruption-page/);
+  assert.match(corrupt, /corruption-wheel/);
+  for (const html of [anoint, harvest, beast, meta, cat, corrupt])
+    assert.match(html, /lg-item-slot|lg-corruption-altar/);
+  for (const html of [anoint, harvest, beast, meta, exp, cat, corrupt]) {
+    assert.doesNotMatch(html, /league-group-title/);
+  }
 });
