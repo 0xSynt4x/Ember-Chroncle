@@ -189,14 +189,22 @@ test('正常召唤僵尸后依次自动施放祭献与牺牲技能，并按技�
     ['spirit-offering','minionCritChancePct','criticalStrikeChancePct'],
   ]){
     if(state.allies.corpses<1)produceCorpse(state);
-    const consumedBefore=state.allies.corpsesConsumed,corpsesBefore=state.allies.corpses;
+    const consumedBefore=state.allies.corpsesConsumed,corpsesBefore=state.allies.corpses,producedBefore=state.allies.corpsesProduced;
     selectAction(state,id);
     state.mana=getStats(state).manaCap;
     const tileHtml=renderSkillTiles(state,{icon:()=>'',ruleChip:value=>value,stats:getStats(state)});
     assert.match(tileHtml,new RegExp('data-action="gem-preview" data-id="'+id+'"'));
     waitForAction(state,id);
     assert.equal(state.allies.corpses,0,id+' consumes all available corpses');
-    assert.equal(state.allies.corpsesConsumed,consumedBefore+corpsesBefore,id+' updates corpse accounting');
+    // Zombie resummoning during the wait also produces/consumes corpses, and
+    // an offering cast on an empty pool consumes one virtual corpse, so the
+    // balance may exceed before + produced - after by at most that one.
+    const consumedDelta=state.allies.corpsesConsumed-consumedBefore;
+    const balanced=corpsesBefore+(state.allies.corpsesProduced-producedBefore)-state.allies.corpses;
+    assert.ok(consumedDelta===balanced||consumedDelta===balanced+1,
+      id+' updates corpse accounting: delta='+consumedDelta+' balanced='+balanced);
+    assert.equal(state.allies.offering.corpseCount,state.allies.lastAutoAction.corpsesConsumed,
+      id+' records the corpses it consumed');
     assert.equal(state.allies.offering.skillId,id);
     assert.ok(state.allies.offering[offeringField]>0,id+' records its real PoB buff');
     assert.ok(getStats(state)[statField]>0,id+' applies the offering to the minion combat stats');

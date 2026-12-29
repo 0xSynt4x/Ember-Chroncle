@@ -2469,7 +2469,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.convertedLifeToES)result.fullLife-=result.convertedLifeToES;
   result.maxHp=Math.max(1,Math.floor(result.fullLife*(1-result.lifeReservedPct)+1e-8));
   const onslaught=pobOnslaughtSources(s);
-  result.onslaughtActive=onslaught.permanent||result.onslaughtFlask>0||s.onslaughtUntil>s.elapsed||hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=result.fullLife*.5||hasConditionalOnslaught(s,'lowMana')&&s.mana<=result.manaCap*.5||hasConditionalOnslaught(s,'notLowMana')&&s.mana>result.manaCap*.5||hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance||hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0||result.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4);
+  result.onslaughtActive=Boolean(onslaught.permanent||result.onslaughtFlask>0||s.onslaughtUntil>s.elapsed||hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=result.fullLife*.5||hasConditionalOnslaught(s,'lowMana')&&s.mana<=result.manaCap*.5||hasConditionalOnslaught(s,'notLowMana')&&s.mana>result.manaCap*.5||hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance||hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0||result.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4));
   if(result.onslaughtActive){
     const speed=.2*(1+(result.onslaughtEffectPct||0));
     result.attackSpeed+=speed;result.castSpeed+=speed;result.movementSpeed+=speed;

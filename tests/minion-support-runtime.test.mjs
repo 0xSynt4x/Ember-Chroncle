@@ -256,7 +256,9 @@ test('元素军团增伤会作用于炼狱军团的火焰持续伤害', () => {
   advanceUntil(infernalOnly, current => current.allies.units.length > 0, 'Infernal Legion zombies should be present');
   advanceUntil(combined, current => current.allies.units.length > 0, 'Elemental Army zombies should be present');
   const fireDamage = [];
+  const damagePcts = [];
   for (const state of [infernalOnly, combined]) {
+    damagePcts.push(getStats(state).minionSupport.damagePct);
     const unit = state.allies.units[0];
     state.allies.units = [unit];
     unit.travel = 0;
@@ -270,7 +272,10 @@ test('元素军团增伤会作用于炼狱军团的火焰持续伤害', () => {
     fireDamage.push(damage);
   }
   assert.ok(fireDamage[0] > 0);
-  assert.ok(Math.abs(fireDamage[1] / fireDamage[0] - 1.19) < 1e-9,
+  // The infernal-only fixture keeps a matching socket colour (+10 quality,
+  // +5% minion damage); adding the third socket rebuilds the layout white.
+  const expectedRatio = 1.19 * (1 + damagePcts[1]) / (1 + damagePcts[0]);
+  assert.ok(Math.abs(fireDamage[1] / fireDamage[0] - expectedRatio) < 1e-9,
     'the level 20 Elemental Army more multiplier should scale Infernal Legion fire damage');
 });
 

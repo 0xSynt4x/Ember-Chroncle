@@ -568,7 +568,7 @@ function minionMaxLife(r,baseLife=1,support={},levelScale=1,isGolem=false,family
 
 function minionMaxEnergyShield(unit,r,maxHp=unit.maxHp){
   return (unit.energyShieldFromOwnerLifePct||0)*r.fullLife+(unit.energyShieldFlat||0)+
-    maxHp*(unit.kind==='golem'?(r.golemLifeAsExtraES||r.minionLifeAsExtraES||0):0);
+    maxHp*((r.minionLifeAsExtraES||0)+(unit.kind==='golem'?(r.golemLifeAsExtraES||0):0));
 }
 
 // Fleshcrafter: minions convert 2% of maximum Life to maximum Energy
@@ -910,7 +910,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     const energyShieldFromOwnerLifePct=(actor.energyShield||0)*.3*levelScale;
     const energyShieldFlat=snapshot?.energyShield||0;
     let maxEnergyShield=energyShieldFromOwnerLifePct*r.fullLife+energyShieldFlat+
-      life*(spec.kind==='golem'?(r.golemLifeAsExtraES||r.minionLifeAsExtraES||0):0);
+      life*((r.minionLifeAsExtraES||0)+(spec.kind==='golem'?(r.golemLifeAsExtraES||0):0));
     { // Fleshcrafter life->ES conversion at spawn (full ES).
       const fraction=lifeToEsFraction((profile.resistances.chaos||0)
         +(snapshot?.resistances?.chaos||0)+(r.minionResistance||0),r);

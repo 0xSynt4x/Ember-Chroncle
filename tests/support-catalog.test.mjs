@@ -16,7 +16,7 @@ import {makePobMod} from '../src/items/pob-mods.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {isGemAvailable} from '../src/skills/gem-instances.mjs';
-import {isWiredGemId} from '../src/skills/gem-scope.mjs';
+import {isWiredGemId,RETALIATION_DISCARDED_IDS} from '../src/skills/gem-scope.mjs';
 import {enemyDefense} from '../src/combat/defense.mjs';
 
 const gem=id=>SUPPORTS.find(g=>g.id===id);
@@ -28,6 +28,13 @@ const deferredSupportIds=new Set(coverage.rows
 // Trap/mine/banner supports wired 2026-12-27: the frozen baseline
 // still marks them deferred, availability follows the wired scope.
 for (const id of [...deferredSupportIds]) if (isWiredGemId(id)) deferredSupportIds.delete(id);
+// Link/Pact, Automation/Autoexertion and blessing supports wired 2026-12-26
+// (WIRED_PHASE_OVERRIDES in gem-instances); the frozen baseline still marks
+// them deferred while availability follows the wired scope.
+for (const id of ['pob-support-frigid-bond','pob-support-divine-blessing','pob-support-eternal-blessing']) deferredSupportIds.delete(id);
+// Retaliation supports discarded 2026-12-26 (user decision); the baseline
+// still marks them in-scope while availability is closed in gem-instances.
+for (const id of RETALIATION_DISCARDED_IDS) deferredSupportIds.add(id);
 // A level-100 character with only the given support linked, at the given gem level.
 function linked(id,level=20,quality=0,skillId='cleave'){
   const s=createGame('scion',5);s.level=100;
@@ -135,8 +142,8 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.equal(speed.minionSupport.movementSpeed,.54);
   assert.equal(speed.minionSupport.attackSpeed,.34);
   assert.equal(speed.minionSupport.castSpeed,.34);
-  assert.match(supportEffectLine(damage,gem('minion-damage')),/伤害 More/);
-  assert.match(supportEffectLine(lifeState,gem('minion-life')),/最大生命 More/);
+  assert.match(supportEffectLine(damage,gem('minion-damage')),/伤害 总增/);
+  assert.match(supportEffectLine(lifeState,gem('minion-life')),/最大生命 总增/);
   assert.match(supportEffectLine(linked('minion-speed',20,0,'summon'),gem('minion-speed')),/攻击速度/);
   const elemental=linked('elemental-army',20,20,'summon'),elementalBonus=supportBonuses(elemental);
   assert.equal(elementalBonus.minionSupport.elementalResistance,.29);assert.equal(elementalBonus.minionSupport.maximumElementalResistance,.04);
@@ -157,14 +164,14 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.equal(unqualifiedFrenzy.feedingFrenzy.movementSpeed,.1,'the temporary buff remains 10% at 0% quality');
   const frenzyLine=supportEffectLine(frenzy,gem('feeding-frenzy'));
   assert.match(frenzyLine,/常驻移动速度 \+10(?:\.0)?%/);
-  assert.match(frenzyLine,/狂暴期间伤害 More/);
+  assert.match(frenzyLine,/狂暴期间伤害 总增/);
   const predator=linked('predator',20,20,'summon'),predatorBonus=supportBonuses(predator).minionSupport;
   assert.equal(predatorBonus.damageMore,1.12);assert.equal(predatorBonus.damagePct,.1);assert.equal(predatorBonus.predator.focusedTargetDamageMore,1.24);
-  assert.match(supportEffectLine(predator,gem('predator')),/当前目标专注伤害 More/);
+  assert.match(supportEffectLine(predator,gem('predator')),/当前目标专注伤害 总增/);
   const shield=linked('meat-shield',20,20,'summon'),shieldBonus=supportBonuses(shield).minionSupport;
   assert.equal(shieldBonus.meatShield.damageTakenMore,.71);assert.equal(shieldBonus.meatShield.nearbyDamageMore,1.3);
   assert.equal(shieldBonus.movementSpeed,.29);assert.equal(shieldBonus.meatShield.tauntChance,.2);
-  assert.match(supportEffectLine(shield,gem('meat-shield')),/近身伤害 More/);
+  assert.match(supportEffectLine(shield,gem('meat-shield')),/近身伤害 总增/);
   const infernal=linked('infernal-legion',20,20,'summon'),infernalBonus=supportBonuses(infernal).minionSupport.infernalLegion;
   assert.equal(infernalBonus.selfBurnLifePerSecond,.4);assert.ok(Math.abs(infernalBonus.areaFireDamagePerSecond-16.666667039196/60)<1e-9);
   assert.equal(infernalBonus.burningRadiusBonus,5);assert.equal(supportBonuses(infernal).minionSupport.damagePct,.1);

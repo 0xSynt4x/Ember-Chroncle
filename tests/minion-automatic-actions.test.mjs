@@ -301,7 +301,11 @@ test('Dark Pact checks quality and life payment before sacrificing the player',(
   assert.equal(state.playerHp,before);
   state.playerHp=stats.fullLife;
   assert.ok(castAutomaticMinionAction(state,stats,()=>{}));
-  assert.ok(Math.abs(state.playerHp-(stats.fullLife*.86-cost))<1e-8);
+  // Base 12% life sacrificed +0.1% per effective quality point (instance
+  // quality plus the matching socket-colour bonus in gemQuality).
+  const fraction=(12+Math.trunc(.1*(state.gemQuality['dark-pact']||0)))/100;
+  assert.ok(Math.abs(state.playerHp-(stats.fullLife*(1-fraction)-cost))<1e-8,
+    'playerHp='+state.playerHp+' fraction='+fraction);
 });
 
 for(const id of ['flesh-offering','bone-offering','spirit-offering']){

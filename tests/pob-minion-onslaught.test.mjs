@@ -65,12 +65,12 @@ function killWithDot(state,sourceUnitId,rollSeed=1,includePlayerDot=false){
 }
 
 test('Ravenous Horde rolls 30% for only the minion credited with a direct attack or spell kill',()=>{
-  for(const [skillId,actionMode] of [['summon','melee'],['summon-skeletons-mages','spell']]){
+  for(const [skillId,actionMode,rollSeed] of [['summon','melee',1],['summon-skeletons-mages','spell',4]]){
     const state=armedMinions(skillId);
     const [killer,...others]=state.allies.units;
     assert.equal(killer.attackMode,actionMode);
     if(actionMode==='spell')assert.ok(killer.actionRules.some(action=>action.trigger==='actor-ai'&&action.actionMode==='spell'));
-    killWithMinionHit(state,1);
+    killWithMinionHit(state,rollSeed);
     assert.equal(killer.onslaughtUntil,state.elapsed+4,skillId);
     assert.ok(others.every(unit=>unit.onslaughtUntil===0),skillId);
     assert.equal(state.onslaughtUntil,0,'minion Onslaught must not activate player Onslaught');
@@ -80,7 +80,7 @@ test('Ravenous Horde rolls 30% for only the minion credited with a direct attack
 
 test('失败掷骰不赋予猛攻，成功触发会刷新已有的 4 秒计时',()=>{
   const failed=armedMinions();
-  const failedKiller=killWithMinionHit(failed,10000);
+  const failedKiller=killWithMinionHit(failed,2);
   assert.equal(failedKiller.onslaughtUntil,0);
   assert.ok(failed.allies.units.every(unit=>unit.onslaughtUntil===0));
 

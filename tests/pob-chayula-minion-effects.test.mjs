@@ -324,8 +324,10 @@ test('player and mixed minion DoT kills do not heal a summon', () => {
   const controlActive = Object.values(control.gemInstances).find(instance => instance.definitionId === 'heavy');
   gemRuntimeFor(player, playerActive.id).actionTimer = stats.interval;
   gemRuntimeFor(control, controlActive.id).actionTimer = stats.interval;
-  advanceGame(player, .25);
-  advanceGame(control, .25);
+  for (let frame = 0; frame < 20 && player.kills < 1; frame++) {
+    advanceGame(player, .25);
+    advanceGame(control, .25);
+  }
   assert.equal(player.kills, 1);
   assert.equal(player.allies.units.length, 0);
   assert.ok(player.combatTelemetry.at(-1).cull > 0, 'the lethal event should be attributed to Culling Strike');

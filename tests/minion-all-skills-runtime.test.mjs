@@ -106,9 +106,16 @@ function checkArmy(state, source) {
     source.id + ' runtime actors should match a PoB minion or spectre actor');
   const vaalSpawnUsesBaseFallback = source.operation === 'spawn' &&
     source.id.startsWith('vaal-') && source.idleSimulation.trigger === 'vaal-cast';
+  // Upgrade skills (e.g. Vaal Absolution, limit 1) ascend only some existing
+  // units; the rest legitimately remain base variant.
   const expectedUnitVariants = source.id === 'summon-skitterbots'
     ? new Set(['chill', 'shock'])
-    : new Set([vaalSpawnUsesBaseFallback ? 'base' : source.variant]);
+    : source.operation === 'upgrade'
+      ? new Set(['base', source.variant])
+      : new Set([vaalSpawnUsesBaseFallback ? 'base' : source.variant]);
+  if (source.operation === 'upgrade')
+    assert.ok(units.some(unit => unit.variant === source.variant),
+      source.id + ' should have at least one upgraded unit');
   assert.ok(units.every(unit => expectedUnitVariants.has(unit.variant)),
     source.id + ' runtime variants should match its PoB gem variant');
   return units;
@@ -155,13 +162,18 @@ function checkActionState(units, sourceId, elapsed) {
   }
 }
 
-test('49 个可用 PoB 召唤技能通过正常选择和自动战斗入口生成或升级对应召唤物，6 个位移召唤物已抛弃', async context => {
+test('48 个可用 PoB 召唤技能通过正常选择和自动战斗入口生成或升级对应召唤物，6 个位移召唤物已抛弃、神圣打击已删除', async context => {
   assert.equal(MINION_GEM_DATA.length, 55);
   for (const [index, source] of MINION_GEM_DATA.entries()) {
     await context.test(source.id, () => {
       const skillId = runtimeSkillId(source.id);
       if (['blink-arrow', 'mirror-arrow'].includes(source.sourceFamily)) {
         assert.equal(isGemAvailable(skillId), false, source.id + ' is a discarded movement gem');
+        return;
+      }
+      if (source.id === 'holy-strike') {
+        // Deleted by user decision 2026-12-26; catalog row stays for source completeness.
+        assert.equal(isGemAvailable(skillId), false, source.id + ' is deleted');
         return;
       }
       assert.ok(isGemAvailable(skillId), source.id + ' must be available in the current phase');

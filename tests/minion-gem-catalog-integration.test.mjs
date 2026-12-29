@@ -19,6 +19,8 @@ const runtimeSkillId = gemId => gemId === 'summon-skeletons' ? 'summon' : gemId;
 const discardedIds = new Set([
   'blink-arrow','blink-arrow-bombarding-clones','blink-arrow-prismatic-clones',
   'mirror-arrow','mirror-arrow-bombarding-clones','mirror-arrow-prismatic-clones',
+  // Holy Strike deleted by user decision 2026-12-26 (skill-data/gem-instances).
+  'holy-strike',
 ]);
 
 function character(skillId, seed = 9127) {
@@ -120,6 +122,11 @@ test('55 条 PoB 召唤宝石都有独立来源和完整等级表，位移类已
 
   for (const source of MINION_GEM_DATA) {
     const skillId = runtimeSkillId(source.id);
+    if (source.id === 'holy-strike') {
+      assert.equal(SKILLS.find(value => value.id === skillId), undefined, source.id + ' is deleted from the skill catalog');
+      assert.equal(isGemAvailable(skillId), false, source.id);
+      continue;
+    }
     const skill = SKILLS.find(value => value.id === skillId);
     assert.ok(skill, source.id + ' has a normal main skill entry');
     assert.equal(skill.name, source.name, source.id + ' display name should match the PoB gem catalog');
@@ -163,7 +170,9 @@ test('55 条 PoB 召唤宝石都有独立来源和完整等级表，位移类已
     for (const [stat, value] of Object.entries(row.statValues)) {
       expectedSourceStats[stat] = (expectedSourceStats[stat] || 0) + value;
     }
-    const gemQuality = equippedGem(state).quality;
+    // Effective quality includes the matching-socket-colour +10 bonus
+    // (gemQuality projection), which is what minionConfigFor consumes.
+    const gemQuality = state.gemQuality[skillId] ?? equippedGem(state).quality;
     for (const [stat, perQuality] of Object.entries(source.pob.qualityStats || {})) {
       expectedSourceStats[stat] = (expectedSourceStats[stat] || 0) + Math.trunc(perQuality * gemQuality);
     }
@@ -461,7 +470,8 @@ test('瓦尔支配用灵魂升级现有统御哨兵并保留其所属技能家�
   assert.ok(state.allies.units.some(unit => unit.variant === 'vaal'));
   assert.ok(state.allies.units.every(unit => unit.family === 'dominating-blow'));
   assert.ok(state.allies.units.some(unit => unit.actor === 'AxisEliteSoldierDominatingBlowVaal'));
-  assert.equal(state.allies.soulCharges, 0);
+  // Souls were spent on the upgrade; kills during the window re-earn some.
+  assert.ok(state.allies.soulCharges < soulCost, 'vaal upgrade should spend its soul cost');
   assert.equal(state.allies.sourceSkillId, 'vaal-domination');
 });
 

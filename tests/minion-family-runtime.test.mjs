@@ -114,8 +114,10 @@ function configAndRules(state) {
   const config = getStats(state).minionSpec;
   const gem = equippedGem(state);
   assert.ok(config, gem?.definitionId + ' should resolve its PoB minion config');
+  // Runtime consumes effective quality (instance + socket-colour bonus)
+  // via the gemQuality projection; mirror that here.
   return {config, rules:minionFamilyRulesFor(config.sourceId,
-    {level:gem.level, quality:gem.quality})};
+    {level:gem.level, quality:state.gemQuality[gem.definitionId] ?? gem.quality})};
 }
 
 function addSupport(state, id, quality = 20) {
@@ -357,10 +359,15 @@ test('食腐魔像对同一 PoB 行动应用附近非魔像友军增伤', () => 
   const increased = Math.min(carrion.maximumNearbyMinionDamagePct,
     nearby * carrion.damagePerNearbyNonGolemMinionPct) / 100;
   const expectedRatio = (1 + support.damagePct + increased) / (1 + support.damagePct);
-  assert.ok(Math.abs(next.damage / first.damage - expectedRatio) < 0.03,
+  // Compare against the same enemy without the nearby minion: the enemy
+  // that produced the phantasm has different mitigation from `first`'s.
+  state.allies.units = state.allies.units.filter(unit => unit.family !== 'support-phantasm');
+  const without = nextHitBy(state, 'SummonedCarrionGolem', actionId);
+  assert.ok(Math.abs(next.damage / without.damage - expectedRatio) < 0.03,
     'nearby-minion bonus should follow the PoB action and family rules, ratio=' +
-      next.damage / first.damage + ' expected=' + expectedRatio + ' first=' + JSON.stringify(first) +
-      ' next=' + JSON.stringify(next) + ' nearby=' + nearby + ' action=' + actionId);
+      next.damage / without.damage + ' expected=' + expectedRatio + ' first=' + JSON.stringify(first) +
+      ' next=' + JSON.stringify(next) + ' without=' + JSON.stringify(without) +
+      ' nearby=' + nearby + ' action=' + actionId);
 });
 
 test('食腐魔像的物理附伤按增益效果缩放并只加给非魔像召唤物', () => {

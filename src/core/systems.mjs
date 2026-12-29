@@ -108,7 +108,7 @@ export function minionReservation(s, stats, layout) {
   const index=effectiveGemLevel(s,skill.id,stats,layout)-1;
   const multiplier=gemCostInfo(s,stats,layout).multiplier;
   const skitterbotsEfficiency=skill.id==='summon-skitterbots'
-    ?1+(stats.skitterbotsReservationEfficiency||0):1;
+    ?1+(stats?.skitterbotsReservationEfficiency||0):1;
   return {
     manaPercent:(source.manaReservationPercents?.[index]||0)*multiplier/skitterbotsEfficiency,
     lifePercent:(source.lifeReservationPercents?.[index]||0)*multiplier,

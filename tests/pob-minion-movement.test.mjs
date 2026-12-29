@@ -142,6 +142,7 @@ test('精华与工艺的召唤物移速保持独立源组，真实工艺可与�
     assert.ok(validatePobMod(ring,'suffixes',affix));
     assert.equal(makePobMod({...ring,level:level-1},id,low),null);
   }
+  for(const id of Object.keys(state.currency))state.currency[id]=100;
   const crafted=perform(state,'bench',{id:ring.id,mod:'bench:254'});
   assert.ok(crafted.ok,crafted.message);
   assert.deepEqual(ring.suffixes.map(mod=>mod.group),['MinionMovementSpeed','MinionRunSpeed']);
