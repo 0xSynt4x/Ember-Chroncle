@@ -384,6 +384,7 @@ function render(){
   for(const id of keepOpen){const d=document.getElementById(id);if(d)d.open=true;}
   for(const [id,v] of keepSelect){const s=document.getElementById(id);if(s&&[...s.options].some(o=>o.value===v))s.value=v;}
   window.scrollTo(0,keepScroll);
+  if(dragState?.active)markDragSource(dragState);
 }
 function characterMarkup(){
   const stats=getStats(state),cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=SKILLS.find(s=>s.id===state.skillId);
@@ -734,11 +735,11 @@ function dragSource(el){
   if(flaskEl){
     const id=flaskEl.dataset.dragFlask;
     const flask=(state.flaskBag||[]).find(f=>f.id===id)||(state.flasks||[]).find(s=>s.flask?.id===id)?.flask;
-    return flask?{kind:'flask',id,item:flask,from:zone==='flask'?'flask':'bag',el:itemEl}:null;
+    return flask?{kind:'flask',id,item:flask,from:zone==='flask'?'flask':zone==='shop'?'shop':'bag',el:itemEl}:null;
   }
   const id=itemEl.dataset.dragId,item=findItem(id);
   if(!item)return null;
-  const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='craft-stage'&&Object.values(state.equipment).some(i=>i?.id===id)?'equip':'bag';
+  const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='shop'?'shop':zone==='craft-stage'&&Object.values(state.equipment).some(i=>i?.id===id)?'equip':'bag';
   return {kind:'item',id,item,from,center:!!itemEl.dataset.craftCenter,el:itemEl};
 }
 document.addEventListener('pointerdown',e=>{
@@ -757,19 +758,45 @@ document.addEventListener('pointerdown',e=>{
   if(ctrlSell)e.preventDefault();
   dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null,ctrlSell};
 });
+// 手上物品尺寸按行囊格占格归一（照原版）：不管从纸娃娃槽、铸造
+// 中央大图还是行囊格拿起，2×3 就是 2×3 格大小。参照格宽取当前
+// 页行囊/仓库格阵实测，没有格阵时 48px。
+function referenceCell(){
+  const grid=document.querySelector('.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]');
+  if(grid){const r=grid.getBoundingClientRect();const pitch=(r.width-2*GRID_PAD+GRID_GAP)/12;if(pitch>GRID_GAP)return pitch-GRID_GAP;}
+  return 48;
+}
+function markDragSource(d){
+  document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
+  if(!d?.active)return;
+  // 同一件的全部副本（铸造中央+行囊、出售窗+行囊）都隐藏，
+  // 手上只有一份；重渲染后重新标记，原位保持为空。
+  const sel=d.kind==='gem'?`[data-drag-gem="${CSS.escape(d.id)}"]`
+    :d.kind==='flask'?`[data-drag-flask="${CSS.escape(d.id)}"]`
+    :d.kind==='map'?`[data-drag-map="${CSS.escape(d.id)}"]`
+    :`[data-drag-id="${CSS.escape(d.id)}"]`;
+  for(const el of document.querySelectorAll(sel)){
+    if(el.classList.contains('drag-clone'))continue; // 克隆本身不能藏
+    (el.closest('.grid-cell-wrap')||el).classList.add('drag-source');
+  }
+}
 function startClone(d,e){
   const rect=d.el.getBoundingClientRect();
   d.clone=d.el.cloneNode(true);
   d.clone.classList.add('drag-clone');
-  d.clone.style.width=`${rect.width}px`;d.clone.style.height=`${rect.height}px`;
-  d.grabX=Math.min(Math.max(e.clientX-rect.left,0),rect.width);
-  d.grabY=Math.min(Math.max(e.clientY-rect.top,0),rect.height);
+  if(d.kind==='map')d.clone.classList.add('drag-clone-map');
+  const {w,h}=d.kind==='gem'||d.kind==='map'?{w:1,h:1}:itemSize(d.item);
+  const cell=referenceCell();
+  const cloneW=w*cell+(w-1)*GRID_GAP,cloneH=h*cell+(h-1)*GRID_GAP;
+  d.clone.style.width=`${cloneW}px`;d.clone.style.height=`${cloneH}px`;
+  d.grabX=rect.width?Math.min(Math.max(e.clientX-rect.left,0),rect.width)/rect.width*cloneW:cloneW/2;
+  d.grabY=rect.height?Math.min(Math.max(e.clientY-rect.top,0),rect.height)/rect.height*cloneH:cloneH/2;
   document.body.appendChild(d.clone);
-  (d.el.closest('.grid-cell-wrap')||d.el).classList.add('drag-source');
+  d.active=true;
+  markDragSource(d);
   document.body.classList.add('item-dragging');
   if(d.kind==='gem')document.body.classList.add('gem-dragging');
   hideEquipmentTooltip();
-  d.active=true;
 }
 function pickUp(d,e){
   heldState=d;dragState=d;
@@ -862,9 +889,12 @@ function gridCellAt(grid,e){
   const cols0=Number(grid.dataset.cols)||12;
   const pitch=(rect.width-2*GRID_PAD+GRID_GAP)/cols0;
   const cell=pitch-GRID_GAP;
+  // 占格预览按手上物品左上角对齐格阵（照原版），不是光标所在格：
+  // 抓取点在物品中间时预览也正好垫在物品下面。
+  const px=e.clientX-(dragState?.grabX||0),py=e.clientY-(dragState?.grabY||0);
   return {
-    x:Math.floor((e.clientX-rect.left+grid.scrollLeft-GRID_PAD)/pitch),
-    y:Math.floor((e.clientY-rect.top+grid.scrollTop-GRID_PAD)/pitch),
+    x:Math.round((px-rect.left+grid.scrollLeft-GRID_PAD)/pitch),
+    y:Math.round((py-rect.top+grid.scrollTop-GRID_PAD)/pitch),
     cols:Number(grid.dataset.cols)||12,rows:Number(grid.dataset.rows)||12,
     page:(Number(grid.dataset.page)||1)-1,cell,pitch,
   };
@@ -884,7 +914,7 @@ function updateDrag(e){
     if(verdict.kind==='socket')socketEl.classList.add('drop-hover');
     else if(verdict.kind==='unsocket'&&warehouseEl)warehouseEl.classList.add('drop-hover');
     else if(verdict.kind==='unsocket'&&panel)panel.classList.add('gem-drop-blank');
-    d.cell={zone:'gem',verdict};
+    d.cell={zone:'gem',verdict:{...verdict,occupiedBy:descriptor.occupiedBy||null},descriptor};
     return;
   }
   const target=document.elementFromPoint(e.clientX,e.clientY);
@@ -912,7 +942,15 @@ function updateDrag(e){
     return;
   }
   clearTimeout(d.tabTimer);d.hoverTab=null;
-  const zone=target.closest('[data-drop]');
+  let zone=target.closest('[data-drop]');
+  if(!zone||zone.dataset.drop==='shop'&&d.from==='shop'){
+    // 光标不在格阵上但手上物品压着格阵时，预览照样对齐显示。
+    const cx=e.clientX-d.grabX+(d.clone?.offsetWidth||0)/2,cy=e.clientY-d.grabY+(d.clone?.offsetHeight||0)/2;
+    for(const grid of document.querySelectorAll('.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]')){
+      const r=grid.getBoundingClientRect();
+      if(cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom){zone=grid;break;}
+    }
+  }
   if(!zone){
     // 中央装备拖到行囊区非格子处也算放回行囊（下台），不要求精确落格。
     const bagArea=d.center&&target.closest('.poe-bag')&&!target.closest('button,input,select,[data-action]');
@@ -938,7 +976,7 @@ function updateDrag(e){
     d.cell={zone:kind,dataPos,verdict};
     return;
   }
-  const ok=kind==='shop'?(d.kind==='item'||d.kind==='flask')&&d.from==='bag'
+  const ok=kind==='shop'?(d.kind==='item'||d.kind==='flask')&&(d.from==='bag'||d.from==='shop')
     :kind==='equip'?d.kind==='item'
     :kind==='flask'?d.kind==='flask'
     :kind==='map-device'||kind==='map-bag'?d.kind==='map':kind==='craft-stage'?d.kind==='item':false;
@@ -957,6 +995,39 @@ window.addEventListener('pointermove',e=>{
   }
   e.preventDefault();updateDrag(e);
 });
+// 互换照原版：被换下的那件回到光标上继续拿着。元素不在当前页
+// （跨页交换）时用数据合成克隆源，原位副本照样隐藏。
+function pickupSwapped(swap,e){
+  endDrag();
+  if(!swap?.id)return;
+  let source=null;
+  if(swap.kind==='gem'){
+    const inst=state.gemInstances?.[swap.id];if(!inst)return;
+    const el=document.querySelector(`[data-drag-gem="${CSS.escape(swap.id)}"]`);
+    source=el?dragSource(el):null;
+    if(!source){const b=document.createElement('button');b.className='gem-warehouse-tile';b.dataset.dragGem=swap.id;b.innerHTML=gemIcon(inst.definitionId)||icon('gem');
+      source={kind:'gem',id:swap.id,instanceId:swap.id,from:'warehouse',el:b};}
+  }else if(swap.kind==='flask'){
+    const flask=(state.flaskBag||[]).find(f=>f.id===swap.id)||(state.flasks||[]).find(x=>x.flask?.id===swap.id)?.flask;
+    if(!flask)return;
+    const el=document.querySelector(`[data-drag-flask="${CSS.escape(swap.id)}"]`);
+    source=el?dragSource(el):null;
+    if(!source){const t=document.createElement('template');t.innerHTML=flaskBagCell(flask);
+      source={kind:'flask',id:swap.id,item:flask,from:'bag',el:t.content.querySelector('button')};}
+    source.from=(state.flasks||[]).some(x=>x.flask?.id===swap.id)?'flask':'bag';
+  }else{
+    const item=findItem(swap.id);if(!item)return;
+    const el=document.querySelector(`[data-drag-id="${CSS.escape(swap.id)}"]`);
+    source=el?dragSource(el):null;
+    if(!source){const t=document.createElement('template');
+      t.innerHTML=equipmentItemCellHtml(state,item,{esc,className:'grid-item',attrs:`data-drag-id="${esc(item.id)}" data-hover-item data-id="${esc(item.id)}"`});
+      source={kind:'item',id:swap.id,item,from:'bag',el:t.content.firstElementChild};}
+    source.from=Object.values(state.equipment).some(i=>i?.id===swap.id)?'equip'
+      :(state.stash||[]).some(i=>i.id===swap.id)?'stash':'bag';
+    source.center=false;
+  }
+  if(source)pickUp(source,e);
+}
 function dropDrag(){
   const d=dragState,cell=d.cell;
   if(!cell)return false;
@@ -966,18 +1037,24 @@ function dropDrag(){
     const result=verdict.kind==='socket'
       ?act('gem-socket',{slot:verdict.slot,index:verdict.index,id:d.id})
       :act('gem-unsocket',{slot:verdict.slot,index:verdict.index});
-    if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
+    if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();
+      if(verdict.kind==='socket'&&verdict.occupiedBy&&verdict.occupiedBy!==d.id)
+        d.swapPickup={kind:'gem',id:verdict.occupiedBy};}
     return result.ok;
   }
   if(cell.verdict.kind==='invalid'){toast(cell.verdict.reason||'这里放不下。',true);return false;}
   // 中央装备拖回行囊/仓库即下台：不清 craftId 的话装备还留在台上，
   // 看起来像没拖回来（数据其实已移动）。
   const leaveBench=()=>{if(d.center&&craftId===d.id){craftId=null;repeatCraft=null;pendingCraftDiff=null;lastCraftMarks=null;}};
+  // 出售窗件放出窗外成功后退出清单，不能两边都在。
+  const unstage=()=>{if(d.from!=='shop')return;
+    const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
+    const at=list.indexOf(d.id);if(at>=0)list.splice(at,1);};
   if(cell.zone==='bag-return'){
     if(d.from==='equip'&&!perform(state,'unequip',{id:d.id}).ok){toast('行囊已满，请先腾出一个位置。',true);return false;}
-    leaveBench();save();render();return true;
+    leaveBench();unstage();save();render();return true;
   }
-  if(cell.zone==='craft-stage'){craftId=d.id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;render();return true;}
+  if(cell.zone==='craft-stage'){craftId=d.id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;unstage();render();return true;}
   if(cell.zone==='map-device'){
     selectedMapId=d.id;render();
     $('.selected-map')?.scrollIntoView({block:'start',behavior:'smooth'});
@@ -994,16 +1071,29 @@ function dropDrag(){
     exchangeNotice='';renderShopPanel();return true;
   }
   if(cell.zone==='equip'){
+    if(state.equipment[cell.slot]?.id===d.id)return true; // 点回原位放下
+    const old=state.equipment[cell.slot];
     if((state.stash||[]).some(i=>i.id===d.id)&&!act('stash-take',{id:d.id}).ok)return false;
-    return act('equip',{id:d.id,slot:cell.slot}).ok;
+    const ok=act('equip',{id:d.id,slot:cell.slot}).ok;
+    if(ok){unstage();if(old)d.swapPickup={kind:'item',id:old.id};}
+    return ok;
   }
-  if(cell.zone==='flask'){return act('flask-equip',{id:d.id,slot:Number(cell.slot)}).ok;}
+  if(cell.zone==='flask'){
+    const old=state.flasks?.[Number(cell.slot)]?.flask;
+    if(old?.id===d.id)return true;
+    const ok=act('flask-equip',{id:d.id,slot:Number(cell.slot)}).ok;
+    if(ok){unstage();if(old)d.swapPickup={kind:'flask',id:old.id};}
+    return ok;
+  }
   // 落到行囊/仓库格位
   const {x,y,page}=cell.dataPos;
-  if(d.from==='bag'||d.from==='stash'){
+  if(d.from==='bag'||d.from==='stash'||d.from==='shop'){
+    const conflict=cell.verdict.kind==='swap'?cell.verdict.conflicts?.[0]:null;
     const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
     if(!result.ok||result.message.includes('交换'))toast(result.message,!result.ok);
-    if(result.ok){leaveBench();save();render();}
+    if(result.ok){leaveBench();unstage();save();render();
+      if(conflict&&conflict.id!==d.id)
+        d.swapPickup={kind:(state.flaskBag||[]).some(f=>f.id===conflict.id)?'flask':'item',id:conflict.id};}
     return result.ok;
   }
   // 从装备位/药剂位拖入：先卸下入行囊，再按落点移动（可与单件交换）。
@@ -1012,9 +1102,12 @@ function dropDrag(){
     const slot=(state.flasks||[]).findIndex(s=>s.flask?.id===d.id);
     if(slot>=0)perform(state,'flask-unequip',{slot});
   }
+  const conflict=cell.verdict.kind==='swap'?cell.verdict.conflicts?.[0]:null;
   const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
   toast(result.ok?`已放入${cell.zone==='bag'?'行囊':'仓库'}。`:result.message,!result.ok);
-  if(result.ok)leaveBench();
+  if(result.ok){leaveBench();
+    if(conflict&&conflict.id!==d.id)
+      d.swapPickup={kind:(state.flaskBag||[]).some(f=>f.id===conflict.id)?'flask':'item',id:conflict.id};}
   save();render();
   return result.ok;
 }
@@ -1051,11 +1144,18 @@ window.addEventListener('pointerup',e=>{
       else stashPage=Number(tab.dataset.id)||1;
       render();updateDrag(e);return;
     }
-    if(d.cell&&dropDrag())endHeld();
+    if(d.cell&&dropDrag()){const swap=d.swapPickup;if(swap)pickupSwapped(swap,e);else endHeld();}
     else if(!d.cell)toast('放到格子/装备位/出售柜台 · Esc 取消',true);
     return;
   }
-  if(d.active){e.preventDefault();updateDrag(e);dropDrag();endDrag();return;}
+  if(d.active){e.preventDefault();updateDrag(e);
+    // 拖拽松手落在无效处照原版留在光标上（转点击拿起状态）；
+    // 宝石放回原孔/仓库是放下结束，不留手。
+    const gemPutBack=d.kind==='gem'&&d.cell?.verdict?.kind==='cancel'&&d.cell.descriptor?.type!=='outside';
+    if(d.cell&&dropDrag()){const swap=d.swapPickup;if(swap)pickupSwapped(swap,e);else endDrag();}
+    else if(gemPutBack)endDrag();
+    else{heldState=d;document.body.classList.add('item-held');updateDrag(e);}
+    return;}
   // 铸造页单击行囊装备 = 选中铸造；单击中央装备 = 拿起跟随鼠标拖回行囊；
   // 其他页单击 = 拿起跟随鼠标。
   e.preventDefault();
@@ -1601,6 +1701,7 @@ function renderShopPanel(){
   if(view!=='shop'){render();return;}
   $('#main-content').innerHTML=renderShop();
   equipmentHints.sync();
+  if(dragState?.active)markDragSource(dragState);
 }
 // 页签横滚条：渲染后把当前页签滚进可视区（不带动页面滚动）。
 function syncShopbagTabs(){

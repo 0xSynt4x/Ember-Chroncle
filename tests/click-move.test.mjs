@@ -31,3 +31,30 @@ test('右键菜单保留工坊/洗练/出售入口',()=>{
   assert.ok(app.includes("btn('map-select','地图仪')"),'地图加工入口');
   assert.ok(app.includes("btn('salvage','出售'"),'出售入口');
 });
+
+const styles=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
+const shopView=readFileSync(new URL('../src/ui/shop-view.mjs',import.meta.url),'utf8');
+
+test('拿起挂光标：占格尺寸归一、原位为空、预览对齐克隆左上角',()=>{
+  assert.ok(app.includes('function referenceCell()'),'参照格宽实测');
+  assert.ok(app.includes('itemSize(d.item)'),'克隆按占格尺寸');
+  assert.ok(app.includes('function markDragSource(d)'),'原位标记可重渲染重标');
+  assert.ok(styles.includes('.grid-cell-wrap.drag-source')&&styles.includes('visibility:hidden'),'原位隐藏不留残影');
+  assert.ok(!styles.includes('.drag-source{opacity:'),'无半透明残影口径');
+  assert.ok(app.includes('e.clientX-(dragState?.grabX||0)'),'预览按克隆左上角对齐');
+});
+
+test('互换上手与无效留手照原版',()=>{
+  assert.ok(app.includes('function pickupSwapped(swap,e)'),'被换下件回到光标');
+  assert.ok(app.includes("d.swapPickup={kind:'item',id:old.id}"),'装备位换装上手');
+  assert.ok(app.includes("d.swapPickup={kind:'flask',id:old.id}"),'药剂位换装上手');
+  assert.ok(app.includes('cell.verdict.conflicts?.[0]'),'格阵交换上手');
+  assert.ok(app.includes("heldState=d;document.body.classList.add('item-held')"),'拖拽无效松手留手');
+  assert.ok(app.includes('点回原位放下'),'点回原装备位放下');
+});
+
+test('商店出售窗件拿起放出后退出清单，药剂也可拿起',()=>{
+  assert.ok(app.includes("zone==='shop'?'shop'"),'出售窗来源识别');
+  assert.ok(app.includes('const unstage='),'放出窗外退出清单');
+  assert.ok(shopView.includes('data-drag-flask='),'出售窗药剂可拿起');
+});

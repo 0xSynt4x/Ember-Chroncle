@@ -331,7 +331,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
 .gem-picker-float{position:absolute;top:24px;left:0;z-index:30;max-width:100%;box-shadow:0 10px 28px #000a}
 .gem-picker-cell.selected{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 [data-drag-gem]{touch-action:none;cursor:grab}
-.gem-warehouse-tile.drag-source,.gem-picker-cell.drag-source,.gem-socket.drag-source{opacity:.35}
+.gem-warehouse-tile.drag-source,.gem-picker-cell.drag-source,.gem-socket.drag-source{visibility:hidden}
 .gem-socket.drop-hover{box-shadow:0 0 0 3px var(--gold),0 0 16px #d8b25caa;filter:brightness(1.6)}
 #gem-loadout-panel.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
 .gem-picker-grid{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;justify-content:start}
@@ -633,8 +633,13 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .drop-ghost{position:absolute;z-index:6;pointer-events:none;border:2px solid var(--gold);border-radius:3px;background:rgba(237,187,112,.18);box-shadow:inset 0 0 18px rgba(237,187,112,.25)}
 .drop-ghost.swap{border-color:#7dd4df;background:rgba(125,212,223,.16);box-shadow:inset 0 0 18px rgba(125,212,223,.25)}
 .drop-ghost.invalid{border-color:#e05252;background:rgba(224,82,82,.16);box-shadow:inset 0 0 18px rgba(224,82,82,.25)}
-.drag-clone{position:fixed;z-index:999;pointer-events:none;opacity:.92;filter:drop-shadow(0 8px 16px rgba(0,0,0,.55))}
-.grid-cell-wrap.drag-source,.flask-cell.drag-source,.doll-item.drag-source,.flask-main.drag-source{opacity:.3}
+/* 克隆挂 body 直属：position 必须压过 .grid-item/.shop-piece 的 relative，否则克隆落到文档末尾手上看不见 */
+body>.drag-clone{position:fixed!important;aspect-ratio:auto;max-width:none;max-height:none;z-index:999;pointer-events:none;opacity:.95;filter:drop-shadow(0 8px 16px rgba(0,0,0,.55));margin:0}
+.drag-clone-map{display:grid;place-items:center}
+.drag-clone-map>:not(svg){display:none}
+.drag-clone-map svg{width:100%;height:100%}
+/* 拿起后原位为空（照原版），不留半透明残影 */
+.grid-cell-wrap.drag-source,.flask-cell.drag-source,.doll-item.drag-source,.flask-main.drag-source,.shop-piece.drag-source{visibility:hidden}
 body.item-dragging{cursor:grabbing;user-select:none}
 body.item-dragging *{cursor:grabbing!important}
 [data-drag-id],[data-drag-flask]{cursor:grab;touch-action:none}
@@ -927,7 +932,7 @@ dialog:has(.flask-settings) .modal-actions,dialog:has(.bag-settings-panel) .moda
 .item-menu button:hover:not([disabled]),.item-menu button:focus-visible{background:rgba(237,187,112,.16)}
 .item-menu button[disabled]{opacity:.4;cursor:default}
 [data-drag-map]{cursor:grab;touch-action:none}
-.map-card.drag-source{opacity:.3}
+.map-card.drag-source{visibility:hidden}
 body.item-held{cursor:grabbing}
 .craft-layout{--cell:48px;display:grid;grid-template-columns:minmax(0,602px) minmax(0,1fr);gap:16px;align-items:start}
 .bench-panel{padding:0 0 12px}.bench-note{font-size:11px;color:var(--muted);padding:0 14px}
@@ -973,7 +978,7 @@ body.item-held{cursor:grabbing}
 .craft-center-slot{position:relative;inline-size:calc(2*var(--cell) + 2px);block-size:calc(3*var(--cell) + 4px)}
 .craft-center-item{inline-size:100%;block-size:100%;border-radius:4px;
   background:radial-gradient(ellipse 80% 60% at 50% 42%,rgba(237,187,112,.1),transparent 75%),rgba(20,32,44,.85)}
-.craft-center-item.drag-source{opacity:.3}
+.craft-center-item.drag-source{visibility:hidden}
 .craft-stage-empty{display:grid;place-items:center;color:var(--muted);
   border:1px dashed var(--line);border-radius:4px}
 .craft-stage-empty .icon{inline-size:34px;block-size:34px;color:var(--gold-soft)}

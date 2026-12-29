@@ -110,11 +110,11 @@ function pieceSlot(item,{staged=false,inWindow=false,locked=false,action,icon}={
   const art=isFlask?flaskIcon(item):gearIconImg(item);
   return `<button type="button" class="shop-piece rarity-${esc(item.rarity||'normal')}${staged&&!inWindow?' staged':''}${locked?' locked':''}"
     data-action="${action}" data-id="${esc(item.id)}" data-kind="${isFlask?'flask':'item'}"
-    ${isFlask?'':`data-drag-id="${esc(item.id)}"`}
+    ${isFlask?`data-drag-flask="${esc(item.id)}"`:`data-drag-id="${esc(item.id)}"`}
     ${inWindow?`style="grid-column:span ${w};grid-row:span ${h}"`:''}
     ${isFlask?`data-flask-tip="${esc(item.id)}"`:'data-hover-item'}
     data-shop-price="${esc(gainsText(isFlask?stagedOffer([],[item]).gains:vendorValue([item]).gains))}"
-    aria-label="${esc(item.name)}${locked?'，已锁定不可出售':staged?'，已放入出售窗，点击取回':'，放入出售窗'}">
+    aria-label="${esc(item.name)}${locked?'，已锁定不可出售':staged?'，已放入出售窗，点击拿起':'，放入出售窗'}">
     <span class="shop-piece-art">${art||icon(isFlask?'flask':'bag')}</span>
     ${locked?`<span class="shop-piece-lock">${icon('lock')}</span>`:''}
     ${staged&&!inWindow?'<span class="shop-piece-check">✓</span>':''}
