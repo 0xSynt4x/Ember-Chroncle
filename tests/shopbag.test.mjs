@@ -6,7 +6,7 @@ import {wardrobe,bagItems,itemDetail} from '../src/items/wardrobe.mjs';
 import {bagPageCount,stashPageCount,addGridPage,bagCells} from '../src/ui/bag-grid.mjs';
 import {bagItemLimit,effectiveBagLimit,moveItem} from '../src/items/grid-layout.mjs';
 import {sellPreview} from '../src/items/shop.mjs';
-import {shopView} from '../src/ui/shop-view.mjs';
+import {shopView,shopPageView} from '../src/ui/shop-view.mjs';
 
 const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:12};
 const render=(s,extra={})=>wardrobe(s,filters,bagItems(s,filters),{
@@ -57,11 +57,12 @@ test('行囊页：无￥商店切换（商店独立页）、左栏留白、页�
 
 test('行囊右侧仓库常显，商店货架含柜台说明',()=>{
   const s=createGame('ranger',43);
-  const shop=shopView(s,{attr:'all',kind:'all',query:''},null,'');
+  const shop=shopPageView(s,{tab:'sell',filters:{attr:'all',query:''}});
   const html=render(s);
   assert.match(html,/class="poe-grid stash-grid"/,'仓库常显');
-  assert.match(shop,/￥ 商店/);
-  assert.match(shop,/拖入出售 · <kbd>Ctrl<\/kbd> 点击直售/,'柜台说明含 Ctrl 直售');
+  assert.match(shop,/商人出价/,'出售窗商人出价区');
+  assert.match(shop,/Ctrl \+ 左键把行囊物品放进来/,'出售窗说明 Ctrl 放入');
+  assert.match(shop,/✅/);assert.match(shop,/❌/);
   const craft=render(s,{hideStash:true});
   assert.doesNotMatch(craft,/shopbag-toggle|shopbag-spacer/);
 });

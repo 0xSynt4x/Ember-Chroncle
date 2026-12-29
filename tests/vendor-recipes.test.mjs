@@ -51,15 +51,63 @@ test('insufficient materials consume nothing',()=>{
   assert.match(result.message,/材料不足/);
 });
 
-test('shop page tabs switch shelf and exchange, crafting-style tabs',()=>{
+test('shop page tabs: active/support buy, sell window, recipe guide',()=>{
   const s=createGame('ranger',19);
-  const shelf=shopPageView(s,{tab:'gems',
-    filters:{attr:'all',kind:'all',query:''}});
-  assert.match(shelf,/技能购买/);assert.match(shelf,/商人兑换/);
-  assert.match(shelf,/craft-panel-tab/);
-  const exchange=shopPageView(s,{tab:'exchange',
-    filters:{attr:'all',kind:'all',query:''}});
-  assert.match(exchange,/织命者/);
-  assert.match(exchange,/传奇戒指 <b>0\/60<\/b>/);
+  const filters={attr:'all',query:''};
+  const active=shopPageView(s,{tab:'active',filters});
+  for(const label of ['主动技能','辅助技能','出售','配方说明'])
+    assert.match(active,new RegExp(label));
+  assert.match(active,/craft-panel-tab/);
+  const guide=shopPageView(s,{tab:'guide',filters});
+  assert.match(guide,/织命者/);
+  assert.match(guide,/×60/,'60 传奇戒指图标牌');
+  assert.match(guide,/data-tip="[^"]*传奇戒指/,'悬浮说明材料');
+  const sell=shopPageView(s,{tab:'sell',filters});
+  assert.match(sell,/商人出价/);assert.match(sell,/✅/);assert.match(sell,/❌/);
   assert.ok(vendorRecipeStatus(s).length>=80);
+});
+
+test('sell window auto-matches 60 unique rings, rest pays vendor value',()=>{
+  const s=createGame('ranger',23);
+  for(let i=0;i<60;i++)s.inventory.push({id:'ring'+i,name:'传奇戒指',
+    baseName:'珊瑚戒指',slot:'ring1',level:70,rarity:'unique',
+    uniqueId:'pob/unique/ring/X'+i,prefixes:[],suffixes:[],quality:0});
+  const extra={id:'extra',name:'普通头盔',baseName:'铁盔',slot:'helmet',
+    level:10,rarity:'normal',prefixes:[],suffixes:[],quality:0};
+  s.inventory.push(extra);
+  const before=s.currency['transmute-shard']||0;
+  const result=perform(s,'shop-sell-staged',
+    {itemIds:s.inventory.map(i=>i.id),flaskIds:[]});
+  assert.ok(result.ok,result.message);
+  assert.ok(s.inventory.some(i=>i.uniqueId==='pob/unique/body/Loreweave'),
+    '织命者入行囊');
+  assert.ok(!s.inventory.some(i=>i.id==='extra'),'其余物品已出售');
+  assert.ok((s.currency['transmute-shard']||0)>before,'其余按商人价入账');
+});
+
+test('sell window rejects locked pieces and empty window, eats nothing',()=>{
+  const s=createGame('ranger',29);
+  const locked={id:'locked',name:'锁定戒指',baseName:'珊瑚戒指',
+    slot:'ring1',level:70,rarity:'unique',protected:true,
+    uniqueId:'pob/unique/ring/Locked',prefixes:[],suffixes:[],quality:0};
+  s.inventory.push(locked);
+  assert.equal(perform(s,'shop-sell-staged',
+    {itemIds:['locked'],flaskIds:[]}).ok,false);
+  assert.ok(s.inventory.some(i=>i.id==='locked'));
+  assert.equal(perform(s,'shop-sell-staged',
+    {itemIds:[],flaskIds:[]}).ok,false);
+});
+
+test('sell window same-name rares match, unmatched rares not eaten',()=>{
+  const s=createGame('ranger',31);
+  const rare=(id,name)=>({id,name,baseName:'铁盔',slot:'helmet',level:70,
+    rarity:'rare',prefixes:[{stat:'x',tier:3}],suffixes:[],quality:0});
+  s.inventory.push(rare('a','同名盔'),rare('b','同名盔'),rare('c','同名盔'),
+    rare('d','另一盔'));
+  const alchemy=s.currency.alchemy||0;
+  const result=perform(s,'shop-sell-staged',
+    {itemIds:['a','b','c'],flaskIds:[]});
+  assert.ok(result.ok,result.message);
+  assert.equal(s.currency.alchemy,alchemy+1,'同名三件换点金石');
+  assert.ok(s.inventory.some(i=>i.id==='d'),'未放入的物品不动');
 });

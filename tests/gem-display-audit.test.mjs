@@ -143,7 +143,7 @@ test('hover card uses effective level and survives persistent gems', () => {
 
 test('shop tiles are icon-only and hover carries the full gem card', () => {
   const s = createGame('shadow', 5);
-  const html = shopView(s, {attr: 'all', kind: 'all', query: '多重投射物'}, null, '');
+  const html = shopView(s, {attr: 'all', kind: 'support', query: '多重投射物'}, null, '');
   assert.ok(html.includes('data-shop-gem='), '商店格走统一悬停');
   assert.ok(!html.includes('title='), '商店格不用原生 title 说明书');
   const entry = shopEntry('pob-support-lesser-multiple-projectiles');

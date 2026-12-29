@@ -20,3 +20,10 @@ export const flaskIcon = flask => img(
 export const gearIconImg = item => img(
   POE_ICONS_UNIQUE[item?.uniqueId] || POE_ICONS_BASE[item?.baseId], 'poe-icon-gear');
 export const leagueIcon = key => img(LEAGUE_ICONS[key], 'poe-icon-league');
+export const baseIcon = baseId => img(POE_ICONS_BASE[baseId], 'poe-icon-gear');
+export const uniqueIcon = uniqueId => img(POE_ICONS_UNIQUE[uniqueId], 'poe-icon-gear');
+const uniqueByEnglish = new Map(Object.keys(POE_ICONS_UNIQUE)
+  .map(id => [id.split('/').at(-1), id]));
+export const uniqueIconByEnglish = english =>
+  img(POE_ICONS_UNIQUE[uniqueByEnglish.get(english)], 'poe-icon-gear');
+export const flaskBaseIcon = baseId => img(POE_ICONS_FLASK[baseId], 'poe-icon-flask');

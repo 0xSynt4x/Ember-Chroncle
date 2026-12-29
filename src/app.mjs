@@ -3,7 +3,8 @@ import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influence
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopView,shopPageView,shopGemTip} from './ui/shop-view.mjs';
 import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
-import {sellPreview,shopEntry} from './items/shop.mjs';
+import {shopEntry} from './items/shop.mjs';
+import {stageRecipeInputs,vendorRecipeStatus} from './items/vendor-recipes.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
 import {LOOT_FILTER_PRESETS,LOOT_FILTER_PRESET_SOURCE,lootFilterPreset} from './data/loot-filter-presets.mjs';
@@ -749,7 +750,7 @@ document.addEventListener('pointerdown',e=>{
   // releasing the modifier / off the cell) cancels. Shift is
   // stack-splitting in PoE, not selling. Locked pieces are refused by
   // the shop-sell action itself.
-  const ctrlSell=shopVisible()&&(e.ctrlKey||e.metaKey)
+  const ctrlSell=shopVisible()&&shopTab==='sell'&&(e.ctrlKey||e.metaKey)
     &&(source.kind==='item'||source.kind==='flask')&&source.from==='bag';
   if(ctrlSell)e.preventDefault();
   dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null,ctrlSell};
@@ -982,11 +983,13 @@ function dropDrag(){
   }
   if(cell.zone==='map-bag'){if(selectedMapId===d.id)selectedMapId=null;render();return true;}
   if(cell.zone==='shop'){
-    const preview=sellPreview(state,d.id);
-    pendingShopSell=preview.ok?preview:null;
-    shopNotice=preview.ok?'':preview.message;
-    if(!preview.ok)toast(preview.message,true);
-    renderShopPanel();return preview.ok;
+    if(d.item?.protected===true){
+      exchangeNotice=`${d.item.name} 已锁定，解锁后才能出售。`;
+      toast(exchangeNotice,true);renderShopPanel();return false;
+    }
+    const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
+    if(!list.includes(d.id))list.push(d.id);
+    exchangeNotice='';renderShopPanel();return true;
   }
   if(cell.zone==='equip'){
     if((state.stash||[]).some(i=>i.id===d.id)&&!act('stash-take',{id:d.id}).ok)return false;
@@ -1020,12 +1023,8 @@ window.addEventListener('pointerup',e=>{
     dragState=null;suppressClickUntil=Date.now()+250;e.preventDefault();
     const releaseTarget=document.elementFromPoint(e.clientX,e.clientY);
     const onCell=releaseTarget&&(d.el===releaseTarget||d.el.contains(releaseTarget));
-    if(onCell&&(e.ctrlKey||e.metaKey)&&shopVisible()){
-      pendingShopSell=null;shopNotice='';
-      const result=perform(state,'shop-sell',{id:d.id});
-      // Failure reports once, in the shop panel — no toast on top.
-      if(result.ok){toast(result.message);save();render();}
-      else{shopNotice=result.message;renderShopPanel();}
+    if(onCell&&(e.ctrlKey||e.metaKey)&&shopVisible()&&shopTab==='sell'){
+      toggleStage(d.id,d.kind);
     }
     return;
   }
@@ -1557,12 +1556,32 @@ function showItemDetail(id){
     `${detail.actions}<button class="btn" data-action="close-modal">返回</button>`);
 }
 function hideEquipmentTooltip(){equipmentHints.hide();}
-let shopFilters={attr:'all',kind:'all',query:''},pendingShopSell=null,shopNotice='',shopTab='gems',exchangeNotice='';
+let shopFilters={attr:'all',query:''},shopNotice='',shopTab='active',exchangeNotice='';
+let stagedItemIds=[],stagedFlaskIds=[];
 // 商店独立页（2026-12-30）：技能购买/商人兑换标签切换，样式同铸造。
-function resetShop(){pendingShopSell=null;shopNotice='';exchangeNotice='';}
+function resetShop(){shopNotice='';exchangeNotice='';
+  stagedItemIds=[];stagedFlaskIds=[];}
 function renderShop(){
+  // Staged pieces that left the bag (sold elsewhere) drop out silently.
+  stagedItemIds=stagedItemIds.filter(id=>
+    state.inventory.some(i=>i.id===id));
+  stagedFlaskIds=stagedFlaskIds.filter(id=>
+    (state.flaskBag||[]).some(f=>f.id===id));
   return shopPageView(state,{tab:shopTab,filters:shopFilters,
-    pendingSell:pendingShopSell,notice:shopNotice,exchangeNotice,icon});
+    notice:shopNotice,exchangeNotice,icon,stagedItemIds,stagedFlaskIds});
+}
+function toggleStage(id,kind){
+  const list=kind==='flask'?stagedFlaskIds:stagedItemIds;
+  const pool=kind==='flask'?state.flaskBag||[]:state.inventory;
+  const piece=pool.find(i=>i.id===id);
+  if(!piece)return;
+  if(piece.protected===true){
+    exchangeNotice=`${piece.name} 已锁定，解锁后才能出售。`;
+    renderShopPanel();return;
+  }
+  const at=list.indexOf(id);
+  if(at>=0)list.splice(at,1);else list.push(id);
+  exchangeNotice='';renderShopPanel();
 }
 function renderShopPanel(){
   if(view!=='shop'){render();return;}
@@ -1892,11 +1911,36 @@ document.addEventListener('click',event=>{
       if(!result.ok)renderShopPanel();
       break;
     }
-    case 'shop-sell-pick':{
-      const preview=sellPreview(state,id);
-      pendingShopSell=preview.ok?preview:null;
-      shopNotice=preview.ok?'':preview.message;
-      renderShopPanel();
+    case 'shop-stage-toggle':
+      toggleStage(id,target.dataset.kind);break;
+    case 'shop-sell-accept':{
+      const result=act('shop-sell-staged',
+        {itemIds:[...stagedItemIds],flaskIds:[...stagedFlaskIds]});
+      if(result.ok){stagedItemIds=[];stagedFlaskIds=[];exchangeNotice='';render();}
+      else{exchangeNotice=result.message;renderShopPanel();}
+      break;
+    }
+    case 'shop-sell-return':
+      stagedItemIds=[];stagedFlaskIds=[];exchangeNotice='';
+      renderShopPanel();break;
+    case 'shop-guide-recipe':{
+      const status=vendorRecipeStatus(state).find(r=>r.id===id);
+      if(status?.stageable){
+        const staged=stageRecipeInputs(state,id);
+        if(!staged){
+          exchangeNotice='行囊里的材料不够（仓库里的先取出到行囊）。';
+          renderShopPanel();break;
+        }
+        for(const itemId of staged.itemIds)
+          if(!stagedItemIds.includes(itemId))stagedItemIds.push(itemId);
+        for(const flaskId of staged.flaskIds)
+          if(!stagedFlaskIds.includes(flaskId))stagedFlaskIds.push(flaskId);
+        exchangeNotice='';shopTab='sell';render();
+      }else{
+        const result=act('shop-exchange',{id});
+        exchangeNotice=result.ok?'':result.message;
+        if(!result.ok)renderShopPanel();
+      }
       break;
     }
     case 'shopbag-scroll':{
@@ -1913,7 +1957,6 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'shop-attr':shopFilters.attr=target.dataset.value;renderShopPanel();$(`.shop-page [data-action="shop-attr"][data-value="${shopFilters.attr}"]`)?.focus({preventScroll:true});break;
-    case 'shop-kind':shopFilters.kind=target.dataset.value;renderShopPanel();$(`.shop-page [data-action="shop-kind"][data-value="${shopFilters.kind}"]`)?.focus({preventScroll:true});break;
     case 'shop-buy':{
       shopNotice='';
       const result=act('shop-buy',{id});
@@ -1921,13 +1964,6 @@ document.addEventListener('click',event=>{
       $(`.shop-page [data-action="shop-buy"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
       break;
     }
-    case 'shop-sell-confirm':{
-      pendingShopSell=null;shopNotice='';
-      const result=act('shop-sell',{id});
-      if(!result.ok){shopNotice=result.message;renderShopPanel();}
-      break;
-    }
-    case 'shop-sell-cancel':pendingShopSell=null;shopNotice='';renderShopPanel();break;
     case 'toggle':act('toggle');lastTick=performance.now();break;
     case 'battle-detail':openModal('实战记录',experienceDescription(),combatTelemetry());break;
     case 'toggle-forecast':{

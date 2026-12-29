@@ -2260,3 +2260,81 @@ h1,h2,h3{font-family:var(--sans)}
 .craft-center-gem-name{font:600 14px var(--serif);color:#e8d9ae}
 .lg-incubator-progress{position:absolute;left:3px;bottom:2px;font-size:10px;color:#e8d9ae;text-shadow:0 1px 2px #000}
 .craft-center-gem .craft-marks{position:static;display:flex;gap:6px;justify-content:center}
+
+/* 商店照官方购买/出售窗（2026-12-30）：购买两页货架、出售空窗、说明图标牌 */
+.shop-tabs{grid-template-columns:repeat(4,1fr)}
+.shop-balances{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:8px 12px;background:#0d0e13;border:1px solid #2b2e38;border-radius:6px}
+.shop-balance{display:inline-flex;align-items:center;gap:5px;color:#e8e2d4}
+.shop-balance img{width:24px;height:24px;object-fit:contain}
+.shop-balance b{font-family:var(--mono);color:#ffb03a}
+.shop-attr-chip{display:inline-flex;align-items:center;gap:6px}
+.shop-attr-dot{width:10px;height:10px;border-radius:50%;border:1px solid #00000088}
+.dot-red{background:#c0392b}.dot-green{background:#2e8b57}
+.dot-blue{background:#2f6fb2}.dot-white{background:#e8e2d4}
+.shop-level h3{display:flex;align-items:center;gap:10px}
+.shop-level h3::after{content:'';flex:1;height:1px;
+  background:linear-gradient(90deg,#9a7a42,transparent)}
+.shop-level-seal{padding:2px 10px;border:1px solid #9a7a42;border-radius:999px;
+  color:#ffb03a;background:#211a12;font-family:var(--mono);font-size:12px}
+.shop-gem-disc{width:52px;height:52px}
+.shop-gem-disc .poe-icon-gem{width:46px;height:46px;object-fit:contain;
+  filter:drop-shadow(0 3px 6px #000)}
+.shop-sell-window{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.shop-vendor-window,.shop-bag-window{border:2px solid #9a7a42;outline:1px solid #2b2e38;
+  outline-offset:-6px;background:linear-gradient(180deg,#17181f,#101116);padding:14px}
+.shop-vendor-window.drop-hover{box-shadow:inset 0 0 0 2px #ff7a2f66,0 0 18px #ff7a2f33}
+.shop-window-title{margin:0 0 10px;color:#c9a45c;font-size:15px;text-align:center;
+  letter-spacing:.2em}
+.shop-staged-grid,.shop-bag-grid{display:grid;gap:6px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,64px),1fr));min-height:140px;
+  align-content:start}
+.shop-window-empty{grid-column:1/-1;display:grid;place-items:center;min-height:140px;
+  margin:0;color:var(--muted);border:1px dashed #4a3a24;border-radius:6px;font-size:13px}
+.shop-piece{position:relative;display:grid;place-items:center;aspect-ratio:1;
+  padding:4px;cursor:pointer;background:radial-gradient(circle at 50% 40%,#1c1e26,#0d0e13);
+  border:1px solid #2b2e38;border-radius:6px;box-shadow:inset 0 0 0 1px #00000088}
+.shop-piece:hover{border-color:#9a7a42}
+.shop-piece.rarity-magic{border-color:#3d5273}
+.shop-piece.rarity-rare{border-color:#8a7a2f}
+.shop-piece.rarity-unique{border-color:#a34d1f}
+.shop-piece-art{display:grid;place-items:center;width:100%;height:100%}
+.shop-piece-art img{max-width:92%;max-height:92%;object-fit:contain;
+  filter:drop-shadow(0 3px 6px #000)}
+.shop-piece.staged{opacity:.45}
+.shop-piece-check{position:absolute;inset:0;display:grid;place-items:center;
+  color:#8fd18b;font-size:26px;text-shadow:0 2px 6px #000}
+.shop-piece.locked{opacity:.55;cursor:not-allowed}
+.shop-piece-lock{position:absolute;right:3px;bottom:3px;color:#c9a45c}
+.shop-piece-lock .icon{width:14px;height:14px}
+.shop-offer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:44px;
+  margin-top:12px;padding:8px 10px;background:#0d0e13;border:1px solid #2b2e38;
+  border-radius:6px}
+.shop-offer-gain{display:inline-flex;align-items:center;gap:4px;color:#ffb03a}
+.shop-offer-gain img{width:30px;height:30px;object-fit:contain}
+.shop-offer-match{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;
+  border:1px solid #9a7a42;border-radius:999px;background:#211a12;color:#e8d9ae;font-size:12px}
+.shop-offer-match img{width:26px;height:26px;object-fit:contain}
+.shop-window-actions{display:flex;justify-content:center;gap:28px;margin-top:14px}
+.shop-accept,.shop-cancel{width:64px;height:52px;font-size:28px;cursor:pointer;
+  border-radius:10px;border:1px solid #2b2e38;background:linear-gradient(180deg,#1c1e26,#12141a)}
+.shop-accept{border-color:#2e8b57}.shop-cancel{border-color:#c0392b}
+.shop-accept:hover:not(:disabled){box-shadow:0 0 16px #2e8b5755}
+.shop-cancel:hover:not(:disabled){box-shadow:0 0 16px #c0392b55}
+.shop-accept:disabled,.shop-cancel:disabled{opacity:.35;cursor:default}
+.shop-guide{display:grid;gap:16px;border:2px solid #9a7a42;outline:1px solid #2b2e38;
+  outline-offset:-6px;background:linear-gradient(180deg,#17181f,#101116);padding:14px}
+.shop-recipe-flow{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.shop-recipe-input,.shop-recipe-result-icon{display:inline-flex;align-items:center;gap:3px;
+  padding:2px 7px 2px 3px;border:1px solid #2b2e38;border-radius:999px;background:#0d0e13;
+  color:var(--muted);font-size:11px}
+.shop-recipe-input img,.shop-recipe-result-icon img{width:26px;height:26px;object-fit:contain}
+.shop-recipe-input .icon,.shop-recipe-result-icon .icon{width:20px;height:20px}
+.shop-recipe-input.met{border-color:#2e8b57;color:#8fd18b}
+.shop-recipe-input small{font-family:var(--mono);opacity:.8}
+.shop-recipe-plus,.shop-recipe-arrow{color:#9a7a42;font-weight:700}
+.shop-recipe-result-icon{border-color:#9a7a42;color:#ffb03a}
+.shop-recipe-result-text{color:#ffb03a;font-size:12px}
+@media(max-width:860px){.shop-sell-window{grid-template-columns:1fr}}
+@media(max-width:720px){.shop-tabs{grid-template-columns:repeat(4,1fr)}
+  .shop-tabs .craft-tab-label{font-size:11px}}

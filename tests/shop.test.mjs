@@ -62,14 +62,13 @@ test('购买扣通货并入宝石仓库，余额不足不扣不入',()=>{
 test('商店面板按等级分组、属性筛选与余额提示',()=>{
   const s=createGame('ranger',8);
   for(const id of ['transmute','alteration','chance','alchemy'])s.currency[id]=0;
-  const html=shopView(s,{attr:'all',kind:'all',query:''},null,'');
-  assert.match(html,/data-drop="shop"/,'出售柜台是拖拽落点');
+  const html=shopView(s,{attr:'all',kind:'skill',query:''},null,'');
   assert.match(html,/Lv\.1/);
   assert.match(html,/cant-afford/,'买不起的石有标记');
   assert.match(html,/余额不足/);
   const red=shopView(s,{attr:'red',kind:'support',query:''},null,'');
   assert.doesNotMatch(red,/attr-blue|attr-green/);
-  assert.match(red,/辅助/);
+  assert.doesNotMatch(red,/attr-white/,'辅助页只陈列辅助石');
   const searched=shopView(s,{attr:'all',kind:'all',query:'火球'},null,'');
   assert.match(searched,/火球术/);
   assert.doesNotMatch(searched,/分裂箭/);

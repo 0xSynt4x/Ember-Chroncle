@@ -26,7 +26,7 @@ import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
 import {ensureGridLayout,settleItem,moveItem as moveGridItem,bagItemLimit,effectiveBagLimit,syncInventoryLimit} from '../items/grid-layout.mjs';
 import {buyGem,sellPreview} from '../items/shop.mjs';
-import {executeVendorRecipe} from '../items/vendor-recipes.mjs';
+import {executeVendorRecipe,executeStagedSale} from '../items/vendor-recipes.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {modNameZh} from '../items/equipment-text.mjs';
@@ -8366,6 +8366,16 @@ export function perform(s,type,p={}){
       recordLoot(s,'salvaged');
       const sold=sellItems(s,[preview.item]);
       return outcome(true,`已出售 ${preview.item.name}，获得 ${sold.text||'无'}。`);
+    }
+    case 'shop-sell-staged':{
+      // Official sell window: everything staged sells at once, recipes
+      // auto-match against the window contents only.
+      const result=executeStagedSale(s,p.itemIds||[],p.flaskIds||[],{
+        generateItem,makeBaseItem,generateMap,storeMap,
+        rng:()=>random(s),uid:prefix=>uid(s,prefix),
+        uniqueDropLevel:id=>pobUniqueDefinition(id)?.dropLevel||1});
+      if(result.ok)recordLoot(s,'salvaged');
+      return outcome(result.ok,result.message);
     }
     case 'shop-exchange':{
       const result=executeVendorRecipe(s,p.id,{

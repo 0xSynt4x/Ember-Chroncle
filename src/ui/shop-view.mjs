@@ -1,20 +1,41 @@
-// Shop panel: skill gems grouped by required level, filterable by
-// attribute and kind, plus a drag-in sell counter with a收益 preview.
-// Rendered inline in place of the stash column on the inventory page
-// (￥ toggle); only bag pieces can be sold here.
+// Shop page, official PoE vendor layout (2026-12-30):
+//  - buy window split in two pages: active gems / support gems shelf
+//    (warehouse frame, slot grid, real icons, currency price corner,
+//    hover gem card);
+//  - sell window: empty vendor window on the left, bag grid on the
+//    right; Ctrl+left-click puts bag pieces in, recipes auto-match
+//    and the offer shows as icons; ✅ sells everything, ❌ returns all;
+//  - recipe guide: every merchant recipe as icon chips with hover
+//    detail; currency/gem/material recipes execute from the guide,
+//    item recipes auto-stage their inputs into the sell window.
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
 import {currencyName} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
-import {gemIcon,currencyIcon} from './poe-icon.mjs';
-import {vendorRecipeStatus} from '../items/vendor-recipes.mjs';
+import {gemIcon,currencyIcon,gearIconImg,flaskIcon,leagueIcon,
+  uniqueIcon,uniqueIconByEnglish,flaskBaseIcon} from './poe-icon.mjs';
+import {vendorRecipeStatus,stagedOffer} from '../items/vendor-recipes.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
 
-// Icon tile only: icon + small name + price badge. Details live in the
-// hover card (shopGemTip), shown by the shared hover system and hidden
-// as soon as the pointer leaves the tile (never pinned).
+// Recipe material/result icon descriptor -> real icon or glyph disc.
+export function recipeIconHtml(desc,icon=()=>''){
+  if(!desc)return '';
+  switch(desc.type){
+    case 'currency':return currencyIcon(desc.id)||icon('gem');
+    case 'league':return leagueIcon(desc.key)||icon('gem');
+    case 'unique':return (desc.uniqueId?uniqueIcon(desc.uniqueId)
+      :uniqueIconByEnglish(desc.english))||icon('crown');
+    case 'flaskBase':return flaskBaseIcon(desc.baseId)||icon('flask');
+    case 'flask':return flaskBaseIcon('life-medium')||icon('flask');
+    case 'gem':return gemIcon('fireball')||icon('gem');
+    case 'map':return icon('mountain');
+    default:return icon('bag');
+  }
+}
+
+// ---- buy window -----------------------------------------------------
 function gemCard(s,entry,icon){
   const have=s.currency[entry.price.currency]||0;
   const afford=have>=entry.price.count;
@@ -31,8 +52,6 @@ function gemCard(s,entry,icon){
   </button>`;
 }
 
-// Unified gem card (same markup as skill tiles) at the sold level 1,
-// plus the price line. Rendered by the shared hover system.
 export function shopGemTip(s,entry,icon=()=>'',stats){
   const model=gemDisplayModel(entry.id,{level:1,name:entry.name,description:entry.description,tags:entry.tags});
   const have=s.currency[entry.price.currency]||0;
@@ -50,31 +69,12 @@ export function shopGemTip(s,entry,icon=()=>'',stats){
   </div>`;
 }
 
-function sellCounter(pendingSell,notice){
-  let body;
-  if(pendingSell?.ok){
-    body=`<div class="shop-sell-preview">
-      <b>${esc(pendingSell.item.name)}</b>
-      <span>回收 <strong class="gold">${esc(pendingSell.text)}</strong></span>
-      ${pendingSell.recipes.length?`<small>${pendingSell.recipes.map(esc).join('；')}</small>`:''}
-      <span class="shop-sell-actions">
-        <button type="button" class="btn primary" data-action="shop-sell-confirm" data-id="${esc(pendingSell.item.id)}">确认出售</button>
-        <button type="button" class="btn" data-action="shop-sell-cancel">取消</button>
-      </span></div>`;
-  }else{
-    body=`<p class="shop-sell-hint">拖入出售 · <kbd>Ctrl</kbd> 点击直售</p>
-      ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}`;
-  }
-  return `<section class="shop-sell shopbag-sell" data-drop="shop" aria-label="出售柜台，只能出售行囊物品；拖入出售，或按住 Ctrl 点击行囊物品直接出售">
-    <h3>出售柜台</h3>${body}</section>`;
-}
-
-// filters: {attr:'all'|attribute id, kind:'all'|'skill'|'support', query}
+// filters: {attr:'all'|attribute id, kind:'skill'|'support', query}
 export function shopView(s,filters,pendingSell,notice,icon=()=>''){
   const query=(filters.query||'').trim().toLowerCase();
   const entries=shopCatalog().filter(entry=>
     (filters.attr==='all'||entry.attribute.id===filters.attr)
-    &&(filters.kind==='all'||entry.kind===filters.kind)
+    &&entry.kind===(filters.kind==='support'?'support':'skill')
     &&(!query||entry.name.toLowerCase().includes(query)
       ||entry.tags.some(tag=>String(tag).toLowerCase().includes(query))));
   const byLevel=new Map();
@@ -83,24 +83,18 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
     byLevel.get(entry.unlockLevel).push(entry);
   }
   const sections=[...byLevel].map(([level,group])=>`<section class="shop-level">
-    <h3>Lv.${level}</h3>
+    <h3><span class="shop-level-seal">Lv.${level}</span></h3>
     <div class="shop-gems">${group.map(entry=>gemCard(s,entry,icon)).join('')}</div>
   </section>`).join('');
-  const chip=(action,value,label,active)=>`<button type="button" class="filter-btn ${active?'active':''}" data-action="${action}" data-value="${value}" aria-pressed="${active}">${label}</button>`;
-  return `<div class="shop shopbag-panel">
-    <div class="shopbag-head"><h2>￥ 商店</h2><span>只能出售行囊物品</span></div>
+  const chip=(value,label,active,dot)=>`<button type="button" class="filter-btn shop-attr-chip ${active?'active':''}" data-action="shop-attr" data-value="${value}" aria-pressed="${active}">${dot?`<span class="shop-attr-dot dot-${dot}"></span>`:''}${label}</button>`;
+  return `<div class="shop shop-buy">
     <div class="shop-balances" aria-label="通货余额">${SHOP_CURRENCIES.map(id=>
-      `<span>${esc(currencyName(id))} <b>${s.currency[id]||0}</b></span>`).join('')}</div>
-    ${sellCounter(pendingSell,notice)}
+      `<span class="shop-balance" data-tip="${esc(currencyName(id))}">${currencyIcon(id)}<b>${s.currency[id]||0}</b></span>`).join('')}
+      ${notice?`<span class="shop-notice" role="alert">${esc(notice)}</span>`:''}</div>
     <div class="shop-tools">
       <div class="filter-group" role="group" aria-label="按属性筛选">
-        ${chip('shop-attr','all','全部',filters.attr==='all')}
-        ${SHOP_ATTRIBUTES.map(a=>chip('shop-attr',a.id,`${a.color} · ${a.name}`,filters.attr===a.id)).join('')}
-      </div>
-      <div class="filter-group" role="group" aria-label="按类型筛选">
-        ${chip('shop-kind','all','全部',filters.kind==='all')}
-        ${chip('shop-kind','skill','主动',filters.kind==='skill')}
-        ${chip('shop-kind','support','辅助',filters.kind==='support')}
+        ${chip('all','全部',filters.attr==='all')}
+        ${SHOP_ATTRIBUTES.map(a=>chip(a.id,a.name,filters.attr===a.id,attrClass[a.id])).join('')}
       </div>
       <label class="bag-search shop-search"><input id="shop-search" type="search" aria-label="搜索技能石" placeholder="搜名称" value="${esc(filters.query||'')}"></label>
     </div>
@@ -108,50 +102,106 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
   </div>`;
 }
 
-
-// Independent shop page (2026-12-30): tabs styled like the crafting
-// panel tabs; skill shelf / merchant exchange switch inside the shop.
-export function shopTabs(active){
-  const tabs=[['gems','技能购买'],['exchange','商人兑换']];
-  return `<div class="craft-panel-tabs shop-tabs" role="tablist" aria-label="商店面板">${tabs.map(([id,label])=>
-    `<button type="button" role="tab" class="craft-panel-tab${id===active?' active':''}"
-      data-action="shop-tab" data-id="${id}" aria-selected="${id===active}"
-      ><span class="craft-tab-medallion">${id==='gems'?currencyIcon('alchemy'):currencyIcon('chaos')}</span><span class="craft-tab-label">${label}</span></button>`).join('')}</div>`;
+// ---- sell window ----------------------------------------------------
+function pieceSlot(item,{staged=false,inWindow=false,locked=false,action,icon}={}){
+  const isFlask=!!item.baseId&&!item.slot;
+  const art=isFlask?flaskIcon(item):gearIconImg(item);
+  return `<button type="button" class="shop-piece rarity-${esc(item.rarity||'normal')}${staged&&!inWindow?' staged':''}${locked?' locked':''}"
+    data-action="${action}" data-id="${esc(item.id)}" data-kind="${isFlask?'flask':'item'}"
+    ${isFlask?'':`data-drag-id="${esc(item.id)}"`}
+    data-tip="${esc(item.name)}${locked?'（已锁定）':staged?'（点击取回）':'（Ctrl 点击放入出售窗）'}"
+    aria-label="${esc(item.name)}${locked?'，已锁定不可出售':staged?'，已放入出售窗，点击取回':'，放入出售窗'}">
+    <span class="shop-piece-art">${art||icon(isFlask?'flask':'bag')}</span>
+    ${locked?`<span class="shop-piece-lock">${icon('lock')}</span>`:''}
+    ${staged&&!inWindow?'<span class="shop-piece-check">✓</span>':''}
+  </button>`;
 }
-function exchangeView(s,notice){
+
+function sellWindowView(s,{stagedItemIds=[],stagedFlaskIds=[],notice='',icon=()=>'',matchedRecipeIds}={}){
+  const stagedItems=stagedItemIds.map(id=>(s.inventory||[])
+    .find(i=>i.id===id)).filter(Boolean);
+  const stagedFlasks=stagedFlaskIds.map(id=>(s.flaskBag||[])
+    .find(f=>f.id===id)).filter(Boolean);
+  const offer=stagedOffer(stagedItems,stagedFlasks);
+  const stagedSet=new Set([...stagedItemIds,...stagedFlaskIds]);
+  const gainChips=Object.entries(offer.gains).filter(([,n])=>n>0)
+    .map(([id,n])=>`<span class="shop-offer-gain" data-tip="${esc(currencyName(id))} ×${n}">${currencyIcon(id)}<b>${n}</b></span>`).join('');
+  const matchChips=offer.matches.map(m=>
+    `<span class="shop-offer-match" data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(m.recipe.resultIcons?.[0],icon)}<span>${esc(m.recipe.name)}</span></span>`).join('');
+  const bagPieces=[...(s.inventory||[]),...(s.flaskBag||[])];
+  return `<div class="shop-sell-window">
+    <section class="shop-vendor-window" data-drop="shop" aria-label="商人出售窗">
+      <h3 class="shop-window-title">商人出价</h3>
+      <div class="shop-staged-grid">${[...stagedItems,...stagedFlasks]
+        .map(item=>pieceSlot(item,{staged:true,inWindow:true,action:'shop-stage-toggle',icon})).join('')
+        ||'<p class="shop-window-empty">Ctrl + 左键把行囊物品放进来</p>'}</div>
+      <div class="shop-offer" aria-label="商人出价">
+        ${matchChips}${gainChips}
+        ${stagedSet.size&&!matchChips&&!gainChips?'<span class="muted">无收益</span>':''}
+      </div>
+      ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}
+      <div class="shop-window-actions">
+        <button type="button" class="shop-accept" data-action="shop-sell-accept"
+          ${stagedSet.size?'':'disabled'} aria-label="全部出售" data-tip="全部出售">✅</button>
+        <button type="button" class="shop-cancel" data-action="shop-sell-return"
+          ${stagedSet.size?'':'disabled'} aria-label="全部返回背包" data-tip="全部返回背包">❌</button>
+      </div>
+    </section>
+    <section class="shop-bag-window" aria-label="行囊">
+      <h3 class="shop-window-title">行囊</h3>
+      <div class="shop-bag-grid">${bagPieces.map(item=>pieceSlot(item,{
+        staged:stagedSet.has(item.id),locked:item.protected===true,
+        action:'shop-stage-toggle',icon})).join('')
+        ||'<p class="muted">行囊为空</p>'}</div>
+    </section>
+  </div>`;
+}
+
+// ---- recipe guide ---------------------------------------------------
+function guideView(s,{notice='',icon=()=>'',stagedItemIds=[],stagedFlaskIds=[]}={}){
   const status=vendorRecipeStatus(s);
   const groups=new Map();
   for(const r of status){
     if(!groups.has(r.group))groups.set(r.group,[]);
     groups.get(r.group).push(r);
   }
+  const inputChip=i=>`<span class="shop-recipe-input${i.have>=i.need?' met':''}"
+    data-tip="${esc(i.label)}（持有 ${i.have}/${i.need}）">${recipeIconHtml(i.icon,icon)}<b>×${i.need}</b><small>${i.have}/${i.need}</small></span>`;
+  const resultChips=r=>r.resultIcons?.length
+    ?r.resultIcons.map(d=>`<span class="shop-recipe-result-icon" data-tip="${esc(r.result)}">${recipeIconHtml(d,icon)}${d.count>1?`<b>×${d.count}</b>`:''}</span>`).join('')
+    :`<span class="shop-recipe-result-text">${esc(r.result)}</span>`;
   const sections=[...groups].map(([group,recipes])=>`<section class="shop-exchange-group">
     <h3>${esc(group)}</h3>
     <div class="shop-recipes">${recipes.map(r=>`<button type="button"
-      class="shop-recipe${r.ready?' ready':''}" data-action="shop-exchange"
+      class="shop-recipe${r.ready?' ready':''}" data-action="shop-guide-recipe"
       data-id="${esc(r.id)}" ${r.ready?'':'disabled'}
+      data-tip="${esc(r.name)}：${esc(r.inputs.map(i=>i.label).join(' + '))} → ${esc(r.result)}${r.ready?(r.stageable?'（点击放入出售窗）':'（点击兑换）'):''}"
       aria-label="${esc(r.name)}：${esc(r.inputs.map(i=>`${i.label} ${i.have}/${i.need}`).join('，'))}，获得${esc(r.result)}">
       <span class="shop-recipe-name">${esc(r.name)}</span>
-      <span class="shop-recipe-inputs">${r.inputs.map(i=>
-        `<span class="${i.have>=i.need?'met':''}">${esc(i.label)} <b>${i.have}/${i.need}</b></span>`).join('')}</span>
-      <span class="shop-recipe-result">→ ${esc(r.result)}</span>
+      <span class="shop-recipe-flow">${r.inputs.map(inputChip).join('<span class="shop-recipe-plus">+</span>')}
+        <span class="shop-recipe-arrow">→</span>${resultChips(r)}</span>
     </button>`).join('')}</div></section>`).join('');
-  return `<div class="shop-exchange">
+  return `<div class="shop-guide">
     ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}
     ${sections}</div>`;
 }
-function sellShelf(s,pendingSell,notice,icon){
-  const items=(s.inventory||[]).slice(0,60);
-  return `${sellCounter(pendingSell,notice)}
-    <div class="shop-sell-items" aria-label="行囊物品，点击预览出售">${items.map(item=>
-      `<button type="button" class="shop-sell-item rarity-${esc(item.rarity||'normal')}"
-        data-action="shop-sell-pick" data-id="${esc(item.id)}" data-drag-id="${esc(item.id)}"
-        data-tip="${esc(item.name)}">${icon(item.slot==='weapon'?'swords':'bag')}<span>${esc(item.name)}</span></button>`).join('')
-      ||'<p class="muted">行囊为空</p>'}</div>`;
+
+// ---- page -----------------------------------------------------------
+export function shopTabs(active){
+  const tabs=[['active','主动技能','transmute'],['support','辅助技能','alteration'],
+    ['sell','出售','chaos'],['guide','配方说明','exalt']];
+  return `<div class="craft-panel-tabs shop-tabs" role="tablist" aria-label="商店面板">${tabs.map(([id,label,cur])=>
+    `<button type="button" role="tab" class="craft-panel-tab${id===active?' active':''}"
+      data-action="shop-tab" data-id="${id}" aria-selected="${id===active}"
+      ><span class="craft-tab-medallion">${currencyIcon(cur)}</span><span class="craft-tab-label">${label}</span></button>`).join('')}</div>`;
 }
-export function shopPageView(s,{tab='gems',filters,pendingSell,notice,icon=()=>'',exchangeNotice=''}={}){
-  const body=tab==='exchange'
-    ?exchangeView(s,exchangeNotice)+sellShelf(s,pendingSell,notice,icon)
-    :shopView(s,filters,pendingSell,notice,icon);
+export function shopPageView(s,{tab='active',filters,notice='',icon=()=>'',
+  exchangeNotice='',stagedItemIds=[],stagedFlaskIds=[]}={}){
+  const kind=tab==='support'?'support':'skill';
+  const body=tab==='sell'
+    ?sellWindowView(s,{stagedItemIds,stagedFlaskIds,notice:exchangeNotice,icon})
+    :tab==='guide'
+      ?guideView(s,{notice:exchangeNotice,icon,stagedItemIds,stagedFlaskIds})
+      :shopView(s,{...filters,kind},null,notice,icon);
   return `<section class="shop-page" aria-label="商店">${shopTabs(tab)}${body}</section>`;
 }
