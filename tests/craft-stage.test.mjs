@@ -46,7 +46,8 @@ test('通货页整页版式：3.19 原版格位逐行对位，70 格固定', () 
     CURRENCIES.map(c => c.id).sort());
   for (const id of ['eldritch-chaos', 'tainted-mythic', 'awakener', 'dominance', 'veiled-exalt', 'fracture', 'sacred'])
     assert.ok(EXTENSION_IDS.includes(id), id);
-  assert.equal(STASH_GRID.flat().filter(Boolean).length, 70);
+  assert.equal(allStageCurrencyIds().length, 70);
+  assert.deepEqual(STASH_TOP[0].slice(0, 2), ['portal-scroll', 'wisdom-scroll']);
 });
 
 test('贵重清单与用户拍板一致，确认集合含既有污秽神话石', () => {
@@ -56,16 +57,19 @@ test('贵重清单与用户拍板一致，确认集合含既有污秽神话石',
   assert.ok(CONFIRM_CURRENCIES.includes('tainted-mythic'));
 });
 
-test('地图舞台：同一格位，非地图通货留空占位', () => {
+test('地图舞台：同一格位，非地图通货幽灵占位', () => {
   const mapIds = CURRENCIES.filter(c => c.targets.includes('map')).map(c => c.id);
   const html = craftStageView({
     isMap: true, centerHtml: '<div>MAP</div>',
     renderOrb: id => `<button data-orb="${id}"></button>`,
+    renderGhost: id => `<span data-ghost="${id}"></span>`,
     mapCurrencyIds: mapIds,
   });
   for (const id of mapIds) assert.ok(html.includes(`data-orb="${id}"`), id);
   assert.ok(!html.includes('data-orb="mirror"'));
-  assert.equal((html.match(/craft-cell-empty/g) || []).length, 12 + 70 - mapIds.length);
+  assert.ok(html.includes('data-ghost="mirror"'));
+  assert.ok(html.includes('data-ghost="portal-scroll"'));
+  assert.equal((html.match(/craft-cell-empty/g) || []).length, 10);
 });
 
 test('词缀比对：新增/移除/数值变化/未变分开', () => {
@@ -86,21 +90,25 @@ test('词缀比对：新增/移除/数值变化/未变分开', () => {
   assert.deepEqual(diffRolls(before, before), {added: [], removed: [], changed: []});
 });
 
-test('通货页 DOM：上部行→左列→装备槽居中→右列→扩展区，70 格全渲染', () => {
+test('通货页 DOM：一整页连续格阵，中央槽跨行，70 格全渲染', () => {
   const html = craftStageView({
     centerHtml: '<div>CENTER</div>',
     renderOrb: id => `<button data-orb="${id}"></button>`,
+    renderGhost: id => `<span data-ghost="${id}"></span>`,
   });
-  const order = ['craft-stash-top', 'craft-stash-left', 'CENTER', 'craft-stash-right', 'craft-stash-extension']
-    .map(token => html.indexOf(token));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.match(html, /craft-stash-grid/);
+  assert.doesNotMatch(html, /craft-stash-(top|middle|side|extension)/);
+  assert.ok(html.includes('data-ghost="portal-scroll"'));
+  assert.ok(html.includes('data-ghost="wisdom-scroll"'));
   assert.equal((html.match(/data-orb=/g) || []).length, 70);
-  // DOM 顺序即格位顺序：品质行在主通货行前，扩展区最后
   const orbOrder = [...html.matchAll(/data-orb="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(orbOrder, allStageCurrencyIds());
+  assert.deepEqual([...orbOrder].sort(), [...allStageCurrencyIds()].sort());
   assert.ok(orbOrder.indexOf('whetstone') < orbOrder.indexOf('transmute'));
   assert.ok(orbOrder.indexOf('chaos') < orbOrder.indexOf('jeweller'));
   assert.ok(orbOrder.indexOf('warlord') < orbOrder.indexOf('eldritch-chaos'));
+  // 中央槽在中部第一行左 4 格之后（跨 2 列 4 行靠 CSS）
+  assert.ok(html.indexOf('CENTER') > html.indexOf('data-orb="chromatic"'));
+  assert.ok(html.indexOf('CENTER') < html.indexOf('data-orb="shaper"'));
   assert.match(html, /aria-label="铸造通货页"/);
   assert.match(html, /craft-stash-page/);
 });
@@ -137,35 +145,25 @@ test('app 接线：单圆钮单击使用、无旧两段式、贵重确认与 Shi
   assert.match(app, /roll-added|applyCraftDiff/);
 });
 
-test('样式：通货仓库页 9 列网格、装备槽居中、移动端不流动无横滚、行囊自适应无滚动条', () => {
-  assert.match(css, /\.craft-stash-top,\.craft-stash-extension\{display:grid;grid-template-columns:repeat\(9,minmax\(0,1fr\)\)/);
-  assert.match(css, /\.craft-stash-middle\{display:grid;grid-template-columns:minmax\(0,4fr\) auto minmax\(0,3fr\);/);
-  // 中段三列格子同宽同高：左右 4fr/3fr 每列等宽，行高统一 --orb-h，
-  // 工匠石左边原版空位与通货格同尺寸（旧版通货锁 42px、空位正方形撑高）
-  assert.match(css, /\.craft-stage\{--cell:[^;]+;--orb-h:clamp\(44px,7vw,56px\)/);
-  assert.match(css, /\.craft-stash-side\{[^}]*grid-template-rows:repeat\(4,var\(--orb-h\)\)/);
-  assert.match(css, /\.craft-cell-empty\{inline-size:100%;block-size:var\(--orb-h\)/);
-  assert.match(css, /\.craft-orb\{inline-size:100%;block-size:var\(--orb-h\)/);
-  assert.doesNotMatch(css, /\.craft-cell-empty\{[^}]*aspect-ratio/);
-  // 中央装备位与胸甲同为 2×3 格、只显示图标，属性悬停看不展开
-  assert.match(css, /\.craft-center-slot\{[^}]*inline-size:calc\(2\*var\(--cell\) \+ 2px\);block-size:calc\(3\*var\(--cell\) \+ 4px\)/);
+test('样式：通货仓库页一整页 9 列格阵、中央槽跨 2×4、移动端不流动无横滚', () => {
+  assert.match(css, /\.craft-stash-grid\{display:grid;grid-template-columns:repeat\(9,1fr\)/);
+  assert.match(css, /\.craft-stash-grid \.craft-stage-center\{grid-column:span 2;grid-row:span 4/);
+  assert.match(css, /\.craft-stash-grid \.craft-orb\{[^}]*aspect-ratio:1/);
+  assert.match(css, /\.craft-cell-empty,\.craft-cell-ghost\{[^}]*aspect-ratio:1/);
+  // 数量白字无 pill、贵重金点去掉（官方无）
+  assert.match(css, /\.craft-stash-grid \.craft-orb \.currency-token-count\{[^}]*border:0[^}]*background:none/);
+  assert.match(css, /\.craft-stash-grid \.craft-orb\.precious::before\{display:none\}/);
   const centerFn = app.slice(app.indexOf('function craftCenterHtml'), app.indexOf('function mapCenterHtml'));
   assert.match(centerFn, /data-craft-center="1"/);
   assert.match(centerFn, /data-drag-id=/);
   assert.match(centerFn, /data-hover-item/);
-  assert.match(centerFn, /equipmentItemCellHtml\(state,item,/); // 中央位与纸娃娃同一格子组件（图标+孔位覆盖）
+  assert.match(centerFn, /equipmentItemCellHtml\(state,item,/);
   assert.doesNotMatch(centerFn, /equipmentAffixes|class="plate|craft-sockets/);
-  // 中央装备可点击拿起/拖回行囊：单击不走选中分支
   assert.match(app, /view==='craft'&&d\.kind==='item'&&!d\.center/);
   assert.match(app, /center:!!itemEl\.dataset\.craftCenter/);
-  // 中央装备拖回行囊即下台（清 craftId），拖到行囊区非格子处也算放回
   assert.match(app, /if\(d\.center&&craftId===d\.id\)\{craftId=null/);
   assert.match(app, /zone:'bag-return'/);
-  assert.match(css, /\.craft-stash-left\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
-  assert.match(css, /\.craft-stash-right\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
-  assert.match(css, /@media\(max-width:700px\)\{[\s\S]*?\.craft-stash-middle\{grid-template-columns:minmax\(0,1fr\)\}/);
-  assert.doesNotMatch(css, /\.craft-stash-(top|extension|side)[^}]*overflow-x:auto/);
-  assert.doesNotMatch(css, /\.craft-stage-center \.explicit[^}]*overflow:auto/);
+  assert.doesNotMatch(css, /\.craft-stash-grid[^}]*overflow-x:auto/);
   assert.match(css, /\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
   assert.doesNotMatch(css, /\.bag-grid\{[^}]*overflow-x:auto/);
   assert.doesNotMatch(css, /\.stash-grid\{[^}]*overflow-x:auto/);

@@ -1232,7 +1232,7 @@ function syncCurrencyWorkbench() {
 // （equipmentHints，不钉住），孔位悬停覆盖在图标上。data-drag-id +
 // data-craft-center 让它能点击拿起/拖回行囊，与装备页交互一致。
 function craftCenterHtml(item) {
-  if(!item)return `<div class="craft-center-slot craft-stage-empty" role="img" aria-label="从左侧点击或拖入一件装备">${icon('hammer')}</div>`;
+  if(!item)return `<div class="craft-center-slot craft-stage-empty" role="img" aria-label="从左侧点击或拖入一件装备" data-tip="从左侧点击或拖入一件装备"></div>`;
   const marks=[
     ...new Set((item.influences||[]).map(influenceName)),
     Object.values(item.eldritch||{}).some(Boolean)&&'异能',
@@ -1262,6 +1262,12 @@ function currencyWorkbench(item,isMap=false) {
     mapCurrencyIds:CURRENCIES.filter(c=>c.targets.includes('map')).map(c=>c.id),
     centerHtml:isMap?mapCenterHtml(item):craftCenterHtml(item),
     renderOrb:id=>currencyEntry(CURRENCIES.find(c=>c.id===id),item,isMap),
+    renderGhost:id=>{
+      const scroll={'portal-scroll':'传送卷轴','wisdom-scroll':'知识卷轴'}[id];
+      if(scroll)return `<span class="craft-cell-ghost" data-tip="${scroll} · 本作无卷轴" aria-hidden="true">${currencyIcon(id)||icon('scroll')}</span>`;
+      const currency=CURRENCIES.find(c=>c.id===id);
+      return `<span class="craft-cell-ghost" data-tip="${esc(currency?.name||id)} · 不能加工地图" aria-hidden="true">${currencyIcon(id)||icon(currencyIcons[id]||'gem','currency-icon')}</span>`;
+    },
     repeatHtml:armed?`<div class="craft-repeat-chip" role="status">${icon('refresh')}<span>连用中 · ${esc(repeatName)}</span><button type="button" class="craft-repeat-exit" data-action="craft-repeat-exit" aria-label="退出连用">退出</button></div>`:'',
     resultHtml:lastCraftResult?`<p class="craft-result" aria-live="polite">${esc(lastCraftResult)}</p>`:'',
   });

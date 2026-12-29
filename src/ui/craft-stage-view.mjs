@@ -2,16 +2,18 @@
 // 只管格位/确认清单/词缀变化比对，不碰铸造逻辑（可用与否由 app 层
 // 用 currencyOperation/craftPreflight 算好后传进来渲染格子）。
 //
-// 格位对位（3.19 原版 9 列）：
-// - 上部 3 行：品质行（原版左上卷轴位本游戏无卷轴，留空槽）、
-//   主通货行、碎片行（魔镜在碎片行中段，原版位）。
-// - 中部：竖长装备槽居中（原版物品槽），左侧插槽/重铸/地图通货、
-//   右侧六势力崇高（原版位）。
+// 格位对位（3.19 原版 9 列，一整页连续格阵、无分区分框）：
+// - 上部 3 行：卷轴+品质行（左上两格原版传送/知识卷轴位，本作
+//   无卷轴，幽灵图标占位不可点）、主通货行、碎片行（魔镜在
+//   碎片行中段，原版位）。
+// - 中部：竖长装备槽居中跨 2 列 4 行（原版物品槽），左侧插槽/
+//   重铸/地图通货、右侧六势力崇高（原版位）。
 // - 原版无专属槽的通货（异能/污秽/隐匿/觉醒者/支配/分裂/神圣基石/
-//   瓦尔碎片等）进下部扩展区（原版 14 杂项槽位置扩成整行区），
+//   瓦尔碎片等）进下部杂项行（原版杂项槽位置扩成整行区），
 //   位置同样固定不流动。null = 原版空位/杂项空槽，渲染空槽占位。
+export const SCROLL_SLOT_IDS = ['portal-scroll', 'wisdom-scroll'];
 export const STASH_TOP = [
-  [null, null, null, null, null, 'whetstone', 'armourer', 'bauble', 'gemcutter'],
+  ['portal-scroll', 'wisdom-scroll', null, null, null, 'whetstone', 'armourer', 'bauble', 'gemcutter'],
   ['transmute', 'alteration', 'augment', 'regal', 'alchemy', 'chaos', 'exalt', 'divine', 'chance'],
   ['transmute-shard', 'alteration-shard', 'alchemy-shard', 'regal-shard', 'chaos-shard', 'mirror', 'exalt-shard', 'annul-shard', 'mirror-shard'],
 ];
@@ -36,7 +38,7 @@ export const STASH_EXTENSION = [
 export const ORIGINAL_SLOT_IDS = [
   ...STASH_TOP.flat(), ...STASH_LEFT.slice(0, 3).flat(),
   ...STASH_LEFT[3].slice(0, 2), ...STASH_RIGHT.slice(0, 2).flat(),
-].filter(Boolean);
+].filter(id => id && !SCROLL_SLOT_IDS.includes(id));
 export const EXTENSION_IDS = [
   'sacred', 'fracture', ...STASH_RIGHT.slice(2).flat(),
   ...STASH_EXTENSION.flat(),
@@ -55,7 +57,7 @@ export const PRECIOUS_CURRENCIES = [
 export const CONFIRM_CURRENCIES = [...PRECIOUS_CURRENCIES, 'tainted-mythic'];
 
 export function allStageCurrencyIds() {
-  return STASH_GRID.flat().filter(Boolean);
+  return STASH_GRID.flat().filter(id => id && !SCROLL_SLOT_IDS.includes(id));
 }
 
 // 词缀行比对：rows 为 {label, text}（label 如「前 T2」「隐式」）。
@@ -74,24 +76,27 @@ export function diffRolls(before, after) {
   return { added, removed, changed };
 }
 
-// 通货页骨架：上部 3 行、装备槽居中两侧通货、下部扩展区，整页一框。
-// 地图加工保留同一格位，不能加工地图的格子留空占位，肌肉记忆不乱。
+// 通货页骨架：照官方通货仓库页一整页 9 列连续格阵（10 行），
+// 中央装备槽跨 2 列 4 行；不分区分框。地图加工保留同一格位，
+// 不能加工地图的格子幽灵图标占位（原版空专属槽式），肌肉记忆不乱。
 export function craftStageView({
-  isMap = false, centerHtml, renderOrb, repeatHtml = '', resultHtml = '',
-  mapCurrencyIds = [],
+  isMap = false, centerHtml, renderOrb, renderGhost = null,
+  repeatHtml = '', resultHtml = '', mapCurrencyIds = [],
 }) {
-  const cell = id => (id && (!isMap || mapCurrencyIds.includes(id)))
-    ? renderOrb(id)
-    : '<span class="craft-cell-empty" aria-hidden="true"></span>';
+  const empty = '<span class="craft-cell-empty" aria-hidden="true"></span>';
+  const cell = id => {
+    if (!id) return empty;
+    if (SCROLL_SLOT_IDS.includes(id)) return renderGhost ? renderGhost(id) : empty;
+    if (isMap && !mapCurrencyIds.includes(id)) return renderGhost ? renderGhost(id) : empty;
+    return renderOrb(id);
+  };
   const rows = grid => grid.flat().map(cell).join('');
+  const middle = STASH_LEFT.map((left, i) =>
+    rows([left])
+    + (i === 0 ? `<div class="craft-stage-center" data-drop="craft-stage">${centerHtml}</div>` : '')
+    + rows([STASH_RIGHT[i]])).join('');
   return `<section class="panel craft-stage craft-stash-page${isMap ? ' craft-stage-map' : ''}" aria-label="${isMap ? '地图加工通货页' : '铸造通货页'}">
-    <div class="craft-stash-top" role="group" aria-label="品质与主通货">${rows(STASH_TOP)}</div>
-    <div class="craft-stash-middle">
-      <div class="craft-stash-side craft-stash-left" role="group" aria-label="插槽与地图通货">${rows(STASH_LEFT)}</div>
-      <div class="craft-stage-center" data-drop="craft-stage">${centerHtml}</div>
-      <div class="craft-stash-side craft-stash-right" role="group" aria-label="势力与特殊通货">${rows(STASH_RIGHT)}</div>
-    </div>
-    <div class="craft-stash-extension" role="group" aria-label="扩展通货">${rows(STASH_EXTENSION)}</div>
+    <div class="craft-stash-grid">${rows(STASH_TOP)}${middle}${rows(STASH_EXTENSION)}</div>
     ${repeatHtml}${resultHtml}
   </section>`;
 }

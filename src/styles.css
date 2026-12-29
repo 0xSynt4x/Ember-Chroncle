@@ -2081,3 +2081,58 @@ h1,h2,h3{font-family:var(--sans)}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:720px){.essence-stash{padding:8px;gap:2px}
   .essence-item-name{font-size:10px}}
+
+/* ===== 通货仓库页官方对位（2026-12-30 用户拍板）：一整页连续格阵 ===== */
+.craft-stage.craft-stash-page{padding:14px;border:2px solid #33363f;border-radius:4px;
+  background:radial-gradient(75% 70% at 50% 42%,#1d2129,#0d0f13 78%);
+  box-shadow:inset 0 0 0 1px #000,inset 0 0 70px #000d}
+.craft-stash-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;
+  max-width:600px;margin:0 auto}
+.craft-stash-grid .craft-orb{inline-size:100%;block-size:auto;min-block-size:0;aspect-ratio:1;
+  padding:2px;border:1px solid #3a3d47;border-radius:3px;position:relative;
+  background:radial-gradient(circle at 50% 42%,#15171d,#050607 85%);
+  box-shadow:inset 0 1px 0 #ffffff0d,inset 0 0 10px #000;transform:none}
+.craft-stash-grid .craft-orb img.poe-icon-currency{width:92%;height:92%}
+.craft-stash-grid .craft-orb:hover,.craft-stash-grid .craft-orb:focus-visible{
+  border-color:#c9a45c;box-shadow:inset 0 0 0 1px #c9a45c66,0 0 10px #c9a45c33;transform:none}
+.craft-stash-grid .craft-orb.empty{opacity:1;filter:none}
+.craft-stash-grid .craft-orb.empty img,.craft-stash-grid .craft-orb.empty .currency-icon{
+  opacity:.5;filter:grayscale(.35)}
+.craft-stash-grid .craft-orb.precious::before{display:none}
+.craft-stash-grid .craft-orb .currency-token-count{position:absolute;right:3px;bottom:1px;z-index:2;
+  min-inline-size:0;block-size:auto;padding:0;border:0;border-radius:0;background:none;
+  font:700 12px/1.2 var(--mono);color:#f2ead2;text-shadow:0 1px 3px #000,0 0 6px #000}
+.craft-stash-grid .craft-orb.empty .currency-token-count{color:#8b8f9a}
+.craft-cell-empty,.craft-cell-ghost{display:grid;place-items:center;aspect-ratio:1;
+  border:1px solid #2c2f38;border-radius:3px;
+  background:radial-gradient(circle at 50% 42%,#101216,#050607 85%);
+  box-shadow:inset 0 0 10px #000}
+.craft-cell-ghost img,.craft-cell-ghost .icon{width:82%;height:82%;object-fit:contain;
+  opacity:.38;filter:grayscale(.5)}
+.craft-cell-ghost .icon{width:52%;height:52%;color:#9a7a42}
+.craft-stash-grid .craft-stage-center{grid-column:span 2;grid-row:span 4;
+  display:grid;place-items:stretch;padding:0;border:0;background:none;min-inline-size:0}
+.craft-stash-grid .craft-center-slot{inline-size:100%;block-size:100%;position:relative;
+  border:2px solid #4a3a24;border-radius:4px;
+  background:radial-gradient(70% 60% at 50% 38%,#14161c,#050607 85%);
+  box-shadow:inset 0 0 0 1px #000,inset 0 0 34px #000,0 0 0 1px #9a7a4233}
+.craft-stash-grid .craft-center-slot::before,.craft-stash-grid .craft-center-slot::after{
+  content:'';position:absolute;left:50%;width:46%;height:12px;transform:translateX(-50%);
+  border:1px solid #9a7a4255;border-radius:50%;pointer-events:none;z-index:2}
+.craft-stash-grid .craft-center-slot::before{top:-7px;border-bottom:0}
+.craft-stash-grid .craft-center-slot::after{bottom:-7px;border-top:0}
+.craft-stash-grid .craft-center-item{inline-size:100%;block-size:100%;border:0;border-radius:3px;
+  background:radial-gradient(ellipse 80% 60% at 50% 42%,rgba(237,187,112,.1),transparent 75%)}
+.craft-stash-grid .craft-stage-empty{border:0}
+.craft-stage-map .craft-stash-grid .craft-stage-center{place-items:center;overflow:hidden}
+.craft-stage-map .craft-map-card{inline-size:100%;max-block-size:100%;overflow:auto}
+@media(max-width:700px){
+  .craft-stage.craft-stash-page{padding:8px}
+  .craft-stash-grid{gap:2px}
+  .craft-stash-grid .craft-orb .currency-token-count{font-size:9px;right:1px}
+}
+.craft-stash-grid .craft-center-slot{
+  background:
+    linear-gradient(45deg,transparent 49.6%,#9a7a4226 49.6%,#9a7a4226 50.4%,transparent 50.4%) center/72% 46% no-repeat,
+    linear-gradient(-45deg,transparent 49.6%,#9a7a4226 49.6%,#9a7a4226 50.4%,transparent 50.4%) center/72% 46% no-repeat,
+    radial-gradient(70% 60% at 50% 38%,#14161c,#050607 85%)}

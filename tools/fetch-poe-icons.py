@@ -37,7 +37,8 @@ CURRENCY_EN = {
  'chromatic':'Chromatic Orb','transmute-shard':'Transmutation Shard','alteration-shard':'Alteration Shard',
  'alchemy-shard':'Alchemy Shard','vaal-shard':'Vaal Shard','chaos-shard':'Chaos Shard',
  'regal-shard':'Regal Shard','annul-shard':'Annulment Shard','exalt-shard':'Exalted Shard',
- 'fracture-shard':'Fracturing Shard','mirror-shard':'Mirror Shard'}
+ 'fracture-shard':'Fracturing Shard','mirror-shard':'Mirror Shard',
+ 'portal-scroll':'Portal Scroll','wisdom-scroll':'Scroll of Wisdom'}
 
 def dump_lists():
     js = """
@@ -116,7 +117,8 @@ def main():
     lists = dump_lists()
     cats = {
       'gem':   (dict(lists['gems']), 48),
-      'currency': ({cid:CURRENCY_EN[cid] for cid in lists['currencies'] if cid in CURRENCY_EN}, 48),
+      'currency': ({**{cid:CURRENCY_EN[cid] for cid in lists['currencies'] if cid in CURRENCY_EN},
+                    'portal-scroll':CURRENCY_EN['portal-scroll'],'wisdom-scroll':CURRENCY_EN['wisdom-scroll']}, 48),
       'flask': ({fid:flask_en(fid) for fid in lists['flaskBases']}, 80),
       'uniqueFlask': (dict(lists['uniqueFlasks']), 80),
       'base':  (dict(lists['bases']), 96),
