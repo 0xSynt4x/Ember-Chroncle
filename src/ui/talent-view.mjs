@@ -58,19 +58,35 @@ export function talentStatChanges(state,ids,remove=false){
   });
 }
 
+// Clicking a node never allocates a whole route (that is PoB behaviour, not
+// the game's): a distant node only previews its shortest route, an adjacent
+// node stages exactly one point, and staged points apply on confirm.
+export function talentClickOutcome({active,staged,routeLength,availablePoints,removable}){
+  if(staged)return removable?'unstage':'select';
+  if(active)return 'select';
+  if(routeLength===1&&availablePoints>0)return 'stage';
+  return 'preview';
+}
+export function canUnstageTalent(allocated,staged,id){
+  const rest=staged.filter(x=>x!==id),reached=new Set(allocated),pending=new Set(rest);
+  let grew=true;
+  while(grew){grew=false;for(const x of [...pending])if(nodes.get(x)?.connections.some(n=>reached.has(n))){reached.add(x);pending.delete(x);grew=true;}}
+  return pending.size===0;
+}
+
 // Self-contained view. Only committed actions leave this module; camera/search/
 // hover/trace are transient, never serialized into the player's save.
 export function createTalentView({getState,act,icon,openModal,toast}){
   let selected=null,hover=null,query='',trace=[],camera=null,owner=null,controller=null,root=null,svg=null,tooltip=null,drag=null;
   let expanded=false,suppressClick=false,pointers=new Map(),pinch=null;
-  let planning=false,steps=[];
+  let steps=[];
   const markers=new Map(),links=new Map();
   let matches=[],shown=0;
-  const planned=()=>steps.flat();
+  const planned=()=>steps;
   const frontier=()=>[...state().allocated,...planned()];
   const state=()=>getState();
   const nodeId=()=>hover||selected||CLASS_START_NODES[state().classId];
-  function reset(){selected=null;hover=null;query='';trace=[];camera=null;expanded=false;owner=null;planning=false;steps=[];}
+  function reset(){selected=null;hover=null;query='';trace=[];camera=null;expanded=false;owner=null;steps=[];}
   function destroy(){controller?.abort();controller=null;tooltip?.remove();tooltip=null;hover=null;pointers.clear();markers.clear();links.clear();drag=null;pinch=null;root=null;svg=null;}
   const routeFor=id=>trace.length?(trace.at(-1)===id?trace:[]):leapNodeIds(state()).has(id)?[id]:shortestTalentRoute(frontier(),state().classId,id,pathOriginStartIds(state()));
   function render(){
@@ -88,7 +104,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
         ${seal||active?`<circle class="node-halo" r="${r*2.7}"/>`:''}<circle class="node-hit" r="${hit}"/>
         ${crowns[n.kind]||''}<circle class="node-frame" r="${r}"/>${badge}</g>`;
     }).join('');
-    return `<section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-overlay-bar"><div class="tree-tools-left"><b class="tree-point-count">${icon('spark')}${passivePoints(s)}<small>点</small></b><span class="tree-entry-actions"></span></div><div class="talent-route-tools"><label for="talent-search"><span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="搜名称 / 效果" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-actions"><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><button class="btn small" data-talent="home" aria-label="回到起点" data-tip="起点">${icon('crosshair')}</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；方向键选节点，回车分配，Shift描绘路线"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-legend"><span><i class="socket"></i>珠宝</span><span><i></i>小点</span><span><i class="notable"></i>大点</span><span><i class="keystone"></i>核心</span><span class="tree-legend-counts">已分配 ${refundCost(s)} · 星团 ${clusterSpent(s)} · 后悔石 ${s.currency.regret}</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span>拖动 · 滚轮/双指缩放 · 点击分配 · Shift 描线</span></div></section>`;
+    return `<section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-overlay-bar"><div class="tree-tools-left"><b class="tree-point-count">${icon('spark')}${passivePoints(s)}<small>点</small></b><span class="tree-entry-actions"></span></div><div class="talent-route-tools"><label for="talent-search"><span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="搜名称 / 效果" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-actions"><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><button class="btn small" data-talent="home" aria-label="回到起点" data-tip="起点">${icon('crosshair')}</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；点节点看最短路线，相邻节点逐点暂存，确认后生效"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-legend"><span><i class="socket"></i>珠宝</span><span><i></i>小点</span><span><i class="notable"></i>大点</span><span><i class="keystone"></i>核心</span><span class="tree-legend-counts">已分配 ${refundCost(s)} · 星团 ${clusterSpent(s)} · 后悔石 ${s.currency.regret}</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span>拖动 · 滚轮/双指缩放 · 点节点看路线 · 相邻逐点加 · 确认生效</span></div></section>`;
   }
   function clsFor(id){return CLASSES.find(c=>c.id===id);}
   function mount(){
@@ -96,8 +112,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     const signal=controller.signal;
     for(const el of svg.querySelectorAll('.tree-node'))markers.set(el.dataset.id,el);
     for(const el of svg.querySelectorAll('.tree-connection'))links.set(edgeKey(el.dataset.a,el.dataset.b),el);
-    root.querySelector('[data-action="refund"]').disabled=planning||!refundCost(state());
-    root.querySelector('.talent-route-tools').insertAdjacentHTML('afterbegin',`<button class="btn small" data-talent="plan" aria-pressed="${planning}">${planning?'退出并清空':'试点'}</button>`);
+    root.querySelector('[data-action="refund"]').disabled=steps.length>0||!refundCost(state());
     root.querySelector('#talent-route-summary').insertAdjacentHTML('beforebegin','<div class="talent-draft" hidden></div>');
     const listen=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal});
     root.classList.toggle('is-touch',matchMedia('(pointer:coarse)').matches);
@@ -118,8 +133,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       const control=e.target.closest('[data-talent]');if(control){e.stopPropagation();command(control.dataset.talent,control.dataset.id);return;}
       const n=e.target.closest('.tree-node');if(!n)return;e.stopPropagation();
       if(suppressClick){suppressClick=false;return;}
-      selected=n.dataset.id;
-      if(root.classList.contains('is-touch')){hover=null;refresh();return;}
+      selected=n.dataset.id;hover=null;
       commit(selected);
     });
     listen(root,'pointerover',e=>{const n=e.target.closest('.tree-node');if(!n||n.contains(e.relatedTarget)||drag?.moved||e.pointerType==='touch')return;hover=n.dataset.id;if(e.shiftKey)extendTrace(hover);refresh();showTip(n,e);});
@@ -212,7 +226,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     if(!batch.length)return;
     shown+=batch.length;
     results.insertAdjacentHTML('beforeend',batch.map(n=>{
-      const cost=n.cost?`${n.cost} 点`:state().allocated.includes(n.id)?'已点亮':'试点中';
+      const cost=n.cost?`${n.cost} 点`:state().allocated.includes(n.id)?'已点亮':'待确认';
       const source=[n.pobName!==n.name?n.pobName:'',n.pobId!=null?`#${n.pobId}`:''].filter(Boolean).join(' · ');
       return `<button class="talent-result" data-talent="target" data-id="${n.id}">${icon(n.isJewelSocket?'gem':n.icon)}<span><b>${esc(n.name)} <small>${esc(source)}</small></b><small>${esc(n.description)}</small></span><small>${cost}</small></button>`;
     }).join(''));
@@ -224,36 +238,35 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     if(nodes.get(trace.at(-1)).connections.includes(id))trace.push(id);
   }
   function preview(id){
-    const s=state(),node=nodes.get(id),active=s.allocated.includes(id),route=active?[]:routeFor(id),impact=active?talentRefundImpact(s.allocated,s.classId,id,pathOriginStartIds(s)):[];
+    const s=state(),node=nodes.get(id),active=s.allocated.includes(id),staged=steps.includes(id),route=active||staged?[]:routeFor(id),impact=active?talentRefundImpact(s.allocated,s.classId,id,pathOriginStartIds(s)):[];
     const fx=radiusNodeEffects(s).get(id);
-    return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,route,impact,start:id===CLASS_START_NODES[s.classId],canPay:route.length>0&&route.length<=passivePoints(s)};
+    return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,staged,route,impact,start:id===CLASS_START_NODES[s.classId],canStage:route.length===1&&steps.length<passivePoints(s)};
   }
   function summary(p){
-    if(planning&&planned().includes(p.node.id))return '试点中';
-    if(planning&&p.active)return '已点亮 · 退出试点后返还';
-    if(planning&&p.route.length)return `追加 ${p.route.length} 点 · 整组共 ${planned().length+p.route.length} 点`;
+    if(p.staged)return `待确认 ${steps.length} 点 · 点「确认加点」生效`;
     if(p.start)return '起点 · 共 123 点';
     if(p.active)return p.impact.length>1?`断开 ${p.impact.length-1} 个 · 先返末端`:`返还 1 点 · 1 后悔石（持有 ${p.s.currency.regret}）`;
     if(!p.route.length)return '只能连相邻点';
-    return `路线 ${p.route.length} 点 · 可用 ${passivePoints(p.s)}${p.canPay?'':` · 缺 ${Math.max(0,p.route.length-passivePoints(p.s))}`}`;
+    if(p.route.length===1)return p.canStage?`相邻 · 可加点（可用 ${passivePoints(p.s)-steps.length} 点）`:'天赋点不足';
+    return `最短路线 ${p.route.length} 点 · 沿路线逐点加`;
   }
   function statCopy(p){
-    if(planning&&p.node)p={...p,active:false,start:false,route:[...planned(),...p.route]};
+    if(p.staged)p={...p,active:false,start:false,route:[...steps]};
     if(!p.active&&!p.route.length)return '';
     if(p.start)return '';
     const ids=p.active?p.impact:p.route,changes=talentStatChanges(p.s,ids,p.active),effects=ids.map(id=>nodes.get(id)).filter(n=>n.effect);
-    return `<div class="talent-stat-preview"><small>${p.active?'返还预览':'路线预览'}</small>${changes.length?changes.map(c=>`<div class="talent-stat-row" data-stat="${c.key}" data-before="${c.before}" data-after="${c.after}"><span>${c.label}</span><span>${num(c.before*(c.ratio?100:1))}${c.ratio?'%':''} → ${num(c.after*(c.ratio?100:1))}${c.ratio?'%':''}</span><b class="${c.good?'positive':'red'}">${c.delta>0?'+':''}${num(c.delta*(c.ratio?100:1))}${c.ratio?'百分点':''}</b></div>`).join(''):'<p>无面板变化</p>'}${effects.length?`<p class="talent-mechanic-note">${effects.map(n=>`<b>${esc(n.name)}</b>：${esc(n.description)}`).join('<br>')}</p>`:''}</div>`;
+    return `<div class="talent-stat-preview"><small>${p.active?'返还预览':p.staged?'待确认预览':'路线预览'}</small>${changes.length?changes.map(c=>`<div class="talent-stat-row" data-stat="${c.key}" data-before="${c.before}" data-after="${c.after}"><span>${c.label}</span><span>${num(c.before*(c.ratio?100:1))}${c.ratio?'%':''} → ${num(c.after*(c.ratio?100:1))}${c.ratio?'%':''}</span><b class="${c.good?'positive':'red'}">${c.delta>0?'+':''}${num(c.delta*(c.ratio?100:1))}${c.ratio?'百分点':''}</b></div>`).join(''):'<p>无面板变化</p>'}${effects.length?`<p class="talent-mechanic-note">${effects.map(n=>`<b>${esc(n.name)}</b>：${esc(n.description)}`).join('<br>')}</p>`:''}</div>`;
   }
   function refresh(){
-    if(!root||!nodes.has(nodeId()))return;const p=preview(nodeId()),draft=planned(),route=new Set([...draft,...p.route]),impact=new Set(planning?[]:p.impact),routeEdges=new Set();
+    if(!root||!nodes.has(nodeId()))return;const p=preview(nodeId()),draft=planned(),route=new Set([...draft,...p.route]),impact=new Set(p.impact),routeEdges=new Set();
     const connected=new Set(p.s.allocated);
-    for(const segment of [...steps,p.route])segment.forEach((id,i)=>{const prev=i?segment[i-1]:nodes.get(id).connections.find(n=>connected.has(n));if(prev)routeEdges.add(edgeKey(id,prev));connected.add(id);});
-    const bar=root.querySelector('.talent-draft');bar.hidden=!planning;
-    if(planning){
-      const missing=draft.length-passivePoints(p.s);
-      const html=draft.length?`<b>试点 ${draft.length} 点 · ${missing>0?`缺 ${missing} 点`:`剩 ${-missing} 点`}</b><button class="text-btn" data-talent="undo">撤销上步</button><button class="text-btn" data-talent="review">整组收益</button><button class="btn primary small" data-talent="apply" ${missing>0?'disabled':''}>确认分配 ${draft.length} 点</button>`:'选目标试点';
+    for(const segment of [steps,p.route])segment.forEach((id,i)=>{const prev=i?segment[i-1]:nodes.get(id).connections.find(n=>connected.has(n));if(prev)routeEdges.add(edgeKey(id,prev));connected.add(id);});
+    const bar=root.querySelector('.talent-draft');bar.hidden=!draft.length;
+    if(draft.length){
+      const html=`<b>待确认 ${draft.length} 点 · 剩 ${passivePoints(p.s)-draft.length} 点</b><button class="text-btn" data-talent="undo">撤销上步</button><button class="text-btn" data-talent="clear">清空</button><button class="text-btn" data-talent="review">收益预览</button><button class="btn primary small" data-talent="apply">确认加点 ${draft.length} 点</button>`;
       if(bar.dataset.summary!==html){bar.innerHTML=html;bar.dataset.summary=html;}
     }
+    const refundAll=root.querySelector('[data-action="refund"]');if(refundAll)refundAll.disabled=draft.length>0||!refundCost(p.s);
     for(const el of svg.querySelectorAll('.route,.refund-impact'))el.classList.remove('route','refund-impact');
     const previous=svg.querySelector('.tree-node.selected');
     if(previous?.dataset.id!==selected){
@@ -271,8 +284,12 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       }
     }
     root.querySelector('#talent-route-summary').innerHTML=`<span>${esc(summary(p))}</span>${trace.length?'<button class="text-btn" data-talent="clear-trace">取消描线</button>':''}`;
-    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${p.start?'<span class="badge">起点 · 免费</span>':p.active?`<button class="btn" data-talent="refund-node" data-id="${p.node.id}" ${!canRefundNode(p.s,p.node.id)||p.s.currency.regret<1?'disabled':''}>返还 · 1 后悔石</button>`:`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canPay?'':'disabled'}>分配${p.route.length>1?'路线':'天赋'} · ${p.route.length} 点</button>`}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
-    if(planning)root.querySelector('.talent-selection-action').innerHTML=`<button class="btn" data-talent="allocate" data-id="${p.node.id}" ${p.route.length?'':'disabled'}>${p.route.length?`加入试点 · ${p.route.length} 点`:p.active?'已点亮':'已在试点中'}</button><button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化</button>`;
+    const action=p.start?'<span class="badge">起点 · 免费</span>'
+      :p.active?`<button class="btn" data-talent="refund-node" data-id="${p.node.id}" ${steps.length||!canRefundNode(p.s,p.node.id)||p.s.currency.regret<1?'disabled':''}>返还 · 1 后悔石</button>`
+      :p.staged?`<button class="btn" data-talent="unstage" data-id="${p.node.id}" ${canUnstageTalent(p.s.allocated,steps,p.node.id)?'':'disabled'}>撤销此点</button>`
+      :p.route.length===1?`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canStage?'':'disabled'}>加点 · 1 点</button>`
+      :`<button class="btn" disabled>最短路线 ${p.route.length} 点</button>`;
+    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':p.staged?' · 待确认':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${action}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
     if(p.node.isJewelSocket){
       root.querySelector('.talent-selection-action').insertAdjacentHTML('beforeend',
         `<button type="button" class="btn small" data-jewel-node="${p.node.id}">珠宝</button>`);
@@ -285,27 +302,23 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   }
   function commit(id){
     const p=preview(id);selected=id;hover=null;if(tooltip)tooltip.hidden=true;
-    if(planning){if(p.route.length)steps.push([...p.route]);trace=[];search(false);refresh();return;}
-    if(p.start){refresh();return;}
-    if(p.active){command('refund-node',id);return;}
-    if(!p.canPay){toast(summary(p),true);refresh();return;}
-    const ids=[...p.route];trace=[];act('allocate-path',{nodeId:id,nodeIds:ids});
-    root?.querySelector(`.tree-node[data-id="${id}"]`)?.focus({preventScroll:true});
+    const outcome=p.start?'select':talentClickOutcome({active:p.active,staged:p.staged,routeLength:p.route.length,availablePoints:passivePoints(p.s)-steps.length,removable:p.staged&&canUnstageTalent(p.s.allocated,steps,id)});
+    if(outcome==='stage'){steps.push(id);trace=[];search(false);}
+    else if(outcome==='unstage'){steps=steps.filter(x=>x!==id);trace=[];search(false);}
+    else if(outcome==='preview'&&p.route.length===1)toast(summary(p),true);
+    refresh();
   }
   function command(action,id,radius){
     switch(action){
-      case 'plan':{
-        planning=!planning;steps=[];trace=[];hover=null;tooltip.hidden=true;
-        root.querySelector('[data-action="refund"]').disabled=planning||!refundCost(state());
-        const toggle=root.querySelector('[data-talent="plan"]');toggle.setAttribute('aria-pressed',String(planning));toggle.textContent=planning?'退出并清空':'试点模式';search(false);refresh();break;
-      }
+      case 'clear':steps=[];trace=[];hover=null;search(false);refresh();break;
+      case 'unstage':if(canUnstageTalent(state().allocated,steps,id)){steps=steps.filter(x=>x!==id);trace=[];search(false);}refresh();break;
       case 'undo':steps.pop();trace=[];hover=null;selected=planned().at(-1)||CLASS_START_NODES[state().classId];search(false);refresh();break;
       case 'review':{
-        const route=planned();openModal('试点收益',`${route.length} 点`,steps.map(segment=>`<p>${esc(nodes.get(segment.at(-1)).name)} · ${segment.length} 点</p>`).join('')+statCopy({s:state(),route}));break;
+        const route=planned();openModal('待确认收益',`${route.length} 点`,route.map(x=>`<p>${esc(nodes.get(x).name)} · 1 点</p>`).join('')+statCopy({s:state(),route,staged:true}));break;
       }
       case 'apply':{
-        const ids=planned();if(!planning||!ids.length||ids.length>passivePoints(state()))break;
-        selected=ids.at(-1);command('plan');act('allocate-path',{nodeId:selected,nodeIds:ids});break;
+        const ids=[...planned()];if(!ids.length||ids.length>passivePoints(state()))break;
+        selected=ids.at(-1);steps=[];trace=[];act('allocate-path',{nodeId:selected,nodeIds:ids});break;
       }
       case 'home':selected=CLASS_START_NODES[state().classId];hover=null;trace=[];focusStart();applyCamera();refresh();break;
       case 'fit':camera.fit=true;applyCamera();break;
