@@ -1717,16 +1717,35 @@ h1,h2,h3{font-family:var(--sans)}
 .craft-panel-empty>strong{font-size:15px}
 .craft-panel-empty>p{margin:0;color:var(--muted);font-size:12px}
 
-.campaign-route{display:grid;gap:10px;padding:6px 14px 14px}
-.campaign-act-head{font:12px var(--mono);color:var(--muted);margin-bottom:6px}
-.campaign-track{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding-bottom:6px}
-.campaign-node{flex:0 0 118px;display:grid;gap:3px;padding:9px;border:1px solid var(--line);border-radius:10px;background:#101218;color:var(--ink);text-align:left}
-.campaign-node i{font:11px var(--mono);font-style:normal;color:var(--zone-color)}
-.campaign-node strong{font-size:13px}.campaign-node small{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.campaign-node.done{border-color:#8b6a40}.campaign-node.done i{color:var(--gold)}
-.campaign-node.selected{border-color:#c9a45c;background:#1a1712}
-.campaign-node:disabled{opacity:.4}
-.campaign-link{flex:0 0 14px;align-self:center;height:2px;background:var(--line)}
+/* 剧情路线：原版传送点/世界界面式图形地图，说明只走悬浮 */
+.campaign-map{padding:4px 14px 6px}
+.campaign-acts{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0 10px}
+.campaign-act-tab{position:relative;display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid var(--line);border-radius:50%;background:#101218;color:var(--muted);cursor:pointer}
+.campaign-act-ring{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:conic-gradient(var(--zone-color) calc(var(--p)*1%),#23252f 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
+.campaign-act-tab b{position:absolute;inset:0;display:grid;place-items:center;font:600 13px var(--serif);letter-spacing:.5px}
+.campaign-act-tab:hover{border-color:var(--zone-color);color:var(--ink)}
+.campaign-act-tab.active{border-color:#c9a45c;background:#1a1712;color:var(--gold);box-shadow:0 0 0 1px #c9a45c66,0 0 14px #c9a45c33}
+.campaign-act-tab.locked{opacity:.45}
+.campaign-act-check{position:absolute;right:-2px;top:-2px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#c9a45c;color:#14100a;font:700 10px var(--sans);font-style:normal}
+.campaign-map-scroll{overflow-x:auto;padding-bottom:4px}
+.campaign-canvas{position:relative;min-width:640px;aspect-ratio:5/2;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:radial-gradient(ellipse 70% 90% at 18% 20%,color-mix(in srgb,var(--zone-color) 13%,transparent),transparent 60%),radial-gradient(ellipse 60% 80% at 85% 85%,color-mix(in srgb,var(--zone-color) 9%,transparent),transparent 60%),linear-gradient(160deg,#12141a,#0c0e12 70%)}
+.campaign-terrain,.campaign-road{position:absolute;inset:0;width:100%;height:100%}
+.campaign-canvas-act{position:absolute;right:14px;bottom:2px;font:700 64px var(--serif);color:color-mix(in srgb,var(--zone-color) 16%,transparent);pointer-events:none}
+.campaign-node{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:46px;height:46px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer;z-index:2}
+.campaign-node-dot{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:2px solid #6f6a5e;background:#171a20;transition:transform .12s,border-color .12s,box-shadow .12s}
+.campaign-node-dot b{font:600 11px var(--mono)}
+.campaign-node.open .campaign-node-dot{border-color:var(--zone-color);background:color-mix(in srgb,var(--zone-color) 34%,#101218);box-shadow:0 0 10px color-mix(in srgb,var(--zone-color) 45%,transparent)}
+.campaign-node.done .campaign-node-dot{border-color:#c9a45c;background:#2a2113;color:var(--gold)}
+.campaign-node.locked{cursor:not-allowed}
+.campaign-node.locked .campaign-node-dot{border-style:dashed;background:transparent;opacity:.5}
+.campaign-node.final .campaign-node-dot{width:44px;height:44px;border-width:3px}
+.campaign-node:hover .campaign-node-dot,.campaign-node:focus-visible .campaign-node-dot{transform:scale(1.16);border-color:#e8d9ae}
+.campaign-node.current .campaign-node-dot{border-color:var(--ember2,#ffb03a);background:#33200f;color:#ffd9a0;animation:campaign-pulse 1.8s ease-in-out infinite}
+.campaign-node-pin{position:absolute;left:50%;top:-13px;transform:translateX(-50%);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--ember2,#ffb03a);filter:drop-shadow(0 2px 3px #000a)}
+.campaign-node-name{position:absolute;left:50%;top:calc(100% - 3px);transform:translateX(-50%);font:12px var(--serif);letter-spacing:1px;color:var(--ink);text-shadow:0 1px 4px #000,0 0 8px #000;white-space:nowrap;pointer-events:none}
+@keyframes campaign-pulse{0%,100%{box-shadow:0 0 0 0 #ffb03a55}50%{box-shadow:0 0 0 9px #ffb03a00}}
+@media (prefers-reduced-motion:reduce){.campaign-node.current .campaign-node-dot{animation:none}.campaign-node-dot{transition:none}}
+@media (max-width:600px){.campaign-map{padding-inline:10px}.campaign-act-tab{width:40px;height:40px}.campaign-act-ring{width:33px;height:33px}}
 .choice-grid{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px}
 .choice-chip{display:grid;gap:2px;min-width:104px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#101218;color:var(--ink);text-align:left}
 .choice-chip[aria-pressed=true]{border-color:#c9a45c;background:#1a1712}
