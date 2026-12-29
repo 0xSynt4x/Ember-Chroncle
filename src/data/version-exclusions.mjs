@@ -333,6 +333,7 @@ export const POST_319_GEMS = [
   {id: 'pob-support-vaal-temptation', name: "Vaal Temptation Support", version: '3.28.0'},
   {id: 'pob-support-void-shockwave', name: "Void Shockwave Support", version: '3.28.0'},
   {id: 'pob-support-voidstorm', name: "Voidstorm Support", version: '3.28.0'},
+  {id: 'pob-support-crystalfall', name: "Crystalfall Support", version: '3.29.0'},
 ];
 const post319GemById = new Map(POST_319_GEMS.map(e => [e.id, e.version]));
 export const post319GemVersion = id => post319GemById.get(id) ?? null;
