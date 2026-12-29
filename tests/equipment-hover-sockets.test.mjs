@@ -157,3 +157,34 @@ test('socket layout follows item footprint: 1-wide stacks vertically', async () 
   const bodyHtml = socketBoardHtml(s, item(body, 6));
   assert.match(bodyHtml, /--rows:3;--cols:2;/);
 });
+
+// PoE-style socket visibility (user定版 2026-12-29): sockets/gems hidden
+// normally on all three paper dolls, hover reveals, Alt shows all.
+test('sockets hidden normally, hover reveals, Alt shows all equipment', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(css, /\.gem-doll-item \.socket-board-interactive\{opacity:0;pointer-events:none/,
+    'skill board hidden and inert by default');
+  assert.match(css, /\.gem-doll-item:is\(:hover,:focus-within\) \.socket-board-interactive,body\.show-sockets \.gem-doll-item \.socket-board-interactive\{opacity:1;pointer-events:auto\}/,
+    'skill board shown on hover/focus or Alt');
+  assert.match(css, /body\.show-sockets \.socket-overlay\{opacity:1\}/,
+    'Alt shows bag/craft/grid overlays');
+  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\.filled\{pointer-events:auto\}/,
+    'Alt-shown gems still hoverable');
+  assert.match(app, /event\.key==='Alt'\)\{event\.preventDefault\(\);document\.body\.classList\.add\('show-sockets'\)/,
+    'Alt keydown shows sockets');
+  assert.match(app, /keyup[\s\S]{0,120}classList\.remove\('show-sockets'\)/,
+    'Alt keyup hides sockets');
+  assert.match(app, /addEventListener\('blur',\(\)=>document\.body\.classList\.remove\('show-sockets'\)\)/,
+    'window blur hides sockets');
+});
+
+// PoE vendor shortcut (user定版 2026-12-29): Ctrl+click sells directly.
+test('shop Ctrl+click sells bag item directly without confirmation', () => {
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /shopOpen&&\(e\.ctrlKey\|\|e\.metaKey\)&&\(source\.kind==='item'\|\|source\.kind==='flask'\)&&source\.from==='bag'/,
+    'only shop-open Ctrl/Cmd click on bag item/flask');
+  assert.match(app, /pendingShopSell=null;shopNotice='';\s*const result=act\('shop-sell',\{id:source\.id\}\)/,
+    'sells immediately, no pending confirmation');
+  assert.ok(!/shiftKey[\s\S]{0,80}shop-sell/.test(app), 'Shift does not sell');
+});

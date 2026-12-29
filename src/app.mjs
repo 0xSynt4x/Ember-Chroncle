@@ -727,6 +727,17 @@ document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
   if(heldState||e.target.closest?.('.item-lock,.item-menu,.flask-settings-btn'))return;
   const source=dragSource(e.target);if(!source)return;
+  // PoE vendor shortcut: Ctrl+left-click (Cmd on Mac) a bag item/flask
+  // while the shop is open sells it immediately, no confirmation.
+  // Shift is stack-splitting in PoE, not selling. Locked/equipped/stash
+  // pieces are refused by the shop-sell action itself.
+  if(shopOpen&&(e.ctrlKey||e.metaKey)&&(source.kind==='item'||source.kind==='flask')&&source.from==='bag'){
+    e.preventDefault();suppressClickUntil=Date.now()+250;
+    pendingShopSell=null;shopNotice='';
+    const result=act('shop-sell',{id:source.id});
+    if(!result.ok){shopNotice=result.message;renderShopPanel();}
+    return;
+  }
   dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null};
 });
 function startClone(d,e){
@@ -1968,6 +1979,15 @@ document.addEventListener('change',async event=>{
     try{const text=await file.text();if(state!==owner||request!==importRequest||view!=='settings'||$('#modal').open)return;pendingImport=deserializeGame(text);openModal('导入这段旅途？',`Lv.${pendingImport.level} · ${CLASSES.find(c=>c.id===pendingImport.classId).name} · ${ZONES[pendingImport.zoneId].name}`,`<p class="muted">行囊 ${pendingImport.inventory.length} 件 · 击杀 ${num(pendingImport.kills)} · 替换当前进度</p>`,'<button class="btn" data-action="close-modal">取消</button><button class="btn primary" data-action="import-confirm">确认导入</button>');}catch(error){toast(`导入失败：${error.message}`,true);}el.value='';
   }
 });
+// PoE highlight key: holding Alt shows sockets/gems on all equipment
+// (normally hidden until hover). Release/blur hides them again.
+document.addEventListener('keydown',event=>{
+  if(event.key==='Alt'){event.preventDefault();document.body.classList.add('show-sockets');}
+});
+document.addEventListener('keyup',event=>{
+  if(event.key==='Alt')document.body.classList.remove('show-sockets');
+});
+window.addEventListener('blur',()=>document.body.classList.remove('show-sockets'));
 document.addEventListener('keydown',event=>{
   const typing=/INPUT|SELECT|TEXTAREA/.test(event.target.tagName);
 
