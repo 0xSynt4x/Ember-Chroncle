@@ -9,12 +9,21 @@ import {uniqueTier} from './unique-tiers.mjs';
 import {pobUniqueDefinition} from './pob-uniques.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {itemSize} from './grid-layout.mjs';
+import {eldritchRank} from './pob-eldritch.mjs';
 
 const SUPPORTED = new Set([
   'Class', 'BaseType', 'Rarity', 'ItemLevel', 'DropLevel', 'Quality',
   'Sockets', 'LinkedSockets', 'SocketGroup', 'Width', 'Height', 'Corrupted',
   'Identified', 'AreaLevel', 'MapTier', 'HasInfluence', 'StackSize',
   'GemLevel', 'AnyEnchantment',
+  // NeverSink 8.8.3（3.19 内置预设）用到的条件：能按本作字段判定的都接，
+  // 本作不存在的系统（合成/瘟疫图/灾变/星团附魔节点）恒为假，与原版
+  // 「物品没有该属性」一致，不整块失效。
+  'HasExplicitMod', 'HasSearingExarchImplicit', 'HasEaterOfWorldsImplicit',
+  'Mirrored', 'FracturedItem', 'SynthesisedItem', 'Replica',
+  'CorruptedMods', 'BaseDefencePercentile', 'GemQualityType',
+  'AlternateQuality', 'BlightedMap', 'UberBlightedMap', 'Scourged',
+  'EnchantmentPassiveNum', 'EnchantmentPassiveNode',
 ]);
 const ACTIONS = new Set([
   'SetTextColor', 'SetBorderColor', 'SetBackgroundColor', 'SetFontSize',
@@ -264,6 +273,42 @@ function matchCondition(cond, item, ctx) {
         return names.some(n => op === '==' ? n === value : n.includes(value));
       });
     }
+    case 'HasExplicitMod': {
+      // 值是词缀英文名（Merciless / of the Underground / Catarina's Veiled…），
+      // 可带计数运算符：HasExplicitMod >=3 "A" "B" 表示命中词缀数 >=3。
+      // 本作词缀 name 即 PoB 英文名；未揭露隐匿按 Veiled / of the Veil 计。
+      const names = [...(item.prefixes || []), ...(item.suffixes || [])]
+        .flatMap(a => a.artisan === 'veiled' && a.unveiled !== true
+          ? ['veiled', 'of the veil'] : [String(a.name || '').toLowerCase()]);
+      const wanted = values.map(v => String(v).toLowerCase());
+      const hits = names.filter(n => wanted.includes(n)).length;
+      if (op === '=') return hits > 0;
+      const need = Number(values.find(v => /^\d+$/.test(v))) || 0;
+      return hits > 0 && compare(hits, op, need);
+    }
+    case 'HasSearingExarchImplicit':
+    case 'HasEaterOfWorldsImplicit': {
+      const side = name === 'HasSearingExarchImplicit' ? 'ember' : 'ichor';
+      return values.some(v => compare(eldritchRank(item, side), op, num(v)));
+    }
+    case 'Mirrored': return values.some(v => boolValue(v) === !!item.mirrored);
+    case 'FracturedItem': return values.some(v => boolValue(v) ===
+      [...(item.prefixes || []), ...(item.suffixes || [])].some(a => a.fractured));
+    case 'CorruptedMods': return values.some(v =>
+      compare(item.corruptionMods?.length || 0, op, num(v)));
+    case 'BaseDefencePercentile': return values.some(v =>
+      compare(Math.round(((item.defenseRoll ?? 1) - 0.9) / 0.2 * 100), op, num(v)));
+    case 'Replica': return values.some(v => boolValue(v) ===
+      String(pobUniqueDefinition(item)?.english || '').startsWith('Replica '));
+    case 'GemQualityType': return values.some(v =>
+      String(v).toLowerCase() === 'normal');
+    // 本作没有的系统：合成装备、瘟疫/超级瘟疫地图、灾变、异形品质、
+    // 星团附魔节点——恒为无该属性。
+    case 'SynthesisedItem': case 'BlightedMap': case 'UberBlightedMap':
+    case 'Scourged': case 'AlternateQuality':
+      return values.some(v => boolValue(v) === false);
+    case 'EnchantmentPassiveNum': return values.some(v => compare(0, op, num(v)));
+    case 'EnchantmentPassiveNode': return false;
     default: return false;
   }
 }

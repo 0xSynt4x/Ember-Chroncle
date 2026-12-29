@@ -87,6 +87,7 @@ import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier
 import {ANCESTRAL_TOTEMS,isAncestorTotemId,ancestorTotemLevel,ancestorTotemBuffs} from '../skills/ancestral-totems.mjs';
 import {pickUniqueByTier} from '../items/unique-tiers.mjs';
 import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
+import {lootFilterPreset,LOOT_FILTER_PRESET_SOURCE} from '../data/loot-filter-presets.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
 import {canUseSkill,skillWeaponReason,canSupport,skillFor,skillForId,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
@@ -508,7 +509,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(12).fill(0),bosses:Array(12).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureBounties(s);ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -7754,10 +7755,18 @@ export function perform(s,type,p={}){
         if(text.length>2000000)return outcome(false,'过滤器文本过大。');
         const parsed=parseLootFilter(text);
         if(!parsed.blocks.length)return outcome(false,'未解析到任何 Show/Hide 规则，未启用。');
-        s.lootFilter={enabled:true,text,parsed,report:parsed.report};
+        s.lootFilter={enabled:true,text,preset:null,parsed,report:parsed.report};
         const r=parsed.report;
         return outcome(true,`过滤器已启用：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}），`+
           (r.unsupported.length?`不支持的条件 ${r.unsupported.map(u=>u.name).join('、')} 所在 ${r.unsupportedBlocks} 个块按不命中处理。`:'全部条件支持。'));
+      }
+      if(p.action==='preset'){
+        const preset=lootFilterPreset(p.preset);
+        if(!preset)return outcome(false,'无效的内置过滤器预设。');
+        const parsed=parseLootFilter(preset.text);
+        s.lootFilter={enabled:true,text:'',preset:preset.id,parsed,report:parsed.report};
+        const r=parsed.report;
+        return outcome(true,`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）。`);
       }
       if(p.action==='toggle'){
         if(!s.lootFilter?.parsed)return outcome(false,'尚未导入过滤器。');
@@ -8237,7 +8246,7 @@ export function serializeGame(s){
   delete save.pendingExertWarcries;
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
-  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||''};
+  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||'',preset:save.lootFilter.preset||null};
   return JSON.stringify(save);
 }
 export function deserializeGame(text){
@@ -8265,10 +8274,14 @@ export function deserializeGame(text){
   if(typeof raw.filterProtect!=='boolean')throw Error('过滤器保护设置无效。');
   if(raw.filterProtectTier===undefined)raw.filterProtectTier=LOOT_TUNING.filterProtectTier;
   if(!Number.isInteger(raw.filterProtectTier)||raw.filterProtectTier<0||raw.filterProtectTier>5)throw Error('过滤器保护档位无效。');
-  if(raw.lootFilter===undefined)raw.lootFilter={enabled:false,text:'',parsed:null};
+  if(raw.lootFilter===undefined)raw.lootFilter={enabled:false,text:'',preset:null,parsed:null};
   if(!raw.lootFilter||typeof raw.lootFilter.enabled!=='boolean'||typeof raw.lootFilter.text!=='string'
-    ||raw.lootFilter.text.length>2000000)throw Error('过滤器设置无效。');
-  raw.lootFilter.parsed=raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
+    ||raw.lootFilter.text.length>2000000
+    ||(raw.lootFilter.preset!=null&&!lootFilterPreset(raw.lootFilter.preset)))throw Error('过滤器设置无效。');
+  raw.lootFilter.preset=raw.lootFilter.preset||null;
+  raw.lootFilter.parsed=raw.lootFilter.preset
+    ?parseLootFilter(lootFilterPreset(raw.lootFilter.preset).text)
+    :raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
   raw.lootFilter.report=raw.lootFilter.parsed?.report;
   if(raw.socketSlot===undefined)raw.socketSlot='weapon';
   if(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot))throw Error('插槽部位无效。');

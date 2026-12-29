@@ -290,24 +290,24 @@ test('HasInfluence：势力名、多值、None', () => {
 
 test('未知条件：报告计数、该块不命中、不误卖', () => {
   const text = `Hide
-\tHasExplicitMod "of the Underground" "of Bameth"
+\tHasEnchantment "of the Underground" "of Bameth"
 \tRarity Rare
 Hide
-\tHasExplicitMod "foo"
+\tHasEnchantment "foo"
 \tBaseType "Astral Plate"
 Show
 \tRarity Rare`;
   const parsed = parseLootFilter(text);
   assert.deepEqual(parsed.report.unsupported,
-    [{name: 'HasExplicitMod', count: 2}]);
+    [{name: 'HasEnchantment', count: 2}]);
   assert.equal(parsed.report.unsupportedBlocks, 2);
   assert.equal(filterDecision(parsed, body()), 'keep',
     '带未知条件的 Hide 块跳过，落到后面的 Show');
   // 未知条件单独成块也不卖
   assert.equal(decide('Hide\n\tFracturedItem True', body()), null);
+  // FracturedItem/SynthesisedItem 已接线（内置预设用），不再报不支持
   const p2 = parseLootFilter('Hide\n\tFracturedItem True\n\tSynthesisedItem True');
-  assert.deepEqual(p2.report.unsupported.map(u => u.name),
-    ['FracturedItem', 'SynthesisedItem']);
+  assert.deepEqual(p2.report.unsupported, []);
 });
 
 test('提取细节：BOM/CRLF/行内注释/标签', () => {

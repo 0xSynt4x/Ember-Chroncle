@@ -6,6 +6,7 @@ import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupied
 import {sellPreview,shopEntry} from './items/shop.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
 import {CURRENCY_GROUPS} from './data/currency-data.mjs';
+import {LOOT_FILTER_PRESETS,LOOT_FILTER_PRESET_SOURCE,lootFilterPreset} from './data/loot-filter-presets.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
@@ -551,6 +552,8 @@ function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button t
 function lootControls(){return `${tierControl('inventory-tier')}${lootFilterButton()}`;}
 function filterReportText(){
   const r=state.lootFilter?.report;
+  const preset=lootFilterPreset(state.lootFilter?.preset);
+  if(preset)return `${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}`+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
   if(!state.lootFilter?.text)return '尚未导入';
   if(!r)return '已导入';
   return `${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`+
@@ -565,12 +568,17 @@ function showLootFilter(){
         <span class="loot-filter-chip${state.filterProtect?' on':''}">T${state.filterProtectTier} 以上保护${state.filterProtect?'开':'关'}</span>
         <span class="loot-filter-report">${esc(filterReportText())}</span>
       </div>
+      <div class="loot-filter-presets" role="group" aria-label="内置过滤器预设">
+        <span class="loot-filter-presets-label">内置 ${LOOT_FILTER_PRESET_SOURCE.gameVersion} · ${esc(LOOT_FILTER_PRESET_SOURCE.name)} v${LOOT_FILTER_PRESET_SOURCE.version}</span>
+        ${LOOT_FILTER_PRESETS.map(preset=>`<button type="button" class="btn small loot-filter-preset${f.preset===preset.id?' active':''}" data-action="loot-filter-preset" data-preset="${preset.id}" aria-pressed="${f.preset===preset.id}">${esc(preset.label)}</button>`).join('')}
+        <span class="loot-filter-source">来源 GitHub NeverSinkDev/NeverSink-Filter 8.8.3 · MIT · 作者 NeverSink</span>
+      </div>
       <textarea id="loot-filter-text" class="loot-filter-text" rows="9" spellcheck="false"
         aria-label="过滤器文本" placeholder="粘贴 PoE .filter 文本…">${esc(f.text||'')}</textarea>
       <div class="loot-filter-actions">
         <button type="button" class="btn small" data-action="loot-filter-file">${icon('upload')}选择文件</button>
         <input type="file" id="loot-filter-file" accept=".filter,text/plain" hidden>
-        <button type="button" class="btn small" data-action="loot-filter-toggle" ${f.text?'':'disabled'}>${f.enabled?'停用':'启用'}</button>
+        <button type="button" class="btn small" data-action="loot-filter-toggle" ${f.text||f.preset?'':'disabled'}>${f.enabled?'停用':'启用'}</button>
         <button type="button" class="btn small" data-action="loot-filter-protect" aria-pressed="${!!state.filterProtect}">${state.filterProtect?'关闭':'开启'} T${state.filterProtectTier} 保护</button>
       </div>
     </div>`,
@@ -1803,6 +1811,12 @@ document.addEventListener('click',event=>{
     case 'loot-filter-import':{
       const text=$('#loot-filter-text')?.value||'';
       const result=perform(state,'lootFilter',{action:'import',text});
+      toast(result.message,!result.ok);
+      if(result.ok){save();if(view==='settings')render();showLootFilter();}
+      break;
+    }
+    case 'loot-filter-preset':{
+      const result=perform(state,'lootFilter',{action:'preset',preset:target.dataset.preset});
       toast(result.message,!result.ok);
       if(result.ok){save();if(view==='settings')render();showLootFilter();}
       break;

@@ -260,16 +260,24 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
     `每秒 ${number.format(p.attack_rate)} 次`,`暴击 ${fmt('critChance',p.critical_strike_chance/10000)}`):
     fields(...baseLines(i).map(a=>label(a)));
   const special=statuses(i);
-  const renderRoll=(title,text,more='')=>`<div class="roll"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
+  const renderRoll=(title,text,more='',cls='')=>`<div class="roll${cls?` ${cls}`:''}"><b>${esc(title)}</b><span>${esc(text)}${detail&&more?`<small>${esc(more)}</small>`:''}</span></div>`;
+  // 词缀默认加色（2026-12-29 定版）：原版已有颜色不覆盖——隐式黄、
+  // 显式蓝为底；阶级只染左侧标签与边线（T1 金、T2 淡金），类型按
+  // 原版口径染正文（工艺更浅的蓝、分裂金、未揭露隐匿绿、腐化红、
+  // 附魔紫、异界焚界红/灭界青），势力染标签。优先级：分裂>工艺>隐匿。
+  const innateClass=(type,text)=>type==='腐化'?'roll-corrupted'
+    :type==='附魔'?'roll-enchant'
+    :type==='异能'?(String(text).startsWith('焚界者')?'roll-eldritch-ember':'roll-eldritch-ichor'):'';
   const row=(a,type)=>{
     const range=Number.isFinite(a.min)&&a.max>a.min?`范围 ${fmt(a.stat,a.min)}–${fmt(a.stat,a.max)}`:'';
-    return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '));
+    return renderRoll(type,label(a),[a.name!==STAT_NAMES[a.stat]&&a.name,range].filter(Boolean).join(' · '),innateClass(type,label(a)));
   };
   const explicit=(affix,side)=>{
     // An unrevealed veiled modifier is unknown: show only its side.
     if(isUnrevealedVeiled(affix))
       return renderRoll([side,'隐匿',affix.fractured&&'分裂'].filter(Boolean).join(' '),
-        side==='前'?'隐匿前缀':'隐匿后缀');
+        side==='前'?'隐匿前缀':'隐匿后缀','',
+        affix.fractured?'roll-fractured':'roll-veiled');
     const title=[side,`T${affix.tier}`,affix.fractured&&'分裂',affix.crafted&&'工艺',affix.unveiled&&'已揭露',affix.elevated&&'升华'].filter(Boolean).join(' ');
     const spec=pobMod(affix.id);
     let more='';
@@ -278,13 +286,17 @@ function plate(s,i,caption,{esc,detail,slot,pool,showSockets=false}){
       const entry=options.find(def=>def.id===affix.id);
       more=[entry&&modInfo(entry),`范围 ${rangeText(spec)}`].filter(Boolean).join(' · ');
     }
-    return renderRoll(title,pobModText(affix),more);
+    const cls=[affix.tier===1&&'roll-tier-1',affix.tier===2&&'roll-tier-2',
+      affix.fractured?'roll-fractured':affix.crafted?'roll-crafted':'',
+      affix.elevated&&'roll-elevated',
+      affix.influence&&`roll-influence-${affix.influence}`].filter(Boolean).join(' ');
+    return renderRoll(title,pobModText(affix),more,cls);
   };
   const implicit=innate(i),legend=legendFor(i);
   const legendLines=pobUniqueLines(i);
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
     renderRoll(implicit?'隐式':'传奇',line.text)).join('');
-  const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name)).join('')+uniqueRows(true);
+  const innates=implicit.map(({type,text,name,mod})=>mod?row(mod,type):renderRoll(type,text,name,innateClass(type,text))).join('')+uniqueRows(true);
   const explicits=legend?uniqueRows(false):i.prefixes.map(a=>explicit(a,'前')).join('')+i.suffixes.map(a=>explicit(a,'后')).join('');
   return `<section class="plate ${i.rarity}"><header><div class="relic">${gearArt(i)}</div><div>
     <div class="gem-chips">${[caption,rarity[i.rarity],type].filter(Boolean).map(tag=>`<span class="gem-chip">${esc(tag)}</span>`).join('')}</div><h3>${esc(itemDisplayName(i,legendFor(i)))}</h3>

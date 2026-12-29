@@ -90,7 +90,27 @@ body:has(.tree-expanded){overflow:hidden}
 .plate .foundation,.plate footer{text-align:center;line-height:1.65}.plate .foundation{font-size:13px}
 .inspection .plate .base-field{display:inline-block;max-inline-size:100%;overflow-wrap:anywhere}
 .plate header,.plate .foundation{text-wrap:balance}
-.innate{color:#edc891}.explicit{color:#b1c6ff}.roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding:3px 0}.roll b{color:#a7b6c5;font-size:12px;font-weight:400}
+.innate{color:#edc891}.explicit{color:#b1c6ff}
+/* 词缀默认加色：底色不覆盖（隐式黄/显式蓝）；阶级染标签+边线，
+   类型按原版染正文（工艺浅蓝/分裂金/隐匿绿/腐化红/附魔紫/异界红青），
+   势力染标签。铸造新增/变化高亮（roll-added/changed）仍在上层。 */
+.roll-tier-1{border-inline-start:2px solid #ffd21f;padding-inline-start:6px}
+.roll-tier-1 b{color:#ffd21f;font-weight:700}
+.roll-tier-2 b{color:#e8cf8f}
+.roll-crafted{color:#d9deff}
+.roll-fractured{color:#e3c07f}
+.roll-veiled{color:#8fe3b0}
+.roll-elevated b{color:#ffd21f}
+.roll-corrupted{color:#ff8a7a}
+.roll-enchant{color:#c9a7ff}
+.roll-eldritch-ember{color:#ff9a75}
+.roll-eldritch-ichor{color:#7ad3e8}
+.roll-influence-shaper b{color:#8fb7ff}
+.roll-influence-elder b{color:#c9a7ff}
+.roll-influence-crusader b{color:#ff9a8a}
+.roll-influence-hunter b{color:#9fe3a8}
+.roll-influence-redeemer b{color:#8fe0e8}
+.roll-influence-warlord b{color:#ffb36b}.roll{display:grid;grid-template-columns:65px minmax(0,1fr);gap:4px;padding:3px 0}.roll b{color:#a7b6c5;font-size:12px;font-weight:400}
 .equipment-preview .inspection{font-size:13px}.equipment-preview .plate header{grid-template-columns:38px minmax(0,1fr);padding:7px}.equipment-preview .plate h3{font-size:15px}.equipment-preview .plate>div{margin-inline:8px;padding-block:5px}.equipment-preview .roll{grid-template-columns:54px minmax(0,1fr);padding:1px 0}
 .swap-warning{margin-bottom:7px;padding:8px 12px;background:#0e1923;color:#ffc08e}
 .impact{margin-bottom:7px;padding:8px 12px;background:#0e1923;display:flex;gap:4px 15px;flex-wrap:wrap;justify-content:center;text-wrap:balance}
@@ -970,6 +990,10 @@ dialog:has(.loot-filter-panel){inline-size:min(560px,calc(100% - 32px))}
   font:11px/1.7 var(--mono);padding:10px}
 .loot-filter-text:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .loot-filter-actions{display:flex;gap:8px;flex-wrap:wrap}
+.loot-filter-presets{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.loot-filter-presets-label{inline-size:100%;font-size:11px;color:var(--muted)}
+.loot-filter-preset.active{color:var(--gold);border-color:var(--gold-soft);background:rgba(237,187,112,.12)}
+.loot-filter-source{inline-size:100%;font-size:10px;color:var(--muted);opacity:.75}
 .enemy-pack-pips{grid-column:1/-1;display:flex;gap:4px;justify-content:flex-end;align-items:center;min-block-size:10px}
 .enemy-pack-pips:empty{display:none}
 .enemy-pack-pips i{inline-size:7px;block-size:7px;transform:rotate(45deg);border:1px solid rgba(216,183,122,.75);background:transparent}

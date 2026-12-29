@@ -88,11 +88,11 @@ Hide
 Show
     Rarity Unique
 Hide
-    HasExplicitMod "foo"
+    HasEnchantment "foo"
 Show
 `);
   assert.equal(parsed.report.blocks, 4);
-  assert.ok(parsed.report.unsupported.some(u => u.name === 'HasExplicitMod'));
+  assert.ok(parsed.report.unsupported.some(u => u.name === 'HasEnchantment'));
   assert.equal(filterDecision(parsed, {rarity: 'unique', level: 80}), 'keep');
   // Continue 后继续匹配，最终 Show 兜底保留
   assert.equal(filterDecision(parsed, {rarity: 'normal', level: 10}), 'keep');
