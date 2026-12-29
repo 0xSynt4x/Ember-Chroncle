@@ -22,6 +22,6 @@ export function sandboxBanner(s,base){
   const stats=getStats(s),asc=CLASSES.find(c=>c.id===s.classId).ascendancies;
   return `<section class="panel bench-panel" id="sand-banner"><div class="bench-actions"><strong class="gold">构筑沙盒 · Lv.${s.level} · 不保存</strong><button class="btn small" data-action="sand-exit">退出</button></div>
     <p>DPS ${Math.round(base.dps)} → ${Math.round(stats.dps)}　生命 ${base.maxHp} → ${stats.maxHp}</p>
-    <div class="bench-actions"><button class="btn small" data-view="tree">天赋</button><button class="btn small" data-view="skills">技能</button><button class="btn small" data-view="craft">装备</button></div>
+    <div class="bench-actions"><button class="btn small" data-view="tree">天赋</button><button class="btn small" data-view="inventory" data-stash-tab="skills">技能</button><button class="btn small" data-view="craft">装备</button></div>
     <p class="muted">升华（仅副本）</p><div class="bench-actions">${[...asc,{id:'',name:'不升华'}].map(a=>`<button class="btn small" data-action="sand-asc" data-id="${a.id}" ${a.id===(s.ascendancy||'')?'disabled':''}>${a.name}</button>`).join('')}</div></section>`;
 }

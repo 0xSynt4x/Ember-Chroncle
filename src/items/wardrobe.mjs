@@ -185,8 +185,12 @@ export function gridCell(s,i,esc,preferred,pos){
   return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}<button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
 }
 // Bag/craft paper doll via the shared component (src/ui/paper-doll.mjs);
-// the skill page renders the same component in skill mode.
-function paperDoll(s,f,{esc,icon,slotIcon}){
+// when the stash skill tab is active the same left column renders in
+// skill mode (interactive socket board) instead of drag/equip mode.
+function paperDoll(s,f,{esc,icon,slotIcon,dollMode='bag',revealedSlot=null,focusedGemId=null,selectedSocket=null}){
+  if(dollMode==='skill')
+    return equipmentPaperDollHtml(s,{slots:SLOTS,esc,icon,slotIcon,mode:'skill',
+      focusedGemId,selectedSocket,revealedSlot,itemLabel:i=>itemDisplayName(i,legendFor(i))});
   return equipmentPaperDollHtml(s,{slots:SLOTS,esc,icon,slotIcon,mode:'bag',
     selectedSlot:f.slot,itemLabel:i=>itemDisplayName(i,legendFor(i))});
 }
@@ -217,7 +221,7 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
 }
 // rightHtml/shopOpen：行囊页点 ￥ 后右侧仓库区整体换成商店（app 传入
 // shopView 渲染结果）；hideStash 的铸造页无右侧区，不出 ￥ 与留白。
-export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml='',stashOnly=false}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml='',stashOnly=false,dollMode='bag',revealedSlot=null,focusedGemId=null,selectedSocket=null}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -253,7 +257,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   </div>`;
   if(stashOnly)return right;
   return `<section class="wardrobe poe-inventory${hideStash?'':' shopbag-wardrobe'}">
-  <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
+  <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon,dollMode,revealedSlot,focusedGemId,selectedSocket})}${flaskRow}
   ${hideStash?'':'<div class="shopbag-spacer" aria-hidden="true"></div>'}
   <div class="poe-bag">
   <div class="bag-bar-compact">

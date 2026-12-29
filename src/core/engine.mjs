@@ -8514,7 +8514,7 @@ export function perform(s,type,p={}){
       if(!toggled.ok)return outcome(false,toggled.message);
       const layout=socketInfo(s,getStats(s));
       const pausedSupports=new Set((layout.instances??[]).filter(entry=>entry.role==='support'&&entry.status==='inactive').map(entry=>entry.instanceId??entry.definitionId+':'+entry.equipmentSlot)).size;
-      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':pausedSupports?'已保存配置，'+pausedSupports+' 项辅助暂停。请查看技能页。':'辅助连接已更新，成长经验分别保留。');break;
+      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':pausedSupports?'已保存配置，'+pausedSupports+' 项辅助暂停。请查看仓库技能页签。':'辅助连接已更新，成长经验分别保留。');break;
     }
     case 'mine-threshold':{
       const stats=getStats(s);

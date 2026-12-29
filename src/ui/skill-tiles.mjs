@@ -133,7 +133,7 @@ export function renderSkillTiles(s,{icon,stats=gemEquipmentStats(s)}){
   const sorted=items=>[...items].sort((a,b)=>colorRank(a)-colorRank(b)||(a.unlockLevel||0)-(b.unlockLevel||0)||a.name.localeCompare(b.name,'zh'));
   const categories=items=>[...new Set(items.flatMap(gem=>gem.tags))].sort();
   const categoryOptions=items=>categories(items).map(tag=>`<option value="${esc(tag)}">${esc(tagZh(tag))}</option>`).join('');
-  // Right column of the skill page: always-visible catalog (no fold).
+  // Stash skill tab catalog below the gem warehouse: always visible (no fold).
   return `    ${pausedNote}<section class="skilllayout-catalog" aria-label="技能目录"><h2 class="skilllayout-catalog-title">技能目录</h2>${grants?`<p class="muted">装备词缀辅助 · ${grants}</p>`:''}
     <div class="toolbar skill-codex-tools" data-codex-kind="skill"><h2>主动</h2><input id="skill-codex-search" class="codex-search" type="search" placeholder="搜索名称或标签" aria-label="搜索主动技能"><select id="skill-codex-category" class="codex-category" aria-label="主动技能分类"><option value="">全部分类</option>${categoryOptions(catalogSkills)}</select><span class="muted">${catalogSkills.length} 种</span></div>
     <div class="card-grid gem-grid gem-tiles">${sorted(catalogSkills).map(k=>gemTile(s,k,'skill',icon,level(k.id),false,stats)).join('')}</div>

@@ -1,4 +1,4 @@
-// Shared paper doll: bag page, skill page and craft page (its left
+// Shared paper doll: bag page (incl. stash skill tab) and craft page (its left
 // column is the same wardrobe) all render the exact same 12x6 slot
 // layout and slot cells through equipmentPaperDollHtml — only the mode
 // differs (bag/craft: drag/hover item with hover socket overlay, empty

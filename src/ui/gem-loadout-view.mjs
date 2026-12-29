@@ -1,10 +1,10 @@
-// Skill page left column: the character paper doll (same slot layout as
-// the equipment page) with each item's sockets overlaid in the classic
-// two-column snake layout and gold link bars; below it, where the bag sits
-// on the equipment page, the gem warehouse replaces the bag — grouped by
-// skill (one tile per definition, count badge), sorted by color
-// (red, green, blue, white) then requirement level. The skill catalog is
-// rendered beside this column by app.mjs. Clicking a warehouse tile
+// Gem warehouse, merged into the stash page's skill tab (2026-12-30:
+// the standalone skill page is deleted). The paper doll with interactive
+// sockets is the inventory page's left column in skill mode; this module
+// renders the warehouse grouped by skill (one tile per definition, count
+// badge), sorted by color (red, green, blue, white) then requirement
+// level. The skill catalog sits below it in the same stash panel.
+// Clicking a warehouse tile
 // (one copy or several) opens the 2×3 picker floating over the warehouse
 // list (absolute, inside the warehouse column only) — it covers warehouse
 // tiles, never the paper-doll sockets, and does not push the list down.
@@ -239,36 +239,36 @@ function renderPicker(state, groups) {
   return `<section class="gem-picker gem-picker-float" role="region" aria-label="选择${escapeHtml(name)}等级"><div class="gem-picker-grid">${cells.join('')}</div>${pager}</section>`;
 }
 
-export function gemLoadoutView(state, {flaskRow = '', icon = null, revealedSlot = null} = {}) {
+export function gemSelectionState() {
+  return {focusedGemId, selectedSocket};
+}
+
+// Interactive-socket paper doll for the inventory left column when the
+// stash skill tab is active (same component as bag mode, skill mode).
+export function gemDollView(state, {icon = null, revealedSlot = null} = {}) {
   const equipment = state?.equipment ?? {};
   for (const slot of equipmentSlotOrder) socketLayout(equipment[slot]);
   if (selectedSocket && !equipment[selectedSocket.slot]?.sockets?.colors?.[selectedSocket.index]) {
     selectedSocket = null;
   }
+  return equipmentPaperDollHtml(state, {slots: SLOTS, icon, mode: 'skill',
+    focusedGemId, selectedSocket, revealedSlot});
+}
+
+export function gemWarehouseView(state) {
   const equippedGroups = equippedGemGroups(state);
   const inventory = gemInventory(state);
   if (focusedGemId && !inventory.some(instance => instance.id === focusedGemId)) focusedGemId = null;
   const groups = groupWarehouseGems(inventory);
-  // Same paper-doll component as bag/craft pages, skill mode.
-  const dollHtml = equipmentPaperDollHtml(state, {slots: SLOTS, icon, mode: 'skill',
-    focusedGemId, selectedSocket, revealedSlot});
   const warehouseHtml = groups.length
     ? groups.map(renderWarehouseTile).join('')
     : '<p class="muted">空</p>';
-
-  // Left column only (doll over warehouse, mirroring doll over bag on the
-  // equipment page); #gem-loadout-panel stays scoped to it so dropping a
-  // socketed gem on the catalog column does not unsocket it as "blank".
-  return `<section class="guide gem-loadout-view skilllayout-loadout" id="gem-loadout-panel" aria-label="技能石仓库与装备插槽">
-    <div class="skilllayout-doll">
-      ${dollHtml}
-      ${flaskRow}
+  // #gem-loadout-panel scopes the blank-drop unsocket verdict to the
+  // warehouse area only; dropping on the catalog below does not unsocket.
+  return `<section class="gem-inventory skilllayout-warehouse" id="gem-loadout-panel" data-drop="gem-warehouse" aria-label="未装配技能石仓库">
+      <h3>技能仓库 · ${inventory.length}</h3>
       ${detailBar(state, equippedGroups)}
-    </div>
-    <section class="gem-inventory skilllayout-warehouse" data-drop="gem-warehouse" aria-label="未装配技能石仓库">
-      <h3>仓库 · ${inventory.length}</h3>
       ${renderPicker(state, groups)}
       <div class="gem-inventory-list">${warehouseHtml}</div>
-    </section>
-  </section>`;
+    </section>`;
 }

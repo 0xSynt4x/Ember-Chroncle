@@ -7,7 +7,8 @@ import {
   GEM_WAREHOUSE_CAP,
 } from '../src/skills/gem-instances.mjs';
 import {buyGem, shopEntry} from '../src/items/shop.mjs';
-import {gemLoadoutView, openGemPicker, closeGemPicker} from '../src/ui/gem-loadout-view.mjs';
+import {gemWarehouseView,gemDollView, openGemPicker, closeGemPicker} from '../src/ui/gem-loadout-view.mjs';
+const gemLoadoutView=(state,opts={})=>gemDollView(state,opts)+(opts.flaskRow||'')+gemWarehouseView(state);
 
 function fillWarehouse(state, definitionId, count) {
   const have = gemWarehouseCount(state, definitionId);

@@ -4,7 +4,8 @@ import {SLOTS} from '../src/core/data.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipmentSlotOrder} from '../src/skills/gem-loadout.mjs';
-import {gemLoadoutView,gemInstanceTip} from '../src/ui/gem-loadout-view.mjs';
+import {gemWarehouseView,gemDollView,gemInstanceTip} from '../src/ui/gem-loadout-view.mjs';
+const gemLoadoutView=(state,opts={})=>gemDollView(state,opts)+(opts.flaskRow||'')+gemWarehouseView(state);
 
 function newState() {
   return {
@@ -185,17 +186,17 @@ test('warehouse tiles and picker cells show icon only; picker holds only the cli
 });
 
 import {readFileSync} from 'node:fs';
-test('技能页左纸娃娃+仓库、右目录，品质行与魔力行已删', () => {
+test('技能页已删：技能仓库+目录并入仓库技能页签，左纸娃娃孔位模式', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  const renderSkills = app.slice(app.indexOf('function renderSkills()'), app.indexOf('function formatStats'));
-  assert.ok(renderSkills.indexOf('skilllayout-left') < renderSkills.indexOf('skilllayout-right'));
-  assert.match(renderSkills, /skilllayout-left">\$\{gemLoadoutView\(state,\{flaskRow:flaskRow\(\),icon,revealedSlot:touchSocketSlot\}\)\}/);
-  assert.match(renderSkills, /skilllayout-right">\$\{renderSkillTiles/);
-  assert.doesNotMatch(renderSkills, /gem-quality-bar|quality-mode|manaStrip/);
-  assert.doesNotMatch(app, /qualityMode|quality-mode|supportManaNames/);
+  assert.doesNotMatch(app, /renderSkills|技能典籍|data-view="skills"/);
+  assert.match(app, /\['skills','技能'\]/);
+  assert.match(app, /stash-skill-panel">\$\{gemWarehouseView\(state\)\}\$\{renderSkillTiles/);
+  assert.match(app, /dollMode:stashTab==='skills'\?'skill':'bag'/);
+  assert.doesNotMatch(app, /gem-quality-bar|qualityMode|quality-mode|supportManaNames/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.skilllayout-page\{[^}]*grid-template-columns:auto minmax\(0,1fr\)/);
-  assert.doesNotMatch(css, /gem-quality-bar|gem-socket-layout|gem-doll-column/);
+  assert.match(css, /\.stash-tabs\{grid-template-columns:repeat\(4,1fr\)\}/);
+  assert.match(css, /\.stash-skill-panel\{[^}]*overflow-y:auto/);
+  assert.doesNotMatch(css, /skilllayout-page|gem-quality-bar|gem-socket-layout|gem-doll-column/);
 });
 
 test('skill doll reuses bag doll visuals: rarity border, slot glyph, flask row, no text labels', () => {

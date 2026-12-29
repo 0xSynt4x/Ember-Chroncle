@@ -1,5 +1,5 @@
 // The one socket renderer for every page: bag/craft hover overlay,
-// click-detail card and the skill page's interactive board all draw
+// click-detail card and the stash skill tab's interactive board all draw
 // through socketBoardHtml — same positions, link bars and gem discs,
 // only the mode differs. Socket positions follow the item footprint,
 // PoE-style: a 1-wide item (dagger/wand 1x3, thrusting sword 1x4)
@@ -76,7 +76,7 @@ function linkBarsHtml(layout, positions) {
 // mode 'overlay': board inside the bag/craft hover overlay (aria-hidden
 //   wrapper added by socketOverlayHtml); a filled socket is the nested
 //   gem-card hover trigger, an empty socket is just equipment.
-// mode 'interactive': skill page buttons (socket / unsocket / pick,
+// mode 'interactive': stash skill tab buttons (socket / unsocket / pick,
 //   drag source/target) — needs slot, slotName, selectedSocket,
 //   focusedGemId.
 export function socketBoardHtml(state, item, {

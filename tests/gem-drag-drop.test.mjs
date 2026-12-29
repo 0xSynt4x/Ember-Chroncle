@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 import {createGame, perform} from '../src/core/engine.mjs';
 import {createGemInstance, gemInventory} from '../src/skills/gem-instances.mjs';
 import {
-  gemLoadoutView, pickGemSocket, clearGemSocketSelection,
+  gemWarehouseView,gemDollView, pickGemSocket, clearGemSocketSelection,
   focusGem, openGemPicker, closeGemPicker, resolveGemDrop,
 } from '../src/ui/gem-loadout-view.mjs';
+const gemLoadoutView=(state,opts={})=>gemDollView(state,opts)+(opts.flaskRow||'')+gemWarehouseView(state);
 
 function reset() {
   clearGemSocketSelection();
