@@ -103,8 +103,9 @@ export function craftStageView({
 
 // 台面上方切换标签（2026-12-30 拍板）：仓库页签式，图标徽章+名，
 // 切换即换台面。图标为内嵌线描（与全站 icon 同风格）。
+// 通货页与赛季工艺已移入仓库（2026-12-30 拍板），铸造页只留三台。
 export const CRAFT_PANEL_TABS = [
-  ['currency', '通货台'], ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'], ['league', '赛季工艺'],
+  ['bench', '工艺台'], ['unveil', '揭露'], ['corruption', '腐化'],
 ];
 const TAB_ICON_PATHS = {
   currency: '<path d="m7 3-5 6 10 13L22 9l-5-6H7ZM2 9h20M7 3l5 19 5-19M7 9l5-6 5 6"/>',

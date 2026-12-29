@@ -113,16 +113,18 @@ test('通货页 DOM：一整页连续格阵，中央槽跨行，70 格全渲染'
   assert.match(html, /craft-stash-page/);
 });
 
-test('面板页签：通货台/工艺台/揭露/腐化，未选装备也可点', () => {
+test('面板页签：工艺台/揭露/腐化（通货/赛季已移入仓库），未选装备也可点', () => {
   const html = craftPanelTabs('bench');
-  for (const label of ['通货台', '工艺台', '揭露', '腐化']) assert.ok(html.includes(label));
+  for (const label of ['工艺台', '揭露', '腐化']) assert.ok(html.includes(label));
+  assert.doesNotMatch(html, /通货台|赛季工艺/);
   assert.doesNotMatch(html, /disabled/);
 });
 
 test('铸造右栏顺序：切换标签在台面上方，切换即换台面（2026-12-30 拍板）', () => {
   const renderCraft = app.slice(app.indexOf('function renderCraft()'), app.indexOf('function mapRiskList'));
-  const order = ['craftPanelTabs(craftPanelTab)', "craftPanelTab==='currency'?currencyWorkbench(item):benchStage"]
+  const order = ['craftPanelTabs(craftPanelTab)', 'benchStage}']
     .map(token => renderCraft.indexOf(token));
+  assert.doesNotMatch(renderCraft, /currencyWorkbench|leagueViewHtml/);
   assert.ok(order.every(i => i >= 0), JSON.stringify(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.match(app, /case 'craft-panel-tab':\{[\s\S]{0,300}?scrollIntoView/);
@@ -159,7 +161,7 @@ test('样式：通货仓库页一整页 9 列格阵、中央槽跨 2×4、移动
   assert.match(centerFn, /data-hover-item/);
   assert.match(centerFn, /equipmentItemCellHtml\(state,item,/);
   assert.doesNotMatch(centerFn, /equipmentAffixes|class="plate|craft-sockets/);
-  assert.match(app, /view==='craft'&&d\.kind==='item'&&!d\.center/);
+  assert.match(app, /view==='craft'\|\|\(view==='inventory'&&stashTab!=='equipment'\)\)&&d\.kind==='item'&&!d\.center/);
   assert.match(app, /center:!!itemEl\.dataset\.craftCenter/);
   assert.match(app, /if\(d\.center&&craftId===d\.id\)\{craftId=null/);
   assert.match(app, /zone:'bag-return'/);

@@ -6,6 +6,22 @@ export const CHARACTER_SCHEMA=2;
 const NAME_MAX_LENGTH=24;
 const CONTROL_CHARACTERS=/\p{Cc}/u;
 
+// 仓库页全角色通用（2026-12-30 拍板）：装备仓库 + 通货 + 赛季库存
+// 名册层存一份，载入注入 state、保存写回；商店/配方/工艺台扣
+// state.currency、赛季工艺扣 state.league，注入后自动扣共享账。
+// 遭遇开关（disabledEncounters）是角色偏好，不共享；技能石/珠宝/
+// 地图仍角色内。旧存档不迁移：名册无共享字段时从空开始，不从
+// 各角色存档合并，角色存档里的副本载入时被共享覆盖。
+export const LEAGUE_SHARED_FIELDS=['essences','oils','catalysts','lifeforce',
+  'beasts','imprints','metamorphParts','metamorph','expeditionArtifacts',
+  'expeditionCoins','expeditionStock','expeditionRerolls','materials'];
+const emptyLeagueStock=()=>({essences:{},oils:{},catalysts:{},
+  lifeforce:{wild:0,vivid:0,primal:0},beasts:[],imprints:[],
+  metamorphParts:[],metamorph:null,expeditionArtifacts:{},
+  expeditionCoins:{},expeditionStock:{},expeditionRerolls:{},materials:{}});
+const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));
+const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value);
+
 // Normalize and validate one roster name without touching storage or any character.
 // The normalized value is returned so callers can use the exact persisted spelling.
 export function validateCharacterName(value){
@@ -16,16 +32,17 @@ export function validateCharacterName(value){
 }
 
 function readRoster(text){
-  if(text==null)return {characters:[],sharedStash:null};
+  if(text==null)return {characters:[],sharedStash:null,sharedCurrency:null,sharedLeague:null};
   let roster;
   try{roster=JSON.parse(text);}catch{throw Error('角色列表无法读取，请保留浏览器存档。');}
-  const characters=roster?.characters,sharedStash=roster?.sharedStash??null;
+  const characters=roster?.characters,sharedStash=roster?.sharedStash??null,
+    sharedCurrency=roster?.sharedCurrency??null,sharedLeague=roster?.sharedLeague??null;
   if(roster?.version!==CHARACTER_SCHEMA||!Array.isArray(characters)||characters.some(c=>!c||typeof c.id!=='string'||typeof c.name!=='string'||typeof c.save!=='string')||new Set(characters.map(c=>c.id)).size!==characters.length)throw Error('角色列表无效，请保留浏览器存档。');
   if(sharedStash!==null&&(!Array.isArray(sharedStash)||sharedStash.some(i=>!i||typeof i.id!=='string')))throw Error('共享仓库无效，请保留浏览器存档。');
-  return {characters,sharedStash};
+  if(sharedCurrency!==null&&(!plainObject(sharedCurrency)||Object.values(sharedCurrency).some(v=>!Number.isFinite(v)||v<0)))throw Error('共享通货无效，请保留浏览器存档。');
+  if(sharedLeague!==null&&!plainObject(sharedLeague))throw Error('共享赛季仓库无效，请保留浏览器存档。');
+  return {characters,sharedStash,sharedCurrency,sharedLeague};
 }
-
-const cloneItems=items=>JSON.parse(JSON.stringify(items||[]));
 
 function checkedSnapshot(state){
   const save=serializeGame(state);
@@ -40,57 +57,51 @@ function conflict(){
   return error;
 }
 
-// Characters keep separate snapshots; only the selected character claims offline time.
+// Characters keep separate snapshots; only the selected character claims
+// offline time. The stash page (equipment/currency/league stock) is
+// shared across characters, injected on load and written back on save.
 export class CharacterStore {
   constructor(storage){
     this.storage=storage;
     this.text=storage.getItem(CHARACTER_KEY);
-    ({characters:this.characters,sharedStash:this.sharedStash}=readRoster(this.text));
+    ({characters:this.characters,sharedStash:this.sharedStash,
+      sharedCurrency:this.sharedCurrency,sharedLeague:this.sharedLeague}=readRoster(this.text));
     // Merging unrelated writes must not silently rebase an already loaded game.
     this.loaded=new WeakMap();
   }
   current(id,state){
-    const text=this.storage.getItem(CHARACTER_KEY),{characters,sharedStash}=readRoster(text);
+    const text=this.storage.getItem(CHARACTER_KEY),
+      {characters,sharedStash,sharedCurrency,sharedLeague}=readRoster(text);
     const character=characters.find(c=>c.id===id),cached=this.characters.find(c=>c.id===id);
     const original=this.loaded.get(state);
     if(!cached&&original?.id!==id)throw Error('找不到这个角色。');
     if(!character||character.save!==cached?.save||(original?.id===id&&original.save!==character.save))throw conflict();
     // Saving preserves a concurrent rename; renaming or deleting requires the same name.
     if(!state&&character.name!==cached.name)throw conflict();
-    return {text,characters,character,sharedStash};
+    return {text,characters,character,sharedStash,sharedCurrency,sharedLeague};
   }
-  commit(characters,expected=this.text,sharedStash=this.sharedStash){
+  sharedSnapshot(){
+    return {sharedStash:this.sharedStash,sharedCurrency:this.sharedCurrency,
+      sharedLeague:this.sharedLeague};
+  }
+  commit(characters,expected=this.text,shared=this.sharedSnapshot()){
     const text=JSON.stringify({version:CHARACTER_SCHEMA,characters,
-      ...(sharedStash?{sharedStash}:{})});
+      ...(shared.sharedStash?{sharedStash:shared.sharedStash}:{}),
+      ...(shared.sharedCurrency?{sharedCurrency:shared.sharedCurrency}:{}),
+      ...(shared.sharedLeague?{sharedLeague:shared.sharedLeague}:{})});
     if(this.storage.getItem(CHARACTER_KEY)!==expected)throw conflict();
     this.storage.setItem(CHARACTER_KEY,text);
     this.text=text;
     this.characters=characters;
-    this.sharedStash=sharedStash;
+    this.sharedStash=shared.sharedStash;
+    this.sharedCurrency=shared.sharedCurrency;
+    this.sharedLeague=shared.sharedLeague;
   }
-  // 仓库全角色通用（PoE 原版同联盟共享）：名册层存一份，载入注入
-  // state.stash、保存写回。旧存档没有共享仓库时，把各角色仓库按
-  // 物品 id 合并去重后采用，不丢件。
-  adoptSharedStash(characters,sharedStash){
-    if(sharedStash)return sharedStash;
-    const byId=new Map();
-    for(const c of characters){
-      try{for(const item of deserializeGame(c.save).stash||[]){
-        // 物品 id 按角色序号生成，跨角色会撞号：同 id 同内容去重，
-        // 同 id 不同物品改名保留，不丢件。
-        const prev=byId.get(item.id);
-        if(!prev)byId.set(item.id,item);
-        else if(JSON.stringify(prev)!==JSON.stringify(item)){
-          let n=2;while(byId.has(`${item.id}-s${n}`))n++;
-          item.id=`${item.id}-s${n}`;byId.set(item.id,item);
-        }
-      }}catch{/* unreadable */}
-    }
-    return [...byId.values()];
-  }
-  injectSharedStash(state,sharedStash){
+  // 把名册层共享仓库注入角色状态（载入/新建/导入同口径）。
+  // 无共享字段（旧名册）从空开始，不迁移各角色存档里的副本。
+  injectShared(state,shared=this.sharedSnapshot()){
     const before=(state.stash||[]).map(i=>i.id).join(',');
-    state.stash=cloneItems(sharedStash);
+    state.stash=clone(shared.sharedStash||[]);
     // 共享仓库物品 id 可能与本角色行囊/装备撞号，注入时改名避开。
     const taken=new Set([...(state.inventory||[]),...(state.flaskBag||[]),
       ...Object.values(state.equipment||{}).filter(Boolean)].map(i=>i.id));
@@ -101,16 +112,36 @@ export class CharacterStore {
       }
       taken.add(item.id);
     }
-    // 注入的仓库与角色原仓库不同（跨角色/旧存档合并）时过一遍
-    // 读档规范化，格位重叠等布局问题在显示前解决。
+    const currency={};
+    for(const id of Object.keys(state.currency||{}))
+      currency[id]=shared.sharedCurrency?.[id]||0;
+    for(const [id,count] of Object.entries(shared.sharedCurrency||{}))
+      if(!(id in currency))currency[id]=count;
+    state.currency=currency;
+    state.league??={};
+    const stock={...emptyLeagueStock(),...clone(shared.sharedLeague||{})};
+    for(const field of LEAGUE_SHARED_FIELDS)state.league[field]=stock[field];
+    // 注入的仓库与角色原仓库不同（跨角色）时过一遍读档规范化，
+    // 格位重叠等布局问题在显示前解决。
     if(before!==state.stash.map(i=>i.id).join(','))
       return deserializeGame(serializeGame(state));
     return state;
   }
+  extractShared(state){
+    const league={};
+    for(const field of LEAGUE_SHARED_FIELDS)
+      league[field]=clone(state.league?.[field]??emptyLeagueStock()[field]);
+    return {sharedStash:clone(state.stash||[]),
+      sharedCurrency:clone(state.currency||{}),sharedLeague:league};
+  }
   create(state,name){
-    const text=this.storage.getItem(CHARACTER_KEY),{characters,sharedStash}=readRoster(text);
-    const shared=this.adoptSharedStash(characters,sharedStash);
-    state.stash=cloneItems(this.injectSharedStash(state,shared).stash);
+    checkedSnapshot(state); // 注入共享前先校验，坏候选不许被共享覆盖洗白
+    const text=this.storage.getItem(CHARACTER_KEY),
+      {characters,sharedStash,sharedCurrency,sharedLeague}=readRoster(text);
+    const shared={sharedStash,sharedCurrency,sharedLeague};
+    const injected=this.injectShared(state,shared);
+    state.stash=injected.stash;state.currency=injected.currency;
+    state.league=injected.league;
     let characterName;
     if(name===undefined){
       let number=1;while(characters.some(c=>c.name===`烬行者 · ${number}`))number++;
@@ -118,38 +149,42 @@ export class CharacterStore {
     }else characterName=validateCharacterName(name);
     if(characters.some(c=>c.name===characterName))throw Error('角色名称已存在。');
     const id=crypto.randomUUID(),character={id,name:characterName,save:checkedSnapshot(state)};
-    this.commit([...characters,character],text,shared);
+    this.commit([...characters,character],text,
+      shared.sharedStash||shared.sharedCurrency||shared.sharedLeague
+        ?shared:this.extractShared(state));
     this.loaded.set(state,character);
     return id;
   }
   rename(id,name){
-    const {text,characters,character,sharedStash}=this.current(id);
-    const shared=this.adoptSharedStash(characters,sharedStash);
+    const {text,characters,character,sharedStash,sharedCurrency,sharedLeague}=this.current(id);
     const characterName=validateCharacterName(name);
     if(characters.some(c=>c.id!==id&&c.name===characterName))throw Error('角色名称已存在。');
     const renamed={...character,name:characterName};
-    this.commit(characters.map(c=>c.id===id?renamed:c),text,shared);
+    this.commit(characters.map(c=>c.id===id?renamed:c),text,
+      {sharedStash,sharedCurrency,sharedLeague});
     return renamed;
   }
   load(id){
     const character=this.characters.find(c=>c.id===id);
     if(!character)throw Error('找不到这个角色。');
-    const shared=this.adoptSharedStash(this.characters,this.sharedStash);
-    this.sharedStash=shared;
-    const state=this.injectSharedStash(deserializeGame(character.save),shared);
+    const state=this.injectShared(deserializeGame(character.save));
     this.loaded.set(state,character);
     return state;
   }
   save(id,state){
-    const {text,characters,character}=this.current(id,state);
+    const {text,characters,character,sharedStash,sharedCurrency,sharedLeague}=this.current(id,state);
+    // 共享仓库被别的标签页改过时，旧状态保存会覆盖对方进度：冲突拦截。
+    if(JSON.stringify({sharedStash,sharedCurrency,sharedLeague})
+      !==JSON.stringify(this.sharedSnapshot()))throw conflict();
     const updated={...character,save:checkedSnapshot(state)};
-    this.commit(characters.map(c=>c.id===id?updated:c),text,cloneItems(state.stash));
+    this.commit(characters.map(c=>c.id===id?updated:c),text,
+      this.extractShared(state));
     this.loaded.set(state,updated);
   }
   remove(id){
-    const {text,characters,sharedStash}=this.current(id);
-    // 删角色不删共享仓库；旧存档先合并采用再删，仓库物品不丢。
-    const shared=this.adoptSharedStash(characters,sharedStash);
-    this.commit(characters.filter(c=>c.id!==id),text,shared);
+    const {text,characters,sharedStash,sharedCurrency,sharedLeague}=this.current(id);
+    // 删角色不删共享仓库。
+    this.commit(characters.filter(c=>c.id!==id),text,
+      {sharedStash,sharedCurrency,sharedLeague});
   }
 }

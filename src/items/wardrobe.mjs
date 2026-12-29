@@ -217,7 +217,7 @@ export function bagSettingsPanel(s,f,items,{esc,icon,salvageControl,lootControl=
 }
 // rightHtml/shopOpen：行囊页点 ￥ 后右侧仓库区整体换成商店（app 传入
 // shopView 渲染结果）；hideStash 的铸造页无右侧区，不出 ￥ 与留白。
-export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml=''}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml='',stashOnly=false}){
   const preferred=f.slot==='all'?undefined:f.slot;
   ensureGridLayout(s);
   const stash=s.stash||[];
@@ -247,10 +247,11 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
       <button type="button" class="shopbag-add" data-action="shopbag-add-page" data-id="${container}" data-tip="加一页${label}" aria-label="加一页${label}">+</button>
       ${extra}</div>`;
   };
-  const right=hideStash?'':`<div class="poe-stash">
+  const right=hideStash?'':rightHtml?`<div class="poe-stash poe-stash-custom">${rightHtml}</div>`:`<div class="poe-stash">
   <div class="bag-bar-compact stash-bar">${pageBar('stash-page','stash','仓库',stashPages,stashPage,stashCount,'',`仓库页，共 ${stash.length} 件`)}</div>
   <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
   </div>`;
+  if(stashOnly)return right;
   return `<section class="wardrobe poe-inventory${hideStash?'':' shopbag-wardrobe'}">
   <div class="poe-left-column">${paperDoll(s,f,{esc,icon,slotIcon})}${flaskRow}
   ${hideStash?'':'<div class="shopbag-spacer" aria-hidden="true"></div>'}

@@ -79,7 +79,7 @@ test('new characters, switching, saving and deleting preserve each other indepen
   const storage=memoryStorage(),store=new CharacterStore(storage),a=createGame('ranger',1),b=createGame('witch',2);
   a.currency.chaos=140;const aid=store.create(a),bid=store.create(b);assert.notEqual(aid,bid);
   const current=store.load(aid);current.currency.chaos=700;store.save(aid,current);
-  const reloaded=new CharacterStore(storage);assert.equal(reloaded.load(aid).currency.chaos,700);assert.equal(reloaded.load(bid).currency.chaos,0);
+  const reloaded=new CharacterStore(storage);assert.equal(reloaded.load(aid).currency.chaos,700);assert.equal(reloaded.load(bid).currency.chaos,700,'通货仓库全角色通用');
   assert.equal(reloaded.load(bid).classId,'witch');assert.equal(reloaded.characters.length,2);
   reloaded.remove(bid);assert.equal(new CharacterStore(storage).load(aid).currency.chaos,700);assert.throws(()=>reloaded.load(bid));
 });

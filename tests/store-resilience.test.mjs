@@ -29,11 +29,14 @@ test('independent saves keep other tabs’ progress, new characters, renames and
   const second=new CharacterStore(storage),oldB=second.load(b);
   const next=first.load(a);next.currency.chaos=1200;first.save(a,next);
   first.rename(b,'暮火');first.remove(c);const d=first.create(createGame('shadow',4),'新角色');
-  oldB.currency.chaos=340;second.save(b,oldB);
+  oldB.currency.chaos=340;
+  // 共享仓库已被另一标签页改动，旧状态保存冲突拦截，不覆盖对方进度。
+  assert.throws(()=>second.save(b,oldB),conflict);
   const result=new CharacterStore(storage);
   assert.deepEqual(result.characters.map(x=>x.id),[a,b,d]);
   assert.equal(result.characters[1].name,'暮火');
-  assert.equal(result.load(a).currency.chaos,1200);assert.equal(result.load(b).currency.chaos,340);
+  assert.equal(result.load(a).currency.chaos,1200);
+  assert.equal(result.load(b).currency.chaos,1200,'通货全角色通用同一份');
   assert.equal(result.load(d).classId,'shadow');
 });
 
@@ -41,7 +44,8 @@ test('saving an unrelated character does not make an old running game current',(
   const storage=memoryStorage(),first=new CharacterStore(storage),a=first.create(createGame()),b=first.create(createGame());
   const second=new CharacterStore(storage),oldA=second.load(a),next=first.load(a);
   next.currency.chaos=500;first.save(a,next);
-  second.save(b,second.load(b));
+  assert.throws(()=>second.save(b,second.load(b)),conflict,
+    '共享仓库已变，旧标签页保存不覆盖');
   assert.throws(()=>second.save(a,oldA),conflict);
   assert.equal(new CharacterStore(storage).load(a).currency.chaos,500);
 });
@@ -52,6 +56,7 @@ test('a competing save between the initial read and commit is detected even with
   const updated=JSON.parse(storage.getItem(CHARACTER_KEY));
   const game=JSON.parse(updated.characters[0].save);game.currency.chaos=900;
   updated.characters[0].save=JSON.stringify(game);
+  updated.sharedCurrency={...updated.sharedCurrency,chaos:900};
   const beforeWrite=storage.getItem;
   storage.getItem=key=>{
     const current=beforeWrite(key);

@@ -56,7 +56,7 @@ function targetRow(state) {
   if (state.craftTarget !== undefined) {
     return group('目标装备', state.craftTarget
       ? `<div class="league-target-slot"><span class="league-target-icon" aria-hidden="true">${gearIconImg(state.craftTarget) || '◆'}</span><strong>${esc(state.craftTarget.name)}</strong></div>`
-      : '<p class="league-empty">在左侧行囊 / 纸娃娃点选一件装备放到铸造台。</p>');
+      : '<p class="league-empty">在左侧行囊 / 纸娃娃点选一件装备放到中央位。</p>');
   }
   const items = state.targetItems || [];
   if (!items.length) {
@@ -128,7 +128,7 @@ function essenceBody(state) {
   const target = selectedTarget(state);
   const slotItem = state.craftTarget !== undefined ? state.craftTarget : target;
   const itemSlot = `<div class="essence-item-slot" data-tip="${slotItem
-      ? esc(slotItem.name) : '在左侧行囊 / 纸娃娃点选一件装备放到铸造台'}">`
+      ? esc(slotItem.name) : '在左侧行囊 / 纸娃娃点选一件装备放到中央位'}">`
     + (slotItem
       ? `<span class="essence-item-icon" aria-hidden="true">${gearIconImg(slotItem) || '◆'}</span>`
         + `<span class="essence-item-name">${esc(slotItem.name)}</span>`
@@ -163,7 +163,7 @@ const pageTarget = state => state.craftTarget !== undefined
 function itemSlot(state, cls = '') {
   const item = pageTarget(state);
   return `<div class="lg-item-slot ${cls}" data-tip="${item
-      ? esc(item.name) : '在左侧行囊 / 纸娃娃点选一件装备放到铸造台'}">`
+      ? esc(item.name) : '在左侧行囊 / 纸娃娃点选一件装备放到中央位'}">`
     + (item
       ? `<span class="lg-item-icon" aria-hidden="true">${gearIconImg(item) || '◆'}</span>`
         + `<span class="lg-item-name">${esc(item.name)}</span>`
@@ -290,7 +290,7 @@ function beastBody(state) {
     return chip('league-restore-imprint', im.id,
       `恢复印记：${esc(im.item?.name || '装备')}${mine ? '' : '（原装备）'}`,
       {cls: 'league-recipe-chip', disabled: !mine,
-        tip: mine ? '恢复当前装备到印记状态' : '印记只能恢复制作印记的那件装备，先把原装备放到铸造台'});
+        tip: mine ? '恢复当前装备到印记状态' : '印记只能恢复制作印记的那件装备，先把原装备放到中央位'});
   });
   return stashPage('beast-page',
       `<div class="lg-beast-grid">${cages.join('')}</div>`
@@ -550,7 +550,7 @@ export function eldritchAltarHtml(state = {}) {
     + `</section>`;
 }
 
-// 世界页只留遭遇/古灵（工艺已迁铸造页，2026-12-30 拍板）。
+// 世界页只留遭遇/古灵（工艺在仓库赛季页签，2026-12-30 拍板）。
 const SECTIONS = [
   {id: 'encounters', name: '赛季遭遇', icon: '▲'},
   {id: 'eldritch', name: '古灵祭坛', icon: '●'},

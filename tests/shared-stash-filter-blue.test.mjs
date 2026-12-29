@@ -43,7 +43,7 @@ test('仓库全角色通用：A 存入，B 新建/载入都看得到，删 A 不
     '删角色不删共享仓库');
 });
 
-test('旧存档无共享仓库：各角色仓库合并去重不丢件', () => {
+test('旧存档无共享仓库：不迁移，从空开始（2026-12-30 拍板）', () => {
   const mem = storage();
   const store = new CharacterStore(mem);
   const a = createGame('ranger', 44);
@@ -51,21 +51,13 @@ test('旧存档无共享仓库：各角色仓库合并去重不丢件', () => {
   const itemA = generateItem(a, 30, 'rare');
   a.stash.push(itemA);
   store.save(idA, a);
-  const b = createGame('witch', 55);
-  const idB = store.create(b, '乙');
-  // 模拟旧版名册：去掉 sharedStash，乙的存档里另有一件仓库物品。
   const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
   delete roster.sharedStash;
-  const bSave = JSON.parse(roster.characters.find(c => c.id === idB).save);
-  const itemB = generateItem(b, 30, 'rare');
-  bSave.stash = [itemB];
-  roster.characters.find(c => c.id === idB).save = JSON.stringify(bSave);
+  delete roster.sharedCurrency;
+  delete roster.sharedLeague;
   mem.values.set(CHARACTER_KEY, JSON.stringify(roster));
-
   const fresh = new CharacterStore(mem);
-  const stash = fresh.load(idA).stash;
-  assert.equal(stash.length, 2, '两角色仓库合并，撞号不丢件');
-  assert.equal(new Set(stash.map(i => i.id)).size, 2, '合并后 id 不重复');
+  assert.deepEqual(fresh.load(idA).stash, [], '旧存档不迁移');
 });
 
 test('很严格：高等级蓝装基本全 Hide，特殊基底掉落稀有', () => {
