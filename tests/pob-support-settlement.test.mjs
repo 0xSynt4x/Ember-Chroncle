@@ -172,21 +172,22 @@ test('hit, cull, leech, defence bypass and elemental ailment transfer respect ta
   assert.equal(defence.overpoweredMs, 4000);
 });
 
-test('Sadism, Rupture and Bloodsoaked Banner keep time bases separate; deferred Frigid Bond and Vaal Temptation do not settle', () => {
+test('Sadism, Rupture and Bloodsoaked Banner keep time bases separate; Frigid Bond settles, deferred Vaal Temptation does not', () => {
   const ailment = {kind: 'bleed', dps: 100, durationMs: 8000};
   const fast = pobSupportAilment(linked('Sadism'), ailment);
   assert.deepEqual(fast, {dps: 160, durationMs: 1500, ruptureStacks: 0});
   const ruptured = pobSupportAilment(linked('Rupture'), {...ailment, critical: true, ruptureStacks: 1});
   assert.deepEqual(ruptured, {dps: 120, durationMs: 6400, ruptureStacks: 2});
-  // Frigid Bond (link) and Vaal Temptation are deferred (2026-12-25):
-  // neither settles damage or prevention changes while deferred.
-  for (const [name, reason] of [['FrigidBond', 'link-deferred'], ['VaalTemptation', 'user-deferred-mechanic']]) {
-    const row = POB_SUPPORT_GEMS.find(item => item.id === ids.get(name));
-    assert.equal(row.phaseStatus, 'deferred', name);
-    assert.equal(row.phaseReason, reason, name);
-  }
+  // Frigid Bond wired with Link (2026-12-26): level 1 beam cold DoT
+  // 24884/min scaled by spell damage. Vaal Temptation stays deferred
+  // (2026-12-25) and settles nothing.
+  const frigidRow = POB_SUPPORT_GEMS.find(item => item.id === ids.get('FrigidBond'));
+  assert.equal(frigidRow.phaseStatus, 'in-scope', 'FrigidBond');
+  const vaalRow = POB_SUPPORT_GEMS.find(item => item.id === ids.get('VaalTemptation'));
+  assert.equal(vaalRow.phaseStatus, 'deferred', 'VaalTemptation');
+  assert.equal(vaalRow.phaseReason, 'user-deferred-mechanic', 'VaalTemptation');
   const bond = pobSupportDamageOverTime(linked('FrigidBond'), {inBeam: true, dps: 0, spellDamagePct: 0.5});
-  assert.equal(bond.beamColdDps, 0);
+  close(bond.beamColdDps, 24884 / 60 * 1.5);
   const temptation = pobSupportDamageOverTime(linked('VaalTemptation'), {preventionMs: 2000, dps: 0});
   assert.equal(temptation.soulGainPreventionMs, 2000);
   assert.equal(temptation.selfPhysicalDamage, 0);

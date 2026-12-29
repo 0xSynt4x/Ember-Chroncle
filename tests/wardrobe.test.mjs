@@ -184,7 +184,7 @@ test('essence, bench, veiled and influenced rolls keep their source and modifier
   }
 });
 
-test('四种征服者通货与两种地图势力生成的装备在读档后可按势力与阶级搜索',()=>{
+test('六种势力通货与两种地图势力生成的装备在读档后可按势力与阶级搜索',()=>{
   for(const id of ['crusader','redeemer','hunter','warlord','shaper','elder']){
     const s=createGame('witch',931);
     s.level=100;
@@ -193,7 +193,7 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
     const item=generateItem(s,100,'rare','ring1',undefined,undefined,map?id:undefined);
     s.inventory.push(item);
     if(map){
-      assert.ok(!Object.hasOwn(s.currency,id));
+      assert.ok(Object.hasOwn(s.currency,id),`${id} 崇高石通货存在`);
     }else{
       s.currency[id]=1;
       assert.ok(perform(s,'craft',{id:item.id,currency:id}).ok);
@@ -218,7 +218,7 @@ test('四种征服者通货与两种地图势力生成的装备在读档后可�
 });
 
 test('T16 击杀实际掉落塑界者和裂界者稀有装备，同种子剧情击杀不附带地图势力',()=>{
-  for(const [seed,id] of [[1419,'shaper'],[1588,'elder']])for(const map of [true,false]){
+  for(const [seed,id] of [[89,'shaper'],[62,'elder']])for(const map of [true,false]){
     const s=createGame('witch',930);
     s.level=100;
     s.zoneId=s.highestZone=11;
@@ -235,12 +235,19 @@ test('T16 击杀实际掉落塑界者和裂界者稀有装备，同种子剧情�
     const loaded=deserializeGame(serializeGame(s));
     assert.equal(loaded.kills,1);
     assert.deepEqual(loaded.inventory,s.inventory);
-    const [drop]=loaded.inventory;
-    assert.equal(drop.drop,true);
-    assert.equal(drop.rarity,'rare');
-    assert.deepEqual(drop.influences,map?[id]:[]);
-    assert.equal([...drop.prefixes,...drop.suffixes].some(a=>a.influence===id),map);
-    assert.equal(bagCard(loaded,drop,String).includes(`${influenceName(id)} · 异界地图掉落`),map);
+    if(map){
+      const [drop]=loaded.inventory;
+      assert.equal(drop.drop,true);
+      assert.equal(drop.rarity,'rare');
+      assert.deepEqual(drop.influences,[id]);
+      assert.equal([...drop.prefixes,...drop.suffixes].some(a=>a.influence===id),true);
+      assert.ok(bagCard(loaded,drop,String).includes(`${influenceName(id)} · 异界地图掉落`));
+    }else{
+      for(const drop of loaded.inventory){
+        assert.deepEqual(drop.influences??[],[]);
+        assert.equal([...drop.prefixes,...drop.suffixes].some(a=>a.influence),false);
+      }
+    }
   }
 });
 

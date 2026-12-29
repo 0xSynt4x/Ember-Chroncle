@@ -22,7 +22,7 @@ test('专精全量：223 未结算中 211 实装可选、12 未实装标注原�
   const unsettledIds=new Set(rawEffects
     .filter(e=>!e.stats)
     .map(e=>e.effect));
-  assert.equal(unsettledIds.size,219,'223 原未结算 - 4 限定范围批已给 stats');
+  assert.equal(unsettledIds.size,216,'223 原未结算 - 4 限定范围批 - 3 压倒/远距暴击批已给 stats');
   const overrideIds=new Set(Object.keys(MASTERY_EFFECT_OVERRIDES).map(Number));
   const unimplementedIds=new Set(Object.keys(MASTERY_UNIMPLEMENTED).map(Number));
   assert.equal(overrideIds.size,211);
@@ -32,7 +32,7 @@ test('专精全量：223 未结算中 211 实装可选、12 未实装标注原�
   for(const id of unimplementedIds)assert.ok(unsettledIds.has(id));
   assert.equal([...overrideIds].filter(id=>unsettledIds.has(id)).length+unimplementedIds.size,unsettledIds.size);
   const selectable=resolvedEffects.filter(masterySelectable);
-  assert.equal(selectable.length,290,'79 原可选 + 211 新实装');
+  assert.equal(selectable.length,290,'86 数据可选 + 204 override 实装');
   for(const effect of resolvedEffects){
     if(unimplementedIds.has(effect.effect)){
       assert.equal(masterySelectable(effect),false);

@@ -183,8 +183,9 @@ test('图腾专属速度独立于双侍从，纯图腾攻速对法术图腾无�
 
   const spell=encounter('totem');
   spell.level=60;
-  assert.ok(perform(spell,'allocate-path',{nodeId:'pob-46291'}).ok);
-  near(getStats(spell).totemAttackSpeed,.06);
+  assert.ok(perform(spell,'allocate-path',{nodeId:'pob-4750'}).ok);
+  near(getStats(spell).totemAttackSpeed,.05);
+  near(getStats(spell).totemCastSpeed,0);
   advanceGame(spell,1.5);
   assert.equal(spell.allies.hits,2);
   near(spell.allies.units[0].timer,0);
@@ -226,7 +227,7 @@ test('代施图腾读档后按图腾生命、伤害和独立行动间隔攻击',
 test('读档后图腾命中目标，计算脆弱诅咒的承伤加成',()=>{
   const s=encounter('totem');
   s.level=60;
-  assert.ok(perform(s,'allocate-path',{nodeId:'pob-6109'}).ok);
+  assert.ok(perform(s,'allocate-path',{nodeId:'pob-40126'}).ok);
   // 已施加的脆弱（20 级 +30% 物理承伤）以诅咒宝石状态为夹具，
   // scale 含天赋的 +5% 诅咒效果。
   s.enemy.curseGems={'pob-vulnerability':{until:s.elapsed+600,appliedAt:s.elapsed,

@@ -7,6 +7,7 @@ import {
   POB_SUPPORT_EFFECT_PROFILE_COUNTS,
   resolvePobSupportEffectProfile,
 } from '../src/skills/pob-support-effect-rules.mjs';
+import {effectiveGemPhaseStatus} from '../src/skills/gem-scope.mjs';
 
 const supportDefinitions = POB_GEM_DEFINITIONS.filter(definition => definition.roles.includes('support'));
 
@@ -15,19 +16,19 @@ test('coverage equation and support phase counts match source definitions', () =
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.activePersistentCandidates, 559);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.supportCandidates, 263);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.baselineEquation, '822 = 559 + 263');
-  // Deferred: 38 awakened + 1 link + 2 Vaal supports + SupportVoidstorm
-  // (2026-12-25 scope).
+  // Deferred: 38 awakened + 2 Vaal supports + SupportVoidstorm
+  // (2026-12-25 scope; Link wired 2026-12-26, trap/mine/banner 2026-12-27).
   // Trigger/deployment/reservation archetypes stay phase in-scope and are
   // deferred only from the completion denominator.
   assert.deepEqual(POB_SUPPORT_EFFECT_PROFILE_COUNTS.phaseStatus, {
-    'in-scope': 221,
-    deferred: 42,
+    'in-scope': 222,
+    deferred: 41,
     'user-deferred': 0,
   });
   assert.equal(Object.values(POB_SUPPORT_EFFECT_PROFILE_COUNTS.phaseStatus)
     .reduce((total, count) => total + count, 0), 263);
   assert.equal(POB_SUPPORT_EFFECT_PROFILE_COUNTS.fullyMapped
-    + POB_SUPPORT_EFFECT_PROFILE_COUNTS.unresolved, 221);
+    + POB_SUPPORT_EFFECT_PROFILE_COUNTS.unresolved, 222);
 });
 
 test('every support candidate has a unique inspectable source-backed profile', () => {
@@ -36,7 +37,7 @@ test('every support candidate has a unique inspectable source-backed profile', (
   for (const definition of supportDefinitions) {
     const profile = resolvePobSupportEffectProfile(definition.id);
     assert.equal(profile.sourceEffectId, definition.effectId);
-    assert.equal(profile.phaseStatus, definition.phaseStatus);
+    assert.equal(profile.phaseStatus, effectiveGemPhaseStatus(definition));
     assert.equal(profile.sourceLevelDataPath, GEM_LEVEL_DATA[definition.id]?.source ?? null);
     assert.deepEqual(profile.poeEligibilityTags, definition.tags);
     assert.ok(Array.isArray(profile.requireSkillTypes));

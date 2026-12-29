@@ -52,13 +52,17 @@ test('生命阈值策略使用药剂，自动药剂设置独立于策略开关',
   const stats=getStats(s);s.playerHp=stats.maxHp*.6;s.mana=stats.manaCap*.5;
   advanceGame(s,.25);
   assert.equal(s.flaskCharges,chargesBefore-10);
+  advanceGame(s,2); // 药剂持续回复：小型生命药剂约 2.25 秒回过 80%
   assert.ok(s.playerHp>stats.maxHp*.8);
 
   const automatic=fight();automatic.autoFlask=true;automatic.playerHp=1;
   configure(automatic,[],false);
-  const automaticChargesBefore=automatic.flaskCharges;
+  // Slot flasks drink on their own setting/charges, independent of the
+  // strategy switch (and of the legacy global flaskCharges pool).
+  const slotBefore=automatic.flasks[0].charges;
   advanceGame(automatic,.25);
-  assert.equal(automatic.flaskCharges,automaticChargesBefore-10);
+  assert.ok(automatic.flasks[0].charges<slotBefore);
+  assert.ok(automatic.flasks[0].lifeRateUntil>automatic.elapsed);
   assert.deepEqual(automatic.strategy.log,[]);
 });
 

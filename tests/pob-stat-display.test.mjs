@@ -15,6 +15,15 @@ test('主树固定和条件属性都使用中文名与正确的百分比单位',
     'maxFrenzyCharges', 'maxPowerCharges', 'maxEnduranceCharges',
     'minFrenzyCharges', 'minPowerCharges', 'minEnduranceCharges', 'extraExerts',
     'impaleExtraHits', 'trapLimit', 'mineLimit', 'totemLimit', 'additionalArrows', 'additionalProjectiles', 'allCurseSkillGemLevel',
+    'manaOnHitIfManaFlaskRecent',
+    // Flat counts, seconds, booleans and per-unit armour (not percentages).
+    'hexDoomBonus', 'phasingOnKillDuration', 'ignoreArmourMovementPenalty',
+    'additionalCorpses', 'daggerCritPoison', 'bleedingMoveMinionSafe',
+    'additionalPierce', 'minionAttackSpeedAffectsYou', 'crushOnFullLifeSeconds',
+    'enemiesCannotLeechYou', 'fortifyMaxBonus', 'additionalCurse',
+    'knockbackOnStaffCrit', 'strikeAdditionalTargets', 'additionalBrands',
+    'flaskRemovesMaimHinder', 'maxDoomBonus', 'armorPerTotem',
+    'guardRemovesBleeding', 'guardRemovesCorruptedBlood', 'minionDamageAffectsYou',
   ]);
   assert.equal(new Set(RATIO_STATS).size, RATIO_STATS.length);
   for (const node of TREE_NODES) {

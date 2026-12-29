@@ -24,10 +24,10 @@ test('socket and shard currencies exist and socket crafting consumes them',()=>{
   assert.equal(s.currency.jeweller,1);
   assert.ok(perform(s,'socket',{id:'paint0'}).ok);
   assert.equal(s.currency.chromatic,1);
-  // Socket orbs are not generic crafting currency.
+  // Socket orbs apply directly to gear on the forge page (2026-12-28).
   const item=generateItem(s,68,'rare','body');s.inventory=[item];
-  assert.equal(perform(s,'craft',{id:item.id,currency:'jeweller'}).ok,false);
-  assert.equal(s.currency.jeweller,1);
+  assert.equal(perform(s,'craft',{id:item.id,currency:'jeweller'}).ok,true);
+  assert.equal(s.currency.jeweller,0);
 });
 
 test('full rare set pays chance/chaos/regal by lowest item level, quality set doubles',()=>{

@@ -5,6 +5,7 @@ import {DAMAGE_BASE, DAMAGE_INCREMENT, GEM_LEVEL_DATA} from '../src/data/gem-lev
 import {pobLinkedSupportBonuses, pobSupportRuntimeEffect} from '../src/skills/pob-support-runtime.mjs';
 import {POB_SUPPORT_RUNTIME_PROFILES} from '../src/skills/pob-support-runtime-profiles.mjs';
 import {pobSupportCostInfo} from '../src/skills/pob-support-cost.mjs';
+import {isWiredGemId} from '../src/skills/gem-scope.mjs';
 
 const context = {
   inspirationCharges: 2, leechingLife: true, leechingMana: true, bleeding: true, powerCharges: 2,
@@ -769,14 +770,25 @@ const examples = {
     'warcry.speedPct': 0.1,
   }],
   SupportHallow: [1, {'hallow.durationMs': 6000, 'hallow.magnitudePct': 0.1, 'hallow.onMeleeHit': 1}],
+  // Link wired 2026-12-26: level 1 beam cold DoT 24884/min, base duration
+  // 3000ms + 100ms per quality (Q20 -> 5000ms), spell damage scales it.
+  SupportFrigidBond: [1, {
+    'frigidBond.durationMs': 5000,
+    'frigidBond.dps': 414.7333333333333,
+    'frigidBond.enabled': 1,
+    'frigidBond.spellScaling': 1,
+  }],
 };
 
-const current = POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'in-scope');
+// Effective scope: trap/mine/banner supports wired 2026-12-27 still carry
+// the old deferred phaseStatus in the generated catalog.
+const current = POB_SUPPORT_GEMS.filter(row =>
+  row.phaseStatus === 'in-scope' || isWiredGemId(row.id));
 
 test('every current support has a named numerical example and deferred supports have no runtime', () => {
-  assert.equal(current.length, 221);
+  assert.equal(current.length, 222);
   assert.deepEqual(Object.keys(examples).sort(), current.map(row => row.effectId).sort());
-  for (const row of POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'deferred')) {
+  for (const row of POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'deferred' && !isWiredGemId(row.id))) {
     assert.equal(pobSupportRuntimeEffect(row.id), null);
     assert.equal(POB_SUPPORT_RUNTIME_PROFILES[row.id], undefined);
   }

@@ -188,7 +188,7 @@ test('永恒珠宝模拟：种子决定替换、同种子稳定、Historic 共�
   assert.notDeepEqual([...fx3.entries()].map(([id, e]) => [id, e.replaceStats]),
     [...fx1.entries()].map(([id, e]) => [id, e.replaceStats]));
   assert.ok(jewelLines(jewel).some(line => line.includes('模拟口径')));
-  assert.ok(jewelLines(jewel).some(line => line.includes('Doryani')));
+  assert.ok(jewelLines(jewel).some(line => line.includes('多里亚尼')));
   // Historic limit is shared across timeless + Historic eyes.
   const other = SOCKETS.find(x => x.branch !== 'witch');
   unlockSocket(s, other.branch);

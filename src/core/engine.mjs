@@ -2255,15 +2255,9 @@ function calculateStats(s,inactiveEquipment={},context){
       result.physicalPct=(result.physicalPct||0)+result.physicalDamageLifeCostSkillPct;
     if(result.fortify20DotTakenReducedPct&&(s.fortifyStacks||0)>=20)
       result.damageTakenFromDotPct-=result.fortify20DotTakenReducedPct;
-    if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
-      result.areaOfEffectPct+=result.finalRepeatAreaPct/(support.repeat||1);
     if(result.projectileSpeedToBowDamage&&isAttack
       &&s.equipment.weapon?.weaponType==='bow')
       result.attackPct+=result.projectileSpeedPct;
-    if(result.nonProjectileLightningChainBonus&&skill.tags.includes('闪电')
-      &&!skill.tags.includes('投射物')
-      &&((support.additionalChains||0)>0||skill.tags.includes('连锁')))
-      result.packExtraMultiplier=(result.packExtraMultiplier||0)+.2;
     if(shieldDefences){
       if(result.attackPctPerShieldDefence)
         result.attackPct+=Math.floor((shieldDefences.armor+shieldDefences.evasionRating)/75)
@@ -2361,6 +2355,14 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.armorMorePct)result.armor*=1+result.armorMorePct;
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
+  // Cluster folds that read linked-support fields (repeat count, extra
+  // chains) run here, after supportBonuses resolves them.
+  if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
+    result.areaOfEffectPct+=result.finalRepeatAreaPct/(support.repeat||1);
+  if(result.nonProjectileLightningChainBonus&&skill.tags.includes('闪电')
+    &&!skill.tags.includes('投射物')
+    &&((support.additionalChains||0)>0||skill.tags.includes('连锁')))
+    result.packExtraMultiplier=(result.packExtraMultiplier||0)+.2;
   // Trap/mine/banner contract keys (legendary batch produces these):
   // default + fold legacy alias channels, resolve deployment modes and
   // the placed-banner aura into the shared stat pools.

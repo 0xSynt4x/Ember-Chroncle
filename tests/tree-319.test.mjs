@@ -50,11 +50,13 @@ test('3.19 专精：55 类 302 效果 257 簇，簇→类型为原版映射', ()
   assert.equal(effects.length, 302);
   assert.equal(new Set(effects.map(effect => effect.effect)).size, 302);
   const selectable = effects.filter(effect => effect.stats);
-  // 83 selectable: 3.19 wording rules additionally settle axe rage,
+  // 86 selectable: 3.19 wording rules additionally settle axe rage,
   // claw life/mana on hit, reduced mana cost and totem action-speed floor;
   // scoped-range lines (brand attachment, melee strike range, sword
-  // strike range, totem placement range) settled 2026-12-28.
-  assert.equal(selectable.length, 83);
+  // strike range, totem placement range) settled 2026-12-28; overwhelm,
+  // impale overwhelm and bow far-crit channels are consumed by the engine,
+  // so their stale no-effect annotations dropped on regeneration.
+  assert.equal(selectable.length, 86);
   // 可选效果必须全行结算：无 unsupported、无 conditions、文案不带未结算。
   for (const effect of selectable) {
     assert.ok(!effect.unsupported?.length, String(effect.effect));

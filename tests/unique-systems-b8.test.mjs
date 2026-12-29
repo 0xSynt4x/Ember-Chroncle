@@ -287,9 +287,16 @@ test("Annihilation's Approach：Flame-Touched 自伤与肾上腺素", () => {
 test('B9 珠宝通道：未解决清单与整件排除收尾', () => {
   const unresolved = unresolvedUniqueJewelLines();
   assert.ok(unresolved.length <= 15, unresolved.join('\n'));
+  // Whole-item exclusions, each with its missing-system reason registered
+  // in UNIQUE_JEWEL_POOL_EXCLUSIONS (实现不了整件不进池).
   assert.deepEqual(Object.keys(UNIQUE_JEWEL_POOL_EXCLUSIONS).sort(),
-    ['ancient-waystones', 'corrupted-energy', 'dissolution-of-the-flesh',
-     'mutated-growth']);
+    ['ancient-waystones', 'combat-focus-cobalt', 'combat-focus-crimson',
+     'combat-focus-viridian', 'corrupted-energy', 'dead-reckoning',
+     'dissolution-of-the-flesh', 'divine-inferno', 'hazardous-research',
+     'inspired-learning', 'mutated-growth', 'overwhelming-odds',
+     'rapid-expansion', 'ring-of-blades', 'shattered-chains',
+     'spirit-guards', 'steel-spirit', 'unending-hunger', 'violent-dead',
+     'volley-fire', 'warriors-tale', 'winters-bounty']);
 });
 
 test('B9 珠宝状态机：Fragile Regrowth / 每秒流失充能 / 强度', () => {

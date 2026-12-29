@@ -143,8 +143,9 @@ test('flat 物理减伤与承伤转化改变承伤分量', () => {
   assert.ok(Math.abs((without.attack - withFlat.attack) -
     bramble.after.flatPhysicalReduction) < 1e-6);
   assert.equal(without.spell, withFlat.spell);
-  // Projectile/animal qualifiers have no enemy-side distinction: no leak.
-  assert.equal(uniqueLineStats('-150 Physical Damage taken from Projectile Attacks'), null);
+  // Projectile qualifier settles by enemy source tag in unique-systems;
+  // the text channel is cut to prevent double counting.
+  assert.deepEqual(uniqueLineStats('-150 Physical Damage taken from Projectile Attacks'), {cut: true});
   assert.equal(uniqueLineStats('-45 Physical Damage taken from Hits by Animals'), null);
 
   const cloak = equipUnique('Cloak of Flame');

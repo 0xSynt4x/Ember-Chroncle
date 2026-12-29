@@ -7,7 +7,7 @@ import {talentStatChanges} from '../src/ui/talent-view.mjs';
 test('cost-ranked search accounts for a tentative branch and preserves every match',()=>{
   const s=createGame('witch',44),frontier=[...s.allocated,...shortestTalentRoute(s.allocated,s.classId,'witch-0-10')];
   const matches=rankedTalentSearch('机制核心',frontier);
-  assert.equal(matches.length,49);assert.equal(matches[0].cost,0);
+  assert.equal(matches.length,43); // 3.19 主树基石数assert.equal(matches[0].cost,0);
   for(const [i,n] of matches.entries()){
     assert.equal(n.cost,shortestTalentRoute(frontier,s.classId,n.id).length);
     if(i)assert.ok(n.cost>=matches[i-1].cost);
