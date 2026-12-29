@@ -61,10 +61,10 @@ function sellCounter(pendingSell,notice){
         <button type="button" class="btn" data-action="shop-sell-cancel">取消</button>
       </span></div>`;
   }else{
-    body=`<p class="shop-sell-hint">拖行囊装备 / 药剂到此出售</p>
+    body=`<p class="shop-sell-hint">拖入出售 · <kbd>Ctrl</kbd> 点击直售</p>
       ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}`;
   }
-  return `<section class="shop-sell shopbag-sell" data-drop="shop" aria-label="出售柜台，只能出售行囊物品">
+  return `<section class="shop-sell shopbag-sell" data-drop="shop" aria-label="出售柜台，只能出售行囊物品；拖入出售，或按住 Ctrl 点击行囊物品直接出售">
     <h3>出售柜台</h3>${body}</section>`;
 }
 

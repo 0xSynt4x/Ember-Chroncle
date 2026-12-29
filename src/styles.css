@@ -835,6 +835,7 @@ dialog:has(.flask-settings) .modal-actions,dialog:has(.bag-settings-panel) .moda
 .shop-sell{margin-block-start:10px;padding:12px;border:1px dashed #86643d;background:#1b1712}
 .shop-sell h3{margin:0 0 6px;font-size:15px;color:var(--gold)}
 .shop-sell-hint{margin:0;font-size:13px;color:var(--muted);line-height:1.7}
+.shop-sell-hint kbd{padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--panel,#14161c);color:var(--gold);font:600 11px/1.6 var(--mono,monospace)}
 .shop-notice{margin:8px 0 0;color:#ff9d9d;font-size:13px}
 .shop-sell-preview{display:grid;gap:5px;font-size:14px}
 .shop-sell-preview small{color:var(--muted)}

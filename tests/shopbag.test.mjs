@@ -65,7 +65,7 @@ test('￥ 打开后右侧仓库区换成商店，铸造页无 ￥ 无留白',()=
   assert.match(html,/￥ 商店/);
   assert.doesNotMatch(html,/stash-grid/,'商店打开时仓库区被整体替换');
   assert.match(html,/shopbag-yen active/);
-  assert.match(html,/拖行囊装备 \/ 药剂到此出售/);
+  assert.match(html,/拖入出售 · <kbd>Ctrl<\/kbd> 点击直售/,'柜台说明含 Ctrl 直售');
   const craft=render(s,{hideStash:true});
   assert.doesNotMatch(craft,/shopbag-toggle|shopbag-spacer|shopbag-shop/);
 });
