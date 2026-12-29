@@ -993,7 +993,9 @@ function grantMinionsForEvent(s,r,support,event){
   const effectId=offered?'SupportHiveborn':'SupportLivingLightning';
   const grantedEffects=support?.grantedEffects?.filter(grant=>grant.supportEffectId===effectId);
   if(!grantedEffects?.length)return;
-  const sourceId=s.activeGemInstanceId??s.equipment[s.socketSlot]?.sockets?.gemIds[0];
+  // Explicit source only: no 1号孔/socketSlot fallback.
+  const sourceId=s.activeGemInstanceId;
+  if(!sourceId||!s.gemInstances[sourceId])return;
   const key=sourceId+':'+effectId;
   let ticks=grantEventTicks.get(s.allies);
   if(!ticks){ticks=new Map();grantEventTicks.set(s.allies,ticks);}
@@ -1001,14 +1003,14 @@ function grantMinionsForEvent(s,r,support,event){
   ticks.set(key,s.elapsed);
   const bonuses={trigger:support.trigger,grantedEffects};
   const result=advancePobSupportEvent(bonuses,{}, {...event,now:s.elapsed*1000},()=>randomDraw(s));
-  for(const grant of result.granted)triggerMinionGrantedEffect(s,r,grant);
+  for(const grant of result.granted)triggerMinionGrantedEffect(s,r,grant,sourceId);
 }
 
-export function triggerMinionGrantedEffect(s,r,grant){
+export function triggerMinionGrantedEffect(s,r,grant,sourceId=s.activeGemInstanceId){
   const spec=minionGrantProfile(grant);
   if(!spec||!s.enemy||!['minion','off'].includes(s.allies.mode))return 0;
-  const sourceId=s.activeGemInstanceId??s.equipment[s.socketSlot]?.sockets?.gemIds[0];
-  if(!s.gemInstances[sourceId])return 0;
+  // Fail closed without an explicit source gem instance.
+  if(!sourceId||!s.gemInstances[sourceId])return 0;
   const army=s.allies;
   const queue=army.grantRecovery?.[sourceId]?.[spec.family]?.filter(at=>at>s.elapsed+1e-9)??[];
   if(queue.length>=spec.storedUses)return 0;

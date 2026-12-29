@@ -208,7 +208,6 @@ test('真实弓局部等级前缀提高当前主技能效用，切换连接部�
   state.inventory.push(body);
   const equipped = perform(state,'equip',{id:body.id,slot:'body'});
   assert.ok(equipped.ok,equipped.message);
-  assert.ok(perform(state,'socket',{id:'body'}).ok);
   const linkedIds=weapon.sockets.gemIds.filter(Boolean);
   for(const [index,id] of weapon.sockets.gemIds.entries()) {
     if(id)assert.ok(perform(state,'gem-unsocket',{slot:'weapon',index}).ok);

@@ -200,7 +200,6 @@ test('真实装备词缀与手动同名辅助只计一次，失配或属性不�
   }
   state.inventory.push(gloves);
   assert.ok(perform(state,'equip',{id:gloves.id}).ok);
-  assert.ok(perform(state,'socket',{id:'gloves'}).ok);
   const activeGroup=equippedGemGroups(state).find(group=>group.active.length>0);
   assert.ok(activeGroup);
   const main=activeGroup.active[0];

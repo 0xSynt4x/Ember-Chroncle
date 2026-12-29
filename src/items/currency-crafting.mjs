@@ -96,6 +96,7 @@ function socketOrbError(item,id){
   if(!limit)return '此装备没有插槽。';
   if(rule.locked)return '该传奇的插槽无法修改。';
   if(id.endsWith('jeweller')&&rule.fixed)return '该传奇的插槽数量固定，无法修改。';
+  if(id.endsWith('fusing')&&rule.fixed)return '该传奇的插槽连接固定，无法修改。';
   if(id.endsWith('chromatic')&&(rule.colors||rule.white))return '该传奇的插槽颜色固定，无法修改。';
   if(!id.endsWith('jeweller')&&!item.sockets?.colors.length)
     return id.startsWith('tainted-')?'此装备尚无插槽，先用污秽工匠石重随机孔数。':'此装备尚无插槽，先用工匠石开孔。';

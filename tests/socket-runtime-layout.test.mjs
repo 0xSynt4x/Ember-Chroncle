@@ -4,7 +4,9 @@ import {applyBase, baseDefinition, ITEM_BASES} from '../src/items/item-bases.mjs
 import {applyExtraCraft} from '../src/items/currency-crafting.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 import {applyPobUnique, POB_UNIQUES, pobUniquesForSlot} from '../src/items/pob-uniques.mjs';
-import {effectiveSupports, socketAction, socketInfo, validateSockets} from '../src/items/sockets.mjs';
+import {effectiveSupports, gemColors, socketColorMatches, socketInfo, validateSockets} from '../src/items/sockets.mjs';
+import {perform, createGame, getStats} from '../src/core/engine.mjs';
+import {gemCostInfo} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {syncUniqueSockets} from '../src/items/unique-sockets.mjs';
 import {random} from '../src/core/systems.mjs';
@@ -48,30 +50,30 @@ test('socket validation rejects the old shape and any persisted legacy fields', 
 
   item.sockets = null;
   assert.throws(() => validateSockets(item), /插槽/);
-  assert.throws(() => socketAction(socketState(item), 'add'), /插槽/);
+  assert.throws(() => socketInfo(socketState(item)), /插槽/);
 });
 
-test('socket currency opens, connects and paints holes without losing instance references', () => {
-  const unopened=ordinaryWeapon('weapon-unopened');
-  delete unopened.sockets;
-  const openingState=socketState(unopened);
-  assert.equal(socketAction(openingState,'add').ok,true);
-  assert.deepEqual(unopened.sockets,{colors:['绿','绿','绿'],gemIds:[null,null,null],linkGroups:[[0,1],[2]]});
-
-  const item = ordinaryWeapon();
-  const state = socketState(item);
-  const main=placeGem(state,item,0,'heavy');
-
-  assert.equal(socketAction(state, 'add').ok, true);
-  assert.deepEqual(item.sockets, {
-    colors:['白','白','绿'], gemIds:[main.id,null,null], linkGroups:[[0,1],[2]],
-  });
-  assert.equal(socketAction(state, 'link').ok, true);
-  assert.deepEqual(item.sockets.linkGroups, [[0,1,2]]);
-  assert.equal(socketAction(state, 'paint1').ok, true);
-  assert.deepEqual(item.sockets.colors, ['白','红','绿']);
-  assert.deepEqual(item.sockets.gemIds, [main.id,null,null]);
-  assert.equal(validateSockets(item), undefined);
+test('socket orbs reroll through currency crafting; no deterministic add/link/paint channel', () => {
+  const s = createGame('witch', 7);
+  s.level = 100;
+  s.currency.jeweller = 3; s.currency.fusing = 3; s.currency.chromatic = 3;
+  const weapon = s.equipment.weapon;
+  const mainId = weapon.sockets.gemIds[0];
+  for (const action of ['add', 'link', 'paint0', 'weapon']) {
+    assert.equal(perform(s, 'socket', {id:action}).ok, false, action);
+  }
+  assert.equal(s.currency.jeweller, 3);
+  assert.ok(perform(s, 'craft', {id:weapon.id, currency:'jeweller'}).ok);
+  assert.equal(s.currency.jeweller, 2);
+  assert.ok(weapon.sockets.colors.length >= 1);
+  assert.equal(validateSockets(weapon), undefined);
+  assert.ok(perform(s, 'craft', {id:weapon.id, currency:'chromatic'}).ok);
+  assert.equal(s.currency.chromatic, 2);
+  assert.ok(weapon.sockets.colors.every(color => ['红','绿','蓝'].includes(color)));
+  assert.ok(perform(s, 'craft', {id:weapon.id, currency:'fusing'}).ok);
+  assert.equal(s.currency.fusing, 2);
+  assert.equal(validateSockets(weapon), undefined);
+  assert.ok(mainId);
 });
 
 test('socketInfo only offers supports in the first socket group and keeps granted supports', () => {
@@ -110,10 +112,13 @@ test('socketInfo only offers supports in the first socket group and keeps grante
 test('fixed unique sockets keep their layout and corruption shrink clears only removed refs', () => {
   const fixed = uniqueItem("Malachai's Artifice");
   assert.deepEqual(fixed.sockets, {colors:['白'],gemIds:[null],linkGroups:[[0]]});
-  const fixedState=socketState(fixed,'ring1');
+  const fixedState=createGame('witch', 11);
+  fixedState.equipment.ring1=fixed;
+  fixedState.currency.chromatic=3; fixedState.currency.jeweller=3;
   const before=structuredClone(fixed.sockets);
-  assert.equal(socketAction(fixedState,'paint0').ok,false);
-  assert.equal(socketAction(fixedState,'add').ok,false);
+  assert.equal(perform(fixedState,'socket',{id:'paint0'}).ok,false);
+  assert.equal(perform(fixedState,'craft',{id:fixed.id,currency:'chromatic'}).ok,false);
+  assert.equal(perform(fixedState,'craft',{id:fixed.id,currency:'jeweller'}).ok,false);
   assert.deepEqual(fixed.sockets,before);
 
   const item=uniqueItem("Maloney's Mechanism",'unique-2');
@@ -202,4 +207,126 @@ test('socketInfo finds the active gem at any socket position and recognises PoB 
   assert.equal('source' in info, false);
   assert.deepEqual(effectiveSupports(state, info),
     ['pob-support-efficacy', 'added-cold']);
+});
+
+test('socketInfo derives primary from all equipment and follows dragged gems', () => {
+  const weapon = ordinaryWeapon('weapon-main');
+  const bodyBase = ITEM_BASES.find(item => item.english === 'Padded Vest');
+  const body = {id:'body-main', slot:'body', baseId:bodyBase.id, rarity:'rare',
+    prefixes:[], suffixes:[], sockets:createSocketLayout(['白','白'], [[0,1]])};
+  const state = socketState(weapon, 'weapon');
+  state.equipment.body = body;
+  state.socketSlot = 'weapon'; // stale legacy field must not pin the main link
+  const main = placeGem(state, body, 0, 'heavy', {level:20});
+  placeGem(state, body, 1, 'haste', {level:20});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  let info = socketInfo(state, stats);
+  assert.equal(info.mainEquipmentSlot, 'body');
+  assert.equal(info.mainInstanceId, main.id);
+  assert.deepEqual(info.active, ['haste']);
+  // Drag the main gem to the weapon: main link follows, support left
+  // behind in the body group reports as truly paused (no target).
+  weapon.sockets.gemIds[0] = main.id;
+  body.sockets.gemIds[0] = null;
+  info = socketInfo(state, stats);
+  assert.equal(info.mainEquipmentSlot, 'weapon');
+  assert.deepEqual(info.active, []);
+  const stranded = info.instances.find(entry => entry.definitionId === 'haste');
+  assert.equal(stranded.status, 'inactive');
+  assert.match(stranded.reason, /未连接主动技能/);
+});
+
+test('aura, warcry and curse gems never stand in for the main skill', () => {
+  const item = ordinaryWeapon('weapon-nonmain');
+  item.sockets = createSocketLayout(['白','白','白'], [[0],[1],[2]]);
+  const state = socketState(item, 'weapon');
+  placeGem(state, item, 0, 'pob-anger', {level:20});
+  placeGem(state, item, 1, 'pob-rallying-cry', {level:20});
+  placeGem(state, item, 2, 'pob-flammability', {level:20});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  const info = socketInfo(state, stats);
+  assert.equal(info.mainDefinitionId, null);
+  assert.equal(info.mainActive, false);
+  assert.match(info.mainReason, /尚未镶嵌主技能/);
+  assert.ok(info.instances.every(entry => entry.status !== 'main'));
+});
+
+test('duplicate same-name supports keep highest level once for mana and effect', () => {
+  const item = ordinaryWeapon('weapon-dupe');
+  item.sockets = createSocketLayout(['白','白','白'], [[0,1,2]]);
+  const state = socketState(item, 'weapon');
+  state.level = 100;
+  state.gems = {heavy:{level:20,xp:0}, haste:{level:20,xp:0}};
+  state.gemQuality = {heavy:0, haste:0};
+  state.supports = ['haste'];
+  placeGem(state, item, 0, 'heavy', {level:20});
+  const low = placeGem(state, item, 1, 'haste', {level:10});
+  const high = placeGem(state, item, 2, 'haste', {level:20});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  const info = socketInfo(state, stats);
+  assert.deepEqual(info.active, ['haste']);
+  assert.deepEqual(effectiveSupports(state, info), ['haste']);
+  const loser = info.instances.find(entry => entry.instanceId === low.id);
+  assert.equal(loser.status, 'inactive');
+  assert.match(loser.reason, /同名辅助已由更高等级/);
+  const winner = info.instances.find(entry => entry.instanceId === high.id);
+  assert.equal(winner.status, 'active');
+  // Mana multiplier applies once, not squared.
+  const cost = gemCostInfo(state, stats, info);
+  const single = gemCostInfo(state, stats,
+    {...info, active:['haste'], grants:[]});
+  assert.equal(cost.multiplier, single.multiplier);
+  assert.ok(cost.multiplier > 1 && cost.multiplier < 2);
+});
+
+test('matched counts explicit colour matches only, multi-colour included, white excluded', () => {
+  assert.deepEqual(gemColors({attributeColors:['red','green']}), ['红','绿']);
+  assert.equal(socketColorMatches('白', {attributeColors:['red']}), false);
+  assert.equal(socketColorMatches('绿', {attributeColors:['red','green']}), true);
+  assert.equal(socketColorMatches('蓝', {attributeColors:['red','green']}), false);
+  const item = ordinaryWeapon('weapon-matched');
+  // heavy is red, multistrike is red/green, haste is green.
+  item.sockets = createSocketLayout(['蓝','绿','白'], [[0,1,2]]);
+  const state = socketState(item, 'weapon');
+  placeGem(state, item, 0, 'heavy', {level:20});
+  placeGem(state, item, 1, 'multistrike', {level:20});
+  placeGem(state, item, 2, 'haste', {level:20});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  const info = socketInfo(state, stats);
+  assert.equal(info.mainActive, true, info.mainReason);
+  // Main in blue socket: no match. Multistrike in green: match.
+  // Haste in white: no match.
+  assert.equal(info.matched, 1);
+});
+
+test('other link groups report instance status: non-main versus truly paused', () => {
+  const bodyBase = ITEM_BASES.find(entry => entry.english === 'Padded Vest');
+  const item = {id:'body-groups', slot:'body', baseId:bodyBase.id, rarity:'rare',
+    prefixes:[], suffixes:[],
+    sockets:createSocketLayout(['白','白','白','白','白'], [[0,1],[2,3],[4]])};
+  const state = socketState(item, 'body');
+  state.equipment.weapon = ordinaryWeapon('weapon-groups');
+  placeGem(state, item, 0, 'heavy', {level:20});
+  placeGem(state, item, 1, 'haste', {level:20});
+  placeGem(state, item, 2, 'fireball', {level:20});
+  const otherSupport = placeGem(state, item, 3, 'faster-casting', {level:20});
+  const stranded = placeGem(state, item, 4, 'culling', {level:20});
+  const stats = {activeEquipment:state.equipment, inactiveEquipment:{},
+    strength:200, dexterity:200, intelligence:200};
+  const info = socketInfo(state, stats);
+  assert.equal(info.mainDefinitionId, 'heavy');
+  const other = info.instances.find(entry => entry.instanceId === otherSupport.id);
+  assert.equal(other.status, 'non-main');
+  assert.equal(other.reason, '非主连组');
+  assert.equal(other.isMainGroup, false);
+  const alone = info.instances.find(entry => entry.instanceId === stranded.id);
+  assert.equal(alone.status, 'inactive');
+  assert.match(alone.reason, /未连接主动技能/);
+  assert.ok(!info.inactive.includes('faster-casting'));
+  assert.ok(info.inactive.includes('culling'));
+  assert.equal(info.groups.filter(group => group.isMainGroup).length, 1);
 });

@@ -18,8 +18,11 @@ function setup(gemIds, supportIds = []) {
     const instance = createGemInstance(s, id, {level:id.includes('minion-pact')?1:20});
     const result = perform(s, 'gem-socket', {slot:'body', index:index++, id:instance.id});
     assert.ok(result.ok, result.message);
+    return instance.id;
   };
-  place('fireball');
+  // The body link is the primary group under test; the starter weapon
+  // gem must not win primary derivation by slot order.
+  s.activeGemInstanceId = place('fireball');
   gemIds.forEach(place);
   supportIds.forEach(place);
   s.running = true;

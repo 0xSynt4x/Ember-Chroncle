@@ -54,9 +54,12 @@ export function gemLevelInfo(s, id = s.skillId, stats, layout) {
   const dataId = id?.startsWith('curse-support-') ? 'mechanic-curse-' + id.slice('curse-support-'.length) : id;
   if (!GEM_LEVEL_DATA[dataId]) return {base, bonus:0, level:base, cap:20};
   const sockets = layout ?? stats?.gemLayout ?? socketInfo(s, stats);
-  const persistentSocketed = equippedGemGroups(s).some(group =>
-    group.persistent.some(member => member.definition?.id === id));
-  const socketed = id === s.skillId ? sockets.mainOK : sockets.active.includes(id) || persistentSocketed;
+  // Real socketed判定 from instance-level layout: the gem is in an
+  // equipped link group and not paused by suspended equipment.
+  const socketed = sockets.instances?.some(entry =>
+    entry.definitionId === id && entry.instanceId &&
+    ['main','active','non-main'].includes(entry.status))
+    ?? (sockets.mainDefinitionId === id || sockets.active.includes(id));
   return resolveGemLevel(dataId, base, stats ?? gemEquipmentStats(s), socketed);
 }
 export const effectiveGemLevel = (s, id, stats, layout) => gemLevelInfo(s, id, stats, layout).level;
@@ -70,7 +73,7 @@ export function supportSource(s, id, stats, layout = stats?.gemLayout ?? socketI
     best = {...info, kind:'manual'};
   }
   for (const grant of layout.grants) {
-    if (grant.id !== id || grant.reason) continue;
+    if (grant.id !== id || grant.reason || grant.appliesToMain === false) continue;
     const cap = GEM_LEVEL_DATA[id].cap;
     const level = clamp(grant.level, 1, cap);
     if (!best || level > best.level) {

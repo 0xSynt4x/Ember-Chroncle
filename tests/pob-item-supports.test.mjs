@@ -73,9 +73,13 @@ function item(s, english, influence, ids, sockets = 2) {
 
 function equip(s, ...args) {
   const gear = item(s, ...args);
+  const main = equippedGemGroups(s).flatMap(group => group.active)[0];
   act(s, 'equip', gear.id);
-  act(s, 'socket', gear.slot);
-  if (gear.sockets?.gemIds?.length) act(s, 'skill', s.skillId);
+  // Drag the main gem onto the host item; the main link follows it.
+  if (gear.sockets?.gemIds?.length && main) {
+    const moved = perform(s, 'gem-socket', {slot:gear.slot, index:0, id:main.instance.id});
+    assert.ok(moved.ok, moved.message);
+  }
   return gear;
 }
 
@@ -133,17 +137,22 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   s.currency.transmute = 2;
   s.currency.chromatic = 2;
   s.currency.jeweller = 1;
-  act(s, 'socket', 'add');
-  act(s, 'skill', s.skillId);
+  // Socket orbs reroll through currency crafting only.
+  assert.equal(perform(s, 'socket', {id:'add'}).ok, false);
+  assert.ok(perform(s, 'craft', {id:gloves.id, currency:'jeweller'}).ok);
+  assert.ok(gloves.sockets.colors.length >= 1);
+  const main = equippedGemGroups(s).flatMap(group => group.active)[0];
+  assert.ok(perform(s, 'gem-socket', {slot:'gloves', index:0, id:main.instance.id}).ok);
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
-  act(s, 'socket', 'paint0');
-  assert.equal(gloves.sockets.colors[0], '绿');
+  assert.ok(perform(s, 'craft', {id:gloves.id, currency:'chromatic'}).ok);
+  assert.ok(['红','绿','蓝'].includes(gloves.sockets.colors[0]));
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   assert.match(renderSkillTiles(s, {icon:() => ''}), /迅捷辅助 等级20/);
   gloves.sockets.colors[0] = '白';
-  act(s, 'socket', 'weapon');
+  // Dragging the main gem back to the weapon makes the grant non-main.
+  assert.ok(perform(s, 'gem-socket', {slot:'weapon', index:0, id:main.instance.id}).ok);
   assert.deepEqual(effectiveSupports(reload(s)), []);
-  act(s, 'socket', 'gloves');
+  assert.ok(perform(s, 'gem-socket', {slot:'gloves', index:0, id:main.instance.id}).ok);
   assert.equal(supportBonuses(s).attackSpeed, 1.44);
   const witch = character('witch');
   equip(witch, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3']);

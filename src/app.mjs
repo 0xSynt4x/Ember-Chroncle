@@ -50,7 +50,7 @@ import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,raritySh
 import {createTalentView} from './ui/talent-view.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
-import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip} from './ui/skill-tiles.mjs';
+import {renderSkillTiles,bindSkillCodexFilters,updateGemTileEffects,gemTileTip,supportPaused} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
 import {uniqueFlaskDisplayLines} from './items/unique-flasks.mjs';
@@ -1124,7 +1124,7 @@ function inspectGem(kind,id){
   const copy=structuredClone(state),result=perform(copy,'support',{id});
   const before=getStats(state),after=getStats(copy);
   const diff=result.ok?`<p class="gem-delta">DPS ${num(before.dps)} → ${num(after.dps)}<br>生命 ${before.maxHp} → ${after.maxHp}</p>`:'';
-  const paused=!main&&socketInfo(selected?state:copy).inactive.includes(id);
+  const paused=!main&&supportPaused(socketInfo(selected?state:copy),id);
   const action=selected?'卸下':paused?'保留暂停':'连接';
   const confirm=result.ok?`<button class="btn primary" data-action="confirm-gem" data-kind="support" data-id="${gem.id}">${action}</button>`:'';
   const status=selected?(paused?'已连接 · 暂停':'已连接'):'';

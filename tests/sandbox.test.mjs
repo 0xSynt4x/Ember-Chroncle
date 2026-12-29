@@ -37,9 +37,10 @@ for(const max of [false,true]){
     assert.equal(box.equipment.weapon.id,id);
     assert.ok(perform(box,'allocate',{nodeId:'pob-39821'}).ok);
     assert.ok(box.allocated.includes('pob-39821'));
-    // The crafted bow has no sockets, so open one with sandbox currency
-    // before socketing the replacement skill gem.
-    assert.ok(perform(box,'socket',{id:'add'}).ok);
+    // The crafted bow has no sockets, so open sockets with a jeweller
+    // orb through currency crafting before socketing the skill gem.
+    assert.ok(perform(box,'craft',{id,currency:'jeweller'}).ok);
+    assert.ok(box.equipment.weapon.sockets.colors.length>=1);
     assert.ok(perform(box,'skill',{skillId:'ice-shot'}).ok);
     assert.equal(box.skillId,'ice-shot');
     assert.deepEqual(live,control);

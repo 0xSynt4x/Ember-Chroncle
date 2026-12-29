@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, generateItem, getStats} from '../src/core/engine.mjs';
+import {createGame, generateItem, getStats, perform} from '../src/core/engine.mjs';
 import {POB_UNIQUES, pobUniqueLines, pobUniqueStats} from '../src/items/pob-uniques.mjs';
-import {socketAction, validateSockets} from '../src/items/sockets.mjs';
+import {validateSockets} from '../src/items/sockets.mjs';
 import {syncUniqueSockets} from '../src/items/unique-sockets.mjs';
 import {grantWhiteSockets} from '../src/items/corruption.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
@@ -97,11 +97,11 @@ test('固定颜色/锁定/无插槽传奇拒绝改孔，普通与固定孔数装
   for (const english of ['Tabula Rasa', 'Skin of the Loyal', 'Oni-Goroshi', 'Profane Proxy']) {
     const {item, slot} = makeUnique(game, english);
     game.equipment[slot] = item;
-    game.socketSlot = slot;
     const colors = [...item.sockets.colors];
     const chromatic = game.currency.chromatic;
-    for (const action of ['paint0', 'add', 'link']) {
-      assert.equal(socketAction(game, action).ok, false, `${english} ${action}`);
+    for (const currency of ['chromatic', 'jeweller', 'fusing']) {
+      assert.equal(perform(game, 'craft', {id:item.id, currency}).ok, false,
+        `${english} ${currency}`);
     }
     assert.deepEqual(item.sockets.colors, colors, english);
     assert.equal(game.currency.chromatic, chromatic, english);
@@ -112,26 +112,23 @@ test('固定颜色/锁定/无插槽传奇拒绝改孔，普通与固定孔数装
 
   const kaom = makeUnique(game, "Kaom's Heart");
   game.equipment[kaom.slot] = kaom.item;
-  game.socketSlot = kaom.slot;
-  assert.equal(socketAction(game, 'add').ok, false);
+  assert.equal(perform(game, 'craft', {id:kaom.item.id, currency:'jeweller'}).ok, false);
   assert.equal(kaom.item.sockets, undefined);
 
-  // Ordinary rare body armour can still be painted.
+  // Ordinary rare body armour can still be recoloured by chromatic orb.
   const rare = generateItem(game, 80, 'rare', 'body');
   game.equipment.body = rare;
-  game.socketSlot = 'body';
-  const before = rare.sockets.colors[0];
-  assert.equal(socketAction(game, 'paint0').ok, true);
-  assert.notEqual(rare.sockets.colors[0], before);
+  const chromaticBefore = game.currency.chromatic;
+  assert.equal(perform(game, 'craft', {id:rare.id, currency:'chromatic'}).ok, true);
+  assert.equal(game.currency.chromatic, chromaticBefore - 1);
+  assert.ok(rare.sockets.colors.every(color => ['红','绿','蓝'].includes(color)));
 
-  // Fixed socket count without fixed colour (Essence Worm) can be painted,
-  // as in the original.
+  // Fixed socket count without fixed colour (Essence Worm) can be
+  // recoloured, as in the original.
   const worm = makeUnique(game, 'Essence Worm');
   game.equipment[worm.slot] = worm.item;
-  game.socketSlot = worm.slot;
-  const wormBefore = worm.item.sockets.colors[0];
-  assert.equal(socketAction(game, 'paint0').ok, true);
-  assert.notEqual(worm.item.sockets.colors[0], wormBefore);
+  assert.equal(perform(game, 'craft', {id:worm.item.id, currency:'chromatic'}).ok, true);
+  assert.ok(['红','绿','蓝'].includes(worm.item.sockets.colors[0]));
 });
 
 test('固定孔色校验与同步：旧布局转白袍恢复白孔，改色/拆连被校验拒绝', () => {

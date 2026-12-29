@@ -111,8 +111,6 @@ function installGem(game, definitionId, {slot = 'weapon', index = 0, level = 1, 
   const instance = createGemInstance(game, definitionId, {level, quality});
   const result = perform(game, 'gem-socket', {slot, index, id:instance.id});
   assert.ok(result.ok, result.message);
-  const selected = perform(game, 'socket', {id:slot});
-  assert.ok(selected.ok, selected.message);
   return instance;
 }
 
@@ -504,7 +502,7 @@ test('诗人之笔按角色等级整档提高宝石与攻击伤害，实用主�
   assert.equal(body.sockets.gemIds[0], gem.id);
   assert.equal(equippedGemGroups(game).flatMap(group => group.active)
     .some(active => active.instance?.id === gem.id), true);
-  runAction(game, 'socket', {id:'weapon'});
+  assert.equal(perform(game, 'socket', {id:'weapon'}).ok, false);
   assert.equal(pobUniqueStats(amulet, game).global.maxHp, 120);
 });
 

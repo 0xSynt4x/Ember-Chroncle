@@ -100,22 +100,27 @@ test('unique socket limits, colors, and fixed layouts survive save and load', ()
   assert.equal(socketLimit(crown), 1);
   assert.equal(crown.sockets.colors.length, 1);
   crown.sockets.colors[0] = '蓝';
-  act(state, 'socket', {id: 'helmet'});
+  // No deterministic socket channel; fixed count/link reject orbs.
   reject(state, 'socket', {id: 'add'});
-  reject(state, 'socket', {id: 'link'});
+  state.currency.jeweller = 1; state.currency.fusing = 1;
+  reject(state, 'craft', {id:crown.id, currency:'jeweller'});
+  reject(state, 'craft', {id:crown.id, currency:'fusing'});
 
-  // Paint cycles red/green/blue only; white comes from Vaal corruption.
-  for (const [key, min, max] of [
-    ['lightning', 16, 144],
-    ['fire', 64, 96],
-    ['cold', 56, 88],
-    ['lightning', 16, 144],
+  // Socket colour drives the crown's element; chromatic orbs reroll
+  // it through crafting (red/green/blue only, white from Vaal).
+  for (const [color, key, min, max] of [
+    ['蓝', 'lightning', 16, 144],
+    ['红', 'fire', 64, 96],
+    ['绿', 'cold', 56, 88],
+    ['蓝', 'lightning', 16, 144],
   ]) {
+    crown.sockets.colors[0] = color;
     const stats = pobUniqueStats(crown, state).global;
     assert.deepEqual(Object.keys(stats).filter(field => field.endsWith('Min')), [key + 'Min']);
     assert.equal(stats[key + 'Min'], min);
     assert.equal(stats[key + 'Max'], max);
-    act(state, 'socket', {id: 'paint0'});
+    act(state, 'craft', {id:crown.id, currency:'chromatic'});
+    assert.ok(['红','绿','蓝'].includes(crown.sockets.colors[0]));
   }
 
   assert.equal(state.currency.chromatic, 0);
@@ -149,8 +154,8 @@ test('fixed white unique sockets and zero-socket items reject alterations', () =
   state.currency.chromatic = 2;
   const ring = state.equipment.ring1 = unique(state, "Malachai's Artifice");
   assert.deepEqual(ring.sockets.colors, ['白']);
-  act(state, 'socket', {id: 'ring1'});
   reject(state, 'socket', {id: 'paint0'});
+  reject(state, 'craft', {id:ring.id, currency:'chromatic'});
 
   ring.sockets.colors[0] = '蓝';
   assert.throws(() => validateSockets(ring), /插槽/);
@@ -159,7 +164,8 @@ test('fixed white unique sockets and zero-socket items reject alterations', () =
   const body = state.equipment.body = unique(state, "Kaom's Heart");
   assert.equal(socketLimit(body), 0);
   assert.equal(body.sockets, undefined);
-  reject(state, 'socket', {id: 'body'});
+  state.currency.jeweller = 1;
+  reject(state, 'craft', {id:body.id, currency:'jeweller'});
 });
 
 test('ordinary equipment bases keep their PoB socket limits', () => {
@@ -187,38 +193,30 @@ test('ordinary equipment bases keep their PoB socket limits', () => {
   assert.equal(oneHandedBase.socketLimit, 3);
 });
 
-test('socket operations preserve link groups, color edits, costs, and equipment limits', () => {
+test('socket orbs reroll count, links and colours through crafting only', () => {
   const state = makeCharacter();
   const body = generateItem(state, 1, 'normal', 'body');
-  delete body.sockets; // fixture for the add-from-no-sockets operation
+  delete body.sockets;
   state.equipment.body = body;
   state.currency.jeweller = 10;
   state.currency.fusing = 10;
   state.currency.chromatic = 2;
 
-  act(state, 'socket', {id: 'body'});
-  act(state, 'socket', {id: 'add'});
-  assert.deepEqual(body.sockets.linkGroups, [[0, 1], [2]]);
-  act(state, 'socket', {id: 'add'});
-  assert.deepEqual(body.sockets.linkGroups, [[0, 1], [2], [3]]);
-  const beforePaint = body.sockets.colors[2];
-  assert.ok(['红', '绿', '蓝'].includes(beforePaint));
-  act(state, 'socket', {id: 'paint2'});
-  assert.ok(['红', '绿', '蓝'].includes(body.sockets.colors[2]));
-  assert.notEqual(body.sockets.colors[2], beforePaint);
-  act(state, 'socket', {id: 'link'});
-
-  while (body.sockets.colors.length < socketLimit(body)) {
-    act(state, 'socket', {id: 'add'});
-    act(state, 'socket', {id: 'link'});
-  }
-  act(state, 'socket', {id: 'link'});
-
-  assert.deepEqual(socketGroups(body).map(group => group.indexes), [[0, 1, 2, 3, 4, 5]]);
-  assert.equal(state.currency.jeweller, 6);
-  assert.equal(state.currency.fusing, 6);
-  reject(state, 'socket', {id: 'add'});
-  reject(state, 'socket', {id: 'link'});
+  for (const action of ['add', 'link', 'paint0', 'body'])
+    reject(state, 'socket', {id: action});
+  act(state, 'craft', {id:body.id, currency:'jeweller'});
+  assert.equal(state.currency.jeweller, 9);
+  assert.ok(body.sockets.colors.length >= 1);
+  assert.ok(body.sockets.colors.length <= socketLimit(body));
+  assert.equal(validateSockets(body), undefined);
+  act(state, 'craft', {id:body.id, currency:'chromatic'});
+  assert.equal(state.currency.chromatic, 1);
+  assert.ok(body.sockets.colors.every(color => ['红','绿','蓝'].includes(color)));
+  act(state, 'craft', {id:body.id, currency:'fusing'});
+  assert.equal(state.currency.fusing, 9);
+  assert.equal(validateSockets(body), undefined);
+  assert.deepEqual(socketGroups(body).flatMap(group => group.indexes),
+    body.sockets.colors.map((_, index) => index));
 });
 
 test('gem instances can replace, move between, and leave socket layouts', () => {

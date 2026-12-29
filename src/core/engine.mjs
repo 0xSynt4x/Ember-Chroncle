@@ -34,7 +34,7 @@ import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curse
 import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
-import {socketInfo,socketAction,validateSockets,SOCKET_CAP,gemColor} from '../items/sockets.mjs';
+import {socketInfo,validateSockets,SOCKET_CAP,socketColorMatches,supportEffectKey} from '../items/sockets.mjs';
 import {createSocketLayout,socketColorQuality} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
@@ -627,6 +627,9 @@ function syncSkillProjection(s) {
   const contexts = activeGemContexts(s);
   const active = contexts[0];
   s.skillId = active?.definition.id ?? CLASS_RULES[s.classId].skill;
+  // Legacy socketSlot consumers follow the primary gem's item; the
+  // main link itself is derived from all equipment in socketInfo.
+  if(active)s.socketSlot = active.equipmentSlot;
   s.supports = active?.supportInstances.filter(member => !member.sourceKind).map(member => member.definition.id) ?? [];
   // Reuse the projection objects: rebuilding the full gem catalogue
   // on every kill was pure allocation churn in long simulations.
@@ -651,24 +654,38 @@ function syncSkillProjection(s) {
 }
 
 function socketedSkillInstance(s, skillId) {
-  const preferredSlot = Object.hasOwn(SOCKET_CAP, s.socketSlot) ? s.socketSlot : 'weapon';
-  const slots = [preferredSlot, ...Object.keys(s.equipment).filter(slot => slot !== preferredSlot)];
-  const slot = slots.find(candidate => s.equipment[candidate]?.sockets?.gemIds?.length);
-  if (!slot) return {ok:false, message:'没有可用的技能石插槽。'};
-  const item = s.equipment[slot];
   const instance = Object.values(s.gemInstances).find(gem => gem.definitionId === skillId) ??
     createGemInstance(s, skillId);
-  const result = socketGemInstance(s, {itemId:item.id, socketIndex:0, instanceId:instance.id});
+  const groups = equippedGemGroups(s);
+  // Already socketed: keep its place, the main link follows the gem.
+  const existing = groups.flatMap(group => group.members)
+    .find(member => member.instance?.id === instance.id);
+  if (existing) {
+    syncSkillProjection(s);
+    return {ok:true, instance};
+  }
+  // Otherwise replace the current primary gem in its own group, or
+  // use the first socketed item when no primary exists yet.
+  const layout = socketInfo(s);
+  const primaryGroup = groups.find(group =>
+    group.itemId === layout.mainItemId &&
+    group.indexes.includes(layout.mainSocketIndex));
+  const slot = primaryGroup?.equipmentSlot ??
+    Object.keys(s.equipment).find(candidate => s.equipment[candidate]?.sockets?.gemIds?.length);
+  if (!slot) return {ok:false, message:'没有可用的技能石插槽。'};
+  const item = s.equipment[slot];
+  const socketIndex = primaryGroup ? layout.mainSocketIndex : 0;
+  const result = socketGemInstance(s, {itemId:item.id, socketIndex, instanceId:instance.id});
   if (!result.ok) return result;
-  s.socketSlot = slot;
   syncSkillProjection(s);
   return {ok:true, instance};
 }
 
 function toggleSocketedSupport(s, supportId) {
-  const preferredSlot = Object.hasOwn(SOCKET_CAP, s.socketSlot) ? s.socketSlot : 'weapon';
   const groups = equippedGemGroups(s);
-  const group = groups.find(candidate => candidate.equipmentSlot === preferredSlot && candidate.active.length) ??
+  const layout = socketInfo(s);
+  const group = groups.find(candidate => candidate.itemId === layout.mainItemId &&
+      candidate.indexes.includes(layout.mainSocketIndex)) ??
     groups.find(candidate => candidate.active.length);
   if (!group) return {ok:false, message:'请先装配主动技能石。'};
   const support = SUPPORTS.find(candidate => candidate.id === supportId);
@@ -690,7 +707,6 @@ function toggleSocketedSupport(s, supportId) {
     const result = socketGemInstance(s, {itemId:group.itemId, socketIndex:index, instanceId:instance.id});
     if (!result.ok) return result;
   }
-  s.socketSlot = group.equipmentSlot;
   syncSkillProjection(s);
   return {ok:true};
 }
@@ -1342,17 +1358,17 @@ function gemContextActionable(s, stats) {
 }
 
 function runtimeGemLayout(s, context, stats, inactiveEquipment) {
-  const itemReason = inactiveEquipment[context.equipmentSlot]?.reason;
-  const equippedItem = s.equipment[context.equipmentSlot];
-  const mainReason = itemReason
-    ? '装备暂停：' + itemReason
-    : !equippedItem ? '装备未启用。'
-      : skillWeaponReason(context.skill, s.equipment) || gemRequirementReason(s, context.skill.id, stats, context.instance.level);
-  const socketColors = context.group.indexes.map(index => context.item.sockets.colors[index]);
-  const mainOK = true;
-  const mainActive = !mainReason && mainOK;
+  // Instance-level reporting for every link group comes from
+  // socketInfo; the context item is injected because calculateStats
+  // trials run on the active-equipment subset. The runtime support
+  // selection (PoB eligibility + same-effect dedupe) stays
+  // authoritative for which supports actually apply.
+  const layout = socketInfo(s, {...stats, inactiveEquipment}, {
+    mainInstanceId: context.instance.id,
+    equipment: {...s.equipment, [context.equipmentSlot]: context.item},
+  });
   const supports = [];
-  if (mainActive) {
+  if (layout.mainActive) {
     for (const member of context.supportInstances) {
       // Item-injected supports (unique/corruption lines) have no
       // attribute or level requirements in the original.
@@ -1362,25 +1378,62 @@ function runtimeGemLayout(s, context, stats, inactiveEquipment) {
       }
     }
   }
-  return {
-    colors:socketColors,
-    links:context.group.indexes.length,
-    linkedIndexes:[...context.group.indexes],
-    activeSocketIndexes:supports.map(member => member.socketIndex),
-    mainSocketIndex:context.socketIndex ?? null,
-    mainDefinitionId:context.definition?.id ?? context.skill.id,
-    mainOK,
-    mainActive,
-    mainReason,
-    active:supports.filter(member => !member.sourceKind || member.sourceKind === 'cross')
-      .map(member => member.support.id),
-    inactive:[],
-    inactiveReasons:{},
-    matched:(context.qualityBonus > 0 ? 1 : 0) + supports.filter(member => member.qualityBonus > 0).length,
-    grants:supports.filter(member => member.sourceKind === 'affix' || member.sourceKind === 'unique').map(member => ({
-      id:member.support.id, level:member.instance.level, reason:'',
-    })),
-  };
+  const runtimeKeys = new Set(supports.map(member => supportEffectKey(member.support.id)));
+  const runtimeInstanceIds = new Set(supports.map(member => member.instance.id));
+  // SocketInfo dedupes by effective level (including socketed level
+  // bonuses the runtime selection does not see); keep its winner when
+  // the runtime picked the same effect through another source, and
+  // only drop winners the runtime excluded as ineligible/paused.
+  for (const entry of layout.instances) {
+    if (!entry.isMainGroup || entry.role !== 'support' || entry.status !== 'active') continue;
+    const runtimePicked = entry.sourceKind === 'grant'
+      ? runtimeKeys.has(supportEffectKey(entry.definitionId))
+      : runtimeInstanceIds.has(entry.instanceId) ||
+        runtimeKeys.has(supportEffectKey(entry.definitionId));
+    if (!runtimePicked) {
+      entry.status = 'inactive';
+      entry.reason = entry.reason || '同名辅助未生效（去重或不兼容）';
+    }
+  }
+  // Conversely, a support the runtime selection picked (e.g. through
+  // a type-adding chain socketInfo could not see) is really active;
+  // report it as such instead of leaving a stale paused reason.
+  for (const entry of layout.instances) {
+    if (!entry.isMainGroup || entry.role !== 'support' ||
+        entry.status !== 'inactive' || entry.sourceKind === 'grant') continue;
+    if (runtimeInstanceIds.has(entry.instanceId) &&
+        entry.reason.startsWith('不支持')) {
+      entry.status = 'active';
+      entry.reason = '';
+    }
+  }
+  const manualWinnerEntries = layout.instances.filter(entry =>
+    entry.isMainGroup && entry.role === 'support' && entry.status === 'active' &&
+    entry.sourceKind !== 'grant');
+  layout.active = manualWinnerEntries.map(entry => entry.definitionId);
+  layout.activeSocketIndexes = manualWinnerEntries.map(entry => entry.socketIndex);
+  const colorOf = entry => s.equipment[entry.equipmentSlot]?.sockets?.colors?.[entry.socketIndex]
+    ?? (entry.equipmentSlot === context.equipmentSlot
+      ? context.item.sockets?.colors?.[entry.socketIndex] : undefined);
+  layout.matched = (socketColorMatches(
+      context.item.sockets?.colors?.[context.socketIndex], context.definition) ? 1 : 0)
+    + manualWinnerEntries.filter(entry =>
+      socketColorMatches(colorOf(entry), gemDefinition(entry.definitionId))).length;
+  for (const grant of layout.grants) {
+    if (!grant.appliesToMain || grant.reason) continue;
+    const entry = layout.instances.find(candidate =>
+      candidate.isMainGroup && candidate.sourceKind === 'grant' &&
+      candidate.definitionId === grant.id);
+    if (entry && entry.status !== 'active')
+      grant.reason = entry.reason || '同名辅助未生效（去重或不兼容）';
+  }
+  const inactiveInstances = layout.instances.filter(entry =>
+    entry.role === 'support' && entry.status === 'inactive');
+  layout.inactive = [...new Set(inactiveInstances.map(entry => entry.definitionId))];
+  layout.inactiveReasons = {};
+  for (const entry of inactiveInstances)
+    layout.inactiveReasons[entry.definitionId] ??= entry.reason;
+  return layout;
 }
 
 function applyRejuvenationTotemStats(s, result) {
@@ -1613,7 +1666,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // Shards projectiles, Doomsower melee area, The Vertex mana cost,
   // Malachai's Artifice keystones) plus Doomsower's Vaal Pact gate.
   {
-    const mainItem = context?.item ?? s.equipment[s.socketSlot];
+    const mainItem = context?.item ?? null;
     const lines = mainItem ? itemSocketedLines(mainItem) : null;
     if (lines) {
       result.socketedExtraProjectiles = lines.extraProjectiles || 0;
@@ -7458,7 +7511,6 @@ export function perform(s,type,p={}){
       if(p.id==='recall')return allyAction(s,p.id,beforeStats);
       return outcome(false,'召唤物与图腾由当前有效来源自动部署。');
     }
-    case 'socket':res=socketAction(s,p.id);if(!res.ok)return res;break;
     case 'gem-socket':case 'gem-unsocket':{
       const item=s.equipment?.[p.slot];
       if(!item)return outcome(false,'该部位没有装备。');
@@ -7861,7 +7913,8 @@ export function perform(s,type,p={}){
       const toggled=toggleSocketedSupport(s,p.id);
       if(!toggled.ok)return outcome(false,toggled.message);
       const layout=socketInfo(s,getStats(s));
-      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':layout.inactive.length?'已保存配置，'+layout.inactive.length+' 项辅助暂停。请查看技能页。':'辅助连接已更新，成长经验分别保留。');break;
+      const pausedSupports=new Set((layout.instances??[]).filter(entry=>entry.role==='support'&&entry.status==='inactive').map(entry=>entry.instanceId??entry.definitionId+':'+entry.equipmentSlot)).size;
+      res=outcome(true,!layout.mainActive?'主技能暂停：'+layout.mainReason+'。辅助配置已保存。':pausedSupports?'已保存配置，'+pausedSupports+' 项辅助暂停。请查看技能页。':'辅助连接已更新，成长经验分别保留。');break;
     }
     case 'mine-threshold':{
       const stats=getStats(s);
@@ -8001,14 +8054,14 @@ export function perform(s,type,p={}){
   }
   if(s.masteries&&(type==='refund'||type==='refund-node'))pruneMasteries(s);
   if(s.jewels&&(type==='refund'||type==='refund-node'))pruneJewels(s);
-  if (['socket','gem-socket','gem-unsocket','equip','unequip','skill'].includes(type)) {
+  if (['gem-socket','gem-unsocket','equip','unequip','skill'].includes(type)) {
     syncSkillProjection(s);
     const equipped = new Set(activeGemContexts(s).map(context => context.instance.id));
     clearUnequippedActions(s, equipped);
     s.deployments.instances = s.deployments.instances.filter(instance => equipped.has(instance.sourceId));
   }
   // Changing a build preserves health ratio and cannot refill its shield.
-  if(['socket','gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','unveil','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster'].includes(type)){
+  if(['gem-socket','gem-unsocket','gem-reservation','gem-stance','equip','unequip','craft','unveil','bench','support','currency-use','allocate','allocate-path','refund','refund-node','ascend','skill','mastery','jewel','cluster'].includes(type)){
     reconcileMechanics(s);
     const after=getStats(s);
     const gainedChaosInoculation=!beforeStats.chaosInoculation&&after.chaosInoculation;

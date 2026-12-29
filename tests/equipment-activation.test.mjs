@@ -59,8 +59,9 @@ test('最终属性变化会级联停用装备，插槽效果暂停并在需求�
   mod(body, 'LocalIncreaseSocketedSupportGemLevelUber1');
   mod(body, 'Strength9');
   equip(s, body);
-  assert.ok(perform(s, 'socket', {id:'body'}).ok);
-  assert.ok(perform(s, 'skill', {skillId:'fireball'}).ok);
+  const fireballGem = Object.values(s.gemInstances).find(gem => gem.definitionId === 'fireball');
+  assert.ok(perform(s, 'gem-socket', {slot:'body', index:0, id:fireballGem.id}).ok);
+  assert.equal(socketInfo(s, getStats(s)).mainEquipmentSlot, 'body');
   assert.ok(perform(s, 'support', {id:'faster-casting'}).ok);
   const bodyStats = getStats(s);
   const bodyLayout = socketInfo(s, bodyStats);
@@ -88,7 +89,8 @@ test('最终属性变化会级联停用装备，插槽效果暂停并在需求�
   assert.equal(suspended.gemLayout.mainActive, false);
   assert.match(suspended.gemLayout.mainReason, /装备暂停/);
   assert.deepEqual(s.supports, ['faster-casting']);
-  assert.deepEqual(socketInfo(s).grants, []);
+  assert.ok(socketInfo(s).grants.some(grant =>
+    grant.id === 'crit-damage' && /装备暂停|非主连组/.test(grant.reason)));
   assert.equal('builtin' in socketInfo(s), false);
   assert.deepEqual(effectiveSupports(s), []);
   assert.equal(gemLevelInfo(s, 'faster-casting').bonus, 0);
@@ -119,9 +121,11 @@ test('最终属性变化会级联停用装备，插槽效果暂停并在需求�
   assert.equal(restored.inactiveEquipment.offhand, undefined);
   assert.equal(restored.gemLayout.mainActive, true);
   assert.equal(gemLevelInfo(loaded, 'faster-casting', restored).bonus, 1);
-  assert.ok(perform(loaded, 'socket', {id:'weapon'}).ok);
-  assert.ok(perform(loaded, 'skill', {skillId:'fireball'}).ok);
-  const restoredWandLayout = socketInfo({...loaded, socketSlot:'weapon'}, restored);
+  const restoredFireball = Object.values(loaded.gemInstances)
+    .find(gem => gem.definitionId === 'fireball');
+  assert.ok(perform(loaded, 'gem-socket', {slot:'weapon', index:0, id:restoredFireball.id}).ok);
+  const restoredWandLayout = socketInfo(loaded, getStats(loaded));
+  assert.equal(restoredWandLayout.mainEquipmentSlot, 'weapon');
   assert.ok(restoredWandLayout.grants.some(grant => grant.id === 'crit-damage' && !grant.reason));
 });
 

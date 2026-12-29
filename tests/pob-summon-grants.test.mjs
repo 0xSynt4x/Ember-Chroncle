@@ -131,7 +131,7 @@ test('Hiveborn triggers on a paid Offering, attacks with cold and expires after 
   }
   const restored = deserializeGame(serializeGame(state));
   const stats = getStats(restored);
-  assert.equal(triggerMinionGrantedEffect(restored, stats, stats.minionActionSupport.grantedEffects[0]), 0);
+  assert.equal(triggerMinionGrantedEffect(restored, stats, stats.minionActionSupport.grantedEffects[0], active), 0);
   advanceGame(restored, 2);
   assert.equal(restored.allies.lastAllyHit.actionId, 'MeleeComboCold');
   assert.ok(restored.enemy.chillTime > 0 && restored.allies.damage > 0);
@@ -172,16 +172,17 @@ test('Living Lightning stores five sequential charges per active gem and validat
   const active = firstSummon(state);
   const stats = getStats(state);
   const grant = stats.minionActionSupport.grantedEffects[0];
-  for (let i = 1; i < 5; i++) assert.equal(triggerMinionGrantedEffect(state, stats, grant), 1);
-  assert.equal(triggerMinionGrantedEffect(state, stats, grant), 0);
+  assert.equal(triggerMinionGrantedEffect(state, stats, grant), 0, 'no explicit source fails closed');
+  for (let i = 1; i < 5; i++) assert.equal(triggerMinionGrantedEffect(state, stats, grant, active), 1);
+  assert.equal(triggerMinionGrantedEffect(state, stats, grant, active), 0);
   const saved = serializeGame(state);
   const damaged = JSON.parse(saved);
   damaged.allies.grantRecovery[active][lightning].reverse();
   assert.throws(() => deserializeGame(JSON.stringify(damaged)), /充能/);
   const loaded = deserializeGame(saved);
   advanceGame(loaded, step);
-  assert.equal(triggerMinionGrantedEffect(loaded, getStats(loaded), grant), 1);
-  assert.equal(triggerMinionGrantedEffect(loaded, getStats(loaded), grant), 0);
+  assert.equal(triggerMinionGrantedEffect(loaded, getStats(loaded), grant, active), 1);
+  assert.equal(triggerMinionGrantedEffect(loaded, getStats(loaded), grant, active), 0);
   assert.equal(loaded.allies.units.length, 6);
 });
 

@@ -1,13 +1,17 @@
 import {SUPPORTS} from '../core/data.mjs';
-import {skillFor,skillForId,skillWeaponReason,canSupport} from '../skills/skill-data.mjs';
+import {skillForId,skillWeaponReason,canSupport} from '../skills/skill-data.mjs';
 import {baseDefinition,ITEM_BASES} from './item-bases.mjs';
 import {itemSupportGems} from './pob-mods.mjs';
 import {socketRules} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
-import {gemRequirementReason} from '../skills/gem-levels.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {gemRequirementReason,resolveGemLevel} from '../skills/gem-levels.mjs';
 import {resolvedEquipmentStats} from './equipment-requirements.mjs';
-import {createSocketLayout, socketGroups, validateSocketLayout, resizeSocketLayout} from './socket-layout.mjs';
+import {validateSocketLayout} from './socket-layout.mjs';
 import {gemDefinition} from '../skills/gem-instances.mjs';
+import {equippedGemGroups} from '../skills/gem-loadout.mjs';
+import {isBannerId} from '../skills/trap-mine-banner.mjs';
+import {pobSupportEligible} from '../skills/pob-support-eligibility.mjs';
 import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_DEFINITION} from '../skills/unique-socketed.mjs';
 
 export const SOCKET_CAP = {};
@@ -24,20 +28,25 @@ for (const unique of POB_UNIQUES) {
   if (limit) SOCKET_CAP[slot] = Math.max(SOCKET_CAP[slot] ?? 0, limit);
 }
 export const socketLimit = item => item?.uniqueId ? socketRules(item).limit : baseDefinition(item)?.socketLimit ?? 0;
-const palette=['红','绿','蓝'];
 const gems=new Map(SUPPORTS.map(g=>[g.id,g]));
 const colorNames={red:'红',green:'绿',blue:'蓝'};
-export function gemColor(g){
-  // PoB catalog rows carry the real attribute colour; hand-authored
-  // supports get it merged in from their source row as well.
-  for(const color of g?.attributeColors??[]){
-    if(colorNames[color])return colorNames[color];
-  }
+// A gem can carry several attribute colours (e.g. Multistrike is
+// red/green); every colour in the array matches its socket colour.
+export function gemColors(g){
+  const colors=[...new Set((g?.attributeColors??[])
+    .map(color=>colorNames[color]).filter(Boolean))];
+  if(colors.length)return colors;
   const tags=g?.tags||[];
-  if(tags.includes('intelligence')||tags.includes('法术')||tags.includes('闪电'))return '蓝';
-  if(tags.includes('dexterity')||tags.includes('投射物')||tags.includes('中毒')||tags.includes('冰霜'))return '绿';
-  return tags.includes('strength')||tags.includes('攻击')||tags.includes('近战')||tags.includes('火焰')?'红':'蓝';
+  if(tags.includes('intelligence')||tags.includes('法术')||tags.includes('闪电'))return ['蓝'];
+  if(tags.includes('dexterity')||tags.includes('投射物')||tags.includes('中毒')||tags.includes('冰霜'))return ['绿'];
+  return [tags.includes('strength')||tags.includes('攻击')||tags.includes('近战')||tags.includes('火焰')?'红':'蓝'];
 }
+// Explicit socket-colour match for the matched-socket mana discount:
+// white sockets never match, multi-colour gems match any of theirs.
+// Quality bonuses (Ashes/Dialla/unique lines) must not be read as a
+// colour match, so callers pass the real socket colour here.
+export const socketColorMatches=(color,definition)=>
+  Boolean(color)&&color!=='白'&&gemColors(definition).includes(color);
 const isActiveDefinition=definition=>Boolean(definition)&&(
   definition.roles?.includes('active')||definition.category==='active');
 const isPersistentDefinition=definition=>Boolean(definition)&&(
@@ -45,157 +54,332 @@ const isPersistentDefinition=definition=>Boolean(definition)&&(
 const isSupportDefinition=definition=>Boolean(definition)&&(
   definition.roles?.includes('support')||definition.category==='support'||
   definition.category==='support-hybrid');
-export function socketInfo(s,stats){
+const hasTag=(definition,...tags)=>tags.some(tag=>(definition?.tags??[]).includes(tag));
+function isPrimaryCandidate(member){
+  const definition=member?.definition;
+  if(!member?.instance||!definition||!isActiveDefinition(definition))return false;
+  if(hasTag(definition,'warcry','战吼','curse','诅咒'))return false;
+  const skill=skillForId(definition.id);
+  if(!skill)return false;
+  // Persistent reservations only act as the main skill when they also
+  // deploy something (minions, banners, deployment rules), matching
+  // the engine's active-gem contexts. A deploying summon that also
+  // carries the aura tag (Summon Skitterbots) is still a main skill;
+  // a pure aura never stands in for one.
+  const deploys=Boolean(skill.effects?.minion||
+    definition.deploymentEffectRules?.length||isBannerId(definition.id));
+  if(isPersistentDefinition(definition)&&!deploys)return false;
+  if(hasTag(definition,'aura','光环')&&!deploys)return false;
+  return true;
+}
+// Same-name supports are one effect: dedupe by PoB effect so a
+// hand-authored gem and its PoB twin cannot double-count either.
+export const supportEffectKey=id=>GEM_LEVEL_DATA[id]?.effect??id;
+// Compatibility must match the runtime selection: PoB supports use
+// PoB skill-type eligibility, hand-authored supports use canSupport.
+function targetSkillTypes(targetDefinition){
+  const skill=skillForId(targetDefinition?.id);
+  const activeSource=skill?GEM_LEVEL_DATA[skill.id]?.sourceSkillDefinition:null;
+  return {skill,activeSource,skillTypes:activeSource?.skillTypes??
+    targetDefinition?.skillTypes??skill?.pob?.skillTypes??[]};
+}
+function supportCompatible(definition,targetDefinition,expandedTypes){
+  const {skill,activeSource,skillTypes}=targetSkillTypes(targetDefinition);
+  const source=GEM_LEVEL_DATA[definition?.id];
+  if(source?.sourceSkillDefinition?.support&&skill)
+    return pobSupportEligible(source,expandedTypes??skillTypes,activeSource);
+  return canSupport(gems.get(definition?.id)??definition,
+    skill??targetDefinition);
+}
+
+export function socketInfo(s,stats,options={}){
+  const rawEquipment=options.equipment??s.equipment??{};
+  for(const item of Object.values(rawEquipment)){
+    if(item?.sockets!==undefined&&Object.hasOwn(SOCKET_CAP,item.slot))validateSockets(item);
+  }
   stats??=resolvedEquipmentStats(s);
-  const equipment=stats?.activeEquipment??s.equipment;
   const inactiveEquipment=stats?.inactiveEquipment??{};
-  const slot=s.socketSlot,item=Object.hasOwn(SOCKET_CAP,slot)?equipment?.[slot]:null,skill=skillFor(s);
-  const cap=socketLimit(item);
-  if(item?.sockets!==undefined)validateSockets(item);
-  const layout=cap&&item?.sockets?item.sockets:null;
-  const colors=layout?.colors??[];
-  const groups=layout?socketGroups(item):[];
-  // The main gem is whichever active gem sits in a link group, at any
-  // socket position -- a support in the first socket does not become
-  // the main skill. Prefer the projected active instance / skill id,
-  // then the first active (or persistent) gem on the item.
-  const members=groups.flatMap(group=>group.indexes.map(index=>{
-    const instanceId=layout.gemIds[index]??null;
-    const instance=instanceId?s.gemInstances?.[instanceId]:null;
-    return {group,index,instanceId,instance,
-      definition:instance?gemDefinition(instance.definitionId):null};
-  }));
-  const mainMember=members.find(member=>member.instanceId&&
-      member.instanceId===s.activeGemInstanceId&&
-      (isActiveDefinition(member.definition)||isPersistentDefinition(member.definition)))
-    ??members.find(member=>isActiveDefinition(member.definition)&&
-      member.definition.id===s.skillId)
-    ??members.find(member=>isActiveDefinition(member.definition))
-    ??members.find(member=>isPersistentDefinition(member.definition))
-    ??null;
-  const mainGroup=mainMember?.group
-    ??groups.find(group=>group.indexes.includes(0))??groups[0]??null;
-  const linkedIndexes=mainGroup?.indexes??[];
-  const links=linkedIndexes.length;
-  const mainOK=true,active=[],inactive=[],activeSocketIndexes=[];
-  const disabled=inactiveEquipment.weapon||inactiveEquipment[slot];
+  const activeEquipment=stats?.activeEquipment??Object.fromEntries(
+    Object.entries(rawEquipment).map(([slot,item])=>
+      [slot,inactiveEquipment[slot]?null:item]));
+  const groups=equippedGemGroups({...s,equipment:rawEquipment});
+  // Primary derivation mirrors the engine: every equipped item, in
+  // slot order, first real active gem wins. Dragging the main gem to
+  // another item therefore moves the main link with it; the legacy
+  // socketSlot field plays no part. A forced instance (runtime gem
+  // context) reports that context's group instead.
+  const candidates=groups.flatMap(group=>group.active
+    .filter(member=>isPrimaryCandidate(member))
+    .map(member=>({group,member})));
+  const forced=options.mainInstanceId
+    ?groups.flatMap(group=>group.members
+      .filter(member=>member.instance?.id===options.mainInstanceId)
+      .map(member=>({group,member})))[0]
+    :null;
+  const primary=forced
+    ??candidates.find(({member})=>member.instance.id===s.activeGemInstanceId)
+    ??candidates[0]??null;
+  const mainGroup=primary?.group??null;
+  const mainMember=primary?.member??null;
+  const mainItem=mainGroup?rawEquipment[mainGroup.equipmentSlot]:null;
   const mainDefinition=mainMember?.definition??null;
-  const selectedSkill=(mainDefinition?.id?skillForId(mainDefinition.id):null)??skill;
-  const mainReason=!mainMember?(layout?'尚未镶嵌主技能':'')
-    :disabled?'装备暂停：'+disabled.reason
-    :skillWeaponReason(selectedSkill,equipment)
-      ||gemRequirementReason(s,selectedSkill.id,stats,mainMember.instance?.level);
+  const mainSkill=mainDefinition?skillForId(mainDefinition.id):null;
+
+  const equipmentReason=slot=>inactiveEquipment[slot]
+    ?'装备暂停：'+inactiveEquipment[slot].reason:'';
+  const memberReason=(group,member)=>{
+    const paused=equipmentReason(group.equipmentSlot);
+    if(paused)return paused;
+    const skill=skillForId(member.definition?.id);
+    const persistentStatus=stats?.persistentSkillStatus?.[member.instance?.id];
+    if(persistentStatus&&!persistentStatus.active)
+      return persistentStatus.pauseReason||'已停用';
+    return (skill?skillWeaponReason(skill,activeEquipment):'')
+      ||gemRequirementReason(s,member.definition.id,stats,member.instance?.level);
+  };
+  const mainReason=!mainMember?'尚未镶嵌主技能':memberReason(mainGroup,mainMember);
   const mainActive=Boolean(mainMember&&!mainReason);
-  const inactiveReasons={};
-  let matched=mainMember&&colors[mainMember.index]!=='白'?1:0;
-  for(const member of members){
-    if(member.group!==mainGroup||member===mainMember)continue;
-    if(!isSupportDefinition(member.definition))continue;
-    const id=member.definition.id;
-    // PoB support ids (pob-support-*) resolve through the same SUPPORTS
-    // catalog as hand-authored supports; fall back to the instance
-    // definition so no socketed support is silently dropped.
-    const gem=gems.get(id)??member.definition;
-    const reason=!canSupport(gem,selectedSkill)?'不支持当前主技能'
-      :!mainActive?'主技能暂停：'+mainReason
-      :gemRequirementReason(s,id,stats,member.instance?.level);
-    if(reason){inactive.push(id);inactiveReasons[id]=reason;continue;}
-    if(colors[member.index]===gemColor(gem))matched++;
-    activeSocketIndexes.push(member.index);
-    active.push(id);
+
+  // Equipment-granted supports from every equipped item. Only the
+  // main item's grants can apply to the main skill; the rest are
+  // reported with their own status instead of silently vanishing.
+  const grants=[];
+  for(const [slot,item] of Object.entries(rawEquipment)){
+    if(!item)continue;
+    const entries=[...itemSupportGems(item).map(entry=>({...entry,sourceKind:'affix'})),
+      ...(itemSocketedLines(item)?.supports??[]).map(entry=>({
+        id:entry.id,level:entry.level,source:entry.source,scope:entry.scope,sourceKind:'unique'}))];
+    for(const entry of entries){
+      grants.push({...entry,equipmentSlot:slot,itemId:item.id,
+        appliesToMain:Boolean(mainItem&&item.id===mainItem.id),reason:''});
+    }
   }
-  // A support granted by an affix needs the main socket only. Keep the
-  // rejected grants so the socket panel can explain why they are inactive.
-  const grants=[...itemSupportGems(item),
-    ...(itemSocketedLines(item)?.supports ?? []).map(entry=>({
-      id:entry.id,level:entry.level,source:entry.source,scope:entry.scope}))];
+  const grantOutcomes=new Map();
+
+  const instances=[];
+  const active=[],activeSocketIndexes=[];
+  let matched=mainMember&&socketColorMatches(
+    mainItem?.sockets?.colors?.[mainMember.socketIndex],mainDefinition)?1:0;
+
+  for(const group of groups){
+    const item=rawEquipment[group.equipmentSlot];
+    const isMainGroup=group===mainGroup;
+    const targets=[...group.active,...group.persistent]
+      .filter(member=>member.instance&&member.definition);
+    // Socketed actives/persistents: main, non-main, or truly paused.
+    for(const member of group.members){
+      if(!member.instance||!member.definition||isSupportDefinition(member.definition))continue;
+      const isMain=isMainGroup&&member===mainMember;
+      const reason=isMain?mainReason:memberReason(group,member);
+      instances.push({
+        instanceId:member.instance.id,definitionId:member.definition.id,
+        equipmentSlot:group.equipmentSlot,itemId:group.itemId,
+        socketIndex:member.socketIndex,linkGroupStart:group.start,
+        role:isPersistentDefinition(member.definition)?'persistent':'active',
+        isMainGroup,status:isMain?(mainActive?'main':'inactive')
+          :reason?'inactive':'non-main',
+        reason:isMain?(mainActive?'':mainReason):reason||'非主连组',
+      });
+    }
+    // Support candidates: manual gems in the group, cross-item
+    // supports (The Squire / Uul-Netol's Vow) and this item's grants.
+    const rawCandidates=[];
+    const candidatesForGroup=[];
+    const addCandidate=(candidate)=>{
+      const {definition}=candidate;
+      let reason='';
+      if(equipmentReason(group.equipmentSlot))reason=equipmentReason(group.equipmentSlot);
+      else if(candidate.grant&&!item?.sockets?.colors?.length)reason='尚未开孔';
+      else if(!targets.length)reason='未连接主动技能';
+      else{
+        const compatible=targets.filter(target=>
+          (!candidate.grant||socketedSupportApplies(candidate.grant.scope,target.definition))&&
+          supportCompatible(definition,target.definition,expandedTypes.get(target)));
+        if(!compatible.length)
+          reason=isMainGroup?'不支持当前主技能':'不支持连组技能';
+        else if(isMainGroup&&!mainActive)reason='主技能暂停：'+mainReason;
+        else if(!compatible.some(target=>!memberReason(group,target))){
+          const targetReason=memberReason(group,compatible[0]);
+          reason=(isMainGroup?'主技能暂停：':'连组技能暂停：')+targetReason;
+        }
+      }
+      if(!reason&&(!candidate.grant||candidate.grant.sourceKind==='affix'))
+        reason=gemRequirementReason(s,definition.id,stats,
+          candidate.instance?.level??candidate.level);
+      candidatesForGroup.push({...candidate,reason});
+    };
+    for(const member of group.members){
+      if(member.instance&&isSupportDefinition(member.definition))
+        rawCandidates.push({kind:'manual',member,definition:member.definition,
+          instance:member.instance,level:resolveGemLevel(member.definition.id,member.instance.level+(member.levelBonus||0),stats??{},true).level,
+          socketIndex:member.socketIndex,equipmentSlot:group.equipmentSlot});
+    }
+    for(const member of group.supports){
+      if(member.sourceKind==='cross'&&member.instance&&member.definition)
+        rawCandidates.push({kind:'cross',member,definition:member.definition,
+          instance:member.instance,level:resolveGemLevel(member.definition.id,member.instance.level+(member.levelBonus||0),stats??{},true).level,
+          socketIndex:member.socketIndex,equipmentSlot:member.equipmentSlot});
+    }
+    for(const grant of grants.filter(entry=>entry.itemId===group.itemId)){
+      const definition=grant.id===CRAB_TOTEM_DEFINITION.id
+        ?CRAB_TOTEM_DEFINITION:gemDefinition(grant.id)??gems.get(grant.id);
+      if(definition)rawCandidates.push({kind:'grant',grant,definition,
+        instance:null,level:grant.level,socketIndex:group.start,
+        equipmentSlot:group.equipmentSlot});
+    }
+    // Type-adding supports chain: Blastchain Mine makes the skill
+    // RemoteMined, which then admits Minefield. Expand each target's
+    // skill types through eligible PoB supports in the group before
+    // judging compatibility, mirroring the runtime resolver.
+    const expandedTypes=new Map();
+    for(const target of targets){
+      const {skill,activeSource,skillTypes}=targetSkillTypes(target.definition);
+      const types=new Set(skillTypes);
+      if(skill){
+        let grew=true;
+        while(grew){
+          grew=false;
+          for(const candidate of rawCandidates){
+            const source=GEM_LEVEL_DATA[candidate.definition.id];
+            if(!source?.sourceSkillDefinition?.support)continue;
+            if(!pobSupportEligible(source,[...types],activeSource))continue;
+            for(const type of source.addSkillTypes??[])
+              if(!types.has(type)){types.add(type);grew=true;}
+          }
+        }
+      }
+      expandedTypes.set(target,[...types]);
+    }
+    for(const candidate of rawCandidates)addCandidate(candidate);
+    // Dedupe eligible same-effect supports, highest level wins;
+    // ties keep the manually socketed gem (and its quality).
+    const kindRank={manual:0,cross:1,grant:2};
+    const winners=new Map();
+    for(const candidate of candidatesForGroup){
+      if(candidate.reason)continue;
+      const key=supportEffectKey(candidate.definition.id);
+      const previous=winners.get(key);
+      if(!previous||candidate.level>previous.level||
+        (candidate.level===previous.level&&
+          kindRank[candidate.kind]<kindRank[previous.kind]))
+        winners.set(key,candidate);
+    }
+    for(const candidate of candidatesForGroup){
+      const winner=winners.get(supportEffectKey(candidate.definition.id));
+      let {reason}=candidate;
+      if(!reason&&winner!==candidate){
+        const winnerLabel={manual:'手动宝石',cross:'跨装备宝石',grant:'装备授予'}[winner.kind];
+        reason=winner.level>candidate.level
+          ?`同名辅助已由更高等级的${winnerLabel}生效（${winner.level} 级）`
+          :`同名辅助已由${winnerLabel}生效`;
+      }
+      const isWinner=!reason&&winner===candidate;
+      if(candidate.grant){
+        const outcome=grantOutcomes.get(candidate.grant)??[];
+        outcome.push({isMainGroup,isWinner,reason});
+        grantOutcomes.set(candidate.grant,outcome);
+        instances.push({
+          instanceId:null,definitionId:candidate.definition.id,
+          equipmentSlot:group.equipmentSlot,itemId:group.itemId,
+          socketIndex:null,linkGroupStart:group.start,role:'support',
+          sourceKind:'grant',isMainGroup,
+          status:isWinner?(isMainGroup?'active':'non-main'):'inactive',
+          reason:isWinner?(isMainGroup?'':'非主连组'):reason,
+        });
+        continue;
+      }
+      if(isWinner&&isMainGroup){
+        active.push(candidate.definition.id);
+        activeSocketIndexes.push(candidate.socketIndex);
+        const color=rawEquipment[candidate.equipmentSlot]?.sockets?.colors?.[candidate.socketIndex];
+        if(socketColorMatches(color,candidate.definition))matched++;
+      }
+      instances.push({
+        instanceId:candidate.instance.id,definitionId:candidate.definition.id,
+        equipmentSlot:candidate.equipmentSlot,itemId:candidate.member.itemId??group.itemId,
+        socketIndex:candidate.socketIndex,linkGroupStart:group.start,
+        role:'support',via:candidate.kind==='cross'?'cross':undefined,
+        isMainGroup,status:isWinner?(isMainGroup?'active':'non-main'):'inactive',
+        reason:isWinner?(isMainGroup?'':'非主连组'):reason,
+      });
+    }
+  }
+  // Grants on items with no socket group at all (unopened sockets)
+  // still report why they cannot apply.
   for(const grant of grants){
-    if(!colors.length)grant.reason='尚未开孔';
-    else if(!mainActive)grant.reason='主技能暂停：'+mainReason;
-    else if(!socketedSupportApplies(grant.scope,selectedSkill))grant.reason='不支持当前主技能';
-    else if(!canSupport(gems.get(grant.id) ?? gemDefinition(grant.id) ?? CRAB_TOTEM_DEFINITION,selectedSkill))grant.reason='不支持当前主技能';
+    if(grantOutcomes.has(grant))continue;
+    const item=rawEquipment[grant.equipmentSlot];
+    grant.reason=equipmentReason(grant.equipmentSlot)
+      ||(!item?.sockets?.colors?.length?'尚未开孔':'未连接主动技能');
+    instances.push({
+      instanceId:null,definitionId:grant.id,equipmentSlot:grant.equipmentSlot,
+      itemId:grant.itemId,socketIndex:null,linkGroupStart:null,role:'support',
+      sourceKind:'grant',isMainGroup:false,status:'inactive',reason:grant.reason,
+    });
   }
-  return {colors,links,linkedIndexes:[...linkedIndexes],activeSocketIndexes,
-    mainSocketIndex:mainMember?.index??null,
+  for(const [grant,outcomes] of grantOutcomes){
+    const mainOutcome=outcomes.find(outcome=>outcome.isMainGroup);
+    if(mainOutcome){
+      grant.appliesToMain=true;
+      grant.reason=mainOutcome.isWinner?'':mainOutcome.reason;
+    }else{
+      grant.appliesToMain=false;
+      grant.reason=outcomes.some(outcome=>outcome.isWinner)
+        ?'非主连组':outcomes[0].reason;
+    }
+  }
+  const inactiveInstances=instances.filter(entry=>
+    entry.role==='support'&&entry.status==='inactive');
+  const inactive=[...new Set(inactiveInstances.map(entry=>entry.definitionId))];
+  const inactiveReasons={};
+  for(const entry of inactiveInstances)
+    inactiveReasons[entry.definitionId]??=entry.reason;
+  return {
+    colors:mainItem?.sockets?.colors?[...mainItem.sockets.colors]:[],
+    links:mainGroup?.indexes.length??0,
+    linkedIndexes:mainGroup?[...mainGroup.indexes]:[],
+    activeSocketIndexes,
+    mainSocketIndex:mainMember?.socketIndex??null,
     mainDefinitionId:mainDefinition?.id??null,
-    mainOK,mainActive,mainReason,active,inactive,inactiveReasons,matched,grants};
+    mainInstanceId:mainMember?.instance.id??null,
+    mainEquipmentSlot:mainGroup?.equipmentSlot??null,
+    mainItemId:mainGroup?.itemId??null,
+    mainActive,mainReason,active,inactive,inactiveReasons,matched,grants,
+    instances,
+    groups:groups.map(group=>({
+      equipmentSlot:group.equipmentSlot,itemId:group.itemId,start:group.start,
+      indexes:[...group.indexes],isMainGroup:group===mainGroup,
+      activeDefinitionIds:[...group.active,...group.persistent]
+        .filter(member=>member.instance).map(member=>member.definition?.id),
+    })),
+  };
 }
 export function effectiveSupports(s,layout=socketInfo(s)){
-  const linked=[...layout.active];
-  for(const {id,reason} of layout.grants){
-    if(!reason&&!linked.includes(id))linked.push(id);
+  const linked=[];
+  const seen=new Set();
+  for(const id of layout.active){
+    const key=supportEffectKey(id);
+    if(seen.has(key))continue;
+    seen.add(key);linked.push(id);
+  }
+  for(const grant of layout.grants){
+    if(grant.reason||grant.appliesToMain===false)continue;
+    const key=supportEffectKey(grant.id);
+    if(seen.has(key))continue;
+    seen.add(key);linked.push(grant.id);
   }
   return linked;
 }
 export function socketHint(s,layout=socketInfo(s)){
-  const item=s.equipment?.[s.socketSlot];
-  if(!item)return '当前部位为空，请选择已装备的部位。';
-  if(layout.mainReason?.startsWith('装备暂停：'))return '主技能暂停：'+layout.mainReason;
-  if(!socketLimit(item))return '该装备无插槽，请切换连接部位。';
-  if(!layout.colors.length)return item.corrupted||item.mirrored
-    ?'该装备尚未开孔且无法改造，请切换连接部位。'
-    :'该装备尚未开孔，使用工匠石开孔或切换连接部位。';
+  if(!layout.mainDefinitionId)
+    return '尚未镶嵌主技能，请把主动技能石装入任意装备的连孔组。';
   if(!layout.mainActive)return '主技能暂停：'+layout.mainReason+'。';
   if(layout.inactive.length)return '请检查已连孔的数量、颜色和辅助与主技能的兼容性。';
   return '';
 }
-export function socketAction(s,id){
-  const fail=message=>({ok:false,message}),ok=message=>({ok:true,message});
-  if(typeof id!=='string')return fail('插槽操作无效。');
-  if(id==='classic')return fail('该插槽来源已不可用。');
-  if(Object.hasOwn(SOCKET_CAP,id)){
-    if(!s.equipment?.[id])return fail('该部位没有装备。');
-    if(!socketLimit(s.equipment[id]))return fail('该装备无插槽。');
-    s.socketSlot=id;return ok('已切换连接部位，未匹配的辅助保留但暂停。');
-  }
-  const item=Object.hasOwn(SOCKET_CAP,s.socketSlot)?s.equipment?.[s.socketSlot]:null;
-  if(!item||item.corrupted||item.mirrored)return fail('请选择未腐化、非镜像的装备。');
-  const cap=socketLimit(item);
-  if(!cap)return fail('该装备无插槽。');
-  if(item.sockets!==undefined)validateSockets(item);
-  if(!item.sockets&&id!=='add')return fail('请先使用工匠石开孔。');
-  const {str=0,dex=0,int=0}=baseDefinition(item)?.requirements??{};
-  const onColour=dex>=str&&dex>=int?'绿':int>=str?'蓝':'红';
-  const candidate={...item,sockets:item.sockets?{
-    colors:[...item.sockets.colors],
-    gemIds:[...item.sockets.gemIds],
-    linkGroups:item.sockets.linkGroups.map(indexes=>[...indexes]),
-  }:createSocketLayout([onColour,onColour],[[0,1]])};
-  const sockets=candidate.sockets;
-  const colors=sockets.colors;
-  const groups=socketGroups(candidate);
-  const mainGroup=groups.find(group=>group.indexes.includes(0));
-  const nextGroup=mainGroup&&groups.find(group=>group.indexes[0]===mainGroup.indexes.at(-1)+1);
-  // Fixed-colour, white and locked unique sockets cannot be modified at
-  // all (Tabula Rasa / Oni-Goroshi / Profane Proxy colours, Skin of the
-  // Loyal "Sockets cannot be modified"); no-socket uniques already fail
-  // the cap check above. Fixed-count sockets (Essence Worm etc.) may
-  // still be painted, as in the original.
-  const rule=socketRules(item);
-  if(rule.locked)return fail('该传奇的插槽无法修改。');
-  if(rule.colors||rule.white)return fail('该传奇的插槽颜色固定，无法修改。');
-  let cost;
-  if(id==='add'&&colors.length<cap)cost='jeweller';
-  else if(id==='link'&&nextGroup)cost='fusing';
-  else if(/^paint[0-5]$/.test(id)&&+id[5]<colors.length)cost='chromatic';
-  else return fail('该操作不可用，请检查孔位与连接上限。');
-  if(!(s.currency[cost]>=1))return fail('改造材料不足。');
-  if(id==='add'){const addedIndex=colors.length;resizeSocketLayout(candidate,addedIndex+1);candidate.sockets.colors[addedIndex]=onColour;}
-  else if(id==='link'){
-    const linked=new Set([...mainGroup.indexes,...nextGroup.indexes]);
-    candidate.sockets.linkGroups=groups
-      .filter(group=>group!==mainGroup&&group!==nextGroup)
-      .map(group=>group.indexes)
-      .concat([[...linked].sort((left,right)=>left-right)])
-      .sort((left,right)=>left[0]-right[0]);
-  }
-  else colors[id[5]]=palette[(palette.indexOf(colors[id[5]])+1)%palette.length]; // white (Vaal) paints to red; paint never creates white
-  validateSockets(candidate);
-  s.currency[cost]--;
-  item.sockets=candidate.sockets;
-  const linked=socketGroups(item).find(group=>group.indexes.includes(0));
-  return ok(`当前装备 ${item.sockets.colors.length} 孔 · ${linked?.indexes.length??0} 连。`);
-}
+// Socket count/link/colour changes go through currency crafting
+// (jeweller/fusing/chromatic orbs on the forge page) only; there is
+// no deterministic add/link/paint channel.
 export function validateSockets(item){
   const v=item.sockets;if(v===undefined)return;
   // PoE uniques can have a single fixed socket. A one-socket item is a

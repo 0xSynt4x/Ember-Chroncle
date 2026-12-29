@@ -22,8 +22,13 @@ export function supportReasonFor(s,gem,skill=skillFor(s),stats){
 export function supportGrantText(s, grant, stats, layout) {
   const gem = SUPPORTS.find(entry => entry.id === grant.id);
   const label = `${gem.name} 等级${grant.level}`;
-  if (grant.reason) return `${label} · ${grant.reason}`;
   const winner = supportSource(s, grant.id, stats, layout);
+  if (grant.reason) {
+    // Duplicate loser beside a manual winner reads as adopting it.
+    if (winner?.kind === 'manual' && grant.reason.startsWith('同名辅助'))
+      return `${label} · 采用手动宝石 等级${winner.level}`;
+    return `${label} · ${grant.reason}`;
+  }
   if (winner.grant === grant) return `${label} · 生效`;
   const source = {manual:'手动宝石', affix:'另一词缀'}[winner.kind];
   return `${label} · 采用${source} 等级${winner.level}`;

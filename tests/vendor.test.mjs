@@ -18,11 +18,13 @@ test('socket and shard currencies exist and socket crafting consumes them',()=>{
   const s=createGame('shadow',41);s.level=100;
   s.currency.jeweller=2;s.currency.fusing=2;s.currency.chromatic=2;
   const weapon=s.equipment.weapon;
-  const before=weapon.sockets.colors.length;
-  assert.ok(perform(s,'socket',{id:'add'}).ok);
-  assert.equal(weapon.sockets.colors.length,before+1);
+  // Socket orbs reroll through currency crafting; the deterministic
+  // add/paint channel is gone.
+  assert.equal(perform(s,'socket',{id:'add'}).ok,false);
+  assert.ok(perform(s,'craft',{id:weapon.id,currency:'jeweller'}).ok);
+  assert.ok(weapon.sockets.colors.length>=1);
   assert.equal(s.currency.jeweller,1);
-  assert.ok(perform(s,'socket',{id:'paint0'}).ok);
+  assert.ok(perform(s,'craft',{id:weapon.id,currency:'chromatic'}).ok);
   assert.equal(s.currency.chromatic,1);
   // Socket orbs apply directly to gear on the forge page (2026-12-28).
   const item=generateItem(s,68,'rare','body');s.inventory=[item];

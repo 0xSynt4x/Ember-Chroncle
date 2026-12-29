@@ -1,6 +1,6 @@
 import {baseDefinition} from './item-bases.mjs';
 import {SKILLS} from '../core/data.mjs';
-import {socketInfo, validateSockets} from './sockets.mjs';
+import {validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
@@ -426,19 +426,12 @@ function countsAsDualWielding(equipment) {
       hasUniqueLineText(equipment.weapon, 'Counts as Dual Wielding')));
 }
 
-// The active skill and its manual supports occupy the linked main group.
+// Empty sockets are exactly the sockets holding no gem instance, on
+// every item; no socketSlot/main-group special case.
 function emptySockets(s, item) {
   if (!item.sockets) return [];
   validateSockets(item);
-  const colors = item.sockets.colors;
-  const occupied=new Set(item.sockets.gemIds.flatMap((gemId,index)=>gemId===null?[]:[index]));
-  if (item !== s?.equipment?.[s?.socketSlot]) return colors.filter((_,index)=>!occupied.has(index));
-  const layout = socketInfo(s);
-  if (layout.mainOK) {
-    if (Number.isInteger(layout.mainSocketIndex)) occupied.add(layout.mainSocketIndex);
-    for (const index of layout.activeSocketIndexes) occupied.add(index);
-  }
-  return colors.filter((_,index)=>!occupied.has(index));
+  return item.sockets.colors.filter((_,index)=>item.sockets.gemIds[index]===null);
 }
 
 function effectCount(line, item, s, isAttack) {

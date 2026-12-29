@@ -671,7 +671,7 @@ export function applyPobModConditions(s, result, skill) {
   add('accuracy', result.strength * result.accuracyPerStrength);
   add('critChancePct', Math.floor(result.strength / 10) * result.critChancePer10Strength);
   add('manaCostFlat', skill.tags.includes('引导') ? result.channelManaCostFlat : result.nonChannelManaCostFlat);
-  if (skill.tags.includes('攻击') && result.gemLayout?.mainActive && result.gemLayout?.mainOK) {
+  if (skill.tags.includes('攻击') && result.gemLayout?.mainActive) {
     add('manaCostFlat', result.socketedAttackManaCostFlat);
   }
   if (skill.tags.includes('法术') && !skill.tags.includes('召唤')) add('bonusManaHit',result.spellManaOnHit);

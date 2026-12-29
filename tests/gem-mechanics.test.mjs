@@ -42,7 +42,6 @@ function outfit(tags, gems = []) {
   item.corruptionMods = tags.map(tag => ({id:`V2Socketed${tag}GemCorrupted`, values:[2]}));
   s.inventory.push(item);
   act(s, 'equip', item.id);
-  act(s, 'socket', 'body');
   const active = equippedGemGroups(s).flatMap(group => group.active)[0];
   assert.ok(active?.instance, 'outfit needs an active gem instance');
   placeGem(s, 'body', 0, active.definition.id, active.instance.id);
@@ -69,7 +68,7 @@ test('镶嵌战吼宝石吃腐化 +2，20 级以上仍按源表支付、施放�
   const mismatch = structuredClone(s);
   mismatch.equipment.body.sockets.colors[0] = '红';
   assert.equal(getStats(mismatch).gemLevel, 22);
-  act(mismatch, 'socket', 'weapon');
+  assert.equal(perform(mismatch, 'socket', {id:'weapon'}).ok, false);
   assert.equal(getStats(mismatch).gemLevel, 22);
   s.autoFlask = false;
   for (const slot of s.flasks) slot.mode = 'off';

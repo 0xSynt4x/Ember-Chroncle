@@ -132,7 +132,7 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   assert.equal(effectiveGemLevel(s, 'faster-casting'), 21);
   assert.equal(supportBonuses(s).castSpeed, 1.4);
   assert.deepEqual(getStats(reload(s)), stats);
-  assert.ok(perform(s, 'socket', {id:'offhand'}).ok);
+  assert.equal(perform(s, 'socket', {id:'offhand'}).ok, false);
   assert.deepEqual(getStats(s), stats);
   const localGroup = equippedGemGroups(s).find(group => group.itemId === local.id);
   assert.deepEqual(localGroup.active.map(member => member.definition.id), ['fireball']);
