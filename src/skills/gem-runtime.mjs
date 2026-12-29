@@ -1,6 +1,10 @@
 import {pobRuntimeVaalProfile} from './pob-runtime-skills.mjs';
 
-const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool', 'trapCharges', 'trapChargeTimer'];
+const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool', 'trapCharges', 'trapChargeTimer',
+  // Stored cooldown uses (Second Wind / Echoes of Creation): charges
+  // refill one per cooldown period; cooldownCapacitySeen tracks the
+  // last capacity so gaining +1 use grants the new charge once.
+  'cooldownCharges', 'cooldownChargeTimer', 'cooldownCapacitySeen'];
 // Cooldown traps store 3 uses (PoE original); charges refill one by one.
 export const TRAP_CHARGE_CAP = 3;
 const runtimePools = new Set(['mana', 'life', 'none']);
@@ -56,6 +60,9 @@ function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
       !Number.isSafeInteger(runtime.storedUses) || runtime.storedUses < 0 || runtime.storedUses > 1000 ||
       !Number.isSafeInteger(runtime.trapCharges) || runtime.trapCharges < 0 || runtime.trapCharges > 10 ||
       !Number.isFinite(runtime.trapChargeTimer) || runtime.trapChargeTimer < 0 || runtime.trapChargeTimer > 10000 ||
+      !Number.isSafeInteger(runtime.cooldownCharges) || runtime.cooldownCharges < 0 || runtime.cooldownCharges > 10 ||
+      !Number.isFinite(runtime.cooldownChargeTimer) || runtime.cooldownChargeTimer < 0 || runtime.cooldownChargeTimer > 10000 ||
+      !Number.isSafeInteger(runtime.cooldownCapacitySeen) || runtime.cooldownCapacitySeen < 1 || runtime.cooldownCapacitySeen > 10 ||
       !runtimePools.has(runtime.reservationPool)) {
     throw new Error('宝石运行状态数值无效：' + instanceId);
   }
@@ -85,6 +92,9 @@ export function newGemRuntimeEntry(definitionId, level = 1) {
     reservationPool: 'mana',
     trapCharges: TRAP_CHARGE_CAP,
     trapChargeTimer: 0,
+    cooldownCharges: 1,
+    cooldownChargeTimer: 0,
+    cooldownCapacitySeen: 1,
     ...(profile ? {soulPreventionRemaining: 0} : {}),
   };
 }
@@ -101,6 +111,9 @@ export function gemRuntimeFor(state, instanceId) {
   if (isPlainRecord(runtime)) {
     if (runtime.trapCharges === undefined) runtime.trapCharges = TRAP_CHARGE_CAP;
     if (runtime.trapChargeTimer === undefined) runtime.trapChargeTimer = 0;
+    if (runtime.cooldownCharges === undefined) runtime.cooldownCharges = 1;
+    if (runtime.cooldownChargeTimer === undefined) runtime.cooldownChargeTimer = 0;
+    if (runtime.cooldownCapacitySeen === undefined) runtime.cooldownCapacitySeen = 1;
   }
   assertSerializableRuntimeEntry(instanceId, runtime, instance);
   return runtime;

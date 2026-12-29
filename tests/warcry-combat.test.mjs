@@ -71,7 +71,8 @@ test('镶嵌战吼宝石自动释放并耗魔：增益、嘲讽、鼓舞落 acti
   assert.equal(effect.definitionId, 'pob-intimidating-cry');
   assert.equal(effect.level, 20);
   near(effect.until - effect.at, 3.4);
-  assert.equal(effect.empoweredLeft, 2);
+  assert.equal(effect.power, 10, 'power snapshotted at cast');
+  assert.equal(empoweredAttackCount(s), 2);
   assert.equal(empoweredAttackCount(s), 2);
   // Taunt binds the current target for the buff window.
   assert.equal(s.enemy.threat?.taunt?.kind, 'player');
@@ -137,9 +138,9 @@ test('战吼威力按首领/非首领结算增益与鼓舞', () => {
       if (id === 'ancestral') {
         near(getStats(s).maxFireResistance - (stats.maxFireResistance ?? 0),
           isBoss ? .02 : .01);
-        assert.equal(cryEffect(s).empoweredLeft, 8);
+        assert.equal(empoweredAttackCount(s), 8);
       }
-      if (id === 'intimidating') assert.equal(cryEffect(s).empoweredLeft, 2);
+      if (id === 'intimidating') assert.equal(empoweredAttackCount(s), 2);
       if (id === 'enduring') {
         // Socketed Enduring Cry enables charges and grants one
         // endurance charge per 5 power (cap 3).
@@ -241,6 +242,13 @@ test('坚决战吼通过实战产球和回复。战争召唤点出后增益照�
   assert.ok(cryEffect(keystone.s), 'buff applies with Call to Arms allocated');
   assert.equal(keystone.s.enemy.threat?.taunt?.kind, 'player');
   assert.ok(keystone.s.charges.stacks.endurance.length >= 1);
+  // Power snapshots at cast: the first cast landed before the boss
+  // flag was set (power 10); a recast against the boss reads 20.
+  near(getStats(keystone.s).lifeRegenPct - (keystone.stats.lifeRegenPct ?? 0), .024);
+  gemRuntimeFor(keystone.s, keystone.cry.id).cooldownRemaining = 0;
+  gemRuntimeFor(keystone.s, keystone.cry.id).actionTimer = 1;
+  advanceGame(keystone.s, .25);
+  assert.equal(gemRuntimeFor(keystone.s, keystone.cry.id).castCount, 2);
   near(getStats(keystone.s).lifeRegenPct - (keystone.stats.lifeRegenPct ?? 0), .048);
 });
 
@@ -263,12 +271,15 @@ test('先祖战吼读取真实天赋：近期增伤、抗性、鼓舞逐项生�
   // Source empower count 8 plus one extra exert from the tree, minus
   // the Heavy Strike that already consumed one; the buff is the boss
   // power-20 value scaled by warcry buff effect.
-  assert.equal(cryEffect(s).empoweredLeft, 8);
+  assert.equal(empoweredAttackCount(s), 8);
   near(cryEffect(s).until - cryEffect(s).at, 3.4);
   const active = getStats(s);
   near(active.damagePct - base.damagePct, .2, 'recent-warcry damage');
-  near(active.resistance - base.resistance, .28);
-  near(active.maxFireResistance - (base.maxFireResistance ?? 0), .028);
+  // Boss power 20 x1.2 warcry power = 24 counted: resist 5% per 5
+  // power (cap 25) and max-resist 1% per 10 (cap 30), both scaled
+  // by warcry buff effect.
+  near(active.resistance - base.resistance, .336);
+  near(active.maxFireResistance - (base.maxFireResistance ?? 0), .0336);
   advanceGame(s, 2);
   assert.ok(empoweredAttackCount(s) < 8, 'exerts are consumed by Heavy Strike');
 });

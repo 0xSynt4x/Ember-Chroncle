@@ -27,11 +27,18 @@ const CRY_IDS = ['pob-intimidating-cry', 'pob-enduring-cry', 'pob-ancestral-cry'
 
 function effect(definitionId, empoweredLeft, {at = 9, until = 13, ...rest} = {}) {
   return {instanceId: 'cry', definitionId, level: 20, quality: 0, at, until,
-    ...(empoweredLeft === undefined ? {} : {empoweredLeft}), ...rest};
+    ...(empoweredLeft === undefined ? {} : {left: empoweredLeft}), ...rest};
 }
 function state(effects = [], elapsed = 10) {
   return {
     elapsed, activeEffects: effects,
+    // Exerts sit in the separate pool; casts in the recent event log.
+    warcryExerts: effects.filter(entry => entry.left > 0)
+      .map(entry => ({definitionId: entry.definitionId,
+        instanceId: entry.instanceId, left: entry.left})),
+    warcryEvents: effects.map(entry => ({at: entry.at,
+      definitionId: entry.definitionId,
+      ...(entry.autoexerted ? {autoexerted: true} : {})})),
     enemy: {hp: 100, maxHp: 100, startedAt: 0, threat: {taunt: null}},
     charges: createCharges({enabled: true, sources: {warcry: true}}),
     playerHp: 200,
@@ -91,18 +98,20 @@ test('自选战吼引擎已删：无 s.warcries，perform 旧动作拒绝', () =
 test('威吓鼓舞只消耗合格近战行动，竭尽双倍并带竭尽增伤', () => {
   const s = state([effect('pob-intimidating-cry', 3)]);
   const r = {exertedAttackDamage: .2};
-  for (const [id, repeat] of [['cyclone', 1], ['split', 1], ['fireball', 1], ['heavy', 3]]) {
+  for (const [id, repeat] of [['cyclone', 1], ['split', 1], ['fireball', 1]]) {
     assert.deepEqual(exertWarcry(s, r, skill(id), {repeat}),
-      {doubleDamage: false, increased: 0}, id);
+      {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []}, id);
   }
   assert.equal(empoweredAttackCount(s), 3, 'ineligible actions consume nothing');
   for (const id of ['double', 'heavy', 'cleave']) {
-    assert.deepEqual(exertWarcry(s, r, skill(id), {}),
-      {doubleDamage: true, increased: .2}, id);
+    const exerted = exertWarcry(s, r, skill(id), {});
+    assert.equal(exerted.doubleDamage, true, id);
+    assert.equal(exerted.increased, .2, id);
+    assert.deepEqual(exerted.warcries, ['pob-intimidating-cry'], id);
   }
   assert.equal(empoweredAttackCount(s), 0);
   assert.deepEqual(exertWarcry(s, r, skill('heavy'), {}),
-    {doubleDamage: false, increased: 0});
+    {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []});
 });
 
 test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率生效', () => {
@@ -110,16 +119,16 @@ test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率�
   const r = {exertedAttackDamage: .35};
   assert.equal(exertWarcry(s, r, skill('cleave')).increased, 0);
   assert.equal(empoweredAttackCount(s), 8);
-  assert.deepEqual(exertWarcry(s, r, skill('smite')),
-    {doubleDamage: false, increased: .35});
+  const smiteExert = exertWarcry(s, r, skill('smite'));
+  assert.equal(smiteExert.doubleDamage, false);
+  assert.equal(smiteExert.increased, .35);
   assert.equal(empoweredAttackCount(s), 7);
   // Warcry mastery: travel skills cannot be exerted.
   const travel = SKILLS.find(entry => entry.tags.includes('位移')
     && entry.tags.includes('近战') && entry.tags.includes('攻击'));
   if (travel) {
     assert.deepEqual(
-      exertWarcry(s, {...r, warcryCannotExertTravel: 1}, travel, {}),
-      {doubleDamage: false, increased: 0});
+      exertWarcry(s, {...r, warcryCannotExertTravel: 1}, travel, {}).warcries, []);
     assert.equal(empoweredAttackCount(s), 7);
   }
   // Deidbell: chance for the exerted attack to not count.
@@ -131,16 +140,12 @@ test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率�
   assert.equal(empoweredAttackCount(deidbell), 1);
 });
 
-test('近期战吼增伤、增益秒数近战增伤与嘲讽承伤按存活效果结算，过期清零', () => {
+test('近期战吼按施放事件日志 4 秒滑动窗计数，与增益存活分离', () => {
   const s = state([effect('pob-intimidating-cry', 2, {at: 8, until: 11.4})]);
   s.enemy.threat.taunt = {kind: 'player', id: null, until: 11.4};
-  const r = {damagePerRecentWarcry: .15, meleeDamagePerWarcrySecond: .1,
-    warcryTauntDamageTaken: .08};
+  const r = {damagePerRecentWarcry: .15, warcryTauntDamageTaken: .08};
   assert.equal(recentWarcryCount(s), 1);
-  assert.equal(liveWarcryEffects(s).length, 1);
-  // 2s into the buff: +15% recent damage, +20% melee (per-second).
   near(bonuses(s, r).damagePct, .15);
-  near(bonuses(s, r).meleePct, .2);
   // Taunted enemy: ascendancy +8%, Intimidating Cry +10% vs attacks.
   near(warcryDamageTaken(s, s.enemy, r, true), .18);
   near(warcryDamageTaken(s, s.enemy, r, false), .08);
@@ -148,21 +153,26 @@ test('近期战吼增伤、增益秒数近战增伤与嘲讽承伤按存活效�
   assert.equal(warcryDamageTaken(s,
     {threat: {taunt: {kind: 'totem', id: 1, until: 99}}}, r, true), 0,
     'totem taunt is not a warcry taunt');
-  // Recent window (4s) lapses before the buff does: recent damage ends.
+  // A recast inside the window counts as a second cast even though
+  // the buff entry is replaced.
+  s.warcryEvents.push({at: 9.5, definitionId: 'pob-intimidating-cry'});
+  assert.equal(recentWarcryCount(s), 2);
+  near(bonuses(s, r).damagePct, .3);
+  // Buff expiry ends neither the recent window nor the exert pool.
+  s.elapsed = 11.5;
+  assert.equal(liveWarcryEffects(s).length, 0);
+  assert.equal(recentWarcryCount(s), 2);
+  assert.equal(empoweredAttackCount(s), 2);
+  // The 4s window slides by cast time.
   s.elapsed = 12.1;
-  s.activeEffects[0].until = 13;
-  s.enemy.threat.taunt.until = 13;
+  assert.equal(recentWarcryCount(s), 1);
+  s.elapsed = 13.5;
   assert.equal(recentWarcryCount(s), 0);
   near(bonuses(s, r).damagePct, 0);
-  // Buff expiry ends everything.
-  s.elapsed = 13;
-  assert.equal(liveWarcryEffects(s).length, 0);
-  near(bonuses(s, r).meleePct, 0);
-  assert.equal(warcryDamageTaken(s, s.enemy, r, true), 0);
-  // Autoexerted warcries exert only: no recent/melee buff credit.
+  // Autoexerted casts count as recent warcries too.
   const auto = state([effect('pob-intimidating-cry', 2, {at: 8, autoexerted: true})]);
-  near(bonuses(auto, r).damagePct, 0);
-  near(bonuses(auto, r).meleePct, 0);
+  assert.equal(recentWarcryCount(auto), 1);
+  near(bonuses(auto, r).damagePct, .15);
   assert.equal(empoweredAttackCount(auto), 2, 'autoexerted exerts still count');
 });
 
@@ -190,6 +200,8 @@ test('clearWarcryEffects 只清战吼效果与护甲增益，保留其他主动�
   s.warcryArmourBuff = {pct: .5, until: 18};
   clearWarcryEffects(s);
   assert.deepEqual(s.activeEffects.map(entry => entry.definitionId), ['pob-enfeeble']);
+  assert.deepEqual(s.warcryExerts, []);
+  assert.deepEqual(s.warcryEvents, []);
   assert.equal('warcryArmourBuff' in s, false);
   assert.equal(empoweredAttackCount(s), 0);
 });

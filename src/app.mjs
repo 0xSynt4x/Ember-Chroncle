@@ -340,7 +340,10 @@ function render(){
   const keepLife=$('#life-report')?.open;
   const keepStrategy=$('#strategy-panel')?.open;
   const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
-  const life=(formal&&view!=='character')||['balance','tree'].includes(view)?survivalReportView(survivalReport(state),esc,defenseView(state,getStats(state))+damageView(getStats(state))):'';
+  // One panel calculation feeds the survival report and both
+  // sub-views (was three getStats passes per render).
+  const lifeStats=(formal&&view!=='character')||['balance','tree'].includes(view)?getStats(state):null;
+  const life=lifeStats?survivalReportView(survivalReport(state,lifeStats),esc,defenseView(state,lifeStats)+damageView(lifeStats)):'';
   const viewHtml=formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]();$('#main-content').innerHTML=view==='tree'?viewHtml+banner+gear+life:banner+gear+life+viewHtml;if(view==='character')renderCharacter();updateFortificationStatus();updateHeader();
   if(keepLife&&$('#life-report'))$('#life-report').open=true;
   if(view==='character'){

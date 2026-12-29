@@ -64,28 +64,28 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
   'pob-enduring-cry': {name: '坚决战吼', kind: 'warcry',
     effects: [['enduring_cry_life_regeneration_rate_per_minute_%_per_5_power_up_to_cap', 'const', 'lifeRegenPct', 0.0001]],
     charges: {type: 'endurance', perPowerStat: 'endurance_charge_granted_per_X_monster_power_during_endurance_warcry'},
-    unsupported: ['warcry_speed_+% 只影响施放速度']},
+    unsupported: []},
   'pob-rallying-cry': {name: '集结战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     effects: [pct('rallying_cry_weapon_damage_%_for_allies_per_5_monster_power', 'damagePct', 'const')],
-    unsupported: ['warcry_speed_+% 只影响施放速度', 'rallying_cry_damage_+%_final_from_osm_per_nearby_ally 附近友军加成未建模']},
+    unsupported: ['rallying_cry_damage_+%_final_from_osm_per_nearby_ally 附近友军加成未建模']},
   'pob-intimidating-cry': {name: '威吓战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     empowerDamageMultiplier: 2,
     effects: [pct('intimidating_cry_movement_speed_+%_per_5_power_up_to_cap', 'movementSpeed', 'const')],
-    unsupported: ['warcry_speed_+% 只影响施放速度']},
+    unsupported: []},
   'pob-seismic-cry': {name: '地震战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     effects: [pct('seismic_cry_armour_+%_final_per_5_power_up_to_cap', 'armorPct', 'const')],
-    unsupported: ['warcry_speed_+% 只影响施放速度', 'seismic_cry_stun_threshold_+%_per_5_power_up_to_cap 与猛击范围未建模']},
+    unsupported: ['seismic_cry_stun_threshold_+%_per_5_power_up_to_cap 与猛击范围未建模']},
   'pob-ancestral-cry': {name: '先祖战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     effects: [pct('ancestral_cry_elemental_resist_%_per_5_power_up_to_cap', 'resistance', 'const'),
       pct('ancestral_cry_maximum_elemental_resist_%_per_10_power_up_to_cap', 'maxElementalResistance', 'const')],
-    unsupported: ['warcry_speed_+% 只影响施放速度', 'ancestral_cry_empowered_attacks_strike_X_additional_enemies 多敌人上线时再建模']},
+    unsupported: ['ancestral_cry_empowered_attacks_strike_X_additional_enemies 多敌人上线时再建模']},
   'pob-battlemages-cry': {name: '战斗法师战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     effects: [['divine_cry_additional_base_critical_strike_chance_per_5_power_up_to_cap', 'const', 'critChance', 0.0001]],
-    unsupported: ['warcry_speed_+% 只影响施放速度']},
+    unsupported: []},
   'pob-vengeful-cry': {name: '复仇战吼', kind: 'warcry',
     effects: [['rage_warcry_maximum_rage_+', 'const', 'maxRageBonus', 1]],
     ragePerSecondStat: 'rage_warcry_gain_X_rage_per_minute_per_5_monster_power_max_25_power',
-    unsupported: ['warcry_speed_+% 只影响施放速度', 'retaliation_base_use_window_duration_ms 反击窗口未建模']},
+    unsupported: ['retaliation_base_use_window_duration_ms 反击窗口未建模']},
   // Guard and timed player buffs
   'pob-immortal-call': {name: '不朽怒嚎', kind: 'guard', enduranceDuration: true,
     effects: [pct('mortal_call_physical_damage_taken_+%_final', 'physicalDamageTakenPct'),
@@ -155,9 +155,12 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
       const bossRaw = sourceValue(id, definition.bossStat, 'row', clampedLevel);
       if (bossRaw !== null) raw = bossRaw;
     }
-    // Warcry per-5-power values scale with enemy power, capped in source.
-    const powerScale = /per_5_power|per_10_power/.test(stat)
-      ? Math.min(4, power / (/per_10_power/.test(stat) ? 10 : 5)) : 1;
+    // Warcry power caps per cry: per-5-power buffs cap at 25 counted
+    // power, the per-10 maximum-resistance line at 30. Continuous
+    // scaling between steps (整档/连续 is a pending user decision).
+    const powerScale = /per_10_power/.test(stat)
+      ? Math.min(3, power / 10)
+      : /per_5_power/.test(stat) ? Math.min(5, power / 5) : 1;
     const value = raw * scale * powerScale;
     stats[field] = (stats[field] ?? 0) + value;
     fields.push({stat, source, field, value});
@@ -207,8 +210,24 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
     quality,
     at: state.elapsed,
     until: state.elapsed + duration,
-    ...(resolved.empowerCount ? {empoweredLeft: resolved.empowerCount} : {}),
+    // Warcry power is counted once at cast time and snapshotted on the
+    // buff entry; later enemy changes do not rescale a live buff.
+    ...(definition.kind === 'warcry' && Number.isFinite(context.power)
+      ? {power: context.power} : {}),
+    ...(context.autoexerted ? {autoexerted: true} : {}),
   };
+  // Exerts live in their own pool (state.warcryExerts), separate from
+  // the timed buff: they do not expire with it. Recasting the same cry
+  // resets its pool entry to the new count (叠加/重置 pending decision,
+  // current behaviour kept); different cries hold separate entries.
+  if (definition.kind === 'warcry' && resolved.empowerCount) {
+    const left = resolved.empowerCount + (context.extraExerts || 0);
+    state.warcryExerts = (state.warcryExerts ?? [])
+      .filter(entry => entry.definitionId !== instance.definitionId);
+    state.warcryExerts.push({definitionId: instance.definitionId,
+      instanceId: instance.id, left,
+      ...(context.autoexerted ? {autoexerted: true} : {})});
+  }
   if (definition.stacking) {
     const existing = state.activeEffects.filter(entry => entry.definitionId === instance.definitionId);
     if (existing.length >= definition.stacking.max) {
@@ -256,17 +275,24 @@ export function liveActiveEffects(state) {
 }
 
 export function activeEffectSignature(state) {
-  return liveActiveEffects(state)
-    .map(effect => effect.definitionId + ':' + effect.level + ':' + (effect.empoweredLeft ?? '')
+  const effects = liveActiveEffects(state)
+    .map(effect => effect.definitionId + ':' + effect.level + ':'
+      + (effect.power ?? '') + ':' + (effect.autoexerted ? 1 : 0)
       + ':' + (effect.absorbLeft > 0 ? 1 : 0))
     .join(',');
+  const exerts = exertPool(state)
+    .map(entry => entry.definitionId + ':' + entry.left).join(',');
+  return effects + '|' + exerts + '|' + recentWarcryCount(state)
+    + '|' + (warBringerSacrificedRecently(state) ? 1 : 0);
 }
 
 export function applyActiveEffectStats(state, stats) {
   stats.activeEffectSignature = activeEffectSignature(state);
   const boss = Boolean(state.enemy?.isBoss);
-  const power = boss ? 20 : 10;
   for (const effect of liveActiveEffects(state)) {
+    // Warcry buffs read the power snapshotted at cast time; the
+    // boss/non-boss fallback only covers entries cast without one.
+    const power = effect.power ?? (boss ? 20 : 10);
     const resolved = resolveActiveEffect(effect.definitionId, effect.level, effect.quality, {boss, power});
     if (!resolved) continue;
     // Autoexertion warcries exert only: no buffs or charges to you/allies.
@@ -310,27 +336,45 @@ export function guardAbsorb(state, damage) {
   return remaining;
 }
 
-// Gem warcry state lives on activeEffects (the self-selected warcry
-// engine was deleted 2026-12-29; socketed warcry gems are the only
-// source). These helpers are the shared read side.
+// Gem warcry state: buffs live on activeEffects, exerts in the
+// separate non-expiring pool state.warcryExerts, and every cast
+// (manual or autoexerted) appends to the independent event log
+// state.warcryEvents. "Recently" is a 4-second sliding window over
+// that log counted by casts, never derived from live buffs, so a
+// recast, an expired buff or an autoexerted cry all count the same
+// for every consumer.
 export function liveWarcryEffects(state) {
   return liveActiveEffects(state)
     .filter(effect => ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind === 'warcry');
 }
+export function exertPool(state) {
+  return (state?.warcryExerts ?? []).filter(entry => entry.left > 0);
+}
 export function empoweredAttackCount(state) {
-  return liveWarcryEffects(state)
-    .reduce((sum, effect) => sum + (effect.empoweredLeft || 0), 0);
+  return exertPool(state).reduce((sum, entry) => sum + entry.left, 0);
+}
+// Distinct warcries currently exerting (Echoes/Overexertion count
+// cries, not remaining attacks, and never double-count one cry).
+export function exertingWarcryCount(state) {
+  return new Set(exertPool(state).map(entry => entry.definitionId)).size;
+}
+export function recordWarcryEvent(state, event) {
+  const events = (state.warcryEvents ??= []);
+  events.push({at: state.elapsed, ...event});
+  // Only the 4s recent window is ever read; prune older casts.
+  state.warcryEvents = events.filter(entry => state.elapsed - entry.at < 4);
+  return state.warcryEvents[state.warcryEvents.length - 1];
+}
+export function recentWarcryEvents(state, seconds = 4) {
+  return (state?.warcryEvents ?? [])
+    .filter(entry => state.elapsed - entry.at >= 0
+      && state.elapsed - entry.at < seconds);
 }
 export function recentWarcryCount(state, seconds = 4) {
-  return liveWarcryEffects(state)
-    .filter(effect => (state?.elapsed ?? 0) - effect.at < seconds).length;
+  return recentWarcryEvents(state, seconds).length;
 }
-
-export function consumeEmpoweredAttack(state) {
-  const effect = liveActiveEffects(state).find(entry => entry.empoweredLeft > 0);
-  if (!effect) return 1;
-  effect.empoweredLeft -= 1;
-  return ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.empowerDamageMultiplier ?? 1;
+export function warBringerSacrificedRecently(state, seconds = 4) {
+  return recentWarcryEvents(state, seconds).some(entry => entry.sacrificed);
 }
 
 export function validateActiveEffects(state) {
@@ -343,9 +387,32 @@ export function validateActiveEffects(state) {
       || !Number.isFinite(effect.quality) || effect.quality < 0 || effect.quality > 30
       || !Number.isFinite(effect.at) || effect.at < 0 || effect.at > state.elapsed
       || !Number.isFinite(effect.until) || effect.until <= state.elapsed
-      || (effect.empoweredLeft !== undefined && (!Number.isInteger(effect.empoweredLeft) || effect.empoweredLeft < 0))
+      || (effect.power !== undefined && (!Number.isFinite(effect.power)
+        || effect.power < 0 || effect.power > 1000))
+      || (effect.autoexerted !== undefined && typeof effect.autoexerted !== 'boolean')
       || (effect.absorbLeft !== undefined && (!Number.isFinite(effect.absorbLeft) || effect.absorbLeft < 0))) {
       throw Error('主动效果状态无效。');
+    }
+  }
+  if (state.warcryExerts !== undefined) {
+    if (!Array.isArray(state.warcryExerts)) throw Error('战吼竭尽池无效。');
+    for (const entry of state.warcryExerts) {
+      if (!entry || ACTIVE_EFFECT_DEFINITIONS[entry.definitionId]?.kind !== 'warcry'
+        || typeof entry.instanceId !== 'string'
+        || !Number.isInteger(entry.left) || entry.left < 0 || entry.left > 1000)
+        throw Error('战吼竭尽池无效。');
+    }
+  }
+  if (state.warcryEvents !== undefined) {
+    if (!Array.isArray(state.warcryEvents) || state.warcryEvents.length > 1000)
+      throw Error('战吼事件日志无效。');
+    for (const entry of state.warcryEvents) {
+      if (!entry || !Number.isFinite(entry.at) || entry.at < 0
+        || entry.at > state.elapsed
+        || ACTIVE_EFFECT_DEFINITIONS[entry.definitionId]?.kind !== 'warcry'
+        || (entry.power !== undefined && (!Number.isFinite(entry.power)
+          || entry.power < 0 || entry.power > 1000)))
+        throw Error('战吼事件日志无效。');
     }
   }
 }

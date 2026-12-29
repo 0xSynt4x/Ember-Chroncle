@@ -298,14 +298,13 @@ test('Deidbell：鼓舞攻击几率不计数', () => {
   const chance = getStats(s).exertNotCountChance;
   assert.ok(chance >= .2 && chance <= .4);
   s.elapsed = 10;
-  s.activeEffects = [{instanceId:'deidbell-cry', definitionId:'pob-intimidating-cry',
-    level:20, quality:0, at:10, until:13.5, empoweredLeft:2}];
+  s.warcryExerts = [{instanceId:'deidbell-cry', definitionId:'pob-intimidating-cry', left:2}];
   const skill = {tags: ['攻击', '近战']};
   const support = {};
   exertWarcry(s, {exertNotCountChance: 1}, skill, support, () => 0);
-  assert.equal(s.activeEffects[0].empoweredLeft, 2);
+  assert.equal(s.warcryExerts[0].left, 2);
   exertWarcry(s, {exertNotCountChance: 0}, skill, support, () => 0);
-  assert.equal(s.activeEffects[0].empoweredLeft, 1);
+  assert.equal(s.warcryExerts[0].left, 1);
 });
 
 test('Solaris Lorica：混沌持续伤害少受 25%', () => {

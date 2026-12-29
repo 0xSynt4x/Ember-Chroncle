@@ -160,7 +160,6 @@ const LINES = {
   manaFlaskNoQueue: /^Mana Flask Effects do not Queue$/,
   arcaneSurgeFlaskValue: /^also applies to Effect of Arcane Surge on you at \(([\d.-]+)\)% of their value$/,
   // Warcry
-  warcryKnockback: /^Warcries Knock Back and Interrupt Enemies in a smaller Area$/,
   exertedDamage: /^Exerted Attacks deal ([\d.]+)% increased Damage$/,
   warcryCooldownSet: /^Warcry Skills' Cooldown Time is ([\d.]+) seconds$/,
   warcryInfinitePower: /^Warcries have infinite Power$/,
@@ -784,7 +783,11 @@ export function uniqueSystemsStats(s, skill, result) {
   const cdSet = findLines(s, LINES.warcryCooldownSet)[0];
   if (cdSet) result.warcryCooldownSet = Number(cdSet.match[1]);
   if (has(s, LINES.warcryInfinitePower)) result.warcryInfinitePower = 1;
-  result.extraExerts = (result.extraExerts || 0) +
+  // Echoes of Creation: socketed warcries gain +1 cooldown use.
+  // That is a stored-use grant, not an extra exert; the engine adds
+  // it to the cooldown-use capacity only for cries socketed in the
+  // helmet, while extraExerts stays the tree/unique exert grant.
+  result.warcryCooldownUse = (result.warcryCooldownUse || 0) +
     sumRolled(s, LINES.warcryCooldownUse);
   if (has(s, LINES.warcrySacrifice)) result.warcryExertSacrificePct = .15;
   // warcryAreaPct arrives via the text channel (B13a); the scoped-range
@@ -792,7 +795,6 @@ export function uniqueSystemsStats(s, skill, result) {
   if (has(s, LINES.warcryIgnoreCooldown)) result.warcryIgnoreCooldown = 1;
   result.warcryLifeCostPct = sumRolled(s, LINES.warcryLifeCost) / 100;
   if (has(s, LINES.exertedInstantLeech)) result.exertedInstantLeech = 1;
-  if (has(s, LINES.warcryKnockback)) result.warcryKnockback = 1;
 
   // --- Totems ---
   if (has(s, LINES.totemCapTwo)) result.totemSameTypeCap = 2;
@@ -1710,11 +1712,18 @@ export function uniqueSystemsOnHitTaken(s, stats, taken, ctx = {}) {
 }
 export function uniqueSystemsOnSkillUse(s, stats, skill, ctx = {}) {
   const u = uniqueSystems(s);
-  // Echoes of Creation: each exerting warcry sacrifices life when the
-  // exerted attack is used.
+  // Echoes of Creation: take 15% of life as physical damage for each
+  // warcry exerting the attack. exertWarcry recorded the distinct cry
+  // list for this attack; settle once here and clear it, so the
+  // last exert being consumed does not erase the sacrifice and no
+  // second system fires it again.
+  const exertWarcries = s.pendingExertWarcries;
+  delete s.pendingExertWarcries;
   if (stats?.warcryExertSacrificePct && skill?.tags?.includes('攻击') &&
-      empoweredAttackCount(s) > 0 && ctx.selfDamage)
-    ctx.selfDamage(stats.fullLife * stats.warcryExertSacrificePct);
+      exertWarcries?.length && ctx.selfDamage)
+    ctx.selfDamage(stats.fullLife * stats.warcryExertSacrificePct
+      * exertWarcries.length
+      * (1 - Math.min(.9, stats.reduction || 0)));
   if (stats?.nextAttackAlwaysCrit && skill?.tags?.includes('攻击') &&
       !skill?.tags?.includes('引导'))
     u.nextAttackCritUntil = 0;

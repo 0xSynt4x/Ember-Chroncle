@@ -408,11 +408,10 @@ test('每百属性取整，战吼专属词缀和攻击穿刺按当前技能结�
   assert.deepEqual(eldritchStats(item, s, true), {impaleChance:.05});
   const boots = generateItem(s, 1, 'normal', 'boots');
   select(boots, 'ichor', 'EnduringCryCooldownRecoveryEldritchImplicit1');
-  assert.deepEqual(eldritchStats(boots, s), {});
-  assert.ok(perform(s, 'warcry', {id:'enduring'}).ok);
-  assert.deepEqual(eldritchStats(boots, s), {warcryCooldownRecovery:.15});
-  assert.ok(perform(s, 'warcry', {id:'intimidating'}).ok);
-  assert.deepEqual(eldritchStats(boots, s), {});
+  // Skill-specific and unconditional: keyed by cry id whether or not
+  // the cry is live, and never leaking into the generic pool.
+  assert.deepEqual(eldritchStats(boots, s),
+    {'warcryCooldownRecovery:pob-enduring-cry':.15});
 });
 
 test('异能物理转混沌与三种额外伤害沿用原始物理基数，火焰转混沌独立于其他元素', () => {

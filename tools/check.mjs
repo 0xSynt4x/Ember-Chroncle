@@ -33,7 +33,6 @@ run('tools/import-pob-tree.mjs', '--check');
 run('tools/import-pob-bases.mjs', '--check');
 run('tools/import-pob-mods.mjs', '--check');
 run('tools/import-pob-uniques.mjs', '--check');
-run('tools/import-pob-warcries.mjs', '--check');
 run('tools/import-pob-corruption.mjs', '--check');
 run('tools/import-pob-eldritch.mjs', '--check');
 run('tools/import-pob-spectres.mjs', '--check');

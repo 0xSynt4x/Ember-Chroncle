@@ -348,16 +348,11 @@ export function grantChargesToMax(state, type, rng) {
 
 /** Apply an explicit event grant; hit/kill events are counted for coverage analytics. */
 export function chargeEvent(state, event, grant = {}, rng) {
-  if (!['hit', 'kill', 'boss-hit', 'boss-kill', 'warcry'].includes(event)) throw new TypeError('Unknown charge event');
+  if (!['hit', 'kill', 'boss-hit', 'boss-kill'].includes(event)) throw new TypeError('Unknown charge event');
   if (!state.enabled) return false;
   for (const type of CHARGE_TYPES) {
     const amount = grant[type] ?? 0;
     if (!Number.isInteger(amount) || amount < 0 || amount > 20) throw new TypeError('Grant must be a non-negative integer');
-  }
-  if (event === 'warcry') {
-    if (!state.sources.warcry) return false;
-    grantStacks(state, 'endurance', grant.endurance ?? 0, rng);
-    return true;
   }
   if (event.includes('hit')) state.stats.hits++;
   if (event.includes('kill')) state.stats.kills++;

@@ -79,7 +79,7 @@ test('镶嵌战吼宝石吃腐化 +2，20 级以上仍按源表支付、施放�
   const effect = s.activeEffects.find(entry => entry.definitionId === 'pob-intimidating-cry');
   assert.ok(effect, '镶嵌的战吼宝石应自动释放');
   assert.equal(effect.level, 22);
-  assert.equal(effect.empoweredLeft, 2);
+  assert.equal(s.warcryExerts[0].left, 2);
   near(effect.until - effect.at, 3.5);
   near(s.mana, before + r.manaRegen - r.manaCost);
   assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);

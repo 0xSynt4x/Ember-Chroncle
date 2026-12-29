@@ -1,7 +1,6 @@
 import {POB_ELDRITCH_FAMILIES} from '../data/pob-eldritch-data.mjs';
 import {parseLine, rollRange} from './pob-mods.mjs';
 import {SKILLS} from '../skills/skill-data.mjs';
-import {liveWarcryEffects} from '../skills/active-effects.mjs';
 
 export {POB_ELDRITCH_SOURCE} from '../data/pob-eldritch-data.mjs';
 
@@ -22,9 +21,14 @@ const extraRules = new Map([
   ['#% increased Armour from Equipped Helmet and Gloves', ['helmetGlovesArmorPct', '已装备头盔与手套提供的护甲']],
   ['#% increased Evasion Rating from Equipped Helmet and Boots', ['helmetBootsEvasionPct', '已装备头盔与鞋靴提供的闪避值']],
   ['#% increased Maximum Energy Shield from Equipped Gloves and Boots', ['glovesBootsShieldPct', '已装备手套与鞋靴提供的最大能量护盾']],
-  ['Enduring Cry has #% increased Cooldown Recovery Rate', ['warcryCooldownRecovery', '坚决战吼冷却恢复速度', 'enduring']],
-  ['Intimidating Cry has #% increased Cooldown Recovery Rate', ['warcryCooldownRecovery', '威吓战吼冷却恢复速度', 'intimidating']],
-  ['Attacks Exerted by Ancestral Cry deal #% increased Damage', ['exertedAttackDamage', '先祖战吼竭尽攻击伤害', 'ancestral']],
+  // Warcry-specific eldritch lines key by skill id and count
+  // unconditionally (no live-buff gate, no leaking into other cries):
+  // the engine cooldown pool reads warcryCooldownRecovery:<id> only
+  // for that cry, exertWarcry reads exertedAttackDamage:<id> only
+  // when that cry exerts the attack.
+  ['Enduring Cry has #% increased Cooldown Recovery Rate', ['warcryCooldownRecovery:pob-enduring-cry', '坚决战吼冷却恢复速度']],
+  ['Intimidating Cry has #% increased Cooldown Recovery Rate', ['warcryCooldownRecovery:pob-intimidating-cry', '威吓战吼冷却恢复速度']],
+  ['Attacks Exerted by Ancestral Cry deal #% increased Damage', ['exertedAttackDamage:pob-ancestral-cry', '先祖战吼竭尽攻击伤害']],
   ['#% increased Elemental Weakness Curse Effect', ['frailtyCurseEffectPct', '元素要害诅咒效果']],
   ['#% increased Temporal Chains Curse Effect', ['chainsCurseEffectPct', '时空锁链诅咒效果']],
   ['#% increased Despair Curse Effect', ['abyssCurseEffectPct', '绝望诅咒效果']],
@@ -190,7 +194,6 @@ function multiplier({presence, effect}, s, isAttack) {
     const tags = SKILLS.find(skill => skill.id === s?.skillId)?.tags;
     return tags?.includes('法术') && !tags.includes('召唤') ? 1 : 0;
   }
-  if (['enduring', 'intimidating', 'ancestral'].includes(condition)) return liveWarcryEffects(s).some(effect => effect.definitionId === `pob-${condition}-cry`) ? 1 : 0;
   return s?.charges?.enabled ? s.charges.stacks[condition].length : 0;
 }
 

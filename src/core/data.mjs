@@ -182,7 +182,7 @@ const passiveAndImplicitRatios = {
   enduranceChargeDurationPct:'耐力球持续时间延长',
   warcrySpeed:'战吼速度提高', warcryCooldownRecovery:'战吼冷却恢复速度提高', warcryDuration:'战吼持续时间延长',
   warcryBuffEffect:'战吼增益效果提高', warcryPower:'战吼统计的总威力提高', exertedAttackDamage:'竭尽攻击伤害提高',
-  damagePerRecentWarcry:'近期每次战吼增加伤害', meleeDamagePerWarcrySecond:'战吼增益期间每秒增加近战伤害（上限 60%）',
+  damagePerRecentWarcry:'近期每次战吼增加伤害',
   warcryTauntDamageTaken:'战吼嘲讽的敌人承受伤害提高',
   angerReservationEfficiency:'愤怒魔力保留效率', determinationReservationEfficiency:'坚定魔力保留效率',
   disciplineReservationEfficiency:'纪律魔力保留效率', graceReservationEfficiency:'优雅魔力保留效率',

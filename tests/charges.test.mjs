@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CHARGE_TICK_SECONDS, chargeEvent, chargeSnapshot, consumeCharges, createCharges,
+  CHARGE_TICK_SECONDS, chargeEvent, chargeSnapshot, grantSkillCharge, consumeCharges, createCharges,
   deserializeCharges, endChargeEncounter, fillCharges, orbGuard, orbStrike, restoreOrbs,
   serializeCharges, syncCharges, tickCharges, validateChargeSources, rollChargeEvent,
 } from '../src/combat/charges.mjs';
@@ -59,19 +59,16 @@ test('warcry endurance is independent of the regular on-kill and on-damage sourc
   chargeEvent(c, 'kill', {power: 1, endurance: 1});
   assert.equal(orbGuard(c, 100), 100);
   assert.equal(c.stats.generated, 0);
-  chargeEvent(c, 'warcry', {endurance: 4});
+  // The engine grants Enduring Cry charges directly at cast time;
+  // there is no chargeEvent('warcry') branch any more.
+  assert.throws(() => chargeEvent(c, 'warcry', {endurance: 1}), /Unknown charge event/);
+  for (let i = 0; i < 4; i++) grantSkillCharge(c, 'endurance');
   assert.deepEqual(c.stacks, {frenzy: [], power: [], endurance: [4, 4, 4]});
   assert.equal(c.stats.kills, 1);
   assert.equal(c.stats.hits, 0);
   assert.equal(orbGuard(c, 100), 70);
   assert.deepEqual(c.stacks.endurance, []);
-  syncCharges(c, {endurance: true});
-  chargeEvent(c, 'warcry', {endurance: 3});
-  assert.equal(orbGuard(c, 100), 100);
-  assert.deepEqual(c.stacks.endurance, [4]);
-  syncCharges(c, {warcry: true});
-  assert.equal(orbGuard(c, 100), 96);
-  assert.equal(c.stats.generated, 4);
+  assert.equal(c.stats.generated, 3);
 });
 
 test('each colour has its own talent cap, duration and full-stack trigger', () => {

@@ -1,5 +1,4 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {WARCRIES} from '../data/pob-warcry-data.mjs';
 import {ANCESTRAL_TOTEMS,ancestorTotemLevel} from './ancestral-totems.mjs';
 
 // All importers use the same names for equipment, uniques and corruption.
@@ -18,7 +17,8 @@ const gems = {...GEM_LEVEL_DATA};
 // resolve cost/requirements from their own level table below.
 for (const totem of Object.values(ANCESTRAL_TOTEMS))
   gems[totem.id] = {tags: totem.gemTags, cap: 20};
-for (const gem of WARCRIES) gems[gem.source] = {tags:gem.tags, cap:gem.levels.length};
+// Warcry gems are ordinary GEM_LEVEL_DATA entries (pob-*-cry); the old
+// pob-warcry-data phantom entries keyed by source name are gone.
 const modifiers = new Map(Object.keys(gems).map(id => [id, {socketed:[], global:[]}]));
 
 function matchesTag(gem, tag) {

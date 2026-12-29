@@ -146,7 +146,8 @@ test('战吼：冷却设定、无限威力、忽略冷却、生命消耗', () =>
   assert.equal(howl.warcryIgnoreCooldown, 1);
   assert.equal(howl.warcryLifeCostPct, .15);
   const echoes = fold(stateWith('Echoes of Creation', 'helmet'));
-  assert.equal(echoes.extraExerts, 1);
+  assert.equal(echoes.warcryCooldownUse, 1, '+1 cooldown use, not extra exerts');
+  assert.equal(echoes.extraExerts || 0, 0);
   assert.equal(echoes.warcryExertSacrificePct, .15);
 });
 

@@ -176,8 +176,11 @@ export function validateActiveClock(state, contexts) {
     assertState(only(cast, ['id','instanceId','at','actionCount','options','repeats','exert','pool','next']) &&
       equipped.get(cast.instanceId)?.skill.id === cast.id && Object.hasOwn(state.pobActiveSkillState, cast.instanceId));
     assertState(finite(cast.at, enemy.startedAt, state.elapsed) && integer(cast.actionCount, 1e12) &&
-      [null,'mana','playerHp','barrier','eldritchBattery'].includes(cast.pool) && only(cast.exert, ['doubleDamage','increased'])
-      && typeof cast.exert.doubleDamage === 'boolean' && finite(cast.exert.increased,0,100));
+      [null,'mana','playerHp','barrier','eldritchBattery'].includes(cast.pool) && only(cast.exert, ['doubleDamage','increased','moreDamage','warcries'])
+      && typeof cast.exert.doubleDamage === 'boolean' && finite(cast.exert.increased,0,100)
+      && finite(cast.exert.moreDamage ?? 1,0,100)
+      && (cast.exert.warcries === undefined || (Array.isArray(cast.exert.warcries)
+        && cast.exert.warcries.every(id => typeof id === 'string'))));
     assertState(Array.isArray(cast.repeats) && cast.repeats.length > 0 && cast.repeats.length <= 100 && cast.repeats.every(n => finite(n,0,100)));
     validateSnapshot(cast.id, cast.options, state.elapsed);
     const entries = entriesFor(cast);
@@ -197,8 +200,11 @@ export function validateActiveClock(state, contexts) {
       && finite(timer.interval, .01, 3600) && integer(timer.remaining, 1000) && timer.remaining > 0
       && integer(timer.actionCount, 1e12)
       && [null,'mana','playerHp','barrier','eldritchBattery'].includes(timer.pool)
-      && only(timer.exert, ['doubleDamage','increased'])
-      && typeof timer.exert.doubleDamage === 'boolean' && finite(timer.exert.increased,0,100));
+      && only(timer.exert, ['doubleDamage','increased','moreDamage','warcries'])
+      && typeof timer.exert.doubleDamage === 'boolean' && finite(timer.exert.increased,0,100)
+      && finite(timer.exert.moreDamage ?? 1,0,100)
+      && (timer.exert.warcries === undefined || (Array.isArray(timer.exert.warcries)
+        && timer.exert.warcries.every(id => typeof id === 'string'))));
     assertState(Array.isArray(timer.repeats) && timer.repeats.length > 0 && timer.repeats.length <= 100
       && timer.repeats.every(value => finite(value,0,100)));
     validateSnapshot(timer.id, timer.options, state.elapsed);

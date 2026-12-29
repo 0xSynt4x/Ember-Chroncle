@@ -235,24 +235,22 @@ test('战吼使用效果：随机球/猛攻/护甲/威吓/圣焰逐条生效', (
 test('竭尽攻击双倍伤害几率（Rattling Bellow）', () => {
   const heavy = SKILLS.find(skill => skill.id === 'heavy');
   const s = warcryState();
-  // Empowered attacks live on the gem warcry's activeEffect.
-  s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-ancestral-cry',
-    level: 20, quality: 0, at: 9, until: 13, empoweredLeft: 2}];
+  // Exerts live in the separate pool, not on the timed buff.
+  s.warcryExerts = [{instanceId: 'cry', definitionId: 'pob-ancestral-cry', left: 2}];
   assert.equal(exertWarcry(s, {exertedDoubleDamageChance: .08}, heavy, {}, () => .01)
     .doubleDamage, true);
   assert.equal(exertWarcry(s, {exertedDoubleDamageChance: .08}, heavy, {}, () => .5)
     .doubleDamage, false);
-  assert.equal(s.activeEffects[0].empoweredLeft, 0);
+  assert.equal(s.warcryExerts[0].left, 0);
   // Intimidating Cry exerts always double, no roll needed.
-  s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry',
-    level: 20, quality: 0, at: 9, until: 13, empoweredLeft: 1}];
+  s.warcryExerts = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry', left: 1}];
   assert.equal(exertWarcry(s, {}, heavy, {}, () => .99).doubleDamage, true);
-  assert.equal(s.activeEffects[0].empoweredLeft, 0);
-  // Expired effects exert nothing.
+  assert.equal(s.warcryExerts[0].left, 0);
+  // The exert pool does not expire with the buff.
   s.activeEffects = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry',
-    level: 20, quality: 0, at: 1, until: 10, empoweredLeft: 1}];
-  assert.deepEqual(exertWarcry(s, {}, heavy, {}, () => 0),
-    {doubleDamage: false, increased: 0});
+    level: 20, quality: 0, at: 1, until: 10}];
+  s.warcryExerts = [{instanceId: 'cry', definitionId: 'pob-intimidating-cry', left: 1}];
+  assert.equal(exertWarcry(s, {}, heavy, {}, () => 0).doubleDamage, true);
 });
 
 // Socket a Megalomaniac carrying the given notables and allocate its ring.

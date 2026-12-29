@@ -228,7 +228,6 @@ const LINES = {
   bloodsoakedKill: /^Gain 5% of Life per Enemy Killed for 5 seconds$/,
   ferventZeal: /^Gain Sacrificial Zeal when you use a Skill, dealing you 150% of the Skill's Mana Cost as Physical Damage per Second$/,
   ferventIgnore: /^Hits have \(([\d.-]+)% chance to ignore Enemy Physical Damage Reduction while you have Sacrificial Zeal$/,
-  echoesExert: /^When you Attack, take \(([\d.-]+)% of Life as Physical Damage for$/,
   maloneySmoke: /^([\d.]+)% chance to create a Smoke Cloud when Hit$/,
   asenathExplode: /^Enemies Killed near corpses affected by your Curses explode, dealing$/,
   asenathPct: /^([\d.]+)% of their Life as Physical Damage$/,
@@ -1044,11 +1043,8 @@ export function uniqueStatesOnSkillUse(s, stats, ctx) {
     }
   }
   if (ctx.isAttack) {
-    const echoes=findLines(s, LINES.echoesExert)[0];
-    const exerting=empoweredAttackCount(s);
-    if (echoes && exerting>0)
-      ctx.selfDamage(stats.fullLife*rolled(echoes)/100*exerting*
-        (1-Math.min(.9,stats.reduction||0)));
+    // Echoes of Creation exert sacrifice settles once in
+    // uniqueSystemsOnSkillUse from the exerting-cry list.
   }
   if (has(s, LINES.ferventZeal)) {
     u.zealUntil=s.elapsed+4;

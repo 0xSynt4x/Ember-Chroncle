@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chargeEvent, chargeSnapshot, chargeSources, createCharges, fillCharges, orbGuard,
+  chargeEvent, chargeSnapshot, grantSkillCharge, chargeSources, createCharges, fillCharges, orbGuard,
   rollChargeEvent, syncCharges, tickCharges,
 } from '../src/combat/charges.mjs';
 import {
@@ -48,7 +48,7 @@ test('命中、战吼和受击独立于六种获球几率，暴击击杀每色�
   assert.equal(sources.warcry, false, 'no socketed Enduring Cry, no warcry source');
   const c = createCharges({enabled:true, sources});
   chargeEvent(c, 'boss-hit', {frenzy:1, power:1});
-  chargeEvent(c, 'warcry', {endurance:3});
+  assert.throws(() => chargeEvent(c, 'warcry', {endurance:3}), /Unknown charge event/);
   assert.equal(orbGuard(c, 100), 100);
   assert.equal(c.stats.generated, 0);
   const rolls = [.1, .19, .29, .39, .5, .59];
@@ -97,7 +97,7 @@ test('辅助、战吼与概率来源可以叠加，替换同色来源保留原�
   const c = createCharges({enabled:true, sources});
   chargeEvent(c, 'hit', {frenzy:1});
   rollChargeEvent(c, 'crit', stats, () => .1);
-  chargeEvent(c, 'warcry', {endurance:1});
+  grantSkillCharge(c, 'endurance');
   rollChargeEvent(c, 'kill', stats, () => .1);
   tickCharges(c);
   syncCharges(c, stats);

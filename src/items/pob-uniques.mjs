@@ -6,7 +6,7 @@ import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
 import {pobModStats, pobSpecialModsForItem, makePobMod, pobModText, pobMod} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
-import {empoweredAttackCount, recentWarcryCount} from '../skills/active-effects.mjs';
+import {exertingWarcryCount, recentWarcryCount} from '../skills/active-effects.mjs';
 import {UNIQUE_LINE_NOTES, EXCLUDED_UNIQUE_IDS} from '../data/unique-line-registry.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {uniqueDisplayName, translatedLineText} from './equipment-text.mjs';
@@ -652,9 +652,10 @@ export function uniqueConditionContext(s, item, isAttack, phase = 'state', resul
       flaskActive: (s?.flasks || []).some(slot => slot?.activeUntil > (s?.elapsed || 0)),
       energyShield: s?.barrier || 0,
       physicalAegisUp: false,
-      exertingWarcries: empoweredAttackCount(s) > 0 ? 1 : 0,
+      exertingWarcries: exertingWarcryCount(s),
     },
     recent: (key, seconds = 4) => {
+      if (key === 'warcry') return recentWarcryCount(s, seconds) > 0;
       const age = (s?.elapsed ?? 0) - s?.recent?.[key];
       return age >= 0 && age < seconds;
     },

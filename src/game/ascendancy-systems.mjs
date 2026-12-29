@@ -21,7 +21,7 @@
 // of being approximated (repo AGENTS.md).
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {grantSkillCharge, grantChargesToMax} from '../combat/charges.mjs';
-import {liveWarcryEffects} from '../skills/active-effects.mjs';
+import {recentWarcryCount} from '../skills/active-effects.mjs';
 import {clusterForGroup} from '../core/mastery.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
@@ -65,7 +65,7 @@ export function newAscSys() {
     spellCastTimes: [], trapMineEvents: [], corpseConsumeEvents: [],
     lastTrapMineCount: null, lastCorpsesConsumed: null,
     lastFlaskUseAt: null, lastCritAt: null, lastNonCritAt: null,
-    lastKillAt: null, lastWarcryAt: null, cleanseTimer: 0,
+    lastKillAt: null, cleanseTimer: 0,
     witherTimer: 0, enduranceTimer: 0, frenzyTimer: 0,
     consumeRegenUntil: 0, panel: {},
     // 45-line batch: Primal Aegis pool, Bone Armour buff/cooldown,
@@ -668,9 +668,8 @@ export function ascSystemStats(s, flags) {
   if (flags.trapCostLessPct &&
       (p.trapMode || (p.skillTags || []).includes('陷阱')))
     add('manaDiscount', flags.trapCostLessPct);
-  if (a.warcrySacrificedUntil > now &&
-      (p.skillTags || []).includes('攻击'))
-    add('moreDamagePct', .5);
+  // War Bringer's 50% more is exerted-attack only; exertWarcry
+  // applies it from the sacrificed-recently event log.
   if (flags.attackDamageLuckyBlocked && recent(s, 'block', 20))
     out.hitLuckyFlask = 1;
   if (flags.ignorePhysReductionBlocked && recent(s, 'block', 20))
@@ -940,7 +939,7 @@ export function tickAscSystems(s, stats, dt, random) {
     }
   }
   // Endurance charge per second while warcry recently used (Valako).
-  if (stats.enduranceChargePerSecondWarcry && recent(s, 'warcry')) {
+  if (stats.enduranceChargePerSecondWarcry && recentWarcryCount(s) > 0) {
     a.enduranceTimer += dt;
     if (a.enduranceTimer >= 1) {
       a.enduranceTimer = 0;
@@ -987,23 +986,9 @@ export function tickAscSystems(s, stats, dt, random) {
       }
     }
   }
-  // War Bringer rage grant/sacrifice on gem warcry casts.
-  if (stats.warcryRageGrant || stats.warcryRageSacrifice) {
-    const lastCastAt = Math.max(-1,
-      ...liveWarcryEffects(s).map(effect => effect.at));
-    if (a.lastWarcryAt != null && lastCastAt > a.lastWarcryAt && s.rage) {
-      const power = s.enemy?.isBoss ? 20 : 10;
-      if (stats.warcryRageGrant && s.rage.value < 25)
-        s.rage.value = Math.min(stats.rageCap || 50,
-          s.rage.value + Math.floor(power / 5) * 10);
-      if (stats.warcryRageSacrifice && s.rage.value >= 25) {
-        s.rage.value -= 10;
-        a.warcrySacrificedUntil = now + 4;
-      }
-      s.recent.warcry = now;
-    }
-    a.lastWarcryAt = lastCastAt;
-  }
+  // War Bringer rage grant/sacrifice is event-driven in the engine
+  // warcry cast pipeline (every cast settles, first cast included,
+  // power snapshotted); no polling of live buffs here.
   if (stats.enduranceChargeOnStunChance && s.recent?.stunEnemy != null &&
       a.lastStunAt !== s.recent.stunEnemy) {
     a.lastStunAt = s.recent.stunEnemy;

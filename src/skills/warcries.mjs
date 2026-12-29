@@ -2,26 +2,29 @@
 // the character page, auto-cast without a socketed gem, GCP quality
 // track) was deleted 2026-12-29 by user decision: socketed warcry gems
 // auto-cast and pay mana like the original, and that is the only path.
-// Buffs/exerts live on activeEffects (skills/active-effects.mjs); this
-// module keeps the shared on-warcry cluster/unique effects, the
+// Buffs live on activeEffects, exerts in the separate non-expiring
+// pool and casts in the recent-event log (skills/active-effects.mjs);
+// this module keeps the shared on-warcry cluster/unique effects, the
 // Warning Call armour buff, exerted-attack consumption and the
 // taunted-enemy damage-taken fold.
 import {lifeRecoveryLimit} from '../combat/recoup.mjs';
 import {grantSkillCharge, CHARGE_TYPES} from '../combat/charges.mjs';
 import {inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
 import {
-  ACTIVE_EFFECT_DEFINITIONS, liveWarcryEffects, recentWarcryCount,
+  ACTIVE_EFFECT_DEFINITIONS, exertPool, liveWarcryEffects,
+  recentWarcryCount, warBringerSacrificedRecently,
 } from './active-effects.mjs';
-
-const strikes = new Set(['heavy', 'double', 'viper', 'smite']);
 
 // Cluster-notable on-warcry effects (Mob Mentality / Lead By Example /
 // Warning Call / Haunting Shout / Holy Word). Magnitudes come from the
 // parsed passive stats in r; power is the warcry's counted power and
 // tauntDuration its taunt window. Autoexerted warcries grant no
-// buffs/charges, so the engine does not call this for them.
-export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.random) {
-  if (r.warcryChargeChancePerPower > 0 && s.charges?.enabled) {
+// buffs/charges to you or allies: with autoexerted set, the
+// charge/onslaught/armour/arcane-surge grants are skipped and only
+// the enemy-side and cleanse/recover pieces run, matching the manual
+// pipeline otherwise.
+export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.random, {autoexerted = false} = {}) {
+  if (!autoexerted && r.warcryChargeChancePerPower > 0 && s.charges?.enabled) {
     const chance = Math.min(1, r.warcryChargeChancePerPower * power);
     if (rng() < chance) {
       const type = CHARGE_TYPES[Math.min(CHARGE_TYPES.length - 1,
@@ -29,7 +32,7 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
       grantSkillCharge(s.charges, type);
     }
   }
-  if (r.warcryOnslaughtDuration > 0) {
+  if (!autoexerted && r.warcryOnslaughtDuration > 0) {
     s.onslaughtUntil = Math.max(s.onslaughtUntil || 0,
       s.elapsed + r.warcryOnslaughtDuration);
     for (const unit of s.allies?.units ?? []) {
@@ -37,7 +40,7 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
         s.elapsed + r.warcryOnslaughtDuration);
     }
   }
-  if (r.warcryArmourPer5PowerPct > 0) {
+  if (!autoexerted && r.warcryArmourPer5PowerPct > 0) {
     s.warcryArmourBuff = {
       pct: Math.min(r.warcryArmourCapPct || 0,
         r.warcryArmourPer5PowerPct * Math.floor(power / 5)),
@@ -65,7 +68,7 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
   if (r.warcryHallowingFlame && s.enemy?.hp > 0) inflictHallowingFlame(s, r);
   // Brinerot Flag: Warcries grant Arcane Surge to you and Allies, with
   // 10% increased effect per 5 power, up to 50% (4s base duration).
-  if (r.warcryArcaneSurge) {
+  if (!autoexerted && r.warcryArcaneSurge) {
     const effect = 1 + Math.min(.5, .1 * Math.floor(power / 5));
     s.arcaneSurgeUntil = Math.max(s.arcaneSurgeUntil || 0, s.elapsed + 4);
     s.arcaneSurgeEffectBonus = Math.max(s.arcaneSurgeEffectBonus || 0,
@@ -80,18 +83,13 @@ export function applyWarcryUseEffects(s, r, power, tauntDuration, rng = Math.ran
   }
 }
 
-// Warning Call armour buff + recent-warcry / buff-duration cluster
-// notables, read from live gem warcry effects.
+// Warning Call armour buff + recent-warcry damage (4s event-log
+// window, counted by casts including autoexerted ones).
 export function applyWarcryStats(s, r) {
   if (s.warcryArmourBuff?.until > s.elapsed)
     r.armorPct += s.warcryArmourBuff.pct || 0;
-  const live = liveWarcryEffects(s).filter(effect => !effect.autoexerted);
-  if (!live.length) return;
-  r.damagePct += recentWarcryCount(s) * (r.damagePerRecentWarcry ?? 0);
-  const buffElapsed = Math.min(6,
-    Math.max(...live.map(effect => s.elapsed - effect.at)));
-  r.meleePct += Math.min(.6,
-    Math.floor(buffElapsed) * (r.meleeDamagePerWarcrySecond ?? 0));
+  if (r.damagePerRecentWarcry)
+    r.damagePct += recentWarcryCount(s) * r.damagePerRecentWarcry;
 }
 
 // Enemies taunted by your warcry take increased damage (ascendancy);
@@ -106,29 +104,55 @@ export function warcryDamageTaken(s, enemy, r, isAttack) {
       ? .1 : 0);
 }
 
-export function canExert(definitionId, skill, support) {
-  if (!skill?.tags.includes('近战') || !skill.tags.includes('攻击')
-    || skill.tags.includes('引导') || support?.repeat > 1) return false;
-  return definitionId !== 'pob-ancestral-cry' || strikes.has(skill.id);
+// Original exert eligibility: melee attacks only; Vaal and
+// channelling skills cannot be exerted; Seismic Cry exerts slams
+// only, Ancestral Cry strikes only. Skill types come from the PoB
+// source types when present, else the Chinese tags.
+export function canExert(definitionId, skill) {
+  const tags = skill?.tags ?? [];
+  const types = skill?.pob?.skillTypes ?? [];
+  if (!tags.includes('近战') || !tags.includes('攻击')
+    || tags.includes('引导') || tags.includes('瓦尔')
+    || types.includes('Channelling') || types.includes('Vaal')
+    || skill?.id?.includes('vaal')) return false;
+  if (definitionId === 'pob-seismic-cry')
+    return types.includes('Slam') || tags.includes('猛击');
+  if (definitionId === 'pob-ancestral-cry')
+    return types.includes('Strike') || tags.includes('打击');
+  return true;
 }
 
-// Consume one empowered attack from a live gem warcry effect.
+// Consume one exerted attack from every warcry exerting this attack:
+// several live cries each spend one count and each contribute their
+// benefit (Intimidating double damage, Ancestral-specific increased,
+// War Bringer 50% more when rage was sacrificed recently). The
+// exerted-attack increased pool itself applies once, not per cry.
+// Deidbell's not-count roll is per attack: on success no cry spends.
 export function exertWarcry(s, r, skill, support, rng = Math.random) {
-  if (r.warcryCannotExertTravel && skill?.tags.includes('位移'))
-    return {doubleDamage:false, increased:0};
-  const effect = liveWarcryEffects(s).find(entry =>
-    entry.empoweredLeft > 0 && canExert(entry.definitionId, skill, support));
-  if (!effect) return {doubleDamage:false, increased:0};
-  // Deidbell: chance for the exerted attack to not count against the
-  // exert total (the exerted bonuses still apply).
+  const none = {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []};
+  if (r.warcryCannotExertTravel && skill?.tags.includes('位移')) return none;
+  const entries = exertPool(s)
+    .filter(entry => canExert(entry.definitionId, skill));
+  if (!entries.length) return none;
   if (!(r.exertNotCountChance > 0 && rng() < r.exertNotCountChance))
-    effect.empoweredLeft--;
+    for (const entry of entries) entry.left--;
+  const warcries = [...new Set(entries.map(entry => entry.definitionId))];
   // Rattling Bellow: exerted attacks chance to deal double damage
   // (Intimidating Cry exerts already always double).
-  const doubleDamage =
-    ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.empowerDamageMultiplier > 1
+  const doubleDamage = warcries.some(id =>
+      ACTIVE_EFFECT_DEFINITIONS[id]?.empowerDamageMultiplier > 1)
     || (r.exertedDoubleDamageChance > 0 && rng() < r.exertedDoubleDamageChance);
-  return {doubleDamage, increased:r.exertedAttackDamage ?? 0};
+  let increased = r.exertedAttackDamage ?? 0;
+  for (const id of warcries)
+    increased += r[`exertedAttackDamage:${id}`] ?? 0;
+  // War Bringer: 50% more attack damage applies to exerted attacks
+  // only, while a rage sacrifice is inside the recent window.
+  const moreDamage = r.warcryRageSacrifice
+    && warBringerSacrificedRecently(s) ? 1.5 : 1;
+  // Echoes of Creation sacrifice settles once per exerted attack in
+  // uniqueSystemsOnSkillUse, keyed by this cry list (no double fire).
+  s.pendingExertWarcries = warcries;
+  return {doubleDamage, increased, moreDamage, warcries};
 }
 
 // Death / sandbox reset: warcry buffs and exerts do not carry over.
@@ -136,5 +160,8 @@ export function clearWarcryEffects(s) {
   if (Array.isArray(s.activeEffects))
     s.activeEffects = s.activeEffects.filter(effect =>
       ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind !== 'warcry');
+  s.warcryExerts = [];
+  s.warcryEvents = [];
+  delete s.pendingExertWarcries;
   delete s.warcryArmourBuff;
 }

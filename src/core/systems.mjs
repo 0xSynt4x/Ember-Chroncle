@@ -17,6 +17,7 @@ import {pobGemRuntimeProfile} from '../skills/pob-gem-runtime-profile.mjs';
 import {RETALIATION_DISCARDED_IDS,effectiveGemPhaseStatus} from '../skills/gem-scope.mjs';
 import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
 import {LOOT_TUNING} from './loot-tuning.mjs';
+import {exertingWarcryCount} from '../skills/active-effects.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -468,6 +469,9 @@ export function supportBonuses(s, stats, excludeId){
         {permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
          minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length,
          // Charged Traps/Mines per-charge lines read live charge counts.
+         // Overexertion / exerted-attack support lines scale by the
+         // distinct warcries currently exerting.
+         exertingWarcries:exertingWarcryCount(s),
          frenzyCharges:s.charges?.stacks?.frenzy?.length||0,
          powerCharges:s.charges?.stacks?.power?.length||0,
          // Intensity stacks (base cap 3, +maxIntensityBonus from the
