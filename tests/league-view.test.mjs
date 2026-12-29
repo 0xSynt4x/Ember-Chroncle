@@ -29,7 +29,7 @@ test('panels: tab chips for every panel, body follows the active panel', () => {
 
 test('panels: each panel renders its own choice chips from state', () => {
   const base = createLeagueState({
-    oils: {crimson: 2, golden: 1}, catalysts: {fertile: 3},
+    oils: {teal: 1, violet: 1, golden: 1}, catalysts: {fertile: 3},
     lifeforce: {wild: 100, vivid: 0, primal: 0},
     beasts: [{id: 'b1', kind: 'craicic-chimeral', level: 80}],
     imprints: [{id: 'imprint-1', itemId: 'i1', item: {name: '测试戒指'}}],
@@ -38,17 +38,17 @@ test('panels: each panel renders its own choice chips from state', () => {
     expeditionCoins: {'exotic-coinage': 1},
     currency: {exalt: 5},
   });
-  const anoint = leaguePanelsHtml({...base, panel: 'anoint', selectedRecipe: 'constitution'});
-  assert.match(anoint, /data-action="league-anoint-recipe" data-id="constitution"[^>]*aria-pressed="true"/);
+  const anoint = leaguePanelsHtml({...base, panel: 'anoint', selectedRecipe: 'anoint-55485'});
+  assert.match(anoint, /data-action="league-anoint-recipe" data-id="anoint-55485"[^>]*aria-pressed="true"/);
   assert.match(anoint, /体质/);
-  assert.match(anoint, /绯红圣油×2/);assert.match(anoint, /黄金圣油×1/);
+  assert.match(anoint, /青绿圣油×1/);assert.match(anoint, /黄金圣油×1/);
   assert.match(anoint, /data-action="league-apply" data-id="anoint"/);
 
   const harvest = leaguePanelsHtml({...base, panel: 'harvest', selectedTag: 'fire'});
   assert.match(harvest, /野生生命力/);
   assert.match(harvest, /data-action="league-harvest-craft" data-id="reforge"/);
   assert.match(harvest, /data-action="league-harvest-tag" data-id="fire"[^>]*aria-pressed="true"/);
-  assert.match(harvest, /data-action="league-harvest-quality" data-id="speed"/);
+  assert.match(harvest, /data-action="league-harvest-quality" data-id="attack-speed"/);
 
   const beast = leaguePanelsHtml({...base, panel: 'beast'});
   assert.match(beast, /data-action="league-beast-craft" data-id="imprint"[^>]*>.*奇美拉 ×1/s);
@@ -99,7 +99,7 @@ test('encounters: toggle chips with state, pending ritual/ultimatum point-select
   assert.match(html, /data-action="league-encounter-toggle" data-id="ritual"[^>]*aria-pressed="false"/);
   assert.match(html, /精华囚笼/);
   assert.match(html, /已关闭/);
-  assert.match(html, /data-tip="[^"]*几率 8%/);
+  assert.match(html, /data-tip="[^"]*几率 4%/);
 
   const pending = leagueViewHtml({...createLeagueState(), section: 'encounters',
     ritual: {tribute: 100, offers: [{id: 'chaos', name: '混沌石', count: 2, cost: 60}]},

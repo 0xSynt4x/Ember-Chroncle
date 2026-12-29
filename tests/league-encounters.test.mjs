@@ -51,9 +51,9 @@ test('catalog is data-driven: five zh-labelled encounters, sane chances, real cu
 });
 
 test('one selection draw walks cumulative chances in catalog order; miss returns null',()=>{
-  // Cumulative: essence .08, legion .14, ritual .21, ultimatum .26, torment .35.
-  const cases=[[.0,'essence'],[.079,'essence'],[.08,'legion'],[.139,'legion'],
-    [.14,'ritual'],[.21,'ultimatum'],[.259,'ultimatum'],[.26,'torment'],[.349,'torment']];
+  // Cumulative (2026-12-30 几率减半): essence .04, legion .07, ritual .105, ultimatum .13, torment .175.
+  const cases=[[.0,'essence'],[.039,'essence'],[.04,'legion'],[.069,'legion'],
+    [.07,'ritual'],[.105,'ultimatum'],[.129,'ultimatum'],[.13,'torment'],[.174,'torment']];
   for(const [roll,id] of cases){
     const encounter=rollEncounter({level:83,isMap:true},seq(roll,...Array(10).fill(0)));
     assert.equal(encounter.id,id,`roll ${roll}`);
@@ -61,7 +61,7 @@ test('one selection draw walks cumulative chances in catalog order; miss returns
     assert.equal(encounter.label,leagueEncounterById(id).label);
     assert.ok(encounter.rewards.length>=1);
   }
-  assert.equal(rollEncounter({level:83,isMap:true},seq(.35)),null);
+  assert.equal(rollEncounter({level:83,isMap:true},seq(.175)),null);
   assert.equal(rollEncounter({level:83,isMap:true},seq(.999)),null);
   assert.equal(rollLeagueEncounter,rollEncounter);
 });
@@ -90,23 +90,23 @@ test('rewards are deterministic: guaranteed entries skip the chance draw, counts
 
 test('context gates: level, mapOnly, only/exclude, state-shaped context',()=>{
   // Level 1 campaign: only essence is eligible (torment needs 10).
-  assert.equal(rollEncounter({level:1,isMap:false},seq(.07,0,.99,.99)).id,'essence');
-  assert.equal(rollEncounter({level:1,isMap:false},seq(.08)),null);
+  assert.equal(rollEncounter({level:1,isMap:false},seq(.03,0,.99,.99)).id,'essence');
+  assert.equal(rollEncounter({level:1,isMap:false},seq(.04)),null);
   // Unknown level / map state does not gate anything out.
-  assert.equal(rollEncounter({},seq(.3,0,.99,.99)).id,'torment');
-  assert.equal(rollEncounter(null,seq(.1,0,.99,.99,.99)).id,'legion');
+  assert.equal(rollEncounter({},seq(.15,0,.99,.99)).id,'torment');
+  assert.equal(rollEncounter(null,seq(.05,0,.99,.99,.99)).id,'legion');
   // Explicit non-map excludes mapOnly even at high level:
-  // pool is essence .08 + torment .09, so .1 lands in torment.
-  assert.equal(rollEncounter({level:83,isMap:false},seq(.1,0,.99,.99)).id,'torment');
-  assert.equal(rollEncounter({level:83,isMap:false},seq(.17)),null);
+  // pool is essence .04 + torment .045, so .05 lands in torment.
+  assert.equal(rollEncounter({level:83,isMap:false},seq(.05,0,.99,.99)).id,'torment');
+  assert.equal(rollEncounter({level:83,isMap:false},seq(.085)),null);
   // State-shaped context: activeMap tier folds to level 67+tier and implies map.
-  const fromState=rollEncounter({activeMap:{tier:16}},seq(.22,0,.99,.99));
+  const fromState=rollEncounter({activeMap:{tier:16}},seq(.11,0,.99,.99));
   assert.equal(fromState.id,'ultimatum');assert.equal(fromState.level,83);
-  assert.equal(rollEncounter({activeMap:{level:70}},seq(.22,0,.99,.99)).level,70);
+  assert.equal(rollEncounter({activeMap:{level:70}},seq(.11,0,.99,.99)).level,70);
   // only / exclude / disabled reshape the pool.
-  assert.equal(rollEncounter({only:['ritual']},seq(.06,0,.99,.99,.99)).id,'ritual');
-  assert.equal(rollEncounter({only:['ritual']},seq(.07)),null);
-  assert.equal(rollEncounter({exclude:['essence','legion','ritual','ultimatum']},seq(.08,0,.99,.99)).id,'torment');
+  assert.equal(rollEncounter({only:['ritual']},seq(.03,0,.99,.99,.99)).id,'ritual');
+  assert.equal(rollEncounter({only:['ritual']},seq(.035)),null);
+  assert.equal(rollEncounter({exclude:['essence','legion','ritual','ultimatum']},seq(.04,0,.99,.99)).id,'torment');
   assert.equal(rollEncounter({disabled:['essence']},seq(0,0,.99,.99,.99)).id,'legion');
   assert.equal(rollEncounter({only:[]},seq()),null);
 });
@@ -114,20 +114,20 @@ test('context gates: level, mapOnly, only/exclude, state-shaped context',()=>{
 test('chanceMultiplier and per-id overrides scale the pool; total over 1 compresses',()=>{
   assert.equal(rollEncounter({chanceMultiplier:0},seq()),null);
   assert.equal(rollEncounter({chances:{essence:0,legion:0,ritual:0,ultimatum:0,torment:0}},seq()),null);
-  // Doubled: essence spans [0,.16).
-  assert.equal(rollEncounter({chanceMultiplier:2},seq(.15,0,.99,.99)).id,'essence');
-  // Override torment to .5: cumulative end .26+.5=.76.
-  assert.equal(rollEncounter({chances:{torment:.5}},seq(.7,0,.99,.99)).id,'torment');
-  assert.equal(rollEncounter({chances:{torment:.5}},seq(.76)),null);
-  // Multiplier 10 => raw total 3.5, compressed proportionally; .99 still hits torment.
+  // Doubled: essence spans [0,.08).
+  assert.equal(rollEncounter({chanceMultiplier:2},seq(.07,0,.99,.99)).id,'essence');
+  // Override torment to .5: cumulative end .13+.5=.63.
+  assert.equal(rollEncounter({chances:{torment:.5}},seq(.6,0,.99,.99)).id,'torment');
+  assert.equal(rollEncounter({chances:{torment:.5}},seq(.63)),null);
+  // Multiplier 10 => raw total 1.75, compressed proportionally; .99 still hits torment.
   const squeezed=rollEncounter({chanceMultiplier:10},seq(.99,0,.99,.99));
   assert.equal(squeezed.id,'torment');
-  assert.ok(Math.abs(squeezed.chance-.09*10/3.5)<1e-12);
+  assert.ok(Math.abs(squeezed.chance-.045*10/1.75)<1e-12);
 });
 
 test('resolve aggregates an instance without consuming rng and never mutates inputs',()=>{
   const context={level:83,isMap:true};
-  const encounter=rollEncounter(context,seq(.15,0,.1,.5,.99,.99));
+  const encounter=rollEncounter(context,seq(.075,0,.1,.5,.99,.99));
   assert.equal(encounter.id,'ritual');
   const before=structuredClone(encounter);
   const result=resolveEncounter(encounter,context,seq());

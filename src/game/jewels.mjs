@@ -12,6 +12,7 @@ import {rollUniqueJewel,uniqueJewelDisplayLines,uniqueJewelSocketError,
 import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
 import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
+import {forbiddenPairStats} from './forbidden-jewels.mjs';
 import {englishNameZh} from '../items/equipment-text.mjs';
 export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 
@@ -931,6 +932,7 @@ export function jewelStats(s,skill,baseStats){
       }
     }
   }
+  forbiddenPairStats(s,treeEntries.map(e=>e.jewel),stats);
   env.socketNodeId=null;
   env.socketBranch=null;
   abyssEquipmentStats(s,skill,stats,treeJewelIds,env);

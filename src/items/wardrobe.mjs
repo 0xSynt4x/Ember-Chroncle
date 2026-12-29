@@ -12,6 +12,8 @@ import {pobMod,pobModText,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeile
 import {affixTierClass} from './affix-style.mjs';
 import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
+import {QUALITY_ENCHANTS} from '../game/league-panels.mjs';
+const QUALITY_ENCHANT_TEXT=Object.fromEntries(QUALITY_ENCHANTS.map(e=>[e.id,e.desc]));
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
 import {BAG_COLS,BAG_ROWS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,bagCells,ensureGridLayout} from '../ui/bag-grid.mjs';
@@ -74,7 +76,7 @@ function innate(item){
   const extra=[];
   if(item.anointment)extra.push({type:'涂油',text:`涂油：${item.anointment.notable}${item.anointment.desc?' · '+item.anointment.desc:''}`,name:item.anointment.notable});
   if(item.catalyst)extra.push({type:'催化',text:`催化品质 ${item.catalyst.quality}%（${{attack:'攻击',speed:'速度',life:'生命与魔力',caster:'施法',attribute:'属性',chaos:'物理与混沌持续伤害',resistance:'抗性',defence:'防御',elemental:'元素伤害',critical:'暴击'}[item.catalyst.tag]||item.catalyst.tag}词缀）`,name:'催化品质'});
-  if(item.qualityEnchant)extra.push({type:'附魔',text:`品质附魔：${{attack:'攻击（每 8% 品质 +1% 攻速）',defence:'防御（每 8% 品质 +1% 防御）',speed:'速度（每 8% 品质 +1% 移速）'}[item.qualityEnchant.type]||item.qualityEnchant.type}`,name:'品质附魔'});
+  if(item.qualityEnchant)extra.push({type:'附魔',text:`品质附魔：${QUALITY_ENCHANT_TEXT[item.qualityEnchant.type]||item.qualityEnchant.type}`,name:'品质附魔'});
   if(item.corruptionMods?.length){
     return [...extra,...corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}))];
   }

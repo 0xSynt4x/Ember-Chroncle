@@ -77,6 +77,7 @@ import {CLASS_RULES,WEAPON_TYPES,weaponFallback} from './class-rules.mjs';
 import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
 import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries,selectedMasteryEffects,masteryResourceConditions} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
+import {rollForbiddenJewel} from '../game/forbidden-jewels.mjs';
 import {setAbyssJewel,spiritChargeState,gainSpiritCharge,loseSpiritCharges,clampSpiritCharges,SPIRIT_BURST,SHADE_FORM,DEATH_WALK} from '../game/abyss.mjs';
 import {uniqueSkillStats,uniqueSkillSignature,grantedPersistentEntries,fireUniqueSkillEvent,tickUniqueSkills,castUniqueSkill,validateUniqueSkillState,uniqueSkillDescriptors} from '../combat/unique-skills.mjs';
 import {uniqueStatesStats,uniqueStatesSignature,tickUniqueStates,uniqueStatesOnKill,uniqueStatesOnHit,uniqueStatesOnIgnite,uniqueStatesOnBlock,uniqueStatesOnSuppress,uniqueStatesOnHitTaken,uniqueStatesOnSkillUse,uniqueStatesOnFlaskUse,uniqueStatesOnStun,uniqueStatesOnGainElusive,uniqueStatesOnGainFortification,validateUniqueStates,uniqueStates} from '../combat/unique-states.mjs';
@@ -106,7 +107,8 @@ import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMine
   bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
   recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
-import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState} from '../game/league-panels.mjs';
+import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState,QUALITY_ENCHANTS} from '../game/league-panels.mjs';
+const QUALITY_ENCHANT_IDS=QUALITY_ENCHANTS.map(e=>e.id);
 import {rollEncounter} from '../game/league-encounters.mjs';
 import {rollLeagueDrops} from '../game/league-drops.mjs';
 import {createEldritchAtlas,toggleInfluence,rollAltar,createAltarRun,chooseAltar,recordMapBossKill,recordBossKill,canEnterBoss,consumeInvitation,altarEffects,normalizeEldritchAtlas,ELDRITCH_BOSSES} from '../game/eldritch-atlas.mjs';
@@ -3218,9 +3220,11 @@ export function monsterStats(zone,isBoss=false,riftTier=0,inMap=false){
     accuracy:monsterBaseAccuracy(l),level:l,act:zone.act||10,inMap:!!inMap,
     interval:1/1.2};
 }
-// 迷宫「打得过」判定（用户定版：选迷宫、打得过给奖励，不点选领奖）：
-// 以该层迷宫首领（areaLevel 首领数值）估算击杀耗时与承受伤害，
-// 耗时 <= 300 秒且单次击中不致命、持续承伤不超过回复+血池/耗时即算打得过。
+// 迷宫/古灵「打得过」判定（用户定版：选迷宫、打得过给奖励，不点选
+// 领奖；阈值 2026-12-30 拍板按中间值先做，之后按手感调）：
+// 击杀耗时 <= 180 秒、单次击中 < 90% 最大生命、持续承伤不超过
+// 回复+血池/耗时（sustain 本身，不再放宽 1.5 倍）。
+export const LABYRINTH_READY_LIMITS={killSeconds:180,hitFraction:.9,sustainFactor:1};
 export function labyrinthReady(s,tier){
   const stats=getStats(s);
   const boss=monsterStats({level:tier.areaLevel,act:10},true);
@@ -3230,7 +3234,7 @@ export function labyrinthReady(s,tier){
   const hit=boss.damage*(1-(stats.reduction||0))*(1-(stats.evasion||0)*.5);
   const incomingDps=hit/boss.interval;
   const sustain=(stats.regen||0)+stats.maxHp/Math.max(1,killSeconds)+stats.maxHp/3;
-  return {ready:killSeconds<=300&&hit<stats.maxHp&&incomingDps<=sustain*1.5,
+  return {ready:killSeconds<=LABYRINTH_READY_LIMITS.killSeconds&&hit<stats.maxHp*LABYRINTH_READY_LIMITS.hitFraction&&incomingDps<=sustain*LABYRINTH_READY_LIMITS.sustainFactor,
     killSeconds:Math.round(killSeconds),bossHp,hit:Math.round(hit)};
 }
 function spawnEnemy(s,player){
@@ -8645,7 +8649,7 @@ export function perform(s,type,p={}){
             if(!made)made=generateItem(s,Math.max(68,boss.level),'unique');
             storeDrop(s,made,true);
           }else if(d.kind==='jewel'){
-            const jewel=rollJewel(()=>random(s),{kind:'normal',level:boss.level,id:uid(s,'jewel')});
+            const jewel=rollForbiddenJewel(()=>random(s),d.id,{level:boss.level,id:uid(s,'jewel')});
             s.jewelBag??=[];s.jewelBag.push(jewel);labels.push(d.nameZh);
           }else if(d.kind==='voidstone'){labels.push(d.nameZh);}
           else{const label=grantDrop(s,d.id,d.count||1,boss.level);if(label)labels.push(label);}
@@ -9074,7 +9078,7 @@ export function deserializeGame(text){
     if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
     if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
     if(item.anointment!==undefined&&(!item.anointment||typeof item.anointment.recipeId!=='string'||typeof item.anointment.notable!=='string'||!item.anointment.stats||typeof item.anointment.stats!=='object'||Object.values(item.anointment.stats).some(v=>!Number.isFinite(v))))throw Error('涂油无效。');
-    if(item.qualityEnchant!==undefined&&(!item.qualityEnchant||!['attack','defence','speed'].includes(item.qualityEnchant.type)))throw Error('品质附魔无效。');
+    if(item.qualityEnchant!==undefined&&(!item.qualityEnchant||!QUALITY_ENCHANT_IDS.includes(item.qualityEnchant.type)))throw Error('品质附魔无效。');
     validateCorruption(item);
     const elevatedInfluences=new Set();
     if(typeof item.name!=='string'||item.name.length>150||typeof item.baseName!=='string'||item.baseName.length>60)throw Error('装备名称无效。');

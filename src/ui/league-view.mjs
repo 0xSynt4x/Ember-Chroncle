@@ -7,7 +7,7 @@ import {
   LEAGUE_PANELS, ESSENCES, OILS as BLIGHT_OILS, ANOINT_RECIPES, HARVEST_CRAFTS,
   HARVEST_TAGS, LIFEFORCE_TYPES, BEAST_CRAFTS,
   METAMORPH_PARTS, EXPEDITION_MERCHANTS, EXPEDITION_ARTIFACTS,
-  EXPEDITION_OFFERS, CATALYSTS, MATERIAL_NAMES,
+  EXPEDITION_OFFERS, CATALYSTS, MATERIAL_NAMES, QUALITY_ENCHANTS,
   essenceById, essenceGuaranteedText,
 } from '../game/league-panels.mjs';
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
@@ -105,17 +105,27 @@ function essenceBody(state) {
 function anointBody(state) {
   const oils = state.oils || {};
   const stock = BLIGHT_OILS.map(o => `${o.name}×${oils[o.id] || 0}`).join(' ');
-  const recipes = ANOINT_RECIPES.map(r => {
+  const enoughOf = r => r.oils.every(id =>
+    (oils[id] || 0) >= r.oils.filter(x => x === id).length);
+  // 全配方 392 条：油够的优先展示（选中项恒展示），其余按油价升序补位，
+  // 界面不堆 392 个按钮；攒够油后对应配方自动进入可展示区。
+  const oilRank = id => BLIGHT_OILS.findIndex(o => o.id === id);
+  const sorted = [...ANOINT_RECIPES].sort((a, b) =>
+    (enoughOf(b) - enoughOf(a))
+    || (Math.max(...a.oils.map(oilRank)) - Math.max(...b.oils.map(oilRank))));
+  const shown = sorted.slice(0, 60);
+  const selected = ANOINT_RECIPES.find(r => r.id === state.selectedRecipe);
+  if (selected && !shown.includes(selected)) shown.unshift(selected);
+  const recipes = shown.map(r => {
     const cost = r.oils.map(id => BLIGHT_OILS.find(o => o.id === id)?.name || id).join('+');
-    const enough = r.oils.every(id =>
-      (oils[id] || 0) >= r.oils.filter(x => x === id).length);
     return chip('league-anoint-recipe', r.id,
       `${esc(r.notable)}（${cost}）`,
-      {pressed: state.selectedRecipe === r.id, disabled: !enough,
+      {pressed: state.selectedRecipe === r.id, disabled: !enoughOf(r),
         tip: `${r.notable}：${r.desc}`});
   });
   return group('油库存', `<p class="league-stock">${esc(stock)}</p>`)
-    + group('涂油配方', row(...recipes), '常用天赋子集')
+    + group('涂油配方', row(...recipes),
+      `全配方 ${ANOINT_RECIPES.length} 条 · 油够的优先`)
     + targetRow(state)
     + group('执行', row(chip('league-apply', 'anoint', '涂油 · 执行', {cls: 'league-apply'})));
 }
@@ -124,19 +134,24 @@ function harvestBody(state) {
   const lf = state.lifeforce || {};
   const stock = LIFEFORCE_TYPES.map(t => `${t.name} ×${lf[t.id] || 0}`).join(' · ');
   const crafts = HARVEST_CRAFTS.map(c => chip('league-harvest-craft', c.id,
-    `${esc(c.name)}（${Object.entries(c.cost)
-      .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`,
+    Object.keys(c.cost).length
+      ? `${esc(c.name)}（${Object.entries(c.cost)
+        .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`
+      : esc(c.name),
     {pressed: state.selectedCraft === c.id}));
   const tagNames = {fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',
     physical:'物理',life:'生命',defence:'防御',speed:'速度',critical:'暴击',
     attack:'攻击',caster:'施法',resistance:'抗性'};
   const tags = HARVEST_TAGS.map(t => chip('league-harvest-tag', t, tagNames[t] || t,
     {pressed: state.selectedTag === t}));
-  const quality = [['attack','攻击速度'],['defence','防御'],['speed','移动速度']]
-    .map(([id, name]) => chip('league-harvest-quality', id, name,
-      {pressed: state.selectedQualityType === id}));
+  const quality = QUALITY_ENCHANTS.map(e =>
+    chip('league-harvest-quality', e.id,
+      `${e.slot === 'weapon' ? '武器' : '胸甲'}·${e.name}`,
+      {pressed: state.selectedQualityType === e.id,
+        tip: `${e.desc}（${Object.entries(e.cost)
+          .map(([k, v]) => `${LIFEFORCE_TYPES.find(t => t.id === k)?.name || k} ${v}`).join(' ')}）`}));
   return group('生命力库存', `<p class="league-stock">${esc(stock)}</p>`)
-    + group('庄园工艺', row(...crafts), '常用工艺子集')
+    + group('庄园工艺', row(...crafts))
     + group('词缀类别', row(...tags))
     + group('品质附魔通道', row(...quality))
     + targetRow(state)
@@ -153,7 +168,7 @@ function beastBody(state) {
   });
   const imprints = (state.imprints || []).map(im => chip('league-restore-imprint',
     im.id, `恢复印记：${esc(im.item?.name || '装备')}`));
-  return group('野兽工艺', row(...crafts), '常用工艺子集')
+  return group('野兽工艺', row(...crafts))
     + (imprints.length ? group('恢复印记', row(...imprints)) : '')
     + targetRow(state)
     + group('执行', row(chip('league-apply', 'beast', '野兽工艺 · 执行', {cls: 'league-apply'})));

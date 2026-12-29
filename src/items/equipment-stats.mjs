@@ -3,6 +3,7 @@ import { pobMod, pobModStats } from './pob-mods.mjs';
 import { pobUniqueDefinition, pobUniqueStats, mirroredEquipment } from './pob-uniques.mjs';
 import { corruptionLines } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
+import { qualityEnchantById } from '../game/league-panels.mjs';
 
 // PoB Item.lua applies these implicit modifiers only to the weapon's own hits.
 const weaponImplicitStats = {
@@ -111,17 +112,14 @@ function gearStatsUncached(item, s, isAttack) {
   if (item.anointment?.stats)
     for (const [key, value] of Object.entries(item.anointment.stats))
       if (typeof value === 'number') add(global, key, value);
-  // Harvest quality enchant: per 8% quality, +1% of its channel.
-  if (item.qualityEnchant?.type && item.quality > 0) {
-    const bonus = Math.floor(item.quality / 8) / 100;
-    if (item.qualityEnchant.type === 'attack') add(global, 'attackSpeed', bonus);
-    else if (item.qualityEnchant.type === 'speed') add(global, 'movementSpeed', bonus);
-    else if (item.qualityEnchant.type === 'defence') {
-      add(global, 'armorPct', bonus); add(global, 'evasionPct', bonus);
-      add(global, 'energyShieldPct', bonus);
-    }
-  }
-  const quality = 1 + item.quality / 100;
+  // Harvest quality enchant (full original 14): quality no longer
+  // increases defences/physical damage, it grants the enchant channel.
+  const qEnchant = item.qualityEnchant?.type
+    ? qualityEnchantById(item.qualityEnchant.type) : null;
+  if (qEnchant && item.quality > 0)
+    add(global, qEnchant.stat,
+      Math.floor(item.quality / qEnchant.per) * qEnchant.value);
+  const quality = qEnchant ? 1 : 1 + item.quality / 100;
   const baseOverrides = pobUniqueDefinition(item)?.baseOverrides;
   const shield = base?.type === 'Shield' ? {armor:0, evasionRating:0, energyShield:0, block:0} : null;
   for (const key of ['armor', 'evasionRating', 'energyShield', 'ward']) {

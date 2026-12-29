@@ -12,6 +12,7 @@
 // 3.19 原版为 T14+ 影响地图首领计数里程碑（第 14/28 张），见
 // eldritchInvitationDrop，与 src/game/eldritch-atlas.mjs 同口径。
 //
+// 几率口径（2026-12-30 拍板先调低）：直掉基础几率减半，之后实机调。
 // 随机口径：rng 注入，rng() 必须返回 [0,1)。rollLeagueDrops 按目录
 // 顺序逐条掷：不合格（等级/地图门槛、only/exclude、确定性条目）
 // 不消耗 rng；合格条目消耗 1 次判定，命中且数量区间 min<max 时再
@@ -64,34 +65,34 @@ export const CAMPAIGN_FACTOR = .5;
 
 export const LEAGUE_DROPS = freeze([
   { id: 'harbinger', label: '先驱石', kind: 'currency', currencyId: 'harbinger',
-    baseChance: .0003, minLevel: 68, mapOnly: false, min: 1, max: 1 },
+    baseChance: 0.00015, minLevel: 68, mapOnly: false, min: 1, max: 1 },
   { id: 'abyss-jewel', label: '深渊珠宝', kind: 'abyss-jewel',
-    baseChance: .0004, minLevel: 40, mapOnly: false, min: 1, max: 1 },
+    baseChance: 0.0002, minLevel: 40, mapOnly: false, min: 1, max: 1 },
   { id: 'veiled-item', label: '隐匿装备', kind: 'veiled-item',
-    baseChance: .0003, minLevel: 65, mapOnly: true, min: 1, max: 1 },
+    baseChance: 0.00015, minLevel: 65, mapOnly: true, min: 1, max: 1 },
   { id: 'delirium-orb', label: '谵妄宝珠', kind: 'currency', currencyId: 'delirium-orb',
-    baseChance: .0002, minLevel: 68, mapOnly: true, min: 1, max: 1 },
+    baseChance: 0.0001, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   // 枯疫油总几率 = 各油种 rate 之和，命中后再按权重掷具体油种。
   { id: 'oil', label: '枯疫油', kind: 'currency', currencyId: null,
-    baseChance: .003357, minLevel: 20, mapOnly: false, min: 1, max: 2 },
+    baseChance: 0.0016785, minLevel: 20, mapOnly: false, min: 1, max: 2 },
   { id: 'harvest-seed', label: '丰收种子', kind: 'currency', currencyId: 'harvest-seed',
-    baseChance: .0008, minLevel: 50, mapOnly: false, min: 1, max: 3 },
+    baseChance: 0.0004, minLevel: 50, mapOnly: false, min: 1, max: 3 },
   { id: 'expedition-logbook', label: '探险日志', kind: 'currency', currencyId: 'expedition-logbook',
-    baseChance: .0001, minLevel: 68, mapOnly: true, min: 1, max: 1 },
+    baseChance: 5e-05, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   { id: 'beast', label: '野兽兽材', kind: 'currency', currencyId: 'beast',
-    baseChance: .0006, minLevel: 30, mapOnly: false, min: 1, max: 2 },
+    baseChance: 0.0003, minLevel: 30, mapOnly: false, min: 1, max: 2 },
   { id: 'metamorph-organ', label: '化身器官', kind: 'currency', currencyId: 'metamorph-organ',
-    baseChance: .0004, minLevel: 68, mapOnly: true, min: 1, max: 1 },
+    baseChance: 0.0002, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   { id: 'catalyst', label: '催化剂', kind: 'currency', currencyId: 'catalyst',
-    baseChance: .0002, minLevel: 68, mapOnly: true, min: 1, max: 2 },
+    baseChance: 0.0001, minLevel: 68, mapOnly: true, min: 1, max: 2 },
   // 永恒地图本身在地图里直掉，开启专门地图后才出永恒珠宝（引擎结算）。
   { id: 'timeless-map', label: '永恒地图', kind: 'currency', currencyId: 'timeless-map',
-    baseChance: .00005, minLevel: 68, mapOnly: true, min: 1, max: 1 },
+    baseChance: 2.5e-05, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   { id: 'breach-unique-normal', label: '裂隙传奇（普通）', kind: 'breach-unique', tier: 'normal',
-    baseChance: .0002, minLevel: 68, mapOnly: true, min: 1, max: 1 },
+    baseChance: 0.0001, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   // 强化裂隙传奇几率只有普通档 1/4，等级门槛更高。
   { id: 'breach-unique-upgraded', label: '裂隙传奇（强化）', kind: 'breach-unique', tier: 'upgraded',
-    baseChance: .00005, minLevel: 75, mapOnly: true, min: 1, max: 1 },
+    baseChance: 2.5e-05, minLevel: 75, mapOnly: true, min: 1, max: 1 },
   // 古灵邀请图为计数里程碑确定性掉落，不参与几率掷骰（见下）。
   { id: 'eldritch-invitation', label: '古灵邀请图', kind: 'invitation', deterministic: true,
     baseChance: 0, minLevel: 81, mapOnly: true, min: 1, max: 1 },

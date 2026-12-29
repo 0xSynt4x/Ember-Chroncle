@@ -35,6 +35,8 @@
 import {POB_ESSENCES} from '../data/pob-mod-data.mjs';
 import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod, rollRange} from '../items/pob-mods.mjs';
 import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
+import {ANOINT_OILS_319} from '../data/anoint-recipes-319.mjs';
+import {TREE_NODES} from '../core/talent-tree.mjs';
 
 export {DOUBLE_CORRUPT_COST};
 
@@ -83,22 +85,38 @@ export const OILS = [
   ['silver','白银圣油'], ['golden','黄金圣油'],
 ].map(([id, name]) => ({id, name}));
 
-// Simplified anoint recipes (notable + the three oils it costs). Amulets
-// take any recipe; rings take the same recipe in this panel.
-export const ANOINT_RECIPES = [
-  {id:'constitution', notable:'体质', oils:['crimson','crimson','golden'], stats:{maxHp:20,hpPct:.1}, desc:'最大生命 +20，最大生命 +10%'},
-  {id:'heart-of-flame', notable:'烈焰之心', oils:['crimson','crimson','crimson'], stats:{firePct:.3,firePenetration:.06}, desc:'火焰伤害 +30%，穿透火焰抗性 +6%'},
-  {id:'heart-of-ice', notable:'寒冰之心', oils:['azure','azure','azure'], stats:{coldPct:.3,coldPenetration:.06}, desc:'冰霜伤害 +30%，穿透冰霜抗性 +6%'},
-  {id:'heart-of-thunder', notable:'雷霆之心', oils:['teal','teal','teal'], stats:{lightningPct:.3,lightningPenetration:.06}, desc:'闪电伤害 +30%，穿透闪电抗性 +6%'},
-  {id:'whispers-of-doom', notable:'末日低语', oils:['golden','golden','golden'], stats:{additionalCurse:1}, desc:'你可以额外施加一个诅咒'},
-  {id:'charisma', notable:'魅力', oils:['golden','opalescent','azure'], stats:{manaReservationEfficiency:.16,auraEffectPct:.06}, desc:'保留效率 +16%，光环效果 +6%'},
-  {id:'influence', notable:'影响力', oils:['silver','silver','silver'], stats:{auraEffectPct:.14}, desc:'光环效果 +14%'},
-  {id:'divine-judgement', notable:'神圣审判', oils:['black','black','black'], stats:{elementalDamagePct:.5}, desc:'元素伤害 +50%'},
-  {id:'breath-of-flames', notable:'烈焰之息', oils:['azure','azure','opalescent'], stats:{fireDotMultiplier:.1,firePct:.3}, desc:'火焰持续伤害加成 +10%，火焰伤害 +30%'},
-  {id:'heart-of-oak', notable:'橡木之心', oils:['sepia','sepia','sepia'], stats:{hpPct:.08,stunAvoidance:.2}, desc:'最大生命 +8%，避免晕眩几率 +20%'},
-  {id:'diamond-skin', notable:'钻石皮肤', oils:['sepia','amber','verdant'], stats:{resistance:.15}, desc:'全部元素抗性 +15%'},
-  {id:'finesse', notable:'灵巧', oils:['clear','sepia','amber'], stats:{attackSpeed:.08,dexterity:20,accuracyPct:.15}, desc:'攻击速度 +8%，敏捷 +20，命中值 +15%'},
+// Full 3.19 anoint recipes: every notable with a recipe in the 3.19
+// tree data (392 notables; jewel sockets have no recipe and cannot be
+// anointed). Stats/desc come from the tree node itself, so anointing
+// grants exactly that notable. Amulets and rings both take recipes.
+export const ANOINT_RECIPES = Object.values(TREE_NODES)
+  .filter(n => n.kind === 'notable' && ANOINT_OILS_319[n.pobId])
+  .map(n => ({id:`anoint-${n.pobId}`, pobId:n.pobId, notable:n.name,
+    pobName:n.pobName, oils:[...ANOINT_OILS_319[n.pobId]],
+    stats:{...(n.stats || {})}, desc:n.description || n.name}))
+  .sort((a, b) => a.notable.localeCompare(b.notable, 'zh'));
+
+// Harvest quality enchants, full original set (14): 8 body armour +
+// 6 weapon. Quality no longer increases defences/physical damage;
+// instead each grants its channel per quality step. Costs are the
+// original crystallised lifeforce amounts.
+export const QUALITY_ENCHANTS = [
+  {id:'life', slot:'body', name:'生命', per:2, stat:'maxHp', value:1, cost:{wild:3250}, desc:'每 2% 品质 +1 最大生命'},
+  {id:'mana', slot:'body', name:'魔力', per:2, stat:'bonusMana', value:1, cost:{primal:3250}, desc:'每 2% 品质 +1 最大魔力'},
+  {id:'strength', slot:'body', name:'力量', per:2, stat:'strength', value:1, cost:{wild:3250}, desc:'每 2% 品质 +1 力量'},
+  {id:'dexterity', slot:'body', name:'敏捷', per:2, stat:'dexterity', value:1, cost:{vivid:3250}, desc:'每 2% 品质 +1 敏捷'},
+  {id:'intelligence', slot:'body', name:'智慧', per:2, stat:'intelligence', value:1, cost:{primal:3250}, desc:'每 2% 品质 +1 智慧'},
+  {id:'fire-resistance', slot:'body', name:'火焰抗性', per:2, stat:'fireResistance', value:.01, cost:{wild:3250}, desc:'每 2% 品质 +1% 火焰抗性'},
+  {id:'cold-resistance', slot:'body', name:'冰霜抗性', per:2, stat:'coldResistance', value:.01, cost:{vivid:3250}, desc:'每 2% 品质 +1% 冰霜抗性'},
+  {id:'lightning-resistance', slot:'body', name:'闪电抗性', per:2, stat:'lightningResistance', value:.01, cost:{primal:3250}, desc:'每 2% 品质 +1% 闪电抗性'},
+  {id:'weapon-range', slot:'weapon', name:'武器范围', per:10, stat:'meleeRange', value:.1, cost:{wild:5000}, desc:'每 10% 品质 +0.1 米武器范围'},
+  {id:'area', slot:'weapon', name:'范围效果', per:4, stat:'areaPct', value:.01, cost:{wild:5000}, desc:'每 4% 品质 +1% 范围效果'},
+  {id:'accuracy', slot:'weapon', name:'命中值', per:2, stat:'accuracyPct', value:.01, cost:{vivid:5000}, desc:'每 2% 品质 +1% 命中值'},
+  {id:'attack-speed', slot:'weapon', name:'攻击速度', per:8, stat:'attackSpeed', value:.01, cost:{vivid:5000}, desc:'每 8% 品质 +1% 攻击速度'},
+  {id:'critical', slot:'weapon', name:'暴击几率', per:4, stat:'critChancePct', value:.01, cost:{primal:5000}, desc:'每 4% 品质 +1% 暴击几率'},
+  {id:'elemental', slot:'weapon', name:'元素伤害', per:2, stat:'elementalDamagePct', value:.01, cost:{primal:5000}, desc:'每 2% 品质 +1% 元素伤害'},
 ];
+export const qualityEnchantById = id => QUALITY_ENCHANTS.find(e => e.id === id) || null;
 
 export const CATALYSTS = [
   {id:'abrasive', name:'研磨催化剂', tag:'attack', label:'攻击词缀'},
@@ -126,7 +144,7 @@ export const HARVEST_CRAFTS = [
   {id:'remove-add', name:'移除一条词缀并添加指定标签词缀', cost:{primal:1500}, tagged:true},
   {id:'reroll-values', name:'重随机全部词缀数值', cost:{wild:50, vivid:50}},
   {id:'fracture', name:'随机分裂一条词缀', cost:{primal:10000}},
-  {id:'quality-enchant', name:'品质附魔（攻击/防御/速度）', cost:{vivid:200}},
+  {id:'quality-enchant', name:'品质附魔（武器/胸甲全 14 种）', cost:{}},
   {id:'keep-prefixes', name:'重铸稀有装备（保留前缀）', cost:{vivid:100}},
   {id:'keep-suffixes', name:'重铸稀有装备（保留后缀）', cost:{vivid:100}},
 ];
@@ -342,7 +360,12 @@ export function harvestCraft(state, params = {}) {
   const tag = params.tag;
   if ((craft.tagged === true || tag !== undefined) && !HARVEST_TAGS.includes(tag))
     return fail(`请选择标签：${HARVEST_TAGS.join('、')}。`);
-  if (!canPay(state.lifeforce, craft.cost)) return fail('生命力不足。');
+  const qualityEnchant = craft.id === 'quality-enchant'
+    ? qualityEnchantById(params.qualityType) : null;
+  if (craft.id === 'quality-enchant' && !qualityEnchant)
+    return fail('请选择品质附魔类型。');
+  const cost = qualityEnchant ? qualityEnchant.cost : craft.cost;
+  if (!canPay(state.lifeforce, cost)) return fail('生命力不足。');
   const rng = rngOf(params);
   const clone = structuredClone(item);
   const openSide = () => ['prefixes','suffixes'].find(side => clone[side].length < 3);
@@ -406,12 +429,15 @@ export function harvestCraft(state, params = {}) {
       clone[other].push(mod);
     }
   } else if (craft.id === 'quality-enchant') {
-    const type = params.qualityType;
-    if (!['attack','defence','speed'].includes(type)) return fail('请选择品质附魔类型。');
-    if (clone.qualityEnchant?.type === type) return fail('已有相同的品质附魔。');
-    clone.qualityEnchant = {type};
+    const wantSlot = qualityEnchant.slot === 'weapon' ? 'weapon' : 'body';
+    if (clone.slot !== wantSlot)
+      return fail(qualityEnchant.slot === 'weapon'
+        ? '该品质附魔只能用于武器。' : '该品质附魔只能用于胸甲。');
+    if (clone.qualityEnchant?.type === qualityEnchant.id)
+      return fail('已有相同的品质附魔。');
+    clone.qualityEnchant = {type:qualityEnchant.id};
   }
-  pay(state.lifeforce, craft.cost);
+  pay(state.lifeforce, cost);
   commit(item, clone);
   return ok(`庄园工艺完成：${craft.name}。`, {item, craft});
 }

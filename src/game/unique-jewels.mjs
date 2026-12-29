@@ -22,6 +22,7 @@ import {uniqueConditionContext} from '../items/pob-uniques.mjs';
 import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
+import {isForbiddenJewel, forbiddenDisplayLines, validForbiddenJewel} from './forbidden-jewels.mjs';
 
 export {uniqueJewelDef};
 
@@ -116,6 +117,7 @@ function substitute(line, values, cursor, display = false) {
   });
 }
 export function uniqueJewelDisplayLines(jewel) {
+  if (isForbiddenJewel(jewel)) return forbiddenDisplayLines(jewel);
   if (jewel.unique === 'watchers-eye') {
     const baseLabel = {life: '最大生命', mana: '最大魔力', es: '最大能量护盾'}[jewel.watcher.base];
     return [`${baseLabel}提高 ${jewel.watcher.baseValue}%`,
@@ -148,6 +150,13 @@ export function uniqueJewelDisplayLines(jewel) {
 // swapping within the limit is not double-counted.
 export function uniqueJewelSocketError(s, jewel, replacingId = null) {
   if (jewel?.rarity !== 'unique' || !jewel.unique) return null;
+  if (isForbiddenJewel(jewel)) {
+    const bag = new Map((s.jewelBag || []).map(j => [j.id, j]));
+    const count = Object.values(s.jewels || {})
+      .filter(id => id !== replacingId && bag.get(id)?.unique === jewel.unique)
+      .length;
+    return count >= 1 ? `${jewel.name} 限制最多镶嵌 1 颗，已达上限。` : null;
+  }
   const def = uniqueJewelDef(jewel.unique);
   if (def?.requiresLevel && (s.level || 1) < def.requiresLevel)
     return `需要等级 ${def.requiresLevel} 才能镶嵌${jewel.name}。`;
@@ -167,6 +176,7 @@ export function uniqueJewelSocketError(s, jewel, replacingId = null) {
 }
 
 export function validUniqueJewel(jewel) {
+  if (isForbiddenJewel(jewel)) return validForbiddenJewel(jewel);
   if (jewel.unique === 'watchers-eye') {
     const w = jewel.watcher;
     if (jewel.kind !== 'normal' || jewel.base !== 'prismatic' || !w

@@ -6,6 +6,7 @@
 // id（精华材料本身尚未进通货系统，按 currency-data 的约定不放占位
 // 条目，精华遭遇改掉现有制作通货）。
 //
+// 几率口径（2026-12-30 拍板先调低）：遭遇几率减半，之后实机调。
 // 随机口径：rng 注入，rng() 必须返回 [0,1)。rollEncounter 先用 1 次
 // rng 做「是否出现 + 出现哪种」（按目录顺序累积几率），再逐条掷奖励：
 // chance>=1 的条目不消耗 rng，chance<1 的消耗 1 次判定，命中且
@@ -26,7 +27,7 @@ export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'essence', name: '精华囚笼', label: '精华',
     description: '被精华囚禁的怪物挣脱束缚，生命与伤害提高，击败后掉落精华。',
-    chance: .08, minLevel: 1, mapOnly: false,
+    chance: .04, minLevel: 1, mapOnly: false,
     modifiers: { enemyHpMultiplier: 1.35, enemyDamageMultiplier: 1.15, quantityBonus: 0, rarityBonus: .20, extraPacks: 0 },
     rewards: [
       { kind: 'currency', id: 'essence', label: '精华', chance: 1, min: 1, max: 2, scaleWithLevel: true },
@@ -37,7 +38,7 @@ export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'legion', name: '军团巨石', label: '军团',
     description: '唤醒沉睡的军团，成群敌人涌出，击败后掉落徽章与孵化器。',
-    chance: .06, minLevel: 60, mapOnly: true,
+    chance: .03, minLevel: 60, mapOnly: true,
     modifiers: { enemyHpMultiplier: 1.10, enemyDamageMultiplier: 1.10, quantityBonus: .25, rarityBonus: .10, extraPacks: 2 },
     rewards: [
       { kind: 'currency', id: 'legion-emblem', label: '军团徽章', chance: 1, min: 3, max: 6, scaleWithLevel: true },
@@ -49,7 +50,7 @@ export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'ritual', name: '祭祀祭坛', label: '祭祀',
     description: '在祭坛范围内击败敌人积攒贡品，完成后兑换通货奖励。',
-    chance: .07, minLevel: 60, mapOnly: true,
+    chance: .035, minLevel: 60, mapOnly: true,
     modifiers: { enemyHpMultiplier: 1.20, enemyDamageMultiplier: 1.15, quantityBonus: .15, rarityBonus: .15, extraPacks: 1 },
     rewards: [
       { kind: 'currency', id: 'chaos', label: '混沌石', chance: 1, min: 1, max: 2, scaleWithLevel: true },
@@ -61,7 +62,7 @@ export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'ultimatum', name: '终局试炼', label: '终局试炼',
     description: '接受试炼的层层加码，敌人显著强化，撑到最后拿走催化剂奖励。',
-    chance: .05, minLevel: 65, mapOnly: true,
+    chance: .025, minLevel: 65, mapOnly: true,
     modifiers: { enemyHpMultiplier: 1.25, enemyDamageMultiplier: 1.30, quantityBonus: .20, rarityBonus: .20, extraPacks: 1 },
     rewards: [
       { kind: 'currency', id: 'catalyst', label: '催化剂', chance: 1, min: 1, max: 2, scaleWithLevel: true },
@@ -72,7 +73,7 @@ export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'torment', name: '苦痛之灵', label: '苦痛',
     description: '苦痛之灵附身怪物，使其更危险也更富有，击败后掉落额外通货。',
-    chance: .09, minLevel: 10, mapOnly: false,
+    chance: .045, minLevel: 10, mapOnly: false,
     modifiers: { enemyHpMultiplier: 1.20, enemyDamageMultiplier: 1.10, quantityBonus: .15, rarityBonus: .35, extraPacks: 0 },
     rewards: [
       { kind: 'currency', id: 'alteration', label: '改造石', chance: 1, min: 2, max: 4, scaleWithLevel: true },

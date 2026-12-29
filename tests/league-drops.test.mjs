@@ -79,24 +79,24 @@ test('rates scale by level and map: campaign halved, level tiers and T14+ boost'
   assert.equal(leagueDropLevelFactor(68),1.1);
   assert.equal(leagueDropLevelFactor(75),1.25);
   assert.equal(leagueDropLevelFactor(83),1.5);
-  // harvest-seed base .0008, minLevel 50.
+  // harvest-seed base .0004, minLevel 50.
   assert.equal(leagueDropChance('harvest-seed',{level:49,isMap:true}),0);
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:50,isMap:false}),.0004));
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:50,isMap:true}),.0008));
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:68,isMap:true}),.00088));
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:75,isMap:true}),.001));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:50,isMap:false}),.0002));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:50,isMap:true}),.0004));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:68,isMap:true}),.00044));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:75,isMap:true}),.0005));
   // Level 83 in a map folds to T16, adding the T14+ ×1.25.
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true}),.0015));
-  assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true,mapTier:13}),.0012));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true}),.00075));
+  assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true,mapTier:13}),.0006));
   // Map-only families never drop in campaign, whatever the level.
   for(const id of ['veiled-item','delirium-orb','expedition-logbook',
     'metamorph-organ','catalyst','timeless-map'])
     assert.equal(leagueDropChance(id,{level:83,isMap:false}),0,id);
   // State-shaped context: activeMap tier folds to level and implies map.
   assert.ok(approx(leagueDropChance('timeless-map',{activeMap:{tier:16}}),
-    .00005*1.5*1.25));
+    .000025*1.5*1.25));
   // Unknown level does not gate, and gets no level factor.
-  assert.ok(approx(leagueDropChance('harbinger',{isMap:true}),.0003));
+  assert.ok(approx(leagueDropChance('harbinger',{isMap:true}),.00015));
   assert.throws(()=>leagueDropChance('nope',{}),RangeError);
   // Rates table mirrors the per-entry chances and flags determinism.
   const rates=leagueDropRates({level:83,isMap:true,mapTier:16});

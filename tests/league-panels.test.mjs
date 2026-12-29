@@ -78,13 +78,13 @@ test('essence craft rerolls to rare with the real guaranteed mod and spends one 
 
 test('anoint spends the recipe oils, replaces an existing anointment, refuses atomically', () => {
   const amulet = ring({id:'amu-1', slot:'amulet'});
-  const state = createLeagueState({oils:{crimson:2, golden:1}, inventory:[amulet]});
-  const result = anoint(state, {item:amulet, recipeId:'constitution'});
+  const state = createLeagueState({oils:{teal:1, violet:1, golden:1}, inventory:[amulet]});
+  const result = anoint(state, {item:amulet, recipeId:'anoint-55485'});
   assert.ok(result.ok, result.message);
   assert.equal(amulet.anointment.notable, '体质');
-  assert.deepEqual(state.oils, {crimson:0, golden:0});
+  assert.deepEqual(state.oils, {teal:0, violet:0, golden:0});
   const before = structuredClone(state);
-  assert.equal(anoint(state, {item:amulet, recipeId:'constitution'}).ok, false);
+  assert.equal(anoint(state, {item:amulet, recipeId:'anoint-55485'}).ok, false);
   assert.deepEqual(state, before);
   const boots = ring({slot:'boots'});
   const s2 = createLeagueState({oils:{sepia:3}, inventory:[boots]});
