@@ -86,18 +86,18 @@ function essenceBody(state) {
   const types = [...new Map(ESSENCES.filter(e => e.tier < 8)
     .map(e => [e.type, e])).values()];
   const cell = def => {
-    if (!def) return '<span class="stash-cell empty" aria-hidden="true"></span>';
+    if (!def) return '<span class="lg-cell empty" aria-hidden="true"></span>';
     const n = countOf(def);
     return chip('league-essence', def.key,
       `${leagueIcon(`essences:${def.key}`)}<span class="league-slot-count">${n || ''}</span>`,
       {pressed: state.selectedEssence === def.key, disabled: !n,
-        cls: `stash-cell${n ? '' : ' empty'}${n >= 3 && def.tier < 7 ? ' upgradeable' : ''}`,
+        cls: `lg-cell${n ? '' : ' empty'}${n >= 3 && def.tier < 7 ? ' upgradeable' : ''}`,
         tip: `${def.nameZh} ×${n}${n >= 3 && def.tier < 7 ? ' · 可 3 合 1 升级' : ''}`});
   };
   const rows = types.map(t => {
     const cells = [1,2,3,4,5,6,7].map(tier =>
       cell(ESSENCES.find(e => e.type === t.type && e.tier === tier))).join('');
-    return `<div class="stash-row"><span class="stash-row-name">${esc((ESSENCES.filter(e=>e.type===t.type).sort((a,b)=>b.tier-a.tier)[0].nameZh.replace(/^(低语|呢喃|哀泣|悲鸣|尖啸|咆哮|震耳)/,'')))}</span>${cells}</div>`;
+    return `<div class="lg-row">${cells}</div>`;
   }).join('');
   const special = ESSENCES.filter(e => e.tier === 8).map(cell).join('');
   const target = selectedTarget(state);
@@ -109,8 +109,8 @@ function essenceBody(state) {
       ? esc(text) : '对当前目标装备无保证词缀，换一件或换精华。'}</p>`;
   }
   const canUpgrade = selected && selected.tier < 7 && countOf(selected) >= 3;
-  return group('精华仓库', `<div class="stash-grid essence-stash">${rows}`
-      + `<div class="stash-row special"><span class="stash-row-name">特殊</span>${special}</div></div>`)
+  return group('精华仓库', `<div class="lg-stash-grid essence-stash">${rows}`
+      + `<div class="lg-row special">${special}</div></div>`)
     + targetRow(state)
     + group('执行', preview + row(
       chip('league-apply', 'essence-upgrade', '升级精华（3 合 1）',
@@ -219,7 +219,7 @@ function metamorphBody(state) {
     const mine = parts.filter(x => x.part === p.id);
     const max = mine.length ? Math.max(...mine.map(x => x.level || 0)) : 0;
     return chip('league-metamorph-part', p.id,
-      `${leagueIcon(`parts:${p.id}`)}<span class="league-slot-name">${p.name}</span><span class="league-slot-count">×${mine.length}${mine.length ? ` · 最高 Lv.${max}` : ''}</span>`,
+      `${leagueIcon(`parts:${p.id}`)}<span class="sr-only">${p.name}</span><span class="league-slot-count">×${mine.length}${mine.length ? ` · 最高 Lv.${max}` : ''}</span>`,
       {pressed: state.selectedPart === p.id, cls: 'league-slot-chip'});
   });
   const assembled = state.metamorph
@@ -260,7 +260,7 @@ function expeditionBody(state) {
 
 function catalystBody(state) {
   const chips = CATALYSTS.map(c => chip('league-catalyst', c.id,
-    `${leagueIcon(`catalysts:${c.id}`)}<span class="league-slot-name">${esc(c.name)}</span>`
+    `${leagueIcon(`catalysts:${c.id}`)}<span class="sr-only">${esc(c.name)}</span>`
     + `<span class="league-slot-count">×${state.catalysts?.[c.id] || 0}</span>`,
     {pressed: state.selectedCatalyst === c.id, cls: 'league-slot-chip',
       tip: `${c.name} ×${state.catalysts?.[c.id] || 0}`}));
@@ -302,11 +302,10 @@ function materialsBody(state) {
       incubator: '击杀自动孵化（每 25 场一个）',
     }[id];
     return chip('league-material-use', id,
-      `${leagueIcon(`material:${id}`)}<span class="league-slot-name">${esc(name)}</span>`
-      + `<span class="league-slot-count">×${n}</span>`,
-      {disabled: n <= 0, tip: `${name} ×${n} · ${tip}`, cls: 'league-slot-chip'});
+      `${leagueIcon(`material:${id}`)}<span class="league-slot-count">${n || ''}</span><span class="sr-only">${esc(name)}×${n}</span>`,
+      {disabled: n <= 0, tip: `${name} ×${n} · ${tip}`, cls: 'lg-cell material-cell'});
   });
-  return group('赛季材料', row(...chips));
+  return `<div class="league-materials" aria-label="赛季材料"><div class="lg-stash-grid materials-grid">${chips.join('')}</div></div>`;
 }
 
 export function leaguePanelsHtml(state = {}) {

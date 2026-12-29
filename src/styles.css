@@ -1972,3 +1972,78 @@ h1,h2,h3{font-family:var(--sans)}
 .league-tab-icon img,.league-stock-slot img{width:32px;height:32px;object-fit:contain}
 .league-cost-icon img{width:20px;height:20px;object-fit:contain;vertical-align:middle}
 .poe-icon-league{object-fit:contain}
+
+/* ===== 赛季铸造官方仓库页重做（2026-12-30）：整页仓库框/槽格大图标/
+   数量角标/名称悬停/底部装备位，禁止窄栏文字芯片 ===== */
+.league-workshop{padding:0;border:2px solid #4a3a24;border-radius:6px;overflow:hidden;
+  background:linear-gradient(180deg,#17181e,#0b0c0f);
+  box-shadow:0 0 0 1px #000,inset 0 0 0 1px #9a7a4244,inset 0 0 60px #000c}
+.league-stations{gap:2px;margin:0;padding:8px 8px 0;background:linear-gradient(180deg,#1d1a14,#12100c);
+  border-bottom:2px solid #4a3a24}
+.league-stations .league-tab{border-radius:8px 8px 0 0;border-bottom:0;min-height:58px;padding:7px 2px 6px;
+  background:linear-gradient(180deg,#22242e,#14161c);font-size:11.5px;letter-spacing:.06em}
+.league-stations .league-tab[aria-pressed=true]{background:linear-gradient(180deg,#33260f,#1a1408);
+  box-shadow:inset 0 2px 0 #ffb03a,inset 0 0 18px #ff7a2f26}
+.league-stations .league-tab-icon{width:30px;height:30px;border:0;background:none;box-shadow:none}
+.league-stations .league-tab-icon img{width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 4px #000)}
+.league-workshop .league-group{margin:0;padding:12px 14px 4px}
+.league-workshop .league-group-title{font-size:12px;letter-spacing:.22em;color:#8a6d35;margin-bottom:10px}
+.league-materials{padding:10px 14px 2px;border-bottom:1px solid #23252f;
+  background:radial-gradient(90% 140% at 50% 0,#191b22,#0d0e12)}
+.lg-stash-grid{display:grid;gap:5px}
+.materials-grid{grid-template-columns:repeat(5,54px);justify-content:center}
+.lg-cell{position:relative;display:grid;place-items:center;aspect-ratio:1;min-height:0;padding:4px;
+  border:1px solid #33363f;border-radius:4px;cursor:pointer;
+  background:radial-gradient(circle at 50% 40%,#20222b,#0c0d11 82%);
+  box-shadow:inset 0 1px 0 #ffffff10,inset 0 0 12px #000b}
+.lg-cell img{width:88%;height:88%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 3px #000)}
+.lg-cell:hover:not(:disabled){border-color:#c9a45c;box-shadow:inset 0 0 0 1px #c9a45c66,0 0 10px #ff7a2f33}
+.lg-cell[aria-pressed=true]{border-color:#ffb03a;background:radial-gradient(circle at 50% 40%,#3a2a10,#171208 82%);
+  box-shadow:inset 0 0 0 1px #ffb03a88,0 0 14px #ff7a2f44}
+.lg-cell.empty{opacity:.34;filter:grayscale(.9)}
+.lg-cell:disabled{cursor:default}
+.lg-cell.upgradeable{border-color:#c9a45c;box-shadow:inset 0 0 0 1px #c9a45c55,0 0 8px #ffb03a33}
+.league-slot-count{position:absolute;right:3px;bottom:1px;font:700 11px var(--mono);
+  color:#f0dfae;text-shadow:0 1px 3px #000,0 0 6px #000}
+.essence-stash{gap:4px;padding:12px;border:1px solid #23252f;border-radius:6px;
+  background:radial-gradient(80% 90% at 50% 30%,#15161d,#0a0b0e);box-shadow:inset 0 0 40px #000}
+.lg-row{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.lg-row.special{grid-template-columns:repeat(4,1fr);width:57%;margin:8px auto 0;
+  padding-top:8px;border-top:1px solid #4a3a2455}
+.league-stock-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px}
+.league-stock-slot{position:relative;aspect-ratio:1;min-width:0;padding:5px;border-radius:4px;
+  border:1px solid #33363f;background:radial-gradient(circle at 50% 40%,#20222b,#0c0d11 82%);
+  box-shadow:inset 0 1px 0 #ffffff10,inset 0 0 12px #000b}
+.league-stock-slot img{width:90%;height:90%;object-fit:contain;filter:drop-shadow(0 2px 3px #000)}
+.league-stock-slot b{position:absolute;right:3px;bottom:1px;font:700 11px var(--mono);color:#f0dfae;text-shadow:0 1px 3px #000}
+.league-workshop .league-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.league-workshop .league-recipe-chip{min-height:46px;padding:8px 12px;border-radius:5px;
+  border:1px solid #2b2e38;background:linear-gradient(180deg,#191b22,#0e0f13);font-size:13px}
+.league-workshop .league-recipe-chip:hover:not(:disabled){border-color:#c9a45c}
+.league-workshop .league-recipe-chip:disabled{opacity:.38}
+.league-recipe-cost img{width:22px;height:22px;object-fit:contain}
+.league-workshop .league-slot-chip{aspect-ratio:1;min-width:0;padding:6px;border-radius:4px;
+  border:1px solid #33363f;background:radial-gradient(circle at 50% 40%,#20222b,#0c0d11 82%)}
+.league-workshop .league-slot-chip img{width:86%;height:86%;object-fit:contain;filter:drop-shadow(0 2px 3px #000)}
+.league-target-slot{justify-content:center;padding:16px;border:2px solid #4a3a24;border-radius:6px;
+  background:radial-gradient(60% 120% at 50% 0,#241b0d,#0d0e12);box-shadow:inset 0 0 34px #000}
+.league-target-icon{width:76px;height:76px;border-color:#9a7a42;border-radius:6px;
+  background:radial-gradient(circle at 50% 42%,#262a36,#0a0b0e 80%);box-shadow:inset 0 0 18px #000,0 0 14px #ff7a2f22}
+.league-target-icon img{max-width:68px;max-height:68px}
+.league-workshop .league-apply{justify-self:center;min-width:200px;min-height:52px;
+  border:1px solid #c9a45c;border-radius:6px;font-size:15px;letter-spacing:.14em;
+  background:linear-gradient(180deg,#3a2a10,#171208);color:#ffb03a}
+.league-preview{text-align:center;line-height:1.7}
+@media(max-width:720px){.league-stations{grid-template-columns:repeat(4,1fr)}
+  .materials-grid{grid-template-columns:repeat(5,48px)}}
+.lg-cell{height:54px;aspect-ratio:auto}
+.lg-cell img{width:46px;height:46px}
+.league-stock-slot{height:58px;aspect-ratio:auto}
+.league-stock-slot img{width:48px;height:48px}
+.league-workshop .league-slot-chip{height:64px;aspect-ratio:auto}
+.league-workshop .league-slot-chip img{width:52px;height:52px}
+.league-workshop .league-row:has(.league-slot-chip){grid-template-columns:repeat(5,1fr)}
+.league-workshop .league-slot-chip{position:relative;height:76px}
+.league-workshop .league-slot-chip .league-slot-count{position:absolute;right:4px;bottom:2px}
+.essence-stash{max-width:600px;margin:0 auto}
+.lg-cell{height:50px}
