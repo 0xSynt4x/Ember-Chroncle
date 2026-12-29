@@ -24,27 +24,22 @@ export const MONSTER_RARITY = {
 };
 
 export const MONSTER_MODS = [
-  {id:'extra-life', name:'额外生命', desc:'生命更多，回复生命', lifeMore:.5, regenPct:.01},
-  {id:'hasted', name:'迅捷', desc:'行动速度更快', speedPct:.4, damagePct:.1},
-  {id:'empowered-elements', name:'元素强化', desc:'元素抗性 +30%', resist:{fire:.3,cold:.3,lightning:.3}},
-  {id:'flame-touched', name:'火焰附体', desc:'附加火焰伤害，抗火', damagePct:.25, resist:{fire:.3}},
-  {id:'frost-touched', name:'冰霜附体', desc:'附加冰霜伤害，抗冰', damagePct:.25, resist:{cold:.3}},
-  {id:'storm-touched', name:'风暴附体', desc:'附加闪电伤害，抗电', damagePct:.25, resist:{lightning:.3}},
-  {id:'corrupter', name:'腐蚀者', desc:'附加混沌伤害，混沌抗性 +30%', damagePct:.25, resist:{chaos:.3}},
-  {id:'vampiric', name:'吸血', desc:'击中偷取生命', leech:.2, regenPct:.005},
-  {id:'deadly', name:'致命', desc:'暴击几率大幅提高', critChance:.3},
-  {id:'sentinel', name:'哨兵', desc:'有几率格挡击中', block:.25},
-  {id:'thorns', name:'荆棘', desc:'反弹受到的伤害', reflect:.08},
-  {id:'multiple-projectiles', name:'多重投射物', desc:'额外投射物', damagePct:.4, projectiles:2},
-  {id:'hexer', name:'咒术师', desc:'诅咒光环：你承伤提高', curseAura:.15},
-  {id:'hexproof', name:'咒术免疫', desc:'免疫咒术（印记不受影响）', hexproof:true},
-  {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤提高', physicalReduction:.25},
-  {id:'evasive', name:'闪避', desc:'闪避值提高', evasionPct:.5},
-  {id:'juggernaut', name:'主宰', desc:'无法被眩晕与减速，护甲提高', stunImmune:true, slowImmune:true, physicalReduction:.15, lifeMore:.2},
-  {id:'berserker', name:'狂战士', desc:'低血时伤害与速度提高', berserk:true},
+  // 3.19 Archnemesis modifiers (core values; reward conversion and
+  // minion-aura parts not modelled in the pack abstraction).
+  {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤 +30%，物理伤害提高', physicalReduction:.3, damagePct:.4, overwhelm:.1},
+  {id:'flameweaver', name:'火焰编织者', desc:'25% 物理转火焰，50% 物理附加火焰，抗火 +50%', convert:{fire:.25}, extraAs:{fire:.5}, elementDamagePct:{fire:.5}, resist:{fire:.5}},
+  {id:'frostweaver', name:'冰霜编织者', desc:'25% 物理转冰霜，50% 物理附加冰霜，抗冰 +50%', convert:{cold:.25}, extraAs:{cold:.5}, elementDamagePct:{cold:.5}, resist:{cold:.5}},
+  {id:'stormweaver', name:'风暴编织者', desc:'25% 物理转闪电，50% 物理附加闪电，抗电 +50%', convert:{lightning:.25}, extraAs:{lightning:.5}, elementDamagePct:{lightning:.5}, resist:{lightning:.5}},
+  {id:'chaosweaver', name:'混沌编织者', desc:'25% 物理转混沌，15% 非混沌附加混沌，混沌抗 +40%', convert:{chaos:.25}, extraAs:{chaos:.15}, resist:{chaos:.4}},
+  {id:'gargantuan', name:'庞然大物', desc:'生命提高 40%，伤害提高 20%', lifePct:.4, damagePct:.2},
+  {id:'hasted', name:'迅捷', desc:'攻速提高 30%，闪避值提高 100%', speedPct:.3, evasionPct:1},
+  {id:'juggernaut', name:'主宰', desc:'无法被眩晕与减速，伤害提高 20%', stunImmune:true, slowImmune:true, damagePct:.2},
+  {id:'vampiric', name:'吸血', desc:'击中偷取生命，偷取时伤害提高', leech:1, damagePct:.25},
+  {id:'berserker', name:'狂战士', desc:'失血越多伤害越高（最高 +40%）', berserk:true},
+  {id:'assassin', name:'刺客', desc:'所有命中都是暴击，击中致盲', alwaysCrit:true, blindOnHit:true, critDamageTakenReduced:.5},
+  {id:'deadeye', name:'锐眼', desc:'暴击率提高 100%', critIncrease:1},
   {id:'rejuvenating', name:'回春', desc:'快速回复生命', regenPct:.02},
-  {id:'toxic', name:'剧毒', desc:'附加混沌伤害，混沌抗性 +30%', damagePct:.2, resist:{chaos:.3}},
-  {id:'overwhelming', name:'压倒', desc:'伤害大幅提高', damagePct:.35},
+  {id:'empowered-elements', name:'元素强化', desc:'元素抗性 +30%', resist:{fire:.3,cold:.3,lightning:.3}},
 ];
 
 const modById = new Map(MONSTER_MODS.map(mod => [mod.id, mod]));
@@ -71,16 +66,25 @@ export function rollMonsterRarity(roll, {isBoss=false, quantity=0} = {}) {
 
 // Aggregate modifier effects for an enemy carrying monsterMods ids.
 export function monsterModEffects(enemy) {
-  const out = {lifeMore:0, damagePct:0, speedPct:0, regenPct:0, leech:0, critChance:0,
+  const out = {lifeMore:0, lifePct:0, damagePct:0, speedPct:0, regenPct:0, leech:0, critChance:0,
+    critIncrease:0, alwaysCrit:false, blindOnHit:false, critDamageTakenReduced:0,
     block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0, impaleChance:0,
+    overwhelm:0, armourPct:0,
+    convert:{}, extraAs:{}, elementDamagePct:{},
     resist:{fire:0,cold:0,lightning:0,chaos:0}, ailments:[], stunImmune:false,
     slowImmune:false, berserk:false, projectiles:0, hexproof:false};
   for (const id of enemy?.monsterMods || []) {
     const mod = modById.get(id);
     if (!mod) continue;
-    for (const key of ['lifeMore','damagePct','speedPct','regenPct','leech','critChance',
+    for (const key of ['lifeMore','lifePct','damagePct','speedPct','regenPct','leech','critChance',
+      'critIncrease','critDamageTakenReduced','overwhelm','armourPct',
       'block','reflect','curseAura','physicalReduction','evasionPct','projectiles','impaleChance'])
       if (mod[key]) out[key] += mod[key];
+    if (mod.alwaysCrit) out.alwaysCrit = true;
+    if (mod.blindOnHit) out.blindOnHit = true;
+    for (const field of ['convert','extraAs','elementDamagePct'])
+      if (mod[field]) for (const type in mod[field])
+        out[field][type] = (out[field][type] || 0) + mod[field][type];
     if (mod.resist) for (const type in mod.resist) out.resist[type] += mod.resist[type];
     if (mod.ailment) out.ailments.push(mod.ailment);
     if (mod.stunImmune) out.stunImmune = true;
@@ -97,7 +101,7 @@ export function applyMonsterRarity(stats, rolled, level=1) {
   const layer = RARITY_LAYERS[rolled.rarity] || RARITY_LAYERS.normal;
   const effects = monsterModEffects({monsterMods: rolled.mods});
   stats.maxHp = Math.round(stats.maxHp * tier.life *
-    (1 + rarityLevelLifePct(rolled.rarity, level) / 100) * (1 + effects.lifeMore));
+    (1 + rarityLevelLifePct(rolled.rarity, level) / 100) * (1 + effects.lifeMore) * (1 + effects.lifePct));
   stats.damage *= tier.damage * (1 + effects.damagePct);
   stats.interval /= (1 + layer.speedMore) * (1 + effects.speedPct);
   return effects;

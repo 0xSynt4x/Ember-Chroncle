@@ -53,6 +53,12 @@ export const MAP_MODS = [
   {id:'bountiful',name:'丰饶',description:'怪物生命提高 12–18%',stat:'hp',min:.12,max:.18,quantity:.08},
   {id:'deadliness',name:'致命',description:'怪物暴击几率和暴击倍率提高',stat:'critIncrease',min:1.6,max:4,quantity:.12},
   {id:'empowered',name:'赋能',description:'怪物的元素命中可造成异常状态',stat:'ailmentChance',min:.15,max:.2,quantity:.12},
+  {id:'extra-fire',name:'炽焰',description:'怪物造成额外物理伤害的火焰伤害',stat:'extraFire',min:.5,max:1.1,quantity:.12},
+  {id:'extra-cold',name:'极寒',description:'怪物造成额外物理伤害的冰霜伤害',stat:'extraCold',min:.5,max:1.1,quantity:.12},
+  {id:'extra-lightning',name:'雷暴',description:'怪物造成额外物理伤害的闪电伤害',stat:'extraLightning',min:.5,max:1.1,quantity:.12},
+  {id:'extra-chaos',name:'混沌侵蚀',description:'怪物造成额外混沌伤害',stat:'extraChaos',min:.15,max:.35,quantity:.12},
+  {id:'monster-resist',name:'元素壁垒',description:'怪物元素抗性提高',stat:'monsterResist',min:.25,max:.4,quantity:.1},
+  {id:'monster-armour',name:'钢铁之躯',description:'怪物物理减伤提高',stat:'monsterPhysicalReduction',min:.15,max:.3,quantity:.1},
 ];
 export const STAT_NAMES = {damage:'基础伤害',damagePct:'伤害',maxHp:'最大生命',hpPct:'最大生命',armor:'护甲',evasion:'闪避率',critChance:'暴击率',critMulti:'暴击倍率',attackSpeed:'攻击速度',resistance:'元素抗性',regen:'每秒生命回复'};
 export const RATIO_STATS = ['damagePct','hpPct','evasion','critChance','critMulti','attackSpeed','resistance'];

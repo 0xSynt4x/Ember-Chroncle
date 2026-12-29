@@ -23,7 +23,7 @@ test('magic monsters roll 1-2 mods, rare 3-4, boss stays unique', () => {
 
 test('rarity and mods scale life, damage and speed', () => {
   const stats = {maxHp:100, damage:10, interval:2};
-  applyMonsterRarity(stats, {rarity:'rare', mods:['extra-life','hasted']}, 68);
+  applyMonsterRarity(stats, {rarity:'rare', mods:['gargantuan','hasted']}, 68);
   // 3.19: rare life 4.9 x level-life 2.0 x extra-life mod; hit 1.005
   assert.ok(stats.maxHp >= Math.round(100 * 4.9 * 2));
   assert.ok(stats.damage > 10);
@@ -39,17 +39,13 @@ test('resistance and physical reduction mods reach enemy defense', () => {
   assert.ok(modded.physicalReduction >= plain.physicalReduction + .24);
 });
 
-test('thorns reflect accumulates and sentinel can block hits', () => {
-  const s = createGame('shadow', 7);
-  const stats = getStats(s);
-  const e = {hp:100000, maxHp:100000, rarity:'magic', monsterMods:['thorns'], ailments:[], startedAt:0};
-  const dealt = strike(s, e, 1000, {physical:1}, undefined, stats);
-  assert.ok(dealt > 0);
-  assert.ok(Math.abs(s.pendingThorns - dealt * .08) < 1e-6);
-  const blocker = {hp:100000, maxHp:100000, rarity:'rare', monsterMods:['sentinel'], ailments:[], startedAt:0};
-  let blocked = 0;
-  for (let i = 0; i < 200; i++) if (strike(s, blocker, 1000, {physical:1}, undefined, stats) === 0) blocked++;
-  assert.ok(blocked > 20 && blocked < 90, `blocked ${blocked}`);
+test('weaver mods convert and add elemental damage, assassin always crits', () => {
+  const fx = monsterModEffects({monsterMods:['flameweaver','assassin','deadeye']});
+  assert.equal(fx.convert.fire, .25);
+  assert.equal(fx.extraAs.fire, .5);
+  assert.equal(fx.resist.fire, .5);
+  assert.equal(fx.alwaysCrit, true);
+  assert.equal(fx.critIncrease, 1);
 });
 
 test('display name and color carry mods and rarity', () => {
@@ -57,7 +53,7 @@ test('display name and color carry mods and rarity', () => {
   assert.equal(monsterDisplayName(e), '迅捷 · 吸血的腐尸');
   assert.equal(monsterRarityColor(e), '#ffd21f'); // 稀有黄定版
   assert.equal(monsterRarityColor({rarity:'magic'}), '#8888ff');
-  assert.ok(MONSTER_MODS.length >= 18);
+  assert.ok(MONSTER_MODS.length >= 14);
 });
 
 test('combat spawns magic and rare monsters with mods', () => {

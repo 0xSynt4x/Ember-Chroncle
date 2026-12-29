@@ -40,10 +40,19 @@ export function mitigateDamage({
     if (type === 'physical') {
       // Existing engine reduction is already a fraction. Armor can also be
       // supplied directly for callers that have not precomputed that fraction.
-      const armorFraction = direct && armor > 0 && amount > 0
-        ? armor / (armor + 180 + armorLevel * 12 + amount * 10)
-        : 0;
-      reduction = clamp(Math.max(armorReduction, armorFraction), 0, .65);
+      // Monster armour (defenses.monsterArmour) uses the original formula
+      // armour/(armour+5*hit) and stacks with additional physical damage
+      // reduction up to the monster 75% cap. Player armour keeps its precomputed
+      // fraction path.
+      const monsterArmour = Math.max(0, finite(defenses.monsterArmour));
+      if (direct && monsterArmour > 0 && amount > 0) {
+        reduction = clamp(armorReduction + monsterArmour / (monsterArmour + 5 * amount), 0, .75);
+      } else {
+        const armorFraction = direct && armor > 0 && amount > 0
+          ? armor / (armor + 180 + armorLevel * 12 + amount * 10)
+          : 0;
+        reduction = clamp(Math.max(armorReduction, armorFraction), 0, .65);
+      }
     } else {
       const base = channelValue(resistance, type);
       const exposed = base - channelValue(exposure, type);

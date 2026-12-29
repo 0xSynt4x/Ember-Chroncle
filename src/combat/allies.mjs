@@ -6,6 +6,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {currentArea,effectiveGemLevel} from '../core/systems.mjs';
 import {monsterStats} from '../core/engine.mjs';
+import {monsterBaseAccuracy,hitChanceVsEvasion} from '../data/monster-data.mjs';
 import {gearStats} from '../items/equipment-stats.mjs';
 import {minionFamilyRulesFor} from '../skills/minion-family-rules.mjs';
 import {minionGrantProfile,signalPrey} from '../skills/minion-granted-effects.mjs';
@@ -2556,8 +2557,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   };
   const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
   const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0));
-  const chance=rating/(rating+900+s.level*12)+(shield?.evasion||0);
-  const evasion=chance<=.35?chance:.35+.15*(1-Math.exp(-((chance-.35)/.15)));
+  const evasion=Math.min(.95,(1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),rating))+(shield?.evasion||0));
   // Resolve avoidance as an average without consuming the player's random rolls.
   // Shocked allies take increased damage (ally ailment channel).
   const damage=(armyUnit?amount:amount*.4)
@@ -2582,9 +2582,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const elementalImmune=(u.kind==='golem'&&r.golemElementalImmune)
     ||(u.kind==='totem'&&element==='fire'&&r.totemFireImmune);
   const damageTaken=(attackFraction,spellFraction)=>mitigateDamage({
-    damageParts:armyUnit?{physical:damage*.65*(1-evasion)*attackFraction*(1-adrenalineReduction),
-      [element]:elementalImmune?0:damage*.35*spellFraction*suppressionFactor,chaos:0}:{physical:damage*.65*(1-evasion)*attackFraction,
-      [element]:elementalImmune?0:damage*(.35-chaos)*spellFraction,chaos:damage*chaos*spellFraction},
+    damageParts:{physical:damage*(1-evasion)*attackFraction*(armyUnit?(1-adrenalineReduction):1)},
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
   }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*

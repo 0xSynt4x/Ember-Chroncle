@@ -41,3 +41,53 @@ export const rarityLevelLifePct=(rarity,level)=>
  rarity==='magic'?magicLevelLifePct(level):rarity==='rare'?Math.min(100,32+level):0;
 export const monsterBaseLife=level=>MONSTER_BASE_LIFE[Math.min(100,Math.max(1,level))-1];
 export const monsterBaseDamage=level=>MONSTER_BASE_DAMAGE[Math.min(100,Math.max(1,level))-1];
+// Same DefaultMonsterStats rows: armour / evasion / accuracy / experience.
+export const MONSTER_BASE_ARMOUR=[
+16,23,30,39,48,59,71,84,99,115,133,152,174,198,225,254,286,321,360,402,
+449,500,556,616,683,756,835,922,1016,1120,1232,1354,1488,1633,1790,1962,2148,2351,2571,2811,
+3070,3352,3658,3990,4350,4740,5163,5621,6118,6656,7238,7869,8552,9290,10090,10955,11890,12902,13996,15178,
+16457,17838,19330,20943,22685,24566,26597,28790,31158,33714,36473,39449,42661,46127,49865,53896,58245,62934,67990,73441,
+79317,85651,92477,99834,107762,116303,125506,135420,146098,157600,169987,183326,197690,213156,229806,247731,267026,287795,310148,334204];
+export const MONSTER_BASE_EVASION=[
+67,86,104,124,144,166,188,211,234,259,285,311,339,368,397,428,460,493,527,563,
+600,638,677,718,760,804,849,896,944,994,1046,1100,1155,1212,1271,1332,1395,1460,1528,1597,
+1669,1743,1819,1898,1979,2063,2150,2239,2331,2426,2524,2626,2730,2837,2948,3063,3180,3302,3427,3556,
+3689,3826,3967,4112,4262,4416,4575,4739,4907,5081,5260,5444,5633,5828,6029,6235,6448,6667,6892,7124,
+7362,7608,7860,8120,8388,8663,8946,9237,9536,9844,10160,10486,10821,11165,11519,11883,12258,12643,13038,13445];
+export const MONSTER_BASE_ACCURACY=[
+14,15,15,16,17,18,19,20,21,23,24,25,26,28,29,31,32,34,35,37,
+39,41,43,45,47,49,52,54,57,59,62,65,68,71,74,77,81,84,88,92,
+96,100,105,109,114,119,124,129,135,140,146,152,159,165,172,179,187,195,203,211,
+220,229,238,247,257,268,279,290,301,314,326,339,352,366,381,396,412,428,444,462,
+480,499,518,538,559,580,603,626,650,675,701,728,755,784,814,845,877,910,945,980];
+export const MONSTER_BASE_EXPERIENCE=[
+20,20,25,38,51,67,88,113,141,173,211,250,297,347,402,461,526,596,668,748,
+831,921,1013,1113,1216,1325,1437,1560,1685,1812,1950,2089,2235,2386,2543,2705,2873,3045,3227,3407,
+3597,3796,3993,4203,4415,4634,4854,5086,5318,5561,5808,6064,6324,6585,6859,7134,7413,7703,7996,8265,
+8525,8781,9032,9283,9532,9773,10014,10255,10487,10720,10949,11170,11388,11601,11804,12004,12192,12377,12549,12712,
+12863,13006,13132,13250,13352,13440,13512,13569,13609,13633,13639,13627,13598,13549,13483,13396,13293,13170,13029,0];
+const atLevel=(table,level)=>table[Math.min(100,Math.max(1,level))-1];
+export const monsterBaseArmour=level=>atLevel(MONSTER_BASE_ARMOUR,level);
+export const monsterBaseEvasion=level=>atLevel(MONSTER_BASE_EVASION,level);
+export const monsterBaseAccuracy=level=>atLevel(MONSTER_BASE_ACCURACY,level);
+export const monsterBaseExperience=level=>atLevel(MONSTER_BASE_EXPERIENCE,level);
+// Original hit chance (3.16+): 1.25*accuracy/(accuracy+(evasion/5)^0.9),
+// capped 5%..100%.
+export const hitChanceVsEvasion=(accuracy,evasion)=>
+ Math.min(1,Math.max(.05,1.25*accuracy/(accuracy+Math.pow(Math.max(0,evasion)/5,.9))));
+// Original armour reduction vs a physical hit: armour/(armour+5*damage);
+// monster physical damage reduction caps at 75% (player cap is 90%).
+export const armourReductionVsHit=(armour,damage)=>
+ damage>0?Math.min(.75,Math.max(0,armour)/(Math.max(0,armour)+5*damage)):0;
+// Monster base critical: 5% chance, 130% multiplier, all rarities.
+export const MONSTER_BASE_CRIT_CHANCE=.05;
+export const MONSTER_BASE_CRIT_EXTRA=.3;
+// Boss resistance group (ActBoss/MapBoss) by campaign part; maps=endgame.
+export const bossResistance=(act,inMap)=>inMap||act>10
+ ?{fire:.4,cold:.4,lightning:.4,chaos:.25}
+ :act<=5?{fire:.15,cold:.15,lightning:.15,chaos:.07}
+ :{fire:.3,cold:.3,lightning:.3,chaos:.2};
+// Converted elemental damage multiplier for monsters: 0% more at level
+// <=20, +5% per level from 21, capped 300% more (x4) at level 80+.
+export const monsterConversionMore=level=>
+ level<=20?0:Math.min(3,(level-20)*.05);

@@ -79,11 +79,12 @@ test('empowered risk only changes stats while its map is active',()=>{
 
 test('idle combat in an empowered map can inflict only that region’s ailment',()=>{
   for(const [layout,keys] of [[0,['ignite']],[1,['freeze','chill']],[2,['shock']]]){
-    const state=mapReady(503+layout,layout);
+    const state=mapReady(503+layout,layout);state.playerHp=1e9;
     assert.equal(getStats(state).enemyAilmentChance,.15);
-    advanceGame(state,.25);
+    for(let i=0;i<40&&!state.enemy;i++)advanceGame(state,.25);
     assert.ok(state.enemy,'map combat should start from idle simulation');
-    state.enemy.interval=.25;state.enemy.damage=.01;state.enemy.hp=state.enemy.maxHp=1e9;
+    state.enemy.interval=.25;state.enemy.damage=100;state.enemy.hp=state.enemy.maxHp=1e9;
+    state.activeMap.item.mods=[{id:'empowered',value:1}];
     const seen=new Set();
     for(let swing=0;swing<320&&!keys.some(key=>seen.has(key));swing++){
       advanceGame(state,.25);
@@ -108,12 +109,12 @@ test('elemental ailment avoidance prevents the matching map risk',()=>{
 
 test('idle enemy swings respect evasion and block before map ailments are applied',()=>{
   function swingSummary(seed,evasionRating,block){
-    const state=mapReady(seed,0);
+    const state=mapReady(seed,0);state.playerHp=1e9;
     state.activeMap.item.mods=[];
     state.equipment.helmet.base.evasionRating=evasionRating;
     state.equipment.offhand.base.block=block;
     const stats=getStats(state);
-    advanceGame(state,.25);
+    for(let i=0;i<40&&!state.enemy;i++)advanceGame(state,.25);
     state.enemy.interval=.25;state.enemy.damage=.01;state.enemy.hp=state.enemy.maxHp=1e9;state.enemyTimer=0;
     let hits=0,blocks=0;
     for(let swing=0;swing<160;swing++){
@@ -132,7 +133,7 @@ test('idle enemy swings respect evasion and block before map ailments are applie
   assert.ok(blocking.blocks>90,`${blocking.blocks} blocked swings`);
   assert.equal(blocking.stats.enemyAilmentChance,0);
 
-  const spellBlocked=createTestGame('scion',91);
+  const spellBlocked=createTestGame('scion',91);spellBlocked.playerHp=1e9;
   spellBlocked.level=100;spellBlocked.zoneId=spellBlocked.highestZone=spellBlocked.bosses.length-1;spellBlocked.bosses[spellBlocked.bosses.length-1]=1;
   const riskMap=generateMap(spellBlocked,6,'magic',0);
   riskMap.mods=[{id:'empowered',value:.15}];spellBlocked.maps.push(riskMap);
@@ -156,7 +157,7 @@ test('idle enemy swings respect evasion and block before map ailments are applie
       if(!expectedIgnite)assert.equal(spellBlocked.playerAilments.rate,0);
     }
   }
-  assert.ok(spellBlocks>10,`${spellBlocks} spell-blocked hits`);
+  assert.equal(spellBlocks,0,'no generic spell portion in original composition');
 });
 
 test('map ailment state survives saves and is cleared on completion or abandonment',()=>{
@@ -170,15 +171,19 @@ test('map ailment state survives saves and is cleared on completion or abandonme
   assert.deepEqual(abandoned.playerAilments,newPlayerAilments());
   assert.deepEqual(reload(abandoned).playerAilments,newPlayerAilments());
 
-  const finished=reload(saved);
+  const finished=reload(saved);finished.playerHp=1e9;
   finished.activeMap.kills=39;
   advanceGame(finished,.25);
   assert.ok(finished.enemy?.isBoss);
   finished.enemy.hp=1;
   const mainGem=equippedGemGroups(finished).flatMap(group=>group.active).find(member=>member.instance);
   assert.ok(mainGem,'map fixture needs an equipped active gem');
-  gemRuntimeFor(finished,mainGem.instance.id).actionTimer=getStats(finished).interval;
-  advanceGame(finished,.25);
+  // Boss evasion is original-table now: keep swinging until a hit lands.
+  for(let i=0;i<200&&finished.activeMap;i++){
+    if(finished.enemy)finished.enemy.hp=1;
+    gemRuntimeFor(finished,mainGem.instance.id).actionTimer=getStats(finished).interval;
+    advanceGame(finished,.25);
+  }
   assert.equal(finished.activeMap,null);
   assert.deepEqual(finished.playerAilments,newPlayerAilments());
 });

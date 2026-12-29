@@ -1,6 +1,7 @@
 import {SKILLS,SUPPORTS,ZONES,FINAL_ZONE,MAP_MODS,CURRENCIES} from './data.mjs';
 import {SHARD_ORBS} from '../data/currency-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
+import {monsterBaseExperience} from '../data/monster-data.mjs';
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
 import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
@@ -528,10 +529,11 @@ export function rollMap(s,map,rarity){
   for(let i=0;i<count;i++)addMapMod(s,map);
 }
 export function mapBonuses(s,map=s.activeMap?.item){
-  const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0};
+  const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0,extraFire:0,extraCold:0,extraLightning:0,extraChaos:0,monsterResist:0,monsterPhysicalReduction:0};
   if(!map)return expeditionMods(s)??b;
   b.quantity=map.quality/100;
   for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value;b.quantity+=d.quantity;}
+  b.enemyExtraAs={fire:b.extraFire,cold:b.extraCold,lightning:b.extraLightning,chaos:b.extraChaos};
   if(b.critIncrease){
     // PoB ConfigOptions.lua and the monster constants in Misc.lua.
     b.enemyCritChance=.05*(1+b.critIncrease);
@@ -556,7 +558,7 @@ export function experienceRewards(s,map=s.activeMap?.item){
   const expedition=map===undefined&&expeditionArea(s);
   const areaLevel=map?mapLevel(s,map):expedition?expedition.level:ZONES[s.zoneId].level;
   const reward=map?1+mapBonuses(s,map).quantity*.35:expedition?expeditionMods(s).reward:s.zoneId===FINAL_ZONE?1+(s.riftTier||0)*.1:1;
-  const multiplier=experienceMultiplier(s.level,areaLevel),base=(9+areaLevel*3.1)*multiplier*reward*LOOT_TUNING.monsterXpFactor;
+  const multiplier=experienceMultiplier(s.level,areaLevel),base=monsterBaseExperience(areaLevel)*multiplier*reward*LOOT_TUNING.monsterXpFactor;
   return {areaLevel,safeRange:experienceSafeRange(s.level),multiplier,reward,normal:Math.round(base),boss:Math.round(base*4)};
 }
 export function currentArea(s){
