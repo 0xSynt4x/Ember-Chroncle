@@ -11,7 +11,7 @@ test('field offers one atlas link and atlas tools never link back to themselves'
   const s=createGame('ranger',42);
   assert.equal(view(s).match(/data-view="maps"/g)?.length,1);
   assert.doesNotMatch(routeTools(s,empty,true),/data-view="maps"/);
-  s.highestZone=11;s.bosses[11]=1;
+  s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   assert.ok(perform(s,'rift',{tier:6}).ok);
   const html=view(s);
   assert.equal(html.match(/data-view="maps"/g)?.length,1);
@@ -22,7 +22,7 @@ test('field offers one atlas link and atlas tools never link back to themselves'
 test('travel from a rift or campaign keeps combat paused or running as chosen',()=>{
   const s=createGame('ranger',42);
   assert.equal(perform(s,'zone',{zoneId:1}).ok,false);
-  s.highestZone=11;s.bosses[11]=1;
+  s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   assert.ok(perform(s,'rift',{tier:5}).ok);
   assert.ok(perform(s,'zone',{zoneId:2}).ok);
   assert.deepEqual([s.zoneId,s.riftTier,s.running],[2,0,false]);

@@ -1,8 +1,9 @@
 import {HUNTS,huntFor} from '../game/hunts.mjs';
+import {FINAL_ZONE} from '../core/data.mjs';
 
 export function mapHuntView(s){
   const target=huntFor(s.mapHunt),bonus=1;
-  const blocked=!s.bosses?.[11]?'击败永夜之王解锁':s.activeMap?'先结束当前地图':'';
+  const blocked=!s.bosses?.[FINAL_ZONE]?'击败奇塔弗解锁':s.activeMap?'先结束当前地图':'';
   const rows=HUNTS.map(h=>{
     const selected=h===target,seals=s.hunt?.seals?.[h.id]??0;
     const action=selected?'取消追猎':'选择目标';

@@ -8,7 +8,7 @@ import {enemyDefense,outgoing} from '../src/combat/defense.mjs';
 // 不再带特性/弱点/阶段，怪物词缀（魔法/金怪）保留。
 function encounter(area,tier,boss=false){
   const s=createGame('ranger',84);
-  s.highestZone=11;s.bosses[11]=1;
+  s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   if(area==='map'){
     const map=generateMap(s,tier);
     s.maps.push(map);

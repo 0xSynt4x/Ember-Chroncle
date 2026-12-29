@@ -14,7 +14,7 @@ const reload=state=>deserializeGame(serializeGame(state));
 
 function mapReady(seed,layout) {
   const state=createTestGame('ranger',seed);
-  state.level=100;state.zoneId=state.highestZone=11;state.bosses[11]=1;
+  state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses[state.bosses.length-1]=1;
   const map=generateMap(state,6,'magic',layout);
   map.mods=[{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
   state.maps.push(map);

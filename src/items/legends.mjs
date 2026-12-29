@@ -8,7 +8,7 @@ const throne = 11, redemptions = 4;
 export function legendOffer(s) {
   const {marks, markCost:unit, full, itemLevel} = bountyOptions(s)[throne];
   const markCost = unit * redemptions, ancientCost = 1, ancient = s.currency.ancient || 0;
-  const reason = marks < markCost ? `还差 ${markCost - marks} 枚永夜王座印记。` :
+  const reason = marks < markCost ? `还差 ${markCost - marks} 枚饲槽印记。` :
     ancient < ancientCost ? '还需 1 颗远古石。' : full ? '行囊已满，请先腾出一个位置。' : '';
   return {marks, markCost, ancientCost, ancient, itemLevel, canClaim:!reason, reason};
 }
@@ -36,5 +36,5 @@ export function claimLegend(s, p, generateItem) {
   s.seed = roll.seed;
   s.sequence = roll.sequence;
   s.inventory.push(item);
-  return {ok:true, item, message:`消耗 ${offer.markCost} 枚永夜王座印记、${offer.ancientCost} 颗远古石，获得 ${item.name}（物等 ${item.level}）。`};
+  return {ok:true, item, message:`消耗 ${offer.markCost} 枚饲槽印记、${offer.ancientCost} 颗远古石，获得 ${item.name}（物等 ${item.level}）。`};
 }

@@ -11,7 +11,7 @@ const reload=s=>deserializeGame(serializeGame(s));
 function act(s,type,p){const result=perform(s,type,p);assert.ok(result.ok,result.message);}
 function veteran(){
   const s=createGame('ranger',42);
-  s.level=100;s.highestZone=11;
+  s.level=100;s.highestZone=s.bosses.length-1;
   equipGemAttributes(s);
   const sockets=s.equipment.weapon.sockets;
   // A generated rare can roll a base whose attribute requirement exceeds
@@ -36,7 +36,7 @@ test('追猎仅前往已解锁的普通区域，关闭推进，可更换或取�
   const s=createGame('ranger',42);s.autoAdvance=true;
   assert.equal(perform(s,'hunt',first).ok,false);
   assert.equal(s.hunt.target,null);assert.equal(s.zoneId,0);assert.ok(s.autoAdvance);
-  s.highestZone=11;
+  s.highestZone=s.bosses.length-1;
   for(const h of HUNTS){
     act(s,'hunt',{id:h.id});assert.equal(s.zoneId,h.zone);assert.equal(s.hunt.target,h.id);
     assert.equal(s.autoAdvance,false);
@@ -46,13 +46,13 @@ test('追猎仅前往已解锁的普通区域，关闭推进，可更换或取�
 
 test('进行中的地图和远征不被追猎打断',()=>{
   for(const mode of ['map','expedition']){
-    const s=veteran();s.bosses[11]=1;
+    const s=veteran();s.bosses[s.bosses.length-1]=1;
     if(mode==='map'){
       s.currency.chaos=3;act(s,'map-buy');act(s,'map-start',{id:s.maps[0].id});
     }else act(s,'expedition',{action:'start',route:'safe'});
     const run=structuredClone(s.activeMap||s.expedition.run);
     assert.equal(perform(s,'hunt',{id:first.id}).ok,false);
-    assert.deepEqual(s.activeMap||s.expedition.run,run);assert.equal(s.zoneId,11);assert.equal(s.hunt.target,null);
+    assert.deepEqual(s.activeMap||s.expedition.run,run);assert.equal(s.zoneId,s.bosses.length-1);assert.equal(s.hunt.target,null);
   }
 });
 

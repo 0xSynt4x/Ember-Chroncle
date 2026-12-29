@@ -1,10 +1,10 @@
-import {SLOTS,ZONES} from '../core/data.mjs';
+import {SLOTS,ZONES,ACT_FINAL_ZONES} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
 
 // Each campaign boss pays one local mark, including the first kill. Online
 // and offline share these counters; maps and expeditions grant no marks.
-const markCostFor=id=>id<4?4:id<8?8:12;
+const markCostFor=id=>{const act=ZONES[id]?.act||1;return act<=3?4:act<=7?8:12;};
 export function ensureBounties(s){
   if(s.bounties===undefined)s.bounties=ZONES.map(()=>({firstClaimed:false,redeemed:0}));
   const records=s.bounties;
@@ -18,13 +18,13 @@ export function ensureBounties(s){
 
 export function bountyOptions(s){
   const limit=effectiveBagLimit(s),full=s.inventory.length>=limit;
-  return ZONES.map(({id:zoneId,name,boss,level})=>{
+  return ACT_FINAL_ZONES.map(id=>ZONES[id]).map(({id:zoneId,name,boss,level})=>{
     const {firstClaimed=false,redeemed=0}=s.bounties?.[zoneId]??{};
     const bosses=s.bosses[zoneId],unlocked=bosses>0,markCost=markCostFor(zoneId);
     const marks=bosses-redeemed*markCost;
     // Match the normal equip window; changing the selected map/rift cannot
     // turn stockpiled marks into gear from an area the player never cleared.
-    const rarity=zoneId<4?'magic':'rare',itemLevel=Math.min(level+2,s.level+8);
+    const rarity=(ZONES[zoneId].act<=3)?'magic':'rare',itemLevel=Math.min(level+2,s.level+8);
     const repeatCount=Math.max(0,Math.min(Math.floor(marks/markCost),limit-s.inventory.length));
     return {zoneId,name,boss,level,bosses,unlocked,firstClaimed,marks,markCost,rarity,itemLevel,full,
       canFirst:unlocked&&!firstClaimed&&!full,repeatCount,canRepeat:repeatCount>0};
@@ -43,7 +43,7 @@ export function claimBounty(s,p,generateItem){
     if(!WEAPON_TYPES[weaponType])return reject('请选择有效的武器类别。');
   }else if(weaponType!==undefined)return reject('只有主手可以指定武器类型。');
 
-  const offer=bountyOptions(s)[zoneId],first=kind==='first';
+  const offer=bountyOptions(s).find(o=>o.zoneId===zoneId),first=kind==='first';if(!offer)return reject('悬赏区域无效。');
   if(!offer.unlocked)return reject(`先击败${offer.name}的${offer.boss}。`);
   if(first&&offer.firstClaimed)return reject('本区的首通奖励已领取。');
   if(!first&&offer.marks<offer.markCost)return reject(`还差 ${offer.markCost-offer.marks} 枚${offer.name}印记。`);

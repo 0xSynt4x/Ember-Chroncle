@@ -15,7 +15,7 @@ const reload=state=>deserializeGame(serializeGame(state));
 
 function mapReady(seed=1,layout=0,tier=6){
   const state=createTestGame('ranger',seed);
-  state.level=100;state.zoneId=state.highestZone=11;state.bosses[11]=1;
+  state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses[state.bosses.length-1]=1;
   const map=generateMap(state,tier,'magic',layout);
   map.mods=[{id:'empowered',value:mapModValue(byId('empowered'),tier,0)}];
   state.maps.push(map);
@@ -133,7 +133,7 @@ test('idle enemy swings respect evasion and block before map ailments are applie
   assert.equal(blocking.stats.enemyAilmentChance,0);
 
   const spellBlocked=createTestGame('scion',91);
-  spellBlocked.level=100;spellBlocked.zoneId=spellBlocked.highestZone=11;spellBlocked.bosses[11]=1;
+  spellBlocked.level=100;spellBlocked.zoneId=spellBlocked.highestZone=spellBlocked.bosses.length-1;spellBlocked.bosses[spellBlocked.bosses.length-1]=1;
   const riskMap=generateMap(spellBlocked,6,'magic',0);
   riskMap.mods=[{id:'empowered',value:.15}];spellBlocked.maps.push(riskMap);
   assert.ok(perform(spellBlocked,'map-start',{id:riskMap.id}).ok);

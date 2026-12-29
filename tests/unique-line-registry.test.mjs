@@ -68,7 +68,7 @@ test('排除件不进任何获取渠道：掉落/王座兑换/远古石/污秽�
   }
   // 王座兑换实操拒绝排除件。
   const s = createGame('witch', 20261226);
-  s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;
+  s.level = 100; s.highestZone = 11; s.bosses[s.bosses.length-1] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
   const beltimber = find('Beltimber Blade');
   const result = perform(s, 'legend', {slot: beltimber.slot, uniqueId: beltimber.id, weaponType: beltimber.weaponType});
@@ -213,7 +213,7 @@ test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
   // 图鉴网格只列池内 915 件；排除件不出现、不可选中兑换，
   // 不掉落原因在 legendDetails 里如实标注（上文 beltimber/serle）。
   const s = createGame('witch', 20261226);
-  s.level = 100; s.highestZone = 11; s.bosses[11] = 48; s.bossKills = 48;
+  s.level = 100; s.highestZone = 11; s.bosses[s.bosses.length-1] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
   const view = legendView(s, 'body', undefined, find("Bronn's Lithe").id);
   assert.match(view.body, /0 \/ 915/);

@@ -1,5 +1,6 @@
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {CLASS_START_NODES} from './talent-tree.mjs';
+import {ACT_FINAL_ZONES,ZONES} from './data.mjs';
 
 // Ascendancy id -> PoB tree name. Scion's custom branches share the
 // Ascendant tree (original Path of X notables live there).
@@ -60,10 +61,9 @@ export function ascNodePassivePoints(node){
 }
 
 export function totalPassiveBudget(s){
-  const campaignRewards=CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((total,points,zone)=>
-    total+(s.bosses?.[zone]>0?points:0),0);
-  // The build assumes the default Act 2 choice to kill all bandit groups.
-  const banditReward=s.bosses?.[1]>0?DEFAULT_BANDIT_PASSIVE_REWARD:0;
+  const campaignRewards=CAMPAIGN_QUEST_PASSIVE_REWARDS.reduce((total,points,act)=>
+    total+(s.bosses?.[ACT_FINAL_ZONES[act]]>0?points:0),0);
+  const banditReward=s.bandit==='killAll'?DEFAULT_BANDIT_PASSIVE_REWARD:0;
   let ascBonus=0;
   const tree=ascendancyTreeFor(s);
   for(const id of s.ascAllocated||[]){

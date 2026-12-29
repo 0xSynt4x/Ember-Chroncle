@@ -528,7 +528,7 @@ test('T16 巅峰首领激活鞋靴的点燃、冰冻或感电专属几率和通�
     select(item, 'ichor', 'AvoidElementalStatusAilmentsEldritchImplicitPinnaclePresence6');
     equip(s, item);
     s.highestZone = s.zoneId = 11;
-    s.bosses[11] = 1;
+    s.bosses[s.bosses.length-1] = 1;
     s.mapCompletions.fill(true);
     unlockMaps(s);
     const map = generateMap(s, 16, 'magic', layout);

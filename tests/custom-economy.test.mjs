@@ -66,7 +66,7 @@ test('bounty repeats cost marks only',()=>{
 });
 
 test('expedition chest pays original currency, scaled by route, depth and milestones',()=>{
-  const s=createGame('ranger',23);s.bosses[11]=1;s.highestZone=11;
+  const s=createGame('ranger',23);s.bosses[s.bosses.length-1]=1;s.highestZone=s.bosses.length-1;
   const [safe,forge,abyss]=expeditionOptions(s);
   assert.deepEqual(safe.loot,{currency:{alteration:3}});
   assert.deepEqual(forge.loot,{currency:{alchemy:2}});
@@ -83,7 +83,7 @@ test('expedition chest pays original currency, scaled by route, depth and milest
 });
 
 test('map supply costs chaos orbs; the self-made history jewel is gone',()=>{
-  const s=createGame('ranger',29);s.level=100;s.highestZone=11;s.bosses[11]=1;
+  const s=createGame('ranger',29);s.level=100;s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   assert.equal(perform(s,'map-buy').ok,false);
   s.currency.chaos=13;
   assert.ok(perform(s,'map-buy').ok);

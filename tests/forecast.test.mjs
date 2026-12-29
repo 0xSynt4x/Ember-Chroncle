@@ -6,7 +6,7 @@ import {forecast,planAction} from '../src/game/forecast.mjs';
 
 function endgame(){
   const s=createGame('witch',732);
-  s.highestZone=11;s.bosses[11]=1;
+  s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   return s;
 }
 function act(s,action,arg,ok=true){

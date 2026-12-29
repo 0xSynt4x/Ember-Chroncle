@@ -23,7 +23,7 @@ test('hunt respects campaign gates, other activities and the final rift',()=>{
   for(const state of [{activeMap:{}},{expedition:{run:{}}},{equipment:{}}]){
     assert.doesNotMatch(bountyView({...s,...state},0).body,/hunt-zone/);
   }
-  s.highestZone=s.zoneId=11;s.riftTier=3;s.bosses[11]=2;
+  s.highestZone=s.zoneId=s.bosses.length-1;s.riftTier=3;s.bosses[s.bosses.length-1]=2;
   assert.match(bountyView(s,11).body,/裂隙 3 层.*印记 \+1.*hunt-zone/);
 });
 

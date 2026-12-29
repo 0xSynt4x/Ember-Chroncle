@@ -3,6 +3,7 @@ import {monsterDisplayName,monsterRarityColor,MONSTER_RARITY} from '../combat/mo
 import {advanceLevel,TACTICS,tacticState} from '../core/engine.mjs';
 import {flaskChargesMax,flaskModeName,flaskName} from '../items/flasks.mjs';
 import {currentArea} from '../core/systems.mjs';
+import {FINAL_ZONE} from '../core/data.mjs';
 import {bountyOptions} from './bounty.mjs';
 import {syncStageStatus} from '../ui/stage-status.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
@@ -11,11 +12,11 @@ const $=id=>document.getElementById(id);
 const text=(el,value)=>{if(el&&el.textContent!==String(value))el.textContent=String(value);};
 const clock=n=>n>0?`${Math.ceil(n*10)/10} 秒`:'';
 export function routeTools(s,icon,inAtlas=false){
-  const run=s.expedition.run,unlocked=run||s.bosses[11];
+  const run=s.expedition.run,unlocked=run||s.bosses[FINAL_ZONE];
   const card=(attrs,glyph,name,sub,extra='')=>`<button class="route-card" ${attrs}><span class="route-medal">${icon(glyph)}</span><span class="route-copy"><strong>${name}</strong>${sub?`<small>${sub}</small>`:''}</span>${extra}</button>`;
   return `<nav class="route-tools" aria-label="旅途入口">
     ${card('data-action="bounties"','trophy','首领悬赏','',`<b data-claim-count>${bountyLabel(s)}</b>`)}
-    ${card('data-action="expedition"',unlocked?'spark':'lock',run?`远征 · 第 ${run.depth} 站`:'星烬远征',unlocked?'':'击败永夜之王解锁')}
+    ${card('data-action="expedition"',unlocked?'spark':'lock',run?`远征 · 第 ${run.depth} 站`:'星烬远征',unlocked?'':'击败奇塔弗解锁')}
     ${inAtlas?card('data-action="legends"','book','传奇图鉴',''):s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
   </nav>`;
 }
@@ -93,13 +94,13 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const status=e?enemyStatuses():'';if(status!==$('enemy-statuses').dataset.status){$('enemy-statuses').dataset.status=status;$('enemy-statuses').innerHTML=status;}
   text($('zone-progress-label'),`遭遇 ${progress} / ${goal}`);$('zone-progress-bar').style.width=`${progress/goal*100}%`;
   const wait=advanceLevel(s);
-  text($('next-encounter'),run?.camp?'已攻克':e?.isBoss?'首领现身':s.autoAdvance&&!run&&!s.activeMap&&s.zoneId<11&&s.bosses[s.zoneId]&&wait>s.level?(wait>100?'请手动再战':`${s.retreat?'退守 · ':''}Lv.${wait} 后过关推进`):progress===goal-1?'下一战 · 首领':`距首领 ${goal-1-progress} 场`);
+  text($('next-encounter'),run?.camp?'已攻克':e?.isBoss?'首领现身':s.autoAdvance&&!run&&!s.activeMap&&s.zoneId<FINAL_ZONE&&s.bosses[s.zoneId]&&wait>s.level?(wait>100?'请手动再战':`${s.retreat?'退守 · ':''}Lv.${wait} 后过关推进`):progress===goal-1?'下一战 · 首领':`距首领 ${goal-1-progress} 场`);
   const impact=t.danger&&t.heavy;
   const intent=$('enemy-intent');intent.parentElement.classList.toggle('danger',impact);
   text(intent,!s.equipment.weapon?'缺少主手武器':run?.camp||recovering||paused?'':!e?'搜寻中':`${t.heavy?'重击':e.isBoss?'首领普攻':'敌方攻击'} · ${clock(t.impactIn)}`);
   $('intent-clock').style.width=e?`${Math.min(100,s.enemyTimer/e.interval*100)}%`:'0%';
   const hit=s.lastHit&&s.elapsed-s.lastHit.at<=2?s.lastHit:null;
-  const guidance=!run&&!s.activeMap&&s.zoneId<11&&s.bosses[s.zoneId]>0&&!s.autoAdvance;
+  const guidance=!run&&!s.activeMap&&s.zoneId<FINAL_ZONE&&s.bosses[s.zoneId]>0&&!s.autoAdvance;
   const feedback=t.exposed?`破绽 +35% · ${clock(t.exposed)}`:impact&&t.ward.remaining?'护幕已开启':
     run?.camp?'战利品已封存':!s.equipment.weapon?'去行囊装备':recovering?'':
     paused?(s.riftTier?'可调整裂隙层数':s.enemy?'冷却与遭遇保留':run?'继续前进或放弃':s.activeMap?'传送门与进度保留':'击败首领可选装备'):e?.isBoss?'第三击为重击':

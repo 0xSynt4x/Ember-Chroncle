@@ -21,7 +21,7 @@ function mapReady(seed,layout) {
     assert.ok(result.ok,result.message);
   }
   state.zoneId = state.highestZone = 11;
-  state.bosses[11] = 1;
+  state.bosses[state.bosses.length-1] = 1;
   const map = generateMap(state,6,'magic',layout);
   map.mods = [{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
   state.maps.push(map);

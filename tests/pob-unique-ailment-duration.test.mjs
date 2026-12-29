@@ -43,7 +43,7 @@ function equippedGame() {
 
 function enterEmpoweredMap(game, layout) {
   game.zoneId = game.highestZone = 11;
-  game.bosses[11] = 1;
+  game.bosses[game.bosses.length-1] = 1;
   const map = generateMap(game, 6, 'magic', layout);
   map.mods = [{id:'empowered', value:mapModValue({id:'empowered'}, 6, 0)}];
   game.maps.push(map);

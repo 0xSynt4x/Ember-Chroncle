@@ -202,7 +202,7 @@ test('装备辅助在线和离线执行同一攻击、费用和宝石成长规�
   // Keep this growth check in a level-matched zone so normal kills award
   // enough XP to survive the game's integer rounding.
   s.zoneId = s.highestZone = 11;
-  s.bosses[11] = 1;
+  s.bosses[s.bosses.length-1] = 1;
   equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUberMaven','BleedingDamageUber3']);
   act(s, 'support', 'melee-physical');
   s.running = true;

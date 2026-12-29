@@ -1,4 +1,4 @@
-import {CURRENCIES} from '../core/data.mjs';
+import {CURRENCIES,FINAL_ZONE} from '../core/data.mjs';
 import {expeditionOptions} from '../game/expedition.mjs';
 
 const number=n=>n.toLocaleString('zh-CN');
@@ -8,7 +8,7 @@ function treasure(loot){
   return stones.length?stones.join('、'):'暂无';
 }
 function blockedReason(s){
-  if(!s.bosses[11])return '击败永夜之王解锁';
+  if(!s.bosses[FINAL_ZONE])return '击败奇塔弗解锁';
   if(s.activeMap)return '先结束地图';
   if(s.riftTier)return '先退出裂隙';
   if(s.recovery>0||s.playerHp<=0)return '等待复苏';

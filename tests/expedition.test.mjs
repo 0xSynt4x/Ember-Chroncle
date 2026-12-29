@@ -20,7 +20,7 @@ function clear(s){
 function roundTrip(s){const restored=JSON.parse(JSON.stringify(s));ensureExpedition(restored);assert.deepEqual(restored,s);return restored;}
 
 test('legacy saves gain only empty expedition records; other areas keep their own rules',()=>{
-  const s=game();delete s.expedition;s.activeMap={kills:12};s.bosses[11]=0;
+  const s=game();delete s.expedition;s.activeMap={kills:12};s.bosses[s.bosses.length-1]=0;
   const before=structuredClone(s);
   assert.equal(expeditionArea(s),null);assert.equal(expeditionMods(s),null);
   assert.deepEqual(ensureExpedition(s),{best:0,clears:0,returns:0,run:null});
@@ -135,7 +135,7 @@ test('malformed progress, impossible combat state and forged chest contents fail
   const s=game();act(s,'start','safe');clear(s);
   for(const mutate of [
     t=>t.expedition=null,t=>t.expedition.best=0,t=>t.expedition.returns++,t=>t.expedition.clears=Infinity,
-    t=>t.bosses[11]=0,t=>t.zoneId=1,t=>t.riftTier=3,t=>t.activeMap={},t=>t.running=true,t=>t.enemy={isBoss:true},
+    t=>t.bosses[t.bosses.length-1]=0,t=>t.zoneId=1,t=>t.riftTier=3,t=>t.activeMap={},t=>t.running=true,t=>t.enemy={isBoss:true},
     (_,r)=>r.depth=1.5,(_,r)=>r.route='bogus',(_,r)=>r.kills=9,(_,r)=>r.camp=false,(_,r)=>r.visits.safe=0,
     (_,r)=>r.visits.abyss++,(_,r)=>r.loot.gold=1,(_,r)=>r.loot.currency.mirror=1,(_,r)=>r.loot.currency.alteration=-1,
     (_,r)=>r.loot.currency=[],(_,r)=>delete r.loot

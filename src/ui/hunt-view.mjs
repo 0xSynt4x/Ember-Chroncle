@@ -1,4 +1,4 @@
-import {SLOTS,ZONES} from '../core/data.mjs';
+import {SLOTS,ZONES,FINAL_ZONE} from '../core/data.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from '../core/class-rules.mjs';
 import {bountyOptions} from '../game/bounty.mjs';
 import {HUNTS} from '../game/hunts.mjs';
@@ -67,7 +67,7 @@ export function bountyView(s,zoneId,slot,weaponType){
     ${huntTarget(s,offer)}
     <div class="bounty-picks"><label>部位<select id="bounty-slot">${parts}</select></label>${weapons}</div>
     <div class="bounty-reward" aria-live="polite"><strong>${offer.rarity==='rare'?'稀有':'魔法'}${main?WEAPON_TYPES[type].name:part.name}</strong> · 物等 ${offer.itemLevel}</div>
-    <div class="bounty-cost">${unclaimed(offer)?'首通免费':`${offer.markCost} 印记/件`}${offer.canRepeat?` · 可换 ${offer.repeatCount} 件`:!unclaimed(offer)&&missing.length?` · 还差 ${missing.join('、')}`:''}${offer.zoneId===11?'<div class="muted">裂隙计入 · 地图/远征不计</div>':''}</div>
+    <div class="bounty-cost">${unclaimed(offer)?'首通免费':`${offer.markCost} 印记/件`}${offer.canRepeat?` · 可换 ${offer.repeatCount} 件`:!unclaimed(offer)&&missing.length?` · 还差 ${missing.join('、')}`:''}${offer.zoneId===FINAL_ZONE?'<div class="muted">裂隙计入 · 地图/远征不计</div>':''}</div>
     ${offer.full?'<p class="red" role="alert">行囊已满</p>':''}
   </div>`;
   const attrs=`data-action="claim-bounty" data-zone-id="${offer.zoneId}" data-slot="${part.id}"${main?` data-weapon-type="${type}"`:''}`;

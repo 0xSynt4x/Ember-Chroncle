@@ -89,7 +89,7 @@ test('auto combat awards XP, loot, boss kills and unlocks a zone; pausing freeze
   assert.ok(perform(s,'zone',{zoneId:1}).ok);perform(s,'toggle');const kills=s.kills;advanceGame(s,600);assert.equal(s.kills,kills);assert.notEqual(serializeGame(s),initial);
 });
 test('death recovers automatically and no negative HP escapes',()=>{
-  const s=createGame('ranger',321);s.zoneId=11;s.highestZone=11;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
+  const s=createGame('ranger',321);s.zoneId=s.bosses.length-1;s.highestZone=s.bosses.length-1;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
 });
 test('inventory caps at the page limit and overflow is salvaged; auto salvage preserves existing items',()=>{
   // Bag is 8 pages x 24 = 192 (2026-12-29 定版); tier auto-sell keeps
@@ -112,7 +112,7 @@ test('simulation is independent of frame rate, including fractional frames',()=>
 });
 test('endgame rifts require final boss, scale enemies and have a bounded tier',()=>{
   const s=createGame('ranger',42);assert.equal(perform(s,'rift',{tier:1}).ok,false);
-  s.bosses[11]=1;s.highestZone=11;assert.ok(perform(s,'rift',{tier:1}).ok);assert.equal(s.zoneId,11);s.running=true;advanceGame(s,.25);assert.ok(s.enemy);
+  s.bosses[s.bosses.length-1]=1;s.highestZone=s.bosses.length-1;assert.ok(perform(s,'rift',{tier:1}).ok);assert.equal(s.zoneId,11);s.running=true;advanceGame(s,.25);assert.ok(s.enemy);
   // Spawned pack hp also carries rarity/pack multipliers, so tier scaling
   // is pinned on monsterStats itself rather than two random encounters.
   assert.ok(monsterStats(ZONES[11],false,2).maxHp>monsterStats(ZONES[11],false,1).maxHp);

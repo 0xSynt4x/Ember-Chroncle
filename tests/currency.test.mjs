@@ -13,7 +13,7 @@ import {generateMap,rollCurrencyDrops} from '../src/core/systems.mjs';
 const finiteShape=value=>typeof value==='number'?Number.isFinite(value):value===null||typeof value!=='object'||Object.values(value).every(finiteShape);
 
 function fixture(id,seed=8193){
-  const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;for(const c of CURRENCIES)s.currency[c.id]=100;
+  const s=createGame('ranger',seed);s.level=100;s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;for(const c of CURRENCIES)s.currency[c.id]=100;
   const slot=id==='awakener'?'ring1':['sacred','tainted-armourer','dominance'].includes(id)||id.includes('ember')||id.includes('ichor')||id.startsWith('eldritch-')||id==='conflict'?'body':'weapon';
   let item=generateItem(s,85,['chance','binding'].includes(id)?'normal':id==='ancient'?'unique':'rare',slot);
   if(id==='tainted-mythic'){
@@ -144,7 +144,7 @@ test('gem quality and single-bottle bauble quality have real, capped effects wit
 });
 test('mirror direct drops use exact ultra-rare thresholds without a quest gate',()=>{
   const mirror=CURRENCIES.find(c=>c.id==='mirror');assert.equal(mirror.rate,2e-8);assert.ok(mirror.rate<CURRENCIES.find(c=>c.id==='divine').rate/100);
-  const s=createGame('ranger',9182);assert.equal(s.bosses[11],0);for(let i=0;i<10000;i++)rollCurrencyDrops(s,100);assert.ok(s.currency.alteration>0);assert.ok(s.currency['lesser-ember']>0);
+  const s=createGame('ranger',9182);assert.equal(s.bosses[s.bosses.length-1],0);for(let i=0;i<10000;i++)rollCurrencyDrops(s,100);assert.ok(s.currency.alteration>0);assert.ok(s.currency['lesser-ember']>0);
 });
 test('old currency save versions are rejected instead of silently migrated',()=>{
   const s=createGame();s.version=3;assert.throws(()=>deserializeGame(serializeGame(s)));

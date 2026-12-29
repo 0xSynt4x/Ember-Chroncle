@@ -27,7 +27,7 @@ function mainRuntime(s){
 
 function build(passives=[],{skillId='cleave',classId=skillId==='fireball'?'witch':'duelist',boss=false}={}){
   const s=createGame(classId,41);
-  s.level=100;s.zoneId=s.highestZone=11;
+  s.level=100;s.zoneId=s.highestZone=s.bosses.length-1;
   const allocated=new Set(s.allocated);
   for(const pobId of passives){
     const node=nodes.get(pobId);assert.ok(node,`missing passive ${pobId}`);

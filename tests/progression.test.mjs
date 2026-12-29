@@ -9,7 +9,7 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
-function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);return s;}
+function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;unlockMaps(s);return s;}
 function finishEncounter(s){s.enemy={name:'规则测试目标',hp:0,maxHp:1,damage:0,interval:10,isBoss:s.activeMap?.kills===39};s.attackTimer=2;advanceGame(s,.25);}
 
 test('gem experience is independent, exponential, banked and capped at twenty',()=>{
@@ -79,7 +79,7 @@ test('bench occupies one real affix slot and rejects duplicates, forged flags an
   assert.throws(()=>deserializeGame(serializeGame(s)));delete item.prefixes[0].crafted;assert.equal(perform(s,'bench',{id:item.id,mod:life.id}).ok,false);
 });
 test('maps unlock once, consume on start, reject active crafting and keep six portals',()=>{
-  const s=createGame();assert.equal(perform(s,'map-buy').ok,false);assert.equal(unlockMaps(s),false);s.highestZone=11;s.bosses[11]=1;
+  const s=createGame();assert.equal(perform(s,'map-buy').ok,false);assert.equal(unlockMaps(s),false);s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;
   assert.ok(unlockMaps(s));assert.equal(s.maps.length,3);assert.equal(unlockMaps(s),false);const id=s.maps[0].id;
   assert.ok(perform(s,'map-start',{id}).ok);assert.equal(s.maps.length,2);assert.equal(s.activeMap.portals,6);assert.equal(s.activeMap.item.id,id);
   for(const type of ['map-craft','map-start'])assert.equal(perform(s,type,{id,currency:'alchemy'}).ok,false);

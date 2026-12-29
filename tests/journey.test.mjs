@@ -10,7 +10,7 @@ import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 const reload=s=>deserializeGame(serializeGame(s));
 const act=(s,action,route)=>assert.equal(perform(s,'expedition',{action,route}).ok,true);
 function veteran(){
-  const s=createGame('duelist',547);s.highestZone=11;s.bosses[11]=1;s.level=100;unlockMaps(s);
+  const s=createGame('duelist',547);s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;s.level=100;unlockMaps(s);
   for(const {id} of SLOTS)s.equipment[id]=generateItem(s,100,'rare',id,id==='weapon'?'sword':undefined);
   equipGemAttributes(s);s.equipment.offhand=null;
   s.skillId='double';prepareSupportSockets(s);
@@ -70,7 +70,7 @@ test('responding to the visible heavy warning still parries if an intervening hi
   assert.equal(copy.enemy.parry,false);
 });
 test('intro map locks its level; subsequent drops cannot displace the last T1 during the transition',()=>{
-  const s=createGame();s.level=35;s.highestZone=11;s.bosses[11]=1;unlockMaps(s);const map=s.maps[0];
+  const s=createGame();s.level=35;s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;unlockMaps(s);const map=s.maps[0];
   assert.equal(experienceRewards(s,map).areaLevel,38);assert.ok(perform(s,'map-start',{id:map.id}).ok);s.level++;
   assert.equal(currentArea(reload(s)).level,38);assert.equal(experienceRewards(s).multiplier,1);assert.equal(map.level,68);
   perform(s,'map-abandon');while(s.maps.length<48)storeMap(s,generateMap(s,2));for(let i=0;i<5;i++)storeMap(s,generateMap(s,5));
@@ -80,18 +80,18 @@ test('expedition combat is identical offline, pauses at camp, isolates maps and 
   const a=veteran();act(a,'start','safe');const b=structuredClone(a),warehouse=structuredClone(a.maps);
   const receipt=claimOffline(a,28800);while(b.running&&b.elapsed<1000)advanceGame(b,.25);
   assert.ok(a.expedition.run?.camp);assert.equal(a.kills,10);assert.equal(a.timeRemainder,0);assert.equal(receipt.seconds,a.elapsed);assert.deepEqual(a,b);
-  assert.deepEqual(a.maps,warehouse);assert.equal(a.zoneKills[11],0);assert.equal(a.bosses[11],1);
+  assert.deepEqual(a.maps,warehouse);assert.equal(a.zoneKills[11],0);assert.equal(a.bosses[a.bosses.length-1],1);
   const c=reload(a);for(const action of ['toggle','rift','zone','map-start'])assert.equal(perform(c,action,{id:c.maps[0].id,tier:1,zoneId:0}).ok,false);
   const loot=c.expedition.run.loot.currency,before={...c.currency};act(c,'return');for(const [id,n] of Object.entries(loot))assert.equal(c.currency[id],before[id]+n);assert.equal(perform(c,'expedition',{action:'return'}).ok,false);
   a.expedition.run.loot.gold=1;assert.throws(()=>reload(a),/远征/);
 });
 test('expedition defeat ends offline accrual at the exact tick and permits another attempt',()=>{
-  const s=createGame('witch',16);s.highestZone=11;s.bosses[11]=1;act(s,'start','abyss');const report=claimOffline(s,500);
+  const s=createGame('witch',16);s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;act(s,'start','abyss');const report=claimOffline(s,500);
   assert.ok(report.seconds<100);assert.equal(s.deaths,1);assert.equal(s.running,false);assert.equal(s.expedition.run,null);assert.equal(s.playerHp,getStats(s).maxHp);act(reload(s),'start','safe');
 });
 test('a deliberately chosen rift stops on two consecutive losses, never farms a different zone',()=>{
   for(const auto of [true,false]){
-    const s=createGame('ranger',71);s.bosses[11]=1;s.highestZone=11;s.autoAdvance=auto;
+    const s=createGame('ranger',71);s.bosses[s.bosses.length-1]=1;s.highestZone=s.bosses.length-1;s.autoAdvance=auto;
     assert.ok(perform(s,'rift',{tier:30}).ok);perform(s,'toggle');const online=structuredClone(s);
     const receipt=claimOffline(s,28800);while(online.running&&online.elapsed<120)advanceGame(online,.25);
     assert.ok(receipt.seconds>8&&receipt.seconds<120);assert.equal(s.deaths,2);assert.equal(s.running,false);

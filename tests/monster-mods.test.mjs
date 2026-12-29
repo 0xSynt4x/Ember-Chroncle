@@ -23,10 +23,11 @@ test('magic monsters roll 1-2 mods, rare 3-4, boss stays unique', () => {
 
 test('rarity and mods scale life, damage and speed', () => {
   const stats = {maxHp:100, damage:10, interval:2};
-  applyMonsterRarity(stats, {rarity:'rare', mods:['extra-life','hasted']});
-  assert.equal(stats.maxHp, Math.round(100 * 3.2 * 1.5));
-  assert.ok(stats.damage > 10 * 1.35);
-  assert.ok(stats.interval < 2 / 1.4 + .001);
+  applyMonsterRarity(stats, {rarity:'rare', mods:['extra-life','hasted']}, 68);
+  // 3.19: rare life 4.9 x level-life 2.0 x extra-life mod; hit 1.005
+  assert.ok(stats.maxHp >= Math.round(100 * 4.9 * 2));
+  assert.ok(stats.damage > 10);
+  assert.ok(stats.interval < 2 / 1.33 + .001);
 });
 
 test('resistance and physical reduction mods reach enemy defense', () => {

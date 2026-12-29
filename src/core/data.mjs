@@ -1,6 +1,7 @@
 import {ITEM_BASES} from '../data/item-base-data.mjs';
 import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {EXTRA_CURRENCIES} from '../data/currency-data.mjs';
+import {CAMPAIGN_AREAS} from '../data/campaign-data.mjs';
 export {SKILLS,SUPPORTS} from '../skills/skill-data.mjs';
 export {TREE_NODES,CLASS_START_NODES} from './talent-tree.mjs';
 export const VERSION = 13;
@@ -18,21 +19,10 @@ export const SLOTS = [
   ['weapon','主手'],['offhand','副手'],['helmet','头盔'],['body','胸甲'],['gloves','手套'],['boots','鞋靴'],['belt','腰带'],['amulet','项链'],['ring1','左戒'],['ring2','右戒'],
 ].map(([id,name])=>({id,name}));
 
-const zoneRows = [
-  ['余烬海岸','THE EMBER COAST',1,'潮水褪去，黑沙间尚有余温。你的旅途从这里开始。',['搁浅的食腐者','灰鳞蟹','迷途亡魂'],'沉船守望者','#edbb70'],
-  ['低语密林','WHISPERING WOODS',6,'枯枝在微风中交错，深处传来不属于野兽的低语。',['枯木潜行者','荆棘狼','孢子行者'],'腐根之心','#7cbdcc'],
-  ['破碎回廊','SHATTERED HALLS',12,'昔日的圣殿只剩石柱，回声仍在长廊里徘徊。',['失心守卫','裂甲士兵','回廊怨灵'],'失落的典狱长','#b1a3d4'],
-  ['灰烬矿坑','ASHEN MINES',18,'矿脉深处，幽蓝的火焰照亮了不应存在的身影。',['结晶蛛','矿坑苦役','烬石巨人'],'深岩吞噬者','#83b8f5'],
-  ['赤色荒原','CRIMSON WASTES',24,'风卷起铁锈色的沙。每一步，都离旧世界更远。',['血沙游荡者','荒原巨蝎','流亡刽子手'],'赤砂暴君','#ef9180'],
-  ['沉寂墓园','SILENT NECROPOLIS',30,'石碑无言，亡者从未真正安眠。',['白骨祭司','缚魂侍女','墓园骑士'],'无名之王','#bba0df'],
-  ['霜落高地','FROSTFALL HEIGHTS',36,'冰层封住古老战场，寒风却带来了剑刃的碰撞声。',['霜甲兽','冰封亡魂','雪脊猎手'],'永冻之喉','#85d4ed'],
-  ['熔火深渊','MOLTEN ABYSS',43,'大地裂开，流淌的熔岩为深渊画出边界。',['熔岩魔像','燃烬术士','火羽异兽'],'焚世者','#f39a66'],
-  ['湮灭圣所','RUINED SANCTUM',50,'失落神祇的名字，镌刻在最后一座祭坛之上。',['堕落圣像','圣所幽灵','遗誓者'],'黄昏祭司','#dfbd83'],
-  ['星陨废墟','STARFALL RUINS',58,'星辰曾在此坠落，扭曲了时间与记忆。',['星骸傀儡','空洞观测者','裂光兽'],'群星之遗','#a1b0fa'],
-  ['虚空边境','THE VOID FRONTIER',67,'光在此处失去意义，只有你的心跳仍然清晰。',['虚空蠕行者','无面信徒','界外之影'],'裂界主宰','#c897e8'],
-  ['永夜王座','THRONE OF NIGHT',78,'在永夜尽头，王座仍等待最后一位挑战者。',['王庭禁卫','永夜使者','终焉之刃'],'永夜之王','#c9a1d8'],
-];
-export const ZONES=zoneRows.map(([name,subtitle,level,description,monsters,boss,color],id)=>({id,name,subtitle,level,description,monsters,boss,color}));
+// Campaign route: PoE 3.19 acts 1-10 areas in route order.
+export const ZONES=CAMPAIGN_AREAS.map((a,id)=>({id,...a,subtitle:`ACT ${a.act} · ${a.en.toUpperCase()}`,description:`第${a.act}章 · ${a.name}`}));
+export const FINAL_ZONE=ZONES.length-1;
+export const ACT_FINAL_ZONES=ZONES.filter((z,i)=>i===FINAL_ZONE||ZONES[i+1].act!==z.act).map(z=>z.id);
 
 export const CURRENCIES = [
   {id:'transmute',name:'蜕变石',description:'普通 → 魔法，生成 1–2 条词缀。',rate:.014,minLevel:1},

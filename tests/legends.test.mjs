@@ -11,8 +11,8 @@ function fixture(classId = 'witch', count = 1) {
   const s = createGame(classId, 7291);
   s.level = 84;
   s.highestZone = 11;
-  s.bosses[11] = 48 * count;
-  s.bossKills = s.bosses[11];
+  s.bosses[s.bosses.length-1] = 48 * count;
+  s.bossKills = s.bosses[s.bosses.length-1];
   s.kills = s.bossKills * 10;
   s.zoneKills[11] = s.kills;
   s.currency.ancient = count;
@@ -92,7 +92,7 @@ test('限定来源、职业、部位、等级、货币及生成身份校验失�
     assert.equal(perform(s, 'legend', {...request, ...patch}).ok, false);
     assert.deepEqual(s, before);
   }
-  for (const mutate of [s => s.bosses[11]--, s => s.bounties[11].redeemed++, s => s.currency.ancient = 0, s => s.inventoryLimit = 0]) {
+  for (const mutate of [s => s.bosses[s.bosses.length-1]--, s => s.bounties[11].redeemed++, s => s.currency.ancient = 0, s => s.inventoryLimit = 0]) {
     const s = fixture();
     mutate(s);
     const before = structuredClone(s);

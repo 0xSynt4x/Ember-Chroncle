@@ -14,12 +14,13 @@
 // rare monsters have more life/damage, grant more experience and have
 // greatly increased item quantity/rarity versus normal monsters.
 import {LOOT_TUNING} from '../core/loot-tuning.mjs';
+import {RARITY_LAYERS,rarityLevelLifePct} from '../data/monster-data.mjs';
 
 export const MONSTER_RARITY = {
   normal: {id:'normal', name:'普通', color:'#c8c8c8', life:1, damage:1, xp:1, quantity:0, rarityBonus:0, flaskCharges:1},
-  magic: {id:'magic', name:'魔法', color:'#8888ff', life:1.6, damage:1.15, xp:2, quantity:.6, rarityBonus:.6, flaskCharges:2},
-  rare: {id:'rare', name:'稀有', color:'#ffd21f', life:3.2, damage:1.35, xp:4, quantity:2.2, rarityBonus:1.8, flaskCharges:4},
-  unique: {id:'unique', name:'传奇', color:'#ff5c1f', life:1, damage:1, xp:1, quantity:4, rarityBonus:3, flaskCharges:4},
+  magic: {id:'magic', name:'魔法', color:'#8888ff', life:2.48, damage:1.04, xp:3.5, quantity:6, rarityBonus:2, flaskCharges:3.5},
+  rare: {id:'rare', name:'稀有', color:'#ffd21f', life:4.9, damage:1.005, xp:8.5, quantity:14, rarityBonus:10, flaskCharges:6},
+  unique: {id:'unique', name:'传奇', color:'#ff5c1f', life:7.98, damage:1.139, xp:5.5, quantity:28.5, rarityBonus:10, flaskCharges:11},
 };
 
 export const MONSTER_MODS = [
@@ -91,12 +92,14 @@ export function monsterModEffects(enemy) {
 }
 
 // Apply rarity + modifiers to freshly spawned enemy stats (mutates stats).
-export function applyMonsterRarity(stats, rolled) {
+export function applyMonsterRarity(stats, rolled, level=1) {
   const tier = MONSTER_RARITY[rolled.rarity] || MONSTER_RARITY.normal;
+  const layer = RARITY_LAYERS[rolled.rarity] || RARITY_LAYERS.normal;
   const effects = monsterModEffects({monsterMods: rolled.mods});
-  stats.maxHp = Math.round(stats.maxHp * tier.life * (1 + effects.lifeMore));
+  stats.maxHp = Math.round(stats.maxHp * tier.life *
+    (1 + rarityLevelLifePct(rolled.rarity, level) / 100) * (1 + effects.lifeMore));
   stats.damage *= tier.damage * (1 + effects.damagePct);
-  if (effects.speedPct) stats.interval /= 1 + effects.speedPct;
+  stats.interval /= (1 + layer.speedMore) * (1 + effects.speedPct);
   return effects;
 }
 

@@ -1,5 +1,6 @@
-import {SKILLS,SUPPORTS,ZONES,MAP_MODS,CURRENCIES} from './data.mjs';
+import {SKILLS,SUPPORTS,ZONES,FINAL_ZONE,MAP_MODS,CURRENCIES} from './data.mjs';
 import {SHARD_ORBS} from '../data/currency-data.mjs';
+import {MAP_CATALOG} from '../data/map-data.mjs';
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
 import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
@@ -509,8 +510,11 @@ export function supportBonuses(s, stats, excludeId){
   return b;
 }
 export function generateMap(s,tier=1,rarity='normal',layout){
-  tier=clamp(Math.floor(tier),1,16);layout=layout??Math.floor(random(s)*ZONES.length);
-  s.sequence++;const map={id:`map-${s.sequence}`,tier,layout,name:`${ZONES[layout].name}之图`,level:68+(tier-1)*2,rarity,quality:0,mods:[],corrupted:false};
+  tier=clamp(Math.floor(tier),1,16);
+  const pool=MAP_CATALOG.map((m,i)=>[m,i]).filter(([m])=>m.tier===tier);
+  layout=layout??pool[Math.floor(random(s)*pool.length)][1];
+  const def=MAP_CATALOG[layout];
+  s.sequence++;const map={id:`map-${s.sequence}`,tier,layout,name:def.name,boss:def.boss,level:67+tier,rarity,quality:0,mods:[],corrupted:false};
   rollMap(s,map,rarity);return map;
 }
 export function addMapMod(s,map){
@@ -551,13 +555,13 @@ export function mapLevel(s,map){
 export function experienceRewards(s,map=s.activeMap?.item){
   const expedition=map===undefined&&expeditionArea(s);
   const areaLevel=map?mapLevel(s,map):expedition?expedition.level:ZONES[s.zoneId].level;
-  const reward=map?1+mapBonuses(s,map).quantity*.35:expedition?expeditionMods(s).reward:s.zoneId===11?1+(s.riftTier||0)*.1:1;
+  const reward=map?1+mapBonuses(s,map).quantity*.35:expedition?expeditionMods(s).reward:s.zoneId===FINAL_ZONE?1+(s.riftTier||0)*.1:1;
   const multiplier=experienceMultiplier(s.level,areaLevel),base=(9+areaLevel*3.1)*multiplier*reward*LOOT_TUNING.monsterXpFactor;
   return {areaLevel,safeRange:experienceSafeRange(s.level),multiplier,reward,normal:Math.round(base),boss:Math.round(base*4)};
 }
 export function currentArea(s){
   if(!s.activeMap)return expeditionArea(s)??ZONES[s.zoneId];
-  const map=s.activeMap.item,z=ZONES[map.layout];return {...z,id:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`};
+  const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${map.name}`,boss:map.boss||def?.boss||'',monsters:['异界怪物','地图守卫','虚空生物'],color:'#c897e8',subtitle:def?.en||''};
 }
 export function storeMap(s,map){
   // Keep one slot for the completion refund while a map is being consumed.
@@ -570,7 +574,7 @@ export function storeMap(s,map){
   return false;
 }
 export function unlockMaps(s){
-  if(s.bosses[11]>0&&!s.mapGiftClaimed){s.mapGiftClaimed=true;for(let i=0;i<3;i++)storeMap(s,generateMap(s,1));return true;}
+  if(s.bosses[FINAL_ZONE]>0&&!s.mapGiftClaimed){s.mapGiftClaimed=true;for(let i=0;i<3;i++)storeMap(s,generateMap(s,1));return true;}
   return false;
 }
 export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,memberFactor=1}={}){
@@ -598,7 +602,7 @@ export function validateSystems(s,finite){
   delete s.atlas;
   const ids=new Set();
   for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
-    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!ZONES[map.layout]||map.level!==68+(map.tier-1)*2||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||typeof map.name!=='string'||map.name.length>80||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
+    if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||typeof map.name!=='string'||map.name.length>80||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
     ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
     delete map.atlasExtraMod;
   }
@@ -606,7 +610,7 @@ export function validateSystems(s,finite){
     const {entryLevel,item}=s.activeMap;
     if(!Number.isInteger(entryLevel)||(item.tier===1?!finite(entryLevel,4,Math.min(item.level,s.level+3)):entryLevel!==item.level))throw Error('地图入场等级无效。');
   }
-  if(s.activeMap&&(!Number.isInteger(s.activeMap.kills)||!finite(s.activeMap.kills,0,39)||!Number.isInteger(s.activeMap.portals)||!finite(s.activeMap.portals,1,6)||s.zoneId!==11||s.bosses[11]<1))throw Error('当前地图进度无效。');
+  if(s.activeMap&&(!Number.isInteger(s.activeMap.kills)||!finite(s.activeMap.kills,0,39)||!Number.isInteger(s.activeMap.portals)||!finite(s.activeMap.portals,1,6)||s.zoneId!==FINAL_ZONE||s.bosses[FINAL_ZONE]<1))throw Error('当前地图进度无效。');
 }
 
 

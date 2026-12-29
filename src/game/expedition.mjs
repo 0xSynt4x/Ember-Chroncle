@@ -1,6 +1,6 @@
 // A station is nine encounters and a guardian. Only the guardian adds to the
 // sealed chest. Normal combat rewards are handled separately by the engine.
-import {CURRENCIES} from '../core/data.mjs';
+import {CURRENCIES,FINAL_ZONE} from '../core/data.mjs';
 
 const routes=[
   {id:'safe',name:'星灯渡口',risk:'低危',description:'沿星灯前进，无额外险情。',color:'#86d8ce',
@@ -61,7 +61,7 @@ export function expeditionArea(s){
   const run=s.expedition?.run;
   if(!run)return null;
   const {depth}=run,{name,description,monsters,boss,color}=routeById(run.route);
-  return {id:11,level:areaLevel(depth),name:`远征 ${depth} · ${name}`,subtitle:'STARFALL EXPEDITION',description,monsters:[...monsters],boss:milestone(depth)?`陨星守门人 · ${boss}`:boss,color};
+  return {id:FINAL_ZONE,level:areaLevel(depth),name:`远征 ${depth} · ${name}`,subtitle:'STARFALL EXPEDITION',description,monsters:[...monsters],boss:milestone(depth)?`陨星守门人 · ${boss}`:boss,color};
 }
 export function expeditionMods(s){
   const run=s.expedition?.run;
@@ -78,7 +78,7 @@ function lootText(loot){
 }
 export function expeditionAction(s,p={}){
   const {action,route}=p||{},run=s.expedition?.run;
-  if(!(s.bosses[11]>0))return fail('击败永夜之王后解锁星烬远征。');
+  if(!(s.bosses[FINAL_ZONE]>0))return fail('击败奇塔弗后解锁星烬远征。');
   if(s.activeMap||s.riftTier>0)return fail('先离开地图或将裂隙调回 0 层。');
   if(action==='start'||action==='continue'){
     if(action==='start'&&run)return fail('本次远征尚未结束。');
@@ -90,7 +90,7 @@ export function expeditionAction(s,p={}){
     const expedition=s.expedition??=emptyExpedition();
     const depth=run?run.depth+1:1,visits=run?run.visits:emptyVisits();
     expedition.run={depth,route,kills:0,camp:false,visits,loot:accumulated(visits,depth-1)};
-    stop(s);s.zoneId=11;s.running=true;
+    stop(s);s.zoneId=FINAL_ZONE;s.running=true;
     return success(`星烬远征第 ${depth} 站 · ${path.name}。${milestone(depth)?'里程碑首领生命与伤害提高 15%。':''}`);
   }
   if(!run)return fail('当前没有远征。');
@@ -134,9 +134,9 @@ export function ensureExpedition(s){
   const e=s.expedition;
   if(!shape(e,['best','clears','returns','run'])||!integer(e.clears,1e9)||!integer(e.best,e.clears)||!integer(e.returns,e.clears)||!!e.best!==!!e.clears)throw Error('远征纪录无效。');
   const r=e.run;
-  if((r!==null||e.clears)&&!(s.bosses[11]>0))throw Error('尚未解锁远征。');
+  if((r!==null||e.clears)&&!(s.bosses[FINAL_ZONE]>0))throw Error('尚未解锁远征。');
   if(r===null)return e;
-  if(s.activeMap||s.riftTier!==0||s.zoneId!==11||s.recovery!==0||s.playerHp<=0)throw Error('远征区域或角色状态无效。');
+  if(s.activeMap||s.riftTier!==0||s.zoneId!==FINAL_ZONE||s.recovery!==0||s.playerHp<=0)throw Error('远征区域或角色状态无效。');
   if(!shape(r,['depth','route','kills','camp','visits','loot'])||!routeById(r.route)||!integer(r.depth,1e9)||r.depth<1||!integer(r.kills,10)||r.camp!==(r.kills===10))throw Error('远征站点无效。');
   if(r.camp?(s.running||s.enemy):s.enemy&&s.enemy.isBoss!==(r.kills===9))throw Error('远征战斗状态无效。');
   const n=r.camp?r.depth:r.depth-1;

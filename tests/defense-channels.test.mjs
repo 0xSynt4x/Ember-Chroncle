@@ -35,7 +35,7 @@ test('enemy base defence does not scale with zone, rift tier or map tier',()=>{
 });
 
 test('standard boss base is 40% elemental and 25% chaos, monster mods stack on top',()=>{
-  const s=createGame('warrior',5);s.zoneId=11;s.riftTier=30;
+  const s=createGame('warrior',5);s.zoneId=s.bosses.length-1;s.riftTier=30;
   const boss=enemyDefense(s,{hp:1,maxHp:1,isBoss:true,ailments:[]},{});
   assert.deepEqual(boss.resistance,{fire:.4,cold:.4,lightning:.4,chaos:.25});
   assert.equal(boss.physicalReduction,0);

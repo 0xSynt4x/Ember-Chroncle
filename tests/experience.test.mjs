@@ -7,7 +7,7 @@ import {prepareSupportSockets} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function mapFixture(playerLevel,tier=1){
-  const s=createGame('ranger',719);s.level=playerLevel;s.highestZone=11;s.zoneId=11;s.bosses[11]=1;s.mapGiftClaimed=true;
+  const s=createGame('ranger',719);s.level=playerLevel;s.highestZone=s.bosses.length-1;s.zoneId=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;s.mapGiftClaimed=true;
   equipGemAttributes(s);
   prepareSupportSockets(s);
   s.activeMap={item:generateMap(s,tier),kills:0,portals:6};s.running=true;s.playerHp=getStats(s).maxHp;

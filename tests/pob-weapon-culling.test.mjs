@@ -132,8 +132,8 @@ test('dual wield rotates main hand and off hand per attempted strike, including 
   assert.equal(offhandHit.weaponSwingIndex,0);
 
   const misses=build({mainCull:false,offhandCull:true});
-  misses.zoneId=11;
-  misses.highestZone=11;
+  misses.zoneId=misses.bosses.length-1;
+  misses.highestZone=misses.bosses.length-1;
   assert.ok(getStats(misses).hitChance<.95);
   const missHp=misses.enemy.hp;
   const miss=findHit(misses,s=>s.weaponSwingIndex===1&&s.enemy.hp===missHp);
