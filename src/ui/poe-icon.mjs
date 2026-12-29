@@ -6,6 +6,7 @@ import {
   POE_ICONS_GEM, POE_ICONS_CURRENCY, POE_ICONS_FLASK, POE_ICONS_UNIQUEFLASK,
   POE_ICONS_BASE, POE_ICONS_UNIQUE,
 } from '../data/poe-icons.mjs';
+import {LEAGUE_ICONS} from '../data/league-icons.mjs';
 
 const img = (src, cls) => src
   ? `<img class="poe-icon ${cls}" src="${src}" alt="" aria-hidden="true" draggable="false">`
@@ -18,3 +19,4 @@ export const flaskIcon = flask => img(
 // Equipment: unique art wins, otherwise the base type art.
 export const gearIconImg = item => img(
   POE_ICONS_UNIQUE[item?.uniqueId] || POE_ICONS_BASE[item?.baseId], 'poe-icon-gear');
+export const leagueIcon = key => img(LEAGUE_ICONS[key], 'poe-icon-league');

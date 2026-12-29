@@ -1958,3 +1958,16 @@ h1,h2,h3{font-family:var(--sans)}
 .league-tag-chip{display:inline-flex;align-items:center;gap:7px}
 .league-tag-dot{width:10px;height:10px;border-radius:50%;box-shadow:0 0 7px currentColor;flex:none}
 .league-workshop .league-chip{box-shadow:inset 0 1px 0 #ffffff0d}
+/* 官方仓库页格阵（精华/枯疫/异形/谵妄版式） */
+.stash-grid{display:grid;gap:3px;overflow:hidden;padding:10px;border:1px solid #3a2f1c;border-radius:10px;background:radial-gradient(120% 100% at 50% 0,#191b21,#0e1015)}
+.stash-row{display:grid;grid-template-columns:64px repeat(7,44px);gap:3px;align-items:center;justify-content:start}
+.stash-row.special{grid-template-columns:64px repeat(4,44px);margin-top:6px;padding-top:6px;border-top:1px solid #2b2e38}
+.stash-row-name{font:600 11px var(--serif);color:#c9a45c;text-align:right;padding-right:6px;white-space:nowrap}
+.stash-cell{position:relative;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:2px;border:1px solid #262a34;border-radius:5px;background:linear-gradient(#171a21,#101218);box-shadow:inset 0 1px 0 #ffffff0d}
+.stash-cell img{width:34px;height:34px;object-fit:contain}
+.stash-cell .league-slot-count{position:absolute;right:2px;bottom:0;text-shadow:0 1px 2px #000}
+.stash-cell.empty{opacity:.32;filter:grayscale(.85)}
+.stash-cell[aria-pressed=true]{border-color:#c9a45c;box-shadow:0 0 10px #ff7a2f44,inset 0 0 0 1px #c9a45c66}
+.league-tab-icon img,.league-stock-slot img{width:32px;height:32px;object-fit:contain}
+.league-cost-icon img{width:20px;height:20px;object-fit:contain;vertical-align:middle}
+.poe-icon-league{object-fit:contain}

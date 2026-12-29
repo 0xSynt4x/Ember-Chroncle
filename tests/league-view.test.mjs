@@ -83,8 +83,9 @@ test('panels: each panel renders its own choice chips from state', () => {
 
 test('panels: empty state shows grouped titles and target picker', () => {
   const html = leaguePanelsHtml({...createLeagueState(), panel: 'essence'});
-  assert.match(html, /无精华/);
-  assert.match(html, /精华库存（按种类）/);
+  assert.match(html, /精华仓库/);
+  assert.match(html, /stash-grid essence-stash/);
+  assert.match(html, /data:image\/webp/);
   assert.match(html, /目标装备/);
   const withItem = leaguePanelsHtml({...createLeagueState(),
     targetItems: [{id: 'i9', name: '测试项链'}]});
