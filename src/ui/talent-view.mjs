@@ -59,13 +59,30 @@ export function talentStatChanges(state,ids,remove=false){
 }
 
 // Clicking a node never allocates a whole route (that is PoB behaviour, not
-// the game's): a distant node only previews its shortest route, an adjacent
-// node stages exactly one point, and staged points apply on confirm.
-export function talentClickOutcome({active,staged,routeLength,availablePoints,removable}){
+// the game's): a distant node becomes a planned endpoint, an adjacent node
+// stages exactly one point, and staged points apply on confirm. Planning
+// chains: the next target's route continues from the nearest planned
+// endpoint instead of restarting from the allocated frontier, otherwise a
+// multi-target plan can never be built up segment by segment.
+export function talentClickOutcome({active,staged,planned,routeLength,availablePoints,removable}){
   if(staged)return removable?'unstage':'select';
-  if(active)return 'select';
+  if(active||planned)return 'select';
   if(routeLength===1&&availablePoints>0)return 'stage';
-  return 'preview';
+  return 'plan';
+}
+// Shortest continuation segment to target from the nearest planned endpoint.
+// `already` holds allocated/staged/planned nodes: they cost no new points,
+// so segments are compared by how many new nodes they add.
+export function planSegmentFromEndpoints(endpoints,classId,target,already=new Set()){
+  let best=null;
+  for(const origin of endpoints){
+    if(origin===target)return {origin,segment:[],newNodes:[]};
+    const segment=shortestTalentRoute([origin],classId,target);
+    if(!segment.length)continue;
+    const fresh=segment.filter(id=>!already.has(id));
+    if(!best||fresh.length<best.newNodes.length)best={origin,segment,newNodes:fresh};
+  }
+  return best;
 }
 export function canUnstageTalent(allocated,staged,id){
   const rest=staged.filter(x=>x!==id),reached=new Set(allocated),pending=new Set(rest);
@@ -79,16 +96,40 @@ export function canUnstageTalent(allocated,staged,id){
 export function createTalentView({getState,act,icon,openModal,toast}){
   let selected=null,hover=null,query='',trace=[],camera=null,owner=null,controller=null,root=null,svg=null,tooltip=null,drag=null;
   let expanded=false,suppressClick=false,pointers=new Map(),pinch=null;
-  let steps=[];
+  let steps=[],planSegments=[];
   const markers=new Map(),links=new Map();
   let matches=[],shown=0;
   const planned=()=>steps;
   const frontier=()=>[...state().allocated,...planned()];
   const state=()=>getState();
   const nodeId=()=>hover||selected||CLASS_START_NODES[state().classId];
-  function reset(){selected=null;hover=null;query='';trace=[];camera=null;expanded=false;owner=null;steps=[];}
+  // Planned route nodes still costing points (not allocated, not staged).
+  const planNodes=()=>{const done=new Set(frontier());return [...new Set(planSegments.flat())].filter(id=>!done.has(id));};
+  const planEndpoints=()=>planSegments.map(segment=>segment.at(-1)).filter(Boolean);
+  function reset(){selected=null;hover=null;query='';trace=[];camera=null;expanded=false;owner=null;steps=[];planSegments=[];}
   function destroy(){controller?.abort();controller=null;tooltip?.remove();tooltip=null;hover=null;pointers.clear();markers.clear();links.clear();drag=null;pinch=null;root=null;svg=null;}
-  const routeFor=id=>trace.length?(trace.at(-1)===id?trace:[]):leapNodeIds(state()).has(id)?[id]:shortestTalentRoute(frontier(),state().classId,id,pathOriginStartIds(state()));
+  // Route shown for a target: existing planned segments plus the shortest
+  // continuation from the nearest planned endpoint (or, with no plan yet,
+  // from the allocated/staged frontier). `stageLength` stays the distance
+  // from allocated/staged nodes, because only those can stage a point.
+  function planPreviewFor(id){
+    const s=state(),done=new Set(frontier()),existing=planNodes();
+    const stageLength=leapNodeIds(s).has(id)?1:shortestTalentRoute(frontier(),s.classId,id,pathOriginStartIds(s)).length;
+    if(trace.length){
+      const segment=trace.includes(id)?[]:planSegmentFromEndpoints([trace.at(-1)],s.classId,id,new Set([...done,...trace]))?.segment||[];
+      const route=[...new Set([...trace,...segment])].filter(x=>!done.has(x));
+      return {route,segment,origin:trace.at(-1),stageLength,inPlan:trace.includes(id),planCount:route.length};
+    }
+    if(!planSegments.length||!existing.length){
+      const segment=leapNodeIds(s).has(id)?[id]:shortestTalentRoute(frontier(),s.classId,id,pathOriginStartIds(s));
+      return {route:segment.filter(x=>!done.has(x)),segment,origin:null,stageLength,inPlan:false,planCount:0};
+    }
+    const already=new Set([...done,...existing]);
+    const next=existing.includes(id)?null:planSegmentFromEndpoints(planEndpoints(),s.classId,id,already);
+    const segment=next?.segment||[];
+    const route=[...new Set([...existing,...segment])].filter(x=>!done.has(x));
+    return {route,segment,origin:next?.origin||null,stageLength,inPlan:existing.includes(id),planCount:existing.length};
+  }
   function render(){
     const s=state();if(owner!==s.classId){reset();owner=s.classId;}
     if(!selected)selected=CLASS_START_NODES[s.classId];
@@ -104,7 +145,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
         ${seal||active?`<circle class="node-halo" r="${r*2.7}"/>`:''}<circle class="node-hit" r="${hit}"/>
         ${crowns[n.kind]||''}<circle class="node-frame" r="${r}"/>${badge}</g>`;
     }).join('');
-    return `<section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-overlay-bar"><div class="tree-tools-left"><b class="tree-point-count">${icon('spark')}${passivePoints(s)}<small>点</small></b><span class="tree-entry-actions"></span></div><div class="talent-route-tools"><label for="talent-search"><span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="搜名称 / 效果" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-actions"><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><button class="btn small" data-talent="home" aria-label="回到起点" data-tip="起点">${icon('crosshair')}</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；点节点看最短路线，相邻节点逐点暂存，确认后生效"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-legend"><span><i class="socket"></i>珠宝</span><span><i></i>小点</span><span><i class="notable"></i>大点</span><span><i class="keystone"></i>核心</span><span class="tree-legend-counts">已分配 ${refundCost(s)} · 星团 ${clusterSpent(s)} · 后悔石 ${s.currency.regret}</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span>拖动 · 滚轮/双指缩放 · 点节点看路线 · 相邻逐点加 · 确认生效</span></div></section>`;
+    return `<section class="panel tree-panel pob-tree ${expanded?'tree-expanded':''}" aria-label="天赋规划"><div class="tree-overlay-bar"><div class="tree-tools-left"><b class="tree-point-count">${icon('spark')}${passivePoints(s)}<small>点</small></b><span class="tree-entry-actions"></span></div><div class="talent-route-tools"><label for="talent-search"><span class="sr-only">搜索天赋名称、效果、英文名或编号</span><input id="talent-search" type="search" autocomplete="off" placeholder="搜名称 / 效果" value="${esc(query)}" aria-controls="talent-results"/></label><span id="talent-search-count" aria-live="polite"></span><div class="talent-results" id="talent-results" hidden></div></div><div class="tree-actions"><div class="tree-map-controls"><button class="btn small" data-talent="zoom-out" aria-label="缩小星图">−</button><output id="tree-zoom-value">100%</output><button class="btn small" data-talent="zoom-in" aria-label="放大星图">＋</button></div><button class="btn small" data-talent="home" aria-label="回到起点" data-tip="起点">${icon('crosshair')}</button><button class="btn small" data-talent="fit">全图</button><button class="btn small" data-talent="expand" aria-pressed="${expanded}">${expanded?'收起':'展开'}</button><button class="btn small" data-action="refund" ${refundCost(s)?'':'disabled'}>全部返还</button></div></div><div class="tree-viewport" id="tree-viewport"><svg xmlns="http://www.w3.org/2000/svg" id="tree-svg" class="tree-svg" viewBox="${TREE_BOUNDS.minX} ${TREE_BOUNDS.minY} ${TREE_BOUNDS.maxX-TREE_BOUNDS.minX} ${TREE_BOUNDS.maxY-TREE_BOUNDS.minY}" role="group" tabindex="0" aria-label="天赋树：拖动平移，滚轮缩放；点远节点定规划终点，路线从最近规划终点接着算，相邻节点逐点暂存，确认后生效"><g class="tree-lines">${lines}</g><g>${labels}</g><g class="tree-nodes">${marks}</g></svg><div class="tree-legend"><span><i class="socket"></i>珠宝</span><span><i></i>小点</span><span><i class="notable"></i>大点</span><span><i class="keystone"></i>核心</span><span class="tree-legend-counts">已分配 ${refundCost(s)} · 星团 ${clusterSpent(s)} · 后悔石 ${s.currency.regret}</span></div></div><div class="talent-route-summary" id="talent-route-summary" aria-live="polite"></div><div class="tree-selection" id="tree-selection"></div><div class="tree-help"><span>拖动 · 滚轮/双指缩放 · 点远节点定终点 · 路线接着算 · 相邻逐点加 · 确认生效</span></div></section>`;
   }
   function clsFor(id){return CLASSES.find(c=>c.id===id);}
   function mount(){
@@ -209,7 +250,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     applyCamera();
   }
   function search(show=true){
-    matches=rankedTalentSearch(query,frontier(),pathOriginStartIds(state()));
+    matches=rankedTalentSearch(query,[...frontier(),...planNodes()],pathOriginStartIds(state()));
     shown=0;
     root.classList.toggle('is-searching',!!query.trim());
     for(const el of svg.querySelectorAll('.search-match'))el.classList.remove('search-match');
@@ -226,41 +267,54 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     if(!batch.length)return;
     shown+=batch.length;
     results.insertAdjacentHTML('beforeend',batch.map(n=>{
-      const cost=n.cost?`${n.cost} 点`:state().allocated.includes(n.id)?'已点亮':'待确认';
+      const cost=n.cost?`${n.cost} 点`:state().allocated.includes(n.id)?'已点亮':steps.includes(n.id)?'待确认':'规划中';
       const source=[n.pobName!==n.name?n.pobName:'',n.pobId!=null?`#${n.pobId}`:''].filter(Boolean).join(' · ');
       return `<button class="talent-result" data-talent="target" data-id="${n.id}">${icon(n.isJewelSocket?'gem':n.icon)}<span><b>${esc(n.name)} <small>${esc(source)}</small></b><small>${esc(n.description)}</small></span><small>${cost}</small></button>`;
     }).join(''));
   }
   function extendTrace(id){
     if(frontier().includes(id)){trace=[];return;}
-    if(!trace.length){trace=shortestTalentRoute(frontier(),state().classId,id,pathOriginStartIds(state()));return;}
+    if(!trace.length){
+      // Start描线 from the nearest planned endpoint when a plan exists.
+      trace=planNodes().length
+        ?planSegmentFromEndpoints(planEndpoints(),state().classId,id,new Set([...frontier(),...planNodes()]))?.segment||[]
+        :shortestTalentRoute(frontier(),state().classId,id,pathOriginStartIds(state()));
+      return;
+    }
     const at=trace.indexOf(id);if(at>=0){trace=trace.slice(0,at+1);return;}
-    if(nodes.get(trace.at(-1)).connections.includes(id))trace.push(id);
+    // Continue from the trace endpoint: append the shortest segment to the
+    // hovered node instead of requiring node-by-node hovering.
+    const next=planSegmentFromEndpoints([trace.at(-1)],state().classId,id,new Set([...frontier(),...trace]));
+    if(next)trace=[...trace,...next.segment.filter(x=>!trace.includes(x))];
   }
   function preview(id){
-    const s=state(),node=nodes.get(id),active=s.allocated.includes(id),staged=steps.includes(id),route=active||staged?[]:routeFor(id),impact=active?talentRefundImpact(s.allocated,s.classId,id,pathOriginStartIds(s)):[];
+    const s=state(),node=nodes.get(id),active=s.allocated.includes(id),staged=steps.includes(id);
+    const plan=active||staged?{route:planNodes(),segment:[],origin:null,stageLength:0,inPlan:false,planCount:planNodes().length}:planPreviewFor(id);
+    const impact=active?talentRefundImpact(s.allocated,s.classId,id,pathOriginStartIds(s)):[];
     const fx=radiusNodeEffects(s).get(id);
-    return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,staged,route,impact,start:id===CLASS_START_NODES[s.classId],canStage:route.length===1&&steps.length<passivePoints(s)};
+    return {s,node:fx?.note?{...node,description:`${node.description}（${fx.note}）`}:node,active,staged,...plan,impact,start:id===CLASS_START_NODES[s.classId],canStage:plan.stageLength===1&&steps.length<passivePoints(s)};
   }
   function summary(p){
     if(p.staged)return `待确认 ${steps.length} 点 · 点「确认加点」生效`;
     if(p.start)return '起点 · 共 123 点';
     if(p.active)return p.impact.length>1?`断开 ${p.impact.length-1} 个 · 先返末端`:`返还 1 点 · 1 后悔石（持有 ${p.s.currency.regret}）`;
     if(!p.route.length)return '只能连相邻点';
-    if(p.route.length===1)return p.canStage?`相邻 · 可加点（可用 ${passivePoints(p.s)-steps.length} 点）`:'天赋点不足';
-    return `最短路线 ${p.route.length} 点 · 沿路线逐点加`;
+    if(p.stageLength===1)return p.canStage?`相邻 · 可加点（可用 ${passivePoints(p.s)-steps.length} 点）`:'天赋点不足';
+    if(p.inPlan)return `规划路线 ${p.route.length} 点 · 沿路线逐点加`;
+    if(p.planCount)return `规划共 ${p.route.length} 点 · 从「${nodes.get(p.origin)?.name||'规划终点'}」接着算 · 点它定为下一终点`;
+    return `最短路线 ${p.route.length} 点 · 点它定为规划终点，沿路线逐点加`;
   }
   function statCopy(p){
     if(p.staged)p={...p,active:false,start:false,route:[...steps]};
     if(!p.active&&!p.route.length)return '';
     if(p.start)return '';
-    const ids=p.active?p.impact:p.route,changes=talentStatChanges(p.s,ids,p.active),effects=ids.map(id=>nodes.get(id)).filter(n=>n.effect);
+    const ids=p.active?p.impact:[...new Set([...steps,...p.route])],changes=talentStatChanges(p.s,ids,p.active),effects=ids.map(id=>nodes.get(id)).filter(n=>n.effect);
     return `<div class="talent-stat-preview"><small>${p.active?'返还预览':p.staged?'待确认预览':'路线预览'}</small>${changes.length?changes.map(c=>`<div class="talent-stat-row" data-stat="${c.key}" data-before="${c.before}" data-after="${c.after}"><span>${c.label}</span><span>${num(c.before*(c.ratio?100:1))}${c.ratio?'%':''} → ${num(c.after*(c.ratio?100:1))}${c.ratio?'%':''}</span><b class="${c.good?'positive':'red'}">${c.delta>0?'+':''}${num(c.delta*(c.ratio?100:1))}${c.ratio?'百分点':''}</b></div>`).join(''):'<p>无面板变化</p>'}${effects.length?`<p class="talent-mechanic-note">${effects.map(n=>`<b>${esc(n.name)}</b>：${esc(n.description)}`).join('<br>')}</p>`:''}</div>`;
   }
   function refresh(){
     if(!root||!nodes.has(nodeId()))return;const p=preview(nodeId()),draft=planned(),route=new Set([...draft,...p.route]),impact=new Set(p.impact),routeEdges=new Set();
     const connected=new Set(p.s.allocated);
-    for(const segment of [steps,p.route])segment.forEach((id,i)=>{const prev=i?segment[i-1]:nodes.get(id).connections.find(n=>connected.has(n));if(prev)routeEdges.add(edgeKey(id,prev));connected.add(id);});
+    for(const segment of [steps,...planSegments,trace,p.segment])segment.forEach((id,i)=>{const prev=i?segment[i-1]:(segment===p.segment&&p.origin)||nodes.get(id).connections.find(n=>connected.has(n));if(prev)routeEdges.add(edgeKey(id,prev));connected.add(id);});
     const bar=root.querySelector('.talent-draft');bar.hidden=!draft.length;
     if(draft.length){
       const html=`<b>待确认 ${draft.length} 点 · 剩 ${passivePoints(p.s)-draft.length} 点</b><button class="text-btn" data-talent="undo">撤销上步</button><button class="text-btn" data-talent="clear">清空</button><button class="text-btn" data-talent="review">收益预览</button><button class="btn primary small" data-talent="apply">确认加点 ${draft.length} 点</button>`;
@@ -283,13 +337,13 @@ export function createTalentView({getState,act,icon,openModal,toast}){
         if(p.s.allocated.includes(neighbor))links.get(edgeKey(id,neighbor))?.classList.add('refund-impact');
       }
     }
-    root.querySelector('#talent-route-summary').innerHTML=`<span>${esc(summary(p))}</span>${trace.length?'<button class="text-btn" data-talent="clear-trace">取消描线</button>':''}`;
+    root.querySelector('#talent-route-summary').innerHTML=`<span>${esc(summary(p))}</span>${planNodes().length?'<button class="text-btn" data-talent="clear-plan">取消规划</button>':''}${trace.length?'<button class="text-btn" data-talent="clear-trace">取消描线</button>':''}`;
     const action=p.start?'<span class="badge">起点 · 免费</span>'
       :p.active?`<button class="btn" data-talent="refund-node" data-id="${p.node.id}" ${steps.length||!canRefundNode(p.s,p.node.id)||p.s.currency.regret<1?'disabled':''}>返还 · 1 后悔石</button>`
       :p.staged?`<button class="btn" data-talent="unstage" data-id="${p.node.id}" ${canUnstageTalent(p.s.allocated,steps,p.node.id)?'':'disabled'}>撤销此点</button>`
-      :p.route.length===1?`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canStage?'':'disabled'}>加点 · 1 点</button>`
-      :`<button class="btn" disabled>最短路线 ${p.route.length} 点</button>`;
-    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':p.staged?' · 待确认':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${action}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
+      :p.stageLength===1?`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canStage?'':'disabled'}>加点 · 1 点</button>`
+      :`<button class="btn" disabled>${p.planCount?`规划共 ${p.route.length} 点`:`最短路线 ${p.route.length} 点`}</button>`;
+    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':p.staged?' · 待确认':p.inPlan?' · 规划中':''}</small><h3>${esc(p.node.name)}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${action}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
     if(p.node.isJewelSocket){
       root.querySelector('.talent-selection-action').insertAdjacentHTML('beforeend',
         `<button type="button" class="btn small" data-jewel-node="${p.node.id}">珠宝</button>`);
@@ -302,10 +356,12 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   }
   function commit(id){
     const p=preview(id);selected=id;hover=null;if(tooltip)tooltip.hidden=true;
-    const outcome=p.start?'select':talentClickOutcome({active:p.active,staged:p.staged,routeLength:p.route.length,availablePoints:passivePoints(p.s)-steps.length,removable:p.staged&&canUnstageTalent(p.s.allocated,steps,id)});
+    // Clicking the描线 endpoint turns the trace into a planned segment.
+    if(trace.length&&id===trace.at(-1)&&!p.active&&!p.staged){planSegments.push([...trace]);trace=[];search(false);refresh();return;}
+    const outcome=p.start?'select':talentClickOutcome({active:p.active,staged:p.staged,planned:p.inPlan,routeLength:p.stageLength,availablePoints:passivePoints(p.s)-steps.length,removable:p.staged&&canUnstageTalent(p.s.allocated,steps,id)});
     if(outcome==='stage'){steps.push(id);trace=[];search(false);}
     else if(outcome==='unstage'){steps=steps.filter(x=>x!==id);trace=[];search(false);}
-    else if(outcome==='preview'&&p.route.length===1)toast(summary(p),true);
+    else if(outcome==='plan'&&p.segment.length){planSegments.push([...p.segment]);trace=[];search(false);}
     refresh();
   }
   function command(action,id,radius){
@@ -327,6 +383,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       case 'zoom-out':zoom(.8);break;
       case 'target':selected=id;hover=null;trace=[];center(id,radius);root.querySelector('#talent-results').hidden=true;refresh();break;
       case 'clear-trace':trace=[];refresh();break;
+      case 'clear-plan':planSegments=[];trace=[];hover=null;search(false);refresh();break;
       case 'allocate':commit(id);break;
       case 'details':{const p=preview(id);openModal(p.node.name,nodeSource(p.node),`${nodeDescription(p.node,true)}<p class="talent-tip-cost">${esc(summary(p))}</p>${statCopy(p)}`);break;}
       case 'refund-node':{
