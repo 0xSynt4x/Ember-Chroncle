@@ -147,6 +147,9 @@ function assertState(state) {
   if (state.gemInstances !== undefined && !isRecord(state.gemInstances)) {
     throw new TypeError('宝石实例表无效。');
   }
+  if (state.sharedGemInstances !== undefined && !isRecord(state.sharedGemInstances)) {
+    throw new TypeError('共享宝石实例表无效。');
+  }
 }
 
 function assertInstanceFields(instanceId, definitionId, level, xp, quality) {
@@ -208,34 +211,136 @@ function stateSocketLayouts(state, includeStash = false) {
 
 function socketReferences(state, includeStash = false) {
   const references = [];
-  const instanceIds = new Set();
-  const layouts = stateSocketLayouts(state, includeStash);
-  const stashLayouts = includeStash ? new Set(stateSocketLayouts({stash: state.stash}, true)) : new Set();
+  const seenInstances = new Set();
+  const ownLayouts = stateSocketLayouts(state, false);
+  const stashLayouts = includeStash
+    ? new Set(stateSocketLayouts({stash: state.stash}, true)) : new Set();
+  const layouts = includeStash ? [...ownLayouts, ...stashLayouts] : ownLayouts;
   for (const layout of layouts) {
     validateSocketLayout(layout, layout.colors.length);
     if (!Array.isArray(layout.gemIds) || layout.gemIds.length !== layout.colors.length) {
       throw new Error('插槽宝石引用无效。');
     }
+    const inStash = stashLayouts.has(layout);
     for (let index = 0; index < layout.gemIds.length; index++) {
       const instanceId = layout.gemIds[index];
       if (instanceId === null) continue;
-      if (instanceId === undefined || !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
-        // Shared-stash item socketed by another character: the gem
-        // instance lives in that character's table. Tolerate the
-        // reference here; operations on that socket refuse below.
-        if (stashLayouts.has(layout)) continue;
+      // Shared-stash equipment carries its gems as physical items: the
+      // instance lives in the shared table while socketed there and is
+      // adopted by whichever character unsockets it (PoE-style). A
+      // stash reference with no instance anywhere is a legacy orphan:
+      // tolerate it (never delete), operations on it refuse below.
+      const own = Object.hasOwn(state.gemInstances ?? {}, instanceId)
+        ? state.gemInstances[instanceId] : null;
+      const shared = Object.hasOwn(state.sharedGemInstances ?? {}, instanceId)
+        ? state.sharedGemInstances[instanceId] : null;
+      // Collision: own layout references the own instance while a
+      // stash layout references a different shared instance that
+      // happens to share the id (per-character sequence). They are
+      // distinct gems; normalizeGemOwnership renames the shared one.
+      const instance = inStash && shared && own && own !== shared ? shared : own ?? shared;
+      if (instanceId === undefined || !instance) {
+        if (inStash) {
+          references.push({layout, index, instanceId, instance: null, inStash});
+          continue;
+        }
         throw new Error('插槽引用了不存在的宝石实例：' + instanceId);
       }
-      if (instanceIds.has(instanceId)) throw new Error('宝石实例被多个插槽重复引用：' + instanceId);
-      instanceIds.add(instanceId);
-      references.push({layout, index, instanceId});
+      if (seenInstances.has(instance)) {
+        throw new Error('宝石实例被多个插槽重复引用：' + instanceId);
+      }
+      seenInstances.add(instance);
+      references.push({layout, index, instanceId, instance, inStash});
     }
   }
   return {layouts, references};
 }
 
-function validateGemInstanceTable(state) {
-  const instances = state.gemInstances ?? {};
+function allocateGemId(state, taken) {
+  let sequence = state.sequence ?? 0;
+  let instanceId;
+  do {
+    if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('无法分配新的宝石实例 ID。');
+    instanceId = 'gem-' + (++sequence);
+  } while (taken.has(instanceId));
+  state.sequence = sequence;
+  return instanceId;
+}
+
+/**
+ * Settle gem ownership by where each gem physically is: socketed in
+ * shared-stash equipment -> shared table; socketed in own equipment,
+ * bag, or unreferenced (warehouse) -> own table. Id collisions
+ * between the tables rename the moving/shared instance and rewrite
+ * its socket references, so a new character's starter gem-2 never
+ * collides with another character's gem-2 socketed in the stash.
+ * Orphan stash references (no instance anywhere) are left untouched.
+ */
+export function normalizeGemOwnership(state) {
+  assertState(state);
+  const hasStashGems = (state.stash ?? []).some(item =>
+    item?.sockets?.gemIds?.some(Boolean));
+  if (!state.sharedGemInstances && !hasStashGems) return state;
+  state.gemInstances ??= {};
+  state.sharedGemInstances ??= {};
+  const {references} = socketReferences(state, true);
+  const stashRefs = new Map(), ownRefs = new Map();
+  for (const reference of references) {
+    if (!reference.instance) continue;
+    const map = reference.inStash ? stashRefs : ownRefs;
+    if (!map.has(reference.instance)) map.set(reference.instance, []);
+    map.get(reference.instance).push(reference);
+  }
+  const taken = new Set([
+    ...Object.keys(state.gemInstances), ...Object.keys(state.sharedGemInstances),
+    ...references.map(reference => reference.instanceId),
+  ]);
+  const move = (instance, from, to, refs) => {
+    if (from[instance.id] === instance) delete from[instance.id];
+    if (to[instance.id] && to[instance.id] !== instance) {
+      const oldId = instance.id;
+      instance.id = allocateGemId(state, taken);
+      taken.add(instance.id);
+      for (const reference of refs ?? []) {
+        reference.layout.gemIds[reference.index] = instance.id;
+        reference.instanceId = instance.id;
+      }
+      void oldId;
+    }
+    to[instance.id] = instance;
+  };
+  // Id present in both tables as different gems (per-character
+  // sequence collision): rename the shared one and its stash refs.
+  for (const [instance, refs] of stashRefs) {
+    const own = state.gemInstances[instance.id];
+    if (own && own !== instance && state.sharedGemInstances[instance.id] === instance) {
+      instance.id = allocateGemId(state, taken);
+      taken.add(instance.id);
+      for (const reference of refs) {
+        reference.layout.gemIds[reference.index] = instance.id;
+        reference.instanceId = instance.id;
+      }
+      state.sharedGemInstances[instance.id] = instance;
+      for (const [id, entry] of Object.entries(state.sharedGemInstances))
+        if (entry === instance && id !== instance.id) delete state.sharedGemInstances[id];
+    }
+  }
+  // Shared table first: gems socketed in the stash belong there,
+  // renamed away from any own-table collision.
+  for (const [instance, refs] of stashRefs) {
+    if (ownRefs.has(instance)) continue; // true duplicate: validation rejects
+    move(instance, state.gemInstances, state.sharedGemInstances, refs);
+  }
+  for (const instance of Object.values(state.sharedGemInstances)) {
+    if (!stashRefs.has(instance)) {
+      move(instance, state.sharedGemInstances, state.gemInstances, ownRefs.get(instance));
+    }
+  }
+  return state;
+}
+
+function validateGemInstanceTable(state, table = state.gemInstances) {
+  const instances = table ?? {};
   for (const [instanceId, instance] of Object.entries(instances)) {
     if (!isRecord(instance) || instance.id !== instanceId) {
       throw new Error('宝石实例键与实例 ID 不一致。');
@@ -254,6 +359,7 @@ export function validateGemInstances(state) {
   assertState(state);
   assertSequence(state);
   validateGemInstanceTable(state);
+  validateGemInstanceTable(state, state.sharedGemInstances);
   socketReferences(state);
   return true;
 }
@@ -261,16 +367,18 @@ export function validateGemInstances(state) {
 /** Return an instance by stable ID, or null when it is absent. */
 export function gemInstance(state, instanceId) {
   assertState(state);
-  return Object.hasOwn(state.gemInstances ?? {}, instanceId) ? state.gemInstances[instanceId] : null;
+  if (Object.hasOwn(state.gemInstances ?? {}, instanceId)) return state.gemInstances[instanceId];
+  return Object.hasOwn(state.sharedGemInstances ?? {}, instanceId)
+    ? state.sharedGemInstances[instanceId] : null;
 }
 
 /** Return every unreferenced instance in creation order. */
 export function gemInventory(state) {
   assertState(state);
   validateGemInstanceTable(state);
-  const {references} = socketReferences(state);
-  const socketed = new Set(references.map(reference => reference.instanceId));
-  return Object.values(state.gemInstances ?? {}).filter(instance => !socketed.has(instance.id));
+  const {references} = socketReferences(state, true);
+  const socketed = new Set(references.map(reference => reference.instance).filter(Boolean));
+  return Object.values(state.gemInstances ?? {}).filter(instance => !socketed.has(instance));
 }
 
 // 小仓库是 2×3 六格：同一技能在仓库（未装）最多 6 颗，装在孔里的不占格。
@@ -305,17 +413,15 @@ export function createGemInstance(state, definitionId, options = {}) {
   assertInstanceFields('pending', definitionId, level, xp, quality);
 
   const instances = state.gemInstances ?? {};
-  let sequence = state.sequence ?? 0;
-  let instanceId;
-  do {
-    if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('无法分配新的宝石实例 ID。');
-    instanceId = 'gem-' + (++sequence);
-  } while (Object.hasOwn(instances, instanceId));
+  const taken = new Set([
+    ...Object.keys(instances), ...Object.keys(state.sharedGemInstances ?? {}),
+    ...socketReferences(state, true).references.map(reference => reference.instanceId),
+  ]);
+  const instanceId = allocateGemId(state, taken);
 
   const instance = {id: instanceId, definitionId, level, xp, quality};
   if (state.gemInstances === undefined) state.gemInstances = instances;
   state.gemInstances[instanceId] = instance;
-  state.sequence = sequence;
   return instance;
 }
 
@@ -366,7 +472,7 @@ export function socketGemInstance(state, target) {
     assertSocketTarget(target, ['instanceId', 'itemId', 'socketIndex']);
     validateGemInstances(state);
     const {itemId, socketIndex, instanceId} = target;
-    if (typeof instanceId !== 'string' || !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
+    if (typeof instanceId !== 'string' || !gemInstance(state, instanceId)) {
       throw new RangeError('宝石实例不存在：' + instanceId);
     }
     const targetLayout = layoutFromItemId(state, itemId);
@@ -378,10 +484,13 @@ export function socketGemInstance(state, target) {
     }
 
     const currentInstanceId = targetLayout.gemIds?.[socketIndex] ?? null;
-    if (currentInstanceId !== null && !Object.hasOwn(state.gemInstances ?? {}, currentInstanceId)) {
-      throw new Error('该孔的宝石属于其他角色，先用原角色卸下。');
+    const displaced = references.find(reference =>
+      reference.layout === targetLayout && reference.index === socketIndex)?.instance ?? null;
+    if (currentInstanceId !== null && !displaced) {
+      throw new Error('该孔的宝石数据缺失，已保留不删除。');
     }
-    const source = references.find(reference => reference.instanceId === instanceId);
+    const incoming = gemInstance(state, instanceId);
+    const source = references.find(reference => reference.instance === incoming);
     if (source?.layout !== targetLayout || source.index !== socketIndex) {
       const updates = new Map();
       updates.set(targetLayout, [[socketIndex, instanceId]]);
@@ -393,12 +502,14 @@ export function socketGemInstance(state, target) {
       for (const layout of updates.keys()) assertMutableGemIds(layout);
       const replacements = [...updates].map(([layout, changes]) => [layout, changedGemIds(layout, changes)]);
       for (const [layout, gemIds] of replacements) layout.gemIds = gemIds;
+      normalizeGemOwnership(state);
     }
-    const displacedInstanceId = source?.layout === targetLayout && source.index === socketIndex ? null : currentInstanceId;
+    const displacedInstanceId = source?.layout === targetLayout && source.index === socketIndex
+      ? null : displaced?.id ?? null;
     return {
       ok:true,
       message:'宝石已装入插槽。',
-      instanceId,
+      instanceId: incoming.id,
       displacedInstanceId,
       swapped:Boolean(source && (source.layout !== targetLayout || source.index !== socketIndex)),
     };
@@ -415,26 +526,30 @@ export function unsocketGemInstance(state, target) {
     validateGemInstances(state);
     const {itemId, socketIndex} = target;
     const layout = layoutFromItemId(state, itemId);
-    const {layouts} = socketReferences(state, true);
+    const {layouts, references} = socketReferences(state, true);
     if (!layouts.includes(layout)) throw new Error('目标插槽不属于当前装备或物品。');
     validateSocketLayout(layout, layout.colors.length);
     if (!Number.isSafeInteger(socketIndex) || socketIndex < 0 || socketIndex >= layout.colors.length) {
       throw new RangeError('插槽位置无效。');
     }
     const instanceId = layout.gemIds?.[socketIndex] ?? null;
-    if (instanceId !== null && !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
-      throw new Error('该孔的宝石属于其他角色，先用原角色卸下。');
+    const removed = references.find(reference =>
+      reference.layout === layout && reference.index === socketIndex)?.instance ?? null;
+    if (instanceId !== null && !removed) {
+      throw new Error('该孔的宝石数据缺失，已保留不删除。');
     }
     if (instanceId !== null) {
       assertMutableGemIds(layout);
       const gemIds = changedGemIds(layout, [[socketIndex, null]]);
       layout.gemIds = gemIds;
+      // Adopt shared-stash gems into this character's warehouse.
+      normalizeGemOwnership(state);
     }
     return {
       ok:true,
       message:instanceId === null ? '插槽为空。' : '宝石已卸回仓库。',
-      instanceId,
-      instance:instanceId === null ? null : state.gemInstances[instanceId],
+      instanceId: removed?.id ?? null,
+      instance: removed,
     };
   } catch (error) {
     return {ok:false,message:error.message};

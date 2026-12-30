@@ -744,7 +744,7 @@ function dragSource(el){
   const gemEl=el.closest?.('[data-drag-gem]');
   if(gemEl&&state){
     const id=gemEl.dataset.dragGem;
-    if(!state.gemInstances?.[id])return null;
+    if(!state.gemInstances?.[id]&&!state.sharedGemInstances?.[id])return null;
     const from=gemEl.dataset.gemFrom==='socket'?'socket':'warehouse';
     return {kind:'gem',id,instanceId:id,from,slot:gemEl.dataset.slot,itemId:gemEl.dataset.itemId,index:Number(gemEl.dataset.index),el:gemEl};
   }
