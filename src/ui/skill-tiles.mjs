@@ -3,7 +3,7 @@
 import {skillWeaponReason} from '../skills/skill-data.mjs';
 import {gemProgress,gemXpForLevel,gemTrainingCap,gemEquipmentStats,gemLevelInfo,supportSource} from '../core/systems.mjs';
 import {socketInfo,socketHint} from '../items/sockets.mjs';
-import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
+import {gemBodyLevel,gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml,gemXpBarHtml} from './gem-display.mjs';
 import {gemIcon} from './poe-icon.mjs';
@@ -44,7 +44,8 @@ export const supportPaused=(layout,id)=>{
 // from gem-display.mjs at the gem's effective level and quality.
 
 export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
-  const p=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0;
+  const projection=gemProgress(s,gem.id),q=s.gemQuality[gem.id]||0;
+  const p={level:gemBodyLevel(s,gem.id),xp:projection.xp};
   const main=kind==='skill';
   const selected=main?socketedRoleIds(s,'active').has(gem.id):socketedRoleIds(s,'support').has(gem.id);
   const trial=main||selected?s:{...s,supports:[...s.supports,gem.id]};
@@ -59,7 +60,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const required=gemRequirements(gem.id,p.level,stats);
   // Persistent/definition-shaped gems may lack tags/unlockLevel; the
   // display model fills them from the level data.
-  const model=gemDisplayModel(gem.id,{level,quality:q,name:gem.name,description:gem.description,tags:gem.tags});
+  const model=gemDisplayModel(gem.id,{level,requirementLevel:grant?level:p.level,quality:q,name:gem.name,description:gem.description,tags:gem.tags});
   const normalized={...gem,tags:model?.tags?.length?model.tags:(gem.tags||[]),
     unlockLevel:gem.unlockLevel??model?.requirements.level??1};
   const reason=kind==='skill'?skillReason(s,normalized,playerStats):supportReasonFor(s,normalized,undefined,playerStats);
@@ -76,7 +77,7 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
   const statLines=model?.statLines||[];
   const qualityLines=model?.qualityLines||[];
   const trainingCap=gemTrainingCap(gem.id);
-  const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)-1
+  const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)
     ?gemRequirementReason(s,gem.id,playerStats,p.level+1):'';
   return `<div class="gem-card">
     <div class="hover-name" style="color:${colorOf(normalized,required)}">${gemIcon(gem.id)||icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}</span></div>

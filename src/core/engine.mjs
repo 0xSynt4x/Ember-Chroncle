@@ -847,7 +847,7 @@ function awardGemInstanceXp(s, context, instance, xp, factor, stats) {
         gemRequirementReason(s, definitionId, stats, nextLevel))
       : gemRequirementReason(s, definitionId, stats, nextLevel);
     if (reason) {
-      instance.xp = gemXpForLevel(instance.level) - 1;
+      instance.xp = gemXpForLevel(instance.level);
       break;
     }
     instance.xp -= gemXpForLevel(instance.level);
@@ -2248,6 +2248,35 @@ function calculateStats(s,inactiveEquipment={},context){
   result.manaPerHit=(isAttack?1+result.attackManaOnHit:0)+result.bonusManaHit;
   applyAuras(s,result,
     {...minionReservation(s,result,layout),available:layout.mainActive},[...persistentSkillRuntime(s,result),...grantedPersistentEntries(s)]);
+  // The layout is derived before persistent statuses exist, so a
+  // persistent main skill paused there (disabled, reservation budget,
+  // requirement) still looked active with no reason. Fold the real
+  // pause back into the layout every surface reads.
+  {
+    const mainStatus=layout.mainInstanceId
+      ?result.persistentSkillStatus?.[layout.mainInstanceId]:null;
+    if(layout.mainActive&&mainStatus&&!mainStatus.active){
+      layout.mainActive=false;
+      layout.mainReason=mainStatus.pauseReason||'已停用';
+      for(const entry of layout.instances){
+        if(entry.instanceId===layout.mainInstanceId&&entry.isMainGroup){
+          entry.status='inactive';entry.reason=layout.mainReason;
+        }else if(entry.isMainGroup&&entry.role==='support'&&entry.status==='active'){
+          entry.status='inactive';entry.reason='主技能暂停：'+layout.mainReason;
+        }
+      }
+      for(const grant of layout.grants){
+        if(grant.appliesToMain&&!grant.reason)grant.reason='主技能暂停：'+layout.mainReason;
+      }
+      layout.active=[];layout.activeSocketIndexes=[];
+      const inactiveInstances=layout.instances.filter(entry=>
+        entry.role==='support'&&entry.status==='inactive');
+      layout.inactive=[...new Set(inactiveInstances.map(entry=>entry.definitionId))];
+      layout.inactiveReasons={};
+      for(const entry of inactiveInstances)
+        layout.inactiveReasons[entry.definitionId]??=entry.reason;
+    }
+  }
   // Watcher's Eye / Clear Mind / Melding / Mantra settle against the
   // auras that actually affect the player (post-applyAuras status).
   {

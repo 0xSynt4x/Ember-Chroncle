@@ -97,7 +97,7 @@ test('instance validation enforces level, XP, quality, definition and ID/key bou
     {...instance, id: 'gem-9'},
     {...instance, level: 0},
     {...instance, level: 21},
-    {...instance, xp: gemXpForLevel(19)},
+    {...instance, xp: gemXpForLevel(19) + 1},
     {...instance, quality: -1},
     {...instance, quality: 21},
     {...instance, extra: true},

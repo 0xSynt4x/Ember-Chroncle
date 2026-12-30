@@ -57,12 +57,12 @@ function persistentCard(state, stats, member) {
   };
   const quality = instance.quality + qualityBonus;
   const source = resolvePobPersistentAuraGem(definition.id, status.level||instance.level, quality);
-  const required = gemRequirements(definition.id, status.level||instance.level, stats);
+  const required = gemRequirements(definition.id, instance.level, stats);
   const trainingCap = gemLevelCap(definition.id);
   const stateLabel = status.active
     ? '生效 · '+num(status.reservation?.cost||0)+' '+(status.pool==='life'?'生命':'魔力')
     : status.pauseReason || '等待预算';
-  const model = gemDisplayModel(definition.id, {level: status.level||instance.level, quality,
+  const model = gemDisplayModel(definition.id, {level: status.level||instance.level, requirementLevel: instance.level, quality,
     name: definition.name, description: definition.description, tags: definition.tags});
   const modelLines = model ? [...model.metaLines, ...model.statLines, ...model.qualityLines] : [];
   const unsupported = [...definition.unsupportedMechanics,...definition.unsupportedQualityMechanics]

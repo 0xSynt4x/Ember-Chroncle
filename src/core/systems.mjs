@@ -255,7 +255,7 @@ export function grantGemXp(s,xp,stats){
     instance.xp += Math.floor(xp * factor);
     while (instance.level < trainingCap && instance.xp >= gemXpForLevel(instance.level)) {
       if (gemRequirementReason(s,id,stats,instance.level + 1)) {
-        instance.xp = gemXpForLevel(instance.level) - 1;
+        instance.xp = gemXpForLevel(instance.level);
         break;
       }
       instance.xp -= gemXpForLevel(instance.level);

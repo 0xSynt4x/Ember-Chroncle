@@ -150,7 +150,22 @@ export function gemRequirements(id, level, stats) {
   };
 }
 
-export function gemRequirementReason(s, id, stats, level = s.gems?.[id]?.level ?? 1) {
+// The trained level of the socketed copy of a definition, ignoring
+// every level bonus. The s.gems projection folds local socket bonuses
+// into its level, so requirement checks must not read it directly.
+export function gemBodyLevel(s, id) {
+  for (const slot of ['weapon','offhand','helmet','body','gloves','boots','belt','amulet','ring1','ring2']) {
+    const item = s?.equipment?.[slot];
+    for (const instanceId of item?.sockets?.gemIds ?? []) {
+      const instance = instanceId
+        ? s.gemInstances?.[instanceId] ?? s.sharedGemInstances?.[instanceId] : null;
+      if (instance?.definitionId === id) return instance.level;
+    }
+  }
+  return s?.gems?.[id]?.level ?? 1;
+}
+
+export function gemRequirementReason(s, id, stats, level = gemBodyLevel(s, id)) {
   const required = gemRequirements(id, level, stats);
   if (s.level < required.level) return '角色等级' + required.level + '，当前等级' + s.level;
   if (!stats || !['strength','dexterity','intelligence'].every(key => Number.isFinite(stats[key]))) return '';

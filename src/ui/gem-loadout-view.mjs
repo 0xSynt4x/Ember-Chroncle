@@ -19,6 +19,8 @@ import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml,gemXpBarHtml} from './gem-display.mjs';
+import {gemRequirementReason} from '../skills/gem-levels.mjs';
+import {gemXpForLevel} from '../core/systems.mjs';
 import {gemColorName, gemDisplayName as displayName, gemDiscHtml, SOCKET_COLOR_CLASS as colorClass} from './socket-board.mjs';
 import {equipmentPaperDollHtml} from './paper-doll.mjs';
 import {escHtml as escapeHtml} from '../core/util.mjs';
@@ -125,6 +127,16 @@ export function gemInstanceTip(state, instanceId, icon = () => '', stats) {
   const chips = (model?.tags?.length ? model.tags : ['通用'])
     .map(tag => `<span class="gem-chip">${escapeHtml(gemTagZh(tag))}</span>`).join('');
   const meta = requirementMetaHtml(model, {level: state.level, strength: stats?.strength, dexterity: stats?.dexterity, intelligence: stats?.intelligence}, escapeHtml);
+  const layoutEntry = stats?.gemLayout?.instances?.find(entry => entry.instanceId === instanceId);
+  const persistent = stats?.persistentSkillStatus?.[instanceId];
+  const pauseReason = layoutEntry?.status === 'inactive' ? layoutEntry.reason
+    : persistent && !persistent.active ? persistent.pauseReason : '';
+  const cap = gemLevelCap(instance.definitionId) ?? 20;
+  const nextReason = !pauseReason && instance.level < cap
+    && instance.xp >= gemXpForLevel(instance.level)
+    ? gemRequirementReason(state, instance.definitionId, stats, instance.level + 1) : '';
+  const status = pauseReason ? `<div class="gem-card-note gem-card-pause">已暂停：${escapeHtml(pauseReason)}</div>`
+    : nextReason ? `<div class="gem-card-note gem-card-pause">暂缓升级：${escapeHtml(nextReason)}</div>` : '';
   return `<div class="gem-card">
     <div class="hover-name">${gemIcon(instance.definitionId)||icon(definition?.icon || 'gem')}${escapeHtml(name)}<span class="gem-card-level">等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}</span></div>
     <div class="gem-chips">${chips}</div>
@@ -132,7 +144,8 @@ export function gemInstanceTip(state, instanceId, icon = () => '', stats) {
     ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
     ${model?.statLines.length ? `<p class="gem-effect">${model.statLines.map(escapeHtml).join('<br>')}</p>` : ''}
     ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}
-    ${gemXpBarHtml(instance, gemLevelCap(instance.definitionId) ?? 20)}
+    ${status}
+    ${gemXpBarHtml(instance, cap)}
   </div>`;
 }
 

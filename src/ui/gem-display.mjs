@@ -152,6 +152,7 @@ const COST_ZH = {
 function ancestralModel(id, level, quality, overrides) {
   const totem = ANCESTRAL_TOTEMS[id];
   const row = ancestorTotemLevel(id, level);
+  const requirementRow = ancestorTotemLevel(id, overrides.requirementLevel ?? level);
   const statLines = [
     `图腾以你的武器造成 ${row.damagePct}% 基础攻击伤害`,
     totem.buffKind === 'meleeMore'
@@ -167,7 +168,7 @@ function ancestralModel(id, level, quality, overrides) {
     id, name: overrides.name || totem.name, description: overrides.description || totem.description,
     tags: overrides.tags?.length ? overrides.tags : totem.tags,
     level, quality,
-    requirements: {level: row.levelRequirement, strength: row.strength, dexterity: 0, intelligence: 0},
+    requirements: {level: requirementRow.levelRequirement, strength: requirementRow.strength, dexterity: 0, intelligence: 0},
     metaLines: [`耗魔 ${row.manaCost}`],
     statLines, qualityLines: [],
   };
@@ -177,18 +178,22 @@ function ancestralModel(id, level, quality, overrides) {
  * Display model for one gem at a level/quality. Returns null only when
  * the id has no level data at all (callers then keep their old text).
  */
-export function gemDisplayModel(id, {level = 1, quality = 0, name, description, tags} = {}) {
+export function gemDisplayModel(id, {level = 1, requirementLevel, quality = 0, name, description, tags} = {}) {
   const shownLevel = Math.max(1, Math.trunc(level) || 1);
   const shownQuality = Math.max(0, Math.trunc(quality) || 0);
-  if (ANCESTRAL_TOTEMS[id]) return ancestralModel(id, shownLevel, shownQuality, {name, description, tags});
+  if (ANCESTRAL_TOTEMS[id]) return ancestralModel(id, shownLevel, shownQuality, {name, description, tags, requirementLevel});
   const data = GEM_LEVEL_DATA[id];
   if (!data?.levelRows?.length) return null;
   const row = data.levelRows[Math.min(shownLevel, data.levelRows.length) - 1];
+  // Requirements read the gem's own trained level, never the
+  // bonus-raised effect level shown for its stats.
+  const reqLevel = Math.max(1, Math.trunc(requirementLevel) || shownLevel);
+  const reqRow = data.levelRows[Math.min(reqLevel, data.levelRows.length) - 1];
   const requirements = {
-    level: row.levelRequirement ?? data.requirements?.[0] ?? 1,
-    strength: row.attributes?.strength ?? 0,
-    dexterity: row.attributes?.dexterity ?? 0,
-    intelligence: row.attributes?.intelligence ?? 0,
+    level: reqRow.levelRequirement ?? data.requirements?.[Math.min(reqLevel, data.requirements.length) - 1] ?? 1,
+    strength: reqRow.attributes?.strength ?? 0,
+    dexterity: reqRow.attributes?.dexterity ?? 0,
+    intelligence: reqRow.attributes?.intelligence ?? 0,
   };
 
   // Stat values: level row (damage stats scaled by the same PoB
@@ -314,6 +319,6 @@ export function gemXpBarHtml({level, xp}, cap = 20) {
   const need = level >= 20 ? 0 : Math.round(250 * 2 ** (level - 1));
   const full = level >= cap || !need;
   const pct = full ? 100 : Math.min(100, Math.max(0, (xp || 0) / need * 100));
-  const label = full ? '经验已满' : `经验 ${Math.floor(xp || 0).toLocaleString('zh-CN')} / ${need.toLocaleString('zh-CN')}`;
+  const label = full || (xp || 0) >= need ? '经验已满' : `经验 ${Math.floor(xp || 0).toLocaleString('zh-CN')} / ${need.toLocaleString('zh-CN')}`;
   return `<div class="gem-progress"><span class="gem-xp">${label}</span><div class="progress-track gem-xp-track" role="progressbar" aria-label="技能石经验" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><div class="progress-fill gem-xp-fill" style="inline-size:${pct.toFixed(1)}%"></div></div></div>`;
 }

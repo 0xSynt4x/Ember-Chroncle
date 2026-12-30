@@ -239,7 +239,7 @@ test('等级边界限定在每张真实成长表内，多重打击的两项增�
   assert.equal(gemTrainingCap('divine-sentinel'),3);
 });
 
-test('PoB 宝石逐级角色与属性需求准确导入，未达角色等级时经验停在下一级门槛', () => {
+test('PoB 宝石逐级角色与属性需求准确导入，未达角色等级时经验停在满条', () => {
   assert.deepEqual(gemRequirements('fireball',20), {level:70,strength:0,dexterity:0,intelligence:155});
   assert.deepEqual(gemRequirements('faster-casting',20), {level:70,strength:0,dexterity:0,intelligence:111});
   const game=createGame('witch',42);
@@ -257,11 +257,11 @@ test('PoB 宝石逐级角色与属性需求准确导入，未达角色等级时�
   setGemInstanceProgress(game, 'fireball', {level:1, xp:0});
   grantGemXp(game,1e6);
   assert.equal(gemInstance(game, 'fireball').level, 1);
-  assert.equal(gemInstance(game, 'fireball').xp, gemXpForLevel(1)-1);
+  assert.equal(gemInstance(game, 'fireball').xp, gemXpForLevel(1));
   game.level=2;
   assert.deepEqual(grantGemXp(game,1),['fireball']);
   assert.equal(gemInstance(game, 'fireball').level, 2);
-  assert.equal(gemInstance(game, 'fireball').xp, 0);
+  assert.equal(gemInstance(game, 'fireball').xp, 1);
 });
 
 test('属性不足会暂停主动技能，属性需求满足后恢复实际伤害', () => {

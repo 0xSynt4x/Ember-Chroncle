@@ -138,9 +138,11 @@ function xpLimit(definitionId, level) {
   if (level === gemLevelCap(definitionId)) return 0;
   // Stored xp may exceed the next threshold (curve recalibration);
   // the award loop levels through it, so allow up to the remaining total.
+  // A requirement-gated gem also rests exactly at the next threshold
+  // (full bar, not yet levelled), including the final 19 -> 20 step.
   let total = 0;
   for (let l = level; l < 20; l++) total += gemXpForLevel(l);
-  return total - 1;
+  return total;
 }
 
 function assertState(state) {

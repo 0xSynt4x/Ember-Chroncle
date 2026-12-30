@@ -48,8 +48,10 @@ export function persistentSkillRuntime(state, stats) {
       unsupportedQualityMechanics:adapter.unsupportedQualityMechanics,
     };
     if (!status.enabled) return [{...status, pauseReason:'已停用'}];
+    // Level bonuses raise the effect level only; requirements always
+    // read the gem's own trained level (2026-12-30 boundary).
     const pauseReason = stats.inactiveEquipment?.[group.equipmentSlot]?.reason ||
-      gemRequirementReason(state, definition.id, stats, level) ||
+      gemRequirementReason(state, definition.id, stats, instance.level) ||
       equipmentRequirementReason(state, adapter.equipmentRequirement);
     if (pauseReason) return [{...status, pauseReason}];
 

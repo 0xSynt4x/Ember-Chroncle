@@ -40,7 +40,7 @@ test('shadow idle combat holds the attribute-gated gem upgrade and keeps killing
   const heldGem=s.gems.viper;
   const stats=getStats(s);
   assert.equal(heldGem.level,4);
-  assert.equal(heldGem.xp,gemXpForLevel(heldGem.level)-1);
+  assert.equal(heldGem.xp,gemXpForLevel(heldGem.level));
   assert.equal(gemRequirementReason(s,'viper',stats,heldGem.level+1),'敏捷 31，当前 23');
   assert.ok(stats.gemLayout.mainActive);
   assert.ok(s.kills>20,`expected idle kills to continue, got ${s.kills}`);
@@ -49,10 +49,10 @@ test('shadow idle combat holds the attribute-gated gem upgrade and keeps killing
 test('equipping attribute gear allows a held gem to level and stay active',()=>{
   const s=createGame('shadow',43);
   s.level=16;
-  setViperProgress(s,4,gemXpForLevel(4)-1);
+  setViperProgress(s,4,gemXpForLevel(4));
   grantGemXp(s,1,getStats(s));
   assert.equal(s.gems.viper.level,4);
-  assert.equal(s.gems.viper.xp,gemXpForLevel(4)-1);
+  assert.equal(s.gems.viper.xp,gemXpForLevel(4));
   const ring=dexterityRing(s);
   assert.ok(perform(s,'equip',{id:ring.id,slot:'ring1'}).ok);
   assert.ok(getStats(s).dexterity>=31);
