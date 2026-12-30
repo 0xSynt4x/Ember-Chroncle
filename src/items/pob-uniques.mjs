@@ -116,9 +116,16 @@ export function pobUniquesFor(baseId, level = 100) {
   return (byBase.get(baseId) ?? []).filter(def => def.dropLevel <= level);
 }
 
+const uniquesForSlotCache = new Map();
 export function pobUniquesForSlot(slot, level = 100, weaponType) {
-  return (bySlot.get(slotFor(slot)) ?? []).filter(def =>
-    def.dropLevel <= level && (!weaponType || weaponType === def.weaponType));
+  const key = slotFor(slot) + '|' + level + '|' + (weaponType || '');
+  let pool = uniquesForSlotCache.get(key);
+  if (!pool) {
+    pool = Object.freeze((bySlot.get(slotFor(slot)) ?? []).filter(def =>
+      def.dropLevel <= level && (!weaponType || weaponType === def.weaponType)));
+    uniquesForSlotCache.set(key, pool);
+  }
+  return pool;
 }
 
 // ---------------------------------------------------------------------------

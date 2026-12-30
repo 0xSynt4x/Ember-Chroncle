@@ -18,16 +18,26 @@ export function uniqueTier(def) {
 }
 
 // pool: 合格传奇定义数组；roll: ()=>[0,1)。返回选中的定义或 null。
+const tierPoolCache = new WeakMap();
 export function pickUniqueByTier(pool, roll) {
   if (!pool?.length) return null;
-  const byTier = new Map();
-  for (const def of pool) {
-    const tier = uniqueTier(def);
-    if (!byTier.has(tier)) byTier.set(tier, []);
-    byTier.get(tier).push(def);
+  // Frozen pools (the drop pools) cache their tier grouping; mutable
+  // caller-built pools are regrouped every time. Tier order, share
+  // summation order and roll count are unchanged either way.
+  let grouped = Object.isFrozen(pool) ? tierPoolCache.get(pool) : null;
+  if (!grouped) {
+    const byTier = new Map();
+    for (const def of pool) {
+      const tier = uniqueTier(def);
+      if (!byTier.has(tier)) byTier.set(tier, []);
+      byTier.get(tier).push(def);
+    }
+    const tiers = [...byTier.keys()].sort((a, b) => b - a); // T5 -> T0
+    grouped = {byTier, tiers,
+      totalShare: tiers.reduce((sum, t) => sum + (LOOT_TUNING.tierShares[t] || 0), 0)};
+    if (Object.isFrozen(pool)) tierPoolCache.set(pool, grouped);
   }
-  const tiers = [...byTier.keys()].sort((a, b) => b - a); // T5 -> T0
-  const totalShare = tiers.reduce((sum, t) => sum + (LOOT_TUNING.tierShares[t] || 0), 0);
+  const {byTier, tiers, totalShare} = grouped;
   let r = roll() * totalShare;
   for (const tier of tiers) {
     r -= LOOT_TUNING.tierShares[tier] || 0;

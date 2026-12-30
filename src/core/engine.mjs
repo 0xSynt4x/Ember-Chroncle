@@ -24,7 +24,7 @@ import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStat
 import {unveil} from '../items/unveil.mjs';
 import {doubleCorrupt,validateCorruption} from '../items/corruption.mjs';
 import {vendorValue,sellItems,gainsText} from '../items/vendor.mjs';
-import {ensureGridLayout,settleItem,moveItem as moveGridItem,bagItemLimit,effectiveBagLimit,syncInventoryLimit} from '../items/grid-layout.mjs';
+import {ensureGridLayout,settleItem,createBagLayout,moveItem as moveGridItem,bagItemLimit,effectiveBagLimit,syncInventoryLimit} from '../items/grid-layout.mjs';
 import {buyGem,sellPreview} from '../items/shop.mjs';
 import {executeVendorRecipe,executeStagedSale} from '../items/vendor-recipes.mjs';
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
@@ -565,6 +565,18 @@ function rollRare(s,item,reservedSource,retained=[]){
   return fillAffixes(s,item,prefixCount,count-prefixCount,sources);
 }
 function nameItem(item){if(item.rarity==='unique')return;const hash=[...item.id].reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,7);item.name=item.rarity==='rare'?`${['余烬','暮光','裂风','苍穹','星尘','寂夜'][hash%6]}${['之誓','回响','守望','之握'][Math.floor(hash/6)%4]} · ${item.baseName}`:item.rarity==='magic'?`${item.prefixes[0]?modNameZh(item.prefixes[0].name):''}${item.baseName}${item.suffixes[0]?` · ${modNameZh(item.suffixes[0].name)}`:''}`:item.baseName;}
+const uniqueDropPools=new Map();
+function uniqueDropPool(level,weaponType){
+  const key=level+'|'+(weaponType||'');
+  let pool=uniqueDropPools.get(key);
+  if(!pool){
+    const seen=new Set();pool=[];
+    for(const d of SLOTS)for(const def of pobUniquesForSlot(d.id,level,weaponType))
+      if(!seen.has(def)){seen.add(def);pool.push(def);}
+    Object.freeze(pool);uniqueDropPools.set(key,pool);
+  }
+  return pool;
+}
 export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,mapInfluence){
   level=clamp(Math.floor(level),1,100);
   let unique;
@@ -577,8 +589,7 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
       // 档位权重抽取（plan 第 6 节）：全局合格池先抽档再抽件；
       // 指定部位/武器类型时在限定池内归一化。
       const pool=slot?pobUniquesForSlot(slot,level,weaponType)
-        :SLOTS.flatMap(d=>pobUniquesForSlot(d.id,level,weaponType))
-          .filter((def,i,all)=>all.indexOf(def)===i);
+        :uniqueDropPool(level,weaponType);
       if(pool.length){
         unique=pickUniqueByTier(pool,()=>random(s));
         slot??=unique.slot==='ring'?(random(s)<.5?'ring1':'ring2'):unique.slot;
@@ -590,7 +601,6 @@ export function generateItem(s,level=1,rarity='rare',slot,weaponType,uniqueId,ma
   slot??=pick(s,SLOTS).id;
   if(!Object.hasOwn(BASES,slot))throw Error('无效装备部位');
   if(weaponType&&(!WEAPON_TYPES[weaponType]||slot!=='weapon'))throw Error('无效武器类型');
-  const candidates=basesFor(slot,weaponType),eligible=candidates.filter(b=>b.dropLevel<=level);
   const def=unique?baseDefinition(unique):pickDropBase(slot,weaponType,level,()=>random(s));
   const item={id:uid(s,'item'),name:'',baseName:def.name,slot,level,rarity,prefixes:[],suffixes:[],quality:0};
   if(slot==='weapon')item.weaponType=def.weaponType;
@@ -1612,10 +1622,13 @@ function applyRejuvenationTotemStats(s, result) {
 // call getStats repeatedly. While advancing, a cached panel is reused only
 // when the static fingerprint below is unchanged and needsRefresh (the
 // dynamic signatures calculateStats stamps on the panel) sees no flip.
-// Outside advanceGame getStats always calculates fresh, so UI/perform
-// mutations never read a stale panel. advanceGame(s, seconds,
+// UI calls reuse the same cache: outside advanceGame the static part
+// is content-fingerprinted on every call (no reference shortcut), the
+// dynamic signatures still gate reuse, and perform() drops the entry
+// before and after mutating. advanceGame(s, seconds,
 // {statsCache:false}) disables it for same-seed equivalence checks.
 const advancingStates=new WeakSet();
+const uncachedStates=new WeakSet();
 const statsCache=new WeakMap();
 // Static fingerprint part (equipment/tree/jewels/...): stringifying the
 // whole equipment set on every getStats call cost ~25us x 11k calls in a
@@ -1629,12 +1642,19 @@ const staticFingerprintCache=new WeakMap();
 function staticFingerprint(s){
   const refs=[s.ascAllocated,s.allocated,s.clusterAlloc,s.equipment,
     s.jewels,s.pantheonUpgrades,s.labyrinths,s.activeMap?.item];
-  const hit=staticFingerprintCache.get(s);
+  // The reference shortcut is only sound inside advanceGame (see above).
+  // UI calls can mutate equipment/tree/jewels in place between panels,
+  // so outside advance they must fingerprint the actual contents.
+  const advancing=advancingStates.has(s);
+  const hit=advancing?staticFingerprintCache.get(s):null;
   if(hit&&hit.refs.every((ref,index)=>ref===refs[index]))return hit.text;
+  const socketedJewels=new Set(Object.values(s.jewels||{}));
   const text=JSON.stringify([s.ascAllocated,s.allocated,s.clusterAlloc,
-    s.equipment,s.jewels,s.pantheonUpgrades,s.labyrinths,
+    s.equipment,s.jewels,
+    (s.jewelBag||[]).filter(jewel=>socketedJewels.has(jewel.id)),
+    s.pantheonUpgrades,s.labyrinths,
     s.activeMap?.item?.tier,s.activeMap?.item?.mods?.map(mod=>mod.id)]);
-  staticFingerprintCache.set(s,{refs,text});
+  if(advancing)staticFingerprintCache.set(s,{refs,text});
   return text;
 }
 function statsFingerprint(s,context){
@@ -1643,12 +1663,12 @@ function statsFingerprint(s,context){
     // s.gems/s.gemQuality are projections of gemInstances + context
     // (below); stringifying both full catalogues cost more than it saved.
     s.skillId,s.supports,s.socketSlot,
-    s.flaskQuality,s.flaskEffect,s.stance,s.zoneId,s.riftTier,
+    s.flaskQuality,s.flaskEffect,s.stance,s.zoneId,s.riftTier,s.mineDetonateThreshold,
     s.bandit,s.pantheonMajor,s.pantheonMinor,s.bosses,
     // Only socketed instances feed the panel; the bag of dropped
     // instances grows all run and must not inflate the fingerprint.
     Object.values(s.equipment||{}).flatMap(item=>item?.sockets?.gemIds||[])
-      .filter(Boolean).map(id=>{const gem=s.gemInstances?.[id];
+      .filter(Boolean).map(id=>{const gem=s.gemInstances?.[id]||s.sharedGemInstances?.[id];
         return gem?[gem.id,gem.definitionId,gem.level,gem.quality]:id;}),
     (s.flasks||[]).map(slot=>[slot.flask,slot.mode,slot.threshold,
       slot.activeUntil>s.elapsed,Boolean(slot.tinctureActive),
@@ -1694,7 +1714,7 @@ export function getStats(s, context){
     const primary = activeGemContexts(s)[0];
     if (primary) return withGemContext(s, primary, () => getStats(s, primary));
   }
-  if (!advancingStates.has(s))
+  if(uncachedStates.has(s))
     return resolveEquipment(s,(state,inactiveEquipment)=>calculateStats(state,inactiveEquipment,context));
   const key=context?context.instance.id:'none';
   const fingerprint=statsFingerprint(s,context);
@@ -3866,10 +3886,33 @@ export function compatibleHands(main,offhand){
   if(baseDefinition(offhand)?.type==='Quiver')return main?.weaponType==='bow';
   return !baseDefinition(main)?.twoHanded;
 }
-export function wearRequirements(s,item,slot=equipmentTarget(s,item)){
+// Requirement panel for a destination slot emptied. It depends only on
+// the slot (and whether the offhand must drop for a two-handed weapon),
+// never on the candidate item, so grid renders cache it per slot instead
+// of running a full getStats for every bag/stash cell.
+const requirementStatsCache=new WeakMap();
+export function wearRequirementStats(s,slot,dropOffhand=false){
   const equipment={...s.equipment,[slot]:null};
-  if(slot==='weapon'&&!compatibleHands(item,equipment.offhand))equipment.offhand=null;
-  return equipmentRequirements(s,item,getStats({...s,equipment}));
+  if(dropOffhand)equipment.offhand=null;
+  const trial={...s,equipment};
+  // Bag/stash renders ask for the same emptied-slot panel on every
+  // pickup/drop/search keystroke. Cache it on the real state, gated by
+  // the same content fingerprint + dynamic signatures as getStats, so
+  // a buff/charge/equipment change can never serve stale attributes.
+  const fingerprint=statsFingerprint(trial,null);
+  const key=slot+'|'+(dropOffhand?1:0);
+  const hit=requirementStatsCache.get(s)?.get(key);
+  if(hit&&hit.fingerprint===fingerprint&&!needsRefresh(trial,hit.stats))
+    return hit.stats;
+  const stats=getStats(trial);
+  let bySlot=requirementStatsCache.get(s);
+  if(!bySlot){bySlot=new Map();requirementStatsCache.set(s,bySlot);}
+  bySlot.set(key,{fingerprint,stats});
+  return stats;
+}
+export function wearRequirements(s,item,slot=equipmentTarget(s,item),stats){
+  const dropOffhand=slot==='weapon'&&!compatibleHands(item,s.equipment.offhand);
+  return equipmentRequirements(s,item,stats??wearRequirementStats(s,slot,dropOffhand));
 }
 // Overflow only rotates generated drops; worn, crafted, protected and legacy items stay safe.
 export function itemPotential(item){
@@ -3951,21 +3994,60 @@ function sweepAutoSellFilter(s){
   addLog(s,'loot',`按掉落过滤器自动出售补卖行囊中 ${sold.length} 件。`);
   return sold.length;
 }
-function storeDrop(s,item,quiet=false){
+// Offline batch context: everything storeDrop would recompute per
+// drop (area/map tier, bag limit, layout occupancy, protected count
+// per slot, replacement eligibility) is computed once. Per-item
+// order, RNG, selling (never batched: the rare-set recipe must not
+// trigger), lootStats accounting and logs are unchanged.
+function createLootBatch(s){
+  const protectedBySlot=new Map();
+  for(const i of s.inventory)
+    if(i.drop===true&&i.protected===true&&!hasCrafting(i))
+      protectedBySlot.set(i.slot,(protectedBySlot.get(i.slot)||0)+1);
+  return {ctx:{areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0},
+    bagLimit:effectiveBagLimit(s),layout:createBagLayout(s),
+    protectedBySlot,eligible:new WeakMap()};
+}
+function batchReplacementTarget(batch,inventory,item){
+  let target=-1,lowest=Infinity;
+  for(let index=0;index<inventory.length;index++){
+    const candidate=inventory[index];
+    if(candidate.slot!==item.slot)continue;
+    let eligible=batch.eligible.get(candidate);
+    if(eligible===undefined){
+      eligible=candidate.drop===true&&candidate.rarity!=='unique'
+        &&candidate.protected!==true&&!hasSocketedGems(candidate)
+        &&!hasCrafting(candidate);
+      batch.eligible.set(candidate,eligible);
+    }
+    if(!eligible)continue;
+    const value=lootValue(candidate);
+    if(value<lowest){target=index;lowest=value;}
+  }
+  return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
+}
+function storeDrop(s,item,quiet=false,batch=null){
   item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
-  const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
+  const ctx=batch?batch.ctx:{areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
   // 自动出售全走过滤器：autoSellDecision 唯一判定，启用 Hide 才卖。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
-  if(s.inventory.length<effectiveBagLimit(s)){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
+  if(s.inventory.length<(batch?batch.bagLimit:effectiveBagLimit(s))){
+    s.inventory.push(item);
+    if(batch)batch.layout.settle(item);else settleItem(s,'bag',item);
+    recordLoot(s,'retained');
     // 掉率上调后只报传奇拾取，普通/魔法/稀有靠 lootStats 汇总计数，日志不刷屏。
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}。`);return;}
-  const blocked=s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
+  const blocked=batch?(batch.protectedBySlot.get(item.slot)||0)
+    :s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
-  const index=lootReplacementTarget(s.inventory,item);
+  const index=batch?batchReplacementTarget(batch,s.inventory,item)
+    :lootReplacementTarget(s.inventory,item);
   if(index>=0){
     // Both recent loot and the bag read the newest arrivals from the end.
-    const [old]=s.inventory.splice(index,1);s.inventory.push(item);settleItem(s,'bag',item);
+    const [old]=s.inventory.splice(index,1);s.inventory.push(item);
+    if(batch){batch.layout.release(old);batch.layout.settle(item);}
+    else settleItem(s,'bag',item);
     recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');sellItems(s,[old]);
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}，替换了 ${old.name}。`);
   }
@@ -7512,8 +7594,12 @@ function woundTotem(s, stats, deployment, raw) {
 }
 
 export function advanceGame(s,seconds,options){
-  if(options?.statsCache===false||advancingStates.has(s))
-    return advanceGameLoop(s,seconds);
+  if(options?.statsCache===false&&!advancingStates.has(s)){
+    uncachedStates.add(s);statsCache.delete(s);
+    try{return advanceGameLoop(s,seconds);}
+    finally{uncachedStates.delete(s);statsCache.delete(s);}
+  }
+  if(advancingStates.has(s))return advanceGameLoop(s,seconds);
   advancingStates.add(s);
   try{return advanceGameLoop(s,seconds);}
   finally{advancingStates.delete(s);staticFingerprintCache.delete(s);}
@@ -8635,15 +8721,36 @@ function skillChangeNote(s,previousSkillId,goneText='原技能随装备卸下，
 // which skill it leaves active, and which supports fall off. It does not
 // calculate character stats — the compare card no longer shows stat
 // deltas (2026-12-30), so hover must not pay for a full getStats pass.
+// Hover preview must not deep-clone the whole state (full bag+stash
+// made every hover cost >100ms). Equip only mutates the inventory
+// array, equipment table, candidate/old/offhand items and the skill
+// projection, so clone exactly those.
+function previewClone(s,item,slot){
+  const cloneItem=i=>i?{...i,pos:i.pos?{...i.pos}:i.pos}:i;
+  const candidate=cloneItem(item);
+  const equipment={...s.equipment};
+  const target=slot||equipmentTarget(s,item);
+  for(const key of Object.keys(equipment))
+    if(equipment[key]&&(key===target||key==='offhand'))
+      equipment[key]=cloneItem(equipment[key]);
+  const inventory=s.inventory.map(i=>i.id===item?.id?candidate:i);
+  // syncSkillProjection rewrites the gems/gemQuality projection in
+  // place; sharing it would leak the preview skill into the real state.
+  const gems=s.gems?Object.fromEntries(Object.entries(s.gems)
+    .map(([id,entry])=>[id,{...entry}])):s.gems;
+  return {...s,inventory,equipment,supports:[...(s.supports||[])],
+    gems,gemQuality:s.gemQuality?{...s.gemQuality}:s.gemQuality,
+    log:[...(s.log||[])]};
+}
 export function previewSwap(s,item,slot){
-  const preview=structuredClone(s);
+  const preview=previewClone(s,item,slot);
   const result=perform(preview,'equip',{id:item?.id,slot});
   if(!result.ok)return {ok:false,reason:result.message,skillId:s.skillId,removed:[]};
   return {ok:true,reason:'',skillId:preview.skillId,removed:s.supports.filter(id=>!preview.supports.includes(id))};
 }
 // Explicit full-stat preview for callers that really need the numbers.
 export function previewEquipment(s,item,slot){
-  const preview=structuredClone(s);
+  const preview=previewClone(s,item,slot);
   const result=perform(preview,'equip',{id:item?.id,slot});
   return result.ok?getStats(preview):null;
 }
@@ -8753,6 +8860,14 @@ function craftItem(s,item,id,isMap,donorId){
   return outcome(true,specialMessage||`${currency.name}生效。${id==='divine'?'词缀种类与阶级保留，数值可能变好或变差。':id==='annul'?'已随机移除一条词缀。':'品质与基底身份保留。'}`);
 }
 export function perform(s,type,p={}){
+  // Any action may mutate panel inputs in place; drop cached panels
+  // before and after so neither the action nor the next UI render can
+  // read a panel calculated across the mutation.
+  statsCache.delete(s);requirementStatsCache.delete(s);
+  try{return performAction(s,type,p);}
+  finally{statsCache.delete(s);requirementStatsCache.delete(s);}
+}
+function performAction(s,type,p={}){
   if(type==='strategy'){
     if(!validStrategy(p))return outcome(false,'策略无效：最多 8 条，资源 1–100%，阶段 1–3。');
     s.strategy.enabled=p.enabled;s.strategy.rules=structuredClone(p.rules);
@@ -9696,7 +9811,68 @@ function validateLeagueUi(raw){
   }
   return out;
 }
-export function serializeGame(s){
+const LEAGUE_SHARED_SAVE_FIELDS=['essences','oils','catalysts','lifeforce',
+  'beasts','imprints','metamorphParts','metamorph','expeditionArtifacts',
+  'expeditionCoins','expeditionStock','expeditionRerolls','materials'];
+// One equipment-item validator for character saves and the shared
+// stash: the roster copy of the stash is validated through the same
+// loop instead of round-tripping a full save that embeds it again.
+function validateEquipmentItems(items,ids=new Set(),version=VERSION){
+  const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
+for(const item of items){
+  if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
+  if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
+  if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
+  if(item.anointment!==undefined&&(!item.anointment||typeof item.anointment.recipeId!=='string'||typeof item.anointment.notable!=='string'||!item.anointment.stats||typeof item.anointment.stats!=='object'||Object.values(item.anointment.stats).some(v=>!Number.isFinite(v))))throw Error('涂油无效。');
+  if(item.qualityEnchant!==undefined&&(!item.qualityEnchant||!QUALITY_ENCHANT_IDS.includes(item.qualityEnchant.type)))throw Error('品质附魔无效。');
+  validateCorruption(item);
+  const elevatedInfluences=new Set();
+  if(typeof item.name!=='string'||item.name.length>150||typeof item.baseName!=='string'||item.baseName.length>60)throw Error('装备名称无效。');
+
+  for(const side of ['prefixes','suffixes']){
+    const list=item[side];
+    if(!Array.isArray(list)||list.length>3)throw Error('词缀数量或分组无效。');
+    for(const a of list){
+      validatePobMod(item,side,a);
+      if(a.zone!==undefined||a.unveiled!==undefined&&(a.unveiled!==true||a.artisan!=='veiled'))throw Error('词缀来源无效。');
+      if(a.unveilSeed!==undefined&&(a.artisan!=='veiled'||a.unveiled===true||
+        !Number.isInteger(a.unveilSeed)||a.unveilSeed<0||a.unveilSeed>0xffffffff))throw Error('隐匿词缀揭露种子无效。');
+      if(a.elevated!==undefined){
+        if(elevatedInfluences.has(a.influence)||a.elevated!==true||!a.influence||a.tier!==1||a.fractured)throw Error('势力升华无效。');
+        elevatedInfluences.add(a.influence);
+      }
+    }
+  }
+  if(item.rarity==='normal'&&(item.prefixes.length||item.suffixes.length)||item.rarity==='magic'&&(item.prefixes.length>1||item.suffixes.length>1))throw Error('品质与词缀不符。');
+  if(!item.base||typeof item.base!=='object')throw Error('基底数值无效。');
+  validateBase(item,finite);
+  if(version===VERSION&&affixesHaveGroupConflict(affixes(item),a=>pobMod(a.id)))throw Error('词缀组跨前后缀重复。');
+  if(!Number.isInteger(item.quality)||!finite(item.quality,0,20)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>craftedLimit(item)))throw Error('品质或工艺词缀无效。');
+  validateItemMetadata(item,finite);
+  validateSockets(item);
+  if(item.drop!==undefined&&typeof item.drop!=='boolean')throw Error('战利品标记无效。');
+  if(item.protected!==undefined&&typeof item.protected!=='boolean')throw Error('装备保护标记无效。');
+}
+  return ids;
+}
+// Validate the shared half of a state (stash/currency/league stock/
+// shared gems) without serializing it into the character save.
+// Character fields are validated by deserializeGame on the slim save;
+// ids already used by the character are passed in so a stash item can
+// never collide with a bag/equipped item.
+export function validateSharedState(s,characterIds=new Set()){
+  if(!Array.isArray(s.stash))throw Error('共享仓库无效。');
+  validateEquipmentItems(s.stash,new Set(characterIds));
+  if(!s.currency||typeof s.currency!=='object'||Array.isArray(s.currency)
+    ||Object.entries(s.currency).some(([id,count])=>
+      !CURRENCIES.some(c=>c.id===id)||!Number.isInteger(count)
+      ||count<0||count>1e9))
+    throw Error('共享通货无效。');
+  normalizeLeagueState(s.league??createLeagueState());
+  validateGemInstances(s);
+  return true;
+}
+export function serializeGame(s,options={}){
   if(s.sandbox!==undefined)throw Error('沙盒副本不能保存为正式角色。');
   repairEntityIds(s);
   // Persist a valid manual-placement layout for every bag/stash item,
@@ -9712,10 +9888,33 @@ export function serializeGame(s){
   if(save.league){save.league={...save.league};
     delete save.league.currency;delete save.league.inventory;
     delete save.league.inventoryCapacity;}
+  // Roster saves omit the shared half (stash/currency/league stock/
+  // shared gems): the roster stores it once at its own level, and
+  // embedding it in every character save duplicated megabytes and
+  // could push localStorage past quota. Exported saves stay full.
+  // Currency is written sparse (non-zero only); deserialize refills.
+  if(save.currency)save.currency=Object.fromEntries(
+    Object.entries(save.currency).filter(([,count])=>count));
+  if(options.omitShared){
+    delete save.stash;delete save.currency;delete save.sharedGemInstances;
+    if(save.league)for(const field of LEAGUE_SHARED_SAVE_FIELDS)
+      delete save.league[field];
+  }
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
-  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||'',preset:save.lootFilter.preset||null,copyOf:save.lootFilter.copyOf||null,customId:save.lootFilter.customId||null,name:save.lootFilter.name||null};
   save.lootFilterLibrary=(Array.isArray(save.lootFilterLibrary)?save.lootFilterLibrary:[]).map(entry=>({id:entry.id,name:entry.name,text:entry.text,copyOf:entry.copyOf||null}));
+  if(save.lootFilter){
+    // A selected library filter's text already lives in the library
+    // entry; writing it again in lootFilter doubled a 137-174 KB
+    // preset copy in every save. Deserialize refills from the entry.
+    const inLibrary=save.lootFilter.customId&&save.lootFilterLibrary
+      .some(entry=>entry.id===save.lootFilter.customId
+        &&entry.text===save.lootFilter.text);
+    save.lootFilter={enabled:!!save.lootFilter.enabled,
+      text:inLibrary?'':save.lootFilter.text||'',
+      preset:save.lootFilter.preset||null,copyOf:save.lootFilter.copyOf||null,
+      customId:save.lootFilter.customId||null,name:save.lootFilter.name||null};
+  }
   return JSON.stringify(save);
 }
 export function deserializeGame(text){
@@ -9765,11 +9964,11 @@ export function deserializeGame(text){
     ||(raw.lootFilter.copyOf!=null&&!lootFilterPreset(raw.lootFilter.copyOf))
     ||(raw.lootFilter.preset&&raw.lootFilter.text)
     ||(raw.lootFilter.preset&&raw.lootFilter.copyOf)
-    ||(raw.lootFilter.copyOf&&!raw.lootFilter.text)
+    ||(raw.lootFilter.copyOf&&!raw.lootFilter.text&&!raw.lootFilter.customId)
     ||(raw.lootFilter.customId!=null&&typeof raw.lootFilter.customId!=='string')
     ||(raw.lootFilter.name!=null&&cleanLootFilterName(raw.lootFilter.name)!==raw.lootFilter.name)
     ||(raw.lootFilter.preset&&(raw.lootFilter.customId||raw.lootFilter.name))
-    ||(!raw.lootFilter.text&&(raw.lootFilter.customId||raw.lootFilter.name)))
+    ||(!raw.lootFilter.text&&!raw.lootFilter.customId&&raw.lootFilter.name))
     throw Error('过滤器设置无效。');
   raw.lootFilter.preset=raw.lootFilter.preset||null;
   raw.lootFilter.copyOf=raw.lootFilter.copyOf||null;
@@ -9786,9 +9985,11 @@ export function deserializeGame(text){
   }
   if(raw.lootFilter.customId){
     const entry=raw.lootFilterLibrary.find(item=>item.id===raw.lootFilter.customId);
-    if(!entry||entry.text!==raw.lootFilter.text||entry.name!==raw.lootFilter.name
+    if(!entry||(raw.lootFilter.text&&entry.text!==raw.lootFilter.text)
+      ||entry.name!==raw.lootFilter.name
       ||(entry.copyOf||null)!==raw.lootFilter.copyOf)
       throw Error('过滤器设置无效。');
+    raw.lootFilter.text=entry.text;
   }
   raw.lootFilter.parsed=raw.lootFilter.preset
     ?parseLootFilter(lootFilterPreset(raw.lootFilter.preset).text)
@@ -9971,6 +10172,7 @@ export function deserializeGame(text){
   }
   // Removed currencies (e.g. Orb of Unmaking with the atlas tree) are
   // dropped from legacy saves instead of rejecting them.
+  if(raw.currency===undefined)raw.currency={};
   if(raw.currency)for(const id of Object.keys(raw.currency))if(!CURRENCIES.some(c=>c.id===id))delete raw.currency[id];
   if(raw.currency)for(const c of CURRENCIES)if(raw.currency[c.id]===undefined)raw.currency[c.id]=0;
   if(!raw.currency||Object.keys(raw.currency).length!==CURRENCIES.length)throw Error('通货目录无效。');
@@ -9988,42 +10190,9 @@ export function deserializeGame(text){
   if(raw.riftTier===undefined)raw.riftTier=0;if(raw.timeRemainder===undefined)raw.timeRemainder=0;
   if(!Number.isInteger(raw.riftTier)||raw.riftTier<0||raw.riftTier>30||(raw.riftTier>0&&raw.bosses[FINAL_ZONE]<1)||!finite(raw.timeRemainder,0,.25))throw Error('裂隙层级或模拟时钟无效。');
   if(Object.keys(raw.equipment).length!==SLOTS.length)throw Error('装备栏数量无效。');
-  const ids=new Set();
   if(!Array.isArray(raw.stash))raw.stash=[];
-  for(const item of [...raw.inventory,...raw.stash,...Object.values(raw.equipment).filter(Boolean)]){
-    if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
-    if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
-    if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
-    if(item.anointment!==undefined&&(!item.anointment||typeof item.anointment.recipeId!=='string'||typeof item.anointment.notable!=='string'||!item.anointment.stats||typeof item.anointment.stats!=='object'||Object.values(item.anointment.stats).some(v=>!Number.isFinite(v))))throw Error('涂油无效。');
-    if(item.qualityEnchant!==undefined&&(!item.qualityEnchant||!QUALITY_ENCHANT_IDS.includes(item.qualityEnchant.type)))throw Error('品质附魔无效。');
-    validateCorruption(item);
-    const elevatedInfluences=new Set();
-    if(typeof item.name!=='string'||item.name.length>150||typeof item.baseName!=='string'||item.baseName.length>60)throw Error('装备名称无效。');
-
-    for(const side of ['prefixes','suffixes']){
-      const list=item[side];
-      if(!Array.isArray(list)||list.length>3)throw Error('词缀数量或分组无效。');
-      for(const a of list){
-        validatePobMod(item,side,a);
-        if(a.zone!==undefined||a.unveiled!==undefined&&(a.unveiled!==true||a.artisan!=='veiled'))throw Error('词缀来源无效。');
-        if(a.unveilSeed!==undefined&&(a.artisan!=='veiled'||a.unveiled===true||
-          !Number.isInteger(a.unveilSeed)||a.unveilSeed<0||a.unveilSeed>0xffffffff))throw Error('隐匿词缀揭露种子无效。');
-        if(a.elevated!==undefined){
-          if(elevatedInfluences.has(a.influence)||a.elevated!==true||!a.influence||a.tier!==1||a.fractured)throw Error('势力升华无效。');
-          elevatedInfluences.add(a.influence);
-        }
-      }
-    }
-    if(item.rarity==='normal'&&(item.prefixes.length||item.suffixes.length)||item.rarity==='magic'&&(item.prefixes.length>1||item.suffixes.length>1))throw Error('品质与词缀不符。');
-    if(!item.base||typeof item.base!=='object')throw Error('基底数值无效。');
-    validateBase(item,finite);
-    if(raw.version===VERSION&&affixesHaveGroupConflict(affixes(item),a=>pobMod(a.id)))throw Error('词缀组跨前后缀重复。');
-    if(!Number.isInteger(item.quality)||!finite(item.quality,0,20)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>craftedLimit(item)))throw Error('品质或工艺词缀无效。');
-    validateItemMetadata(item,finite);
-    validateSockets(item);
-    if(item.drop!==undefined&&typeof item.drop!=='boolean')throw Error('战利品标记无效。');
-    if(item.protected!==undefined&&typeof item.protected!=='boolean')throw Error('装备保护标记无效。');
-  }
+  validateEquipmentItems([...raw.inventory,...raw.stash,
+    ...Object.values(raw.equipment).filter(Boolean)],new Set(),raw.version);
   for(const {id} of SLOTS){
     const item=raw.equipment[id];
     if(item===null||item?.slot===id||isRingSlot(id)&&isRingSlot(item?.slot))continue;
@@ -10301,10 +10470,11 @@ export function estimateOffline(s,seconds){
   // reading as zero rate; a truly zero sample (no skill, cannot
   // kill) calibrates to zero rewards.
   const sampleSeconds=OFFLINE_SETTLEMENT_THRESHOLD_SECONDS;
-  const expectedSampleKills=offlineModelExpectedKills(s,sampleSeconds);
-  // Expected xp per kill at the opening state, for the xp-rate
-  // calibration below (rarity xp mix as in estimateOfflineModel).
+  // One opening model prices both the expected sample kills and the
+  // expected xp per kill (rarity xp mix as in estimateOfflineModel).
   const openingModel=offlineEncounterModel(s);
+  const expectedSampleKills=sampleSeconds
+    /Math.max(1,openingModel.cycleTime)*openingModel.every;
   const openingRewards=experienceRewards(s);
   const openingXpFactor=(1-openingModel.rareChance-openingModel.magicChance)*MONSTER_RARITY.normal.xp
     +openingModel.magicChance*MONSTER_RARITY.magic.xp
@@ -10444,8 +10614,9 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
   const members=Math.max(0,(kills-cycles)*avgPack+cycles);
   const quantity=quantityMultiplier({playerIIQ:stats.itemQuantity||0,
     monsterQuantity:.3,mapQuantity:mapBonuses(s).quantity});
-  const currencyFound=rollCurrencyDrops(s,zone.level,
-    {multiplier:members*quantity,memberFactor:LOOT_TUNING.currencyMemberFactor});
+  rollCurrencyDrops(s,zone.level,
+    {multiplier:members*quantity,memberFactor:LOOT_TUNING.currencyMemberFactor,
+      collect:false});
   // Expected equipment drops at the member rate, generated for real so
   // salvage/retention rules still apply; capped to keep it instant.
   // Cap 400 (was 200): at the calibrated rate a 10-minute absence
@@ -10472,6 +10643,7 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
     return {kind,weight:count*mult.quantity*rate,rarity:mult.rarity};
   }).filter(seg=>seg.weight>0);
   const segmentTotal=segments.reduce((sum,seg)=>sum+seg.weight,0);
+  const lootBatch=createLootBatch(s);
   for(let i=0;i<expectedDrops;i++){
     let pickRoll=random(s)*segmentTotal,seg=segments.at(-1);
     for(const candidate of segments){pickRoll-=candidate.weight;if(pickRoll<0){seg=candidate;break;}}
@@ -10480,7 +10652,7 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
     const level=clamp(zone.level+Math.floor(random(s)*4)+(!s.activeMap&&zone.id===FINAL_ZONE?(s.riftTier||0)*2:0),1,Math.min(100,s.level+8));
     const influenceRoll=s.activeMap&&rarity==='rare'?random(s):1;
     const influence=influenceRoll<.05?'shaper':influenceRoll<.1?'elder':undefined;
-    storeDrop(s,generateItem(s,level,rarity,undefined,undefined,undefined,influence),true);
+    storeDrop(s,generateItem(s,level,rarity,undefined,undefined,undefined,influence),true,lootBatch);
   }
   s.elapsed+=elapsed;s.enemy=null;s.attackTimer=0;s.enemyTimer=.4;
   if(s.deployments){s.deployments.elapsed=s.elapsed;s.deployments.targetAt=null;s.deployments.instances=[];}

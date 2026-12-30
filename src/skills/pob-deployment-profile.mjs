@@ -157,7 +157,30 @@ function missingRuntimeField(sourcePath, fieldName) {
 }
 
 /** Return source-backed deployment data for one active PoB gem and level. */
+const deploymentProfileCache = new Map();
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
 export function pobGemDeploymentProfile(id, options = {}) {
+  const level = options.level ?? 1;
+  if (Number.isInteger(level) && level >= 1) {
+    const key = id + '|' + level;
+    const hit = deploymentProfileCache.get(key);
+    if (hit !== undefined) return hit;
+    const profile = deepFreeze(buildDeploymentProfile(id, options));
+    if (deploymentProfileCache.size >= 1024)
+      deploymentProfileCache.delete(deploymentProfileCache.keys().next().value);
+    deploymentProfileCache.set(key, profile);
+    return profile;
+  }
+  return buildDeploymentProfile(id, options);
+}
+
+function buildDeploymentProfile(id, options = {}) {
   if (!deploymentCandidateIdSet.has(id)) return null;
 
   const definition = definitionById.get(id);

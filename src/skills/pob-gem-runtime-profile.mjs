@@ -491,6 +491,19 @@ function profileFor(definition, data, level, quality, requestedActorLevel) {
   };
 }
 
+// Profiles are pure functions of (id, level, quality, actorLevel) over
+// immutable imported data, but building one clones the full evidence
+// payload. Memoize bounded and deep-freeze so a consumer can never
+// pollute the shared copy; numeric output is unchanged.
+const profileCache = new Map();
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
 export function pobGemRuntimeProfile(id, options = {}) {
   const definition = definitionById.get(id);
   if (!definition) return null;
@@ -509,7 +522,13 @@ export function pobGemRuntimeProfile(id, options = {}) {
   if (actorLevel !== undefined && (!Number.isInteger(actorLevel) || actorLevel < 1)) {
     throw new RangeError('PoB gem profile actorLevel must be a positive integer.');
   }
-  return profileFor(definition, data, level, quality, actorLevel);
+  const key = id + '|' + level + '|' + quality + '|' + (actorLevel ?? '');
+  const hit = profileCache.get(key);
+  if (hit) return hit;
+  const profile = deepFreeze(profileFor(definition, data, level, quality, actorLevel));
+  if (profileCache.size >= 2048) profileCache.delete(profileCache.keys().next().value);
+  profileCache.set(key, profile);
+  return profile;
 }
 
 export function pobGemRuntimeProfiles(options = {}) {

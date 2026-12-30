@@ -1,4 +1,4 @@
-import {serializeGame,deserializeGame} from './engine.mjs';
+import {serializeGame,deserializeGame,validateSharedState} from './engine.mjs';
 import {normalizeGemOwnership} from '../skills/gem-instances.mjs';
 import {repairEntityIds,renamespaceOwnEntities,isEntityNamespace} from './entity-ids.mjs';
 
@@ -49,10 +49,46 @@ function readRoster(text){
 }
 
 function checkedSnapshot(state){
-  const save=serializeGame(state);
-  // Validate the actual bytes, without replacing the live game with a restored copy.
-  deserializeGame(save);
+  // Character snapshot omits the shared half (stash/currency/league
+  // stock/shared gems live once at roster level; embedding them in
+  // every character save duplicated megabytes toward the localStorage
+  // quota). The shared half is validated explicitly so a corrupt
+  // stash still never persists, and id collisions between the
+  // character and the stash are rejected.
+  const save=serializeGame(state,{omitShared:true});
+  const character=deserializeGame(save);
+  const ids=new Set([...(character.inventory||[]),
+    ...Object.values(character.equipment||{}).filter(Boolean)]
+    .map(item=>item?.id).filter(Boolean));
+  validateSharedState(state,ids);
   return save;
+}
+// Roster-card summary cached at save time: the start screen used to
+// fully deserialize (and validate) every character save just to show
+// class/level/area. The hash ties the summary to the exact save
+// bytes; any mismatch falls back to a full load, so a corrupted save
+// still shows as unreadable instead of being masked by its summary.
+const saveHash=text=>{
+  let hash=0x811c9dc5;
+  for(let i=0;i<text.length;i++){hash^=text.charCodeAt(i);
+    hash=Math.imul(hash,0x01000193);}
+  return (hash>>>0).toString(16);
+};
+function summaryOf(state,save){
+  return {classId:state.classId,ascendancy:state.ascendancy||null,
+    level:state.level,zoneId:state.zoneId,kills:state.kills||0,
+    running:!!state.running,lastSaved:Date.now(),
+    weaponType:state.equipment?.weapon?.weaponType||null,
+    hash:saveHash(save)};
+}
+export function characterSummary(character){
+  const s=character?.summary;
+  if(!plainObject(s)||typeof s.classId!=='string'
+    ||!Number.isInteger(s.level)||s.level<1
+    ||!Number.isInteger(s.zoneId)||s.zoneId<0||!Number.isFinite(s.kills)
+    ||!Number.isFinite(s.lastSaved)||s.hash!==saveHash(character.save))
+    return null;
+  return s;
 }
 
 function conflict(){
@@ -75,15 +111,22 @@ export class CharacterStore {
     this.loaded=new WeakMap();
   }
   current(id,state){
-    const text=this.storage.getItem(CHARACTER_KEY),
-      {characters,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}=readRoster(text);
+    const text=this.storage.getItem(CHARACTER_KEY);
+    // Unchanged roster text reuses the parsed copy: autosave used to
+    // JSON.parse the whole roster (megabytes with a full stash) and
+    // stringify the shared half twice for conflict detection.
+    const same=text===this.text;
+    const {characters,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}
+      =same?{characters:this.characters,sharedStash:this.sharedStash,
+        sharedCurrency:this.sharedCurrency,sharedLeague:this.sharedLeague,
+        sharedGemInstances:this.sharedGemInstances}:readRoster(text);
     const character=characters.find(c=>c.id===id),cached=this.characters.find(c=>c.id===id);
     const original=this.loaded.get(state);
     if(!cached&&original?.id!==id)throw Error('找不到这个角色。');
     if(!character||character.save!==cached?.save||(original?.id===id&&original.save!==character.save))throw conflict();
     // Saving preserves a concurrent rename; renaming or deleting requires the same name.
     if(!state&&character.name!==cached.name)throw conflict();
-    return {text,characters,character,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances};
+    return {text,same,characters,character,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances};
   }
   sharedSnapshot(){
     return {sharedStash:this.sharedStash,sharedCurrency:this.sharedCurrency,
@@ -217,7 +260,8 @@ export class CharacterStore {
       characterName=`烬行者 · ${number}`;
     }else characterName=validateCharacterName(name);
     if(characters.some(c=>c.name===characterName))throw Error('角色名称已存在。');
-    const id=crypto.randomUUID(),character={id,name:characterName,save:checkedSnapshot(state)};
+    const id=crypto.randomUUID(),save=checkedSnapshot(state),
+      character={id,name:characterName,save,summary:summaryOf(state,save)};
     this.commit([...characters,character],text,this.extractShared(state));
     this.loaded.set(state,character);
     return id;
@@ -239,12 +283,14 @@ export class CharacterStore {
     return state;
   }
   save(id,state){
-    const {text,characters,character,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}=this.current(id,state);
+    const {text,same,characters,character,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}=this.current(id,state);
     // 共享仓库被别的标签页改过时，旧状态保存会覆盖对方进度：冲突拦截。
-    if(JSON.stringify({sharedStash,sharedCurrency,sharedLeague,sharedGemInstances})
+    // 名册文本与本页上次读写一致时不可能被别页改过，跳过整份比对。
+    if(!same&&JSON.stringify({sharedStash,sharedCurrency,sharedLeague,sharedGemInstances})
       !==JSON.stringify(this.sharedSnapshot()))throw conflict();
     normalizeGemOwnership(state);
-    const updated={...character,save:checkedSnapshot(state)};
+    const save=checkedSnapshot(state);
+    const updated={...character,save,summary:summaryOf(state,save)};
     this.commit(characters.map(c=>c.id===id?updated:c),text,
       this.extractShared(state));
     this.loaded.set(state,updated);

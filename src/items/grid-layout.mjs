@@ -225,6 +225,58 @@ export function settleItem(state,container,item){
   return spot;
 }
 
+// Batch layout for offline loot settlement: occupancy is built once
+// and updated per retained item instead of rebuilding placed rects
+// for every one of up to 400 drops. Placement order (page, then
+// top-to-bottom, then left-to-right) and the valid/in-bounds caliber
+// match settleItem exactly; cell counts keep overlapping legacy
+// positions correct when a replaced item releases its cells.
+export function createBagLayout(state){
+  const spec=GRID_CONTAINERS.bag;
+  const counts=new Map();
+  const counted=new WeakSet();
+  const key=(page,x,y)=>page+':'+x+','+y;
+  const add=(item,delta)=>{
+    const pos=normalizePos(item.pos,'bag');
+    if(!pos||!inBounds('bag',item,pos))return false;
+    const {w,h}=itemSize(item);
+    for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++){
+      const k=key(pos.page,pos.x+dx,pos.y+dy);
+      const next=(counts.get(k)||0)+delta;
+      if(next>0)counts.set(k,next);else counts.delete(k);
+    }
+    if(delta>0)counted.add(item);else counted.delete(item);
+    return true;
+  };
+  const cellsFree=(item,pos,w,h)=>{
+    const self=counted.has(item)?1:0;
+    for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)
+      if((counts.get(key(pos.page,pos.x+dx,pos.y+dy))||0)>self)return false;
+    return true;
+  };
+  for(const item of containerItems(state,'bag'))add(item,1);
+  return {
+    release(item){if(counted.has(item))add(item,-1);},
+    settle(item){
+      const {w,h}=itemSize(item);
+      const existing=normalizePos(item.pos,'bag');
+      if(existing&&inBounds('bag',item,existing)&&cellsFree(item,existing,w,h)){
+        item.pos=existing;
+        if(!counted.has(item))add(item,1);
+        return item.pos;
+      }
+      if(counted.has(item))add(item,-1);
+      for(let page=0;page<=MAX_PAGE;page++)
+        for(let y=0;y+h<=spec.rows;y++)
+          for(let x=0;x+w<=spec.cols;x++){
+            const pos={page,x,y};
+            if(cellsFree(item,pos,w,h)){item.pos=pos;add(item,1);return item.pos;}
+          }
+      delete item.pos;return null;
+    },
+  };
+}
+
 // Repair pass used on save/load and before manual moves: items with a
 // valid, non-overlapping position keep it (first one wins); missing,
 // invalid or colliding positions are auto-arranged into free spots. This
@@ -232,15 +284,33 @@ export function settleItem(state,container,item){
 export function ensureGridLayout(state){
   const report={};
   for(const container of ['bag','stash']){
-    const settled=[];
+    // Occupancy set instead of pairwise rect checks: with a full bag +
+    // stash the O(n^2) conflict scan ran on every wardrobe render
+    // (pickup/drop) and dominated the frame.
+    const spec=GRID_CONTAINERS[container];
+    const occupied=new Set();
+    const cellsFree=(pos,w,h)=>{
+      for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)
+        if(occupied.has(pos.page+':'+(pos.x+dx)+','+(pos.y+dy)))return false;
+      return true;
+    };
+    const mark=(pos,w,h)=>{
+      for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)
+        occupied.add(pos.page+':'+(pos.x+dx)+','+(pos.y+dy));
+    };
     let kept=0,repaired=0;
     for(const item of containerItems(state,container)){
+      const {w,h}=itemSize(item);
       const pos=normalizePos(item.pos,container);
-      if(pos&&inBounds(container,item,pos)&&!conflictsIn(settled,container,item,pos).length){
-        item.pos=pos;settled.push(rectOf(item,pos));kept++;
+      if(pos&&inBounds(container,item,pos)&&cellsFree(pos,w,h)){
+        item.pos=pos;mark(pos,w,h);kept++;
       }else{
-        const spot=freeSpotIn(container,item,settled);
-        if(spot){item.pos=spot;settled.push(rectOf(item,spot));}
+        let spot=null;
+        for(let page=0;page<=MAX_PAGE&&!spot;page++)
+          for(let y=0;y+h<=spec.rows&&!spot;y++)
+            for(let x=0;x+w<=spec.cols;x++)
+              if(cellsFree({page,x,y},w,h)){spot={page,x,y};break;}
+        if(spot){item.pos=spot;mark(spot,w,h);}
         else delete item.pos;
         repaired++;
       }

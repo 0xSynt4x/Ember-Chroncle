@@ -38,8 +38,12 @@ test('存量撞号救援：白袍 gem-2 与新角色武器 gem-2 不再重复引
   assert.ok(perform(a, 'gem-socket',
     {itemId: 'item-robe', index: 0, id: 'gem-2'}).ok);
   store.save(idA, a);
-  // 模拟旧名册：无共享宝石表，实例只留在甲的存档里。
+  // 模拟旧名册：无共享宝石表，实例只留在甲的存档副本里（旧版
+  // 角色存档内嵌共享表；新版瘦身后不再内嵌，救援读的是旧存档）。
   const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
+  const legacySave = JSON.parse(roster.characters[0].save);
+  legacySave.sharedGemInstances = roster.sharedGemInstances;
+  roster.characters[0].save = JSON.stringify(legacySave);
   delete roster.sharedGemInstances;
   mem.values.set(CHARACTER_KEY, JSON.stringify(roster));
 
@@ -126,10 +130,9 @@ test('深层救援：实例嵌在其他角色存档任意层也能找回', () =>
   store.save(idA, a);
   // 模拟旧名册：无共享表，实例只嵌在甲存档的深层副本里。
   const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
-  delete roster.sharedGemInstances;
   const saveA = JSON.parse(roster.characters[0].save);
-  const instance = saveA.sharedGemInstances[gem.id];
-  delete saveA.sharedGemInstances;
+  const instance = roster.sharedGemInstances[gem.id];
+  delete roster.sharedGemInstances;
   saveA.sandboxCopy = {nested: [{gemBackup: instance}]};
   roster.characters[0].save = JSON.stringify(saveA);
   mem.values.set(CHARACTER_KEY, JSON.stringify(roster));

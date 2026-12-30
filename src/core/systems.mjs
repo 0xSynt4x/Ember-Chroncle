@@ -726,19 +726,32 @@ export function unlockMaps(s){
   if(s.bosses[FINAL_ZONE]>0&&!s.mapGiftClaimed){s.mapGiftClaimed=true;for(let i=0;i<3;i++)storeMap(s,generateMap(s,1));return true;}
   return false;
 }
-export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,memberFactor=1}={}){
-  const found=[];
+const currencyByLevel=new Map();
+export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,memberFactor=1,collect=true}={}){
+  const found=collect?[]:null;
   // 新口径：multiplier 为数量倍率，换算判定次数；memberFactor 为每成员基础率系数。
   // 旧调用（quantity/inMap）保留兼容：等价倍率 1+quantity*.5（封顶 2）。
   const mult=multiplier!==undefined?multiplier:(inMap?Math.min(2,1+quantity*.5):1);
   const rolls=Math.floor(mult)+(random(s)<mult-Math.floor(mult)?1:0);
+  // Level-eligible currencies in original order: ineligible entries
+  // never consumed a random roll (short-circuit), so prefiltering
+  // keeps the RNG stream and every outcome bit-identical while the
+  // offline loop stops scanning all currencies per roll.
+  let eligible=currencyByLevel.get(level);
+  if(!eligible){eligible=CURRENCIES.filter(c=>level>=c.minLevel);
+    currencyByLevel.set(level,eligible);}
+  const currency=s.currency;
   for(let i=0;i<rolls;i++)
-    for(const c of CURRENCIES)if(level>=c.minLevel&&random(s)<c.rate*memberFactor){s.currency[c.id]++;found.push(c.id);}
+    for(const c of eligible)
+      if(random(s)<c.rate*memberFactor){
+        currency[c.id]=(currency[c.id]||0)+1;
+        if(found)found.push(c.id);
+      }
   for(const [shard,orb] of Object.entries(SHARD_ORBS)){
     const whole=Math.floor((s.currency[shard]||0)/20);
     if(whole){s.currency[shard]-=whole*20;s.currency[orb]=(s.currency[orb]||0)+whole;}
   }
-  return found;
+  return found||[];
 }
 export function validateSystems(s,finite){
   if(!s.gemQuality||Object.keys(s.gemQuality).length!==GEM_IDS.length||GEM_IDS.some(id=>!Number.isInteger(s.gemQuality[id])||!finite(s.gemQuality[id],0,30))||!Number.isInteger(s.flaskQuality)||!finite(s.flaskQuality,0,20)||![.3,.4,.5].includes(s.flaskThreshold)||!finite(s.flaskEffect,0,.25))throw Error('宝石或药剂品质无效。');

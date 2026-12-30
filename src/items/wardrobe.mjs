@@ -1,5 +1,5 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
-import {previewSwap,isRingSlot,equipmentTarget,wearRequirements} from '../core/engine.mjs';
+import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,wearRequirementStats,compatibleHands} from '../core/engine.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {gearStats} from './equipment-stats.mjs';
 import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
@@ -193,9 +193,17 @@ export function emptyBag(s){return `<div class="empty-state">${s.inventory.lengt
 // Paper-doll slot dimensions only; bag/stash footprints come from
 // itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
-export function gridCell(s,i,esc,preferred,pos){
+export function gridCell(s,i,esc,preferred,pos,reqCache){
   const {w,h}=itemSize(i);
-  const {ok}=wearRequirements(s,i,preferred);
+  let stats;
+  if(reqCache){
+    const slot=preferred||equipmentTarget(s,i);
+    const dropOffhand=slot==='weapon'&&!compatibleHands(i,s.equipment.offhand);
+    const key=slot+'|'+(dropOffhand?1:0);
+    if(!reqCache.has(key))reqCache.set(key,wearRequirementStats(s,slot,dropOffhand));
+    stats=reqCache.get(key);
+    var ok=wearRequirements(s,i,slot,stats).ok;
+  }else var {ok}=wearRequirements(s,i,preferred);
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
   const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}`});
   return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}</span>`;
@@ -237,8 +245,9 @@ export function bagSettingsPanel(s,f,items,{esc,icon,lootControl=()=>'',flaskCou
 }
 // rightHtml/shopOpen：行囊页点 ￥ 后右侧仓库区整体换成商店（app 传入
 // shopView 渲染结果）；hideStash 的铸造页无右侧区，不出 ￥ 与留白。
-export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml='',leftHtml='',stashOnly=false,dollMode='bag',revealedSlot=null,focusedGemId=null,selectedSocket=null}){
+export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',flaskCount=0,flasks=null,flaskCell=null,hideStash=false,shopOpen=false,rightHtml='',leftHtml='',stashOnly=false,dollMode='bag',revealedSlot=null,focusedGemId=null,selectedSocket=null,reqCache:sharedReqCache=null}){
   const preferred=f.slot==='all'?undefined:f.slot;
+  const reqCache=sharedReqCache||new Map();
   ensureGridLayout(s);
   const stash=s.stash||[];
   const stashCols=STASH_COLS,stashRows=stashDisplayRows(stashCols);
@@ -269,7 +278,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   };
   const right=hideStash?'':rightHtml?`<div class="poe-stash poe-stash-custom">${rightHtml}</div>`:`<div class="poe-stash">
   <div class="bag-bar-compact stash-bar">${pageBar('stash-page','stash','仓库',stashPages,stashPage,stashCount,'',`仓库页，共 ${stash.length} 件`)}</div>
-  <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id))).join('')}</div>
+  <div class="poe-grid stash-grid" data-drop="stash" data-cols="${stashCols}" data-rows="${stashRows}" data-page="${stashPage}" style="--stash-cols:${stashCols}">${stashPageItems.map(i=>gridCell(s,i,esc,undefined,stashPos.get(i.id),reqCache)).join('')}</div>
   </div>`;
   if(stashOnly)return right;
   return `<section class="wardrobe poe-inventory${hideStash?'':' shopbag-wardrobe'}${leftHtml?' has-pob-sidebar':''}">
@@ -280,7 +289,7 @@ export function wardrobe(s,f,items,{esc,icon,slotIcon,flaskRow='',flaskCells='',
   <div class="bag-bar-compact">
     ${pageBar('bag-page','bag','行囊',bagPages,bagPage,bagCount,`<button type="button" class="bag-settings-btn${filtered?' filtered':''}" data-action="bag-settings" data-tip="行囊设置${filtered?'（筛选生效中）':''}" aria-label="行囊设置">${icon('settings')}${filtered?'<i></i>':''}</button>`)}
   </div>
-  <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id))).join('')}${flaskHtml}</div>
+  <div class="poe-grid bag-grid" data-drop="bag" data-cols="${BAG_COLS}" data-rows="${BAG_ROWS}" data-page="${bagPage}">${pageItems.map(i=>gridCell(s,i,esc,preferred,bagPos.get(i.id),reqCache)).join('')}${flaskHtml}</div>
   </div></div>
   ${right}</section>`;
 }

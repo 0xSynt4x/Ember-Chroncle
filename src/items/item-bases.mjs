@@ -116,20 +116,38 @@ export const SPECIAL_BASE_ENGLISH=new Set([
   'Imp Crown','Leyline Gloves','Nexus Gloves','Nightwind Slippers',
   'Penitent Mask','Sinistral Gloves','Sorrow Mask','Southswing Gloves',
   'Stormrider Boots','Taxing Gauntlets','Windbreak Boots','Winter Crown']);
+// Category groups/weights depend only on slot/weapon/level; cache
+// them so offline generation does not rebuild them per drop. Roll
+// count, order and comparisons are unchanged.
+const dropBaseCache=new Map();
 export function pickDropBase(slot,weaponType,level,rng){
-  const candidates=basesFor(slot,weaponType);
-  let eligible=candidates.filter(b=>b.dropLevel<=level);
-  if(!eligible.length)eligible=candidates.filter(b=>b.dropLevel===Math.min(...candidates.map(b=>b.dropLevel)));
-  const category=b=>b.weaponType?b.type:(b.type==='Shield'||b.type==='Quiver'?b.type:b.slot);
-  const groups=new Map();
-  for(const b of eligible){const k=category(b);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
-  const keys=[...groups.keys()];
-  const catWeight=k=>k==='Shield'?2:1;
-  let catRoll=rng()*keys.reduce((n,k)=>n+catWeight(k),0),chosen=keys.at(-1);
-  for(const k of keys){catRoll-=catWeight(k);if(catRoll<=0){chosen=k;break;}}
-  const group=groups.get(chosen);
-  const weighted=group.map(b=>({b,w:(1+Math.max(0,b.dropLevel)/25)*(SPECIAL_BASE_ENGLISH.has(b.english)?.03:1)}));
-  let roll=rng()*weighted.reduce((n,x)=>n+x.w,0);
+  const cacheKey=slot+'|'+(weaponType||'')+'|'+level;
+  let entry=dropBaseCache.get(cacheKey);
+  if(!entry){
+    const candidates=basesFor(slot,weaponType);
+    let eligible=candidates.filter(b=>b.dropLevel<=level);
+    if(!eligible.length)eligible=candidates.filter(b=>b.dropLevel===Math.min(...candidates.map(b=>b.dropLevel)));
+    const category=b=>b.weaponType?b.type:(b.type==='Shield'||b.type==='Quiver'?b.type:b.slot);
+    const groups=new Map();
+    for(const b of eligible){const k=category(b);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);}
+    const keys=[...groups.keys()];
+    const catWeight=k=>k==='Shield'?2:1;
+    entry={keys,catWeights:keys.map(catWeight),
+      catTotal:keys.reduce((n,k)=>n+catWeight(k),0),
+      weighted:new Map(keys.map(k=>[k,groups.get(k).map(b=>
+        ({b,w:(1+Math.max(0,b.dropLevel)/25)
+          *(SPECIAL_BASE_ENGLISH.has(b.english)?.03:1)}))]))};
+    for(const list of entry.weighted.values())
+      list.total=list.reduce((n,x)=>n+x.w,0);
+    dropBaseCache.set(cacheKey,entry);
+  }
+  let catRoll=rng()*entry.catTotal,chosen=entry.keys.at(-1);
+  for(let i=0;i<entry.keys.length;i++){
+    catRoll-=entry.catWeights[i];
+    if(catRoll<=0){chosen=entry.keys[i];break;}
+  }
+  const weighted=entry.weighted.get(chosen);
+  let roll=rng()*weighted.total;
   for(const x of weighted){roll-=x.w;if(roll<=0)return x.b;}
   return weighted.at(-1).b;
 }

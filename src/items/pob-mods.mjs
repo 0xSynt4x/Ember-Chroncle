@@ -27,6 +27,9 @@ for(const extra of ITEM_BASE_EXTRA){
 }
 const baseTypes = new Map([...ITEM_BASES,...UNIQUE_BASES,...ITEM_BASE_EXTRA].map(base => [base.id, base.type]));
 const pools = new Map();
+const poolIndexes = new WeakMap();
+const candidateCache = new Map();
+const eligibleCache = new WeakMap();
 const elevations = new WeakMap();
 const numberPattern = /-?\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g;
 const statRules = new Map();
@@ -854,10 +857,20 @@ function candidates(item, source = 'explicit') {
   const base = POB_BASE_TAGS[index];
   if (!base || !Object.hasOwn(sources,source)) return [];
   const baseType = baseTypes.get(item.baseId);
+  // Save validation asks for the same base pool once per affix; the
+  // influence scan + key build dominated that path. Memoize the pool
+  // lookup itself (pools below already memoize construction).
+  const memoKey = `${source}:${item.baseId}:${source === 'explicit' ? [...(item.influences || [])].sort().join(',') : ''}`;
+  const memoized = candidateCache.get(memoKey);
+  if (memoized) return memoized;
   const influences = source === 'explicit' ? Object.entries(base.influenceTags).filter(([id]) => item.influences?.includes(id)) : [];
   const cacheKey = source === 'bench' || source === 'essence' ? `${source}:${baseType}` :
     `${source}:${index}:${influences.map(([id]) => id).join(',')}`;
-  if (pools.has(cacheKey)) return pools.get(cacheKey);
+  if (pools.has(cacheKey)) {
+    const pool = pools.get(cacheKey);
+    candidateCache.set(memoKey, pool);
+    return pool;
+  }
   const byInfluence = new Map(influences.map(([id,tag]) => [tag,id]));
   const tags = new Set([...base.tags, ...byInfluence.keys()]);
   const matches = ([tag]) => tags.has(tag);
@@ -904,6 +917,7 @@ function candidates(item, source = 'explicit') {
   }
   if (upgrades.length) indexElevations(pool, upgrades);
   pools.set(cacheKey, pool);
+  candidateCache.set(memoKey, pool);
   return pool;
 }
 
@@ -941,11 +955,29 @@ function addedSpawnTags(item) {
 
 function eligible(pool, item, side, usedGroups, ignoreRestrictions = false, source = 'explicit') {
   const restrictions = ignoreRestrictions ? new Set() : pobRestrictionFlags(item);
+  const addedTags = addedSpawnTags(item);
+  // Offline batches generate hundreds of items from the same bases.
+  // Eligibility depends only on this key (the pool already encodes base
+  // and influences), so reuse the filtered pool instead of rescanning
+  // every candidate for every affix roll. Return a copy: some callers
+  // splice their pool.
+  // baseId/influences stay in the key: bench/essence pools are shared
+  // by item type, but the added-tag reweight below reads this base's
+  // own spawn tags.
+  const cacheKey = [item.baseId,[...(item.influences||[])].sort().join(','),
+    side || '', item.level, source, ignoreRestrictions ? 1 : 0,
+    [...usedGroups].sort().join(','), [...restrictions].sort().join(','),
+    [...addedTags].sort().join(',')].join('|');
+  let byKey = eligibleCache.get(pool);
+  if (!byKey) { byKey = new Map(); eligibleCache.set(pool, byKey); }
+  const cached = byKey.get(cacheKey);
+  if (cached) return cached.slice();
+  const remember = result => { byKey.set(cacheKey, result); return result.slice(); };
   const basic = def => (!side || def.side === side) && def.level <= item.level &&
     !usedGroups.has(def.group) && !def.modifierGroups.some(group => usedGroups.has(group)) &&
     !modIsRestricted(def, restrictions);
-  const added = addedSpawnTags(item);
-  if (!added.size) return pool.filter(basic);
+  const added = addedTags;
+  if (!added.size) return remember(pool.filter(basic));
   const base = POB_BASE_TAGS[baseIds.get(item?.baseId)];
   const tags = new Set(base?.tags || []);
   if (source === 'explicit' && base) {
@@ -966,7 +998,7 @@ function eligible(pool, item, side, usedGroups, ignoreRestrictions = false, sour
     if (weight <= 0) continue;
     result.push(weight === def.weight ? def : {...def, weight});
   }
-  return result;
+  return remember(result);
 }
 
 function elevationFor(item, originalId, allowRestricted = false) {
@@ -985,7 +1017,18 @@ function available(item, id, allowRestricted = false) {
     const upgrade = elevations.get(candidates(item))?.byId.get(id);
     return upgrade && elevationFor(item, upgrade.originalId, allowRestricted);
   }
-  const entry = def && candidates(item, def.source).find(entry => entry.id === id && entry.level <= item.level);
+  let entry;
+  if (def) {
+    const pool = candidates(item, def.source);
+    let index = poolIndexes.get(pool);
+    if (!index) {
+      index = new Map();
+      for (const candidate of pool) if (!index.has(candidate.id)) index.set(candidate.id, candidate);
+      poolIndexes.set(pool, index);
+    }
+    const found = index.get(id);
+    entry = found && found.level <= item.level ? found : undefined;
+  }
   return entry && (allowRestricted || def.source === 'veiled' ||
     !modIsRestricted(entry, pobRestrictionFlags(item))) ? entry : undefined;
 }

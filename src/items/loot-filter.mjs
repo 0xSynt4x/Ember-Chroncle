@@ -52,7 +52,7 @@ function stripComment(raw) {
   return raw;
 }
 
-export function parseLootFilter(text) {
+function parseLootFilterUncached(text) {
   const blocks = [];
   const unsupported = new Map(); // 条件名 -> 出现次数
   let current = null;
@@ -96,6 +96,25 @@ export function parseLootFilter(text) {
       unsupportedBlocks: blocks.filter(b => b.unsupported).length,
     },
   };
+}
+
+// Preset/custom texts are large (137-174 KB) and save validation parses
+// the library plus the current filter on every save. Parsed filters are
+// treated as immutable by every caller, so cache by exact text (bounded).
+const parsedFilterCache = new Map();
+export function parseLootFilter(text) {
+  const key = String(text || '');
+  const hit = parsedFilterCache.get(key);
+  if (hit) {
+    parsedFilterCache.delete(key);
+    parsedFilterCache.set(key, hit);
+    return hit;
+  }
+  const parsed = parseLootFilterUncached(key);
+  parsedFilterCache.set(key, parsed);
+  while (parsedFilterCache.size > 8)
+    parsedFilterCache.delete(parsedFilterCache.keys().next().value);
+  return parsed;
 }
 
 const RARITY_ORDER = {normal: 0, magic: 1, rare: 2, unique: 3};
@@ -192,28 +211,95 @@ function itemClasses(item) {
   return classes;
 }
 
+// Per-item features are computed once per decision instead of once per
+// block: a preset has 472-694 blocks, and Class/BaseType/socket groups
+// used to be rebuilt for every one of them (offline batches decide
+// 400 items against the whole preset).
+function itemFeatures(item) {
+  const features = {};
+  const lazy = (key, make) => () => {
+    if (!(key in features)) features[key] = make();
+    return features[key];
+  };
+  features.classes = lazy('classesValue', () => itemClasses(item));
+  features.names = lazy('namesValue', () => {
+    const base = baseDefinition(item);
+    const unique = item.rarity === 'unique' ? pobUniqueDefinition(item) : null;
+    return [item.baseName, item.name, item.englishName,
+      base?.english, base?.name, unique?.english, unique?.baseName, unique?.name]
+      .filter(Boolean).map(n => String(n).toLowerCase());
+  });
+  features.groups = lazy('groupsValue', () => socketGroups(item));
+  features.size = lazy('sizeValue', () => itemSize(item));
+  features.dropLevel = lazy('dropLevelValue',
+    () => baseDefinition(item)?.dropLevel ?? item.dropLevel ?? 0);
+  features.explicitNames = lazy('explicitNamesValue', () =>
+    [...(item.prefixes || []), ...(item.suffixes || [])]
+      .flatMap(a => a.artisan === 'veiled' && a.unveiled !== true
+        ? ['veiled', 'of the veil'] : [String(a.name || '').toLowerCase()]));
+  features.fractured = lazy('fracturedValue', () =>
+    [...(item.prefixes || []), ...(item.suffixes || [])].some(a => a.fractured));
+  features.replica = lazy('replicaValue', () =>
+    String(pobUniqueDefinition(item)?.english || '').startsWith('Replica '));
+  features.eldritch = side => {
+    const key = 'eldritch-' + side;
+    if (!(key in features)) features[key] = eldritchRank(item, side);
+    return features[key];
+  };
+  return features;
+}
+
+// Condition values are pre-lowered/pre-parsed once per parsed filter.
+// Blocks keep their original order (Continue semantics); conditions
+// inside a block are pure ANDs, so cheap checks run first and the
+// expensive Class/BaseType/socket checks only run when they can matter.
+const CONDITION_COST = {Rarity:0, ItemLevel:0, AreaLevel:0, MapTier:0,
+  Quality:0, Corrupted:0, Identified:0, Mirrored:0, StackSize:0,
+  GemLevel:0, AnyEnchantment:0, HasInfluence:1, DropLevel:1, Width:1,
+  Height:1, CorruptedMods:1, BaseDefencePercentile:1, FracturedItem:1,
+  Replica:1, GemQualityType:0, SynthesisedItem:0, BlightedMap:0,
+  UberBlightedMap:0, Scourged:0, AlternateQuality:0,
+  EnchantmentPassiveNum:0, EnchantmentPassiveNode:0,
+  HasSearingExarchImplicit:2, HasEaterOfWorldsImplicit:2,
+  Sockets:3, LinkedSockets:3, SocketGroup:3, Class:4, BaseType:4,
+  HasExplicitMod:4};
+const compiledFilters = new WeakMap();
+function compiledBlocks(parsed) {
+  let blocks = compiledFilters.get(parsed);
+  if (blocks) return blocks;
+  blocks = parsed.blocks.map(block => ({
+    action: block.action, continue: block.continue,
+    unsupported: block.unsupported,
+    conditions: block.conditions.map(cond => ({
+      name: cond.name, op: cond.op, values: cond.values,
+      lower: cond.values.map(v => String(v).toLowerCase()),
+      nums: cond.values.map(v => Number(v)),
+      sockets: cond.values.map(v => socketValue(v)),
+      rarities: cond.values.map(v => RARITY_NAMES[String(v).toLowerCase()]),
+      need: Number(cond.values.find(v => /^\d+$/.test(v))) || 0,
+    })).sort((a, b) => (CONDITION_COST[a.name] ?? 2)
+      - (CONDITION_COST[b.name] ?? 2)),
+  }));
+  compiledFilters.set(parsed, blocks);
+  return blocks;
+}
+
 // item: 本作装备/通货伪物品；ctx: {areaLevel, mapTier}
-function matchCondition(cond, item, ctx) {
+function matchCondition(cond, item, ctx, features) {
   const {name, op, values} = cond;
   const num = v => Number(v);
   switch (name) {
     case 'Rarity': {
       const actual = RARITY_ORDER[item.rarity] ?? 0;
-      return values.some(v => {
-        const rarity = RARITY_NAMES[String(v).toLowerCase()];
-        return rarity !== undefined && compare(actual, op, RARITY_ORDER[rarity]);
-      });
+      return cond.rarities.some(rarity =>
+        rarity !== undefined && compare(actual, op, RARITY_ORDER[rarity]));
     }
-    case 'ItemLevel': return values.some(v => compare(item.level || 0, op, num(v)));
-    case 'DropLevel': {
-      const dropLevel = baseDefinition(item)?.dropLevel ?? item.dropLevel ?? 0;
-      return values.some(v => compare(dropLevel, op, num(v)));
-    }
-    case 'Quality': return values.some(v => compare(item.quality || 0, op, num(v)));
+    case 'ItemLevel': return cond.nums.some(n => compare(item.level || 0, op, n));
+case 'DropLevel': return cond.nums.some(n => compare(features.dropLevel(), op, n));
+    case 'Quality': return cond.nums.some(n => compare(item.quality || 0, op, n));
     case 'Sockets': {
-      const pool = socketGroups(item).flat();
-      return values.some(v => {
-        const parsed = socketValue(v);
+      const pool = features.groups().flat();
+      return cond.sockets.some(parsed => {
         if (!parsed) return false;
         if (parsed.count !== null && !compare(pool.length, op, parsed.count)) {
           return false;
@@ -222,40 +308,38 @@ function matchCondition(cond, item, ctx) {
       });
     }
     case 'LinkedSockets': {
-      const linked = Math.max(0, ...socketGroups(item).map(g => g.length));
-      return values.some(v => compare(linked, op, num(v)));
+      const linked = Math.max(0, ...features.groups().map(g => g.length));
+      return cond.nums.some(n => compare(linked, op, n));
     }
     case 'SocketGroup': {
-      const groups = socketGroups(item);
-      return values.some(v => {
-        const parsed = socketValue(v);
+      const groups = features.groups();
+      return cond.sockets.some(parsed => {
         if (!parsed) return false;
         return groups.some(group =>
           (parsed.count === null || compare(group.length, op, parsed.count)) &&
           colorsFit(parsed.colors, group));
       });
     }
-    case 'Width': return values.some(v =>
-      compare(item.width ?? itemSize(item).w, op, num(v)));
-    case 'Height': return values.some(v =>
-      compare(item.height ?? itemSize(item).h, op, num(v)));
+    case 'Width': return cond.nums.some(n =>
+      compare(item.width ?? features.size().w, op, n));
+    case 'Height': return cond.nums.some(n =>
+      compare(item.height ?? features.size().h, op, n));
     case 'Corrupted': return values.some(v => boolValue(v) === !!item.corrupted);
     case 'Identified': return values.some(v => boolValue(v) === true); // 本作掉落默认已鉴定
-    case 'AreaLevel': return values.some(v => compare(ctx.areaLevel || 0, op, num(v)));
-    case 'MapTier': return values.some(v => compare(ctx.mapTier || 0, op, num(v)));
-    case 'StackSize': return values.some(v => compare(item.stackSize || 1, op, num(v)));
-    case 'GemLevel': return values.some(v => compare(item.gemLevel || 0, op, num(v)));
+    case 'AreaLevel': return cond.nums.some(n => compare(ctx.areaLevel || 0, op, n));
+    case 'MapTier': return cond.nums.some(n => compare(ctx.mapTier || 0, op, n));
+    case 'StackSize': return cond.nums.some(n => compare(item.stackSize || 1, op, n));
+    case 'GemLevel': return cond.nums.some(n => compare(item.gemLevel || 0, op, n));
     case 'AnyEnchantment': return values.some(v => boolValue(v) === !!(item.enchant > 0));
     case 'HasInfluence': {
       const influences = item.influences || [];
-      return values.some(v => String(v).toLowerCase() === 'none'
+      return cond.lower.some(value => value === 'none'
         ? influences.length === 0
-        : influences.includes(String(v).toLowerCase()));
+        : influences.includes(value));
     }
     case 'Class': {
-      const classes = itemClasses(item);
-      return values.some(v => {
-        const value = String(v).toLowerCase();
+      const classes = features.classes();
+      return cond.lower.some(value => {
         if (!value) return false;
         return op === '=='
           ? classes.has(value)
@@ -263,13 +347,8 @@ function matchCondition(cond, item, ctx) {
       });
     }
     case 'BaseType': {
-      const base = baseDefinition(item);
-      const unique = item.rarity === 'unique' ? pobUniqueDefinition(item) : null;
-      const names = [item.baseName, item.name, item.englishName,
-        base?.english, base?.name, unique?.english, unique?.baseName, unique?.name]
-        .filter(Boolean).map(n => String(n).toLowerCase());
-      return values.some(v => {
-        const value = String(v).toLowerCase();
+      const names = features.names();
+      return cond.lower.some(value => {
         if (!value) return false;
         return names.some(n => op === '==' ? n === value : n.includes(value));
       });
@@ -278,29 +357,25 @@ function matchCondition(cond, item, ctx) {
       // 值是词缀英文名（Merciless / of the Underground / Catarina's Veiled…），
       // 可带计数运算符：HasExplicitMod >=3 "A" "B" 表示命中词缀数 >=3。
       // 本作词缀 name 即 PoB 英文名；未揭露隐匿按 Veiled / of the Veil 计。
-      const names = [...(item.prefixes || []), ...(item.suffixes || [])]
-        .flatMap(a => a.artisan === 'veiled' && a.unveiled !== true
-          ? ['veiled', 'of the veil'] : [String(a.name || '').toLowerCase()]);
-      const wanted = values.map(v => String(v).toLowerCase());
-      const hits = names.filter(n => wanted.includes(n)).length;
+      const names = features.explicitNames();
+      const hits = names.filter(n => cond.lower.includes(n)).length;
       if (op === '=') return hits > 0;
-      const need = Number(values.find(v => /^\d+$/.test(v))) || 0;
-      return hits > 0 && compare(hits, op, need);
+      return hits > 0 && compare(hits, op, cond.need);
     }
     case 'HasSearingExarchImplicit':
     case 'HasEaterOfWorldsImplicit': {
       const side = name === 'HasSearingExarchImplicit' ? 'ember' : 'ichor';
-      return values.some(v => compare(eldritchRank(item, side), op, num(v)));
+      return cond.nums.some(n => compare(features.eldritch(side), op, n));
     }
     case 'Mirrored': return values.some(v => boolValue(v) === !!item.mirrored);
     case 'FracturedItem': return values.some(v => boolValue(v) ===
-      [...(item.prefixes || []), ...(item.suffixes || [])].some(a => a.fractured));
-    case 'CorruptedMods': return values.some(v =>
-      compare(item.corruptionMods?.length || 0, op, num(v)));
-    case 'BaseDefencePercentile': return values.some(v =>
-      compare(Math.round(((item.defenseRoll ?? 1) - 0.9) / 0.2 * 100), op, num(v)));
+      features.fractured());
+    case 'CorruptedMods': return cond.nums.some(n =>
+      compare(item.corruptionMods?.length || 0, op, n));
+    case 'BaseDefencePercentile': return cond.nums.some(n =>
+      compare(Math.round(((item.defenseRoll ?? 1) - 0.9) / 0.2 * 100), op, n));
     case 'Replica': return values.some(v => boolValue(v) ===
-      String(pobUniqueDefinition(item)?.english || '').startsWith('Replica '));
+      features.replica());
     case 'GemQualityType': return values.some(v =>
       String(v).toLowerCase() === 'normal');
     // 本作没有的系统：合成装备、瘟疫/超级瘟疫地图、灾变、异形品质、
@@ -308,7 +383,7 @@ function matchCondition(cond, item, ctx) {
     case 'SynthesisedItem': case 'BlightedMap': case 'UberBlightedMap':
     case 'Scourged': case 'AlternateQuality':
       return values.some(v => boolValue(v) === false);
-    case 'EnchantmentPassiveNum': return values.some(v => compare(0, op, num(v)));
+    case 'EnchantmentPassiveNum': return cond.nums.some(n => compare(0, op, n));
     case 'EnchantmentPassiveNode': return false;
     default: return false;
   }
@@ -317,10 +392,11 @@ function matchCondition(cond, item, ctx) {
 // 返回 'sell' | 'keep' | null（无规则命中）
 export function filterDecision(parsed, item, ctx = {}) {
   if (!parsed?.blocks?.length) return null;
+  const features = itemFeatures(item);
   let continued = null; // 最近命中的 Continue 块决定，后续命中覆盖它
-  for (const block of parsed.blocks) {
+  for (const block of compiledBlocks(parsed)) {
     if (block.unsupported) continue;
-    if (!block.conditions.every(c => matchCondition(c, item, ctx))) continue;
+    if (!block.conditions.every(c => matchCondition(c, item, ctx, features))) continue;
     const decision = block.action === 'hide' ? 'sell' : 'keep';
     if (!block.continue) return decision;
     continued = decision;
