@@ -193,11 +193,11 @@ test('unsocketing returns the instance to the derived inventory', () => {
   });
 });
 
-test('dangling and duplicate socket references fail validation', () => {
+test('dangling references tolerated as orphans, duplicates fail validation', () => {
   const state = newState();
   const instance = createGemInstance(state, 'fireball');
   state.equipment.weapon.sockets.gemIds = ['missing', null];
-  assert.throws(() => validateGemInstances(state), /不存在/);
+  assert.equal(validateGemInstances(state), true);
 
   state.equipment.weapon.sockets.gemIds = [instance.id, instance.id];
   assert.throws(() => validateGemInstances(state), /重复引用/);
@@ -224,8 +224,10 @@ test('layout, sequence and stale references are validated before mutation', () =
   assert.throws(() => validateGemInstances(state), /序列号/);
   assert.throws(() => createGemInstance(state, 'fireball'), /序列号/);
   state.sequence = 0;
+  // Orphan reference tolerated (dead gem data, socket clearable by
+  // unsocketing) instead of bricking validation/saving.
   state.equipment.weapon.sockets.gemIds = ['missing', null];
-  assert.throws(() => createGemInstance(state, 'fireball'), /不存在/);
+  assert.ok(createGemInstance(state, 'fireball').id);
   state.equipment.weapon.sockets.gemIds = undefined;
   state.equipment.helmet.sockets = {colors: ['蓝'], gemIds: [null], links: 1};
   assert.throws(() => validateGemInstances(state));

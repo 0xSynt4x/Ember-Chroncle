@@ -310,9 +310,12 @@ test('save validation rejects invalid links, colors, references, duplicate insta
     assert.throws(() => roundTrip(invalid), /插槽|连组/);
   }
 
+  // Orphan reference (gem data gone): tolerated so shared-stash
+  // equipment taken out stays savable; unsocket clears it.
   const missingInstance = structuredClone(state);
   missingInstance.equipment.weapon.sockets.gemIds[0] = 'gem-missing';
-  assert.throws(() => roundTrip(missingInstance), /不存在的宝石实例/);
+  assert.equal(roundTrip(missingInstance).equipment.weapon.sockets.gemIds[0],
+    'gem-missing');
 
   const duplicateInstance = structuredClone(state);
   duplicateInstance.equipment.weapon.sockets.gemIds[1] = duplicateInstance.equipment.weapon.sockets.gemIds[0];

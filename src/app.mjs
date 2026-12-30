@@ -1991,7 +1991,7 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'gem-socket':case 'gem-unsocket':{
-      if(a==='gem-unsocket'&&!heldState){
+      if(a==='gem-unsocket'&&!heldState&&!target.dataset.orphanGem){
         const source=dragSource(target);
         if(source){const r=target.getBoundingClientRect();
           pickUp(source,{clientX:r.left+r.width/2,clientY:r.top+r.height/2});}

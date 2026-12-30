@@ -240,11 +240,12 @@ function socketReferences(state, includeStash = false) {
       // distinct gems; normalizeGemOwnership renames the shared one.
       const instance = inStash && shared && own && own !== shared ? shared : own ?? shared;
       if (instanceId === undefined || !instance) {
-        if (inStash) {
-          references.push({layout, index, instanceId, instance: null, inStash});
-          continue;
-        }
-        throw new Error('插槽引用了不存在的宝石实例：' + instanceId);
+        // Orphan reference tolerated in every container: shared-stash
+        // equipment with a dead reference can be taken into the bag
+        // or equipped, and saving must not fail on it. The socket
+        // shows an unknown placeholder; unsocketing clears it.
+        references.push({layout, index, instanceId, instance: null, inStash});
+        continue;
       }
       if (seenInstances.has(instance)) {
         throw new Error('宝石实例被多个插槽重复引用：' + instanceId);
@@ -486,9 +487,9 @@ export function socketGemInstance(state, target) {
     const currentInstanceId = targetLayout.gemIds?.[socketIndex] ?? null;
     const displaced = references.find(reference =>
       reference.layout === targetLayout && reference.index === socketIndex)?.instance ?? null;
-    if (currentInstanceId !== null && !displaced) {
-      throw new Error('该孔的宝石数据缺失，已保留不删除。');
-    }
+    // Orphan reference (instance data gone everywhere): socketing over
+    // it clears the dead reference instead of blocking the socket
+    // forever (2026-12-30 user report gem-3813).
     const incoming = gemInstance(state, instanceId);
     const source = references.find(reference => reference.instance === incoming);
     if (source?.layout !== targetLayout || source.index !== socketIndex) {
@@ -496,7 +497,9 @@ export function socketGemInstance(state, target) {
       updates.set(targetLayout, [[socketIndex, instanceId]]);
       if (source) {
         const sourceUpdates = updates.get(source.layout) ?? [];
-        sourceUpdates.push([source.index, currentInstanceId]);
+        // Swap only a real displaced gem back; an orphan reference
+        // is cleared, never moved into the source socket.
+        sourceUpdates.push([source.index, displaced ? currentInstanceId : null]);
         updates.set(source.layout, sourceUpdates);
       }
       for (const layout of updates.keys()) assertMutableGemIds(layout);
@@ -535,9 +538,10 @@ export function unsocketGemInstance(state, target) {
     const instanceId = layout.gemIds?.[socketIndex] ?? null;
     const removed = references.find(reference =>
       reference.layout === layout && reference.index === socketIndex)?.instance ?? null;
-    if (instanceId !== null && !removed) {
-      throw new Error('该孔的宝石数据缺失，已保留不删除。');
-    }
+    // Orphan reference: the gem data no longer exists anywhere, so
+    // unsocketing clears the dead reference and frees the socket;
+    // the equipment itself is untouched (2026-12-30 gem-3813).
+    const orphanCleared = instanceId !== null && !removed;
     if (instanceId !== null) {
       assertMutableGemIds(layout);
       const gemIds = changedGemIds(layout, [[socketIndex, null]]);
@@ -547,9 +551,12 @@ export function unsocketGemInstance(state, target) {
     }
     return {
       ok:true,
-      message:instanceId === null ? '插槽为空。' : '宝石已卸回仓库。',
+      message:instanceId === null ? '插槽为空。'
+        : orphanCleared ? '该孔的宝石数据已缺失，失效引用已清除，孔已空出。'
+        : '宝石已卸回仓库。',
       instanceId: removed?.id ?? null,
       instance: removed,
+      ...(orphanCleared ? {orphanCleared} : {}),
     };
   } catch (error) {
     return {ok:false,message:error.message};

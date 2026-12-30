@@ -140,18 +140,45 @@ export class CharacterStore {
       .flatMap(item=>item.sockets?.gemIds||[]).filter(Boolean));
     const stashRefs=[...new Set((state.stash||[])
       .flatMap(item=>item.sockets?.gemIds||[]).filter(Boolean))];
-    const missing=stashRefs.filter(id=>!state.sharedGemInstances[id]&&
-      (!state.gemInstances?.[id]||ownReferenced.has(id)));
+    const missing=stashRefs.filter(id=>!state.sharedGemInstances[id]);
     if(missing.length){
+      // Deep harvest: an instance may sit nested anywhere in another
+      // character's save (shared table under a mismatched key, old
+      // sandbox copies), not only in the two top-level tables.
+      const wanted=new Set(missing);
+      const best=new Map();
+      const harvest=(node,depth=0)=>{
+        if(!node||typeof node!=='object'||depth>12)return;
+        if(plainObject(node)&&wanted.has(node.id)
+          &&typeof node.definitionId==='string'
+          &&Number.isSafeInteger(node.level)
+          &&Number.isSafeInteger(node.xp)
+          &&Number.isSafeInteger(node.quality)){
+          // Several stale copies may exist; keep the most progressed.
+          const prev=best.get(node.id);
+          const score=n=>n.level*1e9+n.xp*100+n.quality;
+          if(!prev||score(node)>score(prev))best.set(node.id,clone(node));
+          return;
+        }
+        for(const value of Object.values(node))harvest(value,depth+1);
+      };
+      harvest(state.sharedGemInstances);
       for(const character of characters||[]){
         let save=null;
         try{save=JSON.parse(character.save);}catch{/* skip */}
-        for(const table of [save?.sharedGemInstances,save?.gemInstances]){
-          if(!plainObject(table))continue;
-          for(const id of missing)
-            if(!state.sharedGemInstances[id]&&plainObject(table[id]))
-              state.sharedGemInstances[id]=clone(table[id]);
-        }
+        if(save)harvest(save);
+      }
+      for(const [id,instance] of best){
+        const own=state.gemInstances?.[id];
+        // Own unreferenced gem with an identical harvested copy is
+        // this character's own stash gem; a differing copy means the
+        // stash gem is another character's same-id gem (collision),
+        // so it enters the shared table and gets renamed there.
+        const foreign=!own||ownReferenced.has(id)
+          ||own.definitionId!==instance.definitionId
+          ||own.level!==instance.level||own.xp!==instance.xp
+          ||own.quality!==instance.quality;
+        if(foreign)state.sharedGemInstances[id]=instance;
       }
     }
     normalizeGemOwnership(state);

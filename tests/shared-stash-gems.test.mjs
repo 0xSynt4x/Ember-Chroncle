@@ -87,13 +87,50 @@ test('装入共享装备的宝石随装备共享，他人可卸', () => {
   store.save(idB, b);
 });
 
-test('无来源的孤儿引用保留不删，卸下拒绝不误吞', () => {
+test('无来源孤儿引用可卸下清孔，装备不丢，压孔装入同口径', () => {
   const state = createGame('shadow', 55);
   const orphan = robe(state, 'item-orphan');
-  orphan.sockets.gemIds[0] = 'gem-9999';
+  orphan.sockets.gemIds[0] = 'gem-3813';
   state.stash.push(orphan);
+  assert.match(socketOverlayHtml(state, orphan), /data-orphan-gem="gem-3813"/,
+    '孤儿孔显示未知占位可点，不装空孔');
   const result = perform(state, 'gem-unsocket',
     {itemId: 'item-orphan', index: 0});
-  assert.equal(result.ok, false);
-  assert.equal(orphan.sockets.gemIds[0], 'gem-9999', '引用保留不删除');
+  assert.ok(result.ok, result.message);
+  assert.equal(orphan.sockets.gemIds[0], null, '失效引用清除孔空出');
+  assert.ok(state.stash.some(item => item.id === 'item-orphan'), '装备不丢');
+  // 压孤儿孔装入真宝石：失效引用被替换，不移到来源孔。
+  orphan.sockets.gemIds[1] = 'gem-3814';
+  const gem = gemInventory(state)[0];
+  const socketed = perform(state, 'gem-socket',
+    {itemId: 'item-orphan', index: 1, id: gem.id});
+  assert.ok(socketed.ok, socketed.message);
+  assert.equal(orphan.sockets.gemIds[1], gem.id);
+});
+
+test('深层救援：实例嵌在其他角色存档任意层也能找回', () => {
+  const mem = storage();
+  const store = new CharacterStore(mem);
+  const a = createGame('shadow', 66);
+  const idA = store.create(a, '甲');
+  const gem = gemInventory(a)[0];
+  gem.level = 9;
+  a.stash.push(robe(a, 'item-deep'));
+  assert.ok(perform(a, 'gem-socket',
+    {itemId: 'item-deep', index: 0, id: gem.id}).ok);
+  store.save(idA, a);
+  // 模拟旧名册：无共享表，实例只嵌在甲存档的深层副本里。
+  const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
+  delete roster.sharedGemInstances;
+  const saveA = JSON.parse(roster.characters[0].save);
+  const instance = saveA.sharedGemInstances[gem.id];
+  delete saveA.sharedGemInstances;
+  saveA.sandboxCopy = {nested: [{gemBackup: instance}]};
+  roster.characters[0].save = JSON.stringify(saveA);
+  mem.values.set(CHARACTER_KEY, JSON.stringify(roster));
+  const b = createGame('witch', 77);
+  new CharacterStore(mem).create(b, '乙');
+  const deep = b.stash.find(item => item.id === 'item-deep');
+  const found = gemInstance(b, deep.sockets.gemIds[0]);
+  assert.equal(found.level, 9, '深层嵌套实例被救援');
 });
