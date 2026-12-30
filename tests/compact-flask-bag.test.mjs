@@ -47,7 +47,7 @@ test('行囊卡片去掉：本体页签+设置按钮，功能全在设置弹窗'
     esc:String,icon:name=>`<svg data-icon="${name}"></svg>`,
     lootControl:()=>'<button data-action="loot-filter-open">过滤器</button>',flaskCount:0,
   });
-  for(const needle of ['过滤器','批量出售','data-action="bag-organize"','data-action="legends"',
+  for(const needle of ['过滤器','出售全部','data-action="salvage-bulk"','data-action="bag-organize"','data-action="legends"',
     'data-action="filter"','id="bag-search"','id="bag-count"','id="bag-results"'])
     assert.ok(panel.includes(needle),`设置弹窗缺 ${needle}`);
   // 弹窗动作接线：打开、筛选刷新、齿轮防拖拽

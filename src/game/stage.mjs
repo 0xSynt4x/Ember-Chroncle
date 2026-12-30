@@ -20,10 +20,10 @@ export function landscape(s){
   return `<div class="stage" aria-hidden="true" data-location="${zone}">
     ${scenery(zone)}${sparks}
     <div class="stage-floor">
-      <div class="summon-party" aria-hidden="true"></div><b class="ally-damage-num"></b>
+      <div class="summon-party" aria-hidden="true"></div>
       <div class="fighter player" id="player-art"><span class="actor-ring"></span>${hero(s.classId,s.equipment.weapon?.weaponType)}<i class="battle-ward"></i></div>
       <div class="fighter rival" id="rival-art"></div>
-      ${fire}<div class="skill-trace"></div><div class="contact"></div><b class="damage-num"></b><b class="wound-num"></b>
+      ${fire}<div class="skill-trace"></div><div class="contact"></div><div class="damage-float-layer" aria-hidden="true"></div>
     </div>
   </div>`;
 }
@@ -34,10 +34,39 @@ function play(node,frames,duration=300,delay=0){
   node.getAnimations().filter(a=>a.id==='strike').forEach(a=>a.cancel());
   node.animate(frames,{duration,delay,easing:'cubic-bezier(.15,.65,.32,1)',id:'strike'});
 }
-function floating(node,text,crit=false,html=false){
-  if(html)node.innerHTML=text;else node.textContent=text;
-  node.classList.toggle('critical',crit);
-  play(node,[{opacity:0,transform:'translate(-50%, 6px) scale(.7)'},{opacity:1,transform:'translate(-50%, -5px) scale(1.14)',offset:.16},{opacity:1,transform:'translate(-50%, -14px)',offset:.68},{opacity:0,transform:'translate(-50%, -32px)'}],680);
+// 伤害数字独立飘字（2026-12-30 用户拍板）：每个数字一个元素，
+// 朝上飘 1.66s 淡化消失，互不覆盖；横向按序号错位防重叠。
+export const DAMAGE_FLOAT_MS=1660;
+const dotLabels={chaos:'混沌持续',fire:'火焰持续',poison:'毒持续',bleed:'流血持续',cold:'冰霜持续',lightning:'闪电持续',physical:'物理持续'};
+function spawnFloat(layer,content,{cls='',left=60,seq=0,html=false}={}){
+  if(!layer)return;
+  while(layer.children.length>=90)layer.firstElementChild.remove();
+  const node=document.createElement('b');
+  node.className='float-num '+cls;
+  if(html)node.innerHTML=content;else node.textContent=content;
+  const jitter=((seq*37)%17-8)*0.9;
+  node.style.left=(left+jitter)+'%';
+  node.style.bottom=`calc(var(--foot) + var(--actor)*.87 + ${(seq*13)%5*4}px)`;
+  layer.append(node);
+  const animation=node.animate([
+    {opacity:0,transform:'translate(-50%, 8px) scale(.72)'},
+    {opacity:1,transform:'translate(-50%, -6px) scale(1.12)',offset:.1},
+    {opacity:1,transform:'translate(-50%, -38px) scale(1)',offset:.62},
+    {opacity:0,transform:'translate(-50%, -68px) scale(.96)'},
+  ],{duration:DAMAGE_FLOAT_MS,easing:'cubic-bezier(.15,.65,.32,1)'});
+  animation.onfinish=()=>node.remove();
+  setTimeout(()=>node.remove(),DAMAGE_FLOAT_MS+400);
+}
+function spawnDamageEvent(layer,event){
+  const amount=Math.round(event.amount).toLocaleString('zh-CN');
+  if(event.kind==='ally')
+    spawnFloat(layer,amount,{cls:'ally-damage-num'+(event.crit?' critical':''),left:50,seq:event.seq});
+  else if(event.kind==='dot')
+    spawnFloat(layer,`${dotLabels[event.category]||'持续'} ${amount}`,
+      {cls:`dot-num dot-${event.category||'chaos'}`,left:60,seq:event.seq});
+  else
+    spawnFloat(layer,`${event.crit?'暴击 ':''}${amount}`,
+      {cls:'direct-num'+(event.crit?' critical':''),left:60,seq:event.seq});
 }
 function animateMinionExplosion(rival){
   const burst=document.createElement('i');burst.className='minion-explosion';rival.append(burst);
@@ -243,35 +272,43 @@ export function updateStage(s,t,stats=t){
     play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],250);
     play(el('.contact'),[{opacity:1,transform:'scale(.2)'},{opacity:.92,transform:'scale(1)',offset:.22},{opacity:0,transform:'scale(1.4)'}],200,60);
     if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
-    const crit=float.critDirect>0;
-    const parts=[];
-    if(float.direct>0)parts.push(`<span class="direct-num">${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}</span>`);
-    const dotLabels={chaos:'混沌持续',fire:'火焰持续',poison:'毒持续',bleed:'流血持续',cold:'冰霜持续',lightning:'闪电持续',physical:'物理持续'};
-    const dotParts=float.dotParts&&Object.keys(float.dotParts).length?float.dotParts:(float.dot>0?{chaos:float.dot}:{});
-    for(const [category,amount] of Object.entries(dotParts))
-      if(amount>0)parts.push(`<span class="dot-num dot-${category}">${dotLabels[category]||'持续'} ${Math.round(amount).toLocaleString('zh-CN')}</span>`);
-    floating(el('.damage-num'),parts.join('<span class="damage-plus"> + </span>'),crit,true);
+    if(s.damageFloatMerged){
+      // 合并简化：同拍直击+持续合成一个数字（仍飘 1.66s）。
+      const crit=float.critDirect>0;
+      const parts=[];
+      if(float.direct>0)parts.push(`<span class="direct-num">${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}</span>`);
+      const dotParts=float.dotParts&&Object.keys(float.dotParts).length?float.dotParts:(float.dot>0?{chaos:float.dot}:{});
+      for(const [category,amount] of Object.entries(dotParts))
+        if(amount>0)parts.push(`<span class="dot-num dot-${category}">${dotLabels[category]||'持续'} ${Math.round(amount).toLocaleString('zh-CN')}</span>`);
+      if(float.ally>0)parts.push(`<span class="ally-damage-num">召唤 ${Math.round(float.ally).toLocaleString('zh-CN')}</span>`);
+      spawnFloat(el('.damage-float-layer'),parts.join('<span class="damage-plus"> + </span>'),
+        {cls:'damage-num'+(crit?' critical':''),left:60,seq:Math.round(float.at*4),html:true});
+    }
   }
+  // 独立飘字：逐条消费伤害事件（含召唤），每条一个数字。
+  const floatEvents=s.damageFloatEvents||[];
+  const lastSeq=prev?.floatSeq??(floatEvents.at(-1)?.seq||0);
+  if(ready&&prev&&!s.damageFloatMerged)
+    for(const event of floatEvents)if(event.seq>lastSeq)spawnDamageEvent(el('.damage-float-layer'),event);
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
     const old=rival.firstElementChild;if(old)setTimeout(()=>old.remove(),215);
   }
   if(ready&&struck){
     if(!fresh)play(rival,[{transform:'none'},{transform:'translateX(-17%)',offset:.3},{transform:'none'}],300);
-    floating(el('.wound-num'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡');
+    spawnFloat(el('.damage-float-layer'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡',{cls:'wound-num',left:39,seq:Math.round(wound.at*4)});
   }
   syncSummons(arena,s,stats,ready);
   const allyDamage=float&&s.elapsed-float.at<=.5&&float.ally>0?float.ally:Number(allyHit?.amount??allyHit?.damage);
   if(ready&&allyExplosion){
     if(e&&!killed)animateMinionExplosion(rival);
-    floating(el('.ally-damage-num'),allyDamage>0?'爆炸 '+Math.round(allyDamage).toLocaleString('zh-CN'):'爆炸',true);
-  }else if(ready&&allyStruck&&allyDamage>0){
-    if(e&&!killed)play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
-    floating(el('.ally-damage-num'),'召唤 '+Math.round(allyDamage).toLocaleString('zh-CN'),!!(allyHit.crit||allyHit.critical));
+    spawnFloat(el('.damage-float-layer'),'爆炸',{cls:'ally-damage-num critical',left:50,seq:Math.round(allyHitAt*4)});
+  }else if(ready&&allyStruck&&allyDamage>0&&e&&!killed){
+    play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
   }
   for(const animation of arena.getAnimations({subtree:true})){
     if(!ready&&animation.playState==='running')animation.pause();
     else if(ready&&animation.playState==='paused')animation.play();
   }
-  current.set(arena,{art,hit:float?.at,wound:wound?.at,allyHits:s.allies?.hits,allyEventKey,kills:s.kills});
+  current.set(arena,{art,hit:float?.at,wound:wound?.at,allyHits:s.allies?.hits,allyEventKey,kills:s.kills,floatSeq:floatEvents.at(-1)?.seq||lastSeq});
 }

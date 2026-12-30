@@ -54,7 +54,6 @@ test('quality gear enters bulk sell so a 20% quality rare set pays double',()=>{
   s.inventory=baseDefinition(items[0])?.twoHanded?items.filter(i=>i.slot!=='offhand'):items;
   const plan=bulkSalvagePlan(s);
   assert.equal(plan.count,s.inventory.length);
-  assert.equal(plan.crafted,0);
   assert.deepEqual(plan.gains,{chaos:2});
   const result=perform(s,'salvage-bulk',{ids:plan.ids});
   assert.ok(result.ok,result.message);
@@ -62,12 +61,11 @@ test('quality gear enters bulk sell so a 20% quality rare set pays double',()=>{
   assert.equal(s.inventory.length,0);
 });
 
-test('crafted gear still stays out of bulk sell even with quality',()=>{
+test('crafted gear sells in bulk when its rarity is selected (confirm list guards)',()=>{
   const s=createGame('shadow',89);
   const corrupted=drop(s,68,'rare','body');corrupted.quality=20;corrupted.corrupted=true;
   const qualityOnly=drop(s,68,'rare','helmet');qualityOnly.quality=13;
   s.inventory=[corrupted,qualityOnly];
-  const plan=bulkSalvagePlan(s);
-  assert.deepEqual(plan.ids,[qualityOnly.id]);
-  assert.equal(plan.crafted,1);
+  const plan=bulkSalvagePlan(s,{rarity:'rare'});
+  assert.deepEqual(plan.ids,[corrupted.id,qualityOnly.id]);
 });

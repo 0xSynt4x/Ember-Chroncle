@@ -22,7 +22,7 @@ test('overflow replacement selects only weaker, unprotected generated items in t
 test('protection toggles on bag and equipped items and blocks direct salvage atomically',()=>{
   const s=createGame('ranger',103),item=generateItem(s,10,'rare','helmet');s.inventory=[item];
   assert.equal(perform(s,'protect',{id:item.id}).ok,true);assert.equal(item.protected,true);
-  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,protected:1,crafted:0,unique:0,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''});
+  const plan=bulkSalvagePlan(s);assert.deepEqual(plan,{ids:[],count:0,protected:1,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''});
   const before=structuredClone(s);
   assert.equal(perform(s,'salvage',{id:item.id}).ok,false);assert.deepEqual(s,before);
   const bulkBefore=structuredClone(s);assert.equal(perform(s,'salvage-bulk',{ids:[item.id]}).ok,false);assert.deepEqual(s,bulkBefore);
@@ -31,7 +31,7 @@ test('protection toggles on bag and equipped items and blocks direct salvage ato
   assert.equal(perform(s,'salvage',{id:item.id}).ok,true);
 });
 
-test('bulk preview filters protected, crafted, unique and equipped items; confirmation revalidates the snapshot atomically',()=>{
+test('bulk preview by rarity includes crafted/unique, filters protected/equipped; confirmation revalidates atomically',()=>{
   const s=createGame('ranger',107);
   const eligibleA=generateItem(s,8,'normal','helmet');
   const eligibleB=generateItem(s,12,'rare','body');
@@ -40,9 +40,9 @@ test('bulk preview filters protected, crafted, unique and equipped items; confir
   const unique=generateItem(s,20,'unique','ring1');
   s.inventory=[eligibleA,eligibleB,protectedItem,crafted,unique];
   const plan=bulkSalvagePlan(s,{rarity:'all',slot:'all',ids:[...s.inventory.map(i=>i.id),s.equipment.weapon.id]});
-  assert.deepEqual(plan.ids,[eligibleA.id,eligibleB.id]);assert.equal(plan.count,2);
+  assert.deepEqual(plan.ids,[eligibleA.id,eligibleB.id,crafted.id,unique.id]);assert.equal(plan.count,4);
   assert.equal('gold' in plan,false);
-  assert.equal(plan.protected,1);assert.equal(plan.crafted,1);assert.equal(plan.unique,1);assert.equal(plan.equipped,1);
+  assert.equal(plan.protected,1);assert.equal(plan.equipped,1);
 
   assert.equal(perform(s,'protect',{id:eligibleA.id}).ok,true);
   const before=structuredClone(s),currency={...s.currency};
@@ -52,7 +52,7 @@ test('bulk preview filters protected, crafted, unique and equipped items; confir
   perform(s,'protect',{id:eligibleA.id});
   const ok=perform(s,'salvage-bulk',{ids:plan.ids});assert.equal(ok.ok,true);
   assert.ok(s.currency['alteration-shard']>currency['alteration-shard'],'bulk vendor sale pays shards');assert.equal(s.inventory.some(i=>plan.ids.includes(i.id)),false);
-  assert.equal(s.inventory.includes(protectedItem),true);assert.equal(s.inventory.includes(crafted),true);assert.equal(s.inventory.includes(unique),true);
+  assert.equal(s.inventory.includes(protectedItem),true);assert.equal(s.inventory.includes(crafted),false);assert.equal(s.inventory.includes(unique),false);
 });
 
 test('offline loot report counts final retained drop IDs and matches online state exactly',()=>{

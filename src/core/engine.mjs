@@ -602,7 +602,7 @@ export function makeBaseItem(s,english,level=1,rarity='normal'){
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,customId:null,name:null,parsed:null},lootFilterLibrary:[],enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,damageFloatMerged:false,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,customId:null,name:null,parsed:null},lootFilterLibrary:[],enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -3546,23 +3546,17 @@ export function lootReplacementTarget(inventory,item){
   return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
 }
 function bulkSelectorMatches(item,rarity,slot){return (rarity==='all'||item.rarity===rarity)&&(slot==='all'||item.slot===slot);}
-const isFlaskLike=item=>Array.isArray(item.affixes)&&!item.prefixes;
 function bulkExclusion(s,item){
+  // 批量出售按选中稀有度卖全部（2026-12-30 用户拍板）：选中魔法卖
+  // 全部魔法，传奇/打造件选中对应稀有度也可卖（确认清单兜底）；
+  // 只有锁定、镶宝石、已装备不卖。
   if(Object.values(s.equipment||{}).some(e=>e?.id===item.id))return 'equipped';
   if(hasSocketedGems(item))return 'socketed';
   if(item.protected===true)return 'protected';
-  if(item.rarity==='unique')return 'unique';
-  // Flasks/tinctures have no crafted marker; locking is how the player
-  // keeps one out of bulk selling (quality pays the bauble recipe).
-  if(isFlaskLike(item))return null;
-  // Quality alone does not exclude from bulk selling: a 20% quality rare
-  // set pays double, so quality gear must be sellable in bulk. Locking
-  // (protected) is how the player keeps a piece out.
-  if(hasCrafting(item,true))return 'crafted';
   return null;
 }
 export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
-  const plan={ids:[],count:0,protected:0,crafted:0,unique:0,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''};
+  const plan={ids:[],count:0,protected:0,equipped:0,socketed:0,gains:{},recipes:[],gainsText:''};
   const requested=Array.isArray(ids)?new Set(ids):null;
   const bag=[...s.inventory,...(s.flaskBag||[])];
   for(const item of bag){
@@ -3664,11 +3658,22 @@ function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget
   // Floating damage numbers aggregate every actual HP loss in the tick:
   // repeats, impale/cull, triggers, pack spread and DoT all land in the
   // same 0.25s frame, so showing only the last hit never matched the bar.
+  let floatEvent=null;
   if(state&&Number.isFinite(frameTime)){
     if(!state.damageFloat||state.damageFloat.at!==frameTime)
       state.damageFloat={at:frameTime,direct:0,dot:0,dotParts:{},ally:0,critDirect:0};
     const f=state.damageFloat;
-    if(Number.isSafeInteger(sourceUnitId)&&sourceUnitId>0)f.ally+=amount;
+    // 每次伤害独立一条飘字事件（2026-12-30 用户拍板）：舞台逐条
+    // 生成独立数字上飘 1.66s；聚合 damageFloat 保留给战斗反馈行。
+    // 事件瞬态不进存档，上限防离线/高频堆积。
+    const ally=Number.isSafeInteger(sourceUnitId)&&sourceUnitId>0;
+    floatEvent={seq:(state.damageFloatSeq=(state.damageFloatSeq||0)+1),at:frameTime,
+      amount,kind:ally?'ally':kind==='dot'?'dot':'direct',
+      category:kind==='dot'?(dotCategory||'chaos'):null,crit:false};
+    const events=state.damageFloatEvents||(state.damageFloatEvents=[]);
+    events.push(floatEvent);
+    while(events.length&&(events[0].at<frameTime-2||events.length>160))events.shift();
+    if(ally)f.ally+=amount;
     else if(kind==='dot'){f.dot+=amount;const category=dotCategory||'chaos';f.dotParts[category]=(f.dotParts[category]||0)+amount;}
     else f.direct+=amount;
   }
@@ -3683,6 +3688,7 @@ function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget
     const singleSource=sources.length>0&&sources.every(source=>source.kind===first.kind&&source.sourceUnitId===first.sourceUnitId);
     enemy.killCredit=singleSource?first.sourceUnitId:null;
   }
+  return floatEvent;
 }
 // B6 unique-states event context: engine-side helpers the module uses.
 function uniqueStatesCtx(s,stats,extra={}){
@@ -5821,7 +5827,7 @@ stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).mu
   // Southbound: your hits can only kill frozen enemies.
   if(stats.hitsOnlyKillFrozen&&!(e.frozen>0)&&actualDamage>=e.hp)
     actualDamage=Math.max(0,e.hp-1);
-  e.hp=Math.max(0,e.hp-actualDamage);recordDamage(e,'direct',actualDamage);
+  e.hp=Math.max(0,e.hp-actualDamage);const hitFloatEvent=recordDamage(e,'direct',actualDamage);if(crit&&hitFloatEvent)hitFloatEvent.crit=true;
   if(e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
@@ -8329,6 +8335,7 @@ export function perform(s,type,p={}){
     case 'expedition':res=expeditionAction(s,p);if(res.ok){s.retreat=null;s.failedEncounter=false;soulRipperLoseCharges(s);}break;
     case 'toggle':if(!s.running&&!s.equipment.weapon)return outcome(false,'请先装备武器，再踏入荒野。');s.running=!s.running;res=outcome(true,s.running?'自动战斗已开启。':s.enemy?'战斗暂停，当前遭遇和冷却保留。':'战斗已暂停。');break;
     case 'autoAdvance':s.autoAdvance=!s.autoAdvance;return outcome(true,s.autoAdvance?'进入下一区域的全额经验等级后，击败首领自动推进。':'将留在当前区域挂机。');
+    case 'damageFloatMerged':s.damageFloatMerged=!s.damageFloatMerged;return outcome(true,s.damageFloatMerged?'伤害数字合并简化：同拍伤害合成一个数字。':'伤害数字独立显示：每次伤害各飘一个数字。');
     case 'lootFilter':{
       if(p.action==='import'){
         const text=String(p.text||'');
@@ -8667,8 +8674,6 @@ export function perform(s,type,p={}){
           const reason=bulkExclusion(s,item);
           if(reason==='socketed')return outcome(false,'确认失败：所选装备镶有宝石，先卸下宝石才能出售，请重新预览。');
           if(reason==='protected')return outcome(false,'确认失败：所选物品已锁定，请重新预览。');
-          if(reason==='unique')return outcome(false,'确认失败：传奇物品不能批量出售。');
-          if(reason==='crafted')return outcome(false,'确认失败：所选装备已打造或不属于可批量出售物品，请重新预览。');
           if(!bulkSelectorMatches(item,rarity,slot))return outcome(false,'确认失败：物品与出售筛选条件不符，请重新预览。');
         }
         return outcome(false,'确认失败：出售清单已变化，请重新预览。');
@@ -9175,6 +9180,7 @@ export function serializeGame(s){
     activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed),
     warcryEvents:(s.warcryEvents||[]).filter(entry=>s.elapsed-entry.at<4)};
   delete save.pendingExertWarcries;
+  delete save.damageFloatEvents;delete save.damageFloatSeq;
   // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
   // 否则通货与行囊会在存档里复制一份。
   if(save.league){save.league={...save.league};
@@ -9506,6 +9512,9 @@ export function deserializeGame(text){
     if(raw.lootStats.dry!==undefined&&!finite(raw.lootStats.dry,0,2.5))throw Error('掉落进度无效。');
   }
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
+  if(raw.damageFloatMerged===undefined)raw.damageFloatMerged=false;
+  if(typeof raw.damageFloatMerged!=='boolean')throw Error('设置无效。');
+  delete raw.damageFloatEvents;delete raw.damageFloatSeq;
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');
     if(e.pack!==undefined){const pk=e.pack;

@@ -231,7 +231,7 @@ export function bagSettingsPanel(s,f,items,{esc,icon,lootControl=()=>'',flaskCou
       <span class="bag-actions-spacer"></span>
       <button class="bag-action" data-action="legends">${icon('book')}<span>图鉴</span></button>
       <button class="bag-action" data-action="bag-organize">${icon('refresh')}<span>整理</span></button>
-      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" ${items.length+flaskCount?'':'disabled'}>${icon('hammer')}<span>批量出售</span></button>
+      <button class="bag-action danger bulk-salvage-trigger" data-action="salvage-bulk" data-tip="出售行囊全部${f.rarity==='all'?'物品':rarity[f.rarity]+'物品'}（锁定、镶宝石不卖）" ${bagAll.some(i=>f.rarity==='all'||i.rarity===f.rarity)?'':'disabled'}>${icon('hammer')}<span>出售${f.rarity==='all'?'全部':rarity[f.rarity]}</span></button>
     </div>
   </div>`;
 }

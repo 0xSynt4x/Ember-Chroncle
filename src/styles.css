@@ -2564,6 +2564,26 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .ally-damage-num{color:#6db9ff}
 .ally-damage-num.critical{color:#a8d8ff;font-size:clamp(26px,3.9cqw,50px);
   text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 0 22px #6db9ffcc,0 5px 18px #000c}
+/* 独立飘字层：每个伤害数字一个元素上飘 1.66s（stage.mjs spawnFloat） */
+.damage-float-layer{position:absolute;inset:0;pointer-events:none;z-index:6}
+.float-num{position:absolute;white-space:nowrap;font-family:var(--mono);
+  font-weight:800;letter-spacing:.5px;font-size:clamp(21px,3.1cqw,40px);
+  color:#fff6df;opacity:0;
+  text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 4px 16px #000c}
+.float-num.direct-num.critical{color:#ffd21f;font-size:clamp(26px,3.9cqw,50px);
+  text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 0 22px #ffb03acc,0 5px 18px #000c}
+.float-num.dot-num{font-size:clamp(15px,2.2cqw,28px)}
+.float-num.dot-chaos{color:#c77dff}
+.float-num.dot-fire{color:#ff8a3c}
+.float-num.dot-poison{color:#69e58a}
+.float-num.dot-bleed{color:#ff5a5a}
+.float-num.dot-cold{color:#7fe7ff}
+.float-num.dot-lightning{color:#ffe66d}
+.float-num.dot-physical{color:#ffb0a0}
+.float-num.wound-num{color:#ff9a8a}
+.float-num.ally-damage-num{color:#6db9ff}
+.float-num.ally-damage-num.critical{color:#a8d8ff;font-size:clamp(26px,3.9cqw,50px);
+  text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 0 22px #6db9ffcc,0 5px 18px #000c}
 /* 生命/魔力球：玻璃高光 + 黄铜环 */
 .resource-orb{border-color:#9a7a42;box-shadow:0 0 0 3px #0a0b0e,0 0 0 4px #9a7a4255,inset 0 0 26px #000000b3,0 14px 30px #00000073}
 .resource-orb.life{border-color:#9a7a42}.resource-orb.mana{border-color:#9a7a42}
