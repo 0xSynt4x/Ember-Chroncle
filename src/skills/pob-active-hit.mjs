@@ -5,13 +5,17 @@ const types = ['physical', ...elements, 'chaos'];
 const empty = () => ({physical:0, fire:0, cold:0, lightning:0, chaos:0});
 const more = (percent = 0, stacks = 1) => 1 + percent * stacks / 100;
 
+// Shared min/max endpoint selection for scalar or {min,max} ranges.
+export function rangeEndpoints(value) {
+  return typeof value === 'number'
+    ? {min:value, max:value} : {min:value.min, max:value.max};
+}
 function addParts(base, parts, scale = 1) {
   if (!parts) return;
   for (const type of types) {
     const value = parts[type];
     if (value === undefined) continue;
-    const min = typeof value === 'number' ? value : value.min;
-    const max = typeof value === 'number' ? value : value.max;
+    const {min, max} = rangeEndpoints(value);
     if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min) {
       throw new RangeError('Invalid ' + type + ' damage range');
     }
@@ -162,9 +166,13 @@ export function buildHit(source, context, element) {
   }
   const damageTypes = flags.includes('elemental_hit_no_physical_chaos_damage') ? element ? [element] : elements : types;
   const scale = conditionalScale(source, context);
-  const hitMore = scale * (context.hexed ? more(stats['hexblast_hit_damage_+%_final_if_hexed']) : 1);
+  // Hexblast (3.19): 40% more hit / 15% more ailment damage per 5 Doom
+  // on the consumed hex (constant stats), not the 3.20 if-hexed bonus.
+  const doomStacks = (context.hexDoom || 0) / 5;
+  const hitMore = scale
+    * more(stats['hexblast_hit_damage_+%_final_per_5_doom_on_consumed_curse'], doomStacks);
   const ailmentMore = scale * more(stats['active_skill_ailment_damage_+%_final'])
-    * (context.hexed ? more(stats['hexblast_ailment_damage_+%_final_if_hexed']) : 1);
+    * more(stats['hexblast_ailment_damage_+%_final_per_5_doom_on_consumed_curse'], doomStacks);
   return {
     base, convert, conversions, gained, damageTypes, hitMore, ailmentMore,
     effects:hitEffects(source, context), weaponMultiplier, addedEffectiveness,

@@ -37,11 +37,12 @@ export const POB_SUPPORT_SECONDARY = {
     addSkillTypes: ['Triggered'],
     ignoreMinionTypes: true,
     isTrigger: true,
+    // 3.19: (50-12)% reduced curse duration by level, quality grants
+    // increased curse effect; the 35% less effect penalty is 3.20+.
     stat: 'hextouch_support_curse_duration_+%_final',
-    values: [-35,-35,-34,-34,-33,-33,-32,-32,-31,-31,-30,-30,-29,-29,-28,-28,-27,-27,-26,-26,
-      -25,-25,-24,-24,-23,-23,-22,-22,-21,-21,-21,-20,-20,-20,-20,-19,-19,-19,-19,-18],
-    qualityStats: {'base_curse_duration_+%': 0.5},
-    constantStats: {'support_hextouch_curse_effect_+%_final': -35},
+    values: [-50,-48,-46,-44,-42,-40,-38,-36,-34,-32,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,
+      -10,-8,-6,-4,-2,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28],
+    qualityStats: {'curse_effect_+%': 0.5},
     flags: ['cannot_cast_curses', 'curse_triggered_by_hextouch'],
   },
   SupportCastWhileChannelling: {
