@@ -13,12 +13,12 @@
 // socketed gem onto the warehouse or panel blank to unsocket it.
 import {SLOTS} from '../core/data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
-import {GEM_DEFINITIONS, gemInstance, gemInventory} from '../skills/gem-instances.mjs';
+import {GEM_DEFINITIONS, gemInstance, gemInventory, gemLevelCap} from '../skills/gem-instances.mjs';
 import {equippedGemGroups, equipmentSlotOrder, supportedActiveGems} from '../skills/gem-loadout.mjs';
 import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemIcon} from './poe-icon.mjs';
-import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementMetaHtml,gemXpBarHtml} from './gem-display.mjs';
 import {gemColorName, gemDisplayName as displayName, gemDiscHtml, SOCKET_COLOR_CLASS as colorClass} from './socket-board.mjs';
 import {equipmentPaperDollHtml} from './paper-doll.mjs';
 import {escHtml as escapeHtml} from '../core/util.mjs';
@@ -132,6 +132,7 @@ export function gemInstanceTip(state, instanceId, icon = () => '', stats) {
     ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
     ${model?.statLines.length ? `<p class="gem-effect">${model.statLines.map(escapeHtml).join('<br>')}</p>` : ''}
     ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}
+    ${gemXpBarHtml(instance, gemLevelCap(instance.definitionId) ?? 20)}
   </div>`;
 }
 

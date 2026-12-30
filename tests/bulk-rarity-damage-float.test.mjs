@@ -65,17 +65,22 @@ test('damage float events are independent per hit and sum to aggregate',()=>{
   assert.equal(saved.includes('damageFloatEvents'),false);
 });
 
-test('damage float merged setting toggles and persists, default off',()=>{
+test('damage float mode three-way setting persists, default independent',()=>{
   const s=createGame('ranger',311);
-  assert.equal(s.damageFloatMerged,false);
-  assert.ok(perform(s,'damageFloatMerged').ok);
-  assert.equal(s.damageFloatMerged,true);
-  const loaded=deserializeGame(serializeGame(s));
-  assert.equal(loaded.damageFloatMerged,true);
+  assert.equal(s.damageFloatMode,'independent');
+  for(const mode of ['merged','hidden','independent']){
+    assert.ok(perform(s,'damageFloatMode',{mode}).ok);
+    assert.equal(s.damageFloatMode,mode);
+    assert.equal(deserializeGame(serializeGame(s)).damageFloatMode,mode);
+  }
+  assert.equal(perform(s,'damageFloatMode',{mode:'bogus'}).ok,false);
   const raw=JSON.parse(serializeGame(s));
+  delete raw.damageFloatMode;raw.damageFloatMerged=true;
+  assert.equal(deserializeGame(JSON.stringify(raw)).damageFloatMode,'merged',
+    '旧合并开关存档迁到合并档');
   delete raw.damageFloatMerged;
-  assert.equal(deserializeGame(JSON.stringify(raw)).damageFloatMerged,false,
-    '旧存档默认独立飘字');
+  assert.equal(deserializeGame(JSON.stringify(raw)).damageFloatMode,'independent',
+    '无设置默认独立飘字');
 });
 
 test('stage spawns independent floats lasting 1.66s, settings exposes merge toggle',()=>{
@@ -85,10 +90,13 @@ test('stage spawns independent floats lasting 1.66s, settings exposes merge togg
   assert.match(stage,/DAMAGE_FLOAT_MS=1660/);
   assert.match(stage,/damage-float-layer/);
   assert.match(stage,/spawnDamageEvent/);
-  assert.match(stage,/damageFloatMerged/);
+  assert.match(stage,/damageFloatMode==='merged'/);
+  assert.match(stage,/damageFloatMode!=='hidden'/);
   assert.doesNotMatch(stage,/floating\(el\('\.damage-num'\)/,'不再单元素覆盖');
-  assert.match(app,/伤害数字合并简化/);
-  assert.match(app,/data-setting="damageFloatMerged"/);
+  assert.match(app,/伤害数字/);
+  assert.match(app,/data-action="damage-float-mode" data-mode=/);
+  assert.match(app,/\['independent','独立'\],\['merged','合并'\],\['hidden','不显示'\]/);
+  assert.match(app,/inventoryFilter='all';render\(\);/,'批量出售成功切回全部');
   assert.match(css,/\.damage-float-layer\{/);
   assert.match(css,/\.float-num\.dot-chaos\{color:#c77dff\}/);
   assert.match(css,/\.float-num\.ally-damage-num\{color:#6db9ff\}/);

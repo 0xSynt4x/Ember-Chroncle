@@ -305,3 +305,15 @@ export function gemDisplayText(id, options = {}) {
     ...model.qualityLines,
   ].filter(Boolean).join('\n');
 }
+
+// Experience bar for one owned gem instance (hover card bottom +
+// persistent-skill card share it). Cap = training cap; at cap the bar
+// is full. xp may exceed the next threshold after curve recalibration,
+// so the fill clamps at 100%.
+export function gemXpBarHtml({level, xp}, cap = 20) {
+  const need = level >= 20 ? 0 : Math.round(250 * 2 ** (level - 1));
+  const full = level >= cap || !need;
+  const pct = full ? 100 : Math.min(100, Math.max(0, (xp || 0) / need * 100));
+  const label = full ? '经验已满' : `经验 ${Math.floor(xp || 0).toLocaleString('zh-CN')} / ${need.toLocaleString('zh-CN')}`;
+  return `<div class="gem-progress"><span class="gem-xp">${label}</span><div class="progress-track gem-xp-track" role="progressbar" aria-label="技能石经验" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><div class="progress-fill gem-xp-fill" style="inline-size:${pct.toFixed(1)}%"></div></div></div>`;
+}

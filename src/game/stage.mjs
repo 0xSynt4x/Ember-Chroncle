@@ -272,7 +272,7 @@ export function updateStage(s,t,stats=t){
     play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],250);
     play(el('.contact'),[{opacity:1,transform:'scale(.2)'},{opacity:.92,transform:'scale(1)',offset:.22},{opacity:0,transform:'scale(1.4)'}],200,60);
     if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
-    if(s.damageFloatMerged){
+    if(s.damageFloatMode==='merged'){
       // 合并简化：同拍直击+持续合成一个数字（仍飘 1.66s）。
       const crit=float.critDirect>0;
       const parts=[];
@@ -288,13 +288,13 @@ export function updateStage(s,t,stats=t){
   // 独立飘字：逐条消费伤害事件（含召唤），每条一个数字。
   const floatEvents=s.damageFloatEvents||[];
   const lastSeq=prev?.floatSeq??(floatEvents.at(-1)?.seq||0);
-  if(ready&&prev&&!s.damageFloatMerged)
+  if(ready&&prev&&s.damageFloatMode!=='merged'&&s.damageFloatMode!=='hidden')
     for(const event of floatEvents)if(event.seq>lastSeq)spawnDamageEvent(el('.damage-float-layer'),event);
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
     const old=rival.firstElementChild;if(old)setTimeout(()=>old.remove(),215);
   }
-  if(ready&&struck){
+  if(ready&&struck&&s.damageFloatMode!=='hidden'){
     if(!fresh)play(rival,[{transform:'none'},{transform:'translateX(-17%)',offset:.3},{transform:'none'}],300);
     spawnFloat(el('.damage-float-layer'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡',{cls:'wound-num',left:39,seq:Math.round(wound.at*4)});
   }
@@ -302,7 +302,7 @@ export function updateStage(s,t,stats=t){
   const allyDamage=float&&s.elapsed-float.at<=.5&&float.ally>0?float.ally:Number(allyHit?.amount??allyHit?.damage);
   if(ready&&allyExplosion){
     if(e&&!killed)animateMinionExplosion(rival);
-    spawnFloat(el('.damage-float-layer'),'爆炸',{cls:'ally-damage-num critical',left:50,seq:Math.round(allyHitAt*4)});
+    if(s.damageFloatMode!=='hidden')spawnFloat(el('.damage-float-layer'),'爆炸',{cls:'ally-damage-num critical',left:50,seq:Math.round(allyHitAt*4)});
   }else if(ready&&allyStruck&&allyDamage>0&&e&&!killed){
     play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
   }

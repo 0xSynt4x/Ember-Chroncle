@@ -5,7 +5,7 @@ import {gemProgress,gemXpForLevel,gemTrainingCap,gemEquipmentStats,gemLevelInfo,
 import {socketInfo,socketHint} from '../items/sockets.mjs';
 import {gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
-import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
+import {gemDisplayModel,gemTagZh,requirementMetaHtml,gemXpBarHtml} from './gem-display.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {escHtml as esc} from '../core/util.mjs';
 
@@ -88,5 +88,6 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     ${grant?`<div class="gem-card-note">装备词缀授予 · 固定等级${grant.level}</div>`:''}
     ${nextReason?`<div class="gem-card-note">暂缓升级：${esc(nextReason)}</div>`:''}
     ${status?`<div class="gem-card-status">${esc(status)}</div>`:''}
+    ${grant?'':gemXpBarHtml(p,trainingCap)}
   </div>`;
 }

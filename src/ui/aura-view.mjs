@@ -1,9 +1,9 @@
 import {POB_PERSISTENT_EFFECT_GEMS, resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
 import {gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
-import {gemLevelCap, gemXpForLevel} from '../skills/gem-instances.mjs';
+import {gemLevelCap} from '../skills/gem-instances.mjs';
 import {RATIO_STATS, STAT_NAMES} from '../core/data.mjs';
-import {gemDisplayModel} from './gem-display.mjs';
+import {gemDisplayModel, gemXpBarHtml} from './gem-display.mjs';
 import {escHtml as esc, formatNumber2 as num} from '../core/util.mjs';
 
 
@@ -59,9 +59,6 @@ function persistentCard(state, stats, member) {
   const source = resolvePobPersistentAuraGem(definition.id, status.level||instance.level, quality);
   const required = gemRequirements(definition.id, status.level||instance.level, stats);
   const trainingCap = gemLevelCap(definition.id);
-  const progress = instance.level===trainingCap
-    ? '上限'
-    : num(instance.xp)+' / '+num(gemXpForLevel(instance.level))+' 经验';
   const stateLabel = status.active
     ? '生效 · '+num(status.reservation?.cost||0)+' '+(status.pool==='life'?'生命':'魔力')
     : status.pauseReason || '等待预算';
@@ -77,7 +74,7 @@ function persistentCard(state, stats, member) {
     '<div class="muted">'+esc(stateLabel)+' · 保留 '+esc(reservationText(source))+' · 需求 Lv.'+required.level+' 力'+required.strength+' 敏'+required.dexterity+' 智'+required.intelligence+'</div>'+
     (modelLines.length?'<div>'+modelLines.map(esc).join('<br>')+'</div>':'')+
     '<div>'+esc(effectsText(source, status, definition))+'</div>'+
-    '<div class="muted">品质 '+quality+'%（孔色 +'+qualityBonus+'%） · 经验 '+esc(progress)+'</div>'+
+    '<div class="muted">品质 '+quality+'%（孔色 +'+qualityBonus+'%）</div>'+gemXpBarHtml(instance,trainingCap)+
     '<div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="'+esc(definition.name)+'保留池">'+reservationButtons(instance.id,status.pool)+'</div>'+
     (status.stance ? '<button type="button" class="btn small" data-action="gem-stance" data-instance-id="'+esc(instance.id)+'">切换为'+(status.stance==='blood'?'沙':'血')+'姿态</button>' : '')+
     (unsupported.length?'<details><summary class="muted">未适配机制 '+unsupported.length+' 项</summary><ul>'+unsupported.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></details>':'')+

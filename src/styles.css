@@ -2774,3 +2774,6 @@ dialog[open]{animation:loop2-dialog .22s cubic-bezier(.2,.8,.3,1.15) both}
 }
 /* 状态栏占 196px：行囊页内容区放宽，宽屏格子仍封顶 48px 不被挤小 */
 .content-grid:has(.has-pob-sidebar){max-inline-size:1520px}
+
+.gem-card .gem-progress{margin-block-start:2px}.gem-xp-track{block-size:6px}.gem-xp-fill{background:linear-gradient(90deg,#7a5fd0,#b79cff)}
+.damage-mode-group{display:flex;gap:4px;background:#181818;border:1px solid var(--line);padding:3px;border-radius:3px;flex-shrink:0}.damage-mode-group .filter-btn[aria-pressed="true"]{background:#3b3023;color:var(--gold)}
