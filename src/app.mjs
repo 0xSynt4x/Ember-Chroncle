@@ -277,7 +277,7 @@ function renderCharacters(){
 function resetSelections(){
   selectedMapId=craftId=craftGemId=pendingBulkSalvage=pendingImport=campaignAct=null;inventoryFilter=slotFilter='all';bagQuery='';
   seenRoute=routeKey();seenBossKills=state.bossKills;seenDeaths=state.deaths;
-  seenRetained=state.lootStats?.retained||0;seenLog=state.log.at(-1)?.id;
+  seenBagSignature=bagSignature();seenLog=state.log.at(-1)?.id;
   seenMap=state.activeMap?.item.id;seenGemLevels=Object.values(state.gems).map(g=>g.level).join(',');
 }
 function enterCharacter(next,id){
@@ -488,7 +488,17 @@ function showLegends(index=-1,focus){
   $(focus||'.legend-card[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function routeKey(){const r=state.expedition.run;return r?[r.depth,r.route,r.camp].join(':'):'';}
-let seenRoute='',seenBossKills=0,seenDeaths=0,seenRetained=0,seenLog,seenRunning;
+let seenRoute='',seenBossKills=0,seenDeaths=0,seenBagSignature='',seenLog,seenRunning;
+// Bag DOM sync trigger: the actual id/position set, not a loot counter.
+// Entities also leave the bag via filter sweep-sales, save-time dedupe
+// and transfers, none of which bump lootStats.retained; keying only on
+// retained left phantom cards whose hover lookup found no entity
+// (2026-12-31 amulet report: icon present, no popup, gone on refresh).
+function bagSignature(){
+  if(!state)return '';
+  const key=i=>`${i.id}@${i.pos?`${i.pos.page},${i.pos.x},${i.pos.y}`:''}`;
+  return state.inventory.map(key).join('|')+'#'+(state.flaskBag||[]).map(key).join('|');
+}
 function recentLoot(){if(!state.inventory.length)return `<div class="loot-empty" aria-hidden="true">${'<i></i>'.repeat(6)}</div>`;return state.inventory.slice(-6).reverse().map(i=>`<button class="mini-item ${i.rarity}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${icon(itemIcon(i))}</button>`).join('');}
 // Keep newly collected items visible without replacing filters, inputs or pending confirmations.
 function syncInventory(){
@@ -512,19 +522,36 @@ function syncInventory(){
     }
   }
   const reqCache=new Map();
-  const entries=[...items.map(item=>({id:item.id,html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id),reqCache)})),
-    ...flasks.map(f=>({id:f.id,html:()=>flaskBagCell(f,pos.get(f.id))}))];
-  const cards=new Map(Array.from(grid.querySelectorAll('.grid-cell-wrap'),el=>[el.dataset.id,el]));
+  const place=(p,w,h)=>p?`grid-column:${p.x+1}/span ${w};grid-row:${p.y+1}/span ${h}`
+    :`grid-column:span ${w};grid-row:span ${h}`;
+  const entries=[...items.map(item=>{const {w,h}=itemSize(item);
+      return {id:item.id,place:place(pos.get(item.id),w,h),
+        html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id),reqCache)};}),
+    ...flasks.map(f=>({id:f.id,place:place(pos.get(f.id),1,2),
+      html:()=>flaskBagCell(f,pos.get(f.id))}))];
+  // Reconcile by node list per id: a Map<id,node> swallows duplicate
+  // nodes (same data-id twice), which then can never be cleaned up and
+  // even multiply one per sync when the data holds two same-id items.
+  // Every entry claims one node; all unclaimed nodes are removed.
+  const cards=new Map();
+  for(const el of grid.querySelectorAll('.grid-cell-wrap')){
+    const list=cards.get(el.dataset.id);
+    if(list)list.push(el);else cards.set(el.dataset.id,[el]);
+  }
   if(!entries.length){grid.innerHTML='';equipmentHints.sync();return;}
   grid.querySelector('.empty')?.remove();
   entries.forEach((entry,index)=>{
-    const card=cards.get(entry.id);
+    const list=cards.get(entry.id);
+    const card=list?.shift();
+    if(list&&!list.length)cards.delete(entry.id);
     if(!card){
       if(grid.children[index])grid.children[index].insertAdjacentHTML('beforebegin',entry.html());else grid.insertAdjacentHTML('beforeend',entry.html());
-    }else if(card!==grid.children[index])grid.insertBefore(card,grid.children[index]||null);
-    cards.delete(entry.id);
+    }else{
+      card.style.cssText=entry.place;
+      if(card!==grid.children[index])grid.insertBefore(card,grid.children[index]||null);
+    }
   });
-  for(const card of cards.values())card.remove();
+  for(const list of cards.values())for(const card of list)card.remove();
   equipmentHints.sync();
 }
 function logLines(limit=80){if(!state.log.length)return '<div class="empty-state">暂无纪事 · 开始探索后记录掉落与击败</div>';return state.log.slice(-limit).reverse().map(log=>`<div class="log-line ${esc(log.type)}"><span class="log-time">${time(log.at)}</span><span>${esc(log.text)}</span></div>`).join('');}
@@ -1766,8 +1793,8 @@ function updateLive(){
     if(routeChanged){save();if($('#modal[open] .expedition-view')||$('#modal[open] [data-action="abandon-expedition"]'))showPanel(expeditionView(state));}
   }
   if($('#modal[open] [data-expedition-kills]'))$('[data-expedition-kills]').textContent=state.expedition.run?.kills??0;
-  const retained=state.lootStats?.retained||0,bagChanged=retained!==seenRetained;
-  seenRetained=retained;
+  const signature=bagSignature(),bagChanged=signature!==seenBagSignature;
+  seenBagSignature=signature;
   if(bagChanged&&(view==='inventory'||view==='craft'))syncInventory();
   
   seenBossKills=state.bossKills;
@@ -1809,12 +1836,15 @@ function flushSave(){clearTimeout(saveTimer);saveTimer=null;saveQueued=false;ret
 function save(show=false,candidate=state){
   if(candidate===state&&heldState?.held&&!show){scheduleSave();return true;}
   if(candidate===state&&heldState?.held&&show)cancelHeld();
-  if(candidate===state)repairDuplicateEntities(state);
+  const repaired=candidate===state?repairDuplicateEntities(state):0;
   if(formal||candidate?.sandbox){if(show)toast('沙盒不写入正式角色。');return false;}
   if(!state)return true;
   lastSave=Date.now();
   try{
     characterStore.save(activeCharacterId,candidate);saveError='';
+    // Dedupe removed entities from state; reconcile the bag DOM now or
+    // the deleted copy stays as a phantom card with no hover popup.
+    if(repaired>0)syncInventory();
     $('#save-error')?.remove();
     if($('#save-status')){$('#save-status').textContent='已保存';$('#save-status').parentElement.dataset.tip='已保存';}
     if(show)toast('旅途已保存。');return true;
@@ -2248,7 +2278,7 @@ document.addEventListener('click',event=>{
           copyOf:lootFilterDraftOrigin,customId:lootFilterDraftCustomId,
           ...(unchanged?{name:state.lootFilter.name}:{})});
         toast(result.message,!result.ok);
-        if(result.ok){save();if(view==='settings')render();showLootFilter();}
+        if(result.ok){save();if(view==='settings')render();else syncInventory();showLootFilter();}
         break;
       }
       if(!text.trim()){toast('未解析到任何 Show/Hide 规则，未启用。',true);break;}
@@ -2274,7 +2304,7 @@ document.addEventListener('click',event=>{
         $('#loot-filter-save-name')?.focus();break;
       }
       pendingLootFilterSave=null;toast(result.message);
-      save();if(view==='settings')render();showLootFilter();
+      save();if(view==='settings')render();else syncInventory();showLootFilter();
       break;
     }
     case 'loot-filter-delete':{
@@ -2299,7 +2329,7 @@ document.addEventListener('click',event=>{
     case 'loot-filter-toggle':case 'loot-filter-protect':{
       const result=perform(state,'lootFilter',{action:a==='loot-filter-toggle'?'toggle':'protect'});
       toast(result.message,!result.ok);
-      if(result.ok){save();if(view==='settings')render();showLootFilter();}
+      if(result.ok){save();if(view==='settings')render();else syncInventory();showLootFilter();}
       break;
     }
     case 'rename-character':showRenameCharacter();break;
@@ -2540,13 +2570,13 @@ document.addEventListener('change',async event=>{
   if(el.id==='loot-filter-preset-select'&&el.value){
     const result=perform(state,'lootFilter',{action:'preset',preset:el.value});
     toast(result.message,!result.ok);
-    if(result.ok){save();if(view==='settings')render();}
+    if(result.ok){save();if(view==='settings')render();else syncInventory();}
     showLootFilter();return;
   }
   if(el.id==='loot-filter-custom-select'&&el.value){
     const result=perform(state,'lootFilter',{action:'select-custom',id:el.value});
     toast(result.message,!result.ok);
-    if(result.ok){save();if(view==='settings')render();}
+    if(result.ok){save();if(view==='settings')render();else syncInventory();}
     showLootFilter();return;
   }
   if(el.id==='loot-filter-file'&&el.files[0]){
