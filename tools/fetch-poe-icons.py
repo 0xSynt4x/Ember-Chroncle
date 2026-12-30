@@ -40,6 +40,24 @@ ICON_ALIAS = {
  "Geofri's Devotion": "Geofri's Baptism",
 }
 
+# Restored 3.19 gems whose current Wiki file no longer holds their
+# 3.19 art (pixel-checked 2026-12-31 against PoEDB):
+# - Onslaught Support was renamed Momentum Support in 3.21 and the
+#   Wiki file moved with it, so the current file is Momentum's swirl
+#   art; the 2021-08-07 archive version is Onslaught's boot art.
+#   PoEDB's Onslaught Support page carries no icon at all.
+# - Vaal Ancestral Warchief's current Wiki file (2023-12-20) is the
+#   same red totem shifted/cropped (alpha bbox x3..67 vs x10..78);
+#   the 2021-08-07 archive version matches PoEDB's game art
+#   SlamTotemGemVaal.webp bbox and pixels, aligned with the base
+#   Ancestral Warchief icon.
+HISTORICAL_ART = {
+ 'Onslaught Support':
+  'https://www.poewiki.net/images/archive/9/9e/20230410153206%21Momentum_Support_inventory_icon.png',
+ 'Vaal Ancestral Warchief':
+  'https://www.poewiki.net/images/archive/7/72/20231220233225%21Vaal_Ancestral_Warchief_inventory_icon.png',
+}
+
 CURRENCY_EN = {
  'transmute':'Orb of Transmutation','alteration':'Orb of Alteration','augment':'Orb of Augmentation',
  'regal':'Regal Orb','alchemy':'Orb of Alchemy','chaos':'Chaos Orb','exalt':'Exalted Orb',
@@ -255,8 +273,12 @@ def main():
         want = {k:ICON_ALIAS.get(en, en) for k,en in titles.items() if k not in kept}
         # Variant art must come from PoEDB by token; a wiki search hit
         # would be the wrong stone combination.
-        wiki_want = {k:en for k,en in want.items() if en not in VARIANT_ART}
-        urls = resolve(wiki_want) if wiki_want else {}
+        urls = {k:HISTORICAL_ART[en] for k,en in want.items()
+                if en in HISTORICAL_ART}
+        wiki_want = {k:en for k,en in want.items()
+                     if en not in VARIANT_ART and k not in urls}
+        if wiki_want:
+            urls.update(resolve(wiki_want))
         missing = [k for k in want if k not in urls]
         for k in list(missing):
             if want[k] in VARIANT_ART or '(' in want[k]:

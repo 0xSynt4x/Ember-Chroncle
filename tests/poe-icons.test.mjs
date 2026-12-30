@@ -16,7 +16,7 @@ const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 // Coverage floors: misses keep the hand-drawn fallback art.
 test('poe icon coverage floors', () => {
   assert.equal(POE_ICON_COVERAGE.gem.ok, POE_ICON_COVERAGE.gem.total, JSON.stringify(POE_ICON_COVERAGE));
-  assert.ok(POE_ICON_COVERAGE.gem.ok >= 871);
+  assert.ok(POE_ICON_COVERAGE.gem.ok >= 873);
   assert.ok(POE_ICON_COVERAGE.currency.ok >= 65);
   assert.ok(POE_ICON_COVERAGE.flask.ok >= 45);
   assert.ok(POE_ICON_COVERAGE.base.ok >= 853);
@@ -35,6 +35,23 @@ test('every gem definition and visible catalog entry has a real icon', () => {
     'pob-support-awakened-added-fire-damage', 'summon-zombie-slamming']) {
     assert.match(gemIcon(id), /poe-icon-gem/, id);
   }
+});
+
+// Restored 3.19 gems recaptured with their own real art
+// (2026-12-31): Onslaught Support must not reuse Momentum's icon
+// (the Wiki file moved with the 3.21 rename; the pre-rename boot
+// art comes from the file archive) and Vaal Ancestral Warchief
+// must not reuse the base gem's gold totem (its own is red,
+// PoEDB SlamTotemGemVaal).
+test('restored 3.19 gems have their own icons, not stand-ins', () => {
+  assert.ok(POE_ICONS_GEM['pob-support-onslaught']);
+  assert.notEqual(POE_ICONS_GEM['pob-support-onslaught'],
+    POE_ICONS_GEM['pob-support-momentum']);
+  assert.ok(POE_ICONS_GEM['pob-vaal-ancestral-warchief']);
+  assert.notEqual(POE_ICONS_GEM['pob-vaal-ancestral-warchief'],
+    POE_ICONS_GEM['pob-ancestral-warchief']);
+  assert.match(gemIcon('pob-support-onslaught'), /poe-icon-gem/);
+  assert.match(gemIcon('pob-vaal-ancestral-warchief'), /poe-icon-gem/);
 });
 
 // 图标补图口径 (2026-12-31): PoEDB has the art, so every base —
