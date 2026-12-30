@@ -92,7 +92,8 @@ test('no increased attack-speed cap and no panel interval 0.25 floor', () => {
     const expected = stats.typedDamage * stats.skillMultiplier * skill.power
       * (1 + (stats.enemyDamageTakenPct || 0)) * (1 + stats.hitDoubleChance)
       * (1 + stats.effectiveCritChance * (stats.critMulti - 1))
-      / stats.interval * stats.hitChance;
+      * stats.enemyMitigationFactor * stats.frenzyMoreFactor
+      / stats.panelInterval * stats.hitChance;
     assert.ok(Math.abs(stats.dps / expected - 1) < .05,
       `dps ${stats.dps} vs ${expected}`);
   });

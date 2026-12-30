@@ -14,7 +14,7 @@ import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemAddedDamageEffectiveness,gemRequirementReason,gemSupportManaMultiplier} from '../skills/gem-levels.mjs';
 import {passiveStats,passiveCombatCondition} from '../data/pob-passive-effects.mjs';
-import {dummyMeter,expectedIncoming,regionElement} from '../combat/defense.mjs';
+import {dummyMeter,enemyDefense,expectedIncoming,regionElement} from '../combat/defense.mjs';
 import {mitigateDamage as measureHit} from '../combat/mitigation.mjs';
 import {affixes,usedAffixGroups,rollAffix,influenceOptions,rareSourceOptions} from '../items/source-mods.mjs';
 import {pobMod, pobModsForItem, pobSpecialModsForItem, makePobMod, rollPobMod, rerollPobMod, validatePobMod, applyPobModConditions, isPobRestrictionAffix} from '../items/pob-mods.mjs';
@@ -2176,6 +2176,18 @@ function calculateStats(s,inactiveEquipment={},context){
   applyPobModConditions(s,result,skill);
   const addedEffectiveness=nativeBase?.addedEffectiveness ??
     gemAddedDamageEffectiveness(skill.id,effectiveGemLevel(s,skill.id,result,layout));
+  // Weapon attack skills: the gem's power table equals its
+  // baseMultiplier, so multiplying both the power ratio and
+  // weaponMultiplier double-counts +gem levels, and pre-scaling added
+  // flat damage by damageEffectiveness then multiplying the whole hit
+  // by weaponMultiplier squares the added share. Keep every base
+  // (weapon, granted flat, gear/support added) unscaled here and let
+  // skillMultiplier carry weaponMultiplier exactly once (panel, real
+  // hit, ailments and triggerBase all read it). Spells keep added
+  // damage scaled by effectiveness against their level-row hit.
+  const weaponSkill=isAttack&&!isMinion&&nativeBase?.weaponMultiplier!=null;
+  const addedScale=weaponSkill?1:addedEffectiveness;
+  result.weaponMultiplier=weaponSkill?nativeBase.weaponMultiplier:1;
   Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result),configurable:true});
   if(s.charges.enabled&&(result.usesChargeMods||result.usesChargeScaling)){
     result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
@@ -2196,7 +2208,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const addedElement=(type,attackType)=>{
     if(isMinion)return 0;
     const mean=key=>((result[key+'Min']||0)+(result[key+'Max']||0))/2;
-    return (mean(type)+(isAttack?mean(attackType):mean(attackType.replace('attack','spell'))))*addedEffectiveness;
+    return (mean(type)+(isAttack?mean(attackType):mean(attackType.replace('attack','spell'))))*addedScale;
   };
   result.maxMana=Math.round((34+s.level*6+Math.floor(result.intelligence/2)+result.bonusMana)*(1+result.manaPct));
   if(result.spellDamagePer100ManaPct)result.spellDamagePct+=Math.min(
@@ -2869,8 +2881,8 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   const lightningBase=addedElement('lightning','attackLightning')+(nativeParts.lightning||0);
   if(isAttack){
-    result.damage+=(result.attackDamage+(result.attackMin+result.attackMax)/2)*addedEffectiveness;
-    if(s.equipment.weapon?.weaponType==='bow')result.damage+=(result.bowAttackMin+result.bowAttackMax)/2*addedEffectiveness;
+    result.damage+=(result.attackDamage+(result.attackMin+result.attackMax)/2)*addedScale;
+    if(s.equipment.weapon?.weaponType==='bow')result.damage+=(result.bowAttackMin+result.bowAttackMax)/2*addedScale;
   }
   const baseDamagePct=result.damagePct;
   result.baseDamagePct = baseDamagePct;
@@ -2914,11 +2926,11 @@ function calculateStats(s,inactiveEquipment={},context){
   const conditionalChilledHitIncrease=!isMinion&&targetConditions.chilled?result.hitDamageAgainstChilledEnemiesPct:0;
   const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0);
   result.globalIncrease=globalIncrease;
-  const hitSupport=addedEffectiveness===1?support:{...support,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedEffectiveness,max:(support[key]?.max||0)*addedEffectiveness}]))};
+  const hitSupport=addedScale===1?support:{...support,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
   const spread=key=>((result[key+'Max']||0)-(result[key+'Min']||0))/2;
-  const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedEffectiveness;
+  const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedScale;
   const physicalSpread=(nativeBase?.spread||0)+(result.physicalSpread||0)+
-    (isAttack?spread('attack')+(weapon?.weaponType==='bow'?spread('bowAttack'):0):spread('spell'))*addedEffectiveness;
+    (isAttack?spread('attack')+(weapon?.weaponType==='bow'?spread('bowAttack'):0):spread('spell'))*addedScale;
   // Ryslatha's Coil: more maximum / less minimum physical attack damage
   // reshape the physical range before conversion; the hit-time roll uses
   // the reshaped range for the physical share.
@@ -2996,7 +3008,19 @@ function calculateStats(s,inactiveEquipment={},context){
   // direct hits (panel once, real hit squared). Panel DPS re-adds it
   // explicitly below so the displayed number is unchanged.
   result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0))*condFactor*(result.perfectAgony&&!isMinion?.7:1));result.damage=result.typedDamage;
-  result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
+  // Weapon skills carry weaponMultiplier once (see addedScale above);
+  // the power ratio is the same number and must not multiply again.
+  // Spells with level-row hits scale through the row itself; other
+  // skills keep the equipment +gem-level power ratio.
+  result.skillMultiplier=(weaponSkill?result.weaponMultiplier
+    :nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))
+    *support.damage*(1-map.lessDamage);
+  // Generic more damage and Frenzy more damage are damage multipliers,
+  // not hit-only: they scale ailments and native DoTs exactly as they
+  // scale the hit (typedDamage already carries moreDamagePct; the
+  // panel DPS and real hit add the Frenzy factor explicitly).
+  result.frenzyMoreFactor=isMinion?1:frenzyDamageMultiplier(s.charges);
+  const genericMoreFactor=(1+(result.moreDamagePct||0))*result.frenzyMoreFactor;
   // Ancestral totems hit for their level row's % of weapon damage
   // (110-166% Warchief / 90-180% Protector), replacing the generic
   // trained-gem growth factor.
@@ -3010,7 +3034,7 @@ function calculateStats(s,inactiveEquipment={},context){
     const more = result.stance === 'sand' ? result.sandMeleeAreaDamage : result.bloodMeleeAreaDamage;
     result.skillMultiplier *= 1 + (more || 0);
   }
-  const ailmentScale=result.skillMultiplier*skill.power;
+  const ailmentScale=result.skillMultiplier*skill.power*genericMoreFactor;
   result.ailmentRates=calculateAilmentRates({packets:basePackets,skill,support,result,genericIncrease:baseDamagePct});
   for(const kind of Object.keys(result.ailmentRates))result.ailmentRates[kind]*=ailmentScale;
   if(result.elementalOverloadActive)result.ailmentRates.ignite*=1.4;
@@ -3038,7 +3062,7 @@ function calculateStats(s,inactiveEquipment={},context){
     if(nativeDot.projectileDamage)more*=support.projectileMore||1;
     if(type==='fire')more*=support.igniteMore||1;
     const suppressed=!allowsDamage(result,type)||(support.brutality&&type!=='physical')||(support.voidManip&&isElement);
-    result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
+    result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*genericMoreFactor*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
     const skillQuality=effectiveGemQuality(s,skill.id,result,layout);
     const baseDuration=nativeDot.durationStat?(result.sourceSkillStats?.[nativeDot.durationStat]??0)/1000:nativeDot.duration||0;
     result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1)*(result.skillDurationFactor??1));
@@ -3055,7 +3079,7 @@ function calculateStats(s,inactiveEquipment={},context){
     const more=support.damage*(1-map.lessDamage)*(support.dotMore||1)
       *(support.more?.chaos||1)*(support.moreTyped?.chaos||1)
       *(support.dotTyped?.chaos||1)*(1+(result.moreDamagePct||0))
-      *(1+(result.chaosMorePct||0));
+      *result.frenzyMoreFactor*(1+(result.chaosMorePct||0));
     result.decayRate=Math.max(0,support.decayDps*skill.power
       *Math.max(0,1+increased)*more*dotMultiplier(result,'chaos'));
   }
@@ -3166,7 +3190,8 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.ghostReaver)result.chargeRate=0;
   for(const kind of ['ignite','bleed','poison'])result.ailmentRates[kind]*=1+result[kind+'Faster'];
   result.activeAilmentScale = ailmentScale;
-  result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage);
+  result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage)
+    * genericMoreFactor;
   if(isAttack&&!isMinion)result.skillMultiplier*=1+result.rageAttackMore;
   result.triggerBase=result.damage*result.skillMultiplier*skill.power;
   uniqueSystemsFinalStats(s,skill,result);
@@ -3338,7 +3363,138 @@ function calculateStats(s,inactiveEquipment={},context){
   repeatScale*=1+result.hitDoubleChance;
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
-  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.001,result.interval)*result.hitChance):0;
+  // Deployment panel expectation (面板口径第7批): trap/mine/totem
+  // panel DPS carries the same count, cooldown rate and deployment
+  // damage multipliers the real deployments settle with — per-throw
+  // count (additional traps/mines, Swift Assembly and chance-extra
+  // expectations, native per-throw source count), trap stored-use
+  // cooldown as the sustained throw rate, totem limit x totem less,
+  // and the Blastchain sequence average over the detonation
+  // threshold (1 + per-mine more x (sequence-1)/2). Ancestral Bond
+  // zeroes the player's own damage, not the totems'.
+  let deployCount=1,deployDamageFactor=1,deployInterval=result.interval,totemPanel=false;
+  {
+    const assembly=support.assembly;
+    const assemblyExpected=assembly
+      ?3*(assembly.three||0)+2*(1-(assembly.three||0))*(assembly.two||0)
+        +(1-(assembly.three||0))*(1-(assembly.two||0))*(assembly.one||0):0;
+    const extraTriggerExpected=chance=>{
+      const c=clamp(chance||0,0,1);let total=0,term=1;
+      for(let i=0;i<=10;i++){total+=term;term*=c;}
+      return total;
+    };
+    if(result.trapMode||result.mineMode){
+      const nativeKind=skill.tags.includes('陷阱')?'trap'
+        :skill.tags.includes('地雷')?'mine':null;
+      let baseCount=1;
+      if(nativeKind){
+        const profile=pobGemDeploymentProfile(skill.id,
+          {level:result.gemLevel??context?.instance.level});
+        baseCount=Math.max(1,(profile?.countCapacity.sourceStats??[])
+          .filter(entry=>entry.status==='present'
+            &&/(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
+          .reduce((total,entry)=>total+Math.max(0,Math.floor(entry.value)),0));
+      }
+      if(result.trapMode){
+        const chanceExtra=result.additionalTrapsChance
+          ?result.additionalTrapsChance
+            *(Math.max(1,result.additionalTrapsMax||1)+1)/2:0;
+        deployCount=(baseCount+Math.trunc(result.additionalTraps||0)
+          +Math.trunc(support.trap?.additional||0)
+          +assemblyExpected+chanceExtra)
+          *extraTriggerExpected(result.trapAdditionalTriggerChance);
+        // Stored uses refill one per cooldown; sustained throw rate
+        // is the slower of throw time and cooldown recovery.
+        if(result.cooldown>0)deployInterval=Math.max(deployInterval,result.cooldown);
+      }else{
+        const chanceExtra=result.additionalMinesChance
+          ?result.additionalMinesChance
+            *(Math.max(1,result.additionalMinesMax||1)+1)/2:0;
+        deployCount=(baseCount-1+result.minePerThrow
+          +assemblyExpected+chanceExtra)
+          *extraTriggerExpected(result.mineAdditionalDetonationChance);
+        const perDetonation=support.mine?.damagePerDetonation||0;
+        const doublePerMine=support.mine?.doubleDamagePerMine||0;
+        if(perDetonation||doublePerMine){
+          const perThrow=Math.max(1,result.minePerThrow);
+          const sequence=Math.min(result.mineLimitTotal||Infinity,
+            Math.ceil((result.mineDetonateThreshold||perThrow)/perThrow)*perThrow);
+          deployDamageFactor*=(1+perDetonation*(sequence-1)/2)
+            *(1+Math.min(1,doublePerMine*sequence));
+        }
+      }
+    }else{
+      const totemInfo=context?totemInfoForContext(context,result):null;
+      if(totemInfo){
+        totemPanel=true;
+        deployCount=Math.max(0,totemInfo.limit);
+        deployDamageFactor=totemInfo.damageMultiplier;
+        deployInterval=result.interval*totemInfo.intervalScale;
+      }else if(isAncestorTotemId(skill.id)){
+        totemPanel=true;
+        deployCount=totemLimitFor(result);
+        deployInterval=result.interval
+          /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1);
+      }else if(skill.tags.includes('图腾')
+        ||pobGemDeploymentProfile(skill.id)?.deploymentEvidence
+          ?.some(entry=>entry.kind==='totem'&&entry.relationship==='direct')){
+        totemPanel=true;
+        const multiple=context
+          ?groupSupportMember(context.group,[MULTIPLE_TOTEMS_ID]):null;
+        deployCount=totemLimitFor(result,{multiple:!!multiple});
+        const focused=context?focusedBallistaInfo(context):null;
+        if(focused){
+          deployDamageFactor=focused.damageMore;
+          deployInterval=result.interval/focused.attackSpeedMore;
+        }
+      }
+    }
+  }
+  result.deploymentCount=deployCount;
+  result.deploymentDamageFactor=deployDamageFactor;
+  result.panelInterval=deployInterval;
+  // Panel DPS goes through enemy mitigation (面板口径第7批), PoB
+  // style: the average hit (crit expectation included, deployment
+  // damage factor included, count excluded) settles against the
+  // current area's ordinary monster — armour at the real hit size,
+  // resistances capped at 75% before penetration, exposure and
+  // overwhelm on the same channels outgoing() uses. Conditional
+  // taken multipliers (shock, curses on the live enemy) stay out.
+  const panelArea=currentArea(s);
+  const panelEnemy={isBoss:false,armour:monsterBaseArmour(panelArea.level),
+    level:panelArea.level,act:panelArea.act||10,inMap:!!s.activeMap,
+    hp:1,maxHp:1,ailments:[]};
+  const critExpect=1+(result.elementalOverload||result.noCrit?0
+    :result.effectiveCritChance)*(critMultiForDps-1);
+  const avgHitRaw=result.typedDamage*result.skillMultiplier*skill.power
+    *support.hitMore*(result.socketedDoubleDamage?2:1)
+    *(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor
+    *deployDamageFactor*critExpect*(1+result.hitDoubleChance);
+  const partsTotal=Object.values(result.damageParts)
+    .reduce((sum,value)=>sum+Math.max(0,value||0),0);
+  const panelHitParts=Object.fromEntries(Object.entries(result.damageParts)
+    .map(([type,value])=>[type,partsTotal>0
+      ?avgHitRaw*Math.max(0,value||0)/partsTotal:0]));
+  const panelPenetration={
+    fire:result.ignoreFireResistance?0:(result.elementalPenetration||0)+(result.firePenetration||0),
+    cold:result.ignoreColdResistance?0:(result.elementalPenetration||0)+(result.coldPenetration||0),
+    lightning:result.ignoreLightningResistance?0:(result.elementalPenetration||0)+(result.lightningPenetration||0),
+    chaos:result.ignoreChaosResistance?0:(result.chaosPenetration||0)};
+  const panelMitigated=measureHit({damageParts:panelHitParts,
+    defenses:enemyDefense(s,panelEnemy,result,0,true),
+    penetration:panelPenetration});
+  result.enemyMitigationFactor=avgHitRaw>0?panelMitigated.total/avgHitRaw:1;
+  result.averageHit=round(panelMitigated.total*(1+(result.enemyDamageTakenPct||0)));
+  result.panelHitRaw=avgHitRaw;
+  result.panelHitParts=panelHitParts;
+  const dotDefenses=enemyDefense(s,panelEnemy,result,0,false);
+  result.dotMitigation=Object.fromEntries(
+    ['physical','fire','cold','lightning','chaos'].map(type=>[type,
+      measureHit({damageParts:{[type]:1},defenses:dotDefenses,mode:'dot'}).total]));
+  const panelActive=layout.mainActive
+    &&(s.equipment.weapon||result.hollowPalmUnencumbered)
+    &&(!result.ancestralBond||totemPanel);
+  result.dps=panelActive?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance):0;
   // PoB Total DoT DPS / Combined DPS (CalcOffence): expected steady-state
   // damage over time from every source the main skill applies — poison
   // (single rate x stacks, stacks = hitChance x chance x duration x hit
@@ -3349,8 +3505,13 @@ function calculateStats(s,inactiveEquipment={},context){
   // ailments carry the 1.5x base expected over crit chance. Panel only:
   // result.dps keeps its hit-only meaning for offline/forecast callers.
   {
-    const fx=skill.effects||{},active=result.dps>0||layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond;
-    const hitsPerSecond=repeats/Math.max(.001,result.interval||1);
+    const fx=skill.effects||{},active=result.dps>0||panelActive;
+    // Deployment count and cooldown rate scale ailment application
+    // exactly as they scale hits; the deployment damage factor
+    // (totem less, Blastchain average) scales the rates, and each
+    // DoT type settles through enemy resistance like outgoing().
+    const hitsPerSecond=repeats*deployCount/Math.max(.001,deployInterval||1);
+    const dotScale=deployDamageFactor*(1+(result.enemyDamageTakenPct||0));
     const critEff=result.elementalOverload||result.noCrit?0:result.effectiveCritChance;
     const critScale=1+.5*critEff;
     const ailDur=support.ailmentDuration||1;
@@ -3367,7 +3528,7 @@ function calculateStats(s,inactiveEquipment={},context){
           +clamp(result.additionalPoisonChance||0,0,1);
         let count=stacks(chance,duration)*additional;
         if(result.cannotPoisonAtStacks)count=Math.min(count,result.cannotPoisonAtStacks);
-        parts.poison=result.ailmentRates.poison*critScale*count;
+        parts.poison=result.ailmentRates.poison*critScale*count*dotScale*result.dotMitigation.chaos;
       }
       if(isAttack&&result.ailmentRates.bleed>0){
         const chance=(fx.bleedChance||0)+(support.bleedChance||0)+result.bleedChance
@@ -3376,7 +3537,8 @@ function calculateStats(s,inactiveEquipment={},context){
           *(1+result.bleedDurationPct+(result.ailmentDurationPct||0))
           *(1-(result.bleedDurationLessPct||0))/(1+result.bleedFaster);
         parts.bleed=result.ailmentRates.bleed*critScale*(result.crimsonDance?.5:1)
-          *Math.min(stacks(chance,duration),result.crimsonDance?8:1);
+          *Math.min(stacks(chance,duration),result.crimsonDance?8:1)
+          *dotScale*result.dotMitigation.physical;
       }
       if(!support.elementalFocus&&!support.brutality&&!support.voidManip
         &&!result.secretsOfSuffering&&result.ailmentRates.ignite>0
@@ -3389,16 +3551,18 @@ function calculateStats(s,inactiveEquipment={},context){
           *(1-(result.igniteDurationLessPct||0))/(1+result.igniteFaster);
         const cap=(result.voraciousFlame?2:1)+(result.additionalIgnites||0);
         parts.ignite=result.ailmentRates.ignite*critScale
-          *Math.min(stacks(chance,duration),cap);
+          *Math.min(stacks(chance,duration),cap)
+          *dotScale*result.dotMitigation.fire;
       }
       if(result.nativeDotRate>0){
         const native=fx.nativeDot;
-        parts.native=native?.repeatPolicy==='stacking'
+        parts.native=(native?.repeatPolicy==='stacking'
           ?result.nativeDotRate*Math.min(native.maxStacks||Infinity,
             hitsPerSecond*Math.max(0,result.nativeDotDuration))
-          :result.nativeDotRate;
+          :result.nativeDotRate)*dotScale
+          *(result.dotMitigation[native?.type||'chaos']??1);
       }
-      if(result.decayRate>0)parts.decay=result.decayRate;
+      if(result.decayRate>0)parts.decay=result.decayRate*dotScale*result.dotMitigation.chaos;
     }
     result.dotDpsParts=Object.fromEntries(Object.entries(parts)
       .map(([k,v])=>[k,round(Math.max(0,v))]));
@@ -3456,11 +3620,31 @@ export function monsterStats(zone,isBoss=false,riftTier=0,inMap=false){
 // 击杀耗时 <= 180 秒、单次击中 < 90% 最大生命、持续承伤不超过
 // 回复+血池/耗时（sustain 本身，不再放宽 1.5 倍）。
 export const LABYRINTH_READY_LIMITS={killSeconds:180,hitFraction:.9,sustainFactor:1};
+// Panel DPS settles against an ordinary monster; a boss carries
+// higher base resistances, so boss-facing estimates (offline boss
+// leg, labyrinth readiness) scale it by the boss/normal mitigation
+// ratio of the same average hit.
+export function panelBossMitigationRatio(s,stats,zone=currentArea(s),inMap=!!s.activeMap){
+  if(!stats?.panelHitParts||!(stats.panelHitRaw>0)
+    ||!(stats.enemyMitigationFactor>0))return 1;
+  const boss={isBoss:true,armour:monsterBaseArmour(zone.level),
+    level:zone.level,act:zone.act||10,inMap,hp:1,maxHp:1,ailments:[]};
+  const penetration={
+    fire:stats.ignoreFireResistance?0:(stats.elementalPenetration||0)+(stats.firePenetration||0),
+    cold:stats.ignoreColdResistance?0:(stats.elementalPenetration||0)+(stats.coldPenetration||0),
+    lightning:stats.ignoreLightningResistance?0:(stats.elementalPenetration||0)+(stats.lightningPenetration||0),
+    chaos:stats.ignoreChaosResistance?0:(stats.chaosPenetration||0)};
+  const mitigated=measureHit({damageParts:stats.panelHitParts,
+    defenses:enemyDefense(s,boss,stats,0,true),penetration});
+  return clamp((mitigated.total/stats.panelHitRaw)
+    /stats.enemyMitigationFactor,0,2);
+}
 export function labyrinthReady(s,tier){
   const stats=getStats(s);
   const boss=monsterStats({level:tier.areaLevel,act:10},true);
   const bossHp=boss.maxHp;
-  const dps=Math.max(1,stats.dps||0,(stats.damage||0)/Math.max(.1,stats.interval||1));
+  const dps=Math.max(1,(stats.dps||0)
+    *panelBossMitigationRatio(s,stats,{level:tier.areaLevel,act:10},false));
   const killSeconds=bossHp/dps;
   const hit=boss.damage*(1-(stats.reduction||0))*(1-(stats.evasion||0)*.5);
   const incomingDps=hit/boss.interval;
@@ -4594,12 +4778,23 @@ export function survivalReport(s,r=getStats(s)){
   const pool=r.maxHp+shieldPool+manaBuffer;
   const resistance={fire:r.fireResistance,cold:r.coldResistance,lightning:r.lightningResistance,chaos:r.chaosImmune?1:r.chaosResistance};
   const defenses={physicalReduction:r.additionalPhysicalReduction??r.physicalReduction,armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,resistance};
-  const {parts}=measureHit({damageParts:{physical:1,fire:1,cold:1,lightning:1,chaos:1},defenses});
-  parts.physical=measureHit({damageParts:shiftPhysicalDamage({physical:1},r),defenses}).total;
-  const limits=Object.fromEntries(Object.entries(parts).map(([k,x])=>[k,pool/x]));
+  // Armour reduction depends on the real hit size
+  // (Armour/(Armour+5xhit)); pricing it at a 1-point hit read as
+  // near-100% reduction and inflated physical max-hit/EHP. Price
+  // both at the current area monster's base hit (map damage mods
+  // included), the same hit expectedIncoming settles in combat.
+  const zone=currentArea(s);
+  const typicalHit=Math.max(1,monsterStats(zone,false,
+    s.activeMap?0:s.riftTier,!!s.activeMap).damage*mapBonuses(s).damage);
+  const {parts}=measureHit({damageParts:{physical:typicalHit,fire:typicalHit,
+    cold:typicalHit,lightning:typicalHit,chaos:typicalHit},defenses});
+  parts.physical=measureHit({damageParts:shiftPhysicalDamage(
+    {physical:typicalHit},r),defenses}).total;
+  const limits=Object.fromEntries(Object.entries(parts)
+    .map(([k,x])=>[k,pool/(x/typicalHit)]));
   const area={zoneId:s.zoneId,activeMap:s.activeMap,enemy:null};
-  const expected=expectedIncoming(area,r,1)*(1-r.evasion);
-  return {...m,death:m.death&&{...m.death},coverage:m.seconds?m.active/m.seconds:0,ehp:pool/expected,limits,evasion:r.evasion,block:r.block,spellBlock:r.spellBlock,regen:r.zealotsOath||r.vaalPact?0:r.regen};
+  const expected=expectedIncoming(area,r,typicalHit)/typicalHit*(1-r.evasion);
+  return {...m,death:m.death&&{...m.death},coverage:m.seconds?m.active/m.seconds:0,ehp:pool/expected,limits,typicalHit,evasion:r.evasion,block:r.block,spellBlock:r.spellBlock,regen:r.zealotsOath||r.vaalPact?0:r.regen};
 }
 function defeat(s){
   if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s));
@@ -5695,8 +5890,10 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
     crit=repeatIndex>=repeatTotal-1?true:(stats.plumeNonFinalNoCrit?false:crit);
   if(stats.noCrit)crit=false;
   const nativeDamage=activeSegment ? null : nativeSkillDamage(s,skill,stats);
-  const weaponDamageMultiplier=isAttack?(nativeDamage?.hit==null?(nativeDamage?.weaponMultiplier??1):1):1;
-  const base=stats.damage*stats.skillMultiplier*skill.power*weaponDamageMultiplier*
+  // weaponMultiplier already rides skillMultiplier exactly once
+  // (panel口径第7批); multiplying it again here double-counted it
+  // against the power ratio and squared the added-damage share.
+  const base=stats.damage*stats.skillMultiplier*skill.power*
     (activeSegment?.hitMore??1)*(repeatScale);
   let multiplier=base>0?frenzyDamageMultiplier(s.charges):1;
   // Heavy Strike: a chance to deal double damage.
@@ -9937,7 +10134,12 @@ function offlineEncounterModel(s,stats=getStats(s)){
   const minionPool=baseHp*member*avgSize(sizes.rare);
   const rareTime=leaderHp/dps
     +Math.max(0,minionPool-leaderHp*(packMult-1))/(dps*packMult);
-  const bossTime=bossHp/dps;
+  // stats.dps already settles through ordinary-monster mitigation
+  // (面板口径第7批); the boss leg additionally prices boss base
+  // resistances, so elemental builds no longer clear the boss leg
+  // at paper DPS in the offline model.
+  const bossDps=Math.max(1,dps*panelBossMitigationRatio(s,stats,zone,!!s.activeMap));
+  const bossTime=bossHp/bossDps;
   const mapQuantity=mods.quantity;
   const rareChance=Math.min(1,LOOT_TUNING.monsterRarityChance.rare*(1+Math.max(0,mapQuantity)));
   const magicChance=Math.min(1-rareChance,LOOT_TUNING.monsterRarityChance.magic*(1+Math.max(0,mapQuantity)*.5));

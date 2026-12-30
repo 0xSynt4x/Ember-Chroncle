@@ -29,21 +29,25 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
   };
   const lim = survival?.limits || {};
   const maxHit = (label, key, cls) => row(label, n(lim[key]),
-    `单次${label.replace('最大承伤', '')}击中最多承受 ${n(lim[key])}（生命+护盾+魔力缓冲池按减伤折算）`, cls);
+    `单次${label.replace('最大承伤', '')}击中最多承受 ${n(lim[key])}（生命+护盾+魔力缓冲池按减伤折算，护甲按当前区域怪物击中量 ${n(survival?.typicalHit)} 算）`, cls);
+  const deployNote = (s.deploymentCount && Math.abs(s.deploymentCount - 1) > .01)
+    ? `，含部署数量 ×${(s.deploymentCount).toFixed(2).replace(/\.?0+$/, '')}` : '';
+  const cooldownNote = (s.panelInterval && s.interval && s.panelInterval > s.interval + .01)
+    ? `，冷却储存封顶持续速率（每 ${s.panelInterval.toFixed(2)} 秒一投）` : '';
   return `<aside class="pob-sidebar" aria-label="角色状态栏">
   <div class="pob-skill" data-tip="${skill?.id ? `主技能 ${esc(skill.name)}，自动释放` : '镶嵌主动技能石后自动释放'}">
     <span>主技能</span><strong>${skill?.id ? `${esc(skill.name)}${skillLevel ? ` <small>Lv.${skillLevel}</small>` : ''}` : '无技能'}</strong>
   </div>` +
     group('进攻', [
-      row('平均单次伤害', n1(s.damage), `单次伤害构成：${partText}`, 'pob-avg'),
+      row('平均单次伤害', n1(s.averageHit ?? s.damage), `对当前区域普通怪减伤后的平均单次伤害（含暴击期望）；减伤前构成：${partText}`, 'pob-avg'),
       row('攻击/施法速度', `${speed.toFixed(2)}/秒`, `间隔 ${(s.interval || 0).toFixed(2)} 秒 · 攻击速度加成 ${p1(s.attackSpeed)} · 施法速度加成 ${p1(s.castSpeed)}`),
       row('暴击率', p1(s.effectiveCritChance ?? s.critChance), `有效暴击率 ${p1(s.effectiveCritChance ?? s.critChance)} = 暴击率 ${p1(s.critChance)} × 命中率 ${p1(s.hitChance)}（攻击暴击要过确认掷骰，3.19 无封顶）`),
       row('暴击倍率', `${Math.round((s.critMulti || 1.5) * 100)}%`, `暴击倍率 ${(s.critMulti || 1.5).toFixed(2)} 倍`),
       row('命中率', p1(s.hitChance), `命中值 ${n(s.accuracy)}，对当前区域命中率 ${p1(s.hitChance)}`),
-      row('直击 DPS', n(s.dps), `直击 DPS ${n(s.dps)}（含暴击期望）`),
+      row('直击 DPS', n(s.dps), `直击 DPS ${n(s.dps)}（对当前区域普通怪过护甲/抗性减伤，含暴击期望${deployNote}${cooldownNote}）`),
       // 照 PoB 条件显示：持续 DPS 有才显示、没有不显示
-      ...(s.dotDps > 0 ? [row('持续 DPS', n(s.dotDps), `持续伤害 DPS ${n(s.dotDps)}：${[['中毒', s.dotDpsParts?.poison], ['流血', s.dotDpsParts?.bleed], ['点燃', s.dotDpsParts?.ignite], ['技能持续', s.dotDpsParts?.native], ['衰败', s.dotDpsParts?.decay]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}（按几率、持续与攻速的稳态期望，照 PoB Total DoT DPS 口径）`, 'pob-dot')] : []),
-      row('总 DPS', n(s.combinedDps ?? s.dps), `总 DPS ${n(s.combinedDps ?? s.dps)} = 直击 ${n(s.dps)} + 持续 ${n(s.dotDps)}（照 PoB Combined DPS 口径）`, 'pob-dps'),
+      ...(s.dotDps > 0 ? [row('持续 DPS', n(s.dotDps), `持续伤害 DPS ${n(s.dotDps)}：${[['中毒', s.dotDpsParts?.poison], ['流血', s.dotDpsParts?.bleed], ['点燃', s.dotDpsParts?.ignite], ['技能持续', s.dotDpsParts?.native], ['衰败', s.dotDpsParts?.decay]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}（对当前区域普通怪过抗性减伤，按几率、持续与攻速的稳态期望，照 PoB Total DoT DPS 口径）`, 'pob-dot')] : []),
+      row('总 DPS', n(s.combinedDps ?? s.dps), `总 DPS ${n(s.combinedDps ?? s.dps)} = 直击 ${n(s.dps)} + 持续 ${n(s.dotDps)}（对当前区域普通怪减伤后，照 PoB Combined DPS 口径）`, 'pob-dps'),
       row('魔力消耗', n(s.manaCost), `每次释放消耗魔力 ${n(s.manaCost)}`),
     ]) +
     group('属性', [

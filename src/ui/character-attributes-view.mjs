@@ -67,8 +67,8 @@ export function renderCharacterSheet(stats, { charges } = {}) {
       cell('#c88a8a', '少受伤害', p1(s.lessDamageTaken), `承受伤害降低 ${p1(s.lessDamageTaken)}`),
     ]) +
     group('进攻', [
-      cell('#ffd21f', 'DPS', n(s.dps), `直击参考 DPS ${n(s.dps)}（含暴击期望，不含持续伤害与条件增益）`),
-      cell('#e8e8e8', '单次伤害', n(s.damage), `单次基础伤害 ${n(s.damage)}，间隔 ${(s.interval || 0).toFixed(2)} 秒`),
+      cell('#ffd21f', 'DPS', n(s.dps), `直击 DPS ${n(s.dps)}（对当前区域普通怪过护甲/抗性减伤，含暴击期望，不含持续伤害）`),
+      cell('#e8e8e8', '单次伤害', n(s.averageHit ?? s.damage), `对当前区域普通怪减伤后平均单次伤害 ${n(s.averageHit ?? s.damage)}，间隔 ${(s.interval || 0).toFixed(2)} 秒`),
       cell('#ff9a3c', '暴击', p1(s.effectiveCritChance ?? s.critChance), `有效暴击率 ${p1(s.effectiveCritChance ?? s.critChance)}（暴击率 ${p1(s.critChance)} × 命中率 ${p1(s.hitChance)}，攻击暴击过确认掷骰），暴击倍率 ${(s.critMulti || 1.5).toFixed(2)} 倍`),
       cell('#8fd4c8', '命中', p1(s.hitChance), `命中值 ${n(s.accuracy)}，对当前区域命中率 ${p1(s.hitChance)}`),
       cell('#d48a8a', '攻击速度', p1(s.attackSpeed), `攻击速度加成 ${p1(s.attackSpeed)}`),

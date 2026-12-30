@@ -202,7 +202,11 @@ test('Vile Toxins scales poison separately and grants per-stack hit MORE without
 test('ailment modifiers stay in scope and duration-only supports do not extend poison',()=>{
   const plain=state('viper',['poison-support']),deadly=state('viper',['poison-support','deadly-ailments']);
   assert.ok(Math.abs(getStats(deadly).ailmentRates.poison/getStats(plain).ailmentRates.poison-1.44)<1e-9);
-  assert.ok(Math.abs(getStats(deadly).dps/getStats(plain).dps-.2)<1e-5);
+  // Panel DPS settles through enemy armour at the real hit size, so
+  // the 80% less hit also mitigates slightly harder than 0.2x.
+  assert.ok(Math.abs(getStats(deadly).dps/getStats(plain).dps
+    -.2*getStats(deadly).enemyMitigationFactor
+      /getStats(plain).enemyMitigationFactor)<1e-5);
   const moreDuration=state('viper',['poison-support','more-duration']);
   const swift=state('viper',['poison-support','swift-affliction']);
   const basePoison=hitOnce(plain).find(a=>a.kind==='poison'),longer=hitOnce(moreDuration).find(a=>a.kind==='poison'),shorter=hitOnce(swift).find(a=>a.kind==='poison');

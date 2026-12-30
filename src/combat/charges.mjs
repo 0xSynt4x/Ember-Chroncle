@@ -485,7 +485,9 @@ export function restoreOrbs(value){
   return c;
 }
 // Original Frenzy effect: 4% more Damage per charge (speed/crit/resistance
-// folds live in getStats). Charges are never auto-consumed at full stacks.
+// folds live in getStats). Per-charge more is linear in PoB
+// (1 + 0.04 x charges, one more source), not compounded per charge.
+// Charges are never auto-consumed at full stacks.
 export function frenzyDamageMultiplier(c){
-  return c?.enabled ? Math.pow(1.04, c.stacks.frenzy.length) : 1;
+  return c?.enabled ? 1 + .04 * c.stacks.frenzy.length : 1;
 }

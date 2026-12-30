@@ -1596,8 +1596,8 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   // damage with hits.
   if(hit&&r.socketedDoubleDamage)more*=2;
   if(r.minionChargesAsYours&&s.charges?.enabled)
-    more*=Math.pow(1.04,s.charges.stacks.frenzy.length);
-  more*=Math.pow(1.04,allyFrenzyCount(s,unit));
+    more*=1+.04*s.charges.stacks.frenzy.length;
+  more*=1+.04*allyFrenzyCount(s,unit);
   for(const stolen of unit.stolenMods||[])
     if(stolen.until>s.elapsed)
       more*=1+stolen.mods.length*.05;
@@ -2531,7 +2531,7 @@ export function tickAllies(s,r,record){
     const extra=shield?(shield.damagePct||0)+(caster?shield.spellDamagePct||0:shield.attackPct||0):0;
     const hitScale=pack ? .22*minionCritFactor(r,caster) : .65*totemCritFactor(r);
     const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
-    const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*Math.pow(1.04,allyFrenzyCount(s,u));
+    const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*(1+.04*allyFrenzyCount(s,u));
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1)
       *(r.allyHitLucky?Math.max(.9+randomDraw(s)*.2,.9+randomDraw(s)*.2):1);
     const amount=Math.min(e.hp,outgoing(s,e,hitRaw,r.damageParts,undefined,pack?minionOutgoingStats(s,r,u):r));

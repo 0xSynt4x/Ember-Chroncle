@@ -125,11 +125,11 @@ test('full charges fold the original per-charge effects and are never auto-consu
   near(full.resistance-base.resistance,.12);
   near(full.reduction-base.reduction,.12);
   assert.deepEqual(full.chargeCounts,{frenzy:3,power:3,endurance:3});
-  assert.equal(frenzyDamageMultiplier(s.charges),1.04**3);
+  assert.equal(frenzyDamageMultiplier(s.charges),1+.04*3);
   // Damage carries the frenzy more multiplier against a chargeless clone.
   const control=structuredClone(s);
   control.charges.stacks={frenzy:[],power:[],endurance:[]};
-  assert.ok(Math.abs(strike(s)-strike(control)*1.04**3)<=1);
+  assert.ok(Math.abs(strike(s)-strike(control)*(1+.04*3))<=1);
   stacks(s,3,3,3);
   assert.equal(s.charges.stats.consumed,0);
   // A crit at full power (and full frenzy) spends nothing either.

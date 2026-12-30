@@ -114,8 +114,8 @@ test('each colour has its own talent cap and duration; full stacks are not auto-
   assert.deepEqual(c.cap, {frenzy: 4, power: 5, endurance: 6});
   assert.deepEqual(c.duration, {frenzy: 12, power: 15, endurance: 12.5});
   chargeEvent(c, 'boss-hit', {frenzy: 3, power: 3, endurance: 3});
-  // Frenzy: 4% more damage per charge, compounding, nothing spent.
-  assert.equal(frenzyDamageMultiplier(c), 1.04 ** 3);
+  // Frenzy: 4% more damage per charge, linear per-charge (PoB), nothing spent.
+  assert.equal(frenzyDamageMultiplier(c), 1 + .04 * 3);
   assert.equal(c.stats.consumed, 0);
   chargeEvent(c, 'boss-hit', {frenzy: 2, power: 2, endurance: 3});
   assert.deepEqual(chargeSnapshot(c).stacks, {frenzy: 4, power: 5, endurance: 6});
@@ -124,7 +124,7 @@ test('each colour has its own talent cap and duration; full stacks are not auto-
   assert.deepEqual(c.stacks.endurance, Array(6).fill(12.5));
   const full = restoreOrbs(serializeCharges(c));
   validateChargeSources(full, sources, stats);
-  assert.equal(frenzyDamageMultiplier(full), 1.04 ** 4);
+  assert.equal(frenzyDamageMultiplier(full), 1 + .04 * 4);
   // Hitting, critting or being hit at full stacks spends nothing.
   assert.equal(full.stats.consumed, 0);
   assert.deepEqual(full.stacks, c.stacks);
