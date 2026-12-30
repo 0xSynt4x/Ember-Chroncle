@@ -19,6 +19,26 @@ test('覆盖层孔位可交互：已镶可拿起、空孔可落（行囊/纸娃�
     `data-drop="gem-socket" data-item-id="${weapon.id}" data-index="${empty}" data-occupied-by=""`));
 });
 
+test('手空点空孔拿装备：空覆盖孔不拦截，带动作孔保留自身逻辑', () => {
+  const state = createGame('ranger', 20261231);
+  const weapon = state.equipment.weapon;
+  const html = socketOverlayHtml(state, weapon);
+  const empty = weapon.sockets.gemIds.indexOf(null);
+  assert.ok(empty >= 0);
+  // Empty overlay socket carries neither a gem drag source nor an
+  // action, so dragSource falls through to the equipment cell.
+  assert.match(html, new RegExp(
+    `data-index="${empty}" data-occupied-by="">`));
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /if\(el\.closest\?\.\('\.gem-socket'\)\)return null;/);
+  assert.match(app, /const socketEl=el\.closest\?\.\('\.gem-socket'\);[\s\S]{0,300}if\(socketEl\?\.dataset\?\.action&&socketEl\.dataset\.action!=='gem-pick-socket'\)return null;/);
+  assert.match(app, /case 'gem-pick-socket':\{[\s\S]{0,300}const source=dragSource\(target\);[\s\S]{0,200}pickUp\(source,/);
+  // Held-gem socketing stays: pointerdown bails while held and the
+  // drop path still resolves gem-socket targets.
+  assert.match(app, /if\(heldState\|\|Date\.now\(\)<pointerLockUntil/);
+  assert.match(app, /closest\?\.\('\[data-drop="gem-socket"\]'\)/);
+});
+
 test('按 itemId 装卸行囊与仓库装备的孔', () => {
   const state = createGame('ranger', 20261230);
   const bagItem = {...state.equipment.weapon, id: 'bag-weapon',

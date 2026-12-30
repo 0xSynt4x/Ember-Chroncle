@@ -813,7 +813,17 @@ function dragSource(el){
     const map=(state.maps||[]).find(m=>m.id===mapEl.dataset.dragMap);
     return map?{kind:'map',id:map.id,item:map,from:'map-bag',el:mapEl}:null;
   }
-  if(el.closest?.('.gem-socket'))return null;
+  // Hand empty (no held gem reaches here: pointerdown bails while
+  // held): an empty overlay socket must not run socketing logic or
+  // block the equipment underneath — clicking it picks the equipment
+  // up, PoE-style (2026-12-31 user拍板). Filled sockets already
+  // returned as gem sources above; orphan-clear and skill-tab
+  // interactive sockets carry data-action and keep their own logic.
+  const socketEl=el.closest?.('.gem-socket');
+  // gem-pick-socket only renders with no gem selected/held, so it is
+  // empty-hand too: fall through and pick the equipment up instead
+  // of running socket-selection logic (2026-12-31 user拍板).
+  if(socketEl?.dataset?.action&&socketEl.dataset.action!=='gem-pick-socket')return null;
   const flaskEl=el.closest('[data-drag-flask]');
   const itemEl=flaskEl||el.closest('[data-drag-id]');
   if(!itemEl||!state)return null;
@@ -826,7 +836,7 @@ function dragSource(el){
   const id=itemEl.dataset.dragId,item=findItem(id);
   if(!item)return null;
   const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='shop'?'shop':zone==='craft-stage'&&Object.values(state.equipment).some(i=>i?.id===id)?'equip':'bag';
-  return {kind:'item',id,item,from,center:!!itemEl.dataset.craftCenter,el:itemEl};
+  return {kind:'item',id,item,from,center:!!itemEl.dataset.craftCenter,viaEmptySocket:!!socketEl&&!socketEl.dataset.occupiedBy,el:itemEl};
 }
 document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
@@ -1397,7 +1407,7 @@ window.addEventListener('pointerup',e=>{
     dragState=null;equipmentHints.showFor(d.el);return;
   }
   // 技能页签触屏点按纸娃娃装备是显孔/藏孔（下方监听），不拿起；拖拽换装照常。
-  if(e.pointerType==='touch'&&view==='inventory'&&stashTab==='skills'&&d.el.classList?.contains('gem-doll-item')){
+  if(e.pointerType==='touch'&&view==='inventory'&&stashTab==='skills'&&d.el.classList?.contains('gem-doll-item')&&!d.viaEmptySocket){
     dragState=null;return;
   }
   // 触屏无悬停：第一次点按先看属性卡，第二次点同一件才拿起。
@@ -2167,8 +2177,11 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'gem-pick-socket':{
-      pickGemSocket(target.dataset.slot,Number(target.dataset.index));
-      render();
+      // Empty hand (keyboard/touch click reaches here without the
+      // pointer pickup): no socketing logic, pick the equipment up.
+      const source=dragSource(target);
+      if(source){const r=target.getBoundingClientRect();
+        pickUp(source,{clientX:r.left+r.width/2,clientY:r.top+r.height/2});}
       break;
     }
     case 'gem-group':{
