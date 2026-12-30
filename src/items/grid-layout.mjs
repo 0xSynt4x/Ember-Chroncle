@@ -13,10 +13,10 @@
 // belts are 2 wide x 1 tall; shields vary by family (tower 2x4,
 // round/kite 2x3, buckler/spirit/spiked 2x2); thrusting swords are 1x4,
 // claws 2x2, sceptres 2x3, daggers and wands 1x3, other one-handers
-// 2x3, two-handers (incl. bows/staves) 2x3 -- no 2x4 weapons
-// (2026-12-30 user correction; shield/claw/sceptre sizes rechecked
-// against PoE Wiki size_x/size_y 2026-12-31), quivers 2x3,
-// flasks/tinctures 1x2, gems/jewels/currency 1x1.
+// 2x3, two-handed axe/mace/sword and staves 2x3, bows 2x4 with four
+// 2x3 exceptions (Crude/Short/Grove/Thicket, see bowSize below;
+// 2026-12-31 user correction, PoE Wiki Bow page + real icon canvas
+// ratios), quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
 import {baseDefinition} from './item-bases.mjs';
 import {FLASK_BASES} from './flasks.mjs';
 import {TINCTURE_BASES} from './tinctures.mjs';
@@ -56,7 +56,7 @@ const MAX_PAGE=128;
 // shield base goes through shieldSize() per family below.
 export const SIZE_BY_TYPE={
   'Two Handed Axe':[2,3],'Two Handed Mace':[2,3],'Two Handed Sword':[2,3],
-  Bow:[2,3],Staff:[2,3],
+  Bow:[2,4],Staff:[2,3],
   'One Handed Axe':[2,3],'One Handed Mace':[2,3],'One Handed Sword':[2,3],
   Sceptre:[2,3],Quiver:[2,3],'Body Armour':[2,3],
   'Thrusting One Handed Sword':[1,4],
@@ -70,7 +70,7 @@ export const SIZE_BY_TYPE={
 const SLOT_SIZE={helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],
   amulet:[1,1],ring:[1,1],ring1:[1,1],ring2:[1,1]};
 const WEAPON_TYPE_SIZE={claw:[2,2],dagger:[1,3],wand:[1,3],sceptre:[2,3],
-  bow:[2,3],staff:[2,3],axe:[2,3],mace:[2,3],sword:[2,3]};
+  bow:[2,4],staff:[2,3],axe:[2,3],mace:[2,3],sword:[2,3]};
 
 const flaskBaseIds=new Set(FLASK_BASES.map(b=>b.id));
 const tinctureBaseIds=new Set(TINCTURE_BASES.map(b=>b.id));
@@ -99,6 +99,14 @@ export function shieldSize(def){
   if(/(Round|Kite) Shield$/.test(name))return {w:2,h:3};
   return {w:2,h:2};
 }
+// Bows are 2x4 in PoE1 except four no-implicit bases at 2x3: the
+// starter Crude Bow plus the Short/Grove/Thicket set (PoE Wiki Bow
+// page; the embedded real icons agree -- 48x96 canvas for 2x4 bows,
+// 64x96 for these four). Unique bows inherit their base footprint.
+const BOW_2X3=new Set(['Crude Bow','Short Bow','Grove Bow','Thicket Bow']);
+export function bowSize(def){
+  return BOW_2X3.has(def?.english)?{w:2,h:3}:{w:2,h:4};
+}
 export function itemSize(item){
   if(!item||typeof item!=='object')return {w:1,h:1};
   if(item.definitionId)return size(SIZE_BY_TYPE.Gem);
@@ -110,6 +118,7 @@ export function itemSize(item){
     if(def.type==='One Handed Sword'&&!def.requirements?.str)
       return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
     if(def.type==='Shield')return shieldSize(def);
+    if(def.type==='Bow')return bowSize(def);
     if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
   }
   if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){

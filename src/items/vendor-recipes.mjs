@@ -81,7 +81,7 @@ export function baseResultIcon(english,count=1){
     weaponType:def.weaponType}):{w:1,h:1};
   return {type:'base',english,baseId:def?.id,count,...size};
 }
-const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,3],staff:[2,3],
+const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,4],staff:[2,3],
   shield:[2,2],belt:[2,1],ring:[1,1],amulet:[1,1],quiver:[2,3],
   sword:[2,3],mace:[2,3],helmet:[2,2],gloves:[2,2],boots:[2,2],
   dagger:[1,3],wand:[1,3],claw:[2,2],sceptre:[2,3]};

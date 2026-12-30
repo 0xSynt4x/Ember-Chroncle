@@ -278,6 +278,17 @@ test('Width/Height 用真实占格尺寸', () => {
   assert.equal(decide('Hide\n\tWidth 2\n\tHeight 2', claw), 'sell');
   const sceptre = gear('weapon', 'sceptre', 'pob/mace/Void Sceptre');
   assert.equal(decide('Hide\n\tWidth 2\n\tHeight 3', sceptre), 'sell');
+  // 弓原版 2x4，仅粗制/短弓/林地/茂林四把例外 2x3
+  // （2026-12-31 用户实机更正），过滤器 Height 同源 itemSize。
+  const longBow = gear('weapon', 'bow', 'pob/bow/Long Bow');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 4', longBow), 'sell');
+  assert.equal(decide('Hide\n\tHeight <= 3', longBow), null);
+  const crudeBow = gear('weapon', 'bow',
+    'Metadata/Items/Weapons/TwoHandWeapons/Bows/Bow1');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 3', crudeBow), 'sell');
+  assert.equal(decide('Hide\n\tHeight >= 4', crudeBow), null);
+  const thicketBow = gear('weapon', 'bow', 'pob/bow/Thicket Bow');
+  assert.equal(decide('Hide\n\tHeight 3', thicketBow), 'sell');
 });
 
 test('Corrupted/Identified/AnyEnchantment 的 True/False', () => {

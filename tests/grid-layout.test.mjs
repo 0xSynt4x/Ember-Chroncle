@@ -4,7 +4,7 @@ import {createGame,deserializeGame,generateItem,perform,serializeGame} from '../
 import {ITEM_BASES_ALL,UNIQUE_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {gridCell,organizeBag} from '../src/items/wardrobe.mjs';
 import {
-  SIZE_BY_TYPE,itemSize,shieldSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
+  SIZE_BY_TYPE,itemSize,shieldSize,bowSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
   moveItem,organizeGrid,gridOccupancy,stashPageCount,settleItem,
 } from '../src/items/grid-layout.mjs';
 
@@ -31,6 +31,8 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   for(const def of ALL_BASES){
     const expected=def.type==='Shield'
       ?[shieldSize(def).w,shieldSize(def).h]
+      :def.type==='Bow'
+        ?[bowSize(def).w,bowSize(def).h]
       :def.type==='One Handed Sword'&&!def.requirements.str
         ?SIZE_BY_TYPE['Thrusting One Handed Sword']:SIZE_BY_TYPE[def.type];
     assert.ok(expected,`类型 ${def.type} 有尺寸定义`);
@@ -43,10 +45,20 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   assert.deepEqual(byEnglish('Driftwood Wand'),{w:1,h:3});
   assert.deepEqual(byEnglish('Nailed Fist'),{w:2,h:2});
   assert.deepEqual(byEnglish('Void Sceptre'),{w:2,h:3});
-  // 双手武器一律 2x3，无 2x4 武器（2026-12-30 用户更正）。
-  for(const name of ['Corroded Blade','Stone Axe','Driftwood Club','Crude Bow','Gnarled Branch'])
+  // 双手斧/锤/剑、长杖 2x3；弓原版 2x4，仅粗制/短弓/林地/茂林
+  // 四把例外 2x3（2026-12-31 用户实机更正，Wiki+图标比例互证）。
+  for(const name of ['Corroded Blade','Stone Axe','Driftwood Club','Gnarled Branch'])
     assert.deepEqual(byEnglish(name),{w:2,h:3},name);
-  assert.ok(!Object.values(SIZE_BY_TYPE).some(([w,h])=>w===2&&h===4),'武器尺寸表无 2x4');
+  for(const name of ['Crude Bow','Short Bow','Grove Bow','Thicket Bow'])
+    assert.deepEqual(byEnglish(name),{w:2,h:3},name+' 例外 2x3');
+  for(const name of ['Long Bow','Composite Bow','Bone Bow','Recurve Bow',
+    'Decurve Bow','Compound Bow','Ivory Bow','Citadel Bow','Ranger Bow',
+    'Spine Bow','Maraketh Bow'])
+    assert.deepEqual(byEnglish(name),{w:2,h:4},name+' 2x4');
+  // 逐弓基底：例外恰好四把，其余全 2x4。
+  const bowDefs=ALL_BASES.filter(d=>d.type==='Bow');
+  assert.equal(bowDefs.filter(d=>bowSize(d).h===3).length,4,'2x3 弓恰四把');
+  assert.ok(bowDefs.every(d=>bowSize(d).w===2));
   // 盾按家族原版占格（2026-12-31 用户拍板）：塔盾 2x4、圆/风筝 2x3、
   // 轻盾/法盾/钉盾 2x2；爪 2x2、权杖 2x3 上面已核。
   assert.deepEqual(byEnglish('Colossal Tower Shield'),{w:2,h:4});
@@ -63,6 +75,7 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
     assert.deepEqual(itemSize({slot,weaponType:'claw'}),{w:2,h:2},slot+' claw');
     assert.deepEqual(itemSize({slot,weaponType:'sceptre'}),{w:2,h:3},slot+' sceptre');
     assert.deepEqual(itemSize({slot,weaponType:'wand'}),{w:1,h:3},slot+' wand');
+    assert.deepEqual(itemSize({slot,weaponType:'bow'}),{w:2,h:4},slot+' bow 回退 2x4');
   }
   assert.deepEqual(itemSize({slot:'offhand'}),{w:2,h:2});
   const towerDef=ALL_BASES.find(b=>b.english==='Colossal Tower Shield');
