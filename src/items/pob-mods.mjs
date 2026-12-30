@@ -875,7 +875,7 @@ function registerRow(row, source) {
       RESTORED_319_VEILED_WEIGHTS[sourceId])
     weights = RESTORED_319_VEILED_WEIGHTS[sourceId];
   const sealed319 = SEALED_319[source]?.has(sourceId) || false;
-  register({id,source,sourceId,side,name,lines,level,group,modifierGroups,tags:modTags,addsTags,modTags,restrictionFlags,ranges,effects,stat,statOrder,mapped,
+  register({id,source,sourceId,side,name,lines,level,group,modifierGroups,tags:modTags,addsTags:override?.addsTags || addsTags,modTags,restrictionFlags,ranges,effects,stat,statOrder,mapped,
     ...(override ? {aligned319:true,
       ...(override.lines ? {linesAligned319:true} : {}),
       ...(override.level !== undefined ? {levelAligned319:true} : {}),
@@ -884,7 +884,8 @@ function registerRow(row, source) {
     ...(sealed319 ? {sealed319:true} : {}),
     ...(elevated ? {elevated:true} : {}),
     ...(source === 'veiled' ? {artisan:'veiled'} : {}), ...(source === 'bench' ? {types:bench319Types(group, types),crafted:true} : {}),
-    partial:!mapped && !!primary, weights, multipliers:POB_WEIGHT_TABLES[multiplierIndex]});
+    partial:!mapped && !!primary, weights,
+    multipliers:override?.multipliers || POB_WEIGHT_TABLES[multiplierIndex]});
 }
 for (const row of POB_MOD_ROWS) registerRow(row, 'explicit');
 for (const row of POB_VEILED_ROWS) registerRow(row, 'veiled');

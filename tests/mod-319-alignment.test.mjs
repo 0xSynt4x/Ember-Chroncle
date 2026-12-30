@@ -201,3 +201,38 @@ test('stock affixes above the 3.19 range keep validating and settling', () => {
   forged.values = [999];
   assert.throws(() => validatePobMod(ring, 'suffixes', forged));
 });
+
+test('whole-batch 3.19 weights: multipliers and veiled signature values', async () => {
+  const {EXPLICIT_319_OVERRIDES, VEILED_319_OVERRIDES, MOD_319_PENDING} =
+    await import('../src/data/mod-319-overrides.mjs');
+  // 580 explicit multiplier rows and 275 spawn-weight rows revert;
+  // 44 veiled weight rows revert (29 signature values behind member gate).
+  assert.equal(Object.values(EXPLICIT_319_OVERRIDES)
+    .filter(o => o.multipliers).length, 580);
+  assert.equal(Object.values(EXPLICIT_319_OVERRIDES)
+    .filter(o => o.weights).length, 275);
+  assert.equal(Object.values(VEILED_319_OVERRIDES)
+    .filter(o => o.weights).length, 44);
+  assert.ok(!MOD_319_PENDING.includes('weight-multipliers-580'));
+  assert.ok(!MOD_319_PENDING.includes('veiled-signature-weights'));
+  // Multiplier behaviour both ways on a wand: an existing attack mod
+  // halves caster-mod weight; an existing caster mod cuts attack-mod
+  // weight to 65% (caster rows regain the has_caster_mod spawn tag).
+  const wand = item('Driftwood Wand');
+  const weightOf = (prefixes, id) => pobModsForItem(
+    {...wand, prefixes}, 'prefixes').find(d => d.sourceId === id).weight;
+  assert.equal(weightOf([], 'SpellDamageOnWeapon1'), 1500);
+  assert.equal(weightOf([{id: 'LocalIncreasedPhysicalDamagePercent1'}],
+    'SpellDamageOnWeapon1'), 750);
+  assert.equal(weightOf([], 'LocalIncreasedPhysicalDamagePercent1'), 1000);
+  assert.equal(weightOf([{id: 'SpellDamageOnWeapon1'}],
+    'LocalIncreasedPhysicalDamagePercent1'), 650);
+  // Signature veiled values revert (Elreon 1500, Gravicius 2000) but the
+  // member gate keeps them out of the generic unveil pool.
+  assert.deepEqual(pobMod('veiled:JunMasterVeiledReduceGlobalFlatManaCostChannelling_').weights,
+    [['elreon_veiled_prefix', 1500], ['default', 0]]);
+  assert.deepEqual(pobMod('veiled:JunMasterVeiledPhysicalTakenAsFireAndLightning').weights,
+    [['gravicius_veiled_prefix', 2000], ['default', 0]]);
+  assert.ok(!specialIds('Iron Ring', 'veiled')
+    .has('veiled:JunMasterVeiledReduceGlobalFlatManaCostChannelling_'));
+});
