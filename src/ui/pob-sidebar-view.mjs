@@ -77,7 +77,7 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
       res('coldResistance', '冰霜抗性', 'pob-cold', 'maxColdResistance'),
       res('lightningResistance', '闪电抗性', 'pob-lightning', 'maxLightningResistance'),
       res('chaosResistance', '混沌抗性', 'pob-chaos', 'maxChaosResistance'),
-      row('移动速度', p1(s.movementSpeed), `移动速度加成 ${p1(s.movementSpeed)}`),
+      row('移动速度', p1(s.movementSpeed), `移动速度加成 ${p1(s.movementSpeed)}；普通怪群首击抢先 ${(s.packLead||0).toFixed(2)} 秒（移速按一半计入，上限 0.5 秒/技能间隔一半，零头累计，首领不吃）`),
     ]) +
     `</aside>`;
 }

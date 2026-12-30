@@ -73,7 +73,7 @@ export function renderCharacterSheet(stats, { charges } = {}) {
       cell('#8fd4c8', '命中', p1(s.hitChance), `命中值 ${n(s.accuracy)}，对当前区域命中率 ${p1(s.hitChance)}`),
       cell('#d48a8a', '攻击速度', p1(s.attackSpeed), `攻击速度加成 ${p1(s.attackSpeed)}`),
       cell('#8a9ad4', '施法速度', p1(s.castSpeed), `施法速度加成 ${p1(s.castSpeed)}`),
-      cell('#a8d48a', '移动速度', p1(s.movementSpeed), `移动速度加成 ${p1(s.movementSpeed)}`),
+      cell('#a8d48a', '移动速度', p1(s.movementSpeed), `移动速度加成 ${p1(s.movementSpeed)}；普通怪群首击抢先 ${(s.packLead||0).toFixed(2)} 秒（移速按一半计入，上限 0.5 秒/技能间隔一半，零头累计，首领不吃）`),
       cell('#c8b8e8', '范围', p1(s.areaPct), `效果范围加成 ${p1(s.areaPct)}，额外投射物 ${s.additionalProjectiles || 0}`),
     ]) +
     group('伤害构成', [

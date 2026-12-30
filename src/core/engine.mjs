@@ -2525,10 +2525,14 @@ function calculateStats(s,inactiveEquipment={},context){
       const surge=1+(result.arcaneSurgeEffectPct||0)+
         (s.arcaneSurgeEffectUntil>s.elapsed?s.arcaneSurgeEffectBonus||0:0);
       result.arcaneSurgeActive=1;
-      result.castSpeed+=.1*surge;
-      result.manaRegen*=1+.3*surge;
-      if(skill.tags.includes('法术')&&!isMinion)
-        result.arcaneSurgeSpellMore=.1*surge;
+      // 秘术增强辅助的卡面值（总增/施速/回蓝）由 supportBonuses
+      // 条件通道结算，不与通用涌动重复叠加。
+      if(!linkedSupportIds.includes('pob-support-arcane-surge')){
+        result.castSpeed+=.1*surge;
+        result.manaRegen*=1+.3*surge;
+        if(skill.tags.includes('法术')&&!isMinion)
+          result.arcaneSurgeSpellMore=.1*surge;
+      }
     }
     // Elusive: avoid all damage from hits + movement speed, decaying.
     const elusive=elusiveEffect(s);
@@ -2591,6 +2595,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.armorMorePct)result.armor*=1+result.armorMorePct;
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
+  if(support.manaRegenPct)result.manaRegen*=1+support.manaRegenPct;
   // Cluster folds that read linked-support fields (repeat count, extra
   // chains) run here, after supportBonuses resolves them.
   if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
@@ -7659,6 +7664,14 @@ function advanceGameLoop(s,seconds){
           }
           continue;
         }
+        if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.arcaneSurge?.threshold){
+          const spentBy=s.arcaneSurgeSpentByInstance??(s.arcaneSurgeSpentByInstance={});
+          const total=(spentBy[context.instance.id]||0)+actionStats.manaCost;
+          spentBy[context.instance.id]=total%actionSupport.arcaneSurge.threshold;
+          if(total>=actionSupport.arcaneSurge.threshold)
+            s.arcaneSurgeUntil=Math.max(s.arcaneSurgeUntil||0,
+              s.elapsed+(actionSupport.arcaneSurge.durationMs||4000)/1000);
+        }
         runtime.actionTimer=Math.max(0,runtime.actionTimer-actionIntervalOf(actionStats));
         abyssSkillUseTriggers(s,actionStats,context,recordDamage);
         elderShaperSkillUse(s,actionStats,skill,recordDamage);
@@ -9318,6 +9331,11 @@ export function deserializeGame(text){
     if(raw[key]===undefined)raw[key]=0;
     if(!finite(raw[key],0,raw.elapsed+120))throw Error('增益计时无效。');
   }
+  if(raw.arcaneSurgeSpentByInstance===undefined)raw.arcaneSurgeSpentByInstance={};
+  if(!raw.arcaneSurgeSpentByInstance||typeof raw.arcaneSurgeSpentByInstance!=='object'
+    ||Array.isArray(raw.arcaneSurgeSpentByInstance)
+    ||Object.entries(raw.arcaneSurgeSpentByInstance).some(([id,v])=>!Object.hasOwn(raw.gemInstances,id)||!finite(v,0,1e6)))
+    throw Error('秘术增强累计无效。');
   if(raw.channelSkillId===undefined)raw.channelSkillId=null;
   if(raw.channelSkillId!==null&&typeof raw.channelSkillId!=='string')throw Error('引导状态无效。');
   for(const key of ['channelSeconds','channelSecondAcc']){

@@ -286,7 +286,12 @@ function addedGemDamage(s, source, index) {
   const scale = damageScale(s, source, index);
   return {min:Math.round(scale * source.min[index]), max:Math.round(scale * source.max[index])};
 }
+const supportBonusCache=new WeakMap();
 export function supportBonuses(s, stats, excludeId){
+  if(stats&&!excludeId){
+    const hit=supportBonusCache.get(s);
+    if(hit&&hit.stats===stats&&hit.elapsed===s.elapsed)return hit.bonuses;
+  }
   const b={
     damage:1,speed:1,hp:1,crit:0,multi:0,critMore:1,leech:0,
     repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
@@ -480,7 +485,9 @@ export function supportBonuses(s, stats, excludeId){
          powerCharges:s.charges?.stacks?.power?.length||0,
          // Intensity stacks (base cap 3, +maxIntensityBonus from the
          // Intensity cluster notable) scale Intensify/Pinpoint lines.
-         intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0))});
+         intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0)),
+         arcaneSurge:(s.arcaneSurgeUntil||0)>s.elapsed
+           ?1+(stats?.arcaneSurgeEffectPct||0)+((s.arcaneSurgeEffectUntil||0)>s.elapsed?s.arcaneSurgeEffectBonus||0:0):0});
     }
   }
   // Trap/mine supports (wired 2026-12-27): fold the deployment
@@ -510,6 +517,7 @@ export function supportBonuses(s, stats, excludeId){
     if (b.projectiles) b.projectiles = {...b.projectiles, pierce:0, fork:0, additionalForks:0, chains:0};
     b.additionalChains = 0;
   }
+  if(stats&&!excludeId)supportBonusCache.set(s,{stats,elapsed:s.elapsed,bonuses:b});
   return b;
 }
 export function generateMap(s,tier=1,rarity='normal',layout){
