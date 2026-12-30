@@ -236,24 +236,28 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .doll-item{position:relative}
 .loot .relic{position:relative}
 .socket-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .12s}
-:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:1}
+:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible,.sockets-revealed) .socket-overlay{opacity:1}
 /* Filled overlay sockets take the pointer while shown so hovering a
    socketed gem swaps the equipment card for the gem card (PoE-style);
    hidden overlay never blocks the cell's own hover/click/drag. */
-:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket.filled{pointer-events:auto}
+:is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible,.sockets-revealed) .socket-overlay .gem-socket{pointer-events:auto}
 body.show-sockets .socket-overlay{opacity:1}
-body.show-sockets .socket-overlay .gem-socket.filled{pointer-events:auto}
+body.show-sockets .socket-overlay .gem-socket{pointer-events:auto}
 /* Dragging hides sockets everywhere consistently (overlay + skill
    board), except gem-dragging reveals the skill board as drop target
    above. Hidden means inert: no invisible gem intercepts the pointer
    or the drop hit-test. */
 body.item-dragging .socket-overlay,body.item-dragging :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay{opacity:0}
-body.item-dragging .socket-overlay .gem-socket.filled,body.item-dragging :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket.filled{pointer-events:none}
+body.item-dragging .socket-overlay .gem-socket,body.item-dragging :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible) .socket-overlay .gem-socket{pointer-events:none}
+/* Holding/dragging a gem reveals every socket as a drop target
+   (equipped, bag, stash, craft centre — one rule, PoE-style). */
+body.gem-dragging .socket-overlay{opacity:1}
+body.gem-dragging .socket-overlay .gem-socket{pointer-events:auto;cursor:pointer}
 body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive{opacity:0;pointer-events:none}
 body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
 .socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}
-.socket-overlay .gem-socket{border-width:2px;cursor:default}
+.socket-overlay .gem-socket{border-width:2px;cursor:pointer}
 .socket-overlay .gem-disc{font-size:9px}
 .socket-overlay .gem-disc-level{right:-4px;bottom:-4px;min-width:12px;height:12px;font-size:8px;line-height:10px}
 .socket-overlay .gem-link-h{top:calc(var(--y)*var(--sock) + var(--sock)/2 - 3px);height:6px}
@@ -318,7 +322,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
 [data-drag-gem]{touch-action:none;cursor:grab}
 .gem-warehouse-tile.drag-source,.gem-picker-cell.drag-source,.gem-socket.drag-source{visibility:hidden}
 .gem-socket.drop-hover{box-shadow:0 0 0 3px var(--gold),0 0 16px #d8b25caa;filter:brightness(1.6)}
-#gem-loadout-panel.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
+#gem-loadout-panel.gem-drop-blank,.poe-grid.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
 .gem-picker-grid{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;justify-content:start}
 .gem-picker-cell{display:grid;place-items:center;width:52px;height:52px;padding:0;border:1px solid var(--line);background:#0d1620;color:var(--ink);cursor:pointer}
 button.gem-picker-cell:hover{border-color:var(--gold)}

@@ -95,19 +95,22 @@ export function socketBoardHtml(state, item, {
     const cls = `gem-socket gem-socket-${colorClass[color] ?? 'white'}${instance ? ' filled' : ' empty'}${selected ? ' selected' : ''}`;
     const disc = instance ? gemDiscHtml(instance, definition) : '';
     if (mode !== 'interactive') {
-      // Overlay (bag/craft doll, grid cells, craft centre): a filled
-      // socket is itself the hover trigger for the gem card, PoE-style
-      // — hovering the item shows the equipment card, hovering the
-      // socketed gem swaps to the gem card, leaving hides it. The
-      // detail board stays read-only (it lives inside a card already).
-      const gemAttrs = mode === 'overlay' && instance
-        ? ` data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}"`
+      // Overlay (bag/craft/shop doll, bag/stash grid cells, craft
+      // centre): same socket interaction as the skill tab, PoE-style —
+      // a filled socket is the nested gem-card hover trigger and a
+      // click/drag source (click picks the gem up onto the cursor),
+      // an empty socket is a drop target for a held gem and otherwise
+      // counts as equipment for hover. The detail board stays
+      // read-only (it lives inside a card already).
+      const gemAttrs = mode === 'overlay'
+        ? ` data-drop="gem-socket" data-item-id="${escapeHtml(item.id)}" data-index="${index}" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`
+          + (instance ? ` data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击拿起，或拖到仓库卸下"` : '')
         : '';
       return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}"${gemAttrs}>${disc}</span>`;
     }
-    const base = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
+    const base = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-item-id="${escapeHtml(item.id)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
     if (instance) {
-      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击卸下，或拖到仓库卸下" aria-label="卸下 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
+      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击拿起，或拖到仓库卸下" aria-label="拿起 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
     }
     if (focusedGemId) {
       // No text tip even with a gem selected: hovering the empty socket

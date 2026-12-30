@@ -61,14 +61,16 @@ export function gemPickerOpen() { return pickerDefinitionId; }
 export function resolveGemDrop(source, target) {
   if (!source?.instanceId || !target) return {kind: 'cancel'};
   if (target.type === 'socket') {
-    if (source.from === 'socket' && source.slot === target.slot && source.index === target.index) {
-      return {kind: 'cancel'};
-    }
-    return {kind: 'socket', slot: target.slot, index: target.index, instanceId: source.instanceId};
+    const sameSocket = source.from === 'socket' && source.index === target.index
+      && (source.itemId && target.itemId
+        ? source.itemId === target.itemId
+        : source.slot === target.slot);
+    if (sameSocket) return {kind: 'cancel'};
+    return {kind: 'socket', slot: target.slot, itemId: target.itemId, index: target.index, instanceId: source.instanceId};
   }
   if (target.type === 'warehouse' || target.type === 'blank') {
     if (source.from === 'socket') {
-      return {kind: 'unsocket', slot: source.slot, index: source.index, instanceId: source.instanceId};
+      return {kind: 'unsocket', slot: source.slot, itemId: source.itemId, index: source.index, instanceId: source.instanceId};
     }
     return {kind: 'cancel'};
   }

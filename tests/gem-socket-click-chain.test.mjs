@@ -54,7 +54,7 @@ test('先点仓库技能选中 → 点空孔装入（反序也能装）', () => 
   const html = gemLoadoutView(state);
   assert.match(html, /gem-detail-bar/); // 选中条只留名称/等级徽章，操作说明在悬停里
   assert.match(html, new RegExp(
-    `data-slot="weapon" data-index="${emptyIndex}" data-color="[^"]*" data-drop="gem-socket" data-occupied-by="" data-action="gem-socket" data-id="${gem.id}"`));
+    `data-slot="weapon" data-item-id="[^"]*" data-index="${emptyIndex}" data-color="[^"]*" data-drop="gem-socket" data-occupied-by="" data-action="gem-socket" data-id="${gem.id}"`));
   const socketed = perform(state, 'gem-socket', {slot: 'weapon', index: emptyIndex, id: gem.id});
   assert.equal(socketed.ok, true, socketed.message);
   assert.equal(state.equipment.weapon.sockets.gemIds[emptyIndex], gem.id);
@@ -80,7 +80,7 @@ test('多颗同技能：展开面板选等级 → 点空孔装入选中的那颗
   closeGemPicker();
   const html = gemLoadoutView(state);
   assert.match(html, new RegExp(
-    `data-slot="weapon" data-index="${emptyIndex}" data-color="[^"]*" data-drop="gem-socket" data-occupied-by="" data-action="gem-socket" data-id="${second.id}"`));
+    `data-slot="weapon" data-item-id="[^"]*" data-index="${emptyIndex}" data-color="[^"]*" data-drop="gem-socket" data-occupied-by="" data-action="gem-socket" data-id="${second.id}"`));
   const socketed = perform(state, 'gem-socket', {slot: 'weapon', index: emptyIndex, id: second.id});
   assert.equal(socketed.ok, true, socketed.message);
   assert.equal(state.equipment.weapon.sockets.gemIds[emptyIndex], second.id);

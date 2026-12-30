@@ -62,7 +62,7 @@ test('bag/stash cell, equipped doll and loot card overlay sockets on the icon', 
 test('overlay is hidden until the cell is hovered or focused', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.socket-overlay\{[^}]*opacity:0/, 'hidden by default');
-  assert.match(css, /:is\(\.grid-item,\.doll-item,\.item-card\.loot\):is\(:hover,:focus-visible\) \.socket-overlay\{opacity:1\}/,
+  assert.match(css, /:is\(\.grid-item,\.doll-item,\.item-card\.loot\):is\(:hover,:focus-visible,\.sockets-revealed\) \.socket-overlay\{opacity:1\}/,
     'shown on hover/focus only');
 });
 
@@ -78,8 +78,8 @@ test('socketed gem in overlay is the gem-card hover trigger', () => {
   assert.match(overlay, /data-gem-tile="[^"]+" data-gem-instance="[^"]+"/,
     'filled overlay socket carries gem hover attrs');
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(css, /:is\(:hover,:focus-visible\) \.socket-overlay \.gem-socket\.filled\{pointer-events:auto\}/,
-    'filled overlay socket takes pointer while shown');
+  assert.match(css, /:is\(:hover,:focus-visible,\.sockets-revealed\) \.socket-overlay \.gem-socket\{pointer-events:auto\}/,
+    'overlay sockets take pointer while shown (filled pick up, empty drop target)');
   // Detail board stays read-only: no nested gem trigger inside a card.
   const detail = itemDetail(s, bow, null, esc, {detail: true}).html;
   assert.ok(!detail.includes('data-gem-tile'), 'detail board has no gem hover trigger');
@@ -169,7 +169,7 @@ test('sockets hidden normally, hover reveals, Alt shows all equipment', () => {
     'skill board shown on hover/focus, touch reveal, Alt or gem drag');
   assert.match(css, /body\.show-sockets \.socket-overlay\{opacity:1\}/,
     'Alt shows bag/craft/grid overlays');
-  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\.filled\{pointer-events:auto\}/,
+  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\{pointer-events:auto\}/,
     'Alt-shown gems still hoverable');
   assert.match(app, /event\.key!=='Alt'\)return;[\s\S]{0,300}event\.preventDefault\(\);document\.body\.classList\.add\('show-sockets'\)/,
     'Alt keydown shows sockets');
@@ -223,7 +223,7 @@ test('touch reveal, keyboard focus and no empty text tips on skill doll', async 
     'selected-gem empty socket keeps its action');
   assert.ok(!board.includes('data-tip'), 'selected-gem empty socket: equipment card, no text tip');
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /e\.pointerType!=='touch'\|\|view!=='inventory'\|\|stashTab!=='skills'/, 'touch tap handler scoped to stash skill tab');
+  assert.match(app, /view!=='inventory'\|\|stashTab!=='skills'\)return;/, 'skill doll touch toggle scoped to stash skill tab');
   assert.match(app, /touchSocketSlot=touchSocketSlot===slot\?null:slot;/, 'tap equipment toggles board');
   assert.match(app, /revealedSlot:touchSocketSlot/, 'revealed board survives re-render');
   const hover = readFileSync(new URL('../src/ui/equipment-hover.mjs', import.meta.url), 'utf8');
@@ -235,7 +235,7 @@ test('touch reveal, keyboard focus and no empty text tips on skill doll', async 
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /body\.item-dragging:not\(\.gem-dragging\) \.gem-doll-item \.socket-board-interactive\{opacity:0;pointer-events:none\}/,
     'item drag hides skill board like the overlay');
-  assert.match(css, /body\.item-dragging[\s\S]{0,220}\.socket-overlay \.gem-socket\.filled[\s\S]{0,160}pointer-events:none\}/,
+  assert.match(css, /body\.item-dragging[\s\S]{0,220}\.socket-overlay \.gem-socket,[\s\S]{0,160}pointer-events:none\}/,
     'invisible overlay gem takes no pointer while dragging');
   const docs = readFileSync(new URL('../docs/边界.md', import.meta.url), 'utf8');
   assert.match(docs, /嵌套悬停定版/, 'nested hover定版 recorded');

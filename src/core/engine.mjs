@@ -8212,8 +8212,14 @@ export function perform(s,type,p={}){
       return outcome(false,'召唤物与图腾由当前有效来源自动部署。');
     }
     case 'gem-socket':case 'gem-unsocket':{
-      const item=s.equipment?.[p.slot];
-      if(!item)return outcome(false,'该部位没有装备。');
+      // One socket logic everywhere (PoE-style): target by itemId so
+      // equipped, bag and stash equipment all socket/unsocket the
+      // same; slot remains for the skill-tab paper doll.
+      const item=p.itemId
+        ?[...Object.values(s.equipment||{}),...(s.inventory||[]),...(s.stash||[])]
+          .find(candidate=>candidate?.id===p.itemId)
+        :s.equipment?.[p.slot];
+      if(!item)return outcome(false,p.itemId?'找不到这件装备。':'该部位没有装备。');
       if(!Number.isSafeInteger(p.index)||p.index<0||p.index>=item.sockets?.colors?.length)return outcome(false,'插槽位置无效。');
       const previousSkillId=s.skillId;
       const result=type==='gem-socket'

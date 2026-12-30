@@ -173,7 +173,7 @@ function isSocketLayout(value) {
   return isRecord(value) && ('colors' in value || 'gemIds' in value || 'linkGroups' in value);
 }
 
-function stateSocketLayouts(state) {
+function stateSocketLayouts(state, includeStash = false) {
   const layouts = [];
   const seen = new Set();
   const addLayout = layout => {
@@ -198,13 +198,19 @@ function stateSocketLayouts(state) {
 
   addItems(state.equipment);
   addItems(state.inventory);
+  // Stash is shared across characters while gem instances are not, so
+  // validation/warehouse exclude stash layouts (another character's
+  // socketed gem must not break this character's load). Socket and
+  // unsocket operations opt in so stash equipment stays interactive.
+  if (includeStash) addItems(state.stash);
   return layouts;
 }
 
-function socketReferences(state) {
+function socketReferences(state, includeStash = false) {
   const references = [];
   const instanceIds = new Set();
-  const layouts = stateSocketLayouts(state);
+  const layouts = stateSocketLayouts(state, includeStash);
+  const stashLayouts = includeStash ? new Set(stateSocketLayouts({stash: state.stash}, true)) : new Set();
   for (const layout of layouts) {
     validateSocketLayout(layout, layout.colors.length);
     if (!Array.isArray(layout.gemIds) || layout.gemIds.length !== layout.colors.length) {
@@ -214,6 +220,10 @@ function socketReferences(state) {
       const instanceId = layout.gemIds[index];
       if (instanceId === null) continue;
       if (instanceId === undefined || !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
+        // Shared-stash item socketed by another character: the gem
+        // instance lives in that character's table. Tolerate the
+        // reference here; operations on that socket refuse below.
+        if (stashLayouts.has(layout)) continue;
         throw new Error('插槽引用了不存在的宝石实例：' + instanceId);
       }
       if (instanceIds.has(instanceId)) throw new Error('宝石实例被多个插槽重复引用：' + instanceId);
@@ -314,6 +324,7 @@ function layoutFromItemId(state, itemId) {
   const items = [
     ...Object.values(state.equipment ?? {}),
     ...(Array.isArray(state.inventory) ? state.inventory : []),
+    ...(Array.isArray(state.stash) ? state.stash : []),
   ];
   const item = items.find(candidate => candidate?.id === itemId);
   if (!item || !isSocketLayout(item.sockets)) throw new Error('目标装备没有有效插槽布局。');
@@ -359,7 +370,7 @@ export function socketGemInstance(state, target) {
       throw new RangeError('宝石实例不存在：' + instanceId);
     }
     const targetLayout = layoutFromItemId(state, itemId);
-    const {layouts, references} = socketReferences(state);
+    const {layouts, references} = socketReferences(state, true);
     if (!layouts.includes(targetLayout)) throw new Error('目标插槽不属于当前装备或物品。');
     validateSocketLayout(targetLayout, targetLayout.colors.length);
     if (!Number.isSafeInteger(socketIndex) || socketIndex < 0 || socketIndex >= targetLayout.colors.length) {
@@ -367,6 +378,9 @@ export function socketGemInstance(state, target) {
     }
 
     const currentInstanceId = targetLayout.gemIds?.[socketIndex] ?? null;
+    if (currentInstanceId !== null && !Object.hasOwn(state.gemInstances ?? {}, currentInstanceId)) {
+      throw new Error('该孔的宝石属于其他角色，先用原角色卸下。');
+    }
     const source = references.find(reference => reference.instanceId === instanceId);
     if (source?.layout !== targetLayout || source.index !== socketIndex) {
       const updates = new Map();
@@ -401,13 +415,16 @@ export function unsocketGemInstance(state, target) {
     validateGemInstances(state);
     const {itemId, socketIndex} = target;
     const layout = layoutFromItemId(state, itemId);
-    const {layouts} = socketReferences(state);
+    const {layouts} = socketReferences(state, true);
     if (!layouts.includes(layout)) throw new Error('目标插槽不属于当前装备或物品。');
     validateSocketLayout(layout, layout.colors.length);
     if (!Number.isSafeInteger(socketIndex) || socketIndex < 0 || socketIndex >= layout.colors.length) {
       throw new RangeError('插槽位置无效。');
     }
     const instanceId = layout.gemIds?.[socketIndex] ?? null;
+    if (instanceId !== null && !Object.hasOwn(state.gemInstances ?? {}, instanceId)) {
+      throw new Error('该孔的宝石属于其他角色，先用原角色卸下。');
+    }
     if (instanceId !== null) {
       assertMutableGemIds(layout);
       const gemIds = changedGemIds(layout, [[socketIndex, null]]);

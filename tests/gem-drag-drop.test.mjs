@@ -60,15 +60,15 @@ test('拖放判定：仓库→孔装入、已装→仓库/空白卸下、原地/
   const fromSocket = {from: 'socket', instanceId: 'g1', slot: 'weapon', index: 0};
   assert.deepEqual(
     resolveGemDrop(fromWarehouse, {type: 'socket', slot: 'weapon', index: 1, occupiedBy: null}),
-    {kind: 'socket', slot: 'weapon', index: 1, instanceId: 'g1'});
+    {kind: 'socket', slot: 'weapon', itemId: undefined, index: 1, instanceId: 'g1'});
   // 拖到已装孔 = 替换/交换（引擎处理被顶下的那颗）。
   assert.equal(
     resolveGemDrop(fromWarehouse, {type: 'socket', slot: 'weapon', index: 1, occupiedBy: 'g2'}).kind,
     'socket');
   assert.deepEqual(resolveGemDrop(fromSocket, {type: 'warehouse'}),
-    {kind: 'unsocket', slot: 'weapon', index: 0, instanceId: 'g1'});
+    {kind: 'unsocket', slot: 'weapon', itemId: undefined, index: 0, instanceId: 'g1'});
   assert.deepEqual(resolveGemDrop(fromSocket, {type: 'blank'}),
-    {kind: 'unsocket', slot: 'weapon', index: 0, instanceId: 'g1'});
+    {kind: 'unsocket', slot: 'weapon', itemId: undefined, index: 0, instanceId: 'g1'});
   // 已装拖到另一个孔 = 移动/交换；拖回原孔取消。
   assert.equal(
     resolveGemDrop(fromSocket, {type: 'socket', slot: 'weapon', index: 1, occupiedBy: 'g2'}).kind,
@@ -107,13 +107,13 @@ test('拖拽装入与拖出卸下走引擎结算（判定结果直接喂 perform
   reset();
 });
 
-test('app 拖拽接线：pointer 拖宝石、纯点击放行点选', () => {
+test('app 拖拽接线：pointer 拖宝石、纯点击拿上光标', () => {
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.match(app, /closest\?\.\('\[data-drag-gem\]'\)/);
   assert.match(app, /gemEl&&state\)\{/);
   assert.doesNotMatch(app, /qualityMode/);
   assert.match(app, /resolveGemDrop\(d,descriptor\)/);
-  assert.match(app, /if\(d\.kind==='gem'&&!d\.active\)\{dragState=null;return;\}/);
+  assert.match(app, /d\.from==='socket'\|\|d\.el\.dataset\.action==='gem-focus'/);
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\[data-drag-gem\]\{touch-action:none/);
   assert.doesNotMatch(css, /gem-picker-backdrop/);

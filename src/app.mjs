@@ -746,7 +746,7 @@ function dragSource(el){
     const id=gemEl.dataset.dragGem;
     if(!state.gemInstances?.[id])return null;
     const from=gemEl.dataset.gemFrom==='socket'?'socket':'warehouse';
-    return {kind:'gem',id,instanceId:id,from,slot:gemEl.dataset.slot,index:Number(gemEl.dataset.index),el:gemEl};
+    return {kind:'gem',id,instanceId:id,from,slot:gemEl.dataset.slot,itemId:gemEl.dataset.itemId,index:Number(gemEl.dataset.index),el:gemEl};
   }
   const mapEl=el.closest?.('[data-drag-map]');
   if(mapEl&&state){
@@ -931,14 +931,22 @@ function updateDrag(e){
   clearDragHints();d.cell=null;
   if(d.kind==='gem'){
     const target=document.elementFromPoint(e.clientX,e.clientY);
-    const socketEl=target?.closest?.('[data-drop="gem-socket"]');
-    const warehouseEl=!socketEl&&target?.closest?.('[data-drop="gem-warehouse"]');
+    let socketEl=target?.closest?.('[data-drop="gem-socket"]');
+    // Source socket is visibility:hidden while its gem is held, so
+    // elementFromPoint cannot see it; dropping back on its rect is
+    // putting the gem back (cancel), PoE-style.
+    if(!socketEl&&d.from==='socket'&&d.el?.isConnected){
+      const r=d.el.getBoundingClientRect();
+      if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
+        socketEl=d.el;
+    }
+    const warehouseEl=!socketEl&&target?.closest?.('[data-drop="gem-warehouse"],.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]');
     const panel=!socketEl&&!warehouseEl&&target?.closest?.('#gem-loadout-panel');
-    const descriptor=socketEl?{type:'socket',slot:socketEl.dataset.slot,index:Number(socketEl.dataset.index),occupiedBy:socketEl.dataset.occupiedBy||null}
+    const descriptor=socketEl?{type:'socket',slot:socketEl.dataset.slot,itemId:socketEl.dataset.itemId,index:Number(socketEl.dataset.index),occupiedBy:socketEl.dataset.occupiedBy||null}
       :warehouseEl?{type:'warehouse'}:panel?{type:'blank'}:{type:'outside'};
     const verdict=resolveGemDrop(d,descriptor);
     if(verdict.kind==='socket')socketEl.classList.add('drop-hover');
-    else if(verdict.kind==='unsocket'&&warehouseEl)warehouseEl.classList.add('drop-hover');
+    else if(verdict.kind==='unsocket'&&warehouseEl)warehouseEl.classList.add('gem-drop-blank');
     else if(verdict.kind==='unsocket'&&panel)panel.classList.add('gem-drop-blank');
     d.cell={zone:'gem',verdict:{...verdict,occupiedBy:descriptor.occupiedBy||null},descriptor};
     return;
@@ -1061,10 +1069,13 @@ function dropDrag(){
     const verdict=cell.verdict;
     if(verdict.kind==='cancel')return false;
     const result=verdict.kind==='socket'
-      ?act('gem-socket',{slot:verdict.slot,index:verdict.index,id:d.id})
-      :act('gem-unsocket',{slot:verdict.slot,index:verdict.index});
+      ?act('gem-socket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index,id:d.id})
+      :act('gem-unsocket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index});
     if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();
-      if(verdict.kind==='socket'&&verdict.occupiedBy&&verdict.occupiedBy!==d.id)
+      // Warehouse gem onto an occupied socket: displaced gem goes to
+      // the cursor (PoE swap). Socket-to-socket swaps in place and
+      // the cursor ends empty — never both socketed and held.
+      if(verdict.kind==='socket'&&d.from!=='socket'&&verdict.occupiedBy&&verdict.occupiedBy!==d.id)
         d.swapPickup={kind:'gem',id:verdict.occupiedBy};}
     return result.ok;
   }
@@ -1153,8 +1164,15 @@ window.addEventListener('pointerup',e=>{
     }
     return;
   }
-  // 宝石没拖动（纯点击）：放行 click 走点选装入/展开/卸下，不拿起跟随。
-  if(d.kind==='gem'&&!d.active){dragState=null;return;}
+  // 宝石纯点击照原版：点已镶宝石/选择面板里的宝石 = 拿上光标跟随，
+  // 再点孔装入、点仓库/行囊卸下、Esc/右键取消。仓库砖展开与已选孔
+  // 直装仍走 click。
+  if(d.kind==='gem'&&!d.active){
+    if(d.from==='socket'||d.el.dataset.action==='gem-focus'){
+      suppressClickUntil=Date.now()+250;e.preventDefault();pickUp(d,e);return;
+    }
+    dragState=null;return;
+  }
   suppressClickUntil=Date.now()+250;
   if(heldState===d){
     // 第二次点击放下：落在页签上先切页继续拿着；落点无效继续拿着，
@@ -1174,7 +1192,8 @@ window.addEventListener('pointerup',e=>{
       else stashPage=Number(tab.dataset.id)||1;
       render();updateDrag(e);return;
     }
-    if(d.cell&&dropDrag()){const swap=d.swapPickup;if(swap)pickupSwapped(swap,e);else endHeld();}
+    if(d.kind==='gem'&&d.cell?.verdict?.kind==='cancel'&&d.cell.descriptor?.type!=='outside')endHeld();
+    else if(d.cell&&dropDrag()){const swap=d.swapPickup;if(swap)pickupSwapped(swap,e);else endHeld();}
     else if(!d.cell)toast('放到格子/装备位/出售柜台 · Esc 取消',true);
     return;
   }
@@ -1208,9 +1227,19 @@ window.addEventListener('blur',()=>{if(dragState?.ctrlSell)endDrag();});
 // board (tap again hides it), then socket buttons take taps directly
 // for socket/unsocket. Tapping a socket itself is left to its action.
 document.addEventListener('pointerup',e=>{
-  if(e.pointerType!=='touch'||view!=='inventory'||stashTab!=='skills')return;
+  if(e.pointerType!=='touch')return;
+  if(e.target.closest?.('.gem-socket'))return;
+  // Touch tap on any equipment cell reveals its sockets (overlay
+  // pages); the skill doll keeps its toggle below.
+  const cellEl=e.target.closest?.('[data-hover-item]');
+  if(cellEl&&!cellEl.classList.contains('gem-doll-item')){
+    for(const el of document.querySelectorAll('.sockets-revealed'))
+      if(el!==cellEl)el.classList.remove('sockets-revealed');
+    cellEl.classList.add('sockets-revealed');
+  }
+  if(view!=='inventory'||stashTab!=='skills')return;
   const itemEl=e.target.closest?.('.gem-doll-item');
-  if(!itemEl||e.target.closest?.('.gem-socket'))return;
+  if(!itemEl)return;
   const slot=itemEl.dataset.skillSlot;
   touchSocketSlot=touchSocketSlot===slot?null:slot;
   for(const el of document.querySelectorAll('.gem-doll-item'))
@@ -1856,6 +1885,24 @@ document.addEventListener('click',event=>{
     return;
   }
   const a=target.dataset.action,id=target.dataset.id;
+  // Held gem + keyboard Enter on a socket/warehouse: drop it there
+  // (mouse drops already ran on pointerup and suppress this click).
+  if(heldState?.kind==='gem'&&event.detail===0){
+    const socketEl=target.closest?.('[data-drop="gem-socket"]');
+    const warehouseEl=!socketEl&&target.closest?.('[data-drop="gem-warehouse"]');
+    if(socketEl||warehouseEl){
+      const d=heldState;
+      const descriptor=socketEl?{type:'socket',slot:socketEl.dataset.slot,itemId:socketEl.dataset.itemId,index:Number(socketEl.dataset.index),occupiedBy:socketEl.dataset.occupiedBy||null}:{type:'warehouse'};
+      const verdict=resolveGemDrop(d,descriptor);
+      if(verdict.kind==='cancel'){endHeld();return;}
+      d.cell={zone:'gem',verdict:{...verdict,occupiedBy:descriptor.occupiedBy||null},descriptor};
+      const r=target.getBoundingClientRect();
+      if(dropDrag()){const swap=d.swapPickup;
+        if(swap)pickupSwapped(swap,{clientX:r.left+r.width/2,clientY:r.top+r.height/2});
+        else endHeld();}
+      return;
+    }
+  }
   // 锁定 chip（aria-disabled）不执行：点按/触屏先预览 data-tip 说明。
   if(target.getAttribute('aria-disabled')==='true'&&target.hasAttribute('data-tip')){
     equipmentHints.showFor(target);return;
@@ -1936,13 +1983,22 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'gem-focus':{
-      focusGem(id);
-      render();
+      // Keyboard Enter (mouse already picked up on pointerup): same
+      // pick-up-onto-cursor as a mouse click.
+      const source=dragSource(target);
+      if(source){const r=target.getBoundingClientRect();
+        pickUp(source,{clientX:r.left+r.width/2,clientY:r.top+r.height/2});}
       break;
     }
     case 'gem-socket':case 'gem-unsocket':{
+      if(a==='gem-unsocket'&&!heldState){
+        const source=dragSource(target);
+        if(source){const r=target.getBoundingClientRect();
+          pickUp(source,{clientX:r.left+r.width/2,clientY:r.top+r.height/2});}
+        break;
+      }
       const slot=target.dataset.slot,index=Number(target.dataset.index);
-      const result=act(a,{slot,index,id});
+      const result=act(a,{slot,itemId:target.dataset.itemId,index,id});
       if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();}
       break;
     }
