@@ -305,6 +305,21 @@ test('Width/Height 用真实占格尺寸', () => {
     assert.equal(decide('Hide\n\tWidth 1\n\tHeight 4', slim), 'sell', baseId);
     assert.equal(decide('Hide\n\tWidth 2', slim), null, baseId);
   }
+  // 单手例外 1x3（2026-12-31 用户拍板全修）：棍棒锤/锈剑/漂木权杖
+  // Width 1 命中、Width 2 不命中；同类非例外仍 Width 2。
+  const club = gear('weapon', 'mace',
+    'Metadata/Items/Weapons/OneHandWeapons/OneHandMaces/OneHandMace1');
+  assert.equal(decide('Hide\n\tWidth 1\n\tHeight 3', club), 'sell');
+  assert.equal(decide('Hide\n\tWidth 2', club), null);
+  const rustedSword = gear('weapon', 'sword',
+    'Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/OneHandSword1');
+  assert.equal(decide('Hide\n\tWidth 1\n\tHeight 3', rustedSword), 'sell');
+  const driftSceptre = gear('weapon', 'sceptre',
+    'Metadata/Items/Weapons/OneHandWeapons/OneHandMaces/Sceptre1');
+  assert.equal(decide('Hide\n\tWidth 1\n\tHeight 3', driftSceptre), 'sell');
+  const stoneHammer = gear('weapon', 'mace', 'pob/mace/Stone Hammer');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 3', stoneHammer), 'sell');
+  assert.equal(decide('Hide\n\tWidth 1', stoneHammer), null);
 });
 
 test('Corrupted/Identified/AnyEnchantment 的 True/False', () => {

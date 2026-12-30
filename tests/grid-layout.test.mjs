@@ -4,7 +4,7 @@ import {createGame,deserializeGame,generateItem,perform,serializeGame} from '../
 import {ITEM_BASES_ALL,UNIQUE_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {gridCell,organizeBag} from '../src/items/wardrobe.mjs';
 import {
-  SIZE_BY_TYPE,itemSize,shieldSize,bowSize,twoHandWeaponSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
+  SIZE_BY_TYPE,itemSize,shieldSize,bowSize,twoHandWeaponSize,oneHandWeaponSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
   moveItem,organizeGrid,gridOccupancy,stashPageCount,settleItem,
 } from '../src/items/grid-layout.mjs';
 
@@ -35,8 +35,9 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
         ?[bowSize(def).w,bowSize(def).h]
       :twoHandWeaponSize(def)
         ?[twoHandWeaponSize(def).w,twoHandWeaponSize(def).h]
-      :def.type==='One Handed Sword'&&!def.requirements.str
-        ?SIZE_BY_TYPE['Thrusting One Handed Sword']:SIZE_BY_TYPE[def.type];
+      :oneHandWeaponSize(def)
+        ?[oneHandWeaponSize(def).w,oneHandWeaponSize(def).h]
+        :SIZE_BY_TYPE[def.type];
     assert.ok(expected,`类型 ${def.type} 有尺寸定义`);
     assert.deepEqual(itemSize({slot:def.slot,baseId:def.id,weaponType:def.weaponType}),
       {w:expected[0],h:expected[1]},`${def.english} (${def.type})`);
@@ -60,6 +61,23 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   assert.equal(twoHandDefs.length,88,'双手斧锤剑长杖基底 88 件');
   assert.equal(twoHandDefs.filter(d=>twoHandWeaponSize(d).w===1).length,2,
     '1x4 双手例外恰两件');
+  // 单手例外 1x3（2026-12-31 用户拍板全修，图标 32x96 互证）：
+  // 共 17 件，同类非例外仍 2x3，细剑 1x4 不在此列。
+  const slim1x3=['Rusted Hatchet',
+    'Driftwood Club','Tribal Club','Spiked Club','Petrified Club',
+    'Barbed Club','Ancestral Club','Tenderizer',
+    'Rusted Sword','Copper Sword','Sabre','Variscite Blade','Cutlass',
+    'Gemstone Sword','Corsair Sword','Ghostflame Blade',
+    'Driftwood Sceptre'];
+  for(const name of slim1x3)
+    assert.deepEqual(byEnglish(name),{w:1,h:3},name+' 例外 1x3');
+  for(const name of ['Jade Hatchet','Stone Hammer','Broad Sword',
+    'Darkwood Sceptre','Hook Sword',"Charan's Sword"])
+    assert.deepEqual(byEnglish(name),{w:2,h:3},name+' 非例外 2x3');
+  const oneHandDefs=ALL_BASES.filter(d=>oneHandWeaponSize(d));
+  assert.equal(oneHandDefs.filter(d=>{
+    const s=oneHandWeaponSize(d);return s.w===1&&s.h===3;
+  }).length,17,'1x3 单手例外恰 17 件');
   for(const name of ['Crude Bow','Short Bow','Grove Bow','Thicket Bow'])
     assert.deepEqual(byEnglish(name),{w:2,h:3},name+' 例外 2x3');
   for(const name of ['Long Bow','Composite Bow','Bone Bow','Recurve Bow',

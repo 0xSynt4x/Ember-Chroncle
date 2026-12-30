@@ -13,7 +13,8 @@
 // belts are 2 wide x 1 tall; shields vary by family (tower 2x4,
 // round/kite 2x3, buckler/spirit/spiked 2x2); thrusting swords are 1x4,
 // claws 2x2, sceptres 2x3, daggers and wands 1x3, other one-handers
-// 2x3, two-handed axe/mace/sword and staves 2x4 with two 1x4 exceptions
+// 2x3 except the 17 slim 1x3 bases below (oneHandWeaponSize),
+// two-handed axe/mace/sword and staves 2x4 with two 1x4 exceptions
 // (Corroded Blade, Gnarled Branch; twoHandWeaponSize below),
 // bows 2x4 with four
 // 2x3 exceptions (Crude/Short/Grove/Thicket, see bowSize below;
@@ -122,6 +123,30 @@ export function twoHandWeaponSize(def){
   if(!TWO_HAND_TYPES.has(def?.type))return null;
   return TWO_HAND_1X4.has(def.english)?{w:1,h:4}:{w:2,h:4};
 }
+// One-handed axe/mace/sword and sceptres are 2x3 in PoE1 except 17
+// slim bases at 1x3 (2026-12-31 user-approved full footprint fix;
+// embedded real icons agree -- 32x96 canvas for these, 64x96 for
+// the rest, thrusting swords 24x96=1x4 already handled in itemSize).
+// Unique weapons inherit their base footprint, incl. the
+// unique-only Ghostflame Blade.
+const ONE_HAND_1X3=new Set([
+  'Rusted Hatchet',
+  'Driftwood Club','Tribal Club','Spiked Club','Petrified Club',
+  'Barbed Club','Ancestral Club','Tenderizer',
+  'Rusted Sword','Copper Sword','Sabre','Variscite Blade','Cutlass',
+  'Gemstone Sword','Corsair Sword','Ghostflame Blade',
+  'Driftwood Sceptre',
+]);
+const ONE_HAND_TYPES=new Set(
+  ['One Handed Axe','One Handed Mace','One Handed Sword','Sceptre']);
+export function oneHandWeaponSize(def){
+  if(!ONE_HAND_TYPES.has(def?.type))return null;
+  // Thrusting swords share the One Handed Sword type; dexterity-only
+  // ones are 1x4, not part of the 1x3 exception list.
+  if(def.type==='One Handed Sword'&&!def.requirements?.str)
+    return {w:1,h:4};
+  return ONE_HAND_1X3.has(def.english)?{w:1,h:3}:{w:2,h:3};
+}
 export function itemSize(item){
   if(!item||typeof item!=='object')return {w:1,h:1};
   if(item.definitionId)return size(SIZE_BY_TYPE.Gem);
@@ -136,6 +161,8 @@ export function itemSize(item){
     if(def.type==='Bow')return bowSize(def);
     const twoHand=twoHandWeaponSize(def);
     if(twoHand)return twoHand;
+    const oneHand=oneHandWeaponSize(def);
+    if(oneHand)return oneHand;
     if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
   }
   if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){
