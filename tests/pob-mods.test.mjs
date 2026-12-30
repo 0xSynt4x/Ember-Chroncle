@@ -95,6 +95,22 @@ test('传奇专属基底共用 PoB 标签表，普通及特殊装备池仅开放
   }
 });
 
+test('手套稀有率前后缀不同组可同现，高阶不上手套', () => {
+  const gloves = item('Bronze Gauntlets');
+  const pool = pobModsForItem(gloves);
+  const ids = pool.filter(def => def.group.startsWith('ItemFoundRarityIncrease'))
+    .map(def => def.id).sort();
+  assert.deepEqual(ids, [
+    'ItemFoundRarityIncrease1', 'ItemFoundRarityIncrease2',
+    'ItemFoundRarityIncreasePrefix1', 'ItemFoundRarityIncreasePrefix2',
+  ]);
+  assert.notEqual(pobMod('ItemFoundRarityIncreasePrefix2').group,
+    pobMod('ItemFoundRarityIncrease2').group);
+  const used = new Set([pobMod('ItemFoundRarityIncreasePrefix2').group]);
+  assert.ok(pobModsForItem(gloves, 'suffixes', used)
+    .some(def => def.id === 'ItemFoundRarityIncrease2'));
+});
+
 test('局部需求降低只影响本件装备的属性，穿戴仍需满足词缀等级', () => {
   const s = createGame('warrior', 322);
   s.level = 27;

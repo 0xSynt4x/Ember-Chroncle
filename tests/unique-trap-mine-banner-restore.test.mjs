@@ -278,7 +278,7 @@ test('Jaws of Agony：投掷得暴击球 + 授予熊陷阱减益；Kongming 触�
   }
 });
 
-test('Deerstalker 投掷移速窗；Slavedriver 生命代替魔力；Machina 未引爆掉球；Perfidy 英勇', () => {
+test('Deerstalker 投掷移速窗；Slavedriver 生命代替魔力；Machina 未引爆掉球；Perfidy 双旗帜', () => {
   { // Deerstalker: 插槽 Trap 辅助 + 投掷后移速
     const s = game(11);
     const it = equip(s, 'Deerstalker', 'boots');
@@ -322,11 +322,13 @@ test('Deerstalker 投掷移速窗；Slavedriver 生命代替魔力；Machina 未
     advanceGame(s, 3.2);
     assert.equal(s.charges.stacks.power.length, 0);
   }
-  { // Perfidy: 放置旗帜仍得英勇 + 英勇获取提高（力需求，warrior）
+  { // Perfidy 3.19: 双旗帜上限 + 近战阶段 + 两条随机旗帜增益
     const s = game(43, 'warrior');
-    equip(s, 'Perfidy', 'body');
+    const item = equip(s, 'Perfidy', 'body');
     const st = getStats(s);
-    assert.equal(st.placedBannerGainValour, 1);
-    assert.ok(st.valourGainPct > 0);
+    assert.equal(st.bannerLimit, 2);
+    assert.equal(st.meleeHitBannerStage, 1);
+    assert.equal(item.perfidyBannerMods.length, 2);
+    assert.equal(new Set(item.perfidyBannerMods.map(mod => mod.id)).size, 2);
   }
 });

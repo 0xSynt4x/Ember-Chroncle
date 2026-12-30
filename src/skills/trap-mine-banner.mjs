@@ -18,7 +18,9 @@
 //   banner_buff_effect_+%_final_per_resource /
 //   banner_area_of_effect_+%_final_per_resource). While a banner is
 //   placed you cannot gain Valour unless a modifier says otherwise
-//   (Perfidy / Worthy Causes: stats.placedBannerGainValour).
+//   (Worthy Causes: stats.placedBannerGainValour). Perfidy (3.19)
+//   raises the placed-banner limit to 2 and melee hits grant stages
+//   to carried banners, up to 5 per second.
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 
 export const TRAP_BASE_LIMIT = 15;
@@ -41,8 +43,10 @@ export const TRAP_MINE_BANNER_STAT_KEYS = Object.freeze([
   'trapCooldownRecoveryPct', 'additionalTraps', 'additionalMines',
   'valourGainPct', 'bannerEffectPct', 'bannerDurationPct',
   'bannerAreaPct', 'maxValourBonus',
-  // Perfidy / Worthy Causes hook.
-  'placedBannerGainValour',
+  // Worthy Causes hook; Perfidy 3.19 limit/stage/random-mod keys.
+  'placedBannerGainValour', 'bannerLimitBonus', 'meleeHitBannerStage',
+  'perfidyBannerMods', 'warBannerAdrenalineDurationPct',
+  'dreadBannerFortifyMaxBonus', 'defianceBannerTauntDurationPct',
   // Banner notables: Defiant Stand (charges at maximum Valour),
   // Rallying Icon (elemental resistances), Bannerman (linger),
   // Awe and Terror (explode near the banner).
@@ -196,8 +200,10 @@ export function bannerAura(id, level = 1, quality = 0) {
     movementSpeedPct: (row['base_movement_velocity_+%'] ?? 0) / 100,
     suppressionPct: (row['base_spell_suppression_chance_%'] ?? 0) / 100,
     suppressedDamageTakenFlat: row['damage_taken_+_from_suppressed_hits'] ?? 0,
-    effectPerValourPct: row['banner_buff_effect_+%_final_per_resource'] ?? 0,
-    areaPerValourPct: row['banner_area_of_effect_+%_final_per_resource'] ?? 0,
+    effectPerValourPct: row['banner_buff_effect_+%_final_per_resource']
+      ?? data.constantStats?.['banner_buff_effect_+%_per_stage'] ?? 0,
+    areaPerValourPct: row['banner_area_of_effect_+%_final_per_resource']
+      ?? data.constantStats?.['banner_area_of_effect_+%_per_stage'] ?? 0,
   };
 }
 
@@ -234,5 +240,44 @@ export function placedBannerEffect(placed, stats = {}) {
     areaOfEffectPct: valour * aura.areaPerValourPct / 100
       * (1 + (stats.bannerEffectPct || 0))
       + (stats.bannerAreaPct || 0),
+  };
+}
+
+
+/** Placed-banner limit: 1 base, +1 from Perfidy. */
+export const bannerLimitOf = stats =>
+  1 + Math.max(0, Math.trunc(stats?.bannerLimitBonus || 0));
+
+/** All placed banners (placedBanners array, legacy placedBanner). */
+export function placedBannersOf(state) {
+  if (Array.isArray(state?.placedBanners) && state.placedBanners.length)
+    return state.placedBanners;
+  return state?.placedBanner ? [state.placedBanner] : [];
+}
+
+/** Aggregate aura of every active placed banner (Perfidy: two). */
+export function placedBannersEffect(state, stats = {}) {
+  const now = state?.elapsed ?? 0;
+  const effects = placedBannersOf(state)
+    .filter(banner => banner.until > now || (banner.lingerUntil || 0) > now)
+    .map(banner => placedBannerEffect(banner, stats))
+    .filter(Boolean);
+  if (!effects.length) return null;
+  const sum = key => effects.reduce((total, e) => total + (e[key] || 0), 0);
+  return {
+    ...effects[effects.length - 1],
+    valour: sum('valour'),
+    scale: Math.max(...effects.map(e => e.scale || 1)),
+    meleePhysicalMorePct: sum('meleePhysicalMorePct'),
+    accuracyPct: sum('accuracyPct'),
+    blockPct: sum('blockPct'),
+    lifeOnBlock: sum('lifeOnBlock'),
+    movementSpeedPct: sum('movementSpeedPct'),
+    suppressionPct: sum('suppressionPct'),
+    suppressedDamageTakenFlat: sum('suppressedDamageTakenFlat'),
+    attackPct: sum('attackPct'),
+    elementalResistancePct: sum('elementalResistancePct'),
+    areaOfEffectPct: sum('areaOfEffectPct'),
+    banners: effects,
   };
 }

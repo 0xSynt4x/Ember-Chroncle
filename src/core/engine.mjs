@@ -109,7 +109,7 @@ import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounte
 import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
   trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
-  bannerAura,placedBannerEffect,maxValourOf,effectiveDeploymentTags,
+  bannerAura,placedBannerEffect,placedBannersOf,placedBannersEffect,bannerLimitOf,maxValourOf,effectiveDeploymentTags,
   recentMineDetonationCount} from '../skills/trap-mine-banner.mjs';
 import {ensureExpedition,expeditionAction,expeditionKill,expeditionDeath} from '../game/expedition.mjs';
 import {createLeagueState,leagueAction,grantLeagueMaterial,normalizeLeagueState,QUALITY_ENCHANTS,EXPEDITION_LOGBOOK_REWARDS} from '../game/league-panels.mjs';
@@ -428,12 +428,42 @@ function needsRefresh(s,stats){
 // Placed banner identity + placed/lingering phase: aura stats depend
 // on it (Bannerman keeps the buff for a few seconds after expiry).
 function bannerSignature(s){
-  const placed=s.placedBanner;
-  if(!placed)return '';
-  const phase=placed.until>s.elapsed?'placed'
-    :(placed.lingerUntil||0)>s.elapsed?'linger':'';
-  if(!phase)return '';
-  return `${placed.id}:${placed.valour}:${placed.level}:${phase}`;
+  return placedBannersOf(s).map(placed=>{
+    const phase=placed.until>s.elapsed?'placed'
+      :(placed.lingerUntil||0)>s.elapsed?'linger':'';
+    return phase?`${placed.id}:${placed.valour}:${placed.level}:${phase}`:'';
+  }).filter(Boolean).join('|');
+}
+function equippedBannerIds(s){
+  return [...new Set(equippedGemGroups(s).flatMap(group =>
+    group.active.map(active => active.definition?.id))
+    .filter(id => isBannerId(id)))];
+}
+function gainBannerStages(s, stats, amount){
+  if(!(amount>0))return;
+  const placedIds=new Set(placedBannersOf(s)
+    .filter(banner=>banner.until>s.elapsed).map(banner=>banner.id));
+  const carried=equippedBannerIds(s).filter(id=>!placedIds.has(id));
+  s.bannerStages??={};
+  if(carried.length){
+    for(const id of carried)
+      s.bannerStages[id]=Math.min(maxValourOf(stats),
+        (s.bannerStages[id]||0)+amount);
+  }else if(!placedIds.size||stats.placedBannerGainValour){
+    s.valour=Math.min(maxValourOf(stats),(s.valour||0)+amount);
+  }
+  s.valour=Math.max(s.valour||0,
+    ...Object.values(s.bannerStages),0);
+  if(s.ascSys)s.ascSys.valour=s.valour;
+}
+function syncPlacedBanners(s){
+  s.placedBanners=placedBannersOf(s);
+  s.placedBanner=s.placedBanners.at(-1)||null;
+  if(s.ascSys){
+    const active=s.placedBanners.filter(b=>b.until>s.elapsed);
+    s.ascSys.bannerValour=active.reduce((sum,b)=>sum+(b.valour||0),0);
+    s.ascSys.bannerUntil=Math.max(0,...active.map(b=>b.until));
+  }
 }
 function bossPresence(s){
   if(!s.enemy?.isBoss)return 0;
@@ -631,6 +661,11 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.mineDetonationLog=[];
   s.valour=0;
   s.placedBanner=null;
+  s.placedBanners=[];
+  s.bannerStageGainLog=[];
+  s.bannerStages={};
+  s.dreadFortifyBonus=0;
+  s.dreadFortifyUntil=0;
   s.recoup=newRecoup();
   s.recent={};
   s.supportState=newSupportState();
@@ -2684,9 +2719,12 @@ function calculateStats(s,inactiveEquipment={},context){
   result.bannerSignature=bannerSignature(s);
   // Bannerman: the banner buff lingers a few seconds after the placed
   // banner expires (leaving its area in the pack abstraction).
-  result.placedBanner=(s.placedBanner&&(s.placedBanner.until>s.elapsed
-      ||(s.placedBanner.lingerUntil||0)>s.elapsed))
-    ?placedBannerEffect(s.placedBanner,result):null;
+  result.placedBanner=placedBannersEffect(s,result);
+  result.placedBanners=result.placedBanner?.banners||[];
+  result.bannerLimit=bannerLimitOf(result);
+  if((s.dreadFortifyUntil||0)>s.elapsed)
+    result.fortifyMaxBonus=(result.fortifyMaxBonus||0)
+      +(s.dreadFortifyBonus||0);
   if(result.placedBanner){
     const aura=result.placedBanner;
     result.accuracyPct+=aura.accuracyPct;
@@ -4475,19 +4513,17 @@ function killEnemy(s,stats,context){
     return false;
   }
   e.killProcessed=true;
-  // Valour settles per cleared encounter. A placed banner blocks gain
-  // unless Perfidy/Worthy Causes (placedBannerGainValour) allows it.
-  // The cap is maxValourOf (base 50 + maxValourBonus).
+  // Valour settles per cleared encounter. Carried banners gain stages;
+  // gain stops only when every banner slot is placed (Perfidy: one
+  // placed + one carried still gains), unless Worthy Causes allows it.
   {
-    const placedActive=s.placedBanner&&s.placedBanner.until>s.elapsed;
-    if(!placedActive||stats.placedBannerGainValour){
+    const placedCount=placedBannersOf(s)
+      .filter(banner=>banner.until>s.elapsed).length;
+    if(placedCount<bannerLimitOf(stats)||stats.placedBannerGainValour){
       const gain=valourGainForEncounter(
         {...e,rarity:e.pack?.wasRare?'rare':e.rarity})
         *(1+(stats.valourGainPct||0));
-      if(gain>0){
-        s.valour=Math.min(maxValourOf(stats),(s.valour||0)+gain);
-        if(s.ascSys)s.ascSys.valour=s.valour;
-      }
+      if(gain>0)gainBannerStages(s,stats,gain);
     }
   }
   const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
@@ -4547,7 +4583,7 @@ function killEnemy(s,stats,context){
     // Awe and Terror: enemies killed near your placed banner may
     // explode (pack abstraction: the encounter is at the banner
     // while it is placed; the linger window does not count).
-    if(s.placedBanner&&s.placedBanner.until>s.elapsed)
+    if(placedBannersOf(s).some(banner=>banner.until>s.elapsed))
       explode(stats.bannerExplodeChance||0,stats.bannerExplodeLifePct||0,'physical');
     // Profane Bloom: cursed enemies you or your minions kill have
     // a 40% chance to explode for a quarter of their maximum life
@@ -5448,6 +5484,19 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       if(sufferingInflicted.shock)s.playerAilments.shock=0;
     }
   }
+  // Perfidy: melee hits grant 1 stage to carried banners, max 5/sec.
+  if(stats.meleeHitBannerStage&&isAttack&&skill.tags.includes('近战')){
+    const placedCount=placedBannersOf(s)
+      .filter(banner=>banner.until>s.elapsed).length;
+    if(placedCount<bannerLimitOf(stats)){
+      s.bannerStageGainLog=(s.bannerStageGainLog||[])
+        .filter(at=>s.elapsed-at<1);
+      if(s.bannerStageGainLog.length<5){
+        s.bannerStageGainLog.push(s.elapsed);
+        gainBannerStages(s,stats,1);
+      }
+    }
+  }
   if(fx.heal)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
   if(support.fortify&&isAttack&&skill.tags.includes('近战'))grantFortification(s,stats,6*(support.fortifyDuration||1));
   // Cluster misc on-hit debuffs. Maim/Hinder: 30% reduced movement speed
@@ -5713,6 +5762,19 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (!context?.instance) return false;
     if (stats.bannerReservations?.[skill.id]
         && !stats.bannerReservations[skill.id].active) return false;
+    const existing = placedBannersOf(s)
+      .filter(banner => banner.until > s.elapsed
+        || (banner.lingerUntil || 0) > s.elapsed);
+    // Inspirational: a created banner gains 40% of placed stages.
+    const inherited = stats.bannerCreateGainPlacedPct
+      ? Math.floor(Math.max(0, ...existing
+          .filter(banner => banner.until > s.elapsed)
+          .map(banner => banner.valour || 0))
+        * stats.bannerCreateGainPlacedPct) : 0;
+    const ownStages = s.bannerStages?.[skill.id] ?? (s.valour || 0);
+    // Carried banners accumulate stages first (Perfidy melee hits);
+    // auto-placement must not plant a 0-stage banner and block gain.
+    if (ownStages + inherited <= 0) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     const level = stats.gemLevel ?? context.instance.level;
     const quality = context.instance.quality + context.qualityBonus;
@@ -5721,35 +5783,48 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       * (1 + (stats.bannerDurationPct || 0) + (stats.skillDurationPct || 0))
       * (stats.skillDurationFactor ?? 1);
     const maxValour = maxValourOf(stats);
-    // Inspirational: when you create a banner, it gains 40% of the
-    // stages (valour) of your placed banner.
-    const inherited = stats.bannerCreateGainPlacedPct
-      && s.placedBanner?.until > s.elapsed
-      ? Math.floor((s.placedBanner.valour || 0)
-        * stats.bannerCreateGainPlacedPct) : 0;
-    s.placedBanner = {id:skill.id, level, quality,
-      valour:Math.max(0, Math.min(maxValour, (s.valour || 0) + inherited)),
-      until:s.elapsed + duration,
-      // Bannerman linger window after the placed banner expires.
-      lingerUntil:s.elapsed + duration + (stats.bannerLingerSeconds || 0)};
-    s.valour = 0;
+    const placed = {id:skill.id, level, quality,
+      valour:Math.max(0, Math.min(maxValour, ownStages + inherited)),
+      until:s.elapsed + duration + ownStages,
+      lingerUntil:s.elapsed + duration + ownStages + (stats.bannerLingerSeconds || 0)};
+    const sameIndex = existing.findIndex(banner => banner.id === skill.id);
+    if (sameIndex >= 0) existing[sameIndex] = placed;
+    else if (existing.filter(banner => banner.until > s.elapsed).length
+        < bannerLimitOf(stats)) existing.push(placed);
+    else existing[0] = placed;
+    s.placedBanners = existing;
+    s.bannerStages ??= {};
+    s.bannerStages[skill.id] = 0;
+    s.valour = Math.max(0, ...Object.values(s.bannerStages), 0);
+    syncPlacedBanners(s);
+    if (s.ascSys) s.ascSys.valour = s.valour;
+    // 3.19 placement buffs: War grants Adrenaline 0.05s/stage
+    // (Perfidy mod increases duration), Defiance taunts 0.05s/stage
+    // (Perfidy mod increases taunt duration), Dread's Perfidy mod
+    // raises maximum Fortification while placed (stats fold).
+    if (skill.id === 'pob-war-banner' && placed.valour > 0) {
+      s.uniqueStates ??= {};
+      const adrenalineUntil = s.elapsed + .05 * placed.valour
+        * (1 + (stats.warBannerAdrenalineDurationPct || 0));
+      s.uniqueStates.adrenalineUntil = Math.max(
+        s.uniqueStates.adrenalineUntil || 0, adrenalineUntil);
+    }
+    if (skill.id === 'pob-defiance-banner' && placed.valour > 0 && e)
+      applyTaunt(e, {kind:'player'}, s.elapsed,
+        .15 * placed.valour * (1 + (stats.tauntDurationPct || 0)
+          + (stats.defianceBannerTauntDurationPct || 0)));
+    if (skill.id === 'pob-dread-banner' && placed.valour > 0) {
+      s.dreadFortifyBonus = 10 + (stats.dreadBannerFortifyMaxBonus || 0);
+      s.dreadFortifyUntil = s.elapsed + .05 * placed.valour;
+    }
     // Defiant Stand: placing at maximum Valour grants charges.
-    if (s.placedBanner.valour >= maxValour && s.charges?.enabled) {
+    if (placed.valour >= maxValour && s.charges?.enabled) {
       for (let i = 0; i < (stats.enduranceChargeOnFullValourBanner || 0); i++)
         grantSkillCharge(s.charges, 'endurance');
       for (let i = 0; i < (stats.frenzyChargeOnFullValourBanner || 0); i++)
         grantSkillCharge(s.charges, 'frenzy');
     }
-    // Mirror into the ascendancy system so Inspirational regen reads
-    // the same placed banner.
-    if (s.ascSys) {
-      s.ascSys.valour = 0;
-      s.ascSys.bannerValour = s.placedBanner.valour;
-      s.ascSys.bannerUntil = s.placedBanner.until;
-    }
-    s.actionCount++;
-    if (e) e.actions = (e.actions || 0) + 1;
-    addLog(s, 'combat', `插下${skill.name}，英勇 ${s.placedBanner.valour}。`);
+    addLog(s, 'combat', `插下${skill.name}，英勇 ${placed.valour}。`);
     return true;
   }
   // Detonate Mines: force the armed sequence on the next tick.
@@ -9772,8 +9847,15 @@ export function deserializeGame(text){
     ||raw.mineDetonationLog.some(at=>!finite(at,0,raw.elapsed)))
     throw Error('地雷引爆记录无效。');
   if(raw.placedBanner===undefined)raw.placedBanner=null;
-  if(raw.placedBanner!==null){
-    const banner=raw.placedBanner;
+  if(raw.placedBanners===undefined
+    ||(Array.isArray(raw.placedBanners)&&!raw.placedBanners.length
+      &&raw.placedBanner))
+    raw.placedBanners=raw.placedBanner?[raw.placedBanner]:[];
+  if(!Array.isArray(raw.placedBanners)||raw.placedBanners.length>2
+    ||new Set(raw.placedBanners.map(banner=>banner?.id)).size
+      !==raw.placedBanners.length)
+    throw Error('已插旗帜状态无效。');
+  for(const banner of raw.placedBanners){
     if(!banner||!isBannerId(banner.id)
       ||!Number.isInteger(banner.level)||banner.level<1||banner.level>40
       ||!Number.isInteger(banner.quality)||banner.quality<0||banner.quality>40
@@ -9783,6 +9865,23 @@ export function deserializeGame(text){
         &&!finite(banner.lingerUntil,0,raw.elapsed+3600)))
       throw Error('已插旗帜状态无效。');
   }
+  raw.placedBanner=raw.placedBanners.at(-1)||null;
+  if(raw.bannerStages===undefined)raw.bannerStages={};
+  if(!raw.bannerStages||typeof raw.bannerStages!=='object'
+    ||Array.isArray(raw.bannerStages)
+    ||Object.entries(raw.bannerStages).some(([id,value])=>
+      !isBannerId(id)||!finite(value,0,VALOUR_MAX+1000)))
+    throw Error('旗帜阶段无效。');
+  if(raw.dreadFortifyBonus===undefined)raw.dreadFortifyBonus=0;
+  if(raw.dreadFortifyUntil===undefined)raw.dreadFortifyUntil=0;
+  if(!finite(raw.dreadFortifyBonus,0,100)
+    ||!finite(raw.dreadFortifyUntil,0,raw.elapsed+3600))
+    throw Error('恐惧旗帜护体状态无效。');
+  if(raw.bannerStageGainLog===undefined)raw.bannerStageGainLog=[];
+  if(!Array.isArray(raw.bannerStageGainLog)
+    ||raw.bannerStageGainLog.length>5
+    ||raw.bannerStageGainLog.some(at=>!finite(at,0,raw.elapsed)))
+    throw Error('旗帜阶段记录无效。');
   if(raw.forceDetonateMines!==undefined
     &&typeof raw.forceDetonateMines!=='boolean')
     throw Error('地雷引爆标记无效。');

@@ -245,7 +245,7 @@ const passiveAndImplicitRatios = {
   trapDamagePct:'陷阱伤害提高', mineDamagePct:'地雷伤害提高',
   valourGainPct:'英勇获取提高', bannerEffectPct:'旗帜光环效果提高',
   bannerDurationPct:'旗帜持续时间延长', bannerAreaPct:'旗帜范围提高',
-  maxValourBonus:'英勇上限', placedBannerGainValour:'已插旗时仍可获得英勇',
+  maxValourBonus:'英勇上限', placedBannerGainValour:'已插旗时仍可获得英勇', bannerLimitBonus:'旗帜上限', meleeHitBannerStage:'近战命中旗帜阶段', perfidyBannerMods:'随机旗帜增益', warBannerAdrenalineDurationPct:'战争旗帜肾上腺素持续时间提高', dreadBannerFortifyMaxBonus:'恐惧旗帜护体上限', defianceBannerTauntDurationPct:'抗争旗帜嘲讽持续时间提高',
   enduranceChargeOnFullValourBanner:'满英勇插旗获得耐力球',
   frenzyChargeOnFullValourBanner:'满英勇插旗获得狂怒球',
   bannerElementalResistancePct:'旗帜给予元素抗性', bannerLingerSeconds:'旗帜增益残留秒数',

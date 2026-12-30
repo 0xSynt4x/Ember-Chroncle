@@ -198,6 +198,9 @@ test('Kaom\'s Spirit 再生不应用且怒火衰减不被受击延迟；Hateforg
   assert.equal(kaom.regen, 0);
   const rageState = {elapsed: 100, rage: {value: 10, lastGain: 90,
     lossProgress: 0}, recent: {hitTaken: 99.5}, gemRuntime: {}};
+  // 衰减每 tick(0.25s) 进度 +200、满 400 扣 1：两次 tick 才扣点。
+  tickRage(rageState, {rageEnabled: true, rageCap: 30,
+    rageLossNotDelayed: 1});
   tickRage(rageState, {rageEnabled: true, rageCap: 30,
     rageLossNotDelayed: 1});
   assert.ok(rageState.rage.value < 10, 'loss not delayed by hit taken');

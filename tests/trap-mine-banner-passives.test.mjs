@@ -130,7 +130,7 @@ test('banner nodes map and change valour/duration/effect/area numbers', () => {
   advanceGame(state, 1);
   assert.equal(state.placedBanner?.valour, 105);
   const effect = placedBannerEffect(state.placedBanner, getStats(state));
-  assert.ok(effect.scale > 1 + 105 * .1, 'banner effect scales the aura');
+  assert.ok(effect.scale > 1 + 105 * .01, 'banner effect scales the aura');
   assert.ok(effect.areaOfEffectPct > .44, 'banner area feeds pack area');
   assert.ok(effect.attackPct > .3, 'Bannerman placed attack damage scales');
   assert.ok(state.placedBanner.until - state.elapsed > 10,

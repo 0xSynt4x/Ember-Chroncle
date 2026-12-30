@@ -7,8 +7,8 @@
 // UNIQUE_LINE_NOTES：每件传奇一条字符串，与 def.lines 逐条对齐的标注码：
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   v 本游戏不做位移
-// 当前计数（共 6446 条）：生效 6283、flavour 21、
-// 工艺系统未开放 38、未生效 85、
+// 当前计数（共 6446 条）：生效 6286、flavour 21、
+// 工艺系统未开放 38、未生效 82、
 // 不做系统 19（位移 19）。
 // EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（11 件），
 // 由标注码派生，与 UNIQUE_LINE_NOTES 同源；uniqueInDropPool 据此挡池。
@@ -565,7 +565,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/body/Lioneye's Vision": "......",
   "pob/unique/body/Iron Heart": "......",
   "pob/unique/body/The Iron Fortress": ".......",
-  "pob/unique/body/Perfidy": "x..xx",
+  "pob/unique/body/Perfidy": ".....",
   "pob/unique/body/Pragmatism": "....",
   "pob/unique/body/Solaris Lorica": "......",
   "pob/unique/body/Utula's Hunger": "....",

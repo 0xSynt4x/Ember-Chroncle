@@ -692,15 +692,8 @@ export function ascSystemStats(s, flags) {
     out.fortificationFloor = flags.fortificationFloor;
   }
 
-  // Charge-granting ascendancy procs need the charge system enabled
-  // even when no other source registers it.
-  if (flags.frenzyChargeOnRareHitChance || flags.randomChargeOnHitChance ||
-      flags.powerChargeOnNonCritChance ||
-      flags.enduranceChargePerSecondWarcry ||
-      flags.enduranceChargeOnStunChance ||
-      flags.frenzyChargeOnKillMainHandChance ||
-      flags.enduranceChargeOnKillOffHandChance)
-    out.chargeSource = 1;
+  // Charge-granting ascendancy procs register through their own
+  // stat keys in charges.mjs CHARGE_GRANT_SOURCES.
   // --- 45-line batch conditionals ---
   // Unwavering Crusade: nearby allies' area folds into the pack
   // multiplier through the area channel (scoped-area decision).
@@ -732,8 +725,13 @@ export function ascSystemStats(s, flags) {
   if (flags.boneArmour && a.boneArmourUntil > now) out.bleedImmune = 1;
   // Inspirational: placed-banner regeneration per Stage (Valour
   // consumed), for you and allies.
-  if (flags.bannerRegenPerStagePct && s.placedBanner?.until > now) {
-    const regen = flags.bannerRegenPerStagePct * (s.placedBanner.valour || 0);
+  const placedBanners = Array.isArray(s.placedBanners) && s.placedBanners.length
+    ? s.placedBanners : (s.placedBanner ? [s.placedBanner] : []);
+  const placedStages = placedBanners
+    .filter(banner => banner.until > now)
+    .reduce((sum, banner) => sum + (banner.valour || 0), 0);
+  if (flags.bannerRegenPerStagePct && placedStages > 0) {
+    const regen = flags.bannerRegenPerStagePct * placedStages;
     add('lifeRegenPct', regen);
     add('minionRegenPct', regen);
   }

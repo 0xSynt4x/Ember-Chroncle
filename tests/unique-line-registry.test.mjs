@@ -93,7 +93,7 @@ test('标注五类举例：生效不标、flavour 原文、工艺系统未开放
   for (const [english, part] of [
     ['Fencoil', 'Supported by Level 8 Trap'],
     ['Tremor Rod', 'Blastchain Mine'],
-    ['Perfidy', 'placed Banner'],
+    ['Perfidy', 'up to 2 Banners'],
   ]) {
     const line = lineOf(english, part);
     assert.equal(line.code, '.', `${english}: ${line.original}`);
@@ -181,8 +181,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 85); // 2026-12-31 注册表工具修复后重跑审计刷新
-  assert.equal(counts["."], 6283);
+  assert.equal(counts.x, 82); // Perfidy 3.19 三行实装后
+  assert.equal(counts["."], 6286);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.v, 19);

@@ -128,9 +128,9 @@ test('valour settles per encounter and placed banner consumes it', () => {
   assert.equal(state.placedBanner?.id, 'pob-war-banner');
   assert.equal(state.placedBanner?.valour, 30);
   const effect = placedBannerEffect(state.placedBanner, getStats(state));
-  // Level 20: +10% effect per valour -> scale 4 at 30 valour.
-  assert.equal(effect.scale, 4);
-  assert.equal(effect.meleePhysicalMorePct, 16);
+  // 3.19: +1% buff effect per stage -> scale 1.3 at 30 stages.
+  assert.equal(effect.scale, 1.3);
+  assert.ok(Math.abs(effect.accuracyPct - .21 * 1.3) < 1e-9);
   assert.ok(getStats(state).placedBanner, 'aura folds into stats');
 });
 

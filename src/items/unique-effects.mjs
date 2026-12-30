@@ -387,7 +387,13 @@ const BATCH3 = [
   // Call to Arms keystone (Mutewind Pennant): warcries last twice as
   // long, grant no buff/charges — consumed in warcries.mjs.
   [/^Call to Arms$/, {callToArms: 1}],
-  // Perfidy banner lines (banner system wired 2026-12-27).
+  // Perfidy 3.19 lines: two banners, melee-hit stages, and the two
+  // rolled banner buff mods (rolled/displayed/applied in pob-uniques).
+  [/^You can have up to 2 Banners$/, {bannerLimitBonus: 1}],
+  [/^Melee Hits grant 1 Stage to Banners, up to 5 per second$/,
+    {meleeHitBannerStage: 1}],
+  [/^<Two random Banner buff mods>$/, {perfidyBannerMods: 1}],
+  // Worthy Causes (ascendancy) keeps the placed-banner Valour hook.
   [/^Having a placed Banner does not prevent you gaining Valour$/,
     {placedBannerGainValour: 1}],
   [/^([\d.]+)% increased Valour gained$/, m => ({valourGainPct: pct(m[1])})],

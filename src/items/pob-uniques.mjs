@@ -195,11 +195,26 @@ const TALISMAN_ENCHANTS = [
 const talismanEnchantById = new Map(TALISMAN_ENCHANTS.map(e => [e.id, e]));
 export {TALISMAN_ENCHANTS};
 
+// Perfidy (3.19) spawns with two of these three banner buff mods.
+export const PERFIDY_BANNER_MODS = Object.freeze([
+  {id:'war', min:100, max:200,
+    text:value => `战争旗帜的肾上腺素持续时间提高 ${value}%`,
+    stat:'warBannerAdrenalineDurationPct', scale:.01},
+  {id:'dread', min:2, max:4,
+    text:value => `恐惧旗帜插下时额外 +${value} 护体层数上限`,
+    stat:'dreadBannerFortifyMaxBonus', scale:1},
+  {id:'defiance', min:100, max:200,
+    text:value => `抗争旗帜的嘲讽持续时间提高 ${value}%`,
+    stat:'defianceBannerTauntDurationPct', scale:.01},
+]);
+const perfidyModById = new Map(PERFIDY_BANNER_MODS.map(mod => [mod.id, mod]));
+
 function rollSpecialUnique(item, def, rngInput) {
   const rng = () => Math.min(.999999, Math.max(0, rngInput()));
   delete item.unveiledMods;
   delete item.talismanEnchants;
   delete item.eternalStruggle;
+  delete item.perfidyBannerMods;
   if (def.english === 'Cane of Kulemak') {
     const used = new Set();
     const sides = ['prefixes', 'suffixes', rng() < .5 ? 'prefixes' : 'suffixes'];
@@ -216,6 +231,14 @@ function rollSpecialUnique(item, def, rngInput) {
     item.talismanEnchants = [0, 1].map(() =>
       pool.splice(Math.min(pool.length - 1,
         Math.floor(rng() * pool.length)), 1)[0].id);
+  } else if (def.english === 'Perfidy') {
+    const pool = [...PERFIDY_BANNER_MODS];
+    item.perfidyBannerMods = [0, 1].map(() => {
+      const mod = pool.splice(Math.min(pool.length - 1,
+        Math.floor(rng() * pool.length)), 1)[0];
+      return {id:mod.id,
+        value:mod.min + Math.floor(rng() * (mod.max - mod.min + 1))};
+    });
   } else if (def.english === 'The Eternal Struggle') {
     const high = 3 + Math.floor(rng() * 2); // Grand / Exceptional
     const low = 1 + Math.floor(rng() * 2); // Lesser / Greater
@@ -231,7 +254,8 @@ function rollSpecialUnique(item, def, rngInput) {
 function ensureSpecialUnique(item, def) {
   const missing = (def.english === 'Cane of Kulemak' && !item.unveiledMods)
     || (def.english === 'Eyes of the Greatwolf' && !item.talismanEnchants)
-    || (def.english === 'The Eternal Struggle' && !item.eternalStruggle);
+    || (def.english === 'The Eternal Struggle' && !item.eternalStruggle)
+    || (def.english === 'Perfidy' && !item.perfidyBannerMods);
   if (!missing) return;
   let seed = 2166136261;
   for (const ch of String(item.id || def.id))
@@ -276,6 +300,19 @@ function validateSpecialUnique(item, def) {
   } else if (item.eternalStruggle !== undefined) {
     throw Error('异能阶数只属于 The Eternal Struggle。');
   }
+  if (def.english === 'Perfidy') {
+    const mods = item.perfidyBannerMods;
+    if (!Array.isArray(mods) || mods.length !== 2
+        || new Set(mods.map(mod => mod?.id)).size !== 2
+        || mods.some(mod => {
+          const def2 = perfidyModById.get(mod?.id);
+          return !def2 || !Number.isInteger(mod.value)
+            || mod.value < def2.min || mod.value > def2.max;
+        }))
+      throw Error('Perfidy 随机旗帜增益词缀无效。');
+  } else if (item.perfidyBannerMods !== undefined) {
+    throw Error('随机旗帜增益词缀只属于 Perfidy。');
+  }
 }
 
 // Magnitude line value (rolled percent) for the special uniques.
@@ -313,6 +350,13 @@ function applySpecialUniqueStats(item, def, result) {
         if (value) result.global[key] =
           round((result.global[key] ?? 0) + value);
       }
+    }
+  }
+  if (def.english === 'Perfidy' && item.perfidyBannerMods) {
+    for (const rolled of item.perfidyBannerMods) {
+      const mod = perfidyModById.get(rolled.id);
+      if (mod) result.global[mod.stat] =
+        round((result.global[mod.stat] ?? 0) + rolled.value * mod.scale);
     }
   }
   if (def.english === 'The Eternal Struggle' && item.eternalStruggle) {
@@ -382,6 +426,8 @@ export function rerollPobUnique(item, rng = middle, implicit = false) {
   validatePobUnique(item);
   item.uniqueValues = pobUniqueDefinition(item).lines.map((line, i) =>
     line.implicit === implicit ? rollLine(line, rng) : item.uniqueValues[i]);
+  if (!implicit && pobUniqueDefinition(item).english === 'Perfidy')
+    rollSpecialUnique(item, pobUniqueDefinition(item), rng);
   return item;
 }
 
@@ -984,6 +1030,10 @@ export function pobUniqueLines(item) {
       return ` · 异能隐式${names[rank - 1]}（${rank} 阶）`
         + (dominant ? ' · 支配' : '');
     }
+    if (item.perfidyBannerMods && /Two random Banner buff mods/.test(text))
+      return '：' + item.perfidyBannerMods
+        .map(rolled => perfidyModById.get(rolled.id)?.text(rolled.value))
+        .filter(Boolean).join('；');
     return '';
   };
   return def.lines.flatMap((sourceLine, index) => {
