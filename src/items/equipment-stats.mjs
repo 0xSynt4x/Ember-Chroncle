@@ -1,9 +1,9 @@
 import { baseDefinition } from './item-bases.mjs';
 import { pobMod, pobModStats } from './pob-mods.mjs';
 import { pobUniqueDefinition, pobUniqueStats, mirroredEquipment } from './pob-uniques.mjs';
-import { corruptionLines } from './corruption.mjs';
+import { corruptionLines, CORRUPT_MODS } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
-import { qualityEnchantById } from '../game/league-panels.mjs';
+import { qualityEnchantById, catalystTags, catalystEnhancedValue } from '../game/league-panels.mjs';
 import {mergeStatValue} from '../core/util.mjs';
 
 // PoB Item.lua applies these implicit modifiers only to the weapon's own hits.
@@ -16,6 +16,158 @@ const weaponImplicitStats = {
 function add(target, key, value) {
   if (key === 'cullingStrike') target[key] = Math.max(target[key] || 0, value);
   else mergeStatValue(target, key, value);
+}
+
+// Catalyst quality (rings/amulets only, see league-panels) enhances
+// every modifier carrying the catalyst's tags: explicit affixes,
+// base implicits, corruption implicits and unique lines alike, with
+// the bonus floored in raw display units. Settlement and the hover
+// card share these helpers so the shown value is the settled value.
+// Explicit/corruption mods carry real PoB tags; base implicits and
+// unique lines do not, so their tags are inferred from the stat key.
+const CATALYST_STAT_TAGS = {
+  maxHp:['life'], hpPct:['life'], regen:['life'], lifeRegenPct:['life'],
+  lifeOnHit:['life','attack'], lifeOnKill:['life'], lifeOnBlock:['life'],
+  physicalLifeLeech:['life','physical','attack'],
+  bonusMana:['mana'], manaPct:['mana'], manaRegenPct:['mana'],
+  bonusManaRegen:['mana'], manaOnKill:['mana'], manaOnBlock:['mana'],
+  attackManaOnHit:['mana','attack'], physicalManaLeech:['mana','physical','attack'],
+  manaReservationEfficiency:['mana'],
+  strength:['attribute'], dexterity:['attribute'], intelligence:['attribute'],
+  allAttributes:['attribute'], strengthPct:['attribute'],
+  dexterityPct:['attribute'], intelligencePct:['attribute'],
+  fireResistance:['resistance','elemental','fire'],
+  coldResistance:['resistance','elemental','cold'],
+  lightningResistance:['resistance','elemental','lightning'],
+  chaosResistance:['resistance','chaos'], resistance:['resistance'],
+  fireLightningRes:['resistance'], fireColdRes:['resistance'],
+  coldLightningRes:['resistance'], minionResistance:['resistance'],
+  maxFireResistance:['resistance'], maxColdResistance:['resistance'],
+  maxLightningResistance:['resistance'], maxChaosResistance:['resistance'],
+  armor:['defences'], evasionRating:['defences'], energyShield:['defences'],
+  ward:['defences'], armorPct:['defences'], evasionRatingPct:['defences'],
+  energyShieldPct:['defences'], wardPct:['defences'],
+  energyShieldRechargePct:['defences'], block:['defences'],
+  attackMin:['attack','physical_damage','physical'],
+  attackMax:['attack','physical_damage','physical'],
+  accuracy:['attack'], meleePct:['attack'], projectilePct:['attack'],
+  attackSpeed:['attack','speed'], castSpeed:['caster','speed'],
+  movementSpeed:['speed'], projectileSpeedPct:['speed'],
+  spellDamagePct:['caster','caster_damage'],
+  spellCritChancePct:['caster','critical'],
+  critChancePct:['critical'], critMulti:['critical'],
+  elementalDamagePct:['elemental_damage','elemental'],
+  firePct:['elemental_damage','elemental','fire'],
+  coldPct:['elemental_damage','elemental','cold'],
+  lightningPct:['elemental_damage','elemental','lightning'],
+  attackFireMin:['attack','elemental_damage','fire'],
+  attackFireMax:['attack','elemental_damage','fire'],
+  attackColdMin:['attack','elemental_damage','cold'],
+  attackColdMax:['attack','elemental_damage','cold'],
+  attackLightningMin:['attack','elemental_damage','lightning'],
+  attackLightningMax:['attack','elemental_damage','lightning'],
+  fireMin:['elemental_damage','fire'], fireMax:['elemental_damage','fire'],
+  coldMin:['elemental_damage','cold'], coldMax:['elemental_damage','cold'],
+  lightningMin:['elemental_damage','lightning'],
+  lightningMax:['elemental_damage','lightning'],
+  chaosPct:['chaos_damage','chaos'],
+  attackChaosMin:['attack','chaos_damage'], attackChaosMax:['attack','chaos_damage'],
+  chaosMin:['chaos_damage'], chaosMax:['chaos_damage'],
+  physicalPct:['physical_damage','physical'],
+};
+const statTagsMatch = (keys, tags) =>
+  (keys || []).some(key => (CATALYST_STAT_TAGS[key] || []).some(tag => tags.includes(tag)));
+
+// Explicit affix with catalyst-enhanced raw values (or the affix
+// itself when the catalyst does not apply / tags do not match).
+// Constant effects (e.g. +1 gem level) ignore values in pobModStats,
+// and value-based +1 floors back to +1, matching the original.
+export function catalystEnhancedAffix(item, affix) {
+  const tags = catalystTags(item);
+  if (!tags.length || !(pobMod(affix.id)?.tags || []).some(tag => tags.includes(tag)))
+    return affix;
+  const quality = item.catalyst.quality;
+  return {...affix, values: affix.values.map(value => catalystEnhancedValue(value, quality))};
+}
+
+// Base implicits with catalyst-enhanced values. Implicit values are
+// stored scaled (48% resistance as 0.48); enhancement floors in the
+// raw display units, so unscale, enhance, rescale.
+export function catalystEnhancedImplicits(item) {
+  const tags = catalystTags(item);
+  if (!tags.length || !item.implicits?.length) return item.implicits;
+  const scales = new Map();
+  for (const mod of baseDefinition(item)?.implicits || [])
+    for (const stat of mod.stats) scales.set(`${mod.id}:${stat.id}`, stat.scale);
+  const quality = item.catalyst.quality;
+  return item.implicits.map(mod => {
+    if (!statTagsMatch([mod.stat], tags)) return mod;
+    const scale = scales.get(`${mod.id}:${mod.stat}`) ?? 1;
+    const raw = mod.value / scale;
+    return {...mod, value: catalystEnhancedValue(raw, quality) * scale};
+  });
+}
+
+// Corruption implicits carry real tags; enhance their raw values so
+// corruptionLines(clone) settles and displays the enhanced text.
+export function catalystEnhancedCorruptionMods(item) {
+  const tags = catalystTags(item);
+  if (!tags.length || !item.corruptionMods?.length) return item.corruptionMods;
+  const quality = item.catalyst.quality;
+  return item.corruptionMods.map(mod => {
+    const def = CORRUPT_MODS.find(entry => entry.id === mod.id);
+    if (!(def?.tags || []).some(tag => tags.includes(tag))) return mod;
+    return {...mod, values: mod.values.map(value => catalystEnhancedValue(value, quality))};
+  });
+}
+
+// Unique jewellery: enhance the rolled values of mapped lines whose
+// stat keys carry the catalyst tags, so pobUniqueStats(clone) and
+// pobUniqueLines(clone) agree. Life-condition lines settle in a
+// later engine phase from the equipped item itself, so they are left
+// unenhanced in both settlement and display rather than diverging.
+// Fixed-value lines (no roll) cannot ride the clone; they are
+// reported by catalystFixedUniqueLines for a delta + text rewrite.
+export function catalystEnhancedUniqueItem(item) {
+  const tags = catalystTags(item);
+  const def = tags.length && item.uniqueId ? pobUniqueDefinition(item) : null;
+  if (!def || !item.uniqueValues) return item;
+  const quality = item.catalyst.quality;
+  let changed = false;
+  const uniqueValues = item.uniqueValues.map((values, index) => {
+    const line = def.lines[index];
+    if (!line?.mapped || line.socketRule || line.life || !Array.isArray(values) ||
+        !statTagsMatch(line.keys, tags)) return values;
+    changed = true;
+    return values.map(value => catalystEnhancedValue(value, quality));
+  });
+  return changed ? {...item, uniqueValues} : item;
+}
+
+// Unconditional fixed-value unique lines the catalyst enhances:
+// {index, raw, enhanced, scale, local, keys} with raw/enhanced in
+// display units (before the line's sign/scale are applied).
+export function catalystFixedUniqueLines(item) {
+  const tags = catalystTags(item);
+  const def = tags.length && item.uniqueId ? pobUniqueDefinition(item) : null;
+  if (!def) return [];
+  const quality = item.catalyst.quality;
+  const out = [];
+  def.lines.forEach((line, index) => {
+    if (!line.mapped || line.socketRule || line.life || line.condition ||
+        line.recent || line.charge || line.attackOnly || line.attribute ||
+        line.blockOverride || !line.keys?.length ||
+        !statTagsMatch(line.keys, tags)) return;
+    if (line.implicit && item.corruptionMods?.length) return;
+    const fixed = (line.numbers || []).filter(number => number.value !== undefined);
+    if (!fixed.length || fixed.length !== (line.numbers || []).length) return;
+    const numbers = fixed.map(number => ({raw:number.value,
+      enhanced:catalystEnhancedValue(number.value, quality)}));
+    if (numbers.some(({raw, enhanced}) => enhanced !== raw))
+      out.push({index, numbers, scale:line.scale ?? 1,
+        local:Boolean(line.local), keys:line.keys, paired:Boolean(line.paired)});
+  });
+  return out;
 }
 
 export function canDualWield(main, offhand) {
@@ -56,7 +208,16 @@ export function gearStats(item, s, isAttack) {
   return gearStatsUncached(item, s, isAttack);
 }
 function gearStatsUncached(item, s, isAttack) {
-  const {local, global} = pobUniqueStats(item, s, isAttack);
+  const {local, global} = pobUniqueStats(catalystEnhancedUniqueItem(item), s, isAttack);
+  // Fixed-value unique lines the catalyst enhances (rolled lines ride
+  // the enhanced clone above; these have no roll to enhance).
+  for (const entry of catalystFixedUniqueLines(item)) {
+    const target = entry.local ? local : global;
+    entry.keys.forEach((key, j) => {
+      const number = entry.numbers[entry.paired ? j % 2 : j] ?? entry.numbers[0];
+      add(target, key, (number.enhanced - number.raw) * entry.scale);
+    });
+  }
   // "Implicit Modifier magnitudes are doubled / X% increased" (Nebulis,
   // The Grey Spire, String of Servitude, Stasis Prison): scale this item's
   // own implicit lines by the extra magnitude. pobUniqueStats already added
@@ -83,7 +244,7 @@ function gearStatsUncached(item, s, isAttack) {
     if (hasEldritch(item)) {
       for (const [key, value] of Object.entries(eldritchStats(item, s, isAttack))) add(global, key, value);
     } else {
-      for (const mod of item.implicits) {
+      for (const mod of catalystEnhancedImplicits(item)) {
         const localStat = base?.weaponType && weaponImplicitStats[mod.stat];
         add(localStat ? local : global, localStat || mod.stat, mod.value);
       }
@@ -91,7 +252,8 @@ function gearStatsUncached(item, s, isAttack) {
   }
   if (item.enchant) add(global, item.slot === 'weapon' ? 'damagePct' : 'hpPct', item.enchant);
   if (item.corruptionMods) {
-    for (const mod of corruptionLines(item)) {
+    for (const mod of corruptionLines(
+        {...item, corruptionMods: catalystEnhancedCorruptionMods(item)})) {
       // Corruption implicits replace the base implicit, so implicit
       // magnitude modifiers scale them instead.
       if (mod.stat) add(mod.scope === 'local' ? local : global, mod.stat,
@@ -99,13 +261,12 @@ function gearStatsUncached(item, s, isAttack) {
     }
   }
   for (const mod of [...item.prefixes, ...item.suffixes]) {
-    const effects = pobModStats(mod);
-    // Catalyst quality scales affixes carrying the catalyst tag.
-    const scale = item.catalyst && (pobMod(mod.id)?.tags || []).includes(item.catalyst.tag)
-      ? 1 + item.catalyst.quality / 100 : 1;
+    // Catalyst quality enhances affixes carrying the catalyst tags,
+    // floored per raw value (see catalystEnhancedAffix).
+    const effects = pobModStats(catalystEnhancedAffix(item, mod));
     for (const [scope, target] of [['local',local], ['global',global]]) {
       for (const [key, value] of Object.entries(effects[scope])) {
-        add(target, key, value * scale);
+        add(target, key, value);
       }
     }
   }
@@ -120,7 +281,10 @@ function gearStatsUncached(item, s, isAttack) {
   if (qEnchant && item.quality > 0)
     add(global, qEnchant.stat,
       Math.floor(item.quality / qEnchant.per) * qEnchant.value);
-  const quality = qEnchant ? 1 : 1 + item.quality / 100;
+  // Quality adds with local increased modifiers, it does not multiply
+  // them: flat * (1 + quality/100 + localPct). A quality enchant
+  // replaces the defence/physical quality bonus entirely (factor 0).
+  const qualityPct = qEnchant ? 0 : (item.quality || 0) / 100;
   const baseOverrides = pobUniqueDefinition(item)?.baseOverrides;
   const shield = base?.type === 'Shield' ? {armor:0, evasionRating:0, energyShield:0, block:0} : null;
   // Official tooltip properties: final values after quality and local
@@ -131,7 +295,7 @@ function gearStatsUncached(item, s, isAttack) {
     const baseValue = baseOverrides?.[key] ?? item.base[key] ?? 0;
     const flat = baseValue * item.defenseRoll + (local[key] || 0);
     if (!flat) continue;
-    const value = flat * quality * (1 + (local[key + 'Pct'] || 0));
+    const value = flat * (1 + qualityPct + (local[key + 'Pct'] || 0));
     properties.defence[key] = {value, modified:Math.abs(value - baseValue) > 1e-9};
     add(global, key, value);
     if (shield && key !== 'ward') shield[key] = value;
@@ -148,7 +312,7 @@ function gearStatsUncached(item, s, isAttack) {
   }
   if (shield) return {global, shield, properties};
   if (!base?.weaponType) return {global, properties};
-  const physicalScale = quality * (1 + (local.physicalPct || 0));
+  const physicalScale = 1 + qualityPct + (local.physicalPct || 0);
   const physical = (item.base.damage + ((local.attackMin || 0) + (local.attackMax || 0)) / 2) * physicalScale;
   const width = (base.properties.physical_damage_max || 0) - (base.properties.physical_damage_min || 0);
   const physicalSpread = (width + (local.attackMax || 0) - (local.attackMin || 0)) * physicalScale / 2;

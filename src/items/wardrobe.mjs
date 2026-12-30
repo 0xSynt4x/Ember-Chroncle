@@ -1,19 +1,25 @@
 import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/data.mjs';
 import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,wearRequirementStats,compatibleHands} from '../core/engine.mjs';
 import {baseDefinition} from './item-bases.mjs';
-import {gearStats} from './equipment-stats.mjs';
+import {gearStats,catalystEnhancedAffix,catalystEnhancedImplicits,catalystEnhancedCorruptionMods,catalystEnhancedUniqueItem,catalystFixedUniqueLines} from './equipment-stats.mjs';
 import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
 import {gearArt} from '../ui/gear-art.mjs';
 import {equipmentPaperDollHtml, equipmentItemCellHtml} from '../ui/paper-doll.mjs';
 import {legendFor} from './legends.mjs';
-import {pobUniqueLines} from './pob-uniques.mjs';
+import {pobUniqueLines,pobUniqueDefinition} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
 import {pobMod,pobModText,pobModLines,pobModsForItem,pobSpecialModsForItem,isUnrevealedVeiled} from './pob-mods.mjs';
 import {affixTierClass} from './affix-style.mjs';
 import {affixes as mods} from './source-mods.mjs';
 import {corruptionLines} from './corruption.mjs';
-import {QUALITY_ENCHANTS} from '../game/league-panels.mjs';
+import {QUALITY_ENCHANTS,catalystById,catalystApplies} from '../game/league-panels.mjs';
+// Quality shown on the card/cell: catalyst quality on rings/amulets,
+// generic quality elsewhere. Generic quality on jewellery/belts
+// (legacy beast-craft stamp) settles nothing and is never shown.
+const displayQuality=i=>catalystApplies(i)?i.catalyst.quality
+  :['ring','ring1','ring2','amulet','belt'].includes(i.slot)||
+    baseDefinition(i)?.type==='Quiver'?0:(i.quality||0);
 const QUALITY_ENCHANT_TEXT=Object.fromEntries(QUALITY_ENCHANTS.map(e=>[e.id,e.desc]));
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
@@ -100,23 +106,24 @@ function innate(item){
   if(item.anointment)extra.push({type:'涂油',text:item.anointment.notable,name:item.anointment.desc||item.anointment.notable});
   if(item.qualityEnchant)extra.push({type:'附魔',text:QUALITY_ENCHANT_TEXT[item.qualityEnchant.type]||item.qualityEnchant.type,name:'品质附魔'});
   if(item.corruptionMods?.length){
-    return [...extra,...corruptionLines(item).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}))];
+    return [...extra,...corruptionLines({...item,corruptionMods:catalystEnhancedCorruptionMods(item)}).filter(line=>line.text).map(line=>({type:'腐化',text:line.text,name:line.name}))];
   }
   if(item.uniqueId)return extra;
   if(hasEldritch(item))return [...extra,...eldritchDetails(item)];
   // 按基底定义的词缀边界切分平铺 stat：混合隐式（附加伤害+穿透）
   // 同 id 拆成两条定义，原版就是两行，不能只按 id 合并成一行。
   const def=baseDefinition(item);
-  if(def&&def.implicits.reduce((n,mod)=>n+mod.stats.length,0)===item.implicits.length){
+  const implicits=catalystEnhancedImplicits(item);
+  if(def&&def.implicits.reduce((n,mod)=>n+mod.stats.length,0)===implicits.length){
     let index=0;
     return [...extra,...def.implicits.map(mod=>{
-      const group=item.implicits.slice(index,index+mod.stats.length);
+      const group=implicits.slice(index,index+mod.stats.length);
       index+=mod.stats.length;
       return mergedImplicit(group);
     })];
   }
   const groups=[];
-  for(const mod of item.implicits){
+  for(const mod of implicits){
     const last=groups.at(-1);
     if(last&&mod.id&&last[0].id===mod.id)last.push(mod);
     else groups.push([mod]);
@@ -183,10 +190,10 @@ export function bagCard(s,i,esc,preferred){
   const issue=ok?'':message;
   const implicit=innate(i).map(line=>line.text);
   const special=statuses(i);
-  const highlights=i.uniqueId?[...implicit,...pobUniqueLines(i).filter(line=>line.mapped).map(line=>line.text)]:
-    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>isUnrevealedVeiled(a)?'隐匿词缀':pobModText(a)),...implicit,...baseLines(i).map(label)];
+  const highlights=i.uniqueId?[...implicit,...pobUniqueLines(catalystEnhancedUniqueItem(i)).filter(line=>line.mapped).map(line=>line.text)]:
+    [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>isUnrevealedVeiled(a)?'隐匿词缀':pobModText(catalystEnhancedAffix(i,a))),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
-    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
+    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${displayQuality(i)?` · +${displayQuality(i)}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty-state">${s.inventory.length?'无匹配<button class="text-btn" data-action="bag-reset">清空</button>':'空<button class="text-btn" data-view="explore">探索</button>'}</div>`;}
@@ -205,7 +212,7 @@ export function gridCell(s,i,esc,preferred,pos,reqCache){
     var ok=wearRequirements(s,i,slot,stats).ok;
   }else var {ok}=wearRequirements(s,i,preferred);
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
-  const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}`});
+  const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${displayQuality(i)?`<small>+${displayQuality(i)}%</small>`:''}`});
   return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}</span>`;
 }
 // Bag/craft paper doll via the shared component (src/ui/paper-doll.mjs);
@@ -343,9 +350,11 @@ function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=fals
     `<span class="prop-value${modified?' prop-modified':''}${cls?` ${cls}`:''}">${esc(value)}</span>`;
   const propLine=(name,value,modified=false,cls='')=>
     `<div class="prop-line">${esc(name)}：${propValue(value,modified,cls)}</div>`;
-  const catalystTag=i.catalyst?{attack:'攻击',speed:'速度',life:'生命与魔力',caster:'施法',attribute:'属性',chaos:'物理与混沌持续伤害',resistance:'抗性',defence:'防御',elemental:'元素伤害',critical:'暴击'}[i.catalyst.tag]||i.catalyst.tag:'';
   const propertyLines=[];
-  if(i.quality)propertyLines.push(propLine(`品质${catalystTag?`（${catalystTag}词缀）`:''}`,`+${i.quality}%`,true));
+  if(catalystApplies(i))
+    propertyLines.push(propLine(`品质（${catalystById(i.catalyst.id)?.label||'催化词缀'}）`,`+${i.catalyst.quality}%`,true));
+  else if(displayQuality(i))
+    propertyLines.push(propLine('品质',`+${displayQuality(i)}%`,true));
   if(props.weapon){
     const w=props.weapon;
     propertyLines.push(propLine('物理伤害',`${Math.round(w.physicalMin)}–${Math.round(w.physicalMax)}`,w.physicalModified));
@@ -408,11 +417,35 @@ function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=fals
       affix.fractured?'roll-fractured':affix.crafted?'roll-crafted':affix.unveiled?'roll-unveiled':affix.artisan==='essence'?'roll-essence':'',
       affix.elevated&&'roll-elevated',
       affix.influence&&`roll-influence-${affix.influence}`].filter(Boolean).join(' ');
-    return pobModLines(affix).map((line,index)=>
+    return pobModLines(catalystEnhancedAffix(i,affix)).map((line,index)=>
       renderRoll(index?'':title,line,index?'':more,cls)).join('');
   };
   const implicit=innate(i),legend=legendFor(i);
-  const legendLines=pobUniqueLines(i);
+  const legendLines=pobUniqueLines(catalystEnhancedUniqueItem(i));
+  // Fixed-value unique lines enhanced by the catalyst: rewrite the
+  // shown amount to the enhanced value settlement uses. legendLines
+  // aligns with def.lines minus corruption-replaced implicits.
+  const fixedUnique=catalystFixedUniqueLines(i);
+  if(fixedUnique.length){
+    const def=pobUniqueDefinition(i);
+    const visible=def.lines.map((line,index)=>index)
+      .filter(index=>!(def.lines[index].implicit&&i.corruptionMods?.length));
+    for(const entry of fixedUnique){
+      const shown=legendLines[visible.indexOf(entry.index)];
+      if(!shown)continue;
+      let text=shown.text;
+      for(const {raw,enhanced} of entry.numbers){
+        const sign=Math.sign(entry.scale)||1;
+        // Reduced lines show the magnitude ("降低 10%"), so fall back
+        // to the absolute token when the signed one is absent.
+        let from=String(raw*sign),to=String(enhanced*sign);
+        if(!text.includes(from)){from=String(Math.abs(raw));to=String(Math.abs(enhanced));}
+        const at=text.lastIndexOf(from);
+        if(at>=0)text=text.slice(0,at)+to+text.slice(at+from.length);
+      }
+      shown.text=text;
+    }
+  }
   const uniqueRows=implicit=>legendLines.filter(line=>line.implicit===implicit).map(line=>
     renderRoll(implicit?'隐式':'传奇',line.text,'',implicit?'':'roll-unique')).join('');
   const innates=implicit.map(({type,text,name,mod,more})=>mod?row(mod,type)

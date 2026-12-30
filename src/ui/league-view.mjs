@@ -393,7 +393,7 @@ function catalystBody(state) {
   return stashPage('metamorph-page catalyst-page',
       `<div class="lg-catalyst-grid">${cells.join('')}</div>`
       + `<div class="lg-center-row">${itemSlot(state)}</div>`
-      + (selected ? `<p class="league-preview">${esc(selected.name)} · ${esc(selected.label)}品质</p>` : ''))
+      + (selected ? `<p class="league-preview">${esc(selected.name)} · ${esc(selected.label)}品质 · 仅限戒指/项链</p>` : ''))
     + targetPicker(state)
     + applyBar(chip('league-apply', 'catalyst', '催化品质 · 执行',
       {cls: 'league-apply'}));

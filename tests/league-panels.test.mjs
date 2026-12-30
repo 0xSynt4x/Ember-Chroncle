@@ -93,21 +93,36 @@ test('anoint spends the recipe oils, replaces an existing anointment, refuses at
 });
 
 test('catalyst quality caps at 20, switching type restarts it, multiplier follows the tag', () => {
-  const item = ring({level:40}); // +3 per use below ilvl 50
-  const state = createLeagueState({catalysts:{fertile:10, abrasive:1}, inventory:[item]});
+  // 3.19 gain is by rarity (normal +5 / magic +2 / rare+unique +1),
+  // not item level (that formula is the 3.25 rework).
+  const item = ring({level:40}); // rare: +1 per use at any item level
+  const state = createLeagueState({catalysts:{fertile:25, abrasive:1}, inventory:[item]});
   assert.ok(applyCatalyst(state, {item, catalystId:'fertile'}).ok);
-  assert.deepEqual(item.catalyst, {id:'fertile', tag:'life', quality:3});
-  assert.equal(catalystMultiplier(item, 'life'), 1.03);
+  assert.deepEqual(item.catalyst, {id:'fertile', tag:'life', quality:1});
+  assert.equal(catalystMultiplier(item, 'life'), 1.01);
+  assert.equal(catalystMultiplier(item, 'mana'), 1.01, 'fertile covers life and mana');
   assert.equal(catalystMultiplier(item, 'attack'), 1);
-  for (let i = 0; i < 6; i++) assert.ok(applyCatalyst(state, {item, catalystId:'fertile'}).ok);
+  for (let i = 0; i < 19; i++) assert.ok(applyCatalyst(state, {item, catalystId:'fertile'}).ok);
   assert.equal(item.catalyst.quality, 20);
   const left = state.catalysts.fertile;
   assert.equal(applyCatalyst(state, {item, catalystId:'fertile'}).ok, false);
   assert.equal(state.catalysts.fertile, left, 'capped refusal spends nothing');
   assert.ok(applyCatalyst(state, {item, catalystId:'abrasive'}).ok);
-  assert.deepEqual(item.catalyst, {id:'abrasive', tag:'attack', quality:3});
+  assert.deepEqual(item.catalyst, {id:'abrasive', tag:'attack', quality:1});
   const boots = ring({slot:'boots'});
   assert.equal(applyCatalyst(state, {item:boots, catalystId:'fertile'}).ok, false);
+  // Normal/magic gains, and belts refuse without spending (3.19
+  // catalysts are ring/amulet only).
+  const normal = ring({rarity:'normal'}), magic = ring({rarity:'magic'});
+  const belt = ring({slot:'belt'});
+  const s2 = createLeagueState({catalysts:{fertile:3}, inventory:[normal, magic, belt]});
+  assert.ok(applyCatalyst(s2, {item:normal, catalystId:'fertile'}).ok);
+  assert.equal(normal.catalyst.quality, 5);
+  assert.ok(applyCatalyst(s2, {item:magic, catalystId:'fertile'}).ok);
+  assert.equal(magic.catalyst.quality, 2);
+  assert.equal(applyCatalyst(s2, {item:belt, catalystId:'fertile'}).ok, false);
+  assert.equal(s2.catalysts.fertile, 1, 'belt refusal spends nothing');
+  assert.equal(belt.catalyst, undefined);
 });
 
 test('harvest augment / reforge / fracture / reroll-values settle and spend lifeforce', () => {
@@ -178,13 +193,21 @@ test('beast crafts: imprint/restore, split, add-remove, corrupt-to-30', () => {
   assert.equal(target.prefixes.length, 3);
   assert.equal(target.suffixes.length, 1);
 
-  const quality = beastCraft(s2, {item:target, craftId:'corrupt-quality-30'});
+  // Jewellery has no generic quality: the 30% corrupt recipe refuses
+  // the ring and keeps the beast; armour takes it.
+  const refused = beastCraft(s2, {item:target, craftId:'corrupt-quality-30'});
+  assert.equal(refused.ok, false);
+  assert.equal(target.corrupted, undefined);
+  const armour = ring({id:'body-1', slot:'body'});
+  s2.inventory.push(armour);
+  const quality = beastCraft(s2, {item:armour, craftId:'corrupt-quality-30'});
   assert.ok(quality.ok, quality.message);
-  assert.equal(target.quality, 30);
-  assert.equal(target.corrupted, true);
+  assert.equal(armour.quality, 30);
+  assert.equal(armour.corrupted, true);
   // Beast below item level refuses and is not consumed.
+  const lowArmour = rareRing(); lowArmour.slot = 'body';
   const s3 = createLeagueState({
-    beasts:[{id:'b5', kind:'craicic-vassal', level:10}], inventory:[rareRing()]});
+    beasts:[{id:'b5', kind:'craicic-vassal', level:10}], inventory:[lowArmour]});
   assert.equal(beastCraft(s3, {item:s3.inventory[0], craftId:'corrupt-quality-30'}).ok, false);
   assert.equal(s3.beasts.length, 1);
 });
@@ -238,7 +261,7 @@ test('dispatcher routes panel actions', () => {
   const item = ring({level:40});
   const state = createLeagueState({catalysts:{fertile:1}, inventory:[item]});
   assert.ok(leagueAction(state, 'catalyst', {item, catalystId:'fertile'}).ok);
-  assert.equal(item.catalyst.quality, 3);
+  assert.equal(item.catalyst.quality, 1);
 });
 
 test('essence upgrade: 3 same type+tier -> 1 next tier, cap at deafening', () => {

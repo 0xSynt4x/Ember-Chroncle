@@ -9903,7 +9903,9 @@ for(const item of items){
   if(!item.base||typeof item.base!=='object')throw Error('基底数值无效。');
   validateBase(item,finite);
   if(version===VERSION&&affixesHaveGroupConflict(affixes(item),a=>pobMod(a.id)))throw Error('词缀组跨前后缀重复。');
-  if(!Number.isInteger(item.quality)||!finite(item.quality,0,20)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>craftedLimit(item)))throw Error('品质或工艺词缀无效。');
+  // Quality caps at 20 from currency, but the beast corrupt recipe
+  // stamps 30 on weapons/armour, so saves must accept up to 30.
+  if(!Number.isInteger(item.quality)||!finite(item.quality,0,30)||([...item.prefixes,...item.suffixes].filter(a=>a.crafted).length>craftedLimit(item)))throw Error('品质或工艺词缀无效。');
   validateItemMetadata(item,finite);
   validateSockets(item);
   if(item.drop!==undefined&&typeof item.drop!=='boolean')throw Error('战利品标记无效。');

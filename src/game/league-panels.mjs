@@ -34,6 +34,7 @@
 
 import {POB_ESSENCES} from '../data/pob-mod-data.mjs';
 import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod} from '../items/pob-mods.mjs';
+import {baseDefinition} from '../items/item-bases.mjs';
 import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
 import {ANOINT_OILS_319} from '../data/anoint-recipes-319.mjs';
 import {TREE_NODES} from '../core/talent-tree.mjs';
@@ -124,18 +125,42 @@ export const QUALITY_ENCHANTS = [
 ];
 export const qualityEnchantById = id => QUALITY_ENCHANTS.find(e => e.id === id) || null;
 
+// tags are the PoB modifier tags the quality enhances (3.19): fertile
+// covers life AND mana, tempering is 'defences' (not 'defence'),
+// noxious is physical/chaos DAMAGE, turbulent is elemental DAMAGE
+// (plain 'elemental'/'chaos' would also scale resistances).
 export const CATALYSTS = [
-  {id:'abrasive', name:'研磨催化剂', tag:'attack', label:'攻击词缀'},
-  {id:'accelerating', name:'加速催化剂', tag:'speed', label:'速度词缀'},
-  {id:'fertile', name:'丰饶催化剂', tag:'life', label:'生命与魔力词缀'},
-  {id:'imbued', name:'灌注催化剂', tag:'caster', label:'施法词缀'},
-  {id:'intrinsic', name:'内在催化剂', tag:'attribute', label:'属性词缀'},
-  {id:'noxious', name:'剧毒催化剂', tag:'chaos', label:'物理与混沌持续伤害词缀'},
-  {id:'prismatic', name:'棱光催化剂', tag:'resistance', label:'抗性词缀'},
-  {id:'tempering', name:'回火催化剂', tag:'defence', label:'防御词缀'},
-  {id:'turbulent', name:'湍流催化剂', tag:'elemental', label:'元素伤害词缀'},
-  {id:'unstable', name:'不稳定催化剂', tag:'critical', label:'暴击词缀'},
+  {id:'abrasive', name:'研磨催化剂', tag:'attack', tags:['attack'], label:'攻击词缀'},
+  {id:'accelerating', name:'加速催化剂', tag:'speed', tags:['speed'], label:'速度词缀'},
+  {id:'fertile', name:'丰饶催化剂', tag:'life', tags:['life','mana'], label:'生命与魔力词缀'},
+  {id:'imbued', name:'灌注催化剂', tag:'caster', tags:['caster'], label:'施法词缀'},
+  {id:'intrinsic', name:'内在催化剂', tag:'attribute', tags:['attribute'], label:'属性词缀'},
+  {id:'noxious', name:'剧毒催化剂', tag:'physical_damage', tags:['physical_damage','chaos_damage'], label:'物理与混沌伤害词缀'},
+  {id:'prismatic', name:'棱光催化剂', tag:'resistance', tags:['resistance'], label:'抗性词缀'},
+  {id:'tempering', name:'回火催化剂', tag:'defences', tags:['defences'], label:'防御词缀'},
+  {id:'turbulent', name:'湍流催化剂', tag:'elemental_damage', tags:['elemental_damage'], label:'元素伤害词缀'},
+  {id:'unstable', name:'不稳定催化剂', tag:'critical', tags:['critical'], label:'暴击词缀'},
 ];
+export const catalystById = id => CATALYSTS.find(c => c.id === id) || null;
+// Catalyst quality only exists on rings/amulets in 3.19 (belts gained
+// catalyst quality in a later version). A stored catalyst anywhere
+// else neither settles nor displays.
+export const catalystApplies = item =>
+  Boolean(item?.catalyst?.quality > 0 && ['ring','ring1','ring2','amulet'].includes(item.slot));
+// The modifier tags an item's catalyst quality enhances, resolved from
+// the catalyst id (the stored single `tag` cannot express fertile /
+// noxious). Empty when no catalyst quality applies.
+export function catalystTags(item) {
+  if (!catalystApplies(item)) return [];
+  return catalystById(item.catalyst.id)?.tags || [item.catalyst.tag];
+}
+// Original enhancement rounding: the bonus is floored in the
+// modifier's raw display units, i.e. value + floor(value * q / 100).
+// Integer values therefore settle at floor(value * (1 + q / 100))
+// (48% resistance at 20% quality -> 57, +1 gem level stays +1),
+// while fractional values (0.4% leech) are never floored to zero.
+export const catalystEnhancedValue = (value, quality) =>
+  value + Math.floor(value * quality / 100);
 export const CATALYST_QUALITY_CAP = 20;
 
 export const LIFEFORCE_TYPES = [
@@ -252,8 +277,8 @@ function itemError(item, {rarities, jewellery = false} = {}) {
   if (!item) return '请选择装备。';
   if (!Array.isArray(item.prefixes) || !Array.isArray(item.suffixes)) return '装备数据无效。';
   if (rarities && !rarities.includes(item.rarity)) return `仅限${rarities.join('/')}装备。`;
-  if (jewellery && !['ring','ring1','ring2','amulet','belt'].includes(item.slot))
-    return '仅限戒指、项链或腰带。';
+  if (jewellery && !['ring','ring1','ring2','amulet'].includes(item.slot))
+    return '催化剂仅限戒指或项链。';
   if (item.corrupted) return '已腐化装备不可用。';
   if (item.mirrored) return '镜像装备不可用。';
   if (item.protected) return '受保护装备不可用。';
@@ -393,8 +418,9 @@ export function anoint(state, params = {}) {
 
 // ----------------------------------------------------------------- catalyst
 
-// Quality gain shrinks with item level (simplified): +3 below 50,
-// +2 at 50-79, +1 at 80+. Switching catalyst type restarts quality.
+// 3.19 quality gain is by rarity, not item level (the item-level
+// formula is the 3.25 rework): normal +5, magic +2, rare/unique +1,
+// capped at 20. Switching catalyst type restarts quality from 0.
 export function applyCatalyst(state, params = {}) {
   const catalyst = CATALYSTS.find(c => c.id === params.catalystId);
   if (!catalyst) return fail('请选择有效的催化剂。');
@@ -405,7 +431,7 @@ export function applyCatalyst(state, params = {}) {
   const same = item.catalyst?.id === catalyst.id;
   if (same && item.catalyst.quality >= CATALYST_QUALITY_CAP)
     return fail(`催化品质已达上限 ${CATALYST_QUALITY_CAP}%。`);
-  const gain = (item.level ?? 1) >= 80 ? 1 : (item.level ?? 1) >= 50 ? 2 : 3;
+  const gain = item.rarity === 'normal' ? 5 : item.rarity === 'magic' ? 2 : 1;
   state.catalysts[catalyst.id] -= 1;
   item.drop = false; // 催化算动过，过滤器补卖不再碰
   item.catalyst = {id:catalyst.id, tag:catalyst.tag,
@@ -413,9 +439,12 @@ export function applyCatalyst(state, params = {}) {
   return ok(`${catalyst.name}：${catalyst.label}品质 ${item.catalyst.quality}%。`,
     {item, catalyst});
 }
-// Multiplier an engine should apply to affix values carrying `tag`.
+// Nominal multiplier for affix values carrying `tag`. Settlement and
+// display do NOT use this float directly: they enhance each raw value
+// with catalystEnhancedValue so the floored result matches the
+// tooltip exactly.
 export const catalystMultiplier = (item, tag) =>
-  item?.catalyst?.tag === tag ? 1 + item.catalyst.quality / 100 : 1;
+  catalystTags(item).includes(tag) ? 1 + item.catalyst.quality / 100 : 1;
 
 // ------------------------------------------------------------------ harvest
 
@@ -518,6 +547,13 @@ export function beastCraft(state, params = {}) {
   const item = resolveItem(state, params);
   const error = itemError(item);
   if (error) return fail(error);
+  // Generic quality does nothing on jewellery/belts (their quality is
+  // catalyst-typed or absent), so the 30% corrupt recipe refuses them
+  // instead of stamping a misleading +30% that never settles.
+  if (craft.id === 'corrupt-quality-30' &&
+      (['ring','ring1','ring2','amulet','belt'].includes(item.slot) ||
+       baseDefinition(item)?.type === 'Quiver'))
+    return fail('腐化品质仅限武器或防具，首饰、腰带与箭袋没有通用品质。');
   const beasts = state.beasts || [];
   const beast = params.beastId !== undefined
     ? beasts.find(b => b.id === params.beastId)
