@@ -94,12 +94,12 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   const intent=$('enemy-intent');intent.parentElement.classList.toggle('danger',impact);
   text(intent,!s.equipment.weapon?'缺少主手武器':run?.camp||recovering||paused?'':!e?'搜寻中':`${t.heavy?'重击':e.isBoss?'首领普攻':'敌方攻击'} · ${clock(t.impactIn)}`);
   $('intent-clock').style.width=e?`${Math.min(100,s.enemyTimer/e.interval*100)}%`:'0%';
-  const hit=s.lastHit&&s.elapsed-s.lastHit.at<=2?s.lastHit:null;
+  const hit=s.damageFloat&&s.elapsed-s.damageFloat.at<=2?s.damageFloat:null;
   const guidance=!run&&!s.activeMap&&s.zoneId<FINAL_ZONE&&s.bosses[s.zoneId]>0&&!s.autoAdvance;
   const feedback=t.exposed?`破绽 +35% · ${clock(t.exposed)}`:impact&&t.ward.remaining?'护幕已开启':
     run?.camp?'战利品已封存':!s.equipment.weapon?'去行囊装备':recovering?'':
     paused?(s.riftTier?'可调整裂隙层数':s.enemy?'冷却与遭遇保留':run?'继续前进或放弃':s.activeMap?'传送门与进度保留':'击败首领解锁下一区'):e?.isBoss?'第三击为重击':
-    guidance&&s.level>=wait?'可前往下一区':hit?`${hit.crit?'暴击':'命中'} ${Math.round(hit.amount)}`:'';
+    guidance&&s.level>=wait?'可前往下一区':hit&&(hit.direct>0||hit.dot>0)?`${hit.critDirect>0?'暴击':'命中'} ${Math.round(hit.direct+hit.dot)}`:'';
   text($('combat-feedback'),feedback);
   for(const id of ['flare','ward']){
     const status=$('auto-'+id),{remaining,cooldown}=t[id];

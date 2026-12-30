@@ -216,7 +216,7 @@ export function updateStage(s,t,stats=t){
   const prev=current.get(arena),hit=s.lastHit,wound=s.lastWound,allyHit=s.lastAllyHit||s.allies?.lastAllyHit;
   const art=e&&`${e.name}:${e.isBoss}`;
   const ready=!reduced.matches&&s.running&&!document.hidden;
-  const fresh=hit&&prev&&hit.at!==prev.hit&&s.elapsed-hit.at<=.5;
+  const float=s.damageFloat,fresh=float&&prev&&float.at!==prev.hit&&s.elapsed-float.at<=.5&&(float.direct>0||float.dot>0);
   const struck=wound&&prev&&prev.wound!==wound.at&&s.elapsed-wound.at<=.5;
   const allyHitAt=Number(allyHit?.at??allyHit?.time);
   const allyEventKey=allyHit?`${allyHit.id||''}:${allyHitAt}:${allyHit.event||''}:${allyHit.actionId||''}`:null;
@@ -242,7 +242,11 @@ export function updateStage(s,t,stats=t){
     play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],250);
     play(el('.contact'),[{opacity:1,transform:'scale(.2)'},{opacity:.92,transform:'scale(1)',offset:.22},{opacity:0,transform:'scale(1.4)'}],200,60);
     if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
-    floating(el('.damage-num'),`${hit.crit?'暴击 ':''}${Math.round(hit.amount).toLocaleString('zh-CN')}`,hit.crit);
+    const crit=float.critDirect>0;
+    const parts=[];
+    if(float.direct>0)parts.push(`${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}`);
+    if(float.dot>0)parts.push(`持续 ${Math.round(float.dot).toLocaleString('zh-CN')}`);
+    floating(el('.damage-num'),parts.join(' + '),crit);
   }
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
@@ -253,7 +257,7 @@ export function updateStage(s,t,stats=t){
     floating(el('.wound-num'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡');
   }
   syncSummons(arena,s,stats,ready);
-  const allyDamage=Number(allyHit?.amount??allyHit?.damage);
+  const allyDamage=float&&s.elapsed-float.at<=.5&&float.ally>0?float.ally:Number(allyHit?.amount??allyHit?.damage);
   if(ready&&allyExplosion){
     if(e&&!killed)animateMinionExplosion(rival);
     floating(el('.ally-damage-num'),allyDamage>0?'爆炸 '+Math.round(allyDamage).toLocaleString('zh-CN'):'爆炸',true);
@@ -265,5 +269,5 @@ export function updateStage(s,t,stats=t){
     if(!ready&&animation.playState==='running')animation.pause();
     else if(ready&&animation.playState==='paused')animation.play();
   }
-  current.set(arena,{art,hit:hit?.at,wound:wound?.at,allyHits:s.allies?.hits,allyEventKey,kills:s.kills});
+  current.set(arena,{art,hit:float?.at,wound:wound?.at,allyHits:s.allies?.hits,allyEventKey,kills:s.kills});
 }

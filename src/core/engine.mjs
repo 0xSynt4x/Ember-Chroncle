@@ -3459,7 +3459,7 @@ function spawnEnemy(s,player){
       if(s.enemy.hp<=0)break;
       const dealt=Math.min(s.enemy.hp,outgoing(s,s.enemy,pending.amount,{[pending.type]:1},undefined,player));
       s.enemy.hp=Math.max(0,s.enemy.hp-dealt);
-      s.enemy.directDamage=(s.enemy.directDamage||0)+dealt;
+      recordEnemyDamage(s.enemy,'direct',dealt,undefined,s.elapsed,undefined,s);
     }
   }else if(isBoss){s.pendingExplosion=null;s.pendingExplosions=[];}
   if(!isBoss&&s.pendingMarkHits?.length){
@@ -3472,7 +3472,7 @@ function spawnEnemy(s,player){
       const dealt=Math.min(s.enemy.hp,
         outgoing(s,s.enemy,pending.amount,pending.parts,undefined,player));
       s.enemy.hp=Math.max(0,s.enemy.hp-dealt);
-      s.enemy.directDamage=(s.enemy.directDamage||0)+dealt;
+      recordEnemyDamage(s.enemy,'direct',dealt,undefined,s.elapsed,undefined,s);
       if(pending.dotRate>0&&s.enemy.hp>0){
         addAilment(s.enemy,'native-dot',pending.dotRate,pending.dotDuration||4,{
           damageType:'cold',repeatPolicy:'stacking',
@@ -3653,10 +3653,21 @@ function finishMap(s){
   if(extra)storeMap(s,extra);
 }
 const enemyDamageFrames=new WeakMap();
-function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget){
+function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget,state){
   addDamageThreat(enemy, threatTarget ?? (Number.isSafeInteger(sourceUnitId) && sourceUnitId > 0 ? {kind:'minion', id:sourceUnitId} : {kind:'player'}), amount);
   if(!Number.isFinite(amount)||amount<=0)return;
   const key=kind==='cull'?'cullDamage':kind==='dot'?'dotDamage':'directDamage';enemy[key]=(enemy[key]||0)+amount;
+  // Floating damage numbers aggregate every actual HP loss in the tick:
+  // repeats, impale/cull, triggers, pack spread and DoT all land in the
+  // same 0.25s frame, so showing only the last hit never matched the bar.
+  if(state&&Number.isFinite(frameTime)){
+    if(!state.damageFloat||state.damageFloat.at!==frameTime)
+      state.damageFloat={at:frameTime,direct:0,dot:0,ally:0,critDirect:0};
+    const f=state.damageFloat;
+    if(Number.isSafeInteger(sourceUnitId)&&sourceUnitId>0)f.ally+=amount;
+    else if(kind==='dot')f.dot+=amount;
+    else f.direct+=amount;
+  }
   let frame;
   if(Number.isFinite(frameTime)){
     frame=enemyDamageFrames.get(enemy);
@@ -3967,11 +3978,16 @@ function reconcilePack(s,stats){
   // from the spread above. Bosses are single-target and never reach
   // here (pack size 1), their arrows already all hit.
   const barrageShare=barragePackShare(stats);
-  if(dealt>0&&barrageShare>0&&e.hp>0)
-    e.hp=Math.max(0,e.hp-dealt*barrageShare);
+  if(dealt>0&&barrageShare>0&&e.hp>0){
+    const extra=Math.min(e.hp,dealt*barrageShare);
+    e.hp=Math.max(0,e.hp-extra);
+    recordEnemyDamage(e,'direct',extra,undefined,s.elapsed,undefined,s);
+  }
   if(pack.phase==='leader'){
     if(dealt>0&&mult>1&&pack.minionHp>0){
-      pack.minionHp=Math.max(0,pack.minionHp-dealt*(mult-1));
+      const spread=Math.min(pack.minionHp,dealt*(mult-1));
+      pack.minionHp=Math.max(0,pack.minionHp-spread);
+      recordEnemyDamage(e,'direct',spread,undefined,s.elapsed,undefined,s);
       const minionsTotal=pack.size-1;
       const minionsAlive=pack.minionHp>0?Math.min(minionsTotal,Math.ceil(pack.minionHp/pack.memberHp)):0;
       const deadNow=(minionsTotal-minionsAlive)-(pack.minionsLooted||0);
@@ -3981,7 +3997,9 @@ function reconcilePack(s,stats){
     pack.alive=Math.min(pack.size,(pack.leaderAlive?1:0)+(pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0));
   }else{
     if(dealt>0&&mult>1&&e.hp>0){
-      e.hp=Math.max(0,e.hp-dealt*(mult-1));
+      const spread=Math.min(e.hp,dealt*(mult-1));
+      e.hp=Math.max(0,e.hp-spread);
+      recordEnemyDamage(e,'direct',spread,undefined,s.elapsed,undefined,s);
     }
     const alive=e.hp>0?Math.min(pack.size,Math.ceil(e.hp/pack.memberHp)):0;
     const deadNow=(pack.size-alive)-pack.looted;
@@ -4226,7 +4244,7 @@ function killEnemy(s,stats,context){
   }
   triggerUniqueOnslaught(s,'kill',stats);
   if(playerKill)fireUniqueSkillEvent(s,'kill',stats,
-    uniqueSkillHelpers(s,stats,(enemy,kind,amount)=>recordEnemyDamage(enemy,kind,amount,null,s.elapsed)),
+    uniqueSkillHelpers(s,stats,(enemy,kind,amount)=>recordEnemyDamage(enemy,kind,amount,null,s.elapsed,undefined,s)),
     {killedMaxHp:e.maxHp});
   const killer=Number.isSafeInteger(e.killCredit)?s.allies.units.find(unit=>unit.id===e.killCredit):
     e.killCredit&&typeof e.killCredit==='object'&&s.allies.units.includes(e.killCredit)?e.killCredit:null;
@@ -4476,7 +4494,7 @@ export function survivalReport(s,r=getStats(s)){
   return {...m,death:m.death&&{...m.death},coverage:m.seconds?m.active/m.seconds:0,ehp:pool/expected,limits,evasion:r.evasion,block:r.block,spellBlock:r.spellBlock,regen:r.zealotsOath||r.vaalPact?0:r.regen};
 }
 function defeat(s){
-  if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget));
+  if (s.enemy) fireTrigger(s, 'death', (enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s));
   delete s.rechargeStartedAt;
   s.manaFlask.remaining=s.manaFlask.rate=0;
   s.flaskHealingRate=0;
@@ -5137,7 +5155,7 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false}={}){
   if(!autoexerted)triggerUniqueOnslaught(s,'warcry');
   return effect;
 }
-function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget),deploymentPulse=false){
+function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s),deploymentPulse=false){
   const skill=skillFor(s),e=s.enemy,isAttack=skill.tags.includes('攻击'),isSpell=skill.tags.includes('法术');
   // Shield-origin skills are disabled without a shield (no mana spent),
   // like weapon-incompatible skills.
@@ -5817,6 +5835,7 @@ stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).mu
     s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.spellLifeOnHit);
   }
   if(!stats.cannotGainManaFlask)s.mana=Math.min(stats.manaCap,s.mana+stats.manaPerHit);
+  if(crit&&s.damageFloat?.at===s.elapsed)s.damageFloat.critDirect+=actualDamage;
   s.lastHit={raw:rolledAmount,mitigated,amount:actualDamage,crit,at:s.elapsed,
     ...(activeSegment?{activeSourceId:s.activeGemInstanceId,activeSegmentPart:activeSegment.part, segment:activeSegment.index + 1, activeDamageParts:stats.damageParts}: {})};
   if (activeSegment) {
@@ -6982,7 +7001,7 @@ function advanceGameLoop(s,seconds){
         deployment.hp=Math.min(deployment.maxHp,
           deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
     }
-    const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget);
+    const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
@@ -7481,7 +7500,7 @@ function advanceGameLoop(s,seconds){
     if(e.convertedUntil>s.elapsed&&e.hp>0&&!e.isBoss){
       const amount=e.damage*packDamageFactor(e)*dt;
       e.hp=Math.max(0,e.hp-amount);
-      recordEnemyDamage(e,'direct',amount,undefined,s.elapsed);
+      recordEnemyDamage(e,'direct',amount,undefined,s.elapsed,undefined,s);
       reconcilePack(s,stats);
     }
     s.stunTimer=Math.max(0,(s.stunTimer||0)-dt);
