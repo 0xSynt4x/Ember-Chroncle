@@ -3983,14 +3983,19 @@ function uniqueLootFilterName(s,base){
 }
 function sweepAutoSellFilter(s){
   // 存量掉落区域未知，按物品等级近似掉落区域等级，避免在低等级区
-  // 启用过滤器时练级 Show 规则把高物等蓝装全保留。
+  // 启用过滤器时练级 Show 规则把高物等蓝装全保留。MapTier 同口径
+  // 按物等推导（地图等级=67+阶级，68=T1…83=T16），不用当前所在
+  // 地图阶级——存量不是在当前图掉的，拿当前图判定会误卖/漏卖。
   const sold=s.inventory.filter(item=>item.drop===true
     &&autoSellDecision(s,item,{areaLevel:item.level||currentArea(s).level,
-      mapTier:s.activeMap?.item.tier||0}));
+      mapTier:item.level>=68?Math.min(16,item.level-67):0}));
   if(!sold.length)return 0;
   const soldSet=new Set(sold);
   s.inventory=s.inventory.filter(item=>!soldSet.has(item));
-  recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
+  recordLoot(s,'salvaged',sold.length);
+  // 逐件出售不凑套：整批 sellItems 会触发整套稀有配方（混沌/富豪），
+  // 与掉落时逐件自动出售口径不一致（storeDrop 从不批量卖）。
+  for(const item of sold)sellItems(s,[item]);
   addLog(s,'loot',`按掉落过滤器自动出售补卖行囊中 ${sold.length} 件。`);
   return sold.length;
 }
@@ -4290,7 +4295,7 @@ const BREACH_UNIQUES={
     'pob/unique/boots/The Red Trail','pob/unique/claw/Hand of Wisdom and Action',
     'pob/unique/amulet/Presence of Chayula'],
 };
-function storeLeagueItemDrop(s,drop,zone){
+export function storeLeagueItemDrop(s,drop,zone){
   const level=clamp(zone.level,1,100);
   if(drop.kind==='abyss-jewel'){
     const jewel=rollJewel(()=>random(s),{kind:'abyss',level,id:uid(s,'jewel')});
@@ -4302,7 +4307,7 @@ function storeLeagueItemDrop(s,drop,zone){
     const item=generateItem(s,level,'rare');
     const side=item.prefixes.length<3?'prefixes':item.suffixes.length<3?'suffixes':null;
     if(side){
-      const pool=pobSpecialModsForItem(item,'veiled',side,usedAffixGroups(item));
+      const pool=pobSpecialModsForItem(item,'veiled',side,usedAffixGroups(affixes(item)));
       if(pool.length){
         const def=pool[Math.floor(random(s)*pool.length)];
         const mod=makePobMod(item,def.id,()=>random(s));
@@ -4310,7 +4315,10 @@ function storeLeagueItemDrop(s,drop,zone){
       }
     }
     storeDrop(s,item,true);
-    addLog(s,'loot',`隐匿装备掉落：${item.name}，在铸造页揭露。`);
+    // 被过滤器 Hide 或满包溢出卖掉时不在行囊，日志不能报成已拾取。
+    addLog(s,'loot',s.inventory.includes(item)
+      ?`隐匿装备掉落：${item.name}，在铸造页揭露。`
+      :`隐匿装备掉落：${item.name}，已自动出售。`);
     return true;
   }
   if(drop.kind==='breach-unique'){
@@ -4321,7 +4329,7 @@ function storeLeagueItemDrop(s,drop,zone){
         const item=generateItem(s,Math.max(level,68),'unique',undefined,undefined,name);
         if(drop.tier==='upgraded')item.breachUpgraded=true;
         storeDrop(s,item,true);
-        addLog(s,'loot',`裂隙传奇${drop.tier==='upgraded'?'（强化）':''}掉落：${item.name}。`);
+        addLog(s,'loot',`裂隙传奇${drop.tier==='upgraded'?'（强化）':''}掉落：${item.name}${s.inventory.includes(item)?'':'，已自动出售'}。`);
         return true;
       }catch{/* 该件不在池/物等不足，换一件 */}
     }
@@ -4334,7 +4342,10 @@ function rollLeagueDirectDrops(s,zone,active){
       mapTier:active?.item.tier},()=>random(s))){
     if(d.kind==='currency'){
       const label=grantDrop(s,d.currencyId,d.count||1,zone.level);
-      if(label)addLog(s,'loot',`赛季直掉：${label} ×${d.count||1}。`);
+      // 多件时 label 已逐件枚举（野兽/催化剂/生命力含数量），再缀
+      // ×count 会把数量报重；单名 label（油/材料）才需要 ×count。
+      if(label)addLog(s,'loot',label.includes('、')
+        ?`赛季直掉：${label}。`:`赛季直掉：${label} ×${d.count||1}。`);
     }else storeLeagueItemDrop(s,d,zone);
   }
 }
@@ -8920,6 +8931,7 @@ function performAction(s,type,p={}){
         ?socketGemInstance(s,{itemId:item.id,socketIndex:p.index,instanceId:p.id})
         :unsocketGemInstance(s,{itemId:item.id,socketIndex:p.index});
       if(!result.ok)return outcome(false,result.message);
+      item.drop=false; // 镶/卸宝石算动过，补卖不再碰（卸下后尤其）
       syncSkillProjection(s);
       // Socketing a gem whose requirement is not met yet (e.g. Fire Trap
       // at character level 9) pauses the main skill — say so immediately
@@ -8966,7 +8978,9 @@ function performAction(s,type,p={}){
     case 'hunt':return startHunt(s,p.id);
     case 'hunt-claim':return claimHunt(s,p.id,generateItem,ZONES[huntFor(p.id)?.zone]?.level);
     case 'jewel':res=setJewel(s,p.branch,p.id);if(!res.ok)return res;break;
-    case 'abyss-jewel':res=setAbyssJewel(s,p.id,p.index,p.jewelId??null,()=>random(s));if(!res.ok)return res;break;
+    case 'abyss-jewel':res=setAbyssJewel(s,p.id,p.index,p.jewelId??null,()=>random(s));if(!res.ok)return res;
+      {const item=[...Object.values(s.equipment||{}),...(s.inventory||[]),...(s.stash||[])]
+        .find(candidate=>candidate?.id===p.id);if(item)item.drop=false;}break;
     case 'cluster':res=toggleClusterNode(s,p.branch,p.index,passivePoints(s));if(!res.ok)return res;break;
     case 'jewel-craft':{
       const cost=['transmute','alteration','augment','regal','alchemy','chaos','exalt','annul','scour','divine','vaal'].includes(p.currency)?p.currency:null;
@@ -9064,7 +9078,11 @@ function performAction(s,type,p={}){
       }
       if(p.action==='protect'){
         s.filterProtect=p.enabled!==undefined?!!p.enabled:!s.filterProtect;
-        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不自动卖。`:'已关闭传奇保护，过滤器可卖任意档位。');
+        // 关保护时补卖存量：此前被 T2 保护拦下的 Hide 传奇与启用
+        // 过滤器同口径清掉，不等下一件掉落才卖。开保护不补卖。
+        const swept=!s.filterProtect?sweepAutoSellFilter(s):0;
+        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不自动卖。`
+          :`已关闭传奇保护，过滤器可卖任意档位${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
       }
       return outcome(false,'无效的过滤器操作。');
     }
@@ -9246,16 +9264,18 @@ function performAction(s,type,p={}){
       const i=s.stash.findIndex(item=>item.id===p.id);if(i<0)return outcome(false,'这件装备不在仓库中。');
       if(p.x!==undefined){
         const moved=moveGridItem(s,p.id,'bag',{x:p.x,y:p.y,page:p.page});
+        if(moved.ok)s.inventory.find(item=>item.id===p.id).drop=false;
         res=outcome(moved.ok,moved.ok?`已取出：${s.inventory.find(item=>item.id===p.id).name}。`:moved.message);break;
       }
       if(s.inventory.length>=effectiveBagLimit(s))return outcome(false,'行囊已满，请先腾出一个位置。');
-      const [item]=s.stash.splice(i,1);s.inventory.push(item);settleItem(s,'bag',item);
+      const [item]=s.stash.splice(i,1);item.drop=false;s.inventory.push(item);settleItem(s,'bag',item);
       res=outcome(true,`已取出：${item.name}。`);break;
     }
     case 'protect':{
       const item=s.inventory.find(i=>i.id===p.id)||(s.flaskBag||[]).find(i=>i.id===p.id)||(s.stash||[]).find(i=>i.id===p.id)||Object.values(s.equipment||{}).find(i=>i?.id===p.id);
       if(!item)return outcome(false,'找不到这件物品。');
       item.protected=item.protected!==true;
+      item.drop=false; // 锁定/解锁算动过，解锁后补卖不再碰
       return outcome(true,item.protected?`${item.name}已锁定，不会进入批量出售、自动出售或溢出出售。`:`${item.name}已解锁。`);
     }
     case 'salvage':{
@@ -9341,13 +9361,13 @@ function performAction(s,type,p={}){
         fillAffixes(state,gear,3,3);
       };
       const result=doubleCorrupt(s,item,p.confirm,brickRare);
-      if(result.ok){lootValues.delete(item);addLog(s,'craft',`${item.name}：${result.message}`);}
+      if(result.ok){item.drop=false;lootValues.delete(item);addLog(s,'craft',`${item.name}：${result.message}`);}
       return result;
     }
     case 'unveil':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
       res=unveil(s,item,p.mod);if(!res.ok)return res;
-      lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
+      item.drop=false;lootValues.delete(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'craft':{
       const item=s.inventory.find(i=>i.id===p.id)||Object.values(s.equipment).find(i=>i?.id===p.id);
@@ -9363,7 +9383,7 @@ function performAction(s,type,p={}){
       if(!item)return outcome(false,'请先选择一件装备。');
       res=p.mod==='remove'?removeCraftedMods(s,item):applyBenchCraft(s,item,p.mod);
       if(!res.ok)return res;
-      lootValues.delete(item);nameItem(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
+      item.drop=false;lootValues.delete(item);nameItem(item);addLog(s,'craft',`${item.name}：${res.message}`);break;
     }
     case 'currency-use':{
       const c=CURRENCIES.find(c=>c.id===p.currency);if(!c||!c.targets.some(t=>['gem','flask','account'].includes(t)))return outcome(false,'请选择正确的通货目标。');

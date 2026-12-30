@@ -267,8 +267,12 @@ function grant(map, gains) {
   for (const [key, n] of Object.entries(gains || {})) map[key] = (map[key] || 0) + n;
 }
 // Replace item's fields with the worked-on clone, keeping object identity
-// (inventory and callers may hold the reference).
+// (inventory and callers may hold the reference). A crafted item is no
+// longer an untouched drop: clear the drop marker so the loot-filter
+// catch-up sweep never sells league-crafted gear (essence/harvest/
+// beast/restore all commit through here).
 function commit(item, clone) {
+  clone.drop = false;
   for (const key of Object.keys(item)) delete item[key];
   Object.assign(item, clone);
 }
@@ -381,6 +385,7 @@ export function anoint(state, params = {}) {
   if (!canPay(state.oils, cost)) return fail('圣油不足。');
   pay(state.oils, cost);
   const replaced = item.anointment?.notable;
+  item.drop = false; // 涂油算动过，过滤器补卖不再碰
   item.anointment = {recipeId:recipe.id, notable:recipe.notable, oils:[...recipe.oils], stats:{...recipe.stats}, desc:recipe.desc};
   return ok(`已涂油「${recipe.notable}」${replaced ? `，替换原「${replaced}」` : ''}。`,
     {item, recipe});
@@ -402,6 +407,7 @@ export function applyCatalyst(state, params = {}) {
     return fail(`催化品质已达上限 ${CATALYST_QUALITY_CAP}%。`);
   const gain = (item.level ?? 1) >= 80 ? 1 : (item.level ?? 1) >= 50 ? 2 : 3;
   state.catalysts[catalyst.id] -= 1;
+  item.drop = false; // 催化算动过，过滤器补卖不再碰
   item.catalyst = {id:catalyst.id, tag:catalyst.tag,
     quality: Math.min(CATALYST_QUALITY_CAP, (same ? item.catalyst.quality : 0) + gain)};
   return ok(`${catalyst.name}：${catalyst.label}品质 ${item.catalyst.quality}%。`,
@@ -528,6 +534,7 @@ export function beastCraft(state, params = {}) {
     if (item.rarity !== 'magic') return fail('印记仅限魔法装备。');
     const imprint = {id:entityId(params,'imprint'), itemId:item.id, item:structuredClone(item)};
     (state.imprints ??= []).push(imprint);
+    item.drop = false; // 花野兽做印记算动过，过滤器补卖不再碰
     extra = {imprint};
   } else if (craft.id === 'split') {
     if (!['magic','rare'].includes(item.rarity)) return fail('分裂仅限魔法或稀有装备。');
@@ -546,6 +553,7 @@ export function beastCraft(state, params = {}) {
       clone[side] = clone[side].filter((_, i) => i % 2 === 0);
     }
     clone.split = true; copy.split = true;
+    copy.drop = false; // 分裂副本是打造产物，不是未动过的掉落
     commit(item, clone);
     state.inventory.push(copy);
     extra = {copy};

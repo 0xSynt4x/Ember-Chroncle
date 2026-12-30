@@ -3,8 +3,12 @@
 // 决定生效，与 PoE 末命中语义一致）；展示动作忽略；不支持的条件逐条
 // 报告且该块不命中，不静默误卖。只做条件子集，字段映射见 matchCondition。
 // 语义要点（与 PoE 一致）：Class/BaseType 无运算符或单 = 为子串匹配，
-// == 为全名精确匹配；SocketGroup 要求颜色在同一连接组内凑齐，白孔
-// 当万能色；DropLevel 是基底掉落等级而非物等；Width/Height 是占格尺寸。
+// == 为全名精确匹配；! 与 != 为不等于（对全部条件取反：多值时表示
+// 一个都不命中，写错的值不取反成命中）；SocketGroup 要求颜色在同一
+// 连接组内凑齐，白孔只顶红/绿/蓝，不顶深渊孔 A 与矿坑孔 D；
+// DropLevel 是基底掉落等级而非物等；Width/Height 是占格尺寸。
+// 带不支持条件的 Show 块保守保留（支持部分命中即 keep，防落到后续
+// Hide 误卖）；带不支持条件的 Hide 块不命中（不误卖）。
 import {uniqueTier} from './unique-tiers.mjs';
 import {pobUniqueDefinition} from './pob-uniques.mjs';
 import {baseDefinition} from './item-bases.mjs';
@@ -83,7 +87,7 @@ function parseLootFilterUncached(text) {
       current.unsupported = true; // 该块不命中，防误卖
       continue;
     }
-    const op = rest.match(/^(==|>=|<=|>|<|=)?\s*(.*)$/);
+    const op = rest.match(/^(==|!=|>=|<=|>|<|=|!)?\s*(.*)$/);
     current.conditions.push({name, op: op[1] || '=', values: parseValues(op[2])});
   }
   return {
@@ -150,12 +154,13 @@ function socketGroups(item) {
   return result;
 }
 
-// 需求颜色能否从池里凑齐：先用同色，白孔最后当万能色补（W 本身只吃白孔）。
+// 需求颜色能否从池里凑齐：先用同色，白孔最后当万能色补；白孔只顶
+// 红/绿/蓝，W 本身只吃白孔，深渊孔 A 与矿坑孔 D 也只能吃同类孔。
 function colorsFit(need, pool) {
   const rest = [...pool];
   for (const c of need) {
     let i = rest.indexOf(c);
-    if (i < 0 && c !== 'W') i = rest.indexOf('W');
+    if (i < 0 && 'RGB'.includes(c)) i = rest.indexOf('W');
     if (i < 0) return false;
     rest.splice(i, 1);
   }
@@ -190,17 +195,36 @@ const WEAPON_CLASSES = {
   mace: ['one hand maces', 'two hand maces'],
   sword: ['one hand swords', 'two hand swords'],
   bow: ['bows', 'bows'], wand: ['wands', 'wands'],
-  staff: ['staves', 'staves'], sceptre: ['sceptres', 'sceptres'],
-  dagger: ['daggers', 'daggers'], claw: ['claws', 'claws'],
+  staff: ['staves', 'staves'], warstaff: ['warstaves', 'warstaves'],
+  sceptre: ['sceptres', 'sceptres'],
+  dagger: ['daggers', 'daggers'], rune_dagger: ['rune daggers', 'rune daggers'],
+  claw: ['claws', 'claws'],
 };
+
+// 基底 type 把战杖并进 Staff、符文匕首并进 Dagger，PoE 类别却是独立的
+// Warstaves / Rune Daggers，按基底特征分：战杖隐式是攻击格挡（法杖是
+// 法术格挡/全域暴击）；符文匕首智力需求高于敏捷且隐式不是格挡（带
+// 格挡隐式的 Prong/Trisula/Sai 是攻击匕首，智力需求虽也更高）。
+function baseClass(base) {
+  const implicits = base.implicits || [];
+  if (base.type === 'Staff')
+    return implicits.some(m => m.id?.startsWith('StaffBlockPercentImplicitStaff'))
+      ? 'warstaves' : 'staves';
+  if (base.type === 'Dagger')
+    return (base.requirements?.int || 0) > (base.requirements?.dex || 0) &&
+      !implicits.some(m => m.id?.startsWith('BlockPercentMarakethDagger'))
+      ? 'rune daggers' : 'daggers';
+  // 无力量需求的单手剑是细剑，PoE 里是独立类别 Thrusting One Hand Swords。
+  if (base.type === 'One Handed Sword' && !base.requirements?.str)
+    return 'thrusting one hand swords';
+  return TYPE_CLASSES[base.type];
+}
 
 function itemClasses(item) {
   const base = baseDefinition(item);
   const classes = new Set();
   if (base?.type && TYPE_CLASSES[base.type]) {
-    // 无力量需求的单手剑是细剑，PoE 里是独立类别 Thrusting One Hand Swords。
-    classes.add(base.type === 'One Handed Sword' && !base.requirements?.str
-      ? 'thrusting one hand swords' : TYPE_CLASSES[base.type]);
+    classes.add(baseClass(base));
   } else if (item.weaponType && WEAPON_CLASSES[item.weaponType]) {
     const twoHanded = base?.twoHanded ?? item.twoHanded;
     classes.add(WEAPON_CLASSES[item.weaponType][twoHanded ? 1 : 0]);
@@ -233,10 +257,56 @@ function itemFeatures(item) {
   features.size = lazy('sizeValue', () => itemSize(item));
   features.dropLevel = lazy('dropLevelValue',
     () => baseDefinition(item)?.dropLevel ?? item.dropLevel ?? 0);
-  features.explicitNames = lazy('explicitNamesValue', () =>
-    [...(item.prefixes || []), ...(item.suffixes || [])]
-      .flatMap(a => a.artisan === 'veiled' && a.unveiled !== true
-        ? ['veiled', 'of the veil'] : [String(a.name || '').toLowerCase()]));
+  // 每条显式词缀一组名字（计数按词缀去重）：真实名始终在内，未揭露
+  // 隐匿再按前后缀加通用名 Veiled / of the Veil（不两边都加）。
+  features.explicitNames = lazy('explicitNamesValue', () => [
+    ...(item.prefixes || []).map(a => [a, 'veiled']),
+    ...(item.suffixes || []).map(a => [a, 'of the veil']),
+  ].map(([a, generic]) => [
+    String(a.name || '').toLowerCase(),
+    ...(a.artisan === 'veiled' && a.unveiled !== true ? [generic] : []),
+  ].filter(Boolean)));
+  // 势力全集：物品 influences + 传奇定义标记（Shaper/Elder Item、
+  // 全势力行、双异界行）+ 古灵隐式（焚界/灭界）。键去空格小写，
+  // "Searing Exarch" 与 SearingExarch 两种写法都认。
+  features.influences = lazy('influencesValue', () => {
+    const set = new Set((item.influences || [])
+      .map(v => String(v).toLowerCase().replace(/\s+/g, '')));
+    const def = pobUniqueDefinition(item);
+    if (def?.flags?.includes('Shaper Item')) set.add('shaper');
+    if (def?.flags?.includes('Elder Item')) set.add('elder');
+    const lines = def?.lines?.map(l => l.text) || [];
+    if (lines.includes('Has Elder, Shaper and all Conqueror Influences'))
+      for (const v of ['shaper', 'elder', 'crusader', 'redeemer', 'hunter',
+        'warlord']) set.add(v);
+    if (item.eldritch?.ember || lines.includes('Searing Exarch Item'))
+      set.add('searingexarch');
+    if (item.eldritch?.ichor || lines.includes('Eater of Worlds Item'))
+      set.add('eaterofworlds');
+    return set;
+  });
+  // 基底防御百分比按真实掷值算：item.base 各防御值在基底范围内的
+  // 位置（混合防御取平均），无防御基底为 0。defenseRoll 恒为 1 的
+  // 旧字段只作有效值乘数，不再拿它冒充掷值（旧口径恒 50）。
+  features.defencePercentile = lazy('defencePercentileValue', () => {
+    const def = baseDefinition(item);
+    if (!def?.properties || !item.base) return 0;
+    const rolls = [];
+    for (const [property, key] of [['armour', 'armor'],
+      ['evasion', 'evasionRating'], ['energy_shield', 'energyShield'],
+      ['ward', 'ward']]) {
+      const range = def.properties[property];
+      const value = item.base[key];
+      if (!range || typeof range !== 'object' || !Number.isFinite(value))
+        continue;
+      if (range.max > range.min)
+        rolls.push((value * (item.defenseRoll ?? 1) - range.min)
+          / (range.max - range.min) * 100);
+    }
+    if (!rolls.length) return 0;
+    const avg = rolls.reduce((sum, v) => sum + v, 0) / rolls.length;
+    return Math.min(100, Math.max(0, Math.round(avg)));
+  });
   features.fractured = lazy('fracturedValue', () =>
     [...(item.prefixes || []), ...(item.suffixes || [])].some(a => a.fractured));
   features.replica = lazy('replicaValue', () =>
@@ -270,22 +340,79 @@ function compiledBlocks(parsed) {
   blocks = parsed.blocks.map(block => ({
     action: block.action, continue: block.continue,
     unsupported: block.unsupported,
-    conditions: block.conditions.map(cond => ({
-      name: cond.name, op: cond.op, values: cond.values,
-      lower: cond.values.map(v => String(v).toLowerCase()),
-      nums: cond.values.map(v => Number(v)),
-      sockets: cond.values.map(v => socketValue(v)),
-      rarities: cond.values.map(v => RARITY_NAMES[String(v).toLowerCase()]),
-      need: Number(cond.values.find(v => /^\d+$/.test(v))) || 0,
-    })).sort((a, b) => (CONDITION_COST[a.name] ?? 2)
+    conditions: block.conditions.map(cond => {
+      // HasExplicitMod 的计数是第一个纯数字值，其余才是词缀名；
+      // 无计数与计数 0 必须分开（<=0 / =0 要能命中零命中）。
+      const countAt = cond.name === 'HasExplicitMod'
+        ? cond.values.findIndex(v => /^-?\d+$/.test(v)) : -1;
+      return {
+        name: cond.name, op: cond.op === '!=' ? '!' : cond.op,
+        values: cond.values,
+        lower: cond.values.map(v => String(v).toLowerCase()),
+        nums: cond.values.map(v => Number(v)),
+        sockets: cond.values.map(v => socketValue(v)),
+        rarities: cond.values.map(v => RARITY_NAMES[String(v).toLowerCase()]),
+        need: countAt >= 0 ? Number(cond.values[countAt]) : null,
+        modNames: cond.values
+          .filter((_, i) => i !== countAt)
+          .map(v => String(v).toLowerCase()),
+      };
+    }).sort((a, b) => (CONDITION_COST[a.name] ?? 2)
       - (CONDITION_COST[b.name] ?? 2)),
   }));
   compiledFilters.set(parsed, blocks);
   return blocks;
 }
 
-// item: 本作装备/通货伪物品；ctx: {areaLevel, mapTier}
+const BOOL_CONDITIONS = new Set(['Corrupted', 'Identified', 'AnyEnchantment',
+  'Mirrored', 'FracturedItem', 'Replica', 'SynthesisedItem', 'BlightedMap',
+  'UberBlightedMap', 'Scourged', 'AlternateQuality']);
+const NUMERIC_CONDITIONS = new Set(['ItemLevel', 'DropLevel', 'Quality',
+  'LinkedSockets', 'Width', 'Height', 'AreaLevel', 'MapTier', 'StackSize',
+  'GemLevel', 'CorruptedMods', 'BaseDefencePercentile',
+  'HasSearingExarchImplicit', 'HasEaterOfWorldsImplicit',
+  'EnchantmentPassiveNum']);
+const INFLUENCE_VALUES = new Set(['shaper', 'elder', 'crusader', 'redeemer',
+  'hunter', 'warlord', 'searingexarch', 'eaterofworlds', 'none']);
+const GEM_QUALITY_VALUES = new Set(['normal', 'superior', 'divergent',
+  'anomalous', 'phantasmal']);
+
+// 值写错（未知稀有度/势力、非数字、空字符串等）整条不命中，
+// 尤其不能被 ! 取反成命中而误卖。
+function validConditionValues(cond) {
+  if (!cond.values.length) return false;
+  if (BOOL_CONDITIONS.has(cond.name))
+    return cond.values.every(v => boolValue(v) !== null);
+  if (NUMERIC_CONDITIONS.has(cond.name))
+    return cond.nums.every(n => Number.isFinite(n));
+  switch (cond.name) {
+    case 'Rarity': return cond.rarities.every(r => r !== undefined);
+    case 'Sockets': case 'SocketGroup':
+      return cond.sockets.every(s => s !== null);
+    case 'Class': case 'BaseType': case 'EnchantmentPassiveNode':
+      return cond.lower.every(v => v.trim());
+    case 'HasInfluence':
+      return cond.lower.every(v =>
+        INFLUENCE_VALUES.has(v.replace(/\s+/g, '')));
+    case 'GemQualityType':
+      return cond.lower.every(v => GEM_QUALITY_VALUES.has(v));
+    case 'HasExplicitMod':
+      return cond.modNames.length > 0 && cond.modNames.every(v => v.trim());
+    default: return true;
+  }
+}
+
+// ! / != 对全部条件取反：按 = 的正向语义算完再取反，多值即
+// 「一个都不命中」（Rarity ! Rare Unique = 既非金也非传奇）。
 function matchCondition(cond, item, ctx, features) {
+  if (!validConditionValues(cond)) return false;
+  if (cond.op === '!')
+    return !matchPositive({...cond, op: '='}, item, ctx, features);
+  return matchPositive(cond, item, ctx, features);
+}
+
+// item: 本作装备/通货伪物品；ctx: {areaLevel, mapTier}
+function matchPositive(cond, item, ctx, features) {
   const {name, op, values} = cond;
   const num = v => Number(v);
   switch (name) {
@@ -330,12 +457,15 @@ case 'DropLevel': return cond.nums.some(n => compare(features.dropLevel(), op, n
     case 'MapTier': return cond.nums.some(n => compare(ctx.mapTier || 0, op, n));
     case 'StackSize': return cond.nums.some(n => compare(item.stackSize || 1, op, n));
     case 'GemLevel': return cond.nums.some(n => compare(item.gemLevel || 0, op, n));
-    case 'AnyEnchantment': return values.some(v => boolValue(v) === !!(item.enchant > 0));
+    // 附魔含涂油（anointment）与品质附魔，不只旧 enchant 字段。
+    case 'AnyEnchantment': return values.some(v => boolValue(v) ===
+      !!(item.enchant > 0 || item.anointment || item.qualityEnchant));
     case 'HasInfluence': {
-      const influences = item.influences || [];
-      return cond.lower.some(value => value === 'none'
-        ? influences.length === 0
-        : influences.includes(value));
+      const influences = features.influences();
+      return cond.lower.some(value => {
+        const key = value.replace(/\s+/g, '');
+        return key === 'none' ? influences.size === 0 : influences.has(key);
+      });
     }
     case 'Class': {
       const classes = features.classes();
@@ -354,13 +484,15 @@ case 'DropLevel': return cond.nums.some(n => compare(features.dropLevel(), op, n
       });
     }
     case 'HasExplicitMod': {
-      // 值是词缀英文名（Merciless / of the Underground / Catarina's Veiled…），
-      // 可带计数运算符：HasExplicitMod >=3 "A" "B" 表示命中词缀数 >=3。
-      // 本作词缀 name 即 PoB 英文名；未揭露隐匿按 Veiled / of the Veil 计。
-      const names = features.explicitNames();
-      const hits = names.filter(n => cond.lower.includes(n)).length;
-      if (op === '=') return hits > 0;
-      return hits > 0 && compare(hits, op, cond.need);
+      // 值是词缀英文名（Merciless / of the Underground / Catarina's
+      // Veiled…），子串匹配；可带计数：HasExplicitMod >=3 "A" "B"
+      // 表示命中的词缀条数 >=3。计数按词缀去重：一条词缀被多个值
+      // 子串命中只算一次。带计数时直接比较（含 <=0 / =0 命中零
+      // 命中），无计数时 = 表示至少一条。
+      const hits = features.explicitNames().filter(names =>
+        names.some(n => cond.modNames.some(v => v && n.includes(v)))).length;
+      if (cond.need === null) return op === '=' && hits > 0;
+      return compare(hits, op, cond.need);
     }
     case 'HasSearingExarchImplicit':
     case 'HasEaterOfWorldsImplicit': {
@@ -373,11 +505,18 @@ case 'DropLevel': return cond.nums.some(n => compare(features.dropLevel(), op, n
     case 'CorruptedMods': return cond.nums.some(n =>
       compare(item.corruptionMods?.length || 0, op, n));
     case 'BaseDefencePercentile': return cond.nums.some(n =>
-      compare(Math.round(((item.defenseRoll ?? 1) - 0.9) / 0.2 * 100), op, n));
+      compare(features.defencePercentile(), op, n));
     case 'Replica': return values.some(v => boolValue(v) ===
       features.replica());
-    case 'GemQualityType': return values.some(v =>
-      String(v).toLowerCase() === 'normal');
+    // 宝石品质类型只对宝石成立：装备恒假（含 Normal，不冒充普通品质
+    // 宝石）；伪宝石物品带 gemQualityType 时按其值判，缺省 Normal。
+    case 'GemQualityType': {
+      const isGem = /gem/.test(String(item.itemClass || '').toLowerCase())
+        || item.gemQualityType !== undefined;
+      if (!isGem) return false;
+      const actual = String(item.gemQualityType || 'normal').toLowerCase();
+      return cond.lower.some(v => v === actual);
+    }
     // 本作没有的系统：合成装备、瘟疫/超级瘟疫地图、灾变、异形品质、
     // 星团附魔节点——恒为无该属性。
     case 'SynthesisedItem': case 'BlightedMap': case 'UberBlightedMap':
@@ -395,8 +534,14 @@ export function filterDecision(parsed, item, ctx = {}) {
   const features = itemFeatures(item);
   let continued = null; // 最近命中的 Continue 块决定，后续命中覆盖它
   for (const block of compiledBlocks(parsed)) {
-    if (block.unsupported) continue;
     if (!block.conditions.every(c => matchCondition(c, item, ctx, features))) continue;
+    if (block.unsupported) {
+      // 不支持条件无法判定：Hide 块不命中（不误卖）；Show 块保守
+      // 保留——支持部分已命中，未知条件可能正是保留理由，不能落到
+      // 后续 Hide 卖掉。Continue 的 Show 同样立即保留，不被后续覆盖。
+      if (block.action === 'show') return 'keep';
+      continue;
+    }
     const decision = block.action === 'hide' ? 'sell' : 'keep';
     if (!block.continue) return decision;
     continued = decision;
