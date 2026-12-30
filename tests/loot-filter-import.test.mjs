@@ -289,6 +289,22 @@ test('Width/Height 用真实占格尺寸', () => {
   assert.equal(decide('Hide\n\tHeight >= 4', crudeBow), null);
   const thicketBow = gear('weapon', 'bow', 'pob/bow/Thicket Bow');
   assert.equal(decide('Hide\n\tHeight 3', thicketBow), 'sell');
+  // 双手斧/锤/剑、长杖原版 2x4，仅 Corroded Blade/Gnarled Branch
+  // 例外 1x4（2026-12-31 用户拍板全修），过滤器同源 itemSize。
+  for (const [weaponType, baseId] of [
+    ['axe', 'pob/axe/Stone Axe'], ['mace', 'pob/mace/Driftwood Maul'],
+    ['sword', 'pob/sword/Longsword'], ['staff', 'pob/staff/Long Staff']]) {
+    const twoHand = gear('weapon', weaponType, baseId);
+    assert.equal(decide('Hide\n\tWidth 2\n\tHeight 4', twoHand), 'sell', baseId);
+    assert.equal(decide('Hide\n\tHeight <= 3', twoHand), null, baseId);
+  }
+  for (const [weaponType, baseId] of [
+    ['sword', 'pob/sword/Corroded Blade'],
+    ['staff', 'Metadata/Items/Weapons/TwoHandWeapons/Staves/Staff1']]) {
+    const slim = gear('weapon', weaponType, baseId);
+    assert.equal(decide('Hide\n\tWidth 1\n\tHeight 4', slim), 'sell', baseId);
+    assert.equal(decide('Hide\n\tWidth 2', slim), null, baseId);
+  }
 });
 
 test('Corrupted/Identified/AnyEnchantment 的 True/False', () => {

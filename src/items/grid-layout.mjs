@@ -13,7 +13,9 @@
 // belts are 2 wide x 1 tall; shields vary by family (tower 2x4,
 // round/kite 2x3, buckler/spirit/spiked 2x2); thrusting swords are 1x4,
 // claws 2x2, sceptres 2x3, daggers and wands 1x3, other one-handers
-// 2x3, two-handed axe/mace/sword and staves 2x3, bows 2x4 with four
+// 2x3, two-handed axe/mace/sword and staves 2x4 with two 1x4 exceptions
+// (Corroded Blade, Gnarled Branch; twoHandWeaponSize below),
+// bows 2x4 with four
 // 2x3 exceptions (Crude/Short/Grove/Thicket, see bowSize below;
 // 2026-12-31 user correction, PoE Wiki Bow page + real icon canvas
 // ratios), quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
@@ -55,8 +57,8 @@ const MAX_PAGE=128;
 // for an offhand item with no resolvable base (family unknown); a real
 // shield base goes through shieldSize() per family below.
 export const SIZE_BY_TYPE={
-  'Two Handed Axe':[2,3],'Two Handed Mace':[2,3],'Two Handed Sword':[2,3],
-  Bow:[2,4],Staff:[2,3],
+  'Two Handed Axe':[2,4],'Two Handed Mace':[2,4],'Two Handed Sword':[2,4],
+  Bow:[2,4],Staff:[2,4],
   'One Handed Axe':[2,3],'One Handed Mace':[2,3],'One Handed Sword':[2,3],
   Sceptre:[2,3],Quiver:[2,3],'Body Armour':[2,3],
   'Thrusting One Handed Sword':[1,4],
@@ -70,7 +72,7 @@ export const SIZE_BY_TYPE={
 const SLOT_SIZE={helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],
   amulet:[1,1],ring:[1,1],ring1:[1,1],ring2:[1,1]};
 const WEAPON_TYPE_SIZE={claw:[2,2],dagger:[1,3],wand:[1,3],sceptre:[2,3],
-  bow:[2,4],staff:[2,3],axe:[2,3],mace:[2,3],sword:[2,3]};
+  bow:[2,4],staff:[2,4],axe:[2,3],mace:[2,3],sword:[2,3]};
 
 const flaskBaseIds=new Set(FLASK_BASES.map(b=>b.id));
 const tinctureBaseIds=new Set(TINCTURE_BASES.map(b=>b.id));
@@ -107,6 +109,19 @@ const BOW_2X3=new Set(['Crude Bow','Short Bow','Grove Bow','Thicket Bow']);
 export function bowSize(def){
   return BOW_2X3.has(def?.english)?{w:2,h:3}:{w:2,h:4};
 }
+// Two-handed axe/mace/sword and staves are 2x4 in PoE1 except two
+// slim starter bases at 1x4: Corroded Blade and Gnarled Branch
+// (2026-12-31 user-approved full footprint fix; embedded real icons
+// agree -- 24x96 canvas for these two, 48x96 for the other 86
+// bases incl. unique-only Vaal Axe and the maul family). Unique
+// weapons inherit their base footprint.
+const TWO_HAND_1X4=new Set(['Corroded Blade','Gnarled Branch']);
+const TWO_HAND_TYPES=new Set(
+  ['Two Handed Axe','Two Handed Mace','Two Handed Sword','Staff']);
+export function twoHandWeaponSize(def){
+  if(!TWO_HAND_TYPES.has(def?.type))return null;
+  return TWO_HAND_1X4.has(def.english)?{w:1,h:4}:{w:2,h:4};
+}
 export function itemSize(item){
   if(!item||typeof item!=='object')return {w:1,h:1};
   if(item.definitionId)return size(SIZE_BY_TYPE.Gem);
@@ -119,10 +134,12 @@ export function itemSize(item){
       return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
     if(def.type==='Shield')return shieldSize(def);
     if(def.type==='Bow')return bowSize(def);
+    const twoHand=twoHandWeaponSize(def);
+    if(twoHand)return twoHand;
     if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
   }
   if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){
-    if(def?.twoHanded)return {w:2,h:3};
+    if(def?.twoHanded||item.twoHanded)return {w:2,h:4};
     return size(WEAPON_TYPE_SIZE[item.weaponType]||[2,3]);
   }
   if(item.slot==='offhand')return size(SIZE_BY_TYPE.Shield);

@@ -4,7 +4,7 @@ import {createGame,deserializeGame,generateItem,perform,serializeGame} from '../
 import {ITEM_BASES_ALL,UNIQUE_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {gridCell,organizeBag} from '../src/items/wardrobe.mjs';
 import {
-  SIZE_BY_TYPE,itemSize,shieldSize,bowSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
+  SIZE_BY_TYPE,itemSize,shieldSize,bowSize,twoHandWeaponSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
   moveItem,organizeGrid,gridOccupancy,stashPageCount,settleItem,
 } from '../src/items/grid-layout.mjs';
 
@@ -33,6 +33,8 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
       ?[shieldSize(def).w,shieldSize(def).h]
       :def.type==='Bow'
         ?[bowSize(def).w,bowSize(def).h]
+      :twoHandWeaponSize(def)
+        ?[twoHandWeaponSize(def).w,twoHandWeaponSize(def).h]
       :def.type==='One Handed Sword'&&!def.requirements.str
         ?SIZE_BY_TYPE['Thrusting One Handed Sword']:SIZE_BY_TYPE[def.type];
     assert.ok(expected,`类型 ${def.type} 有尺寸定义`);
@@ -45,10 +47,19 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   assert.deepEqual(byEnglish('Driftwood Wand'),{w:1,h:3});
   assert.deepEqual(byEnglish('Nailed Fist'),{w:2,h:2});
   assert.deepEqual(byEnglish('Void Sceptre'),{w:2,h:3});
-  // 双手斧/锤/剑、长杖 2x3；弓原版 2x4，仅粗制/短弓/林地/茂林
-  // 四把例外 2x3（2026-12-31 用户实机更正，Wiki+图标比例互证）。
-  for(const name of ['Corroded Blade','Stone Axe','Driftwood Club','Gnarled Branch'])
-    assert.deepEqual(byEnglish(name),{w:2,h:3},name);
+  // 双手斧/锤/剑、长杖原版 2x4，仅 Corroded Blade/Gnarled Branch
+  // 例外 1x4（2026-12-31 用户拍板全修，Wiki+图标比例互证）；
+  // 弓原版 2x4，仅粗制/短弓/林地/茂林四把例外 2x3。
+  for(const name of ['Stone Axe','Vaal Axe','Driftwood Maul',
+    'Coronal Maul','Longsword','Exquisite Blade','Primitive Staff',
+    'Judgement Staff'])
+    assert.deepEqual(byEnglish(name),{w:2,h:4},name+' 2x4');
+  for(const name of ['Corroded Blade','Gnarled Branch'])
+    assert.deepEqual(byEnglish(name),{w:1,h:4},name+' 例外 1x4');
+  const twoHandDefs=ALL_BASES.filter(d=>twoHandWeaponSize(d));
+  assert.equal(twoHandDefs.length,88,'双手斧锤剑长杖基底 88 件');
+  assert.equal(twoHandDefs.filter(d=>twoHandWeaponSize(d).w===1).length,2,
+    '1x4 双手例外恰两件');
   for(const name of ['Crude Bow','Short Bow','Grove Bow','Thicket Bow'])
     assert.deepEqual(byEnglish(name),{w:2,h:3},name+' 例外 2x3');
   for(const name of ['Long Bow','Composite Bow','Bone Bow','Recurve Bow',
@@ -76,6 +87,15 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
     assert.deepEqual(itemSize({slot,weaponType:'sceptre'}),{w:2,h:3},slot+' sceptre');
     assert.deepEqual(itemSize({slot,weaponType:'wand'}),{w:1,h:3},slot+' wand');
     assert.deepEqual(itemSize({slot,weaponType:'bow'}),{w:2,h:4},slot+' bow 回退 2x4');
+    assert.deepEqual(itemSize({slot,weaponType:'staff'}),{w:2,h:4},slot+' staff 回退 2x4');
+  }
+  // axe/mace/sword 回退不分单双手：无双手标记按单手 2x3，
+  // 带 twoHanded 标记（过滤器同口径字段）按双手 2x4。
+  for(const weaponType of ['axe','mace','sword']){
+    assert.deepEqual(itemSize({slot:'weapon',weaponType}),{w:2,h:3},
+      weaponType+' 无标记回退 2x3');
+    assert.deepEqual(itemSize({slot:'weapon',weaponType,twoHanded:true}),
+      {w:2,h:4},weaponType+' 双手回退 2x4');
   }
   assert.deepEqual(itemSize({slot:'offhand'}),{w:2,h:2});
   const towerDef=ALL_BASES.find(b=>b.english==='Colossal Tower Shield');

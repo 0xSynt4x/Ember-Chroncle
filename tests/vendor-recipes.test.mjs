@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,generateItem,perform} from '../src/core/engine.mjs';
-import {VENDOR_RECIPES,vendorRecipeStatus,stagedOffer}
+import {VENDOR_RECIPES,vendorRecipeStatus,stagedOffer,uniqueResultIcon}
   from '../src/items/vendor-recipes.mjs';
 import {shopPageView} from '../src/ui/shop-view.mjs';
 
@@ -12,6 +12,17 @@ test('merchant exchange catalog covers official groups incl 60 unique rings',()=
     '药剂','传奇制作','宝石与地图'])assert.ok(groups.has(g),g);
   const lore=VENDOR_RECIPES.find(r=>r.id==='unique-loreweave');
   assert.equal(lore.inputs[0].need,60);
+  // 双手传奇结果占格原版 2x4：真实基底路径（王者之刃双手斧、
+  // 黄昏之辉长杖）与 staff 回退表同口径。
+  assert.deepEqual(
+    (({w,h})=>({w,h}))(uniqueResultIcon('pob/unique/axe/Kingmaker')),
+    {w:2,h:4});
+  assert.deepEqual(
+    (({w,h})=>({w,h}))(uniqueResultIcon('pob/unique/staff/Duskdawn')),
+    {w:2,h:4});
+  assert.deepEqual(
+    (({w,h})=>({w,h}))(uniqueResultIcon('pob/unique/staff/Unknown')),
+    {w:2,h:4});
 });
 
 test('60 unique rings exchange into Loreweave, locked rings never consumed',()=>{
