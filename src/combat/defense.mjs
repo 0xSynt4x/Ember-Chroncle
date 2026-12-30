@@ -276,8 +276,13 @@ export function enemyHitChannels(s,r){
     ||(r?.enemyPhysicalConvertedToChaos||0)>0;
   return {attack:converted<1,spell};
 }
-function incomingDamageBySource(s,r,raw,suppressed=false){
-  const zone=s.zoneId||0,element=regionElement(s);
+// Typed composition of one enemy hit before defender mitigation:
+// base hit physical, elemental/chaos only from monster-modifier
+// conversion / gain-as-extra and map-modifier extra damage, plus
+// enemy-side physical conversion lines. Shared by the player
+// incoming path and woundAlly (minion suppression settles against
+// the same spell portion, original rules).
+export function enemyHitTypedParts(s,r,raw){
   // Original composition: the base hit is physical. Elemental/chaos
   // portions come only from monster-modifier conversion / gain-as-extra
   // and map-modifier extra damage. Converted elemental damage carries
@@ -324,6 +329,12 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     }
     enemyPhysical.physical=physicalBase*remaining;
   }
+  return enemyPhysical;
+}
+function incomingDamageBySource(s,r,raw,suppressed=false){
+  const zone=s.zoneId||0,element=regionElement(s);
+  const enemyPhysical=enemyHitTypedParts(s,r,raw);
+  const fx=monsterModEffects(s.enemy);
   // Attack/spell split (pack abstraction): the physical portion is an
   // attack hit; elemental/chaos portions (monster-mod conversion and
   // extra damage, map-mod extra) are spell hits, so spell block,

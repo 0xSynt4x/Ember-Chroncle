@@ -1,4 +1,4 @@
-import {strike as outgoing} from './defense.mjs';
+import {strike as outgoing,enemyHitTypedParts} from './defense.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 import {skillFor,SKILLS} from '../skills/skill-data.mjs';
 import {mitigateDamage} from './mitigation.mjs';
@@ -2597,10 +2597,18 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   };
   const elementalCap=elementalCaps[element];
   const chaosCap=.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0);
-  const elementalTotal=elementalResistance+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes
-    +(minionUnit?r.placedBanner?.elementalResistancePct||0:0);
+  const elementalTotalFor=type=>{
+    const base=pack ? .4+(r.minionResistance||0) : armyUnit?
+      (u.resistances?.[type]||0)+(support.elementalResistance||0)+(r.minionResistance||0):(r.totemResistance||0);
+    return base+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)
+      +(shield?.[`${type}Resistance`]||0)
+      +(type==='cold'?0:shield?.fireLightningRes||0)
+      +(minionUnit?r.placedBanner?.elementalResistancePct||0:0);
+  };
   const resistance={
-    [element]:Math.min(elementalCap,elementalTotal),
+    fire:Math.min(elementalCaps.fire,elementalTotalFor('fire')),
+    cold:Math.min(elementalCaps.cold,elementalTotalFor('cold')),
+    lightning:Math.min(elementalCaps.lightning,elementalTotalFor('lightning')),
     chaos:pack?Math.min(chaosCap,.2+(r.minionChaosResistance||0)+(shield?.chaosResistance||0)):
       armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):
       Math.min(chaosCap,r.totemChaosResistance||0),
@@ -2623,7 +2631,19 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const spellBlock=Math.min(.75,(shield?.spellBlock||0)+minionSpellBlock+equipmentSpellBlock);
   const blockChance=1-(1-attackBlock)*(1-spellBlock);
   if(minionUnit&&blockChance>0&&randomDraw(s)<blockChance)u.blockedUntil=s.elapsed+4;
-  const suppressionFactor=1-Math.min(1,r.minionSuppression||0)*.5;
+  // Minion spell suppression (original rules): chance from minion
+  // suppression lines plus the placed banner's suppression aura for
+  // allies (Defiance Banner); a suppressed spell hit prevents 50%
+  // of the spell portion. Allies resolve avoidance as an average
+  // (same as block above), so the spell portion scales by the
+  // expected factor. Totem-mode units are allies for the banner
+  // aura but minion suppression lines do not apply to them.
+  const suppressionChance=minionUnit
+    ?Math.min(1,(r.minionSuppression||0)+(r.placedBanner?.suppressionPct||0))
+    :Math.min(1,r.placedBanner?.suppressionPct||0);
+  const suppressionFactor=1-suppressionChance*.5;
+  const suppressedFlatLess=suppressionChance
+    *Math.max(0,-(r.placedBanner?.suppressedDamageTakenFlat||0));
   const linkedLess=unit=>unit.linkedUntil>s.elapsed?1-Math.min(.9,r.linkedMinionLessTakenPct||0):1;
   const devourerEndurance=r.minionChargesAsYours&&s.charges?.enabled
     ?s.charges.stacks.endurance.length:0;
@@ -2632,12 +2652,23 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   // the area element in this model).
   const elementalImmune=(u.kind==='golem'&&r.golemElementalImmune)
     ||(u.kind==='totem'&&element==='fire'&&r.totemFireImmune);
-  const damageTaken=(attackFraction,spellFraction)=>mitigateDamage({
-    damageParts:{physical:damage*(1-evasion)*attackFraction*(armyUnit?(1-adrenalineReduction):1)},
+  // Attack/spell split identical to the player path: physical is
+  // the attack portion (evasion/block settle against it), the
+  // elemental/chaos portions are spell hits (spell block and
+  // suppression settle against them, resistances mitigate them).
+  const typedHit=enemyHitTypedParts(s,r,damage);
+  const damageTaken=(attackFraction,spellFraction)=>Math.max(0,mitigateDamage({
+    damageParts:{
+      physical:(typedHit.physical||0)*(1-evasion)*attackFraction*(armyUnit?(1-adrenalineReduction):1),
+      fire:elementalImmune?0:(typedHit.fire||0)*spellFraction*suppressionFactor,
+      cold:elementalImmune?0:(typedHit.cold||0)*spellFraction*suppressionFactor,
+      lightning:elementalImmune?0:(typedHit.lightning||0)*spellFraction*suppressionFactor,
+      chaos:(typedHit.chaos||0)*spellFraction*suppressionFactor,
+    },
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
       overwhelm:monsterModEffects(s.enemy).overwhelm||0,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
-  }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
+  }).total-suppressedFlatLess*spellFraction)*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
     (1-Math.min(.9,lb.allyDamageTakenLessPct/100))*
     // Fortitude: nearby allies count as having your Fortification
     // (1% less damage taken per stack, as for the player).

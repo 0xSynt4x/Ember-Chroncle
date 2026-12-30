@@ -30,7 +30,7 @@ import {executeVendorRecipe,executeStagedSale} from '../items/vendor-recipes.mjs
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {modNameZh} from '../items/equipment-text.mjs';
-import {strike as outgoing,incomingParts,shiftPhysicalDamage,enemyHitChannels} from '../combat/defense.mjs';
+import {strike as outgoing,incomingParts,shiftPhysicalDamage,enemyHitChannels,enemyHitTypedParts} from '../combat/defense.mjs';
 import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
 import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
@@ -2108,6 +2108,22 @@ function calculateStats(s,inactiveEquipment={},context){
     result.attackSpeed+=result.minionAttackSpeed||0;
     result.castSpeed+=result.minionCastSpeed||0;
   }
+  // Slivertongue: increased crit chance with forking arrows, only
+  // when the main projectile skill can fork (support fork, gear fork
+  // chance, native fork skills).
+  if(result.forkCritChancePct&&skill.tags.includes('投射物')
+    &&!result.projectilesCannotPierceForkChain
+    &&!(isSpell&&result.spellProjectilesCannotFork)
+    &&((support.projectiles?.fork||0)>0
+      ||(support.projectiles?.additionalForks||0)>0
+      ||(result.forkAdditionalProjectileChance||0)>0
+      ||skill.tags.includes('分裂')))
+    result.critChancePct+=result.forkCritChancePct;
+  if(result.pierceArrowDamagePct&&isAttack&&weapon?.weaponType==='bow'
+    &&skill.tags.includes('投射物')
+    &&((result.pierce||0)+(result.additionalPierce||0)
+      +(support.projectiles?.pierce||0))>=1)
+    result.damagePct+=result.pierceArrowDamagePct;
   if(isAttack&&weapon?.weaponType==='bow'){
     result.attackPct+=result.bowPct||0;
     result.critChancePct+=result.bowCritChancePct||0;
@@ -2924,6 +2940,24 @@ function calculateStats(s,inactiveEquipment={},context){
   result.critChancePct+=support.crit + result.mineCritChancePct;result.critMulti+=support.multi;
   const physicalBase=Math.max(0,result.damage-(nativeBase?.hit??0)+(nativeParts.physical||0));
   const conditionalChilledHitIncrease=!isMinion&&targetConditions.chilled?result.hitDamageAgainstChilledEnemiesPct:0;
+  // Chained-projectile gain (Gloomfang), PoB口径: NonChaosDamageGain
+  // AsChaos with StatThreshold Chain>=1 — the gain settles per
+  // conversion stage through extraNonChaosChaos (conversion.mjs),
+  // for panel convertHit and the PoB segment path alike (both read
+  // result.extraNonChaosChaos). Chain sources: gear/tree extraChain,
+  // support chains, native chain skills; cannot-chain overrides win.
+  if(result.chainedExtraNonChaosChaos&&skill.tags.includes('投射物')
+    &&!result.projectilesCannotPierceForkChain
+    &&!(isSpell&&result.spellProjectilesCannotChain)){
+    const chainCount=(result.extraChain||0)+(result.additionalChains||0)
+      +(support.additionalChains||0)+(support.projectiles?.chains||0)
+      +(skill.tags.includes('连锁')?1:0);
+    if(chainCount>=1){
+      result.extraNonChaosChaos=(result.extraNonChaosChaos||0)
+        +result.chainedExtraNonChaosChaos;
+      result.chainedGainActive=1;
+    }
+  }
   const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0);
   result.globalIncrease=globalIncrease;
   const hitSupport=addedScale===1?support:{...support,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
@@ -3520,15 +3554,31 @@ function calculateStats(s,inactiveEquipment={},context){
     if(active&&!isMinion){
       if(!support.brutality&&result.ailmentRates.poison>0
         &&ailmentEligibleAmount(result,'poison',result.damageParts)>0){
-        const chance=(fx.poisonChance||0)+(support.poisonChance||0)+result.poisonChance;
+        // PoB CalcOffence poison model: chance splits into on-hit
+        // and on-crit (dagger crits always poison), weighted by
+        // effective crit chance; the crit portion also carries the
+        // 1.5x ailment-from-crit rate. Stacks = hitChance * chance *
+        // additional * duration * hitSpeed (stacks()).
+        const chanceOnHit=clamp((fx.poisonChance||0)+(support.poisonChance||0)
+          +result.poisonChance,0,1);
+        const daggerCrit=result.daggerCritPoison&&isAttack
+          &&['dagger','rune_dagger'].includes(weapon?.weaponType);
+        const chanceOnCrit=daggerCrit?1:chanceOnHit;
         const duration=(fx.poisonDuration??2)*ailDur
           *(1+result.poisonDurationPct+(result.ailmentDurationPct||0))
           *(1-(result.poisonDurationLessPct||0))/(1+result.poisonFaster);
         const additional=1+Math.floor(result.additionalPoisons||0)
           +clamp(result.additionalPoisonChance||0,0,1);
-        let count=stacks(chance,duration)*additional;
-        if(result.cannotPoisonAtStacks)count=Math.min(count,result.cannotPoisonAtStacks);
-        parts.poison=result.ailmentRates.poison*critScale*count*dotScale*result.dotMitigation.chaos;
+        const weightedChance=chanceOnHit*(1-critEff)+chanceOnCrit*critEff;
+        let count=stacks(weightedChance,duration)*additional;
+        // PoB stack cap: ceil(limit/additional)*additional (a hit
+        // that crosses the limit still applies its full stack group).
+        if(result.cannotPoisonAtStacks)
+          count=Math.min(count,
+            Math.ceil(result.cannotPoisonAtStacks/additional)*additional);
+        const critRateShare=weightedChance>0
+          ?(chanceOnHit*(1-critEff)+chanceOnCrit*critEff*1.5)/weightedChance:1;
+        parts.poison=result.ailmentRates.poison*critRateShare*count*dotScale*result.dotMitigation.chaos;
       }
       if(isAttack&&result.ailmentRates.bleed>0){
         const chance=(fx.bleedChance||0)+(support.bleedChance||0)+result.bleedChance
@@ -5120,10 +5170,11 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     const poisonMore=stats.poisonMoreChance&&random(s)<stats.poisonMoreChance
       ?1+(stats.poisonMorePct||0):1;
     // Fleshrender / Betrayal's Sting: additional poisons per infliction.
-    let poisonCount=1+Math.floor(stats.additionalPoisons||0)
+    // "Cannot Poison enemies with at least X stacks": below the
+    // limit the hit applies its full stack group (PoB cap model
+    // ceil(limit/additional)*additional), never truncated mid-group.
+    const poisonCount=1+Math.floor(stats.additionalPoisons||0)
       +(stats.additionalPoisonChance&&random(s)<stats.additionalPoisonChance?1:0);
-    if(stats.cannotPoisonAtStacks)
-      poisonCount=Math.min(poisonCount,stats.cannotPoisonAtStacks-poisonStacksNow);
     for(let i=0;i<poisonCount;i++)
       addAilment(e,'poison',poisonRate*poisonMore,seconds);
     if(stats.goldenRuleReflectPoison&&!stats.poisonImmune&&uniqueStates(s).poisons.length<100
@@ -7286,9 +7337,21 @@ function woundTotem(s, stats, deployment, raw) {
   const resistance = Math.min(.75, stats.totemResistance || 0);
   const chaosResistance = Math.min(.75, stats.totemChaosResistance || 0);
   const lb = linkBuffs(s, stats);
-  // Base monster hit is physical; elemental portions come from monster
-  // modifiers and are settled in the player incoming path.
-  let dealt = raw * (1 - physicalReduction) *
+  // Same attack/spell split as player/minion incoming: physical is
+  // the attack portion, elemental/chaos from monster modifiers is
+  // the spell portion (totem resistances mitigate it; the placed
+  // banner's suppression aura covers totems as allies, expected
+  // factor like other ally avoidance).
+  const typedHit = enemyHitTypedParts(s, stats, raw);
+  const suppressionChance = Math.min(1, stats.placedBanner?.suppressionPct || 0);
+  const suppressionFactor = 1 - suppressionChance * .5;
+  const spellDealt = Math.max(0,
+    ((typedHit.fire || 0) + (typedHit.cold || 0) + (typedHit.lightning || 0))
+      * (1 - resistance) * suppressionFactor
+    + (typedHit.chaos || 0) * (1 - chaosResistance) * suppressionFactor
+    - suppressionChance
+      * Math.max(0, -(stats.placedBanner?.suppressedDamageTakenFlat || 0)));
+  let dealt = ((typedHit.physical || 0) * (1 - physicalReduction) + spellDealt) *
     (1 - Math.min(.9, lb.allyDamageTakenLessPct / 100));
   if (lb.esAbsorbHitPct > 0 && (s.barrier || 0) > 0) {
     const absorb = Math.min(s.barrier, dealt * lb.esAbsorbHitPct / 100);

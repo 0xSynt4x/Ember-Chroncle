@@ -67,7 +67,14 @@ const runtimeMappings = new Map([
   }],
 ]);
 
+// Generator-mapped lines whose attribute/ES gate the mapping dropped
+// (Dendrobate dex/int gates, Mask of the Spirit Drinker ES gates):
+// route them through the conditional channel, which reads the final
+// panel, instead of granting them unconditionally.
+const FINAL_GATED_LINE = /increased Damage with Poison if you have at least|increased Poison Duration if you have at least|Regenerate [\d.]+ Life per second if you have at least/;
 function runtimeLine(line) {
+  if (line.mapped && FINAL_GATED_LINE.test(line.text))
+    return {...line, mapped: false};
   if (line.mapped) return line;
   const pattern = line.text
     .replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/g, '#')
@@ -578,6 +585,7 @@ export function uniqueConditionContext(s, item, isAttack, phase = 'state', resul
       .filter(entry => entry.until > s.elapsed && entry.duration > 0)
       .map(entry => (s.elapsed - (entry.appliedAt ?? entry.until - entry.duration)) / entry.duration)) : 0,
     fullLife: alive && e.hp >= e.maxHp, lowLife: alive && e.hp <= e.maxHp * .5,
+    rarity: alive ? e.rarity : null,
     witherStacks: alive && e.playerWither?.remaining > 0 ? e.playerWither.stacks : 0,
     poisonStacks: alive ? (e.ailments || []).filter(a => a.kind === 'poison' && a.remaining > 0).length : 0,
   };
@@ -608,6 +616,7 @@ export function uniqueConditionContext(s, item, isAttack, phase = 'state', resul
   const others = equipped.filter(gear => gear !== item);
   const influenceNames = ['shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'];
   const gear = {
+    weaponType: equipment.weapon?.weaponType || null,
     itemSlot: item === equipment.weapon ? 'main' : item === equipment.offhand ? 'off'
       : item === equipment.ring1 ? 'ring1' : item === equipment.ring2 ? 'ring2' : item?.slot,
     unarmed: !equipment.weapon,
@@ -831,7 +840,7 @@ export function applyUniqueLifeConditions(result, s) {
     if (!def || result.minionShield && item === s.equipment.offhand) continue;
     const ctx = uniqueConditionContext(s, item, isAttack, 'final', result);
     for (let i = 0; i < def.lines.length; i++) {
-      if (def.lines[i].mapped || replacedImplicit(item, def.lines[i])) continue;
+      if (runtimeLine(def.lines[i]).mapped || replacedImplicit(item, def.lines[i])) continue;
       const [text, consumed] = unmappedUniqueText(item, def, i);
       i += consumed - 1;
       const extra = conditionalUniqueLineStats(text, ctx);

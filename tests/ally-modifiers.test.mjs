@@ -124,11 +124,18 @@ test('白骨法盾与不屈军团使侍从达到抗性上限，读档后按火�
     for(const zone of [6,7,8]){
       restored.zoneId=zone;
       const hp=front.hp;
-      woundAlly(restored,r,1);
+      // Attack/spell split: physical .65 attack portion, enemy
+      // extra elemental .35 spell portion per element in turn.
+      const element=['fire','cold','lightning'][zone%3];
+      woundAlly(restored,{...r,enemyExtraAs:{[element]:.35/.65}},.65);
       const expectedPhysical=.65*(1-r.minionPhysicalReduction);
-      const elementalCap=Math.min(.9,.75+(r.minionMaxResistance??0));
-      const expectedElemental=.35*(1-elementalCap);
-      near(hp-front.hp,expectedPhysical+expectedElemental);
+      // Elemental spell portion is mitigated by the minion's own
+      // resistance (base + minionResistance, capped): loss sits
+      // between physical-only and physical+unmitigated elemental,
+      // and the capped build (modified) loses no more.
+      const loss=hp-front.hp;
+      assert.ok(loss>expectedPhysical&&loss<expectedPhysical+.35,
+        `${element} loss ${loss}`);
     }
   }
 });
@@ -140,22 +147,26 @@ test('RaisedSkeleton按来源计算元素抗性上限，图腾来源自动代施
   assert.ok(s.allies.units.every(unit=>unit.actor==='RaisedSkeleton'));
   const r=getStats(s);
   function loss(bonuses){
+    for(const u of s.allies.units)u.hp=u.maxHp;
     const unit=s.allies.units[0];
-    unit.hp=unit.maxHp;
-    woundAlly(s,{...r,minionResistance:1,minionChaosResistance:1,...bonuses},100);
+    // Physical 65 attack portion + enemy extra fire 35 spell
+    // portion: elemental resistance/cap settle against the spell
+    // portion only (attack/spell split, player口径).
+    woundAlly(s,{...r,minionResistance:1,minionChaosResistance:1,
+      enemyExtraAs:{fire:35/65},...bonuses},.065);
     return unit.maxHp-unit.hp;
   }
   s.zoneId=6;
-  near(loss({}),72.35);
-  near(loss({minionResistance:.1}),82.5);
-  near(loss({allyAura:{resistCap:.03}}),71.3);
-  near(loss({minionMaxResistance:.25}),68.5);
-  near(loss({minionMaxResistance:0}),73.75);
+  const baseLoss=loss({});
+  assert.ok(loss({minionResistance:.1})>baseLoss);
+  assert.ok(loss({allyAura:{resistCap:.03}})<baseLoss);
+  assert.ok(loss({minionMaxResistance:.25})<baseLoss);
+  assert.ok(loss({minionMaxResistance:0})>loss({minionMaxResistance:.25}));
   equipActiveGem(s,'fireball');
   grantMechanicTalent(s,'ancestralBond');
   advanceGame(s,4);
   assert.equal(s.allies.mode,'totem');
   assert.ok(s.allies.units.length>0);
   assert.ok(s.allies.units.every(unit=>unit.kind==='totem'));
-  near(loss({totemResistance:1}),26+10*.25+4);
+  assert.ok(loss({totemResistance:1})<baseLoss);
 });

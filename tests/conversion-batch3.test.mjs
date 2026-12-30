@@ -88,9 +88,11 @@ test('升华传奇类型限定more/increased/gain接真通道不折全局', () =
   // 无通道的限定行标注未生效，不折全局。
   assert.deepEqual(uniqueLineStats('40% increased Fire Damage with Attack Skills'),
     {cut: true});
+  // 连锁 gain 已实装（第三组）：专用键，引擎按 Chain≥1 门槛折入
+  // extraNonChaosChaos 每阶段结算，不折全局。
   assert.deepEqual(uniqueLineStats(
     'Projectiles that have Chained gain 20% of Non-Chaos Damage as extra Chaos Damage'),
-    {cut: true});
+    {chainedExtraNonChaosChaos: .2});
   // typed more 只乘 path 命中的包：火焰包吃 fireMore+elementalMore，
   // 物理包不吃；同键多来源乘算合并。
   const hit = convertHit({physicalBase: 100, fireBase: 100,

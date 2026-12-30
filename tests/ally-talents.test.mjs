@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createGame,getStats} from '../src/core/engine.mjs';
 import * as allies from '../src/combat/allies.mjs';
 import {allyText} from '../src/ui/ally-view.mjs';
+import {monsterBaseAccuracy,hitChanceVsEvasion} from '../src/data/monster-data.mjs';
+import {currentArea} from '../src/core/systems.mjs';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,`${actual} != ${expected}`);
 function fight(mode,bonuses){
@@ -41,11 +43,15 @@ test('后排施法独立计时，前排阵亡与补位保留法师进度',()=>{
 });
 
 test('侍从各伤害类型的防御独立结算，生命回复受上限约束',()=>{
-  const {s,stats,step}=fight('pack',{minionPhysicalReduction:.2,minionResistance:.1,minionChaosResistance:.5,minionRegenPct:.04});
+  // Attack/spell split (player口径): physical 40 is the attack
+  // portion, enemy extra fire/chaos are spell portions mitigated by
+  // their own resistances.
+  const {s,stats,step}=fight('pack',{minionPhysicalReduction:.2,minionResistance:.1,minionChaosResistance:.5,minionRegenPct:.04,
+    enemyExtraAs:{fire:.5,chaos:.25}});
   s.zoneId=6;
   const [front,back]=s.allies.units;
   allies.woundAlly(s,stats,100);
-  near(front.hp,300-40*(.65*.8+.25*.5+.1*.3));
+  near(front.hp,300-(40*.8+20*.5+10*.3));
   const wounded=front.hp;
   step();
   near(front.hp,wounded+3);
@@ -72,18 +78,20 @@ for(const mode of ['pack','totem']){
     const {s,stats,step}=fight(mode,{allyAura});
     const front=s.allies.units[0];
     allies.woundAlly(s,stats,100);
-    const evasion=125/(125+900+s.level*12);
-    const attack=26*(1-evasion);
-    const armor=30/(30+180+s.level*12+attack*10);
-    near(front.hp,front.maxHp-attack*(1-armor)-14*.22);
+    // No enemy elemental portion: the whole 40 is physical attack
+    // damage; evasion and armour settle against it.
+    const evasion=1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),125);
+    const attack=40*(1-evasion);
+    const armor=30/(30+5*attack);
+    near(front.hp,front.maxHp-attack*(1-armor));
     const hp=front.hp;
     step();
     near(front.hp,hp+2);
     stats.allyAura={};
     allies.woundAlly(s,stats,100);
     step();
-    const elementalTaken=mode==='pack'?.6:1;
-    near(front.hp,hp+2-26-14*elementalTaken);
+    const evasion2=1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),0);
+    near(front.hp,hp+2-40*(1-evasion2));
   });
 }
 
@@ -93,7 +101,8 @@ test('灵能神盾给侍从转移生命、护盾、格挡与施法速度，图�
   const [front,back]=s.allies.units;
   assert.equal(front.maxHp,330);
   allies.woundAlly(s,stats,100);
-  near(front.hp,330-26*.75-14*.5*.6);
+  // Physical-only hit: attack block .25 settles, spell block unused.
+  near(front.hp,330-40*.75);
   step();
   near(front.timer,.25);
   near(back.timer,.3);

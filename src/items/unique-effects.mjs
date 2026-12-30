@@ -453,7 +453,9 @@ const BATCH4 = [
   [/^Chill Enemies as though dealing ([\d.]+)% more Damage$/, m => ({chillEffectPct: pct(m[1])})],
   [/^Hexes Transfer to all Enemies/, {curseSpread: 1}],
   [/^Arrows Pierce an additional Target$/, {pierce: 1}],
-  [/^Arrows deal ([\d.]+)% increased Damage with Hits and Ailments to Targets they Pierce$/, m => ({damagePct: pct(m[1])})],
+  // Drillneck: PoB gates this on PierceCount>=1 + Arrow keyword;
+  // the engine folds pierceArrowDamagePct only then (not global).
+  [/^Arrows deal ([\d.]+)% increased Damage with Hits and Ailments to Targets they Pierce$/, m => ({pierceArrowDamagePct: pct(m[1])})],
   [/^Trigger a Socketed Bow Skill/, {triggerSocketed: 'bow'}],
   [/^wielding a Bow, with a 1 second Cooldown$/, {triggerSocketed: 'bow'}],
   [/^Arrows Fork$/, {fork: 1}],
@@ -892,9 +894,13 @@ const BATCH8 = [
   [/^Enemies Cursed by you take ([\d.]+)% increased Damage if/, m => ({enemyDamageTakenPct: pct(m[1])})],
   [/^Modifiers to number of Projectiles instead apply$/, {projectileSplit: 1}],
   [/^to the number of targets Projectiles Split towards$/, {projectileSplit: 1}],
-  // No chained-projectile state in the pack model: labelled
-  // unimplemented instead of a global more substitute.
-  [/^Projectiles that have Chained gain ([\d.]+)% of Non-Chaos Damage as extra Chaos Damage$/, {cut: true}],
+  // Chained-projectile gain (Gloomfang): PoB models it as
+  // NonChaosDamageGainAsChaos gated by StatThreshold Chain>=1
+  // (ModCache), settling per conversion stage like every other
+  // non-chaos-as-extra-chaos source. The engine folds this key into
+  // extraNonChaosChaos only for a projectile skill that can chain.
+  [/^Projectiles that have Chained gain ([\d.]+)% of Non-Chaos Damage as extra Chaos Damage$/,
+    m => ({chainedExtraNonChaosChaos: pct(m[1])})],
   [/^Freezes you inflict spread to other Enemies/, {freezeSpread: 1}],
   [/^Chill Enemy for ([\d.]+) second when Hit/, {chillChance: 1}],
   [/^Blind Chilled Enemies on Hit$/, {blindChance: 1}],
@@ -2689,6 +2695,20 @@ const COND_CORE_RULES = [
         LifeHit:'lifeOnHit', ManaHit:'bonusManaHit', LifeBlock:'lifeOnBlock', ManaBlock:'manaOnBlock'}[m[2] + m[3]];
       return key ? {[key]: Number(m[1])} : null;
     }],
+  // "with Hits and Ailments" cores (Singularity/Vulconus/Kongming/
+  // Farrul's/Gang's/Hyperboreus/Rotblood/Valako/Maloney's): the
+  // increased pool feeds hits (globalIncrease / typed increaseFor)
+  // and ailments (genericIncrease baseDamagePct / typed pathIncrease)
+  // alike, exactly like the unscoped typed increased lines.
+  [/^([\d.]+)% increased (Damage|Physical Damage|Fire Damage|Cold Damage|Lightning Damage|Chaos Damage|Elemental Damage) with Hits and Ailments$/,
+    m => ({[{'Damage':'damagePct','Physical Damage':'physicalPct',
+      'Fire Damage':'firePct','Cold Damage':'coldPct',
+      'Lightning Damage':'lightningPct','Chaos Damage':'chaosPct',
+      'Elemental Damage':'elementalDamagePct'}[m[2]]]: pct(m[1])})],
+  // "with Hits" only (Spine of the First Claimant, Headhunter):
+  // damageWithHitsPct enters hit globalIncrease, never ailment rates.
+  [/^([\d.]+)% increased Damage with Hits$/,
+    m => ({damageWithHitsPct: pct(m[1])})],
 ];
 // Cores that only have invented-substitute mappings in the batches above.
 const COND_CORE_REJECT = /Unlucky|ignore Enemy|equal to|also apply to|Nearby|per (?!second)|while|against|Recently|\bif\b/i;
@@ -2994,6 +3014,10 @@ function condGeneric(text, ctx) {
     return condGate(m[2] === 'Full' ? ctx.enemy.fullLife : ctx.enemy.lowLife, condCoreStats(m[1]));
   if ((m = text.match(/^(.+?) against Enemies affected by (\d+) Spider's Webs$/)))
     return null; // No Spider's Web system.
+  // Headhunter / Replica Headhunter: enemy rarity is live pack state.
+  if ((m = text.match(/^(.+?) against (Rare|Magic) monsters$/)))
+    return condGate(ctx.enemy.rarity === m[2].toLowerCase(),
+      condCoreStats(m[1]));
   // while/when player state
   if ((m = text.match(/^(.+?) while (?:you are )?stationary$/i)))
     return condGate(true, condCoreStats(m[1]));
@@ -3021,9 +3045,20 @@ function condGeneric(text, ctx) {
     return condGate(ctx.gear.itemSlot === m[2].toLowerCase(), condCoreStats(m[1]));
   if ((m = text.match(/^(.+?) while Unarmed$/)))
     return condGate(ctx.gear.unarmed, condCoreStats(m[1]));
-  if ((m = text.match(/^([\d.]+)% (?:increased|more) (.+?) with Unarmed (?:Melee )?Attacks$/)))
+  if ((m = text.match(/^([\d.]+)% (increased|more) (.+?) with Unarmed (?:Melee )?Attacks$/))) {
+    // More stays more (Facebreaker's 600-1000% more Physical, Seven
+    // Teachings more Attack Speed): per-source more channels, never
+    // folded into the increased pool.
+    if (m[2] === 'more') {
+      const key = {'Attack Speed':'attackSpeedMorePct',
+        'Physical Damage':'physicalMorePct',
+        'Damage':'moreDamagePct'}[m[3]];
+      return key ? condGate(ctx.gear.unarmed && ctx.isAttack,
+        {[key]: pct(m[1])}) : null;
+    }
     return condGate(ctx.gear.unarmed && ctx.isAttack,
-      condCoreStats(`${m[1]}% increased ${m[2]}`));
+      condCoreStats(`${m[1]}% increased ${m[3]}`));
+  }
   if ((m = text.match(/^\+([\d.]+)% to Unarmed Melee Attack Critical Strike Chance$/)))
     return condGate(ctx.gear.unarmed, {critChance: pct(m[1])});
   if ((m = text.match(/^\+([\d.]+)% to Critical Strike Multiplier with Unarmed Melee Attacks$/)))
@@ -3277,6 +3312,55 @@ export function conditionalUniqueLineStats(text, ctx = {}) {
   if ((m = clean.match(/^\+([\d.]+) metres to Weapon Range$/)))
     return tags.includes('近战')
       ? {areaOfEffectPct: Number(m[1]) / 10} : {};
+  // Type-scoped increased lines (batch:传奇限定): true channels gated
+  // on the main skill / weapon / charges, never folded global.
+  // "with Attack Skills" typed/elemental increased (Cameria's,
+  // Ewar's/Oro's/Doomfletch/Roth's/Slivertongue-family bows, Poised
+  // Prism, Wilma's, Sibyl's, Auxium per Power Charge). Prismweave's
+  // flask variant settles in unique-systems and is excluded here.
+  if ((m = clean.match(/^([\d.]+)% increased (Cold Damage|Elemental Damage|Damage) with Attack Skills( per Power Charge)?$/))) {
+    const key = {'Cold Damage':'coldPct',
+      'Elemental Damage':'elementalAttackPct',
+      'Damage':'attackPct'}[m[2]];
+    const stats = {[key]: pct(m[1])};
+    return ctx.isAttack
+      ? (m[3] ? condScale(ctx.charges.power, stats).stats ?? {}
+        : stats)
+      : {};
+  }
+  // "with Poison/Bleeding" (Festering/Icefang/Venopuncture plain
+  // lines are generator-mapped; these are the per-charge and
+  // attribute-gated variants): ailment increased pools.
+  if ((m = clean.match(/^([\d.]+)% increased Damage with (Poison|Bleeding)( per (Power|Frenzy) Charge| if you have at least ([\d.]+) Dexterity)?$/))) {
+    const stats = {[m[2] === 'Poison' ? 'poisonPct' : 'bleedPct']: pct(m[1])};
+    if (m[4]) return condScale(ctx.charges[m[4].toLowerCase()], stats).stats ?? {};
+    if (m[5]) return ctx.phase === 'final'
+      ? (ctx.final.dexterity >= Number(m[5]) ? stats : {})
+      : {deferred: true};
+    return stats;
+  }
+  // Ashrend: physical damage with ranged weapons (bow/wand attack
+  // physical channel, gated on the equipped weapon type).
+  if ((m = clean.match(/^([\d.]+)% increased Physical Damage with Ranged Weapons$/)))
+    return ['bow', 'wand'].includes(ctx.gear.weaponType) && ctx.isAttack
+      ? {physicalAttackPct: pct(m[1])} : {};
+  // Dendrobate intelligence gate / Mask of the Spirit Drinker ES
+  // gates (final panel reads).
+  if ((m = clean.match(/^([\d.]+)% increased Poison Duration if you have at least ([\d.]+) Intelligence$/)))
+    return ctx.phase === 'final'
+      ? (ctx.final.intelligence >= Number(m[2])
+        ? {poisonDurationPct: pct(m[1])} : {})
+      : {deferred: true};
+  if ((m = clean.match(/^Regenerate ([\d.]+) Life per second if you have at least ([\d.]+) Maximum Energy Shield$/)))
+    return ctx.phase === 'final'
+      ? ((ctx.final.barrierMax || 0) >= Number(m[2])
+        ? {regen: Number(m[1])} : {})
+      : {deferred: true};
+  // Slivertongue: crit chance with forking arrows. Fork sources live
+  // in support/gear stats, so the engine folds this key when the
+  // main projectile skill can fork (same pattern as chained gain).
+  if ((m = clean.match(/^([\d.]+)% increased Critical Strike Chance with arrows that Fork$/)))
+    return {forkCritChancePct: pct(m[1])};
   let found = null;
   for (const [re, fn] of COND_SPECIFIC) {
     const m = clean.match(re);
