@@ -140,14 +140,16 @@ test('Cast on Melee Kill requires an actual attack kill and boosts only the trig
   assert.equal(attack.more, undefined);
 });
 
-test('Hextouch triggers a free hex with its own duration and effect penalties', () => {
+test('Hextouch triggers a free hex; 3.19 reduced duration, quality curse effect', () => {
   const [hit, curse] = pair('fireball', 'mechanic-curse-frailty', 'hextouch');
   assert.deepEqual(advancePobSupportEvent(hit, {}, {type: 'hit', now: 0}).linked, ['mechanic-curse-frailty-instance']);
   assert.equal(pobSupportCostInfo(10, hit).manaCost, 13);
   assert.equal(pobSupportCostInfo(10, curse).manaCost, 0);
   const aura = pobSupportAura(curse, {curse: true, durationMs: 10000});
-  assert.equal(aura.curseEffect, 0.65);
-  assert.equal(aura.durationMs, 8140);
+  // 3.19: no less-effect penalty; 20 quality = +10% increased curse
+  // effect, level 20 = 12% reduced curse duration.
+  assert.ok(Math.abs(aura.curseEffect - 1.1) < 1e-9);
+  assert.equal(aura.durationMs, 8800);
 });
 
 test('Cast while Channelling preserves remainder and triggered spell penalty through JSON state', () => {

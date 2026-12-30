@@ -80,9 +80,9 @@ test('PoB 双倍晕眩持续与施法忽略晕眩保留独立几率和全部主�
     assert.equal(node.stats.stunAvoidance, undefined);
     assert.equal(node.unsupported, undefined);
   }
-  // Doomsday: no hexed-area/doom channel, stays labelled unsupported.
+  // Doomsday: raw PoB data keeps its lines; talent-tree localNode wires
+  // effect 'doomsday' into TREE_NODES (asserted in tree-319.test).
   const doomsday = POB_NODES.find(n => n.pobId === 43988);
-  assert.equal(doomsday.effect, undefined);
   assert.ok(doomsday.unsupported?.[0].includes('Hexed Area'));
 });
 

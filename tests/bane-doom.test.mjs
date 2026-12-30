@@ -37,11 +37,11 @@ test('bane applies linked hex at 25% less effect, not self-cast', () => {
   // Tick does not apply Bane-linked hexes; only a Bane cast does.
   assert.deepEqual(applyCurseGems(s, getStats(s), 'tick'), []);
   assert.deepEqual(applyCurseGems(s, getStats(s), 'bane'), ['mechanic-curse-abyss']);
-  // Despair level 20: -30% chaos resistance, -25% final via Bane.
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'chaos') - .225) < 1e-9);
-  // Bane duration: 2s base, +100% per curse applied.
+  // Despair level 20: -29% chaos resistance (3.19), 25% less via Bane.
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'chaos') - .29 * .75) < 1e-9);
+  // Bane duration: 2s base, +50% increased per curse applied (3.19).
   const entry = s.enemy.curseGems['mechanic-curse-abyss'];
-  assert.ok(Math.abs(entry.until - s.elapsed - 4) < 1e-9);
+  assert.ok(Math.abs(entry.until - s.elapsed - 3) < 1e-9);
 });
 
 test('bane dot gains damage and duration per curse applied in combat', () => {
@@ -49,7 +49,7 @@ test('bane dot gains damage and duration per curse applied in combat', () => {
   advanceGame(s, 3);
   const dot = s.enemy.ailments.find(a => a.sourceActionId === 'pob-bane');
   assert.ok(dot, 'bane dot applied');
-  assert.equal(dot.duration, 4);
+  assert.equal(dot.duration, 3);
   assert.ok(s.enemy.curseGems['mechanic-curse-abyss']);
   assert.ok(s.enemy.hp < 1e7);
 });
@@ -57,7 +57,7 @@ test('bane dot gains damage and duration per curse applied in combat', () => {
 test('impending doom explodes when the hex ends', () => {
   const s = setup(['fireball', 'pob-vulnerability', 'pob-support-impending-doom']);
   advanceGame(s, 1);
-  assert.ok(s.enemy.curseGems['pob-vulnerability']?.doom);
+  assert.ok(s.enemy.curseGems['pob-vulnerability']?.doomSupport);
   // Expire the hex and block reapplication (no mana for self-cast).
   s.enemy.curseGems['pob-vulnerability'].until = s.elapsed - .01;
   s.mana = 0;
@@ -65,20 +65,23 @@ test('impending doom explodes when the hex ends', () => {
   advanceGame(s, .5);
   assert.equal(s.enemy.curseGems['pob-vulnerability'], undefined);
   assert.deepEqual(s.doomBlastQueue, []);
-  // Doom Blast level 20 base 1654-2481 chaos, far above fireball chip.
+  // Doom Blast level 20 base 868-1301 chaos (3.19), far above fireball chip.
   assert.ok(hpBefore - s.enemy.hp > 500, `delta ${hpBefore - s.enemy.hp}`);
 });
 
 test('doom blast base damage follows PoB effectiveness rows', () => {
   assert.deepEqual(doomBlastBase(20),
-    {min:1654, max:2481, critChance:.05, cooldown:.15, storedUses:3});
-  assert.equal(doomBlastBase(1).min, 102);
+    {min:868, max:1301, critChance:.05, cooldown:.15, storedUses:3,
+      morePer5Doom:60});
+  assert.equal(doomBlastBase(1).min, 54);
+  assert.equal(doomBlastBase(1).max, 81);
 });
 
 test('bane plus impending doom: doom queued when bane curse is removed', () => {
   const s = setup(['pob-bane', 'mechanic-curse-abyss', 'pob-support-impending-doom']);
   advanceGame(s, 2);
   const entry = s.enemy.curseGems['mechanic-curse-abyss'];
-  assert.ok(entry?.doom, 'bane curse carries doom');
+  assert.ok(entry?.doomSupport, 'bane curse carries doom');
+  assert.ok(entry.doomState, 'bane-applied hex gains Doom');
   assert.equal(entry.scale, .75);
 });

@@ -206,7 +206,7 @@ test('Eldritch Blasphemy reserves, weakens the curse and inflicts Malignant Madn
   assert.equal(stats.manaCap, stats.maxMana - Math.ceil(stats.maxMana * .35 - 1e-9));
   advanceGame(s, 2);
   assert.equal(s.enemy.curseGems['pob-enfeeble']?.scale, 0.75,
-    'curse effect -25% final like Blasphemy');
+    'Eldritch Blasphemy keeps its own 25% less curse effect (3.19)');
   assert.equal(s.enemy.malignantMadness, false, 'madness needs 5s in the aura');
   const lessBefore = curseEnemyDamageLess(s, s.enemy);
   advanceGame(s, 5);
