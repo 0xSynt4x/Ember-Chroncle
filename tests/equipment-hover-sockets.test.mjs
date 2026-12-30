@@ -259,3 +259,51 @@ test('empty-state card class never collides with empty sockets', async () => {
     'empty sockets keep the empty state class');
   assert.equal((board.match(/gem-link-bar/g) ?? []).length, 2, 'link bars between sockets');
 });
+
+// Regression (2026-12-31 user screenshot): a 2x2 circlet showed only
+// the two link bars and the empty red socket; the three filled
+// sockets were gone. The only per-socket hiding rule is
+// .gem-socket.drag-source, keyed by data-drag-gem — duplicates of
+// one instance id across sockets all hide together while that gem
+// is held. Rendering must dedupe: first socket filled, later
+// duplicates visible orphan placeholders that clear on click.
+test('duplicate gem reference renders once filled, rest visible and clearable', async () => {
+  const {socketBoardHtml} = await import('../src/ui/socket-board.mjs');
+  const {unsocketGemInstance} = await import('../src/skills/gem-instances.mjs');
+  const s = createGame('ranger', 3);
+  const gemId = Object.keys(s.gemInstances)[0];
+  assert.ok(gemId, 'starting gem instance exists');
+  const helmet = {
+    id: 'dup-helmet', baseId: 'pob/helmet/Steel Circlet', slot: 'helmet',
+    rarity: 'rare', name: '钢制之冠',
+    sockets: {
+      colors: ['蓝', '蓝', '蓝', '红'],
+      gemIds: [gemId, gemId, gemId, null],
+      linkGroups: [[0, 1], [2, 3]],
+    },
+  };
+  s.inventory.push(helmet);
+  const board = socketBoardHtml(s, helmet, {mode: 'overlay'});
+  assert.equal((board.match(/data-drag-gem=/g) ?? []).length, 1,
+    'only the first duplicate socket is a drag source');
+  assert.equal((board.match(/gem-socket-orphan/g) ?? []).length, 2,
+    'later duplicates render as visible orphan placeholders');
+  assert.match(board, /同一宝石被多个插槽重复引用/,
+    'duplicate placeholder explains itself');
+  assert.equal((board.match(/gem-link-bar/g) ?? []).length, 2,
+    'link bars intact');
+  assert.match(board, /gem-socket-red empty/, 'empty red socket intact');
+  // Clearing a duplicate socket works despite instance validation
+  // rejecting duplicates, and keeps the gem in the first socket.
+  const cleared = unsocketGemInstance(s, {itemId: 'dup-helmet', socketIndex: 2});
+  assert.equal(cleared.ok, true, cleared.message);
+  assert.equal(cleared.duplicateCleared, true);
+  assert.deepEqual(helmet.sockets.gemIds, [gemId, gemId, null, null]);
+  const cleared2 = unsocketGemInstance(s, {itemId: 'dup-helmet', socketIndex: 1});
+  assert.equal(cleared2.ok, true, cleared2.message);
+  assert.deepEqual(helmet.sockets.gemIds, [gemId, null, null, null]);
+  // Overlay socket border stays thick enough to read on dark art.
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.socket-overlay \.gem-socket\{border-width:3px/,
+    'overlay socket border 3px');
+});

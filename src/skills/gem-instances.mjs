@@ -523,9 +523,27 @@ export function unsocketGemInstance(state, target) {
   try {
     assertState(state);
     assertSocketTarget(target, ['itemId', 'socketIndex']);
-    validateGemInstances(state);
     const {itemId, socketIndex} = target;
     const layout = layoutFromItemId(state, itemId);
+    // Duplicate reference (same instance id in an earlier socket of
+    // this layout): validation below would throw on the duplicate
+    // itself, so clear this socket's copy first — the gem stays in
+    // the first socket, this socket frees up (2026-12-31 screenshot:
+    // duplicate filled sockets all hid together while dragging).
+    const duplicateId = Number.isSafeInteger(socketIndex)
+      ? layout.gemIds?.[socketIndex] ?? null : null;
+    if (duplicateId && layout.gemIds.slice(0, socketIndex).includes(duplicateId)) {
+      assertMutableGemIds(layout);
+      layout.gemIds = changedGemIds(layout, [[socketIndex, null]]);
+      return {
+        ok:true,
+        message:'同一宝石被多个插槽重复引用，本孔重复引用已清除，孔已空出。',
+        instanceId:null,
+        instance:null,
+        duplicateCleared:true,
+      };
+    }
+    validateGemInstances(state);
     const {layouts, references} = socketReferences(state, true);
     if (!layouts.includes(layout)) throw new Error('目标插槽不属于当前装备或物品。');
     validateSocketLayout(layout, layout.colors.length);

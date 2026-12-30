@@ -258,7 +258,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive{o
 body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
 .socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
 .loot .socket-overlay .socket-board-hover{--sock:18px}
-.socket-overlay .gem-socket{border-width:2px;cursor:pointer}
+.socket-overlay .gem-socket{border-width:3px;cursor:pointer}
 .socket-overlay .gem-disc{font-size:9px}
 .socket-overlay .gem-disc-level{right:-4px;bottom:-4px;min-width:12px;height:12px;font-size:8px;line-height:10px}
 .socket-overlay .gem-link-h{top:calc(var(--y)*var(--sock) + var(--sock)/2 - 3px);height:6px}

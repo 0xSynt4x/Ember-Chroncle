@@ -85,9 +85,19 @@ export function socketBoardHtml(state, item, {
   if (!layout?.colors?.length) return '';
   validateSocketLayout(layout, layout.colors.length);
   const positions = socketPositions(item, layout.colors.length);
+  // Duplicate instance reference in one layout (corrupt/legacy save):
+  // only the first socket renders as filled. Later duplicates render
+  // as a visible orphan placeholder that can be clicked to clear that
+  // socket's reference — otherwise every duplicate carries the same
+  // data-drag-gem and picking that gem up hides all of them at once
+  // via .gem-socket.drag-source (2026-12-31 user screenshot: link
+  // bars + empty red socket visible, three filled sockets gone).
+  const seenInstances = new Set();
   const sockets = layout.colors.map((color, index) => {
     const instanceId = layout.gemIds?.[index];
-    const instance = instanceId ? gemInstance(state, instanceId) : null;
+    const duplicate = Boolean(instanceId) && seenInstances.has(instanceId);
+    if (instanceId) seenInstances.add(instanceId);
+    const instance = instanceId && !duplicate ? gemInstance(state, instanceId) : null;
     const definition = instance ? GEM_DEFINITIONS[instance.definitionId] : null;
     const [x, y] = positions[index];
     const selected = mode === 'interactive'
@@ -110,7 +120,7 @@ export function socketBoardHtml(state, item, {
       const gemAttrs = mode === 'overlay'
         ? ` data-drop="gem-socket" data-item-id="${escapeHtml(item.id)}" data-index="${index}" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`
           + (instance ? ` data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}"`
-            : orphan ? ` data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="宝石数据已缺失，点击清除失效引用"` : '')
+            : orphan ? ` data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="${duplicate ? '同一宝石被多个插槽重复引用，点击清除本孔重复引用' : '宝石数据已缺失，点击清除失效引用'}"` : '')
         : '';
       return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}"${gemAttrs}>${disc}</span>`;
     }
@@ -119,7 +129,7 @@ export function socketBoardHtml(state, item, {
       return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" aria-label="拿起 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
     }
     if (orphan) {
-      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="宝石数据已缺失，点击清除失效引用" aria-label="清除失效的宝石引用，空出${escapeHtml(slotName)}第 ${index + 1} 孔">${disc}</button>`;
+      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="${duplicate ? '同一宝石被多个插槽重复引用，点击清除本孔重复引用' : '宝石数据已缺失，点击清除失效引用'}" aria-label="${duplicate ? '清除重复的宝石引用' : '清除失效的宝石引用'}，空出${escapeHtml(slotName)}第 ${index + 1} 孔">${disc}</button>`;
     }
     if (focusedGemId) {
       // No text tip even with a gem selected: hovering the empty socket
