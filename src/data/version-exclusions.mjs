@@ -336,6 +336,24 @@ export const POST_319_GEMS = [
   {id: 'pob-support-void-shockwave', name: "Void Shockwave Support", version: '3.28.0'},
   {id: 'pob-support-voidstorm', name: "Voidstorm Support", version: '3.28.0'},
   {id: 'pob-support-crystalfall', name: "Crystalfall Support", version: '3.29.0'},
+  // 2026-12-31 全量对 3.19（PoB v2.21.1）核出的漏网 11 颗，用户
+  // 拍板封获取。Fresh Meat / Divine Sentinel 在获取池里用手写别名
+  // id（fresh-meat / divine-sentinel），别名与定义 id 一并封，否则
+  // 商店/掉落/开局池仍能出。Bladefall of Trarthus 是 -alt-z 形态，
+  // 旧 alt-[xy] 规则漏过，显式列名封。
+  {id: 'pob-support-momentum', name: "Momentum Support", version: '3.21.0'},
+  {id: 'vaal-animate-weapon', name: "Vaal Animate Weapon", version: '3.21.0'},
+  {id: 'vaal-absolution', name: "Vaal Absolution", version: '3.21.0'},
+  {id: 'vaal-domination', name: "Vaal Domination", version: '3.21.0'},
+  {id: 'pob-support-fresh-meat', name: "Fresh Meat Support", version: '3.22.0'},
+  {id: 'fresh-meat', name: "Fresh Meat Support (pool alias)", version: '3.22.0'},
+  {id: 'pob-bladefall-alt-z', name: "Bladefall of Trarthus", version: '3.26.0'},
+  {id: 'pob-support-divine-sentinel', name: "Divine Sentinel Support", version: '3.28.0'},
+  {id: 'divine-sentinel', name: "Divine Sentinel Support (pool alias)", version: '3.28.0'},
+  {id: 'pob-support-annhilation', name: "Annihilation Support", version: '3.28.0'},
+  {id: 'pob-support-hallow', name: "Hallow Support", version: '3.28.0'},
+  {id: 'pob-support-crustaceous-grasp', name: "Coursing Current Support", version: '3.29.0'},
+  {id: 'pob-mana-infused-staff', name: "Mana-Infused Staff", version: '3.29.0'},
 ];
 const post319GemById = new Map(POST_319_GEMS.map(e => [e.id, e.version]));
 export const post319GemVersion = id => post319GemById.get(id) ?? null;

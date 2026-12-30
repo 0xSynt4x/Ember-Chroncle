@@ -11,6 +11,7 @@
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_UNIQUE_BY_ID,CORRUPTION_LINES_BY_ID} from '../items/unique-index.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {ONSLAUGHT_SUPPORT_ID} from './restored-319-gems.mjs';
 
 const uniqueById = POB_UNIQUE_BY_ID;
 const corruptionById = CORRUPTION_LINES_BY_ID;
@@ -21,6 +22,9 @@ export const SUPPORT_ID_BY_NAME = new Map();
 for (const gem of POB_SUPPORT_GEMS) {
   SUPPORT_ID_BY_NAME.set(gem.name.toLowerCase(), gem.projectSupportId || gem.id);
 }
+// Onslaught Support restored from 3.19; absent from the newer catalog
+// (Momentum replaced it in 3.21 and stays sealed from acquisition).
+SUPPORT_ID_BY_NAME.set('onslaught', ONSLAUGHT_SUPPORT_ID);
 
 // Crab Totem (The Crustacean's Call) is a from-item support with no gem
 // catalog row. PoB other.lua SupportCrabTotem level 20: -50% final

@@ -23,6 +23,7 @@ import {exertingWarcryCount} from '../skills/active-effects.mjs';
 import {clamp} from './util.mjs';
 import {allocateEntityId} from './entity-ids.mjs';
 import {inspirationChargesAt,lowestResonance} from '../skills/support-state.mjs';
+import {ONSLAUGHT_SUPPORT_ID,onslaughtSupportLevel} from '../skills/restored-319-gems.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 export const GEM_IDS=[...new Set([
@@ -323,6 +324,7 @@ const handAuthoredSupportIds = new Set([
   'meat-shield','infernal-legion','fresh-meat','more-duration','less-duration','melee-physical',
   'controlled','brutality','elemental-focus','added-fire','added-lightning',
   'poison-support','bleed-support','swift-affliction','echo','multistrike','culling','fortify',
+  ONSLAUGHT_SUPPORT_ID,
 ]);
 // poe-calctools.lua:194-199 truncates each quality stat before adding it.
 const qualityInc=(quality,perQuality=.5)=>Math.trunc(perQuality*quality)/100;
@@ -601,6 +603,22 @@ export function supportBonuses(s, stats, excludeId){
         b.speed*=1+percent;b.increased.melee+=q;break;
       }
       case 'culling':b.culling=.1;b.increased.all+=percent;b.cullRecovery+=qualityInc(quality,.1);break;
+      case ONSLAUGHT_SUPPORT_ID:{
+        // 3.19 Onslaught Support: quality attack/cast speed joins the
+        // increased speed pools; kill/unique-hit procs fold into stats
+        // in getStats and fire through the shared onslaught state.
+        const row=onslaughtSupportLevel(lv);
+        b.onslaughtSupport={
+          killChance:Math.max(b.onslaughtSupport?.killChance||0,row.killChance),
+          killDuration:Math.max(b.onslaughtSupport?.killDuration||0,row.killDuration),
+          uniqueHitChance:row.uniqueHitChance,
+          uniqueHitDuration:row.uniqueHitDuration,
+          // Quality attack/cast speed is a global player stat, folded
+          // into both pools in getStats (not only the supported skill).
+          qualitySpeed:Math.max(b.onslaughtSupport?.qualitySpeed||0,q),
+        };
+        break;
+      }
       case 'fortify':{
         const more=1+percent;
         b.more.melee*=more;b.meleeAilmentMore*=more;

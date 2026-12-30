@@ -77,6 +77,7 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
     'fresh-meat':()=>`新召唤生物获得效果，持续召唤持续时间的 ${pct(w.minionSupport.freshMeat.durationPctOfSummonDuration)}（最多 ${(w.minionSupport.freshMeat.maxDurationMs/1000).toFixed(0)} 秒） · 狂怒：伤害 +100%，攻速/施法/移速 +25%，物理减伤 +10% · 暴击几率 ${points(w.minionSupport.freshMeat.criticalStrikeChancePctPoints-b.minionSupport.freshMeat.criticalStrikeChancePctPoints)}，暴击加成 ${points(w.minionSupport.freshMeat.criticalStrikeMultiplierPct-b.minionSupport.freshMeat.criticalStrikeMultiplierPct)}，暴击率提高 ${signed(w.minionSupport.criticalStrikeChancePct-b.minionSupport.criticalStrikeChancePct)}`,
     hypothermia:()=>`对冰缓敌人伤害 总增 ${rel(w.chilledMore,b.chilledMore)} · 冰冷持续伤害 总增 ${rel(w.dotTyped?.cold||1,b.dotTyped?.cold||1)}`,
     combustion:()=>`${pct(w.igniteChance)} 几率点燃 · 火焰伤害 总增 ${rel(w.more.fire,b.more.fire)} · 此辅助施加的点燃使敌人火焰抗性 ${signed(w.combustionFireResist)}`,
+    'pob-support-onslaught':()=>`击杀时 ${pct(w.onslaughtSupport.killChance)} 几率获得猛攻 ${w.onslaughtSupport.killDuration} 秒 · 命中传奇敌人 ${pct(w.onslaughtSupport.uniqueHitChance)} 几率获得猛攻 ${w.onslaughtSupport.uniqueHitDuration} 秒`,
     'more-duration':()=>`技能效果持续 ${rel(w.duration,b.duration)}`,
     'less-duration':()=>`技能效果持续 ${rel(w.duration,b.duration)} · 伤害 总增 ${rel(w.damage,b.damage)}`,
   }[gem.id];

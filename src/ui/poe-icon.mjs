@@ -12,7 +12,15 @@ const img = (src, cls) => src
   ? `<img class="poe-icon ${cls}" src="${src}" alt="" aria-hidden="true" draggable="false">`
   : '';
 
-export const gemIcon = id => img(POE_ICONS_GEM[id], 'poe-icon-gem');
+// Restored 3.19 gems absent from the icon capture share their
+// successor/base art until recaptured: Onslaught -> Momentum (same
+// gem renamed in 3.21), Vaal Ancestral Warchief -> Ancestral Warchief.
+const GEM_ICON_ALIAS = {
+  'pob-support-onslaught': 'pob-support-momentum',
+  'pob-vaal-ancestral-warchief': 'pob-ancestral-warchief',
+};
+export const gemIcon = id => img(
+  POE_ICONS_GEM[id] || POE_ICONS_GEM[GEM_ICON_ALIAS[id]], 'poe-icon-gem');
 export const currencyIcon = id => img(POE_ICONS_CURRENCY[id], 'poe-icon-currency');
 export const flaskIcon = flask => img(
   POE_ICONS_UNIQUEFLASK[flask?.unique] || POE_ICONS_FLASK[flask?.baseId], 'poe-icon-flask');

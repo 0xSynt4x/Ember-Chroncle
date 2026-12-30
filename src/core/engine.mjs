@@ -472,10 +472,19 @@ function bossPresence(s){
 const pick=(s,list)=>list[Math.floor(random(s)*list.length)];
 function uid(s,prefix){return allocateEntityId(s,prefix);}
 function addLog(s,type,text){s.log.push({id:uid(s,'log'),at:s.elapsed,type,text});if(s.log.length>80)s.log.splice(0,s.log.length-80);}
-function triggerUniqueOnslaught(s,event,stats){
+function triggerUniqueOnslaught(s,event,stats,options={}){
   const charges=s.charges?.enabled?s.charges.stacks.endurance.length:0;
   let duration=pobOnslaughtSources(s).procs.filter(proc=>proc.event===event&&(proc.chance>=1||random(s)<proc.chance)).reduce((longest,proc)=>Math.max(longest,proc.duration*(proc.perEndurance?charges:1)),0);
   if(event==='kill'&&stats?.onslaughtOnKillChance>0&&random(s)<stats.onslaughtOnKillChance)duration=Math.max(duration,4);
+  // Onslaught Support: killing blow with the supported skill (hit
+  // kills only, DoT does not trigger), and hits on unique enemies.
+  const onslaughtSupport=stats?.onslaughtSupport;
+  if(onslaughtSupport&&event==='kill'&&options.playerHitKill
+      &&random(s)<onslaughtSupport.killChance)
+    duration=Math.max(duration,onslaughtSupport.killDuration);
+  if(onslaughtSupport&&event==='hitEnemy'&&options.uniqueHit
+      &&random(s)<onslaughtSupport.uniqueHitChance)
+    duration=Math.max(duration,onslaughtSupport.uniqueHitDuration);
   if(duration)s.onslaughtUntil=Math.max(s.onslaughtUntil||0,s.elapsed+duration);
 }
 function clearPlayerAilments(s){s.playerAilments=newPlayerAilments();}
@@ -1214,7 +1223,8 @@ function deploymentForAction(s, stats) {
   const multipleTotems = kind === 'totem'
     && groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
   const totemLimit = kind === 'totem'
-    ? totemLimitFor(stats, {multiple: !!multipleTotems}) : 0;
+    ? totemLimitFor(stats, {multiple: !!multipleTotems,
+      extraLimit: ancestral?.additionalTotemLimit || 0}) : 0;
   if (kind === 'totem' && totemLimit <= 0) return null;
   if (kind === 'totem') {
     const placed = s.deployments.instances.reduce((sum, d) =>
@@ -2416,6 +2426,12 @@ function calculateStats(s,inactiveEquipment={},context){
     // Totem damage applies to skills cast by totems: native totem gems
     // (图腾 tag) and totem-supported skills. The pack-totem ally path
     // reads triggerBase, so it must not add totemPct a second time.
+    // Vaal Ancestral Warchief quality: 1% increased totem damage per
+    // quality point, joining the increased totem damage pool.
+    if(ANCESTRAL_TOTEMS[skill.id]?.qualityTotemDamagePct)
+      result.totemPct=(result.totemPct||0)
+        +ANCESTRAL_TOTEMS[skill.id].qualityTotemDamagePct
+        *effectiveGemQuality(s,skill.id,result,layout);
     const totemContext=skill.tags.includes('图腾')
       ||(context?Boolean(totemInfoForContext(context,result)):false);
     result.totemDamageFolded=totemContext?1:0;
@@ -2669,6 +2685,13 @@ function calculateStats(s,inactiveEquipment={},context){
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
   if(support.manaRegenPct)result.manaRegen*=1+support.manaRegenPct;
+  // Onslaught Support (3.19) procs read from stats at kill/hit time;
+  // its quality speed is global attack + cast speed.
+  if(support.onslaughtSupport){
+    result.onslaughtSupport=support.onslaughtSupport;
+    result.attackSpeed+=support.onslaughtSupport.qualitySpeed||0;
+    result.castSpeed+=support.onslaughtSupport.qualitySpeed||0;
+  }
   // Support penetration (Fire/Cold/Lightning/Elemental/Trinity) folds
   // into the same channels equipment penetration uses in outgoing().
   if(support.penetration)for(const type of ['fire','cold','lightning','chaos'])
@@ -3525,7 +3548,8 @@ function calculateStats(s,inactiveEquipment={},context){
         deployInterval=result.interval*totemInfo.intervalScale;
       }else if(isAncestorTotemId(skill.id)){
         totemPanel=true;
-        deployCount=totemLimitFor(result);
+        deployCount=totemLimitFor(result,
+          {extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0});
         deployInterval=result.interval
           /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1);
       }else if(skill.tags.includes('图腾')
@@ -4828,7 +4852,8 @@ function killEnemy(s,stats,context){
       amount:hit.amount,parts:hit.parts,dotRate:hit.dotRate,
       dotDuration:hit.dotDuration,chill:hit.chill});
   }
-  triggerUniqueOnslaught(s,'kill',stats);
+  triggerUniqueOnslaught(s,'kill',stats,
+    {playerHitKill:playerKill&&context?.dotKill!==true});
   if(playerKill)fireUniqueSkillEvent(s,'kill',stats,
     uniqueSkillHelpers(s,stats,(enemy,kind,amount)=>recordEnemyDamage(enemy,kind,amount,null,s.elapsed,undefined,s)),
     {killedMaxHp:e.maxHp});
@@ -5825,7 +5850,8 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const placed = s.deployments.instances.reduce((sum, d) =>
       d.kind === 'totem' && d.sourceId === totemContext?.instance.id
         && d.status === 'active' ? sum + d.count : sum, 0);
-    if (placed >= totemLimitFor(stats)) return true;
+    if (placed >= totemLimitFor(stats,
+      {extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0})) return true;
     if (!paySkillCost(s, stats, pool, {mainSkill:true})) return false;
     if (!deploymentForAction(s, stats)) return false;
     s.actionCount++; e.actions = (e.actions || 0) + 1;
@@ -6379,7 +6405,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     if(stats.consecratedOnHitChance&&random(s)<stats.consecratedOnHitChance)
       createGround(s,'consecrated',stats.consecratedOnHitDuration||8,stats);
   }
-  triggerUniqueOnslaught(s,'hitEnemy');
+  triggerUniqueOnslaught(s,'hitEnemy',stats,{uniqueHit:Boolean(e.isBoss)});
   rageEvent(s,stats,'hit');
   s.recent[crit?'crit':'nonCrit']=s.elapsed;
   if(crit&&isAttack)s.recent.weaponCrit=s.elapsed;
@@ -8228,7 +8254,9 @@ function advanceGameLoop(s,seconds){
         // to expire; place more only below the totem limit.
         if(isAncestorTotemId(context.instance.definitionId)){
           const multiple=groupSupportMember(context.group,[MULTIPLE_TOTEMS_ID]);
-          const limit=totemLimitFor(actionStats,{multiple:!!multiple});
+          const limit=totemLimitFor(actionStats,{multiple:!!multiple,
+            extraLimit:ANCESTRAL_TOTEMS[context.instance.definitionId]
+              .additionalTotemLimit||0});
           const active=s.deployments.instances.filter(d=>d.kind==='totem'&&d.sourceId===context.instance.id&&d.status==='active');
           const total=active.reduce((sum,d)=>sum+d.count,0);
           if(total>=limit&&active.every(d=>d.expiresAt===null||d.expiresAt-s.elapsed>1))continue;

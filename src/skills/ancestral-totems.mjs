@@ -47,6 +47,14 @@ function levelTable({requirements, mana, damagePct, buffPct}) {
   });
 }
 
+// Vaal Ancestral Warchief level rows are exact PoB v2.21.1 values
+// (act_str.lua): baseMultiplier 1.00 -> 1.54 at gem level 20, no mana
+// cost (souls instead), buff fixed at 32% more melee damage.
+const VAAL_WARCHIEF_DAMAGE_PCT = [
+  100, 102.8, 105.7, 108.5, 111.4, 114.2, 117.1, 119.9, 122.7, 125.6,
+  128.4, 131.3, 134.1, 137, 139.8, 142.6, 145.5, 148.3, 151.2, 154,
+];
+
 const MELEE_WEAPONS = ['axe', 'mace', 'sword', 'staff', 'sceptre', 'claw', 'dagger'];
 
 export const ANCESTRAL_TOTEMS = {
@@ -89,6 +97,42 @@ export const ANCESTRAL_TOTEMS = {
     levels: levelTable({
       requirements: REQUIREMENTS_4, mana: [6, 10], damagePct: [90, 180], buffPct: [10, 20],
     }),
+  },
+  // Vaal Ancestral Warchief (3.19, restored 2026-12-31): soul cost
+  // 20, 2 stored uses, 9s soul-gain prevention, totem lasts 6s at
+  // 80% base attack speed, +1 additional totem allowed, 50% increased
+  // placement speed, buff 32% more melee damage, quality grants 1%
+  // increased totem damage per point. The gem also grants the normal
+  // Ancestral Warchief skill in the original; like every other Vaal
+  // gem in this game the socketed copy casts the Vaal skill when
+  // souls are ready (existing Vaal abstraction, no second skill bar).
+  'pob-vaal-ancestral-warchief': {
+    id: 'pob-vaal-ancestral-warchief',
+    name: '瓦尔·先祖卫士',
+    englishName: 'Vaal Ancestral Warchief',
+    effectId: 'VaalAncestralWarchief',
+    metadataId: 'Metadata/Items/Gems/VaalAncestralWarchief',
+    description: '瓦尔技能：召唤先祖卫士图腾，以你的武器进行多重范围重击；图腾存活时，你的近战伤害更多。',
+    unlockLevel: 28,
+    tags: ['攻击', '近战', '范围', '图腾', '持续', '猛击', '瓦尔'],
+    gemTags: ['totem', 'strength', 'grants_active_skill', 'attack', 'melee', 'area', 'duration', 'vaal'],
+    skillTypes: ['Attack', 'Melee', 'Area', 'SummonsTotem', 'Duration', 'Vaal', 'Slam'],
+    weapons: MELEE_WEAPONS,
+    attackSpeedFactor: .8,
+    duration: 6,
+    placementSpeedPct: .5,
+    buffKind: 'meleeMore',
+    additionalTotemLimit: 1,
+    qualityTotemDamagePct: .01,
+    vaal: {soulCost: 20, storedUseCapacity: 2, soulPreventionDuration: 9},
+    levels: VAAL_WARCHIEF_DAMAGE_PCT.map((damagePct, index) => ({
+      level: index + 1,
+      levelRequirement: REQUIREMENTS_28.level[index],
+      strength: REQUIREMENTS_28.strength[index],
+      manaCost: 0,
+      damagePct,
+      buffPct: 32,
+    })),
   },
 };
 

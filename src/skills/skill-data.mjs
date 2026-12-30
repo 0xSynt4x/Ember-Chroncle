@@ -11,6 +11,7 @@ import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
 import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
+import {ONSLAUGHT_SUPPORT_DEFINITION} from './restored-319-gems.mjs';
 import {effectiveGemPhaseStatus,RETALIATION_DISCARDED_IDS} from './gem-scope.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
 
@@ -624,6 +625,9 @@ export const SUPPORTS = [
   support('fresh-meat','鲜肉辅助','新召唤的召唤生物获得短暂狂怒与暴击加成。',18,['召唤'],'#ef7e87','heart'),
   // —— 其他 ——
   support('culling','终结辅助','低血的敌人被击中即死，伤害提高。',20,[],'#c897d5','skull'),
+  // Onslaught Support restored from 3.19 (replaced by Momentum in
+  // 3.21, which is sealed); data/settlement in restored-319-gems.mjs.
+  {...ONSLAUGHT_SUPPORT_DEFINITION},
 ];
 
 const sourceSupportTags = {
@@ -794,6 +798,9 @@ export function canSupport(gem,skill){
     // simply have no matching damage pool to modify.
     case 'added-fire':case 'added-cold':case 'added-lightning':case 'poison-support':case 'culling':
       return hit;
+    case 'pob-support-onslaught': // supports any skill that hits enemies
+      return hit&&!tags.includes('召唤')&&!tags.includes('光环')
+        &&!tags.includes('保留');
     case 'brutality':case 'controlled':
       return hit||persistent;
     case 'bleed-support':

@@ -591,9 +591,10 @@ export function equipmentLine(text, group, ranges) {
   }
   const support = text.match(/^Socketed Gems are supported by Level (\d+) ([A-Za-z ]+)$/i);
   if (support) {
-    // 3.19 support names: Onslaught -> Momentum, Increased Duration ->
-    // More Duration (same gems, renamed after 3.19).
-    const supportName = {'onslaught':'Momentum','increased duration':'More Duration'}
+    // 3.19 support names: Onslaught is its own restored gem (Momentum
+    // replaced it in 3.21 and is sealed); Increased Duration ->
+    // More Duration (renamed after 3.19).
+    const supportName = {'increased duration':'More Duration'}
       [support[2].toLowerCase()] || support[2];
     const gem = linkedSupports.get(`support${supportName.replaceAll(' ','').toLowerCase()}`);
     const level = Number(support[1]);

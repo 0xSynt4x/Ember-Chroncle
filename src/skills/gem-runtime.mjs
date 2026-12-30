@@ -1,4 +1,5 @@
 import {pobRuntimeVaalProfile} from './pob-runtime-skills.mjs';
+import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
 import {isRecord} from '../core/util.mjs';
 
 const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool', 'trapCharges', 'trapChargeTimer',
@@ -26,6 +27,10 @@ function gemInstance(state, instanceId) {
 }
 
 function profileForInstance(instance) {
+  // Vaal Ancestral Warchief restored from 3.19 has no PoB profile;
+  // its soul data lives with the ancestral totem table.
+  const ancestral = ANCESTRAL_TOTEMS[instance.definitionId]?.vaal;
+  if (ancestral) return ancestral;
   return pobRuntimeVaalProfile(instance.definitionId, instance.level);
 }
 
@@ -81,7 +86,8 @@ function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
 
 export function newGemRuntimeEntry(definitionId, level = 1) {
   const profile = typeof definitionId === 'string'
-    ? pobRuntimeVaalProfile(definitionId, level)
+    ? ANCESTRAL_TOTEMS[definitionId]?.vaal
+      ?? pobRuntimeVaalProfile(definitionId, level)
     : null;
   return {
     actionTimer: 0,

@@ -1,5 +1,8 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {ANCESTRAL_TOTEMS,ancestorTotemLevel} from './ancestral-totems.mjs';
+// Registers the restored Onslaught Support level rows into
+// GEM_LEVEL_DATA before the modifier map below is built.
+import './restored-319-gems.mjs';
 
 // All importers use the same names for equipment, uniques and corruption.
 const tags = {

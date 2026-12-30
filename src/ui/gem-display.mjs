@@ -165,13 +165,24 @@ function ancestralModel(id, level, quality, overrides) {
   if (totem.attackSpeedFactor !== 1) {
     statLines.push(`基础攻击速度为武器的 ${fmt(totem.attackSpeedFactor * 100)}%`);
   }
+  if (totem.additionalTotemLimit) {
+    statLines.push(`可额外召唤 ${totem.additionalTotemLimit} 个图腾`);
+  }
+  const metaLines = totem.vaal
+    ? [`消耗灵魂 ${totem.vaal.soulCost}`,
+      `可储存 ${totem.vaal.storedUseCapacity} 次使用`,
+      `灵魂获取受阻 ${totem.vaal.soulPreventionDuration} 秒`]
+    : [`耗魔 ${row.manaCost}`];
   return {
     id, name: overrides.name || totem.name, description: overrides.description || totem.description,
     tags: overrides.tags?.length ? overrides.tags : totem.tags,
     level, quality,
     requirements: {level: requirementRow.levelRequirement, strength: requirementRow.strength, dexterity: 0, intelligence: 0},
-    metaLines: [`耗魔 ${row.manaCost}`],
-    statLines, qualityLines: [],
+    metaLines,
+    statLines,
+    qualityLines: totem.qualityTotemDamagePct
+      ? [`品质效果（每 1% 品质）：图腾伤害提高 ${fmt(totem.qualityTotemDamagePct * 100)}%`]
+      : [],
   };
 }
 
