@@ -5,7 +5,7 @@ import {mitigateDamage} from './mitigation.mjs';
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
-import {currentArea,effectiveGemLevel} from '../core/systems.mjs';
+import {currentArea,effectiveGemLevel,effectiveGemQuality} from '../core/systems.mjs';
 import {monsterStats} from '../core/engine.mjs';
 import {monsterBaseAccuracy,hitChanceVsEvasion} from '../data/monster-data.mjs';
 import {gearStats} from '../items/equipment-stats.mjs';
@@ -120,7 +120,7 @@ export const minionConfigFor=(s,stats)=>{
   const source=sourceFor(s,raw),levelId=raw.levelDataId||raw.gemId||source?.id||s.skillId;
   const level=effectiveGemLevel(s,levelId,stats,stats?.gemLayout);
   const row=source?.pob?.levelRows?.[Math.min(level,source.pob.levelRows.length)-1]||null;
-  const familyRules=minionFamilyRulesFor(source?.id||raw.sourceId||s.skillId,{level,quality:s.gemQuality?.[s.skillId]||0});
+  const familyRules=minionFamilyRulesFor(source?.id||raw.sourceId||s.skillId,{level,quality:effectiveGemQuality(s,s.skillId,stats,stats?.gemLayout)});
   // CalcTools.lua adds constant stats to the level row, including Revenants' base limit.
   const values={...source?.pob?.constantStats};
   for(const [stat,value] of Object.entries(row?.statValues||{}))values[stat]=(values[stat]||0)+value;
@@ -249,7 +249,7 @@ function automaticActionData(s,r){
   const index=Math.max(0,Math.min(source.cap-1,level-1));
   const values={...source.constantStats,...source.levelRows[index].statValues};
   for(const [stat,perQuality] of Object.entries(source.qualityStats||{})){
-    values[stat]=(values[stat]||0)+Math.trunc(perQuality*(s.gemQuality?.[skill.id]||0));
+    values[stat]=(values[stat]||0)+Math.trunc(perQuality*effectiveGemQuality(s,skill.id,r,r?.gemLayout));
   }
   const kind=skill.id===CONVOCATION?'convocation':skill.effects.automaticUse.kind;
   return {skill,source,index,values,kind};

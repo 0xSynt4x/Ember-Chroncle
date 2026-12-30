@@ -96,8 +96,9 @@ test('汲取 = Damage on Full Life: More damage while at full life',()=>{
   assert.equal(supportBonuses(linked('leech',1)).fullLifeMore,1.2);assert.equal(supportBonuses(linked('leech',20)).fullLifeMore,1.34);
   assert.equal(canSupport(gem('leech'),skill('fireball')),false,'attack only');
 });
-test('投射增幅 = Faster Projectiles: projectile damage only',()=>{
-  assert.equal(Math.round(supportBonuses(linked('projectiles',1,0,'split')).projectileMore*100),120);assert.equal(Math.round(supportBonuses(linked('projectiles',20,0,'split')).projectileMore*100),129);
+test('投射增幅 = Faster Projectiles: increased projectile damage and speed',()=>{
+  assert.equal(Math.round(supportBonuses(linked('projectiles',1,0,'split')).increased.projectile*100),20);assert.equal(Math.round(supportBonuses(linked('projectiles',20,0,'split')).increased.projectile*100),29);
+  assert.equal(Math.round(supportBonuses(linked('projectiles',20,0,'split')).projectileSpeedPct*100),69);
   assert.equal(canSupport(gem('projectiles'),skill('cleave')),false);
 });
 test('启迪已随 28 个自创机制辅助一并删除',()=>{

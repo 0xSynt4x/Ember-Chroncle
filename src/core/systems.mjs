@@ -22,6 +22,7 @@ import {LOOT_TUNING} from './loot-tuning.mjs';
 import {exertingWarcryCount} from '../skills/active-effects.mjs';
 import {clamp} from './util.mjs';
 import {allocateEntityId} from './entity-ids.mjs';
+import {inspirationChargesAt,lowestResonance} from '../skills/support-state.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 export const GEM_IDS=[...new Set([
@@ -34,6 +35,21 @@ export const newGems=()=>Object.fromEntries(GEM_IDS.map(id=>[id,{level:1,xp:0}])
 export const gemXpForLevel=level=>level>=20?0:Math.round(250*2**(level-1));
 export {gemTrainingCap};
 export const gemProgress=(s,id)=>s.gems?.[id]||{level:1,xp:0};
+// PoB CalcOffence Point Blank distance ramp: 30% more at distance <=10,
+// scaling to 0 at 35 and 30% less at 120. Returns the signed fraction.
+export function pointBlankMore(distance){
+  const ramp=[[10,1],[35,0],[120,-1]];
+  const d=Math.max(0,distance??35);
+  let factor;
+  if(d<=ramp[0][0])factor=1;
+  else if(d>=ramp[2][0])factor=-1;
+  else{
+    const [x1,y1]=d<=ramp[1][0]?ramp[0]:ramp[1];
+    const [x2,y2]=d<=ramp[1][0]?ramp[1]:ramp[2];
+    factor=y1+(y2-y1)*(d-x1)/(x2-x1);
+  }
+  return .3*factor;
+}
 const shieldTransfers = TREE_NODES.filter(node => node.effect === 'necromanticAegis').map(node => node.id);
 const gemPassives = TREE_NODES.flatMap(node => Object.entries(node.stats)
   .filter(([key]) => key.endsWith('GemLevel')).map(([key, value]) => ({id:node.id, key, value})));
@@ -64,7 +80,41 @@ export function gemLevelInfo(s, id = s.skillId, stats, layout) {
     entry.definitionId === id && entry.instanceId &&
     ['main','active','non-main'].includes(entry.status))
     ?? (sockets.mainDefinitionId === id || sockets.active.includes(id));
-  return resolveGemLevel(dataId, base, stats ?? gemEquipmentStats(s), socketed);
+  const resolved = resolveGemLevel(dataId, base, stats ?? gemEquipmentStats(s), socketed);
+  // Empower/Eclipse main path: linked supports raise the active gem's
+  // effect level (requirements still read the body level only).
+  if (id === s.skillId && sockets.mainActive !== false
+    && !GEM_LEVEL_DATA[dataId]?.sourceSkillDefinition?.support) {
+    const bonus = linkedActiveGemBonuses(s, stats, sockets).level;
+    if (bonus) {
+      resolved.bonus += bonus;
+      resolved.level = Math.max(1, Math.min(resolved.cap, base + resolved.bonus));
+    }
+  }
+  return resolved;
+}
+// Empower/Enhance (and Eclipse/awakened variants) read straight from the
+// linked supports' PoB level rows, so the main skill path and the PoB
+// preview path can never disagree. Grant-sourced supports count too.
+export function linkedActiveGemBonuses(s, stats, layout) {
+  const sockets = layout ?? stats?.gemLayout ?? socketInfo(s, stats);
+  let level = 0, quality = 0;
+  for (const id of effectiveSupports(s, sockets)) {
+    if (id === s.skillId) continue;
+    const row = GEM_LEVEL_DATA[id]?.sourceLevelRows;
+    if (!row?.length) continue;
+    const source = supportSource(s, id, stats, sockets);
+    if (!source) continue;
+    const values = row[Math.min(row.length, Math.max(1, source.level)) - 1]?.statValues ?? {};
+    level += values['supported_active_skill_gem_level_+'] || 0;
+    quality += values['supported_active_skill_gem_quality_%'] || 0;
+  }
+  return {level, quality};
+}
+export function effectiveGemQuality(s, id = s.skillId, stats, layout) {
+  const base = Math.max(0, Math.trunc(s.gemQuality?.[id]) || 0);
+  if (id !== s.skillId) return base;
+  return base + linkedActiveGemBonuses(s, stats, layout).quality;
 }
 export const effectiveGemLevel = (s, id, stats, layout) => gemLevelInfo(s, id, stats, layout).level;
 // Compare trained gems after level modifiers with the fixed level on the item.
@@ -144,7 +194,7 @@ export function nativeSkillDamage(s,skill=skillFor(s),stats,part){
   const index = effectiveGemLevel(s, skill.id, stats) - 1;
   if (skill.effects.damageBase === 'pob-gem-level-rows' && source?.sourceLevelRows) {
     const level=Math.max(1,Math.min(source.sourceLevelRows.length,index+1));
-    const quality=Math.max(0,Math.trunc(s.gemQuality?.[skill.id]||0));
+    const quality=effectiveGemQuality(s,skill.id,stats);
     // Early skills: conversion/repeat/chances in skill.effects must match
     // this gem level/quality for the engine reads later in this pass.
     refreshSourceSkillEffects(skill,level,quality);
@@ -280,20 +330,96 @@ function addedGemDamage(s, source, index) {
   const scale = damageScale(s, source, index);
   return {min:Math.round(scale * source.min[index]), max:Math.round(scale * source.max[index])};
 }
+// Real conditional state for support stat rules (batch 5). Every
+// condition key in pob-support-stat-rules reads live combat state here;
+// a missing key used to silently zero the line (Bloodlust vs bleeding,
+// Inspiration charges, Trinity resonance, Executioner vs low life...).
+export function supportConditionContext(s, stats) {
+  const e = s.enemy;
+  const alive = Boolean(e && e.hp > 0);
+  const ailment = kind => alive && (e.ailments || []).some(a =>
+    a.kind === kind && a.remaining > 0 && a.rate > 0);
+  const fullLife = stats?.fullLife || stats?.maxHp || 0;
+  const leeching = pool => (s.leech?.[pool] || []).some(i =>
+    i.remaining > 1e-9 && i.rate > 1e-9 && i.time > 1e-9);
+  const elusiveUntil = s.elusiveUntil || 0;
+  return {
+    permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
+    minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length,
+    exertingWarcries:exertingWarcryCount(s),
+    frenzyCharges:s.charges?.stacks?.frenzy?.length||0,
+    powerCharges:s.charges?.stacks?.power?.length||0,
+    enduranceCharges:s.charges?.stacks?.endurance?.length||0,
+    intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0)),
+    arcaneSurge:(s.arcaneSurgeUntil||0)>s.elapsed
+      ?1+(stats?.arcaneSurgeEffectPct||0)+((s.arcaneSurgeEffectUntil||0)>s.elapsed?s.arcaneSurgeEffectBonus||0:0):0,
+    bleeding:ailment('bleed') ? 1 : 0,
+    burning:(ailment('ignite') || ailment('burn')) ? 1 : 0,
+    chilled:alive && e.chillTime > 0 ? 1 : 0,
+    enemyLowLife:alive && e.hp <= e.maxHp * .5 ? 1 : 0,
+    poisonStacks:alive ? (e.ailments || []).filter(a =>
+      a.kind === 'poison' && a.remaining > 0 && a.rate > 0).length : 0,
+    inspirationCharges:inspirationChargesAt(s),
+    lowestResonance:lowestResonance(s, 'resonance'),
+    lowestUnholyResonance:lowestResonance(s, 'unholyResonance'),
+    lowLife:stats?.countAsLowLife || (fullLife > 0 && s.playerHp <= fullLife * .5) ? 1 : 0,
+    maxLife:fullLife,
+    fullEnergyShield:(stats?.barrierMax || 0) > 0 && (s.barrier || 0) >= stats.barrierMax ? 1 : 0,
+    leechingLife:leeching('life') ? 1 : 0,
+    leechingMana:leeching('mana') ? 1 : 0,
+    leechingEnergyShield:leeching('energyShield') ? 1 : 0,
+    rage:s.rage?.value || 0,
+    ward:(s.wardBrokenUntil || 0) <= s.elapsed ? stats?.ward || 0 : 0,
+    elusive:elusiveUntil > s.elapsed ? 1 : 0,
+    elusiveScale:elusiveUntil > s.elapsed
+      ? Math.max(0, (s.elusivePeak || 1) - .2 * (s.elapsed - (s.elusiveAt || s.elapsed))) : 0,
+    lifetap:(s.lifetapUntil || 0) > s.elapsed ? 1 : 0,
+    innervated:(s.innervatedUntil || 0) > s.elapsed ? 1 : 0,
+    trauma:(s.traumaEnds || []).filter(end => end > s.elapsed).length,
+    momentum:s.momentumStacks || 0,
+    channelling:s.channelSkillId && (s.channelSeconds || 0) > 0 ? 1 : 0,
+    channelMs:Math.floor((s.channelSeconds || 0) * 1000),
+    instant:skillFor(s)?.tags?.includes('瞬发') ? 1 : 0,
+    consumedCorpseRecently:s.elapsed - (s.recent?.consumeCorpse ?? -99) <= 4 ? 1 : 0,
+    unreservedMana:Math.max(0, (stats?.manaCap ?? stats?.maxMana ?? 0)),
+    reservedMana:Math.max(0, (stats?.maxMana ?? 0) - (stats?.manaCap ?? stats?.maxMana ?? 0)),
+    maxMana:stats?.maxMana ?? 0,
+    // Point Blank reads the real enemy distance; no enemy is the
+    // neutral 35-unit point, never the close-range maximum.
+    pointBlankMore:1 + pointBlankMore(alive ? e.distance ?? 35 : 35),
+    closeCombatScale:alive ? Math.max(0, Math.min(1, 1 - ((e.distance ?? 5) - 5) / 35)) : 0,
+    keystones:(s.allocated || []).filter(id =>
+      TREE_NODES.find(node => node.id === id)?.kind === 'keystone').length,
+  };
+}
+export function supportConditionSignature(s, stats) {
+  const c = supportConditionContext(s, stats);
+  return [c.bleeding,c.burning,c.chilled,c.enemyLowLife,
+    Math.min(20,c.poisonStacks),c.inspirationCharges,
+    Math.floor(c.lowestResonance/5),c.lowestResonance>=25?1:0,
+    Math.floor(c.lowestUnholyResonance/10),c.lowestUnholyResonance>=25?1:0,
+    c.lowLife,c.fullEnergyShield,c.leechingLife,c.leechingMana,
+    c.leechingEnergyShield,Math.floor(c.rage/10),c.elusive,
+    Math.round(c.pointBlankMore*20),c.trauma,c.momentum,
+    c.consumedCorpseRecently].join(',');
+}
 const supportBonusCache=new WeakMap();
 export function supportBonuses(s, stats, excludeId){
+  const conditionSignature = stats && !excludeId
+    ? supportConditionSignature(s, stats) : null;
   if(stats&&!excludeId){
     const hit=supportBonusCache.get(s);
-    if(hit&&hit.stats===stats&&hit.elapsed===s.elapsed)return hit.bonuses;
+    if(hit&&hit.stats===stats&&hit.elapsed===s.elapsed
+      &&hit.conditionSignature===conditionSignature)return hit.bonuses;
   }
   const b={
-    damage:1,speed:1,hp:1,crit:0,multi:0,critMore:1,leech:0,
+    damage:1,speed:1,hp:1,crit:0,multi:0,critMore:1,leech:0,durationMore:1,durationIncreased:0,ailmentDurationMore:1,ailmentDurationIncreased:0,
     repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
     bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
     elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
     physicalToFire:0,addedPhysical:{min:0,max:0},addedFire:{min:0,max:0},addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
     meleePhysicalMore:1,meleePhysicalIncreased:0,
-    increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0},
+    increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0,ignite:0,area:0,attack:0,channel:0},
     more:{physical:1,elemental:1,spell:1,melee:1,fire:1,cold:1,lightning:1,chaos:1},brutality:0,
     // speed / on-hit / conditional
     attackSpeed:1,castSpeed:1,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,
@@ -328,12 +454,16 @@ export function supportBonuses(s, stats, excludeId){
     const value = source?.values?.[0][index];
     const percent = value / 100;
     switch(id){
-      case 'haste':b.attackSpeed*=1+percent;b.increased.all+=q;break;
+      case 'haste':b.attackSpeed+=percent+q;break; // quality: attack speed
       // Increased Critical Strikes: +1% increased crit per 1% quality.
       case 'precision':b.crit+=percent+qualityInc(quality,1);b.increased.all+=q;break;
       case 'guard':b.lifeOnHit+=value+Math.trunc(quality*.5);break;
       case 'leech':b.fullLifeMore*=1+percent;b.increased.all+=q;break;
-      case 'projectiles':b.projectileMore*=1+percent;break;
+      case 'projectiles': // Faster Projectiles: increased damage + speed, not more
+        b.increased.projectile+=percent;
+        b.projectileSpeedPct=(b.projectileSpeedPct||0)
+          +source.sourceLevelRows[index].statValues['base_projectile_speed_+%']/100+q;
+        break;
       case 'force':b.ruthless=percent;b.increased.all+=q;break;
       case 'phys-to-light':b.physicalToLightning+=percent;b.increased.physical+=q;break;
       case 'cold-to-fire':b.coldToFire+=percent;b.increased.cold+=q;break;
@@ -346,13 +476,22 @@ export function supportBonuses(s, stats, excludeId){
         b.igniteChance+=source.constantStats['base_chance_to_ignite_%']/100;
         b.combustionFireResist=source.constantStats['ignites_apply_fire_resistance_+']/100;
         b.more.fire*=1+percent;b.increased.fire+=q;break;
-      case 'burning-damage':b.igniteMore*=1+percent;b.increased.fire+=q;break;
-      case 'hypothermia':b.chilledMore*=1+percent;break;
+      case 'burning-damage':b.igniteMore*=1+percent;b.increased.ignite+=q;break; // quality: burn damage
+      case 'hypothermia':
+        b.chilledMore*=1+percent;
+        b.dotTyped={...(b.dotTyped||{}),cold:(b.dotTyped?.cold??1)*(1+percent)};
+        b.chill={...(b.chill||{}),durationPct:(b.chill?.durationPct||0)+qualityInc(quality,1.5)};
+        if(s.enemy?.chillTime>0)b.freezeChance=(b.freezeChance||0)+.2;
+        break;
       case 'deadly-ailments':b.hitMore*=.2;b.ailmentMore*=1+percent;b.increased.dot+=q;break;
-      case 'unbound-ailments':b.ailmentMore*=1+percent;b.ailmentDuration*=1+source.values[1][index]/100+q;break;
+      case 'unbound-ailments':
+        b.ailmentMore*=1+percent;
+        b.ailmentDurationIncreased+=source.values[1][index]/100+q;
+        b.nonDamagingAilmentEffect=(b.nonDamagingAilmentEffect||0)+source.values[1][index]/100;
+        break;
       case 'vile-toxins':b.poisonMore*=1+percent;b.poisonHitMorePerStack+=.05;b.poisonHitStackLimit=source.values[1][index];b.increased.poison+=q;break;
-      case 'crit-damage':b.multi+=percent;b.increased.all+=q;break;
-      case 'faster-casting':b.castSpeed*=1+percent;b.increased.spell+=q;break;
+      case 'crit-damage':b.multi+=percent+q;break; // quality: crit multiplier
+      case 'faster-casting':b.castSpeed+=percent+q;break; // quality: cast speed
       case 'minion-damage':
         b.minionSupport.damageMore*=1+percent;
         b.minionSupport.lifeMore*=1+source.constantStats['support_minion_damage_minion_life_+%_final']/100;
@@ -430,8 +569,8 @@ export function supportBonuses(s, stats, excludeId){
         b.minionSupport.freshMeat.adrenalinePhysicalDamageReduction=.1;
         b.minionSupport.criticalStrikeChancePct+=qualityInc(quality,source.qualityStats['minion_critical_strike_chance_+%']);
         break;
-      case 'more-duration':b.duration*=1+percent+q;break;
-      case 'less-duration':b.duration*=1+percent-q;b.damage*=1+source.values[1][index]/100;break;
+      case 'more-duration':b.durationIncreased+=percent+q;break;
+      case 'less-duration':b.durationMore*=1+percent+qualityInc(quality,-.5);b.damage*=1+source.values[1][index]/100;break;
       case 'melee-physical':{
         const more=1+percent;
         b.more.physical*=more;b.bleedPhysicalMore*=more;b.poisonPhysicalMore*=more;
@@ -451,7 +590,7 @@ export function supportBonuses(s, stats, excludeId){
         b.addedChaos.min+=added.min;b.addedChaos.max+=added.max;break;
       }
       case 'bleed-support':b.bleedChance+=.25;b.bleedMore*=1+percent;b.increased.bleed+=q;break;
-      case 'swift-affliction':b.dotMore*=1+percent;b.duration*=.75;b.ailmentDuration*=.75;b.increased.dot+=q;break;
+      case 'swift-affliction':b.dotMore*=1+percent;b.durationMore*=.75;b.ailmentDurationMore*=.75;b.increased.dot+=q;break;
       case 'echo':
         b.repeat=2;b.repeatMultipliers=[1,1];b.speed*=1+percent;b.increased.spell+=q;break;
       case 'multistrike':{
@@ -469,19 +608,7 @@ export function supportBonuses(s, stats, excludeId){
     if (source?.sourceSkillDefinition?.support && !handAuthoredSupportIds.has(id)) {
       applyPobSupportSourceEffects(b, pobSupportRuntimeEffect(id, lv, quality,
         s.actorLevel ?? source.requirements[index]),
-        {permanentMinions:(s.allies?.units??[]).filter(u=>u.hp>0).length,
-         minionCount:(s.allies?.units??[]).filter(u=>u.hp>0).length,
-         // Charged Traps/Mines per-charge lines read live charge counts.
-         // Overexertion / exerted-attack support lines scale by the
-         // distinct warcries currently exerting.
-         exertingWarcries:exertingWarcryCount(s),
-         frenzyCharges:s.charges?.stacks?.frenzy?.length||0,
-         powerCharges:s.charges?.stacks?.power?.length||0,
-         // Intensity stacks (base cap 3, +maxIntensityBonus from the
-         // Intensity cluster notable) scale Intensify/Pinpoint lines.
-         intensity:Math.min(s.intensityStacks||0,3+(stats?.maxIntensityBonus||0)),
-         arcaneSurge:(s.arcaneSurgeUntil||0)>s.elapsed
-           ?1+(stats?.arcaneSurgeEffectPct||0)+((s.arcaneSurgeEffectUntil||0)>s.elapsed?s.arcaneSurgeEffectBonus||0:0):0});
+supportConditionContext(s, stats));
     }
   }
   // Trap/mine supports (wired 2026-12-27): fold the deployment
@@ -511,7 +638,11 @@ export function supportBonuses(s, stats, excludeId){
     if (b.projectiles) b.projectiles = {...b.projectiles, pierce:0, fork:0, additionalForks:0, chains:0};
     b.additionalChains = 0;
   }
-  if(stats&&!excludeId)supportBonusCache.set(s,{stats,elapsed:s.elapsed,bonuses:b});
+  // Increased duration sums in one pool, more/less duration multiplies
+  // per source; socket order must not change the result.
+  b.duration=(b.durationMore??1)*(1+(b.durationIncreased||0));
+  b.ailmentDuration=(b.ailmentDurationMore??1)*(1+(b.ailmentDurationIncreased||0));
+  if(stats&&!excludeId)supportBonusCache.set(s,{stats,elapsed:s.elapsed,conditionSignature,bonuses:b});
   return b;
 }
 export function generateMap(s,tier=1,rarity='normal',layout){

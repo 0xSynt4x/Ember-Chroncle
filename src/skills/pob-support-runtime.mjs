@@ -160,9 +160,10 @@ function specialEffects(target, runtime, context) {
     case 'SupportIronWill': applyValue(target, 'increased.spell', 'add', Math.floor((context.strength ?? 0) / 5) / 100); break;
     case 'SupportIronGrip': applyValue(target, 'increased.physical', 'add', Math.floor((context.strength ?? 0) / 5) / 100); break;
     case 'SupportPointBlank':
-      // The encounter has no travel distance. The caller can supply an explicit
-      // factor for a projectile phase, otherwise use the close-range endpoint.
-      target.projectileMore = (target.projectileMore ?? 1) * (context.pointBlankMore ?? 1.3);
+      // Distance ramp supplied by the caller from the real enemy
+      // distance; without one the neutral point applies, never the
+      // close-range maximum by default.
+      target.projectileMore = (target.projectileMore ?? 1) * (context.pointBlankMore ?? 1);
       break;
   }
   if (runtime.grantedEffectId) {
@@ -209,6 +210,13 @@ export function applyPobSupportSourceEffects(target, runtime, context = {}) {
 
 /** Accept links returned by resolvePobSupportLinks/Group or plain candidates.
  * Pass the engine's fresh supportBonuses accumulator to use its defaults. */
+export function finalizeSupportDuration(target) {
+  target.duration = (target.durationMore ?? 1) * (1 + (target.durationIncreased || 0));
+  target.ailmentDuration = (target.ailmentDurationMore ?? 1)
+    * (1 + (target.ailmentDurationIncreased || 0));
+  return target;
+}
+
 export function pobLinkedSupportBonuses(links, context = {}, target = {}) {
   for (const link of links) {
     const candidate = link.candidate ?? link;
@@ -221,7 +229,7 @@ export function pobLinkedSupportBonuses(links, context = {}, target = {}) {
       target.partners[runtime.primaryEffectId] = [...link.partnerIds];
     }
   }
-  return target;
+  return finalizeSupportDuration(target);
 }
 
 /** Prepare each instance against its own current resources and simulation

@@ -3,6 +3,7 @@ import {activeSource, damageGems, sourceTiming} from './pob-active-source.mjs';
 import {pobActiveEncounter, applyPobActiveDot} from './pob-active-damage.mjs';
 import {baneLinkedHexes} from './curse-gems.mjs';
 import {capitalize as startsWithUppercase} from '../core/util.mjs';
+import {effectiveGemQuality} from '../core/systems.mjs';
 
 const gems = new Map(damageGems.map(gem => [gem.id, gem]));
 const types = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
@@ -43,7 +44,7 @@ function addedParts(stats, support, attack, bow) {
 export function combatSource(state, skill, stats) {
   const gem = gems.get(skill.id);
   if (!gem) return null;
-  return activeSource(gem, {level:stats.gemLevel, quality:state.gemQuality[skill.id] || 0, actorLevel:state.actorLevel});
+  return activeSource(gem, {level:stats.gemLevel, quality:effectiveGemQuality(state, skill.id, stats, stats?.gemLayout), actorLevel:state.actorLevel});
 }
 
 export function combatInterval(source, stats, speedMultiplier, instanceState) {

@@ -189,7 +189,7 @@ function onHit(bonuses, state, event, result, random) {
   if (event.melee && bonuses.excommunicateMs) result.excommunicateMs = bonuses.excommunicateMs;
   if (event.melee && bonuses.combatRush) result.combatRush = {...bonuses.combatRush};
   if (event.critical && succeeds(bonuses.elusive?.onCritChance, random)) result.gainElusive = true;
-  if (bonuses.decayDps) result.decay = {dps: bonuses.decayDps, durationMs: 10000};
+  if (bonuses.decayDps) result.decay = {dps: bonuses.decayDps, durationMs: 8000};
   if (bonuses.mirage?.onHit) result.mirage = {...bonuses.mirage};
   if (bonuses.cruelty?.onHit) result.cruelty = {...bonuses.cruelty};
   if (event.attack && succeeds(bonuses.impale?.chance, random)) {

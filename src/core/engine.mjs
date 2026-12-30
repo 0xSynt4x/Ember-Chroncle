@@ -99,7 +99,9 @@ import {post319GemVersion} from '../data/version-exclusions.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
 import {skillWeaponReason, canSupport, skillFor, skillForId, supportsConflict} from '../skills/skill-data.mjs';
 
-import {random, newGems, gemDamageMultiplier, effectiveGemLevel, nativeSkillDamage, gemXpForLevel, gemTrainingCap, supportBonuses, gemCostInfo, minionReservation, activeSupportIds, generateMap, addMapMod, rollMap, mapBonuses, mapLevel, experienceSafeRange, experienceRewards, currentArea, storeMap, unlockMaps, rollCurrencyDrops, validateSystems, GEM_IDS} from './systems.mjs';
+import {random, newGems, gemDamageMultiplier, effectiveGemLevel, effectiveGemQuality, pointBlankMore, supportConditionSignature, nativeSkillDamage, gemXpForLevel, gemTrainingCap, supportBonuses, gemCostInfo, minionReservation, activeSupportIds, generateMap, addMapMod, rollMap, mapBonuses, mapLevel, experienceSafeRange, experienceRewards, currentArea, storeMap, unlockMaps, rollCurrencyDrops, validateSystems, GEM_IDS} from './systems.mjs';
+import {newSupportState, noteInspirationMana, noteResonanceHit, validateSupportState} from '../skills/support-state.mjs';
+export {pointBlankMore} from './systems.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/pob-persistent-effect-rules.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
@@ -632,6 +634,7 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   s.placedBanner=null;
   s.recoup=newRecoup();
   s.recent={};
+  s.supportState=newSupportState();
   s.wardBrokenUntil=0;
   s.clearProgress=0;
   if(s.leagueUi?.ultimatum){s.leagueUi.ultimatum=null;s.leagueUi.ultimatumForce=0;
@@ -1637,7 +1640,7 @@ function statsFingerprint(s,context){
       Math.min(20,(s.enemy.ailments||[])
         .filter(ailment=>ailment.kind==='poison'&&ailment.remaining>0)
         .length)]:null,
-    s.channelSkillId,Math.floor(s.channelSeconds||0),
+    s.channelSkillId,Math.floor(s.channelSeconds||0),supportConditionSignature(s),
     s.ascSys?[s.ascSys.gale,s.ascSys.bark,s.ascSys.fanatic,
       s.ascSys.fanaticUntil>s.elapsed,s.ascSys.unboundFury,
       s.ascSys.unboundUntil>s.elapsed,s.ascSys.shrine?.id,
@@ -1669,21 +1672,6 @@ export function getStats(s, context){
   if (!byContext){byContext=new Map();statsCache.set(s,byContext);}
   byContext.set(key,{fingerprint,stats});
   return stats;
-}
-// PoB CalcOffence Point Blank distance ramp: 30% more at distance <=10,
-// scaling to 0 at 35 and 30% less at 120.
-export function pointBlankMore(distance){
-  const ramp=[[10,1],[35,0],[120,-1]];
-  const d=Math.max(0,distance??30);
-  let factor;
-  if(d<=ramp[0][0])factor=1;
-  else if(d>=ramp[2][0])factor=-1;
-  else{
-    const [x1,y1]=d<=ramp[1][0]?ramp[0]:ramp[1];
-    const [x2,y2]=d<=ramp[1][0]?ramp[1]:ramp[2];
-    factor=y1+(y2-y1)*(d-x1)/(x2-x1);
-  }
-  return .3*factor;
 }
 function calculateStats(s,inactiveEquipment={},context){
   // A support-converted trap/mine skill counts as a trap/mine skill
@@ -2597,6 +2585,17 @@ function calculateStats(s,inactiveEquipment={},context){
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
   if(support.manaRegenPct)result.manaRegen*=1+support.manaRegenPct;
+  // Support penetration (Fire/Cold/Lightning/Elemental/Trinity) folds
+  // into the same channels equipment penetration uses in outgoing().
+  if(support.penetration)for(const type of ['fire','cold','lightning','chaos'])
+    if(support.penetration[type])result[type+'Penetration']=(result[type+'Penetration']||0)+support.penetration[type];
+  if(support.nonDamagingAilmentEffect)
+    result.nonDamagingAilmentEffect+=support.nonDamagingAilmentEffect;
+  if(support.chill?.durationPct)
+    result.chillDurationPct=(result.chillDurationPct||0)+support.chill.durationPct;
+  if(support.freezeChance)result.freezeChance+=support.freezeChance;
+  if(support.projectileSpeedPct)
+    result.projectileSpeedPct=(result.projectileSpeedPct||0)+support.projectileSpeedPct;
   // Cluster folds that read linked-support fields (repeat count, extra
   // chains) run here, after supportBonuses resolves them.
   if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
@@ -3032,7 +3031,7 @@ function calculateStats(s,inactiveEquipment={},context){
     const type=nativeDot.type||'chaos',isElement=['fire','cold','lightning'].includes(type);
     const increased=baseDamagePct+(result[`${type}Pct`]||0)+(result[`${type}DotPct`]||0)+(skill.tags.includes('范围')?result.areaPct:0)+(nativeDot.spellDamage&&!isMinion?result.spellDamagePct:0)+(nativeDot.projectileDamage?result.projectilePct:0)+(isElement?result.elementalDamagePct:0)+result.dotPct+
       (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0);
-    let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1);
+    let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1)*(support.dotTyped?.[type]||1);
     more*=(1+(result[`${type}MorePct`]||0))*(isElement?1+(result.elementalMorePct||0):1)*(type==='physical'?1+(result.physicalDotMorePct||0):1);
     if(isElement)more*=support.more?.elemental||1;
     if(nativeDot.spellDamage&&!isMinion)more*=support.more?.spell||1;
@@ -3040,9 +3039,25 @@ function calculateStats(s,inactiveEquipment={},context){
     if(type==='fire')more*=support.igniteMore||1;
     const suppressed=!allowsDamage(result,type)||(support.brutality&&type!=='physical')||(support.voidManip&&isElement);
     result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
-    const skillQuality=s.gemQuality?.[skill.id]||0;
+    const skillQuality=effectiveGemQuality(s,skill.id,result,layout);
     const baseDuration=nativeDot.durationStat?(result.sourceSkillStats?.[nativeDot.durationStat]??0)/1000:nativeDot.duration||0;
     result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1)*(result.skillDurationFactor??1));
+  }
+  // Decay support: base chaos DoT scaled like a native chaos DoT
+  // (increased damage/chaos/DoT pool, more damage/chaos/DoT sources).
+  // Panel and the on-hit application read this one rate.
+  result.decayRate=0;
+  if(support.decayDps>0&&!isMinion&&!support.brutality){
+    const increased=baseDamagePct+(result.chaosPct||0)+result.dotPct
+      +(skill.tags.includes('范围')?result.areaPct:0)
+      +(skill.tags.includes('投射物')?(result.projectilePct||0)+(support.increased?.projectile||0):0)
+      +(support.increased?.all||0)+(support.increased?.chaos||0)+(support.increased?.dot||0);
+    const more=support.damage*(1-map.lessDamage)*(support.dotMore||1)
+      *(support.more?.chaos||1)*(support.moreTyped?.chaos||1)
+      *(support.dotTyped?.chaos||1)*(1+(result.moreDamagePct||0))
+      *(1+(result.chaosMorePct||0));
+    result.decayRate=Math.max(0,support.decayDps*skill.power
+      *Math.max(0,1+increased)*more*dotMultiplier(result,'chaos'));
   }
   result.damage=round(result.damage);
   result.regen=(result.regen+result.fullLife*result.lifeRegenPct)*(1+(result.lifeRegenRatePct||0))*(1-map.lessRegen)*(result.eternalYouth?.5:1);result.resistance-=map.resistLoss;
@@ -3365,7 +3380,7 @@ function calculateStats(s,inactiveEquipment={},context){
             hitsPerSecond*Math.max(0,result.nativeDotDuration))
           :result.nativeDotRate;
       }
-      if(support.decayDps>0)parts.decay=support.decayDps;
+      if(result.decayRate>0)parts.decay=result.decayRate;
     }
     result.dotDpsParts=Object.fromEntries(Object.entries(parts)
       .map(([k,v])=>[k,round(Math.max(0,v))]));
@@ -4774,6 +4789,26 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     });
     if(granted)s.tinctureAdjacentAt=s.elapsed;
   }
+  // Decay support inflicts on hit: 8 seconds, one instance, strongest
+  // refreshes (duration modifiers do not apply to Decay).
+  if(stats.decayRate>0&&e.hp>0){
+    const rate=stats.decayRate*damageRoll*repeatScale
+      *(support.deploymentDamageScale||1)
+      *(support.fullLifeMore>1&&fullLife?support.fullLifeMore:1);
+    const existing=(e.ailments||[]).find(a=>a.kind==='decay'&&a.decaySupport);
+    if(existing){existing.rate=Math.max(existing.rate,rate);existing.remaining=8;}
+    else{const applied=addAilment(e,'decay',rate,8);if(applied)applied.decaySupport=1;}
+  }
+  // Trinity / Unholy Trinity resonance from this hit's highest type.
+  if((support.trinity||support.unholyTrinity)&&e.hp>0){
+    const parts=stats.damageParts||{};
+    const max=Math.max(0,...Object.values(parts));
+    if(max>0){
+      const highest=Object.keys(parts).filter(type=>parts[type]>=max*(1-1e-9));
+      if(support.trinity)noteResonanceHit(s,'resonance',highest);
+      if(support.unholyTrinity)noteResonanceHit(s,'unholyResonance',highest);
+    }
+  }
   const alchemist=alchemistGround(s,e);
   if(alchemist?.flaskCharges&&s.elapsed-(e.alchemistFlaskAt??-99)>=3){
     e.alchemistFlaskAt=s.elapsed;
@@ -4885,7 +4920,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
   }
   const kineticismBleed=stats.kineticism&&isAttack&&skill.tags.includes('投射物');
-  const bleedChance=skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance+(kineticismBleed?1:0)
+  const bleedChance=support.cannotBleed?0:skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance+(kineticismBleed?1:0)
     +(crit?stats.bleedChanceOnCrit||0:0)):0;
   let inflictedBleed=false;
   if(canAilment&&!damagingBlocked&&bleedChance>0&&stats.ailmentRates.bleed>0&&random(s)<bleedChance){
@@ -7687,6 +7722,8 @@ function advanceGameLoop(s,seconds){
           }
           continue;
         }
+        if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.inspiration?.threshold)
+          noteInspirationMana(s,actionSupport.inspiration,actionStats.manaCost);
         if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.arcaneSurge?.threshold){
           const spentBy=s.arcaneSurgeSpentByInstance??(s.arcaneSurgeSpentByInstance={});
           const total=(spentBy[context.instance.id]||0)+actionStats.manaCost;
@@ -9363,6 +9400,7 @@ export function deserializeGame(text){
     ||Array.isArray(raw.arcaneSurgeSpentByInstance)
     ||Object.entries(raw.arcaneSurgeSpentByInstance).some(([id,v])=>!Object.hasOwn(raw.gemInstances,id)||!finite(v,0,1e6)))
     throw Error('秘术增强累计无效。');
+  validateSupportState(raw, raw.elapsed, finite);
   if(raw.channelSkillId===undefined)raw.channelSkillId=null;
   if(raw.channelSkillId!==null&&typeof raw.channelSkillId!=='string')throw Error('引导状态无效。');
   for(const key of ['channelSeconds','channelSecondAcc']){
