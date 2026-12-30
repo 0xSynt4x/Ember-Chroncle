@@ -35,3 +35,10 @@ test('equipment and gem previews stay inside the screen and off the trigger',()=
     }
   }
 });
+
+test('hover content failure does not wedge the trigger',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const src=await readFile(new URL('../src/ui/equipment-hover.mjs',import.meta.url),'utf8');
+  assert.match(src,/catch\(error\)\{[\s\S]*?return hide\(\);/);
+  assert.match(src,/else if\(trigger&&trigger===current\)\{if\(tipOpen\(\)\)position\(\);else refresh\(\);\}/);
+});

@@ -80,11 +80,21 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
       tip.dataset.compareNear=compareNearSide(near,left,tip.offsetWidth);
     }else delete tip.dataset.compareNear;
   }
+  const tipOpen=()=>popovers?tip.matches(':popover-open'):!tip.hidden;
   function refresh(){
     if(!current)return;
     if(!current.isConnected||!current.matches(selector))return hide();
-    const equipment=current.matches(items),item=equipment&&getItem(current.dataset.id);
-    const next=equipment?(item&&content(item,current,advanced)):extraContent(current);
+    let next,equipment;
+    try{
+      equipment=current.matches(items);
+      const item=equipment&&getItem(current.dataset.id);
+      next=equipment?(item&&content(item,current,advanced)):extraContent(current);
+    }catch(error){
+      // 内容生成抛错不能把 current 卡死：清掉触发器，下次移入重试，
+      // 否则该格此后怎么悬停都不出弹窗（2026-12-31 项链无弹窗）。
+      console.error('equipment hover content failed',error);
+      return hide();
+    }
     if(!next)return hide();
     tip.className=`equipment-tooltip ${equipment?'equipment-preview':extraClass?.(current)||'gem-tooltip'}`;
     if(next!==html){tip.innerHTML=html=next;}
@@ -102,7 +112,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
       const description=trigger.getAttribute('aria-describedby');
       trigger.setAttribute('aria-describedby',description?`${description} ${tip.id}`:tip.id);
       refresh();tip.scrollTop=0;
-    }
+    }else if(!tipOpen())refresh();
     keyboard=!!current&&focus;
   }
   function toggleExtra(trigger,open,focus=true){
@@ -127,7 +137,7 @@ export function equipmentHover({getItem,content,extraSelector,extraContent,extra
     pointerX=event.clientX;
     const trigger=event.target.closest(selector);
     if(trigger&&trigger!==current)show(trigger,false);
-    else if(trigger&&trigger===current)position();
+    else if(trigger&&trigger===current){if(tipOpen())position();else refresh();}
   });
   document.addEventListener('pointermove',event=>{
     if(event.pointerType==='touch'||!current?.matches(items))return;
