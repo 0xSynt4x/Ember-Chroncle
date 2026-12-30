@@ -59,3 +59,28 @@ test('药剂装配/卸下仍走行囊：装上后离开行囊，卸下回到行�
   assert.deepEqual(s.flaskBag.map(f=>f.id),['f1']);
   assert.equal(s.flasks[2].flask,null);
 });
+
+test('已装备药剂可在药剂格间移动与换装，充能设置随瓶走不重复',()=>{
+  const s=createGame('ranger',11);
+  s.flasks.forEach(slot=>{slot.flask=null;slot.charges=0;});
+  s.flaskBag=[flask('f1','life-small','normal',1),flask('f2','mana-small','normal',1)];
+  assert.equal(perform(s,'flask-equip',{id:'f1',slot:0}).ok,true);
+  s.flasks[0].charges=7;s.flasks[0].mode='off';s.flasks[0].threshold=65;
+  // 格1 -> 空格3
+  assert.equal(perform(s,'flask-equip',{id:'f1',slot:2}).ok,true);
+  assert.equal(s.flasks[0].flask,null);
+  assert.equal(s.flasks[2].flask.id,'f1');
+  assert.equal(s.flasks[2].charges,7);
+  assert.equal(s.flasks[2].mode,'off');
+  assert.equal(s.flasks[2].threshold,65);
+  // 格3 -> 已占用格2：f2 被换下回行囊，f1 不重复
+  assert.equal(perform(s,'flask-equip',{id:'f2',slot:1}).ok,true);
+  assert.equal(perform(s,'flask-equip',{id:'f1',slot:1}).ok,true);
+  assert.equal(s.flasks[2].flask,null);
+  assert.equal(s.flasks[1].flask.id,'f1');
+  assert.deepEqual(s.flaskBag.map(f=>f.id),['f2']);
+  assert.equal(s.flasks.filter(x=>x.flask?.id==='f1').length,1);
+  // 点回原格不丢瓶
+  assert.equal(perform(s,'flask-equip',{id:'f1',slot:1}).ok,true);
+  assert.equal(s.flasks[1].flask.id,'f1');
+});

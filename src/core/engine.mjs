@@ -8423,9 +8423,23 @@ export function perform(s,type,p={}){
     }
     case 'flask-equip':{
       s.flasks??=newFlaskSlots();s.flaskBag??=[];
-      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在行囊中。');
       const slot=s.flasks[p.slot??s.flasks.findIndex(x=>!x.flask)];
       if(!slot)return outcome(false,'药剂位已满。');
+      // 已装备药剂可在药剂格间移动：空位直接移过去，占用位被换下
+      // 的药剂回行囊（界面再拿回光标）。充能与喝药设置随瓶走，
+      // 不因换格回满或重置；原格清空，避免一瓶同时占两格。
+      const from=s.flasks.findIndex(x=>x.flask?.id===p.id);
+      if(from>=0){
+        if(s.flasks[from]===slot)return outcome(true,`已装配${slot.flask.name}。`);
+        const moving={...s.flasks[from]};
+        const reqLevel=flaskRequiresLevel(moving.flask);
+        if(s.level<reqLevel)return outcome(false,`需要 ${reqLevel} 级才能装配${moving.flask.name}。`);
+        if(slot.flask){s.flaskBag.push(slot.flask);settleItem(s,'bag',slot.flask);}
+        Object.assign(s.flasks[from],{flask:null,charges:0,activeUntil:0,tinctureActive:false,manaBurn:0,cooldownUntil:0,lingerUntil:0,manaRate:0,lifeRate:0,lifeRateUntil:0,manaRateUntil:0,endEffect:null,curseAura:null});
+        Object.assign(slot,moving);
+        return outcome(true,`已装配${slot.flask.name}。`);
+      }
+      const i=s.flaskBag.findIndex(f=>f.id===p.id);if(i<0)return outcome(false,'这瓶药剂不在行囊中。');
       const candidate=s.flaskBag[i];
       const reqLevel=flaskRequiresLevel(candidate);
       if(s.level<reqLevel)return outcome(false,`需要 ${reqLevel} 级才能装配${candidate.name}。`);
