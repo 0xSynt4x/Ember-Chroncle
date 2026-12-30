@@ -74,6 +74,7 @@ import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterSheet} from './ui/character-attributes-view.mjs';
+import {pobSidebarView} from './ui/pob-sidebar-view.mjs';
 import {gemWarehouseView,gemSelectionState,gemInstanceTip,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
 import {escHtml as esc, percentText as pct, RARITY_NAMES as rarityNames, formatCompactZh} from './core/util.mjs';
 import {ASC_NODE_NAMES_ZH} from './data/display-names-zh.mjs';
@@ -705,7 +706,10 @@ function showBagSettings(){
   function renderInventory(){
     bagPage=Math.min(bagPage,bagPageCount(state));stashPage=Math.min(stashPage,stashPageCount(state));
     const flasks=filteredBagFlasks();
-    const base={esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length};
+    const stats=getStats(state),skill=skillFor(state);
+    const leftHtml=pobSidebarView({stats,survival:survivalReport(state,stats),skill,
+      skillLevel:skill.id?effectiveGemLevel(state,skill.id,stats):0,esc});
+    const base={esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,leftHtml};
     if(stashTab==='equipment')
       return wardrobe(state,bagFilters(),filteredInventoryItems(),{...base,
         rightHtml:stashTabsHtml()+wardrobeStashHtml()});
