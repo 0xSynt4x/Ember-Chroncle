@@ -36,14 +36,20 @@ const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 const isHeraldMinion=unit=>unit?.family==='herald-of-agony'||unit?.family==='herald-of-purity';
 const isSentinel=unit=>unit?.family==='herald-of-purity'||unit?.family==='absolution';
 const createdRecently=(s,unit)=>unit?.spawnedAt!==undefined&&s.elapsed-unit.spawnedAt<4;
-// Mastery minion riders: overwhelm / cursed penetration only apply to
-// minion hits (never the player's, never totems), so wrap the stats.
+// Minion hits are the minion's own: player penetration / ignore-resistance
+// / overwhelm never leak into them (batch 4 isolation). Only minion-scoped
+// riders apply (mastery overwhelm, cursed-enemy penetration). Totems use
+// the player's skills, so they keep the player's stats untouched.
 function minionOutgoingStats(s,r,unit){
-  if(unit?.kind==='totem'||(!r.minionOverwhelmPct&&!r.minionPenetrateCursedPct))return r;
+  if(unit?.kind==='totem')return r;
   return {...r,
-    overwhelmPct:(r.overwhelmPct||0)+(r.minionOverwhelmPct||0),
-    elementalPenetration:(r.elementalPenetration||0)+
-      (enemyCursed(s,s.enemy)?r.minionPenetrateCursedPct||0:0)};
+    overwhelmPct:r.minionOverwhelmPct||0,
+    impaleOverwhelmActive:0,
+    elementalPenetration:enemyCursed(s,s.enemy)?r.minionPenetrateCursedPct||0:0,
+    firePenetration:0,coldPenetration:0,lightningPenetration:0,
+    chaosPenetration:0,
+    ignoreFireResistance:0,ignoreColdResistance:0,
+    ignoreLightningResistance:0,ignoreChaosResistance:0};
 }
 function minionKillUnholyMight(s,r){
   if(!r.minionUnholyMightOnKillChance||randomDraw(s)>=r.minionUnholyMightOnKillChance)return;
@@ -355,7 +361,8 @@ function sacrificeHit(s,r,record,data,base,{secondary=false,more=1}={}){
   const sourceCrit=source.sourceLevelRows[index].sourceFields.critChance/100;
   const flat=secondary?0:r.spellCritFlat||0;
   const increased=(r.critChancePct||0)-(secondary?r.spellCritChancePct||0:0);
-  const chance=r.noCrit?0:Math.max(0,Math.min(.6,(sourceCrit+flat)*(1+increased)*(support.critMore??1)));
+  // 3.19 has no 60% crit cap (batch 4): natural cap is 100%.
+  const chance=r.noCrit?0:Math.max(0,Math.min(1,(sourceCrit+flat)*(1+increased)*(support.critMore??1)));
   const critical=randomDraw(s)<chance;
   const spellIncrease=(r.spellDamagePct||0)+(support.increased?.spell||0);
   const globalIncrease=(r.globalIncrease??1)-(secondary?spellIncrease:0);
@@ -1159,11 +1166,23 @@ export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=f
     const physical=Math.max(0,damageParts.physical||0),chaos=Math.max(0,damageParts.chaos||0);
     const chance=actionSupport.brutality?0:Math.min(1,Math.max(0,r.minionPoisonChance||0));
     if(chance>0&&physical+chaos>0){
-      const typedIncrease=(r.poisonPct||0)+(r.dotPct||0)+(actionSupport.increased?.poison||0)+(actionSupport.increased?.dot||0);
+      // Same batch-4 rules as action ailments: parts already carry the
+      // minion pools (no squaring), player poison pools never apply, and
+      // crit-inflicted poison carries the fixed 1.5x in expectation.
+      // Without an action (pack allies) the parts are hit-expected and
+      // carry no support ailment rows, so only those rows join here.
+      const delta=type=>{
+        const generic=minionSupportDamage(unit,s,r,type,false,action,[type],false);
+        return generic>0
+          ?minionSupportDamage(unit,s,r,type,false,action,[type],false,'poison')/generic:0;
+      };
+      const critExpected=action
+        ?1+.5*minionCriticalStrike(unit,s,r,action).chance:1;
       const rate=(action
-        ? .3*physical*minionSupportDamage(unit,s,r,'physical',false,action,['physical'],false,'poison')+
-          .3*chaos*minionSupportDamage(unit,s,r,'chaos',false,action,['chaos'],false,'poison')
-        : .3*(physical+chaos))*(1+typedIncrease)*(1+(r.poisonDotMultiplier||0));
+        ? .3*(physical*delta('physical')+chaos*delta('chaos'))*critExpected
+        : .3*(physical+chaos)*(1+(actionSupport.increased?.poison||0)
+          +(actionSupport.increased?.dot||0)))
+        *(1+(r.minionDotMultiplier||0));
       if(rate>0&&randomDraw(s)<chance){
         e.ailments??=[];
         e.ailments.push({kind:'poison',rate,remaining:2*(actionSupport.ailmentDuration||1),
@@ -1508,8 +1527,14 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(!nativeDot&&action?.actionMode==='melee')increased+=actionSupport.increased?.melee||0;
   if(ailmentKind||nativeDot){
     increased+=actionSupport.increased?.dot||0;
+    if(ailmentKind)increased+=actionSupport.increased?.[ailmentKind]||0;
+    if(ailmentKind==='bleed')increased+=(unit.special?.reaper?.bleedDamagePct||0)/100;
     if(ailmentKind==='ignite'||nativeDot&&['fire','cold','lightning'].includes(damageType))increased+=actionSupport.increased?.elemental||0;
   }
+  // Placed-banner aura reaches allies too (batch 4): Rallying Icon's
+  // increased attack damage joins the increased pool for attack actions.
+  if(r.placedBanner?.attackPct&&action&&['melee','ranged','weapon'].includes(action.actionMode))
+    increased+=r.placedBanner.attackPct;
   if(!nativeDot&&action&&['melee','ranged','weapon'].includes(action.actionMode))increased+=(equipment.attackPct||0);
   if(damageType){
     increased+=equipment[damageType==='physical'?'physicalPct':damageType+'Pct']||0;
@@ -1590,6 +1615,10 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(support.predator?.focusCurrentTarget&&s.enemy?.minionPreyUntil>s.elapsed)more*=support.predator.focusedTargetDamageMore||1;
   if(support.meatShield)more*=support.meatShield.nearbyDamageMore||1;
   if(path.includes('physical'))more*=unit.sourcePhysicalMore??1;
+  // War Banner: more melee physical damage for allies in the banner aura.
+  if(r.placedBanner?.meleePhysicalMorePct&&path.includes('physical')
+    &&action?.actionMode==='melee')
+    more*=1+r.placedBanner.meleePhysicalMorePct/100;
   if(unit.conditions?.virulence){
     const stacks=s.allies.virulence;
     const maximum=(unit.conditions.virulence.max||40)+(r.maxVirulenceBonus||0);
@@ -1646,8 +1675,24 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   const phys=Math.max(0,parts.physical||0),fire=Math.max(0,parts.fire||0);
   const chaos=Math.max(0,parts.chaos||0);
   const sourceStats=minionActionSourceStatsAtLevel(action,unit.actorLevel);
-  const {chance:critChance,multiplier:critMultiplier}=minionCriticalStrike(unit,s,r,action);
+  const {chance:critChance}=minionCriticalStrike(unit,s,r,action);
   const durationScale=actionSupport.ailmentDuration||1;
+  // Batch 4 de-squaring: `parts` already carry the minion increased/more
+  // pools (ailmentParts in executeMinionAction). Only the ailment-specific
+  // delta applies on top — ailment increased joins the same pool, ailment
+  // more multiplies — via the ratio against the generic scale. Player
+  // ailment pools (poisonPct/dotPct/DoT multipliers/...) never apply to
+  // minion ailments; minionDotMultiplier is the minion-scoped channel.
+  const ailmentDelta=(type,kind)=>{
+    const generic=minionSupportDamage(unit,s,r,type,false,action,[type],false);
+    return generic>0
+      ?minionSupportDamage(unit,s,r,type,false,action,[type],false,kind)/generic:0;
+  };
+  // Ailments inflicted by a critical strike deal 50% more damage (fixed
+  // 1.5x, same base as the player's baseCritScale; the minion's crit
+  // multiplier does not scale ailments). Poison/bleed chances roll
+  // independently of crit, so the expected factor is 1+0.5*critChance.
+  const critAilmentExpected=1+.5*critChance;
   const add=(kind,rate,chance,duration,extra={})=>{
     if(rate<=0||chance<=0||randomDraw(s)>=chance)return;
     enemy.ailments||=[];
@@ -1658,33 +1703,29 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   };
   const poisonChance=actionSupport.brutality?0:minionAilmentChance(action,unit,r,'poison',critChance);
   if(poisonChance&&phys+chaos>0){
-    const physicalRate=.3*phys*minionSupportDamage(unit,s,r,'physical',false,action,['physical'],false,'poison');
-    const chaosRate=.3*chaos*minionSupportDamage(unit,s,r,'chaos',false,action,['chaos'],false,'poison');
-    const typedIncrease=(r.poisonPct||0)+(r.dotPct||0)+(actionSupport.increased?.poison||0)+(actionSupport.increased?.dot||0);
-    const typedMore=1+(r.poisonDotMultiplier||0);
-    add('poison',(physicalRate+chaosRate)*(1+typedIncrease)*typedMore*(1+(r.minionDotMultiplier||0)),poisonChance,2);
+    const rate=.3*(phys*ailmentDelta('physical','poison')
+      +chaos*ailmentDelta('chaos','poison'))
+      *critAilmentExpected*(1+(r.minionDotMultiplier||0));
+    add('poison',rate,poisonChance,2);
   }
   const attack=['melee','ranged','weapon'].includes(action.actionMode);
-  const reaper=unit.special?.reaper;
   const bleedChance=attack?minionAilmentChance(action,unit,r,'bleed',critChance):0;
   if(bleedChance&&phys>0){
-    const physicalRate=.7*phys*minionSupportDamage(unit,s,r,'physical',false,action,['physical'],false,'bleed');
-    const typedIncrease=(r.bleedPct||0)+(r.dotPct||0)+(actionSupport.increased?.bleed||0)+(actionSupport.increased?.dot||0)+
-      (reaper?.bleedDamagePct||0)/100;
-    const typedMore=1+(r.bleedDotMultiplier||0);
     const sourceBleedMore=Math.max(0,1+(sourceStats['active_skill_bleeding_damage_+%_final']||0)/100);
-    add('bleed',physicalRate*(1+typedIncrease)*typedMore*sourceBleedMore*(1+(r.minionDotMultiplier||0)),bleedChance,5);
+    const rate=.7*phys*ailmentDelta('physical','bleed')*sourceBleedMore
+      *critAilmentExpected*(1+(r.minionDotMultiplier||0));
+    add('bleed',rate,bleedChance,5);
   }
   const igniteChance=actionSupport.elementalFocus?0:minionAilmentChance(action,unit,r,'ignite',critChance);
   if(igniteChance&&fire>0){
-    const conditionalCrit=igniteChance?1+(critChance/igniteChance)*(critMultiplier-1):1;
-    const fireRate=.9*fire*minionSupportDamage(unit,s,r,'fire',false,action,['fire'],false,'ignite');
-    const typedIncrease=(r.ignitePct||0)+(r.firePct||0)+(r.elementalDamagePct||0)+(r.dotPct||0)+
-      (actionSupport.increased?.ignite||0)+(actionSupport.increased?.fire||0)+
-      (actionSupport.increased?.elemental||0)+(actionSupport.increased?.dot||0);
-    const typedMore=1+(r.igniteDotMultiplier||0);
+    // Crits always ignite, so given an ignite landed the chance the hit
+    // crit is critChance/igniteChance; those ignites deal the fixed 1.5x.
+    // (The old factor used the crit-multiplier excess minus 1, which made
+    // ignites weaker the more the minion crit.)
+    const conditionalCrit=1+.5*Math.min(1,critChance/igniteChance);
+    const fireRate=.9*fire*ailmentDelta('fire','ignite');
     const alreadyIgnited=enemy.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
-    const ignite=add('ignite',fireRate*conditionalCrit*(1+typedIncrease)*typedMore*(1+(r.minionDotMultiplier||0)),igniteChance,4,
+    const ignite=add('ignite',fireRate*conditionalCrit*(1+(r.minionDotMultiplier||0)),igniteChance,4,
       actionSupport.combustionFireResist?{combustionFireResist:actionSupport.combustionFireResist}:{});
     if(ignite)recoverLifeOnIgnite(s,r,alreadyIgnited);
   }
@@ -1900,7 +1941,8 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     Math.max(100,100+(unit.actorLevel||s.level)*2);
   const attack=['melee','ranged','weapon'].includes(action.actionMode);
   const hitChance=!attack||action.alwaysHits||equipment?.global?.hitsCantBeEvaded?1:
-    Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)*(1+(r.minionAccuracyPct||0))));
+    Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)
+      *(1+(r.minionAccuracyPct||0)+(r.placedBanner?.accuracyPct||0))));
   const base=lifeScaledFraction>0?unit.maxHp*lifeScaledFraction:
     equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
   const actionMultiplier=minionActionMultiplier(action)*repeatMultiplier*(r.minionActionSupport?.damage??1);
@@ -2021,7 +2063,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     const stored=impaleHit(s,amountBeforeMitigation2,r,()=>randomDraw(s),
       {chance:r.minionImpaleChance,physicalShare:Math.max(0,rawParts.physical||0)/amountBeforeMitigation2});
     if(stored>0&&e.hp>0){
-      const impaleDamage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,r));
+      const impaleDamage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,outgoingStats));
       e.hp-=impaleDamage;record(e,'direct',impaleDamage,unit.id);
       s.allies.damage+=impaleDamage;
     }
@@ -2118,7 +2160,7 @@ export function explodeLowLifeMinions(s,r,record=()=>{}){
     if(unit.hp<=0||unit.hp>unit.maxHp*.5||unit.conditions?.invulnerable)continue;
     if(s.allies.mode==='totem'&&!isSupportMinion(unit))continue;
     const raw=unit.maxHp*.33*(1+(r.minionPct||0));
-    const damage=Math.min(e.hp,outgoing(s,e,raw,{fire:1},undefined,r));
+    const damage=Math.min(e.hp,outgoing(s,e,raw,{fire:1},undefined,minionOutgoingStats(s,r,unit)));
     if(damage>0){
       e.hp-=damage;
       s.allies.damage+=damage;s.allies.hits++;
@@ -2261,7 +2303,7 @@ function tickMinionArmy(s,r,record){
   if(a.deathGrounds?.length&&e.hp>0){
     a.deathGrounds=a.deathGrounds.filter(g=>g.until>s.elapsed);
     for(const ground of a.deathGrounds){
-      const dealt=Math.min(e.hp,outgoing(s,e,ground.rate*.25,null,'dot',r,
+      const dealt=Math.min(e.hp,outgoing(s,e,ground.rate*.25,null,'dot',minionOutgoingStats(s,r,null),
         undefined,false,0,ground.type));
       if(dealt>0){
         e.hp=Math.max(0,e.hp-dealt);
@@ -2356,7 +2398,7 @@ function tickMinionArmy(s,r,record){
     }
     if(guardianDrain(s,r,unit)){recordMinionDeath(s,r,record,unit);continue;}
     if(legion?.areaFireDamagePerSecond&&unit.travel<=0){
-      const damage=outgoing(s,e,legion.areaFireDamagePerSecond*.25*minionSupportDamage(unit,s,r,'fire',false),null,'burn',r);
+      const damage=outgoing(s,e,legion.areaFireDamagePerSecond*.25*minionSupportDamage(unit,s,r,'fire',false),null,'burn',minionOutgoingStats(s,r,unit));
       const burn=Math.min(e.hp,damage),killedAt=damage>0?.25*e.hp/damage:Infinity;
       e.hp=Math.max(0,e.hp-burn);
       record(e,'dot',burn,unit.id,e.hp<=0?{playerKill:true,frozen:(e.frozen||0)>killedAt}:undefined);a.damage+=burn;
@@ -2416,7 +2458,8 @@ function tickMinionArmy(s,r,record){
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
       (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
       (fresh?(support.freshMeat?.adrenalineSpeed||0):0)+(feeding?(support.feedingFrenzy?.movementSpeed||0):0)+
-      (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.movementSpeedIncPct||0)/100:0))*(unit.sourceMovementMore??1);
+      (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.movementSpeedIncPct||0)/100:0)
+      +(r.placedBanner?.movementSpeedPct||0))*(unit.sourceMovementMore??1);
     const travelTime=movementSpeed?Math.min(.25,unit.travel/movementSpeed):.25;
     unit.travel=Math.max(0,unit.travel-travelTime*movementSpeed);
     if(unit.attackMode==='none'){unit.timer=0;setMinionProgress(unit);continue;}
@@ -2497,7 +2540,7 @@ export function tickAllies(s,r,record){
     { const lb=linkBuffs(s,r);
       if(lb.intuitiveTrigger)s.linkIntuitivePending=1;
       if(lb.allyAddedFireFromLifePct>0&&e.hp>0){
-        const fire=Math.min(e.hp,outgoing(s,e,u.maxHp*lb.allyAddedFireFromLifePct/100,{fire:1},undefined,r));
+        const fire=Math.min(e.hp,outgoing(s,e,u.maxHp*lb.allyAddedFireFromLifePct/100,{fire:1},undefined,minionOutgoingStats(s,r,u)));
         e.hp-=fire;record(e,'direct',fire,u.id);a.damage+=fire;
       }
       if(lb.allyLeechRatePctPerMinute>0){
@@ -2553,7 +2596,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   };
   const elementalCap=elementalCaps[element];
   const chaosCap=.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0);
-  const elementalTotal=elementalResistance+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes;
+  const elementalTotal=elementalResistance+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes
+    +(minionUnit?r.placedBanner?.elementalResistancePct||0:0);
   const resistance={
     [element]:Math.min(elementalCap,elementalTotal),
     chaos:pack?Math.min(chaosCap,.2+(r.minionChaosResistance||0)+(shield?.chaosResistance||0)):
@@ -2573,7 +2617,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const minionSpellBlock=minionUnit?(r.minionSpellBlock||0):0;
   const equipmentBlock=minionUnit?(u.equipmentSnapshot?.block||0):0;
   const equipmentSpellBlock=minionUnit?(u.equipmentSnapshot?.spellBlock||0):0;
-  const attackBlock=Math.min(.75,(shield?.block||0)+minionBlock+equipmentBlock);
+  const attackBlock=Math.min(.75,(shield?.block||0)+minionBlock+equipmentBlock
+    +(minionUnit?r.placedBanner?.blockPct||0:0));
   const spellBlock=Math.min(.75,(shield?.spellBlock||0)+minionSpellBlock+equipmentSpellBlock);
   const blockChance=1-(1-attackBlock)*(1-spellBlock);
   if(minionUnit&&blockChance>0&&randomDraw(s)<blockChance)u.blockedUntil=s.elapsed+4;
@@ -2600,7 +2645,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
     *(1-Math.min(.6,devourerEndurance*.15));
   const beforeHp=u.hp,beforeEnergyShield=u.energyShield||0;
   const lb=linkBuffs(s,r);
-  const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0):0)+lb.recoverLifeOnBlock;
+  const recovery=(minionUnit?u.maxHp*(r.minionLifeOnBlockPct||0)
+    +(r.placedBanner?.lifeOnBlock||0):0)+lb.recoverLifeOnBlock;
   if(recovery>0){
     // Average the possible block outcomes before collapsing them into the
     // shared life pool. Recovery on an already-full blocked outcome overflows.

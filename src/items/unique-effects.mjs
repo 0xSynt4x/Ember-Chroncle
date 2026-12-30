@@ -601,7 +601,6 @@ const BATCH5 = [
   [/^Enemies affected by your Spider's Webs have -([\d.]+)% to All Resistances$/, m => ({enemyResistDown: pct(m[1])})],
   [/^Chaos Damage taken does not bypass Minions' Energy Shield$/, {minionChaosEsProtect: 1}],
   [/^Minions have ([\d.]+)% faster start of Energy Shield Recharge$/, m => ({minionEsRechargePct: pct(m[1])})],
-  [/^While Minions have Energy Shield, their Hits Ignore Monster Elemental Resistances$/, {minionPenetration: .4}],
   [/^Minions Convert ([\d.]+)% of their Maximum Life to Maximum Energy Shield/, m => ({minionLifePct: .1})],
   [/^Gain a Divine Charge on Hit$/, {divineCharges: 1}],
   [/^You gain Divinity for ([\d.]+) seconds on reaching maximum Divine Charges$/, {divinity: 1}],
