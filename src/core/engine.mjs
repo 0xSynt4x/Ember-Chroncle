@@ -3654,11 +3654,14 @@ function soulRipperLoseCharges(s){
     if(slot.flask?.unique==='soul-ripper')slot.charges=0;
 }
 
-function packDamageFactor(e){
+export function packDamageFactor(e){
   const pack=e?.pack;
   if(!pack||pack.size<=1)return 1;
-  return LOOT_TUNING.packDamageBase+LOOT_TUNING.packDamageScale*
-    Math.max(0,Math.min(1,pack.alive/pack.size));
+  // 满员 20% → 最后一只 100%，按剩余成员数线性（2026-12-30 拍板）。
+  const alive=Math.max(1,Math.min(pack.size,pack.alive));
+  const t=(alive-1)/(pack.size-1);
+  return LOOT_TUNING.packDamageLast
+    +(LOOT_TUNING.packDamageFull-LOOT_TUNING.packDamageLast)*t;
 }
 
 // ---- 赛季材料单库存 / 遭遇 / 古灵祭坛接线 ----

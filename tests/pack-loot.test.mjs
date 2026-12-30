@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, advanceGame, perform, serializeGame, deserializeGame, generateItem, getStats}
+import {createGame, advanceGame, perform, serializeGame, deserializeGame, generateItem, getStats, packDamageFactor}
   from '../src/core/engine.mjs';
 import {LOOT_TUNING, diminishedBonus, quantityMultiplier, rarityMultiplier, packMultiplier}
   from '../src/core/loot-tuning.mjs';
@@ -135,4 +135,31 @@ test('过滤器 Class/BaseType 英文映射：腰带/胸甲/英文基底与传�
   assert.equal(decide(`Show\n    BaseType "${english}"`, body), 'keep');
   assert.equal(decide('Hide\n    BaseType "Tabula Rasa"', body),
     english === 'Tabula Rasa' ? 'sell' : null);
+});
+
+test('成员血量恢复原版 1，掉落经验系数不动（2026-12-30 拍板）', () => {
+  assert.equal(LOOT_TUNING.memberHpFactor, 1);
+  // 掉落/经验口径未动
+  assert.equal(LOOT_TUNING.monsterXpFactor, .2);
+  assert.equal(LOOT_TUNING.memberEquipmentRate, .08);
+  assert.equal(LOOT_TUNING.currencyMemberFactor, .9);
+  // 血池 = 成员血量 × 成员数（普通/魔法池）；稀有随从池同理
+  const s = createGame('ranger', 7);
+  s.running = true;
+  for (let i = 0; i < 40 && !s.enemy?.pack; i++) advanceGame(s, 1);
+  assert.ok(s.enemy?.pack, '已刷怪群');
+  const pack = s.enemy.pack;
+  if (pack.phase === 'pool') assert.equal(s.enemy.maxHp, pack.memberHp * pack.size);
+  if (s.enemy.rarity === 'rare') assert.equal(pack.minionMaxHp, pack.memberHp * (pack.size - 1));
+});
+
+test('怪群伤害满员20%最后一只100%线性（2026-12-30 拍板）', () => {
+  const f = alive => packDamageFactor({pack: {size: 9, alive}});
+  assert.ok(Math.abs(f(9) - .2) < 1e-9);
+  assert.equal(f(1), 1);
+  assert.ok(Math.abs(f(5) - .6) < 1e-9);
+  assert.ok(Math.abs(f(3) - .8) < 1e-9);
+  // 首领单体恒 100%
+  assert.equal(packDamageFactor({pack: {size: 1, alive: 1}}), 1);
+  assert.equal(packDamageFactor({}), 1);
 });

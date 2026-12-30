@@ -48,9 +48,9 @@ test('encounter model prices pack pools and rarity life, not one normal monster'
   const s=createGame('ranger',12345);s.running=true;
   const expected=offlineModelExpectedKills(s,600);
   // Old model priced an encounter at one normal monster's base life
-  // and expected ~800 kills here; pack pool + rarity life lands
-  // near the real-simulation rate (~310).
-  assert.ok(expected>200&&expected<500,`expected ${expected}`);
+  // and expected ~800 kills here; pack pool at original member life
+  // (memberHpFactor=1, 2026-12-30) lands near the real rate (~127).
+  assert.ok(expected>80&&expected<200,`expected ${expected}`);
 });
 
 test('calibrated offline rewards track the real simulation rate',()=>{
@@ -76,7 +76,7 @@ test('calibrated offline rewards track the real simulation rate',()=>{
 });
 
 test('zero-rate sample calibrates to zero rewards but time still passes',()=>{
-  const s=createGame('ranger',5);s.running=true;s.zoneId=60;
+  const s=createGame('ranger',5);s.running=true;s.zoneId=80;
   const report=estimateOffline(s,600);
   assert.equal(report.kills,0);
   assert.equal(report.xp,0);

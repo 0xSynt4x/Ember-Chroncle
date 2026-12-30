@@ -8,7 +8,7 @@ export const LOOT_TUNING = {
     expedition: {normal: [6, 10], magic: [6, 10], rare: [6, 10]},
     rift: {normal: [8, 12], magic: [6, 10], rare: [6, 10]},
   },
-  memberHpFactor: .2,          // 成员血量 = 单怪基础血量 × 此系数
+  memberHpFactor: 1,           // 成员血量 = 单怪基础血量 × 此系数（2026-12-30 恢复原版 1，不乘 0.2）
   // 首领节奏（用户定版 2026-12-27）：剧情每 20 场、地图每 40 场一个首领；
   // 远征每站 10 场、裂隙每 10 场保持不变（与剧情共用 zoneKills 计数，
   // 靠 riftTier 区分）。
@@ -17,8 +17,10 @@ export const LOOT_TUNING = {
   // 12%、魔法约 30%、普通约 58%；地图数量加成公式保留（见
   // monster-mods rollMonsterRarity）。掉落变快先不管，不下压掉率。
   monsterRarityChance: {rare: .12, magic: .30},
-  packDamageBase: .6,         // 群伤害 = 基础 × (base + scale × 存活比例)
-  packDamageScale: .4,
+  // 群伤害按剩余成员线性（2026-12-30 用户拍板）：满员 20%，
+  // 最后一只 100%，中间按存活数线性插值。首领单体恒 100%。
+  packDamageFull: .2,
+  packDamageLast: 1,
   // 范围倍率：1 + Σ(字段值 × 系数)，封顶 packMultiplierCap。
   // 额外部分打随从群；首领单体不吃。
   packMultiplierCap: 2.5,
