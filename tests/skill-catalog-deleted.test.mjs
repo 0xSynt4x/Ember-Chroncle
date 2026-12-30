@@ -51,3 +51,13 @@ test('技能石边界定死3.19：商店不出售异变版/觉醒/3.20+宝石', 
   for (const id of ids)
     assert.ok(!isSealedGemVariant(id) && !post319GemVersion(id), id + ' is within 3.19 boundary');
 });
+
+test('异变版宝石不能经技能选择入口凭空造出', () => {
+  const state = createGame('witch', 603);
+  state.level = 90;
+  for (const id of ['pob-soulrend-alt-x', 'pob-essence-drain-alt-y']) {
+    const result = perform(state, 'skill', {skillId:id});
+    assert.equal(result.ok, false, id);
+    assert.equal(Object.values(state.gemInstances).some(gem => gem.definitionId === id), false, id);
+  }
+});

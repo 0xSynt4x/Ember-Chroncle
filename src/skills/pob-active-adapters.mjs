@@ -125,7 +125,7 @@ export const POB_ACTIVE_ADAPTERS = Object.freeze({
       hit: { damageType: 'chaos', damageSource: 'gem-level-data', targetHitsPerCast: 1 },
       ailment: { type: 'native-dot', damageType: 'chaos', durationSeconds: 3.8, spellDamage: true, damageSource: 'gem-level-data.damageOverTimeStats' },
     },
-    unsupportedMechanics: ['持续伤害带来的生命回复不模拟。', '敌人死亡后的蔓延不模拟。', '投射物飞行时间与碰撞几何不模拟。'],
+    unsupportedMechanics: ['持续伤害带来的生命回复不模拟。', '投射物飞行时间与碰撞几何不模拟。'],
   },
   'pob-frost-bolt': {
     id: 'pob-frost-bolt',

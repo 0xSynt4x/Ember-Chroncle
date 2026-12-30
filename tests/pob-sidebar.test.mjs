@@ -65,10 +65,10 @@ test('持续 DPS 全口径：中毒/点燃/流血/原生持续都进总 DPS', ()
   // 流血辅助横扫：流血进持续
   const bleed = getStats(equipSkill('cleave', ['bleed-support']));
   assert.ok(bleed.dotDpsParts.bleed > 0, '流血持续 > 0');
-  // 灵魂汲取：技能原生持续进持续
+  // 灵体撕裂：技能原生持续进持续
   const soul = getStats(equipSkill('soul-drain'));
-  assert.ok(soul.dotDpsParts.native > 0, '灵魂汲取原生持续 > 0');
-  assert.ok(soul.combinedDps > soul.dps, '灵魂汲取总 DPS 含持续');
+  assert.ok(soul.dotDpsParts.native > 0, '灵体撕裂原生持续 > 0');
+  assert.ok(soul.combinedDps > soul.dps, '灵体撕裂总 DPS 含持续');
   // 无异常几率的横扫：持续为 0，总 = 直击
   const plain = getStats(createGame('duelist', 42));
   assert.equal(plain.dotDps, 0);

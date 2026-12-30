@@ -805,10 +805,10 @@ function syncSkillProjection(s) {
 
 function socketedSkillInstance(s, skillId) {
   const owned = Object.values(s.gemInstances).find(gem => gem.definitionId === skillId);
-  // 3.20+ gems are sealed: no new copies from any entrance; an
-  // already-owned copy may still be socketed.
-  if (!owned && post319GemVersion(skillId))
-    return {ok:false, message:'该技能石已封存（3.20+）。'};
+  // 3.20+ and transfigured gems are sealed: no new copies from any
+  // entrance; an already-owned copy may still be socketed.
+  if (!owned && (post319GemVersion(skillId) || isSealedGemVariant(skillId)))
+    return {ok:false, message:'该技能石已封存（3.20+ / 异变版）。'};
   const instance = owned ?? createGemInstance(s, skillId);
   const groups = equippedGemGroups(s);
   // Already socketed: keep its place, the main link follows the gem.
@@ -4588,6 +4588,17 @@ function reconcilePack(s,stats){
   // effect poisons nearby enemies. The pack shares one life pool
   // and one poison stack set, so the spread refreshes the poison
   // duration on the surviving members to full.
+  // Contagion: an infected member dying spreads Contagion and Essence
+  // Drain to nearby enemies. The pack shares one ailment set, so the
+  // spread refreshes both debuffs on the survivors to full duration.
+  if(pack.alive<aliveBefore&&e.hp>0){
+    const ailments=e.ailments||[];
+    if(ailments.some(a=>a.kind==='native-dot'&&a.sourceActionId==='pob-contagion'&&a.remaining>0))
+      for(const ailment of ailments)
+        if(ailment.kind==='native-dot'&&ailment.remaining>0
+            &&(ailment.sourceActionId==='pob-contagion'||ailment.sourceActionId==='pob-essence-drain'))
+          ailment.remaining=Math.max(ailment.remaining,ailment.fullDuration||ailment.remaining);
+  }
   if(pack.alive<aliveBefore&&e.hp>0&&stats.poisonProlifOnFlaskKill
       &&anyFlaskEffectActive(s)){
     const full=2*(1+(stats.poisonDurationPct||0)+(stats.ailmentDurationPct||0))
@@ -5211,6 +5222,7 @@ function addAilment(enemy,kind,rate,remaining,metadata={}){
   if(kind==='native-dot'){
     const repeatPolicy=metadata.repeatPolicy??'strongest';
     Object.assign(ailment,{damageType:metadata.damageType,repeatPolicy,sourceActionId:metadata.sourceActionId,
+      fullDuration:remaining,
       ...(metadata.maxStacks?{maxStacks:metadata.maxStacks}:{})});
     const sameSource=enemy.ailments.filter(effect=>effect.kind==='native-dot'&&effect.damageType===metadata.damageType&&effect.sourceActionId===metadata.sourceActionId);
     if(repeatPolicy==='strongest'){

@@ -11,6 +11,8 @@ import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
 import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
+import {effectiveGemPhaseStatus,RETALIATION_DISCARDED_IDS} from './gem-scope.mjs';
+import {post319GemVersion} from '../data/version-exclusions.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
 // Class equipment permissions are checked separately by the equip action.
@@ -44,7 +46,7 @@ export const SKILLS = [
   skill('meteor','陨星','火焰之雨坠落，落地时爆炸。','法术',2.2,2,20,'flame',['法术','火焰','范围'],spellWeapons),
   skill('divine','圣焰','引导聚集能量后释放，50% 物理伤害转化为闪电。','法术',1.3,1.3,35,'sun',['法术','闪电','引导'],spellWeapons),
   skill('void','灼热光线','引导火焰光束，持续灼烧当前敌人。','法术',1,.22,12,'spark',['法术','火焰','引导','持续'],spellWeapons),
-  skill('soul-drain','灵魂汲取','穿透敌人的混沌投射物，施加独立的高额混沌持续伤害。','法术',.85,1.2,28,'ghost',['法术','混沌','投射物','持续'],spellWeapons),
+  skill('soul-drain','灵体撕裂','穿透敌人的混沌投射物，施加独立的高额混沌持续伤害。','法术',.85,1.2,28,'ghost',['法术','混沌','投射物','持续'],spellWeapons),
 ];
 
 const SOURCE_BACKED_DIRECT_ADAPTER_IDS=new Set([
@@ -78,7 +80,8 @@ const POB_DIRECT_SKILLS=Object.entries(POB_ACTIVE_ADAPTERS).map(([id,adapter])=>
   if(mechanics.hit.targetHitsPerCast>1)effects.repeat=mechanics.hit.targetHitsPerCast;
   const actionType=tags.includes('攻击')?(tags.includes('近战')?'近战':'远程'):'法术';
   const icon=damageType==='fire'?'flame':damageType==='cold'?'snow':damageType==='lightning'?'bolt':damageType==='chaos'?'ghost':'dagger';
-  const result=skill(id,name,description,actionType,1,adapter.actionInterval.seconds,1,icon,
+  const unlockLevel=GEM_LEVEL_DATA[id]?.requirements?.[0]??1;
+  const result=skill(id,name,description,actionType,1,adapter.actionInterval.seconds,unlockLevel,icon,
     tags,adapter.allowedWeaponTypes,effects);
   result.pob={...adapter.pob,
     ...(SOURCE_BACKED_DIRECT_ADAPTER_IDS.has(id)?{sourceBacked:true,effect:adapter.pob.effectId}:{}),
@@ -124,6 +127,38 @@ for(const id of TRAP_MINE_BANNER_ACTIVE_IDS){
   const runtime=pobRuntimeSkill(id);
   if(!runtime)throw Error('陷阱/地雷/旗帜主动技能缺少运行定义：'+id);
   runtime.description=TRAP_MINE_BANNER_DESCRIPTIONS_ZH[id]??runtime.description;
+  if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
+}
+
+// Chaos spell actives (3.19): these in-scope gems had runtime/curse
+// settlement but never joined SKILLS, so shop/drop/starter pools (which
+// read SKILLS+SUPPORTS) missed 13 of the 19 chaos+spell gems. Vaal
+// Blight joins for drops only; shop sellable excludes Vaal tags.
+const CHAOS_SPELL_ACTIVE_IDS=[
+  'mechanic-curse-abyss','pob-desecrate','pob-contagion','pob-wither',
+  'pob-blight','pob-vaal-blight','pob-bane','pob-plague-bearer',
+  'pob-void-sphere','pob-hexblast','pob-voltaxic-burst',
+  'pob-forbidden-rite','pob-alchemists-mark',
+];
+const CHAOS_SPELL_DESCRIPTIONS_ZH={
+  'mechanic-curse-abyss':'诅咒一片区域内的敌人，降低其混沌抗性。',
+  'pob-desecrate':'在目标区域召唤尸体，并对敌人造成混沌持续伤害。',
+  'pob-contagion':'使敌人感染混沌持续伤害，敌人死亡时传染给附近敌人。',
+  'pob-wither':'引导释放凋零，使敌人叠加凋零层数，承受更多混沌伤害。',
+  'pob-blight':'引导释放枯萎，对前方敌人造成混沌持续伤害并使其减速。',
+  'pob-vaal-blight':'瓦尔技能：释放枯萎新星，对周围敌人造成混沌持续伤害并使其减速。',
+  'pob-bane':'对敌人施加混沌持续伤害，并触发相连的咒术诅咒。',
+  'pob-plague-bearer':'储存中毒伤害，开启后对周围敌人造成混沌持续伤害。',
+  'pob-void-sphere':'召唤虚空法球，持续对周围敌人造成物理与混沌伤害。',
+  'pob-hexblast':'引爆敌人身上的咒术，造成混沌范围伤害。',
+  'pob-voltaxic-burst':'延迟后爆发，对周围敌人造成混沌与闪电伤害。',
+  'pob-forbidden-rite':'牺牲生命释放混沌投射物，命中时造成范围伤害。',
+  'pob-alchemists-mark':'标记敌人，点燃或中毒的敌人死亡时留下对应地面。',
+};
+for(const id of CHAOS_SPELL_ACTIVE_IDS){
+  const runtime=pobRuntimeSkill(id);
+  if(!runtime)throw Error('混沌法术主动技能缺少运行定义：'+id);
+  runtime.description=CHAOS_SPELL_DESCRIPTIONS_ZH[id]??runtime.description;
   if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
 }
 
@@ -489,6 +524,50 @@ for(const [projectId,sourceId] of Object.entries(SOURCE_BACKED_MANUAL_SKILLS)){
   registerSourceBackedManualSkill(projectId,sourceId);
 }
 
+// Bulk acquisition wiring (2026-12-31 user decision): every remaining
+// in-scope 3.19 active/persistent definition joins SKILLS, so the shop,
+// drop and starter pools (which read SKILLS+SUPPORTS) can actually grant
+// it. Runtime shells already exist via pobRuntimeSkill; this only adds
+// the acquisition entrance, no new mechanics. Sealed variants
+// (transfigured/awakened/alternate-quality), deferred/discarded classes
+// (movement, retaliation, pact, Portal) and post-3.19 gems stay out.
+// Mana-Infused Staff / Bladefall of Trarthus are post-3.19 leaks whose
+// version-exclusions entries land in the parallel seal batch; the
+// explicit guard keeps them out until then and is harmless after.
+const BULK_ACQUISITION_SEALED_IDS=new Set(['pob-mana-infused-staff','pob-bladefall-alt-z',
+  // Hybrid active+support gems already enter through SUPPORTS; adding
+  // them here would double-list one gem in shop/drop pools.
+  'predator','pob-support-shockwave','pob-support-impending-doom',
+  // User-discarded custom gem; definition row still reads in-scope.
+  'holy-strike']);
+const persistentById=new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem=>[gem.id,gem]));
+{
+  const existingIds=new Set(SKILLS.map(gem=>gem.id));
+  const existingEffects=new Set(SKILLS.map(gem=>gem.pob?.effect).filter(Boolean));
+  for(const gem of SKILLS){
+    if(gem.effects?.minion?.sourceId)existingIds.add(gem.effects.minion.sourceId);
+  }
+  for(const definition of POB_GEM_DEFINITIONS){
+    if(!definition.roles?.includes('active'))continue;
+    if(effectiveGemPhaseStatus(definition)!=='in-scope')continue;
+    if(BULK_ACQUISITION_SEALED_IDS.has(definition.id))continue;
+    if(RETALIATION_DISCARDED_IDS.has(definition.id))continue;
+    if(/-alt-[xyz]$/.test(definition.id))continue;
+    if((definition.variantTypes??[]).some(type=>['transfigured','awakened','alternate-quality'].includes(type)))continue;
+    if(post319GemVersion(definition.id))continue;
+    if(existingIds.has(definition.id)||existingEffects.has(definition.effectId))continue;
+    const runtime=pobRuntimeSkill(definition.id);
+    if(!runtime)throw Error('批量接入主动技能缺少运行定义：'+definition.id);
+    const persistent=persistentById.get(definition.id);
+    if(persistent?.name)runtime.name=persistent.name;
+    runtime.description=persistent?.description
+      ??('主动技能：'+(runtime.tags.length?runtime.tags.join('、'):'无标签')+'。');
+    SKILLS.push(runtime);
+    existingIds.add(definition.id);
+    existingEffects.add(definition.effectId);
+  }
+}
+
 const support=(id,name,description,unlockLevel,tags=[],color='#a8bdf5',icon='gem')=>({id,name,description,unlockLevel,tags,color,icon});
 // unlockLevel is the original gem's own level-1 character requirement.
 export const SUPPORTS = [
@@ -621,7 +700,7 @@ const MANUAL_GEM_DESCRIPTIONS_ZH={
   'pob-support-invention':'辅助陷阱或地雷技能，提高其效果。',
   'pob-support-bloodsoaked-banner':'辅助旗帜技能，插旗时产生额外效果。',
 };
-const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵魂汲取'};
+const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵体撕裂'};
 for (const gem of [...SKILLS, ...SUPPORTS]) {
   if (MANUAL_GEM_NAMES_ZH[gem.id]) gem.name = MANUAL_GEM_NAMES_ZH[gem.id];
   if (MANUAL_GEM_DESCRIPTIONS_ZH[gem.id]) gem.description = MANUAL_GEM_DESCRIPTIONS_ZH[gem.id];

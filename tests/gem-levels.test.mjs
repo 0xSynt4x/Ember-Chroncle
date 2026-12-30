@@ -334,7 +334,7 @@ test('最终属性暂停的辅助不会残留速度或宝石来源，主技能�
   assert.ok(clarityStats.auraReservations[clarity.id]);
 });
 
-test('原生腐蚀地面与灵魂汲取的 21 级伤害使用 PoB 对应行', () => {
+test('原生腐蚀地面与灵体撕裂的 21 级伤害使用 PoB 对应行', () => {
   for (const [classId, id, dot] of [['ranger','poison',2179.15], ['witch','soul-drain',2971.8333333333335]]) {
     const s = createGame(classId, 77);
     s.skillId = id;

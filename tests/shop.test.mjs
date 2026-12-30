@@ -24,6 +24,22 @@ test('商店货架按需求等级/属性陈列，不卖异变/卓越/瓦尔石',
   assert.equal(shopEntry('no-such-gem'),null);
 });
 
+test('灵体撕裂与灵魂吸取是两颗不同混沌法术，不重复上架',()=>{
+  const active=shopCatalog().filter(entry=>entry.kind==='skill');
+  const soulrend=active.filter(entry=>entry.id==='soul-drain');
+  const essenceDrain=active.filter(entry=>entry.id==='pob-essence-drain');
+  assert.equal(soulrend.length,1,'Soulrend 只上架一次');
+  assert.equal(soulrend[0].name,'灵体撕裂');
+  assert.equal(essenceDrain.length,1,'Essence Drain 只上架一次');
+  assert.equal(essenceDrain[0].name,'灵魂吸取');
+  assert.equal(active.some(entry=>entry.name==='灵魂汲取'),false,'不再用近义误译冒充第二颗');
+  assert.equal(soulrend[0].unlockLevel,28);
+  assert.equal(essenceDrain[0].unlockLevel,12,'直连适配技能按源数据需求等级上架');
+  assert.equal(essenceDrain[0].price.currency,'alteration');
+  const names=active.map(entry=>entry.name);
+  assert.equal(new Set(names).size,names.length,'主动技能中文名不重复');
+});
+
 test('价格口径：需求等级四档通货各一颗',()=>{
   assert.deepEqual(gemPrice({unlockLevel:1}),{currency:'transmute',count:1,text:'蜕变石 ×1'});
   assert.equal(gemPrice({unlockLevel:4}).currency,'transmute');

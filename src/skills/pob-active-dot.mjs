@@ -117,7 +117,7 @@ export function applyPobActiveDot(effects, dot, instanceId) {
       if (dot.rate >= effect.rate && (dot.duration === null || dot.duration >= effect.remaining)) effects.splice(effects.indexOf(effect), 1);
     }
   }
-  effects.push({...dot, key, instanceId, remaining:dot.duration});
+  effects.push({...dot, key, instanceId, remaining:dot.duration, fullDuration:dot.duration});
 }
 
 export function advancePobActiveDots(effects, seconds) {

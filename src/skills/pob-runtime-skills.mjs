@@ -24,6 +24,7 @@ const localizedTypes = {
   Trap:'陷阱', Trapped:'陷阱', RemoteMined:'地雷', trap:'陷阱', mine:'地雷', banner:'旗帜',
   Totem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'咒印',
   Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击', Retaliation:'反击', Banner:'旗帜',
+  curse:'诅咒', hex:'咒术', channelling:'引导', trigger:'触发', nova:'新星', orb:'法球',
 };
 const weaponTypes = {
   'One Handed Axe':'axe', 'Two Handed Axe':'axe',
@@ -61,6 +62,7 @@ function definitionIcon(definition, tags) {
   if (tags.includes('火焰')) return 'flame';
   if (tags.includes('冰霜')) return 'snow';
   if (tags.includes('闪电')) return 'bolt';
+  if (tags.includes('混沌')) return 'ghost';
   if (definition.attributeColors?.includes('red')) return 'axe';
   if (definition.attributeColors?.includes('green')) return 'bow';
   if (tags.includes('召唤')) return 'ghost';

@@ -134,6 +134,6 @@ test('既有命中与持续效果约束仍明确', () => {
   assert.equal(POB_ACTIVE_ADAPTERS['pob-exsanguinate'].mechanics.ailment.maxStacks, 3);
   assert.match(POB_ACTIVE_ADAPTERS['pob-exsanguinate'].unsupportedMechanics.join(' '), /连锁/);
   assert.match(POB_ACTIVE_ADAPTERS['pob-essence-drain'].unsupportedMechanics.join(' '), /生命回复/);
-  assert.match(POB_ACTIVE_ADAPTERS['pob-essence-drain'].unsupportedMechanics.join(' '), /蔓延/);
+  assert.doesNotMatch(POB_ACTIVE_ADAPTERS['pob-essence-drain'].unsupportedMechanics.join(' '), /蔓延/);
   assert.match(POB_ACTIVE_ADAPTERS['pob-frost-bolt'].unsupportedMechanics.join(' '), /穿透后的条件增伤/);
 });
