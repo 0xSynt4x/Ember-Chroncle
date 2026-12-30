@@ -2448,3 +2448,200 @@ h1,h2,h3{font-family:var(--sans)}
 .craft-bench-body .craft-panel-empty{height:100%;display:grid;place-content:center;
   justify-items:center;gap:8px;text-align:center}
 @media(max-width:760px){.craft-bench-stage{height:640px}}
+
+/* ===== 循环优化2：界面质感 / 战斗表现 / 操作反馈（2026-12-30）=====
+   只在文件尾部加覆盖层：样板原色（中性黑/黄铜/余烬橙）不变，
+   不碰官方格阵位置、占格、孔位尺寸、词缀/稀有度属性颜色、固定高度。 */
+::selection{background:#ff7a2f55;color:#fff3e0}
+*{scrollbar-width:thin;scrollbar-color:#4a3a24 transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#5c4726,#3a2d18);border-radius:99px;border:2px solid #0b0c0f}
+::-webkit-scrollbar-track{background:transparent}
+body{background:
+  radial-gradient(1100px 520px at 72% -12%,#2a1c10 0,transparent 55%),
+  radial-gradient(760px 460px at -6% 108%,#141926 0,transparent 55%),
+  radial-gradient(520px 300px at 108% 88%,#1d130b 0,transparent 60%),
+  var(--bg)}
+/* 面板：黄铜双框 + 顶部微光 + 层级阴影 */
+.panel,.card,.session-stat,.notice,.atlas-panel,.campaign-panel,.bench-panel,.selected-map,.combat-desk{
+  background:linear-gradient(180deg,#1b1e27,#14161c 46%,#12141a);
+  border-color:#333743;
+  box-shadow:inset 0 0 0 1px #0a0b0e,inset 0 0 0 2px #9a7a421f,inset 0 1px 0 #ffffff14,
+    inset 0 -18px 32px #00000038,0 14px 34px #00000059}
+.panel-head{position:relative;background:linear-gradient(180deg,#ffffff08,transparent)}
+.panel-title{display:inline-flex;align-items:center;gap:8px;letter-spacing:2px}
+.panel-title::before{content:'';inline-size:7px;block-size:7px;flex:none;transform:rotate(45deg);
+  background:linear-gradient(135deg,#ffb03a,#9a7a42);box-shadow:0 0 8px #ff7a2f66}
+.panel-title .icon{color:#c9a45c}
+/* 按钮：hover 抬升、按下回弹、主按钮余烬辉光 */
+.btn,.battle-action,.journey-chip,.page-tab,.filter-btn,.shopbag-arrow,.shopbag-add,.text-btn{
+  transition:transform .12s ease,border-color .15s ease,color .15s ease,background .15s ease,box-shadow .15s ease}
+.btn:hover:not(:disabled),.battle-action:hover:not(:disabled),.journey-chip:hover,.page-tab:hover:not(.active){
+  transform:translateY(-1px);box-shadow:0 6px 16px #0000004d,inset 0 1px 0 #ffffff12}
+.btn:active:not(:disabled),.battle-action:active:not(:disabled),.page-tab:active,.filter-btn:active,
+.craft-panel-tab:active,.route-card:active,.nav-btn:active{transform:translateY(0) scale(.97)}
+.btn.primary{box-shadow:inset 0 1px 0 #ffb03a33,0 0 0 1px #00000066,0 6px 18px #ff7a2f1f}
+.btn.primary:hover:not(:disabled){box-shadow:inset 0 1px 0 #ffb03a4d,0 8px 22px #ff7a2f33}
+.btn:disabled{opacity:.45}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid #ffb03a;outline-offset:2px}
+/* 左栏：激活辉光 + 图标微放大；天赋点角标呼吸提醒 */
+.nav-btn{transition:background .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .12s ease}
+.nav-btn:hover{transform:translateX(2px)}
+.nav-btn.active{box-shadow:0 0 18px #ff7a2f2e,inset 0 1px 0 #ffb03a26,inset 2px 0 0 #ff7a2f}
+.nav-btn.active>.icon{filter:drop-shadow(0 0 6px #ff7a2f88);transform:scale(1.12)}
+.nav-btn>.icon{transition:transform .15s ease,filter .15s ease}
+.nav-count:not(:empty){animation:loop2-badge 1.8s ease-in-out infinite}
+@keyframes loop2-badge{0%,100%{box-shadow:0 0 0 0 #ff7a2f00}50%{box-shadow:0 0 10px 1px #ff7a2f66}}
+.rail-portrait{box-shadow:0 0 0 1px #0a0b0e,0 0 16px #ff7a2f26,inset 0 0 12px #00000080}
+/* 页签：激活下划辉光 + 按下反馈（仓库/铸造/商店共用） */
+.craft-panel-tab{transition:transform .12s ease,border-color .15s ease,color .15s ease,background .15s ease,box-shadow .15s ease}
+.craft-panel-tab:hover:not(.active){border-color:#4a3a24;color:var(--ink);transform:translateY(-1px)}
+.craft-panel-tab.active{box-shadow:inset 0 -2px 0 #ff7a2f,inset 0 1px 0 #ffb03a2e,0 6px 18px #ff7a2f1a}
+.page-tab.active{box-shadow:inset 0 -2px 0 #ff7a2f,0 4px 14px #ff7a2f1f}
+/* 顶栏：黄铜线贯通、经验细线、资源按钮直达、低血脉冲 */
+.topbar{box-shadow:0 10px 28px #0000004d}
+.topbar::after{opacity:.85;background:linear-gradient(90deg,transparent,#9a7a42 12%,#c9a45c 50%,#9a7a42 88%,transparent)}
+.top-xp{position:absolute;left:0;right:0;bottom:0;height:4px;z-index:3;background:#00000055}
+.top-xp>span{display:block;height:100%;width:0;border-radius:0 99px 99px 0;
+  background:linear-gradient(90deg,#9a7a42,#ffb03a 70%,#ff7a2f);box-shadow:0 0 10px #ff7a2f88;
+  transition:width .45s ease}
+.top-resources button.resource{cursor:pointer;font:inherit;display:inline-flex;align-items:center;gap:6px;
+  transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease}
+.top-resources button.resource:hover{border-color:#9a7a42;transform:translateY(-1px);box-shadow:0 6px 16px #0000004d}
+.top-resources button.resource:active{transform:scale(.96)}
+.top-resources .resource strong{font-variant-numeric:tabular-nums}
+.top-bar-fill{transition:inline-size .3s ease;box-shadow:inset 0 1px 0 #ffffff55,0 0 8px #00000066}
+.top-bar.low{border-color:#e05252;animation:loop2-lowlife 1s ease-in-out infinite}
+.top-bar.low strong{color:#ff9a8a}
+@keyframes loop2-lowlife{0%,100%{box-shadow:0 0 0 0 #e0525200}50%{box-shadow:0 0 12px 1px #e0525277}}
+/* 探索舞台：边框纹章感 + 暗角加深 */
+.journey-card{border-color:#4a3a24;
+  box-shadow:inset 0 0 0 1px #0a0b0e,inset 0 0 0 2px #9a7a4226,inset 0 0 130px #000000b3,0 18px 44px #00000066}
+.journey-card[data-state=boss]{border-color:#7a2e1e;box-shadow:inset 0 0 0 1px #0a0b0e,inset 0 0 0 2px #ff5c1f33,
+  inset 0 0 150px #2a0a04cc,0 18px 44px #00000066}
+.zone-copy h2{text-shadow:0 2px 14px #000000cc,0 0 34px #ff7a2f33}
+/* 怪物名牌：玻璃牌 + 血条加厚分段光泽，名字与血量同牌不再脱节 */
+.enemy-row{background:linear-gradient(180deg,#14161cd9,#0d0e12c9);border:1px solid #4a3a24;border-radius:12px;
+  padding:10px 14px;box-shadow:0 12px 30px #00000073,inset 0 1px 0 #ffffff12;backdrop-filter:blur(6px)}
+.enemy-row h3{text-shadow:0 2px 10px #000}
+.enemy-meter .progress-track{height:11px;border:1px solid #000000aa;border-radius:99px;background:#0a0b0ecc;
+  box-shadow:inset 0 2px 5px #000c;overflow:hidden}
+.enemy-meter .enemy-hp{background:
+  repeating-linear-gradient(90deg,transparent 0 34px,#00000038 34px 35px),
+  linear-gradient(180deg,#ffb03a,#e05252 55%,#8f1d1d);
+  box-shadow:inset 0 1px 0 #ffffff66,0 0 12px #e0525255;transition:width .18s ease}
+.enemy-meter b{font-size:13px;font-weight:700;color:#ffe9c9;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
+.journey-card[data-state=boss] .enemy-row{border-color:#ff5c1f88;box-shadow:0 12px 34px #00000080,0 0 24px #ff5c1f33}
+/* 伤害数字：放大描边，暴击金字辉光，受击红字 */
+.damage-num,.wound-num,.ally-damage-num{font-weight:800;letter-spacing:.5px;
+  font-size:clamp(21px,3.1cqw,40px);color:#fff6df;
+  text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 4px 16px #000c}
+.damage-num.critical{color:#ffd21f;font-size:clamp(26px,3.9cqw,50px);
+  text-shadow:0 2px 0 #000000aa,2px 0 0 #00000088,-2px 0 0 #00000088,0 -2px 0 #00000088,0 0 22px #ffb03acc,0 5px 18px #000c}
+.wound-num{color:#ff9a8a}
+.ally-damage-num{color:#b4f1d3}
+/* 生命/魔力球：玻璃高光 + 黄铜环 */
+.resource-orb{border-color:#9a7a42;box-shadow:0 0 0 3px #0a0b0e,0 0 0 4px #9a7a4255,inset 0 0 26px #000000b3,0 14px 30px #00000073}
+.resource-orb.life{border-color:#9a7a42}.resource-orb.mana{border-color:#9a7a42}
+.resource-glass{background:radial-gradient(ellipse 62% 42% at 34% 20%,#ffffff38,transparent 62%)}
+/* 战斗控制：主按钮辉光、战术牌生效态、意图危险态 */
+.battle-main{transition:transform .12s ease,box-shadow .15s ease,border-color .15s ease}
+.battle-main:hover{transform:translateY(-1px);box-shadow:0 10px 26px #ff7a2f26,inset 0 1px 0 #ffb03a33}
+.battle-main:active{transform:scale(.985)}
+.battle-main-orb{box-shadow:0 0 16px #ff7a2f40,inset 0 0 10px #00000066}
+.battle-controls .tactic{transition:border-color .2s ease,box-shadow .2s ease,opacity .2s ease}
+.battle-controls .tactic.casting{border-color:#9a7a42;box-shadow:0 0 18px #ff7a2f2e,inset 0 1px 0 #ffb03a26}
+.tactic-pip{box-shadow:0 0 8px currentColor}
+.intent .charge-track{height:5px;border-radius:99px;background:#23252f;overflow:hidden}
+.intent .charge-track i{background:linear-gradient(90deg,#9a7a42,#ffb03a);border-radius:99px}
+.intent.danger .charge-track i{background:linear-gradient(90deg,#e05252,#ff7a2f)}
+#combat-feedback{color:#ffb03a;font-weight:600}
+.route-card{transition:transform .14s ease,border-color .15s ease,box-shadow .15s ease}
+.route-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px #00000059,inset 0 1px 0 #ffffff10}
+.route-medal{box-shadow:inset 0 0 0 1px #9a7a424d,0 0 14px #ff7a2f1a}
+/* 最近入袋：稀有度辉光 + 空槽设计 */
+.mini-item{border-radius:9px;transition:transform .14s ease,box-shadow .14s ease,border-color .14s ease}
+.mini-item:hover{transform:translateY(-3px) scale(1.05)}
+.mini-item.rare{box-shadow:0 0 14px #ffd21f2e,inset 0 0 12px #ffd21f14}
+.mini-item.magic{box-shadow:0 0 12px #5b8fe02b}
+.mini-item.unique{box-shadow:0 0 18px #ff5c1f45,inset 0 0 14px #ff5c1f1f}
+.loot-empty{display:flex;gap:10px;padding:14px 17px;min-block-size:74px;align-items:center}
+.loot-empty i{inline-size:43px;block-size:43px;flex:none;border:1px dashed #333743;border-radius:9px;
+  background:radial-gradient(circle at 50% 42%,#ffffff06,transparent 70%)}
+.empty{border:1px dashed #333743;border-radius:11px;padding:22px 16px;text-align:center;color:var(--muted);
+  background:radial-gradient(420px 140px at 50% 0,#9a7a4214,transparent 70%)}
+/* 行囊/仓库/商店格：hover 抬升描边（不改格阵位置与占格） */
+.bag-cell,.stash-cell{transition:border-color .13s ease,box-shadow .13s ease}
+.grid-item{transition:filter .13s ease}
+.grid-item:hover{filter:brightness(1.14) drop-shadow(0 4px 10px #00000088)}
+.doll-slot{transition:border-color .15s ease,box-shadow .15s ease}
+.doll-slot:hover{border-color:#9a7a42;box-shadow:inset 0 0 18px #ff7a2f14}
+.shop-gem{transition:transform .13s ease,border-color .13s ease,box-shadow .13s ease,filter .13s ease}
+.shop-gem:hover,.shop-gem:focus-visible{transform:translateY(-2px);filter:brightness(1.18);
+  box-shadow:0 10px 22px #00000059,0 0 16px #ff7a2f1f}
+.gem-warehouse-tile{transition:transform .13s ease,border-color .13s ease,background .13s ease,box-shadow .13s ease}
+.gem-warehouse-tile:hover{transform:translateY(-2px);box-shadow:0 10px 22px #0000004d}
+.craft-panel-empty .icon{inline-size:44px;block-size:44px;color:#9a7a42;filter:drop-shadow(0 0 14px #ff7a2f40)}
+/* 天赋：工具条玻璃牌不裁切、点数辉光 */
+.tree-overlay-bar{flex-wrap:wrap}
+.tree-overlay-bar .btn{white-space:nowrap;flex:none;min-width:max-content}
+.tree-actions{min-width:0}
+.enemy-row:has(.enemy-meter b:empty){width:auto;min-width:0}
+.tree-point-count{box-shadow:0 8px 22px #00000059,inset 0 1px 0 #ffffff12}
+.tree-overlay-bar .btn{box-shadow:0 8px 22px #0000004d}
+/* 角色：分组饰线、零值弱化、属性球辉光、数值格 hover */
+.sheet-group h3{display:flex;align-items:center;gap:10px;letter-spacing:3px;color:#c9a45c}
+.sheet-group h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#9a7a4255,transparent)}
+.sheet-cell{transition:transform .13s ease,border-color .13s ease,opacity .13s ease}
+.sheet-cell:hover{transform:translateY(-2px);border-color:#4a3a24}
+.sheet-cell.is-zero{opacity:.42}
+.sheet-cell.is-zero:hover{opacity:.85}
+.attribute-orb{background:radial-gradient(ellipse at 50% 0,color-mix(in srgb,var(--attr-color) 16%,transparent),transparent 72%),#101218;
+  box-shadow:inset 0 1px 0 #ffffff10,0 10px 24px #0000004d}
+.attribute-orb strong{text-shadow:0 0 18px color-mix(in srgb,var(--attr-color) 55%,transparent)}
+.character-panel .portrait{box-shadow:0 16px 36px #00000073,inset 0 0 0 1px #9a7a4233}
+.entry-row{transition:transform .13s ease,border-color .13s ease,box-shadow .13s ease}
+.entry-row:hover{transform:translateX(3px);box-shadow:0 10px 24px #0000004d}
+/* 纪事：统计数字层级 + 日志行 hover */
+.session-stat strong{font-size:30px;text-shadow:0 0 22px #ffb03a2e}
+.session-stat span{letter-spacing:2px}
+.log-line{transition:background .13s ease;border-radius:6px;padding-inline:8px}
+.log-line:hover{background:#ffffff06}
+/* 世界入口卡与地图卡 */
+.map-card,.campaign-zone,.zone-card{transition:transform .14s ease,border-color .15s ease,box-shadow .15s ease}
+.map-card:hover,.campaign-zone:hover:enabled,.zone-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px #00000059}
+/* 弹窗/toast 入场 */
+dialog[open]{animation:loop2-dialog .22s cubic-bezier(.2,.8,.3,1.15) both}
+@keyframes loop2-dialog{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+#toast{box-shadow:0 16px 44px #00000099,inset 0 1px 0 #ffffff14;border-color:#4a3a24}
+#toast.visible{animation:loop2-toast .3s cubic-bezier(.2,.8,.3,1.2) both}
+#toast.error{border-color:#e05252;color:#ffb3a2}
+@keyframes loop2-toast{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+.animate-enter{animation:loop2-enter .38s cubic-bezier(.2,.75,.3,1) both}
+@keyframes loop2-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.equipment-tooltip,.text-tooltip{box-shadow:0 22px 54px #000000d9,inset 0 0 0 1px #9a7a4226}
+/* 手机端：页码条不裁、怪物名限宽、球体收小、toast 避底部导航、入口卡降高 */
+@media(max-width:760px){
+  .enemy-row{max-inline-size:52vw;padding:8px 11px}
+  .enemy-row h3{font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .enemy-meter b{font-size:11px}
+  .zone-copy h2{font-size:21px}
+  .resource-orb{inline-size:54px}
+  .route-card{min-height:52px}
+  .route-tools .route-card{flex-direction:row;justify-content:center;padding:10px 12px}
+  .tree-actions{flex-basis:100%;justify-content:flex-start;flex-wrap:wrap;margin-inline-start:0}
+  .shopbag-tabs{display:flex;flex-wrap:nowrap;gap:4px;max-inline-size:100%}
+  .shopbag-tabs .page-tab{flex:1 1 0;min-width:30px;padding-inline:2px}
+  .shopbag-tabs .shopbag-arrow,.shopbag-tabs .shopbag-add{flex:none}
+  #toast{inset:auto auto calc(76px + env(safe-area-inset-bottom)) 50%}
+  .session-stat strong{font-size:24px}
+  .loot-empty i{inline-size:38px;block-size:38px}
+}
+@media(max-width:540px){
+  .nav-btn:hover{transform:none}
+  .enemy-row{max-inline-size:54vw}
+  .journey-card{aspect-ratio:1.55}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-count:not(:empty),.top-bar.low{animation:none}
+}

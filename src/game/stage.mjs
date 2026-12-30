@@ -242,7 +242,7 @@ export function updateStage(s,t,stats=t){
     play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],250);
     play(el('.contact'),[{opacity:1,transform:'scale(.2)'},{opacity:.92,transform:'scale(1)',offset:.22},{opacity:0,transform:'scale(1.4)'}],200,60);
     if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
-    floating(el('.damage-num'),`${hit.crit?'暴击 ':''}${Math.round(hit.amount)}`,hit.crit);
+    floating(el('.damage-num'),`${hit.crit?'暴击 ':''}${Math.round(hit.amount).toLocaleString('zh-CN')}`,hit.crit);
   }
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
@@ -250,16 +250,16 @@ export function updateStage(s,t,stats=t){
   }
   if(ready&&struck){
     if(!fresh)play(rival,[{transform:'none'},{transform:'translateX(-17%)',offset:.3},{transform:'none'}],300);
-    floating(el('.wound-num'),wound.amount?`−${Math.ceil(wound.amount)}`:wound.absorbed?'吸收':'格挡');
+    floating(el('.wound-num'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡');
   }
   syncSummons(arena,s,stats,ready);
   const allyDamage=Number(allyHit?.amount??allyHit?.damage);
   if(ready&&allyExplosion){
     if(e&&!killed)animateMinionExplosion(rival);
-    floating(el('.ally-damage-num'),allyDamage>0?'爆炸 '+Math.round(allyDamage):'爆炸',true);
+    floating(el('.ally-damage-num'),allyDamage>0?'爆炸 '+Math.round(allyDamage).toLocaleString('zh-CN'):'爆炸',true);
   }else if(ready&&allyStruck&&allyDamage>0){
     if(e&&!killed)play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #b4f1d3)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
-    floating(el('.ally-damage-num'),'召唤 '+Math.round(allyDamage),!!(allyHit.crit||allyHit.critical));
+    floating(el('.ally-damage-num'),'召唤 '+Math.round(allyDamage).toLocaleString('zh-CN'),!!(allyHit.crit||allyHit.critical));
   }
   for(const animation of arena.getAnimations({subtree:true})){
     if(!ready&&animation.playState==='running')animation.pause();

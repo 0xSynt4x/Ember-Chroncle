@@ -85,7 +85,7 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   }
   const glyph=run?.camp||recovering?'fire':e&&!e.isBoss?'skull':'crown';
   if($('enemy-icon').dataset.glyph!==glyph){$('enemy-icon').dataset.glyph=glyph;$('enemy-icon').innerHTML=icon(glyph);}
-  $('enemy-name').style.color=e?monsterRarityColor(e):'';text($('enemy-hp-label'),e?`${Math.ceil(e.hp)} / ${e.maxHp}`:'');$('enemy-hp-bar').style.width=e?`${100*e.hp/e.maxHp}%`:'0%';
+  $('enemy-name').style.color=e?monsterRarityColor(e):'';text($('enemy-hp-label'),e?`${Math.ceil(e.hp).toLocaleString('zh-CN')} / ${e.maxHp.toLocaleString('zh-CN')}`:'');$('enemy-hp-bar').style.width=e?`${100*e.hp/e.maxHp}%`:'0%';
   const status=e?enemyStatuses():'';if(status!==$('enemy-statuses').dataset.status){$('enemy-statuses').dataset.status=status;$('enemy-statuses').innerHTML=status;}
   text($('zone-progress-label'),`遭遇 ${progress} / ${goal}`);$('zone-progress-bar').style.width=`${progress/goal*100}%`;
   const wait=advanceLevel(s);
