@@ -241,3 +241,21 @@ test('touch reveal, keyboard focus and no empty text tips on skill doll', async 
   assert.match(docs, /嵌套悬停定版/, 'nested hover定版 recorded');
   assert.match(docs, /旧存档兼容不做.*2026-12-29 用户拍板/, 'old-save compatibility decision recorded');
 });
+
+test('empty-state card class never collides with empty sockets', async () => {
+  const {socketBoardHtml} = await import('../src/ui/socket-board.mjs');
+  // Regression (2026-12-30 user report): a bare `.empty{...padding...}`
+  // empty-state card rule matched `.gem-socket.empty`, inflating empty
+  // sockets into dashed rectangles and hiding the coloured rings.
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.ok(!/(^|[},])\s*\.empty\s*[{,]/.test(css), 'no bare .empty selector');
+  assert.ok(!/\.muted,\.empty\{/.test(css), 'muted colour not paired with bare .empty');
+  assert.match(css, /\.empty-state\{border:1px dashed/, 'empty-state card keeps its style');
+  const s = createGame('ranger', 3);
+  const bow = {...s.equipment.weapon,
+    sockets: {colors: ['绿', '红', '蓝'], gemIds: [null, null, null], linkGroups: [[0, 1, 2]]}};
+  const board = socketBoardHtml(s, bow, {mode: 'overlay'});
+  assert.equal((board.match(/gem-socket gem-socket-\w+ empty/g) ?? []).length, 3,
+    'empty sockets keep the empty state class');
+  assert.equal((board.match(/gem-link-bar/g) ?? []).length, 2, 'link bars between sockets');
+});

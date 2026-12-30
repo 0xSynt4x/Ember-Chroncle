@@ -189,7 +189,7 @@ export function bagCard(s,i,esc,preferred){
     <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${i.quality?` · +${i.quality}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
-export function emptyBag(s){return `<div class="empty">${s.inventory.length?'无匹配<button class="text-btn" data-action="bag-reset">清空</button>':'空<button class="text-btn" data-view="explore">探索</button>'}</div>`;}
+export function emptyBag(s){return `<div class="empty-state">${s.inventory.length?'无匹配<button class="text-btn" data-action="bag-reset">清空</button>':'空<button class="text-btn" data-view="explore">探索</button>'}</div>`;}
 // Paper-doll slot dimensions only; bag/stash footprints come from
 // itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
