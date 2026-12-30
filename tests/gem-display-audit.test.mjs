@@ -98,15 +98,15 @@ test('projectile supports show how many extra projectiles they add', () => {
     assert.ok(model.statLines.some(line => line.includes(`发射 ${count} 额外 投射物`)),
       `${id} 应显示发射 ${count} 额外投射物，实际：${model.statLines.join('；')}`);
   }
-  // Barrage (active) shows its base projectile count from constant stats.
-  assert.ok(modelFor('pob-barrage', 20).statLines.some(line => line.includes('发射 6 投射物')));
-  assert.ok(modelFor('split', 20).statLines.some(line => line.includes('发射 9 箭矢')));
+  // Barrage (active) shows additional projectiles from constant stats (3.19).
+  assert.ok(modelFor('pob-barrage', 20).statLines.some(line => line.includes('发射 4 额外 投射物')));
+  assert.ok(modelFor('split', 20).statLines.some(line => line.includes('基础数量额外箭矢 +8')));
 });
 
 test('display numbers match the source level tables', () => {
   const fireball = modelFor('fireball', 20);
-  assert.ok(fireball.metaLines.includes('耗魔 20'));
-  assert.ok(fireball.metaLines.includes('附加伤害效用 480%'));
+  assert.ok(fireball.metaLines.includes('耗魔 25')); // 3.19
+  assert.ok(fireball.metaLines.includes('附加伤害效用 370%')); // 3.19
   // Base damage is scaled by the PoB effectiveness formula, not the raw
   // 0.8-1.2 level-row values.
   assert.ok(fireball.statLines.some(line => /造成 \d{3,} 至 \d{3,} 火焰伤害/.test(line)),
@@ -116,7 +116,7 @@ test('display numbers match the source level tables', () => {
   assert.ok(haste.statLines.some(line => line.includes('24% 提高攻击速度')));
   const gmp = modelFor('pob-support-greater-multiple-projectiles', 1);
   assert.ok(gmp.metaLines.includes('魔力倍率 150%'));
-  assert.ok(gmp.statLines.some(line => line.includes('-35% 总增 投射物伤害')));
+  assert.ok(gmp.statLines.some(line => line.includes('-35% 总增 投射物伤害'))); // L1 row; L20 is -26%
   const warchief = modelFor('pob-ancestral-warchief', 20);
   assert.ok(warchief.metaLines.includes('耗魔 11'));
   assert.ok(warchief.statLines.some(line => line.includes('166% 基础攻击伤害')));

@@ -143,28 +143,29 @@ test('所有主技能与已映射链接宝石逐级消耗来自指定 PoB 源文
 
 test('核心主技能的 1、20、40 级魔力费用使用 PoB 等级表',()=>{
   const expected = {
-    split:[5,9,11],poison:[6,10,12],tornado:[9,13,15],'ice-shot':[6,10,12],
-    cleave:[7,13,15],double:[7,13,15],cyclone:[2,3,4],reave:[6,10,12],heavy:[7,12,14],
-    viper:[6,10,12],smite:[7,12,14],fireball:[5,20,26],frost:[5,21,28],lightning:[10,29,39],
-    summon:[5,16,25],meteor:[10,20,26],divine:[3,5,6],void:[2,5,7],'soul-drain':[12,22,30],
+    // 3.19 mana costs (PoB v2.21.1 level rows).
+    split:[6,10,14],poison:[6,10,15],tornado:[8,10,13],'ice-shot':[6,10,14],
+    cleave:[6,6,6],double:[5,5,5],cyclone:[2,2,2],reave:[6,6,6],heavy:[5,5,5],
+    viper:[5,5,5],smite:[6,6,6],fireball:[6,25,33],frost:[5,21,28],lightning:[8,23,31],
+    summon:[5,16,25],meteor:[13,25,33],divine:[3,5,6],void:[2,5,7],'soul-drain':[14,26,35],
   };
   for (const [id,costs] of Object.entries(expected))assert.deepEqual([1,20,40].map(level=>gemManaCost(id,level)),costs,id);
 });
 
 test('辅助倍率按 PoB 相对百分比解析，缺少费用与倍率保持源语义',()=>{
-  assert.equal(gemSupportManaMultiplier('echo'),1.4);
+  assert.equal(gemSupportManaMultiplier('echo'),1.5);
   assert.equal(gemSupportManaMultiplier('pob-support-increased-area-of-effect'),1.3);
   assert.equal(gemSupportManaMultiplier('pob-support-enlighten',1),1);
   assert.equal(gemSupportManaMultiplier('pob-support-enlighten',2),.96);
   assert.equal(gemSupportManaMultiplier('haste',40),1.1);
   assert.equal(gemSupportManaMultiplier('multistrike'),1.5);
   assert.equal(gemSupportManaMultiplier('mechanic-rune-trap'),1.2);
-  assert.equal(gemSupportManaMultiplier('mechanic-rune-mine'),.65);
+  assert.equal(gemSupportManaMultiplier('mechanic-rune-mine'),.5);
   assert.equal(gemManaCost('haste',20),0);
   assert.equal(gemSupportManaMultiplier('fireball',20),1);
-  assert.equal(gemManaCost('fireball',-1),5);
-  assert.equal(gemManaCost('fireball',999),26);
-  assert.equal(gemManaCost('fireball',20.8),20);
+  assert.equal(gemManaCost('fireball',-1),6);
+  assert.equal(gemManaCost('fireball',999),33);
+  assert.equal(gemManaCost('fireball',20.8),25);
   for (const value of [NaN,Infinity,-Infinity,'20']) {
     assert.throws(()=>gemManaCost('fireball',value),/消耗等级无效/);
     assert.throws(()=>gemSupportManaMultiplier('echo',value),/消耗等级无效/);
@@ -175,15 +176,15 @@ test('辅助倍率按 PoB 相对百分比解析，缺少费用与倍率保持源
 
 test('主技能消耗使用生效等级，辅助乘积先保留四位再向下取整',()=>{
   const state = character('duelist',['force','guard','leech','haste','precision'],'double');
-  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:13,multiplier:2.6769,cost:34});
+  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:5,multiplier:2.6769,cost:13});
   const fire = character();
   const stats = getStats(fire);
-  assert.deepEqual(gemCostInfo(fire,stats),{base:20,multiplier:1,cost:20});
+  assert.deepEqual(gemCostInfo(fire,stats),{base:25,multiplier:1,cost:25});
   const raised = {...stats,allFireSpellSkillGemLevel:2};
   assert.equal(gemLevelInfo(fire,'fireball',raised).level,22);
-  assert.deepEqual(gemCostInfo(fire,raised),{base:21,multiplier:1,cost:21});
+  assert.deepEqual(gemCostInfo(fire,raised),{base:26,multiplier:1,cost:26});
   setGemValue(fire,'fireball','quality',20);
-  assert.deepEqual(gemCostInfo(fire,raised),{base:21,multiplier:1,cost:21});
+  assert.deepEqual(gemCostInfo(fire,raised),{base:26,multiplier:1,cost:26});
 });
 
 test('真实装备词缀与手动同名辅助只计一次，失配或属性不足撤销倍率',()=>{
@@ -206,21 +207,21 @@ test('真实装备词缀与手动同名辅助只计一次，失配或属性不�
   assert.ok(perform(state,'gem-unsocket',{slot:activeGroup.equipmentSlot,index:main.socketIndex}).ok);
   equipGemGroup(state,'cleave',[],{slot:'gloves'});
   assert.equal(supportSource(state,'haste').kind,'affix');
-  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:13,multiplier:1.32,cost:17});
+  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:6,multiplier:1.32,cost:7});
   placeGem(state,'gloves',1,'haste',20);
   assert.equal(supportSource(state,'haste').kind,'manual');
-  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:13,multiplier:1.32,cost:17});
-  assert.deepEqual(gemCostInfo(reload(state),getStats(reload(state))),{base:13,multiplier:1.32,cost:17});
+  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:6,multiplier:1.32,cost:7});
+  assert.deepEqual(gemCostInfo(reload(state),getStats(reload(state))),{base:6,multiplier:1.32,cost:7});
   state.equipment.gloves.sockets.colors[0] = '蓝';
   assert.equal(getStats(state).gemLayout.mainActive,true);
-  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:13,multiplier:1.32,cost:17});
+  assert.deepEqual(gemCostInfo(state,getStats(state)),{base:6,multiplier:1.32,cost:7});
 
   const fire = character('witch',['faster-casting']);
   setGemValue(fire,'faster-casting','level',20);
   const lowAttributes = {strength:100,dexterity:100,intelligence:110};
   const paused = socketInfo(fire,lowAttributes);
   assert.deepEqual(paused.active,[]);
-  assert.deepEqual(gemCostInfo(fire,lowAttributes,paused),{base:20,multiplier:1,cost:20});
+  assert.deepEqual(gemCostInfo(fire,lowAttributes,paused),{base:25,multiplier:1,cost:25});
 });
 
 test('PoE 持续技能不改变主动技能费用',()=>{
@@ -243,7 +244,7 @@ test('PoE 持续技能不改变主动技能费用',()=>{
     } else {
       assert.ok(stats.gemLayout.active.includes(id),id);
     }
-    assert.deepEqual(gemCostInfo(state,stats),{base:20,multiplier:1,cost:20},id);
+    assert.deepEqual(gemCostInfo(state,stats),{base:25,multiplier:1,cost:25},id);
   }
 });
 
@@ -251,18 +252,18 @@ test('正常属性入口按 PoB 顺序结算辅助、彩孔减费、效率与总
   const state = character('witch',['echo','controlled','faster-casting','elemental-focus','crit-damage']);
   applyBase(state.equipment.amulet,ITEM_BASES.find(base=>base.english==='Onyx Amulet'),()=>.99999);
   const native = gemCostInfo(state,getStats(state));
-  assert.deepEqual(native,{base:20,multiplier:3.6436,cost:72});
-  assert.equal(getStats(state).manaCost,72);
+  assert.deepEqual(native,{base:25,multiplier:3.9039,cost:97});
+  assert.equal(getStats(state).manaCost,97);
   equipPraxis(state);
   const white = getStats(state);
   assert.equal(white.manaCostEfficiency,.2);
   assert.equal(white.manaCostFlat,-4);
-  assert.equal(white.manaCost,56);
+  assert.equal(white.manaCost,77);
   state.equipment.body.sockets.colors[0]='蓝';
   const matched = getStats(state);
   assert.equal(matched.gemLayout.matched,1);
-  assert.equal(matched.manaCost,54);
-  assert.equal(getStats(reload(state)).manaCost,54);
+  assert.equal(matched.manaCost,75);
+  assert.equal(getStats(reload(state)).manaCost,75);
 });
 
 test('实际自动主攻击支付真实宝石费用一次，回响与离线模拟使用同一规则',()=>{
@@ -272,7 +273,7 @@ test('实际自动主攻击支付真实宝石费用一次，回响与离线模�
   state.enemy.hp=state.enemy.maxHp=1e7;
   state.enemy.interval=10;state.enemy.damage=0;
   const stats = getStats(state);
-  assert.equal(stats.manaCost,28);
+  assert.equal(stats.manaCost,37);
   state.mana=stats.manaCost;primeActiveCast(state,stats.interval);
   advanceGame(state,.25);
   assert.equal(state.actionCount,1);
@@ -293,8 +294,15 @@ test('真实传奇固定减费允许零消耗，零魔力主攻击仍自动释�
   const state = character();
   setGemValue(state,'fireball','level',1);
   equipPraxis(state);
+  // 3.19 level-1 Fireball costs 6, so one Praxis (-4) leaves 1; a second
+  // Praxis in the other ring brings the fixed reduction to zero cost.
+  const definition = POB_UNIQUES.find(item=>item.english==='Praxis');
+  const ring2 = generateItem(state,100,'unique','ring2',undefined,definition.id);
+  applyPobUnique(ring2,definition.id,()=>0);
+  state.inventory.push(ring2);
+  assert.ok(perform(state,'equip',{id:ring2.id,slot:'ring2'}).ok);
   const stats = getStats(state);
-  assert.equal(gemCostInfo(state,stats).cost,5);
+  assert.equal(gemCostInfo(state,stats).cost,6);
   assert.equal(stats.manaCost,0);
   state.mana=0;
   assert.equal(paymentPool(state,stats,false),'mana');

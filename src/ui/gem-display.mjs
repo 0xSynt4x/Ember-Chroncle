@@ -135,6 +135,7 @@ const FALLBACK_DESCRIPTION = {
   'pob-support-flamewood': '辅助召唤图腾的技能，图腾被击中时触发复仇烈焰。',
   'pob-support-living-lightning': '辅助造成伤害击中的技能，造成闪电伤害时触发召唤活体闪电。',
   'pob-gem-detonate-mines': '立即连锁引爆全部已布置的地雷。',
+  'pob-spectral-throw': '投掷武器，飞出后返回，造成攻击伤害。',
 };
 
 const COST_ZH = {

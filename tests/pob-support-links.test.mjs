@@ -158,7 +158,7 @@ test('Cast while Channelling preserves remainder and triggered spell penalty thr
   assert.deepEqual(advancePobSupportEvent(channel, state, {type: 'channel', now: 310, elapsedMs: 310}).linked, []);
   const restored = JSON.parse(JSON.stringify(state));
   const tick = {type: 'channel', now: 960, elapsedMs: 650};
-  assert.deepEqual(advancePobSupportEvent(channel, restored, tick).linked, Array(3).fill('fireball-instance'));
+  assert.deepEqual(advancePobSupportEvent(channel, restored, tick).linked, Array(2).fill('fireball-instance')); // 3.19 CwC interval 350ms: 960ms total = 2 triggers
   advancePobSupportEvent(channel, state, tick);
   assert.deepEqual(restored, state);
 });

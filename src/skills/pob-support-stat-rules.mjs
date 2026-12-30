@@ -2,7 +2,7 @@
 // inputs are converted here once, after quality has been truncated and added.
 const units = {
   add: [1, 'flat'], set: [1, 'source units'], flag: [1, 'enabled'], bitmask: [1, 'bit mask'],
-  more: [0.01, 'multiplicative percentage'], speed: [0.01, 'additive percentage on a unit base'],
+  more: [0.01, 'multiplicative percentage'], costLess: [0.01, 'mana cost reduction percentage'], speed: [0.01, 'additive percentage on a unit base'],
   fraction: [0.01, 'percentage to fraction'], permyriad: [0.0001, 'per ten thousand'],
   permille: [0.001, 'per thousand'], perSecond: [1 / 60, 'per minute to per second'],
   lifePerSecond: [1 / 6000, 'percent per minute to fraction per second'], cull: [0.1, 'life threshold'],
@@ -204,6 +204,10 @@ export const POB_SUPPORT_STAT_RULES = {
   'physical_damage_%_to_add_as_lightning': rule('fraction', 'extraPhysLightning'),
   'skill_physical_damage_%_to_convert_to_lightning': rule('fraction', 'physicalToLightning'),
   'curse_area_of_effect_+%': rule('fraction', 'curse.areaPct'),
+  'curse_effect_+%': rule('fraction', 'curse.effectPct'),
+  'inspiration_charge_duration_+%': rule('fraction', 'inspiration.durationPct'),
+  'damage_+%_vs_frozen_enemies': rule('fraction', 'increased.vsFrozen'),
+  'chill_duration_+%': rule('fraction', 'chill.durationPct'),
   'support_blasphemy_curse_effect_+%_final': rule('more', 'curse.effectMore'),
   'curse_apply_as_aura': rule('flag', 'curse.aura'),
   'base_skill_is_instant': rule('flag', 'instant'),
@@ -595,6 +599,31 @@ export const POB_SUPPORT_STAT_RULES = {
   'curse_triggered_by_hextouch': rule('flag', 'cost.free'),
   'cast_spell_while_linked_skill_channelling': rule('flag', 'trigger.requiresChannel'),
   'support_guardians_blessing_summoned_minions_are_guardians_blessing_minions': rule('flag', 'minionSupport.guardian'),
+  // 3.19 stat names (renamed in later versions; values align to PoB v2.21.1).
+  'support_ruthless_blow_bleeding_damage_from_melee_hits_+%_final': rule('fraction', 'ruthlessAilment'),
+  'attack_minimum_added_physical_damage_with_weapons': rule('add', 'addedPhysical.min'),
+  'attack_maximum_added_physical_damage_with_weapons': rule('add', 'addedPhysical.max'),
+  'minion_additional_physical_damage_reduction_%': rule('fraction', 'minionSupport.meatShield.physicalReductionPct'),
+  'minion_fire_damage_taken_+%': rule('fraction', 'minionSupport.infernalLegion.fireDamageTakenPct'),
+  'base_mana_cost_-%': rule('costLess', 'cost.manaMore'),
+  'support_arcane_surge_spell_damage_+%_final': rule('more', 'more.spell', 'arcaneSurge'),
+  'support_storm_barrier_damage_buff_time_threshold_ms': rule('set', 'infused.thresholdMs'),
+  'support_storm_barrier_damage_buff_base_duration_ms': rule('set', 'infused.durationMs'),
+  'support_storm_barrier_skill_type_damage_taken_when_hit_+%_final': rule('more', 'hitTakenMore', 'channelling'),
+  'support_storm_barrier_skill_type_damage_+%_final': rule('more', 'damage'),
+  'support_energy_shield_leech_damage_+%_while_leeching_energy_shield_final': rule('more', 'damage', 'leechingEnergyShield'),
+  'support_rage_gain_rage_on_melee_hit_cooldown_ms': rule('set', 'rageOnHitCooldownMs'),
+  'attack_minimum_added_physical_damage_with_at_least_10_rage': rule('add', 'addedPhysical.min', 'tenRage'),
+  'attack_maximum_added_physical_damage_with_at_least_10_rage': rule('add', 'addedPhysical.max', 'tenRage'),
+  'attack_minimum_added_physical_damage_per_10_rage': rule('add', 'addedPhysical.min', 'rageSteps'),
+  'attack_maximum_added_physical_damage_per_10_rage': rule('add', 'addedPhysical.max', 'rageSteps'),
+  'manaweave_added_lightning_damage_%_cost_if_payable': rule('fraction', 'archmage.addedLightningPctOfCost'),
+  'support_ancestral_slam_big_hit_hit_damage_+%_final': rule('more', 'fist.damageMore'),
+  'support_ancestral_slam_big_hit_ailment_damage_+%_final': rule('more', 'fist.ailmentDamageMore'),
+  'sigil_repeat_frequency_+%': rule('fraction', 'swiftbrand.frequencyPct'),
+  'base_cooldown_modifier_ms': rule('set', 'cooldownModifierMs'),
+  'support_skill_totem_type_override': rule('flag', 'totem.ancestor'),
+  'ancestor_totem_grants_owner_area_of_effect_+%_with_melee_skills': rule('fraction', 'totem.ownerAreaPct'),
 };
 
 // These declarations have no numerical PvE target in the single encounter.
@@ -630,4 +659,5 @@ export const POB_SUPPORT_FIELD_BOUNDARIES = {
   'supported_skill_can_only_use_axe_mace_and_staff': 'weapon',
   'support_damaging_links_base_duration_is_gem': 'display',
   'supported_skill_can_only_use_wand': 'weapon',
+  'dummy_stat_display_nothing': 'display',
 };

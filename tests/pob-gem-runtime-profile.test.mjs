@@ -184,14 +184,14 @@ test('native damage, sequence, resource, and mechanic records preserve separate 
     maximumSourceStat: 'spell_maximum_base_fire_damage',
     sourcePath: data.source,
   }]);
-  assert.equal(profile.stats.quality.values.active_skill_base_area_of_effect_radius, 3);
+  assert.equal(profile.stats.quality.values['base_projectile_speed_+%'], 20); // 3.19 Fireball quality
   assert.equal(profile.stats.constant.values['base_chance_to_ignite_%'], 25);
-  assert.equal(profile.stats.merged.active_skill_base_area_of_effect_radius, 13);
+  assert.equal(profile.stats.merged['base_projectile_speed_+%'], 20);
   assert.equal(profile.damage.addedDamageEffectiveness.value, data.sourceLevelRows[0].sourceFields.damageEffectiveness);
 
   const arc = pobGemRuntimeProfile('lightning', {level: 1, quality: 20});
-  assert.equal(arc.stats.merged.number_of_chains, 5);
-  assert.deepEqual(arc.hitCounts.chains.sourceValues, [{stat: 'number_of_chains', value: 5}]);
+  assert.equal(arc.stats.merged.number_of_chains, 4); // 3.19 Arc chains
+  assert.deepEqual(arc.hitCounts.chains.sourceValues, [{stat: 'number_of_chains', value: 4}]);
   assert.equal(pobGemRuntimeProfile('pob-wild-strike').hitCounts.projectiles.count.value, 3);
 
   const elementalHit = pobGemRuntimeProfile('pob-elemental-hit');

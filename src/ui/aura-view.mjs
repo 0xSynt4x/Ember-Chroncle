@@ -74,7 +74,7 @@ function persistentCard(state, stats, member) {
     '<div class="muted">'+esc(stateLabel)+' · 保留 '+esc(reservationText(source))+' · 需求 Lv.'+required.level+' 力'+required.strength+' 敏'+required.dexterity+' 智'+required.intelligence+'</div>'+
     (modelLines.length?'<div>'+modelLines.map(esc).join('<br>')+'</div>':'')+
     '<div>'+esc(effectsText(source, status, definition))+'</div>'+
-    '<div class="muted">品质 '+quality+'%（孔色 +'+qualityBonus+'%）</div>'+gemXpBarHtml(instance,trainingCap)+
+    '<div class="muted">品质 '+quality+'%'+(qualityBonus?'（加成 +'+qualityBonus+'%）':'')+'</div>'+gemXpBarHtml(instance,trainingCap)+
     '<div style="display:flex;gap:8px;flex-wrap:wrap" role="group" aria-label="'+esc(definition.name)+'保留池">'+reservationButtons(instance.id,status.pool)+'</div>'+
     (status.stance ? '<button type="button" class="btn small" data-action="gem-stance" data-instance-id="'+esc(instance.id)+'">切换为'+(status.stance==='blood'?'沙':'血')+'姿态</button>' : '')+
     (unsupported.length?'<details><summary class="muted">未适配机制 '+unsupported.length+' 项</summary><ul>'+unsupported.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></details>':'')+

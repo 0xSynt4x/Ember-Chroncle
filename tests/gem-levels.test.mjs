@@ -112,7 +112,7 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   // Fireball's native PoB hit rows carry the level scaling into typed
   // damage, so skillMultiplier stays 1; the trained-damage multiplier
   // still tracks the PoB power table ratio for the +1 level.
-  near(gemDamageMultiplier(s) / baselineMultiplier, 2658 / 2354);
+  near(gemDamageMultiplier(s) / baselineMultiplier, 2306 / 2050);
   assert.ok(getStats(s).typedDamage > baseline.typedDamage);
 
   const local = itemFor(s, 'Driftwood Wand');
@@ -127,7 +127,7 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   const stats = getStats(s);
   assert.equal(preview.ok,true);
   assert.deepEqual(stats, after);
-  near(gemDamageMultiplier(s) / baselineMultiplier, 2999 / 2354);
+  near(gemDamageMultiplier(s) / baselineMultiplier, 2591.5 / 2050);
   assert.ok(stats.typedDamage > baseline.typedDamage);
   assert.equal(effectiveGemLevel(s), 22);
   assert.equal(effectiveGemLevel(s, 'faster-casting'), 21);
@@ -225,7 +225,7 @@ test('等级边界限定在每张真实成长表内，多重打击的两项增�
   const high = {socketedGemLevel:75};
   assert.equal(effectiveGemLevel(s, 'cleave', high), 40);
   assert.equal(effectiveGemLevel(s, 'multistrike', high), 40);
-  near(gemDamageMultiplier(s, 'cleave', high), (1 + .018 * 19) * 11.743 / 5.112);
+  near(gemDamageMultiplier(s, 'cleave', high), 3.254 / 2.37);
   assert.equal(supportBonuses(s, high).speed, 1.54);
   assert.equal(effectiveGemLevel(s, 'multistrike', {socketedGemLevel:-90}), 1);
   for (const [id, source] of Object.entries(GEM_LEVEL_DATA)) {
@@ -335,7 +335,7 @@ test('最终属性暂停的辅助不会残留速度或宝石来源，主技能�
 });
 
 test('原生腐蚀地面与灵魂汲取的 21 级伤害使用 PoB 对应行', () => {
-  for (const [classId, id, dot] of [['ranger','poison',2179.15], ['witch','soul-drain',4396.2]]) {
+  for (const [classId, id, dot] of [['ranger','poison',2179.15], ['witch','soul-drain',2971.8333333333335]]) {
     const s = createGame(classId, 77);
     s.skillId = id;
     linkSupports(s, []);

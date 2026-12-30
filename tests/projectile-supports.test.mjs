@@ -19,7 +19,7 @@ const TABLE = [
   ['pob-support-arrow-nova', 4, .84, 1.5],
   ['pob-support-barrage', 4, .56, 2],
   ['pob-support-fork', 0, 1.09, 1.3],
-  ['pob-support-chain', 0, .89, 1.4],
+  ['pob-support-chain', 0, .89, 1.5], // 3.19 mana multiplier 150%
 ];
 
 function encounter(supportId) {

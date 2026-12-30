@@ -168,15 +168,4 @@ export function naturalSocketLimit(level) {
   return 2;
 }
 
-/**
- * Return the 10% quality bonus for a matching non-white socket color.
- */
-export function socketColorQuality(colors, index, gemColors) {
-  if (!Array.isArray(colors) || !Number.isInteger(index) || index < 0 || index >= colors.length) return 0;
-  const socketColor = colors[index];
-  if (socketColor === '白') return 0;
-  const colorsToMatch = Array.isArray(gemColors) ? gemColors : [gemColors];
-  return colorsToMatch.includes(socketColor) ? 10 : 0;
-}
-
 export {SOCKET_COLORS};

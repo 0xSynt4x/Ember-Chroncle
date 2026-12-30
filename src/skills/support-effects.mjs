@@ -40,7 +40,6 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
     precision:()=>`暴击率 ${signed(w.crit-b.crit)}${w.multi>b.multi?` · 倍率 ${signed(w.multi-b.multi)}`:''}`,
     guard:()=>`击中回复生命 ${w.lifeOnHit-b.lifeOnHit}`,
     leech:()=>`满血时伤害 总增 ${signed(w.fullLifeMore-1)}`,
-    insight:()=>`主技能经验 ${signed(w.insightXp-1)}`,
     projectiles:()=>`投射物伤害 ${signed(w.projectileMore-1)}`,
     'melee-physical':()=>`近战物理 总增 ${rel(w.more.physical,b.more.physical)} · 攻速 ${rel(w.speed,b.speed)}`,
     controlled:()=>`法术伤害 总增 ${rel(w.more.spell,b.more.spell)} · 暴击几率 ×${w.critMore}`,

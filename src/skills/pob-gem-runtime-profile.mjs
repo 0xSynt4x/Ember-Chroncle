@@ -295,6 +295,10 @@ function hitTopology(definition, data, values) {
         value: baseProjectiles.value + (additionalProjectiles?.value ?? 0),
         sourceStats: [baseProjectiles.stat, ...(additionalProjectiles ? [additionalProjectiles.stat] : [])],
       }
+      : additionalProjectiles && types.has('Projectile')
+        // 3.19 rows list additional projectiles on a one-projectile base.
+        ? {status: 'present', value: 1 + additionalProjectiles.value,
+          sourceStats: [additionalProjectiles.stat]}
       : statusEvidence(projectiles.length
       ? {status: 'sourceMissing', reason: 'PoB supplies projectile modifiers but no base_number_of_projectiles value.'}
       : {status: types.has('Projectile') ? 'sourceMissing' : 'notApplicable', reason: types.has('Projectile')

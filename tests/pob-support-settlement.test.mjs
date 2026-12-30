@@ -25,7 +25,7 @@ function close(actual, expected) {
 
 test('linked mana, life, reservation, temporary blessings and no-cost cases use independent rounding stages', () => {
   const mana = linked('Inspiration FasterCasting', {}, 1, 20);
-  assert.equal(pobSupportCostInfo(13, mana).manaCost, 12);
+  assert.equal(pobSupportCostInfo(13, mana).manaCost, 13); // 3.19 Inspiration -25% at L1
   const life = linked('Lifetap Inspiration');
   const cost = pobSupportCostInfo(10, life, {mana: 0, life: 36});
   assert.equal(cost.lifeCost, 36);
@@ -39,7 +39,7 @@ test('linked mana, life, reservation, temporary blessings and no-cost cases use 
   const divine = linked('DivineBlessing');
   assert.equal(pobSupportCostInfo({manaReservationPercent: 25}, divine, {maxMana: 403}).manaCost, 191);
   assert.equal(pobSupportReservation({manaReservationPercent: 25}, divine).manaPercent, 0);
-  assert.equal(pobSupportReservation({cost: {Mana: 10}}, linked('BlastchainMine'), {mineCount: 3}).manaFlat, 18);
+  assert.equal(pobSupportReservation({cost: {Mana: 10}}, linked('BlastchainMine'), {mineCount: 3}).manaFlat, 15);
   assert.equal(pobSupportRuntimeEffect(ids.get('Enlighten'), 1).manaMultiplier, null);
   assert.equal(pobSupportCostInfo(100, linked('Enlighten', {}, 3)).manaCost, 92);
 });
@@ -48,7 +48,7 @@ test('resource-derived added damage uses the correct pool, paid cost and sacrifi
   const pools = {maxMana: 1000, reservedMana: 200, life: 1010};
   const lightning = linked('Archmage', pools);
   const cold = linked('Frostmage', pools);
-  assert.equal(lightning.addedLightning.max, 64);
+  assert.equal(lightning.addedLightning.max, 15); // 3.19 Archmage flat added row
   assert.equal(cold.addedCold.max, 44);
   assert.equal(pobSupportCostInfo(5, lightning, pools).manaCost, 45);
   assert.equal(pobSupportCostInfo(5, cold, pools).manaCost, 15);
@@ -87,14 +87,14 @@ test('chain, fork, pierce, return and echo preserve per-projectile segments and 
   assert.equal(plan.shots, 3);
   assert.equal(plan.segments.length, 66);
   assert.equal(plan.segments.filter(segment => segment.kind === 'return').length, 12);
-  assert.ok(plan.segments.every(segment => segment.hitMore === (segment.kind === 'return' ? 0.3 : 1)));
+  assert.ok(plan.segments.every(segment => Math.abs(segment.hitMore - (segment.kind === 'return' ? 0.27 : 0.9)) < 1e-9)); // 3.19 Spell Echo 10% less
   assert.equal(pobSupportActionPlan(linked('GreaterFork'), {random: () => 0}).segments.length, 13);
   assert.equal(pobSupportActionPlan(linked('GreaterChain'), {chains: 3}).chains, 6);
   assert.equal(pobSupportActionPlan(linked('Barrage')).attackTimeFactor, 1.5);
   assert.equal(pobSupportActionPlan(linked('SpellCascade')).segments.length, 3);
   assert.equal(pobSupportActionPlan(linked('GreaterSpellCascade')).segments.length, 5);
   assert.equal(pobSupportActionPlan(linked('GreaterAncestralCall')).segments.length, 4);
-  assert.equal(pobSupportActionPlan(linked('MeleeSplash')).segments[1].hitMore, 0.6);
+  assert.equal(pobSupportActionPlan(linked('MeleeSplash')).segments[1].hitMore, 0.5);
 });
 
 test('Greater Spell Echo, Greater Multistrike, Ruthless and Fist of War assign per-action and per-repeat weights', () => {
@@ -123,7 +123,7 @@ test('deployment plans enforce lifetime, speed, detonation cascade, count, place
   const mine = pobSupportDeployment(linked('BlastchainMine Minefield'), 'mine', {limit: 15, priorDetonations: 3});
   assert.equal(mine.count, 5);
   assert.equal(mine.detonationMs, 250);
-  close(mine.damageMore, 0.46);
+  close(mine.damageMore, 0.4715);
   assert.equal(pobSupportDeployment(linked('HighImpactMine'), 'mine', {activeMines: 6}).doubleDamageChance, 0.12);
   assert.equal(pobSupportDeployment(linked('LocusMine'), 'mine', {distance: 29}).ready, false);
   const assembly = linked('SwiftAssembly');
@@ -202,12 +202,13 @@ test('per-active thresholds, cooldowns and paid buffs survive split advancement 
   const cwdt = linked('CastWhenDamageTaken', {}, 1, 20);
   const a = {}, b = {};
   const damage = (state, now, amount) => advancePobSupportEvent(cwdt, state, {type: 'damageTaken', now, damage: amount}).triggered;
-  assert.equal(damage(a, 0, 470), false);
+  // 3.19 CWDT level-1 threshold is 528 damage.
+  assert.equal(damage(a, 0, 520), false);
   assert.equal(damage(b, 1, 5), false);
   const restored = JSON.parse(JSON.stringify(a));
-  assert.equal(damage(restored, 2, 5), true);
+  assert.equal(damage(restored, 2, 10), true);
   assert.equal(damage(restored, 251, 1000), false);
-  assert.equal(damage(restored, 252, 475), true);
+  assert.equal(damage(restored, 252, 530), true);
   const state = {};
   const spell = linked('ArcaneSurge Inspiration');
   advancePobSupportEvent(spell, state, {type: 'paid', mana: 15, now: 10});
@@ -248,7 +249,7 @@ test('seals, trauma, wildshards and overload expire against simulation milliseco
   tick(seal, 'tick', 899);
   const cast = tick(seal, 'cast', 2800);
   assert.equal(cast.sealsSpent, 3);
-  assert.deepEqual(pobSupportActionPlan(seal, {seals: cast.sealsSpent}).segments.map(hit => hit.hitMore), [1, 0.55, 0.55, 0.55]);
+  assert.deepEqual(pobSupportActionPlan(seal, {seals: cast.sealsSpent}).segments.map(hit => hit.hitMore), [1, 0.5, 0.5, 0.5]);
   const trauma = linked('Trauma');
   assert.equal(tick(trauma, 'hit', 3000, {firstHit: true, melee: true}).selfPhysicalDamage, 13);
   assert.equal(tick(trauma, 'hit', 3001, {firstHit: true, melee: true}).selfPhysicalDamage, 26);
@@ -280,7 +281,7 @@ test('aura and minion effects stay scoped to the beneficiary and current guardia
 test('on-hit and on-kill rolls create scoped damage, durations, recovery and drops', () => {
   const hit = {type: 'hit', attack: true, melee: true, physicalDamage: 100, now: 0};
   const result = advancePobSupportEvent(linked('Decay Hallow Impale Blind Maim WitheringTouch'), {}, hit, () => 0);
-  assert.equal(result.decay.dps, 162);
+  assert.equal(result.decay.dps, 120);
   assert.equal(result.impale.damage, 10);
   assert.equal(result.blind.chance, 0.1);
   assert.equal(result.wither.durationMs, 2000);

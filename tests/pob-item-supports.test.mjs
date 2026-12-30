@@ -84,7 +84,7 @@ function equip(s, ...args) {
 }
 
 test('长老手套四档迅捷固定等级，独立于手动品质、插槽等级和经验', () => {
-  for (const [suffix, level, speed] of [['1',16,1.38], ['2_',18,1.42], ['3',20,1.44], ['Maven',25,1.49]]) {
+  for (const [suffix, level, speed] of [['1',16,1.40], ['2_',18,1.42], ['3',20,1.44], ['Maven',25,1.49]]) {
     const s = character();
     equip(s, 'Iron Gauntlets', 'elder', [`IncreasedAttackSpeedUber${suffix}`]);
     const stats = {socketedGemLevel:5};
@@ -95,7 +95,7 @@ test('长老手套四档迅捷固定等级，独立于手动品质、插槽等�
     assert.equal(supportBonuses(s, stats).attackSpeed, speed);
     assert.equal(supportBonuses(s, stats).increased.all, 0);
     assert.equal(supportManaCount(s), 1);
-    assert.equal(getStats(s).manaCost, 14);
+    assert.equal(getStats(s).manaCost, 6); // 3.19 base cost x110%
     grantGemXp(s, 100);
     assert.equal(
       Object.values(reload(s).gemInstances).some(gem => gem.definitionId === 'haste'),
@@ -162,7 +162,7 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   act(s, 'support', 'haste');
   assert.deepEqual(effectiveSupports(s), ['haste','bleed-support']);
   assert.equal(supportManaCount(s), 2);
-  assert.equal(getStats(s).manaCost, 17);
+  assert.equal(getStats(s).manaCost, 7); // 3.19 base cost x110% x120%
   const bonus = supportBonuses(s);
   assert.equal(bonus.attackSpeed, 1.44);
   assert.equal(bonus.bleedChance, .25);
@@ -170,7 +170,7 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   act(s, 'support', 'haste');
   assert.equal(supportSource(s, 'haste').kind, 'affix');
   assert.equal(supportManaCount(s), 2);
-  assert.equal(getStats(s).manaCost, 17);
+  assert.equal(getStats(s).manaCost, 7); // 3.19 base cost x110% x120%
 });
 
 test('五个手动辅助均连接时装备仍提供额外辅助，存档结算一致', () => {

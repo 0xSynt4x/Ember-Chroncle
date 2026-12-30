@@ -74,8 +74,8 @@ test('equipped active gems follow equipment, socket and link-group order', () =>
     ['weapon', 0], ['weapon', 2], ['offhand', 0],
   ]);
   assert.deepEqual(activeGemOrder(state).map(active => active.instance.id), ['gem-1', 'gem-3', 'gem-4']);
-  assert.equal(groups[0].members[0].qualityBonus, 10);
-  assert.equal(groups[1].members[0].qualityBonus, 10);
+  assert.equal(groups[0].members[0].qualityBonus, 0);
+  assert.equal(groups[1].members[0].qualityBonus, 0);
   assert.deepEqual(supportedActiveGems(groups[0], () => true).map(pair => [
     pair.activeInstanceId, pair.supportInstanceId, pair.valid,
   ]), [['gem-1', 'gem-2', true]]);

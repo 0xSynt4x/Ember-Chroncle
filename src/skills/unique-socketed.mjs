@@ -93,7 +93,7 @@ function parseItemSocketedLines(item) {
     extraProjectiles: 0, circleProjectiles: false, meleeAreaPct: 0,
     vaalPactAllRed: false, elementalEquilibrium: false,
     secretsOfSuffering: false, supportAlsoMainHand: false,
-    supportAlsoBody: false, hungryLoop: false, diallaColourQuality: false,
+    supportAlsoBody: false, hungryLoop: false,
     blueXpPct: 0, doubleDamage: false, projectileSpellHitMorePct: 0,
     projectileSpellCooldownFlat: 0, projectileSpellExtraProjectiles: 0,
     projectileSpellDurationLessPct: 0, projectileSpellCircle: false,
@@ -124,8 +124,6 @@ function parseItemSocketedLines(item) {
       any = true;
     } else if ((m = text.match(/^Gems Socketed in (Red|Green|Blue) Sockets gain (\d+)% increased Experience$/))) {
       out.blueXpPct += Number(m[2]); any = true;
-    } else if (/^Gems Socketed always have the Quality bonus from Socket Colour$/.test(text)) {
-      out.diallaColourQuality = true; any = true;
     } else if ((m = text.match(/^-(\d+) to Level of Socketed Non-Vaal Gems$/))) {
       out.levelMods.push({amount: -Number(m[1]), nonVaal: true}); any = true;
     } else if ((m = text.match(/^Socketed (Curse )?Gems have (\d+)% increased Reservation Efficiency$/))) {

@@ -420,6 +420,7 @@ function applyConvocation(s,r,{values}){
     unit.travel=0;
     unit.targetAt=s.enemy.startedAt;
     unit.convocationUntil=s.elapsed+duration;
+    unit.convocationRegenPerMinute=values['life_regeneration_rate_per_minute_%']||0;
     if(unit.interval)setMinionProgress(unit);
   }
   return {target:'all-minions',damage:0};
@@ -2203,12 +2204,18 @@ function equipmentConvocation(s,r){
   else for(const unit of army.units)unit.travel=0;
 }
 
-function convocationRecovery(s,unit){
+function convocationRecovery(s,r,unit){
   const constants=convocationSource.constantStats;
-  const gearActive=s.elapsed-s.allies.convocationAt<constants.base_skill_effect_duration/1000;
+  const gearActive=s.allies.convocationAt!==undefined&&
+    s.elapsed-s.allies.convocationAt<constants.base_skill_effect_duration/1000;
   const gemTime=Math.min(.25,Math.max(0,(unit.convocationUntil??0)-(s.elapsed-.25)));
   if(unit.convocationUntil<=s.elapsed)delete unit.convocationUntil;
-  return unit.maxHp*constants['life_regeneration_rate_per_minute_%']/6000*(gearActive?.25:gemTime);
+  if(!gearActive&&!gemTime)return 0;
+  // 3.19: the regeneration rate is a level-row stat, not a constant.
+  const level=Math.min(r?.convocationLevel||20,convocationSource.cap);
+  const rate=unit.convocationRegenPerMinute??
+    convocationSource.levelRows[level-1]?.statValues?.['life_regeneration_rate_per_minute_%']??0;
+  return unit.maxHp*rate/6000*(gearActive?.25:gemTime);
 }
 
 // Guardian's Blessing: while its aura is active the guardian takes
@@ -2298,7 +2305,7 @@ function tickMinionArmy(s,r,record){
       unit.maxHp*(unit.sourceRegenPct||0)+
       (activeOffering(s)?.skillId==='bone-offering'&&unit.blockedUntil>s.elapsed
         ?unit.maxHp*(activeOffering(s).blockedRegenPctPerSecond||0):0);
-    unit.hp=Math.min(unit.maxHp,unit.hp+(regen*.25+convocationRecovery(s,unit))*minionRecoveryFactor(r));
+    unit.hp=Math.min(unit.maxHp,unit.hp+(regen*.25+convocationRecovery(s,r,unit))*minionRecoveryFactor(r));
     // Minion Energy Shield recharge: starts after 2s without taking
     // damage (Fleshcrafter faster start), 20% of maximum ES per second.
     if(unit.maxEnergyShield>0){
@@ -2465,7 +2472,7 @@ export function tickAllies(s,r,record){
       let regen=r.allyAura?.regen||0;
       if(pack)regen+=(shield?.regen||0)+u.maxHp*((r.minionRegenPct||0)+(shield?.lifeRegenPct||0));
       if(u.kind==='totem')regen+=u.maxHp*(r.totemRegenPct||0);
-      u.hp=Math.min(u.maxHp,u.hp+(regen*.25+(pack?convocationRecovery(s,u):0))
+      u.hp=Math.min(u.maxHp,u.hp+(regen*.25+(pack?convocationRecovery(s,r,u):0))
         *(pack?minionRecoveryFactor(r):1));
     }
     // Finish walking before winding up. The unused fraction of this frame

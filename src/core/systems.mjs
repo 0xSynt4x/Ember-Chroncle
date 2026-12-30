@@ -95,8 +95,6 @@ export function gemCostInfo(s, stats, layout) {
   const base = gemManaCost(s.skillId, effectiveGemLevel(s, s.skillId, attributes, sockets));
   let multiplier = 1;
   for (const id of effectiveSupports(s, sockets)) {
-    // Insight is a custom experience support and has no PoB mana multiplier.
-    if (id === 'insight') continue;
     const source = supportSource(s, id, attributes, sockets);
     multiplier *= gemSupportManaMultiplier(id, source.level);
   }
@@ -127,9 +125,10 @@ export function linkedGemLevel(s, id, stats) {
 export function gemDamageMultiplier(s, id = s.skillId, stats) {
   const {base, level} = gemLevelInfo(s, id, stats);
   const power = GEM_LEVEL_DATA[id]?.power;
-  // Scale the game's trained damage by the relative PoB gain from equipment.
-  const extra = power ? power[level - 1] / power[base - 1] : 1;
-  return (1 + .018 * (base - 1)) * (1 + (s.gemQuality?.[id] || 0) * .002) * extra;
+  // Only the relative PoB gain from equipment +gem levels. Trained level
+  // and quality scale through the gem's own 3.19 level rows / quality
+  // stats; there is no per-level or per-quality damage bonus (2026-12-30).
+  return power ? power[level - 1] / power[base - 1] : 1;
 }
 function damageScaleAtLevel(level, source) {
   const steps=clamp(Math.trunc(level??1),1,100)-1;
@@ -230,13 +229,8 @@ export function grantGemXp(s,xp,stats){
   const active = groups.flatMap(group => group.active).filter(member => member.instance && member.definition);
   const supports = groups.flatMap(group => group.supports).filter(member => member.instance && member.definition);
   const persistent = groups.flatMap(group => group.persistent).filter(member => member.instance && member.definition);
-  const insightMember = groups.flatMap(group => group.members)
-    .find(member => member.instance?.definitionId === 'insight');
-  const insight = insightMember
-    ? .12 + .08 * ((insightMember.instance.level - 1) / 19 + insightMember.instance.quality / 100)
-    : 0;
   const awards = new Map();
-  for (const member of active) awards.set(member.instance.id, {member, factor:1 + insight});
+  for (const member of active) awards.set(member.instance.id, {member, factor:1});
   for (const member of supports) {
     if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:1});
   }
@@ -272,7 +266,7 @@ export function grantGemXp(s,xp,stats){
 }
 const gemQuality=(s,id)=>clamp(Math.trunc(s.gemQuality?.[id])||0,0,30);
 const handAuthoredSupportIds = new Set([
-  'insight','haste','precision','guard','leech','projectiles','force','phys-to-light','cold-to-fire',
+  'haste','precision','guard','leech','projectiles','force','phys-to-light','cold-to-fire',
   'void-manip','added-chaos','combustion','burning-damage','hypothermia','deadly-ailments',
   'unbound-ailments','vile-toxins','crit-damage','faster-casting','minion-damage','minion-life',
   'minion-speed','elemental-army','divine-sentinel','summon-phantasm','feeding-frenzy','predator',
@@ -307,7 +301,6 @@ export function supportBonuses(s, stats, excludeId){
     physicalToLightning:0,coldToFire:0,voidManip:0,moreTyped:{fire:1,cold:1,lightning:1,chaos:1},
     // ailments
     igniteMore:1,igniteChance:0,combustionFireResist:0,chilledMore:1,poisonMore:1,poisonHitMorePerStack:0,poisonHitStackLimit:0,ailmentDuration:1,
-    insightXp:1,
     additionalProjectiles:0,areaOfEffectPct:0,sourceEffects:[],
     minionSupport:{
       damageMore:1,lifeMore:1,damagePct:0,lifePct:0,attackSpeed:0,castSpeed:0,movementSpeed:0,
@@ -315,7 +308,7 @@ export function supportBonuses(s, stats, excludeId){
       phantasm:{killChance:0,rareUniqueHitChance:0,limit:0,physicalDamageMinPerActive:0,physicalDamageMaxPerActive:0,durationMs:0,ownsGhosts:false},
       feedingFrenzy:{chanceOnHit:0,durationMs:0,damageMore:1,movementSpeed:0,attackSpeed:0,castSpeed:0,largerAggroRadius:false},
       predator:{focusedTargetDamageMore:1,focusCurrentTarget:false},
-      meatShield:{damageTakenMore:1,nearbyDamageMore:1,tauntChance:0,defensive:false},
+      meatShield:{damageTakenMore:1,nearbyDamageMore:1,tauntChance:0,defensive:false,physicalReductionPct:0},
       infernalLegion:{selfBurnLifePerSecond:0,areaFireDamagePerSecond:0,burningRadiusBonus:0},
       divineSentinel:{areaOfEffectPct:0,auraPool:[]},
       freshMeat:{durationPctOfSummonDuration:0,maxDurationMs:0,criticalStrikeChancePctPoints:0,criticalStrikeMultiplierPct:0,adrenalineDamage:0,adrenalineSpeed:0,adrenalinePhysicalDamageReduction:0},
@@ -335,7 +328,6 @@ export function supportBonuses(s, stats, excludeId){
     const value = source?.values?.[0][index];
     const percent = value / 100;
     switch(id){
-      case 'insight':b.damage*=.95;b.insightXp*=1+.12+.08*((lv-1)/19+quality/100);break;
       case 'haste':b.attackSpeed*=1+percent;b.increased.all+=q;break;
       // Increased Critical Strikes: +1% increased crit per 1% quality.
       case 'precision':b.crit+=percent+qualityInc(quality,1);b.increased.all+=q;break;
@@ -414,7 +406,9 @@ export function supportBonuses(s, stats, excludeId){
         b.minionSupport.predator.focusCurrentTarget=source.constantFlags.includes('support_minion_use_focussed_target');
         break;
       case 'meat-shield':
-        b.minionSupport.meatShield.damageTakenMore*=1+source.values[0][index]/100+qualityInc(quality,source.qualityStats['support_minion_defensive_stance_minion_damage_taken_+%_final']);
+        b.minionSupport.meatShield.damageTakenMore*=1+source.values[0][index]/100;
+        // 3.19 quality: minions gain additional physical damage reduction.
+        b.minionSupport.meatShield.physicalReductionPct+=qualityInc(quality,source.qualityStats['minion_additional_physical_damage_reduction_%']??0);
         b.minionSupport.meatShield.nearbyDamageMore*=1+source.values[1][index]/100;
         b.minionSupport.movementSpeed+=source.values[2][index]/100;
         b.minionSupport.meatShield.tauntChance+=source.constantStats['minion_chance_to_taunt_on_hit_%']/100;

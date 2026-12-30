@@ -894,7 +894,7 @@ function grantEquippedGemXp(s, xp, stats) {
     if (!contextByGroup.has(context.group.id)) contextByGroup.set(context.group.id, context);
     const {stats, support} = statsForGemContext(s, context);
     if (!stats.gemLayout.mainActive) continue;
-    awards.set(context.instance.id, {context, instance:context.instance, factor:(support.insightXp || 1) * (context.xpFactor || 1), stats});
+    awards.set(context.instance.id, {context, instance:context.instance, factor:(context.xpFactor || 1), stats});
     const group = context.group;
     for (const member of group.supports) {
       if (member.sourceKind) continue; // injected supports gain no XP

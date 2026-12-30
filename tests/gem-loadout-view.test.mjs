@@ -45,7 +45,7 @@ test('renders every equipment slot and linked sockets in stable equipment and so
   assert.ok(html.includes(`data-gem-instance="${active.id}"`));
   assert.doesNotMatch(html, /点击拿起|拖到仓库卸下|点击展开选择|点击选中或拖到孔上/);
   const fireballTip = gemInstanceTip(state, active.id, () => '');
-  assert.match(fireballTip, /火球术[\s\S]*?等级7 · 品质 12%[\s\S]*?耗魔 9/);
+  assert.match(fireballTip, /火球术[\s\S]*?等级7 · 品质 12%[\s\S]*?耗魔 11/);
   assert.match(gemInstanceTip(state, support.id), /快速施放辅助[\s\S]*?等级4 · 品质 3%[\s\S]*?魔力倍率 110%/);
   assert.match(gemInstanceTip(state, persistent.id), /迅捷[\s\S]*?等级9 · 品质 20%[\s\S]*?保留 50% 魔力/);
   assert.match(html, /仓库 · 1/);

@@ -42,13 +42,21 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
   const data = GEM_LEVEL_DATA[id];
   const aura = {...percent(auraStat, auraField), sourcePath:constantPath(auraStat)};
   if (data.qualityStats?.[auraStat]) aura.qualityPath = qualityPath(auraStat);
-  const deploymentEffectRules = [mineDuration, detonationDelay, aura];
+  const deploymentEffectRules = [mineDuration, detonationDelay];
   const unsupportedMechanics = [];
+  if (Number.isFinite(data.constantStats?.[auraStat])) deploymentEffectRules.push(aura);
+  else unsupportedMechanics.push(unsupportedConstant(auraStat,
+    '3.19 源数据没有该地雷光环常量（火山地雷为每枚地雷附加火焰承受伤害的等级行），本批不近似结算。'));
   const isCold = damageType === 'cold';
   const isFire = damageType === 'fire';
   if (isCold || isFire) {
-    const projectiles = {...flat(mineProjectile, 'projectiles'), sourcePath:constantPath(mineProjectile)};
-    if (data.qualityStats?.[mineProjectile]) projectiles.qualityPath = qualityPath(mineProjectile);
+    // 3.19 mines list additional projectiles (total = 1 + additional);
+    // transfigured variants kept from newer data list the total directly.
+    const projectileStat = Number.isFinite(data.constantStats?.[mineProjectile])
+      ? mineProjectile : 'number_of_additional_projectiles';
+    const projectiles = {...flat(projectileStat, 'projectiles'), sourcePath:constantPath(projectileStat),
+      ...(projectileStat === mineProjectile ? {} : {offset:1})};
+    if (data.qualityStats?.[projectileStat]) projectiles.qualityPath = qualityPath(projectileStat);
     deploymentEffectRules.push(projectiles);
   }
   if (isCold) {
@@ -262,7 +270,7 @@ export function resolvePersistentDeployment(id, level = 1, quality = 0) {
     const base = rule.qualityOnly ? 0 : readPobPersistentSourceValue(id, rule.sourcePath, level);
     const extra = rule.qualityPath ? Math.trunc(quality * readPobPersistentSourceValue(id, rule.qualityPath, level)) : 0;
     if (!Number.isFinite(base + extra)) throw new TypeError('Invalid deployment source ' + id + ':' + rule.statId);
-    effects[rule.targetStatsField] = (base + extra) * rule.scale;
+    effects[rule.targetStatsField] = (base + extra + (rule.offset ?? 0)) * rule.scale;
   }
   const mine = persistentById.get(id).mine;
   return mine ? {...effects, ...mine} : effects;

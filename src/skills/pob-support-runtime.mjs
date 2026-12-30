@@ -67,6 +67,7 @@ function conditionScale(condition, context, value) {
     case 'onlyMinion': return Number(context.minionCount === 1);
     case 'unpoisoned': return Number((context.poisonStacks ?? 0) === 0);
     case 'tenRage': return Number(context.rage >= 10);
+    case 'rageSteps': return Math.floor((context.rage ?? 0) / 10);
     case 'wardHundreds': return Math.floor((context.ward ?? 0) / 100);
     case 'fortificationGroups': return Math.floor((context.fortificationConsumed ?? 0) / 3);
     case 'exerted': return Number(context.exertingWarcries > 0);
@@ -95,6 +96,9 @@ function applyValue(target, path, mode, value) {
     case 'flag': target[key] = typeof target[key] === 'boolean' ? true : 1; break;
     case 'set': target[key] = value; break;
     case 'more': target[key] = (target[key] ?? 1) * (value < 0 ? (100 + value) / 100 : 1 + value / 100); break;
+    // 3.19 base_mana_cost_-%: level rows store the reduction as a positive
+    // percent, quality stores it negative; both mean less mana cost.
+    case 'costLess': target[key] = (target[key] ?? 1) * (100 - Math.abs(value)) / 100; break;
     case 'speed': target[key] = (target[key] ?? 1) + value / 100; break;
     case 'bitmask': target[key] = (target[key] ?? 0) | value; break;
     default: target[key] = (target[key] ?? 0) + value;
@@ -108,7 +112,7 @@ function applyStat(target, stat, raw, context) {
   if (!Number.isFinite(factor) || factor === 0) return {status: 'conditional', condition: rule.condition};
   const scaled = raw * factor;
   let value = scaled * rule.scale;
-  if (rule.mode === 'more' || rule.mode === 'speed') value = scaled;
+  if (rule.mode === 'more' || rule.mode === 'speed' || rule.mode === 'costLess') value = scaled;
   if (rule.mode === 'fraction') value = scaled / 100;
   if (rule.mode === 'permyriad') value = scaled / 10000;
   if (rule.mode === 'permille') value = scaled / 1000;
@@ -124,6 +128,8 @@ function specialEffects(target, runtime, context) {
       target.meleePhysicalMore = (target.meleePhysicalMore ?? 1) * (1 + runtime.values['support_melee_physical_damage_+%_final'] / 100);
       break;
     case 'SupportVoidManipulation': target.voidManip = 1; break;
+    // 3.19 Rage: gain 1 Rage on Melee Hit (cooldown is a constant stat).
+    case 'SupportRage': if (runtime.constantValues.support_rage_gain_rage_on_melee_hit_cooldown_ms) target.rageOnHit = (target.rageOnHit ?? 0) + 1; break;
     case 'SupportFeedingFrenzy':
       Object.assign(target.minionSupport.feedingFrenzy, {movementSpeed: 0.1, attackSpeed: 0.1, castSpeed: 0.1, damageMore: 1.1});
       break;

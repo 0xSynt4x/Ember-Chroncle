@@ -147,8 +147,8 @@ test('Arrogance reserves life instead of mana and boosts aura effect', () => {
   assert.equal(status.pool, 'life');
   assert.equal(stats.manaCap, stats.maxMana, 'no mana reserved');
   assert.ok(stats.lifeReservedPct > 0, 'life reserved instead');
-  // Hatred lv20 extraPhysCold 0.39, Arrogance lv20 +19% aura effect.
-  assert.ok(Math.abs(stats.extraPhysCold - 0.39 * 1.19) < 1e-9,
+  // Hatred lv20 extraPhysCold 0.25 (3.19), Arrogance lv20 +19% aura effect.
+  assert.ok(Math.abs(stats.extraPhysCold - 0.25 * 1.19) < 1e-9,
     `extraPhysCold ${stats.extraPhysCold}`);
 });
 
@@ -186,8 +186,8 @@ test("Guardian's Blessing needs a guardian, frees the reservation and drains it"
     status = Object.values(stats.persistentSkillStatus).find(x => x.id === 'pob-hatred');
     if (status.active) {
       sawActive = true;
-      // Guardian's Blessing lv20: +27% aura effect on Hatred 0.39.
-      assert.ok(Math.abs(stats.extraPhysCold - 0.39 * 1.27) < 1e-9,
+      // Guardian's Blessing lv20: +27% aura effect on Hatred 0.25 (3.19).
+      assert.ok(Math.abs(stats.extraPhysCold - 0.25 * 1.27) < 1e-9,
         `extraPhysCold ${stats.extraPhysCold}`);
       assert.equal(stats.manaCap, stats.maxMana);
     }

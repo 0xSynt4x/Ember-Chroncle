@@ -77,7 +77,7 @@ test('强击 = Ruthless: every third melee hit gains the original More',()=>{
   assert.equal(canSupport(gem('force'),skill('fireball')),false);assert.equal(canSupport(gem('force'),skill('cyclone')),false,'channelling is excluded');
 });
 test('迅捷 = Faster Attacks: attack speed only, original rows',()=>{
-  const FAST=[20,21,22,23,25,26,27,28,30,31,32,33,35,36,37,38,40,42,43,44];
+  const FAST=[25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44]; // 3.19 Faster Attacks rows
   for(let l=1;l<=20;l++)assert.equal(supportBonuses(linked('haste',l)).attackSpeed,1+FAST[l-1]/100,`L${l}`);
   assert.equal(supportBonuses(linked('haste',20)).damage,1,'Faster Attacks costs no damage');
   assert.equal(canSupport(gem('haste'),skill('fireball')),false,'attack only');
@@ -137,7 +137,7 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.equal(damageBonus.hp,1);
   const lifeState=linked('minion-life',20,20,'summon'),life=supportBonuses(lifeState);
   assert.equal(life.minionSupport.lifeMore,1.49);
-  assert.equal(life.minionSupport.lifePct,.2);
+  assert.equal(life.minionSupport.lifePct,.15); // 3.19 quality 0.75%/quality
   const speed=supportBonuses(linked('minion-speed',20,20,'summon'));
   assert.equal(speed.minionSupport.movementSpeed,.54);
   assert.equal(speed.minionSupport.attackSpeed,.34);
@@ -169,7 +169,7 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.equal(predatorBonus.damageMore,1.12);assert.equal(predatorBonus.damagePct,.1);assert.equal(predatorBonus.predator.focusedTargetDamageMore,1.24);
   assert.match(supportEffectLine(predator,gem('predator')),/当前目标专注伤害 总增/);
   const shield=linked('meat-shield',20,20,'summon'),shieldBonus=supportBonuses(shield).minionSupport;
-  assert.equal(shieldBonus.meatShield.damageTakenMore,.71);assert.equal(shieldBonus.meatShield.nearbyDamageMore,1.3);
+  assert.equal(shieldBonus.meatShield.damageTakenMore,.76);assert.equal(shieldBonus.meatShield.physicalReductionPct,.05); // 3.19 rows + qualityassert.equal(shieldBonus.meatShield.nearbyDamageMore,1.3);
   assert.equal(shieldBonus.movementSpeed,.29);assert.equal(shieldBonus.meatShield.tauntChance,.2);
   assert.match(supportEffectLine(shield,gem('meat-shield')),/近身伤害 总增/);
   const infernal=linked('infernal-legion',20,20,'summon'),infernalBonus=supportBonuses(infernal).minionSupport.infernalLegion;
@@ -257,7 +257,7 @@ test('ailment supports use original rows',()=>{
 test('duration supports use original rows',()=>{
   // Soulrend's decay is a duration effect; Cleave has none.
   const dur=(id,l,skillId)=>+supportBonuses(linked(id,l,0,skillId)).duration.toFixed(2);
-  assert.equal(dur('more-duration',1,'soul-drain'),1.30);assert.equal(dur('more-duration',20,'soul-drain'),1.39);
+  assert.equal(dur('more-duration',1,'soul-drain'),1.45);assert.equal(dur('more-duration',20,'soul-drain'),1.64); // 3.19 Increased Duration
   assert.equal(getStats(arena('more-duration',{level:1,skillId:'cleave'})).nativeDotDuration,0,'a support does not create a duration effect on a skill without one');
   assert.equal(dur('less-duration',1,'soul-drain'),.6);assert.equal(+supportBonuses(linked('less-duration',1,0,'soul-drain')).damage.toFixed(2),1.10);
   assert.equal(dur('less-duration',20,'soul-drain'),.51);
@@ -364,7 +364,7 @@ test('Vile Toxins scales poisoned hits without capping poison; duration supports
   assert.ok(Math.abs(twelve.hit/unpoisoned.hit-1.4)<.005,'only Vile Toxins hit More is capped at eight stacks');
   assert.equal(twelve.poisons,13,'poison instances themselves remain uncapped');
   const dur=extra=>{const s=arena('__none__',{skillId:'soul-drain',extra});for(const g of extra)setGemInstanceProgress(s,g,{level:20,xp:0});return getStats(s).nativeDotDuration;};
-  assert.ok(Math.abs(dur(['more-duration'])/dur([])-1.39)<.001);
+  assert.ok(Math.abs(dur(['more-duration'])/dur([])-1.64)<.001);
   assert.ok(Math.abs(dur(['less-duration'])/dur([])-.51)<.001);
 });
 test('Cold to Fire converts a cold skill into fire; Added Chaos adds chaos to the real hit',()=>{
@@ -394,7 +394,9 @@ test('Deadly Ailments raises a real ailment rate',()=>{
 // ---- main skills: the original mechanics ----------------------------------------
 test('Viper Strike converts 60% physical to chaos and keeps 40% physical',()=>{
   const p=getStats(arena('__none__',{skillId:'viper'})).damageParts,t=p.physical+p.chaos;
-  assert.ok(Math.abs(p.chaos/t-.6)<.01&&Math.abs(p.physical/t-.4)<.01,JSON.stringify(p));
+  // 60% conversion plus the gem's flat added chaos on top (3.19 rows):
+  // chaos share rises above the bare 60% conversion share.
+  assert.ok(Math.abs(p.chaos/t-.73)<.01&&Math.abs(p.physical/t-.27)<.01,JSON.stringify(p));
 });
 test('Viper Strike poisons on a 60% roll, not always',()=>{
   const rolls=()=>{const s=arena('__none__',{skillId:'viper'});s.seed=21;let on=0;for(let i=0;i<40;i++){s.enemy.ailments=[];strike(s);if(s.enemy.ailments.some(a=>a.kind==='poison'))on++;}return on;};
@@ -414,7 +416,7 @@ test('Heavy Strike has a 20% chance to deal double damage; Double Strike strikes
   assert.ok(lost>d.lastHit.amount*1.6,`two hits landed: lost ${lost}, last hit ${d.lastHit.amount}`);
 });
 test('Ice Shot converts 60% physical to cold; Smite adds lightning on top of physical',()=>{
-  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.6)<.01);
+  const ice=getStats(arena('__none__',{skillId:'ice-shot'})).damageParts;assert.ok(Math.abs(ice.cold/(ice.cold+ice.physical)-.656)<.01,'60% conversion plus flat added cold');
   const sm=getStats(arena('__none__',{skillId:'smite'})).damageParts;assert.ok(sm.physical>0&&sm.lightning>0,'smite keeps physical and adds lightning');
 });
 test('Fireball has a 25% native chance to ignite on a non-critical hit',()=>{
@@ -475,9 +477,9 @@ test('Scorching Ray grows to eight stages, preserves Exposure across saves and e
     advanceGame(s,.25);
     const effect=exposureEffect(s);
     assert.equal(effect.stage,stage);
-    assert.ok(Math.abs(effect.rate-stats.nativeDotRate*(1+(stage-1)*.8))<1e-9);
-    assert.equal(effect.fireExposure,stage===8?.30:undefined);
-    assert.equal(enemyDefense(s,s.enemy,stats).resistance.fire,baseResistance-(stage===8?.30:0));
+    assert.ok(Math.abs(effect.rate-stats.nativeDotRate*(1+(stage-1)*.6))<1e-9); // 3.19: -40% final per additional stack
+    assert.equal(effect.fireExposure,stage===8?.25:undefined); // 3.19 base_fire_damage_resistance_% -25
+    assert.equal(enemyDefense(s,s.enemy,stats).resistance.fire,baseResistance-(stage===8?.25:0));
   }
 
   const restored=deserializeGame(serializeGame(s));

@@ -35,8 +35,8 @@ test('socketed hex auto-casts and lowers elemental resistance by the level row',
   delete s.enemy.curseGems;
   const applied = applyCurseGems(s, getStats(s), 'tick');
   assert.deepEqual(applied, ['mechanic-curse-frailty']);
-  // Level 20 Elemental Weakness: -30% all elemental resistances.
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .30) < 1e-9);
+  // Level 20 Elemental Weakness (3.19): -39% all elemental resistances.
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .39) < 1e-9);
   assert.equal(curseResistReduction(s, s.enemy, 'chaos'), 0);
 });
 
@@ -57,15 +57,15 @@ test('additionalCurse raises the hex limit', () => {
   applyCurseGems(s, stats, 'tick');
   assert.ok(s.enemy.curseGems['pob-vulnerability']);
   const mult = curseDamageTakenMultiplier(s, s.enemy, {parts:{physical:100}});
-  assert.ok(Math.abs(mult - 1.30) < 1e-9);
+  assert.ok(Math.abs(mult - 1.39) < 1e-9);
 });
 
 test('boss halves hex effect; enfeeble and temporal chains use rare/unique rows', () => {
   const s = setup(['pob-enfeeble']);
   s.enemy.isBoss = true; delete s.enemy.curseGems;
   applyCurseGems(s, getStats(s), 'tick');
-  // Level 20 vs rare/unique -18%, halved on boss.
-  assert.ok(Math.abs(curseEnemyDamageLess(s, s.enemy) - .09) < 1e-9);
+  // Level 20 vs rare/unique -15% (3.19), halved on boss.
+  assert.ok(Math.abs(curseEnemyDamageLess(s, s.enemy) - .075) < 1e-9);
   const s2 = setup(['mechanic-curse-chains']);
   applyCurseGems(s2, getStats(s2), 'tick');
   assert.ok(Math.abs(curseActionSpeedLess(s2, s2.enemy) - .29) < 1e-9);
@@ -75,12 +75,12 @@ test('blasphemy mode applies at 25% less effect; hextouch applies on hit only', 
   const s = setup(['mechanic-curse-abyss'], ['pob-support-blasphemy']);
   assert.equal(equippedCurseGems(s, getStats(s))[0].mode, 'blasphemy');
   applyCurseGems(s, getStats(s), 'tick');
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'chaos') - .225) < 1e-9);
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'chaos') - .29 * .75) < 1e-9);
   const s2 = setup(['pob-flammability'], ['pob-support-hextouch']);
   applyCurseGems(s2, getStats(s2), 'tick');
   assert.equal(s2.enemy.curseGems?.['pob-flammability'], undefined);
   applyCurseGems(s2, getStats(s2), 'hit');
-  assert.ok(Math.abs(curseResistReduction(s2, s2.enemy, 'fire') - .36) < 1e-9);
+  assert.ok(Math.abs(curseResistReduction(s2, s2.enemy, 'fire') - .44) < 1e-9);
 });
 
 test('curse gem is not the main skill and combat runs with it socketed', () => {
@@ -95,8 +95,8 @@ test('specific curse effect and mark effect scale only their own curse', () => {
   const stats = {...getStats(s), frailtyCurseEffectPct:.5, markEffectPct:.2,
     chainsCurseEffectPct:.9, abyssCurseEffectPct:.9};
   applyCurseGems(s, stats, 'tick');
-  // Elemental Weakness -30% at level 20, scaled by its own +50% only.
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .45) < 1e-9);
+  // Elemental Weakness -39% at level 20 (3.19), scaled by its own +50% only.
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .585) < 1e-9);
   // Assassin's Mark crit bonus scaled by mark effect +20%.
   const crit = curseCritBonus(s, s.enemy);
   assert.ok(Math.abs(crit.chance - .015 * 1.2) < 1e-9);
@@ -111,7 +111,7 @@ test('Hex Master makes hexes last indefinitely at 20% less effect', () => {
   const stats = {...getStats(s), hexMaster:true};
   applyCurseGems(s, stats, 'tick');
   assert.equal(s.enemy.curseGems['mechanic-curse-frailty'].until, Infinity);
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .30 * .8) < 1e-9);
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .39 * .8) < 1e-9);
   s.elapsed += 3600;
-  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .30 * .8) < 1e-9);
+  assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .39 * .8) < 1e-9);
 });

@@ -1,5 +1,5 @@
 import {SLOTS} from '../core/data.mjs';
-import {socketColorQuality, socketGroups} from '../items/socket-layout.mjs';
+import {socketGroups} from '../items/socket-layout.mjs';
 import {gemDefinition, gemInstance} from './gem-instances.mjs';
 import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_ID,
   CRAB_TOTEM_DEFINITION, globalSkillGemQualityBonus} from './unique-socketed.mjs';
@@ -8,9 +8,6 @@ import {itemSupportGems} from '../items/pob-mods.mjs';
 const socketColorByName = {red: '红', green: '绿', blue: '蓝'};
 
 const equipmentOrder = SLOTS.map(({id}) => id);
-const definitionColors = definition => (definition?.attributeColors ?? [])
-  .map(color => socketColorByName[color]).filter(Boolean);
-
 export {gemDefinition};
 export const equipmentSlotOrder = Object.freeze([...equipmentOrder]);
 
@@ -76,15 +73,10 @@ export function equippedGemGroups(state) {
         const instance = instanceId ? gemInstance(state, instanceId) : null;
         const definition = instance ? gemDefinition(instance.definitionId) : null;
         const reason = instanceId && !instance ? '宝石实例不存在' : instance && !definition ? '宝石定义不存在' : '';
-        let qualityBonus = definition ? socketColorQuality(
-          item.sockets.colors, socketIndex, definitionColors(definition),
-        ) : 0;
-        // Dialla's Malefaction: socketed gems always have the socket
-        // colour quality bonus (this game's colour bonus is +10).
-        if (definition && socketed?.diallaColourQuality) {
-          qualityBonus = Math.max(qualityBonus, 10);
-        }
-        if (definition) qualityBonus += globalQuality;
+        // No socket-colour quality bonus in PoE (removed 2026-12-30);
+        // quality bonuses only come from real sources (Ashes of the
+        // Stars, unique/affix lines parsed below).
+        let qualityBonus = definition ? globalQuality : 0;
         let levelBonus = 0;
         let xpFactor = 1;
         if (definition && socketed) {

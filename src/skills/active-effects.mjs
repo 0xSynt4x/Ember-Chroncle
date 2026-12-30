@@ -70,7 +70,7 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     unsupported: ['rallying_cry_damage_+%_final_from_osm_per_nearby_ally 附近友军加成未建模']},
   'pob-intimidating-cry': {name: '威吓战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     empowerDamageMultiplier: 2,
-    effects: [pct('intimidating_cry_movement_speed_+%_per_5_power_up_to_cap', 'movementSpeed', 'const')],
+    effects: [['intimidating_cry_enemy_phys_reduction_%_penalty_vs_hit_per_5_MP', 'const', 'enemyPhysicalReductionPct', -0.01]], // 3.19 stat
     unsupported: []},
   'pob-seismic-cry': {name: '地震战吼', kind: 'warcry', empowerStat: 'skill_empowers_next_x_melee_attacks',
     effects: [pct('seismic_cry_armour_+%_final_per_5_power_up_to_cap', 'armorPct', 'const')],
@@ -152,7 +152,7 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
     // only (整档跳, 2026-12-29 decision): power 12 counts as 2 steps.
     const powerScale = /per_10_power/.test(stat)
       ? Math.min(3, Math.floor(power / 10))
-      : /per_5_power/.test(stat) ? Math.min(5, Math.floor(power / 5)) : 1;
+      : /per_5_(power|MP)/.test(stat) ? Math.min(5, Math.floor(power / 5)) : 1;
     const value = raw * scale * powerScale;
     stats[field] = (stats[field] ?? 0) + value;
     fields.push({stat, source, field, value});

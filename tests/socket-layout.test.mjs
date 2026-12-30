@@ -5,7 +5,6 @@ import {
   createSocketLayout,
   naturalSocketLimit,
   resizeSocketLayout,
-  socketColorQuality,
   socketGroupId,
   socketGroups,
   validateSocketLayout,
@@ -98,11 +97,3 @@ test('natural socket limits follow the item-level thresholds', () => {
   assert.throws(() => naturalSocketLimit(Number.NaN), /物品等级/);
 });
 
-test('matching colored sockets grant ten quality and white sockets grant none', () => {
-  const colors = ['红', '绿', '白', '蓝'];
-  assert.equal(socketColorQuality(colors, 0, ['红']), 10);
-  assert.equal(socketColorQuality(colors, 1, '红'), 0);
-  assert.equal(socketColorQuality(colors, 2, ['白']), 0);
-  assert.equal(socketColorQuality(colors, 3, ['红', '蓝']), 10);
-  assert.equal(socketColorQuality(colors, 8, ['蓝']), 0);
-});
