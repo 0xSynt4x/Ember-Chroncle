@@ -875,7 +875,9 @@ function consumeHungryLoopSupports(s) {
     }
   }
 }
-function grantEquippedGemXp(s, xp) {
+function grantEquippedGemXp(s, xp, stats) {
+  // Ashes of the Stars style lines: gem experience only, never character.
+  xp = Math.floor(xp * (1 + Math.max(0, (stats ?? getStats(s)).gemExperiencePct || 0)));
   const awards = new Map();
   const previousLevels = new Map(Object.entries(s.gemInstances).map(([id, instance]) => [id, instance.level]));
   const contexts = activeGemContexts(s);
@@ -1685,7 +1687,7 @@ function calculateStats(s,inactiveEquipment={},context){
     meleePhysicalReflect:0,meleeFireReflect:0,meleeColdReflect:0,meleeLightningReflect:0,meleeChaosReflect:0,
     reflectOnBlockPhysicalDamage:0,reflectOnBlockFireDamage:0,reflectOnBlockColdDamage:0,
     reflectOnBlockLightningDamage:0,reflectOnBlockChaosDamage:0,totemReflectFireLifePct:0,
-    flatPhysicalReduction:0,experiencePct:0,ailmentDurationTakenPct:0,
+    flatPhysicalReduction:0,experiencePct:0,gemExperiencePct:0,ailmentDurationTakenPct:0,
     reducedCurseEffectOnPlayerPct:0,bleedDamageTakenAsChaos:0,fungalGroundStationary:0,
     chaosMin:0,chaosMax:0,spellFireMin:0,spellFireMax:0,spellChaosMin:0,spellChaosMax:0,
     explodeOnAnyKillFireLifePct:0,explodeOnFungalKillChaosLifePct:0,
@@ -2169,7 +2171,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.spellDamagePer100ManaCapPct||Infinity,
     Math.floor(result.maxMana/100)*result.spellDamagePer100ManaPct);
   result.manaCap=result.maxMana;
-  if(result.aspectReservationPct&&!result.noReservationSkills?.includes('Aspect of the Cat'))result.manaCap=Math.max(0,result.maxMana-Math.floor(result.maxMana*result.aspectReservationPct/(1+(result.manaReservationEfficiency||0))));
+  if(result.aspectReservationPct&&!result.noReservationSkills?.includes('Aspect of the Cat'))result.manaCap=Math.max(0,result.maxMana-Math.ceil(result.maxMana*result.aspectReservationPct/(1+(result.manaReservationEfficiency||0))-1e-9));
   result.manaRecoveryMod=Math.max(0,1+result.manaRecoveryRatePct);
   result.manaRegen=(5+result.maxMana*(.022+result.manaRegenFraction)+result.bonusManaRegen)*(1+result.manaRegenPct)*result.manaRecoveryMod;
   result.gemLevel=effectiveGemLevel(s,skill.id,result,layout);
@@ -2902,7 +2904,11 @@ function calculateStats(s,inactiveEquipment={},context){
   // Perfect Agony (3.19): 30% less Damage with Hits. Ailment bases come
   // from basePackets/damageParts and are not reduced; minion panel damage
   // is not the player's hit damage.
-  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0)+condMore)*(1+(result.enemyDamageTakenPct||0))*(result.perfectAgony&&!isMinion?.7:1));result.damage=result.typedDamage;
+  // enemyDamageTakenPct settles once in outgoing() for hits and DoTs
+  // alike; folding it into typedDamage as well applied it twice to
+  // direct hits (panel once, real hit squared). Panel DPS re-adds it
+  // explicitly below so the displayed number is unchanged.
+  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0)+condMore)*(result.perfectAgony&&!isMinion?.7:1));result.damage=result.typedDamage;
   result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
   // Ancestral totems hit for their level row's % of weapon damage
   // (110-166% Warchief / 90-180% Protector), replacing the generic
@@ -3210,7 +3216,7 @@ function calculateStats(s,inactiveEquipment={},context){
   repeatScale*=1+result.hitDoubleChance;
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
-  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
+  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
     *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
   result.armourForReduction=armourForReduction;
@@ -4172,7 +4178,7 @@ function killEnemy(s,stats,context){
   const xp=Math.round((e.isBoss?rewards.boss:rewards.normal)*(e.isBoss?1:tier.xp)
     *Math.max(0,1+(stats.experiencePct||0)));
   s.xp+=xp;
-  const gemLevelChanged=grantEquippedGemXp(s,xp);
+  const gemLevelChanged=grantEquippedGemXp(s,xp,stats);
   grantVaalSoulsForKill(s,e);
   const markedGain=enemyMarked(s,e)?stats.markedFlaskChargeGainPct:0;
   // Veteran Bowyer: enemies you kill that are affected by elemental
@@ -9581,7 +9587,7 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
     xp+=chunkXp;s.xp+=chunkXp;
     while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
   }
-  grantEquippedGemXp(s,xp);
+  grantEquippedGemXp(s,xp,stats);
   s.playerHp=getStats(s).maxHp;
   // Currency drops settle offline too (user report 2026-12-28: offline
   // time granted equipment but no currency, so crafting stock stayed

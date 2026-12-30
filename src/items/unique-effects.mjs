@@ -565,7 +565,10 @@ const BATCH5 = [
   [/^Skills gain a Base Energy Shield Cost/, {esCost: 1}],
   [/^Gems Socketed in Red Sockets have \+([\d.]+) to Level$/, m => ({socketedGemLevel: Number(m[1])})],
   [/^Gems Socketed in Green Sockets have \+([\d.]+)% to Quality$/, m => ({socketedGemQuality: Number(m[1])})],
-  [/^Gems Socketed in Blue Sockets gain ([\d.]+)% increased Experience$/, m => ({experiencePct: pct(m[1])})],
+  // Dialla's Malefaction blue-socket gem XP is settled per-socket in
+  // unique-socketed (blueXpPct -> member xpFactor); it is not character
+  // experience gain, so no stat channel here.
+  [/^Gems Socketed in Blue Sockets gain ([\d.]+)% increased Experience$/, {}],
   [/^Gems Socketed always have the Quality bonus from Socket Colour$/, {socketedGemQuality: 10}],
   [/^Socketed Hex Curse Skills are Triggered by Doedre's Effigy/, {triggerSocketed: 'curse'}],
   [/^Hexes from Socketed Skills can apply ([\d.]+) additional Curses$/, m => ({additionalCurse: Number(m[1])})],
@@ -2465,7 +2468,7 @@ const B13B_RULES = [
   [/^([\d.]+)% increased Quantity of Items found$/,
     m => ({itemQuantity: pct(m[1])})],
   [/^([\d.]+)% increased Experience Gain of Gems$/,
-    m => ({experiencePct: pct(m[1])})],
+    m => ({gemExperiencePct: pct(m[1])})],
   [/^\+([\d.]+) (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence) Requirement$/,
     m => ({['requirement' + m[2] + 'Flat']: Number(m[1]),
       ['requirement' + m[3] + 'Flat']: Number(m[1])})],

@@ -1206,7 +1206,7 @@ export function uniqueSystemsLateStats(s, skill, result, phase = 'early') {
       (result.lifeReservedPct || 0) + result.reservesLifePct);
   if (result.reservesManaPct && result.maxMana)
     result.manaCap = Math.max(0, (result.manaCap || 0) -
-      Math.floor(result.maxMana * result.reservesManaPct));
+      Math.ceil(result.maxMana * result.reservesManaPct - 1e-9));
   // Ichimonji: your aura buffs do not affect allies (allyAura pool is
   // what minions read); allies' aura buffs have no channel to the
   // player in this model, so that half is vacuously satisfied.

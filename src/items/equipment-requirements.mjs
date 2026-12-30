@@ -125,7 +125,36 @@ export function resolveEquipment(s, calculateStats) {
   const equipment = Object.fromEntries(Object.keys(s.equipment).map(slot => [slot, null]));
   const state = {...s, equipment};
   Object.defineProperty(state, 'equipmentResolved', {value:true});
-  let stats = calculateStats(state);
+  // Trial panels repeat within one resolve: multi-pass activation
+  // retries the same equipment subsets, and the final panel is the
+  // last full-set trial. Nothing else in the state changes during
+  // the resolve, so caching by worn-set is exact.
+  const panelCache = new Map();
+  const panelFor = worn => {
+    const key = Object.entries(worn)
+      .map(([slot, item]) => item ? slot + ':' + item.id : '').join('|');
+    if (!panelCache.has(key)) {
+      const trialState = {...state, equipment: worn};
+      Object.defineProperty(trialState, 'equipmentResolved', {value:true});
+      panelCache.set(key, calculateStats(trialState));
+    }
+    return panelCache.get(key);
+  };
+  const requirementCache = new Map();
+  const requirementsFor = (worn, item, panel) => {
+    const key = Object.entries(worn)
+      .map(([slot, wornItem]) => wornItem ? slot + ':' + wornItem.id : '')
+      .join('|') + '#' + item.id + '#' + panel.strength + ',' +
+      panel.dexterity + ',' + panel.intelligence + ',' +
+      (panel.globalAttributeRequirementsPct || 0);
+    if (!requirementCache.has(key)) {
+      const trialState = {...state, equipment: worn};
+      Object.defineProperty(trialState, 'equipmentResolved', {value:true});
+      requirementCache.set(key, equipmentRequirements(trialState, item, panel));
+    }
+    return requirementCache.get(key);
+  };
+  let stats = panelFor(equipment);
   const candidates = Object.entries(s.equipment).filter(([, item]) => item);
   const conflicts = equipmentRestrictionConflicts(s, stats);
   const blocked = slot => {
@@ -142,14 +171,12 @@ export function resolveEquipment(s, calculateStats) {
       activated = false;
       for (const [slot, item] of candidates) {
         if (equipment[slot] || blocked(slot) ||
-            !equipmentRequirements(state, item, stats).ok) continue;
+            !requirementsFor(equipment, item, stats).ok) continue;
 
         const trialEquipment = {...equipment, [slot]:item};
-        const trialState = {...state, equipment:trialEquipment};
-        Object.defineProperty(trialState, 'equipmentResolved', {value:true});
-        const trialStats = calculateStats(trialState);
+        const trialStats = panelFor(trialEquipment);
         const allMeetRequirements = Object.entries(trialEquipment).every(([, worn]) =>
-          !worn || equipmentRequirements(trialState, worn, trialStats).ok);
+          !worn || requirementsFor(trialEquipment, worn, trialStats).ok);
         if (!allMeetRequirements) continue;
 
         equipment[slot] = item;
@@ -163,7 +190,7 @@ export function resolveEquipment(s, calculateStats) {
   for (const [slot] of candidates) attempted.add(slot);
   attempt();
 
-  stats = calculateStats(state);
+  stats = panelFor(equipment);
   const inactiveEquipment = {};
   for (const [slot, item] of Object.entries(s.equipment)) {
     if (!item || equipment[slot]) continue;

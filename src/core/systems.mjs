@@ -223,6 +223,7 @@ export function nativeSkillDamage(s,skill=skillFor(s),stats,part){
 }
 export const activeSupportIds = s=>(s.supports||[]).filter(id=>canSupport(SUPPORTS.find(g=>g.id===id),skillFor(s)));
 export function grantGemXp(s,xp,stats){
+  xp = Math.floor(xp * (1 + Math.max(0, stats?.gemExperiencePct || 0)));
   const layout = stats?.gemLayout ?? socketInfo(s,stats);
   const groups = equippedGemGroups(s);
   const active = groups.flatMap(group => group.active).filter(member => member.instance && member.definition);

@@ -24,7 +24,14 @@ export function resolveConversions({ parts = {}, conversions = [], gained = [], 
   // still in the same stage, so only the newly converted portion enters again.
   const entries = extraElementChaos > 0 ? [...packets] : null;
 
-  for (const edge of conversions) {
+  // Conversion resolves by stage (physical -> lightning -> cold -> fire
+  // -> chaos, PoB CalcOffence dmgTypeList), not by the order sources
+  // happened to list their edges: a physical->cold edge from a unique
+  // must still feed a cold->fire support listed earlier. Stable sort
+  // keeps same-stage source order (skill shares first) intact.
+  const ordered = [...conversions].sort((a, b) =>
+    (FLOW_RANK[a?.from] ?? 99) - (FLOW_RANK[b?.from] ?? 99));
+  for (const edge of ordered) {
     if (!validEdge(edge || {})) continue;
     const fraction = clamp01(edge.amount);
     if (!fraction) continue;
