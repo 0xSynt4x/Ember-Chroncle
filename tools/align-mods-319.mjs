@@ -8,17 +8,16 @@
 //
 // Decisions encoded here (plan/词缀数值对齐319计划.md):
 // - Same-id explicit/veiled rows: v2.21.1 lines/level/group win.
-// - Explicit weights: v2.21.1 weights win (275 rows; attribute/caster-weapon/
-//   resistance-on-weapon/leech/reflect/quantity etc. are version changes).
-//   Weight *multipliers* are NOT restored: the 580 differing rows are three
-//   PoB representation patterns (has_attack_mod/has_caster_mod tags vs
-//   weapon-type tags), not a game-version change; registered as unverified.
+// - Explicit weights AND weight multipliers: v2.21.1 wins wholesale
+//   (user decision 2026-12-31, whole-batch 3.19 weights). 275 rows differ
+//   in spawn weights; 580 rows differ in multipliers (has_attack_mod /
+//   has_caster_mod tag patterns replace the newer weapon-type patterns).
 // - Rows absent from v2.21.1 are sealed from rolling/unveiling pools;
 //   definitions stay registered for stock validation/settlement.
-// - Veiled weights: only slot-opening differences are restored (amulet/
-//   gloves/flask-charge/suppression/trigger...). Signature-member tag rows
-//   (leo_veiled_prefix etc.) keep current tags: v2.21.1 used slot weights
-//   as a PoB simplification, restoring them would flood the generic pool.
+// - Veiled weights: v2.21.1 wins wholesale (same decision). Signature
+//   rows keep the member-tag gate (leo_veiled_prefix etc.) so signature
+//   mods stay out of the generic unveil pool as in the original sourcing,
+//   but the gated weight value reverts to the v2.21.1 slot weight.
 // - Bench rows have positional ids, so they are matched by group+lines,
 //   then by group (with renamed-group aliases) + level rank. Unmatched
 //   current rows are sealed; the ailment-duration-while-focused rows stay
@@ -52,6 +51,9 @@ function parseMods(text, bench = false) {
     const weightKeys = strings(field(line, 'weightKey'));
     const weightVals = field(line, 'weightVal').split(',')
       .map(s => s.trim()).filter(Boolean).map(Number);
+    const multiplierKeys = strings(field(line, 'weightMultiplierKey'));
+    const multiplierVals = field(line, 'weightMultiplierVal').split(',')
+      .map(s => s.trim()).filter(Boolean).map(Number);
     rows.push({
       id: bench ? String(rows.length + 1) : id,
       side: type === 'Prefix' ? 0 : 1,
@@ -61,6 +63,7 @@ function parseMods(text, bench = false) {
       level: Number(level),
       group,
       weights: weightKeys.map((key, i) => [key, weightVals[i]]),
+      multipliers: multiplierKeys.map((key, i) => [key, multiplierVals[i]]),
       types: bench ? [...new Set(strings(field(line, 'types')))] : null,
     });
   }
@@ -101,6 +104,15 @@ for (const row of POB_MOD_ROWS) {
   if (old.level !== row[4]) override.level = old.level;
   if (old.group !== row[5]) override.group = old.group;
   if (!same(old.weights, POB_WEIGHT_TABLES[row[6]])) override.weights = old.weights;
+  if (!same(old.multipliers, POB_WEIGHT_TABLES[row[7]]))
+    override.multipliers = old.multipliers;
+  // Caster-pattern rows (has_caster_mod multiplier) are the caster mods
+  // themselves: in 3.19 they add the has_caster_mod spawn tag, which the
+  // newer table dropped. Without it the 65% attack-mod multiplier could
+  // never trigger.
+  if (old.multipliers[0]?.[0] === 'has_caster_mod' &&
+      !row[9].includes('has_caster_mod'))
+    override.addsTags = [...row[9], 'has_caster_mod'];
   if (Object.keys(override).length) explicitOverrides[row[0]] = override;
 }
 
@@ -112,7 +124,7 @@ const VEILED_ALREADY_RESTORED = new Set([
 ]);
 const veiledOverrides = {};
 const veiledSealed = [];
-let veiledSignatureWeightsKept = 0;
+let veiledSignatureWeightsRestored = 0;
 for (const row of POB_VEILED_ROWS) {
   const old = oldVeiled.get(row[0]);
   if (!old) { veiledSealed.push(row[0]); continue; }
@@ -123,12 +135,17 @@ for (const row of POB_VEILED_ROWS) {
   if (old.group !== row[5]) override.group = old.group;
   const currentWeights = POB_WEIGHT_TABLES[row[6]];
   if (!same(old.weights, currentWeights)) {
-    // Signature-member tags in the current table are a representation
-    // change, not a version change: keep them (see header).
-    if (currentWeights.some(([tag]) => tag.includes('_veiled_')))
-      veiledSignatureWeightsKept++;
-    else override.weights = old.weights;
+    if (currentWeights.some(([tag]) => tag.includes('_veiled_'))) {
+      // Signature row: keep the member-tag gate (original sourcing),
+      // revert the gated value to the v2.21.1 slot weight.
+      const slotWeight = Math.max(0, ...old.weights.map(([, v]) => v));
+      override.weights = currentWeights.map(([tag, v]) =>
+        tag.includes('_veiled_') ? [tag, slotWeight] : [tag, v]);
+      veiledSignatureWeightsRestored++;
+    } else override.weights = old.weights;
   }
+  if (!same(old.multipliers, POB_WEIGHT_TABLES[row[7]]))
+    override.multipliers = old.multipliers;
   if (Object.keys(override).length) veiledOverrides[row[0]] = override;
 }
 
@@ -224,7 +241,7 @@ const counts = {
   explicitSealed: explicitSealed.length,
   veiledOverrides: Object.keys(veiledOverrides).length,
   veiledSealed: veiledSealed.length,
-  veiledSignatureWeightsKept,
+  veiledSignatureWeightsRestored,
   benchOverrides: Object.keys(benchOverrides).length,
   benchSealed: benchSealed.length,
   essenceOverrides: Object.keys(essenceOverrides).length,
@@ -246,19 +263,14 @@ export const BENCH_319_OVERRIDES = ${JSON.stringify(benchOverrides)};
 export const BENCH_319_SEALED = ${JSON.stringify(benchSealed)};
 export const ESSENCE_319_MODS = ${JSON.stringify(essenceOverrides)};
 // Registered but not changed, pending user decision / unverified:
-// - weight multipliers on 580 explicit rows (has_attack_mod/has_caster_mod
-//   tags in v2.21.1 vs weapon-type tags now): representation change, kept.
-// - veiled signature-member weights (${veiledSignatureWeightsKept} rows):
-//   v2.21.1 slot weights kept out of the generic unveil pool, as now.
+// - Curse-on-hit influence mods settled 2026-12-31 (user decision):
+//   pob-mods maps them to curseOnHitEffect:<Name> stats.
 // - Guatelitzi's temple ES/regen mods: weight 0 in both tables, no
 //   source in this game yet (life forms sourced via temple-item drop,
 //   2026-12-31); no weight changed.
-// - Atlas-base mod weights look high; left as-is pending decision.
-// - Curse-on-hit influence mods settled 2026-12-31 (user decision):
-//   pob-mods maps them to curseOnHitEffect:<Name> stats.
+// - Atlas-base mod weights look high; left as-is pending decision
+//   (user decision 2026-12-31: keep as-is for now).
 export const MOD_319_PENDING = [
-  'weight-multipliers-580',
-  'veiled-signature-weights',
   'guatelitzi-es-regen-no-source',
   'atlas-base-weights',
 ];
