@@ -696,7 +696,7 @@ export function equipmentLine(text, group, ranges) {
     if (curseOnHit[1]) return {offset, scope:'global', effects:[
       {offset, scope:'global', stats:[`curseOnHitChance:${name}`],
         label:`击中时以${zh}诅咒敌人的几率`, scale:100},
-      {offset:offset + 1, scope:'global', stats:[`curseOnHitEffect:${name}`],
+      {offset:offset + 1, scope:'global', stats:[`curseOnHitChanceEffect:${name}`],
         label:`击中诅咒${zh}效果提高`, scale:100},
     ]};
     return {offset, scope:'global', stats:[`curseOnHitEffect:${name}`],

@@ -14,7 +14,10 @@ const weaponImplicitStats = {
 };
 
 function add(target, key, value) {
-  if (key === 'cullingStrike') target[key] = Math.max(target[key] || 0, value);
+  // Curse-on-hit sources do not stack: each hit applies the curse once,
+  // so the strongest source's effect (and chance) wins, like culling.
+  if (key === 'cullingStrike' || key.startsWith('curseOnHit'))
+    target[key] = Math.max(target[key] || 0, value);
   else mergeStatValue(target, key, value);
 }
 

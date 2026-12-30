@@ -1321,12 +1321,14 @@ export function uniqueSystemsFinalStats(s, skill, result) {
   if (result.spellBlockLucky)
     result.spellBlock = Math.min(Math.min(.9, .75 + (result.maxSpellBlock || 0)), lucky(result.spellBlock || 0, result.spellBlockLucky));
   // Projectile-attack block (explicit suffix): additional chance only
-  // against projectile attacks, capped by the attack block cap.
-  result.projectileBlockChance = Math.min(
-    Math.min(.9, .75 + (result.maxBlock || 0)),
+  // against projectile attacks, capped by the attack block cap
+  // (Versatile Combatant lowers that cap, as in the engine fold).
+  const projectileBlockCap = Math.min(.9,
+    .75 + (result.maxBlock || 0) - (result.versatileCombatant ? .25 : 0));
+  result.projectileBlockChance = Math.min(projectileBlockCap,
     (result.block || 0) + (result.projectileBlock || 0) * (result.glancingBlows ? 2 : 1));
   if (result.blockLucky)
-    result.projectileBlockChance = Math.min(Math.min(.9, .75 + (result.maxBlock || 0)),
+    result.projectileBlockChance = Math.min(projectileBlockCap,
       lucky(result.projectileBlockChance, result.blockLucky));
   if (result.cannotBlock) { result.block = 0; result.spellBlock = 0; result.projectileBlockChance = 0; }
   if (result.cannotEvade) result.evasion = 0;
@@ -1600,15 +1602,25 @@ export function uniqueSystemsOnHit(s, stats, hit, ctx = {}) {
     }
   }
   // Explicit curse-on-hit mods (3.19 influence/Breach forms) arrive as
-  // stats keys from pob-mods: curseOnHitEffect:<Name> is the source's
-  // increased effect (presence = deterministic on hit); the Breach form
-  // also carries curseOnHitChance:<Name> and rolls per hit.
+  // stats keys from pob-mods: curseOnHitEffect:<Name> is a deterministic
+  // source's increased effect; the Breach form carries
+  // curseOnHitChance:<Name> + curseOnHitChanceEffect:<Name> and rolls
+  // per hit. Both kinds can coexist for one curse: the deterministic
+  // source always applies, a successful chance roll only raises the
+  // effect to its own value when that is stronger.
+  const curseOnHitNames = new Set();
   for (const key of Object.keys(stats || {})) {
-    if (!key.startsWith('curseOnHitEffect:')) continue;
-    const name = key.slice('curseOnHitEffect:'.length);
+    const match = key.match(/^curseOnHit(?:Chance)?Effect:(.+)$/);
+    if (match) curseOnHitNames.add(match[1]);
+  }
+  for (const name of curseOnHitNames) {
+    const deterministic = stats[`curseOnHitEffect:${name}`];
     const chance = stats[`curseOnHitChance:${name}`];
-    if (chance !== undefined && rng() >= chance) continue;
-    applyUniqueCurse(s, stats, name, {effectPct: stats[key] || 0});
+    const chanceEffect = chance !== undefined && rng() < chance
+      ? stats[`curseOnHitChanceEffect:${name}`] || 0 : null;
+    if (deterministic === undefined && chanceEffect === null) continue;
+    applyUniqueCurse(s, stats, name,
+      {effectPct: Math.max(deterministic || 0, chanceEffect || 0)});
   }
   for (const entry of findLines(s, LINES.curseOnHitChance)) {
     const already = Object.values(e.curseGems || {})

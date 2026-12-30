@@ -7,6 +7,7 @@ import {pobMod, pobModLines, pobModStats} from '../src/items/pob-mods.mjs';
 import {uniqueSystemsOnHit, uniqueSystemsFinalStats}
   from '../src/combat/unique-systems.mjs';
 import {incomingParts, expectedIncoming} from '../src/combat/defense.mjs';
+import {gearStats} from '../src/items/equipment-stats.mjs';
 
 test('curse-on-hit influence mods map to source effect stats', () => {
   const id = 'CurseOnHitConductivityInfluence2___';
@@ -19,7 +20,7 @@ test('curse-on-hit influence mods map to source effect stats', () => {
   assert.equal(pobMod(breach).mapped, true);
   assert.deepEqual(pobModStats({id:breach, values:[25, 40]}).global,
     {'curseOnHitChance:Vulnerability': .25,
-     'curseOnHitEffect:Vulnerability': .4});
+     'curseOnHitChanceEffect:Vulnerability': .4});
 });
 
 test('hit applies level 1 item curse with source effect added to pool', () => {
@@ -38,7 +39,7 @@ test('chance curse-on-hit rolls per hit', () => {
   const mk = () => ({elapsed:0, equipment:{},
     enemy:{hp:100, name:'猎手', curseGems:{}}});
   const stats = {'curseOnHitChance:Vulnerability':.25,
-    'curseOnHitEffect:Vulnerability':.4};
+    'curseOnHitChanceEffect:Vulnerability':.4};
   const miss = mk();
   uniqueSystemsOnHit(miss, stats, {}, {rng:() => .5});
   assert.equal(Object.keys(miss.enemy.curseGems).length, 0);
@@ -78,4 +79,34 @@ test('projectile block maps, caps, and only covers projectile share', () => {
   assert.ok(Math.abs(parts.attack - 50) < 1e-9, parts.attack);
   const expected = expectedIncoming(s, stats, 100);
   assert.ok(Math.abs(expected - 44) < 1e-9, expected);
+});
+
+test('same-curse sources take the strongest, never stack', () => {
+  const item = {prefixes:[], base:{}, implicits:[], suffixes:[
+    {id:'CurseOnHitVulnerabilityInfluence1', values:[20]},
+    {id:'CurseOnHitVulnerabilityInfluence2', values:[32]},
+  ]};
+  assert.equal(gearStats(item).global['curseOnHitEffect:Vulnerability'], .32);
+});
+
+test('chance source coexists with a deterministic source', () => {
+  const mk = () => ({elapsed:0, equipment:{},
+    enemy:{hp:100, name:'猎手', curseGems:{}}});
+  const stats = {'curseOnHitEffect:Vulnerability':.32,
+    'curseOnHitChance:Vulnerability':.25,
+    'curseOnHitChanceEffect:Vulnerability':.4};
+  // Chance roll fails: the deterministic source still applies at 32%.
+  const miss = mk();
+  uniqueSystemsOnHit(miss, stats, {}, {rng:() => .5});
+  assert.ok(Math.abs(miss.enemy.curseGems['pob-vulnerability'].scale - 1.32) < 1e-9);
+  // Chance roll succeeds: the stronger 40% effect wins.
+  const hit = mk();
+  uniqueSystemsOnHit(hit, stats, {}, {rng:() => .1});
+  assert.ok(Math.abs(hit.enemy.curseGems['pob-vulnerability'].scale - 1.4) < 1e-9);
+});
+
+test('projectile block cap follows Versatile Combatant', () => {
+  const r = {block:.5, projectileBlock:.12, maxBlock:0, versatileCombatant:1};
+  uniqueSystemsFinalStats({}, {}, r);
+  assert.equal(r.projectileBlockChance, .5);
 });
