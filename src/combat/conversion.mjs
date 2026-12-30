@@ -455,10 +455,10 @@ const multiplierOf = value => Number.isFinite(Number(value)) ? Math.max(0, Numbe
 // Perfect Agony (3.19): modifiers to Critical Strike Multiplier also
 // apply to the Damage over Time Multiplier for Ailments from Critical
 // Strikes at 50% of their value. The modifier total is the multiplier
-// above the 150% base (critMulti is clamped to [1.5, 4] in getStats).
+// above the 150% base (critMulti has no upper cap, original rules).
 export function perfectAgonyDotBonus(result) {
   if (!result.perfectAgony) return 0;
-  const critMulti = Math.max(1.5, Math.min(4, Number(result.critMulti) || 1.5));
+  const critMulti = Math.max(1.5, Number(result.critMulti) || 1.5);
   return .5 * (critMulti - 1.5);
 }
 

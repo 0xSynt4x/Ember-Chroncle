@@ -1,4 +1,5 @@
 import {baseDefinition} from './item-bases.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 import {SKILLS} from '../core/data.mjs';
 import {validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
@@ -755,7 +756,7 @@ export function pobUniqueStats(item, s, isAttack) {
       }
       if (extra && !extra.cut && !extra.flavour) {
         for (const [k, v] of Object.entries(extra)) {
-          if (typeof v === 'number' && !['restriction','flavour','cut'].includes(k)) result.global[k] = round((result.global[k] ?? 0) + v);
+          if (typeof v === 'number' && !['restriction','flavour','cut'].includes(k)) { mergeStatValue(result.global, k, v); result.global[k] = round(result.global[k]); }
         }
       }
       continue;
@@ -768,7 +769,7 @@ export function pobUniqueStats(item, s, isAttack) {
     const values = numbersFor(line, item.uniqueValues[i]);
     for (const [j, key] of line.keys.entries()) {
       const value = values[line.paired ? j % 2 : j] ?? values[0];
-      stats[key] = round((stats[key] ?? 0) + value * line.scale * count);
+      mergeStatValue(stats, key, value * line.scale * count); stats[key] = round(stats[key]);
     }
   }
   // Special generation (unveiled mods / talisman enchants / eldritch
@@ -845,7 +846,7 @@ export function applyUniqueLifeConditions(result, s) {
         } else if (key === 'lessDamageTaken') {
           result[key] = 1 - (1 - (result[key] || 0)) * (1 - value);
         } else {
-          result[key] = (result[key] ?? 0) + value;
+          mergeStatValue(result, key, value);
         }
       }
     }
@@ -910,7 +911,7 @@ function applyScaling(result, s, phase, shieldDefences) {
         const value = Math.min(cap, (values[index] ?? values[0]) * count) * line.scale;
         const added = (line.proportional ? Math.floor(value) : value) * handWeight;
         if (key === 'lessDamageTaken') result[key] = 1 - (1 - (result[key] || 0)) * (1 - added);
-        else result[key] = (result[key] ?? 0) + added;
+        else mergeStatValue(result, key, added);
       }
     }
   }

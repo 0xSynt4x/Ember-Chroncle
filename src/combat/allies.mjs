@@ -1475,8 +1475,8 @@ function minionBaseDamageScale(r){
 function totemCritFactor(r){
   if(!r.critChance||(!r.totemCritChancePct&&!r.totemCritMulti))return 1;
   const baseChance=r.critChance/(1+r.critChancePct);
-  const chance=Math.min(.6,r.critChance+baseChance*(r.totemCritChancePct||0));
-  const multiplier=Math.min(4,r.critMulti+(r.totemCritMulti||0));
+  const chance=Math.min(1,r.critChance+baseChance*(r.totemCritChancePct||0));
+  const multiplier=Math.max(1.5,r.critMulti+(r.totemCritMulti||0));
   return (1+chance*(multiplier-1))/(1+r.critChance*(r.critMulti-1));
 }
 
@@ -2313,7 +2313,7 @@ function tickMinionArmy(s,r,record){
     }
     const legion=support.infernalLegion;
     if(legion?.selfBurnLifePerSecond&&!unit.conditions?.invulnerable){
-      const fireResistance=Math.min(.75+(support.maximumElementalResistance||0),
+      const fireResistance=Math.min(.75+(support.maximumElementalResistance||0)+(r.minionMaxResistance||0),
         (unit.resistances.fire||0)+(support.elementalResistance||0)+(r.minionResistance||0));
       const burn=unit.maxHp*legion.selfBurnLifePerSecond*(1-fireResistance)*.25;
       if(unit.energyShield>0){const absorbed=Math.min(unit.energyShield,burn);unit.energyShield-=absorbed;unit.hp-=burn-absorbed;}
@@ -2539,12 +2539,12 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const minionCapBonus=pack?r.minionMaxResistance:armyUnit?
     (r.minionMaxResistance||0)+(support.maximumElementalResistance||0):0;
   const elementalCaps={
-    fire:Math.min(.9,.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxFireResistance||0)+(u.equipmentSnapshot?.maximumResistances.fire||0)),
-    cold:Math.min(.9,.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxColdResistance||0)+(u.equipmentSnapshot?.maximumResistances.cold||0)),
-    lightning:Math.min(.9,.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxLightningResistance||0)+(u.equipmentSnapshot?.maximumResistances.lightning||0)),
+    fire:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxFireResistance||0)+(u.equipmentSnapshot?.maximumResistances.fire||0),
+    cold:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxColdResistance||0)+(u.equipmentSnapshot?.maximumResistances.cold||0),
+    lightning:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxLightningResistance||0)+(u.equipmentSnapshot?.maximumResistances.lightning||0),
   };
   const elementalCap=elementalCaps[element];
-  const chaosCap=Math.min(.9,.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0));
+  const chaosCap=.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0);
   const elementalTotal=elementalResistance+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)+(shield?.[`${element}Resistance`]||0)+dualRes;
   const resistance={
     [element]:Math.min(elementalCap,elementalTotal),

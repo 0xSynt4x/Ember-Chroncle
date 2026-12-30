@@ -1241,7 +1241,7 @@ export function uniqueSystemsLateStats(s, skill, result, phase = 'early') {
   if (has(s, LINES.eternalDamnation))
     result.elementalHitTakenLessPct = 1 -
       (1 - (result.elementalHitTakenLessPct || 0)) *
-      (1 - Math.max(0, Math.min(.9, result.chaosResistance || 0)) / 2);
+      (1 - Math.max(0, Math.min(1, result.chaosResistance || 0)) / 2);
   if (heralds.includes('pob-herald-of-ash'))
     result.fireResistance = (result.fireResistance || 0) +
       sumRolled(s, LINES.heraldAshFireResist) / 100;

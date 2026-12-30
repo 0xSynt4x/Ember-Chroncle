@@ -17,7 +17,7 @@
 // unbound avatar, master distiller) remain for unique/cluster lines
 // that share this table; their settlement lives in
 // ascendancy-systems.mjs.
-import {pctValue as pct} from '../core/util.mjs';
+import {pctValue as pct, mergeStatValue} from '../core/util.mjs';
 const RULES = [
   // [regex, statsFn(match) | statsObject]
   // --- generic damage / damage taken ---
@@ -73,7 +73,7 @@ const RULES = [
   [/^(\d+)% of Physical Damage as Extra Chaos Damage$/, m => ({extraPhysChaos: pct(m[1])})],
   [/^Gain (\d+)% of Physical Damage as Extra Lightning Damage/, m => ({hallowExtraLightningPct: pct(m[1])})],
   [/^Gain (\d+)% of Physical Damage as Extra Damage of a random Element$/,
-    m => ({extraPhysAsRandomElement: pct(m[1])})],
+    m => ({extraPhysicalAsRandomElement: pct(m[1])})],
   [/^(\d+)% of Physical Damage Converted to Fire Damage$/, m => ({physToFire: pct(m[1])})],
   [/^(\d+)% of Physical Damage Converted to Chaos Damage$/, m => ({physToChaos: pct(m[1])})],
   // Ngamahu: periodic extra fire, settled by elapsed phase in systems.
@@ -743,15 +743,16 @@ export function ascNodeExtraStats(node) {
     const stats = ascLineStats(line);
     if (!stats) { unmapped.push(line); continue; }
     for (const [k, v] of Object.entries(stats))
-      out[k] = typeof v === 'number' ? (out[k] || 0) + v : v;
+      if (typeof v === 'number') mergeStatValue(out, k, v); else out[k] = v;
     // A few entries pack two stat lines into one string (e.g. Gathering
     // Winds); merge sub-lines whose keys the whole-line match missed.
     // Wrapped single lines produce no anchored sub-line matches.
     if (line.includes('\n')) for (const part of line.split('\n')) {
       const sub = ascLineStats(part);
       if (sub) for (const [k, v] of Object.entries(sub))
-        if (!(k in stats))
-          out[k] = typeof v === 'number' ? (out[k] || 0) + v : v;
+        if (!(k in stats)) {
+          if (typeof v === 'number') mergeStatValue(out, k, v); else out[k] = v;
+        }
     }
   }
   const result = {stats: out, unmapped};

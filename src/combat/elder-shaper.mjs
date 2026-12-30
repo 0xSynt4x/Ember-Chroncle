@@ -352,7 +352,7 @@ function scaleParts(parts, stats, {attack = false, spell = false,
 }
 
 function rollCrit(stats, baseCrit, rng) {
-  const chance = Math.min(.95, baseCrit * (1 + (stats.critChancePct || 0)));
+  const chance = Math.min(1, baseCrit * (1 + (stats.critChancePct || 0)));
   return rng() < chance ? (stats.critMulti || 1.5) : 1;
 }
 

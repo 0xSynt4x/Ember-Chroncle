@@ -27,6 +27,7 @@ import {baseDefinition} from '../items/item-bases.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {POB_PERSISTENT_AURA_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {TREE_NODE_BY_ID} from '../core/talent-tree.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 
 const treeNodeById = TREE_NODE_BY_ID;
 // Allocated Notable Passive Skills for Primal Aegis: tree notables
@@ -129,7 +130,7 @@ function allocatedAscNodes(s) {
 // node.stats for ascendancy nodes, so conditions settle here.
 function ascConditionStats(s, a) {
   const out = {};
-  const add = (k, v) => { out[k] = (out[k] || 0) + v; };
+  const add = (k, v) => mergeStatValue(out, k, v);
   for (const node of allocatedAscNodes(s)) {
     for (const mod of node.conditions || []) {
       if (mod.tags && !(a.panel.skillTags || []).length) continue;
@@ -192,7 +193,7 @@ export function ascSystemStats(s, flags) {
   const p = a.panel || {};
   const out = {};
   const now = s.elapsed;
-  const add = (k, v) => { if (v) out[k] = (out[k] || 0) + v; };
+  const add = (k, v) => { if (v) mergeStatValue(out, k, v); };
   const e = s.enemy?.hp > 0 ? s.enemy : null;
   const rareOrUnique = e ? (e.rareCount || 0) + (e.isBoss ? 1 : 0) : 0;
   const allies = aliveUnits(s).filter(u => u.kind !== 'totem');

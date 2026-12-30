@@ -304,7 +304,7 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
       for(const k of elements)resistance[k]=Math.max(resistance[k],.9);
   }
   const penetration=0;
-  const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.reduction,resistance},penetration});
+  const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
   const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
   // Call of the Void: chilled enemy's hit lessens by half the chill effect.
@@ -325,7 +325,7 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     // The Fourth Vow): the armour fraction of the physical reduction is
     // applied after resistance, like armour applying to that hit portion.
     if(type!=='physical'&&r['armorApplies'+capType(type)]){
-      const armourFraction=Math.max(0,Math.min(.65,(r.reduction||0)-(r.physicalReduction||0)));
+      const armourFraction=(r.armourForReduction??r.armor)>0&&parts[type]>0?Math.min(.9,(r.armourForReduction??r.armor)/((r.armourForReduction??r.armor)+5*parts[type])):0;
       amount*=1-armourFraction;
     }
     return [type,amount];
@@ -360,13 +360,12 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
         attackByType[type] *= 1 - share;
     } else {
       if (share > 0 && r.armourVsProjectilesPct > 0 && attackByType.physical > 0) {
-        const armour = Math.max(0, r.armor || 0);
-        const denom = 180 + (s.level || 1) * 12;
-        const baseRed = Math.min(.65, r.reduction ??
-          armour / (armour + denom) + (r.physicalReduction || 0));
+        const armour = Math.max(0, r.armourForReduction ?? r.armor ?? 0);
+        const rawHit = attackByType.physical / Math.max(.01, 1 - mitigated.reductions.physical);
+        const addRed = r.additionalPhysicalReduction ?? r.physicalReduction ?? 0;
+        const baseRed = Math.min(.9, armour / (armour + 5 * rawHit) + addRed);
         const projArmour = armour * (1 + r.armourVsProjectilesPct);
-        const projRed = Math.min(.65, projArmour / (projArmour + denom) +
-          (r.physicalReduction || 0));
+        const projRed = Math.min(.9, projArmour / (projArmour + 5 * rawHit) + addRed);
         if (baseRed < 1)
           attackByType.physical *= 1 - share +
             share * (1 - projRed) / (1 - baseRed);

@@ -244,7 +244,7 @@ export function tickPlayerAilments(s, stats, dt) {
     // Apep's Supremacy: bleeding damage is taken as chaos, so chaos
     // resistance replaces physical reduction for the bleed tick.
     const bleedReduction = stats.bleedDamageTakenAsChaos
-      ? Math.min(.9, Math.max(0, stats.chaosImmune ? 1 : stats.chaosResistance ?? 0))
+      ? Math.min(1, stats.chaosImmune ? 1 : stats.chaosResistance ?? 0)
       : Math.min(.9, Math.max(0, reduction));
     const mitigated = raw * (1 - bleedReduction) * damageTakenFromDot * lessDamageTakenFromDot
       * Math.max(0, 1 - (stats.physicalDotDamageTakenLessPct || 0));

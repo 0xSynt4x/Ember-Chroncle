@@ -237,10 +237,10 @@ export function grantGemXp(s,xp,stats){
   const awards = new Map();
   for (const member of active) awards.set(member.instance.id, {member, factor:1 + insight});
   for (const member of supports) {
-    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:.5});
+    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:1});
   }
   for (const member of persistent) {
-    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:.5});
+    if (!awards.has(member.instance.id)) awards.set(member.instance.id, {member, factor:1});
   }
   const leveled = [];
   for (const {member, factor} of awards.values()) {
@@ -545,12 +545,20 @@ export function mapBonuses(s,map=s.activeMap?.item){
   return b;
 }
 export const experienceSafeRange=playerLevel=>3+Math.floor(playerLevel/16);
+export const effectiveMonsterLevel=areaLevel=>areaLevel>70
+  ? -0.03*Math.min(areaLevel,84)**2+5.17*Math.min(areaLevel,84)-144.9
+  : areaLevel;
+const HIGH_LEVEL_XP_PENALTY={95:1.065,96:1.115,97:1.187,98:1.2825,99:1.4};
 export function experienceMultiplier(playerLevel,areaLevel){
-  const excess=Math.max(0,Math.abs(playerLevel-areaLevel)-experienceSafeRange(playerLevel));
-  // A full-XP band allows nearby areas; extreme gaps never become efficient
-  // just because a character can kill weak monsters quickly. No bonus for
-  // being underleveled and no minimum one-XP award after integer rounding.
-  return Math.max(.01,Math.exp(-((excess/8)**2)));
+  // PoE original (3.19): safe zone, effective monster level above 70,
+  // ((level+5)/(level+5+effectiveDifference^2.5))^1.5, 95+ extra
+  // penalty, minimum 1%.
+  const excess=Math.max(0,Math.abs(playerLevel-effectiveMonsterLevel(areaLevel))
+    -experienceSafeRange(playerLevel));
+  let multiplier=((playerLevel+5)/(playerLevel+5+excess**2.5))**1.5;
+  if(playerLevel>=95)multiplier/= (1+.1*(playerLevel-94))
+    *(HIGH_LEVEL_XP_PENALTY[playerLevel]||1);
+  return Math.max(.01,multiplier);
 }
 // Only introductory T1 maps tune down; lock the level on entry, not on each kill.
 export function mapLevel(s,map){

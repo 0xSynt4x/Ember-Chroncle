@@ -48,10 +48,13 @@ export function mitigateDamage({
       if (direct && monsterArmour > 0 && amount > 0) {
         reduction = clamp(armorReduction + monsterArmour / (monsterArmour + 5 * amount), 0, .75);
       } else {
+        // Player armour, original formula: Armour/(Armour+5*hit),
+        // added to additional physical damage reduction (cap 90%,
+        // or a mechanism cap such as Imbalanced Guard 50%).
         const armorFraction = direct && armor > 0 && amount > 0
-          ? armor / (armor + 180 + armorLevel * 12 + amount * 10)
-          : 0;
-        reduction = clamp(Math.max(armorReduction, armorFraction), 0, .65);
+          ? armor / (armor + 5 * amount) : 0;
+        const cap = defenses.physicalReductionCap ?? .9;
+        reduction = clamp(armorReduction + armorFraction, 0, cap);
       }
     } else {
       const base = channelValue(resistance, type);
@@ -60,7 +63,7 @@ export function mitigateDamage({
       const channelCap = typeof resistCap === 'number'
         ? finite(resistCap)
         : finite(resistCap?.[type] ?? 1);
-      reduction = clamp(penetrated, -.5, channelCap);
+      reduction = Math.min(penetrated, channelCap);
     }
     reductions[type] = reduction;
     parts[type] = amount * (1 - reduction);

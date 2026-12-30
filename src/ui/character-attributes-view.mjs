@@ -34,7 +34,7 @@ export function renderCharacterSheet(stats, { charges } = {}) {
   const cur = k => charges?.stacks?.[k]?.length || 0;
   const res = (key, label, color, maxKey) => {
     const value = s[key] || 0;
-    const limit = Math.min(0.9, (key === 'chaosResistance' ? 0.75 : s.resistCap ?? 0.75) + (s[maxKey] || 0));
+    const limit = (key === 'chaosResistance' ? 0.75 : s.resistCap ?? 0.75) + (s[maxKey] || 0);
     const uncapped = s.uncappedResistances?.[key.replace('Resistance', '')];
     const over = uncapped != null && uncapped > limit + 1e-9;
     return cell(color, label, `${p0(value)}<small>/${p0(limit)}</small>`,

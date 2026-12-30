@@ -18,6 +18,7 @@
 import {UNIQUE_SKILL_DATA} from '../data/unique-skill-data.mjs';
 import {DAMAGE_BASE,DAMAGE_INCREMENT,GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {outgoing} from './defense.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
@@ -597,8 +598,7 @@ export function uniqueSkillStats(state,skill,result){
   // Herald of the Hive: more damage per herald affecting you.
   if(result.heraldHiveDamageMorePerHerald){
     const heralds=(result.activeHeralds||[]).length+1;
-    result.moreDamagePct=(result.moreDamagePct||0)
-      +result.heraldHiveDamageMorePerHerald*heralds;
+    mergeStatValue(result,'moreDamagePct',result.heraldHiveDamageMorePerHerald*heralds);
   }
 }
 
@@ -702,7 +702,7 @@ export function uniqueSkillHit(state,stats,descriptor,rng=()=>random(state)){
     projectile,area,secondary});
   if(!(scaled.total>0))return null;
   const baseCrit=(row.critChance??(isAttack?5:5))/100;
-  const critChance=Math.min(.95,baseCrit*(1+(stats.critChancePct||0)));
+  const critChance=Math.min(1,baseCrit*(1+(stats.critChancePct||0)));
   const crit=rng()<critChance;
   const amount=scaled.total*(crit?(stats.critMulti||1.5):1);
   const shares={};
@@ -1110,7 +1110,7 @@ function castGrantedActive(state,stats,descriptor,helpers){
         const scaled=scaleParts({physical:base},
           {...stats,damagePct:(stats.damagePct||0)+(stats.trapDamagePct||0)},
           {area:true});
-        const critChance=Math.min(.95,
+        const critChance=Math.min(1,
           ((row.sourceFields?.critChance??6)/100)
           *(1+(stats.critChancePct||0)));
         const crit=random(state)<critChance;

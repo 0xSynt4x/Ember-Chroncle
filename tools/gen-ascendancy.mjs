@@ -45,7 +45,8 @@ for(const node of Object.values(tree.nodes)){
   // the Path of X starting-point allocation in passive-points.mjs, not
   // by a stat rule here, so it is not labelled not-effective.
   const dead=(fields.unsupported||[]).filter(line=>!ascLineStats(line)
-    &&!/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim()));
+    &&!/^Can Allocate Passives from the \w+'s starting point$/.test(line.trim())
+    &&!/^Grants \d+ Passive Skill Points?$/.test(line.trim()));
   unmapped+=dead.length;
   const description=[fields.description==='仅供路径连接。'?'':fields.description,
     ...dead.map(line=>'未生效：'+line.replace(/\s+/g,' '))].filter(Boolean).join('，');

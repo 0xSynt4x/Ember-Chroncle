@@ -99,8 +99,8 @@ export function hostileGroundActive(s, kind) {
 // with ordinary chaos resistance for DoT only, capped like other resists.
 export function chaosDotResistance(stats) {
   if (stats.chaosImmune) return 1;
-  return Math.min(.9, Math.max(0, (stats.chaosResistance || 0)
-    + (stats.chaosResistanceAgainstDotPct || 0)));
+  return Math.min(.75 + (stats.maxChaosResistance || 0),
+    (stats.chaosResistance || 0) + (stats.chaosResistanceAgainstDotPct || 0));
 }
 export function tickHostileGround(s, stats, dt) {
   if (!(dt > 0) || s.playerHp <= 0 || s.recovery > 0) return 0;

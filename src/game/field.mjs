@@ -16,7 +16,7 @@ export function routeTools(s,icon,inAtlas=false){
   return `<nav class="route-tools" aria-label="旅途入口">
     ${card('data-action="legends"','trophy','传奇图鉴','')}
     ${card('data-action="expedition"',unlocked?'spark':'lock',run?`远征 · 第 ${run.depth} 站`:'星烬远征',unlocked?'':'击败奇塔弗解锁')}
-    ${inAtlas?card('data-action="legends"','book','传奇图鉴',''):s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
+    ${inAtlas||s.activeMap||s.riftTier?'':card('data-view="maps"','compass','世界图鉴','')}
   </nav>`;
 }
 export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=()=>'',resourceHud=()=>'',stageStatus=()=>''}){

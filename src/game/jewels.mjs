@@ -13,6 +13,7 @@ import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data
 import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
 import {forbiddenPairStats} from './forbidden-jewels.mjs';
+import {mergeStatValue, mergeStatValues} from '../core/util.mjs';
 import {englishNameZh,modNameZh,translatedLineText} from '../items/equipment-text.mjs';
 import {CLUSTER_ENCHANT_NAMES_ZH,CLUSTER_NOTABLE_NAMES_ZH,
   CLUSTER_KEYSTONE_NAMES_ZH} from '../data/display-names-zh.mjs';
@@ -71,8 +72,8 @@ const extraLines={
   '#% increased Attack Speed':{stats:['attackSpeed'],label:'攻击速度',scale:100},
   '#% increased Cast Speed':{stats:['castSpeed'],label:'施法速度',scale:100},
   '#% increased Damage over Time':{stats:['dotPct'],label:'持续伤害',scale:100},
-  'Regenerate #.#% of Life per Second':{stats:['lifeRegenPct'],label:'每秒生命回复',scale:100},
-  'Minions Regenerate #.#% of Life per Second':{stats:['minionLifeRegenPct'],label:'召唤物每秒生命回复',scale:100},
+  'Regenerate #% of Life per Second':{stats:['lifeRegenPct'],label:'每秒生命回复',scale:100},
+  'Minions Regenerate #% of Life per Second':{stats:['minionLifeRegenPct'],label:'召唤物每秒生命回复',scale:100},
   '#% increased Mana Regeneration Rate':{stats:['manaRegenPct'],label:'魔力回复速度',scale:100},
   '+# to Maximum Life':{stats:['maxHp'],label:'最大生命',scale:1},
   '+# to Maximum Mana':{stats:['bonusMana'],label:'最大魔力',scale:1},
@@ -100,6 +101,8 @@ const extraLines={
   '#% increased Attack and Cast Speed with Chaos Skills':{stats:['attackSpeed','castSpeed'],label:'混沌技能攻击与施法速度',scale:100,tags:['混沌']},
   '#% increased Attack and Cast Speed with Physical Skills':{stats:['attackSpeed','castSpeed'],label:'物理技能攻击与施法速度',scale:100,tags:['物理']},
   '#% increased Attack and Cast Speed with Elemental Skills':{stats:['attackSpeed','castSpeed'],label:'元素技能攻击与施法速度',scale:100,tags:['元素']},
+  '#% increased Attack and Cast Speed while affected by a Herald':{stats:['attackCastSpeedWhileHeraldPct'],label:'受捷影响时攻击与施法速度',scale:100},
+  'Minions have #% increased Attack and Cast Speed while you are affected by a Herald':{stats:['minionAttackCastSpeedWhileHeraldPct'],label:'受捷影响时召唤物攻击与施法速度',scale:100},
 };
 function parseJewelLine(text,group,ranges){
   const parsed=parseLine(text,group,ranges);
@@ -813,7 +816,7 @@ function affixStats(affix,stats,scale=1){
     if(!effect.stats)continue;
     effect.stats.forEach((key,index)=>{
       const value=(effect.constant??affix.values[effect.offset+(effect.pair?index:0)]/effect.scale);
-      stats[key]=(stats[key]||0)+value*scale;
+      mergeStatValue(stats,key,value*scale);
     });
   }
 }
@@ -827,14 +830,11 @@ function implicitStats(jewel,stats,scale=1){
     if(!effect.stats)return;
     effect.stats.forEach((key,index)=>{
       const value=jewel.implicit.values[effect.offset+(effect.pair?index:0)]/effect.scale;
-      stats[key]=(stats[key]||0)+value*scale;
+      mergeStatValue(stats,key,value*scale);
     });
   });
 }
-function mergeInto(stats,extra,scale=1){
-  for(const [key,value] of Object.entries(extra||{}))
-    if(typeof value==='number')stats[key]=(stats[key]||0)+value*scale;
-}
+function mergeInto(stats,extra,scale=1){mergeStatValues(stats,extra,scale);}
 // ---------------------------------------------------------------------------
 // Abyssal sockets in equipped gear. Jewel affixes settle through the same
 // affixStats channel as tree jewels, scaled by the item's increased-effect
@@ -866,7 +866,7 @@ function abyssJewelEffectScale(item,jewel){
   }
   return scale;
 }
-const addStat=(stats,key,value)=>{if(value)stats[key]=(stats[key]||0)+value;};
+const addStat=(stats,key,value)=>{if(value)mergeStatValue(stats,key,value);};
 function abyssEquipmentStats(s,skill,stats,treeJewelIds,env){
   const items=equippedAbyssItems(s);
   if(!items.length)return;
@@ -1011,7 +1011,7 @@ export function jewelStats(s,skill,baseStats){
             if(effect.anyTags&&!effect.anyTags.some(tag=>skill?.tags?.includes(tag)))continue;
             effect.stats.forEach((statKey,i)=>{
               const value=affix.values[effect.offset+(effect.pair?i:0)]/effect.scale;
-              stats[statKey]=(stats[statKey]||0)+value*effectScale;
+              mergeStatValue(stats,statKey,value*effectScale);
             });
           }
         }

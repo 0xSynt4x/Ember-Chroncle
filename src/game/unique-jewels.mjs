@@ -23,7 +23,7 @@ import {TREE_NODES, TREE_NODE_BY_ID, CLASS_START_NODES} from '../core/talent-tre
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {isForbiddenJewel, forbiddenDisplayLines, validForbiddenJewel} from './forbidden-jewels.mjs';
-import {pctValue as pct} from '../core/util.mjs';
+import {pctValue as pct, mergeStatValue} from '../core/util.mjs';
 
 export {uniqueJewelDef};
 
@@ -686,7 +686,7 @@ const FLAG_KEY = /Immune$|phasing|stationaryConsecrated|bleedReflect|poisonRefle
 function addScaled(stats, extra, scale) {
   for (const [key, value] of Object.entries(extra || {})) {
     if (typeof value !== 'number') continue;
-    stats[key] = (stats[key] || 0) + (FLAG_KEY.test(key) ? Math.min(1, value) : value * scale);
+    mergeStatValue(stats, key, FLAG_KEY.test(key) ? Math.min(1, value) : value * scale);
   }
 }
 

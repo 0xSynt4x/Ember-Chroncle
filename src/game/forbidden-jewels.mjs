@@ -4,6 +4,7 @@
 // 生效）。单颗不生效。限制每种最多镶嵌 1 颗（原版 Limited to: 1）。
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from './ascendancy-effects.mjs';
+import {mergeStatValues} from '../core/util.mjs';
 
 // 职业 -> 其升华（PoB 名）。贵族只有 Ascendant，其节点不进禁忌池
 // （原版禁忌珠宝不 roll Ascendant 节点）。
@@ -74,9 +75,7 @@ export function forbiddenPairStats(s, treeJewels, stats) {
   const node = (ASCENDANCY_TREES[f.ascendancy] || [])
     .find(n => n.id === f.nodeId);
   if (!node) return null;
-  for (const [k, v] of Object.entries(node.stats || {}))
-    if (typeof v === 'number') stats[k] = (stats[k] || 0) + v;
-  for (const [k, v] of Object.entries(ascNodeExtraStats(node).stats))
-    if (typeof v === 'number') stats[k] = (stats[k] || 0) + v;
+  mergeStatValues(stats, node.stats);
+  mergeStatValues(stats, ascNodeExtraStats(node).stats);
   return node;
 }

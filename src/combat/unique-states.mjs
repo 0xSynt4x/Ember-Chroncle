@@ -1,6 +1,7 @@
 import {baseDefinition} from '../items/item-bases.mjs';
 import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges, loseOneCharge} from './charges.mjs';
 import {equippedUniques as equipped, findUniqueLines as findLines, hasUniqueLine as has, rolledUniqueValue as rolled, sumRolledUnique as sumRolled} from './unique-lines.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 
 // B6: charge-adjacent unique state systems and event procs that the
 // text-only channel in unique-effects.mjs cannot settle: Rampage, Crab
@@ -631,7 +632,7 @@ export function uniqueStatesStats(s, skill, result) {
   if (closeRange && isAttack && tags.includes('投射物') &&
       s.equipment?.weapon?.weaponType === 'bow') {
     const chin=sumRolled(s, LINES.chinSolClose)/100;
-    if (chin) result.moreDamagePct=(result.moreDamagePct||0)+chin;
+    if (chin) mergeStatValue(result,'moreDamagePct',chin);
   }
   if (kind==='avian' && u.aspectPhase===0)
     for (const entry of findLines(s, LINES.avianMightAdded)) {

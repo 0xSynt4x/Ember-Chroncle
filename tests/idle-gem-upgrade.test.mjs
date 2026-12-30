@@ -32,10 +32,10 @@ test('shadow idle combat holds the attribute-gated gem upgrade and keeps killing
   // longer earns enough gem XP in the starting zone to reach the gate by
   // idling (experience multiplier decays as it outlevels the zone), so the
   // old four-hour grind asserted pacing numbers instead of the hold itself.
-  s.level=16;
+  s.level=16;s.zoneId=19;s.highestZone=19;
   setViperProgress(s,4,gemXpForLevel(4)-2);
   assert.ok(perform(s,'toggle').ok);
-  advanceGame(s,300);
+  advanceGame(s,900);
 
   const heldGem=s.gems.viper;
   const stats=getStats(s);

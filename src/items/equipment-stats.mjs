@@ -4,6 +4,7 @@ import { pobUniqueDefinition, pobUniqueStats, mirroredEquipment } from './pob-un
 import { corruptionLines } from './corruption.mjs';
 import { applyEldritchDefences, eldritchStats, hasEldritch } from './pob-eldritch.mjs';
 import { qualityEnchantById } from '../game/league-panels.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 
 // PoB Item.lua applies these implicit modifiers only to the weapon's own hits.
 const weaponImplicitStats = {
@@ -13,8 +14,8 @@ const weaponImplicitStats = {
 };
 
 function add(target, key, value) {
-  const current = target[key] || 0;
-  target[key] = key === 'cullingStrike' ? Math.max(current, value) : current + value;
+  if (key === 'cullingStrike') target[key] = Math.max(target[key] || 0, value);
+  else mergeStatValue(target, key, value);
 }
 
 export function canDualWield(main, offhand) {

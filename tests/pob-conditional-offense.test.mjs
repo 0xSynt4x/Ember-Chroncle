@@ -112,7 +112,7 @@ test('conditional fire, cold, and lightning additions enter hit packets only for
   near(getStats(shocked).damageParts.lightning,plainLightning);
 });
 
-test('conditional critical chance is added before the 60% cap for shock, poison, and blind',()=>{
+test('conditional critical chance is added with no invented cap (100% natural max) for shock, poison, and blind',()=>{
   const cases=[
     {classId:'warrior',skillId:'heavy',baseName:'Rustic Sash',slot:'belt',influence:'crusader',id:'CriticalStrikeChanceShockedEnemiesInfluence3__',condition:enemy=>{enemy.shockTime=2;}},
     {classId:'shadow',skillId:'viper',baseName:'Glass Shank',slot:'weapon',influence:'elder',id:'CriticalStrikeChanceAgainstPoisonedEnemiesUber1',condition:enemy=>activeAilment(enemy,'poison')},
@@ -125,7 +125,7 @@ test('conditional critical chance is added before the 60% cap for shock, poison,
     const baseCritChance=beforeStats.critChance/(1+beforeStats.critChancePct);
     config.condition(s.enemy);
     const after=getStats(s).critChance;
-    near(after,Math.min(.6,baseCritChance*(1+beforeStats.critChancePct+mod.value)));
+    near(after,Math.min(1,baseCritChance*(1+beforeStats.critChancePct+mod.value)));
     s.enemy.shockTime=0;s.enemy.blindUntil=0;s.enemy.ailments=[];
     near(getStats(s).critChance,beforeStats.critChance);
   }

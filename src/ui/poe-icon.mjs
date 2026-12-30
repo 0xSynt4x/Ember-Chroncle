@@ -27,6 +27,24 @@ const uniqueByEnglish = new Map(Object.keys(POE_ICONS_UNIQUE)
 export const uniqueIconByEnglish = english =>
   img(POE_ICONS_UNIQUE[uniqueByEnglish.get(english)], 'poe-icon-gear');
 export const flaskBaseIcon = baseId => img(POE_ICONS_FLASK[baseId], 'poe-icon-flask');
-// Unique jewel art by def id (jewel.unique); '' for non-unique or
-// variant defs without their own fetched icon (caller keeps text).
-export const jewelIcon = uniqueId => img(POE_ICONS_UNIQUEJEWEL[uniqueId], 'poe-icon-jewel');
+// Unique jewel art by def id (jewel.unique). Variant defs without
+// their own fetched icon share a same-base jewel icon for now
+// (user decision 2026-12-30; refetch is a separate batch).
+const JEWEL_ICON_FALLBACK = Object.fromEntries([
+  ...['grand-spectrum-crit-chance','grand-spectrum-minion-crit-multi',
+    'grand-spectrum-min-power-charge','witchbane','combat-focus-cobalt',
+    'fortress-covenant','replica-powerlessness']
+    .map(id=>[id,'anatomical-knowledge']),
+  ...['grand-spectrum-elemental-resistances','grand-spectrum-maximum-life',
+    'grand-spectrum-min-endurance-charge','immutable-force','firesong',
+    'combat-focus-crimson','replica-fragility'].map(id=>[id,'brawn']),
+  ...['grand-spectrum-elemental-damage','grand-spectrum-chance-to-avoid-ailments',
+    'grand-spectrum-min-frenzy-charge','lord-of-steel-impale-chance',
+    'lord-of-steel-impale-overwhelm','lord-of-steel-impale-effect',
+    'stormshroud','combat-focus-viridian','replica-pacifism']
+    .map(id=>[id,'apparitions']),
+]);
+export const jewelIcon = uniqueId => img(
+  POE_ICONS_UNIQUEJEWEL[uniqueId]
+  || POE_ICONS_UNIQUEJEWEL[JEWEL_ICON_FALLBACK[uniqueId]]
+  || (uniqueId ? POE_ICONS_UNIQUEJEWEL['anatomical-knowledge'] : ''), 'poe-icon-jewel');

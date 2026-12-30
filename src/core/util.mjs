@@ -76,3 +76,20 @@ export function affixLabelFrom(defs, affix) {
   const def = defs.find(d => d.id === affix.id);
   return def ? def.label(affix.value) : affix.stat;
 }
+
+// Damage modifiers, original rules: increased/additive stats sum into
+// one pool; more/less (moreDamagePct) multiply per source. The stored
+// moreDamagePct value is product(1+v_i)-1, so consumers keep using
+// (1+moreDamagePct). Per-stack lines pass their already-linear total
+// as one source.
+export function mergeStatValue(target, key, value) {
+  if (typeof value !== 'number') { target[key] = value; return; }
+  target[key] = key === 'moreDamagePct'
+    ? Math.round(((1 + (target[key] || 0)) * (1 + value) - 1) * 1e12) / 1e12
+    : (target[key] || 0) + value;
+}
+export function mergeStatValues(target, stats, scale = 1) {
+  for (const [key, value] of Object.entries(stats || {}))
+    if (typeof value === 'number')
+      mergeStatValue(target, key, value * scale);
+}

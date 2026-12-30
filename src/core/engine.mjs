@@ -65,7 +65,7 @@ import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra,inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
-import {clamp, round3 as round} from './util.mjs';
+import {clamp, round3 as round, mergeStatValue, mergeStatValues} from './util.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>ascendancyPointsFor(s.labyrinths||[]);
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
@@ -447,7 +447,7 @@ function triggerUniqueOnslaught(s,event,stats){
   if(duration)s.onslaughtUntil=Math.max(s.onslaughtUntil||0,s.elapsed+duration);
 }
 function clearPlayerAilments(s){s.playerAilments=newPlayerAilments();}
-function mergeStats(target,stats){for(const [k,v]of Object.entries(stats||{}))target[k]=(target[k]||0)+v;}
+function mergeStats(target,stats){mergeStatValues(target,stats);}
 export function xpForLevel(level){return Math.round(45*Math.pow(level,1.65)*Math.exp(.055*Math.max(0,level-20)+.055*Math.max(0,level-60)));}
 const passivePointSpend=s=>s.allocated.length-1+clusterSpent(s)+masterySpent(s);
 export function passivePoints(s){return Math.max(0,totalPassiveBudget(s)-passivePointSpend(s));}
@@ -898,7 +898,7 @@ function grantEquippedGemXp(s, xp, stats) {
     for (const member of group.supports) {
       if (member.sourceKind) continue; // injected supports gain no XP
       if (member.instance && member.instance.id !== context.instance.id && !awards.has(member.instance.id)) {
-        awards.set(member.instance.id, {context, instance:member.instance, factor:.5 * (member.xpFactor || 1), stats});
+        awards.set(member.instance.id, {context, instance:member.instance, factor:(member.xpFactor || 1), stats});
       }
     }
   }
@@ -909,7 +909,7 @@ function grantEquippedGemXp(s, xp, stats) {
     const stats = context ? statsForGemContext(s, context).stats : fallbackStats;
     for (const member of group.persistent) {
       if (!member.instance || !member.definition || awards.has(member.instance.id)) continue;
-      awards.set(member.instance.id, {context, instance:member.instance, factor:.5 * (member.xpFactor || 1), stats});
+      awards.set(member.instance.id, {context, instance:member.instance, factor:(member.xpFactor || 1), stats});
     }
   }
   for (const {context, instance, factor, stats} of awards.values()) {
@@ -2106,6 +2106,14 @@ function calculateStats(s,inactiveEquipment={},context){
       +result.enemyDamageTakenPerBrandPct*brands;
   }
   if(result.minionDamageAffectsYou)result.damagePct+=result.minionPct||0;
+  if(result.heraldCount){
+    result.attackSpeed+=result.attackCastSpeedWhileHeraldPct||0;
+    result.castSpeed+=result.attackCastSpeedWhileHeraldPct||0;
+    result.minionAttackSpeed=(result.minionAttackSpeed||0)
+      +(result.minionAttackCastSpeedWhileHeraldPct||0);
+    result.minionCastSpeed=(result.minionCastSpeed||0)
+      +(result.minionAttackCastSpeedWhileHeraldPct||0);
+  }
   if(result.minionAttackSpeedAffectsYou){
     result.attackSpeed+=result.minionAttackSpeed||0;
     result.castSpeed+=result.minionCastSpeed||0;
@@ -2772,6 +2780,9 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.esRegenPct)
     result.energyShieldRegenPerSecond=(result.energyShieldRegenPerSecond||0)
       +result.barrierMax*result.esRegenPct;
+  if(result.esRegenFlat)
+    result.energyShieldRegenPerSecond=(result.energyShieldRegenPerSecond||0)
+      +result.esRegenFlat;
   // Glancing Blows doubles block chance and blocked hits deal 65% damage;
   // Versatile Combatant lowers both block caps and converts overcapped
   // attack block into spell block at 2:1.
@@ -2851,8 +2862,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // Inner Conviction (Voll's Protector): 3% more Spell Damage per Power
   // Charge; frenzy cap is zeroed in charges settings.
   if(spellDamageApplies&&result.innerConviction)
-    result.moreDamagePct=(result.moreDamagePct||0)
-      +.03*(s.charges?.stacks.power.length||0);
+    mergeStatValue(result,'moreDamagePct',.03*(s.charges?.stacks.power.length||0));
   const generalDamagePct=result.damagePct;
   if(skill.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))result.damagePct+=result.elementalDamagePct;
   // Per-skill extras live on the skill itself (visible in its description).
@@ -2911,30 +2921,30 @@ function calculateStats(s,inactiveEquipment={},context){
     result.damageParts.physical*=1+result.meleePhysicalMorePct;
   const typedTotal=Object.values(result.damageParts).reduce((a,v)=>a+v,0);
   // Conditional ascendancy effects, evaluated against live state (original rules).
-  let condMore=0;
-  if(result.moreDamageIfKilledRecentlyPct&&s.elapsed-(s.recent?.kill??-99)<=4)condMore+=result.moreDamageIfKilledRecentlyPct;
-  if(result.moreDamageVsLowLifePct&&s.enemy&&s.enemy.hp<=s.enemy.maxHp*.5)condMore+=result.moreDamageVsLowLifePct;
+  let condFactor=1; const condMore=v=>{condFactor*=1+v;};
+  if(result.moreDamageIfKilledRecentlyPct&&s.elapsed-(s.recent?.kill??-99)<=4)condMore(result.moreDamageIfKilledRecentlyPct);
+  if(result.moreDamageVsLowLifePct&&s.enemy&&s.enemy.hp<=s.enemy.maxHp*.5)condMore(result.moreDamageVsLowLifePct);
   if(result.moreDamageVsPoisoned5Pct&&s.enemy
     &&(s.enemy.ailments?.filter(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0).length||0)>=5)
-    condMore+=result.moreDamageVsPoisoned5Pct;
-  if(result.finalRepeatMorePct&&(support.repeat||1)>1)condMore+=result.finalRepeatMorePct/(support.repeat||1);
-  if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore+=result.projectileReturnChance;
-  if(result.extraChaosChanceGain)condMore+=result.extraChaosChanceGain; // chance lines pre-multiplied below
-  if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore+=result.arcaneSurgeMoreSpellPct*(1+(result.arcaneSurgeEffectPct||0));
-  if(result.arcaneSurgeSpellMore)condMore+=result.arcaneSurgeSpellMore;
-  if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore+=result.farShotMorePct; // user decision 2026-12-25: flat 30% more, balance later
-  if(result.ancestorMeleeMorePct&&skill.tags.includes('近战'))condMore+=result.ancestorMeleeMorePct;
-  if(result.moreMeleeProximityPct&&skill.tags.includes('近战')&&s.enemy)condMore+=result.moreMeleeProximityPct*Math.max(0,1-((s.enemy.distance??5)-5)/35);
-  if(result.pointBlank&&isAttack&&skill.tags.includes('投射物'))condMore+=pointBlankMore(s.enemy?.distance??30);
+    condMore(result.moreDamageVsPoisoned5Pct);
+  if(result.finalRepeatMorePct&&(support.repeat||1)>1)condMore(result.finalRepeatMorePct/(support.repeat||1));
+  if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore(result.projectileReturnChance);
+  if(result.extraChaosChanceGain)condMore(result.extraChaosChanceGain); // chance lines pre-multiplied below
+  if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore(result.arcaneSurgeMoreSpellPct*(1+(result.arcaneSurgeEffectPct||0)));
+  if(result.arcaneSurgeSpellMore)condMore(result.arcaneSurgeSpellMore);
+  if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore(result.farShotMorePct); // user decision 2026-12-25: flat 30% more, balance later
+  if(result.ancestorMeleeMorePct&&skill.tags.includes('近战'))condMore(result.ancestorMeleeMorePct);
+  if(result.moreMeleeProximityPct&&skill.tags.includes('近战')&&s.enemy)condMore(result.moreMeleeProximityPct*Math.max(0,1-((s.enemy.distance??5)-5)/35));
+  if(result.pointBlank&&isAttack&&skill.tags.includes('投射物'))condMore(pointBlankMore(s.enemy?.distance??30));
   // Ascendant Deadeye: projectiles gain up to 50% increased damage
   // as they travel farther. Distance runs 5 (melee) to 40 (boss
   // spawn); the increased share folds into condMore exactly via
   // the increased pool (same fold as exerted attacks).
   if(result.projectileFartherDamagePct&&skill.tags.includes('投射物')&&s.enemy)
-    condMore+=result.projectileFartherDamagePct
+    condMore(result.projectileFartherDamagePct
       *Math.max(0,Math.min(1,((s.enemy.distance??30)-5)/35))
-      /Math.max(.01,result.globalIncrease||1);
-  result.conditionalMorePct=condMore;
+      /Math.max(.01,result.globalIncrease||1));
+  result.conditionalMorePct=condFactor-1;
   // Perfect Agony (3.19): 30% less Damage with Hits. Ailment bases come
   // from basePackets/damageParts and are not reduced; minion panel damage
   // is not the player's hit damage.
@@ -2942,7 +2952,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // alike; folding it into typedDamage as well applied it twice to
   // direct hits (panel once, real hit squared). Panel DPS re-adds it
   // explicitly below so the displayed number is unchanged.
-  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0)+condMore)*(result.perfectAgony&&!isMinion?.7:1));result.damage=result.typedDamage;
+  result.typedDamage=round(typedTotal*(1+(result.moreDamagePct||0))*condFactor*(result.perfectAgony&&!isMinion?.7:1));result.damage=result.typedDamage;
   result.skillMultiplier=(nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))*support.damage*(1-map.lessDamage);
   // Ancestral totems hit for their level row's % of weapon damage
   // (110-166% Warchief / 90-180% Protector), replacing the generic
@@ -3011,7 +3021,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.attackSpeed+=.04*chargeCounts.frenzy;
   result.castSpeed+=.04*chargeCounts.frenzy;
   result.critChancePct+=.4*chargeCounts.power;
-  result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,.6);result.critMulti=clamp(result.critMulti,1.5,4);
+  result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,1);result.critMulti=Math.max(1.5,result.critMulti);
   if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
   // Kineticism removes chain entirely, including the single-target
   // extraChain-as-extra-projectile fold.
@@ -3044,7 +3054,7 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.preciseTechnique&&isAttack&&result.accuracy>result.fullLife)result.skillMultiplier*=1.4;
   result.suppression=clamp(result.suppression,0,1);
   if(result.critChanceFromSuppression&&!result.noCrit)
-    result.critChance=clamp(result.critChance*(1+result.suppression),0,.6);
+    result.critChance=clamp(result.critChance*(1+result.suppression),0,1);
   result.spellDodge=0;
   if(result.acrobatics){result.spellDodge=Math.min(.75,result.suppression*.5);result.suppression=0;}
   if(result.banditSpellDodgeChance)result.spellDodge=Math.min(.75,result.spellDodge+result.banditSpellDodgeChance);
@@ -3057,11 +3067,11 @@ function calculateStats(s,inactiveEquipment={},context){
    result.resistancePenalty=resistancePenalty(completedAct)/100;
    result.resistance+=result.resistancePenalty;}
   result.uncappedResistances={fire:result.resistance+result.fireLightningRes+result.fireResistance,cold:result.resistance+result.coldResistance,lightning:result.resistance+result.fireLightningRes+result.lightningResistance,chaos:result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001};
-  const resistCapLimit=result.imbalancedGuard?.5:.9;
-  result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
-  result.coldResistance=clamp(result.resistance+result.coldResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
-  result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,-2,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
-  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,-2,Math.min(resistCapLimit,.75+result.maxChaosResistance));
+  const resistCapLimit=result.imbalancedGuard?.5:Infinity;
+  result.fireResistance=clamp(result.resistance+result.fireLightningRes+result.fireResistance,-Infinity,Math.min(resistCapLimit,result.resistCap+result.maxFireResistance));
+  result.coldResistance=clamp(result.resistance+result.coldResistance,-Infinity,Math.min(resistCapLimit,result.resistCap+result.maxColdResistance));
+  result.lightningResistance=clamp(result.resistance+result.fireLightningRes+result.lightningResistance,-Infinity,Math.min(resistCapLimit,result.resistCap+result.maxLightningResistance));
+  result.chaosResistance=result.chaosImmune?1:clamp(result.chaosResistance+(result.resistance-(result.resistancePenalty||0))*.5+(result.resistancePenalty||0)+result.intelligence*.001,-Infinity,Math.min(resistCapLimit,.75+result.maxChaosResistance));
   if(result.altarEffects){
     const fx=result.altarEffects,capCut=(fx.reducedMaxResistPct||0)/100;
     if(capCut){result.fireResistance=Math.min(result.fireResistance,result.resistCap-capCut);
@@ -3254,7 +3264,12 @@ function calculateStats(s,inactiveEquipment={},context){
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
     *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
   result.armourForReduction=armourForReduction;
-  result.reduction=clamp(armourForReduction/(armourForReduction+180+s.level*12)+result.physicalReduction+.04*chargeCounts.endurance,0,result.imbalancedGuard?.5:.65);
+  result.additionalPhysicalReduction=result.physicalReduction+.04*chargeCounts.endurance;
+  // Panel estimate against a same-level monster hit; real hits use
+  // Armour/(Armour+5*hit) per hit in mitigation.
+  const typicalHit=Math.max(1,monsterBaseDamage(s.level));
+  result.reduction=clamp(armourForReduction/(armourForReduction+5*typicalHit)
+    +result.additionalPhysicalReduction,0,result.imbalancedGuard?.5:.9);
   // Stamp last: the signature reads final panel values (low/full life
   // and mana, uncapped resistances), so stamping mid-calculation made
   // it mismatch forever and needsRefresh recomputed stats every check.
@@ -4382,7 +4397,7 @@ export function survivalReport(s,r=getStats(s)){
   const shieldPool=r.eldritchBattery?0:r.barrierMax;
   const pool=r.maxHp+shieldPool+manaBuffer;
   const resistance={fire:r.fireResistance,cold:r.coldResistance,lightning:r.lightningResistance,chaos:r.chaosImmune?1:r.chaosResistance};
-  const defenses={physicalReduction:r.reduction,resistance};
+  const defenses={physicalReduction:r.additionalPhysicalReduction??r.physicalReduction,armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,resistance};
   const {parts}=measureHit({damageParts:{physical:1,fire:1,cold:1,lightning:1,chaos:1},defenses});
   parts.physical=measureHit({damageParts:shiftPhysicalDamage({physical:1},r),defenses}).total;
   const limits=Object.fromEntries(Object.entries(parts).map(([k,x])=>[k,pool/x]));
@@ -4981,13 +4996,12 @@ function noteCastIntensity(s,stats,support,skill){
   s.intensityStacks=Math.min(3+(stats.maxIntensityBonus||0),(s.intensityStacks||0)+1);
 }
 // Tawhoa, Forest's Strength: trigger level 20 Tawhoa's Chosen when
-// you attack with a non-Vaal slam near an enemy. The mirage repeats
-// the slam once with your supports (1s cooldown in the granted-skill
-// data); near = distance <= 20 in this model.
+// you attack with a non-Vaal slam near an enemy (all monsters count
+// as nearby, user decision 2026-12-30).
 function maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse){
   const e=s.enemy;
   if(deploymentPulse||!stats.tawhoaChosen||!(e?.hp>0)
-      ||(e.distance??30)>20||!s.ascSys
+      ||!s.ascSys
       ||s.elapsed<(s.ascSys.tawhoaReadyAt||0))return;
   const types=skill.pob?.skillTypes
     ||GEM_LEVEL_DATA[skill.id]?.sourceSkillDefinition?.skillTypes||[];
@@ -5442,7 +5456,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const brittleCrit=e.brittleUntil>s.elapsed?(e.brittleValue||0):0;
   const isOffHand=weaponHand===1||weaponHand==='offHand';
   const offHandCrit=isOffHand?(stats.offHandCritChancePct||0):0;
-  const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(.95,stats.critChance*(1+offHandCrit)+(isOffHand?stats.offHandCritFlat||0:0)+brittleCrit+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
+  const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(1,stats.critChance*(1+offHandCrit)+(isOffHand?stats.offHandCritFlat||0:0)+brittleCrit+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit) || Boolean(stats.alwaysCritFlask);
   // Plume of Pursuit: spell skills always crit on the final repeat and
   // cannot crit except on the final repeat.
@@ -6909,24 +6923,23 @@ function advanceGameLoop(s,seconds){
     // Focus (Hyperboreus): instant buff, 4s duration, 8s cooldown that
     // does not recover during the buff; auto-cast when ready (idle).
     if(stats.hasFocusSkill&&s.enemy?.hp>0&&s.recovery<=0&&
-        s.elapsed>=(s.focusReadyAt??0)&&
-        !(stats.focusChillNearby&&(s.enemy.distance??30)>20)){
+        s.elapsed>=(s.focusReadyAt??0)){
       s.focusedUntil=s.elapsed+4;
       s.focusReadyAt=s.focusedUntil+8/(1+(stats.focusCooldownRecoveryPct||0));
-      if(stats.focusChillNearby&&(s.enemy.distance??30)<=20){
+      if(stats.focusChillNearby){
         s.enemy.chill=Math.max(s.enemy.chill||0,.3);
         s.enemy.chillTime=Math.max(s.enemy.chillTime||0,2);
         s.recent.chillEnemy=s.elapsed;
       }
     }
     // Inextricable Fate: nearby stationary enemies gain a Grasping
-    // Vine every 0.5s (nearby = distance<=15, stationary = in melee
+    // Vine every 0.5s (all monsters nearby; stationary = in melee
     // range or frozen/stunned; cap 10, each 8% slow via vineSlow).
     if(stats.vineNearbyStationary&&s.enemy?.hp>0){
       s.vineAcc=(s.vineAcc||0)+dt;
       while(s.vineAcc>=.5){s.vineAcc-=.5;
         const e=s.enemy;
-        if((e.distance??30)<=15&&((e.distance??30)<=5||e.frozen>0||e.stun>0)){
+        if(((e.distance??30)<=5||e.frozen>0||e.stun>0)){
           e.vineStacks=Math.min(10,(e.vineStacks||0)+1);
           e.vineUntil=s.elapsed+2;
         }else if(!(e.vineUntil>s.elapsed))e.vineStacks=0;
@@ -7709,8 +7722,7 @@ function advanceGameLoop(s,seconds){
         let partsStats=stats;
         if(stats.defendDoubleArmourChance&&random(s)<stats.defendDoubleArmourChance){
           const doubled=(stats.armourForReduction||0)*2;
-          partsStats={...stats,reduction:clamp(doubled/(doubled+180+s.level*12)
-            +(stats.physicalReduction||0),0,stats.imbalancedGuard?.5:.65)};
+          partsStats={...stats,armourForReduction:doubled};
         }
         const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed);
         // Perquil's Toe: lightning damage of enemies hitting you is Lucky

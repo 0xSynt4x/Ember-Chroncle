@@ -66,15 +66,15 @@ test('physical reduction affects five-part result and armor is direct-hit mitiga
   assert.equal(hit.reductions.physical, 1 - hit.parts.physical / 100);
 });
 
-test('resistance can be reduced below zero but is bounded', () => {
+test('resistance has no floor (original rules)', () => {
   const result = mitigateDamage({
     damageParts: { fire: 100, chaos: 100 },
     defenses: { resistance: { fire: .1, chaos: -.8 } },
     penetration: { fire: .8 },
   });
-  assert.equal(result.parts.fire, 150);
-  assert.equal(result.parts.chaos, 150);
-  assert.equal(result.reductions.fire, -.5);
+  assert.ok(Math.abs(result.parts.fire - 170) < 1e-9);
+  assert.ok(Math.abs(result.parts.chaos - 180) < 1e-9);
+  assert.ok(Math.abs(result.reductions.fire + .7) < 1e-9);
 });
 
 test('normalization clamps invalid or negative channels without mutation', () => {
