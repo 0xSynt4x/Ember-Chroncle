@@ -5,7 +5,7 @@ import {createGame, perform, getStats, canRefundNode,
 import {SOCKETS, jewelLines, validateJewels} from '../src/game/jewels.mjs';
 import {rollUniqueJewel, validUniqueJewel,
   UNIQUE_JEWEL_POOL_EXCLUSIONS} from '../src/game/unique-jewels.mjs';
-import {UNIQUE_JEWEL_DEFS, uniqueJewelDef} from '../src/data/unique-jewel-data.mjs';
+import {uniqueJewelDef} from '../src/data/unique-jewel-data.mjs';
 import {RADIUS_TIERS, nodesInRadius, radiusContext, radiusLineStats,
   radiusNodeEffects, leapNodeIds, connectedWithLeap,
   radiusPreviewLines} from '../src/game/radius-jewels.mjs';

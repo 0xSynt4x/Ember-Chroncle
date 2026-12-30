@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,perform,getStats,serializeGame,deserializeGame,passivePoints} from '../src/core/engine.mjs';
+import {createGame, perform, serializeGame, deserializeGame, passivePoints} from '../src/core/engine.mjs';
 import {masteryClusters,masteryUnlocked,masteryEffect} from '../src/core/mastery.mjs';
 import {rankedTalentSearch} from '../src/core/talent-tree.mjs';
 

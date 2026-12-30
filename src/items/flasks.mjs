@@ -1,4 +1,5 @@
 import {englishNameZh} from './equipment-text.mjs';
+import {affixLabelFrom} from '../core/util.mjs';
 // Flask system: 5 slots, PoE-style bases and affixes, auto-use modes.
 // Base table is the modern PoB v2.67.2 Data/Bases/flask.lua table
 // (life/mana/hybrid level tiers, utility buffs, Iron/Ward flask,
@@ -152,10 +153,7 @@ export function generateFlask(random, level, id) {
   return {id: id || 'flask-' + Math.floor(random() * 1e9), baseId: base.id,
     name, level, rarity, quality: 0, affixes};
 }
-export function flaskAffixLabel(affix) {
-  const def = [...PREFIXES, ...SUFFIXES].find(d => d.id === affix.id);
-  return def ? def.label(affix.value) : affix.stat;
-}
+export const flaskAffixLabel = affix => affixLabelFrom([...PREFIXES, ...SUFFIXES], affix);
 export function flaskChargesMax(flask) {
   const base = flaskBase(flask.baseId);
   const self = flaskSelfMods(flask);

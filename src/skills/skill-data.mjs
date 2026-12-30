@@ -10,7 +10,6 @@ import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
-import {effectiveGemPhaseStatus} from './gem-scope.mjs';
 import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
 
 // These eight PoB spells have no weaponTypes or required shield/staff flags.
@@ -636,8 +635,6 @@ const pobDefinitionById = new Map(POB_GEM_DEFINITIONS.map(definition=>[definitio
 const supportById = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.id,gem]));
 const supportByEffect = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.effectId,gem]));
 
-export const POB_CATALOG_DEFINITIONS = Object.freeze(POB_GEM_DEFINITIONS
-  .filter(definition=>effectiveGemPhaseStatus(definition)==='in-scope'));
 
 /** Resolve a catalogue label to an existing project name or an explicit Chinese PoB entry. */
 export function pobGemDisplayName(id, role='active') {
@@ -652,19 +649,7 @@ export function pobGemDisplayName(id, role='active') {
   return 'PoB '+directoryName+' · '+(support?.name??definition?.name??id);
 }
 
-function escapedName(value) {
-  return String(value).replace(/[&<>"']/g,character=>({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;',
-  }[character]));
-}
 
-/** Localize PoB names in the existing equipment, socket, and tile markup. */
-
-/** Return source catalog data for one in-scope support definition. */
-export function pobSupportDefinition(id) {
-  const definition=pobDefinitionById.get(id);
-  return supportById.get(id)??supportByEffect.get(definition?.effectId)??null;
-}
 
 export const skillForId = id=>SKILLS.find(k=>k.id===id)
   || (id==='summon-skeletons'&&SKILLS.find(k=>k.id==='summon'))

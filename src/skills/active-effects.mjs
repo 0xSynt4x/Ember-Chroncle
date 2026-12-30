@@ -3,9 +3,9 @@
 // absorption live here; the engine applies the resolved stats. Values come
 // from imported PoB level rows and constant stats.
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pctEffect as pct, gemSourceValue as sourceValue} from './gem-source.mjs';
 
 // effect: [sourceStat, source, targetStatsField, scale]
-const pct = (stat, field, source = 'row') => [stat, source, field, 0.01];
 const radiusNote = 'active_skill_base_radius_+ 只影响范围，单遭遇不建模距离';
 
 export const ACTIVE_EFFECT_DEFINITIONS = {
@@ -122,14 +122,6 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
 
 export const isActiveEffectGem = id => Object.hasOwn(ACTIVE_EFFECT_DEFINITIONS, id);
 
-function sourceValue(id, stat, source, level) {
-  const data = GEM_LEVEL_DATA[id];
-  if (!data) return null;
-  const value = source === 'const'
-    ? data.constantStats?.[stat]
-    : data.levelRows?.[level - 1]?.statValues?.[stat];
-  return Number.isFinite(value) ? value : null;
-}
 
 export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, power = 10} = {}) {
   const definition = ACTIVE_EFFECT_DEFINITIONS[id];
@@ -282,8 +274,10 @@ export function activeEffectSignature(state) {
     .join(',');
   const exerts = exertPool(state)
     .map(entry => entry.definitionId + ':' + entry.left).join(',');
-  return effects + '|' + exerts + '|' + recentWarcryCount(state)
-    + '|' + (warBringerSacrificedRecently(state) ? 1 : 0);
+  const recent = recentWarcryCount(state);
+  const sacrificed = warBringerSacrificedRecently(state) ? 1 : 0;
+  if (!effects && !exerts && !recent && !sacrificed) return '';
+  return effects + '|' + exerts + '|' + recent + '|' + sacrificed;
 }
 
 export function applyActiveEffectStats(state, stats) {

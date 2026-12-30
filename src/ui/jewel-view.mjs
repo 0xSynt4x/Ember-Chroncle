@@ -1,12 +1,13 @@
-import {TREE_NODES,shortestTalentRoute} from '../core/talent-tree.mjs';
-import {SOCKETS,socketUnlocked,jewelSocketUnlocked,jewelName,jewelLineDetails,clusterNodeList} from '../game/jewels.mjs';
+import {shortestTalentRoute} from '../core/talent-tree.mjs';
+import {SOCKETS, socketUnlocked, jewelName, jewelLineDetails, clusterNodeList} from '../game/jewels.mjs';
 import {radiusPreviewLines} from '../game/radius-jewels.mjs';
 import {pathOriginStartIds} from '../core/passive-points.mjs';
+import {jewelIcon} from './poe-icon.mjs';
+import {RARITY_NAMES as rarityName} from '../core/util.mjs';
 
 const facets=`<path fill="currentColor" d="M-10 -3 -5 -9H5L10 -3 0 10Z"/><path fill="#fff" opacity=".45" d="M-10 -3 -5 -9H5L1 -3Z"/><path fill="#11101c" opacity=".52" d="M10 -3 0 10 3 -3 5 -9ZM-10 -3H-4L0 10Z"/>`;
 const icon=color=>`<svg class="jewel-icon" xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24" aria-hidden="true" style="color:${color}">${facets}</svg>`;
 const kindName={normal:'普通珠宝',abyss:'深渊珠宝',cluster:'星团珠宝'};
-const rarityName={normal:'普通',magic:'魔法',rare:'稀有',unique:'传奇'};
 const jewelTitle=j=>`${j.rarity==='unique'?'【传奇】':''}${jewelName(j)}`;
 const CRAFTS=[
   ['transmute','蜕变',j=>j.rarity==='normal'],
@@ -22,6 +23,11 @@ const CRAFTS=[
   ['vaal','瓦尔腐化',()=>true],
 ];
 
+// The tree page re-renders its whole DOM on every render(), so
+// mountJewels runs again each time; keep exactly one document
+// listener (the newest closure) instead of stacking stale ones
+// that would each reopen the jewel modal on one click.
+let jewelNodeHandler=null;
 export function mountJewels({state,act,openModal,closeModal,locate,esc}){
   const root=document.querySelector('.pob-tree'),svg=root?.querySelector('#tree-svg');
   if(!svg||root.querySelector('[data-jewels]'))return;
@@ -38,9 +44,12 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
     ...(branch?radiusPreviewLines(state,j,branch).map(text=>({text,kind:'preview'})):[])]
     .map(line=>`<small class="jewel-line jewel-line-${line.kind}">${esc(line.text)}</small>`).join('');
   const tools=root.querySelector('.tree-entry-actions');
+  if(!tools)return;
   tools.insertAdjacentHTML('beforeend',`<button class="btn small" data-jewels>${icon('var(--tree-gold)')}珠宝 ${Object.keys(state.jewels||{}).length} 已镶 · 仓库 ${bag().length}</button>`);
   tools.querySelector('[data-jewels]').onclick=overview;
-  document.addEventListener('click',e=>{const b=e.target.closest('[data-jewel-node]');if(b)overview();});
+  if(jewelNodeHandler)document.removeEventListener('click',jewelNodeHandler);
+  jewelNodeHandler=e=>{const b=e.target.closest('[data-jewel-node]');if(b)overview();};
+  document.addEventListener('click',jewelNodeHandler);
 
   function overview(){
     const socketRows=SOCKETS.map(slot=>{
@@ -55,7 +64,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
       const craft=j.rarity==='unique'||j.corrupted?''
         :CRAFTS.filter(([id,,when])=>when(j)).map(([id,label])=>
           `<button class="btn small" data-jewel-craft="${id}" data-id="${esc(j.id)}" ${held||!state.currency[id]?'disabled':''}>${label}（${state.currency[id]||0}）</button>`).join('');
-      return `<div class="school-row"><div><b>${esc(jewelTitle(j))}</b><small>${kindName[j.kind]} · ${rarityName[j.rarity]||''} · 物等 ${j.level}${held?' · 已镶嵌':''}</small>${lines(j)}</div><div>${craft}</div></div>`;
+      return `<div class="school-row"><div><b>${jewelIcon(j.unique)}${esc(jewelTitle(j))}</b><small>${kindName[j.kind]} · ${rarityName[j.rarity]||''} · 物等 ${j.level}${held?' · 已镶嵌':''}</small>${lines(j)}</div><div>${craft}</div></div>`;
     }).join('');
     openModal('珠宝','',
       `<h3>插槽</h3><div class="jewel-list">${socketRows}</div><h3>仓库（${bag().length}）</h3><div class="jewel-list">${bagRows||'<p class="muted">无珠宝</p>'}</div>`);
@@ -66,7 +75,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
   function socketMenu(branch){
     const jewel=current(branch);
     const options=bag().filter(j=>!owner(j)).map(j=>
-      `<div class="school-row"><div><b>${esc(jewelTitle(j))}</b><small>${kindName[j.kind]} · ${rarityName[j.rarity]||''} · 物等 ${j.level}</small>${lines(j)}</div>
+      `<div class="school-row"><div><b>${jewelIcon(j.unique)}${esc(jewelTitle(j))}</b><small>${kindName[j.kind]} · ${rarityName[j.rarity]||''} · 物等 ${j.level}</small>${lines(j)}</div>
        <button class="btn small primary" data-jewel-set="${esc(j.id)}">镶嵌</button></div>`).join('');
     const cluster=jewel?.kind==='cluster'?`<h3>星团节点</h3>${clusterNodeList(jewel).map(node=>{
       const on=(state.clusterAlloc?.[branch]||[]).includes(node.index);

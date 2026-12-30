@@ -14,7 +14,6 @@ import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
 import {hasSocketedGems} from './socket-layout.mjs';
 
-const escName=item=>item?.name||'装备';
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
   .filter(i=>i&&i.protected!==true&&!hasSocketedGems(i));
 export const poolFlasks=s=>(s.flaskBag||[]).filter(f=>f&&f.protected!==true);

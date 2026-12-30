@@ -1,18 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame,
-} from '../src/core/engine.mjs';
+import {advanceGame, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {gemLevelInfo} from '../src/core/systems.mjs';
-import {outgoing} from '../src/combat/defense.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {setGemInstanceProgress} from './support-fixtures.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const reload = s => deserializeGame(serializeGame(s));

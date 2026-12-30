@@ -248,7 +248,10 @@ export function tickDelayedLifeLoss(s) {
     loss += portion.perTick;
     portion.ticks--;
   }
-  if (!s.delayedLifeLoss[0].ticks) s.delayedLifeLoss.shift();
+  // Clear every expired portion (see tickRecoup): a leftover at
+  // ticks<=0 would drain life forever.
+  while (s.delayedLifeLoss.length && s.delayedLifeLoss[0].ticks <= 0)
+    s.delayedLifeLoss.shift();
   s.playerHp = Math.max(0, s.playerHp - loss);
   if (!s.playerHp) s.lastWound = {raw:loss, mitigated:loss, amount:loss, absorbed:0, diverted:0, delayed:true, at:s.elapsed};
 }

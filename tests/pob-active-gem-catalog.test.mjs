@@ -5,8 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { GEM_LEVEL_DATA } from '../src/data/gem-level-data.mjs';
-import { POB_ACTIVE_GEMS, POB_ACTIVE_GEM_SOURCE_SHA256 } from '../src/data/pob-active-gem-catalog.mjs';
+import {POB_ACTIVE_GEMS, POB_ACTIVE_GEM_SOURCE_SHA256} from '../src/data/pob-active-gem-catalog.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const slugifyEffectId = effectId => effectId

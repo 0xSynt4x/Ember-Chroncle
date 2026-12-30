@@ -19,15 +19,12 @@ import {canSupport, pobGemDisplayName} from '../skills/skill-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
-import {gemColorName, gemDisplayName as displayName, gemDiscHtml} from './socket-board.mjs';
+import {gemColorName, gemDisplayName as displayName, gemDiscHtml, SOCKET_COLOR_CLASS as colorClass} from './socket-board.mjs';
 import {equipmentPaperDollHtml} from './paper-doll.mjs';
+import {escHtml as escapeHtml} from '../core/util.mjs';
 
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]));
 
 const slotNames = new Map(SLOTS.map(slot => [slot.id, slot.name]));
-const colorClass = {'红': 'red', '绿': 'green', '蓝': 'blue', '白': 'white'};
 const colorRank = {'红': 0, '绿': 1, '蓝': 2, '白': 3};
 // Socket positions follow the item footprint (see socket-board.mjs):
 // 1-wide items stack vertically, 2-wide items snake in two columns.

@@ -1,12 +1,11 @@
 // Optional, standalone ailment rules. The combat engine opts in by importing
 // this module; defaults are inert so existing combat and saves stay unchanged.
+import {clamp, isRecord} from '../core/util.mjs';
 export const AILMENT_RULES = Object.freeze({
   puncture: Object.freeze({ chance: 0, strength: 0.10, duration: 8, hits: 5, maxStacks: 5, bossStacks: 5, effect: 'impale' }),
   wither: Object.freeze({ chance: 0, strength: 0.05, duration: 5, maxStacks: 5, bossStacks: 3, effect: 'chaosDamageTaken' }),
 });
 
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Config shape: { puncture: {enabled, chance, strength, duration, maxStacks}, ... }.
 // Missing entries and disabled entries remain inert.

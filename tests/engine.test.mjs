@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLASSES,SKILLS,SLOTS,TREE_NODES,ZONES,CURRENCIES} from '../src/core/data.mjs';
+import {CLASSES, SKILLS, SLOTS, TREE_NODES, ZONES} from '../src/core/data.mjs';
 import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline,passivePoints,xpForLevel,itemPotential,monsterStats} from '../src/core/engine.mjs';
 import {createTestGame as createGame} from './helpers.mjs';
 import {makePobMod,pobMod,pobModsForItem,validatePobMod} from '../src/items/pob-mods.mjs';

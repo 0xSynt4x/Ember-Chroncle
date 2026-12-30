@@ -2,13 +2,13 @@ import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBas
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
-import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct,rarityLevelLifePct} from '../data/monster-data.mjs';
+import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct,rarityLevelLifePct,MONSTER_BASE_CRIT_CHANCE,MONSTER_BASE_CRIT_EXTRA} from '../data/monster-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
 import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,prevMainlineZone,zoneUnlocked,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem,castActiveEffect,guardOnCooldown,applyActiveEffectStats,activeEffectSignature,guardAbsorb,validateActiveEffects,ACTIVE_EFFECT_DEFINITIONS,liveWarcryEffects,recordWarcryEvent,recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -17,7 +17,7 @@ import {passiveStats,passiveCombatCondition} from '../data/pob-passive-effects.m
 import {dummyMeter,expectedIncoming,regionElement} from '../combat/defense.mjs';
 import {mitigateDamage as measureHit} from '../combat/mitigation.mjs';
 import {affixes,usedAffixGroups,rollAffix,influenceOptions,rareSourceOptions} from '../items/source-mods.mjs';
-import {pobMod,pobModsForItem,pobSpecialModsForItem,makePobMod,rollPobMod,rerollPobMod,validatePobMod,applyPobModConditions,isPobRestrictionAffix,itemSupportGems} from '../items/pob-mods.mjs';
+import {pobMod, pobModsForItem, pobSpecialModsForItem, makePobMod, rollPobMod, rerollPobMod, validatePobMod, applyPobModConditions, isPobRestrictionAffix} from '../items/pob-mods.mjs';
 import {pobUniqueDefinition,pobUniquesForSlot,applyPobUnique,rerollPobUnique,applyUniqueAttributes,applyUniqueDefences,applyUniqueLifeConditions,pobOnslaughtSources,hasConditionalOnslaught,uniqueConditionSignature} from '../items/pob-uniques.mjs';
 import {canDualWield,equipmentStats,gearStats} from '../items/equipment-stats.mjs';
 import {CLASS_ATTRIBUTES,equipmentRequirements,resolveEquipment,setEquipmentStatsResolver} from '../items/equipment-requirements.mjs';
@@ -39,7 +39,7 @@ import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
 import {socketInfo,validateSockets,SOCKET_CAP,socketColorMatches,supportEffectKey} from '../items/sockets.mjs';
-import {createSocketLayout,socketColorQuality,hasSocketedGems} from '../items/socket-layout.mjs';
+import {createSocketLayout, hasSocketedGems} from '../items/socket-layout.mjs';
 import {rollGeneratedSockets,rollSocketColours} from '../items/socket-generation.mjs';
 import {createGemInstance,isGemAvailable,isSealedGemVariant,gemDefinition,gemInventory,GEM_WAREHOUSE_CAP,socketGemInstance,unsocketGemInstance,validateGemInstances} from '../skills/gem-instances.mjs';
 import {advanceVaalSoulPrevention,canPayVaalSkill,gainVaalSouls,gemRuntimeFor,payVaalSkill,validateGemRuntime,vaalSoulCost,TRAP_CHARGE_CAP} from '../skills/gem-runtime.mjs';
@@ -57,14 +57,15 @@ import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,frenzyDamageMultiplier,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
-import {generateFlask,flaskBase,FLASK_BASES,flaskChargesMax,flaskChargesUse,flaskDuration,activeFlaskStats,anyFlaskEffectActive,newFlaskSlots,craftFlask,FLASK_MODES,flaskModeName,defaultFlaskConfig,flaskShouldDrink,flaskEffectScale,flaskRecovery,flaskSelfMods} from '../items/flasks.mjs';
-import {UNIQUE_FLASK_CHANCE,rollUniqueFlask,rollUniqueTincture,flaskRequiresLevel,activeUniqueFlaskStats,divinationStats,uniqueTinctureStats,flaskImplicitOnUse,uniqueFlaskOnUse,tickUniqueFlasks,uniqueFlaskOnHit,uniqueFlaskOnKill,uniqueFlaskOnSkillUse,gainFlaskSlotCharges,gainAllFlaskCharges,uniqueFlaskSignature,activeUniqueFlask} from '../items/unique-flasks.mjs';
-import {generateTincture,tinctureBase,isTincture,tinctureWeaponStats,tinctureBurnRate,tinctureCooldown,craftTincture} from '../items/tinctures.mjs';
+import {generateFlask, flaskBase, FLASK_BASES, flaskChargesMax, flaskChargesUse, flaskDuration, activeFlaskStats, anyFlaskEffectActive, newFlaskSlots, craftFlask, FLASK_MODES, flaskModeName, defaultFlaskConfig, flaskShouldDrink, flaskRecovery, flaskSelfMods} from '../items/flasks.mjs';
+import {UNIQUE_FLASK_CHANCE, rollUniqueFlask, flaskRequiresLevel, activeUniqueFlaskStats, divinationStats, uniqueTinctureStats, flaskImplicitOnUse, uniqueFlaskOnUse, tickUniqueFlasks, uniqueFlaskOnHit, uniqueFlaskOnKill, uniqueFlaskOnSkillUse, gainFlaskSlotCharges, gainAllFlaskCharges, uniqueFlaskSignature} from '../items/unique-flasks.mjs';
+import {isTincture, tinctureWeaponStats, tinctureBurnRate, tinctureCooldown, craftTincture} from '../items/tinctures.mjs';
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra,inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
+import {clamp, round3 as round} from './util.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>ascendancyPointsFor(s.labyrinths||[]);
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
@@ -75,16 +76,16 @@ import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,cle
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from './class-rules.mjs';
-import {CLASS_START_NODES,treeConnected,shortestTalentRoute,isOtherClassStart} from './talent-tree.mjs';
+import {CLASS_START_NODES, shortestTalentRoute, isOtherClassStart} from './talent-tree.mjs';
 import {specialize,validateMasteries,masteryStats,masterySpent,pruneMasteries,selectedMasteryEffects,masteryResourceConditions} from './mastery.mjs';
 import {jewelStats,setJewel,pruneJewels,validateJewels,rollJewel,craftJewel,jewelName,toggleClusterNode,clusterSpent,uniqueJewelPostAuraStats} from '../game/jewels.mjs';
 import {rollForbiddenJewel} from '../game/forbidden-jewels.mjs';
 import {setAbyssJewel,spiritChargeState,gainSpiritCharge,loseSpiritCharges,clampSpiritCharges,SPIRIT_BURST,SHADE_FORM,DEATH_WALK} from '../game/abyss.mjs';
-import {uniqueSkillStats,uniqueSkillSignature,grantedPersistentEntries,fireUniqueSkillEvent,tickUniqueSkills,castUniqueSkill,validateUniqueSkillState,uniqueSkillDescriptors} from '../combat/unique-skills.mjs';
+import {uniqueSkillStats, uniqueSkillSignature, grantedPersistentEntries, fireUniqueSkillEvent, tickUniqueSkills, castUniqueSkill, validateUniqueSkillState} from '../combat/unique-skills.mjs';
 import {uniqueStatesStats,uniqueStatesSignature,tickUniqueStates,uniqueStatesOnKill,uniqueStatesOnHit,uniqueStatesOnIgnite,uniqueStatesOnBlock,uniqueStatesOnSuppress,uniqueStatesOnHitTaken,uniqueStatesOnSkillUse,uniqueStatesOnFlaskUse,uniqueStatesOnStun,uniqueStatesOnGainElusive,uniqueStatesOnGainFortification,validateUniqueStates,uniqueStates} from '../combat/unique-states.mjs';
-import {uniqueSystemsStats,uniqueSystemsLateStats,uniqueSystemsFinalStats,uniqueSystemsSignature,uniqueSystemsOnKill,uniqueSystemsOnHit,uniqueSystemsOnBlock,uniqueSystemsOnHitTaken,uniqueSystemsOnSkillUse,uniqueSystemsOnTotemDeath,uniqueSystemsOnEnemySpawn,uniqueSystemsTick,applyCurseToPlayer,validateUniqueSystems,magebloodSlots} from '../combat/unique-systems.mjs';
+import {uniqueSystemsStats, uniqueSystemsLateStats, uniqueSystemsFinalStats, uniqueSystemsSignature, uniqueSystemsOnKill, uniqueSystemsOnHit, uniqueSystemsOnBlock, uniqueSystemsOnHitTaken, uniqueSystemsOnSkillUse, uniqueSystemsOnTotemDeath, uniqueSystemsOnEnemySpawn, uniqueSystemsTick, validateUniqueSystems, magebloodSlots} from '../combat/unique-systems.mjs';
 import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,noteManaSpent,gainSiphoningCharge,consumeVoidCharge,voidShotHit,tentacleWhipHit,volatileAnomalyHit,voidforgeHitParts,validateElderShaperState,TENTACLE_WHIP,VOLATILE_ANOMALY} from '../combat/elder-shaper.mjs';
-import {campaignQuestPointsForZone,DEFAULT_BANDIT_PASSIVE_REWARD,totalPassiveBudget,pathOriginStartIds} from './passive-points.mjs';
+import {campaignQuestPointsForZone, totalPassiveBudget, pathOriginStartIds} from './passive-points.mjs';
 import {migrateTree319,TREE_VERSION} from './tree-migration.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
@@ -95,11 +96,11 @@ import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
 import {LOOT_FILTER_PRESETS,lootFilterPreset,LOOT_FILTER_PRESET_SOURCE} from '../data/loot-filter-presets.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
-import {canUseSkill,skillWeaponReason,canSupport,skillFor,skillForId,supportsConflict,SUPPORT_LIMIT} from '../skills/skill-data.mjs';
+import {skillWeaponReason, canSupport, skillFor, skillForId, supportsConflict} from '../skills/skill-data.mjs';
 
-import {random,newGems,gemProgress,gemDamageMultiplier,effectiveGemLevel,nativeSkillDamage,grantGemXp,gemXpForLevel,gemTrainingCap,supportBonuses,gemCostInfo,minionReservation,activeSupportIds,generateMap,addMapMod,rollMap,mapBonuses,mapLevel,experienceSafeRange,experienceRewards,currentArea,storeMap,unlockMaps,rollCurrencyDrops,validateSystems,GEM_IDS} from './systems.mjs';
+import {random, newGems, gemDamageMultiplier, effectiveGemLevel, nativeSkillDamage, gemXpForLevel, gemTrainingCap, supportBonuses, gemCostInfo, minionReservation, activeSupportIds, generateMap, addMapMod, rollMap, mapBonuses, mapLevel, experienceSafeRange, experienceRewards, currentArea, storeMap, unlockMaps, rollCurrencyDrops, validateSystems, GEM_IDS} from './systems.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/pob-persistent-effect-rules.mjs';
-import {POB_ACTIVE_DAMAGE_REGISTRY,pobActiveEncounter,pobActiveExposure,advancePobActiveDots} from '../skills/pob-active-damage.mjs';
+import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
 import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
@@ -429,8 +430,6 @@ function bossPresence(s){
   if(!s.enemy?.isBoss)return 0;
   return s.activeMap?.item?.tier===16||s.riftTier===30?2:1;
 }
-const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-const round=n=>Math.round(n*1000)/1000;
 const pick=(s,list)=>list[Math.floor(random(s)*list.length)];
 function uid(s,prefix){s.sequence=(s.sequence||0)+1;return `${prefix}-${s.sequence}`;}
 function addLog(s,type,text){s.log.push({id:uid(s,'log'),at:s.elapsed,type,text});if(s.log.length>80)s.log.splice(0,s.log.length-80);}
@@ -2620,8 +2619,8 @@ function calculateStats(s,inactiveEquipment={},context){
   result.minionSkillActive=layout.mainActive;
   result.minionSupport=support.minionSupport;
   result.minionActionSupport=support;
-  result.enemyCritChance=map.enemyCritChance??.05;
-  result.enemyCritExtra=map.enemyCritExtra??.3;
+  result.enemyCritChance=map.enemyCritChance??MONSTER_BASE_CRIT_CHANCE;
+  result.enemyCritExtra=map.enemyCritExtra??MONSTER_BASE_CRIT_EXTRA;
   result.enemyAilmentChance=map.ailmentChance||0;
   result.enemyExtraAs=map.enemyExtraAs||null;
   { // 古灵祭坛已选效果消费（本图内）。

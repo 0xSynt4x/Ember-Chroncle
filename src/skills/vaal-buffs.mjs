@@ -4,10 +4,10 @@
 // application. Effect values come from the imported PoB level rows and
 // constant stats, never hand-written numbers.
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pctEffect as pct, gemSourceValue as sourceValue} from './gem-source.mjs';
 
 // effect: [sourceStat, source, targetStatsField, scale]
 // source 'row' reads levelRows[level-1].statValues, 'const' constantStats.
-const pct = (stat, field, source = 'row') => [stat, source, field, 0.01];
 
 export const VAAL_BUFF_DEFINITIONS = {
   'pob-vaal-haste': {
@@ -91,14 +91,6 @@ export const VAAL_BUFF_DEFINITIONS = {
 
 export const isVaalBuffGem = id => Object.hasOwn(VAAL_BUFF_DEFINITIONS, id);
 
-function sourceValue(id, stat, source, level) {
-  const data = GEM_LEVEL_DATA[id];
-  if (!data) return null;
-  const value = source === 'const'
-    ? data.constantStats?.[stat]
-    : data.levelRows?.[level - 1]?.statValues?.[stat];
-  return Number.isFinite(value) ? value : null;
-}
 
 export function resolveVaalBuff(id, level = 20, quality = 0) {
   const definition = VAAL_BUFF_DEFINITIONS[id];

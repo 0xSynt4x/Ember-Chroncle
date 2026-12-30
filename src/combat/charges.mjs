@@ -40,7 +40,6 @@ const SOURCE_KEYS = [...DIRECT_SOURCES, ...ALL_CHANCE_KEYS, 'minFrenzyCharges', 
 // the replaced type's minimum. Effects are folded in unique-states.mjs.
 export const ALT_CHARGE_TYPES = Object.freeze(['brutal', 'affliction', 'absorption', 'brine']);
 const ALT_OF = {endurance: 'brutal', frenzy: 'affliction', power: 'absorption'};
-const ALT_OF_BASE = {endurance: 'brutal', frenzy: 'affliction', power: 'absorption'};
 const BASE_OF_ALT = {brutal: 'endurance', affliction: 'frenzy', absorption: 'power', brine: 'endurance'};
 // Boolean behaviour flags carried in sources (from unique line stats).
 const FLAG_KEYS = ['brutalChargeReplace', 'afflictionChargeReplace', 'absorptionChargeReplace',
@@ -49,8 +48,6 @@ const FLAG_KEYS = ['brutalChargeReplace', 'afflictionChargeReplace', 'absorption
   'gainEnduranceOnLosePower', 'maxFrenzyEqualsPower', 'maxEnduranceEqualsFrenzy',
   'maxChargesZero', 'countAsMaxPower', 'countAsMaxFrenzy', 'countAsMaxEndurance',
   'innerConviction'];
-const FLAG_STAT_KEYS = {brutalChargeReplace:'brutalChargeReplace', afflictionChargeReplace:'afflictionChargeReplace',
-  absorptionChargeReplace:'absorptionChargeReplace'};
 const STAT_KEYS = ['generated', 'consumed', 'hits', 'kills', 'bossTicks', 'bossCoveredTicks'];
 const capKeys = {frenzy: 'maxFrenzyCharges', power: 'maxPowerCharges', endurance: 'maxEnduranceCharges'};
 const minimumKeys = {frenzy: 'minFrenzyCharges', power: 'minPowerCharges', endurance: 'minEnduranceCharges'};
@@ -144,7 +141,7 @@ export function syncCharges(state, sources, stats) {
     const list = state.stacks[type];
     // Alternative charges replace the basic type outright: basic stacks
     // (including minimums, which move to the alternative) are cleared.
-    const replaced = state.sources[ALT_OF_BASE[type] + 'ChargeReplace'];
+    const replaced = state.sources[ALT_OF[type] + 'ChargeReplace'];
     const timers = !replaced && available(state.sources, type) ? list.filter(time => time > 0).slice(0, state.cap[type] - state.minimum[type]) : [];
     const nextStacks = replaced ? [] :
       [...Array(state.minimum[type]).fill(0), ...timers.map(time => Math.min(time, state.duration[type]))];
@@ -225,7 +222,7 @@ function assertState(state) {
     const cap = state.cap?.[type], duration = state.duration?.[type];
     if (!Number.isFinite(duration) || duration <= 0 || !Number.isInteger(cap) || cap < 0 || cap > 20) throw new TypeError('Invalid charge settings');
     const list = state.stacks[type];
-    const minimum = state.sources[ALT_OF_BASE[type] + 'ChargeReplace']
+    const minimum = state.sources[ALT_OF[type] + 'ChargeReplace']
       ? 0 : state.minimum[type];
     const limit = state.enabled && available(state.sources, type) ? cap : 0;
     if (!Array.isArray(list) || minimum > cap || list.length < minimum || list.length > limit ||

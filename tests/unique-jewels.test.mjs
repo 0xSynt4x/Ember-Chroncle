@@ -4,8 +4,7 @@ import {createGame, generateItem, perform, getStats,
   serializeGame, deserializeGame} from '../src/core/engine.mjs';
 import {SOCKETS, rollJewel, rollUniqueClusterJewel, jewelStats,
   jewelLines, validateJewels, UNIQUE_CLUSTER_KEYSTONES} from '../src/game/jewels.mjs';
-import {rollUniqueJewel, rollWatchersEye, unresolvedUniqueJewelLines,
-  UNIQUE_JEWEL_POOL_EXCLUSIONS, activeAuraGemIds} from '../src/game/unique-jewels.mjs';
+import {rollWatchersEye, unresolvedUniqueJewelLines, UNIQUE_JEWEL_POOL_EXCLUSIONS, activeAuraGemIds} from '../src/game/unique-jewels.mjs';
 import {UNIQUE_JEWEL_DEFS, WATCHER_EYE_MODS} from '../src/data/unique-jewel-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';

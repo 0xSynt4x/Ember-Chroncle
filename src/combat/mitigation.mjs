@@ -1,5 +1,5 @@
+import {clamp} from '../core/util.mjs';
 const TYPES = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = value => Number.isFinite(value) ? value : 0;
 
 /** Normalize the engine's five damage channels without mutating the caller. */

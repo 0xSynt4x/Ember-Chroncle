@@ -1,7 +1,8 @@
 import {impaleStats} from '../skills/marks.mjs';
+import {escHtml as esc} from '../core/util.mjs';
 const seconds=time=>(Math.ceil(time*10)/10).toFixed(1);
 const percent=value=>+(value*100).toFixed(2)+'%';
-const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
 function impaleLayersText(enemy){
   const groups=new Map();
   for(const layer of enemy.impales??[]){

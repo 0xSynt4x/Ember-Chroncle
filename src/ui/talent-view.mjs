@@ -5,10 +5,9 @@ import {getStats,passivePoints,refundCost,canRefundNode} from '../core/engine.mj
 import {clusterSpent} from '../game/jewels.mjs';
 import {pathOriginStartIds} from '../core/passive-points.mjs';
 import {radiusNodeEffects,leapNodeIds} from '../game/radius-jewels.mjs';
+import {escHtml as esc, formatNumber2 as num} from '../core/util.mjs';
 
 const nodes=new Map(TREE_NODES.map(n=>[n.id,n]));
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n);
 const kinds={small:'小天赋',travel:'属性通路',notable:'大天赋',keystone:'机制核心',start:'职业起点'};
 const nodeType=n=>n.isJewelSocket?'珠宝插槽':kinds[n.kind];
 function nodeSource(n){

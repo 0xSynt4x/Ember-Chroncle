@@ -1,3 +1,4 @@
+import {capitalize as cap} from '../core/util.mjs';
 const TYPES = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
 const ELEMENTS = ['fire', 'cold', 'lightning'];
 const FLOW_ORDER = ['physical', 'lightning', 'cold', 'fire', 'chaos'];
@@ -136,7 +137,6 @@ export function conversionPlan({ skill = {}, wholeSpellTo = null, supports = [] 
 
 const amountOf = range => range ? (nonnegative(range.min) + nonnegative(range.max)) / 2 : 0;
 export const igniteBaseDuration = result => result.voraciousFlame ? 1 : 4;
-const cap = type => type[0].toUpperCase() + type.slice(1);
 // "Deal no X Damage" restrictions (Starforge, Cold Iron Point, Echoforge,
 // Steelworm, Dyadian Dawn, Replica Alberon's Warpath, ...). Keys:
 // dealNo<Type>, dealNoElemental, dealNoNon<Type>, dealNoAllDamage.

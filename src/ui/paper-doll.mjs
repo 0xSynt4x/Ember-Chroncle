@@ -7,10 +7,8 @@
 // Slot positions live in styles.css (.slot-weapon etc.).
 import {gearArt, slotIconName} from './gear-art.mjs';
 import {socketBoardHtml, socketOverlayHtml} from './socket-board.mjs';
+import {escHtml as escapeHtml} from '../core/util.mjs';
 
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]));
 
 // Low-level layout: renderSlot({id, name}) returns inner HTML or
 // {inner, className, attrs}.

@@ -21,6 +21,7 @@
 //                   taunt: {kind, id, until} | null}
 // enemy.tauntUntil mirrors taunt.until for existing UI/save readers.
 
+import {isRecord} from '../core/util.mjs';
 export const TAUNT_DURATION = 3;
 
 // Base weights: the player is the default focus; allies only draw a
@@ -41,7 +42,6 @@ export const THREAT_PER_LIFE_BAR = 12;
 export const THREAT_HALF_LIFE = 10;
 export const THREAT_CAP = 12;
 
-const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const validThreatValue = value => Number.isFinite(value) && value >= 0 && value <= THREAT_CAP;
 const validId = value => Number.isSafeInteger(value) && value > 0;
 

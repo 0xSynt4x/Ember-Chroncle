@@ -4,7 +4,6 @@ import {
   advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame, survivalReport,
 } from '../src/core/engine.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
-import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 

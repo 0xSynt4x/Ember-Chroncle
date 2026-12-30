@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,advanceGame,claimOffline,serializeGame,deserializeGame,generateItem,
-  equipmentDropChance,lootReplacementTarget,random} from '../src/core/engine.mjs';
+import {createGame, advanceGame, claimOffline, serializeGame, deserializeGame, generateItem, equipmentDropChance, lootReplacementTarget} from '../src/core/engine.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';
 import {CURRENCIES} from '../src/core/data.mjs';
 

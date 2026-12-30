@@ -3,9 +3,10 @@ import {HUNTS} from '../game/hunts.mjs';
 import {pobUniqueDefinition,uniqueInDropPool,uniqueExclusionReason,pobUniqueLines,uniqueDisplayName} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
+import {escHtml as escapeText} from '../core/util.mjs';
 
 const count=n=>n.toLocaleString('zh-CN');
-const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
 
 export function legendDetails(def) {
   const base = baseDefinition(def);

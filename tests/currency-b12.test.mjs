@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
 import {SHARD_ORBS} from '../src/data/currency-data.mjs';
-import {createGame,generateItem,perform,serializeGame,deserializeGame,craftPreflight} from '../src/core/engine.mjs';
+import {generateItem, perform, serializeGame, deserializeGame, craftPreflight} from '../src/core/engine.mjs';
 import {pobModsForItem,makePobMod,pobElevationFor} from '../src/items/pob-mods.mjs';
 import {grantVendorGains} from '../src/items/vendor.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';

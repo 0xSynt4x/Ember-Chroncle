@@ -4,8 +4,8 @@
 // only in the hover tooltip. No text cards.
 import { CAMPAIGN_PASSIVE_QUESTS, CAMPAIGN_QUEST_PASSIVE_REWARDS, PANTHEON_MAJOR, PANTHEON_MINOR }
   from '../game/campaign-rewards.mjs';
+import {escHtml as esc} from '../core/util.mjs';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 // Vertical wander of the road, rotated per act so each map differs.
 // Kept inside 26–74 so nodes never hug the frame.

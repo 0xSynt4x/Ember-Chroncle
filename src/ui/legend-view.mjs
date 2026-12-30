@@ -6,9 +6,10 @@ import {huntView, legendDetails} from './hunt-view.mjs';
 import {POB_UNIQUES, uniqueInDropPool, uniqueDisplayName} from '../items/pob-uniques.mjs';
 import {uniqueTier} from '../items/unique-tiers.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
+import {escHtml as escapeText} from '../core/util.mjs';
 
 const option = (id, label, value) => `<option value="${id}" ${String(value) === String(id) ? 'selected' : ''}>${label}</option>`;
-const escapeText = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
 const TIER_COLORS = ['#ffd76a','#ff9d5c','#e8b4f0','#9abfff','#a8c8a0','#8a97a5'];
 
 function ownedUniqueIds(s) {

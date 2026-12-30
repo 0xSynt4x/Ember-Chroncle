@@ -1,6 +1,5 @@
-const types = {physical:'物理', fire:'火焰', cold:'冰霜', lightning:'闪电', chaos:'混沌'};
-const number = new Intl.NumberFormat('zh-CN', {maximumFractionDigits:2});
 
+import {DAMAGE_TYPE_NAMES as types, formatNumber2} from '../core/util.mjs';
 function picker(id, label, choices, current) {
   return `<label class="muted" style="display:grid;gap:4px;flex:1 1 7rem;min-width:0">${label}
     <select id="dummy-${id}" class="select" style="width:100%;min-width:0;min-height:44px">
@@ -9,7 +8,7 @@ function picker(id, label, choices, current) {
 }
 
 function result(r) {
-  const fmt = number.format;
+  const fmt = formatNumber2;
   return `<div class="muted">${fmt(r.seconds)} 秒 · ${r.boss ? '首领' : '普通'} · ${r.full ? '满层' : '冷'}起手</div>
     <strong class="gold">平均 DPS ${fmt(r.dps)}</strong>　总伤害 ${fmt(r.total)}
     <div>直击 ${fmt(r.direct)}　持续伤害 ${fmt(r.dot)}</div>
@@ -22,7 +21,7 @@ function result(r) {
 
 export function dummyView(report = null) {
   return `<details id="dummy-panel" class="panel bench-panel" style="min-width:0;overflow-wrap:anywhere"${report ? ' open' : ''}>
-    <summary>木桩测试${report ? ` · DPS ${number.format(report.dps)}` : ''}</summary>
+    <summary>木桩测试${report ? ` · DPS ${formatNumber2(report.dps)}` : ''}</summary>
     <p class="muted">不反击 · 不死亡 · 满层预充球与专注</p>
     <div class="bench-actions" style="align-items:end">
       ${picker('seconds', '时长', [10,30,60].map(s => [s, `${s} 秒`]), report?.seconds ?? 30)}

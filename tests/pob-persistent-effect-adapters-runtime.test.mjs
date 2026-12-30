@@ -7,10 +7,7 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout, resizeSocketLayout} from '../src/items/socket-layout.mjs';
 import {applyAuras} from '../src/skills/auras.mjs';
 import {inflictPlayerAilment, newPlayerAilments} from '../src/combat/player-ailments.mjs';
-import {
-  POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS,
-  readPobPersistentSourceValue, resolvePobPersistentAuraGem, resolvePersistentDeployment,
-} from '../src/skills/pob-persistent-effect-rules.mjs';
+import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, readPobPersistentSourceValue, resolvePobPersistentAuraGem} from '../src/skills/pob-persistent-effect-rules.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {incoming, outgoing} from '../src/combat/defense.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';

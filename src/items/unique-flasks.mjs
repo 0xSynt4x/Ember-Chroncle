@@ -67,9 +67,6 @@ export function uniqueFlaskDisplayLineDetails(item) {
     return {text, kind};
   });
 }
-export function uniqueFlaskDisplayLines(item) {
-  return uniqueFlaskDisplayLineDetails(item).map(line => line.text);
-}
 // Self-modifying lines parsed into item.uniqueMods at roll time; the
 // same parser backs the coverage audit. Values are consumed in order.
 export function parseUniqueSelfMods(def, item) {

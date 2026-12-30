@@ -1,7 +1,7 @@
-import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {enemyMarked} from '../skills/curse-gems.mjs';
 import {empoweredAttackCount} from '../skills/active-effects.mjs';
+import {equippedUniques as equipped, findUniqueLines as findLines, hasUniqueLine as has, rolledUniqueValue as rolled, sumRolledUnique as sumRolled} from './unique-lines.mjs';
 
 // B7 fold: conversion/ailment unique lines that need live state the
 // text-only channel (unique-effects.mjs) and the conditional context
@@ -40,34 +40,6 @@ const LINES = {
   waspCondition: /^Enemies affected by at least ([\d.]+) Poisons$/,
 };
 
-function equipped(s) {
-  return Object.entries(mirroredEquipment(s))
-    .filter(([, item]) => item)
-    .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
-    .filter(entry => entry.def);
-}
-function findLines(s, pattern) {
-  const out = [];
-  for (const {slot, item, def} of equipped(s)) {
-    def.lines.forEach((line, index) => {
-      const match = line.text.match(pattern);
-      if (match) out.push({slot, item, def, index, match,
-        values: item.uniqueValues?.[index] ?? []});
-    });
-  }
-  return out;
-}
-const has = (s, pattern) => findLines(s, pattern).length > 0;
-function rolled(entry, captureIndex = 1, valueIndex = 0) {
-  const value = entry?.values?.[valueIndex];
-  if (Number.isFinite(value)) return value;
-  const capture = entry?.match?.[captureIndex] ?? '';
-  const range = String(capture).match(/^(-?[\d.]+)-(-?[\d.]+)$/);
-  if (range) return (Number(range[1]) + Number(range[2])) / 2;
-  return Number(capture) || 0;
-}
-const sumRolled = (s, pattern) =>
-  findLines(s, pattern).reduce((sum, entry) => sum + rolled(entry), 0);
 
 // Socketed gem colours on one equipped item: counts by gem attribute
 // colour plus empty sockets. Gem colour is the gem's own colour, not the

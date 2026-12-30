@@ -21,7 +21,6 @@ import {DAMAGE_BASE,DAMAGE_INCREMENT,GEM_LEVEL_DATA} from '../data/gem-level-dat
 import {outgoing} from './defense.mjs';
 import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
-import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
 import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
 const CORRUPTION_LINES=new Map(POB_CORRUPTION_ROWS.map(row=>[row[0],row[1]]));

@@ -33,10 +33,11 @@
 // full 3.19 tables; each entry is real data the actions below settle.
 
 import {POB_ESSENCES} from '../data/pob-mod-data.mjs';
-import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod, rollRange} from '../items/pob-mods.mjs';
+import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod} from '../items/pob-mods.mjs';
 import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
 import {ANOINT_OILS_319} from '../data/anoint-recipes-319.mjs';
 import {TREE_NODES} from '../core/talent-tree.mjs';
+import {failResult as fail} from '../core/util.mjs';
 
 export {DOUBLE_CORRUPT_COST};
 
@@ -229,7 +230,6 @@ export const leagueCatalog = () => ({
 
 // ------------------------------------------------------------------ helpers
 
-const fail = message => ({ok:false, message});
 const ok = (message, extra = {}) => ({ok:true, message, ...extra});
 const isCount = n => Number.isSafeInteger(n) && n >= 0;
 function rngOf(params) {

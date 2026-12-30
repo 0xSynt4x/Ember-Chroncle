@@ -11,12 +11,9 @@ const ACTION_RULES = {
   MonsterQuickDodgeRunUnarmed: {actionMode: 'none', trigger: 'utility'},
   TeleportVaalDomination: {actionMode: 'none', trigger: 'utility'},
   ChampionTeleport: {actionMode: 'none', trigger: 'utility'},
-  RelicTeleport: {actionMode: 'none', trigger: 'utility'},
   GSVaalAbsolutionEmerge: {actionMode: 'none', trigger: 'utility'},
   SummonedReaperDash: {actionMode: 'none', trigger: 'utility'},
   GASummonReaperDash: {actionMode: 'none', trigger: 'utility'},
-  ReaperConsumeMinionForHeal: {actionMode: 'none', trigger: 'utility'},
-  SkitterbotDetonateMines: {actionMode: 'none', trigger: 'utility'},
   // PoB lists these actor actions but has no skill records for them. Reuse a
   // named, source-backed PoB attack as an explicit damage proxy.
   GAVaalDominationTeleportSlam: {proxyOf: 'GAVaalDominationLargeSlam',

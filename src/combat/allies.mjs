@@ -671,9 +671,6 @@ export function minionDuration(spec,r){
   return duration>0?duration*(1+(r.minionDurationPct||0)+(r.skillDurationPct||0))*(r.minionActionSupport?.duration??1)*less*(r.skillDurationFactor??1):null;
 }
 
-function minionMode(spec){
-  return spec?.attackMode||'melee';
-}
 
 function minionSourceDamage(profile,spec,s){
   // PoB's actor table uses the RaisedSkeleton base scale of 2.45 as the

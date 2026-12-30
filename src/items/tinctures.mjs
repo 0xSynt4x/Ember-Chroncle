@@ -11,6 +11,7 @@
 // threshold), then goes on cooldown; Mana Burn stacks clear on
 // deactivation. Only one tincture can be active at a time unless a node
 // grants an additional one.
+import {affixLabelFrom} from '../core/util.mjs';
 export const TINCTURE_BASES = [
   {id:'prismatic', name:'棱彩酊剂', color:'#d48ab0', manaBurn:.7, cooldown:8,
     implicit:[{stat:'elementalDamagePct', min:.70, max:1.00, label:v=>`近战武器元素伤害提高 ${Math.round(v*100)}%`}]},
@@ -119,10 +120,7 @@ export function generateTincture(random, level, id) {
   item.name = tinctureName(item);
   return item;
 }
-export function tinctureAffixLabel(affix) {
-  const def = [...PREFIXES, ...SUFFIXES].find(d => d.id === affix.id);
-  return def ? def.label(affix.value) : affix.stat;
-}
+export const tinctureAffixLabel = affix => affixLabelFrom([...PREFIXES, ...SUFFIXES], affix);
 export function tinctureImplicitLabels(item) {
   const base = tinctureBase(item.baseId);
   return (item.implicit || []).map((imp, i) => base.implicit[i]?.label(imp.value) ?? imp.stat);

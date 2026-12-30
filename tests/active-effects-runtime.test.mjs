@@ -45,8 +45,10 @@ for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem
     }
     const restored = deserializeGame(serializeGame(state));
     assert.deepEqual(restored.activeEffects, state.activeEffects, id + ' effect survives save and load');
-    state.elapsed += resolved.duration + .5;
-    assert.equal(getStats(state).activeEffectSignature, '', id + ' effect expires');
+    // Past the duration and the 4s recent-warcry window the effect
+    // segment empties (warcry exert pools persist until consumed).
+    state.elapsed += resolved.duration + 4.5;
+    assert.equal(getStats(state).activeEffectSignature.split('|')[0], '', id + ' effect expires');
   });
 }
 

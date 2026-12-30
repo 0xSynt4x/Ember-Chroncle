@@ -1,6 +1,7 @@
 // A station is nine encounters and a guardian. Only the guardian adds to the
 // sealed chest. Normal combat rewards are handled separately by the engine.
 import {CURRENCIES,FINAL_ZONE} from '../core/data.mjs';
+import {failResult as fail} from '../core/util.mjs';
 
 const routes=[
   {id:'safe',name:'星灯渡口',risk:'低危',description:'沿星灯前进，无额外险情。',color:'#86d8ce',
@@ -71,7 +72,6 @@ export function expeditionMods(s){
 function stop(s){
   s.running=false;s.enemy=null;s.attackTimer=0;s.enemyTimer=0;s.timeRemainder=0;
 }
-const fail=message=>({ok:false,message});
 const success=message=>({ok:true,message});
 function lootText(loot){
   return Object.entries(loot.currency).map(([id,n])=>`${CURRENCIES.find(c=>c.id===id).name} ×${n}`).join('、');

@@ -14,10 +14,7 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {
-  POB_ELDRITCH_SOURCE, applyEldritchAttributes, conflictEldritch, eldritchLines, eldritchPool,
-  eldritchRank, eldritchStats, hasEldritch, hasEldritchLifeLeech, rerollEldritchValues, rollEldritch, validateEldritch,
-} from '../src/items/pob-eldritch.mjs';
+import {applyEldritchAttributes, conflictEldritch, eldritchLines, eldritchPool, eldritchRank, eldritchStats, hasEldritch, hasEldritchLifeLeech, rerollEldritchValues, rollEldritch, validateEldritch} from '../src/items/pob-eldritch.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 const reload = s => deserializeGame(serializeGame(s));

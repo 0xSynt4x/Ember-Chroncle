@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,deserializeGame,passivePoints,perform,serializeGame} from '../src/core/engine.mjs';
 import {SOCKETS} from '../src/game/jewels.mjs';
 import {ACT_FINAL_ZONES,ZONES} from '../src/core/data.mjs';
-import {CAMPAIGN_PASSIVE_QUESTS,campaignQuestPointsForZone} from '../src/core/passive-points.mjs';
+import {CAMPAIGN_PASSIVE_QUESTS} from '../src/core/passive-points.mjs';
 const QUEST_ZONES=CAMPAIGN_PASSIVE_QUESTS.map(q=>({zone:ZONES.find(z=>z.act===q.act&&z.en===q.areaEn).id,points:q.points}));
 import {shortestTalentRoute} from '../src/core/talent-tree.mjs';
 

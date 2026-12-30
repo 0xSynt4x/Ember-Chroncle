@@ -14,8 +14,8 @@ import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generat
 import {socketRules} from './unique-sockets.mjs';
 import {pickUniqueByTier} from './unique-tiers.mjs';
 import {effectiveBagLimit} from './grid-layout.mjs';
+import {clamp} from '../core/util.mjs';
 
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
 export const INFLUENCE_EXALTS=[...influences];

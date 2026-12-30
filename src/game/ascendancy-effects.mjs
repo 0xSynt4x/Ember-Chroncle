@@ -17,7 +17,7 @@
 // unbound avatar, master distiller) remain for unique/cluster lines
 // that share this table; their settlement lives in
 // ascendancy-systems.mjs.
-const pct = v => Number(v) / 100;
+import {pctValue as pct} from '../core/util.mjs';
 const RULES = [
   // [regex, statsFn(match) | statsObject]
   // --- generic damage / damage taken ---

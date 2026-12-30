@@ -115,7 +115,7 @@ const passiveAndImplicitRatios = {
   flaskManaRecoveryPct:'魔力药剂回复量提高', flaskManaRecoveryRatePct:'药剂魔力恢复速度提高',
   manaRecoveryDuringManaFlaskPct:'魔力药剂生效期间魔力恢复速度提高', lightRadiusPct:'照亮范围提高',
   elementalAilmentAvoidance:'避免元素异常状态几率', reducedExtraCritDamageTaken:'受到的暴击额外伤害降低',
-  bleedOnAttackHitChance:'受到攻击击中时被施加流血几率', bleedAvoidance:'避免流血几率', poisonAvoidance:'避免中毒几率',
+  bleedOnAttackHitChance:'受到攻击击中时被施加流血几率',
   igniteAvoidance:'避免点燃几率', freezeAvoidance:'避免冰冻几率', shockAvoidance:'避免感电几率', chillAvoidance:'避免冰缓几率',
   shockEffectPct:'感电效果提高', coldAilmentDurationPct:'冰霜异常状态持续时间延长',
   lightningAilmentDurationPct:'闪电异常状态持续时间延长', elementalAilmentDurationPct:'元素异常状态持续时间延长',

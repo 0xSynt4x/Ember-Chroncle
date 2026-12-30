@@ -5,12 +5,11 @@ import {mitigationText} from './defense-view.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
 import {flaskName} from '../items/flasks.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';
+import {escHtml as esc, percentText as pct} from '../core/util.mjs';
 
 // 动画页悬浮状态组：地图词缀 / 角色状态 / 实战减免悬浮显示，挂机预测点击展开。
 // 角色状态参考 PoE 增益栏：常驻光环/状态与异常分两组，异常带层数与剩余时间。
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pct=n=>`${+(n*100).toFixed(1)}%`;
 const secs=n=>`${Math.max(0,Math.ceil(n))} 秒`;
 
 const CHARGES=[

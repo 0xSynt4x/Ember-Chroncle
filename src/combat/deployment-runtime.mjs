@@ -1,3 +1,4 @@
+import {isRecord} from '../core/util.mjs';
 const DEPLOYMENT_VERSION = 2;
 const MAX_INSTANCES = 1000;
 const MAX_COUNT = 1000;
@@ -15,7 +16,6 @@ export const DEPLOYMENT_DETONATION_STATES = Object.freeze(['none', 'armed', 'det
 
 const kindSet = new Set(DEPLOYMENT_KINDS);
 const detonationSet = new Set(DEPLOYMENT_DETONATION_STATES);
-const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasExactKeys = (value, expected) => {
   const keys = Object.keys(value);
   return keys.length === expected.length && expected.every(key => Object.hasOwn(value, key));
@@ -24,7 +24,7 @@ const validClock = value => Number.isFinite(value) && value >= 0 && value <= MAX
 const validTarget = value => value === null || validClock(value);
 const validSource = value => typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_SOURCE_LENGTH;
 const validDuration = value => value === null || Number.isFinite(value) && value > 0 && value <= MAX_DURATION;
-const validInterval = value => value === null || Number.isFinite(value) && value > 0 && value <= MAX_DURATION;
+const validInterval = validDuration;
 const sameTime = (left, right) => Math.abs(left - right) <= 1e-9;
 
 function invalid(message) {

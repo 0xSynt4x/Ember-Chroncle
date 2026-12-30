@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame,claimOffline,createGame,generateItem,getStats,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
-import {makePobMod,pobMod,pobModStats} from '../src/items/pob-mods.mjs';
+import {makePobMod, pobMod} from '../src/items/pob-mods.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';

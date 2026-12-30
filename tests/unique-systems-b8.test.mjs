@@ -8,12 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCharges} from '../src/combat/charges.mjs';
-import {uniqueSystems, uniqueSystemsStats, uniqueSystemsLateStats,
-  uniqueSystemsFinalStats, uniqueSystemsOnKill, uniqueSystemsOnHit,
-  uniqueSystemsOnBlock, uniqueSystemsOnHitTaken, uniqueSystemsTick,
-  applyCurseToPlayer, applyUniqueCurse, playerCurseCount,
-  validateUniqueSystems, magebloodSlots}
-  from '../src/combat/unique-systems.mjs';
+import {uniqueSystems, uniqueSystemsStats, uniqueSystemsLateStats, uniqueSystemsFinalStats, uniqueSystemsOnKill, uniqueSystemsOnHit, uniqueSystemsOnHitTaken, uniqueSystemsTick, applyCurseToPlayer, playerCurseCount, validateUniqueSystems, magebloodSlots} from '../src/combat/unique-systems.mjs';
 import {uniqueLineStats} from '../src/items/unique-effects.mjs';
 import {POB_UNIQUES} from '../src/items/pob-uniques.mjs';
 import {enemyDefense} from '../src/combat/defense.mjs';

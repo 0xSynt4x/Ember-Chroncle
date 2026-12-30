@@ -6,7 +6,7 @@ import {wardrobe,bagItems,itemDetail} from '../src/items/wardrobe.mjs';
 import {bagPageCount,stashPageCount,addGridPage,bagCells} from '../src/ui/bag-grid.mjs';
 import {bagItemLimit,effectiveBagLimit,moveItem} from '../src/items/grid-layout.mjs';
 import {sellPreview} from '../src/items/shop.mjs';
-import {shopView,shopPageView} from '../src/ui/shop-view.mjs';
+import {shopPageView} from '../src/ui/shop-view.mjs';
 
 const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:12};
 const render=(s,extra={})=>wardrobe(s,filters,bagItems(s,filters),{

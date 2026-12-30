@@ -13,15 +13,9 @@
 // 主表当时滞后未更新（旧分配），不可用。boss/map 为简中名（PoEDB cn /
 // 踩蘑菇核实），bossEn/mapEn 为英文键，解锁按 mapEn 稳定匹配。
 
-const freeze = value => {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 // ---- 盗贼三选一（第二章，帮一位或全杀） ----
+import {freezeDeep as freeze} from '../core/util.mjs';
 export const BANDIT_REWARDS = freeze([
   {
     id: 'alira', name: '帮助阿莉亚', en: 'Help Alira', act: 2, area: '西部密林',

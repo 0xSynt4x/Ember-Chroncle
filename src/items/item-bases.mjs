@@ -1,6 +1,7 @@
 import {ITEM_BASES, UNIQUE_BASES} from '../data/item-base-data.mjs';
 import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {resizeSocketLayout} from './socket-layout.mjs';
+import {round3 as round} from '../core/util.mjs';
 export {ITEM_BASE_EXTRA};
 export const ITEM_BASES_ALL=[...ITEM_BASES,...ITEM_BASE_EXTRA];
 export {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_SOURCE} from '../data/item-base-data.mjs';
@@ -20,7 +21,6 @@ export function basesFor(slot, weaponType) {
   if (weaponType) return slot === 'weapon' ? byWeapon.get(weaponType) ?? [] : [];
   return bySlot.get(['ring1', 'ring2'].includes(slot) ? 'ring' : slot) ?? [];
 }
-const round=n=>Math.round(n*1000)/1000;
 const roll=(min,max,rng)=>Math.floor(min+(max-min+1)*rng());
 const propertyStats={armour:'armor',evasion:'evasionRating',energy_shield:'energyShield',ward:'ward',block:'block',movement_speed:'movementSpeed'};
 export function rollBase(def,rng=()=>.5){
@@ -132,9 +132,4 @@ export function pickDropBase(slot,weaponType,level,rng){
   let roll=rng()*weighted.reduce((n,x)=>n+x.w,0);
   for(const x of weighted){roll-=x.w;if(roll<=0)return x.b;}
   return weighted.at(-1).b;
-}
-export function baseTypeLabel(def){
-  if(!def)return '';
-  const labels={'One Handed Axe':'单手斧','Two Handed Axe':'双手斧','One Handed Mace':'单手锤','Two Handed Mace':'双手锤','One Handed Sword':'单手剑','Two Handed Sword':'双手剑',Sceptre:'权杖',Bow:'弓',Wand:'法杖',Staff:'长杖',Dagger:'匕首',Claw:'爪',Shield:'盾牌',Quiver:'箭袋',Helmet:'头盔','Body Armour':'胸甲',Gloves:'手套',Boots:'鞋子',Belt:'腰带',Amulet:'项链',Ring:'戒指'};
-  return labels[def.type]??def.type;
 }

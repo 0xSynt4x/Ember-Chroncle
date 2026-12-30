@@ -6,7 +6,7 @@ import {pobSpecialModsForItem,makePobMod,validatePobMod} from '../src/items/pob-
 import {createTestGame as createGame} from './helpers.mjs';
 import {linkSupports} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {GEM_IDS,gemXpForLevel,grantGemXp,generateMap,mapBonuses,storeMap,unlockMaps,rollCurrencyDrops} from '../src/core/systems.mjs';
+import {gemXpForLevel, grantGemXp, generateMap, mapBonuses, storeMap, unlockMaps, rollCurrencyDrops} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 function endgame(seed=189){const s=createGame('ranger',seed);s.level=100;s.highestZone=s.bosses.length-1;s.bosses[s.bosses.length-1]=1;unlockMaps(s);return s;}

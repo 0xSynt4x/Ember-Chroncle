@@ -12,17 +12,11 @@
 // chance>=1 的条目不消耗 rng，chance<1 的消耗 1 次判定，命中且
 // min<max 时再消耗 1 次掷数量。同一种子序列结果完全确定。
 
-const freeze = value => {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 // rewards[]: {kind:'currency', id 通货 id, label 中文名, chance 掉落几率,
 //             min/max 数量区间, scaleWithLevel 高等级额外 +1（见 levelBonus）}
 // modifiers: 供引擎套到本场战斗的倍率/加成，1 = 无变化，0 = 无加成。
+import {freezeDeep as freeze, drawUnit as draw} from '../core/util.mjs';
 export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'essence', name: '精华囚笼', label: '精华',
@@ -88,12 +82,6 @@ export const LEAGUE_ENCOUNTER_CATALOG = LEAGUE_ENCOUNTERS;
 export const leagueEncounterById = id =>
   LEAGUE_ENCOUNTERS.find(entry => entry.id === id) ?? null;
 
-function draw(rng) {
-  const value = rng();
-  if (!Number.isFinite(value) || value < 0 || value >= 1)
-    throw RangeError('rng() 必须返回 [0,1) 的有限数。');
-  return value;
-}
 
 function checkRng(rng) {
   if (typeof rng !== 'function') throw TypeError('rng 必须是函数。');

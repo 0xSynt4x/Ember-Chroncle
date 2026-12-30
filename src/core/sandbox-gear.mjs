@@ -7,11 +7,11 @@ import {affixes,usedAffixGroups} from '../items/source-mods.mjs';
 import {makePobMod,pobMod,pobModsForItem,pobModText} from '../items/pob-mods.mjs';
 import {skillFor,skillWeaponReason} from '../skills/skill-data.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
+import {failResult as fail} from './util.mjs';
 
 const sides={prefixes:'前缀',suffixes:'后缀'};
 const locked=item=>item?.rarity!=='rare'||item.corrupted||item.mirrored;
 const removable=a=>!a.fractured&&!a.crafted&&pobMod(a.id)?.source==='explicit';
-const fail=message=>({ok:false,message});
 function available(item){
   const used=usedAffixGroups(affixes(item));
   return pobModsForItem(item,undefined,used).filter(def=>item[def.side].length<3);

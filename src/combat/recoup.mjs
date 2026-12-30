@@ -63,7 +63,9 @@ export function tickRecoup(s, stats, dt = STEP) {
     s.mana = Math.min(stats.manaCap, s.mana + rates.mana * STEP);
     s.barrier = Math.min(stats.barrierMax, s.barrier + rates.es * STEP);
     for (const entry of s.recoup) entry.ticks--;
-    if (!s.recoup[0].ticks) s.recoup.shift();
+    // Clear every expired entry: shifting only the head would leave
+    // a same-tick expiry at ticks<=0 forever (permanent recoup).
+    while (s.recoup.length && s.recoup[0].ticks <= 0) s.recoup.shift();
   }
 }
 

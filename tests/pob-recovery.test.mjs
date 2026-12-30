@@ -10,7 +10,6 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {drainHit} from '../src/combat/survival.mjs';
-import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {resolveGemLevel} from '../src/skills/gem-levels.mjs';
 
 const reload = s => deserializeGame(serializeGame(s));

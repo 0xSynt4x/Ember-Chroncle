@@ -1,6 +1,7 @@
 import {FINAL_ZONE} from '../core/data.mjs';
 import {effectiveBagLimit} from './grid-layout.mjs';
 import {pobUniqueDefinition, pobUniquesForSlot, validatePobUnique} from './pob-uniques.mjs';
+import {failResult as reject} from '../core/util.mjs';
 
 export const legendChoices = (slot, level = 100, weaponType) => pobUniquesForSlot(slot, level, weaponType);
 export const legendFor = item => item?.rarity === 'unique' ? pobUniqueDefinition(item) ?? null : null;
@@ -15,7 +16,6 @@ export function legendOffer(s) {
   return {marks, markCost, ancientCost, ancient, itemLevel, canClaim:!reason, reason};
 }
 
-const reject = message => ({ok:false, message});
 export function claimLegend(s, p, generateItem) {
   const {slot, uniqueId, weaponType} = p ?? {};
   const def = typeof uniqueId === 'string' && pobUniqueDefinition(uniqueId);

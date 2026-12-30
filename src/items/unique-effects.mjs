@@ -2,7 +2,7 @@
 // follow the original text; lines tied to cut systems (movement skills;
 // trap/mine/banner wired 2026-12-27) and pure flavour return
 // {cut:true} / {flavour:true}.
-const pct = v => Number(v) / 100;
+import {pctValue as pct} from '../core/util.mjs';
 const CUT = /Leap Slam|Smoke Mine|Blink Arrow|Cyclone|Lightning Warp|Dash|Frostblink|Flame Dash|Shield Charge|Whirling Blades|Phase Run|Withering Step|Bodyswap|Flicker Strike/i;
 // B13a: "Uses both hand slots" / "Counts as Dual Wielding" are real
 // equipment mechanics (equipment-requirements / equipment-stats), and
@@ -1066,7 +1066,6 @@ const FALLBACKS = [
 // beyond the conditional context (socketed gem colours, enemy chill/shock
 // magnitude, split-line fragments) are folded in
 // src/combat/unique-conversion-ailments.mjs and cut here.
-const capType = t => t[0].toUpperCase() + t.slice(1);
 const B7_RULES = [
   // --- Conversion / gain as extra ---
   [/^Hits with this Weapon gain ([\d.]+)% of Physical Damage as Extra Cold or Lightning Damage$/,
@@ -2024,16 +2023,8 @@ const B8_UNIMPLEMENTED_LINES = [
 // （阻碍免疫×2、敌人法力吸取保护×2、移动流血×2、盟友法力回复、智慧卷轴）
 // 不在此表，保持未生效标注，原因见 plan/传奇词条未生效清单.md。
 // ---------------------------------------------------------------------------
-// 已在别处真生效、文本通道 cut 防双计：Eternal Struggle 势力标记由
-// pob-uniques hasInfluence 按词条文本判定（势力计数/对侧戒指条件）。
-const SPECIAL_IMPLEMENTED_LINES = [
-  /^Searing Exarch Item$/,
-  /^Eater of Worlds Item$/,
-  // Assailum Snipe: unique-skills tick channels socketed bow skills
-  // and reads the stage bonus from the item line.
-  /^Socketed Non-Channelling Bow Skills are Triggered by Snipe$/,
-  /^\+\d+ to maximum Snipe Stages$/,
-];
+// 已在别处真生效的词条在 SPECIAL_RULES 内以 {cut:true} 防双计
+// （势力标记、Assailum Snipe 等，见下方对应条目）。
 const SPECIAL_RULES = [
   // 陷阱/地雷/旗帜传奇恢复批（2026-12-27）：契约键见
   // src/skills/trap-mine-banner.mjs，结算在 engine 部署/引爆/触发钩子。

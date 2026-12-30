@@ -11,11 +11,10 @@ import {pobGemDisplayName} from '../skills/skill-data.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {gemIcon} from './poe-icon.mjs';
+import {escHtml as escapeHtml} from '../core/util.mjs';
 
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]));
-const colorClass = {'红': 'red', '绿': 'green', '蓝': 'blue', '白': 'white'};
+export const SOCKET_COLOR_CLASS = {'红': 'red', '绿': 'green', '蓝': 'blue', '白': 'white'};
+const colorClass = SOCKET_COLOR_CLASS;
 
 export function socketPositions(item, count) {
   const {w} = itemSize(item);

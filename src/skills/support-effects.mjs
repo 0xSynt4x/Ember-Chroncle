@@ -1,12 +1,12 @@
 // Human-readable "current effect" for a support gem at its real level/quality.
 // Numbers come straight from the engine's bonus table (supportBonuses), so the
 // text can never drift from what combat actually does. No stat table lives here.
-import {supportBonuses, supportSource, effectiveGemLevel, gemEquipmentStats} from '../core/systems.mjs';
-import {canSupport, skillFor, SUPPORTS, SUPPORT_LIMIT} from './skill-data.mjs';
+import {supportBonuses, effectiveGemLevel, gemEquipmentStats} from '../core/systems.mjs';
+import {canSupport, skillFor, SUPPORT_LIMIT} from './skill-data.mjs';
 import {gemRequirementReason} from './gem-levels.mjs';
 import {socketInfo} from '../items/sockets.mjs';
+import {percentText as pct} from '../core/util.mjs';
 
-const pct=n=>`${+(n*100).toFixed(1)}%`;
 const signed=n=>`${n>0?'+':'−'}${pct(Math.abs(n))}`;
 const rel=(a,b)=>signed(a/b-1);
 const points=n=>`${n>0?'+':'−'}${+Math.abs(n).toFixed(1)}%`;
@@ -19,20 +19,6 @@ export function supportReasonFor(s,gem,skill=skillFor(s),stats){
   return !s.supports.includes(gem.id)&&s.supports.length>=SUPPORT_LIMIT?'已连接'+SUPPORT_LIMIT+'/'+SUPPORT_LIMIT+'，请先卸下一枚':'';
 }
 
-export function supportGrantText(s, grant, stats, layout) {
-  const gem = SUPPORTS.find(entry => entry.id === grant.id);
-  const label = `${gem.name} 等级${grant.level}`;
-  const winner = supportSource(s, grant.id, stats, layout);
-  if (grant.reason) {
-    // Duplicate loser beside a manual winner reads as adopting it.
-    if (winner?.kind === 'manual' && grant.reason.startsWith('同名辅助'))
-      return `${label} · 采用手动宝石 等级${winner.level}`;
-    return `${label} · ${grant.reason}`;
-  }
-  if (winner.grant === grant) return `${label} · 生效`;
-  const source = {manual:'手动宝石', affix:'另一词缀'}[winner.kind];
-  return `${label} · 采用${source} 等级${winner.level}`;
-}
 
 // Exclude the winning support itself, including any item grant of the same
 // name. Removing a manual gem would shift sockets or leave an affix active.

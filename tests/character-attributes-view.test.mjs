@@ -43,7 +43,7 @@ test('character panel appends the current final attributes without changing pane
     'class="character-sheet-wrap"',
     'renderCharacterSheet(stats,{charges:state.charges})',
   ];
-  assert.ok(app.includes("import {renderCharacterAttributes,renderCharacterSheet} from './ui/character-attributes-view.mjs';"));
+  assert.ok(app.includes("import {renderCharacterSheet} from './ui/character-attributes-view.mjs';"));
   assert.ok(characterMarkup.includes('renderCharacterSheet(stats,{charges:state.charges})'));
   assert.ok(!characterMarkup.includes('equipment-mini'));
   const panelPositions=panelOrder.map(marker=>characterMarkup.indexOf(marker));

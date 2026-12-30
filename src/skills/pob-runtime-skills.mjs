@@ -1,24 +1,19 @@
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
-import {GEM_LEVEL_DATA,GEM_LEVEL_SOURCE_SHA256} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
-import {POB_GEM_DEFINITION_SOURCE_SHA256,POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
-import {POB_SUPPORT_GEMS,POB_SUPPORT_GEM_SOURCE_SHA256} from '../data/pob-support-gem-catalog.mjs';
+import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {pobGemRuntimeProfile} from './pob-gem-runtime-profile.mjs';
 import {pobActiveSkillEffects} from './pob-active-damage.mjs';
 export {POB_ACTIVE_DAMAGE_REGISTRY, POB_ACTIVE_DAMAGE_TESTS, pobActiveEncounter, pobActiveDamageProfile,
   pobActiveSkillEffects, pobActiveExposure, applyPobActiveDot, advancePobActiveDots} from './pob-active-damage.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
-import {effectiveGemPhaseStatus,isWiredGemId} from './gem-scope.mjs';
+import {effectiveGemPhaseStatus} from './gem-scope.mjs';
 
 const definitions = new Map(POB_GEM_DEFINITIONS
   .filter(definition => effectiveGemPhaseStatus(definition) === 'in-scope' && definition.roles.includes('active'))
   .map(definition => [definition.id, definition]));
 const skillCache = new Map();
 const vaalProfileCache = new Map();
-const displayProfileCache = new Map();
-const inScopeDefinitions = POB_GEM_DEFINITIONS.filter(definition => effectiveGemPhaseStatus(definition) === 'in-scope');
-const definitionsByEffect = new Map(inScopeDefinitions.map(definition => [definition.effectId, definition]));
-const supportCatalogById = new Map(POB_SUPPORT_GEMS.map(entry => [entry.id, entry]));
 const localizedNames = new Map(POB_PERSISTENT_EFFECT_GEMS.map(entry => [entry.id, entry.name]));
 localizedNames.set('pob-tempest-shield', '暴风之盾');
 
@@ -40,95 +35,6 @@ const weaponTypes = {
 const attackTags = new Set(['Attack']);
 const minionTags = new Set(['Minion', 'CreatesMinion', 'Offering']);
 
-function sourceAttributeRequirements(id, data, level) {
-  const sourceValues = data.attributeRequirements?.[level - 1];
-  if (sourceValues && Object.values(sourceValues).every(Number.isFinite)) {
-    return {
-      status:'present', values:{...sourceValues}, granularity:'level',
-      sourcePath:'GEM_LEVEL_DATA[' + JSON.stringify(id) + '].attributeRequirements[level - 1]',
-    };
-  }
-  return {
-    status:'sourceMissing',
-    reason:'PoB 导入记录没有逐级属性需求字段。',
-    sourcePath:'GEM_LEVEL_DATA[' + JSON.stringify(id) + '].attributeRequirements',
-  };
-}
-
-function sourceNotApplicable(sourcePath, reason) {
-  return {status:'notApplicable', reason, sourcePath};
-}
-
-function supportDisplayProfile(id, options) {
-  const catalog = supportCatalogById.get(id);
-  const data = GEM_LEVEL_DATA[id];
-  if (!catalog || (catalog.phaseStatus !== 'in-scope' && !isWiredGemId(catalog.id)) || !data?.sourceLevelRows?.length) return null;
-
-  const level = options.level ?? 1;
-  if (!Number.isInteger(level) || level < 1 || level > data.sourceLevelRows.length) {
-    throw new RangeError('PoB gem profile level must be within the imported source rows.');
-  }
-  const row = data.sourceLevelRows[level - 1];
-  const definition = definitionsByEffect.get(catalog.effectId);
-  const source = data.source ?? catalog.source;
-  const sourcePath = 'PathOfBuilding-dev/src/Data/' + source;
-  const sourceCost = row.sourceFields.cost;
-  const manaMultiplier = row.sourceFields.manaMultiplier;
-  const sourceFieldStatus = structuredClone(data.sourceFieldStatus ?? {});
-  const supportHash = POB_SUPPORT_GEM_SOURCE_SHA256[source];
-  const gemHash = POB_GEM_DEFINITION_SOURCE_SHA256['PathOfBuilding-dev/src/Data/Gems.lua'];
-
-  return {
-    id,
-    metadataId:definition?.metadataId ?? catalog.metadataId,
-    effectId:catalog.effectId,
-    name:definition?.name ?? catalog.name,
-    roles:definition?.roles ?? ['support'],
-    category:definition?.definitionCategory ?? 'support',
-    phaseStatus:isWiredGemId(catalog.id) ? 'in-scope' : catalog.phaseStatus,
-    phaseReason:catalog.phaseReason,
-    level,
-    levelRequirement:data.requirements?.[level - 1] ?? row.levelRequirement,
-    levelRequirements:[...(data.requirements ?? [])],
-    gemAttributeRequirements:structuredClone(data.sourceGem?.requirements ?? data.sourceRequirements ?? null),
-    attributeRequirements:sourceAttributeRequirements(id, data, level),
-    quality:options.quality ?? 0,
-    actorLevel:options.actorLevel,
-    tags:[...(definition?.tags ?? catalog.sourceFields.tags)],
-    skillTypes:[...(data.sourceSkillDefinition?.skillTypes ?? [])],
-    costs:{
-      costTable:sourceCost === undefined
-        ? sourceNotApplicable(sourcePath, 'PoB 辅助宝石不使用主动技能基础费用。')
-        : {status:'present', values:{...sourceCost}, sourcePath},
-      resources:{},
-      manaMultiplier:manaMultiplier === undefined
-        ? {status:'sourceMissing', reason:'PoB 等级行没有魔力倍率字段。', sourcePath}
-        : {status:'present', value:manaMultiplier, sourcePath},
-    },
-    reservation:Object.fromEntries([
-      'manaReservationPercent', 'lifeReservationPercent', 'manaReservationFlat',
-      'lifeReservationFlat', 'reservationPercent',
-    ].map(key => [key, sourceNotApplicable(sourcePath, 'PoB 辅助宝石不使用保留字段。')])),
-    source:source,
-    sourceBacked:true,
-    attributeColors:[...(definition?.attributeColors ?? catalog.sourceFields.gemColor)],
-    attributeColorSourceStatus:definition?.attributeColorSourceStatus ?? 'source',
-    levelCap:Math.min(20, data.naturalMaxLevel ?? data.sourceLevelRows.length),
-    sourceEvidence:{
-      gemDefinitionPath:'PathOfBuilding-dev/src/Data/Gems.lua',
-      skillDefinitionPath:sourcePath,
-      skillDefinitionRelativePath:source,
-      gemDefinitionHash:gemHash,
-      skillDefinitionHash:GEM_LEVEL_SOURCE_SHA256[sourcePath] ?? supportHash ?? null,
-      sourceFieldStatus,
-      sourceLevelRow:structuredClone(row),
-      sourceCatalogId:catalog.id,
-      sourceCatalogFields:structuredClone(catalog.sourceFields),
-    },
-  };
-}
-
-/** Return source-backed display fields for an active, persistent, or support gem. */
 
 function inferredTags(definition, source) {
   const tags = new Set();

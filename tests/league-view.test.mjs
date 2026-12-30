@@ -6,7 +6,7 @@ import {
 import {
   LEAGUE_PANELS, createLeagueState,
 } from '../src/game/league-panels.mjs';
-import {LEAGUE_ENCOUNTERS, rollEncounter} from '../src/game/league-encounters.mjs';
+import {LEAGUE_ENCOUNTERS} from '../src/game/league-encounters.mjs';
 import {
   createEldritchAtlas, createAltarRun, rollAltar, chooseAltar,
 } from '../src/game/eldritch-atlas.mjs';

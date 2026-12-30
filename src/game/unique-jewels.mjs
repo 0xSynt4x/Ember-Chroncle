@@ -23,6 +23,7 @@ import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {isForbiddenJewel, forbiddenDisplayLines, validForbiddenJewel} from './forbidden-jewels.mjs';
+import {pctValue as pct} from '../core/util.mjs';
 
 export {uniqueJewelDef};
 
@@ -217,7 +218,6 @@ export function validUniqueJewel(jewel) {
 // ---------------------------------------------------------------------------
 // Settlement
 // ---------------------------------------------------------------------------
-const pct = v => Number(v) / 100;
 const nodeById = new Map(TREE_NODES.map(node => [node.id, node]));
 
 // Environment shared by every unique jewel settled in one jewelStats call.

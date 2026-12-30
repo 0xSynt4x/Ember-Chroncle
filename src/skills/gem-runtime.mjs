@@ -1,4 +1,5 @@
 import {pobRuntimeVaalProfile} from './pob-runtime-skills.mjs';
+import {isRecord} from '../core/util.mjs';
 
 const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSouls', 'storedUses', 'reservationPool', 'trapCharges', 'trapChargeTimer',
   // Stored cooldown uses (Second Wind / Echoes of Creation): charges
@@ -8,7 +9,6 @@ const runtimeFields = ['actionTimer', 'cooldownRemaining', 'castCount', 'vaalSou
 // Cooldown traps store 3 uses (PoE original); charges refill one by one.
 export const TRAP_CHARGE_CAP = 3;
 const runtimePools = new Set(['mana', 'life', 'none']);
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isPlainRecord = value => isRecord(value) &&
   (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 

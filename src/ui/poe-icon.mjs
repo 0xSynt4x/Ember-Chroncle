@@ -4,7 +4,7 @@
 // hand-drawn fallback art.
 import {
   POE_ICONS_GEM, POE_ICONS_CURRENCY, POE_ICONS_FLASK, POE_ICONS_UNIQUEFLASK,
-  POE_ICONS_BASE, POE_ICONS_UNIQUE,
+  POE_ICONS_BASE, POE_ICONS_UNIQUE, POE_ICONS_UNIQUEJEWEL,
 } from '../data/poe-icons.mjs';
 import {LEAGUE_ICONS} from '../data/league-icons.mjs';
 
@@ -27,3 +27,6 @@ const uniqueByEnglish = new Map(Object.keys(POE_ICONS_UNIQUE)
 export const uniqueIconByEnglish = english =>
   img(POE_ICONS_UNIQUE[uniqueByEnglish.get(english)], 'poe-icon-gear');
 export const flaskBaseIcon = baseId => img(POE_ICONS_FLASK[baseId], 'poe-icon-flask');
+// Unique jewel art by def id (jewel.unique); '' for non-unique or
+// variant defs without their own fetched icon (caller keeps text).
+export const jewelIcon = uniqueId => img(POE_ICONS_UNIQUEJEWEL[uniqueId], 'poe-icon-jewel');

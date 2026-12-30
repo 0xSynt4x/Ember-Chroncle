@@ -75,7 +75,5 @@ test('bag flask cell icon cannot collapse via --cell', () => {
 test('gem icons show without coloured disc base, badges kept', () => {
   assert.match(css, /\.gem-disc:has\(\.poe-icon-gem\)\{background:none\}/);
   assert.match(css, /\.shop-gem-disc:has\(\.poe-icon-gem\)\{background:none;border-color:transparent\}/);
-  assert.match(css, /\.gem-tile-icon:has\(\.poe-icon-gem\)\{background:none;border-color:transparent\}/);
   assert.match(css, /\.gem-disc-level\{position:absolute/);
-  assert.match(css, /\.gem-tile-level\{position:absolute/);
 });

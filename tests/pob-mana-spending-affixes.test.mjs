@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHARGE_TYPES, consumeCharges} from '../src/combat/charges.mjs';
-import {SKILLS} from '../src/skills/skill-data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {ITEM_BASES, applyBase} from '../src/items/item-bases.mjs';
 import {makePobMod, pobMod, pobModStats, pobModText} from '../src/items/pob-mods.mjs';
 import {paySkillCost} from '../src/combat/survival.mjs';
-import {skillWeaponReason} from '../src/skills/skill-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
-import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {gemCostInfo} from '../src/core/systems.mjs';

@@ -2,10 +2,10 @@ import {calculateAilmentRates, hitConversionModifiers, scaleHitPackets, allowsDa
 import {activeSource, damageGems, sourceTiming} from './pob-active-source.mjs';
 import {pobActiveEncounter, applyPobActiveDot} from './pob-active-damage.mjs';
 import {baneLinkedHexes} from './curse-gems.mjs';
+import {capitalize as startsWithUppercase} from '../core/util.mjs';
 
 const gems = new Map(damageGems.map(gem => [gem.id, gem]));
 const types = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
-const startsWithUppercase = type => type[0].toUpperCase() + type.slice(1);
 const count = value => Math.max(0, Math.trunc(value || 0));
 
 function weaponParts(hand) {

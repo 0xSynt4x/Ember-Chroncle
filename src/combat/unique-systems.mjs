@@ -1,9 +1,9 @@
-import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
+import {mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
-import {empoweredAttackCount} from '../skills/active-effects.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
+import {equippedUniques as equipped, findUniqueLines as findLines, hasUniqueLine as has, rolledUniqueValue as rolled, sumRolledUnique as sumRolled} from './unique-lines.mjs';
 const CORRUPTION_LINES = new Map(POB_CORRUPTION_ROWS.map(row => [row[0], row[1]]));
 
 // B8: system-linkage unique lines the text channel cannot settle alone:
@@ -325,35 +325,6 @@ const LINES = {
 
 };
 
-function equipped(s) {
-  return Object.entries(mirroredEquipment(s))
-    .filter(([, item]) => item)
-    .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
-    .filter(entry => entry.def);
-}
-function findLines(s, pattern) {
-  const out = [];
-  for (const {slot, item, def} of equipped(s)) {
-    def.lines.forEach((line, index) => {
-      const match = line.text.match(pattern);
-      if (match) out.push({slot, item, text: line.text, match,
-        values: item.uniqueValues?.[index] ?? []});
-    });
-  }
-  return out;
-}
-const has = (s, pattern) => findLines(s, pattern).length > 0;
-function rolled(entry, captureIndex = 1, valueIndex = 0) {
-  const value = entry?.values?.[valueIndex];
-  if (Number.isFinite(value)) return value;
-  const capture = entry?.match?.[captureIndex] ?? '';
-  const range = String(capture).match(/^(-?[\d.]+)-(-?[\d.]+)$/);
-  if (range) return (Number(range[1]) + Number(range[2])) / 2;
-  return Number(capture) || 0;
-}
-const sumRolled = (s, pattern, captureIndex = 1, valueIndex = 0) =>
-  findLines(s, pattern).reduce((sum, entry) =>
-    sum + rolled(entry, captureIndex, valueIndex), 0);
 
 // ---------------------------------------------------------------------------
 // State

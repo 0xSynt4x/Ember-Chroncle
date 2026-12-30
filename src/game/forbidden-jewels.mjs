@@ -3,7 +3,6 @@
 // 相同、且该节点属于玩家职业的升华时，分配该节点（已分配则不重复
 // 生效）。单颗不生效。限制每种最多镶嵌 1 颗（原版 Limited to: 1）。
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
-import {ASC_POB_NAME} from '../core/passive-points.mjs';
 import {ascNodeExtraStats} from './ascendancy-effects.mjs';
 
 // 职业 -> 其升华（PoB 名）。贵族只有 Ascendant，其节点不进禁忌池

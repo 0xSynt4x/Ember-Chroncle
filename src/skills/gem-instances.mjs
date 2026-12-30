@@ -5,6 +5,7 @@ import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {RETALIATION_DISCARDED_IDS,WIRED_GEM_IDS} from './gem-scope.mjs';
+import {isRecord} from '../core/util.mjs';
 
 // Keep the instance layer independent of engine, systems and socket operations.
 // Static catalog entries extend the runtime definitions as the catalog grows.
@@ -82,7 +83,6 @@ if (definitionsById.has('summon') && !definitionsById.has('summon-skeletons')) {
 /** Static definitions currently available for gem instances, keyed by definition ID. */
 export const GEM_DEFINITIONS = Object.freeze(Object.fromEntries(definitionsById));
 
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Return a static gem definition, or null when its definition ID is unknown. */
 export function gemDefinition(definitionId) {

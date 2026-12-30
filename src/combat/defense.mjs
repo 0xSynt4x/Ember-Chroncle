@@ -4,6 +4,7 @@ import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,c
 import {monsterModEffects} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
+import {capitalize as capType} from '../core/util.mjs';
 
 // Enemy base defence follows Path of Building (vendor v2.67.2,
 // src/Modules/ConfigOptions.lua "Is the enemy a Boss?"): ordinary monsters
@@ -213,7 +214,6 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(e[dummyMeter]&&sum)for(const [type,value] of Object.entries(result.parts))e[dummyMeter].parts[type]+=dealt*(value+(type==='chaos'?extra:0))/sum;
   return dealt;
 }
-const capType=type=>type[0].toUpperCase()+type.slice(1);
 // "% of X Damage taken as Y Damage" for every channel pair. Fractions for
 // one source channel are scaled down together when they exceed 100%.
 export function shiftDamageTaken(parts,r){

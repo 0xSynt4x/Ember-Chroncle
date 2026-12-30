@@ -1,9 +1,9 @@
 import {claimOffline,perform} from '../core/engine.mjs';
 import {forecastMeter} from '../core/idle-plans.mjs';
+import {failResult as fail} from '../core/util.mjs';
 
 const flags=['autoAdvance','autoMaps','autoFlask','autoSalvage'];
 const locked=s=>!!(s.activeMap||s.expedition?.run);
-const fail=message=>({ok:false,message});
 export function planAction(s,op,arg){
   const plans=s.idlePlans;
   if(op!=='remove'&&locked(s))return fail('请先结束地图或远征。');

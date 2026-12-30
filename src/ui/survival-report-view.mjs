@@ -1,5 +1,4 @@
-const types = {physical:'物理', fire:'火焰', cold:'冰霜', lightning:'闪电', chaos:'混沌'};
-const fmt = new Intl.NumberFormat('zh-CN', {maximumFractionDigits:2}).format;
+import {DAMAGE_TYPE_NAMES as types, formatNumber2 as fmt} from '../core/util.mjs';
 const percent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:2}).format;
 const threshold = value => value === Infinity ? '免疫' : fmt(value);
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
-import {createGame,generateItem,perform,serializeGame,deserializeGame,craftPreflight} from '../src/core/engine.mjs';
+import {generateItem, perform, serializeGame, deserializeGame, craftPreflight} from '../src/core/engine.mjs';
 import {createTestGame} from './helpers.mjs';
 
 function game(seed=777){

@@ -19,8 +19,8 @@ import {gemIcon,currencyIcon,gearIconImg,flaskIcon,leagueIcon,
 import {vendorRecipeStatus,stagedOffer} from '../items/vendor-recipes.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
 import {hasSocketedGems} from '../items/socket-layout.mjs';
+import {escHtml as esc} from '../core/util.mjs';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
 
 // Recipe material/result icon descriptor -> real icon or glyph disc.

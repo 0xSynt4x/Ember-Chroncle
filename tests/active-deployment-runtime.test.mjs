@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
-import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function activeSkillCharacter(definitionId, seed) {

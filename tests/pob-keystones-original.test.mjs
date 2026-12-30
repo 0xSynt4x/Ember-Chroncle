@@ -4,9 +4,9 @@ import {advanceGame,createGame,generateItem,getStats,perform,pointBlankMore,seri
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {TREE_NODES} from '../src/core/talent-tree.mjs';
 import {dotMultiplier,perfectAgonyDotBonus} from '../src/combat/conversion.mjs';
-import {incomingParts,outgoing} from '../src/combat/defense.mjs';
+import {incomingParts} from '../src/combat/defense.mjs';
 import {drainHit,paymentPool,tickRecovery} from '../src/combat/survival.mjs';
-import {explodeLowLifeMinions,woundAlly} from '../src/combat/allies.mjs';
+import {explodeLowLifeMinions} from '../src/combat/allies.mjs';
 import {inflictPlayerAilment} from '../src/combat/player-ailments.mjs';
 
 // The formerly adapted nodes, restored to the original PoB 3.19 keystone

@@ -3,6 +3,7 @@ import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {allyMode,allyCapacity,allyClock,placementDelay} from '../combat/allies.mjs';
 import {minionEquipmentFor} from '../skills/minion-equipment.mjs';
 import {DEFAULT_SPECTRE_ID,SPECTRE_CATALOG} from '../data/spectre-catalog.mjs';
+import {escHtml as escape} from '../core/util.mjs';
 
 const modes={off:'关闭',pack:'侍从小队',totem:'代施图腾'};
 const kindNames={
@@ -318,7 +319,6 @@ export function allyText(s,stats={}){
 
 export function allyView(s,access={},stats={}){
   const allies=s.allies||{},mode=allyMode(s)||'off',source=selectedSource(s,stats);
-  const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
   const status=escape(allyText(s,stats));
   const recallRemaining=Math.max(0,(Number(allies.recallAt)||0)-(Number(s.elapsed)||0));
   const recallDisabled=!allies.units?.length||recallRemaining>0;

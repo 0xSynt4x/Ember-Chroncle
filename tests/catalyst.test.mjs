@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CURRENCIES} from '../src/core/data.mjs';
-import {createGame,generateItem,perform,serializeGame,deserializeGame} from '../src/core/engine.mjs';
+import {generateItem, perform, serializeGame, deserializeGame} from '../src/core/engine.mjs';
 import {createTestGame as createGameFixture} from './helpers.mjs';
 
 // Catalysts, the invented essence, the invented veiled stone and the

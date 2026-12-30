@@ -4,9 +4,9 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {gemLevelCap, gemXpForLevel} from '../skills/gem-instances.mjs';
 import {RATIO_STATS, STAT_NAMES} from '../core/data.mjs';
 import {gemDisplayModel} from './gem-display.mjs';
+import {escHtml as esc, formatNumber2 as num} from '../core/util.mjs';
 
-const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const num=value=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(value);
+
 
 function installedPersistentGems(state) {
   const supported = new Set(POB_PERSISTENT_EFFECT_GEMS.map(gem => gem.id));

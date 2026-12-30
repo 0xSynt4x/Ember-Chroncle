@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TREE_NODES, ZONES} from '../src/core/data.mjs';
+import {ZONES} from '../src/core/data.mjs';
 import {advanceGame, claimOffline, createGame, deserializeGame, getStats, perform, serializeGame, survivalReport} from '../src/core/engine.mjs';
 import {grantMechanicTalent} from './mechanic-sources.mjs';
 import {tickRecovery} from '../src/combat/survival.mjs';
-import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
-import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 function start(effect) {
   const s=createGame('witch',507);

@@ -8,7 +8,7 @@ import {supportBonuses} from '../src/core/systems.mjs';
 import {SUPPORTS} from '../src/skills/skill-data.mjs';
 import {supportEffectLine} from '../src/skills/support-effects.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
-import {linkSupports,prepareSupportSockets,setGemInstanceProgress} from './support-fixtures.mjs';
+import {linkSupports, setGemInstanceProgress} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';

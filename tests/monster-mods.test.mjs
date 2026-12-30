@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MONSTER_MODS,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName,monsterRarityColor} from '../src/combat/monster-mods.mjs';
-import {enemyDefense,strike} from '../src/combat/defense.mjs';
-import {createGame,advanceGame,getStats} from '../src/core/engine.mjs';
+import {enemyDefense} from '../src/combat/defense.mjs';
+import {createGame, advanceGame} from '../src/core/engine.mjs';
 
 const seeded = seed => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 

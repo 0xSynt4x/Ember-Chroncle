@@ -19,15 +19,9 @@
 // 消耗 1 次掷数量，枯疫油命中后再消耗 1 次按权重掷油种。同一种子
 // 序列结果完全确定。
 
-const freeze = value => {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 // 仿品传奇掉落口径：只在普通传奇池，不设单独直掉条目。
+import {freezeDeep as freeze, drawUnit as draw} from '../core/util.mjs';
 export const REPLICA_DROP_POLICY = freeze({
   pool: 'normal-unique',
   separateRoll: false,
@@ -113,12 +107,6 @@ export const ELDRITCH_INVITATION_DROPS = freeze([
   { id: 'screaming', label: '尖啸请柬', influence: 'eater', bossId: 'eater-of-worlds', dropsAt: 28 },
 ]);
 
-function draw(rng) {
-  const value = rng();
-  if (!Number.isFinite(value) || value < 0 || value >= 1)
-    throw RangeError('rng() 必须返回 [0,1) 的有限数。');
-  return value;
-}
 
 function checkRng(rng) {
   if (typeof rng !== 'function') throw TypeError('rng 必须是函数。');

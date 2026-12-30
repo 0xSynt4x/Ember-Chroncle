@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,perform,advanceGame,getStats} from '../src/core/engine.mjs';
-import {flaskShouldDrink,defaultFlaskConfig,flaskChargesMax} from '../src/items/flasks.mjs';
+import {flaskShouldDrink, defaultFlaskConfig} from '../src/items/flasks.mjs';
 import {wardrobe,bagSettingsPanel} from '../src/items/wardrobe.mjs';
 
 const flask=(id,baseId)=>({id,baseId,name:baseId,level:1,rarity:'normal',quality:0,affixes:[]});

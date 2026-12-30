@@ -8,10 +8,10 @@
 // reported as such, never converted into a generic damage bonus
 // (repo AGENTS.md). Trap/mine/banner lines map into the contract in
 // src/skills/trap-mine-banner.mjs, settled by the engine.
-const pct = v => Number(v) / 100;
 // Rule forms: [regex, fn(match) -> {stats?, conditions?, text}]
 // conditions entries: {tags:[...]} or {stance:'blood'|'sand'} plus stats,
 // evaluated by passiveStats in src/data/pob-passive-effects.mjs.
+import {pctValue as pct} from '../core/util.mjs';
 const S = (stats, text) => ({stats, text});
 const C = (cond, stats, text) => ({conditions: [{...cond, stats}], text});
 const RULES = [

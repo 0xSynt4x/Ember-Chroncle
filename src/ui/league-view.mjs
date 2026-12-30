@@ -16,9 +16,8 @@ import {
   ELDRITCH_INFLUENCES, ELDRITCH_BOSSES, ELDRITCH_INVITATIONS,
   influenceProgress, canEnterBoss,
 } from '../game/eldritch-atlas.mjs';
+import {escHtml as esc} from '../core/util.mjs';
 
-const esc = v => String(v ?? '').replace(/[&<>"']/g,
-  c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 const PANEL_ICON_KEYS = {
   essence: 'essences:hatred-7', anoint: 'oils:golden', harvest: 'lifeforce:wild',
@@ -77,7 +76,6 @@ function selectedTarget(state) {
 }
 
 // ---- 工艺面板 ----
-const ESSENCE_TIER_NAMES = ['全部', '低语', '嘶吼', '尖啸', '咆哮', '怒吼', '震怒', '震耳', '特殊'];
 
 function essenceBody(state) {
   // 官方精华仓库页逐格对位（2026-12-30 用户贴图）：12 列格阵，

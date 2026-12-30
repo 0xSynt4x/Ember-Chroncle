@@ -28,6 +28,7 @@ import {pathOriginStartIds} from '../core/passive-points.mjs';
 import {uniqueJewelDef} from '../data/unique-jewel-data.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
 import {recentWarcryCount} from '../skills/active-effects.mjs';
+import {pctValue as pct} from '../core/util.mjs';
 
 export const RADIUS_TIERS = {
   small: {inner: 0, outer: 432, label: '小'},
@@ -430,7 +431,6 @@ export function radiusNodeEffects(s, baseStats) {
 }
 
 // --- Line settlement ------------------------------------------------------
-const pct = value => Number(value) / 100;
 const skillIs = (env, ids) => ids.includes(env.skill?.id);
 const weaponTypes = env => [env.s?.equipment?.weapon?.weaponType,
   env.s?.equipment?.offhand?.weaponType].filter(Boolean);

@@ -5,7 +5,7 @@ import {applyExtraCraft} from '../src/items/currency-crafting.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 import {applyPobUnique, POB_UNIQUES, pobUniquesForSlot} from '../src/items/pob-uniques.mjs';
 import {effectiveSupports, gemColors, socketColorMatches, socketInfo, validateSockets} from '../src/items/sockets.mjs';
-import {perform, createGame, getStats} from '../src/core/engine.mjs';
+import {perform, createGame} from '../src/core/engine.mjs';
 import {gemCostInfo} from '../src/core/systems.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {syncUniqueSockets} from '../src/items/unique-sockets.mjs';

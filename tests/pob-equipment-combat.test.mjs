@@ -10,7 +10,6 @@ import {drainHit} from '../src/combat/survival.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {grantMechanicGem, grantMechanicTalent} from './mechanic-sources.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const low = () => 0;

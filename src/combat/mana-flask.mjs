@@ -1,4 +1,5 @@
 import {lifeRecoveryLimit} from './recoup.mjs';
+import {round3 as round} from '../core/util.mjs';
 
 // PoB 3.29, Data/Bases/flask.lua, subType = Mana. Level 1 has no requirement.
 const bases = [
@@ -9,7 +10,6 @@ const bases = [
 ].map(([level, mana, duration, chargesUsed, chargesMax]) =>
   Object.freeze({level, mana, duration, chargesUsed, chargesMax}));
 
-const round = value => Math.round(value * 1000) / 1000;
 
 export function manaFlaskBase(level) {
   return bases.findLast(base => level >= base.level);

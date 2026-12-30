@@ -1,7 +1,7 @@
 import {SKILLS,SUPPORTS,ZONES,FINAL_ZONE,MAP_MODS,CURRENCIES} from './data.mjs';
 import {SHARD_ORBS} from '../data/currency-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
-import {monsterBaseExperience} from '../data/monster-data.mjs';
+import {monsterBaseExperience,MONSTER_BASE_CRIT_CHANCE,MONSTER_BASE_CRIT_EXTRA} from '../data/monster-data.mjs';
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
 import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
@@ -20,9 +20,9 @@ import {RETALIATION_DISCARDED_IDS,effectiveGemPhaseStatus} from '../skills/gem-s
 import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/pob-support-runtime.mjs';
 import {LOOT_TUNING} from './loot-tuning.mjs';
 import {exertingWarcryCount} from '../skills/active-effects.mjs';
+import {clamp} from './util.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const GEM_IDS=[...new Set([
   ...SKILLS.map(g=>g.id),
   ...SUPPORTS.map(g=>g.id).filter(id=>!RETALIATION_DISCARDED_IDS.has(id)),
@@ -538,8 +538,8 @@ export function mapBonuses(s,map=s.activeMap?.item){
   b.enemyExtraAs={fire:b.extraFire,cold:b.extraCold,lightning:b.extraLightning,chaos:b.extraChaos};
   if(b.critIncrease){
     // PoB ConfigOptions.lua and the monster constants in Misc.lua.
-    b.enemyCritChance=.05*(1+b.critIncrease);
-    b.enemyCritExtra=.3+critBonus(map.tier,b.critIncrease);
+    b.enemyCritChance=MONSTER_BASE_CRIT_CHANCE*(1+b.critIncrease);
+    b.enemyCritExtra=MONSTER_BASE_CRIT_EXTRA+critBonus(map.tier,b.critIncrease);
   }
   return b;
 }

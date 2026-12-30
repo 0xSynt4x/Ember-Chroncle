@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLASSES,SLOTS,SKILLS,SUPPORTS,TREE_NODES} from '../src/core/data.mjs';
+import {SLOTS, SKILLS, SUPPORTS, TREE_NODES} from '../src/core/data.mjs';
 import {createGame,generateItem,getStats,perform,advanceGame,claimOffline,craftPreflight,lootReplacementTarget} from '../src/core/engine.mjs';
 import {supportBonuses} from '../src/core/systems.mjs';
 import {canSupport} from '../src/skills/skill-data.mjs';
@@ -8,7 +8,6 @@ import {CLASS_START_NODES,shortestTalentRoute} from '../src/core/talent-tree.mjs
 import {CharacterStore,CHARACTER_KEY,CHARACTER_SCHEMA} from '../src/core/character-store.mjs';
 import {createTestGame} from './helpers.mjs';
 import {linkSupports,setGemInstanceProgress} from './support-fixtures.mjs';
-import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';

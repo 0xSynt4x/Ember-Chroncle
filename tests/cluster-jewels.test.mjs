@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,perform,getStats,serializeGame,deserializeGame,passivePoints} from '../src/core/engine.mjs';
-import {SOCKETS,rollJewel,rollClusterJewel,jewelStats,validateJewels,
-  clusterNodeList,clusterNotables,jewelLines} from '../src/game/jewels.mjs';
+import {SOCKETS, rollJewel, rollClusterJewel, validateJewels, clusterNodeList, clusterNotables, jewelLines} from '../src/game/jewels.mjs';
 import {CLUSTER_SIZES,CLUSTER_NOTABLES,CLUSTER_KEYSTONES,CLUSTER_MODS}
   from '../src/data/cluster-jewel-data.mjs';
 

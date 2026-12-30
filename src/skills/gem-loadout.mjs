@@ -8,9 +8,8 @@ import {itemSupportGems} from '../items/pob-mods.mjs';
 const socketColorByName = {red: '红', green: '绿', blue: '蓝'};
 
 const equipmentOrder = SLOTS.map(({id}) => id);
-const socketColorNames = {red: '红', green: '绿', blue: '蓝'};
 const definitionColors = definition => (definition?.attributeColors ?? [])
-  .map(color => socketColorNames[color]).filter(Boolean);
+  .map(color => socketColorByName[color]).filter(Boolean);
 
 export {gemDefinition};
 export const equipmentSlotOrder = Object.freeze([...equipmentOrder]);

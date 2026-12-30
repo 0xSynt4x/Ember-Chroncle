@@ -1,8 +1,6 @@
-import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
-import {empoweredAttackCount} from '../skills/active-effects.mjs';
-import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges,
-  loseOneCharge} from './charges.mjs';
+import {altChargeCount, grantChargesToMax, grantSkillCharge, loseAllCharges, loseOneCharge} from './charges.mjs';
+import {equippedUniques as equipped, findUniqueLines as findLines, hasUniqueLine as has, rolledUniqueValue as rolled, sumRolledUnique as sumRolled} from './unique-lines.mjs';
 
 // B6: charge-adjacent unique state systems and event procs that the
 // text-only channel in unique-effects.mjs cannot settle: Rampage, Crab
@@ -266,36 +264,6 @@ const LINES = {
   poisonAtMaxFrenzy: /^Attacks have ([\d.]+)% chance to Poison while at maximum Frenzy Charges$/,
 };
 
-function equipped(s) {
-  return Object.entries(mirroredEquipment(s))
-    .filter(([, item]) => item)
-    .map(([slot, item]) => ({slot, item, def: pobUniqueDefinition(item)}))
-    .filter(entry => entry.def);
-}
-// All equipped lines matching a pattern: [{slot, item, text, match, values}]
-function findLines(s, pattern) {
-  const out = [];
-  for (const {slot, item, def} of equipped(s)) {
-    def.lines.forEach((line, index) => {
-      const match = line.text.match(pattern);
-      if (match) out.push({slot, item, text: line.text, match, values: item.uniqueValues?.[index] ?? []});
-    });
-  }
-  return out;
-}
-const has = (s, pattern) => findLines(s, pattern).length > 0;
-// Rolled value of a "(a-b)" capture: uniqueValues carries the roll; fall
-// back to the range midpoint when no roll is recorded.
-function rolled(entry, captureIndex = 1, valueIndex = 0) {
-  const value = entry?.values?.[valueIndex];
-  if (Number.isFinite(value)) return value;
-  const capture = entry?.match?.[captureIndex] ?? '';
-  const range = String(capture).match(/^(-?[\d.]+)-(-?[\d.]+)$/);
-  if (range) return (Number(range[1]) + Number(range[2])) / 2;
-  return Number(capture) || 0;
-}
-const sumRolled = (s, pattern, captureIndex = 1, valueIndex = 0) =>
-  findLines(s, pattern).reduce((sum, entry) => sum + rolled(entry, captureIndex, valueIndex), 0);
 
 export function newUniqueStates() {
   return {

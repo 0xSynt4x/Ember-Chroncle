@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {CURRENCIES,SLOTS} from '../src/core/data.mjs';
 import {CURRENCY_GROUPS} from '../src/data/currency-data.mjs';
 import {createGame,generateItem,perform,getStats,advanceGame,claimOffline,serializeGame,deserializeGame} from '../src/core/engine.mjs';
-import {grantGemXp,supportBonuses,rollCurrencyDrops} from '../src/core/systems.mjs';
+import {grantGemXp, supportBonuses} from '../src/core/systems.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {linkSupports,compatibleSkillFor} from './support-fixtures.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';

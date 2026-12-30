@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceGame,createGame,generateItem,getStats,perform} from '../src/core/engine.mjs';
 import {createGemInstance,isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
-import {applyLinkGems,linkBuffs,equippedLinkGems} from '../src/skills/link-gems.mjs';
+import {applyLinkGems, linkBuffs} from '../src/skills/link-gems.mjs';
 import {supportBonuses} from '../src/core/systems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 

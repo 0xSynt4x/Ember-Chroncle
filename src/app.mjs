@@ -1,13 +1,12 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
-import {wardrobe,bagCard,bagItems,bagSettingsPanel,emptyBag,itemDetail,influenceName,gridCell,organizeBag,implicitLineCount} from './items/wardrobe.mjs';
+import {wardrobe, bagItems, bagSettingsPanel, itemDetail, influenceName, gridCell, organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
-import {shopView,shopPageView,shopGemTip} from './ui/shop-view.mjs';
+import {shopPageView, shopGemTip} from './ui/shop-view.mjs';
 import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
 import {shopEntry} from './items/shop.mjs';
 import {stageRecipeInputs,vendorRecipeStatus} from './items/vendor-recipes.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
-import {CURRENCY_GROUPS} from './data/currency-data.mjs';
-import {LOOT_FILTER_PRESETS,LOOT_FILTER_PRESET_SOURCE,lootFilterPreset} from './data/loot-filter-presets.mjs';
+import {LOOT_FILTER_PRESETS, LOOT_FILTER_PRESET_SOURCE, lootFilterPreset} from './data/loot-filter-presets.mjs';
 import {awakeningCandidates} from './items/currency-crafting.mjs';
 import {makeSandbox,sandboxEntry,sandboxBanner} from './core/sandbox.mjs';
 import {gearView,editGear,filterGearBases,updateGearTiers} from './core/sandbox-gear.mjs';
@@ -46,8 +45,8 @@ import {enemyCritMultiplier} from './combat/player-ailments.mjs';
 import {stageStatusDock} from './ui/stage-status.mjs';
 
 import {gemProgress,gemXpForLevel,effectiveGemLevel,currentArea,mapBonuses,experienceRewards,experienceSafeRange} from './core/systems.mjs';
-import {CLASS_RULES,WEAPON_TYPES} from './core/class-rules.mjs';
-import {CLASS_START_NODES,rankedTalentSearch} from './core/talent-tree.mjs';
+import {CLASS_RULES} from './core/class-rules.mjs';
+import {CLASS_START_NODES} from './core/talent-tree.mjs';
 import {masteryClusters,masteryUnlocked,masteryEffect,clusterForGroup,masterySelectable} from './core/mastery.mjs';
 import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,rarityShares} from './core/loot-tuning.mjs';
 import {createTalentView} from './ui/talent-view.mjs';
@@ -63,26 +62,24 @@ import {SALVAGE_MODES,refundCost,isRingSlot} from './core/engine.mjs';
 import {auraView} from './ui/aura-view.mjs';
 import {defenseRows,mitigationText,defenseView} from './ui/defense-view.mjs';
 import {impaleText,impaleView} from './ui/impale-view.mjs';
-import {affixes,usedAffixGroups} from './items/source-mods.mjs';
-import {pobSpecialModsForItem,pobModText,isPobRestrictionAffix} from './items/pob-mods.mjs';
-import {pobUniqueLines} from './items/pob-uniques.mjs';
-import {craftStageView,craftPanelTabs,CONFIRM_CURRENCIES,diffRolls} from './ui/craft-stage-view.mjs';
+import {affixes} from './items/source-mods.mjs';
+import {pobModText} from './items/pob-mods.mjs';
+import {craftStageView, craftPanelTabs, CONFIRM_CURRENCIES, diffRolls} from './ui/craft-stage-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
 import {hasSocketedGems} from './items/socket-layout.mjs';
 import {skillFor} from './skills/skill-data.mjs';
 import {recoupRates} from './combat/recoup.mjs';
-import {allyView,allyText,hasMinionSkill} from './ui/ally-view.mjs';
+import {allyView, allyText} from './ui/ally-view.mjs';
 import {outgoing} from './combat/defense.mjs';
 import {canRecharge,paymentPool} from './combat/survival.mjs';
 import {damageView} from './ui/damage-view.mjs';
-import {renderCharacterAttributes,renderCharacterSheet} from './ui/character-attributes-view.mjs';
+import {renderCharacterSheet} from './ui/character-attributes-view.mjs';
 import {gemWarehouseView,gemSelectionState,gemInstanceTip,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
+import {escHtml as esc, percentText as pct, RARITY_NAMES as rarityNames} from './core/util.mjs';
 
 const $=selector=>document.querySelector(selector);
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const numberFormat=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1});
 const num=n=>numberFormat.format(n);
-const pct=n=>`${+(n*100).toFixed(1)}%`;
 function experienceDescription(map=state.activeMap?.item){const xp=experienceRewards(state,map);return `区域 Lv.${xp.areaLevel} · 等级差经验 ${pct(xp.multiplier)} · 普通怪 ${xp.normal} / 首领 ${xp.boss} 经验${xp.multiplier<1?' · 等级差较大，经验已衰减':''}`;}
 let tooltipId=0;
 function hint(text,label='查看说明'){
@@ -100,7 +97,6 @@ function combatRiskData(stats=getStats(state)){
 function combatTelemetry(){const rows=state.combatTelemetry||[];return `<div class="combat-telemetry" id="combat-telemetry"><div class="combat-hit" id="combat-hit">${state.lastHit?`最近命中 ${num(state.lastHit.amount)}${state.lastHit.crit?' · 暴击':''}`:'—'}</div><div class="telemetry-list">${rows.slice(-8).reverse().map(k=>`<div class="telemetry-row" data-telemetry-id="${esc(k.name)}" data-kill-dps="${k.dps}" data-direct="${k.direct}" data-dot="${k.dot}" data-cull="${k.cull}" data-total="${k.total}"><span>${esc(k.name)}${k.isBoss?' · 首领':''}</span><span>${num(k.seconds)}秒 · ${num(k.dps)} DPS</span><small>直击 ${num(k.direct)} · 持续 ${num(k.dot)} · 终结 ${num(k.cull)} · 合计 ${num(k.total)}</small></div>`).join('')||''}</div></div>`;}
 const time=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(Math.floor(n%60)).padStart(2,'0')}`;
 const duration=n=>n>=3600?`${(n/3600).toFixed(1)} 小时`:n>=60?`${Math.floor(n/60)} 分钟`:`${Math.floor(n)} 秒`;
-const rarityNames={normal:'普通',magic:'魔法',rare:'稀有',unique:'传奇'};
 const skillColor=skill=>({flame:'#f39a66',snow:'#85d4ed',bolt:'#e6c976',ghost:'#be9df1',spark:'#c99af1',sun:'#edbb70',axe:'#ef9180',swords:'#ef7e87',dagger:'#ce97cb',wind:'#7dd4df',bow:'#83b8f5'}[skill.icon]||'#83b8f5');
 const currencyColors={transmute:'#83b8f5',alteration:'#97bdec',augment:'#82c8dc',regal:'#d4a5dd',alchemy:'#edbb70',chaos:'#be9df1',exalt:'#f39a66',divine:'#f5dc9e',scour:'#7dd4df',annul:'#d790ac',blessed:'#e8c7ae',whetstone:'#b6c7de',armourer:'#a5bdd2',chisel:'#b8a9ec'};
 for(const [i,c] of CURRENCIES.entries())currencyColors[c.id]??=`hsl(${(i*47+200)%360} 72% 74%)`;
@@ -174,8 +170,6 @@ function icon(name,cls=''){return `<svg class="icon ${cls}" viewBox="0 0 24 24" 
 const slotIcon=slotIconName;
 const itemIcon=gearIcon;
 const characterName=()=>characterStore?.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者';
-const itemProtected=item=>item?.protected===true;
-const itemCrafted=item=>(item?.prefixes||[]).some(a=>a.crafted)||(item?.suffixes||[]).some(a=>a.crafted)||!!item?.bench;
 let stashPage=1,bagPage=1,stashCols=12;
 const bagFilters=()=>({rarity:inventoryFilter,slot:slotFilter,query:bagQuery,stashPage,bagPage,stashCols});
 // 仓库固定 12 列 × 20 行（竖版，格子与行囊同尺寸）。
@@ -523,15 +517,6 @@ function syncInventory(){
   equipmentHints.sync();
 }
 function logLines(limit=80){return state.log.slice(-limit).reverse().map(log=>`<div class="log-line ${esc(log.type)}"><span class="log-time">${time(log.at)}</span><span>${esc(log.text)}</span></div>`).join('');}
-function itemSlotName(item){const slot=Object.keys(state.equipment).find(slot=>state.equipment[slot]?.id===item.id);return item.weaponType?WEAPON_TYPES[item.weaponType].name:isRingSlot(item.slot)&&!slot?'戒指':SLOTS.find(s=>s.id===(slot||item.slot))?.name;}
-function itemModSummary(item){
-  const corrupted=item.corruptionMods?.length||0;
-  const eldritch=Object.values(item.eldritch||{}).filter(Boolean).length;
-  const implicit=corrupted?`腐化 ${corrupted}`:eldritch?`异能 ${eldritch}`:`基底 ${implicitLineCount(item)}`;
-  if(item.uniqueId)return `${corrupted?implicit+' · ':''}传奇词条 ${pobUniqueLines(item).length}`;
-  const cap=item.rarity==='magic'?1:3;
-  return `${implicit} · 前 ${item.prefixes.length}/${cap} · 后 ${item.suffixes.length}/${cap}`;
-}
 function salvageControl(id,compact=false){return `<label class="salvage-control" for="${id}">${compact?'':'自动出售'}<select aria-label="自动出售" class="select" id="${id}" name="autoSalvage" data-setting="autoSalvage">${SALVAGE_MODES.map(([value,label])=>`<option value="${value}" ${state.autoSalvage===value?'selected':''}>${label}</option>`).join('')}</select></label>`;}
 const TIER_SELL_MODES=[[-1,'传奇全留'],[5,'卖 T5'],[4,'卖 T4 及以下'],[3,'卖 T3 及以下'],[2,'卖 T2 及以下'],[1,'卖 T1 及以下'],[0,'卖全部传奇']];
 function mineThresholdControl(id,compact=false){const stats=getStats(state);const options=stats.mineThresholdOptions||[5];return `<label class="salvage-control" for="${id}">${compact?'':'引爆阈值'}<select aria-label="引爆阈值" class="select" id="${id}" name="mineThreshold" data-setting="mine-threshold" data-tip="地雷上限 ${stats.mineLimitTotal} 颗，单次投掷 ${stats.minePerThrow} 颗">${options.map(value=>`<option value="${value}" ${stats.mineDetonateThreshold===value?'selected':''}>${value} 颗</option>`).join('')}</select></label>`;}
@@ -1527,11 +1512,11 @@ function renderJournal(){return `<div class="session-stats">${[[state.kills,'击
 function renderSettings(){return `<div class="settings-page"><div class="notice">${icon('check')}自动保存 · 离线 ≤8 小时 · 暂停不结算</div><section class="panel"><div class="settings-row"><span class="settings-row-icon">${icon('compass')}</span><div><strong>自动推进</strong></div><label class="switch-label"><input type="checkbox" data-setting="autoAdvance" ${state.autoAdvance?'checked':''}><span class="sr-only">自动推进</span></label></div><div class="settings-row"><span class="settings-row-icon">${icon('gem')}</span><div><strong>地雷连锁引爆</strong></div>${mineThresholdControl('settings-mine-threshold',true)}</div><div class="settings-row"><span class="settings-row-icon">${icon('bag')}</span><div><strong>自动出售</strong><p>仅新掉落</p></div>${salvageControl('settings-salvage',true)}</div><div class="settings-row"><span class="settings-row-icon">${icon('crown')}</span><div><strong>传奇自动出售</strong></div>${tierControl('settings-tier',true)}</div><div class="settings-row"><span class="settings-row-icon">${icon('eye')}</span><div><strong>掉落过滤器</strong><p>${esc(filterReportText())}</p></div><button class="btn small" data-action="loot-filter-open">${icon('eye')}${state.lootFilter?.enabled?'管理':'导入'}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('scroll')}</span><div><strong>角色名称</strong></div><button class="btn small" data-action="rename-character">改名</button></div><div class="settings-row"><span class="settings-row-icon">${icon('download')}</span><div><strong>导出存档</strong></div><button class="btn small" data-action="export">${icon('download')}导出</button></div><div class="settings-row"><span class="settings-row-icon">${icon('upload')}</span><div><strong>导入存档</strong><p>v${VERSION} · 替换当前角色</p></div><button class="btn small" data-action="import">${icon('upload')}导入</button><input type="file" id="import-file" accept=".json,application/json" hidden></div><div class="settings-row"><span class="settings-row-icon">${icon('swords')}</span><div><strong>数值法则</strong></div><button class="btn small" data-view="balance">查看 ${icon('outward')}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('book')}</span><div><strong>游戏指南</strong></div><button class="btn small" data-action="help">${icon('book')}阅读</button></div><div class="settings-row"><span class="settings-row-icon">${icon('helmet')}</span><div><strong>角色列表</strong></div><button class="btn small" data-action="character-list">切换</button></div><div class="settings-row"><span class="settings-row-icon">${icon('refresh')}</span><div><strong>重置角色</strong><p>仅当前角色 · 先备份</p></div><button class="btn small" data-action="reset-dialog">${icon('refresh')}重启</button></div></section>`;}
 function renderBalance(){const stats=getStats(state),monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.resistance)} / 上限 ${pct(stats.resistCap)}`],['闪避率',`${pct(stats.evasion)} / 上限 95%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['物品数量 IIQ',`${pct(stats.itemQuantity||0)} → 有效 ${pct(diminishedBonus(stats.itemQuantity||0))}`],['物品稀有度 IIR',`${pct(stats.itemRarity||0)} → 有效 ${pct(diminishedBonus(stats.itemRarity||0))}`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪耗时',stats.dps?`${(monster.maxHp/outgoing(state,monster,stats.dps,stats.damageParts)).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><details class="guide" style="margin-block-start:20px"><summary>规则说明</summary><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS包含固有连击、辅助重复、双倍、周期增幅和暴击期望，不计持续伤害或临时、目标和生命条件增益；实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 暴击率 × (暴击倍率 − 1)]<br>护甲减伤 = 护甲 ÷ (护甲 + 180 + 12 × 角色等级)</div><p>敌人基础伤害为物理，元素/混沌部分来自怪物词缀的转换与附加、地图词缀的附加伤害。怪物数值按 3.19 原版：生命/伤害/护甲/闪避/命中查等级表，暴击率 5%、暴击倍率 130%。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情每 20 次遭遇挑战首领，远征每 10 次，异界地图为第 40 次。每场遭遇是一群怪：普通/魔法整群共享血池，稀有怪先打主怪、范围伤害清随从，首领单体。每个成员独立判定装备（基础 2%）与通货，清群越快掉落越快；经验与击杀触发按场结算。玩家数量/稀有度先递减（100%→有效 67%），再与怪物固有加成（魔法 +60%、稀有主怪数量 +220%/稀有 +180%、首领 +400%/+300%）和地图加成乘算，数量倍率换算成判定次数。传奇占装备份额基础 2.8% 并随稀有倍率上升，抽中传奇后按社区档位份额抽档（T5 54.3%、T4 34%、T3 10.9%、T2 0.8%、T1 0.036%、T0 0.005%），刷图约 10 分钟一件 T5。首领每次判定 4%、数量倍率约 5 次判定，传奇约 2% 一场；每第三个首领若掉装备至少稀有。低档传奇可按档位自动出售，也可导入 PoE 过滤器（Hide 拾取后自动卖，T2 以上默认保护）。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按 exp(−(超出等级差/8)²) 衰减，最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 2500 × 1.75^(当前等级−1) 经验；当前主技能获得击杀经验的 100%，生效的辅助各获得 50%，启迪只加成主技能经验。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 138 个剧情区。奇塔弗解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 40 次遭遇，6 次死亡关闭；完成返还同阶普通地图，18% 几率额外获得更高一阶。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></details>`;}
 
-function updateHeader(){
+function updateHeader(stats){
   if(!state||!$('#top-chaos'))return;
   for(const id of ['chaos','exalt','divine'])$('#top-'+id).textContent=state.currency[id]||0;
-  $('#top-points').textContent=passivePoints(state);const nav=$('#nav-points');if(nav)nav.textContent=passivePoints(state)||'';const railLv=$('#rail-level');if(railLv)railLv.textContent=state.level;
-  const stats=getStats(state);
+  const points=passivePoints(state);$('#top-points').textContent=points;const nav=$('#nav-points');if(nav)nav.textContent=points||'';const railLv=$('#rail-level');if(railLv)railLv.textContent=state.level;
+  stats??=getStats(state);
   const bars=[['life',state.playerHp,stats.maxHp],['mana',state.mana,stats.manaCap],['shield',state.barrier,stats.barrierMax]];
   for(const [id,cur,max] of bars){const el=$('#top-'+id),fill=$('#top-'+id+'-fill');if(!el)continue;
     el.textContent=Math.ceil(Math.max(0,cur))+'/'+Math.floor(Math.max(0,max));
@@ -1548,7 +1533,7 @@ function updateFortificationStatus(){
 }
 function updateLive(){
   if(!state)return;
-  updateHeader();const stats=getStats(state);updateFortificationStatus();
+  const stats=getStats(state);updateHeader(stats);updateFortificationStatus();
   if($('#strategy-panel')?.open){
     const el=$('#strategy-log'),html=strategyLog(state,esc);if(el.innerHTML!==html)el.innerHTML=html;
   }

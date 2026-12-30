@@ -2,12 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CURRENCIES} from '../src/core/data.mjs';
-import {
-  STASH_GRID, STASH_TOP, STASH_LEFT, STASH_RIGHT, STASH_EXTENSION,
-  ORIGINAL_SLOT_IDS, EXTENSION_IDS,
-  PRECIOUS_CURRENCIES, CONFIRM_CURRENCIES,
-  allStageCurrencyIds, diffRolls, craftStageView, craftPanelTabs,
-} from '../src/ui/craft-stage-view.mjs';
+import {STASH_TOP, STASH_LEFT, STASH_RIGHT, STASH_EXTENSION, ORIGINAL_SLOT_IDS, EXTENSION_IDS, PRECIOUS_CURRENCIES, CONFIRM_CURRENCIES, allStageCurrencyIds, diffRolls, craftStageView, craftPanelTabs} from '../src/ui/craft-stage-view.mjs';
 
 const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');

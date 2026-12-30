@@ -1,0 +1,18 @@
+// Shared PoB gem source-row access (循环优化第 1 批抽公用):
+// active-effects and vaal-buffs each carried an identical pct tuple
+// builder and sourceValue reader over GEM_LEVEL_DATA.
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+
+// effect: [sourceStat, source, targetStatsField, scale]
+// source 'row' reads levelRows[level-1].statValues, 'const' constantStats.
+export const pctEffect = (stat, field, source = 'row') =>
+  [stat, source, field, 0.01];
+
+export function gemSourceValue(id, stat, source, level) {
+  const data = GEM_LEVEL_DATA[id];
+  if (!data) return null;
+  const value = source === 'const'
+    ? data.constantStats?.[stat]
+    : data.levelRows?.[level - 1]?.statValues?.[stat];
+  return Number.isFinite(value) ? value : null;
+}

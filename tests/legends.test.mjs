@@ -4,7 +4,6 @@ import {createGame, generateItem, perform, getStats, serializeGame, deserializeG
 import {SLOTS} from '../src/core/data.mjs';
 import {legendFor, legendChoices, legendOffer, claimLegend} from '../src/items/legends.mjs';
 import {legendView} from '../src/ui/legend-view.mjs';
-import {POB_UNIQUES, uniqueInDropPool} from '../src/items/pob-uniques.mjs';
 
 function fixture(classId = 'witch', count = 1) {
   const s = createGame(classId, 7291);
