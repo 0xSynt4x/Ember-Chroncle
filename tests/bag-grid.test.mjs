@@ -6,7 +6,7 @@ import {wardrobe,bagItems,bagSettingsPanel} from '../src/items/wardrobe.mjs';
 import {
   BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,columnsForWidth,stashDisplayCols,stashDisplayRows,
   bagDisplayPos,bagDataPos,stashDisplayPos,stashDataPos,bagLayout,stashLayout,
-  bagPageCount,bagOccupiedCells,dropVerdict,
+  bagPageCount,bagOccupiedCells,dropVerdict,findFreeSpot,
 } from '../src/ui/bag-grid.mjs';
 
 const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:12};
@@ -121,4 +121,47 @@ test('行囊物品与药剂同板按坐标显示，筛选不打乱坐标',()=>{
   assert.match(html,/grid-column:7\/span 2;grid-row:7\/span 1/);
   assert.ok(!html.includes('data-id="f1"'),'筛选掉的药剂不显示但坐标保留');
   assert.deepEqual(s.flaskBag[0].pos,{x:0,y:0,page:0});
+});
+
+test('Ctrl 左击行囊/仓库互转：当前打开页首空位、双向 grid-move、满页不换页',()=>{
+  const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8');
+  assert.match(app,/const ctrlTransfer=view==='inventory'&&stashTab==='equipment'[\s\S]{0,180}source\.kind==='item'[\s\S]{0,120}source\.from==='bag'\|\|source\.from==='stash'/,
+    'only bag/stash equipment with equipment stash open arms transfer');
+  assert.match(app,/d\.ctrlTransfer=false; \/\/ dragged away: transfer cancelled/,
+    'dragging away cancels into normal drag');
+  assert.match(app,/onCell&&\(e\.ctrlKey\|\|e\.metaKey\)&&d\.ctrlTransfer[\s\S]{0,120}ctrlTransferItem\(d\)/,
+    'release on same cell with modifier held transfers');
+  assert.match(app,/const spot=findFreeSpot\(state,container,item,\{page\}\);[\s\S]{0,220}perform\(state,'grid-move',\{id:d\.id,container,\.\.\.spot\}\)/,
+    'transfer reuses unified grid-move at first free spot on open page');
+
+  const s=createGame('ranger',37);
+  const helm=generateItem(s,10,'rare','helmet');helm.pos={page:0,x:0,y:0};
+  s.inventory.push(helm);
+  const stashSpot=findFreeSpot(s,'stash',helm,{page:0});
+  assert.deepEqual(stashSpot,{x:0,y:0,page:0});
+  assert.equal(perform(s,'grid-move',{id:helm.id,container:'stash',...stashSpot}).ok,true);
+  assert.ok(s.stash.includes(helm)&&!s.inventory.includes(helm));
+  const bagSpot=findFreeSpot(s,'bag',helm,{page:0});
+  assert.deepEqual(bagSpot,{x:0,y:0,page:0});
+  assert.equal(perform(s,'grid-move',{id:helm.id,container:'bag',...bagSpot}).ok,true);
+  assert.ok(s.inventory.includes(helm)&&!s.stash.includes(helm));
+
+  // Current stash page has only 1-wide gaps: a 2-wide helmet must stay
+  // put even though page 2 is empty (helper only asks for open page).
+  s.inventory=s.inventory.filter(i=>i!==helm);s.stash=[];
+  for(let y=0;y<20;y++)for(const x of [1,3,5,7,9,11]){
+    const ring=generateItem(s,10,'rare','ring1');ring.pos={page:0,x,y};s.stash.push(ring);
+  }
+  assert.equal(findFreeSpot(s,'stash',helm,{page:0}),null);
+  assert.deepEqual(findFreeSpot(s,'stash',helm,{page:1}),{x:0,y:0,page:1});
+
+  // Bag count capacity still gates stash -> bag through grid-move.
+  const full=createGame('ranger',38);full.inventoryLimit=1;
+  const kept=generateItem(full,10,'rare','ring1');kept.pos={page:0,x:0,y:0};
+  const incoming=generateItem(full,10,'rare','ring1');incoming.pos={page:0,x:0,y:0};
+  full.inventory.push(kept);full.stash=[incoming];
+  const spot=findFreeSpot(full,'bag',incoming,{page:0});
+  assert.ok(spot);
+  assert.equal(perform(full,'grid-move',{id:incoming.id,container:'bag',...spot}).ok,false);
+  assert.ok(full.stash.includes(incoming));
 });

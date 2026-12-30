@@ -195,10 +195,10 @@ test('shop Ctrl+click sells on release, inventory-page shop only', () => {
     'leaving shop clears shop residual');
   assert.match(app, /d\.ctrlSell=false; \/\/ dragged away: sale cancelled/,
     'dragging away cancels into a normal drag');
-  assert.match(app, /dragState\?\.ctrlSell\)\)\{[\s\S]{0,120}endDrag\(\);/,
+  assert.match(app, /e\.key==='Escape'&&\(heldState\|\|dragState\?\.active\|\|dragState\?\.ctrlSell\|\|dragState\?\.ctrlTransfer\)\)\{[\s\S]{0,160}cancelHeld\(\);/,
     'Esc cancels the armed sale');
-  const release = app.slice(app.indexOf('if(d.ctrlSell){'));
-  assert.match(release, /onCell&&\(e\.ctrlKey\|\|e\.metaKey\)&&shopVisible\(\)/,
+  const release = app.slice(app.indexOf('if(d.ctrlSell||d.ctrlTransfer){'));
+  assert.match(release, /onCell&&\(e\.ctrlKey\|\|e\.metaKey\)&&d\.ctrlSell&&shopVisible\(\)/,
     'release on the same cell with modifier held sells');
   assert.match(release, /toggleStage\(d\.id,d\.kind\)/,
     'release stages into the sell window (accept sells, cancel returns)');

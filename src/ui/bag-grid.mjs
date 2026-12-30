@@ -13,14 +13,14 @@
 //     行囊同尺寸（同一 --cell）；8 页起、「+」加页，件数上限由数据层判定。
 //   - 加页数存 state.gridPages（数据层 normalizeGridPages/addGridPage），
 //     旧存档无此字段时按 8 页扩，读时写回、随下次存档持久化。
-import {itemSize,canPlace,ensureGridLayout,containerItems,GRID_BASE_PAGES,GRID_MAX_PAGES,normalizeGridPages,addGridPage,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
+import {itemSize,canPlace,ensureGridLayout,containerItems,findFreeSpot,GRID_BASE_PAGES,GRID_MAX_PAGES,normalizeGridPages,addGridPage,bagPageCount as dataBagPageCount,stashPageCount as dataStashPageCount} from '../items/grid-layout.mjs';
 
 export const BAG_COLS=12,BAG_ROWS=8,BAG_PAGES=GRID_BASE_PAGES;
 export const BAG_CELLS=BAG_COLS*BAG_ROWS*BAG_PAGES;
 export const STASH_COLS=12,STASH_ROWS=20,STASH_MIN_PAGES=GRID_BASE_PAGES,STASH_MAX_COLS=STASH_COLS;
 export {GRID_MAX_PAGES,normalizeGridPages,addGridPage};
 export const GRID_GAP=2,GRID_PAD=2;
-export {itemSize,ensureGridLayout};
+export {itemSize,ensureGridLayout,findFreeSpot};
 
 // 容器宽度能放下多少列同尺寸格子。
 export function columnsForWidth(width,cell){

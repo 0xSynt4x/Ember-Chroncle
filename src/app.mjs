@@ -2,7 +2,7 @@ import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
 import {wardrobe, bagItems, bagSettingsPanel, itemDetail, influenceName, gridCell, organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopPageView, shopGemTip} from './ui/shop-view.mjs';
-import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
+import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,findFreeSpot,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
 import {shopEntry} from './items/shop.mjs';
 import {stageRecipeInputs,vendorRecipeStatus} from './items/vendor-recipes.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
@@ -814,8 +814,14 @@ document.addEventListener('pointerdown',e=>{
   // the shop-sell action itself.
   const ctrlSell=shopVisible()&&shopTab==='sell'&&(e.ctrlKey||e.metaKey)
     &&(source.kind==='item'||source.kind==='flask')&&source.from==='bag';
-  if(ctrlSell)e.preventDefault();
-  dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null,ctrlSell};
+  // Same armed-release shortcut with the equipment stash open on the
+  // right: Ctrl+left-click moves bag equipment into the current stash
+  // page, and stash equipment back into the current bag page.
+  const ctrlTransfer=view==='inventory'&&stashTab==='equipment'
+    &&(e.ctrlKey||e.metaKey)&&source.kind==='item'
+    &&(source.from==='bag'||source.from==='stash');
+  if(ctrlSell||ctrlTransfer)e.preventDefault();
+  dragState={...source,startX:e.clientX,startY:e.clientY,active:false,cell:null,hoverTab:null,tabTimer:null,ctrlSell,ctrlTransfer};
 });
 // 手上物品尺寸按行囊格占格归一（照原版）：不管从纸娃娃槽、铸造
 // 中央大图还是行囊格拿起，2×3 就是 2×3 格大小。参照格宽取当前
@@ -940,7 +946,7 @@ function openItemMenu(source,e){
   menu.querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
 document.addEventListener('contextmenu',e=>{
-  if(dragState?.ctrlSell)endDrag(); // right-click cancels an armed Ctrl sale
+  if(dragState?.ctrlSell||dragState?.ctrlTransfer)endDrag(); // right-click cancels an armed Ctrl shortcut
   if(heldState){e.preventDefault();cancelHeld();return;}
   const source=dragSource(e.target);
   if(!source||source.kind==='gem')return;
@@ -1113,7 +1119,8 @@ window.addEventListener('pointermove',e=>{
   const d=dragState;if(!d)return;
   if(!d.active){
     if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<7)return;
-    d.ctrlSell=false;
+    d.ctrlSell=false; // dragged away: sale cancelled
+    d.ctrlTransfer=false; // dragged away: transfer cancelled
     if(!pickUp(d,{clientX:d.startX,clientY:d.startY}))return;
   }
   e.preventDefault();
@@ -1256,6 +1263,21 @@ function dropDragCommit(d,cell){
   return result.ok;
 }
 
+// Ctrl+左键互转与拖放共用数据层 grid-move：只落当前打开页的首个
+// 空位，当前页放不下或容量满时原地不动并提示，不擅自换页。
+function ctrlTransferItem(d){
+  const container=d.from==='bag'?'stash':'bag';
+  const page=(container==='stash'?stashPage:bagPage)-1;
+  ensureGridLayout(state);
+  const item=findItem(d.id);
+  if(!item){toast('这件装备已不在原处。',true);return;}
+  const spot=findFreeSpot(state,container,item,{page});
+  if(!spot){toast(`${container==='stash'?'仓库':'行囊'}当前页没有足够空位。`,true);return;}
+  const result=perform(state,'grid-move',{id:d.id,container,...spot});
+  if(!result.ok){toast(result.message,true);return;}
+  hideEquipmentTooltip();scheduleSave();refreshMoveSurface();
+}
+
 // 手持物品/宝石时点导航与页签照原版切页继续拿着，不当放下处理：
 // 左侧主导航、仓库四页签、铸造/商店页签、行囊/仓库分页同口径。
 function switchWhileHeld(target,e){
@@ -1278,12 +1300,15 @@ function switchWhileHeld(target,e){
 window.addEventListener('pointerup',e=>{
   if(e.button!==undefined&&e.button>0)return;
   const d=dragState;if(!d)return;
-  if(d.ctrlSell){
+  if(d.ctrlSell||d.ctrlTransfer){
     dragState=null;suppressClickUntil=Date.now()+250;e.preventDefault();
     const releaseTarget=document.elementFromPoint(e.clientX,e.clientY);
     const onCell=releaseTarget&&(d.el===releaseTarget||d.el.contains(releaseTarget));
-    if(onCell&&(e.ctrlKey||e.metaKey)&&shopVisible()&&shopTab==='sell'){
+    if(onCell&&(e.ctrlKey||e.metaKey)&&d.ctrlSell&&shopVisible()&&shopTab==='sell'){
       toggleStage(d.id,d.kind);
+    }else if(onCell&&(e.ctrlKey||e.metaKey)&&d.ctrlTransfer
+      &&view==='inventory'&&stashTab==='equipment'){
+      ctrlTransferItem(d);
     }
     return;
   }
@@ -1339,7 +1364,7 @@ window.addEventListener('pointerup',e=>{
   pickUp(d,e);
 });
 window.addEventListener('pointercancel',()=>{if(!heldState)endDrag();});
-window.addEventListener('blur',()=>{if(dragState?.ctrlSell)endDrag();});
+window.addEventListener('blur',()=>{if(dragState?.ctrlSell||dragState?.ctrlTransfer)endDrag();});
 // Touch has no hover: tapping equipment on the stash skill tab reveals its socket
 // board (tap again hides it), then socket buttons take taps directly
 // for socket/unsocket. Tapping a socket itself is left to its action.
@@ -1364,8 +1389,8 @@ document.addEventListener('pointerup',e=>{
   if(touchSocketSlot)equipmentHints.showFor(itemEl);else hideEquipmentTooltip();
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&(heldState||dragState?.active||dragState?.ctrlSell)){
-    if(dragState?.ctrlSell)suppressClickUntil=Date.now()+250;
+  if(e.key==='Escape'&&(heldState||dragState?.active||dragState?.ctrlSell||dragState?.ctrlTransfer)){
+    if(dragState?.ctrlSell||dragState?.ctrlTransfer)suppressClickUntil=Date.now()+250;
     cancelHeld();
   }
   closeItemMenu();
