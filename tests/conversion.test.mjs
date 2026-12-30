@@ -26,9 +26,11 @@ test('skill and support edges are kept in explicit priority order', () => {
   const conversions = conversionPlan({ skill: { chaos: .6 }, supports: [{ from: 'physical', to: 'lightning', amount: .5 }] });
   assert.deepEqual(conversions.map(edge => edge.source), ['skill', 'support']);
   const result = resolveConversions({ parts: { physical: 100 }, conversions });
+  // Skill conversion fills first; the global 50% shares only the
+  // remaining 40% capacity (PoB priority), leaving no physical.
   near(result.parts.chaos, 60);
-  near(result.parts.lightning, 20);
-  near(result.parts.physical, 20);
+  near(result.parts.lightning, 40);
+  near(result.parts.physical, 0);
 });
 
 test('parallel skill shares preserve legacy amounts and yield separate full paths', () => {
@@ -37,10 +39,10 @@ test('parallel skill shares preserve legacy amounts and yield separate full path
   near(result.parts.cold, 30);
   near(result.parts.lightning, 50);
   near(result.parts.physical, 20);
-  assert.deepEqual(result.packets.map(packet => packet.path), [['physical', 'cold'], ['physical', 'lightning'], ['physical']]);
+  assert.deepEqual(result.packets.map(packet => packet.path), [['physical'], ['physical', 'lightning'], ['physical', 'cold']]);
 });
 
-test('gained-as-extra duplicates source once and does not enter conversion edges', () => {
+test('gained-as-extra duplicates the stage amount with full path', () => {
   const result = resolveConversions({
     parts: { physical: 100 },
     conversions: [{ from: 'physical', to: 'lightning', amount: .5 }],
@@ -81,7 +83,7 @@ test('ordered chain supports physical to lightning to cold to fire to chaos', ()
       { from: 'fire', to: 'chaos', amount: 1 },
     ],
   });
-  assert.deepEqual(result.packets, [{ path: ['physical', 'lightning', 'cold', 'fire', 'chaos'], amount: 50 }, { path: ['physical'], amount: 50 }]);
+  assert.deepEqual(result.packets, [{ path: ['physical'], amount: 50 }, { path: ['physical', 'lightning', 'cold', 'fire', 'chaos'], amount: 50 }]);
 });
 
 test('convertHit applies source and destination increases plus MORE and suppression', () => {
@@ -108,9 +110,12 @@ test('optional talent conversions and extra gain fields preserve terminal packet
     result: { physToLightning: .5, lightningToCold: 1, coldToFire: 1, elementToChaos: 1, extraPhysFire: .2, extraElementChaos: .5 },
   });
   near(result.parts.physical, 50);
-  near(result.parts.fire, 20);
-  // 50 converted, plus 50% of 50 lightning, 50 cold and 70 fire.
-  near(result.parts.chaos, 135);
+  // The gained fire packet converts onward to chaos like any packet;
+  // each element stage also gains 50% as extra chaos, and same-stage
+  // conversion over 100% (cold->fire 100% + cold->chaos 100%) scales
+  // proportionally instead of eating the remainder in order.
+  near(result.parts.fire, 0);
+  near(result.parts.chaos, 123.75);
   assert.ok(result.packets.some(packet => packet.path.join('/') === 'physical/lightning/cold/fire/chaos'));
   assert.ok(result.packets.some(packet => packet.path.join('/') === 'physical/fire/chaos'));
 });
@@ -133,11 +138,13 @@ test('elemental gain counts each stage once across split paths and retains its o
   });
   const gains = hit.basePackets.filter(packet => packet.gain);
   assert.deepEqual(gains.map(packet => [packet.path.join('/'), packet.amount]), [
-    ['cold/chaos', 4], ['lightning/chaos', 20], ['lightning/cold/chaos', 12],
-    ['cold/fire/chaos', 2], ['lightning/cold/fire/chaos', 6],
+    ['lightning/chaos', 20], ['cold/chaos', 4], ['lightning/cold/chaos', 7.5],
+    ['cold/fire/chaos', 4 / 3], ['lightning/cold/fire/chaos', 2.5],
   ]);
-  // Fire increases apply only to the 40 converted through fire and its 8 extra chaos.
-  near(hit.parts.chaos, 120 + 7 + 44 + 40 + 8);
+  // Same-stage conversion over 100% scales proportionally (lightning
+  // 60% to cold + 100% to chaos -> 37.5/62.5); fire increases apply to
+  // packets whose path visited fire (19.17 converted + 3.83 gained).
+  near(hit.parts.chaos, 185 + 1 / 3);
   assert.equal(hit.parts.lightning + hit.parts.cold + hit.parts.fire, 0);
 });
 

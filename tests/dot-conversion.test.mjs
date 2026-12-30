@@ -32,8 +32,9 @@ test('convertHit exposes raw post-conversion and gained packets without changing
     globalIncrease: 1.4,
   });
   assert.deepEqual(hit.basePackets, [
-    packet('physical', 100), packet('fire', 20), packet('chaos', 10),
+    packet('physical', 100), packet('fire', 20),
     { path: ['physical', 'fire'], amount: 40, gain: true },
+    packet('chaos', 10),
     { path: ['fire', 'chaos'], amount: 10, gain: true },
     { path: ['physical', 'fire', 'chaos'], amount: 20, gain: true },
   ]);
@@ -65,7 +66,10 @@ test('all applicable increases add once instead of multiplying category subtotal
     support: { increased: { all: .2, dot: .4, physical: .5, chaos: .6, fire: .7, elemental: .8, poison: .9, bleed: 1 } },
     result: { dotPct: .3, poisonPct: 1.1, bleedPct: 1.2, firePct: 1.3, elementalDamagePct: 1.4, ignitePct: 1.5 },
   });
-  near(rates.poison, 36 * (1 + .1 + .2 + .3 + .4 + .6 + .9 + 1.1));
+  // Poison packets settle per path: physical packet eats physical
+  // increased, chaos packet eats chaos increased, both eat poison.
+  near(rates.poison, .3 * (100 * (1 + .1 + .2 + .3 + .4 + .5 + .9 + 1.1)
+    + 20 * (1 + .1 + .2 + .3 + .4 + .6 + .9 + 1.1)));
   near(rates.bleed, 70 * (1 + .1 + .2 + .3 + .4 + .5 + 1 + 1.2));
   near(rates.ignite, 45 * (1 + .1 + .2 + .3 + .4 + .7 + .8 + 1.3 + 1.4 + 1.5));
 });
@@ -84,15 +88,15 @@ test('hit categories, hit-only less, crit and conditional or external scaling do
   const result = { damagePct: 10, attackPct: 20, meleePct: 30, spellDamagePct: 40, projectilePct: 50, strength: 1000, critMulti: 10, perfectAgony: 1 };
   // Perfect Agony (3.19) does not enter the base rates: crit-multiplier
   // modifiers apply at 50% to the DoT multiplier of ailments from crits
-  // only, applied by the caller. critMulti clamps to 4, so the bonus is
-  // .5 * (4 - 1.5) = 1.25 on crit ailments and 0 otherwise.
+  // only, applied by the caller. 3.19 crit multiplier has no cap, so
+  // the bonus is .5 * (10 - 1.5) = 4.25 on crit ailments, 0 otherwise.
   assert.deepEqual(calculateAilmentRates({ packets: mixedPackets, skill, support, result }), { poison: 36, bleed: 70, ignite: 45 });
-  assert.equal(perfectAgonyDotBonus(result), 1.25);
-  assert.equal(dotMultiplier(result, 'chaos', 'poison', true), 2.25);
+  assert.equal(perfectAgonyDotBonus(result), 4.25);
+  assert.equal(dotMultiplier(result, 'chaos', 'poison', true), 5.25);
   assert.equal(dotMultiplier(result, 'chaos', 'poison', false), 1);
 });
 
-test('converted fire and chaos use only their final ailment type increases and More', () => {
+test('converted fire and chaos ailment modifiers follow the full conversion path', () => {
   const skill = { tags: ['攻击'], effects: { convert: { cold: 1 } } };
   const support = {
     coldToFire: 1,
@@ -107,8 +111,13 @@ test('converted fire and chaos use only their final ailment type increases and M
     { path: ['physical', 'cold', 'fire', 'chaos'], amount: 50, gain: true },
   ]);
   const rates = calculateAilmentRates({ packets: hit.basePackets, skill, support, result });
-  near(rates.ignite, 90 * (1 + .2 + .3 + .5 + .6) * 1.2 * 1.3);
-  near(rates.poison, 30 * 1.4 * 1.4);
+  // Ignite packet path physical/cold/fire eats every visited type's
+  // increased and more (support.more.physical is Melee Physical's hit
+  // more and is swapped out of ignite).
+  near(rates.ignite, 90 * (1 + 10 + 20 + .2 + .3 + .5 + .6) * 11 * 1.2 * 1.3);
+  // Poison packets: cold/chaos and cold/fire/chaos, each with its path.
+  near(rates.poison, .3 * (50 * (1 + 10 + 20 + .3 + .4 + .6) * 11 * 1.3 * 1.4
+    + 50 * (1 + 10 + 20 + .2 + .3 + .4 + .5 + .6) * 11 * 1.2 * 1.3 * 1.4));
   assert.equal(rates.bleed, 0);
 });
 
@@ -120,7 +129,8 @@ test('conversion removes source eligibility and can create poison from originall
   const convertedChaos = convertHit({ fireBase: 100, skill: attack, support, result });
   assert.deepEqual(convertedChaos.basePackets, [{ path: ['fire', 'chaos'], amount: 100 }]);
   const rates = calculateAilmentRates({ packets: convertedChaos.basePackets, skill: attack, support, result });
-  near(rates.poison, 30 * 1.25 * 1.5);
+  // Fire -> chaos poison keeps fire/elemental increased and more.
+  near(rates.poison, 30 * (1 + 30 + 40 + .25 + 10 + 20) * 3 * 4 * 1.5);
   assert.equal(rates.bleed, 0);
   assert.equal(rates.ignite, 0);
 });
@@ -132,30 +142,31 @@ test('native elemental spell and added damage retain their actual types without 
     addedCold: { min: 20, max: 40 }, addedLightning: { min: 30, max: 50 },
   };
   const hit = convertHit({ physicalBase: 80, fireBase: 20, skill, support });
-  assert.deepEqual(hit.basePackets, [packet('fire', 100), packet('cold', 30), packet('lightning', 40), packet('chaos', 10)]);
+  assert.deepEqual(hit.basePackets, [packet('lightning', 40), packet('cold', 30), packet('fire', 100), packet('chaos', 10)]);
   assert.deepEqual(calculateAilmentRates({ packets: hit.basePackets, skill, support }), { poison: 3, bleed: 0, ignite: 90 });
 });
 
-test('DoT, ailment, final damage type and kind More apply only in their own scope', () => {
+test('DoT, ailment, path damage type and kind More apply only in their own scope', () => {
   const support = {
     dotMore: 1.39, ailmentMore: 1.44, poisonMore: 1.19, bleedMore: 1.25, igniteMore: 1.3,
     more: { chaos: 1.4, physical: 1.5, fire: 1.6, elemental: 1.7, cold: 20, spell: 30, melee: 40 },
   };
   const rates = calculateAilmentRates({ packets: mixedPackets, skill: attack, support });
   const common = 1.39 * 1.44;
-  near(rates.poison, 36 * common * 1.4 * 1.19);
+  // support.more.physical is hit-scoped (Melee Physical/Brutality);
+  // poison swaps in poisonPhysicalMore (absent here = 1) instead.
+  near(rates.poison, .3 * (100 + 20 * 1.4) * common * 1.19);
   near(rates.bleed, 70 * common * 1.5 * 1.25);
   near(rates.ignite, 45 * common * 1.6 * 1.7 * 1.3);
 });
 
-test('Melee Physical affects all melee poison sources, affects bleed once, and does not affect ignite', () => {
+test('Melee Physical affects physical-path melee poison, affects bleed once, and does not affect ignite', () => {
   const support = { more: { physical: 1.49 }, poisonPhysicalMore: 1.49, bleedPhysicalMore: 1.49 };
-  for (const source of ['physical', 'chaos']) {
-    const rates = calculateAilmentRates({ packets: [packet(source, 100)], skill: meleeAttack, support });
-    near(rates.poison, 30 * 1.49);
-  }
+  near(calculateAilmentRates({ packets: [packet('physical', 100)], skill: meleeAttack, support }).poison, 30 * 1.49);
+  // Native chaos poison has no physical in its path: no melee physical more.
+  near(calculateAilmentRates({ packets: [packet('chaos', 100)], skill: meleeAttack, support }).poison, 30);
   const rates = calculateAilmentRates({ packets: mixedPackets, skill: meleeAttack, support });
-  near(rates.poison, 36 * 1.49);
+  near(rates.poison, .3 * (100 * 1.49 + 20));
   near(rates.bleed, 70 * 1.49);
   near(rates.ignite, 45);
   for (const skill of [attack, { tags: ['攻击', '投射物'] }, { tags: ['法术', '近战'] }]) {
@@ -169,7 +180,7 @@ test('Melee Physical affects all melee poison sources, affects bleed once, and d
 test('explicit melee ailment modifiers work when a partial support object has no hit physical More', () => {
   const support = { poisonPhysicalMore: 1.49, bleedPhysicalMore: 1.49 };
   const rates = calculateAilmentRates({ packets: mixedPackets, skill: meleeAttack, support });
-  near(rates.poison, 36 * 1.49);
+  near(rates.poison, .3 * (100 * 1.49 + 20));
   near(rates.bleed, 70 * 1.49);
 });
 

@@ -3,7 +3,6 @@ const TYPES = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
 const ELEMENTS = ['fire', 'cold', 'lightning'];
 const FLOW_ORDER = ['physical', 'lightning', 'cold', 'fire', 'chaos'];
 const FLOW_RANK = Object.fromEntries(FLOW_ORDER.map((type, index) => [type, index]));
-const clamp01 = value => Math.max(0, Math.min(1, Number(value) || 0));
 const nonnegative = value => Math.max(0, Number(value) || 0);
 const signed = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 
@@ -12,97 +11,110 @@ function validEdge({ from, to }) {
 }
 
 /**
- * Resolve unmodified damage packets. Conversion edges are directed along
- * physical -> lightning -> cold -> fire -> chaos; backward edges are ignored.
- * Amount is a fraction of the eligible source packet at the time the edge runs.
+ * Resolve unmodified damage packets along the PoB conversion chain
+ * physical -> lightning -> cold -> fire -> chaos, stage by stage.
+ *
+ * Conversion over 100% from one stage: skill conversion takes priority
+ * and fills first (scaled proportionally if the skill itself exceeds
+ * 100%); global conversion shares the remaining capacity proportionally
+ * across directions instead of eating the remainder in list order.
+ *
+ * Gain-as-extra copies every packet entering its source stage with the
+ * packet's full path preserved; the copy then continues through later
+ * stages (further conversion and further gains). Non-chaos-as-extra-chaos
+ * and elemental-as-extra-chaos settle once per stage, so a packet
+ * converted through several stages gains at each stage (original rules).
  */
 export function resolveConversions({ parts = {}, conversions = [], gained = [], extraElementChaos = 0, extraNonChaosChaos = 0 } = {}) {
-  let packets = TYPES.filter(type => nonnegative(parts[type]) > 0)
+  let pending = TYPES.filter(type => nonnegative(parts[type]) > 0)
     .map(type => ({ path: [type], amount: nonnegative(parts[type]) }));
+  const final = [];
   const steps = [];
-  // Capture each packet on entry. A remainder after a partial conversion is
-  // still in the same stage, so only the newly converted portion enters again.
-  const entries = extraElementChaos > 0 ? [...packets] : null;
+  const validConversions = conversions.filter(edge => validEdge(edge || {})
+    && nonnegative(edge.amount) > 0);
+  const validGains = gained.filter(gain => validEdge(gain || {})
+    && nonnegative(gain.amount) > 0);
 
-  // Conversion resolves by stage (physical -> lightning -> cold -> fire
-  // -> chaos, PoB CalcOffence dmgTypeList), not by the order sources
-  // happened to list their edges: a physical->cold edge from a unique
-  // must still feed a cold->fire support listed earlier. Stable sort
-  // keeps same-stage source order (skill shares first) intact.
-  const ordered = [...conversions].sort((a, b) =>
-    (FLOW_RANK[a?.from] ?? 99) - (FLOW_RANK[b?.from] ?? 99));
-  for (const edge of ordered) {
-    if (!validEdge(edge || {})) continue;
-    const fraction = clamp01(edge.amount);
-    if (!fraction) continue;
-    const next = [];
-    let moved = 0;
-    for (const packet of packets) {
-      if (packet.path.at(-1) !== edge.from) {
-        next.push(packet);
-        continue;
-      }
+  for (const stage of FLOW_ORDER) {
+    const stagePackets = pending.filter(packet => packet.path.at(-1) === stage);
+    pending = pending.filter(packet => packet.path.at(-1) !== stage);
+    if (!stagePackets.length) {
+      for (const gain of validGains.filter(gain => gain.from === stage))
+        steps.push({ kind: 'gain', from: gain.from, to: gain.to, amount: 0, source: gain.source || null });
+      for (const edge of validConversions.filter(edge => edge.from === stage))
+        steps.push({ kind: 'convert', from: edge.from, to: edge.to, amount: 0, source: edge.source || null });
+      continue;
+    }
+    // Gains copy the amount entering this stage, before conversion out.
+    const gainCopy = (packet, to, fraction, source) => {
       const amount = packet.amount * fraction;
-      if (amount > 0) {
+      if (!(amount > 0)) return 0;
+      const copy = { path: [...packet.path, to], amount, gain: true };
+      if (source === 'voidforge' || source?.startsWith('randomGain:')) {
+        copy.source = source;
+        copy.randomOption = to;
+      }
+      pending.push(copy);
+      return amount;
+    };
+    for (const gain of validGains.filter(gain => gain.from === stage)) {
+      let moved = 0;
+      for (const packet of stagePackets)
+        moved += gainCopy(packet, gain.to, nonnegative(gain.amount), gain.source);
+      steps.push({ kind: 'gain', from: gain.from, to: gain.to, amount: moved, source: gain.source || null });
+    }
+    if (extraElementChaos > 0 && ELEMENTS.includes(stage)) {
+      let moved = 0;
+      for (const packet of stagePackets)
+        moved += gainCopy(packet, 'chaos', extraElementChaos, null);
+      steps.push({ kind: 'gain', from: stage, to: 'chaos', amount: moved, source: 'talent:extraElementChaos' });
+    }
+    if (extraNonChaosChaos > 0 && stage !== 'chaos') {
+      let moved = 0;
+      for (const packet of stagePackets)
+        moved += gainCopy(packet, 'chaos', extraNonChaosChaos, null);
+      steps.push({ kind: 'gain', from: stage, to: 'chaos', amount: moved, source: 'unique:extraNonChaosChaos' });
+    }
+    // Conversion out of this stage with skill priority + proportional
+    // global scaling over 100%.
+    const edges = validConversions.filter(edge => edge.from === stage);
+    const isSkill = edge => edge.skill || edge.source === 'skill'
+      || edge.source === 'whole-spell';
+    const skillTotal = edges.filter(isSkill)
+      .reduce((sum, edge) => sum + nonnegative(edge.amount), 0);
+    const globalTotal = edges.filter(edge => !isSkill(edge))
+      .reduce((sum, edge) => sum + nonnegative(edge.amount), 0);
+    const skillScale = skillTotal > 1 ? 1 / skillTotal : 1;
+    const capacity = Math.max(0, 1 - Math.min(1, skillTotal));
+    const globalScale = globalTotal > capacity && globalTotal > 0
+      ? capacity / globalTotal : 1;
+    const shares = edges.map(edge => nonnegative(edge.amount)
+      * (isSkill(edge) ? skillScale : globalScale));
+    const totalShare = shares.reduce((sum, share) => sum + share, 0);
+    edges.forEach((edge, index) => {
+      let moved = 0;
+      for (const packet of stagePackets) {
+        const amount = packet.amount * shares[index];
+        if (!(amount > 0)) continue;
         const converted = { path: [...packet.path, edge.to], amount,
-          ...(edge.source?.startsWith('randomConversion:') ? {source: edge.source} : {}) };
-        next.push(converted);
-        entries?.push(converted);
+          ...(packet.gain ? { gain: true } : {}),
+          ...(packet.source ? { source: packet.source } : {}),
+          ...(packet.randomOption ? { randomOption: packet.randomOption } : {}) };
+        if (edge.source?.startsWith('randomConversion:')) {
+          converted.source = edge.source;
+          converted.randomOption = edge.to;
+        }
+        pending.push(converted);
         moved += amount;
       }
-      if (packet.amount - amount > 0) next.push({ path: packet.path, amount: packet.amount - amount });
-    }
-    packets = next;
-    steps.push({ kind: 'convert', from: edge.from, to: edge.to, amount: moved, source: edge.source || null });
-  }
-
-  // Each gain copies the amount that entered its source stage: packets
-  // whose conversion path passes through the source type, excluding other
-  // gained copies (gains never feed gains). Copies are terminal here and
-  // cannot accidentally be converted by a later edge.
-  for (const gain of gained) {
-    if (!validEdge(gain || {})) continue;
-    const fraction = Math.max(0, Number(gain.amount) || 0);
-    if (!fraction) continue;
-    const sourceAmount = packets
-      .filter(packet => !packet.gain && packet.path.includes(gain.from))
-      .reduce((sum, packet) => sum + packet.amount, 0);
-    const amount = sourceAmount * fraction;
-    if (amount > 0) {
-      const copy = { path: [gain.from, gain.to], amount, gain:true };
-      if (gain.source === 'voidforge' || gain.source?.startsWith('randomGain:'))
-        copy.source = gain.source;
-      packets.push(copy);
-      entries?.push(copy);
-    }
-    steps.push({ kind: 'gain', from: gain.from, to: gain.to, amount, source: gain.source || null });
-  }
-
-  if (entries) {
-    for (const packet of entries) {
-      const from = packet.path.at(-1);
-      if (!ELEMENTS.includes(from)) continue;
-      const amount = packet.amount * extraElementChaos;
-      packets.push({ path: [...packet.path, 'chaos'], amount, gain:true });
-      steps.push({ kind: 'gain', from, to: 'chaos', amount, source: 'talent:extraElementChaos' });
+      steps.push({ kind: 'convert', from: edge.from, to: edge.to, amount: moved, source: edge.source || null });
+    });
+    for (const packet of stagePackets) {
+      const remainder = packet.amount * Math.max(0, 1 - totalShare);
+      if (remainder > 0) final.push({ ...packet, path: [...packet.path], amount: remainder });
     }
   }
-
-  // "Gain X% of Non-Chaos Damage as extra Chaos Damage"
-  // (Disintegrator): snapshot the settled packets so converted and
-  // gained portions count exactly once, then copy every non-chaos
-  // packet (physical included) into chaos.
-  if (extraNonChaosChaos > 0) {
-    for (const packet of [...packets]) {
-      const from = packet.path.at(-1);
-      if (from === 'chaos') continue;
-      const amount = packet.amount * extraNonChaosChaos;
-      if (!(amount > 0)) continue;
-      packets.push({ path: [...packet.path, 'chaos'], amount, gain:true });
-      steps.push({ kind: 'gain', from, to: 'chaos', amount, source: 'unique:extraNonChaosChaos' });
-    }
-  }
-
+  const packets = final;
   const totals = Object.fromEntries(TYPES.map(type => [type, 0]));
   const sources = Object.fromEntries(TYPES.map(type => [type, {}]));
   for (const packet of packets) {
@@ -114,31 +126,20 @@ export function resolveConversions({ parts = {}, conversions = [], gained = [], 
 }
 
 /**
- * Build edges while preserving legacy parallel skill shares: skill fractions
- * are shares of original physical, then support conversion acts on the rest.
+ * Build conversion edges with raw shares: skill shares are marked for
+ * priority in resolveConversions, global shares keep their stated
+ * fraction of the stage total. Scaling over 100% happens there, once.
  */
 export function conversionPlan({ skill = {}, wholeSpellTo = null, supports = [] } = {}) {
   const edges = [];
-  let remaining = 1;
-  const skillTotal = Math.min(1, Object.values(skill).reduce((sum, value) => sum + nonnegative(value), 0));
-  if (skillTotal > 0) {
-    for (const [to, raw] of Object.entries(skill)) {
-      const share = skillTotal * nonnegative(raw) / Object.values(skill).reduce((sum, value) => sum + nonnegative(value), 0);
-      const amount = remaining > 0 ? share / remaining : 0;
-      edges.push({ from: 'physical', to, amount, source: 'skill' });
-      remaining -= share;
-    }
+  for (const [to, raw] of Object.entries(skill)) {
+    if (nonnegative(raw) > 0)
+      edges.push({ from: 'physical', to, amount: nonnegative(raw), source: 'skill', skill: true });
   }
-  if (wholeSpellTo && remaining > 0) {
-    edges.push({ from: 'physical', to: wholeSpellTo, amount: 1, source: 'whole-spell' });
-    remaining = 0;
-  }
-  for (const edge of supports) {
-    const item = { ...edge, source: edge.source || 'support' };
-    if (item.from === 'physical' && remaining < 1) item.amount = remaining > 0 ? clamp01(item.amount) : 0;
-    edges.push(item);
-    if (item.from === 'physical') remaining *= 1 - clamp01(item.amount);
-  }
+  if (wholeSpellTo && !edges.length)
+    edges.push({ from: 'physical', to: wholeSpellTo, amount: 1, source: 'whole-spell', skill: true });
+  for (const edge of supports)
+    edges.push({ ...edge, source: edge.source || 'support' });
   return edges;
 }
 
@@ -191,16 +192,17 @@ export const ailmentEligibleAmount = (result, ailment, parts = {}) =>
   ailmentDamageTypes(result, ailment)
     .reduce((sum, type) => sum + nonnegative(parts[type]), 0);
 
-export function hitConversionModifiers(support, result) {
+export function hitConversionModifiers(support, result, isAttack = false) {
   const supports = [];
   const addConversion = (from, to, amount, source) => {
     if (!(nonnegative(amount) > 0) || !validEdge({from, to})) return;
     const existing = supports.find(edge => edge.from === from && edge.to === to
       && !edge.source?.startsWith('randomConversion:'));
-    // Same-direction conversion sources add together, capped at 100%
-    // (Vulconus + Avatar of Fire converts all physical to fire, not 75%).
-    if (existing) existing.amount = Math.min(1, existing.amount + amount);
-    else supports.push({from, to, amount: Math.min(1, amount), source});
+    // Same-direction conversion sources add together uncapped
+    // (Vulconus + Avatar of Fire converts all physical to fire, not 75%);
+    // resolveConversions scales the stage total over 100% proportionally.
+    if (existing) existing.amount += amount;
+    else supports.push({from, to, amount, source});
   };
   if (support.physicalToLightning) addConversion('physical', 'lightning', support.physicalToLightning, 'support:physicalToLightning');
   for (const [key, from, to] of [
@@ -219,16 +221,12 @@ export function hitConversionModifiers(support, result) {
   // the panel carries the expected thirds; the hit-time roll in
   // rollRandomElementParts replaces them with the rolled element.
   for (const from of TYPES) {
-    const total = Math.min(1, nonnegative(result[`convert${cap(from)}ToRandomElement`]));
+    const total = nonnegative(result[`convert${cap(from)}ToRandomElement`]);
     if (!(total > 0)) continue;
-    let remaining = 1;
-    for (const to of ELEMENTS) {
-      if (!validEdge({from, to})) continue;
-      const share = total / ELEMENTS.filter(el => validEdge({from, to: el})).length;
-      supports.push({from, to, amount: remaining > 0 ? share / remaining : 0,
+    const valid = ELEMENTS.filter(to => validEdge({from, to}));
+    for (const to of valid)
+      supports.push({from, to, amount: total / valid.length,
         source: 'randomConversion:fire,cold,lightning'});
-      remaining -= share;
-    }
   }
   // Avatar of Fire converts half of physical, cold and lightning to fire.
   if (result.avatarOfFire) {
@@ -273,6 +271,12 @@ export function hitConversionModifiers(support, result) {
       for (const to of ['cold', 'lightning'])
         addGain(from, to, coldOrLightning / 2, 'randomGain:cold,lightning');
   }
+  // Attack-scoped gain ("Attacks gain X% of Physical Damage as Extra
+  // ..."): only attack skills copy, spells do not.
+  if (isAttack)
+    for (const to of TYPES)
+      addGain('physical', to, result[`attackExtraPhysicalAs${cap(to)}`],
+        `unique:attackExtraPhysicalAs${cap(to)}`);
   // Voidforge gain edges for the PoB-active segment path: convertHit
   // (panel path) records the fraction of the physical packet that
   // equals 700%/3 of weapon physical damage on the stats object, and
@@ -293,13 +297,20 @@ export function rollRandomElementParts(stats, rng = Math.random) {
   if (!groups?.length) return null;
   const parts = {...stats.damageParts};
   for (const group of groups) {
-    const options = Object.keys(group);
+    const values = group.options || group;
+    const finalTypes = group.finalTypes || {};
+    const options = Object.keys(values);
     if (!options.length) continue;
     const rolled = options[Math.min(options.length - 1,
       Math.floor(rng() * options.length))];
-    for (const option of options)
-      parts[option] = Math.max(0, (parts[option] || 0) - group[option] / options.length);
-    parts[rolled] = (parts[rolled] || 0) + group[rolled];
+    // A rolled packet may have converted past its element (fire -> chaos);
+    // subtract/add at the final type it settled into.
+    for (const option of options) {
+      const type = finalTypes[option] || option;
+      parts[type] = Math.max(0, (parts[type] || 0) - values[option] / options.length);
+    }
+    const rolledType = finalTypes[rolled] || rolled;
+    parts[rolledType] = (parts[rolledType] || 0) + values[rolled];
   }
   const panelTotal = Object.values(stats.damageParts).reduce((a, v) => a + v, 0);
   const hitTotal = Object.values(parts).reduce((a, v) => a + v, 0);
@@ -320,7 +331,7 @@ export function convertHit({ physicalBase = 0, fireBase = 0, coldBase = 0, light
     : null;
   const skillShares = effects.convert || {};
   const skillEdges = Object.fromEntries(Object.entries(skillShares).map(([type, value]) => [type, value]));
-  const {conversions:supports, gained} = hitConversionModifiers(support, result);
+  const {conversions:supports, gained} = hitConversionModifiers(support, result, (skill.tags || []).includes('攻击'));
   const conversions = conversionPlan({ skill: skillEdges, wholeSpellTo, supports });
   // The engine stores the spell's native base in the weapon channel. An elemental
   // spell isn't converted physical damage, so it must not inherit melee physical bonuses.
@@ -390,8 +401,12 @@ export function convertHit({ physicalBase = 0, fireBase = 0, coldBase = 0, light
     if (!packet.source?.startsWith('random')) continue;
     const options = packet.source.split(':')[1].split(',');
     const key = packet.source;
-    if (!groups.has(key)) groups.set(key, Object.fromEntries(options.map(o => [o, 0])));
-    groups.get(key)[packet.path.at(-1)] += packet.amount * options.length;
+    if (!groups.has(key)) groups.set(key, {
+      options: Object.fromEntries(options.map(o => [o, 0])), finalTypes: {}});
+    const group = groups.get(key);
+    const option = packet.randomOption || packet.path.at(-1);
+    group.options[option] = (group.options[option] || 0) + packet.amount * options.length;
+    group.finalTypes[option] = packet.path.at(-1);
   }
   if (groups.size) result.randomElementParts = [...groups.values()];
   else delete result.randomElementParts;
@@ -417,8 +432,19 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
     if ((skill.tags || []).includes('投射物')) multiplier *= support.projectileMore || 1;
     if (isSpell) multiplier *= more.spell || 1;
     if (isMelee) multiplier *= more.melee || 1;
-    if (seen.has('fire') || seen.has('cold') || seen.has('lightning')) multiplier *= more.elemental || 1;
-    for (const partType of seen) multiplier *= more[partType] ?? 1;
+    if (seen.has('fire') || seen.has('cold') || seen.has('lightning')) {
+      multiplier *= more.elemental || 1;
+      // Ascendancy/unique typed more ("15% more Elemental Damage") is a
+      // per-source multiplier on packets whose path visited an element,
+      // never folded into the global more pool.
+      multiplier *= 1 + signed(result.elementalMorePct);
+    }
+    for (const partType of seen) {
+      multiplier *= more[partType] ?? 1;
+      multiplier *= 1 + signed(result[`${partType}MorePct`]);
+    }
+    if (seen.has('chaos') && skill.tags?.includes('攻击'))
+      multiplier *= 1 + signed(result.chaosAttackMorePct);
     multiplier *= moreTyped[type] ?? 1;
     return multiplier;
   };
@@ -427,6 +453,13 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
     let amount = Number(globalIncrease) || 0;
     for (const partType of seen) amount += signed(inc[partType]) + signed(result[`${partType}Pct`]);
     if (seen.has('physical') && skill.tags?.includes('攻击')) amount += signed(result.physicalAttackPct);
+    // Strength's melee bonus is increased melee *physical* damage: only
+    // packets whose path visited physical eat it (converted packets keep
+    // it, native elemental melee packets do not). Iron Grip extends the
+    // same physical bonus to projectile attacks.
+    if (seen.has('physical') && skill.tags?.includes('攻击')
+      && (isMelee || ((result.ironGrip || support.projectiles?.ironGrip) && skill.tags?.includes('投射物'))))
+      amount += signed(result.strengthPhysicalPct);
     if (ELEMENTS.some(element => seen.has(element))) {
       amount += signed(result.elementalDamagePct) + signed(inc.elemental);
       if (skill.tags?.includes('攻击')) amount += signed(result.elementalAttackPct);
@@ -485,52 +518,87 @@ export function calculateAilmentRates({ packets = [], skill = {}, support = {}, 
   // Hrimburn, lightning damage poisoning with Volkuur's Guidance, ...),
   // minus narrowings (The Three Dragons). Packet amounts are the
   // unmodified hit bases, as before.
-  const byType = Object.fromEntries(TYPES.map(type => [type, 0]));
-  for (const packet of packets) {
-    const type = Array.isArray(packet?.path) ? packet.path.at(-1) : packet?.type;
-    if (type in byType) byType[type] += nonnegative(packet?.amount);
-  }
-  const eligible = ailment => ailmentDamageTypes(result, ailment)
-    .reduce((sum, type) => sum + byType[type], 0);
-  const physical = byType.physical;
+  // Ailment modifiers follow the conversion path: a packet converted
+  // cold -> fire ignites with increased cold AND fire (and elemental);
+  // physical -> chaos poisons with increased physical AND chaos.
+  // Eligibility is by final type, increases/more by every visited type.
+  const eligiblePackets = ailment => {
+    const types = new Set(ailmentDamageTypes(result, ailment));
+    return packets.filter(packet => {
+      const type = Array.isArray(packet?.path) ? packet.path.at(-1) : packet?.type;
+      return types.has(type) && nonnegative(packet?.amount) > 0;
+    }).map(packet => ({
+      path: Array.isArray(packet.path) ? packet.path
+        : [packet.type],
+      amount: nonnegative(packet.amount),
+    }));
+  };
 
   const increased = support.increased || {};
   const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct);
   const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore);
   const more = support.more || {};
-  const rate = (base, increase, typedMore, kindMore = 1) =>
-    base * Math.max(0, 1 + commonIncrease + increase) * commonMore * typedMore * multiplierOf(kindMore) *
-      (isMeleeAttack ? multiplierOf(support.meleeAilmentMore) : 1);
+  const pathIncrease = (path, kind) => {
+    const seen = new Set(path);
+    let amount = signed(result[`${kind}Pct`]) + signed(increased[kind]);
+    for (const type of seen)
+      amount += signed(increased[type]) + signed(result[`${type}Pct`]);
+    if (ELEMENTS.some(element => seen.has(element)))
+      amount += signed(increased.elemental) + signed(result.elementalDamagePct);
+    return amount;
+  };
+  const pathMore = (path, kind) => {
+    const seen = new Set(path);
+    let multiplier = 1;
+    for (const type of seen) {
+      multiplier *= multiplierOf(more[type]) * (1 + signed(result[`${type}MorePct`]));
+    }
+    if (ELEMENTS.some(element => seen.has(element)))
+      multiplier *= multiplierOf(more.elemental) * (1 + signed(result.elementalMorePct));
+    if (seen.has('chaos') && isAttack)
+      multiplier *= 1 + signed(result.chaosAttackMorePct);
+    if (kind === 'bleed' && seen.has('physical'))
+      multiplier *= 1 + signed(result.physicalDotMorePct);
+    return multiplier;
+  };
+  const rate = (ailment, factor, kind, dotType, kindMore = 1, extraMore = () => 1) =>
+    eligiblePackets(ailment).reduce((sum, packet) => sum
+      + factor * packet.amount
+      * Math.max(0, 1 + commonIncrease + pathIncrease(packet.path, kind))
+      * commonMore * pathMore(packet.path, kind) * extraMore(packet.path)
+      * multiplierOf(kindMore) * dotMultiplier(result, dotType, kind)
+      * (isMeleeAttack ? multiplierOf(support.meleeAilmentMore) : 1), 0);
 
   const poisonPhysicalMore = isMeleeAttack ? multiplierOf(support.poisonPhysicalMore) : 1;
-  const poison = support.brutality ? 0 : rate(
-    .3 * eligible('poison'),
-    signed(increased.chaos) + signed(result.chaosPct) + signed(result.poisonPct) + signed(increased.poison),
-    multiplierOf(more.chaos) * poisonPhysicalMore * dotMultiplier(result, 'chaos', 'poison'),
+  // support.more.physical aggregates Melee Physical's hit more; the
+  // ailment share is poisonPhysicalMore, swapped in once for
+  // physical-path packets (native chaos poison does not eat it).
+  const poison = support.brutality ? 0 : rate('poison', .3, 'poison', 'chaos',
     support.poisonMore,
-  );
+    path => path.includes('physical') && multiplierOf(more.physical) > 0
+      ? poisonPhysicalMore / multiplierOf(more.physical) : 1);
 
   // An explicit ailmentPhysicalMore contains only unqualified physical More
   // (e.g. Brutality). Otherwise, remove Melee Physical's duplicate contribution
   // from the aggregate hit physical More before applying its MeleeHit bonus.
+  // pathMore already multiplied more.physical for physical-path packets;
+  // swap that factor for the bleed-specific one.
   const bleedPhysicalMore = multiplierOf(support.bleedPhysicalMore);
   const physicalMoreWithoutMeleeAilment = support.ailmentPhysicalMore != null
     ? multiplierOf(support.ailmentPhysicalMore)
     : more.physical == null ? 1 : bleedPhysicalMore > 0 ? multiplierOf(more.physical) / bleedPhysicalMore : 0;
   const bleedPhysicalTypeMore = physicalMoreWithoutMeleeAilment * (isMeleeAttack ? bleedPhysicalMore : 1);
-  const bleed = isAttack ? rate(
-    .7 * eligible('bleed'),
-    signed(increased.physical) + signed(result.physicalPct) + signed(result.bleedPct) + signed(increased.bleed),
-    bleedPhysicalTypeMore * dotMultiplier(result, 'physical', 'bleed'),
+  const bleed = isAttack ? rate('bleed', .7, 'bleed', 'physical',
     support.bleedMore,
-  ) : 0;
+    path => path.includes('physical') && multiplierOf(more.physical) > 0
+      ? bleedPhysicalTypeMore / multiplierOf(more.physical) : 1) : 0;
 
-  const ignite = support.brutality || support.voidManip || support.elementalFocus ? 0 : rate(
-    .9 * eligible('ignite'),
-    signed(increased.fire) + signed(increased.elemental) + signed(result.firePct) + signed(result.elementalDamagePct) + signed(result.ignitePct),
-    multiplierOf(more.fire) * multiplierOf(more.elemental) * dotMultiplier(result, 'fire', 'ignite'),
-    support.igniteMore,
-  );
+  // Melee Physical's hit more (inside support.more.physical) does not
+  // apply to ignite; generic more physical rides physicalMorePct.
+  const ignite = support.brutality || support.voidManip || support.elementalFocus
+    ? 0 : rate('ignite', .9, 'ignite', 'fire', support.igniteMore,
+      path => path.includes('physical') && multiplierOf(more.physical) > 0
+        ? 1 / multiplierOf(more.physical) : 1);
 
   return {
     poison,

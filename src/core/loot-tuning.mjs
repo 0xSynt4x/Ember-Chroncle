@@ -25,9 +25,9 @@ export const LOOT_TUNING = {
   // 额外部分打随从群；首领单体不吃。
   packMultiplierCap: 2.5,
   packMultiplierWeights: {
-    areaOfEffectPct: .5,       // 范围效果 +100% → +0.5
-    areaPct: .25,              // 范围伤害词条（近战范围等）
-    additionalProjectiles: .25,// 每额外投射物 +0.25
+    areaOfEffectPct: .5,       // 范围效果 +100% → +0.5（仅范围技能）
+    // areaPct（范围伤害提高）已进击中伤害，不再计入怪群覆盖防双吃
+    additionalProjectiles: .25,// 每额外投射物 +0.25（仅投射物技能）
     additionalArrows: .25,
     // 空间/位置传奇词条的怪群抽象通道（2026-12-27 用户拍板）：溅射/
     // 穿透/连锁/分裂/扩散等按份额折算后直接累加，权重 1。
@@ -113,18 +113,30 @@ export function barragePackShare(stats = {}) {
 
 // 范围对群倍率（封顶）
 export function packMultiplier(stats = {}, support = {}) {
+  // Coverage stats only spread when the skill can use them: area of
+  // effect needs an area skill, extra projectiles / chain / fork need a
+  // projectile skill. stats.skillTags is set by the engine for the main
+  // skill; absent tags (unit-level callers) keep the ungated reading.
+  const tags = stats.skillTags;
+  const areaEligible = !tags || tags.includes('范围')
+    || (stats.scopedAreaPct || 0) > 0;
+  const projectileEligible = !tags || tags.includes('投射物');
   let extra = 0;
   for (const [field, weight] of Object.entries(LOOT_TUNING.packMultiplierWeights)) {
     // No-spread barrage: extra projectiles hit the leader, not the pack.
     if (stats.barrageNoSpreadActive
       && (field === 'additionalProjectiles' || field === 'additionalArrows')) continue;
+    if (field === 'areaOfEffectPct' && !areaEligible) continue;
+    if ((field === 'additionalProjectiles' || field === 'additionalArrows')
+      && !projectileEligible) continue;
     const v = Number(stats[field]) || 0;
     if (v > 0) extra += v * weight;
   }
-  for (const [field, weight] of Object.entries(LOOT_TUNING.packSupportWeights)) {
-    const v = Number(support.projectiles?.[field] ?? support[field]) || 0;
-    if (v > 0) extra += v * weight;
-  }
+  if (projectileEligible)
+    for (const [field, weight] of Object.entries(LOOT_TUNING.packSupportWeights)) {
+      const v = Number(support.projectiles?.[field] ?? support[field]) || 0;
+      if (v > 0) extra += v * weight;
+    }
   return Math.min(LOOT_TUNING.packMultiplierCap, 1 + extra);
 }
 

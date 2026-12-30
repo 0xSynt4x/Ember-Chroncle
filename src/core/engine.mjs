@@ -1320,7 +1320,8 @@ function detonateArmedMines(s, contexts, recordDamage) {
         const scale = (1 + perDetonation * priorMines)
           * (doublePerMine && random(s) < Math.min(1, doublePerMine * armedTotal) ? 2 : 1);
         if (scale !== 1)
-          pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale};
+          pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale,
+            deploymentDamageScale:(support.deploymentDamageScale || 1) * scale};
         if (s.charges?.enabled && s.enemy?.hp > 0) {
           if (stats.frenzyChargeOnMineDetonateChance
               && random(s) < stats.frenzyChargeOnMineDetonateChance)
@@ -2883,6 +2884,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.damagePct+=result.projectileCloseDamagePct;
   if(skill.tags.includes('范围'))result.damagePct+=result.areaPct;
   if(result.trapMode)result.damagePct+=result.trapDamagePct||0;
+  if(skill.tags.includes('烙印'))result.damagePct+=result.brandPct||0;
   if(result.mineMode)result.damagePct+=result.mineDamagePct||0;
   // Machina Mitts: mine damage leeched as life (real leech pipeline;
   // this skill context's hits are the mine detonations).
@@ -2892,7 +2894,11 @@ function calculateStats(s,inactiveEquipment={},context){
   const isSpell=skill.tags.includes('法术'),isMelee=skill.tags.includes('近战');
   const spellDamageApplies=isSpell&&!isMinion;
   if(result.ironWill)result.spellDamagePct+=result.strength*.002;
-  if(isAttack&&(isMelee||result.ironGrip&&skill.tags.includes('投射物')))result.damagePct+=result.strength*.002;
+  // Strength: 1% increased melee physical damage per 5 strength. It is
+  // physical-only, so it rides strengthPhysicalPct into scaleHitPackets
+  // (path must visit physical) instead of the global damagePct pool.
+  if(isAttack&&!isMinion&&(isMelee||(result.ironGrip||support.projectiles?.ironGrip)&&skill.tags.includes('投射物')))
+    result.strengthPhysicalPct=(result.strengthPhysicalPct||0)+result.strength*.002;
   if(spellDamageApplies)result.damagePct+=result.spellDamagePct;
   // Inner Conviction (Voll's Protector): 3% more Spell Damage per Power
   // Charge; frenzy cap is zeroed in charges settings.
@@ -2938,9 +2944,13 @@ function calculateStats(s,inactiveEquipment={},context){
   // panel packets carry one third in each element.
   if(result.voidforgeWeaponPhysical>0){
     result.voidforgeExtraParts={fire:0,cold:0,lightning:0};
+    result.voidforgeFinalTypes={};
     for(const packet of packets)
-      if(packet.source==='voidforge')
-        result.voidforgeExtraParts[packet.path.at(-1)]+=packet.amount*3;
+      if(packet.source==='voidforge'){
+        const option=packet.randomOption||packet.path.at(-1);
+        result.voidforgeExtraParts[option]+=packet.amount*3;
+        result.voidforgeFinalTypes[option]=packet.path.at(-1);
+      }
     result.voidforgePanelTotal=packets
       .reduce((sum,packet)=>sum+packet.amount,0);
   }
@@ -2964,7 +2974,6 @@ function calculateStats(s,inactiveEquipment={},context){
     condMore(result.moreDamageVsPoisoned5Pct);
   if(result.finalRepeatMorePct&&(support.repeat||1)>1)condMore(result.finalRepeatMorePct/(support.repeat||1));
   if(result.projectileReturnChance&&skill.tags.includes('投射物'))condMore(result.projectileReturnChance);
-  if(result.extraChaosChanceGain)condMore(result.extraChaosChanceGain); // chance lines pre-multiplied below
   if(result.arcaneSurgeMoreSpellPct&&skill.tags.includes('法术')&&(s.arcaneSurgeUntil||0)>s.elapsed)condMore(result.arcaneSurgeMoreSpellPct*(1+(result.arcaneSurgeEffectPct||0)));
   if(result.arcaneSurgeSpellMore)condMore(result.arcaneSurgeSpellMore);
   if(result.farShotMorePct&&skill.tags.includes('投射物')&&s.enemy)condMore(result.farShotMorePct); // user decision 2026-12-25: flat 30% more, balance later
@@ -3024,6 +3033,7 @@ function calculateStats(s,inactiveEquipment={},context){
     const increased=baseDamagePct+(result[`${type}Pct`]||0)+(result[`${type}DotPct`]||0)+(skill.tags.includes('范围')?result.areaPct:0)+(nativeDot.spellDamage&&!isMinion?result.spellDamagePct:0)+(nativeDot.projectileDamage?result.projectilePct:0)+(isElement?result.elementalDamagePct:0)+result.dotPct+
       (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0);
     let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1);
+    more*=(1+(result[`${type}MorePct`]||0))*(isElement?1+(result.elementalMorePct||0):1)*(type==='physical'?1+(result.physicalDotMorePct||0):1);
     if(isElement)more*=support.more?.elemental||1;
     if(nativeDot.spellDamage&&!isMinion)more*=support.more?.spell||1;
     if(nativeDot.projectileDamage)more*=support.projectileMore||1;
@@ -4770,7 +4780,11 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     s.flaskCharges=Math.min(30,(s.flaskCharges||0)+alchemist.flaskCharges);
     for(const slot of s.flasks||[])if(slot.flask)slot.charges=Math.min(flaskChargesMax(slot.flask),slot.charges+alchemist.flaskCharges);
   }
-  const ailmentScale=damageRoll*repeatScale*(support.fullLifeMore>1&&fullLife?support.fullLifeMore:1)*
+  // Deployment damage multipliers (totem less, Blastchain per-detonation
+  // more, mirage/spellslinger/trigger less-more) are damage multipliers,
+  // not hit-only: ailments from those hits scale with them too.
+  const ailmentScale=damageRoll*repeatScale*(support.deploymentDamageScale||1)*
+    (support.fullLifeMore>1&&fullLife?support.fullLifeMore:1)*
     (support.ruthless&&actionCount%3===0?1+support.ruthless:1);
   // Elemental Overload: ailments never count as being from critical strikes.
   // Perfect Agony (3.19) does not restrict ailment application: crit
@@ -5244,18 +5258,22 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     return true;
   }
   if (totemInfo && deploymentPulse === true) {
-    support = {...support, hitMore:(support.hitMore || 1) * totemInfo.damageMultiplier};
+    support = {...support, hitMore:(support.hitMore || 1) * totemInfo.damageMultiplier,
+      deploymentDamageScale:(support.deploymentDamageScale || 1) * totemInfo.damageMultiplier};
   }
   if (!totemInfo && deploymentPulse === true && totemContext) {
     // Native ballista totem pulse: Focused Ballista damage applies here
     // (the Ballista Totem support path folds it into damageMultiplier).
     const focused = focusedBallistaInfo(totemContext);
-    if (focused) support = {...support, hitMore:(support.hitMore || 1) * focused.damageMore};
+    if (focused) support = {...support, hitMore:(support.hitMore || 1) * focused.damageMore,
+      deploymentDamageScale:(support.deploymentDamageScale || 1) * focused.damageMore};
   }
   if (deploymentPulse === 'mirage') {
     const member = groupSupportMember(gemCalculationContexts.get(s)?.group ?? {supports:[]}, [MIRAGE_ARCHER_ID]);
     if (member) support = {...support,
-      hitMore:(support.hitMore || 1) * mirageDamageMultiplier(member.instance.level)};
+      hitMore:(support.hitMore || 1) * mirageDamageMultiplier(member.instance.level),
+      deploymentDamageScale:(support.deploymentDamageScale || 1)
+        * mirageDamageMultiplier(member.instance.level)};
   }
   // Ancestral totem placement: pay and deploy; the totem itself
   // attacks on its deployment pulses, the player does not hit.
@@ -6237,7 +6255,9 @@ function spellslingerCast(s, recordDamage) {
         addedCold: addTyped('addedCold', wand.attackColdMin, wand.attackColdMax),
         addedLightning: addTyped('addedLightning', wand.attackLightningMin, wand.attackLightningMax),
         addedChaos: addTyped('addedChaos', wand.attackChaosMin, wand.attackChaosMax),
-        hitMore:(support.hitMore || 1) * (1 - spellslingerLessDamagePct(slingerLevel) / 100)};
+        hitMore:(support.hitMore || 1) * (1 - spellslingerLessDamagePct(slingerLevel) / 100),
+        deploymentDamageScale:(support.deploymentDamageScale || 1)
+          * (1 - spellslingerLessDamagePct(slingerLevel) / 100)};
       withGemContext(s, context, () => {
         const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
         const options = encounterOptions(s, stats, context.skill, scaled, corpseLife, () => random(s));
@@ -6657,7 +6677,9 @@ function fireTrigger(s, event, recordDamage, amount = 0, spenderId = null) {
       // triggered skill's mana cost (PoB PerStat ManaCost).
       const manaMore = event === 'manaforged' ? 1 + stats.manaCost / 100 : 1;
       const scaled = {...support, hitMore:(support.hitMore || 1)
-        * (1 + info.rule.damagePct(level) / 100) * manaMore};
+        * (1 + info.rule.damagePct(level) / 100) * manaMore,
+        deploymentDamageScale:(support.deploymentDamageScale || 1)
+          * (1 + info.rule.damagePct(level) / 100) * manaMore};
       withGemContext(s, context, () => attackEnemy(s, stats, scaled, null, recordDamage, 'triggered'));
       if (!s.enemy || s.enemy.hp <= 0) return;
     }
@@ -6712,7 +6734,8 @@ function uniqueSkillHelpers(s,stats,recordDamage){
           // Item triggers pay no cost (Mjölner: socketed Lightning
           // Spells have no Cost if Triggered) -- pool is null.
           const scaledSupport=scale!==1
-            ?{...support,hitMore:(support.hitMore||1)*scale}:support;
+            ?{...support,hitMore:(support.hitMore||1)*scale,
+              deploymentDamageScale:(support.deploymentDamageScale||1)*scale}:support;
           withGemContext(s,context,()=>
             attackEnemy(s,castStats,scaledSupport,null,record,'triggered'));
           fired=true;

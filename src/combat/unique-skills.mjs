@@ -623,27 +623,37 @@ function scaleParts(parts,stats,{attack=false,spell=false,
       increase+=stats.elementalDamagePct||0;
       if(attack)increase+=stats.elementalAttackPct||0;
     }
-    scaled[type]=base*Math.max(0,increase)*(1+(stats.moreDamagePct||0));
+    if(attack&&type==='physical')increase+=stats.strengthPhysicalPct||0;
+    scaled[type]=base*Math.max(0,increase)*(1+(stats.moreDamagePct||0))
+      *(1+(stats[`${type}MorePct`]||0))
+      *(['fire','cold','lightning'].includes(type)?1+(stats.elementalMorePct||0):1)
+      *(attack&&type==='chaos'?1+(stats.chaosAttackMorePct||0):1);
     total+=scaled[type];
   }
   return {parts:scaled,total};
 }
 function convertPhysical(parts,data){
   const consts=data?.constantStats||{};
+  // Skill conversion shares are fractions of the original physical
+  // packet; over 100% they scale proportionally (conversion.mjs rules).
+  const original=parts.physical||0;
+  const shares={};
   for(const type of ['fire','cold','lightning','chaos']){
     const pct=consts[`skill_physical_damage_%_to_convert_to_${type}`];
-    if(pct){
-      const moved=(parts.physical||0)*pct/100;
-      parts.physical-=moved;parts[type]=(parts[type]||0)+moved;
-    }
+    if(pct)shares[type]=(shares[type]||0)+pct/100;
   }
   const elemental=consts['elemental_strike_physical_damage_%_to_convert'];
-  if(elemental){
-    const moved=(parts.physical||0)*elemental/100;
-    parts.physical-=moved;
-    for(const type of ['fire','cold','lightning'])
-      parts[type]=(parts[type]||0)+moved/3;
+  if(elemental)for(const type of ['fire','cold','lightning'])
+    shares[type]=(shares[type]||0)+elemental/300;
+  const total=Object.values(shares).reduce((sum,value)=>sum+value,0);
+  const scale=total>1?1/total:1;
+  let movedTotal=0;
+  for(const [type,share] of Object.entries(shares)){
+    const moved=original*share*scale;
+    parts[type]=(parts[type]||0)+moved;
+    movedTotal+=moved;
   }
+  parts.physical=original-movedTotal;
   return parts;
 }
 // One hit of a granted/triggered skill from its PoB definition.

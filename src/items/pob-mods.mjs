@@ -172,7 +172,7 @@ for (const [pattern, stat, label] of [
   ['Regenerate #% of Life per second','lifeRegenPct','每秒回复最大生命'],
   ['Regenerate #% of Mana per second','manaRegenFraction','每秒回复最大魔力'],
   ['Gain #% of Elemental Damage as Extra Chaos Damage','extraElementChaos','额外元素伤害的混沌伤害'],
-  ['Gain #% of Non-Chaos Damage as extra Chaos Damage',['extraPhysChaos','extraElementChaos'],'按非混沌伤害额外获得混沌伤害'],
+  ['Gain #% of Non-Chaos Damage as extra Chaos Damage','extraNonChaosChaos','按非混沌伤害额外获得混沌伤害'],
   ['Damage Penetrates #% Elemental Resistances','elementalPenetration','元素抗性穿透'],
   ['#% chance to Avoid being Stunned','stunAvoidance','避免晕眩几率'],
   ['#% chance to Avoid being Frozen','freezeAvoidance','避免冰冻几率'],

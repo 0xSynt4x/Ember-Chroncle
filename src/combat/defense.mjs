@@ -79,12 +79,12 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   const equilibriumActive=equilibrium?.until>s.elapsed;
   const minionApplies=minionExposureActive;
   for(const [index,type] of elements.entries()){
-    // Elemental Equilibrium (batch-2 values): elements present in the
-    // triggering hit gain +25% resistance; elements not hit take -50%
-    // exposure. equilibrium.mask stores the HIT elements.
+    // Elemental Equilibrium (3.19, since 3.16): elements NOT present in
+    // the triggering hit take -25% exposure; hit elements gain nothing.
+    // equilibrium.mask stores the HIT elements. Exposure settles at the
+    // strongest source below, like every other exposure.
     const equilibriumHit=equilibriumActive&&(equilibrium.mask&(1<<index));
-    if(equilibriumHit)resistance[type]+=.25;
-    const baseExposure=equilibriumActive&&!equilibriumHit?.5:0;
+    const baseExposure=equilibriumActive&&!equilibriumHit?.25:0;
     const minionExposure=minionApplies&&minionExposureType===type?.1:0;
     const exposure = e?.activeExposure;
     const skillExposure = exposure?.until > s.elapsed && exposure.types.includes(type) ? -exposure.resistancePct / 100 : 0;
@@ -148,8 +148,8 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
     // Only a hit dealing elemental damage triggers Equilibrium; the
-    // mask records which elements the hit dealt (+25% to those, -50%
-    // exposure to the others, 4 seconds).
+    // mask records which elements the hit dealt (the others take -25%
+    // exposure for 4 seconds, 3.19 rules).
     const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits|(1<<index):bits,0);
     if(mask)e.equilibrium={mask,until:s.elapsed+4};
   }

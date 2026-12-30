@@ -154,7 +154,7 @@ export function buildHit(source, context, element) {
   if (stats['skill_lightning_damage_%_to_convert_to_chaos']) {
     const firstElement = conversions.findIndex(edge => edge.from !== 'physical');
     conversions.splice(firstElement < 0 ? conversions.length : firstElement, 0,
-      {from:'lightning', to:'chaos', amount:stats['skill_lightning_damage_%_to_convert_to_chaos'] / 100, source:source.id});
+      {from:'lightning', to:'chaos', amount:stats['skill_lightning_damage_%_to_convert_to_chaos'] / 100, source:source.id, skill:true});
   }
   const gained = [...(context.gained ?? [])];
   if (stats['physical_damage_%_to_add_as_cold']) {

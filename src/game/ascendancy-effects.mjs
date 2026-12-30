@@ -8,10 +8,10 @@
 //   state / event hooks), or it has NO rule here and stays labelled
 //   未生效 in the generated data. No invented coefficients and no
 //   unconditional stand-ins for conditional lines.
-// - Scoped lines (brand/trap/totem/minion-only damage etc.) keep the
-//   pre-existing scoped fold into the generic pool; the scoped-fold
-//   coefficient question is still awaiting the user's decision and is
-//   deliberately untouched here.
+// - Type-scoped more/increased/gain lines land in their real typed
+//   channels (per-type more multipliers on conversion-path packets,
+//   brandPct gated on brand skills, gain-as-extra edges), never folded
+//   into the generic damage pool (batch 3, 2026-12-30).
 // Post-3.19 subsystem flags (gale force, bark, fanatic charges,
 // hallowing flame, shrines, banner/valour, mirage archers, tinctures,
 // unbound avatar, master distiller) remain for unique/cluster lines
@@ -24,10 +24,12 @@ const RULES = [
   [/^(\d+)% more Damage$/, m => ({moreDamagePct: pct(m[1])})],
   [/^Deal (\d+)% less Damage$/, m => ({moreDamagePct: -pct(m[1])})],
   [/^(\d+)% less Damage$/, m => ({moreDamagePct: -pct(m[1])})],
-  // Scoped more-damage folds into the generic more pool (see header).
-  [/^(\d+)% more (?:Chaos|Cold|Fire|Lightning|Elemental|Physical) Damage$/, m => ({moreDamagePct: pct(m[1])})],
-  [/^(\d+)% more Physical Damage over Time$/, m => ({moreDamagePct: pct(m[1])})],
-  [/^(\d+)% more Chaos Damage with Attack Skills$/, m => ({moreDamagePct: pct(m[1])})],
+  // Type-scoped more: per-type multiplier channels consumed by
+  // scaleHitPackets / calculateAilmentRates on conversion-path packets.
+  [/^(\d+)% more (Chaos|Cold|Fire|Lightning|Elemental|Physical) Damage$/,
+    m => ({[m[2].toLowerCase() + 'MorePct']: pct(m[1])})],
+  [/^(\d+)% more Physical Damage over Time$/, m => ({physicalDotMorePct: pct(m[1])})],
+  [/^(\d+)% more Chaos Damage with Attack Skills$/, m => ({chaosAttackMorePct: pct(m[1])})],
   [/^(\d+)% increased Damage taken$/, m => ({damageTakenPct: pct(m[1])})],
   [/^(\d+)% less Damage taken$/, m => ({lessDamageTaken: pct(m[1])})],
   [/^Take (\d+)% less Damage$/, m => ({lessDamageTaken: pct(m[1])})],
@@ -68,10 +70,12 @@ const RULES = [
     m => ({moreAreaDamageChance: pct(m[1]), moreAreaDamagePct: pct(m[2])})],
   [/^(\d+)% chance to take (\d+)% less Area Damage from Hits$/,
     m => ({lessAreaTakenChance: pct(m[1]), lessAreaTakenPct: pct(m[2])})],
+  // Chance gain settles at expected value in the real non-chaos gain
+  // channel (per conversion stage), not as a global more.
   [/^(\d+)% chance to gain (\d+)% of Non-Chaos Damage with Hits as Extra Chaos Damage$/,
-    m => ({extraChaosChanceGain: pct(m[1]) * pct(m[2])})],
+    m => ({extraNonChaosChaos: pct(m[1]) * pct(m[2])})],
   [/^(\d+)% of Physical Damage as Extra Chaos Damage$/, m => ({extraPhysChaos: pct(m[1])})],
-  [/^Gain (\d+)% of Physical Damage as Extra Lightning Damage/, m => ({hallowExtraLightningPct: pct(m[1])})],
+  [/^Gain (\d+)% of Physical Damage as Extra Lightning Damage$/, m => ({extraPhysLightning: pct(m[1])})],
   [/^Gain (\d+)% of Physical Damage as Extra Damage of a random Element$/,
     m => ({extraPhysicalAsRandomElement: pct(m[1])})],
   [/^(\d+)% of Physical Damage Converted to Fire Damage$/, m => ({physToFire: pct(m[1])})],
@@ -577,7 +581,7 @@ const RULES = [
     {manaRegenPerTotemPct: .005}],
   [/^You and your Totems Regenerate 1% of Life per second for each Summoned Totem$/,
     {lifeRegenPerTotemPct: .01}],
-  [/^(\d+)% increased Brand Damage$/, m => ({damagePct: pct(m[1])})],
+  [/^(\d+)% increased Brand Damage$/, m => ({brandPct: pct(m[1])})],
   [/^Brand Recall has 100% increased Cooldown Recovery Rate$/,
     {globalCooldownRecovery: .5}],
   [/^Chaos Skills have (\d+)% increased Area of Effect$/, m => ({areaOfEffectPct: pct(m[1])})],

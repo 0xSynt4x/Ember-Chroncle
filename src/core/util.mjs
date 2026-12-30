@@ -82,9 +82,13 @@ export function affixLabelFrom(defs, affix) {
 // moreDamagePct value is product(1+v_i)-1, so consumers keep using
 // (1+moreDamagePct). Per-stack lines pass their already-linear total
 // as one source.
+const MULTIPLICATIVE_MORE_KEYS = new Set(['moreDamagePct',
+  'physicalMorePct', 'fireMorePct', 'coldMorePct', 'lightningMorePct',
+  'chaosMorePct', 'elementalMorePct', 'chaosAttackMorePct',
+  'physicalDotMorePct']);
 export function mergeStatValue(target, key, value) {
   if (typeof value !== 'number') { target[key] = value; return; }
-  target[key] = key === 'moreDamagePct'
+  target[key] = MULTIPLICATIVE_MORE_KEYS.has(key)
     ? Math.round(((1 + (target[key] || 0)) * (1 + value) - 1) * 1e12) / 1e12
     : (target[key] || 0) + value;
 }

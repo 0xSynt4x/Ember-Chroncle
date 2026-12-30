@@ -86,31 +86,32 @@ test('承伤拆攻击/法术：法术格挡、压制、法术躲避对元素部�
   near(incomingParts(s,r,100,false,true).attack,100);
 });
 
-test('元素均衡：击中 +25 抗、未击中曝露 -50，纯物理不触发',()=>{
+test('元素均衡回 3.19：未击中曝露 -25%，击中元素不加抗，纯物理不触发',()=>{
   const s=state();
   const e=foe({});
   const stats={elementalEquilibrium:1};
   strike(s,e,100,{fire:1},undefined,stats);
   const d=enemyDefense(s,e,stats);
-  near(d.resistance.fire,.25);
-  near(d.resistance.cold,-.5);
-  near(d.resistance.lightning,-.5);
-  // 下一击打冰：冰 +25、火/电曝露 -50（覆盖上一状态）。
+  near(d.resistance.fire,0);
+  near(d.resistance.cold,-.25);
+  near(d.resistance.lightning,-.25);
+  // 下一击打冰：冰无曝露、火/电曝露 -25%（覆盖上一状态）。
   strike(s,e,100,{cold:1},undefined,stats);
   const d2=enemyDefense(s,e,stats);
-  near(d2.resistance.cold,.25);near(d2.resistance.fire,-.5);
-  // 全元素击中：三抗全 +25、无曝露。
+  near(d2.resistance.cold,0);near(d2.resistance.fire,-.25);
+  // 全元素击中：无未击中元素，三抗都不动。
   strike(s,e,100,{fire:1,cold:1,lightning:1},undefined,stats);
   const d3=enemyDefense(s,e,stats);
-  near(d3.resistance.fire,.25);near(d3.resistance.cold,.25);
-  near(d3.resistance.lightning,.25);
+  near(d3.resistance.fire,0);near(d3.resistance.cold,0);
+  near(d3.resistance.lightning,0);
   // 纯物理击中不触发、不清除。
   const e2=foe({});
   strike(s,e2,100,{physical:1},undefined,stats);
   assert.equal(e2.equilibrium,undefined);
   // 4 秒后过期。
+  strike(s,e,100,{fire:1},undefined,stats);
   s.elapsed+=5;
-  near(enemyDefense(s,e,stats).resistance.fire,0);
+  near(enemyDefense(s,e,stats).resistance.cold,0);
 });
 
 test('钢铁灌注 overwhelm 消费到玩家承伤，减伤回 3.19 的 30%',()=>{

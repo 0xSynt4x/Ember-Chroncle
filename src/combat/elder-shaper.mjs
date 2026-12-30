@@ -345,7 +345,11 @@ function scaleParts(parts, stats, {attack = false, spell = false,
       increase += stats.elementalDamagePct || 0;
       if (attack) increase += stats.elementalAttackPct || 0;
     }
-    scaled[type] = base * Math.max(0, increase) * (1 + (stats.moreDamagePct || 0));
+    if (attack && type === 'physical') increase += stats.strengthPhysicalPct || 0;
+    scaled[type] = base * Math.max(0, increase) * (1 + (stats.moreDamagePct || 0))
+      * (1 + (stats[`${type}MorePct`] || 0))
+      * (['fire', 'cold', 'lightning'].includes(type) ? 1 + (stats.elementalMorePct || 0) : 1)
+      * (attack && type === 'chaos' ? 1 + (stats.chaosAttackMorePct || 0) : 1);
     total += scaled[type];
   }
   return {parts: scaled, total};
@@ -421,11 +425,14 @@ export function voidforgeHitParts(stats, rng = Math.random, scale = 1) {
   const rolled = elements[Math.min(2, Math.floor(rng() * 3))];
   const parts = {...stats.damageParts};
   let average = 0;
+  const finalTypes = stats.voidforgeFinalTypes || {};
   for (const element of elements) {
     average += (extra[element] || 0) / 3;
-    parts[element] = Math.max(0, (parts[element] || 0) - (extra[element] || 0) / 3);
+    const type = finalTypes[element] || element;
+    parts[type] = Math.max(0, (parts[type] || 0) - (extra[element] || 0) / 3);
   }
-  parts[rolled] = (parts[rolled] || 0) + (extra[rolled] || 0);
+  const rolledType = finalTypes[rolled] || rolled;
+  parts[rolledType] = (parts[rolledType] || 0) + (extra[rolled] || 0);
   const panelTotal = Object.values(stats.damageParts).reduce((a, v) => a + v, 0);
   const hitTotal = Object.values(parts).reduce((a, v) => a + v, 0);
   return {rolled, parts, factor: panelTotal > 0 ? hitTotal / panelTotal : 1,

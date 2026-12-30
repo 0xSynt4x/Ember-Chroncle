@@ -181,8 +181,9 @@ function sourceStatValues(source, row, actorLevel) {
 function damageParts(conversion = {}) {
   const physicalTargets = conversion.physical || {};
   const convertedTotal = Object.values(physicalTargets).reduce((sum, value) => sum + value, 0);
-  const parts = {physical: Math.max(0, 1 - convertedTotal / 100)};
-  for (const type of ELEMENTS) parts[type] = (physicalTargets[type] || 0) / 100;
+  const scale = convertedTotal > 100 ? 100 / convertedTotal : 1;
+  const parts = {physical: Math.max(0, 1 - convertedTotal * scale / 100)};
+  for (const type of ELEMENTS) parts[type] = (physicalTargets[type] || 0) * scale / 100;
   return parts;
 }
 

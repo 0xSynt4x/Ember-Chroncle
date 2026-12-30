@@ -73,7 +73,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     dagger:stats.activeEquipment.weapon?.weaponType === 'dagger' ? weapon : undefined,
     shield:shield ? {armour:shield.armor || 0, evasion:shield.evasionRating || 0} : undefined,
     unarmed:{physical:{min:2, max:8}}, added:addedParts(stats, support, attack, bow),
-    ...hitConversionModifiers(support, stats), extraElementChaos:stats.extraElementChaos || 0,
+    ...hitConversionModifiers(support, stats, attack), extraElementChaos:stats.extraElementChaos || 0,
     weaponIntervalSeconds:1 / (stats.weaponRate || 1), speedMultiplier:stats.sourceSpeed,
     durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct) * (stats.socketedDurationFactor ?? 1) * (stats.skillDurationFactor ?? 1)),
     // External additional projectiles (supports/affixes/tree) spread

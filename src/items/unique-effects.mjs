@@ -79,15 +79,34 @@ const RULES = [
   [/^Triggers Level ([\d.]+) (.+?) (?:on|when|after|every) (.+)$/, m => ({triggerSkill: m[2], triggerLevel: Number(m[1])})],
   [/^Trigger a Socketed (.+?) Spell (?:on|when) (.+)$/, m => ({triggerSocketed: m[1]})],
   [/^Curse Enemies with Level ([\d.]+) (.+?) on Hit$/, m => ({curseOnHit: m[2], curseOnHitLevel: Number(m[1])})],
+  // Gain-as-extra lands in the real gain channels (conversion.mjs),
+  // never folded into the global more pool. B7_RULES above already
+  // claims the plain typed lines; this catches Elemental-source and
+  // Weapon-Physical variants.
   [/^Gain ([\d.]+)% of (Weapon )?(Physical|Fire|Cold|Lightning|Chaos|Elemental) Damage as Extra (Physical|Fire|Cold|Lightning|Chaos) Damage$/,
-    m => ({moreDamagePct: pct(m[1])})],
-  [/^Gain ([\d.]+)% of Weapon Physical Damage as Extra Damage of a random Element$/, m => ({moreDamagePct: pct(m[1])})],
+    m => m[3] === 'Elemental' && m[4] === 'Chaos' ? {extraElementChaos: pct(m[1])}
+      : m[2] && m[3] === 'Physical' ? {['weaponPhysAsExtra' + m[4]]: pct(m[1])}
+      : {['extra' + m[3] + 'As' + m[4]]: pct(m[1])}],
+  [/^Gain ([\d.]+)% of Weapon Physical Damage as Extra Damage of a random Element$/,
+    m => ({weaponPhysAsExtraRandomElement: pct(m[1])})],
   [/^Adds ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning|Chaos) Damage$/,
     m => ({damage: (Number(m[1]) + Number(m[2])) / 2})],
   [/^Adds ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning|Chaos) Damage to (Attacks|Spells|Bow Attacks|Melee Attacks)$/,
     m => ({damage: (Number(m[1]) + Number(m[2])) / 2})],
+  // Type-scoped increased lands in its real channel (engine folds the
+  // skill-type ones only for matching skills; typed ones settle per
+  // conversion-path packet). A "with ..." scope has no channel here:
+  // labelled unimplemented (cut), not folded global.
   [/^([\d.]+)% increased (Damage|Attack Damage|Spell Damage|Elemental Damage|Physical Damage|Fire Damage|Cold Damage|Lightning Damage|Chaos Damage|Projectile Damage|Melee Damage|Area Damage|Minion Damage|Totem Damage|Brand Damage|Trap Damage|Mine Damage|Damage over Time|Bleeding Damage|Poison Damage|Ignite Damage)(?: with (.+))?$/,
-    m => ({damagePct: pct(m[1])})],
+    m => m[3] ? {cut: true} : ({[{'Damage':'damagePct','Attack Damage':'attackPct',
+      'Spell Damage':'spellDamagePct','Elemental Damage':'elementalDamagePct',
+      'Physical Damage':'physicalPct','Fire Damage':'firePct','Cold Damage':'coldPct',
+      'Lightning Damage':'lightningPct','Chaos Damage':'chaosPct',
+      'Projectile Damage':'projectilePct','Melee Damage':'meleePct',
+      'Area Damage':'areaPct','Minion Damage':'minionPct','Totem Damage':'totemPct',
+      'Brand Damage':'brandPct','Trap Damage':'trapDamagePct','Mine Damage':'mineDamagePct',
+      'Damage over Time':'dotPct','Bleeding Damage':'bleedPct',
+      'Poison Damage':'poisonPct','Ignite Damage':'ignitePct'}[m[2]]]: pct(m[1])})],
   [/^([\d.]+)% (increased|reduced) (Attack Speed|Cast Speed|Movement Speed|Cooldown Recovery Rate|Block Recovery|Stun Recovery|Mana Regeneration Rate|Life Regeneration Rate|Energy Shield Recharge Rate|Flask Effect|Flask Charges gained|Flask Duration|Charge Duration|Skill Effect Duration|Ailment Duration|Ignite Duration|Chill Duration|Shock Duration|Freeze Duration|Poison Duration|Bleeding Duration|Curse Duration|Experience gain|Item Quantity|Item Rarity|Accuracy Rating|Critical Strike Chance|Critical Strike Multiplier|Area of Effect|Projectile Speed|Totem Placement Speed|Trap Throwing Speed|Mine Throwing Speed|Reservation Efficiency|Aura Effect|Herald Effect|Curse Effect|Mark Effect|Withered Effect|Shock Effect|Chill Effect|Freeze Effect|Ignite Effect|Poison Effect|Bleeding Effect)$/,
     m => {
       const field = {'Attack Speed':'attackSpeed','Cast Speed':'castSpeed','Movement Speed':'movementSpeed',
@@ -160,9 +179,15 @@ const RULES = [
 const BATCH1 = [
   [/^You have no (Strength|Dexterity|Intelligence)$/, m => ({['no' + m[1]]: 1})],
   [/^Critical Strike Chance is ([\d.]+)% for Hits with this Weapon$/, m => ({critChance: pct(m[1])})],
-  [/^Hits ignore Enemy Monster (Fire|Cold|Lightning|Chaos) Resistance/, {elementalPenetration: .4}],
+  // Ignore-resistance is its own channel (defense.mjs settles the
+  // resistance at no more than 0, penetration does not stack), not a
+  // penetration approximation. Conditional variants settle in the
+  // conditional channel below.
+  [/^Hits ignore Enemy Monster (Fire|Cold|Lightning|Chaos) Resistance$/,
+    m => ({['ignore' + m[1] + 'Resistance']: 1})],
   [/^Chill Enemies for ([\d.]+) second/, {chillChance: 1}],
-  [/gain ([\d.]+)% of Physical Damage as Extra (Cold|Lightning|Fire|Chaos)/, m => ({moreDamagePct: pct(m[1])})],
+  [/^Attacks gain ([\d.]+)% of Physical Damage as Extra (Cold|Lightning|Fire|Chaos) Damage$/,
+    m => ({['attackExtraPhysicalAs' + m[2]]: pct(m[1])})],
   [/^Eat ([\d.]+) Souls when you Kill/, m => ({soulEater: Number(m[1])})],
   [/^Nearby Enemies have (Fire|Cold|Lightning) Exposure/, {enemyResistDown: .1}],
   [/^Attacks Cost Life instead of Mana$/, {attackLifeCost: 1}],
@@ -868,7 +893,9 @@ const BATCH8 = [
   [/^Enemies Cursed by you take ([\d.]+)% increased Damage if/, m => ({enemyDamageTakenPct: pct(m[1])})],
   [/^Modifiers to number of Projectiles instead apply$/, {projectileSplit: 1}],
   [/^to the number of targets Projectiles Split towards$/, {projectileSplit: 1}],
-  [/^Projectiles that have Chained gain ([\d.]+)% of Non-Chaos Damage as extra Chaos Damage$/, m => ({moreDamagePct: pct(m[1])})],
+  // No chained-projectile state in the pack model: labelled
+  // unimplemented instead of a global more substitute.
+  [/^Projectiles that have Chained gain ([\d.]+)% of Non-Chaos Damage as extra Chaos Damage$/, {cut: true}],
   [/^Freezes you inflict spread to other Enemies/, {freezeSpread: 1}],
   [/^Chill Enemy for ([\d.]+) second when Hit/, {chillChance: 1}],
   [/^Blind Chilled Enemies on Hit$/, {blindChance: 1}],

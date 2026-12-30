@@ -13,7 +13,7 @@ import {incomingParts} from '../src/combat/defense.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
-test('转化：元素转混沌、同向相加封顶、gain 不喂 gain', () => {
+test('转化：元素转混沌、同向相加、gain 包完整路径喂后续 gain', () => {
   // Voltaxic Rift: 100% lightning converted to chaos.
   near(convertHit({lightningBase: 100, result: {convertLightningToChaos: 1}}).parts.chaos, 100);
   near(convertHit({lightningBase: 100, result: {}}).parts.lightning, 100);
@@ -21,11 +21,12 @@ test('转化：元素转混沌、同向相加封顶、gain 不喂 gain', () => {
   const vulconus = convertHit({physicalBase: 100, result: {avatarOfFire: 1, physToFire: .5}});
   near(vulconus.parts.fire, 100);
   near(vulconus.parts.physical, 0);
-  // Gain-as-extra copies never feed other gains (no double count).
+  // Gain-as-extra copies carry their full path into later stages:
+  // the gained fire packet feeds the fire-stage gain to chaos.
   const gain = convertHit({physicalBase: 100,
     result: {extraPhysicalAsFire: .5, extraFireAsChaos: .5}});
   near(gain.parts.fire, 50);
-  near(gain.parts.chaos, 0);
+  near(gain.parts.chaos, 25);
   // Natural Hierarchy style chain: elemental gain base is what entered
   // the elemental stage, including converted physical.
   const chain = convertHit({physicalBase: 100,

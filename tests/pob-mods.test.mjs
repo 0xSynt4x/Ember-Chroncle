@@ -1082,7 +1082,7 @@ test('工艺与召唤物的同值复用、独立副行、负向数值和常量�
     ['Calling Wand','MinionCriticalStrikeChanceIncrease1',{minionCritChancePct:.1}],
     ['Calling Wand','MinionCriticalStrikeMultiplier1',{minionCritMulti:.1}],
     ['Bone Spirit Shield','MinionMaxElementalResistance1',{minionMaxResistance:.03}],
-    ['Rusted Hatchet','bench:350',{spellDamagePct:.38,extraPhysChaos:.02,extraElementChaos:.02}],
+    ['Rusted Hatchet','bench:350',{spellDamagePct:.38,extraNonChaosChaos:.02}],
     ['Crude Bow','LocalIncreaseSocketedBowGemLevel1',{socketedBowGemLevel:1}],
     ['Serrated Arrow Quiver','bench:495',{armor:105,evasionRating:105}],
     ['Iron Hat','ItemFoundRarityIncrease1',{itemRarity:.06}],
