@@ -2647,3 +2647,41 @@ dialog[open]{animation:loop2-dialog .22s cubic-bezier(.2,.8,.3,1.15) both}
 @media(prefers-reduced-motion:reduce){
   .nav-count:not(:empty),.top-bar.low{animation:none}
 }
+
+/* ===== 循环优化5 全站终审视觉修复（2026-12-30） ===== */
+/* 手机行囊页码条左右各溢出 7px、箭头/设置钮被裁：页码条 max-content
+   （8 页签 min-width 合计）撑宽 poe-bag，钳到格阵同宽，页签内部横滚 */
+.poe-bag{inline-size:min(100%,calc(12*var(--cell) + 28px))}
+.bag-bar-compact{inline-size:100%;min-width:0}
+/* 手机出售窗 8 列与 60 格不整除，末行留黑洞且占格形状变形：
+   回 12×5 原版格阵（边界口径），格子随屏宽等比缩小 */
+@media(max-width:720px){
+  .shop-offer-grid,.shop-your-grid{grid-template-columns:repeat(12,1fr);
+    aspect-ratio:12/5;grid-template-rows:repeat(5,1fr)}
+}
+/* 通货台在固定高面板里垂直居中，顶部留 ~190px 空行：改顶对齐，
+   面板固定高度不变（页签切换不跳口径不动） */
+.poe-stash-custom>.craft-stage{align-content:start}
+/* 天赋浮层工具条半透明底透出节点、文字像被裁：底改近不透明 */
+.tree-overlay-bar .btn,.tree-point-count,
+.pob-tree .talent-route-tools input,.pob-tree .tree-legend{background:#0d0e12f5}
+.tree-overlay-bar .btn.primary{background:#1d160ef5}
+/* 手机天赋搜索框占位字被裁、图例计数贴边：加宽输入框，图例限宽换行 */
+@media(max-width:760px){
+  .pob-tree .talent-route-tools input{width:132px}
+  .pob-tree .tree-legend{max-inline-size:calc(100% - 20px)}
+  .tree-legend-counts{white-space:normal}
+}
+/* 手机探索 dock 横排后悬浮卡仍向右开、超出屏幕：改向下开 */
+@media(max-width:760px){
+  .stage-dock-item{position:static}
+  .stage-pop{left:0;top:calc(100% + 10px);width:min(320px,82vw);
+    transform:translate(0,6px)}
+  .stage-dock-item:hover .stage-pop,
+  .stage-dock-btn:focus-visible + .stage-pop{transform:translate(0,0)}
+}
+/* 手机过滤器弹窗「选择文件」按钮文字折两行、与同排不等高 */
+.loot-filter-actions .btn{white-space:nowrap}
+/* 天赋浮层禁用钮 opacity .45 整钮半透明，节点透出像压住文字：
+   改只压暗文字、底保持不透明 */
+.tree-overlay-bar .btn:disabled{opacity:1;color:#5d574c;background:#0d0e12}
