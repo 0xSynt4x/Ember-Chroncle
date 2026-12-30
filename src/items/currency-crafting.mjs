@@ -15,6 +15,7 @@ import {socketRules} from './unique-sockets.mjs';
 import {pickUniqueByTier} from './unique-tiers.mjs';
 import {effectiveBagLimit} from './grid-layout.mjs';
 import {clamp} from '../core/util.mjs';
+import {allocateEntityId} from '../core/entity-ids.mjs';
 
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
@@ -229,8 +230,9 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='ancient')makeUnique(s,item,true);
   if(id==='mirror'){
     const copy=structuredClone(item);
-    s.sequence++;copy.id=`item-${s.sequence}`;copy.mirrored=true;copy.drop=false;delete copy.pos;
+    copy.id=allocateEntityId(s,'item');copy.mirrored=true;copy.drop=false;delete copy.pos;
     if(copy.sockets)copy.sockets.gemIds.fill(null);
+    if(Array.isArray(copy.abyssJewels))copy.abyssJewels=copy.abyssJewels.map(()=>null);
     s.inventory.push(copy);
   }
   if(id==='fracture')choose(s,affixes(item)).fractured=true;

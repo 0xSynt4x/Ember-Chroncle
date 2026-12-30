@@ -21,6 +21,7 @@ import {applyPobSupportSourceEffects,pobSupportRuntimeEffect} from '../skills/po
 import {LOOT_TUNING} from './loot-tuning.mjs';
 import {exertingWarcryCount} from '../skills/active-effects.mjs';
 import {clamp} from './util.mjs';
+import {allocateEntityId} from './entity-ids.mjs';
 
 export function random(s){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;}
 export const GEM_IDS=[...new Set([
@@ -516,7 +517,7 @@ export function generateMap(s,tier=1,rarity='normal',layout){
   const pool=MAP_CATALOG.map((m,i)=>[m,i]).filter(([m])=>m.tier===tier&&!m.special);
   layout=layout??pool[Math.floor(random(s)*pool.length)][1];
   const def=MAP_CATALOG[layout];
-  s.sequence++;const map={id:`map-${s.sequence}`,tier,layout,name:def.name,boss:def.boss,level:67+tier,rarity,quality:0,mods:[],corrupted:false};
+  const map={id:allocateEntityId(s,'map'),tier,layout,name:def.name,boss:def.boss,level:67+tier,rarity,quality:0,mods:[],corrupted:false};
   rollMap(s,map,rarity);return map;
 }
 export function addMapMod(s,map){

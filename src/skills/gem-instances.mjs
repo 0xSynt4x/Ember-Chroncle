@@ -6,6 +6,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {RETALIATION_DISCARDED_IDS,WIRED_GEM_IDS} from './gem-scope.mjs';
 import {isRecord} from '../core/util.mjs';
+import {allocateEntityId} from '../core/entity-ids.mjs';
 
 // Keep the instance layer independent of engine, systems and socket operations.
 // Static catalog entries extend the runtime definitions as the catalog grows.
@@ -258,14 +259,8 @@ function socketReferences(state, includeStash = false) {
 }
 
 function allocateGemId(state, taken) {
-  let sequence = state.sequence ?? 0;
-  let instanceId;
-  do {
-    if (sequence >= Number.MAX_SAFE_INTEGER) throw new RangeError('无法分配新的宝石实例 ID。');
-    instanceId = 'gem-' + (++sequence);
-  } while (taken.has(instanceId));
-  state.sequence = sequence;
-  return instanceId;
+  if ((state.sequence ?? 0) >= Number.MAX_SAFE_INTEGER) throw new RangeError('无法分配新的宝石实例 ID。');
+  return allocateEntityId(state, 'gem', taken);
 }
 
 /**
@@ -273,8 +268,8 @@ function allocateGemId(state, taken) {
  * shared-stash equipment -> shared table; socketed in own equipment,
  * bag, or unreferenced (warehouse) -> own table. Id collisions
  * between the tables rename the moving/shared instance and rewrite
- * its socket references, so a new character's starter gem-2 never
- * collides with another character's gem-2 socketed in the stash.
+ * its socket references, so a legacy per-character gem id never
+ * collides with another character's same-numbered gem in the stash.
  * Orphan stash references (no instance anywhere) are left untouched.
  */
 export function normalizeGemOwnership(state) {

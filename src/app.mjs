@@ -803,7 +803,9 @@ function markDragSource(d){
     :`[data-drag-id="${CSS.escape(d.id)}"]`;
   for(const el of document.querySelectorAll(sel)){
     if(el.classList.contains('drag-clone'))continue; // 克隆本身不能藏
-    (el.closest('.grid-cell-wrap')||el).classList.add('drag-source');
+    // 拿宝石只藏宝石本身（孔位/仓库砖），装备本体与格子保持显示；
+    // 拿装备/药剂/地图才藏整格。
+    (d.kind==='gem'?el:(el.closest('.grid-cell-wrap')||el)).classList.add('drag-source');
   }
 }
 function startClone(d,e){
@@ -899,7 +901,7 @@ function clearDragHints(){
   document.querySelectorAll('.drop-ghost').forEach(el=>el.remove());
   document.querySelectorAll('[data-drop].drop-hover,[data-drop].drop-invalid,.poe-bag.drop-hover').forEach(el=>el.classList.remove('drop-hover','drop-invalid'));
   document.querySelectorAll('.gem-drop-blank').forEach(el=>el.classList.remove('gem-drop-blank'));
-  document.querySelectorAll('.page-tab.tab-hover').forEach(el=>el.classList.remove('tab-hover'));
+  document.querySelectorAll('.page-tab.tab-hover,.craft-panel-tab.tab-hover').forEach(el=>el.classList.remove('tab-hover'));
 }
 function endDrag(){
   if(!dragState)return;
@@ -931,6 +933,18 @@ function updateDrag(e){
   clearDragHints();d.cell=null;
   if(d.kind==='gem'){
     const target=document.elementFromPoint(e.clientX,e.clientY);
+    const stashTabEl=target?.closest?.('[data-action="stash-tab"]');
+    if(stashTabEl&&stashTabEl.dataset.id!==stashTab){
+      stashTabEl.classList.add('tab-hover');
+      if(d.hoverTab!==stashTabEl){
+        clearTimeout(d.tabTimer);d.hoverTab=stashTabEl;
+        d.tabTimer=setTimeout(()=>{if(!dragState?.active)return;
+          stashTab=stashTabEl.dataset.id;render();},450);
+      }
+      d.cell={zone:'gem',verdict:{kind:'cancel'},descriptor:{type:'outside'}};
+      return;
+    }
+    if(!stashTabEl&&d.hoverTab?.dataset?.action==='stash-tab'){clearTimeout(d.tabTimer);d.hoverTab=null;}
     let socketEl=target?.closest?.('[data-drop="gem-socket"]');
     // Source socket is visibility:hidden while its gem is held, so
     // elementFromPoint cannot see it; dropping back on its rect is
@@ -957,6 +971,16 @@ function updateDrag(e){
   if(arrow){
     const strip=document.querySelector(`[data-shopbag-tabs="${arrow.dataset.target}"]`);
     if(strip)strip.scrollLeft+=Number(arrow.dataset.dir||1)*6;
+    return;
+  }
+  const stashTabEl=target.closest('[data-action="stash-tab"]');
+  if(stashTabEl&&stashTabEl.dataset.id!==stashTab){
+    stashTabEl.classList.add('tab-hover');
+    if(d.hoverTab!==stashTabEl){
+      clearTimeout(d.tabTimer);d.hoverTab=stashTabEl;
+      d.tabTimer=setTimeout(()=>{if(!dragState?.active)return;
+        stashTab=stashTabEl.dataset.id;render();},450);
+    }
     return;
   }
   const tab=target.closest('[data-action="bag-page"],[data-action="stash-page"]');
@@ -1152,6 +1176,26 @@ function dropDrag(){
   save();render();
   return result.ok;
 }
+
+// 手持物品/宝石时点导航与页签照原版切页继续拿着，不当放下处理：
+// 左侧主导航、仓库四页签、铸造/商店页签、行囊/仓库分页同口径。
+function switchWhileHeld(target,e){
+  const nav=target?.closest?.('button[data-view]');
+  if(nav&&Object.hasOwn(viewTitles,nav.dataset.view)){
+    if(nav.dataset.stashTab)stashTab=nav.dataset.stashTab;
+    view=nav.dataset.view;render();window.scrollTo({top:0,behavior:'instant'});
+    updateDrag(e);return true;
+  }
+  const tab=target?.closest?.('[data-action="stash-tab"],[data-action="craft-panel-tab"],[data-action="shop-tab"],[data-action="bag-page"],[data-action="stash-page"]');
+  if(!tab)return false;
+  const action=tab.dataset.action,id=tab.dataset.id;
+  if(action==='stash-tab')stashTab=id;
+  else if(action==='craft-panel-tab')craftPanelTab=id;
+  else if(action==='shop-tab'){shopTab=id;exchangeNotice='';}
+  else if(action==='bag-page')bagPage=Number(id)||1;
+  else stashPage=Number(id)||1;
+  render();updateDrag(e);return true;
+}
 window.addEventListener('pointerup',e=>{
   if(e.button!==undefined&&e.button>0)return;
   const d=dragState;if(!d)return;
@@ -1185,13 +1229,7 @@ window.addEventListener('pointerup',e=>{
       strip?.scrollBy({left:Number(heldArrow.dataset.dir||1)*180,behavior:'smooth'});
       return;
     }
-    const tab=heldTarget
-      ?.closest('[data-action="bag-page"],[data-action="stash-page"]');
-    if(tab&&(d.kind==='item'||tab.dataset.action==='bag-page')){
-      if(tab.dataset.action==='bag-page')bagPage=Number(tab.dataset.id)||1;
-      else stashPage=Number(tab.dataset.id)||1;
-      render();updateDrag(e);return;
-    }
+    if(switchWhileHeld(heldTarget,e))return;
     if(d.kind==='gem'&&d.cell?.verdict?.kind==='cancel'&&d.cell.descriptor?.type!=='outside')endHeld();
     else if(d.cell&&dropDrag()){const swap=d.swapPickup;if(swap)pickupSwapped(swap,e);else endHeld();}
     else if(!d.cell)toast('放到格子/装备位/出售柜台 · Esc 取消',true);

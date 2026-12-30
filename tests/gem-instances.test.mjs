@@ -51,8 +51,11 @@ test('creation uses state.sequence, independent instance IDs and progression def
   const first = createGemInstance(state, 'fireball');
   const second = createGemInstance(state, 'fireball', {level: 4, xp: 100, quality: 20});
 
-  assert.deepEqual(first, {id: 'gem-1', definitionId: 'fireball', level: 1, xp: 0, quality: 0});
-  assert.deepEqual(second, {id: 'gem-2', definitionId: 'fireball', level: 4, xp: 100, quality: 20});
+  assert.match(first.id, /^gem-[0-9a-f]{8}-[0-9a-f-]{27}-1$/);
+  assert.match(second.id, /^gem-[0-9a-f]{8}-[0-9a-f-]{27}-2$/);
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual({...first, id: 'x'}, {id: 'x', definitionId: 'fireball', level: 1, xp: 0, quality: 0});
+  assert.deepEqual({...second, id: 'x'}, {id: 'x', definitionId: 'fireball', level: 4, xp: 100, quality: 20});
   assert.equal(state.sequence, 2);
   assert.equal(gemInstance(state, first.id), first);
   assert.equal(gemInstance(state, 'unknown-instance'), null);
@@ -62,7 +65,9 @@ test('creation uses state.sequence, independent instance IDs and progression def
 
 test('creation skips occupied sequence IDs and failed options do not allocate IDs', () => {
   const state = newState();
-  state.gemInstances['gem-1'] = {id: 'gem-1', definitionId: 'fireball', level: 1, xp: 0, quality: 0};
+  state.entityNamespace = '123e4567-e89b-42d3-a456-426614174000';
+  const occupied = `gem-${state.entityNamespace}-1`;
+  state.gemInstances[occupied] = {id: occupied, definitionId: 'fireball', level: 1, xp: 0, quality: 0};
 
   assert.throws(() => createGemInstance(state, 'unknown-gem'), RangeError);
   assert.throws(() => createGemInstance(state, 'fireball', {level: 0}), RangeError);
@@ -73,7 +78,7 @@ test('creation skips occupied sequence IDs and failed options do not allocate ID
   assert.equal(state.sequence, 0);
 
   const next = createGemInstance(state, 'fireball');
-  assert.equal(next.id, 'gem-2');
+  assert.equal(next.id, `gem-${state.entityNamespace}-2`);
   assert.equal(state.sequence, 2);
 });
 

@@ -38,6 +38,11 @@ import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
 import {ANOINT_OILS_319} from '../data/anoint-recipes-319.mjs';
 import {TREE_NODES} from '../core/talent-tree.mjs';
 import {failResult as fail} from '../core/util.mjs';
+import {freshEntityId} from '../core/entity-ids.mjs';
+
+// New league entities take a globally unique id from the caller's factory
+// (the character namespace); direct panel use falls back to a fresh UUID.
+const entityId=(params,prefix)=>typeof params?.uid==='function'?params.uid(prefix):freshEntityId(prefix);
 
 export {DOUBLE_CORRUPT_COST};
 
@@ -521,8 +526,7 @@ export function beastCraft(state, params = {}) {
 
   if (craft.id === 'imprint') {
     if (item.rarity !== 'magic') return fail('印记仅限魔法装备。');
-    state.imprintSeq = (state.imprintSeq || 0) + 1;
-    const imprint = {id:`imprint-${state.imprintSeq}`, itemId:item.id, item:structuredClone(item)};
+    const imprint = {id:entityId(params,'imprint'), itemId:item.id, item:structuredClone(item)};
     (state.imprints ??= []).push(imprint);
     extra = {imprint};
   } else if (craft.id === 'split') {
@@ -533,8 +537,10 @@ export function beastCraft(state, params = {}) {
       return fail('分裂需要装备在行囊中。');
     if (inventoryFull(state)) return fail('行囊已满。');
     const copy = structuredClone(item);
-    state.splitSeq = (state.splitSeq || 0) + 1;
-    copy.id = `${item.id}-split-${state.splitSeq}`;
+    copy.id = entityId(params,'item');
+    delete copy.pos;
+    if (copy.sockets) copy.sockets.gemIds.fill(null);
+    if (Array.isArray(copy.abyssJewels)) copy.abyssJewels = copy.abyssJewels.map(() => null);
     for (const side of ['prefixes','suffixes']) {
       copy[side] = clone[side].filter((_, i) => i % 2 === 1);
       clone[side] = clone[side].filter((_, i) => i % 2 === 0);
@@ -580,6 +586,16 @@ export function restoreImprint(state, params = {}) {
     return fail('印记只能恢复制作印记的那件装备，不能跨装备使用。');
   const restored = structuredClone(imprint.item);
   restored.id = item.id;
+  // Socketed gems/abyss jewels are physical items, not imprint state:
+  // keep the references currently in the item, never resurrect the
+  // snapshot's (those gems may have moved since the imprint was made).
+  if (restored.sockets && item.sockets?.gemIds?.length === restored.sockets.gemIds.length)
+    restored.sockets.gemIds = [...item.sockets.gemIds];
+  else if (restored.sockets) restored.sockets.gemIds.fill(null);
+  if (Array.isArray(restored.abyssJewels) && item.abyssJewels?.length === restored.abyssJewels.length)
+    restored.abyssJewels = [...item.abyssJewels];
+  else if (Array.isArray(restored.abyssJewels))
+    restored.abyssJewels = restored.abyssJewels.map(() => null);
   commit(item, restored);
   state.imprints.splice(state.imprints.indexOf(imprint), 1);
   return ok('已用印记恢复装备。', {item, imprint});
@@ -654,8 +670,7 @@ export function expeditionBuy(state, params = {}) {
   grant(state.expeditionCoins ??= {}, offer.reward.coins);
   let item = null;
   if (offer.reward.item) {
-    state.expeditionSeq = (state.expeditionSeq || 0) + 1;
-    item = {...structuredClone(offer.reward.item), id:`expedition-${offer.id}-${state.expeditionSeq}`};
+    item = {...structuredClone(offer.reward.item), id:entityId(params,'item')};
     (state.inventory ??= []).push(item);
   }
   return ok(`已购买「${offer.name}」。`, {offer, price, item});
@@ -723,11 +738,10 @@ export function rollEssenceKey(level, rng = Math.random) {
   for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll < 0) return pool[i].key; }
   return pool.at(-1).key;
 }
-let beastSeq = 0, partSeq = 0;
 // Credit `count` of drop id `id` into the league stock. Returns the
 // Chinese label actually credited (specific essence/oil/catalyst/beast/
 // organ), or null when `id` is not a league material (plain currency).
-export function grantLeagueMaterial(league, id, count = 1, rng = Math.random, level = 68) {
+export function grantLeagueMaterial(league, id, count = 1, rng = Math.random, level = 68, uid = null) {
   if (!league || !Number.isSafeInteger(count) || count <= 0) return null;
   league.essences ??= {}; league.oils ??= {}; league.catalysts ??= {};
   league.lifeforce ??= {wild:0, vivid:0, primal:0};
@@ -781,7 +795,7 @@ export function grantLeagueMaterial(league, id, count = 1, rng = Math.random, le
       const craft = id === 'beast'
         ? BEAST_CRAFTS[Math.floor(rng() * BEAST_CRAFTS.length)]
         : BEAST_CRAFTS.find(c => c.beastKind === id);
-      league.beasts.push({id:`beast-${Date.now().toString(36)}-${++beastSeq}`,
+      league.beasts.push({id:typeof uid==='function'?uid('beast'):freshEntityId('beast'),
         kind:craft.beastKind, name:craft.beastName, level});
       labels.push(craft.beastName);
     }
@@ -793,7 +807,7 @@ export function grantLeagueMaterial(league, id, count = 1, rng = Math.random, le
       const part = id === 'metamorph-organ'
         ? METAMORPH_PARTS[Math.floor(rng() * METAMORPH_PARTS.length)]
         : METAMORPH_PARTS.find(p => p.id === id);
-      league.metamorphParts.push({id:`organ-${Date.now().toString(36)}-${++partSeq}`,
+      league.metamorphParts.push({id:typeof uid==='function'?uid('organ'):freshEntityId('organ'),
         part:part.id, level, mods:[]});
       labels.push(`化身${part.name}`);
     }

@@ -18,6 +18,7 @@ import {UNIQUE_JEWEL_DEFS, WATCHER_EYE_MODS, uniqueJewelDef,
 import {parseLine, rollRange} from '../items/pob-mods.mjs';
 import {translatedLineText} from '../items/equipment-text.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from '../items/unique-effects.mjs';
+import {freshEntityId} from '../core/entity-ids.mjs';
 import {uniqueConditionContext} from '../items/pob-uniques.mjs';
 import {TREE_NODES, TREE_NODE_BY_ID, CLASS_START_NODES} from '../core/talent-tree.mjs';
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
@@ -61,8 +62,7 @@ for (const def of UNIQUE_JEWEL_DEFS)
   nameCounts.set(def.name, (nameCounts.get(def.name) || 0) + 1);
 const defWeight = def => 1 / nameCounts.get(def.name);
 
-let fallbackSeq = 0;
-const newId = (rng, id) => id || `jewel-u${++fallbackSeq}-${Math.floor(rng() * 1e9)}`;
+const newId = (rng, id) => id || (rng(), freshEntityId('jewel'));
 
 export function rollWatchersEye(rng, {level = 1, id} = {}) {
   const base = ['life', 'mana', 'es'][Math.floor(rng() * 3)];

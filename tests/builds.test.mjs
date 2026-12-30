@@ -476,9 +476,14 @@ test('max-level trial gear, socketed jewel and talent path survive sharing into 
   const expected=structuredClone(trial),text=exportBuild(trial),a=importBuild(text),b=importBuild(text);
   assert.equal(a.level,100);assert.equal(a.sandbox,true);assert.equal(a.running,false);
   assert.equal(getStats(a).maxHp,getStats(expected).maxHp);
-  for(const key of ['equipment','allocated','jewels'])assert.deepEqual(a[key],expected[key],key);
+  for(const key of ['equipment','allocated'])assert.deepEqual(a[key],expected[key],key);
+  // Global-id repair rewrites the hand-written trial jewel id on import;
+  // the socket reference must follow the jewel in the bag.
+  assert.equal(a.jewels.witch,a.jewelBag[0].id);
+  assert.match(a.jewelBag[0].id,/^jewel-[0-9a-f-]{36}-\d+$/);
   a.equipment.body.prefixes.length=0;a.allocated.pop();delete a.jewels.witch;
-  for(const key of ['equipment','allocated','jewels'])assert.deepEqual(b[key],expected[key],key);
+  for(const key of ['equipment','allocated'])assert.deepEqual(b[key],expected[key],key);
+  assert.equal(b.jewels.witch,b.jewelBag[0].id);
   assert.deepEqual(trial,expected);assert.deepEqual(live,before);
 });
 

@@ -1,5 +1,6 @@
 import {serializeGame,deserializeGame} from './engine.mjs';
 import {normalizeGemOwnership} from '../skills/gem-instances.mjs';
+import {repairEntityIds,renamespaceOwnEntities,isEntityNamespace} from './entity-ids.mjs';
 
 export const CHARACTER_KEY='ember-chronicle-characters-v2';
 export const CHARACTER_SCHEMA=2;
@@ -105,19 +106,20 @@ export class CharacterStore {
   }
   // 把名册层共享仓库注入角色状态（载入/新建/导入同口径）。
   // 无共享字段（旧名册）从空开始，不迁移各角色存档里的副本。
-  injectShared(state,shared=this.sharedSnapshot(),characters=this.characters){
+  injectShared(state,shared=this.sharedSnapshot(),characters=this.characters,{characterId=null}={}){
+    // An imported copy shares the original character's entity namespace;
+    // the later copy gets a fresh namespace and its own entities are
+    // rewritten, so the two characters can never mint colliding ids.
+    if(isEntityNamespace(state.entityNamespace)){
+      const namespaceOf=save=>/"entityNamespace":"([0-9a-f-]{36})"/.exec(save||'')?.[1];
+      const selfIndex=characterId?characters.findIndex(c=>c.id===characterId):characters.length;
+      const collision=characters.some((c,index)=>c.id!==characterId
+        &&(characterId?index<selfIndex:true)
+        &&namespaceOf(c.save)===state.entityNamespace);
+      if(collision)renamespaceOwnEntities(state);
+    }
     const before=(state.stash||[]).map(i=>i.id).join(',');
     state.stash=clone(shared.sharedStash||[]);
-    // 共享仓库物品 id 可能与本角色行囊/装备撞号，注入时改名避开。
-    const taken=new Set([...(state.inventory||[]),...(state.flaskBag||[]),
-      ...Object.values(state.equipment||{}).filter(Boolean)].map(i=>i.id));
-    for(const item of state.stash){
-      if(taken.has(item.id)){
-        let n=2;while(taken.has(`${item.id}-s${n}`))n++;
-        item.id=`${item.id}-s${n}`;
-      }
-      taken.add(item.id);
-    }
     const currency={};
     for(const id of Object.keys(state.currency||{}))
       currency[id]=shared.sharedCurrency?.[id]||0;
@@ -182,6 +184,9 @@ export class CharacterStore {
       }
     }
     normalizeGemOwnership(state);
+    // Global identity: shared entities keep their id, this character's
+    // legacy/duplicate ids are rewritten and references re-pointed.
+    repairEntityIds(state);
     // 注入的仓库与角色原仓库不同（跨角色）时过一遍读档规范化，
     // 格位重叠等布局问题在显示前解决。
     if(before!==state.stash.map(i=>i.id).join(','))
@@ -229,7 +234,7 @@ export class CharacterStore {
   load(id){
     const character=this.characters.find(c=>c.id===id);
     if(!character)throw Error('找不到这个角色。');
-    const state=this.injectShared(deserializeGame(character.save));
+    const state=this.injectShared(deserializeGame(character.save),this.sharedSnapshot(),this.characters,{characterId:id});
     this.loaded.set(state,character);
     return state;
   }

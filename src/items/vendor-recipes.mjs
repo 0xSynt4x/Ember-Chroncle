@@ -13,6 +13,7 @@ import {createGemInstance,GEM_DEFINITIONS} from '../skills/gem-instances.mjs';
 import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
 import {hasSocketedGems} from './socket-layout.mjs';
+import {freshEntityId} from '../core/entity-ids.mjs';
 
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
   .filter(i=>i&&i.protected!==true&&!hasSocketedGems(i));
@@ -24,6 +25,7 @@ export function poolGems(s){
   return Object.values(s.gemInstances||{}).filter(g=>g&&!socketed.has(g.id));
 }
 const league=s=>(s.league??={essences:{},oils:{},catalysts:{}});
+const ctxUid=(ctx,prefix)=>typeof ctx?.uid==='function'?ctx.uid(prefix):freshEntityId(prefix);
 const affixCount=i=>(i.prefixes||[]).length+(i.suffixes||[]).length;
 const baseEn=i=>baseDefinition(i)?.english||'';
 const isRing=i=>['ring1','ring2','ring'].includes(i.slot);
@@ -61,9 +63,11 @@ const material=(label,need,map,key)=>({kind:'material',icon:{type:'league',key:`
   have:s=>league(s)[map]?.[key]||0,
   take:s=>{league(s)[map][key]-=need;return [{material:key,count:need}];}});
 function removeItems(s,taken){
-  const ids=new Set(taken.map(i=>i.id));
-  s.inventory=(s.inventory||[]).filter(i=>!ids.has(i.id));
-  s.stash=(s.stash||[]).filter(i=>!ids.has(i.id));
+  // Remove by object identity, never by id: a legacy duplicate id must
+  // not consume an extra piece that was not part of the recipe.
+  const takenSet=new Set(taken);
+  s.inventory=(s.inventory||[]).filter(i=>!takenSet.has(i));
+  s.stash=(s.stash||[]).filter(i=>!takenSet.has(i));
 }
 const byLevelAsc=(a,b)=>(a.level||0)-(b.level||0);
 // Result descriptors carry the real icon source plus the footprint the
@@ -76,7 +80,7 @@ export function baseResultIcon(english,count=1){
     weaponType:def.weaponType}):{w:1,h:1};
   return {type:'base',english,baseId:def?.id,count,...size};
 }
-const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,4],staff:[2,4],
+const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,3],staff:[2,3],
   shield:[2,2],belt:[2,1],ring:[1,1],amulet:[1,1],quiver:[2,3],
   sword:[2,3],mace:[2,3],helmet:[2,2],gloves:[2,2],boots:[2,2],
   dagger:[1,3],wand:[1,3],claw:[2,2]};
@@ -105,6 +109,10 @@ function baseItem(s,ctx,english,level,rarity='normal'){
 }
 function magicWithMod(s,ctx,item,stat,{tierUpFrom=null,maxTier=2}={}){
   const clone=structuredClone(item);
+  clone.id=ctxUid(ctx,'item');
+  delete clone.pos;
+  if(clone.sockets)clone.sockets.gemIds.fill(null);
+  if(Array.isArray(clone.abyssJewels))clone.abyssJewels=clone.abyssJewels.map(()=>null);
   clone.rarity='magic';clone.prefixes=[];clone.suffixes=[];
   delete clone.corrupted;delete clone.mirrored;delete clone.influences;
   delete clone.eldritch;delete clone.enchant;delete clone.anointment;
@@ -359,7 +367,7 @@ export const VENDOR_RECIPES=[
       const tier=life.baseId.replace('life-','');
       const base=FLASK_BASES.find(b=>b.id==='hybrid-'+tier)
         ||FLASK_BASES.find(b=>b.id==='hybrid-small');
-      const flask=generateFlask(ctx.rng,life.level||1,ctx.uid('flask'));
+      const flask=generateFlask(ctx.rng,life.level||1,ctxUid(ctx,'flask'));
       flask.baseId=base.id;flask.name=base.name;flask.rarity='normal';
       flask.affixes=[];flask.quality=0;s.flaskBag.push(flask);
       return `兑换完成，获得${base.name}。`;}),
@@ -375,7 +383,7 @@ export const VENDOR_RECIPES=[
           f=>f.baseId===base&&(f.affixes||[]).some(a=>
             String(a.stat||'').toLowerCase().includes(stat)))),
       (s,ctx)=>{
-        const flask=generateFlask(ctx.rng,1,ctx.uid('flask'));
+        const flask=generateFlask(ctx.rng,1,ctxUid(ctx,'flask'));
         flask.baseId=id;flask.name=zh;flask.rarity='normal';
         flask.affixes=[];flask.quality=0;s.flaskBag.push(flask);
         return `兑换完成，获得${zh}。`;})),
@@ -384,7 +392,7 @@ export const VENDOR_RECIPES=[
      cur('transmute'),
      items('白骨法盾（任意稀有度）',1,i=>baseEn(i)==='Bone Spirit Shield')],
     (s,ctx,taken)=>{const flask=structuredClone(taken[0][0]);
-      flask.id=ctx.uid('flask');
+      flask.id=ctxUid(ctx,'flask');
       flask.affixes=[...(flask.affixes||[]).filter(a=>a.stat!=='flaskMinionHeal'),
         {id:'vendor-novice',stat:'flaskMinionHeal',value:.5,
          name:'of the Novice',tier:1}];
@@ -717,7 +725,7 @@ function flaskUpgradeRun(s,ctx,taken,kind,zh){
   s.flaskBag=s.flaskBag.filter(f=>!taken.flat().includes(f));
   const next=order[idx+1];
   const flask=generateFlask(ctx.rng,
-    Math.min(...chosen.map(f=>f.level||1)),ctx.uid('flask'));
+    Math.min(...chosen.map(f=>f.level||1)),ctxUid(ctx,'flask'));
   flask.baseId=next.id;flask.name=next.name;
   flask.rarity=chosen.every(f=>f.rarity==='magic')?'magic':'normal';
   flask.affixes=flask.rarity==='magic'?flask.affixes||[]:[];

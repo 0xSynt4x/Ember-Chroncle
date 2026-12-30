@@ -14,6 +14,7 @@ import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
 import {forbiddenPairStats} from './forbidden-jewels.mjs';
 import {mergeStatValue, mergeStatValues} from '../core/util.mjs';
+import {freshEntityId} from '../core/entity-ids.mjs';
 import {englishNameZh,modNameZh,translatedLineText} from '../items/equipment-text.mjs';
 import {CLUSTER_ENCHANT_NAMES_ZH,CLUSTER_NOTABLE_NAMES_ZH,
   CLUSTER_KEYSTONE_NAMES_ZH} from '../data/display-names-zh.mjs';
@@ -234,7 +235,7 @@ export function rollClusterJewel(rng,{level=1,rarity,id,size,enchant}={}){
   level=Math.max(1,Math.min(100,Math.floor(level)||1));
   size=size||['large','medium','small'][Math.floor(rng()*3)];
   const spec=CLUSTER_SIZES[size];
-  const jewel={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind:'cluster',
+  const jewel={id:id||(rng(),freshEntityId('jewel')),kind:'cluster',
     size,level,rarity:rarity||(rng()<.5?'rare':'magic'),
     nodes:spec.minNodes+Math.floor(rng()*(spec.maxNodes-spec.minNodes+1)),
     sockets:rollSockets(rng,size)};
@@ -268,7 +269,7 @@ export const UNIQUE_CLUSTER_KEYSTONES=[
 ];
 export function rollUniqueClusterJewel(rng,{level=1,id}={}){
   level=Math.max(1,Math.min(100,Math.floor(level)||1));
-  const base={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind:'cluster',
+  const base={id:id||(rng(),freshEntityId('jewel')),kind:'cluster',
     level,rarity:'unique',enchant:'nothingness',affixes:[]};
   const pick=rng();
   if(pick<7/9){
@@ -391,7 +392,6 @@ export function clusterNodeList(jewel){
   });
 }
 
-let fallbackSeq=0;
 export function rollJewel(rng,{kind='normal',level=1,rarity,id}={}){
   level=Math.max(1,Math.min(100,Math.floor(level)||1));
   if(kind==='cluster'){
@@ -402,7 +402,7 @@ export function rollJewel(rng,{kind='normal',level=1,rarity,id}={}){
   // cluster jewels): fixed unique jewels for normal/abyss kinds.
   if(!rarity&&rng()<.02)return rollUniqueJewel(rng,{kind,level,id});
   rarity=rarity||(rng()<.35?'rare':rng()<.8?'magic':'normal');
-  const jewel={id:id||`jewel-${++fallbackSeq}-${Math.floor(rng()*1e9)}`,kind,level,rarity};
+  const jewel={id:id||(rng(),freshEntityId('jewel')),kind,level,rarity};
   const bases=BASES[kind];
   const [base,baseName]=bases[Math.floor(rng()*bases.length)];
   jewel.base=base;

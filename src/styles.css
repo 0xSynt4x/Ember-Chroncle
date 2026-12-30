@@ -608,7 +608,7 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
 .page-tab b{margin-left:5px;font-size:10px;font-weight:400;opacity:.65}
 .page-tab:hover{border-color:var(--gold);color:var(--gold)}
 .page-tab.active{color:var(--gold);border-color:var(--gold);background:radial-gradient(ellipse at 50% 0%,rgba(237,187,112,.22),transparent 80%);box-shadow:0 0 10px rgba(201,168,106,.2)}
-.page-tab.tab-hover{outline:2px solid var(--gold);outline-offset:1px;color:var(--gold)}
+.page-tab.tab-hover,.craft-panel-tab.tab-hover{outline:2px solid var(--gold);outline-offset:1px;color:var(--gold)}
 .drop-ghost{position:absolute;z-index:6;pointer-events:none;border:2px solid var(--gold);border-radius:3px;background:rgba(237,187,112,.18);box-shadow:inset 0 0 18px rgba(237,187,112,.25)}
 .drop-ghost.swap{border-color:#7dd4df;background:rgba(125,212,223,.16);box-shadow:inset 0 0 18px rgba(125,212,223,.25)}
 .drop-ghost.invalid{border-color:#e05252;background:rgba(224,82,82,.16);box-shadow:inset 0 0 18px rgba(224,82,82,.25)}

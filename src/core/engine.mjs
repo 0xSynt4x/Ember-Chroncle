@@ -66,6 +66,7 @@ import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
 import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra,inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
 import {clamp, round3 as round, mergeStatValue, mergeStatValues} from './util.mjs';
+import {allocateEntityId,ensureEntityNamespace,repairEntityIds,randomUuid,isGlobalEntityId} from './entity-ids.mjs';
 export const ASC_POB_NAME={juggernaut:'Juggernaut',berserker:'Berserker',chieftain:'Chieftain',deadeye:'Deadeye',raider:'Raider',pathfinder:'Pathfinder',elementalist:'Elementalist',occultist:'Occultist',necromancer:'Necromancer',slayer:'Slayer',gladiator:'Gladiator',champion:'Champion',inquisitor:'Inquisitor',hierophant:'Hierophant',guardian:'Guardian',assassin:'Assassin',saboteur:'Saboteur',trickster:'Trickster',ascendant:'Ascendant',wanderer:'Ascendant',fateweaver:'Ascendant'};
 export const ascPoints=s=>ascendancyPointsFor(s.labyrinths||[]);
 export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
@@ -193,16 +194,16 @@ function applyCampaignRewards(s,result){
     if(b.spellDodgeChance)result.banditSpellDodgeChance=b.spellDodgeChance;
     if(b.physicalDamageReduction)result.physicalReduction=(result.physicalReduction||0)+b.physicalDamageReduction;
   }
-  try{
-    const pan=pantheonEffects(s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades||[]);
-    result.pantheonLines=pan.lines;result.pantheonStats=pan.stats;
-    const runtime=pantheonRuntimeStats(s.pantheonMajor,s.pantheonMinor,
-      s.pantheonUpgrades||[],pantheonContext(s,result));
-    for(const [key,value] of Object.entries(runtime)){
-      if(typeof value==='number'&&value!==1)result[key]=(result[key]||0)+value;
-      else result[key]=value;
-    }
-  }catch{result.pantheonLines=[];result.pantheonStats={};}
+  // No silent swallow: an invalid pantheon selection is a state bug and
+  // must surface, not quietly zero the pantheon stats.
+  const pan=pantheonEffects(s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades||[]);
+  result.pantheonLines=pan.lines;result.pantheonStats=pan.stats;
+  const runtime=pantheonRuntimeStats(s.pantheonMajor,s.pantheonMinor,
+    s.pantheonUpgrades||[],pantheonContext(s,result));
+  for(const [key,value] of Object.entries(runtime)){
+    if(typeof value==='number'&&value!==1)result[key]=(result[key]||0)+value;
+    else result[key]=value;
+  }
 }
 function targetOffenseConditions(s){
   const enemy=s.enemy,ailments=enemy?.ailments||[];
@@ -438,7 +439,7 @@ function bossPresence(s){
   return s.activeMap?.item?.tier===16||s.riftTier===30?2:1;
 }
 const pick=(s,list)=>list[Math.floor(random(s)*list.length)];
-function uid(s,prefix){s.sequence=(s.sequence||0)+1;return `${prefix}-${s.sequence}`;}
+function uid(s,prefix){return allocateEntityId(s,prefix);}
 function addLog(s,type,text){s.log.push({id:uid(s,'log'),at:s.elapsed,type,text});if(s.log.length>80)s.log.splice(0,s.log.length-80);}
 function triggerUniqueOnslaught(s,event,stats){
   const charges=s.charges?.enabled?s.charges.stacks.endurance.length:0;
@@ -601,7 +602,7 @@ export function makeBaseItem(s,english,level=1,rarity='normal'){
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -3587,8 +3588,8 @@ function sweepAutoSellUniques(s){
   const sold=s.inventory.filter(item=>item.rarity==='unique'&&item.drop===true
     &&autoSellDecision(s,item,ctx));
   if(!sold.length)return 0;
-  const ids=new Set(sold.map(item=>item.id));
-  s.inventory=s.inventory.filter(item=>!ids.has(item.id));
+  const soldSet=new Set(sold);
+  s.inventory=s.inventory.filter(item=>!soldSet.has(item));
   recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
   addLog(s,'loot',`按传奇档位自动出售补卖行囊中 ${sold.length} 件传奇。`);
   return sold.length;
@@ -3603,8 +3604,8 @@ function sweepAutoSellFilter(s){
     &&autoSellDecision(s,item,{areaLevel:item.level||currentArea(s).level,
       mapTier:s.activeMap?.item.tier||0}));
   if(!sold.length)return 0;
-  const ids=new Set(sold.map(item=>item.id));
-  s.inventory=s.inventory.filter(item=>!ids.has(item.id));
+  const soldSet=new Set(sold);
+  s.inventory=s.inventory.filter(item=>!soldSet.has(item));
   recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
   addLog(s,'loot',`按掉落过滤器自动出售补卖行囊中 ${sold.length} 件。`);
   return sold.length;
@@ -3736,7 +3737,7 @@ export function packDamageFactor(e){
 // 仪式贡品与致命贪婪波次由玩家在赛季面板点选（leagueUi 待选状态）。
 function leagueStock(s){s.league??=createLeagueState();return s.league;}
 function grantDrop(s,id,count=1,level=currentArea(s).level){
-  const label=grantLeagueMaterial(leagueStock(s),id,count,()=>random(s),level);
+  const label=grantLeagueMaterial(leagueStock(s),id,count,()=>random(s),level,prefix=>uid(s,prefix));
   if(label)return label;
   if(s.currency[id]!==undefined){s.currency[id]+=count;
     return CURRENCIES.find(c=>c.id===id)?.name||id;}
@@ -8961,7 +8962,7 @@ export function perform(s,type,p={}){
           tag:s.leagueUi.selectedTag,qualityType:s.leagueUi.selectedQualityType,
           merchantId:s.leagueUi.selectedMerchant,offerId:s.leagueUi.selectedOffer,
           catalystId:s.leagueUi.selectedCatalyst,
-          imprintId:p.imprintId,confirm:true,rng:()=>random(s)});
+          imprintId:p.imprintId,confirm:true,rng:()=>random(s),uid:prefix=>uid(s,prefix)});
         if(r.ok&&action==='expedition-buy'&&r.item){
           // 商人装备模板补全为真装备（基底/词缀/插槽）。
           const idx=s.inventory.indexOf(r.item);
@@ -9070,6 +9071,7 @@ function validateLeagueUi(raw){
 }
 export function serializeGame(s){
   if(s.sandbox!==undefined)throw Error('沙盒副本不能保存为正式角色。');
+  repairEntityIds(s);
   // Persist a valid manual-placement layout for every bag/stash item,
   // including ones that entered through paths that do not settle them.
   ensureGridLayout(s);
@@ -9135,6 +9137,7 @@ export function deserializeGame(text){
   if(raw.socketSlot===undefined)raw.socketSlot=null;
   if(raw.socketSlot!==null&&(typeof raw.socketSlot!=='string'||!Object.hasOwn(SOCKET_CAP,raw.socketSlot)))throw Error('插槽部位无效。');
   if(!Array.isArray(raw.inventory)||raw.inventory.length>bagItemLimit(raw)||!raw.equipment||!raw.gemInstances||typeof raw.gemInstances!=='object'||Array.isArray(raw.gemInstances))throw Error('行囊、装备或宝石实例数据无效。');
+  repairEntityIds(raw);
   try{validateGemInstances(raw);}catch(error){throw Error(`宝石实例或孔位引用无效：${error.message}`);}
   syncSkillProjection(raw);
   try{raw.charges=restoreOrbs(raw.charges);}catch{throw Error('三色球记录无效。');}
@@ -9523,7 +9526,7 @@ export function deserializeGame(text){
   raw.log=(Array.isArray(raw.log)?raw.log.slice(-79):[]).filter(entry=>
     entry&&finite(entry.at,0,raw.elapsed)&&typeof entry.text==='string'&&entry.text.length<=512&&
     ['combat','system','level','loot','travel','boss'].includes(entry.type)
-  ).map(({at,type,text},i)=>({id:`history-${i}`,at,type,text}));
+  ).map(({id,at,type,text})=>({id:isGlobalEntityId(id)?id:uid(raw,'log'),at,type,text}));
   // Self-selected warcry engine deleted 2026-12-29: old saves carry a
   // warcries record (selection/quality/casts) that no longer drives
   // anything; drop it, migrating only a live Warning Call armour buff.

@@ -23,9 +23,14 @@ test('存量撞号救援：白袍 gem-2 与新角色武器 gem-2 不再重复引
   const store = new CharacterStore(mem);
   const a = createGame('shadow', 11);
   const idA = store.create(a, '甲');
-  // 甲把武器上的 gem-2（毒蛇打击）练到 5 级镶进共享白袍。
+  // 甲把武器上的毒蛇打击练到 5 级镶进共享白袍；编号改回旧版
+  // 按角色计数的 gem-2，模拟存量撞号名册。
   const aGem = gemInstance(a, a.equipment.weapon.sockets.gemIds[0]);
-  assert.equal(aGem.id, 'gem-2');
+  assert.match(aGem.id, /^gem-[0-9a-f-]{36}-\d+$/, '新宝石全局唯一编号');
+  delete a.gemInstances[aGem.id];
+  aGem.id = 'gem-2';
+  a.gemInstances['gem-2'] = aGem;
+  a.equipment.weapon.sockets.gemIds[0] = 'gem-2';
   aGem.level = 5; aGem.quality = 7;
   assert.ok(perform(a, 'gem-unsocket',
     {itemId: a.equipment.weapon.id, index: 0}).ok);
@@ -41,11 +46,11 @@ test('存量撞号救援：白袍 gem-2 与新角色武器 gem-2 不再重复引
   const fresh = new CharacterStore(mem);
   const b = createGame('shadow', 22);
   const idB = fresh.create(b, '乙');
-  assert.equal(b.equipment.weapon.sockets.gemIds[0], 'gem-2',
-    '乙武器起始宝石也是 gem-2');
+  assert.notEqual(b.equipment.weapon.sockets.gemIds[0], 'gem-2',
+    '乙武器起始宝石已是全局编号，不再与甲的旧 gem-2 撞号');
   const stashRobe = b.stash.find(item => item.id === 'item-robe');
   const robeGemId = stashRobe.sockets.gemIds[0];
-  assert.notEqual(robeGemId, 'gem-2', '共享侧撞号改名');
+  assert.notEqual(robeGemId, b.equipment.weapon.sockets.gemIds[0], '白袍宝石与乙起始宝石不串');
   const robeGem = gemInstance(b, robeGemId);
   assert.equal(robeGem.definitionId, 'viper');
   assert.equal(robeGem.level, 5, '显示甲宝石的真实等级，不串成乙的 1 级');
