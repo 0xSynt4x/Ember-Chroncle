@@ -63,8 +63,12 @@ function linkBarsHtml(layout, positions) {
   const bars = [];
   for (const group of layout.linkGroups ?? []) {
     for (let i = 0; i + 1 < group.length; i++) {
-      const [x1, y1] = positions[group[i]] ?? [0, 0];
-      const [x2, y2] = positions[group[i + 1]] ?? [0, 0];
+      // Never draw a phantom bar for an endpoint with no socket
+      // position: a bar without both rings reads as an extra
+      // floating yellow bar (2026-12-31 user report).
+      if (!positions[group[i]] || !positions[group[i + 1]]) continue;
+      const [x1, y1] = positions[group[i]];
+      const [x2, y2] = positions[group[i + 1]];
       bars.push(`<span class="gem-link-bar ${y1 === y2 ? 'gem-link-h' : 'gem-link-v'}" style="--x:${Math.min(x1, x2)};--y:${Math.min(y1, y2)}" aria-hidden="true"></span>`);
     }
   }

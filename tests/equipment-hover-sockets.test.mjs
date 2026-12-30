@@ -307,3 +307,30 @@ test('duplicate gem reference renders once filled, rest visible and clearable', 
   assert.match(css, /\.socket-overlay \.gem-socket\{border-width:3px/,
     'overlay socket border 3px');
 });
+
+// Regression (2026-12-31 user report, dropped gear + Alt, hand
+// empty): two yellow link bars showed with their sockets gone.
+// Link bars must never float without rings: picking a gem up hides
+// only the gem disc, the socket ring stays as an empty socket.
+test('drag source hides gem disc only, socket ring and bars stay', async () => {
+  const {socketBoardHtml} = await import('../src/ui/socket-board.mjs');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.ok(!/\.gem-socket\.drag-source\{visibility:hidden\}/.test(css),
+    'socket ring itself is never visibility:hidden');
+  assert.match(css, /\.gem-socket\.drag-source \.gem-disc\{visibility:hidden\}/,
+    'only the gem disc hides while held');
+  const s = createGame('ranger', 3);
+  const helmet = {
+    id: 'bars-helmet', slot: 'helmet', rarity: 'rare', name: '钢制之冠',
+    sockets: {
+      colors: ['蓝', '绿', '蓝', '红'],
+      gemIds: [null, null, null, null],
+      linkGroups: [[0, 1], [2, 3]],
+    },
+  };
+  const board = socketBoardHtml(s, helmet, {mode: 'overlay'});
+  assert.equal((board.match(/gem-socket gem-socket-/g) ?? []).length, 4,
+    'all four socket rings render under Alt');
+  assert.equal((board.match(/gem-link-bar/g) ?? []).length, 2,
+    'exactly the two 2+2 link bars render');
+});

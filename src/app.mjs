@@ -842,7 +842,7 @@ function markDragSource(d){
     :`[data-drag-id="${CSS.escape(d.id)}"]`;
   for(const el of document.querySelectorAll(sel)){
     if(el.classList.contains('drag-clone'))continue; // 克隆本身不能藏
-    // 拿宝石只藏宝石本身（孔位/仓库砖），装备本体与格子保持显示；
+    // 拿宝石只藏宝石本身（孔内宝石盘/仓库砖），孔圈保留为空孔，装备本体与格子保持显示；
     // 拿装备/药剂/地图才藏整格。
     (d.kind==='gem'?el:(el.closest('.grid-cell-wrap')||el)).classList.add('drag-source');
   }
@@ -1017,9 +1017,9 @@ function updateDrag(e){
     }
     if(!stashTabEl&&d.hoverTab?.dataset?.action==='stash-tab'){clearTimeout(d.tabTimer);d.hoverTab=null;}
     let socketEl=target?.closest?.('[data-drop="gem-socket"]');
-    // Source socket is visibility:hidden while its gem is held, so
-    // elementFromPoint cannot see it; dropping back on its rect is
-    // putting the gem back (cancel), PoE-style.
+    // Source socket ring stays visible while held (only its gem disc
+    // hides); dropping back on it is putting the gem back (cancel),
+    // PoE-style. The rect fallback covers boards re-rendered mid-drag.
     if(!socketEl&&d.from==='socket'&&d.el?.isConnected){
       const r=d.el.getBoundingClientRect();
       if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
