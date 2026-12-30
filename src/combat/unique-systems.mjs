@@ -380,7 +380,7 @@ function curseDuration(id, stats) {
 // curse-gem channel reads. Item curses are level 1; hex effect is halved
 // against bosses, matching the curse-gem channel rule.
 export function applyUniqueCurse(s, stats, nameOrId, {ignoreLimit = false,
-  rng = null} = {}) {
+  rng = null, effectPct = 0} = {}) {
   const e = s.enemy;
   if (!e || e.hp <= 0) return null;
   const id = HEX_IDS[nameOrId] || nameOrId;
@@ -398,7 +398,9 @@ export function applyUniqueCurse(s, stats, nameOrId, {ignoreLimit = false,
     if (active >= limit) return null;
   }
   const duration = curseDuration(id, stats);
-  let scale = (1 + (stats?.curseEffectPct || 0)) * (1 - Math.min(.9, stats?.curseEffectLessPct || 0));
+  // Source-specific increased effect (curse-on-hit influence mods) adds
+  // into the same increased pool as generic curse effect.
+  let scale = (1 + (stats?.curseEffectPct || 0) + effectPct) * (1 - Math.min(.9, stats?.curseEffectLessPct || 0));
   // Fated End: the hex grows to the rolled share of base effect over its
   // duration; curse-gems read entry.scale, so the growth is folded by
   // refreshing scale in tickUniqueSystems (entry.fatedEnd cap).
@@ -1318,7 +1320,15 @@ export function uniqueSystemsFinalStats(s, skill, result) {
   if (result.blockLucky) result.block = Math.min(Math.min(.9, .75 + (result.maxBlock || 0)), lucky(result.block || 0, result.blockLucky));
   if (result.spellBlockLucky)
     result.spellBlock = Math.min(Math.min(.9, .75 + (result.maxSpellBlock || 0)), lucky(result.spellBlock || 0, result.spellBlockLucky));
-  if (result.cannotBlock) { result.block = 0; result.spellBlock = 0; }
+  // Projectile-attack block (explicit suffix): additional chance only
+  // against projectile attacks, capped by the attack block cap.
+  result.projectileBlockChance = Math.min(
+    Math.min(.9, .75 + (result.maxBlock || 0)),
+    (result.block || 0) + (result.projectileBlock || 0) * (result.glancingBlows ? 2 : 1));
+  if (result.blockLucky)
+    result.projectileBlockChance = Math.min(Math.min(.9, .75 + (result.maxBlock || 0)),
+      lucky(result.projectileBlockChance, result.blockLucky));
+  if (result.cannotBlock) { result.block = 0; result.spellBlock = 0; result.projectileBlockChance = 0; }
   if (result.cannotEvade) result.evasion = 0;
   // Resistance setting overrides the capped values.
   for (const type of ['fire', 'cold', 'lightning', 'chaos']) {
@@ -1588,6 +1598,17 @@ export function uniqueSystemsOnHit(s, stats, hit, ctx = {}) {
         if (m) applyUniqueCurse(s, stats, m[1]);
       }
     }
+  }
+  // Explicit curse-on-hit mods (3.19 influence/Breach forms) arrive as
+  // stats keys from pob-mods: curseOnHitEffect:<Name> is the source's
+  // increased effect (presence = deterministic on hit); the Breach form
+  // also carries curseOnHitChance:<Name> and rolls per hit.
+  for (const key of Object.keys(stats || {})) {
+    if (!key.startsWith('curseOnHitEffect:')) continue;
+    const name = key.slice('curseOnHitEffect:'.length);
+    const chance = stats[`curseOnHitChance:${name}`];
+    if (chance !== undefined && rng() >= chance) continue;
+    applyUniqueCurse(s, stats, name, {effectPct: stats[key] || 0});
   }
   for (const entry of findLines(s, LINES.curseOnHitChance)) {
     const already = Object.values(e.curseGems || {})

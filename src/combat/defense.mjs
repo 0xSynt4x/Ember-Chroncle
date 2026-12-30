@@ -502,10 +502,16 @@ function absorbAegis(s,r,attackByType,spellByType){
     if(pool.value<=0){pool.value=0;pool.rechargeAt=s.elapsed+10;}
   }
 }
-export function incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
+export function incomingParts(s,r,raw,blockedAttack,blockedSpell,suppressed=false,blockedProjectile=false){
   const {attackByType,spellByType}=incomingDamageBySource(s,r,raw,suppressed);
   const blockEffect=blockedHitFraction(r);
   if(blockedAttack)for(const type of damageTypes)attackByType[type]*=blockEffect;
+  else if(blockedProjectile){
+    // Only the projectile share of the attack portion is blocked.
+    const share=enemySource(s.enemy).projectileShare;
+    for(const type of damageTypes)
+      attackByType[type]*=1-share*(1-blockEffect);
+  }
   if(blockedSpell)for(const type of damageTypes)spellByType[type]*=blockEffect;
   absorbAegis(s,r,attackByType,spellByType);
   const sum=parts=>damageTypes.reduce((total,type)=>total+(parts[type]||0),0);
@@ -518,7 +524,11 @@ export function incoming(s,r,raw,blockedAttack,blockedSpell,suppressed=false){
 export function expectedIncoming(s,r,raw){
   const {attack,spell}=incomingDamageBySource(s,r,raw);
   const blockEffect=blockedHitFraction(r);
-  const attackTaken=attack*(1-(r.block||0)*(1-blockEffect))
+  const projShare=enemySource(s.enemy).projectileShare;
+  const projBlock=r.projectileBlockChance ?? r.block ?? 0;
+  const attackBlockFactor=(1-projShare)*(1-(r.block||0)*(1-blockEffect))
+    +projShare*(1-projBlock*(1-blockEffect));
+  const attackTaken=attack*attackBlockFactor
     *(1-Math.min(.75,r.attackDodgeChance||0));
   const spellTaken=spell*(1-(r.spellBlock||0)*(1-blockEffect))*(1-(r.spellDodge||0));
   return attackTaken+spellTaken*(1-(r.suppression||0)*suppressionFraction(r));

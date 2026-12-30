@@ -1740,7 +1740,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const isAttack=skill.tags.includes('攻击'),
     isMinion=skill.tags.includes('召唤')&&!skill.effects?.automaticUse;
   const weapon=baseDefinition(s.equipment.weapon||{});
-  const result={fireMin:0,fireMax:0,spellBlock:0,castSpeed:0,strength:0,dexterity:0,intelligence:0,allAttributes:0,accuracy:100+s.level*2,accuracyPct:0,energyShield:0,evasionRating:0,block:0,movementSpeed:0,stunRecovery:0,stunDuration:0,stunThresholdReduction:0,lifeOnHit:0,lifeOnHitChance:0,lifeOnHitAmount:0,critChancePct:0,intimidateChance:0,blindChance:0,blindDurationPct:0,blindEffectPct:0,spellDamagePct:0,elementalDamagePct:0,attackDamage:0,attackMin:0,attackMax:0,bowAttackMin:0,bowAttackMax:0,fireLightningRes:0,fireResistance:0,coldResistance:0,lightningResistance:0,damage:0,damagePct:0,maxHp:38+s.level*12,hpPct:0,armor:0,evasion:.025,critChance:isAttack&&weapon?weapon.properties.critical_strike_chance/10000:.05,critMulti:1.5,attackSpeed:0,resistance:0,regen:1.3+s.level*.12};
+  const result={fireMin:0,fireMax:0,spellBlock:0,projectileBlock:0,castSpeed:0,strength:0,dexterity:0,intelligence:0,allAttributes:0,accuracy:100+s.level*2,accuracyPct:0,energyShield:0,evasionRating:0,block:0,movementSpeed:0,stunRecovery:0,stunDuration:0,stunThresholdReduction:0,lifeOnHit:0,lifeOnHitChance:0,lifeOnHitAmount:0,critChancePct:0,intimidateChance:0,blindChance:0,blindDurationPct:0,blindEffectPct:0,spellDamagePct:0,elementalDamagePct:0,attackDamage:0,attackMin:0,attackMax:0,bowAttackMin:0,bowAttackMax:0,fireLightningRes:0,fireResistance:0,coldResistance:0,lightningResistance:0,damage:0,damagePct:0,maxHp:38+s.level*12,hpPct:0,armor:0,evasion:.025,critChance:isAttack&&weapon?weapon.properties.critical_strike_chance/10000:.05,critMulti:1.5,attackSpeed:0,resistance:0,regen:1.3+s.level*.12};
   Object.assign(result,{bonusManaHit:0,manaDiscount:0,bonusManaRegen:0,attackPct:0,damageWithHitsPct:0,meleePct:0,projectilePct:0,minionPct:0,firePct:0,dotPct:0,bleedPct:0,poisonPct:0,ignitePct:0,flaskPct:0,damagePctPerBlockChance:0,auraDamagePct:0});
   Object.assign(result,{chillAttackersOnBlockChance:0,fortifyOnMeleeStunChance:0});
   Object.assign(result,{
@@ -8390,6 +8390,14 @@ function advanceGameLoop(s,seconds){
         // happen for channels the hit actually carries.
         const hitChannels=enemyHitChannels(s,stats);
         const physicalBlock=hitChannels.attack&&random(s)<stats.block;
+        // Projectile-attack block is additional chance on the projectile
+        // share only; conditional on the plain attack block failing so
+        // the total projectile block chance equals projectileBlockChance.
+        const projectileShare=enemySource(e).projectileShare;
+        const projectileBlock=!physicalBlock&&hitChannels.attack&&projectileShare>0
+          &&(stats.projectileBlockChance||0)>(stats.block||0)
+          &&random(s)<((stats.projectileBlockChance-stats.block)
+            /Math.max(.01,1-stats.block));
         const spellBlock=hitChannels.spell&&random(s)<stats.spellBlock;
         s.recent.hitTaken=s.elapsed;
         s.recentHitTakenAts=[...(s.recentHitTakenAts||[]).filter(at=>s.elapsed-at<4),s.elapsed];
@@ -8397,11 +8405,11 @@ function advanceGameLoop(s,seconds){
         if(s.charges.enabled)rollChargeEvent(s.charges,'hitTaken',stats,()=>random(s));
         triggerUniqueOnslaught(s,'hitTaken');
         rageEvent(s,stats,'taken');
-        if(physicalBlock||spellBlock){
+        if(physicalBlock||projectileBlock||spellBlock){
           // Both portions belong to the same swing, so recover only once.
           s.recent.block=s.elapsed;
           fireUniqueSkillEvent(s,'block',stats,uniqueSkillHelpers(s,stats,recordDamage));
-          if(physicalBlock)s.recent.blockAttack=s.elapsed;
+          if(physicalBlock||projectileBlock)s.recent.blockAttack=s.elapsed;
           if(spellBlock)s.recent.blockSpell=s.elapsed;
           s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.lifeOnBlock+stats.fullLife*stats.lifeOnBlockPct);
           s.mana=Math.min(stats.manaCap,s.mana+stats.manaOnBlock+stats.maxMana*stats.manaOnBlockPct);
@@ -8413,7 +8421,7 @@ function advanceGameLoop(s,seconds){
           if(spellBlock&&stats.esRecoverOnSpellBlockPct)
             s.barrier=Math.min(stats.barrierMax,
               s.barrier+stats.barrierMax*stats.esRecoverOnSpellBlockPct);
-          if(physicalBlock&&stats.lifeRecoverOnAttackBlockPct)
+          if((physicalBlock||projectileBlock)&&stats.lifeRecoverOnAttackBlockPct)
             s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
               s.playerHp+stats.fullLife*stats.lifeRecoverOnAttackBlockPct);
           if(stats.unholyMightOnBlockSeconds)
@@ -8428,12 +8436,12 @@ function advanceGameLoop(s,seconds){
             s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.manaOnBlockFlat);
           if(s.charges.enabled){
             const blockEvents=[];
-            if(physicalBlock)blockEvents.push('blockAttack');
+            if(physicalBlock||projectileBlock)blockEvents.push('blockAttack');
             if(spellBlock)blockEvents.push('blockSpell');
             rollChargeEvent(s.charges,blockEvents,stats,()=>random(s));
           }
           uniqueStatesOnBlock(s,stats,uniqueStatesCtx(s,stats));
-          uniqueSystemsOnBlock(s,stats,{melee:physicalBlock,spell:spellBlock,projectile:physicalBlock&&e.projectile},uniqueStatesCtx(s,stats));
+          uniqueSystemsOnBlock(s,stats,{melee:physicalBlock,spell:spellBlock,projectile:projectileBlock||(physicalBlock&&projectileShare>0)},uniqueStatesCtx(s,stats));
           if(stats.chillAttackersOnBlockChance>0&&random(s)<Math.min(1,stats.chillAttackersOnBlockChance)){
             e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct));
             e.chillTime=4;
@@ -8487,7 +8495,7 @@ function advanceGameLoop(s,seconds){
           const doubled=(stats.armourForReduction||0)*2;
           partsStats={...stats,armourForReduction:doubled};
         }
-        const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed);
+        const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed,projectileBlock);
         // Perquil's Toe: lightning damage of enemies hitting you is Lucky
         // (the spell portion carries the area element in this model).
         if(stats.enemyLightningLucky&&regionElement(s)==='lightning'&&parts.spell>0){

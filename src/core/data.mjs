@@ -369,6 +369,7 @@ Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
   crushOnFullLifeSeconds:'命中满血敌人碾压持续时间（秒）',
   enemiesCannotLeechYou:'敌人无法吸取你的生命', fortifyMaxBonus:'护体层数上限',
   additionalCurse:'额外可施加诅咒数量', knockbackOnStaffCrit:'长杖暴击击退敌人',
+  projectileBlock:'投射物攻击格挡几率', projectileBlockChance:'投射物攻击格挡几率（封顶后）',
   strikeAdditionalTargets:'打击技能额外目标',
   additionalBrands:'额外可施放烙印数量',
   flaskRemovesMaimHinder:'使用药剂移除瘫痪与阻碍', maxDoomBonus:'咒术最大末日值',

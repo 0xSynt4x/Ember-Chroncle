@@ -680,6 +680,40 @@ export function equipmentLine(text, group, ranges) {
   if (text === "Hits can't be Evaded") {
     return {offset, scope:'local', stats:['hitsCantBeEvaded'], label:'本武器击中无法被闪避', constant:1};
   }
+  // 3.19 old-form lines (user decision 2026-12-31: settle for real).
+  // Curse-on-hit influence mods carry their own increased effect; the
+  // stat key keeps curse identity so unique-systems can apply a level 1
+  // item curse with exactly this source's effect bonus. The Breach form
+  // adds a chance roll in front (two values: chance, effect).
+  const curseNamesZh = {Conductivity:'导电', Flammability:'易燃',
+    Vulnerability:'脆弱', Frostbite:'冻伤',
+    'Elemental Weakness':'元素要害', Despair:'绝望'};
+  const curseOnHit = text.match(
+    /^(?:(\d+)% chance to )?Curse Enemies with (.+?) on Hit, with (\d+)% increased Effect$/);
+  if (curseOnHit && curseNamesZh[curseOnHit[2]]) {
+    const name = curseOnHit[2];
+    const zh = curseNamesZh[name];
+    if (curseOnHit[1]) return {offset, scope:'global', effects:[
+      {offset, scope:'global', stats:[`curseOnHitChance:${name}`],
+        label:`击中时以${zh}诅咒敌人的几率`, scale:100},
+      {offset:offset + 1, scope:'global', stats:[`curseOnHitEffect:${name}`],
+        label:`击中诅咒${zh}效果提高`, scale:100},
+    ]};
+    return {offset, scope:'global', stats:[`curseOnHitEffect:${name}`],
+      label:`击中时以${zh}诅咒敌人，效果提高`, scale:100};
+  }
+  if (text === 'You can apply an additional Curse') {
+    return {offset, scope:'global', stats:['additionalCurse'],
+      label:'可额外施加 1 个诅咒', constant:1};
+  }
+  if (pattern === '#% increased Mana Reservation Efficiency of Curse Aura Skills') {
+    return {offset, scope:'global', stats:['curseAuraReservationEfficiency'],
+      label:'诅咒光环魔力保留效率提高', scale:100};
+  }
+  if (pattern === '+#% Chance to Block Projectile Attack Damage') {
+    return {offset, scope:'global', stats:['projectileBlock'],
+      label:'投射物攻击格挡几率', scale:100};
+  }
   return parsed;
 }
 
