@@ -14,7 +14,8 @@
 //   审计 flavour 是文本通道口径（无数值语义），标注层再细分为：工艺 38
 //   （含 Cannot roll Modifiers of Non-X Damage Types 5 条，审计侧已由
 //   restriction 重分类为 flavour，此处对 restriction 同样判定）、纯外观
-//   21、真未实现 4（标未生效）、已实现系统状态描述/真机制 4（不标）。
+//   21、真未实现 1（Soulbound 连接免经验损失，标未生效）、已实现系统
+//   状态描述/真机制 4（不标）。计数随审计刷新变化，以生成文件头注为准。
 //   含不做系统词条的传奇整件不掉落（从掉落池/王座兑换/远古石/污秽神话石/
 //   追猎奖励一切渠道排除，渠道都走 pob-uniques 的 uniqueInDropPool）。
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -49,8 +50,10 @@ const CRAFT = [
   /^Implicit Modifiers Cannot Be Changed$/,
   /^Maximum Quality is \d+%$/,
 ];
-// flavour 里真未实现：异能标签、连接免经验损失，没有对应系统，
-// 如实标未生效，不冒充纯外观。（光照按 ES 已于 2026-12-27 真实现，
+// flavour 里真未实现：连接免经验损失，没有对应系统，如实标未生效，
+// 不冒充纯外观。异能标签（Searing Exarch/Eater of Worlds Item）已由
+// SPECIAL_RULES {cut:true} 走 implemented-cut，正常不到 flavour 分支，
+// 此处保留作审计回退时的防线。（光照按 ES 已于 2026-12-27 真实现，
 // 走 implemented-cut 通道，不再在此列。）
 const FLAVOUR_UNIMPLEMENTED = [
   /^(?:Searing Exarch|Eater of Worlds) Item$/,

@@ -8,15 +8,15 @@ const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const stageView = readFileSync(new URL('../src/ui/craft-stage-view.mjs', import.meta.url), 'utf8');
 
-test('分组表与 CURRENCIES 一一对应：70 种无遗漏无重复', () => {
+test('分组表与 CURRENCIES 一一对应：69 种无遗漏无重复（瓦尔碎片已去掉）', () => {
   const ids = allStageCurrencyIds();
-  assert.equal(CURRENCIES.length, 70);
-  assert.equal(ids.length, 70);
-  assert.equal(new Set(ids).size, 70, '分组表有重复');
+  assert.equal(CURRENCIES.length, 69);
+  assert.equal(ids.length, 69);
+  assert.equal(new Set(ids).size, 69, '分组表有重复');
   assert.deepEqual([...ids].sort(), CURRENCIES.map(c => c.id).sort());
 });
 
-test('通货页整页版式：3.19 原版格位逐行对位，70 格固定', () => {
+test('通货页整页版式：3.19 原版格位逐行对位，69 格固定（瓦尔碎片位空槽）', () => {
   // 上部 3 行 9 列：品质行（卷轴位空）/主通货行/碎片行
   assert.equal(STASH_TOP.length, 3);
   for (const row of STASH_TOP) assert.equal(row.length, 9);
@@ -36,12 +36,12 @@ test('通货页整页版式：3.19 原版格位逐行对位，70 格固定', () 
   assert.equal(STASH_EXTENSION.length, 3);
   for (const row of STASH_EXTENSION) assert.equal(row.length, 9);
   assert.equal(ORIGINAL_SLOT_IDS.length, 41);
-  assert.equal(EXTENSION_IDS.length, 29);
+  assert.equal(EXTENSION_IDS.length, 28);
   assert.deepEqual([...ORIGINAL_SLOT_IDS, ...EXTENSION_IDS].sort(),
     CURRENCIES.map(c => c.id).sort());
   for (const id of ['eldritch-chaos', 'tainted-mythic', 'awakener', 'dominance', 'veiled-exalt', 'fracture', 'sacred'])
     assert.ok(EXTENSION_IDS.includes(id), id);
-  assert.equal(allStageCurrencyIds().length, 70);
+  assert.equal(allStageCurrencyIds().length, 69);
   assert.deepEqual(STASH_TOP[0].slice(0, 2), ['portal-scroll', 'wisdom-scroll']);
 });
 
@@ -64,7 +64,7 @@ test('地图舞台：同一格位，非地图通货幽灵占位', () => {
   assert.ok(!html.includes('data-orb="mirror"'));
   assert.ok(html.includes('data-ghost="mirror"'));
   assert.ok(html.includes('data-ghost="portal-scroll"'));
-  assert.equal((html.match(/craft-cell-empty/g) || []).length, 10);
+  assert.equal((html.match(/craft-cell-empty/g) || []).length, 11);
 });
 
 test('词缀比对：新增/移除/数值变化/未变分开', () => {
@@ -85,7 +85,7 @@ test('词缀比对：新增/移除/数值变化/未变分开', () => {
   assert.deepEqual(diffRolls(before, before), {added: [], removed: [], changed: []});
 });
 
-test('通货页 DOM：一整页连续格阵，中央槽跨行，70 格全渲染', () => {
+test('通货页 DOM：一整页连续格阵，中央槽跨行，69 格全渲染', () => {
   const html = craftStageView({
     centerHtml: '<div>CENTER</div>',
     renderOrb: id => `<button data-orb="${id}"></button>`,
@@ -95,7 +95,7 @@ test('通货页 DOM：一整页连续格阵，中央槽跨行，70 格全渲染'
   assert.doesNotMatch(html, /craft-stash-(top|middle|side|extension)/);
   assert.ok(html.includes('data-ghost="portal-scroll"'));
   assert.ok(html.includes('data-ghost="wisdom-scroll"'));
-  assert.equal((html.match(/data-orb=/g) || []).length, 70);
+  assert.equal((html.match(/data-orb=/g) || []).length, 69);
   const orbOrder = [...html.matchAll(/data-orb="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual([...orbOrder].sort(), [...allStageCurrencyIds()].sort());
   assert.ok(orbOrder.indexOf('whetstone') < orbOrder.indexOf('transmute'));

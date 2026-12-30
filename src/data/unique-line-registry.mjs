@@ -7,8 +7,8 @@
 // UNIQUE_LINE_NOTES：每件传奇一条字符串，与 def.lines 逐条对齐的标注码：
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   v 本游戏不做位移
-// 当前计数（共 6445 条）：生效 6285、flavour 21、
-// 工艺系统未开放 38、未生效 79、
+// 当前计数（共 6446 条）：生效 6280、flavour 21、
+// 工艺系统未开放 38、未生效 85、
 // 不做系统 22（位移 22）。
 // EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（13 件），
 // 由标注码派生，与 UNIQUE_LINE_NOTES 同源；uniqueInDropPool 据此挡池。
@@ -382,7 +382,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/shield/The Squire": "......",
   "pob/unique/shield/Vix Lunaris": ".....",
   "pob/unique/shield/Wheel of the Stormsail": "......",
-  "pob/unique/shield/Bitter Instinct": "....x.",
+  "pob/unique/shield/Bitter Instinct": "....xx",
   "pob/unique/shield/Aegis Aurora": "......",
   "pob/unique/shield/Broken Faith": "......",
   "pob/unique/shield/Emperor's Vigilance": ".....",
@@ -748,7 +748,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/boots/The Red Trail": "......f",
   "pob/unique/boots/Replica Red Trail": ".....f.",
   "pob/unique/boots/Kahuturoa's Certainty": "....",
-  "pob/unique/boots/Kaom's Roots": ".....",
+  "pob/unique/boots/Kaom's Roots": "...x.",
   "pob/unique/boots/Redblade Tramplers": ".......",
   "pob/unique/boots/Stormcharger": ".....",
   "pob/unique/boots/The Tempest Rising": "....x",
@@ -905,7 +905,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/amulet/Bloodgrip": ".....x",
   "pob/unique/amulet/Carnage Heart": "......f",
   "pob/unique/amulet/Crystallised Omniscience": ".....",
-  "pob/unique/amulet/Daresso's Salute": ".......",
+  "pob/unique/amulet/Daresso's Salute": ".....x.",
   "pob/unique/amulet/Defiance of Destiny": ".....x",
   "pob/unique/amulet/The Ephemeral Bond": "......",
   "pob/unique/amulet/The Untouched Soul": ".....",
@@ -921,7 +921,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/amulet/The Halcyon": "......",
   "pob/unique/amulet/The Pandemonius": "......",
   "pob/unique/amulet/Hinekora's Sight": ".....",
-  "pob/unique/amulet/Replica Hinekora's Sight": "....x",
+  "pob/unique/amulet/Replica Hinekora's Sight": ".....",
   "pob/unique/amulet/Hyrri's Truth": "......",
   "pob/unique/amulet/Replica Hyrri's Truth": "......",
   "pob/unique/amulet/The Ignomon": ".......",

@@ -21,7 +21,8 @@ export function createGround(s, kind, duration, stats = {}) {
   const ground = groundState(s);
   if (kind === 'consecrated' && stats.profaneInstead) kind = 'profane';
   const key = kind + 'Until';
-  const linger = kind === 'consecrated' ? (stats.consecratedLingerSeconds || 0) : 0;
+  const linger = kind === 'consecrated' ? (stats.consecratedLingerSeconds || 0)
+    : kind === 'profane' ? (stats.profaneLingerSeconds || 0) : 0;
   ground[key] = Math.max(ground[key] || 0,
     s.elapsed + duration * (stats.skillDurationFactor ?? 1) + linger);
   if (kind === 'consecrated' && stats.arcaneSurgeOnConsecratedGround)
@@ -55,17 +56,26 @@ export function applyGroundStats(s, result) {
     }
     result.onConsecratedGround = 1;
   }
-  if (groundActive(s, 'profane')) {
+  // Profane ground body: created ground, or Rational Doctrine's
+  // intelligence-highest profane condition, which is permanent under
+  // the 2026-12-31 ground decision (never double-counted).
+  if (groundActive(s, 'profane') || result.profaneGroundPermanent) {
     result.enemyDamageTakenPct = (result.enemyDamageTakenPct || 0) + PROFANE_DAMAGE_TAKEN_PCT;
     result.onProfaneGround = 1;
   }
-  // Steppan Eard: bonuses while standing on hostile ground.
-  if (hostileGroundActive(s, 'shocked') && result.movementSpeedOnShockedGroundPct)
+  // Ground-condition bonuses are permanent (2026-12-31 user decision):
+  // Steppan Eard's hostile-ground bonuses apply with no hostile ground
+  // present. Hostile ground damage/ailments themselves still only tick
+  // from real hostile ground (tickHostileGround below).
+  if (result.movementSpeedOnShockedGroundPct)
     result.movementSpeed = (result.movementSpeed || 0)
       + result.movementSpeedOnShockedGroundPct;
-  if (hostileGroundActive(s, 'burning') && result.damageOnBurningGroundPct)
+  if (result.damageOnBurningGroundPct)
     result.damagePct = (result.damagePct || 0)
       + result.damageOnBurningGroundPct;
+  if (result.lifeRegenOnChilledGroundPct)
+    result.lifeRegenPct = (result.lifeRegenPct || 0)
+      + result.lifeRegenOnChilledGroundPct;
   return result;
 }
 

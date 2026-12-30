@@ -1625,6 +1625,11 @@ const SOCKETED_IMPLEMENTED_LINES = [
   /^Socketed Lightning Spells have no Cost if Triggered$/,
   /^Socketed Triggered Bow Skills gain a [\d.]+ second Cooldown$/,
   /^\+\d+ to Level of Socketed Curse Gems$/,
+  // Golem/Herald/Vaal socketed levels settle in unique-socketed/gem-loadout
+  // (strictly gems in that item); cut the generic socketedGemLevel mapping
+  // so they neither double-count nor leak to every socketed gem. Movement
+  // socketed levels stay unimplemented (位移不做), also cut.
+  /^\+\d+ to Level of Socketed (?:Golem|Herald|Vaal|Movement) Gems$/,
   /^Gems Socketed in (?:Red|Green|Blue) Sockets gain \d+% increased Experience$/,
   /^Gems Socketed always have the Quality bonus from Socket Colour$/,
   /^-\d+ to Level of Socketed Non-Vaal Gems$/,
@@ -2166,6 +2171,8 @@ const SPECIAL_RULES = [
     m => ({movementSpeedOnShockedGroundPct: pct(m[1])})],
   [/^([\d.]+)% increased Damage on Burning Ground$/,
     m => ({damageOnBurningGroundPct: pct(m[1])})],
+  [/^Regenerate ([\d.]+)% of Life per second on Chilled Ground$/,
+    m => ({lifeRegenOnChilledGroundPct: pct(m[1])})],
   // Beacon of Madness：engine killEnemy 光荣疯狂期间击杀爆炸
   [/^Enemies you Kill while affected by Glorious Madness have a ([\d.]+)% chance to Explode, dealing a quarter of their Life as Chaos Damage$/,
     m => ({beaconMadnessExplodeChance: pct(m[1]),
@@ -2218,7 +2225,8 @@ const SPECIAL_FLAG_KEYS = new Set(SPECIAL_RULES.flatMap(([, fn]) =>
     'dawnbreakerBlockLossPct', 'dawnbreakerFirePerBlockPoint',
     'exertNotCountChance', 'chaosDotTakenReducedPct',
     'arcticArmourBuffEffectPct', 'movementSpeedOnShockedGroundPct',
-    'damageOnBurningGroundPct', 'beaconMadnessExplodeChance',
+    'damageOnBurningGroundPct', 'lifeRegenOnChilledGroundPct',
+    'beaconMadnessExplodeChance',
     'beaconMadnessExplodeLifePct', 'auxiumEsThresholdPct',
     'physicalAttackMaxMorePct', 'physicalAttackMinLessPct',
     'grantEnemyOnslaughtOnKillChance',
@@ -2491,7 +2499,14 @@ const B13B_RULES = [
   [/^Socketed Golem Skills have Minions Regenerate ([\d.]+)% of Life per second$/,
     m => ({golemRegenPct: pct(m[1])})],
   [/^Socketed Golem Skills gain ([\d.]+)% of Maximum Life as Extra Maximum Energy Shield$/,
-    m => ({minionLifeAsExtraES: pct(m[1])})],
+    m => ({golemLifeAsExtraES: pct(m[1])})],
+  // Circle of Ambition: herald-scoped, never global aura/reservation.
+  [/^Herald of Thunder has ([\d.]+)% increased Buff Effect$/,
+    m => ({heraldThunderBuffEffectPct: pct(m[1])})],
+  [/^Herald of Thunder has ([\d.]+)% increased Mana Reservation Efficiency$/,
+    m => ({heraldThunderReservationEfficiency: pct(m[1])})],
+  [/^([\d.]+)% increased Mana Reservation Efficiency of Herald Skills$/,
+    m => ({heraldReservationEfficiency: pct(m[1])})],
   [/^([\d.]+) Physical Damage taken on Minion Death$/,
     m => ({minionDeathSelfDamage: Number(m[1])})],
   [/^Gain Onslaught for ([\d.]+) seconds when you Cast Socketed Golem Skill$/,
@@ -2560,7 +2575,9 @@ const B13B_FLAG_KEYS = new Set([
   'enduranceChargeOnHit', 'itemQuantity', 'experiencePct',
   'requirementAttributePct', 'stunThresholdPct', 'consecratedEffectPct',
   'covenantLifeCostPct', 'covenantEsCostPct', 'reflectLeechLifePct',
-  'meleePhysicalReflectPct', 'minionLifeAsExtraES', 'golemRegenPct',
+  'meleePhysicalReflectPct', 'golemLifeAsExtraES', 'golemRegenPct',
+  'heraldThunderBuffEffectPct', 'heraldThunderReservationEfficiency',
+  'heraldReservationEfficiency',
   'onslaughtOnGolemSeconds', 'curseImmuneRageThreshold',
   'curseDurationOnPlayerPct', 'curseEffectLessPct', 'curseEffectOnPlayerPct',
   'attackSpeedLessPct', 'burningLessPct', 'movementSpeedSet',

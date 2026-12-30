@@ -171,6 +171,7 @@ const NAMED_AURA_RESERVATION_EFFICIENCY = {
   'pob-vitality': 'vitalityReservationEfficiency',
   'pob-clarity': 'clarityReservationEfficiency',
   'pob-purity-of-elements': 'purityOfElementsReservationEfficiency',
+  'pob-herald-of-thunder': 'heraldThunderReservationEfficiency',
 };
 
 // Named-aura increased effect (corruption implicits such as
@@ -438,6 +439,8 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     let effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
       + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
       + (isHerald ? stats.heraldEffectPct || 0 : 0)
+      + (id === 'pob-herald-of-thunder'
+        ? stats.heraldThunderBuffEffectPct || 0 : 0)
       + (linkedTarget ? stats.linkedAuraEffectPct || 0 : 0)
       + (stats[NAMED_AURA_EFFECT[id]] || 0)
       + (id.startsWith('pob-vaal-') ? stats.vaalAuraEffectPct || 0 : 0)) * (1 + more);

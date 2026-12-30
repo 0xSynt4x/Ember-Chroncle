@@ -162,8 +162,11 @@ function pantheonContext(s,result){
     stoppedTakingDotRecently:!s.takingDot&&s.elapsed-(s.dotStoppedAt??-99)<4,
     stationarySeconds:s.enemy?.hp>0?Math.max(0,s.elapsed-(s.enemy.startedAt??s.elapsed)):0,
     hitsTakenRecently:(s.recentHitTakenAts||[]).filter(at=>s.elapsed-at<4).length,
-    onBurningGround:hostileGroundActive(s,'burning'),
-    onCausticGround:hostileGroundActive(s,'desecrated'),
+    // Ground-condition bonuses are permanent (2026-12-31): pantheon
+    // hostile-ground conditions hold with no hostile ground present;
+    // hostile ground damage itself still ticks only from real ground.
+    onBurningGround:true,
+    onCausticGround:true,
     lifeFlaskUsedRecently:recently(s,'lifeFlask',4),
     lowLife:fullLife>0&&s.playerHp<=fullLife*.5,
     inCombat:s.enemy?.hp>0,
@@ -328,21 +331,17 @@ function computeUniqueSource(s){
   return false;
 }
 // Special-rules batch state that changes panel stats between refreshes:
-// Steppan Eard hostile ground, Dawnbreaker recent fire bucket, Xoph
+// Dawnbreaker recent fire bucket, Xoph
 // pierce count (enemy burning / pack size).
 function specialRulesSignature(s,stats){
-  if(!stats?.movementSpeedOnShockedGroundPct&&!stats?.damageOnBurningGroundPct
-    &&!stats?.dawnbreakerBlockLossPct&&!stats?.xophPierceFireMin)return '';
-  const ground=s.groundBuffs||{};
+  if(!stats?.dawnbreakerBlockLossPct&&!stats?.xophPierceFireMin)return '';
   const recentFire=stats.dawnbreakerBlockLossPct
     ?Math.floor((s.recentFireHitDamage||[])
       .filter(entry=>s.elapsed-entry.at<4)
       .reduce((sum,entry)=>sum+entry.amount,0)
       /(stats.dawnbreakerFirePerBlockPoint||200)):0;
   const burning=s.enemy?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0);
-  return [ground.shockedGroundUntil>s.elapsed?1:0,
-    ground.burningGroundUntil>s.elapsed?1:0,recentFire,
-    burning?1:0,s.enemy?.packSize||0].join(',');
+  return [recentFire,burning?1:0,s.enemy?.packSize||0].join(',');
 }
 // Unattached-brand attachment range ramp (Seeker Runes): the pack model
 // has no unattached phase, so the ramp runs from brand deployment,
@@ -2387,7 +2386,7 @@ function calculateStats(s,inactiveEquipment={},context){
     // keep their own conditions. Brand Recall's grant is folded while
     // brands are in use (no recalled-state channel in the pack model).
     result.scopedAreaPct=0;
-    if(result.hexAreaPct||result.curseAuraAreaPct||result.warcryAreaPct
+    if(result.hexAreaPct||result.hexAreaLessPct||result.curseAuraAreaPct||result.warcryAreaPct
         ||result.heraldAreaPct||result.brandAttachmentRangePct
         ||result.brandRecallAttachmentRangePct
         ||result.brandAttachmentRangePerSecondPct
@@ -2429,7 +2428,9 @@ function calculateStats(s,inactiveEquipment={},context){
         ||equippedActive.some(member=>
           directDeployment(member.definition?.id,'totem'));
       let scoped=0;
-      if(hexInUse)scoped+=result.hexAreaPct||0;
+      // Coiling Whisper reduced hex area joins the same increased/
+      // reduced pool (packMultiplier weight/cap unchanged).
+      if(hexInUse)scoped+=(result.hexAreaPct||0)-(result.hexAreaLessPct||0);
       if(curseAuraInUse)scoped+=result.curseAuraAreaPct||0;
       if(warcryInUse)scoped+=result.warcryAreaPct||0;
       if(heraldInUse)scoped+=result.heraldAreaPct||0;
@@ -4220,7 +4221,11 @@ function rollLeagueDirectDrops(s,zone,active){
 
 // ---- 怪群成员掉落（plan 第 4/5 节）----
 // 每成员独立判定装备与通货；数量倍率换算判定次数，稀有倍率乘份额。
-function memberMultipliers(s,stats,kind){
+// Gifts from Above: rarity bonus only for members killed by a critical
+// strike. critKill is a real per-member killing-blow mark (see
+// notePlayerHitDamage / attributeMemberDeaths), never an encounter-wide
+// expectation; offline loot passes no mark and gets no bonus.
+export function memberMultipliers(s,stats,kind,critKill=false){
   const mods=mapBonuses(s),inherent=LOOT_TUNING.inherent[kind]||LOOT_TUNING.inherent.normal;
   const e=s.enemy;
   const frozenBonus=e?.frozen>0?(stats.frozenItemRarity||0):0;
@@ -4234,6 +4239,7 @@ function memberMultipliers(s,stats,kind){
       mapQuantity:mods.quantity+(enc.quantityBonus||0)
         +(fx.quantityPct||0)/100+(kind==='unique'?(fx.bossQuantityPct||0)/100:0)}),
     rarity:rarityMultiplier({playerIIR:(stats.itemRarity||0)+frozenBonus+shockedBonus
+      +(critKill?(stats.rarityCritKillPct||0):0)
       +(kind==='magic'?(stats.biscoMagicRarity||0):0),
       monsterRarity:inherent.rarity,
       mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor+(enc.rarityBonus||0)
@@ -4274,10 +4280,10 @@ function grantMemberFlaskCharges(s,stats,kind,isBoss=false,count=1){
   const tier=MONSTER_RARITY[isBoss?'unique':kind]||MONSTER_RARITY.normal;
   grantFlaskChargeAmount(s,stats,tier.flaskCharges*count);
 }
-function rollMemberLoot(s,stats,kind,isBoss=false){
+function rollMemberLoot(s,stats,kind,isBoss=false,critKill=false){
   grantMemberFlaskCharges(s,stats,kind,isBoss);
   const e=s.enemy,zone=currentArea(s),active=s.activeMap;
-  const {quantity,rarity}=memberMultipliers(s,stats,kind);
+  const {quantity,rarity}=memberMultipliers(s,stats,kind,critKill);
   const droppedTypes=new Set();
   const rolls=rollCount(quantity,()=>random(s));
   const rate=isBoss?LOOT_TUNING.bossEquipmentRate:LOOT_TUNING.memberEquipmentRate;
@@ -4319,6 +4325,40 @@ function rollMemberLoot(s,stats,kind,isBoss=false){
       addLog(s,'loot',`珍贵掉落：${CURRENCIES.find(c=>c.id===id).name}！`);
   if(e?.pack)e.pack.looted++;
 }
+// Per-member crit-kill attribution for Gifts from Above. Direct player
+// hits (including triggered skills, excluding trap/mine/totem/mirage
+// pulses and summon/DoT damage) append to the pack ledger in hit order;
+// reconcilePack walks the ledger against member-HP thresholds so each
+// spread-killed member is marked by the hit that actually crossed its
+// threshold. Damage not in the ledger (DoT, allies, impale, explosions)
+// is residual and applied last, so a member is only marked crit-killed
+// when crit-hit damage itself crosses the threshold. The final/leader/boss killing blow is stamped on the enemy.
+function notePlayerHitDamage(e,amount,crit){
+  if(!(amount>0)||!e)return;
+  const pack=e.pack;
+  if(pack&&pack.size>1)(pack.critLedger??=[]).push({amount,crit:!!crit});
+  if(e.hp<=0)e.critKillMark=!!crit;
+}
+export function attributeMemberDeaths(pack,dealt,scale,progress,deadNow,extraResidual=0){
+  const ledger=pack.critLedger||[];pack.critLedger=[];
+  const ledgerTotal=ledger.reduce((n,x)=>n+x.amount,0);
+  const residual=Math.max(0,dealt-ledgerTotal);
+  const segments=[...ledger.map(x=>({...x,scale})),
+    {amount:residual,crit:false,scale},
+    ...(extraResidual>0?[{amount:extraResidual,crit:false,scale:1}]:[])];
+  const flags=[];let cum=progress;
+  for(const seg of segments){
+    let remaining=seg.amount*seg.scale;
+    while(remaining>0&&flags.length<deadNow){
+      const need=pack.memberHp-cum;
+      if(remaining>=need){flags.push(seg.crit);cum=0;remaining-=need;}
+      else{cum+=remaining;remaining=0;}
+    }
+    if(flags.length>=deadNow)break;
+  }
+  while(flags.length<deadNow)flags.push(false);
+  return flags;
+}
 // 群结算：按血量变化推成员死亡，范围倍率额外伤害打随从/整群。
 // 成员死亡即结算掉落与药剂充能（按成员）；其余击杀触发整场结束
 // killEnemy 统一结算（每场封顶口径）。
@@ -4334,24 +4374,30 @@ function reconcilePack(s,stats){
   // from the spread above. Bosses are single-target and never reach
   // here (pack size 1), their arrows already all hit.
   const barrageShare=barragePackShare(stats);
+  let barrageExtra=0;
   if(dealt>0&&barrageShare>0&&e.hp>0){
     const extra=Math.min(e.hp,dealt*barrageShare);
+    barrageExtra=extra;
     e.hp=Math.max(0,e.hp-extra);
     recordEnemyDamage(e,'direct',extra,undefined,s.elapsed,undefined,s);
   }
   if(pack.phase==='leader'){
     if(dealt>0&&mult>1&&pack.minionHp>0){
+      const minionsTotal=pack.size-1;
+      const progress=(minionsTotal*pack.memberHp-pack.minionHp)%pack.memberHp;
       const spread=Math.min(pack.minionHp,dealt*(mult-1));
       pack.minionHp=Math.max(0,pack.minionHp-spread);
       recordEnemyDamage(e,'direct',spread,undefined,s.elapsed,undefined,s);
-      const minionsTotal=pack.size-1;
       const minionsAlive=pack.minionHp>0?Math.min(minionsTotal,Math.ceil(pack.minionHp/pack.memberHp)):0;
       const deadNow=(minionsTotal-minionsAlive)-(pack.minionsLooted||0);
-      for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,'normal');
+      const flags=attributeMemberDeaths(pack,dealt,mult-1,progress,Math.max(0,deadNow));
+      for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,'normal',false,flags[i]);
       pack.minionsLooted=(pack.minionsLooted||0)+Math.max(0,deadNow);
-    }
+    }else if(dealt>0)pack.critLedger=[];
     pack.alive=Math.min(pack.size,(pack.leaderAlive?1:0)+(pack.minionHp>0?Math.ceil(pack.minionHp/pack.memberHp):0));
   }else{
+    const progress=pack.lastHp!=null
+      ?(pack.size*pack.memberHp-pack.lastHp)%pack.memberHp:0;
     if(dealt>0&&mult>1&&e.hp>0){
       const spread=Math.min(e.hp,dealt*(mult-1));
       e.hp=Math.max(0,e.hp-spread);
@@ -4360,7 +4406,10 @@ function reconcilePack(s,stats){
     const alive=e.hp>0?Math.min(pack.size,Math.ceil(e.hp/pack.memberHp)):0;
     const deadNow=(pack.size-alive)-pack.looted;
     const kind=e.rarity==='magic'?'magic':'normal';
-    for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,kind);
+    const flags=dealt>0||barrageExtra>0
+      ?attributeMemberDeaths(pack,dealt,mult,progress,Math.max(0,deadNow),barrageExtra)
+      :(pack.critLedger=[],[]);
+    for(let i=0;i<deadNow;i++)rollMemberLoot(s,stats,kind,false,flags[i]);
     pack.alive=alive;
   }
   e.packSize=Math.max(1,pack.alive);
@@ -4379,12 +4428,12 @@ function reconcilePack(s,stats){
   }
 }
 // 整场结束时补齐未结算成员的掉落（主怪/首领/最后成员），保证每成员恰好判定一次。
-function settleRemainingMembers(s,stats){
+function settleRemainingMembers(s,stats,critKill=false){
   const e=s.enemy,pack=e?.pack;
-  if(!pack){rollMemberLoot(s,stats,e.isBoss?'unique':e.rarity,e.isBoss);return;}
-  if(e.isBoss){if(!pack.looted)rollMemberLoot(s,stats,'unique',true);return;}
+  if(!pack){rollMemberLoot(s,stats,e.isBoss?'unique':e.rarity,e.isBoss,critKill);return;}
+  if(e.isBoss){if(!pack.looted)rollMemberLoot(s,stats,'unique',true,critKill);return;}
   if(pack.phase==='leader'&&pack.leaderAlive){
-    rollMemberLoot(s,stats,'rare');
+    rollMemberLoot(s,stats,'rare',false,critKill);
     pack.leaderAlive=false;
   }
   const minionsTotal=pack.size-(pack.phase==='leader'||pack.wasRare?1:0);
@@ -4394,7 +4443,7 @@ function settleRemainingMembers(s,stats){
     pack.minionsLooted=minionsTotal;
   }else{
     const kind=e.rarity==='magic'?'magic':'normal';
-    while(pack.looted<pack.size)rollMemberLoot(s,stats,kind);
+    while(pack.looted<pack.size)rollMemberLoot(s,stats,kind,false,critKill);
   }
   const {equip,currency}=pack.summary;
   if(equip||currency)addLog(s,'loot',`本群掉落：装备 ×${equip}，通货 ×${currency}。`);
@@ -4415,7 +4464,9 @@ function killEnemy(s,stats,context){
   // 先打主怪（用户拍板）：主怪死而随从尚存时结算主怪掉落，转入随从池继续战斗。
   if(e.pack?.phase==='leader'&&e.pack.leaderAlive&&!e.isBoss&&e.pack.minionHp>0){
     reconcilePack(s,stats);
-    rollMemberLoot(s,stats,'rare');
+    rollMemberLoot(s,stats,'rare',false,
+      !!e.critKillMark&&!e.allyKill&&context?.dotKill!==true);
+    e.critKillMark=false;
     e.pack.leaderAlive=false;e.pack.wasRare=true;e.pack.phase='pool';
     e.hp=e.pack.minionHp;e.maxHp=e.pack.minionMaxHp;e.pack.lastHp=e.hp;
     e.rarity='normal';e.monsterMods=[];e.rareCount=0;
@@ -4715,7 +4766,8 @@ function killEnemy(s,stats,context){
   }
   // 装备与通货按成员判定（成员死亡时已逐个结算，此处补齐剩余成员）。
   reconcilePack(s,stats);
-  settleRemainingMembers(s,stats);
+  settleRemainingMembers(s,stats,
+    playerKill&&context?.dotKill!==true&&!!e.critKillMark);
   // 每场类掉落（宝石/珠宝/地图）吃数量倍率封顶 100%；药剂/酊剂沿用用户定版 1% 不吃。
   const encounterQuantity=memberMultipliers(s,stats,e.isBoss?'unique':e.rarity).quantity;
   if(random(s)<Math.min(1,(e.isBoss?.4:zone.level<30?.06:.03)*encounterQuantity)){
@@ -5814,6 +5866,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
     const options = encounterOptions(s, stats, skill, support, corpseLife, () => random(s));
     if (deploymentPulse) options.activation = true;
+    options.deploymentPulse = deploymentPulse;
     const action = resolveActiveUse(skill.id, options);
     if (action.needs.length) { if (action.needs.every(n => n === 'shield' || n === 'weapon')) return false; throw Error('主动技能缺少结算数据：' + skill.id + ' ' + action.needs.join(', ')); }
     const repeats = Array.from({length:Math.max(1, support.repeat)}, (_, index) => support.repeatMultipliers?.[index] ?? 1);
@@ -5872,7 +5925,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     if(nativeDot?.hitless)continue;
     const repeatScale = support.repeatMultipliers?.[Math.floor(hit / skillRepeats)] ?? 1;
-    const result = settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount:s.actionCount, triggered:deploymentPulse==='triggered',
+    const result = settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount:s.actionCount, triggered:deploymentPulse==='triggered',deploymentPulse,
       repeatIndex:Math.min(Math.max(1,support.repeat)-1,Math.floor(hit/Math.max(1,skillRepeats))),
       repeatTotal:Math.max(1,support.repeat)});
     critical ||= result?.crit;
@@ -5909,7 +5962,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   return true;
 }
 
-function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount, activeSegment, triggered, repeatIndex=0, repeatTotal=1}) {
+function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount, activeSegment, triggered, deploymentPulse=false, repeatIndex=0, repeatTotal=1}) {
   const e = s.enemy;
   const isAttack = skill.tags.includes('攻击');
   const isSpell = skill.tags.includes('法术');
@@ -6186,11 +6239,16 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   if(stats.hitsOnlyKillFrozen&&!(e.frozen>0)&&actualDamage>=e.hp)
     actualDamage=Math.max(0,e.hp-1);
   e.hp=Math.max(0,e.hp-actualDamage);const hitFloatEvent=recordDamage(e,'direct',actualDamage);if(crit&&hitFloatEvent)hitFloatEvent.crit=true;
+  let hitDealt=actualDamage;
   if(e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
-    const cullDamage=e.hp;e.hp=0;recordDamage(e,'cull',cullDamage);
+    const cullDamage=e.hp;e.hp=0;hitDealt+=cullDamage;recordDamage(e,'cull',cullDamage);
   }
+  // Gifts from Above killing-blow mark: direct player hits and triggered
+  // skills count; trap/mine/totem/mirage pulses do not.
+  if(!deploymentPulse||deploymentPulse==='triggered')
+    notePlayerHitDamage(e,hitDealt,crit);
   onMinionSkillHit(s,stats,support,{isAttack,amount:actualDamage});
   let stunnedThisHit=false;
   if(isAttack){
@@ -6266,6 +6324,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   if(stored>0&&e.hp>0){
     const damage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,stats.impaleOverwhelmPct?{...stats,impaleOverwhelmActive:1}:stats));
     e.hp-=damage;
+    if(e.hp<=0)e.critKillMark=false;
     recordDamage(e,'direct',damage);
   }
   const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,enemyMarked(s,e)?stats.markedCullingStrike:0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0,
@@ -6274,7 +6333,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
     if(support.cullRecovery&&e.hp<=e.maxHp*support.culling)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*support.cullRecovery);
-    const cullDamage=e.hp;e.hp=0;recordDamage(e,'cull',cullDamage);
+    const cullDamage=e.hp;e.hp=0;e.critKillMark=false;recordDamage(e,'cull',cullDamage);
   }
   return {crit, actualDamage};
 }
@@ -6317,6 +6376,8 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
           hit:segment.index, weaponHand:Number(cast.options.hand === 'off'), repeatScale,
           repeatIndex, repeatTotal:cast.repeats.length,
           exert:cast.exert, pool:cast.pool, actionCount:cast.actionCount, activeSegment:segment,
+          deploymentPulse:cast.options?.deploymentPulse ?? false,
+          triggered:cast.options?.deploymentPulse === 'triggered',
         });
         if (result?.crit) critical = true;
       }
@@ -6567,6 +6628,7 @@ function spellslingerCast(s, recordDamage) {
       withGemContext(s, context, () => {
         const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
         const options = encounterOptions(s, stats, context.skill, scaled, corpseLife, () => random(s));
+        options.deploymentPulse = 'triggered';
         const action = resolveActiveUse(context.skill.id, options);
         if (!action.needs.length) {
           executeActiveUse(s, stats, scaled, action, options, [1], exertWarcry(s, stats, context.skill, scaled, ()=>random(s)), null, recordDamage);

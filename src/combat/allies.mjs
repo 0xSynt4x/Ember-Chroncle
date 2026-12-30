@@ -1321,6 +1321,7 @@ export function allyClock(s,r,unit){
       +(recentSummon?r.minionRecentMovementSpeedPct||0:0));
     const travelTime=unit.travel===0?0:unit.travel/movementSpeed;
     return {caster,speed:allyActionSpeed(s,r,unit,1+(bonus||0)+(speed||0)+onslaught+allyFrenzyCount(s,unit)*.04
+      +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)
       +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0)),
       interval:actionInterval.pack,
       movementSpeed:allyActionSpeed(s,r,unit,movementSpeed),travelTime};
@@ -2052,6 +2053,8 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     for(const ally of s.allies.units)ally.feedingFrenzyUntil=s.elapsed+support.feedingFrenzy.durationMs/1000;
   }
   if(!unit.conditions?.cannotTaunt&&support.meatShield?.tauntChance&&randomDraw(s)<support.meatShield.tauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
+  // Redblade Band: socketed golem skills taunt on hit (golem units only).
+  if(!unit.conditions?.cannotTaunt&&unit.kind==='golem'&&r.golemTauntChance>0&&randomDraw(s)<r.golemTauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
   if(r.zombieTauntChance&&/zombie/.test(unit.family||'')&&!unit.conditions?.cannotTaunt
     &&randomDraw(s)<r.zombieTauntChance)applyTaunt(e,{kind:'minion',id:unit.id},s.elapsed);
   if(r.skeletonWitherChance&&/skeleton/.test(unit.family||''))
@@ -2444,7 +2447,8 @@ function tickMinionArmy(s,r,record){
     const supportModeSpeed=(caster||unit.attackMode==='melee'?actionSupport.speed:1)||1;
     const recentSummon=createdRecently(s,unit);
     // Faster Attacks/Casting increased speed joins the minion pool.
-    const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught+
+    const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught
+      +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)+
       (caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)+
       (recentSummon?r.minionRecentAttackCastSpeedPct||0:0)+
       (caster?support.castSpeed||0:support.attackSpeed||0)+(fresh?(support.freshMeat?.adrenalineSpeed||0):0)+

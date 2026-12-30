@@ -7,7 +7,9 @@
 //                不产生描述符，如实落到 cut）
 //  implemented-cut 已在状态/系统模块真生效、文本通道 cut 防双计的词条
 //                （unique-effects 的 *_IMPLEMENTED_LINES 清单，via 记清单名：
-//                插槽注入/深渊/elder-shaper/B6 状态/B7 转化异常/B8 系统联动）
+//                插槽注入/深渊/elder-shaper/B6 状态/B7 转化异常/B8 系统联动；
+//                SPECIAL_RULES 里只有 {cut:true} 条目属此类，其真数值/flag
+//                规则走 text 通道判定，不整表当 implemented-cut）
 //  conditional-eval 条件求值通道（conditionalUniqueLineStats，多组宽松
 //                ctx 任一返回非 null 即已接线；条件不成立时真零）
 //  join-fragment 与上一条拼成一句求值的条件尾巴（pob-uniques JOIN_NEXT_LINE）
@@ -28,21 +30,159 @@ import {ascLineStats} from '../src/game/ascendancy-effects.mjs';
 import {uniqueSkillDescriptors} from '../src/combat/unique-skills.mjs';
 import {SUPPORT_ID_BY_NAME} from '../src/skills/unique-socketed.mjs';
 
-// 从 unique-effects 源码抽 *_IMPLEMENTED_LINES 正则清单（每行一条正则
-// 字面量）。清单是各批次「已在别处真生效、文本通道 cut 防双计」的登记表，
-// 直接抽取避免审计侧再维护一份会漂移的副本。抽不到/为空直接报错，
-// 不许静默把已生效词条误判未生效。
+// 从 unique-effects 源码抽「已在别处真生效、文本通道 cut 防双计」的
+// 正则登记表，直接抽取避免审计侧再维护一份会漂移的副本。抽取走小型
+// 词法扫描（跳注释/字符串，正则字面量认转义与字符类，含字符类里的
+// ] 与 /、一行多条、flags），不按行贪婪匹配——旧按行抽取会把 B6 首行
+// 两条正则并成一条永不命中的假正则。抽不到/为空/形态漂移（清单里混入
+// 非正则条目、SPECIAL_RULES 的 cut 写法变化）直接报错，不许静默把
+// 已生效词条误判未生效，也不许把真数值规则误判 implemented-cut。
 const effectsSource = readFileSync(
   new URL('../src/items/unique-effects.mjs', import.meta.url), 'utf8');
+const extractFail = (name, why) =>
+  { throw Error(`unique-effects 里 ${name} ${why}，审计判定需同步更新`); };
+
+function skipTrivia(src, i, name) {
+  for (;;) {
+    while (i < src.length && /\s/.test(src[i])) i++;
+    if (src.startsWith('//', i)) {
+      const end = src.indexOf('\n', i);
+      i = end < 0 ? src.length : end + 1;
+    } else if (src.startsWith('/*', i)) {
+      const end = src.indexOf('*/', i + 2);
+      if (end < 0) extractFail(name, '有未闭合的块注释');
+      i = end + 2;
+    } else return i;
+  }
+}
+// 读一个正则字面量（src[i] === '/' 且不是注释）：转义跳过下一字符，
+// 字符类内 / 不结束字面量、首个未转义 ] 关类（JS 语义）。flags 保留
+// i/m/s/u/v，剥 g/y（审计反复 .test，带状态的 lastIndex 会隔次假阴性）。
+function readRegex(src, i, name) {
+  let j = i + 1, inClass = false;
+  for (;;) {
+    if (j >= src.length || src[j] === '\n') extractFail(name, '有未闭合的正则字面量');
+    const c = src[j];
+    if (c === '\\') { j += 2; continue; }
+    if (inClass) { if (c === ']') inClass = false; }
+    else if (c === '[') inClass = true;
+    else if (c === '/') break;
+    j++;
+  }
+  let end = j + 1;
+  while (end < src.length && /[a-z]/.test(src[end])) end++;
+  try {
+    return {regex: new RegExp(src.slice(i + 1, j),
+      src.slice(j + 1, end).replace(/[gy]/g, '')), end};
+  } catch (error) {
+    extractFail(name, `正则字面量无法编译（${error.message}）`);
+  }
+}
+function readString(src, i, name) {
+  const quote = src[i];
+  let j = i + 1;
+  while (j < src.length) {
+    const c = src[j];
+    if (c === '\\') { j += 2; continue; }
+    if (quote === '`' && c === '$' && src[j + 1] === '{') {
+      j = scanCode(src, j + 2, name, '}') + 1;
+      continue;
+    }
+    if (c === quote) return j + 1;
+    if (c === '\n' && quote !== '`') break;
+    j++;
+  }
+  extractFail(name, '有未闭合的字符串');
+}
+// 扫描一段代码到 stopAt 字符在括号深度 0 处出现为止（返回其下标），
+// 括号配平、跳注释/字符串；/ 按上一有效 token 区分正则与除法
+// （值/标识符/右括号之后是除法，运算符/关键字 return 等之后是正则）。
+const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'in', 'of',
+  'new', 'delete', 'void', 'instanceof', 'yield', 'await', 'else', 'do']);
+function scanCode(src, i, name, stopAt) {
+  const pairs = {'(': ')', '[': ']', '{': '}'};
+  const stack = [];
+  let prev = '', prevWord = '';
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c) || src.startsWith('//', i) || src.startsWith('/*', i)) {
+      i = skipTrivia(src, i, name);
+      continue;
+    }
+    if (!stack.length && stopAt.includes(c)) return i;
+    if (c === "'" || c === '"' || c === '`') {
+      i = readString(src, i, name); prev = 'x'; prevWord = ''; continue;
+    }
+    if (c === '/' && (prev === '' || REGEX_KEYWORDS.has(prevWord) ||
+        '(,=:[!&|?{;+-*%<>^~.'.includes(prev))) {
+      i = readRegex(src, i, name).end; prev = 'x'; prevWord = ''; continue;
+    }
+    if (pairs[c]) { stack.push(c); i++; prev = c; prevWord = ''; continue; }
+    if (c === ')' || c === ']' || c === '}') {
+      if (!stack.length || pairs[stack.pop()] !== c)
+        extractFail(name, `括号不配平（${c}）`);
+      i++; prev = c; prevWord = ''; continue;
+    }
+    const word = /^[A-Za-z_$][\w$]*/.exec(src.slice(i))?.[0];
+    if (word) { i += word.length; prev = 'x'; prevWord = word; continue; }
+    i++; prev = c; prevWord = '';
+  }
+  extractFail(name, '扫描不到结尾（源码形态已变）');
+}
+function listStart(name) {
+  const match = new RegExp(`\\bconst\\s+${name}\\s*=\\s*\\[`).exec(effectsSource);
+  if (!match) extractFail(name, '找不到');
+  return match.index + match[0].length - 1; // '[' 下标
+}
+// *_IMPLEMENTED_LINES：纯正则字面量数组，混入任何非正则条目即报错。
 function implementedList(name) {
-  const start = effectsSource.indexOf(`const ${name} = [`);
-  const end = start < 0 ? -1 : effectsSource.indexOf('\n];', start);
-  if (start < 0 || end < 0) throw Error(`unique-effects 里找不到 ${name}，审计判定需同步更新`);
-  const patterns = effectsSource.slice(start, end).split('\n')
-    .map(line => line.match(/^\s*\/(.+)\/,\s*$/)?.[1])
-    .filter(Boolean)
-    .map(source => new RegExp(source));
-  if (!patterns.length) throw Error(`${name} 抽取为空，审计判定需同步更新`);
+  let i = listStart(name) + 1;
+  const patterns = [];
+  for (;;) {
+    i = skipTrivia(effectsSource, i, name);
+    const c = effectsSource[i];
+    if (c === ']') break;
+    if (c === ',') { i++; continue; }
+    if (c !== '/') extractFail(name, `混入非正则条目（${c ?? 'EOF'}）`);
+    const {regex, end} = readRegex(effectsSource, i, name);
+    patterns.push(regex);
+    i = end;
+  }
+  if (!patterns.length) extractFail(name, '抽取为空');
+  return patterns;
+}
+// SPECIAL_RULES 是 [正则, fn|对象] 规则表：真数值/flag 规则由 text
+// 通道结算判定，只有值恰为 {cut:true} 的条目是已在别处真生效、
+// 防双计的 implemented-cut。cut 写法漂移（如条件 cut）直接报错。
+function specialCutList() {
+  const name = 'SPECIAL_RULES';
+  let i = listStart(name) + 1;
+  const patterns = [];
+  let entries = 0;
+  for (;;) {
+    i = skipTrivia(effectsSource, i, name);
+    const c = effectsSource[i];
+    if (c === ']') break;
+    if (c === ',') { i++; continue; }
+    if (c !== '[') extractFail(name, `条目不是 [正则, 值] 形态（${c ?? 'EOF'}）`);
+    i = skipTrivia(effectsSource, i + 1, name);
+    if (effectsSource[i] !== '/') extractFail(name, '条目首项不是正则字面量');
+    const {regex, end} = readRegex(effectsSource, i, name);
+    i = skipTrivia(effectsSource, end, name);
+    if (effectsSource[i] !== ',') extractFail(name, '条目缺正则后的逗号');
+    const valueStart = skipTrivia(effectsSource, i + 1, name);
+    const valueEnd = scanCode(effectsSource, valueStart, name, ',]');
+    const value = effectsSource.slice(valueStart, valueEnd).trim();
+    entries++;
+    if (/^\{\s*cut\s*:\s*true\s*,?\s*\}$/.test(value)) patterns.push(regex);
+    else if (/\bcut\s*:/.test(value))
+      extractFail(name, `cut 条目写法已变（${value.slice(0, 60)}）`);
+    if (effectsSource[valueEnd] === ',')
+      extractFail(name, '条目多于 [正则, 值] 两项');
+    i = valueEnd + 1; // 跳过条目闭合 ]
+  }
+  if (!entries) extractFail(name, '抽取为空');
+  if (!patterns.length) extractFail(name, '抽不到 {cut:true} 条目');
   return patterns;
 }
 const IMPLEMENTED_LISTS = [
@@ -52,8 +192,8 @@ const IMPLEMENTED_LISTS = [
   ['unique-states', 'B6_IMPLEMENTED_LINES'],
   ['unique-conversion-ailments', 'B7_IMPLEMENTED_LINES'],
   ['unique-systems', 'B8_IMPLEMENTED_LINES'],
-  ['special-rules', 'SPECIAL_IMPLEMENTED_LINES'],
 ].map(([via, name]) => [via, implementedList(name)]);
+IMPLEMENTED_LISTS.push(['special-rules', specialCutList()]);
 
 // 插槽辅助注入以辅助名能解析为准：解析不了的注入通道不产生效果，
 // 不能因 SOCKETED 清单命中就标生效。（Cluster Trap 单数别名已在

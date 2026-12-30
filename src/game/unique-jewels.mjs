@@ -434,9 +434,13 @@ const RULES = [
     m => ({consecratedLingerSeconds: Number(m[1])})],
   [/^Consecrated Ground you create causes enemies to take ([+-]?[\d.]+)% increased Damage$/,
     m => ({consecratedDamageTakenPct: pct(m[1])})],
-  [/^([+-]?[\d.]+)% increased Critical Strike Chance against Enemies on Consecrated Ground$/,
-    (m, env) => (env.s.groundBuffs?.consecratedUntil || 0) > (env.s.elapsed || 0)
-      || env.base.stationaryConsecrated ? {critChancePct: pct(m[1])} : {}],
+  // Ground-condition bonuses are permanent (2026-12-31): enemies count
+  // as standing on consecrated ground with no ground created. The
+  // Watcher's Eye Zealotry variant is aura-gated by its caller.
+  [/^([+-]?[\d.]+)% increased Critical Strike Chance against Enemies on Consecrated Ground(?: while affected by Zealotry)?$/,
+    m => ({critChancePct: pct(m[1])})],
+  [/^Consecrated Ground you create while affected by Zealotry causes enemies to take ([+-]?[\d.]+)% increased Damage$/,
+    m => ({consecratedDamageTakenPct: pct(m[1])})],
   // B8 combat channels (unique-systems.mjs / engine hooks).
   [/^([\d.]+)% of Damage taken from Stunning Hits is Recovered as Life$/,
     m => ({bloodnotchRecoverPct: pct(m[1])})],
@@ -579,10 +583,14 @@ function specialLineStats(text, def, env) {
       return strength >= dexterity && strength >= intelligence
         ? {stationaryConsecrated: 1} : {};
     if (text.startsWith('25% chance to create Profane Ground'))
-      return null; // no profane-ground-on-crit channel
+      // Ground permanent (2026-12-31): intelligence-highest profane
+      // condition holds permanently, like the strength consecrated line.
+      return intelligence >= strength && intelligence >= dexterity
+        ? {profaneGroundPermanent: 1} : {};
     if (text.startsWith('Effects of Consecrated Ground'))
       return {consecratedLingerSeconds: 4};
-    if (text.startsWith('Effects of Profane Ground')) return null;
+    if (text.startsWith('Effects of Profane Ground'))
+      return {profaneLingerSeconds: 4};
   }
   if ((m = text.match(/^Spells have ([\d.]+)% reduced Critical Strike Chance per Intensity$/)))
     return {spellCritChancePct: -pct(m[1]) * (env.s.intensityStacks || 0)};
@@ -682,7 +690,7 @@ export function lineStats(text, def, env) {
   return null;
 }
 
-const FLAG_KEY = /Immune$|phasing|stationaryConsecrated|bleedReflect|poisonReflect|lifeLeechFromChaos|manaLeechDisabled/;
+const FLAG_KEY = /Immune$|phasing|stationaryConsecrated|profaneGroundPermanent|bleedReflect|poisonReflect|lifeLeechFromChaos|manaLeechDisabled/;
 function addScaled(stats, extra, scale) {
   for (const [key, value] of Object.entries(extra || {})) {
     if (typeof value !== 'number') continue;

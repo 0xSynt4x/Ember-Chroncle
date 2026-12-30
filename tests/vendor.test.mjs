@@ -13,7 +13,7 @@ const setItems=(s,level,quality=0)=>{
 };
 
 test('socket and shard currencies exist and socket crafting consumes them',()=>{
-  for(const id of ['jeweller','fusing','chromatic','transmute-shard','alteration-shard','alchemy-shard','vaal-shard'])
+  for(const id of ['jeweller','fusing','chromatic','transmute-shard','alteration-shard','alchemy-shard'])
     assert.ok(CURRENCIES.some(c=>c.id===id),id);
   const s=createGame('shadow',41);s.level=100;
   s.currency.jeweller=2;s.currency.fusing=2;s.currency.chromatic=2;
@@ -69,7 +69,7 @@ test('socket recipes: six-link fusings (3.19), six sockets jewellers, RGB chroma
   const corrupted=vendorValue([body]);
   assert.equal(corrupted.gains.divine,undefined);
   assert.equal(corrupted.gains.fusing,20);
-  assert.equal(corrupted.gains['vaal-shard'],3);
+  assert.equal(corrupted.gains['vaal-shard'],undefined); // 瓦尔碎片不存在（2026-12-31 去掉）
 });
 
 test('quality 20 pays quality currency; rarity pays shards and 20 shards merge',()=>{
@@ -94,9 +94,9 @@ test('auto-sell pays vendor value and save round-trips new currencies',()=>{
   const s=createGame('shadow',61);
   const sold=sellItems(s,[generateItem(s,68,'normal','helmet')]);
   assert.equal(sold.gains['transmute-shard'],1);
-  s.currency.jeweller=3;s.currency['vaal-shard']=7;
+  s.currency.jeweller=3;s.currency['vaal-shard']=7; // 存量旧字段
   const loaded=deserializeGame(serializeGame(s));
   assert.equal(loaded.currency.jeweller,3);
-  assert.equal(loaded.currency['vaal-shard'],7);
+  assert.equal(loaded.currency['vaal-shard'],undefined); // 读档忽略不报错
   assert.equal(Object.keys(loaded.currency).length,CURRENCIES.length);
 });

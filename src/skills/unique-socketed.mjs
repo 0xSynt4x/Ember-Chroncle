@@ -171,8 +171,15 @@ function parseItemSocketedLines(item) {
       out.noCostIfTriggered = true; any = true;
     } else if ((m = text.match(/^Socketed Triggered Bow Skills gain a ([\d.]+) second Cooldown$/))) {
       out.triggeredBowCooldown = Number(m[1]); any = true;
-    } else if ((m = text.match(/^\+(\d+) to Level of Socketed Curse Gems$/))) {
-      out.levelMods.push({amount: Number(m[1]), curse: true}); any = true;
+    } else if ((m = text.match(/^\+(\d+) to Level of Socketed (Golem|Herald|Vaal|Curse) Gems$/))) {
+      // Only scopes with no mapped socketed*GemLevel stat channel are
+      // settled here (Golem/Herald/Vaal; Curse kept from before). Other
+      // scopes (Spell/Minion/Aura/...) already flow through mapped
+      // socketed<Scope>GemLevel stats + resolveGemLevel, so parsing
+      // them here too would double-count. Movement stays unimplemented
+      // (位移不做). Only gems socketed in this item gain the level.
+      out.levelMods.push({amount: Number(m[1]),
+        scope: m[2].toLowerCase()}); any = true;
     } else if (/^Consumes Socketed Uncorrupted Support Gems when they reach Maximum Level$/.test(text) ||
         /^Can Consume \d+ Uncorrupted Support Gems$/.test(text)) {
       out.hungryLoop = true; any = true;

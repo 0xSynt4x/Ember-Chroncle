@@ -20,6 +20,36 @@ function groupGemIds(item, indexes) {
   return indexes.map(index => item.sockets.gemIds[index]);
 }
 
+// "+N to Level of Socketed X Gems" scope words against gem tags/types.
+const SOCKETED_LEVEL_SCOPES = {
+  all: () => true,
+  skill: d => !isSupport(d),
+  support: d => isSupport(d),
+  golem: d => (d.skillTypes ?? []).includes('Golem'),
+  warcry: d => (d.skillTypes ?? []).includes('Warcry') || (d.tags ?? []).includes('warcry'),
+  curse: d => (d.tags ?? []).some(tag => tag === 'curse' || tag === '诅咒'),
+  aura: d => (d.tags ?? []).some(tag => tag === 'aura' || tag === '光环'),
+  herald: d => (d.tags ?? []).some(tag => tag === 'herald' || tag === '捷'),
+  minion: d => (d.tags ?? []).some(tag => tag === 'minion' || tag === '召唤'),
+  spell: d => (d.tags ?? []).some(tag => tag === 'spell' || tag === '法术'),
+  melee: d => (d.tags ?? []).some(tag => tag === 'melee' || tag === '近战'),
+  bow: d => (d.tags ?? []).some(tag => tag === 'bow' || tag === '弓'),
+  fire: d => (d.tags ?? []).some(tag => tag === 'fire' || tag === '火焰'),
+  cold: d => (d.tags ?? []).some(tag => tag === 'cold' || tag === '冰霜'),
+  lightning: d => (d.tags ?? []).some(tag => tag === 'lightning' || tag === '闪电'),
+  elemental: d => (d.tags ?? []).some(tag =>
+    ['fire', 'cold', 'lightning', '火焰', '冰霜', '闪电'].includes(tag)),
+  strength: d => (d.tags ?? []).includes('strength'),
+  dexterity: d => (d.tags ?? []).includes('dexterity'),
+  intelligence: d => (d.tags ?? []).includes('intelligence'),
+  vaal: d => (d.tags ?? []).includes('vaal') || d.id?.includes('vaal'),
+  movement: d => (d.tags ?? []).some(tag => tag === 'movement' || tag === '位移'),
+};
+function socketedLevelScopeApplies(scope, definition) {
+  const check = SOCKETED_LEVEL_SCOPES[scope];
+  return check ? check(definition) : false;
+}
+
 function isSupport(definition) {
   return Boolean(definition?.roles?.includes('support')) ||
     definition?.category === 'support' || definition?.category === 'support-hybrid';
@@ -92,6 +122,7 @@ export function equippedGemGroups(state) {
             if (entry.color && socketColorByName[entry.color] !== color) continue;
             if (entry.nonVaal && isVaal) continue;
             if (entry.curse && !(definition.tags ?? []).some(tag => tag === 'curse' || tag === '诅咒')) continue;
+            if (entry.scope && !socketedLevelScopeApplies(entry.scope, definition)) continue;
             levelBonus += entry.amount;
           }
           if (socketed.blueXpPct && color === '蓝') {

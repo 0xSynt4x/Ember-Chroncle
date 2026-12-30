@@ -9,7 +9,7 @@
 // - 中部：竖长装备槽居中跨 2 列 4 行（原版物品槽），左侧插槽/
 //   重铸/地图通货、右侧六势力崇高（原版位）。
 // - 原版无专属槽的通货（异能/污秽/隐匿/觉醒者/支配/分裂/神圣基石/
-//   瓦尔碎片等）进下部杂项行（原版杂项槽位置扩成整行区），
+//   等）进下部杂项行（原版杂项槽位置扩成整行区），
 //   位置同样固定不流动。null = 原版空位/杂项空槽，渲染空槽占位。
 export const SCROLL_SLOT_IDS = ['portal-scroll', 'wisdom-scroll'];
 export const STASH_TOP = [
@@ -27,7 +27,7 @@ export const STASH_RIGHT = [
   ['shaper', 'elder', 'crusader'],
   ['redeemer', 'hunter', 'warlord'],
   ['awakener', 'dominance', 'veiled-chaos'],
-  ['veiled-exalt', 'fracture-shard', 'vaal-shard'],
+  ['veiled-exalt', 'fracture-shard', null],
 ];
 export const STASH_EXTENSION = [
   ['eldritch-chaos', 'eldritch-exalt', 'eldritch-annul', 'conflict', 'lesser-ember', 'lesser-ichor', 'greater-ember', 'greater-ichor', 'grand-ember'],

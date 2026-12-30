@@ -70,8 +70,6 @@ function itemValue(item,gains,recipes){
   }else if(item.rarity==='unique'){
     add('alchemy-shard',5+bonus);
   }
-  // Corrupted items pay Vaal Orb shards by rarity.
-  if(item.corrupted)add('vaal-shard',{normal:1,magic:2,rare:3,unique:5}[item.rarity]||0);
 }
 
 // Full rare set: helmet, body, gloves, boots, belt, amulet, two rings and

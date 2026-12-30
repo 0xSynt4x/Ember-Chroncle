@@ -181,8 +181,8 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   const counts = {};
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
-  assert.equal(counts.x, 79); // 2026-12-27 陷阱/地雷/旗帜恢复批后
-  assert.equal(counts["."], 6285);
+  assert.equal(counts.x, 85); // 2026-12-31 注册表工具修复后重跑审计刷新
+  assert.equal(counts["."], 6280);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.v, 22);
