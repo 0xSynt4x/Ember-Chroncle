@@ -34,8 +34,9 @@ function play(node,frames,duration=300,delay=0){
   node.getAnimations().filter(a=>a.id==='strike').forEach(a=>a.cancel());
   node.animate(frames,{duration,delay,easing:'cubic-bezier(.15,.65,.32,1)',id:'strike'});
 }
-function floating(node,text,crit=false){
-  node.textContent=text;node.classList.toggle('critical',crit);
+function floating(node,text,crit=false,html=false){
+  if(html)node.innerHTML=text;else node.textContent=text;
+  node.classList.toggle('critical',crit);
   play(node,[{opacity:0,transform:'translate(-50%, 6px) scale(.7)'},{opacity:1,transform:'translate(-50%, -5px) scale(1.14)',offset:.16},{opacity:1,transform:'translate(-50%, -14px)',offset:.68},{opacity:0,transform:'translate(-50%, -32px)'}],680);
 }
 function animateMinionExplosion(rival){
@@ -244,9 +245,12 @@ export function updateStage(s,t,stats=t){
     if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
     const crit=float.critDirect>0;
     const parts=[];
-    if(float.direct>0)parts.push(`${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}`);
-    if(float.dot>0)parts.push(`持续 ${Math.round(float.dot).toLocaleString('zh-CN')}`);
-    floating(el('.damage-num'),parts.join(' + '),crit);
+    if(float.direct>0)parts.push(`<span class="direct-num">${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}</span>`);
+    const dotLabels={chaos:'混沌持续',fire:'火焰持续',poison:'毒持续',bleed:'流血持续',cold:'冰霜持续',lightning:'闪电持续',physical:'物理持续'};
+    const dotParts=float.dotParts&&Object.keys(float.dotParts).length?float.dotParts:(float.dot>0?{chaos:float.dot}:{});
+    for(const [category,amount] of Object.entries(dotParts))
+      if(amount>0)parts.push(`<span class="dot-num dot-${category}">${dotLabels[category]||'持续'} ${Math.round(amount).toLocaleString('zh-CN')}</span>`);
+    floating(el('.damage-num'),parts.join('<span class="damage-plus"> + </span>'),crit,true);
   }
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
@@ -262,7 +266,7 @@ export function updateStage(s,t,stats=t){
     if(e&&!killed)animateMinionExplosion(rival);
     floating(el('.ally-damage-num'),allyDamage>0?'爆炸 '+Math.round(allyDamage).toLocaleString('zh-CN'):'爆炸',true);
   }else if(ready&&allyStruck&&allyDamage>0){
-    if(e&&!killed)play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #b4f1d3)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
+    if(e&&!killed)play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
     floating(el('.ally-damage-num'),'召唤 '+Math.round(allyDamage).toLocaleString('zh-CN'),!!(allyHit.crit||allyHit.critical));
   }
   for(const animation of arena.getAnimations({subtree:true})){

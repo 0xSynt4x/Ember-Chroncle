@@ -3653,7 +3653,15 @@ function finishMap(s){
   if(extra)storeMap(s,extra);
 }
 const enemyDamageFrames=new WeakMap();
-function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget,state){
+function dotFloatCategory(kind,damageType){
+  if(kind==='poison')return 'poison';
+  if(kind==='ignite'||kind==='burn')return 'fire';
+  if(kind==='bleed'||kind==='corrupted-blood')return 'bleed';
+  if(kind==='caustic'||kind==='decay')return 'chaos';
+  if(['chaos','fire','cold','lightning','physical'].includes(damageType))return damageType;
+  return 'chaos';
+}
+function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget,state,dotCategory){
   addDamageThreat(enemy, threatTarget ?? (Number.isSafeInteger(sourceUnitId) && sourceUnitId > 0 ? {kind:'minion', id:sourceUnitId} : {kind:'player'}), amount);
   if(!Number.isFinite(amount)||amount<=0)return;
   const key=kind==='cull'?'cullDamage':kind==='dot'?'dotDamage':'directDamage';enemy[key]=(enemy[key]||0)+amount;
@@ -3662,10 +3670,10 @@ function recordEnemyDamage(enemy,kind,amount,sourceUnitId,frameTime,threatTarget
   // same 0.25s frame, so showing only the last hit never matched the bar.
   if(state&&Number.isFinite(frameTime)){
     if(!state.damageFloat||state.damageFloat.at!==frameTime)
-      state.damageFloat={at:frameTime,direct:0,dot:0,ally:0,critDirect:0};
+      state.damageFloat={at:frameTime,direct:0,dot:0,dotParts:{},ally:0,critDirect:0};
     const f=state.damageFloat;
     if(Number.isSafeInteger(sourceUnitId)&&sourceUnitId>0)f.ally+=amount;
-    else if(kind==='dot')f.dot+=amount;
+    else if(kind==='dot'){f.dot+=amount;const category=dotCategory||'chaos';f.dotParts[category]=(f.dotParts[category]||0)+amount;}
     else f.direct+=amount;
   }
   let frame;
@@ -7001,7 +7009,7 @@ function advanceGameLoop(s,seconds){
         deployment.hp=Math.min(deployment.maxHp,
           deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
     }
-    const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s);
+    const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget,dotCategory)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s,dotCategory);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
@@ -7317,7 +7325,7 @@ function advanceGameLoop(s,seconds){
       }
       const raw=rate*seconds,lost=Math.min(e.hp,mitigated);
       if(lost>0)s.lastDot={raw,mitigated,amount:lost,at:s.elapsed};
-      e.hp=Math.max(0,e.hp-lost);recordDamage(e,'dot',lost,sourceUnitId);
+      e.hp=Math.max(0,e.hp-lost);recordDamage(e,'dot',lost,sourceUnitId,undefined,dotFloatCategory(kind,damageType));
     };
     const dotGroup=a=>a.kind==='native-dot'?`${a.kind}:${a.damageType}:${a.repeatPolicy==='stacking'?a.sourceActionId:'strongest'}`:a.kind;
     for(const group of new Set(effects.map(dotGroup))){
@@ -7481,7 +7489,7 @@ function advanceGameLoop(s,seconds){
     { const lb=linkBuffs(s, stats);
       if(lb.frigidBondColdDotPerMinute>0&&e.hp>0){
         const amount=Math.min(e.hp,lb.frigidBondColdDotPerMinute/60*dt);
-        e.hp-=amount;recordDamage(e,'dot',amount);
+        e.hp-=amount;recordDamage(e,'dot',amount,undefined,undefined,'cold');
         if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
       }
       if(lb.intuitiveTrigger&&s.linkIntuitivePending){s.linkIntuitivePending=0;fireIntuitiveLink(s,recordDamage);}
