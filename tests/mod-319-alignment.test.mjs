@@ -202,19 +202,31 @@ test('stock affixes above the 3.19 range keep validating and settling', () => {
   assert.throws(() => validatePobMod(ring, 'suffixes', forged));
 });
 
-test('whole-batch 3.19 weights: multipliers and veiled signature values', async () => {
+test('whole-batch 3.19 weights: multipliers, addsTags, veiled signature slots', async () => {
   const {EXPLICIT_319_OVERRIDES, VEILED_319_OVERRIDES, MOD_319_PENDING} =
     await import('../src/data/mod-319-overrides.mjs');
   // 580 explicit multiplier rows and 275 spawn-weight rows revert;
-  // 44 veiled weight rows revert (29 signature values behind member gate).
-  assert.equal(Object.values(EXPLICIT_319_OVERRIDES)
-    .filter(o => o.multipliers).length, 580);
-  assert.equal(Object.values(EXPLICIT_319_OVERRIDES)
-    .filter(o => o.weights).length, 275);
-  assert.equal(Object.values(VEILED_319_OVERRIDES)
-    .filter(o => o.weights).length, 44);
+  // addsTags revert wholesale (482 explicit / 12 veiled); 44 veiled
+  // weight rows revert (29 signature rows back to slot weights);
+  // 8 veiled flask rows revert to suffix.
+  const count = (overrides, field) =>
+    Object.values(overrides).filter(o => o[field] !== undefined).length;
+  assert.equal(count(EXPLICIT_319_OVERRIDES, 'multipliers'), 580);
+  assert.equal(count(EXPLICIT_319_OVERRIDES, 'weights'), 275);
+  assert.equal(count(EXPLICIT_319_OVERRIDES, 'addsTags'), 482);
+  assert.equal(count(VEILED_319_OVERRIDES, 'weights'), 44);
+  assert.equal(count(VEILED_319_OVERRIDES, 'addsTags'), 12);
+  assert.equal(count(VEILED_319_OVERRIDES, 'side'), 8);
   assert.ok(!MOD_319_PENDING.includes('weight-multipliers-580'));
   assert.ok(!MOD_319_PENDING.includes('veiled-signature-weights'));
+  // Atlas-base weights keep as-is by decision, no longer pending.
+  assert.ok(!MOD_319_PENDING.includes('atlas-base-weights'));
+  for (const [id, override] of Object.entries(VEILED_319_OVERRIDES))
+    if (override.side !== undefined) {
+      assert.equal(override.side, 1, id);
+      assert.match(id, /Flask/, id);
+      assert.equal(pobMod(`veiled:${id}`).side, 'suffixes', id);
+    }
   // Multiplier behaviour both ways on a wand: an existing attack mod
   // halves caster-mod weight; an existing caster mod cuts attack-mod
   // weight to 65% (caster rows regain the has_caster_mod spawn tag).
@@ -227,12 +239,41 @@ test('whole-batch 3.19 weights: multipliers and veiled signature values', async 
   assert.equal(weightOf([], 'LocalIncreasedPhysicalDamagePercent1'), 1000);
   assert.equal(weightOf([{id: 'SpellDamageOnWeapon1'}],
     'LocalIncreasedPhysicalDamagePercent1'), 650);
-  // Signature veiled values revert (Elreon 1500, Gravicius 2000) but the
-  // member gate keeps them out of the generic unveil pool.
+  // Signature veiled rows revert to v2.21.1 slot weights wholesale,
+  // member-tag gate gone: Elreon ring/amulet 1500 enters the unveil
+  // pool there, Gravicius body_armour 2000 likewise, Leo ring/belt.
   assert.deepEqual(pobMod('veiled:JunMasterVeiledReduceGlobalFlatManaCostChannelling_').weights,
-    [['elreon_veiled_prefix', 1500], ['default', 0]]);
+    [['ring', 1500], ['amulet', 1500], ['default', 0]]);
   assert.deepEqual(pobMod('veiled:JunMasterVeiledPhysicalTakenAsFireAndLightning').weights,
-    [['gravicius_veiled_prefix', 2000], ['default', 0]]);
-  assert.ok(!specialIds('Iron Ring', 'veiled')
+    [['body_armour', 2000], ['default', 0]]);
+  assert.deepEqual(pobMod('veiled:JunMasterVeiledAllDamage').weights,
+    [['ring', 2000], ['belt', 2000], ['default', 0]]);
+  assert.ok(specialIds('Iron Ring', 'veiled')
     .has('veiled:JunMasterVeiledReduceGlobalFlatManaCostChannelling_'));
+  assert.ok(specialIds('Plate Vest', 'veiled')
+    .has('veiled:JunMasterVeiledPhysicalTakenAsFireAndLightning'));
+  assert.ok(!specialIds('Iron Ring', 'veiled')
+    .has('veiled:JunMasterVeiledPhysicalTakenAsFireAndLightning'));
+  // addsTags spot checks both directions: attack rows regain
+  // has_attack_mod, the 10 rows the newer table tagged lose it.
+  assert.deepEqual(pobMod('LocalIncreasedPhysicalDamagePercent1').addsTags,
+    ['has_attack_mod']);
+  assert.deepEqual(pobMod('SpellDamageOnWeapon1').addsTags,
+    ['has_caster_mod']);
+});
+
+test('stock fallback keeps the influence guard', () => {
+  // Aligned influence affix above the 3.19 range still validates on a
+  // matching-influence item, but the stock fallback must not bless it
+  // on an ordinary item or without its influence marker.
+  const amulet = item('Amber Amulet', 100, ['redeemer']);
+  const affix = makePobMod(amulet, 'SpellDamageSuppressedInfluence1', low);
+  affix.values = [3]; // above the 3.19 fixed +2: strict fails, stock passes
+  affix.value = .03;
+  assert.equal(validatePobMod(amulet, 'suffixes', affix), true);
+  assert.throws(() => validatePobMod(item('Amber Amulet'), 'suffixes', affix));
+  assert.throws(() => validatePobMod(amulet, 'suffixes',
+    {...affix, influence: undefined}));
+  assert.throws(() => validatePobMod(item('Amber Amulet', 100, ['elder']),
+    'suffixes', {...affix, influence: 'elder'}));
 });

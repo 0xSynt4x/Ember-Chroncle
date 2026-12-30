@@ -12,12 +12,16 @@
 //   (user decision 2026-12-31, whole-batch 3.19 weights). 275 rows differ
 //   in spawn weights; 580 rows differ in multipliers (has_attack_mod /
 //   has_caster_mod tag patterns replace the newer weapon-type patterns).
+//   Spawn tags added by a mod (v2.21.1 `tags`, current addsTags) also
+//   revert wholesale: 482 explicit rows differ (has_attack_mod /
+//   has_caster_mod / support-grant tags the newer table dropped or added).
 // - Rows absent from v2.21.1 are sealed from rolling/unveiling pools;
 //   definitions stay registered for stock validation/settlement.
-// - Veiled weights: v2.21.1 wins wholesale (same decision). Signature
-//   rows keep the member-tag gate (leo_veiled_prefix etc.) so signature
-//   mods stay out of the generic unveil pool as in the original sourcing,
-//   but the gated weight value reverts to the v2.21.1 slot weight.
+// - Veiled weights: v2.21.1 wins wholesale (same decision), signature
+//   rows included: the 29 member-tag rows (leo_veiled_prefix etc.) go
+//   back to their v2.21.1 slot weights (ring/belt 2000, body_armour
+//   2000, ...), no member gate retained. Veiled side also reverts
+//   (8 flask rows are suffixes in 3.19) and veiled addsTags (12 rows).
 // - Bench rows have positional ids, so they are matched by group+lines,
 //   then by group (with renamed-group aliases) + level rank. Unmatched
 //   current rows are sealed; the ailment-duration-while-focused rows stay
@@ -64,6 +68,9 @@ function parseMods(text, bench = false) {
       group,
       weights: weightKeys.map((key, i) => [key, weightVals[i]]),
       multipliers: multiplierKeys.map((key, i) => [key, multiplierVals[i]]),
+      // v2.21.1 `tags` = spawn tags this mod adds to the item
+      // (current table's addsTags column).
+      addsTags: strings(field(line, 'tags')),
       types: bench ? [...new Set(strings(field(line, 'types')))] : null,
     });
   }
@@ -103,16 +110,14 @@ for (const row of POB_MOD_ROWS) {
   if (!same(old.lines, row[3])) override.lines = old.lines;
   if (old.level !== row[4]) override.level = old.level;
   if (old.group !== row[5]) override.group = old.group;
+  if (old.side !== row[1]) override.side = old.side;
   if (!same(old.weights, POB_WEIGHT_TABLES[row[6]])) override.weights = old.weights;
   if (!same(old.multipliers, POB_WEIGHT_TABLES[row[7]]))
     override.multipliers = old.multipliers;
-  // Caster-pattern rows (has_caster_mod multiplier) are the caster mods
-  // themselves: in 3.19 they add the has_caster_mod spawn tag, which the
-  // newer table dropped. Without it the 65% attack-mod multiplier could
-  // never trigger.
-  if (old.multipliers[0]?.[0] === 'has_caster_mod' &&
-      !row[9].includes('has_caster_mod'))
-    override.addsTags = [...row[9], 'has_caster_mod'];
+  // Whole-batch addsTags (482 rows): without has_attack_mod /
+  // has_caster_mod spawn tags the 50%/65% multipliers could never
+  // trigger, and support-grant tags gate second support grants.
+  if (!same(old.addsTags, row[9])) override.addsTags = old.addsTags;
   if (Object.keys(override).length) explicitOverrides[row[0]] = override;
 }
 
@@ -133,19 +138,19 @@ for (const row of POB_VEILED_ROWS) {
   if (!same(old.lines, row[3])) override.lines = old.lines;
   if (old.level !== row[4]) override.level = old.level;
   if (old.group !== row[5]) override.group = old.group;
+  // 8 flask veiled rows are suffixes in 3.19 (prefixes in current).
+  if (old.side !== row[1]) override.side = old.side;
   const currentWeights = POB_WEIGHT_TABLES[row[6]];
   if (!same(old.weights, currentWeights)) {
-    if (currentWeights.some(([tag]) => tag.includes('_veiled_'))) {
-      // Signature row: keep the member-tag gate (original sourcing),
-      // revert the gated value to the v2.21.1 slot weight.
-      const slotWeight = Math.max(0, ...old.weights.map(([, v]) => v));
-      override.weights = currentWeights.map(([tag, v]) =>
-        tag.includes('_veiled_') ? [tag, slotWeight] : [tag, v]);
+    // Signature rows included: member-tag gates revert to the v2.21.1
+    // slot weights wholesale (29 rows).
+    if (currentWeights.some(([tag]) => tag.includes('_veiled_')))
       veiledSignatureWeightsRestored++;
-    } else override.weights = old.weights;
+    override.weights = old.weights;
   }
   if (!same(old.multipliers, POB_WEIGHT_TABLES[row[7]]))
     override.multipliers = old.multipliers;
+  if (!same(old.addsTags, row[9])) override.addsTags = old.addsTags;
   if (Object.keys(override).length) veiledOverrides[row[0]] = override;
 }
 
@@ -236,11 +241,19 @@ for (const [essenceId, , , , mods] of POB_ESSENCES) {
   essenceOverrides[essenceId] = [...byMod].map(([modId, types]) => [modId, types.sort()]);
 }
 
+const countField = (overrides, field) =>
+  Object.values(overrides).filter(o => o[field] !== undefined).length;
 const counts = {
   explicitOverrides: Object.keys(explicitOverrides).length,
   explicitSealed: explicitSealed.length,
+  explicitWeights: countField(explicitOverrides, 'weights'),
+  explicitMultipliers: countField(explicitOverrides, 'multipliers'),
+  explicitAddsTags: countField(explicitOverrides, 'addsTags'),
   veiledOverrides: Object.keys(veiledOverrides).length,
   veiledSealed: veiledSealed.length,
+  veiledWeights: countField(veiledOverrides, 'weights'),
+  veiledSide: countField(veiledOverrides, 'side'),
+  veiledAddsTags: countField(veiledOverrides, 'addsTags'),
   veiledSignatureWeightsRestored,
   benchOverrides: Object.keys(benchOverrides).length,
   benchSealed: benchSealed.length,
@@ -268,11 +281,10 @@ export const ESSENCE_319_MODS = ${JSON.stringify(essenceOverrides)};
 // - Guatelitzi's temple ES/regen mods: weight 0 in both tables, no
 //   source in this game yet (life forms sourced via temple-item drop,
 //   2026-12-31); no weight changed.
-// - Atlas-base mod weights look high; left as-is pending decision
-//   (user decision 2026-12-31: keep as-is for now).
+// - Atlas-base mod weights: user decision 2026-12-31 keep as-is,
+//   no longer pending (docs/边界.md 词缀权重四项拍板).
 export const MOD_319_PENDING = [
   'guatelitzi-es-regen-no-source',
-  'atlas-base-weights',
 ];
 `;
 

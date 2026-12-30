@@ -236,7 +236,7 @@ test('按源顺序匹配首个权重和乘数，首个零权重阻止后续命�
   assert.equal(weight('Glass Shank', 'SpellDamageOnWeapon1'), 0);
   assert.equal(weight('Driftwood Wand', 'SpellDamageOnWeapon1'), 1500);
   assert.equal(weight('Glass Shank', 'LocalAddedPhysicalDamage1'), 1000); // 3.19 one_hand_weapon weight
-  assert.equal(weight('Driftwood Wand', 'LocalAddedPhysicalDamage1'), 500); // 3.19 weight 1000 x current caster multiplier
+  assert.equal(weight('Driftwood Wand', 'LocalAddedPhysicalDamage1'), 1000); // 3.19 multiplier: has_attack/has_caster first-match, default 100
   assert.equal(weight('Rusted Hatchet', 'IncreasedLife0'), 0);
   assert.equal(weight('Plate Vest', 'IncreasedLife0'), 1000);
   assert.equal(weight('Rusted Hatchet', 'Strength1'), 1000); // 3.19 attribute weight
@@ -404,7 +404,9 @@ function sourceWeights(rows, tags, level, prefix = '') {
         RESTORED_319_VEILED_WEIGHTS[id])
       weights = RESTORED_319_VEILED_WEIGHTS[id];
     const first = weights.find(([tag]) => tags.has(tag));
-    const multiplier = POB_WEIGHT_TABLES[multiplierId].find(([tag]) => tags.has(tag));
+    // 3.19 multipliers win wholesale (580 explicit rows, 2026-12-31).
+    const multiplier = (override?.multipliers ?? POB_WEIGHT_TABLES[multiplierId])
+      .find(([tag]) => tags.has(tag));
     const weight = (first?.[1] ?? 0) * (multiplier?.[1] ?? 100) / 100;
     if (required <= level && weight > 0) expected.push([prefix + id, weight]);
   }
@@ -457,7 +459,7 @@ test('全部基底的普通、六势力与隐匿权重符合源表首匹配，�
       }
     }
   }
-  assert.equal(visited.size, 4100); // 3.19 alignment: sealed forms leave pools
+  assert.equal(visited.size, 4127); // sealed forms leave; 27 signature veiled slot-weight rows enter
   for (const [source, counts] of Object.entries(coverage)) {
     t.diagnostic(`${source} 完整 ${counts.full}，部分 ${counts.partial}，仅文本 ${counts.text}`);
   }
@@ -623,9 +625,12 @@ test('压制法术伤害的额外减免由普通势力词缀提供，读档后�
   assert.deepEqual(pobModStats(affix), {local:{},global:{suppressedDamagePrevented:.02}}); // 3.19 value
   const stats = getStats(s);
   assert.equal(stats.suppressedDamagePrevented, .02);
-  const combatStats = value => ({...value,reduction:0,fireResistance:0,coldResistance:0,lightningResistance:0,chaosResistance:0});
+  // Fixed spell portion (enemy extra fire = 100% of the hit) so the
+  // suppressed share is deterministic: 100 physical + 100 fire spell
+  // suppressed by .5 + .02 => 100 + 48 = 148 (150 without the affix).
+  const combatStats = value => ({...value,reduction:0,fireResistance:0,coldResistance:0,lightningResistance:0,chaosResistance:0,enemyExtraAs:{fire:1}});
   const damage = incoming(s, combatStats(stats), 100, false, false, true);
-  near(damage, 81.45);
+  near(damage, 148);
   const loaded = reload(s);
   const loadedStats = getStats(loaded);
   assert.equal(loadedStats.suppressedDamagePrevented, stats.suppressedDamagePrevented);

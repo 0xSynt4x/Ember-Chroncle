@@ -37,9 +37,15 @@ const BENCH_GROUP_ALIASES = {
   ImmuneToStatusAilmentsWhileFocusedCDR: 'ImmuneToStatusAilmentsWhileFocused',
   MinionsRecoverMaximumLifeWhenYouFocusCDR: 'MinionsRecoverMaximumLifeWhenYouFocus',
   LuckyCriticalsDuringFocusCDR: 'LuckyCriticalsDuringFocus',
-  // 3.19 隐匿版为降低魔耗，工艺台对应行在新版数据里已改魔耗
-  // 效率组名；揭露解锁仍指向该组配方（旧工艺数值未核，见边界）。
-  ManaAndManaCostPercent: 'ManaAndManaCostEfficiency',
+  // 3.19 whole-batch veiled weights put these stronger veiled forms
+  // back in the unveil pool; each unlocks its bench counterpart group.
+  // (ManaAndManaCostPercent needs no alias: bench rows reverted to
+  // that group name in the 3.19 alignment.)
+  TriggerSocketedSpellOnSkillUseFourSeconds: 'TriggerSocketedSpellOnSkillUse',
+  ChanceToSuppressSpellsOld: 'ChanceToSuppressSpells',
+  AvoidFreezeAndChill: 'AvoidFreeze',
+  LocalIncreaseSocketedSupportGemLevelAndQuality:
+    'LocalIncreaseSocketedSupportGemLevel',
 };
 export const benchGroupForVeiledGroup = group =>
   BENCH_GROUP_ALIASES[group] || group;

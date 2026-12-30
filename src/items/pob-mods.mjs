@@ -1328,6 +1328,34 @@ export function validatePobMod(item, side, affix) {
 // differ only where the alignment changed them.
 function stockAffixPlausible(item, side, affix, def) {
   if (side !== def.side && !def.sideAligned319) return false;
+  // Influence guard: the alignment never changed influence sourcing, so
+  // a stock influence affix must still sit on an item carrying that
+  // influence, and an influence-only mod must carry its marker. Without
+  // this the stock fallback would bless a forged influence affix on an
+  // ordinary item (strict validation fails it, fallback must not pass).
+  const itemInfluences = item?.influences || [];
+  if (affix.influence && !itemInfluences.includes(affix.influence))
+    return false;
+  // Only explicit-pool entries carry an influence marker.
+  if (affix.influence && def.source !== 'explicit') return false;
+  const base = POB_BASE_TAGS[baseIds.get(item?.baseId)];
+  if (base && def.source === 'explicit') {
+    const byTag = new Map(Object.entries(base.influenceTags)
+      .map(([id, tag]) => [tag, id]));
+    const routes = new Set();
+    let naturalRoute = false;
+    for (const [tag, weight] of def.weights) {
+      // Elevated rows carry weight 0 on their influence tag (selection
+      // weight is assigned in candidates()); they are still routes.
+      if (byTag.has(tag)) {
+        if (weight || def.elevated) routes.add(byTag.get(tag));
+      } else if (weight) naturalRoute = true;
+    }
+    if (affix.influence && routes.size && !routes.has(affix.influence))
+      return false;
+    if ((def.elevated || (routes.size && !naturalRoute)) &&
+        !routes.has(affix.influence)) return false;
+  } else if (def.elevated && !affix.influence) return false;
   // Artisan/crafted/elevated markers never changed in the alignment.
   if (affix.artisan !== def.artisan || affix.crafted !== def.crafted ||
       affix.elevated !== def.elevated) return false;

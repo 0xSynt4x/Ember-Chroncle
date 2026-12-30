@@ -49,7 +49,8 @@ function add(s,item,stone){
 }
 
 test('the four influence tags grant their own weighted pools at item level 68 and above',()=>{
-  const counts={crusader:232,redeemer:198,hunter:203,warlord:233};
+  // 3.19 whole-batch weights (2026-12-31) pool sizes.
+  const counts={crusader:232,redeemer:199,hunter:206,warlord:234};
   for(const stone of stones){
     const seen=new Set();
     for(const base of ITEM_BASES){
@@ -112,7 +113,7 @@ test('every reachable influence id round-trips on a compatible base at its unloc
       assert.equal(makePobMod({...item,level:d.level-1},d.id),null);
     }
   }
-  assert.equal(seen.size,866);
+  assert.equal(seen.size,871); // 3.19 whole-batch weights
 });
 
 test('missing, forged and mismatched influence markers fail loading',()=>{

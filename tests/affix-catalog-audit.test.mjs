@@ -6,6 +6,7 @@ import {pobMod,pobModsForItem,pobSpecialModsForItem,rollPobMod} from '../src/ite
 import {POB_CORRUPTION_ROWS,POB_CORRUPTION_WEIGHTS} from '../src/data/pob-corruption-data.mjs';
 import {corruptionPool} from '../src/items/corruption.mjs';
 import {POST_319_EXPLICIT_MOD_IDS,EXPLICIT_319_WEIGHT_OVERRIDES,EXPLICIT_319_RESIST_WEAPON_GROUPS} from '../src/data/version-exclusions.mjs';
+import {EXPLICIT_319_OVERRIDES,EXPLICIT_319_SEALED} from '../src/data/mod-319-overrides.mjs';
 
 const itemFor=(name,level=100)=>({baseId:ITEM_BASES.find(b=>b.english===name).id,level});
 const pool=(name,stat,level)=>pobModsForItem(itemFor(name,level)).filter(d=>d.stat===stat);
@@ -60,16 +61,24 @@ test('each ordinary base uses the first matching PoB weight and multiplier, incl
   const expectedByTag = new Map();
   for(const tagId of new Set(POB_BASE_TAG_IDS)){
     const tags=new Set(POB_BASE_TAGS[tagId].tags);
-    const first=table=>POB_WEIGHT_TABLES[table].find(([tag])=>tags.has(tag))?.[1];
     const expected=[];
-    for(const [id,side,,,level,group,weights,multipliers] of POB_MOD_ROWS){
-      // 3.19 回退：3.26 后缀偷取行不进池；旧前缀偷取与武器抗性按 3.19 权重。
-      if(POST_319_EXPLICIT_MOD_IDS.has(id))continue;
+    for(const [id,rowSide,,,rowLevel,rowGroup,weights,multipliers] of POB_MOD_ROWS){
+      // 3.19 回退（tools/align-mods-319.mjs）：3.19 不存在的形态封存，
+      // 同 id 行等级/组/部位/权重/乘数以 PoB v2.21.1 为准；旧前缀偷取与
+      // 武器抗性另按 version-exclusions 的 3.19 权重表。
+      if(POST_319_EXPLICIT_MOD_IDS.has(id)||EXPLICIT_319_SEALED.includes(id))continue;
+      const override=EXPLICIT_319_OVERRIDES[id];
+      const level=override?.level??rowLevel;
+      const group=override?.group||rowGroup;
+      const side=override?.side??rowSide;
+      const baseWeights=override?.weights||POB_WEIGHT_TABLES[weights];
       const table=EXPLICIT_319_WEIGHT_OVERRIDES[id]
-        ??(EXPLICIT_319_RESIST_WEAPON_GROUPS[group]&&!POB_WEIGHT_TABLES[weights].some(([tag])=>tag==='weapon')
-          ?[['weapon',EXPLICIT_319_RESIST_WEAPON_GROUPS[group]],...POB_WEIGHT_TABLES[weights]]
-          :POB_WEIGHT_TABLES[weights]);
-      const weight=(table.find(([tag])=>tags.has(tag))?.[1]??0)*(first(multipliers)??100)/100;
+        ??(EXPLICIT_319_RESIST_WEAPON_GROUPS[group]&&!baseWeights.some(([tag])=>tag==='weapon')
+          ?[['weapon',EXPLICIT_319_RESIST_WEAPON_GROUPS[group]],...baseWeights]
+          :baseWeights);
+      const multiplier=(override?.multipliers??POB_WEIGHT_TABLES[multipliers])
+        .find(([tag])=>tags.has(tag))?.[1]??100;
+      const weight=(table.find(([tag])=>tags.has(tag))?.[1]??0)*multiplier/100;
       if(level<=100&&weight>0)expected.push([id,side?'suffixes':'prefixes',group,weight]);
     }
     expectedByTag.set(tagId,expected);
@@ -83,7 +92,9 @@ test('each ordinary base uses the first matching PoB weight and multiplier, incl
   const weight=(name,id)=>pobModsForItem(itemFor(name)).find(d=>d.id===id)?.weight;
   assert.equal(weight('Glass Shank','SpellDamageOnWeapon1'),undefined);
   assert.equal(weight('Driftwood Wand','SpellDamageOnWeapon1'),1500);
-  assert.equal(weight('Driftwood Wand',hybrid),500);
+  // 3.19 乘数按 has_attack_mod/has_caster_mod 首匹配，空装备走
+  // default 100：法杖混合物理词缀不再被武器类型乘数压到 500。
+  assert.equal(weight('Driftwood Wand',hybrid),1000);
   assert.equal(weight('Rusted Hatchet',hybrid),1000);
 });
 
@@ -130,8 +141,9 @@ test('local and global attack speed use distinct groups and base rankings',()=>{
 });
 
 test('life, regeneration and resistance retain their source unlocks and discrete ranges',()=>{
-  assert.equal(best('Splintered Tower Shield','maxHp').ranges[0].min,145);
-  assert.equal(best('Iron Ring','maxHp').ranges[0].max,114);
+  // 3.19 life tiers (PoB v2.21.1): shield top +(100-109), ring +(70-79).
+  assert.equal(best('Splintered Tower Shield','maxHp').ranges[0].min,100);
+  assert.equal(best('Iron Ring','maxHp').ranges[0].max,79);
   for(const [name,level,min,max] of [['Plate Vest',86,152.1,176],['Goathide Buckler',83,128.1,152]]){
     const mod=best(name,'regen');
     assert.equal(mod.level,level);assert.deepEqual(mod.ranges,[{min,max,step:.1}]);
