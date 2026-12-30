@@ -26,11 +26,22 @@ const CHANCE_KEYS = [
   // Valour (counts, clamped to 1 in sources; the engine grants the
   // full stat count). Registering keeps charges enabled for it.
   'enduranceChargeOnFullValourBanner', 'frenzyChargeOnFullValourBanner',
+  // Ascendancy / mastery / passive / corruption grant chances. Every
+  // stat key that can grant a charge must register here (or in
+  // RANDOM_CHANCE_KEYS / FLAG_KEYS) or the charge system stays
+  // disabled and the grant silently does nothing.
+  'frenzyChargeOnRareHitChance', 'powerChargeOnNonCritChance',
+  'enduranceChargePerSecondWarcry', 'enduranceChargeOnStunChance',
+  'frenzyChargeOnKillMainHandChance', 'enduranceChargeOnKillOffHandChance',
+  'enduranceChargeOnMeleeStunChance', 'frenzyPowerChargeOnKillChance',
+  'frenzyChargeOnShatterChance', 'frenzyChargeOnMarkedHitChance',
+  'frenzyChargeOnUniqueHitChance', 'powerChargeOnWandCritChance',
+  'enduranceChargeMaxChance', 'frenzyToAlliesOnDeath',
 ];
 // warcryChargeChancePerPower (Mob Mentality) is rolled in warcries.mjs;
 // it registers here so the charge system stays enabled for that source.
 const RANDOM_CHANCE_KEYS = ['randomChargeOnKillChance','randomChargeOnBlockChance','warcryChargeChancePerPower',
-  'randomChargeOnTrapTriggerChance'];
+  'randomChargeOnTrapTriggerChance', 'randomChargeOnHitChance'];
 const ALL_CHANCE_KEYS = [...CHANCE_KEYS, ...RANDOM_CHANCE_KEYS];
 const SOURCE_KEYS = [...DIRECT_SOURCES, ...ALL_CHANCE_KEYS, 'minFrenzyCharges', 'minPowerCharges', 'minEnduranceCharges'];
 // B6: alternative / special charges. Brutal replaces Endurance, Affliction
@@ -47,23 +58,60 @@ const FLAG_KEYS = ['brutalChargeReplace', 'afflictionChargeReplace', 'absorption
   'losePowerOnBlock', 'loseEnduranceOnHitTaken', 'losePowerOnCrit',
   'gainEnduranceOnLosePower', 'maxFrenzyEqualsPower', 'maxEnduranceEqualsFrenzy',
   'maxChargesZero', 'countAsMaxPower', 'countAsMaxFrenzy', 'countAsMaxEndurance',
-  'innerConviction'];
+  'innerConviction',
+  // Source-only flags: equipped unique grant lines and grant gems
+  // (Frenzy / Power Charge on Critical / Endurance Charge on Melee
+  // Stun / Charged Traps+Mines) register their colour here.
+  'chargeGrantSourceFrenzy', 'chargeGrantSourcePower',
+  'chargeGrantSourceEndurance'];
+// Unified grant-source registry: every source key that can grant a
+// charge, mapped to the colour(s) it grants. available() and
+// anySource() read only this table (plus minimums), so a grant path
+// whose key is missing here cannot enable/keep its colour -- the
+// orb-sources test iterates this table and scans the source tree
+// for unregistered grant keys.
+const typedChance = key => key.startsWith('frenzyPower')
+  ? ['frenzy', 'power']
+  : CHARGE_TYPES.filter(type => key.startsWith(type));
+export const CHARGE_GRANT_SOURCES = Object.freeze(Object.fromEntries([
+  ...CHARGE_TYPES.map(type => [type, Object.freeze([type])]),
+  ['warcry', Object.freeze(['endurance'])],
+  ['powerChargeOnManaSpent', Object.freeze(['power'])],
+  ...CHANCE_KEYS.map(key => [key, Object.freeze(typedChance(key))]),
+  ...RANDOM_CHANCE_KEYS.map(key => [key, Object.freeze([...CHARGE_TYPES])]),
+  ['gainFrenzyOnMaxPower', Object.freeze(['frenzy'])],
+  ['gainEnduranceOnLosePower', Object.freeze(['endurance'])],
+  ['brutalChargeReplace', Object.freeze(['endurance'])],
+  ['afflictionChargeReplace', Object.freeze(['frenzy'])],
+  ['absorptionChargeReplace', Object.freeze(['power'])],
+  ['brineChargeChance', Object.freeze(['endurance'])],
+  ['chargeGrantSourceFrenzy', Object.freeze(['frenzy'])],
+  ['chargeGrantSourcePower', Object.freeze(['power'])],
+  ['chargeGrantSourceEndurance', Object.freeze(['endurance'])],
+]));
+export const chargeTypeAvailable = (sources, type) =>
+  sources[minimumKeys[type]] > 0 ||
+  Object.entries(CHARGE_GRANT_SOURCES).some(([key, types]) =>
+    types.includes(type) && sources[key] > 0);
 const STAT_KEYS = ['generated', 'consumed', 'hits', 'kills', 'bossTicks', 'bossCoveredTicks'];
 const capKeys = {frenzy: 'maxFrenzyCharges', power: 'maxPowerCharges', endurance: 'maxEnduranceCharges'};
 const minimumKeys = {frenzy: 'minFrenzyCharges', power: 'minPowerCharges', endurance: 'minEnduranceCharges'};
 const byType = value => Object.fromEntries(CHARGE_TYPES.map(type => [type, value(type)]));
-const available = (sources, type) => sources[type] || (type === 'power' && sources.powerChargeOnManaSpent) ||
-  (type === 'endurance' && sources.warcry) ||
-  sources[minimumKeys[type]] > 0 ||
-  RANDOM_CHANCE_KEYS.some(key => sources[key] > 0) || CHANCE_KEYS.some(key => key.startsWith(type) && sources[key] > 0);
+const available = chargeTypeAvailable;
 
 function chances(stats) {
   return Object.fromEntries(ALL_CHANCE_KEYS.map(key => [key, Math.max(0, Math.min(1, stats[key] ?? 0))]));
 }
 
 /** Keep conditional rolls distinct from the guaranteed grants of gems and warcries. */
+const GRANT_GEMS = {
+  'pob-frenzy': 'chargeGrantSourceFrenzy',
+  'pob-frenzy-alt-x': 'chargeGrantSourceFrenzy',
+  'pob-support-power-charge-on-critical': 'chargeGrantSourcePower',
+  'pob-support-endurance-charge-on-melee-stun': 'chargeGrantSourceEndurance',
+};
 export function chargeSources(s, stats, fromGem) {
-  const sources = byType(type => fromGem('orb', type) || !!stats.chargeSource);
+  const sources = byType(type => fromGem('orb', type));
   sources.warcry = Object.values(s.equipment || {}).some(item =>
     (item?.sockets?.gemIds || []).some(id =>
       s.gemInstances?.[id]?.definitionId === 'pob-enduring-cry'));
@@ -76,6 +124,18 @@ export function chargeSources(s, stats, fromGem) {
   sources.loseChargeSelfDamage = Math.max(0, stats.loseChargeSelfDamage ?? 0);
   sources.shockSelfOnMaxPower = !!(stats.shockSelfOnMaxPower > 0);
   sources.gluttonousTide = !!(stats.gluttonousTide > 0);
+  // Grant gems socketed in equipped items register their colour;
+  // Charged Traps/Mines grant a random colour on trigger/detonate.
+  for (const item of Object.values(s.equipment || {}))
+    for (const id of item?.sockets?.gemIds || []) {
+      const definitionId = s.gemInstances?.[id]?.definitionId;
+      if (GRANT_GEMS[definitionId]) sources[GRANT_GEMS[definitionId]] = true;
+      if (definitionId === 'pob-support-charged-traps'
+          || definitionId === 'pob-support-charged-mines')
+        for (const type of CHARGE_TYPES)
+          sources['chargeGrantSource' + type[0].toUpperCase()
+            + type.slice(1)] = true;
+    }
   return sources;
 }
 
@@ -92,7 +152,8 @@ function sourceSettings(sources) {
   return direct;
 }
 const anySource = sources => SOURCE_KEYS.some(key => sources[key]) ||
-  FLAG_KEYS.some(key => sources[key]) || sources.brineChargeChance > 0;
+  FLAG_KEYS.some(key => sources[key]) ||
+  Object.keys(CHARGE_GRANT_SOURCES).some(key => sources[key] > 0);
 
 function settings(sources, stats = {}) {
   const minimum = byType(type => Math.max(0, Math.min(20, Math.floor(stats[minimumKeys[type]] ?? 0))));
@@ -161,6 +222,12 @@ export function syncCharges(state, sources, stats) {
 /** Validate derived limits only after the engine has restored the build. */
 export function validateChargeSources(state, sources, stats) {
   const expected = state.enabled ? settings(sources, stats) : settings({});
+  if (state.legacySources) {
+    // Adopt recomputed values for keys registered after the save.
+    for (const key of LEGACY_SOURCE_KEYS)
+      state.sources[key] = expected.sources[key];
+    delete state.legacySources;
+  }
   if (state.enabled && !anySource(expected.sources) ||
       SOURCE_KEYS.some(key => state.sources[key] !== expected.sources[key]) ||
       FLAG_KEYS.some(key => !!state.sources[key] !== !!expected.sources[key]) ||
@@ -188,7 +255,25 @@ export function fillCharges(state) {
   return state;
 }
 
+const LEGACY_SOURCE_KEYS = [
+  'frenzyChargeOnRareHitChance', 'powerChargeOnNonCritChance',
+  'enduranceChargePerSecondWarcry', 'enduranceChargeOnStunChance',
+  'frenzyChargeOnKillMainHandChance', 'enduranceChargeOnKillOffHandChance',
+  'enduranceChargeOnMeleeStunChance', 'frenzyPowerChargeOnKillChance',
+  'frenzyChargeOnShatterChance', 'frenzyChargeOnMarkedHitChance',
+  'frenzyChargeOnUniqueHitChance', 'powerChargeOnWandCritChance',
+  'enduranceChargeMaxChance', 'frenzyToAlliesOnDeath',
+  'randomChargeOnHitChance',
+  'chargeGrantSourceFrenzy', 'chargeGrantSourcePower',
+  'chargeGrantSourceEndurance',
+];
 function assertState(state) {
+  if (state && typeof state === 'object' && state.sources
+      && LEGACY_SOURCE_KEYS.every(key => state.sources[key] === undefined)) {
+    for (const key of LEGACY_SOURCE_KEYS)
+      state.sources[key] ??= key.startsWith('chargeGrantSource') ? false : 0;
+    state.legacySources = true;
+  }
   if (state && typeof state === 'object') {
     state.alt ??= Object.fromEntries(ALT_CHARGE_TYPES.map(type => [type, []]));
     state.sinceGain ??= byType(() => 99); state.sinceLoss ??= byType(() => 99);
@@ -197,7 +282,10 @@ function assertState(state) {
     // Sources are never defaulted here: a save missing a source field is
     // forged/corrupt, not an old save to migrate (project policy), and
     // filling 0/false would let a removed zero-valued field slip past the
-    // recomputed-source comparison in validateChargeSources.
+    // recomputed-source comparison in validateChargeSources. Exception:
+    // keys registered after the save was written (LEGACY_SOURCE_KEYS)
+    // fill 0/false and flag the state so validateChargeSources lets
+    // syncCharges adopt the recomputed values for those keys only.
   }
   if (!state || state.version !== SAVE_VERSION || typeof state.enabled !== 'boolean') throw new TypeError('Invalid charges save');
   if (!Number.isSafeInteger(state.manaSpent) || state.manaSpent < 0 || state.manaSpent >= 200 ||

@@ -257,10 +257,11 @@ test('冰冻击杀按怪群口径逐怪结算，满层失去全部蓝球，击�
   strike(full, 10000);
   assert.equal(full.lastHit.crit, false);
   // 怪群口径（用户定版）：随从击杀也算、每个怪独立计算；本场只有
-  // 领队被冰冻，故冰冻击杀只结算 1 次。generated=5 的构成：
-  // fillCharges 灌满 3 颗蓝球触发 Tulfall「满层失去全部蓝球」
-  // （lost.power=3）并得 1 颗狂怒球，再加冰冻击杀得 1 颗蓝球。
-  assert.equal(full.charges.stats.generated, 5);
+  // 领队被冰冻，故冰冻击杀只结算 1 次。generated=7 的构成：
+  // Tulfall 狂怒来源已登记，fillCharges 灌满 3 狂怒 + 3 蓝球，
+  // 满层失去全部蓝球（lost.power=3，狂怒已满只刷新），
+  // 再加冰冻击杀得 1 颗蓝球。
+  assert.equal(full.charges.stats.generated, 7);
   assert.equal(full.charges.lost.power, 3);
   assert.deepEqual(full.charges.stacks.power, [10]);
   const s=build('Tulborn');

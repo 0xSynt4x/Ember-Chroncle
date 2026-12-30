@@ -337,3 +337,56 @@ test('PoB 两条随机格挡获球词缀沿用球体开关、读档和离线事�
     assert.deepEqual(offline,live,id);
   }
 });
+
+test('发球来源登记表：逐来源 available 且 grant 真入账，源码发球键无漏登记', async () => {
+  const {CHARGE_GRANT_SOURCES, chargeTypeAvailable} =
+    await import('../src/combat/charges.mjs');
+  const {readdirSync, readFileSync} = await import('node:fs');
+  for (const [key, types] of Object.entries(CHARGE_GRANT_SOURCES)) {
+    const stats = key === 'warcry' ? {} : {[key]: 1};
+    const state = key === 'warcry' ? enduringGemState : noWarcryGemState;
+    const fromGem = (kind, type) => kind === 'orb' && key === type;
+    const sources = chargeSources(state, stats, fromGem);
+    for (const type of ['frenzy', 'power', 'endurance'])
+      assert.equal(chargeTypeAvailable(sources, type), types.includes(type),
+        `${key} -> ${type}`);
+    const c = createCharges({enabled: true, sources});
+    syncCharges(c, sources, stats);
+    assert.equal(c.enabled, true, `${key} keeps charges enabled`);
+    for (const type of types) {
+      grantSkillCharge(c, type, () => .99);
+      const alt = {frenzy: 'affliction', power: 'absorption',
+        endurance: 'brutal'}[type];
+      assert.ok(c.stacks[type].length + c.alt[alt].length
+        + c.alt.brine.length > 0, `${key} grants ${type}`);
+    }
+    // Sync again: granted stacks of an available colour are kept.
+    syncCharges(c, sources, stats);
+    for (const type of types)
+      assert.ok(c.stacks[type].length + c.alt[
+        {frenzy: 'affliction', power: 'absorption',
+          endurance: 'brutal'}[type]].length + c.alt.brine.length > 0,
+        `${key} keeps ${type} after sync`);
+  }
+  // Source scan: any grant-shaped stat key used in src must register.
+  const allow = new Set([
+    'frenzyChargeDurationPct', 'powerChargeDurationPct',
+    'enduranceChargeDurationPct', 'enduranceChargeOnHitTaken', 'frenzyCharges', 'powerCharges',
+    'enduranceCharges',
+  ]);
+  const found = new Set();
+  const walk = dir => {
+    for (const entry of readdirSync(dir, {withFileTypes: true})) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { if (entry.name !== 'data') walk(path); }
+      else if (entry.name.endsWith('.mjs'))
+        for (const match of readFileSync(path, 'utf8')
+            .matchAll(/\b(?:frenzy|power|endurance|random)Charge[A-Za-z]+\b/g))
+          found.add(match[0]);
+    }
+  };
+  walk('src');
+  for (const key of found)
+    assert.ok(key in CHARGE_GRANT_SOURCES || allow.has(key),
+      `unregistered charge grant key: ${key}`);
+});

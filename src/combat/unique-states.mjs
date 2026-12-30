@@ -334,6 +334,19 @@ const shaperSlow = (s, u) => u.shaperPresenceUntil > s.elapsed ? .8 : 1;
 // ---------------------------------------------------------------------------
 export function uniqueStatesStats(s, skill, result) {
   const u = uniqueStates(s);
+  // Register equipped unique charge-grant lines by colour so the
+  // charge system enables/keeps that colour (charges.mjs registry).
+  // Ally/minion grants do not grant the player a charge.
+  for (const {def} of equipped(s))
+    for (const line of def.lines) {
+      if (!/\\bgain\\b/i.test(line.text)
+          || /allies|minions|lose/i.test(line.text)) continue;
+      for (const type of ['frenzy', 'power', 'endurance'])
+        if (new RegExp(`\\bgain\\b[^.]*\\b${type}(?: and (?:frenzy|power|endurance))? charges?\\b`, 'i')
+            .test(line.text))
+          result['chargeGrantSource' + type[0].toUpperCase()
+            + type.slice(1)] = 1;
+    }
   const now = s.elapsed;
   const tags = skill?.tags ?? [];
   const isAttack = tags.includes('攻击');
