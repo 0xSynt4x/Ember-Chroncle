@@ -15,9 +15,15 @@ function channelValue(value, type) {
  * Apply attacker/defender interactions to five-component damage.
  *
  * defenses: { resistance: {fire,cold,lightning,chaos,physical},
- *   physicalReduction, armor, armorLevel, resistCap, chaosTakenAs? }
+ *   physicalReduction, armor, monsterArmour, physicalReductionCap,
+ *   overwhelm, resistCap }
  * penetration and exposure are resistance-point reductions (0.1 = 10%).
  * Penetration applies only to direct hits; exposure applies to both hits and DoTs.
+ * Resistance is capped at resistCap BEFORE penetration is subtracted
+ * (original order: exposure/curses eat overcap first, penetration then
+ * treats the capped resistance as lower). Overwhelm subtracts from the
+ * total physical damage reduction (armour + additional, after its cap)
+ * on direct hits only.
  * Missing defenses are zero, preserving the engine's current raw damage behavior.
  */
 export function mitigateDamage({
@@ -38,32 +44,30 @@ export function mitigateDamage({
     const amount = raw[type];
     let reduction;
     if (type === 'physical') {
-      // Existing engine reduction is already a fraction. Armor can also be
-      // supplied directly for callers that have not precomputed that fraction.
-      // Monster armour (defenses.monsterArmour) uses the original formula
-      // armour/(armour+5*hit) and stacks with additional physical damage
-      // reduction up to the monster 75% cap. Player armour keeps its precomputed
-      // fraction path.
+      // Armour (player defenses.armor, monster defenses.monsterArmour)
+      // uses the original formula armour/(armour+5*actual physical hit)
+      // and stacks with additional physical damage reduction up to the
+      // cap (monster 75%, player 90% or a mechanism cap such as
+      // Imbalanced Guard 50%). Armour does not mitigate DoTs.
       const monsterArmour = Math.max(0, finite(defenses.monsterArmour));
-      if (direct && monsterArmour > 0 && amount > 0) {
-        reduction = clamp(armorReduction + monsterArmour / (monsterArmour + 5 * amount), 0, .75);
-      } else {
-        // Player armour, original formula: Armour/(Armour+5*hit),
-        // added to additional physical damage reduction (cap 90%,
-        // or a mechanism cap such as Imbalanced Guard 50%).
-        const armorFraction = direct && armor > 0 && amount > 0
-          ? armor / (armor + 5 * amount) : 0;
-        const cap = defenses.physicalReductionCap ?? .9;
-        reduction = clamp(armorReduction + armorFraction, 0, cap);
-      }
+      const armour = monsterArmour > 0 ? monsterArmour : armor;
+      const armourFraction = direct && armour > 0 && amount > 0
+        ? armour / (armour + 5 * amount) : 0;
+      const cap = defenses.physicalReductionCap
+        ?? (monsterArmour > 0 ? .75 : .9);
+      reduction = clamp(armorReduction + armourFraction, 0, cap);
+      // Overwhelm subtracts percentage points from the total physical
+      // damage reduction on hits, floored at zero.
+      if (direct && defenses.overwhelm)
+        reduction = Math.max(0, reduction - Math.max(0, finite(defenses.overwhelm)));
     } else {
       const base = channelValue(resistance, type);
       const exposed = base - channelValue(exposure, type);
-      const penetrated = exposed - (direct ? channelValue(penetration, type) : 0);
       const channelCap = typeof resistCap === 'number'
         ? finite(resistCap)
         : finite(resistCap?.[type] ?? 1);
-      reduction = Math.min(penetrated, channelCap);
+      reduction = Math.min(exposed, channelCap)
+        - (direct ? channelValue(penetration, type) : 0);
     }
     reductions[type] = reduction;
     parts[type] = amount * (1 - reduction);

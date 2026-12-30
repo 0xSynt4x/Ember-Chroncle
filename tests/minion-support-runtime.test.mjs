@@ -124,6 +124,10 @@ test('召唤生物伤害辅助提高自动召唤单位的真实命中', () => {
   addSupport(supported, 'minion-damage');
   startEncounter(control);
   startEncounter(supported);
+  // Armour mitigation is nonlinear in hit size; zero it so the ratio
+  // isolates the support multiplier.
+  control.enemy.armour = 0;
+  supported.enemy.armour = 0;
 
   advanceGame(control, 8);
   advanceGame(supported, 8);

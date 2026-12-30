@@ -1,4 +1,5 @@
 import {strike as outgoing} from './defense.mjs';
+import {monsterModEffects} from './monster-mods.mjs';
 import {skillFor,SKILLS} from '../skills/skill-data.mjs';
 import {mitigateDamage} from './mitigation.mjs';
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
@@ -2588,6 +2589,7 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const damageTaken=(attackFraction,spellFraction)=>mitigateDamage({
     damageParts:{physical:damage*(1-evasion)*attackFraction*(armyUnit?(1-adrenalineReduction):1)},
     defenses:{physicalReduction,resistance,armor,armorLevel:s.level,
+      overwhelm:monsterModEffects(s.enemy).overwhelm||0,
       resistCap:{fire:elementalCaps.fire,cold:elementalCaps.cold,lightning:elementalCaps.lightning,chaos:chaosCap}},
   }).total*(armyUnit?(u.damageTakenMore||1)*(support.meatShield?.damageTakenMore||1):1)*
     (1-Math.min(.9,lb.allyDamageTakenLessPct/100))*

@@ -12,22 +12,25 @@ const blockedStats={
   blockEffect:.1,block:.5,spellBlock:.25,suppression:0,
 };
 
+// Attack/spell split: physical portion is the attack hit, elemental
+// portions are spell hits. Flameweaver enemy: attack 75 physical
+// (reduction 25% → 56.25), spell 112.5 fire (resistance 20% → 90).
 test('BlockEffect scales only the blocked attack or spell portion after mitigation',()=>{
-  const state={zoneId:0,enemy:{isBoss:false}};
-  near(incoming(state,blockedStats,100,false,false),76.75);
-  near(incoming(state,blockedStats,100,true,false),32.875);
-  near(incoming(state,blockedStats,100,false,true),51.55);
-  near(incoming(state,blockedStats,100,true,true),7.675);
+  const state={zoneId:0,enemy:{isBoss:false,monsterMods:['flameweaver'],ailments:[]}};
+  near(incoming(state,blockedStats,100,false,false),146.25);
+  near(incoming(state,blockedStats,100,true,false),95.625);
+  near(incoming(state,blockedStats,100,false,true),65.25);
+  near(incoming(state,blockedStats,100,true,true),14.625);
   near(incoming(state,{...blockedStats,blockEffect:0},100,true,true),0);
-  near(incoming(state,blockedStats,100,true,true,true),6.275);
+  near(incoming(state,blockedStats,100,true,true,true),10.125);
 });
 
 test('survival estimates include the chance of taking the residual blocked-hit damage',()=>{
-  const state={zoneId:0,enemy:{isBoss:false}};
-  near(expectedIncoming(state,blockedStats,1),.485125);
-  near(expectedIncoming(state,{...blockedStats,blockEffect:0},1),.45375);
-  near(expectedIncoming(state,{...blockedStats,blockEffect:0,suppression:.3},1),.42225);
-  near(expectedIncoming(state,{...blockedStats,suppression:.3},1),.452575);
+  const state={zoneId:0,enemy:{isBoss:false,monsterMods:['flameweaver'],ailments:[]}};
+  near(expectedIncoming(state,blockedStats,1),1.006875);
+  near(expectedIncoming(state,{...blockedStats,blockEffect:0},1),.95625);
+  near(expectedIncoming(state,{...blockedStats,blockEffect:0,suppression:.3},1),.855);
+  near(expectedIncoming(state,{...blockedStats,suppression:.3},1),.90225);
 });
 
 test('all three PoB gauntlet bases supply their blocked-hit damage modifier through equipment',()=>{

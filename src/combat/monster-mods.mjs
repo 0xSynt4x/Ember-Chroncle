@@ -28,7 +28,7 @@ export const MONSTER_RARITY = {
 export const MONSTER_MODS = [
   // 3.19 Archnemesis modifiers (core values; reward conversion and
   // minion-aura parts not modelled in the pack abstraction).
-  {id:'steel-infused', name:'钢铁灌注', desc:'物理减伤 +50%，物理伤害提高', physicalReduction:.5, damagePct:.4, overwhelm:.1},
+  {id:'steel-infused', name:'钢铁灌注', desc:'压倒 10% 物理减伤，物理减伤 +30%，物理伤害提高 40%', physicalReduction:.3, damagePct:.4, overwhelm:.1},
   {id:'flameweaver', name:'火焰编织者', desc:'25% 物理转火焰，50% 物理附加火焰，抗火 +50%', convert:{fire:.25}, extraAs:{fire:.5}, elementDamagePct:{fire:.5}, resist:{fire:.5}},
   {id:'frostweaver', name:'冰霜编织者', desc:'25% 物理转冰霜，50% 物理附加冰霜，抗冰 +50%', convert:{cold:.25}, extraAs:{cold:.5}, elementDamagePct:{cold:.5}, resist:{cold:.5}},
   {id:'stormweaver', name:'风暴编织者', desc:'25% 物理转闪电，50% 物理附加闪电，抗电 +50%', convert:{lightning:.25}, extraAs:{lightning:.5}, elementDamagePct:{lightning:.5}, resist:{lightning:.5}},
@@ -41,7 +41,7 @@ export const MONSTER_MODS = [
   {id:'assassin', name:'刺客', desc:'所有命中都是暴击，击中致盲', alwaysCrit:true, blindOnHit:true, critDamageTakenReduced:.5},
   {id:'deadeye', name:'锐眼', desc:'暴击率提高 100%', critIncrease:1},
   {id:'rejuvenating', name:'回春', desc:'生命提高 20%，快速回复生命', lifePct:.2, regenPct:.02},
-  {id:'empowered-elements', name:'元素强化', desc:'元素亲和：100% 物理附加元素', extraAs:{fire:1}},
+  {id:'empowered-elements', name:'元素强化', desc:'全元素抗性 +30%，100% 物理附加随机元素', resist:{fire:.3,cold:.3,lightning:.3}, extraRandomElement:1},
 ];
 
 const modById = new Map(MONSTER_MODS.map(mod => [mod.id, mod]));
@@ -71,7 +71,7 @@ export function monsterModEffects(enemy) {
   const out = {lifeMore:0, lifePct:0, damagePct:0, speedPct:0, regenPct:0, leech:0, critChance:0,
     critIncrease:0, alwaysCrit:false, blindOnHit:false, critDamageTakenReduced:0,
     block:0, reflect:0, curseAura:0, physicalReduction:0, evasionPct:0, impaleChance:0,
-    overwhelm:0, armourPct:0,
+    overwhelm:0, armourPct:0, extraRandomElement:0,
     convert:{}, extraAs:{}, elementDamagePct:{},
     resist:{fire:0,cold:0,lightning:0,chaos:0}, ailments:[], stunImmune:false,
     slowImmune:false, berserk:false, projectiles:0, hexproof:false};
@@ -79,7 +79,7 @@ export function monsterModEffects(enemy) {
     const mod = modById.get(id);
     if (!mod) continue;
     for (const key of ['lifeMore','lifePct','damagePct','speedPct','regenPct','leech','critChance',
-      'critIncrease','critDamageTakenReduced','overwhelm','armourPct',
+      'critIncrease','critDamageTakenReduced','overwhelm','armourPct','extraRandomElement',
       'block','reflect','curseAura','physicalReduction','evasionPct','projectiles','impaleChance'])
       if (mod[key]) out[key] += mod[key];
     if (mod.alwaysCrit) out.alwaysCrit = true;
@@ -95,6 +95,20 @@ export function monsterModEffects(enemy) {
     if (mod.hexproof) out.hexproof = true;
   }
   return out;
+}
+
+// Empowered Elements extra damage element: chosen once per encounter
+// (stable for the whole fight, not always fire). Deterministic from the
+// enemy identity so online/offline and save/reload agree without extra
+// state; different encounters roll different elements.
+export function empoweredElement(enemy) {
+  const seed = `${enemy?.name || ''}|${enemy?.startedAt ?? ''}|${(enemy?.monsterMods || []).join(',')}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ['fire', 'cold', 'lightning'][(hash >>> 0) % 3];
 }
 
 // Apply rarity + modifiers to freshly spawned enemy stats (mutates stats).

@@ -186,10 +186,11 @@ test('PoB 65107 Bastion Breaker overwhelms 20% physical reduction on hits; bleed
   const stats = getStats(s);
   near(stats.overwhelmPct, .2);
   // Ordinary monsters have no inherent physical reduction (PoB口径);
-  // a steel-infused monster mod supplies 25%. Overwhelm subtracts
-  // 20 points on hits only, so bleed still takes the full 25%.
+  // steel-infused supplies 30% (3.19). Overwhelm subtracts 20 points
+  // from the total on hits only, so bleed still takes the full 30%.
   near(outgoing(s, s.enemy, 100, {}, 'bleed', stats), 100);
   s.enemy.monsterMods = ['steel-infused'];
-  near(outgoing(s, s.enemy, 100, {}, 'bleed', stats), 75);
-  near(outgoing(s, s.enemy, 100, {physical:100}, undefined, stats), 95);
+  s.enemy.armour = 0;
+  near(outgoing(s, s.enemy, 100, {}, 'bleed', stats), 70);
+  near(outgoing(s, s.enemy, 100, {physical:100}, undefined, stats), 90);
 });

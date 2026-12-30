@@ -50,7 +50,7 @@ test('boss base resistance follows act bands and map 40/25, monster mods stack',
   const modded=enemyDefense(s,{hp:1,maxHp:1,ailments:[],monsterMods:['flameweaver','frostweaver','stormweaver','chaosweaver','steel-infused']},{});
   close(modded.resistance.fire,.5);close(modded.resistance.cold,.5);
   close(modded.resistance.lightning,.5);close(modded.resistance.chaos,.4);
-  close(modded.physicalReduction,.5);
+  close(modded.physicalReduction,.3); // 钢铁灌注 3.19 额外物理减伤 30%
   // Mixed hit against a boss: physical unreduced, fire at 40%.
   close(outgoing(s,{hp:1,maxHp:1,isBoss:true,inMap:true,ailments:[],startedAt:0},100,{physical:.75,fire:.25}),75+15);
   close(outgoing(s,{hp:1,maxHp:1,isBoss:true,inMap:true,ailments:[],startedAt:0},100,null,'ignite'),60);

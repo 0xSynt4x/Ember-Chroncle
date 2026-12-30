@@ -30,7 +30,7 @@ import {executeVendorRecipe,executeStagedSale} from '../items/vendor-recipes.mjs
 import {hasEldritch,hasEldritchLifeLeech,rerollEldritchValues,applyEldritchAttributes} from '../items/pob-eldritch.mjs';
 import {affixesHaveGroupConflict} from '../items/affix-groups.mjs';
 import {modNameZh} from '../items/equipment-text.mjs';
-import {strike as outgoing,incomingParts,shiftPhysicalDamage} from '../combat/defense.mjs';
+import {strike as outgoing,incomingParts,shiftPhysicalDamage,enemyHitChannels} from '../combat/defense.mjs';
 import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
 import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
@@ -1817,7 +1817,7 @@ function calculateStats(s,inactiveEquipment={},context){
       if (lines.meleeAreaPct && skill.tags.includes('近战'))
         result.areaPct = (result.areaPct || 0) + lines.meleeAreaPct;
       if (lines.manaCostLess) result.socketedManaCostLess = lines.manaCostLess;
-      if (lines.elementalEquilibrium) result.enemyResistDown = Math.max(result.enemyResistDown || 0, .25);
+      if (lines.elementalEquilibrium) result.elementalEquilibrium = 1;
       if (lines.secretsOfSuffering) result.secretsOfSuffering = 1;
       // Crest of Desire / Black Zenith socketed-scope lines. Black
       // Zenith only scopes projectile spells.
@@ -7790,8 +7790,12 @@ function advanceGameLoop(s,seconds){
             context.skill.tags.includes('法术')&&!context.skill.tags.includes('召唤')&&
             paymentPool(s,actionStats,false)!==null;
         });
-        // Existing encounters mix physical attacks and elemental spells.
-        const physicalBlock=random(s)<stats.block,spellBlock=random(s)<stats.spellBlock;
+        // Attack/spell split: physical portion is an attack hit,
+        // elemental/chaos portions are spell hits. Block rolls only
+        // happen for channels the hit actually carries.
+        const hitChannels=enemyHitChannels(s,stats);
+        const physicalBlock=hitChannels.attack&&random(s)<stats.block;
+        const spellBlock=hitChannels.spell&&random(s)<stats.spellBlock;
         s.recent.hitTaken=s.elapsed;
         s.recentHitTakenAts=[...(s.recentHitTakenAts||[]).filter(at=>s.elapsed-at<4),s.elapsed];
         if(stats.enemyAttackSpeedReducedPct)e.gruthkulSlowUntil=s.elapsed+4;
@@ -7851,7 +7855,7 @@ function advanceGameLoop(s,seconds){
         const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*enemyRoll;
         const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
         if(crit)s.recentCritTakenAt=s.elapsed;
-        const suppressed=stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
+        const suppressed=hitChannels.spell&&stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
         const raw=crit&&suppressed&&stats.suppressedCritExtraDamageReducedPct
           ?baseRaw*(1+(enemyCritMultiplier(stats)-1)
             *(1-stats.suppressedCritExtraDamageReducedPct))

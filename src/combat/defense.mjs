@@ -1,7 +1,7 @@
 import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
 import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
-import {monsterModEffects} from './monster-mods.mjs';
+import {monsterModEffects,empoweredElement} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
 import {capitalize as capType} from '../core/util.mjs';
@@ -51,11 +51,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.fire+=stats?.enemyFireResistance||0;
   resistance.cold+=stats?.enemyColdResistance||0;
   resistance.lightning+=stats?.enemyLightningResistance||0;
-  if(stats?.ignoreFireResistance)resistance.fire=Math.min(resistance.fire,0);
-  if(stats?.ignoreColdResistance)resistance.cold=Math.min(resistance.cold,0);
-  if(stats?.ignoreLightningResistance)resistance.lightning=Math.min(resistance.lightning,0);
   resistance.chaos+=stats?.enemyChaosResistance||0;
-  if(stats?.ignoreChaosResistance)resistance.chaos=Math.min(resistance.chaos,0);
   if(stats?.enemyLightningResistanceSet!==undefined)
     resistance.lightning=stats.enemyLightningResistanceSet;
   if(stats?.enemyChaosResistanceSet!==undefined)
@@ -74,15 +70,21 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   // runs (same floor-at-zero model as Poacher's Mark above).
   let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)-cursePhysicalReductionLess(s,e)
     -(e?.crushedUntil>s.elapsed?.15:0));
-  // Overwhelm subtracts percentage points from enemy physical damage
-  // reduction on hits only (not damage over time), floored at zero.
-  if(hit&&stats?.overwhelmPct)physicalReduction=Math.max(0,physicalReduction-stats.overwhelmPct);
-  if(hit&&stats?.impaleOverwhelmActive)physicalReduction=Math.max(0,physicalReduction-(stats.impaleOverwhelmPct||0));
+  // Overwhelm subtracts percentage points from the TOTAL enemy physical
+  // damage reduction (armour + additional, after the 75% monster cap)
+  // on hits only; mitigation.mjs applies it after capping.
+  const overwhelm=hit?(stats?.overwhelmPct||0)
+    +(stats?.impaleOverwhelmActive?stats.impaleOverwhelmPct||0:0):0;
   const equilibrium=e?.equilibrium;
   const equilibriumActive=equilibrium?.until>s.elapsed;
   const minionApplies=minionExposureActive;
   for(const [index,type] of elements.entries()){
-    const baseExposure=equilibriumActive?((equilibrium.mask&(1<<index))?.25:0):0;
+    // Elemental Equilibrium (batch-2 values): elements present in the
+    // triggering hit gain +25% resistance; elements not hit take -50%
+    // exposure. equilibrium.mask stores the HIT elements.
+    const equilibriumHit=equilibriumActive&&(equilibrium.mask&(1<<index));
+    if(equilibriumHit)resistance[type]+=.25;
+    const baseExposure=equilibriumActive&&!equilibriumHit?.5:0;
     const minionExposure=minionApplies&&minionExposureType===type?.1:0;
     const exposure = e?.activeExposure;
     const skillExposure = exposure?.until > s.elapsed && exposure.types.includes(type) ? -exposure.resistancePct / 100 : 0;
@@ -103,6 +105,13 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   if(e?.curseGems){
     for(const k of [...elements,'chaos'])resistance[k]-=curseResistReduction(s,e,k);
   }
+  // Ignoring a resistance settles it at no more than 0 after every
+  // other modifier (Equilibrium +25% included); penetration against an
+  // ignored resistance no longer applies (zeroed in outgoing()).
+  if(stats?.ignoreFireResistance)resistance.fire=Math.min(resistance.fire,0);
+  if(stats?.ignoreColdResistance)resistance.cold=Math.min(resistance.cold,0);
+  if(stats?.ignoreLightningResistance)resistance.lightning=Math.min(resistance.lightning,0);
+  if(stats?.ignoreChaosResistance)resistance.chaos=Math.min(resistance.chaos,0);
   // B8 resistance linkage: Trickster's Smile zeroes resistances after
   // an elemental hit; Rakiata's Dance / Voltaxic Rift invert them; The
   // Admiral resolves elemental hits against the lowest resistance.
@@ -114,7 +123,10 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
     const lowest=Math.min(resistance.fire,resistance.cold,resistance.lightning);
     for(const k of elements)resistance[k]=lowest;
   }
-  return {resistance,physicalReduction,monsterArmour:Math.max(0,e?.armour||0)*(1+(monsterModEffects(e).armourPct||0))};
+  // Monster resistance cap is 75% for every channel; mitigation caps
+  // before penetration. Monster physical reduction caps at 75% total.
+  return {resistance,physicalReduction,overwhelm,resistCap:.75,physicalReductionCap:.75,
+    monsterArmour:Math.max(0,e?.armour||0)*(1+(monsterModEffects(e).armourPct||0))};
 }
 export const dummyMeter=Symbol('dummyMeter');
 export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false,crit=false){
@@ -135,8 +147,11 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
     }
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){
-    const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits:bits|(1<<index),0);
-    if(mask!==7)e.equilibrium={mask,until:s.elapsed+4};
+    // Only a hit dealing elemental damage triggers Equilibrium; the
+    // mask records which elements the hit dealt (+25% to those, -50%
+    // exposure to the others, 4 seconds).
+    const mask=elements.reduce((bits,type,index)=>parts?.[type]>0?bits|(1<<index):bits,0);
+    if(mask)e.equilibrium={mask,until:s.elapsed+4};
   }
   return dealt;
 }
@@ -184,11 +199,22 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
   }
-  if(ignoreArmour){defenses.physicalReduction=0;defenses.monsterArmour=0;}
+  if(ignoreArmour){defenses.physicalReduction=0;defenses.monsterArmour=0;defenses.overwhelm=0;}
+  // parts carry the pre-multiplier typed composition (or a {type:1}
+  // placeholder); amount is the actual hit after skill multiplier,
+  // crit and rolls. Scale the parts to the actual hit so armour
+  // reduction uses the real physical hit size, not the base amount.
+  const partsTotal=Object.values(parts||{}).reduce((sum,value)=>sum+Math.max(0,value||0),0);
+  const scaledParts=partsTotal>0
+    ?Object.fromEntries(Object.entries(parts).map(([type,value])=>[type,amount*Math.max(0,value||0)/partsTotal]))
+    :parts;
   const element=stats?.elementalPenetration||0;
-  const result=mitigateDamage({damageParts:parts,defenses,penetration:{
-    fire:element+(stats?.firePenetration||0),cold:element+(stats?.coldPenetration||0),
-    lightning:element+(stats?.lightningPenetration||0),chaos:stats?.chaosPenetration||0
+  // Penetration does not apply against a resistance the hit ignores.
+  const result=mitigateDamage({damageParts:scaledParts,defenses,penetration:{
+    fire:stats?.ignoreFireResistance?0:element+(stats?.firePenetration||0),
+    cold:stats?.ignoreColdResistance?0:element+(stats?.coldPenetration||0),
+    lightning:stats?.ignoreLightningResistance?0:element+(stats?.lightningPenetration||0),
+    chaos:stats?.ignoreChaosResistance?0:stats?.chaosPenetration||0
   }});
   // Increased damage taken scales every channel, while elemental taken stays
   // limited to its matching types. The scaled parts feed leech and meter shares.
@@ -204,7 +230,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }
   const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
-  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-defenses.physicalReduction))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
+  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
   if(breakdown&&sum){
     for(const [type,value] of Object.entries(result.parts)){
       const portion=value+(type==='chaos'?extra:0);
@@ -235,6 +261,21 @@ export function shiftDamageTaken(parts,r){
 export function shiftPhysicalDamage(parts,r){
   return shiftDamageTaken(parts,r);
 }
+// Which channels the current enemy hit carries, for gating block /
+// suppression / dodge rolls: spell block only rolls when a spell
+// portion exists, attack block only when an attack portion exists.
+export function enemyHitChannels(s,r){
+  const fx=monsterModEffects(s?.enemy);
+  const converted=Object.values(fx.convert).reduce((a,v)=>a+Math.max(0,v||0),0);
+  const spell=converted>0||fx.extraRandomElement>0
+    ||Object.values(fx.extraAs).some(v=>v>0)
+    ||Object.values(r?.enemyExtraAs||{}).some(v=>v>0)
+    ||(r?.enemyPhysicalConvertedToFire||0)>0
+    ||(r?.enemyPhysicalConvertedToCold||0)>0
+    ||(r?.enemyPhysicalConvertedToLightning||0)>0
+    ||(r?.enemyPhysicalConvertedToChaos||0)>0;
+  return {attack:converted<1,spell};
+}
 function incomingDamageBySource(s,r,raw,suppressed=false){
   const zone=s.zoneId||0,element=regionElement(s);
   // Original composition: the base hit is physical. Elemental/chaos
@@ -255,7 +296,8 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
       }
     }
     for(const type of ['fire','cold','lightning','chaos']){
-      const extra=(fx.extraAs[type]||0)+(r.enemyExtraAs?.[type]||0);
+      const extra=(fx.extraAs[type]||0)+(r.enemyExtraAs?.[type]||0)
+        +(fx.extraRandomElement&&empoweredElement(s.enemy)===type?fx.extraRandomElement:0);
       if(extra>0)enemyPhysical[type]=(enemyPhysical[type]||0)+raw*extra*(1+(fx.elementDamagePct[type]||0));
     }
     enemyPhysical.physical=raw*remaining;
@@ -282,10 +324,14 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     }
     enemyPhysical.physical=physicalBase*remaining;
   }
-  const attackParts=shiftDamageTaken(enemyPhysical,r);
-  // No generic spell portion: spell hits come from specific monster
-  // skills, which the pack abstraction does not model.
-  const spellParts=Object.fromEntries(damageTypes.map(type=>[type,0]));
+  // Attack/spell split (pack abstraction): the physical portion is an
+  // attack hit; elemental/chaos portions (monster-mod conversion and
+  // extra damage, map-mod extra) are spell hits, so spell block,
+  // suppression and spell dodge settle against them. Taken-as shifts
+  // preserve the channel: physical taken as fire stays attack damage.
+  const attackParts=shiftDamageTaken({physical:enemyPhysical.physical||0},r);
+  const spellParts=shiftDamageTaken(Object.fromEntries(
+    ['fire','cold','lightning','chaos'].map(type=>[type,enemyPhysical[type]||0])),r);
   // B13b: typed avoid-from-hits rolls (Glitterdisc). One roll per typed
   // portion present; avoided type is removed before mitigation.
   const rollSeed=()=>{let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;return (s.seed>>>0)/4294967296;};
@@ -304,7 +350,9 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
       for(const k of elements)resistance[k]=Math.max(resistance[k],.9);
   }
   const penetration=0;
-  const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,resistance},penetration});
+  // Steel-infused overwhelm subtracts from the player's total physical
+  // damage reduction (armour + additional, after the 90% cap).
+  const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,overwhelm:fx.overwhelm||0,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
   const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
   // Call of the Void: chilled enemy's hit lessens by half the chill effect.
@@ -331,6 +379,9 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     return [type,amount];
   }));
   const attackByType=byType(attackParts),spellByType=byType(spellParts);
+  // Suppression prevents a fraction of the spell portion (50% base).
+  if(suppressed)for(const type of damageTypes)
+    spellByType[type]*=1-suppressionFraction(r);
   // Flat typed reduction / extra (Formless Flame, Solaris Lorica, Crown
   // of Thorns): settled on the mitigated typed portion, attack first.
   for(const type of damageTypes){
