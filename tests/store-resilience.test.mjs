@@ -54,8 +54,8 @@ test('a competing save between the initial read and commit is detected even with
   const storage=memoryStorage(),store=new CharacterStore(storage),id=store.create(createGame());
   const old=store.load(id),cached=store.characters;
   const updated=JSON.parse(storage.getItem(CHARACTER_KEY));
-  const game=JSON.parse(updated.characters[0].save);game.currency.chaos=900;
-  updated.characters[0].save=JSON.stringify(game);
+  // Currency lives once at roster level; the slim character save
+  // carries no currency copy to update.
   updated.sharedCurrency={...updated.sharedCurrency,chaos:900};
   const beforeWrite=storage.getItem;
   storage.getItem=key=>{

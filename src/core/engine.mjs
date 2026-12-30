@@ -9817,10 +9817,27 @@ const LEAGUE_SHARED_SAVE_FIELDS=['essences','oils','catalysts','lifeforce',
 // One equipment-item validator for character saves and the shared
 // stash: the roster copy of the stash is validated through the same
 // loop instead of round-tripping a full save that embeds it again.
+// Autosave revalidates hundreds of unchanged live items every 10s;
+// cache the full validation per item object keyed by every field the
+// validator reads. New or mutated items still get the full check.
+const validatedItemFingerprints=new WeakMap();
+function itemValidationFingerprint(item,version){
+  return JSON.stringify([version,item.id,item.slot,item.rarity,item.level,
+    item.baseId,item.baseName,item.name,item.weaponType,item.quality,
+    item.corrupted,item.mirrored,item.influences,item.eldritch,
+    item.defenseRoll,item.enchant,item.uniqueId,item.uniqueValues,
+    item.huntId,item.uniqueTemplate,item.catalyst,item.anointment,
+    item.qualityEnchant,item.corruptionMods,item.base,item.implicit,
+    item.implicits,item.prefixes,item.suffixes,item.sockets,item.drop,
+    item.protected]);
+}
 function validateEquipmentItems(items,ids=new Set(),version=VERSION){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
 for(const item of items){
-  if(!item||typeof item.id!=='string'||ids.has(item.id)||!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');ids.add(item.id);
+  if(!item||typeof item!=='object'||typeof item.id!=='string'||ids.has(item.id))throw Error('装备数据无效。');ids.add(item.id);
+  const fingerprint=itemValidationFingerprint(item,version);
+  if(validatedItemFingerprints.get(item)===fingerprint)continue;
+  if(!SLOTS.some(slot=>slot.id===item.slot)||!['normal','magic','rare','unique'].includes(item.rarity)||!Number.isInteger(item.level)||item.level<1||item.level>100)throw Error('装备数据无效。');
   if(item.slot==='weapon'&&(!WEAPON_TYPES[item.weaponType]||baseDefinition(item)?.weaponType!==item.weaponType))throw Error('武器类型或基底无效。');
   if(item.catalyst!==undefined&&(!item.catalyst||typeof item.catalyst.id!=='string'||typeof item.catalyst.tag!=='string'||!Number.isInteger(item.catalyst.quality)||item.catalyst.quality<0||item.catalyst.quality>20))throw Error('催化品质无效。');
   if(item.anointment!==undefined&&(!item.anointment||typeof item.anointment.recipeId!=='string'||typeof item.anointment.notable!=='string'||!item.anointment.stats||typeof item.anointment.stats!=='object'||Object.values(item.anointment.stats).some(v=>!Number.isFinite(v))))throw Error('涂油无效。');
@@ -9852,13 +9869,51 @@ for(const item of items){
   validateSockets(item);
   if(item.drop!==undefined&&typeof item.drop!=='boolean')throw Error('战利品标记无效。');
   if(item.protected!==undefined&&typeof item.protected!=='boolean')throw Error('装备保护标记无效。');
+  validatedItemFingerprints.set(item,fingerprint);
 }
+  return ids;
+}
+// Structural validation for autosave: the live state was produced by
+// the engine (or by deserializeGame on import/load, which keeps the
+// full validation), so saving only re-checks the shape that must
+// never persist broken — identity fields, finite vitals, equipment
+// (full per-item check, fingerprint-cached above), gem instances and
+// charge stacks. It deliberately does not round-trip deserializeGame:
+// that rebuilt the panel several times per save.
+export function validateCharacterState(s){
+  const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
+  const plain=value=>value&&typeof value==='object'&&!Array.isArray(value);
+  if(!plain(s)||s.sandbox!==undefined||s.version!==VERSION
+    ||!CLASSES.some(c=>c.id===s.classId)
+    ||!Number.isInteger(s.level)||s.level<1||s.level>100
+    ||!finite(s.xp,0,1e12)||!finite(s.elapsed,0,1e12)
+    ||!Number.isInteger(s.zoneId)||s.zoneId<0||s.zoneId>=ZONES.length
+    ||!Number.isInteger(s.highestZone)||s.highestZone<0||s.highestZone>=ZONES.length
+    ||ZONES[s.highestZone]?.optional||!zoneUnlocked(s.highestZone,s.zoneId)
+    ||!finite(s.playerHp,0,1e12)||!finite(s.mana,0,1e12)
+    ||!finite(s.seed,-1e12,1e12)||!Number.isSafeInteger(s.sequence)||s.sequence<0)
+    throw Error('角色数据无效。');
+  if(!Array.isArray(s.inventory)||s.inventory.length>bagItemLimit(s)
+    ||!plain(s.equipment)||Object.keys(s.equipment).length!==SLOTS.length
+    ||SLOTS.some(slot=>!Object.hasOwn(s.equipment,slot.id))
+    ||!plain(s.gemInstances)||!plain(s.gemRuntime)
+    ||!plain(s.pobActiveSkillState)
+    ||Object.keys(s.pobActiveSkillState).some(id=>!Object.hasOwn(s.gemInstances,id))
+    ||!plain(s.deployments)||!Array.isArray(s.allocated)
+    ||s.allocated.some(id=>typeof id!=='string')
+    ||!Array.isArray(s.ascAllocated)
+    ||s.ascAllocated.some(id=>typeof id!=='string'))
+    throw Error('行囊、宝石实例、运行状态或部署数据无效。');
+  const ids=validateEquipmentItems(
+    [...s.inventory,...Object.values(s.equipment).filter(Boolean)]);
+  validateGemInstances(s);
+  try{restoreOrbs(s.charges);}catch{throw Error('三色球记录无效。');}
   return ids;
 }
 // Validate the shared half of a state (stash/currency/league stock/
 // shared gems) without serializing it into the character save.
-// Character fields are validated by deserializeGame on the slim save;
-// ids already used by the character are passed in so a stash item can
+// Character fields are validated by validateCharacterState; ids
+// already used by the character are passed in so a stash item can
 // never collide with a bag/equipped item.
 export function validateSharedState(s,characterIds=new Set()){
   if(!Array.isArray(s.stash))throw Error('共享仓库无效。');
