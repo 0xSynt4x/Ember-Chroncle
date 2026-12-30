@@ -114,7 +114,7 @@ const definitions = [
     { ...flat('spell_minimum_added_fire_damage', 'fireMin', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
     { ...flat('spell_maximum_added_fire_damage', 'fireMax', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
   ], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-herald-of-ash', name: '灰烬之捷', description: '攻击获得物理伤害额外火焰伤害；击杀后的溢出燃烧不在单目标遭遇中传播。', supportedEffectRules: [percent('physical_damage_%_to_add_as_fire', 'extraPhysFire')], unsupportedMechanics: [unsupported('herald_of_ash_burning_damage_+%_final', '溢出燃烧只在敌人被击败后作用于其他敌人；单目标遭遇没有后续目标。'), unsupportedConstant('base_skill_effect_duration', '溢出燃烧的持续时间没有单目标持续效果时间轴。'), unsupportedConstant('herald_of_ash_burning_%_overkill_damage_per_minute', '溢出燃烧只在击杀后作用于其他目标；单目标遭遇没有可分配的后续目标。'), radius, noHitMarker] },
+  { id: 'pob-herald-of-ash', name: '灰烬之捷', description: '攻击获得物理伤害额外火焰伤害；击杀后的溢出燃烧不在单目标遭遇中传播。', supportedEffectRules: [constantPercent('physical_damage_%_to_add_as_fire', 'extraPhysFire')], unsupportedMechanics: [unsupported('herald_of_ash_spell_fire_damage_+%_final', '法术火焰伤害提高缺少法术+火焰组合字段，未结算。'), unsupported('herald_of_ash_burning_damage_+%_final', '溢出燃烧只在敌人被击败后作用于其他敌人；单目标遭遇没有后续目标。'), unsupportedConstant('base_skill_effect_duration', '溢出燃烧的持续时间没有单目标持续效果时间轴。'), unsupportedConstant('herald_of_ash_burning_%_overkill_damage_per_minute', '溢出燃烧只在击杀后作用于其他目标；单目标遭遇没有可分配的后续目标。'), radius, noHitMarker] },
   { id: 'pob-herald-of-ice', name: '冰霜之捷', description: '按技能类型增加攻击和法术的冰霜附加伤害；击杀碎裂的范围爆炸不在单目标遭遇中传播。', supportedEffectRules: [
     flat('attack_minimum_added_cold_damage', 'attackColdMin', 'added-cold-damage'),
     flat('attack_maximum_added_cold_damage', 'attackColdMax', 'added-cold-damage'),
@@ -133,7 +133,7 @@ const definitions = [
   { id: 'pob-purity-of-fire', name: '火焰净化', description: '提高火焰抗性与最大火焰抗性。', supportedEffectRules: [percent('base_fire_damage_resistance_%', 'fireResistance'), percent('base_maximum_fire_damage_resistance_%', 'maxFireResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-ice', name: '冰霜净化', description: '提高冰霜抗性与最大冰霜抗性。', supportedEffectRules: [percent('base_cold_damage_resistance_%', 'coldResistance'), percent('base_maximum_cold_damage_resistance_%', 'maxColdResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-lightning', name: '闪电净化', description: '提高闪电抗性与最大闪电抗性。', supportedEffectRules: [percent('base_lightning_damage_resistance_%', 'lightningResistance'), percent('base_maximum_lightning_damage_resistance_%', 'maxLightningResistance')], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-precision', name: '精准', description: '增加命中值和暴击几率提高。', supportedEffectRules: [flat('accuracy_rating', 'accuracy'), percent('skill_buff_grants_critical_strike_chance_+%', 'critChancePct')], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-precision', name: '精准', description: '增加命中值和暴击几率提高。', supportedEffectRules: [flat('accuracy_rating', 'accuracy'), percent('critical_strike_chance_+%', 'critChancePct')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-malevolence', name: '恶意', description: '提高持续伤害与技能效果持续时间；光环覆盖范围仍受单目标模型限制。', supportedEffectRules: [percent('delirium_aura_damage_over_time_+%_final', 'dotPct'), percent('delirium_skill_effect_duration_+%', 'skillDurationPct')], unsupportedMechanics: [unsupported('delirium_skill_effect_duration_+%', '此字段已接入现有技能持续时间结算；部署实体、地面效果和状态切换仍需要独立生命周期时间轴，当前运行层未建模。'), radius, noHitMarker] },
   { id: 'pob-zealotry', name: '热情', description: '提高法术伤害和法术暴击几率；命中稀有或传奇敌人时有几率生成奉献地面（玩家回血）。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellDamagePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], hitEffectRules: [constantPercent('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy', 'zealotryConsecratedChance')], unsupportedMechanics: [radius, noHitMarker] },
 
@@ -172,8 +172,8 @@ const definitions = [
   ], unsupportedMechanics: [noHitMarker] },
   { id: 'pob-flesh-and-stone', name: '血肉与岩石', stance:true, description: '当前遭遇视为近身。血姿态使敌人承受更多物理击中伤害，沙姿态减少自身承受的击中伤害。', supportedEffectRules: [
     stanceRecovery,
-    percent('flesh_stone_sand_stance_damage_taken_+%_final_from_distance_from_enemy_hits', 'sandHitTaken'),
-    percent('flesh_stone_blood_stance_enemies_physical_damage_taken_when_hit_+%_final_from_player_distance', 'bloodPhysicalHitTaken'),
+    percent('attack_damage_taken_+%_final_from_enemies_unaffected_by_sand_armour', 'sandHitTaken'),
+    percent('support_maimed_enemies_physical_damage_taken_+%', 'bloodPhysicalHitTaken'),
   ], unsupportedMechanics: [
     unsupportedConstant('active_skill_base_area_of_effect_radius', '单遭遇按近身范围结算，省略按距离衰减。'),
     unsupportedConstant('active_skill_area_of_effect_description_mode', '范围描述模式只影响说明。'),
