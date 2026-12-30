@@ -19,14 +19,14 @@ UA = {'User-Agent': 'EmberChroncleIconFetch/1.0 (local fan game)'}
 
 # Variants sharing one PoEDB page, picked by art-file token from the
 # itemboximage list, never the og:image (only one variant). Two-Stone
-# Ring itemboximage order: TopazRuby (Fire/Lightning), TopazSapphire
-# (Cold/Lightning), SapphireRuby (Fire/Cold). Two-Toned Boots order:
+# Ring: user decision 2026-12-31, all three variants use the Fire/Cold
+# SapphireRuby art. Two-Toned Boots order:
 # TwoTonedBoots (Evasion/Energy Shield), TwoTonedBoots2B
 # (Armour/Evasion), TwoTonedBoots3B (Armour/Energy Shield, the og:image).
 VARIANT_ART = {
- 'Two-Stone Ring': 'TopazRuby',
- 'Two-Stone Ring (Fire/Lightning)': 'TopazRuby',
- 'Two-Stone Ring (Cold/Lightning)': 'TopazSapphire',
+ 'Two-Stone Ring': 'SapphireRuby',
+ 'Two-Stone Ring (Fire/Lightning)': 'SapphireRuby',
+ 'Two-Stone Ring (Cold/Lightning)': 'SapphireRuby',
  'Two-Stone Ring (Fire/Cold)': 'SapphireRuby',
  'Two-Toned Boots (Evasion/Energy Shield)': 'TwoTonedBoots',
  'Two-Toned Boots (Armour/Evasion)': 'TwoTonedBoots2B',

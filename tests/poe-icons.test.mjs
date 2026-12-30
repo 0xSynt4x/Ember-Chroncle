@@ -39,7 +39,8 @@ test('every gem definition and visible catalog entry has a real icon', () => {
 // 图标补图口径 (2026-12-31): PoEDB has the art, so every base —
 // including unique-only bases (UNIQUE_BASES, e.g. Pearlescent Amulet)
 // and each Two-Stone Ring variant — must carry its real icon, not the
-// drawn fallback. Variants must not share one stone combination's art.
+// drawn fallback. Two-Stone Ring: user decision 2026-12-31, all three
+// variants share the Fire/Cold (SapphireRuby) art.
 test('every base and unique-only base has its real icon', () => {
   const missing = [...ITEM_BASES, ...UNIQUE_BASES]
     .filter(b => !POE_ICONS_BASE[b.id]).map(b => b.english);
@@ -50,7 +51,8 @@ test('every base and unique-only base has its real icon', () => {
   const twoStone = ['Two-Stone Ring', 'Two-Stone Ring (Cold/Lightning)',
     'Two-Stone Ring (Fire/Cold)'].map(en => POE_ICONS_BASE[byEnglish.get(en)]);
   assert.ok(twoStone.every(Boolean), '双玉三变体都要有图');
-  assert.equal(new Set(twoStone).size, 3, '双玉变体不能共用一张图');
+  assert.equal(new Set(twoStone).size, 1, '双玉三变体统一用火冰图');
+  assert.equal(twoStone[0], POE_ICONS_BASE[byEnglish.get('Two-Stone Ring (Fire/Cold)')]);
   assert.ok(POE_ICONS_BASE[byEnglish.get('Pearlescent Amulet')], '珠光护身符要有图');
 });
 
