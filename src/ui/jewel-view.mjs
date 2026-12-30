@@ -82,7 +82,7 @@ export function mountJewels({state,act,openModal,closeModal,locate,esc}){
       const nested=node.kind==='socket'&&on?current(`${branch}/${node.index}`):null;
       const kindLabel=node.kind==='notable'?' · 大点':node.kind==='keystone'?' · 基石'
         :node.kind==='socket'?' · 插槽':'';
-      return `<div class="school-row"><div><b>${on?'✓ ':''}${esc(node.name)}${kindLabel}</b>${node.lines.map(l=>`<small>${esc(l)}</small>`).join('')}${nested?`<small>已镶：${esc(jewelName(nested))}</small>`:''}</div>
+      return `<div class="school-row"><div><b>${on?'✓ ':''}${esc(node.displayName||node.name)}${kindLabel}</b>${(node.displayLines||node.lines).map(l=>`<small>${esc(l)}</small>`).join('')}${nested?`<small>已镶：${esc(jewelName(nested))}</small>`:''}</div>
         <div><button class="btn small" data-cluster-node="${node.index}">${on?'返还':'点亮 · 1 点'}</button>
         ${node.kind==='socket'&&on?`<button class="btn small" data-nested-socket="${esc(branch)}/${node.index}">${nested?'更换':'镶嵌'}</button>`:''}</div></div>`;
     }).join('')}`:'';

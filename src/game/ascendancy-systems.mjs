@@ -26,9 +26,9 @@ import {clusterForGroup} from '../core/mastery.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {POB_PERSISTENT_AURA_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
-import {TREE_NODES} from '../core/talent-tree.mjs';
+import {TREE_NODE_BY_ID} from '../core/talent-tree.mjs';
 
-const treeNodeById = new Map(TREE_NODES.map(n => [n.id, n]));
+const treeNodeById = TREE_NODE_BY_ID;
 // Allocated Notable Passive Skills for Primal Aegis: tree notables
 // plus ascendancy notables (both are Notable Passive Skills in the
 // original wording).

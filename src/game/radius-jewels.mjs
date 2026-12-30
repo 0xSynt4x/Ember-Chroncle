@@ -23,7 +23,7 @@
 //   The original seed algorithm / per-node tables are not replicated.
 //   Reclaimed Malevolence affects the allocated path from its socket to
 //   the class start instead of a radius (as in the original).
-import {TREE_NODES, CLASS_START_NODES, reachableAllocated} from '../core/talent-tree.mjs';
+import {TREE_NODES, TREE_NODE_BY_ID, CLASS_START_NODES, reachableAllocated} from '../core/talent-tree.mjs';
 import {pathOriginStartIds} from '../core/passive-points.mjs';
 import {uniqueJewelDef} from '../data/unique-jewel-data.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
@@ -49,7 +49,7 @@ export const RADIUS_SOCKETS = TREE_NODES.filter(n => n.isJewelSocket).map(node =
   return {branch, nodeId, region, x, y, pobId, label: `${node.name} #${pobId}`};
 });
 const socketByBranch = new Map(RADIUS_SOCKETS.map(slot => [slot.branch, slot]));
-const nodeById = new Map(TREE_NODES.map(node => [node.id, node]));
+const nodeById = TREE_NODE_BY_ID;
 
 const radiusCache = new Map();
 export function nodesInRadius(socketNodeId, radiusKey) {

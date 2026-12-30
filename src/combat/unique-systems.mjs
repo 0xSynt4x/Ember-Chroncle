@@ -2,9 +2,8 @@ import {mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
+import {CORRUPTION_LINES_BY_ID as CORRUPTION_LINES} from '../items/unique-index.mjs';
 import {equippedUniques as equipped, findUniqueLines as findLines, hasUniqueLine as has, rolledUniqueValue as rolled, sumRolledUnique as sumRolled} from './unique-lines.mjs';
-const CORRUPTION_LINES = new Map(POB_CORRUPTION_ROWS.map(row => [row[0], row[1]]));
 
 // B8: system-linkage unique lines the text channel cannot settle alone:
 // minion-specific channels, aura/reservation specifics, flask linkage,

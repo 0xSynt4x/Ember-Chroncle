@@ -1,4 +1,5 @@
 import {UNIQUE_NAMES_ZH, UNIQUE_LINES_ZH, MOD_TEXTS_ZH, MOD_NAMES_ZH} from '../data/equipment-text-zh.mjs';
+import {JEWEL_VARIANT_NAMES_ZH} from '../data/display-names-zh.mjs';
 
 // Display-only Chinese for equipment: internal English names/text stay
 // as save/registry keys, every player-facing surface goes through here.
@@ -14,7 +15,13 @@ export function uniqueDisplayName(def) {
 export function englishNameZh(name) {
   if (!name || !/[A-Za-z]{2,}/.test(name)) return name;
   const replica = name.startsWith('Replica ');
-  const zh = UNIQUE_NAMES_ZH[replica ? name.slice(8) : name];
+  const bare = replica ? name.slice(8) : name;
+  const split = bare.indexOf(' (');
+  if (split > 0 && bare.endsWith(')') && UNIQUE_NAMES_ZH[bare.slice(0, split)]) {
+    const variant = bare.slice(split + 2, -1);
+    return `${replica ? '仿品·' : ''}${UNIQUE_NAMES_ZH[bare.slice(0, split)]}（${JEWEL_VARIANT_NAMES_ZH[variant] || variant}）`;
+  }
+  const zh = UNIQUE_NAMES_ZH[bare];
   return zh ? (replica ? `仿品·${zh}` : zh) : name;
 }
 

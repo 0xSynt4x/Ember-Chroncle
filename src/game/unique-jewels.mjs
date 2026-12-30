@@ -19,7 +19,7 @@ import {parseLine, rollRange} from '../items/pob-mods.mjs';
 import {translatedLineText} from '../items/equipment-text.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from '../items/unique-effects.mjs';
 import {uniqueConditionContext} from '../items/pob-uniques.mjs';
-import {TREE_NODES, CLASS_START_NODES} from '../core/talent-tree.mjs';
+import {TREE_NODES, TREE_NODE_BY_ID, CLASS_START_NODES} from '../core/talent-tree.mjs';
 import {radiusContext, radiusLineStats, RADIUS_TIERS} from './radius-jewels.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {isForbiddenJewel, forbiddenDisplayLines, validForbiddenJewel} from './forbidden-jewels.mjs';
@@ -218,7 +218,7 @@ export function validUniqueJewel(jewel) {
 // ---------------------------------------------------------------------------
 // Settlement
 // ---------------------------------------------------------------------------
-const nodeById = new Map(TREE_NODES.map(node => [node.id, node]));
+const nodeById = TREE_NODE_BY_ID;
 
 // Environment shared by every unique jewel settled in one jewelStats call.
 export function createUniqueJewelEnv(s, skill, baseStats, extras = {}) {

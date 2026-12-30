@@ -13,7 +13,9 @@ import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data
 import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
 import {forbiddenPairStats} from './forbidden-jewels.mjs';
-import {englishNameZh} from '../items/equipment-text.mjs';
+import {englishNameZh,modNameZh,translatedLineText} from '../items/equipment-text.mjs';
+import {CLUSTER_ENCHANT_NAMES_ZH,CLUSTER_NOTABLE_NAMES_ZH,
+  CLUSTER_KEYSTONE_NAMES_ZH} from '../data/display-names-zh.mjs';
 export {uniqueJewelPostAuraStats} from './unique-jewels.mjs';
 
 // Original jewel system: jewels are items with rolled affixes from the PoB
@@ -34,7 +36,7 @@ export const SOCKETS=TREE_NODES.filter(n=>n.isJewelSocket).map(node=>{
   const branch=nodeId===`${region}-1-5`?region:nodeId;
   const acceptsClusterJewel=isOuterRingJewelSocket(node);
   return {branch,nodeId,region,x,y,pobId,acceptsClusterJewel,
-    label:`${node.name}${acceptsClusterJewel?'（可镶星团）':'（内圈）'} #${pobId}`};
+    label:`${node.name}${acceptsClusterJewel?'（可镶星团）':'（内圈）'}`};
 });
 // 3.19: cluster jewels only go in outer-ring tree sockets. Nested
 // cluster sockets keep the size rule (smaller cluster or normal/abyss).
@@ -371,11 +373,17 @@ export function clusterNodeList(jewel){
     const node=placed.get(index);
     const base={index,kind:node.kind,links:links.get(index)};
     if(node.kind==='socket')
-      return {...base,name:'珠宝插槽',lines:['可镶嵌更小的星团珠宝或普通/深渊珠宝']};
+      return {...base,name:'珠宝插槽',lines:['可镶嵌更小的星团珠宝或普通/深渊珠宝'],displayName:'珠宝插槽',displayLines:['可镶嵌更小的星团珠宝或普通/深渊珠宝']};
     if(node.kind==='small')
-      return {...base,name:enchant?.name||'小天赋',lines:enchant?.lines||[]};
+      return {...base,name:enchant?.name||'小天赋',lines:enchant?.lines||[],
+        displayName:CLUSTER_ENCHANT_NAMES_ZH[enchant?.id]||'小天赋',
+        displayLines:enchant?.description?[enchant.description]:[]};
     const def=node.kind==='keystone'?CLUSTER_KEYSTONES[node.notable]:CLUSTER_NOTABLES[node.notable];
-    return {...base,name:node.notable,lines:def?.lines||[],
+    const displayName=node.kind==='keystone'
+      ?CLUSTER_KEYSTONE_NAMES_ZH[node.notable]||node.notable
+      :CLUSTER_NOTABLE_NAMES_ZH[node.notable]||node.notable;
+    return {...base,name:node.notable,lines:def?.lines||[],displayName,
+      displayLines:def?.description?[curseNamesZh(def.description)]:[],
       ...(def?.unsupported?.length?{unsupported:def.unsupported}:{})};
   });
 }
@@ -404,8 +412,9 @@ function jewelDisplayName(jewel){
   const baseName=BASES[jewel.kind].find(([base])=>base===jewel.base)[1];
   const prefix=jewel.affixes.find(a=>a.side==='prefixes');
   const suffix=jewel.affixes.find(a=>a.side==='suffixes');
-  return [prefix?modById.get(prefix.id).name:'',baseName,
-    suffix?modById.get(suffix.id).name:''].filter(Boolean).join(' ');
+  const pre=prefix?modNameZh(modById.get(prefix.id).name):'';
+  const suf=suffix?` · ${modNameZh(modById.get(suffix.id).name)}`:'';
+  return `${pre}${baseName}${suf}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -516,17 +525,107 @@ export function craftJewel(s,jewelId,currency,rng){
   return {ok:true,message:`已制作：${jewelName(jewel)}`};
 }
 export function jewelName(jewel){
-  if(jewel.kind!=='cluster')return englishNameZh(jewel.name);
+  if(jewel.kind!=='cluster')
+    return jewel.rarity==='unique'?englishNameZh(jewel.name)
+      :jewelDisplayName(jewel);
   if(jewel.rarity==='unique')return englishNameZh(jewel.name);
   const enchant=clusterEnchant(jewel);
-  return `${CLUSTER_SIZE_NAMES[jewel.size]} · ${enchant?.name||''}`;
+  const enchantName=CLUSTER_ENCHANT_NAMES_ZH[enchant?.id]||enchant?.name||'';
+  return `${CLUSTER_SIZE_NAMES[jewel.size]} · ${enchantName}`;
+}
+// Chinese cluster affix line: notable/keystone names from the display
+// maps, grant lines rendered from the parsed effect labels (same
+// labels normal jewel lines use), everything else through the shared
+// line translator. Internal English lines stay settlement keys only.
+// Display-only fallback for grant lines the effect parser does not
+// settle (regeneration / herald speed); settlement is unchanged.
+const CURSE_NAMES_ZH={Flammability:'易燃',Despair:'绝望',
+  'Temporal Chains':'时空锁链',Conductivity:'导电',Enfeeble:'衰弱',
+  Frostbite:'霜咬',Punishment:'惩罚',Vulnerability:'脆弱',
+  'Elemental Weakness':'元素要害'};
+const curseNamesZh=text=>Object.entries(CURSE_NAMES_ZH)
+  .reduce((out,[en,zh])=>out.replaceAll(en,zh),text);
+// Display-only fallback for grant lines the effect parser does not
+function grantLineZh(text,values=[]){
+  // Corrupted-implicit templates: substitute rolled values, then
+  // translate the concrete line shape.
+  let vi=0;
+  const filled=text.replace(/\(-?[\d.]+--?[\d.]+\)/g,
+    ()=>String(values[vi++]??''));
+  const implicit=[
+    [/^\+(\d+)% to Chaos Resistance$/,'混沌抗性 +$1%'],
+    [/^(\d+)% reduced Character Size$/,'角色体积缩小 $1%'],
+    [/^(\d+)% reduced (Chill|Freeze|Ignite|Shock) Duration on you$/,
+      (m,kind)=>`自身${{Chill:'冰缓',Freeze:'冻结',Ignite:'点燃',Shock:'感电'}[kind]}持续时间降低 ${m[1]}%`],
+    [/^(\d+)% increased Endurance, Frenzy and Power Charge Duration$/,
+      '耐力球、狂怒球与暴击球持续时间提高 $1%'],
+    [/^Adds 1 to (\d+) Chaos Damage to Attacks$/,'攻击附加 1–$1 混沌伤害'],
+    [/^Hits have (\d+)% increased Critical Strike Chance against you$/,
+      '击中你的暴击率提高 $1%'],
+    [/^(\d+)% increased Damage while Dead$/,'死亡时伤害提高 $1%'],
+    [/^(\d+)% increased Damage with Vaal Skills$/,'瓦尔技能伤害提高 $1%'],
+    [/^1% increased Chaos Damage for each Corrupted Item Equipped$/,
+      '每件已装备的腐化物品使混沌伤害提高 1%'],
+    [/^1% increased total Recovery per second from (Life|Mana) Leech for each Corrupted Item Equipped$/,
+      (m,pool)=>`每件已装备的腐化物品使${pool==='Life'?'生命':'魔力'}偷取每秒总回复提高 1%`],
+    [/^(\d+)% increased Effect of Non-Damaging Ailments$/,'非伤害型异常状态效果提高 $1%'],
+    [/^(\d+)% increased Area of Effect$/,'作用范围提高 $1%'],
+    [/^(\d+)% increased Global Critical Strike Chance$/,'全域暴击率提高 $1%'],
+    [/^(\d+)% increased Damage$/,'伤害提高 $1%'],
+    [/^Minions deal (\d+)% increased Damage$/,'召唤物伤害提高 $1%'],
+    [/^2% increased Reservation Efficiency of Skills$/,'技能保留效率提高 2%'],
+    [/^Damage Penetrates 1% (Fire|Cold|Lightning|Elemental) Resistances?$/,
+      (m,el)=>`伤害穿透 1% ${{Fire:'火焰',Cold:'冰霜',Lightning:'闪电',Elemental:'元素'}[el]}抗性`],
+    [/^Hits have (\d+)% chance to ignore Enemy Physical Damage Reduction$/,
+      '击中有 $1% 几率无视敌人物理伤害减免'],
+    [/^(\d+)% chance to Avoid being (Ignited|Chilled|Frozen|Shocked|Poisoned|Stunned)$/,
+      (m,kind)=>`$1% 几率避免被${{Ignited:'点燃',Chilled:'冰缓',Frozen:'冻结',Shocked:'感电',Poisoned:'中毒',Stunned:'眩晕'}[kind]}`],
+    [/^(\d+)% chance to Avoid Bleeding$/,'$1% 几率避免流血'],
+    [/^(\d+)% reduced (Ignite|Poison|Bleed) Duration on you$/,
+      (m,kind)=>`自身${{Ignite:'点燃',Poison:'中毒',Bleed:'流血'}[kind]}持续时间降低 ${m[1]}%`],
+    [/^(\d+)% reduced Effect of (Chill|Shock) on you$/,
+      (m,kind)=>`自身受到的${kind==='Chill'?'冰缓':'感电'}效果降低 ${m[1]}%`],
+    [/^(\d+)% reduced Effect of Curses on you$/,'自身受到的诅咒效果降低 $1%'],
+  ];
+  for(const [pattern,replacement] of implicit){
+    const match=filled.match(pattern);
+    if(match)return typeof replacement==='function'
+      ?replacement(match,match[2]??match[1])
+      :filled.replace(pattern,replacement);
+  }
+  const regen=text.match(/^Regenerate ([\d.]+)% of Life per Second$/);
+  if(regen)return `每秒回复 ${regen[1]}% 生命`;
+  const minionRegen=text.match(/^Minions Regenerate ([\d.]+)% of Life per Second$/);
+  if(minionRegen)return `召唤物每秒回复 ${minionRegen[1]}% 生命`;
+  const herald=text.match(
+    /^(Minions have )?(\d+)% increased Attack and Cast Speed while (?:you are )?affected by a Herald$/);
+  if(herald)return `${herald[1]?'召唤物':''}受捷影响时攻击与施法速度提高 ${herald[2]}%`;
+  return null;
 }
 function affixLineText(affix){
   const mod=clusterModById.get(affix.id);
-  if(!mod)return affix.id;
-  let valueIndex=0;
-  return mod.lines.map(line=>line.replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g,
-    ()=>affix.values[valueIndex++]??'')).join('；');
+  if(!mod)return '未知词缀';
+  const def=clusterModDef(mod);
+  return mod.lines.map((text,index)=>{
+    const notable=text.match(/^1 Added Passive Skill is (.+)$/)?.[1];
+    if(notable)return `1 个增加的天赋为 ${CLUSTER_NOTABLE_NAMES_ZH[notable]||notable}`;
+    const increased=text.match(
+      /^Added Small Passive Skills have (\d+)% increased Effect$/);
+    if(increased)return `增加的小天赋效果提高 ${increased[1]}%`;
+    const inner=text.match(/^Added Small Passive Skills also grant: (.+)$/)?.[1];
+    const effect=def.effects[index];
+    if(inner&&effect?.stats){
+      const value=affix.values[effect.offset];
+      const shown=effect.pair
+        ?`${value}–${affix.values[effect.offset+1]}`
+        :`${value>=0?'+':''}${value}${effect.scale===100?'%':''}`;
+      return `增加的小天赋还给予：${effect.label} ${shown}`;
+    }
+    const body=inner||text;
+    return (inner?'增加的小天赋还给予：':'')
+      +(translatedLineText(body,affix.values)
+        ||grantLineZh(body,affix.values)||body);
+  }).join('；');
 }
 // Line kinds drive original colours in the UI: cluster enchants light
 // blue, explicit/unique/corrupted-implicit blue, corrupted status red.
@@ -539,20 +638,16 @@ export function jewelLineDetails(jewel){
       lines.push(line(jewel.unique==='voices'
         ?`增加 ${jewel.smallNothing} 个不给予任何效果的小天赋`
         :'增加的小天赋不给予任何效果','enchant'));
-    else lines.push(line(`增加的小天赋给予：${enchant?.lines.join('；')||''}`,'enchant'));
+    else lines.push(line(`增加的小天赋给予：${enchant?.description||''}`,'enchant'));
     if(jewel.sockets)
       lines.push(line(jewel.sockets===1?'增加的天赋中有 1 个珠宝插槽'
         :`增加的天赋中有 ${jewel.sockets} 个珠宝插槽`,'enchant'));
     for(const affix of jewel.affixes||[]){
       if(affix.id.startsWith('keystone:'))
-        lines.push(line(`1 个增加的天赋为基石 ${affix.id.slice(9)}`,'explicit'));
+        lines.push(line(`1 个增加的天赋为基石 ${CLUSTER_KEYSTONE_NAMES_ZH[affix.id.slice(9)]||affix.id.slice(9)}`,'explicit'));
       else if(affix.id.startsWith('notable:'))
-        lines.push(line(`1 个增加的天赋为 ${affix.id.slice(8)}`,'explicit'));
-      else lines.push(line(affixLineText(affix)
-        .replace('Added Small Passive Skills also grant:','增加的小天赋还给予：')
-        .replace(/Added Small Passive Skills have (\d+)% increased Effect/,
-          '增加的小天赋效果提高 $1%')
-        .replace('1 Added Passive Skill is','1 个增加的天赋为'),'explicit'));
+        lines.push(line(`1 个增加的天赋为 ${CLUSTER_NOTABLE_NAMES_ZH[affix.id.slice(8)]||affix.id.slice(8)}`,'explicit'));
+      else lines.push(line(affixLineText(affix),'explicit'));
     }
     if(jewel.implicit)lines.push(line(`腐化隐式：${affixLineText(jewel.implicit)}`,'implicit'));
     if(jewel.corrupted)lines.push(line('已腐化','corrupted'));

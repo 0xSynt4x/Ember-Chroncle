@@ -122,7 +122,7 @@ function localNode(source) {
   };
   if (node.kind === 'start') {
     return {...node, id:CLASS_START_NODES[node.branch], name:labels.get(node.branch) + '起点',
-      description:'本职业的免费起点。其他职业不能点亮或穿行此起点（贵族「Path of X」可从此处开始点亮相邻天赋）。', icon:'spark', stats:{}};
+      description:'本职业的免费起点。其他职业不能点亮或穿行此起点（贵族「职业之路」可从此处开始点亮相邻天赋）。', icon:'spark', stats:{}};
   }
   if (node.isJewelSocket) {
     const anchor = sockets.get(node.pobId);
@@ -164,6 +164,9 @@ function localNode(source) {
 export const TREE_GROUPS = POB_GROUPS;
 export const TREE_NODES = POB_NODES.map(localNode);
 const nodes = new Map(TREE_NODES.map(node => [node.id, node]));
+// Shared node index (循环优化第4批): one Map for every consumer
+// instead of each module rebuilding it at load.
+export const TREE_NODE_BY_ID = nodes;
 const byPobId = new Map(TREE_NODES.map(node => [node.pobId, node]));
 for (const node of TREE_NODES) node.connections = node.connections.map(id => byPobId.get(id).id);
 const extent = axis => Math.ceil(Math.max(...TREE_NODES.map(node => Math.abs(node[axis] - 500)))) + 120;

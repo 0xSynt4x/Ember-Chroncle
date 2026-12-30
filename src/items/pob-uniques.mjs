@@ -3,6 +3,7 @@ import {SKILLS} from '../core/data.mjs';
 import {validateSockets} from './sockets.mjs';
 import {syncUniqueSockets} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
+import {POB_UNIQUE_BY_ID} from './unique-index.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from './unique-effects.mjs';
 import {pobModStats, pobSpecialModsForItem, makePobMod, pobModText, pobMod} from './pob-mods.mjs';
 import {ascLineStats} from '../game/ascendancy-effects.mjs';
@@ -13,7 +14,7 @@ import {uniqueDisplayName, translatedLineText, officialModLine} from './equipmen
 export {uniqueDisplayName, itemDisplayName} from './equipment-text.mjs';
 export {POB_UNIQUES, POB_UNIQUE_SOURCE, POB_UNIQUE_UNSUPPORTED} from '../data/pob-unique-data.mjs';
 
-const byId = new Map(POB_UNIQUES.map(def => [def.id, def]));
+const byId = POB_UNIQUE_BY_ID;
 // 掉落池语义（用户 2026-12-26 拍板，2026-12-27 修订）：传奇全部接入进
 // 常规掉落池，不再按 restricted 挡件；例外两类整件不掉落：含位移
 // （本游戏不做系统）词条的（注册表 EXCLUDED_UNIQUE_IDS，13 件；陷阱/

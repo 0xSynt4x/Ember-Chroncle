@@ -12,7 +12,7 @@
 // saves stamped with the current fingerprint skip it and keep strict
 // validation; any data change re-runs it. Running it twice is a no-op
 // the second time (idempotent), and no other save data is touched.
-import {TREE_NODES,CLASS_START_NODES,isOtherClassStart} from './talent-tree.mjs';
+import {TREE_NODES,TREE_NODE_BY_ID,CLASS_START_NODES,isOtherClassStart} from './talent-tree.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {MASTERY_TYPES} from '../data/pob-mastery-data.mjs';
 import {ascendancyTreeFor,totalPassiveBudget} from './passive-points.mjs';
@@ -21,7 +21,7 @@ import {clusterSocketAllowed,clusterSpent,pruneJewels}
   from '../game/jewels.mjs';
 import {connectedWithLeap} from '../game/radius-jewels.mjs';
 
-const nodeMap=new Map(TREE_NODES.map(n=>[n.id,n]));
+const nodeMap=TREE_NODE_BY_ID;
 
 // Fingerprint of everything an allocation can reference. FNV-1a over
 // node ids, ascendancy node ids and mastery effect ids.

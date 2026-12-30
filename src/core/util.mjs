@@ -54,6 +54,15 @@ const numberFormat2 = new Intl.NumberFormat('zh-CN',
   {maximumFractionDigits: 2});
 export const formatNumber2 = value => numberFormat2.format(value);
 
+// Large-count display (循环优化第4批): 万/亿 above 1e4, one decimal
+// trimmed. Display only — exact values stay in hover/aria/cost text.
+export function formatCompactZh(value) {
+  const n = Number(value) || 0, abs = Math.abs(n);
+  if (abs < 10000) return formatNumber2(n);
+  const [scaled, unit] = abs >= 1e8 ? [n / 1e8, '亿'] : [n / 1e4, '万'];
+  return `${+scaled.toFixed(1)}${unit}`;
+}
+
 export const RARITY_NAMES = Object.freeze(
   {normal: '普通', magic: '魔法', rare: '稀有', unique: '传奇'});
 

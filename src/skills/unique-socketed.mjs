@@ -7,13 +7,12 @@
 // by gem-loadout (quality/level/XP per member) and the reservation
 // runtime. Trap/mine supports inject like any other (systems wired
 // 2026-12-27); movement supports still never appear.
-import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
-import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
+import {POB_UNIQUE_BY_ID,CORRUPTION_LINES_BY_ID} from '../items/unique-index.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 
-const uniqueById = new Map(POB_UNIQUES.map(def => [def.id, def]));
-const corruptionById = new Map(POB_CORRUPTION_ROWS.map(row => [row[0], row[1]]));
+const uniqueById = POB_UNIQUE_BY_ID;
+const corruptionById = CORRUPTION_LINES_BY_ID;
 
 // Support display name -> runtime support id (project id when the gem
 // has a hand-authored twin, else the PoB catalog id).

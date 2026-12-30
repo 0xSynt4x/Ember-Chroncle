@@ -3,7 +3,7 @@ import {ITEM_BASE_EXTRA} from '../data/item-base-extra.mjs';
 import {EXTRA_CURRENCIES} from '../data/currency-data.mjs';
 import {CAMPAIGN_AREAS} from '../data/campaign-data.mjs';
 export {SKILLS,SUPPORTS} from '../skills/skill-data.mjs';
-export {TREE_NODES,CLASS_START_NODES} from './talent-tree.mjs';
+export {TREE_NODES,TREE_NODE_BY_ID,CLASS_START_NODES} from './talent-tree.mjs';
 export const VERSION = 13;
 export const CLASSES = [
   {id:'warrior',name:'野蛮人',subtitle:'钢铁与怒火',description:'以厚重的护甲与顽强生命，正面迎接荒原的每一次冲击。',color:'#ef9180',icon:'axe',bonus:{hpPct:.12,damagePct:.04},ascendancies:[{id:'juggernaut',name:'坚毅者',description:'生命 +20%，护甲 +80，伤害 +14%。',bonus:{hpPct:.2,armor:80,damagePct:.14}},{id:'berserker',name:'暴怒者',description:'伤害 +24%，攻击速度 +8%。',bonus:{damagePct:.24,attackSpeed:.08}},{id:'chieftain',name:'烬火酋长',description:'伤害 +12%，抗性 +12%，生命回复 +4。',bonus:{damagePct:.12,resistance:.12,regen:4}}]},

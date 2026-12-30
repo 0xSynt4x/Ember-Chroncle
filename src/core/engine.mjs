@@ -4,7 +4,7 @@ import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../item
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
 import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct,rarityLevelLifePct,MONSTER_BASE_CRIT_CHANCE,MONSTER_BASE_CRIT_EXTRA} from '../data/monster-data.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
-import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,prevMainlineZone,zoneUnlocked,TREE_NODES,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
+import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,prevMainlineZone,zoneUnlocked,TREE_NODES,TREE_NODE_BY_ID,CURRENCIES,BASES,VERSION,SUPPORTS,MAP_MODS} from './data.mjs';
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
@@ -116,7 +116,7 @@ import {rollLeagueDrops} from '../game/league-drops.mjs';
 import {createEldritchAtlas,toggleInfluence,rollAltar,createAltarRun,chooseAltar,recordMapBossKill,recordBossKill,canEnterBoss,consumeInvitation,altarEffects,normalizeEldritchAtlas,ELDRITCH_BOSSES} from '../game/eldritch-atlas.mjs';
 export {random} from './systems.mjs';
 
-const nodeMap=new Map(TREE_NODES.map(n=>[n.id,n]));
+const nodeMap=TREE_NODE_BY_ID;
 const supportIdsByEffect=new Map(SUPPORTS.flatMap(support=>GEM_LEVEL_DATA[support.id]?.effect?[[GEM_LEVEL_DATA[support.id].effect,support.id]]:[]));
 const runtimeSupportId=definitionId=>supportIdsByEffect.get(GEM_LEVEL_DATA[definitionId]?.effect) ??
   (SUPPORTS.some(support=>support.id===definitionId)?definitionId:null);
@@ -367,6 +367,13 @@ function deploymentSignatureOf(s){
     return `${d.kind}:${d.count}:${d.status}:${instance?.definitionId??''}:${instance?.level??''}`;
   }).join(',');
 }
+// Same max-over-active-offerings the stamp in allies.mjs computes.
+function minionOfferingUntilOf(s,stats){
+  if(stats.offeringEachType&&s.allies?.offerings)
+    return Math.max(0,...Object.values(s.allies.offerings)
+      .filter(o=>o&&o.expiresAt>s.elapsed).map(o=>o.expiresAt));
+  return s.allies?.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0;
+}
 function needsRefresh(s,stats){
   if(stats.specialRulesSignature!==undefined
     &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
@@ -391,13 +398,13 @@ function needsRefresh(s,stats){
   if (stats.blessingActive !== undefined && stats.blessingActive !== (s.blessingUntil > s.elapsed)) return true;
   if(stats.holyRelicBoonActive!==undefined&&stats.holyRelicBoonActive!==(s.allies.holyRelicBoonUntil>s.elapsed))return true;
   if(stats.golemBuffSourceIds?.join(',')!==s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0).map(unit=>unit.id).join(','))return true;
-  if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!== (s.allies.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0))return true;
+  if(stats.minionOfferingUntil!==undefined&&stats.minionOfferingUntil!==minionOfferingUntilOf(s,stats))return true;
   if(stats.onslaughtActive !== undefined && stats.onslaughtActive !== Boolean(stats.onslaughtFlask>0 || s.onslaughtUntil>s.elapsed || pobOnslaughtSources(s).permanent || hasConditionalOnslaught(s,'lowLife')&&s.playerHp<=stats.fullLife*.5 || hasConditionalOnslaught(s,'lowMana')&&s.mana<=stats.manaCap*.5 || hasConditionalOnslaught(s,'notLowMana')&&s.mana>stats.manaCap*.5 || hasConditionalOnslaught(s,'maxEndurance')&&s.charges?.enabled&&s.charges.stacks.endurance.length===s.charges.cap.endurance || hasConditionalOnslaught(s,'fortify')&&s.fortifyTimer>0 || stats.onslaughtIfTotemSummoned&&recently(s,'totemSummon',4))) return true;
   if(stats.anyFlaskActive!==undefined&&stats.anyFlaskActive!==anyFlaskEffectActive(s))return true;
   const life=stats.uniqueLifeChecks;
-  if(life&&(life.low!==(!stats.chaosImmune&&s.playerHp<=stats.fullLife*.5)||life.full!==(s.playerHp>=stats.maxHp)))return true;
+  if(life&&(life.low!==(Boolean(stats.countAsLowLife)||(!stats.chaosImmune&&s.playerHp<=stats.fullLife*.5))||life.full!==(s.playerHp>=stats.maxHp||Boolean(stats.countAsFullLife))))return true;
   if(stats.rage!==s.rage.value)return true;
-  if(stats.rareOrUniqueEnemyNearby!==undefined&&stats.rareOrUniqueEnemyNearby!==Boolean((s.enemy?.isBoss||s.enemy?.rarity==='rare')&&s.enemy.hp>0))return true;
+  if(stats.rareOrUniqueEnemyNearby!==undefined&&stats.rareOrUniqueEnemyNearby!==Boolean(s.enemy?.isBoss&&s.enemy.hp>0))return true;
   const blindReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   if(stats.enemyBlindEvasionReduction!==blindReduction)return true;
   if(stats.targetOffenseConditionSignature!==undefined&&stats.targetOffenseConditionSignature!==targetOffenseSignature(s))return true;
@@ -414,7 +421,7 @@ function needsRefresh(s,stats){
   if(stats.windDancer&&stats.windDancerRecent!==(s.elapsed-(s.lastAttackHitAt??-10)<4))return true;
   if(stats.arrowDancing&&stats.arrowDancingProjectile!==((s.enemy?.distance??30)>10))return true;
   if(stats.lightRadiusFromEs&&stats.lightRadiusEsBucket!==Math.round(clamp(stats.barrierMax>0?(s.barrier||0)/stats.barrierMax:0,0,1)*10)-Math.round(clamp(stats.fullLife>0?s.playerHp/stats.fullLife:1,0,1)*10))return true;
-  return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5);
+  return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5||Boolean(stats.countAsLowLife));
 }
 // Placed banner identity + placed/lingering phase: aura stats depend
 // on it (Bannerman keeps the buff for a few seconds after expiry).
@@ -1571,15 +1578,34 @@ function applyRejuvenationTotemStats(s, result) {
 // {statsCache:false}) disables it for same-seed equivalence checks.
 const advancingStates=new WeakSet();
 const statsCache=new WeakMap();
+// Static fingerprint part (equipment/tree/jewels/...): stringifying the
+// whole equipment set on every getStats call cost ~25us x 11k calls in a
+// 600s simulation. Within one advanceGame these structures only change
+// by replacement (pantheon capture, map entry), never in place -- the
+// one in-place exception, Hungry Loop consuming a socketed support,
+// flips the dynamic socketed-gems part below. The cache is dropped when
+// advanceGame returns, so perform() mutations between advances (craft,
+// allocate, equip) are always re-fingerprinted.
+const staticFingerprintCache=new WeakMap();
+function staticFingerprint(s){
+  const refs=[s.ascAllocated,s.allocated,s.clusterAlloc,s.equipment,
+    s.jewels,s.pantheonUpgrades,s.labyrinths,s.activeMap?.item];
+  const hit=staticFingerprintCache.get(s);
+  if(hit&&hit.refs.every((ref,index)=>ref===refs[index]))return hit.text;
+  const text=JSON.stringify([s.ascAllocated,s.allocated,s.clusterAlloc,
+    s.equipment,s.jewels,s.pantheonUpgrades,s.labyrinths,
+    s.activeMap?.item?.tier,s.activeMap?.item?.mods?.map(mod=>mod.id)]);
+  staticFingerprintCache.set(s,{refs,text});
+  return text;
+}
 function statsFingerprint(s,context){
-  return JSON.stringify([
-    s.level,s.classId,s.ascendancy,s.ascAllocated,s.allocated,s.clusterAlloc,
+  return staticFingerprint(s)+'|'+JSON.stringify([
+    s.level,s.classId,s.ascendancy,
     // s.gems/s.gemQuality are projections of gemInstances + context
     // (below); stringifying both full catalogues cost more than it saved.
-    s.equipment,s.jewels,s.skillId,s.supports,s.socketSlot,
+    s.skillId,s.supports,s.socketSlot,
     s.flaskQuality,s.flaskEffect,s.stance,s.zoneId,s.riftTier,
-    s.bandit,s.pantheonMajor,s.pantheonMinor,s.pantheonUpgrades,s.labyrinths,s.bosses,
-    s.activeMap?.item?.tier,s.activeMap?.item?.mods?.map(mod=>mod.id),
+    s.bandit,s.pantheonMajor,s.pantheonMinor,s.bosses,
     // Only socketed instances feed the panel; the bag of dropped
     // instances grows all run and must not inflate the fingerprint.
     Object.values(s.equipment||{}).flatMap(item=>item?.sockets?.gemIds||[])
@@ -1599,8 +1625,16 @@ function statsFingerprint(s,context){
       s.playerAilments?.bleeds?.length],
     s.charges?.enabled,s.charges?.cap,
     s.charges?.stacks?Object.values(s.charges.stacks).map(stack=>stack.length):null,
+    // Enemy: only what the panel reads directly. Ailment booleans are
+    // covered by needsRefresh signatures stamped on the panel
+    // (targetOffense, passiveCombatChecks, unique/cluster/special-rules
+    // signatures); listing every ailment here flipped the fingerprint
+    // on bleed/decay expiry that no panel field consumes. Poison count
+    // stays: per-poison ascendancy lines and the >=5 line read it.
     s.enemy?[s.enemy.isBoss,s.enemy.rarity,s.enemy.hp>0,
-      (s.enemy.ailments||[]).map(ailment=>[ailment.kind,ailment.remaining>0])]:null,
+      Math.min(20,(s.enemy.ailments||[])
+        .filter(ailment=>ailment.kind==='poison'&&ailment.remaining>0)
+        .length)]:null,
     s.channelSkillId,Math.floor(s.channelSeconds||0),
     s.ascSys?[s.ascSys.gale,s.ascSys.bark,s.ascSys.fanatic,
       s.ascSys.fanaticUntil>s.elapsed,s.ascSys.unboundFury,
@@ -3230,6 +3264,14 @@ function calculateStats(s,inactiveEquipment={},context){
   // that are only final here; the mid-calculation stamp at the cluster
   // fold mismatched forever (barrier>half), disabling the stats cache.
   result.clusterMiscSignature=clusterMiscSignature(s,result);
+  // uniqueLifeChecks is stamped mid-calculation (first life-gated
+  // unique line) before countAsLowLife/countAsFullLife and final
+  // maxHp settle; re-stamp with final values so needsRefresh compares
+  // like with like instead of refreshing forever. Line gating above
+  // already used the mid-calculation stamp, panel unchanged.
+  if(result.uniqueLifeChecks)result.uniqueLifeChecks={
+    low:Boolean(result.onLowLife)||Boolean(result.countAsLowLife),
+    full:s.playerHp>=result.maxHp||Boolean(result.countAsFullLife)};
   result.uniqueSignaturesRelevant=hasUniqueSource(s);
   result.uniqueCondSignature=result.uniqueSignaturesRelevant
     ?uniqueConditionSignature(s,result):'';
@@ -6826,7 +6868,7 @@ export function advanceGame(s,seconds,options){
     return advanceGameLoop(s,seconds);
   advancingStates.add(s);
   try{return advanceGameLoop(s,seconds);}
-  finally{advancingStates.delete(s);}
+  finally{advancingStates.delete(s);staticFingerprintCache.delete(s);}
 }
 function advanceGameLoop(s,seconds){
   if(!Number.isFinite(seconds)||seconds<=0||!s.running)return;

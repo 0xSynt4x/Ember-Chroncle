@@ -15,21 +15,19 @@
 // Blinding Aura, Feast of Flesh, Glimpse of Eternity, Suspend in Time)
 // use the mechanics stated on the item line itself / PoE Wiki values
 // noted inline; nothing is estimated.
-import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {UNIQUE_SKILL_DATA} from '../data/unique-skill-data.mjs';
 import {DAMAGE_BASE,DAMAGE_INCREMENT,GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {outgoing} from './defense.mjs';
 import {random} from '../core/systems.mjs';
 import {resolvePobPersistentAuraGem} from '../skills/pob-persistent-effect-rules.mjs';
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
-import {POB_CORRUPTION_ROWS} from '../data/pob-corruption-data.mjs';
-const CORRUPTION_LINES=new Map(POB_CORRUPTION_ROWS.map(row=>[row[0],row[1]]));
+import {POB_UNIQUE_BY_ID,CORRUPTION_LINES_BY_ID as CORRUPTION_LINES} from '../items/unique-index.mjs';
 const GRANTED_AURA_NAMES=new Set(['Wrath','Anger','Hatred','Grace',
   'Determination','Discipline','Haste','Vitality','Clarity',
   'Malevolence','Zealotry','Pride','Purity of Fire','Purity of Ice',
   'Purity of Lightning','Purity of Elements']);
 
-const uniqueById=new Map(POB_UNIQUES.map(def=>[def.id,def]));
+const uniqueById=POB_UNIQUE_BY_ID;
 const clean=text=>String(text||'').replace(/\s+/g,' ').trim();
 const rollValue=(item,index)=>{
   const value=item?.uniqueValues?.[index]?.[0];
