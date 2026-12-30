@@ -76,6 +76,7 @@ import {damageView} from './ui/damage-view.mjs';
 import {renderCharacterSheet} from './ui/character-attributes-view.mjs';
 import {pobSidebarView} from './ui/pob-sidebar-view.mjs';
 import {gemWarehouseView,gemSelectionState,gemInstanceTip,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
+import {beginHeld,restoreHeld,stageHeld,unstageHeld,repairDuplicateEntities} from './ui/held-slot.mjs';
 import {escHtml as esc, percentText as pct, RARITY_NAMES as rarityNames, formatCompactZh} from './core/util.mjs';
 import {ASC_NODE_NAMES_ZH} from './data/display-names-zh.mjs';
 import {ascLineZh} from './data/asc-lines-zh.mjs';
@@ -286,7 +287,8 @@ function enterCharacter(next,id){
   if(migrationNotice)toast(migrationNotice);
 }
 function leaveCharacter(){
-  if(!save())return;
+  if(heldState)cancelHeld();
+  if(!flushSave())return;
   state=null;activeCharacterId=null;offline=null;pendingClass=null;closeModal();resetShop();renderCharacters();window.scrollTo({top:0,behavior:'instant'});
 }
 function renderCreation(){
@@ -734,7 +736,7 @@ function showBagSettings(){
 // 鼠标，再点放下（空格/交换/装备位/柜台），Esc 或右键取消放回；没有点击
 // 详情页，悬停对比保留，锁定/洗练等入口在右键菜单。
 // 移动本身走数据层 perform('grid-move')，界面只算显示坐标到存档坐标的映射。
-let dragState=null,heldState=null,suppressClickUntil=0;
+let dragState=null,heldState=null,suppressClickUntil=0,pointerLockUntil=0,moveFrame=null,pendingMove=null;
 // Touch-revealed skill socket board slot (tap equipment to show/hide);
 // kept across renders so socket/unsocket taps don't collapse the board.
 let touchSocketSlot=null;
@@ -769,7 +771,7 @@ function dragSource(el){
 }
 document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
-  if(heldState||e.target.closest?.('.item-menu,.flask-settings-btn'))return;
+  if(heldState||Date.now()<pointerLockUntil||e.target.closest?.('.item-menu,.flask-settings-btn'))return;
   const source=dragSource(e.target);if(!source)return;
   // PoE vendor shortcut: Ctrl+left-click (Cmd on Mac) a bag item/flask
   // while the shop is visible on the inventory page sells it, no
@@ -825,17 +827,49 @@ function startClone(d,e){
   if(d.kind==='gem')document.body.classList.add('gem-dragging');
   hideEquipmentTooltip();
 }
+function refreshMoveSurface(){
+  if(view==='inventory'){
+    const section=document.querySelector('.wardrobe');
+    if(section){section.outerHTML=renderInventory();equipmentHints.sync();syncShopbagTabs();}
+  }else if(view==='shop')renderShopPanel();
+  else if(view==='craft'){
+    const layout=document.querySelector('.craft-layout');
+    if(layout)layout.outerHTML=renderCraft();
+    equipmentHints.sync();
+  }else if(view==='maps')render();
+  if(dragState?.active)markDragSource(dragState);
+}
+function cancelHeld(){
+  const d=heldState||dragState;
+  if(d?.held){restoreHeld(state,d.held);d.held=null;scheduleSave();
+    if(d.wasStaged){const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
+      if(!list.includes(d.id))list.push(d.id);}
+    if(d.wasCraft)craftId=d.id;}
+  endDrag();refreshMoveSurface();
+}
 function pickUp(d,e){
+  if(!d.held){
+    d.held=beginHeld(state,d);
+    if(!d.held){toast('这件物品已不在原处。',true);dragState=null;return false;}
+    if(d.kind==='item')d.item=d.held.item;
+    if(d.kind==='flask')d.item=d.held.item;
+    if(d.kind==='map')d.item=d.held.item;
+    if(d.from==='shop'){const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
+      const at=list.indexOf(d.id);if(at>=0){list.splice(at,1);d.wasStaged=true;}}
+    if(d.center&&craftId===d.id){craftId=null;d.wasCraft=true;}
+  }
   heldState=d;dragState=d;
   startClone(d,e);
   document.body.classList.add('item-held');
+  refreshMoveSurface();
   updateDrag(e);
+  return true;
 }
 function endHeld(){
   if(!heldState)return;
-  heldState=null;
+  const d=heldState;heldState=null;
   document.body.classList.remove('item-held');
-  endDrag();
+  endDrag();refreshMoveSurface();
 }
 document.addEventListener('click',e=>{
   if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();}
@@ -875,7 +909,7 @@ function openItemMenu(source,e){
 }
 document.addEventListener('contextmenu',e=>{
   if(dragState?.ctrlSell)endDrag(); // right-click cancels an armed Ctrl sale
-  if(heldState){e.preventDefault();endDrag();return;}
+  if(heldState){e.preventDefault();cancelHeld();return;}
   const source=dragSource(e.target);
   if(!source||source.kind==='gem')return;
   e.preventDefault();openItemMenu(source,e);
@@ -903,6 +937,7 @@ function clearDragHints(){
 }
 function endDrag(){
   if(!dragState)return;
+  if(dragState.held){restoreHeld(state,dragState.held);dragState.held=null;scheduleSave();}
   clearTimeout(dragState.tabTimer);clearDragHints();
   dragState.clone?.remove();
   document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
@@ -1046,10 +1081,14 @@ window.addEventListener('pointermove',e=>{
   const d=dragState;if(!d)return;
   if(!d.active){
     if(Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<7)return;
-    d.ctrlSell=false; // dragged away: sale cancelled, normal drag now
-    startClone(d,{clientX:d.startX,clientY:d.startY});
+    d.ctrlSell=false;
+    if(!pickUp(d,{clientX:d.startX,clientY:d.startY}))return;
   }
-  e.preventDefault();updateDrag(e);
+  e.preventDefault();
+  pendingMove={clientX:e.clientX,clientY:e.clientY};
+  if(moveFrame)return;
+  moveFrame=requestAnimationFrame(()=>{moveFrame=null;
+    if(dragState?.active&&pendingMove)updateDrag(pendingMove);});
 });
 // 互换照原版：被换下的那件回到光标上继续拿着。元素不在当前页
 // （跨页交换）时用数据合成克隆源，原位副本照样隐藏。
@@ -1087,13 +1126,25 @@ function pickupSwapped(swap,e){
 function dropDrag(){
   const d=dragState,cell=d.cell;
   if(!cell)return false;
+  // Transaction commit: stage held entity only for synchronous action.
+  const restoreZones=['craft-stage','map-device','map-bag','shop','bag-return'];
+  if(d.held&&restoreZones.includes(cell.zone))restoreHeld(state,d.held);
+  else if(d.held)stageHeld(state,d.held);
+  const ok=dropDragCommit(d,cell);
+  if(ok){d.held=null;pointerLockUntil=Date.now()+150;scheduleSave();refreshMoveSurface();}
+  else if(d.held)unstageHeld(state,d.held);
+  return ok;
+}
+function dropDragCommit(d,cell){
+  if(!cell)return false;
   if(d.kind==='gem'){
     const verdict=cell.verdict;
     if(verdict.kind==='cancel')return false;
     const result=verdict.kind==='socket'
-      ?act('gem-socket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index,id:d.id})
-      :act('gem-unsocket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index});
-    if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);render();
+      ?act('gem-socket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index,id:d.id},{local:true})
+      :d.held?.origin?.type==='socket'?{ok:true,message:'已卸下宝石。'}
+      :act('gem-unsocket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index},{local:true});
+    if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);
       // Warehouse gem onto an occupied socket: displaced gem goes to
       // the cursor (PoE swap). Socket-to-socket swaps in place and
       // the cursor ends empty — never both socketed and held.
@@ -1110,16 +1161,15 @@ function dropDrag(){
     const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
     const at=list.indexOf(d.id);if(at>=0)list.splice(at,1);};
   if(cell.zone==='bag-return'){
-    if(d.from==='equip'&&!perform(state,'unequip',{id:d.id}).ok){toast('行囊已满，请先腾出一个位置。',true);return false;}
-    leaveBench();unstage();save();render();return true;
+    leaveBench();unstage();return true;
   }
-  if(cell.zone==='craft-stage'){craftId=d.id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;unstage();render();return true;}
+  if(cell.zone==='craft-stage'){craftId=d.id;craftGemId=null;repeatCraft=null;pendingCraftDiff=null;unstage();return true;}
   if(cell.zone==='map-device'){
-    selectedMapId=d.id;render();
+    selectedMapId=d.id;
     $('.selected-map')?.scrollIntoView({block:'start',behavior:'smooth'});
     return true;
   }
-  if(cell.zone==='map-bag'){if(selectedMapId===d.id)selectedMapId=null;render();return true;}
+  if(cell.zone==='map-bag'){if(selectedMapId===d.id)selectedMapId=null;return true;}
   if(cell.zone==='shop'){
     if(d.item?.protected===true){
       exchangeNotice=`${d.item.name} 已锁定，解锁后才能出售。`;
@@ -1131,30 +1181,29 @@ function dropDrag(){
     }
     const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
     if(!list.includes(d.id))list.push(d.id);
-    exchangeNotice='';renderShopPanel();return true;
+    exchangeNotice='';return true;
   }
   if(cell.zone==='equip'){
     if(state.equipment[cell.slot]?.id===d.id)return true; // 点回原位放下
     const old=state.equipment[cell.slot];
-    if((state.stash||[]).some(i=>i.id===d.id)&&!act('stash-take',{id:d.id}).ok)return false;
-    const ok=act('equip',{id:d.id,slot:cell.slot}).ok;
+    const ok=act('equip',{id:d.id,slot:cell.slot},{local:true}).ok;
     if(ok){unstage();if(old)d.swapPickup={kind:'item',id:old.id};}
     return ok;
   }
   if(cell.zone==='flask'){
     const old=state.flasks?.[Number(cell.slot)]?.flask;
     if(old?.id===d.id)return true;
-    const ok=act('flask-equip',{id:d.id,slot:Number(cell.slot)}).ok;
+    const ok=act('flask-equip',{id:d.id,slot:Number(cell.slot)},{local:true}).ok;
     if(ok){unstage();if(old)d.swapPickup={kind:'flask',id:old.id};}
     return ok;
   }
   // 落到行囊/仓库格位
   const {x,y,page}=cell.dataPos;
-  if(d.from==='bag'||d.from==='stash'||d.from==='shop'){
+  if(true){
     const conflict=cell.verdict.kind==='swap'?cell.verdict.conflicts?.[0]:null;
     const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
     if(!result.ok||result.message.includes('交换'))toast(result.message,!result.ok);
-    if(result.ok){leaveBench();unstage();save();render();
+    if(result.ok){leaveBench();unstage();
       if(conflict&&conflict.id!==d.id)
         d.swapPickup={kind:(state.flaskBag||[]).some(f=>f.id===conflict.id)?'flask':'item',id:conflict.id};}
     return result.ok;
@@ -1285,7 +1334,7 @@ document.addEventListener('pointerup',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&(heldState||dragState?.active||dragState?.ctrlSell)){
     if(dragState?.ctrlSell)suppressClickUntil=Date.now()+250;
-    endDrag();
+    cancelHeld();
   }
   closeItemMenu();
 });
@@ -1683,8 +1732,14 @@ function updateLive(){
   seenKills=state.kills;
 }
 function toast(message,error=false){clearTimeout(toastTimer);const el=$('#toast');el.textContent=message;el.className=`visible ${error?'error':''}`;el.setAttribute('aria-live',error?'assertive':'polite');try{if(el.showPopover&&!el.matches(':popover-open'))el.showPopover();}catch{}toastTimer=setTimeout(()=>{el.className='';try{el.hidePopover?.();}catch{}},error?5500:3500);}
-let saveError='';
+let saveError='',saveTimer=null,saveQueued=false;
+function scheduleSave(){saveQueued=true;clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{saveTimer=null;if(saveQueued&&!heldState){saveQueued=false;save();}},350);}
+function flushSave(){clearTimeout(saveTimer);saveTimer=null;saveQueued=false;return save();}
 function save(show=false,candidate=state){
+  if(candidate===state&&heldState?.held&&!show){scheduleSave();return true;}
+  if(candidate===state&&heldState?.held&&show)cancelHeld();
+  if(candidate===state)repairDuplicateEntities(state);
   if(formal||candidate?.sandbox){if(show)toast('沙盒不写入正式角色。');return false;}
   if(!state)return true;
   lastSave=Date.now();
@@ -1710,7 +1765,7 @@ function save(show=false,candidate=state){
 function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;document.body.classList.remove('show-sockets');hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
-function findItem(id){return state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
+function findItem(id){return (heldState?.held?.kind==='item'&&heldState.id===id?heldState.held.item:null)||state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
 function equipmentAffixes(item,trigger,advanced){
   let html=itemDetail(state,item,bagTarget(item),esc,{advanced}).html;
   if(lastCraftMarks?.id===item.id){
@@ -1807,7 +1862,7 @@ function riftControls(state){
 function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后退回上一区域 8 秒自动复苏，第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
-  if(result.ok){save();if(options.close)closeModal();render();}
+  if(result.ok){if(options.local){scheduleSave();}else save();if(options.close)closeModal();if(!options.local)render();}
   else if($('#modal').open){let message=$('#action-error');if(!message){message=document.createElement('p');message.id='action-error';message.className='red';message.setAttribute('role','alert');$('.modal-actions')?.before(message);}message.textContent=result.message;}
   return result;
 }
@@ -2397,8 +2452,8 @@ document.addEventListener('keydown',event=>{
   if(event.key.toLowerCase()==='f'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{});}
 });
 $('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeModal();}});
-window.addEventListener('pagehide',()=>{if(!document.hidden)save();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>OFFLINE_SETTLEMENT_THRESHOLD_SECONDS&&state.running){const result=estimateOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
+window.addEventListener('pagehide',()=>{if(heldState)cancelHeld();flushSave();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(heldState)cancelHeld();flushSave();}else if(state){const delta=(performance.now()-lastTick)/1000;lastTick=performance.now();if(delta>OFFLINE_SETTLEMENT_THRESHOLD_SECONDS&&state.running){const result=estimateOffline(state,delta);updateLive();save();showOffline(result);}else{advanceGame(state,delta);updateLive();}}});
 function showOffline(result){
   if(result.seconds<=0||(result.seconds<30&&state.running))return;
   const stopped=state.running?'':state.expedition.run?.camp?`第 ${state.expedition.run.depth} 站已攻克 · 战利品已封存`:state.log.at(-1)?.text||'营火暂停';
