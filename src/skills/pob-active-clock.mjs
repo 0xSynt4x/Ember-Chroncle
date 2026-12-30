@@ -44,6 +44,21 @@ export function scheduleActiveUse(state, action, options, repeats, exert, pool) 
     if (action.events.some(event => event.kind === 'replace-blade-timer')) {
       enemy.activeQueue = enemy.activeQueue.filter(other => other.instanceId !== instanceId);
     }
+    // Persistent instances cap/replace oldest instead of restacking a full
+    // tick sequence per recast (Cremation 3 geysers, Firestorm 3 storms,
+    // Tornado/Galvanic Field/Hydrosphere/Orb of Storms 1).
+    const instanceCaps = {'pob-cremation':3, 'pob-firestorm':3, 'pob-tornado':1,
+      'pob-galvanic-field':1, 'pob-hydrosphere':1, 'pob-orb-of-storms':1,
+      'pob-blade-vortex':1, 'pob-vaal-blade-vortex':1};
+    const cap = instanceCaps[action.id];
+    if (cap) {
+      const mine = enemy.activeQueue.filter(other => other.instanceId === instanceId);
+      const excess = mine.length - (cap - 1);
+      if (excess > 0) {
+        const drop = new Set(mine.slice(0, excess));
+        enemy.activeQueue = enemy.activeQueue.filter(other => !drop.has(other));
+      }
+    }
     timelines.set(cast, entries);
     enemy.activeQueue.push(cast);
   }
@@ -116,6 +131,7 @@ function validateInstanceState(id, state, level, quality, elapsed, plagueMaxPct 
     } else if (key === 'orbAges') {
       assertState(effectId.startsWith('StormBurst') && Array.isArray(value) && value.length <= 1024 && value.every(age => finite(age, 0, 3600)));
     } else if (key === 'fireTime') assertState(effectId === 'WinterOrb' && finite(value, 0, 10));
+    else if (key === 'plagueCountedPoison') assertState(effectId === 'PlagueBearer' && finite(value, 0, 1e12));
     else if (key === 'plague') assertState(effectId === 'PlagueBearer' && finite(value, 0,
       stats.corrosive_shroud_maximum_stored_poison_damage * (1 + plagueMaxPct)));
     else if (key === 'traumaUntil') assertState(limits.trauma && finite(value, 0, elapsed + 3600));
@@ -131,8 +147,8 @@ function validParts(parts) {
 function validateSnapshot(id, options, elapsed) {
   const flags = ['includePackets','stanceChanged','fullLifeEnemy','attached','bleeding','burning','stunned','sphereShocked',
     'sphereFrozen','hexed','closeRange','secondForm','castOnFrostbolt','shatter','detonate','infect','activation','expired',
-    'detached','release','onHit','waveOnly','consecratedGround','enemyDied','noPierceForkChain'];
-  const counts = ['additionalProjectiles','additionalChains','lingeringBlades','frostbolts','nearbyAllies','releaseCaught','activeTotems','intensity','cursesApplied'];
+    'detached','release','onHit','waveOnly','consecratedGround','enemyDied','noPierceForkChain','maxRange'];
+  const counts = ['additionalProjectiles','additionalChains','lingeringBlades','frostbolts','nearbyAllies','releaseCaught','activeTotems','intensity','cursesApplied','steelAmmo','stormArrows','steps'];
   const values = ['extraElementChaos','extraNonChaosChaos','armour','maxLife','maxMana','maxEnergyShield','life','mana','unreservedMana','intelligence',
     'corpseLife','rage','bloodCharges','igniteRate','inflictedPoison','plagueBearerMaxPct','elementalAilments','shockPct','chillPct','pendingBursts','channelSeconds',
     'manaSpentPerRune','extraCorpseRoll','preserveChargeRoll','preserveHexRoll','onCastRoll','ruinRoll','absorbedDamage','enemyMaxLife'];
@@ -221,6 +237,6 @@ export function validateActiveClock(state, contexts) {
     assertState(dot && dot.type === effect.type && dot.repeatPolicy === effect.repeatPolicy && dot.maxStacks === effect.maxStacks
       && (dot.duration === null ? effect.remaining === null && effect.duration === null : finite(effect.remaining,0,effect.duration) && finite(effect.duration,0,3600))
       && (effect.damageType === effect.type || ['decay','caustic'].includes(effect.kind)) && typeof effect.ground === 'boolean');
-    if (effect.stage !== undefined) assertState(dot.stageCountStat && integer(effect.stage, 8) && effect.stage > 0);
+    if (effect.stage !== undefined) assertState(effect.stage === 0 || (dot.stageCountStat || effect.maxStages) && integer(effect.stage, Math.max(8, effect.maxStages || 0)) && effect.stage > 0);
   }
 }

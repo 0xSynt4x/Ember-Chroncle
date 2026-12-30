@@ -105,6 +105,7 @@ export {pointBlankMore} from './systems.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/pob-persistent-effect-rules.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
+import {sourceIncreasedDamage} from '../skills/pob-active-source.mjs';
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
 import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
@@ -1181,7 +1182,8 @@ function deploymentForAction(s, stats) {
   if (!evidence && !convertedKind && !ancestral) return null;
   const kind = ancestral ? 'totem' : evidence?.kind ?? convertedKind;
   const durationKey = kind === 'brand'
-    ? 'base_skill_effect_duration'
+    ? (context.instance.definitionId === 'pob-wintertide-brand'
+      ? 'base_secondary_skill_effect_duration' : 'base_skill_effect_duration')
     : 'base_' + kind + '_duration';
   const quality = context.instance.quality + context.qualityBonus;
   const effects = profile ? resolvePersistentDeployment(profile.id, profile.level, quality) : null;
@@ -1280,6 +1282,13 @@ function deploymentForAction(s, stats) {
         : TRAP_TRIGGER_DELAY)
       : kind === 'mine' ? (effects?.detonationDelay
           ?? (stats.mineSupport?.detonationMs ? stats.mineSupport.detonationMs / 1000 : .25))
+      : kind === 'brand'
+        // Brand activation frequency is the gem's sigil repeat frequency,
+        // not the cast interval (Storm/Penance 0.5s, Armageddon 1.5s,
+        // Wintertide 0.25s), scaled by activation-frequency modifiers.
+        ? Math.max(.01, (stats.sourceSkillStats?.base_sigil_repeat_frequency_ms ?? 500) / 1000
+          / (1 + (stats.brandActivationFrequencyPct || 0))
+          / (stats.brandActivationMore || 1))
       : (periodic
       ? stats.interval / (focused?.attackSpeedMore ?? 1)
           / (ancestral?.attackSpeedFactor ?? 1) : null),
@@ -1303,6 +1312,12 @@ function deploymentForAction(s, stats) {
   }
   // Trap/mine caps: placing past the limit removes the oldest first
   // (original behaviour), it never blocks the throw.
+  if (kind === 'brand') {
+    // One brand attached per enemy (+additional brands / Runebinder);
+    // recasting replaces the oldest attached brand instead of stacking.
+    const brandCap = 1 + Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0);
+    trimDeployments(s, 'brand', brandCap);
+  }
   if (kind === 'totem')
     trimTotemDeployments(s, context.instance.id, totemLimit);
   if (kind === 'trap') trimDeployments(s, 'trap', stats.trapLimitTotal);
@@ -2267,8 +2282,17 @@ function calculateStats(s,inactiveEquipment={},context){
   // hit, ailments and triggerBase all read it). Spells keep added
   // damage scaled by effectiveness against their level-row hit.
   const weaponSkill=isAttack&&!isMinion&&nativeBase?.weaponMultiplier!=null;
-  const addedScale=weaponSkill?1:addedEffectiveness;
   result.weaponMultiplier=weaponSkill?nativeBase.weaponMultiplier:1;
+  // Panel bases are pre-weaponMultiplier (skillMultiplier carries it once),
+  // so added damage enters at effectiveness/weaponMultiplier: the panel hit
+  // then settles weapon x multiplier + added x effectiveness, matching the
+  // segment path instead of added x weaponMultiplier.
+  const addedScale=weaponSkill?addedEffectiveness/Math.max(.01,result.weaponMultiplier):addedEffectiveness;
+  result.sourceSkillIncreasedDamage=sourceIncreasedDamage({stats:nativeBase?.resolvedStats||{}});
+  result.sourceFireDotMultiplier=(nativeBase?.resolvedStats?.['fire_dot_multiplier_+']||0)/100;
+  result.sourceColdDotMultiplier=(nativeBase?.resolvedStats?.['cold_dot_multiplier_+']||0)/100;
+  result.sourceAreaOfEffectPct=(nativeBase?.resolvedStats?.['base_skill_area_of_effect_+%']||0)/100;
+  result.sourceProjectileSpeedPct=(nativeBase?.resolvedStats?.['base_projectile_speed_+%']||0)/100;
   Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result),configurable:true});
   if(s.charges.enabled&&(result.usesChargeMods||result.usesChargeScaling)){
     result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
@@ -2794,6 +2818,8 @@ function calculateStats(s,inactiveEquipment={},context){
   result.additionalProjectiles += support.additionalProjectiles || 0;
   result.additionalProjectiles += result.socketedExtraProjectiles || 0;
   result.areaOfEffectPct += support.areaOfEffectPct || 0;
+  result.areaOfEffectPct += result.sourceAreaOfEffectPct || 0;
+  result.projectileSpeedPct += result.sourceProjectileSpeedPct || 0;
   // Slavedriver's Hand: trap-used skills gain area.
   if (result.trapMode) result.areaOfEffectPct += result.trapAreaOfEffectPct || 0;
   // Deerstalker: movement speed window after throwing a trap.
@@ -2886,9 +2912,17 @@ function calculateStats(s,inactiveEquipment={},context){
     ? nativeBase?.resolvedStats?.[skill.effects.virtualCorpseFirePerMilleStat] : undefined;
   const virtualCorpseFire=Number.isFinite(virtualCorpsePerMille)
     ? monsterStats(currentArea(s),false,s.activeMap?0:s.riftTier).maxHp*virtualCorpsePerMille/1000 : 0;
-  const chaosBase=addedElement('chaos','attackChaos')+(nativeParts.chaos||0),spellPhysicalBase=isAttack||isMinion?0:((result.spellMin||0)+(result.spellMax||0))/2*addedEffectiveness;
-  const fireBase=addedElement('fire','attackFire')+(nativeParts.fire||0)+virtualCorpseFire;
-  const coldBase=addedElement('cold','attackCold')+(nativeParts.cold||0);
+  // Local weapon elemental damage is weapon base (x weaponMultiplier via
+  // skillMultiplier), not added damage: undo the addedScale it rode in on.
+  const localElemental=type=>{
+    if(!weaponSkill)return 0;
+    const hand=result.weaponHands?.[0]; if(!hand)return 0;
+    const key='attack'+type[0].toUpperCase()+type.slice(1);
+    return ((hand[key+'Min']||0)+(hand[key+'Max']||0))/2*(1-addedScale);
+  };
+  const chaosBase=addedElement('chaos','attackChaos')+localElemental('chaos')+(nativeParts.chaos||0),spellPhysicalBase=isAttack||isMinion?0:((result.spellMin||0)+(result.spellMax||0))/2*addedEffectiveness;
+  const fireBase=addedElement('fire','attackFire')+localElemental('fire')+(nativeParts.fire||0)+virtualCorpseFire;
+  const coldBase=addedElement('cold','attackCold')+localElemental('cold')+(nativeParts.cold||0);
   if(result.magebane)result.suppression+=Math.floor(result.dexterity/15)*.01;
   if(result.onslaughtActive){
     result.evasionRatingPct+=(result.onslaughtEvasionPct||0);
@@ -2978,7 +3012,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.attackLightningMin=(result.attackLightningMin||0)+accuracySteps*result.attackLightningPer200AccuracyMin;
     result.attackLightningMax=(result.attackLightningMax||0)+accuracySteps*result.attackLightningPer200AccuracyMax;
   }
-  const lightningBase=addedElement('lightning','attackLightning')+(nativeParts.lightning||0);
+  const lightningBase=addedElement('lightning','attackLightning')+localElemental('lightning')+(nativeParts.lightning||0);
   if(isAttack){
     result.damage+=(result.attackDamage+(result.attackMin+result.attackMax)/2)*addedScale;
     if(s.equipment.weapon?.weaponType==='bow')result.damage+=(result.bowAttackMin+result.bowAttackMax)/2*addedScale;
@@ -3041,9 +3075,16 @@ function calculateStats(s,inactiveEquipment={},context){
       result.chainedGainActive=1;
     }
   }
-  const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0);
+  const sourceInc=result.sourceSkillIncreasedDamage||{};
+  const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0)
+    +(sourceInc.all||0)+(isAttack?sourceInc.attack||0:0)+(isSpell?sourceInc.spell||0:0)
+    +(isMelee?sourceInc.melee||0:0)+(skill.tags.includes('投射物')?sourceInc.projectile||0:0)
+    +(skill.tags.includes('范围')?sourceInc.area||0:0);
   result.globalIncrease=globalIncrease;
-  const hitSupport=addedScale===1?support:{...support,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
+  const mergedIncreased={...support.increased};
+  for(const [key,value] of Object.entries(sourceInc))mergedIncreased[key]=(mergedIncreased[key]||0)+(value||0);
+  const panelSupport={...support,increased:mergedIncreased};
+  const hitSupport={...panelSupport,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
   const spread=key=>((result[key+'Max']||0)-(result[key+'Min']||0))/2;
   const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedScale;
   const physicalSpread=(nativeBase?.spread||0)+(result.physicalSpread||0)+
@@ -3152,7 +3193,14 @@ function calculateStats(s,inactiveEquipment={},context){
     result.skillMultiplier *= 1 + (more || 0);
   }
   const ailmentScale=result.skillMultiplier*skill.power*genericMoreFactor;
-  result.ailmentRates=calculateAilmentRates({packets:basePackets,skill,support,result,genericIncrease:baseDamagePct});
+  result.ailmentRates=calculateAilmentRates({packets:basePackets,skill,support:panelSupport,
+    result:Object.assign(Object.create(result),{
+      poisonDotMultiplier:(result.poisonDotMultiplier||0)+((nativeBase?.resolvedStats?.['poison_dot_multiplier_+']||0)/100),
+      fireDotMultiplier:(result.fireDotMultiplier||0)+(result.sourceFireDotMultiplier||0),
+      coldDotMultiplier:(result.coldDotMultiplier||0)+(result.sourceColdDotMultiplier||0)}),
+    genericIncrease:baseDamagePct+(sourceInc.all||0)+(isSpell?sourceInc.spell||0:0)
+      +(isAttack?sourceInc.attack||0:0)+(skill.tags.includes('投射物')?sourceInc.projectile||0:0)
+      +(skill.tags.includes('范围')?sourceInc.area||0:0)+(sourceInc.burn||0)});
   for(const kind of Object.keys(result.ailmentRates))result.ailmentRates[kind]*=ailmentScale;
   if(result.elementalOverloadActive)result.ailmentRates.ignite*=1.4;
   if(result.elementalMoreFactor)result.ailmentRates.ignite*=result.elementalMoreFactor;
@@ -3171,7 +3219,10 @@ function calculateStats(s,inactiveEquipment={},context){
   if(nativeDot){
     const type=nativeDot.type||'chaos',isElement=['fire','cold','lightning'].includes(type);
     const increased=baseDamagePct+(result[`${type}Pct`]||0)+(result[`${type}DotPct`]||0)+(skill.tags.includes('范围')?result.areaPct:0)+(nativeDot.spellDamage&&!isMinion?result.spellDamagePct:0)+(nativeDot.projectileDamage?result.projectilePct:0)+(isElement?result.elementalDamagePct:0)+result.dotPct+
-      (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0);
+      (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0)
+      +(sourceInc.all||0)+(sourceInc[type]||0)+(sourceInc.dot||0)+(type==='fire'?sourceInc.burn||0:0)
+      +(skill.tags.includes('范围')?sourceInc.area||0:0)+(nativeDot.spellDamage?sourceInc.spell||0:0)
+      +(nativeDot.projectileDamage?sourceInc.projectile||0:0)+(isElement?sourceInc.elemental||0:0);
     let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1)*(support.dotTyped?.[type]||1);
     more*=(1+(result[`${type}MorePct`]||0))*(isElement?1+(result.elementalMorePct||0):1)*(type==='physical'?1+(result.physicalDotMorePct||0):1);
     if(isElement)more*=support.more?.elemental||1;
@@ -3179,7 +3230,30 @@ function calculateStats(s,inactiveEquipment={},context){
     if(nativeDot.projectileDamage)more*=support.projectileMore||1;
     if(type==='fire')more*=support.igniteMore||1;
     const suppressed=!allowsDamage(result,type)||(support.brutality&&type!=='physical')||(support.voidManip&&isElement);
-    result.nativeDotRate=suppressed?0:Math.max(0,(nativeBase?.dot||0)*skill.power*(1+increased)*more*genericMoreFactor*dotMultiplier(result,type)*(result.elementalOverloadActive&&isElement?1.4:1));
+    let nativeDotBase=nativeBase?.dot||0;
+    const srcStats=nativeBase?.resolvedStats||{};
+    if(skill.id==='pob-righteous-fire')
+      nativeDotBase=(result.fullLife*(srcStats['base_righteous_fire_%_of_max_life_to_deal_to_nearby_per_minute']||0)
+        +result.barrierMax*(srcStats['base_righteous_fire_%_of_max_energy_shield_to_deal_to_nearby_per_minute']||0))/6000;
+    else if(skill.id==='pob-vaal-righteous-fire')
+      nativeDotBase=(result.fullLife+result.barrierMax)
+        *((srcStats['vaal_righteous_fire_life_and_es_%_to_lose_on_use']||0)/100)
+        *((srcStats['vaal_righteous_fire_life_and_es_%_as_damage_per_second']||0)/100);
+    else if(skill.id==='pob-flame-wall')
+      nativeDotBase=(srcStats.secondary_base_fire_damage_to_deal_per_minute||0)/60;
+    else if(skill.id==='pob-plague-bearer') nativeDotBase=0;
+    // Steady-state stage factor: Scorching Ray full stages, Wintertide 20.
+    let stageFactor=1;
+    if(nativeDot.stageCountStat&&srcStats[nativeDot.stageCountStat]>1)
+      stageFactor=1+(srcStats[nativeDot.stageCountStat]-1)
+        *(1+(srcStats[nativeDot.stageDamageStat]||0)/100);
+    if(skill.id==='pob-wintertide-brand')
+      stageFactor=1+.2*(srcStats.winter_brand_max_number_of_stages||20);
+    result.nativeDotRate=suppressed?0:Math.max(0,nativeDotBase*stageFactor*skill.power*(1+increased)*more*genericMoreFactor
+      *dotMultiplier(Object.assign(Object.create(result),{
+        fireDotMultiplier:(result.fireDotMultiplier||0)+(result.sourceFireDotMultiplier||0),
+        coldDotMultiplier:(result.coldDotMultiplier||0)+(result.sourceColdDotMultiplier||0)}),type)
+      *(result.elementalOverloadActive&&isElement?1.4:1));
     const skillQuality=effectiveGemQuality(s,skill.id,result,layout);
     const baseDuration=nativeDot.durationStat?(result.sourceSkillStats?.[nativeDot.durationStat]??0)/1000:nativeDot.duration||0;
     result.nativeDotDuration=Math.max(0,(baseDuration+(nativeDot.qualityDuration||0)*skillQuality)*support.duration*(1+result.skillDurationPct)*(result.socketedDurationFactor??1)*(result.skillDurationFactor??1));
@@ -3310,6 +3384,14 @@ function calculateStats(s,inactiveEquipment={},context){
   result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage)
     * genericMoreFactor;
   if(isAttack&&!isMinion)result.skillMultiplier*=1+result.rageAttackMore;
+  result.plaguePoisonMore=s.plagueIncubatingUntil>s.elapsed?(s.plaguePoisonMore||1):1;
+  const rfSpellMore=(s.righteousFire?.spellMore||1)
+    *(s.vaalRighteousFireUntil>s.elapsed?(s.vaalRighteousFireSpellMore||1):1);
+  if(rfSpellMore!==1&&skill.tags.includes('法术')&&!isMinion){
+    result.skillMultiplier*=rfSpellMore;
+    if(nativeDot?.spellDamage)result.nativeDotRate*=rfSpellMore;
+    result.castSpeed=(1+result.castSpeed)*(s.righteousFire?.castSpeedMore||1)-1;
+  }
   result.triggerBase=result.damage*result.skillMultiplier*skill.power;
   uniqueSystemsFinalStats(s,skill,result);
   result.resistance=(result.fireResistance+result.coldResistance+result.lightningResistance)/3;
@@ -3467,7 +3549,10 @@ function calculateStats(s,inactiveEquipment={},context){
   result.packLead=clamp(scouting+.35*coverage+.1*extra,0,Math.min(.5,result.interval/2));
   // Long-run direct damage over the 3- and 5-action cycles. HP, target
   // ailments and temporary effects are reported separately in telemetry.
-  const sourceHits = result.mine ? mineHitCount(result.mine, result.additionalProjectiles, 0) : Math.max(1,skill.effects?.repeat||1);
+  if(skill.effects?.distinctSegments)
+    result.packExtraMultiplier=(result.packExtraMultiplier||0)+skill.effects.distinctSegments*.25;
+  const sourceHits = result.mine ? mineHitCount(result.mine, result.additionalProjectiles, 0)
+    : Math.max(0,skill.effects?.panelRepeat ?? Math.max(1,skill.effects?.repeat||1));
   const repeats=(support.repeatMultipliers||Array(support.repeat).fill(1)).reduce((sum,value)=>sum+value,0)*sourceHits
     +(isAttack?(result.attackRepeatBonus||0):0);
   const critMultiForDps=result.elementalOverload?1:result.critMulti;
@@ -3558,6 +3643,10 @@ function calculateStats(s,inactiveEquipment={},context){
           {extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0});
         deployInterval=result.interval
           /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1);
+      }else if(skill.tags.includes('烙印')){
+        deployCount=1+Math.floor(result.additionalBrands||0)+(result.runebinder?1:0);
+        deployInterval=Math.max(.01,(result.sourceSkillStats?.base_sigil_repeat_frequency_ms??500)/1000
+          /(1+(result.brandActivationFrequencyPct||0))/(result.brandActivationMore||1));
       }else if(skill.tags.includes('图腾')
         ||pobGemDeploymentProfile(skill.id)?.deploymentEvidence
           ?.some(entry=>entry.kind==='totem'&&entry.relationship==='direct')){
@@ -3689,7 +3778,9 @@ function calculateStats(s,inactiveEquipment={},context){
           *(1+result.igniteDurationPct+result.elementalAilmentDurationPct+(result.ailmentDurationPct||0))
           *(1-(result.igniteDurationLessPct||0))/(1+result.igniteFaster);
         const cap=(result.voraciousFlame?2:1)+(result.additionalIgnites||0);
-        parts.ignite=result.ailmentRates.ignite*critScale
+        const igniteCritScale=chance>0
+          ?(roll*(1-critEff)+critEff*1.5)/chance:1;
+        parts.ignite=result.ailmentRates.ignite*igniteCritScale
           *Math.min(stacks(chance,duration),cap)
           *dotScale*result.dotMitigation.fire;
       }
@@ -6062,7 +6153,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if ((deploymentPulse?.trap || deploymentPulse?.mine)
       && e?.bearTrapUntil > s.elapsed && e.bearTrapTakenPct)
     support = {...support, hitMore:(support.hitMore || 1) * (1 + e.bearTrapTakenPct)};
-  if(!deploymentPulse)deploymentForAction(s,stats);
+  const placedDeployment=!deploymentPulse?deploymentForAction(s,stats):null;
   if(isAutomaticMinionAction(s)){
     castAutomaticMinionAction(s,stats,(enemy,kind,amount,sourceUnitId)=>recordDamage(enemy,kind,amount,sourceUnitId));
     return true;
@@ -6125,7 +6216,9 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if(isAttack&&!deploymentPulse&&stats.attackRepeatBonus)
       for(let i=0;i<stats.attackRepeatBonus;i++)repeats.push(1);
     if (isAttack && stats.dualWielding) s.weaponSwingIndex = 1 - s.weaponSwingIndex;
-    executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
+    // Brand cast only attaches; activation pulses settle.
+    if (placedDeployment?.kind !== 'brand')
+      executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage);
     if (skill.id === 'pob-bane') { applyCurseGems(s, stats, 'bane'); resolveDoomBlasts(s, stats, recordDamage); }
     if (!deploymentPulse) {
       if (isAttack && s.recent.crit === s.elapsed) fireTrigger(s, 'crit', recordDamage);
@@ -6621,7 +6714,9 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
         support = supportBonuses(s, stats);
       }
       let result;
-      if (segment) {
+      // Distinct-target segments cannot shotgun the leader; they feed pack
+      // coverage through packExtraMultiplier in getStats instead.
+      if (segment && segment.targetScope !== 'distinct') {
         const hit = activeHitStats(stats, support, skill, segment);
         result = settleCombatHit(s, hit.stats, support, hit.skill, recordDamage, {
           hit:segment.index, weaponHand:Number(cast.options.hand === 'off'), repeatScale,
@@ -6633,7 +6728,13 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
         if (result?.crit) critical = true;
       }
       for (const dot of dots) {
+        if (segment?.targetScope === 'distinct' && dot.requiresHit) continue;
         if (!dot.requiresHit || result) inflictActiveDot(s, stats, skill, support, dot, repeatScale);
+      }
+      if (result && s.corruptingFever?.until > s.elapsed
+          && skill.id !== 'pob-corrupting-fever' && s.corruptingFever.dot) {
+        inflictActiveDot(s, stats, skill, support, s.corruptingFever.dot, 1,
+          s.corruptingFever.instanceId);
       }
     }
   }
@@ -6641,13 +6742,18 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
 
 function activeTimerFor(s, event, action, options, repeats, exert, pool) {
   const duration=event.duration ?? action.duration;
-  if (event.kind !== 'orb' || !Number.isFinite(event.interval) || event.interval <= 0 ||
+  const timerKinds = new Set(['orb','lightning-orb','mirages','ragestorm',
+    'capture-projectiles','wait-for-shock','volley']);
+  if (!timerKinds.has(event.kind)) return;
+  const interval = event.interval ?? (event.kind === 'lightning-orb' ? .5
+    : event.kind === 'mirages' ? .5 : event.kind === 'wait-for-shock' ? .25 : null);
+  if (!Number.isFinite(interval) || interval <= 0 ||
       duration !== null && (!Number.isFinite(duration) || duration <= 0)) return;
   const enemy = s.enemy;
   enemy.activeTimers ??= [];
   const instanceId = s.activeGemInstanceId;
   enemy.activeTimers.push({instanceId,id:action.id,kind:event.kind,at:s.elapsed,
-    nextAt:s.elapsed+event.interval,until:duration === null ? null : s.elapsed+duration,interval:event.interval,
+    nextAt:s.elapsed+interval,until:duration === null ? null : s.elapsed+duration,interval,
     remaining:Number.isSafeInteger(event.remaining)?event.remaining:1000,options:{...options},repeats:[...repeats],
     exert:{...exert},pool,actionCount:s.actionCount});
 }
@@ -6699,6 +6805,10 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
         const shield = Math.min(s.barrier,cost);
         s.barrier -= shield;
         s.playerHp = Math.max(1,s.playerHp-(cost-shield));
+        if (event.spellMore) {
+          s.vaalRighteousFireUntil = s.elapsed + (event.duration || 4);
+          s.vaalRighteousFireSpellMore = event.spellMore;
+        }
         break;
       }
       case 'self-damage':
@@ -6726,8 +6836,23 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
         s.activeSkillGuard = {instanceId,id:action.id,capacity:event.capacity,remaining:event.capacity,
           fraction:event.fraction,until:s.elapsed+event.duration};
         break;
+      case 'self-burn':
+        s.righteousFire = {instanceId, rate:event.rate, spellMore:event.spellMore,
+          castSpeedMore:event.castSpeedMore};
+        break;
       case 'on-hit-buff':
+        s.corruptingFever = {instanceId, until:s.elapsed + (event.duration || 6),
+          refreshLifeSpent:event.refreshLifeSpent,
+          dot:action.dots?.find(dot => dot.levelStat?.includes('blood_surge')) || action.dots?.[0]};
+        break;
+      case 'projectile-added-fire':
+        s.flameWallAddedFire = {minimum:event.minimum, maximum:event.maximum,
+          until:s.elapsed + (event.duration || 0)};
+        break;
       case 'incubating':
+        s.plagueIncubatingUntil = s.elapsed + 2;
+        s.plaguePoisonMore = event.poisonMore || 1;
+        break;
       case 'death-debuff':
       case 'rune':
       case 'capture-projectiles':
@@ -6762,6 +6887,20 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
         enemy.activeEvents.push({instanceId,id:action.id,...event,until:Number.isFinite(event.duration)?s.elapsed+event.duration:null});
     }
   }
+}
+
+function noteActiveStateLinks(s, action) {
+  const enemy = s.enemy;
+  if (!enemy) return;
+  if (action.id === 'pob-frost-bolt')
+    enemy.frostbolts = Math.min(10, (enemy.frostbolts || 0)
+      + Math.max(1, action.segments.length));
+  if (action.id === 'pob-ice-nova' || action.id === 'pob-vortex')
+    enemy.frostbolts = 0;
+  if (action.id === 'pob-ethereal-knives' || action.id === 'pob-bladefall')
+    enemy.lingeringBlades = Math.min(50, (enemy.lingeringBlades || 0)
+      + Math.max(1, action.segments.length));
+  if (action.id === 'pob-blade-blast') enemy.lingeringBlades = 0;
 }
 
 function advanceActiveTimers(s, byInstance, recordDamage) {
@@ -7524,6 +7663,7 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
   const {cast, entries} = scheduleActiveUse(s, action, options, repeats, exert, pool);
   settleActiveEntries(s, stats, support, cast, entries, recordDamage);
   applyActiveEvents(s, stats, action, options, repeats, exert, pool);
+  noteActiveStateLinks(s, action);
 }
 
 function advanceActiveActions(s, contexts, recordDamage) {
@@ -8018,6 +8158,13 @@ function advanceGameLoop(s,seconds){
     }
     advanceActiveActions(s,gemContexts,recordDamage);
     if(e.hp<=0){if(killEnemy(s,getStats(s),{playerKill:true})){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
+    if (s.righteousFire?.rate > 0 && s.playerHp > 1) {
+      const burn = s.righteousFire.rate * dt
+        * Math.max(0, 1 - (stats.resistance?.fire ?? .75));
+      const absorbed = Math.min(s.barrier, burn);
+      s.barrier -= absorbed;
+      s.playerHp = Math.max(1, s.playerHp - (burn - absorbed));
+    }
     const effects=e.ailments||[];
     let dotKill;
     const dotDamage=(rate,seconds,kind,offset=0,damageType,sourceUnitId)=>{
@@ -8042,14 +8189,14 @@ function advanceGameLoop(s,seconds){
       if(lost>0)s.lastDot={raw,mitigated,amount:lost,at:s.elapsed};
       e.hp=Math.max(0,e.hp-lost);recordDamage(e,'dot',lost,sourceUnitId,undefined,dotFloatCategory(kind,damageType));
     };
-    const dotGroup=a=>a.kind==='native-dot'?`${a.kind}:${a.damageType}:${a.repeatPolicy==='stacking'?a.sourceActionId:'strongest'}`:a.kind;
+    const dotGroup=a=>a.kind==='native-dot'?`${a.kind}:${a.damageType}:${a.sourceActionId||''}:${a.levelStat||''}:${a.repeatPolicy||''}`:a.kind;
     for(const group of new Set(effects.map(dotGroup))){
       const same=effects.filter(a=>dotGroup(a)===group).sort((a,b)=>b.rate-a.rate);
       const {kind,damageType}=same[0];
       const limit=kind==='corrupted-blood'?10:kind==='poison'?Infinity:kind==='bleed'&&stats.crimsonDance?8:kind==='ignite'?(stats.voraciousFlame?2:1)+(stats.additionalIgnites||0):kind==='native-dot'&&same[0].repeatPolicy==='stacking'?same[0].maxStacks:1;
       const times=[...new Set([0,dt,...same.filter(a=>a.remaining>0&&a.remaining<dt).map(a=>a.remaining)])].sort((a,b)=>a-b);
       for(let i=1;i<times.length;i++){
-        const active=same.filter(a=>a.remaining>times[i-1]).slice(0,limit);
+        const active=same.filter(a=>a.remaining===null||a.remaining>times[i-1]).slice(0,limit);
         const rate=active.reduce((sum,a)=>sum+a.rate,0);
         const minionOwned=active.length>0&&active.every(a=>Number.isSafeInteger(a.sourceUnitId)&&a.sourceUnitId>0);
         const sourceUnitId=minionOwned&&active.every(a=>a.sourceUnitId===active[0].sourceUnitId)?active[0].sourceUnitId:
@@ -8075,13 +8222,13 @@ function advanceGameLoop(s,seconds){
     const ruptureExpire=1+.25*(e.ruptures||[])
       .filter(remaining=>remaining>0).length;
     for(const effect of effects)
-      effect.remaining=Math.max(0,effect.remaining
+      if(effect.remaining!==null)effect.remaining=Math.max(0,effect.remaining
         -dt*(effect.kind==='bleed'?ruptureExpire:1));
     if(e.ruptures?.length)
       e.ruptures=e.ruptures.map(remaining=>remaining-dt)
         .filter(remaining=>remaining>0);
     ageImpaleWither(e,dt,stats);
-    e.ailments=(e.ailments||[]).filter(a=>a.remaining>0);
+    e.ailments=(e.ailments||[]).filter(a=>a.remaining===null||a.remaining>0);
     if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const stunned=(e.stun||0)>0,chilled=(e.chillTime||0)>0;
     e.stun=Math.max(0,(e.stun||0)-dt);e.chillTime=Math.max(0,(e.chillTime||0)-dt);e.shockTime=Math.max(0,(e.shockTime||0)-dt);
@@ -10499,7 +10646,7 @@ export function deserializeGame(text){
     if (e.mineHits !== undefined && (!Number.isSafeInteger(e.mineHits) || e.mineHits < 0)) throw Error('地雷命中计数无效。');
     if(!Number.isInteger(e.actions)||!finite(e.actions,0,1e12)||!Array.isArray(e.ailments)||e.ailments.length>4096)throw Error('敌人状态无效。');
     for(const a of e.ailments){
-      if(!['poison','bleed','ignite','burn','decay','caustic','native-dot','corrupted-blood'].includes(a.kind)||!finite(a.rate,0,1e9)||!finite(a.remaining,0,20))throw Error('持续伤害无效。');
+      if(!['poison','bleed','ignite','burn','decay','caustic','native-dot','corrupted-blood'].includes(a.kind)||!finite(a.rate,0,1e9)||!(finite(a.remaining,0,20)||(a.remaining===null&&a.kind==='native-dot'&&a.sourceActionId==='pob-righteous-fire')))throw Error('持续伤害无效。');
       if(a.sourceUnitId!==undefined&&(!Number.isSafeInteger(a.sourceUnitId)||a.sourceUnitId<1))throw Error('持续伤害来源无效。');
       if(a.damageType!==undefined&&!['physical','fire','cold','lightning','chaos'].includes(a.damageType)||
         a.kind==='native-dot'&&(!['physical','fire','cold','lightning','chaos'].includes(a.damageType)||
@@ -10509,9 +10656,13 @@ export function deserializeGame(text){
           typeof a.sourceActionId!=='string'||!a.sourceActionId||!Number.isSafeInteger(a.sourceUnitId)||a.sourceUnitId<1))throw Error('持续伤害类型无效。');
       if(a.stage!==undefined||a.fireExposure!==undefined){
         const maxStages=GEM_LEVEL_DATA.void.constantStats.display_max_fire_beam_stacks;
-        if(a.kind!=='native-dot'||a.sourceActionId!=='void'||a.damageType!=='fire'||a.repeatPolicy!=='strongest'||
+        const wintertide=a.sourceActionId==='pob-wintertide-brand'&&a.kind==='native-dot'
+          &&a.damageType==='cold'&&a.repeatPolicy==='strongest'
+          &&Number.isInteger(a.stage)&&finite(a.stage,1,a.maxStages||20)
+          &&a.fireExposure===undefined;
+        if(!wintertide&&(a.kind!=='native-dot'||a.sourceActionId!=='void'||a.damageType!=='fire'||a.repeatPolicy!=='strongest'||
           !Number.isInteger(a.stage)||!finite(a.stage,1,maxStages)||
-          (a.stage===maxStages?!finite(a.fireExposure,0,1):a.fireExposure!==undefined))throw Error('灼热光线阶段无效。');
+          (a.stage===maxStages?!finite(a.fireExposure,0,1):a.fireExposure!==undefined)))throw Error('灼热光线阶段无效。');
       }
       if(a.combustionFireResist!==undefined&&(a.kind!=='ignite'||a.rate<=0||a.remaining<=0||a.combustionFireResist!==GEM_LEVEL_DATA.combustion.constantStats['ignites_apply_fire_resistance_+']/100))throw Error('燃烧辅助减抗记录无效。');
     }

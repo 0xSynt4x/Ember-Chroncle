@@ -42,6 +42,26 @@ function positionalValues(raw) {
   return values;
 }
 
+// Generic "increased damage" stats carried by the gem itself (level row,
+// constant or quality). These are increased-pool fractions, NOT more
+// multipliers: combat must add them into the same increased pool as
+// support.increased (identical key names) before scaling hit/ailment
+// packets. Applying them as a factor on the base hit would mis-stack.
+const increasedDamageStats = {
+  all:'damage_+%', physical:'physical_damage_+%', fire:'fire_damage_+%', cold:'cold_damage_+%',
+  lightning:'lightning_damage_+%', chaos:'chaos_damage_+%', elemental:'elemental_damage_+%',
+  area:'area_damage_+%', projectile:'projectile_damage_+%', spell:'spell_damage_+%',
+  attack:'attack_damage_+%', melee:'melee_damage_+%', dot:'damage_over_time_+%', burn:'burn_damage_+%',
+};
+export function sourceIncreasedDamage(source) {
+  const stats = source?.stats ?? source ?? {};
+  const increased = {};
+  for (const [key, stat] of Object.entries(increasedDamageStats)) {
+    increased[key] = (stats[stat] ?? 0) / 100;
+  }
+  return Object.freeze(increased);
+}
+
 export function activeSource(gem, options = {}) {
   const {level = 1, quality = 0, actorLevel} = options;
   const key = [gem.id, level, quality, actorLevel].join(':');
@@ -62,7 +82,7 @@ export function activeSource(gem, options = {}) {
   const source = {
     id:gem.id, effectId:gem.effectId, metadataId:gem.metadataId, source:gem.source,
     origin:damageOrigin(gem), level, quality, actorLevel:raw.actorLevel, skillTypes:gem.skillTypes,
-    flags, stats, fields:row.sourceFields, ranges, damageOverTime:raw.damage.damageOverTime.map(dot => ({
+    flags, stats, fields:row.sourceFields, ranges, increasedDamage:sourceIncreasedDamage({stats}), damageOverTime:raw.damage.damageOverTime.map(dot => ({
       ...dot, value:stats[dot.stat], damagePerSecond:stats[dot.stat] / 60,
     })),
     castTime:raw.timing.castTime.value, costs:row.sourceFields.cost,
@@ -168,13 +188,80 @@ export function nativeDotRule(source, dot) {
   return rule;
 }
 
-export function hitEffects(source, context) {
+export function hitEffects(source, context = {}) {
   const {stats, flags} = source;
   const combined = stats['chance_to_freeze_shock_ignite_%'] ?? 0;
   const blood = context.stance === 'blood';
   const chance = value => Math.min(1, Math.max(0, value / 100));
   const third = (context.useIndex ?? 1) % 3 === 0;
+  const power = context.charges?.power ?? 0;
+  const shocked = context.shocked ?? (context.shockPct > 0);
+  // Crit: criticalChanceIncrease / criticalMultiplierBonus are the fields
+  // pob-active-combat already consumes per segment. The source* aliases carry
+  // the same values for segment kinds that override the plain fields with a
+  // stage-specific bonus (Ice Spear second form, Bladefall stages), so combat
+  // can sum source + stage instead of losing the gem's own crit stats.
+  const criticalChanceIncrease = ((stats['critical_strike_chance_+%'] ?? 0)
+    + power * (stats['critical_strike_chance_+%_per_power_charge'] ?? 0)
+    + (context.bleeding ? stats['critical_strike_chance_+%_vs_bleeding_enemies'] ?? 0 : 0)
+    + (shocked ? stats['critical_strike_chance_+%_vs_shocked_enemies'] ?? 0 : 0)) / 100;
+  const criticalMultiplierBonus = ((stats['base_critical_strike_multiplier_+'] ?? 0)
+    + power * (stats['critical_strike_multiplier_+_per_power_charge'] ?? 0)) / 100;
   return {
+    // Increased-pool fractions from the gem's own stats (see
+    // sourceIncreasedDamage); combat adds these to support.increased.
+    sourceIncreasedDamage:source.increasedDamage ?? sourceIncreasedDamage(source),
+    criticalChanceIncrease, sourceCriticalChanceIncrease:criticalChanceIncrease,
+    criticalMultiplierBonus, sourceCriticalMultiplierBonus:criticalMultiplierBonus,
+    // Flat addition to base crit chance as a fraction (600 -> +6% base).
+    criticalBaseChanceBonus:(stats.additional_base_critical_strike_chance ?? 0) / 10000,
+    criticalMultiplierBonusAtMaxStages:(stats['blade_flurry_critical_strike_multiplier_+_while_at_max_stages'] ?? 0) / 100,
+    // Ailment duration / effect are increased-pool fractions; dot multipliers
+    // are additive fractions for the dot-multiplier pool (1 + total), and
+    // *More fields are true more factors. Combat adds the fractions to the
+    // matching character stats (ailmentDurationPct, poisonDotMultiplier, ...)
+    // and multiplies rates/durations by the More factors.
+    ailmentDurationIncreased:((stats['base_all_ailment_duration_+%'] ?? 0)
+      + (stats['ailment_duration_+%'] ?? 0)) / 100,
+    elementalAilmentDurationIncreased:(stats['base_elemental_status_ailment_duration_+%'] ?? 0) / 100,
+    coldAilmentDurationIncreased:(stats['cold_ailment_duration_+%'] ?? 0) / 100,
+    lightningAilmentDurationIncreased:(stats['lightning_ailment_duration_+%'] ?? 0) / 100,
+    poisonDurationIncreased:(stats['base_poison_duration_+%'] ?? 0) / 100,
+    poisonDurationMore:1 + (stats['active_skill_poison_duration_+%_final'] ?? 0) / 100,
+    shockDurationIncreased:((stats['shock_duration_+%'] ?? 0)
+      + (stats['skill_buff_grants_shock_duration_+%'] ?? 0)) / 100,
+    nonDamagingAilmentEffectIncreased:(stats['non_damaging_ailment_effect_+%'] ?? 0) / 100,
+    coldAilmentEffectIncreased:(stats['cold_ailment_effect_+%'] ?? 0) / 100,
+    lightningAilmentEffectIncreased:(stats['lightning_ailment_effect_+%'] ?? 0) / 100,
+    chillEffectIncreased:(stats['chill_effect_+%'] ?? 0) / 100,
+    shockEffectIncreased:(stats['shock_effect_+%'] ?? 0) / 100,
+    shockMaxMagnitudeBonus:(stats['shock_maximum_magnitude_+'] ?? 0) / 100,
+    chillAsThough:1 + (stats['active_skill_chill_as_though_damage_+%_final'] ?? 0) / 100,
+    shockAsThough:1 + (stats['active_skill_shock_as_though_damage_+%_final'] ?? 0) / 100,
+    poisonDotMultiplier:(stats['poison_dot_multiplier_+'] ?? 0) / 100,
+    criticalPoisonDotMultiplier:(stats['critical_poison_dot_multiplier_+'] ?? 0) / 100,
+    fireDotMultiplier:(stats['fire_dot_multiplier_+'] ?? 0) / 100,
+    coldDotMultiplier:(stats['cold_dot_multiplier_+'] ?? 0) / 100,
+    bleedFaster:(stats['faster_bleed_%'] ?? 0) / 100,
+    // Segment-scoped more factors. projectileDamageMore is the gem's own
+    // projectile-only factor (Molten Strike balls -50%); it must NOT scale
+    // the melee part. hitAilmentDamageWithProjectileMore is already applied
+    // as segment scale for melee-projectile skills in pob-active-segments,
+    // and sourceAreaDamageMore as cluster-explosion scale there; combat must
+    // not apply those two again to segments that already carry them.
+    projectileDamageMore:1 + (stats['active_skill_projectile_damage_+%_final'] ?? 0) / 100,
+    projectileDotDamageMore:1 + (stats['active_skill_damage_over_time_from_projectile_hits_+%_final'] ?? 0) / 100,
+    hitAilmentDamageWithProjectileMore:1 + (stats['active_skill_hit_ailment_damage_with_projectile_+%_final'] ?? 0) / 100,
+    sourceAreaDamageMore:1 + (stats['active_skill_area_damage_+%_final'] ?? 0) / 100,
+    // Cobra Lash's remaining-chain bonus lives in this stat name, not the
+    // cobra_lash_* name pob-active-segments looks up. Fraction per remaining
+    // chain, same linear convention as Arc: factor = 1 + value * remaining.
+    hitMorePerRemainingChain:(stats['active_skill_projectile_damage_+%_final_for_each_remaining_chain'] ?? 0) / 100,
+    piercedEnemyProjectileDamageMore:1 + (stats['projectile_damage_+%_final_if_pierced_enemy'] ?? 0) / 100,
+    alwaysPierce:flags.includes('always_pierce') || flags.includes('base_arrows_always_pierce'),
+    pierces:flags.includes('always_pierce') || flags.includes('base_arrows_always_pierce') ? 'all'
+      : Math.max(0, Math.trunc(stats.projectile_base_number_of_targets_to_pierce
+        ?? stats.arrow_base_number_of_targets_to_pierce ?? 0)),
     alwaysHit:flags.includes('global_always_hit'),
     guaranteedCrit:third && flags.includes('glacial_hammer_third_hit_always_crits'),
     freeze:flags.includes('always_freeze') ? 1 : chance((stats['base_chance_to_freeze_%'] ?? 0) + combined),
@@ -197,6 +284,7 @@ export function hitEffects(source, context) {
     poisonMore:1 + (stats['active_skill_poison_damage_+%_final'] ?? 0) / 100,
     igniteMore:1 + (stats['active_skill_ignite_damage_+%_final'] ?? 0) / 100,
     bleedMore:1 + ((stats['active_skill_bleeding_damage_+%_final'] ?? 0)
+      + (stats['puncture_bleeding_damage_+%_final'] ?? 0)
       + (blood ? stats['active_skill_bleeding_damage_+%_final_in_blood_stance'] ?? 0 : 0)) / 100,
     bleedDuration:flags.includes('bleed_duration_is_skill_duration') ? stats.base_skill_effect_duration / 1000 : undefined,
     blindChance:chance(stats['global_chance_to_blind_on_hit_%'] ?? 0),

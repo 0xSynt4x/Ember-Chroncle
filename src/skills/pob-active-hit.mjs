@@ -90,14 +90,24 @@ function attackBase(base, source, context, multiplier) {
 }
 
 function conditionalScale(source, context) {
-  const {stats, effectId} = source;
+  const {stats, flags, effectId} = source;
+  // Elemental Hit carries its per-ailment bonus as a flag
+  // (elemental_hit_damage_+10%_final_per_enemy_elemental_ailment); only the
+  // AltX variant exposes it as a stat (10 + quality). Read both names.
+  const elementalHitPerAilment = stats['elemental_hit_damage_+%_final_per_enemy_elemental_ailment']
+    ?? (flags.includes('elemental_hit_damage_+10%_final_per_enemy_elemental_ailment') ? 10 : 0);
   const frenzy = context.charges?.frenzy ?? 0;
   const endurance = context.charges?.endurance ?? 0;
   const trauma = context.trauma ?? 0;
   let scale = more(stats['frenzy_skill_attack_damage_+%_final_per_frenzy_charge'], frenzy)
     * more(stats['active_skill_attack_damage_+%_final_per_endurance_charge'], endurance)
     * more(stats['endurance_charge_slam_damage_+%_final_per_endurance_charge_consumed'], context.enduranceSpent ?? 0)
-    * more(stats['elemental_hit_damage_+%_final_per_enemy_elemental_ailment'], context.elementalAilments ?? 0)
+    * more(elementalHitPerAilment, context.elementalAilments ?? 0)
+    // Cobra Lash remaining-chain bonus (stat name aligned in hitEffects);
+    // applied only when the caller states this hit's remaining chains, so
+    // per-hop segment scaling stays the caller's job and is not doubled.
+    * more(stats['active_skill_projectile_damage_+%_final_for_each_remaining_chain'], context.remainingChains ?? 0)
+    * (context.pierced ? more(stats['projectile_damage_+%_final_if_pierced_enemy']) : 1)
     * more(stats['blood_scythe_damage_+%_final_per_charge'], context.bloodCharges ?? 0)
     * more(stats['voltaxic_burst_hit_and_ailment_damage_+%_final_per_stack'], context.pendingBursts ?? 0)
     * more(stats['trauma_strike_damage_+%_final_per_trauma'], trauma)
@@ -167,6 +177,9 @@ export function buildHit(source, context, element) {
     * (context.hexed ? more(stats['hexblast_ailment_damage_+%_final_if_hexed']) : 1);
   return {
     base, convert, conversions, gained, damageTypes, hitMore, ailmentMore,
+    // Increased-pool fractions from the gem itself; combat adds them to the
+    // increased pool (same keys as support.increased), never as a factor.
+    sourceIncreasedDamage:source.increasedDamage,
     effects:hitEffects(source, context), weaponMultiplier, addedEffectiveness,
     extraElementChaos:context.extraElementChaos, extraNonChaosChaos:context.extraNonChaosChaos, includePackets:context.includePackets,
   };

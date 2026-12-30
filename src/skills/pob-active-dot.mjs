@@ -5,6 +5,10 @@ const groundEffects = new Set(['CausticArrow', 'VaalCausticArrow', 'ColdSnap', '
   'Vortex', 'VortexAltX', 'FrostBladesAltX', 'BlastRainAltX', 'ToxicRain', 'ToxicRainAltY',
   'VaalFirestorm', 'VaalReap', 'Conflagration']);
 const more = (pct = 0, stacks = 1) => 1 + pct * stacks / 100;
+// These skills already emit their real DoT from resourceDots below. Their
+// native per-minute row is a PoB display placeholder (Righteous Fire's has
+// no duration at all), so it must never reach the generic loop.
+const resourceDotEffects = new Set(['RighteousFire', 'RighteousFireAltX', 'VaalRighteousFire', 'PlagueBearer']);
 
 function resourceDots(action) {
   const {source, context, events, state, duration, dots} = action;
@@ -15,15 +19,27 @@ function resourceDots(action) {
   if (effectId === 'PlagueBearer') {
     const cap = stats.corrosive_shroud_maximum_stored_poison_damage
       * (1 + (context.plagueBearerMaxPct ?? 0));
+    // context.inflictedPoison is a cumulative inflicted-poison total, not a
+    // per-cast amount: only the rise above the counted watermark is new
+    // poison. A drop means the total reset (new cycle), so the current
+    // total counts from zero. Omitting the field leaves the watermark alone.
+    const counted = Number.isFinite(state.plagueCountedPoison) ? Math.max(0, state.plagueCountedPoison) : 0;
+    const hasInflicted = Number.isFinite(context.inflictedPoison);
+    const inflicted = hasInflicted ? Math.max(0, context.inflictedPoison) : counted;
+    const delta = !hasInflicted ? 0 : inflicted >= counted ? inflicted - counted : inflicted;
+    state.plagueCountedPoison = inflicted;
     const stored = Math.min(cap, (state.plague ?? 0)
-      + (context.inflictedPoison ?? 0) * stats['corrosive_shroud_gains_%_of_damage_from_inflicted_poisons'] / 100);
+      + delta * stats['corrosive_shroud_gains_%_of_damage_from_inflicted_poisons'] / 100);
     state.plague = stored;
-    if (context.infect && stored > 0) {
+    // Release only on an explicit infect request or once fully stored;
+    // merely having some plague stored must not auto-open the shroud.
+    if (stored > 0 && (context.infect || (cap > 0 && stored >= cap))) {
       const rate = stored * stats['corrosive_shroud_%_of_stored_poison_damage_to_deal_per_second'] / 100;
-      dots.push({type:'chaos', rate, duration:stored / rate, hitless:true, repeatPolicy:'strongest',
-        levelStat:'corrosive_shroud_%_of_stored_poison_damage_to_deal_per_second', fixed:true});
+      if (rate > 0) dots.push({type:'chaos', rate, duration:stored / rate, hitless:true, repeatPolicy:'strongest',
+        levelStat:'corrosive_shroud_%_of_stored_poison_damage_to_deal_per_second', fixed:true, stored, cap});
       state.plague = 0;
-    } else events.push({kind:'incubating', stored, poisonMore:more(stats['corrosive_shroud_poison_damage_+%_final_while_accumulating_poison'])});
+    } else events.push({kind:'incubating', stored, cap, countedPoison:inflicted,
+      poisonMore:more(stats['corrosive_shroud_poison_damage_+%_final_while_accumulating_poison'])});
   }
   if (effectId === 'VaalRighteousFire') {
     const fraction = stats['vaal_righteous_fire_life_and_es_%_to_lose_on_use'] / 100;
@@ -62,16 +78,47 @@ export function emitDots(action) {
   if (context.release && source.skillTypes.includes('Channel')) return;
   resourceDots(action);
   if (effectId === 'CorruptingFever' && !context.onHit) {
+    // The buff itself applies nothing until a hit lands, but the encounter
+    // must still be able to apply one layer when the engine has not (yet)
+    // reported a hit; the engine should pass onHit for each real hit so
+    // further layers and the life-spent refresh stay hit-driven.
     events.push({kind:'on-hit-buff', duration, refreshLifeSpent:stats.blood_surge_refresh_on_total_life_spent});
-    return;
   }
   if (effectId === 'Conflagration' && !context.detonate) return;
   if (effectId === 'Desecrate') events.push({kind:'create-corpses', count:stats.desecrate_number_of_corpses_to_create,
     level:stats.desecrate_corpse_level, limit:stats.desecrate_maximum_number_of_corpses});
-  if (effectId === 'WintertideBrand' && !context.detached) state.stage = Math.min(stats.winter_brand_max_number_of_stages, (state.stage ?? 0) + 1);
+  let projectileAddedFire;
+  if (effectId === 'FlameWall') {
+    // Only the secondary debuff is emitted below; the wall's own DoT would
+    // double-dip on the same enemy. Projectiles passing through the wall
+    // still gain its added fire, carried as an event and on the debuff.
+    projectileAddedFire = {minimum:stats.flame_wall_minimum_added_fire_damage ?? 0,
+      maximum:stats.flame_wall_maximum_added_fire_damage ?? 0,
+      duration:stats.base_skill_effect_duration / 1000 * action.durationMultiplier};
+    events.push({kind:'projectile-added-fire', ...projectileAddedFire});
+  }
+  let wintertideStage;
+  if (effectId === 'WintertideBrand') {
+    const maxStages = stats.winter_brand_max_number_of_stages;
+    const previous = Math.min(maxStages, Math.max(0, Math.trunc(state.stage ?? 0) || 0));
+    if (context.detached) {
+      // Detaching ends the debuff at its accumulated stage and loses all
+      // stages; with no stage accumulated there is nothing to apply.
+      wintertideStage = previous;
+      state.stage = 0;
+      events.push({kind:'brand-detached', lostStages:previous,
+        duration:stats.base_tertiary_skill_effect_duration / 1000 * action.durationMultiplier});
+      if (!previous) return;
+    } else {
+      wintertideStage = Math.min(maxStages, previous + 1);
+      state.stage = wintertideStage;
+    }
+  }
   for (const dot of source.damageOverTime) {
+    if (resourceDotEffects.has(effectId) && dot.stat.endsWith('_damage_to_deal_per_minute')) continue;
+    if (effectId === 'FlameWall' && !dot.stat.startsWith('secondary_')) continue;
     const rule = nativeDotRule(source, dot);
-    const stage = state.stage ?? 0;
+    const stage = effectId === 'WintertideBrand' ? wintertideStage : state.stage ?? 0;
     if (effectId === 'WintertideBrand' && context.detached) rule.durationStat = 'base_tertiary_skill_effect_duration';
     let seconds = stats[rule.durationStat] / 1000 * action.durationMultiplier;
     let rate = dot.damagePerSecond;
@@ -96,14 +143,16 @@ export function emitDots(action) {
       const target = segments[index];
       dots.push({...rule, rate, duration:seconds, stage, delay:target?.delay ?? 0, ground:groundEffects.has(effectId),
         requiresHit:effectId.startsWith('Exsanguinate') || effectId === 'FrostBladesAltX',
+        ...(effectId === 'CorruptingFever' ? {onHitApplication:Boolean(context.onHit)} : {}),
+        ...(projectileAddedFire ? {projectileAddedFire} : {}),
+        ...(effectId === 'WintertideBrand' ? {maxStages:stats.winter_brand_max_number_of_stages} : {}),
         sourceSegment:target?.index, application:index});
     }
-    if (effectId === 'WintertideBrand' && context.detached) state.stage = 0;
   }
 }
 
 // Each instance owns its list. Strongest sources can become active again when
-// a shorter, stronger application expires. Different Flame Wall parts coexist.
+// a shorter, stronger application expires. Different levelStats coexist.
 export function applyPobActiveDot(effects, dot, instanceId) {
   if (!instanceId || !(dot.rate > 0) || (dot.duration !== null && !(dot.duration > 0))) return;
   const key = instanceId + ':' + dot.levelStat;

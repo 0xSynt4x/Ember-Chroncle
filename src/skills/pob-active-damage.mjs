@@ -201,6 +201,27 @@ export function pobActiveSkillEffects(id, options = {}) {
   const effects = {activeDamageId:id, convert:sourceConversions(source, options, null),
     weaponDamage:source.origin === 'weapon', weaponDamageMultiplier:source.fields.baseMultiplier ?? 1,
     repeat:Math.max(1, topology.repeats * topology.projectiles * (1 + topology.chains + topology.bounces + topology.splits))};
+  // Panel/offline repeat from the real segment list: leader+pack segments
+  // can hit the single panel target (weighted by their hitMore), distinct
+  // segments need other enemies and only feed pack coverage. Duration
+  // ticks, meteors, corpse explosions and brand activations are segments
+  // already, so this replaces the topology-only estimate for the panel.
+  try {
+    const probe = pobActiveEncounter(id, {...options,
+      weapon:{physical:{min:100, max:100}}, shield:{armour:150, evasion:75},
+      corpseLife:1000, steelAmmo:12, stormArrows:2, steps:5, maxRange:true,
+      maxLife:1000, maxEnergyShield:200, maxMana:800, life:1000, mana:800,
+      charges:{frenzy:0, power:0, endurance:0}, state:{stage:0, tick:0},
+      attached:source.skillTypes.includes('Brand'), shockPct:20, hexed:true});
+    const leader = probe.segments.filter(segment => segment.targetScope !== 'distinct');
+    const distinct = probe.segments.filter(segment => segment.targetScope === 'distinct');
+    if (probe.segments.length) {
+      effects.panelRepeat = Math.max(0, leader.reduce((sum, segment) =>
+        sum + Math.max(0, segment.hitMore || 0), 0));
+      effects.distinctSegments = distinct.length;
+      effects.segmentCount = probe.segments.length;
+    }
+  } catch { /* panel falls back to topology repeat */ }
   for (const key of ['freeze', 'igniteChance', 'shockChance', 'poisonChance', 'bleedChance', 'doubleDamage']) {
     if (fx[key] > 0) effects[key] = fx[key];
   }
@@ -208,5 +229,16 @@ export function pobActiveSkillEffects(id, options = {}) {
   if (fx.bleedDuration > 0) effects.bleedDuration = fx.bleedDuration;
   if (fx.freezeAsThough > 1) effects.freezeAsThough = fx.freezeAsThough;
   if (source.damageOverTime.length === 1) effects.nativeDot = nativeDotRule(source, source.damageOverTime[0]);
+  else if (source.damageOverTime.length > 1) {
+    // Flame Wall: only the secondary debuff settles on the enemy.
+    const secondary = source.damageOverTime.find(dot => dot.stat.startsWith('secondary_'));
+    if (secondary) effects.nativeDot = nativeDotRule(source, secondary);
+  }
+  if (['RighteousFire','RighteousFireAltX','VaalRighteousFire','PlagueBearer'].includes(source.effectId)) {
+    effects.nativeDot = {kind:'native-dot', type:source.effectId === 'PlagueBearer' ? 'chaos' : 'fire',
+      levelStat:source.damageOverTime[0]?.stat, durationStat:'base_skill_effect_duration',
+      hitless:true, repeatPolicy:'strongest', spellDamage:source.effectId !== 'PlagueBearer',
+      projectileDamage:false, resource:true};
+  }
   return effects;
 }
