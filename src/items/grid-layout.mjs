@@ -10,11 +10,13 @@
 // the stash cap stays as it was. Both coexist with the cell geometry.
 //
 // Item footprints follow PoE1 base sizes ([width, height] in cells):
-// belts are 2 wide x 1 tall, shields are 2x2 for every family (tower /
-// buckler / spirit / kite / round / spiked), thrusting swords are 1x4,
-// claws 2x2, daggers and wands 1x3, other one-handers 2x3, two-handers
-// (incl. bows/staves) 2x3 -- no 2x4 weapons (2026-12-30 user correction),
-// quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
+// belts are 2 wide x 1 tall; shields vary by family (tower 2x4,
+// round/kite 2x3, buckler/spirit/spiked 2x2); thrusting swords are 1x4,
+// claws 2x2, sceptres 2x3, daggers and wands 1x3, other one-handers
+// 2x3, two-handers (incl. bows/staves) 2x3 -- no 2x4 weapons
+// (2026-12-30 user correction; shield/claw/sceptre sizes rechecked
+// against PoE Wiki size_x/size_y 2026-12-31), quivers 2x3,
+// flasks/tinctures 1x2, gems/jewels/currency 1x1.
 import {baseDefinition} from './item-bases.mjs';
 import {FLASK_BASES} from './flasks.mjs';
 import {TINCTURE_BASES} from './tinctures.mjs';
@@ -49,7 +51,9 @@ const MAX_PAGE=128;
 
 
 // Footprint by base type, [width, height]. Types not listed fall back to
-// the slot table in itemSize().
+// the slot table in itemSize(). Shield here is only the generic fallback
+// for an offhand item with no resolvable base (family unknown); a real
+// shield base goes through shieldSize() per family below.
 export const SIZE_BY_TYPE={
   'Two Handed Axe':[2,3],'Two Handed Mace':[2,3],'Two Handed Sword':[2,3],
   Bow:[2,3],Staff:[2,3],
@@ -74,6 +78,27 @@ export const isFlaskItem=item=>!!item&&(item.kind==='tincture'||
   tinctureBaseIds.has(item.baseId)||flaskBaseIds.has(item.baseId));
 
 const size=([w,h])=>({w,h});
+// Shield footprint is per family in PoE1, not one size for the class:
+// tower shields are the only 2x4 equipment here, round/kite 2x3, and
+// buckler/spirit/spiked 2x2. Filter Width/Height reads itemSize, so
+// this is the single source for both grid and filter. Family is read
+// off the base defence properties (armour-only=tower, armour+evasion=
+// round, armour+energy shield=kite, the rest 2x2), which covers every
+// shield base incl. Spiked Bundle; the name check is only a fallback
+// for a def without properties.
+export function shieldSize(def){
+  const p=def?.properties||{};
+  const armour=!!p.armour,evasion=!!p.evasion,es=!!p.energy_shield;
+  if(armour||evasion||es){
+    if(armour&&!evasion&&!es)return {w:2,h:4};
+    if(armour&&(evasion||es))return {w:2,h:3};
+    return {w:2,h:2};
+  }
+  const name=def?.english||'';
+  if(/Tower Shield$/.test(name))return {w:2,h:4};
+  if(/(Round|Kite) Shield$/.test(name))return {w:2,h:3};
+  return {w:2,h:2};
+}
 export function itemSize(item){
   if(!item||typeof item!=='object')return {w:1,h:1};
   if(item.definitionId)return size(SIZE_BY_TYPE.Gem);
@@ -84,6 +109,7 @@ export function itemSize(item){
     // they are the dexterity-only ones and are 1x4 in the original.
     if(def.type==='One Handed Sword'&&!def.requirements?.str)
       return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
+    if(def.type==='Shield')return shieldSize(def);
     if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
   }
   if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){

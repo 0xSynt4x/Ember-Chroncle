@@ -259,6 +259,25 @@ test('Width/Height 用真实占格尺寸', () => {
     baseId: 'Metadata/Items/Weapons/OneHandWeapons/OneHandThrustingSwords/Rapier1',
     rarity: 'rare', level: 80, influences: []};
   assert.equal(decide('Hide\n\tWidth 1\n\tHeight 4', rapier), 'sell');
+  // 盾/爪/权杖原版占格（2026-12-31 用户拍板）：塔盾 2x4、圆/风筝盾
+  // 2x3、轻盾 2x2、爪 2x2、权杖 2x3，过滤器与格阵同源 itemSize。
+  const gear = (slot, weaponType, baseId) => ({slot, weaponType, baseId,
+    rarity: 'rare', level: 80, influences: []});
+  const tower = gear('offhand', undefined, 'pob/shield/Colossal Tower Shield');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 4', tower), 'sell');
+  assert.equal(decide('Hide\n\tHeight <= 3', tower), null);
+  const round = gear('offhand', undefined, 'pob/shield/Spiny Round Shield');
+  assert.equal(decide('Hide\n\tHeight 3', round), 'sell');
+  const kite = gear('offhand', undefined, 'pob/shield/Archon Kite Shield');
+  assert.equal(decide('Hide\n\tHeight 3', kite), 'sell');
+  const buckler = gear('offhand', undefined, 'pob/shield/Goathide Buckler');
+  assert.equal(decide('Hide\n\tHeight 2', buckler), 'sell');
+  assert.equal(decide('Hide\n\tHeight >= 3', buckler), null);
+  const claw = gear('weapon', 'claw',
+    'Metadata/Items/Weapons/OneHandWeapons/Claws/Claw1');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 2', claw), 'sell');
+  const sceptre = gear('weapon', 'sceptre', 'pob/mace/Void Sceptre');
+  assert.equal(decide('Hide\n\tWidth 2\n\tHeight 3', sceptre), 'sell');
 });
 
 test('Corrupted/Identified/AnyEnchantment 的 True/False', () => {

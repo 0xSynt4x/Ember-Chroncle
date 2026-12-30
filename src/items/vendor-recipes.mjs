@@ -14,6 +14,7 @@ import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
 import {hasSocketedGems} from './socket-layout.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
+import {POB_UNIQUE_BY_ID} from './unique-index.mjs';
 
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
   .filter(i=>i&&i.protected!==true&&!hasSocketedGems(i));
@@ -83,8 +84,17 @@ export function baseResultIcon(english,count=1){
 const UNIQUE_SLOT_SIZE={body:[2,3],axe:[2,3],bow:[2,3],staff:[2,3],
   shield:[2,2],belt:[2,1],ring:[1,1],amulet:[1,1],quiver:[2,3],
   sword:[2,3],mace:[2,3],helmet:[2,2],gloves:[2,2],boots:[2,2],
-  dagger:[1,3],wand:[1,3],claw:[2,2]};
+  dagger:[1,3],wand:[1,3],claw:[2,2],sceptre:[2,3]};
 export function uniqueResultIcon(uniqueId,count=1){
+  // Resolve the unique's real base so family-sized gear (tower shield
+  // 2x4, round/kite 2x3) occupies its original footprint, same source
+  // as grid and filter Width/Height.
+  const def=POB_UNIQUE_BY_ID.get(uniqueId);
+  if(def?.baseId){
+    const size=itemSize({baseId:def.baseId,slot:def.slot,
+      weaponType:def.weaponType});
+    return {type:'unique',uniqueId,count,...size};
+  }
   const slot=String(uniqueId||'').split('/')[2]||'';
   const [w,h]=UNIQUE_SLOT_SIZE[slot]||[1,1];
   return {type:'unique',uniqueId,count,w,h};

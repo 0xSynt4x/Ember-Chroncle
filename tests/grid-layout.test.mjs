@@ -4,7 +4,7 @@ import {createGame,deserializeGame,generateItem,perform,serializeGame} from '../
 import {ITEM_BASES_ALL,UNIQUE_BASES,applyBase} from '../src/items/item-bases.mjs';
 import {gridCell,organizeBag} from '../src/items/wardrobe.mjs';
 import {
-  SIZE_BY_TYPE,itemSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
+  SIZE_BY_TYPE,itemSize,shieldSize,canPlace,findFreeSpot,ensureGridLayout,validateGridLayout,
   moveItem,organizeGrid,gridOccupancy,stashPageCount,settleItem,
 } from '../src/items/grid-layout.mjs';
 
@@ -29,8 +29,10 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   // Every base in the data resolves to the PoE1 footprint of its type;
   // thrusting swords (dexterity-only One Handed Sword) are the 1x4 ones.
   for(const def of ALL_BASES){
-    const expected=def.type==='One Handed Sword'&&!def.requirements.str
-      ?SIZE_BY_TYPE['Thrusting One Handed Sword']:SIZE_BY_TYPE[def.type];
+    const expected=def.type==='Shield'
+      ?[shieldSize(def).w,shieldSize(def).h]
+      :def.type==='One Handed Sword'&&!def.requirements.str
+        ?SIZE_BY_TYPE['Thrusting One Handed Sword']:SIZE_BY_TYPE[def.type];
     assert.ok(expected,`类型 ${def.type} 有尺寸定义`);
     assert.deepEqual(itemSize({slot:def.slot,baseId:def.id,weaponType:def.weaponType}),
       {w:expected[0],h:expected[1]},`${def.english} (${def.type})`);
@@ -44,10 +46,27 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   // 双手武器一律 2x3，无 2x4 武器（2026-12-30 用户更正）。
   for(const name of ['Corroded Blade','Stone Axe','Driftwood Club','Crude Bow','Gnarled Branch'])
     assert.deepEqual(byEnglish(name),{w:2,h:3},name);
-  assert.ok(!Object.values(SIZE_BY_TYPE).some(([w,h])=>w===2&&h===4),'尺寸表无 2x4');
-  assert.deepEqual(byEnglish('Colossal Tower Shield'),{w:2,h:2});
+  assert.ok(!Object.values(SIZE_BY_TYPE).some(([w,h])=>w===2&&h===4),'武器尺寸表无 2x4');
+  // 盾按家族原版占格（2026-12-31 用户拍板）：塔盾 2x4、圆/风筝 2x3、
+  // 轻盾/法盾/钉盾 2x2；爪 2x2、权杖 2x3 上面已核。
+  assert.deepEqual(byEnglish('Colossal Tower Shield'),{w:2,h:4});
+  assert.deepEqual(byEnglish('Spiny Round Shield'),{w:2,h:3});
+  assert.deepEqual(byEnglish('Archon Kite Shield'),{w:2,h:3});
   assert.deepEqual(byEnglish('Goathide Buckler'),{w:2,h:2});
   assert.deepEqual(byEnglish('Titanium Spirit Shield'),{w:2,h:2});
+  assert.deepEqual(byEnglish('Supreme Spiked Shield'),{w:2,h:2});
+  assert.deepEqual(byEnglish('Spiked Bundle'),{w:2,h:2});
+  // 回退路径同口径：无基底时 weaponType 定爪/权杖/法杖（主副手一致），
+  // 副手无 weaponType 且无基底（家族未知）走通用盾 2x2；只有 baseId
+  // 也能按盾家族定尺寸。
+  for(const slot of ['weapon','offhand']){
+    assert.deepEqual(itemSize({slot,weaponType:'claw'}),{w:2,h:2},slot+' claw');
+    assert.deepEqual(itemSize({slot,weaponType:'sceptre'}),{w:2,h:3},slot+' sceptre');
+    assert.deepEqual(itemSize({slot,weaponType:'wand'}),{w:1,h:3},slot+' wand');
+  }
+  assert.deepEqual(itemSize({slot:'offhand'}),{w:2,h:2});
+  const towerDef=ALL_BASES.find(b=>b.english==='Colossal Tower Shield');
+  assert.deepEqual(itemSize({baseId:towerDef.id}),{w:2,h:4});
   // 药剂/酊剂 1x2，宝石/珠宝/通货 1x1。
   assert.deepEqual(itemSize(flask('f1')),{w:1,h:2});
   assert.deepEqual(itemSize({id:'t1',kind:'tincture',baseId:'oak',affixes:[]}),{w:1,h:2});
