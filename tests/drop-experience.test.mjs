@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, advanceGame, claimOffline, serializeGame, deserializeGame, generateItem, perform, equipmentDropChance, lootReplacementTarget} from '../src/core/engine.mjs';
+import {createGame, advanceGame, claimOffline, serializeGame, deserializeGame, generateItem, perform, equipmentDropChance, lootReplacementTarget, storeDrop} from '../src/core/engine.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';
 import {CURRENCIES} from '../src/core/data.mjs';
 
@@ -56,6 +56,35 @@ test('满包优先留住传奇，但不牺牲受保护、已打造、另一部�
   assert.equal(lootReplacementTarget([rare],unique),0);
   const keep=[unique,{...rare,protected:true},{...rare,quality:1},make(1,'normal','boots')];
   assert.equal(lootReplacementTarget(keep,make(100,'unique')),-1);
+});
+
+test('满包溢出不卖 Show/T2 保护装备，宁可新掉落不进包',()=>{
+  const s=createGame('ranger',67);
+  assert.ok(perform(s,'lootFilter',{action:'import',text:'Show\n    Rarity Rare'}).ok);
+  const oldShow={...generateItem(s,1,'rare','ring1'),drop:true};
+  s.inventoryLimit=1;s.inventory=[oldShow];
+  const currency={...s.currency};
+  assert.equal(storeDrop(s,generateItem(s,100,'rare','ring1'),true),'discarded');
+  assert.deepEqual(s.inventory,[oldShow],'Show 旧装备不作替换牺牲品');
+  assert.deepEqual(s.currency,currency,'Show 新掉落未出售，无出售收益');
+  assert.equal(s.lootStats.salvaged,0);
+
+  // 有其他合格旧装备时，Show 新掉落仍可替换入包，只卖合格旧件。
+  const other={...generateItem(s,1,'normal','ring1'),drop:true};
+  s.inventoryLimit=2;s.inventory=[oldShow,other];
+  const incoming=generateItem(s,100,'rare','ring1');
+  assert.equal(storeDrop(s,incoming,true),'replaced');
+  assert.deepEqual(s.inventory,[oldShow,incoming]);
+
+  // T2 保护独立于过滤器启用状态：无合格替换位时不进包、不出售。
+  const t=createGame('ranger',71),locked={...generateItem(t,1,'normal','boots'),drop:true,protected:true};
+  t.inventoryLimit=1;t.inventory=[locked];
+  const tCurrency={...t.currency};
+  const kaom=generateItem(t,86,'unique','weapon','axe',"pob/unique/axe/Kaom's Primacy");
+  assert.equal(storeDrop(t,kaom,true),'discarded');
+  assert.deepEqual(t.inventory,[locked]);
+  assert.deepEqual(t.currency,tCurrency,'T2 保护新掉落未出售，无出售收益');
+  assert.equal(t.lootStats.salvaged,0);
 });
 
 test('在线离线逐帧一致（含怪群与成员掉落）',()=>{

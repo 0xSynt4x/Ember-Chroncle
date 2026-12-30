@@ -93,7 +93,7 @@ import {claimLegend} from '../items/legends.mjs';
 import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,barragePackShare,rarityShares} from './loot-tuning.mjs';
 import {ANCESTRAL_TOTEMS,isAncestorTotemId,ancestorTotemLevel,ancestorTotemBuffs} from '../skills/ancestral-totems.mjs';
 import {pickUniqueByTier} from '../items/unique-tiers.mjs';
-import {parseLootFilter,autoSellDecision} from '../items/loot-filter.mjs';
+import {parseLootFilter,autoSellDecision,overflowProtectedDecision} from '../items/loot-filter.mjs';
 import {LOOT_FILTER_PRESETS,lootFilterPreset,LOOT_FILTER_PRESET_SOURCE} from '../data/loot-filter-presets.mjs';
 import {post319GemVersion} from '../data/version-exclusions.mjs';
 import {newHunt,huntFor,targetBoss,startHunt,claimHunt,huntReward,restoreHunt} from '../game/hunts.mjs';
@@ -3929,11 +3929,21 @@ function lootValue(item){if(!lootValues.has(item))lootValues.set(item,itemPotent
 const EMPTY_LOOT_STATS=()=>({drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0});
 function recordLoot(s,key,amount=1){s.lootStats??=EMPTY_LOOT_STATS();s.lootStats[key]=(s.lootStats[key]||0)+amount;}
 function hasCrafting(item,ignoreQuality=false){return item.drop===false||item.crafted===true||item.mirrored===true||(!ignoreQuality&&item.quality>0)||item.enchant>0||!!item.corrupted||!!item.influences?.length||!!Object.keys(item.eldritch||{}).length||[...item.prefixes,...item.suffixes].some(a=>a.crafted===true||a.fractured===true);}
-function replacementEligible(item,slot){return item.drop===true&&item.rarity!=='unique'&&item.slot===slot&&item.protected!==true&&!hasSocketedGems(item)&&!hasCrafting(item);}
-export function lootReplacementTarget(inventory,item){
+// 存量装备的过滤器判定口径与补卖一致：按物品等级近似掉落区域，
+// 不拿当前区域重判旧装备，避免换区后 Show 装备被溢出卖掉。
+function storedItemFilterCtx(item){
+  return {areaLevel:item.level||1,
+    mapTier:item.level>=68?Math.min(16,item.level-67):0};
+}
+function replacementEligible(item,slot,s=null){
+  return item.drop===true&&item.rarity!=='unique'&&item.slot===slot
+    &&item.protected!==true&&!hasSocketedGems(item)&&!hasCrafting(item)
+    &&!(s&&overflowProtectedDecision(s,item,storedItemFilterCtx(item)));
+}
+export function lootReplacementTarget(inventory,item,s=null){
   let target=-1,lowest=Infinity;
   for(let index=0;index<inventory.length;index++){
-    const candidate=inventory[index];if(!replacementEligible(candidate,item.slot))continue;
+    const candidate=inventory[index];if(!replacementEligible(candidate,item.slot,s))continue;
     const value=lootValue(candidate);if(value<lowest){target=index;lowest=value;}
   }
   return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
@@ -4004,7 +4014,7 @@ function sweepAutoSellFilter(s){
 // per slot, replacement eligibility) is computed once. Per-item
 // order, RNG, selling (never batched: the rare-set recipe must not
 // trigger), lootStats accounting and logs are unchanged.
-function createLootBatch(s){
+export function createLootBatch(s){
   const protectedBySlot=new Map();
   for(const i of s.inventory)
     if(i.drop===true&&i.protected===true&&!hasCrafting(i))
@@ -4013,16 +4023,14 @@ function createLootBatch(s){
     bagLimit:effectiveBagLimit(s),layout:createBagLayout(s),
     protectedBySlot,eligible:new WeakMap()};
 }
-function batchReplacementTarget(batch,inventory,item){
+function batchReplacementTarget(s,batch,inventory,item){
   let target=-1,lowest=Infinity;
   for(let index=0;index<inventory.length;index++){
     const candidate=inventory[index];
     if(candidate.slot!==item.slot)continue;
     let eligible=batch.eligible.get(candidate);
     if(eligible===undefined){
-      eligible=candidate.drop===true&&candidate.rarity!=='unique'
-        &&candidate.protected!==true&&!hasSocketedGems(candidate)
-        &&!hasCrafting(candidate);
+      eligible=replacementEligible(candidate,item.slot,s);
       batch.eligible.set(candidate,eligible);
     }
     if(!eligible)continue;
@@ -4031,23 +4039,23 @@ function batchReplacementTarget(batch,inventory,item){
   }
   return target>=0&&(item.rarity==='unique'||lootValue(item)>lowest)?target:-1;
 }
-function storeDrop(s,item,quiet=false,batch=null){
+export function storeDrop(s,item,quiet=false,batch=null){
   item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
   const ctx=batch?batch.ctx:{areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
   // 自动出售全走过滤器：autoSellDecision 唯一判定，启用 Hide 才卖。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
-    if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
+    if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return 'sold';}
   if(s.inventory.length<(batch?batch.bagLimit:effectiveBagLimit(s))){
     s.inventory.push(item);
     if(batch)batch.layout.settle(item);else settleItem(s,'bag',item);
     recordLoot(s,'retained');
     // 掉率上调后只报传奇拾取，普通/魔法/稀有靠 lootStats 汇总计数，日志不刷屏。
-    if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}。`);return;}
+    if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}。`);return 'retained';}
   const blocked=batch?(batch.protectedBySlot.get(item.slot)||0)
     :s.inventory.filter(i=>i.drop===true&&i.slot===item.slot&&i.protected===true&&!hasCrafting(i)).length;
   if(blocked)recordLoot(s,'protected',blocked);
-  const index=batch?batchReplacementTarget(batch,s.inventory,item)
-    :lootReplacementTarget(s.inventory,item);
+  const index=batch?batchReplacementTarget(s,batch,s.inventory,item)
+    :lootReplacementTarget(s.inventory,item,s);
   if(index>=0){
     // Both recent loot and the bag read the newest arrivals from the end.
     const [old]=s.inventory.splice(index,1);s.inventory.push(item);
@@ -4055,11 +4063,18 @@ function storeDrop(s,item,quiet=false,batch=null){
     else settleItem(s,'bag',item);
     recordLoot(s,'salvaged');recordLoot(s,'replacements');recordLoot(s,'retained');sellItems(s,[old]);
     if(item.rarity==='unique')addLog(s,'loot',`拾取传奇 ${item.name}，替换了 ${old.name}。`);
+    return 'replaced';
   }
-  else{
-    recordLoot(s,'salvaged');sellItems(s,[item]);
-    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已出售。`);
+  // 满包溢出保护（2026-12-31 用户拍板）：Show / T2 保护新掉落
+  // 无合格替换位时宁可不进包，也不自动出售（不给出售收益）。
+  if(overflowProtectedDecision(s,item,ctx)){
+    recordLoot(s,'protected');
+    if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 未拾取，未出售。`);
+    return 'discarded';
   }
+  recordLoot(s,'salvaged');sellItems(s,[item]);
+  if(item.rarity==='unique')addLog(s,'loot',`行囊已满，没有可替换的同部位装备。传奇 ${item.name} 已出售。`);
+  return 'sold';
 }
 function openMapAltar(s){
   s.leagueUi??={};s.leagueUi.altar=null;s.leagueUi.altarRun=null;
@@ -4314,11 +4329,14 @@ export function storeLeagueItemDrop(s,drop,zone){
         if(mod){mod.unveilSeed=Math.floor(random(s)*0x100000000)>>>0;item[side].push(mod);}
       }
     }
-    storeDrop(s,item,true);
-    // 被过滤器 Hide 或满包溢出卖掉时不在行囊，日志不能报成已拾取。
+    const outcome=storeDrop(s,item,true);
+    // 被过滤器 Hide/满包溢出卖掉或满包保护未拾取时不在行囊，
+    // 日志不能报成已拾取，也不能把未出售报成已自动出售。
     addLog(s,'loot',s.inventory.includes(item)
       ?`隐匿装备掉落：${item.name}，在铸造页揭露。`
-      :`隐匿装备掉落：${item.name}，已自动出售。`);
+      :outcome==='discarded'
+        ?`隐匿装备掉落：${item.name}，行囊已满未拾取，未出售。`
+        :`隐匿装备掉落：${item.name}，已自动出售。`);
     return true;
   }
   if(drop.kind==='breach-unique'){
@@ -4328,8 +4346,8 @@ export function storeLeagueItemDrop(s,drop,zone){
       try{
         const item=generateItem(s,Math.max(level,68),'unique',undefined,undefined,name);
         if(drop.tier==='upgraded')item.breachUpgraded=true;
-        storeDrop(s,item,true);
-        addLog(s,'loot',`裂隙传奇${drop.tier==='upgraded'?'（强化）':''}掉落：${item.name}${s.inventory.includes(item)?'':'，已自动出售'}。`);
+        const outcome=storeDrop(s,item,true);
+        addLog(s,'loot',`裂隙传奇${drop.tier==='upgraded'?'（强化）':''}掉落：${item.name}${s.inventory.includes(item)?'':outcome==='discarded'?'，行囊已满未拾取，未出售':'，已自动出售'}。`);
         return true;
       }catch{/* 该件不在池/物等不足，换一件 */}
     }
@@ -9611,7 +9629,6 @@ function performAction(s,type,p={}){
         const labels=[];
         for(const d of r.rewards||[]){
           if(d.kind==='unique'){
-            labels.push(d.nameZh);
             // 按英文名逐部位试传奇 id 生成真装备，池外退化为随机传奇。
             let made=null;
             for(const slot of SLOTS.map(x=>x.id)){
@@ -9619,7 +9636,9 @@ function performAction(s,type,p={}){
                 `pob/unique/${slot}/${d.nameEn}`);break;}catch{/* 部位不符 */}
             }
             if(!made)made=generateItem(s,Math.max(68,boss.level),'unique');
-            storeDrop(s,made,true);
+            const dropOutcome=storeDrop(s,made,true);
+            labels.push(d.nameZh+(s.inventory.includes(made)?''
+              :dropOutcome==='discarded'?'（行囊已满未拾取，未出售）':'（已自动出售）'));
           }else if(d.kind==='jewel'){
             const jewel=rollForbiddenJewel(()=>random(s),d.id,{level:boss.level,id:uid(s,'jewel')});
             s.jewelBag??=[];s.jewelBag.push(jewel);labels.push(d.nameZh);

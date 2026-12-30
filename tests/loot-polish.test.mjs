@@ -66,6 +66,9 @@ test('offline loot report counts final retained drop IDs and matches online stat
   const cleave=createGemInstance(offline,'cleave',{level:20});
   assert.ok(perform(offline,'gem-socket',{slot:'weapon',index:0,id:cleave.id}).ok);
   offline.playerHp=getStats(offline).maxHp;offline.autoFlask=false;offline.running=true;
+  // 本用例测报告计数口径（满包溢出全出售）；T2 溢出保护另有专项，
+  // 关掉它免得 T2 传奇记 protected 后 salvaged<drops 语义漂移。
+  offline.filterProtect=false;
   for(let n=0;n<offline.inventoryLimit;n++){ // bag limit 192 (8 pages): fill it so drops overflow
     const slot=SLOTS[n%SLOTS.length].id,item=generateItem(offline,1,'normal',slot);item.drop=true;item.protected=true;offline.inventory.push(item);
   }

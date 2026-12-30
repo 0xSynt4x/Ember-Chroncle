@@ -549,6 +549,14 @@ export function filterDecision(parsed, item, ctx = {}) {
   return continued;
 }
 
+// T2 保护唯一判定（自动出售拦截与满包溢出保护共用，不复制档位逻辑）：
+// filterProtect 开且传奇档位在保护线内（默认 T2，filterProtectTier）。
+function uniqueTierProtected(s, item) {
+  if (item.rarity !== 'unique' || s.filterProtect === false) return false;
+  const tier = uniqueTier(pobUniqueDefinition(item));
+  return tier !== null && tier <= (s.filterProtectTier ?? 2);
+}
+
 // 装备是否应自动出售（唯一判定入口，storeDrop 与补卖只走这里）：
 // 自动出售全走过滤器（2026-12-30 用户拍板，去掉行囊出售设置）：
 // 启用过滤器 Hide 才卖，未启用/Show/未命中全保留；无稀有度、
@@ -557,9 +565,17 @@ export function autoSellDecision(s, item, ctx = {}) {
   if (!item || item.protected === true || hasSocketedGems(item)) return false;
   if (!s.lootFilter?.enabled || !s.lootFilter.parsed) return false;
   if (filterDecision(s.lootFilter.parsed, item, ctx) !== 'sell') return false;
-  if (item.rarity === 'unique' && s.filterProtect !== false) {
-    const tier = uniqueTier(pobUniqueDefinition(item));
-    if (tier !== null && tier <= (s.filterProtectTier ?? 2)) return false;
-  }
-  return true;
+  return !uniqueTierProtected(s, item);
+}
+
+// 满包溢出保护（2026-12-31 用户拍板）：过滤器明确 Show 的装备，
+// 以及开启 T2 保护时档位在保护线内的传奇，溢出时也不能卖。
+// Show 只认启用过滤器的明确 keep 判定（未命中/未启用不是 Show）；
+// T2 保护是独立开关，过滤器未启用时同样拦溢出出售。锁定/镶宝石
+// 已由溢出资格本身排除，这里不重复判定。
+export function overflowProtectedDecision(s, item, ctx = {}) {
+  if (!item) return false;
+  if (s.lootFilter?.enabled && s.lootFilter.parsed
+    && filterDecision(s.lootFilter.parsed, item, ctx) === 'keep') return true;
+  return uniqueTierProtected(s, item);
 }

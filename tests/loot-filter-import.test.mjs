@@ -2,7 +2,7 @@
 // 物品字段按本作真实形状构造（孔颜色是中文红/绿/蓝/白、基底用真实 baseId）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseLootFilter, filterDecision, autoSellDecision}
+import {parseLootFilter, filterDecision, autoSellDecision, overflowProtectedDecision}
   from '../src/items/loot-filter.mjs';
 import {pobUniqueDefinition} from '../src/items/pob-uniques.mjs';
 import {uniqueTier} from '../src/items/unique-tiers.mjs';
@@ -365,6 +365,18 @@ test('T2 及以上传奇保护：过滤器 Hide 也卖不掉，低档可卖', ()
   assert.equal(autoSellDecision(show, tabula), false, 'Show 保留');
   assert.equal(autoSellDecision({...show, lootFilter: {enabled: false,
     parsed: show.lootFilter.parsed}}, tabula), false, '未启用全保留');
+  // 满包溢出保护：明确 Show 与 T2 保护都拦；未命中不是 Show，
+  // 关 T2 保护后低档/高档传奇都不再受 T2 溢出保护。
+  assert.equal(overflowProtectedDecision(show, tabula), true, 'Show 溢出不卖');
+  assert.equal(overflowProtectedDecision(s, kaom), true, 'T2 溢出不卖');
+  assert.equal(overflowProtectedDecision(
+    {...s, lootFilter: {enabled: false, parsed: s.lootFilter.parsed}}, kaom),
+    true, '过滤器未启用时 T2 保护仍拦溢出');
+  assert.equal(overflowProtectedDecision({...s, filterProtect: false}, kaom), false);
+  assert.equal(overflowProtectedDecision(
+    {filterProtect: true, filterProtectTier: 2,
+      lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}},
+    body()), false, '未命中不是 Show');
 });
 
 test('自动出售全走过滤器：Show/未命中/未启用全保留，Hide 卖', () => {
