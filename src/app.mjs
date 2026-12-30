@@ -1210,7 +1210,11 @@ function dropDrag(deferRefresh=false){
   else if(d.held)stageHeld(state,d.held);
   const ok=dropDragCommit(d,cell);
   if(ok){d.held=null;pointerLockUntil=Date.now()+150;scheduleSave();if(!deferRefresh&&!d.swapPickup)refreshMoveSurface();}
-  else if(d.held)unstageHeld(state,d.held);
+  else if(d.held){unstageHeld(state,d.held);
+    // Commit may have rendered the restored/staged entity (shop rejects
+    // locked/socketed after renderShopPanel); unstage removes it from
+    // state, so refresh or the card stays as a no-popup phantom.
+    refreshMoveSurface();}
   return ok;
 }
 function dropDragCommit(d,cell){

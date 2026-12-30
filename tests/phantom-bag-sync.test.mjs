@@ -33,6 +33,11 @@ test('过滤器补卖与保存去重后同步行囊 DOM',()=>{
   assert.ok(app.includes('if(repaired>0)syncInventory();'),'保存去重删件后同步');
 });
 
+test('拖放提交失败回滚后刷新界面，不留已恢复卡片残影',()=>{
+  assert.ok(app.includes('else if(d.held){unstageHeld(state,d.held);'),'失败先回滚手持实体');
+  assert.ok(app.includes('refreshMoveSurface();}'),'回滚后刷新移动界面清残影');
+});
+
 test('保存去重保留第一份，删后续同 id 副本',()=>{
   const amulet={id:'amulet-1',slot:'amulet'};
   const state={equipment:{amulet:null},inventory:[amulet,{...amulet}],
