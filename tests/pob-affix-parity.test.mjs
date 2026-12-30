@@ -278,7 +278,11 @@ test('全部底材标签与来源的同级变体共享阶级，升降阶保持�
   const mechanism = definition => definition.lines.join('\n')
     .replace(/-?\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g,'#')
     .replaceAll('an additional Arrow','# additional Arrows')
-    .replaceAll('an additional Target','# additional Targets');
+    .replaceAll('an additional Target','# additional Targets')
+    // 3.19 bench/veiled forms: Cannot be Frozen/Chilled is the top rank
+    // of the avoid-ailment series.
+    .replaceAll('Cannot be Frozen','#% chance to Avoid being Frozen')
+    .replaceAll('Cannot be Chilled','#% chance to Avoid being Chilled');
   for (const base of bases.values()) {
     for (const source of ['explicit','bench','veiled','essence']) {
       for (const influences of source === 'explicit' ? influenceSets : [[]]) {
@@ -314,7 +318,7 @@ test('全部底材标签与来源的同级变体共享阶级，升降阶保持�
     }
   }
   assert.ok(checked.size > 1200,checked.size);
-  assert.deepEqual([...alternatives].sort(),['ChillingConfluxInfluence1__','IgnitingConfluxInfluence1','ShockingConfluxInfluence1_']);
+  assert.deepEqual([...alternatives].sort(),['ChillingConfluxInfluence1__','IgnitingConfluxInfluence1','ShockingConfluxInfluence1_','essence:2:7:IncreasedLifeEssenceBootsGloves1','essence:2:7:IncreasedLifeEssenceHelm1']); // 3.19 Greed essence life variants share a tier
 });
 
 test('图腾放置工艺、隐匿和精华保留各自的等级区间与词缀组', () => {

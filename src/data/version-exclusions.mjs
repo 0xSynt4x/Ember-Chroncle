@@ -354,9 +354,8 @@ export const post319GemVersion = id => post319GemById.get(id) ?? null;
 // 范围/投射物/近战混合工艺 3.26 由项链改手套，属部位改动，已按
 // 3.19 部位回退（见 BENCH_319_TYPE_OVERRIDES），不再整行剔除。
 export const POST_319_BENCH_RECIPES = [
-  {id: 'bench:44', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
-  {id: 'bench:45', version: '3.26.0', form: '武器物理吸取生命（新数值）'},
-  {id: 'bench:46', version: '3.26.0', form: '武器物理吸取魔力（新数值）'},
+  // bench:44/45/46 武器偷取工艺已按 PoB v2.21.1 ModMaster 回旧数值
+  // （0.3-0.5/0.5-0.8 生命、0.2-0.4 魔力）并解封，不再列此。
   {id: 'bench:60', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
   {id: 'bench:61', version: '3.26.0', form: '双手武器魔力回复（单独成行）'},
   {id: 'bench:651', version: '3.25.0', form: '旗帜技能光环效果（Gravicius 招牌）'},
@@ -366,6 +365,14 @@ export const POST_319_BENCH_RECIPES = [
   {id: 'bench:599', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
   {id: 'bench:600', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
   {id: 'bench:601', version: '3.22.0', form: '专注时异常持续（下调后数值）'},
+  // 以下六条在 PoB v2.21.1 ModMaster 无对应配方（tools/align-mods-319.mjs
+  // 全量匹配核对），确切引入版本未核，只标 post-3.19。
+  {id: 'bench:302', version: 'post-3.19', form: '瓦尔技能伤害'},
+  {id: 'bench:303', version: 'post-3.19', form: '生命+魔力回复混合'},
+  {id: 'bench:724', version: 'post-3.19', form: '双手武器攻击格挡'},
+  {id: 'bench:725', version: 'post-3.19', form: '双手武器攻击格挡'},
+  {id: 'bench:726', version: 'post-3.19', form: '双手武器法术格挡'},
+  {id: 'bench:727', version: 'post-3.19', form: '双手武器法术格挡'},
 ];
 const post319BenchById = new Map(POST_319_BENCH_RECIPES.map(e => [e.id, e.version]));
 export const post319BenchRecipeVersion = id => post319BenchById.get(id) ?? null;

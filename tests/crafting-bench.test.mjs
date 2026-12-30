@@ -171,8 +171,10 @@ test('all recipes open: location, prophecy and Jun crafts usable without unlocks
 
 test('3.20+ bench recipe forms are filtered out; already-crafted affixes stay', () => {
   const s = game();
-  assert.equal(POST_319_BENCH_RECIPES.length, 12,
-    'leech/mana-regen 3.26, banner/warcry signature 3.25, ailment-duration 3.22');
+  assert.equal(POST_319_BENCH_RECIPES.length, 15,
+    'mana-regen 3.26, banner/warcry signature 3.25, ailment-duration 3.22, ' +
+    'vaal/regen-hybrid/two-hand-block absent from PoB v2.21.1 ModMaster; ' +
+    'weapon leech 44/45/46 reverted to 3.19 values and unsealed');
   for (const {id} of POST_319_BENCH_RECIPES) {
     assert.equal(isBenchRecipeUnlocked(s, pobMod(id)), false, id);
     assert.equal(unlockBenchRecipe(s, id), false, id);

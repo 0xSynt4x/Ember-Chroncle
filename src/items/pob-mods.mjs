@@ -12,6 +12,23 @@ import {bench319Types, POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
   EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../data/version-exclusions.mjs';
 import {RESTORED_319_BENCH_ROWS, RESTORED_319_VEILED_ROWS,
   RESTORED_319_VEILED_WEIGHTS} from '../data/bench-319-restored.mjs';
+import {EXPLICIT_319_OVERRIDES, EXPLICIT_319_SEALED, VEILED_319_OVERRIDES,
+  VEILED_319_SEALED, BENCH_319_OVERRIDES, BENCH_319_SEALED,
+  ESSENCE_319_MODS} from '../data/mod-319-overrides.mjs';
+
+// 3.19 alignment (tools/align-mods-319.mjs, PoB v2.21.1): same-id rows
+// take the old lines/level/group/weights/types; rows absent in 3.19 are
+// sealed from rolling pools but stay registered for stock items.
+const SEALED_319 = {
+  explicit: new Set([...EXPLICIT_319_SEALED, ...POST_319_EXPLICIT_MOD_IDS]),
+  veiled: new Set([...VEILED_319_SEALED, ...POST_319_VEILED_MOD_IDS]),
+  bench: new Set(BENCH_319_SEALED),
+};
+const OVERRIDES_319 = {
+  explicit: EXPLICIT_319_OVERRIDES,
+  veiled: VEILED_319_OVERRIDES,
+  bench: BENCH_319_OVERRIDES,
+};
 export {isUnrevealedVeiled};
 
 const baseIds = new Map(ITEM_BASES.map((base, index) => [base.id, POB_BASE_TAG_IDS[index]]));
@@ -348,10 +365,11 @@ export function parseLine(text, group, ranges) {
 // the engine's four-second expiry check, including for inverted conditions.
 const recentLines = new Map();
 const recentBonuses = [];
-function recentRule(pattern, event, target, label, {pair = false, inverted = false, constant} = {}) {
+function recentRule(pattern, event, target, label, {pair = false, inverted = false, constant, scale} = {}) {
   const prefix = `${target}If${inverted ? 'Not' : ''}${event[0].toUpperCase()}${event.slice(1)}Recently`;
   const stats = pair ? [`${prefix}Min`,`${prefix}Max`] : [prefix];
-  recentLines.set(pattern, {scope:'global', stats, label, pair, constant, scale:pattern.includes('%') ? 100 : 1});
+  recentLines.set(pattern, {scope:'global', stats, label, pair, constant,
+    scale:scale ?? (pattern.includes('%') ? 100 : 1)});
   recentBonuses.push({event, target, stats, pair, inverted});
 }
 recentRule("#% increased Attack Speed if you've Killed Recently", 'kill', 'attackSpeed', '近期有击杀时攻击速度');
@@ -364,6 +382,9 @@ recentRule("+#% to Critical Strike Multiplier if you've Killed Recently", 'kill'
 recentRule("#% increased Attack Speed if you've been Hit Recently", 'hitTaken', 'attackSpeed', '近期被击中时攻击速度');
 recentRule("#% increased Movement Speed if you've Hit an Enemy Recently", 'hitEnemy', 'movementSpeed', '近期击中敌人时移动速度');
 recentRule("#% increased Movement Speed if you haven't been Hit Recently", 'hitTaken', 'movementSpeed', '近期未被击中时移动速度', {inverted:true});
+// 3.19 range units (+1 = 0.1 metres), both spellings.
+recentRule('+# to Melee Strike Range if you have Killed Recently', 'kill', 'meleeStrikeRange', '近期有击杀时近战打击范围', {scale:10});
+recentRule('+# metres to Melee Strike Range if you have Killed Recently', 'kill', 'meleeStrikeRange', '近期有击杀时近战打击范围');
 recentRule('+#% Chance to Block Attack Damage if you have Blocked Attack Damage Recently', 'blockAttack', 'block', '近期格挡攻击时攻击格挡');
 recentRule('+#% Chance to Block Spell Damage if you have Blocked Spell Damage Recently', 'blockSpell', 'spellBlock', '近期格挡法术时法术格挡');
 recentRule("#% increased Elemental Damage if you've dealt a Critical Strike Recently", 'crit', 'elementalDamagePct', '近期造成暴击时元素伤害');
@@ -420,6 +441,31 @@ for (const [element,label] of [['Fire','火焰'],['Cold','冰霜'],['Lightning',
 rule('#% chance to Blind Enemies on hit','blindChance','击中致盲几率');
 rule('#% chance to gain Arcane Surge when you Kill an Enemy','arcaneSurgeOnKillChance','击杀获得奥术涌动几率');
 rule('+# metres to Melee Strike Range','meleeStrikeRange','近战打击范围');
+// 3.19 wording (PoB v2.21.1) for renamed/reworked modifiers. Reverting
+// lines to the old text must not turn a settled modifier unmapped.
+rule('#% increased Critical Strike Chance for Spells','spellCritChancePct','法术暴击率');
+rule('Gain # Life per Enemy Hit by Attacks','lifeOnHit','攻击击中回复生命');
+// Maximum Doom was converted to curse effect when Doom was removed;
+// +5/+10 maximum Doom settles as 5%/10% curse effect, as in the new form.
+statRules.set('Hexes you inflict have +# to maximum Doom',
+  {stat:'curseEffectPct', label:'诅咒效果', scope:'global', scale:100});
+rule('Overwhelm #% Physical Damage Reduction','overwhelmPct','压倒物理减伤');
+rule('Hits with this Weapon Overwhelm #% Physical Damage Reduction',
+  'overwhelmPct','本武器压倒物理减伤');
+rule('#% increased Onslaught Effect','onslaughtEffectPct','猛攻效果');
+rule('#% reduced Mana Cost of Skills','manaDiscount','技能魔力费用降低');
+rule('+#% Chance to Block','block','攻击格挡');
+rule('+#% Chance to Block Attack Damage while wielding a Staff',
+  'block','持长杖时攻击格挡');
+rule('Minions have +# to Accuracy Rating','minionAccuracyFlat','召唤物命中值');
+rule('# Life gained when you Block','lifeOnBlock','格挡回复生命');
+// Old range units: +1 range = 0.1 metres in the current settlement.
+statRules.set('+# to Melee Strike Range',
+  {stat:'meleeStrikeRange', label:'近战打击范围', scope:'global', scale:10});
+statRules.set('+# to Weapon Range',
+  {stat:'meleeStrikeRange', label:'武器范围', scope:'global', scale:10});
+statRules.set('+# metres to Weapon Range',
+  {stat:'meleeStrikeRange', label:'武器范围', scope:'global', scale:1});
 
 const nearbyBonuses = new Map();
 for (const [pattern,target,label] of [
@@ -508,8 +554,24 @@ export function equipmentLine(text, group, ranges) {
   if (pattern === '#% chance to gain a Power, Frenzy or Endurance Charge on Kill') {
     return {offset,scope:'global',stats:['randomChargeOnKillChance'],label:'击杀时随机获得一种球的几率',scale:100};
   }
-  if (pattern === '#% chance to Ignore Stuns while Casting') {
+  if (pattern === '#% chance to Ignore Stuns while Casting' ||
+      pattern === '#% chance to Avoid interruption from Stuns while Casting') {
     return {offset,scope:'global',stats:['castingStunAvoidance'],label:'施法时避免晕眩几率',scale:100};
+  }
+  if (text === 'Cannot be Chilled') {
+    return {offset,scope:'global',stats:['chillAvoidance'],label:'无法被冰缓',constant:1};
+  }
+  if (text === 'Cannot be Frozen') {
+    return {offset,scope:'global',stats:['freezeAvoidance'],label:'无法被冰冻',constant:1};
+  }
+  if (pattern === '+# to Level of Socketed Active Skill Gems') {
+    return {offset,scope:'global',stats:['socketedSkillGemLevel'],
+      label:'插槽内主动技能宝石等级',scale:1};
+  }
+  const strikeTarget = text.match(/^Strike Skills target (\d+) additional nearby Enem(?:y|ies)$/);
+  if (strikeTarget) {
+    return {offset,scope:'global',stats:['strikeAdditionalTargets'],
+      label:`打击技能额外目标 +${strikeTarget[1]}`,constant:Number(strikeTarget[1])};
   }
   if (pattern === '#% chance to Blind Enemies on Hit with Attacks') {
     return {offset,scope:'global',stats:['blindChance'],label:'攻击击中致盲几率',scale:100};
@@ -526,7 +588,11 @@ export function equipmentLine(text, group, ranges) {
   }
   const support = text.match(/^Socketed Gems are supported by Level (\d+) ([A-Za-z ]+)$/i);
   if (support) {
-    const gem = linkedSupports.get(`support${support[2].replaceAll(' ','').toLowerCase()}`);
+    // 3.19 support names: Onslaught -> Momentum, Increased Duration ->
+    // More Duration (same gems, renamed after 3.19).
+    const supportName = {'onslaught':'Momentum','increased duration':'More Duration'}
+      [support[2].toLowerCase()] || support[2];
+    const gem = linkedSupports.get(`support${supportName.replaceAll(' ','').toLowerCase()}`);
     const level = Number(support[1]);
     if (gem && level <= GEM_LEVEL_DATA[gem.id].cap) {
       return {offset,scope:'local',supportId:gem.id,stats:[`socketedSupport:${gem.id}`],constant:level,
@@ -734,7 +800,13 @@ function register(def) {
 }
 
 function registerRow(row, source) {
-  const [sourceId,sideIndex,name,lines,level,group,weightIndex,multiplierIndex,modTags,addsTags,statOrder,types,restrictionFlags] = row;
+  const [sourceId,sideIndex,name,rowLines,rowLevel,rowGroup,weightIndex,multiplierIndex,modTags,addsTags,statOrder,rowTypes,restrictionFlags] = row;
+  // 3.19 override (PoB v2.21.1 lines/level/group/side/types/weights).
+  const override = OVERRIDES_319[source]?.[sourceId];
+  const lines = override?.lines || rowLines;
+  const level = override?.level ?? rowLevel;
+  const group = override?.group || rowGroup;
+  const types = override?.types || rowTypes;
   const id = source === 'explicit' ? sourceId : `${source}:${sourceId}`;
   const ranges = [];
   const effects = lines.flatMap(text => {
@@ -746,7 +818,7 @@ function registerRow(row, source) {
         : parsed,
     );
   });
-  const side = sideIndex ? 'suffixes' : 'prefixes';
+  const side = (override?.side ?? sideIndex) ? 'suffixes' : 'prefixes';
   const elevated = source === 'explicit' && name.includes('Elevated');
   // A Maven variant can gain a new group suffix while retaining the original
   // family's exclusion, including when combined with a second influence.
@@ -756,15 +828,23 @@ function registerRow(row, source) {
   const mapped = effects.every(effect => effect.stats);
   // 3.19 权重回退（version-exclusions）：旧偷取前缀行权重被新版
   // 数据清零、抗性行丢了 weapon 部位，在此按 3.19 口径恢复。
-  let weights = POB_WEIGHT_TABLES[weightIndex];
+  let weights = override?.weights || POB_WEIGHT_TABLES[weightIndex];
   if (source === 'explicit' && EXPLICIT_319_WEIGHT_OVERRIDES[sourceId])
     weights = EXPLICIT_319_WEIGHT_OVERRIDES[sourceId];
   else if (source === 'explicit' && EXPLICIT_319_RESIST_WEAPON_GROUPS[group] &&
       !weights.some(([tag]) => tag === 'weapon'))
     weights = [['weapon', EXPLICIT_319_RESIST_WEAPON_GROUPS[group]], ...weights];
-  else if (source === 'veiled' && RESTORED_319_VEILED_WEIGHTS[sourceId])
+  else if (source === 'veiled' && !override?.weights &&
+      RESTORED_319_VEILED_WEIGHTS[sourceId])
     weights = RESTORED_319_VEILED_WEIGHTS[sourceId];
+  const sealed319 = SEALED_319[source]?.has(sourceId) || false;
   register({id,source,sourceId,side,name,lines,level,group,modifierGroups,tags:modTags,addsTags,modTags,restrictionFlags,ranges,effects,stat,statOrder,mapped,
+    ...(override ? {aligned319:true,
+      ...(override.lines ? {linesAligned319:true} : {}),
+      ...(override.level !== undefined ? {levelAligned319:true} : {}),
+      ...(override.group ? {groupAligned319:true} : {}),
+      ...(override.side !== undefined ? {sideAligned319:true} : {})} : {}),
+    ...(sealed319 ? {sealed319:true} : {}),
     ...(elevated ? {elevated:true} : {}),
     ...(source === 'veiled' ? {artisan:'veiled'} : {}), ...(source === 'bench' ? {types:bench319Types(group, types),crafted:true} : {}),
     partial:!mapped && !!primary, weights, multipliers:POB_WEIGHT_TABLES[multiplierIndex]});
@@ -775,11 +855,30 @@ for (const row of RESTORED_319_VEILED_ROWS) registerRow(row, 'veiled');
 for (const row of POB_BENCH_ROWS) registerRow(row, 'bench');
 for (const row of RESTORED_319_BENCH_ROWS) registerRow(row, 'bench');
 for (const [essenceId,essenceName,essenceType,essenceTier,mods] of POB_ESSENCES) {
-  for (const [sourceId,types] of mods) {
+  // 3.19 essence mapping (Essence.lua v2.21.1) wins where it differs.
+  // Superseded current mappings stay registered (stock essence affixes
+  // keep validating/settling) but are sealed out of the essence pool.
+  const alignedMods = ESSENCE_319_MODS[essenceId];
+  const byId = new Map();
+  const registerEssence = (sourceId, types, sealed319) => {
     const id = `essence:${essenceType}:${essenceTier}:${sourceId}`;
-    register({...definitions.get(sourceId), id, source:'essence', artisan:'essence', types,
-      essenceId, essenceName, essenceType, essenceTier});
-  }
+    const existing = byId.get(id);
+    if (existing) {
+      existing.types = [...new Set([...existing.types, ...types])];
+      if (!sealed319) delete existing.sealed319;
+      return;
+    }
+    const def = {...definitions.get(sourceId), id, source:'essence', artisan:'essence', types,
+      essenceId, essenceName, essenceType, essenceTier,
+      ...(alignedMods ? {aligned319:true} : {}),
+      ...(sealed319 ? {sealed319:true} : {})};
+    byId.set(id, def);
+    register(def);
+  };
+  for (const [sourceId,types] of mods)
+    registerEssence(sourceId, types, !!alignedMods);
+  for (const [sourceId,types] of alignedMods || [])
+    registerEssence(sourceId, types, false);
 }
 
 export function pobMod(id) {
@@ -896,7 +995,9 @@ function candidates(item, source = 'explicit') {
       continue;
     }
     pool.push(entry);
-    const series = `${entry.side}:${entry.group}:${entry.statOrder}:${influence || ''}:${entry.essenceType ?? ''}`;
+    // Sealed 3.19-absent forms rank in their own series so they cannot
+    // shift the tier numbers of the rollable 3.19 forms.
+    const series = `${entry.side}:${entry.group}:${entry.statOrder}:${influence || ''}:${entry.essenceType ?? ''}:${entry.sealed319 ? 'sealed' : ''}`;
     entry.series = series;
     if (!tiers.has(series)) tiers.set(series, []);
     tiers.get(series).push(entry);
@@ -922,10 +1023,10 @@ function candidates(item, source = 'explicit') {
 }
 
 export function pobModsForItem(item, side, usedGroups = new Set()) {
-  // 3.20+ 显式形态（3.26 后缀偷取）不进滚动池；定义与候选表保留，
+  // 3.19 不存在的显式形态不进滚动池；定义与候选表保留，
   // 已有存档词缀的校验/结算/神圣石重骰不受影响。
   return eligible(candidates(item), item, side, usedGroups)
-    .filter(def => !POST_319_EXPLICIT_MOD_IDS.has(def.sourceId));
+    .filter(def => !def.sealed319);
 }
 
 export function pobSpecialModsForItem(item, source, side, usedGroups = new Set()) {
@@ -933,10 +1034,11 @@ export function pobSpecialModsForItem(item, source, side, usedGroups = new Set()
   // Cannot-roll-attack/caster crafts do not restrict the veiled pool:
   // unveiling ignores them in the original.
   const pool = eligible(candidates(item, source), item, side, usedGroups, source === 'veiled', source);
-  // 3.20+ 隐匿形态不进揭露池（定义保留，存档校验不受影响）。
-  return source === 'veiled'
-    ? pool.filter(def => !POST_319_VEILED_MOD_IDS.has(def.sourceId))
-    : pool;
+  // Sealed forms (post-3.19 veiled rows, superseded essence mappings)
+  // stay out of unveil/essence pools; definitions remain. Bench recipes
+  // are filtered by crafting-bench via POST_319_BENCH_RECIPES instead, so
+  // a direct craft attempt can report the exclusion reason.
+  return source === 'bench' ? pool : pool.filter(def => !def.sealed319);
 }
 
 // Existing affixes can add spawn tags to the item (PoB addsTags, e.g.
@@ -1100,8 +1202,8 @@ export function stepPobMod(item, affix, direction, rng = Math.random) {
   const restrictions = pobRestrictionFlags(item);
   const next = candidates(item, current.source).find(def => def.series === current.series &&
     def.tier === current.tier + direction && def.level <= item.level && !modIsRestricted(def, restrictions) &&
-    // 升降阶不能步入 3.20+ 封存形态（如长杖 +4 法术宝石档）。
-    !POST_319_EXPLICIT_MOD_IDS.has(def.sourceId) && !POST_319_VEILED_MOD_IDS.has(def.sourceId));
+    // 升降阶不能步入 3.19 不存在的封存形态（如长杖 +4 法术宝石档）。
+    !def.sealed319);
   return rerollPobMod(item, {...affix, id:next?.id || current.id}, rng);
 }
 
@@ -1147,6 +1249,71 @@ export function pobModText(affix) {
 }
 
 export function validatePobMod(item, side, affix) {
+  try {
+    return validatePobModStrict(item, side, affix);
+  } catch (error) {
+    // Stock affixes rolled before the 3.19 alignment may exceed the new
+    // ranges, sit on a changed side/group/tier, or no longer be available
+    // on the base (level/weight/types reverted). Keep the item and its
+    // rolled values settling as-is instead of failing the load or
+    // silently deleting equipment; only structural sanity is required.
+    // New rolls/crafts/unveils/essences only produce 3.19 forms, and a
+    // divine reroll brings values back into the 3.19 range.
+    const def = pobMod(affix?.id);
+    if (def && (def.aligned319 || def.sealed319) &&
+        Array.isArray(affix.values) && affix.values.every(Number.isFinite) &&
+        stockAffixPlausible(item, side, affix, def))
+      return true;
+    throw error;
+  }
+}
+
+// Plausibility bounds for a pre-alignment stock affix: precision and
+// value/derived-value consistency always hold; ranges may exceed the
+// 3.19 bounds only where the lines themselves changed (or the form is
+// sealed, in which case its own ranges still bind); side/level may
+// differ only where the alignment changed them.
+function stockAffixPlausible(item, side, affix, def) {
+  if (side !== def.side && !def.sideAligned319) return false;
+  // Artisan/crafted/elevated markers never changed in the alignment.
+  if (affix.artisan !== def.artisan || affix.crafted !== def.crafted ||
+      affix.elevated !== def.elevated) return false;
+  if (def.level > item.level && !def.levelAligned319) return false;
+  if (affix.values.length !== def.ranges.length &&
+      !def.sealed319 && !def.linesAligned319) return false;
+  for (const [index, value] of affix.values.entries()) {
+    const range = def.ranges[index];
+    if (!range) continue;
+    const scale = Math.round(1 / range.step);
+    if (value !== Math.round(value * scale) / scale) return false;
+    if (def.sealed319 || !def.linesAligned319) {
+      if (value < range.min || value > range.max) return false;
+    } else {
+      const span = range.max - range.min;
+      if (value < range.min - span - Math.abs(range.min) * .6 ||
+          value > range.max + span + Math.abs(range.max) * .6) return false;
+    }
+  }
+  if (affix.values.length === def.ranges.length) {
+    const expected = instantiate(def, affix.values);
+    if (Number.isFinite(expected.value) &&
+        Math.abs(affix.value - expected.value) > 1e-9) return false;
+    // Tier/name/group/stat may only differ where the alignment moved them.
+    const poolTier = available(item, affix.id, true)?.tier;
+    if (poolTier !== undefined && affix.tier !== poolTier &&
+        (!def.sealed319 && Math.abs(affix.tier - poolTier) > 2 ||
+         !def.sealed319 && !def.linesAligned319 && !def.levelAligned319 &&
+         !def.groupAligned319)) return false;
+    if (!def.groupAligned319 && !def.sealed319 &&
+        JSON.stringify(affix.modifierGroups) !== JSON.stringify(expected.modifierGroups))
+      return false;
+    if (affix.group !== expected.group && !def.groupAligned319 && !def.sealed319)
+      return false;
+  }
+  return true;
+}
+
+function validatePobModStrict(item, side, affix) {
   const def = available(item, affix?.id, true);
   const values = affix?.values;
   if (!def || side !== def.side || !Array.isArray(values) || values.length !== def.ranges.length) {

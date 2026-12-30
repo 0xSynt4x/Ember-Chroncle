@@ -21,6 +21,8 @@ import {
 import {POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
   EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../src/data/version-exclusions.mjs';
 import {RESTORED_319_VEILED_ROWS, RESTORED_319_VEILED_WEIGHTS} from '../src/data/bench-319-restored.mjs';
+import {EXPLICIT_319_OVERRIDES, EXPLICIT_319_SEALED, VEILED_319_OVERRIDES,
+  VEILED_319_SEALED} from '../src/data/mod-319-overrides.mjs';
 
 const low = () => 0;
 const high = () => 1 - Number.EPSILON;
@@ -233,11 +235,11 @@ test('按源顺序匹配首个权重和乘数，首个零权重阻止后续命�
   const weight = (english, id) => pobModsForItem(item(english)).find(def => def.id === id)?.weight ?? 0;
   assert.equal(weight('Glass Shank', 'SpellDamageOnWeapon1'), 0);
   assert.equal(weight('Driftwood Wand', 'SpellDamageOnWeapon1'), 1500);
-  assert.equal(weight('Glass Shank', 'LocalAddedPhysicalDamage1'), 1000);
-  assert.equal(weight('Driftwood Wand', 'LocalAddedPhysicalDamage1'), 500);
+  assert.equal(weight('Glass Shank', 'LocalAddedPhysicalDamage1'), 1000); // 3.19 one_hand_weapon weight
+  assert.equal(weight('Driftwood Wand', 'LocalAddedPhysicalDamage1'), 500); // 3.19 weight 1000 x current caster multiplier
   assert.equal(weight('Rusted Hatchet', 'IncreasedLife0'), 0);
   assert.equal(weight('Plate Vest', 'IncreasedLife0'), 1000);
-  assert.equal(weight('Rusted Hatchet', 'Strength1'), 500);
+  assert.equal(weight('Rusted Hatchet', 'Strength1'), 1000); // 3.19 attribute weight
   assert.equal(weight('Plate Vest', 'Strength1'), 1000);
   const ring = item('Iron Ring', 1);
   const pool = pobModsForItem(ring, 'suffixes');
@@ -286,7 +288,7 @@ test('普通属性词缀的生成阶级与PoB源行等级一致', () => {
 test('百分数显示消除二进制浮点尾数，原始词缀仍按源表取整', () => {
   const mod = makePobMod(item('Iron Ring'),'FireDamagePercent2',low);
   assert.equal(pobModText({...mod,values:[14.3]}),'火焰伤害提高 14.3%');
-  assert.equal(pobModText(mod),'火焰伤害提高 13%');
+  assert.equal(pobModText(mod),'火焰伤害提高 8%'); // 3.19 FireDamagePercent2 low roll
 });
 
 test('同一生命词缀按基底排阶，物等限制获取与升阶，跨来源按原组排斥', () => {
@@ -294,13 +296,13 @@ test('同一生命词缀按基底排阶，物等限制获取与升阶，跨来�
   const vest = item('Plate Vest', 86);
   const life = makePobMod(ring, 'IncreasedLife7', high);
   assert.equal(life.tier, 1);
-  assert.equal(life.value, 114);
+  assert.equal(life.value, 79); // 3.19 ring life top tier 70-79
   assert.equal(makePobMod(vest, life.id, low).tier, 6);
-  assert.equal(makePobMod(vest, 'IncreasedLife12', high).value, 189);
+  assert.equal(makePobMod(vest, 'IncreasedLife12', high).value, 129); // 3.19 Prime 120-129
   assert.equal(makePobMod(item('Iron Ring', 43), life.id, low), null);
   assert.equal(makePobMod(item('Iron Ring'), 'IncreasedLife8', high), null);
   const lower = stepPobMod(ring, life, 1, low);
-  assert.deepEqual([lower.id,lower.tier,lower.value], ['IncreasedLife6',2,85]);
+  assert.deepEqual([lower.id,lower.tier,lower.value], ['IncreasedLife6',2,60]);
   assert.deepEqual(stepPobMod(ring, lower, -1, high), life);
   assert.equal(stepPobMod(item('Iron Ring', 43), lower, -1, low).id, lower.id);
   const used = new Set([life.group]);
@@ -380,18 +382,26 @@ test('精华可指定自然权重为零的词缀，隐匿与工艺只按各自�
 
 function sourceWeights(rows, tags, level, prefix = '') {
   const expected = [];
-  for (const [id,,,,required,group,weightId,multiplierId] of rows) {
-    // 3.19 pool rules (version-exclusions): post-3.19 forms are excluded
-    // from rolling pools and restored 3.19 weights replace the source rows.
-    if (prefix === '' && POST_319_EXPLICIT_MOD_IDS.has(id)) continue;
-    if (prefix === 'veiled:' && POST_319_VEILED_MOD_IDS.has(id)) continue;
-    let weights = POB_WEIGHT_TABLES[weightId];
+  for (const [id,,,,rowRequired,rowGroup,weightId,multiplierId] of rows) {
+    // 3.19 pool rules: post-3.19 forms are excluded from rolling pools
+    // and PoB v2.21.1 lines/level/group/weights replace the source rows
+    // (tools/align-mods-319.mjs).
+    if (prefix === '' && (POST_319_EXPLICIT_MOD_IDS.has(id) ||
+        EXPLICIT_319_SEALED.includes(id))) continue;
+    if (prefix === 'veiled:' && (POST_319_VEILED_MOD_IDS.has(id) ||
+        VEILED_319_SEALED.includes(id))) continue;
+    const override = prefix === '' ? EXPLICIT_319_OVERRIDES[id]
+      : VEILED_319_OVERRIDES[id];
+    const required = override?.level ?? rowRequired;
+    const group = override?.group || rowGroup;
+    let weights = override?.weights || POB_WEIGHT_TABLES[weightId];
     if (prefix === '' && EXPLICIT_319_WEIGHT_OVERRIDES[id])
       weights = EXPLICIT_319_WEIGHT_OVERRIDES[id];
     else if (prefix === '' && EXPLICIT_319_RESIST_WEAPON_GROUPS[group] &&
         !weights.some(([tag]) => tag === 'weapon'))
       weights = [['weapon', EXPLICIT_319_RESIST_WEAPON_GROUPS[group]], ...weights];
-    else if (prefix === 'veiled:' && RESTORED_319_VEILED_WEIGHTS[id])
+    else if (prefix === 'veiled:' && !override?.weights &&
+        RESTORED_319_VEILED_WEIGHTS[id])
       weights = RESTORED_319_VEILED_WEIGHTS[id];
     const first = weights.find(([tag]) => tags.has(tag));
     const multiplier = POB_WEIGHT_TABLES[multiplierId].find(([tag]) => tags.has(tag));
@@ -447,11 +457,11 @@ test('全部基底的普通、六势力与隐匿权重符合源表首匹配，�
       }
     }
   }
-  assert.equal(visited.size, 4101); // +10 restored 3.19 bench/veiled rows
+  assert.equal(visited.size, 4100); // 3.19 alignment: sealed forms leave pools
   for (const [source, counts] of Object.entries(coverage)) {
     t.diagnostic(`${source} 完整 ${counts.full}，部分 ${counts.partial}，仅文本 ${counts.text}`);
   }
-  assert.deepEqual(coverage.explicit, {full:1155,partial:0,text:0});
+  assert.deepEqual(coverage.explicit, {full:1139,partial:0,text:0}); // sealed post-3.19 forms leave the pool
   assert.ok(coverage.bench.full >= 585);
   assert.ok(coverage.essence.full >= 570);
   assert.ok(coverage.veiled.full >= 100);
@@ -610,9 +620,9 @@ test('压制法术伤害的额外减免由普通势力词缀提供，读档后�
   s.level = 100;
   const amulet = equip(s, 'Paua Amulet', ['SpellDamageSuppressedInfluence1'], ['redeemer']);
   const affix = [...amulet.prefixes,...amulet.suffixes].find(entry => entry.id === 'SpellDamageSuppressedInfluence1');
-  assert.deepEqual(pobModStats(affix), {local:{},global:{suppressedDamagePrevented:.03}});
+  assert.deepEqual(pobModStats(affix), {local:{},global:{suppressedDamagePrevented:.02}}); // 3.19 value
   const stats = getStats(s);
-  assert.equal(stats.suppressedDamagePrevented, .03);
+  assert.equal(stats.suppressedDamagePrevented, .02);
   const combatStats = value => ({...value,reduction:0,fireResistance:0,coldResistance:0,lightningResistance:0,chaosResistance:0});
   const damage = incoming(s, combatStats(stats), 100, false, false, true);
   near(damage, 81.45);
@@ -731,7 +741,7 @@ test('附近敌人承受元素伤害的势力词缀在火球命中中生效并�
   near(getStats(reload(loaded)).enemyElementalDamageTakenPct, .06);
 });
 
-test('击中无视敌人物理减伤的势力词缀由真实物理攻击触发并保留存档', () => {
+test('压倒物理减伤的势力词缀（3.19 Overwhelm）由真实物理攻击触发并保留存档', () => {
   const s = createGame('warrior', 5);
   s.level = 100;
   s.zoneId = s.highestZone = 11;
@@ -748,30 +758,17 @@ test('击中无视敌人物理减伤的势力词缀由真实物理攻击触发�
   const belt = equipped.equipment.belt;
   belt.suffixes.push(makePobMod(belt, 'ArmourPenetrationInfluence1', low));
   const loaded = reload(equipped);
-  assert.deepEqual(belt.suffixes.at(-1).values, [30]);
-  assert.equal(getStats(loaded).ignorePhysicalReductionChance, .3);
+  assert.deepEqual(belt.suffixes.at(-1).values, [8]); // 3.19 Overwhelm 8-11%
+  assert.equal(getStats(loaded).overwhelmPct, .08);
+  const baseReduction = enemyDefense(baseline, baseline.enemy, getStats(baseline)).physicalReduction;
   const {physicalReduction} = enemyDefense(loaded, loaded.enemy, getStats(loaded));
-  // The ignore-reduction roll is 30% per hit, so search seeds for a proc
-  // instead of depending on one fixed RNG stream position.
-  let procced = null;
-  for (let seed = 1; seed <= 200 && !procced; seed++) {
-    const baselineTry = structuredClone(baseline), loadedTry = structuredClone(loaded);
-    baselineTry.seed = loadedTry.seed = seed;
-    advanceGame(baselineTry, .25);
-    advanceGame(loadedTry, .25);
-    if (baselineTry.lastHit?.amount > 0 &&
-        loadedTry.lastHit.crit === baselineTry.lastHit.crit &&
-        Math.abs(loadedTry.lastHit.amount -
-          baselineTry.lastHit.amount / (1 - physicalReduction)) < 1e-6) {
-      procced = {baseline: baselineTry, loaded: loadedTry};
-    }
-  }
-  assert.ok(procced, 'a seeded hit should proc ignore physical reduction');
-  assert.ok(procced.baseline.lastHit?.amount > 0);
-  assert.equal(procced.loaded.lastHit.crit, procced.baseline.lastHit.crit);
-  near(procced.loaded.lastHit.amount,
-    procced.baseline.lastHit.amount / (1 - physicalReduction));
-  assert.equal(getStats(reload(loaded)).ignorePhysicalReductionChance, .3);
+  near(physicalReduction, Math.max(0, baseReduction - .08));
+  advanceGame(baseline, .25);
+  advanceGame(loaded, .25);
+  assert.ok(baseline.lastHit?.amount > 0);
+  assert.equal(loaded.lastHit.crit, baseline.lastHit.crit);
+  assert.ok(loaded.lastHit.amount >= baseline.lastHit.amount);
+  assert.equal(getStats(reload(loaded)).overwhelmPct, .08);
 });
 
 test('额外图腾上限从真实战斗存档读取后增加代施图腾数量与伤害', () => {
