@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {POE_ICON_COVERAGE, POE_ICONS_GEM} from '../src/data/poe-icons.mjs';
+import {POE_ICON_COVERAGE, POE_ICONS_BASE, POE_ICONS_GEM} from '../src/data/poe-icons.mjs';
+import {ITEM_BASES, UNIQUE_BASES} from '../src/data/item-base-data.mjs';
 import {GEM_DEFINITIONS} from '../src/skills/gem-instances.mjs';
 import {SKILLS, SUPPORTS} from '../src/core/data.mjs';
 import {post319GemVersion} from '../src/data/version-exclusions.mjs';
@@ -17,8 +18,8 @@ test('poe icon coverage floors', () => {
   assert.ok(POE_ICON_COVERAGE.gem.ok >= 871);
   assert.ok(POE_ICON_COVERAGE.currency.ok >= 65);
   assert.ok(POE_ICON_COVERAGE.flask.ok >= 45);
-  assert.ok(POE_ICON_COVERAGE.base.ok >= 700);
-  assert.ok(POE_ICON_COVERAGE.unique.ok >= 900);
+  assert.ok(POE_ICON_COVERAGE.base.ok >= 840);
+  assert.ok(POE_ICON_COVERAGE.unique.ok >= 1075);
 });
 
 // Regression (2026-12-30): catalog showed many drawn fallback icons
@@ -33,6 +34,24 @@ test('every gem definition and visible catalog entry has a real icon', () => {
     'pob-support-awakened-added-fire-damage', 'summon-zombie-slamming']) {
     assert.match(gemIcon(id), /poe-icon-gem/, id);
   }
+});
+
+// 图标补图口径 (2026-12-31): PoEDB has the art, so every base —
+// including unique-only bases (UNIQUE_BASES, e.g. Pearlescent Amulet)
+// and each Two-Stone Ring variant — must carry its real icon, not the
+// drawn fallback. Variants must not share one stone combination's art.
+test('every base and unique-only base has its real icon', () => {
+  const missing = [...ITEM_BASES, ...UNIQUE_BASES]
+    .filter(b => !POE_ICONS_BASE[b.id]).map(b => b.english);
+  assert.deepEqual(missing, []);
+  assert.equal(POE_ICON_COVERAGE.base.ok, POE_ICON_COVERAGE.base.total);
+  assert.equal(POE_ICON_COVERAGE.base.total, ITEM_BASES.length + UNIQUE_BASES.length);
+  const byEnglish = new Map([...ITEM_BASES, ...UNIQUE_BASES].map(b => [b.english, b.id]));
+  const twoStone = ['Two-Stone Ring', 'Two-Stone Ring (Cold/Lightning)',
+    'Two-Stone Ring (Fire/Cold)'].map(en => POE_ICONS_BASE[byEnglish.get(en)]);
+  assert.ok(twoStone.every(Boolean), '双玉三变体都要有图');
+  assert.equal(new Set(twoStone).size, 3, '双玉变体不能共用一张图');
+  assert.ok(POE_ICONS_BASE[byEnglish.get('Pearlescent Amulet')], '珠光护身符要有图');
 });
 
 test('icon helpers render webp img or empty fallback', () => {

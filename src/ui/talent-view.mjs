@@ -1,5 +1,4 @@
 import {CLASSES} from '../core/data.mjs';
-import {coreGlyph} from '../items/core-glyph.mjs';
 import {TREE_NODES,TREE_NODE_BY_ID,TREE_BOUNDS,CLASS_START_NODES,shortestTalentRoute,talentRefundImpact,rankedTalentSearch,talentNodeRadius,talentRoad} from '../core/talent-tree.mjs';
 import {getStats,passivePoints,refundCost,canRefundNode} from '../core/engine.mjs';
 import {clusterSpent} from '../game/jewels.mjs';
@@ -8,7 +7,14 @@ import {radiusNodeEffects,leapNodeIds} from '../game/radius-jewels.mjs';
 import {escHtml as esc, formatNumber2 as num} from '../core/util.mjs';
 import {TREE_NODE_NAMES_ZH} from '../data/display-names-zh.mjs';
 import {ascLineZh} from '../data/asc-lines-zh.mjs';
+import {talentIconUri} from '../data/talent-icons.mjs';
 export const treeNodeDisplayName=n=>TREE_NODE_NAMES_ZH[n.name]||n.name;
+// Original icon for list/panel contexts; starts and jewel sockets keep
+// their glyphs on the tree itself (see render) and get no image here.
+const nodeIconImg=(n,active,cls)=>{
+  const uri=n.kind==='start'||n.isJewelSocket?'':talentIconUri(n.pobId,active);
+  return uri?`<img class="${cls}" src="${uri}" alt="" aria-hidden="true">`:'';
+};
 
 const nodes=TREE_NODE_BY_ID;
 const kinds={small:'小天赋',travel:'属性通路',notable:'大天赋',keystone:'机制核心',start:'职业起点'};
@@ -99,7 +105,14 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       const r=talentNodeRadius(n),active=allocated.has(n.id);
       const glyph=n.kind==='start'?clsFor(n.branch).icon:n.isJewelSocket?'gem':n.icon;
       const seal=n.kind==='start'||n.kind==='keystone',hit=r+(seal?10:5);
-      const badge=seal||n.kind==='notable'?`<svg class="node-glyph" x="${-r*.7}" y="${-r*.7}" width="${r*1.4}" height="${r*1.4}" viewBox="0 0 24 24" aria-hidden="true">${n.kind==='keystone'&&n.effect?coreGlyph(n.effect)||icon(glyph):icon(glyph)}</svg>`:'';
+      // Original 3.19 node art (active/inactive sprite states, round mask
+      // baked in). Class starts keep the profession glyph: the sprite icon
+      // there is a generic attribute pictogram, not class artwork, and the
+      // start seal is far larger than the 26px normal icon. Jewel sockets
+      // keep the gem glyph (their original icon is blank MasteryBlank).
+      const iconUri=n.kind==='start'||n.isJewelSocket?'':talentIconUri(n.pobId,active);
+      const badge=iconUri?`<image class="node-icon" href="${iconUri}" x="${-(r-1)}" y="${-(r-1)}" width="${2*(r-1)}" height="${2*(r-1)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"/>`
+        :seal||n.kind==='notable'?`<svg class="node-glyph" x="${-r*.7}" y="${-r*.7}" width="${r*1.4}" height="${r*1.4}" viewBox="0 0 24 24" aria-hidden="true">${icon(glyph)}</svg>`:'';
       return `<g class="tree-node ${n.kind} ${n.isJewelSocket?'socket':''} ${active?'allocated':''} ${!active&&n.connections.some(id=>allocated.has(id))?'available':''}" style="--branch-color:${clsFor(n.branch).color}" data-id="${n.id}" data-kind="${n.kind}" role="button" tabindex="${n.id===selected?0:-1}" aria-label="${esc(treeNodeDisplayName(n))} · ${esc(nodeSource(n))} · ${active?'已点亮 · ':''}${esc(n.description)}" aria-pressed="${active}" transform="translate(${n.x} ${n.y})">
         ${seal||active?`<circle class="node-halo" r="${r*2.7}"/>`:''}<circle class="node-hit" r="${hit}"/>
         ${crowns[n.kind]||''}<circle class="node-frame" r="${r}"/>${badge}</g>`;
@@ -227,7 +240,7 @@ export function createTalentView({getState,act,icon,openModal,toast}){
     results.insertAdjacentHTML('beforeend',batch.map(n=>{
       const cost=n.cost?`${n.cost} 点`:state().allocated.includes(n.id)?'已点亮':steps.includes(n.id)?'待确认' :'未点亮';
       const source=nodeType(n);
-      return `<button class="talent-result" data-talent="target" data-id="${n.id}">${icon(n.isJewelSocket?'gem':n.icon)}<span><b>${esc(treeNodeDisplayName(n))} <small>${esc(source)}</small></b><small>${esc(n.description)}</small></span><small>${cost}</small></button>`;
+      return `<button class="talent-result" data-talent="target" data-id="${n.id}">${nodeIconImg(n,state().allocated.includes(n.id),'talent-result-icon')||icon(n.isJewelSocket?'gem':n.icon)}<span><b>${esc(treeNodeDisplayName(n))} <small>${esc(source)}</small></b><small>${esc(n.description)}</small></span><small>${cost}</small></button>`;
     }).join(''));
   }
   function preview(id){
@@ -286,14 +299,14 @@ export function createTalentView({getState,act,icon,openModal,toast}){
       :p.staged?`<button class="btn" data-talent="unstage" data-id="${p.node.id}" ${canUnstageTalent(p.s.allocated,steps,p.node.id)?'':'disabled'}>撤销此点</button>`
       :p.stageLength===1?`<button class="btn primary" data-talent="allocate" data-id="${p.node.id}" ${p.canStage?'':'disabled'}>加点 · 1 点</button>`
       :`<button class="btn" disabled>未连接</button>`;
-    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':p.staged?' · 待确认':''}</small><h3>${esc(treeNodeDisplayName(p.node))}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${action}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
+    root.querySelector('#tree-selection').innerHTML=`<div class="talent-selection-copy"><small>${esc(nodeSource(p.node))}${p.active?' · 已点亮':p.staged?' · 待确认':''}</small><h3>${nodeIconImg(p.node,p.active,'talent-selection-icon')}${esc(treeNodeDisplayName(p.node))}</h3>${nodeDescription(p.node)}</div><div class="talent-selection-action">${action}<button class="text-btn" data-talent="details" data-id="${p.node.id}">属性变化 ${icon('outward')}</button></div>`;
     if(p.node.isJewelSocket){
       root.querySelector('.talent-selection-action').insertAdjacentHTML('beforeend',
         `<button type="button" class="btn small" data-jewel-node="${p.node.id}">珠宝</button>`);
     }
   }
   function showTip(el,event){
-    if(!tooltip)return;root.querySelector('[aria-describedby="talent-tooltip"]')?.removeAttribute('aria-describedby');el.setAttribute('aria-describedby','talent-tooltip');const p=preview(el.dataset.id);tooltip.innerHTML=`<h3>${esc(treeNodeDisplayName(p.node))}</h3><p>${esc(p.node.description)}</p>`;tooltip.hidden=false;
+    if(!tooltip)return;root.querySelector('[aria-describedby="talent-tooltip"]')?.removeAttribute('aria-describedby');el.setAttribute('aria-describedby','talent-tooltip');const p=preview(el.dataset.id);tooltip.innerHTML=`<h3>${nodeIconImg(p.node,p.active,'talent-selection-icon')}${esc(treeNodeDisplayName(p.node))}</h3><p>${esc(p.node.description)}</p>`;tooltip.hidden=false;
     const rect=el.getBoundingClientRect(),x=event?.clientX??rect.right,y=event?.clientY??rect.top;
     const t=tooltip.getBoundingClientRect();tooltip.style.left=`${Math.max(8,Math.min(innerWidth-t.width-8,x+t.width+24>innerWidth?x-t.width-14:x+18))}px`;tooltip.style.top=`${Math.max(8,Math.min(innerHeight-t.height-8,y+12))}px`;
   }

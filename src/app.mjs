@@ -50,6 +50,7 @@ import {CLASS_START_NODES} from './core/talent-tree.mjs';
 import {masteryClusters,masteryUnlocked,masteryEffect,clusterForGroup,masterySelectable} from './core/mastery.mjs';
 import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,rarityShares} from './core/loot-tuning.mjs';
 import {createTalentView} from './ui/talent-view.mjs';
+import {talentIconUri,masteryIconUri} from './data/talent-icons.mjs';
 import {CharacterStore,validateCharacterName} from './core/character-store.mjs';
 import {equipmentHover} from './ui/equipment-hover.mjs';
 import {gemTileTip} from './ui/skill-tiles.mjs';
@@ -1377,7 +1378,8 @@ function showSchools(){
   const rows=masteryClusters().filter(c=>masteryUnlocked(state,c.group)).map(c=>{
     const current=masteryEffect(state,c.group);
     const anchor=c.notables.find(n=>state.allocated.includes(n.id));
-    return `<div class="school-row"><div><b>${c.mastery.name}</b><small>${anchor.name}${current?' · '+esc(current.text):' · 未选择'}</small></div><button class="btn small" data-action="school" data-id="${c.group}">${current?'更换':'选择'}</button></div>`;
+    const masteryIcon=masteryIconUri(c.pobId,!!current);
+    return `<div class="school-row">${masteryIcon?`<img class="school-icon${current?' on':''}" src="${masteryIcon}" alt="" aria-hidden="true">`:''}<div><b>${c.mastery.name}</b><small>${anchor.name}${current?' · '+esc(current.text):' · 未选择'}</small></div><button class="btn small" data-action="school" data-id="${c.group}">${current?'更换':'选择'}</button></div>`;
   });
   openModal('天赋专精','每簇一个 · 分配 1 点 · 更换 1 后悔石',rows.join('')||'<p class="muted">点亮大天赋后出现。</p>');
 }
@@ -1412,7 +1414,8 @@ function ascNodeList() {
     const desc = ascLineZh(n.description || "");
     const tip = (n.unsupported || []).map(ascLineZh).join("；");
     const label = ASC_NODE_NAMES_ZH[n.name] || n.name;
-    const btn=`<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? `disabled aria-label="${esc(label)}${desc ? `，${esc(desc)}` : ''}"` : tip ? `data-tip="${esc(tip)}"` : `aria-label="${esc(label)}"`}><strong>${esc(label)}</strong>${desc?`<small>${esc(desc)}</small>`:``}</button>`;
+    const nodeIcon=talentIconUri(n.id,on);
+    const btn=`<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? `disabled aria-label="${esc(label)}${desc ? `，${esc(desc)}` : ''}"` : tip ? `data-tip="${esc(tip)}"` : `aria-label="${esc(label)}"`}>${nodeIcon?`<img class="asc-node-icon" src="${nodeIcon}" alt="" aria-hidden="true">`:``}<span class="asc-node-text"><strong>${esc(label)}</strong>${desc?`<small>${esc(desc)}</small>`:``}</span></button>`;
     return !on && !reachable && tip ? `<span class="tip-wrap" data-tip="${esc(tip)}">${btn}</span>` : btn;
   }).join("");
   return `<h3>升华天赋 ${allocated.length}/${ascPoints(state)} 点</h3><div class="asc-nodes">${nodes}</div>`;

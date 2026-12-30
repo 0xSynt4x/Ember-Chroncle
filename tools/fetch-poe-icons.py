@@ -2,14 +2,43 @@
 """Fetch PoE inventory icons from PoE Wiki CDN, compress to WebP and emit
 src/data/poe-icons.mjs with base64 data URIs (single-file build inlines it).
 Re-run: python3 tools/fetch-poe-icons.py   (needs Pillow, network)
-Icons (c) Grinding Gear Games, via poewiki.net."""
-import base64, io, json, os, subprocess, sys, urllib.parse, urllib.request
+Fill gaps only, keeping every icon already embedded:
+        python3 tools/fetch-poe-icons.py --missing-only
+Wiki misses fall back to the PoEDB page og:image (the item's own icon,
+https://poedb.tw/us/<Name_With_Underscores> -> cdn.poedb.tw Art/2DItems).
+Icons (c) Grinding Gear Games, via poewiki.net / poedb.tw."""
+import base64, html, io, json, os, re, subprocess, sys, threading
+import urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = 'https://www.poewiki.net/api.php'
+POEDB = 'https://poedb.tw/us/'
 UA = {'User-Agent': 'EmberChroncleIconFetch/1.0 (local fan game)'}
+
+# Variants sharing one PoEDB page, picked by art-file token from the
+# itemboximage list, never the og:image (only one variant). Two-Stone
+# Ring itemboximage order: TopazRuby (Fire/Lightning), TopazSapphire
+# (Cold/Lightning), SapphireRuby (Fire/Cold). Two-Toned Boots order:
+# TwoTonedBoots (Evasion/Energy Shield), TwoTonedBoots2B
+# (Armour/Evasion), TwoTonedBoots3B (Armour/Energy Shield, the og:image).
+VARIANT_ART = {
+ 'Two-Stone Ring': 'TopazRuby',
+ 'Two-Stone Ring (Fire/Lightning)': 'TopazRuby',
+ 'Two-Stone Ring (Cold/Lightning)': 'TopazSapphire',
+ 'Two-Stone Ring (Fire/Cold)': 'SapphireRuby',
+ 'Two-Toned Boots (Evasion/Energy Shield)': 'TwoTonedBoots',
+ 'Two-Toned Boots (Armour/Evasion)': 'TwoTonedBoots2B',
+ 'Two-Toned Boots (Armour/Energy Shield)': 'TwoTonedBoots3B',
+}
+
+# Items whose inventory icon is another item's art (PoE Wiki
+# inventory_icon field): the fated Geofri's Devotion reuses
+# Geofri's Baptism art and has no page/file of its own on PoEDB/Wiki.
+ICON_ALIAS = {
+ "Geofri's Devotion": "Geofri's Baptism",
+}
 
 CURRENCY_EN = {
  'transmute':'Orb of Transmutation','alteration':'Orb of Alteration','augment':'Orb of Augmentation',
@@ -44,7 +73,7 @@ def dump_lists():
     js = """
 import {CURRENCIES} from './src/core/data.mjs';
 import {FLASK_BASES} from './src/items/flasks.mjs';
-import {ITEM_BASES} from './src/data/item-base-data.mjs';
+import {ITEM_BASES,UNIQUE_BASES} from './src/data/item-base-data.mjs';
 import {POB_UNIQUES} from './src/data/pob-unique-data.mjs';
 import {UNIQUE_FLASK_DEFS,UNIQUE_TINCTURE_DEFS} from './src/data/unique-flask-data.mjs';
 import {UNIQUE_JEWEL_DEFS} from './src/data/unique-jewel-data.mjs';
@@ -75,7 +104,9 @@ console.log(JSON.stringify({
  gems,
  currencies:CURRENCIES.map(c=>c.id),
  flaskBases:FLASK_BASES.map(f=>f.id),
- bases:ITEM_BASES.map(b=>[b.id,b.english]),
+ // UNIQUE_BASES (unique-only bases, e.g. Pearlescent Amulet) render via
+ // POE_ICONS_BASE too, so they belong in the same fetch list.
+ bases:[...ITEM_BASES,...UNIQUE_BASES].map(b=>[b.id,b.english]),
  uniques:POB_UNIQUES.map(u=>[u.id,u.english]),
  uniqueFlasks:[...UNIQUE_FLASK_DEFS,...UNIQUE_TINCTURE_DEFS].map(f=>[f.id,f.name]),
  uniqueJewels:UNIQUE_JEWEL_DEFS.map(j=>[j.id,j.name||j.english]),
@@ -123,6 +154,54 @@ def search_fallback(en):
         pass
     return None
 
+_poedb_cache = {}
+_poedb_lock = threading.Lock()
+
+def poedb_page_html(en):
+    # Variant suffixes share the base page: "Two-Stone Ring (Fire/Cold)"
+    # and "Two-Toned Boots (Evasion/Energy Shield)" live on the plain page.
+    base = re.sub(r'\s*\([^)]*\)\s*$', '', en)
+    url = POEDB + urllib.parse.quote(base.replace(' ', '_'), safe="_-()'")
+    with _poedb_lock:
+        if url in _poedb_cache:
+            return _poedb_cache[url]
+    page = None
+    try:
+        req = urllib.request.Request(url, headers=UA)
+        page = urllib.request.urlopen(req, timeout=60).read().decode('utf-8', 'ignore')
+    except Exception:
+        page = None
+    with _poedb_lock:
+        _poedb_cache[url] = page
+    return page
+
+def poedb_icon_url(en):
+    """PoEDB fallback: page og:image is the item's own inventory icon.
+    Variant art (Two-Stone Ring) is picked from the itemboximage list by
+    art-file token instead. Only cdn.poedb.tw Art/2DItems URLs count, so
+    a missing page's generic og:image can never slip in as item art."""
+    page = poedb_page_html(en)
+    if not page:
+        return None
+    token = VARIANT_ART.get(en)
+    if token:
+        # itemboximage imgs in page order; exact art-file name match so
+        # TwoTonedBoots cannot match TwoTonedBoots2B/3B (or the og:image).
+        for src in re.findall(r'itemboximage">\s*<img[^>]+src=["\']([^"\']+)', page):
+            url = html.unescape(src)
+            if '/Art/2DItems/' in url and \
+               url.rsplit('/', 1)[-1].rsplit('.', 1)[0] == token:
+                return url
+        return None
+    m = (re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', page)
+         or re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', page))
+    if not m:
+        return None
+    url = html.unescape(m.group(1))
+    if url.startswith('https://cdn.poedb.tw/image/') and '/Art/2DItems/' in url:
+        return url
+    return None
+
 def fetch_webp(url, max_dim):
     req = urllib.request.Request(url, headers=UA)
     raw = urllib.request.urlopen(req, timeout=60).read()
@@ -146,6 +225,7 @@ console.log(JSON.stringify({
 
 def main():
     gems_only = '--gems-only' in sys.argv
+    missing_only = '--missing-only' in sys.argv
     lists = dump_lists()
     cats = {
       'gem':   (dict(lists['gems']), 48),
@@ -158,20 +238,36 @@ def main():
       'uniqueJewel': (dict(lists['uniqueJewels']), 64),
     }
     result, report = {}, {}
+    existing = load_existing() if (gems_only or missing_only) else {}
     if gems_only:
-        existing = load_existing()
         result = {c:existing[c] for c in cats if c != 'gem'}
         report = {c:{'total':existing['coverage'][c]['total'],
                      'ok':existing['coverage'][c]['ok'],'missing':[]}
                   for c in cats if c != 'gem'}
         cats = {'gem':cats['gem']}
     for cat,(titles,max_dim) in cats.items():
-        urls = resolve(titles)
-        missing = [k for k in titles if k not in urls]
+        # --missing-only: keep every icon already embedded verbatim and
+        # fetch only the gaps, so a re-run can never churn or lose art.
+        kept = ({k:existing[cat][k] for k in titles if k in existing.get(cat, {})}
+                if missing_only else {})
+        want = {k:ICON_ALIAS.get(en, en) for k,en in titles.items() if k not in kept}
+        # Variant art must come from PoEDB by token; a wiki search hit
+        # would be the wrong stone combination.
+        wiki_want = {k:en for k,en in want.items() if en not in VARIANT_ART}
+        urls = resolve(wiki_want) if wiki_want else {}
+        missing = [k for k in want if k not in urls]
         for k in list(missing):
-            url = search_fallback(titles[k])
+            if want[k] in VARIANT_ART or '(' in want[k]:
+                continue  # variant: exact wiki file or PoEDB, no fuzzy hit
+            url = search_fallback(want[k])
             if url: urls[k] = url; missing.remove(k)
-        icons = {}
+        if missing:
+            def poedb_job(k):
+                return k, poedb_icon_url(want[k])
+            with ThreadPoolExecutor(8) as ex:
+                for k,url in ex.map(poedb_job, list(missing)):
+                    if url: urls[k] = url; missing.remove(k)
+        icons = dict(kept)
         def job(kv):
             k,url = kv
             try: return k, fetch_webp(url, max_dim)
@@ -183,12 +279,15 @@ def main():
         result[cat] = icons
         report[cat] = {'total':len(titles),'ok':len(icons),
                        'missing':[f"{k} ({titles[k]})" for k in missing]}
-        print(cat, len(icons),'/',len(titles),'missing',len(missing), flush=True)
+        print(cat, len(icons),'/',len(titles),'missing',len(missing),
+              '(kept', len(kept), 'fetched', len(icons)-len(kept), ')', flush=True)
+        for k in missing:
+            print('  missing:', k, f"({titles[k]})", flush=True)
     order = ['gem','currency','flask','uniqueFlask','base','unique','uniqueJewel']
     result = {c:result[c] for c in order if c in result}
     report = {c:report[c] for c in order if c in report}
     total_bytes = sum(len(v) for c in result.values() for v in c.values())
-    lines = ['// Generated by tools/fetch-poe-icons.py from PoE Wiki CDN (poewiki.net).',
+    lines = ['// Generated by tools/fetch-poe-icons.py from PoE Wiki CDN (poewiki.net), PoEDB og:image fallback.',
              '// Icons (c) Grinding Gear Games. WebP data URIs, compressed to display size.',
              f'// Coverage: ' + ', '.join(f"{c} {r["ok"]}/{r["total"]}" for c,r in report.items())]
     for cat,icons in result.items():
