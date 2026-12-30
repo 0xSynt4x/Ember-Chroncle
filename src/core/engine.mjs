@@ -3261,6 +3261,72 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
   result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
+  // PoB Total DoT DPS / Combined DPS (CalcOffence): expected steady-state
+  // damage over time from every source the main skill applies — poison
+  // (single rate x stacks, stacks = hitChance x chance x duration x hit
+  // rate), bleed/ignite (same stacks capped at the active limit), the
+  // skill's native DoT (Essence Drain, caustic ground, ...; stacking
+  // policies scale by uptime stacks), and Decay support. Rates/chances/
+  // durations are the same fields applyHitEffects settles with; crit
+  // ailments carry the 1.5x base expected over crit chance. Panel only:
+  // result.dps keeps its hit-only meaning for offline/forecast callers.
+  {
+    const fx=skill.effects||{},active=result.dps>0||layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond;
+    const hitsPerSecond=repeats/Math.max(.25,result.interval||1);
+    const critEff=result.elementalOverload||result.noCrit?0:result.critChance;
+    const critScale=1+.5*critEff;
+    const ailDur=support.ailmentDuration||1;
+    const stacks=(chance,duration)=>result.hitChance*clamp(chance,0,1)*Math.max(0,duration)*hitsPerSecond;
+    const parts={poison:0,bleed:0,ignite:0,native:0,decay:0};
+    if(active&&!isMinion){
+      if(!support.brutality&&result.ailmentRates.poison>0
+        &&ailmentEligibleAmount(result,'poison',result.damageParts)>0){
+        const chance=(fx.poisonChance||0)+(support.poisonChance||0)+result.poisonChance;
+        const duration=(fx.poisonDuration??2)*ailDur
+          *(1+result.poisonDurationPct+(result.ailmentDurationPct||0))
+          *(1-(result.poisonDurationLessPct||0))/(1+result.poisonFaster);
+        const additional=1+Math.floor(result.additionalPoisons||0)
+          +clamp(result.additionalPoisonChance||0,0,1);
+        let count=stacks(chance,duration)*additional;
+        if(result.cannotPoisonAtStacks)count=Math.min(count,result.cannotPoisonAtStacks);
+        parts.poison=result.ailmentRates.poison*critScale*count;
+      }
+      if(isAttack&&result.ailmentRates.bleed>0){
+        const chance=(fx.bleedChance||0)+(support.bleedChance||0)+result.bleedChance
+          +(result.bleedChanceOnCrit||0)*critEff;
+        const duration=(fx.bleedDuration??5)*ailDur
+          *(1+result.bleedDurationPct+(result.ailmentDurationPct||0))
+          *(1-(result.bleedDurationLessPct||0))/(1+result.bleedFaster);
+        parts.bleed=result.ailmentRates.bleed*critScale*(result.crimsonDance?.5:1)
+          *Math.min(stacks(chance,duration),result.crimsonDance?8:1);
+      }
+      if(!support.elementalFocus&&!support.brutality&&!support.voidManip
+        &&!result.secretsOfSuffering&&result.ailmentRates.ignite>0
+        &&ailmentEligibleAmount(result,'ignite',result.damageParts)>0){
+        const nativeIgnite=(result.sourceSkillStats?.['base_chance_to_ignite_%']??0)/100;
+        const roll=clamp((fx.igniteChance??nativeIgnite)+(support.igniteChance||0)+result.igniteChance,0,1);
+        const chance=1-(1-critEff)*(1-roll);
+        const duration=igniteBaseDuration(result)*ailDur
+          *(1+result.igniteDurationPct+result.elementalAilmentDurationPct+(result.ailmentDurationPct||0))
+          *(1-(result.igniteDurationLessPct||0))/(1+result.igniteFaster);
+        const cap=(result.voraciousFlame?2:1)+(result.additionalIgnites||0);
+        parts.ignite=result.ailmentRates.ignite*critScale
+          *Math.min(stacks(chance,duration),cap);
+      }
+      if(result.nativeDotRate>0){
+        const native=fx.nativeDot;
+        parts.native=native?.repeatPolicy==='stacking'
+          ?result.nativeDotRate*Math.min(native.maxStacks||Infinity,
+            hitsPerSecond*Math.max(0,result.nativeDotDuration))
+          :result.nativeDotRate;
+      }
+      if(support.decayDps>0)parts.decay=support.decayDps;
+    }
+    result.dotDpsParts=Object.fromEntries(Object.entries(parts)
+      .map(([k,v])=>[k,round(Math.max(0,v))]));
+    result.dotDps=round(Object.values(result.dotDpsParts).reduce((a,v)=>a+v,0));
+    result.combinedDps=round(result.dps+result.dotDps);
+  }
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
     *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
   result.armourForReduction=armourForReduction;

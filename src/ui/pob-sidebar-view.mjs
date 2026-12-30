@@ -40,7 +40,10 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
       row('暴击率', p1(s.critChance), `暴击率 ${p1(s.critChance)}（3.19 无封顶）`),
       row('暴击倍率', `${Math.round((s.critMulti || 1.5) * 100)}%`, `暴击倍率 ${(s.critMulti || 1.5).toFixed(2)} 倍`),
       row('命中率', p1(s.hitChance), `命中值 ${n(s.accuracy)}，对当前区域命中率 ${p1(s.hitChance)}`),
-      row('总 DPS', n(s.dps), `直击参考 DPS ${n(s.dps)}（含暴击期望，不含持续伤害与条件增益）`, 'pob-dps'),
+      row('直击 DPS', n(s.dps), `直击 DPS ${n(s.dps)}（含暴击期望）`),
+      // 照 PoB 条件显示：持续 DPS 有才显示、没有不显示
+      ...(s.dotDps > 0 ? [row('持续 DPS', n(s.dotDps), `持续伤害 DPS ${n(s.dotDps)}：${[['中毒', s.dotDpsParts?.poison], ['流血', s.dotDpsParts?.bleed], ['点燃', s.dotDpsParts?.ignite], ['技能持续', s.dotDpsParts?.native], ['衰败', s.dotDpsParts?.decay]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}（按几率、持续与攻速的稳态期望，照 PoB Total DoT DPS 口径）`, 'pob-dot')] : []),
+      row('总 DPS', n(s.combinedDps ?? s.dps), `总 DPS ${n(s.combinedDps ?? s.dps)} = 直击 ${n(s.dps)} + 持续 ${n(s.dotDps)}（照 PoB Combined DPS 口径）`, 'pob-dps'),
       row('魔力消耗', n(s.manaCost), `每次释放消耗魔力 ${n(s.manaCost)}`),
     ]) +
     group('属性', [

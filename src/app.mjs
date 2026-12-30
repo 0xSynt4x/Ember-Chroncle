@@ -1811,8 +1811,18 @@ document.addEventListener('click',event=>{
   if(entry?.dataset.action==='new-character'){if(state&&!save())return;state=null;activeCharacterId=null;pendingClass='ranger';pendingCharacterName='';renderCreation();window.scrollTo({top:0,behavior:'instant'});return;}
   if(entry?.dataset.action==='character-list'){if(state)leaveCharacter();else renderCharacters();return;}
   if(!state&&entry?.dataset.action==='delete-character'){
-    try{refreshRoster();if(!characterStore)throw Error(saveWarning);characterStore.remove(entry.dataset.id);renderCharacters();toast('存档已删除。');}
-    catch(error){toast(`存档删除失败：${error.message}`,true);}
+    // 删除存档先确认（2026-12-30 用户补充）：取消默认聚焦，防误点。
+    try{refreshRoster();if(!characterStore)throw Error(saveWarning);
+      const character=characterStore.characters.find(c=>c.id===entry.dataset.id);
+      openModal('删除存档？',esc(character?.name||'该角色'),
+        '<p class="red">删除后无法恢复。共享仓库（装备/通货/赛季）不受影响。</p>',
+        `<button class="btn" data-action="close-modal" autofocus>取消</button><button class="btn primary" data-action="confirm-delete-character" data-id="${esc(entry.dataset.id)}">删除</button>`);
+    }catch(error){toast(`存档删除失败：${error.message}`,true);}
+    return;
+  }
+  if(!state&&entry?.dataset.action==='confirm-delete-character'){
+    try{refreshRoster();if(!characterStore)throw Error(saveWarning);characterStore.remove(entry.dataset.id);closeModal();renderCharacters();toast('存档已删除。');}
+    catch(error){closeModal();toast(`存档删除失败：${error.message}`,true);}
     return;
   }
   if(!state&&entry?.dataset.action==='select-character'){
