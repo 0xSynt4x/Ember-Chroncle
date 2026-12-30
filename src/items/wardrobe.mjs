@@ -193,14 +193,12 @@ export function emptyBag(s){return `<div class="empty-state">${s.inventory.lengt
 // Paper-doll slot dimensions only; bag/stash footprints come from
 // itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
 export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
-const lockIcon=locked=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/>${locked?'<path d="M8 11V8a4 4 0 0 1 8 0v3"/>':'<path d="M8 11V8a4 4 0 0 1 7.8-1.2"/>'}</svg>`;
 export function gridCell(s,i,esc,preferred,pos){
   const {w,h}=itemSize(i);
   const {ok}=wearRequirements(s,i,preferred);
-  const locked=i.protected===true;
   const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
   const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${i.quality?`<small>+${i.quality}%</small>`:''}`});
-  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}<button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(i.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(itemDisplayName(i,legendFor(i)))}" aria-pressed="${locked}">${lockIcon(locked)}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}</span>`;
 }
 // Bag/craft paper doll via the shared component (src/ui/paper-doll.mjs);
 // when the stash skill tab is active the same left column renders in

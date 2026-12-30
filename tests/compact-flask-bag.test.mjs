@@ -52,7 +52,7 @@ test('行囊卡片去掉：本体页签+设置按钮，功能全在设置弹窗'
     assert.ok(panel.includes(needle),`设置弹窗缺 ${needle}`);
   // 弹窗动作接线：打开、筛选刷新、齿轮防拖拽
   assert.match(app,/case 'bag-settings':showBagSettings\(\)/);
-  assert.match(app,/closest\?\.\('\.item-lock,\.item-menu,\.flask-settings-btn'\)/);
+  assert.match(app,/closest\?\.\('\.item-menu,\.flask-settings-btn'\)/);
 });
 
 test('药剂在行囊格子里不显示字：无名称、无品质文字',()=>{

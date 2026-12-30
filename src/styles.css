@@ -628,16 +628,11 @@ body.item-dragging *{cursor:grabbing!important}
 .grid-item .req-mark{right:auto;left:2px;top:1px;bottom:auto;color:#fff;background:#c0392b;border-radius:50%;width:13px;height:13px;display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1}
 .grid-cell-wrap{position:relative;display:grid;min-width:0;min-height:0}
 .grid-cell-wrap>.grid-item{width:100%;height:100%}
-.item-lock{position:absolute;top:1px;left:1px;z-index:2;width:16px;height:16px;padding:2px;display:grid;place-items:center;border:0;border-radius:4px;background:rgba(8,14,22,.72);color:#8fa3b5;cursor:pointer;opacity:.35;transition:opacity .12s,color .12s}
-.item-lock svg{width:100%;height:100%}
-.grid-cell-wrap:hover .item-lock,.item-lock:focus-visible{opacity:1}
-.item-lock:hover{color:#e8d9ae}
-.item-lock.locked{color:var(--gold);opacity:1}
 /* 窄屏单列：仓库在下，cell 按整页宽 12 格反推（同样封顶 48px 居中）。
    移动端 390px 宽时 cell≈30px，12 列刚好满宽不横滚。 */
 @media(max-width:1100px){.poe-inventory{grid-template-columns:auto}.poe-left-column,.poe-stash{--cell:min(48px,calc((100cqw - 28px)/12))}.poe-stash{margin-top:8px}.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:0}}
-/* 触屏：页签/锁定按钮放大到可点，锁定钮常显（无 hover）。 */
-@media(pointer:coarse){.page-tab{min-height:44px;min-width:48px}.item-lock{width:24px;height:24px;opacity:.85}.bag-settings-btn{min-width:44px;min-height:44px}}
+/* 触屏：页签放大到可点。 */
+@media(pointer:coarse){.page-tab{min-height:44px;min-width:48px}.bag-settings-btn{min-width:44px;min-height:44px}}
 @media(min-width:1101px) and (pointer:coarse){.poe-inventory:has(>.poe-stash) .poe-left-column{padding-top:52px}}
 
 [data-drop].drop-hover,.poe-bag.drop-hover{outline:2px solid var(--gold);outline-offset:-2px}

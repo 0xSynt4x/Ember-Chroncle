@@ -143,3 +143,19 @@ test('valid caustic ground and intrinsic repeats are represented by real saves a
   // model (repeat=1); the forecast is a single hit per interval.
   assert.ok(Math.abs(stats.dps-stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
 });
+
+test('campaign death retreats one mainline zone; Act 1 first area death stops',()=>{
+  const s=createGame('ranger',99);s.highestZone=10;s.zoneId=6;s.running=true;s.autoAdvance=false;
+  s.playerHp=1;
+  for(let i=0;i<480&&!s.deaths;i++)advanceGame(s,.25);
+  assert.equal(s.deaths,1);
+  assert.equal(s.zoneId,4,'退上一主线区（跳过支线水声之渊）');
+  assert.equal(s.running,true,'退守后继续挂机');
+  assert.equal(s.recovery,8);
+  const first=createGame('ranger',100);first.zoneId=0;first.running=true;first.autoFlask=false;
+  for(let i=0;i<480&&!first.deaths;i++){first.playerHp=Math.min(first.playerHp,.01);advanceGame(first,.25);}
+  assert.equal(first.deaths,1);
+  assert.equal(first.zoneId,0);
+  assert.equal(first.running,false,'第一章第一节无处退守才停');
+  assert.equal(first.recovery,0);
+});

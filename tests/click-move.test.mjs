@@ -24,9 +24,11 @@ test('悬停对比保留，拿起时不弹悬停',()=>{
   assert.ok(hover.includes("classList.contains('item-held')"),'拿起时抑制悬停');
 });
 
-test('右键菜单保留工坊/洗练/出售入口',()=>{
+test('右键菜单锁定替工坊，保留洗练/出售入口',()=>{
   assert.ok(app.includes("addEventListener('contextmenu'"),'右键菜单');
-  assert.ok(app.includes("btn('open-craft','工坊')"),'装备工坊入口');
+  assert.ok(app.includes("rows=btn('protect',item.protected?'解锁':'锁定')"),'装备菜单首项锁定');
+  assert.ok(!app.includes("btn('open-craft','工坊')"),'右键工坊已去掉');
+  assert.ok(!app.includes('item-lock')&&!wardrobe.includes('item-lock'),'格子小锁按钮已去掉');
   assert.ok(app.includes("btn('flask-inspect','洗练')"),'药剂洗练入口');
   assert.ok(app.includes("btn('map-select','地图仪')"),'地图加工入口');
   assert.ok(app.includes("btn('salvage','出售'"),'出售入口');

@@ -8,18 +8,12 @@ import {baseDefinition} from '../src/items/item-bases.mjs';
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const drop=(s,level,rarity,slot)=>{const item=generateItem(s,level,rarity,slot);item.drop=true;return item;};
 
-test('equipment cell carries a small lock button with hover tip',()=>{
+test('equipment cell has no lock button (lock lives in right-click menu)',()=>{
   const s=createGame('shadow',71);
   const item=drop(s,68,'rare','body');s.inventory=[item];
-  const unlocked=gridCell(s,item,esc);
-  assert.match(unlocked,/class="item-lock" data-action="protect"/);
-  assert.match(unlocked,/data-tip="锁定"/);
-  assert.match(unlocked,/aria-pressed="false"/);
+  assert.doesNotMatch(gridCell(s,item,esc),/item-lock|data-action="protect"/);
   item.protected=true;
-  const locked=gridCell(s,item,esc);
-  assert.match(locked,/class="item-lock locked" data-action="protect"/);
-  assert.match(locked,/data-tip="解锁"/);
-  assert.match(locked,/aria-pressed="true"/);
+  assert.doesNotMatch(gridCell(s,item,esc),/item-lock|data-action="protect"/);
 });
 
 test('lock toggles via protect action and survives save round-trip',()=>{

@@ -4521,17 +4521,19 @@ function defeat(s){
     // lower campaign farm, or charge for endless attempts on the same enemy.
     s.running=false;s.timeRemainder=0;s.recovery=0;s.failedEncounter=false;s.playerHp=getStats(s).maxHp;
     message=`裂隙 ${s.riftTier} 层连续失利，已在营火复苏并暂停。可调整构筑重试，或在区域选择中降低层数。`;
-  }else if(!s.riftTier&&(s.autoAdvance||s.failedEncounter)){
-    // A manual challenge gets a second attempt. Never idle in a loss-only loop.
+  }else if(!s.riftTier){
+    // Campaign death always retreats one mainline zone (user decision
+    // 2026-12-30); only Act 1's first area has nowhere to retreat to
+    // and stops. Map portals / rift / expedition keep their own rules.
     if(s.zoneId>0){
       s.riftTier=0;s.zoneId=prevMainlineZone(s.zoneId);s.failedEncounter=false;
       s.retreat={retryAt:Math.min(101,s.level+2)};
       message=`退守${ZONES[s.zoneId].name}，8 秒后复苏。可随时手动再战。`;
     }else{
       s.running=false;s.timeRemainder=0;s.recovery=0;s.playerHp=getStats(s).maxHp;
-      message='已在营火复苏并暂停，请调整装备或技能再出发。';
+      message='已在第一章第一节无处退守，营火复苏并暂停，请调整装备或技能再出发。';
     }
-  }else s.failedEncounter=true;
+  }else s.failedEncounter=true; // rift first loss: one retry, second stops above
   addLog(s,'system',`倒下了。${message}`);
 }
 export const flaskFraction=(s,stats=getStats(s))=>.3*(1+s.flaskQuality/100)*(1+s.flaskEffect+stats.flaskEffectPct)*(1+stats.flaskPct);

@@ -44,9 +44,9 @@ test('布局样式：cell封顶48px整页居中、同一cell、纸娃娃12×6展
   assert.match(css,/\.bag-grid\{grid-template-rows:repeat\(8,var\(--cell\)\)\}/);
   assert.match(css,/\.stash-grid\{grid-template-rows:repeat\(20,var\(--cell\)\)\}/);
   assert.match(css,/@media\(max-width:1100px\)\{\.poe-inventory\{grid-template-columns:auto\}\.poe-left-column,\.poe-stash\{--cell:min\(48px,calc\(\(100cqw - 28px\)\/12\)\)\}/);
-  // 触屏可点：页签/锁定钮放大、锁定钮常显。
+  // 触屏可点：页签放大；格子小锁按钮已去掉。
   assert.match(css,/@media\(pointer:coarse\)\{\.page-tab\{min-height:44px/);
-  assert.match(css,/\.item-lock\{width:24px;height:24px;opacity:\.85\}/);
+  assert.doesNotMatch(css,/\.item-lock/);
   // 页签行同高：行囊/仓库共用 bag-bar-compact 32px+8px，页签定高 32px；
   // 左列下移 40px 使纸娃娃顶与仓库网格顶对齐，窄屏单列取消，触屏 44+8。
   assert.match(css,/\.bag-bar-compact\{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-height:32px;margin-bottom:8px\}/);

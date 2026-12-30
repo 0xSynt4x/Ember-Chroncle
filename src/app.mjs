@@ -616,7 +616,7 @@ function flaskTip(flask,slot){
 }
 // 已装备药剂行：纸娃娃下面一行，每瓶只占 1×2 格——瓶身液体高度即充能，
 // 不显示充能数/阈值数值；左下小图标是喝药逻辑，右上小齿轮开设置弹窗
-// （同装备锁定小按钮）。数值在悬停说明与设置弹窗里看。
+// 数值在悬停说明与设置弹窗里看。
 function flaskRow(){
   const slots=state.flasks||[];
   const slotHtml=slots.map((slot,i)=>{
@@ -646,9 +646,8 @@ function filteredBagFlasks(){
 }
 function flaskBagCell(f,pos){
   const place=pos?`grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2`:'grid-column:span 1;grid-row:span 2';
-  const locked=f.protected===true;
   const reqLevel=flaskRequiresLevel(f),unmet=state.level<reqLevel;
-  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}${unmet?' unusable':''}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}${unmet?`，需求未满足，需要 ${reqLevel} 级`:''}">${unmet?'<small class="req-mark" aria-hidden="true">!</small>':''}${flaskBottle(f,1,false,{quality:false})}</button><button type="button" class="item-lock${locked?' locked':''}" data-action="protect" data-id="${esc(f.id)}" data-tip="${locked?'解锁':'锁定'}" aria-label="${locked?'解锁':'锁定'}${esc(f.name)}" aria-pressed="${locked}">${icon('lock')}</button></span>`;
+  return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}${unmet?' unusable':''}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}${unmet?`，需求未满足，需要 ${reqLevel} 级`:''}">${unmet?'<small class="req-mark" aria-hidden="true">!</small>':''}${flaskBottle(f,1,false,{quality:false})}</button></span>`;
 }
 function showFlask(id){
   const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
@@ -733,7 +732,7 @@ function showBagSettings(){
 // 点击拿起/放下与指针拖拽共用一套落点逻辑：行囊/仓库任意格位、跨页、
 // 跨容器、装备位/药剂位/商店柜台、地图仪。点击装备/药剂/地图=拿起跟随
 // 鼠标，再点放下（空格/交换/装备位/柜台），Esc 或右键取消放回；没有点击
-// 详情页，悬停对比保留，工坊/洗练等入口在右键菜单。
+// 详情页，悬停对比保留，锁定/洗练等入口在右键菜单。
 // 移动本身走数据层 perform('grid-move')，界面只算显示坐标到存档坐标的映射。
 let dragState=null,heldState=null,suppressClickUntil=0;
 // Touch-revealed skill socket board slot (tap equipment to show/hide);
@@ -770,7 +769,7 @@ function dragSource(el){
 }
 document.addEventListener('pointerdown',e=>{
   if(e.button!==undefined&&e.button>0)return;
-  if(heldState||e.target.closest?.('.item-lock,.item-menu,.flask-settings-btn'))return;
+  if(heldState||e.target.closest?.('.item-menu,.flask-settings-btn'))return;
   const source=dragSource(e.target);if(!source)return;
   // PoE vendor shortcut: Ctrl+left-click (Cmd on Mac) a bag item/flask
   // while the shop is visible on the inventory page sells it, no
@@ -842,7 +841,7 @@ document.addEventListener('click',e=>{
   if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();}
 },true);
 
-// 右键菜单：点击只负责移动，工坊/洗练/出售等入口都在这里。
+// 右键菜单：点击只负责移动，锁定/洗练/出售等入口都在这里（装备首项锁定，无工坊）。
 function closeItemMenu(){document.querySelector('.item-menu')?.remove();}
 function openItemMenu(source,e){
   closeItemMenu();hideEquipmentTooltip();
@@ -850,12 +849,11 @@ function openItemMenu(source,e){
   const btn=(action,label,extra='')=>`<button type="button" data-action="${action}" data-id="${esc(id)}" ${extra}>${label}</button>`;
   let rows='';
   if(kind==='item'){
-    rows=btn('open-craft','工坊')
+    rows=btn('protect',item.protected?'解锁':'锁定')
       +(abyssSocketCount(item)?btn('abyss-inspect','深渊孔镶嵌'):'')
       +(from==='equip'?btn('unequip','卸下')
         :btn('equip','装备',`data-slot="${esc(bagTarget(item)||item.slot)}"`)
          +(from==='stash'?btn('stash-take','取出'):btn('stash-put','存入仓库'))
-         +btn('protect',item.protected?'解锁':'锁定')
          +(from==='stash'?'':btn('salvage',hasSocketedGems(item)?'出售（先卸宝石）':'出售',item.protected||hasSocketedGems(item)?'disabled':'')));
   }else if(kind==='flask'){
     const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
@@ -878,7 +876,7 @@ function openItemMenu(source,e){
 document.addEventListener('contextmenu',e=>{
   if(dragState?.ctrlSell)endDrag(); // right-click cancels an armed Ctrl sale
   if(heldState){e.preventDefault();endDrag();return;}
-  const source=!e.target.closest?.('.item-lock')&&dragSource(e.target);
+  const source=dragSource(e.target);
   if(!source||source.kind==='gem')return;
   e.preventDefault();openItemMenu(source,e);
 });
@@ -889,7 +887,7 @@ document.addEventListener('pointerdown',e=>{
 let longPressTimer=null;
 document.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch'||heldState)return;
-  const source=!e.target.closest?.('.item-lock')&&dragSource(e.target);
+  const source=dragSource(e.target);
   if(!source||source.kind==='gem')return;
   const x=e.clientX,y=e.clientY;
   longPressTimer=setTimeout(()=>{longPressTimer=null;openItemMenu(source,{clientX:x,clientY:y});},520);
@@ -1806,7 +1804,7 @@ function riftControls(state){
       <p class="muted" data-tip="同一遭遇连败两次原层暂停">生命 ×1.075/层 · 伤害 ×1.035/层 · 经验 +10% · 物等 +2</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后 8 秒自动复苏。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（工坊洗练、出售、锁定），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后退回上一区域 8 秒自动复苏，第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){save();if(options.close)closeModal();render();}
@@ -2206,11 +2204,11 @@ document.addEventListener('click',event=>{
     }
     case 'legends':showLegends();break;
     case 'hunt':if(act('hunt',{id},{close:true}).ok){showLegends();$('#hunt-book').open=true;$(`#hunt-book [data-action=hunt][data-id="${id}"]`)?.focus();}break;
-    case 'hunt-claim':if(act('hunt-claim',{id},{close:true}).ok)toast('已放入行囊，悬停查看，右键前往工坊。');break;
+    case 'hunt-claim':if(act('hunt-claim',{id},{close:true}).ok)toast('已放入行囊，悬停查看，右键菜单可锁定。');break;
     case 'legend-pick':showLegends(id);break;
     case 'legend-confirm':{
       const slot=$('#legend-part').value,weaponType=$('#legend-type')?.value;
-      if(act('legend',{slot,uniqueId:id,weaponType},{close:true}).ok)toast('已放入行囊，悬停查看，右键前往工坊。');
+      if(act('legend',{slot,uniqueId:id,weaponType},{close:true}).ok)toast('已放入行囊，悬停查看，右键菜单可锁定。');
       break;
     }
     case 'expedition':showPanel(expeditionView(state));break;
