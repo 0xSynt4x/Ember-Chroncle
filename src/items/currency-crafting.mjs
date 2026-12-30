@@ -67,9 +67,11 @@ function veiledRemovable(item){
 }
 // Veiled pool after `removed` leaves the item (null = nothing removed):
 // groups still present stay occupied, full sides and the locked side
-// cannot receive the veiled modifier.
-function veiledPoolAfter(item,removed){
-  const locked=lockedSide(item);
+// cannot receive the veiled modifier. `locked` is the side protected
+// before removal: the lock craft itself sits on the unprotected side
+// and may be the random removal, but removing it must not unlock the
+// protected side for the veiled modifier added by the same orb.
+function veiledPoolAfter(item,removed,locked=lockedSide(item)){
   const kept=affixes(item).filter(a=>a!==removed);
   const count=side=>kept.filter(a=>item[side].includes(a)).length;
   return pobSpecialModsForItem(item,'veiled',undefined,usedAffixGroups(kept))
@@ -134,8 +136,10 @@ export function extraCraftError(s,item,id,isMap,donorId){
   // (including cannot-be-changed locks) may be the random removal.
   if(id==='veiled-exalt'&&affixes(item).some(a=>a.artisan==='veiled'))return '已有隐匿或已揭露词缀，不能再添加隐匿词缀。';
   // Removes a random modifier first, so a full item is fine; it only
-  // needs a removable modifier whose removal leaves a veiled pool.
-  if(id==='veiled-exalt'&&!veiledRemovable(item).some(a=>veiledPoolAfter(item,a).length))
+  // needs a removable modifier whose removal leaves a veiled pool. The
+  // pool keeps the pre-removal lock even if the lock craft is removed.
+  if(id==='veiled-exalt'&&!veiledRemovable(item)
+    .some(a=>veiledPoolAfter(item,a,lockedSide(item)).length))
     return '没有可移除的词缀，或当前部位、物等和现有词缀没有可用的隐匿词缀。';
   if(id==='veiled-chaos'){
     // Cannot end up with two veiled modifiers: a fractured veiled mod, or
@@ -277,12 +281,15 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='veiled-exalt'){
     // Remove a random modifier first, then add a random veiled modifier.
     // Removal candidates are those whose removal leaves a veiled pool, so
-    // the orb never fizzles after removing.
-    const removable=veiledRemovable(item).filter(a=>veiledPoolAfter(item,a).length);
+    // the orb never fizzles after removing. The locked side is snapshotted
+    // before removal: if the lock craft itself is removed, the side it
+    // protected still cannot receive this orb's veiled modifier.
+    const locked=lockedSide(item);
+    const removable=veiledRemovable(item).filter(a=>veiledPoolAfter(item,a,locked).length);
     const removed=choose(s,removable);
     const list=item.prefixes.includes(removed)?item.prefixes:item.suffixes;
     list.splice(list.indexOf(removed),1);
-    const def=weightedVeiledDef(s,veiledPoolAfter(item,null));
+    const def=weightedVeiledDef(s,veiledPoolAfter(item,null,locked));
     const affix=rollAffix(s,item,[def],usedAffixGroups(affixes(item)));
     if(affix)item[def.side].push(affix);
     stampVeiledSeed(s,item);

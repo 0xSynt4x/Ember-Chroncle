@@ -358,7 +358,8 @@ export function parseLine(text, group, ranges) {
     scope = 'local';
   }
   const stat = scope === 'local' && effect.stat === 'critChancePct' ? 'localCritChancePct' : effect.stat;
-  return {offset, scope, label, scale, stats:[].concat(stat)};
+  return {offset, scope, label, scale, stats:[].concat(stat),
+    ...(effect.note ? {note:effect.note} : {})};
 }
 
 // Each recent modifier has its own gear key. Store the actual event state for
@@ -445,10 +446,12 @@ rule('+# metres to Melee Strike Range','meleeStrikeRange','近战打击范围');
 // lines to the old text must not turn a settled modifier unmapped.
 rule('#% increased Critical Strike Chance for Spells','spellCritChancePct','法术暴击率');
 rule('Gain # Life per Enemy Hit by Attacks','lifeOnHit','攻击击中回复生命');
-// Maximum Doom was converted to curse effect when Doom was removed;
-// +5/+10 maximum Doom settles as 5%/10% curse effect, as in the new form.
+// 3.19 maximum Doom keeps its own value (+5/+10), same as the passive
+// side: there is no Doom settlement yet, so it must not be approximated
+// as curse effect; the note labels it as having no actual effect.
 statRules.set('Hexes you inflict have +# to maximum Doom',
-  {stat:'curseEffectPct', label:'诅咒效果', scope:'global', scale:100});
+  {stat:'maxDoomBonus', label:'咒术最大末日值', scope:'global', scale:1,
+    note:'暂无实际效果：无末日值结算'});
 rule('Overwhelm #% Physical Damage Reduction','overwhelmPct','压倒物理减伤');
 rule('Hits with this Weapon Overwhelm #% Physical Damage Reduction',
   'overwhelmPct','本武器压倒物理减伤');
@@ -1230,7 +1233,7 @@ export function pobModLines(affix) {
   if (!def) return [];
   // Values are stored in display units; round float noise before formatting.
   const value = index => Math.round(affix.values[index] * 1e6) / 1e6;
-  return def.effects.map(({stats,offset,label,scale,pair,text,sign = 1,constant}) => {
+  return def.effects.map(({stats,offset,label,scale,pair,text,sign = 1,constant,note}) => {
     if (constant !== undefined) return label;
     if (!stats) {
       let cursor = offset;
@@ -1238,9 +1241,10 @@ export function pobModLines(affix) {
       return `${zh ?? text.replace(numberPattern, () => affix.values[cursor++])}（未结算）`;
     }
     const number = value(offset) * sign;
-    return pair
+    const line = pair
       ? officialModLine(label, `${number}–${value(offset + 1)}`, {pair:true})
       : officialModLine(label, number, {percent:scale === 100});
+    return note ? `${line}（${note}）` : line;
   });
 }
 

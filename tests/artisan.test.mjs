@@ -12,8 +12,8 @@ import {unlockBenchRecipe} from '../src/items/crafting-bench.mjs';
 const kinds=['essence','veiled'];
 const all=item=>[...item.prefixes,...item.suffixes];
 const reload=s=>deserializeGame(serializeGame(s));
-function game(){
-  const s=createGame('scion',834651);s.level=100;
+function game(seed=834651){
+  const s=createGame('scion',seed);s.level=100;
   for(const id of ['veiled-chaos','veiled-exalt','fracture','divine','alteration','chaos','regal','exalt','scour'])s.currency[id]=1000;
   return s;
 }
@@ -234,6 +234,35 @@ test('cannot-be-changed locks are respected by both veiled orbs',()=>{
   assert.ok(!all(chaosItem).some(a=>a.group==='ItemGenerationCannotChangePrefixes'));
   assert.ok(chaosItem.suffixes.length>=1&&chaosItem.suffixes.length<=3);
   assert.deepEqual(reload(s).inventory,[chaosItem]);
+  // Regression: the lock craft sits on the unprotected side and may be
+  // the veiled exalt's random removal; removing it must not unlock the
+  // protected side for the same orb's veiled modifier. Sweep seeds on
+  // both lock directions so the lock-removal branch is exercised.
+  let lockRemoved=0;
+  for(let seed=1;seed<=40;seed++){
+    for(const locked of ['prefixes','suffixes']){
+      const other=locked==='prefixes'?'suffixes':'prefixes';
+      const state=game(seed*7919+(locked==='prefixes'?0:1));
+      state.currency.divine=100;
+      const target=rare(state);
+      target[locked]=target[locked].slice(0,2);
+      target[other]=target[other].slice(0,1);
+      const group=locked==='prefixes'
+        ?'ItemGenerationCannotChangePrefixes'
+        :'ItemGenerationCannotChangeSuffixes';
+      const mod=pobSpecialModsForItem(target,'bench').find(d=>d.group===group);
+      assert.ok(mod,group);unlockBenchRecipe(state,mod.id);
+      const bench=perform(state,'bench',{id:target.id,mod:mod.id});
+      assert.ok(bench.ok,bench.message);
+      const kept=structuredClone(target[locked]);
+      craft(state,target,'veiled-exalt');
+      assert.deepEqual(target[locked],kept,`${group} seed ${seed}`);
+      assert.equal(target[other].filter(a=>a.artisan==='veiled').length,1,
+        `${group} seed ${seed}`);
+      if(!all(target).some(a=>a.group===group))lockRemoved++;
+    }
+  }
+  assert.ok(lockRemoved>0,'lock-removal branch exercised');
 });
 
 test('veiled chaos cannot leave two veiled modifiers behind',()=>{

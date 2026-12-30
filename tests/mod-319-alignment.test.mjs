@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {ITEM_BASES} from '../src/data/item-base-data.mjs';
-import {makePobMod, pobMod, pobModsForItem, pobModStats,
+import {makePobMod, pobMod, pobModLines, pobModsForItem, pobModStats,
   pobSpecialModsForItem, validatePobMod} from '../src/items/pob-mods.mjs';
 import {EXPLICIT_319_SEALED, VEILED_319_SEALED, BENCH_319_SEALED,
   ESSENCE_319_MODS} from '../src/data/mod-319-overrides.mjs';
@@ -133,12 +133,24 @@ test('essence guaranteed mods follow the 3.19 mapping', () => {
   // Superseded current mapping stays registered but out of the pool.
   const pool = specialIds('Plate Vest', 'essence');
   for (const def of greed) assert.ok(pool.has(def.id), def.id);
-  // Delirium amulet is Maximum Doom again, settling as curse effect.
+  // Delirium amulet is Maximum Doom again. Like the passive side it
+  // keeps its own value as maxDoomBonus with no Doom settlement yet;
+  // it must not be approximated as curse effect.
   const delirium = pobSpecialModsForItem(item('Amber Amulet'), 'essence')
     .filter(def => def.essenceName?.includes('Delirium'));
   assert.deepEqual(delirium.map(def => def.lines[0]),
     ['Hexes you inflict have +10 to maximum Doom']);
-  assert.equal(statsOf('Amber Amulet', delirium[0].id).global.curseEffectPct, .1);
+  const deliriumStats = statsOf('Amber Amulet', delirium[0].id).global;
+  assert.equal(deliriumStats.maxDoomBonus, 10);
+  assert.equal(deliriumStats.curseEffectPct, undefined);
+  assert.deepEqual(pobModLines(makePobMod(item('Amber Amulet'), delirium[0].id, low)),
+    ['咒术最大末日值 +10（暂无实际效果：无末日值结算）']);
+  // The +5 form settles the same way, value unchanged.
+  const doom5 = {id:'MaximumDoomEssence1__', values:[5]};
+  assert.equal(pobModStats(doom5).global.maxDoomBonus, 5);
+  assert.equal(pobModStats(doom5).global.curseEffectPct, undefined);
+  assert.deepEqual(pobModLines(doom5),
+    ['咒术最大末日值 +5（暂无实际效果：无末日值结算）']);
 });
 
 test('old 3.19 wording still parses and settles', () => {
