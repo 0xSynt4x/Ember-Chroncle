@@ -91,10 +91,10 @@ test('auto combat awards XP, loot, boss kills and unlocks a zone; pausing freeze
 test('death recovers automatically and no negative HP escapes',()=>{
   const s=createGame('ranger',321);s.zoneId=s.bosses.length-1;s.highestZone=s.bosses.length-1;s.running=true;advanceGame(s,120);assert.ok(s.deaths>0);assert.ok(s.playerHp>=0);assert.ok(s.recovery>=0&&s.recovery<=8);
 });
-test('inventory caps at the page limit and overflow is salvaged; auto salvage preserves existing items',()=>{
-  // Bag is 8 pages x 24 = 192 (2026-12-29 定版); tier auto-sell keeps
-  // T3+ uniques and the full-bag buffer keeps the best magic/rare pieces.
-  const s=createGame('ranger',14);perform(s,'autoSalvage');const original=new Set(s.inventory.map(i=>i.id));s.running=true;advanceGame(s,3600);
+test('inventory caps at the page limit and overflow is salvaged; existing items preserved',()=>{
+  // Bag is 8 pages x 24 = 192 (2026-12-29 定版); no filter enabled
+  // keeps drops, full-bag buffer keeps the best pieces.
+  const s=createGame('ranger',14);const original=new Set(s.inventory.map(i=>i.id));s.running=true;advanceGame(s,3600);
   assert.equal(s.inventoryLimit,192);
   assert.ok(s.inventory.length<=s.inventoryLimit);for(const id of original)assert.ok(s.inventory.some(i=>i.id===id));
   for(const item of s.inventory.filter(i=>!original.has(i.id)))assert.ok(['magic','rare','unique'].includes(item.rarity),item.rarity);

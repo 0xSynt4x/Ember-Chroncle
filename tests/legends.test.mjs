@@ -51,7 +51,6 @@ test('各部位王座兑换锁定具体传奇和基底，预览、穿戴和读�
 
 test('定向兑换扣除共享王座印记和远古石，推进随机流，不占首通或首掉', () => {
   const s = fixture('ranger', 2), copy = structuredClone(s);
-  s.autoSalvage = 'rare';
   const offer = legendOffer(s);
   assert.equal(offer.marks, 96);
   assert.equal(offer.itemLevel, 83);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, advanceGame, claimOffline, serializeGame, deserializeGame, generateItem, equipmentDropChance, lootReplacementTarget} from '../src/core/engine.mjs';
+import {createGame, advanceGame, claimOffline, serializeGame, deserializeGame, generateItem, perform, equipmentDropChance, lootReplacementTarget} from '../src/core/engine.mjs';
 import {rollCurrencyDrops} from '../src/core/systems.mjs';
 import {CURRENCIES} from '../src/core/data.mjs';
 
@@ -25,7 +25,7 @@ test('成员掉落：普通成员与首领的装备产量落在新模型区间',
   const counts=[];
   for(const isBoss of [false,true]){
     const s=createGame('ranger',721);s.level=100;s.running=true;
-    s.autoSalvage='off';s.autoSellTier=-1;
+
     let drops=0;
     for(let n=0;n<4000;n++){
       s.inventory=[];kill(s,isBoss);drops+=s.inventory.length;
@@ -37,8 +37,8 @@ test('成员掉落：普通成员与首领的装备产量落在新模型区间',
   assert.ok(counts[1]>500&&counts[1]<1100,JSON.stringify(counts));
 });
 
-test('自动出售不卖传奇（档位出售关闭时），品质出售只处理金色及以下',()=>{
-  const s=createGame('ranger',7);s.autoSalvage='rare';s.autoSellTier=-1;
+test('自动出售全走过滤器：Hide 金及以下卖、传奇保留',()=>{
+  const s=createGame('ranger',7);assert.ok(perform(s,'lootFilter',{action:'import',text:'Hide\n    Rarity <= Rare'}).ok);
   let sawUnique=false;
   for(let n=0;n<3000&&!sawUnique;n++){
     s.inventory=[];kill(s,true);

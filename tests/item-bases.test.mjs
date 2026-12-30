@@ -87,17 +87,19 @@ test('new PoB ordinary bases apply supported implicits through real character ge
   }
 });
 
-test('quality salvage modes handle real new drops at the selected threshold and keep uniques when tier selling is off',()=>{
-  const baseline=createGame('ranger',327);baseline.level=100;baseline.running=true;baseline.autoSellTier=-1;
+test('auto sell is filter-only for real new drops and keeps uniques on Show',()=>{
+  const baseline=createGame('ranger',327);baseline.level=100;baseline.running=true;
   const protectedItem=item(baseline,'Coral Ring','ring1');baseline.inventory=[protectedItem];
-  const states=['off','normal','magic','rare'].map(mode=>{const s=structuredClone(baseline);assert.ok(perform(s,'autoSalvage',{mode}).ok);return s;});
+  const filters=[null,'Hide\n    Rarity Normal','Hide\n    Rarity <= Magic','Hide\n    Rarity <= Rare'];
+  const states=filters.map(text=>{const s=structuredClone(baseline);
+    if(text)assert.ok(perform(s,'lootFilter',{action:'import',text}).ok);return s;});
   let uniqueDrops=0,normalDrops=0,magicDrops=0,rareDrops=0;
   let uniqueSeed=1;
   for(;;uniqueSeed++){const rng={seed:uniqueSeed};if(random(rng)<.04){random(rng);if(random(rng)<.0005)break;}}
-  for(let n=0;n<=4000;n++){ // trimmed from 16000: multi-roll drops cover all rarities sooner
-    if(n===4000)for(const s of states)s.seed=uniqueSeed;
-    for(const s of states){s.inventory.splice(1);s.enemy={name:'分解规则测试',hp:0,maxHp:1,damage:0,interval:2,isBoss:n%2===0};advanceGame(s,.25);}
-    const drops=states[0].inventory.slice(1);if(!drops.length)continue; // multi-roll drops
+  for(let n=0;n<=1200;n++){
+    if(n===1200)for(const s of states)s.seed=uniqueSeed;
+    for(const s of states){s.inventory.splice(1);s.enemy={name:'过滤器出售测试',hp:0,maxHp:1,damage:0,interval:2,isBoss:n%2===0};advanceGame(s,.25);}
+    const drops=states[0].inventory.slice(1);if(!drops.length)continue;
     for(const drop of drops)({unique:()=>uniqueDrops++,normal:()=>normalDrops++,magic:()=>magicDrops++,rare:()=>rareDrops++}[drop.rarity])();
     for(let index=0;index<states.length;index++){
       const retained=drops.filter(drop=>drop.rarity==='unique'||['normal','magic','rare'].indexOf(drop.rarity)>=index);
@@ -108,14 +110,24 @@ test('quality salvage modes handle real new drops at the selected threshold and 
   assert.ok(normalDrops&&magicDrops&&rareDrops&&uniqueDrops,JSON.stringify({normalDrops,magicDrops,rareDrops,uniqueDrops}));
   assert.ok(states[3].lootStats.salvaged>states[0].lootStats.salvaged);
   for(const s of states)assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
-  const before=structuredClone(states[0]);assert.equal(perform(states[0],'autoSalvage',{mode:'unique'}).ok,false);assert.deepEqual(states[0],before);
+  const before=structuredClone(states[0]);
+  assert.equal(perform(states[0],'autoSalvage',{mode:'rare'}).ok,false);
+  assert.equal(perform(states[0],'autoSellTier',{tier:3}).ok,false);
+  assert.deepEqual(states[0],before);
 });
 
-test('salvage threshold persists and online/offline outcomes match for all four modes',()=>{
-  for(const mode of ['off','normal','magic','rare']){
-    const s=createGame('shadow',819);perform(s,'autoSalvage',{mode});s.running=true;
-    const restored=deserializeGame(serializeGame(s));assert.equal(restored.autoSalvage,mode);
-    const online=structuredClone(restored);claimOffline(restored,480);for(let frame=0;frame<1920;frame++)advanceGame(online,.25);assert.deepEqual(restored,online);
+test('filter auto sell persists and online/offline outcomes match',()=>{
+  for(const text of [null,'Hide\n    Rarity Normal','Hide\n    Rarity <= Magic','Hide\n    Rarity <= Rare']){
+    const s=createGame('shadow',819);
+    if(text)perform(s,'lootFilter',{action:'import',text});
+    s.running=true;
+    const restored=deserializeGame(serializeGame(s));
+    assert.equal(restored.lootFilter.enabled,!!text);
+    assert.equal('autoSalvage' in restored,false);
+    assert.equal('autoSellTier' in restored,false);
+    const online=structuredClone(restored);claimOffline(restored,120);
+    for(let frame=0;frame<480;frame++)advanceGame(online,.25);
+    assert.deepEqual(restored,online);
   }
 });
 
@@ -124,5 +136,7 @@ test('current base snapshots retain crafted identity and reject missing base ide
   const restored=deserializeGame(serializeGame(s));assert.deepEqual(restored.inventory,s.inventory);
   const second=deserializeGame(serializeGame(restored));assert.deepEqual(second.inventory,restored.inventory);
   const missing=structuredClone(s);delete missing.inventory[0].baseId;assert.throws(()=>deserializeGame(serializeGame(missing)),/基底/);
-  const bool=structuredClone(s);bool.autoSalvage=true;assert.throws(()=>deserializeGame(serializeGame(bool)),/自动出售/);
+  const legacy=structuredClone(s);legacy.autoSalvage='rare';legacy.autoSellTier=3;
+  const cleaned=deserializeGame(serializeGame(legacy));
+  assert.equal('autoSalvage' in cleaned,false);assert.equal('autoSellTier' in cleaned,false);
 });

@@ -52,23 +52,23 @@ test('saved plans switch between campaign and rift without sharing rules or rest
   const s=endgame();assert.ok(perform(s,'zone',{zoneId:2}).ok);
   const rules=[{when:'hp',value:70,action:'flask',id:''}];
   assert.ok(perform(s,'strategy',{enabled:true,rules:structuredClone(rules)}).ok);
-  Object.assign(s,{autoAdvance:true,autoMaps:false,autoFlask:false,autoSalvage:'magic'});
+  Object.assign(s,{autoAdvance:true,autoMaps:false,autoFlask:false});
   act(s,'save','练级');s.strategy.rules[0].value=35;
   assert.ok(perform(s,'rift',{tier:7}).ok);
-  Object.assign(s,{autoAdvance:false,autoMaps:true,autoFlask:true,autoSalvage:'off'});
+  Object.assign(s,{autoAdvance:false,autoMaps:true,autoFlask:true});
   assert.ok(perform(s,'strategy',{enabled:false,rules:[]}).ok);
   act(s,'save','裂隙');s.currency.chaos=1234;
   const loaded=deserializeGame(serializeGame(s));assert.deepEqual(loaded.idlePlans,s.idlePlans);
   const campaign=loaded.idlePlans.findIndex(p=>p.name==='练级');
   const rift=loaded.idlePlans.findIndex(p=>p.name==='裂隙');
   const settings=()=>[loaded.zoneId,loaded.riftTier,loaded.autoAdvance,loaded.autoMaps,loaded.autoFlask,
-    loaded.autoSalvage,loaded.strategy.enabled,loaded.strategy.rules,loaded.currency.chaos];
+    loaded.strategy.enabled,loaded.strategy.rules,loaded.currency.chaos];
   act(loaded,'load',campaign);
-  assert.deepEqual(settings(),[2,0,true,false,false,'magic',true,rules,1234]);
+  assert.deepEqual(settings(),[2,0,true,false,false,true,rules,1234]);
   loaded.strategy.rules[0].value=10;
   loaded.running=true;advanceGame(loaded,.25);assert.ok(loaded.enemy);
   act(loaded,'load',rift);assert.equal(loaded.enemy,null);
-  assert.deepEqual(settings(),[s.bosses.length-1,7,false,true,true,'off',false,[],1234]);
+  assert.deepEqual(settings(),[s.bosses.length-1,7,false,true,true,false,[],1234]);
   act(loaded,'load',campaign);assert.deepEqual(loaded.strategy.rules,rules);
 });
 
@@ -93,7 +93,7 @@ test('legacy saves start empty; malformed or oversized plan libraries cannot be 
   const s=deserializeGame(serializeGame(raw));assert.deepEqual(s.idlePlans,[]);
   act(s,'save','初始');const [plan]=s.idlePlans;
   for(const idlePlans of [{},[null],Array(5).fill(plan),[{...plan,zoneId:12}],
-    [{...plan,riftTier:31}],[{...plan,autoMaps:1}],[{...plan,autoSalvage:'invalid'}]]){
+    [ {...plan,riftTier:31}],[{...plan,autoMaps:1}],[{...plan,extra:1}]]){
     assert.throws(()=>deserializeGame(serializeGame({...raw,idlePlans})),JSON.stringify(idlePlans));
   }
 });

@@ -1,5 +1,4 @@
 import {ZONES} from '../core/data.mjs';
-import {SALVAGE_MODES} from '../core/engine.mjs';
 import {formatNumber2 as fmt} from '../core/util.mjs';
 
 const metrics=[['kills','击杀'],['xp','经验'],['currency','通货'],['drops','掉落'],['deaths','死亡']];
@@ -9,8 +8,6 @@ const row='border-top:1px solid var(--line);padding-block:8px';
 function planRow(plan,i,locked,esc){
   const zone=plan.riftTier?`裂隙 ${fmt(plan.riftTier)} 层`:ZONES[plan.zoneId]?.name??'未知区域';
   const auto=[plan.autoAdvance&&'推进',plan.autoMaps&&'开图',plan.autoFlask&&'喝药'].filter(Boolean);
-  const salvage=SALVAGE_MODES.find(([key])=>key===plan.autoSalvage)?.[1];
-  if(salvage&&plan.autoSalvage!=='off')auto.push(salvage);
   const strategy=plan.strategy?.enabled?`策略 ${fmt(plan.strategy.rules.length)} 条`:'';
   const button=(action,label,disabled)=>`<button type="button" class="btn small" style="${control}" data-action="forecast-${action}" data-id="${i}" aria-label="${label}第 ${i+1} 套方案"${disabled?' disabled':''}>${label}</button>`;
   return `<div style="${row};display:flex;flex-wrap:wrap;align-items:center;gap:6px">

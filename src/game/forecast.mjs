@@ -2,7 +2,7 @@ import {claimOffline,perform} from '../core/engine.mjs';
 import {forecastMeter} from '../core/idle-plans.mjs';
 import {failResult as fail} from '../core/util.mjs';
 
-const flags=['autoAdvance','autoMaps','autoFlask','autoSalvage'];
+const flags=['autoAdvance','autoMaps','autoFlask'];
 const locked=s=>!!(s.activeMap||s.expedition?.run);
 export function planAction(s,op,arg){
   const plans=s.idlePlans;

@@ -35,7 +35,7 @@ test('未装备药剂在行囊格子里，装备药剂行在纸娃娃下面，�
   const s=createGame('ranger',9);
   const item=generateItem(s,10,'rare','belt');s.inventory.push(item);
   const html=wardrobe(s,{...filters,stashPage:1},[item],{
-    esc:String,icon:()=>'',slotIcon:()=>'',salvageControl:()=>'',
+    esc:String,icon:()=>'',slotIcon:()=>'',
     flaskRow:'<section class="flask-panel">FLASK-ROW</section>',
     flaskCells:'<button class="grid-item flask-cell" data-action="flask-inspect">FLASK-CELL</button>',
     flaskCount:1,

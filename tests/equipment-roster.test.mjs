@@ -50,7 +50,7 @@ test('member equipment expectation scales with quantity multiplier',()=>{
 });
 
 test('actual normal and boss kills use multi-roll drops and third-boss conditional rarity',()=>{
-  const s=createGame('ranger',721);s.level=100;s.running=true;s.autoSalvage='off';s.autoSellTier=-1;
+  const s=createGame('ranger',721);s.level=100;s.running=true;
   const counts=[];
   for(const isBoss of [false,true]){
     let drops=0,thirdDrops=0;

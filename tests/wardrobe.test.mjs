@@ -231,7 +231,7 @@ test('T16 击杀实际掉落塑界者和裂界者稀有装备，同种子剧情�
     const s=createGame('witch',930);
     s.level=100;
     s.zoneId=s.highestZone=s.bosses.length-1;
-    s.bosses.fill(1);s.autoSalvage='off';s.autoSellTier=-1;
+    s.bosses.fill(1);
     if(map){
       s.maps.push(generateMap(s,16));
       assert.ok(perform(s,'map-start',{id:s.maps[0].id}).ok);

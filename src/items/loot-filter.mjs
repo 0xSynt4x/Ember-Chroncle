@@ -1,4 +1,4 @@
-// PoE 掉落过滤器导入（plan 7.2）：Hide=拾取后自动卖，Show=保留（传奇档位出售除外，见 autoSellDecision），
+// PoE 掉落过滤器导入（plan 7.2）：Hide=拾取后自动卖，Show=保留（自动出售全走过滤器，见 autoSellDecision），
 // Continue 继续匹配后续块（后续命中覆盖；无后续命中时 Continue 块的
 // 决定生效，与 PoE 末命中语义一致）；展示动作忽略；不支持的条件逐条
 // 报告且该块不命中，不静默误卖。只做条件子集，字段映射见 matchCondition。
@@ -329,32 +329,16 @@ export function filterDecision(parsed, item, ctx = {}) {
 }
 
 // 装备是否应自动出售（唯一判定入口，storeDrop 与补卖只走这里）：
-// 锁定永远不卖。传奇档位出售不看过滤器：字面档位命中即卖，Show
-// 不保留（想留就锁定）；T2 保护按设置拦截档位与 Hide 两条出售路。
-// 档位未命中时过滤器 Hide 独立卖；非传奇仍 Show 保留、Hide 卖、
-// 未命中走稀有度（白/蓝/金）出售。
+// 自动出售全走过滤器（2026-12-30 用户拍板，去掉行囊出售设置）：
+// 启用过滤器 Hide 才卖，未启用/Show/未命中全保留；无稀有度、
+// 传奇档位出售。锁定、镶宝石永远不卖；T2 保护按过滤器设置拦截。
 export function autoSellDecision(s, item, ctx = {}) {
   if (!item || item.protected === true || hasSocketedGems(item)) return false;
-  const tier = item.rarity === 'unique' ? uniqueTier(pobUniqueDefinition(item)) : null;
-  const protectTier = s.filterProtectTier ?? 2;
-  const protectOn = s.filterProtect !== false;
-  const tierProtected = tier !== null && protectOn && tier <= protectTier;
-  if (tier !== null) {
-    const threshold = s.autoSellTier ?? -1; // 缺字段默认传奇全留
-    // threshold=4 卖 T4/T5，=5 只卖 T5，-1 关闭；不看过滤器 Show。
-    if (threshold >= 0 && tier >= threshold) return !tierProtected;
-    // 档位未命中：过滤器 Hide 独立保留（T2 保护按设置）。
-    if (s.lootFilter?.enabled && s.lootFilter.parsed &&
-        filterDecision(s.lootFilter.parsed, item, ctx) === 'sell')
-      return !tierProtected;
-    return false;
+  if (!s.lootFilter?.enabled || !s.lootFilter.parsed) return false;
+  if (filterDecision(s.lootFilter.parsed, item, ctx) !== 'sell') return false;
+  if (item.rarity === 'unique' && s.filterProtect !== false) {
+    const tier = uniqueTier(pobUniqueDefinition(item));
+    if (tier !== null && tier <= (s.filterProtectTier ?? 2)) return false;
   }
-  if (s.lootFilter?.enabled && s.lootFilter.parsed) {
-    const decision = filterDecision(s.lootFilter.parsed, item, ctx);
-    if (decision === 'keep') return false;
-    if (decision === 'sell') return true;
-  }
-  const order = ['normal', 'magic', 'rare'];
-  return order.indexOf(item.rarity) >= 0 &&
-    order.indexOf(item.rarity) <= order.indexOf(s.autoSalvage);
+  return true;
 }

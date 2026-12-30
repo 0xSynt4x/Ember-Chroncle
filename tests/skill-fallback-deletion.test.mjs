@@ -101,7 +101,7 @@ test('镶宝石装备所有售卖入口都拒绝，先卸宝石才可卖',()=>{
   assert.equal(plan.socketed,1);
   assert.deepEqual(plan.ids,[]);
   assert.equal(perform(s,'salvage-bulk',{ids:[socketed.id]}).ok,false);
-  s.autoSalvage='rare';
+  assert.ok(perform(s,'lootFilter',{action:'import',text:'Hide\n    Rarity <= Rare'}).ok);
   assert.equal(autoSellDecision(s,socketed,{}),false);
   const unsocketed=structuredClone(socketed);
   unsocketed.sockets.gemIds=unsocketed.sockets.gemIds.map(()=>null);

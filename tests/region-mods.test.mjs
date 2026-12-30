@@ -39,7 +39,7 @@ function checkExplicit(item){
 
 test('an hour of campaign drops matches offline progression and reloads with ordinary PoB groups',()=>{
   const start=campaign();
-  start.autoSalvage='magic';
+  assert.ok(perform(start,'lootFilter',{action:'import',text:'Hide\n    Rarity <= Magic'}).ok);
   const online=reload(start),offline=reload(start);
   advanceGame(online,3600);
   claimOffline(offline,3600);

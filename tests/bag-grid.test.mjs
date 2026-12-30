@@ -11,7 +11,7 @@ import {
 
 const filters={rarity:'all',slot:'all',query:'',stashPage:1,bagPage:1,stashCols:12};
 const render=(s,f=filters,items=bagItems(s,f))=>wardrobe(s,f,items,{
-  esc:String,icon:()=>'',slotIcon:()=>'',salvageControl:()=>'',flaskRow:'',
+  esc:String,icon:()=>'',slotIcon:()=>'',flaskRow:'',
   flasks:(s.flaskBag||[]).filter(fl=>f.rarity==='all'||fl.rarity===f.rarity),flaskCell:(fl,pos)=>`<button class="flask-cell" data-id="${fl.id}" style="grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2">F</button>`,
   flaskCount:(s.flaskBag||[]).filter(fl=>f.rarity==='all'||fl.rarity===f.rarity).length,
 });
@@ -26,7 +26,7 @@ test('行囊容量口径：8 页 × 12 列 × 8 行 = 768 格，按占格计',()
   s.flaskBag=[{id:'f1',baseId:'life-small',name:'life',level:1,rarity:'normal',quality:0,affixes:[]}]; // 1x2
   assert.equal(bagOccupiedCells(s),2+1+2);
   const html=render(s);
-  const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',salvageControl:()=>'',flaskCount:1});
+  const panel=bagSettingsPanel(s,filters,bagItems(s,filters),{esc:String,icon:()=>'',flaskCount:1});
   assert.match(panel,/id="bag-count">5 \/ 768 格</);
   assert.match(panel,/行囊 8 页 × 12×8 = 768 格/);
   assert.equal((html.match(/data-action="bag-page"/g)||[]).length,8);

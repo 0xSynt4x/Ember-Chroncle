@@ -160,8 +160,7 @@ test('相同种子击杀同一敌人，稀有度词缀提升背包掉落品质�
   s.level = 100;
   equip(s, 'Iron Hat', ['ItemFoundRarityIncrease1','ItemFoundRarityIncreasePrefix1']);
   // Observe raw drops: quality/tier auto-sell would salvage most of them.
-  s.autoSalvage = 'off';
-  s.autoSellTier = -1;
+
   s.running = true;
   s.kills = 19;
   advanceGame(s, .25);

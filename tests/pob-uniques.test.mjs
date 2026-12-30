@@ -594,8 +594,7 @@ test('裂风按死亡时的冻结与感电状态独立提高实际掉落稀有�
     for (let seed = 1; seed <= 256; seed++) {
       const state = structuredClone(game);
       state.seed = seed;
-      state.autoSalvage = 'off'; // observe raw drops, not auto-sold salvage
-      state.autoSellTier = -1;
+
       const before = state.inventory.length;
       Object.assign(state.enemy, {hp:1, ailments:[{kind:'bleed',rate:1e4,remaining:1}],
         frozen:frozen ? 1 : 0, shockTime:shocked ? 1 : 0, shock:.2});

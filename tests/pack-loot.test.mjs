@@ -76,7 +76,7 @@ test('怪群生成与成员掉落结算', () => {
     assert.ok(s.enemy.pack.alive <= s.enemy.pack.size);
   }
   const back = deserializeGame(serializeGame(s));
-  assert.equal(back.autoSellTier, -1); // 默认传奇全留
+  assert.equal('autoSellTier' in back, false); // 无出售设置
 });
 
 test('过滤器解析与判定：Hide 卖、Show 留、Continue、不支持不误卖', () => {
@@ -101,22 +101,17 @@ Show
   assert.equal(filterDecision(hideOnly, {rarity: 'rare', level: 10}), 'keep');
 });
 
-test('档位自动出售与 T2 保护', () => {
+test('自动出售全走过滤器与 T2 保护', () => {
   const s = createGame('ranger', 7);
   const belt = generateItem(s, 100, 'unique', 'belt');
-  // 档位判定只看档位逻辑（默认传奇全留，见 unique-autosell-sweep）
-  s.autoSellTier = 4;
   const tier = uniqueTier({id: belt.uniqueId, english: belt.uniqueId.split('/').pop()});
-  assert.equal(autoSellDecision(s, belt), tier >= 4);
-  s.autoSellTier = -1;
-  assert.equal(autoSellDecision(s, belt), false);
-  // 过滤器 Hide 全卖时 T2 以上受保护
+  assert.equal(autoSellDecision(s, belt), false, '未启用过滤器全保留');
   perform(s, 'lootFilter', {action: 'import', text: 'Hide\n    Rarity Unique'});
-  s.autoSellTier = -1;
   assert.equal(autoSellDecision(s, belt), tier > 2);
   perform(s, 'lootFilter', {action: 'protect', enabled: false});
   assert.equal(autoSellDecision(s, belt), true);
 });
+
 
 test('过滤器 Class/BaseType 英文映射：腰带/胸甲/英文基底与传奇名', () => {
   const s = createGame('ranger', 3);

@@ -332,57 +332,42 @@ test('T2 及以上传奇保护：过滤器 Hide 也卖不掉，低档可卖', ()
   assert.equal(uniqueTier(pobUniqueDefinition(mageblood)), 0);
   assert.equal(uniqueTier(pobUniqueDefinition(kaom)), 2);
   assert.equal(uniqueTier(pobUniqueDefinition(tabula)), 4);
-  const s = {autoSellTier: -1, filterProtect: true, filterProtectTier: 2,
+  const s = {filterProtect: true, filterProtectTier: 2,
     lootFilter: {enabled: true, parsed: parseLootFilter('Hide\n\tRarity Unique')}};
   assert.equal(autoSellDecision(s, mageblood), false, 'T0 受保护');
   assert.equal(autoSellDecision(s, kaom), false, 'T2 受保护（边界）');
   assert.equal(autoSellDecision(s, tabula), true, 'T4 不在保护内，Hide 卖');
-  // 关闭保护后全卖；锁定（protected）永远不卖
   assert.equal(autoSellDecision({...s, filterProtect: false}, mageblood), true);
   assert.equal(autoSellDecision({...s, filterProtect: false},
     {...tabula, protected: true}), false);
-  // 档位出售不看过滤器：Show 命中也按字面档位卖（想留就锁定）
-  const s2 = {autoSellTier: 4, filterProtect: true, filterProtectTier: 2,
+  // 全走过滤器：Show 保留传奇，无档位出售压 Show
+  const show = {filterProtect: true, filterProtectTier: 2,
     lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}};
-  assert.equal(autoSellDecision(s2, tabula), true, 'Show 不保留档位命中的传奇');
-  assert.equal(autoSellDecision(s2, {...tabula, protected: true}), false, '锁定不卖');
-  // 档位未命中时 Show 保留、Hide 独立卖
-  assert.equal(autoSellDecision({...s2, autoSellTier: 5}, tabula), false);
-  assert.equal(autoSellDecision({...s, autoSellTier: 5}, tabula), true, 'Hide 独立卖');
-  // T2 保护按设置拦截档位出售：保护开卖 T2 及以下也不卖 T2，关了才卖
-  const s3 = {autoSellTier: 2, filterProtect: true, filterProtectTier: 2,
-    lootFilter: {enabled: true, parsed: parseLootFilter('Show\n\tRarity Unique')}};
-  assert.equal(autoSellDecision(s3, kaom), false, 'T2 保护开');
-  assert.equal(autoSellDecision({...s3, filterProtect: false}, kaom), true, 'T2 保护关');
+  assert.equal(autoSellDecision(show, tabula), false, 'Show 保留');
+  assert.equal(autoSellDecision({...show, lootFilter: {enabled: false,
+    parsed: show.lootFilter.parsed}}, tabula), false, '未启用全保留');
 });
 
-test('过滤器 Show 保留不被稀有度自动出售覆盖，Hide 卖，未命中走稀有度', () => {
-  const base = {autoSalvage: 'rare', autoSellTier: 4,
-    filterProtect: true, filterProtectTier: 2};
+test('自动出售全走过滤器：Show/未命中/未启用全保留，Hide 卖', () => {
+  const base = {filterProtect: true, filterProtectTier: 2};
   const white = belt({rarity: 'normal'});
   const blue = belt();
   const gold = body();
-  // 1) Show 命中：白/蓝/金都保留，哪怕稀有度出售设到金及以下
   const show = {...base, lootFilter: {enabled: true,
     parsed: parseLootFilter('Show\n\tRarity <= Rare')}};
   for (const item of [white, blue, gold])
     assert.equal(autoSellDecision(show, item), false, item.rarity);
-  // 2) Hide 命中：卖，哪怕稀有度出售关闭
-  const hide = {...base, autoSalvage: 'off', lootFilter: {enabled: true,
+  const hide = {...base, lootFilter: {enabled: true,
     parsed: parseLootFilter('Hide\n\tRarity <= Rare')}};
   for (const item of [white, blue, gold])
     assert.equal(autoSellDecision(hide, item), true, item.rarity);
-  // 锁定装备 Hide 也卖不掉
   assert.equal(autoSellDecision(hide, {...gold, protected: true}), false);
-  // 3) 过滤器未命中：走稀有度出售（蓝及以下卖白蓝、留金）
-  const miss = {...base, autoSalvage: 'magic', lootFilter: {enabled: true,
+  const miss = {...base, lootFilter: {enabled: true,
     parsed: parseLootFilter('Show\n\tRarity Unique')}};
-  assert.equal(autoSellDecision(miss, white), true);
-  assert.equal(autoSellDecision(miss, blue), true);
-  assert.equal(autoSellDecision(miss, gold), false);
-  // 4) 过滤器未启用：同样走稀有度出售
-  const off = {...base, autoSalvage: 'magic',
-    lootFilter: {enabled: false, parsed: parseLootFilter('Show')}};
-  assert.equal(autoSellDecision(off, blue), true);
-  assert.equal(autoSellDecision(off, gold), false);
+  for (const item of [white, blue, gold])
+    assert.equal(autoSellDecision(miss, item), false, item.rarity);
+  const off = {...base,
+    lootFilter: {enabled: false, parsed: parseLootFilter('Hide')}};
+  for (const item of [white, blue, gold])
+    assert.equal(autoSellDecision(off, item), false, item.rarity);
 });

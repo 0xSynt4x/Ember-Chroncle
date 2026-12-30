@@ -7,9 +7,9 @@ const field = readFileSync(new URL('../src/game/field.mjs', import.meta.url), 'u
 const wardrobe = readFileSync(new URL('../src/items/wardrobe.mjs', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
-test('掉落设置接线：档位出售、过滤器导入/启停/保护、行囊弹窗入口', () => {
-  assert.match(app, /data-setting="autoSellTier"/);
-  assert.match(app, /卖 T4 及以下/);
+test('掉落设置接线：无出售设置、过滤器导入/启停/保护、行囊弹窗入口', () => {
+  assert.doesNotMatch(app, /data-setting="autoSellTier"|data-setting="autoSalvage"/);
+  assert.doesNotMatch(app, /卖 T4 及以下|出售蓝及以下/);
   assert.match(app, /data-action="loot-filter-open"/);
   assert.match(app, /id="loot-filter-text"/);
   assert.match(app, /accept="\.filter,text\/plain"/);

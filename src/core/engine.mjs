@@ -602,7 +602,7 @@ export function makeBaseItem(s,english,level=1,rarity='normal'){
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,autoSalvage:'magic',autoSellTier:LOOT_TUNING.autoSellTierDefault,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -3500,7 +3500,6 @@ function spawnEnemy(s,player){
   if(isBoss)addLog(s,'boss',`${s.enemy.name} 出现了。灰雾中的最后一道阻碍。`);
 }
 // Wearable frequency is shared online/offline; fast farming must not fill a bag in minutes.
-export const SALVAGE_MODES=[['off','关闭'],['normal','出售白'],['magic','出售蓝及以下'],['rare','出售金及以下']];
 export const DROP_RULES={equipment:LOOT_TUNING.memberEquipmentRate,bossEquipment:LOOT_TUNING.bossEquipmentRate,
   rare:LOOT_TUNING.rareShareBase,magic:LOOT_TUNING.magicShareBase,bossRare:LOOT_TUNING.bossRareShare,
   unique:LOOT_TUNING.uniqueShareBase,exalt:.00002,divine:.00001,flask:.01};
@@ -3576,27 +3575,9 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
   plan.gains=value.gains;plan.recipes=value.recipes;plan.gainsText=gainsText(value.gains);
   return plan;
 }
-// 补卖行囊里未动过的掉落传奇：档位判定只在掉落瞬间跑一次，设置改严
-// （如默认 T4 改卖 T3 及以下）或旧存档里设置生效前掉的传奇会一直堆在
-// 行囊里，且批量出售不卖传奇、无从清理。改设置与读档时按当前设置补卖
-// 一次。只卖 drop===true（掉落后没被移动/装备/入仓/加工过，动过即
-// drop=false 视为玩家有意保留）、未锁定、且 autoSellDecision 命中的；
-// 装备中、仓库、药剂/珠宝不碰。档位出售不看过滤器 Show，锁定与
-// T2 保护（按设置）拦截，与新掉落同一口径。
-function sweepAutoSellUniques(s){
-  const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
-  const sold=s.inventory.filter(item=>item.rarity==='unique'&&item.drop===true
-    &&autoSellDecision(s,item,ctx));
-  if(!sold.length)return 0;
-  const soldSet=new Set(sold);
-  s.inventory=s.inventory.filter(item=>!soldSet.has(item));
-  recordLoot(s,'salvaged',sold.length);sellItems(s,sold);
-  addLog(s,'loot',`按传奇档位自动出售补卖行囊中 ${sold.length} 件传奇。`);
-  return sold.length;
-}
 // 启用过滤器（预设/导入/启用）时补卖行囊存量：过滤器只影响新掉落，
 // 已有蓝装不清会让玩家以为很严格还在捡。只卖未动过的掉落
-// （drop===true）、未锁定、autoSellDecision 命中的，与传奇补卖同口径。
+// （drop===true）、未锁定、autoSellDecision 命中的。
 function sweepAutoSellFilter(s){
   // 存量掉落区域未知，按物品等级近似掉落区域等级，避免在低等级区
   // 启用过滤器时练级 Show 规则把高物等蓝装全保留。
@@ -3613,8 +3594,7 @@ function sweepAutoSellFilter(s){
 function storeDrop(s,item,quiet=false){
   item.drop=true;recordLoot(s,'drops');if(item.rarity==='unique')recordLoot(s,'uniques');
   const ctx={areaLevel:currentArea(s).level,mapTier:s.activeMap?.item.tier||0};
-  // 自动出售只走 autoSellDecision 一条判定：传奇档位出售不看过滤器
-  // Show，锁定不卖（见 loot-filter.mjs）。
+  // 自动出售全走过滤器：autoSellDecision 唯一判定，启用 Hide 才卖。
   if(autoSellDecision(s,item,ctx)){recordLoot(s,'salvaged');sellItems(s,[item]);
     if(item.rarity==='unique'&&!quiet)addLog(s,'loot',`自动出售传奇 ${item.name}。`);return;}
   if(s.inventory.length<effectiveBagLimit(s)){s.inventory.push(item);settleItem(s,'bag',item);recordLoot(s,'retained');
@@ -8312,18 +8292,6 @@ export function perform(s,type,p={}){
     case 'expedition':res=expeditionAction(s,p);if(res.ok){s.retreat=null;s.failedEncounter=false;soulRipperLoseCharges(s);}break;
     case 'toggle':if(!s.running&&!s.equipment.weapon)return outcome(false,'请先装备武器，再踏入荒野。');s.running=!s.running;res=outcome(true,s.running?'自动战斗已开启。':s.enemy?'战斗暂停，当前遭遇和冷却保留。':'战斗已暂停。');break;
     case 'autoAdvance':s.autoAdvance=!s.autoAdvance;return outcome(true,s.autoAdvance?'进入下一区域的全额经验等级后，击败首领自动推进。':'将留在当前区域挂机。');
-    case 'autoSalvage':{
-      const mode=p.mode??(s.autoSalvage==='off'?'magic':'off');
-      if(!SALVAGE_MODES.some(([id])=>id===mode))return outcome(false,'无效的自动出售选项。');
-      s.autoSalvage=mode;return outcome(true,mode==='off'?'关闭品质自动出售。':`已设置${SALVAGE_MODES.find(([id])=>id===mode)[1]}，仅处理之后的新掉落。`);
-    }
-    case 'autoSellTier':{
-      const tier=p.tier;
-      if(!Number.isInteger(tier)||tier<-1||tier>5)return outcome(false,'无效的档位出售选项。');
-      s.autoSellTier=tier;
-      const swept=tier<0?0:sweepAutoSellUniques(s);
-      return outcome(true,tier<0?'关闭传奇档位自动出售。':`已设置自动出售 T${tier} 及以下传奇（拾取后出售，锁定装备不受影响）${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
-    }
     case 'lootFilter':{
       if(p.action==='import'){
         const text=String(p.text||'');
@@ -8359,11 +8327,11 @@ export function perform(s,type,p={}){
         if(!s.lootFilter?.parsed)return outcome(false,'尚未导入过滤器。');
         s.lootFilter.enabled=p.enabled!==undefined?!!p.enabled:!s.lootFilter.enabled;
         const swept=s.lootFilter.enabled?sweepAutoSellFilter(s):0;
-        return outcome(true,s.lootFilter.enabled?`过滤器自动出售已启用${swept?`，已补卖行囊中 ${swept} 件`:''}。`:'过滤器自动出售已停用，回到档位出售。');
+        return outcome(true,s.lootFilter.enabled?`过滤器自动出售已启用${swept?`，已补卖行囊中 ${swept} 件`:''}。`:'过滤器自动出售已停用，掉落全保留。');
       }
       if(p.action==='protect'){
         s.filterProtect=p.enabled!==undefined?!!p.enabled:!s.filterProtect;
-        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不自动卖。`:'已关闭传奇保护，档位与过滤器可卖任意档位。');
+        return outcome(true,s.filterProtect?`已开启保护：T${s.filterProtectTier} 以上传奇不自动卖。`:'已关闭传奇保护，过滤器可卖任意档位。');
       }
       return outcome(false,'无效的过滤器操作。');
     }
@@ -9153,8 +9121,8 @@ export function deserializeGame(text){
   restoreHunt(raw);
   if(raw.offerings===undefined)raw.offerings=0;
   if(!Number.isInteger(raw.offerings)||raw.offerings<0||raw.offerings>1e6)throw Error('女神的祭品数量无效。');
-  if(raw.autoSellTier===undefined)raw.autoSellTier=LOOT_TUNING.autoSellTierDefault;
-  if(!Number.isInteger(raw.autoSellTier)||raw.autoSellTier<-1||raw.autoSellTier>5)throw Error('档位出售设置无效。');
+  // 出售设置已去掉（全走过滤器）：旧字段读档删除，不再判定。
+  delete raw.autoSalvage;delete raw.autoSellTier;
   if(raw.filterProtect===undefined)raw.filterProtect=true;
   if(typeof raw.filterProtect!=='boolean')throw Error('过滤器保护设置无效。');
   if(raw.filterProtectTier===undefined)raw.filterProtectTier=LOOT_TUNING.filterProtectTier;
@@ -9416,7 +9384,6 @@ export function deserializeGame(text){
     if(!finite(raw.lootStats.uniques,0,1e12)||!Number.isInteger(raw.lootStats.uniques))throw Error('掉落统计无效。');
     if(raw.lootStats.dry!==undefined&&!finite(raw.lootStats.dry,0,2.5))throw Error('掉落进度无效。');
   }
-  if(!SALVAGE_MODES.some(([id])=>id===raw.autoSalvage))throw Error('自动出售选项无效。');
   for(const k of ['running','autoAdvance'])if(typeof raw[k]!=='boolean')throw Error('设置无效。');
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');
@@ -9557,7 +9524,7 @@ export function deserializeGame(text){
   validateUniqueStates(raw);
   validateUniqueSystems(raw);
   if(!validateUniqueSkillState(raw))throw Error('uniqueSkillState 损坏。');
-  restorePlans(raw,SALVAGE_MODES);
+  restorePlans(raw);
   if(raw.mapHunt===undefined)raw.mapHunt='';
   if(raw.mapHunt!==''&&(!raw.bosses[FINAL_ZONE]||!huntFor(raw.mapHunt)))throw Error('地图追猎目标无效。');
   delete raw.bounties;ensureExpedition(raw);
@@ -9618,8 +9585,6 @@ export function deserializeGame(text){
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);
   if(!raw.equipment.weapon)raw.running=false;
-  // 旧存档补卖：设置生效前掉落、未动过的低档传奇按当前设置清掉。
-  sweepAutoSellUniques(raw);
   addLog(raw,'system','旅途已从存档中恢复。');return raw;
 }
 // Away longer than this settles offline (fast model) instead of

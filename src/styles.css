@@ -723,7 +723,7 @@ dialog:has(.flask-settings) .modal-actions,dialog:has(.bag-settings-panel) .moda
 .flask-gauge-slider::-moz-range-thumb{width:20px;height:20px;border-radius:50%;border:2px solid var(--gold,#c9a86a);background:radial-gradient(circle at 35% 30%,#ffe9c4,#c9a86a)}
 .flask-gauge-slider:disabled{cursor:default}
 
-/* 行囊本体只留页签+设置小按钮；筛选/搜索/自动出售/整理/批量出售在设置弹窗 */
+/* 行囊本体只留页签+设置小按钮；筛选/搜索/过滤器/整理/批量出售在设置弹窗 */
 /* 行囊/仓库页签行同高 32px、同 8px 间距，网格顶对齐（触屏 44px）。 */
 .bag-bar-compact{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;min-height:32px;margin-bottom:8px}
 @media(pointer:coarse){.bag-bar-compact{min-height:44px}}

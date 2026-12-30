@@ -67,10 +67,10 @@ test('行囊本体只留页签+设置按钮，筛选等全进设置弹窗面板'
   assert.match(html,/bag-settings-btn filtered/,'筛选生效时设置按钮亮点');
   for(const gone of ['bag-head','id="bag-search"','data-action="bag-organize"','data-action="salvage-bulk"','id="inventory-salvage"'])
     assert.ok(!html.includes(gone),`行囊本体不应再有 ${gone}`);
-  const panel=bagSettingsPanel(s,f,[],{esc:String,icon:()=>'',salvageControl:id=>`<select id="${id}"></select>`,flaskCount:0});
+  const panel=bagSettingsPanel(s,f,[],{esc:String,icon:()=>'',lootControl:()=>'<button data-action="loot-filter-open">过滤器</button>',flaskCount:0});
   for(const needle of ['bag-settings-panel','bag-capacity-bar','id="bag-count"','rarity-tab tab-unique','id="bag-search"',
     'data-action="bag-reset"','data-action="legends"','data-action="bag-organize"','data-action="salvage-bulk"',
-    'id="bag-results"','id="inventory-salvage"'])
+    'id="bag-results"','data-action="loot-filter-open"'])
     assert.ok(panel.includes(needle),`设置弹窗缺 ${needle}`);
   assert.match(panel,/rarity-tab tab-all[^>]*><i><\/i>全部<b>\d+<\/b>/);
 });

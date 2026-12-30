@@ -9,7 +9,7 @@ const css=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
 test('装备行囊页：左列纸娃娃+药剂+行囊，仓库在右侧列',()=>{
   const s=createGame('ranger',11);
   const html=wardrobe(s,{rarity:'all',slot:'all',query:'',stashPage:1},[],{
-    esc:String,icon:()=>'',slotIcon:()=>'',salvageControl:()=>'',
+    esc:String,icon:()=>'',slotIcon:()=>'',
     flaskRow:'<section class="flask-panel">FLASK-ROW</section>',flasks:[],flaskCell:()=>'<span></span>',
   });
   const left=html.indexOf('poe-left-column'),doll=html.indexOf('paper-doll'),

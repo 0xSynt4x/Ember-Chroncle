@@ -24,7 +24,7 @@ function fastFarmer(seed){
   prepareSupportSockets(s);
   assert.ok(perform(s,'skill',{skillId:'cyclone'}).ok);
   assert.ok(perform(s,'support',{id:'haste',slot:0}).ok);
-  s.playerHp=getStats(s).maxHp;s.running=true;s.autoSalvage='off';s.autoSellTier=-1;
+  s.playerHp=getStats(s).maxHp;s.running=true;
   return s;
 }
 
@@ -37,7 +37,7 @@ test('eight minutes of fast farming drops equipment per pack member',()=>{
     const s=fastFarmer(seed),summary=claimOffline(s,480);
     assert.ok(summary.kills>=300,'fixture must really farm quickly'); // seed 4 rolls a weak weapon (~377); aggregate ratio below pins the rate
     assert.ok(summary.items<=s.inventoryLimit,`seed ${seed}: ${summary.items} items in eight minutes`); // bag cap 192 since 2026-12-29
-    assert.equal(s.inventory.length,summary.items);assert.equal(s.autoSalvage,'off');
+    assert.equal(s.inventory.length,summary.items);assert.equal('autoSalvage' in s,false);
     drops+=s.lootStats.drops;kills+=summary.kills;
     assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
   }

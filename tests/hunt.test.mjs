@@ -71,8 +71,8 @@ test('每二十敌替换首领（2026-12-27 首领节奏定版），属性增强
 
 test('固定种子离线与在线实战一致，每次胜利给印记且能额外掉落同款传奇',()=>{
   const start=veteran();act(start,'hunt',first);
-  // 分解普通掉落，为追猎传奇留出空间，避免触发满包印记补偿。
-  act(start,'autoSalvage',{mode:'rare'});start.running=true;
+  // 过滤器 Hide 普通掉落，为追猎传奇留出空间，避免满包印记补偿。
+  act(start,'lootFilter',{action:'import',text:'Hide\n    Rarity <= Rare'});start.running=true;
   const s=reload(start),offline=reload(start);advanceGame(s,3600);const report=claimOffline(offline,3600);
   assert.equal(report.kills,s.kills);assert.ok(s.bossKills>40);
   assert.ok(s.inventory.length<s.inventoryLimit,'追猎传奇需要足够的行囊空间');
