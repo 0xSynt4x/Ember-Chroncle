@@ -57,7 +57,7 @@ test('gear icons render at natural size, capped to their cell', () => {
   // Fallback SVG art carries a natural size too, belt on a 2:1 canvas.
   assert.match(gearArt({slot: 'belt'}), /viewBox="0 0 128 64" width="96" height="48"/);
   assert.match(gearArt({slot: 'helmet'}), /viewBox="0 0 64 64" width="64" height="64"/);
-  // Loot relic strip is 60px tall; a 2x4 icon must not exceed it.
+  // Loot relic strip is 60px tall; a tall weapon icon must not exceed it.
   assert.match(css, /\.loot \.relic \.poe-icon-gear\{max-height:56px\}/);
 });
 

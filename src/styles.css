@@ -279,7 +279,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
    Equipment icons show at their natural pixel size, centred in the
    cell — no scaling to fill (2026-12-29 user: 不用缩放刚好). The
    fetched icons are already footprint-proportioned (2x2=96px,
-   2x3=64x96, 2x4=48x96, 1x3=32x96, 2x1=96x48 at the 48px cell cap),
+   2x3=64x96, 1x3=32x96, 2x1=96x48 at the 48px cell cap),
    so natural size sits right; max-width/height only cap the few
    oversize ones (1x1 ring/amulet art is 78px) and small-screen cells
    so nothing ever overflows its footprint. */

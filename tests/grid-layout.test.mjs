@@ -41,6 +41,10 @@ test('尺寸表与原版一致：腰带宽2高1，逐基底类型核对',()=>{
   assert.deepEqual(byEnglish('Driftwood Wand'),{w:1,h:3});
   assert.deepEqual(byEnglish('Nailed Fist'),{w:2,h:2});
   assert.deepEqual(byEnglish('Void Sceptre'),{w:2,h:3});
+  // 双手武器一律 2x3，无 2x4 武器（2026-12-30 用户更正）。
+  for(const name of ['Corroded Blade','Stone Axe','Driftwood Club','Crude Bow','Gnarled Branch'])
+    assert.deepEqual(byEnglish(name),{w:2,h:3},name);
+  assert.ok(!Object.values(SIZE_BY_TYPE).some(([w,h])=>w===2&&h===4),'尺寸表无 2x4');
   assert.deepEqual(byEnglish('Colossal Tower Shield'),{w:2,h:2});
   assert.deepEqual(byEnglish('Goathide Buckler'),{w:2,h:2});
   assert.deepEqual(byEnglish('Titanium Spirit Shield'),{w:2,h:2});

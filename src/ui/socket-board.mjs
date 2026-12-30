@@ -4,7 +4,7 @@
 // only the mode differs. Socket positions follow the item footprint,
 // PoE-style: a 1-wide item (dagger/wand 1x3, thrusting sword 1x4)
 // stacks its sockets in one vertical column; a 2-wide item uses two
-// columns in snake order (2x2 up to 4, 2x3/2x4 up to 6). Link bars
+// columns in snake order (2x2 up to 4, 2x3 up to 6). Link bars
 // connect consecutive positions, so they follow the same layout.
 import {GEM_DEFINITIONS, gemInstance} from '../skills/gem-instances.mjs';
 import {pobGemDisplayName} from '../skills/skill-data.mjs';

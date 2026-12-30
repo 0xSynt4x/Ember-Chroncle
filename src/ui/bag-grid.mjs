@@ -4,7 +4,7 @@
 //   ensureGridLayout() 首-fit 安置。拖到单件物品上时数据层会交换位置，界面据此提示。
 //
 // 几何与容量口径：
-//   - 行囊 8 页起 × 12 列 × 8 行（按占格计，武器 2×3/2×4、戒指 1×1、
+//   - 行囊 8 页起 × 12 列 × 8 行（按占格计，武器 2×3、戒指 1×1、
 //     药剂 1×2），页签横滚切换、「+」加页；占格超过时临时扩页显示不丢物品。
 //   - 行囊件数上限随页数走：每页 24 件（8 页 192 件，加页 +24），
 //     数据层 bagItemLimit/effectiveBagLimit 判定掉落/取出，
@@ -40,7 +40,7 @@ export const stashDataPos=(cols,page,x,y)=>({page,x,y});
 // 显示布局：Map<id,{page,x,y}>。坐标在显示范围内且不重叠的原样显示；
 // 超出列数/行数或重叠的回退到空位（本页放不下顺延到后续页），
 // 不改存档坐标。行界必须守：越界物品会被格阵 overflow 裁掉一截，
-// 看起来像占格少了（双手剑 2×4 显示成 2×3）。
+// 看起来像占格少了（装备越界显示被裁）。
 export function displayLayout(items,cols,rows=Infinity){
   const display=new Map(),occupied=new Set(),deferred=[];
   const mark=(page,x,y,w,h)=>{for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)occupied.add(`${page}:${x+dx},${y+dy}`);};

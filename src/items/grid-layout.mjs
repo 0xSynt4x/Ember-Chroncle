@@ -13,7 +13,8 @@
 // belts are 2 wide x 1 tall, shields are 2x2 for every family (tower /
 // buckler / spirit / kite / round / spiked), thrusting swords are 1x4,
 // claws 2x2, daggers and wands 1x3, other one-handers 2x3, two-handers
-// 2x4, quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
+// (incl. bows/staves) 2x3 -- no 2x4 weapons (2026-12-30 user correction),
+// quivers 2x3, flasks/tinctures 1x2, gems/jewels/currency 1x1.
 import {baseDefinition} from './item-bases.mjs';
 import {FLASK_BASES} from './flasks.mjs';
 import {TINCTURE_BASES} from './tinctures.mjs';
@@ -50,8 +51,8 @@ const MAX_PAGE=128;
 // Footprint by base type, [width, height]. Types not listed fall back to
 // the slot table in itemSize().
 export const SIZE_BY_TYPE={
-  'Two Handed Axe':[2,4],'Two Handed Mace':[2,4],'Two Handed Sword':[2,4],
-  Bow:[2,4],Staff:[2,4],
+  'Two Handed Axe':[2,3],'Two Handed Mace':[2,3],'Two Handed Sword':[2,3],
+  Bow:[2,3],Staff:[2,3],
   'One Handed Axe':[2,3],'One Handed Mace':[2,3],'One Handed Sword':[2,3],
   Sceptre:[2,3],Quiver:[2,3],'Body Armour':[2,3],
   'Thrusting One Handed Sword':[1,4],
@@ -65,7 +66,7 @@ export const SIZE_BY_TYPE={
 const SLOT_SIZE={helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],
   amulet:[1,1],ring:[1,1],ring1:[1,1],ring2:[1,1]};
 const WEAPON_TYPE_SIZE={claw:[2,2],dagger:[1,3],wand:[1,3],sceptre:[2,3],
-  bow:[2,4],staff:[2,4],axe:[2,3],mace:[2,3],sword:[2,3]};
+  bow:[2,3],staff:[2,3],axe:[2,3],mace:[2,3],sword:[2,3]};
 
 const flaskBaseIds=new Set(FLASK_BASES.map(b=>b.id));
 const tinctureBaseIds=new Set(TINCTURE_BASES.map(b=>b.id));
@@ -86,7 +87,7 @@ export function itemSize(item){
     if(SIZE_BY_TYPE[def.type])return size(SIZE_BY_TYPE[def.type]);
   }
   if(item.slot==='weapon'||item.slot==='offhand'&&item.weaponType){
-    if(def?.twoHanded)return {w:2,h:4};
+    if(def?.twoHanded)return {w:2,h:3};
     return size(WEAPON_TYPE_SIZE[item.weaponType]||[2,3]);
   }
   if(item.slot==='offhand')return size(SIZE_BY_TYPE.Shield);

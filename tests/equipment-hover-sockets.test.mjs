@@ -142,7 +142,7 @@ test('socket layout follows item footprint: 1-wide stacks vertically', async () 
   assert.deepEqual(socketPositions(item(dagger, 3), 3), [[0, 0], [0, 1], [0, 2]]);
   assert.deepEqual(socketPositions(item(wand, 3), 3), [[0, 0], [0, 1], [0, 2]]);
   assert.deepEqual(socketPositions(item(dagger, 2), 2), [[0, 0], [0, 1]]);
-  // 2x3 body / 2x4 bow: six sockets, two-column snake.
+  // 2x3 body / 2x3 bow: six sockets, two-column snake.
   const six = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 2], [1, 2]];
   assert.deepEqual(socketPositions(item(body, 6), 6), six);
   assert.deepEqual(socketPositions(item(bow, 6), 6), six);
