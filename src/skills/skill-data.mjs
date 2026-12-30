@@ -252,7 +252,7 @@ const pobWeaponTypes={
 const pobTagNames={
   attack:'攻击',spell:'法术',minion:'召唤',duration:'持续',area:'范围',projectile:'投射物',
   melee:'近战',bow:'弓',movement:'位移',travel:'旅行',fire:'火焰',cold:'冰霜',
-  lightning:'闪电',chaos:'混沌',physical:'物理',herald:'捷',aura:'光环',critical:'暴击',
+  lightning:'闪电',chaos:'混沌',physical:'物理',herald:'捷',aura:'光环',critical:'暴击',vaal:'瓦尔',trap:'陷阱',mine:'地雷',totem:'图腾',
 };
 const actorAttackMode=tags=>{
   if(tags.includes('melee'))return 'melee';
@@ -779,7 +779,8 @@ export function canSupport(gem,skill){
   if (gem.pob?.sourceBacked) {
     const source = GEM_LEVEL_DATA[gem.pob.id];
     const activeSource = GEM_LEVEL_DATA[skill.id]?.sourceSkillDefinition ?? minionGem?.pob;
-    const activeTypes = activeSource?.skillTypes ?? skill.pob?.skillTypes ?? [];
+    const activeTypes = [...new Set([...(activeSource?.skillTypes ?? skill.pob?.skillTypes ?? []), ...(minionGem?.pob.skillTypes ?? [])])];
+    if (activeTypes.includes('CreatesSentinelMinion') && !activeTypes.includes('CreatesMinion')) activeTypes.push('CreatesMinion');
     if (source?.sourceSkillDefinition?.support) return pobSupportEligible(source, activeTypes, activeSource);
   }
   const tags=skill.tags||[];
@@ -840,7 +841,7 @@ export function canSupport(gem,skill){
       return spell&&!tags.includes('引导');
     case 'minion-damage':case 'minion-life':case 'minion-speed':case 'elemental-army':
     case 'feeding-frenzy':case 'predator':case 'meat-shield':case 'infernal-legion':case 'fresh-meat':
-      return minionGem?mainTypes.has('CreatesMinion'):tags.includes('召唤');
+      return minionGem?(mainTypes.has('CreatesMinion')||mainTypes.has('CreatesSentinelMinion')):tags.includes('召唤');
     case 'divine-sentinel':
       return Boolean(minionGem&&(mainTypes.has('CreatesMinion')||mainTypes.has('CreatesSentinelMinion')));
     case 'summon-phantasm':

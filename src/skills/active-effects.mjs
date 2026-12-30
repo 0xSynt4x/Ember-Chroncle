@@ -136,7 +136,7 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
     durationMs = sourceValue(id, definition.stacking.durationStat, 'const', clampedLevel);
   }
   if (!Number.isFinite(durationMs)) return null;
-  const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_%'] ?? 0) * quality;
+  const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_+%'] ?? 0) * quality;
   const stats = {};
   const fields = [];
   for (const [stat, source, field, scale] of definition.effects) {

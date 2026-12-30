@@ -101,7 +101,7 @@ export function resolveVaalBuff(id, level = 20, quality = 0) {
     ? sourceValue(id, definition.durationStat, 'row', clampedLevel)
     : sourceValue(id, 'base_skill_effect_duration', 'const', clampedLevel);
   if (!Number.isFinite(durationMs)) return null;
-  const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_%'] ?? 0) * quality;
+  const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_+%'] ?? 0) * quality;
   const stats = {};
   const fields = [];
   for (const [stat, source, field, scale] of definition.effects) {

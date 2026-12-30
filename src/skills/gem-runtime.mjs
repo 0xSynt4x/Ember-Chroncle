@@ -206,13 +206,13 @@ export function payVaalSkill(state, instanceId, options = {}) {
 }
 
 /** Add souls up to the combined stored-use and partial-soul capacity. */
-export function gainVaalSouls(state, instanceId, amount) {
+export function gainVaalSouls(state, instanceId, amount, options = {}) {
   const profile = requireVaalProfile(state, instanceId);
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 100000) {
     throw new RangeError('Vaal 灵魂数量无效。');
   }
   const runtime = gemRuntimeFor(state, instanceId);
-  if (runtime.soulPreventionRemaining > 0 || amount === 0) return 0;
+  if ((runtime.soulPreventionRemaining > 0 && !options.bypassPrevention) || amount === 0) return 0;
 
   const currentSouls = runtime.storedUses * profile.soulCost + runtime.vaalSouls;
   const soulCapacity = profile.storedUseCapacity * profile.soulCost;

@@ -1,4 +1,5 @@
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {MINION_ACTION_DATA, MINION_ACTOR_MODIFIERS, MINION_SCALING_CONSTANTS} from '../data/minion-action-data.mjs';
 
 const ELEMENTS = ['fire', 'cold', 'lightning', 'chaos'];
@@ -460,7 +461,8 @@ export function minionFamilyRulesFor(gemId, options = {}) {
   const selected = selectedRow(gem, level);
   const levelStats = sourceStatValues(gem.pob, selected.row, selected.row?.levelRequirement || 1);
   const qualityAmount = Number.isFinite(quality) ? Math.max(0, quality) : 0;
-  const qualityStats = Object.fromEntries(Object.entries(gem.pob.qualityStats || {}).map(([stat, perQuality]) => [stat, Math.trunc(perQuality * qualityAmount)]));
+  const alignedQuality = GEM_LEVEL_DATA[gem.id==='summon-skeletons'?'summon':gem.id]?.qualityStats || GEM_LEVEL_DATA[gem.grantedEffect]?.qualityStats || GEM_LEVEL_DATA['pob-'+gem.id]?.qualityStats;
+  const qualityStats = Object.fromEntries(Object.entries(alignedQuality || gem.pob.qualityStats || {}).map(([stat, perQuality]) => [stat, Math.trunc(perQuality * qualityAmount)]));
   const sourceStats = {...levelStats};
   for (const [stat, value] of Object.entries(qualityStats)) sourceStats[stat] = (sourceStats[stat] || 0) + value;
   const conversion = gemConversion(sourceStats);

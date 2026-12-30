@@ -207,7 +207,7 @@ export const minionConfigFor=(s,stats)=>{
     cooldown,
     soulCost:raw.soulCost??row?.cost?.Soul,
     soulCooldown:raw.soulCooldown??row?.soulPreventionDuration,
-    attackMode:raw.kind==='spectre'?'melee':raw.family==='summon-carrion-golem'?'melee':
+    attackMode:raw.family==='summon-carrion-golem'?'melee':
       raw.attackMode||(source?.idleSimulation?.trigger==='reservation'?'none':undefined),
     weaponProxy,conditions,
   };
@@ -913,7 +913,8 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     const actorDamage=spec.conditions?.grantedEffect?actorDamageTable[actorLevelIndex(spec.actorLevel)]*profile.damage:
       r.triggerBase*.22*damageScale*minionBaseDamageScale(r);
     const sourceBaseDamage=weapon?weaponDamage:Math.max(0,actorDamage);
-    let life=spec.kind==='living-lightning'?1:Math.max(1,Math.round((maxHp*lifeMore+(snapshot?.life||0))*(1+(snapshot?.hpPct||0))));
+    const qualityLifePct=((sourceStats['minion_maximum_life_+%']||0)+(sourceStats['maximum_life_+%']||0))/100;
+    let life=spec.kind==='living-lightning'?1:Math.max(1,Math.round((maxHp*lifeMore*(1+qualityLifePct)+(snapshot?.life||0))*(1+(snapshot?.hpPct||0))));
     const energyShieldFromOwnerLifePct=(actor.energyShield||0)*.3*levelScale;
     const energyShieldFlat=snapshot?.energyShield||0;
     let maxEnergyShield=energyShieldFromOwnerLifePct*r.fullLife+energyShieldFlat+
@@ -930,7 +931,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
       baseLife:baseLife*lifeMore,levelScale,actorLevel:spec.actorLevel,
       damageScale,sourceBaseDamage,
       ...(spec.attacks?{attacksRemaining:spec.attacks}:{}),
-      sourceDamageMore,
+      sourceDamageMore,qualityDamagePct:((sourceStats['damage_+%']||0)+(sourceStats['minion_damage_+%']||0))/100,
       sourcePhysicalMore:1+(sourceStats['active_skill_minion_physical_damage_+%_final']||0)/100,
       sourceDoubleDamage:(sourceStats['minion_chance_to_deal_double_damage_%']||0)/100,
       sourceCriticalChance:(sourceStats['minion_critical_strike_chance_+%']||0)/100,
@@ -1508,7 +1509,7 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   const equipment=unit.equipmentSnapshot?.global||{};
   const sourceStats=nativeDot?minionActionSourceStatsAtLevel(action,unit.actorLevel):{};
   const spellModifiers=!nativeDot||sourceStats.spell_damage_modifiers_apply_to_skill_dot>0;
-  let increased=(support.damagePct||0)+(r.minionPct||0)+(equipment.damagePct||0)+
+  let increased=(support.damagePct||0)+(r.minionPct||0)+(equipment.damagePct||0)+(unit.qualityDamagePct||0)+
     (r.conduitCharges?.frenzy||0)*.04+
     (r.allyAura?.damagePct||0)+(actionSupport.increased?.all||0);
   if(isHeraldMinion(unit)){
@@ -1818,11 +1819,12 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
 function applyMinionGolemBuffs(s,r){
   const golems=s.allies.units.filter(unit=>unit.kind==='golem'&&unit.hp>0);
   r.golemBuffSourceIds=golems.map(unit=>unit.id);
-  const golem=golems.find(unit=>unit.special?.golemBuffs);
-  const buffs=golem?.special?.golemBuffs;
-  if(!buffs)return null;
+  const seen=new Set(),merged={};
+  for(const golem of golems){if(seen.has(golem.family)||!golem.special?.golemBuffs)continue;seen.add(golem.family);
+    for(const [key,value] of Object.entries(golem.special.golemBuffs))merged[key]=(merged[key]||0)+value;}
+  if(!Object.keys(merged).length)return null;
   const effect=1+(r.golemBuffEffectPct||0);
-  return Object.fromEntries(Object.entries(buffs).map(([key,value])=>[key,value*effect]));
+  return Object.fromEntries(Object.entries(merged).map(([key,value])=>[key,value*effect]));
 }
 
 export function applyMinionGolemBuffsToStats(s,r){

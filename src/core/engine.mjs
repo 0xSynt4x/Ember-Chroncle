@@ -1204,10 +1204,11 @@ function deploymentForAction(s, stats) {
     .filter(entry => entry.status === 'present' && /(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
     .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
   // Swift Assembly: chance for 1-3 additional traps/mines per throw.
-  const assemblyExtra = (kind === 'trap' || kind === 'mine') && stats.assemblySupport
-    ? (random(s) < (stats.assemblySupport.three || 0) ? 3
-      : random(s) < (stats.assemblySupport.two || 0) ? 2
-      : random(s) < (stats.assemblySupport.one || 0) ? 1 : 0) : 0;
+  const assemblyRoll = (kind === 'trap' || kind === 'mine') && stats.assemblySupport ? random(s) : 1;
+  const assemblyExtra = assemblyRoll < (stats.assemblySupport?.three || 0) ? 3
+    : assemblyRoll < (stats.assemblySupport?.three || 0) + (stats.assemblySupport?.two || 0) ? 2
+    : assemblyRoll < (stats.assemblySupport?.three || 0) + (stats.assemblySupport?.two || 0)
+      + (stats.assemblySupport?.one || 0) ? 1 : 0;
   // Architect's Hand: chance to throw up to N additional traps
   // (uniform 1..N, same shape as Swift Assembly's extra count).
   const chanceExtra = kind === 'trap' && stats.additionalTrapsChance
@@ -3408,13 +3409,13 @@ function calculateStats(s,inactiveEquipment={},context){
     result.interval*=1+result.actionSpeedPct;
   if (mine) {
     // PoB CalcSetup.lua defines a separate 0.3 second mine throw clock.
-    result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
+    result.interval = .3 * (1 + .1 * Math.max(0, (result.minePerThrow || 1) - 1 + (support.assembly ? 3*(support.assembly.three||0)+2*(support.assembly.two||0)+(support.assembly.one||0) : 0))) / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
       + (support.mine?.throwSpeedPct || 0)) * (support.mine?.throwSpeedMore ?? 1)
       * (1 + result.actionSpeedPct));
     result.mine = result.persistentSkillStatus[context.instance.id]?.mine;
   } else if (result.mineMode) {
     // Support-converted mine (Blastchain/High-Impact): same throw clock.
-    result.interval = .3 / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
+    result.interval = .3 * (1 + .1 * Math.max(0, (result.minePerThrow || 1) - 1 + (support.assembly ? 3*(support.assembly.three||0)+2*(support.assembly.two||0)+(support.assembly.one||0) : 0))) / Math.max(.01, (1 + (result.mineThrowSpeedPct || 0)
       + (support.mine?.throwSpeedPct || 0)) * (support.mine?.throwSpeedMore ?? 1)
       * (1 + result.actionSpeedPct));
   } else if (result.trapMode) {
@@ -3423,7 +3424,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.interval = 1 / Math.max(.01, (1 + (result.trapThrowSpeedPct || 0)
       + (support.trap?.throwSpeedPct || 0)
       + (result.castSpeedAppliesToTrapThrowingSpeed
-        ? result.castSpeed || 0 : 0)) * (1 + result.actionSpeedPct));
+        ? result.castSpeed || 0 : 0)) * (support.trap?.throwSpeedMore ?? 1) * (1 + result.actionSpeedPct));
   }
   if (skill.id === DETONATE_MINES_ID)
     result.interval = .25 / Math.max(.01, 1 + result.actionSpeedPct);
@@ -3432,7 +3433,13 @@ function calculateStats(s,inactiveEquipment={},context){
     // global recovery already divided into result.cooldown.
     const recovery = (result.trapCooldownRecoveryPct || 0)
       + (support.trap?.cooldownRecoveryPct || 0);
-    if (recovery) result.cooldown /= 1 + recovery;
+    if (recovery) {
+      const baseCooldown = GEM_LEVEL_DATA[skill.id]?.cooldowns?.[result.gemLevel - 1];
+      if (baseCooldown > 0) result.cooldown = baseCooldown / Math.max(.01,
+        1 + (result.globalCooldownRecovery || 0) + recovery)
+        + (result.socketedCooldownFlat || 0);
+      else result.cooldown /= 1 + recovery;
+    }
   }
   // Totem placement speed (Focused Ballista summon cast speed and kin)
   // shortens the placement action only; the totem's own attack interval
@@ -3492,8 +3499,7 @@ function calculateStats(s,inactiveEquipment={},context){
   {
     const assembly=support.assembly;
     const assemblyExpected=assembly
-      ?3*(assembly.three||0)+2*(1-(assembly.three||0))*(assembly.two||0)
-        +(1-(assembly.three||0))*(1-(assembly.two||0))*(assembly.one||0):0;
+      ?3*(assembly.three||0)+2*(assembly.two||0)+(assembly.one||0):0;
     const extraTriggerExpected=chance=>{
       const c=clamp(chance||0,0,1);let total=0,term=1;
       for(let i=0;i<=10;i++){total+=term;term*=c;}
@@ -8296,7 +8302,7 @@ function advanceGameLoop(s,seconds){
           rageCost:hateforgeRageCost}))continue;
         if(useVaal&&actionStats.vaalSoulRegainChance&&random(s)<actionStats.vaalSoulRegainChance){
           const cost=vaalSoulCost(s,context.instance.id);
-          if(cost)try{gainVaalSouls(s,context.instance.id,cost);}catch{}
+          if(cost)try{gainVaalSouls(s,context.instance.id,cost,{bypassPrevention:true});}catch{}
         }
         const previousVaalCast=s.vaalCastInstanceId;
         if(useVaal)s.vaalCastInstanceId=context.instance.id;
