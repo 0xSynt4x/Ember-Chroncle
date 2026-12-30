@@ -393,7 +393,7 @@ function render(){
   for(const id of keepOpen){const d=document.getElementById(id);if(d)d.open=true;}
   for(const [id,v] of keepSelect){const s=document.getElementById(id);if(s&&[...s.options].some(o=>o.value===v))s.value=v;}
   window.scrollTo(0,keepScroll);
-  if(dragState?.active)markDragSource(dragState);
+  syncDragMarks();
 }
 function characterMarkup(stats=getStats(state)){const cls=CLASSES.find(c=>c.id===state.classId),asc=cls.ascendancies.find(a=>a.id===state.ascendancy),skill=skillFor(state);
   return `<div class="panel character-panel"><div class="character-title"><button class="text-btn character-switch" data-action="character-list" data-tip="切换角色" aria-label="切换角色">${icon('refresh')}</button></div><div class="character-profile" style="--class-color:${cls.color}"><div class="portrait">${hero(cls.id,state.equipment.weapon?.weaponType,true)}</div><div class="character-id"><div class="character-name">${esc(characterStore.characters.find(c=>c.id===activeCharacterId)?.name||'烬行者')}</div><div class="character-class">${cls.name}${asc?` · ${asc.name}`:''} · <span class="mono" id="char-level">Lv.${state.level}</span></div></div></div><div class="character-bars"></div>${ascendancyEntry()}<div class="character-skill"><button class="active-skill entry-row" style="--skill-color:${skillColor(skill)}" data-view="inventory" data-stash-tab="skills"><span class="skill-gem">${icon(skill.icon)}</span><span class="active-skill-copy"><strong>${skill.id?`${skill.name} · Lv.<span data-gem-level="${skill.id}">${effectiveGemLevel(state,skill.id,stats)}</span>`:'无技能'}</strong><small>${skill.id?(state.equipment.weapon?`${stats.interval.toFixed(2)} 秒/次`:'未装备武器'):'镶嵌主动技能石后自动释放'}</small></span>${icon('chevron')}</button></div><button class="entry-row character-balance" data-view="balance">${icon('outward')}<b>战斗推演</b>${icon('chevron')}</button></div><div class="character-sheet-wrap">${renderCharacterSheet(stats,{charges:state.charges})}</div>`;
@@ -831,6 +831,18 @@ function referenceCell(){
   if(grid){const r=grid.getBoundingClientRect();const pitch=(r.width-2*GRID_PAD+GRID_GAP)/12;if(pitch>GRID_GAP)return pitch-GRID_GAP;}
   return 48;
 }
+// Residual drag marks must never outlive the drag itself: with no
+// active drag (hand empty), any .drag-source / dragging body class /
+// stray clone left by an interrupted pickup would hide filled
+// sockets under Alt, leaving only link bars and the empty socket
+// (2026-12-31 user report: dropped gear, Alt only, hand empty).
+// Every render and every Alt press re-syncs marks to real drag state.
+function syncDragMarks(){
+  if(dragState?.active){markDragSource(dragState);return;}
+  document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
+  document.querySelectorAll('.drag-clone').forEach(el=>el.remove());
+  document.body.classList.remove('item-dragging','gem-dragging','item-held');
+}
 function markDragSource(d){
   document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
   if(!d?.active)return;
@@ -875,7 +887,7 @@ function refreshMoveSurface(){
     if(layout)layout.outerHTML=renderCraft();
     equipmentHints.sync();
   }else if(view==='maps')render();
-  if(dragState?.active)markDragSource(dragState);
+  syncDragMarks();
 }
 function cancelHeld(){
   const d=heldState||dragState;
@@ -1896,7 +1908,7 @@ function renderShopPanel(){
   if(view!=='shop'){render();return;}
   $('#main-content').innerHTML=renderShop();
   equipmentHints.sync();
-  if(dragState?.active)markDragSource(dragState);
+  syncDragMarks();
 }
 // 页签横滚条：渲染后把当前页签滚进可视区（不带动页面滚动）。
 function syncShopbagTabs(){
@@ -2563,7 +2575,7 @@ document.addEventListener('keydown',event=>{
   if(event.target.closest?.('input,select,textarea,[contenteditable]')||$('#modal').open){
     document.body.classList.remove('show-sockets');return;
   }
-  event.preventDefault();document.body.classList.add('show-sockets');
+  event.preventDefault();syncDragMarks();document.body.classList.add('show-sockets');
 });
 document.addEventListener('keyup',event=>{
   if(event.key==='Alt')document.body.classList.remove('show-sockets');

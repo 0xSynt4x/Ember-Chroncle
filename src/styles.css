@@ -243,7 +243,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
    hidden overlay never blocks the cell's own hover/click/drag. */
 :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible,.sockets-revealed) .socket-overlay .gem-socket{pointer-events:auto}
 body.show-sockets .socket-overlay{opacity:1}
-body.show-sockets .socket-overlay .gem-socket{pointer-events:auto}
+body.show-sockets .socket-overlay .gem-socket{pointer-events:auto;visibility:visible}
 /* Dragging hides sockets everywhere consistently (overlay + skill
    board), except gem-dragging reveals the skill board as drop target
    above. Hidden means inert: no invisible gem intercepts the pointer

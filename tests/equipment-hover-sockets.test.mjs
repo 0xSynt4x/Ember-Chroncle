@@ -169,9 +169,9 @@ test('sockets hidden normally, hover reveals, Alt shows all equipment', () => {
     'skill board shown on hover/focus, touch reveal, Alt or gem drag');
   assert.match(css, /body\.show-sockets \.socket-overlay\{opacity:1\}/,
     'Alt shows bag/craft/grid overlays');
-  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\{pointer-events:auto\}/,
+  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\{pointer-events:auto;visibility:visible\}/,
     'Alt-shown gems still hoverable');
-  assert.match(app, /event\.key!=='Alt'\)return;[\s\S]{0,300}event\.preventDefault\(\);document\.body\.classList\.add\('show-sockets'\)/,
+  assert.match(app, /event\.key!=='Alt'\)return;[\s\S]{0,300}event\.preventDefault\(\);syncDragMarks\(\);document\.body\.classList\.add\('show-sockets'\)/,
     'Alt keydown shows sockets');
   assert.match(app, /closest\?\.\('input,select,textarea,\[contenteditable\]'\)\|\|\$\('#modal'\)\.open/,
     'Alt guarded in inputs and modal');
@@ -333,4 +333,23 @@ test('drag source hides gem disc only, socket ring and bars stay', async () => {
     'all four socket rings render under Alt');
   assert.equal((board.match(/gem-link-bar/g) ?? []).length, 2,
     'exactly the two 2+2 link bars render');
+});
+
+// Regression (2026-12-31 user report, Alt only, hand empty, dropped
+// gear): filled socket rings vanished under Alt leaving link bars
+// and the empty socket. Alt itself only toggles the overlay; the
+// per-socket hiding came from residual drag marks. With no active
+// drag, renders and Alt presses must clear stale .drag-source /
+// dragging classes / stray clones, and Alt must force rings visible.
+test('stale drag marks cleared when hand empty, Alt forces rings visible', async () => {
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(app, /function syncDragMarks\(\)\{[\s\S]*?if\(dragState\?\.active\)\{markDragSource\(dragState\);return;\}[\s\S]*?querySelectorAll\('\.drag-source'\)[\s\S]*?classList\.remove\('item-dragging','gem-dragging','item-held'\)/,
+    'no active drag clears residual drag marks');
+  assert.match(app, /syncDragMarks\(\);document\.body\.classList\.add\('show-sockets'\)/,
+    'Alt press re-syncs drag marks before revealing sockets');
+  assert.ok((app.match(/syncDragMarks\(\);/g) ?? []).length >= 4,
+    'renders re-sync drag marks');
+  assert.match(css, /body\.show-sockets \.socket-overlay \.gem-socket\{pointer-events:auto;visibility:visible\}/,
+    'Alt forces socket rings visible');
 });
