@@ -22,7 +22,7 @@ const approx=(a,b)=>Math.abs(a-b)<1e-12;
 test('catalog covers every direct-drop family with real currency/material ids; replica stays in normal pool',()=>{
   assert.equal(LEAGUE_DROP_CATALOG,LEAGUE_DROPS);
   assert.deepEqual(LEAGUE_DROPS.map(e=>e.id),[
-    'harbinger','abyss-jewel','veiled-item','delirium-orb','oil',
+    'harbinger','abyss-jewel','veiled-item','temple-item','delirium-orb','oil',
     'harvest-seed','expedition-logbook','beast','metamorph-organ',
     'catalyst','timeless-map','breach-unique-normal',
     'breach-unique-upgraded','eldritch-invitation']);
@@ -89,7 +89,7 @@ test('rates scale by level and map: campaign halved, level tiers and T14+ boost'
   assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true}),.00075));
   assert.ok(approx(leagueDropChance('harvest-seed',{level:83,isMap:true,mapTier:13}),.0006));
   // Map-only families never drop in campaign, whatever the level.
-  for(const id of ['veiled-item','delirium-orb','expedition-logbook',
+  for(const id of ['veiled-item','temple-item','delirium-orb','expedition-logbook',
     'metamorph-organ','catalyst','timeless-map'])
     assert.equal(leagueDropChance(id,{level:83,isMap:false}),0,id);
   // State-shaped context: activeMap tier folds to level and implies map.
@@ -110,17 +110,18 @@ test('rates scale by level and map: campaign halved, level tiers and T14+ boost'
 
 test('roll is deterministic: catalog order, independent entries, exact rng consumption',()=>{
   const ctx={level:83,isMap:true,mapTier:16};
-  // All-zero draws hit every eligible entry (13; invitation is
+  // All-zero draws hit every eligible entry (14; invitation is
   // deterministic and skipped). Extra draws: count for oil/seed/beast/
-  // catalyst plus the oil variant pick = 18 total.
-  const rng=seq(...Array(18).fill(0));
+  // catalyst plus the oil variant pick = 19 total.
+  const rng=seq(...Array(19).fill(0));
   const drops=rollLeagueDrops(ctx,rng);
-  assert.equal(rng.used(),18);
+  assert.equal(rng.used(),19);
   assert.deepEqual(drops.map(d=>d.id),LEAGUE_DROPS.slice(0,-1).map(e=>e.id));
   const byId=Object.fromEntries(drops.map(d=>[d.id,d]));
   assert.equal(byId.harbinger.currencyId,'harbinger');
   assert.equal(byId['abyss-jewel'].kind,'abyss-jewel');
   assert.equal(byId['veiled-item'].kind,'veiled-item');
+  assert.equal(byId['temple-item'].kind,'temple-item');
   assert.equal(byId.oil.currencyId,'clear-oil');
   assert.equal(byId.oil.variantLabel,'清澈油');
   assert.equal(byId['timeless-map'].currencyId,'timeless-map');
@@ -131,11 +132,11 @@ test('roll is deterministic: catalog order, independent entries, exact rng consu
     assert.ok(approx(drop.chance,leagueDropChance(drop.id,ctx)));
   }
   // Same sequence, same result.
-  assert.deepEqual(rollLeagueDrops(ctx,seq(...Array(18).fill(0))),drops);
+  assert.deepEqual(rollLeagueDrops(ctx,seq(...Array(19).fill(0))),drops);
   // All-high draws miss everything, one draw per eligible entry.
-  const miss=seq(...Array(13).fill(.999));
+  const miss=seq(...Array(14).fill(.999));
   assert.deepEqual(rollLeagueDrops(ctx,miss),[]);
-  assert.equal(miss.used(),13);
+  assert.equal(miss.used(),14);
   assert.equal(rollDirectDrops,rollLeagueDrops);
 });
 
@@ -188,7 +189,7 @@ test('only/exclude, overrides and multiplier reshape odds without breaking deter
 
 test('summarize aggregates currency, keeps item drops, rejects malformed data',()=>{
   const drops=rollLeagueDrops({level:83,isMap:true,mapTier:16},
-    seq(...Array(18).fill(0)));
+    seq(...Array(19).fill(0)));
   const before=structuredClone(drops);
   const result=summarizeLeagueDrops(drops);
   assert.equal(result.ok,true);
@@ -196,7 +197,7 @@ test('summarize aggregates currency, keeps item drops, rejects malformed data',(
   assert.equal(result.currency['clear-oil'],1);
   assert.equal(result.currency['timeless-map'],1);
   assert.deepEqual(result.items.map(d=>d.id),
-    ['abyss-jewel','veiled-item','breach-unique-normal','breach-unique-upgraded']);
+    ['abyss-jewel','veiled-item','temple-item','breach-unique-normal','breach-unique-upgraded']);
   assert.equal(result.total,drops.reduce((sum,d)=>sum+d.count,0));
   assert.match(result.message,/赛季直掉/);
   assert.deepEqual(drops,before,'input not mutated');

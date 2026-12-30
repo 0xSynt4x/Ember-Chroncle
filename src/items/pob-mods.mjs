@@ -824,7 +824,7 @@ export function applyPobModConditions(s, result, skill) {
 }
 
 const definitions = new Map();
-const sources = {explicit:[], veiled:[], bench:[], essence:[]};
+const sources = {explicit:[], veiled:[], bench:[], essence:[], temple:[]};
 const NATURAL_GLOBAL_COOLDOWN_MOD_IDS = new Set([
   'CooldownRecoveryInfluence1','CooldownRecoveryInfluence2','IncreasedCooldownRecoveryBootsUber1',
   'IncreasedCooldownRecoveryUber1','IncreasedCooldownRecoveryUber2_',
@@ -918,6 +918,20 @@ for (const [essenceId,essenceName,essenceType,essenceTier,mods] of POB_ESSENCES)
     registerEssence(sourceId, types, false);
 }
 
+// Temple (Incursion) signature mods: zero natural spawn weight, granted
+// only by the temple drop source (league-drops temple-item). Only the
+// current item-level-50 Guatelitzi life forms are sourced (user decision
+// 2026-12-31); the legacy level-1 forms stay unsourced. Types gate the
+// slot exactly like essences: body armour vs jewellery.
+const TEMPLE_LIFE_MODS = [
+  ['IncreasedLifeEnhancedLevel50BodyMod', ['Body Armour']],
+  ['IncreasedLifeEnhancedLevel50Mod_', ['Ring', 'Amulet', 'Belt']],
+];
+for (const [sourceId, types] of TEMPLE_LIFE_MODS) {
+  register({...definitions.get(sourceId), id:`temple:${sourceId}`,
+    source:'temple', artisan:'temple', types});
+}
+
 export function pobMod(id) {
   return definitions.get(id);
 }
@@ -1000,7 +1014,7 @@ function candidates(item, source = 'explicit') {
   const memoized = candidateCache.get(memoKey);
   if (memoized) return memoized;
   const influences = source === 'explicit' ? Object.entries(base.influenceTags).filter(([id]) => item.influences?.includes(id)) : [];
-  const cacheKey = source === 'bench' || source === 'essence' ? `${source}:${baseType}` :
+  const cacheKey = source === 'bench' || source === 'essence' || source === 'temple' ? `${source}:${baseType}` :
     `${source}:${index}:${influences.map(([id]) => id).join(',')}`;
   if (pools.has(cacheKey)) {
     const pool = pools.get(cacheKey);

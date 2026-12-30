@@ -17,15 +17,15 @@ export const ESSENCE_319_MODS = {"Metadata/Items/Currency/CurrencyEssenceGreed1"
 //   tags in v2.21.1 vs weapon-type tags now): representation change, kept.
 // - veiled signature-member weights (29 rows):
 //   v2.21.1 slot weights kept out of the generic unveil pool, as now.
-// - Guatelitzi's temple life/ES/regen mods: weight 0 in both tables, no
-//   source in this game; no source added and no weight changed.
+// - Guatelitzi's temple ES/regen mods: weight 0 in both tables, no
+//   source in this game yet (life forms sourced via temple-item drop,
+//   2026-12-31); no weight changed.
 // - Atlas-base mod weights look high; left as-is pending decision.
-// - Curse-on-hit influence mods carry increased effect in 3.19 lines but
-//   remain unmapped in pob-mods (as before); no settlement channel added.
+// - Curse-on-hit influence mods settled 2026-12-31 (user decision):
+//   pob-mods maps them to curseOnHitEffect:<Name> stats.
 export const MOD_319_PENDING = [
   'weight-multipliers-580',
   'veiled-signature-weights',
-  'guatelitzi-no-source',
+  'guatelitzi-es-regen-no-source',
   'atlas-base-weights',
-  'curse-on-hit-effect-unmapped',
 ];

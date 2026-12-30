@@ -4297,7 +4297,7 @@ function settleLeagueEncounter(s,e,zone){
   const labels=grantRewardList(s,e.leagueRewards,zone.level);
   if(labels.length)addLog(s,'loot',`赛季遭遇奖励：${labels.join('、')}。`);
 }
-// 非通货直掉生成真物品：深渊珠宝/隐匿装备/裂隙普通与强化传奇。
+// 非通货直掉生成真物品：深渊珠宝/隐匿装备/神庙装备/裂隙普通与强化传奇。
 const BREACH_UNIQUES={
   normal:['pob/unique/amulet/The Halcyon','pob/unique/body/The Snowblind Grace',
     "pob/unique/amulet/Xoph's Heart",'pob/unique/helmet/The Formless Flame',
@@ -4337,6 +4337,27 @@ export function storeLeagueItemDrop(s,drop,zone){
       :outcome==='discarded'
         ?`隐匿装备掉落：${item.name}，行囊已满未拾取，未出售。`
         :`隐匿装备掉落：${item.name}，已自动出售。`);
+    return true;
+  }
+  if(drop.kind==='temple-item'){
+    // 神庙招牌装备（Guatelitzi 生命前缀，2026-12-31 用户拍板补）：
+    // 魔法稀有度，前缀固定为现行物等 50 版神庙生命，后缀照常
+    // 生成；胸甲与首饰（戒指/项链/腰带）两型，普通池洗不出。
+    const forms=[['body','temple:IncreasedLifeEnhancedLevel50BodyMod'],
+      ['ring1','temple:IncreasedLifeEnhancedLevel50Mod_'],
+      ['amulet','temple:IncreasedLifeEnhancedLevel50Mod_'],
+      ['belt','temple:IncreasedLifeEnhancedLevel50Mod_']];
+    const [slot,modId]=forms[Math.floor(random(s)*forms.length)];
+    const item=generateItem(s,Math.max(level,50),'magic',slot);
+    const mod=makePobMod(item,modId,()=>random(s));
+    if(!mod)return false;
+    item.prefixes=[mod];nameItem(item);
+    const outcome=storeDrop(s,item,true);
+    addLog(s,'loot',s.inventory.includes(item)
+      ?`神庙装备掉落：${item.name}，带瓜特利茨生命词缀。`
+      :outcome==='discarded'
+        ?`神庙装备掉落：${item.name}，行囊已满未拾取，未出售。`
+        :`神庙装备掉落：${item.name}，已自动出售。`);
     return true;
   }
   if(drop.kind==='breach-unique'){

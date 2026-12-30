@@ -48,7 +48,8 @@ export const BLIGHT_OILS = freeze([
 
 // 条目字段：
 //   kind: 'currency'（currencyId 为通货 id）| 'abyss-jewel' 深渊珠宝
-//         | 'veiled-item' 隐匿装备 | 'breach-unique' 裂隙传奇（tier
+//         | 'veiled-item' 隐匿装备 | 'temple-item' 神庙装备（保证
+//           Guatelitzi 生命前缀）| 'breach-unique' 裂隙传奇（tier
 //           区分 normal/upgraded，引擎从对应池抽具体传奇）
 //         | 'invitation' 古灵邀请图（deterministic，不掷几率）
 //   baseChance: 地图内基础每杀几率；剧情区按 CAMPAIGN_FACTOR 折算，
@@ -64,6 +65,11 @@ export const LEAGUE_DROPS = freeze([
     baseChance: 0.0002, minLevel: 40, mapOnly: false, min: 1, max: 1 },
   { id: 'veiled-item', label: '隐匿装备', kind: 'veiled-item',
     baseChance: 0.00015, minLevel: 65, mapOnly: true, min: 1, max: 1 },
+  // 神庙招牌装备：原版三级房宝箱/Omnitect 掉魔法装备带建筑师
+  // 词缀；本作只接 Guatelitzi 生命前缀（2026-12-31 用户拍板补），
+  // 物等 50 现行版，地图内直掉抽象。
+  { id: 'temple-item', label: '神庙装备', kind: 'temple-item',
+    baseChance: 0.0001, minLevel: 50, mapOnly: true, min: 1, max: 1 },
   { id: 'delirium-orb', label: '谵妄宝珠', kind: 'currency', currencyId: 'delirium-orb',
     baseChance: 0.0001, minLevel: 68, mapOnly: true, min: 1, max: 1 },
   // 枯疫油总几率 = 各油种 rate 之和，命中后再按权重掷具体油种。
@@ -242,7 +248,7 @@ export function rollLeagueDrops(context = {}, rng = Math.random) {
 export const rollDirectDrops = rollLeagueDrops;
 
 // 汇总一次直掉结果：currency 为 {通货id: 总数} 供引擎入账，items 为
-// 非通货条目（深渊珠宝/隐匿装备/裂隙传奇，引擎再生成具体物品）。
+// 非通货条目（深渊珠宝/隐匿装备/神庙装备/裂隙传奇，引擎再生成具体物品）。
 // 纯函数不改输入；数据无效返回 {ok:false}。
 export function summarizeLeagueDrops(drops) {
   const fail = message => ({ ok: false, message, currency: {}, items: [], total: 0 });
