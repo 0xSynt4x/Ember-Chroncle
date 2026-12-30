@@ -22,7 +22,7 @@ export const MONSTER_RARITY = {
   normal: {id:'normal', name:'普通', color:'#c8c8c8', life:1, damage:1, xp:1,  flaskCharges:1},
   magic: {id:'magic', name:'魔法', color:'#8888ff', life:2.48, damage:1.04, xp:3.5,  flaskCharges:3.5},
   rare: {id:'rare', name:'稀有', color:'#ffd21f', life:4.9, damage:1.005, xp:8.5,  flaskCharges:6},
-  unique: {id:'unique', name:'传奇', color:'#ff5c1f', life:7.98, damage:1.139, xp:5.5,  flaskCharges:11},
+  unique: {id:'unique', name:'传奇', color:'#ff5c1f', life:7.98, damage:1.139, xp:5.5,  flaskCharges:4},
 };
 
 export const MONSTER_MODS = [

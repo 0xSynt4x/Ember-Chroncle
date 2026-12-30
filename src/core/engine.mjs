@@ -3908,7 +3908,41 @@ function memberMultipliers(s,stats,kind){
     mods,
   };
 }
+// 药剂充能按成员给（2026-12-30 用户拍板，取代按场封顶）：
+// 普通成员 1、魔法成员 3.5、稀有主怪 6、首领 4，稀有随从按
+// 普通成员 1。成员掉落结算点 rollMemberLoot 每成员恰好调用一次，
+// 充能挂同一结算点即时给、整场补齐剩余，天然不重不漏；稀有
+// 主怪先死转随从池时 rollMemberLoot('rare') 当场给 6，不再降成
+// 普通 1。生命旧充能、五药剂槽、魔力药剂三路同额，充能获取
+// 提高/less/标记与元素异常击杀额外获取照旧作用于基础值。
+function flaskChargeExtraGain(s,stats){
+  const e=s.enemy;
+  if(!e)return 0;
+  const markedGain=enemyMarked(s,e)?(stats.markedFlaskChargeGainPct||0):0;
+  // Veteran Bowyer: enemies affected by elemental ailments grant
+  // increased flask charges (pack shares one ailment set).
+  const elementalAilmentKill=stats.flaskChargeGainElementalAilmentKillPct
+    &&(e.chillTime>0||e.shockTime>0||e.frozen>0
+      ||(e.ailments||[]).some(ailment=>ailment.remaining>0
+        &&['ignite','scorch','brittle','sap'].includes(ailment.kind))
+      ||e.scorchedUntil>s.elapsed||e.brittleUntil>s.elapsed||e.sappedUntil>s.elapsed)
+    ?stats.flaskChargeGainElementalAilmentKillPct:0;
+  return markedGain+elementalAilmentKill;
+}
+function grantFlaskChargeAmount(s,stats,base,extraGain){
+  if(!(base>0))return;
+  const extra=extraGain??flaskChargeExtraGain(s,stats);
+  const flaskGain=base*(1+(stats.flaskChargeGainPct||0)+extra);
+  s.flaskCharges=Math.min(30,round((s.flaskCharges||0)+flaskGain));
+  gainAllFlaskCharges(s,base*(1-Math.min(1,stats.flaskChargesOnKillLessPct||0)),stats,{extraGainPct:extra});
+  if(s.manaFlask)chargeManaFlask(s,stats,base,extra);
+}
+function grantMemberFlaskCharges(s,stats,kind,isBoss=false,count=1){
+  const tier=MONSTER_RARITY[isBoss?'unique':kind]||MONSTER_RARITY.normal;
+  grantFlaskChargeAmount(s,stats,tier.flaskCharges*count);
+}
 function rollMemberLoot(s,stats,kind,isBoss=false){
+  grantMemberFlaskCharges(s,stats,kind,isBoss);
   const e=s.enemy,zone=currentArea(s),active=s.activeMap;
   const {quantity,rarity}=memberMultipliers(s,stats,kind);
   const droppedTypes=new Set();
@@ -3953,7 +3987,8 @@ function rollMemberLoot(s,stats,kind,isBoss=false){
   if(e?.pack)e.pack.looted++;
 }
 // 群结算：按血量变化推成员死亡，范围倍率额外伤害打随从/整群。
-// 击杀触发不在此逐成员触发——整场结束时 killEnemy 统一结算（每场封顶口径）。
+// 成员死亡即结算掉落与药剂充能（按成员）；其余击杀触发整场结束
+// killEnemy 统一结算（每场封顶口径）。
 function reconcilePack(s,stats){
   const e=s.enemy,pack=e?.pack;
   if(!pack||pack.size<=1)return;
@@ -4313,20 +4348,6 @@ function killEnemy(s,stats,context){
   s.xp+=xp;
   const gemLevelChanged=grantEquippedGemXp(s,xp,stats);
   grantVaalSoulsForKill(s,e);
-  const markedGain=enemyMarked(s,e)?stats.markedFlaskChargeGainPct:0;
-  // Veteran Bowyer: enemies you kill that are affected by elemental
-  // ailments grant 100% increased flask charges.
-  const elementalAilmentKill=playerKill&&stats.flaskChargeGainElementalAilmentKillPct
-    &&(e.chillTime>0||e.shockTime>0||e.frozen>0
-      ||(e.ailments||[]).some(ailment=>ailment.remaining>0
-        &&['ignite','scorch','brittle','sap'].includes(ailment.kind))
-      ||e.scorchedUntil>s.elapsed||e.brittleUntil>s.elapsed||e.sappedUntil>s.elapsed)
-    ?stats.flaskChargeGainElementalAilmentKillPct:0;
-  const extraGain=markedGain+elementalAilmentKill;
-  const flaskGain=(e.isBoss?4:tier.flaskCharges)*(1+stats.flaskChargeGainPct+extraGain);
-  s.flaskCharges=Math.min(30,round(s.flaskCharges+flaskGain));
-  gainAllFlaskCharges(s,(e.isBoss?4:tier.flaskCharges)*(1-Math.min(1,stats.flaskChargesOnKillLessPct||0)),stats,{extraGainPct:extraGain});
-  chargeManaFlask(s,stats,e.isBoss?4:tier.flaskCharges,extraGain);
   addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验。`);
   if(e.isBoss){
     s.bossKills++;
@@ -9681,7 +9702,13 @@ function offlineEncounterModel(s,stats=getStats(s)){
   const cycleTime=(every-1)*(nonBossTime+.45)+(bossTime+.45);
   const avgPack=normalChance*avgSize(sizes.normal)+magicChance*avgSize(sizes.magic)
     +rareChance*(avgSize(sizes.rare)+1);
-  return {zone,every,cycleTime,avgPack,rareChance,magicChance};
+  // 药剂充能按成员期望（2026-12-30）：普通成员 1、魔法成员 3.5、
+  // 稀有主怪 6+随从每只 1；首领在 estimateOfflineModel 按 4/周期。
+  const avgFlaskCharges=normalChance*avgSize(sizes.normal)*MONSTER_RARITY.normal.flaskCharges
+    +magicChance*avgSize(sizes.magic)*MONSTER_RARITY.magic.flaskCharges
+    +rareChance*(MONSTER_RARITY.rare.flaskCharges
+      +avgSize(sizes.rare)*MONSTER_RARITY.normal.flaskCharges);
+  return {zone,every,cycleTime,avgPack,rareChance,magicChance,avgFlaskCharges};
 }
 export function offlineModelExpectedKills(s,seconds){
   const stats=getStats(s);
@@ -9731,6 +9758,12 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
     while(s.xp>=xpForLevel(s.level)&&s.level<100){s.xp-=xpForLevel(s.level);s.level++;}
   }
   grantEquippedGemXp(s,xp,stats);
+  // 药剂充能离线同在线按成员（2026-12-30）：快速模型按遭遇构成
+  // 期望补（非首领平均充能×场数+首领 4×周期），真模拟样本段
+  // 已按成员实给、此处只补模型段不重复；条件型额外获取不估。
+  grantFlaskChargeAmount(s,stats,
+    (kills/every)*((every-1)*model.avgFlaskCharges
+      +MONSTER_RARITY.unique.flaskCharges),0);
   s.playerHp=getStats(s).maxHp;
   // Currency drops settle offline too (user report 2026-12-28: offline
   // time granted equipment but no currency, so crafting stock stayed

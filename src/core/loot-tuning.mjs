@@ -65,11 +65,11 @@ export const LOOT_TUNING = {
   defaultTier: 3,              // 未对上社区表的传奇默认档
   // 自动出售
   filterProtectTier: 2,        // 过滤器默认不许卖 T2 以上
-  // 击杀触发每场封顶登记表：成员死亡只结算掉落，击杀触发统一在
-  // killEnemy 按场结算一次（充能/药剂充能/回血回蓝/灵魂等），不按成员放大。
+  // 击杀触发每场封顶登记表：成员死亡结算掉落与药剂充能（按成员，
+  // 2026-12-30），其余击杀触发统一在 killEnemy 按场结算一次
+  // （充能球/回血回蓝/灵魂等），不按成员放大。
   onKillCaps: {
     charges: 1,          // 充能球事件
-    flaskCharges: 1,     // 药剂充能（按场给，沿用档位值）
     lifeOnKill: 3,
     manaOnKill: 3,
     explosion: 3,

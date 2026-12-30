@@ -580,7 +580,7 @@ function dropReadout(){
 function flaskBottle(flask,fill=1,active=false,{quality=true}={}){
   const base=isTincture(flask)?tinctureBase(flask.baseId):flaskBase(flask.baseId);
   return `<span class="flask-bottle ${flask.rarity}${active?' active':''}" style="--flask-color:${base.color};--fill:${Math.max(0,Math.min(1,fill))*100}%">
-    ${flaskIcon(flask)}<span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
+    ${flaskIcon(flask)?`<span class="flask-icon-stack" aria-hidden="true"><span class="flask-icon-dim">${flaskIcon(flask)}</span><span class="flask-icon-fill">${flaskIcon(flask)}</span></span>`:''}<span class="flask-neck"></span><span class="flask-body"><span class="flask-liquid"></span><span class="flask-shine"></span></span>
     ${quality&&flask.quality?`<span class="flask-quality">+${flask.quality}%</span>`:''}</span>`;
 }
 function flaskRequirementHtml(flask){
