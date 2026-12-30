@@ -8,7 +8,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,p
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem, castActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, expireActiveEffects, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -233,8 +233,7 @@ function targetOffenseSignature(s){
 // one signature invalidates cached stats when any gate flips.
 export function guardBuffActive(s){
   return (s.activeEffects||[]).some(effect=>effect.until>s.elapsed
-    &&ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind==='guard'
-    &&!effect.definitionId.includes('vaal'));
+    &&ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind==='guard');
 }
 export function elusiveEffect(s){
   if(!(s.elusiveUntil>s.elapsed))return 0;
@@ -3393,14 +3392,35 @@ function calculateStats(s,inactiveEquipment={},context){
       result.warcryCooldownRecoveryPool=recovery;
     }
   }
-  if(skill.id==='pob-brand-recall'&&result.cooldown>0){
+  if(skill.id==='pob-brand-recall'){
     const brands=(s.deployments?.instances||[])
       .filter(d=>d.kind==='brand'&&d.status==='active')
       .reduce((n,d)=>n+d.count,0);
-    const recovery=(result.brandRecallCooldownRecoveryPct||0)+Math.min(
-      result.brandRecallCooldownRecoveryCapPct||0,
-      (result.brandRecallCooldownRecoveryPerBrandPct||0)*brands);
-    if(recovery)result.cooldown/=1+recovery;
+    // One additive recovery pool: global + gem level CDR + passive +
+    // per-brand (capped) + linked support, divided once.
+    const gemRecovery=(GEM_LEVEL_DATA[skill.id]?.levelRows?.[result.gemLevel-1]
+      ?.statValues?.['base_cooldown_speed_+%']||0)/100;
+    const recovery=(result.globalCooldownRecovery||0)+gemRecovery
+      +(result.brandRecallCooldownRecoveryPct||0)+Math.min(
+        result.brandRecallCooldownRecoveryCapPct||0,
+        (result.brandRecallCooldownRecoveryPerBrandPct||0)*brands)
+      +(support.cooldownRecoveryPct||0);
+    const baseCooldown=GEM_LEVEL_DATA[skill.id]?.cooldowns?.[result.gemLevel-1]||0;
+    result.cooldown=baseCooldown/Math.max(.01,1+recovery)
+      +(result.cooldownFlat||0)+(result.socketedCooldownFlat||0);
+  }
+  if(skill.tags.includes('守卫')){
+    const qualityRecovery=(GEM_LEVEL_DATA[skill.id]
+      ?.qualityStats?.['base_cooldown_speed_+%']||0)
+      *((context?.instance
+        ?context.instance.quality+(context.qualityBonus||0)
+        :s.gemQuality?.[skill.id]||0))/100;
+    const recovery=(result.globalCooldownRecovery||0)
+      +(result.guardCooldownRecovery||0)
+      +(support.cooldownRecoveryPct||0)+qualityRecovery;
+    const baseCooldown=GEM_LEVEL_DATA[skill.id]?.cooldowns?.[result.gemLevel-1]||0;
+    result.cooldown=baseCooldown/Math.max(.01,1+recovery)
+      +(result.cooldownFlat||0)+(result.socketedCooldownFlat||0);
   }
   // Totems' action speed cannot be modified below base value: strip a
   // negative action-speed modifier from the totem skill's interval.
@@ -5761,14 +5781,70 @@ function warcryPowerFor(s,stats){
   return Math.max(stats.warcryMinimumPower||0,stats.warcryInfinitePower?30
     :Math.floor((s.enemy?.isBoss?20:10)*(1+(stats.warcryPower||0))));
 }
-function castWarcry(s,stats,instance,level,quality,{autoexerted=false}={}){
+// Duration/cooldown channels for timed active effects: increased
+// skill effect duration plus the scoped pool (guard/warcry), the
+// more/less factor, and linked-support duration; cooldown recovery
+// is one additive pool (global + guard + support; gem quality CDR
+// is added inside castActiveEffect).
+function activeEffectContext(s,stats,support,definitionId,extra={}){
+  const kind=ACTIVE_EFFECT_DEFINITIONS[definitionId]?.kind;
+  return {boss:Boolean(s.enemy?.isBoss),mana:s.mana,
+    armour:stats.armor||0,armourPct:stats.armorPct||0,
+    durationFactor:(1+(stats.skillDurationPct||0)
+      +(kind==='guard'?(stats.guardDurationPct||0):0)
+      +(kind==='warcry'?(stats.warcryDuration||0):0))
+      *(stats.skillDurationFactor??1)*(support?.duration??1),
+    cooldownRecovery:(stats.globalCooldownRecovery||0)
+      +(kind==='guard'?(stats.guardCooldownRecovery||0):0)
+      +(support?.cooldownRecoveryPct||0),
+    ...extra};
+}
+function processGuardExplosions(s,stats,recordDamage){
+  const queue=s.pendingGuardExplosions||[];
+  if(!queue.length)return;
+  s.pendingGuardExplosions=[];
+  for(const explosion of queue){
+    if(!s.enemy||s.enemy.hp<=0||!(explosion.amount>0))continue;
+    const amount=Math.min(s.enemy.hp,
+      outgoing(s,s.enemy,explosion.amount,{fire:1},undefined,stats));
+    if(amount>0){s.enemy.hp=Math.max(0,s.enemy.hp-amount);
+      recordDamage(s.enemy,'direct',amount);}
+  }
+}
+// Frost Shield: drains energy shield for the first second (or until
+// it runs out), gaining a stage every 0.3s while draining; each new
+// stage adds its life to the absorb pool. Enemies in the area are
+// chilled (pack abstraction: the current enemy).
+function tickFrostShield(s,stats,dt){
+  for(const effect of s.activeEffects||[]){
+    if(!ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.frost)continue;
+    if(s.enemy?.hp>0){
+      const chill=Math.min(.3,.3*(1+(stats.nonDamagingAilmentEffect||0)
+        +(stats.chillEffectPct||0)));
+      if(chill>(s.enemy.chill||0))s.enemy.chill=chill;
+      s.enemy.chillTime=Math.max(s.enemy.chillTime||0,dt+.01);
+    }
+    if(s.elapsed>=(effect.drainUntil||0)||!(s.barrier>0))continue;
+    const drain=Math.min(s.barrier,(effect.drainRate||0)*dt);
+    if(drain<=0)continue;
+    s.barrier-=drain;
+    const stage=Math.min(effect.maxStages||4,
+      1+Math.floor(Math.max(0,s.elapsed-effect.at)/.3));
+    if(stage>(effect.stage||1)){
+      effect.absorbLeft=(effect.absorbLeft||0)
+        +(stage-effect.stage)*(effect.stageHealth||0);
+      effect.absorbCapacity=(effect.absorbCapacity||0)
+        +(stage-effect.stage)*(effect.stageHealth||0);
+      effect.stage=stage;
+    }
+  }
+}
+function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=null}={}){
   const e=s.enemy;
   const power=warcryPowerFor(s,stats);
   const effect=castActiveEffect(s,instance,level,quality,
-    {boss:Boolean(e?.isBoss),power,mana:s.mana,autoexerted,
-      extraExerts:stats.extraExerts||0,
-      durationFactor:(stats.skillDurationFactor??1)*(1+(stats.warcryDuration||0)),
-      cooldownRecovery:stats.globalCooldownRecovery||0});
+    activeEffectContext(s,stats,support,instance.definitionId,
+      {power,autoexerted,extraExerts:stats.extraExerts||0}));
   if(!effect)return null;
   if(effect.manaConsumed){s.mana=Math.max(0,s.mana-effect.manaConsumed);noteManaSpent(s,effect.manaConsumed);}
   const duration=Math.max(0,effect.until-s.elapsed);
@@ -5860,16 +5936,15 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
+    // Shared guard cooldown blocks before any cost is paid.
+    if (guardOnCooldown(s, skill.id)) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
-    let endurance = 0;
-    if (skill.id === 'pob-immortal-call' && s.charges?.enabled) {
-      endurance = s.charges.stacks.endurance.length;
-      if (endurance) consumeCharges(s.charges, 'endurance', endurance);
-    }
+    const endurance = skill.id === 'pob-immortal-call' && s.charges?.enabled
+      ? s.charges.stacks.endurance.length : 0;
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
       const effect = castWarcry(s, stats, context.instance,
         stats.gemLevel ?? context.instance.level,
-        context.instance.quality + context.qualityBonus);
+        context.instance.quality + context.qualityBonus, {support});
       if (!effect) return false;
       s.actionCount++;
       if (e) e.actions = (e.actions || 0) + 1;
@@ -5877,10 +5952,10 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
-      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana,
-        durationFactor: stats.skillDurationFactor ?? 1,
-        cooldownRecovery: stats.globalCooldownRecovery || 0});
+      activeEffectContext(s, stats, support, skill.id,
+        {power: e?.isBoss ? 20 : 10, enduranceCharges: endurance}));
     if (!effect) return false;
+    if (endurance) consumeCharges(s.charges, 'endurance', endurance);
     if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
     noteGuardUse(s, stats, skill.id);
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem') deploymentForAction(s, stats);
@@ -6919,7 +6994,9 @@ function automationCast(s, stats) {
         // stored-use capacity all match the manual pipeline.
         const context = activeGemContexts(s)
           .find(entry => entry.instance.id === member.instance.id);
-        const memberStats = context ? statsForGemContext(s, context).stats : stats;
+        const memberContext = context ? statsForGemContext(s, context) : null;
+        const memberStats = memberContext ? memberContext.stats : stats;
+        const memberSupport = memberContext ? memberContext.support : null;
         const level = memberStats.gemLevel ?? member.instance.level;
         const hostRecovery = (hostId === 'pob-automation'
           ? automationCooldownRecoveryPct(hostLevel) + quality * .25
@@ -6936,7 +7013,17 @@ function automationCast(s, stats) {
         } else {
           const baseCooldown = GEM_LEVEL_DATA[member.definition.id]?.cooldowns?.[level - 1] || 0;
           period = baseCooldown / Math.max(.01,
-            1 + (stats.globalCooldownRecovery ?? 0) + hostRecovery);
+            1 + (stats.globalCooldownRecovery ?? 0) + hostRecovery
+              + (definition.kind === 'guard'
+                ? (memberStats.guardCooldownRecovery || 0) : 0));
+          // Guard cooldown starts after the buff ends.
+          if (definition.kind === 'guard') {
+            const resolved = resolveActiveEffect(member.definition.id, level,
+              member.instance.quality + (member.qualityBonus || 0));
+            if (resolved) period += resolved.duration
+              * activeEffectContext(s, memberStats, memberSupport,
+                member.definition.id).durationFactor;
+          }
         }
         period = Math.max(.6, period);
         // Stored cooldown uses for autoexerted warcries (Second Wind /
@@ -6978,17 +7065,25 @@ function automationCast(s, stats) {
         const costStats = {...stats, manaCost: cost};
         const pool = paymentPool(s, costStats, false);
         if (!pool) continue;
-        paySkillCost(s, costStats, pool);
+        const endurance = member.definition.id === 'pob-immortal-call'
+          && s.charges?.enabled ? s.charges.stacks.endurance.length : 0;
         const effect = isWarcry
           ? castWarcry(s, memberStats, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
-              {autoexerted: true})
+              {autoexerted: true, support: memberSupport})
           : castActiveEffect(s, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
-              {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana,
-                durationFactor: stats.skillDurationFactor ?? 1,
-                cooldownRecovery: stats.globalCooldownRecovery || 0});
+              activeEffectContext(s, memberStats, memberSupport,
+                member.definition.id,
+                {power: s.enemy?.isBoss ? 20 : 10,
+                  cooldownRecovery: (stats.globalCooldownRecovery || 0)
+                    + hostRecovery
+                    + (definition.kind === 'guard'
+                      ? (memberStats.guardCooldownRecovery || 0) : 0),
+                  enduranceCharges: endurance}));
         if (!effect) continue;
+        paySkillCost(s, costStats, pool);
+        if (endurance) consumeCharges(s.charges, 'endurance', endurance);
         if (!isWarcry && effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
         noteGuardUse(s, stats, member.definition.id);
         if (chargeState) {
@@ -7719,6 +7814,9 @@ function advanceGameLoop(s,seconds){
           deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
     }
     const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget,dotCategory)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s,dotCategory);
+    expireActiveEffects(s);
+    tickFrostShield(s,stats,dt);
+    processGuardExplosions(s,stats,recordDamage);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
@@ -8618,8 +8716,12 @@ function advanceGameLoop(s,seconds){
           s.ghostShrouds--;
           s.barrier=Math.min(stats.barrierMax,s.barrier+stats.evasionRating*.03);
         }
+        if(stats.physicalDamageTakenPct)parts.attack*=Math.max(0,1+stats.physicalDamageTakenPct);
+        if(stats.elementalDamageTakenPct&&regionElement(s)!=='chaos')
+          parts.spell*=Math.max(0,1+stats.elementalDamageTakenPct);
         let damage=parts.attack+parts.spell;
         damage = guardAbsorb(s, damage);
+        processGuardExplosions(s,stats,recordDamage);
         // Bone Armour: the buff takes 70% of hit damage up to its
         // remaining pool.
         if(s.ascSys?.boneArmourUntil>s.elapsed&&s.ascSys.boneArmourLeft>0&&damage>0){
@@ -10046,7 +10148,7 @@ export function serializeGame(s,options={}){
   const save={...s,lastSaved:Date.now(),
     activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed),
     warcryEvents:(s.warcryEvents||[]).filter(entry=>s.elapsed-entry.at<4)};
-  delete save.pendingExertWarcries;
+  delete save.pendingExertWarcries;delete save.pendingGuardExplosions;
   delete save.damageFloatEvents;delete save.damageFloatSeq;
   // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
   // 否则通货与行囊会在存档里复制一份。
@@ -10587,7 +10689,7 @@ export function deserializeGame(text){
   raw.warcryExerts ??= [];
   raw.warcryEvents = (raw.warcryEvents ?? [])
     .filter(entry => entry && raw.elapsed - entry.at < 4);
-  delete raw.pendingExertWarcries;
+  delete raw.pendingExertWarcries;delete raw.pendingGuardExplosions;
   validateActiveEffects(raw);
   validateChargeSources(raw.charges,access.orbs,restored);
   if(raw.enemy?.equilibrium&&!restored.elementalEquilibrium)throw Error('元素曝露缺少对应天赋。');

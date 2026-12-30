@@ -2,7 +2,7 @@
 // deal no direct damage. Casting, expiry, empowered attacks and guard
 // absorption live here; the engine applies the resolved stats. Values come
 // from imported PoB level rows and constant stats.
-import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
 import {pctEffect as pct, gemSourceValue as sourceValue} from './gem-source.mjs';
 
 // effect: [sourceStat, source, targetStatsField, scale]
@@ -87,11 +87,18 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     ragePerSecondStat: 'rage_warcry_gain_X_rage_per_minute_per_5_monster_power_max_25_power',
     unsupported: ['retaliation_base_use_window_duration_ms 反击窗口未建模']},
   // Guard and timed player buffs
-  'pob-immortal-call': {name: '不朽怒嚎', kind: 'guard', enduranceDuration: true,
+  'pob-immortal-call': {name: '不朽怒嚎', kind: 'guard', enduranceDuration: true, endurancePerCharge: true,
     effects: [pct('mortal_call_physical_damage_taken_+%_final', 'physicalDamageTakenPct'),
       pct('mortal_call_elemental_damage_taken_+%_final', 'elementalDamageTakenPct')],
     unsupported: []},
-  'pob-quick-guard': {name: '钢铁之肤', kind: 'guard', absorb: {pctStat: 'quick_guard_damage_absorbed_%', limitStat: 'quick_guard_damage_absorb_limit', limitScale: 2209},
+  'pob-quick-guard': {name: '钢铁之肤', kind: 'guard', bleedImmune: true,
+    absorb: {pctStat: 'quick_guard_damage_absorbed_%', steelskin: true},
+    effects: [], unsupported: []},
+  'pob-molten-shell': {name: '熔岩护盾', kind: 'guard', molten: true,
+    absorb: {pctStat: 'molten_shell_damage_absorbed_%', molten: true},
+    effects: [], unsupported: []},
+  'pob-vaal-molten-shell': {name: '瓦尔·熔岩护盾', kind: 'guard', molten: true, explodeEachHit: true,
+    absorb: {pctStat: 'molten_shell_damage_absorbed_%', pctSource: 'row', molten: true},
     effects: [], unsupported: []},
   'pob-arcane-cloak': {name: '秘术斗篷', kind: 'guard', arcaneCloak: true, effects: [], unsupported: []},
   'pob-blood-rage': {name: '血怒', kind: 'buff',
@@ -101,10 +108,12 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     unsupported: ['add_frenzy_charge_on_kill_%_chance 击杀狂怒球未建模']},
   'pob-berserk': {name: '狂暴', kind: 'buff', berserk: true, durationMs: 10000,
     effects: [pct('berserk_rage_effect_+%', 'damagePct')], unsupported: []},
-  'pob-frost-shield': {name: '寒霜之盾', kind: 'guard',
+  // Frost Shield is not a Guard skill in the original (no Guard tag):
+  // it neither shares the guard cooldown nor takes guard modifiers.
+  'pob-frost-shield': {name: '寒霜之盾', kind: 'buff', frost: true,
     absorb: {pctStat: 'frost_globe_absorb_damage_%_enemy_in_bubble', stageHealthStat: 'frost_globe_health_per_stage', maxStagesStat: 'frost_globe_max_stages'},
     effects: [['frost_globe_additional_spell_base_critical_strike_chance_per_stage', 'row', 'critChance', 0.0001]],
-    unsupported: ['energy_shield_lost_per_minute 维持消耗未建模', 'frost_globe_absorb_damage_%_enemy_outside_bubble 距离未建模']},
+    unsupported: ['frost_globe_absorb_damage_%_enemy_outside_bubble 距离未建模，怪群按在泡内结算']},
   'pob-sigil-of-power': {name: '力量符印', kind: 'buff',
     effects: [['circle_of_power_min_added_lightning_per_stage', 'row', 'addedLightningMin', 4],
       ['circle_of_power_max_added_lightning_per_stage', 'row', 'addedLightningMax', 4],
@@ -123,7 +132,24 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
 export const isActiveEffectGem = id => Object.hasOwn(ACTIVE_EFFECT_DEFINITIONS, id);
 
 
-export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, power = 10} = {}) {
+// PoB interpolation type 3: the stored raw value (usually 1) scales
+// with the gem level requirement through the damage-effectiveness
+// curve (Steelskin absorb cap, Molten Shell armour grant).
+export function scaledGemRowValue(id, stat, level) {
+  const data = GEM_LEVEL_DATA[id];
+  const row = data?.levelRows?.[Math.max(1, Math.min(level, data.levelRows.length)) - 1];
+  const raw = row?.statValues?.[stat];
+  if (!Number.isFinite(raw)) return null;
+  const interpolation = row.statInterpolation?.[data.sourceSkillDefinition?.stats?.indexOf(stat)];
+  if (interpolation !== 3) return raw;
+  const steps = Math.max(0, Math.min(99, row.levelRequirement - 1));
+  const scale = (DAMAGE_BASE + DAMAGE_INCREMENT * steps)
+    * (data.sourceSkillDefinition.baseEffectiveness?.value ?? 1)
+    * (1 + (data.sourceSkillDefinition.incrementalEffectiveness?.value ?? 0)) ** steps;
+  return Math.round(raw * scale);
+}
+
+export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, power = 10, enduranceCharges = 0} = {}) {
   const definition = ACTIVE_EFFECT_DEFINITIONS[id];
   const data = GEM_LEVEL_DATA[id];
   if (!definition || !data) return null;
@@ -147,9 +173,6 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
       const bossRaw = sourceValue(id, definition.bossStat, 'row', clampedLevel);
       if (bossRaw !== null) raw = bossRaw;
     }
-    // Warcry power caps per cry: per-5-power buffs cap at 25 counted
-    // power, the per-10 maximum-resistance line at 30. Whole steps
-    // only (整档跳, 2026-12-29 decision): power 12 counts as 2 steps.
     const powerScale = /per_10_power/.test(stat)
       ? Math.min(3, Math.floor(power / 10))
       : /per_5_(power|MP)/.test(stat) ? Math.min(5, Math.floor(power / 5)) : 1;
@@ -163,6 +186,27 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
     stats[field] = (stats[field] ?? 0) + raw;
     fields.push({stat, source: 'row', field, value: raw});
   }
+  if (definition.molten) {
+    const armour = scaledGemRowValue(id, 'base_physical_damage_reduction_rating', clampedLevel);
+    if (armour === null) return null;
+    stats.armor = (stats.armor ?? 0) + armour;
+    fields.push({stat: 'base_physical_damage_reduction_rating', source: 'row', field: 'armor', value: armour});
+  }
+  if (definition.endurancePerCharge && enduranceCharges > 0) {
+    const perCharge = sourceValue(id,
+      'mortal_call_physical_damage_taken_per_endurance_charge_consumed_final_permyriad',
+      'const', clampedLevel);
+    if (perCharge === null) return null;
+    const value = perCharge / 10000 * enduranceCharges;
+    stats.physicalDamageTakenPct = (stats.physicalDamageTakenPct ?? 0) + value;
+    fields.push({stat: 'mortal_call_physical_damage_taken_per_endurance_charge_consumed_final_permyriad',
+      source: 'const', field: 'physicalDamageTakenPct', value});
+  }
+  if (definition.bleedImmune) {
+    stats.bleedImmune = (stats.bleedImmune ?? 0) + 1;
+    fields.push({stat: 'display_skill_buff_grants_bleeding_immunity', source: 'definition',
+      field: 'bleedImmune', value: 1});
+  }
   return {
     id, name: definition.name, kind: definition.kind,
     level: clampedLevel, quality,
@@ -175,20 +219,28 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
   };
 }
 
-// Original: guard skills share one cooldown - using any guard puts all
-// guards on cooldown for that skill's cooldown duration.
+// Original: guard skills share one cooldown, and the cooldown does
+// not recover while the guard buff is active - it starts when the
+// buff expires or its absorb pool is depleted.
 export function guardOnCooldown(state, definitionId) {
   return ACTIVE_EFFECT_DEFINITIONS[definitionId]?.kind === 'guard'
     && (state.guardCooldownUntil || 0) > state.elapsed;
 }
 
+function queueGuardExplosion(state, effect, absorbed) {
+  if (!(absorbed > 0) || !(effect.reflectPct > 0)) return;
+  (state.pendingGuardExplosions ??= []).push({
+    definitionId: effect.definitionId,
+    amount: absorbed * effect.reflectPct,
+    at: state.elapsed,
+  });
+}
+
 export function castActiveEffect(state, instance, level, quality, context = {}) {
   const definition = ACTIVE_EFFECT_DEFINITIONS[instance.definitionId];
-  if (guardOnCooldown(state, instance.definitionId)) return null;
+  if (!definition || guardOnCooldown(state, instance.definitionId)) return null;
   const resolved = resolveActiveEffect(instance.definitionId, level, quality, context);
-  if (!definition || !resolved) return null;
-  state.activeEffects = (state.activeEffects ?? [])
-    .filter(effect => effect.definitionId !== instance.definitionId || definition.stacking);
+  if (!resolved) return null;
   let duration = resolved.duration * (context.durationFactor ?? 1);
   if (definition.enduranceDuration && context.enduranceCharges > 0) {
     const perCharge = sourceValue(instance.definitionId,
@@ -202,16 +254,75 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
     quality,
     at: state.elapsed,
     until: state.elapsed + duration,
-    // Warcry power is counted once at cast time and snapshotted on the
-    // buff entry; later enemy changes do not rescale a live buff.
     ...(definition.kind === 'warcry' && Number.isFinite(context.power)
       ? {power: context.power} : {}),
     ...(context.autoexerted ? {autoexerted: true} : {}),
+    ...(definition.endurancePerCharge && context.enduranceCharges > 0
+      ? {enduranceCharges: context.enduranceCharges} : {}),
   };
-  // Exerts live in their own pool (state.warcryExerts), separate from
-  // the timed buff: they do not expire with it. Recasting the same cry
-  // resets its pool entry to the new count, never stacks (重置,
-  // 2026-12-29 decision); different cries hold separate entries.
+  if (definition.absorb) {
+    const pctValue = sourceValue(instance.definitionId, definition.absorb.pctStat,
+      definition.absorb.pctSource ?? 'const', resolved.level);
+    let limit = null;
+    if (definition.absorb.steelskin) {
+      limit = scaledGemRowValue(instance.definitionId,
+        'quick_guard_damage_absorb_limit', resolved.level);
+    } else if (definition.absorb.molten) {
+      const armourPct = sourceValue(instance.definitionId,
+        'molten_shell_damage_absorb_limit_%_of_armour', 'const', resolved.level);
+      const cap = sourceValue(instance.definitionId,
+        'molten_shell_max_damage_absorbed', 'const', resolved.level);
+      const reflect = sourceValue(instance.definitionId,
+        'molten_shell_%_of_absorbed_damage_dealt_as_reflected_fire', 'row', resolved.level);
+      if (armourPct === null || cap === null || reflect === null) return null;
+      // Capacity snapshots armour at cast, including the shell's own
+      // armour grant scaled by increased armour.
+      const armour = Math.max(0, (context.armour ?? 0)
+        + (resolved.stats.armor ?? 0) * (1 + (context.armourPct ?? 0)));
+      limit = Math.min(cap, armour * armourPct / 100);
+      effect.reflectPct = reflect / 100;
+      effect.absorbedTotal = 0;
+      if (definition.explodeEachHit) effect.explodeEachHit = true;
+    } else if (definition.absorb.stageHealthStat) {
+      const perStage = sourceValue(instance.definitionId, definition.absorb.stageHealthStat, 'row', resolved.level);
+      const stages = sourceValue(instance.definitionId, definition.absorb.maxStagesStat, 'const', resolved.level);
+      const drain = sourceValue(instance.definitionId, 'energy_shield_lost_per_minute', 'row', resolved.level);
+      if (perStage === null || stages === null || drain === null) return null;
+      // Starts at one stage; further stages (and their life) arrive
+      // every 0.3s while energy shield is being drained (first 1s).
+      limit = perStage;
+      effect.stage = 1;
+      effect.maxStages = stages;
+      effect.stageHealth = perStage;
+      effect.drainRate = drain / 60;
+      effect.drainUntil = state.elapsed + 1;
+    }
+    if (pctValue === null || limit === null) return null;
+    effect.absorbPct = pctValue / 100;
+    effect.absorbLeft = limit;
+    effect.absorbCapacity = limit;
+  }
+  if (definition.arcaneCloak) {
+    const consumePct = sourceValue(instance.definitionId, 'arcane_cloak_consume_%_of_mana', 'row', resolved.level);
+    const gainPct = sourceValue(instance.definitionId, 'arcane_cloak_gain_%_of_consumed_mana_as_lightning_damage', 'row', resolved.level);
+    const absorbPct = sourceValue(instance.definitionId, 'arcane_cloak_damage_absorbed_%', 'const', resolved.level);
+    if (consumePct === null || gainPct === null || absorbPct === null) return null;
+    const consumed = Math.floor((context.mana ?? 0) * consumePct / 100);
+    effect.absorbPct = absorbPct / 100;
+    effect.absorbLeft = consumed;
+    effect.absorbCapacity = consumed;
+    effect.addedLightning = consumed * gainPct / 100;
+    effect.manaConsumed = consumed;
+  }
+  // Recasting replaces the same effect; a replaced Molten Shell
+  // explodes for what it had absorbed, as on expiry.
+  for (const old of state.activeEffects ?? []) {
+    if (old.definitionId === instance.definitionId && !definition.stacking
+        && !old.explodeEachHit)
+      queueGuardExplosion(state, old, old.absorbedTotal ?? 0);
+  }
+  state.activeEffects = (state.activeEffects ?? [])
+    .filter(entry => entry.definitionId !== instance.definitionId || definition.stacking);
   if (definition.kind === 'warcry' && resolved.empowerCount) {
     const left = resolved.empowerCount + (context.extraExerts || 0);
     state.warcryExerts = (state.warcryExerts ?? [])
@@ -227,36 +338,13 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
       return existing[0];
     }
   }
-  if (definition.absorb) {
-    const pctValue = sourceValue(instance.definitionId, definition.absorb.pctStat, 'const', resolved.level);
-    let limit = null;
-    if (definition.absorb.limitStat) {
-      const raw = sourceValue(instance.definitionId, definition.absorb.limitStat, 'row', resolved.level);
-      limit = raw === null ? null : raw * definition.absorb.limitScale;
-    } else if (definition.absorb.stageHealthStat) {
-      const perStage = sourceValue(instance.definitionId, definition.absorb.stageHealthStat, 'row', resolved.level);
-      const stages = sourceValue(instance.definitionId, definition.absorb.maxStagesStat, 'const', resolved.level);
-      limit = perStage === null || stages === null ? null : perStage * stages;
-    }
-    if (pctValue === null || limit === null) return null;
-    effect.absorbPct = pctValue / 100;
-    effect.absorbLeft = limit;
-  }
-  if (definition.arcaneCloak) {
-    const consumePct = sourceValue(instance.definitionId, 'arcane_cloak_consume_%_of_mana', 'row', resolved.level);
-    const gainPct = sourceValue(instance.definitionId, 'arcane_cloak_gain_%_of_consumed_mana_as_lightning_damage', 'row', resolved.level);
-    const absorbPct = sourceValue(instance.definitionId, 'arcane_cloak_damage_absorbed_%', 'const', resolved.level);
-    if (consumePct === null || gainPct === null || absorbPct === null) return null;
-    const consumed = Math.floor((context.mana ?? 0) * consumePct / 100);
-    effect.absorbPct = absorbPct / 100;
-    effect.absorbLeft = consumed;
-    effect.addedLightning = consumed * gainPct / 100;
-    effect.manaConsumed = consumed;
-  }
   if (definition.kind === 'guard') {
     const cooldown = GEM_LEVEL_DATA[instance.definitionId]?.cooldowns?.[resolved.level - 1] || 0;
-    const recovery = context.cooldownRecovery || 0;
-    state.guardCooldownUntil = state.elapsed + cooldown / Math.max(.01, 1 + recovery);
+    const qualityRecovery = (GEM_LEVEL_DATA[instance.definitionId]
+      ?.qualityStats?.['base_cooldown_speed_+%'] ?? 0) * quality / 100;
+    const recovery = (context.cooldownRecovery || 0) + qualityRecovery;
+    effect.cooldownDuration = cooldown / Math.max(.01, 1 + recovery);
+    state.guardCooldownUntil = effect.until + effect.cooldownDuration;
   }
   state.activeEffects.push(effect);
   return effect;
@@ -266,11 +354,26 @@ export function liveActiveEffects(state) {
   return (state?.activeEffects ?? []).filter(effect => effect.until > state.elapsed);
 }
 
+// Expire timed effects; Molten Shell explodes on expiry. Returns the
+// expired entries so the engine can settle side effects.
+export function expireActiveEffects(state) {
+  const expired = (state.activeEffects ?? [])
+    .filter(effect => effect.until <= state.elapsed);
+  if (!expired.length) return expired;
+  state.activeEffects = state.activeEffects
+    .filter(effect => effect.until > state.elapsed);
+  for (const effect of expired)
+    if (!effect.explodeEachHit)
+      queueGuardExplosion(state, effect, effect.absorbedTotal ?? 0);
+  return expired;
+}
+
 export function activeEffectSignature(state) {
   const effects = liveActiveEffects(state)
     .map(effect => effect.definitionId + ':' + effect.level + ':'
       + (effect.power ?? '') + ':' + (effect.autoexerted ? 1 : 0)
-      + ':' + (effect.absorbLeft > 0 ? 1 : 0))
+      + ':' + (effect.absorbLeft > 0 ? 1 : 0)
+      + ':' + (effect.stage ?? '') + ':' + (effect.enduranceCharges ?? ''))
     .join(',');
   const exerts = exertPool(state)
     .map(entry => entry.definitionId + ':' + entry.left).join(',');
@@ -284,17 +387,19 @@ export function applyActiveEffectStats(state, stats) {
   stats.activeEffectSignature = activeEffectSignature(state);
   const boss = Boolean(state.enemy?.isBoss);
   for (const effect of liveActiveEffects(state)) {
-    // Warcry buffs read the power snapshotted at cast time; the
-    // boss/non-boss fallback only covers entries cast without one.
     const power = effect.power ?? (boss ? 20 : 10);
-    const resolved = resolveActiveEffect(effect.definitionId, effect.level, effect.quality, {boss, power});
+    const resolved = resolveActiveEffect(effect.definitionId, effect.level, effect.quality,
+      {boss, power, enduranceCharges: effect.enduranceCharges ?? 0});
     if (!resolved) continue;
-    // Autoexertion warcries exert only: no buffs or charges to you/allies.
     if (effect.autoexerted) continue;
+    const definition = ACTIVE_EFFECT_DEFINITIONS[effect.definitionId];
     const buffScale = resolved.kind === 'warcry'
       ? 1 + (stats.warcryBuffEffect || 0) : 1;
     for (const [field, value] of Object.entries(resolved.stats)) {
-      stats[field] = (stats[field] ?? 0) + value * buffScale;
+      // Frost Shield crit is per stage actually gained.
+      const scaled = definition?.frost && field === 'critChance'
+        ? value * (effect.stage ?? 1) : value;
+      stats[field] = (stats[field] ?? 0) + scaled * buffScale;
       if (field === 'maxElementalResistance') {
         for (const key of ['maxFireResistance', 'maxColdResistance',
           'maxLightningResistance'])
@@ -305,7 +410,6 @@ export function applyActiveEffectStats(state, stats) {
       stats.addedLightningMin = (stats.addedLightningMin ?? 0) + effect.addedLightning;
       stats.addedLightningMax = (stats.addedLightningMax ?? 0) + effect.addedLightning;
     }
-    const definition = ACTIVE_EFFECT_DEFINITIONS[effect.definitionId];
     if (definition?.degen) {
       const perMinute = sourceValue(effect.definitionId, definition.degen.lifePctPerMinuteStat, 'const', effect.level);
       if (perMinute !== null) stats.bloodRageDegenPctPerSecond = perMinute / 100 / 60;
@@ -318,14 +422,30 @@ export function applyActiveEffectStats(state, stats) {
   return stats;
 }
 
-// Guard absorption: returns damage remaining after active guard effects.
+// Guard/Frost absorption: returns damage remaining. A depleted pool
+// ends the buff immediately (guard cooldown starts then, not at the
+// original expiry) and Molten Shell explodes for absorbed damage;
+// Vaal Molten Shell explodes on every hit instead.
 export function guardAbsorb(state, damage) {
   let remaining = damage;
-  for (const effect of liveActiveEffects(state)) {
+  for (const effect of [...liveActiveEffects(state)]) {
     if (!(effect.absorbLeft > 0) || remaining <= 0) continue;
     const absorbed = Math.min(effect.absorbLeft, remaining * (effect.absorbPct ?? 0));
+    if (absorbed <= 0) continue;
     effect.absorbLeft -= absorbed;
     remaining -= absorbed;
+    if (effect.reflectPct) {
+      effect.absorbedTotal = (effect.absorbedTotal ?? 0) + absorbed;
+      if (effect.explodeEachHit) queueGuardExplosion(state, effect, absorbed);
+    }
+    if (effect.absorbLeft <= 1e-9) {
+      if (!effect.explodeEachHit)
+        queueGuardExplosion(state, effect, effect.absorbedTotal ?? 0);
+      state.activeEffects = state.activeEffects.filter(entry => entry !== effect);
+      if (ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind === 'guard'
+          && effect.cooldownDuration !== undefined)
+        state.guardCooldownUntil = state.elapsed + effect.cooldownDuration;
+    }
   }
   return remaining;
 }
@@ -384,7 +504,15 @@ export function validateActiveEffects(state) {
       || (effect.power !== undefined && (!Number.isFinite(effect.power)
         || effect.power < 0 || effect.power > 1000))
       || (effect.autoexerted !== undefined && typeof effect.autoexerted !== 'boolean')
-      || (effect.absorbLeft !== undefined && (!Number.isFinite(effect.absorbLeft) || effect.absorbLeft < 0))) {
+      || (effect.absorbLeft !== undefined && (!Number.isFinite(effect.absorbLeft) || effect.absorbLeft < 0))
+      || ['absorbPct','absorbCapacity','absorbedTotal','reflectPct','cooldownDuration',
+        'stageHealth','drainRate','drainUntil','addedLightning','manaConsumed']
+        .some(key => effect[key] !== undefined
+          && (!Number.isFinite(effect[key]) || effect[key] < 0))
+      || ['stage','maxStages','enduranceCharges'].some(key =>
+        effect[key] !== undefined
+        && (!Number.isInteger(effect[key]) || effect[key] < 0 || effect[key] > 100))
+      || (effect.explodeEachHit !== undefined && typeof effect.explodeEachHit !== 'boolean')) {
       throw Error('主动效果状态无效。');
     }
   }
