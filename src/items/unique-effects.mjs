@@ -121,12 +121,16 @@ const RULES = [
         'Accuracy Rating':'accuracyPct','Critical Strike Chance':'critChancePct','Critical Strike Multiplier':'critMultiPct',
         'Area of Effect':'areaOfEffectPct','Projectile Speed':'projectileSpeedPct','Totem Placement Speed':'totemPlacementSpeed',
         'Reservation Efficiency':'manaReservationEfficiency','Aura Effect':'auraEffectPct','Herald Effect':'auraEffectPct',
-        'Curse Effect':'curseEffectPct','Mark Effect':'curseEffectPct','Withered Effect':'witherEffectPct',
+        'Curse Effect':'curseEffectPct','Mark Effect':'markEffectPct','Withered Effect':'witherEffectPct',
         'Shock Effect':'shockEffectPct','Chill Effect':'chillEffectPct','Freeze Effect':'freezeEffectPct',
         'Ignite Effect':'igniteEffectPct','Poison Effect':'poisonPct','Bleeding Effect':'bleedPct'}[m[3]] || 'damagePct';
       return {[field]: pct(m[1]) * (m[2] === 'reduced' ? -1 : 1)};
     }],
-  [/^([\d.]+)% increased Effect of (Non-Damaging Ailments|Elemental Ailments|Lightning Ailments|Cold Ailments|Fire Ailments|Your Curses|Curses|Hex Skills|Marks|Auras|Herald Buffs|Arcane Surge|Fortify|Onslaught|Tailwind|Elusive|Withered|Shock|Chill)$/,
+  [/^([\d.]+)% increased Effect of (Your Curses|Curses|Hex Skills)$/,
+    m => ({curseEffectPct: pct(m[1])})],
+  [/^([\d.]+)% increased Effect of (Your Marks|Marks)$/,
+    m => ({markEffectPct: pct(m[1])})],
+  [/^([\d.]+)% increased Effect of (Non-Damaging Ailments|Elemental Ailments|Lightning Ailments|Cold Ailments|Fire Ailments|Auras|Herald Buffs|Arcane Surge|Fortify|Onslaught|Tailwind|Elusive|Withered|Shock|Chill)$/,
     m => ({ailmentEffectPct: pct(m[1])})],
   [/^([\d.]+)% increased Area of Effect of (Hex|Curse|Mark|Aura) Skills$/, m => ({areaOfEffectPct: pct(m[1])})],
   [/^Minions have ([\d.]+)% increased (Maximum Life|Attack Speed|Cast Speed|Movement Speed|Damage|Accuracy Rating|Critical Strike Chance|Elemental Resistances|Chaos Resistance)$/,
@@ -983,8 +987,13 @@ const BATCH9 = [
   [/^You can inflict an additional Ignite on each Enemy$/, {igniteStacks: 1}],
   [/^Socketed Gems have no Reservation$/, {manaReservationEfficiency: 1}],
   [/^Your Blessing Skills are Disabled$/, {restriction: 1}],
-  [/^Non-Aura Hexes expire upon reaching/, {curseEffectPct: .5}],
-  [/^Non-Aura Hexes gain ([\d.]+)% increased Effect per second$/, m => ({curseEffectPct: pct(m[1]) * 2})],
+  // Fated End (3.19): Doom counts twice for curse effect, rolled Doom
+  // gain rate, hexes expire 0.5s after reaching maximum Doom. Settled
+  // in curse-gems.mjs through these stats.
+  [/^Hexes you inflict have their Effect increased by twice their Doom instead$/, {fatedEnd: 1}],
+  [/^Hexes have (-?[\d.]+)% increased Doom gain rate$/,
+    m => ({fatedEndDoomGainRatePct: pct(m[1])})],
+  [/^Hexes expire 0\.5 seconds after reaching maximum Doom$/, {fatedEnd: 1}],
   [/^Inflict Hallowing Flame on Hit while on Consecrated Ground$/, {hallowingFlame: 1}],
   [/^Attacks inflict Unnerve on Critical Strike/, {enemyDamageTakenPct: .1}],
   [/^Spells inflict Intimidate on Critical Strike/, {intimidateChance: 1}],
@@ -1843,7 +1852,6 @@ const B8_IMPLEMENTED_LINES = [
   /^You cannot Cast Socketed Hex Curse Skills$/,
   /^Curse Enemies with Temporal Chains on Hit$/,
   /^Hexes applied by Socketed Curse Skills are Reflected back to you$/,
-  /^Non-Aura Hexes expire upon reaching \(180-220\)% of base Effect$/,
   /^Your Curse Limit is equal to your maximum Power Charges$/,
   /^Curse Enemies with Socketed Hex Curse Gem on Hit$/,
   /^\(25-50\)% reduced Area of Effect of Hex Skills$/,

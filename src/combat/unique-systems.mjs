@@ -1,5 +1,5 @@
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
-import {monsterModEffects} from './monster-mods.mjs';
+import {monsterModEffects,hexRarityFactor} from './monster-mods.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {CORRUPTION_LINES_BY_ID as CORRUPTION_LINES} from '../items/unique-index.mjs';
@@ -191,7 +191,6 @@ const LINES = {
   soulMantle: /^Inflicts a random Hex on you when your Totems die$/,
   cannotCastSocketedHex: /^You cannot Cast Socketed Hex Curse Skills$/,
   hexReflectedYou: /^Hexes applied by Socketed Curse Skills are Reflected back to you$/,
-  fatedEnd: /^Non-Aura Hexes expire upon reaching \(([\d.-]+)\)% of base Effect$/,
   curseLimitPower: /^Your Curse Limit is equal to your maximum Power Charges$/,
   curseSocketedOnHit: /^Curse Enemies with Socketed Hex Curse Gem on Hit$/,
   profaneProxyLeft: /^Left Ring Slot: Your Chilling Skitterbot's Aura applies Socketed Hex Curse instead$/,
@@ -377,8 +376,8 @@ function curseDuration(id, stats) {
   return (base ? base / 1000 : 8) * (1 + (stats?.curseDurationPct || 0));
 }
 // Apply a hex to the current enemy through the same entry shape the
-// curse-gem channel reads. Item curses are level 1; hex effect is halved
-// against bosses, matching the curse-gem channel rule.
+// curse-gem channel reads. Item curses are level 1; the 3.19 hex
+// rarity penalty (33% less vs Rare, 66% less vs Unique) applies.
 export function applyUniqueCurse(s, stats, nameOrId, {ignoreLimit = false,
   rng = null, effectPct = 0} = {}) {
   const e = s.enemy;
@@ -401,14 +400,9 @@ export function applyUniqueCurse(s, stats, nameOrId, {ignoreLimit = false,
   // Source-specific increased effect (curse-on-hit influence mods) adds
   // into the same increased pool as generic curse effect.
   let scale = (1 + (stats?.curseEffectPct || 0) + effectPct) * (1 - Math.min(.9, stats?.curseEffectLessPct || 0));
-  // Fated End: the hex grows to the rolled share of base effect over its
-  // duration; curse-gems read entry.scale, so the growth is folded by
-  // refreshing scale in tickUniqueSystems (entry.fatedEnd cap).
-  const fated = findLines(s, LINES.fatedEnd)[0];
   e.curseGems[id] = {until: s.elapsed + duration, appliedAt: s.elapsed,
     duration, level: 1, quality: 0,
-    scale: scale * (e.isBoss ? .5 : 1), itemCurse: true,
-    ...(fated ? {fatedEnd: rolled(fated) / 100, baseScale: scale} : {})};
+    scale: scale * hexRarityFactor(e), itemCurse: true};
   if (has(s, LINES.decayOnCurse)) {
     e.ailments ??= [];
     e.ailments.push({kind: 'decay', rate: 700, remaining: 8,
@@ -1755,7 +1749,6 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
   if (hadTemporalChains && !u.playerCurses['mechanic-curse-chains'] &&
       stats?.curseSelfTemporalChains && s.rage)
     s.rage.value = stats.rageCap || 50;
-  // Fated End: hex effect grows toward the cap over its duration.
   // The Felbog Fang: your curses have increased effect once half of
   // their duration has expired (applied once per curse application).
   const e = s.enemy;
@@ -1766,11 +1759,8 @@ export function uniqueSystemsTick(s, stats, dt, ctx = {}) {
         && progress >= (stats.felbogCurseThresholdPct ?? .5)) {
       entry.felbogApplied = true;
       entry.felbogFactor = 1 + stats.felbogCurseEffectPct;
-      if (!entry.fatedEnd) entry.scale *= entry.felbogFactor;
+      entry.scale *= entry.felbogFactor;
     }
-    if (!entry.fatedEnd) continue;
-    entry.scale = entry.baseScale * (e.isBoss ? .5 : 1) *
-      (1 + (entry.fatedEnd - 1) * progress) * (entry.felbogFactor || 1);
   }
   // Everlasting Sacrifice (Mahuxotl's Machination): when you reach
   // full energy shield, sacrifice all of it for +5% to all maximum
