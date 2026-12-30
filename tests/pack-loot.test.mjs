@@ -76,7 +76,7 @@ test('怪群生成与成员掉落结算', () => {
     assert.ok(s.enemy.pack.alive <= s.enemy.pack.size);
   }
   const back = deserializeGame(serializeGame(s));
-  assert.equal(back.autoSellTier, 4);
+  assert.equal(back.autoSellTier, -1); // 默认传奇全留
 });
 
 test('过滤器解析与判定：Hide 卖、Show 留、Continue、不支持不误卖', () => {
@@ -104,7 +104,7 @@ Show
 test('档位自动出售与 T2 保护', () => {
   const s = createGame('ranger', 7);
   const belt = generateItem(s, 100, 'unique', 'belt');
-  // 默认卖 T4 及以下：构造判定只看档位逻辑
+  // 档位判定只看档位逻辑（默认传奇全留，见 unique-autosell-sweep）
   s.autoSellTier = 4;
   const tier = uniqueTier({id: belt.uniqueId, english: belt.uniqueId.split('/').pop()});
   assert.equal(autoSellDecision(s, belt), tier >= 4);

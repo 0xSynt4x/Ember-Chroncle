@@ -23,7 +23,7 @@ function drop(s, uniqueId, patch = {}) {
 
 test('改设置卖 T3 及以下：补卖行囊里已有的 T3/T4/T5，T2 留下', () => {
   const s = createGame('ranger', 11);
-  assert.equal(s.autoSellTier, 4); // 默认卖 T4 及以下，T3 会堆积
+  assert.equal(s.autoSellTier, -1); // 默认传奇全留（2026-12-30），改设置才补卖
   const t3 = drop(s, T3), t4 = drop(s, T4), t5 = drop(s, T5), t2 = drop(s, T2);
   const result = perform(s, 'autoSellTier', {tier: 3});
   assert.equal(result.ok, true);
@@ -79,4 +79,13 @@ test('关闭档位出售不补卖；新掉落判定 T3 边界', () => {
   assert.equal(autoSellDecision(s, t3), true);
   s.autoSellTier = 4;
   assert.equal(autoSellDecision(s, t3), false);
+});
+
+test('默认传奇全留：T5 不自动卖，过滤器 Hide 口径不动', () => {
+  const s = createGame('ranger', 17);
+  assert.equal(s.autoSellTier, -1);
+  const t5 = drop(s, T5);
+  assert.equal(autoSellDecision(s, t5), false);
+  perform(s, 'lootFilter', {action: 'import', text: 'Hide\n    Rarity Unique'});
+  assert.equal(autoSellDecision(s, t5), true, '过滤器 Hide 仍独立卖，未改过滤器');
 });

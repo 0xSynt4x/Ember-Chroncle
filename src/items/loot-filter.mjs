@@ -340,7 +340,7 @@ export function autoSellDecision(s, item, ctx = {}) {
   const protectOn = s.filterProtect !== false;
   const tierProtected = tier !== null && protectOn && tier <= protectTier;
   if (tier !== null) {
-    const threshold = s.autoSellTier ?? 4;
+    const threshold = s.autoSellTier ?? -1; // 缺字段默认传奇全留
     // threshold=4 卖 T4/T5，=5 只卖 T5，-1 关闭；不看过滤器 Show。
     if (threshold >= 0 && tier >= threshold) return !tierProtected;
     // 档位未命中：过滤器 Hide 独立保留（T2 保护按设置）。
