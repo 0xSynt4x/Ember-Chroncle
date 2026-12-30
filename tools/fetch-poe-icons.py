@@ -74,6 +74,7 @@ def dump_lists():
 import {CURRENCIES} from './src/core/data.mjs';
 import {FLASK_BASES} from './src/items/flasks.mjs';
 import {ITEM_BASES,UNIQUE_BASES} from './src/data/item-base-data.mjs';
+import {ITEM_BASE_EXTRA} from './src/data/item-base-extra.mjs';
 import {POB_UNIQUES} from './src/data/pob-unique-data.mjs';
 import {UNIQUE_FLASK_DEFS,UNIQUE_TINCTURE_DEFS} from './src/data/unique-flask-data.mjs';
 import {UNIQUE_JEWEL_DEFS} from './src/data/unique-jewel-data.mjs';
@@ -104,9 +105,10 @@ console.log(JSON.stringify({
  gems,
  currencies:CURRENCIES.map(c=>c.id),
  flaskBases:FLASK_BASES.map(f=>f.id),
- // UNIQUE_BASES (unique-only bases, e.g. Pearlescent Amulet) render via
+ // UNIQUE_BASES (unique-only bases) and ITEM_BASE_EXTRA (hand-added
+ // droppable bases, e.g. extra/ring/Gold Ring) render via
  // POE_ICONS_BASE too, so they belong in the same fetch list.
- bases:[...ITEM_BASES,...UNIQUE_BASES].map(b=>[b.id,b.english]),
+ bases:[...ITEM_BASES,...UNIQUE_BASES,...ITEM_BASE_EXTRA].map(b=>[b.id,b.english]),
  uniques:POB_UNIQUES.map(u=>[u.id,u.english]),
  uniqueFlasks:[...UNIQUE_FLASK_DEFS,...UNIQUE_TINCTURE_DEFS].map(f=>[f.id,f.name]),
  uniqueJewels:UNIQUE_JEWEL_DEFS.map(j=>[j.id,j.name||j.english]),

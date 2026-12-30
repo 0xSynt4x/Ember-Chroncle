@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {POE_ICON_COVERAGE, POE_ICONS_BASE, POE_ICONS_GEM} from '../src/data/poe-icons.mjs';
 import {ITEM_BASES, UNIQUE_BASES} from '../src/data/item-base-data.mjs';
+import {ITEM_BASE_EXTRA} from '../src/data/item-base-extra.mjs';
 import {GEM_DEFINITIONS} from '../src/skills/gem-instances.mjs';
 import {SKILLS, SUPPORTS} from '../src/core/data.mjs';
 import {post319GemVersion} from '../src/data/version-exclusions.mjs';
@@ -18,7 +19,7 @@ test('poe icon coverage floors', () => {
   assert.ok(POE_ICON_COVERAGE.gem.ok >= 871);
   assert.ok(POE_ICON_COVERAGE.currency.ok >= 65);
   assert.ok(POE_ICON_COVERAGE.flask.ok >= 45);
-  assert.ok(POE_ICON_COVERAGE.base.ok >= 840);
+  assert.ok(POE_ICON_COVERAGE.base.ok >= 853);
   assert.ok(POE_ICON_COVERAGE.unique.ok >= 1075);
 });
 
@@ -42,11 +43,15 @@ test('every gem definition and visible catalog entry has a real icon', () => {
 // drawn fallback. Two-Stone Ring: user decision 2026-12-31, all three
 // variants share the Fire/Cold (SapphireRuby) art.
 test('every base and unique-only base has its real icon', () => {
-  const missing = [...ITEM_BASES, ...UNIQUE_BASES]
+  // ITEM_BASE_EXTRA hand-added droppable bases (extra/ring/Gold Ring,
+  // extra/amulet/Gold Amulet, ...) were missing from the fetch list:
+  // their pob/* twins had icons but the extra/* ids rendered fallback.
+  const missing = [...ITEM_BASES, ...UNIQUE_BASES, ...ITEM_BASE_EXTRA]
     .filter(b => !POE_ICONS_BASE[b.id]).map(b => b.english);
   assert.deepEqual(missing, []);
   assert.equal(POE_ICON_COVERAGE.base.ok, POE_ICON_COVERAGE.base.total);
-  assert.equal(POE_ICON_COVERAGE.base.total, ITEM_BASES.length + UNIQUE_BASES.length);
+  assert.equal(POE_ICON_COVERAGE.base.total,
+    ITEM_BASES.length + UNIQUE_BASES.length + ITEM_BASE_EXTRA.length);
   const byEnglish = new Map([...ITEM_BASES, ...UNIQUE_BASES].map(b => [b.english, b.id]));
   const twoStone = ['Two-Stone Ring', 'Two-Stone Ring (Cold/Lightning)',
     'Two-Stone Ring (Fire/Cold)'].map(en => POE_ICONS_BASE[byEnglish.get(en)]);
@@ -54,6 +59,8 @@ test('every base and unique-only base has its real icon', () => {
   assert.equal(new Set(twoStone).size, 1, '双玉三变体统一用火冰图');
   assert.equal(twoStone[0], POE_ICONS_BASE[byEnglish.get('Two-Stone Ring (Fire/Cold)')]);
   assert.ok(POE_ICONS_BASE[byEnglish.get('Pearlescent Amulet')], '珠光护身符要有图');
+  assert.ok(POE_ICONS_BASE['extra/ring/Gold Ring'], '金光戒指要有图');
+  assert.ok(POE_ICONS_BASE['extra/amulet/Gold Amulet'], '金光护身符要有图');
 });
 
 test('icon helpers render webp img or empty fallback', () => {
