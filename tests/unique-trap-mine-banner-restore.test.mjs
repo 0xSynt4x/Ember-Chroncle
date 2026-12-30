@@ -27,8 +27,8 @@ const RESTORED = [
   ['Sunblast', 2],
 ];
 const MOVEMENT_EXCLUDED = [
-  "Moonbender's Wing", 'Beltimber Blade', 'Arborix', 'Wildslash',
-  "Bronn's Lithe", 'Temptation Step', 'Scornflux', 'The Stampede',
+  "Moonbender's Wing", 'Beltimber Blade', 'Arborix',
+  'Temptation Step', 'Scornflux', 'The Stampede',
   'Replica Stampede', 'Gluttony', 'Badge of the Brotherhood',
   'Replica Badge of the Brotherhood', 'Star of Wraeclast',
 ];
@@ -82,10 +82,10 @@ test('恢复 13 件全进掉落池、档位登记、词条全生效标注', () =
     assert.ok([...UNIQUE_LINE_NOTES[def.id]].every(code => code === '.'),
       `${english}: ${UNIQUE_LINE_NOTES[def.id]}`);
   }
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 915);
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 917);
 });
 
-test('位移 13 件仍排除，3.20+ 两件仍按版本排除', () => {
+test('位移 11 件仍排除（Bronn/Wildslash 不涉空间已恢复），3.20+ 两件仍按版本排除', () => {
   assert.equal(EXCLUDED_UNIQUE_IDS.length, MOVEMENT_EXCLUDED.length);
   for (const english of MOVEMENT_EXCLUDED) {
     const def = find(english);

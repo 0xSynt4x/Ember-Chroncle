@@ -40,8 +40,8 @@ test('传奇全部接入：除不做系统相关件与 3.20+ 新增外全进掉�
   }
   // 1075 件中 13 件含位移词条整件不掉落（陷阱/地雷/旗帜 2026-12-27
   // 已实施恢复 13 件），149 件为 3.20+ 新增（掉落只到 3.19 定版，
-  // 与位移排除重叠 2 件），池内 915 件。
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 915);
+  // 与位移排除重叠 2 件），池内 917 件。
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 917);
 });
 
 test('王座兑换（legendChoices）含名单内传奇', () => {

@@ -214,7 +214,7 @@ function conditionCtx({phase = 'state', itemSlot = 'main', stance = 'blood', on 
   return {
     phase, isAttack: true,
     skillTags: ['法术', '攻击', '近战', '召唤', '诅咒', '猛击', '投射物', '弓',
-      'spell', 'attack', 'melee', 'minion', 'curse', 'slam'],
+      '位移', 'spell', 'attack', 'melee', 'minion', 'curse', 'slam'],
     enemy: {present: on, bleeding: on, ignited: on, burning: on, poisoned: on,
       chilled: on, frozen: on, shocked: on, blinded: on, taunted: on,
       hindered: on, maimed: on, cursed: on, curseCount: on ? 3 : 0,

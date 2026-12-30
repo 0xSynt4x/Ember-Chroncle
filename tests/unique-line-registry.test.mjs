@@ -51,7 +51,7 @@ test('排除名单与标注码同源：不做系统件与 3.20+ 新增不掉落�
     assert.equal(uniqueInDropPool(def), inPool, def.english);
     assert.equal(uniqueExclusionReason(def) === null, inPool, def.english);
   }
-  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 915);
+  assert.equal(POB_UNIQUES.filter(uniqueInDropPool).length, 917);
 });
 
 test('排除件不进任何获取渠道：掉落/王座兑换/远古石/污秽神话石/追猎', () => {
@@ -182,10 +182,10 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
   assert.equal(counts.x, 85); // 2026-12-31 注册表工具修复后重跑审计刷新
-  assert.equal(counts["."], 6280);
+  assert.equal(counts["."], 6283);
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
-  assert.equal(counts.v, 22);
+  assert.equal(counts.v, 19);
 });
 
 test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
@@ -210,16 +210,17 @@ test('图鉴详情按注册表标注，排除件显示不掉落原因', () => {
   const serle = legendDetails(find("Serle's Masterwork"));
   assert.match(serle, /可由卡尔古尔符文匠附魔（工艺系统未开放）/);
   assert.match(serle, /不掉落 · 3\.25\.0 新增，本作只到 3\.19/);
-  // 图鉴网格只列池内 915 件；排除件不出现、不可选中兑换，
+  // 图鉴网格只列池内 917 件；排除件不出现、不可选中兑换，
   // 不掉落原因在 legendDetails 里如实标注（上文 beltimber/serle）。
   const s = createGame('witch', 20261226);
   s.level = 100; s.highestZone = 11; s.bosses[s.bosses.length-1] = 48; s.bossKills = 48;
   s.kills = 480; s.zoneKills[11] = 480; s.currency.ancient = 1;
+  // Bronn's Lithe 不涉空间词条已实装（2026-12-31），恢复进池可选。
   const view = legendView(s, 'body', undefined, find("Bronn's Lithe").id);
-  assert.match(view.body, /0 \/ 915/);
-  assert.ok(!view.body.includes('布朗的轻盈'));
-  assert.ok(!view.body.includes(`data-action="legend-pick" data-id="${find("Bronn's Lithe").id}"`));
-  assert.match(view.actions, /disabled/);
+  assert.match(view.body, /0 \/ 917/);
+  assert.ok(view.body.includes('布朗的轻盈'));
+  assert.match(view.actions, /兑换「布朗的轻盈」/);
+  assert.doesNotMatch(view.actions, /disabled/);
 });
 
 test('文案口径：追猎不称独占、wardrobe 排除件显示不掉落原因而非限定', () => {

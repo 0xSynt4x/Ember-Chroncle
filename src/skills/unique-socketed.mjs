@@ -6,7 +6,8 @@
 // Quality/level/reservation socket lines are parsed here too and applied
 // by gem-loadout (quality/level/XP per member) and the reservation
 // runtime. Trap/mine supports inject like any other (systems wired
-// 2026-12-27); movement supports still never appear.
+// 2026-12-27). Spatial movement skills stay discarded, but non-spatial
+// movement-scoped lines (socketed movement gem levels) settle here.
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_UNIQUE_BY_ID,CORRUPTION_LINES_BY_ID} from '../items/unique-index.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -171,13 +172,15 @@ function parseItemSocketedLines(item) {
       out.noCostIfTriggered = true; any = true;
     } else if ((m = text.match(/^Socketed Triggered Bow Skills gain a ([\d.]+) second Cooldown$/))) {
       out.triggeredBowCooldown = Number(m[1]); any = true;
-    } else if ((m = text.match(/^\+(\d+) to Level of Socketed (Golem|Herald|Vaal|Curse) Gems$/))) {
+    } else if ((m = text.match(/^\+(\d+) to Level of Socketed (Golem|Herald|Vaal|Curse|Movement) Gems$/))) {
       // Only scopes with no mapped socketed*GemLevel stat channel are
-      // settled here (Golem/Herald/Vaal; Curse kept from before). Other
-      // scopes (Spell/Minion/Aura/...) already flow through mapped
-      // socketed<Scope>GemLevel stats + resolveGemLevel, so parsing
-      // them here too would double-count. Movement stays unimplemented
-      // (位移不做). Only gems socketed in this item gain the level.
+      // settled here (Golem/Herald/Vaal/Movement; Curse kept from
+      // before). Other scopes (Spell/Minion/Aura/...) already flow
+      // through mapped socketed<Scope>GemLevel stats +
+      // resolveGemLevel, so parsing them here too would double-count.
+      // Movement gem levels need no spatial model (2026-12-31
+      // boundary): abstracted movement-tagged gems in this item gain
+      // the level, every other gem gains nothing.
       out.levelMods.push({amount: Number(m[1]),
         scope: m[2].toLowerCase()}); any = true;
     } else if (/^Consumes Socketed Uncorrupted Support Gems when they reach Maximum Level$/.test(text) ||

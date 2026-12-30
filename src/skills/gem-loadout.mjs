@@ -43,7 +43,12 @@ const SOCKETED_LEVEL_SCOPES = {
   dexterity: d => (d.tags ?? []).includes('dexterity'),
   intelligence: d => (d.tags ?? []).includes('intelligence'),
   vaal: d => (d.tags ?? []).includes('vaal') || d.id?.includes('vaal'),
-  movement: d => (d.tags ?? []).some(tag => tag === 'movement' || tag === '位移'),
+  // Movement skill gems only: Minion Speed carries an English
+  // 'movement' tag for its effect, but it is a support, not a
+  // movement gem, so Bronn's Lithe must not raise it.
+  movement: d => !isSupport(d) &&
+    ((d.tags ?? []).some(tag => tag === 'movement' || tag === '位移') ||
+     (d.skillTypes ?? []).includes('Movement')),
 };
 function socketedLevelScopeApplies(scope, definition) {
   const check = SOCKETED_LEVEL_SCOPES[scope];

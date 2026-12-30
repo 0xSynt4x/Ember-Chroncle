@@ -1625,10 +1625,11 @@ const SOCKETED_IMPLEMENTED_LINES = [
   /^Socketed Lightning Spells have no Cost if Triggered$/,
   /^Socketed Triggered Bow Skills gain a [\d.]+ second Cooldown$/,
   /^\+\d+ to Level of Socketed Curse Gems$/,
-  // Golem/Herald/Vaal socketed levels settle in unique-socketed/gem-loadout
-  // (strictly gems in that item); cut the generic socketedGemLevel mapping
-  // so they neither double-count nor leak to every socketed gem. Movement
-  // socketed levels stay unimplemented (位移不做), also cut.
+  // Golem/Herald/Vaal/Movement socketed levels settle in
+  // unique-socketed/gem-loadout (strictly matching gems in that item);
+  // cut the generic socketedGemLevel mapping so they neither
+  // double-count nor leak to every socketed gem. Movement levels need
+  // no spatial model (2026-12-31 boundary).
   /^\+\d+ to Level of Socketed (?:Golem|Herald|Vaal|Movement) Gems$/,
   /^Gems Socketed in (?:Red|Green|Blue) Sockets gain \d+% increased Experience$/,
   /^Gems Socketed always have the Quality bonus from Socket Colour$/,
@@ -2378,10 +2379,13 @@ const B13_RULES = [
   [/^[\d.]+% increased Damage with Vaal Skills$/, {cut: true}],
   [/^Deal Triple Damage with Elemental Skills$/, {cut: true}],
   [/^\+[\d.]+ metres to Weapon Range$/, {cut: true}],
+  // Movement-skill damage/attack speed settle in the conditional
+  // channel (movement tag gate); cut here so they never fold global.
+  [/^[\d.]+% increased Damage with Movement Skills$/, {cut: true}],
+  [/^[\d.]+% increased Attack Speed with Movement Skills$/, {cut: true}],
   // No channel in the single-target model: honestly inactive, never
   // estimated (spatial / surrounding targets / lucky-unlucky enemy
-  // damage portions / movement-skill damage on excluded items).
-  [/^[\d.]+% increased Damage with Movement Skills$/, {cut: true}],
+  // damage portions).
   [/^Damage to [Ss]urrounding [Tt]argets$/, {cut: true}],
   [/^Physical Damage of Enemies Hitting you is Unlucky$/, {cut: true}],
   [/^Lightning Damage of Enemies Hitting you is Lucky$/, {cut: true}],
@@ -3323,6 +3327,14 @@ export function conditionalUniqueLineStats(text, ctx = {}) {
     return tags.includes('混沌') ? {skillDurationPct: pct(m[1])} : {};
   if ((m = clean.match(/^([\d.]+)% increased Damage with Vaal Skills$/)))
     return tags.includes('瓦尔') ? {damagePct: pct(m[1])} : {};
+  // Non-spatial movement-scoped stats (2026-12-31 boundary): abstracted
+  // movement-tagged skills (Blink/Mirror Arrow, Bodyswap) take them,
+  // every other skill is a true zero. Spatial movement stays cut.
+  if ((m = clean.match(/^([\d.]+)% increased Damage with Movement Skills$/)))
+    return tags.includes('位移') ? {damagePct: pct(m[1])} : {};
+  if ((m = clean.match(/^([\d.]+)% increased Attack Speed with Movement Skills$/)))
+    return tags.includes('位移') && ctx.isAttack
+      ? {attackSpeed: pct(m[1])} : {};
   if (/^Deal Triple Damage with Elemental Skills$/.test(clean))
     return tags.some(tag => ['火焰', '冰霜', '闪电'].includes(tag))
       ? {moreDamagePct: 2} : {};

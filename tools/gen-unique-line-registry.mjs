@@ -24,10 +24,18 @@ import {POB_UNIQUES} from '../src/data/pob-unique-data.mjs';
 const audit = JSON.parse(readFileSync(new URL('../work/unique-full-audit.json', import.meta.url), 'utf8'));
 const rows = audit.rows;
 
-// 不做系统判定：只剩位移（陷阱/地雷/旗帜已于 2026-12-27 实施，相关
-// 传奇恢复进池、词条按审计生效状态标注）。与审计生成器 CATEGORIES 的
-// cut-system-movement 正则一致，但对全部词条生效。
+// 不做系统判定：只剩真空间位移（陷阱/地雷/旗帜已于 2026-12-27 实施，
+// 相关传奇恢复进池、词条按审计生效状态标注）。2026-12-31 边界：
+// 不涉空间的位移限定要做——插槽位移宝石等级、位移技能增伤/攻速已
+// 接真通道，不再标 v、不挡整件进池；授予/触发真位移、近期使用、
+// 冷却、插槽旅行 more 等未实装位移词条仍标 v。与审计生成器
+// CATEGORIES 的 cut-system-movement 正则一致，但对全部词条生效。
 const MOVEMENT = /Movement Skill|Travel Skill|Leap Slam|Blink Arrow|Lightning Warp|Flame Dash|Frostblink|Shield Charge|Whirling Blades|Phase Run|Withering Step|Bodyswap|Flicker Strike|Smoke Mine|\bDash\b|Cyclone/i;
+const MOVEMENT_IMPLEMENTED = [
+  /^\+\d+ to Level of Socketed Movement Gems$/,
+  /^(?:\([\d.]+-[\d.]+\)|[\d.]+)% increased Damage with Movement Skills$/,
+  /^(?:\([\d.]+-[\d.]+\)|[\d.]+)% increased Attack Speed with Movement Skills$/,
+];
 
 // 工艺系统未开放（B13a 清单逐条归类，38 条）：附魔/符文锻造/全焰打造、
 // 熔炉被动树、涂油、腐化后改造与隐式条数、额外附魔、隐式不可改、品质
@@ -72,6 +80,7 @@ const FLAVOUR_EFFECTIVE = [
 // 标注码：. 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 /
 //         x 未生效 / v 本游戏不做位移
 function codeFor(row) {
+  if (MOVEMENT_IMPLEMENTED.some(re => re.test(row.text))) return '.';
   if (MOVEMENT.test(row.text)) return 'v';
   if (row.status === 'flavour' || row.status === 'restriction') {
     if (CRAFT.some(re => re.test(row.text))) return 'c';

@@ -7,10 +7,10 @@
 // UNIQUE_LINE_NOTES：每件传奇一条字符串，与 def.lines 逐条对齐的标注码：
 //   . 生效不标 / f 纯外观 flavour 原文不标 / c 工艺系统未开放 / x 未生效 /
 //   v 本游戏不做位移
-// 当前计数（共 6446 条）：生效 6280、flavour 21、
+// 当前计数（共 6446 条）：生效 6283、flavour 21、
 // 工艺系统未开放 38、未生效 85、
-// 不做系统 22（位移 22）。
-// EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（13 件），
+// 不做系统 19（位移 19）。
+// EXCLUDED_UNIQUE_IDS：含不做系统词条、整件不掉落的传奇（11 件），
 // 由标注码派生，与 UNIQUE_LINE_NOTES 同源；uniqueInDropPool 据此挡池。
 
 export const UNIQUE_LINE_NOTES = {
@@ -326,7 +326,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/claw/The Scourge": "......",
   "pob/unique/claw/Touch of Anguish": "........",
   "pob/unique/claw/The Wasp Nest": "........",
-  "pob/unique/claw/Wildslash": ".....vv.",
+  "pob/unique/claw/Wildslash": "........",
   "pob/unique/shield/Ahn's Heritage": "........",
   "pob/unique/shield/The Anticipation": "......",
   "pob/unique/shield/The Surrender": ".....",
@@ -572,7 +572,7 @@ export const UNIQUE_LINE_NOTES = {
   "pob/unique/body/Ashrend": ".....",
   "pob/unique/body/Briskwrap": ".....",
   "pob/unique/body/Wildwrap": ".......",
-  "pob/unique/body/Bronn's Lithe": "..v..",
+  "pob/unique/body/Bronn's Lithe": ".....",
   "pob/unique/body/Cospri's Will": "......",
   "pob/unique/body/Foxshade": ".....",
   "pob/unique/body/Fox's Fortune": ".......",
@@ -1095,8 +1095,6 @@ export const EXCLUDED_UNIQUE_IDS = [
   "pob/unique/axe/Moonbender's Wing", // Moonbender's Wing（位移）
   "pob/unique/sword/Beltimber Blade", // Beltimber Blade（位移）
   "pob/unique/bow/Arborix", // Arborix（位移）
-  "pob/unique/claw/Wildslash", // Wildslash（位移）
-  "pob/unique/body/Bronn's Lithe", // Bronn's Lithe（位移）
   "pob/unique/boots/Temptation Step", // Temptation Step（位移）
   "pob/unique/boots/Scornflux", // Scornflux（位移）
   "pob/unique/boots/The Stampede", // The Stampede（位移）

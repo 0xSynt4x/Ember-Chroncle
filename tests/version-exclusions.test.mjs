@@ -18,9 +18,9 @@ import {pobModsForItem, pobSpecialModsForItem, makePobMod, validatePobMod}
 import {POST_319_EXPLICIT_MOD_IDS, POST_319_VEILED_MOD_IDS}
   from '../src/data/version-exclusions.mjs';
 
-test('传奇装备池剔除 3.20+：915 件，Defiance of Destiny 等不在池', () => {
+test('传奇装备池剔除 3.20+：917 件，Defiance of Destiny 等不在池', () => {
   const pool = POB_UNIQUES.filter(uniqueInDropPool);
-  assert.equal(pool.length, 915);
+  assert.equal(pool.length, 917);
   assert.ok(pool.every(d => !post319UniqueVersion(d.english)));
   for (const name of ['Defiance of Destiny', "Rakiata's Dance",
     "Jiquani's Potential", 'Svalinn', 'Original Sin']) {
