@@ -10,11 +10,11 @@ import {lootFilterPreset} from '../src/data/loot-filter-presets.mjs';
 const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 
 test('界面接线：编辑框填所选内置规则，应用带草稿来源，文件载入清来源', () => {
-  assert.match(app, /editorText=f\.preset\?lootFilterPreset\(f\.preset\)\?\.text/);
+  assert.match(app, /f\.preset\?lootFilterPreset\(f\.preset\)\?\.text/);
   assert.match(app, /\$\{esc\(editorText\)\}<\/textarea>/);
   assert.match(app, /copyOf:lootFilterDraftOrigin/);
-  assert.match(app, /lootFilterDraftOrigin=null;\}toast\('已载入文件，点「应用」确认。'\)/);
-  assert.match(app, /副本 · 源自/);
+  assert.match(app, /lootFilterDraftOrigin=null;lootFilterDraftCustomId=null;/);
+  assert.match(app, /源自内置/);
   assert.match(app, /data-action="loot-filter-import">应用</);
 });
 
@@ -32,7 +32,7 @@ test('改完应用另存副本：内置原文不变，存档重开自动用副�
   const result = perform(s, 'lootFilter',
     {action: 'import', text: edited, copyOf: 'very-strict'});
   assert.equal(result.ok, true);
-  assert.match(result.message, /另存为副本/);
+  assert.match(result.message, /已保存为「4 很严格副本」/);
   assert.equal(s.lootFilter.preset, null);
   assert.equal(s.lootFilter.copyOf, 'very-strict');
   assert.equal(s.lootFilter.text, edited);

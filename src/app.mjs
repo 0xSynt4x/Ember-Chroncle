@@ -528,34 +528,54 @@ function mineThresholdControl(id,compact=false){const stats=getStats(state);cons
 function lootFilterButton(){const on=state.lootFilter?.enabled;return `<button type="button" class="bag-action loot-filter-btn${on?' active':''}" data-action="loot-filter-open" data-tip="PoE 掉落过滤器：Hide=拾取后自动卖，Show/未命中保留，锁定不卖" aria-pressed="${!!on}">${icon('eye')}<span>过滤器${on?'开':''}</span></button>`;}
 function lootControls(){return lootFilterButton();}
 let lootFilterDraftOrigin=null; // 编辑框草稿来源档位；文件载入置 null=自定义
+let lootFilterDraftCustomId=null; // 草稿正在编辑的玩家条目 id
+let lootFilterDraftFileName=''; // 文件导入默认保存名
+let pendingLootFilterSave=null; // 命名保存弹窗的待保存草稿
+let pendingLootFilterDelete=null;
 function filterReportText(){
   const r=state.lootFilter?.report;
   const preset=lootFilterPreset(state.lootFilter?.preset);
   if(preset)return `${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}`+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
   const copy=lootFilterPreset(state.lootFilter?.copyOf);
+  if(state.lootFilter?.name)return `「${state.lootFilter.name}」`+(copy?` · 源自内置 ${copy.label}`:' · 玩家过滤器')+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
   if(copy)return `${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${copy.label} 副本`+(r?` · ${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`:'');
   if(!state.lootFilter?.text)return '尚未导入';
   if(!r)return '已导入';
   return `${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）`+
     (r.unsupported.length?` · 不支持 ${r.unsupported.map(u=>`${u.name}×${u.count}`).join('、')}（${r.unsupportedBlocks} 块不命中）`:'');
 }
-function showLootFilter(){
+function showLootFilter(draft=null){
   const f=state.lootFilter||{enabled:false,text:''};
-  // 选定内置档后编辑框填入该档规则可编辑；副本/自定义填已存全文。
-  const editorText=f.preset?lootFilterPreset(f.preset)?.text||'':f.text||'';
-  lootFilterDraftOrigin=f.preset||f.copyOf||null;
+  const library=Array.isArray(state.lootFilterLibrary)?state.lootFilterLibrary:[];
+  // 选定内置档后编辑框填入该档规则可编辑；玩家条目填已存全文；
+  // 命名保存取消时 draft 带回未保存文本，不丢编辑。
+  const editorText=draft?draft.text:(f.preset?lootFilterPreset(f.preset)?.text||'':f.text||'');
+  lootFilterDraftOrigin=draft?draft.copyOf:(f.preset||f.copyOf||null);
+  lootFilterDraftCustomId=draft?draft.customId:(f.customId||null);
+  lootFilterDraftFileName=draft?.fileName||'';
   openModal('掉落过滤器','Hide 自动卖 · Show 保留 · 启用时补卖行囊存量',`
     <div class="loot-filter-panel">
       <div class="loot-filter-status">
         <span class="loot-filter-chip${f.enabled?' on':''}">${f.enabled?'已启用':'未启用'}</span>
-        ${f.copyOf?`<span class="loot-filter-chip on">副本 · 源自 ${esc(lootFilterPreset(f.copyOf)?.label||'')}</span>`:''}
+        ${f.name?`<span class="loot-filter-chip on">「${esc(f.name)}」${f.copyOf?` · 源自 ${esc(lootFilterPreset(f.copyOf)?.label||'')}`:''}</span>`:''}
         <span class="loot-filter-chip${state.filterProtect?' on':''}">T${state.filterProtectTier} 以上保护${state.filterProtect?'开':'关'}</span>
         <span class="loot-filter-report">${esc(filterReportText())}</span>
       </div>
-      <div class="loot-filter-presets" role="group" aria-label="内置过滤器预设">
-        <span class="loot-filter-presets-label">内置 ${LOOT_FILTER_PRESET_SOURCE.gameVersion} · ${esc(LOOT_FILTER_PRESET_SOURCE.name)} v${LOOT_FILTER_PRESET_SOURCE.version}</span>
-        ${LOOT_FILTER_PRESETS.map(preset=>`<button type="button" class="btn small loot-filter-preset${f.preset===preset.id?' active':''}" data-action="loot-filter-preset" data-preset="${preset.id}" aria-pressed="${f.preset===preset.id}">${esc(preset.label)}</button>`).join('')}
-        <span class="loot-filter-source">来源 GitHub NeverSinkDev/NeverSink-Filter 8.8.3 · MIT · 作者 NeverSink</span>
+      <div class="loot-filter-selects">
+        <label class="loot-filter-select-field"><span>内置过滤器</span>
+          <select id="loot-filter-preset-select" class="select" aria-label="内置过滤器">
+            <option value="" ${f.preset?'':'selected'}>选择内置过滤器</option>
+            ${LOOT_FILTER_PRESETS.map(preset=>`<option value="${preset.id}" ${f.preset===preset.id?'selected':''}>${esc(preset.label)}</option>`).join('')}
+          </select>
+          <small>${LOOT_FILTER_PRESET_SOURCE.gameVersion} · ${esc(LOOT_FILTER_PRESET_SOURCE.name)} v${LOOT_FILTER_PRESET_SOURCE.version} · 来源 GitHub NeverSinkDev/NeverSink-Filter 8.8.3 · MIT · 作者 NeverSink</small>
+        </label>
+        <label class="loot-filter-select-field"><span>我的过滤器</span>
+          <select id="loot-filter-custom-select" class="select" aria-label="我的过滤器" ${library.length?'':'disabled'}>
+            <option value="" ${f.customId?'':'selected'}>${library.length?'选择我的过滤器':'暂无保存的过滤器'}</option>
+            ${library.map(entry=>`<option value="${esc(entry.id)}" ${f.customId===entry.id?'selected':''}>${esc(entry.name)}${entry.copyOf?`（源自 ${esc(lootFilterPreset(entry.copyOf)?.label||'')}）`:''}</option>`).join('')}
+          </select>
+          <small>导入、粘贴或修改内置后命名保存到这里</small>
+        </label>
       </div>
       <textarea id="loot-filter-text" class="loot-filter-text" rows="9" spellcheck="false"
         aria-label="过滤器文本" placeholder="粘贴 PoE .filter 文本…">${esc(editorText)}</textarea>
@@ -564,9 +584,20 @@ function showLootFilter(){
         <input type="file" id="loot-filter-file" accept=".filter,text/plain" hidden>
         <button type="button" class="btn small" data-action="loot-filter-toggle" ${f.text||f.preset?'':'disabled'}>${f.enabled?'停用':'启用'}</button>
         <button type="button" class="btn small" data-action="loot-filter-protect" aria-pressed="${!!state.filterProtect}">${state.filterProtect?'关闭':'开启'} T${state.filterProtectTier} 保护</button>
+        <button type="button" class="btn small loot-filter-delete" data-action="loot-filter-delete" ${f.customId?'':'disabled'}>删除所选</button>
       </div>
     </div>`,
     `<button class="btn" data-action="close-modal">关闭</button><button class="btn primary" data-action="loot-filter-import">应用</button>`);
+}
+function showLootFilterSave(draft){
+  pendingLootFilterSave=draft;
+  const origin=lootFilterPreset(draft.copyOf);
+  const suggested=draft.name||draft.fileName
+    ||(origin?`${origin.label}副本`:'导入过滤器');
+  openModal('保存过滤器',origin?`源自内置 ${origin.label} · 内置原文不覆盖`:'保存到「我的过滤器」',
+    `<label class="character-name-field" for="loot-filter-save-name">过滤器名字<input id="loot-filter-save-name" maxlength="40" value="${esc(suggested)}" autocomplete="off" placeholder="输入保存名字"><small class="name-error" aria-live="polite"></small></label>`,
+    `<button class="btn" data-action="loot-filter-save-cancel">取消</button><button class="btn primary" data-action="loot-filter-save-confirm">保存并启用</button>`);
+  const input=$('#loot-filter-save-name');input?.focus();input?.select();
 }
 function dropReadout(){
   const stats=getStats(state),mods=mapBonuses(state);
@@ -2161,16 +2192,62 @@ document.addEventListener('click',event=>{
     case 'loot-filter-file':$('#loot-filter-file')?.click();break;
     case 'loot-filter-import':{
       const text=$('#loot-filter-text')?.value||'';
-      const result=perform(state,'lootFilter',{action:'import',text,copyOf:lootFilterDraftOrigin});
-      toast(result.message,!result.ok);
-      if(result.ok){save();if(view==='settings')render();showLootFilter();}
+      const exact=LOOT_FILTER_PRESETS.some(preset=>preset.text===text);
+      const unchanged=lootFilterDraftCustomId
+        &&state.lootFilter?.customId===lootFilterDraftCustomId
+        &&text===state.lootFilter?.text;
+      if(exact||unchanged){
+        const result=perform(state,'lootFilter',{action:'import',text,
+          copyOf:lootFilterDraftOrigin,customId:lootFilterDraftCustomId,
+          ...(unchanged?{name:state.lootFilter.name}:{})});
+        toast(result.message,!result.ok);
+        if(result.ok){save();if(view==='settings')render();showLootFilter();}
+        break;
+      }
+      if(!text.trim()){toast('未解析到任何 Show/Hide 规则，未启用。',true);break;}
+      showLootFilterSave({text,copyOf:lootFilterDraftOrigin,
+        customId:lootFilterDraftCustomId,
+        name:lootFilterDraftCustomId===state.lootFilter?.customId
+          ?state.lootFilter?.name:null,
+        fileName:lootFilterDraftFileName});
       break;
     }
-    case 'loot-filter-preset':{
-      const result=perform(state,'lootFilter',{action:'preset',preset:target.dataset.preset});
-      toast(result.message,!result.ok);
-      if(result.ok){save();if(view==='settings')render();showLootFilter();}
+    case 'loot-filter-save-cancel':{
+      const draft=pendingLootFilterSave;pendingLootFilterSave=null;
+      if(draft)showLootFilter(draft);else showLootFilter();
       break;
+    }
+    case 'loot-filter-save-confirm':{
+      const draft=pendingLootFilterSave;if(!draft)break;
+      const name=$('#loot-filter-save-name')?.value||'';
+      const result=perform(state,'lootFilter',{action:'import',
+        text:draft.text,copyOf:draft.copyOf,customId:draft.customId,name});
+      if(!result.ok){
+        const err=$('.name-error');if(err)err.textContent=result.message;
+        $('#loot-filter-save-name')?.focus();break;
+      }
+      pendingLootFilterSave=null;toast(result.message);
+      save();if(view==='settings')render();showLootFilter();
+      break;
+    }
+    case 'loot-filter-delete':{
+      const entry=(state.lootFilterLibrary||[])
+        .find(item=>item.id===state.lootFilter?.customId);
+      if(!entry)break;
+      pendingLootFilterDelete=entry.id;
+      openModal('删除过滤器',`「${esc(entry.name)}」`,
+        '<p class="muted">删除后当前过滤器停用，掉落全保留。</p>',
+        '<button class="btn" data-action="loot-filter-delete-cancel" autofocus>取消</button><button class="btn primary" data-action="loot-filter-delete-confirm">删除</button>');
+      break;
+    }
+    case 'loot-filter-delete-cancel':
+      pendingLootFilterDelete=null;showLootFilter();break;
+    case 'loot-filter-delete-confirm':{
+      const result=perform(state,'lootFilter',
+        {action:'delete-custom',id:pendingLootFilterDelete});
+      pendingLootFilterDelete=null;toast(result.message,!result.ok);
+      if(result.ok){save();if(view==='settings')render();}
+      showLootFilter();break;
     }
     case 'loot-filter-toggle':case 'loot-filter-protect':{
       const result=perform(state,'lootFilter',{action:a==='loot-filter-toggle'?'toggle':'protect'});
@@ -2412,16 +2489,34 @@ document.addEventListener('change',async event=>{
   if(!state)return;
   if(['legend-part','legend-type','legend-tier','legend-owned'].includes(el.id)){showLegends(-1,`#${el.id}`);return;}
   if(el.dataset.setting){const setting=el.dataset.setting;const payload=setting==='mine-threshold'?{value:Number(el.value)}:{};const result=perform(state,setting,payload);toast(result.message,!result.ok);save();}
+  if(el.id==='loot-filter-preset-select'&&el.value){
+    const result=perform(state,'lootFilter',{action:'preset',preset:el.value});
+    toast(result.message,!result.ok);
+    if(result.ok){save();if(view==='settings')render();}
+    showLootFilter();return;
+  }
+  if(el.id==='loot-filter-custom-select'&&el.value){
+    const result=perform(state,'lootFilter',{action:'select-custom',id:el.value});
+    toast(result.message,!result.ok);
+    if(result.ok){save();if(view==='settings')render();}
+    showLootFilter();return;
+  }
   if(el.id==='loot-filter-file'&&el.files[0]){
     const file=el.files[0];el.value='';
     if(file.size>2000000){toast('过滤器文件过大（最多 2 MB）。',true);return;}
-    try{const text=await file.text();const box=$('#loot-filter-text');if(box){box.value=text;box.focus();lootFilterDraftOrigin=null;}toast('已载入文件，点「应用」确认。');}
+    try{const text=await file.text();const box=$('#loot-filter-text');if(box){box.value=text;box.focus();lootFilterDraftOrigin=null;lootFilterDraftCustomId=null;lootFilterDraftFileName=file.name.replace(/\.filter$/i,'').slice(0,40);}toast('已载入文件，点「应用」命名保存。');}
     catch(error){toast(`读取失败：${error.message}`,true);}
     return;
   }
   if(el.id==='import-file'&&el.files[0]){
     const owner=state,request=++importRequest;pendingImport=null;const file=el.files[0];el.value='';if(file.size>2000000){toast('存档文件过大（最多 2 MB）。',true);return;}
     try{const text=await file.text();if(state!==owner||request!==importRequest||view!=='settings'||$('#modal').open)return;pendingImport=deserializeGame(text);openModal('导入这段旅途？',`Lv.${pendingImport.level} · ${CLASSES.find(c=>c.id===pendingImport.classId).name} · ${ZONES[pendingImport.zoneId].name}`,`<p class="muted">行囊 ${pendingImport.inventory.length} 件 · 击杀 ${num(pendingImport.kills)} · 替换当前进度</p>`,'<button class="btn" data-action="close-modal" autofocus>取消</button><button class="btn primary" data-action="import-confirm">确认导入</button>');}catch(error){toast(`导入失败：${error.message}`,true);}el.value='';
+  }
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target.id==='loot-filter-save-name'){
+    event.preventDefault();
+    document.querySelector('[data-action="loot-filter-save-confirm"]')?.click();
   }
 });
 // PoE highlight key: holding Alt shows sockets/gems on all equipment

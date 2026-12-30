@@ -12,6 +12,9 @@ test('掉落设置接线：无出售设置、过滤器导入/启停/保护、行
   assert.doesNotMatch(app, /卖 T4 及以下|出售蓝及以下/);
   assert.match(app, /data-action="loot-filter-open"/);
   assert.match(app, /id="loot-filter-text"/);
+  assert.match(app, /id="loot-filter-preset-select"/);
+  assert.match(app, /id="loot-filter-custom-select"/);
+  assert.doesNotMatch(app, /data-action="loot-filter-preset"/);
   assert.match(app, /accept="\.filter,text\/plain"/);
   assert.match(app, /case 'loot-filter-import'/);
   assert.match(app, /case 'loot-filter-toggle':case 'loot-filter-protect'/);

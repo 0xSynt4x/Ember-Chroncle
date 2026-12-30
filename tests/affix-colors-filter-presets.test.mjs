@@ -207,7 +207,7 @@ test('词缀加色：底色重要T1紫/其他T1青绿/T2蓝，类别正文只给
   assert.match(jewelCss, /\.jewel-line-corrupted\{color:#ff6b5e\}/);
   // 弹窗预设入口与来源署名
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /data-action="loot-filter-preset"/);
+  assert.match(app, /id="loot-filter-preset-select"/);
   assert.match(app, /NeverSinkDev\/NeverSink-Filter 8\.8\.3/);
   // 铸造 diff 高亮正则兼容带加色类名的 roll 行
   assert.match(app, /<div class="roll\(\[\^"\]\*\)">/);

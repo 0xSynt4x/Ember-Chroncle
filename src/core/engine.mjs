@@ -602,7 +602,7 @@ export function makeBaseItem(s,english,level=1,rarity='normal'){
 export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
   if(!CLASS_RULES[classId])throw Error('请选择有效职业。');
   const rule=CLASS_RULES[classId];
-  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,parsed:null},enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
+  const s={version:VERSION,classId,ascendancy:null,ascAllocated:[],level:1,xp:0,currency:Object.fromEntries(CURRENCIES.map(c=>[c.id,0])),inventory:[],stash:[],equipment:Object.fromEntries(SLOTS.map(({id})=>[id,null])),gemInstances:{},gemRuntime:{},pobActiveSkillState:{},deployments:newDeployments(),allocated:[CLASS_START_NODES[classId]],skillId:rule.skill,zoneId:0,highestZone:0,throneRedeemed:0,bandit:null,pantheonMajor:null,pantheonMinor:null,pantheonUpgrades:[],labyrinths:[],offerings:0,league:createLeagueState(),eldritch:createEldritchAtlas(),leagueUi:{},running:false,autoAdvance:false,filterProtect:true,filterProtectTier:LOOT_TUNING.filterProtectTier,lootFilter:{enabled:false,text:'',preset:null,copyOf:null,customId:null,name:null,parsed:null},lootFilterLibrary:[],enemy:null,playerHp:1,log:[],kills:0,deaths:0,elapsed:0,bossKills:0,seed:seed||1,lastSaved:Date.now(),sequence:0,entityNamespace:randomUuid(),zoneKills:Array(ZONES.length).fill(0),bosses:Array(ZONES.length).fill(0),attackTimer:0,enemyTimer:0,recovery:0,inventoryLimit:192,timeRemainder:0,riftTier:0,barrier:0,fortifyTimer:0,fortifyStacks:0,onslaughtUntil:0,ghostCooldown:0,ghostShrouds:0,flaskHealing:0,flaskHealingRate:0,lastDamageAt:-10,lastAttackHitAt:-10,actionCount:0,weaponSwingIndex:0,stunTimer:0,combatTelemetry:[],lootStats:{drops:0,retained:0,salvaged:0,replacements:0,protected:0,uniques:0}};
   Object.assign(s,{flasks:newFlaskSlots(),flaskBag:[],gemQuality:Object.fromEntries(GEM_IDS.map(id=>[id,0])),gems:newGems(),flaskQuality:0,flaskThreshold:.4,flaskEffect:0,supports:[],flaskCharges:30,flaskCooldown:0,fieldMedicineReadyAt:0,autoFlask:true,maps:[],activeMap:null,mapGiftClaimed:false,mapCompletions:Array(16).fill(false),benchUnlocks:[],jewelBag:[],jewels:{},clusterAlloc:{},mapHunt:'',autoMaps:false});
   syncInventoryLimit(s);
   ensureExpedition(s);s.retreat=null;s.failedEncounter=false;
@@ -3578,6 +3578,22 @@ export function bulkSalvagePlan(s,{rarity='all',slot='all',ids}={}){
 // 启用过滤器（预设/导入/启用）时补卖行囊存量：过滤器只影响新掉落，
 // 已有蓝装不清会让玩家以为很严格还在捡。只卖未动过的掉落
 // （drop===true）、未锁定、autoSellDecision 命中的。
+// 玩家过滤器库（2026-12-30）：导入/粘贴/内置改副本都命名存条目，
+// 下拉选择启用；当前 lootFilter 是选用快照（customId 指回条目），
+// 内置选用 preset 非空、customId 为空，内置原文永不被覆盖。
+function lootFilterLibraryOf(s){
+  if(!Array.isArray(s.lootFilterLibrary))s.lootFilterLibrary=[];
+  return s.lootFilterLibrary;
+}
+function cleanLootFilterName(value){
+  const name=String(value??'').trim().replace(/\s+/g,' ');
+  return name&&name.length<=40&&!/[\u0000-\u001f\u007f]/.test(name)?name:null;
+}
+function uniqueLootFilterName(s,base){
+  const taken=new Set(lootFilterLibraryOf(s).map(entry=>entry.name));
+  if(!taken.has(base))return base;
+  for(let i=2;;i++){const name=`${base} ${i}`;if(!taken.has(name))return name;}
+}
 function sweepAutoSellFilter(s){
   // 存量掉落区域未知，按物品等级近似掉落区域等级，避免在低等级区
   // 启用过滤器时练级 Show 规则把高物等蓝装全保留。
@@ -8320,19 +8336,45 @@ export function perform(s,type,p={}){
         const parsed=parseLootFilter(text);
         if(!parsed.blocks.length)return outcome(false,'未解析到任何 Show/Hide 规则，未启用。');
         // 应用编辑框：与某档内置原文一字不差=内置原版（只存 id）；
-        // 改过且源自内置档=副本（存全文+来源，不覆盖内置）；
-        // 文件/粘贴自定义 copyOf 传 null，不冒充副本。
+        // 改过/自定义=命名存入玩家过滤器库并启用（弹窗输名走 name，
+        // 未给名时按来源自动命名），内置原文永不覆盖。
         const exact=LOOT_FILTER_PRESETS.find(entry=>entry.text===text);
+        const r=parsed.report;
+        if(exact){
+          s.lootFilter={enabled:true,text:'',preset:exact.id,copyOf:null,
+            customId:null,name:null,parsed,report:r};
+          const swept=sweepAutoSellFilter(s);
+          return outcome(true,`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${exact.label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}，`+
+            (r.unsupported.length?`不支持的条件 ${r.unsupported.map(u=>u.name).join('、')} 所在 ${r.unsupportedBlocks} 个块按不命中处理。`:'全部条件支持。'));
+        }
         const origin=p.copyOf!==undefined?p.copyOf
           :(s.lootFilter?.preset||s.lootFilter?.copyOf||null);
-        const copyOf=!exact&&origin&&lootFilterPreset(origin)?origin:null;
-        s.lootFilter=exact
-          ?{enabled:true,text:'',preset:exact.id,copyOf:null,parsed,report:parsed.report}
-          :{enabled:true,text,preset:null,copyOf,parsed,report:parsed.report};
-        const r=parsed.report,swept=sweepAutoSellFilter(s);
-        const label=exact?`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${exact.label}`
-          :copyOf?`已另存为副本并启用（源自内置 ${lootFilterPreset(copyOf).label}，内置未覆盖）`
-          :'过滤器已启用';
+        const copyOf=origin&&lootFilterPreset(origin)?origin:null;
+        const library=lootFilterLibraryOf(s);
+        const editing=p.customId?library.find(entry=>entry.id===p.customId):null;
+        if(p.customId&&!editing)return outcome(false,'要编辑的玩家过滤器不存在。');
+        let name;
+        if(p.name!==undefined){
+          name=cleanLootFilterName(p.name);
+          if(!name)return outcome(false,'过滤器名字不能为空（最多 40 字）。');
+          if(library.some(entry=>entry.name===name&&entry.id!==editing?.id))
+            return outcome(false,`已有同名过滤器「${name}」，换个名字。`);
+        }else{
+          name=editing?.name||uniqueLootFilterName(s,copyOf
+            ?`${lootFilterPreset(copyOf).label}副本`:'导入过滤器');
+        }
+        let entry=editing;
+        if(entry){entry.name=name;entry.text=text;entry.copyOf=copyOf;}
+        else{
+          if(library.length>=50)return outcome(false,'玩家过滤器已存满 50 个，先删除不用的。');
+          entry={id:allocateEntityId(s,'filter'),name,text,copyOf};
+          library.push(entry);
+        }
+        s.lootFilter={enabled:true,text,preset:null,copyOf,
+          customId:entry.id,name:entry.name,parsed,report:r};
+        const swept=sweepAutoSellFilter(s);
+        const label=copyOf?`已保存为「${entry.name}」并启用（源自内置 ${lootFilterPreset(copyOf).label}，内置未覆盖）`
+          :`已保存为「${entry.name}」并启用`;
         return outcome(true,`${label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}，`+
           (r.unsupported.length?`不支持的条件 ${r.unsupported.map(u=>u.name).join('、')} 所在 ${r.unsupportedBlocks} 个块按不命中处理。`:'全部条件支持。'));
       }
@@ -8340,9 +8382,31 @@ export function perform(s,type,p={}){
         const preset=lootFilterPreset(p.preset);
         if(!preset)return outcome(false,'无效的内置过滤器预设。');
         const parsed=parseLootFilter(preset.text);
-        s.lootFilter={enabled:true,text:'',preset:preset.id,copyOf:null,parsed,report:parsed.report};
+        s.lootFilter={enabled:true,text:'',preset:preset.id,copyOf:null,
+          customId:null,name:null,parsed,report:parsed.report};
         const r=parsed.report,swept=sweepAutoSellFilter(s);
         return outcome(true,`已启用内置过滤器 ${LOOT_FILTER_PRESET_SOURCE.name} v${LOOT_FILTER_PRESET_SOURCE.version}（${LOOT_FILTER_PRESET_SOURCE.gameVersion}）${preset.label}：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
+      }
+      if(p.action==='select-custom'){
+        const entry=lootFilterLibraryOf(s).find(item=>item.id===p.id);
+        if(!entry)return outcome(false,'玩家过滤器不存在。');
+        const parsed=parseLootFilter(entry.text);
+        if(!parsed.blocks.length)return outcome(false,'该过滤器没有可用规则。');
+        s.lootFilter={enabled:true,text:entry.text,preset:null,
+          copyOf:entry.copyOf||null,customId:entry.id,name:entry.name,
+          parsed,report:parsed.report};
+        const r=parsed.report,swept=sweepAutoSellFilter(s);
+        return outcome(true,`已启用玩家过滤器「${entry.name}」：${r.blocks} 条规则（Show ${r.show} / Hide ${r.hide}）${swept?`，已补卖行囊中 ${swept} 件`:''}。`);
+      }
+      if(p.action==='delete-custom'){
+        const library=lootFilterLibraryOf(s);
+        const index=library.findIndex(item=>item.id===p.id);
+        if(index<0)return outcome(false,'玩家过滤器不存在。');
+        const [entry]=library.splice(index,1);
+        if(s.lootFilter?.customId===entry.id)
+          s.lootFilter={enabled:false,text:'',preset:null,copyOf:null,
+            customId:null,name:null,parsed:null,report:undefined};
+        return outcome(true,`已删除玩家过滤器「${entry.name}」。`);
       }
       if(p.action==='toggle'){
         if(!s.lootFilter?.parsed)return outcome(false,'尚未导入过滤器。');
@@ -9118,7 +9182,8 @@ export function serializeGame(s){
     delete save.league.inventoryCapacity;}
   delete save.skillId;delete save.supports;delete save.gems;delete save.gemQuality;
   // 过滤器只存文本与开关，解析结果读档时重算，避免存档翻倍。
-  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||'',preset:save.lootFilter.preset||null,copyOf:save.lootFilter.copyOf||null};
+  if(save.lootFilter)save.lootFilter={enabled:!!save.lootFilter.enabled,text:save.lootFilter.text||'',preset:save.lootFilter.preset||null,copyOf:save.lootFilter.copyOf||null,customId:save.lootFilter.customId||null,name:save.lootFilter.name||null};
+  save.lootFilterLibrary=(Array.isArray(save.lootFilterLibrary)?save.lootFilterLibrary:[]).map(entry=>({id:entry.id,name:entry.name,text:entry.text,copyOf:entry.copyOf||null}));
   return JSON.stringify(save);
 }
 export function deserializeGame(text){
@@ -9148,16 +9213,51 @@ export function deserializeGame(text){
   if(typeof raw.filterProtect!=='boolean')throw Error('过滤器保护设置无效。');
   if(raw.filterProtectTier===undefined)raw.filterProtectTier=LOOT_TUNING.filterProtectTier;
   if(!Number.isInteger(raw.filterProtectTier)||raw.filterProtectTier<0||raw.filterProtectTier>5)throw Error('过滤器保护档位无效。');
-  if(raw.lootFilter===undefined)raw.lootFilter={enabled:false,text:'',preset:null,copyOf:null,parsed:null};
+  if(raw.lootFilterLibrary===undefined)raw.lootFilterLibrary=[];
+  if(!Array.isArray(raw.lootFilterLibrary)||raw.lootFilterLibrary.length>50
+    ||raw.lootFilterLibrary.some(entry=>!entry||typeof entry!=='object'
+      ||typeof entry.id!=='string'||!entry.id||entry.id.length>160
+      ||cleanLootFilterName(entry.name)!==entry.name
+      ||typeof entry.text!=='string'||!entry.text||entry.text.length>2000000
+      ||(entry.copyOf!=null&&!lootFilterPreset(entry.copyOf))
+      ||!parseLootFilter(entry.text).blocks.length)
+    ||new Set(raw.lootFilterLibrary.map(entry=>entry.id)).size!==raw.lootFilterLibrary.length
+    ||new Set(raw.lootFilterLibrary.map(entry=>entry.name)).size!==raw.lootFilterLibrary.length)
+    throw Error('玩家过滤器库无效。');
+  raw.lootFilterLibrary=raw.lootFilterLibrary.map(entry=>({id:entry.id,
+    name:entry.name,text:entry.text,copyOf:entry.copyOf||null}));
+  if(raw.lootFilter===undefined)raw.lootFilter={enabled:false,text:'',preset:null,copyOf:null,customId:null,name:null,parsed:null};
   if(!raw.lootFilter||typeof raw.lootFilter.enabled!=='boolean'||typeof raw.lootFilter.text!=='string'
     ||raw.lootFilter.text.length>2000000
     ||(raw.lootFilter.preset!=null&&!lootFilterPreset(raw.lootFilter.preset))
     ||(raw.lootFilter.copyOf!=null&&!lootFilterPreset(raw.lootFilter.copyOf))
     ||(raw.lootFilter.preset&&raw.lootFilter.text)
     ||(raw.lootFilter.preset&&raw.lootFilter.copyOf)
-    ||(raw.lootFilter.copyOf&&!raw.lootFilter.text))throw Error('过滤器设置无效。');
+    ||(raw.lootFilter.copyOf&&!raw.lootFilter.text)
+    ||(raw.lootFilter.customId!=null&&typeof raw.lootFilter.customId!=='string')
+    ||(raw.lootFilter.name!=null&&cleanLootFilterName(raw.lootFilter.name)!==raw.lootFilter.name)
+    ||(raw.lootFilter.preset&&(raw.lootFilter.customId||raw.lootFilter.name))
+    ||(!raw.lootFilter.text&&(raw.lootFilter.customId||raw.lootFilter.name)))
+    throw Error('过滤器设置无效。');
   raw.lootFilter.preset=raw.lootFilter.preset||null;
   raw.lootFilter.copyOf=raw.lootFilter.copyOf||null;
+  raw.lootFilter.customId=raw.lootFilter.customId||null;
+  raw.lootFilter.name=raw.lootFilter.name||null;
+  if(raw.lootFilter.text&&!raw.lootFilter.customId){
+    // 旧存档当前自定义/副本无库条目：收进玩家库，下拉里选得到。
+    const entry={id:allocateEntityId(raw,'filter'),
+      name:uniqueLootFilterName(raw,raw.lootFilter.copyOf
+        ?`${lootFilterPreset(raw.lootFilter.copyOf).label}副本`:'导入过滤器'),
+      text:raw.lootFilter.text,copyOf:raw.lootFilter.copyOf};
+    raw.lootFilterLibrary.push(entry);
+    raw.lootFilter.customId=entry.id;raw.lootFilter.name=entry.name;
+  }
+  if(raw.lootFilter.customId){
+    const entry=raw.lootFilterLibrary.find(item=>item.id===raw.lootFilter.customId);
+    if(!entry||entry.text!==raw.lootFilter.text||entry.name!==raw.lootFilter.name
+      ||(entry.copyOf||null)!==raw.lootFilter.copyOf)
+      throw Error('过滤器设置无效。');
+  }
   raw.lootFilter.parsed=raw.lootFilter.preset
     ?parseLootFilter(lootFilterPreset(raw.lootFilter.preset).text)
     :raw.lootFilter.text?parseLootFilter(raw.lootFilter.text):null;
