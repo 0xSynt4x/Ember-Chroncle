@@ -422,7 +422,9 @@ export function supportBonuses(s, stats, excludeId){
     increased:{all:0,physical:0,elemental:0,spell:0,melee:0,projectile:0,fire:0,cold:0,lightning:0,chaos:0,dot:0,poison:0,bleed:0,ignite:0,area:0,attack:0,channel:0},
     more:{physical:1,elemental:1,spell:1,melee:1,fire:1,cold:1,lightning:1,chaos:1},brutality:0,
     // speed / on-hit / conditional
-    attackSpeed:1,castSpeed:1,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,
+    // Faster Attacks / Faster Casting are INCREASED speed: fractions
+    // that join the attackSpeed/castSpeed pool, not separate factors.
+    attackSpeed:0,castSpeed:0,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,
     // conversion / typed
     physicalToLightning:0,coldToFire:0,voidManip:0,moreTyped:{fire:1,cold:1,lightning:1,chaos:1},
     // ailments

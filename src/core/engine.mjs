@@ -1226,8 +1226,8 @@ function deploymentForAction(s, stats) {
       : kind === 'mine' ? (effects?.detonationDelay
           ?? (stats.mineSupport?.detonationMs ? stats.mineSupport.detonationMs / 1000 : .25))
       : (periodic
-      ? Math.max(.25, stats.interval / (focused?.attackSpeedMore ?? 1)
-          / (ancestral?.attackSpeedFactor ?? 1)) : null),
+      ? stats.interval / (focused?.attackSpeedMore ?? 1)
+          / (ancestral?.attackSpeedFactor ?? 1) : null),
     cooldown:profile?.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
     hp:totemLife,
     maxHp:totemLife,
@@ -3081,7 +3081,9 @@ function calculateStats(s,inactiveEquipment={},context){
   result.attackSpeed+=.04*chargeCounts.frenzy;
   result.castSpeed+=.04*chargeCounts.frenzy;
   result.critChancePct+=.4*chargeCounts.power;
-  result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,1);result.critMulti=Math.max(1.5,result.critMulti);
+  result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,1);
+  // Crit multiplier floor is 100% (base 150% + additions/reductions).
+  result.critMulti=Math.max(1,result.critMulti);
   if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
   // Kineticism removes chain entirely, including the single-target
   // extraChain-as-extra-projectile fold.
@@ -3120,7 +3122,12 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.banditSpellDodgeChance)result.spellDodge=Math.min(.75,result.spellDodge+result.banditSpellDodgeChance);
   if(result.attackSpeedOnRareKillPct&&(s.ascRareKillUntil||0)>s.elapsed)result.attackSpeed+=result.attackSpeedOnRareKillPct;
   if(skill.tags.includes('反击'))result.attackSpeed+=result.retaliationSpeed||0;
-  result.attackSpeed=clamp(result.attackSpeed,0,1.5);
+  // Faster Attacks / Faster Casting are increased speed: they join
+  // the same pool as gear/tree/frenzy, not a separate multiplier.
+  if(isAttack)result.attackSpeed+=support.attackSpeed||0;
+  if(skill.tags.includes('法术'))result.castSpeed+=support.castSpeed||0;
+  // No increased attack-speed cap (the old 150% clamp is gone);
+  // reduced speed may take the pool negative, denominators guard .01.
   result.evasion=clamp(result.evasion,0,.95);
   result.resistance+=.04*chargeCounts.endurance;
   {const completedAct=[10,5].find(act=>s.bosses?.[ACT_FINAL_ZONES[act-1]]>0)||0;
@@ -3170,17 +3177,25 @@ function calculateStats(s,inactiveEquipment={},context){
   if(isAttack&&result.hitsCantBeEvaded)result.hitChance+=(1-result.hitChance)*Math.min(1,result.hitsCantBeEvaded);
   if(isAttack&&result.hitChanceBonus)result.hitChance=clamp(result.hitChance+result.hitChanceBonus,.05,1);
   if(isAttack&&result.resoluteTechnique)result.hitChance=1;
-  // Support speed channels: Faster Attacks (attacks), Faster Casting (spells).
-  const supportSpeed=(isAttack?support.attackSpeed:1)*(skill.tags.includes('法术')?support.castSpeed:1);
+  // Crit confirmation: an attack crit must pass a second accuracy
+  // roll or it downgrades to a normal hit, so the crit share of
+  // landed hits is critChance x hitChance. Spells never confirm
+  // (hitChance 1). Panel DPS/DoT/display use the effective value;
+  // the real roll keeps raw critChance then confirms.
+  result.effectiveCritChance=result.noCrit?0
+    :result.critChance*(isAttack?result.hitChance:1);
   const weaponRate=result.weaponRate||1;
+  // More attack speed (Blitz/Challenger) multiplies after the
+  // increased pool; movement more folds into packLead below.
+  const attackSpeedMore=isAttack?1+(result.attackSpeedMorePct||0):1;
   const minionCast=skill.effects?.minion&&minionMainCastAction(s,result);
   const baseInterval=minionUsesBasicAttack(s,result)?1:minionCast&&Number.isFinite(result.minionSpec?.castInterval)?result.minionSpec.castInterval:skill.interval;
   result.skillTags=skill.tags;
-  result.interval=baseInterval/(weaponRate*(1+(isAttack?result.attackSpeed:0)+(isSpell?result.castSpeed:0))*supportSpeed*support.speed*(1+result.actionSpeedPct));
+  result.interval=baseInterval/(weaponRate*Math.max(.01,1+(isAttack?result.attackSpeed:0)+(isSpell?result.castSpeed:0))*support.speed*(1+result.actionSpeedPct)*attackSpeedMore);
   if(isAttack&&result.ancestorAttackSpeedMorePct&&!isAncestorTotemId(skill.id))
     result.interval/=1+result.ancestorAttackSpeedMorePct;
   if (source) {
-    result.sourceSpeed = Math.max(.01, (1 + (isAttack ? result.attackSpeed : result.castSpeed)) * supportSpeed * support.speed * (1 + result.actionSpeedPct));
+    result.sourceSpeed = Math.max(.01, (1 + (isAttack ? result.attackSpeed : result.castSpeed)) * support.speed * (1 + result.actionSpeedPct) * attackSpeedMore);
     result.interval = combatInterval(source, result, result.sourceSpeed, activeState);
     if (source.cooldownSeconds != null) result.cooldown = source.cooldownSeconds / Math.max(.01, 1 + result.globalCooldownRecovery + (skill.tags.includes('反击') ? result.retaliationCooldownRecovery || 0 : 0) + (source.stats['base_cooldown_speed_+%'] || 0) / 100);
   }
@@ -3190,8 +3205,8 @@ function calculateStats(s,inactiveEquipment={},context){
       *(1+Math.max(0,result.additionalProjectiles||0)
         +(weapon?.weaponType==='bow'?Math.max(0,result.additionalArrows||0):0));
   if(isAttack&&result.dualWielding&&result.offHandAttackSpeed){
-    const offHandSpeed=clamp(result.attackSpeed+result.offHandAttackSpeed,0,1.5);
-    result.interval*=1-result.offHandTimeShare+result.offHandTimeShare*(1+result.attackSpeed)/(1+offHandSpeed);
+    const offHandSpeed=result.attackSpeed+result.offHandAttackSpeed;
+    result.interval*=1-result.offHandTimeShare+result.offHandTimeShare*Math.max(.01,1+result.attackSpeed)/Math.max(.01,1+offHandSpeed);
   }
   // Black Zenith: +4 seconds to Cooldown (flat, after recovery scaling;
   // a projectile spell with no cooldown gains one).
@@ -3297,7 +3312,10 @@ function calculateStats(s,inactiveEquipment={},context){
   const arrows=projectile&&isAttack&&weapon?.weaponType==='bow'?result.additionalArrows:0;
   const coverage=(projectile?result.projectileSpeedPct:0)+(skill.tags.includes('范围')?result.areaOfEffectPct:0);
   const extra=arrows+(projectile?result.additionalProjectiles:0);
-  const scouting=.5*result.movementSpeed+.25*result.lightRadiusPct;
+  const effectiveMovementSpeed=(1+result.movementSpeed)
+    *(1+(result.movementSpeedMorePct||0))-1;
+  result.effectiveMovementSpeed=effectiveMovementSpeed;
+  const scouting=.5*effectiveMovementSpeed+.25*result.lightRadiusPct;
   result.packLead=clamp(scouting+.35*coverage+.1*extra,0,Math.min(.5,result.interval/2));
   // Long-run direct damage over the 3- and 5-action cycles. HP, target
   // ailments and temporary effects are reported separately in telemetry.
@@ -3310,7 +3328,7 @@ function calculateStats(s,inactiveEquipment={},context){
     const third=n%3===0;
     // Plume of Pursuit: only the final repeat crits (and always does).
     const crit=result.noCrit?0:(result.plumeFinalRepeatCrit&&skill.tags.includes('法术')
-      ?1/Math.max(1,support.repeat||1):result.critChance);
+      ?1/Math.max(1,support.repeat||1):result.effectiveCritChance);
     let weight=repeats;
     if(third)weight*=1+(support.ruthless||0);
     repeatScale+=weight*(1+crit*(critMultiForDps-1))/15;
@@ -3320,7 +3338,7 @@ function calculateStats(s,inactiveEquipment={},context){
   repeatScale*=1+result.hitDoubleChance;
   if(result.hollowPalmUnencumbered&&skill.tags.includes('近战'))
     result.interval/= (1+(result.hollowPalmMeleeSpeedMore||0))*1.1;
-  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.25,result.interval)*result.hitChance):0;
+  result.dps=layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))/Math.max(.001,result.interval)*result.hitChance):0;
   // PoB Total DoT DPS / Combined DPS (CalcOffence): expected steady-state
   // damage over time from every source the main skill applies — poison
   // (single rate x stacks, stacks = hitChance x chance x duration x hit
@@ -3332,8 +3350,8 @@ function calculateStats(s,inactiveEquipment={},context){
   // result.dps keeps its hit-only meaning for offline/forecast callers.
   {
     const fx=skill.effects||{},active=result.dps>0||layout.mainActive&&(s.equipment.weapon||result.hollowPalmUnencumbered)&&!result.ancestralBond;
-    const hitsPerSecond=repeats/Math.max(.25,result.interval||1);
-    const critEff=result.elementalOverload||result.noCrit?0:result.critChance;
+    const hitsPerSecond=repeats/Math.max(.001,result.interval||1);
+    const critEff=result.elementalOverload||result.noCrit?0:result.effectiveCritChance;
     const critScale=1+.5*critEff;
     const ailDur=support.ailmentDuration||1;
     const stacks=(chance,duration)=>result.hitChance*clamp(chance,0,1)*Math.max(0,duration)*hitsPerSecond;
@@ -5666,6 +5684,11 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   const offHandCrit=isOffHand?(stats.offHandCritChancePct||0):0;
   const rolledCrit=stats.nextAttackAlwaysCrit&&isAttack&&!skill.tags.includes('引导')||random(s)<Math.min(1,stats.critChance*(1+offHandCrit)+(isOffHand?stats.offHandCritFlat||0:0)+brittleCrit+curseCritBonus(s,e).chance+(enemyCursed(s,e)?(stats.baseCritChance||0)*(stats.critChanceAgainstCursedPct||0):0));
   let crit=rolledCrit || Boolean(activeSegment?.effects.guaranteedCrit) || Boolean(stats.alwaysCritFlask);
+  // Crit confirmation (attacks only): a second accuracy roll; on
+  // failure the crit downgrades to a normal hit. Guaranteed crits
+  // confirm too; always-hit segments and 100% hit chance pass.
+  if(crit&&isAttack&&!activeSegment?.effects.alwaysHit
+    &&stats.hitChance<1&&random(s)>=stats.hitChance)crit=false;
   // Plume of Pursuit: spell skills always crit on the final repeat and
   // cannot crit except on the final repeat.
   if(isSpell&&stats.plumeFinalRepeatCrit)
@@ -5711,7 +5734,7 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(e.chillTime>0)multiplier*=support.chilledMore||1;
   // Elemental Overload: critical strikes deal no extra damage.
   const critFactor=stats.elementalOverload||stats.critNoExtraDamage?1:
-stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).multi;
+Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBonus(s,e).multi);
   const poisonStacks=e.ailments?.filter(a=>a.kind==='poison').length||0;
   const poisonHitMore=1+(support.poisonHitMorePerStack||0)*Math.min(poisonStacks,support.poisonHitStackLimit||0);
   const rollMin=stats.lightningRollMin??.9;
@@ -6540,7 +6563,7 @@ function placeSupportTotem(s, context, stats) {
   addDeployment(s.deployments, {
     kind:'totem', sourceId:context.instance.id, count:info.placeCount,
     duration:TOTEM_DURATION*(1+(stats.totemDurationPct||0)+(stats.skillDurationPct||0)),
-    interval:Math.max(.25, stats.interval * info.intervalScale),
+    interval:stats.interval * info.intervalScale,
     cooldown:0,
     hp:totemLife,
     maxHp:totemLife,
@@ -6572,7 +6595,7 @@ function summonMirageArcher(s, stats) {
   addDeployment(s.deployments, {
     kind:'mirage', sourceId:context.instance.id, count:1,
     duration:mirageDuration(stats),
-    interval:Math.max(.25, stats.interval * MIRAGE_INTERVAL_SCALE),
+    interval:stats.interval * MIRAGE_INTERVAL_SCALE,
     cooldown:0, hp:null, maxHp:null,
   });
 }

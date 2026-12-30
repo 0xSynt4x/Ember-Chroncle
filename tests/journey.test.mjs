@@ -141,7 +141,7 @@ test('valid caustic ground and intrinsic repeats are represented by real saves a
   assert.equal(stats.gemLayout.mainActive,true);
   // Tornado Shot has no guaranteed intrinsic repeat in the source-backed
   // model (repeat=1); the forecast is a single hit per interval.
-  assert.ok(Math.abs(stats.dps-stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.critChance*(stats.critMulti-1))/stats.interval)<.01);
+  assert.ok(Math.abs(stats.dps-stats.damage*stats.skillMultiplier*skill.power*stats.hitChance*(1+stats.effectiveCritChance*(stats.critMulti-1))/stats.interval)<.01);
 });
 
 test('campaign death retreats one mainline zone; Act 1 first area death stops',()=>{

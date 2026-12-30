@@ -78,7 +78,7 @@ test('强击 = Ruthless: every third melee hit gains the original More',()=>{
 });
 test('迅捷 = Faster Attacks: attack speed only, original rows',()=>{
   const FAST=[25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44]; // 3.19 Faster Attacks rows
-  for(let l=1;l<=20;l++)assert.equal(supportBonuses(linked('haste',l)).attackSpeed,1+FAST[l-1]/100,`L${l}`);
+  for(let l=1;l<=20;l++)assert.equal(supportBonuses(linked('haste',l)).attackSpeed,FAST[l-1]/100,`L${l}`);
   assert.equal(supportBonuses(linked('haste',20)).damage,1,'Faster Attacks costs no damage');
   assert.equal(canSupport(gem('haste'),skill('fireball')),false,'attack only');
 });
@@ -242,7 +242,7 @@ test('conversion, added chaos and damage supports use original rows at level 1 a
   assert.ok(supportBonuses(linked('added-chaos',1)).addedChaos.max>0);assert.equal(gem('added-chaos').unlockLevel,31);
   for(let l=1;l<=20;l++)assert.equal(Math.round(supportBonuses(linked('crit-damage',l)).multi*100),CRIT_DMG_ROWS[l-1],`L${l}`);
   assert.equal(supportBonuses(linked('crit-damage',1)).multi,1.0);assert.equal(supportBonuses(linked('crit-damage',20)).multi,1.38);
-  assert.equal(Math.round(supportBonuses(linked('faster-casting',1,0,'fireball')).castSpeed*100),120);assert.equal(Math.round(supportBonuses(linked('faster-casting',20,0,'fireball')).castSpeed*100),139);
+  assert.equal(Math.round(supportBonuses(linked('faster-casting',1,0,'fireball')).castSpeed*100),20);assert.equal(Math.round(supportBonuses(linked('faster-casting',20,0,'fireball')).castSpeed*100),39);
 });
 test('ailment supports use original rows',()=>{
   assert.equal(supportBonuses(linked('burning-damage',1)).igniteMore,1.20);assert.equal(supportBonuses(linked('burning-damage',20)).igniteMore,1.34);
@@ -304,10 +304,17 @@ test('Damage on Full Life only applies at full life',()=>{
   const f=strike(full),h=strike(hurt);assert.ok(f>h*1.25&&f<h*1.45,`full ${f} vs hurt ${h}`);
 });
 test('Faster Attacks shortens the real swing interval; Faster Casting the real cast interval',()=>{
-  const fast=arena('haste',{level:20}),plain=arena('__none__');assert.ok(Math.abs(getStats(plain).interval/getStats(fast).interval-1.44)<1e-9);
-  const spell=id=>{const s=arena(id,{skillId:'fireball'});return getStats(s).interval;};
-  assert.ok(Math.abs(spell('__none__')/spell('faster-casting')-1.39)<1e-9);
-  assert.equal(spell('haste'),spell('__none__'),'attack-only support does not speed up spells');
+  // Increased speed joins the pool: interval ratio is
+  // (1+pool+.44)/(1+pool), not a separate x1.44 multiplier.
+  const fast=arena('haste',{level:20}),plain=arena('__none__');
+  const pool=getStats(plain).attackSpeed;
+  assert.ok(Math.abs(getStats(fast).attackSpeed-pool-.44)<1e-9);
+  assert.ok(Math.abs(getStats(plain).interval/getStats(fast).interval-(1+pool+.44)/(1+pool))<1e-9);
+  const spell=id=>{const s=arena(id,{skillId:'fireball'});return getStats(s);};
+  const castPool=spell('__none__').castSpeed;
+  assert.ok(Math.abs(spell('faster-casting').castSpeed-castPool-.39)<1e-9);
+  assert.ok(Math.abs(spell('__none__').interval/spell('faster-casting').interval-(1+castPool+.39)/(1+castPool))<1e-9);
+  assert.equal(spell('haste').interval,spell('__none__').interval,'attack-only support does not speed up spells');
 });
 test('Increased Critical Strikes / Critical Damage change the real crit chance and multiplier',()=>{
   const base=arena('__none__');const crit=arena('precision'),multi=arena('crit-damage');

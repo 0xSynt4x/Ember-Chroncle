@@ -386,13 +386,17 @@ export function ascSystemStats(s, flags) {
   // refreshed on gain, capped by the node's maximum).
   if (flags.blitzMax && a.blitzUntil > now && a.blitz > 0) {
     const stacks = Math.min(flags.blitzMax, a.blitz);
-    add('attackSpeed', (flags.attackSpeedMorePerBlitzPct || 0) * stacks);
+    // Blitz is MORE attack speed per charge (one more source scaled
+    // by stacks), not increased: it multiplies after the pool.
+    add('attackSpeedMorePct', (flags.attackSpeedMorePerBlitzPct || 0) * stacks);
     add('critChancePct', -(flags.critChanceReducedPerBlitzPct || 0) * stacks);
   }
   if (flags.challengerMax && a.challengerUntil > now && a.challenger > 0) {
     const speed = (flags.speedMorePerChallengerPct || 0) *
       Math.min(flags.challengerMax, a.challenger);
-    add('attackSpeed', speed); add('movementSpeed', speed);
+    // Challenger is MORE attack/movement speed per charge, same
+    // channel as Blitz.
+    add('attackSpeedMorePct', speed); add('movementSpeedMorePct', speed);
   }
   // Defy Pain: armour and leech cap per Defiance stack.
   if (a.defianceUntil > now && a.defiance > 0) {

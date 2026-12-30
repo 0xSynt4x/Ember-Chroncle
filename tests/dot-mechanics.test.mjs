@@ -256,7 +256,7 @@ test('Multistrike repeat More values scale the ailments from each repeat',()=>{
   const observed=total/(samples*segment.rate);
   // Bleed Support chance per repeat hit, hit chance, repeat More sum, and
   // the 1.5 ailment crit multiplier (not the ordinary crit multiplier).
-  const expected=.25*stats.hitChance*repeatSum*(1+stats.critChance*.5);
+  const expected=.25*stats.hitChance*repeatSum*(1+stats.effectiveCritChance*.5);
   assert.ok(Math.abs(observed/expected-1)<.1,`repeat-scaled ailment ratio ${observed}, expected ${expected}`);
 });
 

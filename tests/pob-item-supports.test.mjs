@@ -84,7 +84,7 @@ function equip(s, ...args) {
 }
 
 test('长老手套四档迅捷固定等级，独立于手动品质、插槽等级和经验', () => {
-  for (const [suffix, level, speed] of [['1',16,1.40], ['2_',18,1.42], ['3',20,1.44], ['Maven',25,1.49]]) {
+  for (const [suffix, level, speed] of [['1',16,.40], ['2_',18,.42], ['3',20,.44], ['Maven',25,.49]]) {
     const s = character();
     equip(s, 'Iron Gauntlets', 'elder', [`IncreasedAttackSpeedUber${suffix}`]);
     const stats = {socketedGemLevel:5};
@@ -112,18 +112,18 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
   setGemValue(s,'haste','level',18);
   setGemValue(s,'haste','quality',20);
   assert.equal(supportSource(s, 'haste').kind, 'affix');
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
   assert.equal(supportBonuses(s).increased.all, 0);
   assert.equal(supportManaCount(s), 1);
   grantGemXp(s, 100);
   assert.equal(gemInstance(s,'haste').xp, 50);
   setGemValue(s,'haste','level',19);
   assert.equal(supportSource(s, 'haste').kind, 'manual');
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
   assert.equal(supportBonuses(s).increased.all, .1);
   setGemValue(s,'haste','xp',0);
   setGemValue(s,'haste','level',20);
-  assert.equal(supportBonuses(reload(s)).attackSpeed, 1.45);
+  assert.equal(supportBonuses(reload(s)).attackSpeed, .45);
   assert.equal(supportManaCount(s), 1);
 });
 
@@ -141,16 +141,16 @@ test('装备辅助只随宿主首孔启停，失配、无孔和技能不兼容�
   assert.ok(gloves.sockets.colors.length >= 1);
   const main = equippedGemGroups(s).flatMap(group => group.active)[0];
   assert.ok(perform(s, 'gem-socket', {slot:'gloves', index:0, id:main.instance.id}).ok);
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
   assert.ok(perform(s, 'craft', {id:gloves.id, currency:'chromatic'}).ok);
   assert.ok(['红','绿','蓝'].includes(gloves.sockets.colors[0]));
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
   gloves.sockets.colors[0] = '白';
   // Dragging the main gem back to the weapon makes the grant non-main.
   assert.ok(perform(s, 'gem-socket', {slot:'weapon', index:0, id:main.instance.id}).ok);
   assert.deepEqual(effectiveSupports(reload(s)), []);
   assert.ok(perform(s, 'gem-socket', {slot:'gloves', index:0, id:main.instance.id}).ok);
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
   const witch = character('witch');
   equip(witch, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUber3']);
   assert.equal(supportManaCount(witch), 0);
@@ -164,7 +164,7 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   assert.equal(supportManaCount(s), 2);
   assert.equal(getStats(s).manaCost, 7); // 3.19 base cost x110% x120%
   const bonus = supportBonuses(s);
-  assert.equal(bonus.attackSpeed, 1.44);
+  assert.equal(bonus.attackSpeed, .44);
   assert.equal(bonus.bleedChance, .25);
   assert.match(gemTileTip(s, haste, 'support'), /44% 提高攻击速度[\s\S]*装备词缀授予 · 固定等级20/);
   act(s, 'support', 'haste');

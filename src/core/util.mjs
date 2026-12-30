@@ -85,7 +85,7 @@ export function affixLabelFrom(defs, affix) {
 const MULTIPLICATIVE_MORE_KEYS = new Set(['moreDamagePct',
   'physicalMorePct', 'fireMorePct', 'coldMorePct', 'lightningMorePct',
   'chaosMorePct', 'elementalMorePct', 'chaosAttackMorePct',
-  'physicalDotMorePct']);
+  'physicalDotMorePct', 'attackSpeedMorePct', 'movementSpeedMorePct']);
 export function mergeStatValue(target, key, value) {
   if (typeof value !== 'number') { target[key] = value; return; }
   target[key] = MULTIPLICATIVE_MORE_KEYS.has(key)

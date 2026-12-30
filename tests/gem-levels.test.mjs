@@ -131,7 +131,7 @@ test('真实法杖前缀在主副手间全局生效，传奇插槽只加成宿�
   assert.ok(stats.typedDamage > baseline.typedDamage);
   assert.equal(effectiveGemLevel(s), 22);
   assert.equal(effectiveGemLevel(s, 'faster-casting'), 21);
-  assert.equal(supportBonuses(s).castSpeed, 1.4);
+  assert.equal(supportBonuses(s).castSpeed, .4);
   assert.deepEqual(getStats(reload(s)), stats);
   assert.equal(perform(s, 'socket', {id:'offhand'}).ok, false);
   assert.deepEqual(getStats(s), stats);
@@ -156,7 +156,7 @@ test('孔色和连线决定局部等级，未镶嵌辅助和暂停宝石不消�
   assert.equal(supportBonuses(s, stats).crit, 0);
   local.sockets.linkGroups = [[0], [1]];
   assert.equal(effectiveGemLevel(s, 'faster-casting', stats), 20);
-  assert.equal(supportBonuses(s, stats).castSpeed, 1);
+  assert.equal(supportBonuses(s, stats).castSpeed, 0);
   local.sockets.colors[0] = '红';
   assert.equal(effectiveGemLevel(s, 'fireball', stats), 25);
   assert.equal(supportBonuses(s, stats).crit, 0);
@@ -199,7 +199,7 @@ test('实际装备加成可突破 20 级，训练仍按基础等级累计经验�
   assert.deepEqual(grantGemXp(s, 2), ['cleave','haste']);
   assert.equal(effectiveGemLevel(s), 21);
   assert.equal(effectiveGemLevel(s, 'haste'), 21);
-  assert.equal(supportBonuses(s).attackSpeed, 1.45);
+  assert.equal(supportBonuses(s).attackSpeed, .45);
   assert.deepEqual(grantGemXp(s, 10000), []);
   assert.deepEqual(reload(s).gemInstances, s.gemInstances);
   const normal = itemFor(s, 'Rusted Sword');
@@ -208,7 +208,7 @@ test('实际装备加成可突破 20 级，训练仍按基础等级累计经验�
   });
   equip(s, normal);
   assert.equal(effectiveGemLevel(s), 20);
-  assert.equal(supportBonuses(s).attackSpeed, 1.44);
+  assert.equal(supportBonuses(s).attackSpeed, .44);
 });
 
 test('等级边界限定在每张真实成长表内，多重打击的两项增益与点伤效果独立取值', () => {
@@ -304,7 +304,7 @@ test('最终属性暂停的辅助不会残留速度或宝石来源，主技能�
   const inactive = getStats(game);
   assert.equal(inactive.gemLayout.mainActive, true);
   assert.deepEqual(inactive.gemLayout.active, []);
-  assert.equal(supportBonuses(game, inactive).castSpeed, 1);
+  assert.equal(supportBonuses(game, inactive).castSpeed, 0);
   assert.equal(supportSource(game, 'faster-casting', inactive), null);
   assert.equal(linkedGemLevel(game, 'faster-casting', inactive), null);
 
@@ -314,7 +314,7 @@ test('最终属性暂停的辅助不会残留速度或宝石来源，主技能�
   game.inventory.push(amulet);
   equip(game, amulet);
   const active = getStats(game);
-  assert.ok(supportBonuses(game, active).castSpeed > 1);
+  assert.ok(supportBonuses(game, active).castSpeed > 0);
   assert.ok(active.interval < inactive.interval);
 
   linkSupports(game, []);

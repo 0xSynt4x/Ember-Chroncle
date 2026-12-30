@@ -54,7 +54,7 @@ test('a PoB brand keeps its source-backed lifetime and schedules repeated single
   assert.equal(brand.kind, 'brand');
   assert.equal(brand.sourceId, instance.id);
   assert.equal(brand.duration, 5);
-  assert.equal(brand.interval, Math.max(.25, stats.interval));
+  assert.equal(brand.interval, stats.interval);
   assert.equal(brand.status, 'active');
 
   const actionsAtPlacement = state.enemy.actions;

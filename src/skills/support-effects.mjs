@@ -36,7 +36,7 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
   if(gem.id==='divine-sentinel')return `召唤生物范围效果 +${w.minionSupport.divineSentinel.areaOfEffectPct}% · 最大生命提高 ${signed(w.minionSupport.lifePct-b.minionSupport.lifePct)} · 生成哨兵时随机获得六种圣堂光环之一`;
   const L={
     force:()=>`每第3次近战攻击伤害 总增 +${Math.round(w.ruthless*100)}%`,
-    haste:()=>`攻击速度 ${signed((w.attackSpeed||1)/(b.attackSpeed||1)-1)}`,
+    haste:()=>`攻击速度 ${signed((w.attackSpeed||0)-(b.attackSpeed||0))}`,
     precision:()=>`暴击率 ${signed(w.crit-b.crit)}${w.multi>b.multi?` · 倍率 ${signed(w.multi-b.multi)}`:''}`,
     guard:()=>`击中回复生命 ${w.lifeOnHit-b.lifeOnHit}`,
     leech:()=>`满血时伤害 总增 ${signed(w.fullLifeMore-1)}`,
@@ -64,7 +64,7 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
     'unbound-ailments':()=>`异常伤害 总增 ${rel(w.ailmentMore,b.ailmentMore)} · 异常持续 ${rel(w.ailmentDuration,b.ailmentDuration)}`,
     'vile-toxins':()=>`中毒伤害 总增 ${rel(w.poisonMore,b.poisonMore)} · 每层中毒令击中伤害 总增 ${pct(w.poisonHitMorePerStack)}，最多 ${w.poisonHitStackLimit} 层`,
     'crit-damage':()=>`暴击倍率 ${signed(w.multi-b.multi)}`,
-    'faster-casting':()=>`施法速度 ${signed((w.castSpeed||1)/(b.castSpeed||1)-1)}`,
+    'faster-casting':()=>`施法速度 ${signed((w.castSpeed||0)-(b.castSpeed||0))}`,
     'minion-damage':()=>`召唤生物伤害 总增 ${rel(w.minionSupport.damageMore,b.minionSupport.damageMore)} · 最大生命 ${rel(w.minionSupport.lifeMore,b.minionSupport.lifeMore)} · 伤害提高 ${signed(w.minionSupport.damagePct-b.minionSupport.damagePct)}`,
     'minion-life':()=>`召唤生物最大生命 总增 ${rel(w.minionSupport.lifeMore,b.minionSupport.lifeMore)} · 生命提高 ${signed(w.minionSupport.lifePct-b.minionSupport.lifePct)}`,
     'minion-speed':()=>`移动速度 ${signed(w.minionSupport.movementSpeed-b.minionSupport.movementSpeed)} · 攻击速度 ${signed(w.minionSupport.attackSpeed-b.minionSupport.attackSpeed)} · 施法速度 ${signed(w.minionSupport.castSpeed-b.minionSupport.castSpeed)}`,

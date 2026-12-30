@@ -37,7 +37,7 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
     group('进攻', [
       row('平均单次伤害', n1(s.damage), `单次伤害构成：${partText}`, 'pob-avg'),
       row('攻击/施法速度', `${speed.toFixed(2)}/秒`, `间隔 ${(s.interval || 0).toFixed(2)} 秒 · 攻击速度加成 ${p1(s.attackSpeed)} · 施法速度加成 ${p1(s.castSpeed)}`),
-      row('暴击率', p1(s.critChance), `暴击率 ${p1(s.critChance)}（3.19 无封顶）`),
+      row('暴击率', p1(s.effectiveCritChance ?? s.critChance), `有效暴击率 ${p1(s.effectiveCritChance ?? s.critChance)} = 暴击率 ${p1(s.critChance)} × 命中率 ${p1(s.hitChance)}（攻击暴击要过确认掷骰，3.19 无封顶）`),
       row('暴击倍率', `${Math.round((s.critMulti || 1.5) * 100)}%`, `暴击倍率 ${(s.critMulti || 1.5).toFixed(2)} 倍`),
       row('命中率', p1(s.hitChance), `命中值 ${n(s.accuracy)}，对当前区域命中率 ${p1(s.hitChance)}`),
       row('直击 DPS', n(s.dps), `直击 DPS ${n(s.dps)}（含暴击期望）`),
@@ -77,7 +77,7 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
       res('coldResistance', '冰霜抗性', 'pob-cold', 'maxColdResistance'),
       res('lightningResistance', '闪电抗性', 'pob-lightning', 'maxLightningResistance'),
       res('chaosResistance', '混沌抗性', 'pob-chaos', 'maxChaosResistance'),
-      row('移动速度', p1(s.movementSpeed), `移动速度加成 ${p1(s.movementSpeed)}；普通怪群首击抢先 ${(s.packLead||0).toFixed(2)} 秒（移速按一半计入，上限 0.5 秒/技能间隔一半，零头累计，首领不吃）`),
+      row('移动速度', p1(s.effectiveMovementSpeed ?? s.movementSpeed), `移动速度加成 ${p1(s.effectiveMovementSpeed ?? s.movementSpeed)}；普通怪群首击抢先 ${(s.packLead||0).toFixed(2)} 秒（移速按一半计入，上限 0.5 秒/技能间隔一半，零头累计，首领不吃）`),
     ]) +
     `</aside>`;
 }

@@ -1497,7 +1497,7 @@ function totemCritFactor(r){
   if(!r.critChance||(!r.totemCritChancePct&&!r.totemCritMulti))return 1;
   const baseChance=r.critChance/(1+r.critChancePct);
   const chance=Math.min(1,r.critChance+baseChance*(r.totemCritChancePct||0));
-  const multiplier=Math.max(1.5,r.critMulti+(r.totemCritMulti||0));
+  const multiplier=Math.max(1,r.critMulti+(r.totemCritMulti||0));
   return (1+chance*(multiplier-1))/(1+r.critChance*(r.critMulti-1));
 }
 
@@ -2441,10 +2441,11 @@ function tickMinionArmy(s,r,record){
     const onslaught=unit.onslaughtUntil>s.elapsed ? .2 : 0;
     const virulence=unit.conditions?.virulence;
     const reaperBuff=unit.special?.reaper?.consumeBuff;
-    const supportActionSpeed=(caster?actionSupport.castSpeed:actionSupport.attackSpeed)||1;
     const supportModeSpeed=(caster||unit.attackMode==='melee'?actionSupport.speed:1)||1;
     const recentSummon=createdRecently(s,unit);
+    // Faster Attacks/Casting increased speed joins the minion pool.
     const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught+
+      (caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)+
       (recentSummon?r.minionRecentAttackCastSpeedPct||0:0)+
       (caster?support.castSpeed||0:support.attackSpeed||0)+(fresh?(support.freshMeat?.adrenalineSpeed||0):0)+
       (feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0)+
@@ -2453,7 +2454,7 @@ function tickMinionArmy(s,r,record){
       (unit.whisperUntil>s.elapsed?.5:0)+
       (unit.arcaneSurgeUntil>s.elapsed?.1*(unit.arcaneSurgeEffect||1):0)+
       allyFrenzyCount(s,unit)*.04)*
-      (1+(unit.sourceAttackSpeed||0))*supportActionSpeed*supportModeSpeed;
+      (1+(unit.sourceAttackSpeed||0))*supportModeSpeed;
     const actionSpeed=allyActionSpeed(s,r,unit,speed);
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
       (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
