@@ -109,14 +109,14 @@ export function socketBoardHtml(state, item, {
       // read-only (it lives inside a card already).
       const gemAttrs = mode === 'overlay'
         ? ` data-drop="gem-socket" data-item-id="${escapeHtml(item.id)}" data-index="${index}" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`
-          + (instance ? ` data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击拿起，或拖到仓库卸下"`
+          + (instance ? ` data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}"`
             : orphan ? ` data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="宝石数据已缺失，点击清除失效引用"` : '')
         : '';
       return `<span class="${cls}" style="--x:${x};--y:${y}" data-color="${escapeHtml(color)}"${gemAttrs}>${disc}</span>`;
     }
     const base = `style="--x:${x};--y:${y}" data-slot="${escapeHtml(slot)}" data-item-id="${escapeHtml(item.id)}" data-index="${index}" data-color="${escapeHtml(color)}" data-drop="gem-socket" data-occupied-by="${instance ? escapeHtml(instance.id) : ''}"`;
     if (instance) {
-      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击拿起，或拖到仓库卸下" aria-label="拿起 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
+      return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="socket" data-gem-tile="${escapeHtml(instance.definitionId)}" data-gem-instance="${escapeHtml(instance.id)}" aria-label="拿起 ${escapeHtml(gemTitle(instance, definition))}">${disc}</button>`;
     }
     if (orphan) {
       return `<button type="button" class="${cls}" ${base} data-action="gem-unsocket" data-orphan-gem="${escapeHtml(instanceId)}" data-gem-note="宝石数据已缺失，点击清除失效引用" aria-label="清除失效的宝石引用，空出${escapeHtml(slotName)}第 ${index + 1} 孔">${disc}</button>`;

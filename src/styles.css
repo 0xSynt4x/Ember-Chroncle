@@ -531,7 +531,10 @@ button.gem-picker-cell:hover{border-color:var(--gold)}
   @media(max-width:600px){.support-panel .support-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.offline-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.talent-route-tools>label{align-items:flex-start;flex-direction:column}.talent-route-tools input{inline-size:100%;flex:auto}}
   @media(max-width:360px){.support-panel .support-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.main-column:has(.gem-grid) .gem-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
-.gem-card{display:grid;gap:8px;box-sizing:border-box;width:min(320px,calc(100vw - 48px));min-width:0}
+/* Gem card 320 + tooltip padding 32 + border 2 = 354: the old 340 cap
+   overflowed by 14px and grew a horizontal scrollbar at the card bottom. */
+.equipment-tooltip.gem-tooltip{box-sizing:border-box;width:min(354px,calc(100vw - 16px));max-inline-size:min(354px,calc(100vw - 16px));overflow-x:hidden}
+.gem-card{display:grid;gap:8px;box-sizing:border-box;width:min(320px,100%);max-width:100%;min-width:0}
 .gem-card .hover-name{display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:15px;font-weight:600;max-inline-size:none;overflow-wrap:anywhere}
 .gem-card-level{margin-inline-start:auto;color:var(--gold);font-size:12px;border:1px solid var(--gold-soft);border-radius:8px;padding:0 7px;line-height:18px}
 .gem-chips{display:flex;flex-wrap:wrap;gap:4px}

@@ -113,7 +113,7 @@ const gemTitle = (instance, definition) =>
 // shown by the shared custom hover system — never a native title, so the
 // two never stack. Covers definitions outside the catalogue lists too,
 // at the instance's own level/quality.
-export function gemInstanceTip(state, instanceId, icon = () => '', note = '', stats) {
+export function gemInstanceTip(state, instanceId, icon = () => '', stats) {
   const instance = gemInstance(state, instanceId);
   if (!instance) return '';
   const definition = GEM_DEFINITIONS[instance.definitionId];
@@ -132,7 +132,6 @@ export function gemInstanceTip(state, instanceId, icon = () => '', note = '', st
     ${model?.description ? `<p class="gem-effect">${escapeHtml(model.description)}</p>` : ''}
     ${model?.statLines.length ? `<p class="gem-effect">${model.statLines.map(escapeHtml).join('<br>')}</p>` : ''}
     ${model?.qualityLines.length ? `<div class="gem-card-note">${model.qualityLines.map(escapeHtml).join('<br>')}</div>` : ''}
-    ${note ? `<div class="gem-card-status">${escapeHtml(note)}</div>` : ''}
   </div>`;
 }
 
@@ -199,7 +198,7 @@ function renderWarehouseTile(group) {
   // Tile shows only the gem icon (level badge on the disc) and the copy
   // count; name/requirements live in the hover tooltip.
   const expanded = pickerDefinitionId === definitionId;
-  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" data-gem-instance="${escapeHtml(top.id)}" data-gem-note="${copies.length} 颗，点击展开选择，或拖到孔上装入">
+  return `<button type="button" class="gem-inventory-instance gem-warehouse-tile gem-tile-${colorClass[color]}${focusedGemId === top.id || expanded ? ' selected' : ''}" data-instance-id="${escapeHtml(top.id)}" data-id="${escapeHtml(top.id)}" data-gem-tile="${escapeHtml(definitionId)}" data-drag-gem="${escapeHtml(top.id)}" data-gem-from="warehouse" data-action="gem-group" data-definition-id="${escapeHtml(definitionId)}" aria-expanded="${expanded}" aria-label="${escapeHtml(name)} ${levels}，${copies.length} 颗" data-gem-instance="${escapeHtml(top.id)}">
     ${gemDiscHtml(top, definition, {small:true})}
     ${copies.length > 1 ? `<span class="gem-count-badge" aria-label="${copies.length} 颗">×${copies.length}</span>` : ''}
   </button>`;
@@ -219,7 +218,7 @@ function renderPicker(state, groups) {
       : `data-action="gem-focus" data-id="${escapeHtml(instance.id)}"`;
     // Cell shows only the gem icon with its level badge; quality and
     // requirement stay in the hover tooltip.
-    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" data-gem-instance="${escapeHtml(instance.id)}" data-gem-note="点击选中或拖到孔上">
+    return `<button type="button" class="gem-picker-cell${focusedGemId === instance.id ? ' selected' : ''}" data-instance-id="${escapeHtml(instance.id)}" data-drag-gem="${escapeHtml(instance.id)}" data-gem-from="warehouse" data-gem-tile="${escapeHtml(instance.definitionId)}" ${action} aria-label="${escapeHtml(gemTitle(instance, definition))}" data-gem-instance="${escapeHtml(instance.id)}">
       ${gemDiscHtml(instance, definition, {small:true})}
     </button>`;
   });

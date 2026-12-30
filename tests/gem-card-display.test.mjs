@@ -24,8 +24,10 @@ test('all gem cards omit the unlock-level line and keep a non-empty effect', () 
 test('gem card and name styles cannot truncate or overflow', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const rule = selector => css.match(new RegExp(`\\${selector}\\{([^}]*)\\}`))?.[1] || '';
-  // 卡片宽度必须给 tooltip 的 padding 留位，不能用 min-width 顶出容器。
-  assert.match(rule('.gem-card'), /width:min\(320px,calc\(100vw - 48px\)\)/);
+  // 卡片 320 + tooltip 左右 padding 32 + 边框 2 = 354，悬浮框上限
+  // 必须给足 354，否则溢出 14px 底部出横向滚动条（2026-12-30 实机报）。
+  assert.match(rule('.gem-card'), /width:min\(320px,100%\);max-width:100%/);
+  assert.match(rule('.equipment-tooltip.gem-tooltip'), /width:min\(354px,calc\(100vw - 16px\)\).*overflow-x:hidden/);
   assert.doesNotMatch(rule('.gem-card'), /min-width:min\(/);
   assert.match(rule('.gem-effect'), /overflow-wrap:anywhere/);
   // 技能目录已删；仓库 44px、小仓库格 52px，无名称/说明文字行。
