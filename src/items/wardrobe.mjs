@@ -28,6 +28,24 @@ import {hasSocketedGems} from './socket-layout.mjs';
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
 const kind=i=>WEAPON_TYPES[i.weaponType]?.name||(isRingSlot(i.slot)?'戒指':slotName(i.slot));
+// 装备类型中文（弹窗基底下类型行）：图标细长的双手剑（如腐蚀之刃）
+// 光看基底名分不清是匕首还是双手剑，类型必须写明。细剑与单手剑
+// 同 type，按无力量需求区分（与占格判定同口径）。
+export const BASE_TYPE_ZH={
+  'One Handed Axe':'单手斧','Two Handed Axe':'双手斧',
+  'One Handed Mace':'单手锤','Two Handed Mace':'双手锤',
+  'One Handed Sword':'单手剑','Two Handed Sword':'双手剑',
+  Bow:'弓',Wand:'魔杖',Staff:'长杖',Sceptre:'权杖',Dagger:'匕首',
+  Claw:'爪',Shield:'盾牌',Quiver:'箭袋',Helmet:'头盔',
+  'Body Armour':'胸甲',Gloves:'手套',Boots:'鞋子',Belt:'腰带',
+  Amulet:'项链',Ring:'戒指',
+};
+export function baseTypeZh(item){
+  const def=baseDefinition(item);
+  if(!def)return kind(item)||'';
+  if(def.type==='One Handed Sword'&&!def.requirements?.str)return '细剑';
+  return BASE_TYPE_ZH[def.type]||kind(item)||'';
+}
 const number=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:3});
 const fmt=(stat,v)=>RATIO_STATS.includes(stat)?`${number.format(v*100)}%`:number.format(v);
 const label=a=>officialModLine(STAT_NAMES[a.stat]||a.stat,
@@ -398,7 +416,7 @@ function plate(s,i,caption,{esc,detail,advanced=false,slot,pool,showSockets=fals
   const baseLine=['rare','unique'].includes(i.rarity)?i.baseName:'';
   const shownSpecial=advanced?special:special.filter(status=>['已腐化','镜像'].includes(status));
   return `<section class="plate ${i.rarity}${compareLabel?` plate-${compareLabel==='已装备'?'equipped':'new'}`:''}" aria-label="${esc(caption)}"><header>
-    <h3>${esc(nameLine)}</h3>${baseLine&&baseLine!==nameLine?`<div class="plate-base">${esc(baseLine)}</div>`:''}</header>
+    <h3>${esc(nameLine)}</h3>${baseLine&&baseLine!==nameLine?`<div class="plate-base">${esc(baseLine)}</div>`:''}<div class="plate-type">${esc(baseTypeZh(i))}</div></header>
   <div class="foundation">
   ${properties}
   ${requirementHtml}

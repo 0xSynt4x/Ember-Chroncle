@@ -38,8 +38,10 @@ export const stashDisplayPos=item=>posOf(item);
 export const stashDataPos=(cols,page,x,y)=>({page,x,y});
 
 // 显示布局：Map<id,{page,x,y}>。坐标在显示范围内且不重叠的原样显示；
-// 超出当前列数或重叠的回退到同页空位（不够则向下溢出行，横向永不溢出），不改存档坐标。
-export function displayLayout(items,cols){
+// 超出列数/行数或重叠的回退到空位（本页放不下顺延到后续页），
+// 不改存档坐标。行界必须守：越界物品会被格阵 overflow 裁掉一截，
+// 看起来像占格少了（双手剑 2×4 显示成 2×3）。
+export function displayLayout(items,cols,rows=Infinity){
   const display=new Map(),occupied=new Set(),deferred=[];
   const mark=(page,x,y,w,h)=>{for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)occupied.add(`${page}:${x+dx},${y+dy}`);};
   const free=(page,x,y,w,h)=>{
@@ -48,20 +50,22 @@ export function displayLayout(items,cols){
   };
   for(const item of items){
     const {w,h}=itemSize(item),p=posOf(item);
-    if(p.x>=0&&p.x+w<=cols&&p.y>=0&&free(p.page,p.x,p.y,w,h)){
+    if(p.x>=0&&p.x+w<=cols&&p.y>=0&&p.y+h<=rows&&free(p.page,p.x,p.y,w,h)){
       display.set(item.id,p);mark(p.page,p.x,p.y,w,h);
     }else deferred.push(item);
   }
   for(const item of deferred){
     const {w,h}=itemSize(item),p=posOf(item);
     let spot=null;
-    for(let y=0;!spot;y++)for(let x=0;x+w<=cols;x++)if(free(p.page,x,y,w,h)){spot={page:p.page,x,y};break;}
+    for(let page=p.page;!spot;page++)
+      for(let y=0;y+h<=rows&&!spot;y++)for(let x=0;x+w<=cols;x++)
+        if(free(page,x,y,w,h)){spot={page,x,y};break;}
     display.set(item.id,spot);mark(spot.page,spot.x,spot.y,w,h);
   }
   return display;
 }
-export const bagLayout=s=>displayLayout(containerItems(s,'bag'),BAG_COLS);
-export const stashLayout=(s,cols)=>displayLayout(containerItems(s,'stash'),cols);
+export const bagLayout=s=>displayLayout(containerItems(s,'bag'),BAG_COLS,BAG_ROWS);
+export const stashLayout=(s,cols)=>displayLayout(containerItems(s,'stash'),cols,STASH_ROWS);
 export const bagPageCount=s=>Math.max(BAG_PAGES,dataBagPageCount(s));
 export const stashPageCount=s=>Math.max(STASH_MIN_PAGES,dataStashPageCount(s));
 // 格数随加页增长（容量条口径）；BAG_CELLS 是 8 页基准值。

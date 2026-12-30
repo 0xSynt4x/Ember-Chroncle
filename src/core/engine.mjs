@@ -8269,7 +8269,10 @@ export function perform(s,type,p={}){
       const slot=equipmentTarget(s,item,p.slot);
       const alternate=slot==='offhand'&&item.slot==='weapon'||isRingSlot(slot)&&isRingSlot(item.slot);
       if(!SLOTS.some(s=>s.id===slot)||slot!==item.slot&&!alternate)return outcome(false,'这件装备不能放入该槽位。');
-      if(slot==='offhand'&&!compatibleHands(s.equipment.weapon,item))return outcome(false,'箭袋需要弓，盾牌需要空手或单手武器。双持需要两把单手武器，法杖只能与法杖搭配。');
+      if(slot==='offhand'&&!compatibleHands(s.equipment.weapon,item))return outcome(false,
+        baseDefinition(s.equipment.weapon)?.twoHanded&&baseDefinition(item)?.type==='Shield'
+          ?`当前主手是双手武器（${s.equipment.weapon.baseName}），不能配盾牌；换单手武器或空手才能装备盾牌。`
+          :'箭袋需要弓，盾牌需要空手或单手武器。双持需要两把单手武器，法杖只能与法杖搭配。');
       const removeOffhand=slot==='weapon'&&!compatibleHands(item,s.equipment.offhand);
       if(removeOffhand&&s.equipment.weapon&&s.inventory.length>=effectiveBagLimit(s))return outcome(false,'更换主手需要同时卸下副手，请先腾出一个位置。');
       const requirements=wearRequirements(s,item,slot);
