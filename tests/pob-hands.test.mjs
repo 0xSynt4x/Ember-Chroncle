@@ -144,7 +144,7 @@ test('弓与箭袋配套，预览和换装同步切换技能、卸下不兼容�
   s.level = 4;
   const bow = s.equipment.weapon;
   const bowGemId=bow.sockets.gemIds.find(Boolean);
-  assert.equal(s.gemInstances[bowGemId].definitionId,'split');
+  assert.equal(s.gemInstances[bowGemId].definitionId,'pob-burning-arrow');
   const quiver = addItem(s, 'Serrated Arrow Quiver');
   const shield = addItem(s, 'Goathide Buckler');
   const dagger = addItem(s, 'Glass Shank');
@@ -160,7 +160,7 @@ test('弓与箭袋配套，预览和换装同步切换技能、卸下不兼容�
   swap(s, quiver, 'offhand', /箭袋/);
   swap(s, shield);
   swap(s, bow);
-  assert.deepEqual(activeDefinitionIds(s),['split']);
+  assert.deepEqual(activeDefinitionIds(s),['pob-burning-arrow']);
   assert.equal(s.equipment.weapon.sockets.gemIds[0],bowGemId);
   assert.equal(s.equipment.offhand, null);
   assert.ok(s.inventory.includes(shield));

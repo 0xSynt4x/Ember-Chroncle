@@ -747,9 +747,13 @@ export function createGame(classId='ranger',seed=Number(Date.now())>>>0){
     const f=generateFlask(()=>random(s),1,uid(s,'flask'));f.baseId=baseId;f.name=flaskBase(baseId).name;f.rarity='normal';f.affixes=[];
     s.flasks[i].flask=f;s.flasks[i].charges=flaskChargesMax(f);Object.assign(s.flasks[i],defaultFlaskConfig(f));
   }
-  const starterAttr={warrior:'strength',ranger:'dexterity',witch:'intelligence',duelist:'strength',templar:'strength',shadow:'dexterity',scion:'strength'}[classId];
-  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>isGemAvailable(g.id)&&!isSealedGemVariant(g.id)&&!post319GemVersion(g.id)&&g.id!==rule.skill&&(g.unlockLevel||99)<=12&&(g.tags||[]).includes(starterAttr));
-  for(const gem of starterPool.slice(0,4))createGemInstance(s,gem.id);
+  // 开局职业宝石（2026-12-31 用户纠正）：只给职业对应属性颜色、
+  // 需求等级 1 的可获取 3.19 宝石各 1 颗 1 级，不是全部宝石。
+  // 纯职业一色、混合职业两色、贵族三色；职业初始技能已镶嵌在
+  // 起始武器上，仓库里另有一颗同名 1 级。
+  const starterColors={warrior:['red'],ranger:['green'],witch:['blue'],duelist:['red','green'],templar:['red','blue'],shadow:['green','blue'],scion:['red','green','blue']}[classId]||[];
+  const starterPool=[...SKILLS,...SUPPORTS].filter(g=>g.unlockLevel===1&&isGemAvailable(g.id)&&!isSealedGemVariant(g.id)&&!post319GemVersion(g.id)&&(gemDefinition(g.id)?.attributeColors||[]).some(color=>starterColors.includes(color)));
+  for(const gem of starterPool)createGemInstance(s,gem.id);
   // Sync the skill/quality projection so a matching starter socket colour
   // shows its +10 quality bonus from the first frame, not after an action.
   syncSkillProjection(s);

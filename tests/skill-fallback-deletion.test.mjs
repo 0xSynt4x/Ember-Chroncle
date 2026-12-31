@@ -27,7 +27,7 @@ function gemWeapon(s,type,skillId){
 
 test('换上无技能石装备取消自动释放，不回退职业技能或武器普攻',()=>{
   const s=createGame('duelist',42);
-  assert.equal(s.skillId,'cleave');
+  assert.equal(s.skillId,'double');
   const bow=plainWeapon(s);
   assert.equal(previewSwap(s,bow,'weapon').skillId,null);
   assert.match(itemDetail(s,bow,'weapon',esc).html,/自动释放将取消/);
@@ -77,7 +77,7 @@ test('卸下主动宝石取消自动释放，重新镶嵌恢复该技能',()=>{
   assert.equal(getStats(s).dps,0);
   const socketed=perform(s,'gem-socket',{slot:'weapon',index:0,id:gemId});
   assert.equal(socketed.ok,true);
-  assert.equal(s.skillId,'cleave');
+  assert.equal(s.skillId,'double');
 });
 
 test('镶宝石装备所有售卖入口都拒绝，先卸宝石才可卖',()=>{
