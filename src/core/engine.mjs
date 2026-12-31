@@ -292,6 +292,7 @@ function clusterMiscSignature(s,stats){
     s.alchemistGeniusUntil>s.elapsed?1:0,
     (s.channelSeconds||0)>=1?1:0,
     (s.channelSeconds||0)>=2?1:0,
+    (s.infusionUntil||0)>s.elapsed?1:0,
     s.intensityStacks||0,
     e?.hp>0?1:0,
     s.smokeCloudUntil>s.elapsed?1:0,
@@ -436,6 +437,8 @@ function needsRefresh(s,stats){
   if(stats.rareOrUniqueEnemyNearby!==undefined&&stats.rareOrUniqueEnemyNearby!==Boolean(s.enemy?.isBoss&&s.enemy.hp>0))return true;
   const blindReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   if(stats.enemyBlindEvasionReduction!==blindReduction)return true;
+  if(stats.panelFullLifeActive!==undefined&&stats.panelFullLifeActive!==Boolean(s.playerHp>=stats.maxHp||stats.countAsFullLife))return true;
+  if(stats.panelChilledActive!==undefined&&stats.panelChilledActive!==Boolean(s.enemy?.chillTime>0))return true;
   if(stats.targetOffenseConditionSignature!==undefined&&stats.targetOffenseConditionSignature!==targetOffenseSignature(s))return true;
   if(stats.recentChecks?.some(({key,seconds,active})=>active!==recently(s,key,seconds)))return true;
   if(stats.enemyCursedActive!==undefined&&stats.enemyCursedActive!==enemyCursed(s,s.enemy))return true;
@@ -1573,7 +1576,8 @@ function detonateArmedMines(s, contexts, recordDamage) {
       for (let detonation = 0; detonation < detonations; detonation++) {
         let pulseSupport = support;
         const scale = (1 + perDetonation * priorMines)
-          * (doublePerMine && random(s) < Math.min(1, doublePerMine * armedTotal) ? 2 : 1);
+          * (doublePerMine && random(s) < highImpactDoubleDamageChance(
+            doublePerMine, armedTotal - priorMines) ? 2 : 1);
         if (scale !== 1)
           pulseSupport = {...support, hitMore:(support.hitMore || 1) * scale,
             deploymentDamageScale:(support.deploymentDamageScale || 1) * scale};
@@ -2997,6 +3001,118 @@ function calculateStats(s,inactiveEquipment={},context){
     result.crueltyMore=1+(s.crueltyMorePct||0);
   // Lifetap: the supported skill's cost is paid in life instead of mana.
   if(support.cost?.payLife)result.lifetapCost=1;
+  // Event channels the kill/hit paths settle (Innervate buff on
+  // shocked kill, Ice Bite frenzy on frozen kill, Behead stolen mod,
+  // Ancestral Call spirit strikes as extra pack targets at the same
+  // .25-per-target rate as strikeAdditionalTargets, Shockwave area).
+  if(support.innervate?.onShockedKill){
+    result.innervateOnShockedKill=1;
+    result.innervateDurationMs=support.innervate.durationMs||8000;
+  }
+  if(support.charges?.onFrozenKillFrenzy)
+    result.iceBiteFrenzyChance=support.charges.onFrozenKillFrenzy;
+  if(support.beheadStolenDurationMs||support.behead?.stolenDurationMs){
+    result.beheadStolenDurationMs=support.beheadStolenDurationMs
+      ||support.behead.stolenDurationMs;
+    result.beheadRefreshChance=support.beheadRefreshChance
+      ||support.behead.refreshChance||0;
+  }
+  if(support.spiritStrikes&&skill.tags.includes('近战'))
+    result.packExtraMultiplier=(result.packExtraMultiplier||0)
+      +support.spiritStrikes*.25; // extra-target range only finds targets, never scales damage
+  if(support.trigger?.shockwave&&skill.tags.includes('近战'))
+    result.packExtraMultiplier=(result.packExtraMultiplier||0)+.25;
+  // Item Quantity/Rarity supports are not sealed (2026-12-31
+  // decision): their killed-monster drop bonuses join the same
+  // player IIQ/IIR pools equipment uses, online and offline.
+  if(support.drops?.quantity)
+    result.itemQuantity=(result.itemQuantity||0)+support.drops.quantity;
+  if(support.drops?.rarity)
+    result.itemRarity=(result.itemRarity||0)+support.drops.rarity;
+  // Proliferation radius has no coordinates in the pack model: the
+  // ailment already rides the shared pack ailment set, so radius
+  // grants the same .25 pack-coverage share other spread sources
+  // use (ignite/freeze spread), never a new damage coefficient.
+  if(support.elementalAilmentDurationPct)
+    result.elementalAilmentDurationPct+=support.elementalAilmentDurationPct;
+  {
+    const aoeScale=Math.sqrt(Math.max(0,1+(result.areaOfEffectPct||0)));
+    const elementalShare=support.proliferation?.elementalRadius
+      ?.25*support.proliferation.elementalRadius/15*aoeScale:0;
+    const igniteShare=support.proliferation?.igniteRadius
+      ?.25*support.proliferation.igniteRadius/20*aoeScale:0;
+    if(support.proliferation?.elementalRadius)
+      result.elementalProliferationRadius=support.proliferation.elementalRadius;
+    if(support.proliferation?.igniteRadius)
+      result.igniteProliferationRadius=support.proliferation.igniteRadius;
+    // Same ailment spread sources overlap: take the larger coverage,
+    // never stack elemental+ignite proliferation into double share.
+    result.packExtraMultiplier=(result.packExtraMultiplier||0)
+      +Math.min(.5,Math.max(elementalShare,igniteShare));
+  }
+  // Infused Channelling: bonuses fold the 10% Infusion more into
+  // support.damage unconditionally; gate it on the real threshold
+  // state (continuous channelling or the 6s Infusion window).
+  result.infusionDamageFactor=1;
+  if(support.infused?.thresholdMs){
+    const threshold=support.infused.thresholdMs/1000;
+    const active=(s.channelSeconds||0)>=threshold
+      ||(s.infusionUntil||0)>s.elapsed;
+    result.infusionActive=active?1:0;
+    result.infusionThresholdSeconds=threshold;
+    if(active){
+      result.infusionDamageFactor=(1+.1*(1+(result.infusionEffectPct||0)))/1.1;
+      s.infusionUntil=s.elapsed+(support.infused.durationMs||6000)/1000;
+      if(result.movementSpeedWithInfusionPct)
+        result.movementSpeed=(result.movementSpeed||0)
+          +result.movementSpeedWithInfusionPct;
+    }else result.infusionDamageFactor=1/(1+.1*(1+(result.infusionEffectPct||0)));
+    if((s.channelSeconds||0)>0&&support.hitTakenMore)
+      result.infusionHitTakenMore=support.hitTakenMore;
+  }
+  if(support.knockback?.chance){
+    result.knockbackChance=(result.knockbackChance||0)
+      +support.knockback.chance;
+    result.knockbackDistancePct=(result.knockbackDistancePct||0)
+      +(support.knockback.distancePct||0);
+  }
+  // Fist of War: while the exert-like interval is ready the slam's
+  // area pool carries the big-hit area; the hit path consumes it.
+  if(support.fist){
+    const fistShare=1/Math.max(1,Math.ceil(
+      (support.fist.intervalMs||1800)/1000/Math.max(.01,result.interval||1)));
+    result.fistPanelShare=fistShare;
+    result.areaOfEffectPct+=(support.fist.areaPct||0)*fistShare;
+  }
+  // Archmage (3.19): mana cost equals 5% of unreserved mana (quality
+  // less-cost applies), and the skill gains added lightning equal to
+  // 75% of that cost. The bonuses object's flat added-lightning rows
+  // for Archmage are interpolation placeholders, not a flat grant:
+  // subtract exactly those source fields before adding the real one,
+  // so other added-lightning supports keep their contribution.
+  if(support.cost?.unreservedManaPct){
+    const unreserved=Math.max(0,result.manaCap||0);
+    const cost=Math.ceil(unreserved*support.cost.unreservedManaPct
+      *(support.cost.manaMore||1));
+    result.manaCost=cost;result.gemManaCost=cost;
+    result.archmageCost=cost;
+    const pct=support.archmage?.addedLightningPctOfCost||0;
+    if(pct&&support.addedLightning){
+      let subMin=0,subMax=0;
+      for(const effect of support.sourceEffects||[]){
+        if(effect.effectId!=='SupportArchmage')continue;
+        for(const field of effect.fields||[]){
+          if(field.stat==='global_minimum_added_lightning_damage')subMin+=field.value||0;
+          if(field.stat==='global_maximum_added_lightning_damage')subMax+=field.value||0;
+        }
+      }
+      const added=cost*pct;
+      support.addedLightning={
+        min:Math.max(0,(support.addedLightning.min||0)-subMin)+added,
+        max:Math.max(0,(support.addedLightning.max||0)-subMax)+added};
+      result.archmageAddedLightning=added;
+    }
+  }
   // Cluster folds that read linked-support fields (repeat count, extra
   // chains) run here, after supportBonuses resolves them.
   if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
@@ -3390,6 +3506,9 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   const sourceInc=result.sourceSkillIncreasedDamage||{};
   const globalIncrease=1+generalDamagePct+conditionalChilledHitIncrease+(isMinion?0:result.damageWithHitsPct)+(support.increased?.all||0)+(support.increased?.spell||0)*(isSpell?1:0)+(support.increased?.melee||0)*(isMelee?1:0)+(support.increased?.projectile||0)*(skill.tags.includes('投射物')?1:0)
+    +(support.increased?.attack||0)*(isAttack?1:0)
+    +(support.increased?.area||0)*(skill.tags.includes('范围')?1:0)
+    +(support.increased?.brand||0)*(skill.tags.includes('烙印')?1:0)
     +(sourceInc.all||0)+(isAttack?sourceInc.attack||0:0)+(isSpell?sourceInc.spell||0:0)
     +(isMelee?sourceInc.melee||0:0)+(skill.tags.includes('投射物')?sourceInc.projectile||0:0)
     +(skill.tags.includes('范围')?sourceInc.area||0:0);
@@ -3492,7 +3611,7 @@ function calculateStats(s,inactiveEquipment={},context){
   // skills keep the equipment +gem-level power ratio.
   result.skillMultiplier=(weaponSkill?result.weaponMultiplier
     :nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))
-    *support.damage*(1-map.lessDamage);
+    *support.damage*result.infusionDamageFactor*(1-map.lessDamage);
   // Generic more damage and Frenzy more damage are damage multipliers,
   // not hit-only: they scale ailments and native DoTs exactly as they
   // scale the hit (typedDamage already carries moreDamagePct; the
@@ -3539,11 +3658,14 @@ function calculateStats(s,inactiveEquipment={},context){
   if(nativeDot){
     const type=nativeDot.type||'chaos',isElement=['fire','cold','lightning'].includes(type);
     const increased=baseDamagePct+(result[`${type}Pct`]||0)+(result[`${type}DotPct`]||0)+(skill.tags.includes('范围')?result.areaPct:0)+(nativeDot.spellDamage&&!isMinion?result.spellDamagePct:0)+(nativeDot.projectileDamage?result.projectilePct:0)+(isElement?result.elementalDamagePct:0)+result.dotPct+
-      (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0)
+      (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)
+      +(support.increased?.attack||0)*(isAttack?1:0)
+      +(support.increased?.area||0)*(skill.tags.includes('范围')?1:0)
+      +(support.increased?.brand||0)*(skill.tags.includes('烙印')?1:0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0)
       +(sourceInc.all||0)+(sourceInc[type]||0)+(sourceInc.dot||0)+(type==='fire'?sourceInc.burn||0:0)
       +(skill.tags.includes('范围')?sourceInc.area||0:0)+(nativeDot.spellDamage?sourceInc.spell||0:0)
       +(nativeDot.projectileDamage?sourceInc.projectile||0:0)+(isElement?sourceInc.elemental||0:0);
-    let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1)*(support.dotTyped?.[type]||1);
+    let more=support.damage*result.infusionDamageFactor*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1)*(support.dotTyped?.[type]||1);
     more*=(1+(result[`${type}MorePct`]||0))*(isElement?1+(result.elementalMorePct||0):1)*(type==='physical'?1+(result.physicalDotMorePct||0):1);
     // Malevolence dot final-more and aura spell final-more channels.
     more*=1+(result.dotMorePct||0);
@@ -3593,11 +3715,13 @@ function calculateStats(s,inactiveEquipment={},context){
     const increased=baseDamagePct+(result.chaosPct||0)+result.dotPct
       +(skill.tags.includes('范围')?result.areaPct:0)
       +(skill.tags.includes('投射物')?(result.projectilePct||0)+(support.increased?.projectile||0):0)
-      +(support.increased?.all||0)+(support.increased?.chaos||0)+(support.increased?.dot||0);
-    const more=support.damage*(1-map.lessDamage)*(support.dotMore||1)
+      +(support.increased?.all||0)+(support.increased?.chaos||0)+(support.increased?.dot||0)
+      +(support.increased?.attack||0)*(isAttack?1:0)
+      +(support.increased?.area||0)*(skill.tags.includes('范围')?1:0);
+    const more=support.damage*result.infusionDamageFactor*(1-map.lessDamage)*(support.dotMore||1)
       *(support.more?.chaos||1)*(support.moreTyped?.chaos||1)
       *(support.dotTyped?.chaos||1)*(1+(result.moreDamagePct||0))
-      *result.frenzyMoreFactor*(1+(result.chaosMorePct||0));
+      *result.frenzyMoreFactor*(1+(result.chaosMorePct||0))*(1+(result.dotMorePct||0));
     result.decayRate=Math.max(0,support.decayDps*skill.power
       *Math.max(0,1+increased)*more*dotMultiplier(result,'chaos'));
   }
@@ -3719,7 +3843,7 @@ function calculateStats(s,inactiveEquipment={},context){
     result.decayRate*=result.crueltyMore;
   }
   result.activeAilmentScale = ailmentScale;
-  result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage)
+  result.activeDotScale = skill.power * support.damage * result.infusionDamageFactor * (1 - map.lessDamage)
     * genericMoreFactor;
   if(isAttack&&!isMinion)result.skillMultiplier*=1+result.rageAttackMore;
   result.plaguePoisonMore=s.plagueIncubatingUntil>s.elapsed?(s.plaguePoisonMore||1):1;
@@ -3819,6 +3943,11 @@ function calculateStats(s,inactiveEquipment={},context){
       // same additive pool instead of dividing a second time.
       result.warcryCooldownBase=baseCooldown;
       result.warcryCooldownRecoveryPool=recovery;
+      // Urgent Orders: supported warcries have -2 seconds to cooldown
+      // (flat, after recovery scaling, never below zero).
+      if(support.cooldownModifierMs)
+        result.cooldown=Math.max(0,result.cooldown
+          -support.cooldownModifierMs/1000);
     }
   }
   if(skill.id==='pob-brand-recall'){
@@ -3971,7 +4100,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const critMultiForDps=result.elementalOverload?1:result.critMulti;
   let repeatScale=0;
   for(let n=1;n<=15;n++){
-    const third=n%3===0;
+    const third=n%(support.ruthlessPeriod||3)===0;
     // Plume of Pursuit: only the final repeat crits (and always does).
     const crit=result.noCrit?0:(result.plumeFinalRepeatCrit&&skill.tags.includes('法术')
       ?1/Math.max(1,support.repeat||1):result.effectiveCritChance);
@@ -4040,7 +4169,7 @@ function calculateStats(s,inactiveEquipment={},context){
           const sequence=Math.min(result.mineLimitTotal||Infinity,
             Math.ceil((result.mineDetonateThreshold||perThrow)/perThrow)*perThrow);
           deployDamageFactor*=(1+perDetonation*(sequence-1)/2)
-            *(1+Math.min(1,doublePerMine*sequence));
+            *highImpactExpectedFactor(doublePerMine,sequence);
         }
       }
     }else{
@@ -4106,7 +4235,22 @@ function calculateStats(s,inactiveEquipment={},context){
     hp:1,maxHp:1,ailments:[]};
   const critExpect=1+(result.elementalOverload||result.noCrit?0
     :result.effectiveCritChance)*(critMultiForDps-1);
+  // Panel conditions: Damage on Full Life counts while life is full
+  // (or counted as full), Hypothermia while the live enemy is chilled,
+  // Fist of War at its steady-state boosted share of attacks.
+  const panelConditionFactor=(support.fullLifeMore>1
+      &&(s.playerHp>=result.maxHp||result.countAsFullLife)
+      ?support.fullLifeMore:1)
+    *(support.chilledMore>1&&s.enemy?.chillTime>0?support.chilledMore:1)
+    *(support.fist?.damageMore>1
+      ?1+(support.fist.damageMore-1)*(result.fistPanelShare||1)
+        /Math.max(1,repeats)
+      :1);
+  result.panelConditionFactor=panelConditionFactor;
+  result.panelFullLifeActive=Boolean(s.playerHp>=result.maxHp||result.countAsFullLife);
+  result.panelChilledActive=Boolean(s.enemy?.chillTime>0);
   const avgHitRaw=result.typedDamage*result.skillMultiplier*skill.power
+    *panelConditionFactor
     *support.hitMore*(result.socketedDoubleDamage?2:1)
     *(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor
     *deployDamageFactor*critExpect*(1+result.hitDoubleChance);
@@ -4140,7 +4284,22 @@ function calculateStats(s,inactiveEquipment={},context){
   result.vaalSoulGate=vaalBaseId&&context?.instance?{
     baseId:vaalBaseId,baseName:skillForId(vaalBaseId)?.name||vaalBaseId,
     soulCost:vaalSoulCost(s,context.instance.id)}:null;
-  result.dps=panelActive?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance):0;
+  // Shockwave panel expectation: sustained triggers refill once per
+  // second, so the triggered hit's share of hit DPS is its base-
+  // damage ratio times min(1, 1/hitsPerSecond) at 100% chance.
+  let shockwavePanelFactor=1;
+  if(support.trigger?.shockwave&&skill.tags.includes('近战')){
+    const grant=(support.grantedEffects||[])
+      .find(entry=>['SupportShockwave','SupportVoidShockwave'].includes(entry.supportEffectId));
+    const level=Math.max(1,grant?.level||20);
+    const ratio=(1.6+(level-1)/19)/Math.max(.01,result.weaponMultiplier||1);
+    const hitsPerSecond=repeats*deployCount/Math.max(.001,deployInterval);
+    shockwavePanelFactor=1+ratio*Math.min(
+      Math.min(1,support.trigger.shockwave),
+      1/Math.max(.001,hitsPerSecond*Math.max(.001,result.hitChance)));
+    result.shockwavePanelFactor=shockwavePanelFactor;
+  }
+  result.dps=panelActive?round(result.typedDamage*panelConditionFactor*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance*shockwavePanelFactor):0;
   if(isMinion&&result.minionSpec){
     // Summon panel DPS is the minion army's own DPS at full capacity
     // (same spawn/action/damage formulas as live combat), settled
@@ -4184,7 +4343,40 @@ function calculateStats(s,inactiveEquipment={},context){
     // (totem less, Blastchain average) scales the rates, and each
     // DoT type settles through enemy resistance like outgoing().
     const hitsPerSecond=repeats*deployCount/Math.max(.001,deployInterval||1);
-    const dotScale=deployDamageFactor*(1+(result.enemyDamageTakenPct||0));
+    // Cruelty steady state: after the first hit the buff is up, so
+    // panel DoT carries the expected magnitude from the panel hit
+    // against an ordinary monster of the area (combat formula),
+    // unless the live buff already multiplied ailmentRates above.
+    const hitsPerSecondForDot=repeats*deployCount/Math.max(.001,deployInterval||1);
+    let panelCrueltyMore=1;
+    if(support.crueltyOnHit&&!result.crueltyMore){
+      const maxAilmentScale=Math.max(1,support.fullLifeMore||1,
+        1+(support.ruthless||0),support.fist?.damageMore||1);
+      const magnitude=Math.min(.4,5/6*Math.pow(
+        Math.max(0,(result.triggerBase||0)*maxAilmentScale)
+        /Math.max(1,monsterStats(panelArea,false,
+          s.activeMap?0:s.riftTier,!!s.activeMap).maxHp),.2)
+        *(1+(support.crueltyEffectPct||0)));
+      const uptime=Math.min(1,(support.crueltyDurationMs||4000)/1000
+        *hitsPerSecondForDot*Math.max(0,result.hitChance));
+      panelCrueltyMore=1+magnitude*uptime;
+    }
+    result.panelCrueltyMore=panelCrueltyMore;
+    const ruthlessPeriod=support.ruthlessPeriod||0;
+    const ruthlessDotFactor=ruthlessPeriod
+      ?1+(support.ruthless||0)/ruthlessPeriod:1;
+    const ruthlessBleedFactor=ruthlessPeriod
+      ?1+((1+(support.ruthless||0))*(1+(support.ruthlessAilment||0))-1)
+        /ruthlessPeriod:1;
+    result.ruthlessDotFactor=ruthlessDotFactor;
+    result.ruthlessBleedFactor=ruthlessBleedFactor;
+    const fistDotFactor=support.fist?.damageMore>1
+      ?1+(support.fist.damageMore-1)*(result.fistPanelShare||1):1;
+    result.fistDotFactor=fistDotFactor;
+    const fistPanelFactor=support.fist?.damageMore>1
+      ?1+(support.fist.damageMore-1)*(result.fistPanelShare||1)
+        /Math.max(1,repeats):1;
+    const dotScale=deployDamageFactor*(panelConditionFactor/fistPanelFactor)*(1+(result.enemyDamageTakenPct||0))*panelCrueltyMore;
     const critEff=result.elementalOverload||result.noCrit?0:result.effectiveCritChance;
     const critScale=1+.5*critEff;
     const ailDur=support.ailmentDuration||1;
@@ -4255,6 +4447,9 @@ function calculateStats(s,inactiveEquipment={},context){
       }
       if(result.decayRate>0)parts.decay=result.decayRate*dotScale*result.dotMitigation.chaos;
     }
+    parts.poison*=ruthlessDotFactor*fistDotFactor;
+    parts.bleed*=ruthlessBleedFactor*fistDotFactor;
+    parts.ignite*=ruthlessDotFactor*fistDotFactor;
     result.dotDpsParts=Object.fromEntries(Object.entries(parts)
       .map(([k,v])=>[k,round(Math.max(0,v))]));
     result.dotDps=round(Object.values(result.dotDpsParts).reduce((a,v)=>a+v,0));
@@ -5271,6 +5466,27 @@ function killEnemy(s,stats,context){
   if(e.shockTime>0)s.recentShockedKills=[...(s.recentShockedKills||[]).filter(at=>s.elapsed-at<4),s.elapsed];
   // Herald of Thunder: killing a shocked enemy creates a storm (6s).
   if(e.shockTime>0&&stats.heraldThunderStorm)s.heraldStormUntil=s.elapsed+6;
+  // Innervate: killing a shocked enemy grants Innervation (the added
+  // lightning channel reads s.innervatedUntil in supportBonuses).
+  if(playerKill&&e.shockTime>0&&stats.innervateOnShockedKill)
+    s.innervatedUntil=Math.max(s.innervatedUntil||0,
+      s.elapsed+(stats.innervateDurationMs||8000)/1000);
+  // Ice Bite: chance to gain a Frenzy Charge on killing a frozen enemy.
+  if(playerKill&&shattered&&stats.iceBiteFrenzyChance&&s.charges?.enabled
+      &&random(s)<Math.min(1,stats.iceBiteFrenzyChance))
+    grantSkillCharge(s.charges,'frenzy');
+  // Behead: killing a rare enemy steals one of its modifiers for 20s
+  // into the same stolen-mod pool Headhunter uses (uniqueSystems).
+  if(playerKill&&(e.rarity==='rare'||e.pack?.wasRare)
+      &&stats.beheadStolenDurationMs&&e.monsterMods?.length){
+    s.uniqueSystems??={stolen:[]};
+    s.uniqueSystems.stolen??=[];
+    const mod=e.monsterMods[Math.floor(random(s)*e.monsterMods.length)];
+    s.uniqueSystems.stolen.push({mods:[mod],
+      until:s.elapsed+stats.beheadStolenDurationMs/1000});
+    if(s.uniqueSystems.stolen.length>40)
+      s.uniqueSystems.stolen.splice(0,s.uniqueSystems.stolen.length-40);
+  }
   // Cluster misc on-kill channels.
   {
     const skill=skillFor(s);
@@ -5915,7 +6131,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   // not hit-only: ailments from those hits scale with them too.
   const ailmentScale=damageRoll*repeatScale*(support.deploymentDamageScale||1)*
     (support.fullLifeMore>1&&fullLife?support.fullLifeMore:1)*
-    (support.ruthless&&actionCount%3===0?1+support.ruthless:1);
+    (support.ruthless&&actionCount%(support.ruthlessPeriod||3)===0?1+support.ruthless:1);
   // Cruelty: hits grant the player Cruelty for 4 seconds; its more
   // Damage over Time is (5/6)*(hit/enemy max life)^0.2 scaled by
   // increased Cruelty effect, capped at 40% (3.19). Minions cannot
@@ -5979,7 +6195,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     const seconds=(fx.poisonDuration ?? 2)*duration
       *(1+stats.poisonDurationPct+(stats.ailmentDurationPct||0))
       *(1-(stats.poisonDurationLessPct||0))/(1+stats.poisonFaster);
-    let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale*(1+curseAilmentFaster(s,e));
+    let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale;
+    if(support.fist?.ailmentDamageMore&&s.fistBoostedUntil===s.elapsed)poisonRate*=support.fist.ailmentDamageMore;
     if((triggeredPoison||vinedPoison)&&
         !ailmentEligibleAmount(stats,'poison',stats.damageParts)){
       // Panel rate only counts native poison types; a triggered spell
@@ -6038,8 +6255,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       *(1-(stats.bleedDurationLessPct||0))/(1+stats.bleedFaster);
     let bleedRate=stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1)*(1+curseAilmentFaster(s,e));
     // Ruthless: bleeding inflicted by the Ruthless hit deals more damage.
-    if(support.ruthlessAilment&&actionCount%3===0)
+    if(support.ruthlessAilment&&actionCount%(support.ruthlessPeriod||3)===0)
       bleedRate*=1+support.ruthlessAilment;
+    if(support.fist?.ailmentDamageMore&&s.fistBoostedUntil===s.elapsed)
+      bleedRate*=support.fist.ailmentDamageMore;
     if(e.maimUntil>s.elapsed&&stats.bleedDamageVsMaimedPct){
       const pool=1+(stats.baseDamagePct||0)+(stats.bleedPct||0)+(stats.physicalPct||0)+(stats.dotPct||0);
       bleedRate*=(pool+stats.bleedDamageVsMaimedPct)/pool;
@@ -6089,7 +6308,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         *(1+stats.igniteDurationPct+stats.elementalAilmentDurationPct+(stats.ailmentDurationPct||0))
         *(1-(stats.igniteDurationLessPct||0))/(1+stats.igniteFaster);
       const alreadyIgnited=e.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
-      let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale*(1+curseAilmentFaster(s,e));
+      let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale;
+    if(support.fist?.ailmentDamageMore&&s.fistBoostedUntil===s.elapsed)igniteRate*=support.fist.ailmentDamageMore;
       if(suffering.ignite&&!(igniteRate>0)){
         // All damage counts toward the ignite base under Shared Suffering.
         const totalParts=Object.values(stats.damageParts).reduce((a,v)=>a+v,0);
@@ -6997,8 +7217,19 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(exert.packExtra&&hit===0)
     s.pendingExertPackExtra=(s.pendingExertPackExtra||0)+exert.packExtra;
   multiplier*=1+warcryDamageTaken(s,e,stats,isAttack);
+  // Fist of War: the first slam hit after the interval is boosted
+  // (damage + ailment more, area already in the stats pool); using it
+  // restarts the interval. Repeats of the same use are not boosted.
+  let fistBoosted=false;
+  if(support.fist?.damageMore&&skill.tags.includes('近战')
+      &&s.elapsed>=(s.fistReadyAt||0)){
+    fistBoosted=true;
+    multiplier*=support.fist.damageMore;
+    s.fistReadyAt=s.elapsed+(support.fist.intervalMs||1800)/1000;
+    s.fistBoostedUntil=s.elapsed;
+  }
   // Ruthless: every third use of the skill hits much harder.
-  if(support.ruthless&&actionCount%3===0){
+  if(support.ruthless&&actionCount%(support.ruthlessPeriod||3)===0){
     multiplier*=1+support.ruthless;
     if(stats.ruthlessIntimidateSeconds)
       e.intimidateUntil=Math.max(e.intimidateUntil||0,
@@ -7189,6 +7420,19 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   if(stats.frenzyChargeOnUniqueHitChance&&e.isBoss&&s.charges?.enabled
       &&random(s)<stats.frenzyChargeOnUniqueHitChance)
     grantSkillCharge(s.charges,'frenzy');
+  // Power Charge on Critical / Endurance Charge on Melee Stun support
+  // channels (stun grant settles in the stun block below).
+  if(crit&&support.charges?.onCritPower&&s.charges?.enabled
+      &&random(s)<Math.min(1,support.charges.onCritPower))
+    grantSkillCharge(s.charges,'power');
+  // Behead: hitting a rare/unique enemy may refresh stolen modifiers.
+  if(stats.beheadRefreshChance&&(e.isBoss||e.rarity==='rare')
+      &&s.uniqueSystems?.stolen?.length
+      &&random(s)<Math.min(1,stats.beheadRefreshChance)){
+    const until=s.elapsed+(stats.beheadStolenDurationMs||20000)/1000;
+    for(const entry of s.uniqueSystems.stolen)
+      if(entry.until>s.elapsed)entry.until=Math.max(entry.until,until);
+  }
   if(crit&&stats.powerChargeOnWandCritChance&&s.charges?.enabled
       &&s.equipment.weapon?.weaponType==='wand'
       &&random(s)<stats.powerChargeOnWandCritChance)
@@ -7277,8 +7521,11 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     if(stats.energyShieldOnHit)s.barrier=Math.min(stats.barrierMax,s.barrier+stats.energyShieldOnHit);
     if(e.hp>0){
       const stunChance=2*actualDamage/(e.maxHp*Math.max(.1,1-stats.stunThresholdReduction));
-      if(stunChance>=.2&&random(s)<stunChance){
-        let duration=.35*(1+stats.stunDuration)
+      const ruthlessStun=support.ruthlessStunMs
+        &&actionCount%(support.ruthlessPeriod||3)===0;
+      if(ruthlessStun||stunChance>=.2&&random(s)<stunChance){
+        let duration=ruthlessStun?support.ruthlessStunMs/1000
+          :.35*(1+stats.stunDuration)
           *(crit?1+(stats.critStunDurationPct||0):1)
           *(1+(stats.twoHandStunDurationMorePct||0));
         if(stats.doubleStunDurationChance>0&&random(s)<Math.min(1,stats.doubleStunDurationChance))duration*=2;
@@ -7295,6 +7542,9 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
             rollChargeEvent(s.charges,'meleeStun',stats,()=>random(s));
             if(stats.fortifyOnMeleeStunChance>0&&random(s)<Math.min(1,stats.fortifyOnMeleeStunChance))grantFortification(s,stats);
             if(stats.enduranceChargeOnMeleeStunChance>0&&s.charges?.enabled&&random(s)<Math.min(1,stats.enduranceChargeOnMeleeStunChance))grantSkillCharge(s.charges,'endurance');
+            if(support.charges?.onMeleeStunEndurance&&s.charges?.enabled
+                &&random(s)<Math.min(1,support.charges.onMeleeStunEndurance))
+              grantSkillCharge(s.charges,'endurance');
           }
         }
       }
@@ -7367,6 +7617,39 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     triggerUniqueOnslaught(s,'cull');
     if(support.cullRecovery&&e.hp<=e.maxHp*support.culling)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*support.cullRecovery);
     const cullDamage=e.hp;e.hp=0;e.critKillMark=false;recordDamage(e,'cull',cullDamage);
+  }
+  // Knockback Support: chance on hit pushes the enemy back in the
+  // distance model (base 5 units, scaled by increased knockback
+  // distance); the enemy then spends time closing again, which is
+  // the spatial effect in this abstraction. Bosses resist by the
+  // same distance cap every push source uses.
+  if(stats.knockbackChance&&e.hp>0
+      &&random(s)<Math.min(1,stats.knockbackChance))
+    e.distance=Math.min(40,(e.distance??30)
+      +5*(1+(stats.knockbackDistancePct||0)));
+  // Shockwave Support: melee hits trigger Shockwave (stored uses by
+  // support level, 1s refill) dealing (160-260)% of base attack
+  // damage in an area around the enemy; pack coverage rides
+  // packExtraMultiplier, the leader takes the triggered hit itself.
+  if(support.trigger?.shockwave&&isAttack&&skill.tags.includes('近战')
+      &&e.hp>0&&random(s)<Math.min(1,support.trigger.shockwave)){
+    const grant=(support.grantedEffects||[])
+      .find(entry=>['SupportShockwave','SupportVoidShockwave'].includes(entry.supportEffectId));
+    const level=Math.max(1,grant?.level||20);
+    const cap=1+Math.floor((level-1)/5);
+    const refill=Math.max(0,Math.floor(
+      (s.elapsed-(s.shockwaveRefillAt??s.elapsed))));
+    s.shockwaveUses=Math.min(cap,(s.shockwaveUses??cap)+refill);
+    if(refill)s.shockwaveRefillAt=s.elapsed;
+    if(s.shockwaveUses>0){
+      s.shockwaveUses--;
+      if(s.shockwaveUses===cap-1)s.shockwaveRefillAt=s.elapsed;
+      const basePct=1.6+(level-1)*(1/19);
+      const ratio=basePct/Math.max(.01,stats.weaponMultiplier||1);
+      const waveRaw=Math.max(1,Math.round(actualDamage*ratio));
+      const wave=Math.min(e.hp,waveRaw); // actualDamage already mitigated; do not mitigate twice
+      if(wave>0){e.hp=Math.max(0,e.hp-wave);recordDamage(e,'direct',wave);}
+    }
   }
   return {crit, actualDamage};
 }
@@ -7967,8 +8250,12 @@ function focusedBallistaInfo(context) {
 function totemInfoForContext(context, stats, support) {
   const member = contextSupportMember(context, Object.keys(TOTEM_SUPPORTS));
   if (!member) return null;
+  // Qualification: Earthbreaker only converts slams, Spell/Ballista
+  // Totem only their eligible hosts (unique crab totem is item-granted
+  // and already gated by its socket).
+  if (member.definition.id !== 'unique-crab-totem'
+      && !canSupport(member.definition, context.definition)) return null;
   const skill = context.skill;
-  // A native deployment skill is never re-converted by a totem support.
   if (isAncestorTotemId(skill.id) || skill.tags.includes('图腾')
       || skill.tags.includes('烙印') || skill.tags.includes('陷阱')
       || skill.tags.includes('地雷')) return null;
@@ -9396,7 +9683,8 @@ function advanceGameLoop(s,seconds){
           }
           continue;
         }
-        if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.inspiration?.threshold)
+        if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.inspiration?.threshold
+            &&random(s)<Math.min(1,actionSupport.inspiration.chance??1))
           noteInspirationMana(s,actionSupport.inspiration,actionStats.manaCost);
         // Lifetap: spending life on the supported skill accumulates
         // toward the threshold that grants the Lifetap buff.
@@ -9610,6 +9898,9 @@ function advanceGameLoop(s,seconds){
             s.recent.shockEnemy=s.elapsed;
           }
         }
+        // Punishment: cursed enemy is debilitated for 2s when it hits you.
+        if(e.curseGems?.['pob-punishment']?.until>s.elapsed)
+          e.debilitateUntil=Math.max(e.debilitateUntil||0,s.elapsed+2);
         const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.8+random(s)*.4,.8+random(s)*.4):stats.enemyHitLucky?Math.max(.8+random(s)*.4,.8+random(s)*.4):.8+random(s)*.4;
         const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*enemyRoll;
         const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
@@ -9656,6 +9947,7 @@ function advanceGameLoop(s,seconds){
           partsStats={...stats,armourForReduction:doubled};
         }
         const parts=incomingParts(s,partsStats,hitRaw,physicalBlock,spellBlock,suppressed,projectileBlock);
+        if(stats.infusionHitTakenMore){parts.attack*=stats.infusionHitTakenMore;parts.spell*=stats.infusionHitTakenMore;}
         // Perquil's Toe: lightning damage of enemies hitting you is Lucky
         // (the spell portion carries the area element in this model).
         if(stats.enemyLightningLucky&&regionElement(s)==='lightning'&&parts.spell>0){

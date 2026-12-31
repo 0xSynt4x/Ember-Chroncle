@@ -550,7 +550,10 @@ export function calculateAilmentRates({ packets = [], skill = {}, support = {}, 
   };
 
   const increased = support.increased || {};
-  const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct);
+  const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct)
+    + (isAttack ? signed(increased.attack) : 0)
+    + (tags.includes('范围') ? signed(increased.area) : 0)
+    + (tags.includes('烙印') ? signed(increased.brand) : 0);
   const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore)
     * (1 + signed(result.dotMorePct))
     * (skill?.tags?.includes('法术') ? 1 + signed(result.spellMorePct) : 1);

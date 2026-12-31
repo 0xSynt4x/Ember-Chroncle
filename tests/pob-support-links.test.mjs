@@ -155,8 +155,8 @@ test('Hextouch triggers a free hex; 3.19 reduced duration, quality curse effect'
 test('Cast while Channelling preserves remainder and triggered spell penalty through JSON state', () => {
   const [channel, spell] = pair('cyclone', 'fireball', 'cast-while-channelling');
   const state = {};
-  assert.equal(spell.damage, 0.8);
-  assert.equal(spell.increased.all, 0.1);
+  assert.equal(spell.damage, 0.7); // 3.19 CwC: triggered spells 30% less
+  assert.equal(spell.nonDamagingAilmentEffect, 0.1); // 3.19 CwC quality
   assert.deepEqual(advancePobSupportEvent(channel, state, {type: 'channel', now: 310, elapsedMs: 310}).linked, []);
   const restored = JSON.parse(JSON.stringify(state));
   const tick = {type: 'channel', now: 960, elapsedMs: 650};

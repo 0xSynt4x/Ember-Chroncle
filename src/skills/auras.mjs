@@ -345,7 +345,13 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
   stats.auraHeraldCount = 0;
   stats.minionReservationActive = minion?.available !== false;
 
-  if (minion && (minion.manaPercent || minion.lifePercent)) {
+  const eternalUp = persistentSkills.some(selected =>
+    selected.blessing?.type === 'eternal' && !selected.pauseReason);
+  if (eternalUp && minion && (minion.manaPercent || minion.lifePercent)) {
+    stats.minionReservationActive = false;
+    stats.suspendedMinionReservation = true;
+  }
+  if (minion && (minion.manaPercent || minion.lifePercent) && !eternalUp) {
     const lifeEfficiency = 1 + stats.lifeReservationEfficiency;
     const manaEfficiency = 1 + (stats.manaReservationEfficiency || 0);
     const auraMore = stats.supremeEgo && minion.aura ? 1.4 : 1;

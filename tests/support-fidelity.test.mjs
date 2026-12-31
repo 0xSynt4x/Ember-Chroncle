@@ -123,7 +123,8 @@ test('ailment, duration, culling and fortify channels use independent fields',()
   assert.equal(b.dotMore,1+39/100);assert.equal(b.duration,.75);assert.equal(b.culling,.1);
   assert.equal(b.cullRecovery,0);
   const fortify=state('cleave',['fortify']);setGemInstanceProgress(fortify,'fortify',{quality:20});
-  const f=supportBonuses(fortify);assert.equal(f.fortify,1);assert.equal(f.fortifyDuration,1.2);
+  const f=supportBonuses(fortify);assert.equal(f.fortify,1);assert.equal(f.fortifyDuration,1); // 3.19 Fortify quality is attack damage, not duration
+  assert.equal(f.increased.attack,.1);
   // Fortify's ailment bonus arrives through the inherited melee hit base; the
   // ailmentMore channel is reserved for ailment-only gems so it is never doubled.
   assert.equal(f.more.melee,1.19);assert.equal(f.ailmentMore,1);

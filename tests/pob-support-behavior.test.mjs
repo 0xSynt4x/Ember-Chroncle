@@ -128,7 +128,7 @@ const examples = {
   SupportArcaneSurge: [1, {'more.spell': 1.21, 'arcaneSurge.threshold': 15, 'increased.spell': 0.1, 'arcaneSurge.durationMs': 4000, 'manaRegenPct': 0.3}],
   SupportInfusedChannelling: [1, {'damage': 1.265, 'hitTakenMore': 0.92}],
   SupportVolley: [1, {'additionalProjectiles': 2, 'projectileMore': 0.88, 'increased.projectile': 0.2}],
-  SupportSpellCascade: [1, {'cascade.perSide': 1, 'damage': 0.6, 'areaOfEffectMore': 0.75, 'areaOfEffectPct': 0.1}],
+  SupportSpellCascade: [1, {'cascade.perSide': 1, 'damage': 0.6, 'areaOfEffectMore': 0.75, 'areaOfEffectPct': 0.425}], // (1+.1+.8)*.75-1
   SupportAncestralCall: [1, {'spiritStrikes': 2, 'damage': 0.81, 'increased.melee': 0.1}],
   SupportSummonPhantasm: [1, {'minionSupport.phantasm.killChance': 0.6, 'minionSupport.phantasm.limit': 5, 'minionSupport.phantasm.physicalDamageMinPerActive': 2, 'minionSupport.phantasm.physicalDamageMaxPerActive': 3, 'minionSupport.phantasm.ownsGhosts': 1, 'minionSupport.phantasm.durationMs': 15000, 'minionSupport.phantasm.rareUniqueHitChance': 0.2}],
   SupportMirageArcher: [1, {'mirage.damageMore': 0.6, 'mirage.attackSpeedMore': 0.4, 'mirage.enabled': 1, 'mirage.onHit': 1, 'requiresBow': 1, 'increased.attack': 0.1, 'mirage.durationMs': 4000}],
@@ -138,7 +138,7 @@ const examples = {
   SupportBonechill: [1, {'chillEffectPct': 0.25, 'more.cold': 1.05, 'bonechill.hits': 1, 'bonechill.areas': 1, 'chill.durationPct': 0.2}],
   SupportMultipleTotems: [1, {'totem.double': 1, 'totem.extraLimit': 2, 'totem.damageMore': 0.6, 'totem.placementSpeedPct': 0.2}],
   SupportEnergyLeech: [1, {'energyShieldLeech': 0.015, 'damage': 1.265, 'increased.all': 0.1}],
-  SupportIntensify: [1, {'areaDamageMore': 1.1, 'areaOfEffectMore': 0.85, 'areaOfEffectPct': 0.3, 'increased.area': 0.1}],
+  SupportIntensify: [1, {'areaDamageMore': 1.1, 'areaOfEffectMore': 0.85, 'areaOfEffectPct': 0.105, 'increased.area': 0.1}],
   SupportUnleash: [1, {'seals.intervalMs': 900, 'seals.limit': 3, 'seals.damageMore': 0.5, 'increased.spell': 0.1}],
   SupportCloseCombat: [1, {'more.melee': 1.25, 'combatRush.travelSpeedMore': 1.2, 'combatRush.enabled': 1, 'increased.melee': 0.1, 'combatRush.durationMs': 2000}],
   SupportShockwave: [1, {'trigger.shockwave': 1, 'increased.melee': 0.1}],
@@ -193,7 +193,7 @@ const examples = {
   SupportOverexertion: [1, {'damage': 1.254, 'increased.attack': 0.2}],
   SupportExpertRetaliation: [1, {'cooldownRecoveryMore': 1.5, 'retaliationWindowPct': 0.2}],
   SupportRupture: [1, {'rupture.damageTakenMore': 1.2, 'rupture.timeMore': 1.25, 'rupture.onCritBleed': 1, 'crit': 0.2}],
-  SupportGreaterSpellCascade: [1, {'cascade.sideways': 1, 'damage': 0.7, 'areaOfEffectMore': 0.7, 'areaOfEffectPct': 0.1, 'cascade.perSide': 1}],
+  SupportGreaterSpellCascade: [1, {'cascade.sideways': 1, 'damage': 0.7, 'areaOfEffectMore': 0.7, 'areaOfEffectPct': 0.89, 'cascade.perSide': 1}], // (1+.1+1.6)*.7-1
   SupportEclipse: [1, {'activeGemLevel': 1, 'activeGemQuality': 4, 'localGemXpPct': 1}],
   SupportInvertTheRules: [1, {'invertResistanceChance': 0.35, 'increased.elemental': 0.1}],
   SupportCastOnWardBreak: [1, {'more.spell': 0.7, 'cooldownRecoveryPct': 0.1, 'cooldownSeconds': 1, 'storedUses': 1, 'trigger.only': 1, 'increased.spell': 0.1, 'trigger.onWardBreak': 1}],

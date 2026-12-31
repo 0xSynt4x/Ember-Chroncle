@@ -391,7 +391,7 @@ export const POB_SUPPORT_STAT_RULES = {
   'manaweave_cost_equals_%_unreserved_mana': rule('fraction', 'cost.unreservedManaPct'),
   'base_cooldown_speed_+%': rule('fraction', 'cooldownRecoveryPct'),
   'support_added_cooldown_count_if_not_instant': rule('add', 'extraCooldownUses', 'nonInstant'),
-  'support_ancestral_slam_big_hit_damage_with_hits_and_ailments_+%_final': rule('more', 'fist.damageMore'),
+  'support_ancestral_slam_big_hit_damage_with_hits_and_ailments_+%_final': rule('more', 'fist.damageMore,fist.ailmentDamageMore'),
   'support_ancestral_slam_big_hit_area_+%': rule('fraction', 'fist.areaPct'),
   'ancestral_slam_interval_duration': rule('set', 'fist.intervalMs'),
   'support_ancestral_slam_big_hit_max_count': rule('set', 'fist.limit'),
