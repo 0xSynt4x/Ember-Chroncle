@@ -5,6 +5,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {GEM_NAMES_ZH} from '../data/gem-names-zh.mjs';
 import {GEM_DESC_ZH} from '../data/gem-desc-zh.mjs';
+import {ACTIVE_GEM_DESC_ZH} from '../data/active-gem-desc-zh.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
@@ -566,6 +567,7 @@ const persistentById=new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem=>[gem.id,gem]));
     const persistent=persistentById.get(definition.id);
     if(persistent?.name)runtime.name=persistent.name;
     runtime.description=persistent?.description
+      ??ACTIVE_GEM_DESC_ZH[definition.id]
       ??('主动技能：'+(runtime.tags.length?runtime.tags.join('、'):'无标签')+'。');
     SKILLS.push(runtime);
     existingIds.add(definition.id);
