@@ -388,16 +388,21 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   // damage reduction (armour + additional, after the 90% cap).
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,overwhelm:fx.overwhelm||0,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
-  // Flesh and Stone sand stance blinds nearby enemies instead of the
-  // non-nearby -15% hit taken (settled via sandBlind accuracy/evasion).
-  const sand = 1;
+  // Flesh and Stone sand stance: nearby pack members are blinded
+  // (sandBlind accuracy/evasion) and distant members' attacks deal
+  // less damage (sandAttackHitTaken, attack portion only); the pack
+  // abstraction settles both halves at once. Fungal ground enemies
+  // deal 10% less damage with everything.
+  const sandAttack = Math.max(0, 1 + (r.sandAttackHitTaken || 0));
+  const fungalLess = Math.max(0, 1 - (r.enemyDamageDealtLessPct || 0));
   // Call of the Void: chilled enemy's hit lessens by half the chill effect.
   const chillLess=r.callOfVoidChillLess&&s.enemy?.chillTime>0
     ?Math.max(0,1-(s.enemy.chill||0)/2):1;
-  const byType=parts=>Object.fromEntries(damageTypes.map(type=>{
+  const byType=(parts,isAttack)=>Object.fromEntries(damageTypes.map(type=>{
     const modifier = type === 'physical' ? r.arcticPhysicalHitTaken : type === 'fire' ? r.arcticFireHitTaken : 0;
     const arctic = 1 + (modifier || 0);
-    let amount=(parts[type] || 0) * (1 - mitigated.reductions[type]) * arctic * sand * chillLess;
+    let amount=(parts[type] || 0) * (1 - mitigated.reductions[type]) * arctic
+      * (isAttack ? sandAttack : 1) * fungalLess * chillLess;
     // Reduced <type> Damage taken (corruption implicits): less taken of
     // that type after resistance, both attack and spell portions.
     amount *= Math.max(0, 1 - (r[type + 'DamageTakenLessPct'] || 0));
@@ -414,7 +419,7 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
     }
     return [type,amount];
   }));
-  const attackByType=byType(attackParts),spellByType=byType(spellParts);
+  const attackByType=byType(attackParts,true),spellByType=byType(spellParts,false);
   // Suppression prevents a fraction of the spell portion (50% base).
   if(suppressed)for(const type of damageTypes)
     spellByType[type]*=1-suppressionFraction(r);

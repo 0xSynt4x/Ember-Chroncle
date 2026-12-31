@@ -350,6 +350,13 @@ export function uniqueStatesStats(s, skill, result) {
   const now = s.elapsed;
   const tags = skill?.tags ?? [];
   const isAttack = tags.includes('攻击');
+  // Ground-on-block sources are standing flags: ground bodies are
+  // permanent while the source is equipped (2026-12-31 decision), so
+  // applyGroundStats settles them without waiting for a block.
+  const groundOnBlock = findLines(s, LINES.groundOnBlock)[0];
+  if (groundOnBlock?.match[1] === 'Consecrated') result.consecratedOnBlock = 1;
+  if (groundOnBlock?.match[1] === 'Desecrated') result.desecratedOnBlock = 1;
+  if (has(s, LINES.tarOnBlock)) result.tarOnBlock = 1;
 
   // Alternative charges (stacks in charges.mjs).
   const brutal = altChargeCount(s.charges, 'brutal');
@@ -946,10 +953,13 @@ export function uniqueStatesOnIgnite(s, ctx) {
 export function uniqueStatesOnBlock(s, stats, ctx) {
   if (s.charges?.sources.losePowerOnBlock) loseAllCharges(s.charges, 'power');
   const ground = findLines(s, LINES.groundOnBlock)[0];
-  // Consecrated Ground has a true channel; Desecrated Ground (Lightbane
-  // Raiment) has no enemy-side channel in this model and stays remaining.
+  // Both grounds also settle permanently from the standing flags in
+  // uniqueStatesStats; the timed creation keeps the creation trigger
+  // (and linger/arcane-surge side effects) faithful.
   if (ground && ground.match[1] === 'Consecrated')
     ctx.createGround('consecrated', 4);
+  if (ground && ground.match[1] === 'Desecrated')
+    ctx.createGround('desecrated', 8);
   if (has(s, LINES.tarOnBlock)) ctx.createGround('tar', 4);
   if (has(s, LINES.scorchOnBlock)) ctx.scorchEnemy(.1, 4);
   const esRecharge = findLines(s, LINES.esRechargeOnBlock)[0];

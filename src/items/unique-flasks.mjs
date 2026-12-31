@@ -431,11 +431,13 @@ export function activeUniqueFlaskStats(s, stats = {}) {
         add('chaosLifeLeech', .02 * scale); break;
       case 'progenesis': add('progenesisFlask', 1); break;
       case 'bottled-faith':
-        // Ground-condition bonuses are permanent (2026-12-31): during
-        // the flask effect the enemy counts as on consecrated ground
-        // whether or not the created ground body is still up.
+        // Ground-condition bonuses and the consecrated body are
+        // permanent during the flask effect (2026-12-31): the enemy
+        // counts as on consecrated ground and the player keeps the
+        // ground's regeneration/curse reduction for the whole effect.
         add('enemyDamageTakenPct', v(1) / 100 * scale);
         add('critChancePct', v(2) / 100 * scale);
+        add('consecratedFlaskGround', 1);
         break;
       case 'coralitos-signature':
         add('poisonChance', .25 * scale);

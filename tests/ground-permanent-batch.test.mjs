@@ -40,17 +40,23 @@ test('地面永久：Steppan Eard 无敌对地面也吃感电移速/燃烧伤害
   near(st.lifeRegenPct - base.lifeRegenPct, .02);
 });
 
-test('地面永久：奉献本体仍需创造，污秽永久不双计', () => {
+test('地面永久：无来源不给本体，有来源本体常驻，污秽不双计', () => {
   const s = game();
   const plain = applyGroundStats(s, {});
   assert.equal(plain.lifeRegenPct || 0, 0);
   createGround(s, 'consecrated', 4, {});
   near(applyGroundStats(s, {}).lifeRegenPct, .06);
+  // 有来源（命中创造词条）本体常驻，不等创造触发。
+  near(applyGroundStats(game(), {consecratedOnHitChance: .1})
+    .lifeRegenPct, .06);
   const profane = applyGroundStats(game(), {profaneGroundPermanent: 1});
-  near(profane.enemyDamageTakenPct, .1);
+  near(profane.enemyElementalResistance, -.1);
+  near(profane.enemyChaosResistance, -.1);
+  near(profane.critChancePct, 1);
   const both = game(); createGround(both, 'profane', 4, {});
-  near(applyGroundStats(both, {profaneGroundPermanent: 1})
-    .enemyDamageTakenPct, .1);
+  const bothStats = applyGroundStats(both, {profaneGroundPermanent: 1});
+  near(bothStats.enemyElementalResistance, -.1);
+  near(bothStats.critChancePct, 1);
 });
 
 test('地面永久：万神殿敌对地面条件恒成立', () => {

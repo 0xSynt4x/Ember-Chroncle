@@ -180,7 +180,7 @@ const definitions = [
   damagingMine('pob-icicle-mine', '冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
   damagingMine('pob-icicle-mine-alt-x', '扇射之冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
   damagingMine('pob-icicle-mine-alt-y', '破坏之冰锥地雷', 'cold', mineCrit, 'enemyCritChancePct'),
-  { id: 'pob-arctic-armour', name: '极地装甲', description: '免疫冰冻，静止时减少物理和火焰击中伤害，受击时冰缓攻击者。', supportedEffectRules: [
+  { id: 'pob-arctic-armour', name: '极地装甲', description: '免疫冰冻，静止时减少物理和火焰击中伤害，受击时冰缓攻击者；冰缓地面常驻，敌人恒受 10% 冰缓（地面常驻拍板）。', supportedEffectRules: [
     sourceFlag('base_immune_to_freeze', 'freezeAvoidance'),
     percent('new_arctic_armour_physical_damage_taken_when_hit_+%_final', 'arcticPhysicalHitTaken'),
     percent('new_arctic_armour_fire_damage_taken_when_hit_+%_final', 'arcticFireHitTaken'),
@@ -196,11 +196,11 @@ const definitions = [
     constantPercent('blood_sand_stance_melee_skills_area_of_effect_+%_final_in_blood_stance', 'bloodMeleeAreaSize'),
     constantPercent('blood_sand_stance_melee_skills_area_damage_+%_final_in_sand_stance', 'sandMeleeAreaDamage'),
   ], unsupportedMechanics: [noHitMarker] },
-  { id: 'pob-flesh-and-stone', name: '血肉与岩石', stance:true, description: '当前遭遇视为近身。血姿态残废附近敌人并使其承受更多物理击中伤害，沙姿态致盲附近敌人。', supportedEffectRules: [
+  { id: 'pob-flesh-and-stone', name: '血肉与岩石', stance:true, description: '血姿态残废附近敌人并使其承受更多物理击中伤害；沙姿态致盲附近敌人，且承受非附近敌人攻击伤害总减（怪群近远成员同时结算，地面常驻拍板）。', supportedEffectRules: [
     stanceRecovery,
     percent('support_maimed_enemies_physical_damage_taken_+%', 'bloodPhysicalHitTaken'),
+    percent('attack_damage_taken_+%_final_from_enemies_unaffected_by_sand_armour', 'sandAttackHitTaken'),
   ], unsupportedMechanics: [
-    unsupported('attack_damage_taken_+%_final_from_enemies_unaffected_by_sand_armour', '沙姿态对非近身敌人的击中减伤；本作遭遇按近身结算、近身敌人被致盲，该 -15% 不生效。'),
     unsupportedConstant('active_skill_base_area_of_effect_radius', '单遭遇按近身范围结算，省略按距离衰减。'),
     unsupportedConstant('active_skill_area_of_effect_description_mode', '范围描述模式只影响说明。'),
     unsupportedConstant('blind_art_variation', '致盲外观变体只影响视觉；沙姿态致盲本身已结算。'),

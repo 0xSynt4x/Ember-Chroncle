@@ -49,10 +49,12 @@ const percentIntegerFields = new Set([
   'skillDurationPct', 'energyShieldRechargePct', 'firePct', 'coldPct',
   'lightningPct', 'enemyPhysicalDamageTakenPct',
   'enemyPhysicalDamageTakenMaxPct', 'bloodPhysicalHitTaken',
+  'sandAttackHitTaken',
 ]);
 function truncateAuraValue(key, value) {
   if (flatIntegerFields.has(key)) return Math.trunc(value + 1e-9);
-  if (percentIntegerFields.has(key)) return Math.trunc(value * 100 + 1e-9) / 100;
+  if (percentIntegerFields.has(key))
+    return Math.trunc(value * 100 + Math.sign(value) * 1e-9) / 100;
   return value;
 }
 
@@ -621,9 +623,16 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       const buffScale = buff ? buffOnYou * (id === 'pob-arctic-armour'
         && (key === 'arcticPhysicalHitTaken' || key === 'arcticFireHitTaken')
         ? 1 + (stats.arcticArmourBuffEffectPct || 0) : 1) : 1;
+      // Flesh and Stone stance halves settle only in their stance:
+      // blood maim in blood stance (defense.mjs also gates on stance),
+      // sand less-attack-damage only in sand stance, scaled by aura
+      // effect like the blood value. Sand blind is set above; the pack
+      // model settles nearby (blind) and distant (less) members at once.
+      if (key === 'sandAttackHitTaken' && state.stance !== 'sand') continue;
       const enemyField = key === 'bloodPhysicalHitTaken';
       const applied = truncateAuraValue(key, buff ? value * buffScale
         : enemyField ? value * (effect + (stats.auraEffectOnEnemiesPct || 0) * (1 + more))
+        : key === 'sandAttackHitTaken' ? value * effect
         : value * playerEffect);
       const appliedAlly = truncateAuraValue(key, buff ? value : value * effect);
       if (key === 'lightningDamageFromMaxManaPct') {
