@@ -54,7 +54,8 @@ export function pobSidebarView({ stats: s, survival, skill, skillLevel, esc }) {
       row('直击 DPS' + gateLabel, n(s.dps), `直击 DPS ${n(s.dps)}（对当前区域普通怪过护甲/抗性减伤，含暴击期望${deployNote}${cooldownNote}）${gateTip}${assumptionTip}`),
       // 照 PoB 条件显示：持续 DPS 有才显示、没有不显示
       ...(s.dotDps > 0 ? [row('持续 DPS' + gateLabel, n(s.dotDps), `持续伤害 DPS ${n(s.dotDps)}：${[['中毒', s.dotDpsParts?.poison], ['流血', s.dotDpsParts?.bleed], ['点燃', s.dotDpsParts?.ignite], ['技能持续', s.dotDpsParts?.native], ['衰败', s.dotDpsParts?.decay]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}（对当前区域普通怪过抗性减伤，按几率、持续与攻速的稳态期望，照 PoB Total DoT DPS 口径）${gateTip}${assumptionTip}`, 'pob-dot')] : []),
-      row('总 DPS' + gateLabel, n(s.combinedDps ?? s.dps), `总 DPS ${n(s.combinedDps ?? s.dps)} = 直击 ${n(s.dps)} + 持续 ${n(s.dotDps)}（对当前区域普通怪减伤后，照 PoB Combined DPS 口径）${gateTip}${assumptionTip}`, 'pob-dps'),
+      ...(s.triggerDps > 0 ? [row('触发 DPS', n(s.triggerDps), `暴风之盾格挡触发期望 ${n(s.triggerDps)} = 单次闪电 ${n(s.tempestShieldHit)} × 每秒格挡 ${(s.tempestShieldBlocksPerSecond || 0).toFixed(2)} 次（对当前区域普通怪减伤后，连锁清怪不计入单体面板）`, 'pob-trigger')] : []),
+      row('总 DPS' + gateLabel, n(s.combinedDps ?? s.dps), `总 DPS ${n(s.combinedDps ?? s.dps)} = 直击 ${n(s.dps)} + 持续 ${n(s.dotDps)}${s.triggerDps > 0 ? ` + 触发 ${n(s.triggerDps)}` : ''}（对当前区域普通怪减伤后，照 PoB Combined DPS 口径）${gateTip}${assumptionTip}`, 'pob-dps'),
       row('魔力消耗', n(s.manaCost), `每次释放消耗魔力 ${n(s.manaCost)}`),
     ]) +
     group('属性', [

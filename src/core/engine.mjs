@@ -1117,6 +1117,53 @@ function statsForGemContext(s, context) {
     return {stats, support:supportBonuses(s, stats)};
   });
 }
+// Tempest Shield (3.19): a reservation buff, not an action skill, so
+// it never enters activeGemContexts; its block-triggered bolt still
+// settles as a spell in its own gem context (linked supports,
+// Battlemage, spell increased/more, penetration and crit all read the
+// same calculateStats pipeline as any triggered spell). Returns null
+// unless the buff is actually up (shield equipped, reservation paid).
+export function tempestShieldContext(s) {
+  for (const group of equippedGemGroups(s)) {
+    const member = group.persistent.find(entry =>
+      entry.definition?.id === 'pob-tempest-shield' && entry.instance);
+    if (!member) continue;
+    const skill = skillForId(member.definition.id);
+    if (!skill) return null;
+    return {...member, group, item:s.equipment[group.equipmentSlot],
+      equipmentSlot:group.equipmentSlot, skill,
+      supportInstances:supportInstancesFor(s, group, skill)};
+  }
+  return null;
+}
+export function tempestShieldStats(s) {
+  const context = tempestShieldContext(s);
+  if (!context) return null;
+  const {stats, support} = statsForGemContext(s, context);
+  if (!stats.persistentSkillStatus?.[context.instance.id]?.active) return null;
+  return {context, stats, support};
+}
+// Expected bolt DPS for panel/offline: average mitigated bolt hit
+// (crit expectation inside averageHit) x blocks per second against
+// the panel ordinary monster -- enemy base interval 1/1.2s, evaded or
+// dodged hits never reach the block roll, attack/spell channels roll
+// independently and one blocked hit triggers one bolt. Chain into
+// the pack is clear speed only and stays out of the single-target
+// panel number, matching the pack-multiplier abstraction.
+export function tempestShieldExpectedDps(s, mainStats) {
+  const tempest = tempestShieldStats(s);
+  if (!tempest) return null;
+  const channels = enemyHitChannels(s, mainStats);
+  const attackBlock = channels.attack
+    ? Math.max(mainStats.block || 0, mainStats.projectileBlockChance || 0) : 0;
+  const spellBlock = channels.spell ? (mainStats.spellBlock || 0) : 0;
+  const blockChance = 1 - (1 - attackBlock) * (1 - spellBlock);
+  const reachBlock = (1 - clamp(mainStats.evasion || 0, 0, .95))
+    * (1 - clamp(mainStats.attackDodgeChance || 0, 0, 1));
+  const blocksPerSecond = 1.2 * reachBlock * blockChance;
+  return {hit: tempest.stats.averageHit || 0, blocksPerSecond,
+    dps: (tempest.stats.averageHit || 0) * blocksPerSecond};
+}
 // Player action cadence for one gem context; totem placement speed
 // (Focused Ballista) shortens placement without touching the totem's
 // own attack interval.
@@ -2523,11 +2570,32 @@ function calculateStats(s,inactiveEquipment={},context){
   result.sourceColdDotMultiplier=(nativeBase?.resolvedStats?.['cold_dot_multiplier_+']||0)/100;
   result.sourceAreaOfEffectPct=(nativeBase?.resolvedStats?.['base_skill_area_of_effect_+%']||0)/100;
   result.sourceProjectileSpeedPct=(nativeBase?.resolvedStats?.['base_projectile_speed_+%']||0)/100;
+  // Inherent skill stun lines (PoB v2.21.1 constant/quality stats,
+  // merged in resolvedStats): Ground Slam / Heavy Strike / Vaal Ground
+  // Slam carry 25% reduced enemy stun threshold, Vaal Ground Slam
+  // +200% stun duration, quality stun duration on several slams.
+  // Earthquake itself has no such line in 3.19 (its stun comes from
+  // the aftershock hit size plus Seismic Cry / Stun support / gear,
+  // all settled in the same stun roll); do not invent one here.
+  result.skillStunThresholdReduction=
+    (nativeBase?.resolvedStats?.['base_stun_threshold_reduction_+%']||0)/100;
+  result.skillStunDurationPct=
+    (nativeBase?.resolvedStats?.['base_stun_duration_+%']||0)/100;
   Object.defineProperty(result,'mechanicAccess',{value:mechanicAccess(s,result),configurable:true});
   if(s.charges.enabled&&(result.usesChargeMods||result.usesChargeScaling)){
     result.chargeCounts??=Object.fromEntries(CHARGE_TYPES.map(key=>[key,s.charges.stacks[key].length]));
   }
   if(isAttack&&result.dualWielding)result.attackPct+=result.mainHandAttackPct/2;
+  // Battlemage (Inquisitor Instruments of Virtue / Cadigan's Crown and
+  // kin, 3.19): gain added spell damage equal to the main-hand
+  // weapon's damage -- local physical (quality/local increased already
+  // inside gearStats) plus local elemental/chaos, including the
+  // per-10-attribute weapon lines at the same floor(attr/10) scale the
+  // attack path settles in applyPobModConditions. It enters as added
+  // spell damage, so the skill's added-damage effectiveness scales it
+  // in addedElement/spellPhysicalBase below; panel, live hit, ailment
+  // base and triggered spells all read the same typedDamage. Off-hand
+  // weapon damage and global "added damage to attacks" never count.
   if(result.battlemage&&result.mainHandDamage&&skill.tags.includes('法术')&&!isMinion){
     const main=result.mainHandDamage;
     result.spellMin=(result.spellMin||0)+main.damage-main.physicalSpread;
@@ -2538,6 +2606,15 @@ function calculateStats(s,inactiveEquipment={},context){
         result[key]=(result[key]||0)+(main[`attack${type}${end}`]||0);
       }
     }
+    for(const [type,attribute] of [['Fire','Strength'],['Cold','Dexterity'],['Lightning','Intelligence']]){
+      const scale=Math.floor((result[attribute.toLowerCase()]||0)/10);
+      if(!scale)continue;
+      for(const end of ['Min','Max']){
+        const key=`spell${type}${end}`;
+        result[key]=(result[key]||0)+scale*(main[`attack${type}${end}Per${attribute}`]||0);
+      }
+    }
+    result.battlemageActive=1;
   }
   result.maxHp+=Math.floor(result.strength/2);
   const addedElement=(type,attackType)=>{
@@ -2566,7 +2643,12 @@ function calculateStats(s,inactiveEquipment={},context){
   result.linkedBaseManaCost = gemCost;
   const gemLevelIndex=result.gemLevel-1;
   const mine = context?.definition.mine;
-  if (source?.fields.critChance !== undefined && !isAttack) result.critChance = source.fields.critChance / 100;
+  // Persistent triggered spells (Tempest Shield bolt, 6% base crit)
+  // are not in the active damage-gem map combatSource reads, so fall
+  // back to the same PoB level-row sourceFields for base crit.
+  const sourceCritChance = source?.fields.critChance
+    ?? GEM_LEVEL_DATA[skill.id]?.sourceLevelRows?.[gemLevelIndex]?.sourceFields?.critChance;
+  if (sourceCritChance !== undefined && !isAttack) result.critChance = sourceCritChance / 100;
   if (mine) result.critChance = GEM_LEVEL_DATA[skill.id].sourceLevelRows[gemLevelIndex].sourceFields.critChance / 100;
   if (result.sandstormWeaponCrit && !isAttack) result.critChance = result.sandstormWeaponCrit;
   result.cooldown=(GEM_LEVEL_DATA[skill.id]?.cooldowns?.[gemLevelIndex]||0)/
@@ -4565,6 +4647,20 @@ function calculateStats(s,inactiveEquipment={},context){
       .map(([k,v])=>[k,round(Math.max(0,v))]));
     result.dotDps=round(Object.values(result.dotDpsParts).reduce((a,v)=>a+v,0));
     result.combinedDps=round(result.dps+result.dotDps);
+  }
+  // Tempest Shield block-trigger expectation joins combined DPS (and
+  // the offline model reads triggerDps beside dps), so panel, live
+  // block procs and offline share one caliber. Skipped inside the
+  // Tempest context itself to avoid recursion.
+  result.triggerDps=0;
+  if(skill.id!=='pob-tempest-shield'){
+    const expected=tempestShieldExpectedDps(s,result);
+    if(expected&&expected.dps>0){
+      result.tempestShieldHit=round(expected.hit);
+      result.tempestShieldBlocksPerSecond=expected.blocksPerSecond;
+      result.triggerDps=round(expected.dps);
+      result.combinedDps=round(result.combinedDps+result.triggerDps);
+    }
   }
   const armourForReduction=result.armor*(result.imbalancedGuard?2:1)
     *(result.defendArmour120NotLowEs&&result.barrierMax>0&&s.barrier>result.barrierMax*.5?1.2:1);
@@ -7325,6 +7421,23 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   return true;
 }
 
+// Enemy stun (3.19): chance = 200% x hit / effective stun threshold,
+// threshold = max life reduced by the additive reduced-threshold pool
+// (gear/tree/Seismic Cry buff in stats, inherent skill line, linked
+// Stun-family supports); hits under a 20% chance never stun. Base
+// duration 0.35s scaled by the increased-duration pool. The existing
+// 90% reduction floor on the threshold factor is kept.
+export function enemyStunChance(damage, enemyMaxHp, thresholdReduction) {
+  if (!(damage > 0) || !(enemyMaxHp > 0)) return 0;
+  return 2 * damage / (enemyMaxHp * Math.max(.1, 1 - (thresholdReduction || 0)));
+}
+export function enemyStunDuration(stats, support, crit) {
+  return .35 * (1 + (stats.stunDuration || 0)
+      + (stats.skillStunDurationPct || 0)
+      + (support?.stun?.durationPct || 0))
+    * (crit ? 1 + (stats.critStunDurationPct || 0) : 1)
+    * (1 + (stats.twoHandStunDurationMorePct || 0));
+}
 function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHand, repeatScale, exert, pool, mine, actionCount, activeSegment, triggered, deploymentPulse=false, repeatIndex=0, repeatTotal=1}) {
   const e = s.enemy;
   const isAttack = skill.tags.includes('攻击');
@@ -7679,15 +7792,20 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+lifeOnHit);
     if(stats.energyShieldOnHit)s.barrier=Math.min(stats.barrierMax,s.barrier+stats.energyShieldOnHit);
     if(e.hp>0){
-      const stunChance=2*actualDamage/(e.maxHp*Math.max(.1,1-stats.stunThresholdReduction));
-      const ruthlessStun=support.ruthlessStunMs
-        &&actionCount%(support.ruthlessPeriod||3)===0;
+      // Reduced-threshold pool: gear/tree/Seismic Cry buff (stats) +
+      // inherent skill line (Ground Slam 25% etc.) + linked supports
+      // (Stun / Endurance Charge on Melee Stun / Trauma). Earthquake
+      // aftershock segments settle through this same roll.
+      const thresholdReduction=(stats.stunThresholdReduction||0)
+        +(stats.skillStunThresholdReduction||0)
+        +(support.stun?.thresholdReduction||0);
+      const stunChance=enemyStunChance(actualDamage,e.maxHp,thresholdReduction);
+      const ruthlessStun=support.ruthlessStunMs&&actionCount%(support.ruthlessPeriod||3)===0;
       if(ruthlessStun||stunChance>=.2&&random(s)<stunChance){
-        let duration=ruthlessStun?support.ruthlessStunMs/1000
-          :.35*(1+stats.stunDuration)
-          *(crit?1+(stats.critStunDurationPct||0):1)
-          *(1+(stats.twoHandStunDurationMorePct||0));
-        if(stats.doubleStunDurationChance>0&&random(s)<Math.min(1,stats.doubleStunDurationChance))duration*=2;
+        let duration=ruthlessStun?support.ruthlessStunMs/1000:enemyStunDuration(stats,support,crit);
+        const doubleChance=(stats.doubleStunDurationChance||0)
+          +(support.stun?.doubleDurationChance||0);
+        if(doubleChance>0&&random(s)<Math.min(1,doubleChance))duration*=2;
         {const gains=curseOnHitGains(s,e);
          if(gains.doubleStunChance&&random(s)<gains.doubleStunChance)duration*=2;
          if(gains.rageOnStun&&s.rage)s.rage.value=Math.min(stats.rageCap||50,(s.rage.value||0)+gains.rageOnStun);}
@@ -8099,6 +8217,112 @@ function resolveDoomBlasts(s, stats, recordDamage) {
     }
     if (s.enemy.hp <= 0) return;
   }
+}
+
+// Tempest Shield (3.19): when you block a hit, deal lightning damage
+// to the attacker and chain +1 times. One bolt per blocked hit (attack
+// and/or spell portion), no mana cost, no trigger cooldown in the
+// original. The bolt settles in its own gem context, so linked
+// supports, Battlemage, penetration, crit (6% base), quality shock
+// chance and culling all apply; chain hits land on other pack members
+// (pool damage), never re-hit a single boss.
+export function tempestShieldTrigger(s, recordDamage) {
+  const e = s.enemy;
+  if (!e || e.hp <= 0) return 0;
+  const tempest = tempestShieldStats(s);
+  if (!tempest) return 0;
+  const {stats: ts, support} = tempest;
+  const crit = !ts.noCrit && random(s) < (ts.effectiveCritChance ?? ts.critChance ?? 0);
+  if (crit) {
+    s.recent.crit = s.elapsed;
+    if (ts.elementalOverload) {
+      s.elementalOverloadUntil ??= {};
+      s.elementalOverloadUntil['pob-tempest-shield'] = s.elapsed + 8;
+    }
+    if (s.charges?.enabled) rollChargeEvent(s.charges, 'crit', ts, () => random(s));
+  }
+  // Lightning's wide native range (896-2688 at lv20) rolls inside the
+  // hit; added damage rides the same factor, average unchanged.
+  const baseMin = ts.sourceSkillStats?.spell_minimum_base_lightning_damage || 0;
+  const baseMax = ts.sourceSkillStats?.spell_maximum_base_lightning_damage || 0;
+  const roll = baseMax > baseMin && baseMin > 0
+    ? (baseMin + random(s) * (baseMax - baseMin)) / ((baseMin + baseMax) / 2)
+    : .9 + random(s) * .2;
+  const double = random(s) < (ts.hitDoubleChance || 0) ? 2 : 1;
+  const base = ts.typedDamage * ts.skillMultiplier
+    * (support.hitMore || 1) * (ts.socketedDoubleDamage ? 2 : 1)
+    * (1 + (ts.socketedHitMorePct || 0)) * (ts.frenzyMoreFactor || 1);
+  const raw = base * roll * double
+    * (crit && !ts.elementalOverload ? Math.max(1, ts.critMulti || 1.5) : 1);
+  if (!(raw > 0)) return 0;
+  const breakdown = {};
+  let dealt = Math.min(e.hp,
+    outgoing(s, e, raw, ts.damageParts, undefined, ts, breakdown,
+      false, 0, undefined, false, crit));
+  if (!(dealt > 0)) return 0;
+  const primaryDealt = dealt;
+  e.hp = Math.max(0, e.hp - dealt);
+  const event = recordDamage(e, 'direct', dealt);
+  if (crit && event) event.crit = true;
+  notePlayerHitDamage(e, dealt, crit);
+  drainHit(s, ts, dealt, breakdown.physicalShare || 0, breakdown, crit, false);
+  if (ts.spellLifeOnHit)
+    s.playerHp = Math.min(lifeRecoveryLimit(s, ts), s.playerHp + ts.spellLifeOnHit);
+  // Shock: quality chance (tempestShockChance from the aura resolve)
+  // plus inherent crit shock and global shock chance, magnitude on
+  // the shared non-damaging model.
+  const shockChance = (ts.tempestShockChance || 0) + (ts.shockChance || 0)
+    + (crit && !ts.critNoInherentNonDamaging ? 1 : 0);
+  if (e.hp > 0 && !ts.secretsOfSuffering && shockChance > 0
+      && random(s) < Math.min(1, shockChance)) {
+    const effect = 1 + (ts.nonDamagingAilmentEffect || 0) + (ts.shockEffectPct || 0);
+    e.shock = Math.max(e.shockTime > 0 ? e.shock || 0 : 0,
+      Math.min(.5 + (ts.maxShockEffectPct || 0), .1 * effect));
+    e.shockTime = Math.max(e.shockTime || 0,
+      2 * (1 + (ts.ailmentDurationPct || 0)
+        + (ts.elementalAilmentDurationPct || 0)
+        + (ts.lightningAilmentDurationPct || 0) + (ts.shockDurationPct || 0)));
+    s.recent.shockEnemy = s.elapsed;
+  }
+  // Spell hits stun on the same threshold formula as attack hits.
+  if (e.hp > 0) {
+    const thresholdReduction = (ts.stunThresholdReduction || 0)
+      + (ts.skillStunThresholdReduction || 0)
+      + (support.stun?.thresholdReduction || 0);
+    const stunChance = enemyStunChance(dealt, e.maxHp, thresholdReduction);
+    if (stunChance >= .2 && random(s) < stunChance) {
+      let duration = enemyStunDuration(ts, support, crit);
+      const doubleChance = (ts.doubleStunDurationChance || 0)
+        + (support.stun?.doubleDurationChance || 0);
+      if (doubleChance > 0 && random(s) < Math.min(1, doubleChance)) duration *= 2;
+      if (duration > 0) {
+        e.stun = Math.max(e.stun || 0, duration);
+        s.recent.stunEnemy = s.elapsed;
+        if (s.charges?.enabled) rollChargeEvent(s.charges, 'stun', ts, () => random(s));
+      }
+    }
+  }
+  const cull = Math.max(support.culling || 0, ts.cullingStrike || 0);
+  if (e.hp > 0 && cull > 0 && e.hp <= e.maxHp * cull) {
+    s.recent.cull = s.elapsed;
+    dealt += e.hp;
+    recordDamage(e, 'cull', e.hp);
+    e.hp = 0;
+    e.critKillMark = false;
+  }
+  // Chain +1 native, plus additional chains; each chain hit lands on
+  // another living pack member at the same mitigated size.
+  const chains = 1 + Math.max(0, Math.floor((ts.additionalChains || 0)
+    + (support.additionalChains || 0)));
+  const alive = e.pack?.alive ?? 1;
+  const chainHits = e.hp > 0 ? Math.min(chains, Math.max(0, alive - 1)) : 0;
+  for (let i = 0; i < chainHits && e.hp > 0; i++) {
+    const chained = Math.min(e.hp, primaryDealt);
+    e.hp = Math.max(0, e.hp - chained);
+    recordDamage(e, 'direct', chained);
+    dealt += chained;
+  }
+  return dealt;
 }
 
 // Spellslinger: wand attacks trigger linked spells in its socket group,
@@ -10117,6 +10341,8 @@ function advanceGameLoop(s,seconds){
             e.shockTime=Math.max(e.shockTime||0,stats.shockAttackersOnBlockDuration);
             s.recent.shockEnemy=s.elapsed;
           }
+          // Tempest Shield: one lightning bolt per blocked hit.
+          tempestShieldTrigger(s,recordDamage);
         }
         // Punishment: cursed enemy is debilitated for 2s when it hits you.
         if(e.curseGems?.['pob-punishment']?.until>s.elapsed)
@@ -12303,11 +12529,10 @@ function offlineEncounterModel(s,stats=getStats(s)){
   const bossBase=monsterStats(zone,true,s.activeMap?0:s.riftTier,!!s.activeMap);
   const baseHp=base.maxHp*mods.hp;
   const bossHp=bossBase.maxHp*mods.hp*mods.boss*MONSTER_RARITY.unique.life;
-  // Permanent ground bodies already fold into stats.dps through
-  // getStats (profane/fungal/shocked/consecrated); the flat desecrated
-  // ground DoT rides groundDotDps, so offline kill speed matches the
-  // panel combined figure for that channel.
-  const dps=Math.max(1,(stats.dps||0)+(stats.groundDotDps||0));
+  // Permanent ground flat DoT (groundDotDps) and trigger expectation
+  // (Tempest Shield block bolt, triggerDps) both ride beside main
+  // hit DPS offline exactly as in panel combined DPS.
+  const dps=Math.max(1,(stats.dps||0)+(stats.groundDotDps||0)+(stats.triggerDps||0));
   const packMult=Math.max(1,packMultiplier(stats,supportBonuses(s,stats)));
   const context=s.expedition?.run?'expedition':s.activeMap?'map':s.riftTier>0?'rift':'campaign';
   const sizes=LOOT_TUNING.packSize[context];
