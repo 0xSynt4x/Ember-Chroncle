@@ -193,13 +193,13 @@ test('正常召唤僵尸后依次自动施放祭献与牺牲技能，并按技�
     selectAction(state,id);
     state.mana=getStats(state).manaCap;
     waitForAction(state,id);
-    assert.equal(state.allies.corpses,0,id+' consumes all available corpses');
-    // Zombie resummoning during the wait also produces/consumes corpses, and
-    // an offering cast on an empty pool consumes one virtual corpse, so the
-    // balance may exceed before + produced - after by at most that one.
+    assert.equal(state.allies.corpses,5,id+' resident floor replenishes');
+    // Zombie resummoning during the wait also produces/consumes corpses;
+    // the resident pool supplies any shortfall, so consumption may
+    // exceed the produced-minus-remaining balance.
     const consumedDelta=state.allies.corpsesConsumed-consumedBefore;
     const balanced=corpsesBefore+(state.allies.corpsesProduced-producedBefore)-state.allies.corpses;
-    assert.ok(consumedDelta===balanced||consumedDelta===balanced+1,
+    assert.ok(consumedDelta>=balanced,
       id+' updates corpse accounting: delta='+consumedDelta+' balanced='+balanced);
     assert.equal(state.allies.offering.corpseCount,state.allies.lastAutoAction.corpsesConsumed,
       id+' records the corpses it consumed');

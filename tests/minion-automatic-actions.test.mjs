@@ -125,7 +125,7 @@ test('Offerings auto-use through the normal action clock, consume a corpse and s
     state.mana=beforeStats.manaCap*.5;
     waitForPaidAutomaticAction(state,skillId);
     assert.ok(state.allies.lastAutoAction?.skillId===skillId,'no manual cast is needed');
-    assert.equal(state.allies.corpses,0);
+    assert.equal(state.allies.corpses,5,'resident floor replenishes');
     assert.equal(state.allies.lastAutoAction.corpsesConsumed,corpseCount);
     assert.ok(state.allies.corpsesConsumed>=corpseCount);
     const duration=(GEM_LEVEL_DATA[skillId].constantStats.base_skill_effect_duration+
@@ -309,21 +309,25 @@ test('Dark Pact checks quality and life payment before sacrificing the player',(
 });
 
 for(const id of ['flesh-offering','bone-offering','spirit-offering']){
-  test(id+' uses one virtual corpse when empty and renews on its own clock',()=>{
+  test(id+' uses resident corpses when empty and renews on its own clock',()=>{
     const state=woundedZombie(7317);
     const before=state.allies.corpsesConsumed;
-    assert.equal(state.allies.corpses,0);
+    state.allies.corpses=0;
     const gem=socketSkill(state,id,1,20);
     state.mana=getStats(state).manaCap;
     waitForPaidAutomaticAction(state,id);
-    assert.equal(state.allies.offering.corpseCount,1);
-    assert.equal(state.allies.corpses,0);
-    assert.equal(state.allies.corpsesConsumed,before+1);
-    assert.equal(state.allies.offering.expiresAt,state.elapsed+6);
+    // Resident normal corpses (2026-12-31): the offering consumes the
+    // 5 resident corpses and the pool replenishes to the floor.
+    assert.equal(state.allies.offering.corpseCount,5);
+    assert.equal(state.allies.corpses,5);
+    assert.equal(state.allies.corpsesConsumed,before+5);
+    const duration=(GEM_LEVEL_DATA[id].constantStats.base_skill_effect_duration+
+      GEM_LEVEL_DATA[id].constantStats.offering_skill_effect_duration_per_corpse*5)/1000;
+    assert.equal(state.allies.offering.expiresAt,state.elapsed+duration);
     const restored=deserializeGame(serializeGame(state));
-    advanceGame(restored,6);
+    advanceGame(restored,duration+1);
     assert.equal(gemRuntimeFor(restored,gem.id).castCount,2);
-    assert.equal(restored.allies.corpsesConsumed,before+2);
+    assert.equal(restored.allies.corpsesConsumed,before+10);
     assert.ok(getStats(restored).minionOfferingUntil>restored.elapsed);
   });
 }

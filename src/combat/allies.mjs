@@ -27,6 +27,7 @@ import {linkBuffs} from '../skills/link-gems.mjs';
 import {enemyCursed} from '../skills/curse-gems.mjs';
 import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
 import {totemLimitFor} from '../skills/trigger-totem-rules.mjs';
+import {RESIDENT_CORPSES,addCorpses,consumeResidentCorpses,ensureResidentCorpses} from './corpses.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 // Minions from herald skills (Agony crawler, Purity sentinels) are the
@@ -88,7 +89,7 @@ const actorLevelScale=(table,level,reference)=>table[actorLevelIndex(level)]/tab
  * lastAllyHit {id, family, kind, actor, variant, at, damage} for the field UI.
  */
 export const newAllies=()=>({mode:'off',units:[],deaths:0,sacrifices:0,hits:0,damage:0,ready:0,recallAt:0,targetAt:null,
-  sourceSkillId:null,nextUnitId:1,castReadyAt:0,castCooldown:0,soulCharges:0,soulReadyAt:0,corpses:0,
+  sourceSkillId:null,nextUnitId:1,castReadyAt:0,castCooldown:0,soulCharges:0,soulReadyAt:0,corpses:RESIDENT_CORPSES,
   corpsesProduced:0,corpsesConsumed:0,offering:null,lastAutoAction:null,holyRelicBoonUntil:0,
   corpseProfile:null,selectedSpectreId:DEFAULT_SPECTRE_ID,virulence:0,virulenceUntil:0,virulenceDecayAt:0,lastAllyHit:null});
 // A triggered support can field minions while the selected skill has no army.
@@ -390,21 +391,22 @@ function sacrificeHit(s,r,record,data,base,{secondary=false,more=1}={}){
   return actual;
 }
 
+// Resident normal corpses (2026-12-31): consumption settles in full
+// and the pool replenishes to the resident floor (combat/corpses.mjs).
 function consumeCorpses(army,count){
-  army.corpses=Math.max(0,army.corpses-count);
-  army.corpsesConsumed=Math.min(1e9,army.corpsesConsumed+count);
+  consumeResidentCorpses(army,count);
 }
 
 function applyOffering(s,r,{skill,values}){
   const army=s.allies;
-  const count=Math.max(1,army.corpses);
+  const count=ensureResidentCorpses(army,r.additionalCorpses||0);
   consumeCorpses(army,count);
   const duration=(values.base_skill_effect_duration+values.offering_skill_effect_duration_per_corpse*count)/1000*
     (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1)
     *(r.skillDurationFactor??1);
   // offeringEffectPct is the reserved channel for "increased Effect of
   // Offering Skills" sources; it adds to the gem's own effect pool.
-  const effect=1+values['offering_spells_effect_+%']/100+(r.offeringEffectPct||0);
+  const effect=1+(values['offering_spells_effect_+%']||0)/100+(r.offeringEffectPct||0);
   army.offering={skillId:skill.id,startedAt:s.elapsed,expiresAt:s.elapsed+duration,corpseCount:count,
     attackSpeedPct:(values['attack_speed_+%_granted_from_skill']||0)*effect,
     castSpeedPct:(values['cast_speed_+%_granted_from_skill']||0)*effect,
@@ -849,7 +851,8 @@ export function minionCanCast(s,r){
   const capacity=minionCapacity(spec,r);
   if(!capacity)return false;
   if(spec.trigger==='vaal-cast'&&!baseUpgrade&&!force&&resource.soulCharges<resource.cost)return false;
-  if(requiresCorpse(spec)&&!spec.corpseProxy?.automatic&&s.allies.corpses<1)return false;
+  // Resident corpses: corpse-requiring summons never wait for a corpse.
+  if(requiresCorpse(spec))ensureResidentCorpses(s.allies,r.additionalCorpses||0);
   const requiresEquipmentItem=spec.conditions?.sourceRequirements?.includes('equipment-item');
   if((spec.weaponProxy===true||spec.weaponProxy?.required||spec.conditions?.requiresWeapon)&&!s.equipment.weapon&&!requiresEquipmentItem)return false;
   if(['animate-weapon','animate-guardian','blink-arrow','mirror-arrow','holy-strike'].includes(spec.family)&&!minionEquipmentFor(s,spec,r))return false;
@@ -1294,7 +1297,7 @@ export function onMinionEnemyKill(s,r,support={}){
   const resource=vaalResource(s,spec);
   if(!resource.runtime&&s.elapsed>=s.allies.soulReadyAt)
     s.allies.soulCharges=Math.min(1000,s.allies.soulCharges+(e.isBoss?12:6));
-  if(!s.enemy?.destroyed)s.allies.corpses=Math.min(1000,s.allies.corpses+1);s.allies.corpsesProduced=Math.min(1e9,s.allies.corpsesProduced+1);
+  if(!s.enemy?.destroyed)addCorpses(s.allies,1,r.additionalCorpses||0);
   if(support.minionSupport?.phantasm?.killChance>0&&randomDraw(s)<support.minionSupport.phantasm.killChance)spawnPhantasm(s,r,support);
   if(!spec||!['debuffed-enemy-kill','reservation-and-eligible-kill'].includes(spec.trigger)){
     // Secondary Herald of Purity: eligible kills field sentinels even

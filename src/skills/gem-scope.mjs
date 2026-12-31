@@ -57,6 +57,10 @@ export const WIRED_GEM_IDS = new Set([
   'pob-support-charged-mines', 'pob-support-high-impact-mine',
   'pob-support-swift-assembly', 'pob-support-locus-mine',
   'pob-support-invention', 'pob-support-bloodsoaked-banner',
+  // Corpse skills wired 2026-12-31 (user decision: resident normal
+  // corpses): General's Cry warriors and Devouring Totem consumption
+  // settle on the resident corpse pool (combat/corpses.mjs).
+  'pob-generals-cry', 'pob-devouring-totem',
 ]);
 
 export const isWiredGemId = id => WIRED_GEM_IDS.has(id);
@@ -73,10 +77,8 @@ export const DEFERRED_EFFECTS = new Map([
   ['VaalBreach', 'user-deferred-mechanic'],
   ['SupportVaalSacrifice', 'user-deferred-mechanic'],
   ['SupportVaalTemptation', 'user-deferred-mechanic'],
-  ['DevouringTotem', 'user-deferred-mechanic'],
   ['Convocation', 'user-deferred-mechanic'],
   ['FrozenLegion', 'user-deferred-mechanic'],
-  ['GeneralsCry', 'user-deferred-mechanic'],
   ['EnergyBlade', 'user-deferred-mechanic'],
   ['WallOfForce', 'user-deferred-mechanic'],
   // Automation/Autoexertion wired 2026-12-26 (user decision: original).

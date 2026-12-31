@@ -143,16 +143,18 @@ test('威力快照：换成首领后增益不按新敌人重算', () => {
   assert.ok(gems[0]);
 });
 
-test('失败施放不扣魔：将军封存、守卫冷却、未知键名', async () => {
+test('失败施放不扣魔：未知键名、守卫冷却（将军战吼已实装可施放）', async () => {
   const {canCastActiveEffect, castActiveEffect, ACTIVE_EFFECT_DEFINITIONS} =
     await import('../src/skills/active-effects.mjs');
   const s = state([]);
   s.gemInstances = {};
-  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'], undefined);
+  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'].kind, 'warcry');
   assert.equal(canCastActiveEffect(s,
-    {id: 'g', definitionId: 'pob-generals-cry'}, 20, 0, {power: 10}), false);
+    {id: 'g', definitionId: 'pob-generals-cry'}, 20, 0, {power: 10}), true);
+  assert.equal(canCastActiveEffect(s,
+    {id: 'x', definitionId: 'pob-no-such-cry'}, 20, 0, {power: 10}), false);
   assert.equal(castActiveEffect(s,
-    {id: 'g', definitionId: 'pob-generals-cry'}, 20, 0, {power: 10}), null);
+    {id: 'x', definitionId: 'pob-no-such-cry'}, 20, 0, {power: 10}), null);
   assert.deepEqual(s.activeEffects, []);
   // Guard on shared cooldown: preflight fails before any payment.
   s.guardCooldownUntil = s.elapsed + 2;

@@ -14,6 +14,34 @@ import {
   ACTIVE_EFFECT_DEFINITIONS, exertPool, liveWarcryEffects,
   recentWarcryCount, warBringerSacrificedRecently,
 } from './active-effects.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+
+// General's Cry (3.19): summons Mirage Warriors from 2 corpses per
+// 5 power, minimum 1 corpse, maximum 5 warriors; one warrior per
+// corpse and corpses are not consumed. Power counts enemies and
+// corpses: the pack abstraction's warcry power (10, boss 20) plus
+// 1 per resident normal corpse. Supported (linked melee attack)
+// skills deal 45% less damage at gem level 1 scaling to 36% less at
+// level 20 (3.15 values, current in 3.19; the support half of the
+// gem is not in GEM_LEVEL_DATA, so the level line is interpolated
+// linearly between those endpoints and keeps scaling past 20 at the
+// same slope). Warriors attack once, then disappear.
+const GENERALS_CONSTANTS =
+  GEM_LEVEL_DATA['pob-generals-cry']?.constantStats ?? {};
+export const GENERALS_PER_5_POWER =
+  GENERALS_CONSTANTS.spiritual_cry_doubles_summoned_per_5_MP ?? 2;
+export const GENERALS_MAX_WARRIORS =
+  GENERALS_CONSTANTS.maximum_number_of_spiritual_cry_warriors ?? 5;
+export function generalsWarriorCount(power, corpses) {
+  const byPower = Math.max(1,
+    Math.floor(Math.max(0, power) / 5) * GENERALS_PER_5_POWER);
+  return Math.max(0, Math.min(GENERALS_MAX_WARRIORS, byPower,
+    Math.trunc(corpses || 0)));
+}
+export function generalsDamageMultiplier(level) {
+  const less = 45 - (Math.max(1, level || 1) - 1) * (9 / 19);
+  return Math.max(0, 1 - less / 100);
+}
 
 // Cluster-notable on-warcry effects (Mob Mentality / Lead By Example /
 // Warning Call / Haunting Shout / Holy Word). Magnitudes come from the

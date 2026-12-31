@@ -87,9 +87,11 @@ test('战吼宝石源表：3.19 八吼键名/耗魔/持续/冷却/品质，威�
   const battlemage = resolveActiveEffect('pob-battlemages-cry', 20, 0, {power: 20}).stats;
   near(battlemage.critChancePct, .3);
   near(battlemage.battlemageSpellApplyPct, 1);
-  // General's Cry is user-deferred/sealed: no definition, no cast.
-  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'], undefined);
-  assert.equal(resolveActiveEffect('pob-generals-cry', 20, 0, {power: 10}), null);
+  // General's Cry wired 2026-12-31 (resident corpses): warcry kind,
+  // 4.9s duration at level 20, no exerts of its own.
+  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'].kind, 'warcry');
+  near(resolveActiveEffect('pob-generals-cry', 20, 0, {power: 10}).duration, 4.9);
+  assert.equal(resolveActiveEffect('pob-generals-cry', 20, 0, {power: 10}).empowerCount, null);
 });
 
 test('自选战吼引擎已删：无 s.warcries，perform 旧动作拒绝', () => {

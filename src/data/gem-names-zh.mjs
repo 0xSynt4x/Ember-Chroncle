@@ -35,6 +35,8 @@ export const GEM_NAMES_ZH = {
  "pob-support-iron-grip": "钢铁之握辅助",
  "pob-rejuvenation-totem": "回春图腾",
  "pob-decoy-totem": "诱饵图腾",
+ "pob-generals-cry": "将军战吼",
+ "pob-devouring-totem": "吞噬图腾",
  "pob-vaal-arc": "瓦尔·电弧",
  "pob-support-fire-penetration": "火焰穿透辅助",
  "pob-support-elemental-penetration": "元素穿透辅助",
