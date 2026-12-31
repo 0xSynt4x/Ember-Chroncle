@@ -24,7 +24,7 @@ import {applyMinionWither,impaleHit} from '../skills/marks.mjs';
 import {gemRuntimeFor,vaalSkillProfile} from '../skills/gem-runtime.mjs';
 import {applyTaunt} from './threat.mjs';
 import {linkBuffs} from '../skills/link-gems.mjs';
-import {enemyCursed} from '../skills/curse-gems.mjs';
+import {enemyCursed,curseCritBonus,curseEnemyAccuracyReduced} from '../skills/curse-gems.mjs';
 import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
 import {totemLimitFor} from '../skills/trigger-totem-rules.mjs';
 
@@ -1522,7 +1522,7 @@ export function selectSpectre(s,spectreId,r={}){
 
 // PoB's default minion weapon has 5% base crit and monsters deal 130% on crit.
 // Average each hit without consuming the player's random rolls.
-function minionCritFactor(r,caster){
+function minionCritFactor(s,r,caster){
   const shield=r.minionShield;
   const flat=caster?shield?.spellCritFlat:shield?.attackCritFlat;
   const base=.05+(r.allyAura?.critChance||0)+(flat||0);
@@ -1530,8 +1530,9 @@ function minionCritFactor(r,caster){
   const increased=(r.minionCritChancePct||0)+(shield?.critChancePct||0)+(spellBonus||0)
     +(r.allyAura?.critChancePct||0)+(caster?r.allyAura?.spellCritChancePct||0:0);
   const perTenThousand=Math.round(base*(1+increased)*10000);
-  const chance=Math.min(1,Math.max(0,perTenThousand/10000));
-  return 1+chance*(.3+(r.minionCritMulti||0)+(shield?.critMulti||0));
+  const mark=curseCritBonus(s,s.enemy);
+  const chance=Math.min(1,Math.max(0,perTenThousand/10000+mark.chance));
+  return 1+chance*(.3+(r.minionCritMulti||0)+(shield?.critMulti||0)+mark.multi);
 }
 function allyAuraDamageScale(r){
   const increase=r.globalIncrease||1;
@@ -1702,12 +1703,13 @@ function minionCriticalStrike(unit,s,r,action){
     (isHeraldMinion(unit)?r.heraldSkillCritChance||0:0)+
     (fresh?(support.freshMeat?.criticalStrikeChancePctPoints||0):0);
   const guaranteedCrit=unit.actorRules?.guaranteedCrit||unit.special?.ragingSpirit?.guaranteedCrit;
+  const mark=curseCritBonus(s,s.enemy);
   const chance=guaranteedCrit?1:Math.max(0,Math.min(1,critBase*
     (1+(unit.sourceCriticalChance||0)+(r.minionCritChancePct||0)+(support.criticalStrikeChancePct||0)
       +(r.allyAura?.critChancePct||0)+(action?.actionMode==='spell'?r.allyAura?.spellCritChancePct||0:0)+(r.minionChargesAsYours&&s.charges?.enabled?s.charges.stacks.power.length*2:0)+
-      (equipment.global?.critChancePct||0)+(actionSupport.crit||0))*(actionSupport.critMore||1)));
+      (equipment.global?.critChancePct||0)+(actionSupport.crit||0))*(actionSupport.critMore||1)+mark.chance));
   const multiplier=(equipment.critMulti??1.3)-1+(unit.actorRules?.criticalStrikeMultiplierBonusPct||0)/100+
-    (r.minionCritMulti||0)+(actionSupport.multi||0)+
+    (r.minionCritMulti||0)+(actionSupport.multi||0)+mark.multi+
     (fresh?(support.freshMeat?.criticalStrikeMultiplierPct||0)/100:0);
   return {chance,multiplier};
 }
@@ -2768,7 +2770,7 @@ export function tickAllies(s,r,record){
     if(u.travel>0||u.timer+1e-9<interval)continue;
     u.timer=Math.max(0,u.timer-interval);
     const extra=shield?(shield.damagePct||0)+(caster?shield.spellDamagePct||0:shield.attackPct||0):0;
-    const hitScale=pack ? .22*minionCritFactor(r,caster) : .65*totemCritFactor(r);
+    const hitScale=pack ? .22*minionCritFactor(s,r,caster) : .65*totemCritFactor(r);
     const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
     const raw=r.triggerBase*hitScale*allyAuraDamageScale(r)*(1+(damageBonus??0)+extra)*(1+doubleDamage)*(1+.04*allyFrenzyCount(s,u));
     const hitRaw=raw*(r.soloChoir&&a.units.length===1?2:1)
@@ -2858,7 +2860,9 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
     *(1+(aura?.armorPct||0)+(shield?.armorPct||0))*(1+(aura?.armorMorePct||0));
   const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))
     *(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0))*(1+(aura?.evasionMorePct||0));
-  const evasion=Math.min(.95,(1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),rating))+(shield?.evasion||0));
+  const evasion=Math.min(.95,(1-hitChanceVsEvasion(
+    monsterBaseAccuracy(currentArea(s).level)
+      *(1-curseEnemyAccuracyReduced(s,s.enemy)),rating))+(shield?.evasion||0));
   // Resolve avoidance as an average without consuming the player's random rolls.
   // Shocked allies take increased damage (ally ailment channel).
   const damage=(armyUnit?amount:amount*.4)

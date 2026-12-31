@@ -31,9 +31,12 @@ export function applyRageStats(s, stats, skill) {
   } : {};
   stats.rageOnHit = Object.values(stats.rageGainChannels)
     .reduce((sum, value) => sum + value, 0);
+  // Warlord's Mark grants rage regeneration on stun, so socketing it
+  // alone enables the rage system (stats.warlordMarkEquipped is set
+  // by getStats from the socketed curse gems).
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||
     stats.rageRegenPerSecond || stats.ragePer200Mana ||
-    stats.vaalAttackRageCost ||
+    stats.vaalAttackRageCost || stats.warlordMarkEquipped ||
     (s.rage?.value && attack && hasEldritchRage(s)));
   stats.rageCap = BASE_CAP + (stats.maxRage || 0);
   if (stats.maxRageHalved) stats.rageCap = Math.floor(stats.rageCap / 2);
@@ -105,8 +108,41 @@ export function rageEvent(s, stats, event) {
   rage.lossProgress = 0;
 }
 
+// Warlord's Mark (3.19): stunning the marked enemy grants rage
+// regenerated over 1 second. Refreshing replaces the rate and
+// restarts the second; the engine clears it early if the marked
+// enemy dies or the mark ends (the effect only runs while the
+// target is alive).
+export function scheduleRageRegen(s, ratePerSecond) {
+  if (!(ratePerSecond > 0) || !s.rage) return;
+  s.rage.regenRate = ratePerSecond;
+  s.rage.regenUntil = s.elapsed + 1;
+  s.rage.regenProgress = s.rage.regenProgress || 0;
+}
+export function clearRageRegen(s) {
+  if (!s.rage) return;
+  delete s.rage.regenRate;
+  delete s.rage.regenUntil;
+  delete s.rage.regenProgress;
+}
+
 export function tickRage(s, stats) {
   const rage = s.rage;
+  // Rage regeneration over time (Warlord's Mark): quarter-second
+  // ticks, fractional progress kept in hundredths of a point.
+  if (rage.regenRate > 0 && stats.rageEnabled &&
+      !rageGainBlocked(s, stats)) {
+    if (s.elapsed <= (rage.regenUntil || 0) + 1e-9) {
+      rage.regenProgress = (rage.regenProgress || 0)
+        + Math.round(rage.regenRate * 25);
+      while (rage.regenProgress >= 100 && rage.value < stats.rageCap) {
+        rage.value++; rage.regenProgress -= 100;
+        rage.lastGain = s.elapsed; rage.lossProgress = 0;
+      }
+      if (rage.value >= stats.rageCap) rage.regenProgress = 0;
+      if (s.elapsed >= (rage.regenUntil || 0) - 1e-9) clearRageRegen(s);
+    } else clearRageRegen(s);
+  }
   // Flat rage gain/loss per second (Kaom's Spirit / The Caged Mammoth),
   // settled in the same quarter-second progress units as decay.
   if (stats.rageRegenPerSecond && stats.rageEnabled &&
@@ -144,6 +180,11 @@ export function validateRage(s, stats) {
       (rage.gainAt !== undefined && (typeof rage.gainAt !== 'object' ||
         rage.gainAt === null || Object.values(rage.gainAt).some(at =>
           !Number.isFinite(at) || at < 0 || at > s.elapsed))) ||
+      (rage.regenRate !== undefined &&
+        (!Number.isFinite(rage.regenRate) || rage.regenRate <= 0 ||
+         !Number.isFinite(rage.regenUntil) || rage.regenUntil < 0 ||
+         !Number.isFinite(rage.regenProgress) ||
+         rage.regenProgress < 0 || rage.regenProgress >= 100)) ||
       (rage.value === 0 ? rage.lastGain !== null || rage.lossProgress !== 0
         : !stats.rageEnabled || !Number.isFinite(rage.lastGain) || rage.lastGain < 0 ||
           rage.lastGain > s.elapsed)) {

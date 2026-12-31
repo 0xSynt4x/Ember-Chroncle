@@ -816,6 +816,39 @@ export function curseExpirySlow(s, e) {
     -(c.constants['buff_time_passed_+%_other_than_temporal_chains'] || 0)
     * c.scale / 100);
 }
+// Enemy buff/debuff timers stored as absolute `until` timestamps.
+// Temporal Chains makes other effects on the cursed enemy expire
+// slower: each tick pushes live timers out by dt * slow. Ability
+// cooldowns (cooldownUntil/guardCooldownUntil) are not effects and
+// are excluded; Temporal Chains itself is excluded by name below.
+const ENEMY_EFFECT_UNTIL_FIELDS = [
+  'blindUntil','hinderedUntil','maimUntil','intimidateUntil',
+  'ashUntil','infernalAshUntil','debilitateUntil','brittleUntil',
+  'scorchUntil','sappedUntil','unnerveUntil','exposedUntil',
+  'minionExposedUntil','crushedUntil','bearTrapUntil','vineUntil',
+  'fleeUntil','tauntUntil','warcryTauntUntil','convertedUntil',
+  'smokeCloudUntil','gruthkulSlowUntil','overpoweredUntil',
+  'minionPreyUntil','minionDebuffUntil','traumaUntil','malachaiUntil',
+  'shadeFormUntil','onslaughtUntil','innervatedUntil','phasingUntil',
+  'consecratedGroundUntil','blessingUntil','inspirationUntil',
+  'bloodChargesUntil','arcaneSurgeUntil','chaoticMightUntil',
+  'lifetapUntil','disgorgeUntil','catUntil','avianUntil',
+];
+export function extendEnemyEffectTimers(s, e, dt) {
+  const slow = curseExpirySlow(s, e);
+  if (!(slow > 0) || !(dt > 0)) return 0;
+  const push = dt * slow;
+  for (const field of ENEMY_EFFECT_UNTIL_FIELDS)
+    if (e[field] > s.elapsed) e[field] += push;
+  // Other curses on the enemy (hexes and item curses; marks persist)
+  // also expire slower. Temporal Chains does not extend itself.
+  for (const [id, entry] of Object.entries(e.curseGems || {})) {
+    if (id === 'mechanic-curse-chains') continue;
+    if (Number.isFinite(entry.until) && entry.until > s.elapsed)
+      entry.until += push;
+  }
+  return slow;
+}
 // Punishment: debilitate duration when the cursed enemy hits (2s base,
 // +0.05s per quality point); overkill damage reflected to nearby
 // allies as a fraction (pack pool in the idle model).
@@ -830,7 +863,10 @@ export function punishmentOverkillReflect(s, e) {
     'punishment_reflect_%_overkill_damage_to_nearby_allies_on_death') / 100;
 }
 // Vulnerability: damaging ailments deal damage faster against the
-// cursed enemy (rate multiplier, duration unchanged in this model).
+// cursed enemy. Settled dynamically in the DoT tick (engine): while
+// the curse is active bleed/poison/ignite tick at (1 + faster) rate
+// and expire (1 + faster) as fast, so total damage is unchanged and
+// ailments inflicted before the curse (or by minions) also speed up.
 export function curseAilmentFaster(s, e) {
   return val(s, e, 'pob-vulnerability',
     'enemy_damaging_ailments_deal_damage_+%_faster_against_self') / 100;
@@ -892,21 +928,31 @@ export function curseOnHitGains(s, e) {
     powerChargeChance: chargeChance(assassin,
       'grant_attacker_power_charge_when_hit_%_chance'),
     doubleStunChance: warlord
-      ? (warlord.values.enemy_chance_to_double_stun_duration_%_vs_self || 0)
+      ? (warlord.values['enemy_chance_to_double_stun_duration_%_vs_self'] || 0)
         * warlord.scale / 100 : 0,
-    rageOnStun: warlord
-      ? (warlord.constants.enemy_rage_regeneration_on_stun || 0) : 0,
+    // 3.19: 20 Rage regenerated over 1 second when stunned, scaled
+    // by mark effect (not an instant grant).
+    rageRegenOnStun: warlord
+      ? (warlord.constants.enemy_rage_regeneration_on_stun || 0)
+        * warlord.scale : 0,
   };
 }
-// On-kill gains from marks.
+// On-kill gains from marks. Charge grants are 100% base chance
+// constants scaled by mark effect (Mark On Hit's reduced effect
+// lowers them below 100%; increased effect caps at 100%).
 export function curseOnKillGains(s, e) {
   const assassin = activeCurse(s, e, 'pob-assassins-mark');
+  const chance = (c, key) => c
+    ? Math.min(1, (c.constants[key] || 0) * c.scale / 100) : 0;
   return {
     life: assassin ? (assassin.values.life_granted_when_killed || 0) * assassin.scale : 0,
     mana: assassin ? (assassin.values.mana_granted_when_killed || 0) * assassin.scale : 0,
-    powerCharge: !!assassin,
-    frenzyCharge: !!activeCurse(s, e, 'pob-poachers-mark'),
-    enduranceCharge: !!activeCurse(s, e, 'pob-warlords-mark'),
+    powerChargeChance: chance(assassin,
+      'chance_to_grant_power_charge_on_death_%'),
+    frenzyChargeChance: chance(activeCurse(s, e, 'pob-poachers-mark'),
+      'chance_to_grant_frenzy_charge_on_death_%'),
+    enduranceChargeChance: chance(activeCurse(s, e, 'pob-warlords-mark'),
+      'chance_to_grant_endurance_charge_on_death_%'),
   };
 }
 // Alchemist's Mark ground (single-target model: ground applies to the marked
