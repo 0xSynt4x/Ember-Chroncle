@@ -1318,9 +1318,11 @@ export function allyClock(s,r,unit){
     const onslaught=unit.onslaughtUntil>s.elapsed ? .2 : 0;
     const recentSummon=createdRecently(s,unit);
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+(r.minionShield?.movementSpeed||0)+onslaught
+      +(r.allyAura?.movementSpeed||0)
       +(recentSummon?r.minionRecentMovementSpeedPct||0:0));
     const travelTime=unit.travel===0?0:unit.travel/movementSpeed;
-    return {caster,speed:allyActionSpeed(s,r,unit,1+(bonus||0)+(speed||0)+onslaught+allyFrenzyCount(s,unit)*.04
+    return {caster,speed:allyActionSpeed(s,r,unit,1+(bonus||0)+(speed||0)+onslaught
+      +(caster?r.allyAura?.castSpeed||0:r.allyAura?.attackSpeed||0)+allyFrenzyCount(s,unit)*.04
       +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)
       +(recentSummon?r.minionRecentAttackCastSpeedPct||0:0)),
       interval:actionInterval.pack,
@@ -1480,7 +1482,8 @@ function minionCritFactor(r,caster){
   const flat=caster?shield?.spellCritFlat:shield?.attackCritFlat;
   const base=.05+(r.allyAura?.critChance||0)+(flat||0);
   const spellBonus=caster?shield?.spellCritChancePct:0;
-  const increased=(r.minionCritChancePct||0)+(shield?.critChancePct||0)+(spellBonus||0);
+  const increased=(r.minionCritChancePct||0)+(shield?.critChancePct||0)+(spellBonus||0)
+    +(r.allyAura?.critChancePct||0)+(caster?r.allyAura?.spellCritChancePct||0:0);
   const perTenThousand=Math.round(base*(1+increased)*10000);
   const chance=Math.min(1,Math.max(0,perTenThousand/10000));
   return 1+chance*(.3+(r.minionCritMulti||0)+(shield?.critMulti||0));
@@ -1562,7 +1565,12 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
   if(actionSupport.brutality&&damageType!=='physical'||actionSupport.voidManip&&['fire','cold','lightning'].includes(damageType))return 0;
   if(['fire','cold','lightning'].includes(damageType))more*=support.elementalDamageMore||1;
   if(hit)more*=actionSupport.hitMore||1;
-  if(ailmentKind||nativeDot)more*=actionSupport.dotMore||1;
+  if(ailmentKind||nativeDot)more*=(actionSupport.dotMore||1)*(1+(r.allyAura?.dotMorePct||0));
+  if(path.includes('cold'))more*=1+(r.allyAura?.coldMorePct||0);
+  if(action?.actionMode==='spell'){
+    more*=1+(r.allyAura?.spellMorePct||0);
+    if(path.includes('lightning'))more*=1+(r.allyAura?.spellLightningMorePct||0);
+  }
   if(ailmentKind){
     more*=actionSupport.ailmentMore||1;
     more*=actionSupport[ailmentKind+'More']||1;
@@ -1649,7 +1657,8 @@ function minionCriticalStrike(unit,s,r,action){
     (fresh?(support.freshMeat?.criticalStrikeChancePctPoints||0):0);
   const guaranteedCrit=unit.actorRules?.guaranteedCrit||unit.special?.ragingSpirit?.guaranteedCrit;
   const chance=guaranteedCrit?1:Math.max(0,Math.min(1,critBase*
-    (1+(unit.sourceCriticalChance||0)+(r.minionCritChancePct||0)+(support.criticalStrikeChancePct||0)+(r.minionChargesAsYours&&s.charges?.enabled?s.charges.stacks.power.length*2:0)+
+    (1+(unit.sourceCriticalChance||0)+(r.minionCritChancePct||0)+(support.criticalStrikeChancePct||0)
+      +(r.allyAura?.critChancePct||0)+(action?.actionMode==='spell'?r.allyAura?.spellCritChancePct||0:0)+(r.minionChargesAsYours&&s.charges?.enabled?s.charges.stacks.power.length*2:0)+
       (equipment.global?.critChancePct||0)+(actionSupport.crit||0))*(actionSupport.critMore||1)));
   const multiplier=(equipment.critMulti??1.3)-1+(unit.actorRules?.criticalStrikeMultiplierBonusPct||0)/100+
     (r.minionCritMulti||0)+(actionSupport.multi||0)+
@@ -1768,6 +1777,13 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
         original[type]=(original[type]||0)+(range[0]+range[1])/2*actionMultiplier;
     }
   }
+  // Aura added damage allies receive (Anger fire, Wrath attack
+  // lightning), already scaled by aura effect and ally coverage.
+  const allyAura=r.allyAura||{};
+  original.fire=(original.fire||0)+((allyAura.fireMin||0)+(allyAura.fireMax||0))/2*actionMultiplier;
+  if(action.actionMode!=='spell')
+    original.lightning=(original.lightning||0)
+      +((allyAura.attackLightningMin||0)+(allyAura.attackLightningMax||0))/2*actionMultiplier;
   original.cold=(original.cold||0)+amount(actionSupport.addedCold);
   original.lightning=(original.lightning||0)+amount(actionSupport.addedLightning);
   original.chaos=(original.chaos||0)+amount(actionSupport.addedChaos);
@@ -1787,6 +1803,7 @@ function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
   const fireGain=(actionSupport.physicalToFire||0)+(divineSentinelAura.physicalDamageGainAsFire||0)+(r.minionExtraPhysFirePct||0);
   const lightningGain=divineSentinelAura.physicalDamageGainAsLightning||0;
   if(fireGain)gained.push({from:'physical',to:'fire',amount:fireGain});
+  if(allyAura.extraPhysCold)gained.push({from:'physical',to:'cold',amount:allyAura.extraPhysCold});
   if(lightningGain)gained.push({from:'physical',to:'lightning',amount:lightningGain});
   // B7 minion gain-as-extra (Grip of the Council, The Broken Elegy,
   // Vis Mortis elemental-as-chaos).
@@ -1937,7 +1954,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const spell=action.actionMode==='spell';
   const equipment=unit.equipmentSnapshot;
   const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
-    +(unit.kind==='totem'?0:r.minionAccuracyFlat||0);
+    +(unit.kind==='totem'?0:(r.minionAccuracyFlat||0)+(r.allyAura?.accuracy||0));
   const localAccuracyScaled=localAccuracy/
     Math.max(100,100+(unit.actorLevel||s.level)*2);
   const attack=['melee','ranged','weapon'].includes(action.actionMode);
@@ -2448,6 +2465,7 @@ function tickMinionArmy(s,r,record){
     const recentSummon=createdRecently(s,unit);
     // Faster Attacks/Casting increased speed joins the minion pool.
     const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught
+      +(caster?r.allyAura?.castSpeed||0:r.allyAura?.attackSpeed||0)
       +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)+
       (caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)+
       (recentSummon?r.minionRecentAttackCastSpeedPct||0:0)+
@@ -2460,7 +2478,8 @@ function tickMinionArmy(s,r,record){
       allyFrenzyCount(s,unit)*.04)*
       (1+(unit.sourceAttackSpeed||0))*supportModeSpeed;
     const actionSpeed=allyActionSpeed(s,r,unit,speed);
-    const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)+
+    const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)
+      +(r.allyAura?.movementSpeed||0)+
       (recentSummon?r.minionRecentMovementSpeedPct||0:0)+
       (fresh?(support.freshMeat?.adrenalineSpeed||0):0)+(feeding?(support.feedingFrenzy?.movementSpeed||0):0)+
       (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.movementSpeedIncPct||0)/100:0)
@@ -2595,16 +2614,16 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const minionCapBonus=pack?r.minionMaxResistance:armyUnit?
     (r.minionMaxResistance||0)+(support.maximumElementalResistance||0):0;
   const elementalCaps={
-    fire:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxFireResistance||0)+(u.equipmentSnapshot?.maximumResistances.fire||0),
-    cold:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxColdResistance||0)+(u.equipmentSnapshot?.maximumResistances.cold||0),
-    lightning:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(shield?.maxLightningResistance||0)+(u.equipmentSnapshot?.maximumResistances.lightning||0),
+    fire:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(aura?.maxFireResistance||0)+(shield?.maxFireResistance||0)+(u.equipmentSnapshot?.maximumResistances.fire||0),
+    cold:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(aura?.maxColdResistance||0)+(shield?.maxColdResistance||0)+(u.equipmentSnapshot?.maximumResistances.cold||0),
+    lightning:.75+(minionCapBonus||0)+(aura?.resistCap||0)+(aura?.maxLightningResistance||0)+(shield?.maxLightningResistance||0)+(u.equipmentSnapshot?.maximumResistances.lightning||0),
   };
   const elementalCap=elementalCaps[element];
   const chaosCap=.75+(r.minionMaxChaosResistance||0)+(shield?.maxChaosResistance||0)+(u.equipmentSnapshot?.maximumResistances.chaos||0);
   const elementalTotalFor=type=>{
     const base=pack ? .4+(r.minionResistance||0) : armyUnit?
       (u.resistances?.[type]||0)+(support.elementalResistance||0)+(r.minionResistance||0):(r.totemResistance||0);
-    return base+conduitEndurance+(aura?.resistance||0)+(shield?.resistance||0)
+    return base+conduitEndurance+(aura?.resistance||0)+(aura?.[`${type}Resistance`]||0)+(shield?.resistance||0)
       +(shield?.[`${type}Resistance`]||0)
       +(type==='cold'?0:shield?.fireLightningRes||0)
       +(minionUnit?r.placedBanner?.elementalResistancePct||0:0);
@@ -2617,8 +2636,10 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
       armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):
       Math.min(chaosCap,r.totemChaosResistance||0),
   };
-  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
-  const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0));
+  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))
+    *(1+(aura?.armorPct||0)+(shield?.armorPct||0))*(1+(aura?.armorMorePct||0));
+  const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))
+    *(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0))*(1+(aura?.evasionMorePct||0));
   const evasion=Math.min(.95,(1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),rating))+(shield?.evasion||0));
   // Resolve avoidance as an average without consuming the player's random rolls.
   // Shocked allies take increased damage (ally ailment channel).

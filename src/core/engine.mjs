@@ -1765,7 +1765,7 @@ function calculateStats(s,inactiveEquipment={},context){
   Object.assign(result,{minionPoisonChance:0,minionWitherChance:0,minionLifeOnPoisonedKillPct:0});
     Object.assign(result,{physToFire:0,physToCold:0,physToLightning:0,lightningToCold:0,coldToFire:0,elementToChaos:0,extraPhysFire:0,extraPhysCold:0,extraPhysLightning:0,extraPhysChaos:0,extraElementChaos:0});
   Object.assign(result,{
-    armorPct:0,evasionRatingPct:0,energyShieldPct:0,bonusMana:0,manaPct:0,manaRegenPct:0,lifeRegenPct:0,manaCostEfficiency:0,
+    armorPct:0,evasionRatingPct:0,energyShieldPct:0,armorMorePct:0,evasionMorePct:0,spellMorePct:0,spellLightningMorePct:0,spellFireMorePct:0,dotMorePct:0,coldMorePct:0,bonusMana:0,manaPct:0,manaRegenPct:0,lifeRegenPct:0,manaCostEfficiency:0,
     physicalPct:0,coldPct:0,lightningPct:0,chaosPct:0,areaPct:0,chaosResistance:0,suppression:0,elementalAttackPct:0,
     bleedChance:0,poisonChance:0,igniteChance:0,skillDurationPct:0,bleedDurationPct:0,poisonDurationPct:0,igniteDurationPct:0,
     lifeOnKill:0,manaOnKill:0,esOnKill:0,lifeOnKillPct:0,manaOnKillPct:0,esOnKillPct:0,
@@ -2968,7 +2968,8 @@ function calculateStats(s,inactiveEquipment={},context){
   result.accuracy*=Math.max(0,1-result.accuracyLessPct);
   result.arrowDancingProjectile=(s.enemy?.distance??30)>10;
   const evasionRatingForChance=result.evasionRating*(result.arrowDancing?(result.arrowDancingProjectile?2:.75):1);
-  result.evasion+=1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),evasionRatingForChance);
+  result.evasion+=1-hitChanceVsEvasion(
+    monsterBaseAccuracy(currentArea(s).level)*(result.sandBlind?.8:1),evasionRatingForChance);
   result.windDancerRecent=s.elapsed-(s.lastAttackHitAt??-10)<4;
   if(result.windDancer&&result.windDancerRecent)result.evasion*=1.1;
   if(isAttack&&!isMinion){
@@ -3173,6 +3174,13 @@ function calculateStats(s,inactiveEquipment={},context){
       (support.increased?.all||0)+(support.increased?.[type]||0)+(support.increased?.dot||0)+(nativeDot.spellDamage&&!isMinion?(support.increased?.spell||0):0)+(nativeDot.projectileDamage?(support.increased?.projectile||0):0)+(isElement?(support.increased?.elemental||0):0);
     let more=support.damage*(1-map.lessDamage)*(support.dotMore||1)*(support.more?.[type]||1)*(support.moreTyped?.[type]||1)*(support.dotTyped?.[type]||1);
     more*=(1+(result[`${type}MorePct`]||0))*(isElement?1+(result.elementalMorePct||0):1)*(type==='physical'?1+(result.physicalDotMorePct||0):1);
+    // Malevolence dot final-more and aura spell final-more channels.
+    more*=1+(result.dotMorePct||0);
+    if(nativeDot.spellDamage&&!isMinion){
+      more*=1+(result.spellMorePct||0);
+      if(type==='lightning')more*=1+(result.spellLightningMorePct||0);
+      if(type==='fire')more*=1+(result.spellFireMorePct||0);
+    }
     if(isElement)more*=support.more?.elemental||1;
     if(nativeDot.spellDamage&&!isMinion)more*=support.more?.spell||1;
     if(nativeDot.projectileDamage)more*=support.projectileMore||1;
@@ -3289,7 +3297,9 @@ function calculateStats(s,inactiveEquipment={},context){
     result.fireResistance-=fc;result.chaosResistance-=fc;
     result.coldResistance-=cl;result.lightningResistance-=cl;
   }
-  result.enemyBlindEvasionReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
+  result.enemyBlindEvasionReduction=Math.max(
+    s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0,
+    result.sandBlind?.2:0);
   const enemyEvasion=monsterBaseEvasion(currentArea(s).level)*(1-result.enemyBlindEvasionReduction)*(1+monsterModEffects(s.enemy).evasionPct);
   const rechargeFraction=result.void ? .35 : .2;
   result.chargeRate=result.barrierMax*rechargeFraction
@@ -6400,7 +6410,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   s.recent.hitEnemy=s.elapsed;
   ascOnSkillUse(s,stats);ascOnHit(s,stats,e);
   if(e&&(e.isBoss||e.rareCount>0)){
-    const zealotry=Object.values(stats.persistentSkillStatus||{}).some(st=>st.id==='pob-zealotry'&&st.active);
+    const zealotry=Object.values(stats.persistentSkillStatus||{}).some(st=>st.id==='pob-zealotry'&&st.active&&!st.generosity);
     if(zealotry&&random(s)<.1)createGround(s,'consecrated',CONSECRATED_DURATION,stats);
     if(stats.consecratedOnHitChance&&random(s)<stats.consecratedOnHitChance)
       createGround(s,'consecrated',stats.consecratedOnHitDuration||8,stats);

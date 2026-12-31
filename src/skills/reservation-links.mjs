@@ -108,8 +108,10 @@ export function blessingForGroup(group, auraDefinition, stats) {
       type,
       supportId: support.definition.id,
       level,
+      // All three blessing supports grant +0.25% aura effect per
+      // quality point (qualityStats aura_effect_+%).
       auraEffectPct: ((row['aura_effect_+%'] ?? 0)
-        + (type === 'guardian' ? Math.trunc(.25 * quality) : 0)) / 100,
+        + Math.trunc(.25 * quality)) / 100,
       duration: (row['support_aura_duration_base_buff_duration'] ?? 0) / 1000,
       flatCost: row['base_mana_cost_+'] ?? 0,
       // Other supports scale the blessing cost by their multiplier.

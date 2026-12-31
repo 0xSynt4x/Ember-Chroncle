@@ -110,6 +110,9 @@ const passiveAndImplicitRatios = {
   extraNonChaosChaos:'非混沌额外获得混沌伤害', brandPct:'烙印伤害提高',
   strengthPhysicalPct:'力量近战物理伤害提高',
   physicalMorePct:'物理伤害总增', fireMorePct:'火焰伤害总增', coldMorePct:'冰霜伤害总增',
+  spellMorePct:'法术伤害总增', spellLightningMorePct:'法术闪电伤害总增',
+  spellFireMorePct:'法术火焰伤害总增', dotMorePct:'持续伤害总增',
+  armorMorePct:'护甲总增', evasionMorePct:'闪避值总增',
   lightningMorePct:'闪电伤害总增', chaosMorePct:'混沌伤害总增',
   elementalMorePct:'元素伤害总增', chaosAttackMorePct:'攻击技能混沌伤害总增',
   physicalDotMorePct:'物理持续伤害总增',
@@ -379,5 +382,6 @@ Object.assign(STAT_NAMES, passiveAndImplicitRatios, {
 });
 RATIO_STATS.push(...Object.keys(passiveAndImplicitRatios));
 RATIO_STATS.push('globalAttributeRequirementsPct');
+RATIO_STATS.push('spellMorePct','spellLightningMorePct','spellFireMorePct','dotMorePct','armorMorePct','evasionMorePct','coldMorePct','spellCritChancePct','maxFireResistance','maxColdResistance','maxLightningResistance','extraPhysFire','extraPhysCold');
 
 export const BASES = Object.fromEntries(SLOTS.map(({id})=>[id,[...ITEM_BASES,...ITEM_BASE_EXTRA].filter(b=>b.slot===id||b.slot==='ring'&&['ring1','ring2'].includes(id)).map(b=>b.name)]));

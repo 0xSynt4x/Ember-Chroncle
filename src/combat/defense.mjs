@@ -365,7 +365,9 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   // damage reduction (armour + additional, after the 90% cap).
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,overwhelm:fx.overwhelm||0,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
-  const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
+  // Flesh and Stone sand stance blinds nearby enemies instead of the
+  // non-nearby -15% hit taken (settled via sandBlind accuracy/evasion).
+  const sand = 1;
   // Call of the Void: chilled enemy's hit lessens by half the chill effect.
   const chillLess=r.callOfVoidChillLess&&s.enemy?.chillTime>0
     ?Math.max(0,1-(s.enemy.chill||0)/2):1;

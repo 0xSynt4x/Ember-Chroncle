@@ -773,6 +773,9 @@ const canHit=tags=>isAttackSkill(tags)||isSpellSkill(tags);
 const repeatRestrictions=['引导','触发','召唤','瞬发','保留','瓦尔','反击','位移','旅行'];
 export function canSupport(gem,skill){
   if(!gem||!skill?.id)return false;
+  // Maim Support also supports Flesh and Stone (it maims in blood
+  // stance); the source skillTypes omit AppliesMaim for it.
+  if(gem.id==='pob-support-maim'&&skill.id==='pob-flesh-and-stone')return true;
   const effects=skill.effects||{};
   const minionLevelId=effects.minion?.levelDataId;
   const minionGem=minionDefinitions.get(minionLevelId==='summon'?'summon-skeletons':minionLevelId);

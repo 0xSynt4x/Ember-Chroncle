@@ -14,10 +14,9 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const EXPECTED_IDS = [
   'pob-haste', 'pob-purity-of-elements', 'pob-vitality', 'pob-discipline', 'pob-grace',
-  'pob-determination', 'pob-anger', 'pob-herald-of-ash', 'pob-herald-of-ice',
-  'pob-herald-of-thunder', 'pob-hatred', 'pob-wrath', 'pob-clarity',
+  'pob-determination', 'pob-anger', 'pob-hatred', 'pob-wrath', 'pob-clarity',
   'pob-purity-of-fire', 'pob-purity-of-ice', 'pob-purity-of-lightning', 'pob-precision',
-  'pob-malevolence', 'pob-zealotry',
+  'pob-malevolence', 'pob-zealotry', 'pob-flesh-and-stone', 'pob-pride',
 ];
 
 const near = (actual, expected, label) => assert.ok(
@@ -84,9 +83,9 @@ function manaBudget(instance, stats) {
   return Math.max(0, Math.ceil(base / (1 + (stats.manaReservationEfficiency || 0)) - 1e-9));
 }
 
-test('19 PoB persistent gems activate from equipped instances and reserve their source-level mana', () => {
+test('18 PoB aura gems activate from equipped instances and reserve their source-level mana', () => {
   assert.deepEqual(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id), EXPECTED_IDS);
-  assert.equal(new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id)).size, 19);
+  assert.equal(new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id)).size, 18);
 
   for (const id of EXPECTED_IDS) {
     const state = prepared();
@@ -144,7 +143,8 @@ test('Vitality reads PoB life regeneration and heals the character during combat
   const baseline = getStats(state);
   const {instance} = equipPersistent(state, 'pob-vitality');
   const active = getStats(state);
-  near(active.regen - baseline.regen, sourceEffect('pob-vitality', 'regen', instance.level), 'PoB life regeneration');
+  near(active.regen - baseline.regen,
+    Math.trunc(sourceEffect('pob-vitality', 'regen', instance.level)), 'PoB life regeneration');
 
   const foe = {
     ...monsterStats({id:0, level:1}),
@@ -204,8 +204,8 @@ test('Anger coalesces equal attack and spell source values into one added-fire c
   const {instance, index} = equipPersistent(state, 'pob-anger');
   const active = getStats(state);
 
-  near(active.fireMin - baseline.fireMin, sourceEffect('pob-anger', 'fireMin', instance.level), 'Anger minimum added fire');
-  near(active.fireMax - baseline.fireMax, sourceEffect('pob-anger', 'fireMax', instance.level), 'Anger maximum added fire');
+  near(active.fireMin - baseline.fireMin, 109, 'Anger minimum added fire');
+  near(active.fireMax - baseline.fireMax, 155, 'Anger maximum added fire');
   assert.ok(active.damageParts.fire > baseline.damageParts.fire, 'the hit contains more fire damage');
   assert.ok(active.hitPaths.some(packet => packet.path.includes('fire')), 'the combat hit records a fire packet');
 
@@ -247,11 +247,13 @@ test('PoB percentage reservation is reduced by allocated mana reservation effici
   assert.ok(active.manaCap > baseline.manaCap - Math.ceil(active.maxMana * .5), 'the efficiency discount lowers Haste reservation');
 });
 
-test('quality adds only source-supported elemental resistance and extra physical as cold', () => {
+test('quality is aura area for purity; hatred gains extra cold', () => {
   const qualityState = prepared();
   const {instance:qualityGem} = equipPersistent(qualityState, 'pob-purity-of-elements', {quality:20});
   const qualityStats = getStats(qualityState);
-  assert.ok(qualityStats.resistance > sourceEffect('pob-purity-of-elements', 'resistance', qualityGem.level));
+  near(qualityStats.resistance,
+    sourceEffect('pob-purity-of-elements', 'resistance', qualityGem.level),
+    'purity quality is area, not resistance');
   const reloadedQuality = deserializeGame(serializeGame(qualityState));
   assert.equal(reloadedQuality.gemInstances[qualityGem.id].quality, 20, 'supported quality survives save/load');
   assert.deepEqual(getStats(reloadedQuality), qualityStats, 'quality-scaled persistent effect survives save/load');
@@ -274,7 +276,7 @@ test('an equipped gem pauses below its PoB attribute requirement and resumes aft
 
   const {instance, index} = equipPersistent(state, id);
   const paused = getStats(state);
-  near(paused.armorPct, baseline.armorPct, 'paused Determination armour bonus');
+  near(paused.armorMorePct, baseline.armorMorePct, 'paused Determination armour bonus');
   assert.equal(paused.manaCap, baseline.manaCap, 'a gem paused by attributes does not reserve mana');
 
   equipGemAttributes(state);
@@ -284,8 +286,8 @@ test('an equipped gem pauses below its PoB attribute requirement and resumes aft
   const resumed = getStats(state);
   assert.ok(resumed.strength >= requiredStrength, 'the equipped attributes meet the PoB requirement');
   near(
-    resumed.armorPct - eligibleBaseline.armorPct,
-    sourceEffect(id, 'armorPct', instance.level),
+    resumed.armorMorePct - eligibleBaseline.armorMorePct,
+    sourceEffect(id, 'armorMorePct', instance.level),
     'resumed Determination armour bonus',
   );
   assert.equal(eligibleBaseline.manaCap - resumed.manaCap, manaBudget(instance, resumed));

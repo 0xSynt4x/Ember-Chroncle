@@ -1,5 +1,5 @@
 import { POB_ACTIVE_GEMS } from '../data/pob-active-gem-catalog.mjs';
-import { GEM_LEVEL_DATA } from '../data/gem-level-data.mjs';
+import { GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT } from '../data/gem-level-data.mjs';
 
 const rowPath = statId => 'levelRows[level - 1].statValues[' + JSON.stringify(statId) + ']';
 const constantPath = statId => 'constantStats[' + JSON.stringify(statId) + ']';
@@ -69,7 +69,23 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
       deploymentEffectRules.push({...percent('aura_effect_+%', 'mineAuraEffect'), sourcePath:path, qualityPath:path, qualityOnly:true});
     }
   }
-  if (damageType === 'lightning') unsupportedMechanics.push(radius);
+  if (damageType === 'lightning') {
+    unsupportedMechanics.push(radius);
+    if (data.levelRows?.[0]?.statValues?.['lightning_ailment_effect_+%'] !== undefined)
+      unsupportedMechanics.push(unsupported('lightning_ailment_effect_+%','风暴爆破地雷光环的闪电异常效果没有按地雷数结算的通道，未结算。'));
+    if (data.constantStats?.['base_chance_to_shock_%'] !== undefined)
+      unsupportedMechanics.push(unsupportedConstant('base_chance_to_shock_%','地雷命中感电几率没有接入地雷命中结算，未结算。'));
+  }
+  // Pyroclast Mine aura: enemies take added fire damage per mine,
+  // capped; no per-mine added-damage-taken channel yet.
+  for (const statId of ['mortar_barrage_mine_minimum_added_fire_damage_taken',
+    'mortar_barrage_mine_maximum_added_fire_damage_taken',
+    'mortar_barrage_mine_minimum_added_fire_damage_taken_limit',
+    'mortar_barrage_mine_maximum_added_fire_damage_taken_limit']) {
+    if (data.levelRows?.[0]?.statValues?.[statId] !== undefined)
+      unsupportedMechanics.push(unsupported(statId,
+        '每枚地雷使敌人承受附加火焰伤害（有上限），当前没有按地雷数结算的承伤附加通道，未结算。'));
+  }
   const sequenceFlag = data.sourceSkillDefinition.stats.find(stat => /^display_additional_projectile_per_\d+_mines_in_detonation_sequence$/.test(stat));
   const priorMinesPerProjectile = sequenceFlag ? Number(sequenceFlag.split('_')[4]) : null;
   const description = {
@@ -85,14 +101,16 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
 }
 
 const persistentQualityFields = {
-  'pob-purity-of-elements':{'base_resist_all_elements_%':'resistance'},
-  'pob-purity-of-fire':{'base_fire_damage_resistance_%':'fireResistance'},
-  'pob-purity-of-ice':{'base_cold_damage_resistance_%':'coldResistance'},
-  'pob-purity-of-lightning':{'base_lightning_damage_resistance_%':'lightningResistance'},
+  // Purity quality is aura area in the source data, not resistance.
   'pob-blood-and-sand':{'base_cooldown_speed_+%':'stanceCooldownRecovery'},
   'pob-flesh-and-stone':{'base_cooldown_speed_+%':'stanceCooldownRecovery'},
   'pob-arctic-armour':{'skill_effect_duration_+%':'arcticDurationPct'},
   'pob-petrified-blood':{'petrified_blood_%_prevented_life_loss_to_lose_over_time':'delayedLifeLossPct'},
+  // Herald quality is increased damage of its element (0.75%/point),
+  // not aura area; it joins the increased pool for that element.
+  'pob-herald-of-ash':{'herald_of_ash_fire_damage_+%':'firePct'},
+  'pob-herald-of-ice':{'herald_of_ice_cold_damage_+%':'coldPct'},
+  'pob-herald-of-thunder':{'herald_of_thunder_lightning_damage_+%':'lightningPct'},
 };
 
 const constantPercent = (statId, field) => ({...percent(statId, field), sourcePath:constantPath(statId)});
@@ -105,16 +123,16 @@ const definitions = [
   { id: 'pob-haste', name: '迅捷', description: '攻击速度、施法速度与移动速度提高。', supportedEffectRules: [percent('attack_speed_+%_granted_from_skill', 'attackSpeed'), percent('cast_speed_+%_granted_from_skill', 'castSpeed'), percent('base_movement_velocity_+%', 'movementSpeed')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-elements', name: '元素净化', description: '提高全元素抗性。免疫异常状态不在本规则内。', supportedEffectRules: [percent('base_resist_all_elements_%', 'resistance')], unsupportedMechanics: [radius, noHitMarker, unsupported('immune_to_status_ailments', '免疫异常状态是二元防护机制，本作当前 stats/战斗结算没有对应字段。', 'source skill property (binary; no numeric level row)')] },
   { id: 'pob-vitality', name: '活力', description: '增加每秒固定生命回复。', supportedEffectRules: [{ statId: 'base_life_regeneration_rate_per_minute', sourcePath: rowPath('base_life_regeneration_rate_per_minute'), unit: 'life-per-minute', scale: 1 / 60, targetStatsField: 'regen' }], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-discipline', name: '纪律', description: '增加最大能量护盾和能量护盾充能速度。', supportedEffectRules: [flat('base_maximum_energy_shield', 'energyShield'), { statId: 'energy_shield_recharge_rate_+%', sourcePath: constantPath('energy_shield_recharge_rate_+%'), unit: 'percentage-points', scale: 0.01, targetStatsField: 'energyShieldRechargePct' }], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-grace', name: '优雅', description: '增加闪避值并提高闪避值百分比。', supportedEffectRules: [percent('grace_aura_evasion_rating_+%_final', 'evasionRatingPct'), flat('base_evasion_rating', 'evasionRating')], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-determination', name: '坚定', description: '你和附近友军的护甲提高，并获得额外物理伤害减免。', supportedEffectRules: [percent('determination_aura_armour_+%_final', 'armorPct')], unsupportedMechanics: [unsupported('base_physical_damage_reduction_rating', '该字段是物理减伤数值，语义不等同于护甲值；本作没有对应的物理减伤属性字段，故不并入护甲。'), radius, noHitMarker] },
+  { id: 'pob-discipline', name: '纪律', description: '增加最大能量护盾和能量护盾充能速度（友军份额未结算）。', supportedEffectRules: [flat('base_maximum_energy_shield', 'energyShield'), { statId: 'energy_shield_recharge_rate_+%', sourcePath: constantPath('energy_shield_recharge_rate_+%'), unit: 'percentage-points', scale: 0.01, targetStatsField: 'energyShieldRechargePct' }], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-grace', name: '优雅', description: '增加闪避值，闪避值总增。', supportedEffectRules: [percent('grace_aura_evasion_rating_+%_final', 'evasionMorePct'), flat('base_evasion_rating', 'evasionRating')], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-determination', name: '坚定', description: '你和附近友军获得固定护甲，护甲总增。', supportedEffectRules: [percent('determination_aura_armour_+%_final', 'armorMorePct'), flat('base_physical_damage_reduction_rating', 'armor')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-anger', name: '愤怒', description: '增加攻击和法术附加火焰伤害；源数据攻击与法术数值相同，合并写入共享火焰附加伤害字段一次。', supportedEffectRules: [
     { ...flat('attack_minimum_added_fire_damage', 'fireMin', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
     { ...flat('attack_maximum_added_fire_damage', 'fireMax', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
     { ...flat('spell_minimum_added_fire_damage', 'fireMin', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
     { ...flat('spell_maximum_added_fire_damage', 'fireMax', 'added-fire-damage'), mergeMode: 'equal-source-coalesce' },
   ], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-herald-of-ash', name: '灰烬之捷', description: '攻击获得物理伤害额外火焰伤害；击杀后的溢出燃烧不在单目标遭遇中传播。', supportedEffectRules: [constantPercent('physical_damage_%_to_add_as_fire', 'extraPhysFire')], unsupportedMechanics: [unsupported('herald_of_ash_spell_fire_damage_+%_final', '法术火焰伤害提高缺少法术+火焰组合字段，未结算。'), unsupported('herald_of_ash_burning_damage_+%_final', '溢出燃烧只在敌人被击败后作用于其他敌人；单目标遭遇没有后续目标。'), unsupportedConstant('base_skill_effect_duration', '溢出燃烧的持续时间没有单目标持续效果时间轴。'), unsupportedConstant('herald_of_ash_burning_%_overkill_damage_per_minute', '溢出燃烧只在击杀后作用于其他目标；单目标遭遇没有可分配的后续目标。'), radius, noHitMarker] },
+  { id: 'pob-herald-of-ash', name: '灰烬之捷', description: '攻击获得物理伤害额外火焰伤害；击杀后的溢出燃烧不在单目标遭遇中传播。', supportedEffectRules: [constantPercent('physical_damage_%_to_add_as_fire', 'extraPhysFire'), percent('herald_of_ash_spell_fire_damage_+%_final', 'spellFireMorePct')], unsupportedMechanics: [ unsupported('herald_of_ash_burning_damage_+%_final', '溢出燃烧只在敌人被击败后作用于其他敌人；单目标遭遇没有后续目标。'), unsupportedConstant('base_skill_effect_duration', '溢出燃烧的持续时间没有单目标持续效果时间轴。'), unsupportedConstant('herald_of_ash_burning_%_overkill_damage_per_minute', '溢出燃烧只在击杀后作用于其他目标；单目标遭遇没有可分配的后续目标。'), radius, noHitMarker] },
   { id: 'pob-herald-of-ice', name: '冰霜之捷', description: '按技能类型增加攻击和法术的冰霜附加伤害；击杀碎裂的范围爆炸不在单目标遭遇中传播。', supportedEffectRules: [
     flat('attack_minimum_added_cold_damage', 'attackColdMin', 'added-cold-damage'),
     flat('attack_maximum_added_cold_damage', 'attackColdMax', 'added-cold-damage'),
@@ -127,15 +145,15 @@ const definitions = [
     flat('spell_minimum_added_lightning_damage', 'spellLightningMin', 'added-lightning-damage'),
     flat('spell_maximum_added_lightning_damage', 'spellLightningMax', 'added-lightning-damage'),
   ], unsupportedMechanics: [unsupported('secondary_minimum_base_lightning_damage', '击杀后风暴的次级范围命中需要另一目标；单目标遭遇没有后续目标。'), unsupported('secondary_maximum_base_lightning_damage', '击杀后风暴的次级范围命中需要另一目标；单目标遭遇没有后续目标。'), unsupportedConstant('base_skill_effect_duration', '击杀后的风暴持续时间没有单目标持续效果时间轴。'), unsupportedConstant('herald_of_thunder_bolt_base_frequency', '击杀后的风暴攻击频率需要额外目标和触发调度。'), radius, noHitMarker] },
-  { id: 'pob-hatred', name: '憎恨', description: '根据物理伤害额外获得冰霜伤害；这是额外获得，不会移除物理伤害。', supportedEffectRules: [percent('physical_damage_%_to_add_as_cold', 'extraPhysCold')], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-wrath', name: '雷霆', description: '登记攻击附加闪电伤害；法术闪电伤害提高因缺少伤害类型与法术限定的组合字段而排除。', supportedEffectRules: [flat('attack_minimum_added_lightning_damage', 'attackLightningMin', 'added-lightning-damage'), flat('attack_maximum_added_lightning_damage', 'attackLightningMax', 'added-lightning-damage')], unsupportedMechanics: [unsupported('wrath_aura_spell_lightning_damage_+%_final', '该效果仅提高法术闪电伤害；spellDamagePct 会扩大到所有法术类型，lightningPct 又会扩大到攻击，二者都会改变源语义。'), radius, noHitMarker] },
-  { id: 'pob-clarity', name: '清晰', description: '增加每秒固定魔力回复。', supportedEffectRules: [{ statId: 'base_mana_regeneration_rate_per_minute', sourcePath: rowPath('base_mana_regeneration_rate_per_minute'), unit: 'mana-per-minute', scale: 1 / 60, targetStatsField: 'bonusManaRegen' }], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-hatred', name: '憎恨', description: '根据物理伤害额外获得冰霜伤害，冰霜伤害总增；这是额外获得，不会移除物理伤害。', supportedEffectRules: [percent('physical_damage_%_to_add_as_cold', 'extraPhysCold'), percent('hatred_aura_cold_damage_+%_final', 'coldMorePct')], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-wrath', name: '雷霆', description: '攻击附加闪电伤害，法术闪电伤害总增。', supportedEffectRules: [flat('attack_minimum_added_lightning_damage', 'attackLightningMin', 'added-lightning-damage'), flat('attack_maximum_added_lightning_damage', 'attackLightningMax', 'added-lightning-damage'), percent('wrath_aura_spell_lightning_damage_+%_final', 'spellLightningMorePct')], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-clarity', name: '清晰', description: '增加每秒固定魔力回复（友军无魔力模型，友军份额未结算）。', supportedEffectRules: [{ statId: 'base_mana_regeneration_rate_per_minute', sourcePath: rowPath('base_mana_regeneration_rate_per_minute'), unit: 'mana-per-minute', scale: 1 / 60, targetStatsField: 'bonusManaRegen' }], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-fire', name: '火焰净化', description: '提高火焰抗性与最大火焰抗性。', supportedEffectRules: [percent('base_fire_damage_resistance_%', 'fireResistance'), percent('base_maximum_fire_damage_resistance_%', 'maxFireResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-ice', name: '冰霜净化', description: '提高冰霜抗性与最大冰霜抗性。', supportedEffectRules: [percent('base_cold_damage_resistance_%', 'coldResistance'), percent('base_maximum_cold_damage_resistance_%', 'maxColdResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-purity-of-lightning', name: '闪电净化', description: '提高闪电抗性与最大闪电抗性。', supportedEffectRules: [percent('base_lightning_damage_resistance_%', 'lightningResistance'), percent('base_maximum_lightning_damage_resistance_%', 'maxLightningResistance')], unsupportedMechanics: [radius, noHitMarker] },
   { id: 'pob-precision', name: '精准', description: '增加命中值和暴击几率提高。', supportedEffectRules: [flat('accuracy_rating', 'accuracy'), percent('critical_strike_chance_+%', 'critChancePct')], unsupportedMechanics: [radius, noHitMarker] },
-  { id: 'pob-malevolence', name: '恶意', description: '提高持续伤害与技能效果持续时间；光环覆盖范围仍受单目标模型限制。', supportedEffectRules: [percent('delirium_aura_damage_over_time_+%_final', 'dotPct'), percent('delirium_skill_effect_duration_+%', 'skillDurationPct')], unsupportedMechanics: [unsupported('delirium_skill_effect_duration_+%', '此字段已接入现有技能持续时间结算；部署实体、地面效果和状态切换仍需要独立生命周期时间轴，当前运行层未建模。'), radius, noHitMarker] },
-  { id: 'pob-zealotry', name: '热情', description: '提高法术伤害和法术暴击几率；命中稀有或传奇敌人时有几率生成奉献地面（玩家回血）。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellDamagePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], hitEffectRules: [constantPercent('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy', 'zealotryConsecratedChance')], unsupportedMechanics: [radius, noHitMarker] },
+  { id: 'pob-malevolence', name: '恶意', description: '持续伤害总增，提高技能效果持续时间（友军持续时间份额未结算）；光环覆盖范围仍受单目标模型限制。', supportedEffectRules: [percent('delirium_aura_damage_over_time_+%_final', 'dotMorePct'), percent('delirium_skill_effect_duration_+%', 'skillDurationPct')], unsupportedMechanics: [unsupported('delirium_skill_effect_duration_+%', '此字段已接入现有技能持续时间结算；部署实体、地面效果和状态切换仍需要独立生命周期时间轴，当前运行层未建模。'), radius, noHitMarker] },
+  { id: 'pob-zealotry', name: '热情', description: '法术伤害总增，提高法术暴击几率；命中稀有或传奇敌人时有 10% 几率生成奉献地面（玩家回血，慷慨辅助时不作用于玩家）。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellMorePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], hitEffectRules: [constantPercent('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy', 'zealotryConsecratedChance')], unsupportedMechanics: [radius, noHitMarker] },
 
   { id: 'pob-tempest-shield', name: '暴风之盾', description: '装备盾牌时提高法术格挡；格挡触发的闪电法术属于独立触发技能。', supportedEffectRules: [percent('shield_spell_block_%', 'spellBlock')], unsupportedMechanics: [
     unsupported('spell_minimum_base_lightning_damage', '闪电伤害只在格挡触发的暴风之盾技能中使用；单遭遇玩家常驻伤害没有触发器，不能写入通用 lightningMin。'),
@@ -170,13 +188,14 @@ const definitions = [
     constantPercent('blood_sand_stance_melee_skills_area_of_effect_+%_final_in_blood_stance', 'bloodMeleeAreaSize'),
     constantPercent('blood_sand_stance_melee_skills_area_damage_+%_final_in_sand_stance', 'sandMeleeAreaDamage'),
   ], unsupportedMechanics: [noHitMarker] },
-  { id: 'pob-flesh-and-stone', name: '血肉与岩石', stance:true, description: '当前遭遇视为近身。血姿态使敌人承受更多物理击中伤害，沙姿态减少自身承受的击中伤害。', supportedEffectRules: [
+  { id: 'pob-flesh-and-stone', name: '血肉与岩石', stance:true, description: '当前遭遇视为近身。血姿态残废附近敌人并使其承受更多物理击中伤害，沙姿态致盲附近敌人。', supportedEffectRules: [
     stanceRecovery,
-    percent('attack_damage_taken_+%_final_from_enemies_unaffected_by_sand_armour', 'sandHitTaken'),
     percent('support_maimed_enemies_physical_damage_taken_+%', 'bloodPhysicalHitTaken'),
   ], unsupportedMechanics: [
+    unsupported('attack_damage_taken_+%_final_from_enemies_unaffected_by_sand_armour', '沙姿态对非近身敌人的击中减伤；本作遭遇按近身结算、近身敌人被致盲，该 -15% 不生效。'),
     unsupportedConstant('active_skill_base_area_of_effect_radius', '单遭遇按近身范围结算，省略按距离衰减。'),
     unsupportedConstant('active_skill_area_of_effect_description_mode', '范围描述模式只影响说明。'),
+    unsupportedConstant('blind_art_variation', '致盲外观变体只影响视觉；沙姿态致盲本身已结算。'),
   ] },
   { id: 'pob-pride', name: '骄傲', description: '保留魔力并使敌人承受的物理伤害随遭遇时间递增。', supportedEffectRules: [
     percent('physical_damage_aura_nearby_enemies_physical_damage_taken_+%', 'enemyPhysicalDamageTakenPct'),
@@ -236,8 +255,11 @@ const persistentDefinitions = definitions.map(definition => {
 });
 
 export const POB_PERSISTENT_EFFECT_GEMS = Object.freeze(persistentDefinitions);
-const allyAuraIds = new Set(definitions.slice(0, 19).map(definition => definition.id));
-export const POB_PERSISTENT_AURA_GEMS = Object.freeze(POB_PERSISTENT_EFFECT_GEMS.filter(gem => allyAuraIds.has(gem.id)));
+// Aura skills are the gems carrying the aura tag (Pride and Flesh and
+// Stone included, heralds and Blood and Sand excluded). Mine auras are
+// deployment effects, not aura skills, despite the tag.
+export const POB_PERSISTENT_AURA_GEMS = Object.freeze(POB_PERSISTENT_EFFECT_GEMS.filter(gem =>
+  !gem.mine && (GEM_LEVEL_DATA[gem.id]?.tags ?? []).includes('aura')));
 
 const persistentById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
 
@@ -284,8 +306,22 @@ export function resolvePobPersistentAuraGem(id, level = 1, quality = 0) {
   const stats = {};
   const rawByField = new Map();
   for (const rule of gem.supportedEffectRules) {
-    const raw = readPobPersistentSourceValue(id, rule.sourcePath, level);
+    let raw = readPobPersistentSourceValue(id, rule.sourcePath, level);
     if (!Number.isFinite(raw)) throw new TypeError('Missing numeric source value ' + id + ':' + rule.statId + '@' + level);
+    // Type-3 stats are damage coefficients (Anger 0.35-0.5 at lv20), not
+    // flat values: scale by the PoB effectiveness formula at the gem's
+    // level requirement and round, e.g. Anger 109-155, Wrath 16-248,
+    // Herald of Ice 38-56, Herald of Thunder 19-76 at level 20.
+    const statIndex = (data.sourceSkillDefinition?.stats ?? []).indexOf(rule.statId);
+    if (data.levelRows[level - 1]?.statInterpolation?.[statIndex] === 3) {
+      const baseEffectiveness = data.sourceSkillDefinition?.baseEffectiveness?.value;
+      const incremental = data.sourceSkillDefinition?.incrementalEffectiveness?.value ?? 0;
+      const requirement = data.levelRows[level - 1]?.levelRequirement ?? 1;
+      if (!Number.isFinite(baseEffectiveness)) throw new TypeError('Missing effectiveness for ' + id + ':' + rule.statId);
+      const scale = (DAMAGE_BASE + DAMAGE_INCREMENT * (requirement - 1))
+        * baseEffectiveness * (1 + incremental) ** (requirement - 1);
+      raw = Math.round(raw * scale);
+    }
     if (rawByField.has(rule.targetStatsField)) {
       if (rule.mergeMode !== 'equal-source-coalesce' || rawByField.get(rule.targetStatsField) !== raw) throw new Error('Conflicting source values for ' + id + ':' + rule.targetStatsField);
       continue;

@@ -26,7 +26,7 @@ function effectsText(source, status, definition) {
     const label = blood ? '血姿态' : '沙姿态';
     const bonus = definition.id === 'pob-blood-and-sand'
       ? (blood ? '近战范围伤害提高 ' + num(source.stats.bloodMeleeAreaDamage * 100) : '近战范围扩大 ' + num(source.stats.sandMeleeAreaSize * 100))
-      : (blood ? '敌人物理击中承伤提高 ' + num(source.stats.bloodPhysicalHitTaken * 100) : '自身击中承伤降低 ' + num(-source.stats.sandHitTaken * 100));
+      : (blood ? '残废敌人物理击中承伤提高 ' + num(source.stats.bloodPhysicalHitTaken * 100) : '致盲附近敌人');
     return label + ' · ' + bonus + '% · 切换冷却 ' + num(status.stanceCooldown) + ' 秒';
   }
   if (definition.id === 'pob-petrified-blood') return '防止半血以下 ' + num(source.stats.preventedBelowHalf * 100) + '% 的击中生命损失，其中 ' + num(source.stats.delayedLifeLossPct * 100) + '% 在 4 秒内扣除';

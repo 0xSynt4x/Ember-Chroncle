@@ -11,10 +11,48 @@ import {itemSocketedLines} from './unique-socketed.mjs';
 import {isBannerId} from './trap-mine-banner.mjs';
 
 const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
+// Enemy-side auras (Pride, Flesh and Stone) do not buff the player or
+// allies; their values land on the enemy instead.
+const enemyAuraIds = new Set(['pob-pride', 'pob-flesh-and-stone']);
+// Aura values allies actually receive (consumed in allies.mjs). Fields
+// outside this set (clarity mana regen, discipline energy shield,
+// malevolence duration) have no ally model and stay player-only.
 const allyAuraStatFields = new Set([
-  'critChance', 'damagePct', 'regen', 'resistance', 'resistCap',
-  'armor', 'armorPct', 'evasionRating', 'evasionRatingPct',
+  'damagePct', 'regen', 'resistance', 'resistCap',
+  'armor', 'armorMorePct', 'evasionRating', 'evasionMorePct',
+  'attackSpeed', 'castSpeed', 'movementSpeed', 'accuracy',
+  'critChancePct', 'spellCritChancePct', 'spellMorePct',
+  'fireResistance', 'coldResistance', 'lightningResistance',
+  'maxFireResistance', 'maxColdResistance', 'maxLightningResistance',
+  'extraPhysCold', 'coldMorePct', 'dotMorePct',
+  'fireMin', 'fireMax', 'attackLightningMin', 'attackLightningMax',
+  'spellLightningMorePct',
 ]);
+// Aura/herald effect scaling truncates integer stats toward zero, as in
+// the original: flat values to whole points, percentage values to whole
+// percentage points (e.g. max resistance 5% at 150% effect is 7%).
+const flatIntegerFields = new Set([
+  'armor', 'evasionRating', 'energyShield', 'accuracy', 'regen',
+  'bonusManaRegen', 'fireMin', 'fireMax', 'attackColdMin', 'attackColdMax',
+  'spellColdMin', 'spellColdMax', 'attackLightningMin', 'attackLightningMax',
+  'spellLightningMin', 'spellLightningMax',
+]);
+const percentIntegerFields = new Set([
+  'attackSpeed', 'castSpeed', 'movementSpeed', 'resistance',
+  'fireResistance', 'coldResistance', 'lightningResistance',
+  'maxFireResistance', 'maxColdResistance', 'maxLightningResistance',
+  'critChancePct', 'spellCritChancePct', 'extraPhysFire', 'extraPhysCold',
+  'armorMorePct', 'evasionMorePct', 'coldMorePct', 'spellMorePct',
+  'spellLightningMorePct', 'spellFireMorePct', 'dotMorePct',
+  'skillDurationPct', 'energyShieldRechargePct', 'firePct', 'coldPct',
+  'lightningPct', 'enemyPhysicalDamageTakenPct',
+  'enemyPhysicalDamageTakenMaxPct', 'bloodPhysicalHitTaken',
+]);
+function truncateAuraValue(key, value) {
+  if (flatIntegerFields.has(key)) return Math.trunc(value + 1e-9);
+  if (percentIntegerFields.has(key)) return Math.trunc(value * 100 + 1e-9) / 100;
+  return value;
+}
 
 function equipmentRequirementReason(state, requirement) {
   if (requirement === 'staff' && state.equipment?.weapon?.weaponType !== 'staff') return '需要装备长杖';
@@ -131,12 +169,28 @@ export function persistentSkillRuntime(state, stats) {
     if (adapter.mine) status.mine = resolvePersistentDeployment(definition.id, level, status.quality);
     if (adapter.stance) {
       const base = GEM_LEVEL_DATA[definition.id].levelRows[level - 1].cooldown;
-      status.stanceCooldown = base / Math.max(.01, 1 + resolved.stats.stanceCooldownRecovery + (stats.globalCooldownRecovery || 0));
+      status.stanceCooldown = base / Math.max(.01, 1 + resolved.stats.stanceCooldownRecovery
+        + (stats.stanceCooldownRecoveryPct || 0) + (stats.globalCooldownRecovery || 0));
+    }
+    // Maim Support linked to Flesh and Stone: maimed enemies take an
+    // additional 10% increased physical damage (support constant),
+    // scaled by the support's maim-effect quality.
+    if (definition.id === 'pob-flesh-and-stone') {
+      const maim = group.supports.find(support => support.instance
+        && support.definition?.id === 'pob-support-maim');
+      if (maim) {
+        const maimQuality = maim.instance.quality + (maim.qualityBonus || 0);
+        resolved = {...resolved, stats: Object.freeze({...resolved.stats,
+          bloodPhysicalHitTaken: (resolved.stats.bloodPhysicalHitTaken || 0)
+            + .10 * (1 + maimQuality / 100)})};
+        status.maimSupport = true;
+      }
     }
     return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool,
       socketedEfficiency:status.socketedEfficiency,
       blessing:status.blessing, linkedReservationPct:status.linkedReservationPct,
       arrogance:status.arrogance, generosity:status.generosity,
+      maimSupport:status.maimSupport,
       equipmentSlot:group.equipmentSlot, socketIndex:member.socketIndex, linkGroupId:group.id}];
   }));
 }
@@ -245,8 +299,15 @@ function applyMineAura(stats, mine, count) {
 
 export function applyAuras(state, stats, minion, persistentSkills = []) {
   const damageGrantedPerAura = stats.auraDamagePct || 0;
-  stats.lifeReservationEfficiency = Math.min(.5, Math.floor(stats.intelligence / 10) * .02)
-    + (stats.lifeReservationEfficiencyBonus || 0);
+  // Life reservation efficiency comes only from real sources (passives,
+  // gear); there is no intelligence formula in the original.
+  stats.lifeReservationEfficiency = stats.lifeReservationEfficiencyBonus || 0;
+  // Eternal Blessing: while its aura is up, non-blessing skills that
+  // reserve mana are disabled (original), including summon/herald
+  // reservations settled below. One blessing at a time.
+  const eternalBlessing = persistentSkills.some(selected =>
+    selected.blessing?.type === 'eternal' && !selected.pauseReason);
+  stats.eternalBlessingActive = eternalBlessing;
   stats.allyAuraCoverage = stats.supremeEgo ? 0 : Math.min(1, .5 * (1 + (stats.auraAreaPct || 0)));
   stats.allyAura = {};
   stats.skillAuraDamagePct = 0;
@@ -273,13 +334,15 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const life = minion.lifePercent || stats.bloodMagic
       ? Math.ceil((minion.lifePercent || minion.manaPercent * auraMore) / lifeEfficiency - 1e-9) / 100
       : 0;
-    const active = stats.minionReservationActive && stats.manaCap >= mana &&
+    const eternalDisabled = eternalBlessing && mana > 0;
+    const active = !eternalDisabled && stats.minionReservationActive && stats.manaCap >= mana &&
       (!life || !stats.chaosInoculation && life <= .900001);
     const more = stats.supremeEgo && minion.aura && stats.maxMana
       ? Math.floor(mana * 50 / stats.maxMana) / 100
       : 0;
 
-    stats.minionReservation = {...minion, mana, life, active};
+    stats.minionReservation = {...minion, mana, life, active,
+      ...(eternalDisabled ? {pauseReason:'永恒祝福期间非祝福保留技能停用'} : {})};
     if (minion.aura) stats.minionReservation.more = more;
     stats.minionAuraEffect = (1 + (stats.auraEffectPct || 0)) * (1 + more);
     if (!active) stats.suspendedMinionReservation = true;
@@ -301,13 +364,13 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     (stats.auraEffectOnYouPerHeraldPct || 0) * heraldsAffectingYou);
   stats.auraEffectOnYou = auraEffectOnYou;
   const activeDefinitions = new Set();
-  // Eternal Blessing: while its aura is up, non-blessing skills that
-  // reserve mana are disabled (original). One blessing at a time.
-  const eternalBlessing = persistentSkills.some(selected =>
-    selected.blessing?.type === 'eternal' && !selected.pauseReason);
-  stats.eternalBlessingActive = eternalBlessing;
   stats.blessingActive = Boolean(state.blessingUntil > state.elapsed);
   let blessingUsed = false;
+  // Supreme Ego: only one permanent aura from your skills can affect
+  // you. A reserving aura minion (Skitterbots, Herald of Agony) counts
+  // as that aura; enemy-side auras and Generosity auras do not.
+  let supremeAuraUsed = Boolean(stats.supremeEgo && minion?.aura
+    && stats.minionReservationActive);
   for (const selected of persistentSkills) {
     const {id, instanceId, pool, level} = selected;
     const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level};
@@ -375,6 +438,15 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       continue;
     }
 
+    const isAuraSkill = persistentAuraIds.has(id);
+    const countsForSupreme = isAuraSkill && !enemyAuraIds.has(id)
+      && !selected.generosity;
+    if (stats.supremeEgo && countsForSupreme && supremeAuraUsed) {
+      status.pauseReason = '至高自我：只能同时受益于一个光环';
+      stats.suspendedPersistentSkills.push(instanceId);
+      stats.persistentSkillStatus[instanceId] = status;
+      continue;
+    }
     const noReservation = (stats.noReservationSkillIds || []).includes(id);
     const herald45 = stats.heraldReservation45 && selectedIsHerald && pool !== 'life';
     const unitCost = noReservation ? 0
@@ -413,10 +485,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       stats.manaCap -= cost;
     }
 
+    if (stats.supremeEgo && countsForSupreme) supremeAuraUsed = true;
     const more = pool === 'mana' && !selected.reservation.manaPctUnmodifiable && stats.supremeEgo && stats.maxMana
       ? Math.floor(cost * 50 / stats.maxMana) / 100
       : 0;
-    const isAura = persistentAuraIds.has(id);
+    const isAura = isAuraSkill;
     // Arrogance aura effect only scales aura skills, not other
     // reservation skills it can support.
     const isHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
@@ -436,18 +509,22 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     }
     const linkedTarget = (state.allies?.units ?? [])
       .some(unit => unit.hp > 0 && unit.linkedUntil > state.elapsed);
-    let effect = (1 + (stats.auraEffectPct || 0) + (selected.blessing?.auraEffectPct || 0)
-      + (isAura ? selected.arrogance?.auraEffectPct || 0 : 0)
+    // Aura effect scales aura skills only: heralds are buffs, not
+    // auras, and take herald effect instead. Blessing/arrogance/named
+    // aura effect likewise only join for aura skills.
+    let effect = (1 + (isAura ? (stats.auraEffectPct || 0)
+        + (selected.blessing?.auraEffectPct || 0)
+        + (selected.arrogance?.auraEffectPct || 0)
+        + (linkedTarget ? stats.linkedAuraEffectPct || 0 : 0)
+        + (stats[NAMED_AURA_EFFECT[id]] || 0)
+        + (id.startsWith('pob-vaal-') ? stats.vaalAuraEffectPct || 0 : 0) : 0)
       + (isHerald ? stats.heraldEffectPct || 0 : 0)
       + (id === 'pob-herald-of-thunder'
-        ? stats.heraldThunderBuffEffectPct || 0 : 0)
-      + (linkedTarget ? stats.linkedAuraEffectPct || 0 : 0)
-      + (stats[NAMED_AURA_EFFECT[id]] || 0)
-      + (id.startsWith('pob-vaal-') ? stats.vaalAuraEffectPct || 0 : 0)) * (1 + more);
+        ? stats.heraldThunderBuffEffectPct || 0 : 0)) * (1 + more);
     // Will of the Lords / Sundered Will: auras from skills of one
     // element gain effect, capped at 150% of their value.
     const auraTags = GEM_LEVEL_DATA[id]?.tags || [];
-    for (const element of ['Chaos', 'Lightning', 'Cold', 'Physical', 'Fire']) {
+    if (isAura) for (const element of ['Chaos', 'Lightning', 'Cold', 'Physical', 'Fire']) {
       const pct = stats['auraFrom' + element + 'Pct'];
       if (pct && auraTags.includes(element.toLowerCase()))
         effect = Math.min(1.5, effect + pct);
@@ -459,7 +536,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // Blessing is an aura buff sourced from an ally guardian, so the
     // player share is suppressed exactly like Generosity (allies keep
     // theirs). Golem/Holy Relic buffs are not auras and still apply.
-    const generosity = isAura ? selected.generosity : null;
+    const generosity = isAura && !enemyAuraIds.has(id) ? selected.generosity : null;
     const allyAuraBlocked = Boolean(stats.alliesAuraBuffsDoNotAffectYou
       && selected.blessing?.type === 'guardian');
     // Effect-on-you applies to aura buffs on the player only: herald
@@ -468,7 +545,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     // values you receive (aura/herald buffs here; golem/Holy Relic buffs
     // in allies.mjs), never the ally share.
     const buffOnYou = 1 + (stats.buffEffectOnYouPct || 0);
-    const playerEffect = (isAura && !isHerald && !generosity
+    const playerEffect = (isAura && !enemyAuraIds.has(id) && !generosity
       ? effect + auraEffectOnYou * (1 + more)
       : isHerald ? effect * (1 + (stats.heraldBuffEffectMorePct || 0)) : effect)
       * buffOnYou;
@@ -483,18 +560,28 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       stats.stance = state.stance;
       status.stance = state.stance;
       status.stanceCooldown = selected.stanceCooldown;
+      // Flesh and Stone sand stance blinds nearby enemies (the model
+      // treats the encounter as nearby); blood stance maims them.
+      if (id === 'pob-flesh-and-stone' && state.stance === 'sand')
+        stats.sandBlind = 1;
     }
     for (const [key, value] of Object.entries(selected.stats)) {
       if (key === 'stanceCooldownRecovery') continue;
-      const buff = selected.stanceCooldown || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
+      // Blood and Sand is a stance buff; Flesh and Stone's maim value
+      // is an enemy aura value and scales with aura effect instead.
+      const buff = (selected.stanceCooldown && id !== 'pob-flesh-and-stone')
+        || id === 'pob-petrified-blood' || id === 'pob-arctic-armour';
       // Buff skills scale with buff effect on you; Arctic Armour also
       // scales with its own buff-effect line (The Snowblind Grace).
       // Duration/immunity fields are not buff magnitudes.
       const buffScale = buff ? buffOnYou * (id === 'pob-arctic-armour'
         && (key === 'arcticPhysicalHitTaken' || key === 'arcticFireHitTaken')
         ? 1 + (stats.arcticArmourBuffEffectPct || 0) : 1) : 1;
-      const applied = buff ? value * buffScale : value * playerEffect;
-      const appliedAlly = buff ? value : value * effect;
+      const enemyField = key === 'bloodPhysicalHitTaken';
+      const applied = truncateAuraValue(key, buff ? value * buffScale
+        : enemyField ? value * (effect + (stats.auraEffectOnEnemiesPct || 0) * (1 + more))
+        : value * playerEffect);
+      const appliedAlly = truncateAuraValue(key, buff ? value : value * effect);
       if (key === 'lightningDamageFromMaxManaPct') {
         if (!generosity && !allyAuraBlocked) {
           const addedLightning = stats.maxMana * applied;
@@ -507,7 +594,8 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         // Enemy debuff aura (Pride): not a buff on you. "Increased
         // Effect of Non-Curse Auras from your Skills on Enemies" adds
         // to the increased-effect pool for enemy-side aura values only.
-        stats[key] = value * (effect + (stats.auraEffectOnEnemiesPct || 0) * (1 + more));
+        stats[key] = truncateAuraValue(key,
+          value * (effect + (stats.auraEffectOnEnemiesPct || 0) * (1 + more)));
         continue;
       }
       if (!generosity && !allyAuraBlocked) stats[key] = (stats[key] || 0) + applied;
@@ -520,7 +608,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         stats.manaRegen += applied * (1 + (stats.manaRegenPct || 0)) * (stats.manaRecoveryMod || 1);
       }
     }
-    if (isAura && damageGrantedPerAura) {
+    if (isAura && !enemyAuraIds.has(id) && damageGrantedPerAura) {
       if (!generosity && !allyAuraBlocked) {
         const damageIncrease = damageGrantedPerAura * playerEffect;
         stats.skillAuraDamagePct += damageIncrease;
