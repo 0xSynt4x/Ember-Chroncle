@@ -1,3 +1,5 @@
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+
 // Real combat state for conditional supports (batch 5): Inspiration
 // charges and Trinity/Unholy resonance. State lives on the game state
 // (s.supportState) so it serialises with the save; reads are lazy and
@@ -11,6 +13,59 @@
 // 25 Resonance/second for 2 seconds of the other two elements; each
 // element not being gained loses 5/second. Cap 50 per element.
 // Unholy Trinity mirrors this for physical/lightning/chaos.
+export const SWIFTBRAND_ID = 'pob-support-swiftbrand';
+
+// Swiftbrand (3.19): brands activate (30-44)% more often by support
+// level, quality adds 0.25% increased activation frequency per point
+// (truncated before adding, like every quality stat), and both the
+// attached (primary) and detached (secondary) brand durations are
+// 65% less. Activation frequency is a rate: the interval divides by
+// the increased pool and by the more multiplier, never subtracts.
+export function swiftbrandMods(level, quality = 0) {
+  const data = GEM_LEVEL_DATA[SWIFTBRAND_ID];
+  const rows = data?.levelRows ?? [];
+  const index = rows.length && Number.isFinite(level)
+    ? Math.max(0, Math.min(rows.length - 1, Math.trunc(level) - 1)) : 0;
+  const constants = data?.constantStats ?? {};
+  const qualityPerPoint = data?.sourceSkillDefinition
+    ?.qualityStats?.value?.['sigil_repeat_frequency_+%'] ?? 0;
+  return {
+    activationMore: 1 + (rows[index]?.statValues
+      ?.['support_rapid_activation_brand_activation_rate_+%_final'] ?? 0) / 100,
+    activationFrequencyPct:
+      Math.trunc(qualityPerPoint * Math.max(0, quality)) / 100,
+    attachedDurationMore: 1 + (constants
+      ['support_rapid_activation_brand_skill_only_primary_duration_+%_final'] ?? -65) / 100,
+    detachedDurationMore: 1 + (constants
+      ['support_rapid_activation_brand_skill_only_secondary_duration_+%_final'] ?? -65) / 100,
+  };
+}
+
+// Apply Swiftbrand channels to a brand's base timing. Accepts either
+// swiftbrandMods() output or the supportBonuses shape
+// ({brand:{activationMore,attachedDurationMore,detachedDurationMore},
+// swiftbrand:{frequencyPct}} / flat brandActivation* fields), so the
+// deployment path can consume whichever channel it already has.
+export function swiftbrandTiming(mods, {
+  baseInterval = .5, attachedDuration = null, detachedDuration = null,
+} = {}) {
+  const activationMore = mods?.activationMore
+    ?? mods?.brand?.activationMore ?? mods?.brandActivationMore ?? 1;
+  const frequencyPct = mods?.activationFrequencyPct
+    ?? mods?.swiftbrand?.frequencyPct ?? mods?.brandActivationFrequencyPct ?? 0;
+  const attachedMore = mods?.attachedDurationMore
+    ?? mods?.brand?.attachedDurationMore ?? mods?.brandAttachedDurationMore ?? 1;
+  const detachedMore = mods?.detachedDurationMore
+    ?? mods?.brand?.detachedDurationMore ?? mods?.brandDetachedDurationMore ?? 1;
+  return {
+    interval: Math.max(.01, baseInterval / (1 + frequencyPct) / activationMore),
+    attachedDuration: attachedDuration === null
+      ? null : attachedDuration * attachedMore,
+    detachedDuration: detachedDuration === null
+      ? null : detachedDuration * detachedMore,
+  };
+}
+
 export const RESONANCE_TYPES = {
   resonance: ['fire', 'cold', 'lightning'],
   unholyResonance: ['physical', 'lightning', 'chaos'],

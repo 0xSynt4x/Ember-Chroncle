@@ -111,7 +111,7 @@ export function paymentPool(s,r,isAttack){
     return 'meleeManaBypass';
   // Blood Magic / Hezmana's Bloodlust / Waxen Soul: life instead of mana.
   // Slavedriver's Hand: trap-throwing skills cost life instead of mana.
-  if(r.bloodMagic||(r.attackLifeCost&&isAttack)||
+  if(r.bloodMagic||r.lifetapCost||(r.attackLifeCost&&isAttack)||
     (r.trapSkillsCostLife&&r.trapMode)||
     (r.curseLifeCost&&r.skillTags?.includes('诅咒')))
     return hp>lifePoolCost(r,r.manaCost)+lifeCost?'playerHp':null;

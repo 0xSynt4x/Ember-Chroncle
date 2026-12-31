@@ -93,6 +93,35 @@ export function gemTrainingCap(id) {
 
 const isAncestralTotem = id => Object.hasOwn(ANCESTRAL_TOTEMS, id);
 
+// Empower / Enhance (and Eclipse / awakened variants): the level and
+// quality a linked support grants its supported active skill gems,
+// read straight from the support's PoB level row at its effective
+// level. Level 1 Empower/Enhance grant nothing; level 3 grants
+// +2 levels / +16% quality. Requirements never read these bonuses.
+export function supportedActiveGemBonuses(id, level = 1) {
+  const rows = GEM_LEVEL_DATA[id]?.sourceLevelRows;
+  if (!rows?.length || !Number.isFinite(level)) return {level: 0, quality: 0};
+  const index = Math.max(0, Math.min(rows.length - 1, Math.trunc(level) - 1));
+  const values = rows[index]?.statValues ?? {};
+  return {
+    level: values['supported_active_skill_gem_level_+'] || 0,
+    quality: values['supported_active_skill_gem_quality_%'] || 0,
+  };
+}
+
+// Empower / Enhance / Enlighten quality: 5% increased local gem
+// experience gain per quality point, so a 20% quality copy trains
+// twice as fast. Quality stats truncate per point before adding
+// (poe-calctools.lua), matching pob-support-runtime. The factor
+// belongs to the exceptional gem itself, never to the supported
+// skill, and multiplies socket XP lines (Dialla's Malefaction).
+export function localGemExperienceFactor(id, quality = 0) {
+  const perPoint = GEM_LEVEL_DATA[id]?.sourceSkillDefinition
+    ?.qualityStats?.value?.['local_gem_experience_gain_+%'];
+  if (!Number.isFinite(perPoint) || !(quality > 0)) return 1;
+  return 1 + Math.trunc(perPoint * quality) / 100;
+}
+
 export function gemManaCost(id, level = 1) {
   if (!id) return 0;
   if (isAncestralTotem(id)) return ancestorTotemLevel(id, level).manaCost;

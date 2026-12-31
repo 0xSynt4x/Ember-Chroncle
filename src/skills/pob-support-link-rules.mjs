@@ -1,5 +1,11 @@
 // Second support effects referenced by Gems.lua. The primary catalog contains
-// the source half only. Values below follow the 40 rows in Skills/sup_*.lua.
+// the source half only. Values below follow the 40 rows in Skills/sup_*.lua,
+// except Hextouch / Cast while Channelling, which are pinned to their 3.19
+// forms (the locked snapshot carries the later reworks): Hextouch curses
+// have (50-12)% less Duration at levels 1-20 with no less-effect constant
+// and quality grants increased Curse Effect; Cast while Channelling
+// triggered spells deal 30% less Damage and quality grants increased
+// Effect of Non-Damaging Ailments.
 const spellTrigger = {
   requireSkillTypes: ['Spell', 'Triggerable', 'AND'],
   excludeSkillTypes: ['Trapped', 'RemoteMined', 'SummonsTotem', 'HasReservation', 'InbuiltTrigger', 'DisallowTriggerSupports'],
@@ -38,10 +44,11 @@ export const POB_SUPPORT_SECONDARY = {
     ignoreMinionTypes: true,
     isTrigger: true,
     stat: 'hextouch_support_curse_duration_+%_final',
-    values: [-35,-35,-34,-34,-33,-33,-32,-32,-31,-31,-30,-30,-29,-29,-28,-28,-27,-27,-26,-26,
-      -25,-25,-24,-24,-23,-23,-22,-22,-21,-21,-21,-20,-20,-20,-20,-19,-19,-19,-19,-18],
-    qualityStats: {'base_curse_duration_+%': 0.5},
-    constantStats: {'support_hextouch_curse_effect_+%_final': -35},
+    // 3.19: -50% at level 1 rising 2 points per level to -12% at 20,
+    // reaching no penalty at 26 and never turning into a bonus.
+    values: [-50,-48,-46,-44,-42,-40,-38,-36,-34,-32,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,
+      -10,-8,-6,-4,-2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    qualityStats: {'curse_effect_+%': 0.5},
     flags: ['cannot_cast_curses', 'curse_triggered_by_hextouch'],
   },
   SupportCastWhileChannelling: {
@@ -51,8 +58,8 @@ export const POB_SUPPORT_SECONDARY = {
     addSkillTypes: ['Triggered'],
     isTrigger: true,
     manaMultiplier: 20,
-    qualityStats: {'triggered_skill_damage_+%': 0.5},
-    constantStats: {'support_cast_while_channelling_triggered_skill_damage_+%_final': -20},
+    qualityStats: {'non_damaging_ailment_effect_+%': 0.5},
+    constantStats: {'support_cast_while_channelling_triggered_skill_damage_+%_final': -30},
     flags: ['spell_uncastable_if_triggerable', 'cast_spell_while_linked_skill_channelling'],
   },
   SupportGuardiansBlessing: {
@@ -69,9 +76,10 @@ export const POB_SUPPORT_SECONDARY = {
 };
 
 // Additional grantedEffect properties from the locked support declarations.
+// Greater/Lesser Multiple Projectiles and Greater Volley/Volley are not
+// listed: in 3.19 both halves of each pair can support the same skill and
+// stack (projectiles add, less-damage multipliers multiply).
 export const POB_SUPPORT_SUPERSEDES = {
-  SupportGreaterMultipleProjectiles: 'SupportLesserMultipleProjectiles',
-  SupportGreaterVolley: 'SupportVolley',
   SupportGreaterSpellCascade: 'SupportSpellCascade',
   SupportGreaterSpellEcho: 'SupportSpellEcho',
   SupportCullTheWeak: 'SupportCullingStrike',

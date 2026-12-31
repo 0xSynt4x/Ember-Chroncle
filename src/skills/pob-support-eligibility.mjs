@@ -26,7 +26,10 @@ function weaponCompatible(effectId, source, types) {
   if (!allowed) return true;
   const activeWeapons = source.weaponTypes ?? source.weaponRequirements?.weaponTypes ?? weaponsBySource.get(source);
   const equipped = source.equippedWeaponTypes ?? (source.weaponType ? [source.weaponType] : []);
-  const accepts = type => allowed.includes(type) || allowed.some(value => weaponFamily(value) === type);
+  // Rune Daggers count as Daggers for weapon-restricted supports.
+  const accepts = type => allowed.includes(type)
+    || (type === 'Rune Dagger' || type === 'rune_dagger') && allowed.includes('Dagger')
+    || allowed.some(value => weaponFamily(value) === type);
   if (source.countsAsAll1H && allowed.some(type => /One Handed|Claw|Dagger/.test(type))) return true;
   if (equipped.length && !equipped.some(accepts)) return false;
   if (types.has('SkillGrantedBySupport') && equipped.length) return true;
@@ -61,7 +64,13 @@ function validSupport(definition) {
 
 function acceptsTypes(rule, skillTypes, minionTypes) {
   const source = rule.sourceSkillDefinition ?? rule;
-  return !matchesTypeExpression(rule.excludeSkillTypes, skillTypes)
+  // 3.19 Archmage supports Brand and Orb skills; the locked snapshot's
+  // exclude list carries the later Brand/Orb exclusion, so drop just
+  // those two entries for Archmage and keep every other exclusion.
+  const exclude = rule.effect === 'SupportArchmage'
+    ? rule.excludeSkillTypes.filter(type => type !== 'Brand' && type !== 'Orb')
+    : rule.excludeSkillTypes;
+  return !matchesTypeExpression(exclude, skillTypes)
     && (!rule.requireSkillTypes.length || matchesTypeExpression(rule.requireSkillTypes, skillTypes,
       source.ignoreMinionTypes ? undefined : minionTypes));
 }

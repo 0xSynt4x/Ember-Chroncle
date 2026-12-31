@@ -105,6 +105,31 @@ function applyValue(target, path, mode, value) {
   }
 }
 
+// Area of effect settles as (1 + increased) * more - 1 in the single
+// areaOfEffectPct channel stats/packMultiplier read. Increased sources
+// accumulate in areaOfEffectIncreasedPct so socket order cannot change
+// the result; Spell Cascade's extra areas fold into the same increased
+// pool (each extra area = +40% increased, i.e. +0.2 pack share at the
+// 0.5 area weight, matching the chain/fork pack weight). Raw
+// areaOfEffectMore / cascade fields stay for audit and planning.
+function foldAreaChannels(target) {
+  // Withered base duration (2s) as the stats duration channel.
+  if (target.wither?.durationMs)
+    target.witherDurationPct = target.wither.durationMs / 2000 - 1;
+  const cascadeInc = (target.cascade?.perSide ?? 0)
+    * (target.cascade?.sideways ? 4 : 2) * 0.4;
+  if (target.areaOfEffectIncreasedPct === undefined) {
+    if (target.areaOfEffectMore === undefined && !cascadeInc
+      && target.areaOfEffectPct === undefined) return;
+    // Before the first fold, areaOfEffectPct is still the raw increased
+    // pool (caller default/preset), never a more-scaled total.
+    target.areaOfEffectIncreasedPct = target.areaOfEffectPct ?? 0;
+  }
+  target.cascadePackAreaPct = cascadeInc;
+  target.areaOfEffectPct = (1 + target.areaOfEffectIncreasedPct + cascadeInc)
+    * (target.areaOfEffectMore ?? 1) - 1;
+}
+
 function applyStat(target, stat, raw, context) {
   const rule = POB_SUPPORT_STAT_RULES[stat];
   if (!rule) return {status: 'retained', reason: POB_SUPPORT_FIELD_BOUNDARIES[stat] ?? 'unmapped'};
@@ -118,7 +143,14 @@ function applyStat(target, stat, raw, context) {
   if (rule.mode === 'permille') value = scaled / 1000;
   if (rule.mode === 'perSecond') value = scaled / 60;
   if (rule.mode === 'lifePerSecond') value = scaled / 6000;
-  for (const path of rule.targets) applyValue(target, path, rule.mode, value);
+  for (const path of rule.targets) {
+    if (path === 'areaOfEffectPct' && rule.mode === 'fraction') {
+      foldAreaChannels(target);
+      target.areaOfEffectIncreasedPct =
+        (target.areaOfEffectIncreasedPct ?? target.areaOfEffectPct ?? 0) + value;
+    } else applyValue(target, path, rule.mode, value);
+  }
+  foldAreaChannels(target);
   return {status: 'applied', target: rule.targets[0]};
 }
 
@@ -211,6 +243,7 @@ export function applyPobSupportSourceEffects(target, runtime, context = {}) {
 /** Accept links returned by resolvePobSupportLinks/Group or plain candidates.
  * Pass the engine's fresh supportBonuses accumulator to use its defaults. */
 export function finalizeSupportDuration(target) {
+  foldAreaChannels(target);
   target.duration = (target.durationMore ?? 1) * (1 + (target.durationIncreased || 0));
   target.ailmentDuration = (target.ailmentDurationMore ?? 1)
     * (1 + (target.ailmentDurationIncreased || 0));

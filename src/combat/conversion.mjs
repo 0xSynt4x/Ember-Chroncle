@@ -248,6 +248,10 @@ export function hitConversionModifiers(support, result, isAttack = false) {
       gained.push({from, to, amount, source});
   };
   if (support.physicalToFire) addGain('physical', 'fire', support.physicalToFire, 'support:physicalToFire');
+  // Physical to Lightning / Cold to Fire supports: the level row is
+  // gain-as-extra on top of the constant 50% conversion above.
+  addGain('physical', 'lightning', support.extraPhysLightning, 'support:extraPhysLightning');
+  addGain('cold', 'fire', support.extraColdFire, 'support:extraColdFire');
   for (const to of ['fire', 'cold', 'lightning', 'chaos']) {
     const key = `extraPhys${cap(to)}`;
     addGain('physical', to, result[key], `talent:${key}`);
@@ -430,7 +434,15 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
     const seen = new Set(path);
     let multiplier = 1;
     if ((skill.tags || []).includes('投射物')) multiplier *= support.projectileMore || 1;
-    if (isSpell) multiplier *= more.spell || 1;
+    if (isSpell) {
+      multiplier *= more.spell || 1;
+      // Aura spell more (Zealotry) and spell+type more (Wrath /
+      // Herald of Ash) are per-source final multipliers on spell hits.
+      multiplier *= 1 + signed(result.spellMorePct);
+      for (const partType of seen)
+        multiplier *= 1 + signed(result['spell' + partType[0].toUpperCase()
+          + partType.slice(1) + 'MorePct']);
+    }
     if (isMelee) multiplier *= more.melee || 1;
     if (seen.has('fire') || seen.has('cold') || seen.has('lightning')) {
       multiplier *= more.elemental || 1;
@@ -498,7 +510,11 @@ export function perfectAgonyDotBonus(result) {
 export function dotMultiplier(result, type, kind, fromCrit = false) {
   const typed = signed(result[`${type}DotMultiplier`]);
   const ailment = kind ? signed(result[`${kind}DotMultiplier`]) + signed(result.ailmentDotMultiplier) : 0;
-  const agony = kind && fromCrit ? perfectAgonyDotBonus(result) : 0;
+  // Critical Strike Affliction folds into ailmentDotMultiplierFromCrit
+  // (bonuses channel); crit-inflicted ailments add it as DoT multiplier
+  // points, exactly like the passive/unique lines of the same name.
+  const agony = kind && fromCrit
+    ? perfectAgonyDotBonus(result) + signed(result.ailmentDotMultiplierFromCrit) : 0;
   return Math.max(0, 1 + signed(result.dotMultiplier) + typed + ailment + agony);
 }
 
@@ -536,7 +552,8 @@ export function calculateAilmentRates({ packets = [], skill = {}, support = {}, 
 
   const increased = support.increased || {};
   const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct);
-  const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore);
+  const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore)
+    * (1 + signed(result.dotMorePct)); // Malevolence more DoT
   const more = support.more || {};
   const pathIncrease = (path, kind) => {
     const seen = new Set(path);

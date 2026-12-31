@@ -4,6 +4,7 @@ import {gemDefinition, gemInstance} from './gem-instances.mjs';
 import {itemSocketedLines, socketedSupportApplies, CRAB_TOTEM_ID,
   CRAB_TOTEM_DEFINITION, globalSkillGemQualityBonus} from './unique-socketed.mjs';
 import {itemSupportGems} from '../items/pob-mods.mjs';
+import {localGemExperienceFactor, supportedActiveGemBonuses} from './gem-levels.mjs';
 
 const socketColorByName = {red: '红', green: '绿', blue: '蓝'};
 
@@ -66,6 +67,70 @@ function isPersistent(definition) {
 
 function isActive(definition) {
   return Boolean(definition) && (definition.roles?.includes('active') || definition.category === 'active');
+}
+
+// Empower/Enhance already reach ordinary active-gem contexts through
+// systems.linkedActiveGemBonuses. Writing the same bonus into those
+// members' levelBonus/qualityBonus would count it twice, because the
+// context projection starts from instance level/quality plus these
+// fields. The members that never become active contexts are pure
+// persistent skills (auras/heralds/stances and similar reservations)
+// and curse hexes/marks; their consumers read levelBonus/qualityBonus
+// directly, so loadout is the one place that can supply the bonus
+// without touching engine/systems. Persistent minions, banners and
+// deployment skills do become contexts and stay on the systems path.
+const BANNER_IDS = new Set(['pob-war-banner', 'pob-dread-banner', 'pob-defiance-banner']);
+function receivesSupportedGemBonuses(member) {
+  const definition = member?.definition;
+  if (!member?.instance || !definition || isSupport(definition)) return false;
+  const tags = definition.tags ?? [];
+  if (tags.includes('诅咒') || tags.includes('curse')) return true;
+  if (!isPersistent(definition)) return false;
+  if (BANNER_IDS.has(definition.id)) return false;
+  if (definition.deploymentEffectRules?.length) return false;
+  if (tags.includes('召唤') || tags.includes('召唤生物') || tags.includes('minion')) return false;
+  if ((definition.skillTypes ?? []).some(type =>
+    ['Minion', 'Banner', 'SummonsTotem', 'Trap', 'Mine', 'Brand'].includes(type))) return false;
+  return true;
+}
+
+// One copy of each support effect applies, at its highest effective
+// level; a socketed copy wins ties over granted/cross-item copies.
+// Empower and Enhance are different effects and both apply. The
+// support's own socketed level bonus counts here. Global support-gem
+// level lines live in stats, which loadout deliberately does not
+// read; the main-context path includes those through supportSource.
+function applySupportedGemBonuses(groups) {
+  for (const group of groups) {
+    const targets = group.members.filter(receivesSupportedGemBonuses);
+    if (!targets.length) continue;
+    const bestByEffect = new Map();
+    for (const support of group.supports) {
+      if (!support.instance || !support.definition) continue;
+      const effectiveLevel = support.instance.level + (support.levelBonus || 0);
+      const bonus = supportedActiveGemBonuses(support.definition.id, effectiveLevel);
+      if (!bonus.level && !bonus.quality) continue;
+      const effect = support.definition.effectId ?? support.definition.id;
+      const candidate = {...bonus, effectiveLevel,
+        granted: Boolean(support.sourceKind)};
+      const previous = bestByEffect.get(effect);
+      if (!previous || candidate.effectiveLevel > previous.effectiveLevel
+        || (candidate.effectiveLevel === previous.effectiveLevel
+          && previous.granted && !candidate.granted)) {
+        bestByEffect.set(effect, candidate);
+      }
+    }
+    if (!bestByEffect.size) continue;
+    let level = 0, quality = 0;
+    for (const bonus of bestByEffect.values()) {
+      level += bonus.level;
+      quality += bonus.quality;
+    }
+    for (const target of targets) {
+      target.levelBonus = (target.levelBonus || 0) + level;
+      target.qualityBonus = (target.qualityBonus || 0) + quality;
+    }
+  }
 }
 
 function sourceRecord({slot, item, group, socketIndex, instance, definition, role, supportedInstanceId = null, reason = ''}) {
@@ -133,6 +198,15 @@ export function equippedGemGroups(state) {
           if (socketed.blueXpPct && color === '蓝') {
             xpFactor = 1 + socketed.blueXpPct / 100;
           }
+        }
+        // Enlighten/Empower/Enhance quality is local: it speeds only
+        // that gem's own training and multiplies socket XP lines.
+        // Effective quality includes Ashes/socketed quality bonuses.
+        // Granted copies are not real instances and gain no XP; the
+        // engine already skips sourceKind supports in its XP path.
+        if (definition && instance) {
+          xpFactor *= localGemExperienceFactor(definition.id,
+            instance.quality + qualityBonus);
         }
         return {socketIndex, instance, definition, qualityBonus, levelBonus,
           xpFactor, reason,
@@ -213,6 +287,7 @@ export function equippedGemGroups(state) {
       }
     }
   }
+  applySupportedGemBonuses(groups);
   return groups;
 }
 

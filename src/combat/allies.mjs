@@ -331,8 +331,10 @@ function applySacrificeAilments(s,r,data,hit,critical,more){
     (ailmentCrit?1.5:1);
   // Perfect Agony (3.19): crit ailments gain 50% of crit-multiplier
   // modifiers as DoT multiplier (ratio against the panel rate).
-  const agonyRatio=(type,kind)=>ailmentCrit&&r.perfectAgony
-    ?dotMultiplier(r,type,kind,true)/dotMultiplier(r,type,kind):1;
+  const critDotStats={...r,ailmentDotMultiplierFromCrit:
+    (r.ailmentDotMultiplierFromCrit||0)+(support.criticalAilmentDotMultiplier||0)};
+  const agonyRatio=(type,kind)=>ailmentCrit&&(r.perfectAgony||critDotStats.ailmentDotMultiplierFromCrit)
+    ?dotMultiplier(critDotStats,type,kind,true)/dotMultiplier(critDotStats,type,kind):1;
   const enemy=s.enemy;
   const duration=support.ailmentDuration??1;
   const poisonChance=(r.poisonChance||0)+(support.poisonChance||0);
@@ -1615,6 +1617,7 @@ function minionSupportDamage(unit,s,r,damageType=null,critical=true,action=null,
       nearby*(carrion?.damagePerNearbyNonGolemMinionPct||0))/100;
   }
   if(support.predator?.focusCurrentTarget&&s.enemy?.minionPreyUntil>s.elapsed)more*=support.predator.focusedTargetDamageMore||1;
+  more*=actionSupport.areaDamageMore||1;
   if(support.meatShield)more*=support.meatShield.nearbyDamageMore||1;
   if(path.includes('physical'))more*=unit.sourcePhysicalMore??1;
   // War Banner: more melee physical damage for allies in the banner aura.
@@ -1694,7 +1697,11 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   // 1.5x, same base as the player's baseCritScale; the minion's crit
   // multiplier does not scale ailments). Poison/bleed chances roll
   // independently of crit, so the expected factor is 1+0.5*critChance.
-  const critAilmentExpected=1+.5*critChance;
+  // Critical Strike Affliction adds DoT multiplier points on crit
+  // ailments. Cruelty is a player buff ("Minions cannot gain
+  // Cruelty"), so it never scales minion ailments here.
+  const critDotShare=(actionSupport.criticalAilmentDotMultiplier||0)/(1+(r.minionDotMultiplier||0));
+  const critAilmentExpected=1+critChance*(.5+critDotShare);
   const add=(kind,rate,chance,duration,extra={})=>{
     if(rate<=0||chance<=0||randomDraw(s)>=chance)return;
     enemy.ailments||=[];
@@ -1724,7 +1731,7 @@ function applyMinionActionAilments(s,r,unit,action,parts){
     // crit is critChance/igniteChance; those ignites deal the fixed 1.5x.
     // (The old factor used the crit-multiplier excess minus 1, which made
     // ignites weaker the more the minion crit.)
-    const conditionalCrit=1+.5*Math.min(1,critChance/igniteChance);
+    const conditionalCrit=1+(.5+critDotShare)*Math.min(1,critChance/igniteChance);
     const fireRate=.9*fire*ailmentDelta('fire','ignite');
     const alreadyIgnited=enemy.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
     const ignite=add('ignite',fireRate*conditionalCrit*(1+(r.minionDotMultiplier||0)),igniteChance,4,
@@ -1734,18 +1741,23 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   const elementalChance=(action.ailmentChancePct||0)/100+critChance;
   if(!actionSupport.elementalFocus){
     if((parts.cold||0)>0){
-      enemy.chill=Math.max(enemy.chill||0,.1);
-      enemy.chillTime=Math.max(enemy.chillTime||0,2);
+      enemy.chill=Math.max(enemy.chill||0,
+        Math.min(.3,.1*(1+(actionSupport.chillEffectPct||0))));
+      enemy.chillTime=Math.max(enemy.chillTime||0,2*(1+(actionSupport.chill?.durationPct||0)));
     }
     const freezeChance=Math.min(1,elementalChance+(sourceStats['base_chance_to_freeze_%']||0)/100);
-    const shockChance=Math.min(1,elementalChance+(sourceStats['base_chance_to_shock_%']||0)/100);
+    const shockChance=Math.min(1,elementalChance+(sourceStats['base_chance_to_shock_%']||0)/100
+      +(actionSupport.shockChance||0));
     if((parts.cold||0)>0&&freezeChance&&randomDraw(s)<freezeChance){
       enemy.frozen=Math.max(enemy.frozen||0,2);
       enemy.stun=Math.max(enemy.stun||0,2);
     }
     if((parts.lightning||0)>0&&shockChance&&randomDraw(s)<shockChance){
-      enemy.shock=Math.max(enemy.shock||0,.1);
-      enemy.shockTime=Math.max(enemy.shockTime||0,2);
+      // Overcharge: shock as though dealing shockEffectMore times the
+      // damage, capped at the 50% shock ceiling.
+      enemy.shock=Math.max(enemy.shock||0,
+        Math.min(.5,.1*(actionSupport.shockEffectMore||1)));
+      enemy.shockTime=Math.max(enemy.shockTime||0,2*(1+(actionSupport.shockDurationPct||0)));
       s.recent.shockEnemy=s.elapsed;
     }
   }
@@ -2004,6 +2016,17 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const amountBeforeMitigation2=Object.values(rawParts).reduce((sum,value)=>sum+value,0);
   let outgoingStats=minionOutgoingStats(s,
     r.unnervedOnCurse?{...r,skillTags:spell?['法术']:[]}:r,unit);
+  {
+    const actionSupport=r.minionActionSupport||{};
+    const maimTaken=e.maimUntil>s.elapsed?actionSupport.maimPhysicalTakenPct||0:0;
+    if(actionSupport.bonechill?.hits||maimTaken)
+      outgoingStats={...outgoingStats,
+        ...(actionSupport.bonechill?.hits?{bitterFrost:1}:{}),
+        ...(maimTaken?{enemyPhysicalDamageTakenPct:
+          (outgoingStats.enemyPhysicalDamageTakenPct||0)+maimTaken,
+          enemyPhysicalDamageTakenMaxPct:
+          (outgoingStats.enemyPhysicalDamageTakenMaxPct||outgoingStats.enemyPhysicalDamageTakenPct||0)+maimTaken}:{})};
+  }
   if(r.minionIgnoreResWithEs&&(unit.energyShield||0)>0)
     outgoingStats={...outgoingStats,ignoreFireResistance:1,ignoreColdResistance:1,ignoreLightningResistance:1};
   // Perquil's Toe: nearby allies' damage with hits is Lucky — the hit
@@ -2064,14 +2087,39 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   if(r.minionUnholyMightOnSpellHitChance&&spell
     &&randomDraw(s)<r.minionUnholyMightOnSpellHitChance)
     unit.unholyMightUntil=s.elapsed+4;
-  if(r.minionImpaleChance&&attack&&amountBeforeMitigation2>0){
-    const stored=impaleHit(s,amountBeforeMitigation2,r,()=>randomDraw(s),
-      {chance:r.minionImpaleChance,physicalShare:Math.max(0,rawParts.physical||0)/amountBeforeMitigation2});
+  const actionSupport=r.minionActionSupport||{};
+  const impaleChance=Math.max(r.minionImpaleChance||0,attack?actionSupport.impaleChance||0:0);
+  if(impaleChance&&amountBeforeMitigation2>0){
+    const stored=impaleHit(s,amountBeforeMitigation2,
+      actionSupport.impaleEffect?{...r,impaleEffect:(r.impaleEffect||0)+actionSupport.impaleEffect}:r,
+      ()=>randomDraw(s),
+      {chance:impaleChance,physicalShare:Math.max(0,rawParts.physical||0)/amountBeforeMitigation2});
     if(stored>0&&e.hp>0){
       const impaleDamage=Math.min(e.hp,outgoing(s,e,stored,{physical:1},undefined,outgoingStats));
       e.hp-=impaleDamage;record(e,'direct',impaleDamage,unit.id);
       s.allies.damage+=impaleDamage;
     }
+  }
+  if(actionSupport.maimChance&&randomDraw(s)<Math.min(1,actionSupport.maimChance))
+    e.maimUntil=s.elapsed+4;
+  if(actionSupport.blindChance&&randomDraw(s)<Math.min(1,actionSupport.blindChance)){
+    e.blindUntil=s.elapsed+4*(1+(actionSupport.blindDurationPct||0));
+    e.blindEvasionReduction=Math.min(1,.2*(1+(actionSupport.blindEffectPct||0)));
+  }
+  if(actionSupport.witherChance)
+    applyMinionWither(e,actionSupport.witherChance,()=>randomDraw(s),
+      (actionSupport.witherDurationMs||2000)/1000);
+  // Behead: killing a rare steals one of its modifiers (the real
+  // monster mod, settled through the stolenMods channel); hitting
+  // rare/unique can refresh the stolen modifier's duration.
+  if(actionSupport.beheadStolenDurationMs){
+    if(e.hp<=0&&e.rarity==='rare'&&e.monsterMods?.length)
+      unit.stolenMods=[{until:s.elapsed+actionSupport.beheadStolenDurationMs/1000,
+        mods:[e.monsterMods[Math.floor(randomDraw(s)*e.monsterMods.length)]]}];
+    else if((e.rarity==='rare'||e.isBoss)&&unit.stolenMods?.length
+      &&actionSupport.beheadRefreshChance&&randomDraw(s)<actionSupport.beheadRefreshChance)
+      for(const stolen of unit.stolenMods)
+        stolen.until=s.elapsed+actionSupport.beheadStolenDurationMs/1000;
   }
   if(r.minionLeechPct)unit.hp=Math.min(unit.maxHp,unit.hp+amount*r.minionLeechPct*minionRecoveryFactor(r));
   if(r.critMultiIfHeraldCritPct&&isHeraldMinion(unit)
@@ -2370,7 +2418,8 @@ function tickMinionArmy(s,r,record){
     if(legion?.selfBurnLifePerSecond&&!unit.conditions?.invulnerable){
       const fireResistance=Math.min(.75+(support.maximumElementalResistance||0)+(r.minionMaxResistance||0),
         (unit.resistances.fire||0)+(support.elementalResistance||0)+(r.minionResistance||0));
-      const burn=unit.maxHp*legion.selfBurnLifePerSecond*(1-fireResistance)*.25;
+      const burn=unit.maxHp*legion.selfBurnLifePerSecond*(1-fireResistance)*.25
+        *(1+(legion.fireDamageTakenPct||0));
       if(unit.energyShield>0){const absorbed=Math.min(unit.energyShield,burn);unit.energyShield-=absorbed;unit.hp-=burn-absorbed;}
       else unit.hp-=burn;
       if(unit.hp<=0){recordMinionDeath(s,r,record,unit);continue;}
@@ -2589,7 +2638,9 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const element=['fire','cold','lightning'][s.zoneId%3];
   const chaos=s.zoneId>=6?.1:0;
   const conduitEndurance=(pack||armyUnit)?(r.conduitCharges?.endurance||0)*.04:0;
-  const physicalReduction=(pack?r.minionPhysicalReduction:armyUnit?Math.max(u.physicalReduction||0,r.minionPhysicalReduction||0):r.totemPhysicalReduction)+conduitEndurance;
+  const physicalReduction=(pack?r.minionPhysicalReduction:armyUnit?Math.max(u.physicalReduction||0,r.minionPhysicalReduction||0):r.totemPhysicalReduction)+conduitEndurance
+    // Meat Shield quality: minions gain additional physical reduction.
+    +(minionUnit?support.meatShield?.physicalReductionPct||0:0);
   // RaisedSkeleton and RaisedSkeletonCaster share these base resistances in PoB.
   const elementalResistance=pack ? .4+(r.minionResistance||0) : armyUnit?
     (u.resistances?.[element]||0)+(support.elementalResistance||0)+(r.minionResistance||0):(r.totemResistance||0);
@@ -2619,8 +2670,8 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
       armyUnit?Math.min(chaosCap,(u.resistances?.chaos||0)+(r.minionChaosResistance||0)):
       Math.min(chaosCap,r.totemChaosResistance||0),
   };
-  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0));
-  const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0));
+  const armor=((aura?.armor||0)+(shield?.armor||0)+(armyUnit?u.armor||0:0)+(u.kind==='golem'?r.golemArmorFlat||0:0))*(1+(aura?.armorPct||0)+(shield?.armorPct||0))*(1+(aura?.armorMorePct||0));
+  const rating=((aura?.evasionRating||0)+(shield?.evasionRating||0))*(1+(aura?.evasionRatingPct||0)+(shield?.evasionRatingPct||0))*(1+(aura?.evasionMorePct||0));
   const evasion=Math.min(.95,(1-hitChanceVsEvasion(monsterBaseAccuracy(currentArea(s).level),rating))+(shield?.evasion||0));
   // Resolve avoidance as an average without consuming the player's random rolls.
   // Shocked allies take increased damage (ally ailment channel).
@@ -2666,7 +2717,9 @@ export function woundAlly(s,r,amount,targetUnit=null,record=()=>{}){
   const damageTaken=(attackFraction,spellFraction)=>Math.max(0,mitigateDamage({
     damageParts:{
       physical:(typedHit.physical||0)*(1-evasion)*attackFraction*(armyUnit?(1-adrenalineReduction):1),
-      fire:elementalImmune?0:(typedHit.fire||0)*spellFraction*suppressionFactor,
+      fire:elementalImmune?0:(typedHit.fire||0)*spellFraction*suppressionFactor
+        // Infernal Legion quality: minions take less fire damage.
+        *(armyUnit?1+(support.infernalLegion?.fireDamageTakenPct||0):1),
       cold:elementalImmune?0:(typedHit.cold||0)*spellFraction*suppressionFactor,
       lightning:elementalImmune?0:(typedHit.lightning||0)*spellFraction*suppressionFactor,
       chaos:(typedHit.chaos||0)*spellFraction*suppressionFactor,

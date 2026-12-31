@@ -380,6 +380,9 @@ export function supportConditionContext(s, stats) {
     trauma:(s.traumaEnds || []).filter(end => end > s.elapsed).length,
     momentum:s.momentumStacks || 0,
     channelling:s.channelSkillId && (s.channelSeconds || 0) > 0 ? 1 : 0,
+    // The player is never dead while their supports settle (Cast on
+    // Death's while-dead lines stay conditional, never auto-applied).
+    dead:false,
     channelMs:Math.floor((s.channelSeconds || 0) * 1000),
     instant:skillFor(s)?.tags?.includes('瞬发') ? 1 : 0,
     consumedCorpseRecently:s.elapsed - (s.recent?.consumeCorpse ?? -99) <= 4 ? 1 : 0,
@@ -403,7 +406,13 @@ export function supportConditionSignature(s, stats) {
     c.lowLife,c.fullEnergyShield,c.leechingLife,c.leechingMana,
     c.leechingEnergyShield,Math.floor(c.rage/10),c.elusive,
     Math.round(c.pointBlankMore*20),c.trauma,c.momentum,
-    c.consumedCorpseRecently].join(',');
+    c.consumedCorpseRecently,
+    // Charge counts, Intensity, Arcane Surge, Lifetap, Innervate,
+    // close-combat distance and channelling all feed conditional
+    // support lines; without them the cache served stale bonuses.
+    c.frenzyCharges,c.powerCharges,c.enduranceCharges,c.intensity,
+    Math.round(c.arcaneSurge*20),c.lifetap,c.innervated,
+    Math.round(c.closeCombatScale*20),c.channelling,c.dead?1:0].join(',');
 }
 const supportBonusCache=new WeakMap();
 export function supportBonuses(s, stats, excludeId){
@@ -415,7 +424,7 @@ export function supportBonuses(s, stats, excludeId){
       &&hit.conditionSignature===conditionSignature)return hit.bonuses;
   }
   const b={
-    damage:1,speed:1,hp:1,crit:0,multi:0,critMore:1,leech:0,durationMore:1,durationIncreased:0,ailmentDurationMore:1,ailmentDurationIncreased:0,
+    damage:1,speed:1,hp:1,crit:0,baseCritChance:0,multi:0,critMore:1,leech:0,durationMore:1,durationIncreased:0,ailmentDurationMore:1,ailmentDurationIncreased:0,
     repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
     bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
     elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
@@ -426,9 +435,9 @@ export function supportBonuses(s, stats, excludeId){
     // speed / on-hit / conditional
     // Faster Attacks / Faster Casting are INCREASED speed: fractions
     // that join the attackSpeed/castSpeed pool, not separate factors.
-    attackSpeed:0,castSpeed:0,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,
+    attackSpeed:0,castSpeed:0,projectileMore:1,lifeOnHit:0,fullLifeMore:1,ruthless:0,ruthlessAilment:0,ruthlessPeriod:0,ruthlessStunMs:0,
     // conversion / typed
-    physicalToLightning:0,coldToFire:0,voidManip:0,moreTyped:{fire:1,cold:1,lightning:1,chaos:1},
+    physicalToLightning:0,coldToFire:0,extraPhysLightning:0,extraColdFire:0,voidManip:0,moreTyped:{fire:1,cold:1,lightning:1,chaos:1},
     // ailments
     igniteMore:1,igniteChance:0,combustionFireResist:0,chilledMore:1,poisonMore:1,poisonHitMorePerStack:0,poisonHitStackLimit:0,ailmentDuration:1,
     additionalProjectiles:0,areaOfEffectPct:0,sourceEffects:[],
@@ -439,7 +448,7 @@ export function supportBonuses(s, stats, excludeId){
       feedingFrenzy:{chanceOnHit:0,durationMs:0,damageMore:1,movementSpeed:0,attackSpeed:0,castSpeed:0,largerAggroRadius:false},
       predator:{focusedTargetDamageMore:1,focusCurrentTarget:false},
       meatShield:{damageTakenMore:1,nearbyDamageMore:1,tauntChance:0,defensive:false,physicalReductionPct:0},
-      infernalLegion:{selfBurnLifePerSecond:0,areaFireDamagePerSecond:0,burningRadiusBonus:0},
+      infernalLegion:{selfBurnLifePerSecond:0,areaFireDamagePerSecond:0,burningRadiusBonus:0,fireDamageTakenPct:0},
       divineSentinel:{areaOfEffectPct:0,auraPool:[]},
       freshMeat:{durationPctOfSummonDuration:0,maxDurationMs:0,criticalStrikeChancePctPoints:0,criticalStrikeMultiplierPct:0,adrenalineDamage:0,adrenalineSpeed:0,adrenalinePhysicalDamageReduction:0},
       criticalStrikeChancePct:0,
@@ -460,7 +469,11 @@ export function supportBonuses(s, stats, excludeId){
     switch(id){
       case 'haste':b.attackSpeed+=percent+q;break; // quality: attack speed
       // Increased Critical Strikes: +1% increased crit per 1% quality.
-      case 'precision':b.crit+=percent+qualityInc(quality,1);b.increased.all+=q;break;
+      case 'precision':
+        // +2% base crit (200 permyriad) plus increased crit; quality is
+        // increased crit too. No generic increased damage anywhere.
+        b.crit+=percent+qualityInc(quality,1);
+        b.baseCritChance+=source.constantStats['additional_base_critical_strike_chance']/10000;break;
       case 'guard':b.lifeOnHit+=value+Math.trunc(quality*.5);break;
       case 'leech':b.fullLifeMore*=1+percent;b.increased.all+=q;break;
       case 'projectiles': // Faster Projectiles: increased damage + speed, not more
@@ -468,9 +481,23 @@ export function supportBonuses(s, stats, excludeId){
         b.projectileSpeedPct=(b.projectileSpeedPct||0)
           +source.sourceLevelRows[index].statValues['base_projectile_speed_+%']/100+q;
         break;
-      case 'force':b.ruthless=percent;b.increased.all+=q;break;
-      case 'phys-to-light':b.physicalToLightning+=percent;b.increased.physical+=q;break;
-      case 'cold-to-fire':b.coldToFire+=percent;b.increased.cold+=q;break;
+      case 'force':
+        // Ruthless: every 3rd hit more damage AND more bleeding from
+        // that hit, stun duration overridden; quality is attack damage.
+        b.ruthless=percent;b.ruthlessAilment=source.sourceLevelRows[index].statValues['support_ruthless_blow_bleeding_damage_from_melee_hits_+%_final']/100;
+        b.ruthlessPeriod=source.constantStats['support_ruthless_big_hit_max_count'];
+        b.ruthlessStunMs=source.constantStats['support_ruthless_big_hit_stun_base_duration_override_ms'];
+        b.increased.attack+=q;break;
+      case 'phys-to-light':
+        // Level row is gain-as-extra; the constant 50% is the conversion.
+        // Quality raises both physical and lightning increased damage.
+        b.extraPhysLightning+=percent;
+        b.physicalToLightning+=source.constantStats['skill_physical_damage_%_to_convert_to_lightning']/100;
+        b.increased.physical+=q;b.increased.lightning+=q;break;
+      case 'cold-to-fire':
+        b.extraColdFire+=percent;
+        b.coldToFire+=source.constantStats['skill_cold_damage_%_to_convert_to_fire']/100;
+        b.increased.cold+=q;b.increased.fire+=q;break;
       case 'void-manip':b.more.chaos*=1+percent;b.voidManip=1;b.increased.chaos+=q;break;
       case 'added-chaos':{
         const added=addedGemDamage(s, source, index);
@@ -493,7 +520,7 @@ export function supportBonuses(s, stats, excludeId){
         b.ailmentDurationIncreased+=source.values[1][index]/100+q;
         b.nonDamagingAilmentEffect=(b.nonDamagingAilmentEffect||0)+source.values[1][index]/100;
         break;
-      case 'vile-toxins':b.poisonMore*=1+percent;b.poisonHitMorePerStack+=.05;b.poisonHitStackLimit=source.values[1][index];b.increased.poison+=q;break;
+      case 'vile-toxins':b.poisonMore*=1+percent;b.poisonHitMorePerStack+=.05;b.poisonHitStackLimit=source.values[1][index];b.increased.poison+=qualityInc(quality,1);break; // quality: 1% poison damage per point
       case 'crit-damage':b.multi+=percent+q;break; // quality: crit multiplier
       case 'faster-casting':b.castSpeed+=percent+q;break; // quality: cast speed
       case 'minion-damage':
@@ -534,8 +561,10 @@ export function supportBonuses(s, stats, excludeId){
         break;
       case 'feeding-frenzy':
         b.minionSupport.feedingFrenzy.chanceOnHit+=percent;
-        b.minionSupport.feedingFrenzy.durationMs=Math.max(b.minionSupport.feedingFrenzy.durationMs,source.values[1][index]);
-        b.minionSupport.movementSpeed+=qualityInc(quality,source.qualityStats['minion_movement_speed_+%']);
+        // Quality extends the Frenzy buff (+50ms per point); it is not
+        // unconditional minion movement speed.
+        b.minionSupport.feedingFrenzy.durationMs=Math.max(b.minionSupport.feedingFrenzy.durationMs,
+          source.values[1][index]+Math.trunc(quality*source.qualityStats['puppet_master_base_duration_ms']));
         b.minionSupport.feedingFrenzy.movementSpeed+=.1;
         b.minionSupport.feedingFrenzy.attackSpeed+=.1;
         b.minionSupport.feedingFrenzy.castSpeed+=.1;
@@ -557,12 +586,20 @@ export function supportBonuses(s, stats, excludeId){
         b.minionSupport.meatShield.tauntChance+=source.constantStats['minion_chance_to_taunt_on_hit_%']/100;
         b.minionSupport.meatShield.defensive=source.constantFlags.includes('minions_are_defensive');
         break;
-      case 'infernal-legion':
+      case 'infernal-legion':{
+        // Area burn is an effectiveness-interpolated (type 3) stat: the
+        // raw per-minute row scales by the CalcTools curve at the gem's
+        // requirement level (or actor override), then rounds, /60.
+        const definition=source.sourceSkillDefinition;
+        const scale=damageScale(s,{effectiveness:definition.baseEffectiveness.value,
+          increment:definition.incrementalEffectiveness.value,requirements:source.requirements},index);
         b.minionSupport.infernalLegion.selfBurnLifePerSecond=source.constantStats['minion_fire_damage_%_of_maximum_life_taken_per_minute']/6000;
-        b.minionSupport.infernalLegion.areaFireDamagePerSecond+=source.values[0][index]/60;
+        b.minionSupport.infernalLegion.areaFireDamagePerSecond+=Math.round(source.values[0][index]*scale)/60;
         b.minionSupport.infernalLegion.burningRadiusBonus+=source.values[1][index];
-        b.minionSupport.damagePct+=qualityInc(quality,source.qualityStats['minion_damage_+%']);
+        // Quality: minions take less fire damage (-1% per point).
+        b.minionSupport.infernalLegion.fireDamageTakenPct+=qualityInc(quality,source.qualityStats['minion_fire_damage_taken_+%']);
         break;
+      }
       case 'fresh-meat':
         b.minionSupport.freshMeat.durationPctOfSummonDuration=source.constantStats['support_recent_minions_effect_duration_is_%_summon_duration']/100;
         b.minionSupport.freshMeat.maxDurationMs=source.constantStats['support_recent_minions_max_effect_duration_ms'];
@@ -585,24 +622,39 @@ export function supportBonuses(s, stats, excludeId){
       case 'brutality':b.more.physical*=1+percent;b.ailmentPhysicalMore*=1+percent;b.increased.physical+=q;b.brutality=1;break;
       case 'elemental-focus':b.more.elemental*=1+percent;b.increased.elemental+=q;b.elementalFocus=1;break;
       case 'added-fire':b.physicalToFire+=percent;b.increased.fire+=q;break;
-      case 'added-lightning':
-        b.addedLightning=addedGemDamage(s, source, index);
+      case 'added-lightning':{
+        const added=addedGemDamage(s, source, index);
+        b.addedLightning.min+=added.min;b.addedLightning.max+=added.max;
         b.increased.lightning+=q;break;
+      }
       case 'poison-support':{
         b.poisonChance+=.4;b.increased.poison+=q;
         const added=addedGemDamage(s, source, index);
         b.addedChaos.min+=added.min;b.addedChaos.max+=added.max;break;
       }
-      case 'bleed-support':b.bleedChance+=.25;b.bleedMore*=1+percent;b.increased.bleed+=q;break;
+      case 'bleed-support':{
+        b.bleedChance+=source.constantStats['bleed_on_hit_with_attacks_%']/100;
+        b.bleedMore*=1+percent;b.increased.bleed+=q;
+        // Flat added physical with weapons, effectiveness-interpolated
+        // like the other added-damage supports.
+        const definition=source.sourceSkillDefinition;
+        const scale=damageScale(s,{effectiveness:definition.baseEffectiveness.value,
+          increment:definition.incrementalEffectiveness.value,requirements:source.requirements},index);
+        const row=source.sourceLevelRows[index].statValues;
+        b.addedPhysical.min+=Math.round(scale*row['attack_minimum_added_physical_damage_with_weapons']);
+        b.addedPhysical.max+=Math.round(scale*row['attack_maximum_added_physical_damage_with_weapons']);
+        break;
+      }
       case 'swift-affliction':b.dotMore*=1+percent;b.durationMore*=.75;b.ailmentDurationMore*=.75;b.increased.dot+=q;break;
       case 'echo':
-        b.repeat=2;b.repeatMultipliers=[1,1];b.speed*=1+percent;b.increased.spell+=q;break;
+        // Spell Echo: repeats once at 10% less damage (both casts).
+        b.repeat=2;b.repeatMultipliers=[.9,.9];b.speed*=1+percent;b.increased.spell+=q;break;
       case 'multistrike':{
         const base=1+source.values[1][index]/100;
         b.repeat=3;b.repeatMultipliers=[base,base*1.22,base*1.44];
-        b.speed*=1+percent;b.increased.melee+=q;break;
+        b.speed*=1+percent;b.increased.physical+=q;b.meleePhysicalIncreased+=q;break; // quality: melee physical damage
       }
-      case 'culling':b.culling=.1;b.increased.all+=percent;b.cullRecovery+=qualityInc(quality,.1);break;
+      case 'culling':b.culling=.1;b.increased.all+=percent+q;break; // level and quality both increased damage; no life recovery
       case ONSLAUGHT_SUPPORT_ID:{
         // 3.19 Onslaught Support: quality attack/cast speed joins the
         // increased speed pools; kill/unique-hit procs fold into stats
@@ -622,7 +674,7 @@ export function supportBonuses(s, stats, excludeId){
       case 'fortify':{
         const more=1+percent;
         b.more.melee*=more;b.meleeAilmentMore*=more;
-        b.fortify=1;b.fortifyDuration*=1+qualityInc(quality,1);break;
+        b.fortify=1;b.increased.attack+=q;break; // quality: attack damage, not fortify duration
       }
     }
     if (source?.sourceSkillDefinition?.support && !handAuthoredSupportIds.has(id)) {

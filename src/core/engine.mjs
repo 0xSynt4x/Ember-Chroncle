@@ -49,7 +49,7 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {itemSocketedLines} from '../skills/unique-socketed.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
-import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods,totemLimitFor} from '../skills/trigger-totem-rules.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods,totemLimitFor,earthbreakerOwnerMeleeAreaPct} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -263,6 +263,7 @@ function clusterMiscSignature(s,stats){
     s.charges?.enabled?s.charges.stacks.power.length:0,
     s.unholyMightUntil>s.elapsed?1:0,
     s.arcaneSurgeUntil>s.elapsed?1:0,
+    (s.crueltyUntil||0)>s.elapsed?Math.round((s.crueltyMorePct||0)*20):0,
     e?.hp>0&&e.tauntUntil>s.elapsed?1:0,
     anyFlaskEffectActive(s)?1:0,uniqueFlaskSignature(s),
     s.flaskHealing>0?1:0,
@@ -1201,7 +1202,13 @@ function deploymentForAction(s, stats) {
     ?? (kind === 'trap' ? 4 : kind === 'mine' ? 5 : null);
   const duration = baseDuration
     * (Number.isFinite(baseDuration) ? durationScale : 1)
-    * (stats.skillDurationFactor ?? 1);
+    * (stats.skillDurationFactor ?? 1)
+    // Swiftbrand: attached (primary) / detached (secondary, Wintertide)
+    // brand durations are 65% less.
+    * (kind === 'brand'
+      ? (effectiveId === 'pob-wintertide-brand'
+        ? stats.brandDetachedDurationMore ?? 1
+        : stats.brandAttachedDurationMore ?? 1) : 1);
   const sourceCounts = (profile?.countCapacity.sourceStats ?? [])
     .filter(entry => entry.status === 'present' && /(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
     .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
@@ -2728,6 +2735,47 @@ function calculateStats(s,inactiveEquipment={},context){
   if(support.freezeChance)result.freezeChance+=support.freezeChance;
   if(support.projectileSpeedPct)
     result.projectileSpeedPct=(result.projectileSpeedPct||0)+support.projectileSpeedPct;
+  // Flat support channels fold into the stats fields the hit/ailment/
+  // defense paths already read (Impale/Maim/Blind/Withering Touch/
+  // Overcharge/Bonechill/Block Chance Reduction/Critical Strike
+  // Affliction/Swiftbrand/Earthbreaker quality). Without this fold
+  // those supports only existed in the bonuses object.
+  for(const key of ['impaleChance','impaleEffect','maimChance',
+    'maimPhysicalTakenPct','blindChance','blindDurationPct',
+    'blindEffectPct','witherChance','witherDurationPct','shockChance',
+    'shockDurationPct','chillEffectPct','ailmentDotMultiplierFromCrit',
+    'enemyBlockReductionPct','enemySpellBlockReductionPct',
+    'enemyBlockOverpoweredReductionPct','brandActivationFrequencyPct'])
+    if(support[key])result[key]=(result[key]||0)+support[key];
+  if(support.overpoweredDurationMs)
+    result.overpoweredDurationMs=Math.max(result.overpoweredDurationMs||0,
+      support.overpoweredDurationMs);
+  if(support.shockEffectMore)
+    result.shockAsThoughMorePct=(1+(result.shockAsThoughMorePct||0))
+      *support.shockEffectMore-1;
+  if(support.bitterFrost)result.bitterFrost=1;
+  if(support.brandActivationMore)
+    result.brandActivationMore=(result.brandActivationMore||1)*support.brandActivationMore;
+  if(support.brandAttachedDurationMore)
+    result.brandAttachedDurationMore=(result.brandAttachedDurationMore||1)
+      *support.brandAttachedDurationMore;
+  if(support.brandDetachedDurationMore)
+    result.brandDetachedDurationMore=(result.brandDetachedDurationMore||1)
+      *support.brandDetachedDurationMore;
+  // Totem increased damage from support quality (Earthbreaker/Focused
+  // Ballista) joins the increased pool for the totem-cast skill.
+  if(support.totemDamageIncreasedPct)
+    result.damagePct+=support.totemDamageIncreasedPct;
+  // Earthbreaker owner area: only while its totem is active, and only
+  // for the owner's melee skills.
+  if(skill.tags.includes('近战'))
+    result.areaOfEffectPct+=earthbreakerOwnerMeleeAreaPct(s);
+  // Cruelty buff (player only): while active, the supported skill's
+  // damage over time deals more damage by the granted magnitude.
+  if(support.crueltyOnHit&&(s.crueltyUntil||0)>s.elapsed)
+    result.crueltyMore=1+(s.crueltyMorePct||0);
+  // Lifetap: the supported skill's cost is paid in life instead of mana.
+  if(support.cost?.payLife)result.lifetapCost=1;
   // Cluster folds that read linked-support fields (repeat count, extra
   // chains) run here, after supportBonuses resolves them.
   if(result.finalRepeatAreaPct&&(support.repeat||1)>1)
@@ -3285,6 +3333,9 @@ function calculateStats(s,inactiveEquipment={},context){
   result.regen*=result.zealotsOath?result.esRecoveryMod:result.lifeRecoveryMod;
   if(isAttack)result.critChance+=result.attackCritFlat;
   else if(isSpell&&!isMinion)result.critChance+=result.spellCritFlat;
+  // Support base crit (Increased Critical Strikes +2%, Nightblade...)
+  // joins the base before increased crit chance multiplies it.
+  result.critChance+=support.baseCritChance||0;
   result.baseCritChance = result.critChance;
   // Original charge effects (3.19): Frenzy +4% attack/cast speed and
   // 4% more damage (hit multiplier) per charge; Power 40% increased
@@ -3380,6 +3431,12 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.eldritchBattery)result.chargeRate*=.5;
   if(result.ghostReaver)result.chargeRate=0;
   for(const kind of ['ignite','bleed','poison'])result.ailmentRates[kind]*=1+result[kind+'Faster'];
+  if(result.crueltyMore){
+    for(const kind of Object.keys(result.ailmentRates))
+      result.ailmentRates[kind]*=result.crueltyMore;
+    result.nativeDotRate*=result.crueltyMore;
+    result.decayRate*=result.crueltyMore;
+  }
   result.activeAilmentScale = ailmentScale;
   result.activeDotScale = skill.power * support.damage * (1 - map.lessDamage)
     * genericMoreFactor;
@@ -5438,6 +5495,18 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   const ailmentScale=damageRoll*repeatScale*(support.deploymentDamageScale||1)*
     (support.fullLifeMore>1&&fullLife?support.fullLifeMore:1)*
     (support.ruthless&&actionCount%3===0?1+support.ruthless:1);
+  // Cruelty: hits grant the player Cruelty for 4 seconds; its more
+  // Damage over Time is (5/6)*(hit/enemy max life)^0.2 scaled by
+  // increased Cruelty effect, capped at 40% (3.19). Minions cannot
+  // gain Cruelty, so this only runs on the player's own hits.
+  if(support.crueltyOnHit&&e.hp>0&&e.maxHp>0){
+    const hitDamage=(stats.triggerBase||0)*ailmentScale;
+    const magnitude=Math.min(.4,5/6*Math.pow(hitDamage/e.maxHp,.2)
+      *(1+(support.crueltyEffectPct||0)));
+    s.crueltyMorePct=(s.crueltyUntil||0)>s.elapsed
+      ?Math.max(s.crueltyMorePct||0,magnitude):magnitude;
+    s.crueltyUntil=s.elapsed+(support.crueltyDurationMs||4000)/1000;
+  }
   // Elemental Overload: ailments never count as being from critical strikes.
   // Perfect Agony (3.19) does not restrict ailment application: crit
   // ailments gain the DoT-multiplier bonus below, non-crit ailments apply
@@ -5453,7 +5522,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       s.recent.chillEnemy=s.elapsed;
     }
     if(stats.critLightningAilmentsFlask&&e.hp>0){
-      e.shock=Math.min(.5+(stats.maxShockEffectPct||0),.1*(1+stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0)));
+      e.shock=Math.min(.5+(stats.maxShockEffectPct||0),.1*(1+stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0))*(1+(stats.shockAsThoughMorePct||0)));
       e.shockTime=Math.max(e.shockTime||0,2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct+stats.lightningAilmentDurationPct));
       s.recent.shockEnemy=s.elapsed;
       if(stats.heraldThunderStormOnShock&&stats.heraldThunderStorm)
@@ -5546,6 +5615,10 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       *(1+stats.bleedDurationPct+(stats.ailmentDurationPct||0))
       *(1-(stats.bleedDurationLessPct||0))/(1+stats.bleedFaster);
     let bleedRate=stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1);
+    // Ruthless: bleeding inflicted by the Ruthless hit deals more
+    // damage (separate row from the hit's own more multiplier).
+    if(support.ruthlessAilment&&actionCount%3===0)
+      bleedRate*=1+support.ruthlessAilment;
     if(e.maimUntil>s.elapsed&&stats.bleedDamageVsMaimedPct){
       const pool=1+(stats.baseDamagePct||0)+(stats.bleedPct||0)+(stats.physicalPct||0)+(stats.dotPct||0);
       bleedRate*=(pool+stats.bleedDamageVsMaimedPct)/pool;
@@ -7261,8 +7334,10 @@ function placeSupportTotem(s, context, stats) {
     increasedPct:stats.totemLifePct || 0,
   }) * info.placeCount;
   addDeployment(s.deployments, {
-    kind:'totem', sourceId:context.instance.id, count:info.placeCount,
-    duration:TOTEM_DURATION*(1+(stats.totemDurationPct||0)+(stats.skillDurationPct||0)),
+    kind:'totem', sourceId:context.instance.id,
+    skillId:context.vaalFallback?context.definition.id:context.instance.definitionId,
+    count:info.placeCount,
+    duration:(info.rule.duration??TOTEM_DURATION)*(1+(stats.totemDurationPct||0)+(stats.skillDurationPct||0)),
     interval:stats.interval * info.intervalScale,
     cooldown:0,
     hp:totemLife,
@@ -8473,6 +8548,15 @@ function advanceGameLoop(s,seconds){
         }
         if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.inspiration?.threshold)
           noteInspirationMana(s,actionSupport.inspiration,actionStats.manaCost);
+        // Lifetap: spending life on the supported skill accumulates
+        // toward the threshold that grants the Lifetap buff.
+        if(pool==='playerHp'&&actionStats.manaCost>0&&actionSupport.lifetap?.threshold){
+          const total=(s.lifetapSpent||0)+actionStats.manaCost;
+          s.lifetapSpent=total%actionSupport.lifetap.threshold;
+          if(total>=actionSupport.lifetap.threshold)
+            s.lifetapUntil=Math.max(s.lifetapUntil||0,
+              s.elapsed+(actionSupport.lifetap.durationMs||4000)/1000);
+        }
         if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.arcaneSurge?.threshold){
           const spentBy=s.arcaneSurgeSpentByInstance??(s.arcaneSurgeSpentByInstance={});
           const total=(spentBy[context.instance.id]||0)+actionStats.manaCost;

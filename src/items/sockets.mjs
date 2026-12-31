@@ -83,11 +83,26 @@ function targetSkillTypes(targetDefinition){
   return {skill,activeSource,skillTypes:activeSource?.skillTypes??
     targetDefinition?.skillTypes??skill?.pob?.skillTypes??[]};
 }
-function supportCompatible(definition,targetDefinition,expandedTypes){
+// Weapon-restricted supports (Close Combat, Nightblade, Ballista Totem...)
+// check the weapons actually equipped, not just the skill's weapon table:
+// pass both wielded weapons' PoB classes (base type, e.g. "One Handed
+// Sword") plus Varunastra's counts-as-all-one-handed-melee flag.
+function equippedWeaponInfo(equipment){
+  const weapons=[equipment?.weapon,equipment?.offhand]
+    .filter(item=>item?.weaponType);
+  return {
+    equippedWeaponTypes:weapons.map(item=>
+      baseDefinition(item)?.type??item.weaponType),
+    countsAsAll1H:weapons.some(item=>
+      item.uniqueId?.endsWith('/Varunastra')),
+  };
+}
+function supportCompatible(definition,targetDefinition,expandedTypes,equipment){
   const {skill,activeSource,skillTypes}=targetSkillTypes(targetDefinition);
   const source=GEM_LEVEL_DATA[definition?.id];
   if(source?.sourceSkillDefinition?.support&&skill)
-    return pobSupportEligible(source,expandedTypes??skillTypes,activeSource);
+    return pobSupportEligible(source,expandedTypes??skillTypes,
+      {...activeSource,...equippedWeaponInfo(equipment)});
   return canSupport(gems.get(definition?.id)??definition,
     skill??targetDefinition);
 }
@@ -194,7 +209,7 @@ export function socketInfo(s,stats,options={}){
       else{
         const compatible=targets.filter(target=>
           (!candidate.grant||socketedSupportApplies(candidate.grant.scope,target.definition))&&
-          supportCompatible(definition,target.definition,expandedTypes.get(target)));
+          supportCompatible(definition,target.definition,expandedTypes.get(target),activeEquipment));
         if(!compatible.length)
           reason=isMainGroup?'不支持当前主技能':'不支持连组技能';
         else if(isMainGroup&&!mainActive)reason='主技能暂停：'+mainReason;
@@ -242,7 +257,8 @@ export function socketInfo(s,stats,options={}){
           for(const candidate of rawCandidates){
             const source=GEM_LEVEL_DATA[candidate.definition.id];
             if(!source?.sourceSkillDefinition?.support)continue;
-            if(!pobSupportEligible(source,[...types],activeSource))continue;
+            if(!pobSupportEligible(source,[...types],
+              {...activeSource,...equippedWeaponInfo(activeEquipment)}))continue;
             for(const type of source.addSkillTypes??[])
               if(!types.has(type)){types.add(type);grew=true;}
           }

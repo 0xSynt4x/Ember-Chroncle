@@ -595,7 +595,8 @@ export function tickBlessings(state, stats) {
       state.blessingInstanceId = status.instanceId;
       state.blessingUntil = state.elapsed
         + blessing.duration * (1 + (stats.skillDurationPct || 0)
-          + (stats.nonCurseAuraDurationPct || 0)) * (stats.skillDurationFactor ?? 1);
+          + (stats.nonCurseAuraDurationPct || 0)
+          + (blessing.durationIncreasedPct || 0)) * (stats.skillDurationFactor ?? 1);
       state.blessingCastUntil = 0;
       state.blessingCastInstanceId = null;
       return true;

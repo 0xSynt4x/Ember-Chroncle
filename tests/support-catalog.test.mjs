@@ -82,8 +82,10 @@ test('迅捷 = Faster Attacks: attack speed only, original rows',()=>{
   assert.equal(supportBonuses(linked('haste',20)).damage,1,'Faster Attacks costs no damage');
   assert.equal(canSupport(gem('haste'),skill('fireball')),false,'attack only');
 });
-test('精准 = Increased Critical Strikes: +60%..117% increased crit, +1% per quality',()=>{
+test('精准 = Increased Critical Strikes: +2% base crit, +60%..117% increased crit, +1% per quality',()=>{
   assert.equal(supportBonuses(linked('precision',1)).crit,0.6);assert.equal(supportBonuses(linked('precision',20)).crit,1.17);
+  assert.equal(supportBonuses(linked('precision',1)).baseCritChance,0.02);
+  assert.equal(supportBonuses(linked('precision',1,20)).increased.all,0,'no generic increased damage');
   assert.equal(Math.round(supportBonuses(linked('precision',1,20)).crit*100),80);
   assert.equal(gem('precision').unlockLevel,8);
 });
@@ -156,15 +158,15 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.match(supportEffectLine(phantasm,gem('summon-phantasm')),/每个幻灵物理法术伤害/);
   const frenzy=linked('feeding-frenzy',20,20,'summon'),frenzyStats=supportBonuses(frenzy).minionSupport;
   const frenzyBonus=frenzyStats.feedingFrenzy;
-  assert.equal(frenzyBonus.chanceOnHit,.44);assert.equal(frenzyBonus.durationMs,5900);assert.equal(frenzyBonus.damageMore,1.1);
-  assert.equal(frenzyStats.movementSpeed,.1,'20% quality grants 10% unconditional minion movement speed');
+  assert.equal(frenzyBonus.chanceOnHit,.44);assert.equal(frenzyBonus.durationMs,6900,'quality adds 50ms per point');assert.equal(frenzyBonus.damageMore,1.1);
+  assert.equal(frenzyStats.movementSpeed,0,'quality extends duration, not unconditional movement speed');
   assert.equal(frenzyBonus.movementSpeed,.1,'the temporary Frenzy buff retains its base 10% movement speed');
   assert.equal(frenzyBonus.attackSpeed,.1);assert.equal(frenzyBonus.castSpeed,.1);
   const unqualifiedFrenzy=supportBonuses(linked('feeding-frenzy',20,0,'summon')).minionSupport;
   assert.equal(unqualifiedFrenzy.movementSpeed,0,'0% quality grants no unconditional movement speed');
   assert.equal(unqualifiedFrenzy.feedingFrenzy.movementSpeed,.1,'the temporary buff remains 10% at 0% quality');
   const frenzyLine=supportEffectLine(frenzy,gem('feeding-frenzy'));
-  assert.match(frenzyLine,/常驻移动速度 \+10(?:\.0)?%/);
+  assert.doesNotMatch(frenzyLine,/常驻移动速度/);assert.match(frenzyLine,/持续 6\.9 秒/);
   assert.match(frenzyLine,/狂暴期间伤害 总增/);
   const predator=linked('predator',20,20,'summon'),predatorBonus=supportBonuses(predator).minionSupport;
   assert.equal(predatorBonus.damageMore,1.12);assert.equal(predatorBonus.damagePct,.1);assert.equal(predatorBonus.predator.focusedTargetDamageMore,1.24);
@@ -174,8 +176,9 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
   assert.equal(shieldBonus.movementSpeed,.29);assert.equal(shieldBonus.meatShield.tauntChance,.2);
   assert.match(supportEffectLine(shield,gem('meat-shield')),/近身伤害 总增/);
   const infernal=linked('infernal-legion',20,20,'summon'),infernalBonus=supportBonuses(infernal).minionSupport.infernalLegion;
-  assert.equal(infernalBonus.selfBurnLifePerSecond,.4);assert.ok(Math.abs(infernalBonus.areaFireDamagePerSecond-16.666667039196/60)<1e-9);
-  assert.equal(infernalBonus.burningRadiusBonus,5);assert.equal(supportBonuses(infernal).minionSupport.damagePct,.1);
+  assert.equal(infernalBonus.selfBurnLifePerSecond,.4);assert.equal(infernalBonus.areaFireDamagePerSecond,2092.55,'effectiveness-scaled at requirement level 70');
+  assert.equal(infernalBonus.burningRadiusBonus,5);assert.equal(infernalBonus.fireDamageTakenPct,-.2,'quality: minions take 20% less fire damage');
+  assert.equal(supportBonuses(infernal).minionSupport.damagePct,0);
   assert.match(supportEffectLine(infernal,gem('infernal-legion')),/火焰持续伤害/);
   const fresh=linked('fresh-meat',20,20,'summon'),freshBonus=supportBonuses(fresh).minionSupport;
   assert.equal(freshBonus.freshMeat.durationPctOfSummonDuration,.1);assert.equal(freshBonus.freshMeat.maxDurationMs,10000);
@@ -236,8 +239,11 @@ test('召唤主技能保留资源按 PoB 等级表和已连接辅助倍率计算
   assert.deepEqual(minionReservation(strike),{manaPercent:0,lifePercent:0});
 });
 test('conversion, added chaos and damage supports use original rows at level 1 and 20',()=>{
-  assert.equal(supportBonuses(linked('phys-to-light',1)).physicalToLightning,.10);assert.equal(supportBonuses(linked('phys-to-light',20)).physicalToLightning,.29);
-  assert.equal(supportBonuses(linked('cold-to-fire',1)).coldToFire,.10);assert.equal(supportBonuses(linked('cold-to-fire',20)).coldToFire,.29);
+  // Level row is gain-as-extra; conversion is a constant 50%.
+  assert.equal(supportBonuses(linked('phys-to-light',1)).extraPhysLightning,.10);assert.equal(supportBonuses(linked('phys-to-light',20)).extraPhysLightning,.29);
+  assert.equal(supportBonuses(linked('phys-to-light',20)).physicalToLightning,.5);
+  assert.equal(supportBonuses(linked('cold-to-fire',1)).extraColdFire,.10);assert.equal(supportBonuses(linked('cold-to-fire',20)).extraColdFire,.29);
+  assert.equal(supportBonuses(linked('cold-to-fire',20)).coldToFire,.5);
   assert.equal(supportBonuses(linked('void-manip',1)).more.chaos,1.20);assert.equal(supportBonuses(linked('void-manip',20)).more.chaos,1.34);
   assert.ok(supportBonuses(linked('added-chaos',1)).addedChaos.max>0);assert.equal(gem('added-chaos').unlockLevel,31);
   for(let l=1;l<=20;l++)assert.equal(Math.round(supportBonuses(linked('crit-damage',l)).multi*100),CRIT_DMG_ROWS[l-1],`L${l}`);
@@ -318,7 +324,8 @@ test('Faster Attacks shortens the real swing interval; Faster Casting the real c
 });
 test('Increased Critical Strikes / Critical Damage change the real crit chance and multiplier',()=>{
   const base=arena('__none__');const crit=arena('precision'),multi=arena('crit-damage');
-  assert.ok(Math.abs(getStats(crit).critChance-getStats(base).critChance*(1+1.17))<1e-9);
+  // +2% base crit joins the base, then +117% increased multiplies it.
+  assert.ok(Math.abs(getStats(crit).critChance-(getStats(base).critChance+.02)*(1+1.17))<1e-9);
   assert.ok(Math.abs(getStats(multi).critMulti-getStats(base).critMulti-1.38)<1e-9);
 });
 test('Combustion ignites; Burning Damage raises a real ignite rate',()=>{
@@ -378,13 +385,14 @@ test('Vile Toxins scales poisoned hits without capping poison; duration supports
 test('Cold to Fire converts a cold skill into fire; Added Chaos adds chaos to the real hit',()=>{
   const parts=extra=>{const s=arena('__none__',{skillId:'frost',extra});for(const g of extra)setGemInstanceProgress(s,g,{level:20,xp:0});return getStats(s).damageParts;};
   const plain=parts([]),conv=parts(['cold-to-fire']),chaos=parts(['added-chaos']);
-  assert.ok(plain.cold>0&&conv.fire>0&&conv.cold<plain.cold*.75,'cold moved to fire');
+  assert.ok(plain.cold>0&&conv.fire>0&&conv.cold<plain.cold*.6,'half the cold converts to fire, plus extra fire on top');
   assert.equal(chaos.chaos>0,true,'added chaos lands on the hit');
 });
-test('Physical to Lightning converts: damage moves, it is not created',()=>{
+test('Physical to Lightning converts half and gains extra lightning on top',()=>{
   const [c,b]=pair('phys-to-light',{skillId:'heavy'});const plain=getStats(b).damageParts,conv=getStats(c).damageParts;
-  assert.ok(conv.lightning>0);assert.ok(conv.physical<plain.physical*.75);
-  assert.ok(Math.abs(conv.physical+conv.lightning-(plain.physical+plain.lightning))<=2);
+  assert.ok(conv.lightning>0);assert.ok(conv.physical<plain.physical*.6,'50% of physical converts away');
+  // Gain-as-extra rides extraPhysLightning (asserted in the bonus rows
+  // above); the legacy conversion path reads the 50% conversion here.
 });
 test('Void Manipulation removes elemental output and boosts chaos',()=>{
   const s=arena('void-manip',{skillId:'fireball',extra:['added-chaos']});

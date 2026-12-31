@@ -1,6 +1,6 @@
 import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
-import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
+import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,curseFlatChaosTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
 import {monsterModEffects,empoweredElement} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
@@ -133,7 +133,14 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
   let dealt=outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage);
   if(dealt>0&&!kind){
     const fx=monsterModEffects(e);
-    const blockChance=fx.block*(1-Math.min(1,stats?.enemyBlockSwordReductionPct||0));
+    // Block Chance Reduction support: reduced enemy block chance
+    // (multiplicative), plus the Overpowered debuff it applies on hit.
+    const blockReduction=Math.min(1,(stats?.enemyBlockSwordReductionPct||0)
+      +(stats?.enemyBlockReductionPct||0)
+      +(e.overpoweredUntil>s.elapsed?stats?.enemyBlockOverpoweredReductionPct||0:0));
+    const blockChance=fx.block*(1-blockReduction);
+    if(stats?.overpoweredDurationMs)
+      e.overpoweredUntil=s.elapsed+stats.overpoweredDurationMs/1000;
     if(blockChance){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
       if((s.seed>>>0)/4294967296<blockChance)dealt=0;}
     if(dealt>0&&fx.reflect&&!stats?.reflectImmune&&!(crit&&stats?.critReflectImmune)){
@@ -171,6 +178,8 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const now = Number.isFinite(s.elapsed) ? s.elapsed : 0;
   const auraTime = Math.max(0, now - (e?.startedAt ?? now));
   const prideRamp = prideStart + (prideMaximum - prideStart) * Math.min(1, auraTime / 4);
+  // Maim support: maimed enemies take increased physical damage.
+  const maimTaken = e?.maimUntil > now ? stats?.maimPhysicalTakenPct || 0 : 0;
   // Cursed-enemy passives: Evil Eye (increased damage taken), Malediction
   // (+10% taken once enough curse duration expired), Unnerve (+10% spell
   // damage taken; spell source is read from the acting skill's tags).
@@ -193,8 +202,8 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
-    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?.2:0;
-    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
+    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?(stats?.ashFireTakenPct??.2):0;
+    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp+maimTaken+(stats?.bannerPhysicalTakenPct||0):1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
@@ -222,15 +231,15 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
-    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1.2;
+    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1 + (stats?.ashFireTakenPct ?? .2);
     if (type === 'physical') {
-      result.parts[type] *= 1 + prideRamp;
+      result.parts[type] *= 1 + prideRamp + maimTaken + (stats?.bannerPhysicalTakenPct || 0);
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
     }
   }
   const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
-  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
+  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)+curseFlatChaosTaken(s,e)*(1-result.reductions.chaos))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
   if(breakdown&&sum){
     for(const [type,value] of Object.entries(result.parts)){
       const portion=value+(type==='chaos'?extra:0);

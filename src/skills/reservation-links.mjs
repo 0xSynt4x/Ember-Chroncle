@@ -7,12 +7,12 @@
 // values come from the repo GEM_LEVEL_DATA rows.
 //
 // Original formulas (PoE Wiki / PoB):
-// - Spellslinger: each linked spell reserves 20% mana; other linked
-//   supports scale that reservation by their cost multiplier, reservation
-//   efficiency applies once (no double-dip on Spellslinger itself).
-//   Triggered spells pay no mana. Cooldown 0.6s, supported spells have
-//   (0-38)% increased cooldown recovery and deal (30-20)% less damage
-//   with hits and ailments (level 1-20).
+// - Spellslinger (3.19): each linked spell reserves 20% mana; other
+//   linked supports scale that reservation by their cost multiplier,
+//   reservation efficiency applies once. Triggered spells pay no
+//   mana. Cooldown 0.6s, supported spells have (0-38)% increased
+//   cooldown recovery and deal (30-20)% less damage with hits and
+//   ailments (level 1-20). No wand-damage gain (3.24 rework).
 // - Automation: no reservation. Supported instant spells trigger off
 //   cooldown, pay their cost with a 150% multiplier, and have
 //   (24-5)% reduced cooldown recovery (level 1-20).
@@ -52,7 +52,6 @@ const clampLevel = level => Math.max(1, Math.min(40, Math.floor(level) || 1));
 const linear = (level, at1, perLevel) => at1 + perLevel * (clampLevel(level) - 1);
 
 export const spellslingerCooldownRecoveryPct = level => Math.min(68, linear(level, 0, 2));
-export const spellslingerWandGainPct = (level, quality = 0) => linear(level, 60, 6) + quality;
 export const spellslingerLessDamagePct = level => Math.max(13, linear(level, 30, -0.5));
 export const automationCooldownRecoveryPct = level => linear(level, -24, 1);
 export const autoexertionCooldownRecoveryPct = level => Math.min(34, linear(level, 0, 1));
@@ -104,16 +103,52 @@ export function blessingForGroup(group, auraDefinition, stats) {
     const level = resolveGemLevel(support.definition.id, support.instance.level + (support.levelBonus || 0), stats, true).level;
     const row = GEM_LEVEL_DATA[support.definition.id]?.levelRows?.[level - 1]?.statValues ?? {};
     const quality = support.instance.quality + (support.qualityBonus || 0);
+    // Every Blessing support's quality grants increased aura effect
+    // (0.25%/point from its qualityStats), joining the level row in the
+    // same increased pool.
+    const qualityEffect = Math.trunc((GEM_LEVEL_DATA[support.definition.id]
+      ?.sourceSkillDefinition?.qualityStats?.value?.['aura_effect_+%'] ?? 0) * quality);
+    // Increased Duration support linked to the blessing aura extends
+    // the Divine Blessing duration: level row (45-64%) plus quality
+    // (0.5%/point) in the increased-duration pool. Its 130% multiplier
+    // already scales the blessing cost via costMultiplier below.
+    // Divine Blessing adds the Duration type to the aura, which is what
+    // lets Increased Duration support it; the aura alone has no
+    // Duration type, so do not gate on canSupport(aura) here.
+    const durationMember = type === 'divine' ? group.supports.find(member => member.instance
+      && (member.definition?.id === 'pob-support-more-duration'
+        || member.definition?.id === 'more-duration')) : null;
+    let durationIncreasedPct = 0;
+    if (durationMember) {
+      const durationLevel = resolveGemLevel(durationMember.definition.id,
+        durationMember.instance.level + (durationMember.levelBonus || 0), stats, true).level;
+      const durationQuality = durationMember.instance.quality
+        + (durationMember.qualityBonus || 0);
+      durationIncreasedPct = ((GEM_LEVEL_DATA['pob-support-more-duration']
+          ?.levelRows?.[Math.min(20, durationLevel) - 1]
+          ?.statValues?.['skill_effect_duration_+%'] ?? 0)
+        + Math.trunc((GEM_LEVEL_DATA['pob-support-more-duration']
+          ?.sourceSkillDefinition?.qualityStats?.value
+          ?.['skill_effect_duration_+%'] ?? 0) * durationQuality)) / 100;
+    }
     const blessing = {
       type,
       supportId: support.definition.id,
       level,
-      auraEffectPct: ((row['aura_effect_+%'] ?? 0)
-        + (type === 'guardian' ? Math.trunc(.25 * quality) : 0)) / 100,
+      auraEffectPct: ((row['aura_effect_+%'] ?? 0) + qualityEffect) / 100,
       duration: (row['support_aura_duration_base_buff_duration'] ?? 0) / 1000,
+      durationIncreasedPct,
       flatCost: row['base_mana_cost_+'] ?? 0,
       // Other supports scale the blessing cost by their multiplier.
-      costMultiplier: supportMultiplierFor(group, auraDefinition, stats, [support.definition.id]),
+      // Increased Duration supports the blessing-converted aura (see
+      // above), so its multiplier applies even though it cannot
+      // support the bare aura.
+      costMultiplier: supportMultiplierFor(group, auraDefinition, stats, [support.definition.id])
+        * (durationMember && !canSupport(durationMember.definition, auraDefinition)
+          ? gemSupportManaMultiplier(durationMember.definition.id,
+            resolveGemLevel(durationMember.definition.id,
+              durationMember.instance.level + (durationMember.levelBonus || 0), stats, true).level)
+          : 1),
     };
     if (type === 'guardian') {
       // Minions summoned by skills linked with Guardian's Blessing are
