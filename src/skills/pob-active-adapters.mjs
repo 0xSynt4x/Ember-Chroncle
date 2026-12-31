@@ -204,7 +204,7 @@ export const POB_ACTIVE_ADAPTERS = Object.freeze({
     name: '冰矛',
     description: '按宝石等级发射冰矛，每枚独立结算冰霜命中。',
     pob: { effectId: 'IceSpear', source: 'Skills/act_int.lua', skillTypes: ['Spell', 'Projectile', 'ProjectilesFromUser', 'Damage', 'Trappable', 'Totemable', 'Mineable', 'Multicastable', 'Triggerable', 'Cold', 'CanRapidFire'] },
-    tags: ['法术', '投射物', '冰霜'],
+    tags: ['法术', '投射物', '冰霜', '暴击'],
     allowedWeaponTypes: [...allWeaponTypes],
     actionInterval: { seconds: 0.7, source: 'PoB castTime' },
     levelData: importedLevels('pob-ice-spear'),

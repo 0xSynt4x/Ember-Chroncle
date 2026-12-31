@@ -207,17 +207,24 @@ export function pobActiveSkillEffects(id, options = {}) {
   // ticks, meteors, corpse explosions and brand activations are segments
   // already, so this replaces the topology-only estimate for the panel.
   try {
+    // Penance Brand only explodes on the 20th activation (energy 19 -> 20,
+    // then resets), so the steady-state panel expectation per activation
+    // is the full-energy explosion divided by 20. Probing at energy 0
+    // yields no segment and the panel fell back to one full hit per
+    // activation, overstating DPS by an order of magnitude.
+    const penance = source.effectId === 'PenanceBrand';
     const probe = pobActiveEncounter(id, {...options,
       weapon:{physical:{min:100, max:100}}, shield:{armour:150, evasion:75},
       corpseLife:1000, steelAmmo:12, stormArrows:2, steps:5, maxRange:true,
       maxLife:1000, maxEnergyShield:200, maxMana:800, life:1000, mana:800,
-      charges:{frenzy:0, power:0, endurance:0}, state:{stage:0, tick:0},
+      charges:{frenzy:0, power:0, endurance:0},
+      state:penance ? {energy:19} : {stage:0, tick:0},
       attached:source.skillTypes.includes('Brand'), shockPct:20, hexed:true});
     const leader = probe.segments.filter(segment => segment.targetScope !== 'distinct');
     const distinct = probe.segments.filter(segment => segment.targetScope === 'distinct');
     if (probe.segments.length) {
       effects.panelRepeat = Math.max(0, leader.reduce((sum, segment) =>
-        sum + Math.max(0, segment.hitMore || 0), 0));
+        sum + Math.max(0, segment.hitMore || 0), 0)) / (penance ? 20 : 1);
       effects.distinctSegments = distinct.length;
       effects.segmentCount = probe.segments.length;
     }

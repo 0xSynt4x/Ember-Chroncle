@@ -17,14 +17,30 @@ const vaalProfileCache = new Map();
 const localizedNames = new Map(POB_PERSISTENT_EFFECT_GEMS.map(entry => [entry.id, entry.name]));
 localizedNames.set('pob-tempest-shield', '暴风之盾');
 
+// Category tags drive settlement (totem/strike/slam/bow/projectile/chain
+// folds in engine and unique systems), so every PoB gem tag and skill
+// type with a category meaning must map here. Rain skills carry no
+// Projectile type in PoB, only ProjectileNumber/Speed, but their
+// segments are projectiles and projectile modifiers apply to them.
 const localizedTypes = {
-  Attack:'攻击', Melee:'近战', Spell:'法术', Minion:'召唤', Duration:'持续', Area:'范围',
-  Projectile:'投射物', Chaining:'连锁', Chains:'连锁', Fire:'火焰', Cold:'冰霜', Lightning:'闪电',
+  Attack:'攻击', Melee:'近战', MeleeSingleTarget:'近战', Spell:'法术', Minion:'召唤',
+  CreatesMinion:'召唤', Duration:'持续', DamageOverTime:'持续', Area:'范围',
+  Projectile:'投射物', ProjectileNumber:'投射物', ProjectileSpeed:'投射物',
+  Chaining:'连锁', Chains:'连锁', Fire:'火焰', Cold:'冰霜', Lightning:'闪电',
   Chaos:'混沌', Physical:'物理', Warcry:'战吼', Movement:'位移', Travel:'旅行', Mine:'地雷',
   Trap:'陷阱', Trapped:'陷阱', RemoteMined:'地雷', trap:'陷阱', mine:'地雷', banner:'旗帜',
-  Totem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'咒印',
+  Totem:'图腾', SummonsTotem:'图腾', Brand:'烙印', Vaal:'瓦尔', Curse:'诅咒', Mark:'印记',
   Aura:'光环', Herald:'捷', Stance:'姿态', Triggered:'触发', Counterattack:'反击', Retaliation:'反击', Banner:'旗帜',
+  Strike:'打击', Slam:'猛击', Bow:'弓', WandAttack:'法杖', Guard:'守卫', Link:'连接',
+  Arcane:'奥术', Critical:'暴击', Golem:'魔像', Offering:'祭献', Hex:'咒术',
+  Blessing:'祝福', Nova:'新星', Orb:'法球', RandomElement:'随机元素',
   curse:'诅咒', hex:'咒术', channelling:'引导', trigger:'触发', nova:'新星', orb:'法球',
+  attack:'攻击', spell:'法术', projectile:'投射物', melee:'近战', area:'范围', duration:'持续',
+  fire:'火焰', cold:'冰霜', lightning:'闪电', chaos:'混沌', physical:'物理', minion:'召唤',
+  aura:'光环', herald:'捷', stance:'姿态', vaal:'瓦尔', movement:'位移', travel:'旅行',
+  strike:'打击', slam:'猛击', bow:'弓', guard:'守卫', link:'连接', arcane:'奥术',
+  critical:'暴击', golem:'魔像', mark:'印记', brand:'烙印', totem:'图腾', warcry:'战吼',
+  chaining:'连锁', random_element:'随机元素',
 };
 const weaponTypes = {
   'One Handed Axe':'axe', 'Two Handed Axe':'axe',

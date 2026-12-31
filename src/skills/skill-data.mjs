@@ -32,7 +32,7 @@ export const SKILLS = [
   skill('tornado','龙卷射击','射出穿透箭，碎箭随即回击同一敌人一次。每段独立判定命中。','远程',.66,1,30,'wind',['攻击','投射物'],['bow']),
   skill('ice-shot','冰霜射击','射出一支箭，命中时 60% 物理伤害转化为冰霜。','远程',1.2,1.25,18,'snow',['攻击','投射物','冰霜','范围'],['bow']),
   // —— 攻击 · 近战 ——
-  skill('cleave','横扫','挥舞武器横扫前方。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword']),
+  skill('cleave','劈砍','挥舞武器劈砍前方。仅限斧与剑。','近战',1.2,1.44,1,'axe',['攻击','近战','范围'],['axe','sword']),
   skill('double','双重打击','快速连续两次打击。','近战',.63,.9,5,'swords',['攻击','近战','连击'],['sword','dagger','claw']),
   skill('cyclone','旋风斩','引导旋转，持续攻击周围敌人。','近战',.6,.6,12,'wind',['攻击','近战','引导','范围','位移'],['axe','sword','mace','staff']),
   skill('reave','破空斩','挥砍前方敌人，重复使用扩大范围。仅限匕首、爪与单手剑。','近战',.82,.8,25,'dagger',['攻击','近战','范围'],['sword','dagger','claw']),
@@ -188,7 +188,7 @@ for(const totem of Object.values(ANCESTRAL_TOTEMS)){
 const automaticMinionActions = [
   {
     id:'flesh-offering', name:'血肉祭献', pobName:'Flesh Offering', effect:'FleshOffering',
-    unlockLevel:12, interval:1, icon:'ghost', tags:['法术','召唤','持续'],
+    unlockLevel:12, interval:1, icon:'ghost', tags:['法术','召唤','持续','祭献'],
     pobTags:['minion','intelligence','grants_active_skill','spell','duration'],
     skillTypes:['Spell','Buff','Duration','Triggerable','Minion','Trappable','Mineable','Totemable','Offering'],
     description:'消耗尸体，为召唤生物提高攻击速度、施法速度与移动速度。',
@@ -196,7 +196,7 @@ const automaticMinionActions = [
   },
   {
     id:'bone-offering', name:'骨制祭献', pobName:'Bone Offering', effect:'BoneOffering',
-    unlockLevel:12, interval:1, icon:'skull', tags:['法术','召唤','持续'],
+    unlockLevel:12, interval:1, icon:'skull', tags:['法术','召唤','持续','祭献'],
     pobTags:['minion','intelligence','grants_active_skill','spell','duration'],
     skillTypes:['Spell','Buff','Duration','Triggerable','Minion','Trappable','Mineable','Totemable','Offering'],
     description:'消耗尸体，为召唤生物提供攻击格挡与法术格挡。',
@@ -204,7 +204,7 @@ const automaticMinionActions = [
   },
   {
     id:'spirit-offering', name:'灵体祭献', pobName:'Spirit Offering', effect:'SpiritOffering',
-    unlockLevel:12, interval:1, icon:'spark', tags:['法术','召唤','持续'],
+    unlockLevel:12, interval:1, icon:'spark', tags:['法术','召唤','持续','祭献'],
     pobTags:['minion','intelligence','grants_active_skill','spell','duration'],
     skillTypes:['Spell','Buff','Duration','Triggerable','Minion','Trappable','Mineable','Totemable','Offering'],
     description:'消耗尸体，提高召唤生物的暴击率与暴击伤害。',
@@ -253,6 +253,10 @@ const pobTagNames={
   attack:'攻击',spell:'法术',minion:'召唤',duration:'持续',area:'范围',projectile:'投射物',
   melee:'近战',bow:'弓',movement:'位移',travel:'旅行',fire:'火焰',cold:'冰霜',
   lightning:'闪电',chaos:'混沌',physical:'物理',herald:'捷',aura:'光环',critical:'暴击',vaal:'瓦尔',trap:'陷阱',mine:'地雷',totem:'图腾',
+  strike:'打击',slam:'猛击',guard:'守卫',link:'连接',arcane:'奥术',golem:'魔像',
+  mark:'印记',brand:'烙印',banner:'旗帜',orb:'法球',nova:'新星',chaining:'连锁',
+  hex:'咒术',curse:'诅咒',warcry:'战吼',stance:'姿态',channelling:'引导',trigger:'触发',
+  random_element:'随机元素',
 };
 const actorAttackMode=tags=>{
   if(tags.includes('melee'))return 'melee';
@@ -500,7 +504,7 @@ function registerSourceBackedManualSkill(projectId,sourceId){
   skill.interval=source.timing?.topLevel?.castTime??skill.interval;
   skill.power=1;
   skill.bonuses={};
-  const tagZh={attack:'攻击',spell:'法术',projectile:'投射物',melee:'近战',duration:'持续',area:'范围',fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',physical:'物理',minion:'召唤',aura:'光环',curse:'诅咒',strike:'打击',bow:'弓',wand:'法杖',travel:'旅行',movement:'位移',channelling:'引导',totem:'图腾',trap:'陷阱',mine:'地雷',trigger:'触发',herald:'捷',golem:'魔像',zombie:'僵尸',skeleton:'骷髅',spectre:'幽魂',brand:'烙印',warcry:'战吼',stance:'姿态',guard:'守卫',link:'连接',hex:'咒术',mark:'印记',blessing:'祝福',vaal:'瓦尔',arcane:'奥术',blood:'鲜血',bone:'骨',soul:'灵魂'};
+  const tagZh={attack:'攻击',spell:'法术',projectile:'投射物',melee:'近战',duration:'持续',area:'范围',fire:'火焰',cold:'冰霜',lightning:'闪电',chaos:'混沌',physical:'物理',minion:'召唤',aura:'光环',curse:'诅咒',strike:'打击',slam:'猛击',bow:'弓',wand:'法杖',travel:'旅行',movement:'位移',channelling:'引导',totem:'图腾',trap:'陷阱',mine:'地雷',trigger:'触发',herald:'捷',golem:'魔像',zombie:'僵尸',skeleton:'骷髅',spectre:'幽魂',brand:'烙印',banner:'旗帜',warcry:'战吼',stance:'姿态',guard:'守卫',link:'连接',hex:'咒术',mark:'印记',blessing:'祝福',vaal:'瓦尔',arcane:'奥术',blood:'鲜血',bone:'骨',soul:'灵魂',chaining:'连锁',critical:'暴击',nova:'新星',orb:'法球',random_element:'随机元素'};
   const sourceTags=(source.tags??[]).map(t=>tagZh[t]).filter(Boolean);
   if(sourceTags.length)skill.tags=[...new Set(sourceTags)];
   // Effects come from the source rows at level 1; refreshSourceSkillEffects
@@ -704,7 +708,7 @@ const MANUAL_GEM_DESCRIPTIONS_ZH={
   'pob-support-invention':'辅助陷阱或地雷技能，提高其效果。',
   'pob-support-bloodsoaked-banner':'辅助旗帜技能，插旗时产生额外效果。',
 };
-const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'横扫',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵体撕裂'};
+const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'劈砍',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵体撕裂'};
 for (const gem of [...SKILLS, ...SUPPORTS]) {
   if (MANUAL_GEM_NAMES_ZH[gem.id]) gem.name = MANUAL_GEM_NAMES_ZH[gem.id];
   if (MANUAL_GEM_DESCRIPTIONS_ZH[gem.id]) gem.description = MANUAL_GEM_DESCRIPTIONS_ZH[gem.id];
