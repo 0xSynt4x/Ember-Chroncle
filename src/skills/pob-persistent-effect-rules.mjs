@@ -116,6 +116,9 @@ const persistentQualityFields = {
   'pob-herald-of-ash':{'herald_of_ash_fire_damage_+%':'firePct'},
   'pob-herald-of-ice':{'herald_of_ice_cold_damage_+%':'coldPct'},
   'pob-herald-of-thunder':{'herald_of_thunder_lightning_damage_+%':'lightningPct'},
+  // Tempest Shield quality is shock chance for the block-triggered
+  // bolt (1%/point), settled on the trigger hit in the engine.
+  'pob-tempest-shield':{'base_chance_to_shock_%':'tempestShockChance'},
 };
 
 const constantPercent = (statId, field) => ({...percent(statId, field), sourcePath:constantPath(statId)});
@@ -160,12 +163,18 @@ const definitions = [
   { id: 'pob-malevolence', name: '恶意', description: '持续伤害总增，提高技能效果持续时间（友军持续时间份额未结算）；光环覆盖范围仍受单目标模型限制。', supportedEffectRules: [percent('delirium_aura_damage_over_time_+%_final', 'dotMorePct'), percent('delirium_skill_effect_duration_+%', 'skillDurationPct')], unsupportedMechanics: [unsupported('delirium_skill_effect_duration_+%', '此字段已接入现有技能持续时间结算；部署实体、地面效果和状态切换仍需要独立生命周期时间轴，当前运行层未建模。'), radius, noHitMarker] },
   { id: 'pob-zealotry', name: '热情', description: '法术伤害总增，提高法术暴击几率；命中稀有或传奇敌人时有 10% 几率生成奉献地面（玩家回血，慷慨辅助时不作用于玩家）。', supportedEffectRules: [percent('spell_damage_aura_spell_damage_+%_final', 'spellMorePct'), percent('spell_critical_strike_chance_+%', 'spellCritChancePct')], hitEffectRules: [constantPercent('create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy', 'zealotryConsecratedChance')], unsupportedMechanics: [radius, noHitMarker] },
 
-  { id: 'pob-tempest-shield', name: '暴风之盾', description: '装备盾牌时提高法术格挡；格挡触发的闪电法术属于独立触发技能。', supportedEffectRules: [percent('shield_spell_block_%', 'spellBlock')], unsupportedMechanics: [
-    unsupported('spell_minimum_base_lightning_damage', '闪电伤害只在格挡触发的暴风之盾技能中使用；单遭遇玩家常驻伤害没有触发器，不能写入通用 lightningMin。'),
-    unsupported('spell_maximum_base_lightning_damage', '闪电伤害只在格挡触发的暴风之盾技能中使用；单遭遇玩家常驻伤害没有触发器，不能写入通用 lightningMax。'),
+  { id: 'pob-tempest-shield', name: '暴风之盾', description: '装备盾牌时提高法术格挡并免疫感电；格挡时对攻击者触发闪电法术并连锁一次。', supportedEffectRules: [
+    percent('shield_spell_block_%', 'spellBlock'),
+    sourceFlag('skill_display_buff_grants_shock_immunity', 'shockImmune'),
+  ], hitEffectRules: [
+    // Block-triggered bolt (engine tempestShieldTrigger): base
+    // lightning by gem level row, +1 chain into the pack.
+    flat('spell_minimum_base_lightning_damage', 'minimum'),
+    flat('spell_maximum_base_lightning_damage', 'maximum'),
+    {...flat('number_of_chains', 'chains'), sourcePath:constantPath('number_of_chains')},
+  ], unsupportedMechanics: [
     unsupportedConstant('skill_override_pvp_scaling_time_ms', '这是 PvP 伤害缩放时间常量，当前单遭遇引擎没有 PvP 时间轴。'),
-    unsupportedConstant('number_of_chains', '连锁数量属于触发技能的目标调度，当前单目标模型不维护额外目标。'),
-  ], sourceMissingMechanics: [sourceMissing('tempest_shield_block_trigger', 'PoB 技能类型包含格挡触发语义，但当前运行层没有在格挡事件上调度暴风之盾。')], equipmentRequirement: 'shield' },
+  ], sourceMissingMechanics: [], equipmentRequirement: 'shield' },
   { id: 'pob-mana-infused-staff', name: '魔力灌注长杖', description: '装备长杖时提高格挡，并按最大魔力附加闪电伤害；其 30% 保留不受保留效率影响。', supportedEffectRules: [percent('active_skill_buff_block_chance_+%_final_to_grant', 'block'), percent('skill_has_added_lightning_damage_equal_to_%_of_maximum_mana', 'lightningDamageFromMaxManaPct')], unsupportedMechanics: [
     unsupportedConstant('active_skill_always_reserves_unmodifiable_X%_of_mana', '该常量由 reservationEffectRules 消费为不可修改的百分比保留，不作为角色 stats 直接相加。'),
     unsupportedConstant('active_skill_buff_mana_cost_+%_final_to_grant', '这是技能自身 buff 费用修正，当前持续技能保留层没有独立的 buff 费用结算。'),

@@ -10,8 +10,8 @@ const POB_PERSISTENT_RUNTIME_STATUS_BASE = Object.freeze([
     "id": "pob-tempest-shield",
     "status": "implemented",
     "classification": "true_continuous_reservation",
-    "reason": "Tempest Shield（TempestShield）已按 PoB 等级接入法术格挡、装备盾牌门槛、魔力保留与宝石实例运行态。格挡触发的闪电连锁和感电免疫仍列为未支持机制。",
-    "runtime": {"projectSkillId":"pob-tempest-shield","levelDataId":"pob-tempest-shield","runtimeTrigger":"persistent-toggle","implementedMechanisms":["逐级 PoB 法术格挡","装备盾牌门槛","魔力保留与预算暂停恢复","宝石实例运行态与存档"],"evidence":[{"relativePath":"src/skills/pob-persistent-effect-rules.mjs","lineStart":145,"lineEnd":156,"fields":"source-backed spell block rule, shield requirement and excluded counterattack mechanics"},{"relativePath":"src/skills/auras.mjs","lineStart":23,"lineEnd":130,"fields":"persistent source, reservation and stat application"},{"relativePath":"tests/pob-persistent-effect-adapters-runtime.test.mjs","lineStart":122,"lineEnd":171,"fields":"equipped instance effects and shield requirement"}]}
+    "reason": "Tempest Shield（TempestShield）已按 PoB 等级接入法术格挡、装备盾牌门槛、魔力保留与宝石实例运行态。格挡触发闪电连锁（引擎格挡事件、面板/离线期望同口径）与感电免疫已接入。",
+    "runtime": {"projectSkillId":"pob-tempest-shield","levelDataId":"pob-tempest-shield","runtimeTrigger":"persistent-toggle","implementedMechanisms":["逐级 PoB 法术格挡","装备盾牌门槛","魔力保留与预算暂停恢复","宝石实例运行态与存档","格挡触发闪电连锁","感电免疫","品质感电几率"],"evidence":[{"relativePath":"src/skills/pob-persistent-effect-rules.mjs","lineStart":145,"lineEnd":156,"fields":"source-backed spell block rule, shield requirement and excluded counterattack mechanics"},{"relativePath":"src/skills/auras.mjs","lineStart":23,"lineEnd":130,"fields":"persistent source, reservation and stat application"},{"relativePath":"tests/pob-persistent-effect-adapters-runtime.test.mjs","lineStart":122,"lineEnd":171,"fields":"equipped instance effects and shield requirement"}]}
   },
   {
     "id": "pob-mana-infused-staff",

@@ -412,7 +412,14 @@ export function equipmentStats(s, result, isAttack, transferShield) {
   result.weaponCullBleedingByHand = [s.equipment.weapon,offhand?.slot === 'weapon' ? offhand : null]
     .filter(Boolean)
     .map(item => weapons.find(hand => hand.item === item)?.weapon.weaponCullBleeding || 0);
-  if (weapons.length && !isAttack) result.mainHandDamage = weapons[0].weapon;
+  // Battlemage reads the main-hand weapon specifically (3.19: "Gain
+  // Added Spell Damage equal to the Damage of your Main Hand Weapon");
+  // weapons[] follows equipment-object order, so pick by slot, never
+  // by iteration order, and an off-hand-only weapon grants nothing.
+  if (!isAttack) {
+    const mainHand = weapons.find(hand => hand.item === s.equipment.weapon);
+    if (mainHand) result.mainHandDamage = mainHand.weapon;
+  }
   // Keep the individual, unscaled bases for alternating and merged-hand attacks.
   Object.defineProperty(result, 'weaponHands', {value:weapons.map(hand => hand.weapon)});
   if (shield) Object.defineProperty(result, 'equippedShield', {value:shield});
