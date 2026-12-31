@@ -470,17 +470,21 @@ function equippedBannerIds(s){
 }
 function gainBannerStages(s, stats, amount){
   if(!(amount>0))return;
-  const placedIds=new Set(placedBannersOf(s)
-    .filter(banner=>banner.until>s.elapsed).map(banner=>banner.id));
-  const carried=equippedBannerIds(s).filter(id=>!placedIds.has(id));
+  // Banners are permanent (2026-12-31 decision): stages keep
+  // accumulating while the aura is up and the placed banner's
+  // valour follows the current stages; nothing is consumed.
+  const equipped=equippedBannerIds(s);
   s.bannerStages??={};
-  if(carried.length){
-    for(const id of carried)
+  if(equipped.length){
+    for(const id of equipped)
       s.bannerStages[id]=Math.min(maxValourOf(stats),
         (s.bannerStages[id]||0)+amount);
-  }else if(!placedIds.size||stats.placedBannerGainValour){
+  }else{
     s.valour=Math.min(maxValourOf(stats),(s.valour||0)+amount);
   }
+  for(const banner of placedBannersOf(s))
+    if(s.bannerStages[banner.id]!==undefined)
+      banner.valour=s.bannerStages[banner.id];
   s.valour=Math.max(s.valour||0,
     ...Object.values(s.bannerStages),0);
   if(s.ascSys)s.ascSys.valour=s.valour;
@@ -3493,6 +3497,13 @@ function calculateStats(s,inactiveEquipment={},context){
   result.skillMultiplier=(weaponSkill?result.weaponMultiplier
     :nativeBase?.hit!=null?1:gemDamageMultiplier(s,s.skillId,result))
     *support.damage*(1-map.lessDamage);
+  // Pyroclast added fire taken: level rows are normalized to the
+  // skill's base hit (avg 1.0), so scale by the native base hit to
+  // reach game damage magnitude. Live combat reads this through
+  // outgoing(); the panel sequence average overwrites the raw
+  // armed count before the panel block below.
+  result.mineAddedFireTaken=(result.mineAddedFireTakenRaw||0)
+    *(nativeBase?.hit||0);
   // Generic more damage and Frenzy more damage are damage multipliers,
   // not hit-only: they scale ailments and native DoTs exactly as they
   // scale the hit (typedDamage already carries moreDamagePct; the
@@ -3569,14 +3580,24 @@ function calculateStats(s,inactiveEquipment={},context){
     else if(skill.id==='pob-flame-wall')
       nativeDotBase=(srcStats.secondary_base_fire_damage_to_deal_per_minute||0)/60;
     else if(skill.id==='pob-plague-bearer') nativeDotBase=0;
-    // Steady-state stage factor: Scorching Ray full stages, Wintertide 20.
-    let stageFactor=1;
+    // Stage factor is panel-only: live combat multiplies the base
+    // rate by the current stage, so folding full stages into
+    // nativeDotRate double-counted Scorching Ray. Wintertide panel
+    // reads the full brand cycle average (2026-12-31 decision):
+    // stages ramp 1..20 over the first 20 activations and hold for
+    // the rest of the 6s attach at 0.25s activation.
+    result.nativeDotPanelStageFactor=1;
     if(nativeDot.stageCountStat&&srcStats[nativeDot.stageCountStat]>1)
-      stageFactor=1+(srcStats[nativeDot.stageCountStat]-1)
+      result.nativeDotPanelStageFactor=1+(srcStats[nativeDot.stageCountStat]-1)
         *(1+(srcStats[nativeDot.stageDamageStat]||0)/100);
-    if(skill.id==='pob-wintertide-brand')
-      stageFactor=1+.2*(srcStats.winter_brand_max_number_of_stages||20);
-    result.nativeDotRate=suppressed?0:Math.max(0,nativeDotBase*stageFactor*skill.power*(1+increased)*more*genericMoreFactor
+    if(skill.id==='pob-wintertide-brand'){
+      const maxStages=srcStats.winter_brand_max_number_of_stages||20;
+      const activations=24;
+      let sum=0;
+      for(let i=1;i<=activations;i++)sum+=1+.2*Math.min(i,maxStages);
+      result.nativeDotPanelStageFactor=sum/activations;
+    }
+    result.nativeDotRate=suppressed?0:Math.max(0,nativeDotBase*skill.power*(1+increased)*more*genericMoreFactor
       *dotMultiplier(Object.assign(Object.create(result),{
         fireDotMultiplier:(result.fireDotMultiplier||0)+(result.sourceFireDotMultiplier||0),
         coldDotMultiplier:(result.coldDotMultiplier||0)+(result.sourceColdDotMultiplier||0)}),type)
@@ -3961,6 +3982,15 @@ function calculateStats(s,inactiveEquipment={},context){
         result.mine.enemyDamageTakenPct*auraEffect*avgArmed);
     if(result.mine.fireExposure)
       result.mineFireExposure=-result.mine.fireExposure*auraEffect;
+    if(result.mine.addedFireTakenMax){
+      const perMine=(result.mine.addedFireTakenMin
+        +result.mine.addedFireTakenMax)/2;
+      const cap=(result.mine.addedFireTakenLimitMin
+        +result.mine.addedFireTakenLimitMax)/2;
+      result.mineAddedFireTakenRaw=Math.min(cap,perMine*auraEffect*avgArmed);
+      result.mineAddedFireTaken=result.mineAddedFireTakenRaw
+        *(nativeBase?.hit||0);
+    }
     result.minePanelSequence=sequence;
   }else{
     sourceHits=dynamicHits??Math.max(0,skill.effects?.panelRepeat
@@ -4131,6 +4161,11 @@ function calculateStats(s,inactiveEquipment={},context){
   result.dotMitigation=Object.fromEntries(
     ['physical','fire','cold','lightning','chaos'].map(type=>[type,
       measureHit({damageParts:{[type]:1},defenses:dotDefenses,mode:'dot'}).total]));
+  // Pyroclast added fire taken settles per hit through fire
+  // resistance and increased-taken, same as outgoing().
+  const mineFlatPanel=(result.mineAddedFireTaken||0)
+    *result.dotMitigation.fire*(1+(result.enemyDamageTakenPct||0));
+  if(mineFlatPanel>0)result.averageHit=round(result.averageHit+mineFlatPanel);
   const panelActive=layout.mainActive
     &&(s.equipment.weapon||result.hollowPalmUnencumbered)
     &&(!result.ancestralBond||totemPanel);
@@ -4140,7 +4175,31 @@ function calculateStats(s,inactiveEquipment={},context){
   result.vaalSoulGate=vaalBaseId&&context?.instance?{
     baseId:vaalBaseId,baseName:skillForId(vaalBaseId)?.name||vaalBaseId,
     soulCost:vaalSoulCost(s,context.instance.id)}:null;
+  // Panel assumptions follow the original PoB config caliber
+  // (2026-12-31 decision) and are labelled, never silent:
+  // conditional skills read as condition-satisfied, Herald of
+  // Agony at maximum Virulence, channelling as cycle average.
+  result.panelAssumptions=[
+    ...(skill.id==='pob-discharge'?['三色球按默认上限 3/3/3'] : []),
+    ...(['pob-lightning-conduit','pob-galvanic-field'].includes(skill.id)
+      ?['敌人感电 20%'] : []),
+    ...(skill.id==='pob-hexblast'?['敌人带咒术'] : []),
+    ...(skill.id==='herald-of-agony'?['满毒性'] : []),
+    ...(skill.effects?.panelCycleTicks?['引导循环平均'] : []),
+  ];
   result.dps=panelActive?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance):0;
+  if(panelActive&&mineFlatPanel>0&&!isMinion)
+    result.dps=round(result.dps+mineFlatPanel*repeats*deployCount
+      /Math.max(.001,deployInterval)*result.hitChance);
+  if(panelActive&&skill.id==='pob-vaal-double-strike'){
+    // Phantom expectation under the soul-gated panel assumption:
+    // one phantom per cast, 6s duration, cap 8, attacking at the
+    // skill interval for the average hit.
+    const phantoms=Math.min(8,6/Math.max(.1,deployInterval));
+    result.dps=round(result.dps+phantoms*result.averageHit
+      /Math.max(.1,result.interval||.5)*result.hitChance);
+    result.phantomPanelCount=phantoms;
+  }
   if(isMinion&&result.minionSpec){
     // Summon panel DPS is the minion army's own DPS at full capacity
     // (same spawn/action/damage formulas as live combat), settled
@@ -4164,7 +4223,10 @@ function calculateStats(s,inactiveEquipment={},context){
       result.panelHitRaw=estimate.averageHit;
       result.panelHitParts=estimate.hitParts;
       result.deploymentCount=estimate.unitCount;
+      // Summon panel multiplies the same condition factor as the
+      // ordinary panel (2026-12-31 decision).
       result.dps=panelActive?round(estimate.dps*factor
+        *(result.panelConditionFactor??1)
         *(1+(result.enemyDamageTakenPct||0))):0;
     }
   }
@@ -4250,7 +4312,7 @@ function calculateStats(s,inactiveEquipment={},context){
         parts.native=(native?.repeatPolicy==='stacking'
           ?result.nativeDotRate*Math.min(native.maxStacks||Infinity,
             hitsPerSecond*Math.max(0,result.nativeDotDuration))
-          :result.nativeDotRate)*dotScale
+          :result.nativeDotRate*(result.nativeDotPanelStageFactor||1))*dotScale
           *(result.dotMitigation[native?.type||'chaos']??1);
       }
       if(result.decayRate>0)parts.decay=result.decayRate*dotScale*result.dotMitigation.chaos;
@@ -5241,18 +5303,13 @@ function killEnemy(s,stats,context){
     return false;
   }
   e.killProcessed=true;
-  // Valour settles per cleared encounter. Carried banners gain stages;
-  // gain stops only when every banner slot is placed (Perfidy: one
-  // placed + one carried still gains), unless Worthy Causes allows it.
+  // Valour settles per cleared encounter. Banners are permanent, so
+  // stages accumulate whether or not the banner is already up.
   {
-    const placedCount=placedBannersOf(s)
-      .filter(banner=>banner.until>s.elapsed).length;
-    if(placedCount<bannerLimitOf(stats)||stats.placedBannerGainValour){
-      const gain=valourGainForEncounter(
-        {...e,rarity:e.pack?.wasRare?'rare':e.rarity})
-        *(1+(stats.valourGainPct||0));
-      if(gain>0)gainBannerStages(s,stats,gain);
-    }
+    const gain=valourGainForEncounter(
+      {...e,rarity:e.pack?.wasRare?'rare':e.rarity})
+      *(1+(stats.valourGainPct||0));
+    if(gain>0)gainBannerStages(s,stats,gain);
   }
   const {playerKill=!e.allyKill,frozen=e.frozen>0}=context||{};
   // Call of the Void: enemies chilled by your hits shatter as though frozen.
@@ -6244,17 +6301,13 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       if(sufferingInflicted.shock)s.playerAilments.shock=0;
     }
   }
-  // Perfidy: melee hits grant 1 stage to carried banners, max 5/sec.
+  // Perfidy: melee hits grant 1 stage to banners, max 5/sec.
   if(stats.meleeHitBannerStage&&isAttack&&skill.tags.includes('近战')){
-    const placedCount=placedBannersOf(s)
-      .filter(banner=>banner.until>s.elapsed).length;
-    if(placedCount<bannerLimitOf(stats)){
-      s.bannerStageGainLog=(s.bannerStageGainLog||[])
-        .filter(at=>s.elapsed-at<1);
-      if(s.bannerStageGainLog.length<5){
-        s.bannerStageGainLog.push(s.elapsed);
-        gainBannerStages(s,stats,1);
-      }
+    s.bannerStageGainLog=(s.bannerStageGainLog||[])
+      .filter(at=>s.elapsed-at<1);
+    if(s.bannerStageGainLog.length<5){
+      s.bannerStageGainLog.push(s.elapsed);
+      gainBannerStages(s,stats,1);
     }
   }
   if(fx.heal)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*fx.heal);
@@ -6635,9 +6688,10 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     e.actions = (e.actions || 0) + 1;
     return true;
   }
-  // Banner placement: consume all Valour, the placed aura scales with
-  // it and lasts until it expires (source duration + quality +
-  // bannerDurationPct + skill duration).
+  // Banners are permanent (2026-12-31 decision): socketed banner
+  // aura stays up, stages accumulate without being consumed, and
+  // the aura never expires. Re-casting an already-up banner only
+  // syncs its stage count (no repeated cost).
   if (!deploymentPulse && isBannerId(skill.id)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
@@ -6646,36 +6700,40 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const existing = placedBannersOf(s)
       .filter(banner => banner.until > s.elapsed
         || (banner.lingerUntil || 0) > s.elapsed);
+    const level = stats.gemLevel ?? context.instance.level;
+    const quality = context.instance.quality + context.qualityBonus;
+    const maxValour = maxValourOf(stats);
+    const ownStages = s.bannerStages?.[skill.id] ?? (s.valour || 0);
+    const sameIndex = existing.findIndex(banner => banner.id === skill.id);
+    if (sameIndex >= 0) {
+      existing[sameIndex].valour = Math.max(0,
+        Math.min(maxValour, ownStages));
+      existing[sameIndex].level = level;
+      existing[sameIndex].quality = quality;
+      existing[sameIndex].until = s.elapsed + 1e9;
+      existing[sameIndex].lingerUntil = s.elapsed + 1e9;
+      s.placedBanners = existing;
+      syncPlacedBanners(s);
+      return true;
+    }
     // Inspirational: a created banner gains 40% of placed stages.
     const inherited = stats.bannerCreateGainPlacedPct
       ? Math.floor(Math.max(0, ...existing
           .filter(banner => banner.until > s.elapsed)
           .map(banner => banner.valour || 0))
         * stats.bannerCreateGainPlacedPct) : 0;
-    const ownStages = s.bannerStages?.[skill.id] ?? (s.valour || 0);
-    // Carried banners accumulate stages first (Perfidy melee hits);
-    // auto-placement must not plant a 0-stage banner and block gain.
-    if (ownStages + inherited <= 0) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
-    const level = stats.gemLevel ?? context.instance.level;
-    const quality = context.instance.quality + context.qualityBonus;
-    const aura = bannerAura(skill.id, level, quality);
-    const duration = (aura?.duration ?? 10)
-      * (1 + (stats.bannerDurationPct || 0) + (stats.skillDurationPct || 0))
-      * (stats.skillDurationFactor ?? 1);
-    const maxValour = maxValourOf(stats);
     const placed = {id:skill.id, level, quality,
       valour:Math.max(0, Math.min(maxValour, ownStages + inherited)),
-      until:s.elapsed + duration + ownStages,
-      lingerUntil:s.elapsed + duration + ownStages + (stats.bannerLingerSeconds || 0)};
-    const sameIndex = existing.findIndex(banner => banner.id === skill.id);
-    if (sameIndex >= 0) existing[sameIndex] = placed;
-    else if (existing.filter(banner => banner.until > s.elapsed).length
+      until:s.elapsed + 1e9,
+      lingerUntil:s.elapsed + 1e9};
+    if (existing.filter(banner => banner.until > s.elapsed).length
         < bannerLimitOf(stats)) existing.push(placed);
     else existing[0] = placed;
     s.placedBanners = existing;
     s.bannerStages ??= {};
-    s.bannerStages[skill.id] = 0;
+    if (inherited > 0)
+      s.bannerStages[skill.id] = placed.valour;
     s.valour = Math.max(0, ...Object.values(s.bannerStages), 0);
     syncPlacedBanners(s);
     if (s.ascSys) s.ascSys.valour = s.valour;
@@ -8754,7 +8812,12 @@ function advanceGameLoop(s,seconds){
     if(s.doublePhantoms?.length){s.doublePhantoms=s.doublePhantoms.filter(phantom=>phantom.until>s.elapsed);
       for(const phantom of s.doublePhantoms){while(phantom.nextAt<=s.elapsed&&s.enemy?.hp>0){
         phantom.nextAt+=Math.max(.1,stats.interval||.5);
-        const dealt=Math.min(s.enemy.hp,(stats.averageHit||0)*2);
+        // Phantom attacks with the player's weapon hit: raw panel
+        // hit composition through outgoing() mitigation/taken, no
+        // arbitrary multiplier (2026-12-31 decision).
+        const dealt=Math.min(s.enemy.hp,outgoing(s,s.enemy,
+          stats.panelHitRaw||stats.averageHit||0,
+          stats.panelHitParts||stats.damageParts,null,stats));
         if(dealt>0){s.enemy.hp-=dealt;recordDamage(s.enemy,'direct',dealt);}}}}
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
@@ -11329,9 +11392,9 @@ export function deserializeGame(text){
       ||!Number.isInteger(banner.level)||banner.level<1||banner.level>40
       ||!Number.isInteger(banner.quality)||banner.quality<0||banner.quality>40
       ||!finite(banner.valour,0,VALOUR_MAX+1000)
-      ||!finite(banner.until,0,raw.elapsed+3600)
+      ||!finite(banner.until,0,raw.elapsed+1e9+3600)
       ||(banner.lingerUntil!==undefined
-        &&!finite(banner.lingerUntil,0,raw.elapsed+3600)))
+        &&!finite(banner.lingerUntil,0,raw.elapsed+1e9+3600)))
       throw Error('已插旗帜状态无效。');
   }
   raw.placedBanner=raw.placedBanners.at(-1)||null;

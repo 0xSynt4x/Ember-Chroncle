@@ -213,19 +213,61 @@ export function pobActiveSkillEffects(id, options = {}) {
     // yields no segment and the panel fell back to one full hit per
     // activation, overstating DPS by an order of magnitude.
     const penance = source.effectId === 'PenanceBrand';
-    const probe = pobActiveEncounter(id, {...options,
+    // Panel conditions follow the original (PoB config) caliber
+    // (2026-12-31 decision): conditions are read as satisfied --
+    // charges at the default cap, enemy shocked and hexed -- unless
+    // the caller passes live values. The engine labels these
+    // assumptions on the panel instead of presenting them as
+    // permanent DPS.
+    const probeOptions = {...options,
       weapon:{physical:{min:100, max:100}}, shield:{armour:150, evasion:75},
       corpseLife:1000, steelAmmo:12, stormArrows:2, steps:5, maxRange:true,
       maxLife:1000, maxEnergyShield:200, maxMana:800, life:1000, mana:800,
-      charges:{frenzy:0, power:0, endurance:0},
-      state:penance ? {energy:19} : {stage:0, tick:0},
-      attached:source.skillTypes.includes('Brand'), shockPct:20, hexed:true});
-    const leader = probe.segments.filter(segment => segment.targetScope !== 'distinct');
-    const distinct = probe.segments.filter(segment => segment.targetScope === 'distinct');
-    if (probe.segments.length) {
-      effects.panelRepeat = Math.max(0, leader.reduce((sum, segment) =>
-        sum + Math.max(0, segment.hitMore || 0), 0)) / (penance ? 20 : 1);
-      effects.distinctSegments = distinct.length;
+      charges:options.charges ?? {frenzy:3, power:3, endurance:3},
+      attached:source.skillTypes.includes('Brand'),
+      shockPct:options.shockPct ?? 20, hexed:options.hexed ?? true};
+    const probe = pobActiveEncounter(id, {...probeOptions,
+      state:penance ? {energy:19} : {stage:0, tick:0}});
+    const leaderWeight = segments => segments
+      .filter(segment => segment.targetScope !== 'distinct')
+      .reduce((sum, segment) => sum + Math.max(0, segment.hitMore || 0), 0);
+    if (probe.channel) {
+      // Channelling panel = full channel/release cycle average
+      // (2026-12-31 decision), not the full-stage reading: simulate
+      // every tick up to the stage cap plus the release, and divide
+      // by the ticks spent channelling. Skills with no stage cap
+      // (Lightning Tendrils pulses, Storm Burst orbs) average over
+      // a long steady window instead.
+      const limit = probe.channel.limit
+        ?? (source.effectId.startsWith('Stormbind') ? 3 : null);
+      const ticks = limit ?? 30;
+      let state = {stage:0, tick:0};
+      let total = 0, distinctTotal = 0, segmentsTotal = 0;
+      for (let tick = 0; tick < ticks; tick++) {
+        const step = pobActiveEncounter(id, {...probeOptions, state});
+        state = step.state;
+        total += leaderWeight(step.segments);
+        distinctTotal += step.segments
+          .filter(segment => segment.targetScope === 'distinct').length;
+        segmentsTotal += step.segments.length;
+      }
+      if (limit) {
+        const release = pobActiveEncounter(id,
+          {...probeOptions, state, release:true});
+        total += leaderWeight(release.segments);
+        distinctTotal += release.segments
+          .filter(segment => segment.targetScope === 'distinct').length;
+        segmentsTotal += release.segments.length;
+      }
+      effects.panelRepeat = Math.max(0, total / ticks);
+      effects.distinctSegments = distinctTotal / ticks;
+      effects.segmentCount = segmentsTotal;
+      effects.panelCycleTicks = ticks;
+    } else if (probe.segments.length) {
+      effects.panelRepeat = Math.max(0, leaderWeight(probe.segments))
+        / (penance ? 20 : 1);
+      effects.distinctSegments = probe.segments
+        .filter(segment => segment.targetScope === 'distinct').length;
       effects.segmentCount = probe.segments.length;
     }
   } catch { /* panel falls back to topology repeat */ }

@@ -246,7 +246,13 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const flatTaken=curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)
     *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'physical',isProjectile}))
     +curseFlatChaosTaken(s,e)*(1-(result.reductions.chaos||0))
-    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}));
+    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}))
+    // Pyroclast Mine aura: added fire damage taken per armed mine
+    // (capped in applyAuras), per hit, through fire resistance and
+    // increased-taken like other flat taken channels.
+    +(stats?.mineAddedFireTaken||0)*(1-(result.reductions.fire||0))
+    *(1+generalDamageTaken+elementalTaken
+      +curseDamageTakenIncreased(s,e,{type:'fire',isProjectile}));
   const dealt=result.rawTotal?amount*(sum/result.rawTotal)+flatTaken:0;
   if(breakdown&&sum){
     for(const [type,value] of Object.entries(result.parts)){

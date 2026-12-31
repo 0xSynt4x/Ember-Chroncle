@@ -50,8 +50,8 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
   const deploymentEffectRules = [mineDuration, detonationDelay];
   const unsupportedMechanics = [];
   if (Number.isFinite(data.constantStats?.[auraStat])) deploymentEffectRules.push(aura);
-  else unsupportedMechanics.push(unsupportedConstant(auraStat,
-    '3.19 源数据没有该地雷光环常量（火山地雷为每枚地雷附加火焰承受伤害的等级行），本批不近似结算。'));
+  // Ordinary Pyroclast has no exposure constant in 3.19; its aura is
+  // the per-mine added-fire-taken level rows handled below.
   const isCold = damageType === 'cold';
   const isFire = damageType === 'fire';
   if (isCold || isFire) {
@@ -81,21 +81,24 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
     if (data.constantStats?.['base_chance_to_shock_%'] !== undefined)
       unsupportedMechanics.push(unsupportedConstant('base_chance_to_shock_%','地雷命中感电几率没有接入地雷命中结算，未结算。'));
   }
-  // Pyroclast Mine aura: enemies take added fire damage per mine,
-  // capped; no per-mine added-damage-taken channel yet.
-  for (const statId of ['mortar_barrage_mine_minimum_added_fire_damage_taken',
-    'mortar_barrage_mine_maximum_added_fire_damage_taken',
-    'mortar_barrage_mine_minimum_added_fire_damage_taken_limit',
-    'mortar_barrage_mine_maximum_added_fire_damage_taken_limit']) {
+  // Pyroclast Mine aura (3.19): enemies take added fire damage per
+  // armed mine, capped. Settled through the added-fire-taken
+  // channel (2026-12-31 decision), not fire exposure.
+  for (const [statId, field] of [
+    ['mortar_barrage_mine_minimum_added_fire_damage_taken', 'addedFireTakenMin'],
+    ['mortar_barrage_mine_maximum_added_fire_damage_taken', 'addedFireTakenMax'],
+    ['mortar_barrage_mine_minimum_added_fire_damage_taken_limit', 'addedFireTakenLimitMin'],
+    ['mortar_barrage_mine_maximum_added_fire_damage_taken_limit', 'addedFireTakenLimitMax']]) {
     if (data.levelRows?.[0]?.statValues?.[statId] !== undefined)
-      unsupportedMechanics.push(unsupported(statId,
-        '每枚地雷使敌人承受附加火焰伤害（有上限），当前没有按地雷数结算的承伤附加通道，未结算。'));
+      deploymentEffectRules.push(flat(statId, field));
   }
   const sequenceFlag = data.sourceSkillDefinition.stats.find(stat => /^display_additional_projectile_per_\d+_mines_in_detonation_sequence$/.test(stat));
   const priorMinesPerProjectile = sequenceFlag ? Number(sequenceFlag.split('_')[4]) : null;
   const description = {
     cold:'每枚地雷提高敌人被暴击的几率，引爆后按投射物数量逐段命中。',
-    fire:'地雷使敌人受到火焰暴露，引爆后先造成范围伤害，再逐枚结算火焰投射物。',
+    fire:id === 'pob-pyroclast-mine'
+      ? '每枚地雷使敌人承受附加火焰伤害（有上限），引爆后先造成范围伤害，再逐枚结算火焰投射物。'
+      : '地雷使敌人受到火焰暴露，引爆后先造成范围伤害，再逐枚结算火焰投射物。',
     lightning:'每枚地雷提高敌人承受的伤害，引爆时造成闪电伤害。',
   }[damageType];
   return {

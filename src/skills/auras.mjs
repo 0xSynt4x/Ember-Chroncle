@@ -315,6 +315,14 @@ function applyMineAura(stats, mine, count) {
   }
   // Stored negative; strongest exposure (most negative) wins.
   if (mine.fireExposure) stats.mineFireExposure = Math.min(stats.mineFireExposure, -mine.fireExposure * effect);
+  // Pyroclast added fire taken: per armed mine, capped (raw level-row
+  // units; the engine scales to game damage magnitude).
+  if (mine.addedFireTakenMax) {
+    const perMine = (mine.addedFireTakenMin + mine.addedFireTakenMax) / 2;
+    const cap = (mine.addedFireTakenLimitMin + mine.addedFireTakenLimitMax) / 2;
+    stats.mineAddedFireTakenRaw = Math.min(cap,
+      (stats.mineAddedFireTakenRaw || 0) + perMine * effect * count);
+  }
 }
 
 export function applyAuras(state, stats, minion, persistentSkills = []) {
@@ -337,6 +345,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
   stats.mineCritChancePct = 0;
   stats.mineDamageTakenPct = 0;
   stats.mineFireExposure = 0;
+  stats.mineAddedFireTakenRaw = 0;
   stats.heraldPurityPhysicalMore = 0;
   stats.stance = 'blood';
   stats.lifeReservedPct = 0;
