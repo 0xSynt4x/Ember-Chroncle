@@ -19,7 +19,7 @@ function prepareWeapon(state, skillId) {
     const equipped = perform(state, 'equip', {id:weapon.id, slot:'weapon'});
     assert.ok(equipped.ok, equipped.message);
   }
-  state.equipment.weapon.sockets = createSocketLayout(['白', '白'], [[0], [1]]);
+  state.equipment.weapon.sockets = createSocketLayout(['白', '白', '白'], [[0], [1], [2]]);
   state.socketSlot = 'weapon';
 }
 
@@ -57,7 +57,7 @@ function selectAutomaticSkill(state, skillId) {
   const selected = perform(state, 'skill', {skillId});
   assert.ok(selected.ok, selected.message);
   assert.equal(state.skillId, skillId);
-  assert.deepEqual(state.equipment.weapon.sockets.linkGroups, [[0], [1]]);
+  assert.deepEqual(state.equipment.weapon.sockets.linkGroups, [[0], [1], [2]]);
   assert.equal(state.gemInstances[instance.id].definitionId, skillId);
 }
 
@@ -70,6 +70,9 @@ function advanceUntil(state, predicate, message, seconds = 30) {
 function castAuxiliary(skillId, seed = 19001) {
   const current = character(seed);
   selectAutomaticSkill(current, skillId);
+  // Corpses only exist with Desecrate socketed (2026-12-31); the
+  // offering then consumes the 5-corpse floor.
+  socketGem(current, 'pob-desecrate', 2);
   current.allies.corpses = 3;
   current.mana = getStats(current).manaCap;
   const manaBefore = current.mana;
@@ -85,11 +88,11 @@ function castAuxiliary(skillId, seed = 19001) {
 test('Flesh Offering consumes a corpse and grants level-20 attack, cast and movement speed for its PoB duration', () => {
   const {state, corpsesConsumedBefore} = castAuxiliary('flesh-offering');
   const offering = state.allies.offering;
-  assert.equal(state.allies.corpses, 0);
-  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 3);
+  assert.equal(state.allies.corpses, 5);
+  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 5);
   assert.equal(offering.skillId, 'flesh-offering');
-  assert.equal(offering.corpseCount, 3);
-  assert.equal(offering.expiresAt - offering.startedAt, 8);
+  assert.equal(offering.corpseCount, 5);
+  assert.equal(offering.expiresAt - offering.startedAt, 10);
   assert.equal(offering.attackSpeedPct, 30);
   assert.equal(offering.castSpeedPct, 30);
   assert.equal(offering.movementSpeedPct, 29);
@@ -114,10 +117,10 @@ test('Flesh Offering consumes a corpse and grants level-20 attack, cast and move
 test('Bone Offering consumes a corpse, grants PoB level-20 block and persists its timed buff', () => {
   const {state, corpsesConsumedBefore} = castAuxiliary('bone-offering', 19002);
   const offering = state.allies.offering;
-  assert.equal(state.allies.corpses, 0);
-  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 3);
-  assert.equal(offering.corpseCount, 3);
-  assert.equal(offering.expiresAt - offering.startedAt, 8);
+  assert.equal(state.allies.corpses, 5);
+  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 5);
+  assert.equal(offering.corpseCount, 5);
+  assert.equal(offering.expiresAt - offering.startedAt, 10);
   assert.equal(offering.blockChancePct, 35);
   assert.equal(offering.spellBlockChancePct, 34);
   assert.equal(getStats(state).minionBlock, .35);
@@ -138,10 +141,10 @@ test('Bone Offering consumes a corpse, grants PoB level-20 block and persists it
 test('Spirit Offering consumes a corpse and grants PoB level-20 minion critical stats', () => {
   const {state, corpsesConsumedBefore} = castAuxiliary('spirit-offering', 19003);
   const offering = state.allies.offering;
-  assert.equal(state.allies.corpses, 0);
-  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 3);
-  assert.equal(offering.corpseCount, 3);
-  assert.equal(offering.expiresAt - offering.startedAt, 8);
+  assert.equal(state.allies.corpses, 5);
+  assert.equal(state.allies.corpsesConsumed, corpsesConsumedBefore + 5);
+  assert.equal(offering.corpseCount, 5);
+  assert.equal(offering.expiresAt - offering.startedAt, 10);
   assert.equal(offering.criticalStrikeChancePct, 148);
   assert.equal(offering.criticalStrikeMultiplier, 39);
   assert.equal(getStats(state).minionCritChancePct, 1.48);

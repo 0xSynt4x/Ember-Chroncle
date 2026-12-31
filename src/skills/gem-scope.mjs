@@ -57,9 +57,9 @@ export const WIRED_GEM_IDS = new Set([
   'pob-support-charged-mines', 'pob-support-high-impact-mine',
   'pob-support-swift-assembly', 'pob-support-locus-mine',
   'pob-support-invention', 'pob-support-bloodsoaked-banner',
-  // Corpse skills wired 2026-12-31 (user decision: resident normal
+  // Corpse skills wired 2026-12-31 (user decision: Desecrate-gated
   // corpses): General's Cry warriors and Devouring Totem consumption
-  // settle on the resident corpse pool (combat/corpses.mjs).
+  // settle on the Desecrate-gated corpse pool (combat/corpses.mjs).
   'pob-generals-cry', 'pob-devouring-totem',
 ]);
 

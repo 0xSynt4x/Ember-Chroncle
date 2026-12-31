@@ -11,7 +11,7 @@ import {WEAPON_TYPES} from '../src/core/class-rules.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance, gemDefinition, isGemAvailable} from '../src/skills/gem-instances.mjs';
-import {gainVaalSouls} from '../src/skills/gem-runtime.mjs';
+import {gainVaalSouls, gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const runtimeSkillId = gemId => gemId === 'summon-skeletons' ? 'summon' : gemId;
 // Blink/Mirror Arrow are movement skills: discarded as a class on 2026-12-25,
@@ -437,6 +437,9 @@ for (const {skillId, family, vaalActor} of [
   test(`${skillId} 在蓄魂期间自动使用基础技能并在充能后升级哨兵`, () => {
     const state = character(skillId, 12012);
     selectSkill(state, skillId);
+    // Sentinel-from-corpse needs Desecrate socketed (2026-12-31).
+    const desecrate = socketSkill(state, 'pob-desecrate', {index: 1});
+    gemRuntimeFor(state, desecrate.id).cooldownRemaining = 10000;
     assert.equal(state.allies.soulCharges, 0);
     startIdleEncounter(state);
 
@@ -457,6 +460,8 @@ for (const {skillId, family, vaalActor} of [
 test('瓦尔支配用灵魂升级现有统御哨兵并保留其所属技能家族', () => {
   const state = character('dominating-blow', 12012);
   selectSkill(state, 'dominating-blow');
+  const desecrate = socketSkill(state, 'pob-desecrate', {index: 1});
+  gemRuntimeFor(state, desecrate.id).cooldownRemaining = 10000;
   startIdleEncounter(state);
   advanceAgainstKillableTargets(state, 2);
   assert.ok(state.allies.units.some(unit => unit.variant === 'base'));

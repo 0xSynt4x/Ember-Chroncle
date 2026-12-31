@@ -10,6 +10,7 @@ import {supportBonuses} from '../src/core/systems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 
 const STEP = 0.25;
@@ -318,18 +319,19 @@ for (const [skillId, fields] of golemStats) {
 
 test('拾荒食腐魔像消耗临时尸体释放强化骨刺，冷却时保留新尸体', () => {
   const state = character('summon-carrion-golem-scavenging');
+  const desecrate = socketGem(state, 'pob-desecrate', {index: 1});
+  gemRuntimeFor(state, desecrate.id).cooldownRemaining = 10000;
   startIdleEncounter(state);
   const first = nextHitBy(state, 'SummonedCarrionGolem', 'BoneGolemCascadeEmpowered');
   const unit = state.allies.units[0];
   assert.equal(unit.corpsesConsumed, 1);
-  assert.equal(state.allies.corpses, 0);
+  assert.equal(state.allies.corpses, 5, 'Desecrate floor replenishes');
   assert.equal(unit.nextCorpseActionAt, first.at + 5);
-  state.allies.corpses = 2;
   advanceGame(state, 4.75);
-  assert.equal(state.allies.corpses, 2);
-  assert.equal(unit.corpsesConsumed, 1);
+  assert.equal(state.allies.corpses, 5);
+  assert.equal(unit.corpsesConsumed, 1, 'cooldown keeps it from consuming again');
   advanceGame(state, STEP);
-  assert.equal(state.allies.corpses, 1);
+  assert.equal(state.allies.corpses, 5);
   assert.equal(unit.corpsesConsumed, 2);
   assert.equal(state.allies.lastAllyHit.actionId, first.actionId);
 });

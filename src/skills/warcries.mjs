@@ -20,7 +20,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 // 5 power, minimum 1 corpse, maximum 5 warriors; one warrior per
 // corpse and corpses are not consumed. Power counts enemies and
 // corpses: the pack abstraction's warcry power (10, boss 20) plus
-// 1 per resident normal corpse. Supported (linked melee attack)
+// 1 per Desecrate corpse. Supported (linked melee attack)
 // skills deal 45% less damage at gem level 1 scaling to 36% less at
 // level 20 (3.15 values, current in 3.19; the support half of the
 // gem is not in GEM_LEVEL_DATA, so the level line is interpolated

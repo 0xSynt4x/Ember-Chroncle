@@ -118,14 +118,14 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     // consumed. Warriors use linked melee attack skills once at
     // 45%->36% less damage (levels 1->20, 3.19) and count as exerted;
     // the engine settles the warrior attacks at cast time on the
-    // resident corpse pool (combat/corpses.mjs).
+    // Desecrate-gated corpse pool (combat/corpses.mjs).
     effects: [],
     unsupported: []},
   'pob-devouring-totem': {name: '吞噬图腾', kind: 'totem', devouring: true,
     // Totem lasts 8s (base_totem_duration); while the player is
     // missing life or mana it consumes a nearby corpse each second,
     // leeching the level-row life/mana to the player (engine tick on
-    // the resident corpse pool).
+    // the Desecrate-gated corpse pool).
     effects: [],
     unsupported: ['base_totem_range 吞噬范围，单遭遇不建模距离']},
   'pob-vengeful-cry': {name: '复仇战吼', kind: 'warcry',

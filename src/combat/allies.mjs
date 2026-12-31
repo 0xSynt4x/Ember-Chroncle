@@ -27,7 +27,7 @@ import {linkBuffs} from '../skills/link-gems.mjs';
 import {enemyCursed,curseCritBonus,curseEnemyAccuracyReduced} from '../skills/curse-gems.mjs';
 import {flaskChargesUse,flaskDuration} from '../items/flasks.mjs';
 import {totemLimitFor} from '../skills/trigger-totem-rules.mjs';
-import {RESIDENT_CORPSES,addCorpses,consumeResidentCorpses,ensureResidentCorpses} from './corpses.mjs';
+import {addCorpses,consumeCorpses as consumeCorpsePool,hasDesecrateGem,syncCorpsePool} from './corpses.mjs';
 
 const MINION_DAMAGE_TYPES=['physical','fire','cold','lightning','chaos'];
 // Minions from herald skills (Agony crawler, Purity sentinels) are the
@@ -89,7 +89,7 @@ const actorLevelScale=(table,level,reference)=>table[actorLevelIndex(level)]/tab
  * lastAllyHit {id, family, kind, actor, variant, at, damage} for the field UI.
  */
 export const newAllies=()=>({mode:'off',units:[],deaths:0,sacrifices:0,hits:0,damage:0,ready:0,recallAt:0,targetAt:null,
-  sourceSkillId:null,nextUnitId:1,castReadyAt:0,castCooldown:0,soulCharges:0,soulReadyAt:0,corpses:RESIDENT_CORPSES,
+  sourceSkillId:null,nextUnitId:1,castReadyAt:0,castCooldown:0,soulCharges:0,soulReadyAt:0,corpses:0,
   corpsesProduced:0,corpsesConsumed:0,offering:null,lastAutoAction:null,holyRelicBoonUntil:0,
   corpseProfile:null,selectedSpectreId:DEFAULT_SPECTRE_ID,virulence:0,virulenceUntil:0,virulenceDecayAt:0,lastAllyHit:null});
 // A triggered support can field minions while the selected skill has no army.
@@ -277,6 +277,7 @@ export function automaticMinionActionCanUse(s,r){
   const {kind,values}=data;
   if(kind==='convocation')return livingAllies(s).some(unit=>unit.travel>0||unit.hp<unit.maxHp);
   if(kind==='offering'){
+    if(!hasDesecrateGem(s))return false;
     const current=r.offeringEachType
       ?s.allies.offerings?.[data.skill.id]&&s.allies.offerings[data.skill.id].expiresAt>s.elapsed
         ?s.allies.offerings[data.skill.id]:null
@@ -391,16 +392,17 @@ function sacrificeHit(s,r,record,data,base,{secondary=false,more=1}={}){
   return actual;
 }
 
-// Resident normal corpses (2026-12-31): consumption settles in full
-// and the pool replenishes to the resident floor (combat/corpses.mjs).
-function consumeCorpses(army,count){
-  consumeResidentCorpses(army,count);
+// Desecrate-gated corpses (2026-12-31): no socketed Desecrate, no
+// corpses and nothing consumed (combat/corpses.mjs).
+function consumeCorpses(s,count,additional=0){
+  return consumeCorpsePool(s,count,additional);
 }
 
 function applyOffering(s,r,{skill,values}){
   const army=s.allies;
-  const count=ensureResidentCorpses(army,r.additionalCorpses||0);
-  consumeCorpses(army,count);
+  const count=syncCorpsePool(s,r.additionalCorpses||0);
+  if(!count)return {target:'all-minions',corpsesConsumed:0,damage:0};
+  consumeCorpses(s,count,r.additionalCorpses||0);
   const duration=(values.base_skill_effect_duration+values.offering_skill_effect_duration_per_corpse*count)/1000*
     (1+(r.skillDurationPct||0)+(r.offeringDurationPct||0))*(r.minionActionSupport?.duration??1)
     *(r.skillDurationFactor??1);
@@ -851,8 +853,13 @@ export function minionCanCast(s,r){
   const capacity=minionCapacity(spec,r);
   if(!capacity)return false;
   if(spec.trigger==='vaal-cast'&&!baseUpgrade&&!force&&resource.soulCharges<resource.cost)return false;
-  // Resident corpses: corpse-requiring summons never wait for a corpse.
-  if(requiresCorpse(spec))ensureResidentCorpses(s.allies,r.additionalCorpses||0);
+  // Corpse-requiring summons need a socketed Desecrate for corpses
+  // (Raise Zombie exempt with its no-corpse unique line).
+  if(requiresCorpse(spec)){
+    if(!hasDesecrateGem(s)&&!(spec.family==='raise-zombie'&&r.raiseZombieNoCorpse))
+      return false;
+    syncCorpsePool(s,r.additionalCorpses||0);
+  }
   const requiresEquipmentItem=spec.conditions?.sourceRequirements?.includes('equipment-item');
   if((spec.weaponProxy===true||spec.weaponProxy?.required||spec.conditions?.requiresWeapon)&&!s.equipment.weapon&&!requiresEquipmentItem)return false;
   if(['animate-weapon','animate-guardian','blink-arrow','mirror-arrow','holy-strike'].includes(spec.family)&&!minionEquipmentFor(s,spec,r))return false;
@@ -1149,7 +1156,7 @@ export function castMinion(s,r,support={}){
       a.soulReadyAt=s.elapsed+(spec.soulCooldown||20);
     }
   }
-  if(requiresCorpse(spec))consumeCorpses(a,1);
+  if(requiresCorpse(spec))consumeCorpses(s,1,r.additionalCorpses||0);
   const cooldown=spec.cooldown||spec.castInterval||1;
   a.castReadyAt=s.elapsed+cooldown;a.castCooldown=cooldown;
   a.sourceSkillId=s.skillId;
@@ -1297,7 +1304,7 @@ export function onMinionEnemyKill(s,r,support={}){
   const resource=vaalResource(s,spec);
   if(!resource.runtime&&s.elapsed>=s.allies.soulReadyAt)
     s.allies.soulCharges=Math.min(1000,s.allies.soulCharges+(e.isBoss?12:6));
-  if(!s.enemy?.destroyed)addCorpses(s.allies,1,r.additionalCorpses||0);
+  if(!s.enemy?.destroyed)addCorpses(s,1,r.additionalCorpses||0);
   if(support.minionSupport?.phantasm?.killChance>0&&randomDraw(s)<support.minionSupport.phantasm.killChance)spawnPhantasm(s,r,support);
   if(!spec||!['debuffed-enemy-kill','reservation-and-eligible-kill'].includes(spec.trigger)){
     // Secondary Herald of Purity: eligible kills field sentinels even
@@ -1315,7 +1322,8 @@ export function onMinionEnemyKill(s,r,support={}){
   if(consumesCorpse&&(e.isBoss||e.rarity==='unique'||e.minionDebuffSkill!==s.skillId||!(e.minionDebuffUntil>s.elapsed)))return;
   if(!consumesCorpse&&(e.allyKill||r.minionReservationActive===false))return;
   const rarity=['magic','rare'].includes(e.rarity)?e.rarity:'normal';
-  if(summonSentinel(s,r,support,spec,rarity)&&consumesCorpse)consumeCorpses(s.allies,1);
+  if(consumesCorpse&&!hasDesecrateGem(s))return;
+  if(summonSentinel(s,r,support,spec,rarity)&&consumesCorpse)consumeCorpses(s,1,r.additionalCorpses||0);
 }
 
 // Ally elemental ailments (enemy hits in empowered maps, same chance
@@ -2668,7 +2676,8 @@ function tickMinionArmy(s,r,record){
     if(carrion?.consumesCorpse&&s.elapsed>=unit.nextCorpseActionAt){
       const actionId=carrion.empoweredAction;
       if(minionAction(unit,actionId)){
-        consumeCorpses(a,1);unit.corpsesConsumed++;
+        if(!consumeCorpses(s,1,r.additionalCorpses||0))continue;
+        unit.corpsesConsumed++;
         unit.nextCorpseActionAt=s.elapsed+(minionAction(unit,carrion.consumeCorpseAction)?.cooldown||5);
         resolveMinionAction(s,r,record,unit,actionId,support);
         if(!e.hp)break;

@@ -119,13 +119,14 @@ test('Offerings auto-use through the normal action clock, consume a corpse and s
     ['spirit-offering',['criticalStrikeChancePct','criticalStrikeMultiplier']],
   ]){
     const state=character('summon',7301+fields.length);
-    preparePack(state);pauseGem(state,0);startCombat(state);produceCorpse(state);
+    preparePack(state);pauseGem(state,0);startCombat(state);
+    socketSkill(state,'pob-desecrate',2);pauseGem(state,2);produceCorpse(state);
     selectSkill(state,skillId,1,20);
     const beforeStats=getStats(state),corpseCount=state.allies.corpses;
     state.mana=beforeStats.manaCap*.5;
     waitForPaidAutomaticAction(state,skillId);
     assert.ok(state.allies.lastAutoAction?.skillId===skillId,'no manual cast is needed');
-    assert.equal(state.allies.corpses,5,'resident floor replenishes');
+    assert.equal(state.allies.corpses,5,'Desecrate floor replenishes');
     assert.equal(state.allies.lastAutoAction.corpsesConsumed,corpseCount);
     assert.ok(state.allies.corpsesConsumed>=corpseCount);
     const duration=(GEM_LEVEL_DATA[skillId].constantStats.base_skill_effect_duration+
@@ -185,6 +186,7 @@ test('Dark Pact uses the PoB self-sacrifice fallback when no skeleton is alive',
 
 function woundedZombie(seed){
   const state=character('summon-zombie',seed);
+  socketSkill(state,'pob-desecrate',2);pauseGem(state,2);
   startCombat(state);
   advanceGame(state,1);
   pauseGem(state,0);
@@ -309,15 +311,15 @@ test('Dark Pact checks quality and life payment before sacrificing the player',(
 });
 
 for(const id of ['flesh-offering','bone-offering','spirit-offering']){
-  test(id+' uses resident corpses when empty and renews on its own clock',()=>{
+  test(id+' uses Desecrate corpses when empty and renews on its own clock',()=>{
     const state=woundedZombie(7317);
     const before=state.allies.corpsesConsumed;
     state.allies.corpses=0;
     const gem=socketSkill(state,id,1,20);
     state.mana=getStats(state).manaCap;
     waitForPaidAutomaticAction(state,id);
-    // Resident normal corpses (2026-12-31): the offering consumes the
-    // 5 resident corpses and the pool replenishes to the floor.
+    // Desecrate-gated corpses (2026-12-31): the offering consumes the
+    // 5 Desecrate corpses and the pool replenishes to the floor.
     assert.equal(state.allies.offering.corpseCount,5);
     assert.equal(state.allies.corpses,5);
     assert.equal(state.allies.corpsesConsumed,before+5);

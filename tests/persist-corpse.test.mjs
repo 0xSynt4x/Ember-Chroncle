@@ -6,15 +6,16 @@ import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {RESIDENT_CORPSES, MAX_CORPSES, addCorpses,
-  consumeResidentCorpses, ensureResidentCorpses} from '../src/combat/corpses.mjs';
+import {DESECRATE_CORPSES, MAX_CORPSES, addCorpses, consumeCorpses,
+  hasDesecrateGem, syncCorpsePool} from '../src/combat/corpses.mjs';
 import {generalsWarriorCount, generalsDamageMultiplier}
   from '../src/skills/warcries.mjs';
 import {SKILLS} from '../src/skills/skill-data.mjs';
 
-// Resident normal corpses (2026-12-31): corpse skills always have
-// corpses, consumption/detonation/devouring settle at the original
-// cadence, and General's Cry / Infernal Cry / Devouring Totem are
+// Desecrate-gated corpses (2026-12-31 user decision): no socketed
+// Desecrate, no corpses; with it the pool floors at 5 / caps at 10
+// and consumption/detonation/devouring settle at the original
+// cadence. General's Cry / Infernal Cry / Devouring Totem are
 // wired on that pool.
 
 function setup(definitionIds, {seed = 11} = {}) {
@@ -53,7 +54,7 @@ function setup(definitionIds, {seed = 11} = {}) {
     runtime.cooldownRemaining = 100;
   }
   state.mana = getStats(state).manaCap;
-  state.allies.corpses = RESIDENT_CORPSES;
+  state.allies.corpses = definitionIds.includes('pob-desecrate') ? DESECRATE_CORPSES : 0;
   state.allies.corpsesConsumed = 0;
   return {state, instances};
 }
@@ -65,22 +66,58 @@ function forceCast(state, instance, seconds = .25) {
   advanceGame(state, seconds);
 }
 
-test('常驻尸体池：下限5、上限10、消耗全额结算且补回下限', () => {
-  const army = {corpses: 0, corpsesProduced: 0, corpsesConsumed: 0};
-  assert.equal(ensureResidentCorpses(army), RESIDENT_CORPSES);
-  assert.equal(consumeResidentCorpses(army, 3), 3);
-  assert.equal(army.corpses, RESIDENT_CORPSES, 'floor replenishes');
+test('亵渎门控尸体池：无亵渎为0，有亵渎下限5上限10消耗补回', () => {
+  const army = {corpses: 3, corpsesProduced: 0, corpsesConsumed: 0};
+  const bare = {allies: army, equipment: {}, gemInstances: {}, enemy: {corpseCount: 4}};
+  assert.equal(hasDesecrateGem(bare), false);
+  assert.equal(syncCorpsePool(bare), 0, 'no Desecrate, no corpses');
+  assert.equal(bare.enemy.corpseCount, 0);
+  assert.equal(consumeCorpses(bare, 3), 0, 'nothing consumed without Desecrate');
+  assert.equal(addCorpses(bare, 5), 0, 'kills produce no corpses without Desecrate');
+  assert.equal(army.corpsesConsumed, 0);
+  const gated = {allies: army,
+    equipment: {weapon: {sockets: {gemIds: ['g1']}}},
+    gemInstances: {g1: {definitionId: 'pob-desecrate'}}, enemy: {}};
+  assert.equal(hasDesecrateGem(gated), true);
+  assert.equal(syncCorpsePool(gated), DESECRATE_CORPSES);
+  assert.equal(consumeCorpses(gated, 3), 3);
+  assert.equal(army.corpses, DESECRATE_CORPSES, 'floor replenishes');
   assert.equal(army.corpsesConsumed, 3);
   // Vaal Detonate Dead cadence: 22 consumed even past the pool size.
-  assert.equal(consumeResidentCorpses(army, 22), 22);
-  assert.equal(army.corpses, RESIDENT_CORPSES);
+  assert.equal(consumeCorpses(gated, 22), 22);
+  assert.equal(army.corpses, DESECRATE_CORPSES);
   assert.equal(army.corpsesConsumed, 25);
-  addCorpses(army, 100);
-  assert.equal(army.corpses, MAX_CORPSES, 'kill-fed growth caps at 10');
-  addCorpses(army, 5, 2);
+  addCorpses(gated, 100);
+  assert.equal(army.corpses, MAX_CORPSES, 'growth caps at 10');
+  addCorpses(gated, 5, 2);
   assert.equal(army.corpses, MAX_CORPSES + 2, 'additionalCorpses raises cap');
-  assert.equal(consumeResidentCorpses(army, 4, 2), 4);
+  assert.equal(consumeCorpses(gated, 4, 2), 4);
   assert.equal(army.corpses, MAX_CORPSES - 2);
+});
+
+test('无亵渎：尸爆面板为0、将军0战士、吞噬不吃尸', () => {
+  const dd = setup(['pob-detonate-dead']);
+  assert.equal(dd.state.allies.corpses, 0);
+  assert.ok(!getStats(dd.state).corpseExplosionDps, 'panel corpse DPS gated off');
+  const hp = dd.state.enemy.hp;
+  forceCast(dd.state, dd.instances[0]);
+  assert.equal(dd.state.allies.corpsesConsumed, 0, 'no corpse consumed');
+  assert.ok(hp - dd.state.enemy.hp < 1e6, 'only the small spell hit lands, no corpse explosion');
+
+  const gc = setup(['pob-generals-cry', 'heavy']);
+  forceCast(gc.state, gc.instances[0]);
+  const effect = gc.state.activeEffects
+    .find(entry => entry.definitionId === 'pob-generals-cry');
+  assert.equal(effect.warriors, 0, 'no corpses, no warriors');
+
+  const dt = setup(['pob-devouring-totem']);
+  forceCast(dt.state, dt.instances[0]);
+  gemRuntimeFor(dt.state, dt.instances[0].id).cooldownRemaining = 100;
+  const stats = getStats(dt.state);
+  dt.state.playerHp = stats.maxHp - 1000;
+  dt.state.mana = 0;
+  advanceGame(dt.state, 3);
+  assert.equal(dt.state.allies.corpsesConsumed, 0, 'devouring consumes nothing');
 });
 
 test('将军战吼公式：每5威力2具、上限5、less 45%→36%', () => {
@@ -98,7 +135,7 @@ test('将军战吼实装：召唤5战士打连接近战、不消耗尸体、中�
   assert.equal(isGemAvailable('pob-devouring-totem'), true);
   assert.equal(SKILLS.find(gem => gem.id === 'pob-generals-cry')?.name, '将军战吼');
   assert.equal(SKILLS.find(gem => gem.id === 'pob-devouring-totem')?.name, '吞噬图腾');
-  const {state, instances} = setup(['pob-generals-cry', 'heavy']);
+  const {state, instances} = setup(['pob-generals-cry', 'heavy', 'pob-desecrate']);
   const hp = state.enemy.hp;
   forceCast(state, instances[0]);
   const effect = state.activeEffects
@@ -107,11 +144,11 @@ test('将军战吼实装：召唤5战士打连接近战、不消耗尸体、中�
   assert.equal(effect.warriors, 5);
   assert.ok(state.enemy.hp < hp, 'warriors hit with the linked melee skill');
   assert.equal(state.allies.corpsesConsumed, 0, 'corpses not consumed');
-  assert.ok(state.allies.corpses >= RESIDENT_CORPSES);
+  assert.ok(state.allies.corpses >= DESECRATE_CORPSES);
 });
 
 test('吞噬图腾：缺血缺魔每秒吃尸偷取，满血满魔不吃，池不空', () => {
-  const {state, instances} = setup(['pob-devouring-totem']);
+  const {state, instances} = setup(['pob-devouring-totem', 'pob-desecrate']);
   forceCast(state, instances[0]);
   const totem = state.deployments.instances
     .find(d => d.kind === 'totem' && d.status === 'active');
@@ -130,7 +167,7 @@ test('吞噬图腾：缺血缺魔每秒吃尸偷取，满血满魔不吃，池�
   assert.ok(state.playerHp > stats.maxHp - 1000, 'life leeched');
   assert.ok(state.mana > 0, 'mana leeched');
   assert.equal(state.enemy.hp, hp, 'totem deals no damage');
-  assert.ok(state.allies.corpses >= RESIDENT_CORPSES, 'pool never empties');
+  assert.ok(state.allies.corpses >= DESECRATE_CORPSES, 'pool never empties');
   // Full life and mana: no consumption.
   state.playerHp = getStats(state).maxHp;
   state.mana = getStats(state).manaCap;
@@ -157,7 +194,7 @@ test('地狱战吼：灰烬覆盖、死亡爆炸结算到下一群、新群在�
 });
 
 test('尸爆技能：面板含尸爆DPS，消耗按原版节奏且不空转', () => {
-  const dd = setup(['pob-detonate-dead']);
+  const dd = setup(['pob-detonate-dead', 'pob-desecrate']);
   const ddStats = getStats(dd.state);
   assert.ok(ddStats.corpseExplosionDps > 0, 'panel corpse DPS present');
   assert.ok(ddStats.dps >= ddStats.corpseExplosionDps);
@@ -165,26 +202,35 @@ test('尸爆技能：面板含尸爆DPS，消耗按原版节奏且不空转', ()
   forceCast(dd.state, dd.instances[0]);
   assert.ok(dd.state.enemy.hp < hp, 'detonation hits');
   assert.ok(dd.state.allies.corpsesConsumed >= 1, 'consumes 1 corpse');
-  assert.ok(dd.state.allies.corpses >= RESIDENT_CORPSES);
+  assert.ok(dd.state.allies.corpses >= DESECRATE_CORPSES);
 
-  const vd = setup(['pob-volatile-dead']);
+  const vd = setup(['pob-volatile-dead', 'pob-desecrate']);
   forceCast(vd.state, vd.instances[0]);
   assert.ok(vd.state.allies.corpsesConsumed >= 3,
     'volatile dead consumes 3 corpses');
-  assert.ok(vd.state.allies.corpses >= RESIDENT_CORPSES);
+  assert.ok(vd.state.allies.corpses >= DESECRATE_CORPSES);
 });
 
-test('存档：尸体池钳制到常驻区间，将军战士记录可往返', () => {
-  const {state, instances} = setup(['pob-generals-cry', 'heavy']);
+test('存档：有亵渎钳制区间、无亵渎清零，将军战士记录可往返', () => {
+  const {state, instances} = setup(['pob-generals-cry', 'heavy', 'pob-desecrate']);
   forceCast(state, instances[0]);
   state.enemy.hp = state.enemy.maxHp = 1000;
   const saved = JSON.parse(serializeGame(state));
   saved.allies.corpses = 999;
   const loaded = deserializeGame(JSON.stringify(saved));
   assert.ok(loaded.allies.corpses <= MAX_CORPSES);
-  assert.ok(loaded.allies.corpses >= RESIDENT_CORPSES);
+  assert.ok(loaded.allies.corpses >= DESECRATE_CORPSES);
   const savedEmpty = JSON.parse(serializeGame(state));
   savedEmpty.allies.corpses = 0;
   assert.equal(deserializeGame(JSON.stringify(savedEmpty)).allies.corpses,
-    RESIDENT_CORPSES);
+    DESECRATE_CORPSES, 'Desecrate socketed: floor restored on load');
+  const savedBare = JSON.parse(serializeGame(state));
+  for (const item of Object.values(savedBare.equipment)) {
+    if (!item?.sockets?.gemIds) continue;
+    item.sockets.gemIds = item.sockets.gemIds.map(id =>
+      savedBare.gemInstances[id]?.definitionId === 'pob-desecrate' ? null : id);
+  }
+  savedBare.allies.corpses = 9;
+  assert.equal(deserializeGame(JSON.stringify(savedBare)).allies.corpses, 0,
+    'Desecrate removed: pool cleared on load');
 });

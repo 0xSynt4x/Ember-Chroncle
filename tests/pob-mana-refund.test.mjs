@@ -245,6 +245,10 @@ function prepareAutomatic(english,skillId){
   const s=character(english,'summon');readyCombat(s);
   const r=getStats(s);assert.ok(castMinion(s,r,supportBonuses(s,r)));
   socketSkillGroup(s,skillId);
+  // Offerings need corpses, which need Desecrate socketed (2026-12-31).
+  const desecrate=createGemInstance(s,'pob-desecrate',{level:20});
+  act(s,'gem-socket',{slot:'weapon',index:1,id:desecrate.id});
+  gemRuntimeFor(s,desecrate.id).cooldownRemaining=10000;
   s.allies.corpses=2;s.allies.corpsesProduced=2;
   armPrimarySkill(s);s.enemyTimer=0;
   for(const unit of s.allies.units){unit.travel=10;unit.timer=0;}
@@ -374,6 +378,9 @@ test('a real automatic Offering cast also continues identically after saving and
     advanceGame(s,STEP);
     assert.ok(s.allies.units.length>=2);
     socketSkillGroup(s,'flesh-offering');
+    const desecrate=createGemInstance(s,'pob-desecrate',{level:20});
+    act(s,'gem-socket',{slot:'weapon',index:1,id:desecrate.id});
+    gemRuntimeFor(s,desecrate.id).cooldownRemaining=10000;
     s.allies.corpses=2;armPrimarySkill(s);s.seed=SUCCESS_SEED;
     s.mana=getStats(s).manaCap/2;advanceGame(s,STEP);
     assert.equal(s.allies.lastAutoAction?.skillId,'flesh-offering');

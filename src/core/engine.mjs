@@ -75,7 +75,7 @@ import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
 import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,clearWarcryEffects,generalsWarriorCount,generalsDamageMultiplier} from '../skills/warcries.mjs';
-import {addCorpses,consumeResidentCorpses,ensureResidentCorpses} from '../combat/corpses.mjs';
+import {addCorpses,consumeCorpses,hasDesecrateGem,syncCorpsePool} from '../combat/corpses.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from './class-rules.mjs';
@@ -552,8 +552,8 @@ function hasLeechSource(s,stats,pool){
 }
 function reconcileMechanics(s){
   const stats=getStats(s),access=stats.mechanicAccess;
-  // Resident corpse pool bounds also apply to loaded saves.
-  if(s.allies)ensureResidentCorpses(s.allies,stats.additionalCorpses||0);
+  // Desecrate-gated corpse pool: 0 without the gem socketed.
+  if(s.allies)syncCorpsePool(s,stats.additionalCorpses||0);
   if(!stats.wickedWard||s.barrier>=stats.barrierMax)delete s.rechargeStartedAt;
   if(s.enemy?.equilibrium&&!stats.elementalEquilibrium)delete s.enemy.equilibrium;
   if(access.orb){
@@ -2033,6 +2033,7 @@ export function getStats(s, context){
   return stats;
 }
 function calculateStats(s,inactiveEquipment={},context){
+  syncCorpsePool(s,1000);
   // A support-converted trap/mine skill counts as a trap/mine skill
   // for tag-scoped conditions (passive crit/penetration/area nodes,
   // jewel conditions) even though its own tags lack 陷阱/地雷.
@@ -4454,18 +4455,18 @@ function calculateStats(s,inactiveEquipment={},context){
       /Math.max(.1,result.interval||.5)*result.hitChance);
     result.phantomPanelCount=phantoms;
   }
-  // Corpse-explosion panel DPS (resident normal corpses): the corpse
+  // Corpse-explosion panel DPS (Desecrate-gated corpses): the corpse
   // segment's fixed fire hit is a fraction of an ordinary monster's
   // life at the current area, scaled by fire/area/generic/elemental
   // increased and support more, settled through fire mitigation at
   // the cast rate. Offline reads result.dps, so panel/live/offline
-  // share the resident-corpse number. Cremation's geyser cadence is
+  // share the gated-corpse number. Cremation's geyser cadence is
   // priced as one explosion per cast (its projectile DPS rides the
   // hit line above).
   {
     const permillage=result.sourceSkillStats
       ?.corpse_explosion_monster_life_permillage_fire;
-    if(panelActive&&permillage>0){
+    if(panelActive&&permillage>0&&hasDesecrateGem(s)){
       const corpseLife=monsterStats(panelArea,false,
         s.activeMap?0:s.riftTier).maxHp*(1+(result.corpseLifePct||0));
       const corpsesPerCast=result.sourceSkillStats
@@ -6923,12 +6924,12 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=nu
     e.infernalAshUntil=effect.until;
     e.ashFireTakenPct=resolved?.stats.enemyAshFireTakenPct??0;
   }
-  // General's Cry: Mirage Warriors rise from resident corpses (not
-  // consumed) and use each linked melee attack skill once, at the
-  // gem's less-damage line, counting as exerted. Power counts the
-  // enemy pack plus 1 per resident normal corpse.
+  // General's Cry: Mirage Warriors rise from Desecrate corpses (not
+  // consumed; none without the gem socketed) and use each linked
+  // melee attack skill once, at the gem's less-damage line, counting
+  // as exerted. Power counts the enemy pack plus 1 per corpse.
   if(instance.definitionId==='pob-generals-cry'&&e?.hp>0){
-    const corpses=ensureResidentCorpses(s.allies,stats.additionalCorpses||0);
+    const corpses=syncCorpsePool(s,stats.additionalCorpses||0);
     const warriors=generalsWarriorCount(power+corpses,corpses);
     effect.warriors=warriors;
     const group=equippedGemGroups(s).find(entry=>entry.active.some(
@@ -8041,10 +8042,12 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
   for (const event of action.events) {
     switch (event.kind) {
       case 'create-corpses':
-        enemy.corpseCount = Math.min(event.limit ?? 10, (enemy.corpseCount ?? 0) + Math.max(0, Math.trunc(event.count || 0)));
-        enemy.corpseLevel = event.level;
-        addCorpses(s.allies, Math.max(0, Math.trunc(event.count || 0)),
-          stats.additionalCorpses || 0);
+        if (hasDesecrateGem(s)) {
+          enemy.corpseCount = Math.min(event.limit ?? 10, (enemy.corpseCount ?? 0) + Math.max(0, Math.trunc(event.count || 0)));
+          enemy.corpseLevel = event.level;
+          addCorpses(s, Math.max(0, Math.trunc(event.count || 0)),
+            stats.additionalCorpses || 0);
+        } else syncCorpsePool(s, stats.additionalCorpses || 0);
         break;
       case 'consume-charges':
         for (const type of ['frenzy','power','endurance']) consumeCharges(s.charges,type,Math.max(0,Math.trunc(event[type] || 0)));
@@ -9119,10 +9122,14 @@ function uniqueSkillHelpers(s,stats,recordDamage){
     feastOfFlesh(){
       // Consumes corpses to recover life/ES/mana (item line values
       // fold through the corpse channel; flat 5s cadence here).
+      // No socketed Desecrate, no corpses to feast on.
+      if(!consumeCorpses(s,1,stats.additionalCorpses||0))return;
+      s.recent.consumeCorpse=s.elapsed;
       s.playerHp=Math.min(stats.maxHp,s.playerHp+stats.fullLife*.05);
       s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.maxMana*.05);
     },
     offeringCycle(){
+      if(!hasDesecrateGem(s))return;
       const kinds=['flesh','bone','spirit'];
       s.uniqueSkillState??={};
       const index=(s.uniqueSkillState.offeringIndex=
@@ -9247,12 +9254,19 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
   // Corpse skills consume at the original cadence (Detonate Dead 1,
   // Volatile Dead 3, Cremation 1 per geyser/explosion segment, Vaal
   // Detonate Dead up to 22): distinct corpse segments count once per
-  // repeat; the resident pool guarantees supply and replenishes.
+  // repeat. Without a socketed Desecrate there are no corpses, so
+  // corpse-origin segments settle nothing.
+  if (!hasDesecrateGem(s) && action.segments.some(
+      segment => segment.origin === 'corpse')) {
+    action = {...action, segments: action.segments.filter(
+      segment => segment.origin !== 'corpse')};
+    syncCorpsePool(s, stats.additionalCorpses || 0);
+  }
   const corpseSegments = new Set(action.segments
     .filter(segment => segment.origin === 'corpse')
     .map(segment => segment.corpseIndex ?? segment.index)).size;
   if (corpseSegments > 0) {
-    consumeResidentCorpses(s.allies,
+    consumeCorpses(s,
       corpseSegments * Math.max(1, repeats.length),
       stats.additionalCorpses || 0);
     s.recent.consumeCorpse = s.elapsed;
@@ -9668,14 +9682,13 @@ function advanceGameLoop(s,seconds){
       s.clusterSecondAcc=(s.clusterSecondAcc||0)+dt;
       while(s.clusterSecondAcc>=1){
         s.clusterSecondAcc-=1;
-        if(stats.discipleOfKitava){
-          consumeResidentCorpses(s.allies,1,stats.additionalCorpses||0);
+        if(stats.discipleOfKitava&&consumeCorpses(s,1,stats.additionalCorpses||0)){
           s.recent.consumeCorpse=s.elapsed;
           s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
             s.playerHp+stats.fullLife*(stats.corpseConsumeRecoverPct||.05));
           s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.maxMana*(stats.corpseConsumeRecoverPct||.05));
         }
-        // Devouring Totem: each live totem consumes a resident corpse
+        // Devouring Totem: each live totem consumes a Desecrate corpse
         // per second while life or mana is missing, leeching the
         // level-row life/mana (recovery-rate scaled, capped at the
         // missing pool; idle abstraction settles the leech at once).
@@ -9692,7 +9705,7 @@ function advanceGameLoop(s,seconds){
           const life=row?.statValues?.corpse_consumption_life_to_gain;
           const mana=row?.statValues?.corpse_consumption_mana_to_gain;
           if(!Number.isFinite(life)||!Number.isFinite(mana))continue;
-          consumeResidentCorpses(s.allies,1,stats.additionalCorpses||0);
+          if(!consumeCorpses(s,1,stats.additionalCorpses||0))continue;
           s.recent.consumeCorpse=s.elapsed;
           s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
             s.playerHp+life*(stats.lifeRecoveryMod??1));
@@ -12488,8 +12501,8 @@ export function deserializeGame(text){
   restored=getStats(raw);
   syncAllies(raw,restored);
   validateAllyLimits(raw,restored);
-  // Resident corpse pool bounds on load (old saves may hold 0..1000).
-  ensureResidentCorpses(raw.allies,restored.additionalCorpses||0);
+  // Desecrate-gated corpse pool on load: 0 without the gem socketed.
+  syncCorpsePool(raw,restored.additionalCorpses||0);
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
   syncInventoryLimit(raw);if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;

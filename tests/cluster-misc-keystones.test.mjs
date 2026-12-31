@@ -4,6 +4,8 @@ import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGa
   from '../src/core/engine.mjs';
 import {SOCKETS, clusterNodeList} from '../src/game/jewels.mjs';
 import {CLUSTER_NOTABLES, CLUSTER_KEYSTONES} from '../src/data/cluster-jewel-data.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 // Socket a Megalomaniac carrying the given notables (padded to 3) or a
 // keystone small cluster, and allocate every cluster node.
@@ -160,13 +162,17 @@ test('Disciple of Kitava：消耗灵柩回复，未消耗时承伤总增', () =>
   const s = withCluster([], 'Disciple of Kitava');
   advanceGame(s, .25);
   assert.ok(getStats(s).clusterDamageTakenMoreFactor > 1, '未消耗灵柩承伤总增');
+  // Corpses only exist with Desecrate socketed (2026-12-31).
+  s.equipment.weapon.sockets = createSocketLayout(['白'], [[0]]);
+  const desecrate = createGemInstance(s, 'pob-desecrate', {level: 20});
+  assert.ok(perform(s, 'gem-socket', {slot: 'weapon', index: 0, id: desecrate.id}).ok);
   s.allies.corpses = 3;
   const consumedBefore = s.allies.corpsesConsumed;
   s.playerHp = Math.floor(getStats(s).maxHp / 2);
   const hpBefore = s.playerHp;
   advanceGame(s, 1.25);
   assert.ok(s.allies.corpsesConsumed > consumedBefore, '应消耗灵柩');
-  assert.ok(s.allies.corpses >= 5, '常驻灵柩补回下限');
+  assert.ok(s.allies.corpses >= 5, '亵渎灵柩补回下限');
   assert.ok(s.playerHp > hpBefore, '消耗灵柩应回复生命');
   assert.equal(getStats(s).clusterDamageTakenMoreFactor, 1);
 });

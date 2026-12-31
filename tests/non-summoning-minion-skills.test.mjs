@@ -7,6 +7,9 @@ import {SKILLS,canSupport} from '../src/skills/skill-data.mjs';
 import {socketInfo} from '../src/items/sockets.mjs';
 import {gemTileTip} from '../src/ui/skill-tiles.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
 const actionIds=['flesh-offering','bone-offering','spirit-offering','dark-pact','bodyswap-sacrifice'];
 const expected={
@@ -48,10 +51,16 @@ function advanceUntil(state,predicate,message,seconds=30){
 function zombieArmy(seed){
   const state=equipGemAttributes(createGame('witch',seed));
   state.level=100;
+  // Corpses only exist with Desecrate socketed (2026-12-31): park it
+  // in a third weapon socket, paused, so zombies/offerings have supply.
+  state.equipment.weapon.sockets=createSocketLayout(['白','白','白'],[[0,1],[2]]);
   state.gems['summon-zombie'].level=20;
   state.running=true;
   state.autoFlask=false;
   assert.ok(perform(state,'skill',{skillId:'summon-zombie'}).ok);
+  const desecrate=createGemInstance(state,'pob-desecrate',{level:20});
+  assert.ok(perform(state,'gem-socket',{slot:'weapon',index:2,id:desecrate.id}).ok);
+  gemRuntimeFor(state,desecrate.id).cooldownRemaining=10000;
   state.playerHp=getStats(state).maxHp;
   state.mana=getStats(state).manaCap;
   advanceGame(state,STEP);
@@ -193,9 +202,9 @@ test('正常召唤僵尸后依次自动施放祭献与牺牲技能，并按技�
     selectAction(state,id);
     state.mana=getStats(state).manaCap;
     waitForAction(state,id);
-    assert.equal(state.allies.corpses,5,id+' resident floor replenishes');
+    assert.equal(state.allies.corpses,5,id+' Desecrate floor replenishes');
     // Zombie resummoning during the wait also produces/consumes corpses;
-    // the resident pool supplies any shortfall, so consumption may
+    // the Desecrate pool supplies any shortfall, so consumption may
     // exceed the produced-minus-remaining balance.
     const consumedDelta=state.allies.corpsesConsumed-consumedBefore;
     const balanced=corpsesBefore+(state.allies.corpsesProduced-producedBefore)-state.allies.corpses;
