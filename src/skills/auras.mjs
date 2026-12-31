@@ -9,6 +9,8 @@ import {LINKED_RESERVATION_GEMS,linkedReservationPct,blessingForGroup,divineBles
 import {paymentPool,paySkillCost} from '../combat/survival.mjs';
 import {itemSocketedLines} from './unique-socketed.mjs';
 import {isBannerId} from './trap-mine-banner.mjs';
+import {vaalBaseSkillId} from './vaal-base.mjs';
+import {gemDefinition} from './gem-instances.mjs';
 
 const persistentAuraIds = new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id));
 // Enemy-side auras (Pride, Flesh and Stone) do not buff the player or
@@ -62,7 +64,20 @@ function equipmentRequirementReason(state, requirement) {
 
 export function persistentSkillRuntime(state, stats) {
   const definitionsById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
-  return equippedGemGroups(state).flatMap(group => group.persistent.flatMap(member => {
+  return equippedGemGroups(state).flatMap(group => [
+    ...group.persistent,
+    // Vaal aura gems also grant the normal aura (original): reserve it
+    // alongside the Vaal buff cast, same level/quality/supports.
+    ...group.active.flatMap(member => {
+      const baseId = member.instance && vaalBaseSkillId(member.instance.definitionId);
+      const baseDefinition = baseId && definitionsById.has(baseId)
+        ? gemDefinition(baseId) : null;
+      return baseDefinition
+        ? [{...member, definition:baseDefinition, vaalBase:true,
+            vaalDefinitionId:member.instance.definitionId}]
+        : [];
+    }),
+  ].flatMap(member => {
     const {definition, instance, qualityBonus} = member;
     const adapter = definition && definitionsById.get(definition.id);
     if (!instance || !definition || !adapter) return [];
@@ -80,6 +95,8 @@ export function persistentSkillRuntime(state, stats) {
       equipmentSlot:group.equipmentSlot,
       socketIndex:member.socketIndex,
       linkGroupId:group.id,
+      vaalBase:member.vaalBase || false,
+      vaalDefinitionId:member.vaalDefinitionId || null,
       description:adapter.description,
       unsupportedMechanics:adapter.unsupportedMechanics,
       sourceMissingMechanics:adapter.sourceMissingMechanics,
@@ -188,6 +205,7 @@ export function persistentSkillRuntime(state, stats) {
       }
     }
     return [{...status, ...resolved, id:definition.id, instanceId:instance.id, pool,
+      vaalBase:status.vaalBase, vaalDefinitionId:status.vaalDefinitionId,
       socketedEfficiency:status.socketedEfficiency,
       blessing:status.blessing, linkedReservationPct:status.linkedReservationPct,
       arrogance:status.arrogance, generosity:status.generosity,
@@ -374,10 +392,11 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     && stats.minionReservationActive);
   for (const selected of persistentSkills) {
     const {id, instanceId, pool, level} = selected;
-    const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level};
+    const status = {id, instanceId, enabled:selected.enabled !== false, active:false, pool, level,
+      vaalBase:selected.vaalBase || false, vaalDefinitionId:selected.vaalDefinitionId || null};
     if (selected.pauseReason) {
       status.pauseReason = selected.pauseReason;
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
@@ -385,13 +404,13 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     const selectedIsHerald = (GEM_LEVEL_DATA[id]?.tags || []).includes('herald');
     if (stats.auraSkillsDisabled && persistentAuraIds.has(id) && !selectedIsHerald) {
       status.pauseReason = '孤独信使：光环技能被禁用';
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
     if (stats.loneMessenger && selectedIsHerald && (stats.heraldCount || 0) >= 1) {
       status.pauseReason = '孤独信使：只能拥有一个捷';
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
@@ -402,7 +421,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     }
     if (selected.blessing && stats.blessingSkillsDisabled) {
       status.pauseReason = '祝福技能被禁用';
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
@@ -410,7 +429,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       if (blessingUsed) {
         status.pauseReason = '只能同时受益于一个祝福光环';
         status.blessing = selected.blessing;
-        stats.suspendedPersistentSkills.push(instanceId);
+        if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
         stats.persistentSkillStatus[instanceId] = status;
         continue;
       }
@@ -419,7 +438,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       if (selected.blessing.type === 'divine'
         && !(state.blessingInstanceId === instanceId && state.blessingUntil > state.elapsed)) {
         status.pauseReason = '神圣祝福尚未施放';
-        stats.suspendedPersistentSkills.push(instanceId);
+        if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
         stats.persistentSkillStatus[instanceId] = status;
         continue;
       }
@@ -427,14 +446,14 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
         && !(state.allies?.units ?? []).some(unit => unit.hp > 0
           && selected.blessing.guardianFamilies?.includes(unit.family))) {
         status.pauseReason = '守护者祝福需要存活的守护者召唤生物';
-        stats.suspendedPersistentSkills.push(instanceId);
+        if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
         stats.persistentSkillStatus[instanceId] = status;
         continue;
       }
     } else if (eternalBlessing && pool !== 'life'
       && (selected.reservation.manaPct > 0 || selected.reservation.manaFlat > 0)) {
       status.pauseReason = '永恒祝福期间非祝福保留技能停用';
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     }
@@ -472,14 +491,14 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       const lifeShare = cost / Math.max(1, stats.maxHp);
       if (stats.chaosInoculation || stats.lifeReservedPct + lifeShare > .900001) {
         status.pauseReason = '生命保留预算不足';
-        stats.suspendedPersistentSkills.push(instanceId);
+        if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
         stats.persistentSkillStatus[instanceId] = status;
         continue;
       }
       stats.lifeReservedPct += lifeShare;
     } else if (stats.manaCap < cost) {
       status.pauseReason = '魔力保留预算不足';
-      stats.suspendedPersistentSkills.push(instanceId);
+      if (!selected.vaalBase) stats.suspendedPersistentSkills.push(instanceId);
       stats.persistentSkillStatus[instanceId] = status;
       continue;
     } else {
@@ -626,6 +645,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
     stats.auraReservations[instanceId] = {cost, more, pool};
     stats.persistentSkillStatus[instanceId] = {
       ...status, ...selected.stats, active:true, reservation:{cost, more, pool}, effects:selected.stats,
+      vaalBase:selected.vaalBase || false, vaalDefinitionId:selected.vaalDefinitionId || null,
       blessing:selected.blessing, linkedReservationPct:selected.linkedReservationPct,
       arrogance:selected.arrogance, generosity:selected.generosity,
       unsupportedMechanics:selected.unsupportedMechanics,

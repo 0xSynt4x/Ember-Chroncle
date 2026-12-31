@@ -40,13 +40,14 @@ function invalid(message) {
 
 function deploymentSpec(spec, targetAt) {
   if (!isRecord(spec)) invalid('部署参数必须是对象。');
-  const {kind, sourceId, definitionId = null, level = null, count = 1,
+  const {kind, sourceId, definitionId = null, skillId = null, level = null, count = 1,
     interval = null, cooldown = 0, hp = null, maxHp = null,
     castCost = 0, ownerAreaPct = 0} = spec;
   const detonation = spec.detonation ?? (kind === 'trap' || kind === 'mine' ? 'armed' : 'none');
   const requestedTarget = spec.targetAt === undefined ? targetAt : spec.targetAt;
   if (!kindSet.has(kind)) invalid('部署种类无效。');
-  if (!validSource(sourceId) || !validOptionalSource(definitionId) || !validLevel(level)) {
+  if (!validSource(sourceId) || !validOptionalSource(definitionId)
+      || !validOptionalSource(skillId) || !validLevel(level)) {
     invalid('部署来源无效。');
   }
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT ||
@@ -120,14 +121,18 @@ function deploymentSpec(spec, targetAt) {
         !sameTime(detachedElapsed, detachedDuration - detachedRemaining))) {
     invalid('部署计时快照无效。');
   }
-  return {kind, sourceId, definitionId, level, count, duration, interval, cooldown,
+  return {kind, sourceId, definitionId, skillId: skillId ?? definitionId, level, count, duration, interval, cooldown,
     detonation, targetAt: requestedTarget, hp, maxHp, attached, attachedDuration,
     detachedDuration, attachedRemaining, detachedRemaining, detachedElapsed,
     pulseElapsed, castCost, ownerAreaPct};
 }
 
 function validInstance(instance, state, now) {
-  if (!isRecord(instance) || !hasExactKeys(instance, INSTANCE_KEYS) ||
+  if (!isRecord(instance) ||
+    !(hasExactKeys(instance, INSTANCE_KEYS)
+      || hasExactKeys(instance, [...INSTANCE_KEYS, 'skillId'])) ||
+    (Object.hasOwn(instance, 'skillId') && instance.skillId !== null
+      && !validSource(instance.skillId)) ||
     !Number.isSafeInteger(instance.id) || instance.id < 1 || instance.id >= state.nextId ||
     !kindSet.has(instance.kind) || !validSource(instance.sourceId) ||
     !validOptionalSource(instance.definitionId) || !validLevel(instance.level) ||

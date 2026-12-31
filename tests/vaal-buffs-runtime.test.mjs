@@ -37,7 +37,13 @@ for (const id of Object.keys(VAAL_BUFF_DEFINITIONS)) {
     const buff = state.vaalBuffs[0];
     assert.ok(Math.abs((buff.until - buff.at) - resolved.duration) < 1e-9, id + ' duration matches source');
     for (const [field, value] of Object.entries(resolved.stats)) {
-      assert.ok(Math.abs((after[field] ?? 0) - (before[field] ?? 0) - value) < 1e-9,
+      // The normal aura granted by the Vaal gem already reserves in
+      // `before`; a capped field (evasion at 95% under normal Grace)
+      // cannot rise further when the Vaal buff lands.
+      const capped = field === 'evasion' && (before[field] ?? 0) >= .95;
+      assert.ok(capped
+        ? (after[field] ?? 0) >= (before[field] ?? 0)
+        : Math.abs((after[field] ?? 0) - (before[field] ?? 0) - value) < 1e-9,
         id + ' applies ' + field);
     }
     for (const flag of resolved.flags) assert.equal(after[flag], true, id + ' sets ' + flag);
@@ -58,6 +64,7 @@ test('Vaal Arctic Armour absorbs three hits at reduced damage then ends', () => 
   const {state} = castBuff('pob-vaal-arctic-armour');
   assert.equal(state.vaalBuffs[0].hitsLeft, 3);
   const hpBefore = state.playerHp;
+  state.enemy.damage = 10000;
   advanceGame(state, 3.25);
   assert.ok(state.playerHp < hpBefore, 'enemy hits still land');
   assert.ok(state.vaalBuffs[0].hitsLeft < 3, 'absorbed hits are consumed');
@@ -80,7 +87,7 @@ test('Rejuvenation Totem and its Vaal version grant source life regeneration', (
     gemRuntimeFor(state, instance.id).actionTimer = 100;
     advanceGame(state, .25);
     const after = getStats(state);
-    const expected = GEM_LEVEL_DATA[id].levelRows[19].statValues['base_life_regeneration_rate_per_minute'] / 6000;
+    const expected = GEM_LEVEL_DATA[id].levelRows[19].statValues['base_life_regeneration_rate_per_minute'] / 60;
     assert.ok(Math.abs(after.regen - before.regen - expected) < 1e-9, id + ' regen from source row');
     if (id.startsWith('pob-vaal')) assert.equal(after.totemDamageRedirectPct, .4, 'vaal totem redirects 40% damage');
     const restored = deserializeGame(serializeGame(state));

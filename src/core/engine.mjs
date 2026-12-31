@@ -8,6 +8,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,p
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
+import {vaalBaseSkillId} from '../skills/vaal-base.mjs';
 import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, expireActiveEffects, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
@@ -983,21 +984,62 @@ function grantEquippedGemXp(s, xp, stats) {
   return [...awards.keys()].some(id => s.gemInstances[id].level !== previousLevels.get(id));
 }
 
-function grantVaalSoulsForKill(s, enemy) {
-  for (const context of activeGemContexts(s)) {
-    if (vaalSoulCost(s, context.instance.id) === null) continue;
-    const {stats} = statsForGemContext(s, context);
-    if (stats.gemLayout.mainActive) {
-      const souls=context.skill.effects?.minion ? (enemy.isBoss ? 12 : 6) : (enemy.isBoss ? 12 : 1);
-      gainVaalSouls(s, context.instance.id, souls);
-    }
-  }
+// Vaal soul gating (2026-12-31 user decision): no souls -> cast the
+// normal version granted by the Vaal gem (same level/quality/supports),
+// souls full -> cast the Vaal version. Minion Vaal gems keep the ally
+// base-fallback path; persistent-aura bases reserve through auras.mjs.
+function vaalBaseContext(s, context) {
+  const baseId = vaalBaseSkillId(context.instance.definitionId);
+  if (!baseId) return null;
+  const baseSkill = skillForId(baseId);
+  if (!baseSkill || baseSkill.effects?.minion) return null;
+  const baseDefinition = gemDefinition(baseId);
+  if (baseDefinition && POB_PERSISTENT_EFFECT_GEMS.some(gem => gem.id === baseId)) return null;
+  return {...context, skill:baseSkill,
+    // Clone the instance under the base id so instance-keyed Vaal
+    // branches (vaal buffs, ancestral totem limits) never fire for
+    // the normal cast; runtime stays keyed by the same instance id.
+    instance:{...context.instance, definitionId:baseId},
+    definition:baseDefinition ? {...baseDefinition} : {...context.definition, id:baseId},
+    supportInstances:supportInstancesFor(s, context.group, baseSkill),
+    vaalFallback:true, vaalDefinitionId:context.instance.definitionId};
+}
+function vaalFallbackContext(s, context) {
+  if (vaalSoulCost(s, context.instance.id) === null) return null;
+  if (canPayVaalSkill(s, context.instance.id)) return null;
+  return vaalBaseContext(s, context);
+}
+// A deployment keeps the skill version it was cast as: a normal-version
+// trap/totem thrown while souls were short still pulses as the normal
+// version after souls fill, and vice versa.
+function deploymentContext(s, contexts, deployment) {
+  const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
+  if (!context || !deployment.skillId || deployment.skillId === context.skill.id
+      || deployment.skillId === context.instance.definitionId) return context;
+  return vaalBaseContext(s, context) ?? context;
+}
+function syncAllySoulProjection(s) {
   const primary=activeGemContexts(s)[0];
   if(primary&&vaalSoulCost(s,primary.instance.id)!==null){
     const cost=vaalSoulCost(s,primary.instance.id),runtime=gemRuntimeFor(s,primary.instance.id);
     s.allies.soulCharges=runtime.storedUses*cost+runtime.vaalSouls;
     s.allies.soulReadyAt=s.elapsed+(runtime.soulPreventionRemaining||0);
   }
+}
+// Souls per pack member (2026-12-31 user decision): hooked into the
+// per-member loot settlement point, which fires exactly once per
+// member (leader/boss included), so souls arrive as members die and
+// never double-count. Boss members pay the boss amount; every other
+// member pays 1 (minion Vaal gems no longer get a flat 6 per pack).
+function grantVaalSoulsForMember(s, kind, isBoss=false) {
+  for (const context of activeGemContexts(s)) {
+    if (vaalSoulCost(s, context.instance.id) === null) continue;
+    const {stats} = statsForGemContext(s, context);
+    if (stats.gemLayout.mainActive) {
+      gainVaalSouls(s, context.instance.id, isBoss ? 12 : 1);
+    }
+  }
+  syncAllySoulProjection(s);
 }
 
 const gemCalculationContexts = new WeakMap();
@@ -1273,10 +1315,16 @@ function brandActivationInterval(context, stats, support) {
 function deploymentPlanForAction(s, stats, support) {
   const context = gemCalculationContexts.get(s);
   if (!context?.instance || !s.enemy || s.deployments.targetAt === null) return null;
-  const profile = pobGemDeploymentProfile(context.instance.definitionId, {
-    level: stats.gemLevel ?? context.instance.level,
+  const effectiveId = context.vaalFallback ? context.definition.id : context.instance.definitionId;
+  const profile = pobGemDeploymentProfile(effectiveId, {
+    level:stats.gemLevel ?? context.instance.level,
   });
-  const ancestral = ANCESTRAL_TOTEMS[context.instance.definitionId] ?? null;
+  // Ancestral totems restored from 3.19 deploy like native totems;
+  // their data lives in ancestral-totems.mjs, not the PoB profile.
+  const ancestral = ANCESTRAL_TOTEMS[effectiveId] ?? null;
+  // Support-converted trap/mine (Trap / Blastchain / High-Impact
+  // supports): the host skill has no native deployment evidence, the
+  // support supplies the deployment kind.
   const convertedKind = stats.trapMode && stats.trapSupport?.enabled ? 'trap'
     : stats.mineMode && stats.mineSupport?.enabled ? 'mine' : null;
   if (!ancestral && profile?.runtimeProfileStatus.status !== 'present'
@@ -1316,7 +1364,8 @@ function deploymentForAction(s, stats, support) {
   if (!plan || !plan.canPlace) return null;
   const {context, profile, ancestral, kind} = plan;
   support = plan.support;
-  const definitionId = context.instance.definitionId;
+  const definitionId = context.vaalFallback
+    ? context.definition.id : context.instance.definitionId;
   const level = stats.gemLevel ?? context.instance.level;
   const quality = memberQuality(context);
   const effects = profile
@@ -1470,7 +1519,7 @@ function detonateArmedMines(s, contexts, recordDamage) {
   let rounds = 1;
   for (const deployment of s.deployments.instances) {
     if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
-    const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
+    const context = deploymentContext(s, contexts, deployment);
     if (!context) continue;
     const {stats} = statsForGemContext(s, context);
     rounds = Math.max(rounds,
@@ -1480,7 +1529,7 @@ function detonateArmedMines(s, contexts, recordDamage) {
   let priorMines = 0;
   for (const deployment of [...s.deployments.instances]) {
     if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
-    const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
+    const context = deploymentContext(s, contexts, deployment);
     if (!context) continue;
     const {stats, support} = statsForGemContext(s, context);
     const status = stats.persistentSkillStatus[deployment.sourceId];
@@ -1538,7 +1587,7 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
   if (armedMines.length && s.enemy?.hp > 0) {
     const armedTotal = armedMines.reduce((sum, d) => sum + d.count, 0);
     const oldest = armedMines[0];
-    const context = contexts.find(candidate => candidate.instance.id === oldest.sourceId);
+    const context = deploymentContext(s, contexts, oldest);
     if (context) {
       const {stats} = statsForGemContext(s, context);
       const delay = (oldest.interval ?? .25)
@@ -1597,8 +1646,7 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
         for (const other of [...s.deployments.instances]) {
           if (other.kind !== 'trap' || other.status !== 'active'
               || triggeredTraps.has(other.id)) continue;
-          const otherContext = contexts.find(
-            candidate => candidate.instance.id === other.sourceId);
+          const otherContext = deploymentContext(s, contexts, other);
           if (!otherContext) continue;
           if (triggerTrap(other, otherContext)) return true;
         }
@@ -1617,7 +1665,7 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
     // Ancestral Protector's attack-speed buff speeds ancestor totems
     // dynamically (including itself once placed); the stored interval
     // is the unbuffed weapon interval.
-    const period = isAncestorTotemId(context.instance.definitionId)
+    const period = isAncestorTotemId(context.skill.id)
       ? deployment.interval / (1 + (stats.ancestorAttackSpeedMorePct || 0))
       : deployment.interval;
     // Sign of Purpose: brands activate more frequently once 75% of the
@@ -1664,7 +1712,9 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
 
 function gemContextActionable(s, stats) {
   const reserved = stats.persistentSkillStatus?.[s.activeGemInstanceId];
-  if (reserved && !reserved.active) return false;
+  // A Vaal gem's normal-aura reservation pausing (budget/disabled)
+  // must not block casting the Vaal version itself.
+  if (reserved && !reserved.active && !reserved.vaalBase) return false;
   const triggerKind = stats.minionSpec?.trigger || 'cast';
   return !stats.minionSpec || minionMainCastAction(s,stats) || minionUsesBasicAttack(s,stats) ||
     ['attack-hit', 'debuffed-enemy-kill'].includes(triggerKind);
@@ -2494,7 +2544,7 @@ function calculateStats(s,inactiveEquipment={},context){
   {
     const mainStatus=layout.mainInstanceId
       ?result.persistentSkillStatus?.[layout.mainInstanceId]:null;
-    if(layout.mainActive&&mainStatus&&!mainStatus.active){
+    if(layout.mainActive&&mainStatus&&!mainStatus.active&&!mainStatus.vaalBase){
       layout.mainActive=false;
       layout.mainReason=mainStatus.pauseReason||'已停用';
       for(const entry of layout.instances){
@@ -3967,6 +4017,12 @@ function calculateStats(s,inactiveEquipment={},context){
   const panelActive=layout.mainActive
     &&(s.equipment.weapon||result.hollowPalmUnencumbered)
     &&(!result.ancestralBond||totemPanel);
+  // Panel DPS is the Vaal version's number; label it soul-gated so
+  // surfaces never present it as permanent DPS (2026-12-31 decision).
+  const vaalBaseId=vaalBaseSkillId(skill.id);
+  result.vaalSoulGate=vaalBaseId&&context?.instance?{
+    baseId:vaalBaseId,baseName:skillForId(vaalBaseId)?.name||vaalBaseId,
+    soulCost:vaalSoulCost(s,context.instance.id)}:null;
   result.dps=panelActive?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance):0;
   // PoB Total DoT DPS / Combined DPS (CalcOffence): expected steady-state
   // damage over time from every source the main skill applies — poison
@@ -4834,6 +4890,7 @@ function grantMemberFlaskCharges(s,stats,kind,isBoss=false,count=1){
 }
 function rollMemberLoot(s,stats,kind,isBoss=false,critKill=false){
   grantMemberFlaskCharges(s,stats,kind,isBoss);
+  grantVaalSoulsForMember(s,kind,isBoss);
   const e=s.enemy,zone=currentArea(s),active=s.activeMap;
   const {quantity,rarity}=memberMultipliers(s,stats,kind,critKill);
   const droppedTypes=new Set();
@@ -5310,7 +5367,6 @@ function killEnemy(s,stats,context){
     *Math.max(0,1+(stats.experiencePct||0)));
   s.xp+=xp;
   const gemLevelChanged=grantEquippedGemXp(s,xp,stats);
-  grantVaalSoulsForKill(s,e);
   addLog(s,e.isBoss||e.rarity==='rare'?'boss':'combat',`击败 ${monsterDisplayName(e)}，获得 ${xp} 经验。`);
   if(e.isBoss){
     s.bossKills++;
@@ -6382,7 +6438,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const endurance = skill.id === 'pob-immortal-call' && s.charges?.enabled
       ? s.charges.stacks.endurance.length : 0;
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
-      const effect = castWarcry(s, stats, context.instance,
+      const effect = castWarcry(s, stats, {...context.instance, definitionId:skill.id},
         stats.gemLevel ?? context.instance.level,
         context.instance.quality + context.qualityBonus, {support});
       if (!effect) return false;
@@ -6390,7 +6446,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       if (e) e.actions = (e.actions || 0) + 1;
       return true;
     }
-    const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
+    const effect = castActiveEffect(s, {...context.instance, definitionId:skill.id}, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
       activeEffectContext(s, stats, support, skill.id,
         {power: e?.isBoss ? 20 : 10, enduranceCharges: endurance}));
@@ -6404,7 +6460,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (e) e.actions = (e.actions || 0) + 1;
     return true;
   }
-  if (!deploymentPulse && isVaalBuffGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
+  if (!deploymentPulse && isVaalBuffGem(skill.id)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
@@ -7812,7 +7868,7 @@ function placeSupportTotem(s, context, stats, support) {
     * deploymentDurationFactor(stats, support, stats.totemDurationPct || 0);
   const interval = stats.interval * info.intervalScale;
   const totemLife = totemMaxLife({
-    definitionId: context.instance.definitionId,
+    definitionId: context.vaalFallback ? context.definition.id : context.instance.definitionId,
     level: stats.gemLevel ?? context.instance.level,
     quality: memberQuality(context),
     supportId: info.member.definition.id,
@@ -7952,7 +8008,7 @@ function summonMirageArcher(s, stats) {
   const mirageInterval = stats.interval * MIRAGE_INTERVAL_SCALE;
   addDeployment(s.deployments, {
     kind:'mirage', sourceId:context.instance.id,
-    definitionId:context.instance.definitionId,
+    definitionId:context.instance.definitionId, skillId:context.skill.id,
     level:stats.gemLevel ?? context.instance.level, count:1,
     duration:mirageDuration(stats), interval:mirageInterval,
     cooldown:0, hp:null, maxHp:null,
@@ -8924,7 +8980,10 @@ function advanceGameLoop(s,seconds){
         s.recent.chillEnemy=s.elapsed;
       }
     }
-    for(const context of gemContexts){
+    for(const rawContext of gemContexts){
+      // No souls: the normal version granted by the Vaal gem is what
+      // will cast, so its interval drives the action timer.
+      const context=vaalFallbackContext(s,rawContext)??rawContext;
       const {stats:actionStats}=statsForGemContext(s,context);
       const runtime=gemRuntimeFor(s,context.instance.id);
       if(vaalSoulCost(s,context.instance.id)!==null){
@@ -8932,6 +8991,8 @@ function advanceGameLoop(s,seconds){
       }
       if(!actionStats.gemLayout.mainActive)continue;
       runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
+      if(runtime.vaalBaseCooldownRemaining)
+        runtime.vaalBaseCooldownRemaining=Math.max(0,runtime.vaalBaseCooldownRemaining-dt);
       // Stored cooldown uses (Second Wind / Echoes of Creation):
       // capacity from this context's panel, charges refill one per
       // cooldown period; gaining capacity grants the new charge once.
@@ -9042,11 +9103,25 @@ function advanceGameLoop(s,seconds){
     if(needsRefresh(s,stats))stats=getStats(s);
     let playerKilledEnemy=false;
     if(!busy){
-      for(const context of gemContexts){
-        const {stats:actionStats,support:actionSupport}=statsForGemContext(s,context);
+      for(const rawContext of gemContexts){
+        // Vaal soul gating: souls full (or Hateforge rage ready)
+        // casts the Vaal version; otherwise the normal version the
+        // gem grants casts instead (same level/quality/supports).
+        let context=rawContext;
+        let {stats:actionStats,support:actionSupport}=statsForGemContext(s,context);
+        const rawVaalCost=vaalSoulCost(s,rawContext.instance.id);
+        const hateforgeReady=rawVaalCost!==null&&actionStats.vaalAttackRageCost
+          &&rawContext.skill.tags.includes('攻击')&&!rawContext.skill.tags.includes('召唤')
+          &&!rawContext.skill.tags.includes('图腾')
+          &&(s.rage?.value||0)>=Math.ceil(rawVaalCost/(1+(actionStats.rageCostEfficiencyPct||0)));
+        const fallback=hateforgeReady?null:vaalFallbackContext(s,rawContext);
+        if(fallback){
+          context=fallback;
+          ({stats:actionStats,support:actionSupport}=statsForGemContext(s,context));
+        }
         const runtime=gemRuntimeFor(s,context.instance.id);
         const skill=context.skill;
-        const vaalCost=vaalSoulCost(s,context.instance.id);
+        const vaalCost=fallback?null:rawVaalCost;
         // Hateforge: Vaal Attack Skills you use yourself cost Rage
         // instead of Souls; cost = souls / (1 + Rage Cost Efficiency),
         // rounded up. Summon/totem Vaal skills are not attacks you use.
@@ -9100,7 +9175,7 @@ function advanceGameLoop(s,seconds){
             &&!activeDeployments(s,'brand').length)continue;
         if(!actionStats.gemLayout.mainActive||!canAct||
             vaalCost!==null&&!vaalReady&&!minionFallback||
-            runtime.actionTimer<actionIntervalOf(actionStats)||(actionStats.trapMode&&actionStats.cooldown>0?(runtime.trapCharges??TRAP_CHARGE_CAP)<=0:(actionStats.cooldownUses||1)>1&&actionStats.cooldown>0?runtime.cooldownCharges<=0:runtime.cooldownRemaining>0)||
+            runtime.actionTimer<actionIntervalOf(actionStats)||(actionStats.trapMode&&actionStats.cooldown>0?(runtime.trapCharges??TRAP_CHARGE_CAP)<=0:(actionStats.cooldownUses||1)>1&&actionStats.cooldown>0?runtime.cooldownCharges<=0:(context.vaalFallback?(runtime.vaalBaseCooldownRemaining||0)>0:runtime.cooldownRemaining>0))||
             s.stunTimer&&!(s.recent.uninterruptedCast!==undefined&&skill.tags.includes('法术')&&!skill.tags.includes('召唤')))continue;
         const pool=paymentPool(s,actionStats,skill.tags.includes('攻击'));
         if(pool&&actionStats.manaOnHitIfManaFlaskRecent&&skill.tags.includes('攻击')
@@ -9199,6 +9274,14 @@ function advanceGameLoop(s,seconds){
           if(runtime.trapCharges===undefined){runtime.trapCharges=TRAP_CHARGE_CAP;runtime.trapChargeTimer=0;}
           if(runtime.trapCharges>=TRAP_CHARGE_CAP)runtime.trapChargeTimer=0;
           runtime.trapCharges=Math.max(0,runtime.trapCharges-1);
+        }else if(context.vaalFallback){
+          // Normal and Vaal versions keep separate cooldowns (original).
+          runtime.vaalBaseCooldownRemaining=Math.max(0,actionStats.cooldown||0);
+          if((actionStats.cooldownUses||1)>1&&actionStats.cooldown>0){
+            if(runtime.cooldownCharges>=(actionStats.cooldownUses||1))
+              runtime.cooldownChargeTimer=0;
+            runtime.cooldownCharges=Math.max(0,runtime.cooldownCharges-1);
+          }
         }else{
           runtime.cooldownRemaining=Math.max(0,actionStats.cooldown||0);
           if((actionStats.cooldownUses||1)>1&&actionStats.cooldown>0){
@@ -9379,7 +9462,7 @@ function advanceGameLoop(s,seconds){
         if(redirected>0)woundAlly(s,stats,redirected,damageShareTarget,recordDamage);
         const redirectTotem = stats.totemDamageRedirectPct && !physicalBlock && !spellBlock
           ? s.deployments.instances.find(d => d.kind === 'totem' && d.status === 'active' &&
-              ['pob-vaal-rejuvenation-totem'].includes(s.gemInstances?.[d.sourceId]?.definitionId))
+              (d.skillId ?? s.gemInstances?.[d.sourceId]?.definitionId) === 'pob-vaal-rejuvenation-totem')
           : null;
         const totemRedirect = redirectTotem ? raw * stats.totemDamageRedirectPct : 0;
         if (totemRedirect > 0) woundTotem(s, stats, redirectTotem, totemRedirect);
@@ -11216,6 +11299,9 @@ export function deserializeGame(text){
     if(runtime&&typeof runtime==='object'){
       if(runtime.trapCharges===undefined)runtime.trapCharges=TRAP_CHARGE_CAP;
       if(runtime.trapChargeTimer===undefined)runtime.trapChargeTimer=0;
+      if(runtime.soulPreventionRemaining!==undefined
+        &&runtime.vaalBaseCooldownRemaining===undefined)
+        runtime.vaalBaseCooldownRemaining=0;
     }
   }
   try{validateGemRuntime(raw);}catch(error){throw Error('宝石运行状态无效：'+error.message);}
@@ -11629,6 +11715,15 @@ function estimateOfflineModel(s,seconds,elapsedSeconds=seconds,xpCalibration=1){
   // the same multiplier model as online member loot.
   const avgPack=model.avgPack;
   const members=Math.max(0,(kills-cycles)*avgPack+cycles);
+  // Vaal souls offline at the online per-member caliber (2026-12-31):
+  // 1 per member, boss members 12 (the +11 over their member count);
+  // prevention time passes with the absence, capacity caps the rest.
+  for(const context of activeGemContexts(s)){
+    if(vaalSoulCost(s,context.instance.id)===null)continue;
+    advanceVaalSoulPrevention(s,context.instance.id,elapsed);
+    gainVaalSouls(s,context.instance.id,Math.round(members+cycles*11));
+  }
+  syncAllySoulProjection(s);
   const quantity=quantityMultiplier({playerIIQ:stats.itemQuantity||0,
     monsterQuantity:.3,mapQuantity:mapBonuses(s).quantity});
   rollCurrencyDrops(s,zone.level,

@@ -35,7 +35,7 @@ function profileForInstance(instance) {
 }
 
 function expectedRuntimeFields(profile) {
-  return profile ? [...runtimeFields, 'soulPreventionRemaining'] : runtimeFields;
+  return profile ? [...runtimeFields, 'soulPreventionRemaining', 'vaalBaseCooldownRemaining'] : runtimeFields;
 }
 
 function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
@@ -79,7 +79,9 @@ function assertSerializableRuntimeEntry(instanceId, runtime, instance) {
   if (runtime.storedUses > profile.storedUseCapacity || runtime.vaalSouls >= profile.soulCost ||
       storedSoulValue > totalSoulCapacity ||
       !Number.isFinite(runtime.soulPreventionRemaining) || runtime.soulPreventionRemaining < 0 ||
-      runtime.soulPreventionRemaining > profile.soulPreventionDuration) {
+      runtime.soulPreventionRemaining > profile.soulPreventionDuration ||
+      !Number.isFinite(runtime.vaalBaseCooldownRemaining) ||
+      runtime.vaalBaseCooldownRemaining < 0 || runtime.vaalBaseCooldownRemaining > 10000) {
     throw new Error('Vaal 宝石运行状态数值无效：' + instanceId);
   }
 }
@@ -101,7 +103,7 @@ export function newGemRuntimeEntry(definitionId, level = 1) {
     cooldownCharges: 1,
     cooldownChargeTimer: 0,
     cooldownCapacitySeen: 1,
-    ...(profile ? {soulPreventionRemaining: 0} : {}),
+    ...(profile ? {soulPreventionRemaining: 0, vaalBaseCooldownRemaining: 0} : {}),
   };
 }
 
@@ -120,6 +122,9 @@ export function gemRuntimeFor(state, instanceId) {
     if (runtime.cooldownCharges === undefined) runtime.cooldownCharges = 1;
     if (runtime.cooldownChargeTimer === undefined) runtime.cooldownChargeTimer = 0;
     if (runtime.cooldownCapacitySeen === undefined) runtime.cooldownCapacitySeen = 1;
+    if (runtime.soulPreventionRemaining !== undefined
+      && runtime.vaalBaseCooldownRemaining === undefined)
+      runtime.vaalBaseCooldownRemaining = 0;
   }
   assertSerializableRuntimeEntry(instanceId, runtime, instance);
   return runtime;

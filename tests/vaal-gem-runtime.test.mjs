@@ -52,7 +52,11 @@ test('new Vaal instances expose source cost, stored-use capacity and prevention 
     reservationPool: 'mana',
     trapCharges: 3,
     trapChargeTimer: 0,
+    cooldownCharges: 1,
+    cooldownChargeTimer: 0,
+    cooldownCapacitySeen: 1,
     soulPreventionRemaining: 0,
+    vaalBaseCooldownRemaining: 0,
   });
   assert.equal(vaalSoulCost(state, instanceId), 30);
   assert.equal(vaalStoredUseCapacity(state, instanceId), 1);
@@ -140,6 +144,9 @@ test('ordinary active skills keep the original runtime shape and stored-use beha
     reservationPool: 'mana',
     trapCharges: 3,
     trapChargeTimer: 0,
+    cooldownCharges: 1,
+    cooldownChargeTimer: 0,
+    cooldownCapacitySeen: 1,
   });
   assert.deepEqual(gemRuntimeFor(state, instanceId), newGemRuntimeEntry());
   assert.equal(vaalSoulCost(state, instanceId), null);
@@ -200,15 +207,17 @@ test('equipped Vaal instances gain souls from kills and cast with their own stor
   Object.assign(state.enemy, {hp: 1, maxHp: 1, damage: 0, interval: 10});
   gemRuntimeFor(state, activeInstanceId).actionTimer = 100;
   const killsBefore = state.kills;
+  const packSize = state.enemy.pack.size;
   for (let tick = 0; tick < 8 && state.kills === killsBefore; tick++) advanceGame(state, 0.25);
 
   assert.equal(state.kills, killsBefore + 1);
   const runtime = gemRuntimeFor(state, vaalInstanceId);
-  assert.equal(runtime.vaalSouls, 1);
+  // Souls arrive per pack member (2026-12-31 user decision).
+  assert.equal(runtime.vaalSouls, packSize);
   assert.equal(runtime.storedUses, 0);
 
   const profile = vaalSkillProfile(state, vaalInstanceId);
-  assert.equal(gainVaalSouls(state, vaalInstanceId, profile.soulCost - runtime.vaalSouls), profile.soulCost - 1);
+  assert.equal(gainVaalSouls(state, vaalInstanceId, profile.soulCost - runtime.vaalSouls), profile.soulCost - packSize);
   assert.equal(runtime.storedUses, 1);
   assert.equal(runtime.vaalSouls, 0);
 
