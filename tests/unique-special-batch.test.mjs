@@ -337,15 +337,20 @@ test('Sin Trek / Perquil：敌人吸血保护与闪电幸运键进面板', () =>
   assert.equal(stats.allyHitLucky, 1);
 });
 
-test('Steppan Eard：感电地面移速 / 燃烧地面伤害', () => {
+test('Steppan Eard：感电地面移速 / 燃烧地面伤害（地面常驻）', () => {
+  const bare = game();
+  const bareStats = getStats(bare);
   const s = game();
   equip(s, 'Steppan Eard', 'boots');
   const base = getStats(s);
+  // 条件恒成立：无敌对地面已吃满，真实敌对地面不双计。
+  assert.ok(Math.abs(base.movementSpeed - bareStats.movementSpeed - .5) < 1e-9);
+  assert.ok(Math.abs(base.damagePct - bareStats.damagePct - .5) < 1e-9);
   applyHostileGround(s, 'shocked', 4);
   applyHostileGround(s, 'burning', 4, 100);
   const onGround = getStats(s);
-  assert.ok(Math.abs(onGround.movementSpeed - base.movementSpeed - .2) < 1e-9);
-  assert.ok(Math.abs(onGround.damagePct - base.damagePct - .5) < 1e-9);
+  assert.ok(Math.abs(onGround.movementSpeed - base.movementSpeed) < 1e-9);
+  assert.ok(Math.abs(onGround.damagePct - base.damagePct) < 1e-9);
 });
 
 test('Beacon / Extractor：击杀爆炸与给敌人增益键进面板', () => {

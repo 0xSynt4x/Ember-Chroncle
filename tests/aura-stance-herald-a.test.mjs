@@ -95,12 +95,12 @@ test('光环效果缩放取整：百分比整点、固定值整数', () => {
   assert.equal(anger.fireMax, 170);
 });
 
-test('血肉与岩石：沙姿态致盲去 -15，血姿态残废承伤吃光环效果', () => {
+test('血肉与岩石：沙姿态致盲+非附近攻击总减15%，血姿态残废承伤吃光环效果', () => {
   const sand = calculate(
     [selected('pob-flesh-and-stone', 'mana', 20, 0, {stanceCooldown: 1})],
     {}, {stance: 'sand'});
   assert.equal(sand.sandBlind, 1);
-  assert.equal(sand.sandHitTaken || 0, 0);
+  near(sand.sandAttackHitTaken, -.15);
   const blood = calculate(
     [selected('pob-flesh-and-stone', 'mana', 20, 0, {stanceCooldown: 1})],
     {auraEffectPct: 1}, {stance: 'blood'});

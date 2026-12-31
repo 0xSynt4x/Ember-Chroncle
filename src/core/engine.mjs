@@ -64,7 +64,7 @@ import {isTincture, tinctureWeaponStats, tinctureBurnRate, tinctureCooldown, cra
 import {MIRAGE_ARCHER_ID,mirageDamageMultiplier,mirageDuration,mirageLimit,MIRAGE_INTERVAL_SCALE} from '../skills/mirage-archer.mjs';
 import {ASCENDANCY_TREES} from '../data/ascendancy-data.mjs';
 import {ascNodeExtraStats} from '../game/ascendancy-effects.mjs';
-import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
+import {createGround,applyGroundStats,tickHostileGround,hostileGroundActive,groundActive,groundChillMagnitude,CONSECRATED_DURATION} from '../game/ground-buffs.mjs';
 import {newAscSys,ascSystemStats,tickAscSystems,ascOnSkillUse,ascOnHit,ascOnPlayerHit,hallowingFlameExtra,inflictHallowingFlame} from '../game/ascendancy-systems.mjs';
 import {clamp, round3 as round, mergeStatValue, mergeStatValues} from './util.mjs';
 import {allocateEntityId,ensureEntityNamespace,repairEntityIds,randomUuid,isGlobalEntityId} from './entity-ids.mjs';
@@ -1922,6 +1922,11 @@ function statsFingerprint(s,context){
     [s.playerAilments?.ignite>0,s.playerAilments?.chill>0,
       s.playerAilments?.shock>0,s.playerAilments?.freeze>0,
       s.playerAilments?.bleeds?.length],
+    // Timed ground bodies flip panel values on create/expire.
+    [groundActive(s,'consecrated'),groundActive(s,'profane'),
+      groundActive(s,'fungal'),groundActive(s,'chilled'),
+      groundActive(s,'shocked'),groundActive(s,'desecrated'),
+      groundActive(s,'tar')],
     s.charges?.enabled,s.charges?.cap,
     s.charges?.stacks?Object.values(s.charges.stacks).map(stack=>stack.length):null,
     // Enemy: only what the panel reads directly. Ailment booleans are
@@ -4189,7 +4194,18 @@ function calculateStats(s,inactiveEquipment={},context){
     const critScale=1+.5*critEff;
     const ailDur=support.ailmentDuration||1;
     const stacks=(chance,duration)=>result.hitChance*clamp(chance,0,1)*Math.max(0,duration)*hitsPerSecond;
-    const parts={poison:0,bleed:0,ignite:0,native:0,decay:0};
+    const parts={poison:0,bleed:0,ignite:0,native:0,decay:0,ground:0};
+    // Permanent desecrated ground: flat chaos rate scaled by global
+    // increased damage (damage/chaos/DoT pools), mitigated like other
+    // chaos DoTs. Independent of the active skill, so it settles even
+    // when the panel skill itself deals no damage.
+    if(result.desecratedGroundDotBase>0){
+      result.desecratedGroundDotPerSecond=result.desecratedGroundDotBase
+        *(1+(result.baseDamagePct||0)+(result.chaosPct||0)+(result.dotPct||0));
+      parts.ground=result.desecratedGroundDotPerSecond*dotScale
+        *(result.dotMitigation.chaos??1);
+      result.groundDotDps=parts.ground;
+    }
     if(active&&!isMinion){
       if(!support.brutality&&result.ailmentRates.poison>0
         &&ailmentEligibleAmount(result,'poison',result.damageParts)>0){
@@ -4391,6 +4407,11 @@ function spawnEnemy(s,player){
     s.clearProgress-=s.attackTimer;
   }
   if(s.smokeCloudUntil>s.elapsed)s.enemy.blindUntil=Math.max(s.enemy.blindUntil||0,s.smokeCloudUntil);
+  // Permanent chilled ground: every new pack starts chilled.
+  if(player.enemyChilledGround){
+    s.enemy.chill=Math.max(s.enemy.chill||0,groundChillMagnitude(player));
+    s.enemy.chillTime=Math.max(s.enemy.chillTime||0,1);
+  }
   // Focal Point mark transfer settles on the next enemy.
   if(s.pendingMarkTransfer){
     const {id,entry}=s.pendingMarkTransfer;
@@ -8970,6 +8991,21 @@ function advanceGameLoop(s,seconds){
         e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct)));
         e.chillTime=Math.max(e.chillTime||0,1);
       }
+      // Permanent chilled ground keeps the pack chilled (Arctic
+      // Armour and friends); stronger timed chill still wins by max.
+      if(stats.enemyChilledGround&&e.hp>0){
+        e.chill=Math.max(e.chill||0,groundChillMagnitude(stats));
+        e.chillTime=Math.max(e.chillTime||0,1);
+      }
+      // Permanent desecrated ground (Lightbane): flat chaos DoT,
+      // settled through outgoing() resistance/increased-taken once.
+      if(stats.desecratedGroundDotPerSecond>0&&e.hp>0){
+        const dealt=Math.min(e.hp,outgoing(s,e,
+          stats.desecratedGroundDotPerSecond,{chaos:1},'caustic',stats,
+          undefined,false,0,'chaos'));
+        e.hp=Math.max(0,e.hp-dealt);
+        recordEnemyDamage(e,'dot',dealt,'chaos',s.elapsed,undefined,s);
+      }
       if(s.smokeCloudUntil>s.elapsed&&e.hp>0)
         e.blindUntil=Math.max(e.blindUntil||0,s.smokeCloudUntil);
     }
@@ -11789,7 +11825,11 @@ function offlineEncounterModel(s,stats=getStats(s)){
   const bossBase=monsterStats(zone,true,s.activeMap?0:s.riftTier,!!s.activeMap);
   const baseHp=base.maxHp*mods.hp;
   const bossHp=bossBase.maxHp*mods.hp*mods.boss*MONSTER_RARITY.unique.life;
-  const dps=Math.max(1,stats.dps||1);
+  // Permanent ground bodies already fold into stats.dps through
+  // getStats (profane/fungal/shocked/consecrated); the flat desecrated
+  // ground DoT rides groundDotDps, so offline kill speed matches the
+  // panel combined figure for that channel.
+  const dps=Math.max(1,(stats.dps||0)+(stats.groundDotDps||0));
   const packMult=Math.max(1,packMultiplier(stats,supportBonuses(s,stats)));
   const context=s.expedition?.run?'expedition':s.activeMap?'map':s.riftTier>0?'rift':'campaign';
   const sizes=LOOT_TUNING.packSize[context];

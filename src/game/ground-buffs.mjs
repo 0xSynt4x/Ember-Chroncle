@@ -1,15 +1,31 @@
 import {loseResources} from '../combat/survival.mjs';
 
 // Ground buffs, single-target equivalent (no positioning in this game).
-// Original values (PoE): Consecrated Ground lasts 4s by default, players on
-// it regenerate 6% of maximum Life per second and have 50% reduced effect
-// of Curses on them. Profane Ground: enemies on it take 10% increased
-// Damage. Refreshing extends the remaining time; effects never stack and
-// are not tracked separately (user decision 2026-12-26).
+// Ground bodies and standing-on-ground conditions are permanent whenever
+// the player has a source for that ground (user decision 2026-12-31:
+// 地面效果常驻, superseding the earlier condition-only permanence);
+// magnitudes, stacking and durations otherwise follow PoE 3.19:
+// - Consecrated Ground: players on it regenerate 6% of maximum Life per
+//   second and have 50% reduced effect of Curses on them (4s base).
+// - Profane Ground: enemies on it have -10% to all Resistances and hits
+//   against them have 100% increased Critical Strike Chance.
+// - Fungal Ground: allies on it gain 10% of Non-Chaos Damage as extra
+//   Chaos Damage; enemies on it deal 10% less Damage.
+// - Chilled Ground: 10% chill. Shocked Ground: 15% increased Damage
+//   taken. Same-type grounds never stack with themselves.
+// - Desecrated Ground (Lightbane Raiment): 250 Chaos Damage per second.
+// Timed creation (createGround) still works for sources with no standing
+// flag; refreshing extends the remaining time and never stacks.
 export const CONSECRATED_DURATION = 4;
 export const CONSECRATED_LIFE_REGEN_PCT = .06;
 export const CONSECRATED_CURSE_REDUCTION = .5;
-export const PROFANE_DAMAGE_TAKEN_PCT = .1;
+export const PROFANE_RESISTANCE_PCT = -.1;
+export const PROFANE_CRIT_CHANCE_PCT = 1;
+export const FUNGAL_EXTRA_CHAOS_PCT = .1;
+export const FUNGAL_ENEMY_LESS_DAMAGE_PCT = .1;
+export const CHILLED_GROUND_CHILL = .1;
+export const SHOCKED_GROUND_DAMAGE_TAKEN_PCT = .15;
+export const DESECRATED_GROUND_CHAOS_PER_SECOND = 250;
 
 export function groundState(s) {
   return s.groundBuffs ??= {consecratedUntil: 0, profaneUntil: 0};
@@ -34,11 +50,35 @@ export function groundActive(s, kind) {
   return (s.groundBuffs?.[kind + 'Until'] || 0) > s.elapsed;
 }
 
+// Chilled-ground chill magnitude from final stats (support chill
+// effect merges after applyGroundStats, so consumption recomputes).
+export function groundChillMagnitude(stats) {
+  if (!stats?.enemyChilledGround) return 0;
+  return Math.min(stats.chillMaxEffect || .3,
+    CHILLED_GROUND_CHILL * (1 + (stats.nonDamagingAilmentEffect || 0)
+      + (stats.chillEffectPct || 0)
+      + (stats.chilledGroundEffectPct || 0)));
+}
+
 // Apply active ground effects into a stats object being built by getStats.
-// Stationary consecrated ground (Inquisitor Sanctuary) is permanent while
-// stationary; this idle game has no movement, so it counts as active.
+// A ground body is permanent while any source for it is present (aura,
+// chance-on-hit/kill/block lines, an active flask effect, a granted
+// ground skill); it no longer waits for the creation trigger or for
+// standing in the patch. Sources with no standing flag still settle
+// through the timed createGround channel. Panel and offline both read
+// getStats, so both inherit these bodies.
 export function applyGroundStats(s, result) {
-  const consecrated = groundActive(s, 'consecrated') || !!result.stationaryConsecrated;
+  const persistentActive = id => Object.values(result.persistentSkillStatus || {})
+    .some(st => st.id === id && st.active && !st.generosity);
+  const consecratedSource = !!result.stationaryConsecrated
+    || persistentActive('pob-zealotry')
+    || result.consecratedOnHitChance > 0
+    || result.consecratedOnMeleeKillChance > 0
+    || !!result.consecratedOnShatter
+    || !!result.consecratedOnBlock
+    || !!result.consecratedFlaskGround;
+  const consecrated = !result.profaneInstead
+    && (groundActive(s, 'consecrated') || consecratedSource);
   if (consecrated) {
     // Increased effect of consecrated ground scales both of its effects.
     const effect = 1 + (result.consecratedEffectPct || 0);
@@ -56,13 +96,66 @@ export function applyGroundStats(s, result) {
     }
     result.onConsecratedGround = 1;
   }
-  // Profane ground body: created ground, or Rational Doctrine's
-  // intelligence-highest profane condition, which is permanent under
-  // the 2026-12-31 ground decision (never double-counted).
-  if (groundActive(s, 'profane') || result.profaneGroundPermanent) {
-    result.enemyDamageTakenPct = (result.enemyDamageTakenPct || 0) + PROFANE_DAMAGE_TAKEN_PCT;
+  // Profane ground body (3.19): -10% to all enemy resistances and
+  // 100% increased critical strike chance against enemies on it.
+  // Sources: created ground, Rational Doctrine's intelligence-highest
+  // condition, or Broken Faith converting every consecrated source.
+  if (groundActive(s, 'profane') || result.profaneGroundPermanent
+      || (result.profaneInstead
+        && (consecratedSource || groundActive(s, 'consecrated')))) {
+    result.enemyElementalResistance =
+      (result.enemyElementalResistance || 0) + PROFANE_RESISTANCE_PCT;
+    result.enemyChaosResistance =
+      (result.enemyChaosResistance || 0) + PROFANE_RESISTANCE_PCT;
+    result.critChancePct = (result.critChancePct || 0) + PROFANE_CRIT_CHANCE_PCT;
     result.onProfaneGround = 1;
   }
+  // Fungal ground body (3.19): allies gain 10% of non-chaos damage as
+  // extra chaos (per conversion stage, like other gain-as-chaos), and
+  // enemies on it deal 10% less damage (settled in defense.mjs).
+  if (result.fungalGroundStationary || result.fungalGround
+      || groundActive(s, 'fungal')) {
+    result.extraNonChaosChaos =
+      (result.extraNonChaosChaos || 0) + FUNGAL_EXTRA_CHAOS_PCT;
+    result.enemyDamageDealtLessPct =
+      (result.enemyDamageDealtLessPct || 0) + FUNGAL_ENEMY_LESS_DAMAGE_PCT;
+    result.onFungalGround = 1;
+  }
+  // Chilled ground body: permanent 10% chill on the enemy while a
+  // source is up (Arctic Armour, chance-on-freeze/hit-taken lines, an
+  // active aquamarine flask). The magnitude scales with chill effect
+  // at consumption time (engine tick), capped like other chill.
+  if (result.arcticGroundDuration > 0
+      || result.chilledGroundOnFreezeChance > 0
+      || result.chilledGroundOnHitTakenChance > 0
+      || result.chilledFlaskGround
+      || groundActive(s, 'chilled')) {
+    result.enemyChilledGround = 1;
+    result.groundChillMagnitude = Math.min(result.chillMaxEffect || .3,
+      CHILLED_GROUND_CHILL * (1 + (result.nonDamagingAilmentEffect || 0)
+        + (result.chillEffectPct || 0)
+        + (result.chilledGroundEffectPct || 0)));
+  }
+  // Shocked ground body: 15% increased damage taken, additive in the
+  // increased-taken pool with shock itself (original stacking).
+  if (result.enemyShockedGround || groundActive(s, 'shocked')) {
+    result.enemyDamageTakenPct =
+      (result.enemyDamageTakenPct || 0) + SHOCKED_GROUND_DAMAGE_TAKEN_PCT;
+    result.onShockedGround = 1;
+  }
+  // Desecrated ground body (Lightbane Raiment): flat chaos DoT. The
+  // rate is finalised in calculateStats once global increased damage
+  // is known; combat ticks it per second, panel/offline read the
+  // mitigated groundDotDps.
+  if (result.desecratedOnBlock || groundActive(s, 'desecrated')) {
+    result.desecratedGroundDotBase = DESECRATED_GROUND_CHAOS_PER_SECOND;
+    result.onDesecratedGround = 1;
+  }
+  // Tarred ground only reduces movement speed (50%) and never action
+  // speed; the pack model has no enemy movement, so it is flagged for
+  // display/audit but deliberately not folded into enemy speed.
+  if (result.tarOnBlock || groundActive(s, 'tar'))
+    result.enemyTarredGround = 1;
   // Ground-condition bonuses are permanent (2026-12-31 user decision):
   // Steppan Eard's hostile-ground bonuses apply with no hostile ground
   // present. Hostile ground damage/ailments themselves still only tick

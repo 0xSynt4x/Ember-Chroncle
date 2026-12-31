@@ -25,13 +25,16 @@ test('刷新只延长时间不叠加', () => {
   assert.equal(getStats(s).lifeRegenPct, .06);
 });
 
-test('亵渎地面替代：敌人承伤+10%，玩家不回血', () => {
+test('污秽地面替代：敌人全抗-10%、暴击率提高100%，玩家不回血', () => {
   const s = createGame('templar', 1);
+  const base = getStats(s);
   createGround(s, 'consecrated', 4, {profaneInstead: 1});
   assert.equal(groundActive(s, 'profane'), true);
   assert.equal(groundActive(s, 'consecrated'), false);
   const stats = getStats(s);
-  assert.equal(stats.enemyDamageTakenPct, .1);
+  assert.equal(stats.enemyElementalResistance, -.1);
+  assert.equal(stats.enemyChaosResistance, -.1);
+  assert.equal(stats.critChancePct - base.critChancePct, 1);
   assert.equal(stats.lifeRegenPct, 0);
 });
 

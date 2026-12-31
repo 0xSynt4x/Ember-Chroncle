@@ -243,6 +243,11 @@ export function activeFlaskStats(s, stats = {}) {
   }
   for (const {slot, scale} of byBase.values()) {
     const base = flaskBase(slot.flask.baseId);
+    // Ground created on use is permanent for the flask effect's
+    // duration (ground permanence decision); applyGroundStats reads
+    // these standing flags instead of waiting for the use trigger.
+    if (base?.implicitOnUse === 'consecratedGround') out.consecratedFlaskGround = 1;
+    if (base?.implicitOnUse === 'chilledGround') out.chilledFlaskGround = 1;
     if (!(slot.flask.rarity === 'unique' && slot.flask.baseBuff === false))
       for (const [k, v] of Object.entries(base?.stats || {}))
         out[k] = (out[k] || 0) + v * scale;
