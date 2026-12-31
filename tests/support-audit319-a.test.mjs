@@ -57,7 +57,9 @@ test('physical to lightning / cold to fire: extra plus 50% conversion, dual qual
 
 test('spell echo repeats at 10% less damage',()=>{
   const b=bonus('fireball','echo',{quality:20});
-  assert.equal(b.repeat,2);assert.deepEqual(b.repeatMultipliers,[.9,.9]);
+  // 10% less is global (damage channel); repeat itself is spell-only.
+  assert.equal(b.repeat,2);assert.deepEqual(b.repeatMultipliers,[1,1]);
+  assert.equal(b.damage,.9);assert.equal(b.repeatKind,'spell');
   assert.equal(b.speed,1.54);assert.equal(b.increased.spell,.1);
 });
 

@@ -59,7 +59,9 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   const minionExposureActive=e?.minionExposedUntil>s.elapsed;
   const minionExposureType=e?.minionExposureType;
   let combustion=0;
-  let fireExposure=stats?.mineFireExposure || 0;
+  // mineFireExposure is stored negative (resistance change); exposure
+  // here is a positive magnitude subtracted from resistance below.
+  let fireExposure=-(stats?.mineFireExposure || 0);
   for(const ailment of e?.ailments||[]){
     if(ailment.remaining<=ailmentOffset)continue;
     if(ailment.kind==='ignite')combustion=Math.min(combustion,ailment.combustionFireResist||0);

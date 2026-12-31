@@ -52,7 +52,7 @@ export function supportEffectLine(s,gem,stats=gemEquipmentStats(s)){
     'poison-support':()=>`${pct(w.poisonChance-b.poisonChance)} 几率中毒 · 附加混沌 ${w.addedChaos.min-b.addedChaos.min}–${w.addedChaos.max-b.addedChaos.max}`,
     'bleed-support':()=>`${pct(w.bleedChance-b.bleedChance)} 几率流血 · 附加物理伤害 ${w.addedPhysical.min-b.addedPhysical.min}–${w.addedPhysical.max-b.addedPhysical.max} · 流血伤害 总增 ${rel(w.bleedMore,b.bleedMore)} · 流血伤害提高 ${signed(w.increased.bleed-b.increased.bleed)}`,
     'swift-affliction':()=>`持续伤害 总增 ${rel(w.dotMore,b.dotMore)} · 持续时间 ${rel(w.duration,b.duration)}`,
-    echo:()=>`法术重复 1 次 · 伤害 总降 ${signed(w.repeatMultipliers[0]-1)} · 施法速度 总增 ${rel(w.speed,b.speed)} · 法术伤害提高 ${signed(w.increased.spell-b.increased.spell)}`,
+    echo:()=>`法术重复 1 次 · 伤害 总降 ${signed(w.damage/b.damage-1)} · 施法速度 总增 ${rel(w.speed,b.speed)} · 法术伤害提高 ${signed(w.increased.spell-b.increased.spell)}`,
     multistrike:()=>`近战重复 2 次 · 攻速 总增 ${rel(w.speed,b.speed)} · 重复伤害 ${w.repeatMultipliers.slice(1).map(v=>signed(v-1)).join(' / ')} · 近战物理伤害提高 ${signed(w.meleePhysicalIncreased-b.meleePhysicalIncreased)}`,
     culling:()=>`生命低于 ${pct(w.culling)} 的敌人被击中即死 · 伤害提高 ${signed(w.increased.all-b.increased.all)}`.replace('−0%','0%'),
     fortify:()=>`近战伤害 总增 ${rel(w.more.melee,b.more.melee)} · 命中赋予护体 · 攻击伤害提高 ${signed(w.increased.attack-b.increased.attack)}`,

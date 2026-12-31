@@ -82,11 +82,18 @@ for (const [id, type, baseHits, aura, delay] of cases) {
       if (type === 'cold') {
         const effect = id.endsWith('alt-y') ? aura * (1 + quality / 100) : aura;
         assert.ok(Math.abs(active.mineCritChancePct - effect) < 1e-9);
-        assert.ok(active.critChance > stats.critChance);
+        // Panel estimate pre-applies the sequence-average mine aura,
+        // so crit chance already includes it before the throw.
+        assert.ok(active.critChance >= stats.critChance);
       } else if (type === 'fire') {
-        assert.equal(enemyDefense(state, state.enemy, active).resistance.fire, -aura);
+        // Base Pyroclast aura is per-mine added fire taken in 3.19
+        // (boundary: not approximated as exposure); alt source has
+        // a real exposure constant.
+        assert.equal(enemyDefense(state, state.enemy, active).resistance.fire,
+          id === 'pob-pyroclast-mine' ? 0 : -aura);
       } else {
-        const taken = aura + Math.trunc(quality * .05) / 100;
+        // 3.19 quality is shock chance / ailment effect, not aura taken.
+        const taken = aura;
         assert.ok(Math.abs(outgoing(state, state.enemy, 100, {cold:100}, undefined, active) - 100 * (1 + taken)) < 1e-9);
       }
       const restored = deserializeGame(serializeGame(state));
@@ -109,7 +116,11 @@ for (const [id, type, baseHits, aura, delay] of cases) {
       assert.equal(restored.actionCount, 1);
       const released = getStats(restored);
       assert.equal(released.manaCap, stats.manaCap);
-      assert.equal(released.mineDamageTakenPct + released.mineFireExposure + released.mineCritChancePct, 0);
+      // Live aura released; panel fields return to the pre-throw
+      // sequence-average estimate (same source as the panel).
+      assert.equal(released.mineDamageTakenPct, stats.mineDamageTakenPct);
+      assert.equal(released.mineFireExposure, stats.mineFireExposure);
+      assert.equal(released.mineCritChancePct, stats.mineCritChancePct);
       advanceGame(restored, .25);
       assert.deepEqual(restored.deployments.instances, []);
     }

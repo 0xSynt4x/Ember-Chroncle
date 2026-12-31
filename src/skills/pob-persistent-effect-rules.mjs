@@ -41,6 +41,11 @@ const qualityPath = statId => 'qualityStats[' + JSON.stringify(statId) + ']';
 function damagingMine(id, name, damageType, auraStat, auraField) {
   const data = GEM_LEVEL_DATA[id];
   const aura = {...percent(auraStat, auraField), sourcePath:constantPath(auraStat)};
+  // Fire exposure settles as a positive magnitude; the alt source
+  // constant is stored negative (-25) unlike the fixed 3.19 value.
+  if (auraField === 'fireExposure'
+      && Number.isFinite(data.constantStats?.[auraStat])
+      && data.constantStats[auraStat] < 0) aura.scale = -0.01;
   if (data.qualityStats?.[auraStat]) aura.qualityPath = qualityPath(auraStat);
   const deploymentEffectRules = [mineDuration, detonationDelay];
   const unsupportedMechanics = [];

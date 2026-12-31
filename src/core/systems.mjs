@@ -425,7 +425,7 @@ export function supportBonuses(s, stats, excludeId){
   }
   const b={
     damage:1,speed:1,hp:1,crit:0,baseCritChance:0,multi:0,critMore:1,leech:0,durationMore:1,durationIncreased:0,ailmentDurationMore:1,ailmentDurationIncreased:0,
-    repeat:1,repeatMultipliers:[1],poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
+    repeat:1,repeatMultipliers:[1],repeatKind:null,poisonChance:0,poisonRate:1,bleedChance:0,bleedMore:1,
     bleedPhysicalMore:1,poisonPhysicalMore:1,meleeAilmentMore:1,ailmentPhysicalMore:1,ailmentMore:1,dotMore:1,duration:1,
     elementalFocus:0,culling:0,cullRecovery:0,fortify:0,fortifyDuration:1,hitMore:1,
     physicalToFire:0,addedPhysical:{min:0,max:0},addedFire:{min:0,max:0},addedCold:{min:0,max:0},addedLightning:{min:0,max:0},addedChaos:{min:0,max:0},
@@ -647,11 +647,15 @@ export function supportBonuses(s, stats, excludeId){
       }
       case 'swift-affliction':b.dotMore*=1+percent;b.durationMore*=.75;b.ailmentDurationMore*=.75;b.increased.dot+=q;break;
       case 'echo':
-        // Spell Echo: repeats once at 10% less damage (both casts).
-        b.repeat=2;b.repeatMultipliers=[.9,.9];b.speed*=1+percent;b.increased.spell+=q;break;
+        // Spell Echo: repeat applies to spells only (for minions, the
+        // minion's spells, not its melee/ranged attacks); the 10% less
+        // damage is global to the supported skill/minions, so it rides
+        // the damage channel instead of the repeat multipliers.
+        b.repeat=2;b.repeatMultipliers=[1,1];b.repeatKind='spell';
+        b.speed*=1+percent;b.damage*=.9;b.increased.spell+=q;break;
       case 'multistrike':{
         const base=1+source.values[1][index]/100;
-        b.repeat=3;b.repeatMultipliers=[base,base*1.22,base*1.44];
+        b.repeat=3;b.repeatMultipliers=[base,base*1.22,base*1.44];b.repeatKind='melee';
         b.speed*=1+percent;b.increased.physical+=q;b.meleePhysicalIncreased+=q;break; // quality: melee physical damage
       }
       case 'culling':b.culling=.1;b.increased.all+=percent+q;break; // level and quality both increased damage; no life recovery
