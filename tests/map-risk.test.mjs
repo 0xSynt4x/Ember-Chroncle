@@ -1,189 +1,201 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAP_MODS} from '../src/core/data.mjs';
-import {advanceGame,createGame,deserializeGame,getStats,perform,serializeGame} from '../src/core/engine.mjs';
-import {inflictPlayerAilment,newPlayerAilments} from '../src/combat/player-ailments.mjs';
-import {critBonus,mapModAllowed,mapModValue,mapRiskText,validMapMod} from '../src/game/map-risk.mjs';
-import {makePobMod} from '../src/items/pob-mods.mjs';
-import {generateMap} from '../src/core/systems.mjs';
+import {MAP_MOD_DEFS, MAP_MOD_SOURCE} from '../src/data/map-mod-data.mjs';
+import {aggregateMapMods, mapAffixCaps, mapModDef, mapModLines,
+  mapModOptions, mapRiskText, mapTierBand, rollMapMod,
+  validMapModInstance} from '../src/game/map-risk.mjs';
+import {generateMap, mapBonuses} from '../src/core/systems.mjs';
+import {createGame, deserializeGame, getStats, perform,
+  serializeGame} from '../src/core/engine.mjs';
 import {createTestGame} from './helpers.mjs';
-import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
-import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
-const byId=id=>MAP_MODS.find(mod=>mod.id===id);
-const reload=state=>deserializeGame(serializeGame(state));
+const instance = (en, band = 2) => {
+  const def = MAP_MOD_DEFS.find(d => d.en === en && d.weights[band] > 0);
+  assert.ok(def, en);
+  return {id: def.id, values: def.stats.map(([, lo]) => lo)};
+};
+const sides = mods => mods.reduce((out, mod) => {
+  out[mapModDef(mod.id).type]++; return out;
+}, {prefix: 0, suffix: 0});
 
-function mapReady(seed=1,layout=0,tier=6){
-  const state=createTestGame('ranger',seed);
-  state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses[state.bosses.length-1]=1;
-  const map=generateMap(state,tier,'magic',layout);
-  map.mods=[{id:'empowered',value:mapModValue(byId('empowered'),tier,0)}];
+test('3.19 pool is complete: 157 mods, 81 prefixes, 76 suffixes', () => {
+  assert.equal(MAP_MOD_DEFS.length, 157);
+  assert.equal(MAP_MOD_DEFS.filter(d => d.type === 'prefix').length, 81);
+  assert.equal(MAP_MOD_DEFS.filter(d => d.type === 'suffix').length, 76);
+  assert.equal(new Set(MAP_MOD_DEFS.map(d => d.id)).size, 157);
+  assert.equal(MAP_MOD_SOURCE.commit,
+    '8023a1d696dbddc836c05ac3fcedd072da1767d2');
+  for (const def of MAP_MOD_DEFS) {
+    assert.ok(def.name && !/[A-Za-z]/.test(def.name), def.id);
+    assert.ok(def.group && def.level === 1, def.id);
+    assert.equal(def.weights.length, 3, def.id);
+    assert.ok(def.weights.some(w => w > 0), def.id);
+    assert.ok(def.lines.length >= 1, def.id);
+    for (const line of def.lines)
+      assert.ok(!/[A-Za-z]{3,}/.test(line.replace('{0}', '')), line);
+  }
+  const rollable = band => MAP_MOD_DEFS.filter(d => d.weights[band] > 0).length;
+  assert.deepEqual([rollable(0), rollable(1), rollable(2)], [70, 77, 79]);
+  assert.deepEqual([1, 5, 6, 10, 11, 16].map(mapTierBand), [0, 0, 1, 1, 2, 2]);
+});
+
+test('generation counts, affix caps and group exclusion hold', () => {
+  const magicCounts = {1: 0, 2: 0};
+  const rareCounts = {4: 0, 5: 0, 6: 0};
+  const roller = createGame('ranger', 1);
+  for (let seed = 1; seed <= 400; seed++) {
+    roller.seed = (seed * 2654435761) >>> 0 || 1;
+    const magic = generateMap(roller, 16, 'magic', 0);
+    magicCounts[magic.mods.length]++;
+    const ms = sides(magic.mods);
+    assert.ok(ms.prefix <= 1 && ms.suffix <= 1);
+    roller.seed = ((seed + 100000) * 2654435761) >>> 0 || 1;
+    const rare = generateMap(roller, 16, 'rare', 0);
+    rareCounts[rare.mods.length]++;
+    const rs = sides(rare.mods);
+    assert.ok(rs.prefix <= 3 && rs.suffix <= 3);
+    const groups = rare.mods.map(m => mapModDef(m.id).group);
+    assert.equal(new Set(groups).size, groups.length);
+    for (const mod of [...magic.mods, ...rare.mods]) {
+      assert.ok(validMapModInstance(mod), mod.id);
+      assert.ok(mapModDef(mod.id).weights[2] > 0, mod.id);
+    }
+  }
+  assert.ok(magicCounts[1] > 150 && magicCounts[2] > 150, magicCounts);
+  assert.ok(rareCounts[4] > rareCounts[5] * 1.8, rareCounts);
+  assert.ok(rareCounts[5] > rareCounts[6] * 1.8, rareCounts);
+  assert.ok(rareCounts[6] > 10, rareCounts);
+});
+
+test('weighted rolling respects band weights and caps', () => {
+  const map = {tier: 3, rarity: 'rare', corrupted: false, mods: []};
+  const options = mapModOptions(map);
+  assert.equal(options.length, 70);
+  assert.ok(options.every(d => d.weights[0] > 0));
+  for (const en of ['Armoured', 'Fleet', 'Savage']) {
+    const def = MAP_MOD_DEFS.find(d => d.en === en && d.weights[0] > 0);
+    if (def && !map.mods.some(m => mapModDef(m.id).group === def.group))
+      map.mods.push({id: def.id, values: def.stats.map(([, lo]) => lo)});
+  }
+  const rest = mapModOptions(map);
+  if (sides(map.mods).prefix >= 3)
+    assert.ok(rest.every(d => d.type === 'suffix'));
+  const rolled = rollMapMod(map, () => 0);
+  assert.ok(rolled && validMapModInstance(rolled));
+  assert.deepEqual(mapAffixCaps({rarity: 'magic', mods: []}),
+    {prefix: 1, suffix: 1});
+  assert.deepEqual(mapAffixCaps({rarity: 'rare', corrupted: true, mods: []}),
+    {prefix: 4, suffix: 4});
+});
+
+test('aggregate settles quantity, rarity, pack size and combat channels', () => {
+  const b = aggregateMapMods([instance('Empowered'), instance('of Deadliness')]);
+  assert.equal(b.ailmentChance, .2);
+  assert.ok(b.quantity > 0 && b.rarity > 0 && b.packSize > 0);
+  assert.ok(b.critIncrease > 0 && b.critMultiAdd > 0);
+  assert.ok(Math.abs(b.enemyCritChance - .05 * (1 + b.critIncrease)) < 1e-9);
+  assert.ok(Math.abs(b.enemyCritExtra - (.3 + b.critMultiAdd)) < 1e-9);
+  const curse = aggregateMapMods([instance('of Vulnerability')]);
+  assert.equal(curse.curses['pob-vulnerability'], 15);
+  const ground = aggregateMapMods([instance('of Flames')]);
+  assert.ok(ground.ground.burningRate > 0);
+  const lines = mapModLines(instance('Empowered'));
+  assert.ok(lines.some(line => line.includes('20%')), lines);
+  assert.ok(!mapRiskText({}, instance('Empowered')).includes('{0}'));
+});
+
+test('map currency entries and save round-trip use the new pool', () => {
+  const state = createTestGame('ranger', 7);
+  state.level = 100;
+  state.zoneId = state.highestZone = state.bosses.length - 1;
+  state.bosses[state.bosses.length - 1] = 1;
+  const map = generateMap(state, 11, 'normal', 0);
   state.maps.push(map);
-  assert.ok(perform(state,'map-start',{id:map.id}).ok);
-  return state;
-}
-
-test('map risk rolls follow tier bands and validate the shared Deadliness percentile',()=>{
-  const deadliness=byId('deadliness'),empowered=byId('empowered');
-  for(const [tier,min,max,ailment] of [[1,160,200,0],[5,160,200,0],[6,260,300,.15],[10,260,300,.15],[11,360,400,.2],[16,360,400,.2]]){
-    const value=mapModValue(deadliness,tier,.5);
-    assert.equal(value,Math.floor((min+max)/2)/100);
-    assert.equal(validMapMod(deadliness,tier,value),true);
-    assert.equal(mapModAllowed(empowered,tier),ailment>0);
-    assert.equal(mapModValue(empowered,tier,.99),ailment);
-    assert.equal(validMapMod(empowered,tier,ailment),ailment>0);
-    if(ailment)assert.equal(validMapMod(empowered,tier,ailment+.01),false);
-    const multiMin=tier<=5?30:tier<=10?36:41;
-    const multiMax=tier<=5?35:tier<=10?40:45;
-    const expected=Math.round(multiMin+(multiMax-multiMin)*((value*100-min)/(max-min)))/100;
-    assert.equal(critBonus(tier,value),expected);
-  }
-  assert.equal(validMapMod(deadliness,6,2.601),false);
-  assert.equal(validMapMod(deadliness,6,1.6),false);
-  assert.equal(mapRiskText({layout:0,tier:6},empowered,.15),'区域元素命中有 15% 几率造成点燃');
-  assert.equal(mapRiskText({layout:1,tier:6},empowered,.15),'区域元素命中有 15% 几率造成冰冻和冰缓');
-  assert.match(mapRiskText({tier:6},deadliness,2.6),/暴击几率提高 260%，暴击倍率 \+36%/);
+  Object.assign(state.currency, {transmute: 2, alteration: 2, augment: 2,
+    regal: 1, alchemy: 1, chaos: 1, exalt: 1, divine: 1, scour: 1,
+    chisel: 1, vaal: 4});
+  const craft = currency => perform(state, 'map-craft', {id: map.id, currency});
+  assert.ok(craft('chisel').ok);
+  assert.ok(craft('transmute').ok);
+  assert.equal(map.rarity, 'magic');
+  assert.ok(map.mods.length >= 1 && map.mods.length <= 2);
+  assert.ok(craft('alteration').ok);
+  if (map.mods.length < 2) assert.ok(craft('augment').ok);
+  assert.ok(craft('regal').ok);
+  assert.equal(map.rarity, 'rare');
+  assert.ok(craft('chaos').ok);
+  assert.ok(map.mods.length >= 4 && map.mods.length <= 6);
+  if (map.mods.length < 6) assert.ok(craft('exalt').ok);
+  const ids = map.mods.map(m => m.id);
+  assert.ok(craft('divine').ok);
+  assert.deepEqual(map.mods.map(m => m.id), ids);
+  for (const mod of map.mods) assert.ok(validMapModInstance(mod));
+  const restored = deserializeGame(serializeGame(state));
+  assert.deepEqual(restored.maps.at(-1).mods, map.mods);
+  assert.ok(craft('scour').ok);
+  assert.equal(map.rarity, 'normal');
+  assert.equal(map.mods.length, 0);
+  assert.ok(craft('alchemy').ok);
+  assert.equal(map.rarity, 'rare');
 });
 
-test('generated maps only roll risks allowed for their tier and rarity',()=>{
-  let lowTierEmpowered=false,highTierEmpowered=false;
-  for(const tier of [1,6,11,16]){
-    for(let sample=0;sample<40;sample++){
-      const seed=700+tier*100+sample;
-      const a=generateMap(createGame('ranger',seed),tier,'rare',0);
-      const b=generateMap(createGame('ranger',seed),tier,'rare',0);
-      assert.deepEqual(a,b);
-      assert.ok(a.mods.length>=4&&a.mods.length<=6);
-      for(const mod of a.mods){
-        const definition=byId(mod.id);
-        assert.ok(definition);
-        assert.equal(mapModAllowed(definition,tier),true);
-        assert.equal(validMapMod(definition,tier,mod.value),true);
-      }
-      if(tier<6)lowTierEmpowered ||= a.mods.some(mod=>mod.id==='empowered');
-      else highTierEmpowered ||= a.mods.some(mod=>mod.id==='empowered');
+test('vaal eight-mod and unidentified outcomes stay valid', () => {
+  let sawEight = false, sawUnidentified = false;
+  for (let seed = 1; seed <= 80 && !(sawEight && sawUnidentified); seed++) {
+    const state = createTestGame('ranger', seed);
+    state.level = 100;
+    state.zoneId = state.highestZone = state.bosses.length - 1;
+    state.bosses[state.bosses.length - 1] = 1;
+    const map = generateMap(state, 16, 'rare', 0);
+    state.maps.push(map);
+    state.currency.vaal = 1;
+    assert.ok(perform(state, 'map-craft', {id: map.id, currency: 'vaal'}).ok);
+    assert.ok(map.corrupted);
+    assert.ok(map.mods.length <= 8);
+    const s = sides(map.mods);
+    assert.ok(s.prefix <= 4 && s.suffix <= 4);
+    if (map.mods.length === 8) sawEight = true;
+    if (map.unidentified) {
+      sawUnidentified = true;
+      assert.ok(mapBonuses(state, map).quantity >= .3);
     }
+    assert.doesNotThrow(() => deserializeGame(serializeGame(state)));
   }
-  assert.equal(lowTierEmpowered,false);
-  assert.equal(highTierEmpowered,true);
+  assert.ok(sawEight && sawUnidentified);
 });
 
-test('empowered risk only changes stats while its map is active',()=>{
-  const state=mapReady(11);
-  assert.equal(getStats(state).enemyAilmentChance,.15);
-  assert.deepEqual(reload(state).playerAilments,newPlayerAilments());
-  assert.ok(perform(state,'map-abandon',{id:state.activeMap.item.id}).ok);
-  assert.equal(getStats(state).enemyAilmentChance,0);
-  assert.equal(state.activeMap,null);
+test('validation rejects forged, out-of-range and duplicated-group mods', () => {
+  const state = createTestGame('ranger', 11);
+  state.level = 100;
+  state.zoneId = state.highestZone = state.bosses.length - 1;
+  state.bosses[state.bosses.length - 1] = 1;
+  const map = generateMap(state, 16, 'rare', 0);
+  state.maps.push(map);
+  const forged = structuredClone(state);
+  forged.maps.at(-1).mods = [{id: 'fake', values: [1]}];
+  assert.throws(() => deserializeGame(serializeGame(forged)));
+  const outOfRange = structuredClone(state);
+  const mod = structuredClone(map.mods[0]);
+  mod.values = mod.values.map(v => v + 1000);
+  outOfRange.maps.at(-1).mods = [mod];
+  assert.throws(() => deserializeGame(serializeGame(outOfRange)));
+  const dupGroup = structuredClone(state);
+  dupGroup.maps.at(-1).mods = [instance('of Flames'), instance('of Desecration')];
+  assert.throws(() => deserializeGame(serializeGame(dupGroup)));
 });
 
-test('idle combat in an empowered map can inflict only that region’s ailment',()=>{
-  for(const [layout,keys] of [[0,['ignite']],[1,['freeze','chill']],[2,['shock']]]){
-    const state=mapReady(503+layout,layout);state.playerHp=1e9;
-    assert.equal(getStats(state).enemyAilmentChance,.15);
-    for(let i=0;i<40&&!state.enemy;i++)advanceGame(state,.25);
-    assert.ok(state.enemy,'map combat should start from idle simulation');
-    state.enemy.interval=.25;state.enemy.damage=100;state.enemy.hp=state.enemy.maxHp=1e9;
-    state.activeMap.item.mods=[{id:'empowered',value:1}];
-    const seen=new Set();
-    for(let swing=0;swing<320&&!keys.some(key=>seen.has(key));swing++){
-      advanceGame(state,.25);
-      for(const candidate of ['ignite','freeze','chill','shock'])if(state.playerAilments[candidate]>0)seen.add(candidate);
-    }
-    assert.ok(keys.some(key=>seen.has(key)),`${keys.join('/')} should eventually be inflicted`);
-    assert.ok([...seen].every(key=>keys.includes(key)));
-    assert.equal(state.running,true);
-  }
-});
-
-test('elemental ailment avoidance prevents the matching map risk',()=>{
-  const state=mapReady(8,1);
-  const base={enemyAilmentChance:1,elementalAilmentAvoidance:0,freezeAvoidance:0,chillAvoidance:0,igniteAvoidance:0,shockAvoidance:0};
-  const always=()=>0;
-  inflictPlayerAilment(state,{...base,elementalAilmentAvoidance:1},100,false,always);
-  assert.deepEqual(state.playerAilments,newPlayerAilments());
-  inflictPlayerAilment(state,{...base,chillAvoidance:1},100,false,always);
-  assert.equal(state.playerAilments.freeze,1);
-  assert.equal(state.playerAilments.chill,0);
-});
-
-test('idle enemy swings respect evasion and block before map ailments are applied',()=>{
-  function swingSummary(seed,evasionRating,block){
-    const state=mapReady(seed,0);state.playerHp=1e9;
-    state.activeMap.item.mods=[];
-    state.equipment.helmet.base.evasionRating=evasionRating;
-    state.equipment.offhand.base.block=block;
-    const stats=getStats(state);
-    for(let i=0;i<40&&!state.enemy;i++)advanceGame(state,.25);
-    state.enemy.interval=.25;state.enemy.damage=.01;state.enemy.hp=state.enemy.maxHp=1e9;state.enemyTimer=0;
-    let hits=0,blocks=0;
-    for(let swing=0;swing<160;swing++){
-      advanceGame(state,.25);
-      if(state.recent.hitTaken===state.elapsed)hits++;
-      if(state.recent.block===state.elapsed)blocks++;
-    }
-    return {state,stats,hits,blocks};
-  }
-  const ordinary=swingSummary(88,0,0);
-  const evasive=swingSummary(88,1e6,0);
-  const blocking=swingSummary(88,0,.9);
-  assert.ok(evasive.stats.evasion>.45);
-  assert.ok(evasive.hits<ordinary.hits*.7,`${evasive.hits} evasion hits vs ${ordinary.hits} ordinary hits`);
-  assert.ok(blocking.stats.block>.7);
-  assert.ok(blocking.blocks>90,`${blocking.blocks} blocked swings`);
-  assert.equal(blocking.stats.enemyAilmentChance,0);
-
-  const spellBlocked=createTestGame('scion',91);spellBlocked.playerHp=1e9;
-  spellBlocked.level=100;spellBlocked.zoneId=spellBlocked.highestZone=spellBlocked.bosses.length-1;spellBlocked.bosses[spellBlocked.bosses.length-1]=1;
-  const riskMap=generateMap(spellBlocked,6,'magic',0);
-  riskMap.mods=[{id:'empowered',value:.15}];spellBlocked.maps.push(riskMap);
-  assert.ok(perform(spellBlocked,'map-start',{id:riskMap.id}).ok);
-  const shield=spellBlocked.equipment.offhand;shield.level=100;
-  shield.prefixes=[makePobMod(shield,'ShieldSpellBlockPercentage4',()=>.999)];
-  // The PoB Enlightened prefix is a 10–11% spell-block roll. Keep the
-  // assertion tied to the source range instead of treating it as a 50% cap.
-  assert.ok(getStats(spellBlocked).spellBlock>=.1);
-  advanceGame(spellBlocked,.25);
-  spellBlocked.enemy.interval=.25;spellBlocked.enemy.damage=.01;
-  spellBlocked.enemy.hp=spellBlocked.enemy.maxHp=1e9;spellBlocked.enemyTimer=0;
-  let spellBlocks=0;
-  for(let swing=0;swing<240;swing++){
-    const before={...spellBlocked.playerAilments};
-    advanceGame(spellBlocked,.25);
-    if(spellBlocked.recent.blockSpell===spellBlocked.elapsed){
-      spellBlocks++;
-      const expectedIgnite=Math.max(0,before.ignite-.25);
-      assert.equal(spellBlocked.playerAilments.ignite,expectedIgnite,'a spell-blocked hit must not refresh ignite');
-      if(!expectedIgnite)assert.equal(spellBlocked.playerAilments.rate,0);
-    }
-  }
-  assert.equal(spellBlocks,0,'no generic spell portion in original composition');
-});
-
-test('map ailment state survives saves and is cleared on completion or abandonment',()=>{
-  const active=mapReady(22,0);
-  active.playerAilments={...newPlayerAilments(),ignite:4,rate:10};
-  const saved=reload(active);
-  assert.deepEqual(saved.playerAilments,active.playerAilments);
-
-  const abandoned=reload(saved);
-  assert.ok(perform(abandoned,'map-abandon',{id:abandoned.activeMap.item.id}).ok);
-  assert.deepEqual(abandoned.playerAilments,newPlayerAilments());
-  assert.deepEqual(reload(abandoned).playerAilments,newPlayerAilments());
-
-  const finished=reload(saved);finished.playerHp=1e9;
-  finished.activeMap.kills=39;
-  advanceGame(finished,.25);
-  assert.ok(finished.enemy?.isBoss);
-  finished.enemy.hp=1;
-  const mainGem=equippedGemGroups(finished).flatMap(group=>group.active).find(member=>member.instance);
-  assert.ok(mainGem,'map fixture needs an equipped active gem');
-  // Boss evasion is original-table now: keep swinging until a hit lands.
-  for(let i=0;i<200&&finished.activeMap;i++){
-    if(finished.enemy)finished.enemy.hp=1;
-    gemRuntimeFor(finished,mainGem.instance.id).actionTimer=getStats(finished).interval;
-    advanceGame(finished,.25);
-  }
-  assert.equal(finished.activeMap,null);
-  assert.deepEqual(finished.playerAilments,newPlayerAilments());
+test('active map mods reach player stats', () => {
+  const state = createTestGame('ranger', 13);
+  state.level = 100;
+  state.zoneId = state.highestZone = state.bosses.length - 1;
+  state.bosses[state.bosses.length - 1] = 1;
+  const map = generateMap(state, 16, 'magic', 0);
+  map.mods = [instance('Empowered')];
+  state.maps.push(map);
+  assert.ok(perform(state, 'map-start', {id: map.id}).ok);
+  const stats = getStats(state);
+  assert.equal(stats.enemyAilmentChance, .2);
+  assert.ok(stats.mapMods.quantity > 0);
+  assert.ok(stats.mapMods.rarity > 0);
+  assert.ok(stats.mapMods.packSize > 0);
 });

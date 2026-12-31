@@ -5,7 +5,7 @@ import {createGame,generateItem,perform} from '../src/core/engine.mjs';
 import {wardrobe,bagItems,bagSettingsPanel} from '../src/items/wardrobe.mjs';
 import {
   BAG_COLS,BAG_ROWS,BAG_PAGES,BAG_CELLS,columnsForWidth,stashDisplayCols,stashDisplayRows,
-  bagDisplayPos,bagDataPos,stashDisplayPos,stashDataPos,bagLayout,stashLayout,
+  bagDisplayPos,bagLayout,stashLayout,gridPlacementStyle,
   bagPageCount,bagOccupiedCells,dropVerdict,findFreeSpot,
 } from '../src/ui/bag-grid.mjs';
 
@@ -41,7 +41,6 @@ test('行囊多页：坐标按 8 行切页，页签切换只显示本页且按�
   const c=generateItem(s,10,'rare','ring1');c.pos={page:3,x:0,y:0}; // 第 4 页
   s.inventory.push(a,b,c);
   assert.deepEqual(bagDisplayPos(b),{page:1,x:5,y:4});
-  assert.deepEqual(bagDataPos(1,5,4),{page:1,x:5,y:4});
   assert.equal(bagPageCount(s),8);
   const page1=render(s);
   assert.ok(page1.includes(`data-id="${a.id}"`));
@@ -60,16 +59,16 @@ test('跨页拖拽落点走 grid-move：任意格位、交换、非法不落',()
   const b=generateItem(s,10,'rare','helmet');b.pos={page:2,x:4,y:0}; // 第 3 页
   s.inventory.push(a,b);
   // 落点判定：空位 ok、压单件 swap、越界 invalid
-  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,8,6)).kind,'ok');
-  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,8,7)).kind,'invalid','超出 8 行越界');
-  assert.equal(dropVerdict(s,'bag',a,bagDataPos(2,4,0)).kind,'swap');
+  assert.equal(dropVerdict(s,'bag',a,{page:2,x:8,y:6}).kind,'ok');
+  assert.equal(dropVerdict(s,'bag',a,{page:2,x:8,y:7}).kind,'invalid','超出 8 行越界');
+  assert.equal(dropVerdict(s,'bag',a,{page:2,x:4,y:0}).kind,'swap');
   assert.equal(dropVerdict(s,'bag',a,{x:11,y:0,page:0}).kind,'invalid');
   // 跨页移到第 3 页空位
-  const target=bagDataPos(2,8,6);
+  const target={page:2,x:8,y:6};
   assert.equal(perform(s,'grid-move',{id:a.id,container:'bag',...target}).ok,true);
   assert.deepEqual(bagDisplayPos(a),{page:2,x:8,y:6});
   // 压到 b 身上交换
-  assert.equal(perform(s,'grid-move',{id:a.id,container:'bag',...bagDataPos(2,4,0)}).ok,true);
+  assert.equal(perform(s,'grid-move',{id:a.id,container:'bag',...{page:2,x:4,y:0}}).ok,true);
   assert.deepEqual(bagDisplayPos(a),{page:2,x:4,y:0});
   assert.deepEqual(bagDisplayPos(b),{page:2,x:8,y:6});
   // 仓库跨页同理
@@ -85,8 +84,9 @@ test('仓库固定 12 列 × 20 行（竖版）：同 cell、与行囊同宽',()
   assert.equal(stashDisplayCols(8),12);
   assert.equal(stashDisplayRows(12),20);
   const item={id:'x',slot:'helmet',pos:{page:1,x:10,y:18}};
-  assert.deepEqual(stashDisplayPos(item,12),{page:1,x:10,y:18});
-  assert.deepEqual(stashDataPos(12,1,10,18),{page:1,x:10,y:18});
+  assert.deepEqual(bagDisplayPos(item),{page:1,x:10,y:18});
+  assert.equal(gridPlacementStyle(item.pos,2,2),'grid-column:11/span 2;grid-row:19/span 2');
+  assert.equal(gridPlacementStyle(null,2,3),'grid-column:span 2;grid-row:span 3');
   const s=createGame('ranger',34);
   const helm=generateItem(s,10,'rare','helmet');helm.pos={page:0,x:10,y:18};
   s.stash=[helm];

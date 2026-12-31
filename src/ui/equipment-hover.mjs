@@ -1,3 +1,11 @@
+import {escHtml as esc} from '../core/util.mjs';
+
+// Disabled buttons cannot take hover, so the reason tip rides on a
+// wrapper span. One helper for every disabled-button tip (bench,
+// flask craft, ascendancy) instead of hand-written spans per page.
+export const tipWrapHtml=(tip,inner)=>tip
+  ?`<span class="tip-wrap" data-tip="${esc(tip)}">${inner}</span>`:inner;
+
 // Keep the trigger clickable, even when the detail card is taller than either gap.
 const margin=8,gap=4;
 export function previewPlacement(box,width,height,vw,vh){

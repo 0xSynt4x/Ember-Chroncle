@@ -1,5 +1,6 @@
 import {englishNameZh} from './equipment-text.mjs';
 import {affixLabelFrom} from '../core/util.mjs';
+import {baseById,pickWeighted,rollMagicRarity,affixedName,craftMagicItem,MAGIC_CRAFT_CURRENCIES} from './item-common.mjs';
 // Flask system: 5 slots, PoE-style bases and affixes, auto-use modes.
 // Base table is the modern PoB v2.67.2 Data/Bases/flask.lua table
 // (life/mana/hybrid level tiers, utility buffs, Iron/Ward flask,
@@ -77,7 +78,7 @@ export const FLASK_BASES = [
   {id:'corundum',name:'刚玉药剂',kind:'utility',color:'#a86a8a',reqLevel:27,chargesMax:50,chargesUse:20,duration:7.5,stats:{stunThresholdPct:.3,corundumStunImmuneAfterStun:1}},
   {id:'iron',name:'铁瓶药剂',kind:'utility',color:'#9aa4ae',reqLevel:27,chargesMax:60,chargesUse:40,duration:4,stats:{ward:200},implicitOnUse:'restoreWard'},
 ];
-export const flaskBase = id => FLASK_BASES.find(b => b.id === id);
+export const flaskBase = id => baseById(FLASK_BASES, id);
 const PREFIXES=[
  {id:'ample',name:'充沛的',stat:'chargesMaxPct',min:.2,max:.4,label:v=>`充能上限 +${Math.round(v*100)}%`},
  {id:'perpetual',name:'永恒的',stat:'chargeGainPct',min:.2,max:.4,label:v=>`充能获取 +${Math.round(v*100)}%`},
@@ -133,9 +134,7 @@ function pickTier(random, kind, level) {
   const tiers = FLASK_BASES.filter(b => b.kind === kind && b.droppable !== false
     && b.reqLevel <= level);
   if (!tiers.length) return null;
-  const weights = tiers.map((_, i) => (i + 1) * (i + 1));
-  let roll = random() * weights.reduce((sum, w) => sum + w, 0);
-  return tiers.find((_, i) => (roll -= weights[i]) < 0) || tiers.at(-1);
+  return pickWeighted(random, tiers.map((tier, i) => [tier, (i + 1) * (i + 1)]));
 }
 export function generateFlask(random, level, id) {
   const entries = [pickTier(random, 'life', level), pickTier(random, 'mana', level)];
@@ -144,8 +143,7 @@ export function generateFlask(random, level, id) {
   for (const base of FLASK_BASES)
     if (base.kind === 'utility' && base.reqLevel <= level) entries.push(base);
   const base = entries[Math.floor(random() * entries.length)];
-  const rarity = random() < .45 ? 'magic' : 'normal';
-  const affixes = rarity === 'magic' ? rollMagicAffixes(random) : [];
+  const {rarity, affixes} = rollMagicRarity(random, PREFIXES, SUFFIXES);
   const name = flaskName({baseId: base.id, affixes});
   // The id must come from the caller's seeded random stream alone: a
   // module-level counter made identical online/offline simulations in the
@@ -170,11 +168,14 @@ export function flaskChargesUse(flask, stats = {}) {
     : base.chargesUse * (1 + self.chargesUsePct);
   return Math.max(1, Math.round(amount * (1 - (stats.flaskChargeUsePct || 0))));
 }
+// Duration multiplier from the flask's own mods plus passive stats;
+// flaskDuration (utility buff length) and flaskRecovery (recovery
+// window) must scale by exactly the same factor.
+const flaskDurationMod = (self, stats) => Math.max(0, 1 + self.durationPct)
+  * (1 - self.durationLessPct) * (1 + (stats.flaskDurationPct || 0));
 export function flaskDuration(flask, stats = {}) {
   const base = flaskBase(flask.baseId);
-  const self = flaskSelfMods(flask);
-  return Math.max(.1, base.duration * Math.max(0, 1 + self.durationPct)
-    * (1 - self.durationLessPct) * (1 + (stats.flaskDurationPct || 0)));
+  return Math.max(.1, base.duration * flaskDurationMod(flaskSelfMods(flask), stats));
 }
 export function flaskEffectScale(flask, stats = {}) {
   const self = flaskSelfMods(flask);
@@ -188,14 +189,12 @@ export function flaskEffectScale(flask, stats = {}) {
 export function flaskRecovery(flask, stats = {}) {
   const base = flaskBase(flask.baseId);
   const self = flaskSelfMods(flask);
-  const durationMod = Math.max(0, 1 + self.durationPct)
-    * (1 - self.durationLessPct) * (1 + (stats.flaskDurationPct || 0));
-  const lifeSpeed = Math.max(.1, (1 + self.recoveryRatePct)
-    * (1 + (stats.flaskLifeRecoveryRatePct || 0))
+  const durationMod = flaskDurationMod(self, stats);
+  const recoverySpeed = specificKey => Math.max(.1, (1 + self.recoveryRatePct)
+    * (1 + (stats[specificKey] || 0))
     * (1 + (stats.flaskRecoveryRatePct || 0)));
-  const manaSpeed = Math.max(.1, (1 + self.recoveryRatePct)
-    * (1 + (stats.flaskManaRecoveryRatePct || 0))
-    * (1 + (stats.flaskRecoveryRatePct || 0)));
+  const lifeSpeed = recoverySpeed('flaskLifeRecoveryRatePct');
+  const manaSpeed = recoverySpeed('flaskManaRecoveryRatePct');
   const amountMod = (1 + self.recoveryPct) * (1 + flask.quality / 100)
     * durationMod;
   // Supreme Decadence (The Burden of Truth): 30% less life recovery
@@ -229,6 +228,7 @@ export function anyFlaskEffectActive(s) {
 // magic suffixes). Unique flask during-effect lines settle separately
 // in unique-flasks.mjs (activeUniqueFlaskStats); a unique with
 // Implicits: 0 does not grant its base buff.
+const FLASK_SELF_STATS = new Set(PREFIXES.map(def => def.stat));
 export function activeFlaskStats(s, stats = {}) {
   const out = {};
   // Same-base utility effects do not stack (original): per baseId the
@@ -252,8 +252,7 @@ export function activeFlaskStats(s, stats = {}) {
       for (const [k, v] of Object.entries(base?.stats || {}))
         out[k] = (out[k] || 0) + v * scale;
     for (const a of slot.flask.affixes) {
-      if (['chargesMaxPct', 'chargeGainPct', 'durationPct', 'recoveryPct',
-        'effectPct', 'chargesUsePct', 'chargeOnHit'].includes(a.stat)) continue;
+      if (FLASK_SELF_STATS.has(a.stat)) continue;
       out[a.stat] = (out[a.stat] || 0) + a.value;
     }
   }
@@ -296,51 +295,13 @@ export function flaskShouldDrink(slot, {hpPct, manaPct, active}, stats = {}) {
 }
 export function flaskName(flask) {
   if (flask.rarity === 'unique' && flask.name) return englishNameZh(flask.name);
-  const base = flaskBase(flask.baseId);
-  const pre = flask.affixes.find(a => PREFIXES.some(d => d.id === a.id));
-  const suf = flask.affixes.find(a => SUFFIXES.some(d => d.id === a.id));
-  return (pre ? pre.name : '') + base.name + (suf ? ' · ' + suf.name : '');
+  return affixedName(flask.affixes, flaskBase(flask.baseId).name, PREFIXES, SUFFIXES);
 }
-function rollAffix(random, pool, excludeIds) {
-  const options = pool.filter(d => !excludeIds.includes(d.id));
-  const def = options[Math.floor(random() * options.length)];
-  return {id: def.id, name: def.name, stat: def.stat,
-    value: def.min + random() * (def.max - def.min)};
-}
-function rollMagicAffixes(random) {
-  const affixes = [];
-  // Original: magic flask gets 1 prefix and/or 1 suffix (1-2 mods).
-  const firstPrefix = random() < .5;
-  affixes.push(rollAffix(random, firstPrefix ? PREFIXES : SUFFIXES, []));
-  if (random() < .7) affixes.push(rollAffix(random, firstPrefix ? SUFFIXES : PREFIXES, []));
-  return affixes;
-}
-// Currency crafting on a flask. Returns error string or null on success.
-// transmute normal->magic, alteration reroll magic, augment add missing
-// side, scour -> normal, bauble quality +1 (cap 20). Unique flasks can
-// only take quality (original: no scouring/transmuting a unique).
+// Currency crafting on a flask (shared with tinctures, see
+// craftMagicItem): transmute/alteration/augment/scour/bauble, uniques
+// take quality only. Returns error string or null on success.
 export function craftFlask(flask, currencyId, random) {
-  if (flask.rarity === 'unique' && currencyId !== 'bauble')
-    return '传奇药剂只能用玻璃弹珠提高品质。';
-  if (currencyId === 'transmute') {
-    if (flask.rarity !== 'normal') return '蜕变石只能用于普通药剂。';
-    flask.rarity = 'magic'; flask.affixes = rollMagicAffixes(random);
-  } else if (currencyId === 'alteration') {
-    if (flask.rarity !== 'magic') return '改造石只能用于魔法药剂。';
-    flask.affixes = rollMagicAffixes(random);
-  } else if (currencyId === 'augment') {
-    if (flask.rarity !== 'magic') return '增幅石只能用于魔法药剂。';
-    if (flask.affixes.length >= 2) return '这瓶药剂已有两条词缀。';
-    const hasPrefix = flask.affixes.some(a => PREFIXES.some(d => d.id === a.id));
-    flask.affixes.push(rollAffix(random, hasPrefix ? SUFFIXES : PREFIXES, flask.affixes.map(a => a.id)));
-  } else if (currencyId === 'scour') {
-    if (flask.rarity === 'normal') return '这瓶药剂已经是普通的了。';
-    flask.rarity = 'normal'; flask.affixes = [];
-  } else if (currencyId === 'bauble') {
-    if (flask.quality >= 20) return '药剂品质已满。';
-    flask.quality++;
-  } else return '这种通货不能用于药剂。';
-  flask.name = flaskName(flask);
-  return null;
+  return craftMagicItem(flask, currencyId, random,
+    {label: '药剂', prefixes: PREFIXES, suffixes: SUFFIXES, nameOf: flaskName});
 }
-export const FLASK_CRAFT_CURRENCIES = ['transmute', 'alteration', 'augment', 'scour', 'bauble'];
+export const FLASK_CRAFT_CURRENCIES = [...MAGIC_CRAFT_CURRENCIES];

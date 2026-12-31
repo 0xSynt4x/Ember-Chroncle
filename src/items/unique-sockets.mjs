@@ -1,6 +1,6 @@
 import {baseDefinition} from './item-bases.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
-import {createSocketLayout, resizeSocketLayout, validateSocketLayout} from './socket-layout.mjs';
+import {createSocketLayout, resizeSocketLayout, validateSocketLayout, hasExactSocketLayoutFields, fullLinkGroups} from './socket-layout.mjs';
 
 const definitions = new Map(POB_UNIQUES.filter(def => def.socketRules).map(def => [def.id, def.socketRules]));
 
@@ -38,12 +38,13 @@ export function syncAbyssJewels(item) {
     delete item.subsumedModifiers;
     return;
   }
+  const resized = (previous, keep) =>
+    Array.from({length: count}, (_, i) => keep(previous[i]));
   const previous = Array.isArray(item.abyssJewels) ? item.abyssJewels : [];
-  item.abyssJewels = Array.from({length: count}, (_, i) =>
-    typeof previous[i] === 'string' ? previous[i] : null);
+  item.abyssJewels = resized(previous,
+    value => typeof value === 'string' ? value : null);
   if (Array.isArray(item.subsumedModifiers)) {
-    item.subsumedModifiers = Array.from({length: count}, (_, i) =>
-      item.subsumedModifiers[i] ?? null);
+    item.subsumedModifiers = resized(item.subsumedModifiers, value => value ?? null);
     if (item.subsumedModifiers.every(mod => !mod)) delete item.subsumedModifiers;
   }
 }
@@ -54,8 +55,7 @@ export function syncUniqueSockets(item) {
   syncAbyssJewels(item);
   const previous = item.sockets;
   if (previous !== undefined) {
-    const fields=previous&&typeof previous==='object'&&!Array.isArray(previous)?Object.keys(previous).sort():[];
-    if(fields.length!==3||fields[0]!=='colors'||fields[1]!=='gemIds'||fields[2]!=='linkGroups')throw Error('插槽或连接无效。');
+    if(!hasExactSocketLayoutFields(previous))throw Error('插槽或连接无效。');
     const previousLimit=Array.isArray(previous?.colors)?previous.colors.length:-1;
     validateSocketLayout(previous,previousLimit);
   }
@@ -80,12 +80,12 @@ export function syncUniqueSockets(item) {
   if (previous&&previous.colors.length!==count) resizeSocketLayout(item,count);
   if (!previous) {
     const fullyLinked=rule.locked||!hadSockets;
-    const linkGroups=fullyLinked?[Array.from({length:count},(_,index)=>index)]:undefined;
+    const linkGroups=fullyLinked?fullLinkGroups(count):undefined;
     item.sockets=createSocketLayout(colors,linkGroups);
   } else {
     item.sockets.colors=colors;
     if (rule.locked||!hadSockets) {
-      item.sockets.linkGroups=[Array.from({length:count},(_,index)=>index)];
+      item.sockets.linkGroups=fullLinkGroups(count);
     }
   }
   validateSocketLayout(item.sockets,rule.limit);

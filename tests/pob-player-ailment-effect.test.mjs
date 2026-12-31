@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {TREE_NODES} from '../src/core/data.mjs';
 import {advanceGame,deserializeGame,getStats,perform,serializeGame} from '../src/core/engine.mjs';
 import {inflictPlayerAilment,inflictPlayerBleeding,newPlayerAilments,playerAilmentEffect} from '../src/combat/player-ailments.mjs';
-import {mapModValue} from '../src/game/map-risk.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 import {createTestGame} from './helpers.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
@@ -23,7 +22,7 @@ function mapReady(seed,layout) {
   state.zoneId = state.highestZone = state.bosses.length-1;
   state.bosses.fill(1);
   const map = generateMap(state,6,'magic',layout);
-  map.mods = [{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
+  map.mods = [{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}];
   state.maps.push(map);
   assert.ok(perform(state,'map-start',{id:map.id}).ok);
   advanceGame(state,.25);

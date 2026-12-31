@@ -2,10 +2,9 @@ import {SLOTS,STAT_NAMES,RATIO_STATS,CURRENCIES,SKILLS,SUPPORTS} from '../core/d
 import {previewSwap,isRingSlot,equipmentTarget,wearRequirements,wearRequirementStats,compatibleHands} from '../core/engine.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {gearStats,catalystEnhancedAffix,catalystEnhancedImplicits,catalystEnhancedCorruptionMods,catalystEnhancedUniqueItem,catalystFixedUniqueLines} from './equipment-stats.mjs';
-import {socketBoardHtml, socketOverlayHtml} from '../ui/socket-board.mjs';
+import {socketBoardHtml} from '../ui/socket-board.mjs';
 import {WEAPON_TYPES} from '../core/class-rules.mjs';
-import {gearArt} from '../ui/gear-art.mjs';
-import {equipmentPaperDollHtml, equipmentItemCellHtml} from '../ui/paper-doll.mjs';
+import {equipmentPaperDollHtml, equipmentItemCellHtml, equipmentArtHtml} from '../ui/paper-doll.mjs';
 import {legendFor} from './legends.mjs';
 import {pobUniqueLines,pobUniqueDefinition} from './pob-uniques.mjs';
 import {eldritchDetails,hasEldritch} from './pob-eldritch.mjs';
@@ -23,13 +22,15 @@ const displayQuality=i=>catalystApplies(i)?i.catalyst.quality
 const QUALITY_ENCHANT_TEXT=Object.fromEntries(QUALITY_ENCHANTS.map(e=>[e.id,e.desc]));
 import {modifierGroups} from './affix-groups.mjs';
 import {vendorValue,gainsText} from './vendor.mjs';
-import {BAG_COLS,BAG_ROWS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,bagCells,ensureGridLayout} from '../ui/bag-grid.mjs';
-import {itemSize,organizeGrid,effectiveBagLimit} from './grid-layout.mjs';
+import {BAG_COLS,BAG_ROWS,STASH_COLS,stashDisplayRows,bagLayout,stashLayout,bagPageCount,stashPageCount,bagOccupiedCells,bagCells,ensureGridLayout,gridPlacementStyle} from '../ui/bag-grid.mjs';
+import {itemSize,organizeGrid,effectiveBagLimit,equippedSlotOf} from './grid-layout.mjs';
 import {abyssSocketCount,socketedAbyssJewels,jewelInAbyssSocket,ABYSS_EYE_NAMES} from '../game/abyss.mjs';
 import {jewelName,jewelLines} from '../game/jewels.mjs';
 import {requirementLineHtml} from '../ui/gem-display.mjs';
 import {itemDisplayName, translatedModText, officialModLine, modNameZh} from './equipment-text.mjs';
-import {hasSocketedGems} from './socket-layout.mjs';
+import {sellBlockReason} from './sell-eligibility.mjs';
+import {essenceNameZh} from './essence-names.mjs';
+export {essenceNameZh};
 
 const rarity={unique:'传奇',rare:'稀有',magic:'魔法',normal:'普通'};
 const slotName=id=>SLOTS.find(s=>s.id===id)?.name;
@@ -61,13 +62,6 @@ const oneHanded=item=>item.slot==='weapon'&&!baseDefinition(item).twoHanded;
 const mapInfluences={shaper:'塑界者',elder:'裂界者'};
 export function influenceName(id){
   return mapInfluences[id]||CURRENCIES.find(c=>c.id===id)?.name.replace('的崇高石','')||id;
-}
-const ESSENCE_TIER_ZH={Whispering:'低语',Muttering:'呢喃',Weeping:'哀泣',Wailing:'悲鸣',Screaming:'尖啸',Shrieking:'咆哮',Deafening:'震耳'};
-const ESSENCE_TYPE_ZH={Hatred:'憎恨',Woe:'悲伤',Greed:'贪婪',Contempt:'蔑视',Sorrow:'悲哀',Anger:'愤怒',Torment:'折磨',Fear:'恐惧',Suffering:'苦难',Rage:'狂怒',Wrath:'愤怒',Doubt:'疑虑',Anguish:'痛苦',Loathing:'厌恶',Spite:'怨恨',Zeal:'热忱',Misery:'苦难',Dread:'恐惧',Scorn:'轻蔑',Envy:'嫉妒',Hysteria:'歇斯底里',Insanity:'疯狂',Horror:'恐惧',Delirium:'谵妄'};
-export function essenceNameZh(name){
-  const m=/^(?:(\w+) )?Essence of (\w+)$/.exec(name||'');
-  if(!m)return '精华';
-  return `${m[1]?ESSENCE_TIER_ZH[m[1]]||'':''}${ESSENCE_TYPE_ZH[m[2]]||''}精华`;
 }
 function sourceName(def,influence=def.influence){
   if(influence)return `势力 · ${influenceName(influence)}`;
@@ -193,13 +187,10 @@ export function bagCard(s,i,esc,preferred){
   const highlights=i.uniqueId?[...implicit,...pobUniqueLines(catalystEnhancedUniqueItem(i)).filter(line=>line.mapped).map(line=>line.text)]:
     [...mods(i).sort((a,b)=>a.tier-b.tier).map(a=>isUnrevealedVeiled(a)?'隐匿词缀':pobModText(catalystEnhancedAffix(i,a))),...implicit,...baseLines(i).map(label)];
   return `<button class="item-card loot ${i.rarity}" data-hover-item data-id="${esc(i.id)}" ${levelOnly?`data-level="${required.level}"`:''}>
-    <span class="relic">${gearArt(i)}${socketOverlayHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${displayQuality(i)?` · +${displayQuality(i)}%`:''}</small>
+    <span class="relic">${equipmentArtHtml(s,i)}</span><span class="loot-copy"><b>${esc(itemDisplayName(i,legendFor(i)))}</b><small>${kind(i)} · ${rarity[i.rarity]} · 物等 ${i.level}${displayQuality(i)?` · +${displayQuality(i)}%`:''}</small>
     <span>${esc(highlights.slice(0,2).join(' · ')||'无额外属性')}</span>${issue?`<em>${esc(issue)}</em>`:''}${special.length?`<small class="gold">${esc(special.join(' · '))}</small>`:''}</span></button>`;
 }
 export function emptyBag(s){return `<div class="empty-state">${s.inventory.length?'无匹配<button class="text-btn" data-action="bag-reset">清空</button>':'空<button class="text-btn" data-view="explore">探索</button>'}</div>`;}
-// Paper-doll slot dimensions only; bag/stash footprints come from
-// itemSize() in grid-layout.mjs (per base type, PoE1 sizes).
-export const SLOT_SIZE={weapon:[2,4],offhand:[2,4],helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],amulet:[1,1],ring1:[1,1],ring2:[1,1],ring:[1,1]};
 export function gridCell(s,i,esc,preferred,pos,reqCache){
   const {w,h}=itemSize(i);
   let stats;
@@ -211,7 +202,7 @@ export function gridCell(s,i,esc,preferred,pos,reqCache){
     stats=reqCache.get(key);
     var ok=wearRequirements(s,i,slot,stats).ok;
   }else var {ok}=wearRequirements(s,i,preferred);
-  const place=pos?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`:`grid-column:span ${w};grid-row:span ${h}`;
+  const place=gridPlacementStyle(pos,w,h);
   const cell=equipmentItemCellHtml(s,i,{esc,className:'grid-item',suffixClass:ok?'':'unusable',attrs:`data-drag-id="${esc(i.id)}" data-hover-item data-id="${esc(i.id)}"`,ariaLabel:`${itemDisplayName(i,legendFor(i))}${ok?'':'，需求未满足'}`,extra:`${!ok?'<small class="req-mark" aria-hidden="true">!</small>':''}${displayQuality(i)?`<small>+${displayQuality(i)}%</small>`:''}`});
   return `<span class="grid-cell-wrap" data-id="${esc(i.id)}" style="${place}">${cell}</span>`;
 }
@@ -499,7 +490,7 @@ function abyssSocketPanel(s,i,esc){
 // detail card (detail=true) stays single-item with affix guide/actions;
 // advanced=true is the hover card with expanded roll ranges.
 export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
-  const equipped=Object.keys(s.equipment).find(k=>s.equipment[k]?.id===i.id);
+  const equipped=equippedSlotOf(s,i.id);
   const slot=equipped||equipmentTarget(s,i,preferred),name=slotName(slot),id=esc(i.id);
   const pool=detail&&!i.uniqueId?pobModsForItem(i):undefined;
   const swap=equipped?null:previewSwap(s,i,slot);
@@ -519,6 +510,6 @@ export function itemDetail(s,i,preferred,esc,{detail=false,advanced=false}={}){
   const full=s.inventory.length>=effectiveBagLimit(s);
   const inStash=(s.stash||[]).some(x=>x.id===i.id),inBag=s.inventory.some(x=>x.id===i.id);
   const stashBtn=inStash?`<button class="btn" data-action="stash-take" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'取出'}</button>`:inBag?`<button class="btn" data-action="stash-put" data-id="${id}">存入仓库</button>`:'';
-  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${i.protected||hasSocketedGems(i)?'disabled':''}>${hasSocketedGems(i)?'镶有宝石不可出售':`出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}`}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.ok?'':'disabled'}>装备到${name}</button>`}`;
+  const actions=`${stashBtn}${equipped?'':`<button class="btn" data-action="protect" data-id="${id}" aria-pressed="${!!i.protected}">${i.protected?'解锁':'锁定'}</button>${inStash?'':`<button class="btn" data-action="salvage" data-id="${id}" ${sellBlockReason(i)?'disabled':''}>${sellBlockReason(i)==='socketed'?'镶有宝石不可出售':`出售 · ${esc(gainsText(vendorValue([i]).gains)||'无收益')}`}</button>`}`}<button class="btn" data-action="open-craft" data-id="${id}">工坊</button>${equipped?`<button class="btn primary" data-action="unequip" data-id="${id}" ${full?'disabled':''}>${full?'行囊已满':'卸下'}</button>`:`<button class="btn primary" data-action="equip" data-id="${id}" data-slot="${slot}" ${swap.ok?'':'disabled'}>装备到${name}</button>`}`;
   return {title:name,html,actions};
 }

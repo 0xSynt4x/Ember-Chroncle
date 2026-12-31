@@ -2,6 +2,7 @@ import {TREE_NODES} from './talent-tree.mjs';
 import {MASTERY_TYPES, MASTERY_CLUSTERS} from '../data/pob-mastery-data.mjs';
 import {passiveStats} from '../data/pob-passive-effects.mjs';
 import {MASTERY_EFFECT_OVERRIDES, MASTERY_UNIMPLEMENTED} from '../game/mastery-effects.mjs';
+import {currencyBalance,spendCurrency} from '../items/currency-wallet.mjs';
 
 // Original 3.19 mastery rule: each notable cluster (tree group) with a
 // mastery node has exactly one mastery of that node's type; allocating it
@@ -92,8 +93,8 @@ export function specialize(s,group,effectId,freePoints=0){
   const current=s.masteries?.[group];
   if(current===effect.effect)return {ok:false,message:'已选择这项专精。'};
   if(current===undefined&&freePoints<1)return {ok:false,message:'分配专精需要 1 点天赋。'};
-  if(current!==undefined&&s.currency.regret<1)return {ok:false,message:'更换专精需要 1 颗后悔石。'};
-  if(current!==undefined)s.currency.regret--;
+  if(current!==undefined&&currencyBalance(s,'regret')<1)return {ok:false,message:'更换专精需要 1 颗后悔石。'};
+  if(current!==undefined)spendCurrency(s,'regret',1);
   s.masteries={...s.masteries,[group]:effect.effect};
   return {ok:true,message:`${cluster.mastery.name}：${effect.text}`};
 }

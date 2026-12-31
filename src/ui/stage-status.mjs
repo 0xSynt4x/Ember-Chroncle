@@ -1,5 +1,4 @@
-import {MAP_MODS} from '../core/data.mjs';
-import {mapRiskText} from '../game/map-risk.mjs';
+import {mapModDef,mapRiskText} from '../game/map-risk.mjs';
 import {enemyCritMultiplier} from '../combat/player-ailments.mjs';
 import {mitigationText} from './defense-view.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS} from '../skills/pob-persistent-effect-rules.mjs';
@@ -27,8 +26,8 @@ const AILMENTS=[
 function mapModsPop(s,stats,icon){
   const map=s.activeMap?.item;
   const mods=map?.mods.map(mod=>{
-    const def=MAP_MODS.find(entry=>entry.id===mod.id);
-    return def?`<li><b>${esc(def.name)}</b><span>${esc(mapRiskText(map,def,mod.value))}</span></li>`:'';
+    const def=mapModDef(mod.id);
+    return def?`<li><b>${esc(def.name)}</b><span>${esc(mapRiskText(map,mod))}</span></li>`:'';
   }).filter(Boolean)||[];
   return `<div class="stage-pop-head">${icon('mountain')}<strong>${map?`T${map.tier} · ${esc(map.name)}`:'地图词缀'}</strong></div>
     ${mods.length?`<ul class="stage-mod-list">${mods.join('')}</ul>`:'<p class="stage-pop-empty">无词缀</p>'}

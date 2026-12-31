@@ -13,7 +13,8 @@ const labels = {ignite:'点燃', freeze:'冰冻', chill:'冰缓', shock:'感电'
 const specificDurationStats = {ignite:'igniteDurationTakenPct', freeze:'freezeDurationTakenPct', chill:'chillDurationTakenPct', shock:'shockDurationTakenPct'};
 const effectLimits = {chill:.3, shock:.5};
 export const newPlayerAilments = () => ({ignite:0, rate:0, freeze:0, chill:0, chillEffect:0, shock:0, bleeds:[]});
-const hasEmpoweredMap = s => s.activeMap?.item?.mods?.some(mod => mod.id === 'empowered') === true;
+// Empowered (3.19 map pool) settles through stats.enemyAilmentChance.
+const hasEmpoweredMap = (s,stats) => (stats?.enemyAilmentChance||0)>0;
 const probability = (value, name) => {
   if (!Number.isFinite(value) || value < 0) throw Error(`角色${name}无效。`);
   // PoE chance modifiers add together. Once the total reaches certainty,
@@ -91,7 +92,7 @@ export function inflictPlayerAilment(s, stats, raw, suppressed, random,
   // (ignite / bleed here; chill/freeze/shock are non-damaging).
   const blindedNoDamaging = stats.blindedEnemyNoDamagingAilments &&
     s.enemy?.blindUntil > s.elapsed;
-  const empowered = hasEmpoweredMap(s);
+  const empowered = hasEmpoweredMap(s,stats);
   // forceChance: Sign of the Sin Eater already rolled the ailment
   // against the ally; it lands on the player instead (immunity and
   // avoidance below still apply).

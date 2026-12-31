@@ -120,11 +120,15 @@ const mainArt = {
 export const isQuiver = item =>
   item?.slot === 'offhand' && (item.type === 'Quiver' || baseDefinition(item)?.type === 'Quiver');
 
-export function gearArt(item) {
-  const real = gearIconImg(item);
-  if (real) return real;
+// Hand-drawn fallback art, the single missing-icon path for gear:
+// real icon (poe-icon.mjs gearIconImg: unique > base) wins in gearArt
+// below; only when no real art was fetched does this priority apply —
+// named ring art > default ring, quiver > shield (offhand), weapon
+// type art, slot art, then the generic relic.
+const RING_SLOTS = new Set(['ring', 'ring1', 'ring2']);
+function fallbackGearArt(item) {
   const slot = item?.slot;
-  if (slot === 'ring' || slot === 'ring1' || slot === 'ring2') {
+  if (RING_SLOTS.has(slot)) {
     return rings.get(item.baseName ?? item.name) ?? defaultRing;
   }
   if (slot === 'offhand') return isQuiver(item) ? armorArt.quiver : armorArt.shield;
@@ -132,9 +136,13 @@ export function gearArt(item) {
   return typeof art === 'string' ? art : relic;
 }
 
-// Small line-icon names (paths live in app.mjs) for mini slots and item rows.
-// Weapon names come from WEAPON_TYPES so each class of weapon keeps its own
-// glyph; bag rings carry slot 'ring', equipped ones 'ring1'/'ring2'.
+export const gearArt = item => gearIconImg(item) || fallbackGearArt(item);
+
+// Small line-icon names (paths live in app.mjs — that table is outside
+// this module) for mini slots and item rows. One resolver, explicit
+// priority: weapon type glyph (from WEAPON_TYPES, so each class of
+// weapon keeps its own glyph) > quiver > slot glyph > 'gem'. Bag rings
+// carry slot 'ring', equipped ones 'ring1'/'ring2'.
 const slotIcons = {weapon:'sword',offhand:'shield',helmet:'helmet',body:'body',
   gloves:'gloves',boots:'boots',belt:'belt',amulet:'amulet',ring:'ring',ring1:'ring',ring2:'ring'};
 export const slotIconName = id => slotIcons[id] || 'gem';

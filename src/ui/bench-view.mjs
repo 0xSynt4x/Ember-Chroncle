@@ -4,6 +4,7 @@ import {benchRecipes, craftedAffixes, craftedLimit, REMOVE_CRAFTED_COST, META_GR
 import {pobModText} from '../items/pob-mods.mjs';
 import {CURRENCIES} from '../core/data.mjs';
 import {currencyIcon} from './poe-icon.mjs';
+import {tipWrapHtml} from './equipment-hover.mjs';
 
 const currencyName = id => CURRENCIES.find(c => c.id === id)?.name || id;
 export const costText = cost =>
@@ -25,12 +26,12 @@ export function benchView(s, item, esc) {
   const recipes = benchRecipes(s, item);
   const group = (title, list) => list.length ? `<h3 class="bench-group"><span>${title}</span><i aria-hidden="true"></i><b>${list.length}</b></h3>
     <div class="bench-recipes">${list.map(({mod, cost, text, blocked, unmapped}) =>
-      `${blocked ? `<span class="tip-wrap" data-tip="${esc(blocked)}">` : ''}<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
+      tipWrapHtml(blocked,`<button type="button" class="bench-recipe" data-action="bench" data-id="${esc(item.id)}" data-mod="${esc(mod.id)}"
         ${blocked ? `disabled aria-label="${esc(text)}，${esc(blocked)}"` : `aria-label="${esc(text)}，${esc(costText(cost))}"`}>
         <span class="bench-recipe-gem" aria-hidden="true"></span>
         <span class="bench-recipe-text">${esc(text)}${unmapped ? ' · 未结算' : ''}</span>
         ${costChips(cost, esc)}
-      </button>${blocked ? '</span>' : ''}`).join('')}</div>` : '';
+      </button>`)).join('')}</div>` : '';
   const pips = Array.from({length: Math.max(limit, crafted.length)}, (_, i) =>
     `<span class="bench-pip${i < crafted.length ? ' filled' : ''}" aria-hidden="true"></span>`).join('');
   const current = `<div class="bench-current">

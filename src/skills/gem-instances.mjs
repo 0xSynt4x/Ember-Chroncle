@@ -7,6 +7,7 @@ import {validateSocketLayout} from '../items/socket-layout.mjs';
 import {RETALIATION_DISCARDED_IDS,WIRED_GEM_IDS} from './gem-scope.mjs';
 import {isRecord} from '../core/util.mjs';
 import {allocateEntityId} from '../core/entity-ids.mjs';
+import {post319GemVersion} from '../data/version-exclusions.mjs';
 
 // Keep the instance layer independent of engine, systems and socket operations.
 // Static catalog entries extend the runtime definitions as the catalog grows.
@@ -114,11 +115,19 @@ export function isGemAvailable(definitionId) {
 // carry no suffix and leaked into the drop pool and catalog.
 const SEALED_GEM_VARIANTS = new Set(['transfigured', 'awakened', 'alternate-quality']);
 export function isSealedGemVariant(definitionId) {
-  if (/-alt-[xy]$/.test(definitionId ?? '')) return true;
+  if (/-alt-[xyz]$/.test(definitionId ?? '')) return true;
   const definition = definitionsById.get(definitionId);
   if (!definition) return false;
   if ((definition.variantTypes ?? []).some(type => SEALED_GEM_VARIANTS.has(type))) return true;
   return (definition.tags ?? []).some(tag => tag === 'awakened' || tag === 'transfigured');
+}
+
+// One acquisition gate for every entrance (drop/shop/starter/direct
+// create): available phase, not a sealed variant, not post-3.19.
+// Owned sealed copies stay socketable; this only gates new copies.
+export function isGemAcquireable(definitionId){
+  return isGemAvailable(definitionId)&&!isSealedGemVariant(definitionId)
+    &&!post319GemVersion(definitionId);
 }
 
 /** Return this definition's existing training cap, or null when it is unknown. */

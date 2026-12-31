@@ -3,26 +3,20 @@
 // it exists only in the held slot until drop commits or cancel restores.
 // The UI stages it back into a container only for the synchronous data
 // action that commits the drop, then clears or re-holds the swap piece.
-import {settleItem} from '../items/grid-layout.mjs';
+import {settleItem,allEquipment,locateItem,removeItem} from '../items/grid-layout.mjs';
 
 const removeById=(list,id)=>{
   if(!Array.isArray(list))return null;
   const index=list.findIndex(item=>item?.id===id);
   return index<0?null:{item:list.splice(index,1)[0],index};
 };
-const allEquipment=state=>[
-  ...Object.values(state.equipment||{}).filter(Boolean),
-  ...(state.inventory||[]),...(state.stash||[]),
-];
-
 export function beginHeld(state,source){
   if(!state||!source?.id)return null;
   if(source.kind==='gem'){
     const instance=state.gemInstances?.[source.id]||state.sharedGemInstances?.[source.id];
     if(!instance)return null;
     if(source.from==='socket'){
-      const item=allEquipment(state).find(candidate=>candidate.id===source.itemId)
-        ||Object.values(state.equipment||{}).find(candidate=>candidate?.id===source.itemId);
+      const item=allEquipment(state).find(candidate=>candidate.id===source.itemId);
       const index=Number(source.index);
       if(!item||item.sockets?.gemIds?.[index]!==source.id)return null;
       item.sockets.gemIds[index]=null;
@@ -55,8 +49,7 @@ export function beginHeld(state,source){
     return found?{kind:'flask',id:source.id,item:found.item,
       origin:{type:'bag',index:found.index,pos:found.item.pos?{...found.item.pos}:null}}:null;
   }
-  const equipSlot=Object.keys(state.equipment||{})
-    .find(slot=>state.equipment[slot]?.id===source.id);
+  const equipSlot=locateItem(state,source.id,{containers:['equip']})?.slot;
   if(equipSlot){
     const item=state.equipment[equipSlot];
     state.equipment[equipSlot]=null;
@@ -126,12 +119,8 @@ export function stageHeld(state,held){
 }
 export function unstageHeld(state,held){
   if(!held||held.kind==='gem')return;
-  for(const list of [state.inventory,state.stash,state.flaskBag,state.maps])
-    removeById(list,held.id);
-  for(const slot of Object.keys(state.equipment||{}))
-    if(state.equipment[slot]?.id===held.id)state.equipment[slot]=null;
-  for(const slot of state.flasks||[])
-    if(slot.flask?.id===held.id)slot.flask=null;
+  removeById(state.maps,held.id);
+  removeItem(state,held.id);
 }
 
 // Save-time guard: one physical entity, one container. Later copies of

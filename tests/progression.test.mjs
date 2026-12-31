@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CURRENCIES,MAP_MODS,VERSION} from '../src/core/data.mjs';
+import {CURRENCIES,VERSION} from '../src/core/data.mjs';
+import {mapModDef,validMapModInstance} from '../src/game/map-risk.mjs';
 import {perform,getStats,advanceGame,generateItem,serializeGame,deserializeGame,claimOffline} from '../src/core/engine.mjs';
 import {pobSpecialModsForItem,makePobMod,validatePobMod} from '../src/items/pob-mods.mjs';
 import {createTestGame as createGame} from './helpers.mjs';
@@ -91,15 +92,18 @@ test('map crafting shares rarity rules, bounded quality and unique risk/reward m
   for(let i=0;i<4;i++)assert.ok(perform(s,'map-craft',{id:map.id,currency:'chisel'}).ok);assert.equal(map.quality,20);
   assert.ok(perform(s,'map-craft',{id:map.id,currency:'alchemy'}).ok);assert.equal(map.rarity,'rare');assert.ok(map.mods.length>=4&&map.mods.length<=6);assert.equal(new Set(map.mods.map(m=>m.id)).size,map.mods.length);
   const ids=map.mods.map(m=>m.id);assert.ok(perform(s,'map-craft',{id:map.id,currency:'divine'}).ok);assert.deepEqual(map.mods.map(m=>m.id),ids);assert.ok(mapBonuses(s,map).quantity>.5);
-  for(const mod of map.mods){const d=MAP_MODS.find(d=>d.id===mod.id);const lo=Math.min(...d.bands.map(b=>b[0])),hi=Math.max(...d.bands.map(b=>b[1]));assert.ok(mod.value>=lo&&mod.value<=hi,mod.id);}
+  for(const mod of map.mods){assert.ok(mapModDef(mod.id),mod.id);assert.ok(validMapModInstance(mod),mod.id);}
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));const before=structuredClone(s);assert.equal(perform(s,'map-craft',{id:map.id,currency:'whetstone'}).ok,false);assert.deepEqual(s,before);
 });
-test('forty encounters complete a map and refund same tier',()=>{
-  // 2026-12-27 首领节奏定版：地图每 40 场一个首领、40 场完成。
-  const s=endgame(),map=s.maps[0];perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
+test('forty encounters complete a map without refund, completion bonus recorded',()=>{
+  // 2026-12-31: no same-tier refund; sustain is map drops in-map.
+  const s=endgame(),map=s.maps[0],layout=map.layout;perform(s,'map-craft',{id:map.id,currency:'alchemy'});perform(s,'map-start',{id:map.id});
+  const stockBefore=s.maps.length;
   for(let i=0;i<39;i++)finishEncounter(s);assert.equal(s.activeMap.kills,39);finishEncounter(s);
-  assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);assert.ok(s.maps.some(m=>m.tier===1));
-  const next=s.maps.find(m=>m.tier===1);perform(s,'map-start',{id:next.id});for(let i=0;i<40;i++)finishEncounter(s);assert.equal(s.activeMap,null);
+  assert.equal(s.activeMap,null);assert.equal(s.mapCompletions[0],true);
+  assert.ok(s.mapCompletionLayouts.includes(layout));
+  assert.ok(s.maps.length<=stockBefore+40,'only in-map drops may add maps');
+  const next=s.maps.find(m=>m.tier===1);assert.ok(next);perform(s,'map-start',{id:next.id});for(let i=0;i<40;i++)finishEncounter(s);assert.equal(s.activeMap,null);
 });
 test('automatic map chaining and offline combat are frame-identical',()=>{
   const a=endgame();
@@ -119,11 +123,11 @@ test('six deaths exhaust the consumed map and recovery cannot create portals',()
 test('map storage stays bounded and protects higher-tier maps from low-tier overflow',()=>{
   const s=endgame();s.maps=Array.from({length:48},()=>generateMap(s,10));const ids=s.maps.map(m=>m.id);assert.equal(storeMap(s,generateMap(s,1)),false);assert.deepEqual(s.maps.map(m=>m.id),ids);assert.ok(storeMap(s,generateMap(s,16)));assert.equal(s.maps.length,48);assert.ok(s.maps.some(m=>m.tier===16));
 });
-test('automatic map chaining reserves its refund even when higher-tier maps fill the warehouse',()=>{
-  const s=endgame();s.maps=[generateMap(s,1)];s.autoMaps=true;perform(s,'map-start',{id:s.maps[0].id});
-  while(s.maps.length<47)storeMap(s,generateMap(s,16));assert.equal(storeMap(s,generateMap(s,1)),false);
+test('automatic map chaining uses stock only, no refund reserve slot',()=>{
+  const s=endgame();s.maps=[generateMap(s,1),generateMap(s,1)];s.autoMaps=true;perform(s,'map-start',{id:s.maps[0].id});
+  while(s.maps.length<48)storeMap(s,generateMap(s,16));assert.equal(storeMap(s,generateMap(s,1)),false);
   const before=structuredClone(s);assert.equal(perform(s,'map-buy').ok,false);assert.deepEqual(s,before);
-  s.activeMap.kills=39;finishEncounter(s);assert.ok(s.activeMap);assert.equal(s.activeMap.item.tier,1);assert.ok(s.maps.length<=47);
+  s.activeMap.kills=39;finishEncounter(s);assert.ok(s.activeMap);assert.equal(s.activeMap.item.tier,1);assert.ok(s.maps.length<=48);
   assert.doesNotThrow(()=>deserializeGame(serializeGame(s)));
 });
 test('new-format map and gem progression round trips without migration',()=>{

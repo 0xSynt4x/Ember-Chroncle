@@ -11,14 +11,18 @@
 //    detail; currency/gem/material recipes execute from the guide,
 //    item recipes auto-stage their inputs into the sell window.
 import {shopCatalog,ownedGemCount,SHOP_ATTRIBUTES,SHOP_CURRENCIES} from '../items/shop.mjs';
-import {currencyName,vendorValue,gainsText} from '../items/vendor.mjs';
+import {currencyName,gainsText} from '../items/vendor.mjs';
 import {gemWarehouseFull} from '../skills/gem-instances.mjs';
-import {gemDisplayModel,gemTagZh,requirementMetaHtml} from './gem-display.mjs';
+import {gemDisplayModel,requirementMetaHtml,gemCardHtml} from './gem-display.mjs';
 import {gemIcon,currencyIcon,gearIconImg,flaskIcon,leagueIcon,
   uniqueIcon,uniqueIconByEnglish,flaskBaseIcon,baseIcon} from './poe-icon.mjs';
 import {vendorRecipeStatus,stagedOffer} from '../items/vendor-recipes.mjs';
 import {itemSize} from '../items/grid-layout.mjs';
-import {hasSocketedGems} from '../items/socket-layout.mjs';
+import {gridPlacementStyle} from './bag-grid.mjs';
+import {equipmentArtHtml} from './paper-doll.mjs';
+import {gemDiscHtml} from './socket-board.mjs';
+import {GEM_DEFINITIONS} from '../skills/gem-instances.mjs';
+import {sellBlockReason} from '../items/sell-eligibility.mjs';
 import {escHtml as esc} from '../core/util.mjs';
 
 const attrClass={red:'red',green:'green',blue:'blue',none:'white'};
@@ -52,7 +56,7 @@ function gemCard(s,entry,icon){
   return `<button type="button" class="shop-gem attr-${attrClass[entry.attribute.id]}${afford&&!warehouseFull?'':' cant-afford'}"
     data-action="shop-buy" data-id="${esc(entry.id)}" data-shop-gem="${esc(entry.id)}"
     aria-label="购买${esc(entry.name)}，Lv.${entry.unlockLevel}，${entry.kind==='skill'?'主动':'辅助'}，${esc(entry.price.text)}${owned?`，持有 ${owned}`:''}${note?`，${note}`:''}">
-    <span class="shop-gem-disc" aria-hidden="true">${gemIcon(entry.id)||icon(entry.icon)}</span>
+    ${gemDiscHtml({definitionId:entry.id,level:1},GEM_DEFINITIONS[entry.id]||entry,{small:true})}
     ${owned?`<span class="shop-gem-owned" aria-hidden="true">${owned}</span>`:''}
   </button>`;
 }
@@ -61,17 +65,13 @@ export function shopGemTip(s,entry,icon=()=>'',stats){
   const model=gemDisplayModel(entry.id,{level:1,name:entry.name,description:entry.description,tags:entry.tags});
   const have=s.currency[entry.price.currency]||0;
   const owned=ownedGemCount(s,entry.id);
-  const chips=(model?.tags?.length?model.tags:entry.tags).map(tag=>`<span class="gem-chip">${esc(gemTagZh(tag))}</span>`).join('');
   const meta=requirementMetaHtml(model,{level:s.level,strength:stats?.strength,dexterity:stats?.dexterity,intelligence:stats?.intelligence},esc);
-  return `<div class="gem-card">
-    <div class="hover-name" style="color:var(--gem-color,#cfc8b4)">${gemIcon(entry.id)||icon(entry.icon)}${esc(entry.name)}<span class="gem-card-level">等级1</span></div>
-    <div class="gem-chips">${chips}</div>
-    ${meta}
-    ${model?.description?`<p class="gem-effect">${esc(model.description)}</p>`:''}
-    ${model?.statLines.length?`<p class="gem-effect">${model.statLines.map(esc).join('<br>')}</p>`:''}
-    ${model?.qualityLines.length?`<div class="gem-card-note">${model.qualityLines.map(esc).join('<br>')}</div>`:''}
-    <div class="gem-card-status">${esc(entry.price.text)} · 持有 ${have}${owned?` · 已拥有 ${owned} 颗`:''}</div>
-  </div>`;
+  return gemCardHtml({
+    iconHtml:gemIcon(entry.id)||icon(entry.icon),name:entry.name,
+    nameStyle:'color:var(--gem-color,#cfc8b4)',levelText:'等级1',
+    tags:model?.tags?.length?model.tags:entry.tags,meta,model,
+    footer:`<div class="gem-card-status">${esc(entry.price.text)} · 持有 ${have}${owned?` · 已拥有 ${owned} 颗`:''}</div>`,
+  });
 }
 
 // filters: {attr:'all'|attribute id, kind:'skill'|'support', query}
@@ -105,17 +105,17 @@ export function shopView(s,filters,pendingSell,notice,icon=()=>''){
 }
 
 // ---- sell window ----------------------------------------------------
-function pieceSlot(item,{staged=false,inWindow=false,locked=false,action,icon}={}){
+function pieceSlot(s,item,{staged=false,inWindow=false,locked=false,action,icon}={}){
   const isFlask=!!item.baseId&&!item.slot;
   const {w,h}=inWindow?itemSize(item):{w:1,h:1};
-  const art=isFlask?flaskIcon(item):gearIconImg(item);
-  const socketed=!isFlask&&hasSocketedGems(item);
+  const art=isFlask?flaskIcon(item):equipmentArtHtml(s,item);
+  const socketed=!isFlask&&sellBlockReason(item)==='socketed';
   return `<button type="button" class="shop-piece rarity-${esc(item.rarity||'normal')}${staged&&!inWindow?' staged':''}${locked?' locked':''}"
     data-action="${action}" data-id="${esc(item.id)}" data-kind="${isFlask?'flask':'item'}"
     ${isFlask?`data-drag-flask="${esc(item.id)}"`:`data-drag-id="${esc(item.id)}"`}
-    ${inWindow?`style="grid-column:span ${w};grid-row:span ${h}"`:''}
+    ${inWindow?`style="${gridPlacementStyle(null,w,h)}"`:''}
     ${isFlask?`data-flask-tip="${esc(item.id)}"`:'data-hover-item'}
-    data-shop-price="${esc(socketed?'镶有宝石不可出售，先卸下宝石':gainsText(isFlask?stagedOffer([],[item]).gains:vendorValue([item]).gains))}"
+    data-shop-price="${esc(socketed?'镶有宝石不可出售，先卸下宝石':gainsText(isFlask?stagedOffer([],[item]).gains:stagedOffer([item],[]).gains))}"
     aria-label="${esc(item.name)}${locked?'，已锁定不可出售':socketed?'，镶有宝石不可出售，先卸下宝石':staged?'，已放入出售窗，点击拿起':'，放入出售窗'}">
     <span class="shop-piece-art">${art||icon(isFlask?'flask':'bag')}</span>
     ${locked?`<span class="shop-piece-lock">${icon('lock')}</span>`:''}
@@ -138,7 +138,7 @@ function sellWindowView(s,{stagedItemIds=[],stagedFlaskIds=[],notice='',icon=()=
     const w=d.w||1,h=d.h||1;
     return {area:w*h,html:`<span class="shop-offer-cell shop-offer-result"
       data-offer-recipe="${esc(m.recipe.id)}"
-      style="grid-column:span ${w};grid-row:span ${h}"
+      style="${gridPlacementStyle(null,w,h)}"
       data-tip="${esc(m.recipe.name)} → ${esc(m.recipe.result)}">${recipeIconHtml(d,icon)}${d.count>1?`<b>×${d.count}</b>`:''}</span>`};
   }));
   const gainCells=Object.entries(offer.gains).filter(([,n])=>n>0)
@@ -155,7 +155,7 @@ function sellWindowView(s,{stagedItemIds=[],stagedFlaskIds=[],notice='',icon=()=
       offerCells.map(c=>c.html),offerArea)}</div>
     <h3 class="shop-offer-label">你的出价</h3>
     <div class="shop-your-grid" aria-label="你的出价">${lattice(
-      staged.map(item=>pieceSlot(item,{staged:true,inWindow:true,
+      staged.map(item=>pieceSlot(s,item,{staged:true,inWindow:true,
         action:'shop-stage-toggle',icon})),
       staged.reduce((n,item)=>{const {w,h}=itemSize(item);return n+w*h;},0))}</div>
     ${notice?`<p class="shop-notice" role="alert">${esc(notice)}</p>`:''}

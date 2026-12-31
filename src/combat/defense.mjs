@@ -51,7 +51,9 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.fire+=stats?.enemyFireResistance||0;
   resistance.cold+=stats?.enemyColdResistance||0;
   resistance.lightning+=stats?.enemyLightningResistance||0;
-  resistance.chaos+=stats?.enemyChaosResistance||0;
+  resistance.chaos+=(stats?.enemyChaosResistance||0)+(stats?.mapMonsterChaosResist||0);
+  {const endurance=e?.mapCharges?.endurance||0;
+   if(endurance)for(const type of elements)resistance[type]+=.04*endurance;}
   if(stats?.enemyLightningResistanceSet!==undefined)
     resistance.lightning=stats.enemyLightningResistanceSet;
   if(stats?.enemyChaosResistanceSet!==undefined)
@@ -70,7 +72,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.fire+=combustion;
   // Crushed: 15% reduced physical damage reduction while crushedUntil
   // runs (same floor-at-zero model as Poacher's Mark above).
-  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)-cursePhysicalReductionLess(s,e)
+  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)+.04*(e?.mapCharges?.endurance||0)-cursePhysicalReductionLess(s,e)
     +(stats?.enemyPhysicalReductionPct||0)
     -(e?.crushedUntil>s.elapsed?.15:0));
   // Overwhelm subtracts percentage points from the TOTAL enemy physical
@@ -103,7 +105,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
       if(stats?.exposureMinimumPct)
         yourExposure[type]=Math.max(yourExposure[type],stats.exposureMinimumPct);
     }
-    resistance[type]-=Math.max(baseExposure,minionExposure,yourExposure[type]);
+    resistance[type]-=stats?.cannotExpose?0:Math.max(baseExposure,minionExposure,yourExposure[type]);
   }
   if(e?.curseGems){
     for(const k of [...elements,'chaos'])resistance[k]-=curseResistReduction(s,e,k);
@@ -146,14 +148,27 @@ export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,
       e.overpoweredUntil=s.elapsed+stats.overpoweredDurationMs/1000;
     if(blockChance){let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
       if((s.seed>>>0)/4294967296<blockChance)dealt=0;}
-    if(dealt>0&&fx.reflect&&!stats?.reflectImmune&&!(crit&&stats?.critReflectImmune)){
+    // Monster spell suppression (map mod): suppressed spell hits
+    // deal 50% less damage (3.19 suppression prevents 50%).
+    if(dealt>0&&!attackDamage&&stats?.mapSpellSuppression){
+      let x=s.seed|0;x^=x<<13;x^=x>>>17;x^=x<<5;s.seed=x>>>0||1;
+      if((s.seed>>>0)/4294967296<stats.mapSpellSuppression)dealt*=.5;
+    }
+    const mapReflectPhysical=stats?.mapReflectPhysical||0;
+    const mapReflectElemental=stats?.mapReflectElemental||0;
+    if(dealt>0&&(fx.reflect||mapReflectPhysical||mapReflectElemental)
+        &&!stats?.reflectImmune&&!(crit&&stats?.critReflectImmune)){
       const total=Object.values(parts||{}).reduce((a,v)=>a+Math.max(0,v||0),0)||1;
       const physicalShare=Math.max(0,parts?.physical||0)/total;
       const elementalShare=['fire','cold','lightning']
         .reduce((a,type)=>a+Math.max(0,parts?.[type]||0),0)/total;
       const reflectFactor=1-physicalShare*Math.min(1,stats?.reducedReflectedPhysicalDamageTakenPct||0)
         -elementalShare*Math.min(1,stats?.reducedReflectedElementalDamageTakenPct||0);
-      s.pendingThorns=(s.pendingThorns||0)+dealt*fx.reflect*Math.max(0,reflectFactor);
+      // Monster-mod reflect applies to the whole hit; map reflect
+      // applies per damage share (physical / elemental lines).
+      const reflected=fx.reflect+physicalShare*mapReflectPhysical
+        +elementalShare*mapReflectElemental;
+      s.pendingThorns=(s.pendingThorns||0)+dealt*reflected*Math.max(0,reflectFactor);
     }
   }
   if(dealt>0&&!kind&&stats?.elementalEquilibrium){

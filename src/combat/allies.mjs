@@ -1998,6 +1998,48 @@ function minionActionDamageParts(unit,action){
   return Object.fromEntries(MINION_DAMAGE_TYPES.map(type=>[type,damageTypes.includes(type)?share:0]));
 }
 
+// Shared minion hit chance: live action settlement and the panel
+// estimate read the same accuracy formula (resident ally-aura accuracy
+// included on both surfaces).
+export function minionHitChance(s,r,unit,action){
+  const attack=['melee','ranged','weapon'].includes(action.actionMode);
+  if(!attack||action.alwaysHits||unit.equipmentSnapshot?.global?.hitsCantBeEvaded)return 1;
+  const accuracy=unit.accuracy>0?unit.accuracy:3.4;
+  const equipment=unit.equipmentSnapshot;
+  const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
+    +(unit.kind==='totem'?0:(r.minionAccuracyFlat||0)+(r.allyAura?.accuracy||0));
+  const localAccuracyScaled=localAccuracy/
+    Math.max(100,100+(unit.actorLevel||s.level)*2);
+  return Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)
+    *(1+(r.minionAccuracyPct||0)+(r.placedBanner?.accuracyPct||0))));
+}
+// Shared minion action-speed pool: live army and panel estimate sum
+// the same increased-speed channels. Conditional windows (onslaught,
+// fresh meat, feeding frenzy, recent summon, whisper, arcane surge,
+// reaper buff) are passed in by live combat; the panel passes them
+// off, resident channels (ally aura, golem, support, virulence,
+// frenzy charges) count on both.
+export function minionSpeedFactor(s,r,unit,{actionSupport={},support={},
+  virulence=0,windows={}}={}){
+  const caster=unit.attackMode==='spell';
+  const supportModeSpeed=(actionSupport.repeatKind
+    ?actionSupport.repeatKind===unit.attackMode
+    :(caster||unit.attackMode==='melee'))?actionSupport.speed:1;
+  return (1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)
+    +(windows.onslaught||0)
+    +(caster?r.allyAura?.castSpeed||0:r.allyAura?.attackSpeed||0)
+    +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)
+    +(caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)
+    +(windows.recentSummon?r.minionRecentAttackCastSpeedPct||0:0)
+    +(caster?support.castSpeed||0:support.attackSpeed||0)
+    +(windows.freshMeat||0)+(windows.feedingFrenzy||0)
+    +(unit.conditions?.virulence
+      ?virulence*(unit.conditions.virulence.attackSpeedPerStack||0):0)
+    +(windows.reaperBuff||0)+(windows.whisper||0)+(windows.arcaneSurge||0)
+    +allyFrenzyCount(s,unit)*.04)
+    *(1+(unit.sourceAttackSpeed||0))*(supportModeSpeed||1);
+}
+
 function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   r=withSpectreActionSupport(s,r,action);
   const lifeScaledDamage=action?.lifeScaledDamage;
@@ -2025,17 +2067,9 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     allyEvent(s,unit,'hit',0,action.id);
     return true;
   }
-  const accuracy=unit.accuracy>0?unit.accuracy:3.4;
   const spell=action.actionMode==='spell';
   const equipment=unit.equipmentSnapshot;
-  const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
-    +(unit.kind==='totem'?0:(r.minionAccuracyFlat||0)+(r.allyAura?.accuracy||0));
-  const localAccuracyScaled=localAccuracy/
-    Math.max(100,100+(unit.actorLevel||s.level)*2);
-  const attack=['melee','ranged','weapon'].includes(action.actionMode);
-  const hitChance=!attack||action.alwaysHits||equipment?.global?.hitsCantBeEvaded?1:
-    Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)
-      *(1+(r.minionAccuracyPct||0)+(r.placedBanner?.accuracyPct||0))));
+  const hitChance=minionHitChance(s,r,unit,action);
   const base=lifeScaledFraction>0?unit.maxHp*lifeScaledFraction:
     equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
   const actionMultiplier=minionActionMultiplier(action)*repeatMultiplier*(r.minionActionSupport?.damage??1);
@@ -2362,18 +2396,9 @@ export function minionPanelEstimate(s,r,enemy){
     unit.spawnedAt=s.elapsed-10;unit.frenzyUntil=0;unit.feedingFrenzyUntil=0;
     unit.onslaughtUntil=0;unit.travel=0;unit.hp=unit.maxHp;
     if(unit.attackMode==='none'||unit.damageScale<=0)continue;
-    const caster=unit.attackMode==='spell';
     const repeatKind=actionSupport.repeatKind;
-    const modeSpeed=repeatKind
-      ?(repeatKind===unit.attackMode?actionSupport.speed:1)
-      :(caster||unit.attackMode==='melee'?actionSupport.speed:1);
-    const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)
-      +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)
-      +(caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)
-      +(caster?support.minionSupport.castSpeed||0:support.minionSupport.attackSpeed||0)
-      +(spec.conditions?.virulence?virulenceCap*(spec.conditions.virulence.attackSpeedPerStack||0):0)
-      +allyFrenzyCount(fake,unit)*.04)
-      *(1+(unit.sourceAttackSpeed||0))*(modeSpeed||1);
+    const speed=minionSpeedFactor(fake,r,unit,{actionSupport,
+      support:support.minionSupport,virulence:virulenceCap});
     const actionSpeed=Math.max(.01,allyActionSpeed(fake,r,unit,speed));
     const cycleSeconds=Math.max(.01,(unit.interval||1)/actionSpeed);
     const horizon=Math.min(120,Math.max(30,cycleSeconds*40));
@@ -2389,15 +2414,8 @@ export function minionPanelEstimate(s,r,enemy){
           (isSentinel(unit)?1+(r.sentinelCooldownRecoveryPct||0):1);
       const repeats=repeatKind===action.actionMode
         ?Math.max(1,Math.trunc(actionSupport.repeat||1)):1;
-      const accuracy=unit.accuracy>0?unit.accuracy:3.4;
       const equipment=unit.equipmentSnapshot;
-      const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
-        +(unit.kind==='totem'?0:r.minionAccuracyFlat||0);
-      const localAccuracyScaled=localAccuracy/Math.max(100,100+(unit.actorLevel||s.level)*2);
-      const attack=['melee','ranged','weapon'].includes(action.actionMode);
-      const hitChance=!attack||action.alwaysHits||equipment?.global?.hitsCantBeEvaded?1:
-        Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)
-          *(1+(r.minionAccuracyPct||0)+(r.placedBanner?.accuracyPct||0))));
+      const hitChance=minionHitChance(fake,r,unit,action);
       const lifeScaled=action.lifeScaledDamage
         ?Object.values(action.lifeScaledDamage).reduce((sum,value)=>sum+value,0):0;
       const base=lifeScaled>0?unit.maxHp*lifeScaled:
@@ -2688,22 +2706,18 @@ function tickMinionArmy(s,r,record){
     const onslaught=unit.onslaughtUntil>s.elapsed ? .2 : 0;
     const virulence=unit.conditions?.virulence;
     const reaperBuff=unit.special?.reaper?.consumeBuff;
-    const supportModeSpeed=(actionSupport.repeatKind?actionSupport.repeatKind===unit.attackMode:(caster||unit.attackMode==='melee'))?actionSupport.speed:1;
     const recentSummon=createdRecently(s,unit);
-    // Faster Attacks/Casting increased speed joins the minion pool.
-    const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught
-      +(caster?r.allyAura?.castSpeed||0:r.allyAura?.attackSpeed||0)
-      +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)+
-      (caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)+
-      (recentSummon?r.minionRecentAttackCastSpeedPct||0:0)+
-      (caster?support.castSpeed||0:support.attackSpeed||0)+(fresh?(support.freshMeat?.adrenalineSpeed||0):0)+
-      (feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0)+
-      (virulence?a.virulence*(virulence.attackSpeedPerStack||0):0)+
-      (unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0)+
-      (unit.whisperUntil>s.elapsed?.5:0)+
-      (unit.arcaneSurgeUntil>s.elapsed?.1*(unit.arcaneSurgeEffect||1):0)+
-      allyFrenzyCount(s,unit)*.04)*
-      (1+(unit.sourceAttackSpeed||0))*supportModeSpeed;
+    // Faster Attacks/Casting increased speed joins the minion pool
+    // (shared pool with the panel estimate, windows live-only).
+    const speed=minionSpeedFactor(s,r,unit,{actionSupport,support,
+      virulence:a.virulence,windows:{
+        onslaught,recentSummon,
+        freshMeat:fresh?(support.freshMeat?.adrenalineSpeed||0):0,
+        feedingFrenzy:feeding?(caster?support.feedingFrenzy?.castSpeed||0:support.feedingFrenzy?.attackSpeed||0):0,
+        reaperBuff:unit.reaperBuffUntil>s.elapsed?(reaperBuff?.attackSpeedIncPct||0)/100:0,
+        whisper:unit.whisperUntil>s.elapsed?.5:0,
+        arcaneSurge:unit.arcaneSurgeUntil>s.elapsed?.1*(unit.arcaneSurgeEffect||1):0,
+      }});
     const actionSpeed=allyActionSpeed(s,r,unit,speed);
     const movementSpeed=Math.max(0,1+(r.minionMovementSpeed||0)+onslaught+(support.movementSpeed||0)+(unit.movementSpeed||0)
       +(r.allyAura?.movementSpeed||0)+

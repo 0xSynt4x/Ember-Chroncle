@@ -1,11 +1,12 @@
 import {baseDefinition} from './item-bases.mjs';
-import {createSocketLayout} from './socket-layout.mjs';
+import {createSocketLayout, RGB_SOCKET_COLORS, SOCKET_MIN_ITEM_LEVELS} from './socket-layout.mjs';
 import {socketRules} from './unique-sockets.mjs';
+import {pickWeighted} from './item-common.mjs';
 
-// PoE socket-count weights (PoE Wiki "Item socket"): rows are socket counts
-// 1..6 with minimum item levels 1/1/2/25/35/50. Items capped at 4 sockets
-// (helmet/gloves/boots) use the 4S column; 3S and 6S items use the other.
-const MIN_ILVL = [1, 1, 2, 25, 35, 50];
+// PoE socket-count weights (PoE Wiki "Item socket"): rows are socket
+// counts 1..6 (minimum item levels in SOCKET_MIN_ITEM_LEVELS). Items
+// capped at 4 sockets (helmet/gloves/boots) use the 4S column; 3S and
+// 6S items use the other.
 const WEIGHTS_6S_3S = [50, 120, 100, 30, 5, 1];
 const WEIGHTS_4S = [100, 90, 80, 30];
 
@@ -13,13 +14,15 @@ function weightsFor(cap) {
   return cap === 4 ? WEIGHTS_4S : WEIGHTS_6S_3S;
 }
 
-function pickWeighted(rng, entries) {
-  let roll = rng() * entries.reduce((sum, [, weight]) => sum + weight, 0);
-  for (const [value, weight] of entries) {
-    roll -= weight;
-    if (roll < 0) return value;
+// [size, weight] entries for sizes 1..max from the cap's weight table,
+// optionally filtered (item-level gate for socket counts).
+function sizeEntries(max, cap, include = () => true) {
+  const weights = weightsFor(cap);
+  const entries = [];
+  for (let size = 1; size <= Math.min(max, weights.length); size++) {
+    if (include(size)) entries.push([size, weights[size - 1]]);
   }
-  return entries.at(-1)[0];
+  return entries;
 }
 
 /**
@@ -29,11 +32,8 @@ function pickWeighted(rng, entries) {
  */
 export function rollSocketCount(cap, itemLevel, rng) {
   if (!cap || cap < 1) return 0;
-  const weights = weightsFor(cap);
-  const entries = [];
-  for (let count = 1; count <= Math.min(cap, weights.length); count++) {
-    if (itemLevel >= MIN_ILVL[count - 1]) entries.push([count, weights[count - 1]]);
-  }
+  const entries = sizeEntries(cap, cap,
+    count => itemLevel >= SOCKET_MIN_ITEM_LEVELS[count - 1]);
   return entries.length ? pickWeighted(rng, entries) : 1;
 }
 
@@ -62,9 +62,8 @@ export function socketColourChances(requirements = {}) {
  */
 export function rollSocketColours(count, requirements, rng) {
   const chances = socketColourChances(requirements);
-  const names = ['红', '绿', '蓝'];
   return Array.from({length: count}, () =>
-    pickWeighted(rng, names.map((name, index) => [name, chances[index]])));
+    pickWeighted(rng, RGB_SOCKET_COLORS.map((name, index) => [name, chances[index]])));
 }
 
 /**
@@ -73,16 +72,10 @@ export function rollSocketColours(count, requirements, rng) {
  * 6-link on a 6-socket item is 1/306 before the 6-socket roll itself.
  */
 export function rollLinkGroups(count, cap, rng) {
-  const weights = weightsFor(cap);
   const groups = [];
   let start = 0;
   while (start < count) {
-    const remaining = count - start;
-    const entries = [];
-    for (let size = 1; size <= Math.min(remaining, weights.length); size++) {
-      entries.push([size, weights[size - 1]]);
-    }
-    const size = pickWeighted(rng, entries);
+    const size = pickWeighted(rng, sizeEntries(count - start, cap));
     groups.push(Array.from({length: size}, (_, index) => start + index));
     start += size;
   }

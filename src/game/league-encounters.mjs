@@ -17,6 +17,9 @@
 //             min/max 数量区间, scaleWithLevel 高等级额外 +1（见 levelBonus）}
 // modifiers: 供引擎套到本场战斗的倍率/加成，1 = 无变化，0 = 无加成。
 import {freezeDeep as freeze, drawUnit as draw} from '../core/util.mjs';
+import {checkRng, leagueCatalogById,
+  leagueEntryEligible as eligible, parseLeagueContext as parseContext,
+  rollLeagueCount} from './league-context.mjs';
 export const LEAGUE_ENCOUNTERS = freeze([
   {
     id: 'essence', name: '精华囚笼', label: '精华',
@@ -80,51 +83,13 @@ export const LEAGUE_ENCOUNTERS = freeze([
 export const LEAGUE_ENCOUNTER_CATALOG = LEAGUE_ENCOUNTERS;
 
 export const leagueEncounterById = id =>
-  LEAGUE_ENCOUNTERS.find(entry => entry.id === id) ?? null;
+  leagueCatalogById(LEAGUE_ENCOUNTERS, id);
 
 
-function checkRng(rng) {
-  if (typeof rng !== 'function') throw TypeError('rng 必须是函数。');
-  return rng;
-}
-
-// context 可传状态或普通对象，识别字段：
-//   level / areaLevel / zoneLevel / mapLevel / playerLevel（缺省不设等级门槛）
-//   activeMap（{level} 或 {tier}，tier 按 67+tier 折算等级）
-//   isMap / inMap（明确为 false 时排除 mapOnly 遭遇；缺省不排除）
-//   only: 只允许这些 id；exclude / disabled: 排除这些 id
-//   chanceMultiplier: 全部几率倍率；chances: {id: 几率} 单项覆盖
-function parseContext(context) {
-  if (context === null || context === undefined) context = {};
-  if (typeof context !== 'object' || Array.isArray(context))
-    throw TypeError('context 必须是对象。');
-  let level = context.level ?? context.areaLevel ?? context.zoneLevel
-    ?? context.mapLevel ?? context.playerLevel
-    ?? context.activeMap?.level
-    ?? (Number.isFinite(context.activeMap?.tier) ? 67 + context.activeMap.tier : null);
-  if (level !== null) {
-    if (!Number.isFinite(level) || level < 0) throw RangeError('context.level 必须是非负有限数。');
-    level = Math.floor(level);
-  }
-  const isMap = context.isMap ?? context.inMap ?? (context.activeMap ? true : null);
-  const multiplier = context.chanceMultiplier ?? 1;
-  if (!Number.isFinite(multiplier) || multiplier < 0)
-    throw RangeError('context.chanceMultiplier 必须是非负有限数。');
-  const only = context.only ? new Set(context.only) : null;
-  const excluded = new Set([...(context.exclude ?? []), ...(context.disabled ?? [])]);
-  const overrides = context.chances ?? {};
-  for (const [id, chance] of Object.entries(overrides)) {
-    if (!Number.isFinite(chance) || chance < 0 || chance > 1)
-      throw RangeError(`context.chances.${id} 必须是 [0,1] 的有限数。`);
-  }
-  return { level, isMap, multiplier, only, excluded, overrides };
-}
-
-const eligible = (entry, ctx) =>
-  (!ctx.only || ctx.only.has(entry.id))
-  && !ctx.excluded.has(entry.id)
-  && (ctx.level === null || ctx.level >= entry.minLevel)
-  && !(entry.mapOnly && ctx.isMap === false);
+// 上下文解析共用 league-context 单一实现；遭遇的缺省语义：
+// isMap 未知（null）不排除 mapOnly 遭遇，只有明确 false 才排除
+// （直掉那边缺省按剧情区，口径不同勿混）。chances 单项覆盖直接
+// 替代基础几率，仍乘 chanceMultiplier（见 effectiveChance）。
 
 const effectiveChance = (entry, ctx) =>
   (ctx.overrides[entry.id] ?? entry.chance) * ctx.multiplier;
@@ -136,9 +101,7 @@ function rollRewards(entry, level, rng) {
   const rewards = [];
   for (const reward of entry.rewards) {
     if (reward.chance < 1 && draw(rng) >= reward.chance) continue;
-    let count = reward.min;
-    if (reward.max > reward.min)
-      count += Math.floor(draw(rng) * (reward.max - reward.min + 1));
+    let count = rollLeagueCount(reward, rng);
     if (reward.scaleWithLevel) count += levelBonus(level);
     rewards.push({ kind: reward.kind, id: reward.id, label: reward.label, count });
   }

@@ -12,6 +12,7 @@
 // deactivation. Only one tincture can be active at a time unless a node
 // grants an additional one.
 import {affixLabelFrom} from '../core/util.mjs';
+import {baseById,rollMagicRarity,affixedName,craftMagicItem} from './item-common.mjs';
 export const TINCTURE_BASES = [
   {id:'prismatic', name:'棱彩酊剂', color:'#d48ab0', manaBurn:.7, cooldown:8,
     implicit:[{stat:'elementalDamagePct', min:.70, max:1.00, label:v=>`近战武器元素伤害提高 ${Math.round(v*100)}%`}]},
@@ -41,7 +42,7 @@ export const TINCTURE_BASES = [
     implicit:[{stat:'blindChance', min:.25, max:.25, label:()=>'近战武器击中有 25% 几率致盲敌人'},
       {stat:'blindEffectPct', min:.25, max:.35, label:v=>`近战武器致盲效果提高 ${Math.round(v*100)}%`}]},
 ];
-export const tinctureBase = id => TINCTURE_BASES.find(b => b.id === id);
+export const tinctureBase = id => baseById(TINCTURE_BASES, id);
 export const isTincture = item => item?.kind === 'tincture';
 
 // Prefixes modify the tincture itself (effect / Mana Burn rate / cooldown
@@ -86,33 +87,13 @@ const SUFFIXES = [
     label:v=>`近战武器击中有 ${Math.round(v*100)}% 几率无视敌人物理减伤`},
 ];
 
-function rollFrom(random, pool, excludeIds) {
-  const options = pool.filter(d => !excludeIds.includes(d.id));
-  const def = options[Math.floor(random() * options.length)];
-  const affix = {id:def.id, name:def.name, stat:def.stat,
-    value:def.min + random() * (def.max - def.min)};
-  if (def.extra) affix.extra = {stat:def.extra.stat,
-    value:def.extra.min + random() * (def.extra.max - def.extra.min)};
-  return affix;
-}
-function rollMagicAffixes(random) {
-  const affixes = [];
-  const firstPrefix = random() < .5;
-  affixes.push(rollFrom(random, firstPrefix ? PREFIXES : SUFFIXES, []));
-  if (random() < .7) affixes.push(rollFrom(random, firstPrefix ? SUFFIXES : PREFIXES, []));
-  return affixes;
-}
 export function tinctureName(item) {
   if (item.rarity === 'unique' && item.name) return item.name;
-  const base = tinctureBase(item.baseId);
-  const pre = item.affixes.find(a => PREFIXES.some(d => d.id === a.id));
-  const suf = item.affixes.find(a => SUFFIXES.some(d => d.id === a.id));
-  return (pre ? pre.name : '') + base.name + (suf ? ' · ' + suf.name : '');
+  return affixedName(item.affixes, tinctureBase(item.baseId).name, PREFIXES, SUFFIXES);
 }
 export function generateTincture(random, level, id) {
   const base = TINCTURE_BASES[Math.floor(random() * TINCTURE_BASES.length)];
-  const rarity = random() < .45 ? 'magic' : 'normal';
-  const affixes = rarity === 'magic' ? rollMagicAffixes(random) : [];
+  const {rarity, affixes} = rollMagicRarity(random, PREFIXES, SUFFIXES);
   const implicit = base.implicit.map(def => ({
     stat:def.stat, value:def.min + random() * (def.max - def.min)}));
   const item = {id:id || 'tincture-' + Math.floor(random() * 1e9), kind:'tincture',
@@ -127,6 +108,9 @@ export function tinctureImplicitLabels(item) {
 }
 // Self-modifying prefix totals (unique tincture self modifiers ride
 // along in item.uniqueMods, parsed at roll time in unique-flasks.mjs).
+const TINCTURE_SELF_STAT_KEYS = {tinctureEffectPct: 'effectPct',
+  tinctureBurnRatePct: 'burnRatePct',
+  tinctureCooldownRecoveryPct: 'cooldownRecoveryPct'};
 export function tinctureSelfMods(item) {
   const out = {effectPct:0, burnRatePct:0, cooldownRecoveryPct:0};
   const unique = item.uniqueMods || {};
@@ -134,9 +118,8 @@ export function tinctureSelfMods(item) {
   out.cooldownRecoveryPct += unique.cooldownRecoveryPct || 0;
   for (const a of item.affixes) {
     for (const part of [a, a.extra].filter(Boolean)) {
-      if (part.stat === 'tinctureEffectPct') out.effectPct += part.value;
-      if (part.stat === 'tinctureBurnRatePct') out.burnRatePct += part.value;
-      if (part.stat === 'tinctureCooldownRecoveryPct') out.cooldownRecoveryPct += part.value;
+      const key = TINCTURE_SELF_STAT_KEYS[part.stat];
+      if (key) out[key] += part.value;
     }
   }
   out.effectPct += (item.quality || 0) / 100;
@@ -145,6 +128,7 @@ export function tinctureSelfMods(item) {
 // Weapon stats granted while the tincture is active (or lingering),
 // scaled by increased tincture effect: the item's own prefixes/quality
 // plus passive tinctureEffectPct (increased pool, additive).
+const TINCTURE_SUFFIX_IDS = new Set(SUFFIXES.map(def => def.id));
 export function tinctureWeaponStats(item, stats = {}) {
   const scale = 1 + tinctureSelfMods(item).effectPct +
     (stats.tinctureEffectPct || 0);
@@ -152,7 +136,7 @@ export function tinctureWeaponStats(item, stats = {}) {
   const add = (stat, value) => { out[stat] = (out[stat] || 0) + value * scale; };
   for (const imp of item.implicit || []) add(imp.stat, imp.value);
   for (const a of item.affixes) {
-    if (SUFFIXES.some(d => d.id === a.id)) add(a.stat, a.value);
+    if (TINCTURE_SUFFIX_IDS.has(a.id)) add(a.stat, a.value);
   }
   return out;
 }
@@ -174,28 +158,9 @@ export function tinctureCooldown(item, stats = {}) {
     (stats.tinctureCooldownRecovery || 0));
 }
 // Same currency crafting as flasks (original: tinctures are magic items
-// occupying a flask slot; glassblower's bauble raises quality).
+// occupying a flask slot; glassblower's bauble raises quality). Shared
+// implementation in craftMagicItem; returns error string or null.
 export function craftTincture(item, currencyId, random) {
-  if (item.rarity === 'unique' && currencyId !== 'bauble')
-    return '传奇酊剂只能用玻璃弹珠提高品质。';
-  if (currencyId === 'transmute') {
-    if (item.rarity !== 'normal') return '蜕变石只能用于普通酊剂。';
-    item.rarity = 'magic'; item.affixes = rollMagicAffixes(random);
-  } else if (currencyId === 'alteration') {
-    if (item.rarity !== 'magic') return '改造石只能用于魔法酊剂。';
-    item.affixes = rollMagicAffixes(random);
-  } else if (currencyId === 'augment') {
-    if (item.rarity !== 'magic') return '增幅石只能用于魔法酊剂。';
-    if (item.affixes.length >= 2) return '这瓶酊剂已有两条词缀。';
-    const hasPrefix = item.affixes.some(a => PREFIXES.some(d => d.id === a.id));
-    item.affixes.push(rollFrom(random, hasPrefix ? SUFFIXES : PREFIXES, item.affixes.map(a => a.id)));
-  } else if (currencyId === 'scour') {
-    if (item.rarity === 'normal') return '这瓶酊剂已经是普通的了。';
-    item.rarity = 'normal'; item.affixes = [];
-  } else if (currencyId === 'bauble') {
-    if (item.quality >= 20) return '酊剂品质已满。';
-    item.quality++;
-  } else return '这种通货不能用于酊剂。';
-  item.name = tinctureName(item);
-  return null;
+  return craftMagicItem(item, currencyId, random,
+    {label: '酊剂', prefixes: PREFIXES, suffixes: SUFFIXES, nameOf: tinctureName});
 }

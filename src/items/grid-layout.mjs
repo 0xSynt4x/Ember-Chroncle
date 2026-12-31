@@ -30,13 +30,21 @@ export const GRID_CONTAINERS={
   bag:{cols:12,rows:8,pages:GRID_BASE_PAGES,expandablePages:true},
   stash:{cols:12,rows:20,pages:GRID_BASE_PAGES,expandablePages:true},
 };
+// Legacy stash item-count cap (288 per page x 4 pages). It is NOT
+// derived from the current geometry above (12x20 cells, 8+ pages):
+// changing the value is a capacity decision, not a refactor. Callers
+// must import this (or isStashFull) instead of restating 288*4.
 export const STASH_ITEM_LIMIT=288*4;
+export const isStashFull=state=>(state.stash||[]).length>=STASH_ITEM_LIMIT;
 // Bag capacity is item-count based: 24 pieces per owned page. That was
 // the old 4-page bag's 96-piece limit; when the base grew to 8 pages
 // (and players add more), pickup must grow with it or the new pages
 // stay unusable. Derived from persisted gridPages only -- overflow
 // items sitting past the owned pages must not inflate capacity.
 export const BAG_ITEMS_PER_PAGE=24;
+// Bag item-count limit of a fresh character (base pages, no added
+// pages); state creation should import this instead of restating 192.
+export const DEFAULT_BAG_ITEM_LIMIT=BAG_ITEMS_PER_PAGE*GRID_BASE_PAGES;
 export const bagItemLimit=state=>BAG_ITEMS_PER_PAGE*normalizeGridPages(state).bag;
 // Effective limit for fullness checks. state.inventoryLimit is the
 // synced cache of bagItemLimit (create/load/add-page refresh it); a
@@ -50,7 +58,11 @@ export function syncInventoryLimit(state){
   if(state&&typeof state==='object')state.inventoryLimit=bagItemLimit(state);
   return state?.inventoryLimit;
 }
-const MAX_PAGE=128;
+// Highest page index an item position may carry: one overflow page
+// past the owned-page cap (normalizePos/loops allow page == cap).
+const MAX_PAGE_INDEX=GRID_MAX_PAGES;
+const ALL_PAGES=Array.from({length:MAX_PAGE_INDEX+1},(_,i)=>i);
+const CONTAINER_IDS=Object.keys(GRID_CONTAINERS);
 
 
 // Footprint by base type, [width, height]. Types not listed fall back to
@@ -70,10 +82,18 @@ export const SIZE_BY_TYPE={
   Flask:[1,2],Tincture:[1,2],
   Gem:[1,1],Jewel:[1,1],Currency:[1,1],Map:[1,1],
 };
-const SLOT_SIZE={helmet:[2,2],body:[2,3],gloves:[2,2],boots:[2,2],belt:[2,1],
-  amulet:[1,1],ring:[1,1],ring1:[1,1],ring2:[1,1]};
-const WEAPON_TYPE_SIZE={claw:[2,2],dagger:[1,3],wand:[1,3],sceptre:[2,3],
-  bow:[2,4],staff:[2,4],axe:[2,3],mace:[2,3],sword:[2,3]};
+// Fallback footprints for items whose base does not resolve, derived
+// from SIZE_BY_TYPE so the tables cannot drift apart: slot fallbacks
+// map each equipment slot to its base type, weapon fallbacks map the
+// coarse weaponType to the matching one-handed/base type.
+const SLOT_SIZE={helmet:SIZE_BY_TYPE.Helmet,body:SIZE_BY_TYPE['Body Armour'],
+  gloves:SIZE_BY_TYPE.Gloves,boots:SIZE_BY_TYPE.Boots,belt:SIZE_BY_TYPE.Belt,
+  amulet:SIZE_BY_TYPE.Amulet,ring:SIZE_BY_TYPE.Ring,
+  ring1:SIZE_BY_TYPE.Ring,ring2:SIZE_BY_TYPE.Ring};
+const WEAPON_TYPE_SIZE={claw:SIZE_BY_TYPE.Claw,dagger:SIZE_BY_TYPE.Dagger,
+  wand:SIZE_BY_TYPE.Wand,sceptre:SIZE_BY_TYPE.Sceptre,bow:SIZE_BY_TYPE.Bow,
+  staff:SIZE_BY_TYPE.Staff,axe:SIZE_BY_TYPE['One Handed Axe'],
+  mace:SIZE_BY_TYPE['One Handed Mace'],sword:SIZE_BY_TYPE['One Handed Sword']};
 
 const flaskBaseIds=new Set(FLASK_BASES.map(b=>b.id));
 const tinctureBaseIds=new Set(TINCTURE_BASES.map(b=>b.id));
@@ -108,7 +128,7 @@ export function shieldSize(def){
 // 64x96 for these four). Unique bows inherit their base footprint.
 const BOW_2X3=new Set(['Crude Bow','Short Bow','Grove Bow','Thicket Bow']);
 export function bowSize(def){
-  return BOW_2X3.has(def?.english)?{w:2,h:3}:{w:2,h:4};
+  return BOW_2X3.has(def?.english)?{w:2,h:3}:size(SIZE_BY_TYPE.Bow);
 }
 // Two-handed axe/mace/sword and staves are 2x4 in PoE1 except two
 // slim starter bases at 1x4: Corroded Blade and Gnarled Branch
@@ -121,7 +141,7 @@ const TWO_HAND_TYPES=new Set(
   ['Two Handed Axe','Two Handed Mace','Two Handed Sword','Staff']);
 export function twoHandWeaponSize(def){
   if(!TWO_HAND_TYPES.has(def?.type))return null;
-  return TWO_HAND_1X4.has(def.english)?{w:1,h:4}:{w:2,h:4};
+  return TWO_HAND_1X4.has(def.english)?{w:1,h:4}:size(SIZE_BY_TYPE[def.type]);
 }
 // One-handed axe/mace/sword and sceptres are 2x3 in PoE1 except 17
 // slim bases at 1x3 (2026-12-31 user-approved full footprint fix;
@@ -144,8 +164,8 @@ export function oneHandWeaponSize(def){
   // Thrusting swords share the One Handed Sword type; dexterity-only
   // ones are 1x4, not part of the 1x3 exception list.
   if(def.type==='One Handed Sword'&&!def.requirements?.str)
-    return {w:1,h:4};
-  return ONE_HAND_1X3.has(def.english)?{w:1,h:3}:{w:2,h:3};
+    return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
+  return ONE_HAND_1X3.has(def.english)?{w:1,h:3}:size(SIZE_BY_TYPE[def.type]);
 }
 export function itemSize(item){
   if(!item||typeof item!=='object')return {w:1,h:1};
@@ -153,10 +173,6 @@ export function itemSize(item){
   if(isFlaskItem(item))return size(SIZE_BY_TYPE.Flask);
   const def=baseDefinition(item);
   if(def){
-    // Thrusting swords share the One Handed Sword type in the base data;
-    // they are the dexterity-only ones and are 1x4 in the original.
-    if(def.type==='One Handed Sword'&&!def.requirements?.str)
-      return size(SIZE_BY_TYPE['Thrusting One Handed Sword']);
     if(def.type==='Shield')return shieldSize(def);
     if(def.type==='Bow')return bowSize(def);
     const twoHand=twoHandWeaponSize(def);
@@ -175,17 +191,85 @@ export function itemSize(item){
   return {w:1,h:1};
 }
 
-export function containerItems(state,container){
-  if(container==='bag')return [...(state.inventory||[]),...(state.flaskBag||[])];
-  if(container==='stash')return [...(state.stash||[])];
+// The backing arrays of each container, in display order. Bag items
+// split across inventory (equipment) and flaskBag (flasks/tinctures);
+// every reader/remover goes through this one mapping.
+function containerLists(state,container){
+  if(container==='bag')return [state.inventory,state.flaskBag];
+  if(container==='stash')return [state.stash];
   return [];
 }
+export function containerItems(state,container){
+  return containerLists(state,container).flatMap(list=>list||[]);
+}
 export function findGridItem(state,id){
-  for(const container of ['bag','stash']){
+  for(const container of CONTAINER_IDS){
     const item=containerItems(state,container).find(i=>i.id===id);
     if(item)return {container,item,kind:isFlaskItem(item)?'flask':'equipment'};
   }
   return null;
+}
+// The one item lookup for every surface: bag/stash grid, equipped
+// gear, equipped flasks and (optionally) the cursor-held entity.
+// Returns ownership with the item so callers never re-derive where a
+// piece lives with their own inventory/stash/equipment scans — those
+// copies drifted (flaskBag and held items were the usual misses).
+// `containers` restricts the search (e.g. bag-only actions);
+// `held` is a held-slot record {id,item} checked first.
+export function locateItem(state,id,{containers=null,held=null}={}){
+  if(!state||id==null)return null;
+  if(held&&held.id===id&&held.item)
+    return {container:'held',source:'held',item:held.item,
+      kind:isFlaskItem(held.item)?'flask':'equipment'};
+  const wanted=containers?new Set(containers):null;
+  const allows=name=>!wanted||wanted.has(name);
+  for(const container of CONTAINER_IDS){
+    if(!allows(container))continue;
+    for(const list of containerLists(state,container)){
+      if(!Array.isArray(list))continue;
+      const index=list.findIndex(item=>item?.id===id);
+      if(index>=0){
+        const item=list[index];
+        return {container,source:container==='bag'
+          ?(list===state.flaskBag?'flaskBag':'inventory'):'stash',
+          item,index,list,kind:isFlaskItem(item)?'flask':'equipment'};
+      }
+    }
+  }
+  if(allows('equip')||allows('equipment')){
+    for(const [slot,item] of Object.entries(state.equipment||{}))
+      if(item?.id===id)
+        return {container:'equip',source:'equipment',item,slot,
+          kind:'equipment'};
+  }
+  if(allows('flask')){
+    const slot=(state.flasks||[]).findIndex(entry=>entry?.flask?.id===id);
+    if(slot>=0)
+      return {container:'flask',source:'flask-equipped',
+        item:state.flasks[slot].flask,slot,kind:'flask'};
+  }
+  return null;
+}
+export const findItem=(state,id,options)=>
+  locateItem(state,id,options)?.item??null;
+export const equippedSlotOf=(state,id)=>
+  locateItem(state,id,{containers:['equip']})?.slot??null;
+// Every equipment piece wherever it lives (worn, bag, stash) — the
+// scan socket/abyss ownership checks share.
+export function allEquipment(state){
+  return [...Object.values(state?.equipment||{}).filter(Boolean),
+    ...(state?.inventory||[]),...(state?.stash||[])];
+}
+// Remove by identity or id from whichever list/slot holds the piece.
+// Returns the locateItem record (with the removed item) or null.
+export function removeItem(state,idOrItem){
+  const id=typeof idOrItem==='string'?idOrItem:idOrItem?.id;
+  const found=locateItem(state,id);
+  if(!found)return null;
+  if(found.list)found.list.splice(found.index,1);
+  else if(found.container==='equip')state.equipment[found.slot]=null;
+  else if(found.container==='flask')state.flasks[found.slot].flask=null;
+  return found;
 }
 // Added pages persist on the save as state.gridPages={bag,stash}.
 // Old saves (4 pages, no field) expand to the 8-page base on first
@@ -195,10 +279,12 @@ const clampPages=value=>{
   return Number.isFinite(n)?Math.min(GRID_MAX_PAGES,Math.max(GRID_BASE_PAGES,n)):GRID_BASE_PAGES;
 };
 export function normalizeGridPages(state){
-  if(!state||typeof state!=='object')return {bag:GRID_BASE_PAGES,stash:GRID_BASE_PAGES};
+  if(!state||typeof state!=='object')
+    return Object.fromEntries(CONTAINER_IDS.map(id=>[id,GRID_BASE_PAGES]));
   const raw=state.gridPages&&typeof state.gridPages==='object'&&!Array.isArray(state.gridPages)
     ?state.gridPages:{};
-  state.gridPages={bag:clampPages(raw.bag),stash:clampPages(raw.stash)};
+  state.gridPages=Object.fromEntries(
+    CONTAINER_IDS.map(id=>[id,clampPages(raw[id])]));
   return state.gridPages;
 }
 function pageCount(state,container){
@@ -225,7 +311,7 @@ export function normalizePos(pos,container){
   if(!pos||typeof pos!=='object')return null;
   const page=pos.page??0;
   if(!isInt(pos.x)||!isInt(pos.y)||!isInt(page))return null;
-  if(pos.x<0||pos.y<0||page<0||page>MAX_PAGE)return null;
+  if(pos.x<0||pos.y<0||page<0||page>MAX_PAGE_INDEX)return null;
   return {page,x:pos.x,y:pos.y};
 }
 function inBounds(container,item,pos,cols){
@@ -264,25 +350,30 @@ export function canPlace(state,container,item,pos,{ignore=new Set(),cols}={}){
   return {ok:true,pos:normalized,conflicts:[]};
 }
 
-function freeSpotIn(container,item,rects,{page}={}){
+// First position (page, then top-to-bottom, then left-to-right) whose
+// w x h footprint satisfies isFree(pos), or null. The one scan order
+// shared by freeSpotIn, createBagLayout and ensureGridLayout.
+function firstFreeSpot(container,w,h,isFree,pages=ALL_PAGES){
   const spec=GRID_CONTAINERS[container];
-  const {w,h}=itemSize(item);
-  const pages=page!==undefined?[page]:Array.from({length:MAX_PAGE+1},(_,i)=>i);
-  const maxY=spec.rows-h;
-  for(const p of pages){
-    const cells=new Set();
-    for(const r of rects){
-      if(r.page!==p)continue;
-      for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)cells.add(x+','+y);
-    }
-    for(let y=0;y<=maxY;y++)for(let x=0;x+w<=spec.cols;x++){
-      let free=true;
-      for(let dy=0;dy<h&&free;dy++)for(let dx=0;dx<w;dx++)
-        if(cells.has((x+dx)+','+(y+dy))){free=false;break;}
-      if(free)return {x,y,page:p};
-    }
-  }
+  for(const page of pages)
+    for(let y=0;y+h<=spec.rows;y++)
+      for(let x=0;x+w<=spec.cols;x++){
+        const pos={page,x,y};
+        if(isFree(pos))return pos;
+      }
   return null;
+}
+function freeSpotIn(container,item,rects,{page}={}){
+  const {w,h}=itemSize(item);
+  const cells=new Set();
+  for(const r of rects)
+    for(let y=r.y;y<r.y+r.h;y++)
+      for(let x=r.x;x<r.x+r.w;x++)cells.add(r.page+':'+x+','+y);
+  return firstFreeSpot(container,w,h,pos=>{
+    for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)
+      if(cells.has(pos.page+':'+(pos.x+dx)+','+(pos.y+dy)))return false;
+    return true;
+  },page!==undefined?[page]:ALL_PAGES);
 }
 // First free cell (page, then top-to-bottom, then left-to-right) that fits
 // the item in the container, or null when the container cannot hold it.
@@ -311,7 +402,6 @@ export function settleItem(state,container,item){
 // match settleItem exactly; cell counts keep overlapping legacy
 // positions correct when a replaced item releases its cells.
 export function createBagLayout(state){
-  const spec=GRID_CONTAINERS.bag;
   const counts=new Map();
   const counted=new WeakSet();
   const key=(page,x,y)=>page+':'+x+','+y;
@@ -345,12 +435,8 @@ export function createBagLayout(state){
         return item.pos;
       }
       if(counted.has(item))add(item,-1);
-      for(let page=0;page<=MAX_PAGE;page++)
-        for(let y=0;y+h<=spec.rows;y++)
-          for(let x=0;x+w<=spec.cols;x++){
-            const pos={page,x,y};
-            if(cellsFree(item,pos,w,h)){item.pos=pos;add(item,1);return item.pos;}
-          }
+      const spot=firstFreeSpot('bag',w,h,pos=>cellsFree(item,pos,w,h));
+      if(spot){item.pos=spot;add(item,1);return item.pos;}
       delete item.pos;return null;
     },
   };
@@ -362,11 +448,10 @@ export function createBagLayout(state){
 // is what gives old saves without coordinates a layout.
 export function ensureGridLayout(state){
   const report={};
-  for(const container of ['bag','stash']){
+  for(const container of CONTAINER_IDS){
     // Occupancy set instead of pairwise rect checks: with a full bag +
     // stash the O(n^2) conflict scan ran on every wardrobe render
     // (pickup/drop) and dominated the frame.
-    const spec=GRID_CONTAINERS[container];
     const occupied=new Set();
     const cellsFree=(pos,w,h)=>{
       for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++)
@@ -384,11 +469,7 @@ export function ensureGridLayout(state){
       if(pos&&inBounds(container,item,pos)&&cellsFree(pos,w,h)){
         item.pos=pos;mark(pos,w,h);kept++;
       }else{
-        let spot=null;
-        for(let page=0;page<=MAX_PAGE&&!spot;page++)
-          for(let y=0;y+h<=spec.rows&&!spot;y++)
-            for(let x=0;x+w<=spec.cols;x++)
-              if(cellsFree({page,x,y},w,h)){spot={page,x,y};break;}
+        const spot=firstFreeSpot(container,w,h,pos=>cellsFree(pos,w,h));
         if(spot){item.pos=spot;mark(spot,w,h);}
         else delete item.pos;
         repaired++;
@@ -401,7 +482,7 @@ export function ensureGridLayout(state){
 
 export function validateGridLayout(state){
   const problems=[];
-  for(const container of ['bag','stash']){
+  for(const container of CONTAINER_IDS){
     const rects=[];
     for(const item of containerItems(state,container)){
       const pos=normalizePos(item.pos,container);
@@ -431,8 +512,7 @@ export function gridOccupancy(state,container,page=0){
 }
 
 function removeFromContainer(state,container,item){
-  const lists=container==='bag'?[state.inventory,state.flaskBag]:[state.stash];
-  for(const list of lists){
+  for(const list of containerLists(state,container)){
     if(!Array.isArray(list))continue;
     const index=list.indexOf(item);
     if(index>=0){list.splice(index,1);return true;}
@@ -445,7 +525,7 @@ function addToContainer(state,container,item){
   (state.inventory??=[]).push(item);
 }
 function capacityError(state,container,item){
-  if(container==='stash'&&(state.stash||[]).length>=STASH_ITEM_LIMIT)return '仓库已满。';
+  if(container==='stash'&&isStashFull(state))return '仓库已满。';
   if(container==='bag'&&!isFlaskItem(item)&&
     (state.inventory||[]).length>=effectiveBagLimit(state))return '行囊已满，请先腾出一个位置。';
   return null;

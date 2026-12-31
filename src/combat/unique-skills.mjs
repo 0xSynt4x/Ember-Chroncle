@@ -603,26 +603,33 @@ export function uniqueSkillStats(state,skill,result){
 }
 
 // ---- Generic hit calculation -----------------------------------------
-import {weaponAttackBase} from './elder-shaper.mjs';
+import {buildHit,resolvedHit} from '../skills/pob-active-hit.mjs';
+import {attackWeaponParts,attackAddedParts} from '../skills/pob-active-combat.mjs';
+import {sourceIncreasedDamage} from '../skills/pob-active-source.mjs';
+import {hitConversionModifiers} from './conversion.mjs';
 const TYPES=['physical','fire','cold','lightning','chaos'];
 function scaleParts(parts,stats,{attack=false,spell=false,
-  projectile=false,area=false,secondary=false}={}){
+  projectile=false,area=false,secondary=false,melee=false,sourceIncreased=null}={}){
   const scaled={};let total=0;
   for(const type of TYPES){
     const base=parts[type]||0;
     if(!(base>0)){scaled[type]=0;continue;}
     if(stats.dealNoNonElemental
       &&!['fire','cold','lightning'].includes(type)){scaled[type]=0;continue;}
-    let increase=1+(stats.damagePct||0)+(stats[`${type}Pct`]||0);
-    if(attack)increase+=(stats.attackPct||0)
+    let increase=1+(stats.damagePct||0)+(stats[`${type}Pct`]||0)
+      +(sourceIncreased?.all||0)+(sourceIncreased?.[type]||0);
+    if(attack)increase+=(stats.attackPct||0)+(sourceIncreased?.attack||0)
       +(type==='physical'?stats.physicalAttackPct||0:0);
-    if(spell&&!secondary)increase+=stats.spellDamagePct||0;
-    if(projectile)increase+=stats.projectilePct||0;
-    if(area)increase+=stats.areaPct||0;
+    if(spell&&!secondary)increase+=stats.spellDamagePct||0
+      +(sourceIncreased?.spell||0);
+    if(projectile)increase+=stats.projectilePct||0
+      +(sourceIncreased?.projectile||0);
+    if(area)increase+=stats.areaPct||0+(sourceIncreased?.area||0);
     if(['fire','cold','lightning'].includes(type)){
-      increase+=stats.elementalDamagePct||0;
+      increase+=stats.elementalDamagePct||0+(sourceIncreased?.elemental||0);
       if(attack)increase+=stats.elementalAttackPct||0;
     }
+    if(melee)increase+=sourceIncreased?.melee||0;
     if(attack&&type==='physical')increase+=stats.strengthPhysicalPct||0;
     scaled[type]=base*Math.max(0,increase)*(1+(stats.moreDamagePct||0))
       *(1+(stats[`${type}MorePct`]||0))
@@ -656,6 +663,59 @@ function convertPhysical(parts,data){
   parts.physical=original-movedTotal;
   return parts;
 }
+// Granted/triggered attacks use the same CalcOffence packet builder as
+// socketed active gems: the weapon (or unarmed/shield) base is scaled by
+// baseMultiplier, while global added damage and skill-granted flat added
+// damage are scaled by damageEffectiveness. Type-3 level-row damage stats
+// first take PoB's actor-level effectiveness interpolation.
+function uniqueAttackHitParts(state,stats,name,data,row){
+  const sourceStats={...(data.constantStats||{})};
+  const actorLevel=row.levelRequirement>0?row.levelRequirement:(state.level||1);
+  const type3Scale=effectivenessScale(data,actorLevel);
+  for(const [index,stat] of (data.stats||[]).entries()){
+    const value=row.values?.[index];
+    if(!Number.isFinite(value))continue;
+    const type3=/^(?:minimum|maximum)_added_.*_damage_from_skill$/.test(stat)
+      ||/^off_hand_local_(?:minimum|maximum)_added_.*_damage$/.test(stat);
+    sourceStats[stat]=(sourceStats[stat]||0)+(type3?value*type3Scale:value);
+  }
+  const ranges=[];
+  for(const type of TYPES){
+    const minimum=sourceStats[`attack_minimum_added_${type}_damage`];
+    const maximum=sourceStats[`attack_maximum_added_${type}_damage`];
+    if(Number.isFinite(minimum)&&Number.isFinite(maximum))
+      ranges.push({category:'added',damageType:type,status:'present',minimum,maximum});
+  }
+  const origin=name==='Savage Barnacle'?'shield'
+    :name==="Doryani's Touch"?'unarmed':'weapon';
+  const source={
+    id:UNIQUE_SKILL_EFFECT_BY_NAME[name]||name,
+    effectId:UNIQUE_SKILL_EFFECT_BY_NAME[name]||name,
+    origin,stats:sourceStats,flags:[...(data.stats||[])],ranges,
+    fields:{baseMultiplier:row.baseMultiplier??1,
+      damageEffectiveness:row.damageEffectiveness??row.baseMultiplier??1},
+    increasedDamage:sourceIncreasedDamage({stats:sourceStats}),
+  };
+  const bow=stats.activeEquipment?.weapon?.weaponType==='bow';
+  const hit=buildHit(source,{
+    weapon:attackWeaponParts(stats.weaponHands?.[0]),
+    offHand:attackWeaponParts(stats.weaponHands?.[1]),hand:'main',
+    unarmed:{physical:{min:2,max:8}},
+    shield:stats.equippedShield?{armour:stats.equippedShield.armor||0,
+      evasion:stats.equippedShield.evasionRating||0}:undefined,
+    added:attackAddedParts(stats,{},true,bow),
+    ...hitConversionModifiers({},stats,true),
+    extraElementChaos:stats.extraElementChaos||0,
+    extraNonChaosChaos:stats.extraNonChaosChaos||0,
+    charges:state.charges?.stacks?Object.fromEntries(
+      Object.entries(state.charges.stacks).map(([type,stacks])=>[type,stacks.length])):{},
+    maxLife:stats.fullLife,maxMana:stats.maxMana,
+    maxEnergyShield:stats.barrierMax,life:state.playerHp,mana:state.mana,
+    unreservedMana:stats.manaCap,
+  });
+  return {parts:resolvedHit(hit).hitParts,
+    sourceIncreased:hit.sourceIncreasedDamage};
+}
 // One hit of a granted/triggered skill from its PoB definition.
 // Attack skills: weapon base x baseMultiplier, added damage at
 // damageEffectiveness. Spell skills: base damage stats scaled by the
@@ -668,19 +728,14 @@ export function uniqueSkillHit(state,stats,descriptor,rng=()=>random(state)){
   if(!data||!row)return null;
   const types=new Set(data.types||[]);
   const isAttack=types.has('Attack');
+  // Doryani's Touch cannot be used while wielding a weapon.
+  if(name==="Doryani's Touch"&&state.equipment?.weapon)return null;
   const area=types.has('Area');
   const projectile=types.has('Projectile');
   let parts={physical:0,fire:0,cold:0,lightning:0,chaos:0};
+  let sourceIncreased=null;
   if(isAttack){
-    const base=weaponAttackBase(stats);
-    const multiplier=row.baseMultiplier??1;
-    const effectiveness=row.damageEffectiveness??multiplier;
-    // weaponAttackBase already folds flat added damage; split weapon
-    // vs added is not available, so the whole package uses the base
-    // multiplier when effectiveness matches it (the common case) and
-    // effectiveness otherwise is approximated by the multiplier.
-    for(const type of TYPES)parts[type]=(base[type]||0)*multiplier;
-    void effectiveness;
+    ({parts,sourceIncreased}=uniqueAttackHitParts(state,stats,name,data,row));
   }else{
     const scale=effectivenessScale(data,row.levelRequirement||70);
     for(const type of TYPES){
@@ -705,11 +760,13 @@ export function uniqueSkillHit(state,stats,descriptor,rng=()=>random(state)){
       parts[type]+=((stats[minKey]||0)+(stats[maxKey]||0))/2*effectiveness;
     }
   }
-  convertPhysical(parts,data);
+  // Attack conversion/gain was resolved inside buildHit; only the spell
+  // branch still needs the local physical-conversion pass.
+  if(!isAttack)convertPhysical(parts,data);
   const secondary=(data.types||[]).includes('Damage')
     &&(data.stats||[]).some(s=>s.startsWith('secondary_'));
   const scaled=scaleParts(parts,stats,{attack:isAttack,spell:!isAttack,
-    projectile,area,secondary});
+    projectile,area,secondary,melee:types.has('Melee'),sourceIncreased});
   if(!(scaled.total>0))return null;
   const baseCrit=(row.critChance??(isAttack?5:5))/100;
   const critChance=Math.min(1,baseCrit*(1+(stats.critChancePct||0)));

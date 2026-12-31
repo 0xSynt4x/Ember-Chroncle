@@ -7,7 +7,7 @@ import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {gemRequirementReason,resolveGemLevel} from '../skills/gem-levels.mjs';
 import {resolvedEquipmentStats} from './equipment-requirements.mjs';
-import {validateSocketLayout} from './socket-layout.mjs';
+import {validateSocketLayout, hasExactSocketLayoutFields, socketCount} from './socket-layout.mjs';
 import {gemDefinition} from '../skills/gem-instances.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {isBannerId} from '../skills/trap-mine-banner.mjs';
@@ -27,7 +27,9 @@ for (const unique of POB_UNIQUES) {
   const limit = socketRules(item).limit;
   if (limit) SOCKET_CAP[slot] = Math.max(SOCKET_CAP[slot] ?? 0, limit);
 }
-export const socketLimit = item => item?.uniqueId ? socketRules(item).limit : baseDefinition(item)?.socketLimit ?? 0;
+// socketRules already falls back to the base limit for items without
+// a unique socket rule, so this is the one limit lookup for all items.
+export const socketLimit = item => socketRules(item).limit;
 const gems=new Map(SUPPORTS.map(g=>[g.id,g]));
 const colorNames={red:'红',green:'绿',blue:'蓝'};
 // A gem can carry several attribute colours (e.g. Multistrike is
@@ -47,13 +49,11 @@ export function gemColors(g){
 // colour match, so callers pass the real socket colour here.
 export const socketColorMatches=(color,definition)=>
   Boolean(color)&&color!=='白'&&gemColors(definition).includes(color);
-const isActiveDefinition=definition=>Boolean(definition)&&(
-  definition.roles?.includes('active')||definition.category==='active');
-const isPersistentDefinition=definition=>Boolean(definition)&&(
-  definition.roles?.includes('persistent')||definition.category==='persistent');
-const isSupportDefinition=definition=>Boolean(definition)&&(
-  definition.roles?.includes('support')||definition.category==='support'||
-  definition.category==='support-hybrid');
+const hasRole=(definition,role,...categories)=>Boolean(definition)&&(
+  definition.roles?.includes(role)||categories.includes(definition.category));
+const isActiveDefinition=definition=>hasRole(definition,'active','active');
+const isPersistentDefinition=definition=>hasRole(definition,'persistent','persistent');
+const isSupportDefinition=definition=>hasRole(definition,'support','support','support-hybrid');
 const hasTag=(definition,...tags)=>tags.some(tag=>(definition?.tags??[]).includes(tag));
 function isPrimaryCandidate(member){
   const definition=member?.definition;
@@ -97,12 +97,13 @@ function equippedWeaponInfo(equipment){
       item.uniqueId?.endsWith('/Varunastra')),
   };
 }
-function supportCompatible(definition,targetDefinition,expandedTypes,equipment){
+function supportCompatible(definition,targetDefinition,expandedTypes,equipment,
+    weaponInfo=equippedWeaponInfo(equipment)){
   const {skill,activeSource,skillTypes}=targetSkillTypes(targetDefinition);
   const source=GEM_LEVEL_DATA[definition?.id];
   if(source?.sourceSkillDefinition?.support&&skill)
     return pobSupportEligible(source,expandedTypes??skillTypes,
-      {...activeSource,...equippedWeaponInfo(equipment)});
+      {...activeSource,...weaponInfo});
   return canSupport(gems.get(definition?.id)??definition,
     skill??targetDefinition);
 }
@@ -176,6 +177,7 @@ export function socketInfo(s,stats,options={}){
   let matched=mainMember&&socketColorMatches(
     mainItem?.sockets?.colors?.[mainMember.socketIndex],mainDefinition)?1:0;
 
+  const weaponInfo=equippedWeaponInfo(activeEquipment);
   for(const group of groups){
     const item=rawEquipment[group.equipmentSlot];
     const isMainGroup=group===mainGroup;
@@ -204,12 +206,12 @@ export function socketInfo(s,stats,options={}){
       const {definition}=candidate;
       let reason='';
       if(equipmentReason(group.equipmentSlot))reason=equipmentReason(group.equipmentSlot);
-      else if(candidate.grant&&!item?.sockets?.colors?.length)reason='尚未开孔';
+      else if(candidate.grant&&!socketCount(item))reason='尚未开孔';
       else if(!targets.length)reason='未连接主动技能';
       else{
         const compatible=targets.filter(target=>
           (!candidate.grant||socketedSupportApplies(candidate.grant.scope,target.definition))&&
-          supportCompatible(definition,target.definition,expandedTypes.get(target),activeEquipment));
+          supportCompatible(definition,target.definition,expandedTypes.get(target),activeEquipment,weaponInfo));
         if(!compatible.length)
           reason=isMainGroup?'不支持当前主技能':'不支持连组技能';
         else if(isMainGroup&&!mainActive)reason='主技能暂停：'+mainReason;
@@ -223,17 +225,18 @@ export function socketInfo(s,stats,options={}){
           candidate.instance?.level??candidate.level);
       candidatesForGroup.push({...candidate,reason});
     };
+    const gemCandidate=(kind,member,equipmentSlot)=>({kind,member,
+      definition:member.definition,instance:member.instance,
+      level:resolveGemLevel(member.definition.id,
+        member.instance.level+(member.levelBonus||0),stats??{},true).level,
+      socketIndex:member.socketIndex,equipmentSlot});
     for(const member of group.members){
       if(member.instance&&isSupportDefinition(member.definition))
-        rawCandidates.push({kind:'manual',member,definition:member.definition,
-          instance:member.instance,level:resolveGemLevel(member.definition.id,member.instance.level+(member.levelBonus||0),stats??{},true).level,
-          socketIndex:member.socketIndex,equipmentSlot:group.equipmentSlot});
+        rawCandidates.push(gemCandidate('manual',member,group.equipmentSlot));
     }
     for(const member of group.supports){
       if(member.sourceKind==='cross'&&member.instance&&member.definition)
-        rawCandidates.push({kind:'cross',member,definition:member.definition,
-          instance:member.instance,level:resolveGemLevel(member.definition.id,member.instance.level+(member.levelBonus||0),stats??{},true).level,
-          socketIndex:member.socketIndex,equipmentSlot:member.equipmentSlot});
+        rawCandidates.push(gemCandidate('cross',member,member.equipmentSlot));
     }
     for(const grant of grants.filter(entry=>entry.itemId===group.itemId)){
       const definition=grant.id===CRAB_TOTEM_DEFINITION.id
@@ -258,7 +261,7 @@ export function socketInfo(s,stats,options={}){
             const source=GEM_LEVEL_DATA[candidate.definition.id];
             if(!source?.sourceSkillDefinition?.support)continue;
             if(!pobSupportEligible(source,[...types],
-              {...activeSource,...equippedWeaponInfo(activeEquipment)}))continue;
+              {...activeSource,...weaponInfo}))continue;
             for(const type of source.addSkillTypes??[])
               if(!types.has(type)){types.add(type);grew=true;}
           }
@@ -290,6 +293,8 @@ export function socketInfo(s,stats,options={}){
           :`同名辅助已由${winnerLabel}生效`;
       }
       const isWinner=!reason&&winner===candidate;
+      const status=isWinner?(isMainGroup?'active':'non-main'):'inactive';
+      const statusReason=isWinner?(isMainGroup?'':'非主连组'):reason;
       if(candidate.grant){
         const outcome=grantOutcomes.get(candidate.grant)??[];
         outcome.push({isMainGroup,isWinner,reason});
@@ -298,9 +303,7 @@ export function socketInfo(s,stats,options={}){
           instanceId:null,definitionId:candidate.definition.id,
           equipmentSlot:group.equipmentSlot,itemId:group.itemId,
           socketIndex:null,linkGroupStart:group.start,role:'support',
-          sourceKind:'grant',isMainGroup,
-          status:isWinner?(isMainGroup?'active':'non-main'):'inactive',
-          reason:isWinner?(isMainGroup?'':'非主连组'):reason,
+          sourceKind:'grant',isMainGroup,status,reason:statusReason,
         });
         continue;
       }
@@ -315,8 +318,7 @@ export function socketInfo(s,stats,options={}){
         equipmentSlot:candidate.equipmentSlot,itemId:candidate.member.itemId??group.itemId,
         socketIndex:candidate.socketIndex,linkGroupStart:group.start,
         role:'support',via:candidate.kind==='cross'?'cross':undefined,
-        isMainGroup,status:isWinner?(isMainGroup?'active':'non-main'):'inactive',
-        reason:isWinner?(isMainGroup?'':'非主连组'):reason,
+        isMainGroup,status,reason:statusReason,
       });
     }
   }
@@ -326,7 +328,7 @@ export function socketInfo(s,stats,options={}){
     if(grantOutcomes.has(grant))continue;
     const item=rawEquipment[grant.equipmentSlot];
     grant.reason=equipmentReason(grant.equipmentSlot)
-      ||(!item?.sockets?.colors?.length?'尚未开孔':'未连接主动技能');
+      ||(!socketCount(item)?'尚未开孔':'未连接主动技能');
     instances.push({
       instanceId:null,definitionId:grant.id,equipmentSlot:grant.equipmentSlot,
       itemId:grant.itemId,socketIndex:null,linkGroupStart:null,role:'support',
@@ -373,16 +375,15 @@ export function socketInfo(s,stats,options={}){
 export function effectiveSupports(s,layout=socketInfo(s)){
   const linked=[];
   const seen=new Set();
-  for(const id of layout.active){
+  const add=id=>{
     const key=supportEffectKey(id);
-    if(seen.has(key))continue;
+    if(seen.has(key))return;
     seen.add(key);linked.push(id);
-  }
+  };
+  for(const id of layout.active)add(id);
   for(const grant of layout.grants){
     if(grant.reason||grant.appliesToMain===false)continue;
-    const key=supportEffectKey(grant.id);
-    if(seen.has(key))continue;
-    seen.add(key);linked.push(grant.id);
+    add(grant.id);
   }
   return linked;
 }
@@ -401,9 +402,7 @@ export function validateSockets(item){
   // PoE uniques can have a single fixed socket. A one-socket item is a
   // valid skill source and may be painted, while linking/additional holes
   // remain governed by the base socket limit.
-  if(!Object.hasOwn(SOCKET_CAP,item.slot)||!v||typeof v!=='object'||Array.isArray(v))throw Error('插槽或连接无效。');
-  const fields=Object.keys(v).sort();
-  if(fields.length!==3||fields[0]!=='colors'||fields[1]!=='gemIds'||fields[2]!=='linkGroups')throw Error('插槽或连接无效。');
+  if(!Object.hasOwn(SOCKET_CAP,item.slot)||!hasExactSocketLayoutFields(v))throw Error('插槽或连接无效。');
   validateSocketLayout(v,socketLimit(item));
   const rule=socketRules(item);
   if(v.colors.length<1||rule.white&&v.colors.some(color=>color!=='白'))throw Error('插槽或连接无效。');

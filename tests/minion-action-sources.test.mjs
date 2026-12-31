@@ -21,12 +21,12 @@ test('default Melee action uses its imported PoB other.lua definition', () => {
   assert.equal(melee.pobActionId, 'Melee');
 });
 
-test('every actor action without a PoB skill record is utility or has an explicit damage proxy', () => {
+test('every actor action without a PoB skill record is utility or explicitly unsupported', () => {
   const missing = [...new Map(allActions()
     .filter(action => !MINION_ACTION_DATA[action.id])
     .map(action => [action.id, action])).values()];
-  const proxies = missing.filter(action => action.proxyOf);
-  const utilities = missing.filter(action => !action.proxyOf);
+  const unsupported = missing.filter(action => action.unsupported);
+  const utilities = missing.filter(action => !action.unsupported);
 
   assert.deepEqual(utilities.map(action => action.id).sort(), [
     'ChampionTeleport',
@@ -44,7 +44,7 @@ test('every actor action without a PoB skill record is utility or has an explici
     assert.ok(['utility', 'mine-detonation'].includes(action.trigger), action.id);
   }
 
-  assert.deepEqual(proxies.map(action => action.id).sort(), [
+  assert.deepEqual(unsupported.map(action => action.id).sort(), [
     'EAASummonedReaperComboAttack',
     'GASummonReaperComboRightSlash',
     'GASummonReaperDashImpactSlash',
@@ -53,10 +53,12 @@ test('every actor action without a PoB skill record is utility or has an explici
     'GTVaalAbsolutionLarge',
     'VaalDominationSunderMelee',
   ].sort());
-  for (const action of proxies) {
-    assert.ok(action.proxyReason, action.id);
-    assert.ok(MINION_ACTION_DATA[action.pobActionId], action.id);
-    assert.equal(action.pobActionId, action.proxyOf, action.id);
-    assert.ok(action.actionMode !== 'none', action.id);
+  for (const action of unsupported) {
+    assert.ok(action.unsupportedReason, action.id);
+    assert.equal(action.actionMode, 'none', action.id);
+    assert.equal(action.trigger, 'utility', action.id);
+    assert.equal(action.pobActionId, undefined, action.id);
+    assert.equal(action.proxyOf, undefined, action.id);
+    assert.equal(action.damageParts, undefined, action.id);
   }
 });

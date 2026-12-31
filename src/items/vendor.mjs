@@ -5,6 +5,7 @@
 // bonus cannot apply; every other major recipe follows the original.
 import {CURRENCIES} from '../core/data.mjs';
 import {baseDefinition} from './item-bases.mjs';
+import {grantCurrency} from './currency-wallet.mjs';
 
 export {SHARD_ORBS} from '../data/currency-data.mjs';
 import {SHARD_ORBS} from '../data/currency-data.mjs';
@@ -77,7 +78,7 @@ function itemValue(item,gains,recipes){
 // below 60 Orb of Chance, 60-74 Chaos Orb, 75+ Regal Orb; a full 20%
 // quality set pays one extra.
 const SET_SLOTS=['helmet','body','gloves','boots','belt','amulet'];
-function extractRareSet(items){
+export function extractRareSet(items){
   const pool=items.filter(i=>i.rarity==='rare'&&!i.corrupted&&!i.mirrored);
   const take=pred=>{
     const index=pool.findIndex(pred);
@@ -95,15 +96,34 @@ function extractRareSet(items){
     set.push(ring);
   }
   const weapon=take(i=>i.slot==='weapon');
-  if(!weapon)return null;
-  set.push(weapon);
-  if(!(baseDefinition(weapon)?.twoHanded
-    ||['bow','staff'].includes(weapon.weaponType))){
-    const offhand=take(i=>i.slot==='offhand'||i.slot==='weapon');
-    if(!offhand)return null;
-    set.push(offhand);
+  if(weapon){
+    set.push(weapon);
+    if(!(baseDefinition(weapon)?.twoHanded
+      ||['bow','staff'].includes(weapon.weaponType))){
+      const offhand=take(i=>i.slot==='offhand'||i.slot==='weapon');
+      if(!offhand)return null;
+      set.push(offhand);
+    }
+  }else{
+    // Two offhands (e.g. dual shields/quivers) also complete the
+    // weapon group, matching the merchant-recipe matcher.
+    const a=take(i=>i.slot==='offhand'),b=take(i=>i.slot==='offhand');
+    if(!a||!b)return null;
+    set.push(a,b);
   }
   return set;
+}
+
+// Single rare-set reward truth: vendorValue, merchant recipe and the
+// staged sell window all price a set through here. Belt/amulet/rings
+// carry no quality in the original, so they are exempt from the
+// all-20%-quality double reward.
+export function rareSetReward(set){
+  const lowest=Math.min(...set.map(i=>i.level||0));
+  const orb=lowest>=75?'regal':lowest>=60?'chaos':'chance';
+  const qualityDouble=set.every(i=>['belt','amulet','ring','ring1','ring2'].includes(i.slot)
+    ||(i.quality||0)>=20);
+  return {lowest,orb,count:qualityDouble?2:1};
 }
 
 export function vendorValue(items){
@@ -112,9 +132,7 @@ export function vendorValue(items){
   for(;;){
     const set=extractRareSet(rest);
     if(!set)break;
-    const lowest=Math.min(...set.map(i=>i.level||0));
-    const orb=lowest>=75?'regal':lowest>=60?'chaos':'chance';
-    const count=set.every(i=>(i.quality||0)>=20)?2:1;
+    const {lowest,orb,count}=rareSetReward(set);
     gains[orb]=(gains[orb]||0)+count;
     recipes.push(`整套稀有装备（最低物等 ${lowest}）→ ${currencyName(orb)} ×${count}`);
     for(const item of set)rest.splice(rest.indexOf(item),1);
@@ -123,27 +141,10 @@ export function vendorValue(items){
   return {gains,recipes};
 }
 
-// Grant gains to the character, merging shards 20 -> 1 whole orb.
-// Returns the text of what was actually received (after merging).
+// Grant gains to the character through the currency wallet
+// (shards merge 20 -> 1). Returns what was actually received.
 export function grantVendorGains(s,gains){
-  const received={};
-  for(const [id,n] of Object.entries(gains)){
-    if(!(n>0))continue;
-    s.currency[id]=(s.currency[id]||0)+n;
-    received[id]=(received[id]||0)+n;
-  }
-  for(const [shard,orb] of Object.entries(SHARD_ORBS)){
-    const whole=Math.floor((s.currency[shard]||0)/20);
-    if(!whole)continue;
-    s.currency[shard]-=whole*20;
-    s.currency[orb]=(s.currency[orb]||0)+whole;
-    if(received[shard]!==undefined){
-      received[shard]-=whole*20;
-      if(received[shard]<=0)delete received[shard];
-    }
-    received[orb]=(received[orb]||0)+whole;
-  }
-  return received;
+  return grantCurrency(s,gains);
 }
 
 export function sellItems(s,items){

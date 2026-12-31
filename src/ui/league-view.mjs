@@ -11,7 +11,8 @@ import {
   essenceById, essenceGuaranteedText, expeditionOfferPrice,
 } from '../game/league-panels.mjs';
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
-import {gearIconImg, currencyIcon, leagueIcon} from './poe-icon.mjs';
+import {currencyIcon, leagueIcon} from './poe-icon.mjs';
+import {equipmentArtHtml} from './paper-doll.mjs';
 import {
   ELDRITCH_INFLUENCES, ELDRITCH_BOSSES, ELDRITCH_INVITATIONS,
   influenceProgress, canEnterBoss,
@@ -54,7 +55,7 @@ function targetRow(state) {
   // 铸造页：目标与中央装备同一件，只显示不另选（2026-12-30 拍板）。
   if (state.craftTarget !== undefined) {
     return group('目标装备', state.craftTarget
-      ? `<div class="league-target-slot"><span class="league-target-icon" aria-hidden="true">${gearIconImg(state.craftTarget) || '◆'}</span><strong>${esc(state.craftTarget.name)}</strong></div>`
+      ? `<div class="league-target-slot" data-hover-item data-id="${esc(state.craftTarget.id)}"><span class="league-target-icon" aria-hidden="true">${equipmentArtHtml(state, state.craftTarget)}</span><strong>${esc(state.craftTarget.name)}</strong></div>`
       : '<p class="league-empty">在左侧行囊 / 纸娃娃点选一件装备放到中央位。</p>');
   }
   const items = state.targetItems || [];
@@ -125,10 +126,10 @@ function essenceBody(state) {
     + '<path d="M105 54 Q109 70 110 92 Q111 125 106 166 Q102 155 100 138 Q96 100 105 54Z"/></svg></div>';
   const target = selectedTarget(state);
   const slotItem = state.craftTarget !== undefined ? state.craftTarget : target;
-  const itemSlot = `<div class="essence-item-slot" data-tip="${slotItem
-      ? esc(slotItem.name) : '在左侧行囊 / 纸娃娃点选一件装备放到中央位'}">`
+  const itemSlot = `<div class="essence-item-slot" ${slotItem
+      ? `data-hover-item data-id="${esc(slotItem.id)}"` : `data-tip="在左侧行囊 / 纸娃娃点选一件装备放到中央位"`}>`
     + (slotItem
-      ? `<span class="essence-item-icon" aria-hidden="true">${gearIconImg(slotItem) || '◆'}</span>`
+      ? `<span class="essence-item-icon" aria-hidden="true">${equipmentArtHtml(state, slotItem)}</span>`
         + `<span class="essence-item-name">${esc(slotItem.name)}</span>`
       : '')
     + '</div>';
@@ -160,10 +161,10 @@ const pageTarget = state => state.craftTarget !== undefined
 
 function itemSlot(state, cls = '') {
   const item = pageTarget(state);
-  return `<div class="lg-item-slot ${cls}" data-tip="${item
-      ? esc(item.name) : '在左侧行囊 / 纸娃娃点选一件装备放到中央位'}">`
+  return `<div class="lg-item-slot ${cls}" ${item
+      ? `data-hover-item data-id="${esc(item.id)}"` : `data-tip="在左侧行囊 / 纸娃娃点选一件装备放到中央位"`}>`
     + (item
-      ? `<span class="lg-item-icon" aria-hidden="true">${gearIconImg(item) || '◆'}</span>`
+      ? `<span class="lg-item-icon" aria-hidden="true">${equipmentArtHtml(state, item)}</span>`
         + `<span class="lg-item-name">${esc(item.name)}</span>`
       : '')
     + '</div>';

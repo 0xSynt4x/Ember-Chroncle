@@ -1,9 +1,10 @@
-import {SKILLS,SUPPORTS,ZONES,FINAL_ZONE,MAP_MODS,CURRENCIES} from './data.mjs';
-import {SHARD_ORBS} from '../data/currency-data.mjs';
+import {rollRareAffixCount} from '../items/generation-shape.mjs';
+import {SKILLS,SUPPORTS,ZONES,FINAL_ZONE,CURRENCIES} from './data.mjs';
+import {grantCurrency} from '../items/currency-wallet.mjs';
 import {MAP_CATALOG} from '../data/map-data.mjs';
-import {monsterBaseExperience,MONSTER_BASE_CRIT_CHANCE,MONSTER_BASE_CRIT_EXTRA} from '../data/monster-data.mjs';
+import {monsterBaseExperience} from '../data/monster-data.mjs';
 import {expeditionArea,expeditionMods} from '../game/expedition.mjs';
-import {mapModAllowed,mapModValue,validMapMod,critBonus} from '../game/map-risk.mjs';
+import {aggregateMapMods,mapAffixCaps,mapModDef,rollMapMod,validMapModInstance} from '../game/map-risk.mjs';
 import {effectiveSupports,socketInfo} from '../items/sockets.mjs';
 import {equipmentStats} from '../items/equipment-stats.mjs';
 import {radiusNodeEffects} from '../game/radius-jewels.mjs';
@@ -316,7 +317,14 @@ export function grantGemXp(s,xp,stats){
   return [...new Set(leveled)];
 }
 const gemQuality=(s,id)=>clamp(Math.trunc(s.gemQuality?.[id])||0,0,30);
-const handAuthoredSupportIds = new Set([
+// Hand-authored supports settle through the switch in supportBonuses
+// and must NOT also run the PoB source-effect track (double count).
+// This list and the switch cases are one declaration: the regression
+// test tests/support-dual-track.test.mjs scans both and fails on any
+// drift (case without list entry double-counts, list entry without a
+// case suppresses the PoB track with no hand-authored effect).
+export const HAND_AUTHORED_SUPPORT_IDS = [
+
   'haste','precision','guard','leech','projectiles','force','phys-to-light','cold-to-fire',
   'void-manip','added-chaos','combustion','burning-damage','hypothermia','deadly-ailments',
   'unbound-ailments','vile-toxins','crit-damage','faster-casting','minion-damage','minion-life',
@@ -325,7 +333,8 @@ const handAuthoredSupportIds = new Set([
   'controlled','brutality','elemental-focus','added-fire','added-lightning',
   'poison-support','bleed-support','swift-affliction','echo','multistrike','culling','fortify',
   ONSLAUGHT_SUPPORT_ID,
-]);
+];
+const handAuthoredSupportIds = new Set(HAND_AUTHORED_SUPPORT_IDS);
 // poe-calctools.lua:194-199 truncates each quality stat before adding it.
 const qualityInc=(quality,perQuality=.5)=>Math.trunc(perQuality*quality)/100;
 function addedGemDamage(s, source, index) {
@@ -730,28 +739,35 @@ export function generateMap(s,tier=1,rarity='normal',layout){
   rollMap(s,map,rarity);return map;
 }
 export function addMapMod(s,map){
-  const options=MAP_MODS.filter(d=>mapModAllowed(d,map.tier)&&!map.mods.some(m=>m.id===d.id));
-  const d=options[Math.floor(random(s)*options.length)];
-  map.mods.push({id:d.id,value:mapModValue(d,map.tier,random(s))});
+  const mod=rollMapMod(map,()=>random(s));
+  if(!mod)return false;
+  map.mods.push(mod);return true;
 }
 export function rollMap(s,map,rarity){
   map.rarity=rarity;map.mods=[];
-  const count=rarity==='rare'?4+(random(s)<.4?1:0)+(random(s)<.08?1:0):rarity==='magic'?1+(random(s)<.6?1:0):0;
+  // Rare maps share the equipment 8:3:1 affix-count shape. Magic
+  // maps roll 1-2 affixes; the exact split is not published, so the
+  // existing even split is retained and registered in docs/边界.md.
+  const count=rarity==='rare'?rollRareAffixCount(()=>random(s))
+    :rarity==='magic'?1+(random(s)<.5?1:0):0;
   for(let i=0;i<count;i++)addMapMod(s,map);
 }
 export function mapBonuses(s,map=s.activeMap?.item){
-  const b={hp:1,damage:1,speed:1,lessDamage:0,lessRegen:0,resistLoss:0,boss:1,quantity:0,critIncrease:0,ailmentChance:0,extraFire:0,extraCold:0,extraLightning:0,extraChaos:0,monsterResist:0,monsterPhysicalReduction:0};
-  if(!map)return expeditionMods(s)??b;
-  b.quantity=map.quality/100+(map.unidentified&&map.rarity!=='normal'?.3:0);
+  if(!map){
+    const exp=expeditionMods(s);
+    if(!exp)return aggregateMapMods([]);
+    // Expedition (self-created system, retained) speaks the same
+    // channel shape: speed/boss were multipliers there.
+    return {...aggregateMapMods([]),hp:exp.hp,damage:exp.damage,
+      speed:exp.speed-1,lessDamage:exp.lessDamage||0,
+      lessRegen:exp.lessRegen||0,maxResistAdd:-(exp.resistLoss||0),
+      bossHp:exp.boss,bossDamage:exp.boss,quantity:exp.quantity,
+      reward:exp.reward};
+  }
+  const b=aggregateMapMods(map.mods);
+  b.quantity+=map.quality/100+(map.unidentified&&map.rarity!=='normal'?.3:0);
   if(map.delirium){b.quantity+=map.delirium*.1;b.hp*=1+map.delirium*.08;
     b.damage*=1+map.delirium*.08;}
-  for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m.id);b[d.stat]+=m.value;b.quantity+=d.quantity;}
-  b.enemyExtraAs={fire:b.extraFire,cold:b.extraCold,lightning:b.extraLightning,chaos:b.extraChaos};
-  if(b.critIncrease){
-    // PoB ConfigOptions.lua and the monster constants in Misc.lua.
-    b.enemyCritChance=MONSTER_BASE_CRIT_CHANCE*(1+b.critIncrease);
-    b.enemyCritExtra=MONSTER_BASE_CRIT_EXTRA+critBonus(map.tier,b.critIncrease);
-  }
   return b;
 }
 export const experienceSafeRange=playerLevel=>3+Math.floor(playerLevel/16);
@@ -787,8 +803,7 @@ export function currentArea(s){
   const map=s.activeMap.item,def=MAP_CATALOG[map.layout];return {id:FINAL_ZONE,act:11,level:mapLevel(s,map),name:`T${map.tier} · ${def?.name||map.name}`,boss:def?.boss||'',monsters:['骷髅','僵尸','蜘蛛'],color:'#c897e8',subtitle:def?.en||''};
 }
 export function storeMap(s,map){
-  // Keep one slot for the completion refund while a map is being consumed.
-  if(s.maps.length<(s.activeMap?47:48)){s.maps.push(map);return true;}
+  if(s.maps.length<48){s.maps.push(map);return true;}
   // Before the T2 XP band, keep a path back to level-adjusted T1 farming.
   const reserve=s.level<64&&s.activeMap?.item.tier!==1?s.maps.find(m=>m.tier===1):null;
   const candidates=reserve?s.maps.filter(m=>m!==reserve):s.maps;
@@ -814,17 +829,14 @@ export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,mem
   let eligible=currencyByLevel.get(level);
   if(!eligible){eligible=CURRENCIES.filter(c=>level>=c.minLevel);
     currencyByLevel.set(level,eligible);}
-  const currency=s.currency;
+  const gains={};
   for(let i=0;i<rolls;i++)
     for(const c of eligible)
       if(random(s)<c.rate*memberFactor){
-        currency[c.id]=(currency[c.id]||0)+1;
+        gains[c.id]=(gains[c.id]||0)+1;
         if(found)found.push(c.id);
       }
-  for(const [shard,orb] of Object.entries(SHARD_ORBS)){
-    const whole=Math.floor((s.currency[shard]||0)/20);
-    if(whole){s.currency[shard]-=whole*20;s.currency[orb]=(s.currency[orb]||0)+whole;}
-  }
+  grantCurrency(s,gains);
   return found||[];
 }
 export function validateSystems(s,finite){
@@ -833,13 +845,22 @@ export function validateSystems(s,finite){
   if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id&&canSupport(g,skillFor(s)))))throw Error('辅助技能连接无效。');
   if(typeof s.autoFlask!=='boolean'||typeof s.autoMaps!=='boolean'||!finite(s.flaskCharges,0,30)||Math.round(s.flaskCharges*1000)/1000!==s.flaskCharges||!finite(s.flaskCooldown,0,10))throw Error('药剂或自动地图设置无效。');
   if(!Array.isArray(s.maps)||s.maps.length>48||typeof s.mapGiftClaimed!=='boolean'||!Array.isArray(s.mapCompletions)||s.mapCompletions.length!==16||s.mapCompletions.some(v=>typeof v!=='boolean'))throw Error('地图仓库或完成记录无效。');
+  s.mapCompletionLayouts??=[];
+  if(!Array.isArray(s.mapCompletionLayouts)||new Set(s.mapCompletionLayouts).size!==s.mapCompletionLayouts.length||s.mapCompletionLayouts.some(v=>!Number.isInteger(v)||!MAP_CATALOG[v]||MAP_CATALOG[v].special))throw Error('地图完成奖励记录无效。');
   // Legacy atlas-tree fields (s.atlas, map.atlasExtraMod) are ignored:
   // the atlas passive tree was removed, maps are only crafted with currency.
   delete s.atlas;
   const ids=new Set();
   for(const map of [...s.maps,...(s.activeMap?[s.activeMap.item]:[])]){
     if(!map||typeof map.id!=='string'||ids.has(map.id)||!Number.isInteger(map.tier)||map.tier<1||map.tier>16||!Number.isInteger(map.layout)||!MAP_CATALOG[map.layout]||map.level!==67+map.tier||!Number.isInteger(map.quality)||!finite(map.quality,0,20)||map.name!==MAP_CATALOG[map.layout].name||map.boss!==MAP_CATALOG[map.layout].boss||!['normal','magic','rare'].includes(map.rarity)||!Array.isArray(map.mods)||typeof map.corrupted!=='boolean'||(map.unidentified!==undefined&&(map.unidentified!==true||!map.corrupted||map.rarity==='normal'))||map.mods.length>(map.rarity==='normal'?0:map.rarity==='magic'?2:map.corrupted?8:6)||new Set(map.mods.map(m=>m.id)).size!==map.mods.length)throw Error('地图物品无效。');
-    ids.add(map.id);for(const m of map.mods){const d=MAP_MODS.find(d=>d.id===m?.id);if(!d||!validMapMod(d,map.tier,m.value))throw Error('地图词缀无效。');}
+    ids.add(map.id);
+    const caps=mapAffixCaps(map),sideCounts={prefix:0,suffix:0},groups=new Set();
+    for(const m of map.mods){
+      const d=mapModDef(m?.id);
+      if(!d||!validMapModInstance(m)||groups.has(d.group))throw Error('地图词缀无效。');
+      groups.add(d.group);sideCounts[d.type]++;
+    }
+    if(sideCounts.prefix>caps.prefix||sideCounts.suffix>caps.suffix)throw Error('地图词缀前后缀数量无效。');
     delete map.atlasExtraMod;
     if(map.delirium!==undefined&&(!Number.isInteger(map.delirium)||map.delirium<0||map.delirium>5))throw Error('地图谵妄层数无效。');
   }

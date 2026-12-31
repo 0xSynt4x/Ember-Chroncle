@@ -230,6 +230,19 @@ export function tickHostileGround(s, stats, dt) {
       dealt += mitigated;
     }
   }
+  // Map ground mods (3.19 pool) are permanent ground in the map:
+  // burning/desecrated rates settle through the same resistance and
+  // damage-taken channels (no positioning model, see docs/边界.md).
+  const mapGround=stats.mapMods?.ground;
+  if(mapGround)for(const [kind,resistance,rate] of [
+      ['burning',stats.fireResistance||0,mapGround.burningRate],
+      ['desecrated',chaosDotResistance(stats),mapGround.desecratedRate]]){
+    if(!(rate>0)||groundImmuneTo(stats,kind))continue;
+    const chaosDotFactor=kind==='desecrated'
+      ?Math.max(0,1-(stats.chaosDotTakenReducedPct||0)):1;
+    const mitigated=rate*dt*Math.max(0,1-resistance)*dotFactor*chaosDotFactor;
+    if(mitigated>0){loseResources(s,stats,mitigated);dealt+=mitigated;}
+  }
   // Chilled/shocked ground keeps the corresponding player ailment up
   // while it lasts; magnitude follows the player-ailment channels.
   if (s.playerAilments) {

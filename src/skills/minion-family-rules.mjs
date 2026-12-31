@@ -15,22 +15,23 @@ const ACTION_RULES = {
   GSVaalAbsolutionEmerge: {actionMode: 'none', trigger: 'utility'},
   SummonedReaperDash: {actionMode: 'none', trigger: 'utility'},
   GASummonReaperDash: {actionMode: 'none', trigger: 'utility'},
-  // PoB lists these actor actions but has no skill records for them. Reuse a
-  // named, source-backed PoB attack as an explicit damage proxy.
-  GAVaalDominationTeleportSlam: {proxyOf: 'GAVaalDominationLargeSlam',
-    proxyReason: 'Minions.lua lists this attack, but PoB has no skill row. Reuse the large-slam damage from this actor.'},
-  VaalDominationSunderMelee: {proxyOf: 'VaalDominationSunder',
-    proxyReason: 'Minions.lua lists this attack, but PoB has no skill row. Reuse the source-backed Sunder hit.'},
-  GTVaalAbsolutionLarge: {proxyOf: 'VaalAbsolutionDelayedBlast',
-    proxyReason: 'Minions.lua lists this Vaal area attack, but PoB has no skill row. Reuse the delayed-blast damage from this actor.'},
-  GASummonReaperUltimateRightSlash: {proxyOf: 'GASummonReaperUltimateLeftSlash',
-    proxyReason: 'PoB defines the matching ultimate left slash only. Reuse its source-backed damage for the right slash.'},
-  EAASummonedReaperComboAttack: {proxyOf: 'GASummonReaperComboWhirl',
-    proxyReason: 'Minions.lua lists this combo attack without a skill row. Reuse the source-backed Reaper combo whirl damage.'},
-  GASummonReaperComboRightSlash: {proxyOf: 'GASummonReaperComboLeftSlash',
-    proxyReason: 'PoB defines the matching combo left slash only. Reuse its source-backed damage for the right slash.'},
-  GASummonReaperDashImpactSlash: {proxyOf: 'SummonedReaperMelee',
-    proxyReason: 'Minions.lua lists this dash impact without a skill row. Reuse the source-backed Reaper default attack damage.'},
+  // PoB lists these actor actions but has no skill records for them.
+  // They stay registered as unsupported and deal no damage; borrowing
+  // another action's damage would be an unapproved substitution.
+  GAVaalDominationTeleportSlam: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB Minions.lua lists this attack, but PoB has no skill row.'},
+  VaalDominationSunderMelee: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB Minions.lua lists this attack, but PoB has no skill row.'},
+  GTVaalAbsolutionLarge: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB Minions.lua lists this Vaal area attack, but PoB has no skill row.'},
+  GASummonReaperUltimateRightSlash: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB defines the matching ultimate left slash only; the right slash has no skill row.'},
+  EAASummonedReaperComboAttack: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB Minions.lua lists this combo attack without a skill row.'},
+  GASummonReaperComboRightSlash: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB defines the matching combo left slash only; the right slash has no skill row.'},
+  GASummonReaperDashImpactSlash: {actionMode: 'none', trigger: 'utility', unsupported: true,
+    unsupportedReason: 'PoB Minions.lua lists this dash impact without a skill row.'},
   ZombieSlam: {actionMode: 'melee', cooldown: 6, baseMultiplier: 1.5, area: true},
   GAZombieCorpseGroundImpact: {
     actionMode: 'melee', trigger: 'on-summon', selfDestructsAfterUse: true,
@@ -217,7 +218,7 @@ function actorMode(actor, sourceSkills) {
 
 function actionFor(skillId, actor, fallbackParts, actorLevel) {
   const source = ACTION_RULES[skillId] || {};
-  const pobActionId = source.proxyOf || skillId;
+  const pobActionId = skillId;
   const pob = MINION_ACTION_DATA[pobActionId];
   const row = pob?.levelRows?.findLast(levelRow => (levelRow.levelRequirement || 0) <= actorLevel) || pob?.levelRows?.[0];
   const values = pob ? sourceStatValues(pob, row, actorLevel) : {};
@@ -237,7 +238,6 @@ function actionFor(skillId, actor, fallbackParts, actorLevel) {
     : source.damageTypes ? null : mode === 'none' ? null : fallbackParts;
   return {
     id: skillId, actionMode: mode, trigger: source.trigger || (mode === 'none' ? 'utility' : 'actor-ai'),
-    ...(source.proxyOf ? {proxyOf: source.proxyOf, proxyReason: source.proxyReason} : {}),
     ...(pob ? {pobActionId} : {}),
     ...(parts ? {damageParts: parts} : {}),
     ...(source.damageTypes ? {damageTypes: [...source.damageTypes]} : {}),
@@ -249,7 +249,7 @@ function actionFor(skillId, actor, fallbackParts, actorLevel) {
       sourceModifiers: pob.modifiers,
     } : {}),
     ...Object.fromEntries(Object.entries(source).filter(([key]) =>
-      !['actionMode', 'trigger', 'damageType', 'damageTypes', 'conversion', 'proxyOf', 'proxyReason'].includes(key))),
+      !['actionMode', 'trigger', 'damageType', 'damageTypes', 'conversion'].includes(key))),
   };
 }
 

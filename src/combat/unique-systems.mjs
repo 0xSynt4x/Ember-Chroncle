@@ -461,7 +461,7 @@ export function playerCurseCount(s) {
   return Object.values(u.playerCurses)
     .filter(entry => entry.until > s.elapsed).length;
 }
-function playerCurseValue(id, key, level = 1) {
+export function playerCurseValue(id, key, level = 1) {
   const data = GEM_LEVEL_DATA[id];
   return data?.sourceLevelRows?.[Math.min(40, Math.max(1, level)) - 1]?.statValues?.[key]
     ?? data?.sourceSkillDefinition?.constantStats?.value?.[key] ?? 0;

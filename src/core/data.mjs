@@ -51,22 +51,6 @@ export const CURRENCIES = [
   ...EXTRA_CURRENCIES,
 ].map(c=>({...c,group:c.group||(['exalt','divine','annul'].includes(c.id)?'特殊':c.id==='chisel'?'地图':['whetstone','armourer'].includes(c.id)?'品质':'基础'),targets:c.targets||(c.id==='chisel'?['map']:['blessed','whetstone','armourer'].includes(c.id)?['gear']:['gear','map'])}));
 
-export const MAP_MODS = [
-  {id:'fortified',name:'坚城',description:'怪物生命提高',stat:'hp',bands:[[.2,.29],[.3,.39],[.4,.49]],quantity:.14},
-  {id:'ferocious',name:'凶暴',description:'怪物伤害提高',stat:'damage',bands:[[.14,.17],[.18,.21],[.22,.25]],quantity:.14},
-  {id:'hasty',name:'疾行',description:'怪物攻击速度提高',stat:'speed',bands:[[.2,.25],[.25,.35],[.35,.45]],quantity:.14},
-  {id:'drought',name:'枯竭',description:'玩家恢复速率降低',stat:'lessRegen',bands:[[.2,.2],[.4,.4],[.6,.6]],quantity:.14},
-  {id:'exposed',name:'曝露',description:'玩家最大抗性降低',stat:'resistLoss',bands:[[.05,.08],[.05,.08],[.09,.12]],quantity:.14},
-  {id:'sovereign',name:'王权',description:'首领生命与伤害提高 15–25%',stat:'boss',min:.15,max:.25,quantity:.12},
-  {id:'deadliness',name:'致命',description:'怪物暴击几率和暴击倍率提高',stat:'critIncrease',min:1.6,max:4,quantity:.12},
-  {id:'empowered',name:'赋能',description:'怪物的元素命中可造成异常状态',stat:'ailmentChance',min:.15,max:.2,quantity:.12},
-  {id:'extra-fire',name:'炽焰',description:'怪物造成额外物理伤害的火焰伤害',stat:'extraFire',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
-  {id:'extra-cold',name:'极寒',description:'怪物造成额外物理伤害的冰霜伤害',stat:'extraCold',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
-  {id:'extra-lightning',name:'雷暴',description:'怪物造成额外物理伤害的闪电伤害',stat:'extraLightning',bands:[[.5,.69],[.7,.89],[.9,1.1]],quantity:.12},
-  {id:'extra-chaos',name:'混沌侵蚀',description:'怪物造成额外混沌伤害',stat:'extraChaos',min:.15,max:.35,quantity:.12},
-  {id:'monster-resist',name:'元素壁垒',description:'怪物元素抗性提高',stat:'monsterResist',bands:[[.2,.2],[.3,.3],[.4,.4]],quantity:.1},
-  {id:'monster-armour',name:'钢铁之躯',description:'怪物物理减伤提高',stat:'monsterPhysicalReduction',bands:[[.2,.2],[.3,.3],[.4,.4]],quantity:.1},
-];
 export const STAT_NAMES = {damage:'基础伤害',damagePct:'伤害',maxHp:'最大生命',hpPct:'最大生命',armor:'护甲',evasion:'闪避率',critChance:'暴击率',critMulti:'暴击倍率',attackSpeed:'攻击速度',resistance:'元素抗性',regen:'每秒生命回复'};
 export const RATIO_STATS = ['damagePct','hpPct','evasion','critChance','critMulti','attackSpeed','resistance'];
 Object.assign(STAT_NAMES,{castSpeed:'施法速度提高',spellBlock:'法术伤害格挡几率',fireMin:'攻击与法术附加火焰伤害下限',fireMax:'攻击与法术附加火焰伤害上限',strength:'力量',dexterity:'敏捷',intelligence:'智慧',allAttributes:'所有属性',accuracy:'命中值',accuracyPct:'命中值提高',accuracyPerFrenzyChargePct:'每颗狂怒球提高命中值',blockPerEnduranceCharge:'每颗耐力球提高攻击格挡几率',energyShield:'能量护盾',evasionRating:'闪避值',block:'攻击格挡几率',movementSpeed:'移动速度',spellDamagePct:'法术伤害提高',elementalDamagePct:'元素伤害提高',critChancePct:'全域暴击几率提高',stunRecovery:'晕眩回复提高',stunDuration:'敌人晕眩时间延长',stunThresholdReduction:'敌人晕眩门槛降低',lifeOnHit:'攻击命中生命回复',fireLightningRes:'火焰与闪电抗性',fireResistance:'火焰抗性',coldResistance:'冰霜抗性',lightningResistance:'闪电抗性',attackDamage:'攻击附加物理伤害',attackMin:'攻击附加物理伤害下限',attackMax:'攻击附加物理伤害上限',bowAttackMin:'弓攻击附加物理伤害下限',bowAttackMax:'弓攻击附加物理伤害上限'});

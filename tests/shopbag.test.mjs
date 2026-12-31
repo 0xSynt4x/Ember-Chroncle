@@ -81,7 +81,8 @@ test('商店独立页导航，只能行囊出售',()=>{
   assert.match(app,/case 'shop-tab':/);
   assert.match(app,/case 'shop-exchange':/);
   assert.match(app,/case 'shopbag-add-page':/);
-  assert.match(app,/kind==='shop'.*d\.from==='bag'/,'柜台只收行囊来源');
+  assert.match(app,/DROP_ZONE_KINDS=\{shop:\['item','flask'\]/,'柜台只收装备/药剂');
+  assert.match(app,/zone!=='shop'\|\|d\.from==='bag'\|\|d\.from==='shop'/,'柜台只收行囊来源');
   assert.match(app,/只能从行囊出售，仓库\/已装备的先取出或卸下/);
   const s=createGame('ranger',44);
   const inBag=generateItem(s,20,'rare','helmet');s.inventory.push(inBag);

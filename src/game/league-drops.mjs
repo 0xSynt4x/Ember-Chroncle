@@ -22,6 +22,9 @@
 
 // 仿品传奇掉落口径：只在普通传奇池，不设单独直掉条目。
 import {freezeDeep as freeze, drawUnit as draw} from '../core/util.mjs';
+import {checkRng, leagueCatalogById, leagueContextObject,
+  leagueEntryEligible as eligible, parseLeagueContext,
+  rollLeagueCount} from './league-context.mjs';
 export const REPLICA_DROP_POLICY = freeze({
   pool: 'normal-unique',
   separateRoll: false,
@@ -100,8 +103,7 @@ export const LEAGUE_DROPS = freeze([
 
 export const LEAGUE_DROP_CATALOG = LEAGUE_DROPS;
 
-export const leagueDropById = id =>
-  LEAGUE_DROPS.find(entry => entry.id === id) ?? null;
+export const leagueDropById = id => leagueCatalogById(LEAGUE_DROPS, id);
 
 // 古灵邀请图里程碑（与 eldritch-atlas 的 ELDRITCH_INVITATIONS 同 id/
 // 同名）：T14+ 影响地图首领计数每 28 张一轮，第 14 张掉副首领请柬，
@@ -114,59 +116,15 @@ export const ELDRITCH_INVITATION_DROPS = freeze([
 ]);
 
 
-function checkRng(rng) {
-  if (typeof rng !== 'function') throw TypeError('rng 必须是函数。');
-  return rng;
-}
-
-// context 可传状态或普通对象，识别字段：
-//   level / areaLevel / zoneLevel / mapLevel / playerLevel（缺省不设等级门槛）
-//   activeMap（{level} 或 {tier}，tier 按 67+tier 折算等级，并视为地图内）
-//   isMap / inMap（缺省为剧情区；mapOnly 条目只在地图内掉）
-//   mapTier（缺省时地图内按等级折算：68 级=T1 … 83 级=T16）
-//   only: 只允许这些 id；exclude / disabled: 排除这些 id
-//   chanceMultiplier: 全部几率倍率
-//   chances: {id: 几率} 单项覆盖（覆盖后不再叠等级/地图倍率，仍乘
-//            chanceMultiplier，上限 1）
-function parseContext(context) {
-  if (context === null || context === undefined) context = {};
-  if (typeof context !== 'object' || Array.isArray(context))
-    throw TypeError('context 必须是对象。');
-  let level = context.level ?? context.areaLevel ?? context.zoneLevel
-    ?? context.mapLevel ?? context.playerLevel
-    ?? context.activeMap?.level
-    ?? (Number.isFinite(context.activeMap?.tier) ? 67 + context.activeMap.tier : null);
-  if (level !== null) {
-    if (!Number.isFinite(level) || level < 0) throw RangeError('context.level 必须是非负有限数。');
-    level = Math.floor(level);
-  }
-  const isMap = context.isMap ?? context.inMap ?? (context.activeMap ? true : false);
-  let mapTier = context.mapTier ?? context.activeMap?.tier ?? null;
-  if (mapTier !== null) {
-    if (!Number.isFinite(mapTier) || mapTier < 0) throw RangeError('context.mapTier 必须是非负有限数。');
-    mapTier = Math.floor(mapTier);
-  } else if (isMap && level !== null && level >= 68) {
-    mapTier = Math.min(16, level - 67);
-  }
-  const multiplier = context.chanceMultiplier ?? 1;
-  if (!Number.isFinite(multiplier) || multiplier < 0)
-    throw RangeError('context.chanceMultiplier 必须是非负有限数。');
-  const only = context.only ? new Set(context.only) : null;
-  const excluded = new Set([...(context.exclude ?? []), ...(context.disabled ?? [])]);
-  const overrides = context.chances ?? {};
-  for (const [id, chance] of Object.entries(overrides)) {
-    if (!Number.isFinite(chance) || chance < 0 || chance > 1)
-      throw RangeError(`context.chances.${id} 必须是 [0,1] 的有限数。`);
-  }
-  return { level, isMap: Boolean(isMap), mapTier, multiplier, only, excluded, overrides };
-}
-
-const eligible = (entry, ctx) =>
-  !entry.deterministic
-  && (!ctx.only || ctx.only.has(entry.id))
-  && !ctx.excluded.has(entry.id)
-  && (ctx.level === null || ctx.level >= entry.minLevel)
-  && !(entry.mapOnly && !ctx.isMap);
+// 上下文解析共用 league-context 单一实现；直掉的缺省语义：
+// isMap 未知（null）按剧情区处理——mapOnly 条目不掉、几率按
+// CAMPAIGN_FACTOR 折算（遭遇那边缺省不排除，口径不同勿混）。
+// chances 单项覆盖后不再叠等级/地图倍率，仍乘 chanceMultiplier，
+// 上限 1（见 effectiveChance）。
+const parseContext = context => {
+  const ctx = parseLeagueContext(context);
+  return { ...ctx, isMap: ctx.isMap ?? false };
+};
 
 // 等级倍率：68+ 级 ×1.1，75+ 级 ×1.25，83+ 级 ×1.5；未知等级 ×1。
 export const leagueDropLevelFactor = level =>
@@ -226,9 +184,7 @@ export function rollLeagueDrops(context = {}, rng = Math.random) {
     const chance = effectiveChance(entry, ctx);
     if (chance <= 0) continue;
     if (draw(rng) >= chance) continue;
-    let count = entry.min;
-    if (entry.max > entry.min)
-      count += Math.floor(draw(rng) * (entry.max - entry.min + 1));
+    const count = rollLeagueCount(entry, rng);
     const drop = { id: entry.id, label: entry.label, kind: entry.kind, count, chance };
     if (entry.kind === 'currency') {
       if (entry.id === 'oil') {
@@ -288,9 +244,7 @@ export const resolveLeagueDrops = summarizeLeagueDrops;
 // 命中里程碑返回请柬条目 {kind:'invitation', id, label, influence,
 // bossId, dropsAt, count:1}，否则 null。未知 influence 抛 RangeError。
 export function eldritchInvitationDrop(context = {}) {
-  if (context === null || context === undefined) context = {};
-  if (typeof context !== 'object' || Array.isArray(context))
-    throw TypeError('context 必须是对象。');
+  context = leagueContextObject(context);
   const aliases = {
     exarch: 'exarch', red: 'exarch', '焚界者': 'exarch',
     eater: 'eater', blue: 'eater', '灭界者': 'eater',

@@ -22,6 +22,35 @@ export {GRID_MAX_PAGES,normalizeGridPages,addGridPage};
 export const GRID_GAP=2,GRID_PAD=2;
 export {itemSize,ensureGridLayout,findFreeSpot};
 
+// The one pixel geometry for every grid surface: pitch/cell from a
+// rendered grid width, footprint pixels, pointer -> cell, and the
+// drop-ghost box. Drag clone, ghost preview and cell picking all read
+// these so the preview can never drift from the landing cell.
+export function gridMetrics(width,cols=BAG_COLS){
+  const pitch=(width-GRID_PAD*2+GRID_GAP)/Math.max(1,cols);
+  return {pitch,cell:pitch-GRID_GAP,cols};
+}
+export const footprintPixels=(w,h,cell)=>({
+  width:w*cell+(w-1)*GRID_GAP,height:h*cell+(h-1)*GRID_GAP});
+export function gridCellAtPoint({rect,scrollLeft=0,scrollTop=0,cols,rows,page=0},x,y){
+  const {pitch,cell}=gridMetrics(rect.width,cols);
+  return {
+    x:Math.round((x-rect.left+scrollLeft-GRID_PAD)/pitch),
+    y:Math.round((y-rect.top+scrollTop-GRID_PAD)/pitch),
+    cols,rows,page,cell,pitch,
+  };
+}
+export const gridPlacementStyle=(pos,w,h)=>pos
+  ?`grid-column:${pos.x+1}/span ${w};grid-row:${pos.y+1}/span ${h}`
+  :`grid-column:span ${w};grid-row:span ${h}`;
+export function dropGhostBox(at,w,h){
+  const {width,height}=footprintPixels(w,h,at.cell);
+  return {
+    left:GRID_PAD+Math.min(Math.max(at.x,0),at.cols-w)*at.pitch,
+    top:GRID_PAD+Math.min(Math.max(at.y,0),at.rows-h)*at.pitch,
+    width,height,
+  };
+}
 // 容器宽度能放下多少列同尺寸格子。
 export function columnsForWidth(width,cell){
   if(!(width>0)||!(cell>0))return BAG_COLS;
@@ -33,9 +62,6 @@ export const stashDisplayRows=()=>STASH_ROWS;
 
 const posOf=item=>item.pos||{page:0,x:0,y:0};
 export const bagDisplayPos=posOf;
-export const bagDataPos=(page,x,y)=>({page,x,y});
-export const stashDisplayPos=item=>posOf(item);
-export const stashDataPos=(cols,page,x,y)=>({page,x,y});
 
 // 显示布局：Map<id,{page,x,y}>。坐标在显示范围内且不重叠的原样显示；
 // 超出列数/行数或重叠的回退到空位（本页放不下顺延到后续页），

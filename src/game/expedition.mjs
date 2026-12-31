@@ -2,6 +2,7 @@
 // sealed chest. Normal combat rewards are handled separately by the engine.
 import {CURRENCIES,FINAL_ZONE} from '../core/data.mjs';
 import {failResult as fail} from '../core/util.mjs';
+import {grantCurrency} from '../items/currency-wallet.mjs';
 
 const routes=[
   {id:'safe',name:'星灯渡口',risk:'低危',description:'沿星灯前进，无额外险情。',color:'#86d8ce',
@@ -103,7 +104,7 @@ export function expeditionAction(s,p={}){
   if(!run.camp)return fail('击败本站首领并抵达营地后才能带回战利品。');
   const loot=accumulated(run.visits,run.depth);
   if(Object.entries(loot.currency).some(([id,n])=>s.currency[id]+n>1e9))return fail('通货将超过上限，请先腾出空间再撤回。');
-  for(const [id,n] of Object.entries(loot.currency))s.currency[id]+=n;
+  grantCurrency(s,loot.currency);
   s.expedition.returns++;s.expedition.run=null;stop(s);
   return success(`从第 ${run.depth} 站撤回，带回${lootText(loot)}。`);
 }

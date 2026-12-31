@@ -529,7 +529,7 @@ test('T16 巅峰首领激活鞋靴的点燃、冰冻或感电专属几率和通�
     s.mapCompletions.fill(true);
     unlockMaps(s);
     const map = generateMap(s, 16, 'magic', layout);
-    map.mods = [{id:'empowered', value:.2}];
+    map.mods = [{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}];
     s.maps.push(map);
     assert.ok(perform(s, 'map-start', {id:map.id}).ok);
     near(getStats(s).elementalAilmentAvoidance, 0);

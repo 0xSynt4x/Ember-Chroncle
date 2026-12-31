@@ -49,8 +49,9 @@ test('encounter model prices pack pools and rarity life, not one normal monster'
   const expected=offlineModelExpectedKills(s,600);
   // Old model priced an encounter at one normal monster's base life
   // and expected ~800 kills here; pack pool at original member life
-  // (memberHpFactor=1, 2026-12-30) lands near the real rate (~127).
-  assert.ok(expected>80&&expected<200,`expected ${expected}`);
+  // (memberHpFactor=1, 2026-12-30) with combined DPS (Burning Arrow
+  // ignite included, 2026-12-31) lands near the real rate (~49).
+  assert.ok(expected>40&&expected<100,`expected ${expected}`);
 });
 
 test('calibrated offline rewards track the real simulation rate',()=>{

@@ -1,4 +1,7 @@
 import {pobUniqueDefinition, mirroredEquipment} from '../items/pob-uniques.mjs';
+import {buildHit, resolvedHit} from '../skills/pob-active-hit.mjs';
+import {attackWeaponParts, attackAddedParts} from '../skills/pob-active-combat.mjs';
+import {hitConversionModifiers} from './conversion.mjs';
 
 // Elder/Shaper unique mechanics (3.2 six, user decision 2026-12-26,
 // modern values): Voidforge, Disintegrator, Voidfletcher, Indigon,
@@ -312,19 +315,6 @@ export function tickElderShaper(s, stats, dt) {
 const mean = (stats, minKey, maxKey) =>
   ((stats[minKey] || 0) + (stats[maxKey] || 0)) / 2;
 
-export function weaponAttackBase(stats) {
-  return {
-    physical: (stats.weaponHands?.[0]?.damage || 0)
-      + mean(stats, 'attackMin', 'attackMax')
-      + mean(stats, 'bowAttackMin', 'bowAttackMax'),
-    fire: mean(stats, 'fireMin', 'fireMax') + mean(stats, 'attackFireMin', 'attackFireMax'),
-    cold: mean(stats, 'coldMin', 'coldMax') + mean(stats, 'attackColdMin', 'attackColdMax'),
-    lightning: mean(stats, 'lightningMin', 'lightningMax')
-      + mean(stats, 'attackLightningMin', 'attackLightningMax'),
-    chaos: mean(stats, 'chaosMin', 'chaosMax') + mean(stats, 'attackChaosMin', 'attackChaosMax'),
-  };
-}
-
 function scaleParts(parts, stats, {attack = false, spell = false,
   projectile = false, area = false} = {}) {
   const scaled = {};
@@ -360,28 +350,54 @@ function rollCrit(stats, baseCrit, rng) {
   return rng() < chance ? (stats.critMulti || 1.5) : 1;
 }
 
+// Elder/Shaper triggered attacks share the socketed-skill CalcOffence
+// packet builder: weapon-local damage (physical and elemental) takes
+// baseMultiplier, global added damage takes addedEffectiveness, and
+// skill/global conversion and gain-as-extra resolve in one packet pass.
+function elderAttackParts(stats, {id, baseMultiplier, addedEffectiveness,
+  sourceStats = {}}) {
+  const bow = stats.activeEquipment?.weapon?.weaponType === 'bow';
+  const hit = buildHit({
+    id, effectId: id, origin: 'weapon', stats: sourceStats, flags: [],
+    ranges: [], fields: {baseMultiplier, damageEffectiveness: addedEffectiveness},
+    increasedDamage: {},
+  }, {
+    weapon: attackWeaponParts(stats.weaponHands?.[0]),
+    offHand: attackWeaponParts(stats.weaponHands?.[1]), hand: 'main',
+    added: attackAddedParts(stats, {}, true, bow),
+    ...hitConversionModifiers({}, stats, true),
+    extraElementChaos: stats.extraElementChaos || 0,
+    extraNonChaosChaos: stats.extraNonChaosChaos || 0,
+    maxLife: stats.fullLife, maxMana: stats.maxMana,
+    maxEnergyShield: stats.barrierMax,
+  });
+  return resolvedHit(hit).hitParts;
+}
+
 // Void Shot: 65% of weapon damage, half the physical converted to
-// cold, 100% more area damage. Added damage (gear flat) is inside
-// weaponAttackBase at the same 65% effectiveness as the weapon part.
+// cold, 100% more area damage; added damage also takes 65% effectiveness.
 export function voidShotHit(stats, rng = Math.random) {
-  const base = weaponAttackBase(stats);
-  const converted = base.physical * VOID_SHOT.physicalToCold;
-  base.physical -= converted;
-  base.cold += converted;
-  for (const type of Object.keys(base)) base[type] *= VOID_SHOT.baseMultiplier;
+  const base = elderAttackParts(stats, {
+    id: 'VoidShot', baseMultiplier: VOID_SHOT.baseMultiplier,
+    addedEffectiveness: VOID_SHOT.addedEffectiveness,
+    sourceStats: {
+      'skill_physical_damage_%_to_convert_to_cold': VOID_SHOT.physicalToCold * 100,
+    },
+  });
   const {parts, total} = scaleParts(base, stats,
     {attack: true, projectile: true, area: true});
   const crit = rollCrit(stats, stats.baseCritChance ?? stats.critChance ?? .05, rng);
   return {amount: total * (1 + VOID_SHOT.areaMore) * crit, parts};
 }
 
-// Tentacle Whip: 250% of weapon damage as an area attack. The weapon
-// part takes the base multiplier; added flat damage takes the default
-// 100% effectiveness (CalcOffence), so it is added after scaling.
+// Tentacle Whip: 250% of weapon damage as an area attack. Weapon-local
+// elemental damage takes the 250% multiplier too; global added flat
+// damage takes the default 100% effectiveness.
 export function tentacleWhipHit(stats, rng = Math.random) {
-  const base = weaponAttackBase(stats);
-  const weaponPhysical = stats.weaponHands?.[0]?.damage || 0;
-  base.physical += weaponPhysical * (TENTACLE_WHIP.baseMultiplier - 1);
+  const base = elderAttackParts(stats, {
+    id: 'TentacleWhip', baseMultiplier: TENTACLE_WHIP.baseMultiplier,
+    addedEffectiveness: TENTACLE_WHIP.addedEffectiveness,
+  });
   const {parts, total} = scaleParts(base, stats, {attack: true, area: true});
   const crit = rollCrit(stats, stats.baseCritChance ?? stats.critChance ?? .05, rng);
   return {amount: total * crit, parts};

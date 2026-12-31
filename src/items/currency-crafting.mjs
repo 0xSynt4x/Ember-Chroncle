@@ -13,9 +13,10 @@ import {validateSockets,socketLimit} from './sockets.mjs';
 import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generation.mjs';
 import {socketRules} from './unique-sockets.mjs';
 import {pickUniqueByTier} from './unique-tiers.mjs';
-import {effectiveBagLimit} from './grid-layout.mjs';
+import {effectiveBagLimit,locateItem,removeItem} from './grid-layout.mjs';
 import {clamp} from '../core/util.mjs';
 import {allocateEntityId} from '../core/entity-ids.mjs';
+import {rollRareAffixCount} from './generation-shape.mjs';
 
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
@@ -48,10 +49,10 @@ function weightedVeiledDef(s,pool){
   let roll=random(s)*pool.reduce((sum,d)=>sum+d.weight,0);
   return pool.find(d=>(roll-=d.weight)<0)||pool.at(-1);
 }
-// Rare reforge affix count, same distribution as a chaos reforge.
+// Rare reforge affix count: original 4/5/6 at 8:3:1, same as a
+// chaos reforge (generation-shape.mjs).
 function weightedCount(s){
-  let roll=random(s)*100;
-  return [4,5,6].find((count,i)=>(roll-=[60,32,8][i])<0)||6;
+  return rollRareAffixCount(()=>random(s));
 }
 function stampVeiledSeed(s,item){
   const affix=affixes(item).find(a=>a.artisan==='veiled'&&!a.unveiled);
@@ -191,15 +192,15 @@ export function awakeningCandidates(s,item){
   return s.inventory.filter(donor=>awakeningPairs(item,donor).length);
 }
 function awakeningPlan(s,item,donorId){
-  const donor=s.inventory.find(i=>i.id===donorId);
+  const donor=locateItem(s,donorId,{containers:['bag']})?.item;
   const pairs=awakeningPairs(item,donor);
   return pairs.length?{donor,pairs}:null;
 }
 export function applyExtraCraft(s,item,id,isMap,ctx){
-  const {rollRare,fillAffixes,rollAffix,add}=ctx;
+  const {rollRare,rollMagic,fillAffixes,rollAffix,add}=ctx;
   const remove=()=>{const choices=affixes(item).filter(a=>!a.fractured);if(!choices.length)return;const chosen=choose(s,choices);const list=item.prefixes.includes(chosen)?item.prefixes:item.suffixes;list.splice(list.indexOf(chosen),1);};
   const reroll=requiredSource=>{item.rarity='rare';rollRare(s,item,requiredSource);};
-  if(id==='chance'){if(!isMap&&random(s)<.001&&makeUnique(s,item))return '机会石将此基底转化为传奇。';else if(random(s)<.2){if(isMap)ctx.rollMap(s,item,'rare');else reroll();}else if(isMap)ctx.rollMap(s,item,'magic');else{item.rarity='magic';fillAffixes(s,item,1,1);}}
+  if(id==='chance'){if(!isMap&&random(s)<.001&&makeUnique(s,item))return '机会石将此基底转化为传奇。';else if(random(s)<.2){if(isMap)ctx.rollMap(s,item,'rare');else reroll();}else if(isMap)ctx.rollMap(s,item,'magic');else{item.rarity='magic';rollMagic(s,item);}}
   if(id==='horizon'){const pool=MAP_CATALOG.map((m,i)=>i).filter(i=>MAP_CATALOG[i].tier===item.tier&&!MAP_CATALOG[i].special&&i!==item.layout);item.layout=pool[Math.floor(random(s)*pool.length)];item.boss=MAP_CATALOG[item.layout].boss;}
   if(id==='harbinger'){item.tier=Math.min(16,item.tier+1);item.level=67+item.tier;if(random(s)<.2)storeMap(s,generateMap(s,item.tier));}
   if(id==='horizon')item.name=MAP_CATALOG[item.layout].name;
@@ -218,7 +219,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
         ctx.rollMap(s,item,'rare');delete item.unidentified;
         return '腐化：地图已重铸为稀有。';
       }
-      if(outcome===2){ctx.rollMap(s,item,'rare');while(item.mods.length<8)ctx.addMapMod(s,item);delete item.unidentified;return '腐化：地图变为八词缀稀有。';}
+      if(outcome===2){ctx.rollMap(s,item,'rare');while(item.mods.length<8&&ctx.addMapMod(s,item));delete item.unidentified;return '腐化：地图变为八词缀稀有。';}
       if(outcome===3){
         if(item.rarity==='normal')return '仅腐化，属性不变。';
         item.unidentified=true;return '腐化：地图变为未鉴定，物品数量 +30%。';
@@ -332,7 +333,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
     const retained=pairs.length===1?pairs[0]:choose(s,pairs);
     item.influences.push(donor.influences[0]);
     rollRare(s,item,undefined,retained);
-    s.inventory.splice(s.inventory.indexOf(donor),1);
+    removeItem(s,donor.id);
     return `已合并双势力，保留「${retained[0].name}」和「${retained[1].name}」的原掷值。`;
   }
   if(id.endsWith('-ember')||id.endsWith('-ichor')){
@@ -351,7 +352,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='tainted-exalt'){if(random(s)<.5&&affixes(item).length<6)add();else remove();}
   if(id==='tainted-whetstone'||id==='tainted-armourer')item.quality=clamp(item.quality+Math.floor(random(s)*11)-5,0,20);
   if(id==='tainted-teardrop')for(const a of affixes(item))if(!a.fractured&&!a.crafted)changeTier(s,item,a,random(s)<.5?-1:1);
-  if(id==='tainted-mythic'){if(random(s)<.5)makeUnique(s,item);else{const i=s.inventory.indexOf(item);if(i>=0)s.inventory.splice(i,1);else{const equippedSlot=Object.keys(s.equipment||{}).find(slot=>s.equipment[slot]?.id===item.id);if(equippedSlot)s.equipment[equippedSlot]=ctx.generateItem(s,item.level,'normal',item.slot);}return '装备已被销毁。';}}
+  if(id==='tainted-mythic'){if(random(s)<.5)makeUnique(s,item);else{const located=locateItem(s,item.id);if(located?.list)removeItem(s,item.id);else if(located?.container==='equip')s.equipment[located.slot]=ctx.generateItem(s,item.level,'normal',item.slot);}return '装备已被销毁。';}
   return null;
 }
 

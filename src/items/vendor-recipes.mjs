@@ -4,7 +4,9 @@
 // matched inputs and truly produces the result. Systems this game does
 // not have (scrolls, Breach rings, scarabs, nets, sextants, Divine
 // Vessel items, divination cards) have no fake entries here.
-import {currencyName,grantVendorGains,vendorValue} from './vendor.mjs';
+import {currencyName,grantVendorGains,vendorValue,extractRareSet,rareSetReward} from './vendor.mjs';
+import {currencyBalance,spendCurrency} from './currency-wallet.mjs';
+import {sellBlockReason} from './sell-eligibility.mjs';
 import {baseDefinition,ITEM_BASES_ALL,UNIQUE_BASES} from './item-bases.mjs';
 import {pobModsForItem,makePobMod} from './pob-mods.mjs';
 import {modNameZh} from './equipment-text.mjs';
@@ -12,13 +14,12 @@ import {settleItem,itemSize} from './grid-layout.mjs';
 import {createGemInstance,GEM_DEFINITIONS} from '../skills/gem-instances.mjs';
 import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
-import {hasSocketedGems} from './socket-layout.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
 import {POB_UNIQUE_BY_ID} from './unique-index.mjs';
 
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
-  .filter(i=>i&&i.protected!==true&&!hasSocketedGems(i));
-export const poolFlasks=s=>(s.flaskBag||[]).filter(f=>f&&f.protected!==true);
+  .filter(i=>i&&!sellBlockReason(i));
+export const poolFlasks=s=>(s.flaskBag||[]).filter(f=>f&&!sellBlockReason(f));
 export function poolGems(s){
   const socketed=new Set();
   for(const item of Object.values(s.equipment||{}))
@@ -39,8 +40,8 @@ const hasRgbLink=i=>(i.sockets?.linkGroups||[]).some(g=>{
 // ---- input matchers: {label, need, have(s), take(s,ctx)->taken[]} ----
 const cur=(id,need=1)=>({kind:'currency',icon:{type:'currency',id},
   label:`${currencyName(id)} ×${need}`,need,
-  have:s=>s.currency[id]||0,
-  take:s=>{s.currency[id]-=need;return [{currency:id,count:need}];}});
+  have:s=>currencyBalance(s,id),
+  take:s=>{spendCurrency(s,id,need);return [{currency:id,count:need}];}});
 const items=(label,need,pred,sort,icon)=>({kind:'item',icon:icon||{type:'item'},label,need,
   pick:list=>{let l=list.filter(pred);if(sort)l=[...l].sort(sort);
     return l.length>=need?l.slice(0,need):null;},
@@ -633,35 +634,14 @@ function flushRun(s,taken,gains,label,withUnique=false){
   grant(s,gains);
   return `兑换完成，获得${label}。`;
 }
-function extractSet(pool){
-  const take=pred=>{const i=pool.findIndex(pred);
-    return i<0?null:pool.splice(i,1)[0];};
-  const set=[];
-  for(const slot of ['helmet','body','gloves','boots','belt','amulet']){
-    const item=take(i=>i.slot===slot);if(!item)return null;set.push(item);}
-  for(let n=0;n<2;n++){const ring=take(i=>isRing(i));
-    if(!ring)return null;set.push(ring);}
-  const weapon=take(i=>i.slot==='weapon');
-  if(weapon){set.push(weapon);
-    if(!(baseDefinition(weapon)?.twoHanded
-      ||['bow','staff'].includes(weapon.weaponType))){
-      const off=take(i=>i.slot==='offhand'||i.slot==='weapon');
-      if(!off)return null;set.push(off);}}
-  else{const a=take(i=>i.slot==='offhand'),b=take(i=>i.slot==='offhand');
-    if(!a||!b)return null;set.push(a,b);}
-  return set;
-}
 function rareSetRun(s,taken){
   const pool=[...taken.flat(),...poolItems(s)
     .filter(i=>i.rarity==='rare'&&!i.corrupted&&!i.mirrored)];
-  const set=extractSet([...pool]);
+  const set=extractRareSet([...pool]);
   if(!set){restoreItems(s,taken.flat());
     return {ok:false,message:'整套稀有不完整（缺部位），未消耗。'};}
   removeItems(s,set.filter(i=>!taken.flat().includes(i)));
-  const lowest=Math.min(...set.map(i=>i.level||0));
-  const orb=lowest>=75?'regal':lowest>=60?'chaos':'chance';
-  const count=set.every(i=>['belt','amulet'].includes(i.slot)||isRing(i)
-    ||(i.quality||0)>=20)?2:1;
+  const {lowest,orb,count}=rareSetReward(set);
   grant(s,{[orb]:count});
   return `整套兑换完成（最低物等 ${lowest}），获得${currencyName(orb)} ×${count}。`;
 }
@@ -670,7 +650,7 @@ function influenceSetRun(s,taken){
   for(const inf of influences){
     const pool=[...taken.flat(),...poolItems(s)]
       .filter(i=>i.rarity==='rare'&&i.influences?.includes(inf));
-    const set=extractSet([...pool]);
+    const set=extractRareSet([...pool]);
     if(set){
       removeItems(s,set.filter(i=>!taken.flat().includes(i)));
       grant(s,{'exalt-shard':2});
@@ -890,18 +870,15 @@ function stagedMatchers(){
       return null;}),
     M('rare-set-influence',{'exalt-shard':2},items=>{
       for(const inf of ['shaper','elder','crusader','redeemer','hunter','warlord']){
-        const set=extractSet(items.filter(i=>i.rarity==='rare'
+        const set=extractRareSet(items.filter(i=>i.rarity==='rare'
           &&i.influences?.includes(inf)));
         if(set)return {taken:[set]};}
       return null;}),
     M('rare-set',null,items=>{
-      const set=extractSet(items.filter(i=>i.rarity==='rare'
+      const set=extractRareSet(items.filter(i=>i.rarity==='rare'
         &&!i.corrupted&&!i.mirrored));
       if(!set)return null;
-      const lowest=Math.min(...set.map(i=>i.level||0));
-      const orb=lowest>=75?'regal':lowest>=60?'chaos':'chance';
-      const count=set.every(i=>['belt','amulet'].includes(i.slot)
-        ||isRing(i)||(i.quality||0)>=20)?2:1;
+      const {orb,count}=rareSetReward(set);
       return {taken:[set],gains:{[orb]:count}};}),
     M('qual-armour',{armourer:1},
       qualityTotal(i=>armourSlots.includes(i.slot))),
@@ -993,9 +970,9 @@ export function executeStagedSale(s,itemIds,flaskIds,ctx){
   const flasks=(flaskIds||[]).map(id=>(s.flaskBag||[]).find(f=>f.id===id));
   if(items.some(i=>!i)||flasks.some(f=>!f))
     return {ok:false,message:'出售窗里有物品不在行囊中，未出售。'};
-  if([...items,...flasks].some(i=>i.protected===true))
+  if([...items,...flasks].some(i=>sellBlockReason(i)==='protected'))
     return {ok:false,message:'出售窗里有锁定物品，解锁后才能出售。'};
-  if(items.some(i=>hasSocketedGems(i)))
+  if(items.some(i=>sellBlockReason(i)==='socketed'))
     return {ok:false,message:'出售窗里有镶宝石装备，先卸下宝石才能出售。'};
   if(!items.length&&!flasks.length)
     return {ok:false,message:'出售窗是空的。'};
@@ -1031,8 +1008,8 @@ export function stageRecipeInputs(s,id){
   const recipe=VENDOR_RECIPES.find(r=>r.id===id);
   if(!recipe||!recipe.inputs.every(i=>i.kind==='item'||i.kind==='flask'))
     return null;
-  let bagItems=(s.inventory||[]).filter(i=>i.protected!==true&&!hasSocketedGems(i));
-  let bagFlasks=(s.flaskBag||[]).filter(f=>f.protected!==true);
+  let bagItems=(s.inventory||[]).filter(i=>!sellBlockReason(i));
+  let bagFlasks=(s.flaskBag||[]).filter(f=>!sellBlockReason(f));
   const matcher=stagedMatchers().find(m=>m.recipe.id===id);
   if(matcher){
     const found=matcher.find(bagItems,bagFlasks);

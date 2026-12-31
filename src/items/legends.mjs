@@ -2,6 +2,7 @@ import {FINAL_ZONE} from '../core/data.mjs';
 import {effectiveBagLimit} from './grid-layout.mjs';
 import {pobUniqueDefinition, pobUniquesForSlot, validatePobUnique} from './pob-uniques.mjs';
 import {failResult as reject} from '../core/util.mjs';
+import {currencyBalance,spendCurrency} from './currency-wallet.mjs';
 
 export const legendChoices = (slot, level = 100, weaponType) => pobUniquesForSlot(slot, level, weaponType);
 export const legendFor = item => item?.rarity === 'unique' ? pobUniqueDefinition(item) ?? null : null;
@@ -10,7 +11,7 @@ const markCost = 48;
 export function legendOffer(s) {
   const marks = Math.max(0,(s.bosses?.[FINAL_ZONE]||0) - (s.throneRedeemed||0)*markCost);
   const full = s.inventory.length >= effectiveBagLimit(s), itemLevel = Math.min(83, s.level + 8);
-  const ancientCost = 1, ancient = s.currency.ancient || 0;
+  const ancientCost = 1, ancient = currencyBalance(s,'ancient');
   const reason = marks < markCost ? `还差 ${markCost - marks} 枚饲槽印记。` :
     ancient < ancientCost ? '还需 1 颗远古石。' : full ? '行囊已满，请先腾出一个位置。' : '';
   return {marks, markCost, ancientCost, ancient, itemLevel, canClaim:!reason, reason};
@@ -34,7 +35,7 @@ export function claimLegend(s, p, generateItem) {
   validatePobUnique(item);
   item.drop = false;
   s.throneRedeemed = (s.throneRedeemed||0) + 1;
-  s.currency.ancient -= offer.ancientCost;
+  spendCurrency(s,'ancient',offer.ancientCost);
   s.seed = roll.seed;
   s.sequence = roll.sequence;
   s.inventory.push(item);

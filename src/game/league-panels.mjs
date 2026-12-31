@@ -29,17 +29,20 @@
 // Essence guaranteed mods and filler/tagged affix rolls reuse the real
 // PoB mod tables (POB_ESSENCES + pob-mods), so produced affixes are
 // ordinary affix objects. The other catalogs (oils, catalysts, harvest /
-// beast recipes, merchants) are deliberately simplified subsets, not the
-// full 3.19 tables; each entry is real data the actions below settle.
+// beast recipes, merchants) are the user-approved simplified subsets
+// registered in docs/边界.md, not the full 3.19 tables; harvest costs
+// follow 3.19. Each entry is real data the actions below settle.
 
 import {POB_ESSENCES} from '../data/pob-mod-data.mjs';
 import {makePobMod, pobModsForItem, pobSpecialModsForItem, pobModText, rerollPobMod, rollPobMod} from '../items/pob-mods.mjs';
 import {baseDefinition} from '../items/item-bases.mjs';
 import {DOUBLE_CORRUPT_COST} from '../items/corruption.mjs';
+import {grantCurrency} from '../items/currency-wallet.mjs';
 import {ANOINT_OILS_319} from '../data/anoint-recipes-319.mjs';
 import {TREE_NODES} from '../core/talent-tree.mjs';
 import {failResult as fail} from '../core/util.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
+import {essenceNameZh} from '../items/essence-names.mjs';
 
 // New league entities take a globally unique id from the caller's factory
 // (the character namespace); direct panel use falls back to a fresh UUID.
@@ -59,20 +62,6 @@ export const LEAGUE_PANELS = [
   {id:'catalyst', name:'催化品质', action:'catalyst'},
   {id:'double-corruption', name:'双重腐化', action:'double-corrupt'},
 ];
-
-// Chinese essence names mirror src/items/wardrobe.mjs (not imported: that
-// module pulls in the engine/UI, this one must stay pure).
-const ESSENCE_TIER_ZH = {Whispering:'低语', Muttering:'呢喃', Weeping:'哀泣', Wailing:'悲鸣',
-  Screaming:'尖啸', Shrieking:'咆哮', Deafening:'震耳'};
-const ESSENCE_TYPE_ZH = {Hatred:'憎恨', Woe:'悲伤', Greed:'贪婪', Contempt:'蔑视', Sorrow:'悲哀',
-  Anger:'愤怒', Torment:'折磨', Fear:'恐惧', Suffering:'苦难', Rage:'狂怒', Wrath:'怒火',
-  Doubt:'疑虑', Anguish:'痛苦', Loathing:'厌恶', Spite:'怨恨', Zeal:'热忱', Misery:'悲惨',
-  Dread:'畏惧', Scorn:'轻蔑', Envy:'嫉妒', Hysteria:'歇斯底里', Insanity:'疯狂',
-  Horror:'惊恐', Delirium:'谵妄'};
-function essenceNameZh(name) {
-  const m = /^(?:(\w+) )?Essence of (\w+)$/.exec(name || '');
-  return m ? `${m[1] ? ESSENCE_TIER_ZH[m[1]] || '' : ''}${ESSENCE_TYPE_ZH[m[2]] || ''}精华` : '精华';
-}
 
 // One entry per real essence in the PoB data (104: 20 types x 7 tiers,
 // plus Hysteria/Insanity/Horror/Delirium at tier 8). `key` is the short
@@ -169,12 +158,25 @@ export const LIFEFORCE_TYPES = [
 // tag: params.tag must be one of these for the tagged crafts.
 export const HARVEST_TAGS = ['fire','cold','lightning','chaos','physical','life',
   'defence','speed','critical','attack','caster','resistance'];
+// 3.19 harvest: no augment (add-without-remove was removed in the
+// 3.19 rework); remove-add costs by tag group (15000 fire/cold/
+// lightning/physical, 17500 life/defence/chaos/attack/caster,
+// 20000 speed/critical), fracture 10000 on 4+ mods, tagged reforge
+// 50-75. Lifeforce colour follows the tag family.
+export const HARVEST_TAG_LIFEFORCE = {fire:'wild', physical:'wild',
+  attack:'wild', cold:'vivid', lightning:'vivid', speed:'vivid',
+  critical:'vivid', resistance:'vivid', chaos:'primal', life:'primal',
+  defence:'primal', caster:'primal'};
+export const harvestRemoveAddCost = tag => ({
+  [HARVEST_TAG_LIFEFORCE[tag] || 'primal']:
+    ['speed','critical'].includes(tag) ? 20000
+    : ['fire','cold','lightning','physical'].includes(tag) ? 15000
+    : 17500});
 export const HARVEST_CRAFTS = [
   {id:'reforge', name:'重铸稀有装备（可指定标签保证一条）', cost:{wild:75}, tagged:'optional'},
-  {id:'augment', name:'添加一条指定标签词缀', cost:{vivid:1500}, tagged:true},
-  {id:'remove-add', name:'移除一条词缀并添加指定标签词缀', cost:{primal:1500}, tagged:true},
+  {id:'remove-add', name:'移除一条词缀并添加指定标签词缀（非势力装备）', cost:{primal:17500}, tagged:true},
   {id:'reroll-values', name:'重随机全部词缀数值', cost:{wild:50, vivid:50}},
-  {id:'fracture', name:'随机分裂一条词缀', cost:{primal:10000}},
+  {id:'fracture', name:'随机分裂一条词缀（至少 4 条）', cost:{primal:10000}},
   {id:'quality-enchant', name:'品质附魔（武器/胸甲全 14 种）', cost:{}},
   {id:'keep-prefixes', name:'重铸稀有装备（保留前缀）', cost:{vivid:100}},
   {id:'keep-suffixes', name:'重铸稀有装备（保留后缀）', cost:{vivid:100}},
@@ -461,7 +463,8 @@ export function harvestCraft(state, params = {}) {
     ? qualityEnchantById(params.qualityType) : null;
   if (craft.id === 'quality-enchant' && !qualityEnchant)
     return fail('请选择品质附魔类型。');
-  const cost = qualityEnchant ? qualityEnchant.cost : craft.cost;
+  const cost = qualityEnchant ? qualityEnchant.cost
+    : craft.id === 'remove-add' ? harvestRemoveAddCost(tag) : craft.cost;
   if (!canPay(state.lifeforce, cost)) return fail('生命力不足。');
   const rng = rngOf(params);
   const clone = structuredClone(item);
@@ -494,13 +497,9 @@ export function harvestCraft(state, params = {}) {
       if (!filler) break;
       clone[side].push(filler);
     }
-  } else if (craft.id === 'augment') {
-    const side = openSide();
-    if (!side) return fail('词缀已满，无法添加。');
-    const mod = rollTagged(clone, side, tag, rng);
-    if (!mod) return fail(`该基底/物等没有可添加的「${tag}」词缀。`);
-    clone[side].push(mod);
   } else if (craft.id === 'remove-add') {
+    if (clone.influences?.length || clone.influence)
+      return fail('该工艺只能用于非势力装备。');
     if (!removeRandom()) return fail('没有可移除的非分裂词缀。');
     const side = openSide();
     const mod = side && rollTagged(clone, side, tag, rng);
@@ -683,7 +682,7 @@ export function claimMetamorph(state, params = {}) {
   const rng = rngOf(params);
   const reward = {...state.metamorph.reward};
   if (rng() < .25) reward.vaal = (reward.vaal || 0) + 1; // lucky bonus
-  grant(state.currency ??= {}, reward);
+  grantCurrency(state,reward);
   const metamorph = state.metamorph;
   state.metamorph = null;
   return ok('metamorph 奖励已领取。', {metamorph, reward});
@@ -708,7 +707,7 @@ export function expeditionBuy(state, params = {}) {
   if (offer.reward.item && inventoryFull(state)) return fail('行囊已满。');
   pay(state.expeditionArtifacts, price);
   (state.expeditionStock ??= {})[offer.id] = expeditionStockOf(state, offer.id) - 1;
-  grant(state.currency ??= {}, offer.reward.currency);
+  grantCurrency(state,offer.reward.currency);
   grant(state.expeditionArtifacts, offer.reward.artifacts);
   grant(state.materials ??= {}, offer.reward.materials);
   grant(state.expeditionCoins ??= {}, offer.reward.coins);

@@ -93,6 +93,21 @@ const POB_DIRECT_SKILLS=Object.entries(POB_ACTIVE_ADAPTERS).map(([id,adapter])=>
 });
 SKILLS.push(...POB_DIRECT_SKILLS);
 
+// Shared catalogue merge for runtime-shell actives joining SKILLS:
+// the hand-written Chinese description wins over the runtime shell's
+// own text (nullish only — an empty string would be kept), and an id
+// already in SKILLS is never pushed twice (its description is still
+// overwritten, matching the previous per-batch loops). Registration
+// order is the caller's id order, which fixes shop/drop pool order.
+function registerRuntimeActives(ids, descriptionsZh, label) {
+  for (const id of ids) {
+    const runtime = pobRuntimeSkill(id);
+    if (!runtime) throw Error(label + '主动技能缺少运行定义：' + id);
+    runtime.description = descriptionsZh[id] ?? runtime.description;
+    if (!SKILLS.some(gem => gem.id === id)) SKILLS.push(runtime);
+  }
+}
+
 // Trap/mine/banner actives wired 2026-12-27: source-backed runtime
 // shells join SKILLS so the shop/drop/starter pools (which read
 // SKILLS+SUPPORTS) carry them. Transfigured variants stay out of the
@@ -125,12 +140,7 @@ const TRAP_MINE_BANNER_DESCRIPTIONS_ZH={
   'pob-dread-banner':'插下恐惧旗帜，消耗全部英勇，提高格挡几率，格挡时回复生命。',
   'pob-defiance-banner':'插下抗争旗帜，消耗全部英勇，提高移动速度与法术压制。',
 };
-for(const id of TRAP_MINE_BANNER_ACTIVE_IDS){
-  const runtime=pobRuntimeSkill(id);
-  if(!runtime)throw Error('陷阱/地雷/旗帜主动技能缺少运行定义：'+id);
-  runtime.description=TRAP_MINE_BANNER_DESCRIPTIONS_ZH[id]??runtime.description;
-  if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
-}
+registerRuntimeActives(TRAP_MINE_BANNER_ACTIVE_IDS, TRAP_MINE_BANNER_DESCRIPTIONS_ZH, '陷阱/地雷/旗帜');
 
 // Chaos spell actives (3.19): these in-scope gems had runtime/curse
 // settlement but never joined SKILLS, so shop/drop/starter pools (which
@@ -157,12 +167,7 @@ const CHAOS_SPELL_DESCRIPTIONS_ZH={
   'pob-forbidden-rite':'牺牲生命释放混沌投射物，命中时造成范围伤害。',
   'pob-alchemists-mark':'标记敌人，点燃或中毒的敌人死亡时留下对应地面。',
 };
-for(const id of CHAOS_SPELL_ACTIVE_IDS){
-  const runtime=pobRuntimeSkill(id);
-  if(!runtime)throw Error('混沌法术主动技能缺少运行定义：'+id);
-  runtime.description=CHAOS_SPELL_DESCRIPTIONS_ZH[id]??runtime.description;
-  if(!SKILLS.some(gem=>gem.id===id))SKILLS.push(runtime);
-}
+registerRuntimeActives(CHAOS_SPELL_ACTIVE_IDS, CHAOS_SPELL_DESCRIPTIONS_ZH, '混沌法术');
 
 // Ancestral Warchief / Protector restored from 3.19 (user decision
 // 2026-12-28): absent from the PoB snapshot, so their shells are built
@@ -423,15 +428,16 @@ function minionSkill(gem){
 // holy-strike deleted 2026-12-26 (user decision).
 const minionSkills=MINION_GEM_DATA.filter(gem=>gem.id!=='holy-strike').map(minionSkill);
 const minionDefinitions=new Map(MINION_GEM_DATA.flatMap(gem=>[[gem.id,gem],[gem.id==='summon-skeletons'?'summon':gem.id,gem]]));
+// Minion catalogue merge: a minion gem whose id already exists in
+// SKILLS (hand-authored shell) keeps its slot/order and identity
+// fields (id/type/power/icon/bonuses); the minion def wins for the
+// fields below, effects replaced wholesale (shallow copy). New ids
+// append in MINION_GEM_DATA order.
+const MINION_OVERRIDE_FIELDS=['tags','weapons','interval','unlockLevel','name','description'];
 for(const minion of minionSkills){
   const existing=SKILLS.find(gem=>gem.id===minion.id);
   if(existing){
-    existing.tags=minion.tags;
-    existing.weapons=minion.weapons;
-    existing.interval=minion.interval;
-    existing.unlockLevel=minion.unlockLevel;
-    existing.name=minion.name;
-    existing.description=minion.description;
+    for(const field of MINION_OVERRIDE_FIELDS)existing[field]=minion[field];
     existing.effects={...minion.effects};
   }else SKILLS.push(minion);
 }
@@ -565,6 +571,8 @@ const persistentById=new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem=>[gem.id,gem]));
     const runtime=pobRuntimeSkill(definition.id);
     if(!runtime)throw Error('批量接入主动技能缺少运行定义：'+definition.id);
     const persistent=persistentById.get(definition.id);
+    // Identity priority: persistent-effect def > ACTIVE_GEM_DESC_ZH >
+    // generated tag line. Name only ever comes from the persistent def.
     if(persistent?.name)runtime.name=persistent.name;
     runtime.description=persistent?.description
       ??ACTIVE_GEM_DESC_ZH[definition.id]
@@ -659,9 +667,13 @@ function sourceSupportDefinition(row) {
     fields.gemColor?.length === 1 ? ({red:'#ef7e87',green:'#7dd4df',blue:'#be9df1'}[fields.gemColor[0]] ?? '#a8bdf5') : '#c897d5',
     'gem',
   );
+  // Merge priority for a hand-authored support matched by
+  // projectSupportId: its Chinese name and id win; source wins for
+  // unlockLevel (nullish) and description (any falsy source text
+  // keeps the hand-written one); tags are the union, hand-authored
+  // first; attributeColors/pob below are source-only overwrites.
   definition.unlockLevel = firstLevel?.levelRequirement ?? definition.unlockLevel;
   if (existing) {
-    // Keep the Chinese display name; description/unlock/tags come from source.
     definition.description = fields.skill?.description || definition.description;
   }
   definition.tags = [...new Set([...(definition.tags ?? []), ...tags])];
@@ -711,13 +723,24 @@ const MANUAL_GEM_DESCRIPTIONS_ZH={
   'pob-support-bloodsoaked-banner':'辅助旗帜技能，插旗时产生额外效果。',
 };
 const MANUAL_GEM_NAMES_ZH={'pob-conversion-trap':'转化陷阱','mechanic-rune-trap':'陷阱辅助','mechanic-rune-mine':'连续爆破地雷','pob-icicle-mine':'冰锥地雷','pob-pyroclast-mine':'火山地雷','pob-stormblast-mine':'风暴爆破地雷','pob-gem-detonate-mines':'引爆地雷','pob-war-banner':'战争旗帜','pob-dread-banner':'恐惧旗帜','pob-defiance-banner':'抗争旗帜',split:'分裂箭',poison:'腐蚀箭',tornado:'龙卷射击','ice-shot':'冰霜射击',cleave:'劈砍',double:'双重打击',reave:'破空斩',heavy:'重击',viper:'毒蛇打击',smite:'圣击',fireball:'火球术',frost:'霜寒脉冲',lightning:'电弧',summon:'召唤骷髅',meteor:'陨星',divine:'圣焰',void:'灼热光线','soul-drain':'灵体撕裂'};
-for (const gem of [...SKILLS, ...SUPPORTS]) {
+// Final Chinese-name/description override pass over the merged
+// catalogue. The sequence IS the priority (later wins), kept exactly:
+//   name:        MANUAL_GEM_NAMES_ZH, then GEM_NAMES_ZH overrides it
+//   description: MANUAL_GEM_DESCRIPTIONS_ZH, then GEM_DESC_ZH looked
+//                up by the *current* description text (so a manual
+//                description can itself be re-translated, and an
+//                English source description is translated in place)
+// Falsy table entries never overwrite.
+function applyGemChineseOverrides(gem) {
   if (MANUAL_GEM_NAMES_ZH[gem.id]) gem.name = MANUAL_GEM_NAMES_ZH[gem.id];
   if (MANUAL_GEM_DESCRIPTIONS_ZH[gem.id]) gem.description = MANUAL_GEM_DESCRIPTIONS_ZH[gem.id];
   if (GEM_NAMES_ZH[gem.id]) gem.name = GEM_NAMES_ZH[gem.id];
   if (GEM_DESC_ZH[gem.description]) gem.description = GEM_DESC_ZH[gem.description];
 }
+for (const gem of [...SKILLS, ...SUPPORTS]) applyGemChineseOverrides(gem);
 
+// Duplicate-id priority for display names: later tables win, i.e.
+// POB_PERSISTENT_EFFECT_GEMS > SUPPORTS > SKILLS.
 const localGemNames = new Map([...SKILLS,...SUPPORTS,...POB_PERSISTENT_EFFECT_GEMS]
   .map(gem=>[gem.id,gem.name]));
 const pobDefinitionById = new Map(POB_GEM_DEFINITIONS.map(definition=>[definition.id,definition]));
@@ -725,7 +748,12 @@ const supportById = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.id,gem]));
 const supportByEffect = new Map(POB_SUPPORT_GEMS.map(gem=>[gem.effectId,gem]));
 
 
-/** Resolve a catalogue label to an existing project name or an explicit Chinese PoB entry. */
+/**
+ * Resolve a catalogue label. Explicit name priority: GEM_NAMES_ZH >
+ * merged local catalogue (see localGemNames) > the support row's
+ * project-id name (local, then GEM_NAMES_ZH) > the tempest-shield
+ * hand entry > a generated "PoB <role> · <English>" label.
+ */
 export function pobGemDisplayName(id, role='active') {
   const definition=pobDefinitionById.get(id);
   const support=supportById.get(id)??supportByEffect.get(definition?.effectId);

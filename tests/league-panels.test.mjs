@@ -125,15 +125,17 @@ test('catalyst quality caps at 20, switching type restarts it, multiplier follow
   assert.equal(belt.catalyst, undefined);
 });
 
-test('harvest augment / reforge / fracture / reroll-values settle and spend lifeforce', () => {
-  const item = rareRing(); // 2 prefixes + 2 suffixes, room to augment
+test('harvest remove-add / reforge / fracture / reroll-values settle and spend lifeforce', () => {
+  const item = rareRing();
   const state = createLeagueState({
-    lifeforce:{wild:1000, vivid:5000, primal:20000}, inventory:[item]});
+    lifeforce:{wild:1000, vivid:5000, primal:40000}, inventory:[item]});
   const before = affixCount(item);
-  const augmented = harvestCraft(state, {item, craftId:'augment', tag:'life', rng:seq([.4, .6, .2])});
-  assert.ok(augmented.ok, augmented.message);
-  assert.equal(affixCount(item), before + 1);
-  assert.equal(state.lifeforce.vivid, 3500);
+  // 3.19 has no augment; remove-add life costs 17500 primal.
+  assert.equal(harvestCraft(state, {item, craftId:'augment', tag:'life'}).ok, false);
+  const swapped = harvestCraft(state, {item, craftId:'remove-add', tag:'life', rng:seq([.4, .6, .2])});
+  assert.ok(swapped.ok, swapped.message);
+  assert.equal(affixCount(item), before);
+  assert.equal(state.lifeforce.primal, 22500);
 
   const reforged = harvestCraft(state, {item, craftId:'reforge', tag:'fire', rng:seq([.2, .8, .35, .65, .15, .55, .45, .75])});
   assert.ok(reforged.ok, reforged.message);
@@ -147,11 +149,11 @@ test('harvest augment / reforge / fracture / reroll-values settle and spend life
   const fractured = harvestCraft(state, {item, craftId:'fracture', rng:seq([0])});
   assert.ok(fractured.ok, fractured.message);
   assert.equal([...item.prefixes, ...item.suffixes].filter(a => a.fractured).length, 1);
-  assert.equal(state.lifeforce.primal, 10000);
+  assert.equal(state.lifeforce.primal, 12500);
   // Second fracture and unknown tag refuse without spending.
   const snapshot = structuredClone(state);
   assert.equal(harvestCraft(state, {item, craftId:'fracture'}).ok, false);
-  assert.equal(harvestCraft(state, {item, craftId:'augment', tag:'nope'}).ok, false);
+  assert.equal(harvestCraft(state, {item, craftId:'remove-add', tag:'nope'}).ok, false);
   assert.deepEqual(state, snapshot);
   const poor = createLeagueState({lifeforce:{wild:0, vivid:0, primal:0}, inventory:[rareRing()]});
   assert.equal(harvestCraft(poor, {item:poor.inventory[0], craftId:'reforge'}).ok, false);

@@ -8,6 +8,7 @@ import {escHtml as esc, formatNumber2 as num} from '../core/util.mjs';
 import {TREE_NODE_NAMES_ZH} from '../data/display-names-zh.mjs';
 import {ascLineZh} from '../data/asc-lines-zh.mjs';
 import {talentIconUri} from '../data/talent-icons.mjs';
+import {previewPlacement} from './equipment-hover.mjs';
 export const treeNodeDisplayName=n=>TREE_NODE_NAMES_ZH[n.name]||n.name;
 // Original icon for list/panel contexts; starts and jewel sockets keep
 // their glyphs on the tree itself (see render) and get no image here.
@@ -308,7 +309,9 @@ export function createTalentView({getState,act,icon,openModal,toast}){
   function showTip(el,event){
     if(!tooltip)return;root.querySelector('[aria-describedby="talent-tooltip"]')?.removeAttribute('aria-describedby');el.setAttribute('aria-describedby','talent-tooltip');const p=preview(el.dataset.id);tooltip.innerHTML=`<h3>${nodeIconImg(p.node,p.active,'talent-selection-icon')}${esc(treeNodeDisplayName(p.node))}</h3><p>${esc(p.node.description)}</p>`;tooltip.hidden=false;
     const rect=el.getBoundingClientRect(),x=event?.clientX??rect.right,y=event?.clientY??rect.top;
-    const t=tooltip.getBoundingClientRect();tooltip.style.left=`${Math.max(8,Math.min(innerWidth-t.width-8,x+t.width+24>innerWidth?x-t.width-14:x+18))}px`;tooltip.style.top=`${Math.max(8,Math.min(innerHeight-t.height-8,y+12))}px`;
+    const t=tooltip.getBoundingClientRect();
+    const place=previewPlacement({left:x+14,right:x+14,top:y,bottom:y},t.width,t.height,innerWidth,innerHeight);
+    tooltip.style.left=`${place.left}px`;tooltip.style.top=`${place.top}px`;
   }
   function commit(id){
     const p=preview(id);selected=id;hover=null;if(tooltip)tooltip.hidden=true;

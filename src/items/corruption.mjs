@@ -5,6 +5,7 @@ import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS} from '../data/
 import {equipmentLine, rollRange} from './pob-mods.mjs';
 import {translatedModText, officialModLine} from './equipment-text.mjs';
 import {POB_CORRUPTION_ROWS, POB_CORRUPTION_WEIGHTS} from '../data/pob-corruption-data.mjs';
+import {spendCurrency} from './currency-wallet.mjs';
 export {POB_CORRUPTION_SOURCE} from '../data/pob-corruption-data.mjs';
 
 const numberPattern = /-?\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|-?\d+(?:\.\d+)?/g;
@@ -306,7 +307,7 @@ export function grantAllWhiteSockets(item) {
 export function doubleCorrupt(s,item,confirm,brickRare){
   const reason=corruptionError(s,item);
   if(reason||confirm!==true)return {ok:false,message:reason||'请先确认永久损毁风险。'};
-  s.currency.exalt-=DOUBLE_CORRUPT_COST.exalt;
+  spendCurrency(s,'exalt',DOUBLE_CORRUPT_COST.exalt);
   const outcome=Math.floor(random(s)*4);
   if(outcome===0){s.inventory.splice(s.inventory.indexOf(item),1);return {ok:true,message:'双重腐化：装备永久销毁。'};}
   item.corrupted=true;item.drop=false;

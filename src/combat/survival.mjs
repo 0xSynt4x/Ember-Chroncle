@@ -269,6 +269,7 @@ export function validateDelayedLifeLoss(s) {
 
 const limits=(s,r)=>({hp:s.playerHp,maxHp:r.maxHp,mana:s.mana,maxMana:r.manaCap,energyShield:s.barrier,maxEnergyShield:r.barrierMax,lifeCap:r.lifeLeechCap,manaCap:r.manaLeechCap,energyShieldCap:r.energyShieldLeechCap});
 export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,melee=false){
+  if(r.mapCannotLeech)return; // map mod: players cannot leech
   // Infractem / Replica Infractem / Mindspiral / Deidbell restrictions.
   const leechBlocked=r.cannotLeechOnLowLife&&!r.chaosImmune&&
     s.playerHp<=(r.fullLife||0)/2;

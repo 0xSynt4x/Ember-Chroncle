@@ -2,7 +2,7 @@ import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
 import {wardrobe, bagItems, bagSettingsPanel, itemDetail, influenceName, gridCell, organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopPageView, shopGemTip} from './ui/shop-view.mjs';
-import {GRID_GAP,GRID_PAD,columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,bagDataPos,stashDataPos,dropVerdict,itemSize,ensureGridLayout,findFreeSpot,bagPageCount,stashPageCount} from './ui/bag-grid.mjs';
+import {columnsForWidth,stashDisplayCols,bagLayout,bagOccupiedCells,bagCells,addGridPage,dropVerdict,itemSize,ensureGridLayout,findFreeSpot,bagPageCount,stashPageCount,gridMetrics,footprintPixels,gridCellAtPoint,dropGhostBox,gridPlacementStyle,BAG_COLS} from './ui/bag-grid.mjs';
 import {shopEntry} from './items/shop.mjs';
 import {stageRecipeInputs,vendorRecipeStatus} from './items/vendor-recipes.mjs';
 import {vendorValue,gainsText} from './items/vendor.mjs';
@@ -24,12 +24,14 @@ import {runDummy} from './core/engine.mjs';
 import {corruptionView} from './ui/corruption-view.mjs';
 import {corruptionError} from './items/corruption.mjs';
 import {BANDIT_REWARDS,PANTHEON_MAJOR,PANTHEON_MINOR,LABYRINTH_TIERS,PANTHEON_UNMODELED_TEXTS} from './game/campaign-rewards.mjs';
-import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,MAP_MODS,ACT_FINAL_ZONES} from './core/data.mjs';
+import {VERSION,CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,TREE_NODES,CURRENCIES,STAT_NAMES,RATIO_STATS,SUPPORTS,ACT_FINAL_ZONES} from './core/data.mjs';
 import {createGame,getStats,advanceGame,perform,serializeGame,deserializeGame,estimateOffline,OFFLINE_SETTLEMENT_THRESHOLD_SECONDS,xpForLevel,passivePoints,monsterStats,craftPreflight,bulkSalvagePlan,tacticState,ascTree,ascPoints,labyrinthReady} from './core/engine.mjs';
 import {mountJewels} from './ui/jewel-view.mjs';
 import {legendView} from './ui/legend-view.mjs';
 import {gearIcon,slotIconName} from './ui/gear-art.mjs';
 import {equipmentItemCellHtml} from './ui/paper-doll.mjs';
+import {gemDiscHtml} from './ui/socket-board.mjs';
+import {GEM_DEFINITIONS} from './skills/gem-instances.mjs';
 import {currencyIcon,flaskIcon,gemIcon} from './ui/poe-icon.mjs';
 import {unveilView} from './ui/unveil-view.mjs';
 import {benchView} from './ui/bench-view.mjs';
@@ -40,7 +42,7 @@ import {mountScenery as paintScenery,scenery} from './game/scenery.mjs';
 import {landscape} from './game/stage.mjs';
 import {expeditionView} from './ui/expedition-view.mjs';
 import {field,syncField,routeTools} from './game/field.mjs';
-import {mapRiskText} from './game/map-risk.mjs';
+import {mapModDef,mapModLines,mapRiskText} from './game/map-risk.mjs';
 import {enemyCritMultiplier} from './combat/player-ailments.mjs';
 import {stageStatusDock} from './ui/stage-status.mjs';
 
@@ -52,7 +54,7 @@ import {LOOT_TUNING,diminishedBonus,quantityMultiplier,rarityMultiplier,raritySh
 import {createTalentView} from './ui/talent-view.mjs';
 import {talentIconUri,masteryIconUri} from './data/talent-icons.mjs';
 import {CharacterStore,validateCharacterName,characterSummary} from './core/character-store.mjs';
-import {equipmentHover} from './ui/equipment-hover.mjs';
+import {equipmentHover,tipWrapHtml} from './ui/equipment-hover.mjs';
 import {gemTileTip} from './ui/skill-tiles.mjs';
 import {flaskBase,flaskChargesMax,flaskChargesUse,flaskDuration,flaskAffixLabel,flaskName,FLASK_CRAFT_CURRENCIES,FLASK_MODES,flaskModeName} from './items/flasks.mjs';
 import {tinctureBase,isTincture,tinctureAffixLabel,tinctureImplicitLabels} from './items/tinctures.mjs';
@@ -67,7 +69,7 @@ import {affixes} from './items/source-mods.mjs';
 import {pobModText} from './items/pob-mods.mjs';
 import {craftStageView, craftPanelTabs, CONFIRM_CURRENCIES, diffRolls} from './ui/craft-stage-view.mjs';
 import {socketInfo} from './items/sockets.mjs';
-import {hasSocketedGems} from './items/socket-layout.mjs';
+import {sellBlockReason,sellBlockMessage} from './items/sell-eligibility.mjs';
 import {skillFor} from './skills/skill-data.mjs';
 import {recoupRates} from './combat/recoup.mjs';
 import {allyView, allyText} from './ui/ally-view.mjs';
@@ -78,6 +80,7 @@ import {renderCharacterSheet} from './ui/character-attributes-view.mjs';
 import {pobSidebarView} from './ui/pob-sidebar-view.mjs';
 import {gemWarehouseView,gemSelectionState,gemInstanceTip,pickGemSocket,clearGemSocketSelection,focusGem,openGemPicker,closeGemPicker,setGemPickerPage,gemPickerOpen,resolveGemDrop} from './ui/gem-loadout-view.mjs';
 import {beginHeld,restoreHeld,stageHeld,unstageHeld,repairDuplicateEntities} from './ui/held-slot.mjs';
+import {locateItem,findItem as findStateItem} from './items/grid-layout.mjs';
 import {escHtml as esc, percentText as pct, RARITY_NAMES as rarityNames, formatCompactZh} from './core/util.mjs';
 import {ASC_NODE_NAMES_ZH} from './data/display-names-zh.mjs';
 import {ascLineZh} from './data/asc-lines-zh.mjs';
@@ -98,7 +101,7 @@ function combatRiskData(stats=getStats(state)){
   const map=state.activeMap?.item;
   const ailments=Object.fromEntries(Object.entries(state.playerAilments||{}).filter(([key,remaining])=>key!=='rate'&&typeof remaining==='number'&&remaining>0));
   if(state.playerAilments?.bleeds?.length)ailments.bleeds=state.playerAilments.bleeds;
-  return {map:map?{id:map.id,tier:map.tier,mods:map.mods.map(mod=>{const def=MAP_MODS.find(entry=>entry.id===mod.id);return def?mapRiskText(map,def,mod.value):'';}).filter(Boolean)}:null,enemyCritChance:stats.enemyCritChance||0,enemyCritMultiplier:enemyCritMultiplier(stats),playerAilments:ailments};
+  return {map:map?{id:map.id,tier:map.tier,mods:map.mods.map(mod=>mapRiskText(map,mod)).filter(Boolean)}:null,enemyCritChance:stats.enemyCritChance||0,enemyCritMultiplier:enemyCritMultiplier(stats),playerAilments:ailments};
 }
 function combatTelemetry(){const rows=state.combatTelemetry||[];return `<div class="combat-telemetry" id="combat-telemetry"><div class="combat-hit" id="combat-hit">${state.lastHit?`最近命中 ${num(state.lastHit.amount)}${state.lastHit.crit?' · 暴击':''}`:'—'}</div><div class="telemetry-list">${rows.slice(-8).reverse().map(k=>`<div class="telemetry-row" data-telemetry-id="${esc(k.name)}" data-kill-dps="${k.dps}" data-direct="${k.direct}" data-dot="${k.dot}" data-cull="${k.cull}" data-total="${k.total}"><span>${esc(k.name)}${k.isBoss?' · 首领':''}</span><span>${num(k.seconds)}秒 · ${num(k.dps)} DPS</span><small>直击 ${num(k.direct)} · 持续 ${num(k.dot)} · 终结 ${num(k.cull)} · 合计 ${num(k.total)}</small></div>`).join('')||''}</div></div>`;}
 const time=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(Math.floor(n%60)).padStart(2,'0')}`;
@@ -239,8 +242,8 @@ const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content
   }
   if(el.dataset.tip)return `<div class="text-tip">${esc(el.dataset.tip).replace(/\n/g,'<br>')}</div>`;
   if(el.dataset.flaskTip){
-    const slot=(state.flasks||[]).find(x=>x.flask?.id===el.dataset.flaskTip);
-    const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===el.dataset.flaskTip);
+    const found=locate(el.dataset.flaskTip),flask=found?.item;
+    const slot=found?.container==='flask'?state.flasks[found.slot]:null;
     const tip=flask?flaskTip(flask,slot):'';
     return el.dataset.shopPrice?`${tip}<div class="gem-card-status">出售：${esc(el.dataset.shopPrice)}</div>`:tip;
   }
@@ -499,7 +502,7 @@ function bagSignature(){
   const key=i=>`${i.id}@${i.pos?`${i.pos.page},${i.pos.x},${i.pos.y}`:''}`;
   return state.inventory.map(key).join('|')+'#'+(state.flaskBag||[]).map(key).join('|');
 }
-function recentLoot(){if(!state.inventory.length)return `<div class="loot-empty" aria-hidden="true">${'<i></i>'.repeat(6)}</div>`;return state.inventory.slice(-6).reverse().map(i=>`<button class="mini-item ${i.rarity}" data-hover-item data-id="${esc(i.id)}" aria-label="${esc(i.name)}">${icon(itemIcon(i))}</button>`).join('');}
+function recentLoot(){if(!state.inventory.length)return `<div class="loot-empty" aria-hidden="true">${'<i></i>'.repeat(6)}</div>`;return state.inventory.slice(-6).reverse().map(i=>equipmentItemCellHtml(state,i,{esc,className:'mini-item',attrs:`data-hover-item data-id="${esc(i.id)}"`,ariaLabel:i.name})).join('');}
 // Keep newly collected items visible without replacing filters, inputs or pending confirmations.
 function syncInventory(){
   const grid=$('#main-content .bag-grid')||$('#main-content .item-grid');if(!grid)return;
@@ -522,8 +525,7 @@ function syncInventory(){
     }
   }
   const reqCache=new Map();
-  const place=(p,w,h)=>p?`grid-column:${p.x+1}/span ${w};grid-row:${p.y+1}/span ${h}`
-    :`grid-column:span ${w};grid-row:span ${h}`;
+  const place=gridPlacementStyle;
   const entries=[...items.map(item=>{const {w,h}=itemSize(item);
       return {id:item.id,place:place(pos.get(item.id),w,h),
         html:()=>gridCell(state,item,esc,bagTarget(item),pos.get(item.id),reqCache)};}),
@@ -633,7 +635,7 @@ function showLootFilterSave(draft){
 function dropReadout(stats=getStats(state)){
   const mods=mapBonuses(state);
   const qm=quantityMultiplier({playerIIQ:stats.itemQuantity||0,mapQuantity:mods.quantity});
-  const rm=rarityMultiplier({playerIIR:stats.itemRarity||0,mapRarity:mods.quantity*LOOT_TUNING.mapRarityFactor});
+  const rm=rarityMultiplier({playerIIR:stats.itemRarity||0,mapRarity:mods.rarity});
   const equip=LOOT_TUNING.memberEquipmentRate*qm;
   const unique=rarityShares(rm).unique;
   return `每成员装备期望 ${(equip*100).toFixed(1)}% · 传奇占装备 ${(unique*100).toFixed(1)}% · 数量 ${pct(stats.itemQuantity||0)}→${pct(diminishedBonus(stats.itemQuantity||0))} · 稀有 ${pct(stats.itemRarity||0)}→${pct(diminishedBonus(stats.itemRarity||0))}`;
@@ -706,13 +708,13 @@ function filteredBagFlasks(){
   });
 }
 function flaskBagCell(f,pos){
-  const place=pos?`grid-column:${pos.x+1}/span 1;grid-row:${pos.y+1}/span 2`:'grid-column:span 1;grid-row:span 2';
+  const place=gridPlacementStyle(pos,1,2);
   const reqLevel=flaskRequiresLevel(f),unmet=state.level<reqLevel;
   return `<span class="grid-cell-wrap" data-id="${esc(f.id)}" style="${place}"><button type="button" class="grid-item flask-cell ${f.rarity}${unmet?' unusable':''}" data-drag-flask="${esc(f.id)}" data-id="${esc(f.id)}" data-flask-tip="${esc(f.id)}" aria-label="${esc(f.name)}${unmet?`，需求未满足，需要 ${reqLevel} 级`:''}">${unmet?'<small class="req-mark" aria-hidden="true">!</small>':''}${flaskBottle(f,1,false,{quality:false})}</button></span>`;
 }
 function showFlask(id){
-  const slot=(state.flasks||[]).find(x=>x.flask?.id===id);
-  const flask=slot?.flask||(state.flaskBag||[]).find(f=>f.id===id);
+  const found=locate(id),flask=found?.item;
+  const slot=found?.container==='flask'?state.flasks[found.slot]:null;
   if(!flask)return;
   const craft=FLASK_CRAFT_CURRENCIES.map(cid=>{
     const c=CURRENCIES.find(x=>x.id===cid),count=state.currency[cid]||0;
@@ -720,7 +722,7 @@ function showFlask(id){
       ||(cid==='augment'&&(flask.rarity!=='magic'||flask.affixes.length>=2))||(cid==='scour'&&(flask.rarity==='normal'||flask.rarity==='unique'))||(flask.rarity==='unique'&&cid!=='bauble')
       ||(cid==='bauble'&&flask.quality>=20);
     const btn=`<button type="button" class="flask-craft-btn" data-action="flask-craft" data-id="${esc(flask.id)}" data-currency="${cid}" ${blocked?`disabled aria-label="${esc(c.name)}，${esc(c.description)}"`:`data-tip="${esc(c.description)}"`}>${esc(c.name)} <small>×${count}</small></button>`;
-    return blocked?`<span class="tip-wrap" data-tip="${esc(c.description)}">${btn}</span>`:btn;
+    return blocked?tipWrapHtml(c.description,btn):btn;
   }).join('');
   openModal(esc(flask.name),'',`<div class="flask-inspect">${flaskBottle(flask,isTincture(flask)?1:slot?slot.charges/flaskChargesMax(flask):1,slot&&(isTincture(flask)?slot.tinctureActive:slot.activeUntil>state.elapsed))}${flaskTip(flask,slot)}</div>
     <div class="flask-craft-row">${craft}</div>`,
@@ -779,7 +781,7 @@ function showBagSettings(){
       ?`<div class="stash-skill-panel">${gemWarehouseView(state)}</div>`
       :stashTab==='currency'?currencyWorkbench(item)
       :leagueViewHtml({...state.league,...(state.leagueUi||{}),mode:'craft',
-        league:state.league,craftTarget:item||null,selectedItemId:craftId,
+        league:state.league,craftTarget:item||null,selectedItemId:craftId,gemInstances:state.gemInstances,
         targetItems:item?[{id:item.id,name:item.name,item}]:[]});
     return wardrobe(state,bagFilters(),filteredInventoryItems(),{...base,
       dollMode:stashTab==='skills'?'skill':'bag',revealedSlot:touchSocketSlot,
@@ -841,12 +843,12 @@ function dragSource(el){
   const zone=itemEl.closest('[data-drop]')?.dataset.drop;
   if(flaskEl){
     const id=flaskEl.dataset.dragFlask;
-    const flask=(state.flaskBag||[]).find(f=>f.id===id)||(state.flasks||[]).find(s=>s.flask?.id===id)?.flask;
+    const flask=findItem(id);
     return flask?{kind:'flask',id,item:flask,from:zone==='flask'?'flask':zone==='shop'?'shop':'bag',el:itemEl}:null;
   }
   const id=itemEl.dataset.dragId,item=findItem(id);
   if(!item)return null;
-  const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='shop'?'shop':zone==='craft-stage'&&Object.values(state.equipment).some(i=>i?.id===id)?'equip':'bag';
+  const from=zone==='equip'?'equip':zone==='stash'?'stash':zone==='shop'?'shop':zone==='craft-stage'&&locate(id,['equip'])?'equip':'bag';
   return {kind:'item',id,item,from,center:!!itemEl.dataset.craftCenter,viaEmptySocket:!!socketEl&&!socketEl.dataset.occupiedBy,el:itemEl};
 }
 document.addEventListener('pointerdown',e=>{
@@ -876,7 +878,7 @@ document.addEventListener('pointerdown',e=>{
 // 页行囊/仓库格阵实测，没有格阵时 48px。
 function referenceCell(){
   const grid=document.querySelector('.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]');
-  if(grid){const r=grid.getBoundingClientRect();const pitch=(r.width-2*GRID_PAD+GRID_GAP)/12;if(pitch>GRID_GAP)return pitch-GRID_GAP;}
+  if(grid){const {cell}=gridMetrics(grid.getBoundingClientRect().width,BAG_COLS);if(cell>0)return cell;}
   return 48;
 }
 // Residual drag marks must never outlive the drag itself: with no
@@ -891,15 +893,34 @@ function syncDragMarks(){
   document.querySelectorAll('.drag-clone').forEach(el=>el.remove());
   document.body.classList.remove('item-dragging','gem-dragging','item-held');
 }
+// One kind -> drag-source selector table (marking + swap pickup).
+const DRAG_ATTR={gem:'data-drag-gem',flask:'data-drag-flask',map:'data-drag-map',item:'data-drag-id'};
+const dragSelector=(kind,id)=>`[${DRAG_ATTR[kind]||DRAG_ATTR.item}="${CSS.escape(id)}"]`;
+// One hover-tab timer: dwelling on a tab for 450ms switches to it
+// mid-drag (stash tabs and page tabs share this).
+function hoverTab(d,el,action){
+  el.classList.add('tab-hover');
+  if(d.hoverTab!==el){
+    clearTimeout(d.tabTimer);d.hoverTab=el;
+    d.tabTimer=setTimeout(()=>{if(!dragState?.active)return;action();render();},450);
+  }
+}
+const clearHoverTab=d=>{clearTimeout(d.tabTimer);d.hoverTab=null;};
+// One drop-zone acceptance matrix + refusal reason per zone.
+const DROP_ZONE_KINDS={shop:['item','flask'],equip:['item'],flask:['flask'],
+  'map-device':['map'],'map-bag':['map'],'craft-stage':['item']};
+const DROP_ZONE_REASON={shop:'只能从行囊出售，仓库/已装备的先取出或卸下。',
+  equip:'这里只能放装备。',flask:'这里只能放药剂。'};
+const dropZoneAccepts=(d,zone)=>(DROP_ZONE_KINDS[zone]||[]).includes(d.kind)
+  &&(zone!=='shop'||d.from==='bag'||d.from==='shop');
+const dropZoneReason=zone=>DROP_ZONE_REASON[zone]
+  ||(zone.startsWith('map')?'这里只能放地图。':'这里不能放。');
 function markDragSource(d){
   document.querySelectorAll('.drag-source').forEach(el=>el.classList.remove('drag-source'));
   if(!d?.active)return;
   // 同一件的全部副本（铸造中央+行囊、出售窗+行囊）都隐藏，
   // 手上只有一份；重渲染后重新标记，原位保持为空。
-  const sel=d.kind==='gem'?`[data-drag-gem="${CSS.escape(d.id)}"]`
-    :d.kind==='flask'?`[data-drag-flask="${CSS.escape(d.id)}"]`
-    :d.kind==='map'?`[data-drag-map="${CSS.escape(d.id)}"]`
-    :`[data-drag-id="${CSS.escape(d.id)}"]`;
+  const sel=dragSelector(d.kind,d.id);
   for(const el of document.querySelectorAll(sel)){
     if(el.classList.contains('drag-clone'))continue; // 克隆本身不能藏
     // 拿宝石只藏宝石本身（孔内宝石盘/仓库砖），孔圈保留为空孔，装备本体与格子保持显示；
@@ -914,7 +935,7 @@ function startClone(d,e){
   if(d.kind==='map')d.clone.classList.add('drag-clone-map');
   const {w,h}=d.kind==='gem'||d.kind==='map'?{w:1,h:1}:itemSize(d.item);
   const cell=referenceCell();
-  const cloneW=w*cell+(w-1)*GRID_GAP,cloneH=h*cell+(h-1)*GRID_GAP;
+  const {width:cloneW,height:cloneH}=footprintPixels(w,h,cell);
   d.clone.style.width=`${cloneW}px`;d.clone.style.height=`${cloneH}px`;
   d.grabX=rect.width?Math.min(Math.max(e.clientX-rect.left,0),rect.width)/rect.width*cloneW:cloneW/2;
   d.grabY=rect.height?Math.min(Math.max(e.clientY-rect.top,0),rect.height)/rect.height*cloneH:cloneH/2;
@@ -986,7 +1007,7 @@ function openItemMenu(source,e){
       +(from==='equip'?btn('unequip','卸下')
         :btn('equip','装备',`data-slot="${esc(bagTarget(item)||item.slot)}"`)
          +(from==='stash'?btn('stash-take','取出'):btn('stash-put','存入仓库'))
-         +(from==='stash'?'':btn('salvage',hasSocketedGems(item)?'出售（先卸宝石）':'出售',item.protected||hasSocketedGems(item)?'disabled':'')));
+         +(from==='stash'?'':btn('salvage',sellBlockReason(item)==='socketed'?'出售（先卸宝石）':'出售',sellBlockReason(item)?'disabled':'')));
   }else if(kind==='flask'){
     const slot=(state.flasks||[]).findIndex(x=>x.flask?.id===id);
     rows=btn('flask-inspect','洗练')
@@ -1044,19 +1065,14 @@ function endDrag(){
   dragState=null;
 }
 function gridCellAt(grid,e){
-  const rect=grid.getBoundingClientRect();
-  const cols0=Number(grid.dataset.cols)||12;
-  const pitch=(rect.width-2*GRID_PAD+GRID_GAP)/cols0;
-  const cell=pitch-GRID_GAP;
   // 占格预览按手上物品左上角对齐格阵（照原版），不是光标所在格：
   // 抓取点在物品中间时预览也正好垫在物品下面。
-  const px=e.clientX-(dragState?.grabX||0),py=e.clientY-(dragState?.grabY||0);
-  return {
-    x:Math.round((px-rect.left+grid.scrollLeft-GRID_PAD)/pitch),
-    y:Math.round((py-rect.top+grid.scrollTop-GRID_PAD)/pitch),
-    cols:Number(grid.dataset.cols)||12,rows:Number(grid.dataset.rows)||12,
-    page:(Number(grid.dataset.page)||1)-1,cell,pitch,
-  };
+  return gridCellAtPoint({
+    rect:grid.getBoundingClientRect(),scrollLeft:grid.scrollLeft,
+    scrollTop:grid.scrollTop,cols:Number(grid.dataset.cols)||BAG_COLS,
+    rows:Number(grid.dataset.rows)||BAG_COLS,
+    page:(Number(grid.dataset.page)||1)-1,
+  },e.clientX-(dragState?.grabX||0),e.clientY-(dragState?.grabY||0));
 }
 function updateDrag(e){
   const d=dragState;if(!d?.active)return;
@@ -1066,16 +1082,11 @@ function updateDrag(e){
     const target=document.elementFromPoint(e.clientX,e.clientY);
     const stashTabEl=target?.closest?.('[data-action="stash-tab"]');
     if(stashTabEl&&stashTabEl.dataset.id!==stashTab){
-      stashTabEl.classList.add('tab-hover');
-      if(d.hoverTab!==stashTabEl){
-        clearTimeout(d.tabTimer);d.hoverTab=stashTabEl;
-        d.tabTimer=setTimeout(()=>{if(!dragState?.active)return;
-          stashTab=stashTabEl.dataset.id;render();},450);
-      }
+      hoverTab(d,stashTabEl,()=>{stashTab=stashTabEl.dataset.id;});
       d.cell={zone:'gem',verdict:{kind:'cancel'},descriptor:{type:'outside'}};
       return;
     }
-    if(!stashTabEl&&d.hoverTab?.dataset?.action==='stash-tab'){clearTimeout(d.tabTimer);d.hoverTab=null;}
+    if(!stashTabEl&&d.hoverTab?.dataset?.action==='stash-tab')clearHoverTab(d);
     let socketEl=target?.closest?.('[data-drop="gem-socket"]');
     // Source socket ring stays visible while held (only its gem disc
     // hides); dropping back on it is putting the gem back (cancel),
@@ -1110,31 +1121,21 @@ function updateDrag(e){
   }
   const stashTabEl=target.closest('[data-action="stash-tab"]');
   if(stashTabEl&&stashTabEl.dataset.id!==stashTab){
-    stashTabEl.classList.add('tab-hover');
-    if(d.hoverTab!==stashTabEl){
-      clearTimeout(d.tabTimer);d.hoverTab=stashTabEl;
-      d.tabTimer=setTimeout(()=>{if(!dragState?.active)return;
-        stashTab=stashTabEl.dataset.id;render();},450);
-    }
+    hoverTab(d,stashTabEl,()=>{stashTab=stashTabEl.dataset.id;});
     return;
   }
   const tab=target.closest('[data-action="bag-page"],[data-action="stash-page"]');
   if(tab&&(d.kind==='item'||tab.dataset.action==='bag-page')){
     const tabPage=Number(tab.dataset.id)||1;
-    if(tabPage===(tab.dataset.action==='bag-page'?bagPage:stashPage)){clearTimeout(d.tabTimer);d.hoverTab=null;return;}
-    tab.classList.add('tab-hover');
-    if(d.hoverTab!==tab){
-      clearTimeout(d.tabTimer);d.hoverTab=tab;
-      d.tabTimer=setTimeout(()=>{
-        if(!dragState?.active)return;
-        if(tab.dataset.action==='bag-page')bagPage=Number(tab.dataset.id)||1;
-        else stashPage=Number(tab.dataset.id)||1;
-        render(); // 拖拽克隆挂在 body 上，重渲染不中断拖拽
-      },450);
-    }
+    if(tabPage===(tab.dataset.action==='bag-page'?bagPage:stashPage)){clearHoverTab(d);return;}
+    // 拖拽克隆挂在 body 上，重渲染不中断拖拽
+    hoverTab(d,tab,()=>{
+      if(tab.dataset.action==='bag-page')bagPage=Number(tab.dataset.id)||1;
+      else stashPage=Number(tab.dataset.id)||1;
+    });
     return;
   }
-  clearTimeout(d.tabTimer);d.hoverTab=null;
+  clearHoverTab(d);
   let zone=target.closest('[data-drop]');
   if(!zone||zone.dataset.drop==='shop'&&d.from==='shop'){
     // 光标不在格阵上但手上物品压着格阵时，预览照样对齐显示。
@@ -1153,7 +1154,7 @@ function updateDrag(e){
   const kind=zone.dataset.drop;
   if(kind==='bag'||kind==='stash'){
     const at=gridCellAt(zone,e),{w,h}=itemSize(d.item);
-    const dataPos=kind==='bag'?bagDataPos(at.page,at.x,at.y):stashDataPos(at.cols,at.page,at.x,at.y);
+    const dataPos={page:at.page,x:at.x,y:at.y};
     const inBoard=at.x>=0&&at.y>=0&&at.x+w<=at.cols&&at.y+h<=at.rows;
     const verdict=!inBoard?{kind:'invalid',reason:'超出格子范围。'}
       :d.kind==='map'?{kind:'invalid',reason:'地图放在地图仓库，放到地图仪上加工。'}
@@ -1161,23 +1162,17 @@ function updateDrag(e){
       :dropVerdict(state,kind,d.item,dataPos,kind==='stash'?at.cols:undefined);
     const ghost=document.createElement('div');
     ghost.className=`drop-ghost${verdict.kind==='swap'?' swap':verdict.kind==='invalid'?' invalid':''}`;
-    ghost.style.left=`${GRID_PAD+Math.min(Math.max(at.x,0),at.cols-w)*at.pitch}px`;
-    ghost.style.top=`${GRID_PAD+Math.min(Math.max(at.y,0),at.rows-h)*at.pitch}px`;
-    ghost.style.width=`${w*at.cell+(w-1)*GRID_GAP}px`;
-    ghost.style.height=`${h*at.cell+(h-1)*GRID_GAP}px`;
+    const box=dropGhostBox(at,w,h);
+    ghost.style.left=`${box.left}px`;ghost.style.top=`${box.top}px`;
+    ghost.style.width=`${box.width}px`;ghost.style.height=`${box.height}px`;
     zone.appendChild(ghost);
     d.cell={zone:kind,dataPos,verdict};
     return;
   }
-  const ok=kind==='shop'?(d.kind==='item'||d.kind==='flask')&&(d.from==='bag'||d.from==='shop')
-    :kind==='equip'?d.kind==='item'
-    :kind==='flask'?d.kind==='flask'
-    :kind==='map-device'||kind==='map-bag'?d.kind==='map':kind==='craft-stage'?d.kind==='item':false;
+  const ok=dropZoneAccepts(d,kind);
   zone.classList.add(ok?'drop-hover':'drop-invalid');
   d.cell={zone:kind,slot:zone.dataset.slot,verdict:ok?{kind:'ok'}:{kind:'invalid',
-    reason:kind==='shop'?'只能从行囊出售，仓库/已装备的先取出或卸下。'
-      :kind==='equip'?'这里只能放装备。':kind==='flask'?'这里只能放药剂。'
-      :kind.startsWith('map')?'这里只能放地图。':'这里不能放。'}};
+    reason:dropZoneReason(kind)}};
 }
 window.addEventListener('pointermove',e=>{
   const d=dragState;if(!d)return;
@@ -1201,27 +1196,27 @@ function pickupSwapped(swap,e){
   let source=null;
   if(swap.kind==='gem'){
     const inst=state.gemInstances?.[swap.id];if(!inst)return;
-    const el=document.querySelector(`[data-drag-gem="${CSS.escape(swap.id)}"]`);
+    const el=document.querySelector(dragSelector('gem',swap.id));
     source=el?dragSource(el):null;
-    if(!source){const b=document.createElement('button');b.className='gem-warehouse-tile';b.dataset.dragGem=swap.id;b.innerHTML=gemIcon(inst.definitionId)||icon('gem');
+    if(!source){const b=document.createElement('button');b.className='gem-warehouse-tile';b.dataset.dragGem=swap.id;b.innerHTML=gemDiscHtml(inst,GEM_DEFINITIONS[inst.definitionId],{small:true});
       source={kind:'gem',id:swap.id,instanceId:swap.id,from:'warehouse',el:b};}
   }else if(swap.kind==='flask'){
-    const flask=(state.flaskBag||[]).find(f=>f.id===swap.id)||(state.flasks||[]).find(x=>x.flask?.id===swap.id)?.flask;
+    const flask=findItem(swap.id);
     if(!flask)return;
-    const el=document.querySelector(`[data-drag-flask="${CSS.escape(swap.id)}"]`);
+    const el=document.querySelector(dragSelector('flask',swap.id));
     source=el?dragSource(el):null;
     if(!source){const t=document.createElement('template');t.innerHTML=flaskBagCell(flask);
       source={kind:'flask',id:swap.id,item:flask,from:'bag',el:t.content.querySelector('button')};}
-    source.from=(state.flasks||[]).some(x=>x.flask?.id===swap.id)?'flask':'bag';
+    source.from=locate(swap.id)?.container==='flask'?'flask':'bag';
   }else{
     const item=findItem(swap.id);if(!item)return;
-    const el=document.querySelector(`[data-drag-id="${CSS.escape(swap.id)}"]`);
+    const el=document.querySelector(dragSelector('item',swap.id));
     source=el?dragSource(el):null;
     if(!source){const t=document.createElement('template');
       t.innerHTML=equipmentItemCellHtml(state,item,{esc,className:'grid-item',attrs:`data-drag-id="${esc(item.id)}" data-hover-item data-id="${esc(item.id)}"`});
       source={kind:'item',id:swap.id,item,from:'bag',el:t.content.firstElementChild};}
-    source.from=Object.values(state.equipment).some(i=>i?.id===swap.id)?'equip'
-      :(state.stash||[]).some(i=>i.id===swap.id)?'stash':'bag';
+    source.from=locate(swap.id)?.container==='equip'?'equip'
+      :locate(swap.id)?.container==='stash'?'stash':'bag';
     source.center=false;
   }
   if(source)pickUp(source,e);
@@ -1278,12 +1273,9 @@ function dropDragCommit(d,cell){
   }
   if(cell.zone==='map-bag'){if(selectedMapId===d.id)selectedMapId=null;return true;}
   if(cell.zone==='shop'){
-    if(d.item?.protected===true){
-      exchangeNotice=`${d.item.name} 已锁定，解锁后才能出售。`;
-      toast(exchangeNotice,true);renderShopPanel();return false;
-    }
-    if(hasSocketedGems(d.item)){
-      exchangeNotice=`${d.item.name} 镶有宝石，先卸下宝石才能出售。`;
+    const blockReason=sellBlockReason(d.item);
+    if(blockReason){
+      exchangeNotice=sellBlockMessage(d.item,blockReason);
       toast(exchangeNotice,true);renderShopPanel();return false;
     }
     const list=d.kind==='flask'?stagedFlaskIds:stagedItemIds;
@@ -1304,30 +1296,15 @@ function dropDragCommit(d,cell){
     if(ok){unstage();if(old)d.swapPickup={kind:'flask',id:old.id};}
     return ok;
   }
-  // 落到行囊/仓库格位
+  // 落到行囊/仓库格位。装备位/药剂位来源已由手持暂存 stageHeld
+  // 放回行囊，grid-move 一套处理（含与单件交换），不再先卸下。
   const {x,y,page}=cell.dataPos;
-  if(true){
-    const conflict=cell.verdict.kind==='swap'?cell.verdict.conflicts?.[0]:null;
-    const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
-    if(!result.ok||result.message.includes('交换'))toast(result.message,!result.ok);
-    if(result.ok){leaveBench();unstage();
-      if(conflict&&conflict.id!==d.id)
-        d.swapPickup={kind:(state.flaskBag||[]).some(f=>f.id===conflict.id)?'flask':'item',id:conflict.id};}
-    return result.ok;
-  }
-  // 从装备位/药剂位拖入：先卸下入行囊，再按落点移动（可与单件交换）。
-  if(d.from==='equip'&&!perform(state,'unequip',{id:d.id}).ok){toast('行囊已满，请先腾出一个位置。',true);return false;}
-  if(d.from==='flask'){
-    const slot=(state.flasks||[]).findIndex(s=>s.flask?.id===d.id);
-    if(slot>=0)perform(state,'flask-unequip',{slot});
-  }
   const conflict=cell.verdict.kind==='swap'?cell.verdict.conflicts?.[0]:null;
   const result=perform(state,'grid-move',{id:d.id,container:cell.zone,x,y,page});
-  toast(result.ok?`已放入${cell.zone==='bag'?'行囊':'仓库'}。`:result.message,!result.ok);
-  if(result.ok){leaveBench();
+  if(!result.ok||result.message.includes('交换'))toast(result.message,!result.ok);
+  if(result.ok){leaveBench();unstage();
     if(conflict&&conflict.id!==d.id)
       d.swapPickup={kind:(state.flaskBag||[]).some(f=>f.id===conflict.id)?'flask':'item',id:conflict.id};}
-  save();render();
   return result.ok;
 }
 
@@ -1513,7 +1490,7 @@ function ascNodeList() {
     const label = ASC_NODE_NAMES_ZH[n.name] || n.name;
     const nodeIcon=talentIconUri(n.id,on);
     const btn=`<button class="asc-node${on ? " on" : ""}${n.notable ? " notable" : ""}" data-action="asc-allocate" data-id="${n.id}" ${!on && !reachable ? `disabled aria-label="${esc(label)}${desc ? `，${esc(desc)}` : ''}"` : tip ? `data-tip="${esc(tip)}"` : `aria-label="${esc(label)}"`}>${nodeIcon?`<img class="asc-node-icon" src="${nodeIcon}" alt="" aria-hidden="true">`:``}<span class="asc-node-text"><strong>${esc(label)}</strong>${desc?`<small>${esc(desc)}</small>`:``}</span></button>`;
-    return !on && !reachable && tip ? `<span class="tip-wrap" data-tip="${esc(tip)}">${btn}</span>` : btn;
+    return !on && !reachable && tip ? tipWrapHtml(tip,btn) : btn;
   }).join("");
   return `<h3>升华天赋 ${allocated.length}/${ascPoints(state)} 点</h3><div class="asc-nodes">${nodes}</div>`;
 }
@@ -1599,7 +1576,7 @@ function craftCenterHtml(item) {
   if(gem){
     const def=gemDefinition(gem.definitionId);
     return `<div class="craft-center-slot craft-center-gem" role="img" aria-label="中间技能石 ${esc(def?.name||'')} 等级 ${gem.level} 品质 ${gem.quality}%" data-tip="${esc(def?.name||'')} · Lv.${gem.level} · 品质 ${gem.quality}% · 点宝石匠的棱石 +1%">
-      <span class="craft-center-gem-icon" aria-hidden="true">${gemIcon(gem.definitionId)||icon('gem')}</span>
+      <span class="craft-center-gem-icon" aria-hidden="true">${gemDiscHtml(gem,GEM_DEFINITIONS[gem.definitionId])}</span>
       <span class="craft-center-gem-name">${esc(def?.name||'技能石')}</span>
       <span class="craft-marks"><span class="craft-mark">Lv.${gem.level}</span><span class="craft-mark">品质 ${gem.quality}%</span></span>
       <button type="button" class="btn small" data-action="craft-gem-clear">取下</button></div>`;
@@ -1616,12 +1593,11 @@ function craftCenterHtml(item) {
 }
 function mapCenterHtml(map) {
   if(!map)return `<div class="craft-stage-empty" role="img" aria-label="选择地图加工">${icon('map')}</div>`;
-  const rows=map.unidentified?`<div class="roll roll-map"><span>未鉴定 · 物品数量 +30%</span></div>`:map.mods.map(mod=>{
-    const definition=MAP_MODS.find(entry=>entry.id===mod.id);
-    return definition?`<div class="roll roll-map"><span>${esc(mapRiskText(map,definition,mod.value))}</span></div>`:'';
-  }).join('');
+  const bonuses=mapBonuses(state,map);
+  const rows=map.unidentified?`<div class="roll roll-map"><span>未鉴定 · 物品数量 +30%</span></div>`:map.mods.flatMap(mod=>
+    mapModLines(mod).map(line=>`<div class="roll roll-map"><span>${esc(line)}</span></div>`)).join('');
   return `<section class="plate ${map.rarity} craft-map-card"><header><div class="relic">${icon('map')}</div><div>
-    <div class="gem-chips"><span class="gem-chip">${rarityNames[map.rarity]}</span><span class="gem-chip">品质 ${map.quality}%</span><span class="gem-chip">数量 +${pct(mapBonuses(state,map).quantity)}</span>${map.unidentified?'<span class="gem-chip">未鉴定</span>':''}</div>
+    <div class="gem-chips"><span class="gem-chip">${rarityNames[map.rarity]}</span><span class="gem-chip">品质 ${map.quality}%</span><span class="gem-chip">数量 +${pct(bonuses.quantity)}</span><span class="gem-chip">稀有 +${pct(bonuses.rarity)}</span><span class="gem-chip">怪群 +${pct(bonuses.packSize)}</span>${map.unidentified?'<span class="gem-chip">未鉴定</span>':''}</div>
     <h3>T${map.tier} · ${esc(map.name)}</h3></div></header>
     <div class="explicit">${rows||'<div class="roll roll-map"><span class="muted">无词缀</span></div>'}</div></section>`;
 }
@@ -1701,7 +1677,7 @@ function craftAct(type,id,currency,donorId,options={}) {
   return result;
 }
 function renderCraft(){
-  const all=[...state.inventory,...Object.values(state.equipment).filter(Boolean)],item=all.find(i=>i.id===craftId);
+  const item=findItem(craftId);
   bagPage=Math.min(bagPage,bagPageCount(state));
   const flasks=filteredBagFlasks();
   const left=wardrobe(state,bagFilters(),filteredInventoryItems(),{esc,icon,slotIcon,flaskRow:flaskRow(),flasks,flaskCell:flaskBagCell,flaskCount:flasks.length,hideStash:true});
@@ -1728,14 +1704,14 @@ function renderCraft(){
   return `<div class="craft-layout"><div class="craft-left">${left}</div><div class="craft-right">${right}</div></div>`;
 }
 function mapRiskList(map){
-  const risks=map.mods.map(mod=>{const definition=MAP_MODS.find(entry=>entry.id===mod.id);return definition?`<li><b>${esc(definition.name)}</b> ${esc(mapRiskText(map,definition,mod.value))}</li>`:'';}).filter(Boolean);
+  const risks=map.mods.map(mod=>{const definition=mapModDef(mod.id);return definition?`<li><b>${esc(definition.name)}</b> ${esc(mapRiskText(map,mod))}</li>`:'';}).filter(Boolean);
   if(map.corrupted)risks.push('<li class="map-corrupted">已腐化</li>');
   return `<ul class="map-mods">${risks.join('')||'<li class="muted">无词缀</li>'}</ul>`;
 }
 function renderMaps(){
   const active=state.activeMap,map=state.maps.find(m=>m.id===selectedMapId),complete=state.mapCompletions.filter(Boolean).length;
   const currentZone=active||state.expedition.run||state.riftTier?null:state.zoneId;
-  return `${routeTools(state,icon,true)}${riftControls(state)}<div class="quick-note experience-note" id="experience-range"><span>Lv.${state.level} · 满额 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))}</span>${hint('击败奇塔弗解锁 T1–T16；T1 随入场等级 +3，最高 68 级。40 次遭遇，6 道传送门。完成返还同阶，18% 额外高一阶。等级差过大会双向衰减经验。', '地图规则')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情路线</summary>${campaignMapHtml({zones:ZONES,currentZone,highestZone:state.highestZone,bosses:state.bosses,viewAct:campaignAct,busy:!!(active||state.expedition.run)})}${(()=>{const banditOpen=state.bosses[ACT_FINAL_ZONES[1]]>0;
+  return `${routeTools(state,icon,true)}${riftControls(state)}<div class="quick-note experience-note" id="experience-range"><span>Lv.${state.level} · 满额 Lv.${Math.max(1,state.level-experienceSafeRange(state.level))}–${Math.min(100,state.level+experienceSafeRange(state.level))}</span>${hint('击败奇塔弗解锁 T1–T16；T1 随入场等级 +3，最高 68 级。40 次遭遇，6 道传送门。续航靠图内掉图：普通怪最高同阶、魔法/稀有最高高一阶、首领最高高两阶；虚空石每颗 +25% 掉图升阶几率，地图完成奖励每张版图 +1%。等级差过大会双向衰减经验。', '地图规则')}</div><details class="panel campaign-panel" ${active||state.expedition.run||state.riftTier?'':'open'}><summary>剧情路线</summary>${campaignMapHtml({zones:ZONES,currentZone,highestZone:state.highestZone,bosses:state.bosses,viewAct:campaignAct,busy:!!(active||state.expedition.run)})}${(()=>{const banditOpen=state.bosses[ACT_FINAL_ZONES[1]]>0;
 const bIcon={alira:'spark',kraityn:'wind',oak:'heart',killAll:'swords'};
 const godOpen=g=>{const z=ZONES.findIndex(x=>x.act===g.unlock.act&&x.en===g.unlock.areaEn);return z>=0&&state.bosses[z]>0;};
 const unmodeled=t=>PANTHEON_UNMODELED_TEXTS?.includes(t)?`${t}（未生效）`:t;
@@ -1760,7 +1736,7 @@ return `<section class="reward-section" aria-label="剧情奖励"><h3 class="rew
 
 function renderJournal(){return `<div class="session-stats">${[[state.kills,'击败敌人'],[state.bossKills,'击败首领'],[state.deaths,'营火复苏'],[duration(state.elapsed),'累计冒险']].map(([val,label])=>`<div class="session-stat"${typeof val==='number'?` data-tip="${label} ${num(val)}"`:''}><strong>${typeof val==='number'?compact(val):val}</strong><span>${label}</span></div>`).join('')}</div><article class="panel"><div class="journal-body">${logLines()}</div></article>`;}
 function renderSettings(panelStats){return `<div class="settings-page"><div class="notice">${icon('check')}自动保存 · 离线 ≤8 小时 · 暂停不结算</div><section class="panel"><div class="settings-row"><span class="settings-row-icon">${icon('compass')}</span><div><strong>自动推进</strong></div><label class="switch-label"><input type="checkbox" data-setting="autoAdvance" ${state.autoAdvance?'checked':''}><span class="sr-only">自动推进</span></label></div><div class="settings-row"><span class="settings-row-icon">${icon('swords')}</span><div><strong>伤害数字</strong><p>${{independent:'每次伤害独立飘一个数字',merged:'同拍伤害合成一个数字',hidden:'不显示数字'}[state.damageFloatMode||'independent']}</p></div><div class="damage-mode-group" role="group" aria-label="伤害数字">${[['independent','独立'],['merged','合并'],['hidden','不显示']].map(([mode,label])=>`<button type="button" class="filter-btn" data-action="damage-float-mode" data-mode="${mode}" aria-pressed="${(state.damageFloatMode||'independent')===mode}">${label}</button>`).join('')}</div></div><div class="settings-row"><span class="settings-row-icon">${icon('gem')}</span><div><strong>地雷连锁引爆</strong></div>${mineThresholdControl('settings-mine-threshold',true,panelStats)}</div><div class="settings-row"><span class="settings-row-icon">${icon('eye')}</span><div><strong>掉落过滤器</strong><p>${esc(filterReportText())}</p></div><button class="btn small" data-action="loot-filter-open">${icon('eye')}${state.lootFilter?.enabled?'管理':'导入'}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('scroll')}</span><div><strong>角色名称</strong></div><button class="btn small" data-action="rename-character">改名</button></div><div class="settings-row"><span class="settings-row-icon">${icon('download')}</span><div><strong>导出存档</strong></div><button class="btn small" data-action="export">${icon('download')}导出</button></div><div class="settings-row"><span class="settings-row-icon">${icon('upload')}</span><div><strong>导入存档</strong><p>v${VERSION} · 替换当前角色</p></div><button class="btn small" data-action="import">${icon('upload')}导入</button><input type="file" id="import-file" accept=".json,application/json" hidden></div><div class="settings-row"><span class="settings-row-icon">${icon('swords')}</span><div><strong>数值法则</strong></div><button class="btn small" data-view="balance">查看 ${icon('outward')}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('book')}</span><div><strong>游戏指南</strong></div><button class="btn small" data-action="help">${icon('book')}阅读</button></div><div class="settings-row"><span class="settings-row-icon">${icon('helmet')}</span><div><strong>角色列表</strong></div><button class="btn small" data-action="character-list">切换</button></div><div class="settings-row"><span class="settings-row-icon">${icon('refresh')}</span><div><strong>重置角色</strong><p>仅当前角色 · 先备份</p></div><button class="btn small" data-action="reset-dialog">${icon('refresh')}重启</button></div></section>`;}
-function renderBalance(stats=getStats(state)){const monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.fireResistance)} / 上限 ${pct(stats.resistCap+(stats.maxFireResistance||0))}`],['闪避率',`${pct(stats.evasion)} / 上限 95%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['物品数量 IIQ',`${pct(stats.itemQuantity||0)} → 有效 ${pct(diminishedBonus(stats.itemQuantity||0))}`],['物品稀有度 IIR',`${pct(stats.itemRarity||0)} → 有效 ${pct(diminishedBonus(stats.itemRarity||0))}`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪耗时',stats.dps?`${(monster.maxHp/stats.dps).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><details class="guide" style="margin-block-start:20px"><summary>规则说明</summary><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS对当前区域普通怪过护甲/抗性减伤，包含固有连击、辅助重复、双倍、周期增幅、暴击期望与陷阱/地雷/图腾部署数量和冷却速率，不计持续伤害；首领抗性更高、实际 DPS 更低，实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 有效暴击率 × (暴击倍率 − 1)]（攻击暴击过确认掷骰，有效暴击率 = 暴击率 × 命中率）<br>护甲减伤 = 护甲 ÷ (护甲 + 5 × 物理击中伤害)，与额外物理减免相加</div><p>敌人基础伤害为物理，元素/混沌部分来自怪物词缀的转换与附加、地图词缀的附加伤害。怪物数值按 3.19 原版：生命/伤害/护甲/闪避/命中查等级表，暴击率 5%、暴击倍率 130%。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情每 20 次遭遇挑战首领，远征每 10 次，异界地图为第 40 次。每场遭遇是一群怪：普通/魔法整群共享血池，稀有怪先打主怪、范围伤害清随从，首领单体。每个成员独立判定装备（基础 2%）与通货，清群越快掉落越快；经验与击杀触发按场结算。玩家数量/稀有度先递减（100%→有效 67%），再与怪物固有加成（魔法 +60%、稀有主怪数量 +220%/稀有 +180%、首领 +400%/+300%）和地图加成乘算，数量倍率换算成判定次数。传奇占装备份额基础 2.8% 并随稀有倍率上升，抽中传奇后按社区档位份额抽档（T5 54.3%、T4 34%、T3 10.9%、T2 0.8%、T1 0.036%、T0 0.005%），刷图约 10 分钟一件 T5。首领每次判定 4%、数量倍率约 5 次判定，传奇约 2% 一场；每第三个首领若掉装备至少稀有。自动出售全走 PoE 过滤器（Hide 拾取后自动卖，Show 保留，T2 以上默认保护）。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按原版公式 ((等级+5)/(等级+5+超出等级差^2.5))^1.5 衰减（70 级以上区域按有效怪物等级，95 级以上另有原版额外惩罚），最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 250 × 2^(当前等级−1) 经验；所有镶嵌宝石同额获得人物击杀经验，每个宝石每一级所需经验完全相同，无辅助惩罚。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 138 个剧情区。奇塔弗解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 40 次遭遇，6 次死亡关闭；完成返还同阶普通地图，18% 几率额外获得更高一阶。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></details>`;}
+function renderBalance(stats=getStats(state)){const monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.fireResistance)} / 上限 ${pct(stats.resistCap+(stats.maxFireResistance||0))}`],['闪避率',`${pct(stats.evasion)} / 上限 95%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['物品数量 IIQ',`${pct(stats.itemQuantity||0)} → 有效 ${pct(diminishedBonus(stats.itemQuantity||0))}`],['物品稀有度 IIR',`${pct(stats.itemRarity||0)} → 有效 ${pct(diminishedBonus(stats.itemRarity||0))}`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪耗时',stats.dps?`${(monster.maxHp/stats.dps).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><details class="guide" style="margin-block-start:20px"><summary>规则说明</summary><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS对当前区域普通怪过护甲/抗性减伤，包含固有连击、辅助重复、双倍、周期增幅、暴击期望与陷阱/地雷/图腾部署数量和冷却速率，不计持续伤害；首领抗性更高、实际 DPS 更低，实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 有效暴击率 × (暴击倍率 − 1)]（攻击暴击过确认掷骰，有效暴击率 = 暴击率 × 命中率）<br>护甲减伤 = 护甲 ÷ (护甲 + 5 × 物理击中伤害)，与额外物理减免相加</div><p>敌人基础伤害为物理，元素/混沌部分来自怪物词缀的转换与附加、地图词缀的附加伤害。怪物数值按 3.19 原版：生命/伤害/护甲/闪避/命中查等级表，暴击率 5%、暴击倍率 130%。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情每 20 次遭遇挑战首领，远征每 10 次，异界地图为第 40 次。每场遭遇是一群怪：普通/魔法整群共享血池，稀有怪先打主怪、范围伤害清随从，首领单体。每个成员独立判定装备（基础 2%）与通货，清群越快掉落越快；经验与击杀触发按场结算。玩家数量/稀有度先递减（100%→有效 67%），再与怪物固有加成（魔法 +60%、稀有主怪数量 +220%/稀有 +180%、首领 +400%/+300%）和地图加成乘算，数量倍率换算成判定次数。传奇占装备份额基础 2.8% 并随稀有倍率上升，抽中传奇后按社区档位份额抽档（T5 54.3%、T4 34%、T3 10.9%、T2 0.8%、T1 0.036%、T0 0.005%），刷图约 10 分钟一件 T5。首领每次判定 4%、数量倍率约 5 次判定，传奇约 2% 一场；每第三个首领若掉装备至少稀有。自动出售全走 PoE 过滤器（Hide 拾取后自动卖，Show 保留，T2 以上默认保护）。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按原版公式 ((等级+5)/(等级+5+超出等级差^2.5))^1.5 衰减（70 级以上区域按有效怪物等级，95 级以上另有原版额外惩罚），最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 250 × 2^(当前等级−1) 经验；所有镶嵌宝石同额获得人物击杀经验，每个宝石每一级所需经验完全相同，无辅助惩罚。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 138 个剧情区。奇塔弗解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 40 次遭遇，6 次死亡关闭；续航靠图内掉图，不再完成返还。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></details>`;}
 
 function updateHeader(stats){
   if(!state||!$('#top-chaos'))return;
@@ -1894,7 +1870,10 @@ function save(show=false,candidate=state){
 function openModal(title,subtitle,body,actions=''){bagSettingsOpen=false;document.body.classList.remove('show-sockets');hideEquipmentTooltip();const m=$('#modal');$('#modal-content').innerHTML=`<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="modal-close" data-action="close-modal" aria-label="关闭弹窗">${icon('close')}</button></div><div class="modal-body">${body}${actions?`<div class="modal-actions">${actions}</div>`:''}</div>`;if(!m.open)m.showModal();m.scrollTop=0;}
 function closeModal(){pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;$('#modal').close();}
 $('#modal').addEventListener('cancel',()=>{pendingImport=null;pendingBulkSalvage=null;bagSettingsOpen=false;});
-function findItem(id){return (heldState?.held?.kind==='item'&&heldState.id===id?heldState.held.item:null)||state.inventory.find(i=>i.id===id)||(state.stash||[]).find(i=>i.id===id)||Object.values(state.equipment).find(i=>i?.id===id);}
+// One lookup for every surface (held entity first, then bag/stash/
+// equipped/flask slots) — see locateItem in grid-layout.mjs.
+function findItem(id){return findStateItem(state,id,{held:heldState?.held});}
+const locate=(id,containers)=>locateItem(state,id,{containers,held:heldState?.held});
 function equipmentAffixes(item,trigger,advanced){
   let html=itemDetail(state,item,bagTarget(item),esc,{advanced}).html;
   if(lastCraftMarks?.id===item.id){
@@ -1951,12 +1930,9 @@ function toggleStage(id,kind){
   const pool=kind==='flask'?state.flaskBag||[]:state.inventory;
   const piece=pool.find(i=>i.id===id);
   if(!piece)return;
-  if(piece.protected===true){
-    exchangeNotice=`${piece.name} 已锁定，解锁后才能出售。`;
-    renderShopPanel();return;
-  }
-  if(kind!=='flask'&&hasSocketedGems(piece)&&!list.includes(id)){
-    exchangeNotice=`${piece.name} 镶有宝石，先卸下宝石才能出售。`;
+  const blockReason=sellBlockReason(piece);
+  if(blockReason&&(blockReason!=='socketed'||!list.includes(id))){
+    exchangeNotice=sellBlockMessage(piece,blockReason);
     renderShopPanel();return;
   }
   const at=list.indexOf(id);
@@ -1988,7 +1964,7 @@ function riftControls(state){
       <p class="muted" data-tip="同一遭遇连败两次原层暂停">生命 ×1.075/层 · 伤害 ×1.035/层 · 经验 +10% · 物等 +2</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后退回上一区域 8 秒自动复苏，第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；首领保证返还同阶地图，18% 概率额外获得高一阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后退回上一区域 8 秒自动复苏，第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；续航靠图内掉图，首领掉图最高高两阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
   if(result.ok){if(options.local){scheduleSave();}else save();if(options.close)closeModal();if(!options.local)render();}

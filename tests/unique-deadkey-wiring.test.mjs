@@ -187,7 +187,7 @@ test('流血转混沌承伤、诅咒效果对你、异常持续对你', () => {
   assert.equal(warped.after.ailmentDurationTakenPct, -.5);
   const ailmentState = () => ({
     zoneId: 0, elapsed: 0, recent: {},
-    activeMap: {item: {mods: [{id: 'empowered'}]}},
+    activeMap: {item: {mods: [{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}]}},
     playerAilments: {ignite: 0, rate: 0, freeze: 0, chill: 0, shock: 0, bleeds: []},
   });
   const ailmentStats = {...warped.after, enemyAilmentChance: 1,

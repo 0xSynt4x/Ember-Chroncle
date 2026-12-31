@@ -427,7 +427,7 @@ export function applyCurseGems(s, stats, trigger = 'tick', options = {}) {
   const applied = [];
   const counts = {hex:0, mark:0};
   const selected = new Set();
-  const hexproof = monsterModEffects(e).hexproof;
+  const hexproof = monsterModEffects(e).hexproof || !!stats?.mapHexproof;
   for (const gem of gems) {
     // Hexproof enemies cannot be hexed (marks still apply) unless the
     // specific curse has a "can affect Hexproof Enemies" passive, or a

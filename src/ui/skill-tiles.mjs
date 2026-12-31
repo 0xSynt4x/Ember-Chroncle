@@ -5,11 +5,10 @@ import {gemProgress,gemXpForLevel,gemTrainingCap,gemEquipmentStats,gemLevelInfo,
 import {socketInfo,socketHint} from '../items/sockets.mjs';
 import {gemBodyLevel,gemRequirementReason,gemRequirements} from '../skills/gem-levels.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
-import {gemDisplayModel,gemTagZh,requirementMetaHtml,gemXpBarHtml} from './gem-display.mjs';
+import {gemDisplayModel,requirementMetaHtml,gemXpBarHtml,gemCardHtml} from './gem-display.mjs';
 import {gemIcon} from './poe-icon.mjs';
 import {escHtml as esc} from '../core/util.mjs';
 
-const tagZh=gemTagZh;
 const ATTR_COLORS={strength:'#e05252',dexterity:'#4caf6d',intelligence:'#4a7fd4'};
 const colorOf=(gem,required)=>{
   const req=required??{};
@@ -70,25 +69,18 @@ export function gemTileTip(s,gem,kind,icon=()=>'',playerStats){
     :pauseReason?`已暂停：${pauseReason}`
     :inactive?`${selected?'已暂停':'连接后将暂停'} · ${socketHint(trial,layout)}`
     :selected?(main?'已装配':'已连接'):'';
-  const tags=model?.tags?.length?model.tags:['通用'];
-  const chips=tags.map(tag=>`<span class="gem-chip">${esc(tagZh(tag))}</span>`).join('');
   const meta=requirementMetaHtml(model,{level:s.level,strength:stats.strength,dexterity:stats.dexterity,intelligence:stats.intelligence},esc);
-  const description=model?.description||'';
-  const statLines=model?.statLines||[];
-  const qualityLines=model?.qualityLines||[];
   const trainingCap=gemTrainingCap(gem.id);
   const nextReason=p.level<trainingCap&&p.xp>=gemXpForLevel(p.level)
     ?gemRequirementReason(s,gem.id,playerStats,p.level+1):'';
-  return `<div class="gem-card">
-    <div class="hover-name" style="color:${colorOf(normalized,required)}">${gemIcon(gem.id)||icon(gem.icon)}${esc(gem.name)}<span class="gem-card-level">等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}</span></div>
-    <div class="gem-chips">${chips}</div>
-    ${meta}
-    ${description?`<p class="gem-effect">${esc(description)}</p>`:''}
-    ${statLines.length?`<p class="gem-effect">${statLines.map(esc).join('<br>')}</p>`:''}
-    ${qualityLines.length?`<div class="gem-card-note">${qualityLines.map(esc).join('<br>')}</div>`:''}
-    ${grant?`<div class="gem-card-note">装备词缀授予 · 固定等级${grant.level}</div>`:''}
+  return gemCardHtml({
+    iconHtml:gemIcon(gem.id)||icon(gem.icon),name:gem.name,
+    nameStyle:`color:${colorOf(normalized,required)}`,
+    levelText:`等级${level}${bonus?` (${p.level}${bonus>0?'+':''}${bonus})`:''}${q?` · 品质 ${q}%`:''}`,
+    tags:model?.tags?.length?model.tags:['通用'],meta,model,
+    footer:`${grant?`<div class="gem-card-note">装备词缀授予 · 固定等级${grant.level}</div>`:''}
     ${nextReason?`<div class="gem-card-note">暂缓升级：${esc(nextReason)}</div>`:''}
     ${status?`<div class="gem-card-status">${esc(status)}</div>`:''}
-    ${grant?'':gemXpBarHtml(p,trainingCap)}
-  </div>`;
+    ${grant?'':gemXpBarHtml(p,trainingCap)}`,
+  });
 }

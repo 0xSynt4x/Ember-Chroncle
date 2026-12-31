@@ -2,6 +2,7 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {pobGemRuntimeProfile} from './pob-gem-runtime-profile.mjs';
 import {classifyGemScope,effectiveGemPhaseStatus} from './gem-scope.mjs';
+import {deepFreeze,indexById} from '../core/util.mjs';
 
 const deploymentTypeBySourceType = new Map([
   ['Trap', {kind: 'trap', relationship: 'direct'}],
@@ -24,7 +25,7 @@ const countCapacityContextPattern = /trap|mine|totem|brand|minion|summon|skeleto
 const countCapacityStatPattern = /(?:^|_)(?:number|count|limit|capacity)(?:_|$)|(?:^|_)(?:allowed|to_summon|explosions)(?:_|$)/i;
 const displayOnlyStatPattern = /^quality_display_.*_is_gem$/i;
 
-const definitionById = new Map(POB_GEM_DEFINITIONS.map(definition => [definition.id, definition]));
+const definitionById = indexById(POB_GEM_DEFINITIONS);
 const sourceTypesById = new Map(POB_GEM_DEFINITIONS
   .filter(definition => definition.roles.includes('active'))
   .map(definition => [definition.id, GEM_LEVEL_DATA[definition.id]?.sourceSkillDefinition?.skillTypes ?? []]));
@@ -158,13 +159,6 @@ function missingRuntimeField(sourcePath, fieldName) {
 
 /** Return source-backed deployment data for one active PoB gem and level. */
 const deploymentProfileCache = new Map();
-function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
 export function pobGemDeploymentProfile(id, options = {}) {
   const level = options.level ?? 1;
   if (Number.isInteger(level) && level >= 1) {

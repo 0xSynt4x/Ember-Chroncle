@@ -35,6 +35,28 @@ export const LOOT_TUNING = {
   },
   // 辅助宝石侧的连锁/分裂/溅射（supportBonuses 字段，实施时核对）
   packSupportWeights: {chains: .2, fork: .2, additionalForks: .2}, // support.projectiles.*
+  // 扩散份额（怪群抽象系数，2026-12-31 登记）：额外目标/烙印转移/
+  // 感电扩散/近战溅射/点燃冰冻扩散/冲击波/分段异目标各 +0.25；
+  // 穿透每层 +0.2 封顶 5 层；召唤范围按 0.5 折；扩散半径按
+  // 0.25×半径/15（元素）或 /20（点燃）×√(1+范围效果)，封顶 0.5。
+  spreadShare: .25,
+  pierceShare: .2,
+  pierceShareCap: 5,
+  minionAreaWeight: .5,
+  proliferationShareCap: .5,
+  // packLead 抢先量系数（2026-12-31 登记）：移速×0.5 + 照明×0.25
+  // + 覆盖（投射物速度/范围效果）×0.35 + 额外投射物/箭矢×0.1，
+  // 封顶 min(0.5 秒, 技能间隔一半)，首领/木桩不吃，零头累计。
+  packLead: {movement: .5, lightRadius: .25, coverage: .35,
+    extraProjectile: .1, capSeconds: .5, intervalFraction: .5},
+  // 地图掉落（续航靠掉落，不再完成必返还）：每场基础几率×数量倍率；
+  // 基础阶同阶、30% 降一阶；首领额外 18% 升一阶（原完成额外
+  // 高阶几率移到首领掉落）；阶上限普通同阶/魔法稀有 +1/首领 +2。
+  // 虚空石每颗 +25% 升阶几率、地图完成奖励每张版图 +1%，
+  // 合计超 100% 溢出升二阶，封顶 T16（3.19 原版口径）。
+  mapDrop: {inMapRate: .035, campaignRate: .004, tierDownChance: .3,
+    bossTierUpChance: .18, voidstoneUpgradeChance: .25,
+    completionUpgradeChance: .01},
   // 装备判定
   // 普通装备掉率上调（用户定版 2026-12-27）：.02→.08，刷图约 17 件/分钟；
   // 传奇连带变快先不管，不下压份额。
@@ -153,4 +175,35 @@ export function rarityShares(multiplier, isBoss = false) {
       (isBoss ? LOOT_TUNING.bossRareShare : LOOT_TUNING.rareShareBase) * m),
     magic: Math.min(LOOT_TUNING.shareCaps.magic, LOOT_TUNING.magicShareBase * m),
   };
+}
+
+// packLead single source: engine passes the folded stats, this owns
+// every coefficient (registered in docs/边界.md).
+export function packLeadSeconds({movementSpeed = 0, lightRadiusPct = 0,
+  coverage = 0, extraProjectiles = 0, interval = 1} = {}) {
+  const w = LOOT_TUNING.packLead;
+  const raw = w.movement * movementSpeed + w.lightRadius * lightRadiusPct
+    + w.coverage * coverage + w.extraProjectile * extraProjectiles;
+  return Math.max(0, Math.min(raw, w.capSeconds,
+    interval * w.intervalFraction));
+}
+
+// Map drop tier (3.19): base same tier (30% one lower), boss extra
+// upgrade chance, then voidstone/completion upgrade chance stacks
+// additively and overflow upgrades a second tier. Hard caps by
+// monster rarity: normal same tier, magic/rare +1, boss +2, max 16.
+export function mapDropTier({tier = 1, rarity = 'normal', isBoss = false,
+  voidstones = 0, completions = 0, roll = Math.random} = {}) {
+  const d = LOOT_TUNING.mapDrop;
+  let result = Math.max(1, tier - (roll() < d.tierDownChance ? 1 : 0));
+  if (isBoss && roll() < d.bossTierUpChance) result += 1;
+  let upgrade = voidstones * d.voidstoneUpgradeChance
+    + completions * d.completionUpgradeChance;
+  while (upgrade > 0) {
+    if (roll() < Math.min(1, upgrade)) result += 1;
+    upgrade -= 1;
+  }
+  const cap = Math.min(16, tier + (isBoss ? 2
+    : rarity === 'magic' || rarity === 'rare' ? 1 : 0));
+  return Math.max(1, Math.min(cap, result));
 }

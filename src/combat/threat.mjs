@@ -115,7 +115,7 @@ const sameTarget = (left, right) => left?.kind === right?.kind && left?.id === r
 // First taunt wins: a different source cannot overwrite a live taunt,
 // the holder refreshes its own. Returns true when this source holds it.
 export function applyTaunt(enemy, target, now, duration = TAUNT_DURATION) {
-  if (!enemy || !(duration > 0)) return false;
+  if (!enemy || !(duration > 0) || enemy.cannotTaunt) return false;
   const threat = ensureThreat(enemy);
   const current = threat.taunt;
   if (current && current.until > now && !sameTarget(current, target)) return false;

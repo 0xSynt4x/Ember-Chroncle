@@ -1,5 +1,30 @@
 const SOCKET_COLORS = ['白', '红', '绿', '蓝'];
 const SOCKET_COLOR_SET = new Set(SOCKET_COLORS);
+// Attribute socket colours in strength/dexterity/intelligence order;
+// natural rolls and requirement-based colour chances index into this.
+export const RGB_SOCKET_COLORS = SOCKET_COLORS.slice(1);
+// Minimum item level for each natural socket count 1..6 (PoE Wiki
+// "Item socket"). Single source for both the generation weights
+// (socket-generation) and naturalSocketLimit below.
+export const SOCKET_MIN_ITEM_LEVELS = [1, 1, 2, 25, 35, 50];
+
+// The persisted layout contract is exactly these three fields; both
+// validateSockets (sockets.mjs) and syncUniqueSockets
+// (unique-sockets.mjs) reject layouts carrying anything else.
+export function hasExactSocketLayoutFields(layout) {
+  if (!layout || typeof layout !== 'object' || Array.isArray(layout)) return false;
+  const fields = Object.keys(layout).sort();
+  return fields.length === 3 && fields[0] === 'colors'
+    && fields[1] === 'gemIds' && fields[2] === 'linkGroups';
+}
+
+// Socket count of an item, 0 when it has no (valid) layout.
+export const socketCount = item =>
+  Array.isArray(item?.sockets?.colors) ? item.sockets.colors.length : 0;
+
+// One fully-linked group covering every socket (fixed/locked uniques).
+export const fullLinkGroups = count =>
+  [Array.from({length: count}, (_, index) => index)];
 
 // Any physically socketed gem (active, support or persistent) makes the
 // host unsellable until the gem is removed (2026-12-30). Granted socketed
@@ -161,11 +186,7 @@ export function naturalSocketLimit(level) {
   if (!Number.isFinite(level)) throw new TypeError('物品等级必须是有限数字。');
   const itemLevel = Math.floor(level);
   if (itemLevel < 1) return 0;
-  if (itemLevel >= 50) return 6;
-  if (itemLevel >= 35) return 5;
-  if (itemLevel >= 25) return 4;
-  if (itemLevel >= 2) return 3;
-  return 2;
+  return SOCKET_MIN_ITEM_LEVELS.filter(min => itemLevel >= min).length;
 }
 
 export {SOCKET_COLORS};

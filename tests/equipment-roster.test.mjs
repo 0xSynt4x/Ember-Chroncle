@@ -49,17 +49,17 @@ test('member equipment expectation scales with quantity multiplier',()=>{
   assert.ok(equipmentDropChance(false,2)>equipmentDropChance(false,0));
 });
 
-test('actual normal and boss kills use multi-roll drops and third-boss conditional rarity',()=>{
+test('actual normal and boss kills use multi-roll drops; boss has no third-kill guarantee',()=>{
   const s=createGame('ranger',721);s.level=100;s.running=true;
   const counts=[];
   for(const isBoss of [false,true]){
-    let drops=0,thirdDrops=0;
+    let drops=0;
     for(let n=0;n<4000;n++){
       s.inventory=[];s.enemy={name:'掉落测试',hp:0,maxHp:1,damage:0,interval:2,isBoss,ailments:[]};advanceGame(s,.25);
       drops+=s.inventory.length;
-      if(isBoss&&s.bossKills%3===0&&s.inventory.length){thirdDrops++;assert.ok(s.inventory.every(i=>['rare','unique'].includes(i.rarity)));}
+      if(isBoss)assert.ok(s.inventory.every(i=>['magic','rare','unique'].includes(i.rarity)));
     }
-    counts.push(drops);if(isBoss)assert.ok(thirdDrops>0);
+    counts.push(drops);
   }
   assert.ok(counts[0]>200&&counts[0]<460,JSON.stringify(counts)); // member rolls 8%
   assert.ok(counts[1]>500&&counts[1]<1100,JSON.stringify(counts)); // boss quantity rolls

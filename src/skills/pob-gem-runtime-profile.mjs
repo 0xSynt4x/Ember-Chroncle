@@ -10,6 +10,7 @@ import {
 } from '../data/pob-gem-definitions.mjs';
 import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
 import {effectiveGemPhaseStatus} from './gem-scope.mjs';
+import {deepFreeze,indexById} from '../core/util.mjs';
 
 // These requirements are imported from the exact PoB skill declarations by
 // tools/import-pob-active-gem-catalog.mjs. Keep the runtime profile on that
@@ -23,7 +24,7 @@ const sourceWeaponRequirementsById = new Map(
 const runtimeDefinitions = POB_GEM_DEFINITIONS.filter(gem =>
   effectiveGemPhaseStatus(gem) === 'in-scope'
   && gem.roles.some(role => role === 'active' || role === 'persistent'));
-const definitionById = new Map(runtimeDefinitions.map(gem => [gem.id, gem]));
+const definitionById = indexById(runtimeDefinitions);
 
 export const POB_GEM_RUNTIME_PROFILE_IDS = Object.freeze(runtimeDefinitions.map(gem => gem.id));
 
@@ -119,7 +120,11 @@ function qualityStatValues(quality, sourceTable) {
   ]));
 }
 
-function mergeStatValues(levelValues, qualityValues, constantValues) {
+// Sum a gem's level/quality/constant stat tables into one table.
+// Not util.mergeStatValues (target/stats/scale accumulation into a
+// stat pool with more/less multiplication) — same name, different
+// meaning, hence the distinct name.
+function mergeGemStatValueTables(levelValues, qualityValues, constantValues) {
   const merged = {...levelValues};
   for (const values of [qualityValues, constantValues]) {
     for (const [stat, value] of Object.entries(values)) merged[stat] = (merged[stat] ?? 0) + value;
@@ -144,7 +149,7 @@ function levelSequence(data, quality, requestedActorLevel, qualityTable, constan
       statInterpolation: row.statInterpolation ? [...row.statInterpolation] : undefined,
       qualityValues: {...qualityValues},
       constantValues: {...constantValues},
-      mergedValues: mergeStatValues(levelStats.values, qualityValues, constantValues),
+      mergedValues: mergeGemStatValueTables(levelStats.values, qualityValues, constantValues),
       sourceFields: structuredClone(row.sourceFields),
     };
   });
@@ -420,7 +425,7 @@ function profileFor(definition, data, level, quality, requestedActorLevel) {
   const constantTable = sourceStatTable(sourceDefinition, 'constantStats');
   const qualityValues = qualityStatValues(quality, qualityTable);
   const constantValues = {...constantTable.values};
-  const mergedValues = mergeStatValues(levelStats.values, qualityValues, constantValues);
+  const mergedValues = mergeGemStatValueTables(levelStats.values, qualityValues, constantValues);
   const costs = sourceResourceCosts(data, rowIndex);
   const damageRanges = hitDamageRanges(data, mergedValues);
   const dotStats = damageOverTimeStats(data, mergedValues);
@@ -496,13 +501,6 @@ function profileFor(definition, data, level, quality, requestedActorLevel) {
 // payload. Memoize bounded and deep-freeze so a consumer can never
 // pollute the shared copy; numeric output is unchanged.
 const profileCache = new Map();
-function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
 
 export function pobGemRuntimeProfile(id, options = {}) {
   const definition = definitionById.get(id);

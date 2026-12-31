@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {applyBase, ITEM_BASES} from '../src/items/item-bases.mjs';
 import {advanceGame, createGame, deserializeGame, generateItem, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {inflictPlayerAilment} from '../src/combat/player-ailments.mjs';
-import {mapModValue} from '../src/game/map-risk.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 import {applyPobUnique, POB_UNIQUES, pobUniqueLines} from '../src/items/pob-uniques.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
@@ -45,7 +44,7 @@ function enterEmpoweredMap(game, layout) {
   game.zoneId = game.highestZone = game.bosses.length-1;
   game.bosses.fill(1);
   const map = generateMap(game, 6, 'magic', layout);
-  map.mods = [{id:'empowered', value:mapModValue({id:'empowered'}, 6, 0)}];
+  map.mods = [{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}];
   game.maps.push(map);
   const result = perform(game, 'map-start', {id:map.id});
   assert.ok(result.ok, result.message);

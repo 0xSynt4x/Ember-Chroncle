@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceGame,deserializeGame,serializeGame,perform,getStats} from '../src/core/engine.mjs';
 import {inflictPlayerAilment,newPlayerAilments} from '../src/combat/player-ailments.mjs';
-import {mapModValue} from '../src/game/map-risk.mjs';
 import {generateMap} from '../src/core/systems.mjs';
 import {createTestGame} from './helpers.mjs';
 
@@ -16,7 +15,7 @@ function mapReady(seed,layout) {
   const state=createTestGame('ranger',seed);
   state.level=100;state.zoneId=state.highestZone=state.bosses.length-1;state.bosses.fill(1);
   const map=generateMap(state,6,'magic',layout);
-  map.mods=[{id:'empowered',value:mapModValue({id:'empowered'},6,0)}];
+  map.mods=[{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}];
   state.maps.push(map);
   assert.ok(perform(state,'map-start',{id:map.id}).ok);
   // 夹具隔离：异常计时不依赖承伤，敌人伤害清零避免低血夹具被地图怪打死。

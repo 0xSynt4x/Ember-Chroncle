@@ -165,7 +165,7 @@ test('equipped instances apply supported effects and reserve the source-level ma
 
 test('Arctic Armour source freeze immunity reaches the live player-ailment consumer', () => {
   const state = prepared();
-  state.activeMap = {item:{layout:1, mods:[{id:'empowered'}]}};
+  state.activeMap = {item:{layout:1, mods:[{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}]}};
   state.playerAilments = newPlayerAilments();
   const baseline = getStats(state);
   const {instance} = socketPersistent(state, 'pob-arctic-armour');

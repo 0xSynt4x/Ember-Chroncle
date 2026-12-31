@@ -23,13 +23,20 @@ export function paperDollHtml(slots, renderSlot, {className = '', label = 'è£…å¤
   return `<div class="paper-doll${className ? ` ${className}` : ''}" aria-label="${label}">${cells}</div>`;
 }
 
-// One equipment cell: natural-size art + hover socket overlay inside a
-// rarity-bordered button. Used by the bag/craft doll, bag/stash grid
-// cells and the craft centre slot.
+// The one equipment picture: natural-size art + hover socket overlay.
+// Every surface that shows a piece of gear (doll, grid, shop sell
+// window, league target slot, recent loot, loot card) renders this, so
+// sockets and fallback art can never differ by page.
+export const equipmentArtHtml = (state, item) =>
+  `${gearArt(item)}${socketOverlayHtml(state, item)}`;
+
+// One equipment cell: the shared picture inside a rarity-bordered
+// button. Used by the bag/craft doll, bag/stash grid cells, the craft
+// centre slot and recent loot.
 export function equipmentItemCellHtml(state, item, {
   esc = escapeHtml, className = 'doll-item', suffixClass = '', attrs = '', ariaLabel = '', extra = '',
 } = {}) {
-  return `<button type="button" class="${className} ${escapeHtml(item.rarity ?? 'normal')}${suffixClass ? ` ${suffixClass}` : ''}" ${attrs} aria-label="${esc(ariaLabel)}">${gearArt(item)}${socketOverlayHtml(state, item)}${extra}</button>`;
+  return `<button type="button" class="${className} ${escapeHtml(item.rarity ?? 'normal')}${suffixClass ? ` ${suffixClass}` : ''}" ${attrs} aria-label="${esc(ariaLabel)}">${equipmentArtHtml(state, item)}${extra}</button>`;
 }
 
 export function equipmentPaperDollHtml(state, {

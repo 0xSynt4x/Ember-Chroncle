@@ -27,6 +27,7 @@ import {pobSpecialModsForItem, makePobMod, pobMod, pobModText} from './pob-mods.
 import {affixes, usedAffixGroups} from './source-mods.mjs';
 import {random} from '../core/systems.mjs';
 import {post319BenchRecipeVersion} from '../data/version-exclusions.mjs';
+import {canAffordCurrency,spendCurrency} from './currency-wallet.mjs';
 
 export const META_GROUPS = {
   ItemGenerationCannotChangePrefixes: {kind:'lock-prefixes', name:'前缀无法变更', cost:{divine:2}},
@@ -185,9 +186,7 @@ export function benchError(s, item, mod) {
   const limit = META_GROUPS[mod.group]?.kind === 'multimod' ? 3 : craftedLimit(item);
   if (crafted.length >= limit)
     return limit === 3 ? '工艺词缀已达 3 条上限。' : '已有工艺词缀，先移除或使用多重工艺。';
-  const cost = benchCost(mod);
-  for (const [id, n] of Object.entries(cost))
-    if ((s.currency[id] || 0) < n) return '通货不足。';
+  if (!canAffordCurrency(s, benchCost(mod))) return '通货不足。';
   return null;
 }
 
@@ -212,9 +211,7 @@ export function benchRecipes(s, item) {
       a.mod.side.localeCompare(b.mod.side) || b.mod.level - a.mod.level);
 }
 
-function pay(s, cost) {
-  for (const [id, n] of Object.entries(cost)) s.currency[id] -= n;
-}
+function pay(s, cost) { spendCurrency(s, cost); }
 
 export function applyBenchCraft(s, item, modId) {
   const used = usedAffixGroups(affixes(item));
@@ -234,8 +231,8 @@ export function removeCraftedMods(s, item) {
   if (!item || item.corrupted || item.mirrored) return {ok:false, message:'工艺台需要未腐化的装备。'};
   const crafted = craftedAffixes(item).filter(a => !a.fractured);
   if (!crafted.length) return {ok:false, message:'没有可移除的工艺词缀。'};
-  for (const [id, n] of Object.entries(REMOVE_CRAFTED_COST))
-    if ((s.currency[id] || 0) < n) return {ok:false, message:'通货不足。'};
+  if (!canAffordCurrency(s, REMOVE_CRAFTED_COST))
+    return {ok:false, message:'通货不足。'};
   pay(s, REMOVE_CRAFTED_COST);
   item.prefixes = item.prefixes.filter(a => !crafted.includes(a));
   item.suffixes = item.suffixes.filter(a => !crafted.includes(a));

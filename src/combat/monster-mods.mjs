@@ -63,15 +63,20 @@ export const monsterMod = id => modById.get(id);
 
 // Roll rarity + modifiers for a non-boss encounter. `roll` is a () => [0,1)
 // seeded random source so online/offline simulations stay identical.
-export function rollMonsterRarity(roll, {isBoss=false, quantity=0} = {}) {
+export function rollMonsterRarity(roll, {isBoss=false, quantity=0,
+    magicMore=0, rareIncreased=0, bloodlines=false, nemesis=false} = {}) {
   if (isBoss) return {rarity:'unique', mods:[]};
   const base = LOOT_TUNING.monsterRarityChance;
-  const rareChance = base.rare * (1 + Math.max(0, quantity));
-  const magicChance = base.magic * (1 + Math.max(0, quantity) * .5);
+  // Map mods: magic packs are "more" (multiplicative), rare packs
+  // "increased" (additive with the quantity scaling).
+  const rareChance = base.rare * (1 + Math.max(0, quantity) + rareIncreased);
+  const magicChance = base.magic * (1 + Math.max(0, quantity) * .5) * (1 + magicMore);
   const value = roll();
   const rarity = value < rareChance ? 'rare' : value < rareChance + magicChance ? 'magic' : 'normal';
   if (rarity === 'normal') return {rarity, mods:[]};
-  const count = rarity === 'magic' ? 1 + Math.floor(roll() * 2) : 3 + Math.floor(roll() * 2);
+  const count = (rarity === 'magic' ? 1 + Math.floor(roll() * 2) : 3 + Math.floor(roll() * 2))
+    + (rarity === 'magic' && bloodlines ? 1 : 0)
+    + (rarity === 'rare' && nemesis ? 1 : 0);
   const pool = [...MONSTER_MODS];
   const mods = [];
   while (mods.length < count && pool.length) {

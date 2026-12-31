@@ -27,14 +27,21 @@ export const capitalize = type => type[0].toUpperCase() + type.slice(1);
 export const isRecord = value =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
-// Deep-freeze a plain data tree and return it (catalogue constants).
-export const freezeDeep = value => {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freezeDeep(child);
+// Deep-freeze a plain data tree and return it (catalogue constants,
+// cached profiles). Freezing before recursing plus the isFrozen guard
+// makes shared/cyclic references terminate; an already-frozen subtree
+// is assumed deep-frozen and left as is.
+export function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
   }
   return value;
-};
+}
+export const freezeDeep = deepFreeze;
+
+// Index a list of records by their id (definition/catalogue lookups).
+export const indexById = list => new Map(list.map(item => [item.id, item]));
 
 // Draw one unit random, rejecting out-of-contract rng results so a
 // broken injected rng cannot silently skew drop/encounter rolls.

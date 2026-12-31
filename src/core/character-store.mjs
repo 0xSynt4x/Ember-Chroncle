@@ -1,6 +1,8 @@
-import {serializeGame,deserializeGame,validateCharacterState,validateSharedState} from './engine.mjs';
+import {serializeGame,deserializeGame,validateSaveState} from './engine.mjs';
 import {normalizeGemOwnership} from '../skills/gem-instances.mjs';
 import {repairEntityIds,renamespaceOwnEntities,isEntityNamespace} from './entity-ids.mjs';
+import {LEAGUE_SHARED_FIELDS} from './shared-fields.mjs';
+export {LEAGUE_SHARED_FIELDS};
 
 export const CHARACTER_KEY='ember-chronicle-characters-v2';
 export const CHARACTER_SCHEMA=2;
@@ -14,15 +16,20 @@ const CONTROL_CHARACTERS=/\p{Cc}/u;
 // 遭遇开关（disabledEncounters）是角色偏好，不共享；技能石/珠宝/
 // 地图仍角色内。旧存档不迁移：名册无共享字段时从空开始，不从
 // 各角色存档合并，角色存档里的副本载入时被共享覆盖。
-export const LEAGUE_SHARED_FIELDS=['essences','oils','catalysts','lifeforce',
-  'beasts','imprints','metamorphParts','metamorph','expeditionArtifacts',
-  'expeditionCoins','expeditionStock','expeditionRerolls','materials'];
-const emptyLeagueStock=()=>({essences:{},oils:{},catalysts:{},
-  lifeforce:{wild:0,vivid:0,primal:0},beasts:[],imprints:[],
-  metamorphParts:[],metamorph:null,expeditionArtifacts:{},
-  expeditionCoins:{},expeditionStock:{},expeditionRerolls:{},materials:{}});
 const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));
+// Empty shared league stock derives from the field list above; only
+// fields whose empty value is not a plain {} need an entry here, so
+// adding a shared field cannot silently miss its empty default.
+const LEAGUE_STOCK_DEFAULTS={lifeforce:{wild:0,vivid:0,primal:0},
+  beasts:[],imprints:[],metamorphParts:[],metamorph:null};
+const emptyLeagueStock=()=>Object.fromEntries(LEAGUE_SHARED_FIELDS.map(field=>
+  [field,field in LEAGUE_STOCK_DEFAULTS?clone(LEAGUE_STOCK_DEFAULTS[field]):{}]));
 const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value);
+// The roster-level shared half, one list for read/inject/extract/commit
+// so the four keys are never enumerated by hand in several places.
+const SHARED_KEYS=['sharedStash','sharedCurrency','sharedLeague','sharedGemInstances'];
+const sharedFromRoster=roster=>Object.fromEntries(
+  SHARED_KEYS.map(key=>[key,roster?.[key]??null]));
 
 // Normalize and validate one roster name without touching storage or any character.
 // The normalized value is returned so callers can use the exact persisted spelling.
@@ -34,18 +41,17 @@ export function validateCharacterName(value){
 }
 
 function readRoster(text){
-  if(text==null)return {characters:[],sharedStash:null,sharedCurrency:null,sharedLeague:null,sharedGemInstances:null};
+  if(text==null)return {characters:[],shared:sharedFromRoster(null)};
   let roster;
   try{roster=JSON.parse(text);}catch{throw Error('角色列表无法读取，请保留浏览器存档。');}
-  const characters=roster?.characters,sharedStash=roster?.sharedStash??null,
-    sharedCurrency=roster?.sharedCurrency??null,sharedLeague=roster?.sharedLeague??null,
-    sharedGemInstances=roster?.sharedGemInstances??null;
+  const characters=roster?.characters;
+  const {sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}=sharedFromRoster(roster);
   if(roster?.version!==CHARACTER_SCHEMA||!Array.isArray(characters)||characters.some(c=>!c||typeof c.id!=='string'||typeof c.name!=='string'||typeof c.save!=='string')||new Set(characters.map(c=>c.id)).size!==characters.length)throw Error('角色列表无效，请保留浏览器存档。');
   if(sharedStash!==null&&(!Array.isArray(sharedStash)||sharedStash.some(i=>!i||typeof i.id!=='string')))throw Error('共享仓库无效，请保留浏览器存档。');
   if(sharedCurrency!==null&&(!plainObject(sharedCurrency)||Object.values(sharedCurrency).some(v=>!Number.isFinite(v)||v<0)))throw Error('共享通货无效，请保留浏览器存档。');
   if(sharedLeague!==null&&!plainObject(sharedLeague))throw Error('共享赛季仓库无效，请保留浏览器存档。');
   if(sharedGemInstances!==null&&!plainObject(sharedGemInstances))throw Error('共享宝石仓库无效，请保留浏览器存档。');
-  return {characters,sharedStash,sharedCurrency,sharedLeague,sharedGemInstances};
+  return {characters,shared:{sharedStash,sharedCurrency,sharedLeague,sharedGemInstances}};
 }
 
 function checkedSnapshot(state){
@@ -58,11 +64,9 @@ function checkedSnapshot(state){
   // shared half is validated explicitly so a corrupt stash still
   // never persists, and id collisions are rejected.
   const save=serializeGame(state,{omitShared:true});
-  const ids=validateCharacterState(state);
-  validateSharedState(state,ids);
+  validateSaveState(state);
   return save;
 }
-const SHARED_KEYS=['sharedStash','sharedCurrency','sharedLeague','sharedGemInstances'];
 // Serialized shared fragments: commit assembles the roster text from
 // per-character and shared fragments instead of JSON.stringify-ing
 // the whole roster (re-escaping every character save) on each save.
@@ -125,9 +129,7 @@ export class CharacterStore {
     // and only the serialized fragments are kept, so autosave never
     // deep-clones or re-parses the stash. sharedSnapshot() re-parses
     // the fragments on the rare paths that need objects (load/create).
-    this.shared={sharedStash:roster.sharedStash,
-      sharedCurrency:roster.sharedCurrency,sharedLeague:roster.sharedLeague,
-      sharedGemInstances:roster.sharedGemInstances};
+    this.shared=roster.shared;
     this.sharedText=null;
     this.characterText=new WeakMap();
     // Merging unrelated writes must not silently rebase an already loaded game.
@@ -144,8 +146,7 @@ export class CharacterStore {
     else{
       const roster=readRoster(text);
       characters=roster.characters;
-      shared={sharedStash:roster.sharedStash,sharedCurrency:roster.sharedCurrency,
-        sharedLeague:roster.sharedLeague,sharedGemInstances:roster.sharedGemInstances};
+      shared=roster.shared;
     }
     const character=characters.find(c=>c.id===id),cached=this.characters.find(c=>c.id===id);
     const original=this.loaded.get(state);
@@ -274,9 +275,9 @@ export class CharacterStore {
   // are the snapshot, so no deep clone is needed to isolate the cache
   // from later live mutations (objects are re-parsed lazily on load).
   extractSharedText(state){
-    const league={};
+    const league={},empty=emptyLeagueStock();
     for(const field of LEAGUE_SHARED_FIELDS)
-      league[field]=state.league?.[field]??emptyLeagueStock()[field];
+      league[field]=state.league?.[field]??empty[field];
     normalizeGemOwnership(state);
     return sharedTextOf({sharedStash:state.stash||[],
       sharedCurrency:state.currency||{},sharedLeague:league,
@@ -290,13 +291,13 @@ export class CharacterStore {
     else{
       const roster=readRoster(text);
       characters=roster.characters;
-      shared={sharedStash:roster.sharedStash,sharedCurrency:roster.sharedCurrency,
-        sharedLeague:roster.sharedLeague,sharedGemInstances:roster.sharedGemInstances};
+      shared=roster.shared;
     }
     const injected=this.injectShared(state,shared,characters);
-    state.stash=injected.stash;state.currency=injected.currency;
-    state.league=injected.league;state.gemInstances=injected.gemInstances;
-    state.sharedGemInstances=injected.sharedGemInstances;
+    // injectShared may return a re-deserialized state; copy back exactly
+    // the fields the injection owns, nothing else.
+    for(const field of ['stash','currency','league','gemInstances','sharedGemInstances'])
+      state[field]=injected[field];
     let characterName;
     if(name===undefined){
       let number=1;while(characters.some(c=>c.name===`烬行者 · ${number}`))number++;

@@ -192,7 +192,7 @@ test('完美苦痛/鬼魅舞步/遗忘之影/灵能护体',()=>{
   assert.ok(gd.ghostShrouds>=1);
   assert.ok(getStats(gd).barrierMax<=Math.floor(getStats(gd).evasionRating));
   const ls=build('shadow',['letheShade']),lsStats={...getStats(ls),enemyAilmentChance:1};
-  ls.zoneId=2;ls.activeMap={item:{mods:[{id:'empowered'}]}};
+  ls.zoneId=2;ls.activeMap={item:{mods:[{id:'MapMonstersChanceToInflictStatusAilmentsMapWorlds',values:[13,8,5,15]}]}};
   inflictPlayerAilment(ls,lsStats,1e6,false,()=>0);
   assert.ok(ls.playerAilments.shock>=4,'ailment duration doubled');
   const gr=build('shadow',['ghostReaver']),grStats=getStats(gr);

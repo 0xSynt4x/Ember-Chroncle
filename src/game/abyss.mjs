@@ -1,6 +1,7 @@
 import {socketRules} from '../items/unique-sockets.mjs';
 import {pobUniqueDefinition} from '../items/pob-uniques.mjs';
 import {uniqueJewelSocketError} from './unique-jewels.mjs';
+import {allEquipment, findItem} from '../items/grid-layout.mjs';
 
 // Abyssal socket system (user decision 2026-12-26, modern values).
 //
@@ -91,15 +92,7 @@ export function affectingAbyssJewels(s, treeJewelIds = []) {
 
 // Is this jewel referenced by any equipment abyssal socket (worn or not)?
 export function jewelInAbyssSocket(s, jewelId) {
-  const items = [...Object.values(s?.equipment ?? {}),
-    ...(s?.inventory ?? []), ...(s?.stash ?? [])];
-  return items.some(item => item?.abyssJewels?.includes(jewelId));
-}
-
-function findItem(s, itemId) {
-  return [...Object.values(s?.equipment ?? {}),
-    ...(s?.inventory ?? []), ...(s?.stash ?? [])]
-    .find(item => item?.id === itemId) ?? null;
+  return allEquipment(s).some(item => item?.abyssJewels?.includes(jewelId));
 }
 
 const SUBSUME = /Socketed Rare Abyssal Jewels will be Consumed/;

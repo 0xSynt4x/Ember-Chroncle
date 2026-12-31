@@ -9,7 +9,7 @@ const gems = new Map(damageGems.map(gem => [gem.id, gem]));
 const types = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
 const count = value => Math.max(0, Math.trunc(value || 0));
 
-function weaponParts(hand) {
+export function attackWeaponParts(hand) {
   if (!hand) return;
   const base = hand.damage || 0;
   const spread = Math.min(base, Math.max(0, hand.physicalSpread || 0));
@@ -21,7 +21,7 @@ function weaponParts(hand) {
   return parts;
 }
 
-function addedParts(stats, support, attack, bow) {
+export function attackAddedParts(stats, support = {}, attack = true, bow = false) {
   const parts = {};
   for (const type of types) {
     const suffix = type === 'physical' ? '' : startsWithUppercase(type);
@@ -32,7 +32,7 @@ function addedParts(stats, support, attack, bow) {
         : (stats[type + end] || 0);
       // equipmentStats includes a hand average in attack elemental totals.
       // Weapon bases enter buildHit independently from global additions.
-      const local = attack && suffix ? stats.weaponHands.reduce((sum, hand) => sum + (hand[channel + end] || 0) / stats.weaponHands.length, 0) : 0;
+      const local = attack && suffix ? (stats.weaponHands || []).reduce((sum, hand) => sum + (hand[channel + end] || 0) / stats.weaponHands.length, 0) : 0;
       const key = end.toLowerCase();
       range[key] = Math.max(0, flat + (stats[channel + end] || 0) - local + (support['added' + startsWithUppercase(type)]?.[key] || 0));
     }
@@ -66,14 +66,14 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
   const ignites = enemy.ailments.filter(effect => effect.kind === 'ignite' && effect.remaining > 0);
   const charges = Object.fromEntries(Object.entries(state.charges.stacks).map(([type, stacks]) =>
     [type, Math.max(0, stacks.length - (effectId.startsWith('Discharge') ? state.charges.minimum[type] : 0))]));
-  const weapon = weaponParts(stats.weaponHands[0]);
+  const weapon = attackWeaponParts(stats.weaponHands[0]);
   const options = {
     level, quality, actorLevel, includePackets:true, state:{...previous},
     useIndex:state.gemRuntime[instanceId].castCount + 1,
-    weapon, offHand:weaponParts(stats.weaponHands[1]), hand:state.weaponSwingIndex ? 'off' : 'main',
+    weapon, offHand:attackWeaponParts(stats.weaponHands[1]), hand:state.weaponSwingIndex ? 'off' : 'main',
     dagger:stats.activeEquipment.weapon?.weaponType === 'dagger' ? weapon : undefined,
     shield:shield ? {armour:shield.armor || 0, evasion:shield.evasionRating || 0} : undefined,
-    unarmed:{physical:{min:2, max:8}}, added:(()=>{const parts=addedParts(stats, support, attack, bow);
+    unarmed:{physical:{min:2, max:8}}, added:(()=>{const parts=attackAddedParts(stats, support, attack, bow);
       const wall=state.flameWallAddedFire;
       if(wall?.until>state.elapsed&&skill.tags.includes('投射物')){
         parts.fire={min:(parts.fire?.min||0)+wall.minimum,max:(parts.fire?.max||0)+wall.maximum};

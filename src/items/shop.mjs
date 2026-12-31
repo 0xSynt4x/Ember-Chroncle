@@ -12,10 +12,12 @@
 // vendor: transfigured (alt-x/alt-y), exceptional and Vaal gems, plus
 // anything outside the available catalog.
 import {SKILLS,SUPPORTS} from '../core/data.mjs';
-import {GEM_DEFINITIONS,createGemInstance,isGemAvailable,isSealedGemVariant,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
-import {vendorValue,gainsText,currencyName} from './vendor.mjs';
-import {post319GemVersion} from '../data/version-exclusions.mjs';
-import {hasSocketedGems} from './socket-layout.mjs';
+import {GEM_DEFINITIONS,createGemInstance,isGemAcquireable,gemWarehouseFull,GEM_WAREHOUSE_CAP} from '../skills/gem-instances.mjs';
+import {gainsText,currencyName} from './vendor.mjs';
+import {stagedOffer} from './vendor-recipes.mjs';
+import {currencyBalance,spendCurrency} from './currency-wallet.mjs';
+import {sellBlockReason,sellBlockMessage} from './sell-eligibility.mjs';
+import {locateItem} from './grid-layout.mjs';
 
 export const SHOP_PRICE_TIERS=[
   {maxUnlock:4,currency:'transmute',count:1},
@@ -43,9 +45,7 @@ export function gemPrice(gem){
     text:`${currencyName(tier.currency)} ×${tier.count}`};
 }
 
-const sellable=gem=>isGemAvailable(gem.id)
-  &&!isSealedGemVariant(gem.id)
-  &&!post319GemVersion(gem.id)
+const sellable=gem=>isGemAcquireable(gem.id)
   &&!(gem.tags||[]).some(tag=>['exceptional','awakened','瓦尔'].includes(tag));
 
 let catalogCache=null;
@@ -85,28 +85,19 @@ export function buyGem(s,id){
   if(gemWarehouseFull(s,entry.id))return {ok:false,entry,
     message:`仓库已有 ${GEM_WAREHOUSE_CAP} 颗${entry.name}，小仓库放不下，先装上或处理掉一颗再买。`};
   const {currency,count,text}=entry.price;
-  const have=s.currency[currency]||0;
+  const have=currencyBalance(s,currency);
   if(have<count)return {ok:false,entry,
     message:`余额不足：${entry.name} 需要 ${text}，持有 ${currencyName(currency)} ×${have}。`};
-  s.currency[currency]=have-count;
+  spendCurrency(s,currency,count);
   const instance=createGemInstance(s,entry.id);
   return {ok:true,entry,instance,
     message:`已购买 ${entry.name}（Lv.1），花费 ${text}，已放入技能石仓库。`};
 }
 
-function findSellable(s,id){
-  const inBag=s.inventory.findIndex(item=>item.id===id);
-  if(inBag>=0)return {item:s.inventory[inBag],source:'inventory',index:inBag};
-  const inFlasks=(s.flaskBag||[]).findIndex(item=>item.id===id);
-  if(inFlasks>=0)return {item:s.flaskBag[inFlasks],source:'flaskBag',index:inFlasks};
-  const inStash=(s.stash||[]).findIndex(item=>item.id===id);
-  if(inStash>=0)return {item:s.stash[inStash],source:'stash',index:inStash};
-  const equipped=Object.values(s.equipment||{}).find(item=>item?.id===id);
-  if(equipped)return {item:equipped,source:'equipment'};
-  const equippedFlask=(s.flasks||[]).find(slot=>slot?.flask?.id===id)?.flask;
-  if(equippedFlask)return {item:equippedFlask,source:'flask-equipped'};
-  return null;
-}
+// Ownership comes from the shared locateItem; source names are the
+// sell-eligibility vocabulary (inventory/flaskBag/stash/equipment/
+// flask-equipped), which locateItem already returns.
+const findSellable=(s,id)=>locateItem(s,id);
 
 // Preview what the vendor recipes pay for one dragged piece, before the
 // player confirms. Only bag pieces sell: stash pieces must be taken
@@ -115,17 +106,10 @@ export function sellPreview(s,id){
   const found=findSellable(s,id);
   if(!found)return {ok:false,message:'找不到这件物品。'};
   const {item,source}=found;
-  if(source==='stash')return {ok:false,item,source,
-    message:`${item.name} 在仓库里，先取出到行囊再出售。`};
-  if(source==='equipment')return {ok:false,item,source,
-    message:`${item.name} 已装备，先卸下再出售。`};
-  if(source==='flask-equipped')return {ok:false,item,source,
-    message:`${item.name} 已装配，先卸下再出售。`};
-  if(item.protected===true)return {ok:false,item,source,
-    message:`${item.name} 已锁定，解锁后才能出售。`};
-  if(hasSocketedGems(item))return {ok:false,item,source,
-    message:`${item.name} 镶有宝石，先卸下宝石才能出售。`};
-  const {gains,recipes}=vendorValue([item]);
+  const reason=sellBlockReason(item,{source});
+  if(reason)return {ok:false,item,source,
+    message:sellBlockMessage(item,reason)};
+  const {gains,recipes}=source==='flaskBag'?stagedOffer([],[item]):stagedOffer([item],[]);
   return {ok:true,item,source,gains,recipes,
     text:gainsText(gains)||'无收益',
     message:`出售 ${item.name} 可得 ${gainsText(gains)||'无收益'}。`};

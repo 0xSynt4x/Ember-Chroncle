@@ -14,7 +14,7 @@ import {pobUniqueDefinition} from './pob-uniques.mjs';
 import {baseDefinition} from './item-bases.mjs';
 import {itemSize} from './grid-layout.mjs';
 import {eldritchRank} from './pob-eldritch.mjs';
-import {hasSocketedGems} from './socket-layout.mjs';
+import {sellBlockReason} from './sell-eligibility.mjs';
 
 const SUPPORTED = new Set([
   'Class', 'BaseType', 'Rarity', 'ItemLevel', 'DropLevel', 'Quality',
@@ -557,14 +557,20 @@ function uniqueTierProtected(s, item) {
   return tier !== null && tier <= (s.filterProtectTier ?? 2);
 }
 
+// 启用过滤器的判定（自动出售与满包溢出保护共用）：未启用/未解析
+// 返回 null（不是 Show 也不是 Hide），启用时返回 filterDecision 结果。
+function enabledFilterDecision(s, item, ctx) {
+  if (!s.lootFilter?.enabled || !s.lootFilter.parsed) return null;
+  return filterDecision(s.lootFilter.parsed, item, ctx);
+}
+
 // 装备是否应自动出售（唯一判定入口，storeDrop 与补卖只走这里）：
 // 自动出售全走过滤器（2026-12-30 用户拍板，去掉行囊出售设置）：
 // 启用过滤器 Hide 才卖，未启用/Show/未命中全保留；无稀有度、
 // 传奇档位出售。锁定、镶宝石永远不卖；T2 保护按过滤器设置拦截。
 export function autoSellDecision(s, item, ctx = {}) {
-  if (!item || item.protected === true || hasSocketedGems(item)) return false;
-  if (!s.lootFilter?.enabled || !s.lootFilter.parsed) return false;
-  if (filterDecision(s.lootFilter.parsed, item, ctx) !== 'sell') return false;
+  if (!item || sellBlockReason(item)) return false;
+  if (enabledFilterDecision(s, item, ctx) !== 'sell') return false;
   return !uniqueTierProtected(s, item);
 }
 
@@ -575,7 +581,6 @@ export function autoSellDecision(s, item, ctx = {}) {
 // 已由溢出资格本身排除，这里不重复判定。
 export function overflowProtectedDecision(s, item, ctx = {}) {
   if (!item) return false;
-  if (s.lootFilter?.enabled && s.lootFilter.parsed
-    && filterDecision(s.lootFilter.parsed, item, ctx) === 'keep') return true;
+  if (enabledFilterDecision(s, item, ctx) === 'keep') return true;
   return uniqueTierProtected(s, item);
 }
