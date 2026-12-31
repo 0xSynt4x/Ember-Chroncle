@@ -1162,6 +1162,13 @@ export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=f
     const unit=s.allies.units.find(ally=>ally.id===sourceUnitId);
     if(!unit||!damageParts)return;
     applyMinionWither(e,r.minionWitherChance||0,()=>randomDraw(s));
+    // Rallying Cry ally buff: added damage from the caster's weapon,
+    // doubled on minions (100% more effect of the buff on minions).
+    if(r.rallyingAllyAdded){
+      for(const [type,range] of Object.entries(r.rallyingAllyAdded))
+        original[type]=(original[type]||0)
+          +(range[0]+range[1])/2*2*actionMultiplier;
+    }
     const actionSupport=r.minionActionSupport||{};
     const physical=Math.max(0,damageParts.physical||0),chaos=Math.max(0,damageParts.chaos||0);
     const chance=actionSupport.brutality?0:Math.min(1,Math.max(0,r.minionPoisonChance||0));

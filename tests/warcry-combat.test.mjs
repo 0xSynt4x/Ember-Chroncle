@@ -66,19 +66,20 @@ test('镶嵌战吼宝石自动释放并耗魔：增益、嘲讽、鼓舞落 acti
   assert.equal(s.elapsed, 1);
   assert.equal(gemRuntimeFor(s, heavy.id).castCount, 1);
   assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);
-  near(s.mana, stats.manaCap - 6 - 19 + stats.manaRegen * .25);
+  near(s.mana, stats.manaCap - 6 - 17 + stats.manaRegen * .25);
   const effect = cryEffect(s);
   assert.equal(effect.definitionId, 'pob-intimidating-cry');
   assert.equal(effect.level, 20);
-  near(effect.until - effect.at, 3.4);
+  near(effect.until - effect.at, 4.9);
   assert.equal(effect.power, 10, 'power snapshotted at cast');
   assert.equal(empoweredAttackCount(s), 2);
   assert.equal(empoweredAttackCount(s), 2);
-  // Taunt binds the current target for the buff window.
+  // Taunt is its own 3s window, shorter than the 4.9s buff.
   assert.equal(s.enemy.threat?.taunt?.kind, 'player');
-  near(s.enemy.threat.taunt.until, effect.until);
-  // Non-boss power 10: +6% movement speed while the buff lives.
-  near(getStats(s).movementSpeed - stats.movementSpeed, .06);
+  near(s.enemy.threat.taunt.until, effect.at + 3);
+  near(s.enemy.warcryTauntUntil, effect.at + 3);
+  // Non-boss power 10: enemy physical reduction penalty -10%.
+  near(getStats(s).enemyPhysicalReductionPct, -.1);
   near(gemRuntimeFor(s, cry.id).cooldownRemaining, 7.75);
   const saved = reload(s);
   assert.deepEqual(saved.activeEffects, s.activeEffects);
@@ -89,7 +90,7 @@ test('镶嵌战吼宝石自动释放并耗魔：增益、嘲讽、鼓舞落 acti
   advanceGame(s, 9);
   assert.equal(gemRuntimeFor(s, cry.id).castCount, 1, 'no gem, no recast');
   assert.equal(liveWarcryEffects(s).length, 0, 'buff expired');
-  near(getStats(s).movementSpeed, stats.movementSpeed);
+  near(getStats(s).enemyPhysicalReductionPct || 0, 0);
 });
 
 test('没有镶嵌战吼宝石就没有战吼；魔力不足时战吼等待、主技能照常，补魔后释放', () => {
@@ -102,8 +103,8 @@ test('没有镶嵌战吼宝石就没有战吼；魔力不足时战吼等待、�
   const {s, heavy, cry} = character('intimidating');
   startEncounter(s);
   s.mana = 0;
-  advanceGame(s, 2);
-  assert.equal(gemRuntimeFor(s, cry.id).castCount, 0, 'cry waits for its 19 mana');
+  advanceGame(s, .75);
+  assert.equal(gemRuntimeFor(s, cry.id).castCount, 0, 'cry waits for mana');
   assert.ok(gemRuntimeFor(s, heavy.id).castCount > 0, 'main skill is not locked out');
   assert.equal(s.activeEffects.length, 0);
   s.mana = getStats(s).manaCap;
@@ -121,39 +122,51 @@ test('战吼冷却 8 秒：第二次自动释放不早于冷却结束', () => {
   assert.equal(gemRuntimeFor(s, cry.id).castCount, 2);
 });
 
-test('战吼威力按首领/非首领结算增益与鼓舞', () => {
-  // [cry, stat, non-boss delta, boss delta]
-  for (const [id, stat, normal, boss] of [
-    ['intimidating', 'movementSpeed', .06, .12],
-    ['enduring', 'lifeRegenPct', .024, .048],
-    ['ancestral', 'resistance', .1, .2],
-  ]) {
-    for (const isBoss of [false, true]) {
-      const {s, cry, stats} = character(id);
+test('战吼威力按首领20/非首领10结算增益与鼓舞（3.19）', () => {
+  for (const isBoss of [false, true]) {
+    const power = isBoss ? 20 : 10;
+    {
+      const {s, cry} = character('intimidating');
       startEncounter(s, isBoss);
       advanceGame(s, .75);
-      assert.equal(gemRuntimeFor(s, cry.id).castCount, 1, `${id} boss=${isBoss}`);
-      near(getStats(s)[stat] - (stats[stat] ?? 0), isBoss ? boss : normal,
-        `${id} ${stat} boss=${isBoss}`);
-      if (id === 'ancestral') {
-        near(getStats(s).maxFireResistance - (stats.maxFireResistance ?? 0),
-          isBoss ? .02 : .01);
-        assert.equal(empoweredAttackCount(s), 8);
-      }
-      if (id === 'intimidating') assert.equal(empoweredAttackCount(s), 2);
-      if (id === 'enduring') {
-        // Socketed Enduring Cry enables charges and grants one
-        // endurance charge per 5 power (cap 3).
-        assert.equal(s.charges.enabled, true);
-        assert.equal(s.charges.sources.warcry, true);
-        assert.equal(s.charges.stacks.endurance.length, isBoss ? 3 : 2);
-      }
+      assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);
+      assert.equal(cryEffect(s).power, power);
+      near(getStats(s).enemyPhysicalReductionPct, isBoss ? -.2 : -.1);
+      assert.equal(empoweredAttackCount(s), 2);
+    }
+    {
+      const {s, cry, stats} = character('enduring');
+      startEncounter(s, isBoss);
+      advanceGame(s, .75);
+      assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);
+      assert.equal(cryEffect(s).power, power);
+      const charges = isBoss ? 3 : 2;
+      assert.equal(s.charges.enabled, true);
+      assert.equal(s.charges.sources.warcry, true);
+      assert.equal(s.charges.stacks.endurance.length, charges);
+      // Buff: +2% all elemental resistances / physical reduction
+      // per endurance charge; burst regen over 1 second.
+      // +2% per charge from the buff on top of the charge itself.
+      near(getStats(s).resistance - stats.resistance, .06 * charges);
+      near(getStats(s).physicalReduction - (stats.physicalReduction || 0),
+        .02 * charges);
+      assert.ok(getStats(s).regen > stats.regen + 1000, 'life burst regen');
+    }
+    {
+      const {s, cry, stats} = character('ancestral');
+      startEncounter(s, isBoss);
+      advanceGame(s, .75);
+      assert.equal(gemRuntimeFor(s, cry.id).castCount, 1);
+      assert.equal(cryEffect(s).power, power);
+      assert.ok(getStats(s).armor > stats.armor + (isBoss ? 900 : 400),
+        'flat armour per 5 power');
+      assert.equal(empoweredAttackCount(s), 8);
     }
   }
 });
 
-test('威吓实际提高重击伤害。重击自身已双倍时仅叠加威吓承伤', () => {
-  for (const [seed, ratio] of [[20000, 2.2], [147, 1.1]]) {
+test('威吓实际提高重击伤害：双倍、威吓承伤与物减惩罚叠加', () => {
+  for (const [seed, ratio] of [[20000, 2.46], [147, 1.23]]) {
     const exerted = character('intimidating');
     startEncounter(exerted.s);
     advanceGame(exerted.s, .75);
@@ -228,7 +241,8 @@ test('坚决战吼通过实战产球和回复。战争召唤点出后增益照�
   startEncounter(s, true);
   advanceGame(s, .75);
   assert.equal(s.charges.stacks.endurance.length, 3);
-  near(getStats(s).lifeRegenPct - (stats.lifeRegenPct ?? 0), .048);
+  near(getStats(s).resistance - stats.resistance, .18);
+  assert.ok(getStats(s).regen > stats.regen + 1000, 'burst regen');
   s.playerHp = stats.maxHp / 2;
   const before = s.playerHp;
   advanceGame(s, .25);
@@ -243,16 +257,17 @@ test('坚决战吼通过实战产球和回复。战争召唤点出后增益照�
   assert.equal(keystone.s.enemy.threat?.taunt?.kind, 'player');
   assert.ok(keystone.s.charges.stacks.endurance.length >= 1);
   // Power snapshots at cast: the first cast landed before the boss
-  // flag was set (power 10); a recast against the boss reads 20.
-  near(getStats(keystone.s).lifeRegenPct - (keystone.stats.lifeRegenPct ?? 0), .024);
+  // flag was set (power 10, 2 charges); a recast against the boss
+  // reads 20 and tops charges to the cap.
+  assert.equal(cryEffect(keystone.s).power, 10);
   gemRuntimeFor(keystone.s, keystone.cry.id).cooldownRemaining = 0;
   gemRuntimeFor(keystone.s, keystone.cry.id).actionTimer = 1;
   advanceGame(keystone.s, .25);
   assert.equal(gemRuntimeFor(keystone.s, keystone.cry.id).castCount, 2);
-  near(getStats(keystone.s).lifeRegenPct - (keystone.stats.lifeRegenPct ?? 0), .048);
+  assert.equal(cryEffect(keystone.s).power, 20);
 });
 
-test('先祖战吼读取真实天赋：近期增伤、抗性、鼓舞逐项生效', () => {
+test('先祖战吼读取真实天赋：近期增伤、护甲、鼓舞逐项生效', () => {
   const {s, cry} = character('ancestral', [34973, 50858, 31257, 49445]);
   // Admonisher's recent-warcry damage is post-3.19; Warcry Mastery 12916
   // carries it in 3.19 at 20% per recent warcry.
@@ -272,14 +287,14 @@ test('先祖战吼读取真实天赋：近期增伤、抗性、鼓舞逐项生�
   // the Heavy Strike that already consumed one; the buff is the boss
   // power-20 value scaled by warcry buff effect.
   assert.equal(empoweredAttackCount(s), 8);
-  near(cryEffect(s).until - cryEffect(s).at, 3.4);
+  near(cryEffect(s).until - cryEffect(s).at, 4.9 * (1 + (base.warcryDuration || 0)) * (base.skillDurationFactor ?? 1));
   const active = getStats(s);
   near(active.damagePct - base.damagePct, .2, 'recent-warcry damage');
-  // Boss power 20 x1.2 warcry power = 24 counted: resist 5% per 5
-  // power (cap 25) and max-resist 1% per 10 (cap 30), both scaled
-  // by warcry buff effect.
-  near(active.resistance - base.resistance, .336);
-  near(active.maxFireResistance - (base.maxFireResistance ?? 0), .0336);
+  // Boss power 20 x1.2 warcry power = 24 counted: flat armour
+  // 257 per 5 power x4 tiers, scaled by warcry buff effect and the
+  // armour increased pool.
+  assert.ok(active.armor > base.armor + 1028, 'ancestral flat armour');
+  near(active.resistance, base.resistance);
   advanceGame(s, 2);
   assert.ok(empoweredAttackCount(s) < 8, 'exerts are consumed by Heavy Strike');
 });
