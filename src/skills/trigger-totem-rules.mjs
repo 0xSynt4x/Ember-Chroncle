@@ -89,9 +89,14 @@ export const TRIGGER_SUPPORTS = {
   },
 };
 
+export const EARTHBREAKER_ID = 'pob-support-earthbreaker';
 export const TOTEM_SUPPORTS = {
   'pob-support-spell-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
   'pob-support-ballista-totem': {kind:'ballista', speedFinal:-50, extraLimit:2},
+  // Earthbreaker: a slam becomes an Ancestor Totem using that slam.
+  // Level-row damage/actor level/owner area are read in the engine from
+  // supportBonuses; the constants here are only the support identity.
+  [EARTHBREAKER_ID]: {kind:'earthbreaker', speedFinal:-30, extraLimit:0, duration:12},
   // Crab Totem (Craiceann's Pincers): spell totem, -40% final cast
   // speed, -50% final damage (PoB SupportCrabTotem).
   'unique-crab-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
@@ -133,13 +138,26 @@ export function totemLimitFor(stats, {extraLimit = 0, multiple = false} = {}) {
   return Math.max(0, cap ? Math.min(limit, cap) : limit);
 }
 
+// Every "less/more damage" source is its own multiplier. In particular
+// Spell Totem (-40% at level 20) plus Multiple Totems (-21%) is
+// 0.60 * 0.79 = 0.474, never an added -61%.
+export function multipleTotemsDamageMore(level) {
+  if (!level) return 1;
+  return 1 + (rowValue(MULTIPLE_TOTEMS_ID, level,
+    'support_additional_totem_damage_+%_final') ?? 0) / 100;
+}
+export function totemSupportDamageMore(supportId, level) {
+  const stat = supportId === EARTHBREAKER_ID
+    ? 'support_ancestor_slam_totem_damage_+%_final'
+    : 'support_totem_damage_+%_final';
+  return 1 + (rowValue(supportId, level, stat) ?? 0) / 100;
+}
+export function totemDamageMultiplier(supportId, level, multipleLevel) {
+  return totemSupportDamageMore(supportId, level)
+    * multipleTotemsDamageMore(multipleLevel);
+}
 export function totemDamagePct(supportId, level, multipleLevel) {
-  let pct = rowValue(supportId, level, 'support_totem_damage_+%_final') ?? 0;
-  if (multipleLevel) {
-    pct += rowValue(MULTIPLE_TOTEMS_ID, multipleLevel,
-      'support_additional_totem_damage_+%_final') ?? 0;
-  }
-  return pct;
+  return (totemDamageMultiplier(supportId, level, multipleLevel) - 1) * 100;
 }
 
 // Totem life, original model: a totem is an actor whose level comes from

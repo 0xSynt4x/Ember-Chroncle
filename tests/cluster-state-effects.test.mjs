@@ -207,11 +207,15 @@ test('totem recent gates: speed/onslaught while fresh, damage while stale', () =
 test('brand area after half duration folds into area of effect', () => {
   const s = withNotables(['Holy Conquest', 'Remarkable', 'Chip Away']);
   const before = getStats(s).areaOfEffectPct;
-  s.deployments.instances.push({id: 999, kind: 'brand', sourceId: 'x', count: 1,
+  s.deployments.instances.push({id: 999, kind: 'brand', sourceId: 'x',
+    definitionId: 'pob-storm-brand', level: 20, count: 1,
     duration: 10, interval: 1, cooldown: 0, detonation: 'none',
     targetAt: s.deployments.targetAt, startedAt: s.elapsed - 6,
     expiresAt: s.elapsed + 4, status: 'active', detonatedAt: null,
-    cooldownUntil: null, hp: null, maxHp: null});
+    cooldownUntil: null, hp: null, maxHp: null, attached: true,
+    attachedDuration: 10, detachedDuration: 6, attachedRemaining: 4,
+    detachedRemaining: 6, detachedElapsed: 0, pulseElapsed: 0,
+    castCost: 0, ownerAreaPct: 0});
   const after = getStats(s).areaOfEffectPct;
   // .25 brand area after half duration + .2 Chip Away recall attachment
   // range (scoped-range fold, 2026-12-28) once a brand is deployed.

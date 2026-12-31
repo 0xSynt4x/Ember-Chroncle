@@ -104,6 +104,8 @@ test('图腾 less 与上限数量进面板',()=>{
   const multi=getStats(character('fireball',
     ['pob-support-spell-totem','pob-support-multiple-totems']));
   assert.equal(multi.deploymentCount,3,'多重图腾上限 +2');
+  // Less sources multiply: spell totem 0.60 x multiple 0.79 = 0.474.
+  near(multi.deploymentDamageFactor,.474,1e-9);
   assert.ok(multi.dps>single.dps,'图腾数量进面板 DPS');
 });
 

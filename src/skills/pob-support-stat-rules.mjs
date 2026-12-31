@@ -620,7 +620,7 @@ export const POB_SUPPORT_STAT_RULES = {
   'manaweave_added_lightning_damage_%_cost_if_payable': rule('fraction', 'archmage.addedLightningPctOfCost'),
   'support_ancestral_slam_big_hit_hit_damage_+%_final': rule('more', 'fist.damageMore'),
   'support_ancestral_slam_big_hit_ailment_damage_+%_final': rule('more', 'fist.ailmentDamageMore'),
-  'sigil_repeat_frequency_+%': rule('fraction', 'swiftbrand.frequencyPct'),
+  'sigil_repeat_frequency_+%': rule('fraction', 'brand.frequencyPct'),
   'base_cooldown_modifier_ms': rule('set', 'cooldownModifierMs'),
   'support_skill_totem_type_override': rule('flag', 'totem.ancestor'),
   'ancestor_totem_grants_owner_area_of_effect_+%_with_melee_skills': rule('fraction', 'totem.ownerAreaPct'),

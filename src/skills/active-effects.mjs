@@ -123,10 +123,6 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
   // (combat/threat.mjs) and takes the hits on its own life pool.
   'pob-decoy-totem': {name: '诱饵图腾', kind: 'totem', taunt: true, effects: [],
     unsupported: ['base_totem_range 嘲讽范围，单遭遇不建模距离']},
-  'pob-brand-recall': {name: '烙印召回', kind: 'brand', durationMs: 1000, effects: [],
-    unsupported: ['base_cooldown_speed_+% 与 recall_sigil_target_search_range_+% 只影响冷却与范围']},
-  'pob-brand-support': {name: '秘术烙印', kind: 'brand', effects: [],
-    unsupported: ['连接法术触发调度未建模，烙印本体按部署结算']},
 };
 
 export const isActiveEffectGem = id => Object.hasOwn(ACTIVE_EFFECT_DEFINITIONS, id);
