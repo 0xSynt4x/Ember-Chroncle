@@ -81,6 +81,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     ...hitConversionModifiers(support, stats, attack), extraElementChaos:stats.extraElementChaos || 0,
     weaponIntervalSeconds:1 / (stats.weaponRate || 1), speedMultiplier:stats.sourceSpeed,
     durationMultiplier:Math.max(.01, support.duration * (1 + stats.skillDurationPct) * (stats.socketedDurationFactor ?? 1) * (stats.skillDurationFactor ?? 1)),
+    trapSpeed:Math.max(.01,1+(stats.trapThrowSpeedPct||0)+(support.trap?.throwSpeedPct||0)),
     // External additional projectiles (supports/affixes/tree) spread
     // to the pack through packMultiplier's share; they must not become
     // extra leader-hit segments (GMP shotgun). Skills that convert

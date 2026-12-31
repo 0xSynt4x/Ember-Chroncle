@@ -8,7 +8,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,p
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem, castActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, collectExpiredGuardReflection, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -53,7 +53,7 @@ import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,T
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
-  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges,inflictAllyAilment} from '../combat/allies.mjs';
+  applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges,inflictAllyAilment,minionPanelEstimate} from '../combat/allies.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,frenzyDamageMultiplier,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
 import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
@@ -103,7 +103,7 @@ import {random, newGems, gemDamageMultiplier, effectiveGemLevel, effectiveGemQua
 import {newSupportState, noteInspirationMana, noteResonanceHit, validateSupportState} from '../skills/support-state.mjs';
 export {pointBlankMore} from './systems.mjs';
 import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/pob-persistent-effect-rules.mjs';
-import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure} from '../skills/pob-active-damage.mjs';
+import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure, pobActiveSkillEffects} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
 import {sourceIncreasedDamage} from '../skills/pob-active-source.mjs';
 import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
@@ -124,6 +124,28 @@ const nodeMap=TREE_NODE_BY_ID;
 const supportIdsByEffect=new Map(SUPPORTS.flatMap(support=>GEM_LEVEL_DATA[support.id]?.effect?[[GEM_LEVEL_DATA[support.id].effect,support.id]]:[]));
 const runtimeSupportId=definitionId=>supportIdsByEffect.get(GEM_LEVEL_DATA[definitionId]?.effect) ??
   (SUPPORTS.some(support=>support.id===definitionId)?definitionId:null);
+const panelSegmentCache=new Map();
+function panelSegmentHits(skill,result,support,context){
+  const durationMultiplier=Math.max(.01,(support.duration||1)
+    *(1+(result.skillDurationPct||0))*(result.socketedDurationFactor??1)
+    *(result.skillDurationFactor??1));
+  const trapSpeed=Math.max(.01,1+(result.trapThrowSpeedPct||0)
+    +(support.trap?.throwSpeedPct||0));
+  const level=result.gemLevel??context?.instance?.level??20;
+  const quality=(context?.instance?.quality||0)+(context?.qualityBonus||0);
+  const key=[skill.id,level,quality,durationMultiplier.toFixed(3),
+    trapSpeed.toFixed(3)].join(':');
+  if(panelSegmentCache.has(key))return panelSegmentCache.get(key);
+  let hits=null;
+  try{
+    const fx=pobActiveSkillEffects(skill.id,{level,quality,
+      durationMultiplier,trapSpeed,additionalProjectiles:0});
+    if(Number.isFinite(fx?.panelRepeat))hits=fx.panelRepeat;
+  }catch{/* static panelRepeat fallback */}
+  if(panelSegmentCache.size>512)panelSegmentCache.clear();
+  panelSegmentCache.set(key,hits);
+  return hits;
+}
 const chargePassives=new Set(TREE_NODES.filter(node=>node.conditions?.some(mod=>mod.perCharge)).map(node=>node.id));
 const resourceCombatConditions=new Set(['playerFullLife','playerLowLife','playerFullEnergyShield']);
 const recentKeys=new Set(['movement','stunEnemy','lifeFlask','minionSkill','crit','nonCrit','block','blockAttack','blockSpell',
@@ -1375,12 +1397,16 @@ function detonateArmedMines(s, contexts, recordDamage) {
     if (deployment.kind !== 'mine' || deployment.status !== 'active') continue;
     const context = contexts.find(candidate => candidate.instance.id === deployment.sourceId);
     if (!context) continue;
-    const {stats, support} = statsForGemContext(s, context);
+    let {stats, support} = statsForGemContext(s, context);
     const status = stats.persistentSkillStatus[deployment.sourceId];
     const mine = status?.mine ?? {projectiles:0};
     const perDetonation = support.mine?.damagePerDetonation || 0;
     const doublePerMine = support.mine?.doubleDamagePerMine || 0;
-    for (let index = 0; index < deployment.count; index++) {
+    const totalMines = deployment.count;
+    for (let index = 0; index < totalMines; index++) {
+      // Aura/reservation follow the mines still armed (this one
+      // included); refresh per mine as the sequence consumes them.
+      if (index > 0) ({stats, support} = statsForGemContext(s, context));
       // Efficient Explosives: each mine may detonate an additional
       // time; the extra detonation can roll again (capped so a
       // stacked 100%+ chance cannot loop forever).
@@ -1406,16 +1432,20 @@ function detonateArmedMines(s, contexts, recordDamage) {
         const pulse = {mine, priorMines};
         withGemContext(s, context, () => attackEnemy(s, stats, pulseSupport, null, recordDamage, pulse));
         priorMines++;
+        if (detonation === detonations - 1)
+          deployment.count = Math.max(0, deployment.count - 1);
         // Record every detonation for Blast Waves / Successive
         // Detonations (Recently = 4 seconds, pruned on write).
         s.mineDetonationLog = [...(s.mineDetonationLog || [])
           .filter(at => s.elapsed - at < 4), s.elapsed];
         if (!s.enemy || s.enemy.hp <= 0) {
+          deployment.count = totalMines;
           detonateDeployment(s.deployments, deployment.id);
           return true;
         }
       }
     }
+    deployment.count = totalMines;
     if (round === rounds - 1) detonateDeployment(s.deployments, deployment.id);
   }
   }
@@ -1461,6 +1491,7 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
         withGemContext(s, context, () =>
           attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
         if (!s.enemy || s.enemy.hp <= 0) {
+          deployment.count = totalMines;
           detonateDeployment(s.deployments, deployment.id);
           return true;
         }
@@ -2754,6 +2785,35 @@ function calculateStats(s,inactiveEquipment={},context){
   result.mineMode=Boolean(support.mineMode);
   result.trapSupport=support.trap||null;
   result.mineSupport=support.mine||null;
+  // Herald of Purity player buff: more physical damage by gem level
+  // (main or reserved); sentinels use their own minion more instead.
+  for(const instance of Object.values(s.gemInstances??{})){
+    if(instance.definitionId!=='herald-of-purity')continue;
+    const status=result.persistentSkillStatus?.[instance.id];
+    if(skill.id!=='herald-of-purity'&&status&&!status.active)continue;
+    const row=GEM_LEVEL_DATA['herald-of-purity']?.levelRows?.[instance.level-1]?.statValues;
+    result.heraldPurityPhysicalMore=
+      (row?.['herald_of_purity_physical_damage_+%_final']||0)/100
+      *(1+(result.heraldEffectPct||0));
+  }
+
+  // Support-converted mines reserve mana per armed mine (equal to the
+  // skill's mana cost, reservation efficiency applies), released on
+  // detonation -- same rule native mines get through applyAuras.
+  if(support.mine?.enabled&&!mine){
+    const armed=s.deployments.instances.reduce((total,instance)=>
+      instance.kind==='mine'&&instance.detonation==='armed'
+        &&instance.sourceId===context?.instance?.id?total+instance.count:total,0);
+    const efficiency=1+(result.manaReservationEfficiency||0)
+      +(result.mineReservationEfficiency||0);
+    const costPerMine=Math.ceil(result.manaCost/efficiency-1e-9);
+    result.convertedMineReservation={costPerMine,armed};
+    if(armed>0){
+      if(result.bloodMagic)result.lifeReservedPct=(result.lifeReservedPct||0)
+        +costPerMine*armed/Math.max(1,result.maxHp);
+      else result.manaCap=Math.max(0,result.manaCap-costPerMine*armed);
+    }
+  }
   result.assemblySupport=support.assembly||null;
   result.trapLimitTotal=trapLimitOf(result,support);
   result.mineLimitTotal=mineLimitOf(result,support);
@@ -3084,7 +3144,10 @@ function calculateStats(s,inactiveEquipment={},context){
   const mergedIncreased={...support.increased};
   for(const [key,value] of Object.entries(sourceInc))mergedIncreased[key]=(mergedIncreased[key]||0)+(value||0);
   const panelSupport={...support,increased:mergedIncreased};
-  const hitSupport={...panelSupport,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
+  // Support added flat damage belongs to the minion's own hit packets
+  // (minionActionDamagePackets); folding it into the summon cast's
+  // typedDamage/triggerBase as well counted it twice.
+  const hitSupport={...panelSupport,...Object.fromEntries(['addedPhysical','addedFire','addedCold','addedLightning','addedChaos'].map(key=>[key,isMinion?{min:0,max:0}:{min:(support[key]?.min||0)*addedScale,max:(support[key]?.max||0)*addedScale}]))};
   const spread=key=>((result[key+'Max']||0)-(result[key+'Min']||0))/2;
   const lightningSpread=isMinion?0:(spread('lightning')+spread(isAttack?'attackLightning':'spellLightning'))*addedScale;
   const physicalSpread=(nativeBase?.spread||0)+(result.physicalSpread||0)+
@@ -3104,6 +3167,10 @@ function calculateStats(s,inactiveEquipment={},context){
     result.physicalRollMinFactor=physicalBaseFinal>0?min/physicalBaseFinal:.9;
     result.physicalRollMaxFactor=physicalBaseFinal>0?max/physicalBaseFinal:1.1;
   }
+  // Herald of Purity buff: more physical damage for the player (the
+  // sentinels carry their own minion physical more in sourceStats).
+  const purityMore=result.heraldPurityPhysicalMore||0;
+  if(purityMore)physicalBaseFinal*=1+purityMore;
   const {parts,packets,basePackets}=convertHit({physicalBase:physicalBaseFinal,fireBase,coldBase,lightningBase,chaosBase,spellPhysicalBase,skill,support:hitSupport,result,globalIncrease,lightningSpread,physicalSpread:physicalSpreadFinal});
   if(result.roilingTempest&&parts.lightning){
     result.lightningRollMin=packets.reduce((sum,p)=>sum+p.minimum,0)/parts.lightning;
@@ -3393,6 +3460,12 @@ function calculateStats(s,inactiveEquipment={},context){
     result.castSpeed=(1+result.castSpeed)*(s.righteousFire?.castSpeedMore||1)-1;
   }
   result.triggerBase=result.damage*result.skillMultiplier*skill.power;
+  if(isMinion){
+    // The minion action multiplier already carries support.damage
+    // (e.g. Less Duration more); triggerBase must not carry it again.
+    if(support.damage)result.triggerBase/=support.damage;
+    if(purityMore)result.triggerBase/=1+purityMore;
+  }
   uniqueSystemsFinalStats(s,skill,result);
   result.resistance=(result.fireResistance+result.coldResistance+result.lightningResistance)/3;
   // Blind on the player (reflected blind): 20% less accuracy rating.
@@ -3415,6 +3488,7 @@ function calculateStats(s,inactiveEquipment={},context){
   const minionCast=skill.effects?.minion&&minionMainCastAction(s,result);
   const baseInterval=minionUsesBasicAttack(s,result)?1:minionCast&&Number.isFinite(result.minionSpec?.castInterval)?result.minionSpec.castInterval:skill.interval;
   result.skillTags=skill.tags;
+  result.skillId=skill.id;
   result.interval=baseInterval/(weaponRate*Math.max(.01,1+(isAttack?result.attackSpeed:0)+(isSpell?result.castSpeed:0))*support.speed*(1+result.actionSpeedPct)*attackSpeedMore);
   if(isAttack&&result.ancestorAttackSpeedMorePct&&!isAncestorTotemId(skill.id))
     result.interval/=1+result.ancestorAttackSpeedMorePct;
@@ -3538,7 +3612,8 @@ function calculateStats(s,inactiveEquipment={},context){
   // Unstoppable: movement speed cannot be modified below base.
   if(result.movementSpeedFloor)result.movementSpeed=Math.max(0,result.movementSpeed);
   // A pack is represented by one encounter. Convert coverage into earlier engagement.
-  const projectile=skill.tags.includes('投射物');
+  const projectile=skill.tags.includes('投射物')
+    ||skill.id==='pob-rain-of-arrows';
   const arrows=projectile&&isAttack&&weapon?.weaponType==='bow'?result.additionalArrows:0;
   const coverage=(projectile?result.projectileSpeedPct:0)+(skill.tags.includes('范围')?result.areaOfEffectPct:0);
   const extra=arrows+(projectile?result.additionalProjectiles:0);
@@ -3551,8 +3626,50 @@ function calculateStats(s,inactiveEquipment={},context){
   // ailments and temporary effects are reported separately in telemetry.
   if(skill.effects?.distinctSegments)
     result.packExtraMultiplier=(result.packExtraMultiplier||0)+skill.effects.distinctSegments*.25;
-  const sourceHits = result.mine ? mineHitCount(result.mine, result.additionalProjectiles, 0)
-    : Math.max(0,skill.effects?.panelRepeat ?? Math.max(1,skill.effects?.repeat||1));
+  // Trap/mine panel segments follow the live duration and trap
+  // throwing speed (wave frequency), not the static probe: Seismic
+  // cascades, Lightning Spire beams and Flamethrower ticks all scale.
+  const dynamicHits=(result.trapMode||result.mineMode)
+    ?panelSegmentHits(skill,result,support,context):null;
+  let sourceHits;
+  if(result.mine){
+    // Sequence average: prior mines grant extra projectiles, and the
+    // mine aura (Icicle crit / Stormblast taken / Pyroclast exposure)
+    // averages over the armed mines remaining in the sequence.
+    const perThrow=Math.max(1,result.minePerThrow||1);
+    const sequence=Math.max(1,Math.min(result.mineLimitTotal||Infinity,
+      Math.ceil((result.mineDetonateThreshold||perThrow)/perThrow)*perThrow));
+    let hitTotal=0;
+    for(let prior=0;prior<sequence;prior++)
+      hitTotal+=mineHitCount(result.mine,result.additionalProjectiles,prior);
+    sourceHits=hitTotal/sequence;
+    const status=result.persistentSkillStatus?.[context?.instance?.id];
+    const armedNow=status?.mineCount||0;
+    const avgArmed=(sequence+1)/2;
+    const auraEffect=1+(result.auraEffectPct||0)
+      +(result.mine.mineAuraEffect||0)+(result.mineAuraEffectPct||0);
+    if(result.mine.enemyCritChancePct){
+      const delta=Math.min(5,result.mine.enemyCritChancePct*auraEffect*avgArmed)
+        -Math.min(5,result.mine.enemyCritChancePct*auraEffect*armedNow);
+      if(delta&&result.critChance>0){
+        const scale=(1+(result.critChancePct||0)+delta)
+          /Math.max(.01,1+(result.critChancePct||0));
+        result.critChance=Math.min(1,result.critChance*scale);
+        result.effectiveCritChance=result.noCrit?0
+          :result.critChance*(isAttack?result.hitChance:1);
+        result.mineCritChancePct=(result.mineCritChancePct||0)+delta;
+      }
+    }
+    if(result.mine.enemyDamageTakenPct)
+      result.mineDamageTakenPct=Math.min(1.5,
+        result.mine.enemyDamageTakenPct*auraEffect*avgArmed);
+    if(result.mine.fireExposure)
+      result.mineFireExposure=-result.mine.fireExposure*auraEffect;
+    result.minePanelSequence=sequence;
+  }else{
+    sourceHits=dynamicHits??Math.max(0,skill.effects?.panelRepeat
+      ?? Math.max(1,skill.effects?.repeat||1));
+  }
   const repeats=(support.repeatMultipliers||Array(support.repeat).fill(1)).reduce((sum,value)=>sum+value,0)*sourceHits
     +(isAttack?(result.attackRepeatBonus||0):0);
   const critMultiForDps=result.elementalOverload?1:result.critMulti;
@@ -3707,6 +3824,33 @@ function calculateStats(s,inactiveEquipment={},context){
     &&(s.equipment.weapon||result.hollowPalmUnencumbered)
     &&(!result.ancestralBond||totemPanel);
   result.dps=panelActive?round(result.typedDamage*(1+(result.enemyDamageTakenPct||0))*result.skillMultiplier*skill.power*repeatScale*support.hitMore*(result.socketedDoubleDamage?2:1)*(1+(result.socketedHitMorePct||0))*result.frenzyMoreFactor*deployCount*deployDamageFactor*result.enemyMitigationFactor/Math.max(.001,deployInterval)*result.hitChance):0;
+  if(isMinion&&result.minionSpec){
+    // Summon panel DPS is the minion army's own DPS at full capacity
+    // (same spawn/action/damage formulas as live combat), settled
+    // against the panel enemy with minion penetration isolation --
+    // not the player's cast hit. Offline reads result.dps, so panel,
+    // live and offline share this number.
+    const estimate=minionPanelEstimate(s,result,panelEnemy);
+    if(estimate){
+      const minionPanelStats={...result,overwhelmPct:result.minionOverwhelmPct||0,
+        elementalPenetration:0,firePenetration:0,coldPenetration:0,
+        lightningPenetration:0,chaosPenetration:0,
+        ignoreFireResistance:0,ignoreColdResistance:0,
+        ignoreLightningResistance:0,ignoreChaosResistance:0};
+      const mitigated=measureHit({damageParts:estimate.hitParts,
+        defenses:enemyDefense(s,panelEnemy,minionPanelStats,0,true),
+        penetration:{fire:0,cold:0,lightning:0,chaos:0}});
+      const factor=estimate.averageHit>0?mitigated.total/estimate.averageHit:1;
+      result.minionPanel=estimate;
+      result.enemyMitigationFactor=factor;
+      result.averageHit=round(mitigated.total*(1+(result.enemyDamageTakenPct||0)));
+      result.panelHitRaw=estimate.averageHit;
+      result.panelHitParts=estimate.hitParts;
+      result.deploymentCount=estimate.unitCount;
+      result.dps=panelActive?round(estimate.dps*factor
+        *(1+(result.enemyDamageTakenPct||0))):0;
+    }
+  }
   // PoB Total DoT DPS / Combined DPS (CalcOffence): expected steady-state
   // damage over time from every source the main skill applies — poison
   // (single rate x stacks, stacks = hitChance x chance x duration x hit
@@ -5862,7 +6006,7 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false}={}){
   const e=s.enemy;
   const power=warcryPowerFor(s,stats);
   const effect=castActiveEffect(s,instance,level,quality,
-    {boss:Boolean(e?.isBoss),power,mana:s.mana,autoexerted,
+    {boss:Boolean(e?.isBoss),power,mana:s.mana,armour:stats.armor,autoexerted,
       extraExerts:stats.extraExerts||0,
       durationFactor:(stats.skillDurationFactor??1)*(1+(stats.warcryDuration||0)),
       cooldownRecovery:stats.globalCooldownRecovery||0});
@@ -5974,7 +6118,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
-      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana,
+      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana, armour: stats.armor,
         durationFactor: stats.skillDurationFactor ?? 1,
         cooldownRecovery: stats.globalCooldownRecovery || 0});
     if (!effect) return false;
@@ -6105,10 +6249,24 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   // Trap throw / support-mine placement: pay once, deploy, no direct
   // hit. Native mines keep their reservation branch above.
   if (!deploymentPulse && (stats.trapMode || stats.mineMode)) {
+    if (stats.mineMode && stats.convertedMineReservation) {
+      const armed = s.deployments.instances.reduce((total, instance) =>
+        instance.kind === 'mine' && instance.detonation === 'armed'
+          ? total + instance.count : total, 0);
+      if (armed >= (stats.mineLimitTotal ?? 15)) return false;
+      // The new mines must fit the unreserved mana budget.
+      if (!stats.bloodMagic
+        && stats.convertedMineReservation.costPerMine
+          * Math.max(1, stats.minePerThrow || 1) > stats.manaCap) return false;
+    }
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     noteBowManaSpent(s, skill, stats, pool);
     const deployment = deploymentForAction(s, stats);
     if (!deployment) return false;
+    if (stats.mineMode && stats.convertedMineReservation) {
+      const after = getStats(s);
+      s.mana = Math.min(s.mana, after.manaCap);
+    }
     s.actionCount++;
     if (e) e.actions = (e.actions || 0) + 1;
     flushManaforged(s, recordDamage);
@@ -7130,7 +7288,7 @@ function automationCast(s, stats) {
               {autoexerted: true})
           : castActiveEffect(s, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
-              {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana,
+              {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana, armour: stats.armor,
                 durationFactor: stats.skillDurationFactor ?? 1,
                 cooldownRecovery: stats.globalCooldownRecovery || 0});
         if (!effect) continue;
@@ -7659,6 +7817,15 @@ function fireIntuitiveLink(s, recordDamage) {
 
 function executeActiveUse(s, stats, support, action, options, repeats, exert, pool, recordDamage) {
   const instanceId = s.activeGemInstanceId;
+  // Vaal Double Strike summons a phantom double (max 8, 6s) that
+  // attacks with the player's weapon for the skill's hit damage.
+  if (stats.skillId === 'pob-vaal-double-strike') {
+    s.doublePhantoms = (s.doublePhantoms ?? [])
+      .filter(phantom => phantom.until > s.elapsed);
+    if (s.doublePhantoms.length < 8)
+      s.doublePhantoms.push({until: s.elapsed + 6 * (support.duration ?? 1),
+        nextAt: s.elapsed + Math.max(.1, stats.interval || .5)});
+  }
   s.pobActiveSkillState[instanceId] = action.state;
   const {cast, entries} = scheduleActiveUse(s, action, options, repeats, exert, pool);
   settleActiveEntries(s, stats, support, cast, entries, recordDamage);
@@ -7865,6 +8032,14 @@ function advanceGameLoop(s,seconds){
           deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
     }
     const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget,dotCategory)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s,dotCategory);
+    {const reflection=collectExpiredGuardReflection(s);
+     if(reflection>0&&s.enemy?.hp>0){const dealt=Math.min(s.enemy.hp,outgoing(s,s.enemy,reflection,{fire:1},undefined,stats));
+       s.enemy.hp-=dealt;recordDamage(s.enemy,'direct',dealt);}}
+    if(s.doublePhantoms?.length){s.doublePhantoms=s.doublePhantoms.filter(phantom=>phantom.until>s.elapsed);
+      for(const phantom of s.doublePhantoms){while(phantom.nextAt<=s.elapsed&&s.enemy?.hp>0){
+        phantom.nextAt+=Math.max(.1,stats.interval||.5);
+        const dealt=Math.min(s.enemy.hp,(stats.averageHit||0)*2);
+        if(dealt>0){s.enemy.hp-=dealt;recordDamage(s.enemy,'direct',dealt);}}}}
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);

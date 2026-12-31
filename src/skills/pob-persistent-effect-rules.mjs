@@ -45,8 +45,12 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
   const deploymentEffectRules = [mineDuration, detonationDelay];
   const unsupportedMechanics = [];
   if (Number.isFinite(data.constantStats?.[auraStat])) deploymentEffectRules.push(aura);
-  else unsupportedMechanics.push(unsupportedConstant(auraStat,
-    '3.19 源数据没有该地雷光环常量（火山地雷为每枚地雷附加火焰承受伤害的等级行），本批不近似结算。'));
+  else if (id === 'pob-pyroclast-mine') {
+    // 3.19 Pyroclast Mine aura is Fire Exposure -15% (the imported
+    // level rows carry the older added-fire-taken lines instead).
+    deploymentEffectRules.push({...aura, fixedValue:15});
+  } else unsupportedMechanics.push(unsupportedConstant(auraStat,
+    '3.19 源数据没有该地雷光环常量，本批不近似结算。'));
   const isCold = damageType === 'cold';
   const isFire = damageType === 'fire';
   if (isCold || isFire) {
@@ -74,7 +78,7 @@ function damagingMine(id, name, damageType, auraStat, auraField) {
   const priorMinesPerProjectile = sequenceFlag ? Number(sequenceFlag.split('_')[4]) : null;
   const description = {
     cold:'每枚地雷提高敌人被暴击的几率，引爆后按投射物数量逐段命中。',
-    fire:'地雷使敌人受到火焰暴露，引爆后先造成范围伤害，再逐枚结算火焰投射物。',
+    fire:'地雷光环使敌人受到火焰暴露（-15% 火焰抗性），引爆后先造成范围伤害，再逐枚结算火焰投射物。',
     lightning:'每枚地雷提高敌人承受的伤害，引爆时造成闪电伤害。',
   }[damageType];
   return {
@@ -267,7 +271,7 @@ export function resolvePersistentDeployment(id, level = 1, quality = 0) {
   if (!Number.isInteger(quality) || quality < 0 || quality > 30) throw new RangeError('Invalid effective gem quality ' + quality);
   const effects = {};
   for (const rule of rules) {
-    const base = rule.qualityOnly ? 0 : readPobPersistentSourceValue(id, rule.sourcePath, level);
+    const base = rule.fixedValue ?? (rule.qualityOnly ? 0 : readPobPersistentSourceValue(id, rule.sourcePath, level));
     const extra = rule.qualityPath ? Math.trunc(quality * readPobPersistentSourceValue(id, rule.qualityPath, level)) : 0;
     if (!Number.isFinite(base + extra)) throw new TypeError('Invalid deployment source ' + id + ':' + rule.statId);
     effects[rule.targetStatsField] = (base + extra + (rule.offset ?? 0)) * rule.scale;

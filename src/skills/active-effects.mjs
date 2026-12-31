@@ -94,6 +94,20 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
   'pob-quick-guard': {name: '钢铁之肤', kind: 'guard', absorb: {pctStat: 'quick_guard_damage_absorbed_%', limitStat: 'quick_guard_damage_absorb_limit', limitScale: 2209},
     effects: [], unsupported: []},
   'pob-arcane-cloak': {name: '秘术斗篷', kind: 'guard', arcaneCloak: true, effects: [], unsupported: []},
+  // Molten Shell: absorbs a share of damage up to an armour-scaled
+  // cap, then reflects a multiple of the absorbed damage as fire.
+  'pob-molten-shell': {name: '熔岩护盾', kind: 'guard', effects: [],
+    absorb: {pctStat: 'molten_shell_damage_absorbed_%',
+      armourPctStat: 'molten_shell_damage_absorb_limit_%_of_armour',
+      maxStat: 'molten_shell_max_damage_absorbed',
+      reflectStat: 'molten_shell_%_of_absorbed_damage_dealt_as_reflected_fire'},
+    unsupported: []},
+  'pob-vaal-molten-shell': {name: '瓦尔·熔岩护盾', kind: 'guard', effects: [],
+    absorb: {pctStat: 'molten_shell_damage_absorbed_%',
+      armourPctStat: 'molten_shell_damage_absorb_limit_%_of_armour',
+      maxStat: 'molten_shell_max_damage_absorbed',
+      reflectStat: 'molten_shell_%_of_absorbed_damage_dealt_as_reflected_fire'},
+    unsupported: []},
   'pob-blood-rage': {name: '血怒', kind: 'buff',
     effects: [pct('attack_speed_+%_granted_from_skill', 'attackSpeed'),
       ['life_leech_from_physical_attack_damage_permyriad', 'const', 'lifeLeechPct', 0.0001]],
@@ -228,8 +242,18 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
     }
   }
   if (definition.absorb) {
-    const pctValue = sourceValue(instance.definitionId, definition.absorb.pctStat, 'const', resolved.level);
+    const pctValue = sourceValue(instance.definitionId, definition.absorb.pctStat, 'const', resolved.level)
+      ?? sourceValue(instance.definitionId, definition.absorb.pctStat, 'row', resolved.level);
     let limit = null;
+    if (definition.absorb.armourPctStat) {
+      const armourPct = sourceValue(instance.definitionId, definition.absorb.armourPctStat, 'const', resolved.level);
+      const maxAbsorbed = sourceValue(instance.definitionId, definition.absorb.maxStat, 'const', resolved.level);
+      if (armourPct === null || maxAbsorbed === null) return null;
+      limit = Math.min(maxAbsorbed, (context.armour ?? 0) * armourPct / 100);
+      const reflect = sourceValue(instance.definitionId, definition.absorb.reflectStat, 'row', resolved.level);
+      effect.reflectFirePct = (reflect ?? 0) / 100;
+      effect.absorbedTotal = 0;
+    }
     if (definition.absorb.limitStat) {
       const raw = sourceValue(instance.definitionId, definition.absorb.limitStat, 'row', resolved.level);
       limit = raw === null ? null : raw * definition.absorb.limitScale;
@@ -326,6 +350,14 @@ export function guardAbsorb(state, damage) {
     const absorbed = Math.min(effect.absorbLeft, remaining * (effect.absorbPct ?? 0));
     effect.absorbLeft -= absorbed;
     remaining -= absorbed;
+    if (effect.reflectFirePct) {
+      effect.absorbedTotal = (effect.absorbedTotal ?? 0) + absorbed;
+      if (effect.absorbLeft <= 0 && !effect.reflected) {
+        effect.reflected = true;
+        state.pendingGuardReflection = (state.pendingGuardReflection ?? 0)
+          + effect.absorbedTotal * effect.reflectFirePct;
+      }
+    }
   }
   return remaining;
 }
@@ -409,4 +441,19 @@ export function validateActiveEffects(state) {
         throw Error('战吼事件日志无效。');
     }
   }
+}
+
+// Molten Shell reflects when the buff ends (expiry or cap reached);
+// the engine settles the queued fire damage against the enemy.
+export function collectExpiredGuardReflection(state) {
+  let total = state.pendingGuardReflection ?? 0;
+  state.pendingGuardReflection = 0;
+  for (const effect of state.activeEffects ?? []) {
+    if (effect.reflectFirePct && !effect.reflected
+        && effect.absorbedTotal > 0 && effect.until <= state.elapsed) {
+      effect.reflected = true;
+      total += effect.absorbedTotal * effect.reflectFirePct;
+    }
+  }
+  return total;
 }

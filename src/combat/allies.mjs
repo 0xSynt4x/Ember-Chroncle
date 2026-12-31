@@ -899,7 +899,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
       (actor.skillList?.some(skill=>/Projectile/.test(skill))?'spell':
         actor.skillList?.some(skill=>/Bow|Arrow/.test(skill))||profile.range>15?'ranged':'melee');
     const rangedWeapon=snapshot?.items.some(item=>['bow','wand'].includes(item.weaponType));
-    const attackMode=spec.family==='summon-skitterbots'||spec.family==='herald-of-agony'?spec.attackMode:
+    const attackMode=spec.family==='summon-skitterbots'?spec.attackMode:
       rangedWeapon?'ranged':spec.weaponProxy?.required?'weapon':actorMode;
     const weapon=spec.weaponProxy?.required||spec.attackMode==='weapon';
     const sourceStats=spec.sourceStats||{};
@@ -930,6 +930,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
       hp:life,maxHp:life,ttl,duration,timer:0,travel:(r.minionsAggressive?0:minionTravel(attackMode)),interval,onslaughtUntil:0,
       baseLife:baseLife*lifeMore,levelScale,actorLevel:spec.actorLevel,
       damageScale,sourceBaseDamage,
+      flatDamageScale:Math.max(.01,Math.min(1,sourceBaseDamage/Math.max(1,r.triggerBase||1))),
       ...(spec.attacks?{attacksRemaining:spec.attacks}:{}),
       sourceDamageMore,qualityDamagePct:((sourceStats['damage_+%']||0)+(sourceStats['minion_damage_+%']||0))/100,
       sourcePhysicalMore:1+(sourceStats['active_skill_minion_physical_damage_+%_final']||0)/100,
@@ -1156,6 +1157,19 @@ function randomDraw(s){
   s.seed=value>>>0||1;return (s.seed>>>0)/4294967296;
 }
 
+// Herald minions belong to the reserved herald skill, not only to the
+// selected main skill: a poison main skill with Herald of Agony reserved
+// still gains Virulence and fields the crawler (and likewise Purity
+// sentinels on eligible kills).
+function reservedHeraldSpec(s,r,skillId){
+  const active=Object.values(r.persistentSkillStatus||{})
+    .some(status=>status.id===skillId&&status.active);
+  if(!active&&s.skillId!==skillId)return null;
+  if(s.skillId===skillId)return minionConfigFor(s,r);
+  return minionConfigFor({...s,skillId},r);
+}
+const virulenceDecayInterval=stacks=>Math.max(.033,.533-.0125*Math.max(0,stacks));
+
 export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=false,sourceUnitId,action,damageParts,equipmentOnly=false}={}){
   let spec=minionConfigFor(s,r);const e=s.enemy;
   if(!e||amount<=0)return;
@@ -1205,7 +1219,10 @@ export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=f
       }
     }
   }
-  if(!spec)return;
+  if(!spec){
+    // Secondary herald: no main-skill army, but Virulence still gains.
+    spec={trigger:'none',sourceStats:{}};
+  }
   if(spec.operation==='upgrade')spec=baseUpgradeSpec(s,spec,r);
   if(spec.trigger==='debuffed-enemy-kill'){
     e.minionDebuffUntil=s.elapsed+spec.sourceStats.base_skill_effect_duration/1000*
@@ -1223,14 +1240,23 @@ export function onMinionSkillHit(s,r,support,{isAttack=false,amount=0,poisoned=f
   if(eligibleHit&&rareHitChance&&randomDraw(s)<rareHitChance){
     summonSentinel(s,r,support,spec,'normal');
   }
-  if(spec.trigger==='reservation-and-virulence'){
+  const agonySpec=spec.trigger==='reservation-and-virulence'?spec
+    :reservedHeraldSpec(s,r,'herald-of-agony');
+  if(agonySpec?.trigger==='reservation-and-virulence'){
+    const agonyStats=agonySpec.sourceStats||{};
     const chance=Math.min(1,(r.poisonChance||0)+(r.mainHandDamage?.poisonChance||0)+
-      (support.poisonChance||0)+(sourceStats['skill_buff_grants_chance_to_poison_%']||0)/100);
+      (support.poisonChance||0)+(agonyStats['skill_buff_grants_chance_to_poison_%']||0)/100);
     if(poisoned||randomDraw(s)<chance){
-      s.allies.virulence=Math.min(spec.conditions.virulence.max+(r.maxVirulenceBonus||0),s.allies.virulence+1);
-      s.allies.virulenceUntil=s.elapsed+4;s.allies.virulenceDecayAt=s.elapsed+1;
+      // Poisoning at 0 Virulence grants 2 stacks (original); decay is
+      // one stack per 533ms minus 12.5ms per stack, floor 33ms.
+      const gain=s.allies.virulence<=0?2:1;
+      s.allies.virulence=Math.min(agonySpec.conditions.virulence.max+(r.maxVirulenceBonus||0),
+        s.allies.virulence+gain);
+      s.allies.virulenceUntil=s.elapsed+4;
+      if(!(s.allies.virulenceDecayAt>s.elapsed))
+        s.allies.virulenceDecayAt=s.elapsed+virulenceDecayInterval(s.allies.virulence);
       if(!poisoned){
-        const poisonMore=1+sourceStats['herald_of_agony_poison_damage_+%_final']/100;
+        const poisonMore=1+(agonyStats['herald_of_agony_poison_damage_+%_final']||0)/100;
         e.ailments||=[];e.ailments.push({kind:'poison',rate:amount*.3*poisonMore,remaining:2});
       }
     }
@@ -1261,7 +1287,16 @@ export function onMinionEnemyKill(s,r,support={}){
     s.allies.soulCharges=Math.min(1000,s.allies.soulCharges+(e.isBoss?12:6));
   if(!s.enemy?.destroyed)s.allies.corpses=Math.min(1000,s.allies.corpses+1);s.allies.corpsesProduced=Math.min(1e9,s.allies.corpsesProduced+1);
   if(support.minionSupport?.phantasm?.killChance>0&&randomDraw(s)<support.minionSupport.phantasm.killChance)spawnPhantasm(s,r,support);
-  if(!spec)return;
+  if(!spec||!['debuffed-enemy-kill','reservation-and-eligible-kill'].includes(spec.trigger)){
+    // Secondary Herald of Purity: eligible kills field sentinels even
+    // when another skill is selected.
+    const puritySpec=reservedHeraldSpec(s,r,'herald-of-purity');
+    if(puritySpec&&!e.allyKill&&r.minionReservationActive!==false){
+      const rarity=['magic','rare'].includes(e.rarity)?e.rarity:'normal';
+      summonSentinel(s,r,support,puritySpec,rarity);
+    }
+    if(!spec)return;
+  }
   if(spec.operation==='upgrade')spec=baseUpgradeSpec(s,spec,r);
   if(!['debuffed-enemy-kill','reservation-and-eligible-kill'].includes(spec.trigger))return;
   const consumesCorpse=spec.trigger==='debuffed-enemy-kill';
@@ -1754,19 +1789,25 @@ function applyMinionActionAilments(s,r,unit,action,parts){
 function minionActionDamagePackets(unit,action,r,base,actionMultiplier){
   const damageParts=minionActionDamageParts(unit,action);
   const original=Object.fromEntries(Object.entries(damageParts).map(([type,share])=>[type,share*base*actionMultiplier]));
+  // Added flat damage is authored at player-hit scale; minion base
+  // damage sits on the actor-table scale (sourceBaseDamage versus the
+  // triggerBase reference). Scaling flat channels by that ratio keeps
+  // e.g. Added Cold a share of the minion hit instead of 50x it.
+  const flatScale=unit.flatDamageScale
+    ??Math.max(.01,Math.min(1,(unit.sourceBaseDamage||base)/Math.max(1,r.triggerBase||1)));
   if(unit.kind!=='golem'){
     const addedPhysicalMin=r.minionAddedPhysicalDamageMin||0;
     const addedPhysicalMax=r.minionAddedPhysicalDamageMax||0;
-    original.physical=(original.physical||0)+(addedPhysicalMin+addedPhysicalMax)/2*actionMultiplier;
+    original.physical=(original.physical||0)+(addedPhysicalMin+addedPhysicalMax)/2*actionMultiplier*flatScale;
   }
   const actionSupport=r.minionActionSupport||{};
-  const amount=range=>(Math.max(0,range?.min||0)+Math.max(0,range?.max||0))/2*actionMultiplier;
+  const amount=range=>(Math.max(0,range?.min||0)+Math.max(0,range?.max||0))/2*actionMultiplier*flatScale;
   // B8 added flat damage (Clayshaper golems, Soulwrest, Sidhebreath).
   if(r.minionAddedFlat){
     for(const family of ['all',unit.kind==='golem'?'golem':null]){
       if(!family)continue;
       for(const [type,range] of Object.entries(r.minionAddedFlat[family]||{}))
-        original[type]=(original[type]||0)+(range[0]+range[1])/2*actionMultiplier;
+        original[type]=(original[type]||0)+(range[0]+range[1])/2*actionMultiplier*flatScale;
     }
   }
   original.cold=(original.cold||0)+amount(actionSupport.addedCold);
@@ -1949,7 +1990,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const base=lifeScaledFraction>0?unit.maxHp*lifeScaledFraction:
     equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
   const actionMultiplier=minionActionMultiplier(action)*repeatMultiplier*(r.minionActionSupport?.damage??1);
-  const virulenceDamage=(unit.conditions?.virulence?.addedPhysicalPerStack||0)*s.allies.virulence;
+  const virulenceDamage=(unit.conditions?.virulence?.addedPhysicalPerStack||0)*s.allies.virulence*(unit.flatDamageScale??1);
   const {packets,damageParts}=minionActionDamagePackets(unit,action,r,base+virulenceDamage,actionMultiplier);
   const rawParts={physical:0,fire:0,cold:0,lightning:0,chaos:0};
   const ailmentParts={physical:0,fire:0,cold:0,lightning:0,chaos:0};
@@ -2204,6 +2245,113 @@ function consumeForReaper(s,r,record){
   }
 }
 
+// Panel/offline estimate of the minion army's own hit DPS, built from
+// the same spawn snapshot, action cycle, damage packets and support
+// pools the live army settles with (executeMinionAction), so the panel
+// number is the minions' DPS at full capacity -- not the player's
+// cast hit. Sustained reading: travel and summoning ramp are excluded,
+// conditional windows (fresh meat, feeding frenzy, onslaught) are off,
+// and the Agony Crawler is read at maximum Virulence (the stack count
+// is returned so the panel can label the assumption). Damage is raw
+// (pre-mitigation); the caller settles it against the panel enemy with
+// minion penetration isolation.
+export function minionPanelEstimate(s,r,enemy){
+  const spec=r.minionSpec||minionConfigFor(s,r);
+  if(!spec)return null;
+  const capacity=minionCapacity(spec,r);
+  if(!capacity)return {dps:0,averageHit:0,hitParts:{physical:0,fire:0,cold:0,lightning:0,chaos:0},
+    hitsPerSecond:0,unitCount:0,virulence:0};
+  const virulenceCap=spec.conditions?.virulence
+    ?(spec.conditions.virulence.max||40)+(r.maxVirulenceBonus||0):0;
+  const fake={...s,seed:s.seed,enemy:enemy||s.enemy,
+    allies:{...s.allies,units:[],nextUnitId:1,virulence:virulenceCap}};
+  const support={minionSupport:r.minionSupport||{}};
+  const estimateStats={...r,flasksApplyToMinions:0};
+  spawnMinionUnits(fake,estimateStats,support,capacity,spec);
+  const units=fake.allies.units.filter(unit=>unit.family===spec.family);
+  if(!units.length)return null;
+  const actionSupport=r.minionActionSupport||{};
+  let totalDamage=0,totalHits=0;
+  const partTotals={physical:0,fire:0,cold:0,lightning:0,chaos:0};
+  for(const unit of units){
+    unit.spawnedAt=s.elapsed-10;unit.frenzyUntil=0;unit.feedingFrenzyUntil=0;
+    unit.onslaughtUntil=0;unit.travel=0;unit.hp=unit.maxHp;
+    if(unit.attackMode==='none'||unit.damageScale<=0)continue;
+    const caster=unit.attackMode==='spell';
+    const repeatKind=actionSupport.repeatKind;
+    const modeSpeed=repeatKind
+      ?(repeatKind===unit.attackMode?actionSupport.speed:1)
+      :(caster||unit.attackMode==='melee'?actionSupport.speed:1);
+    const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)
+      +(unit.kind==='golem'?(r.golemAttackCastSpeedPct||0):0)
+      +(caster?actionSupport.castSpeed||0:actionSupport.attackSpeed||0)
+      +(caster?support.minionSupport.castSpeed||0:support.minionSupport.attackSpeed||0)
+      +(spec.conditions?.virulence?virulenceCap*(spec.conditions.virulence.attackSpeedPerStack||0):0)
+      +allyFrenzyCount(fake,unit)*.04)
+      *(1+(unit.sourceAttackSpeed||0))*(modeSpeed||1);
+    const actionSpeed=Math.max(.01,allyActionSpeed(fake,r,unit,speed));
+    const cycleSeconds=Math.max(.01,(unit.interval||1)/actionSpeed);
+    const horizon=Math.min(120,Math.max(30,cycleSeconds*40));
+    let t=s.elapsed;
+    const end=t+horizon;
+    unit.actionReadyAt={};unit.actionCycleIndex=0;unit.actionElementIndex=0;
+    while(t<end){
+      const action=minionActionForNextHit(unit,t);
+      t+=cycleSeconds;
+      if(!action||action.actionMode==='none'||action.skipDirectHit)continue;
+      if(action.cooldown>0)
+        unit.actionReadyAt[action.id]=t-cycleSeconds+action.cooldown/
+          (isSentinel(unit)?1+(r.sentinelCooldownRecoveryPct||0):1);
+      const repeats=repeatKind===action.actionMode
+        ?Math.max(1,Math.trunc(actionSupport.repeat||1)):1;
+      const accuracy=unit.accuracy>0?unit.accuracy:3.4;
+      const equipment=unit.equipmentSnapshot;
+      const localAccuracy=(equipment?(equipment.accuracy+(equipment.global?.accuracy||0)):0)
+        +(unit.kind==='totem'?0:r.minionAccuracyFlat||0);
+      const localAccuracyScaled=localAccuracy/Math.max(100,100+(unit.actorLevel||s.level)*2);
+      const attack=['melee','ranged','weapon'].includes(action.actionMode);
+      const hitChance=!attack||action.alwaysHits||equipment?.global?.hitsCantBeEvaded?1:
+        Math.max(.05,Math.min(1,.9*(accuracy/3.4+localAccuracyScaled)
+          *(1+(r.minionAccuracyPct||0)+(r.placedBanner?.accuracyPct||0))));
+      const lifeScaled=action.lifeScaledDamage
+        ?Object.values(action.lifeScaledDamage).reduce((sum,value)=>sum+value,0):0;
+      const base=lifeScaled>0?unit.maxHp*lifeScaled:
+        equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
+      const virulenceDamage=(unit.conditions?.virulence?.addedPhysicalPerStack||0)*virulenceCap*(unit.flatDamageScale??1);
+      for(let repeat=0;repeat<repeats;repeat++){
+        const repeatMultiplier=actionSupport.repeatMultipliers?.[repeat]||1;
+        const actionMultiplier=minionActionMultiplier(action)*repeatMultiplier
+          *(actionSupport.damage??1);
+        const {packets}=minionActionDamagePackets(unit,action,r,
+          base+virulenceDamage,actionMultiplier);
+        const rawParts={physical:0,fire:0,cold:0,lightning:0,chaos:0};
+        for(const packet of packets){
+          const type=packet.path.at(-1);
+          rawParts[type]+=packet.amount*hitChance
+            *minionSupportDamage(unit,fake,r,type,true,action,packet.path);
+        }
+        const doubleChance=Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)
+          +(unit.sourceDoubleDamage||0)
+          +(r.minionDoubleDamageFullLifeChance||0)));
+        for(const type of MINION_DAMAGE_TYPES){
+          let value=rawParts[type]*(1+doubleChance);
+          if(unit.family?.startsWith('herald-of-')&&r.heraldMinionDamageMorePct)
+            value*=1+r.heraldMinionDamageMorePct;
+          if(r.minionDealNoNonCold&&type!=='cold')value=0;
+          partTotals[type]+=value/horizon;
+          totalDamage+=value/horizon;
+        }
+        totalHits+=1/horizon;
+      }
+    }
+  }
+  const averageHit=totalHits>0?totalDamage/totalHits:0;
+  const hitParts=Object.fromEntries(MINION_DAMAGE_TYPES.map(type=>
+    [type,totalHits>0?partTotals[type]/totalHits:0]));
+  return {dps:totalDamage,averageHit,hitParts,hitsPerSecond:totalHits,
+    unitCount:units.length,virulence:virulenceCap};
+}
+
 function maintainMinions(s,r,support){
   const spec=minionConfigFor(s,r);if(!spec)return;
   const trigger=spec.trigger,capacity=minionCapacity(spec,r);
@@ -2298,11 +2446,18 @@ function tickMinionArmy(s,r,record){
       *(r.skillDurationFactor??1);
     a.preyReadyAt=s.elapsed+signalPrey.cooldown/(1+(r.globalCooldownRecovery||0));
   }
-  if(spec?.trigger==='reservation-and-virulence'&&a.virulence>0&&s.elapsed>=a.virulenceDecayAt){
-    const loss=s.elapsed>=a.virulenceUntil?a.virulence:1;
-    a.virulence=Math.max(0,a.virulence-loss);a.virulenceDecayAt=s.elapsed+1;
+  if(a.virulence>0&&s.elapsed>=a.virulenceDecayAt){
+    a.virulence=Math.max(0,a.virulence-1);
+    a.virulenceDecayAt=s.elapsed+virulenceDecayInterval(a.virulence);
   }
   if(spec)maintainMinions(s,r,{minionSupport:support});
+  // Secondary Herald of Agony: field the crawler while Virulence lasts
+  // even when another skill is the selected main skill.
+  if(a.virulence>0&&spec?.family!=='herald-of-agony'
+    &&!a.units.some(unit=>unit.family==='herald-of-agony'&&unit.hp>0)){
+    const agonySpec=reservedHeraldSpec(s,r,'herald-of-agony');
+    if(agonySpec)spawnMinionUnits(s,r,{minionSupport:support},1,agonySpec);
+  }
   equipmentConvocation(s,r);
   // Siegebreaker death grounds tick against the current enemy.
   if(a.deathGrounds?.length&&e.hp>0){
@@ -2446,7 +2601,7 @@ function tickMinionArmy(s,r,record){
     const onslaught=unit.onslaughtUntil>s.elapsed ? .2 : 0;
     const virulence=unit.conditions?.virulence;
     const reaperBuff=unit.special?.reaper?.consumeBuff;
-    const supportModeSpeed=(caster||unit.attackMode==='melee'?actionSupport.speed:1)||1;
+    const supportModeSpeed=(actionSupport.repeatKind?actionSupport.repeatKind===unit.attackMode:(caster||unit.attackMode==='melee'))?actionSupport.speed:1;
     const recentSummon=createdRecently(s,unit);
     // Faster Attacks/Casting increased speed joins the minion pool.
     const speed=(1+(caster?r.minionCastSpeed||0:r.minionAttackSpeed||0)+onslaught
@@ -2479,8 +2634,11 @@ function tickMinionArmy(s,r,record){
       const action=minionActionForNextHit(unit,s.elapsed);
       if(!action)continue;
       if(action.cooldown>0){unit.actionReadyAt||={};unit.actionReadyAt[action.id]=s.elapsed+action.cooldown/(isSentinel(unit)?1+(r.sentinelCooldownRecoveryPct||0):1);}
-      const repeats=action.actionMode==='spell'?actionSupport.repeat:action.actionMode==='melee'?actionSupport.repeat:1;
-      const repeatMultipliers=action.actionMode==='spell'||action.actionMode==='melee'?actionSupport.repeatMultipliers:null;
+      // Echo repeats the minion's spells only, Multistrike its melee
+      // attacks only; neither repeats ranged attacks or the summon cast.
+      const repeatApplies=actionSupport.repeatKind===action.actionMode;
+      const repeats=repeatApplies?actionSupport.repeat:1;
+      const repeatMultipliers=repeatApplies?actionSupport.repeatMultipliers:null;
       const count=Math.max(1,Math.trunc(repeats||1));
       for(let repeat=0;repeat<count;repeat++){
         executeMinionAction(s,r,record,unit,action,support,repeatMultipliers?.[repeat]||1);

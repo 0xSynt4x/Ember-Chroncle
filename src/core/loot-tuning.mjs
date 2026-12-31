@@ -120,7 +120,11 @@ export function packMultiplier(stats = {}, support = {}) {
   const tags = stats.skillTags;
   const areaEligible = !tags || tags.includes('范围')
     || (stats.scopedAreaPct || 0) > 0;
-  const projectileEligible = !tags || tags.includes('投射物');
+  // Rain of Arrows has no projectile tag, but additional arrows /
+  // projectiles add arrows that spread over the pack (never extra
+  // leader hits), so it reads the projectile coverage weights.
+  const projectileEligible = !tags || tags.includes('投射物')
+    || stats.skillId === 'pob-rain-of-arrows';
   let extra = 0;
   for (const [field, weight] of Object.entries(LOOT_TUNING.packMultiplierWeights)) {
     // No-spread barrage: extra projectiles hit the leader, not the pack.

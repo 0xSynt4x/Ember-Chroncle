@@ -256,6 +256,7 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
   stats.mineCritChancePct = 0;
   stats.mineDamageTakenPct = 0;
   stats.mineFireExposure = 0;
+  stats.heraldPurityPhysicalMore = 0;
   stats.stance = 'blood';
   stats.lifeReservedPct = 0;
   stats.resistCap = .75;
@@ -478,6 +479,13 @@ export function applyAuras(state, stats, minion, persistentSkills = []) {
       : stats.linkedAuraRange && linkedTarget ? 1 : stats.allyAuraCoverage;
     const allyEffect = (generosity ? 1 + generosity.nonCurseEffectPct : 1)
       * (1 + (stats.auraEffectOnMinionsPct || 0));
+    if (id === 'herald-of-purity') {
+      // Player-side buff: more physical damage by gem level row. The
+      // sentinels' own minion physical more rides sourceStats instead.
+      const row = GEM_LEVEL_DATA[id]?.levelRows?.[level - 1]?.statValues;
+      stats.heraldPurityPhysicalMore =
+        (row?.['herald_of_purity_physical_damage_+%_final'] || 0) / 100 * effect;
+    }
     if (selected.mine && status.mineCount > 0) applyMineAura(stats, selected.mine, status.mineCount);
     if (selected.stanceCooldown) {
       stats.stance = state.stance;
