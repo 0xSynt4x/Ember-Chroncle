@@ -49,7 +49,7 @@ test('随机增益：两条不重复、数值在区间、显示实际词条', ()
   assert.ok(!line.text.includes('Two random'));
 });
 
-test('双旗帜同时插下且各自消耗阶段、光环叠加', () => {
+test('双旗帜常驻且阶段不消耗、光环叠加', () => {
   const {s} = game(12);
   socket(s, 'pob-war-banner', 0);
   socket(s, 'pob-dread-banner', 1);
@@ -59,6 +59,7 @@ test('双旗帜同时插下且各自消耗阶段、光环叠加', () => {
   advanceGame(s, 1);
   assert.equal(s.placedBanners.length, 2);
   assert.deepEqual(s.placedBanners.map(banner => banner.valour), [30, 30]);
+  assert.deepEqual([s.bannerStages['pob-war-banner'], s.bannerStages['pob-dread-banner']], [30, 30], '常驻不消耗阶段');
   const stats = getStats(s);
   assert.equal(stats.bannerLimit, 2);
   assert.equal(stats.placedBanners.length, 2);

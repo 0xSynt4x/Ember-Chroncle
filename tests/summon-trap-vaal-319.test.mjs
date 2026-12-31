@@ -149,8 +149,9 @@ test('mine panel averages sequence projectiles and aura', () => {
   assert.ok(storm.mineDamageTakenPct > 0, 'stormblast aura in panel');
   const pyro = getStats(character('pob-pyroclast-mine'));
   // Boundary: 3.19 Pyroclast aura is per-mine added fire taken (level
-  // rows), no fire-exposure constant; not approximated as exposure.
-  assert.equal(pyro.mineFireExposure, 0, 'pyroclast aura not approximated');
+  // rows) through its own channel, not fire exposure.
+  assert.equal(pyro.mineFireExposure, 0, 'no exposure approximation');
+  assert.ok(pyro.mineAddedFireTaken > 0, 'added fire taken in panel');
 });
 
 test('converted mines reserve mana per armed mine', () => {
