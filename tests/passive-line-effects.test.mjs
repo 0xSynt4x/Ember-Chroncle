@@ -35,18 +35,20 @@ test('ascendancy can be changed after refunding all ascendancy points', () => {
   assert.equal(perform(s, 'ascend', {id: 'occultist'}).ok, false);
 });
 
-test('passive unsupported lines: Overprepared and Doomsday remain labelled', () => {
+test('passive unsupported lines: only Overprepared remains labelled', () => {
   const remaining = TREE_NODES.flatMap(n => n.unsupported || []);
   // Banner/valour lines map into the trap-mine-banner contract now.
   // Overprepared (+1 trap cooldown use) stays unsupported: the engine
   // has no stored-use recharge queue for non-Vaal skill cooldowns.
-  // Doomsday (3.19 hex keystone) has no hexed-area/doom settlement
-  // channel, so its four lines stay unsupported and labelled, never
-  // folded into a generic curse bonus.
-  assert.equal(remaining.length, 2);
-  assert.ok(remaining.some(line => line.includes('Hexed Area')
-    && line.includes('maximum Doom')), remaining);
-  assert.ok(remaining.includes('Skills which Throw Traps have +1 Cooldown Use'));
+  // Doomsday (3.19 hex keystone) is wired through the Doom settlement
+  // in curse-gems.mjs, so its lines no longer stay unsupported.
+  assert.deepEqual(remaining,
+    ['Skills which Throw Traps have +1 Cooldown Use']);
+  // Generic curse/mark effect lines map to their own pools.
+  assert.deepEqual(passiveLineEffect('3% increased Effect of your Curses').stats,
+    {curseEffectPct: .03});
+  assert.deepEqual(passiveLineEffect('10% increased Effect of your Marks').stats,
+    {markEffectPct: .1});
 });
 
 test('passive line magnitudes parse from PoB text', () => {

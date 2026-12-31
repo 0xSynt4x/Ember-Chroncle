@@ -13,6 +13,7 @@ import {flaskBase, flaskChargesMax, flaskEffectScale,
 import {tinctureBase} from './tinctures.mjs';
 import {post319UniqueVersion} from '../data/version-exclusions.mjs';
 import {translatedLineText} from './equipment-text.mjs';
+import {hexRarityFactor} from '../combat/monster-mods.mjs';
 
 export const UNIQUE_FLASK_CHANCE = .02;
 // Whole-item pool exclusions: data stays importable/displayable, the
@@ -712,7 +713,7 @@ export function tickUniqueFlasks(s, stats, dt, ctx = {}) {
     }
     if (slot.curseAura && e?.hp > 0 && !ctx.hexproof) {
       e.curseGems ??= {};
-      const bossScale = e.isBoss ? .5 : 1;
+      const bossScale = hexRarityFactor(e);
       e.curseGems[slot.curseAura] = {
         until: slot.activeUntil, appliedAt: s.elapsed,
         duration: Math.max(0, slot.activeUntil - s.elapsed),

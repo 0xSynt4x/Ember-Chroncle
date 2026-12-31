@@ -170,7 +170,7 @@ const TALISMAN_ENCHANTS = [
     {globalCooldownRecovery: 20}],
   ['igniteImmune', 'Unaffected by Ignite', {igniteImmune: 100}],
   ['exert', 'Warcries Exert 1 additional Attack', {extraExerts: 1}, 'flat'],
-  ['markEffect', '30% increased Effect of your Marks', {curseEffectPct: 30}],
+  ['markEffect', '30% increased Effect of your Marks', {markEffectPct: 30}],
   ['maxEndurance', '+1 to Maximum Endurance Charges',
     {maxEnduranceCharges: 1}, 'flat'],
   ['maxPower', '+1 to Maximum Power Charges', {maxPowerCharges: 1}, 'flat'],

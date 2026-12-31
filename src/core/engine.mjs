@@ -34,7 +34,7 @@ import {strike as outgoing,incomingParts,shiftPhysicalDamage,enemyHitChannels,en
 import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
 import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
-import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseCritBonus,curseOnHitGains,curseOnKillGains,isCurseGem,alchemistGround,doomBlastBase,enemyCursed,enemyMarked} from '../skills/curse-gems.mjs';
+import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseEnemyAccuracyReduced,curseCritBonus,curseOnHitGains,curseOnKillGains,curseAilmentChance,curseAilmentFaster,curseExpirySlow,punishmentDebilitateSeconds,punishmentOverkillReflect,highestDoomHex,doomAt,isCurseGem,alchemistGround,doomBlastBase,enemyCursed,enemyMarked} from '../skills/curse-gems.mjs';
 import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
 import {newStrategy,validStrategy,restoreStrategy,decide} from '../game/strategy.mjs';
 import {restorePlans,forecastMeter} from './idle-plans.mjs';
@@ -412,6 +412,8 @@ function needsRefresh(s,stats){
   if(stats.targetOffenseConditionSignature!==undefined&&stats.targetOffenseConditionSignature!==targetOffenseSignature(s))return true;
   if(stats.recentChecks?.some(({key,seconds,active})=>active!==recently(s,key,seconds)))return true;
   if(stats.enemyCursedActive!==undefined&&stats.enemyCursedActive!==enemyCursed(s,s.enemy))return true;
+  if(stats.enemyAccuracyReduced!==undefined
+    &&Math.abs(stats.enemyAccuracyReduced-curseEnemyAccuracyReduced(s,s.enemy))>1e-9)return true;
   if(stats.deploymentSignature!==undefined&&stats.deploymentSignature!==deploymentSignatureOf(s))return true;
   if(stats.brandHalfActive!==undefined&&stats.brandHalfActive!==(s.deployments?.instances||[]).some(d=>d.kind==='brand'&&d.status==='active'&&d.duration>0&&s.elapsed-d.startedAt>=d.duration/2))return true;
   if(stats.brandAttachmentRampPct!==undefined&&stats.brandAttachmentRampPct!==brandAttachmentRampPct(s,stats))return true;
@@ -2968,8 +2970,10 @@ function calculateStats(s,inactiveEquipment={},context){
   result.accuracy*=Math.max(0,1-result.accuracyLessPct);
   result.arrowDancingProjectile=(s.enemy?.distance??30)>10;
   const evasionRatingForChance=result.evasionRating*(result.arrowDancing?(result.arrowDancingProjectile?2:.75):1);
+  result.enemyAccuracyReduced=curseEnemyAccuracyReduced(s,s.enemy);
   result.evasion+=1-hitChanceVsEvasion(
-    monsterBaseAccuracy(currentArea(s).level)*(result.sandBlind?.8:1),evasionRatingForChance);
+    monsterBaseAccuracy(currentArea(s).level)*(result.sandBlind?.8:1)*(1-result.enemyAccuracyReduced),
+    evasionRatingForChance);
   result.windDancerRecent=s.elapsed-(s.lastAttackHitAt??-10)<4;
   if(result.windDancer&&result.windDancerRecent)result.evasion*=1.1;
   if(isAttack&&!isMinion){
@@ -5402,7 +5406,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     const seconds=(fx.poisonDuration ?? 2)*duration
       *(1+stats.poisonDurationPct+(stats.ailmentDurationPct||0))
       *(1-(stats.poisonDurationLessPct||0))/(1+stats.poisonFaster);
-    let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale;
+    let poisonRate=stats.ailmentRates.poison*ailmentScale*baseCritScale*(1+curseAilmentFaster(s,e));
     if((triggeredPoison||vinedPoison)&&
         !ailmentEligibleAmount(stats,'poison',stats.damageParts)){
       // Panel rate only counts native poison types; a triggered spell
@@ -5451,14 +5455,15 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(alchemist?.causticPct)addAilment(e,'caustic',poisonRate*alchemist.causticPct/100,alchemist.duration*(1+(stats.skillDurationPct||0)));
   }
   const kineticismBleed=stats.kineticism&&isAttack&&skill.tags.includes('投射物');
-  const bleedChance=support.cannotBleed?0:skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance+(kineticismBleed?1:0)
+  const curseChance=curseAilmentChance(s,e);
+  const bleedChance=support.cannotBleed?0:skill.tags.includes('攻击')?Math.min(1,(fx.bleedChance||0)+support.bleedChance+stats.bleedChance+curseChance.bleed+(kineticismBleed?1:0)
     +(crit?stats.bleedChanceOnCrit||0:0)):0;
   let inflictedBleed=false;
   if(canAilment&&!damagingBlocked&&bleedChance>0&&stats.ailmentRates.bleed>0&&random(s)<bleedChance){
     const seconds=(fx.bleedDuration ?? 5)*duration
       *(1+stats.bleedDurationPct+(stats.ailmentDurationPct||0))
       *(1-(stats.bleedDurationLessPct||0))/(1+stats.bleedFaster);
-    let bleedRate=stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1);
+    let bleedRate=stats.ailmentRates.bleed*ailmentScale*baseCritScale*(stats.crimsonDance?.5:1)*(1+curseAilmentFaster(s,e));
     if(e.maimUntil>s.elapsed&&stats.bleedDamageVsMaimedPct){
       const pool=1+(stats.baseDamagePct||0)+(stats.bleedPct||0)+(stats.physicalPct||0)+(stats.dotPct||0);
       bleedRate*=(pool+stats.bleedDamageVsMaimedPct)/pool;
@@ -5499,7 +5504,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       freeze:s.playerAilments.freeze>0,shock:s.playerAilments.shock>0}:{};
     const sufferingInflicted={};
     const nativeIgnite=(stats.sourceSkillStats?.['base_chance_to_ignite_%']??0)/100;
-    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance),ignites=!stats.secretsOfSuffering&&canAilment&&!damagingBlocked&&!support.brutality
+    const igniteChance=Math.min(1,(fx.igniteChance??nativeIgnite)+support.igniteChance+stats.igniteChance+curseAilmentChance(s,e).ignite),ignites=!stats.secretsOfSuffering&&canAilment&&!damagingBlocked&&!support.brutality
       &&((stats.ailmentRates.ignite>0
       &&ailmentEligibleAmount(stats,'ignite',stats.damageParts)>0
       &&(ailmentCrit||igniteChance>0&&random(s)<igniteChance))||suffering.ignite);
@@ -5508,7 +5513,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         *(1+stats.igniteDurationPct+stats.elementalAilmentDurationPct+(stats.ailmentDurationPct||0))
         *(1-(stats.igniteDurationLessPct||0))/(1+stats.igniteFaster);
       const alreadyIgnited=e.ailments?.some(ailment=>ailment.kind==='ignite'&&ailment.rate>0&&ailment.remaining>0);
-      let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale;
+      let igniteRate=stats.ailmentRates.ignite*ailmentScale*baseCritScale*(1+curseAilmentFaster(s,e));
       if(suffering.ignite&&!(igniteRate>0)){
         // All damage counts toward the ignite base under Shared Suffering.
         const totalParts=Object.values(stats.damageParts).reduce((a,v)=>a+v,0);
@@ -5574,7 +5579,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     // Yoke of Suffering elemental, The Three Dragons fire). Critical
     // strikes with eligible damage shock inherently.
     const shockEligible=ailmentEligibleAmount(stats,'shock',stats.damageParts)>0;
-    const shockChance=(shockEligible ? stats.shockChance : 0)+(shock>0 ? .1 : 0)
+    const shockChance=(shockEligible ? stats.shockChance+curseAilmentChance(s,e).shock : 0)+(shock>0 ? .1 : 0)
       +(inherentNonDamaging&&shockEligible ? 1 : 0);
     if(!stats.secretsOfSuffering&&canAilment&&(suffering.shock||guaranteedShock||(shockChance>0&&random(s)<shockChance))){
       sufferingInflicted.shock=true;
@@ -5600,7 +5605,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     // Dragons lightning). Touch of Anguish / Painseeker remove the
     // inherent part.
     const freezeEligible=ailmentEligibleAmount(stats,'freeze',stats.damageParts)>0;
-    const freezeChance=(fx.freeze||0)+(freezeEligible?stats.freezeChance:0)
+    const freezeChance=(fx.freeze||0)+(freezeEligible?stats.freezeChance+curseAilmentChance(s,e).freeze:0)
       +(inherentNonDamaging&&!stats.critNoInherentFreeze&&freezeEligible?1:0)
       +(suffering.freeze?1:0);
     let froze=false;
@@ -6482,14 +6487,19 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     playerBleeding:(s.playerAilments?.bleeds||[]).length>0,
     onConsecratedGround:!!stats.onConsecratedGround}));
   if(crit)triggerUniqueOnslaught(s,'crit');
-  applyCurseGems(s,stats,'hit');
+  applyCurseGems(s,stats,'hit',{attack:isAttack});
   uniqueSystemsOnHit(s,stats,{critical:crit},uniqueStatesCtx(s,stats,{
-    applySocketedCurses:()=>applyCurseGems(s,stats,'hit'),
+    applySocketedCurses:()=>applyCurseGems(s,stats,'hit',{attack:isAttack}),
     dominantEater:stats.dominantEaterOfWorlds,
     sacrificeMinion:()=>{const unit=s.allies.units.find(u=>u.hp>0&&u.kind!=='totem');if(unit)unit.hp=0;}}));
   if(isAttack){const gains=curseOnHitGains(s,e);
     if((gains.life||gains.lifeLeech))s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+gains.life+actualDamage*gains.lifeLeech);
-    if(gains.mana||gains.manaLeech)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana+actualDamage*gains.manaLeech);}
+    if(gains.mana||gains.manaLeech)s.mana=Math.min(stats.manaCap,(s.mana||0)+gains.mana+actualDamage*gains.manaLeech);
+    if(s.charges.enabled){
+      if(gains.frenzyChargeChance&&random(s)<gains.frenzyChargeChance)grantSkillCharge(s.charges,'frenzy');
+      if(gains.enduranceChargeChance&&random(s)<gains.enduranceChargeChance)grantSkillCharge(s.charges,'endurance');
+      if(gains.powerChargeChance&&random(s)<gains.powerChargeChance)grantSkillCharge(s.charges,'power');
+    }}
   // Southbound: your hits can only kill frozen enemies.
   if(stats.hitsOnlyKillFrozen&&!(e.frozen>0)&&actualDamage>=e.hp)
     actualDamage=Math.max(0,e.hp-1);
@@ -6519,6 +6529,9 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
           *(crit?1+(stats.critStunDurationPct||0):1)
           *(1+(stats.twoHandStunDurationMorePct||0));
         if(stats.doubleStunDurationChance>0&&random(s)<Math.min(1,stats.doubleStunDurationChance))duration*=2;
+        {const gains=curseOnHitGains(s,e);
+         if(gains.doubleStunChance&&random(s)<gains.doubleStunChance)duration*=2;
+         if(gains.rageOnStun&&s.rage)s.rage.value=Math.min(stats.rageCap||50,(s.rage.value||0)+gains.rageOnStun);}
         if(duration>0){
           stunnedThisHit=true;
           e.stun=Math.max(e.stun||0,duration);
@@ -6557,6 +6570,18 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   drainHit(s,exert.warcries?.length?{...stats,exertedHit:1}:stats,actualDamage,breakdown?.physicalShare,breakdown,crit,skill.tags.includes('近战'));
   // Endless Hunger: 20% of overkill damage is leeched as life
   // (normal leech over time, life only).
+  // Punishment: overkill damage reflected to nearby allies (next pack
+  // in the single-target model) as physical damage.
+  if(mitigated>hpBeforeHit&&e.hp<=0){
+    const reflect=punishmentOverkillReflect(s,e);
+    if(reflect>0){
+      const amount=(mitigated-hpBeforeHit)*reflect;
+      if(s.pendingExplosion&&s.pendingExplosion.type==='physical')
+        s.pendingExplosion.amount+=amount;
+      else if(!s.pendingExplosion)s.pendingExplosion={amount,type:'physical'};
+      else (s.pendingExplosions??=[]).push({amount,type:'physical'});
+    }
+  }
   if(stats.overkillLeechPct&&mitigated>hpBeforeHit&&e.hp<=0)
     drainHit(s,{...stats,lifeLeech:stats.overkillLeechPct,physicalLifeLeech:0,
       lifeLeechOnCrit:0,fireLifeLeech:0,coldLifeLeech:0,lightningLifeLeech:0,
@@ -6669,11 +6694,16 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
       case 'consume-charges':
         for (const type of ['frenzy','power','endurance']) consumeCharges(s.charges,type,Math.max(0,Math.trunc(event[type] || 0)));
         break;
-      case 'consume-hex':
-        enemy.activeHexes = [];
-        for (const id of Object.keys(enemy.curseGems || {}))
-          if (CURSE_GEMS[id]?.kind !== 'mark') delete enemy.curseGems[id];
+      case 'consume-hex': {
+        const consumed = highestDoomHex(s, enemy);
+        if (consumed) {
+          if (consumed.entry.doomSupport)
+            (s.doomBlastQueue ??= []).push({curseId:consumed.id,
+              ...consumed.entry.doomSupport, doom:consumed.doom});
+          delete enemy.curseGems[consumed.id];
+        }
         break;
+      }
       case 'consume-shock':
         enemy.shock = 0;
         enemy.shockTime = 0;
@@ -6816,7 +6846,8 @@ function resolveDoomBlasts(s, stats, recordDamage) {
       + (stats.chaosPct || 0) + (stats.areaPct || 0);
     const crit = random(s) < base.critChance + (stats.spellCritFlat || 0)
       + base.critChance * .4 * s.charges.stacks.power.length;
-    const raw = avg * increased * (crit ? (stats.critMulti || 1.5) : 1);
+    const raw = avg * increased * (1 + base.morePer5Doom / 100 * (blast.doom || 0) / 5)
+      * (crit ? (stats.critMulti || 1.5) : 1);
     const amount = Math.min(s.enemy.hp,
       outgoing(s, s.enemy, raw, {chaos:1}, undefined, stats));
     if (amount > 0) {
@@ -8078,9 +8109,10 @@ function advanceGameLoop(s,seconds){
     // Rupture: bleeding expires 25% faster per stack.
     const ruptureExpire=1+.25*(e.ruptures||[])
       .filter(remaining=>remaining>0).length;
+    const expiryRate=1-curseExpirySlow(s,e);
     for(const effect of effects)
       effect.remaining=Math.max(0,effect.remaining
-        -dt*(effect.kind==='bleed'?ruptureExpire:1));
+        -dt*expiryRate*(effect.kind==='bleed'?ruptureExpire:1));
     if(e.ruptures?.length)
       e.ruptures=e.ruptures.map(remaining=>remaining-dt)
         .filter(remaining=>remaining>0);
@@ -8088,7 +8120,7 @@ function advanceGameLoop(s,seconds){
     e.ailments=(e.ailments||[]).filter(a=>a.remaining>0);
     if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
     const stunned=(e.stun||0)>0,chilled=(e.chillTime||0)>0;
-    e.stun=Math.max(0,(e.stun||0)-dt);e.chillTime=Math.max(0,(e.chillTime||0)-dt);e.shockTime=Math.max(0,(e.shockTime||0)-dt);
+    e.stun=Math.max(0,(e.stun||0)-dt*expiryRate);e.chillTime=Math.max(0,(e.chillTime||0)-dt*expiryRate);e.shockTime=Math.max(0,(e.shockTime||0)-dt*expiryRate);
     {const fx=monsterModEffects(e);
      const poisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
      // "Enemies Cursed by you have X% reduced Life Regeneration Rate":
@@ -8526,7 +8558,7 @@ function advanceGameLoop(s,seconds){
           }
         }
         const enemyRoll=stats.enemyHitUnluckyFlask?Math.min(.8+random(s)*.4,.8+random(s)*.4):stats.enemyHitLucky?Math.max(.8+random(s)*.4,.8+random(s)*.4):.8+random(s)*.4;
-        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*(e.debilitateUntil>s.elapsed?.9:1)*enemyRoll;
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(1-(stats.enemyDamageLessPct||0))*enemyRoll;
         const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease));
         if(crit)s.recentCritTakenAt=s.elapsed;
         const suppressed=hitChannels.spell&&stats.suppression>0&&(!spellBlock||stats.blockEffect>0)&&random(s)<stats.suppression;
@@ -8561,6 +8593,10 @@ function advanceGameLoop(s,seconds){
         // Defiance Banner: suppressed hits take flat less damage.
         const hitRaw=Math.max(0,raw-redirected-totemRedirect-masteryTotemShare
           +(suppressed?(stats.suppressedDamageTakenFlat||0):0));
+        // Punishment: the cursed enemy is debilitated when it hits.
+        if(hitRaw>0){const seconds=punishmentDebilitateSeconds(s,e);
+          if(seconds)e.debilitateUntil=Math.max(e.debilitateUntil||0,
+            s.elapsed+seconds);}
         let partsStats=stats;
         if(stats.defendDoubleArmourChance&&random(s)<stats.defendDoubleArmourChance){
           const doubled=(stats.armourForReduction||0)*2;

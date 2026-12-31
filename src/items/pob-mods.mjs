@@ -446,12 +446,10 @@ rule('+# metres to Melee Strike Range','meleeStrikeRange','近战打击范围');
 // lines to the old text must not turn a settled modifier unmapped.
 rule('#% increased Critical Strike Chance for Spells','spellCritChancePct','法术暴击率');
 rule('Gain # Life per Enemy Hit by Attacks','lifeOnHit','攻击击中回复生命');
-// 3.19 maximum Doom keeps its own value (+5/+10), same as the passive
-// side: there is no Doom settlement yet, so it must not be approximated
-// as curse effect; the note labels it as having no actual effect.
+// 3.19 maximum Doom keeps its own value (+5/+10), settled by the Doom
+// channel in curse-gems.mjs; never approximated as curse effect.
 statRules.set('Hexes you inflict have +# to maximum Doom',
-  {stat:'maxDoomBonus', label:'咒术最大末日值', scope:'global', scale:1,
-    note:'暂无实际效果：无末日值结算'});
+  {stat:'maxDoomBonus', label:'咒术最大末日值', scope:'global', scale:1});
 rule('Overwhelm #% Physical Damage Reduction','overwhelmPct','压倒物理减伤');
 rule('Hits with this Weapon Overwhelm #% Physical Damage Reduction',
   'overwhelmPct','本武器压倒物理减伤');

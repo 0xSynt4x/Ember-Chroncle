@@ -38,8 +38,8 @@ export const isOtherClassStart=(node,classId)=>
 // saved allocations and routes stay valid. The five post-3.19 keystones
 // (Arsenal of Vengeance, Bitter Frost, Bloodsoaked Blade, Roiling Tempest,
 // Voracious Flame) and the Glacial Cage notable are gone with the 3.19 tree;
-// Doomsday (43988, replaced by Hex Master after 3.19) has no engine channel
-// yet and stays marked unsupported below instead of pretending to work.
+// Doomsday (43988, replaced by Hex Master after 3.19) is wired through
+// the Doom settlement in curse-gems.mjs.
 // pobId: [id, effect, name, description, icon]
 const originalKeystones = {
   31961:['warrior-0-10','resoluteTechnique','坚毅之心','你的命中无法被闪避。永不造成暴击。','hammer'],
@@ -76,7 +76,7 @@ const cores = new Map(Object.entries(originalKeystones).map(([pobId,[id,effect,n
 const coreIcons = {
   ironWill:'book', ironGrip:'bow', painAttunement:'heart', preciseTechnique:'crosshair',
   unwaveringStance:'shield',
-  magebane:'spellGuard', mindOverMatter:'book', hexMaster:'ghost', wickedWard:'barrier',
+  magebane:'spellGuard', mindOverMatter:'book', wickedWard:'barrier',
 };
 const passiveEffects = {
   'pob-34098':['mindOverMatter'],
@@ -149,10 +149,13 @@ function localNode(source) {
     node.description += ' 心堤：受到击中伤害后，护盾先承受伤害，剩余部分的40%由可用魔力承担。';
   }
   if (node.pobId === 43988) {
-    // Doomsday: no hexed-area/doom settlement in the engine yet. Keep the
-    // original lines in unsupported and say so; do not fake an effect.
+    // Doomsday (3.19 keystone): self-cast hexes create a 1s hexed area;
+    // the hex gains no Doom during it, then jumps to maximum Doom.
+    // Settled in curse-gems.mjs via stats.doomsday.
+    delete node.unsupported;
     node.name = '末日审判';
-    node.description = '你亲自施放的咒术会在目标区域形成持续 1 秒的咒术区域；区域内的敌人被咒术影响且咒术不会过期，咒术不随时间获得末日值，区域结束时咒术获得至多最大末日值。（未结算：当前无咒术区域与末日值结算，本基石暂无效果。）';
+    node.effect = 'doomsday';
+    node.description = '你亲自施放的咒术会在目标区域形成持续 1 秒的咒术区域；区域内的敌人被咒术影响且咒术不会过期，咒术不随时间获得末日值，区域结束时咒术获得至多最大末日值。';
   }
   if (node.pobId === 56075) node.effect = 'eldritchBattery';
   const mapped = applyPassiveLineEffects(node);

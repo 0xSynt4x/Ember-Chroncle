@@ -1,6 +1,6 @@
 import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
-import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
+import {curseResistReduction,curseDamageTakenIncreased,curseFlatPhysicalTaken,curseFlatChaosTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
 import {monsterModEffects,empoweredElement} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
@@ -194,8 +194,8 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
     const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?.2:0;
-    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
-    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
+    const taken=(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,kind})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
+    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1);
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
   }
@@ -218,8 +218,9 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }});
   // Increased damage taken scales every channel, while elemental taken stays
   // limited to its matching types. The scaled parts feed leech and meter shares.
+  const isProjectile=stats?.skillTags?.includes('投射物');
   for(const type of Object.keys(result.parts)){
-    result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
+    result.parts[type]*=1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,isProjectile})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
     if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1.2;
@@ -230,7 +231,11 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }
   const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
-  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
+  const flatTaken=curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)
+    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'physical',isProjectile}))
+    +curseFlatChaosTaken(s,e)*(1-(result.reductions.chaos||0))
+    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}));
+  const dealt=result.rawTotal?amount*(sum/result.rawTotal)+flatTaken:0;
   if(breakdown&&sum){
     for(const [type,value] of Object.entries(result.parts)){
       const portion=value+(type==='chaos'?extra:0);
