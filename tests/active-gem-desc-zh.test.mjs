@@ -6,9 +6,9 @@ import {ACTIVE_GEM_DESC_ZH} from '../src/data/active-gem-desc-zh.mjs';
 
 // 2026-12-31 user decision: the 163 bulk-wired active gems get hand-written
 // real Chinese descriptions instead of tag-string placeholders.
-test('163 bulk active gems carry hand-written Chinese descriptions', () => {
+test('165 bulk active gems carry hand-written Chinese descriptions', () => {
   const entries = Object.entries(ACTIVE_GEM_DESC_ZH);
-  assert.equal(entries.length, 163);
+  assert.equal(entries.length, 165); // +General's Cry/Devouring Totem 2026-12-31
   for (const [id, description] of entries) {
     assert.ok(description.length >= 20, `${id} description too short`);
     assert.doesNotMatch(description, /[A-Za-z]{3,}/, `${id} description has English`);

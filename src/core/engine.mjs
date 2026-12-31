@@ -9,7 +9,7 @@ import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
 import {vaalBaseSkillId} from '../skills/vaal-base.mjs';
-import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, expireActiveEffects, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, expireActiveEffects, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount, liveActiveEffects} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -74,7 +74,8 @@ export const ascTree=s=>ASCENDANCY_TREES[ASC_POB_NAME[s.ascendancy]]||[];
 import {mapModValue} from '../game/map-risk.mjs';
 import {newPlayerAilments,enemyCritMultiplier,inflictPlayerAilment,inflictPlayerBleeding,tickPlayerAilments,validatePlayerAilments,playerAilmentEffect} from '../combat/player-ailments.mjs';
 import {newRecoup,tickRecoup,validateRecoup,lifeRecoveryLimit} from '../combat/recoup.mjs';
-import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,clearWarcryEffects} from '../skills/warcries.mjs';
+import {applyWarcryStats,warcryDamageTaken,exertWarcry,applyWarcryUseEffects,clearWarcryEffects,generalsWarriorCount,generalsDamageMultiplier} from '../skills/warcries.mjs';
+import {addCorpses,consumeResidentCorpses,ensureResidentCorpses} from '../combat/corpses.mjs';
 import {WARD_DELAY,survivalStats,paymentPool,paySkillCost,takeHit,drainHit,tickRecovery,tickFlaskCharges,tickFlaskRecovery,recoverLifeOnIgnite,tickDelayedLifeLoss,validateDelayedLifeLoss} from '../combat/survival.mjs';
 import {createLeechState,validateLeechState} from '../combat/leech.mjs';
 import {CLASS_RULES,WEAPON_TYPES} from './class-rules.mjs';
@@ -549,6 +550,8 @@ function hasLeechSource(s,stats,pool){
 }
 function reconcileMechanics(s){
   const stats=getStats(s),access=stats.mechanicAccess;
+  // Resident corpse pool bounds also apply to loaded saves.
+  if(s.allies)ensureResidentCorpses(s.allies,stats.additionalCorpses||0);
   if(!stats.wickedWard||s.barrier>=stats.barrierMax)delete s.rechargeStartedAt;
   if(s.enemy?.equilibrium&&!stats.elementalEquilibrium)delete s.enemy.equilibrium;
   if(access.orb){
@@ -4359,6 +4362,36 @@ function calculateStats(s,inactiveEquipment={},context){
       /Math.max(.1,result.interval||.5)*result.hitChance);
     result.phantomPanelCount=phantoms;
   }
+  // Corpse-explosion panel DPS (resident normal corpses): the corpse
+  // segment's fixed fire hit is a fraction of an ordinary monster's
+  // life at the current area, scaled by fire/area/generic/elemental
+  // increased and support more, settled through fire mitigation at
+  // the cast rate. Offline reads result.dps, so panel/live/offline
+  // share the resident-corpse number. Cremation's geyser cadence is
+  // priced as one explosion per cast (its projectile DPS rides the
+  // hit line above).
+  {
+    const permillage=result.sourceSkillStats
+      ?.corpse_explosion_monster_life_permillage_fire;
+    if(panelActive&&permillage>0){
+      const corpseLife=monsterStats(panelArea,false,
+        s.activeMap?0:s.riftTier).maxHp*(1+(result.corpseLifePct||0));
+      const corpsesPerCast=result.sourceSkillStats
+        ?.volatile_dead_base_number_of_corpses_to_consume??1;
+      const extraChance=(result.sourceSkillStats
+        ?.['detonate_dead_%_chance_to_detonate_additional_corpse']??0)/100;
+      const explosion=corpseLife*permillage/1000
+        *(corpsesPerCast+extraChance)
+        *(1+(result.damagePct||0)+(result.firePct||0)
+          +(result.areaPct||0)+(result.elementalDamagePct||0))
+        *support.hitMore*deployCount*deployDamageFactor
+        *(result.dotMitigation?.fire??1)
+        *(1+(result.enemyDamageTakenPct||0));
+      result.corpseExplosionDps=round(
+        explosion/Math.max(.001,deployInterval));
+      result.dps+=result.corpseExplosionDps;
+    }
+  }
   if(isMinion&&result.minionSpec){
     // Summon panel DPS is the minion army's own DPS at full capacity
     // (same spawn/action/damage formulas as live combat), settled
@@ -4648,6 +4681,18 @@ function spawnEnemy(s,player){
     s.clearProgress-=s.attackTimer;
   }
   if(s.smokeCloudUntil>s.elapsed)s.enemy.blindUntil=Math.max(s.enemy.blindUntil||0,s.smokeCloudUntil);
+  // Infernal Cry ash covers the pack while the cry buff lives (the
+  // fire-taken line already applies globally through stats), so a
+  // fresh pack inside the buff window explodes on death and triggers
+  // Combust like the pack present at cast time.
+  for(const effect of liveActiveEffects(s)){
+    if(effect.definitionId!=='pob-infernal-cry')continue;
+    const resolved=resolveActiveEffect(effect.definitionId,effect.level,
+      effect.quality,{power:effect.power??(isBoss?20:10)});
+    s.enemy.ashUntil=Math.max(s.enemy.ashUntil||0,effect.until);
+    s.enemy.infernalAshUntil=effect.until;
+    s.enemy.ashFireTakenPct=resolved?.stats.enemyAshFireTakenPct??0;
+  }
   // Focal Point mark transfer settles on the next enemy.
   if(s.pendingMarkTransfer){
     const {id,entry}=s.pendingMarkTransfer;
@@ -5633,7 +5678,13 @@ function killEnemy(s,stats,context){
     // maximum life as fire (per-member life in a pool pack).
     if(e.infernalAshUntil>s.elapsed){
       const life=e.pack&&e.pack.phase!=='leader'?e.pack.memberHp:e.maxHp;
-      const amount=life*.08;
+      const fraction=(GEM_LEVEL_DATA['pob-infernal-cry']?.constantStats
+        ?.['infernal_cry_%_max_life_as_fire_on_death']??8)/100;
+      // Secondary fire damage: fire/area/generic/elemental increased
+      // applies (not spell), same channel as Death Walk above.
+      const amount=life*fraction
+        *(1+(stats.damagePct||0)+(stats.firePct||0)+(stats.areaPct||0)
+          +(stats.elementalDamagePct||0));
       if(s.pendingExplosion&&s.pendingExplosion.type==='fire')
         s.pendingExplosion.amount+=amount;
       else if(!s.pendingExplosion)s.pendingExplosion={amount,type:'fire'};
@@ -6741,6 +6792,29 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=nu
     e.infernalAshUntil=effect.until;
     e.ashFireTakenPct=resolved?.stats.enemyAshFireTakenPct??0;
   }
+  // General's Cry: Mirage Warriors rise from resident corpses (not
+  // consumed) and use each linked melee attack skill once, at the
+  // gem's less-damage line, counting as exerted. Power counts the
+  // enemy pack plus 1 per resident normal corpse.
+  if(instance.definitionId==='pob-generals-cry'&&e?.hp>0){
+    const corpses=ensureResidentCorpses(s.allies,stats.additionalCorpses||0);
+    const warriors=generalsWarriorCount(power+corpses,corpses);
+    effect.warriors=warriors;
+    const group=equippedGemGroups(s).find(entry=>entry.active.some(
+      member=>member.instance?.id===instance.id));
+    const contexts=activeGemContexts(s);
+    for(const member of group?.active??[]){
+      if(!member.instance||member.instance.id===instance.id)continue;
+      const context=contexts.find(entry=>entry.instance.id===member.instance.id);
+      if(!context||!context.skill.tags.includes('攻击')
+        ||!context.skill.tags.includes('近战'))continue;
+      const {stats:warriorStats,support:warriorSupport}=
+        statsForGemContext(s,context);
+      for(let warrior=0;warrior<warriors&&s.enemy?.hp>0;warrior++)
+        withGemContext(s,context,()=>attackEnemy(s,warriorStats,
+          warriorSupport,null,undefined,{generalsCryLevel:level}));
+    }
+  }
   if(corrupting)applyCorruptedBlood(s,stats,corrupting,corrupting.warcryStacks);
   if(!autoexerted&&instance.definitionId==='pob-enduring-cry'&&s.charges?.enabled){
     const perCharge=GEM_LEVEL_DATA[instance.definitionId]?.constantStats
@@ -6811,6 +6885,12 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       hitMore:(support.hitMore || 1) * factor,
       deploymentDamageScale:(support.deploymentDamageScale || 1) * factor};
   }
+  if (deploymentPulse?.generalsCryLevel) {
+    const factor = generalsDamageMultiplier(deploymentPulse.generalsCryLevel);
+    support = {...support,
+      hitMore:(support.hitMore || 1) * factor,
+      deploymentDamageScale:(support.deploymentDamageScale || 1) * factor};
+  }
   if (deploymentPulse === 'mirage') {
     const member = groupSupportMember(gemCalculationContexts.get(s)?.group ?? {supports:[]}, [MIRAGE_ARCHER_ID]);
     if (member) support = {...support,
@@ -6832,10 +6912,10 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (!deploymentPulse && skill.id === BRAND_RECALL_ID) {
     return castBrandRecall(s, stats, support, recordDamage);
   }
-  // Deferred warcries (General's Cry) have no active-effect
-  // definition: the cast fails and pays nothing.
+  // Warcries without an active-effect definition cannot cast and
+  // pay nothing.
   if (!deploymentPulse && (skill.tags.includes('战吼')
-      || gemCalculationContexts.get(s)?.instance?.definitionId === 'pob-generals-cry')
+)
       && !isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId))
     return false;
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
@@ -7797,6 +7877,8 @@ function applyActiveEvents(s, stats, action, options, repeats, exert, pool) {
       case 'create-corpses':
         enemy.corpseCount = Math.min(event.limit ?? 10, (enemy.corpseCount ?? 0) + Math.max(0, Math.trunc(event.count || 0)));
         enemy.corpseLevel = event.level;
+        addCorpses(s.allies, Math.max(0, Math.trunc(event.count || 0)),
+          stats.additionalCorpses || 0);
         break;
       case 'consume-charges':
         for (const type of ['frenzy','power','endurance']) consumeCharges(s.charges,type,Math.max(0,Math.trunc(event[type] || 0)));
@@ -8111,6 +8193,8 @@ function automationCast(s, stats) {
         const definition = ACTIVE_EFFECT_DEFINITIONS[member.definition?.id];
         if (!definition) continue;
         const isWarcry = definition.kind === 'warcry';
+        if (hostId === 'pob-autoexertion'
+          && member.definition?.id === 'pob-generals-cry') continue;
         if (hostId === 'pob-autoexertion' ? !isWarcry
           : !['guard', 'buff', 'brand'].includes(definition.kind)) continue;
         if (guardOnCooldown(s, member.definition.id)) continue;
@@ -8888,6 +8972,19 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
         nextAt: s.elapsed + Math.max(.1, stats.interval || .5)});
   }
   s.pobActiveSkillState[instanceId] = action.state;
+  // Corpse skills consume at the original cadence (Detonate Dead 1,
+  // Volatile Dead 3, Cremation 1 per geyser/explosion segment, Vaal
+  // Detonate Dead up to 22): distinct corpse segments count once per
+  // repeat; the resident pool guarantees supply and replenishes.
+  const corpseSegments = new Set(action.segments
+    .filter(segment => segment.origin === 'corpse')
+    .map(segment => segment.corpseIndex ?? segment.index)).size;
+  if (corpseSegments > 0) {
+    consumeResidentCorpses(s.allies,
+      corpseSegments * Math.max(1, repeats.length),
+      stats.additionalCorpses || 0);
+    s.recent.consumeCorpse = s.elapsed;
+  }
   const {cast, entries} = scheduleActiveUse(s, action, options, repeats, exert, pool);
   settleActiveEntries(s, stats, support, cast, entries, recordDamage);
   applyActiveEvents(s, stats, action, options, repeats, exert, pool);
@@ -9296,12 +9393,36 @@ function advanceGameLoop(s,seconds){
       s.clusterSecondAcc=(s.clusterSecondAcc||0)+dt;
       while(s.clusterSecondAcc>=1){
         s.clusterSecondAcc-=1;
-        if(stats.discipleOfKitava&&(s.allies?.corpses||0)>0){
-          s.allies.corpses-=1;
+        if(stats.discipleOfKitava){
+          consumeResidentCorpses(s.allies,1,stats.additionalCorpses||0);
           s.recent.consumeCorpse=s.elapsed;
           s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
             s.playerHp+stats.fullLife*(stats.corpseConsumeRecoverPct||.05));
           s.mana=Math.min(stats.manaCap,(s.mana||0)+stats.maxMana*(stats.corpseConsumeRecoverPct||.05));
+        }
+        // Devouring Totem: each live totem consumes a resident corpse
+        // per second while life or mana is missing, leeching the
+        // level-row life/mana (recovery-rate scaled, capped at the
+        // missing pool; idle abstraction settles the leech at once).
+        for(const deployment of s.deployments?.instances??[]){
+          if(deployment.kind!=='totem'||deployment.status!=='active')continue;
+          const definitionId=deployment.definitionId
+            ??s.gemInstances?.[deployment.sourceId]?.definitionId;
+          if(definitionId!=='pob-devouring-totem')continue;
+          if(s.playerHp>=lifeRecoveryLimit(s,stats)
+            &&s.mana>=stats.manaCap)continue;
+          const rows=GEM_LEVEL_DATA[definitionId]?.levelRows??[];
+          const row=rows[Math.max(0,Math.min(rows.length-1,
+            (deployment.level??20)-1))];
+          const life=row?.statValues?.corpse_consumption_life_to_gain;
+          const mana=row?.statValues?.corpse_consumption_mana_to_gain;
+          if(!Number.isFinite(life)||!Number.isFinite(mana))continue;
+          consumeResidentCorpses(s.allies,1,stats.additionalCorpses||0);
+          s.recent.consumeCorpse=s.elapsed;
+          s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
+            s.playerHp+life*(stats.lifeRecoveryMod??1));
+          s.mana=Math.min(stats.manaCap,
+            (s.mana||0)+mana*(stats.manaRecoveryMod??1));
         }
         if(stats.graspingVinesPerSecond)
           s.graspingVines=Math.min(10,(s.graspingVines||0)+stats.graspingVinesPerSecond);
@@ -12065,6 +12186,8 @@ export function deserializeGame(text){
   restored=getStats(raw);
   syncAllies(raw,restored);
   validateAllyLimits(raw,restored);
+  // Resident corpse pool bounds on load (old saves may hold 0..1000).
+  ensureResidentCorpses(raw.allies,restored.additionalCorpses||0);
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
   syncInventoryLimit(raw);if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
   if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;

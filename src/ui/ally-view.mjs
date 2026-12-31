@@ -207,7 +207,8 @@ function triggerLine(s,source,capacity,now,stats){
   const soulCost=Number(source.effect?.soulCost??source.gem?.pob?.levelRows?.[0]?.cost?.Soul??50);
   const soulCharges=Number(allies.soulCharges||0);
   if(!vaalFallback&&trigger==='vaal-cast'&&soulCharges<soulCost)missing.push('瓦尔灵魂 '+soulCharges+'/'+soulCost);
-  if((source.effect?.corpseProxy?.required||requirements.some(item=>item.includes('corpse')))&&Number(allies.corpses||0)<1)missing.push('附近尸体');
+  // Resident normal corpses (2026-12-31): corpse requirements are
+  // always met, never a missing-requirement wait.
   const minionSpec=stats.minionSpec||source.effect;
   if(requirements.includes('equipment-item')&&!minionEquipmentFor(s,minionSpec,stats))missing.push('可幻化装备');
   const requiresRangedWeapon=requirements.includes('ranged-weapon-item-or-lingering-blade');

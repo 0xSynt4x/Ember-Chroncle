@@ -161,10 +161,12 @@ test('Disciple of Kitava：消耗灵柩回复，未消耗时承伤总增', () =>
   advanceGame(s, .25);
   assert.ok(getStats(s).clusterDamageTakenMoreFactor > 1, '未消耗灵柩承伤总增');
   s.allies.corpses = 3;
+  const consumedBefore = s.allies.corpsesConsumed;
   s.playerHp = Math.floor(getStats(s).maxHp / 2);
   const hpBefore = s.playerHp;
   advanceGame(s, 1.25);
-  assert.ok(s.allies.corpses < 3, '应消耗灵柩');
+  assert.ok(s.allies.corpsesConsumed > consumedBefore, '应消耗灵柩');
+  assert.ok(s.allies.corpses >= 5, '常驻灵柩补回下限');
   assert.ok(s.playerHp > hpBefore, '消耗灵柩应回复生命');
   assert.equal(getStats(s).clusterDamageTakenMoreFactor, 1);
 });

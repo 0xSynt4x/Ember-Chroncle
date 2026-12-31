@@ -110,8 +110,24 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
     effects: [['divine_cry_critical_strike_chance_+%_per_5_power_up_to_cap%', 'const', 'critChancePct', 0.01, 3],
       ['divine_cry_additive_spell_damage_modifiers_apply_to_attack_damage_at_%_value_per_5_power_up_to_150%', 'const', 'battlemageSpellApplyPct', 0.01, 6]],
     unsupported: []},
-  // General's Cry is user-deferred (gem-scope DEFERRED_EFFECTS): no
-  // definition here, so it cannot cast and a failed cast pays nothing.
+  'pob-generals-cry': {name: '将军战吼', kind: 'warcry',
+    // Summons Mirage Warriors from corpses: 2 corpses per 5 power
+    // (minimum 1), maximum 5 warriors (constantStats
+    // spiritual_cry_doubles_summoned_per_5_MP /
+    // maximum_number_of_spiritual_cry_warriors); corpses are not
+    // consumed. Warriors use linked melee attack skills once at
+    // 45%->36% less damage (levels 1->20, 3.19) and count as exerted;
+    // the engine settles the warrior attacks at cast time on the
+    // resident corpse pool (combat/corpses.mjs).
+    effects: [],
+    unsupported: []},
+  'pob-devouring-totem': {name: '吞噬图腾', kind: 'totem', devouring: true,
+    // Totem lasts 8s (base_totem_duration); while the player is
+    // missing life or mana it consumes a nearby corpse each second,
+    // leeching the level-row life/mana to the player (engine tick on
+    // the resident corpse pool).
+    effects: [],
+    unsupported: ['base_totem_range 吞噬范围，单遭遇不建模距离']},
   'pob-vengeful-cry': {name: '复仇战吼', kind: 'warcry',
     effects: [['rage_warcry_maximum_rage_+', 'const', 'maxRageBonus', 1]],
     ragePerSecondStat: 'rage_warcry_gain_X_rage_per_minute_per_5_monster_power_max_25_power',
@@ -644,7 +660,7 @@ export function validateActiveEffects(state) {
         'stageHealth','drainRate','drainUntil','addedLightning','manaConsumed']
         .some(key => effect[key] !== undefined
           && (!Number.isFinite(effect[key]) || effect[key] < 0))
-      || ['stage','maxStages','enduranceCharges'].some(key =>
+      || ['stage','maxStages','enduranceCharges','warriors'].some(key =>
         effect[key] !== undefined
         && (!Number.isInteger(effect[key]) || effect[key] < 0 || effect[key] > 100))
       || (effect.explodeEachHit !== undefined && typeof effect.explodeEachHit !== 'boolean')) {
