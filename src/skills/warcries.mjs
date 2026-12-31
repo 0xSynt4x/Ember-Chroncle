@@ -95,13 +95,12 @@ export function applyWarcryStats(s, r) {
 // Enemies taunted by your warcry take increased damage (ascendancy);
 // Intimidating Cry's taunt adds 10% against attacks.
 export function warcryDamageTaken(s, enemy, r, isAttack) {
-  const taunt = enemy?.threat?.taunt;
-  if (!taunt || taunt.kind !== 'player' || taunt.until <= s.elapsed) return 0;
-  const live = liveWarcryEffects(s);
-  if (!live.length) return 0;
+  // Taunt from a warcry lasts its own 3s window (scaled by taunt
+  // duration), independent of the buff duration; intimidate and the
+  // ascendancy taunt bonus ride that window.
+  if (!(enemy?.warcryTauntUntil > s.elapsed)) return 0;
   return (r.warcryTauntDamageTaken ?? 0)
-    + (isAttack && live.some(effect => effect.definitionId === 'pob-intimidating-cry')
-      ? .1 : 0);
+    + (isAttack && enemy.intimidateUntil > s.elapsed ? .1 : 0);
 }
 
 // Original exert eligibility: melee attacks only; Vaal and
@@ -129,13 +128,16 @@ export function canExert(definitionId, skill) {
 // exerted-attack increased pool itself applies once, not per cry.
 // Deidbell's not-count roll is per attack: on success no cry spends.
 export function exertWarcry(s, r, skill, support, rng = Math.random) {
-  const none = {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []};
+  const none = {doubleDamage: false, increased: 0, moreDamage: 1, warcries: [],
+    packExtra: 0, combustLevel: 0, corruptingCry: null};
   if (r.warcryCannotExertTravel && skill?.tags.includes('位移')) return none;
   const entries = exertPool(s)
     .filter(entry => canExert(entry.definitionId, skill));
   if (!entries.length) return none;
+  const seismic = entries.find(entry => entry.definitionId === 'pob-seismic-cry');
+  const seismicUsed = seismic ? (seismic.used || 0) : 0;
   if (!(r.exertNotCountChance > 0 && rng() < r.exertNotCountChance))
-    for (const entry of entries) entry.left--;
+    for (const entry of entries) { entry.left--; entry.used = (entry.used || 0) + 1; }
   const warcries = [...new Set(entries.map(entry => entry.definitionId))];
   // Rattling Bellow: exerted attacks chance to deal double damage
   // (Intimidating Cry exerts already always double).
@@ -147,12 +149,32 @@ export function exertWarcry(s, r, skill, support, rng = Math.random) {
     increased += r[`exertedAttackDamage:${id}`] ?? 0;
   // War Bringer: 50% more attack damage applies to exerted attacks
   // only, while a rage sacrifice is inside the recent window.
-  const moreDamage = r.warcryRageSacrifice
+  let moreDamage = r.warcryRageSacrifice
     && warBringerSacrificedRecently(s) ? 1.5 : 1;
+  // Rallying Cry: exerted attacks deal 5% more damage per nearby
+  // ally, up to 5 allies (pack abstraction: living ally units).
+  if (warcries.includes('pob-rallying-cry')) {
+    const allies = (s.allies?.units ?? []).filter(unit => unit.hp > 0).length;
+    moreDamage *= 1 + .05 * Math.min(5, allies);
+  }
+  // Seismic Cry exerted slams: 30% increased area, +30% per previous
+  // exerted slam; Ancestral Cry exerted strikes hit 2 additional
+  // enemies. Both fold into the pack spread at the area weight.
+  let packExtra = 0;
+  if (seismic) packExtra += (.3 + .3 * seismicUsed) * .5;
+  if (warcries.includes('pob-ancestral-cry')) packExtra += 2 * .25;
+  // Infernal Cry exerted attacks trigger Combust on ash-covered
+  // enemies (engine settles the triggered hit).
+  const infernal = entries.find(entry => entry.definitionId === 'pob-infernal-cry');
+  const combustLevel = infernal ? (infernal.level || 20) : 0;
+  // Corrupting Cry support: first exerted attack applies corrupted
+  // blood (snapshot taken at cast from the linked support).
+  const corruptingCry = entries.find(entry => entry.corruptingCry)?.corruptingCry ?? null;
   // Echoes of Creation sacrifice settles once per exerted attack in
   // uniqueSystemsOnSkillUse, keyed by this cry list (no double fire).
   s.pendingExertWarcries = warcries;
-  return {doubleDamage, increased, moreDamage, warcries};
+  return {doubleDamage, increased, moreDamage, warcries, packExtra,
+    combustLevel, corruptingCry};
 }
 
 // Death / sandbox reset: warcry buffs and exerts do not carry over.

@@ -69,6 +69,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   // Crushed: 15% reduced physical damage reduction while crushedUntil
   // runs (same floor-at-zero model as Poacher's Mark above).
   let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)-cursePhysicalReductionLess(s,e)
+    +(stats?.enemyPhysicalReductionPct||0)
     -(e?.crushedUntil>s.elapsed?.15:0));
   // Overwhelm subtracts percentage points from the TOTAL enemy physical
   // damage reduction (armour + additional, after the 75% monster cap)
@@ -193,7 +194,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
-    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?.2:0;
+    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?(e.ashFireTakenPct??.2):0;
     const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp:1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
@@ -222,7 +223,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
-    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1.2;
+    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1 + (e.ashFireTakenPct ?? .2);
     if (type === 'physical') {
       result.parts[type] *= 1 + prideRamp;
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);

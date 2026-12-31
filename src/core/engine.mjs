@@ -8,7 +8,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,p
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem, castActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -2671,6 +2671,10 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.cannotRegenerateMana)result.manaRegen=0;
   applyVaalBuffStats(s,result);
   applyActiveEffectStats(s,result);
+  // Battlemage's Cry: increases to spell damage apply to attack
+  // damage at the buff's value (attack contexts only).
+  if(isAttack&&result.battlemageSpellApplyPct)
+    result.damagePct+=result.spellDamagePct*Math.min(1.5,result.battlemageSpellApplyPct);
   applyRejuvenationTotemStats(s,result);
   if(shieldDefences&&result.shieldDefencesPct){
     for(const key of ['armor','evasionRating','energyShield'])result[key]+=shieldDefences[key]*result.shieldDefencesPct;
@@ -2684,6 +2688,12 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.armorMorePct)result.armor*=1+result.armorMorePct;
   result.energyShield*=1+(result.solipsism?0:result.intelligence*.002)+result.energyShieldPct;
   const support=supportBonuses(s,result),map=mapBonuses(s);
+  // Supports that make the skill cost life instead of mana
+  // (Corrupting Cry, Lifetap): move the computed cost to life.
+  if(support.cost?.payLife&&result.manaCost>0){
+    result.skillLifeCost=(result.skillLifeCost||0)+result.manaCost;
+    result.manaCost=0;result.gemManaCost=0;
+  }
   if(support.manaRegenPct)result.manaRegen*=1+support.manaRegenPct;
   // Onslaught Support (3.19) procs read from stats at kill/hit time;
   // its quality speed is global attack + cast speed.
@@ -4560,7 +4570,9 @@ function reconcilePack(s,stats){
   const e=s.enemy,pack=e?.pack;
   if(!pack||pack.size<=1)return;
   const aliveBefore=pack.alive;
-  const mult=packMultiplier(stats,supportBonuses(s,stats));
+  const mult=Math.min(2.5,packMultiplier(stats,supportBonuses(s,stats))
+    +(s.pendingExertPackExtra||0));
+  s.pendingExertPackExtra=0;
   const dealt=Math.max(0,(pack.lastHp??e.hp)-e.hp);
   // Far Shot barrage no-spread: the extra-projectile share that would
   // have spread to the pack lands on the current target as extra hits
@@ -4795,6 +4807,21 @@ function killEnemy(s,stats,context){
       if(stored>0)explode(1,stored/Math.max(1,e.maxHp),'physical');
     }
     explode(1,stats.explodeOnAnyKillFireLifePct||0,'fire');
+    // Infernal Cry: ash-covered enemies explode on death for 8% of
+    // maximum life as fire (per-member life in a pool pack).
+    if(e.infernalAshUntil>s.elapsed){
+      const life=e.pack&&e.pack.phase!=='leader'?e.pack.memberHp:e.maxHp;
+      const amount=life*.08;
+      if(s.pendingExplosion&&s.pendingExplosion.type==='fire')
+        s.pendingExplosion.amount+=amount;
+      else if(!s.pendingExplosion)s.pendingExplosion={amount,type:'fire'};
+      else{
+        s.pendingExplosions??=[];
+        const existing=s.pendingExplosions.find(pending=>pending.type==='fire');
+        if(existing)existing.amount+=amount;
+        else s.pendingExplosions.push({amount,type:'fire'});
+      }
+    }
     if(playerKill&&stats.fungalGroundStationary)
       explode(1,stats.explodeOnFungalKillChaosLifePct||0,'chaos');
     if(playerKill&&e.shockTime>0)
@@ -5761,20 +5788,71 @@ function warcryPowerFor(s,stats){
   return Math.max(stats.warcryMinimumPower||0,stats.warcryInfinitePower?30
     :Math.floor((s.enemy?.isBoss?20:10)*(1+(stats.warcryPower||0))));
 }
-function castWarcry(s,stats,instance,level,quality,{autoexerted=false}={}){
+function applyCorruptedBlood(s,stats,rule,stacks){
+  const e=s.enemy;
+  if(!e||e.hp<=0||!rule||!(stacks>0))return;
+  e.ailments??=[];
+  const scale=1+(stats.damagePct||0)+(stats.physicalPct||0)+(stats.dotPct||0);
+  for(let i=0;i<stacks;i++){
+    const existing=e.ailments.filter(a=>a.kind==='corrupted-blood');
+    if(existing.length>=10){
+      const oldest=existing.reduce((a,b)=>a.remaining<b.remaining?a:b);
+      e.ailments.splice(e.ailments.indexOf(oldest),1);
+    }
+    e.ailments.push({kind:'corrupted-blood',damageType:'physical',
+      rate:rule.dps*scale,remaining:rule.durationMs/1000});
+  }
+}
+function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=null}={}){
   const e=s.enemy;
   const power=warcryPowerFor(s,stats);
+  const main=stats.mainHandDamage||{};
+  const weaponDamage={
+    physical:[Math.max(0,(main.damage||0)-(main.physicalSpread||0)),
+      (main.damage||0)+(main.physicalSpread||0)],
+    fire:[main.attackFireMin||0,main.attackFireMax||0],
+    cold:[main.attackColdMin||0,main.attackColdMax||0],
+    lightning:[main.attackLightningMin||0,main.attackLightningMax||0],
+    chaos:[main.attackChaosMin||0,main.attackChaosMax||0],
+  };
+  const corrupting=support?.corruptingCry?{
+    dps:support.corruptingCry.dps,
+    durationMs:support.corruptingCry.durationMs,
+    warcryStacks:support.corruptingCry.warcryStacks,
+    exertedStacks:support.corruptingCry.exertedStacks,
+  }:null;
   const effect=castActiveEffect(s,instance,level,quality,
     {boss:Boolean(e?.isBoss),power,mana:s.mana,autoexerted,
       extraExerts:stats.extraExerts||0,
-      durationFactor:(stats.skillDurationFactor??1)*(1+(stats.warcryDuration||0)),
+      buffEffect:stats.warcryBuffEffect||0,weaponDamage,
+      corruptingCry:corrupting,
+      // Duration channels: support more/less + increased skill/warcry
+      // duration (passives/gear) + mastery more/less factor.
+      durationFactor:(support?.duration??1)
+        *(1+(stats.skillDurationPct||0)+(stats.warcryDuration||0))
+        *(stats.skillDurationFactor??1),
       cooldownRecovery:stats.globalCooldownRecovery||0});
   if(!effect)return null;
   if(effect.manaConsumed){s.mana=Math.max(0,s.mana-effect.manaConsumed);noteManaSpent(s,effect.manaConsumed);}
   const duration=Math.max(0,effect.until-s.elapsed);
-  if(e?.hp>0)applyTaunt(e,{kind:'player'},s.elapsed,duration);
-  if(e?.hp>0&&stats.warcryTauntIntimidates)
-    e.intimidateUntil=Math.max(e.intimidateUntil||0,s.elapsed+duration);
+  // Taunt is its own 3s debuff scaled by taunt duration, not the
+  // buff duration.
+  const tauntDuration=3*(1+(stats.tauntDurationPct||0));
+  if(e?.hp>0){
+    applyTaunt(e,{kind:'player'},s.elapsed,tauntDuration);
+    e.warcryTauntUntil=s.elapsed+tauntDuration;
+    if(stats.warcryTauntIntimidates
+      ||instance.definitionId==='pob-intimidating-cry')
+      e.intimidateUntil=Math.max(e.intimidateUntil||0,s.elapsed+tauntDuration);
+  }
+  // Infernal Cry covers enemies in ash for the buff duration.
+  if(instance.definitionId==='pob-infernal-cry'&&e?.hp>0){
+    const resolved=resolveActiveEffect(instance.definitionId,level,quality,{power});
+    e.ashUntil=Math.max(e.ashUntil||0,effect.until);
+    e.infernalAshUntil=effect.until;
+    e.ashFireTakenPct=resolved?.stats.enemyAshFireTakenPct??0;
+  }
+  if(corrupting)applyCorruptedBlood(s,stats,corrupting,corrupting.warcryStacks);
   if(!autoexerted&&instance.definitionId==='pob-enduring-cry'&&s.charges?.enabled){
     const perCharge=GEM_LEVEL_DATA[instance.definitionId]?.constantStats
       ?.endurance_charge_granted_per_X_monster_power_during_endurance_warcry||10;
@@ -5782,7 +5860,7 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false}={}){
       Math.floor(power/perCharge));
     for(let i=0;i<gain;i++)grantSkillCharge(s.charges,'endurance');
   }
-  applyWarcryUseEffects(s,stats,power,duration,()=>random(s),{autoexerted});
+  applyWarcryUseEffects(s,stats,power,tauntDuration,()=>random(s),{autoexerted});
   if(stats.warcryLifeCostPct)
     s.playerHp=Math.max(1,s.playerHp-stats.fullLife*stats.warcryLifeCostPct);
   // War Bringer settles per cast event (first cast included):
@@ -5857,9 +5935,20 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     s.actionCount++; e.actions = (e.actions || 0) + 1;
     return true;
   }
+  // Deferred warcries (General's Cry) have no active-effect
+  // definition: the cast fails and pays nothing.
+  if (!deploymentPulse && (skill.tags.includes('战吼')
+      || gemCalculationContexts.get(s)?.instance?.definitionId === 'pob-generals-cry')
+      && !isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId))
+    return false;
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
+    // Failed casts pay nothing: preflight before mana/charges.
+    if (!canCastActiveEffect(s, context.instance,
+      stats.gemLevel ?? context.instance.level,
+      context.instance.quality + context.qualityBonus,
+      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10})) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     let endurance = 0;
     if (skill.id === 'pob-immortal-call' && s.charges?.enabled) {
@@ -5869,7 +5958,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
       const effect = castWarcry(s, stats, context.instance,
         stats.gemLevel ?? context.instance.level,
-        context.instance.quality + context.qualityBonus);
+        context.instance.quality + context.qualityBonus, {support});
       if (!effect) return false;
       s.actionCount++;
       if (e) e.actions = (e.actions || 0) + 1;
@@ -5878,7 +5967,9 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
       {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana,
-        durationFactor: stats.skillDurationFactor ?? 1,
+        durationFactor: (support?.duration ?? 1)
+          * (1 + (stats.skillDurationPct || 0))
+          * (stats.skillDurationFactor ?? 1),
         cooldownRecovery: stats.globalCooldownRecovery || 0});
     if (!effect) return false;
     if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
@@ -6126,7 +6217,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
       if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
     }
-    if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
+    if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); battlemageTriggerCast(s, recordDamage, exert); summonMirageArcher(s, stats); }
     if (!deploymentPulse) flushManaforged(s, recordDamage);
     if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
     maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse);
@@ -6200,7 +6291,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (isAttack && skill.tags.includes('近战') && e.hp <= 0) fireTrigger(s, 'meleeKill', recordDamage);
     if (skill.tags.includes('引导')) fireTrigger(s, 'channel', recordDamage);
   }
-  if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); summonMirageArcher(s, stats); }
+  if (isAttack && !deploymentPulse) { spellslingerCast(s, recordDamage); battlemageTriggerCast(s, recordDamage, exert); summonMirageArcher(s, stats); }
   if (!deploymentPulse) flushManaforged(s, recordDamage);
   if (!deploymentPulse) noteCastIntensity(s,stats,support,skill);
   maybeTawhoa(s,stats,support,skill,recordDamage,deploymentPulse);
@@ -6255,6 +6346,8 @@ function settleCombatHit(s, stats, support, skill, recordDamage, {hit, weaponHan
   if(stats.tripleDamageChance>0&&random(s)<stats.tripleDamageChance)multiplier*=3;
   if(exert.increased)multiplier*=1+exert.increased/stats.globalIncrease;
   if(exert.moreDamage&&exert.moreDamage!==1)multiplier*=exert.moreDamage;
+  if(exert.packExtra&&hit===0)
+    s.pendingExertPackExtra=(s.pendingExertPackExtra||0)+exert.packExtra;
   multiplier*=1+warcryDamageTaken(s,e,stats,isAttack);
   // Ruthless: every third use of the skill hits much harder.
   if(support.ruthless&&actionCount%3===0){
@@ -6484,6 +6577,33 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   if(stats.hitsOnlyKillFrozen&&!(e.frozen>0)&&actualDamage>=e.hp)
     actualDamage=Math.max(0,e.hp-1);
   e.hp=Math.max(0,e.hp-actualDamage);const hitFloatEvent=recordDamage(e,'direct',actualDamage);if(crit&&hitFloatEvent)hitFloatEvent.crit=true;
+  // Corrupting Cry support: first exerted attack hit applies
+  // corrupted blood stacks.
+  if(hit===0&&exert.corruptingCry)
+    applyCorruptedBlood(s,stats,exert.corruptingCry,exert.corruptingCry.exertedStacks);
+  // Infernal Cry: exerted attacks trigger Combust on ash-covered
+  // enemies - a triggered melee hit at the cry level's base
+  // multiplier (158% effectiveness at level 20), 60% of physical
+  // damage converted to fire.
+  if(hit===0&&exert.combustLevel&&e.hp>0&&e.infernalAshUntil>s.elapsed){
+    const combustLevel=Math.min(40,exert.combustLevel);
+    const combustMultiplier=combustLevel<=9?1+.0375*(combustLevel-1)
+      :combustLevel<=30?1.3+.025*(combustLevel-9)
+      :1.55+.0125*(combustLevel-30);
+    const totalParts=Object.values(hitParts).reduce((a,v)=>a+v,0)||1;
+    const combustParts={...hitParts,
+      physical:(hitParts.physical||0)*.4,
+      fire:(hitParts.fire||0)+(hitParts.physical||0)*.6};
+    const combustRaw=stats.damage*combustMultiplier*damageRoll
+      *(crit?critFactor:1)*(support.hitMore||1);
+    const combustDealt=Math.min(e.hp,
+      outgoing(s,e,combustRaw,combustParts,undefined,hitStats,undefined,false,0,undefined,true,crit));
+    if(combustDealt>0){
+      e.hp=Math.max(0,e.hp-combustDealt);
+      recordDamage(e,'direct',combustDealt);
+      actualDamage+=combustDealt;
+    }
+  }
   let hitDealt=actualDamage;
   if(e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
     s.recent.cull=s.elapsed;
@@ -6884,6 +7004,38 @@ function spellslingerCast(s, recordDamage) {
   }
 }
 
+// Battlemage's Cry: exerted attacks trigger a supported spell linked
+// to the cry (no mana cost, once per exerted attack).
+function battlemageTriggerCast(s, recordDamage, exert) {
+  if (!exert?.warcries?.includes('pob-battlemages-cry')) return;
+  if (!s.enemy || s.enemy.hp <= 0) return;
+  const groups = equippedGemGroups(s).filter(group =>
+    group.active.some(member => member.definition?.id === 'pob-battlemages-cry'
+      && member.instance));
+  const contexts = activeGemContexts(s);
+  for (const group of groups) {
+    for (const member of group.active) {
+      if (member.definition?.id === 'pob-battlemages-cry' || !member.instance) continue;
+      const context = contexts.find(entry => entry.instance.id === member.instance.id);
+      if (!context || !context.skill.tags.includes('法术')) continue;
+      if (!POB_ACTIVE_DAMAGE_REGISTRY[context.skill.id]) continue;
+      const {stats, support} = statsForGemContext(s, context);
+      withGemContext(s, context, () => {
+        const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
+        const options = encounterOptions(s, stats, context.skill, support, corpseLife, () => random(s));
+        options.deploymentPulse = 'triggered';
+        const action = resolveActiveUse(context.skill.id, options);
+        if (!action.needs.length) {
+          executeActiveUse(s, stats, support, action, options, [1],
+            {doubleDamage:false,increased:0,moreDamage:1,warcries:[],packExtra:0,combustLevel:0,corruptingCry:null},
+            null, recordDamage);
+        }
+      });
+      if (s.enemy.hp <= 0) return;
+    }
+  }
+}
+
 // Automation / Autoexertion: linked instant spells (Automation, no
 // reservation, 150% cost multiplier, reduced cooldown recovery) and
 // linked warcries (Autoexertion, 20% reservation per warcry charged in
@@ -6919,7 +7071,9 @@ function automationCast(s, stats) {
         // stored-use capacity all match the manual pipeline.
         const context = activeGemContexts(s)
           .find(entry => entry.instance.id === member.instance.id);
-        const memberStats = context ? statsForGemContext(s, context).stats : stats;
+        const memberContext = context ? statsForGemContext(s, context) : null;
+        const memberStats = memberContext ? memberContext.stats : stats;
+        const memberSupport = memberContext ? memberContext.support : null;
         const level = memberStats.gemLevel ?? member.instance.level;
         const hostRecovery = (hostId === 'pob-automation'
           ? automationCooldownRecoveryPct(hostLevel) + quality * .25
@@ -6978,15 +7132,21 @@ function automationCast(s, stats) {
         const costStats = {...stats, manaCost: cost};
         const pool = paymentPool(s, costStats, false);
         if (!pool) continue;
+        if (!canCastActiveEffect(s, member.instance, level,
+          member.instance.quality + (member.qualityBonus || 0),
+          {boss: Boolean(s.enemy?.isBoss),
+            power: s.enemy?.isBoss ? 20 : 10})) continue;
         paySkillCost(s, costStats, pool);
         const effect = isWarcry
           ? castWarcry(s, memberStats, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
-              {autoexerted: true})
+              {autoexerted: true, support: memberSupport})
           : castActiveEffect(s, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
               {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana,
-                durationFactor: stats.skillDurationFactor ?? 1,
+                durationFactor: (memberSupport?.duration ?? 1)
+                  * (1 + (memberStats.skillDurationPct || 0))
+                  * (memberStats.skillDurationFactor ?? 1),
                 cooldownRecovery: stats.globalCooldownRecovery || 0});
         if (!effect) continue;
         if (!isWarcry && effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
@@ -10448,7 +10608,7 @@ export function deserializeGame(text){
   if(raw.enemy?.chillSeconds!==undefined&&!finite(raw.enemy.chillSeconds,0,1e9))throw Error('冰缓累计无效。');
   if(raw.enemy){
     const e=raw.enemy;
-    for(const key of ['maimUntil','hinderedUntil','ashUntil','scorchUntil','brittleUntil','sappedUntil','crushedUntil','unnerveUntil','debilitateUntil'])
+    for(const key of ['maimUntil','hinderedUntil','ashUntil','infernalAshUntil','warcryTauntUntil','intimidateUntil','scorchUntil','brittleUntil','sappedUntil','crushedUntil','unnerveUntil','debilitateUntil'])
       if(e[key]!==undefined&&!finite(e[key],0,raw.elapsed+120))throw Error('敌人减益计时无效。');
     if(e.curseRegenLessPct!==undefined&&!finite(e.curseRegenLessPct,0,1))throw Error('敌人诅咒回复削减无效。');
     if(e.hinderSlowPct!==undefined&&!finite(e.hinderSlowPct,0,1))throw Error('敌人阻碍减速无效。');
@@ -10461,7 +10621,7 @@ export function deserializeGame(text){
         if(entry.afterHalfPct!==undefined&&!finite(entry.afterHalfPct,0,10))throw Error('诅咒后半效果无效。');
       }
     }
-    for(const key of ['scorchValue','brittleValue','sappedValue'])
+    for(const key of ['scorchValue','brittleValue','sappedValue','ashFireTakenPct'])
       if(e[key]!==undefined&&!finite(e[key],0,1))throw Error('敌人减益数值无效。');
     if(e.destroyed!==undefined&&typeof e.destroyed!=='boolean')throw Error('敌人摧毁标记无效。');
     if(e.clusterExposure!==undefined&&(!e.clusterExposure||typeof e.clusterExposure!=='object'
