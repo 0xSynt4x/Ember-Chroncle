@@ -8,7 +8,7 @@ import {CLASSES,SKILLS,SLOTS,ZONES,FINAL_ZONE,ACT_FINAL_ZONES,nextMainlineZone,p
 import {applyAuras,armedMineSignature,persistentSkillRuntime,tickBlessings} from '../skills/auras.mjs';
 import {spellslingerCooldownRecoveryPct,spellslingerLessDamagePct,spellslingerWandGainPct,automationCooldownRecoveryPct,autoexertionCooldownRecoveryPct,AUTOMATION_COST_MULTIPLIER,AUTOEXERTION_BASE_COST} from '../skills/reservation-links.mjs';
 import {isVaalBuffGem,castVaalBuff,applyVaalBuffStats,vaalBuffSignature,vaalHitMultiplier,validateVaalBuffs} from '../skills/vaal-buffs.mjs';
-import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
+import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveEffect, guardOnCooldown, applyActiveEffectStats, activeEffectSignature, guardAbsorb, expireActiveEffects, validateActiveEffects, ACTIVE_EFFECT_DEFINITIONS, recordWarcryEvent, recentWarcryCount} from '../skills/active-effects.mjs';
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
@@ -49,7 +49,7 @@ import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {itemSocketedLines} from '../skills/unique-socketed.mjs';
 import {resolvePobSupportCandidates} from '../skills/pob-support-eligibility.mjs';
 import {pobGemDeploymentProfile} from '../skills/pob-deployment-profile.mjs';
-import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,TOTEM_DURATION,totemDamagePct,totemMaxLife,focusedBallistaMods,totemLimitFor} from '../skills/trigger-totem-rules.mjs';
+import {TRIGGER_SUPPORTS,TOTEM_SUPPORTS,MULTIPLE_TOTEMS_ID,FOCUSED_BALLISTA_ID,EARTHBREAKER_ID,TOTEM_DURATION,totemDamageMultiplier,multipleTotemsDamageMore,totemMaxLife,focusedBallistaMods,totemLimitFor} from '../skills/trigger-totem-rules.mjs';
 import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies,syncAllies,validateAllyLimits,
   minionConfigFor,minionArmyConfigFor,supportsMinionRuntime,minionMainCastAction,minionUsesBasicAttack,minionCanCast,castMinion,onMinionSkillHit,onMinionEnemyKill,
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
@@ -233,8 +233,7 @@ function targetOffenseSignature(s){
 // one signature invalidates cached stats when any gate flips.
 export function guardBuffActive(s){
   return (s.activeEffects||[]).some(effect=>effect.until>s.elapsed
-    &&ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind==='guard'
-    &&!effect.definitionId.includes('vaal'));
+    &&ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.kind==='guard');
 }
 export function elusiveEffect(s){
   if(!(s.elusiveUntil>s.elapsed))return 0;
@@ -343,18 +342,21 @@ function specialRulesSignature(s,stats){
   const burning=s.enemy?.ailments?.some(a=>a.kind==='ignite'&&a.remaining>0);
   return [recentFire,burning?1:0,s.enemy?.packSize||0].join(',');
 }
-// Unattached-brand attachment range ramp (Seeker Runes): the pack model
-// has no unattached phase, so the ramp runs from brand deployment,
+// Unattached-brand attachment range ramp (Seeker Runes): only a brand
+// that is actually detached ramps, by its accumulated detached time,
 // whole seconds, capped. Stamped on the panel for needsRefresh.
 function brandAttachmentRampPct(s,stats){
   const per=stats.brandAttachmentRangePerSecondPct||0;
   if(!per)return 0;
-  const brand=(s.deployments?.instances||[])
-    .filter(d=>d.kind==='brand'&&d.status==='active')
-    .sort((a,b)=>a.startedAt-b.startedAt)[0];
-  if(!brand)return 0;
-  const seconds=Math.max(0,Math.floor(s.elapsed-(brand.startedAt??s.elapsed)));
+  const seconds=Math.max(0,...(s.deployments?.instances||[])
+    .filter(d=>d.kind==='brand'&&d.status==='active'&&!d.attached)
+    .map(d=>Math.floor(d.detachedElapsed||0)));
   return Math.min(stats.brandAttachmentRangeCapPct||Infinity,per*seconds);
+}
+function brandHalfActiveOf(s){
+  return (s.deployments?.instances||[]).some(d=>d.kind==='brand'
+    &&d.status==='active'&&d.attached&&d.attachedDuration>0
+    &&d.attachedDuration-d.attachedRemaining>=d.attachedDuration/2);
 }
 // At least 5 enemies nearby, in pack terms: 5+ pack members alive.
 function packNearbyActive(s){
@@ -366,7 +368,7 @@ function packNearbyActive(s){
 function deploymentSignatureOf(s){
   return (s.deployments?.instances||[]).map(d=>{
     const instance=s.gemInstances?.[d.sourceId];
-    return `${d.kind}:${d.count}:${d.status}:${instance?.definitionId??''}:${instance?.level??''}`;
+    return `${d.kind}:${d.count}:${d.status}:${d.definitionId??instance?.definitionId??''}:${d.level??instance?.level??''}:${d.attached??''}:${d.ownerAreaPct||0}`;
   }).join(',');
 }
 // Same max-over-active-offerings the stamp in allies.mjs computes.
@@ -415,7 +417,7 @@ function needsRefresh(s,stats){
   if(stats.enemyAccuracyReduced!==undefined
     &&Math.abs(stats.enemyAccuracyReduced-curseEnemyAccuracyReduced(s,s.enemy))>1e-9)return true;
   if(stats.deploymentSignature!==undefined&&stats.deploymentSignature!==deploymentSignatureOf(s))return true;
-  if(stats.brandHalfActive!==undefined&&stats.brandHalfActive!==(s.deployments?.instances||[]).some(d=>d.kind==='brand'&&d.status==='active'&&d.duration>0&&s.elapsed-d.startedAt>=d.duration/2))return true;
+  if(stats.brandHalfActive!==undefined&&stats.brandHalfActive!==brandHalfActiveOf(s))return true;
   if(stats.brandAttachmentRampPct!==undefined&&stats.brandAttachmentRampPct!==brandAttachmentRampPct(s,stats))return true;
   if(stats.packNearbyActive!==undefined&&stats.packNearbyActive!==packNearbyActive(s))return true;
   if(stats.passiveCombatChecks?.some(({condition,active})=>active!==passiveCombatCondition(condition,s,stats)))return true;
@@ -1088,29 +1090,6 @@ function trimDeployments(s, kind, limit) {
   }
 }
 
-// Native/support totem cap: placing past the limit replaces the oldest
-// totems of the same skill first (original behaviour), scaling the
-// remaining deployment's life pool with its count.
-function trimTotemDeployments(s, sourceId, limit) {
-  let total = s.deployments.instances.reduce((sum, d) =>
-    d.kind === 'totem' && d.sourceId === sourceId && d.status === 'active'
-      ? sum + d.count : sum, 0);
-  for (const d of [...s.deployments.instances]) {
-    if (total <= limit) break;
-    if (d.kind !== 'totem' || d.sourceId !== sourceId
-      || d.status !== 'active') continue;
-    const cut = Math.min(d.count, total - limit);
-    total -= cut;
-    if (cut >= d.count) removeDeployment(s.deployments, d.id);
-    else {
-      const perTotemHp = d.hp / d.count, perTotemMax = d.maxHp / d.count;
-      d.count -= cut;
-      d.hp = perTotemHp * d.count;
-      d.maxHp = perTotemMax * d.count;
-    }
-  }
-}
-
 // Trap trigger/throw event hooks (legendary contract): charge chances,
 // life/ES recovery and phasing driven by stats keys, plus the Charged
 // Traps support chances folded into supportBonuses.
@@ -1163,153 +1142,293 @@ function trapEventHooks(s, stats, event, support) {
   }
 }
 
-function deploymentForAction(s, stats) {
+// --- Brand / totem deployment identity (3.19) ---
+// Brands: at most 3 exist (additionalBrands raises the total, never the
+// per-cast count); one attaches to an enemy by default (Runebinder and
+// Wintertide raise the attached cap). Attached and detached brands run
+// independent duration clocks; only attached brands activate, on the
+// gem's inherent activation interval, not the cast interval.
+// Totems: every totem counts against one global applicable limit;
+// at the limit placement stops (no pay, no replace, no phase reset).
+const ARCANE_BRAND_ID = 'pob-brand-support';
+const BRAND_RECALL_ID = 'pob-brand-recall';
+const TOOL_TOTEM_IDS = new Set([
+  'pob-rejuvenation-totem', 'pob-vaal-rejuvenation-totem',
+  'pob-decoy-totem', 'pob-devouring-totem',
+]);
+const activeDeployments = (s, kind) => (s.deployments?.instances || [])
+  .filter(d => d.kind === kind && d.status === 'active');
+const deploymentTotal = (s, kind) => activeDeployments(s, kind)
+  .reduce((sum, d) => sum + d.count, 0);
+const memberLevel = member => member.instance.level + (member.levelBonus || 0);
+// Panel stats carry non-enumerable fields (weaponHands etc.); a plain
+// spread clone would drop them and break combat settlement.
+function cloneStats(stats, overrides) {
+  const clone = Object.create(Object.getPrototypeOf(stats),
+    Object.getOwnPropertyDescriptors(stats));
+  for (const [key, value] of Object.entries(overrides))
+    Object.defineProperty(clone, key,
+      {value, writable: true, enumerable: true, configurable: true});
+  return clone;
+}
+const memberQuality = member => member.instance.quality + (member.qualityBonus || 0);
+// A support only counts when the eligibility layer selected it for this
+// context; group membership alone would let an ineligible link convert
+// a native totem/brand or grant Multiple Totems to the wrong skill.
+function contextSupportMember(context, ids) {
+  if (!context) return null;
+  if (context.supportInstances)
+    return context.supportInstances.find(member => ids.includes(member.definition?.id)) ?? null;
+  return groupSupportMember(context.group ?? {supports:[]}, ids);
+}
+function brandTotalLimit(stats) {
+  return Math.max(0, 3 + Math.trunc(stats.additionalBrands || 0));
+}
+function brandAttachedLimit(definitionId, stats) {
+  const constants = GEM_LEVEL_DATA[definitionId]?.constantStats ?? {};
+  return Math.max(0, (constants.base_number_of_sigils_allowed_per_target ?? 1)
+    + (constants['active_skill_brands_allowed_on_enemy_+'] || 0)
+    + (stats.runebinder ? 1 : 0));
+}
+const attachedBrandCount = s => activeDeployments(s, 'brand')
+  .filter(d => d.attached).length;
+function setBrandAttached(s, deployment, attached) {
+  deployment.attached = attached;
+  const remaining = attached
+    ? deployment.attachedRemaining : deployment.detachedRemaining;
+  deployment.expiresAt = remaining === null ? null : s.elapsed + remaining;
+}
+function promoteDetachedBrands(s, stats) {
+  const brands = activeDeployments(s, 'brand')
+    .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
+  for (const deployment of brands) {
+    if (deployment.attached) continue;
+    const definitionId = deployment.definitionId
+      ?? s.gemInstances?.[deployment.sourceId]?.definitionId;
+    if (attachedBrandCount(s) < brandAttachedLimit(definitionId, stats))
+      setBrandAttached(s, deployment, true);
+  }
+}
+// Creating past the total cap replaces an old brand: detached brands go
+// first (oldest first), then attached brands (oldest first).
+function makeRoomForBrands(s, stats, incoming) {
+  let excess = activeDeployments(s, 'brand').length + incoming
+    - brandTotalLimit(stats);
+  while (excess > 0) {
+    const brands = activeDeployments(s, 'brand')
+      .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
+    const victim = brands.find(d => !d.attached) ?? brands[0];
+    if (!victim) break;
+    removeDeployment(s.deployments, victim.id);
+    excess--;
+  }
+  promoteDetachedBrands(s, stats);
+}
+function nativeTotemExtraLimit(definitionId) {
+  return ANCESTRAL_TOTEMS[definitionId]?.additionalTotemLimit
+    || GEM_LEVEL_DATA[definitionId]?.constantStats
+      ?.number_of_additional_totems_allowed || 0;
+}
+function totemLimitForContext(context, stats) {
+  const info = totemInfoForContext(context, stats);
+  if (info) return info.limit;
+  const multiple = contextSupportMember(context, [MULTIPLE_TOTEMS_ID]);
+  return totemLimitFor(stats, {multiple: !!multiple,
+    extraLimit: nativeTotemExtraLimit(context?.instance?.definitionId)});
+}
+const totemPlaceAllowance = (s, limit, placeCount) => Math.max(0,
+  Math.min(placeCount, limit - deploymentTotal(s, 'totem')));
+// One increased-duration pool (specific + generic), then every
+// more/less duration source multiplies: skillDurationFactor, linked
+// support duration (More/Less Duration, Swiftbrand is separate below)
+// and socketed duration factor.
+function deploymentDurationFactor(stats, support, specificPct) {
+  return Math.max(.01, 1 + (specificPct || 0) + (stats.skillDurationPct || 0))
+    * (stats.skillDurationFactor ?? 1) * (support?.duration ?? 1)
+    * (stats.socketedDurationFactor ?? 1);
+}
+function brandActivationInterval(context, stats, support) {
+  const definitionId = context.instance.definitionId;
+  const constants = GEM_LEVEL_DATA[definitionId]?.constantStats ?? {};
+  const base = (constants.base_sigil_repeat_frequency_ms ?? 1000) / 1000;
+  const quality = memberQuality(context);
+  const qualityFrequency = Math.trunc(
+    (GEM_LEVEL_DATA[definitionId]?.qualityStats?.['sigil_repeat_frequency_+%'] || 0)
+    * quality) / 100;
+  // Increased activation frequency is one pool (passive/unique channel
+  // brandFrequencyPct, Swiftbrand quality); Swiftbrand's more and
+  // Arcanist Brand's cast-speed scaling multiply separately.
+  let factor = Math.max(.01, 1 + (stats.brandFrequencyPct || 0)
+      + (support.brand?.frequencyPct || 0) + qualityFrequency)
+    * (support.brand?.activationMore ?? 1);
+  if (definitionId === ARCANE_BRAND_ID)
+    factor *= Math.max(.01, 1 + (stats.castSpeed || 0)) * (support.speed || 1);
+  return base / Math.max(.01, factor);
+}
+// Pre-checkable deployment plan: attackEnemy asks before paying, so a
+// full totem limit (or a non-deployment skill) never spends mana and a
+// deployment cast never also lands a direct hit.
+function deploymentPlanForAction(s, stats, support) {
   const context = gemCalculationContexts.get(s);
   if (!context?.instance || !s.enemy || s.deployments.targetAt === null) return null;
   const profile = pobGemDeploymentProfile(context.instance.definitionId, {
-    level:stats.gemLevel ?? context.instance.level,
+    level: stats.gemLevel ?? context.instance.level,
   });
-  // Ancestral totems restored from 3.19 deploy like native totems;
-  // their data lives in ancestral-totems.mjs, not the PoB profile.
   const ancestral = ANCESTRAL_TOTEMS[context.instance.definitionId] ?? null;
-  // Support-converted trap/mine (Trap / Blastchain / High-Impact
-  // supports): the host skill has no native deployment evidence, the
-  // support supplies the deployment kind.
   const convertedKind = stats.trapMode && stats.trapSupport?.enabled ? 'trap'
     : stats.mineMode && stats.mineSupport?.enabled ? 'mine' : null;
-  if (!ancestral && profile?.runtimeProfileStatus.status !== 'present' && !convertedKind) return null;
-  const evidence = profile ? deploymentKindOrder.flatMap(kind => profile.deploymentEvidence
-    .filter(entry => entry.kind === kind && entry.relationship === 'direct'))[0] : null;
+  if (!ancestral && profile?.runtimeProfileStatus.status !== 'present'
+      && !convertedKind) return null;
+  const evidence = profile ? deploymentKindOrder.flatMap(kind =>
+    profile.deploymentEvidence.filter(entry =>
+      entry.kind === kind && entry.relationship === 'direct'))[0] : null;
   if (!evidence && !convertedKind && !ancestral) return null;
   const kind = ancestral ? 'totem' : evidence?.kind ?? convertedKind;
-  const durationKey = kind === 'brand'
-    ? 'base_skill_effect_duration'
-    : 'base_' + kind + '_duration';
-  const quality = context.instance.quality + context.qualityBonus;
-  const effects = profile ? resolvePersistentDeployment(profile.id, profile.level, quality) : null;
-  const durationScale = 1 + (kind === 'brand' ? stats.brandDurationPct || 0
+  const sourceCounts = (profile?.countCapacity.sourceStats ?? [])
+    .filter(entry => entry.status === 'present'
+      && /(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
+    .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
+  const multiple = kind === 'totem'
+    ? contextSupportMember(context, [MULTIPLE_TOTEMS_ID]) : null;
+  const limit = kind === 'totem'
+    ? totemLimitFor(stats, {multiple: !!multiple,
+        extraLimit: nativeTotemExtraLimit(context.instance.definitionId)})
+    : kind === 'brand' ? brandTotalLimit(stats) : Infinity;
+  const basePlaceCount = kind === 'brand' ? 1
+    : kind === 'totem' ? Math.max(1, sourceCounts) + (multiple ? 1 : 0)
+    : kind === 'trap' ? Math.max(1, sourceCounts)
+        + Math.trunc(stats.additionalTraps || 0)
+        + Math.trunc(stats.trapSupport?.additional || 0)
+    : Math.max(1, sourceCounts) + Math.trunc(stats.additionalMines || 0)
+        + Math.trunc(stats.mineSupport?.additional || 0);
+  const placeCount = kind === 'totem'
+    ? totemPlaceAllowance(s, limit, basePlaceCount) : basePlaceCount;
+  return {context, profile, ancestral, convertedKind, kind, sourceCounts,
+    multiple, limit, basePlaceCount, placeCount,
+    canPlace: kind !== 'totem' || placeCount > 0,
+    support: support ?? supportBonuses(s, stats)};
+}
+
+function deploymentForAction(s, stats, support) {
+  const plan = deploymentPlanForAction(s, stats, support);
+  if (!plan || !plan.canPlace) return null;
+  const {context, profile, ancestral, kind} = plan;
+  support = plan.support;
+  const definitionId = context.instance.definitionId;
+  const level = stats.gemLevel ?? context.instance.level;
+  const quality = memberQuality(context);
+  const effects = profile
+    ? resolvePersistentDeployment(profile.id, profile.level, quality) : null;
+  const constants = GEM_LEVEL_DATA[definitionId]?.constantStats ?? {};
+  const specificPct = kind === 'brand' ? stats.brandDurationPct || 0
     : kind === 'totem' ? stats.totemDurationPct || 0
     : kind === 'mine' ? stats.mineDurationPct || 0
-    : kind === 'trap' ? (stats.trapDurationPct || 0) + (stats.skillDurationPct || 0) : 0)
-    + (stats.skillDurationPct || 0) * (kind === 'brand' ? 1 : 0);
+    : stats.trapDurationPct || 0;
+  const durationFactor = deploymentDurationFactor(stats, support, specificPct);
   const supportDurationMs = kind === 'trap' ? stats.trapSupport?.durationMs
     : kind === 'mine' ? stats.mineSupport?.durationMs : null;
   const baseDuration = ancestral ? ancestral.duration
     : effects?.mineDuration
     ?? (supportDurationMs ? supportDurationMs / 1000 : null)
-    ?? profile?.duration.valuesSeconds[durationKey]
+    ?? (constants['base_' + kind + '_duration']
+        ? constants['base_' + kind + '_duration'] / 1000 : null)
+    ?? profile?.duration.valuesSeconds['base_' + kind + '_duration']
     ?? (kind === 'trap' ? 4 : kind === 'mine' ? 5 : null);
-  const duration = baseDuration
-    * (Number.isFinite(baseDuration) ? durationScale : 1)
-    * (stats.skillDurationFactor ?? 1);
-  const sourceCounts = (profile?.countCapacity.sourceStats ?? [])
-    .filter(entry => entry.status === 'present' && /(?:to_throw|to_place|to_summon|per_cast)/i.test(entry.stat))
-    .reduce((total, entry) => total + Math.max(0, Math.floor(entry.value)), 0);
-  // Swift Assembly: chance for 1-3 additional traps/mines per throw.
-  const assemblyExtra = (kind === 'trap' || kind === 'mine') && stats.assemblySupport
+  const cooldown = profile?.cooldown.status === 'present'
+    ? profile.cooldown.value : stats.cooldown;
+  const castCost = Math.max(0, stats.manaCost || 0);
+
+  if (kind === 'brand') {
+    const attachedBase = (constants.base_skill_effect_duration ?? 5000) / 1000;
+    const detachedBase = (constants.base_secondary_skill_effect_duration ?? 6000) / 1000;
+    const attachedDuration = attachedBase * durationFactor
+      * (support.brand?.attachedDurationMore ?? 1);
+    const detachedDuration = detachedBase * durationFactor
+      * (support.brand?.detachedDurationMore ?? 1);
+    const interval = brandActivationInterval(context, stats, support);
+    const incoming = 1 + (stats.additionalBrandChance
+      && random(s) < stats.additionalBrandChance ? 1 : 0);
+    makeRoomForBrands(s, stats, incoming);
+    let first = null;
+    for (let index = 0; index < incoming; index++) {
+      const attached = attachedBrandCount(s)
+        < brandAttachedLimit(definitionId, stats);
+      const created = addDeployment(s.deployments, {
+        kind, sourceId: context.instance.id, definitionId, level, count: 1,
+        duration: attachedDuration, attached, attachedDuration, detachedDuration,
+        interval, cooldown, hp: null, maxHp: null, castCost,
+      });
+      first ??= s.deployments.instances.find(d => d.id === created.id);
+    }
+    return first;
+  }
+
+  if (kind === 'totem') {
+    const desired = plan.basePlaceCount + (stats.doubleTotemChance
+      && random(s) < stats.doubleTotemChance ? 1 : 0);
+    const allowance = totemPlaceAllowance(s, plan.limit, desired);
+    if (allowance <= 0) return null;
+    const duration = Number.isFinite(baseDuration) && baseDuration > 0
+      ? baseDuration * durationFactor : null;
+    const focused = focusedBallistaInfo(context);
+    const interval = TOOL_TOTEM_IDS.has(definitionId) ? null
+      : stats.interval / (focused?.attackSpeedMore ?? 1)
+        / (ancestral?.attackSpeedFactor ?? 1);
+    const totemLife = totemMaxLife({
+      definitionId, level, quality, fullLife: stats.fullLife,
+      playerLevel: s.level, increasedPct: stats.totemLifePct || 0,
+    });
+    let first = null;
+    for (let index = 0; index < allowance; index++) {
+      const created = addDeployment(s.deployments, {
+        kind, sourceId: context.instance.id, definitionId, level, count: 1,
+        duration, interval, cooldown, hp: totemLife, maxHp: totemLife,
+        // Totems first act ~0.25s after placement, not after a full
+        // attack interval (user boundary 2026-12-30).
+        pulseElapsed: interval ? Math.max(0, interval - .25) : 0,
+        castCost,
+      });
+      const live = s.deployments.instances.find(d => d.id === created.id);
+      first ??= live;
+      if (definitionId === 'pob-decoy-totem' && s.enemy)
+        applyTaunt(s.enemy, {kind: 'totem', id: live.id}, s.elapsed);
+    }
+    noteTotemSummon(s, stats);
+    return first;
+  }
+
+  // Trap / mine: one aggregate deployment per throw, as before.
+  const assemblyExtra = stats.assemblySupport
     ? (random(s) < (stats.assemblySupport.three || 0) ? 3
       : random(s) < (stats.assemblySupport.two || 0) ? 2
       : random(s) < (stats.assemblySupport.one || 0) ? 1 : 0) : 0;
-  // Architect's Hand: chance to throw up to N additional traps
-  // (uniform 1..N, same shape as Swift Assembly's extra count).
   const chanceExtra = kind === 'trap' && stats.additionalTrapsChance
-    && random(s) < stats.additionalTrapsChance
-    ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalTrapsMax || 1)) : 0;
-  const mineChanceExtra = kind === 'mine' && stats.additionalMinesChance
-    && random(s) < stats.additionalMinesChance
+      && random(s) < stats.additionalTrapsChance
+    ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalTrapsMax || 1))
+    : kind === 'mine' && stats.additionalMinesChance
+      && random(s) < stats.additionalMinesChance
     ? 1 + Math.floor(random(s) * Math.max(1, stats.additionalMinesMax || 1)) : 0;
-  // Native totems obey the original maximum (base 1 + bonuses, see
-  // totemLimitFor; stats.totemLimit already nets Runebinder's -1).
-  // Multiple Totems summons one extra native totem and raises the cap
-  // by 2. Repeated casts replace the oldest instead of stacking.
-  const multipleTotems = kind === 'totem'
-    && groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
-  const totemLimit = kind === 'totem'
-    ? totemLimitFor(stats, {multiple: !!multipleTotems,
-      extraLimit: ancestral?.additionalTotemLimit || 0}) : 0;
-  if (kind === 'totem' && totemLimit <= 0) return null;
-  if (kind === 'totem') {
-    const placed = s.deployments.instances.reduce((sum, d) =>
-      d.kind === 'totem' && d.sourceId === context.instance.id
-        && d.status === 'active' ? sum + d.count : sum, 0);
-    if (placed >= totemLimit) return null;
-  }
-  const count = Math.min(
-    kind === 'totem' ? totemLimit : Infinity,
-    Math.max(1, sourceCounts)
-    + (kind === 'brand' ? Math.floor(stats.additionalBrands || 0) + (stats.runebinder ? 1 : 0) : 0)
-    + (multipleTotems ? 1 : 0)
-    + (kind === 'totem' && stats.doubleTotemChance
-        && random(s) < stats.doubleTotemChance ? 1 : 0)
-    + (kind === 'trap' ? Math.trunc(stats.additionalTraps || 0)
-        + Math.trunc(stats.trapSupport?.additional || 0) + assemblyExtra
-        + chanceExtra : 0)
-    + (kind === 'mine' ? Math.trunc(stats.additionalMines || 0)
-        + Math.trunc(stats.mineSupport?.additional || 0) + assemblyExtra
-        + mineChanceExtra : 0));
+  const count = plan.basePlaceCount + assemblyExtra + chanceExtra;
   if (count <= 0) return null;
-  const periodic = kind === 'totem' || kind === 'brand';
-  const totemLife = kind === 'totem' ? totemMaxLife({
-    definitionId:context.instance.definitionId,
-    level:stats.gemLevel ?? context.instance.level,
-    quality,
-    fullLife:stats.fullLife,
-    playerLevel:s.level,
-    increasedPct:stats.totemLifePct || 0,
-  }) * count : null;
-  const focused = kind === 'totem' ? focusedBallistaInfo(context) : null;
-  // Sunblast random scatter: traps land around the targeted location;
-  // in the pack abstraction that still covers the pack, so scatter
-  // itself changes no number (the cannot-be-triggered expiry delay
-  // below is the real tradeoff).
-  const trapScatter = kind === 'trap' && Boolean(stats.trapsThrownRandomly);
-  void trapScatter;
+  const duration = Number.isFinite(baseDuration) && baseDuration > 0
+    ? baseDuration * durationFactor : null;
   const deployment = addDeployment(s.deployments, {
-    kind:kind,
-    sourceId:context.instance.id,
-    count,
-    // Sunblast expiry-triggered traps need the deployment alive at the
-    // expiry tick (deployments expire before actions advance), so the
-    // stored duration carries one trigger-delay of grace.
-    duration:Number.isFinite(duration) && duration > 0
-      ? duration + (kind === 'trap' && stats.trapsCannotBeTriggeredByEnemies
-        ? TRAP_TRIGGER_DELAY : 0) : null,
-    // Sunblast: traps cannot be triggered by enemies, so they only
-    // trigger when their duration expires.
-    interval:kind === 'trap' ? (stats.trapsCannotBeTriggeredByEnemies
+    kind, sourceId: context.instance.id, definitionId, level, count,
+    duration: duration === null ? null
+      : duration + (kind === 'trap' && stats.trapsCannotBeTriggeredByEnemies
+          ? TRAP_TRIGGER_DELAY : 0),
+    interval: kind === 'trap' ? (stats.trapsCannotBeTriggeredByEnemies
         ? Math.max(TRAP_TRIGGER_DELAY, duration || TRAP_TRIGGER_DELAY)
         : TRAP_TRIGGER_DELAY)
-      : kind === 'mine' ? (effects?.detonationDelay
-          ?? (stats.mineSupport?.detonationMs ? stats.mineSupport.detonationMs / 1000 : .25))
-      : (periodic
-      ? stats.interval / (focused?.attackSpeedMore ?? 1)
-          / (ancestral?.attackSpeedFactor ?? 1) : null),
-    cooldown:profile?.cooldown.status === 'present' ? profile.cooldown.value : stats.cooldown,
-    hp:totemLife,
-    maxHp:totemLife,
+      : (effects?.detonationDelay
+          ?? (stats.mineSupport?.detonationMs
+            ? stats.mineSupport.detonationMs / 1000 : .25)),
+    cooldown, hp: null, maxHp: null, castCost,
   });
-  // Decoy Totem taunts on placement and keeps refreshing while alive
-  // (refreshTaunts); first-taunt-wins still applies against a live taunt.
-  if (kind === 'totem' && context.instance.definitionId === 'pob-decoy-totem' && s.enemy) {
-    applyTaunt(s.enemy, {kind:'totem', id:deployment.id}, s.elapsed);
-  }
-  if (kind === 'totem') noteTotemSummon(s, stats);
-  if (kind === 'brand' && stats.additionalBrandChance
-    && random(s) < stats.additionalBrandChance) {
-    addDeployment(s.deployments, {
-      kind:'brand', sourceId:context.instance.id, count:1,
-      duration:deployment.duration, interval:deployment.interval,
-      cooldown:deployment.cooldown, hp:null, maxHp:null,
-    });
-  }
-  // Trap/mine caps: placing past the limit removes the oldest first
-  // (original behaviour), it never blocks the throw.
-  if (kind === 'totem')
-    trimTotemDeployments(s, context.instance.id, totemLimit);
   if (kind === 'trap') trimDeployments(s, 'trap', stats.trapLimitTotal);
   if (kind === 'mine') trimDeployments(s, 'mine', stats.mineLimitTotal);
   if (kind === 'trap') trapEventHooks(s, stats, 'throw');
-  return deployment;
+  return s.deployments.instances.find(d => d.id === deployment.id) ?? deployment;
 }
 
 function mineHitCount(mine, additionalProjectiles, priorMines) {
@@ -1484,29 +1603,39 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       }
       continue;
     }
-    const previous = Math.max(0, elapsed - dt);
     const {stats, support} = statsForGemContext(s, context);
+    if (!stats.gemLayout.mainActive) continue;
+    // Tool totems (Rejuvenation / Decoy / Devouring) never deal damage:
+    // their work runs through regen / taunt / corpse channels.
+    const definitionId = deployment.definitionId ?? context.instance.definitionId;
+    if (deployment.kind === 'totem' && TOOL_TOTEM_IDS.has(definitionId)) continue;
+    // Only attached brands activate; detached brands just run their
+    // detached clock (advanceDeployments already withheld pulse time).
+    if (deployment.kind === 'brand' && !deployment.attached) continue;
     // Ancestral Protector's attack-speed buff speeds ancestor totems
     // dynamically (including itself once placed); the stored interval
     // is the unbuffed weapon interval.
     const period = isAncestorTotemId(context.instance.definitionId)
       ? deployment.interval / (1 + (stats.ancestorAttackSpeedMorePct || 0))
       : deployment.interval;
-    if (!stats.gemLayout.mainActive) continue;
-    // Sign of Purpose: brands activate 100% more frequently once
-    // 75% of attached duration has expired. Effective-time transform
-    // keeps the pulse phase continuous at the boundary.
-    let pulses = 1;
+    // Sign of Purpose: brands activate more frequently once 75% of the
+    // attached duration has expired. advanceDeployments credited this
+    // tick's real time to pulseElapsed; add the late-rate surplus for
+    // the part of the tick past the boundary so phase stays continuous.
     if (deployment.kind === 'brand' && stats.brandLateFrequencyMorePct
-        && deployment.duration > 0) {
-      const boundary = deployment.duration * .75;
+        && deployment.attachedDuration > 0) {
+      const boundary = deployment.attachedDuration * .75;
+      const attachedAfter = deployment.attachedDuration
+        - deployment.attachedRemaining;
+      const attachedBefore = Math.max(0, attachedAfter - dt);
       const rate = 1 + stats.brandLateFrequencyMorePct;
       const effective = t => t <= boundary ? t : boundary + rate * (t - boundary);
-      pulses = Math.floor((effective(elapsed) + 1e-9) / period)
-        - Math.floor((effective(previous) + 1e-9) / period);
-      if (pulses <= 0) continue;
-    } else if (Math.floor((elapsed + (deployment.kind === 'totem' || deployment.kind === 'mirage' ? Math.max(0, period - .25) : 0) + 1e-9) / period)
-        <= Math.floor((previous + (deployment.kind === 'totem' || deployment.kind === 'mirage' ? Math.max(0, period - .25) : 0) + 1e-9) / period)) continue;
+      deployment.pulseElapsed += Math.max(0,
+        effective(attachedAfter) - effective(attachedBefore) - dt);
+    }
+    let pulses = Math.floor((deployment.pulseElapsed + 1e-9) / period);
+    if (pulses <= 0) continue;
+    deployment.pulseElapsed = Math.max(0, deployment.pulseElapsed - pulses * period);
     const pulseRecord = deployment.kind === 'totem'
       ? (enemy, kind, amount, sourceUnitId) => {
           // Tukohama: 2% of damage dealt by your totems is leeched to
@@ -1519,7 +1648,12 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
       : recordDamage;
     for (let pulse = 0; pulse < pulses; pulse++)
       for (let index = 0; index < deployment.count; index++) {
-        withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, deployment.kind === 'mirage' ? 'mirage' : true));
+        if (deployment.kind === 'brand'
+            && definitionId === ARCANE_BRAND_ID) {
+          activateArcaneBrand(s, deployment, contexts, recordDamage);
+        } else {
+          withGemContext(s, context, () => attackEnemy(s, stats, support, null, pulseRecord, deployment.kind === 'mirage' ? 'mirage' : true));
+        }
         if (s.enemy?.hp <= 0) return true;
       }
   }
@@ -1616,11 +1750,14 @@ function runtimeGemLayout(s, context, stats, inactiveEquipment) {
 function applyRejuvenationTotemStats(s, result) {
   result.totemDamageRedirectPct = 0;
   for (const deployment of s.deployments?.instances ?? []) {
-    if (deployment.kind !== 'totem' || deployment.status === 'expired') continue;
-    const definitionId = s.gemInstances?.[deployment.sourceId]?.definitionId;
+    if (deployment.kind !== 'totem' || deployment.status !== 'active') continue;
+    const definitionId = deployment.definitionId
+      ?? s.gemInstances?.[deployment.sourceId]?.definitionId;
     if (definitionId !== 'pob-rejuvenation-totem' && definitionId !== 'pob-vaal-rejuvenation-totem') continue;
-    const instance = s.gemInstances[deployment.sourceId];
-    const row = GEM_LEVEL_DATA[definitionId]?.levelRows?.[instance.level - 1];
+    const level = deployment.level
+      ?? s.gemInstances?.[deployment.sourceId]?.level ?? 1;
+    const rows = GEM_LEVEL_DATA[definitionId]?.levelRows ?? [];
+    const row = rows[Math.max(0, Math.min(rows.length - 1, level - 1))];
     const regenPerMinute = row?.statValues?.['base_life_regeneration_rate_per_minute'];
     if (Number.isFinite(regenPerMinute)) result.regen += regenPerMinute / 6000;
     const redirect = GEM_LEVEL_DATA[definitionId]?.constantStats?.['vaal_rejuvenation_totem_%_damage_taken_applied_to_totem_instead'];
@@ -2156,8 +2293,8 @@ function calculateStats(s,inactiveEquipment={},context){
   if(result.lifeRegenPerFortificationPct&&s.fortifyTimer>0)
     result.lifeRegenPct+=result.lifeRegenPerFortificationPct*s.fortifyStacks;
   if(result.enemyDamageTakenPerBrandPct){
-    const brands=(s.deployments?.instances||[]).filter(d=>d.kind==='brand'&&d.status==='active')
-      .reduce((n,d)=>n+d.count,0);
+    const brands=(s.deployments?.instances||[])
+      .filter(d=>d.kind==='brand'&&d.status==='active'&&d.attached).length;
     if(brands)result.enemyDamageTakenPct=(result.enemyDamageTakenPct||0)
       +result.enemyDamageTakenPerBrandPct*brands;
   }
@@ -2442,11 +2579,15 @@ function calculateStats(s,inactiveEquipment={},context){
       result.areaOfEffectPct+=result.totemAreaPct||0;
       if(skill.tags.includes('法术'))result.damagePct+=result.totemSpellDamagePct||0;
     }
-    result.brandHalfActive=(s.deployments?.instances||[]).some(d=>
-      d.kind==='brand'&&d.status==='active'&&d.duration>0
-      &&s.elapsed-d.startedAt>=d.duration/2);
+    result.brandHalfActive=brandHalfActiveOf(s);
     if(result.brandAreaAfterHalfPct&&result.brandHalfActive)
       result.areaOfEffectPct+=result.brandAreaAfterHalfPct;
+    if(skill.tags.includes('近战')){
+      const ownerArea=Math.max(0,...(s.deployments?.instances||[])
+        .filter(d=>d.kind==='totem'&&d.status==='active')
+        .map(d=>d.ownerAreaPct||0));
+      if(ownerArea)result.areaOfEffectPct+=ownerArea;
+    }
     // Scoped-range lines (user decision 2026-12-28): hex / curse-aura /
     // warcry / herald / brand attachment (+recall, +unattached ramp) /
     // totem placement / melee splash area and flat melee strike range
@@ -3417,14 +3558,35 @@ function calculateStats(s,inactiveEquipment={},context){
       result.warcryCooldownRecoveryPool=recovery;
     }
   }
-  if(skill.id==='pob-brand-recall'&&result.cooldown>0){
+  if(skill.id==='pob-brand-recall'){
     const brands=(s.deployments?.instances||[])
       .filter(d=>d.kind==='brand'&&d.status==='active')
       .reduce((n,d)=>n+d.count,0);
-    const recovery=(result.brandRecallCooldownRecoveryPct||0)+Math.min(
-      result.brandRecallCooldownRecoveryCapPct||0,
-      (result.brandRecallCooldownRecoveryPerBrandPct||0)*brands);
-    if(recovery)result.cooldown/=1+recovery;
+    // One additive recovery pool: global + gem level CDR + passive +
+    // per-brand (capped) + linked support, divided once.
+    const gemRecovery=(GEM_LEVEL_DATA[skill.id]?.levelRows?.[result.gemLevel-1]
+      ?.statValues?.['base_cooldown_speed_+%']||0)/100;
+    const recovery=(result.globalCooldownRecovery||0)+gemRecovery
+      +(result.brandRecallCooldownRecoveryPct||0)+Math.min(
+        result.brandRecallCooldownRecoveryCapPct||0,
+        (result.brandRecallCooldownRecoveryPerBrandPct||0)*brands)
+      +(support.cooldownRecoveryPct||0);
+    const baseCooldown=GEM_LEVEL_DATA[skill.id]?.cooldowns?.[result.gemLevel-1]||0;
+    result.cooldown=baseCooldown/Math.max(.01,1+recovery)
+      +(result.cooldownFlat||0)+(result.socketedCooldownFlat||0);
+  }
+  if(skill.tags.includes('守卫')){
+    const qualityRecovery=(GEM_LEVEL_DATA[skill.id]
+      ?.qualityStats?.['base_cooldown_speed_+%']||0)
+      *((context?.instance
+        ?context.instance.quality+(context.qualityBonus||0)
+        :s.gemQuality?.[skill.id]||0))/100;
+    const recovery=(result.globalCooldownRecovery||0)
+      +(result.guardCooldownRecovery||0)
+      +(support.cooldownRecoveryPct||0)+qualityRecovery;
+    const baseCooldown=GEM_LEVEL_DATA[skill.id]?.cooldowns?.[result.gemLevel-1]||0;
+    result.cooldown=baseCooldown/Math.max(.01,1+recovery)
+      +(result.cooldownFlat||0)+(result.socketedCooldownFlat||0);
   }
   // Totems' action speed cannot be modified below base value: strip a
   // negative action-speed modifier from the totem skill's interval.
@@ -3461,15 +3623,19 @@ function calculateStats(s,inactiveEquipment={},context){
   // Totem placement speed (Focused Ballista summon cast speed and kin)
   // shortens the placement action only; the totem's own attack interval
   // keeps using result.interval. The action clock divides by this.
-  result.totemPlacementSpeedPct = context && support.totem?.placementSpeedPct
-    && (totemInfoForContext(context,result) || focusedBallistaInfo(context))
-    ? support.totem.placementSpeedPct : 0;
-  // Ancestral totems place 50% faster inherently, plus placement-speed
-  // stats and linked support placement speed.
-  if(isAncestorTotemId(skill.id))
-    result.totemPlacementSpeedPct=(ANCESTRAL_TOTEMS[skill.id].placementSpeedPct)
-      +(result.totemPlacementSpeed||0)
-      +(support.totem?.placementSpeedPct||0);
+  {
+    const placingTotem = isAncestorTotemId(skill.id)
+      || skill.tags.includes('图腾')
+      || pobGemDeploymentProfile(skill.id)?.deploymentEvidence
+        ?.some(entry => entry.kind === 'totem' && entry.relationship === 'direct')
+      || (context && (totemInfoForContext(context, result)
+          || focusedBallistaInfo(context)));
+    result.totemPlacementSpeedPct = placingTotem
+      ? (ANCESTRAL_TOTEMS[skill.id]?.placementSpeedPct || 0)
+        + (result.totemPlacementSpeed || 0)
+        + (support.totem?.placementSpeedPct || 0)
+      : 0;
+  }
   // Unstoppable: movement speed cannot be modified below base.
   if(result.movementSpeedFloor)result.movementSpeed=Math.max(0,result.movementSpeed);
   // A pack is represented by one encounter. Convert coverage into earlier engagement.
@@ -3572,22 +3738,37 @@ function calculateStats(s,inactiveEquipment={},context){
         deployInterval=result.interval*totemInfo.intervalScale;
       }else if(isAncestorTotemId(skill.id)){
         totemPanel=true;
-        deployCount=totemLimitFor(result,
-          {extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0});
+        const multiple=context
+          ?contextSupportMember(context,[MULTIPLE_TOTEMS_ID]):null;
+        deployCount=totemLimitFor(result,{multiple:!!multiple,
+          extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0});
+        deployDamageFactor=multipleTotemsDamageMore(
+          multiple ? memberLevel(multiple) : 0);
         deployInterval=result.interval
-          /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1);
+          /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1)
+          /(1+(result.ancestorAttackSpeedMorePct||0));
       }else if(skill.tags.includes('图腾')
         ||pobGemDeploymentProfile(skill.id)?.deploymentEvidence
           ?.some(entry=>entry.kind==='totem'&&entry.relationship==='direct')){
         totemPanel=true;
         const multiple=context
-          ?groupSupportMember(context.group,[MULTIPLE_TOTEMS_ID]):null;
-        deployCount=totemLimitFor(result,{multiple:!!multiple});
+          ?contextSupportMember(context,[MULTIPLE_TOTEMS_ID]):null;
+        deployCount=totemLimitFor(result,{multiple:!!multiple,
+          extraLimit:nativeTotemExtraLimit(skill.id)});
+        deployDamageFactor=multipleTotemsDamageMore(
+          multiple ? memberLevel(multiple) : 0);
         const focused=context?focusedBallistaInfo(context):null;
         if(focused){
-          deployDamageFactor=focused.damageMore;
+          deployDamageFactor*=focused.damageMore;
           deployInterval=result.interval/focused.attackSpeedMore;
         }
+      }else if(context&&pobGemDeploymentProfile(skill.id)?.deploymentEvidence
+          ?.some(entry=>entry.kind==='brand'&&entry.relationship==='direct')){
+        // Panel counts attached brands activating on the inherent
+        // interval; Arcanist Brand's own hit is zero (linked spells
+        // settle through the trigger path).
+        deployCount=brandAttachedLimit(skill.id,result);
+        deployInterval=brandActivationInterval(context,result,support);
       }
     }
   }
@@ -5818,6 +5999,64 @@ function applyCorruptedBlood(s,stats,rule,stacks){
       rate:rule.dps*scale,remaining:rule.durationMs/1000});
   }
 }
+// Duration/cooldown channels for timed active effects: increased
+// skill effect duration plus the scoped pool (guard/warcry), the
+// more/less factor, and linked-support duration; cooldown recovery
+// is one additive pool (global + guard + support; gem quality CDR
+// is added inside castActiveEffect).
+function activeEffectContext(s,stats,support,definitionId,extra={}){
+  const kind=ACTIVE_EFFECT_DEFINITIONS[definitionId]?.kind;
+  return {boss:Boolean(s.enemy?.isBoss),mana:s.mana,
+    armour:stats.armor||0,armourPct:stats.armorPct||0,
+    durationFactor:(1+(stats.skillDurationPct||0)
+      +(kind==='guard'?(stats.guardDurationPct||0):0)
+      +(kind==='warcry'?(stats.warcryDuration||0):0))
+      *(stats.skillDurationFactor??1)*(support?.duration??1),
+    cooldownRecovery:(stats.globalCooldownRecovery||0)
+      +(kind==='guard'?(stats.guardCooldownRecovery||0):0)
+      +(support?.cooldownRecoveryPct||0),
+    ...extra};
+}
+function processGuardExplosions(s,stats,recordDamage){
+  const queue=s.pendingGuardExplosions||[];
+  if(!queue.length)return;
+  s.pendingGuardExplosions=[];
+  for(const explosion of queue){
+    if(!s.enemy||s.enemy.hp<=0||!(explosion.amount>0))continue;
+    const amount=Math.min(s.enemy.hp,
+      outgoing(s,s.enemy,explosion.amount,{fire:1},undefined,stats));
+    if(amount>0){s.enemy.hp=Math.max(0,s.enemy.hp-amount);
+      recordDamage(s.enemy,'direct',amount);}
+  }
+}
+// Frost Shield: drains energy shield for the first second (or until
+// it runs out), gaining a stage every 0.3s while draining; each new
+// stage adds its life to the absorb pool. Enemies in the area are
+// chilled (pack abstraction: the current enemy).
+function tickFrostShield(s,stats,dt){
+  for(const effect of s.activeEffects||[]){
+    if(!ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.frost)continue;
+    if(s.enemy?.hp>0){
+      const chill=Math.min(.3,.3*(1+(stats.nonDamagingAilmentEffect||0)
+        +(stats.chillEffectPct||0)));
+      if(chill>(s.enemy.chill||0))s.enemy.chill=chill;
+      s.enemy.chillTime=Math.max(s.enemy.chillTime||0,dt+.01);
+    }
+    if(s.elapsed>=(effect.drainUntil||0)||!(s.barrier>0))continue;
+    const drain=Math.min(s.barrier,(effect.drainRate||0)*dt);
+    if(drain<=0)continue;
+    s.barrier-=drain;
+    const stage=Math.min(effect.maxStages||4,
+      1+Math.floor(Math.max(0,s.elapsed-effect.at)/.3));
+    if(stage>(effect.stage||1)){
+      effect.absorbLeft=(effect.absorbLeft||0)
+        +(stage-effect.stage)*(effect.stageHealth||0);
+      effect.absorbCapacity=(effect.absorbCapacity||0)
+        +(stage-effect.stage)*(effect.stageHealth||0);
+      effect.stage=stage;
+    }
+  }
+}
 function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=null}={}){
   const e=s.enemy;
   const power=warcryPowerFor(s,stats);
@@ -5837,16 +6076,10 @@ function castWarcry(s,stats,instance,level,quality,{autoexerted=false,support=nu
     exertedStacks:support.corruptingCry.exertedStacks,
   }:null;
   const effect=castActiveEffect(s,instance,level,quality,
-    {boss:Boolean(e?.isBoss),power,mana:s.mana,autoexerted,
-      extraExerts:stats.extraExerts||0,
-      buffEffect:stats.warcryBuffEffect||0,weaponDamage,
-      corruptingCry:corrupting,
-      // Duration channels: support more/less + increased skill/warcry
-      // duration (passives/gear) + mastery more/less factor.
-      durationFactor:(support?.duration??1)
-        *(1+(stats.skillDurationPct||0)+(stats.warcryDuration||0))
-        *(stats.skillDurationFactor??1),
-      cooldownRecovery:stats.globalCooldownRecovery||0});
+    activeEffectContext(s,stats,support,instance.definitionId,
+      {power,autoexerted,extraExerts:stats.extraExerts||0,
+        buffEffect:stats.warcryBuffEffect||0,weaponDamage,
+        corruptingCry:corrupting}));
   if(!effect)return null;
   if(effect.manaConsumed){s.mana=Math.max(0,s.mana-effect.manaConsumed);noteManaSpent(s,effect.manaConsumed);}
   const duration=Math.max(0,effect.until-s.elapsed);
@@ -5906,15 +6139,13 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   const totemContext = gemCalculationContexts.get(s);
   const totemInfo = totemContext ? totemInfoForContext(totemContext, stats) : null;
   if (totemInfo && !deploymentPulse) {
-    // At the totem limit the placed totems keep firing; recasting would
-    // replace the oldest and reset its pulse phase for no gain.
-    const placed = s.deployments.instances.reduce((sum, d) =>
-      d.kind === 'totem' && d.sourceId === totemContext.instance.id
-        && d.status === 'active' ? sum + d.count : sum, 0);
-    if (placed >= totemInfo.limit) return true;
+    // Global totem limit full: stop placing. No pay, no replacement,
+    // no pulse-phase reset (user boundary 2026-12-30).
+    if (totemPlaceAllowance(s, totemInfo.limit, totemInfo.placeCount) <= 0)
+      return true;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     noteBowManaSpent(s, skill, stats, pool);
-    if (!placeSupportTotem(s, totemContext, stats)) return false;
+    if (!placeSupportTotem(s, totemContext, stats, support)) return false;
     s.actionCount++; e.actions = (e.actions || 0) + 1;
     flushManaforged(s, recordDamage);
     return true;
@@ -5924,11 +6155,20 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
       deploymentDamageScale:(support.deploymentDamageScale || 1) * totemInfo.damageMultiplier};
   }
   if (!totemInfo && deploymentPulse === true && totemContext) {
-    // Native ballista totem pulse: Focused Ballista damage applies here
-    // (the Ballista Totem support path folds it into damageMultiplier).
+    // Native / ancestor totem pulse: Multiple Totems less and Focused
+    // Ballista damage multiply here (the support-totem path folds both
+    // into totemInfo.damageMultiplier instead).
+    let factor = 1;
+    const multiple = contextSupportMember(totemContext, [MULTIPLE_TOTEMS_ID]);
+    if (multiple && (isAncestorTotemId(skill.id) || skill.tags.includes('图腾')
+        || pobGemDeploymentProfile(skill.id)?.deploymentEvidence
+          ?.some(entry => entry.kind === 'totem' && entry.relationship === 'direct')))
+      factor *= multipleTotemsDamageMore(memberLevel(multiple));
     const focused = focusedBallistaInfo(totemContext);
-    if (focused) support = {...support, hitMore:(support.hitMore || 1) * focused.damageMore,
-      deploymentDamageScale:(support.deploymentDamageScale || 1) * focused.damageMore};
+    if (focused) factor *= focused.damageMore;
+    if (factor !== 1) support = {...support,
+      hitMore:(support.hitMore || 1) * factor,
+      deploymentDamageScale:(support.deploymentDamageScale || 1) * factor};
   }
   if (deploymentPulse === 'mirage') {
     const member = groupSupportMember(gemCalculationContexts.get(s)?.group ?? {supports:[]}, [MIRAGE_ARCHER_ID]);
@@ -5940,15 +6180,16 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   // Ancestral totem placement: pay and deploy; the totem itself
   // attacks on its deployment pulses, the player does not hit.
   if (!deploymentPulse && isAncestorTotemId(skill.id)) {
-    const placed = s.deployments.instances.reduce((sum, d) =>
-      d.kind === 'totem' && d.sourceId === totemContext?.instance.id
-        && d.status === 'active' ? sum + d.count : sum, 0);
-    if (placed >= totemLimitFor(stats,
-      {extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0})) return true;
+    const limit = totemLimitForContext(totemContext, stats);
+    const multiple = contextSupportMember(totemContext, [MULTIPLE_TOTEMS_ID]);
+    if (totemPlaceAllowance(s, limit, multiple ? 2 : 1) <= 0) return true;
     if (!paySkillCost(s, stats, pool, {mainSkill:true})) return false;
-    if (!deploymentForAction(s, stats)) return false;
+    if (!deploymentForAction(s, stats, support)) return false;
     s.actionCount++; e.actions = (e.actions || 0) + 1;
     return true;
+  }
+  if (!deploymentPulse && skill.id === BRAND_RECALL_ID) {
+    return castBrandRecall(s, stats, support, recordDamage);
   }
   // Deferred warcries (General's Cry) have no active-effect
   // definition: the cast fails and pays nothing.
@@ -5959,17 +6200,19 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (!deploymentPulse && isActiveEffectGem(gemCalculationContexts.get(s)?.instance?.definitionId)) {
     const context = gemCalculationContexts.get(s);
     if (!context?.instance) return false;
+    // Shared guard cooldown blocks before any cost is paid.
+    if (guardOnCooldown(s, skill.id)) return false;
+    if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem'
+        && totemPlaceAllowance(s, totemLimitForContext(context, stats), 1) <= 0)
+      return true;
     // Failed casts pay nothing: preflight before mana/charges.
     if (!canCastActiveEffect(s, context.instance,
       stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
       {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10})) return false;
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
-    let endurance = 0;
-    if (skill.id === 'pob-immortal-call' && s.charges?.enabled) {
-      endurance = s.charges.stacks.endurance.length;
-      if (endurance) consumeCharges(s.charges, 'endurance', endurance);
-    }
+    const endurance = skill.id === 'pob-immortal-call' && s.charges?.enabled
+      ? s.charges.stacks.endurance.length : 0;
     if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'warcry') {
       const effect = castWarcry(s, stats, context.instance,
         stats.gemLevel ?? context.instance.level,
@@ -5981,20 +6224,14 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     }
     const effect = castActiveEffect(s, context.instance, stats.gemLevel ?? context.instance.level,
       context.instance.quality + context.qualityBonus,
-      {boss: Boolean(e?.isBoss), power: e?.isBoss ? 20 : 10, enduranceCharges: endurance, mana: s.mana,
-        durationFactor: (support?.duration ?? 1)
-          * (1 + (stats.skillDurationPct || 0))
-          * (stats.skillDurationFactor ?? 1),
-        cooldownRecovery: stats.globalCooldownRecovery || 0});
+      activeEffectContext(s, stats, support, skill.id,
+        {power: e?.isBoss ? 20 : 10, enduranceCharges: endurance}));
     if (!effect) return false;
+    if (endurance) consumeCharges(s.charges, 'endurance', endurance);
     if (effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
     noteGuardUse(s, stats, skill.id);
-    if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem') deploymentForAction(s, stats);
-    if (skill.id === 'pob-brand-recall') {
-      for (const deployment of s.deployments.instances) {
-        if (deployment.kind === 'brand' && deployment.status === 'active') deployment.expiresAt = s.elapsed + 5;
-      }
-    }
+    if (ACTIVE_EFFECT_DEFINITIONS[skill.id]?.kind === 'totem'
+        && !deploymentForAction(s, stats, support)) return false;
     s.actionCount++;
     if (e) e.actions = (e.actions || 0) + 1;
     return true;
@@ -6116,7 +6353,7 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if (!deploymentPulse && (stats.trapMode || stats.mineMode)) {
     if (!paySkillCost(s, stats, pool, {mainSkill:!deploymentPulse})) return false;
     noteBowManaSpent(s, skill, stats, pool);
-    const deployment = deploymentForAction(s, stats);
+    const deployment = deploymentForAction(s, stats, support);
     if (!deployment) return false;
     s.actionCount++;
     if (e) e.actions = (e.actions || 0) + 1;
@@ -6162,7 +6399,18 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
   if ((deploymentPulse?.trap || deploymentPulse?.mine)
       && e?.bearTrapUntil > s.elapsed && e.bearTrapTakenPct)
     support = {...support, hitMore:(support.hitMore || 1) * (1 + e.bearTrapTakenPct)};
-  if(!deploymentPulse)deploymentForAction(s,stats);
+  if(!deploymentPulse){
+    const plan=deploymentPlanForAction(s,stats,support);
+    if(plan){
+      if(!plan.canPlace)return true;
+      if(!paySkillCost(s,stats,pool,{mainSkill:true}))return false;
+      noteBowManaSpent(s,skill,stats,pool);
+      if(!deploymentForAction(s,stats,support))return false;
+      s.actionCount++;e.actions=(e.actions||0)+1;
+      flushManaforged(s,recordDamage);
+      return true;
+    }
+  }
   if(isAutomaticMinionAction(s)){
     castAutomaticMinionAction(s,stats,(enemy,kind,amount,sourceUnitId)=>recordDamage(enemy,kind,amount,sourceUnitId));
     return true;
@@ -7131,7 +7379,17 @@ function automationCast(s, stats) {
         } else {
           const baseCooldown = GEM_LEVEL_DATA[member.definition.id]?.cooldowns?.[level - 1] || 0;
           period = baseCooldown / Math.max(.01,
-            1 + (stats.globalCooldownRecovery ?? 0) + hostRecovery);
+            1 + (stats.globalCooldownRecovery ?? 0) + hostRecovery
+              + (definition.kind === 'guard'
+                ? (memberStats.guardCooldownRecovery || 0) : 0));
+          // Guard cooldown starts after the buff ends.
+          if (definition.kind === 'guard') {
+            const resolved = resolveActiveEffect(member.definition.id, level,
+              member.instance.quality + (member.qualityBonus || 0));
+            if (resolved) period += resolved.duration
+              * activeEffectContext(s, memberStats, memberSupport,
+                member.definition.id).durationFactor;
+          }
         }
         period = Math.max(.6, period);
         // Stored cooldown uses for autoexerted warcries (Second Wind /
@@ -7177,19 +7435,25 @@ function automationCast(s, stats) {
           member.instance.quality + (member.qualityBonus || 0),
           {boss: Boolean(s.enemy?.isBoss),
             power: s.enemy?.isBoss ? 20 : 10})) continue;
-        paySkillCost(s, costStats, pool);
+        const endurance = member.definition.id === 'pob-immortal-call'
+          && s.charges?.enabled ? s.charges.stacks.endurance.length : 0;
         const effect = isWarcry
           ? castWarcry(s, memberStats, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
               {autoexerted: true, support: memberSupport})
           : castActiveEffect(s, member.instance, level,
               member.instance.quality + (member.qualityBonus || 0),
-              {boss: Boolean(s.enemy?.isBoss), power: s.enemy?.isBoss ? 20 : 10, mana: s.mana,
-                durationFactor: (memberSupport?.duration ?? 1)
-                  * (1 + (memberStats.skillDurationPct || 0))
-                  * (memberStats.skillDurationFactor ?? 1),
-                cooldownRecovery: stats.globalCooldownRecovery || 0});
+              activeEffectContext(s, memberStats, memberSupport,
+                member.definition.id,
+                {power: s.enemy?.isBoss ? 20 : 10,
+                  cooldownRecovery: (stats.globalCooldownRecovery || 0)
+                    + hostRecovery
+                    + (definition.kind === 'guard'
+                      ? (memberStats.guardCooldownRecovery || 0) : 0),
+                  enduranceCharges: endurance}));
         if (!effect) continue;
+        paySkillCost(s, costStats, pool);
+        if (endurance) consumeCharges(s.charges, 'endurance', endurance);
         if (!isWarcry && effect.manaConsumed) { s.mana = Math.max(0, s.mana - effect.manaConsumed); noteManaSpent(s, effect.manaConsumed); }
         noteGuardUse(s, stats, member.definition.id);
         if (chargeState) {
@@ -7239,7 +7503,18 @@ function triggerInfoForGroup(group) {
   });
   return spells.length ? {member, rule, spells} : null;
 }
+function arcaneBrandEligibleSpell(skill) {
+  return skill.tags.includes('法术')
+    && !['引导','瓦尔','烙印','图腾','陷阱','地雷','守卫','保留','光环','捷','触发','战吼','咒术']
+      .some(tag => skill.tags.includes(tag));
+}
 function isTriggeredSpellContext(context) {
+  // Arcanist Brand triggers its linked spells; they cannot be cast by
+  // hand while the brand gem is in the same link group.
+  if (context.instance.definitionId !== ARCANE_BRAND_ID
+      && context.group.active.some(member => member.instance
+        && member.definition?.id === ARCANE_BRAND_ID)
+      && arcaneBrandEligibleSpell(context.skill)) return true;
   // A spell supported by a trigger support is uncastable by hand even when
   // the partner skill is missing (original spell_uncastable_if_triggerable).
   if (context.skill.tags.includes('引导')) return false;
@@ -7263,68 +7538,190 @@ function isTriggeredSpellContext(context) {
 // eligibility layer already requires the SummonsTotem type, which the
 // Ballista Totem support adds to a bow skill in the same group.
 function focusedBallistaInfo(context) {
-  const member = groupSupportMember(context.group, [FOCUSED_BALLISTA_ID]);
+  const member = contextSupportMember(context, [FOCUSED_BALLISTA_ID]);
   if (!member) return null;
-  const totemMember = groupSupportMember(context.group, Object.keys(TOTEM_SUPPORTS));
+  const totemMember = contextSupportMember(context, Object.keys(TOTEM_SUPPORTS));
   const ballistaSupport = totemMember
     && TOTEM_SUPPORTS[totemMember.definition.id].kind === 'ballista';
   if (!ballistaSupport && !canSupport(member.definition, context.definition)) return null;
-  return focusedBallistaMods(member.instance.level,
-    member.instance.quality + (member.qualityBonus || 0));
+  return focusedBallistaMods(memberLevel(member), memberQuality(member));
 }
-function totemInfoForContext(context, stats) {
-  const member = groupSupportMember(context.group, Object.keys(TOTEM_SUPPORTS));
+function totemInfoForContext(context, stats, support) {
+  const member = contextSupportMember(context, Object.keys(TOTEM_SUPPORTS));
   if (!member) return null;
-  const multiple = groupSupportMember(context.group, [MULTIPLE_TOTEMS_ID]);
+  const skill = context.skill;
+  // A native deployment skill is never re-converted by a totem support.
+  if (isAncestorTotemId(skill.id) || skill.tags.includes('图腾')
+      || skill.tags.includes('烙印') || skill.tags.includes('陷阱')
+      || skill.tags.includes('地雷')) return null;
   const rule = TOTEM_SUPPORTS[member.definition.id];
+  if (rule.kind === 'earthbreaker'
+      && !(skill.tags.includes('攻击') && skill.tags.includes('近战')
+        && (skill.tags.includes('猛击')
+          || skill.pob?.skillTypes?.includes('Slam')))) return null;
+  if (rule.kind === 'spell' && !skill.tags.includes('法术')) return null;
+  if (rule.kind === 'ballista'
+      && !(skill.tags.includes('攻击') && skill.weapons?.includes('bow')))
+    return null;
+  const multiple = contextSupportMember(context, [MULTIPLE_TOTEMS_ID]);
   const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context) : null;
+  // Earthbreaker owner area / quality damage read straight from the
+  // support gem rows, so panel and scheduler probes (which have no
+  // supportBonuses for this context) agree with placement.
+  const earthbreakerRow = rule.kind === 'earthbreaker'
+    ? GEM_LEVEL_DATA[member.definition.id]?.levelRows
+        ?.[Math.min(20, Math.max(1, memberLevel(member))) - 1] : null;
+  const ownerAreaPct = rule.kind === 'earthbreaker'
+    ? (support?.totem?.ownerAreaPct
+        ?? (earthbreakerRow?.statValues
+          ?.['ancestor_totem_grants_owner_area_of_effect_+%_with_melee_skills'] || 0) / 100)
+    : 0;
+  const qualityDamagePct = rule.kind === 'earthbreaker'
+    ? (support?.totem?.damagePct
+        ?? Math.trunc(.5 * memberQuality(member)) / 100) : 0;
+  // Support less x Multiple Totems less x Focused more, each its own
+  // multiplier; Earthbreaker quality totem damage is increased, so it
+  // joins as a (1 + increased) factor, never added to a final less.
+  const damageMultiplier = totemDamageMultiplier(member.definition.id,
+      memberLevel(member), multiple ? memberLevel(multiple) : 0)
+    * (focused?.damageMore ?? 1)
+    * (1 + qualityDamagePct);
   return {member, multiple, rule, focused,
     // Base 1 + support extra + Multiple Totems + Ancestral Bond +
     // stats.totemLimit (already net of Runebinder's -1).
     limit: totemLimitFor(stats, {extraLimit: rule.extraLimit,
       multiple: !!multiple}),
     placeCount: multiple ? 2 : 1,
-    damageMultiplier: (1 + totemDamagePct(member.definition.id, member.instance.level,
-      multiple?.instance.level) / 100) * (focused?.damageMore ?? 1),
+    damageMultiplier,
+    duration: rule.duration ?? TOTEM_DURATION,
+    ownerAreaPct,
     intervalScale: 1 / (1 + rule.speedFinal / 100) / (focused?.attackSpeedMore ?? 1)};
 }
-function placeSupportTotem(s, context, stats) {
-  const info = totemInfoForContext(context, stats);
-  if (info.limit <= 0) return false;
-  if (!info || !s.enemy || s.deployments.targetAt === null) return false;
-  const mine = s.deployments.instances.filter(d =>
-    d.kind === 'totem' && d.sourceId === context.instance.id && d.status === 'active');
-  const total = mine.reduce((sum, d) => sum + d.count, 0);
-  // Replacing the oldest totem when at the limit, as in the original.
-  let excess = total + info.placeCount - info.limit;
-  for (const old of mine) {
-    if (excess <= 0) break;
-    const cut = Math.min(old.count, excess);
-    const perTotem = old.maxHp / old.count;
-    old.count -= cut; excess -= cut;
-    old.maxHp = perTotem * old.count;
-    old.hp = Math.min(old.hp, old.maxHp);
-  }
-  s.deployments.instances = s.deployments.instances.filter(d => d.count > 0);
+function placeSupportTotem(s, context, stats, support) {
+  const info = totemInfoForContext(context, stats, support);
+  if (!info || info.limit <= 0 || !s.enemy || s.deployments.targetAt === null)
+    return false;
+  const allowance = totemPlaceAllowance(s, info.limit, info.placeCount);
+  if (allowance <= 0) return false;
+  support ??= supportBonuses(s, stats);
+  const duration = info.duration
+    * deploymentDurationFactor(stats, support, stats.totemDurationPct || 0);
+  const interval = stats.interval * info.intervalScale;
   const totemLife = totemMaxLife({
-    definitionId:context.instance.definitionId,
-    level:stats.gemLevel ?? context.instance.level,
-    quality:context.instance.quality + context.qualityBonus,
-    supportId:info.member.definition.id,
-    supportLevel:info.member.instance.level,
-    fullLife:stats.fullLife,
-    playerLevel:s.level,
-    increasedPct:stats.totemLifePct || 0,
-  }) * info.placeCount;
-  addDeployment(s.deployments, {
-    kind:'totem', sourceId:context.instance.id, count:info.placeCount,
-    duration:TOTEM_DURATION*(1+(stats.totemDurationPct||0)+(stats.skillDurationPct||0)),
-    interval:stats.interval * info.intervalScale,
-    cooldown:0,
-    hp:totemLife,
-    maxHp:totemLife,
+    definitionId: context.instance.definitionId,
+    level: stats.gemLevel ?? context.instance.level,
+    quality: memberQuality(context),
+    supportId: info.member.definition.id,
+    supportLevel: memberLevel(info.member),
+    fullLife: stats.fullLife,
+    playerLevel: s.level,
+    increasedPct: stats.totemLifePct || 0,
   });
+  for (let index = 0; index < allowance; index++) {
+    addDeployment(s.deployments, {
+      kind: 'totem', sourceId: context.instance.id,
+      definitionId: context.instance.definitionId,
+      level: stats.gemLevel ?? context.instance.level, count: 1,
+      duration, interval, cooldown: 0, hp: totemLife, maxHp: totemLife,
+      pulseElapsed: Math.max(0, interval - .25),
+      castCost: Math.max(0, stats.manaCost || 0),
+      ownerAreaPct: info.ownerAreaPct,
+    });
+  }
   noteTotemSummon(s, stats);
+  return true;
+}
+
+// --- Arcanist Brand (秘术烙印) linked-spell triggering ---
+// 3.19 values: triggered spells deal (69-63)% less damage, hits against
+// the branded enemy deal (40-59)% more, 40% less area of effect, 40%
+// reduced chain range. The less applies to hits and ailments/DoT; the
+// more is hit-only. No extra mana: the brand cast cost is the cost.
+function arcaneBrandFactors(level) {
+  const steps = Math.max(0, level - 1) / 19;
+  return {
+    less: 1 - (69 - 6 * steps) / 100,
+    hitMore: 1 + (40 + 19 * steps) / 100,
+  };
+}
+function activateArcaneBrand(s, deployment, contexts, recordDamage) {
+  const brandContext = contexts.find(candidate =>
+    candidate.instance.id === deployment.sourceId);
+  if (!brandContext || !s.enemy || s.enemy.hp <= 0) return false;
+  const {less, hitMore} = arcaneBrandFactors(deployment.level ?? 1);
+  let fired = false;
+  for (const context of contexts) {
+    if (context.instance.id === deployment.sourceId) continue;
+    if (context.group.id !== brandContext.group.id) continue;
+    if (!arcaneBrandEligibleSpell(context.skill)) continue;
+    const {stats, support} = statsForGemContext(s, context);
+    if (!stats.gemLayout.mainActive) continue;
+    s.triggerReadyAt ??= {};
+    if ((s.triggerReadyAt[context.instance.id] || 0) > s.elapsed) continue;
+    if (stats.cooldown > 0)
+      s.triggerReadyAt[context.instance.id] = s.elapsed + stats.cooldown;
+    const scaledStats = cloneStats(stats, {
+      areaOfEffectPct: (1 + (stats.areaOfEffectPct || 0)) * .6 - 1,
+      chainRangePct: (stats.chainRangePct || 0) - .4});
+    const scaledSupport = {...support,
+      hitMore: (support.hitMore || 1) * less * hitMore,
+      deploymentDamageScale: (support.deploymentDamageScale || 1) * less};
+    withGemContext(s, context, () =>
+      attackEnemy(s, scaledStats, scaledSupport, null, recordDamage, true));
+    fired = true;
+    if (!s.enemy || s.enemy.hp <= 0) break;
+  }
+  return fired;
+}
+function activateBrandDeployment(s, deployment, contexts, recordDamage) {
+  const definitionId = deployment.definitionId
+    ?? s.gemInstances?.[deployment.sourceId]?.definitionId;
+  if (definitionId === ARCANE_BRAND_ID)
+    return activateArcaneBrand(s, deployment, contexts, recordDamage);
+  const context = contexts.find(candidate =>
+    candidate.instance.id === deployment.sourceId);
+  if (!context) return false;
+  const {stats, support} = statsForGemContext(s, context);
+  if (!stats.gemLayout.mainActive) return false;
+  const pulseRecord = (enemy, kind, amount, sourceUnitId) =>
+    recordDamage(enemy, kind, amount, sourceUnitId);
+  withGemContext(s, context, () =>
+    attackEnemy(s, stats, support, null, pulseRecord, true));
+  return true;
+}
+// Brand Recall: recall every brand, activate each once, then re-attach
+// up to the attached cap. Durations are not refreshed. Extra cost is
+// 20% of each recalled brand's cast cost, on top of the recall cost;
+// the total is pre-checked through the same payment pool, so an
+// unaffordable recall spends nothing.
+function castBrandRecall(s, stats, support, recordDamage) {
+  const brands = activeDeployments(s, 'brand')
+    .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
+  if (!brands.length || !s.enemy) return false;
+  const extra = Math.round(brands.reduce((sum, d) => sum + (d.castCost || 0), 0) * .2);
+  const costStats = cloneStats(stats, {manaCost: (stats.manaCost || 0) + extra});
+  const pool = paymentPool(s, costStats, false);
+  if (!pool || !paySkillCost(s, costStats, pool, {mainSkill: true}))
+    return false;
+  noteBowManaSpent(s, skillFor(s), costStats, pool);
+  const contexts = activeGemContexts(s);
+  for (const deployment of brands) setBrandAttached(s, deployment, false);
+  for (const deployment of brands) {
+    activateBrandDeployment(s, deployment, contexts, recordDamage);
+    if (!s.enemy || s.enemy.hp <= 0) break;
+  }
+  // Re-attach in creation order under each brand's attached cap; the
+  // rest stay detached on their detached clock.
+  for (const deployment of brands) {
+    if (!s.deployments.instances.includes(deployment)) continue;
+    const definitionId = deployment.definitionId
+      ?? s.gemInstances?.[deployment.sourceId]?.definitionId;
+    if (attachedBrandCount(s) < brandAttachedLimit(definitionId, stats))
+      setBrandAttached(s, deployment, true);
+  }
+  s.actionCount++;
+  if (s.enemy) s.enemy.actions = (s.enemy.actions || 0) + 1;
+  flushManaforged(s, recordDamage);
   return true;
 }
 
@@ -7348,11 +7745,14 @@ function summonMirageArcher(s, stats) {
     old.count -= cut; excess -= cut;
   }
   s.deployments.instances = s.deployments.instances.filter(d => d.count > 0);
+  const mirageInterval = stats.interval * MIRAGE_INTERVAL_SCALE;
   addDeployment(s.deployments, {
-    kind:'mirage', sourceId:context.instance.id, count:1,
-    duration:mirageDuration(stats),
-    interval:stats.interval * MIRAGE_INTERVAL_SCALE,
+    kind:'mirage', sourceId:context.instance.id,
+    definitionId:context.instance.definitionId,
+    level:stats.gemLevel ?? context.instance.level, count:1,
+    duration:mirageDuration(stats), interval:mirageInterval,
     cooldown:0, hp:null, maxHp:null,
+    pulseElapsed:Math.max(0, mirageInterval - .25),
   });
 }
 // Tinctures occupy flask slots (slot.flask with kind 'tincture'). Slot
@@ -7920,6 +8320,9 @@ function advanceGameLoop(s,seconds){
           deployment.hp+deployment.maxHp*stats.totemRegenPct*dt);
     }
     const recordDamage=(enemy,kind,amount,sourceUnitId,threatTarget,dotCategory)=>recordEnemyDamage(enemy,kind,amount,sourceUnitId,s.elapsed,threatTarget,s,dotCategory);
+    expireActiveEffects(s);
+    tickFrostShield(s,stats,dt);
+    processGuardExplosions(s,stats,recordDamage);
     const playerFrozen=s.playerAilments.freeze>0,playerChilled=s.playerAilments.chill>0||stats.selfChilled>0,playerShocked=s.playerAilments.shock>0;
     tickRage(s,stats);
     tickAscSystems(s,stats,dt,random);
@@ -8451,24 +8854,38 @@ function advanceGameLoop(s,seconds){
           return Boolean(spec?.trigger==='vaal-cast'&&(minionMainCastAction(s,actionStats)||minionUsesBasicAttack(s,actionStats)));
         });
         if(isTriggeredSpellContext(context))continue;
-        // Ancestral totems stay up for their duration: do not recast
-        // (and repay) while the placed totems are alive and not about
-        // to expire; place more only below the totem limit.
-        if(isAncestorTotemId(context.instance.definitionId)){
-          const multiple=groupSupportMember(context.group,[MULTIPLE_TOTEMS_ID]);
-          const limit=totemLimitFor(actionStats,{multiple:!!multiple,
-            extraLimit:ANCESTRAL_TOTEMS[context.instance.definitionId]
-              .additionalTotemLimit||0});
-          const active=s.deployments.instances.filter(d=>d.kind==='totem'&&d.sourceId===context.instance.id&&d.status==='active');
-          const total=active.reduce((sum,d)=>sum+d.count,0);
-          if(total>=limit&&active.every(d=>d.expiresAt===null||d.expiresAt-s.elapsed>1))continue;
+        // Global totem limit full: do not recast (and do not repay or
+        // reset pulse phase); expiry/death frees a slot next tick.
+        // Covers ancestor, support/earthbreaker and native totems.
+        {
+          const totemLimitInfo=totemInfoForContext(context,actionStats,actionSupport);
+          const nativeTotem=isAncestorTotemId(context.instance.definitionId)
+            ||context.skill.tags.includes('图腾')
+            ||pobGemDeploymentProfile(context.instance.definitionId)
+              ?.deploymentEvidence?.some(entry=>entry.kind==='totem'
+                &&entry.relationship==='direct');
+          if(totemLimitInfo||nativeTotem){
+            const limit=totemLimitInfo?.limit
+              ??totemLimitForContext(context,actionStats);
+            if(totemPlaceAllowance(s,limit,1)<=0)continue;
+          }
         }
-        const totemLimitInfo=totemInfoForContext(context,actionStats);
-        if(totemLimitInfo){
-          const active=s.deployments.instances.filter(d=>d.kind==='totem'&&d.sourceId===context.instance.id&&d.status==='active');
-          const total=active.reduce((sum,d)=>sum+d.count,0);
-          if(total>=totemLimitInfo.limit&&active.every(d=>d.expiresAt===null||d.expiresAt-s.elapsed>1))continue;
+        // Brands: recasting at the total cap only replaces an old
+        // brand, so the scheduler waits until a slot frees, the
+        // attached cap is unfilled, or a brand is about to expire.
+        if(pobGemDeploymentProfile(context.instance.definitionId)
+            ?.deploymentEvidence?.some(entry=>entry.kind==='brand'
+              &&entry.relationship==='direct')){
+          const brands=activeDeployments(s,'brand');
+          if(brands.length>=brandTotalLimit(actionStats)
+              &&attachedBrandCount(s)>=brandAttachedLimit(
+                context.instance.definitionId,actionStats)
+              &&brands.every(d=>d.expiresAt===null
+                ||d.expiresAt-s.elapsed>actionIntervalOf(actionStats)+.25))
+            continue;
         }
+        if(context.instance.definitionId===BRAND_RECALL_ID
+            &&!activeDeployments(s,'brand').length)continue;
         if(!actionStats.gemLayout.mainActive||!canAct||
             vaalCost!==null&&!vaalReady&&!minionFallback||
             runtime.actionTimer<actionIntervalOf(actionStats)||(actionStats.trapMode&&actionStats.cooldown>0?(runtime.trapCharges??TRAP_CHARGE_CAP)<=0:(actionStats.cooldownUses||1)>1&&actionStats.cooldown>0?runtime.cooldownCharges<=0:runtime.cooldownRemaining>0)||
@@ -8824,8 +9241,12 @@ function advanceGameLoop(s,seconds){
           s.ghostShrouds--;
           s.barrier=Math.min(stats.barrierMax,s.barrier+stats.evasionRating*.03);
         }
+        if(stats.physicalDamageTakenPct)parts.attack*=Math.max(0,1+stats.physicalDamageTakenPct);
+        if(stats.elementalDamageTakenPct&&regionElement(s)!=='chaos')
+          parts.spell*=Math.max(0,1+stats.elementalDamageTakenPct);
         let damage=parts.attack+parts.spell;
         damage = guardAbsorb(s, damage);
+        processGuardExplosions(s,stats,recordDamage);
         // Bone Armour: the buff takes 70% of hit damage up to its
         // remaining pool.
         if(s.ascSys?.boneArmourUntil>s.elapsed&&s.ascSys.boneArmourLeft>0&&damage>0){
@@ -10252,7 +10673,7 @@ export function serializeGame(s,options={}){
   const save={...s,lastSaved:Date.now(),
     activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed),
     warcryEvents:(s.warcryEvents||[]).filter(entry=>s.elapsed-entry.at<4)};
-  delete save.pendingExertWarcries;
+  delete save.pendingExertWarcries;delete save.pendingGuardExplosions;
   delete save.damageFloatEvents;delete save.damageFloatSeq;
   // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
   // 否则通货与行囊会在存档里复制一份。
@@ -10793,7 +11214,7 @@ export function deserializeGame(text){
   raw.warcryExerts ??= [];
   raw.warcryEvents = (raw.warcryEvents ?? [])
     .filter(entry => entry && raw.elapsed - entry.at < 4);
-  delete raw.pendingExertWarcries;
+  delete raw.pendingExertWarcries;delete raw.pendingGuardExplosions;
   validateActiveEffects(raw);
   validateChargeSources(raw.charges,access.orbs,restored);
   if(raw.enemy?.equilibrium&&!restored.elementalEquilibrium)throw Error('元素曝露缺少对应天赋。');

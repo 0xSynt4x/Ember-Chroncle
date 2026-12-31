@@ -168,9 +168,11 @@ export function ancestorTotemBuffs(s, buffEffectPct = 0) {
   for (const deployment of s?.deployments?.instances ?? []) {
     if (deployment.kind !== 'totem' || deployment.status !== 'active') continue;
     const instance = s.gemInstances?.[deployment.sourceId];
-    const totem = instance && ANCESTRAL_TOTEMS[instance.definitionId];
+    const definitionId = deployment.definitionId ?? instance?.definitionId;
+    const totem = definitionId && ANCESTRAL_TOTEMS[definitionId];
     if (!totem) continue;
-    const buff = ancestorTotemLevel(totem.id, instance.level).buffPct / 100
+    const level = deployment.level ?? instance?.level ?? 1;
+    const buff = ancestorTotemLevel(totem.id, level).buffPct / 100
       * (1 + (buffEffectPct || 0));
     if (totem.buffKind === 'meleeMore') meleeMorePct = Math.max(meleeMorePct, buff);
     else attackSpeedMorePct = Math.max(attackSpeedMorePct, buff);

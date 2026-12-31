@@ -67,7 +67,9 @@ test('Guard skills share one cooldown', () => {
   assert.ok(guardOnCooldown(s, 'pob-immortal-call'));
   assert.equal(castActiveEffect(s, {id: 'b', definitionId: 'pob-immortal-call'}, 20, 0, {}), null,
     'immortal call blocked by shared guard cooldown');
-  s.elapsed += 3.1; // steelskin cooldown 3s
+  s.elapsed += 3.1; // buff 1.5s + cooldown does not recover during it
+  assert.ok(guardOnCooldown(s, 'pob-immortal-call'), 'still cooling down after buff ends');
+  s.elapsed += 1.5; // 1.5s buff + 3s cooldown
   assert.ok(castActiveEffect(s, {id: 'b', definitionId: 'pob-immortal-call'}, 20, 0, {}),
     'guard available after shared cooldown');
 });

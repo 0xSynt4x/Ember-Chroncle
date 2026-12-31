@@ -150,13 +150,16 @@ test('烙印附着/召回/未附着爬升：烙印使用时折入，爬升封顶
 
   const s = withNotables(['Chip Away', 'Seeker Runes']);
   near(getStats(s).scopedAreaPct, 0);
-  s.deployments.instances.push({kind: 'brand', status: 'active', count: 1,
-    startedAt: s.elapsed, duration: 30});
+  const detached = {kind: 'brand', status: 'active', count: 1,
+    attached: false, detachedElapsed: 0, startedAt: s.elapsed, duration: 30};
+  s.deployments.instances.push(detached);
   near(getStats(s).scopedAreaPct, .2); // 召回 +20%，爬升 0 秒
-  s.elapsed += 3;
-  near(getStats(s).scopedAreaPct, .2 + .6); // 每秒 +20% × 3
-  s.elapsed += 10;
+  detached.detachedElapsed = 3;
+  near(getStats(s).scopedAreaPct, .2 + .6); // 未附着每秒 +20% × 3
+  detached.detachedElapsed = 13;
   near(getStats(s).scopedAreaPct, .2 + 1); // 上限 +100%
+  detached.attached = true;
+  near(getStats(s).scopedAreaPct, .2); // 附着后不再爬升
 });
 
 test('图腾放置范围：图腾技能使用时折入', () => {

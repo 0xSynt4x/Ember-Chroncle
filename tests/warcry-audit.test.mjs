@@ -115,7 +115,9 @@ test('Second Wind 储存次数：战吼连放两次后等回复', () => {
 
 test('自动威吓与手动管线对齐：威力快照、嘲讽、近期、竭尽，不给充能', () => {
   const {s} = setup(['pob-autoexertion', 'pob-enduring-cry']);
-  advanceGame(s, 3);
+  // Enduring Cry buff lasts 2s and expired effects are cleaned up
+  // (guard expiry), so assert while the autoexerted buff is live.
+  advanceGame(s, 1);
   const effect = s.activeEffects.find(e => e.definitionId === 'pob-enduring-cry');
   assert.ok(effect, 'autoexerted cast happened');
   assert.equal(effect.autoexerted, true);
