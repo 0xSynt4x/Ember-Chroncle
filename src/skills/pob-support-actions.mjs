@@ -226,7 +226,10 @@ export function pobSupportAura(bonuses, source = {}) {
   const effect = 1 + (aura.effectPct ?? 0) + (source.curse ? 0 : aura.nonCurseEffectPct ?? 0);
   const self = enabled && !aura.alliesOnly && !(source.herald && aura.noHeraldBuff);
   const duration = aura.durationMs ?? curse.groundDurationMs ?? source.durationMs ?? 0;
-  const curseEffect = (1 + (source.mark ? curse.markEffectPct ?? 0 : 0)) * (curse.effectMore ?? 1);
+  // Increased curse effect (e.g. Hextouch/Blasphemy quality in 3.19)
+  // joins the pool; marks use their own reduced/increased term.
+  const curseEffect = (1 + (source.mark ? curse.markEffectPct ?? 0
+    : curse.effectPct ?? 0)) * (curse.effectMore ?? 1);
   return {
     enabled: Boolean(enabled), selfEffect: self ? effect : 0, allyEffect: enabled ? effect : 0,
     durationMs: Math.round(duration * (bonuses.duration ?? 1) * (1 + (curse.durationPct ?? 0)) * (curse.durationMore ?? 1)),

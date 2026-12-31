@@ -31,9 +31,13 @@ test('Spellslinger reserves 20% mana per linked spell', () => {
 test('Automation triggers linked instant spell off cooldown at 150% cost', () => {
   const s = setup(['pob-automation', 'pob-quick-guard']);
   const before = s.mana;
-  advanceGame(s, 2);
-  assert.ok(s.activeEffects?.some(e => e.definitionId === 'pob-quick-guard'),
-    'steelskin triggered by automation');
+  // Guard cooldown starts after the buff ends, so poll across a cycle.
+  let triggered = false;
+  for (let i = 0; i < 20 && !triggered; i++) {
+    advanceGame(s, .5);
+    triggered = s.activeEffects?.some(e => e.definitionId === 'pob-quick-guard');
+  }
+  assert.ok(triggered, 'steelskin triggered by automation');
   assert.ok(s.mana < before || s.mana <= getStats(s).manaCap);
 });
 
@@ -41,8 +45,11 @@ test('Autoexertion reserves 20% per warcry and triggers it exert-only', () => {
   const s = setup(['pob-autoexertion', 'pob-enduring-cry']);
   const stats = getStats(s);
   assert.equal(stats.manaCap, stats.maxMana - Math.ceil(stats.maxMana * .2 - 1e-9));
-  advanceGame(s, 3);
-  const effect = s.activeEffects?.find(e => e.definitionId === 'pob-enduring-cry');
+  let effect;
+  for (let i = 0; i < 20 && !effect; i++) {
+    advanceGame(s, .5);
+    effect = s.activeEffects?.find(e => e.definitionId === 'pob-enduring-cry');
+  }
   assert.ok(effect, 'warcry triggered');
   assert.equal(effect.autoexerted, true);
 });

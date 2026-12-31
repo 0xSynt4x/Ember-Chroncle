@@ -47,7 +47,7 @@ test('insufficient mana: no cast, no refresh, impending doom explodes', () => {
   // the hex ends instead of refreshing and Doom Blast fires.
   s.mana = 100;
   applyCurseGems(s, stats, 'tick');
-  assert.ok(s.enemy.curseGems['pob-vulnerability']?.doom);
+  assert.ok(s.enemy.curseGems['pob-vulnerability']?.doomSupport);
   s.enemy.curseGems['pob-vulnerability'].until = s.elapsed - .01;
   s.mana = 0;
   const hpBefore = s.enemy.hp;

@@ -22,6 +22,7 @@ function castEffect(id, level = 20) {
   advanceGame(state, .25);
   Object.assign(state.enemy, {hp: 1e9, maxHp: 1e9, damage: 100, interval: 1});
   gemRuntimeFor(state, instance.id).actionTimer = 100;
+  if (id.startsWith('pob-vaal-')) gemRuntimeFor(state, instance.id).storedUses = 1;
   advanceGame(state, .25);
   assert.equal(gemRuntimeFor(state, instance.id).castCount, 1, id + ' casts once');
   assert.equal(state.activeEffects.length, 1, id + ' leaves a timed effect');
@@ -56,7 +57,7 @@ test('Guard gems absorb incoming damage up to their pool', () => {
   const {state} = castEffect('pob-quick-guard');
   const pool = state.activeEffects[0].absorbLeft;
   assert.ok(pool > 0);
-  advanceGame(state, 2.25);
+  advanceGame(state, 1);
   assert.ok(state.activeEffects[0].absorbLeft < pool, 'guard pool is consumed by hits');
 });
 

@@ -10,18 +10,18 @@ import {
   resolvePobPersistentAuraGem,
 } from '../src/skills/pob-persistent-effect-rules.mjs';
 
+// Aura skills by aura tag: Pride and Flesh and Stone in, heralds out.
 const expectedIds = [
   'pob-haste', 'pob-purity-of-elements', 'pob-vitality', 'pob-discipline', 'pob-grace',
-  'pob-determination', 'pob-anger', 'pob-herald-of-ash', 'pob-herald-of-ice',
-  'pob-herald-of-thunder', 'pob-hatred', 'pob-wrath', 'pob-clarity',
+  'pob-determination', 'pob-anger', 'pob-hatred', 'pob-wrath', 'pob-clarity',
   'pob-purity-of-fire', 'pob-purity-of-ice', 'pob-purity-of-lightning', 'pob-precision',
-  'pob-malevolence', 'pob-zealotry',
+  'pob-malevolence', 'pob-zealotry', 'pob-flesh-and-stone', 'pob-pride',
 ];
 const effectIds = POB_PERSISTENT_EFFECT_GEMS.map(gem => gem.id);
 
-test('aura API contains the 19 requested gems with Chinese panel-ready fields', () => {
+test('aura API contains the 18 aura-tag gems with Chinese panel-ready fields', () => {
   assert.deepEqual(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id), expectedIds);
-  assert.equal(new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id)).size, 19);
+  assert.equal(new Set(POB_PERSISTENT_AURA_GEMS.map(gem => gem.id)).size, 18);
   for (const gem of POB_PERSISTENT_AURA_GEMS) {
     assert.ok(gem.name && /[\u3400-\u9fff]/u.test(gem.name), gem.id + ' has a Chinese name');
     assert.ok(gem.description && /[\u3400-\u9fff]/u.test(gem.description), gem.id + ' has a Chinese description');
@@ -104,6 +104,9 @@ test('persistent effect resolver scales supported stats and preserves per-level 
       assert.equal(resolved.reservation.lifeFlat, row.lifeReservationFlat ?? null);
       for (const rule of POB_PERSISTENT_EFFECT_GEMS.find(gem => gem.id === id).supportedEffectRules) {
         const raw = readPobPersistentSourceValue(id, rule.sourcePath, level);
+        // Type-3 coefficient stats scale by effectiveness, not raw*scale.
+        const statIndex = (data.sourceSkillDefinition?.stats ?? []).indexOf(rule.statId);
+        if (data.levelRows[level - 1]?.statInterpolation?.[statIndex] === 3) continue;
         assert.ok(Math.abs(resolved.stats[rule.targetStatsField] - raw * rule.scale) < 1e-12);
       }
     }
@@ -112,9 +115,12 @@ test('persistent effect resolver scales supported stats and preserves per-level 
   assert.equal(resolvePobPersistentAuraGem('pob-vitality', 1).stats.regen, 10);
   assert.equal(resolvePobPersistentAuraGem('pob-vitality', 20).stats.regen, 193.2);
   assert.equal(resolvePobPersistentAuraGem('pob-purity-of-fire', 20).stats.maxFireResistance, 0.04);
-  assert.equal(resolvePobPersistentAuraGem('pob-hatred', 20).stats.extraPhysCold, 0.39);
-  assert.equal(resolvePobPersistentAuraGem('pob-purity-of-elements', 20, 20).stats.resistance, 0.39);
-  assert.equal(resolvePobPersistentAuraGem('pob-purity-of-fire', 20, 20).stats.fireResistance, 0.51);
+  assert.equal(resolvePobPersistentAuraGem('pob-hatred', 20).stats.extraPhysCold, 0.25);
+  assert.equal(resolvePobPersistentAuraGem('pob-hatred', 20).stats.coldMorePct, 0.18);
+  assert.equal(resolvePobPersistentAuraGem('pob-determination', 20).stats.armor, 2051);
+  assert.equal(resolvePobPersistentAuraGem('pob-determination', 20).stats.armorMorePct, 0.49);
+  assert.equal(resolvePobPersistentAuraGem('pob-purity-of-elements', 20, 20).stats.resistance, 0.34);
+  assert.ok(Math.abs(resolvePobPersistentAuraGem('pob-purity-of-fire', 20, 20).stats.fireResistance - 0.41) < 1e-12);
 });
 
 test('unsupported immunity, conversion, duration, distance and conditional ground mechanics remain explicit', () => {
@@ -125,19 +131,21 @@ test('unsupported immunity, conversion, duration, distance and conditional groun
   assert.ok(hasUnsupported('pob-malevolence', 'delirium_skill_effect_duration_+%'));
   // Zealotry 奉献地面已在引擎命中入口实装(10%),按 hitEffectRules 分类,不再标 unsupported。
   assert.ok(byId.get('pob-zealotry').hitEffectRules.some(rule => rule.statId === 'create_consecrated_ground_on_hit_%_vs_rare_or_unique_enemy'));
-  for (const id of expectedIds) assert.ok(hasUnsupported(id, 'active_skill_base_radius_+'), id + ' records aura distance as unsupported');
+  for (const id of expectedIds) {
+    if (id === 'pob-flesh-and-stone') continue; // radius constant, classified below
+    assert.ok(hasUnsupported(id, 'active_skill_base_radius_+'), id + ' records aura distance as unsupported');
+  }
 });
 
 test('quality stats are source-backed and classified as supported or explicit area-only exclusions', () => {
   const expectedQualityTargets = new Map([
-    ['pob-purity-of-elements', ['resistance']],
-    ['pob-purity-of-fire', ['fireResistance']],
-    ['pob-purity-of-ice', ['coldResistance']],
-    ['pob-purity-of-lightning', ['lightningResistance']],
     ['pob-arctic-armour', ['arcticDurationPct']],
     ['pob-blood-and-sand', ['stanceCooldownRecovery']],
     ['pob-flesh-and-stone', ['stanceCooldownRecovery']],
     ['pob-petrified-blood', ['delayedLifeLossPct']],
+    ['pob-herald-of-ash', ['firePct']],
+    ['pob-herald-of-ice', ['coldPct']],
+    ['pob-herald-of-thunder', ['lightningPct']],
   ]);
   for (const gem of POB_PERSISTENT_EFFECT_GEMS) {
     const deploymentQuality = gem.deploymentEffectRules.filter(rule => rule.qualityPath);

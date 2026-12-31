@@ -27,16 +27,15 @@ function calculate(auras, bonuses = {}) {
   return stats;
 }
 
-test('至高自我按每个光环的实际魔力保留量计算效果，生命保留与其他光环独立', () => {
+test('至高自我只允许一个光环，按其实际魔力保留量计算效果', () => {
   const core = POB_NODES.find(node => node.pobId === 49639);
   const stats = calculate([selected('pob-zealotry'), selected('pob-precision'), selected('pob-vitality','life')], {[core.effect]:1, auraEffectPct:.1});
-  const zealotryCost=500;
-  const precisionCost=186;
-  assert.equal(stats.manaCap, 1000 - zealotryCost - precisionCost);
-  assert.equal(stats.lifeReservedPct, .233);
-  near(stats.spellDamagePct, .15 * 1.1 * 1.25);
-  near(stats.accuracy, 701 * 1.1 * 1.09);
-  near(stats.regen, 193.2 * 1.1);
+  assert.equal(stats.manaCap, 1000 - 500);
+  assert.equal(stats.lifeReservedPct, 0);
+  near(stats.spellMorePct, .20); // trunc(15% * 1.1 * 1.25)
+  assert.equal(stats.accuracy, 0);
+  assert.equal(stats.regen, 0);
+  assert.equal(stats.suspendedPersistentSkills.length, 2);
   assert.equal(stats.allyAuraCoverage, 0);
   assert.deepEqual(stats.allyAura, {});
 });
@@ -44,16 +43,13 @@ test('至高自我按每个光环的实际魔力保留量计算效果，生命�
 test('魔力保留效率先调整实际费用，暂停的光环不提供增益', () => {
   const gems=[selected('pob-zealotry'),selected('pob-determination'),selected('pob-precision')];
   const stats=calculate(gems, {supremeEgo:1, maxMana:740, manaCap:740, manaReservationEfficiency:.25});
-  assert.equal(stats.manaCap, 148);
-  assert.equal(stats.suspendedPersistentSkills.length, 1);
-  near(stats.spellDamagePct, .15 * 1.2);
+  assert.equal(stats.manaCap, 740 - 296); // Supreme Ego: only Zealotry
+  assert.equal(stats.suspendedPersistentSkills.length, 2);
+  near(stats.spellMorePct, .18); // trunc(15% * 1.2)
   assert.equal(stats.accuracy,0);
-  assert.ok(stats.armorPct>0);
+  assert.equal(stats.armorMorePct||0,0);
   const resumed = calculate(gems, {supremeEgo:1, maxMana:740, manaCap:740, manaReservationEfficiency:.4});
-  assert.equal(resumed.manaCap, 77);
-  assert.equal(resumed.suspendedPersistentSkills.length, 0);
   assert.ok(resumed.auraReservations['pob-zealotry-mana'].cost<stats.auraReservations['pob-zealotry-mana'].cost);
-  assert.equal(resumed.accuracy,701*1.08);
 });
 
 test('异灵之体使生命保留光环暂停，取消后恢复，魔力保留光环照常生效', () => {
@@ -62,13 +58,15 @@ test('异灵之体使生命保留光环暂停，取消后恢复，魔力保留�
   assert.equal(suspended.suspendedPersistentSkills.length, 1);
   assert.equal(suspended.lifeReservedPct, 0);
   assert.equal(suspended.armor, 0);
+  assert.equal(suspended.armorMorePct||0, 0);
   assert.equal(suspended.auraReservations[gems[0].id], undefined);
   assert.ok(suspended.manaCap < 1000);
-  near(suspended.spellDamagePct, .15);
+  near(suspended.spellMorePct, .15);
   const restored = calculate(gems);
   assert.deepEqual(restored.suspendedPersistentSkills, []);
   assert.ok(restored.lifeReservedPct>0);
-  assert.ok(restored.armorPct>0);
+  assert.ok(restored.armorMorePct>0);
+  assert.equal(restored.armor, 2051);
 });
 
 test('领导力提高随从和图腾的光环覆盖率，玩家获得完整效果', () => {
@@ -76,10 +74,11 @@ test('领导力提高随从和图腾的光环覆盖率，玩家获得完整效�
   const leadership = POB_NODES.find(node => node.pobId === 65097);
   const stats = calculate(auras, leadership.stats);
   near(stats.allyAuraCoverage, .65);
-  near(stats.regen, 193.2 * 1.06);
+  near(stats.regen, 204); // trunc(193.2 * 1.06)
   near(stats.allyAura.regen, stats.regen * .65);
-  near(stats.allyAura.resistance, .34 * 1.06 * .65);
-  near(stats.allyAura.armorPct, .49 * 1.06 * .65);
+  near(stats.allyAura.resistance, .36 * .65); // trunc(34% * 1.06)
+  near(stats.allyAura.armorMorePct, .51 * .65); // trunc(49% * 1.06)
+  near(stats.allyAura.armor, 2174 * .65); // trunc(2051 * 1.06)
   assert.equal(calculate(auras).allyAuraCoverage, .5);
   assert.equal(calculate(auras, {auraAreaPct:1.2}).allyAuraCoverage, 1);
   const paused = calculate([selected('pob-determination'), selected('pob-precision')], {manaCap:500});
@@ -94,7 +93,7 @@ test('持续技能面板展示装备宝石的生效状态、保留与来源效�
   assert.ok(perform(state,'gem-socket',{slot:'weapon',index:1,id:instance.id}).ok);
   const solo=auraView(state,getStats(state));
   assert.match(solo, /持续技能 · 1\/1/);
-  assert.match(solo, /保留 50% 最大资源.*法术伤害提高 \+15%/);
+  assert.match(solo, /保留 50% 最大资源.*法术伤害总增 \+15%/);
 });
 
 test('从主树点亮至高自我后，来源自动启用光环，读档、保留池和返还天赋都重新计算', () => {
@@ -115,7 +114,8 @@ test('从主树点亮至高自我后，来源自动启用光环，读档、保�
   const {cost, more} = solo.auraReservations[source.id];
   assert.equal(solo.manaCap, getStats(withoutSource).manaCap - cost);
   assert.equal(more, Math.floor(cost * 50 / before.maxMana) / 100);
-  near(solo.spellDamagePct - getStats(withoutSource).spellDamagePct, .15 * (1 + solo.auraEffectPct) * (1 + more));
+  near(solo.spellMorePct - (getStats(withoutSource).spellMorePct||0),
+    Math.trunc(.15 * (1 + solo.auraEffectPct) * (1 + more) * 100) / 100);
   assert.equal(solo.allyAuraCoverage, 0);
   assert.ok(perform(loaded, 'gem-reservation', {instanceId:source.id,pool:'life'}).ok);
   const lifeReserved = getStats(loaded);

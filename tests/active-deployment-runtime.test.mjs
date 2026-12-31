@@ -54,7 +54,11 @@ test('a PoB brand keeps its source-backed lifetime and schedules repeated single
   assert.equal(brand.kind, 'brand');
   assert.equal(brand.sourceId, instance.id);
   assert.equal(brand.duration, 5);
-  assert.equal(brand.interval, .5); // sigil repeat frequency, not cast interval
+  assert.equal(brand.attachedDuration, 5);
+  assert.equal(brand.detachedDuration, 6);
+  assert.equal(brand.attached, true);
+  // Activation interval is the gem's inherent 500ms, not cast interval.
+  assert.equal(brand.interval, .5);
   assert.equal(brand.status, 'active');
 
   const actionsAtPlacement = state.enemy.actions;

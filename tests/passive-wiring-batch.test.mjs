@@ -237,9 +237,10 @@ test('auraEffectOnEnemiesPct scales Pride only, not player aura buffs', () => {
   const plain = calculate([selected('pob-pride'), selected('pob-determination')]);
   const boosted = calculate([selected('pob-pride'), selected('pob-determination')],
     {auraEffectOnEnemiesPct: .1});
-  near(boosted.enemyPhysicalDamageTakenPct / plain.enemyPhysicalDamageTakenPct, 1.1);
-  near(boosted.enemyPhysicalDamageTakenMaxPct / plain.enemyPhysicalDamageTakenMaxPct, 1.1);
-  near(boosted.armorPct, plain.armorPct);
+  // Integer-percent truncation: 19% -> 20%, 39% -> 42% at +10% effect.
+  near(boosted.enemyPhysicalDamageTakenPct, .20);
+  near(boosted.enemyPhysicalDamageTakenMaxPct, .42);
+  near(boosted.armorMorePct, plain.armorMorePct);
 });
 
 test('offeringEffectPct channel scales offering buffs', () => {

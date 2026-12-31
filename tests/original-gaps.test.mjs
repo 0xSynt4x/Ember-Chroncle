@@ -4,7 +4,7 @@ import {advanceGame, createGame, generateItem, getStats, perform} from '../src/c
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
-import {spellslingerWandGainPct} from '../src/skills/reservation-links.mjs';
+import {spellslingerLessDamagePct, spellslingerCooldownRecoveryPct} from '../src/skills/reservation-links.mjs';
 import {convertHit} from '../src/combat/conversion.mjs';
 import {castActiveEffect, guardOnCooldown} from '../src/skills/active-effects.mjs';
 
@@ -25,17 +25,17 @@ function setup(ids, cls = 'witch') {
   return s;
 }
 
-test('Spellslinger wand gain is 60-174% by level, +1% per quality', () => {
-  assert.equal(spellslingerWandGainPct(1), 60);
-  assert.equal(spellslingerWandGainPct(20), 174);
-  assert.equal(spellslingerWandGainPct(20, 20), 194);
+test('Spellslinger 3.19: less damage and cooldown recovery, no wand gain', () => {
+  assert.equal(spellslingerLessDamagePct(1), 30);
+  assert.equal(spellslingerLessDamagePct(20), 20.5);
+  assert.equal(spellslingerCooldownRecoveryPct(20), 38);
   // Added physical/fire from the wand enter the spell hit typed.
   const {parts} = convertHit({physicalBase: 0, skill: {tags: ['法术']},
     support: {addedPhysical: {min: 100, max: 100}, addedFire: {min: 50, max: 50}}});
   assert.ok(parts.physical > 0 && parts.fire > 0);
 });
 
-test('Spellslinger triggered spell gains wand damage in combat', () => {
+test('Spellslinger triggered spell deals damage in combat', () => {
   const s = createGame('scion', 4242);
   s.level = 100; equipGemAttributes(s);
   s.equipment.weapon = generateItem(s, 80, 'rare', 'weapon', 'wand');
@@ -67,7 +67,9 @@ test('Guard skills share one cooldown', () => {
   assert.ok(guardOnCooldown(s, 'pob-immortal-call'));
   assert.equal(castActiveEffect(s, {id: 'b', definitionId: 'pob-immortal-call'}, 20, 0, {}), null,
     'immortal call blocked by shared guard cooldown');
-  s.elapsed += 3.1; // steelskin cooldown 3s
+  s.elapsed += 3.1; // buff 1.5s + cooldown does not recover during it
+  assert.ok(guardOnCooldown(s, 'pob-immortal-call'), 'still cooling down after buff ends');
+  s.elapsed += 1.5; // 1.5s buff + 3s cooldown
   assert.ok(castActiveEffect(s, {id: 'b', definitionId: 'pob-immortal-call'}, 20, 0, {}),
     'guard available after shared cooldown');
 });

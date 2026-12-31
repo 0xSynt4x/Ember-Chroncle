@@ -140,16 +140,19 @@ test('Focused Ballista speeds up and empowers ballista totems', () => {
 });
 
 test('Arrogance reserves life instead of mana and boosts aura effect', () => {
-  const {s} = setup({body: ['pob-hatred', 'pob-support-arrogance']});
+  // 35% reservation aura: Arrogance 201% multiplier fits the life pool
+  // (a 50% aura would reserve over 100% life without efficiency).
+  const {s} = setup({body: ['pob-purity-of-fire', 'pob-support-arrogance']});
   const stats = getStats(s);
-  const status = Object.values(stats.persistentSkillStatus).find(x => x.id === 'pob-hatred');
+  const status = Object.values(stats.persistentSkillStatus).find(x => x.id === 'pob-purity-of-fire');
   assert.equal(status.active, true);
   assert.equal(status.pool, 'life');
   assert.equal(stats.manaCap, stats.maxMana, 'no mana reserved');
   assert.ok(stats.lifeReservedPct > 0, 'life reserved instead');
-  // Hatred lv20 extraPhysCold 0.25 (3.19), Arrogance lv20 +19% aura effect.
-  assert.ok(Math.abs(stats.extraPhysCold - 0.25 * 1.19) < 1e-9,
-    `extraPhysCold ${stats.extraPhysCold}`);
+  // Purity of Fire lv20 fire resistance 41%, Arrogance lv20 +19% effect.
+  const aloneStats = getStats(setup({body: ['pob-purity-of-fire']}).s);
+  assert.ok(Math.abs((stats.fireResistance - aloneStats.fireResistance) - 0.07) < 1e-9,
+    `fireResistance ${aloneStats.fireResistance} -> ${stats.fireResistance}`);
 });
 
 test('Generosity removes the aura from the player and boosts allies', () => {
@@ -161,13 +164,14 @@ test('Generosity removes the aura from the player and boosts allies', () => {
     .find(x => x.id === 'pob-determination');
   assert.equal(status.active, true);
   assert.equal(stats.manaCap, aloneStats.manaCap, 'reservation unchanged (100% multiplier)');
-  // Determination lv20 armorPct 0.49 leaves the player entirely...
-  assert.ok(Math.abs((aloneStats.armorPct - stats.armorPct) - 0.49) < 1e-9,
-    `armorPct ${aloneStats.armorPct} -> ${stats.armorPct}`);
+  // Determination lv20 armorMorePct 0.49 leaves the player entirely...
+  assert.ok(Math.abs((aloneStats.armorMorePct - stats.armorMorePct) - 0.49) < 1e-9,
+    `armorMorePct ${aloneStats.armorMorePct} -> ${stats.armorMorePct}`);
   // ...and allies get it with Generosity lv20 +39% effect at 50% coverage.
-  assert.ok(Math.abs(stats.allyAura.armorPct - 0.49 * 1.39 * 0.5) < 1e-9,
-    `allyAura.armorPct ${stats.allyAura.armorPct}`);
-  assert.ok(Math.abs(aloneStats.allyAura.armorPct - 0.49 * 0.5) < 1e-9);
+  assert.ok(Math.abs(stats.allyAura.armorMorePct - 0.49 * 1.39 * 0.5) < 1e-9,
+    `allyAura.armorMorePct ${stats.allyAura.armorMorePct}`);
+  assert.ok(Math.abs(aloneStats.allyAura.armorMorePct - 0.49 * 0.5) < 1e-9);
+  assert.ok(Math.abs(stats.allyAura.armor - 2051 * 1.39 * 0.5) < 1e-9);
 });
 
 test("Guardian's Blessing needs a guardian, frees the reservation and drains it", () => {
@@ -206,7 +210,7 @@ test('Eldritch Blasphemy reserves, weakens the curse and inflicts Malignant Madn
   assert.equal(stats.manaCap, stats.maxMana - Math.ceil(stats.maxMana * .35 - 1e-9));
   advanceGame(s, 2);
   assert.equal(s.enemy.curseGems['pob-enfeeble']?.scale, 0.75,
-    'curse effect -25% final like Blasphemy');
+    'Eldritch Blasphemy keeps its own 25% less curse effect (3.19)');
   assert.equal(s.enemy.malignantMadness, false, 'madness needs 5s in the aura');
   const lessBefore = curseEnemyDamageLess(s, s.enemy);
   advanceGame(s, 5);

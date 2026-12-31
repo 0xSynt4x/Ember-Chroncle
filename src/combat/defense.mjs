@@ -1,6 +1,6 @@
 import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
-import {curseResistReduction,curseDamageTakenMultiplier,curseFlatPhysicalTaken,curseFlatChaosTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
+import {curseResistReduction,curseDamageTakenIncreased,curseFlatPhysicalTaken,curseFlatChaosTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
 import {monsterModEffects,empoweredElement} from './monster-mods.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
@@ -69,6 +69,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   // Crushed: 15% reduced physical damage reduction while crushedUntil
   // runs (same floor-at-zero model as Poacher's Mark above).
   let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)-cursePhysicalReductionLess(s,e)
+    +(stats?.enemyPhysicalReductionPct||0)
     -(e?.crushedUntil>s.elapsed?.15:0));
   // Overwhelm subtracts percentage points from the TOTAL enemy physical
   // damage reduction (armour + additional, after the 75% monster cap)
@@ -202,9 +203,9 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   if(kind){
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
-    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?(stats?.ashFireTakenPct??.2):0;
-    const taken=(1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp+maimTaken+(stats?.bannerPhysicalTakenPct||0):1);
-    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1)*curseDamageTakenMultiplier(s,e,{kind,dotType:type});
+    const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?(e.ashFireTakenPct??.2):0;
+    const taken=(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,kind})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp+(stats?.bannerPhysicalTakenPct||0):1);
+    const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1);
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
   }
@@ -227,11 +228,12 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }});
   // Increased damage taken scales every channel, while elemental taken stays
   // limited to its matching types. The scaled parts feed leech and meter shares.
+  const isProjectile=stats?.skillTags?.includes('投射物');
   for(const type of Object.keys(result.parts)){
-    result.parts[type]*=1+generalDamageTaken+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
+    result.parts[type]*=1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,isProjectile})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
-    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1 + (stats?.ashFireTakenPct ?? .2);
+    if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1 + (e.ashFireTakenPct ?? .2);
     if (type === 'physical') {
       result.parts[type] *= 1 + prideRamp + maimTaken + (stats?.bannerPhysicalTakenPct || 0);
       if (stats?.stance === 'blood') result.parts[type] *= 1 + (stats.bloodPhysicalHitTaken || 0);
@@ -239,7 +241,11 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   }
   const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
-  const dealt=result.rawTotal?(amount*(sum/result.rawTotal)+curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)+curseFlatChaosTaken(s,e)*(1-result.reductions.chaos))*curseDamageTakenMultiplier(s,e,{parts,isProjectile:stats?.skillTags?.includes('投射物')}):0;
+  const flatTaken=curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)
+    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'physical',isProjectile}))
+    +curseFlatChaosTaken(s,e)*(1-(result.reductions.chaos||0))
+    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}));
+  const dealt=result.rawTotal?amount*(sum/result.rawTotal)+flatTaken:0;
   if(breakdown&&sum){
     for(const [type,value] of Object.entries(result.parts)){
       const portion=value+(type==='chaos'?extra:0);
@@ -374,7 +380,9 @@ function incomingDamageBySource(s,r,raw,suppressed=false){
   // damage reduction (armour + additional, after the 90% cap).
   const mitigated=mitigateDamage({damageParts,defenses:{physicalReduction:r.additionalPhysicalReduction??r.physicalReduction??((r.armourForReduction??r.armor)?0:r.reduction),armor:r.armourForReduction??r.armor,physicalReductionCap:r.imbalancedGuard?.5:.9,overwhelm:fx.overwhelm||0,resistance},penetration});
   // Movement gems are discarded, so the player is always stationary.
-  const sand = r.stance === 'sand' ? 1 + (r.sandHitTaken || 0) : 1;
+  // Flesh and Stone sand stance blinds nearby enemies instead of the
+  // non-nearby -15% hit taken (settled via sandBlind accuracy/evasion).
+  const sand = 1;
   // Call of the Void: chilled enemy's hit lessens by half the chill effect.
   const chillLess=r.callOfVoidChillLess&&s.enemy?.chillTime>0
     ?Math.max(0,1-(s.enemy.chill||0)/2):1;

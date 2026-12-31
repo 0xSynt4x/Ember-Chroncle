@@ -508,11 +508,14 @@ const RULES = [
   [/^\+(\d+) to Melee Strike Range while at least 5 Enemies are Nearby$/, m => S({meleeStrikeRangeNearby: Number(m[1])}, `附近至少 5 个敌人时近战打击范围 +${m[1]}`)], // SPATIAL
   [/^(\d+)% increased Melee Splash Area of Effect$/, m => S({meleeSplashAreaPct: pct(m[1])}, `近战溅射范围 +${m[1]}%`)], // SPATIAL
   [/^Strike Skills target (\d+) additional nearby Enemy$/, m => S({strikeAdditionalTargets: Number(m[1])}, `打击技能额外打击 ${m[1]} 个附近敌人`)], // SPATIAL
-  // Doom has no settlement channel (see Doomsday): recorded, annotated.
-  [/^Hexes you inflict have \+(\d+) Doom$/, m => S({hexDoomBonus: Number(m[1])}, `你施加的咒术末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
-  [/^Hexes you inflict have \+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `咒术最大末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
-  [/^\+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `最大末日值 +${m[1]}（暂无实际效果：无末日值结算）`)],
-  [/^Hexes have (\d+)% increased Doom gain rate$/, m => S({doomGainRatePct: pct(m[1])}, `咒术末日值获取速度 +${m[1]}%（暂无实际效果：无末日值结算）`)],
+  // Doom settlement lives in curse-gems.mjs (10/s, max 30 base).
+  [/^Hexes you inflict have \+(\d+) Doom$/, m => S({hexDoomBonus: Number(m[1])}, `你施加的咒术末日值 +${m[1]}`)],
+  [/^Hexes you inflict have \+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `咒术最大末日值 +${m[1]}`)],
+  [/^\+(\d+) to maximum Doom$/, m => S({maxDoomBonus: Number(m[1])}, `最大末日值 +${m[1]}`)],
+  [/^Hexes have (\d+)% increased Doom gain rate$/, m => S({doomGainRatePct: pct(m[1])}, `咒术末日值获取速度 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of your Curses$/, m => S({curseEffectPct: pct(m[1])}, `诅咒效果 +${m[1]}%`)],
+  [/^(\d+)% increased Curse Effect$/, m => S({curseEffectPct: pct(m[1])}, `诅咒效果 +${m[1]}%`)],
+  [/^(\d+)% increased Effect of your Marks$/, m => S({markEffectPct: pct(m[1])}, `印记效果 +${m[1]}%`)],
   [/^Hex Skills have (\d+)% increased Skill Effect Duration$/, m => S({curseDurationPct: pct(m[1])}, `咒术技能效果持续时间 +${m[1]}%`)],
   [/^(\d+)% chance to Avoid Elemental Ailments while holding a Shield$/, m => C({shield: true}, {ailmentAvoidance: pct(m[1])}, `持盾时 ${m[1]}% 几率避免元素异常`)],
   [/^(\d+)% chance to Avoid being Stunned while holding a Shield$/, m => C({shield: true}, {stunAvoidance: pct(m[1])}, `持盾时 ${m[1]}% 几率避免被晕眩`)],

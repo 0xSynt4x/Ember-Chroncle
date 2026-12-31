@@ -83,7 +83,8 @@ test('online quarter-second ticks and offline advancement produce identical life
 
 test('deployment records round-trip and reject invalid counts, clocks, targets and spatial fields', () => {
   const state = encounter();
-  deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', count: 2, duration: 9, hp: 900, maxHp: 1000});
+  deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', duration: 9, hp: 900, maxHp: 1000});
+  deploy(state, {kind: 'totem', sourceId: 'gem:spell-totem', duration: 9, hp: 900, maxHp: 1000});
   const text = serializeDeployments(state);
   assert.deepEqual(deserializeDeployments(text), state);
   assert.deepEqual(deserializeDeployments(JSON.parse(text)), state);
@@ -113,6 +114,9 @@ test('deploy rejects malformed specifications and targets outside the active enc
   const state = encounter();
   for (const spec of [
     {kind: 'totem', sourceId: 'gem:totem', count: 0},
+    // Brands/totems are individual actors, never aggregate counts.
+    {kind: 'totem', sourceId: 'gem:totem', count: 2, hp: 1, maxHp: 1},
+    {kind: 'brand', sourceId: 'gem:brand', count: 2},
     {kind: 'mine', sourceId: 'gem:mine', duration: 0},
     {kind: 'brand', sourceId: 'gem:brand', targetAt: 11},
     {kind: 'summon', sourceId: 'gem:summon', detonation: 'armed'},

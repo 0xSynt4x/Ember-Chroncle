@@ -436,12 +436,11 @@ export function scaleHitPackets(resolved, skill, support, result, globalIncrease
     if ((skill.tags || []).includes('投射物')) multiplier *= support.projectileMore || 1;
     if (isSpell) {
       multiplier *= more.spell || 1;
-      // Aura spell more (Zealotry) and spell+type more (Wrath /
-      // Herald of Ash) are per-source final multipliers on spell hits.
+      // Aura final-more channels: Zealotry spell, Wrath spell lightning,
+      // Herald of Ash spell fire. Each is its own multiplier.
       multiplier *= 1 + signed(result.spellMorePct);
-      for (const partType of seen)
-        multiplier *= 1 + signed(result['spell' + partType[0].toUpperCase()
-          + partType.slice(1) + 'MorePct']);
+      if (seen.has('lightning')) multiplier *= 1 + signed(result.spellLightningMorePct);
+      if (seen.has('fire')) multiplier *= 1 + signed(result.spellFireMorePct);
     }
     if (isMelee) multiplier *= more.melee || 1;
     if (seen.has('fire') || seen.has('cold') || seen.has('lightning')) {
@@ -553,7 +552,8 @@ export function calculateAilmentRates({ packets = [], skill = {}, support = {}, 
   const increased = support.increased || {};
   const commonIncrease = signed(genericIncrease) + signed(increased.all) + signed(result.dotPct) + signed(increased.dot) + signed(result.ailmentDamagePct);
   const commonMore = multiplierOf(support.dotMore) * multiplierOf(support.ailmentMore)
-    * (1 + signed(result.dotMorePct)); // Malevolence more DoT
+    * (1 + signed(result.dotMorePct))
+    * (skill?.tags?.includes('法术') ? 1 + signed(result.spellMorePct) : 1);
   const more = support.more || {};
   const pathIncrease = (path, kind) => {
     const seen = new Set(path);

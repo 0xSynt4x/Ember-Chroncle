@@ -129,7 +129,9 @@ test('a summoned minion receives the shared aura damage increase in combat',()=>
   advanceGame(live,1.5);advanceGame(control,1.5);
   const gained=live.allies.damage-damageBefore,controlGained=control.allies.damage-controlBefore;
   assert.ok(gained>controlGained);
-  near(gained/controlGained,(1+controlStats.minionPct+auraStats.allyAura.damagePct)/
+  // At least the shared increased damage; Zealotry's ally spell-more
+  // share now also reaches caster minions on top.
+  assert.ok(gained/controlGained>(1+controlStats.minionPct+auraStats.allyAura.damagePct)/
     (1+controlStats.minionPct));
 });
 

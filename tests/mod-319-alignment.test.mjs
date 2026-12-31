@@ -134,7 +134,7 @@ test('essence guaranteed mods follow the 3.19 mapping', () => {
   const pool = specialIds('Plate Vest', 'essence');
   for (const def of greed) assert.ok(pool.has(def.id), def.id);
   // Delirium amulet is Maximum Doom again. Like the passive side it
-  // keeps its own value as maxDoomBonus with no Doom settlement yet;
+  // keeps its own value as maxDoomBonus, settled by curse-gems Doom;
   // it must not be approximated as curse effect.
   const delirium = pobSpecialModsForItem(item('Amber Amulet'), 'essence')
     .filter(def => def.essenceName?.includes('Delirium'));
@@ -144,13 +144,13 @@ test('essence guaranteed mods follow the 3.19 mapping', () => {
   assert.equal(deliriumStats.maxDoomBonus, 10);
   assert.equal(deliriumStats.curseEffectPct, undefined);
   assert.deepEqual(pobModLines(makePobMod(item('Amber Amulet'), delirium[0].id, low)),
-    ['咒术最大末日值 +10（暂无实际效果：无末日值结算）']);
+    ['咒术最大末日值 +10']);
   // The +5 form settles the same way, value unchanged.
   const doom5 = {id:'MaximumDoomEssence1__', values:[5]};
   assert.equal(pobModStats(doom5).global.maxDoomBonus, 5);
   assert.equal(pobModStats(doom5).global.curseEffectPct, undefined);
   assert.deepEqual(pobModLines(doom5),
-    ['咒术最大末日值 +5（暂无实际效果：无末日值结算）']);
+    ['咒术最大末日值 +5']);
 });
 
 test('old 3.19 wording still parses and settles', () => {

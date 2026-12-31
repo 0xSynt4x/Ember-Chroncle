@@ -45,6 +45,20 @@ export const MONSTER_MODS = [
 ];
 
 const modById = new Map(MONSTER_MODS.map(mod => [mod.id, mod]));
+
+// 3.19 hex rarity penalty: 33% less curse effect against Rare
+// enemies, 66% less against Unique enemies (bosses/pinnacle included).
+// Marks are unaffected. Shared by curse gems, item curses and flask
+// curse auras so every channel applies the same two tiers.
+export function hexRarityFactor(enemy) {
+  if (!enemy) return 1;
+  if (enemy.isBoss || enemy.isPinnacle || enemy.rarity === 'unique') return 0.34;
+  if (enemy.rarity === 'rare') return 0.67;
+  return 1;
+}
+export const isRareOrUnique = enemy =>
+  Boolean(enemy && (enemy.isBoss || enemy.isPinnacle
+    || enemy.rarity === 'rare' || enemy.rarity === 'unique'));
 export const monsterMod = id => modById.get(id);
 
 // Roll rarity + modifiers for a non-boss encounter. `roll` is a () => [0,1)

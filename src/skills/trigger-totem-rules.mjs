@@ -92,15 +92,13 @@ export const TRIGGER_SUPPORTS = {
 };
 
 export const EARTHBREAKER_ID = 'pob-support-earthbreaker';
-
 export const TOTEM_SUPPORTS = {
   'pob-support-spell-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
   'pob-support-ballista-totem': {kind:'ballista', speedFinal:-50, extraLimit:2},
-  // Earthbreaker: the supported slam is used by an ancestor totem
-  // instead of the owner. Constant rows give 12s duration, 50%
-  // increased placement speed and -30% final totem attack speed.
-  // `duration` (12s) replaces the generic TOTEM_DURATION on placement.
-  [EARTHBREAKER_ID]: {kind:'ancestor', speedFinal:-30, extraLimit:0, duration:12},
+  // Earthbreaker: a slam becomes an Ancestor Totem using that slam.
+  // Level-row damage/actor level/owner area are read in the engine from
+  // supportBonuses; the constants here are only the support identity.
+  [EARTHBREAKER_ID]: {kind:'earthbreaker', speedFinal:-30, extraLimit:0, duration:12},
   // Crab Totem (Craiceann's Pincers): spell totem, -40% final cast
   // speed, -50% final damage (PoB SupportCrabTotem).
   'unique-crab-totem': {kind:'spell', speedFinal:-40, extraLimit:0},
@@ -205,33 +203,30 @@ export function totemLimitFor(stats, {extraLimit = 0, multiple = false} = {}) {
   return Math.max(0, cap ? Math.min(limit, cap) : limit);
 }
 
-// Totem support damage rows are "% final" (more/less) multipliers, so
-// Spell/Ballista Totem and Multiple Totems multiply each other instead
-// of adding: level 20 Spell Totem (-40%) with level 20 Multiple Totems
-// (-21%) deals 0.6 * 0.79 = 47.4% damage, not 39%. Returned as a
-// combined percent so existing (1 + pct / 100) callers stay correct.
+// Every "less/more damage" source is its own multiplier. In particular
+// Spell Totem (-40% at level 20) plus Multiple Totems (-21%) is
+// 0.60 * 0.79 = 0.474, never an added -61%.
+export function multipleTotemsDamageMore(level) {
+  if (!level) return 1;
+  return 1 + (rowValue(MULTIPLE_TOTEMS_ID, level,
+    'support_additional_totem_damage_+%_final') ?? 0) / 100;
+}
+export function totemSupportDamageMore(supportId, level) {
+  const stat = supportId === EARTHBREAKER_ID
+    ? 'support_ancestor_slam_totem_damage_+%_final'
+    : 'support_totem_damage_+%_final';
+  return 1 + (rowValue(supportId, level, stat) ?? 0) / 100;
+}
+export function totemDamageMultiplier(supportId, level, multipleLevel) {
+  return totemSupportDamageMore(supportId, level)
+    * multipleTotemsDamageMore(multipleLevel);
+}
 export function totemDamagePct(supportId, level, multipleLevel) {
-  // Earthbreaker names its final-damage row for the ancestor slam
-  // totem rather than using the generic support-totem row.
-  const ownPct = supportId === EARTHBREAKER_ID
-    ? earthbreakerRowValue(level,
-      'support_ancestor_slam_totem_damage_+%_final') ?? 0
-    : rowValue(supportId, level, 'support_totem_damage_+%_final') ?? 0;
-  let factor = 1 + ownPct / 100;
-  if (multipleLevel) {
-    factor *= 1 + (rowValue(MULTIPLE_TOTEMS_ID, multipleLevel,
-      'support_additional_totem_damage_+%_final') ?? 0) / 100;
-  }
-  return (factor - 1) * 100;
+  return (totemDamageMultiplier(supportId, level, multipleLevel) - 1) * 100;
 }
 
-// High-Impact Mine: mines have 2% chance to deal Double Damage against
-// enemies near them, per mine near the enemy. As a detonation sequence
-// consumes mines, the remaining mines near the enemy shrink, so each
-// successive detonation rolls against a smaller count (the detonating
-// mine itself is still present for its own hit). Callers must pass the
-// remaining count for that detonation, not the sequence's starting
-// total, and the panel expectation averages over the shrinking counts.
+// High-Impact Mine: 2% double damage chance per mine near the enemy;
+// successive detonations roll against the shrinking remaining count.
 export function highImpactDoubleDamageChance(perMine, remainingMines) {
   return Math.min(1, Math.max(0, perMine || 0)
     * Math.max(0, Math.trunc(remainingMines || 0)));

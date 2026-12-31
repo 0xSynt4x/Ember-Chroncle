@@ -1,7 +1,7 @@
 import {calculateAilmentRates, hitConversionModifiers, scaleHitPackets, allowsDamage, dotMultiplier} from '../combat/conversion.mjs';
 import {activeSource, damageGems, sourceTiming} from './pob-active-source.mjs';
 import {pobActiveEncounter, applyPobActiveDot} from './pob-active-damage.mjs';
-import {baneLinkedHexes} from './curse-gems.mjs';
+import {baneLinkedHexes,highestDoomHex,sniperSplitCount} from './curse-gems.mjs';
 import {capitalize as startsWithUppercase} from '../core/util.mjs';
 import {effectiveGemQuality} from '../core/systems.mjs';
 
@@ -107,6 +107,11 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     shockPct:enemy.shockTime > 0 ? enemy.shock * 100 : 0, chillPct:enemy.chillTime > 0 ? enemy.chill * 100 : 0,
     sphereShocked:enemy.shockTime > 0, sphereFrozen:enemy.frozen > 0,
     hexed:Boolean(enemy.activeHexes?.length || Object.values(enemy.curseGems || {}).some(entry => entry.until > state.elapsed)),
+    // Hexblast (3.19) consumes the highest-Doom hex and scales per
+    // 5 Doom on it; Sniper's Mark splits projectiles hitting the
+    // marked enemy toward additional targets (pack members).
+    hexDoom:highestDoomHex(state, enemy)?.doom || 0,
+    splits:skill.tags.includes('投射物') ? sniperSplitCount(state, enemy) : 0,
     cursesApplied:effectId === 'Bane' ? baneLinkedHexes(state, stats).length : 0,
     nearbyAllies:state.allies.units.length, closeRange:skill.tags.includes('近战'), secondForm:effectId === 'IceSpear',
     pendingBursts:enemy.activeQueue?.filter(cast => cast.instanceId === instanceId).length || 0,
@@ -130,7 +135,7 @@ export function encounterOptions(state, stats, skill, support, corpseLife, rng) 
     flasks:{lifeRecovery:Math.max(0, state.flaskHealing * state.flaskHealingRate)},
   };
   for (const [key, name] of Object.entries({extraCorpseRoll:'detonate_dead_%_chance_to_detonate_additional_corpse',
-    preserveChargeRoll:'discharge_chance_not_to_consume_charges_%', preserveHexRoll:'hexblast_%_chance_to_not_consume_hex',
+    preserveChargeRoll:'discharge_chance_not_to_consume_charges_%',
     onCastRoll:'storm_call_chance_to_strike_on_cast_%', ruinRoll:'dark_pact_chance_to_gain_an_additional_ruin_%'})) {
     if (source.stats[name] > 0) options[key] = rng();
   }

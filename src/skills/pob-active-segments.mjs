@@ -91,6 +91,10 @@ export function projectileRules(source, context) {
     pierces = 0;
     groundChain = false;
   }
+  // Sniper's Mark: projectiles hitting the marked enemy split toward
+  // additional targets (context.splits from curse-gems).
+  if (projectile && !context.noPierceForkChain)
+    splits += count(context.splits);
   return {
     projectile, projectiles:count(projectiles), additionalArrows, chains, splits, bounces, pierces, groundChain, fifth, ammo,
     shards:shield ? 1 + extra : shards ? shards + extra : 0,
@@ -657,7 +661,7 @@ function spellSegments(action) {
     return;
   }
   if (effectId === 'DarkPactAltX' && context.atMaxRuin) events.push({kind:'life-sacrifice', fraction:stats['dark_pact_sacrifice_%_life_from_max_ruin'] / 100});
-  if (effectId.startsWith('Hexblast') && context.hexed && !(context.preserveHexRoll < stats['hexblast_%_chance_to_not_consume_hex'] / 100)) {
+  if (effectId.startsWith('Hexblast') && context.hexed) {
     events.push({kind:'consume-hex'});
   }
   if (effectId === 'FrostBolt' && context.pierced) return volleys(action, {scale:more(stats['projectile_damage_+%_final_if_pierced_enemy'])});

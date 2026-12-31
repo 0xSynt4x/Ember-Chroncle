@@ -115,7 +115,9 @@ test('Second Wind 储存次数：战吼连放两次后等回复', () => {
 
 test('自动威吓与手动管线对齐：威力快照、嘲讽、近期、竭尽，不给充能', () => {
   const {s} = setup(['pob-autoexertion', 'pob-enduring-cry']);
-  advanceGame(s, 3);
+  // Enduring Cry buff lasts 2s and expired effects are cleaned up
+  // (guard expiry), so assert while the autoexerted buff is live.
+  advanceGame(s, 1);
   const effect = s.activeEffects.find(e => e.definitionId === 'pob-enduring-cry');
   assert.ok(effect, 'autoexerted cast happened');
   assert.equal(effect.autoexerted, true);
@@ -133,9 +135,131 @@ test('威力快照：换成首领后增益不按新敌人重算', () => {
   const effect = s.activeEffects.find(e => e.definitionId === 'pob-enduring-cry');
   assert.ok(effect);
   assert.equal(effect.power, 10);
-  const before = getStats(s).lifeRegenPct;
+  const before = getStats(s).resistance;
   s.enemy.boss = true;
-  assert.equal(getStats(s).lifeRegenPct, before,
+  s.enemy.isBoss = true;
+  assert.equal(getStats(s).resistance, before,
     'buff reads the cast-time snapshot, not the current enemy');
   assert.ok(gems[0]);
+});
+
+test('失败施放不扣魔：将军封存、守卫冷却、未知键名', async () => {
+  const {canCastActiveEffect, castActiveEffect, ACTIVE_EFFECT_DEFINITIONS} =
+    await import('../src/skills/active-effects.mjs');
+  const s = state([]);
+  s.gemInstances = {};
+  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'], undefined);
+  assert.equal(canCastActiveEffect(s,
+    {id: 'g', definitionId: 'pob-generals-cry'}, 20, 0, {power: 10}), false);
+  assert.equal(castActiveEffect(s,
+    {id: 'g', definitionId: 'pob-generals-cry'}, 20, 0, {power: 10}), null);
+  assert.deepEqual(s.activeEffects, []);
+  // Guard on shared cooldown: preflight fails before any payment.
+  s.guardCooldownUntil = s.elapsed + 2;
+  assert.equal(canCastActiveEffect(s,
+    {id: 'i', definitionId: 'pob-immortal-call'}, 20, 0, {}), false);
+  // A live buff survives a failed recast (transactional cast).
+  const live = {instanceId: 'c', definitionId: 'pob-enduring-cry',
+    level: 20, quality: 0, at: 9, until: 11, power: 10};
+  s.activeEffects = [live];
+  assert.equal(castActiveEffect(s,
+    {id: 'x', definitionId: 'pob-no-such-cry'}, 20, 0, {}), null);
+  assert.deepEqual(s.activeEffects, [live]);
+});
+
+test('增益效果不放大敌人侧：威吓惩罚与炼狱灰烬不吃 buff effect', async () => {
+  const {applyActiveEffectStats} = await import('../src/skills/active-effects.mjs');
+  const s = state([]);
+  s.activeEffects = [
+    {instanceId: 'a', definitionId: 'pob-intimidating-cry', level: 20,
+      quality: 0, at: 9, until: 14, power: 10},
+    {instanceId: 'b', definitionId: 'pob-infernal-cry', level: 20,
+      quality: 0, at: 9, until: 15, power: 10},
+    {instanceId: 'c', definitionId: 'pob-ancestral-cry', level: 20,
+      quality: 0, at: 9, until: 14, power: 10},
+  ];
+  const stats = {warcryBuffEffect: 1, armor: 0};
+  applyActiveEffectStats(s, stats);
+  assert.ok(Math.abs(stats.enemyPhysicalReductionPct + .1) < 1e-9,
+    'penalty not doubled');
+  assert.ok(Math.abs(stats.enemyAshFireTakenPct - .06) < 1e-9,
+    'ash not doubled');
+  assert.ok(Math.abs(stats.armor - 514 * 2) < 1e-9,
+    'player-side armour doubled');
+  // Autoexerted: enemy-side applies, player buff does not.
+  for (const effect of s.activeEffects) effect.autoexerted = true;
+  const auto = {warcryBuffEffect: 1, armor: 0};
+  applyActiveEffectStats(s, auto);
+  assert.ok(Math.abs(auto.enemyPhysicalReductionPct + .1) < 1e-9);
+  assert.equal(auto.armor, 0);
+});
+
+test('竭尽收益：集结每盟友more、地震范围递增、先祖额外目标、炼狱Combust、腐化首击', () => {
+  const s = state([
+    {definitionId: 'pob-rallying-cry', instanceId: 'a', left: 5, level: 20},
+    {definitionId: 'pob-seismic-cry', instanceId: 'b', left: 4, level: 20},
+    {definitionId: 'pob-ancestral-cry', instanceId: 'c', left: 8, level: 20},
+    {definitionId: 'pob-infernal-cry', instanceId: 'd', left: 6, level: 20,
+      corruptingCry: {dps: 100, durationMs: 2000, warcryStacks: 4, exertedStacks: 1}},
+  ]);
+  s.allies = {units: [{hp: 1}, {hp: 1}, {hp: 0}, {hp: 1}]};
+  const slamStrike = {id: 'synthetic', tags: ['攻击', '近战', '猛击', '打击']};
+  const first = exertWarcry(s, {}, slamStrike, {}, () => .99);
+  assert.ok(Math.abs(first.moreDamage - 1.15) < 1e-9, '3 allies x5%');
+  assert.ok(Math.abs(first.packExtra - (.3 * .5 + 2 * .25)) < 1e-9);
+  assert.equal(first.combustLevel, 20);
+  assert.equal(first.corruptingCry.exertedStacks, 1);
+  const second = exertWarcry(s, {}, slamStrike, {}, () => .99);
+  assert.ok(Math.abs(second.packExtra - (.6 * .5 + 2 * .25)) < 1e-9,
+    'seismic area grows per previous exerted slam');
+});
+
+test('集结威力缩放附加武器伤害真实现且盟友分享、自己不吃', () => {
+  const {s} = setup(['pob-rallying-cry']);
+  advanceGame(s, 1);
+  const effect = s.activeEffects.find(e => e.definitionId === 'pob-rallying-cry');
+  assert.ok(effect?.rallyingAdded?.physical, 'weapon snapshot taken');
+  const stats = getStats(s);
+  assert.deepEqual(stats.rallyingAllyAdded, effect.rallyingAdded);
+  // Power 10 = 2 tiers x3% of weapon physical damage.
+  const main = stats.mainHandDamage;
+  const wantMax = ((main.damage + main.physicalSpread) * .06);
+  assert.ok(Math.abs(effect.rallyingAdded.physical[1] - wantMax) < 1e-6,
+    `${effect.rallyingAdded.physical[1]} vs ${wantMax}`);
+});
+
+test('炼狱整颗：灰烬承伤、竭尽Combust、死亡爆炸', () => {
+  const {s} = setup(['pob-infernal-cry']);
+  advanceGame(s, 1);
+  const effect = s.activeEffects.find(e => e.definitionId === 'pob-infernal-cry');
+  assert.ok(effect, 'infernal cry cast');
+  assert.equal(effect.power, 10);
+  assert.ok(s.enemy.infernalAshUntil > s.elapsed, 'covered in ash');
+  assert.ok(Math.abs(s.enemy.ashFireTakenPct - .06) < 1e-9);
+  assert.ok(empoweredAttackCount(s) > 0, 'exerts granted');
+});
+
+test('持续通道：辅助more持续与天赋技能持续都延长战吼', () => {
+  const plain = setup(['pob-intimidating-cry']);
+  advanceGame(plain.s, 1);
+  const plainEffect = plain.s.activeEffects
+    .find(e => e.definitionId === 'pob-intimidating-cry');
+  const supported = setup(['pob-intimidating-cry', 'more-duration']);
+  advanceGame(supported.s, 1);
+  const supportedEffect = supported.s.activeEffects
+    .find(e => e.definitionId === 'pob-intimidating-cry');
+  assert.ok(plainEffect && supportedEffect);
+  const plainDuration = plainEffect.until - plainEffect.at;
+  const supportedDuration = supportedEffect.until - supportedEffect.at;
+  assert.ok(supportedDuration > plainDuration * 1.5,
+    `${supportedDuration} vs ${plainDuration}`);
+});
+
+test('腐化战吼事件：施放叠层、首击再叠', () => {
+  const {s} = setup(['pob-intimidating-cry', 'pob-support-corrupting-cry']);
+  s.playerHp = getStats(s).maxHp;
+  advanceGame(s, 1);
+  const stacks = () => (s.enemy.ailments || [])
+    .filter(a => a.kind === 'corrupted-blood').length;
+  assert.ok(stacks() >= 4, `warcry applied stacks, got ${stacks()}`);
 });

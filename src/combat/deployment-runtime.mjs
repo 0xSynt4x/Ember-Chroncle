@@ -1,5 +1,5 @@
 import {isRecord} from '../core/util.mjs';
-const DEPLOYMENT_VERSION = 2;
+const DEPLOYMENT_VERSION = 3;
 const MAX_INSTANCES = 1000;
 const MAX_COUNT = 1000;
 const MAX_DURATION = 86400;
@@ -7,8 +7,10 @@ const MAX_CLOCK = 1e12;
 const MAX_SOURCE_LENGTH = 120;
 const STATE_KEYS = ['version', 'elapsed', 'targetAt', 'nextId', 'instances'];
 const INSTANCE_KEYS = [
-  'id', 'kind', 'sourceId', 'count', 'duration', 'interval', 'cooldown', 'detonation', 'targetAt',
-  'startedAt', 'expiresAt', 'status', 'detonatedAt', 'cooldownUntil', 'hp', 'maxHp',
+  'id', 'kind', 'sourceId', 'definitionId', 'level', 'count', 'duration', 'interval', 'cooldown',
+  'detonation', 'targetAt', 'startedAt', 'expiresAt', 'status', 'detonatedAt', 'cooldownUntil',
+  'hp', 'maxHp', 'attached', 'attachedDuration', 'detachedDuration', 'attachedRemaining',
+  'detachedRemaining', 'detachedElapsed', 'pulseElapsed', 'castCost', 'ownerAreaPct',
 ];
 
 export const DEPLOYMENT_KINDS = Object.freeze(['trap', 'mine', 'totem', 'brand', 'summon', 'mirage']);
@@ -25,7 +27,12 @@ const validTarget = value => value === null || validClock(value);
 const validSource = value => typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_SOURCE_LENGTH;
 const validDuration = value => value === null || Number.isFinite(value) && value > 0 && value <= MAX_DURATION;
 const validInterval = validDuration;
-const sameTime = (left, right) => Math.abs(left - right) <= 1e-9;
+const sameTime = (left, right) => Math.abs(left - right) <= 1e-7;
+const validOptionalSource = value => value === null || validSource(value);
+const validLevel = value => value === null ||
+  Number.isSafeInteger(value) && value >= 1 && value <= 1000;
+const validNonNegative = (value, max = MAX_DURATION) =>
+  Number.isFinite(value) && value >= 0 && value <= max;
 
 function invalid(message) {
   throw new TypeError(message);
@@ -33,14 +40,17 @@ function invalid(message) {
 
 function deploymentSpec(spec, targetAt) {
   if (!isRecord(spec)) invalid('部署参数必须是对象。');
-  const {kind, sourceId, count = 1, duration = null, interval = null, cooldown = 0,
-    hp = null, maxHp = null} = spec;
+  const {kind, sourceId, definitionId = null, level = null, count = 1,
+    interval = null, cooldown = 0, hp = null, maxHp = null,
+    castCost = 0, ownerAreaPct = 0} = spec;
   const detonation = spec.detonation ?? (kind === 'trap' || kind === 'mine' ? 'armed' : 'none');
   const requestedTarget = spec.targetAt === undefined ? targetAt : spec.targetAt;
   if (!kindSet.has(kind)) invalid('部署种类无效。');
-  if (!validSource(sourceId)) invalid('部署来源无效。');
-  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT) invalid('部署数量无效。');
-  if (!validDuration(duration)) invalid('部署持续时间无效。');
+  if (!validSource(sourceId) || !validOptionalSource(definitionId) || !validLevel(level)) {
+    invalid('部署来源无效。');
+  }
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_COUNT ||
+      ((kind === 'brand' || kind === 'totem') && count !== 1)) invalid('部署数量无效。');
   if (!validInterval(interval)) invalid('部署行动间隔无效。');
   if (!Number.isFinite(cooldown) || cooldown < 0 || cooldown > MAX_DURATION) invalid('部署冷却时间无效。');
   if (!detonationSet.has(detonation) || detonation === 'detonated') invalid('部署引爆状态无效。');
@@ -48,20 +58,81 @@ function deploymentSpec(spec, targetAt) {
   if (!validTarget(requestedTarget) || requestedTarget === null || requestedTarget !== targetAt) {
     invalid('部署目标必须绑定当前敌人。');
   }
-  // Totems are targetable actors with a life pool (hp/maxHp cover the
-  // whole count); traps, mines and brands cannot be attacked.
+  if (!validNonNegative(castCost, 1e12) || !validNonNegative(ownerAreaPct, 10) ||
+      (kind !== 'totem' && ownerAreaPct !== 0)) invalid('部署快照无效。');
+  // Totems are targetable actors with a life pool; traps, mines and
+  // brands cannot be attacked. Brands and totems are individual actors,
+  // never an aggregate count, so attachment, life and buff snapshots
+  // always belong to exactly one deployment.
   if (kind === 'totem') {
     if (!Number.isFinite(maxHp) || maxHp <= 0 || maxHp > 1e12 ||
       !Number.isFinite(hp) || hp <= 0 || hp > maxHp) invalid('图腾生命无效。');
   } else if (hp !== null || maxHp !== null) invalid('只有图腾有生命池。');
-  return {kind, sourceId, count, duration, interval, cooldown, detonation, targetAt: requestedTarget, hp, maxHp};
+
+  let duration = spec.duration === undefined ? null : spec.duration;
+  let attached = null;
+  let attachedDuration = null;
+  let detachedDuration = null;
+  let attachedRemaining = null;
+  let detachedRemaining = null;
+  if (kind === 'brand') {
+    attached = spec.attached === undefined ? true : spec.attached;
+    attachedDuration = spec.attachedDuration === undefined ? duration : spec.attachedDuration;
+    detachedDuration = spec.detachedDuration === undefined
+      ? attachedDuration : spec.detachedDuration;
+    if (duration === null) duration = attachedDuration;
+    attachedRemaining = spec.attachedRemaining === undefined
+      ? attachedDuration : spec.attachedRemaining;
+    detachedRemaining = spec.detachedRemaining === undefined
+      ? detachedDuration : spec.detachedRemaining;
+    if (typeof attached !== 'boolean' ||
+        !validDuration(duration) || !validDuration(attachedDuration) ||
+        !validDuration(detachedDuration) ||
+        (duration === null) !== (attachedDuration === null) ||
+        (duration === null) !== (detachedDuration === null) ||
+        (duration !== null && !sameTime(duration, attachedDuration)) ||
+        (attachedDuration === null
+          ? attachedRemaining !== null || detachedRemaining !== null
+          : !validNonNegative(attachedRemaining) || attachedRemaining <= 0 ||
+            attachedRemaining > attachedDuration + 1e-7 ||
+            !validNonNegative(detachedRemaining) || detachedRemaining <= 0 ||
+            detachedRemaining > detachedDuration + 1e-7)) {
+      invalid('烙印附着计时无效。');
+    }
+  } else {
+    if (!validDuration(duration) ||
+        spec.attached !== undefined && spec.attached !== null ||
+        spec.attachedDuration !== undefined && spec.attachedDuration !== null ||
+        spec.detachedDuration !== undefined && spec.detachedDuration !== null ||
+        spec.attachedRemaining !== undefined && spec.attachedRemaining !== null ||
+        spec.detachedRemaining !== undefined && spec.detachedRemaining !== null) {
+      invalid('部署持续时间无效。');
+    }
+  }
+  const detachedElapsed = spec.detachedElapsed === undefined
+    ? kind === 'brand' && detachedDuration !== null
+      ? Math.max(0, detachedDuration - detachedRemaining) : 0
+    : spec.detachedElapsed;
+  const pulseElapsed = spec.pulseElapsed === undefined ? 0 : spec.pulseElapsed;
+  if (!validNonNegative(detachedElapsed) || !validNonNegative(pulseElapsed) ||
+      (kind !== 'brand' && detachedElapsed !== 0) ||
+      (kind === 'brand' && detachedDuration !== null &&
+        !sameTime(detachedElapsed, detachedDuration - detachedRemaining))) {
+    invalid('部署计时快照无效。');
+  }
+  return {kind, sourceId, definitionId, level, count, duration, interval, cooldown,
+    detonation, targetAt: requestedTarget, hp, maxHp, attached, attachedDuration,
+    detachedDuration, attachedRemaining, detachedRemaining, detachedElapsed,
+    pulseElapsed, castCost, ownerAreaPct};
 }
 
 function validInstance(instance, state, now) {
   if (!isRecord(instance) || !hasExactKeys(instance, INSTANCE_KEYS) ||
     !Number.isSafeInteger(instance.id) || instance.id < 1 || instance.id >= state.nextId ||
     !kindSet.has(instance.kind) || !validSource(instance.sourceId) ||
+    !validOptionalSource(instance.definitionId) || !validLevel(instance.level) ||
     !Number.isSafeInteger(instance.count) || instance.count < 1 || instance.count > MAX_COUNT ||
+    ((instance.kind === 'brand' || instance.kind === 'totem') && instance.count !== 1) ||
     !validClock(instance.startedAt) || instance.startedAt > now ||
     ((instance.kind !== 'totem' && instance.kind !== 'mirage') && instance.startedAt < instance.targetAt) ||
     !validDuration(instance.duration) || !validInterval(instance.interval) || !validTarget(instance.targetAt) ||
@@ -69,13 +140,48 @@ function validInstance(instance, state, now) {
     ((instance.kind !== 'totem' && instance.kind !== 'mirage') && instance.targetAt !== state.targetAt) ||
     !Number.isFinite(instance.cooldown) || instance.cooldown < 0 || instance.cooldown > MAX_DURATION ||
     !detonationSet.has(instance.detonation) ||
+    !validNonNegative(instance.detachedElapsed) ||
+    !validNonNegative(instance.pulseElapsed) ||
+    !validNonNegative(instance.castCost, 1e12) ||
+    !validNonNegative(instance.ownerAreaPct, 10) ||
+    (instance.kind !== 'totem' && instance.ownerAreaPct !== 0) ||
     (instance.kind === 'totem'
       ? !Number.isFinite(instance.maxHp) || instance.maxHp <= 0 || instance.maxHp > 1e12 ||
         !Number.isFinite(instance.hp) || instance.hp <= 0 || instance.hp > instance.maxHp
       : instance.hp !== null || instance.maxHp !== null)) return false;
 
-  if (instance.duration === null ? instance.expiresAt !== null :
-      !validClock(instance.expiresAt) || !sameTime(instance.expiresAt, instance.startedAt + instance.duration)) return false;
+  if (instance.kind === 'brand') {
+    if (typeof instance.attached !== 'boolean' ||
+        !validDuration(instance.attachedDuration) ||
+        !validDuration(instance.detachedDuration) ||
+        (instance.duration === null) !== (instance.attachedDuration === null) ||
+        (instance.duration === null) !== (instance.detachedDuration === null)) return false;
+    if (instance.duration === null) {
+      if (instance.attachedRemaining !== null || instance.detachedRemaining !== null ||
+          instance.detachedElapsed !== 0 || instance.expiresAt !== null) return false;
+    } else {
+      const remaining = instance.attached
+        ? instance.attachedRemaining : instance.detachedRemaining;
+      if (!sameTime(instance.duration, instance.attachedDuration) ||
+          !validNonNegative(instance.attachedRemaining) ||
+          instance.attachedRemaining <= 0 ||
+          instance.attachedRemaining > instance.attachedDuration + 1e-7 ||
+          !validNonNegative(instance.detachedRemaining) ||
+          instance.detachedRemaining <= 0 ||
+          instance.detachedRemaining > instance.detachedDuration + 1e-7 ||
+          !sameTime(instance.detachedElapsed,
+            instance.detachedDuration - instance.detachedRemaining) ||
+          !validClock(instance.expiresAt) ||
+          !sameTime(instance.expiresAt, now + remaining)) return false;
+    }
+  } else {
+    if (instance.attached !== null || instance.attachedDuration !== null ||
+        instance.detachedDuration !== null || instance.attachedRemaining !== null ||
+        instance.detachedRemaining !== null || instance.detachedElapsed !== 0) return false;
+    if (instance.duration === null ? instance.expiresAt !== null :
+        !validClock(instance.expiresAt) ||
+        !sameTime(instance.expiresAt, instance.startedAt + instance.duration)) return false;
+  }
 
   if (instance.status === 'active') {
     const armedKind = instance.kind === 'trap' || instance.kind === 'mine';
@@ -86,7 +192,8 @@ function validInstance(instance, state, now) {
 
   if (instance.status === 'cooldown') {
     const armedKind = instance.kind === 'trap' || instance.kind === 'mine';
-    return armedKind && instance.detonation === 'detonated' && validClock(instance.detonatedAt) &&
+    return armedKind && instance.kind !== 'brand' && instance.detonation === 'detonated' &&
+      validClock(instance.detonatedAt) &&
       instance.detonatedAt >= instance.startedAt && instance.detonatedAt <= now &&
       validClock(instance.cooldownUntil) && instance.cooldownUntil >= now &&
       sameTime(instance.cooldownUntil, instance.detonatedAt + instance.cooldown);
@@ -120,9 +227,35 @@ export function advanceDeployments(state, seconds) {
   if (!validateDeployments(state) || !Number.isFinite(seconds) || seconds < 0 ||
     state.elapsed + seconds > MAX_CLOCK) invalid('部署推进参数无效。');
 
-  const end = state.elapsed + seconds;
+  const start = state.elapsed;
+  const end = start + seconds;
   const events = [];
   state.instances = state.instances.filter(instance => {
+    if (instance.status === 'active' && instance.kind === 'brand' &&
+        instance.duration !== null) {
+      const remaining = instance.attached
+        ? instance.attachedRemaining : instance.detachedRemaining;
+      if (remaining <= seconds + 1e-9) {
+        events.push({type: 'expired', id: instance.id, kind: instance.kind,
+          sourceId: instance.sourceId, count: instance.count,
+          at: start + Math.min(seconds, remaining)});
+        return false;
+      }
+      if (instance.attached) {
+        instance.attachedRemaining -= seconds;
+        instance.pulseElapsed += seconds;
+      } else {
+        instance.detachedRemaining -= seconds;
+        instance.detachedElapsed += seconds;
+      }
+      instance.expiresAt = end + (instance.attached
+        ? instance.attachedRemaining : instance.detachedRemaining);
+      return true;
+    }
+    if (instance.status === 'active' &&
+        (instance.kind === 'totem' || instance.kind === 'mirage')) {
+      instance.pulseElapsed += seconds;
+    }
     if (instance.status === 'active' && instance.expiresAt !== null && instance.expiresAt <= end) {
       events.push({type: 'expired', id: instance.id, kind: instance.kind, sourceId: instance.sourceId, count: instance.count, at: instance.expiresAt});
       return false;
@@ -141,13 +274,18 @@ export function advanceDeployments(state, seconds) {
 export function deploy(state, spec) {
   if (!validateDeployments(state)) invalid('部署状态无效。');
   const data = deploymentSpec(spec, state.targetAt);
-  if (data.duration !== null && state.elapsed + data.duration > MAX_CLOCK) invalid('部署到期时刻无效。');
+  const initialRemaining = data.kind === 'brand'
+    ? data.attached ? data.attachedRemaining : data.detachedRemaining
+    : data.duration;
+  if (initialRemaining !== null && state.elapsed + initialRemaining > MAX_CLOCK) {
+    invalid('部署到期时刻无效。');
+  }
   if (state.instances.length >= MAX_INSTANCES) invalid('部署实例数量超出限制。');
   const instance = {
     id: state.nextId++,
     ...data,
     startedAt: state.elapsed,
-    expiresAt: data.duration === null ? null : state.elapsed + data.duration,
+    expiresAt: initialRemaining === null ? null : state.elapsed + initialRemaining,
     status: 'active',
     detonatedAt: null,
     cooldownUntil: null,

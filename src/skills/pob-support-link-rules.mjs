@@ -43,6 +43,8 @@ export const POB_SUPPORT_SECONDARY = {
     addSkillTypes: ['Triggered'],
     ignoreMinionTypes: true,
     isTrigger: true,
+    // 3.19: (50-12)% reduced curse duration by level, quality grants
+    // increased curse effect; the 35% less effect penalty is 3.20+.
     stat: 'hextouch_support_curse_duration_+%_final',
     // 3.19: -50% at level 1 rising 2 points per level to -12% at 20,
     // reaching no penalty at 26 and never turning into a bonus.

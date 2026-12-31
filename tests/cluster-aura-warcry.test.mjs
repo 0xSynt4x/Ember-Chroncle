@@ -123,9 +123,10 @@ test('指定光环保留效率只作用于该光环的魔力保留', () => {
 test('仅对你的光环效果：玩家侧提高，盟友份额与捷增益不变', () => {
   const plain = calculate([selected('pob-determination')]);
   const boosted = calculate([selected('pob-determination')], {auraEffectOnYouPct: .1});
-  // armorPct base is scaled by effect 1 -> 1.1, so exactly +10% relative.
-  near(boosted.armorPct / plain.armorPct, 1.1);
-  near(boosted.allyAura.armorPct, plain.allyAura.armorPct);
+  // armorMorePct 49% at 110% effect truncates to 53% (integer percent).
+  near(plain.armorMorePct, .49);
+  near(boosted.armorMorePct, .53);
+  near(boosted.allyAura.armorMorePct, plain.allyAura.armorMorePct);
   // Herald buffs are not auras: effect-on-you does not scale them.
   const heraldPlain = calculate([selected('pob-herald-of-ash')]);
   const heraldBoosted = calculate([selected('pob-herald-of-ash')], {auraEffectOnYouPct: .4});
@@ -136,7 +137,7 @@ test('仅对你的光环效果：玩家侧提高，盟友份额与捷增益不�
     {auraEffectOnYouPerHeraldPct: .08, auraEffectOnYouPerHeraldCapPct: .4,
      maxMana: 10000, manaCap: 10000});
   near(two.auraEffectOnYou, .16);
-  near(two.armorPct / plain.armorPct, 1.16);
+  near(two.armorMorePct, .56); // trunc(49% * 1.16)
   const capped = calculate(
     [selected('pob-determination'), selected('pob-herald-of-ash'),
      selected('pob-herald-of-ice'), selected('pob-herald-of-thunder')],

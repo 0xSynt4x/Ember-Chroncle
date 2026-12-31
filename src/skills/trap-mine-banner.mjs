@@ -192,18 +192,28 @@ export function bannerAura(id, level = 1, quality = 0) {
   return {
     id,
     duration: durationMs / 1000,
-    // Aura magnitude rows (percent points in the source).
-    meleePhysicalMorePct: row['war_banner_physical_damage_+%_final_with_melee_skills'] ?? 0,
+    // 3.19 aura rows (the newer Valour-rework field names this read
+    // before do not exist in the 3.19 rows, so every banner aura
+    // settled as zero). Quality is aura effect 0.5%/point.
+    qualityEffectPct: (data.qualityStats?.['aura_effect_+%'] ?? 0) * quality / 100,
+    meleePhysicalMorePct: 0,
     accuracyPct: (row['accuracy_rating_+%'] ?? 0) / 100,
-    blockPct: (row['additional_block_%'] ?? 0) / 100,
-    lifeOnBlock: row.recover_X_life_on_block ?? 0,
-    movementSpeedPct: (row['base_movement_velocity_+%'] ?? 0) / 100,
-    suppressionPct: (row['base_spell_suppression_chance_%'] ?? 0) / 100,
-    suppressedDamageTakenFlat: row['damage_taken_+_from_suppressed_hits'] ?? 0,
-    effectPerValourPct: row['banner_buff_effect_+%_final_per_resource']
-      ?? data.constantStats?.['banner_buff_effect_+%_per_stage'] ?? 0,
-    areaPerValourPct: row['banner_area_of_effect_+%_final_per_resource']
-      ?? data.constantStats?.['banner_area_of_effect_+%_per_stage'] ?? 0,
+    // War Banner: enemies take increased physical damage.
+    physicalTakenPct: (row['physical_damage_taken_+%'] ?? 0) / 100,
+    // Dread Banner: enemies have less accuracy, impale chance/effect.
+    enemyAccuracyLessPct: -(row['puresteel_banner_accuracy_rating_+%_final'] ?? 0) / 100,
+    impaleChancePct: (data.constantStats?.['attacks_impale_on_hit_%_chance'] ?? 0) / 100,
+    impaleEffectPct: (row['impale_debuff_effect_+%'] ?? 0) / 100,
+    // Defiance Banner: armour/evasion increased, enemies less crit.
+    armourEvasionPct: (row['evasion_and_physical_damage_reduction_rating_+%'] ?? 0) / 100,
+    enemyCritLessPct: -(row['armour_evasion_banner_critical_strike_chance_+%'] ?? 0) / 100,
+    blockPct: 0,
+    lifeOnBlock: 0,
+    movementSpeedPct: 0,
+    suppressionPct: 0,
+    suppressedDamageTakenFlat: 0,
+    effectPerValourPct: data.constantStats?.['banner_buff_effect_+%_per_stage'] ?? 0,
+    areaPerValourPct: data.constantStats?.['banner_area_of_effect_+%_per_stage'] ?? 0,
   };
 }
 
@@ -218,13 +228,20 @@ export function placedBannerEffect(placed, stats = {}) {
   if (!aura) return null;
   const valour = Math.max(0, Math.min(maxValourOf(stats), placed.valour || 0));
   const scale = (1 + valour * aura.effectPerValourPct / 100)
-    * (1 + (stats.bannerEffectPct || 0)) * (1 + (stats.auraEffectPct || 0));
+    * (1 + (stats.bannerEffectPct || 0)) * (1 + (stats.auraEffectPct || 0))
+    * (1 + (aura.qualityEffectPct || 0));
   return {
     ...aura,
     valour,
     scale,
     meleePhysicalMorePct: aura.meleePhysicalMorePct * scale,
     accuracyPct: aura.accuracyPct * scale,
+    physicalTakenPct: aura.physicalTakenPct * scale,
+    enemyAccuracyLessPct: aura.enemyAccuracyLessPct * scale,
+    impaleChancePct: aura.impaleChancePct,
+    impaleEffectPct: aura.impaleEffectPct * scale,
+    armourEvasionPct: aura.armourEvasionPct * scale,
+    enemyCritLessPct: aura.enemyCritLessPct * scale,
     blockPct: aura.blockPct * scale,
     lifeOnBlock: aura.lifeOnBlock * scale,
     movementSpeedPct: aura.movementSpeedPct * scale,
@@ -270,6 +287,12 @@ export function placedBannersEffect(state, stats = {}) {
     scale: Math.max(...effects.map(e => e.scale || 1)),
     meleePhysicalMorePct: sum('meleePhysicalMorePct'),
     accuracyPct: sum('accuracyPct'),
+    physicalTakenPct: sum('physicalTakenPct'),
+    enemyAccuracyLessPct: sum('enemyAccuracyLessPct'),
+    impaleChancePct: sum('impaleChancePct'),
+    impaleEffectPct: sum('impaleEffectPct'),
+    armourEvasionPct: sum('armourEvasionPct'),
+    enemyCritLessPct: sum('enemyCritLessPct'),
     blockPct: sum('blockPct'),
     lifeOnBlock: sum('lifeOnBlock'),
     movementSpeedPct: sum('movementSpeedPct'),

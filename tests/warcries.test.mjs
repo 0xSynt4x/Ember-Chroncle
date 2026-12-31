@@ -50,37 +50,46 @@ function bonuses(s, options = {}) {
   return r;
 }
 
-test('战吼宝石源表：三吼等级/耗魔/持续/冷却/品质词条按 PoB 数据', () => {
-  for (const id of CRY_IDS) {
+test('战吼宝石源表：3.19 八吼键名/耗魔/持续/冷却/品质，威力首领20其他10', () => {
+  const expected = {
+    'pob-enduring-cry': {duration: 2, empower: null, quality: {'skill_effect_duration_+%': 1}},
+    'pob-rallying-cry': {duration: 5.9, empower: 5, quality: {'base_skill_area_of_effect_+%': 1}},
+    'pob-infernal-cry': {duration: 5.9, empower: 6, quality: {'base_skill_area_of_effect_+%': 1}},
+    'pob-intimidating-cry': {duration: 4.9, empower: 2, quality: {'base_cooldown_speed_+%': .5}},
+    'pob-seismic-cry': {duration: 4.9, empower: 4, quality: {'base_cooldown_speed_+%': .5}},
+    'pob-ancestral-cry': {duration: 4.9, empower: 8, quality: {'base_cooldown_speed_+%': .5}},
+    'pob-battlemages-cry': {duration: 5.9, empower: 5, quality: {'base_skill_area_of_effect_+%': 1}},
+  };
+  for (const [id, want] of Object.entries(expected)) {
     const data = GEM_LEVEL_DATA[id];
     assert.ok(data, id);
     assert.equal(ACTIVE_EFFECT_DEFINITIONS[id].kind, 'warcry', id);
     assert.equal(data.naturalMaxLevel, 20, id);
-    assert.deepEqual(data.qualityStats, {'base_cooldown_speed_+%': 2}, id);
-    assert.equal(data.levelRows.length, 40, id);
+    assert.deepEqual(data.qualityStats, want.quality, id);
     assert.ok(data.cooldowns.every(cooldown => cooldown === 8), id + ' cooldown 8s');
-    const first = data.levelRows[0], twentieth = data.levelRows[19];
-    assert.equal(twentieth.levelRequirement, 70, id);
-    assert.deepEqual(twentieth.attributes, {strength: 155, dexterity: 0, intelligence: 0}, id);
-    assert.equal(twentieth.manaCost, 19, id);
-    assert.equal(resolveActiveEffect(id, 1, 0).duration, 2.5, id);
-    assert.equal(resolveActiveEffect(id, 20, 0).duration, 3.4, id);
-    assert.ok(first.manaCost < twentieth.manaCost, id);
+    assert.equal(data.levelRows[19].levelRequirement, 70, id);
+    assert.equal(data.levelRows[19].manaCost, 19, id);
+    for (const power of [10, 20]) {
+      const resolved = resolveActiveEffect(id, 20, 0, {power});
+      assert.ok(resolved, id + ' resolves at power ' + power);
+      near(resolved.duration, want.duration);
+      assert.equal(resolved.empowerCount, want.empower, id);
+    }
   }
-  // Empower counts come from the gem source, per cry.
-  assert.equal(resolveActiveEffect('pob-intimidating-cry', 20, 0).empowerCount, 2);
   assert.equal(resolveActiveEffect('pob-intimidating-cry', 20, 0).empowerDamageMultiplier, 2);
-  assert.equal(resolveActiveEffect('pob-ancestral-cry', 20, 0).empowerCount, 8);
-  assert.equal(resolveActiveEffect('pob-enduring-cry', 20, 0).empowerCount, null);
-  // Per-5-power buffs scale with the counted power (boss 20 / else 10
-  // in the engine cast context), capped by the source formula.
-  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 10}).stats.movementSpeed, .06);
-  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 20}).stats.movementSpeed, .12);
-  near(resolveActiveEffect('pob-enduring-cry', 20, 0, {power: 10}).stats.lifeRegenPct, .024);
-  near(resolveActiveEffect('pob-enduring-cry', 20, 0, {power: 20}).stats.lifeRegenPct, .048);
-  const ancestral = resolveActiveEffect('pob-ancestral-cry', 20, 0, {power: 20}).stats;
-  near(ancestral.resistance, .2);
-  near(ancestral.maxElementalResistance, .02);
+  // Per-5-power lines at non-boss power 10 (2 tiers) / boss 20 (4).
+  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 10}).stats.enemyPhysicalReductionPct, -.1);
+  near(resolveActiveEffect('pob-intimidating-cry', 20, 0, {power: 20}).stats.enemyPhysicalReductionPct, -.2);
+  near(resolveActiveEffect('pob-seismic-cry', 20, 0, {power: 20}).stats.stunThresholdReduction, .2);
+  near(resolveActiveEffect('pob-ancestral-cry', 20, 0, {power: 10}).stats.armor, 514);
+  near(resolveActiveEffect('pob-ancestral-cry', 20, 0, {power: 20}).stats.armor, 1028);
+  near(resolveActiveEffect('pob-infernal-cry', 20, 0, {power: 20}).stats.enemyAshFireTakenPct, .12);
+  const battlemage = resolveActiveEffect('pob-battlemages-cry', 20, 0, {power: 20}).stats;
+  near(battlemage.critChancePct, .3);
+  near(battlemage.battlemageSpellApplyPct, 1);
+  // General's Cry is user-deferred/sealed: no definition, no cast.
+  assert.equal(ACTIVE_EFFECT_DEFINITIONS['pob-generals-cry'], undefined);
+  assert.equal(resolveActiveEffect('pob-generals-cry', 20, 0, {power: 10}), null);
 });
 
 test('自选战吼引擎已删：无 s.warcries，perform 旧动作拒绝', () => {
@@ -100,7 +109,8 @@ test('威吓鼓舞只消耗合格近战行动，竭尽双倍并带竭尽增伤',
   const r = {exertedAttackDamage: .2};
   for (const [id, repeat] of [['cyclone', 1], ['split', 1], ['fireball', 1]]) {
     assert.deepEqual(exertWarcry(s, r, skill(id), {repeat}),
-      {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []}, id);
+      {doubleDamage: false, increased: 0, moreDamage: 1, warcries: [],
+        packExtra: 0, combustLevel: 0, corruptingCry: null}, id);
   }
   assert.equal(empoweredAttackCount(s), 3, 'ineligible actions consume nothing');
   for (const id of ['double', 'heavy', 'cleave']) {
@@ -111,7 +121,8 @@ test('威吓鼓舞只消耗合格近战行动，竭尽双倍并带竭尽增伤',
   }
   assert.equal(empoweredAttackCount(s), 0);
   assert.deepEqual(exertWarcry(s, r, skill('heavy'), {}),
-    {doubleDamage: false, increased: 0, moreDamage: 1, warcries: []});
+    {doubleDamage: false, increased: 0, moreDamage: 1, warcries: [],
+      packExtra: 0, combustLevel: 0, corruptingCry: null});
 });
 
 test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率生效', () => {
@@ -142,17 +153,22 @@ test('先祖鼓舞仅打击可用；位移不可竭尽专精与不计数几率�
 
 test('近期战吼按施放事件日志 4 秒滑动窗计数，与增益存活分离', () => {
   const s = state([effect('pob-intimidating-cry', 2, {at: 8, until: 11.4})]);
-  s.enemy.threat.taunt = {kind: 'player', id: null, until: 11.4};
+  s.enemy.warcryTauntUntil = 11;
+  s.enemy.intimidateUntil = 11;
   const r = {damagePerRecentWarcry: .15, warcryTauntDamageTaken: .08};
   assert.equal(recentWarcryCount(s), 1);
   near(bonuses(s, r).damagePct, .15);
   // Taunted enemy: ascendancy +8%, Intimidating Cry +10% vs attacks.
   near(warcryDamageTaken(s, s.enemy, r, true), .18);
   near(warcryDamageTaken(s, s.enemy, r, false), .08);
-  assert.equal(warcryDamageTaken(s, {threat: {taunt: null}}, r, true), 0);
+  assert.equal(warcryDamageTaken(s, {}, r, true), 0);
   assert.equal(warcryDamageTaken(s,
     {threat: {taunt: {kind: 'totem', id: 1, until: 99}}}, r, true), 0,
     'totem taunt is not a warcry taunt');
+  // Taunt window ends on its own clock even while the buff lives.
+  s.enemy.warcryTauntUntil = 10;
+  assert.equal(warcryDamageTaken(s, s.enemy, r, true), 0);
+  s.enemy.warcryTauntUntil = 11;
   // A recast inside the window counts as a second cast even though
   // the buff entry is replaced.
   s.warcryEvents.push({at: 9.5, definitionId: 'pob-intimidating-cry'});
@@ -266,9 +282,10 @@ test('战争召唤基石真消费天赋点', () => {
 });
 
 test('每5威力整档跳：威力12按2档、14同12、15跳3档', () => {
-  const at = power => resolveActiveEffect('pob-intimidating-cry', 20, 0, {power}).stats.movementSpeed;
+  const at = power => -resolveActiveEffect('pob-intimidating-cry', 20, 0, {power}).stats.enemyPhysicalReductionPct;
   near(at(12), at(10));
   near(at(14), at(12));
   near(at(15), at(10) * 1.5);
   near(at(4), 0);
+  near(at(40), .3, 'capped at 6 tiers');
 });

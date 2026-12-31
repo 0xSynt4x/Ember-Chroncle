@@ -27,15 +27,14 @@ test('3.19 基石清单：43 个，3.20+ 新基石不在树上', () => {
     'Roiling Tempest', 'Voracious Flame', 'Hex Master'])
     assert.ok(!names.has(post319), post319);
   assert.ok(!TREE_NODES.some(node => node.pobName === 'Glacial Cage'));
-  // Doomsday 是 3.19 的 43988，无引擎结算通道，如实标注未结算。
+  // Doomsday 是 3.19 的 43988，已接 Doom 结算（curse-gems）。
   const doomsday = keystones.find(node => node.pobId === 43988);
   assert.equal(doomsday.pobName, 'Doomsday');
-  assert.equal(doomsday.effect, undefined);
-  assert.ok(doomsday.unsupported?.length);
-  assert.match(doomsday.description, /未结算/);
-  // 其余基石全部有引擎 effect 接线。
-  for (const node of keystones)
-    if (node.pobId !== 43988) assert.ok(node.effect, node.pobName);
+  assert.equal(doomsday.effect, 'doomsday');
+  assert.equal(doomsday.unsupported, undefined);
+  assert.doesNotMatch(doomsday.description, /未结算/);
+  // 全部基石都有引擎 effect 接线。
+  for (const node of keystones) assert.ok(node.effect, node.pobName);
   // 3.19 文案口径（与 3.29 不同处）。
   const byPob = new Map(keystones.map(node => [node.pobId, node]));
   assert.match(byPob.get(10808).description, /偷取每秒生命回复上限翻倍/); // Vaal Pact
