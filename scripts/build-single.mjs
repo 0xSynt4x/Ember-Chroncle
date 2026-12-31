@@ -1,5 +1,5 @@
 // 把游戏打包成一个可直接双击打开的 HTML。
-// 用法：node scripts/build-single.mjs            → dist/余烬纪元.html
+// 用法：node scripts/build-single.mjs            → dist/Ember-Chroncle.html
 //       node scripts/build-single.mjs --esbuild <esbuild可执行文件路径>
 // 打包器随项目自带：tools/esbuild/esbuild.exe（Windows x64，esbuild 0.28.2，MIT 许可证在同目录）。
 // 换到别的系统时，用 --esbuild 或环境变量 ESBUILD 指向对应的 esbuild 可执行文件。
@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 const projectRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const sourceDir=path.join(projectRoot,'src');
 const outDir=path.join(projectRoot,'dist');
-const outFile=path.join(outDir,'余烬纪元.html');
+const outFile=path.join(outDir,'Ember-Chroncle.html');
 const BUNDLED_ESBUILD=path.join(projectRoot,'tools','esbuild','esbuild.exe');
 
 const arg=process.argv.indexOf('--esbuild');

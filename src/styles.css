@@ -332,7 +332,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
    two link bars showed with their sockets gone). */
 .gem-socket.drag-source .gem-disc{visibility:hidden}
 .gem-socket.drop-hover{box-shadow:0 0 0 3px var(--gold),0 0 16px #d8b25caa;filter:brightness(1.6)}
-#gem-loadout-panel.gem-drop-blank,.poe-grid.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
+#gem-loadout-panel.gem-drop-blank,.stash-skill-panel.gem-drop-blank,.poe-grid.gem-drop-blank{outline:2px dashed var(--gold-soft);outline-offset:-2px}
 .gem-picker-grid{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;justify-content:start}
 .gem-picker-cell{display:grid;place-items:center;width:52px;height:52px;padding:0;border:1px solid var(--line);background:#0d1620;color:var(--ink);cursor:pointer}
 button.gem-picker-cell:hover{border-color:var(--gold)}

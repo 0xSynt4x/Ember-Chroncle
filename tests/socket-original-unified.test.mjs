@@ -31,7 +31,13 @@ test('手空点空孔拿装备：空覆盖孔不拦截，带动作孔保留自�
     `data-index="${empty}" data-occupied-by="">`));
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /if\(el\.closest\?\.\('\.gem-socket'\)\)return null;/);
-  assert.match(app, /const socketEl=el\.closest\?\.\('\.gem-socket'\);[\s\S]{0,300}if\(socketEl\?\.dataset\?\.action&&socketEl\.dataset\.action!=='gem-pick-socket'\)return null;/);
+  // Filled socket wins before the empty-socket fall-through: occupied
+  // socket returns the gem source, only empty sockets reach equipment.
+  assert.match(app, /const socketEl=el\.closest\?\.\('\.gem-socket'\);[\s\S]{0,400}const occupiedBy=socketEl\.dataset\.occupiedBy;[\s\S]{0,400}from:'socket'/);
+  assert.match(app, /if\(socketEl\.dataset\.action&&socketEl\.dataset\.action!=='gem-pick-socket'\)return null;/);
+  // Whole skill-tab panel is an unsocket drop, not just the
+  // content-height warehouse section.
+  assert.match(app, /closest\?\.\('\[data-drop="gem-warehouse"\],\.stash-skill-panel,/);
   assert.match(app, /case 'gem-pick-socket':\{[\s\S]{0,300}const source=dragSource\(target\);[\s\S]{0,200}pickUp\(source,/);
   // Held-gem socketing stays: pointerdown bails while held and the
   // drop path still resolves gem-socket targets.

@@ -801,6 +801,28 @@ let dragState=null,heldState=null,suppressClickUntil=0,pointerLockUntil=0,moveFr
 let touchSocketSlot=null;
 const shopVisible=()=>view==='shop'&&!!document.querySelector('.shop-page');
 function dragSource(el){
+  // Socket first, PoE-style three-way split (2026-12-31 user拍板):
+  // a FILLED socket is always the gem source — empty-hand click picks
+  // the gem up, never the equipment underneath (the empty-socket
+  // fall-through below must not swallow it, even on a board whose
+  // filled socket carries no data-drag-gem). An EMPTY socket with an
+  // empty hand falls through to the equipment cell. Orphan-clear
+  // sockets keep their own click logic.
+  const socketEl=el.closest?.('.gem-socket');
+  if(socketEl&&state){
+    const occupiedBy=socketEl.dataset.occupiedBy;
+    if(occupiedBy){
+      if(!state.gemInstances?.[occupiedBy]&&!state.sharedGemInstances?.[occupiedBy])return null;
+      return {kind:'gem',id:occupiedBy,instanceId:occupiedBy,from:'socket',
+        slot:socketEl.dataset.slot,itemId:socketEl.dataset.itemId,
+        index:Number(socketEl.dataset.index),el:socketEl};
+    }
+    if(socketEl.dataset.action&&socketEl.dataset.action!=='gem-pick-socket')return null;
+    // Empty socket, empty hand (pointerdown bails while held, so no
+    // held gem reaches here): no socketing logic, pick the equipment
+    // up. gem-pick-socket only renders with no gem selected/held, so
+    // it is empty-hand too.
+  }
   const gemEl=el.closest?.('[data-drag-gem]');
   if(gemEl&&state){
     const id=gemEl.dataset.dragGem;
@@ -813,17 +835,6 @@ function dragSource(el){
     const map=(state.maps||[]).find(m=>m.id===mapEl.dataset.dragMap);
     return map?{kind:'map',id:map.id,item:map,from:'map-bag',el:mapEl}:null;
   }
-  // Hand empty (no held gem reaches here: pointerdown bails while
-  // held): an empty overlay socket must not run socketing logic or
-  // block the equipment underneath — clicking it picks the equipment
-  // up, PoE-style (2026-12-31 user拍板). Filled sockets already
-  // returned as gem sources above; orphan-clear and skill-tab
-  // interactive sockets carry data-action and keep their own logic.
-  const socketEl=el.closest?.('.gem-socket');
-  // gem-pick-socket only renders with no gem selected/held, so it is
-  // empty-hand too: fall through and pick the equipment up instead
-  // of running socket-selection logic (2026-12-31 user拍板).
-  if(socketEl?.dataset?.action&&socketEl.dataset.action!=='gem-pick-socket')return null;
   const flaskEl=el.closest('[data-drag-flask]');
   const itemEl=flaskEl||el.closest('[data-drag-id]');
   if(!itemEl||!state)return null;
@@ -1074,7 +1085,11 @@ function updateDrag(e){
       if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
         socketEl=d.el;
     }
-    const warehouseEl=!socketEl&&target?.closest?.('[data-drop="gem-warehouse"],.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]');
+    // Whole skill-tab panel counts as the warehouse drop: the
+    // warehouse section only spans its content, so clicking the
+    // blank panel below it must still unsocket (2026-12-31 user
+    // report: socketed gem could not be taken out).
+    const warehouseEl=!socketEl&&target?.closest?.('[data-drop="gem-warehouse"],.stash-skill-panel,.poe-grid[data-drop="bag"],.poe-grid[data-drop="stash"]');
     const panel=!socketEl&&!warehouseEl&&target?.closest?.('#gem-loadout-panel');
     const descriptor=socketEl?{type:'socket',slot:socketEl.dataset.slot,itemId:socketEl.dataset.itemId,index:Number(socketEl.dataset.index),occupiedBy:socketEl.dataset.occupiedBy||null}
       :warehouseEl?{type:'warehouse'}:panel?{type:'blank'}:{type:'outside'};
