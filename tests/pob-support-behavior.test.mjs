@@ -153,7 +153,7 @@ const examples = {
   SupportInfernalLegion: [1, {'minionSupport.infernalLegion.areaFireDamagePerSecond': 15.45, 'minionSupport.infernalLegion.selfBurnLifePerSecond': 0.4, 'minionSupport.infernalLegion.burningRadiusBonus': 0, 'minionSupport.infernalLegion.fireDamageTakenPct': -0.2}],
   SupportSwiftAssembly: [1, {'assembly.one': 0.09, 'assembly.two': 0.06, 'assembly.three': 0.03, 'mine.throwSpeedPct': 0.1, 'trap.throwSpeedPct': 0.1, 'deploymentFlags': 4}],
   SupportArrowNova: [1, {'projectiles.nova': 1, 'additionalProjectiles': 4, 'projectileMore': 0.7, 'projectiles.rain': 1, 'increased.projectile': 0.1}],
-  SupportBarrage: [1, {'projectiles.attackTimePerProjectile': 0.1, 'additionalProjectiles': 4, 'damage': 0.5, 'projectiles.barrage': 1, 'increased.projectile': 0.1, 'projectiles.throwTimePerProjectile': 0.1}],
+  SupportBarrage: [1, {'projectiles.attackTimePerProjectile': 0.05, 'additionalProjectiles': 3, 'damage': 0.32, 'projectiles.barrage': 1, 'increased.projectile': 0.1, 'projectiles.throwTimePerProjectile': 0.05}],
   SupportGreaterVolley: [1, {'increased.projectile': 0.2, 'projectileMore': 0.7, 'additionalProjectiles': 4}],
   SupportArchmage: [1, {'addedLightning.min': 1, 'cost.unreservedManaPct': 0.05, 'cost.manaMore': 0.9, 'addedLightning.max': 15}],
   SupportSecondWind: [1, {'cooldownRecoveryPct': -0.19, 'extraCooldownUses': 1}],
@@ -191,7 +191,6 @@ const examples = {
   SupportVolatility: [1, {'minimumAttackMore': 0.5, 'maximumAttackMore': 1.3, 'increased.all': 0.1}],
   SupportSacredWisps: [1, {'wispDamageMore': 0.4, 'trigger.wisps': 1, 'increased.attack': 0.1}],
   SupportOverexertion: [1, {'damage': 1.254, 'increased.attack': 0.2}],
-  SupportExpertRetaliation: [1, {'cooldownRecoveryMore': 1.5, 'retaliationWindowPct': 0.2}],
   SupportRupture: [1, {'rupture.damageTakenMore': 1.2, 'rupture.timeMore': 1.25, 'rupture.onCritBleed': 1, 'crit': 0.2}],
   SupportGreaterSpellCascade: [1, {'cascade.sideways': 1, 'damage': 0.7, 'areaOfEffectMore': 0.7, 'areaOfEffectPct': 0.89, 'cascade.perSide': 1}], // (1+.1+1.6)*.7-1
   SupportEclipse: [1, {'activeGemLevel': 1, 'activeGemQuality': 4, 'localGemXpPct': 1}],
@@ -252,8 +251,24 @@ const current = POB_SUPPORT_GEMS.filter(row =>
   row.phaseStatus === 'in-scope' || isWiredGemId(row.id));
 
 test('every current support has a named numerical example and deferred supports have no runtime', () => {
-  assert.equal(current.length, 222);
+  // Retained source inventory: 38 awakened rows plus four explicitly
+  // deferred/discarded mechanics. This is not the 3.19 acquisition count.
+  const deferredMechanics=new Set(['SupportExpertRetaliation','SupportVaalSacrifice',
+    'SupportVaalTemptation','SupportVoidstorm']);
+  const awakened=POB_SUPPORT_GEMS.filter(row=>row.effectId.startsWith('SupportAwakened'));
+  assert.equal(awakened.length,38);
+  assert.equal(current.length,221);
+  assert.equal(POB_SUPPORT_GEMS.length,263);
+  for(const row of POB_SUPPORT_GEMS){
+    const deferred=row.effectId.startsWith('SupportAwakened')||deferredMechanics.has(row.effectId);
+    assert.equal(current.includes(row),!deferred,row.effectId+' runtime scope');
+    if(deferredMechanics.has(row.effectId))assert.equal(row.phaseReason,
+      row.effectId==='SupportExpertRetaliation'?'retaliation-discarded':'user-deferred-mechanic');
+  }
   assert.deepEqual(Object.keys(examples).sort(), current.map(row => row.effectId).sort());
+  const retaliation=POB_SUPPORT_GEMS.find(row=>row.effectId==='SupportExpertRetaliation');
+  assert.ok(retaliation?.sourceFields.skill.levels.length,'discarded source rows remain available for audit');
+  assert.equal(pobSupportRuntimeEffect(retaliation.id),null,'discarded retaliation has no runtime consumer');
   for (const row of POB_SUPPORT_GEMS.filter(row => row.phaseStatus === 'deferred' && !isWiredGemId(row.id))) {
     assert.equal(pobSupportRuntimeEffect(row.id), null);
     assert.equal(POB_SUPPORT_RUNTIME_PROFILES[row.id], undefined);

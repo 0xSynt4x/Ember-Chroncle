@@ -2,14 +2,19 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {ITEM_BASES, UNIQUE_BASES, ITEM_BASE_SOURCE} from '../src/data/item-base-data.mjs';
 import {gemLevelStat, gemLevelLabel} from '../src/skills/gem-levels.mjs';
 // ≤3.1 年代解锁名单与运行时共用同一份真相源，勿在此另抄。
 import {isPreElderUnlockedUnique} from '../src/data/unique-era-data.mjs';
+import {UNIQUE_319_LINE_OVERRIDES} from '../src/data/unique-319-overrides.mjs';
 
 const source = 'PathOfBuilding-dev/src/Data/Uniques';
 const files = 'axe mace sword bow wand staff dagger claw shield quiver helmet body gloves boots belt amulet ring'.split(' ');
-const output = new URL('../src/data/pob-unique-data.mjs', import.meta.url);
+const outputArg=process.argv.find(arg=>arg.startsWith('--output='))?.slice(9);
+const output = outputArg ? pathToFileURL(resolve(outputArg))
+  : new URL('../src/data/pob-unique-data.mjs', import.meta.url);
 const bases = new Map([...ITEM_BASES, ...UNIQUE_BASES].map(base => [base.english, base]));
 // Uniques/staff.lua uses the accented spelling, Bases/staff.lua uses ASCII.
 bases.set('Maelström Staff', bases.get('Maelstrom Staff'));
@@ -948,7 +953,9 @@ function parseUnique(record, file) {
   }
   // 无基底的行进 unsupported 名单、本就不入掉落池，restricted 保持 true。
   if (!base) return {...info, restricted:true, reason:'游戏未收录此基底', lines:mods.map(({text,implicit}) => ({text,implicit}))};
-  const lines = mods.map(row => parseLine(row.text, row.implicit, base));
+  const pinned=UNIQUE_319_LINE_OVERRIDES[english];
+  const lines = (pinned?pinned.map(([text,implicit=false])=>({text,implicit})):mods)
+    .map(row => parseLine(row.text, row.implicit, base));
   importSocketRules(info, lines);
   for (const [i, line] of lines.entries()) {
     if (line.recent) (info.recent ??= []).push(i);

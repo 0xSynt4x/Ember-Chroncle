@@ -19,6 +19,8 @@ import {POB_ACTIVE_DAMAGE_REGISTRY} from '../src/skills/pob-active-damage.mjs';
 import {isVaalBuffGem, resolveVaalBuff} from '../src/skills/vaal-buffs.mjs';
 import {isActiveEffectGem, resolveActiveEffect} from '../src/skills/active-effects.mjs';
 import {ANCESTRAL_TOTEMS} from '../src/skills/ancestral-totems.mjs';
+import {ONSLAUGHT_SUPPORT_ID,ONSLAUGHT_SUPPORT_DEFINITION} from '../src/skills/restored-319-gems.mjs';
+import {gem319Key,gem319ByKey,gem319Rows,gem319Summary} from './gem-319-audit.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
@@ -113,10 +115,10 @@ linkCases('support-catalog.test.mjs', 'duration supports use original rows',
 for (const [id, testName, target] of [
   ['force', '强击 = Ruthless: every third melee hit gains the original More', 'ruthless'],
   ['haste', '迅捷 = Faster Attacks: attack speed only, original rows', 'attackSpeed'],
-  ['precision', '精准 = Increased Critical Strikes: +60%..117% increased crit, +1% per quality', 'crit'],
+  ['precision', '精准 = Increased Critical Strikes: +2% base crit, +60%..117% increased crit, +1% per quality', 'crit'],
   ['guard', '坚守 = Life Gain on Hit: flat life per hit, 6..44', 'lifeOnHit'],
   ['leech', '汲取 = Damage on Full Life: More damage while at full life', 'fullLifeMore'],
-  ['projectiles', '投射增幅 = Faster Projectiles: projectile damage only', 'projectileMore'],
+  ['projectiles', '投射增幅 = Faster Projectiles: increased projectile damage and speed', 'projectileMore'],
   ['more-duration', 'duration supports use original rows', 'duration'],
 ]) {
   linkCases('support-catalog.test.mjs', testName, 'Asserts the named support changes the linked stat using source levels.',
@@ -147,11 +149,18 @@ const ancestralRows = Object.values(ANCESTRAL_TOTEMS).map(totem => ({
   variantTypes: ['base'], phaseStatus: 'in-scope',
   phaseReason: 'current-phase', completionStatus: 'in-scope',
   completionReason: 'current-phase', completionEligible: true,
-  vaal: false, category: 'active', source: '3.19 (PoE Wiki history)',
+  vaal: totem.id.includes('vaal-'), category: 'active', source: 'PoB v2.21.1 (3.19)',
   skillTypes: totem.skillTypes, projectId: totem.id, levelTable: true,
   sourceLevelTable: {status: 'sourcePresent', levelCount: 20},
   coverage: 'configured',
 }));
+const onslaughtSource=gem319Rows.find(row=>row.name==='Onslaught');
+const onslaughtRows=[{id:ONSLAUGHT_SUPPORT_ID,projectId:ONSLAUGHT_SUPPORT_ID,
+  metadataId:onslaughtSource.metadataId,name:'Onslaught',effect:onslaughtSource.effectId,
+  tags:onslaughtSource.tags,roles:['support'],variantTypes:['base'],
+  category:'support',source:'PoB v2.21.1 Skills/sup_dex.lua',
+  skillTypes:onslaughtSource.skillTypes,vaal:false,levelTable:true,
+  sourceLevelTable:{status:'sourcePresent',levelCount:40}}];
 const buildRow = (sourceRow, sourceIndex) => {
   const activeGem = activeByEffect.get(sourceRow.effect) ?? null;
   const supportGem = supportByMetadataId.get(sourceRow.metadataId) ?? null;
@@ -167,7 +176,8 @@ const buildRow = (sourceRow, sourceIndex) => {
   const damageSource = damageByEffect.get(sourceRow.effect) ?? null;
   const category = sourceRow.category;
   const phase = phaseStatus(sourceRow);
-  const catalogRequirements = supportGem?.sourceFields.requirements ?? activeGem?.requirements
+  const original319 = gem319ByKey.get(gem319Key(sourceRow.name,sourceRow.tags?.includes('support')));
+  const catalogRequirements = original319?.requirements ?? supportGem?.sourceFields.requirements ?? activeGem?.requirements
     ?? (ANCESTRAL_TOTEMS[projectId] ? {strength: 100, dexterity: 0, intelligence: 0} : null);
   const levelData = GEM_LEVEL_DATA[projectId]
     ?? (ANCESTRAL_TOTEMS[projectId] ? {
@@ -213,6 +223,8 @@ const buildRow = (sourceRow, sourceIndex) => {
     effectId: sourceRow.effect,
     metadataId: sourceRow.metadataId,
     name: sourceRow.name,
+    original319: original319 ? {name:original319.name,metadataId:original319.metadataId,
+      effectId:original319.effectId} : null,
     source: sourceRow.source,
     category,
     tags: sourceRow.tags,
@@ -273,7 +285,7 @@ const buildRow = (sourceRow, sourceIndex) => {
   };
 };
 const rows = [...baseline.rows.map(buildRow),
-  ...ancestralRows.map((row, index) => buildRow(row, baseline.rows.length + index))];
+  ...[...ancestralRows,...onslaughtRows].map((row, index) => buildRow(row, baseline.rows.length + index))];
 
 const phaseCounts = Object.fromEntries(COMPLETION_STATUSES.map(status => [
   status, rows.filter(row => row.completionStatus === status).length,
@@ -289,7 +301,8 @@ const unresolvedRows = inScopeRows.filter(row => row.unresolved.length > 0);
 const matrix = {
   schemaVersion: 3,
   source: {baseline: 'work/skill-gem-coverage-baseline.json', sourceFilesSha256: baseline.sourceFilesSha256},
-  scope: {sourceRows: rows.length, currentPhase: 'ordinary active, persistent, Vaal and numeric support gems; transfigured/movement/link/pact and trigger/deployment/reservation supports out of completion scope', counts: phaseCounts, availabilityCounts, runtimeCounts},
+  edition319:gem319Summary,
+  scope: {sourceRows: rows.length, currentPhase: 'PoE 3.19 boundary; newer source rows retained as inventory only', counts: phaseCounts, availabilityCounts, runtimeCounts},
   validation: {
     uniqueProjectIds: new Set(rows.map(row => row.projectId)).size === rows.length,
     allRowsHavePhaseStatus: rows.every(row => ['in-scope', 'deferred', 'user-deferred'].includes(row.phaseStatus) && COMPLETION_STATUSES.includes(row.completionStatus)),
@@ -299,14 +312,16 @@ const matrix = {
     inScopeRowsWithUnresolvedEvidence: unresolvedRows.length,
     inScopeRowsWithResolvedEvidence: inScopeRows.length - unresolvedRows.length,
     unresolvedByReason: countReasons(unresolvedRows),
-    complete: rows.length === 824 && phaseCounts['in-scope'] === 526 && phaseCounts.deferred === 255
-      && phaseCounts['user-deferred'] === 1 && phaseCounts.discarded === 42 && new Set(rows.map(row => row.projectId)).size === rows.length
+    complete: new Set(rows.map(row => row.projectId)).size === rows.length
+      && !gem319Summary.missing.length&&!gem319Summary.outsideBoundary.length
+      && !gem319Summary.unmappedAcquirable.length
       && unresolvedRows.length === 0,
   },
   rows,
 };
 
-assert.equal(rows.length, 824, 'Expected 822 PoB source rows + 2 restored 3.19 ancestral totems');
+assert.equal(rows.length, baseline.rows.length+ancestralRows.length+onslaughtRows.length,
+  'Expected locked newer source inventory plus each restored 3.19 gem exactly once');
 assert.equal(matrix.validation.uniqueProjectIds, true, 'Project IDs must be unique across source rows');
 assert.equal(matrix.validation.allRowsHavePhaseStatus, true, 'Every source row needs a phase status');
 assert.equal(matrix.validation.allRowsHaveSourceIdentity, true, 'Every source row needs a PoB identity and source path');
@@ -376,12 +391,62 @@ function resolveRuntimeProfile(input) {
       'Sockets each gem, checks shop/drop availability, deployment, weapon pulses, buff values and expiry.',
       projectId)]);
   }
+  if (projectId === ONSLAUGHT_SUPPORT_ID
+      && ONSLAUGHT_SUPPORT_DEFINITION.pob.effect === sourceRow.effect
+      && ONSLAUGHT_SUPPORT_DEFINITION.pob.metadataId === sourceRow.metadataId) {
+    return build('support', 'restored 3.19 Onslaught', [
+      ...['support_scion_onslaught_on_killing_blow_%_chance',
+        'support_scion_onslaught_on_killing_blow_duration_ms'].map(stat=>evidence(stat,
+        levelData.source+'#levelRows[].statValues', 'src/core/systems.mjs#supportBonuses',
+        stat.endsWith('chance')?'onslaughtSupport.killChance':'onslaughtSupport.killDuration')),
+      evidence('support_scion_onslaught_for_3_seconds_on_hitting_unique_enemy_%_chance',
+        levelData.source+'#constantStats','src/core/systems.mjs#supportBonuses','onslaughtSupport.uniqueHitChance'),
+      evidence('attack_and_cast_speed_+%',levelData.source+'#qualityStats',
+        'src/core/engine.mjs#calculateStats','attackSpeed and castSpeed'),
+      evidence('manaMultiplier',levelData.source+'#sourceLevelRows[].sourceFields',
+        'src/core/systems.mjs#gemCostInfo','linked skill cost multiplier'),
+    ],[behavior('seal-319-leaks-restored-gems.test.mjs',
+      'Onslaught Support settles: quality speed global, kill procs onslaught',
+      'Checks the source kill/unique chances and durations, linked quality speeds and live on-kill buff.',projectId)]);
+  }
   if (phase.completionStatus !== 'in-scope' || levelData?.effect !== sourceRow.effect
       || levelData.sourceGem?.metadataId !== sourceRow.metadataId || !levelData.sourceLevelRows?.length
       || !(activeRuntimeSkill?.pob?.sourceBacked || isGemAvailable(activeRuntimeSkill?.id ?? projectId))) return null;
 
   if (sourceRow.category === 'support' || sourceRow.category === 'support-hybrid') {
     return supportRuntimeProfile(input, build);
+  }
+  if (projectId === 'pob-brand-recall') {
+    return build('active-mechanic','brand recall',[
+      evidence('brand_recall_spend_%_of_recalled_brands_cost',levelData.source+'#constantStats',
+        'src/core/engine.mjs#castBrandRecall','recall activation and additional brand cost'),
+      evidence('base_cooldown_speed_+%',levelData.source+'#levelRows[].statValues',
+        'src/core/engine.mjs#calculateStats','recall cooldown recovery'),
+    ],[behavior('brand-totem-guard-d.test.mjs',
+      'brand recall activates, re-attaches and does not refresh durations',
+      'Checks immediate activations, reattachment cap and preservation of both brand clocks.',projectId)]);
+  }
+  if (projectId === 'pob-brand-support') {
+    return build('deployment','arcanist brand',[
+      evidence('base_skill_effect_duration',levelData.source+'#constantStats',
+        'src/core/engine.mjs#deploymentForAction','attached brand duration'),
+      evidence('base_secondary_skill_effect_duration',levelData.source+'#constantStats',
+        'src/core/engine.mjs#deploymentForAction','detached brand duration'),
+      evidence('base_sigil_repeat_frequency_ms',levelData.source+'#constantStats',
+        'src/core/engine.mjs#brandActivationInterval','linked spell activation interval'),
+    ],[behavior('brand-totem-guard-d.test.mjs',
+      'arcanist brand triggers linked spell; spell does not self-cast',
+      'Checks brand deployment, damage only on activation, and no hand-cast of linked spells.',projectId)]);
+  }
+  if (projectId === 'cyclone') {
+    return build('active-mechanic','approved custom Cyclone',[
+      evidence('cost.Mana',levelData.source+'#sourceLevelRows[].sourceFields',
+        'src/skills/gem-levels.mjs#gemManaCost','mana cost per channel action'),
+      evidence('damageEffectiveness',levelData.source+'#addedDamageEffectiveness[]',
+        'src/core/systems.mjs#nativeSkillDamage','added damage effectiveness'),
+    ],[behavior('gem-acquisition-319.test.mjs',
+      '旋风斩例外可获取，按等级表支付费用并持续攻击',
+      'Sockets the approved custom gem, checks source cost, and observes repeated channel hits.',projectId)]);
   }
   if (adapter?.pob.effectId === sourceRow.effect && activeRuntimeSkill?.effects?.damageBase === 'pob-gem-level-rows'
       && activeRuntimeSkill.effects.damageType === adapter.mechanics.hit.damageType) {
@@ -542,6 +607,23 @@ function resolveRuntimeProfile(input) {
     if (resolved) {
       const fields = resolved.fields.map(field => evidence(field.stat,
         levelData.source + '#' + field.source, 'src/skills/active-effects.mjs#applyActiveEffectStats', field.field, field.source));
+      if (projectId === 'pob-berserk' && resolved.durationType === 'rage') {
+        fields.push(evidence('berserk_base_rage_loss_per_second',levelData.source+'#constantStats',
+          'src/combat/rage.mjs#tickBerserkRage','accelerating Rage consumption and depletion'));
+        fields.push(evidence('berserk_rage_loss_+%_per_second',levelData.source+'#constantStats',
+          'src/combat/rage.mjs#tickBerserkRage','twenty percent more Rage loss each second'));
+        return build('active-effect', 'Berserk until Rage depletion',fields,[
+          behavior('berserk-319.test.mjs',
+            'Berserk multiplies existing more pools and grants no spell hit damage or cast speed',
+            'Checks attack-only damage and speed, movement speed and damage taken in independent multiplicative pools.',projectId),
+          behavior('berserk-319.test.mjs',
+            'Berserk consumes five Rage in its first second then twenty percent more each second and ends at zero',
+            'Checks accelerating consumption, fractional carry and termination at zero Rage.',projectId),
+          behavior('berserk-319.test.mjs',
+            'Berserk cooldown waits for depletion and online, offline and saved Rage loss remain identical',
+            'Checks the frozen cooldown, post-buff cooldown, save restoration and online/offline equality.',projectId),
+        ]);
+      }
       fields.push(evidence('base_skill_effect_duration', levelData.source,
         'src/skills/active-effects.mjs#castActiveEffect', 'effect duration'));
       return build('active-effect', resolved.name + ' timed effect', fields,
@@ -693,6 +775,10 @@ function mineRuntimeProfile(projectId, rule, build) {
     fireExposure: 'src/combat/defense.mjs#enemyDefense',
     enemyCritChancePct: 'src/core/engine.mjs#calculateStats',
     enemyDamageTakenPct: 'src/combat/defense.mjs#outgoing',
+    addedFireTakenMin: 'src/skills/auras.mjs#applyMineAura',
+    addedFireTakenMax: 'src/skills/auras.mjs#applyMineAura',
+    addedFireTakenLimitMin: 'src/skills/auras.mjs#applyMineAura',
+    addedFireTakenLimitMax: 'src/skills/auras.mjs#applyMineAura',
   };
   for (const level of [1, 20]) {
     const deployment = resolvePersistentDeployment(projectId, level, 20);
@@ -727,9 +813,13 @@ function mineRuntimeProfile(projectId, rule, build) {
     'src/skills/auras.mjs#applyAuras', 'reservation per armed mine'));
   fields.push(evidence('cost.Mana', data.source + '#sourceLevelRows[].sourceFields',
     'src/core/engine.mjs#attackEnemy', 'one upfront payment per throw'));
-  return build('deployment', 'mine', fields, [behavior('pob-mine-runtime.test.mjs',
+  const tests=[behavior('pob-mine-runtime.test.mjs',
     projectId + ' reserves per armed mine, applies its enemy aura and detonates each source segment',
-    'Checks levels 1 and 20, resource payment, reservation release, enemy modifiers, quality, delayed hit count and restored online/offline state.', projectId)]);
+    'Checks levels 1 and 20, resource payment, reservation release, enemy modifiers, quality, delayed hit count and restored online/offline state.', projectId)];
+  if(projectId==='pob-pyroclast-mine')tests.push(behavior('panel-banner-decisions.test.mjs',
+    'pyroclast added fire taken channel settles in panel',
+    'Checks the capped added-fire-taken channel instead of exposure.',projectId));
+  return build('deployment', 'mine', fields, tests);
 }
 
 function deploymentRuntimeProfile(projectId, build) {
@@ -808,7 +898,8 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
       return result(runtimeProfile.profile + ' deployment settles ' + fields,
         ['Deployment timing targets the existing encounter. Spatial placement and coverage are omitted.']);
     case 'active-effect':
-      return result(runtimeProfile.profile + ' applies ' + fields + ' for its source duration against the current encounter',
+      return result(runtimeProfile.profile + ' applies ' + fields
+        + (sourceRow.effect==='Berserk'?' until Rage depletion':' for its source duration against the current encounter'),
         ['Area radius and multi-target effects are not modeled in the single-encounter model.']);
     case 'vaal-buff':
       return result(runtimeProfile.profile + ' applies ' + fields + ' for its source duration against the current encounter',
@@ -818,7 +909,9 @@ function resolveAdaptation({sourceRow, persistentRule, adapter, minion, runtimeP
         [...damageSource.singleEncounterAdaptation.differencesFromPoe]);
     case 'active-mechanic':
       return result(runtimeProfile.profile + ' applies ' + fields,
-        ['The evidenced effect is evaluated against the current encounter target.']);
+        sourceRow.projectId==='cyclone'
+          ? ['Custom Cyclone damage and action timing are retained by the explicit user exception (docs/边界.md).']
+          : ['The evidenced effect is evaluated against the current encounter target.']);
     default:
       return empty;
   }
@@ -829,11 +922,14 @@ function phaseStatus(row) {
     effectId: row.effect, name: row.name, tags: row.tags ?? [],
     skillTypes: row.skillTypes ?? [], variantTypes: row.variantTypes ?? [],
   });
-  const nextPhase = scope.completionStatus === 'in-scope' ? null
-    : scope.completionStatus === 'discarded' ? '已抛弃，不再接入'
-    : scope.completionReason === 'transfigured-deferred' ? '异形技能石阶段'
-    : '后续技能石阶段';
-  return {...scope, nextPhase};
+  const original=gem319Rows.find(gem=>gem.key===gem319Key(row.name,row.tags?.includes('support')));
+  if(!original)return {...scope,completionStatus:'deferred',completionEligible:false,
+    completionReason:'post-3.19-source-inventory',nextPhase:'仅保留数据，无获取入口'};
+  if(!original.inBoundary)return {...scope,completionStatus:scope.completionStatus==='in-scope'
+    ?'discarded':scope.completionStatus,completionEligible:false,
+    completionReason:original.reason,nextPhase:'边界外，不接入'};
+  return {...scope,phaseStatus:'in-scope',completionStatus:'in-scope',completionEligible:true,
+    completionReason:'current-phase',nextPhase:null};
 }
 
 function colorFromRequirements(requirements) {

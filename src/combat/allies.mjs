@@ -4,6 +4,7 @@ import {skillFor,SKILLS} from '../skills/skill-data.mjs';
 import {mitigateDamage} from './mitigation.mjs';
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {actorLife} from '../data/actor-life.mjs';
 import {equippedGemGroups} from '../skills/gem-loadout.mjs';
 import {currentArea,effectiveGemLevel,effectiveGemQuality} from '../core/systems.mjs';
 import {monsterStats} from '../core/engine.mjs';
@@ -62,7 +63,6 @@ const divineSentinelAuraPool=GEM_LEVEL_DATA['divine-sentinel'].divineSentinelAur
 const divineSentinelAuraById=new Map(divineSentinelAuraPool.map(aura=>[aura.id,aura]));
 
 // PoB Data/Misc.lua monster ally tables, indexed by actor level minus one.
-const actorLifeTable=[15,16,18,20,22,24,27,29,32,35,38,41,44,48,52,56,60,65,70,75,81,87,93,99,106,114,121,130,138,148,158,168,179,190,203,215,229,244,259,275,292,310,328,348,369,392,415,440,465,493,522,552,584,618,653,691,730,772,816,862,910,961,1015,1072,1131,1194,1260,1329,1402,1478,1559,1644,1733,1827,1926,2029,2138,2253,2373,2500,2633,2773,2919,3074,3236,3406,3585,3773,3970,4178,4395,4624,4864,5116,5381,5659,5951,6257,6578,6916];
 const actorDamageTable=[5.62,6.03,6.46,6.92,7.41,7.93,8.48,9.06,9.68,10.33,11.03,11.76,12.54,13.37,14.25,15.17,16.16,17.2,18.3,19.46,20.7,22,23.39,24.85,26.39,28.03,29.76,31.58,33.52,35.56,37.72,40,42.41,44.96,47.64,50.49,53.49,56.66,60,63.53,67.26,71.2,75.36,79.74,84.37,89.25,94.4,99.84,105.57,111.62,118,124.73,131.83,139.31,147.2,155.52,164.28,173.53,183.27,193.54,204.37,215.78,227.8,240.46,253.81,267.87,282.69,298.29,314.73,332.05,350.29,369.5,389.73,411.04,433.47,457.09,481.97,508.15,535.72,564.75,595.3,627.46,661.31,696.95,734.45,773.91,815.45,859.16,905.15,953.54,1004.47,1058.04,1114.41,1173.71,1236.1,1301.73,1370.76,1443.38,1519.76,1600.09];
 const actorLevelIndex=level=>Math.max(0,Math.min(99,Math.trunc(level||1)-1));
 const actorLevelScale=(table,level,reference)=>table[actorLevelIndex(level)]/table[actorLevelIndex(reference)];
@@ -896,7 +896,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
     const profile=minionProfile({...spec,actorData:actor},s);
     const snapshot=(r.skeletonWieldWeapon&&['RaisedSkeleton','RaisedSkeletonMeleeVaal'].includes(profile.actorId||actor.id||actor.actor)?wieldedWeaponSnapshot(s):null)||equipmentSnapshot;
     const baseLife=actor.life??spec.baseLife??profile.life;
-    const levelScale=actorLevelScale(actorLifeTable,spec.actorLevel,s.level);
+    const levelScale=actorLife(spec.actorLevel)/actorLife(s.level);
     const maxHp=minionMaxLife(r,baseLife,support,levelScale,spec.kind==='golem',spec.family);
     const interval=(snapshot?.interval||(profile.interval>0?profile.interval:1))/(spec.kind==='golem'?1+(r.golemCooldownRecoveryPct||0):1)/(r.minionAttackTimeYours&&spec.kind!=='spectre'?Math.max(.2,(profile.interval>0?profile.interval:1)):1);
     const id=a.nextUnitId++;
@@ -1120,7 +1120,7 @@ export function castMinion(s,r,support={}){
         unit.damageParts=minionDamageParts({...spec,actor:upgradedActorId});unit.damageScale=minionSourceDamage(profile,spec,s);
         unit.sourceBaseDamage=Math.max(0,r.triggerBase*.22*unit.damageScale*minionBaseDamageScale(r));
         unit.interval=profile.interval;unit.accuracy=profile.accuracy;unit.resistances=profile.resistances;
-        unit.baseLife=actor.life||unit.baseLife;unit.levelScale=actorLevelScale(actorLifeTable,spec.actorLevel,s.level);
+        unit.baseLife=actor.life||unit.baseLife;unit.levelScale=actorLife(spec.actorLevel)/actorLife(s.level);
         unit.attackMode=actor.actorRule?.attackMode||spec.attackMode||'melee';
         unit.travel=minionTravel(unit.attackMode);unit.special=spec.special||unit.special;
       }
@@ -2069,6 +2069,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   const spell=action.actionMode==='spell';
   const equipment=unit.equipmentSnapshot;
+  const attack=['melee','ranged','weapon'].includes(action.actionMode);
   const hitChance=minionHitChance(s,r,unit,action);
   const base=lifeScaledFraction>0?unit.maxHp*lifeScaledFraction:
     equipment?equipment.damage:(unit.sourceBaseDamage??r.triggerBase*.22*unit.damageScale);
@@ -2184,7 +2185,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
     if(rate>0)applyMinionCorruptedBlood(e,{...corruptedBlood,rate},unit.id);
   }
   applyMinionActionAilments(s,r,unit,action,ailmentParts);
-  onMinionSkillHit(s,r,support,{isAttack:['melee','ranged','weapon'].includes(action.actionMode),amount,
+  onMinionSkillHit(s,r,support,{isAttack:attack,amount,
     sourceUnitId:unit.id,action,damageParts:ailmentParts,equipmentOnly:true});
   if(support.feedingFrenzy?.chanceOnHit&&randomDraw(s)<support.feedingFrenzy.chanceOnHit){
     for(const ally of s.allies.units)ally.feedingFrenzyUntil=s.elapsed+support.feedingFrenzy.durationMs/1000;

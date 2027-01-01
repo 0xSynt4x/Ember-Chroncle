@@ -71,8 +71,8 @@ test('essences and veiled mods use PoB groups with both sides available across a
         seen.set(d.id,d.group);
       }
     }
-    assert.equal(seen.size,kind==='essence'?624:145); // 3.19 essence mapping
-    assert.equal(new Set(seen.values()).size,kind==='essence'?130:111); // 3.19 essence mapping
+    assert.equal(seen.size,kind==='essence'?624:172); // Includes restored 3.19 veiled forms.
+    assert.equal(new Set(seen.values()).size,kind==='essence'?130:133);
     assert.equal(slots.size,18);
   }
 });
@@ -111,7 +111,7 @@ test('every reachable artisan id preserves its source, tier and ranges through d
       assert.deepEqual(reload(s).inventory,[item]);
     }
   }
-  assert.equal(seen.size,769); // 3.19 essence mapping
+  assert.equal(seen.size,796); // 624 essence + 172 reachable veiled forms.
 });
 
 test('veiled chaos respects a fractured life group and veiled dual damage contributes all four rolls',()=>{
@@ -170,7 +170,7 @@ test('veiled balances round-trip and invalid values fail save validation',()=>{
 });
 
 test('both veiled effects and currency drops agree for an hour of campaign combat',()=>{
-  const s=game();s.zoneId=s.highestZone=5;s.autoAdvance=false;s.running=true;
+  const s=game();s.zoneId=s.highestZone=6;s.autoAdvance=false;s.running=true;
   for(const [kind,slot,name] of [['veiled-chaos','helmet','Iron Hat'],['veiled-exalt','body','Plate Vest']]){
     const item=generateItem(s,100,'normal',slot);
     applyBase(item,ITEM_BASES.find(base=>base.english===name));

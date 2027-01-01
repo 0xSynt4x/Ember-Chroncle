@@ -2,7 +2,7 @@ import {advanceLeech,leechOnHit} from './leech.mjs';
 import {addRecoup,lifeRecoveryLimit} from './recoup.mjs';
 import {random} from '../core/systems.mjs';
 import {chargeForManaSpent} from './charges.mjs';
-import {chargeManaFlask} from './mana-flask.mjs';
+import {chargeManaFlask,recoverManaFlask} from './mana-flask.mjs';
 import {noteManaSpent} from './elder-shaper.mjs';
 import {flaskBase,flaskChargesMax} from '../items/flasks.mjs';
 
@@ -473,21 +473,6 @@ export function tickFlaskRecovery(s, r, dt, meter) {
       if (s.manaFlask) s.manaFlask.remaining = s.manaFlask.rate = 0;
     }
   } else if (s.manaFlask?.remaining > 0) {
-    // Same settlement as tickManaFlask in mana-flask.mjs, minus the
-    // per-3s charges handled by tickFlaskCharges above.
-    const flask = s.manaFlask;
-    const active = Math.min(dt, flask.remaining);
-    const bonus = r.manaRecoveryDuringManaFlaskPct || 0;
-    const rate = flask.rate * (1 + bonus) * (r.manaRecoveryMod ?? 1) +
-      (r.manaRegen || 0) * bonus;
-    s.mana = Math.min(r.manaCap, s.mana + rate * active);
-    if (r.indigonManaRecoveryAsLife) {
-      const lifeRate = flask.rate * (r.manaRecoveryMod ?? 1);
-      s.playerHp = Math.min(lifeRecoveryLimit(s, r),
-        s.playerHp + lifeRate * active * (r.lifeRecoveryMod ?? 1));
-    }
-    flask.remaining -= active;
-    if (s.mana >= r.manaCap || flask.remaining < 1e-9)
-      flask.remaining = flask.rate = 0;
+    recoverManaFlask(s, r, dt);
   }
 }

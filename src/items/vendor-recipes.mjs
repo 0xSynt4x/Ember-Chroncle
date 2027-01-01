@@ -65,8 +65,7 @@ const material=(label,need,map,key)=>({kind:'material',icon:{type:'league',key:`
   have:s=>league(s)[map]?.[key]||0,
   take:s=>{league(s)[map][key]-=need;return [{material:key,count:need}];}});
 function removeItems(s,taken){
-  // Remove by object identity, never by id: a legacy duplicate id must
-  // not consume an extra piece that was not part of the recipe.
+  // Consume exactly the matched objects without deleting other pieces.
   const takenSet=new Set(taken);
   s.inventory=(s.inventory||[]).filter(i=>!takenSet.has(i));
   s.stash=(s.stash||[]).filter(i=>!takenSet.has(i));
@@ -724,15 +723,19 @@ function flaskUpgradeRun(s,ctx,taken,kind,zh){
 }
 
 export function vendorRecipeStatus(s){
+  const itemPool=poolItems(s),flaskPool=poolFlasks(s);
+  const matchers=new Map(stagedMatchers().map(m=>[m.recipe.id,m]));
   return VENDOR_RECIPES.map(recipe=>{
     const inputs=recipe.inputs.map(input=>({
       label:input.label,need:input.need,kind:input.kind||'custom',
       icon:input.icon||null,
       have:Math.min(input.have(s),input.need)}));
+    const matcher=matchers.get(recipe.id);
     return {id:recipe.id,group:recipe.group,name:recipe.name,
       result:recipe.result,resultIcons:recipe.resultIcons||null,inputs,
       stageable:inputs.every(i=>i.kind==='item'||i.kind==='flask'),
-      ready:inputs.every(i=>i.have>=i.need)};
+      ready:inputs.every(i=>i.have>=i.need)
+        &&(!matcher||Boolean(matcher.find(itemPool,flaskPool)))};
   });
 }
 export function executeVendorRecipe(s,id,ctx){
@@ -741,6 +744,18 @@ export function executeVendorRecipe(s,id,ctx){
   for(const input of recipe.inputs)
     if(input.have(s)<input.need)
       return {ok:false,message:`材料不足：${input.label}（持有 ${input.have(s)}/${input.need}）。`};
+  // The guide and sell window must select the same complete combination.
+  // Match before consuming, then run only against those exact pieces.
+  const matcher=stagedMatchers().find(m=>m.recipe===recipe);
+  if(matcher){
+    const found=matcher.find(poolItems(s),poolFlasks(s));
+    if(!found)return {ok:false,message:'材料不符合该配方的组合要求，未消耗。'};
+    const selected=new Set(found.taken.flat());
+    if(found.flaskTaken)s.flaskBag=s.flaskBag.filter(f=>!selected.has(f));
+    else removeItems(s,[...selected]);
+    const result=runMatchedRecipe(s,recipe,found.taken,ctx);
+    return result&&typeof result==='object'?result:{ok:true,message:result};
+  }
   const taken=recipe.inputs.map(input=>input.take(s,ctx));
   const result=recipe.run(s,ctx,taken);
   if(result&&typeof result==='object')return result;
@@ -812,7 +827,9 @@ for(const recipe of VENDOR_RECIPES)
 const groupBy=(list,key)=>{const m=new Map();
   for(const x of list){const k=key(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x);}
   return m;};
+let matcherCache;
 function stagedMatchers(){
+  if(matcherCache)return matcherCache;
   const byId=id=>VENDOR_RECIPES.find(r=>r.id===id);
   const M=(id,gains,find,offer)=>({recipe:byId(id),gains,find,offer});
   const sameName=(need,quality)=>items=>{
@@ -852,7 +869,7 @@ function stagedMatchers(){
   const armourSlots=['helmet','body','gloves','boots','offhand'];
   // Specific combinations match before generic same-name/flush ones,
   // so staging a recipe from the guide yields that recipe's result.
-  return [
+  return matcherCache=[
     M('unique-loreweave',null,items=>{
       const rings=items.filter(i=>i.rarity==='unique'&&isRing(i))
         .sort(byLevelAsc);
@@ -970,6 +987,9 @@ export function executeStagedSale(s,itemIds,flaskIds,ctx){
   const flasks=(flaskIds||[]).map(id=>(s.flaskBag||[]).find(f=>f.id===id));
   if(items.some(i=>!i)||flasks.some(f=>!f))
     return {ok:false,message:'出售窗里有物品不在行囊中，未出售。'};
+  const selected=new Set([...items,...flasks]);
+  if(selected.size!==items.length+flasks.length)
+    return {ok:false,message:'出售窗里有重复物品，未出售。'};
   if([...items,...flasks].some(i=>sellBlockReason(i)==='protected'))
     return {ok:false,message:'出售窗里有锁定物品，解锁后才能出售。'};
   if(items.some(i=>sellBlockReason(i)==='socketed'))
@@ -977,19 +997,11 @@ export function executeStagedSale(s,itemIds,flaskIds,ctx){
   if(!items.length&&!flasks.length)
     return {ok:false,message:'出售窗是空的。'};
   const offer=stagedOffer(items,flasks);
-  const stagedIds=new Set([...items,...flasks].map(i=>i.id));
-  s.inventory=s.inventory.filter(i=>!stagedIds.has(i.id));
-  s.flaskBag=(s.flaskBag||[]).filter(f=>!stagedIds.has(f.id));
+  s.inventory=s.inventory.filter(i=>!selected.has(i));
+  s.flaskBag=(s.flaskBag||[]).filter(f=>!selected.has(f));
   const messages=[];
   for(const match of offer.matches){
-    const saved={inventory:s.inventory,stash:s.stash,flaskBag:s.flaskBag};
-    s.inventory=[];s.stash=[];s.flaskBag=[];
-    const result=match.recipe.run(s,ctx,match.taken);
-    const producedItems=s.inventory,producedFlasks=s.flaskBag;
-    s.inventory=saved.inventory;s.stash=saved.stash;
-    s.flaskBag=saved.flaskBag;
-    for(const item of producedItems)addItem(s,item);
-    s.flaskBag.push(...producedFlasks);
+    const result=runMatchedRecipe(s,match.recipe,match.taken,ctx);
     messages.push(result&&typeof result==='object'?result.message:result);
   }
   const restGains=vendorValue([...offer.restItems,...offer.restFlasks]).gains;
@@ -999,6 +1011,21 @@ export function executeStagedSale(s,itemIds,flaskIds,ctx){
   if(gainsText)messages.push(`出售其余 ${offer.restItems.length
     +offer.restFlasks.length} 件，获得 ${gainsText}。`);
   return {ok:true,offer,message:messages.filter(Boolean).join(' ')};
+}
+
+function runMatchedRecipe(s,recipe,taken,ctx){
+  const saved={inventory:s.inventory,stash:s.stash,flaskBag:s.flaskBag};
+  s.inventory=[];s.stash=[];s.flaskBag=[];
+  let result,producedItems,producedFlasks;
+  try{
+    result=recipe.run(s,ctx,taken);
+    producedItems=s.inventory;producedFlasks=s.flaskBag;
+  }finally{
+    s.inventory=saved.inventory;s.stash=saved.stash;s.flaskBag=saved.flaskBag;
+  }
+  for(const item of producedItems)addItem(s,item);
+  s.flaskBag.push(...producedFlasks);
+  return result;
 }
 
 // Guide click on an item/flask recipe: which bag pieces go into the

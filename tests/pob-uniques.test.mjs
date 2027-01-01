@@ -301,8 +301,13 @@ test('暮光长杖根据实际暴击和非暴击分别计时，四秒与八秒�
 
 test('金缮在首次受击后切换为全域闪避，近期记录读档和离线刷新一致', () => {
   const game = fight('Kintsugi');
+  // This case checks the first actual hit and timed buff, not an evasion roll.
+  // Unwavering Stance preserves evasion rating while preventing evasion.
+  game.allocated.push('pob-40907');
   const initial = getStats(game);
+  assert.equal(initial.evasion, 0);
   near(initial.lessDamageTaken, .35);
+  game.enemy.monsterMods = [];
   game.enemyTimer = game.enemy.interval;
   resetActiveGem(game);
   game.seed = 11928;
@@ -677,8 +682,9 @@ test('传奇专属基底只通过指定传奇创建，126 件新匹配传奇都�
     assert.ok(!basesFor(base.slot, base.weaponType).includes(base));
     // Drop-pool ruling: restricted uniques are in the ordinary pool, but a
     // unique-only base only ever yields its designated uniques.
-    assert.ok(pobUniquesFor(base.id).every(def => def.baseId === base.id && def.restricted), base.english);
-    assert.ok(newlyMatched.some(def => def.baseId === base.id && def.restricted), base.english);
+    assert.ok(pobUniquesFor(base.id).every(def => def.baseId === base.id
+      && (def.restricted || isPreElderUnlockedUnique(def))), base.english);
+    assert.ok(newlyMatched.some(def => def.baseId === base.id), base.english);
   }
   const game = createGame('witch', 901);
   for (let i = 0; i < newlyMatched.length; i += game.inventoryLimit) {
@@ -909,8 +915,10 @@ test('普通池严格按具体基底、等级、部位、武器类别与原作�
   assert.ok(pobUniquesFor(headhunter.baseId).includes(find('Replica Headhunter'))); // 传奇全部接入，仿品也进池
   assert.match(find('Dreadsurge').source, /No longer obtainable/);
   assert.ok(pobUniquesFor(find('Dreadarc').baseId).includes(find('Dreadsurge'))); // 已绝版件也进池
-  // Tabula Rasa 数据上仍 restricted（特殊插槽），但在 ≤3.1 年代解锁名单内，已进常规池。
-  assert.ok(find('Tabula Rasa').restricted && isPreElderUnlockedUnique(find('Tabula Rasa')));
+  // Tabula Rasa 快照已按 ≤3.1 年代解锁名单重建，特殊插槽来源仍保留。
+  assert.equal(find('Tabula Rasa').restricted, false);
+  assert.ok(isPreElderUnlockedUnique(find('Tabula Rasa')));
+  assert.ok(find('Tabula Rasa').restrictions.length > 0);
   assert.ok(pobUniquesForSlot('body').includes(find('Tabula Rasa')));
   assert.ok(pobUniquesForSlot('weapon', 1, 'wand').includes(find('Lifesprig')));
   assert.deepEqual(pobUniquesForSlot('ring1'), pobUniquesForSlot('ring2'));
@@ -1050,13 +1058,19 @@ test('无物理伤害令当前武器品质加成后的物伤归零，保留元�
   const weapons = POB_UNIQUES.filter(def => def.lines.some(line => line.text === 'No Physical Damage'));
   assert.equal(weapons.length, 8);
   for (const def of weapons) {
-    const item = {...make(def), quality:20};
-    const {weapon} = gearStats(item);
-    assert.equal(weapon.damage, 0, def.english);
-    assert.equal(pobUniqueStats(item).global.physicalPct, undefined);
-    if (def.english === 'Storm Cloud') {
-      assert.equal(weapon.attackLightningMin, 1);
-      assert.equal(weapon.attackLightningMax, 85);
+    for (const quality of [0, 20, 30]) {
+      const item = {...make(def), quality};
+      const {weapon, properties} = gearStats(item);
+      assert.equal(weapon.damage, 0, `${def.english}, quality ${quality}`);
+      assert.equal(weapon.physicalSpread, 0, def.english);
+      assert.equal(properties.weapon.physicalMin, 0, def.english);
+      assert.equal(properties.weapon.physicalMax, 0, def.english);
+      assert.equal(pobUniqueStats(item).local.noPhysicalDamage, 1);
+      assert.equal(pobUniqueStats(item).global.physicalPct, undefined);
+      if (def.english === 'Storm Cloud') {
+        assert.equal(weapon.attackLightningMin, 1);
+        assert.equal(weapon.attackLightningMax, 85);
+      }
     }
   }
 });

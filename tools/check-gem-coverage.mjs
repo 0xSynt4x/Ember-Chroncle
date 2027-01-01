@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {gem319Rows,gem319Summary} from './gem-319-audit.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const snapshot = spawnSync(process.execPath, [resolve(root, 'tools/build-gem-coverage-matrix.mjs'), '--verify-snapshot'], {
@@ -14,23 +15,26 @@ const matrixPath = resolve(root, 'work/skill-gem-coverage-matrix.json');
 const baselinePath = resolve(root, 'work/skill-gem-coverage-baseline.json');
 const matrix = JSON.parse(await readFile(matrixPath, 'utf8'));
 const baseline = JSON.parse(await readFile(baselinePath, 'utf8'));
-// 2026-12-26: trap/mine discarded (487->470); automation/blessings/link wired,
-// portal+holy-strike discarded (470->480, discarded 80->82).
-// 2026-12-26: banners discarded (480->479, user-deferred 4->1, discarded 82->86).
-// 2026-12-26: 19 trigger/deployment/reservation supports wired (479->498).
-// 2026-12-26: retaliation gems discarded (498->491, discarded 86->93).
-// 2026-12-27: trap/mine/banner wired (491->524, deferred 237->255
-// transfigured variants, discarded 93->42).
-// 2026-12-28: Ancestral Warchief/Protector restored from 3.19
-// (524->526, source rows 822->824).
-const expectedCounts = {'in-scope': 526, deferred: 255, 'user-deferred': 1, discarded: 42};
+// The newer baseline is retained as a source inventory. Completion is
+// checked against individual gems from the locked 3.19 inventory.
+const restoredIds=['pob-ancestral-protector','pob-ancestral-warchief',
+  'pob-vaal-ancestral-warchief','pob-support-onslaught'];
+const inventoryCount=baseline.rows.length+restoredIds.length;
 const errors = [];
 
 if (matrix.schemaVersion !== 3) errors.push('expected source-field evidence schema version 3');
-if (matrix.rows.length !== 824) errors.push('expected 824 source rows, found ' + matrix.rows.length);
-if (new Set(matrix.rows.map(row => row.projectId)).size !== 824) errors.push('project IDs are not unique');
-if (JSON.stringify(matrix.scope.counts) !== JSON.stringify(expectedCounts)) errors.push('phase counts differ from the frozen scope');
+if (matrix.rows.length !== inventoryCount) errors.push('expected '+inventoryCount+' inventory rows, found ' + matrix.rows.length);
+if (new Set(matrix.rows.map(row => row.projectId)).size !== inventoryCount) errors.push('project IDs are not unique');
+if (!restoredIds.every(id=>matrix.rows.some(row=>row.projectId===id))) errors.push('a restored 3.19 gem is missing');
+for(const [status,count] of Object.entries(matrix.scope.counts))
+  if(matrix.rows.filter(row=>row.completionStatus===status).length!==count)errors.push('phase count disagrees with rows: '+status);
 if (JSON.stringify(matrix.source.sourceFilesSha256) !== JSON.stringify(baseline.sourceFilesSha256)) errors.push('source hashes differ from the locked baseline');
+if(JSON.stringify(matrix.edition319)!==JSON.stringify(gem319Summary)) errors.push('3.19 inventory/acquisition summary is stale');
+if(matrix.edition319?.source.total!==495) errors.push('expected the 495 original 3.19 gems');
+if(gem319Summary.missing.length) errors.push('in-boundary acquisition gaps: '+gem319Summary.missing.join(', '));
+if(gem319Summary.outsideBoundary.length) errors.push('out-of-boundary gems are acquirable: '+gem319Summary.outsideBoundary.join(', '));
+if(gem319Summary.unmappedAcquirable.length) errors.push('acquirable gems missing from original inventory: '
+  +gem319Summary.unmappedAcquirable.map(gem=>gem.id).join(', '));
 if (matrix.validation.mixedActiveSupportRows !== 19) errors.push('mixed active/support source record count is not 19');
 const levelCoverageGaps = matrix.rows.filter(row => !row.levelData.sourceHasLevelTable
   || !row.levelData.imported
@@ -43,6 +47,9 @@ if (JSON.stringify(userDeferred) !== JSON.stringify(['Temporal Rift'])) {
 }
 
 const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
+const expected319Ids=gem319Rows.filter(row=>row.inBoundary).map(row=>row.metadataId).sort();
+const actual319Ids=inScope.map(row=>row.original319?.metadataId).sort();
+if(JSON.stringify(actual319Ids)!==JSON.stringify(expected319Ids))errors.push('completion rows do not match the individual 3.19 boundary gems');
 const incompleteRows = inScope.flatMap(row => {
   const {runtimeProfile: profile, singleEncounterAdaptation: adaptation} = row;
   const reasons = [...row.unresolved];
@@ -70,7 +77,9 @@ for (const row of incompleteRows) {
 }
 if (matrix.validation.inScopeRowsWithUnresolvedEvidence !== incompleteRows.length
     || matrix.validation.inScopeRowsWithResolvedEvidence !== inScope.length - incompleteRows.length
-    || matrix.validation.complete !== (incompleteRows.length === 0)) errors.push('matrix summary disagrees with row evidence');
+    || matrix.validation.complete !== (incompleteRows.length === 0
+      && !gem319Summary.missing.length && !gem319Summary.outsideBoundary.length
+      && !gem319Summary.unmappedAcquirable.length)) errors.push('matrix summary disagrees with row evidence');
 
 if (errors.length || incompleteRows.length) {
   console.error('Gem coverage check failed.');
@@ -82,5 +91,7 @@ if (errors.length || incompleteRows.length) {
   if (incompleteRows.length > 20) console.error(' - and ' + (incompleteRows.length - 20) + ' further incomplete rows');
   process.exitCode = 1;
 } else {
-  console.log('Gem coverage complete: 824 source rows, 526 completion-scope rows, no unresolved evidence.');
+  console.log('Gem coverage complete: '+inventoryCount+' inventory rows; 3.19 source '+gem319Summary.source.total
+    +', boundary '+gem319Summary.computedBoundary+', acquirable '+gem319Summary.actualAcquirable
+    +', shop '+gem319Summary.actualShop+'; no unresolved evidence.');
 }

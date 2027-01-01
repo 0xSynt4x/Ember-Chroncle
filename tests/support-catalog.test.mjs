@@ -8,6 +8,7 @@ import {SUPPORTS,SKILLS} from '../src/core/data.mjs';
 import {canSupport} from '../src/skills/skill-data.mjs';
 import {gemTrainingCap,grantGemXp,supportBonuses,minionReservation} from '../src/core/systems.mjs';
 import {GEM_LEVEL_DATA} from '../src/data/gem-level-data.mjs';
+import {POB_SUPPORT_GEMS} from '../src/data/pob-support-gem-catalog.mjs';
 import {supportEffectLine} from '../src/skills/support-effects.mjs';
 import {linkSupports,setGemInstanceProgress,compatibleSkillFor} from './support-fixtures.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
@@ -15,8 +16,8 @@ import {applyBase,basesFor} from '../src/items/item-bases.mjs';
 import {makePobMod} from '../src/items/pob-mods.mjs';
 import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {isGemAvailable} from '../src/skills/gem-instances.mjs';
-import {isWiredGemId,RETALIATION_DISCARDED_IDS} from '../src/skills/gem-scope.mjs';
+import {isGemAvailable,isGemAcquireable} from '../src/skills/gem-instances.mjs';
+import {isWiredGemId,RETALIATION_DISCARDED_IDS,DEFERRED_EFFECTS} from '../src/skills/gem-scope.mjs';
 import {enemyDefense} from '../src/combat/defense.mjs';
 
 const gem=id=>SUPPORTS.find(g=>g.id===id);
@@ -35,6 +36,8 @@ for (const id of ['pob-support-frigid-bond','pob-support-divine-blessing','pob-s
 // Retaliation supports discarded 2026-12-26 (user decision); the baseline
 // still marks them in-scope while availability is closed in gem-instances.
 for (const id of RETALIATION_DISCARDED_IDS) deferredSupportIds.add(id);
+// Explicitly deferred mechanics override the frozen newer-source phase.
+for(const row of coverage.rows)if(row.roles.includes('support')&&DEFERRED_EFFECTS.has(row.effect))deferredSupportIds.add(row.id);
 // A level-100 character with only the given support linked, at the given gem level.
 function linked(id,level=20,quality=0,skillId='cleave'){
   const s=createGame('scion',5);s.level=100;
@@ -43,8 +46,12 @@ function linked(id,level=20,quality=0,skillId='cleave'){
   weapon.sockets=socketLayoutWithMainLink(['白','白']);
   s.inventory.push(weapon);assert.ok(perform(s,'equip',{id:weapon.id}).ok);
   equipGemAttributes(s);
+  // Pure curses and reservations do not become the primary attack. Give the
+  // shared socket fixture its host explicitly, then select the real link.
+  s.skillId=selectedSkill;
+  linkSupports(s,[id]);
   const selected=perform(s,'skill',{skillId:selectedSkill});assert.ok(selected.ok,selected.message);
-  linkSupports(s,[id]);setGemInstanceProgress(s,id,{level,xp:0,quality});return s;
+  setGemInstanceProgress(s,id,{level,xp:0,quality});return s;
 }
 const rel=(a,b)=>+(a/b-1).toFixed(4);
 const CRIT_DMG_ROWS=[100,102,104,106,108,110,112,114,116,118,120,122,124,126,128,130,132,134,136,138];
@@ -115,10 +122,14 @@ test('added supports exist with original unlock levels',()=>{
   for(const id of removedAuraDefinitions)assert.equal(gem(id),undefined,`${id} is replaced by PoE reservation gem rules`);
   const supportRows=coverage.rows.filter(row=>row.roles.includes('support'));
   assert.equal(supportRows.length,263,'coverage profile retains all source support records');
-  // 193 completion in-scope + 29 phase in-scope but completion-deferred
-  // (trigger/deployment/reservation archetypes, 2026-12-25 decision).
-  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,208,'coverage profile retains current in-scope support records');
-  assert.equal(supportRows.filter(row=>row.completionStatus==='in-scope').length,187,'completion denominator excludes deferred archetypes');
+  // This frozen newer-source inventory is not the PoE 3.19 denominator.
+  assert.equal(supportRows.filter(row=>row.phaseStatus==='in-scope').length,225,'frozen source phase inventory');
+  assert.equal(POB_SUPPORT_GEMS.length,263);
+  for(const row of supportRows){
+    const imported=POB_SUPPORT_GEMS.find(gem=>gem.metadataId===row.metadataId);
+    assert.ok(imported,row.name+' source metadata is retained');
+    assert.equal(imported.effectId,row.effect,row.name+' source effect is retained');
+  }
 });
 test('PoB minion supports use isolated minion fields, original rows and summon-only links',()=>{
   const expectedUnlock={'minion-damage':8,'minion-life':18,'minion-speed':18,'elemental-army':31,'summon-phantasm':4,'feeding-frenzy':31,predator:18,'meat-shield':31,'infernal-legion':8,'fresh-meat':18};
@@ -127,7 +138,8 @@ test('PoB minion supports use isolated minion fields, original rows and summon-o
     assert.equal(canSupport(gem(id),skill('summon')),true,id);
   }
   for(const id of Object.keys(expectedUnlock).filter(id=>id!=='summon-phantasm'))assert.equal(canSupport(gem(id),skill('dominating-blow')),true,`${id} supports a PoB CreatesMinion skill`);
-  for(const id of Object.keys(expectedUnlock))assert.equal(canSupport(gem(id),skill('vaal-domination')),false,`${id} cannot support an upgrade skill without CreatesMinion or Damage`);
+  for(const id of Object.keys(expectedUnlock))assert.equal(canSupport(gem(id),skill('vaal-domination')),true,`${id} supports the retained CreatesSentinelMinion runtime`);
+  assert.equal(isGemAcquireable('vaal-domination'),false,'the post-3.19 gem remains sealed from acquisition');
   for(const id of Object.keys(expectedUnlock).filter(id=>id!=='summon-phantasm'))assert.equal(canSupport(gem(id),skill('fireball')),false,`${id} -> fireball`);
   assert.equal(canSupport(gem('summon-phantasm'),skill('fireball')),true,'Phantasm can support a skill that hits');
   assert.equal(canSupport(gem('summon-phantasm'),skill('cleave')),true,'Phantasm can support attacks that hit');
@@ -228,7 +240,8 @@ test('召唤技能按 PoB 同时核对宝石本体和召唤生物输出类型',(
   assert.equal(canSupport(gem('projectiles'),skeleton),false);
   assert.equal(canSupport(gem('projectiles'),archer),true);
   assert.equal(canSupport(gem('projectiles'),mage),true);
-  assert.equal(canSupport(gem('minion-damage'),skill('vaal-domination')),false);
+  assert.equal(canSupport(gem('minion-damage'),skill('vaal-domination')),true,'CreatesSentinelMinion qualifies as a minion source');
+  assert.equal(isGemAcquireable('vaal-domination'),false);
 });
 test('召唤主技能保留资源按 PoB 等级表和已连接辅助倍率计算',()=>{
   const skitterbots=linked('minion-damage',20,0,'summon-skitterbots');
@@ -409,10 +422,16 @@ test('Deadly Ailments raises a real ailment rate',()=>{
 
 // ---- main skills: the original mechanics ----------------------------------------
 test('Viper Strike converts 60% physical to chaos and keeps 40% physical',()=>{
-  const p=getStats(arena('__none__',{skillId:'viper'})).damageParts,t=p.physical+p.chaos;
-  // 60% conversion plus the gem's flat added chaos on top (3.19 rows):
-  // chaos share rises above the bare 60% conversion share.
-  assert.ok(Math.abs(p.chaos/t-.73)<.01&&Math.abs(p.physical/t-.27)<.01,JSON.stringify(p));
+  const state=arena('__none__',{skillId:'viper'}),plain=getStats(state).damageParts;
+  assert.equal(GEM_LEVEL_DATA.viper.constantStats['skill_physical_damage_%_to_convert_to_chaos'],60);
+  // The gem also adds flat chaos. Compare only the increase from physical
+  // damage, so the result does not depend on a particular dagger's base roll.
+  state.equipment.ring1.prefixes.push(makePobMod(state.equipment.ring1,'AddedPhysicalDamage1',()=>.99999));
+  const added=getStats(state).damageParts;
+  const physical=added.physical-plain.physical,chaos=added.chaos-plain.chaos;
+  assert.ok(physical>0&&chaos>0);
+  assert.ok(Math.abs(chaos/physical-1.5)<.02,JSON.stringify({plain,added}));
+  assert.ok(plain.chaos>plain.physical*1.5,'source-level flat chaos is added after physical conversion');
 });
 test('Viper Strike poisons on a 60% roll, not always',()=>{
   const rolls=()=>{const s=arena('__none__',{skillId:'viper'});s.seed=21;let on=0;for(let i=0;i<40;i++){s.enemy.ailments=[];strike(s);if(s.enemy.ailments.some(a=>a.kind==='poison'))on++;}return on;};
@@ -462,7 +481,8 @@ test('Scorching Ray inflicts native fire damage over time without a hit or ignit
   const main=Object.values(s.gemInstances).find(gem=>gem.definitionId==='void');
   const runtime=gemRuntimeFor(s,main.id);
   const stats=getStats(s);
-  runtime.actionTimer=stats.interval;
+  runtime.actionTimer=0;
+  assert.ok(stats.interval>.125&&stats.interval<=.25,'fixture casts one channel step per quarter-second');
   s.mana=stats.manaCap;
   advanceGame(s,.25);
   assert.equal(runtime.castCount,1,'Scorching Ray casts');
@@ -488,7 +508,7 @@ test('Scorching Ray grows to eight stages, preserves Exposure across saves and e
   const baseResistance=enemyDefense(s,s.enemy,stats).resistance.fire;
 
   for(let stage=1;stage<=8;stage++){
-    runtime.actionTimer=stats.interval;
+    runtime.actionTimer=0;
     s.mana=stats.manaCap;
     advanceGame(s,.25);
     const effect=exposureEffect(s);

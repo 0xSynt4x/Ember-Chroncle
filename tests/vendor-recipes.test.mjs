@@ -63,6 +63,55 @@ test('insufficient materials consume nothing',()=>{
   assert.match(result.message,/材料不足/);
 });
 
+test('配方说明与出售窗匹配同一组品质装备，不误耗先出现的其他件',()=>{
+  const s=createGame('ranger',319);
+  const extra=generateItem(s,70,'normal','helmet');extra.quality=1;
+  const ready=generateItem(s,70,'normal','body');ready.quality=20;
+  s.inventory=[extra];s.stash=[ready];
+  assert.equal(vendorRecipeStatus(s).find(r=>r.id==='qual-armour').ready,true);
+  const before=s.currency.armourer||0;
+  const result=perform(s,'shop-exchange',{id:'qual-armour'});
+  assert.ok(result.ok,result.message);
+  assert.equal(s.currency.armourer,before+1);
+  assert.deepEqual(s.inventory,[extra]);
+  assert.equal(s.stash.length,0);
+});
+
+test('同名配方组合不足时预览不可兑换，执行不消耗装备与钱包',()=>{
+  const s=createGame('ranger',320);
+  const a=generateItem(s,70,'rare','helmet');a.name='甲';
+  const b=generateItem(s,70,'rare','body');b.name='乙';
+  s.inventory=[a,b];
+  const before=structuredClone({inventory:s.inventory,stash:s.stash,currency:s.currency});
+  assert.equal(vendorRecipeStatus(s).find(r=>r.id==='same-name-2').ready,false);
+  assert.equal(perform(s,'shop-exchange',{id:'same-name-2'}).ok,false);
+  assert.deepEqual({inventory:s.inventory,stash:s.stash,currency:s.currency},before);
+});
+
+test('说明页兑换只消耗完整同名组合，其余装备保留原位',()=>{
+  const s=createGame('ranger',321);
+  const extra=generateItem(s,70,'rare','helmet');extra.name='其他';
+  const a=generateItem(s,70,'rare','boots');a.name='同名';
+  const b=generateItem(s,70,'rare','body');b.name='同名';
+  s.inventory=[extra,a];s.stash=[b];
+  const before=s.currency.chance||0;
+  const result=perform(s,'shop-exchange',{id:'same-name-2'});
+  assert.ok(result.ok,result.message);
+  assert.equal(s.currency.chance,before+1);
+  assert.deepEqual(s.inventory,[extra]);
+  assert.equal(s.stash.length,0);
+});
+
+test('出售窗重复投入同一实物时拒绝成交',()=>{
+  const s=createGame('ranger',322);
+  const item=generateItem(s,70,'normal','helmet');s.inventory=[item];
+  const before=structuredClone(s.currency);
+  const result=perform(s,'shop-sell-staged',{itemIds:[item.id,item.id],flaskIds:[]});
+  assert.equal(result.ok,false);
+  assert.deepEqual(s.inventory,[item]);
+  assert.deepEqual(s.currency,before);
+});
+
 test('shop page tabs: active/support buy, sell window, recipe guide',()=>{
   const s=createGame('ranger',19);
   const filters={attr:'all',query:''};

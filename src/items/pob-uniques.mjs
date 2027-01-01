@@ -573,7 +573,8 @@ function rolledUniqueText(item, line, index) {
   let text = line.text;
   const rolled = item.uniqueValues?.[index] || [];
   line.ranges.forEach((r, j) => {
-    text = text.replace(/\([\d.]+-[\d.]+\)/, String(rolled[j] ?? (r.min + r.max) / 2));
+    text = text.replace(/\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/,
+      String(rolled[j] ?? (r.min + r.max) / 2));
   });
   return text;
 }
@@ -798,6 +799,12 @@ export function pobUniqueStats(item, s, isAttack) {
   const conditionCtx = uniqueConditionContext(s, item, isAttack);
   for (let i = 0; i < def.lines.length; i++) {
     const sourceLine = def.lines[i];
+    // PoB 3.19 overrides the weapon's PhysicalMin/Max/DPS to zero.
+    // A local -100% increased modifier would add with quality instead.
+    if (def.slot === 'weapon' && sourceLine.text === 'No Physical Damage') {
+      result.local.noPhysicalDamage = 1;
+      continue;
+    }
     const line = runtimeLine(sourceLine);
     if (!line.mapped) {
       // Lines the generator did not map: exact-effect mapping by text,

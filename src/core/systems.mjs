@@ -425,9 +425,12 @@ export function supportConditionSignature(s, stats) {
 }
 const supportBonusCache=new WeakMap();
 export function supportBonuses(s, stats, excludeId){
-  const conditionSignature = stats && !excludeId
+  // Only resolved stats carry a matching immutable link projection.
+  // A caller-supplied attribute bag can be reused after sockets change.
+  const cacheable = Boolean(stats?.gemLayout) && !excludeId;
+  const conditionSignature = cacheable
     ? supportConditionSignature(s, stats) : null;
-  if(stats&&!excludeId){
+  if(cacheable){
     const hit=supportBonusCache.get(s);
     if(hit&&hit.stats===stats&&hit.elapsed===s.elapsed
       &&hit.conditionSignature===conditionSignature)return hit.bonuses;
@@ -727,7 +730,7 @@ supportConditionContext(s, stats));
   // per source; socket order must not change the result.
   b.duration=(b.durationMore??1)*(1+(b.durationIncreased||0));
   b.ailmentDuration=(b.ailmentDurationMore??1)*(1+(b.ailmentDurationIncreased||0));
-  if(stats&&!excludeId)supportBonusCache.set(s,{stats,elapsed:s.elapsed,conditionSignature,bonuses:b});
+  if(cacheable)supportBonusCache.set(s,{stats,elapsed:s.elapsed,conditionSignature,bonuses:b});
   return b;
 }
 export function generateMap(s,tier=1,rarity='normal',layout){
@@ -842,7 +845,10 @@ export function rollCurrencyDrops(s,level,{quantity=0,inMap=false,multiplier,mem
 export function validateSystems(s,finite){
   if(!s.gemQuality||Object.keys(s.gemQuality).length!==GEM_IDS.length||GEM_IDS.some(id=>!Number.isInteger(s.gemQuality[id])||!finite(s.gemQuality[id],0,30))||!Number.isInteger(s.flaskQuality)||!finite(s.flaskQuality,0,20)||![.3,.4,.5].includes(s.flaskThreshold)||!finite(s.flaskEffect,0,.25))throw Error('宝石或药剂品质无效。');
   if(!s.gems||Object.keys(s.gems).length!==GEM_IDS.length||GEM_IDS.some(id=>{const g=s.gems[id],cap=gemTrainingCap(id);return !g||!Number.isInteger(g.level)||g.level<1||g.level>cap||!Number.isInteger(g.xp)||!finite(g.xp,0,g.level===cap?0:131072500);}))throw Error('技能等级或经验无效。');
-  if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id&&canSupport(g,skillFor(s)))))throw Error('辅助技能连接无效。');
+  // This projection is rebuilt from equipped gems before validation.
+  // Eligibility belongs to the shared link resolver, including supports
+  // that add types (Spell Totem permits Multiple Totems on Fireball).
+  if(!Array.isArray(s.supports)||s.supports.length>SUPPORT_LIMIT||new Set(s.supports).size!==s.supports.length||supportsConflict(s.supports)||s.supports.some(id=>!SUPPORTS.some(g=>g.id===id)))throw Error('辅助技能连接无效。');
   if(typeof s.autoFlask!=='boolean'||typeof s.autoMaps!=='boolean'||!finite(s.flaskCharges,0,30)||Math.round(s.flaskCharges*1000)/1000!==s.flaskCharges||!finite(s.flaskCooldown,0,10))throw Error('药剂或自动地图设置无效。');
   if(!Array.isArray(s.maps)||s.maps.length>48||typeof s.mapGiftClaimed!=='boolean'||!Array.isArray(s.mapCompletions)||s.mapCompletions.length!==16||s.mapCompletions.some(v=>typeof v!=='boolean'))throw Error('地图仓库或完成记录无效。');
   s.mapCompletionLayouts??=[];

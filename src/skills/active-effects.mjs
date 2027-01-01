@@ -3,7 +3,8 @@
 // absorption live here; the engine applies the resolved stats. Values come
 // from imported PoB level rows and constant stats.
 import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
-import {pctEffect as pct, gemSourceValue as sourceValue} from './gem-source.mjs';
+import {pctEffect as pct, gemSourceValue as sourceValue, gemLevelRow} from './gem-source.mjs';
+import {mergeStatValue} from '../core/util.mjs';
 
 // effect: [sourceStat, source, targetStatsField, scale]
 const radiusNote = 'active_skill_base_radius_+ 只影响范围，单遭遇不建模距离';
@@ -152,8 +153,14 @@ export const ACTIVE_EFFECT_DEFINITIONS = {
       ['life_leech_from_physical_attack_damage_permyriad', 'const', 'lifeLeechPct', 0.0001]],
     degen: {lifePctPerMinuteStat: 'base_physical_damage_%_of_maximum_life_to_deal_per_minute'},
     unsupported: ['add_frenzy_charge_on_kill_%_chance 击杀狂怒球未建模']},
-  'pob-berserk': {name: '狂暴', kind: 'buff', berserk: true, durationMs: 10000,
-    effects: [pct('berserk_rage_effect_+%', 'damagePct')], unsupported: []},
+  // Berserk has no fixed duration in 3.19: it ends when accelerating
+  // Rage consumption empties the pool (combat/rage.mjs).
+  'pob-berserk': {name: '狂暴', kind: 'buff', berserk: true,
+    effects: [pct('berserk_attack_damage_+%_final', 'berserkAttackMorePct'),
+      pct('berserk_attack_speed_+%_final', 'attackSpeedMorePct'),
+      pct('berserk_movement_speed_+%_final', 'movementSpeedMorePct'),
+      ['berserk_base_damage_taken_+%_final', 'row', 'lessDamageTaken', -0.01],
+      pct('base_actor_scale_+%', 'characterSizePct', 'const')], unsupported: []},
   // Frost Shield is not a Guard skill in the original (no Guard tag):
   // it neither shares the guard cooldown nor takes guard modifiers.
   'pob-frost-shield': {name: '寒霜之盾', kind: 'buff', frost: true,
@@ -179,7 +186,7 @@ export const isActiveEffectGem = id => Object.hasOwn(ACTIVE_EFFECT_DEFINITIONS, 
 // curve (Steelskin absorb cap, Molten Shell armour grant).
 export function scaledGemRowValue(id, stat, level) {
   const data = GEM_LEVEL_DATA[id];
-  const row = data?.levelRows?.[Math.max(1, Math.min(level, data.levelRows.length)) - 1];
+  const row = gemLevelRow(id, level);
   const raw = row?.statValues?.[stat];
   if (!Number.isFinite(raw)) return null;
   const interpolation = row.statInterpolation?.[data.sourceSkillDefinition?.stats?.indexOf(stat)];
@@ -203,7 +210,7 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
   if (definition.stacking) {
     durationMs = sourceValue(id, definition.stacking.durationStat, 'const', clampedLevel);
   }
-  if (!Number.isFinite(durationMs)) return null;
+  if (!definition.berserk && !Number.isFinite(durationMs)) return null;
   const qualityDurationPct = (data.qualityStats?.['skill_effect_duration_+%'] ?? 0) * quality;
   const stats = {};
   const fields = [];
@@ -229,6 +236,11 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
     if (field === 'enemyAshFireTakenPct') value = Math.min(value, .2);
     stats[field] = (stats[field] ?? 0) + value;
     fields.push({stat, source, field, value});
+  }
+  if (definition.berserk) {
+    const value = (data.qualityStats?.['attack_damage_+%'] ?? 0) * quality / 100;
+    stats.attackPct = value;
+    fields.push({stat: 'attack_damage_+%', source: 'quality', field: 'attackPct', value});
   }
   for (const [stat, field] of definition.onKill ?? []) {
     const raw = sourceValue(id, stat, 'row', clampedLevel);
@@ -260,7 +272,8 @@ export function resolveActiveEffect(id, level = 20, quality = 0, {boss = false, 
   return {
     id, name: definition.name, kind: definition.kind,
     level: clampedLevel, quality,
-    duration: durationMs / 1000 * (1 + qualityDurationPct / 100),
+    duration: definition.berserk ? null : durationMs / 1000 * (1 + qualityDurationPct / 100),
+    ...(definition.berserk ? {durationType: 'rage'} : {}),
     stats, fields,
     empowerCount: definition.empowerStat
       ? sourceValue(id, definition.empowerStat, 'const', clampedLevel) : null,
@@ -286,6 +299,9 @@ export function canCastActiveEffect(state, instance, level, quality, context = {
   if (!definition || guardOnCooldown(state, instance.definitionId)) return false;
   const resolved = resolveActiveEffect(instance.definitionId, level, quality, context);
   if (!resolved) return false;
+  if (definition.berserk && ((state.rage?.value ?? 0) <
+      sourceValue(instance.definitionId, 'berserk_minimum_rage', 'const', resolved.level)
+      || liveActiveEffects(state).some(effect => effect.definitionId === instance.definitionId))) return false;
   if (definition.absorb) {
     if (sourceValue(instance.definitionId, definition.absorb.pctStat,
       definition.absorb.pctSource ?? 'const', resolved.level) === null)
@@ -347,7 +363,10 @@ export function castActiveEffect(state, instance, level, quality, context = {}) 
     level: resolved.level,
     quality,
     at: state.elapsed,
-    until: state.elapsed + duration,
+    // Finite open end survives JSON saving; only Rage depletion ends
+    // Berserk, so duration modifiers cannot extend or shorten it.
+    until: definition.berserk ? Number.MAX_SAFE_INTEGER : state.elapsed + duration,
+    ...(definition.berserk ? {rageLossProgress: 0} : {}),
     ...(definition.kind === 'warcry' && Number.isFinite(context.power)
       ? {power: context.power} : {}),
     ...(context.autoexerted ? {autoexerted: true} : {}),
@@ -530,7 +549,9 @@ export function applyActiveEffectStats(state, stats) {
       // Frost Shield crit is per stage actually gained.
       const scaled = definition?.frost && field === 'critChance'
         ? value * (effect.stage ?? 1) : value;
-      stats[field] = (stats[field] ?? 0) + scaled * scale;
+      if (field === 'lessDamageTaken')
+        stats[field] = 1 - (1 - (stats[field] ?? 0)) * (1 - scaled * scale);
+      else mergeStatValue(stats, field, scaled * scale);
       if (field === 'maxElementalResistance') {
         for (const key of ['maxFireResistance', 'maxColdResistance',
           'maxLightningResistance'])
@@ -646,12 +667,18 @@ export function validateActiveEffects(state) {
       || !Number.isFinite(effect.quality) || effect.quality < 0 || effect.quality > 30
       || !Number.isFinite(effect.at) || effect.at < 0 || effect.at > state.elapsed
       || !Number.isFinite(effect.until) || effect.until <= state.elapsed
+      || (ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.berserk
+        && (effect.until !== Number.MAX_SAFE_INTEGER
+          || !Number.isFinite(effect.rageLossProgress)))
       || (effect.power !== undefined && (!Number.isFinite(effect.power)
         || effect.power < 0 || effect.power > 1000))
       || (effect.autoexerted !== undefined && typeof effect.autoexerted !== 'boolean')
       || (effect.absorbLeft !== undefined && (!Number.isFinite(effect.absorbLeft) || effect.absorbLeft < 0))
       || (effect.regenRate !== undefined && (!Number.isFinite(effect.regenRate) || effect.regenRate < 0))
       || (effect.regenUntil !== undefined && !Number.isFinite(effect.regenUntil))
+      || (effect.rageLossProgress !== undefined && (!Number.isFinite(effect.rageLossProgress)
+        || effect.rageLossProgress < 0 || effect.rageLossProgress >= 1
+        || !ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.berserk))
       || (effect.rallyingAdded !== undefined && (typeof effect.rallyingAdded !== 'object'
         || effect.rallyingAdded === null
         || Object.values(effect.rallyingAdded).some(range => !Array.isArray(range)

@@ -1,6 +1,7 @@
 import {baseDefinition,basesFor,applyBase,rollImplicits,setImplicits,validateBase,pickDropBase,ITEM_BASES_ALL} from '../items/item-bases.mjs';
 import {itemMetadata,extraCraftError,applyExtraCraft,validateItemMetadata,INFLUENCE_EXALTS} from '../items/currency-crafting.mjs';
 import {rollRareAffixCount,rollMagicAffixCount,monsterItemLevel} from '../items/generation-shape.mjs';
+import {reforgeUnlockedAffixes} from '../items/affix-reforge.mjs';
 import {applyBenchCraft,removeCraftedMods,lockedSide,craftedLimit} from '../items/crafting-bench.mjs';
 import {banditReward,pantheonEffects,pantheonRuntimeStats,PANTHEON_GODS,resistancePenalty,ascendancyPointsFor,LABYRINTH_TIERS} from '../game/campaign-rewards.mjs';
 import {monsterBaseLife,monsterBaseDamage,monsterBaseArmour,monsterBaseEvasion,monsterBaseAccuracy,hitChanceVsEvasion,mapLifePct,mapDamagePct,mapBossLifePct,rarityLevelLifePct,MONSTER_BASE_CRIT_CHANCE,MONSTER_BASE_CRIT_EXTRA} from '../data/monster-data.mjs';
@@ -14,7 +15,8 @@ import {isActiveEffectGem, castActiveEffect, canCastActiveEffect, resolveActiveE
 import {convertHit,calculateAilmentRates,dotMultiplier,perfectAgonyDotBonus,igniteBaseDuration,allowsDamage,ailmentDamageTypes,ailmentEligibleAmount,rollRandomElementParts} from '../combat/conversion.mjs';
 import {uniqueConversionStats,uniqueConversionSignature} from '../combat/unique-conversion-ailments.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {gemAddedDamageEffectiveness,gemRequirementReason,gemSupportManaMultiplier} from '../skills/gem-levels.mjs';
+import {gemAddedDamageEffectiveness,gemRequirementReason,gemSupportManaMultiplier,gemMemberEffectLevel} from '../skills/gem-levels.mjs';
+import {gemLevelRow} from '../skills/gem-source.mjs';
 import {passiveStats,passiveCombatCondition} from '../data/pob-passive-effects.mjs';
 import {dummyMeter,enemyDefense,expectedIncoming,regionElement} from '../combat/defense.mjs';
 import {mitigateDamage as measureHit} from '../combat/mitigation.mjs';
@@ -60,7 +62,7 @@ import {newAllies,allyMode,dismiss,allyAction,tickAllies,woundAlly,restoreAllies
   isAutomaticMinionAction,automaticMinionActionCanUse,castAutomaticMinionAction,
   applyMinionGolemBuffsToStats,applyHolyRelicBuffsToStats,applyMinionOfferingBuffsToStats,minionDamageTakenShare,selectSpectre,explodeLowLifeMinions,spawnUniqueSummon,grantAllyFrenzyCharges,inflictAllyAilment,minionPanelEstimate} from '../combat/allies.mjs';
 import {CHARGE_TYPES,chargeSources,rollChargeEvent,rollBleedingHitCharge,createCharges,restoreOrbs,chargeEvent,tickCharges,frenzyDamageMultiplier,syncCharges,validateChargeSources,fillCharges} from '../combat/charges.mjs';
-import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,validateRage,scheduleRageRegen,clearRageRegen} from '../combat/rage.mjs';
+import {newRage,applyRageStats,syncRage,fillRage,rageEvent,tickRage,tickBerserkRage,validateRage,scheduleRageRegen,clearRageRegen} from '../combat/rage.mjs';
 import {newManaFlask,syncManaFlask,chargeManaFlask,drinkManaFlask,validateManaFlask} from '../combat/mana-flask.mjs';
 import {generateFlask, flaskBase, FLASK_BASES, flaskChargesMax, flaskChargesUse, flaskDuration, activeFlaskStats, anyFlaskEffectActive, newFlaskSlots, craftFlask, FLASK_MODES, flaskModeName, defaultFlaskConfig, flaskShouldDrink, flaskRecovery, flaskSelfMods} from '../items/flasks.mjs';
 import {UNIQUE_FLASK_CHANCE, rollUniqueFlask, flaskRequiresLevel, activeUniqueFlaskStats, divinationStats, uniqueTinctureStats, flaskImplicitOnUse, uniqueFlaskOnUse, tickUniqueFlasks, uniqueFlaskOnHit, uniqueFlaskOnKill, uniqueFlaskOnSkillUse, gainFlaskSlotCharges, gainAllFlaskCharges, uniqueFlaskSignature} from '../items/unique-flasks.mjs';
@@ -1311,7 +1313,6 @@ const activeDeployments = (s, kind) => (s.deployments?.instances || [])
   .filter(d => d.kind === kind && d.status === 'active');
 const deploymentTotal = (s, kind) => activeDeployments(s, kind)
   .reduce((sum, d) => sum + d.count, 0);
-const memberLevel = member => member.instance.level + (member.levelBonus || 0);
 // Panel stats carry non-enumerable fields (weaponHands etc.); a plain
 // spread clone would drop them and break combat settlement.
 function cloneStats(stats, overrides) {
@@ -1528,7 +1529,7 @@ function deploymentForAction(s, stats, support) {
     if (allowance <= 0) return null;
     const duration = Number.isFinite(baseDuration) && baseDuration > 0
       ? baseDuration * durationFactor : null;
-    const focused = focusedBallistaInfo(context);
+    const focused = focusedBallistaInfo(context, stats);
     const interval = TOOL_TOTEM_IDS.has(definitionId) ? null
       : stats.interval / (focused?.attackSpeedMore ?? 1)
         / (ancestral?.attackSpeedFactor ?? 1);
@@ -4054,6 +4055,8 @@ function calculateStats(s,inactiveEquipment={},context){
   result.activeDotScale = skill.power * support.damage * result.infusionDamageFactor * (1 - map.lessDamage)
     * genericMoreFactor;
   if(isAttack&&!isMinion)result.skillMultiplier*=1+result.rageAttackMore;
+  if(isAttack&&!isMinion&&result.berserkAttackMorePct)
+    result.skillMultiplier*=1+result.berserkAttackMorePct;
   result.plaguePoisonMore=s.plagueIncubatingUntil>s.elapsed?(s.plaguePoisonMore||1):1;
   const rfSpellMore=(s.righteousFire?.spellMore||1)
     *(s.vaalRighteousFireUntil>s.elapsed?(s.vaalRighteousFireSpellMore||1):1);
@@ -4235,7 +4238,7 @@ function calculateStats(s,inactiveEquipment={},context){
       || pobGemDeploymentProfile(skill.id)?.deploymentEvidence
         ?.some(entry => entry.kind === 'totem' && entry.relationship === 'direct')
       || (context && (totemInfoForContext(context, result)
-          || focusedBallistaInfo(context)));
+          || focusedBallistaInfo(context,result)));
     result.totemPlacementSpeedPct = placingTotem
       ? (ANCESTRAL_TOTEMS[skill.id]?.placementSpeedPct || 0)
         + (result.totemPlacementSpeed || 0)
@@ -4404,7 +4407,7 @@ function calculateStats(s,inactiveEquipment={},context){
         deployCount=totemLimitFor(result,{multiple:!!multiple,
           extraLimit:ANCESTRAL_TOTEMS[skill.id].additionalTotemLimit||0});
         deployDamageFactor=multipleTotemsDamageMore(
-          multiple ? memberLevel(multiple) : 0);
+          multiple ? gemMemberEffectLevel(multiple,result) : 0);
         deployInterval=result.interval
           /(ANCESTRAL_TOTEMS[skill.id].attackSpeedFactor??1)
           /(1+(result.ancestorAttackSpeedMorePct||0));
@@ -4421,8 +4424,8 @@ function calculateStats(s,inactiveEquipment={},context){
         deployCount=totemLimitFor(result,{multiple:!!multiple,
           extraLimit:nativeTotemExtraLimit(skill.id)});
         deployDamageFactor=multipleTotemsDamageMore(
-          multiple ? memberLevel(multiple) : 0);
-        const focused=context?focusedBallistaInfo(context):null;
+          multiple ? gemMemberEffectLevel(multiple,result) : 0);
+        const focused=context?focusedBallistaInfo(context,result):null;
         if(focused){
           deployDamageFactor*=focused.damageMore;
           deployInterval=result.interval/focused.attackSpeedMore;
@@ -7141,8 +7144,8 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     if (multiple && (isAncestorTotemId(skill.id) || skill.tags.includes('图腾')
         || pobGemDeploymentProfile(skill.id)?.deploymentEvidence
           ?.some(entry => entry.kind === 'totem' && entry.relationship === 'direct')))
-      factor *= multipleTotemsDamageMore(memberLevel(multiple));
-    const focused = focusedBallistaInfo(totemContext);
+      factor *= multipleTotemsDamageMore(gemMemberEffectLevel(multiple,stats));
+    const focused = focusedBallistaInfo(totemContext,stats);
     if (focused) factor *= focused.damageMore;
     if (factor !== 1) support = {...support,
       hitMore:(support.hitMore || 1) * factor,
@@ -8739,13 +8742,6 @@ function triggerInfoForGroup(group) {
         && canSupport(member.definition, target.definition);
     }
     if (!skill.tags.includes('法术') || skill.tags.includes('引导')) return false;
-    if (rule.maxSpellLevelRequirement) {
-      const spellLevel = target.instance?.level ?? 1;
-      const requirement = GEM_LEVEL_DATA[target.definition.id]
-        ?.levelRows?.[spellLevel - 1]?.levelRequirement;
-      if (Number.isFinite(requirement)
-        && requirement > rule.maxSpellLevelRequirement(member.instance.level)) return false;
-    }
     return true;
   });
   return spells.length ? {member, rule, spells} : null;
@@ -8784,14 +8780,14 @@ function isTriggeredSpellContext(context) {
 // and to native ballista skills (Siege/Artillery Ballista) alike; the
 // eligibility layer already requires the SummonsTotem type, which the
 // Ballista Totem support adds to a bow skill in the same group.
-function focusedBallistaInfo(context) {
+function focusedBallistaInfo(context,stats) {
   const member = contextSupportMember(context, [FOCUSED_BALLISTA_ID]);
   if (!member) return null;
   const totemMember = contextSupportMember(context, Object.keys(TOTEM_SUPPORTS));
   const ballistaSupport = totemMember
     && TOTEM_SUPPORTS[totemMember.definition.id].kind === 'ballista';
   if (!ballistaSupport && !canSupport(member.definition, context.definition)) return null;
-  return focusedBallistaMods(memberLevel(member), memberQuality(member));
+  return focusedBallistaMods(gemMemberEffectLevel(member,stats), memberQuality(member));
 }
 function totemInfoForContext(context, stats, support) {
   const member = contextSupportMember(context, Object.keys(TOTEM_SUPPORTS));
@@ -8815,13 +8811,12 @@ function totemInfoForContext(context, stats, support) {
       && !(skill.tags.includes('攻击') && skill.weapons?.includes('bow')))
     return null;
   const multiple = contextSupportMember(context, [MULTIPLE_TOTEMS_ID]);
-  const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context) : null;
+  const focused = rule.kind === 'ballista' ? focusedBallistaInfo(context,stats) : null;
   // Earthbreaker owner area / quality damage read straight from the
   // support gem rows, so panel and scheduler probes (which have no
   // supportBonuses for this context) agree with placement.
   const earthbreakerRow = rule.kind === 'earthbreaker'
-    ? GEM_LEVEL_DATA[member.definition.id]?.levelRows
-        ?.[Math.min(20, Math.max(1, memberLevel(member))) - 1] : null;
+    ? gemLevelRow(member.definition.id,gemMemberEffectLevel(member,stats)) : null;
   const ownerAreaPct = rule.kind === 'earthbreaker'
     ? (support?.totem?.ownerAreaPct
         ?? (earthbreakerRow?.statValues
@@ -8834,7 +8829,7 @@ function totemInfoForContext(context, stats, support) {
   // multiplier; Earthbreaker quality totem damage is increased, so it
   // joins as a (1 + increased) factor, never added to a final less.
   const damageMultiplier = totemDamageMultiplier(member.definition.id,
-      memberLevel(member), multiple ? memberLevel(multiple) : 0)
+      gemMemberEffectLevel(member,stats), multiple ? gemMemberEffectLevel(multiple,stats) : 0)
     * (focused?.damageMore ?? 1)
     * (1 + qualityDamagePct);
   return {member, multiple, rule, focused,
@@ -8863,7 +8858,7 @@ function placeSupportTotem(s, context, stats, support) {
     level: stats.gemLevel ?? context.instance.level,
     quality: memberQuality(context),
     supportId: info.member.definition.id,
-    supportLevel: memberLevel(info.member),
+    supportLevel: gemMemberEffectLevel(info.member,stats),
     fullLife: stats.fullLife,
     playerLevel: s.level,
     increasedPct: stats.totemLifePct || 0,
@@ -9102,7 +9097,17 @@ function fireTrigger(s, event, recordDamage, amount = 0, spenderId = null) {
   for (const group of equippedGemGroups(s)) {
     const info = triggerInfoForGroup(group);
     if (!info || info.rule.event !== event) continue;
-    const level = info.member.instance.level;
+    const firstContext=contexts.find(context=>
+      info.spells.some(({member})=>member.instance.id===context.instance.id));
+    if(!firstContext)continue;
+    const firstStats=statsForGemContext(s,firstContext);
+    const level = gemMemberEffectLevel(info.member,firstStats.stats);
+    const spells=info.spells.filter(({member})=>{
+      if(!info.rule.maxSpellLevelRequirement)return true;
+      const requirement=gemLevelRow(member.definition.id,member.instance.level)?.levelRequirement;
+      return !Number.isFinite(requirement)||requirement<=info.rule.maxSpellLevelRequirement(level);
+    });
+    if(!spells.length)continue;
     const quality = info.member.instance.quality + (info.member.qualityBonus || 0);
     if (event === 'damageTaken') {
       // Cumulative hit damage taken; reaching the threshold fires every
@@ -9112,14 +9117,14 @@ function fireTrigger(s, event, recordDamage, amount = 0, spenderId = null) {
       if (s.triggerAccum[key] < info.rule.threshold(level, quality)) continue;
       s.triggerAccum[key] = 0;
     }
-    for (const {member} of info.spells) {
+    for (const {member} of spells) {
       if (!member.instance || member.instance.id === spenderId) continue;
       const context = contexts.find(entry => entry.instance.id === member.instance.id);
       if (!context) continue;
       const period = info.rule.period ? info.rule.period(level, quality)
         : typeof info.rule.cooldown === 'function' ? info.rule.cooldown(level, quality) : info.rule.cooldown;
       if ((s.triggerReadyAt[member.instance.id] ?? 0) > s.elapsed) continue;
-      const {stats, support} = statsForGemContext(s, context);
+      const {stats, support} = context===firstContext?firstStats:statsForGemContext(s, context);
       if (!stats.gemLayout.mainActive) continue;
       if (event === 'manaforged') {
         // Per-skill counter: fires once mana spent on other bow skills
@@ -9623,6 +9628,7 @@ function advanceGameLoop(s,seconds){
         &&s.enemy.curseGems?.['pob-warlords-mark']?.until>s.elapsed))
       clearRageRegen(s);
     tickRage(s,stats);
+    tickBerserkRage(s,dt);
     tickAscSystems(s,stats,dt,random);
     if(s.enemy){const slow=(s.enemy.maimUntil>s.elapsed?.7:1)*(s.enemy.hinderedUntil>s.elapsed?1-(s.enemy.hinderSlowPct??.3):1)
       *(s.enemy.ashUntil>s.elapsed?.8:1)*Math.max(0,1-(stats.enemySlowPct||0));
@@ -10075,7 +10081,12 @@ function advanceGameLoop(s,seconds){
         advanceVaalSoulPrevention(s,context.instance.id,dt);
       }
       if(!actionStats.gemLayout.mainActive)continue;
-      runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
+      // Berserk's cooldown does not recover during its Rage-gated
+      // buff, including the tick that consumes the last Rage.
+      const berserking=context.instance.definitionId==='pob-berserk'
+        &&s.activeEffects.some(effect=>effect.definitionId==='pob-berserk'
+          &&effect.until>=s.elapsed);
+      if(!berserking)runtime.cooldownRemaining=Math.max(0,runtime.cooldownRemaining-dt);
       if(runtime.vaalBaseCooldownRemaining)
         runtime.vaalBaseCooldownRemaining=Math.max(0,runtime.vaalBaseCooldownRemaining-dt);
       // Stored cooldown uses (Second Wind / Echoes of Creation):
@@ -10090,7 +10101,7 @@ function advanceGameLoop(s,seconds){
           runtime.cooldownCharges=Math.min(runtime.cooldownCharges,capacity);
           runtime.cooldownCapacitySeen=capacity;
         }
-        if(capacity>1&&actionStats.cooldown>0
+        if(!berserking&&capacity>1&&actionStats.cooldown>0
             &&runtime.cooldownCharges<capacity){
           runtime.cooldownChargeTimer+=dt;
           while(runtime.cooldownCharges<capacity
@@ -10999,17 +11010,8 @@ function craftItem(s,item,id,isMap,donorId){
     if(affix)(pre?item.prefixes:item.suffixes).push(affix);
   };
   const rerollUnlocked=(rarity)=>{
-    const keep=item[locked],other=locked==='prefixes'?'suffixes':'prefixes';
-    const fractured=item[other].filter(a=>a.fractured);
-    item[other]=fractured;
-    const cap=rarity==='magic'?1:3,total=rarity==='magic'?rollMagicAffixCount(()=>random(s)):
-      rollRareAffixCount(()=>random(s));
-    const want=Math.max(0,Math.min(cap,total-keep.length));
-    while(item[other].length<want){
-      const affix=rollPobMod(item,other,()=>random(s),usedAffixGroups(affixes(item)));
-      if(!affix)break;item[other].push(affix);
-    }
-    item.rarity=rarity;nameItem(item);
+    reforgeUnlockedAffixes(s,item,locked,rarity);
+    nameItem(item);
   };
   if(['transmute','alteration'].includes(id)){
     if(isMap)rollMap(s,item,'magic');
@@ -12716,7 +12718,6 @@ export function deserializeGame(text){
   syncCorpsePool(raw,restored.additionalCorpses||0);
   raw.barrier=Math.min(raw.barrier,restored.barrierMax);
   syncInventoryLimit(raw);if(!Array.isArray(raw.stash))raw.stash=[];if(!Array.isArray(raw.flasks))raw.flasks=newFlaskSlots();if(!Array.isArray(raw.flaskBag))raw.flaskBag=[];ensureGridLayout(raw);if(!Array.isArray(raw.ascAllocated))raw.ascAllocated=[];raw.playerHp=Math.min(raw.playerHp,restored.maxHp);
-  if(raw.mana===undefined)raw.mana=getStats(raw).manaCap;
   if(!finite(raw.mana,0,1e9))throw Error('存档魔力无效。');
   raw.mana=Math.min(raw.mana,getStats(raw).manaCap);
   if(!raw.equipment.weapon)raw.running=false;

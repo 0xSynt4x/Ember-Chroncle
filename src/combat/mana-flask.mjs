@@ -73,8 +73,15 @@ export function tickManaFlask(s, stats, dt) {
     }
     if (stats.manaFlaskChargesPer3s) chargeManaFlask(s, stats, stats.manaFlaskChargesPer3s);
   }
+  recoverManaFlask(s, stats, dt);
+}
+
+// Recovery only: the combat scheduler owns charge timing and pauses
+// this drink while an equipped slot supplies mana recovery.
+export function recoverManaFlask(s, stats, dt) {
+  if (s.recovery > 0 || s.playerHp <= 0 || dt <= 0) return;
   const flask = s.manaFlask;
-  if (!flask.remaining) return;
+  if (!(flask?.remaining > 0)) return;
   const active = Math.min(dt, flask.remaining);
   const bonus = stats.manaRecoveryDuringManaFlaskPct || 0;
   // The engine already applied ordinary regeneration for the full tick.

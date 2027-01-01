@@ -22,6 +22,7 @@ function moduleFiles(directory){
 }
 
 let checked = 0;
+const syntaxOnly = process.argv.includes('--syntax-only');
 for (const directory of ['src', 'scripts', 'tools', 'tests']) {
   for (const file of moduleFiles(directory)) {
     run('--check', file);
@@ -29,16 +30,18 @@ for (const directory of ['src', 'scripts', 'tools', 'tests']) {
   }
 }
 console.log(`已检查 ${checked} 个模块的语法`);
-run('tools/import-pob-tree.mjs', '--check');
-run('tools/import-pob-bases.mjs', '--check');
-run('tools/import-pob-mods.mjs', '--check');
-run('tools/import-pob-uniques.mjs', '--check');
-run('tools/import-pob-corruption.mjs', '--check');
-run('tools/import-pob-eldritch.mjs', '--check');
-run('tools/import-pob-spectres.mjs', '--check');
-run('tools/import-minion-gems.mjs', '--check');
-run('tools/import-minion-actions.mjs', '--check');
-run('tools/import-gem-levels.mjs', '--check');
-run('tools/build-pob-support-catalog.mjs', '--check');
-run('tools/build-gem-coverage-matrix.mjs', '--check');
-run('tools/check-gem-coverage.mjs', '--check');
+if (syntaxOnly) process.exit(0);
+const failed=[];
+for(const script of [
+  'import-pob-tree','import-pob-bases','import-pob-mods','import-pob-uniques',
+  'import-pob-corruption','import-pob-eldritch','import-pob-spectres',
+  'import-minion-gems','import-minion-actions','import-gem-levels',
+  'import-gem-catalog-319','build-pob-support-catalog','build-gem-coverage-matrix','check-gem-coverage',
+]){
+  try{run(`tools/${script}.mjs`,'--check');}
+  catch{failed.push(script);}
+}
+if(failed.length){
+  console.error(`数据检查未通过 ${failed.length} 项：${failed.join('、')}`);
+  process.exitCode=1;
+}

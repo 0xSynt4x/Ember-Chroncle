@@ -95,7 +95,7 @@ test('长老手套四档迅捷固定等级，独立于手动品质、插槽等�
     assert.equal(supportBonuses(s, stats).attackSpeed, speed);
     assert.equal(supportBonuses(s, stats).increased.all, 0);
     assert.equal(supportManaCount(s), 1);
-    assert.equal(getStats(s).manaCost, 6); // 3.19 base cost x110%
+    assert.equal(getStats(s).manaCost, 5); // Dual Strike 5 x 110%, rounded once.
     grantGemXp(s, 100);
     assert.equal(
       Object.values(reload(s).gemInstances).some(gem => gem.definitionId === 'haste'),
@@ -116,14 +116,14 @@ test('手动宝石低级时训练仍继续，同级取手动品质，等级加�
   assert.equal(supportBonuses(s).increased.all, 0);
   assert.equal(supportManaCount(s), 1);
   grantGemXp(s, 100);
-  assert.equal(gemInstance(s,'haste').xp, 50);
+  assert.equal(gemInstance(s,'haste').xp, 100); // Every socketed gem receives full XP.
   setGemValue(s,'haste','level',19);
   assert.equal(supportSource(s, 'haste').kind, 'manual');
-  assert.equal(supportBonuses(s).attackSpeed, .44);
-  assert.equal(supportBonuses(s).increased.all, .1);
+  assert.equal(supportBonuses(s).attackSpeed, .54); // 44% level + 10% quality speed.
+  assert.equal(supportBonuses(s).increased.all, 0);
   setGemValue(s,'haste','xp',0);
   setGemValue(s,'haste','level',20);
-  assert.equal(supportBonuses(reload(s)).attackSpeed, .45);
+  assert.equal(supportBonuses(reload(s)).attackSpeed, .55);
   assert.equal(supportManaCount(s), 1);
 });
 
@@ -162,7 +162,7 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   act(s, 'support', 'haste');
   assert.deepEqual(effectiveSupports(s), ['haste','bleed-support']);
   assert.equal(supportManaCount(s), 2);
-  assert.equal(getStats(s).manaCost, 7); // 3.19 base cost x110% x120%
+  assert.equal(getStats(s).manaCost, 6); // Dual Strike 5 x 110% x 120%.
   const bonus = supportBonuses(s);
   assert.equal(bonus.attackSpeed, .44);
   assert.equal(bonus.bleedChance, .25);
@@ -170,13 +170,15 @@ test('多个装备辅助独立计费，重名只取一次，技能详情与实�
   act(s, 'support', 'haste');
   assert.equal(supportSource(s, 'haste').kind, 'affix');
   assert.equal(supportManaCount(s), 2);
-  assert.equal(getStats(s).manaCost, 7); // 3.19 base cost x110% x120%
+  assert.equal(getStats(s).manaCost, 6);
 });
 
 test('五个手动辅助均连接时装备仍提供额外辅助，存档结算一致', () => {
   const s = character();
   const gear = item(s, 'Corroded Blade', 'elder', ['SupportedByFortifyWeaponUber1'], 6);
+  const main=equippedGemGroups(s).flatMap(group=>group.active)[0];
   act(s, 'equip', gear.id);
+  assert.ok(perform(s,'gem-socket',{slot:'weapon',index:0,id:main.instance.id}).ok);
   prepareSupportSockets(s, 5, 'weapon');
   // Ruthless (force) only supports melee strikes, not Cleave; use Melee Physical.
   for (const id of ['haste','precision','melee-physical','guard','leech']) act(s, 'support', id);
@@ -197,18 +199,18 @@ test('装备辅助在线和离线执行同一攻击、费用和宝石成长规�
   // Keep this growth check in a level-matched zone so normal kills award
   // enough XP to survive the game's integer rounding.
   s.zoneId = s.highestZone = 11;
-  s.bosses[s.bosses.length-1] = 1;
+  s.bosses[s.zoneId] = 1;
   equip(s, 'Iron Gauntlets', 'elder', ['IncreasedAttackSpeedUberMaven','BleedingDamageUber3']);
   act(s, 'support', 'melee-physical');
   s.running = true;
-  const offline = reload(s);
+  const online=reload(s),offline=reload(s);
   claimOffline(offline, 60);
-  for (let i = 0; i < 240; i++) advanceGame(s, .25);
-  assert.ok(s.kills > 0);
-  assert.equal(offline.kills, s.kills);
-  assert.equal(offline.mana, s.mana);
-  assert.deepEqual(offline.gemInstances, s.gemInstances);
-  assert.ok(gemInstance(s,'melee-physical').xp > 0);
+  for (let i = 0; i < 240; i++) advanceGame(online, .25);
+  assert.ok(online.kills > 0);
+  assert.equal(offline.kills, online.kills);
+  assert.equal(offline.mana, online.mana);
+  assert.deepEqual(offline.gemInstances, online.gemInstances);
+  assert.ok(gemInstance(online,'melee-physical').xp > 0);
   // Affix-granted supports resolve without a socketed gem instance.
   // (Starter gems and gem drops may legitimately own haste/bleed
   // instances in the bag, so existence alone proves nothing now.)

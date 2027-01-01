@@ -24,7 +24,12 @@ function makeBody(game, baseName) {
 function fireballGame(classId = 'witch') {
   const game = createGame(classId, 716);
   game.level = 100;
-  game.gems.fireball.level = 20;
+  // Requirements read the socketed copy's body level, not the derived
+  // game.gems projection (which may include equipment level bonuses).
+  const fireball = Object.values(game.gemInstances)
+    .find(instance => instance.definitionId === 'fireball');
+  assert.ok(fireball, 'fixture has a real starter Fireball');
+  fireball.level = 20;
   game.skillId = 'fireball';
   return game;
 }

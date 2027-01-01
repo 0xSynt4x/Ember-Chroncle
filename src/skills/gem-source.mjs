@@ -8,11 +8,19 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 export const pctEffect = (stat, field, source = 'row') =>
   [stat, source, field, 0.01];
 
+// Effective levels include equipment bonuses. Training caps do not cap
+// effect levels; use every imported row, then stop at the last source row.
+export function gemLevelRow(id, level = 1) {
+  const rows = GEM_LEVEL_DATA[id]?.levelRows;
+  if (!rows?.length || !Number.isFinite(level)) return null;
+  return rows[Math.max(0, Math.min(rows.length - 1, Math.trunc(level) - 1))];
+}
+
 export function gemSourceValue(id, stat, source, level) {
   const data = GEM_LEVEL_DATA[id];
   if (!data) return null;
   const value = source === 'const'
     ? data.constantStats?.[stat]
-    : data.levelRows?.[level - 1]?.statValues?.[stat];
+    : gemLevelRow(id, level)?.statValues?.[stat];
   return Number.isFinite(value) ? value : null;
 }

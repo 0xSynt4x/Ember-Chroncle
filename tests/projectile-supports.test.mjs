@@ -17,7 +17,7 @@ const TABLE = [
   ['pob-support-volley', 2, .97, 1.3],
   ['pob-support-greater-volley', 4, .79, 1.5],
   ['pob-support-arrow-nova', 4, .84, 1.5],
-  ['pob-support-barrage', 4, .56, 2],
+  ['pob-support-barrage', 3, .38, 1.5], // PoB v2.21.1: 62% less, 150% mana
   ['pob-support-fork', 0, 1.09, 1.3],
   ['pob-support-chain', 0, .89, 1.5], // 3.19 mana multiplier 150%
 ];
@@ -83,9 +83,9 @@ test('extra projectiles spread to the pack, they do not shotgun the leader', () 
   }
 });
 
-test('Barrage Support attack time grows 10% per projectile fired', () => {
+test('Barrage Support attack time grows 5% per projectile fired in 3.19', () => {
   const base = encounter(null);
   const barrage = encounter('pob-support-barrage');
-  assert.ok(Math.abs(barrage.stats.interval / base.stats.interval - 1.5) < 1e-9,
-    '5 projectiles -> +50% attack time');
+  assert.ok(Math.abs(barrage.stats.interval / base.stats.interval - 1.2) < 1e-9,
+    '4 projectiles -> +20% attack time');
 });

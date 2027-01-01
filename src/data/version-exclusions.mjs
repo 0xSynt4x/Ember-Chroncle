@@ -505,6 +505,17 @@ export const EXPLICIT_319_RESIST_WEAPON_GROUPS = {
   LightningResistance: 1000, ChaosResistance: 250,
 };
 
+// 加剧流血在 3.25.0 引入；2026-12-29 用户拍板清理其残留来源。
+// 原始导入快照保留，运行池与导入审计共用此表。
+export const POST_319_ELDRITCH_GROUPS = new Map([
+  'ChanceToAggravateBleed',
+  'ChanceToAggravateBleedUniquePresence',
+  'ChanceToAggravateBleedPinnaclePresence',
+].map(group => [group, {
+  name:'Chance to Aggravate Bleeding', version:'3.25.0',
+  source:'https://www.poewiki.net/wiki/Aggravate#Version_history',
+}]));
+
 // 隐匿池 3.20+ 形态剔除（只封揭露入口，定义保留）：
 // - Gravicius 旗帜 / Korell 战吼招牌隐匿版（3.25.0 新增；权重挂
 //   招牌标签本就骰不到，仍显式剔除防未来权重变化）；

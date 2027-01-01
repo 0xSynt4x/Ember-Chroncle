@@ -993,6 +993,8 @@ const BATCH9 = [
   [/^Hexes you inflict have their Effect increased by twice their Doom instead$/, {fatedEnd: 1}],
   [/^Hexes have (-?[\d.]+)% increased Doom gain rate$/,
     m => ({fatedEndDoomGainRatePct: pct(m[1])})],
+  [/^Hexes have (-?[\d.]+)% reduced Doom gain rate$/,
+    m => ({fatedEndDoomGainRatePct: -pct(m[1])})],
   [/^Hexes expire 0\.5 seconds after reaching maximum Doom$/, {fatedEnd: 1}],
   [/^Inflict Hallowing Flame on Hit while on Consecrated Ground$/, {hallowingFlame: 1}],
   [/^Attacks inflict Unnerve on Critical Strike/, {enemyDamageTakenPct: .1}],

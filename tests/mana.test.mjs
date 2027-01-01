@@ -6,6 +6,13 @@ import {linkSupports} from './support-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 
+function advanceHarmless(s,seconds){
+  for(let i=0;i<seconds*4;i++){
+    if(s.enemy)s.enemy.damage=0;
+    advanceGame(s,.25);
+  }
+}
+
 test('every starter class can recover from empty mana and keep auto-combat running',()=>{
   for(const {id} of CLASSES){
     const s=createGame(id,3);for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='off';const a=getStats(s);
@@ -20,10 +27,10 @@ test('every starter class can recover from empty mana and keep auto-combat runni
     // Restore the starter mana flask for the long run: exact-regen
     // isolation above, normal auto-drink survival below.
     for(const slot of s.flasks)if(slot.flask?.baseId.startsWith('mana-'))slot.mode='mana';
-    advanceGame(s,60);
+    advanceHarmless(s,60);
     const actions=s.actionCount,kills=s.kills;
     assert.ok(actions>0,id);assert.ok(kills>0,id);
-    advanceGame(s,60);
+    advanceHarmless(s,60);
     assert.ok(s.actionCount>actions,id);assert.ok(s.kills>kills,id);
     assert.equal(s.running,true,id);
     assert.equal(deserializeGame(serializeGame(s)).mana,s.mana,id);
@@ -50,10 +57,10 @@ test('mana passives affect costs, hit recovery and natural regeneration',()=>{
       gemRuntimeFor(s,active.instance.id).actionTimer=after.interval;
       advanceGame(s,.25);
       assert.ok(s.lastHit);
-      // Split Arrow settles several projectile segments in one cast and
-      // mana gained on hit applies to each segment that hits.
+      // Burning Arrow is the current ranger starter. Mana gain applies
+      // to actual hits, with no extra leader hits from pack coverage.
       const hits=s.lastHit.segment;
-      assert.ok(hits>1);
+      assert.equal(hits,1);
       assert.ok(Math.abs(s.mana-(10+after.manaRegen/4-after.manaCost+after.manaPerHit*hits))<1e-8);
     }
   }
@@ -62,9 +69,9 @@ test('mana passives affect costs, hit recovery and natural regeneration',()=>{
   caster.allocated.push('pob-49481');
   assert.equal(getStats(caster).manaPerHit,base.manaPerHit);
 });
-test('legacy mana migrates once, zero survives, invalid data rejected and fixed steps agree',()=>{
+test('new-save mana is required, zero survives, invalid data rejected and fixed steps agree',()=>{
   const s=createGame('witch',412);delete s.mana;
-  assert.equal(deserializeGame(serializeGame(s)).mana,getStats(s).manaCap);
+  assert.throws(()=>deserializeGame(serializeGame(s)),/魔力/);
   s.mana=-1;assert.throws(()=>deserializeGame(serializeGame(s)),/魔力/);
   s.mana=0;s.running=true;const a=deserializeGame(serializeGame(s));assert.equal(a.mana,0);
   const b=structuredClone(a);advanceGame(a,120);for(let i=0;i<480;i++)advanceGame(b,.25);

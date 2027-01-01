@@ -16,7 +16,7 @@ import {pickUniqueByTier} from './unique-tiers.mjs';
 import {effectiveBagLimit,locateItem,removeItem} from './grid-layout.mjs';
 import {clamp} from '../core/util.mjs';
 import {allocateEntityId} from '../core/entity-ids.mjs';
-import {rollRareAffixCount} from './generation-shape.mjs';
+import {reforgeUnlockedAffixes} from './affix-reforge.mjs';
 
 const choose=(s,list)=>list[Math.floor(random(s)*list.length)];
 const influences=['crusader','redeemer','hunter','warlord','shaper','elder'];
@@ -48,11 +48,6 @@ function makeUnique(s,item,changeBase=false){
 function weightedVeiledDef(s,pool){
   let roll=random(s)*pool.reduce((sum,d)=>sum+d.weight,0);
   return pool.find(d=>(roll-=d.weight)<0)||pool.at(-1);
-}
-// Rare reforge affix count: original 4/5/6 at 8:3:1, same as a
-// chaos reforge (generation-shape.mjs).
-function weightedCount(s){
-  return rollRareAffixCount(()=>random(s));
 }
 function stampVeiledSeed(s,item){
   const affix=affixes(item).find(a=>a.artisan==='veiled'&&!a.unveiled);
@@ -262,20 +257,9 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
       // other side is reforged (consuming the lock craft itself) with a
       // guaranteed veiled modifier, like a veiled chaos orb in the
       // original. Fractured mods on the rerolled side are kept.
-      const other=locked==='prefixes'?'suffixes':'prefixes';
       const def=weightedVeiledDef(s,veiledChaosOptions(item));
-      const fractured=item[other].filter(a=>a.fractured||isPobRestrictionAffix(a));
-      item[other]=[...fractured];
-      const veiled=makePobMod(item,def.id,()=>random(s));
-      item[other].push(veiled);
-      const total=weightedCount(s),keep=item[locked].length;
-      const want=Math.max(item[other].length,Math.min(3,total-keep));
-      while(item[other].length<want){
-        const affix=rollPobMod(item,other,()=>random(s),usedAffixGroups(affixes(item)));
-        if(!affix)break;
-        item[other].push(affix);
-      }
-      item.rarity='rare';
+      reforgeUnlockedAffixes(s,item,locked,'rare',
+        {requiredSource:def,preserveRestrictions:true});
     }
     stampVeiledSeed(s,item);
   }

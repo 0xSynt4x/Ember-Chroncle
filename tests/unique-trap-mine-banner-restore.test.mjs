@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {createGame, generateItem, getStats, advanceGame, perform}
   from '../src/core/engine.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
 import {POB_UNIQUES, uniqueInDropPool, uniqueExclusionReason}
   from '../src/items/pob-uniques.mjs';
@@ -190,7 +191,7 @@ test('额外陷阱：Sunblast +2 且到期才触发；Architect 几率额外陷�
     advanceGame(s, 3);
     assert.ok(s.enemy.hp < 1e12, 'expiry trigger deals damage');
   }
-  { // Architect's Hand: 5% 几率额外 1-4 个陷阱（固定种子实测出现）
+  { // Architect's Hand: isolate one funded throw for each RNG outcome.
     const s = game(30);
     bodySkill(s, 'pob-fire-trap');
     equip(s, "Architect's Hand", 'gloves');
@@ -198,13 +199,21 @@ test('额外陷阱：Sunblast +2 且到期才触发；Architect 几率额外陷�
     assert.ok(Math.abs(st.additionalTrapsChance - .05) < 1e-9);
     assert.equal(st.additionalTrapsMax, 4);
     fight(s);
-    let max = 0;
-    for (let i = 0; i < 600; i++) {
-      advanceGame(s, .1);
-      for (const d of s.deployments.instances)
-        if (d.kind === 'trap') max = Math.max(max, d.count);
+    const instanceId = s.equipment.body.sockets.gemIds[0];
+    // Both branches retain the original 5% chance and 1-4 extra range.
+    // The old 60s fixed-seed run could legitimately miss every proc.
+    for (const [seed, expectedCount] of [[1000,1], [1,2], [100,4]]) {
+      const branch = structuredClone(s);
+      branch.seed = seed;
+      branch.enemyTimer = -100;
+      gemRuntimeFor(branch, instanceId).actionTimer = getStats(branch).interval;
+      const manaBefore = branch.mana;
+      advanceGame(branch, .25);
+      const traps = branch.deployments.instances.filter(d => d.kind === 'trap');
+      assert.equal(traps.length, 1, `one throw for seed ${seed}`);
+      assert.equal(traps[0].count, expectedCount, `trap count for seed ${seed}`);
+      assert.ok(branch.mana < manaBefore, 'the actual throw spends mana');
     }
-    assert.ok(max >= 2, `extra traps observed, max count ${max}`);
   }
 });
 

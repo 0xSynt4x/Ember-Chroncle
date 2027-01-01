@@ -104,7 +104,14 @@ test('Darkscorn and Lightning Coil convert physical hit damage through the live 
     return game;
   }
   function received(game) {
-    const stats={...getStats(game),reduction:.5,chaosResistance:.75,lightningResistance:.25};
+    const itemStats=getStats(game);
+    const stats={armor:0,additionalPhysicalReduction:.5,
+      fireResistance:0,coldResistance:0,chaosResistance:.75,lightningResistance:.25,
+      physicalTakenAsChaos:itemStats.physicalTakenAsChaos,
+      physicalTakenAsLightning:itemStats.physicalTakenAsLightning};
+    // A monster's base hit is entirely physical. Keep defenses fixed so
+    // only the actual equipped item's taken-as modifier changes the hit.
+    // Spell block cannot block physical attack damage shifted to another type.
     return incoming({...game,zoneId:0,enemy:{}}, stats, 100, false, true);
   }
 
@@ -115,8 +122,8 @@ test('Darkscorn and Lightning Coil convert physical hit damage through the live 
   const lightningCoil=build('Lightning Coil');
   assert.equal(getStats(darkscorn).physicalTakenAsChaos, .25);
   assert.equal(getStats(lightningCoil).physicalTakenAsLightning, .5);
-  assert.ok(Math.abs(received(control)-32.5)<1e-8);
-  assert.ok(Math.abs(received(darkscorn)-28.4375)<1e-8);
-  assert.ok(Math.abs(received(lightningCoil)-40.625)<1e-8);
+  near(received(control),50);
+  near(received(darkscorn),75*.5+25*.25);
+  near(received(lightningCoil),50*.5+50*.75);
 });
 

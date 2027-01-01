@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {tickFlaskRecovery} from '../src/combat/survival.mjs';
 import {FLASK_BASES} from '../src/items/flasks.mjs';
+import {tickManaFlask} from '../src/combat/mana-flask.mjs';
 
 const reload = s => deserializeGame(serializeGame(s));
 const stats = {
@@ -59,6 +60,23 @@ test('无槽位回复时旧生命药剂仍按自身速率结算一次', () => {
   assert.equal(s.playerHp, 520);
   assert.equal(s.flaskHealing, .75);
   assert.equal(meter.active, .25);
+});
+
+test('独立与战斗药剂入口共用末拍回复，转生命不包含额外回魔',()=>{
+  const standalone={
+    elapsed:10,recovery:0,playerHp:100,mana:0,barrier:0,
+    flasks:[],flaskHealing:0,manaFlask:{remaining:.1,rate:100},
+  };
+  const combat=structuredClone(standalone);
+  const r={...stats,manaRecoveryMod:1.5,lifeRecoveryMod:2,
+    manaRecoveryDuringManaFlaskPct:.5,manaRegen:20,indigonManaRecoveryAsLife:true};
+  tickManaFlask(standalone,r,.25);
+  tickFlaskRecovery(combat,r,.25);
+  assert.equal(combat.mana,23.5);
+  assert.equal(combat.playerHp,130);
+  assert.deepEqual(combat,standalone);
+  assert.equal(combat.manaFlask.remaining,0);
+  assert.equal(combat.manaFlask.rate,0);
 });
 
 test('每种药剂基底的近期饮用键都能读档', () => {

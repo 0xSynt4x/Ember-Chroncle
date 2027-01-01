@@ -162,6 +162,10 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
     ['The Screaming Eagle', 'supported by Level 2 Chance to Flee'],
     // B8 系统联动（诅咒命中）。
     ['Dreadarc', 'Curse Enemies with Flammability on Hit'],
+    // Fated End 恢复 3.19 厄运三行（3fb3a6d），总词条增加一条。
+    ['Fated End', 'twice their Doom'],
+    ['Fated End', 'reduced Doom gain rate'],
+    ['Fated End', '0.5 seconds after reaching maximum Doom'],
     // 深渊孔系统。
     ['Spinesnatch', 'per socketed Murderous Eye Jewel'],
     // elder-shaper 模块。
@@ -182,7 +186,7 @@ test('B2-B8 新通道词条不再误标未生效：条件求值/授予触发/插
   for (const codes of Object.values(UNIQUE_LINE_NOTES))
     for (const code of codes) counts[code] = (counts[code] ?? 0) + 1;
   assert.equal(counts.x, 82); // Perfidy 3.19 三行实装后
-  assert.equal(counts["."], 6286);
+  assert.equal(counts["."], 6287); // Fated End 从五行回退为六行，逐行验证见上。
   assert.equal(counts.f, 21);
   assert.equal(counts.c, 38);
   assert.equal(counts.v, 19);

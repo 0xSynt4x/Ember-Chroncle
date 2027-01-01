@@ -5,6 +5,7 @@ import {SKILLS} from '../src/skills/skill-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {linkSupports} from './support-fixtures.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
 
 const STEP = .25;
 const ENEMY_HP = 1e12;
@@ -28,6 +29,11 @@ function character(skillId, supports = [], seed = 61541) {
     linkSupports(state, supports);
   }
   assert.equal(getStats(state).gemLayout.mainActive, true);
+  const helmet=generateItem(state,1,'normal','helmet');
+  helmet.sockets=createSocketLayout(['白'],[[0]]);
+  state.equipment.helmet=helmet;
+  const desecrate=createGemInstance(state,'pob-desecrate');
+  assert.ok(perform(state,'gem-socket',{slot:'helmet',index:0,id:desecrate.id}).ok);
   return state;
 }
 
@@ -45,6 +51,7 @@ function run(skillId, supports, seconds = 12, seed = 61541) {
   const state = character(skillId, supports, seed);
   startEncounter(state);
   advanceGame(state, seconds);
+  assert.ok(state.allies.hits>0,'the summoned army must actually attack');
   return state;
 }
 

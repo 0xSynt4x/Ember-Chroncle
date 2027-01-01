@@ -315,7 +315,7 @@ function gearStatsUncached(item, s, isAttack) {
   }
   if (shield) return {global, shield, properties};
   if (!base?.weaponType) return {global, properties};
-  const physicalScale = 1 + qualityPct + (local.physicalPct || 0);
+  const physicalScale = local.noPhysicalDamage ? 0 : 1 + qualityPct + (local.physicalPct || 0);
   const physical = (item.base.damage + ((local.attackMin || 0) + (local.attackMax || 0)) / 2) * physicalScale;
   const width = (base.properties.physical_damage_max || 0) - (base.properties.physical_damage_min || 0);
   const physicalSpread = (width + (local.attackMax || 0) - (local.attackMin || 0)) * physicalScale / 2;

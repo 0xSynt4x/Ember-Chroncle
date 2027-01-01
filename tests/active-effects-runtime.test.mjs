@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {ACTIVE_EFFECT_DEFINITIONS, resolveActiveEffect} from '../src/skills/active-effects.mjs';
+import {ACTIVE_EFFECT_DEFINITIONS, canCastActiveEffect, resolveActiveEffect} from '../src/skills/active-effects.mjs';
 import {isCurseGem} from '../src/skills/curse-gems.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
@@ -19,27 +19,48 @@ function castEffect(id, level = 20) {
   state.mana = before.manaCap;
   state.playerHp = before.maxHp;
   state.rage.value = 50;
+  // The first tick only creates the encounter. Without this gate a
+  // soulless Vaal guard auto-casts its normal version, whose shared
+  // guard cooldown then blocks the intended Vaal cast below.
+  gemRuntimeFor(state, instance.id).cooldownRemaining = 100;
+  if (id.startsWith('pob-vaal-'))
+    gemRuntimeFor(state, instance.id).vaalBaseCooldownRemaining = 100;
   advanceGame(state, .25);
   Object.assign(state.enemy, {hp: 1e9, maxHp: 1e9, damage: 100, interval: 1});
-  gemRuntimeFor(state, instance.id).actionTimer = 100;
-  if (id.startsWith('pob-vaal-')) gemRuntimeFor(state, instance.id).storedUses = 1;
+  const runtime = gemRuntimeFor(state, instance.id);
+  runtime.actionTimer = 100;
+  runtime.cooldownRemaining = 0;
+  if (id.startsWith('pob-vaal-')) {
+    runtime.vaalBaseCooldownRemaining = 0;
+    runtime.storedUses = 1;
+  }
   advanceGame(state, .25);
   assert.equal(gemRuntimeFor(state, instance.id).castCount, 1, id + ' casts once');
   assert.equal(state.activeEffects.length, 1, id + ' leaves a timed effect');
+  assert.equal(state.activeEffects[0].definitionId, id, id + ' cast the requested version');
   return {state, instance, before, after: getStats(state)};
 }
 
 // Curse/mark gems are cast by the curse system (curse-gems.test.mjs), not active effects.
 // Discarded gems (retaliation class incl. Vengeful Cry, post-3.19) keep a
 // definition row but are not obtainable, so they cannot be cast.
-for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id) && isGemAvailable(id))) {
+// Berserk has a Rage-gated duration, covered by berserk-319.test.mjs.
+for (const id of Object.keys(ACTIVE_EFFECT_DEFINITIONS).filter(id => !isCurseGem(id)
+    && !ACTIVE_EFFECT_DEFINITIONS[id].berserk && isGemAvailable(id))) {
   test('Active effect ' + id + ' casts, applies source effects and saves', () => {
     const level = id === 'pob-brand-recall' ? 1 : 20;
     const resolved = resolveActiveEffect(id, level, 0, {power: 10});
     assert.ok(resolved && resolved.duration > 0, id + ' resolves a source duration');
-    const {state, before, after} = castEffect(id, level);
+    const {state, instance, before, after} = castEffect(id, level);
     const effect = state.activeEffects[0];
     assert.ok(Math.abs((effect.until - effect.at) - resolved.duration) < 1e-9, id + ' duration matches source');
+    if (id === 'pob-molten-shell') {
+      assert.equal(canCastActiveEffect(state,
+        {...instance, definitionId: 'pob-vaal-molten-shell'}, level, 0), false,
+      'normal guard shared cooldown blocks the Vaal version');
+      assert.equal(state.guardCooldownUntil, effect.until + effect.cooldownDuration,
+        'guard cooldown begins after its active buff');
+    }
     for (const [field, value] of Object.entries(resolved.stats)) {
       assert.ok(Math.abs((after[field] ?? 0) - (before[field] ?? 0) - value) < 1e-9,
         id + ' applies ' + field);

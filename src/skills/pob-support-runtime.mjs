@@ -18,7 +18,8 @@ export function pobSupportRuntimeEffect(id, level = 1, quality = 0, actorLevel =
   const data = GEM_LEVEL_DATA[id];
   if (!data?.sourceSkillDefinition?.support || !data.sourceLevelRows?.length) return null;
   const profile = profiles.get(data.effect);
-  if (profile?.phaseStatus !== 'in-scope' || !Number.isFinite(level) || !Number.isFinite(quality)) return null;
+  if (profile?.phaseStatus !== 'in-scope' || !profile.runtimeSupportId
+      || !Number.isFinite(level) || !Number.isFinite(quality)) return null;
   const secondary = role === 'secondary' ? POB_SUPPORT_SECONDARY[data.effect] : null;
   if (role !== 'primary' && !secondary) return null;
   const index = Math.max(0, Math.min(data.sourceLevelRows.length - 1, Math.trunc(level) - 1));

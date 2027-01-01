@@ -77,7 +77,16 @@ test('fixed conversion and separate extra damage share the original packet in bo
     const result = resolveConversions({parts: {[from]: 100}, conversions: [{from, to, amount: bonuses[key]}], gained: pobSupportGainEdges(bonuses)});
     assert.equal(result.parts[from], 50);
     assert.equal(result.parts[to], 79);
-    assert.deepEqual(result.steps.map(step => step.kind), ['convert', 'gain']);
+    // Gain copies the original 100 before conversion removes 50. Check
+    // both semantic records; presentation order is not part of settlement.
+    assert.equal(result.steps.length,2);
+    assert.deepEqual(result.steps.find(step=>step.kind==='convert'),
+      {kind:'convert',from,to,amount:50,source:null});
+    const gain=result.steps.find(step=>step.kind==='gain');
+    assert.ok(gain,'gain has its own record');
+    assert.deepEqual({kind:gain.kind,from:gain.from,to:gain.to},{kind:'gain',from,to});
+    close(gain.amount,29);
+    close(result.packets.find(packet=>packet.gain)?.amount,29);
   }
 });
 
@@ -90,7 +99,7 @@ test('chain, fork, pierce, return and echo preserve per-projectile segments and 
   assert.ok(plan.segments.every(segment => Math.abs(segment.hitMore - (segment.kind === 'return' ? 0.27 : 0.9)) < 1e-9)); // 3.19 Spell Echo 10% less
   assert.equal(pobSupportActionPlan(linked('GreaterFork'), {random: () => 0}).segments.length, 13);
   assert.equal(pobSupportActionPlan(linked('GreaterChain'), {chains: 3}).chains, 6);
-  assert.equal(pobSupportActionPlan(linked('Barrage')).attackTimeFactor, 1.5);
+  assert.equal(pobSupportActionPlan(linked('Barrage')).attackTimeFactor, 1.2); // 3.19: four projectiles, 5% each
   assert.equal(pobSupportActionPlan(linked('SpellCascade')).segments.length, 3);
   assert.equal(pobSupportActionPlan(linked('GreaterSpellCascade')).segments.length, 5);
   assert.equal(pobSupportActionPlan(linked('GreaterAncestralCall')).segments.length, 4);
@@ -140,7 +149,10 @@ test('cooldown uses, brand timing, warcry speed and gem progression apply at the
   const second = linked('SecondWind', {}, 20, 20);
   assert.equal(pobSupportCooldown(second, {cooldown: 2}).storedUses, 2);
   assert.equal(pobSupportCooldown(second, {cooldown: 2, instant: true}).storedUses, 1);
-  assert.equal(pobSupportCooldown(linked('ExpertRetaliation', {}, 1, 20), {cooldown: 3}).cooldownMs, 2000);
+  const discardedRetaliation=linked('ExpertRetaliation', {}, 1, 20);
+  assert.deepEqual(discardedRetaliation.sourceEffects??[],[],'discarded retaliation applies no linked source');
+  assert.equal(pobSupportCooldown(discardedRetaliation,{cooldown:3}).cooldownMs,3000,
+    'discarded retaliation cannot shorten the base cooldown');
   const brand = pobSupportStatAdjustments(linked('Swiftbrand'), {brandIntervalMs: 1300, attachedMs: 10000});
   assert.equal(brand.brandIntervalMs, 1000);
   assert.equal(brand.attachedMs, 3500);

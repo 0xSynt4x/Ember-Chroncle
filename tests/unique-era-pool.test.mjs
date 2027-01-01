@@ -15,8 +15,8 @@ const tabula = pobUniqueDefinition('pob/unique/body/Tabula Rasa');
 test('年代解锁名单内传奇（Tabula Rasa）进常规掉落池，restrictions 保留作来源说明', () => {
   assert.ok(PRE_ELDER_UNLOCKED_UNIQUE_IDS.includes(tabula.id));
   assert.ok(isPreElderUnlockedUnique(tabula.id) && isPreElderUnlockedUnique(tabula));
-  // 数据文件未重跑：restricted 仍为 true，入池靠名单而非改数据。
-  assert.equal(tabula.restricted, true);
+  // 生成快照与年代解锁名单同步；来源说明仍保留，不重新封获取入口。
+  assert.equal(tabula.restricted, false);
   assert.ok(tabula.restrictions.length > 0);
   assert.ok(uniqueInDropPool(tabula));
   assert.ok(pobUniquesForSlot('body').includes(tabula));

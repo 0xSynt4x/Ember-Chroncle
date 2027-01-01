@@ -10,8 +10,9 @@ import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 // Build a single active gem group from the same instance and socket contract
 // used by runtime and save tests.
+const supportSocketSlot=(maxSupports,preferredSlot)=>preferredSlot??(maxSupports<=2?'weapon':'body');
 export function prepareSupportSockets(s,maxSupports=2,preferredSlot){
-  const slot=preferredSlot??(maxSupports<=2?'weapon':'body');
+  const slot=supportSocketSlot(maxSupports,preferredSlot);
   if(!s.equipment[slot]){
     s.equipment[slot]=generateItem(s,1,'normal',slot);
   }
@@ -29,8 +30,10 @@ export function prepareSupportSockets(s,maxSupports=2,preferredSlot){
 }
 
 export function linkSupports(s,ids){
-  prepareSupportSockets(s,ids.length);
-  const slot=s.socketSlot;
+  // A reservation/curse host is not a primary attack, so its first socket
+  // may clear state.socketSlot. Keep the actual group location we prepared.
+  const slot=supportSocketSlot(ids.length);
+  prepareSupportSockets(s,ids.length,slot);
   for(const [offset,id] of ids.entries()){
     const instance=gemInventory(s).find(candidate=>candidate.definitionId===id)
       ??createGemInstance(s,id);

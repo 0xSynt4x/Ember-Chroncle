@@ -12,6 +12,7 @@ import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {LABYRINTH_TIERS} from '../src/game/campaign-rewards.mjs';
 
 // 3.19 rage sources: Berserker Crave the Slaughter (1 Rage on attack hit,
 // +10 maximum), Axe Mastery 233 (axe/sword hits grant 1 Rage), and the
@@ -63,6 +64,8 @@ const berserker = s => ascendTo(s, 'berserker', 'Crave the Slaughter');
 function build(classId, ...targets) {
   const s = createGame(classId, 61);
   s.level = 100;
+  // Ascendancy points come from completed Labyrinths, not levels.
+  s.labyrinths = LABYRINTH_TIERS.map(tier => tier.id);
   s.currency.regret = 10;
   for (const id of targets) {
     if (typeof id === 'function') { id(s); continue; }
@@ -144,6 +147,8 @@ test('Berserker and Axe Mastery hit sources are independent (3.19, no shared gat
   assert.equal(active.rageAttackMore, 0);
   assert.deepEqual(active.ailmentRates, base.ailmentRates);
   equip(resumed, 'Driftwood Club');
+  installWeaponSockets(resumed);
+  socketSkill(resumed, 'heavy');
   assert.equal(getStats(resumed).rageOnHit, 1);
   // Removing both sources disables Rage and clears the pool on reload.
   const crave = ASCENDANCY_TREES.Berserker.find(node => node.pobName === 'Crave the Slaughter');

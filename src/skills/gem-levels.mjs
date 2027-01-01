@@ -163,6 +163,14 @@ export function resolveGemLevel(id, base, stats, socketed) {
   return {base, bonus, level:Math.max(1, Math.min(cap, base + bonus)), cap};
 }
 
+// Real socketed supports use their own trained level plus local/global
+// modifiers. Item-granted supports keep the level printed on the item.
+export function gemMemberEffectLevel(member, stats = {}) {
+  const base=member.instance.level+(member.levelBonus||0);
+  if(member.sourceKind&&member.sourceKind!=='cross')return base;
+  return resolveGemLevel(member.definition.id,base,stats,true).level;
+}
+
 export function gemRequirements(id, level, stats) {
   if (isAncestralTotem(id)) {
     const row = ancestorTotemLevel(id, level);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
+import {POST_319_ELDRITCH_GROUPS} from '../src/data/version-exclusions.mjs';
 
 const source = 'PathOfBuilding-dev/src/Data/ModEldritch.lua';
 const output = new URL('../src/data/pob-eldritch-data.mjs', import.meta.url);
@@ -66,13 +67,19 @@ if (process.argv.includes('--check')) {
 const {eldritchPool} = await import('../src/items/pob-eldritch.mjs');
 const audit = new Map();
 const unsupported = [];
+const poolByRank = Array.from({length:6}, () => ({eligible:0, weight:0}));
 for (const [slot, side, group, tiers] of rows) {
   const firstId = tiers[0][0];
   const presence = firstId.includes('UniquePresence') ? 'boss' : firstId.includes('PinnaclePresence') ? 'pinnacle' : '';
   const available = [];
   for (const [index, [id, text, weight]] of tiers.entries()) {
     const match = eldritchPool(slot, side, index + 1).find(def => def.group === group);
-    assert.equal(Boolean(match), weight > 0, id);
+    const expected = weight > 0 && !POST_319_ELDRITCH_GROUPS.has(group);
+    assert.equal(Boolean(match), expected, id);
+    if (expected) {
+      poolByRank[index].eligible++;
+      poolByRank[index].weight += weight;
+    }
     if (!match) continue;
     assert.equal(match.id, id);
     assert.equal(match.presence, presence, id);
@@ -94,9 +101,10 @@ for (const [slot, side, group, tiers] of rows) {
   }
 }
 const total = audit.get('total');
-assert.equal(total.eligible, eligible);
-console.log(`Eldritch armour: ${total.families} weighted families, ${total.eligible}/${eligible} tiers in pools. ${total.mapped} families and ${total.tiers} tiers simulated, ${eligible - total.tiers} display-only. ${entries.length} source rows.`);
-for (const [index, rank] of byRank.entries()) {
+const poolEligible = poolByRank.reduce((sum, rank) => sum + rank.eligible, 0);
+assert.equal(total.eligible, poolEligible);
+console.log(`Eldritch armour: ${total.families} weighted families, ${total.eligible}/${poolEligible} allowed tiers in pools (${eligible} source tiers). ${total.mapped} families and ${total.tiers} tiers simulated, ${poolEligible - total.tiers} display-only. ${entries.length} source rows.`);
+for (const [index, rank] of poolByRank.entries()) {
   const pool = Object.values(slots).flatMap(slot => ['ember', 'ichor'].flatMap(side => eldritchPool(slot, side, index + 1)));
   assert.equal(pool.length, rank.eligible);
   assert.equal(pool.reduce((sum, def) => sum + def.weight, 0), rank.weight);

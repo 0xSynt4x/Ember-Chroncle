@@ -3,11 +3,10 @@ import {pathToFileURL} from 'node:url';
 import {translatePassive} from './pob-passives.mjs';
 import {applyPassiveLineEffects} from '../src/game/passive-line-effects.mjs';
 
-// The vendored PoB tree next to this repo (Ember-Chroncle/vendor);
-// the old ../PathOfBuilding-dev path does not exist in this workspace.
 // Tree/mastery data is pinned to 3.19 (user decision 2026-12-28): the main
-// tree, keystones and masteries all come from TreeData/3_19/tree.lua.
-const treePath = new URL('../../vendor/PathOfBuilding-v2.67.2/src/TreeData/3_19/tree.lua', import.meta.url);
+// tree, keystones and masteries all come from TreeData/3_19/tree.lua in
+// the local PoB source checkout, like the other import tools.
+const treePath = new URL('../PathOfBuilding-dev/src/TreeData/3_19/tree.lua', import.meta.url);
 
 // The generated tree.lua has one field per line, with either keyed tables or
 // sequences. Parse only data literals. No Lua interpreter is needed to rebuild.

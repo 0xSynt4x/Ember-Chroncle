@@ -5,7 +5,7 @@ import {itemSupportGems} from './pob-mods.mjs';
 import {socketRules} from './unique-sockets.mjs';
 import {POB_UNIQUES} from '../data/pob-unique-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {gemRequirementReason,resolveGemLevel} from '../skills/gem-levels.mjs';
+import {gemRequirementReason,gemMemberEffectLevel} from '../skills/gem-levels.mjs';
 import {resolvedEquipmentStats} from './equipment-requirements.mjs';
 import {validateSocketLayout, hasExactSocketLayoutFields, socketCount} from './socket-layout.mjs';
 import {gemDefinition} from '../skills/gem-instances.mjs';
@@ -227,8 +227,7 @@ export function socketInfo(s,stats,options={}){
     };
     const gemCandidate=(kind,member,equipmentSlot)=>({kind,member,
       definition:member.definition,instance:member.instance,
-      level:resolveGemLevel(member.definition.id,
-        member.instance.level+(member.levelBonus||0),stats??{},true).level,
+      level:gemMemberEffectLevel(member,stats??{}),
       socketIndex:member.socketIndex,equipmentSlot});
     for(const member of group.members){
       if(member.instance&&isSupportDefinition(member.definition))

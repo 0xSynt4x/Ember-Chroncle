@@ -169,7 +169,7 @@ test('Vaal Ancestral Warchief restored with 3.19 values', () => {
   assert.ok(model.qualityLines.some(line => line.includes('图腾伤害')), 'quality shown');
 });
 
-test('Vaal Ancestral Warchief waits for souls, deploys two, buffs melee', () => {
+test('Vaal Ancestral Warchief falls back without souls, then deploys two Vaal totems', () => {
   const state = createGame('warrior', 123);
   state.level = 100;
   equipGemAttributes(state);
@@ -189,15 +189,25 @@ test('Vaal Ancestral Warchief waits for souls, deploys two, buffs melee', () => 
   state.autoFlask = false;
   state.mana = stats.manaCap;
   state.playerHp = stats.maxHp;
-  for (let i = 0; i < 8; i++) advanceGame(state, .25);
-  assert.equal(state.deployments.instances
-    .filter(entry => entry.status === 'active').length, 0,
-    'no deployment without souls');
+  advanceGame(state, .25);
+  Object.assign(state.enemy, {hp: 1e9, maxHp: 1e9, damage: 0, interval: 10, monsterMods: []});
+  // Exercise each soul state from the same encounter. A normal totem
+  // already on the field occupies a slot, so it cannot be used as the
+  // starting point for the two-stored-use capacity check.
+  const withoutSouls = structuredClone(state);
+  for (let i = 0; i < 8; i++) advanceGame(withoutSouls, .25);
+  const normal = withoutSouls.deployments.instances.filter(entry => entry.status === 'active');
+  assert.equal(normal.length, 1, 'one normal totem without souls');
+  assert.equal(normal[0].skillId, 'pob-ancestral-warchief');
+  assert.equal(withoutSouls.gemRuntime[instance.id].storedUses, 0);
+  assert.equal(withoutSouls.gemRuntime[instance.id].soulPreventionRemaining, 0);
   gainVaalSouls(state, instance.id, 40);
   for (let i = 0; i < 16; i++) advanceGame(state, .25);
   const deployments = state.deployments.instances
-    .filter(entry => entry.kind === 'totem' && entry.status === 'active');
+    .filter(entry => entry.kind === 'totem' && entry.status === 'active'
+      && entry.skillId === VAAL_WARCHIEF);
   assert.equal(deployments.length, 2, 'two stored uses deploy two totems');
+  assert.equal(state.gemRuntime[instance.id].storedUses, 0, 'both Vaal uses consumed');
   assert.ok(deployments.every(entry => entry.duration === 6), '6s duration');
   assert.ok(Math.abs(getStats(state).ancestorMeleeMorePct - .32) < 1e-9,
     '32% more melee while alive, strongest only');

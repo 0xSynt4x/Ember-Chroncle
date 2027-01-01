@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceGame,createGame,generateItem,getStats,perform} from '../src/core/engine.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {POB_UNIQUES,pobUniqueStats} from '../src/items/pob-uniques.mjs';
 import {applyCurseGems,curseResistReduction,curseDamageTakenMultiplier,
   curseDamageTakenIncreased,curseEnemyDamageLess,curseEnemyAccuracyReduced,
   curseActionSpeedLess,curseExpirySlow,curseAilmentChance,curseAilmentFaster,
@@ -149,6 +150,24 @@ test('Fated End (3.19): Doom counts twice, hex expires 0.5s after max Doom', () 
   assert.ok(Math.abs(entry.until - s.elapsed - 3.5) < 1e-9);
   s.elapsed += 3;
   assert.ok(Math.abs(curseResistReduction(s, s.enemy, 'fire') - .39 * 1.6) < 1e-9);
+});
+
+test('Fated End (3.19): reduced Doom gain rolls change live gain and expiry with the original sign', () => {
+  const def = POB_UNIQUES.find(item => item.english === 'Fated End');
+  const line = def.lines.find(line => line.text === 'Hexes have (-20-20)% reduced Doom gain rate');
+  assert.deepEqual(line.ranges, [{min:-20,max:20,step:1}]);
+  for (const [edge, pct, perSecond] of [['min',.2,12], ['max',-.2,8]]) {
+    const s = setup(['mechanic-curse-frailty']);
+    const item = {uniqueId:def.id,
+      uniqueValues:def.lines.map(line => line.ranges.map(range => range[edge]))};
+    const uniqueStats = pobUniqueStats(item, s).global;
+    assert.equal(uniqueStats.fatedEndDoomGainRatePct, pct, edge);
+    delete s.enemy.curseGems;
+    applyCurseGems(s, {...getStats(s), ...uniqueStats}, 'tick');
+    const entry = s.enemy.curseGems['mechanic-curse-frailty'];
+    assert.equal(doomAt(entry, s.elapsed + 1), perSecond, edge);
+    assert.ok(Math.abs(entry.until - s.elapsed - (30 / perSecond + .5)) < 1e-9, edge);
+  }
 });
 
 test('curseEffectLessPct is a separate less multiplier', () => {

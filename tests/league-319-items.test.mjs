@@ -12,7 +12,8 @@ import {
 import {DOUBLE_CORRUPT_COST, corruptionError} from '../src/items/corruption.mjs';
 import {corruptionView} from '../src/ui/corruption-view.mjs';
 import {ACT_FINAL_ZONES} from '../src/core/data.mjs';
-import {createGame, generateItem, perform} from '../src/core/engine.mjs';
+import {createGame, generateItem, getStats, labyrinthReady, perform} from '../src/core/engine.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 // 赛季抽象批（2026-12-30 拍板，docs/边界.md）：
 // Lycosidae/Perfidy 按 3.19 版、改版词条不要；万神殿无模型条目留着
@@ -142,9 +143,16 @@ test('永恒迷宫不要女神祭品：数据层不要求，引擎零祭品可�
   s.level = 100;
   for (const slot of ['helmet','gloves','boots','belt','amulet','ring1','ring2'])
     s.equipment[slot] = generateItem(s, 80, 'rare', slot);
-  s.equipment.weapon = generateItem(s, 80, 'unique', 'weapon', 'bow', 'pob/unique/bow/Chin Sol');
-  for (const g of Object.values(s.gems)) g.level = 20;
+  // Replacing a weapon does not transfer its gems in production. Keep the
+  // fixture's real starter gem socketed in an attribute-legal fixed bow.
+  const starterSockets = s.equipment.weapon.sockets;
+  s.equipment.weapon = generateItem(s, 80, 'unique', 'weapon', 'bow', "pob/unique/bow/Death's Harp");
+  s.equipment.weapon.sockets = starterSockets;
+  equipGemAttributes(s);
   for (const g of Object.values(s.gemInstances)) g.level = 20;
+  assert.equal(getStats(s).gemLayout.mainActive, true, 'fixture has a usable socketed attack');
+  assert.equal(labyrinthReady(s, labyrinthTier('eternal')).ready, true,
+    'fixture passes the unchanged combat-readiness gates');
   for (const zone of ACT_FINAL_ZONES) s.bosses[zone] = 1;
   s.offerings = 0;
   for (const id of ['normal', 'cruel', 'merciless']) {

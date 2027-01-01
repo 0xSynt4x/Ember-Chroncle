@@ -1,4 +1,5 @@
 import {hasEldritchRage} from '../items/pob-eldritch.mjs';
+import {gemSourceValue} from '../skills/gem-source.mjs';
 
 // PoE 3.19 rage (user decision 2026-12-29, rolled back from the 3.25
 // rules): base cap 50; each Rage grants 1% increased attack damage,
@@ -37,6 +38,8 @@ export function applyRageStats(s, stats, skill) {
   stats.rageEnabled = Boolean(stats.rageOnHit || stats.rageWhenHit ||
     stats.rageRegenPerSecond || stats.ragePer200Mana ||
     stats.vaalAttackRageCost || stats.warlordMarkEquipped ||
+    (s.rage?.value && (s.activeEffects ?? []).some(effect =>
+      effect.definitionId === 'pob-berserk' && effect.until > s.elapsed)) ||
     (s.rage?.value && attack && hasEldritchRage(s)));
   stats.rageCap = BASE_CAP + (stats.maxRage || 0);
   if (stats.maxRageHalved) stats.rageCap = Math.floor(stats.rageCap / 2);
@@ -171,6 +174,37 @@ export function tickRage(s, stats) {
   rage.value -= Math.floor(rage.lossProgress / 400);
   rage.lossProgress %= 400;
   if (rage.value <= 0) s.rage = newRage();
+}
+
+// 3.19 Berserk: lose 5 Rage/s initially, with 20% MORE loss rate
+// after each elapsed second. This is independent of inherent decay
+// and therefore does not consume its progress or slower-loss stat.
+export function tickBerserkRage(s, dt) {
+  for (const effect of s.activeEffects ?? []) {
+    if (effect.definitionId !== 'pob-berserk' || effect.until <= s.elapsed) continue;
+    const base = gemSourceValue(effect.definitionId,
+      'berserk_base_rage_loss_per_second', 'const', effect.level);
+    const growth = gemSourceValue(effect.definitionId,
+      'berserk_rage_loss_+%_per_second', 'const', effect.level);
+    if (!(base > 0) || !Number.isFinite(growth)) continue;
+    let from = Math.max(effect.at, s.elapsed - dt);
+    let loss = effect.rageLossProgress ?? 0;
+    while (from < s.elapsed - 1e-9) {
+      const second = Math.floor(from - effect.at + 1e-9);
+      const to = Math.min(s.elapsed, effect.at + second + 1);
+      loss += base * (1 + growth / 100) ** second * (to - from);
+      from = to;
+    }
+    const whole = Math.floor(loss + 1e-9);
+    effect.rageLossProgress = Math.max(0, loss - whole);
+    s.rage.value = Math.max(0, s.rage.value - whole);
+    if (!s.rage.value) {
+      s.rage = newRage();
+      // Keep the ended record until next expiry pass so the ending
+      // tick cannot also recover a quarter second of cooldown.
+      effect.until = s.elapsed;
+    }
+  }
 }
 
 export function validateRage(s, stats) {

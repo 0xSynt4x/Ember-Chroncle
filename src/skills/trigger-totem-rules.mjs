@@ -2,12 +2,14 @@ import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_SUPPORT_SECONDARY} from './pob-support-link-rules.mjs';
 import {ancestorTotemLevel} from './ancestral-totems.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
+import {gemLevelRow, gemSourceValue} from './gem-source.mjs';
+import {actorLife} from '../data/actor-life.mjs';
 
 // Original trigger/totem support mechanics. Damage/cooldown values come from
 // the PoB secondary-effect rows in pob-support-link-rules.mjs and the
 // GEM_LEVEL_DATA level rows; nothing here invents numbers.
 const rowValue = (id, level, stat) =>
-  GEM_LEVEL_DATA[id]?.levelRows?.[Math.min(20, Math.max(1, level)) - 1]?.statValues?.[stat];
+  gemSourceValue(id, stat, 'row', level);
 
 const secondaryValue = (effect, level) =>
   POB_SUPPORT_SECONDARY[effect]?.values?.[Math.min(40, Math.max(1, level)) - 1];
@@ -53,17 +55,17 @@ export const TRIGGER_SUPPORTS = {
       'cast_while_channelling_time_ms') ?? 340) / 1000,
   },
   // Cast when Damage Taken: cumulative hit damage taken reaches the level
-  // row threshold (528 at lv1, 3272 at lv20), quality lowers it by
-  // 0.5%/point. The -65..-27% final damage row already flows through
+  // row threshold (528 at lv1, 3272 at lv20). Default 3.19 quality
+  // grants increased damage, not a lower threshold; that damage and
+  // the -65..-27% final damage row already flow through
   // supportBonuses (cast_on_damage_taken_damage_+%_final), so damagePct
   // stays 0 here to avoid double-counting. Supported spells must have a
   // level requirement no higher than the row cap (38..70).
   'pob-support-cast-when-damage-taken': {
     event:'damageTaken', partner:null, cooldown:.25, manaMultiplier:2.5,
     damagePct:() => 0,
-    threshold:(level, quality = 0) => Math.floor(
-      (rowValue('pob-support-cast-when-damage-taken', level,
-        'cast_on_damage_taken_threshold') ?? 528) * (1 - .005 * quality)),
+    threshold:level => rowValue('pob-support-cast-when-damage-taken', level,
+      'cast_on_damage_taken_threshold') ?? 528,
     maxSpellLevelRequirement:level => rowValue('pob-support-cast-when-damage-taken',
       level, 'local_support_gem_max_skill_level_requirement_to_support') ?? 38,
   },
@@ -107,16 +109,6 @@ export const TOTEM_SUPPORTS = {
 export const MULTIPLE_TOTEMS_ID = 'pob-support-multiple-totems';
 export const FOCUSED_BALLISTA_ID = 'pob-support-focused-ballista';
 
-// Earthbreaker level rows continue past 20 when other sources raise
-// the support level, so this helper clamps to the imported row count
-// rather than the generic trigger/totem helper's training cap.
-const earthbreakerRowValue = (level, stat) => {
-  const rows = GEM_LEVEL_DATA[EARTHBREAKER_ID]?.levelRows;
-  if (!rows?.length || !Number.isFinite(level)) return undefined;
-  const index = Math.max(0, Math.min(rows.length - 1, Math.trunc(level) - 1));
-  return rows[index]?.statValues?.[stat];
-};
-
 // Original Earthbreaker channels at an effective support level:
 // ancestor-slam damage is a final multiplier, owner melee area is an
 // increased pool granted while the totem is active, quality is
@@ -130,13 +122,13 @@ export function earthbreakerMods(level, quality = 0) {
     duration: (constants.base_totem_duration ?? 12000) / 1000,
     attackSpeedMore: 1
       + (constants['support_ancestor_slam_totem_attack_speed_+%_final'] ?? -30) / 100,
-    damageMore: 1 + (earthbreakerRowValue(level,
+    damageMore: 1 + (rowValue(EARTHBREAKER_ID, level,
       'support_ancestor_slam_totem_damage_+%_final') ?? 0) / 100,
     damageIncreasedPct: Math.trunc(qualityPerPoint * Math.max(0, quality)) / 100,
-    ownerMeleeAreaPct: (earthbreakerRowValue(level,
+    ownerMeleeAreaPct: (rowValue(EARTHBREAKER_ID, level,
       'ancestor_totem_grants_owner_area_of_effect_+%_with_melee_skills') ?? 0) / 100,
     placementSpeedPct: (constants['summon_totem_cast_speed_+%'] ?? 50) / 100,
-    actorLevel: earthbreakerRowValue(level, 'totem_support_gem_level') ?? null,
+    actorLevel: rowValue(EARTHBREAKER_ID, level, 'totem_support_gem_level') ?? null,
   };
 }
 
@@ -258,18 +250,6 @@ export function highImpactExpectedFactor(perMine, sequenceMines) {
 // flat 0.55 * fullLife ally-totem pool (0.3 * 1.76 = 0.528 for a level
 // 20 Decoy Totem on a level 70 character) while still following the
 // original gem-level scaling.
-// PoB Data/Misc.lua monster life table, indexed by actor level minus
-// one; same table as actorLifeTable in combat/allies.mjs.
-const ACTOR_LIFE_TABLE = [15,16,18,20,22,24,27,29,32,35,38,41,44,48,52,56,60,65,70,75,81,87,93,99,106,114,121,130,138,148,158,168,179,190,203,215,229,244,259,275,292,310,328,348,369,392,415,440,465,493,522,552,584,618,653,691,730,772,816,862,910,961,1015,1072,1131,1194,1260,1329,1402,1478,1559,1644,1733,1827,1926,2029,2138,2253,2373,2500,2633,2773,2919,3074,3236,3406,3585,3773,3970,4178,4395,4624,4864,5116,5381,5659,5951,6257,6578,6916];
-const actorLife = level =>
-  ACTOR_LIFE_TABLE[Math.max(0, Math.min(99, Math.trunc(level || 1) - 1))];
-
-const clampedRow = (id, level) => {
-  const rows = GEM_LEVEL_DATA[id]?.levelRows;
-  if (!rows?.length) return null;
-  return rows[Math.max(1, Math.min(level || 1, rows.length)) - 1];
-};
-
 export function totemActorLevel({definitionId, level = 20, supportId = null, supportLevel = null}) {
   if (supportId) {
     const supportLevelValue = rowValue(supportId, supportLevel ?? level, 'totem_support_gem_level');
@@ -278,13 +258,13 @@ export function totemActorLevel({definitionId, level = 20, supportId = null, sup
   // Ancestral totems (3.19) have no imported rows; their actor level
   // is the gem level's character requirement, same rule as native gems.
   return ancestorTotemLevel(definitionId, level)?.levelRequirement
-    ?? clampedRow(definitionId, level)?.levelRequirement ?? 1;
+    ?? gemLevelRow(definitionId, level)?.levelRequirement ?? 1;
 }
 
 export function totemMaxLife({definitionId, level = 20, quality = 0, supportId = null,
   supportLevel = null, fullLife, playerLevel = 1, increasedPct = 0}) {
   const actorLevel = totemActorLevel({definitionId, level, supportId, supportLevel});
-  const rowLifePct = (clampedRow(definitionId, level)?.statValues?.['totem_life_+%'] ?? 0) / 100;
+  const rowLifePct = (rowValue(definitionId, level, 'totem_life_+%') ?? 0) / 100;
   const qualityMorePct = (GEM_LEVEL_DATA[definitionId]?.qualityStats?.['totem_life_+%_final'] ?? 0)
     * quality / 100;
   const life = fullLife * 0.3 * actorLife(actorLevel) / actorLife(playerLevel) *

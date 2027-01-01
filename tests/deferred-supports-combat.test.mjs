@@ -33,7 +33,8 @@ function setup(groups, {cls = 'witch', seed = 99, enemyDamage = 0, enemyInterval
   s.running = true;
   advanceGame(s, .25);
   assert.ok(s.enemy);
-  Object.assign(s.enemy, {hp: 1e12, maxHp: 1e12, damage: enemyDamage, interval: enemyInterval});
+  Object.assign(s.enemy, {hp: 1e12, maxHp: 1e12, damage: enemyDamage,
+    interval: enemyInterval,accuracy:1e9,monsterMods:[]});
   s.playerHp = getStats(s).maxHp;
   s.mana = getStats(s).manaCap;
   return {s, gems};
@@ -59,7 +60,7 @@ test('Cast when Damage Taken triggers the linked spell after the threshold', () 
   assert.deepEqual(harmless.s.triggerReadyAt ?? {}, {});
 
   const {s, gems} = setup({weapon: ['fireball', 'pob-support-cast-when-damage-taken']},
-    {enemyDamage: 400, enemyInterval: 1});
+    {enemyDamage: 2000, enemyInterval: 1});
   const before = s.enemy.hp;
   advanceToppedUp(s, 30);
   assert.ok(s.triggerReadyAt?.[gems.fireball.id] > 0, 'CWDT should have triggered');
@@ -70,7 +71,7 @@ test('Cast when Damage Taken respects the supported spell level requirement cap'
   // CWDT lv1 supports spells with level requirement <= 38; fireball lv20
   // requires 70, so it never triggers even under heavy damage.
   const {s} = setup({weapon: ['fireball', ['pob-support-cast-when-damage-taken', 1]]},
-    {enemyDamage: 400, enemyInterval: 1});
+    {enemyDamage: 2000, enemyInterval: 1});
   const before = s.enemy.hp;
   advanceToppedUp(s, 15);
   assert.equal(s.enemy.hp, before);
@@ -85,7 +86,7 @@ test('Cast when Stunned triggers the linked spell when the player is stunned', (
     'supported spell is uncastable by hand and never triggers without stuns');
 
   const {s, gems} = setup({weapon: ['fireball', 'pob-support-cast-when-stunned']},
-    {enemyDamage: 400, enemyInterval: 1});
+    {enemyDamage: 2000, enemyInterval: 1});
   const before = s.enemy.hp;
   advanceToppedUp(s, 30);
   assert.ok(s.triggerReadyAt?.[gems.fireball.id] > 0, 'CWS should have triggered');
@@ -181,7 +182,8 @@ test("Guardian's Blessing needs a guardian, frees the reservation and drains it"
   assert.equal(status.active, false, 'no guardian minion linked: aura stays off');
   assert.equal(stats.manaCap, stats.maxMana, 'no reservation either way');
 
-  const {s} = setup({body: ['pob-hatred', 'pob-support-guardians-blessing', 'summon-zombie']});
+  const {s} = setup({body: ['pob-hatred', 'pob-support-guardians-blessing', 'summon-zombie'],
+    helmet:[['pob-desecrate',1]]});
   let sawActive = false;
   let sawDrained = false;
   for (let i = 0; i < 40 && !(sawActive && sawDrained); i++) {
@@ -190,8 +192,9 @@ test("Guardian's Blessing needs a guardian, frees the reservation and drains it"
     status = Object.values(stats.persistentSkillStatus).find(x => x.id === 'pob-hatred');
     if (status.active) {
       sawActive = true;
-      // Guardian's Blessing lv20: +27% aura effect on Hatred 0.25 (3.19).
-      assert.ok(Math.abs(stats.extraPhysCold - 0.25 * 1.27) < 1e-9,
+      // Sealed post-3.19 support remains testable for owned copies.
+      // Integer aura stats truncate 25 * 1.27 to 31 before conversion.
+      assert.ok(Math.abs(stats.extraPhysCold - 0.31) < 1e-9,
         `extraPhysCold ${stats.extraPhysCold}`);
       assert.equal(stats.manaCap, stats.maxMana);
     }

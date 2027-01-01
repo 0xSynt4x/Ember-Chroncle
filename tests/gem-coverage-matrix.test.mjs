@@ -4,14 +4,31 @@ import {spawnSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {POB_SUPPORT_GEMS} from '../src/data/pob-support-gem-catalog.mjs';
+import {gem319Rows,gem319Summary} from '../tools/gem-319-audit.mjs';
 
 const matrix = JSON.parse(await readFile(new URL('../work/skill-gem-coverage-matrix.json', import.meta.url), 'utf8'));
+const baseline = JSON.parse(await readFile(new URL('../work/skill-gem-coverage-baseline.json', import.meta.url), 'utf8'));
 const inScope = matrix.rows.filter(row => row.completionStatus === 'in-scope');
 
-test('coverage matrix accounts for all PoB source rows and the frozen current phase', () => {
-  assert.equal(matrix.rows.length, 824); // 822 PoB rows + 2 restored 3.19 ancestral totems
-  assert.equal(new Set(matrix.rows.map(row => row.projectId)).size, 824);
-  assert.deepEqual(matrix.scope.counts, {'in-scope': 526, deferred: 255, 'user-deferred': 1, discarded: 42}); // trap/mine/banner 2026-12-27, ancestral totems restored 2026-12-28
+test('coverage matrix separates retained source inventory from the individual 3.19 boundary gems', () => {
+  const restored=['pob-ancestral-protector','pob-ancestral-warchief',
+    'pob-vaal-ancestral-warchief','pob-support-onslaught'];
+  assert.equal(matrix.rows.length,baseline.rows.length+restored.length);
+  assert.equal(new Set(matrix.rows.map(row => row.projectId)).size,matrix.rows.length);
+  for(const id of restored)assert.ok(matrix.rows.some(row=>row.projectId===id),id);
+  assert.deepEqual(matrix.edition319,gem319Summary);
+  assert.equal(matrix.edition319.source.total,495);
+  assert.equal(matrix.edition319.computedBoundary,429);
+  assert.equal(matrix.edition319.actualAcquirable,429);
+  assert.equal(matrix.edition319.actualShop,393);
+  assert.deepEqual(matrix.edition319.missing,[]);
+  assert.deepEqual(matrix.edition319.outsideBoundary,[]);
+  assert.deepEqual(matrix.edition319.unmappedAcquirable,[]);
+  assert.deepEqual(inScope.map(row=>row.original319?.metadataId).sort(),
+    gem319Rows.filter(row=>row.inBoundary).map(row=>row.metadataId).sort());
+  for(const [status,count] of Object.entries(matrix.scope.counts)){
+    assert.equal(matrix.rows.filter(row=>row.completionStatus===status).length,count,status);
+  }
   assert.equal(matrix.validation.mixedActiveSupportRows, 19);
   assert.deepEqual(matrix.validation.userDeferredEffects, ['Temporal Rift']);
 });

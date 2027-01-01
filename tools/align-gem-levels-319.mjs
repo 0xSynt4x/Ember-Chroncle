@@ -15,13 +15,17 @@ import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {GEM_LEVEL_DATA, GEM_LEVEL_LEGACY_EFFECTS, DAMAGE_BASE, DAMAGE_INCREMENT}
   from '../src/data/gem-level-data.mjs';
 import {POB_ACTIVE_ADAPTERS} from '../src/skills/pob-active-adapters.mjs';
+import {pob319Root} from './pob-319-source.mjs';
+import {gem319Key} from './gem-319-identity.mjs';
 
-const root = process.argv[2];
-assert.ok(root && !root.startsWith('--'), 'Usage: node tools/align-gem-levels-319.mjs <pob-v2.21.1-dir> [--check] [--report]');
+const rootArgument = process.argv[2];
+assert.ok(rootArgument && !rootArgument.startsWith('--'), 'Usage: node tools/align-gem-levels-319.mjs <pob-v2.21.1-dir> [--check] [--report]');
+const root = pob319Root(rootArgument);
 const dataDir = new URL('src/Data/', `file://${root.replace(/\/?$/, '/')}`);
 const skillFiles = (await readdir(new URL('Skills/', dataDir))).filter(f => f.endsWith('.lua')).sort();
 const paths = ['Gems.lua', 'Misc.lua', ...skillFiles.map(f => `Skills/${f}`)];
-const texts = await Promise.all(paths.map(p => readFile(new URL(p, dataDir), 'utf8')));
+const texts = await Promise.all(paths.map(async p =>
+  (await readFile(new URL(p, dataDir), 'utf8')).replaceAll('\r\n', '\n')));
 const sourceHashes = Object.fromEntries(paths.map((p, i) => [
   `PathOfBuilding-dev/src/Data/${p}`, createHash('sha256').update(texts[i]).digest('hex'),
 ]));
@@ -209,23 +213,19 @@ function sourceFieldStatus(parsed, definitionLevelStatus) {
   return status;
 }
 
-// Effect ids and metadata paths were both renamed after 3.19; the gem
-// name is the stable identity across versions.
-const definitionsByName = new Map();
+// Effect ids and metadata paths were renamed after 3.19. Match a gem's
+// normalized name and support role; Barrage exists in both roles.
+const definitionsByKey = new Map();
 for (const definition of definitions.values()) {
-  if (definition.name && !definitionsByName.has(definition.name)) {
-    definitionsByName.set(definition.name, definition);
-  }
+  const key=gem319Key(definition.name,definition.tags.includes('support'));
+  assert.ok(!definitionsByKey.has(key), 'Ambiguous 3.19 gem identity: '+key);
+  definitionsByKey.set(key, definition);
 }
 const aligned = [], kept = [], unresolved = [];
 const output = {};
 for (const [id, entry] of Object.entries(GEM_LEVEL_DATA)) {
-  const RENAMED = {
-    'Holy Sweep': 'Sweep', 'Dark Bargain': 'Dark Pact',
-    'Multiple Projectiles': 'Lesser Multiple Projectiles',
-    'More Duration': 'Increased Duration',
-  };
-  const definition = definitionsByName.get(RENAMED[entry.sourceGem?.name] ?? entry.sourceGem?.name);
+  const support=entry.sourceSkillDefinition?.support??entry.sourceGem?.tags?.includes('support')??false;
+  const definition = definitionsByKey.get(gem319Key(entry.sourceGem?.name,support));
   const skill = definition ? skills.get(definition.effect) : undefined;
   if (!definition || !skill || !parseBlock(skill.block).rows.length) {
     kept.push(`${id} (${entry.effect})`);

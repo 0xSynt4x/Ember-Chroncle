@@ -1,4 +1,5 @@
 import {POB_ELDRITCH_FAMILIES} from '../data/pob-eldritch-data.mjs';
+import {POST_319_ELDRITCH_GROUPS} from '../data/version-exclusions.mjs';
 import {parseLine, rollRange} from './pob-mods.mjs';
 import {SKILLS} from '../skills/skill-data.mjs';
 
@@ -111,9 +112,7 @@ function effectFor(text, group, ranges) {
 const definitions = new Map();
 const pools = new Map();
 for (const [slot, side, group, tiers] of POB_ELDRITCH_FAMILIES) {
-  // Aggravated Bleeding is a 3.25 mechanic (user decision 2026-12-29:
-  // clean residual sources); its eldritch families never roll.
-  if (/AggravateBleed/.test(group)) continue;
+  if (POST_319_ELDRITCH_GROUPS.has(group)) continue;
   if (!tiers.some(([, , weight]) => weight > 0)) continue;
   // Positive weight controls the pool. All siblings remain valid conflict outcomes.
   for (const [index, [id, text, weight]] of tiers.entries()) {

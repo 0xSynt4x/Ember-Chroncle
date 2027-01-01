@@ -141,7 +141,7 @@ test('Swiftbrand frequency and duration channels carry original values', () => {
   ]);
   const bonuses = supportBonuses(s, getStats(s));
   near(bonuses.brand.activationMore, 1.44);
-  near(bonuses.swiftbrand.frequencyPct, .05);
+  near(bonuses.brand.frequencyPct, .05);
   near(bonuses.brandActivationMore, 1.44);
   near(bonuses.brandActivationFrequencyPct, .05);
   near(bonuses.brandAttachedDurationMore, .35);
@@ -154,7 +154,7 @@ test('Swiftbrand frequency and duration channels carry original values', () => {
 
 test('Earthbreaker converts a slam to an ancestor totem', () => {
   assert.deepEqual(TOTEM_SUPPORTS[EARTHBREAKER_ID],
-    {kind: 'ancestor', speedFinal: -30, extraLimit: 0, duration: 12});
+    {kind: 'earthbreaker', speedFinal: -30, extraLimit: 0, duration: 12});
   const level1 = earthbreakerMods(1, 20);
   near(level1.damageMore, .81);
   near(level1.ownerMeleeAreaPct, .10);
@@ -182,7 +182,7 @@ test('Earthbreaker converts a slam to an ancestor totem', () => {
   ], 'warrior');
   const stats = getStats(s);
   assert.equal(stats.deploymentCount, 1);
-  near(stats.deploymentDamageFactor, 1);
+  near(stats.deploymentDamageFactor, 1.1); // Default quality: 20 * 0.5% totem damage.
   near(stats.totemPlacementSpeedPct, .5);
   const bonuses = supportBonuses(s, stats);
   near(bonuses.totem.damagePct, .10);
