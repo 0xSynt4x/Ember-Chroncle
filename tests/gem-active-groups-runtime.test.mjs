@@ -27,6 +27,9 @@ const runtimeFields = [
   // 冷却陷阱 3 充能定版新增的陷阱充能运行态。
   'trapCharges',
   'trapChargeTimer',
+  'cooldownCharges',
+  'cooldownChargeTimer',
+  'cooldownCapacitySeen',
 ].sort();
 
 function makeCharacter({
@@ -97,6 +100,9 @@ function runtimeFor(state, instanceId) {
   assert.ok(Number.isSafeInteger(runtime.storedUses), 'storedUses should be an integer');
   assert.ok(Number.isSafeInteger(runtime.trapCharges), 'trapCharges should be an integer');
   assert.ok(Number.isFinite(runtime.trapChargeTimer), 'trapChargeTimer should be numeric');
+  assert.ok(Number.isSafeInteger(runtime.cooldownCharges), 'cooldownCharges should be an integer');
+  assert.ok(Number.isFinite(runtime.cooldownChargeTimer), 'cooldownChargeTimer should be numeric');
+  assert.ok(Number.isSafeInteger(runtime.cooldownCapacitySeen), 'cooldownCapacitySeen should be an integer');
   assert.ok(['mana', 'life', 'none'].includes(runtime.reservationPool));
   return runtime;
 }
@@ -193,7 +199,13 @@ test('同拍动作按装备部位、孔位和连组起始孔排序，并逐个�
   }
 
   const oneCastCost = gemManaCost('heavy', 1);
-  state.mana = oneCastCost + 0.01;
+  // Regeneration happens before actions; include that tick and on-hit
+  // recovery in the budget instead of accidentally funding two casts.
+  const stats = getStats(state);
+  state.mana = 0.01;
+  const available = state.mana + stats.manaRegen * .25;
+  assert.ok(available >= oneCastCost &&
+    available + stats.manaPerHit < oneCastCost * 2);
   advanceGame(state, 0.25);
 
   assert.deepEqual(runtimes.map(runtime => runtime.castCount), [0, 0, 1]);
@@ -326,7 +338,7 @@ test('辅助效果只作用于同组且符合 PoE 技能类型的主动', () => 
   assert.equal(isolatedHit.manaSpent, bareSecondHit.manaSpent);
 });
 
-test('保存读取保留八字段运行态，离线结算与在线推进一致并共用单敌人', () => {
+test('保存读取保留当前运行态，离线结算与在线推进一致并共用单敌人', () => {
   const {state, instances} = makeCharacter({
     primarySkillId: 'fireball',
     layouts: {weapon: {colors: ['白', '白'], groups: [[0, 1]]}},
@@ -368,7 +380,7 @@ test('保存读取保留八字段运行态，离线结算与在线推进一致�
   assert.ok(online.enemy.directDamage > 0, 'active groups should damage the current enemy');
 });
 
-test('地面与尸体技能可释放，缺尸体时使用当前区域普通怪生命值', () => {
+test('尸体爆炸须装备亵渎，尸体生命使用当前区域普通怪生命值', () => {
   const ground = makeCharacter({
     classId: 'warrior',
     seed: 702,
@@ -390,8 +402,8 @@ test('地面与尸体技能可释放，缺尸体时使用当前区域普通怪�
   const highArea = structuredClone(corpseAction.state);
   lowArea.zoneId = 0;
   lowArea.highestZone = Math.max(0, lowArea.highestZone);
-  highArea.zoneId = 1;
-  highArea.highestZone = 1;
+  highArea.zoneId = 10;
+  highArea.highestZone = 10;
   assert.equal(lowArea.allies.corpseProfile, null);
   assert.equal(highArea.allies.corpseProfile, null);
 
@@ -408,7 +420,30 @@ test('地面与尸体技能可释放，缺尸体时使用当前区域普通怪�
 
   assert.equal(lowHit.runtime.castCount, 1);
   assert.equal(highHit.runtime.castCount, 1);
-  assert.ok(lowHit.damage > 0, 'the corpse skill should remain usable with no corpse present');
-  assert.ok(highHit.rawDamage > lowHit.rawDamage,
-    'the virtual corpse explosion should use the larger current-area ordinary-monster life');
+  assert.ok(lowHit.damage > 0, 'Detonate Dead retains its spell portion without a corpse');
+  assert.equal(highHit.rawDamage, lowHit.rawDamage,
+    'without Desecrate no corpse explosion scales with area life');
+  assert.equal(lowArea.enemy.virtualCorpsesConsumed ?? 0, 0);
+  assert.equal(highArea.enemy.virtualCorpsesConsumed ?? 0, 0);
+
+  for (const state of [lowArea, highArea]) {
+    const helmet = generateItem(state, 1, 'normal', 'helmet');
+    helmet.sockets = createSocketLayout(['白'], [[0]]);
+    state.equipment.helmet = helmet;
+    const desecrate = createGemInstance(state, 'pob-desecrate');
+    const result = socketGemInstance(state, {
+      itemId: helmet.id, socketIndex: 0, instanceId: desecrate.id,
+    });
+    assert.ok(result.ok, result.message);
+  }
+  const lowExplosion = releaseOnly(lowArea, corpseAction.instances,
+    lowArea.gemInstances[instanceId]);
+  const highExplosion = releaseOnly(highArea, highEntries,
+    highArea.gemInstances[instanceId]);
+  assert.equal(lowArea.lastHit.activeSegmentPart, 'corpse-explosion');
+  assert.equal(highArea.lastHit.activeSegmentPart, 'corpse-explosion');
+  assert.equal(lowArea.enemy.virtualCorpsesConsumed, 1);
+  assert.equal(highArea.enemy.virtualCorpsesConsumed, 1);
+  assert.ok(highExplosion.rawDamage > lowExplosion.rawDamage,
+    'with Desecrate the explosion reads the larger current-area ordinary-monster life');
 });

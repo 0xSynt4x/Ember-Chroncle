@@ -28,7 +28,7 @@ test('formats each final attribute value through the provided callback',()=>{
 
 test('character panel appends the current final attributes without changing panel order',()=>{
   const app=readFileSync(new URL('../src/app.mjs',import.meta.url),'utf8');
-  const characterMarkup=app.slice(app.indexOf('function characterMarkup(){'),app.indexOf('function renderCharacterPage(){'));
+  const characterMarkup=app.slice(app.indexOf('function characterMarkup('),app.indexOf('function renderCharacterPage('));
   const renderCreation=app.slice(app.indexOf('function renderCreation(){'),app.indexOf('function shell(){'));
   const showHelp=app.slice(app.indexOf('function showHelp(){'),app.indexOf('function act('));
   const talentView=readFileSync(new URL('../src/ui/talent-view.mjs',import.meta.url),'utf8');

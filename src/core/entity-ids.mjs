@@ -135,24 +135,21 @@ function renameOwnGemState(state,oldId,newId){
   };
   rekey(state.gemRuntime);
   rekey(state.pobActiveSkillState);
+  rekey(state.arcaneSurgeSpentByInstance);
   if(state.activeGemInstanceId===oldId)state.activeGemInstanceId=newId;
   if(state.vaalCastInstanceId===oldId)state.vaalCastInstanceId=newId;
   for(const instance of asArray(state.deployments?.instances))
     if(isObject(instance)&&instance.sourceId===oldId)instance.sourceId=newId;
   const enemy=state.enemy;
   if(isObject(enemy)){
-    for(const timer of asArray(enemy.timers))if(isObject(timer)&&timer.instanceId===oldId)timer.instanceId=newId;
-    for(const queued of asArray(enemy.queue))if(isObject(queued)&&queued.instanceId===oldId)queued.instanceId=newId;
-    if(isObject(enemy.ailments))for(const [key,ailment] of Object.entries(enemy.ailments)){
+    for(const field of ['activeTimers','activeQueue','activeEvents','triggeredSkills'])
+      for(const action of asArray(enemy[field]))
+        if(isObject(action)&&action.instanceId===oldId)action.instanceId=newId;
+    for(const ailment of asArray(enemy.ailments)){
       if(!isObject(ailment)||ailment.instanceId!==oldId)continue;
       ailment.instanceId=newId;
       if(typeof ailment.key==='string'&&ailment.key.startsWith(`${oldId}:`))
         ailment.key=`${newId}:${ailment.key.slice(oldId.length+1)}`;
-      if(key.startsWith(`${oldId}:`)){
-        const nextKey=`${newId}:${key.slice(oldId.length+1)}`;
-        if(!Object.hasOwn(enemy.ailments,nextKey))enemy.ailments[nextKey]=ailment;
-        delete enemy.ailments[key];
-      }
     }
   }
   for(const unit of asArray(state.allies?.units))if(isObject(unit)){

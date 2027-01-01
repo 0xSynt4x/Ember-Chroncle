@@ -37,7 +37,7 @@ test('通货+赛季库存全角色通用：A 存入 B 看得到，B 花掉 A 同
   store.save(idB, bLoaded);
   const aLoaded = store.load(idA);
   assert.equal(aLoaded.currency.chaos, 30, '同一份通货账，不是副本');
-  assert.equal(aLoaded.league.oils.golden, 0);
+  assert.equal(aLoaded.league.oils.golden ?? 0, 0, '空库存按稀疏结构保存');
   assert.deepEqual(aLoaded.league.disabledEncounters, ['essence'],
     '角色偏好保留在本角色');
 });

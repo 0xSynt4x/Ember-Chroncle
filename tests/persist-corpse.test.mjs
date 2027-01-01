@@ -215,6 +215,7 @@ test('存档：有亵渎钳制区间、无亵渎清零，将军战士记录可�
   const {state, instances} = setup(['pob-generals-cry', 'heavy', 'pob-desecrate']);
   forceCast(state, instances[0]);
   state.enemy.hp = state.enemy.maxHp = 1000;
+  state.enemy.pack.lastHp = 1000;
   const saved = JSON.parse(serializeGame(state));
   saved.allies.corpses = 999;
   const loaded = deserializeGame(JSON.stringify(saved));

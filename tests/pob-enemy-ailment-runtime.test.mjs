@@ -90,9 +90,9 @@ test('Cold Mastery freeze duration adds freeze duration to elemental duration wh
   hitOnce(control);
   hitOnce(state);
   near(control.enemy.frozen, .8);
-  near(control.enemy.stun, .8);
+  near(control.enemy.stun, 0);
   near(state.enemy.frozen, 1.4);
-  near(state.enemy.stun, 1.4);
+  near(state.enemy.stun, 0);
   // Ice Shot's handwritten fixed chill was removed (no chill-strength
   // model yet), so neither hit chills; freeze duration is unaffected.
   near(control.enemy.chillTime, 0);
@@ -100,11 +100,11 @@ test('Cold Mastery freeze duration adds freeze duration to elemental duration wh
 
   const resumed = reload(state);
   near(resumed.enemy.frozen, 1.4);
-  near(resumed.enemy.stun, 1.4);
+  near(resumed.enemy.stun, 0);
   dropFreezeMastery(resumed, 581);
   hitOnce(resumed);
   near(resumed.enemy.frozen, 1.15);
-  near(resumed.enemy.stun, 1.15);
+  near(resumed.enemy.stun, 0);
   near(resumed.enemy.chillTime, 0);
 
   const offline = reload(state), online = structuredClone(offline);
@@ -161,14 +161,14 @@ test('stacked real freeze-duration passives and unique ailments survive saves be
   near(stats.freezeDurationPct, .6);
   hitOnce(state);
   near(state.enemy.frozen, 2.65);
-  near(state.enemy.stun, 2.65);
+  near(state.enemy.stun, 0);
   const resumed = reload(state);
   near(resumed.enemy.frozen, 2.65);
-  near(resumed.enemy.stun, 2.65);
+  near(resumed.enemy.stun, 0);
   resumed.stunTimer = 1;
   advanceGame(resumed, .25);
   near(resumed.enemy.frozen, 2.4);
-  near(resumed.enemy.stun, 2.4);
+  near(resumed.enemy.stun, 0);
   const invalid = structuredClone(state);
   invalid.enemy.frozen = 1e7 + 1;
   assert.throws(() => reload(invalid), /敌人冰冻时间无效/);

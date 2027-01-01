@@ -5,6 +5,7 @@ import {chargeForManaSpent} from './charges.mjs';
 import {chargeManaFlask,recoverManaFlask} from './mana-flask.mjs';
 import {noteManaSpent} from './elder-shaper.mjs';
 import {flaskBase,flaskChargesMax} from '../items/flasks.mjs';
+import {monsterModEffects} from './monster-mods.mjs';
 
 // PoB 3.29, Modules/Data.lua: WardRechargeDelay. Independent of the guard tactic.
 export const WARD_DELAY = 2;
@@ -273,7 +274,8 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,
   // Infractem / Replica Infractem / Mindspiral / Deidbell restrictions.
   const leechBlocked=r.cannotLeechOnLowLife&&!r.chaosImmune&&
     s.playerHp<=(r.fullLife||0)/2;
-  const lifeBlocked=r.cannotLeechLife||leechBlocked;
+  const monster=monsterModEffects(s.enemy);
+  const lifeBlocked=r.cannotLeechLife||leechBlocked||monster.cannotBeLifeLeeched;
   let lifeRate=lifeBlocked?0:
     criticalHit&&r.cannotLeechFromCrits?0:r.lifeLeech+r.physicalLifeLeech*physicalShare;
   if(criticalHit&&!r.cannotLeechFromCrits&&!lifeBlocked)lifeRate+=r.lifeLeechOnCrit||0;
@@ -282,8 +284,8 @@ export function drainHit(s,r,damage,physicalShare=0,breakdown,criticalHit=false,
     r.manaLeech+r.physicalManaLeech*physicalShare;
   const esOverleech=r.leechOverleech||r.immortalAmbition;
   if(s.barrier>=r.barrierMax&&!esOverleech)s.leech.energyShield=[];
-  let energyShieldRate=(s.barrier<r.barrierMax||esOverleech)?(r.energyShieldLeech||0)+(r.spellEnergyShieldLeech||0):0;
-  if((s.barrier<r.barrierMax||esOverleech)&&breakdown)for(const type of ['fire','cold','lightning','chaos'])energyShieldRate+=(r[type+'EnergyShieldLeech']||0)*(breakdown[type+'Share']||0);
+  let energyShieldRate=!monster.cannotBeEsLeeched&&(s.barrier<r.barrierMax||esOverleech)?(r.energyShieldLeech||0)+(r.spellEnergyShieldLeech||0):0;
+  if(!monster.cannotBeEsLeeched&&(s.barrier<r.barrierMax||esOverleech)&&breakdown)for(const type of ['fire','cold','lightning','chaos'])energyShieldRate+=(r[type+'EnergyShieldLeech']||0)*(breakdown[type+'Share']||0);
   if(!damage||(!lifeRate&&!manaRate&&!energyShieldRate))return;
   // Instant leech share (Bloodseeker leechInstantPct / Nametaker
   // instantLeechPct): that share of the life rate heals immediately.

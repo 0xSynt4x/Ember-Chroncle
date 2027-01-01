@@ -12,6 +12,8 @@ import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {prepareSupportSockets} from './support-fixtures.mjs';
 import {equippedGemGroups} from '../src/skills/gem-loadout.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const POB_ID=39657;
 const NODE=TREE_NODES.find(node=>node.pobId===POB_ID);
@@ -41,9 +43,17 @@ function encounter({classId='templar',skillId='heavy',weaponType='sceptre',suppo
   }
   // The swapped-in weapon has no sockets yet; prepare the linked group
   // first so the skill/support actions have somewhere to socket into.
+  state.skillId=skillId;
   prepareSupportSockets(state,Math.max(1,supports.length));
   act(state,'skill',{skillId});
   for(const id of supports)act(state,'support',{id});
+  if(skillId==='summon-zombie'){
+    const helmet=generateItem(state,1,'normal','helmet');
+    helmet.sockets=socketLayoutWithMainLink(['白']);state.inventory.push(helmet);
+    act(state,'equip',{id:helmet.id,slot:'helmet'});
+    const desecrate=createGemInstance(state,'pob-desecrate',{level:1});
+    act(state,'gem-socket',{slot:'helmet',index:0,id:desecrate.id});
+  }
   const stats=getStats(state);
   state.playerHp=stats.maxHp;
   state.mana=stats.manaCap;
@@ -131,7 +141,8 @@ test('ranged attack stuns and minion freeze do not qualify as melee damage stuns
   const minion=encounter({skillId:'summon-zombie',supports:['added-cold']});
   minion.seed=1;
   advanceGame(minion,15);
-  assert.ok(minion.enemy.stun>0,'a minion cold hit freezes and stuns the enemy');
+  assert.ok(minion.enemy.frozen>0,'a minion cold hit freezes the enemy');
+  assert.equal(minion.enemy.stun,0,'a freeze is not a damage stun');
   assert.equal(minion.recent.stunEnemy,undefined,'the minion did not create a player melee stun event');
   assert.equal(minion.charges.stats.generated,0);
 });

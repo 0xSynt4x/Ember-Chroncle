@@ -84,7 +84,7 @@ test('修改内置命名保存进玩家库，切换/编辑/读档/删除全通',
     {action: 'select-custom', id}).ok, false);
 });
 
-test('导入未给名自动命名进库；旧存档当前自定义收进库', () => {
+test('导入未给名自动命名进库；旧存档无库引用直接拒绝', () => {
   const s = createGame('witch', 72);
   perform(s, 'lootFilter', {action: 'import',
     text: 'Hide\n\tRarity Normal\n', copyOf: null});
@@ -97,10 +97,7 @@ test('导入未给名自动命名进库；旧存档当前自定义收进库', ()
   delete raw.lootFilterLibrary;
   raw.lootFilter = {enabled: true, text: 'Hide\n\tRarity Rare\n',
     preset: null, copyOf: null};
-  const loaded = deserializeGame(JSON.stringify(raw));
-  assert.equal(loaded.lootFilterLibrary.length, 1);
-  assert.equal(loaded.lootFilter.name, '导入过滤器');
-  assert.equal(loaded.lootFilter.customId, loaded.lootFilterLibrary[0].id);
+  assert.throws(() => deserializeGame(JSON.stringify(raw)), /过滤器缺少玩家库引用/);
 });
 
 test('读档校验：库条目重名/选用指向不存在条目拒绝', () => {

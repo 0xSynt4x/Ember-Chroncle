@@ -1,4 +1,5 @@
 import {loseResources} from '../combat/survival.mjs';
+import {monsterAilmentMagnitude} from '../combat/monster-ailments-319.mjs';
 
 // Ground buffs, single-target equivalent (no positioning in this game).
 // Ground bodies and standing-on-ground conditions are permanent whenever
@@ -52,12 +53,11 @@ export function groundActive(s, kind) {
 
 // Chilled-ground chill magnitude from final stats (support chill
 // effect merges after applyGroundStats, so consumption recomputes).
-export function groundChillMagnitude(stats) {
+export function groundChillMagnitude(stats,enemy) {
   if (!stats?.enemyChilledGround) return 0;
-  return Math.min(stats.chillMaxEffect || .3,
-    CHILLED_GROUND_CHILL * (1 + (stats.nonDamagingAilmentEffect || 0)
+  return monsterAilmentMagnitude(enemy,'chill',CHILLED_GROUND_CHILL,(stats.nonDamagingAilmentEffect || 0)
       + (stats.chillEffectPct || 0)
-      + (stats.chilledGroundEffectPct || 0)));
+      + (stats.chilledGroundEffectPct || 0),stats.chillMaxEffect||.3);
 }
 
 // Apply active ground effects into a stats object being built by getStats.
@@ -131,10 +131,7 @@ export function applyGroundStats(s, result) {
       || result.chilledFlaskGround
       || groundActive(s, 'chilled')) {
     result.enemyChilledGround = 1;
-    result.groundChillMagnitude = Math.min(result.chillMaxEffect || .3,
-      CHILLED_GROUND_CHILL * (1 + (result.nonDamagingAilmentEffect || 0)
-        + (result.chillEffectPct || 0)
-        + (result.chilledGroundEffectPct || 0)));
+    result.groundChillMagnitude = groundChillMagnitude(result,s.enemy);
   }
   // Shocked ground body: 15% increased damage taken, additive in the
   // increased-taken pool with shock itself (original stacking).

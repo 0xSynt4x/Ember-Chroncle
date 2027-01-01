@@ -1,5 +1,11 @@
 # PoB 主动技能石运行时审计
 
+> 历史审计，记录全量新版源目录早期的 516 条主动记录与候选缺口；
+> 不代表当前 3.19 获取范围或剩余未接入数量。源目录与运行时此后已多次
+> 调整，现行统计见 [边界总账](../docs/边界.md) 与
+> [规则复用收口记录](单会话规则复用收口计划.md)。下文 `work/` 证据为
+> 当时本地生成物，不是 fresh clone 必备文件。
+
 审计目录的 516 条 category=active 记录。完整逐 ID 证据、运行时映射与缺口见 [pob-active-runtime-audit.json](../work/pob-active-runtime-audit.json)。JSON rows 中每个目录 ID 恰好一次。
 
 ## 覆盖与分类

@@ -36,7 +36,7 @@ test('hover card has no socket board; detail modal keeps it, no socket-count tex
   assert.ok(detail.includes('gem-link-bar gem-link-h'), 'link bar drawn');
   assert.ok(detail.includes('gem-disc'), 'socketed gem drawn');
   assert.ok(!detail.includes('title='), 'detail board has no native title');
-  assert.match(detail, /aria-label="插槽：分裂箭 等级\d+、/, 'socketed gem named in board label');
+  assert.match(detail, /aria-label="插槽：燃烧箭矢 等级\d+、/, 'socketed gem named in board label');
 });
 
 test('bag/stash cell, equipped doll and loot card overlay sockets on the icon', () => {
@@ -302,10 +302,11 @@ test('duplicate gem reference renders once filled, rest visible and clearable', 
   const cleared2 = unsocketGemInstance(s, {itemId: 'dup-helmet', socketIndex: 1});
   assert.equal(cleared2.ok, true, cleared2.message);
   assert.deepEqual(helmet.sockets.gemIds, [gemId, null, null, null]);
-  // Overlay socket border stays thick enough to read on dark art.
+  // The ring scales with the board instead of eating the gem's area
+  // at small cell sizes; the ring keeps its share of a grid cell.
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.socket-overlay \.gem-socket\{border-width:3px/,
-    'overlay socket border 3px');
+  assert.match(css, /\.gem-socket\{[^}]*border:calc\(var\(--sock\)\/24\) solid/,
+    'socket ring shares the board scale');
 });
 
 // Regression (2026-12-31 user report, dropped gear + Alt, hand

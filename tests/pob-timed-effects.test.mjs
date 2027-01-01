@@ -130,7 +130,7 @@ test('卸下召唤宝石后撤销其来源并清除召唤物', () => {
   assert.equal(summon.definitionId, 'summon');
   act(s, 'gem-unsocket', {slot:'weapon', index:0});
   assert.equal(s.equipment.weapon.sockets.gemIds[0], null);
-  assert.equal(s.skillId, 'fireball', '卸下后主技能投影切换为角色默认技能');
+  assert.equal(s.skillId, null, '卸下最后一颗主动宝石后不回退到默认技能');
   assert.equal(s.allies.sourceSkillId, s.skillId, '召唤来源随装备主技能变化');
   advanceGame(s, .25);
   const unequipped = getStats(s);
@@ -225,8 +225,10 @@ test('死亡立即重置结界、近期事件和自动召唤物，复苏存档�
   s.enemy.damage = 1e6;
   swing(s);
   assert.equal(s.deaths, 1);
-  assert.ok(s.recovery > 0);
   for (const state of [s, reload(s)]) {
+    assert.equal(state.recovery, 0, '首个剧情区在营火立即复苏');
+    assert.equal(state.running, false);
+    assert.equal(state.playerHp, getStats(state).maxHp);
     assert.equal(state.wardBrokenUntil, 0);
     assert.deepEqual(state.recent, {});
     assert.equal(state.allies.convocationAt, undefined);

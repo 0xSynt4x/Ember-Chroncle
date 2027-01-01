@@ -1,4 +1,5 @@
 import {AILMENT_RULES,createAilmentModel,applyAilment,advanceAilments,validateAilments} from '../combat/ailment-rules.mjs';
+import {monsterModEffects} from '../combat/monster-mods.mjs';
 
 // Impale (穿刺) and Withered (枯萎) only. The invented mark kinds
 // (破甲/灼烧/易碎/衰弱 and the mark-gem 枯萎) were removed with their
@@ -22,7 +23,7 @@ export function applyPlayerWither(e,duration=2,stats){
   if(!e)return 0;
   const current=e.playerWither?.remaining>0?e.playerWither.stacks:0;
   e.playerWither={stacks:Math.min(15,current+1),
-    remaining:duration*(1+(stats?.witherDurationPct||0))};
+    remaining:duration*Math.max(0,1+(stats?.witherDurationPct||0)+monsterModEffects(e).witherDurationPct)};
   return e.playerWither.stacks;
 }
 const puncture = AILMENT_RULES.puncture;
@@ -92,7 +93,7 @@ export function applyMinionWither(e,chance,rng,duration){
   if(!e||!(chance>0))return false;
   const target={ailments:e.minionWither?[e.minionWither]:[]};
   if(!applyAilment(target,'wither',model,{boss:!!e.isBoss,random:rng,chance,
-    ...(duration?{duration}:{})}))return false;
+    duration:(duration??model.wither.duration)*Math.max(0,1+monsterModEffects(e).witherDurationPct)}))return false;
   if(target.ailments[0])e.minionWither=target.ailments[0];
   else delete e.minionWither;
   return true;

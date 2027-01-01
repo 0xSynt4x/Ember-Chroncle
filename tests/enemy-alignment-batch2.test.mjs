@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {incoming,incomingParts,outgoing,strike,enemyDefense,enemyHitChannels,expectedIncoming}
   from '../src/combat/defense.mjs';
 import {mitigateDamage} from '../src/combat/mitigation.mjs';
-import {monsterModEffects,empoweredElement} from '../src/combat/monster-mods.mjs';
+import {monsterModEffects} from '../src/combat/monster-mods.mjs';
+import {monsterElementalAffinity} from '../src/combat/monster-dynamic-319.mjs';
 import {createGame} from '../src/core/engine.mjs';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} ≠ ${b}`);
@@ -36,12 +37,13 @@ test('overwhelm 扣总物理减伤（护甲+额外封顶 75% 之后）',()=>{
 
 test('敌抗上限 75% 先封顶再穿透，100% 不再免疫',()=>{
   const s=state();
-  const e=foe({monsterMods:['flameweaver','empowered-elements']});
-  // 抗火 = 50+30=80，封顶 75；穿透 10 → 有效 65%，打 35。
-  near(outgoing(s,e,100,{fire:1},undefined,{firePenetration:.1}),35);
+  const e=foe({monsterMods:['flameweaver']});
+  const overcap={mapMonsterResist:.3};
+  // 抗火 = 词缀50+地图30=80，封顶75；穿透10后打35。
+  near(outgoing(s,e,100,{fire:1},undefined,{...overcap,firePenetration:.1}),35);
   // 无穿透封顶 75 打 25；持续伤害同封顶、穿透不生效。
-  near(outgoing(s,e,100,{fire:1},undefined,{}),25);
-  near(outgoing(s,e,100,null,'ignite',{firePenetration:.1}),25);
+  near(outgoing(s,e,100,{fire:1},undefined,overcap),25);
+  near(outgoing(s,e,100,null,'ignite',{...overcap,firePenetration:.1}),25);
   // mitigation 层同顺序：抗 100 封顶 75 再穿透 10 → 65。
   near(mitigateDamage({damageParts:{fire:100},
     defenses:{resistance:{fire:1},resistCap:.75},penetration:{fire:.1}}).total,35);
@@ -122,31 +124,27 @@ test('钢铁灌注 overwhelm 消费到玩家承伤，减伤回 3.19 的 30%',()=
     lightningResistance:0,chaosResistance:0};
   s.enemy=foe({});
   near(incoming(s,r,100,false,false),50);
-  // overwhelm 10% 从总物理减伤扣：50%→40%，承伤 60。
+  // 钢铁还提高40%物理伤害；压倒后承伤 100×1.4×(1-.4)=84。
   s.enemy=foe({monsterMods:['steel-infused']});
-  near(incoming(s,r,100,false,false),60);
+  near(incoming(s,r,100,false,false),84);
 });
 
-test('元素强化 +30 全元素抗，附加元素按遭遇稳定且非恒火',()=>{
+test('元素强化按四秒五属性循环，抗性不凭空增加',()=>{
   const s=state();
   const d=enemyDefense(s,foe({monsterMods:['empowered-elements']}),{});
-  near(d.resistance.fire,.3);near(d.resistance.cold,.3);
-  near(d.resistance.lightning,.3);near(d.resistance.chaos,0);
+  near(d.resistance.fire,0);near(d.resistance.cold,0);
+  near(d.resistance.lightning,0);near(d.resistance.chaos,0);
   const fx=monsterModEffects({monsterMods:['empowered-elements']});
-  near(fx.extraRandomElement,1);
+  near(fx.extraRandomElement,0);
   assert.deepEqual(fx.extraAs,{});
-  // 不同遭遇能滚出不同元素，且同一遭遇稳定。
-  const seen=new Set();
-  for(let i=0;i<60;i++){
-    const e=foe({name:'怪'+i,startedAt:i,monsterMods:['empowered-elements']});
-    seen.add(empoweredElement(e));
-    assert.equal(empoweredElement(e),empoweredElement({...e}));
-  }
-  assert.ok(seen.size>=2,[...seen].join(','));
-  // 承伤里附加元素落到所选元素通道（法术部分），总量 100 物理+100 元素。
-  s.enemy=foe({name:'元素怪',startedAt:3,monsterMods:['empowered-elements']});
+  s.enemy=foe({name:'元素怪',startedAt:10,monsterMods:['empowered-elements']});
   const r={reduction:0,fireResistance:0,coldResistance:0,
     lightningResistance:0,chaosResistance:0};
   const parts=incomingParts(s,r,100,false,false);
   near(parts.attack,100);near(parts.spell,100);
+  assert.equal(monsterElementalAffinity(s.enemy,s.elapsed),'fire');
+  s.elapsed+=12;
+  assert.equal(monsterElementalAffinity(s.enemy,s.elapsed),'physical');
+  const physical=incomingParts(s,r,100,false,false);
+  near(physical.attack,160);near(physical.spell,0);
 });

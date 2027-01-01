@@ -226,9 +226,12 @@ function attackSegments(action) {
       * (t.fifth ? more(stats['molten_strike_every_5th_attack_projectiles_damage_+%_final']) : 1);
     // Lightning Strike / Frost Blades projectiles travel past the melee
     // target; Molten Strike balls and Volcanic Fissure projectiles erupt
-    // around it and may repeatedly hit it (repeatableVolleys).
+    // around it and may repeatedly hit it (repeatableVolleys). Vaal
+    // Lightning Strike's orb pulses also damage the attached enemy (3.19
+    // act_dex.lua description): the first projectile hits the leader,
+    // while extra projectiles still go to distinct pack members.
     const pastMelee = effectId.startsWith('LightningStrike') || effectId.startsWith('FrostBlades')
-      || effectId === 'VaalLightningStrike';
+      || effectId === 'VaalLightningStrike' && !context.activation;
     volleys(action, {scale, projectile:true, ...(pastMelee ? {scope:'distinct'} : {})});
     return;
   }
@@ -832,7 +835,7 @@ export function emitSegments(action) {
   if (effectId === 'VaalFlickerStrike') events.push({kind:'sum-wounds', count:topology.repeats});
   if (stats.trauma_strike_self_damage_per_trauma) {
     state.trauma = (context.trauma ?? 0) + 1;
-    events.push({kind:'trauma', duration:stats.boneshatter_trauma_base_duration_ms / 1000,
+    events.push({kind:'trauma', duration:stats.trauma_base_duration_ms / 1000,
       selfDamage:state.trauma * stats.trauma_strike_self_damage_per_trauma});
     if (state.trauma >= stats.lose_all_trauma_at_X_trauma) state.trauma = 0;
   }

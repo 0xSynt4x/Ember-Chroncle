@@ -151,7 +151,7 @@ for(const [index,[id,adapter]] of Object.entries(POB_ACTIVE_ADAPTERS).entries())
   });
 }
 
-test('source weapon damage effectiveness scales attack skills without flat source hit rows',()=>{
+test('source weapon effectiveness and native added damage follow the attack source rows',()=>{
   for(const [id,seed] of [['pob-lacerate',912]]) {
   const state=createGame('scion',seed);
   state.level=100;
@@ -167,8 +167,8 @@ test('source weapon damage effectiveness scales attack skills without flat sourc
   const skill=pobRuntimeSkill(id);
   const stats=getStats(state);
   const source=nativeSkillDamage(state,skill,stats);
-  assert.equal(source.hit,null);
-  assert.equal(source.weaponMultiplier,GEM_LEVEL_DATA[id].sourceLevelRows[0].sourceFields.baseMultiplier);
+  assert.equal(source.hit,sourceHit(id,1),'Lacerate includes its 3.19 native added physical damage');
+  assert.equal(source.weaponMultiplier,1,'the level-one source omits a weapon multiplier and uses the base 100%');
   assert.equal(stats.skillMultiplier,gemDamageMultiplier(state,id,stats));
   assert.ok(stats.typedDamage>0);
   const unscaledHitBase=stats.damage*gemDamageMultiplier(state,id,stats)*skill.power;
@@ -205,12 +205,16 @@ test('delayed Vaal Fireball segments resume from a save without another paid cas
   advanceGame(state,.25);
   assert.equal(runtime.castCount,1);
   assert.ok(state.enemy.activeQueue?.length,'the fireball cast schedules its delayed projectile segments');
-  const hpAtSave=state.enemy.hp;
+  runtime.cooldownRemaining=100;
+  runtime.vaalBaseCooldownRemaining=100;
+  runtime.actionTimer=0;
+  const nextAtSave=state.enemy.activeQueue[0].next;
   const castCountAtSave=runtime.castCount;
   const restored=deserializeGame(serializeGame(state));
-  advanceGame(state,.25);
-  advanceGame(restored,.25);
-  assert.ok(state.enemy.hp<hpAtSave,'the original encounter resolves delayed projectiles');
+  advanceGame(state,1);
+  advanceGame(restored,1);
+  assert.ok(state.enemy.activeQueue[0].next>nextAtSave,
+    'delayed distinct-target projectiles advance without shotgunning the leader');
   assert.equal(restored.enemy.hp,state.enemy.hp,'saved and live delayed hits settle identically');
   assert.equal(gemRuntimeFor(restored,instance.id).castCount,castCountAtSave,'delayed hits do not cast or pay again');
   assert.deepEqual(restored.pobActiveSkillState,state.pobActiveSkillState,'source state remains instance-bound');
@@ -232,7 +236,7 @@ test('Orb of Storms uses its source interval timer without another paid cast',()
   assert.equal(gemRuntimeFor(restored,instance.id).castCount,castsAtPlacement,'restored timer hits do not count as casts');
   const corrupt=JSON.parse(serializeGame(state));
   corrupt.enemy.activeTimers[0].interval=0;
-  assert.throws(()=>deserializeGame(corrupt),'invalid active timer fields must be rejected');
+  assert.throws(()=>deserializeGame(JSON.stringify(corrupt)),/主动技能/,'invalid active timer fields must be rejected');
 });
 
 test('Blade Vortex delayed hits keep their blade count and resume from a save',()=>{

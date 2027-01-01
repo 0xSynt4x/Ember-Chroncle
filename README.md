@@ -6,7 +6,7 @@
 
 ## 启动
 
-需要 Node.js，建议使用当前 LTS 版本。常规启动与测试使用 Node 内置模块，无需先安装 npm 依赖。
+需要 Node.js，建议使用当前 LTS 版本；浏览器使用近期版本的 Edge 或 Chrome（界面使用容器查询和 Popover 等特性）。常规启动与测试使用 Node 内置模块，无需先安装 npm 依赖。
 
 ```sh
 npm start
@@ -38,7 +38,7 @@ npm test
 node --test tests/gem-acquisition-319.test.mjs tests/berserk-319.test.mjs
 ```
 
-完整数据检查需要下文所列的外部源快照；运行应用及普通运行时测试使用仓库内的生成数据。定向回归通过不代表全项目测试通过，验收范围与结果见[规则复用收口记录](plan/单会话规则复用收口计划.md)。
+完整数据检查需要下文所列的外部源快照；运行应用及普通运行时测试使用仓库内的生成数据。`npm run check` 只执行 `tools/check.mjs` 中登记的检查，并不覆盖所有导入器。最新验证范围与未完成项见 [progress.md](progress.md)，定向回归通过不代表全项目测试通过。
 
 模拟与平衡脚本为开发工具：
 
@@ -61,7 +61,7 @@ npm run build:single
 node scripts/build-single.mjs --esbuild <esbuild路径>
 ```
 
-HTTP 地址与单文件入口的浏览器存储互相隔离。验证构建产物时使用独立测试角色，覆盖新建、保存、读取、导出导入以及断网重开；当前格式不承诺兼容旧版数据。
+HTTP 地址与单文件入口的浏览器存储互相隔离。验证构建产物时使用独立测试角色，覆盖新建、保存、读取、导出导入以及断网重开；写入、读取与导入统一按当前存档结构校验，不提供旧版迁移。
 
 ## 代码结构
 
@@ -77,6 +77,8 @@ HTTP 地址与单文件入口的浏览器存储互相隔离。验证构建产物
 | `scripts/`、`tests/` | 本地服务、构建、模拟与自动化测试 |
 | `docs/`、`plan/` | 项目边界、说明与分批实施记录 |
 
+存读入口在 `src/core/character-store.mjs` 与 `src/core/engine.mjs`；装备需求和预览计算复用引擎上下文。装备展示共用 `paper-doll.mjs`、`socket-board.mjs` 与 `equipment-hover.mjs`，同页物品变更由 `dom-patch.mjs` 保留未变化的节点；这些界面模块均位于 `src/ui/`。
+
 ## 数据来源与重建
 
 生成数据已随源码提交。导入不等于开放获取，也不等于每条机制都已实现；版本排除集中在 `src/data/version-exclusions.mjs`，宝石原版目录与获取审计分别见 `src/data/gem-319-catalog.mjs`、`tools/gem-319-audit.mjs`。
@@ -84,6 +86,7 @@ HTTP 地址与单文件入口的浏览器存储互相隔离。验证构建产物
 - **宝石目录与数值**：固定 PoB `v2.21.1`。默认读取 `output/PathOfBuilding-2.21.1`，也可设置 `POB_319_ROOT` 或追加 `--pob-319=<源码目录>`。导入器校验 12 个实际消费源文件的固定哈希与技能文件集合，拒绝混用版本。
 - **主树与装备等数据**：相关工具读取工作区 `PathOfBuilding-dev/` 配套快照；主树明确使用 `src/TreeData/3_19/tree.lua`。装备词缀、传奇等另有已核准的 3.19 覆盖，不能用最新版源直接覆盖。
 - **地图词缀**：使用 RePoE 的 3.19 导出（commit `8023a1d`）；来源和哈希记录在 `src/data/map-mod-data.mjs`，导入入口为 `tools/import-map-mods-319.mjs`。
+- **怪物词缀**：同用上述 RePoE 3.19 导出，来源与选取结果见 `src/data/monster-mods-319.mjs`，导入入口为 `tools/import-monster-mods-319.mjs`。当前为 14 个核心词缀、16 个变体，具体机制的实现与限制见[怪物词缀审计](plan/怪物词缀319审计.md)，不代表完整原版词缀池。
 - **外部目录**：`PathOfBuilding-dev/` 与 `output/` 不随仓库提交。重新生成或执行完整数据检查前，应准备对应配套源文件；不要用改生成结果的方法绕过来源校验。
 
 常用导入命令如下；支持的 `--check` 用于比对当前快照，不写回文件。
@@ -97,14 +100,23 @@ node tools/import-gem-catalog-319.mjs --check
 node tools/import-gem-levels.mjs --check
 ```
 
+地图与怪物词缀导入器未接入 `npm run check`，需显式提供对应的 RePoE 原始文件：
+
+```sh
+node tools/import-map-mods-319.mjs <mods.json路径> <stat_translations.json路径> --check
+node tools/import-monster-mods-319.mjs <mods.json路径> --check
+```
+
 ## 文档索引
 
 | 文档 | 内容 |
 | --- | --- |
 | [边界总账](docs/边界.md) | 当前规则约束、历次拍板与已知例外；同主题以后续明确取代的定版为准 |
+| [当前进度与验证](progress.md) | 最近修改、验证范围与后续事项 |
 | [通货与制作说明](CURRENCIES.md) | 当前通货目录、制作入口、费用与未接入范围 |
-| [构筑系统说明与验证](plan/构筑系统路线图.md) | 构筑相关模块、沙盒、方案格式与验证限制 |
-| [规则复用收口记录](plan/单会话规则复用收口计划.md) | 本批修复内容、验证范围与日志记录 |
+| [构筑系统说明与验证](plan/构筑系统路线图.md) | 构筑相关模块、方案格式、开发侧验证与限制 |
+| [怪物词缀审计](plan/怪物词缀319审计.md) | 3.19 核心子集的来源、接线与未实现范围 |
+| [规则复用收口记录](plan/单会话规则复用收口计划.md) | 对应批次的修复内容、验证范围与日志记录 |
 
 `plan/` 中其他按批次命名的文件保留为实施历史，不应直接当作当前操作说明或全量完成证明。
 

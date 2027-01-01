@@ -18,57 +18,39 @@ const robe = (state, id) => ({...structuredClone(state.equipment.weapon),
   pos: {page: 0, x: 0, y: 0},
   sockets: {colors: ['白', '白'], gemIds: [null, null], linkGroups: [[0, 1]]}});
 
-test('存量撞号救援：白袍 gem-2 与新角色武器 gem-2 不再重复引用', () => {
+test('缺失共享实例保留未知孔，不从其他角色快照猜回宝石', () => {
   const mem = storage();
   const store = new CharacterStore(mem);
   const a = createGame('shadow', 11);
   const idA = store.create(a, '甲');
-  // 甲把武器上的毒蛇打击练到 5 级镶进共享白袍；编号改回旧版
-  // 按角色计数的 gem-2，模拟存量撞号名册。
-  const aGem = gemInstance(a, a.equipment.weapon.sockets.gemIds[0]);
-  assert.match(aGem.id, /^gem-[0-9a-f-]{36}-\d+$/, '新宝石全局唯一编号');
-  delete a.gemInstances[aGem.id];
-  aGem.id = 'gem-2';
-  a.gemInstances['gem-2'] = aGem;
-  a.equipment.weapon.sockets.gemIds[0] = 'gem-2';
-  aGem.level = 5; aGem.quality = 7;
-  assert.ok(perform(a, 'gem-unsocket',
-    {itemId: a.equipment.weapon.id, index: 0}).ok);
-  a.stash.push(robe(a, 'item-robe'));
+  const gem = gemInventory(a)[0];
+  gem.level = 5; gem.quality = 7;
+  a.stash.push(robe(a, 'item-orphan-shared'));
   assert.ok(perform(a, 'gem-socket',
-    {itemId: 'item-robe', index: 0, id: 'gem-2'}).ok);
+    {itemId: 'item-orphan-shared', index: 0, id: gem.id}).ok);
   store.save(idA, a);
-  // 模拟旧名册：无共享宝石表，实例只留在甲的存档副本里（旧版
-  // 角色存档内嵌共享表；新版瘦身后不再内嵌，救援读的是旧存档）。
+  const b = createGame('witch', 22);
+  const idB = store.create(b, '乙');
   const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
-  const legacySave = JSON.parse(roster.characters[0].save);
-  legacySave.sharedGemInstances = roster.sharedGemInstances;
-  roster.characters[0].save = JSON.stringify(legacySave);
-  delete roster.sharedGemInstances;
-  mem.values.set(CHARACTER_KEY, JSON.stringify(roster));
+  const saveA = JSON.parse(roster.characters[0].save);
+  saveA.unrelatedCopy = {nested: [{gemBackup: roster.sharedGemInstances[gem.id]}]};
+  roster.characters[0].save = JSON.stringify(saveA);
+  delete roster.sharedGemInstances[gem.id];
+  const corruptText = JSON.stringify(roster);
+  mem.values.set(CHARACTER_KEY, corruptText);
 
   const fresh = new CharacterStore(mem);
-  const b = createGame('shadow', 22);
-  const idB = fresh.create(b, '乙');
-  assert.notEqual(b.equipment.weapon.sockets.gemIds[0], 'gem-2',
-    '乙武器起始宝石已是全局编号，不再与甲的旧 gem-2 撞号');
-  const stashRobe = b.stash.find(item => item.id === 'item-robe');
-  const robeGemId = stashRobe.sockets.gemIds[0];
-  assert.notEqual(robeGemId, b.equipment.weapon.sockets.gemIds[0], '白袍宝石与乙起始宝石不串');
-  const robeGem = gemInstance(b, robeGemId);
-  assert.equal(robeGem.definitionId, 'viper');
-  assert.equal(robeGem.level, 5, '显示甲宝石的真实等级，不串成乙的 1 级');
-  assert.match(socketOverlayHtml(b, stashRobe),
-    new RegExp(`data-gem-instance="${robeGemId}"`));
-  // 乙能把白袍宝石卸下转入自己仓库，不丢失。
-  const result = perform(b, 'gem-unsocket', {itemId: 'item-robe', index: 0});
+  const loaded = fresh.load(idB);
+  const item = loaded.stash.find(item => item.id === 'item-orphan-shared');
+  assert.equal(item.sockets.gemIds[0], gem.id, '不静默删除未知孔');
+  assert.equal(gemInstance(loaded, gem.id), null, '不扫描其他角色猜实例');
+  assert.match(socketOverlayHtml(loaded, item), /data-orphan-gem=/);
+  assert.equal(mem.values.get(CHARACTER_KEY), corruptText, '读档不改写原始记录');
+  const result = perform(loaded, 'gem-unsocket', {itemId: item.id, index: 0});
   assert.ok(result.ok, result.message);
-  assert.equal(stashRobe.sockets.gemIds[0], null);
-  assert.ok(gemInventory(b).some(instance =>
-    instance.level === 5 && instance.quality === 7));
-  fresh.save(idB, b); // 不再报重复引用未保存
-  const reloaded = new CharacterStore(mem).load(idB);
-  assert.ok(gemInventory(reloaded).some(instance => instance.level === 5));
+  assert.equal(item.sockets.gemIds[0], null, '手动操作只清失效引用');
+  fresh.save(idB, loaded);
+  assert.equal(new CharacterStore(mem).load(idB).stash[0].sockets.gemIds[0], null);
 });
 
 test('装入共享装备的宝石随装备共享，他人可卸', () => {
@@ -117,28 +99,24 @@ test('无来源孤儿引用可卸下清孔，装备不丢，压孔装入同口�
   assert.equal(orphan.sockets.gemIds[1], gem.id);
 });
 
-test('深层救援：实例嵌在其他角色存档任意层也能找回', () => {
+test('共享实例损坏拒绝加载，不以其他角色深层副本覆盖', () => {
   const mem = storage();
   const store = new CharacterStore(mem);
   const a = createGame('shadow', 66);
   const idA = store.create(a, '甲');
   const gem = gemInventory(a)[0];
   gem.level = 9;
-  a.stash.push(robe(a, 'item-deep'));
+  a.stash.push(robe(a, 'item-corrupt-shared'));
   assert.ok(perform(a, 'gem-socket',
-    {itemId: 'item-deep', index: 0, id: gem.id}).ok);
+    {itemId: 'item-corrupt-shared', index: 0, id: gem.id}).ok);
   store.save(idA, a);
-  // 模拟旧名册：无共享表，实例只嵌在甲存档的深层副本里。
   const roster = JSON.parse(mem.values.get(CHARACTER_KEY));
   const saveA = JSON.parse(roster.characters[0].save);
-  const instance = roster.sharedGemInstances[gem.id];
-  delete roster.sharedGemInstances;
-  saveA.sandboxCopy = {nested: [{gemBackup: instance}]};
+  saveA.unrelatedCopy = {nested: [{gemBackup: structuredClone(roster.sharedGemInstances[gem.id])}]};
   roster.characters[0].save = JSON.stringify(saveA);
-  mem.values.set(CHARACTER_KEY, JSON.stringify(roster));
-  const b = createGame('witch', 77);
-  new CharacterStore(mem).create(b, '乙');
-  const deep = b.stash.find(item => item.id === 'item-deep');
-  const found = gemInstance(b, deep.sockets.gemIds[0]);
-  assert.equal(found.level, 9, '深层嵌套实例被救援');
+  roster.sharedGemInstances[gem.id].level = 0;
+  const corruptText = JSON.stringify(roster);
+  mem.values.set(CHARACTER_KEY, corruptText);
+  assert.throws(() => new CharacterStore(mem).load(idA), /宝石实例/);
+  assert.equal(mem.values.get(CHARACTER_KEY), corruptText, '加载失败保留原始记录');
 });

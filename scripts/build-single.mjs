@@ -36,7 +36,10 @@ try{
   await fs.mkdir(outDir,{recursive:true});
   // 自带的是平台 exe，可直接执行；若有人用 --esbuild 指向 npm 里无扩展名的 bin 脚本，则交给 node 跑（Windows 不能直接执行无扩展名脚本）。
   const isScript=!/\.exe$/i.test(bin);
-  await promisify(execFile)(isScript?process.execPath:bin,[...(isScript?[bin]:[]),path.join(sourceDir,'app.mjs'),'--bundle','--format=iife','--target=es2017','--charset=utf8','--legal-comments=none',`--outfile=${jsFile}`],{cwd:sourceDir,windowsHide:true});
+  // The interface already needs modern browsers (container queries,
+  // Popover, etc.). Preserve native object spread: downleveling it to
+  // property-by-property helpers made multi-skill combat CPU-bound.
+  await promisify(execFile)(isScript?process.execPath:bin,[...(isScript?[bin]:[]),path.join(sourceDir,'app.mjs'),'--bundle','--format=iife','--target=es2020','--charset=utf8','--legal-comments=none',`--outfile=${jsFile}`],{cwd:sourceDir,windowsHide:true});
 
   const [html,baseCss,favicon,bundle]=await Promise.all([
     fs.readFile(path.join(sourceDir,'index.html'),'utf8'),

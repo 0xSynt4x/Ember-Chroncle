@@ -57,6 +57,8 @@ test('fatal boss swing retains its source, damage and mana split after recovery 
   const s=start('mindOverMatter');s.running=true;s.playerHp=12;s.mana=12;
   advanceGame(s,.25);
   const enemy=s.enemy.name,area=ZONES[s.zoneId].name;
+  // 首拍随机怪可能已经命中；只验证致死拍自身的回复，不假定首拍无伤。
+  const hpBeforeFatalSwing=s.playerHp;
   Object.assign(s.enemy,{damage:500,swings:2,isBoss:true});s.enemyTimer=s.enemy.interval;
   advanceGame(s,.25);
   assert.equal(s.deaths,1);assert.equal(s.enemy,null);
@@ -65,7 +67,7 @@ test('fatal boss swing retains its source, damage and mana split after recovery 
   assert.equal(death.at,s.elapsed);assert.equal(death.heavy,true);
   assert.ok(death.diverted>0&&death.hp>0);
   for(const key of ['raw','mitigated','absorbed','diverted'])near(death[key],s.lastWound[key]);
-  near(death.hp,12+survivalReport(s).regen*.5);
+  near(death.hp,hpBeforeFatalSwing+survivalReport(s).regen*.25);
   assert.ok(death.hp+death.absorbed+death.diverted<death.mitigated);
   const corrupt=structuredClone(s);corrupt.lifeLog.death.heavy='yes';
   assert.throws(()=>deserializeGame(serializeGame(corrupt)),/生存/);
@@ -116,17 +118,18 @@ test('live and offline steps accumulate the same report across a save boundary',
   assert.deepEqual(survivalReport(offline),report);
 });
 
-test('survival report card lives only in balance view, not character page', async () => {
+test('survival report and dummy live on character page, talent keeps its tree tools', async () => {
   const {readFileSync} = await import('node:fs');
   const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  // 战斗推演(balance)经 life 注入同一套 survivalReportView
-  assert.match(app, /\['balance','tree'\]\.includes\(view\)\?survivalReportView\(survivalReport\(state\),esc,/);
-  // 角色页 character-tactics 只剩战斗策略，不再重复生存报告
+  // 角色页复用同一套报告；天赋与推演不再插入报告/木桩。
+  assert.match(app, /const lifeStats=view==='character'\?panelStats:null/);
   const tactics = app.slice(app.indexOf('character-tactics'), app.indexOf('character-mechanisms'));
   assert.match(tactics, /strategyView\(state,esc\)/);
-  assert.doesNotMatch(tactics, /survivalReport/);
-  // 敌方防御移入生存报告：life 注入时带 defenseView，角色机制区不再单独放
-  assert.match(app, /survivalReportView\(survivalReport\(state\),esc,defenseView\(state,getStats\(state\)\)\+damageView\(getStats\(state\)\)\)/);
+  assert.match(tactics, /\$\{life\}\$\{dummyView\(\)\}/);
+  assert.match(app, /view==='balance'\?sandboxEntry\(\):''/);
+  assert.match(app, /view==='balance'\?buildsView\(esc\):''/);
+  // 敌方防御与直击来源继续随报告显示，共用本次面板计算。
+  assert.match(app, /survivalReportView\(survivalReport\(state,lifeStats\),esc,defenseView\(state,lifeStats\)\+damageView\(lifeStats\)\)/);
   const mechanisms = app.slice(app.indexOf('character-mechanisms'), app.indexOf('character-mechanisms') + 400);
   assert.doesNotMatch(mechanisms, /defenseView|damageView/);
 });

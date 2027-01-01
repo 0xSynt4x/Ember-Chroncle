@@ -1,4 +1,5 @@
-import {serializeGame,deserializeGame,validateSaveState} from './engine.mjs';
+import {serializeGame,parseGameSave,restoreGameState,validateSaveState,validateSharedState} from './engine.mjs';
+import {ensureGridLayout} from '../items/grid-layout.mjs';
 import {normalizeGemOwnership} from '../skills/gem-instances.mjs';
 import {repairEntityIds,renamespaceOwnEntities,isEntityNamespace} from './entity-ids.mjs';
 import {LEAGUE_SHARED_FIELDS} from './shared-fields.mjs';
@@ -184,7 +185,7 @@ export class CharacterStore {
   }
   // 把名册层共享仓库注入角色状态（载入/新建/导入同口径）。
   // 无共享字段（旧名册）从空开始，不迁移各角色存档里的副本。
-  injectShared(state,shared=this.sharedSnapshot(),characters=this.characters,{characterId=null}={}){
+  injectShared(state,shared=this.sharedSnapshot(),characters=this.characters,{characterId=null,restore=false}={}){
     // An imported copy shares the original character's entity namespace;
     // the later copy gets a fresh namespace and its own entities are
     // rewritten, so the two characters can never mint colliding ids.
@@ -196,7 +197,6 @@ export class CharacterStore {
         &&namespaceOf(c.save)===state.entityNamespace);
       if(collision)renamespaceOwnEntities(state);
     }
-    const before=(state.stash||[]).map(i=>i.id).join(',');
     state.stash=clone(shared.sharedStash||[]);
     const currency={};
     for(const id of Object.keys(state.currency||{}))
@@ -207,68 +207,16 @@ export class CharacterStore {
     state.league??={};
     const stock={...emptyLeagueStock(),...clone(shared.sharedLeague||{})};
     for(const field of LEAGUE_SHARED_FIELDS)state.league[field]=stock[field];
-    // Shared-stash equipment carries socketed gems as physical items:
-    // their instances live in the shared gem table, adopted by
-    // whichever character unsockets them. Legacy rosters have no
-    // shared table yet; harvest the instances from the other
-    // characters' saves so existing socketed gems keep their real
-    // definition/level instead of colliding with this character's
-    // same-id gems (starter gem-2 vs another character's gem-2).
+    // Socketed stash gems live in the current roster's shared table.
+    // Never scan unrelated character saves for historical copies.
     state.sharedGemInstances=clone(shared.sharedGemInstances||{});
-    const ownReferenced=new Set([...Object.values(state.equipment||{}),
-      ...(state.inventory||[])].filter(Boolean)
-      .flatMap(item=>item.sockets?.gemIds||[]).filter(Boolean));
-    const stashRefs=[...new Set((state.stash||[])
-      .flatMap(item=>item.sockets?.gemIds||[]).filter(Boolean))];
-    const missing=stashRefs.filter(id=>!state.sharedGemInstances[id]);
-    if(missing.length){
-      // Deep harvest: an instance may sit nested anywhere in another
-      // character's save (shared table under a mismatched key, old
-      // sandbox copies), not only in the two top-level tables.
-      const wanted=new Set(missing);
-      const best=new Map();
-      const harvest=(node,depth=0)=>{
-        if(!node||typeof node!=='object'||depth>12)return;
-        if(plainObject(node)&&wanted.has(node.id)
-          &&typeof node.definitionId==='string'
-          &&Number.isSafeInteger(node.level)
-          &&Number.isSafeInteger(node.xp)
-          &&Number.isSafeInteger(node.quality)){
-          // Several stale copies may exist; keep the most progressed.
-          const prev=best.get(node.id);
-          const score=n=>n.level*1e9+n.xp*100+n.quality;
-          if(!prev||score(node)>score(prev))best.set(node.id,clone(node));
-          return;
-        }
-        for(const value of Object.values(node))harvest(value,depth+1);
-      };
-      harvest(state.sharedGemInstances);
-      for(const character of characters||[]){
-        let save=null;
-        try{save=JSON.parse(character.save);}catch{/* skip */}
-        if(save)harvest(save);
-      }
-      for(const [id,instance] of best){
-        const own=state.gemInstances?.[id];
-        // Own unreferenced gem with an identical harvested copy is
-        // this character's own stash gem; a differing copy means the
-        // stash gem is another character's same-id gem (collision),
-        // so it enters the shared table and gets renamed there.
-        const foreign=!own||ownReferenced.has(id)
-          ||own.definitionId!==instance.definitionId
-          ||own.level!==instance.level||own.xp!==instance.xp
-          ||own.quality!==instance.quality;
-        if(foreign)state.sharedGemInstances[id]=instance;
-      }
-    }
     normalizeGemOwnership(state);
-    // Global identity: shared entities keep their id, this character's
-    // legacy/duplicate ids are rewritten and references re-pointed.
+    // Full restore owns identity validation after the shared merge;
+    // do not traverse every entity twice on the load path.
+    if(restore)return restoreGameState(state);
     repairEntityIds(state);
-    // 注入的仓库与角色原仓库不同（跨角色）时过一遍读档规范化，
-    // 格位重叠等布局问题在显示前解决。
-    if(before!==state.stash.map(i=>i.id).join(','))
-      return deserializeGame(serializeGame(state));
+    ensureGridLayout(state);
+    validateSharedState(state);
     return state;
   }
   // Serialize the shared half straight from live state: the fragments
@@ -278,13 +226,16 @@ export class CharacterStore {
     const league={},empty=emptyLeagueStock();
     for(const field of LEAGUE_SHARED_FIELDS)
       league[field]=state.league?.[field]??empty[field];
-    normalizeGemOwnership(state);
     return sharedTextOf({sharedStash:state.stash||[],
       sharedCurrency:state.currency||{},sharedLeague:league,
       sharedGemInstances:state.sharedGemInstances||{}});
   }
   create(state,name){
-    checkedSnapshot(state); // 注入共享前先校验，坏候选不许被共享覆盖洗白
+    // Check the candidate before roster stock can replace any fields,
+    // without throwing away a complete serialized snapshot.
+    repairEntityIds(state);
+    ensureGridLayout(state);
+    validateSaveState(state);
     const text=this.storage.getItem(CHARACTER_KEY);
     let characters,shared;
     if(text===this.text){characters=this.characters;shared=this.sharedSnapshot();}
@@ -293,11 +244,7 @@ export class CharacterStore {
       characters=roster.characters;
       shared=roster.shared;
     }
-    const injected=this.injectShared(state,shared,characters);
-    // injectShared may return a re-deserialized state; copy back exactly
-    // the fields the injection owns, nothing else.
-    for(const field of ['stash','currency','league','gemInstances','sharedGemInstances'])
-      state[field]=injected[field];
+    this.injectShared(state,shared,characters);
     let characterName;
     if(name===undefined){
       let number=1;while(characters.some(c=>c.name===`烬行者 · ${number}`))number++;
@@ -321,7 +268,7 @@ export class CharacterStore {
   load(id){
     const character=this.characters.find(c=>c.id===id);
     if(!character)throw Error('找不到这个角色。');
-    const state=this.injectShared(deserializeGame(character.save),this.sharedSnapshot(),this.characters,{characterId:id});
+    const state=this.injectShared(parseGameSave(character.save),this.sharedSnapshot(),this.characters,{characterId:id,restore:true});
     this.loaded.set(state,character);
     return state;
   }

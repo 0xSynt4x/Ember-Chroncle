@@ -4,6 +4,7 @@
 // from imported PoB level rows and constant stats.
 import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
 import {pctEffect as pct, gemSourceValue as sourceValue, gemLevelRow} from './gem-source.mjs';
+import {vaalBaseSkillId} from './vaal-base.mjs';
 import {mergeStatValue} from '../core/util.mjs';
 
 // effect: [sourceStat, source, targetStatsField, scale]
@@ -660,9 +661,13 @@ export function warBringerSacrificedRecently(state, seconds = 4) {
 export function validateActiveEffects(state) {
   if (!Array.isArray(state.activeEffects)) throw Error('主动效果状态无效。');
   for (const effect of state.activeEffects) {
+    const sourceDefinitionId = state.gemInstances?.[effect?.instanceId]?.definitionId;
     if (!effect || !isActiveEffectGem(effect.definitionId)
       || typeof effect.instanceId !== 'string'
-      || state.gemInstances?.[effect.instanceId]?.definitionId !== effect.definitionId
+      // A Vaal gem owns both versions; a soulless cast keeps the
+      // Vaal instance id while producing its normal skill's effect.
+      || (sourceDefinitionId !== effect.definitionId
+        && vaalBaseSkillId(sourceDefinitionId) !== effect.definitionId)
       || !Number.isInteger(effect.level) || effect.level < 1 || effect.level > 40
       || !Number.isFinite(effect.quality) || effect.quality < 0 || effect.quality > 30
       || !Number.isFinite(effect.at) || effect.at < 0 || effect.at > state.elapsed

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,generateItem,perform,getStats,previewEquipment,previewSwap} from '../src/core/engine.mjs';
+import {advanceGame,createGame,generateItem,perform,getStats,previewEquipment,previewSwap,wearRequirementStats} from '../src/core/engine.mjs';
 import {ITEM_BASES,applyBase} from '../src/items/item-bases.mjs';
+import {createGemInstance} from '../src/skills/gem-instances.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 function checkSwap(s,item,slot){
   const before=structuredClone(s),result=previewSwap(s,item,slot),after=previewEquipment(s,item,slot);
@@ -60,4 +63,102 @@ test('invalid slots, level, class and missing items show actual rejection withou
   // 武器无职业需求（2026-12-28 定版）：游侠也能预览/装备法杖。
   assert.equal(checkSwap(s,wand).reason,'');
   const before=structuredClone(s);assert.equal(perform(s,'unequip',{}).ok,false);assert.deepEqual(s,before);
+});
+
+test('previews preserve live action queues, deployments and mutable combat resources',()=>{
+  const s=createGame('witch',219);s.level=100;s.running=true;
+  advanceGame(s,.25);s.running=false;
+  const instanceId=s.equipment.weapon.sockets.gemIds[0];
+  s.pobActiveSkillState[instanceId]={lastElement:'fire'};
+  s.enemy.activeQueue=[{instanceId}];
+  s.enemy.activeTimers=[{instanceId}];
+  s.enemy.ailments=[{instanceId,kind:'ignite',remaining:2,rate:1}];
+  s.enemy.equilibrium={until:s.elapsed+5,fire:1};
+  s.deployments.instances=[{sourceId:instanceId,kind:'brand',status:'active',count:1}];
+  s.manaFlask.remaining=2;s.manaFlask.rate=5;
+  s.uniqueSystems.flameTouchedWas=true;
+  s.rage.value=12;
+  s.leech.life=[{remaining:2,rate:1}];
+  const wand=generateItem(s,1,'normal','weapon','wand');s.inventory.push(wand);
+  const before=structuredClone(s);
+  const warning=previewSwap(s,wand);
+  assert.equal(warning.ok,true);
+  assert.equal(warning.skillId,null);
+  assert.deepEqual(s,before,'warning preview does not run action cleanup');
+  const panel=previewEquipment(s,wand);
+  assert.ok(panel);
+  assert.deepEqual(s,before,'numeric preview owns its mutable combat runtime');
+  assert.ok(perform(s,'equip',{id:wand.id}).ok);
+  assert.deepEqual(getStats(s),panel,'isolated preview matches real action settlement');
+  assert.equal(s.pobActiveSkillState[instanceId],undefined);
+  assert.deepEqual(s.enemy.activeQueue,[]);
+  assert.deepEqual(s.enemy.activeTimers,[]);
+  assert.deepEqual(s.deployments.instances,[]);
+});
+
+test('emptied-slot requirements and previews preserve the live Desecrate corpse pool',()=>{
+  const s=createGame('witch',220);s.level=100;
+  const weapon=s.equipment.weapon;
+  const fireball=weapon.sockets.gemIds[0];
+  weapon.sockets=createSocketLayout(['白','白'],[[0,1]]);
+  weapon.sockets.gemIds[0]=fireball;
+  const desecrate=createGemInstance(s,'pob-desecrate');
+  assert.ok(perform(s,'gem-socket',{itemId:weapon.id,index:1,id:desecrate.id}).ok);
+  s.enemy={isBoss:false,rarity:'normal',hp:100,maxHp:100,ailments:[],corpseCount:8};
+  s.allies.corpses=8;
+  const wand=generateItem(s,1,'normal','weapon','wand');s.inventory.push(wand);
+  const before=structuredClone(s);
+  getStats(s);
+  assert.deepEqual(s,before,'ordinary equipment panels keep the live corpse counters');
+  wearRequirementStats(s,'weapon');
+  assert.deepEqual(s,before,'requirement baseline has its own corpse counters');
+  assert.equal(previewSwap(s,wand).ok,true);
+  assert.deepEqual(s,before);
+  assert.ok(previewEquipment(s,wand));
+  assert.deepEqual(s,before);
+});
+
+test('previewing gear with a newly socketed reservation gem does not initialize live runtime',()=>{
+  const s=createGame('witch',221);s.level=100;
+  const helmet=generateItem(s,1,'normal','helmet');
+  helmet.sockets=createSocketLayout(['白'],[[0]]);
+  s.inventory.push(helmet);
+  const clarity=createGemInstance(s,'pob-clarity');
+  assert.ok(perform(s,'gem-socket',{itemId:helmet.id,index:0,id:clarity.id}).ok);
+  assert.equal(Object.hasOwn(s.gemRuntime,clarity.id),false);
+  const before=structuredClone(s);
+  assert.equal(previewSwap(s,helmet).ok,true);
+  assert.ok(previewEquipment(s,helmet));
+  assert.deepEqual(s,before);
+  // The ordinary getter and requirement trials own the same lazy
+  // bookkeeping even when the reservation gem is already worn.
+  s.inventory.splice(s.inventory.indexOf(helmet),1);s.equipment.helmet=helmet;
+  const worn=structuredClone(s);
+  assert.equal(getStats(s).persistentSkillStatus[clarity.id].active,true);
+  wearRequirementStats(s,'weapon');
+  assert.deepEqual(s,worn);
+});
+
+test('two-handed preview removes the offhand without changing live grid or equipment references',()=>{
+  const s=createGame('witch',222);s.level=100;equipGemAttributes(s);
+  const offhand=generateItem(s,1,'normal','weapon','wand');
+  s.inventory.push(offhand);
+  assert.ok(perform(s,'equip',{id:offhand.id,slot:'offhand'}).ok);
+  const staff=generateItem(s,1,'normal','weapon','staff');
+  applyBase(staff,ITEM_BASES.find(base=>base.english==='Long Staff'));
+  s.inventory.push(staff);
+  const pages=s.gridPages,equipment=s.equipment,weapon=s.equipment.weapon;
+  const before=structuredClone(s);
+  assert.equal(previewSwap(s,staff).ok,true);
+  assert.ok(previewEquipment(s,staff));
+  assert.equal(s.gridPages,pages);
+  assert.equal(s.equipment,equipment);
+  assert.equal(s.equipment.weapon,weapon);
+  assert.equal(s.equipment.offhand,offhand);
+  assert.deepEqual(s,before);
+  checkSwap(s,staff);
+  assert.equal(s.equipment.weapon,staff);
+  assert.equal(s.equipment.offhand,null);
+  assert.ok(s.inventory.includes(weapon));
+  assert.ok(s.inventory.includes(offhand));
 });

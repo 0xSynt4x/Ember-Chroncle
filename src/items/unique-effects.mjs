@@ -660,7 +660,7 @@ const BATCH6 = [
   [/^Curse Aura Skills reserve Life instead of Mana$/, {curseLifeReserve: 1}],
   [/^Gain a random Blood Shrine buff every 10 seconds$/, {shrine: 1}],
   [/^Minions have \+([\d.]+)% chance to Suppress Spell Damage$/, m => ({minionSuppression: pct(m[1])})],
-  [/^Freeze Chilled Enemies as though dealing ([\d.]+)% more Damage$/, m => ({freezeEffectPct: pct(m[1])})],
+  [/^Freeze Chilled Enemies as though dealing ([\d.]+)% more Damage$/, m => ({freezeAsThoughMoreVsChilledPct: pct(m[1])})],
   [/^their Life as Lightning Damage which cannot Shock$/, {cut: true}],
   [/^Aspect of the Avian also grants/, {damagePct: .1}],
   [/^Temporal Rift has no Reservation$/, {manaReservationEfficiency: .2}],

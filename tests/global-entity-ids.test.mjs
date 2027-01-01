@@ -4,13 +4,16 @@
 // repair rewrites them and re-points references without losing anything.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame, perform, serializeGame, deserializeGame} from '../src/core/engine.mjs';
-import {CharacterStore} from '../src/core/character-store.mjs';
+import {advanceGame, createGame, getStats, perform, serializeGame, deserializeGame} from '../src/core/engine.mjs';
+import {CharacterStore, CHARACTER_KEY} from '../src/core/character-store.mjs';
 import {entityIdsInState, isGlobalEntityId, repairEntityIds} from '../src/core/entity-ids.mjs';
-import {gemInventory} from '../src/skills/gem-instances.mjs';
+import {createGemInstance, gemInventory} from '../src/skills/gem-instances.mjs';
+import {createSocketLayout} from '../src/items/socket-layout.mjs';
+import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
 import {beastCraft, grantLeagueMaterial} from '../src/game/league-panels.mjs';
 import {rollJewel} from '../src/game/jewels.mjs';
 import {generateMap} from '../src/core/systems.mjs';
+import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
 const storage = () => {
   const values = new Map();
@@ -55,8 +58,7 @@ test('legacy duplicate ids across kinds are repaired with references', () => {
   assert.ok(unique(ids), ids.join(','));
   // References followed their entity.
   assert.equal(s.equipment.weapon.sockets.gemIds[0],
-    Object.values(s.gemInstances).find(g => g.definitionId === gem.definitionId
-      && g.level === gem.level).id);
+    gem.id);
   assert.equal(s.league.metamorph.partIds[0], s.league.metamorphParts[0].id);
   assert.equal(s.league.imprints[0].itemId, s.equipment.weapon.id);
   assert.equal(s.league.imprints[0].item.id, s.equipment.weapon.id);
@@ -103,6 +105,55 @@ test('imported copy of a character gets a fresh namespace', () => {
   const overlap = entityIdsInState(a).filter(id =>
     entityIdsInState(copy).includes(id) && !a.stash.some(i => i.id === id));
   assert.deepEqual(overlap, [], 'own entities of the copy never collide');
+});
+
+test('复制角色重发持续伤害来源，后续结算一致且非法来源不覆盖记录', () => {
+  const mem = storage(), store = new CharacterStore(mem);
+  const original = createGame('witch', 2088);
+  original.level = 100;
+  equipGemAttributes(original);
+  assert.ok(perform(original, 'gem-unsocket', {slot:'weapon', index:0}).ok);
+  original.equipment.weapon.sockets = createSocketLayout(['白'], [[0]]);
+  const gem = createGemInstance(original, 'pob-blight');
+  assert.ok(perform(original, 'gem-socket', {slot:'weapon', index:0, id:gem.id}).ok);
+  original.running = true;
+  original.playerHp = getStats(original).maxHp;
+  original.mana = getStats(original).manaCap;
+  advanceGame(original, .25);
+  Object.assign(original.enemy, {hp:1e9, maxHp:1e9, damage:0, interval:10});
+  original.enemy.pack.lastHp = 1e9;
+  gemRuntimeFor(original, gem.id).actionTimer = 100;
+  advanceGame(original, .25);
+  assert.ok(original.enemy.ailments.some(effect => effect.instanceId === gem.id),
+    '真实枯萎施放生成带实例来源的持续伤害');
+  store.create(original, '持续原角');
+  const expected = deserializeGame(serializeGame(original));
+  const copy = deserializeGame(serializeGame(original));
+  const copyId = store.create(copy, '持续副本');
+  const copiedGemId = copy.equipment.weapon.sockets.gemIds[0];
+  assert.notEqual(copiedGemId, gem.id);
+  for (const effect of copy.enemy.ailments.filter(effect => effect.instanceId)) {
+    assert.equal(effect.instanceId, copiedGemId);
+    assert.equal(effect.key, `${copiedGemId}:${effect.levelStat}`);
+  }
+  const loaded = new CharacterStore(mem).load(copyId);
+  const settlement = state => ({elapsed:state.elapsed, seed:state.seed,
+    actionCount:state.actionCount, hp:state.playerHp, mana:state.mana,
+    enemyHp:state.enemy.hp, dotDamage:state.enemy.dotDamage,
+    ailments:state.enemy.ailments.map(({instanceId,key,...effect}) => effect)});
+  const beforeHp = expected.enemy.hp;
+  for (const state of [expected, copy, loaded]) advanceGame(state, 1);
+  assert.ok(expected.enemy.hp < beforeHp, '复制后的持续伤害继续结算');
+  assert.deepEqual(settlement(copy), settlement(expected));
+  assert.deepEqual(settlement(loaded), settlement(expected));
+
+  const before = mem.values.get(CHARACTER_KEY);
+  const invalid = structuredClone(copy);
+  invalid.enemy.ailments[0].instanceId = gem.id;
+  assert.throws(() => store.create(invalid, '损坏副本'), /主动技能/);
+  assert.throws(() => store.save(copyId, invalid), /主动技能/);
+  assert.equal(mem.values.get(CHARACTER_KEY), before,
+    '非法来源创建或保存失败均保留磁盘原记录');
 });
 
 test('mirror, split and vendor clone never duplicate ids or socket refs', () => {

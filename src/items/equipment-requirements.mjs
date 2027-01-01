@@ -123,34 +123,55 @@ export function equipmentRestrictionConflicts(s, baselineStats) {
 
 export function resolveEquipment(s, calculateStats) {
   const equipment = Object.fromEntries(Object.keys(s.equipment).map(slot => [slot, null]));
-  const state = {...s, equipment};
-  Object.defineProperty(state, 'equipmentResolved', {value:true});
+  // Reservation panels lazily initialize flat gem runtime rows. Keep
+  // that bookkeeping local too, once per resolution rather than once
+  // per equipment subset. No trial advances those runtime timers.
+  const gemRuntime = s.gemRuntime ? Object.fromEntries(
+    Object.entries(s.gemRuntime).map(([id, runtime]) => [id,
+      runtime && typeof runtime === 'object' ? {...runtime} : runtime])) : s.gemRuntime;
+  // Calculating a panel normalizes the corpse counters for its worn
+  // set. Every trial must start from the live counts in private shallow
+  // containers: an empty baseline must not clear the real pool, nor
+  // erase the counts seen by the next (Desecrate-equipped) trial.
+  const trialStateFor = worn => {
+    const trial = {...s, equipment:worn, gemRuntime,
+      allies:s.allies ? {...s.allies} : s.allies,
+      enemy:s.enemy ? {...s.enemy} : s.enemy,
+      uniqueSystems:s.uniqueSystems ? {...s.uniqueSystems} : s.uniqueSystems};
+    Object.defineProperty(trial, 'equipmentResolved', {value:true});
+    return trial;
+  };
+  const state = trialStateFor(equipment);
   // Trial panels repeat within one resolve: multi-pass activation
   // retries the same equipment subsets, and the final panel is the
   // last full-set trial. Nothing else in the state changes during
   // the resolve, so caching by worn-set is exact.
+  const wornKey = worn => Object.entries(worn)
+    .map(([slot, item]) => item ? slot + ':' + item.id : '').join('|');
   const panelCache = new Map();
   const panelFor = worn => {
-    const key = Object.entries(worn)
-      .map(([slot, item]) => item ? slot + ':' + item.id : '').join('|');
+    const key = wornKey(worn);
     if (!panelCache.has(key)) {
-      const trialState = {...state, equipment: worn};
-      Object.defineProperty(trialState, 'equipmentResolved', {value:true});
-      panelCache.set(key, calculateStats(trialState));
+      panelCache.set(key, calculateStats(trialStateFor(worn)));
     }
     return panelCache.get(key);
   };
   const requirementCache = new Map();
+  const requirementStates = new Map();
   const requirementsFor = (worn, item, panel) => {
-    const key = Object.entries(worn)
-      .map(([slot, wornItem]) => wornItem ? slot + ':' + wornItem.id : '')
-      .join('|') + '#' + item.id + '#' + panel.strength + ',' +
+    const equipmentKey = wornKey(worn);
+    const key = equipmentKey + '#' + item.id + '#' + panel.strength + ',' +
       panel.dexterity + ',' + panel.intelligence + ',' +
       (panel.globalAttributeRequirementsPct || 0);
     if (!requirementCache.has(key)) {
-      const trialState = {...state, equipment: worn};
-      Object.defineProperty(trialState, 'equipmentResolved', {value:true});
-      requirementCache.set(key, equipmentRequirements(trialState, item, panel));
+      // All items tested against one worn set read the same context.
+      // Snapshot the table because the activation accumulator grows
+      // in place; then reuse one context instead of spreading the
+      // whole character for every pair of worn/candidate items.
+      if (!requirementStates.has(equipmentKey))
+        requirementStates.set(equipmentKey, trialStateFor({...worn}));
+      requirementCache.set(key,
+        equipmentRequirements(requirementStates.get(equipmentKey), item, panel));
     }
     return requirementCache.get(key);
   };
@@ -200,5 +221,6 @@ export function resolveEquipment(s, calculateStats) {
       equipment[conflict.holder]) ? conflict.reason : message;
     inactiveEquipment[slot] = {itemId:item.id, reason, required, available};
   }
-  return Object.keys(inactiveEquipment).length ? calculateStats(state, inactiveEquipment) : stats;
+  return Object.keys(inactiveEquipment).length
+    ? calculateStats(trialStateFor(equipment), inactiveEquipment) : stats;
 }

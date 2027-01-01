@@ -126,6 +126,9 @@ function runWeapon(state, seconds = 10) {
 
 function woundResult(source, changeUnit = () => {}) {
   const state = structuredClone(source);
+  // Exercise physical armour and fire resistance against an actual mixed
+  // hit. A randomly spawned physical-only monster cannot test fire defence.
+  state.enemy.monsterMods = ['flameweaver'];
   const unit = state.allies.units.find(candidate => candidate.family === 'animate-guardian');
   assert.ok(unit, 'the saved guardian should exist');
   changeUnit(unit);

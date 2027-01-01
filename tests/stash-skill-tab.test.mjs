@@ -54,14 +54,15 @@ test('技能页签行囊装备可装备纸娃娃、仓库宝石可拖入孔位�
   // 孔位是宝石落点，占用孔拖入互换、被换下宝石回光标。
   assert.match(doll, /data-drop="gem-socket"/);
   assert.match(app, /verdict\.occupiedBy[\s\S]*?d\.swapPickup=\{kind:'gem',id:verdict\.occupiedBy\}/);
-  // 点孔不误起装备拖拽；触屏点按纸娃娃显孔不拿起。
-  assert.match(app, /el\.closest\?\.\('\.gem-socket'\)\)return null/);
+  // 已镶孔拿起宝石，手空点空孔拿装备；触屏点按纸娃娃显孔。
+  assert.match(app, /const socketEl=el\.closest\?\.\('\.gem-socket'\);[\s\S]*?if\(occupiedBy\)\{[\s\S]*?kind:'gem',[\s\S]*?from:'socket'/);
+  assert.match(app, /if\(socketEl\.dataset\.action&&socketEl\.dataset\.action!=='gem-pick-socket'\)return null/);
   assert.match(app, /stashTab==='skills'&&d\.el\.classList\?\.contains\('gem-doll-item'\)/);
 });
 
 test('拖放统一一套：行囊装备/放仓库/仓库直装/商店同口径', () => {
-  // 落点统一 dropDrag：装备位（行囊与仓库直装，仓库先取出）、行囊/仓库格、商店、铸造中央
-  assert.match(app, /cell\.zone==='equip'[\s\S]*?stash-take[\s\S]*?act\('equip'/);
+  // 落点统一 dropDrag：装备位统一 equip，行囊/仓库格、商店、铸造中央。
+  assert.match(app, /cell\.zone==='equip'[\s\S]*?act\('equip',\{id:d\.id,slot:cell\.slot\},\{local:true\}\)/);
   assert.match(app, /perform\(state,'grid-move',\{id:d\.id,container:cell\.zone/);
   assert.match(app, /cell\.zone==='shop'/);
   assert.match(app, /cell\.zone==='craft-stage'/);

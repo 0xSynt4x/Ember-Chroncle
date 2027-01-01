@@ -146,12 +146,14 @@ export function socketBoardHtml(state, item, {
   }).join('');
   const rows = Math.max(...positions.map(([, y]) => y)) + 1;
   const cols = Math.max(...positions.map(([x]) => x)) + 1;
-  // Socket diameter as a share of the item cell width (cqw), bounded by
-  // board width and item height so the board never overflows its
-  // footprint at any cell size.
+  // Fit the actual display cell, which may differ from itemSize (e.g.
+  // a dagger in the doll's weapon slot or a staff on the craft bench).
+  // Keep the inventory-cell pitch even for sparse socket layouts;
+  // a single socket must not grow to fill a two-cell-wide item.
   const {w, h} = itemSize(item);
-  const fit = Math.floor(Math.min(92 / cols, 92 * h / (w * rows)));
-  const style = `--rows:${rows};--cols:${cols};--sockfit:${fit}`;
+  const fit = 96 / Math.max(w, cols);
+  const fitY = 96 / Math.max(h, rows);
+  const style = `--rows:${rows};--cols:${cols};--sockfit:${fit};--sockfit-y:${fitY}`;
   if (mode === 'interactive') {
     return `<div class="gem-board socket-board-interactive" style="${style}" role="group" aria-label="${escapeHtml(slotName)}插槽">${linkBarsHtml(layout, positions)}${sockets}</div>`;
   }

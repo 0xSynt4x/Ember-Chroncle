@@ -119,6 +119,16 @@ test('a successful attack can apply bleed and use the weapon cull on that same h
   assert.ok(getStats(withoutCull).weaponCullBleedingByHand.every(value=>value===0));
 });
 
+test('Berserker prevents weapon culling after a real successful hit below the threshold',()=>{
+  const state=build();
+  state.enemy.monsterMods=['berserker'];
+  state.enemy.ailments=[bleed()];
+  const survived=findHit(state,current=>current.lastHit?.amount>0&&current.enemy?.hp>0
+    &&current.enemy.hp<current.enemy.maxHp*.1,500);
+  assert.equal(survived.enemy.cullDamage,0);
+  assert.equal(survived.combatTelemetry.at(-1)?.cull,undefined);
+});
+
 test('dual wield rotates main hand and off hand per attempted strike, including misses',()=>{
   const offhandCull=build({mainCull:false,offhandCull:true});
   assert.deepEqual(getStats(offhandCull).weaponCullBleedingByHand,[0,.1]);

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {advanceGame, createGame, deserializeGame, getStats, perform, serializeGame} from '../src/core/engine.mjs';
 import {createGemInstance, isGemAvailable} from '../src/skills/gem-instances.mjs';
 import {gemRuntimeFor} from '../src/skills/gem-runtime.mjs';
-import {ACTIVE_EFFECT_DEFINITIONS, canCastActiveEffect, resolveActiveEffect} from '../src/skills/active-effects.mjs';
+import {ACTIVE_EFFECT_DEFINITIONS, canCastActiveEffect, resolveActiveEffect, validateActiveEffects} from '../src/skills/active-effects.mjs';
 import {isCurseGem} from '../src/skills/curse-gems.mjs';
+import {vaalBaseSkillId} from '../src/skills/vaal-base.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 
-function castEffect(id, level = 20) {
+function castEffect(id, level = 20, {vaalReady = true} = {}) {
   const state = createGame('scion', 4242);
   state.level = 100;
   equipGemAttributes(state);
@@ -32,12 +33,13 @@ function castEffect(id, level = 20) {
   runtime.cooldownRemaining = 0;
   if (id.startsWith('pob-vaal-')) {
     runtime.vaalBaseCooldownRemaining = 0;
-    runtime.storedUses = 1;
+    runtime.storedUses = vaalReady ? 1 : 0;
   }
   advanceGame(state, .25);
   assert.equal(gemRuntimeFor(state, instance.id).castCount, 1, id + ' casts once');
   assert.equal(state.activeEffects.length, 1, id + ' leaves a timed effect');
-  assert.equal(state.activeEffects[0].definitionId, id, id + ' cast the requested version');
+  const castId = vaalReady ? id : vaalBaseSkillId(id) ?? id;
+  assert.equal(state.activeEffects[0].definitionId, castId, id + ' cast the requested version');
   return {state, instance, before, after: getStats(state)};
 }
 
@@ -80,6 +82,41 @@ test('Guard gems absorb incoming damage up to their pool', () => {
   assert.ok(pool > 0);
   advanceGame(state, 1);
   assert.ok(state.activeEffects[0].absorbLeft < pool, 'guard pool is consumed by hits');
+});
+
+test('A soulless Vaal Molten Shell saves its normal guard effect and resumes the same absorption', () => {
+  const {state, instance} = castEffect('pob-vaal-molten-shell', 20, {vaalReady: false});
+  assert.equal(state.activeEffects[0].instanceId, instance.id);
+  assert.equal(instance.definitionId, 'pob-vaal-molten-shell');
+  assert.doesNotThrow(() => validateActiveEffects(state));
+  const restored = deserializeGame(serializeGame(state));
+  assert.deepEqual(restored.activeEffects, state.activeEffects);
+  const pool = state.activeEffects[0].absorbLeft;
+  advanceGame(state, 1);
+  advanceGame(restored, 1);
+  assert.ok(state.activeEffects[0].absorbLeft < pool);
+  assert.deepEqual(restored.activeEffects, state.activeEffects);
+  assert.equal(restored.playerHp, state.playerHp);
+});
+
+test('Vaal guard source validation still rejects missing, unrelated or reversed sources and corrupt pools', () => {
+  const {state} = castEffect('pob-vaal-molten-shell', 20, {vaalReady: false});
+  for (const corrupt of [
+    copy => {copy.activeEffects[0].instanceId = 'missing';},
+    copy => {copy.activeEffects[0].definitionId = 'pob-quick-guard';},
+    copy => {copy.activeEffects[0].absorbLeft = -1;},
+    copy => {copy.activeEffects[0].absorbPct = NaN;},
+    copy => {copy.activeEffects[0].level = 0;},
+    copy => {
+      const effect = copy.activeEffects[0];
+      copy.gemInstances[effect.instanceId].definitionId = 'pob-molten-shell';
+      effect.definitionId = 'pob-vaal-molten-shell';
+    },
+  ]) {
+    const copy = structuredClone(state);
+    corrupt(copy);
+    assert.throws(() => validateActiveEffects(copy), /主动效果状态无效/);
+  }
 });
 
 test('Decoy Totem deploys with a life pool and taunts the enemy', () => {

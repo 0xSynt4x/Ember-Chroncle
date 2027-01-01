@@ -6,6 +6,7 @@ import {SKILLS} from '../src/skills/skill-data.mjs';
 import {createGemInstance} from '../src/skills/gem-instances.mjs';
 import {equipGemAttributes} from './gem-attribute-fixtures.mjs';
 import {linkSupports, prepareSupportSockets} from './support-fixtures.mjs';
+import {socketLayoutWithMainLink} from './socket-fixtures.mjs';
 
 const STEP = .25;
 const ENEMY_HP = 1e9;
@@ -38,6 +39,15 @@ function character(skillId, supports = [], seed = 61561) {
 }
 
 function startEncounter(state) {
+  if(state.skillId==='summon-zombie'){
+    // Raised zombies consume corpses. The current boundary provides them
+    // only while Desecrate is actually socketed on this character.
+    const helmet=generateItem(state,1,'normal','helmet');
+    helmet.sockets=socketLayoutWithMainLink(['白']);state.inventory.push(helmet);
+    assert.ok(perform(state,'equip',{id:helmet.id,slot:'helmet'}).ok);
+    const desecrate=createGemInstance(state,'pob-desecrate',{level:1});
+    assert.ok(perform(state,'gem-socket',{slot:'helmet',index:0,id:desecrate.id}).ok);
+  }
   state.playerHp = getStats(state).maxHp;
   state.mana = getStats(state).manaCap;
   state.autoFlask = false;

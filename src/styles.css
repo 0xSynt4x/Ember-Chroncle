@@ -210,7 +210,7 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 /* Skill doll = bag doll cell verbatim (.doll-item rarity border, natural
    art); only the interactive socket board overlays it, centred. */
 .gem-doll-slot{position:relative;overflow:hidden}
-.gem-doll-item{cursor:grab}
+.doll-item.gem-doll-item{cursor:grab;container-type:size}
 .gem-doll-art{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .gem-doll-art svg{max-width:100%;max-height:100%}
 .gem-doll-item .gem-board{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0}
@@ -226,17 +226,17 @@ dialog:has(.inspection) .modal-actions{position:sticky;bottom:0;background:#1523
 .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
 .gem-doll-item:is(:hover,:focus-within,.sockets-revealed) .socket-board-interactive,body.show-sockets .gem-doll-item .socket-board-interactive,body.gem-dragging .gem-doll-item .socket-board-interactive{opacity:1;pointer-events:auto}
 .gem-doll-item:is(:hover,:focus-within,.sockets-revealed) .socket-board-interactive .gem-socket,body.show-sockets .gem-doll-item .socket-board-interactive .gem-socket,body.gem-dragging .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:auto}
-.gem-board.socket-board-hover{--sock:30px;margin:4px 0 2px;margin-inline:0}
+.gem-board.socket-board-hover{margin:4px 0 2px;margin-inline:0}
 .socket-board-hover .gem-socket{cursor:default}
-.socket-board-hover .gem-disc{font-size:10px}
 /* 原版式孔位覆盖层：悬停装备格时孔与连接显示在图标上，不悬停不显示。
-   格子是 inline-size 容器，孔径随格宽缩放（有孔装备最小占 2×2 格，
-   3 行孔板高 ≈ 格宽，32cqw 不溢出）；无容器时 cqw 退化为视口单位，
-   min() 的 28px 上限兜底。 */
+   覆盖层与交互装备格提供实际宽高，孔板留 4% 余量等比适配；
+   单格节距上限 48px，孔圈 35px、孔内图 31px（官方交易页比例参考），
+   窄屏连同孔圈、连接与角标一起缩小；宝石源图像素不等于入孔尺寸。
+   不使用 --cell（其容器单位在装备格内会重算），也不假定格子与物品同宽高比。 */
 .grid-item,.doll-item{container-type:inline-size}
 .doll-item{position:relative}
-.loot .relic{position:relative}
-.socket-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .12s}
+.loot .relic,.league-target-icon,.essence-item-icon,.lg-item-icon{position:relative}
+.socket-overlay{position:absolute;inset:2px;z-index:2;display:grid;place-items:center;container-type:size;opacity:0;pointer-events:none;transition:opacity .12s}
 :is(.grid-item,.doll-item,.item-card.loot):is(:hover,:focus-visible,.sockets-revealed) .socket-overlay{opacity:1}
 /* Filled overlay sockets take the pointer while shown so hovering a
    socketed gem swaps the equipment card for the gem card (PoE-style);
@@ -256,19 +256,15 @@ body.gem-dragging .socket-overlay{opacity:1}
 body.gem-dragging .socket-overlay .gem-socket{pointer-events:auto;cursor:pointer}
 body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive{opacity:0;pointer-events:none}
 body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .gem-socket{pointer-events:none}
-.socket-overlay .socket-board-hover{--sock:26px;--sock:min(28px,calc(var(--sockfit,32)*1cqw));margin:0}
-.loot .socket-overlay .socket-board-hover{--sock:18px}
-.socket-overlay .gem-socket{border-width:3px;cursor:pointer}
-.socket-overlay .gem-disc{font-size:9px}
-.socket-overlay .gem-disc-level{right:-4px;bottom:-4px;min-width:12px;height:12px;font-size:8px;line-height:10px}
-.socket-overlay .gem-link-h{top:calc(var(--y)*var(--sock) + var(--sock)/2 - 3px);height:6px}
-.socket-overlay .gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)/2 - 3px);width:6px}
-.gem-board{--sock:min(34px,calc(var(--sockfit,46)*1cqw));position:relative;flex:none;width:calc(var(--cols,2)*var(--sock));height:calc(var(--rows)*var(--sock));margin-inline:auto;z-index:1}
-.gem-board .gem-disc{width:calc(var(--sock) - 11px);height:calc(var(--sock) - 11px)}
+.socket-overlay .socket-board-hover{margin:0}
+.socket-overlay .gem-socket{cursor:pointer}
+.gem-board{--sock:min(48px,calc(var(--sockfit,48)*1cqw),calc(var(--sockfit-y,32)*1cqh));position:relative;flex:none;width:calc(var(--cols,2)*var(--sock));height:calc(var(--rows)*var(--sock));margin-inline:auto;z-index:1}
+.gem-board .gem-disc{width:calc(var(--sock)*31/48);height:calc(var(--sock)*31/48);font-size:calc(var(--sock)/4)}
+.gem-board .gem-disc-level{right:calc(var(--sock)*-.05);bottom:calc(var(--sock)*-.05);min-width:calc(var(--sock)*.3);height:calc(var(--sock)*.3);border-width:calc(var(--sock)/48);border-radius:calc(var(--sock)*.15);font-size:calc(var(--sock)*.2);line-height:calc(var(--sock)*31/120);padding-inline:calc(var(--sock)/30)}
 .gem-link-bar{position:absolute;background:linear-gradient(180deg,#d8b25c,#8a6d2f);box-shadow:0 0 4px #0009;z-index:0}
-.gem-link-h{left:calc(var(--x)*var(--sock) + var(--sock)/2);top:calc(var(--y)*var(--sock) + var(--sock)/2 - 4px);width:var(--sock);height:8px}
-.gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)/2 - 4px);top:calc(var(--y)*var(--sock) + var(--sock)/2);width:8px;height:var(--sock)}
-.gem-socket{position:absolute;left:calc(var(--x)*var(--sock) + 3px);top:calc(var(--y)*var(--sock) + 3px);width:calc(var(--sock) - 6px);height:calc(var(--sock) - 6px);min-width:0;min-height:0;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:3px solid;padding:0;background:radial-gradient(circle at 50% 42%,#26282f,#101116 72%);cursor:pointer;z-index:1;display:grid;place-items:center}
+.gem-link-h{left:calc(var(--x)*var(--sock) + var(--sock)/2);top:calc(var(--y)*var(--sock) + var(--sock)*7/16);width:var(--sock);height:calc(var(--sock)/8)}
+.gem-link-v{left:calc(var(--x)*var(--sock) + var(--sock)*7/16);top:calc(var(--y)*var(--sock) + var(--sock)/2);width:calc(var(--sock)/8);height:var(--sock)}
+.gem-socket{position:absolute;left:calc((var(--x) + 13/96)*var(--sock));top:calc((var(--y) + 13/96)*var(--sock));width:calc(var(--sock)*35/48);height:calc(var(--sock)*35/48);min-width:0;min-height:0;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:calc(var(--sock)/24) solid;padding:0;background:radial-gradient(circle at 50% 42%,#26282f,#101116 72%);cursor:pointer;z-index:1;display:grid;place-items:center}
 .gem-socket-red{border-color:#c33d31}.gem-socket-green{border-color:#3f9e57}.gem-socket-blue{border-color:#3d6fc3}.gem-socket-white{border-color:#cfc8b4}
 .gem-socket.empty:hover{filter:brightness(1.5)}
 .gem-socket.selected{box-shadow:0 0 0 2px var(--gold),0 0 12px #d8b25c88}
@@ -294,6 +290,7 @@ body.item-dragging:not(.gem-dragging) .gem-doll-item .socket-board-interactive .
 .loot .relic .poe-icon-gear{max-height:56px}
 .legend-card .relic .poe-icon-gear{max-width:56px;max-height:56px}
 .gem-disc .poe-icon-gem{position:absolute;inset:0;width:100%;height:100%}
+.gem-board .gem-disc .poe-icon-gem{max-width:100%;max-height:100%}
 /* Real gem icon present: no coloured disc/base behind it, icon only
    (level/count badges stay). Letter fallback keeps its disc. */
 .gem-disc:has(.poe-icon-gem){background:none}
@@ -2547,6 +2544,16 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .enemy-row{background:linear-gradient(180deg,#14161cd9,#0d0e12c9);border:1px solid #4a3a24;border-radius:12px;
   padding:10px 14px;box-shadow:0 12px 30px #00000073,inset 0 1px 0 #ffffff12;backdrop-filter:blur(6px)}
 .enemy-row h3{text-shadow:0 2px 10px #000}
+.enemy-row:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.monster-card{width:min(340px,calc(100vw - 48px));font-size:12px;line-height:1.55;color:var(--ink)}
+.monster-card header{display:grid;gap:2px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.monster-card header strong{font:600 17px var(--serif)}
+.monster-card header span{font-size:11px;color:var(--muted)}
+.monster-card-mod{padding-top:8px}
+.monster-card-mod>b{display:block;margin-bottom:3px;color:#d8bd81}
+.monster-card-mod>div{color:#b8c8ff}
+.monster-card-mod>.monster-mod-unimplemented{color:var(--muted)}
+.monster-mod-unimplemented small{display:inline-block;margin-left:6px;color:#c7a178;font-size:10px}
 .enemy-meter .progress-track{height:11px;border:1px solid #000000aa;border-radius:99px;background:#0a0b0ecc;
   box-shadow:inset 0 2px 5px #000c;overflow:hidden}
 .enemy-meter .enemy-hp{background:

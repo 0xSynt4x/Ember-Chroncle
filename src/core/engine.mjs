@@ -40,6 +40,9 @@ import {modNameZh} from '../items/equipment-text.mjs';
 import {strike as outgoing,incomingParts,shiftPhysicalDamage,enemyHitChannels,enemyHitTypedParts} from '../combat/defense.mjs';
 import {classifyEnemySource,enemySource} from '../combat/enemy-source.mjs';
 import {MONSTER_RARITY,rollMonsterRarity,applyMonsterRarity,monsterModEffects,monsterDisplayName} from '../combat/monster-mods.mjs';
+import {monsterAilmentEffectAdjustment,monsterAilmentMagnitude,monsterShockMagnitude,applyMonsterFreeze,monsterFreezeActionFactor,validateMonsterAilmentState} from '../combat/monster-ailments-319.mjs';
+import {monsterLeechOnHit,tickMonsterModifierState,validateMonsterModifierState} from '../combat/monster-mod-mechanics.mjs';
+import {monsterBerserkerEffects,monsterCullingImmune} from '../combat/monster-dynamic-319.mjs';
 import {impaleHit,ageImpaleWither,validateImpaleWither,applyPlayerWither,inflictPlayerImpale,consumePlayerImpales,agePlayerImpales} from '../skills/marks.mjs';
 import {CURSE_GEMS,applyCurseGems,applyBlasphemyReservations,curseManaCost,curseActionSpeedLess,curseEnemyDamageLess,curseEnemyAccuracyReduced,curseCritBonus,curseOnHitGains,curseOnKillGains,curseAilmentChance,curseAilmentFaster,curseExpirySlow,extendEnemyEffectTimers,equippedCurseGems,punishmentDebilitateSeconds,punishmentOverkillReflect,highestDoomHex,doomAt,isCurseGem,alchemistGround,doomBlastBase,enemyCursed,enemyMarked} from '../skills/curse-gems.mjs';
 import {applyLinkGems,linkBuffs,activeLinkCount} from '../skills/link-gems.mjs';
@@ -95,7 +98,7 @@ import {uniqueStatesStats,uniqueStatesSignature,tickUniqueStates,uniqueStatesOnK
 import {uniqueSystemsStats, uniqueSystemsLateStats, uniqueSystemsFinalStats, uniqueSystemsSignature, playerCurseValue, uniqueSystemsOnKill, uniqueSystemsOnHit, uniqueSystemsOnBlock, uniqueSystemsOnHitTaken, uniqueSystemsOnSkillUse, uniqueSystemsOnTotemDeath, uniqueSystemsOnEnemySpawn, uniqueSystemsTick, validateUniqueSystems, magebloodSlots} from '../combat/unique-systems.mjs';
 import {elderShaperStats,elderShaperSignature,tickElderShaper,noteSkillUsed,noteManaSpent,gainSiphoningCharge,consumeVoidCharge,voidShotHit,tentacleWhipHit,volatileAnomalyHit,voidforgeHitParts,validateElderShaperState,TENTACLE_WHIP,VOLATILE_ANOMALY} from '../combat/elder-shaper.mjs';
 import {campaignQuestPointsForZone, totalPassiveBudget, pathOriginStartIds} from './passive-points.mjs';
-import {migrateTree319,TREE_VERSION} from './tree-migration.mjs';
+import {TREE_VERSION} from './tree-version.mjs';
 import {radiusNodeEffects,leapNodeIds,connectedWithLeap} from '../game/radius-jewels.mjs';
 import {claimLegend} from '../items/legends.mjs';
 import {LOOT_TUNING,quantityMultiplier,rarityMultiplier,rollCount,packMultiplier,barragePackShare,rarityShares,packLeadSeconds,mapDropTier} from './loot-tuning.mjs';
@@ -114,7 +117,7 @@ import {POB_PERSISTENT_EFFECT_GEMS,resolvePersistentDeployment} from '../skills/
 import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveExposure, pobActiveSkillEffects} from '../skills/pob-active-damage.mjs';
 import {activeHitStats,combatSource,combatInterval,encounterOptions,inflictActiveDot,resolveActiveUse} from '../skills/pob-active-combat.mjs';
 import {sourceIncreasedDamage} from '../skills/pob-active-source.mjs';
-import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock} from '../skills/pob-active-clock.mjs';
+import {scheduleActiveUse,takeReadySegments,clearUnequippedActions,resetEncounterActions,validateActiveClock,storeActiveState,activeTimerSpec} from '../skills/pob-active-clock.mjs';
 import {consumeCharges,grantSkillCharge,loseOneCharge} from '../combat/charges.mjs';
 import {TRAP_TRIGGER_DELAY,VALOUR_MAX,DETONATE_MINES_ID,isBannerId,mergeTrapMineBannerStats,
   trapLimitOf,mineLimitOf,mineThresholdOptions,clampMineThreshold,valourGainForEncounter,
@@ -412,6 +415,7 @@ function minionOfferingUntilOf(s,stats){
   return s.allies?.offering?.expiresAt>s.elapsed?s.allies.offering.expiresAt:0;
 }
 function needsRefresh(s,stats){
+  if(stats.monsterPanelSignature!==monsterPanelSignature(s))return true;
   if(stats.specialRulesSignature!==undefined
     &&stats.specialRulesSignature!==specialRulesSignature(s,stats))return true;
   if(stats.pantheonSignature!==undefined
@@ -444,6 +448,9 @@ function needsRefresh(s,stats){
   if(stats.rareOrUniqueEnemyNearby!==undefined&&stats.rareOrUniqueEnemyNearby!==Boolean(s.enemy?.isBoss&&s.enemy.hp>0))return true;
   const blindReduction=s.enemy?.hp>0&&s.enemy.blindUntil>s.elapsed?clamp(s.enemy.blindEvasionReduction||0,0,1):0;
   if(stats.enemyBlindEvasionReduction!==blindReduction)return true;
+  const playerBlindEffect=(s.playerBlindUntil||0)>s.elapsed&&!stats.blindImmune
+    ?Math.min(1,Math.max(.2,s.playerBlindEffect||0)):0;
+  if(stats.playerBlindEffect!==undefined&&stats.playerBlindEffect!==playerBlindEffect)return true;
   if(stats.panelFullLifeActive!==undefined&&stats.panelFullLifeActive!==Boolean(s.playerHp>=stats.maxHp||stats.countAsFullLife))return true;
   if(stats.panelChilledActive!==undefined&&stats.panelChilledActive!==Boolean(s.enemy?.chillTime>0))return true;
   if(stats.targetOffenseConditionSignature!==undefined&&stats.targetOffenseConditionSignature!==targetOffenseSignature(s))return true;
@@ -465,6 +472,11 @@ function needsRefresh(s,stats){
   if(stats.arrowDancing&&stats.arrowDancingProjectile!==((s.enemy?.distance??30)>10))return true;
   if(stats.lightRadiusFromEs&&stats.lightRadiusEsBucket!==Math.round(clamp(stats.barrierMax>0?(s.barrier||0)/stats.barrierMax:0,0,1)*10)-Math.round(clamp(stats.fullLife>0?s.playerHp/stats.fullLife:1,0,1)*10))return true;
   return stats.painAttunement && !stats.chaosImmune && stats.onLowLife!==(s.playerHp<=stats.fullLife*.5||Boolean(stats.countAsLowLife));
+}
+function monsterPanelSignature(s){
+  const fx=monsterModEffects(s.enemy);
+  return [fx.accuracyPct,fx.evasionPct,fx.critDamageTakenReduced,
+    monsterAilmentEffectAdjustment(s.enemy,'scorch')].join(',');
 }
 // Placed banner identity + placed/lingering phase: aura stats depend
 // on it (Bannerman keeps the buff for a few seconds after expiry).
@@ -1108,16 +1120,24 @@ const gemCalculationContexts = new WeakMap();
 function withGemContext(s, context, callback) {
   const previousContext = gemCalculationContexts.get(s);
   const previous = {skillId:s.skillId, supports:s.supports, gems:s.gems, gemQuality:s.gemQuality, socketSlot:s.socketSlot, activeGemInstanceId:s.activeGemInstanceId};
-  const gems = {...s.gems};
-  const quality = {...s.gemQuality};
-  for (const member of [...context.supportInstances, context]) {
-    const id = member.definition.id;
+  // These catalogues contain every skill, but a context overrides only
+  // its own gem and linked supports. Copying both entire catalogues on
+  // every panel/hit dominated the browser tick with several active gems.
+  // Save just the touched keys; finally also restores nested contexts.
+  const gems = s.gems;
+  const quality = s.gemQuality;
+  const overridden = new Map();
+  const project = (id, member) => {
+    if (!overridden.has(id)) overridden.set(id, {
+      gemOwn:Object.hasOwn(gems, id), gem:gems[id],
+      qualityOwn:Object.hasOwn(quality, id), quality:quality[id],
+    });
     gems[id] = {level:member.instance.level + (member.levelBonus || 0), xp:member.instance.xp};
     quality[id] = member.instance.quality + member.qualityBonus;
-    if (member.support?.id) {
-      gems[member.support.id] = {level:member.instance.level + (member.levelBonus || 0), xp:member.instance.xp};
-      quality[member.support.id] = member.instance.quality + member.qualityBonus;
-    }
+  };
+  for (const member of [...context.supportInstances, context]) {
+    project(member.definition.id, member);
+    if (member.support?.id) project(member.support.id, member);
   }
   s.skillId = context.skill.id;
   s.socketSlot = context.equipmentSlot;
@@ -1129,6 +1149,10 @@ function withGemContext(s, context, callback) {
   try {
     return callback();
   } finally {
+    for (const [id, entry] of overridden) {
+      if (entry.gemOwn) gems[id] = entry.gem; else delete gems[id];
+      if (entry.qualityOwn) quality[id] = entry.quality; else delete quality[id];
+    }
     s.skillId = previous.skillId;
     s.supports = previous.supports;
     s.gems = previous.gems;
@@ -1734,7 +1758,6 @@ function advanceDeployedActions(s, contexts, dt, recordDamage) {
         withGemContext(s, context, () =>
           attackEnemy(s, stats, support, null, recordDamage, {trap:true}));
         if (!s.enemy || s.enemy.hp <= 0) {
-          deployment.count = totalMines;
           detonateDeployment(s.deployments, deployment.id);
           return true;
         }
@@ -2022,11 +2045,15 @@ function statsFingerprint(s,context){
     // signatures); listing every ailment here flipped the fingerprint
     // on bleed/decay expiry that no panel field consumes. Poison count
     // stays: per-poison ascendancy lines and the >=5 line read it.
-    s.enemy?[s.enemy.isBoss,s.enemy.rarity,s.enemy.hp>0,
+    s.enemy?[s.enemy.isBoss,s.enemy.rarity,s.enemy.hp>0,monsterPanelSignature(s),
       Math.min(20,(s.enemy.ailments||[])
         .filter(ailment=>ailment.kind==='poison'&&ailment.remaining>0)
         .length)]:null,
-    s.channelSkillId,Math.floor(s.channelSeconds||0),supportConditionSignature(s),
+    s.channelSkillId,Math.floor(s.channelSeconds||0),
+    // No linked support can consume these gates in a bare active
+    // context. Enemy life/distance changes otherwise rebuilt every
+    // bare skill's complete equipment panel for no numerical change.
+    context?.supportInstances.length===0?'':supportConditionSignature(s),
     s.ascSys?[s.ascSys.gale,s.ascSys.bark,s.ascSys.fanatic,
       s.ascSys.fanaticUntil>s.elapsed,s.ascSys.unboundFury,
       s.ascSys.unboundUntil>s.elapsed,s.ascSys.shrine?.id,
@@ -2104,6 +2131,7 @@ function calculateStats(s,inactiveEquipment={},context){
     isMinion=skill.tags.includes('召唤')&&!skill.effects?.automaticUse;
   const weapon=baseDefinition(s.equipment.weapon||{});
   const result={fireMin:0,fireMax:0,spellBlock:0,projectileBlock:0,castSpeed:0,strength:0,dexterity:0,intelligence:0,allAttributes:0,accuracy:100+s.level*2,accuracyPct:0,energyShield:0,evasionRating:0,block:0,movementSpeed:0,stunRecovery:0,stunDuration:0,stunThresholdReduction:0,lifeOnHit:0,lifeOnHitChance:0,lifeOnHitAmount:0,critChancePct:0,intimidateChance:0,blindChance:0,blindDurationPct:0,blindEffectPct:0,spellDamagePct:0,elementalDamagePct:0,attackDamage:0,attackMin:0,attackMax:0,bowAttackMin:0,bowAttackMax:0,fireLightningRes:0,fireResistance:0,coldResistance:0,lightningResistance:0,damage:0,damagePct:0,maxHp:38+s.level*12,hpPct:0,armor:0,evasion:.025,critChance:isAttack&&weapon?weapon.properties.critical_strike_chance/10000:.05,critMulti:1.5,attackSpeed:0,resistance:0,regen:1.3+s.level*.12};
+  result.monsterPanelSignature=monsterPanelSignature(s);
   Object.assign(result,{bonusManaHit:0,manaDiscount:0,bonusManaRegen:0,attackPct:0,damageWithHitsPct:0,meleePct:0,projectilePct:0,minionPct:0,firePct:0,dotPct:0,bleedPct:0,poisonPct:0,ignitePct:0,flaskPct:0,damagePctPerBlockChance:0,auraDamagePct:0});
   Object.assign(result,{chillAttackersOnBlockChance:0,fortifyOnMeleeStunChance:0});
   Object.assign(result,{
@@ -2599,7 +2627,18 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   applyEldritchAttributes(result);
   const targetConditions=targetOffenseConditions(s);
-  result.targetOffenseConditionSignature=Object.values(targetConditions).map(Boolean).join('');
+  // These target gates feed only the conditional affixes below. A bare
+  // skill must not rebuild every equipment trial when an unrelated
+  // ignite starts/expires; supports and other systems have their own gates.
+  if(!isMinion&&[
+    'hitDamageAgainstChilledEnemiesPct','hitAndAilmentDamageAgainstBlindedEnemiesPct',
+    'critChanceAgainstShockedEnemiesPct','critChanceAgainstPoisonedEnemiesPct','critChanceAgainstBlindedEnemiesPct',
+    'fireMinAgainstBurningEnemies','fireMaxAgainstBurningEnemies',
+    'fireMinAgainstIgnitedEnemies','fireMaxAgainstIgnitedEnemies',
+    'coldMinAgainstChilledOrFrozenEnemies','coldMaxAgainstChilledOrFrozenEnemies',
+    'lightningMinAgainstShockedEnemies','lightningMaxAgainstShockedEnemies',
+  ].some(key=>result[key]))
+    result.targetOffenseConditionSignature=Object.values(targetConditions).map(Boolean).join('');
   if(!isMinion){
     if(targetConditions.blinded)result.damagePct+=result.hitAndAilmentDamageAgainstBlindedEnemiesPct;
     if(targetConditions.shocked)result.critChancePct+=result.critChanceAgainstShockedEnemiesPct;
@@ -3616,11 +3655,14 @@ function calculateStats(s,inactiveEquipment={},context){
   }
   result.accuracy*=Math.max(0,1-result.accuracyLessPct);
   result.arrowDancingProjectile=(s.enemy?.distance??30)>10;
+  result.playerBlindEffect=(s.playerBlindUntil||0)>s.elapsed&&!result.blindImmune
+    ?Math.min(1,Math.max(.2,s.playerBlindEffect||0)):0;
+  result.evasionRating*=1-result.playerBlindEffect;
   const evasionRatingForChance=result.evasionRating*(result.arrowDancing?(result.arrowDancingProjectile?2:.75):1);
   result.enemyAccuracyReduced=curseEnemyAccuracyReduced(s,s.enemy);
   result.curseAilmentFaster=curseAilmentFaster(s,s.enemy);
   result.evasion+=1-hitChanceVsEvasion(
-    monsterBaseAccuracy(currentArea(s).level)*(result.sandBlind?.8:1)*(1-result.enemyAccuracyReduced),
+    monsterBaseAccuracy(currentArea(s).level)*(1+monsterModEffects(s.enemy).accuracyPct)*(result.sandBlind?.8:1)*(1-result.enemyAccuracyReduced),
     evasionRatingForChance);
   result.windDancerRecent=s.elapsed-(s.lastAttackHitAt??-10)<4;
   if(result.windDancer&&result.windDancerRecent)result.evasion*=1.1;
@@ -3960,7 +4002,7 @@ function calculateStats(s,inactiveEquipment={},context){
   result.critChancePct+=.4*chargeCounts.power;
   result.critChance=clamp(result.critChance*(1+result.critChancePct)*support.critMore,0,1);
   // Crit multiplier floor is 100% (base 150% + additions/reductions).
-  result.critMulti=1+(Math.max(1,result.critMulti)-1)*(1-map.critExtraTakenReduced);
+  result.critMulti=1+(Math.max(1,result.critMulti)-1)*Math.max(0,1-map.critExtraTakenReduced-monsterModEffects(s.enemy).critDamageTakenReduced);
   if(result.critLucky)result.critChance=1-Math.pow(1-result.critChance,2);
   // Kineticism removes chain entirely, including the single-target
   // extraChain-as-extra-projectile fold.
@@ -4075,7 +4117,7 @@ function calculateStats(s,inactiveEquipment={},context){
   uniqueSystemsFinalStats(s,skill,result);
   result.resistance=(result.fireResistance+result.coldResistance+result.lightningResistance)/3;
   // Blind on the player (reflected blind): 20% less accuracy rating.
-  if((s.playerBlindUntil||0)>s.elapsed&&!result.blindImmune)result.accuracy*=.8;
+  if(result.playerBlindEffect)result.accuracy*=1-result.playerBlindEffect;
   result.hitChance=isAttack?hitChanceVsEvasion(result.accuracy,enemyEvasion):1;
   if(isAttack&&result.hitsCantBeEvaded)result.hitChance+=(1-result.hitChance)*Math.min(1,result.hitsCantBeEvaded);
   if(isAttack&&result.hitChanceBonus)result.hitChance=clamp(result.hitChance+result.hitChanceBonus,.05,1);
@@ -4464,8 +4506,10 @@ function calculateStats(s,inactiveEquipment={},context){
     chilled:s.enemy?.chillTime>0,
     fistShare:result.fistPanelShare,repeats});
   result.panelConditionFactor=panelConditionFactor;
-  result.panelFullLifeActive=Boolean(s.playerHp>=result.maxHp||result.countAsFullLife);
-  result.panelChilledActive=Boolean(s.enemy?.chillTime>0);
+  if(support.fullLifeMore!==1)
+    result.panelFullLifeActive=Boolean(s.playerHp>=result.maxHp||result.countAsFullLife);
+  if(support.chilledMore&&support.chilledMore!==1)
+    result.panelChilledActive=Boolean(s.enemy?.chillTime>0);
   const avgHitRaw=result.typedDamage*result.skillMultiplier*skill.power
     *panelConditionFactor*commonHitFactor(result,support)
     *deployDamageFactor*critExpect*(1+result.hitDoubleChance);
@@ -4855,7 +4899,7 @@ function spawnEnemy(s,player){
   stats.damage*=mods.damage*(isBoss?mods.bossDamage:1);
   stats.interval/=(1+mods.speed+(isBoss?mods.bossSpeed:0))*(1+mods.moveSpeed*.5);
   if(isBoss&&mods.twinned)stats.interval/=2;
-  let rolled=rollMonsterRarity(()=>random(s),{isBoss,quantity:mods.quantity,
+  let rolled=rollMonsterRarity(()=>random(s),{isBoss,quantity:mods.quantity,level:zone.level,
     magicMore:mods.magicPacksMore,rareIncreased:mods.rarePacksIncreased,
     bloodlines:mods.bloodlines,nemesis:mods.nemesis});
   // Anarchic: two rogue exiles per map, spread through the run as
@@ -4933,7 +4977,7 @@ function spawnEnemy(s,player){
   }
   // Permanent chilled ground: every new pack starts chilled.
   if(player.enemyChilledGround){
-    s.enemy.chill=Math.max(s.enemy.chill||0,groundChillMagnitude(player));
+    s.enemy.chill=Math.max(s.enemy.chill||0,groundChillMagnitude(player,s.enemy));
     s.enemy.chillTime=Math.max(s.enemy.chillTime||0,1);
   }
   // Focal Point mark transfer settles on the next enemy.
@@ -4946,7 +4990,11 @@ function spawnEnemy(s,player){
     }
   }
   if(!isBoss&&s.flaskIgniteSpreadRate>0){addAilment(s.enemy,'ignite',s.flaskIgniteSpreadRate,4);s.flaskIgniteSpreadRate=0;}
-  if(!isBoss&&s.flaskShockSpread){s.enemy.shock=Math.max(s.enemy.shock||0,s.flaskShockSpread.shock);s.enemy.shockTime=Math.max(s.enemy.shockTime||0,s.flaskShockSpread.shockTime);s.flaskShockSpread=null;}
+  if(!isBoss&&s.flaskShockSpread){
+    const {origin,shockTime}=s.flaskShockSpread;
+    s.enemy.shock=monsterShockMagnitude(s.enemy,origin.base,origin.increased,origin.cap,origin.more);
+    s.enemy.shockTime=Math.max(s.enemy.shockTime||0,shockTime);s.flaskShockSpread=null;
+  }
   if(!isBoss&&(s.pendingExplosion||s.pendingExplosions?.length)){
     // Explosions from the killed enemy settle on the enemy now facing the
     // player (single-target model), each in its own damage channel.
@@ -4974,8 +5022,8 @@ function spawnEnemy(s,player){
         addAilment(s.enemy,'native-dot',pending.dotRate,pending.dotDuration||4,{
           damageType:'cold',repeatPolicy:'stacking',
           sourceActionId:'volatile-anomaly',maxStacks:10});
-        const chill=Math.min(.3,(pending.chill||.1)
-          *(1+(player.nonDamagingAilmentEffect||0)+(player.chillEffectPct||0)));
+        const chill=monsterAilmentMagnitude(s.enemy,'chill',pending.chill||.1,
+          (player.nonDamagingAilmentEffect||0)+(player.chillEffectPct||0),.3);
         s.enemy.chill=Math.max(s.enemy.chill||0,chill);
         s.enemy.chillTime=Math.max(s.enemy.chillTime||0,pending.dotDuration||4);
       }
@@ -4988,7 +5036,7 @@ function spawnEnemy(s,player){
       if(u.pendingBurnRate>0){addAilment(s.enemy,'burn',u.pendingBurnRate,4);u.pendingBurnRate=0;}
       if(u.pendingPoisonRate>0){addAilment(s.enemy,'poison',u.pendingPoisonRate,2);u.pendingPoisonRate=0;}
       if(u.pendingShock){s.enemy.shockTime=Math.max(s.enemy.shockTime||0,2);
-        s.enemy.shock=Math.max(s.enemy.shock||0,.2);u.pendingShock=0;}
+        s.enemy.shock=monsterShockMagnitude(s.enemy,.2);u.pendingShock=0;}
     }
   }
   const hunt=isBoss&&targetBoss(s);
@@ -5291,10 +5339,12 @@ function uniqueStatesCtx(s,stats,extra={}){
     blindEnemy:duration=>{if(s.enemy){s.enemy.blindUntil=s.elapsed+duration;
       s.enemy.blindEvasionReduction=Math.max(s.enemy.blindEvasionReduction||0,.2);}},
     chillEnemy:(magnitude,duration)=>{if(s.enemy){
-      s.enemy.chill=Math.min(.3,Math.max(s.enemy.chill||0,magnitude));
+      s.enemy.chill=Math.max(s.enemy.chill||0,monsterAilmentMagnitude(s.enemy,'chill',magnitude,0,.3));
       s.enemy.chillTime=Math.max(s.enemy.chillTime||0,duration);}},
-    scorchEnemy:(magnitude,duration)=>{if(s.enemy)
-      addAilment(s.enemy,'scorch',magnitude,duration);},
+    scorchEnemy:(magnitude,duration)=>{if(s.enemy){
+      s.enemy.scorchValue=monsterAilmentMagnitude(s.enemy,'scorch',magnitude,
+        (stats.nonDamagingAilmentEffect||0)+(stats.scorchEffectPct||0),.3);
+      s.enemy.scorchUntil=s.elapsed+duration;}},
     debilitateEnemy:duration=>{if(s.enemy)s.enemy.debilitateUntil=s.elapsed+duration;},
     createGround:(kind,duration)=>createGround(s,kind,duration,stats),
     hallowingFlame:()=>inflictHallowingFlame(s,stats),
@@ -5310,7 +5360,7 @@ function uniqueFlaskCtx(s,stats){
     smoke:dur=>{s.smokeCloudUntil=Math.max(s.smokeCloudUntil||0,s.elapsed+dur);},
     restoreWard:()=>{s.wardBrokenUntil=0;},
     taunt:()=>{if(s.enemy?.hp>0)applyTaunt(s.enemy,{kind:'player'},s.elapsed,4);},
-    chilledGround:dur=>{if(s.enemy?.hp>0){s.enemy.chill=Math.max(s.enemy.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct)));s.enemy.chillTime=Math.max(s.enemy.chillTime||0,dur);}},
+    chilledGround:dur=>{if(s.enemy?.hp>0){s.enemy.chill=Math.max(s.enemy.chill||0,monsterAilmentMagnitude(s.enemy,'chill',.1,stats.nonDamagingAilmentEffect+stats.chillEffectPct,.3));s.enemy.chillTime=Math.max(s.enemy.chillTime||0,dur);}},
     startEsRecharge:()=>{uniqueStates(s).esRechargeStartedAt=s.elapsed;s.lastDamageAt=s.elapsed-10;},
     gainSouls:amount=>{
       const contexts=activeGemContexts(s).filter(c=>vaalSoulCost(s,c.instance.id)!==null);
@@ -6439,8 +6489,10 @@ function applyAttackHitDebuffs(s,e,stats,skill){
       e.blindUntil=s.elapsed+duration;
       e.blindEvasionReduction=clamp(.2*(1+(stats.blindEffectPct||0)),0,1);
       // Retaliation Charm: blind you inflict is reflected to you.
-      if(stats.blindReflect&&!stats.blindImmune)
+      if(stats.blindReflect&&!stats.blindImmune){
+        s.playerBlindEffect=Math.max(s.playerBlindUntil>s.elapsed?s.playerBlindEffect||.2:0,e.blindEvasionReduction);
         s.playerBlindUntil=Math.max(s.playerBlindUntil||0,s.elapsed+duration);
+      }
     }
   }
 }
@@ -6528,12 +6580,12 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     // element's ailments; chill/shock land on crit, freeze keeps its
     // normal chance roll below.
     if(stats.critColdAilmentsFlask&&e.hp>0){
-      e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
+      e.chill=monsterAilmentMagnitude(e,'chill',.1,stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0),stats.chillMaxEffect||.3);
       e.chillTime=Math.max(e.chillTime||0,2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct+stats.coldAilmentDurationPct));
       s.recent.chillEnemy=s.elapsed;
     }
     if(stats.critLightningAilmentsFlask&&e.hp>0){
-      e.shock=Math.min(.5+(stats.maxShockEffectPct||0),.1*(1+stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0))*(1+(stats.shockAsThoughMorePct||0)));
+      e.shock=monsterShockMagnitude(e,.1,stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0),.5+(stats.maxShockEffectPct||0),1+(stats.shockAsThoughMorePct||0));
       e.shockTime=Math.max(e.shockTime||0,2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct+stats.lightningAilmentDurationPct));
       s.recent.shockEnemy=s.elapsed;
       if(stats.heraldThunderStormOnShock&&stats.heraldThunderStorm)
@@ -6658,7 +6710,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     }
     // Venopuncture: non-chilled enemies you bleed are chilled.
     if(inflictedBleed&&stats.chillOnBleedInflict&&!(e.chillTime>0)){
-      e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)));
+      e.chill=monsterAilmentMagnitude(e,'chill',.1,stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0),stats.chillMaxEffect||.3);
       e.chillTime=2*(1+stats.ailmentDurationPct+stats.elementalAilmentDurationPct
         +stats.coldAilmentDurationPct+(stats.chillDurationPct||0));
       s.recent.chillEnemy=s.elapsed;
@@ -6737,7 +6789,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(!stats.secretsOfSuffering&&canAilment&&!(stats.mapAvoidElementalAilments&&random(s)<stats.mapAvoidElementalAilments)&&(suffering.chill||chillEligible
         &&(chill||chillWidened||(stats.chillChance>0&&random(s)<stats.chillChance)))){
       sufferingInflicted.chill=true;
-      e.chill=Math.min(stats.chillMaxEffect||.3,(chill||.1)*(effect+stats.chillEffectPct));
+      e.chill=monsterAilmentMagnitude(e,'chill',chill||.1,effect-1+stats.chillEffectPct,stats.chillMaxEffect||.3);
       e.chillTime=2*(coldDuration+(stats.chillDurationPct||0));
       s.recent.chillEnemy=s.elapsed;
       if(stats.ailmentReflect&&s.playerAilments&&!stats.chillImmune)
@@ -6756,8 +6808,8 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
       if(!(e.shockTime>0))s.recentShockNonShocked=[...(s.recentShockNonShocked||[]).filter(at=>s.elapsed-at<4),s.elapsed];
       // Brain Rattler / Story of the Vaal: shock as though dealing more
       // damage scales the magnitude.
-      e.shock=Math.min(.5+(stats.maxShockEffectPct||0),(shock||.1)*(effect+stats.shockEffectPct)
-        *(1+(stats.shockAsThoughMorePct||0)));
+      e.shock=monsterShockMagnitude(e,shock||.1,effect-1+stats.shockEffectPct,
+        .5+(stats.maxShockEffectPct||0),1+(stats.shockAsThoughMorePct||0));
       e.shockTime=2*(expiry+stats.lightningAilmentDurationPct+(stats.shockDurationPct||0));
       s.recent.shockEnemy=s.elapsed;
       // Storm Secret: Herald of Thunder also creates a storm when
@@ -6781,12 +6833,11 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     let froze=false;
     if(!stats.secretsOfSuffering&&canAilment&&freezeChance&&random(s)<freezeChance){
       const freezeDuration=Math.max(0,coldDuration+(stats.freezeDurationPct||0))
-        *(fx.freezeAsThough ?? 1)*(1+(stats.freezeEffectPct||0))
+        *(fx.freezeAsThough ?? 1)
         *(wasChilled?1+(stats.freezeAsThoughMoreVsChilledPct||0):1);
       if(freezeDuration>0){
         froze=true;sufferingInflicted.freeze=true;
-        e.stun=Math.max(e.stun||0,freezeDuration);
-        e.frozen=Math.max(e.frozen||0,freezeDuration);
+        applyMonsterFreeze(e,freezeDuration,effect-1+(stats.freezeEffectPct||0));
         s.recent.freezeEnemy=s.elapsed;
         if(isAttack)rollChargeEvent(s.charges,'attackFreeze',stats,()=>random(s));
         if(stats.ailmentReflect&&s.playerAilments&&!stats.freezeImmune)
@@ -6794,9 +6845,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         // Nuro's Harp: chance to create chilled ground on freeze.
         if(stats.chilledGroundOnFreezeChance
             &&random(s)<stats.chilledGroundOnFreezeChance){
-          e.chill=Math.max(e.chill||0,Math.min(.3,
-            .1*(1+stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)
-              +(stats.chilledGroundEffectPct||0))));
+          e.chill=Math.max(e.chill||0,monsterAilmentMagnitude(e,'chill',.1,
+            stats.nonDamagingAilmentEffect+(stats.chillEffectPct||0)
+              +(stats.chilledGroundEffectPct||0),.3));
           e.chillTime=Math.max(e.chillTime||0,4*(coldDuration+(stats.chillDurationPct||0)));
           s.recent.chillEnemy=s.elapsed;
         }
@@ -6807,8 +6858,7 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
         &&s.elapsed>=(s.freezeTargetReadyAt??0)){
       s.freezeTargetReadyAt=s.elapsed+stats.freezeTargetCooldown;
       const freezeDuration=Math.max(0,coldDuration+(stats.freezeDurationPct||0));
-      e.stun=Math.max(e.stun||0,freezeDuration);
-      e.frozen=Math.max(e.frozen||0,freezeDuration);
+      applyMonsterFreeze(e,freezeDuration,effect-1+(stats.freezeEffectPct||0));
       s.recent.freezeEnemy=s.elapsed;
     }
     // Alternative elemental ailments from chance lines (Flamesight /
@@ -6820,15 +6870,15 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
     if(altRoll(stats.scorchChance,ailmentEligibleAmount(stats,'scorch',stats.damageParts)>0)
         ||(stats.confluxAltAilments&&canAilment)){
       e.scorchUntil=altUntil;
-      e.scorchValue=Math.min(.3,.1*(effect+(stats.scorchEffectPct||0)));
+      e.scorchValue=monsterAilmentMagnitude(e,'scorch',.1,effect-1+(stats.scorchEffectPct||0),.3);
     }
     if(altRoll(stats.brittleChance,ailmentEligibleAmount(stats,'brittle',stats.damageParts)>0)
         ||(stats.confluxAltAilments&&canAilment)){
-      e.brittleUntil=altUntil;e.brittleValue=Math.min(.06,.02*effect);
+      e.brittleUntil=altUntil;e.brittleValue=monsterAilmentMagnitude(e,'brittle',.02,effect-1,.06);
     }
     if(altRoll(stats.sapChance,ailmentEligibleAmount(stats,'sap',stats.damageParts)>0)
         ||(stats.confluxAltAilments&&canAilment)){
-      e.sappedUntil=altUntil;e.sappedValue=Math.min(.2,.06*effect);
+      e.sappedUntil=altUntil;e.sappedValue=monsterAilmentMagnitude(e,'sap',.06,effect-1,.2);
     }
     // Shared Suffering: elemental ailments you inflict are removed from you.
     if(stats.ailmentSpread&&s.playerAilments){
@@ -6896,9 +6946,9 @@ function applyHitEffects(s,stats,support,skill,crit,damageRoll=1,repeatScale=1,f
   if(crit&&stats.critInflictsAltAilments){
     const altEffect=1+stats.nonDamagingAilmentEffect+(stats.nonDamagingAilmentEffectFromCrit||0);
     const until=s.elapsed+4*(1+(stats.ailmentDurationPct||0)+(stats.elementalAilmentDurationPct||0));
-    e.scorchUntil=until;e.scorchValue=Math.min(.3,.1*altEffect);
-    e.brittleUntil=until;e.brittleValue=Math.min(.06,.02*altEffect);
-    e.sappedUntil=until;e.sappedValue=Math.min(.2,.06*altEffect);
+    e.scorchUntil=until;e.scorchValue=monsterAilmentMagnitude(e,'scorch',.1,altEffect-1,.3);
+    e.brittleUntil=until;e.brittleValue=monsterAilmentMagnitude(e,'brittle',.02,altEffect-1,.06);
+    e.sappedUntil=until;e.sappedValue=monsterAilmentMagnitude(e,'sap',.06,altEffect-1,.2);
   }
   if(kineticismBleed)e.distance=Math.min(40,(e.distance??30)+5);
   return inflictedBleed;
@@ -6995,8 +7045,8 @@ function tickFrostShield(s,stats,dt){
   for(const effect of s.activeEffects||[]){
     if(!ACTIVE_EFFECT_DEFINITIONS[effect.definitionId]?.frost)continue;
     if(s.enemy?.hp>0){
-      const chill=Math.min(.3,.3*(1+(stats.nonDamagingAilmentEffect||0)
-        +(stats.chillEffectPct||0)));
+      const chill=monsterAilmentMagnitude(s.enemy,'chill',.3,(stats.nonDamagingAilmentEffect||0)
+        +(stats.chillEffectPct||0),.3);
       if(chill>(s.enemy.chill||0))s.enemy.chill=chill;
       s.enemy.chillTime=Math.max(s.enemy.chillTime||0,dt+.01);
     }
@@ -7472,7 +7522,9 @@ function attackEnemy(s,stats,support,pool,recordDamage=(enemy,kind,amount,source
     const corpseLife = monsterStats(currentArea(s), false, s.activeMap ? 0 : s.riftTier).maxHp*(1+(stats.corpseLifePct||0));
     const options = encounterOptions(s, stats, skill, support, corpseLife, () => random(s));
     if (deploymentPulse) options.activation = true;
-    options.deploymentPulse = deploymentPulse;
+    // Delayed hit settlement needs only the source category, not the
+    // live mine/trap object (which belongs to the deployment system).
+    options.deploymentPulse = typeof deploymentPulse === 'object' ? true : deploymentPulse;
     const action = resolveActiveUse(skill.id, options);
     if (action.needs.length) { if (action.needs.every(n => n === 'shield' || n === 'weapon')) return false; throw Error('主动技能缺少结算数据：' + skill.id + ' ' + action.needs.join(', ')); }
     const repeats = Array.from({length:Math.max(1, support.repeat)}, (_, index) => support.repeatMultipliers?.[index] ?? 1);
@@ -7931,7 +7983,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
     }
   }
   let hitDealt=actualDamage;
-  if(e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
+  if(!monsterCullingImmune(e)&&e.hp>0&&(e.hp<=e.maxHp*weaponCull||crit&&stats.critCullingStrike&&e.hp<=e.maxHp*stats.critCullingStrike)){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
     const cullDamage=e.hp;e.hp=0;hitDealt+=cullDamage;recordDamage(e,'cull',cullDamage);
@@ -7956,7 +8008,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
       const thresholdReduction=(stats.stunThresholdReduction||0)
         +(stats.skillStunThresholdReduction||0)
         +(support.stun?.thresholdReduction||0);
-      const stunChance=stats.mapCannotStun?0:enemyStunChance(actualDamage,e.maxHp,thresholdReduction);
+      const stunChance=stats.mapCannotStun?0:enemyStunChance(actualDamage,e.maxHp*(1+monsterModEffects(e).stunThresholdPct),thresholdReduction);
       const ruthlessStun=support.ruthlessStunMs&&actionCount%(support.ruthlessPeriod||3)===0;
       if(!stats.mapCannotStun&&(ruthlessStun||stunChance>=.2&&random(s)<stunChance)){
         let duration=ruthlessStun?support.ruthlessStunMs/1000:enemyStunDuration(stats,support,crit);
@@ -8050,7 +8102,7 @@ Math.max(1,stats.critMulti+(isOffHand?(stats.offHandCritMulti||0):0)+curseCritBo
   }
   const cull=Math.max(activeSegment?.effects.cull || 0,support.culling||0,stats.cullingStrike||0,enemyMarked(s,e)?stats.markedCullingStrike:0,enemyCursed(s,e)?stats.cullingStrikeAgainstCursed||0:0,
     stunnedThisHit&&stats.stunHitCullingStrike?.1:0);
-  if(e.hp>0&&e.hp<=e.maxHp*cull){
+  if(!monsterCullingImmune(e)&&e.hp>0&&e.hp<=e.maxHp*cull){
     s.recent.cull=s.elapsed;
     triggerUniqueOnslaught(s,'cull');
     if(support.cullRecovery&&e.hp<=e.maxHp*support.culling)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),s.playerHp+stats.maxHp*support.cullRecovery);
@@ -8151,20 +8203,15 @@ function settleActiveEntries(s, stats, support, cast, entries, recordDamage) {
 }
 
 function activeTimerFor(s, event, action, options, repeats, exert, pool) {
-  const duration=event.duration ?? action.duration;
-  const timerKinds = new Set(['orb','lightning-orb','mirages','ragestorm',
-    'capture-projectiles','wait-for-shock','volley']);
-  if (!timerKinds.has(event.kind)) return;
-  const interval = event.interval ?? (event.kind === 'lightning-orb' ? .5
-    : event.kind === 'mirages' ? .5 : event.kind === 'wait-for-shock' ? .25 : null);
-  if (!Number.isFinite(interval) || interval <= 0 ||
-      duration !== null && (!Number.isFinite(duration) || duration <= 0)) return;
+  const spec = activeTimerSpec(event, action);
+  if (!spec) return;
+  const {duration, interval} = spec;
   const enemy = s.enemy;
   enemy.activeTimers ??= [];
   const instanceId = s.activeGemInstanceId;
   enemy.activeTimers.push({instanceId,id:action.id,kind:event.kind,at:s.elapsed,
     nextAt:s.elapsed+interval,until:duration === null ? null : s.elapsed+duration,interval,
-    remaining:Number.isSafeInteger(event.remaining)?event.remaining:1000,options:{...options},repeats:[...repeats],
+    remaining:spec.remaining,options:{...options},repeats:[...repeats],
     exert:{...exert},pool,actionCount:s.actionCount});
 }
 
@@ -8338,7 +8385,7 @@ function advanceActiveTimers(s, byInstance, recordDamage) {
         options,repeats:timer.repeats,exert:timer.exert,pool:timer.pool,next:0};
       const entries=action.segments.filter(segment=>segment.delay===0).map(segment=>({segment,dots:[]}));
       withGemContext(s,context,()=>settleActiveEntries(s,getStats(s,context),supportBonuses(s,getStats(s,context)),cast,entries,recordDamage));
-      s.pobActiveSkillState[timer.instanceId]=action.state;
+      storeActiveState(s,timer.instanceId,action,options);
     }
     timer.remaining--;
     timer.nextAt += timer.interval;
@@ -8438,8 +8485,7 @@ export function tempestShieldTrigger(s, recordDamage) {
   if (e.hp > 0 && !ts.secretsOfSuffering && shockChance > 0
       && random(s) < Math.min(1, shockChance)) {
     const effect = 1 + (ts.nonDamagingAilmentEffect || 0) + (ts.shockEffectPct || 0);
-    e.shock = Math.max(e.shockTime > 0 ? e.shock || 0 : 0,
-      Math.min(.5 + (ts.maxShockEffectPct || 0), .1 * effect));
+    e.shock = monsterShockMagnitude(e,.1,effect-1,.5+(ts.maxShockEffectPct||0));
     e.shockTime = Math.max(e.shockTime || 0,
       2 * (1 + (ts.ailmentDurationPct || 0)
         + (ts.elementalAilmentDurationPct || 0)
@@ -8451,7 +8497,7 @@ export function tempestShieldTrigger(s, recordDamage) {
     const thresholdReduction = (ts.stunThresholdReduction || 0)
       + (ts.skillStunThresholdReduction || 0)
       + (support.stun?.thresholdReduction || 0);
-    const stunChance = ts.mapCannotStun?0:enemyStunChance(dealt, e.maxHp, thresholdReduction);
+    const stunChance = ts.mapCannotStun?0:enemyStunChance(dealt, e.maxHp*(1+monsterModEffects(e).stunThresholdPct), thresholdReduction);
     if (stunChance >= .2 && random(s) < stunChance) {
       let duration = enemyStunDuration(ts, support, crit);
       const doubleChance = (ts.doubleStunDurationChance || 0)
@@ -8465,7 +8511,7 @@ export function tempestShieldTrigger(s, recordDamage) {
     }
   }
   const cull = Math.max(support.culling || 0, ts.cullingStrike || 0);
-  if (e.hp > 0 && cull > 0 && e.hp <= e.maxHp * cull) {
+  if (!monsterCullingImmune(e) && e.hp > 0 && cull > 0 && e.hp <= e.maxHp * cull) {
     s.recent.cull = s.elapsed;
     dealt += e.hp;
     recordDamage(e, 'cull', e.hp);
@@ -9384,7 +9430,7 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
       s.doublePhantoms.push({until: s.elapsed + 6 * (support.duration ?? 1),
         nextAt: s.elapsed + Math.max(.1, stats.interval || .5)});
   }
-  s.pobActiveSkillState[instanceId] = action.state;
+  storeActiveState(s,instanceId,action,options);
   // Corpse skills consume at the original cadence (Detonate Dead 1,
   // Volatile Dead 3, Cremation 1 per geyser/explosion segment, Vaal
   // Detonate Dead up to 22): distinct corpse segments count once per
@@ -9394,6 +9440,9 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
       segment => segment.origin === 'corpse')) {
     action = {...action, segments: action.segments.filter(
       segment => segment.origin !== 'corpse')};
+    // Persist the same source-input gate the delayed timeline used. Rebuilding
+    // from the original options would add removed corpse segments on load.
+    options.excludeCorpseSegments = true;
     syncCorpsePool(s, stats.additionalCorpses || 0);
   }
   const corpseSegments = new Set(action.segments
@@ -9408,6 +9457,8 @@ function executeActiveUse(s, stats, support, action, options, repeats, exert, po
   const {cast, entries} = scheduleActiveUse(s, action, options, repeats, exert, pool);
   settleActiveEntries(s, stats, support, cast, entries, recordDamage);
   applyActiveEvents(s, stats, action, options, repeats, exert, pool);
+  // Event handlers can add blood-charge/trauma fields after resolution.
+  storeActiveState(s,instanceId,{...action,state:s.pobActiveSkillState[instanceId]},options);
   noteActiveStateLinks(s, action);
 }
 
@@ -9439,6 +9490,23 @@ export function tacticState(s){
     const stun=Math.ceil((e.stun||0)*4)/4,delay=Math.max(0,e.interval-s.enemyTimer);
     const slowed=Math.max(0,Math.ceil((e.chillTime||0)*4)/4-stun);
     impactIn=stun+Math.ceil(4*(delay+Math.min(slowed,delay/Math.max(.01,1-e.chill))*e.chill)-1e-8)/4;
+    if(e.frozen>0&&Number.isFinite(delay)){
+      // Freeze can now be a partial action-speed reduction, independent
+      // of Stun. Integrate its remaining window so the warning agrees
+      // with the combat clock after reduced Freeze effect is applied.
+      const freeze=Math.ceil(e.frozen*4)/4,chill=Math.ceil((e.chillTime||0)*4)/4;
+      const boundaries=[...new Set([0,stun,freeze,chill])].sort((a,b)=>a-b);
+      let remaining=delay,time=0;
+      for(let index=1;index<boundaries.length&&remaining>0;index++){
+        const from=boundaries[index-1],duration=boundaries[index]-from;
+        const speed=from<stun&&!monsterModEffects(e).stunImmune?0:
+          Math.max(monsterModEffects(e).slowImmune?1:0,
+            (from<freeze?monsterFreezeActionFactor(e):1)*(from<chill?1-e.chill:1));
+        const used=speed>0?Math.min(duration,remaining/speed):duration;
+        remaining=Math.max(0,remaining-used*speed);time+=used;
+      }
+      impactIn=Math.ceil(4*(time+remaining)-1e-8)/4;
+    }
   }
   const heavy=!!e?.isBoss&&(e.swings||0)%3===2;
   return {flare:read('flare'),ward:read('ward'),danger:!!(s.running&&e?.isBoss&&impactIn<=1),impactIn,heavy,
@@ -9474,7 +9542,7 @@ export function runDummy(source,{seconds,boss,full}){
 }
 
 function chillAttacker(enemy, stats, duration) {
-  const effect = Math.min(.3, .1 * (1 + stats.nonDamagingAilmentEffect + stats.chillEffectPct));
+  const effect = monsterAilmentMagnitude(enemy,'chill',.1,stats.nonDamagingAilmentEffect+stats.chillEffectPct,.3);
   enemy.chill = Math.max(enemy.chillTime > 0 ? enemy.chill : 0, effect);
   enemy.chillTime = Math.max(enemy.chillTime || 0, duration);
 }
@@ -9643,7 +9711,7 @@ function advanceGameLoop(s,seconds){
       s.focusedUntil=s.elapsed+4;
       s.focusReadyAt=s.focusedUntil+8/(1+(stats.focusCooldownRecoveryPct||0));
       if(stats.focusChillNearby){
-        s.enemy.chill=Math.max(s.enemy.chill||0,.3);
+        s.enemy.chill=Math.max(s.enemy.chill||0,monsterAilmentMagnitude(s.enemy,'chill',.3,0,.3));
         s.enemy.chillTime=Math.max(s.enemy.chillTime||0,2);
         s.recent.chillEnemy=s.elapsed;
       }
@@ -9670,7 +9738,7 @@ function advanceGameLoop(s,seconds){
         if(random(s)<stats.sapInChillingAreaChance){
           s.enemy.sappedUntil=s.elapsed+4;
           s.enemy.sappedValue=Math.max(s.enemy.sappedValue||0,
-            Math.min(.2,.06*(1+(stats.nonDamagingAilmentEffect||0))));
+            monsterAilmentMagnitude(s.enemy,'sap',.06,stats.nonDamagingAilmentEffect||0,.2));
         }
       }
     }
@@ -9861,13 +9929,13 @@ function advanceGameLoop(s,seconds){
           loseOneCharge(s.charges,'power');
       }
       if(stats.nearbyChilled&&e.hp>0){
-        e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct)));
+        e.chill=Math.max(e.chill||0,monsterAilmentMagnitude(e,'chill',.1,stats.nonDamagingAilmentEffect+stats.chillEffectPct,.3));
         e.chillTime=Math.max(e.chillTime||0,1);
       }
       // Permanent chilled ground keeps the pack chilled (Arctic
       // Armour and friends); stronger timed chill still wins by max.
       if(stats.enemyChilledGround&&e.hp>0){
-        e.chill=Math.max(e.chill||0,groundChillMagnitude(stats));
+        e.chill=Math.max(e.chill||0,groundChillMagnitude(stats,e));
         e.chillTime=Math.max(e.chillTime||0,1);
       }
       // Permanent desecrated ground (Lightbane): flat chaos DoT,
@@ -10041,9 +10109,11 @@ function advanceGameLoop(s,seconds){
     extendEnemyEffectTimers(s,e,dt);
     e.ailments=(e.ailments||[]).filter(a=>a.remaining===null||a.remaining>0);
     if(e.hp<=0){if(killEnemy(s,stats,dotKill)){stats=getStats(s);support=supportBonuses(s,stats);}continue;}
-    const stunned=(e.stun||0)>0,chilled=(e.chillTime||0)>0;
+    const frozenAction=monsterFreezeActionFactor(e);
+    const stunned=(e.stun||0)>0&&!monsterModEffects(e).stunImmune,chilled=(e.chillTime||0)>0;
     e.stun=Math.max(0,(e.stun||0)-dt*expiryRate);e.chillTime=Math.max(0,(e.chillTime||0)-dt*expiryRate);e.shockTime=Math.max(0,(e.shockTime||0)-dt*expiryRate);
     {const fx=monsterModEffects(e);
+     tickMonsterModifierState(e,s.elapsed,dt);
      const poisoned=e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0&&a.rate>0);
      // "Enemies Cursed by you have X% reduced Life Regeneration Rate":
      // the rate is stamped on the enemy when the curse is applied
@@ -10054,7 +10124,6 @@ function advanceGameLoop(s,seconds){
      const regenLess=Math.min(1,curseRegenLess+(stats.enemyRegenReducedPct||0));
      if(fx.regenPct&&e.hp>0&&!(poisoned&&stats.poisonedEnemyNoRegen))
        e.hp=Math.min(e.maxHp,e.hp+e.maxHp*fx.regenPct*(1-regenLess)*dt);
-     if(fx.slowImmune){e.chill=0;e.chillTime=0;}
      if(fx.stunImmune)e.stun=0;
      if(s.pendingThorns>0&&s.playerHp>0){const thorns=s.pendingThorns;s.pendingThorns=0;takeHit(s,stats,thorns*(1-stats.reduction)*(1-Math.min(1,stats.reducedReflectedDamageTakenPct||0)));}}
     if(e.frozen>0){
@@ -10064,7 +10133,7 @@ function advanceGameLoop(s,seconds){
       // standard chill duration when the freeze timer runs out.
       if(e.frozen===0&&stats.chillOnUnfreezeActionLessPct&&e.hp>0
         &&!monsterModEffects(e).slowImmune){
-        e.chill=Math.max(e.chill||0,Math.min(.3,stats.chillOnUnfreezeActionLessPct));
+        e.chill=Math.max(e.chill||0,monsterAilmentMagnitude(e,'chill',stats.chillOnUnfreezeActionLessPct,0,.3));
         e.chillTime=Math.max(e.chillTime||0,2*(1+(stats.ailmentDurationPct||0)
           +(stats.elementalAilmentDurationPct||0)+(stats.coldAilmentDurationPct||0)
           +(stats.chillDurationPct||0)));
@@ -10182,7 +10251,12 @@ function advanceGameLoop(s,seconds){
     }
     if(tickBlessings(s,stats))stats=getStats(s);
     automationCast(s,stats);
-    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified&&!(e.convertedUntil>s.elapsed))s.enemyTimer+=dt*(1+.04*(e.mapCharges?.frenzy||0))*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?1-(e.hinderSlowPct??.3):1)*(e.bearTrapUntil>s.elapsed?Math.max(.05,1-(e.bearTrapSlowPct||.8)):1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0))*(e.gruthkulSlowUntil>s.elapsed?1-(stats.enemyAttackSpeedReducedPct||0):1);
+    if(!stunned&&!(e.fleeUntil>s.elapsed)&&!stats.enemyPetrified&&!(e.convertedUntil>s.elapsed)){
+      const actionSpeed=(1+.04*(e.mapCharges?.frenzy||0))*(e.onslaughtUntil>s.elapsed?1.2:1)*(chilled?1-e.chill:1)*(1-curseActionSpeedLess(s,e))*(e.hinderedUntil>s.elapsed?1-(e.hinderSlowPct??.3):1)*(e.bearTrapUntil>s.elapsed?Math.max(.05,1-(e.bearTrapSlowPct||.8)):1)*(e.vineUntil>s.elapsed?Math.max(.1,1-.08*(e.vineStacks||0)):1)*Math.max(.1,1+(stats.enemyActionSpeedPct||0))*(e.gruthkulSlowUntil>s.elapsed?1-(stats.enemyAttackSpeedReducedPct||0):1);
+      const baseSpeed=1+monsterModEffects(e).speedPct;
+      const berserkerSpeed=(baseSpeed+monsterBerserkerEffects(e).attackSpeedPct)/baseSpeed;
+      s.enemyTimer+=dt*berserkerSpeed*Math.max(monsterModEffects(e).slowImmune?1:0,actionSpeed*frozenAction);
+    }
     // Siphoning Trap regen while its beams hold the pack.
     if(s.siphoningTrap&&s.siphoningTrap.until>s.elapsed){
       if(!stats.vaalPact)s.playerHp=Math.min(lifeRecoveryLimit(s,stats),
@@ -10440,7 +10514,8 @@ function advanceGameLoop(s,seconds){
     if(primaryGem&&statsForGemContext(s,primaryGem).stats.gemLayout.mainActive)s.attackTimer=gemRuntimeFor(s,primaryGem.instance.id).actionTimer;
     if(playerKilledEnemy)continue;
     // An attack already due this tick resolves simultaneously; new stun affects the next wind-up.
-    if(s.enemy&&s.enemyTimer>=s.enemy.interval&&!stunned){
+    if(s.enemy&&s.enemyTimer>=s.enemy.interval&&!stunned
+        &&(frozenAction>0||monsterModEffects(e).slowImmune)){
       if(needsRefresh(s,stats))stats=getStats(s);
       s.enemyTimer-=s.enemy.interval;
       // A two-light, one-heavy rhythm preserves the mean raw damage.
@@ -10457,12 +10532,12 @@ function advanceGameLoop(s,seconds){
       const minionTarget=enemyTarget.kind==='minion'?enemyTarget.unit:null;
       const totemTarget=enemyTarget.kind==='totem'?enemyTarget.deployment:null;
       if(totemTarget){
-        const berserk=monsterModEffects(e).berserk?1+.4*(1-Math.max(0,e.hp)/e.maxHp):1;
-        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*berserk*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(.8+random(s)*.4);
+        const baseRaw=s.enemy.damage*packDamageFactor(s.enemy)*(e.sappedUntil>s.elapsed?1-(e.sappedValue||0):1)*(1-curseEnemyDamageLess(s,e))*(.8+random(s)*.4);
         const crit=!stats.enemyCritImmune&&!(stats.poisonedEnemyNoCrit&&e.ailments?.some(a=>a.kind==='poison'&&a.remaining>0))&&(stats.enemyAlwaysCrit||monsterModEffects(e).alwaysCrit||random(s)<(stats.enemyCritChance||.05)*(1+monsterModEffects(e).critIncrease+.4*(e.mapCharges?.power||0)));
         const raw=baseRaw*(crit?enemyCritMultiplier(stats):1);
         const totemMaxLife=totemTarget.maxHp/Math.max(1,totemTarget.count);
         const damage=woundTotem(s,stats,totemTarget,raw);
+        monsterLeechOnHit(e,damage,s.elapsed);
         inflictAllyOrRedirectedAilment(s,stats,totemTarget,raw,recordDamage);
         // Torchoak Step: totems reflect a share of their maximum life as
         // fire damage to the attacker when hit.
@@ -10482,6 +10557,7 @@ function advanceGameLoop(s,seconds){
         if(stats.minionInstability)explodeLowLifeMinions(s,stats,recordDamage);
         const damage=Math.max(0,beforeHp-Math.max(minionTarget.hp,0))+
           Math.max(0,beforeEnergyShield-(minionTarget.energyShield||0));
+        monsterLeechOnHit(e,damage,s.elapsed);
         s.lastWound={at:s.elapsed,raw,mitigated:raw,amount:damage,crit,minionTarget:minionTarget.id};
       }else if(random(s)>=stats.evasion+(1-stats.evasion)*markedMiss
         &&!(stats.attackDodgeChance&&random(s)<stats.attackDodgeChance)
@@ -10552,13 +10628,13 @@ function advanceGameLoop(s,seconds){
           uniqueStatesOnBlock(s,stats,uniqueStatesCtx(s,stats));
           uniqueSystemsOnBlock(s,stats,{melee:physicalBlock,spell:spellBlock,projectile:projectileBlock||(physicalBlock&&projectileShare>0)},uniqueStatesCtx(s,stats));
           if(stats.chillAttackersOnBlockChance>0&&random(s)<Math.min(1,stats.chillAttackersOnBlockChance)){
-            e.chill=Math.min(stats.chillMaxEffect||.3,.1*(1+stats.nonDamagingAilmentEffect+stats.chillEffectPct));
+            e.chill=monsterAilmentMagnitude(e,'chill',.1,stats.nonDamagingAilmentEffect+stats.chillEffectPct,stats.chillMaxEffect||.3);
             e.chillTime=4;
           }
           // Replica Ungil's Gauche: shock attackers on block.
           if(stats.shockAttackersOnBlockDuration){
-            e.shock=Math.max(e.shock||0,Math.min(.5,
-              .1*(1+stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0))));
+            e.shock=monsterShockMagnitude(e,.1,
+              stats.nonDamagingAilmentEffect+(stats.shockEffectPct||0),.5);
             e.shockTime=Math.max(e.shockTime||0,stats.shockAttackersOnBlockDuration);
             s.recent.shockEnemy=s.elapsed;
           }
@@ -10635,7 +10711,7 @@ function advanceGameLoop(s,seconds){
         // Greatwolf enchant: chance to freeze enemies when they hit you.
         if(stats.freezeAttackerOnHitChance&&(parts.attack+parts.spell)>0
             &&random(s)<stats.freezeAttackerOnHitChance)
-          e.stun=Math.max(e.stun||0,1);
+          applyMonsterFreeze(e,1,(stats.nonDamagingAilmentEffect||0)+(stats.freezeEffectPct||0));
         // Shade Form: immune to physical damage (the attack portion).
         if(s.shadeFormUntil>s.elapsed||stats.physImmune)parts.attack=0;
         if(stats.avoidAllHitChance&&random(s)<stats.avoidAllHitChance){parts.attack=0;parts.spell=0;}
@@ -10784,12 +10860,19 @@ function advanceGameLoop(s,seconds){
         Object.assign(s.lastWound,{raw,mitigated,crit,physicalBlock,spellBlock});
         if(s.playerHp>0&&!physicalBlock&&mitigated>0)inflictPlayerBleeding(s,stats,raw,random);
         if(s.playerHp>0&&!spellBlock&&mitigated>0&&!(stats.cursedEnemyAilmentImmune&&enemyCursed(s,e)))inflictPlayerAilment(s,stats,raw,suppressed,random,{crit});
+        if(monsterModEffects(e).blindOnHit&&mitigated>0&&s.playerHp>0&&!stats.blindImmune){
+          const blindEffect=.2*(1+monsterModEffects(e).blindEffectPct);
+          s.playerBlindEffect=Math.max(s.playerBlindUntil>s.elapsed?s.playerBlindEffect||.2:0,blindEffect);
+          s.playerBlindUntil=Math.max(s.playerBlindUntil||0,s.elapsed+4);
+        }
         { // Map-mod on-hit lines (3.19 pool): blind / poison / always
           // ignite / charge gain / charge stealing settle here.
           const mm=stats.mapMods;
           if(mm&&mitigated>0&&s.playerHp>0){
-            if(mm.enemyBlind&&!physicalBlock&&!stats.blindImmune)
+            if(mm.enemyBlind&&!physicalBlock&&!stats.blindImmune){
+              s.playerBlindEffect=Math.max(s.playerBlindUntil>s.elapsed?s.playerBlindEffect||.2:0,.2);
               s.playerBlindUntil=Math.max(s.playerBlindUntil||0,s.elapsed+4);
+            }
             if(mm.enemyPoison&&!stats.poisonImmune){
               const u=uniqueStates(s);
               if(!(stats.poisonImmuneAtStacks&&u.poisons.length>=stats.poisonImmuneAtStacks))
@@ -10816,8 +10899,8 @@ function advanceGameLoop(s,seconds){
         if(mitigated>0&&e.hp>0){
           if(stats.chilledGroundOnHitTakenChance&&!physicalBlock
               &&random(s)<stats.chilledGroundOnHitTakenChance){
-            e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+stats.nonDamagingAilmentEffect
-              +(stats.chillEffectPct||0)+(stats.chilledGroundEffectPct||0))));
+            e.chill=Math.max(e.chill||0,monsterAilmentMagnitude(e,'chill',.1,stats.nonDamagingAilmentEffect
+              +(stats.chillEffectPct||0)+(stats.chilledGroundEffectPct||0),.3));
             e.chillTime=Math.max(e.chillTime||0,4);
             s.recent.chillEnemy=s.elapsed;
           }
@@ -10846,7 +10929,7 @@ function advanceGameLoop(s,seconds){
          // Sin Trek: enemies cannot leech life from you.
          // "Enemies Cannot Leech Life From you" passive.
          if(fx.leech&&mitigated>0&&e.hp>0&&!stats.lifeLeechProtect&&!stats.enemiesCannotLeechYou)
-           e.hp=Math.min(e.maxHp,e.hp+mitigated*fx.leech);}
+           monsterLeechOnHit(e,mitigated,s.elapsed);}
         if(!s.playerHp){
           meter.death={enemy:e.name||'未知敌人',area:currentArea(s).name,at:s.elapsed,heavy,raw,mitigated,hp,absorbed:s.lastWound.absorbed,diverted:s.lastWound.diverted};
         }
@@ -10903,14 +10986,36 @@ function skillChangeNote(s,previousSkillId,goneText='原技能随装备卸下，
   return previousSkillId?` 主技能已替换为${skillFor(s).name}。`
     :` 主技能已切换为${skillFor(s).name}。`;
 }
+// Read-only equip checks shared by the real action and hover preview.
+// Keep their rejection order and messages identical.
+function equipmentSwapPlan(s,id,preferredSlot){
+  const found=locateItem(s,id,{containers:['bag']});
+  if(!found||found.source!=='inventory')return outcome(false,'找不到这件装备。');
+  const {index,item}=found;
+  try{validateSockets(item);validateGemInstances(s);}catch(error){return outcome(false,error.message);}
+  const slot=equipmentTarget(s,item,preferredSlot);
+  const alternate=slot==='offhand'&&item.slot==='weapon'||isRingSlot(slot)&&isRingSlot(item.slot);
+  if(!SLOTS.some(s=>s.id===slot)||slot!==item.slot&&!alternate)return outcome(false,'这件装备不能放入该槽位。');
+  if(slot==='offhand'&&!compatibleHands(s.equipment.weapon,item))return outcome(false,
+    baseDefinition(s.equipment.weapon)?.twoHanded&&baseDefinition(item)?.type==='Shield'
+      ?`当前主手是双手武器（${s.equipment.weapon.baseName}），不能配盾牌；换单手武器或空手才能装备盾牌。`
+      :'箭袋需要弓，盾牌需要空手或单手武器。双持需要两把单手武器，法杖只能与法杖搭配。');
+  const removeOffhand=slot==='weapon'&&!compatibleHands(item,s.equipment.offhand);
+  if(removeOffhand&&s.equipment.weapon&&s.inventory.length>=effectiveBagLimit({
+    gridPages:s.gridPages,inventoryLimit:s.inventoryLimit,
+  }))return outcome(false,'更换主手需要同时卸下副手，请先腾出一个位置。');
+  const requirements=wearRequirements(s,item,slot);
+  if(!requirements.ok)return outcome(false,requirements.message);
+  return {ok:true,index,item,slot,removeOffhand};
+}
 // Swap preview for hover/detail warnings only: whether the equip works,
 // which skill it leaves active, and which supports fall off. It does not
-// calculate character stats — the compare card no longer shows stat
-// deltas (2026-12-30), so hover must not pay for a full getStats pass.
+// settle resources or mechanics. Only the emptied-slot requirement
+// panel is needed; a warmed grid already cached that panel.
 // Hover preview must not deep-clone the whole state (full bag+stash
 // made every hover cost >100ms). Equip only mutates the inventory
 // array, equipment table, candidate/old/offhand items and the skill
-// projection, so clone exactly those.
+// projection, plus the small combat runtime used by full-stat previews.
 function previewClone(s,item,slot){
   const cloneItem=i=>i?{...i,pos:i.pos?{...i.pos}:i.pos}:i;
   const candidate=cloneItem(item);
@@ -10924,15 +11029,23 @@ function previewClone(s,item,slot){
   // place; sharing it would leak the preview skill into the real state.
   const gems=s.gems?Object.fromEntries(Object.entries(s.gems)
     .map(([id,entry])=>[id,{...entry}])):s.gems;
-  return {...s,inventory,equipment,supports:[...(s.supports||[])],
+  const runtime={};
+  for(const key of ['allies','enemy','charges','rage','manaFlask','leech',
+    'gemRuntime','uniqueSystems','pobActiveSkillState','deployments'])runtime[key]=structuredClone(s[key]);
+  return {...s,...runtime,inventory,equipment,supports:[...(s.supports||[])],
     gems,gemQuality:s.gemQuality?{...s.gemQuality}:s.gemQuality,
     log:[...(s.log||[])]};
 }
 export function previewSwap(s,item,slot){
-  const preview=previewClone(s,item,slot);
-  const result=perform(preview,'equip',{id:item?.id,slot});
-  if(!result.ok)return {ok:false,reason:result.message,skillId:s.skillId,removed:[]};
-  return {ok:true,reason:'',skillId:preview.skillId,removed:s.supports.filter(id=>!preview.supports.includes(id))};
+  const plan=equipmentSwapPlan(s,item?.id,slot);
+  if(!plan.ok)return {ok:false,reason:plan.message,skillId:s.skillId,removed:[]};
+  const equipment={...s.equipment,[plan.slot]:plan.item};
+  if(plan.removeOffhand)equipment.offhand=null;
+  const active=activeGemContexts({...s,equipment})[0];
+  const supports=active?.supportInstances.filter(member=>!member.sourceKind)
+    .map(member=>member.definition.id)||[];
+  return {ok:true,reason:'',skillId:active?.definition.id??null,
+    removed:s.supports.filter(id=>!supports.includes(id))};
 }
 // Explicit full-stat preview for callers that really need the numbers.
 export function previewEquipment(s,item,slot){
@@ -11049,13 +11162,20 @@ function craftItem(s,item,id,isMap,donorId){
   addLog(s,'craft',`${currency.name}加工了${item.name}。${specialMessage||''}`);
   return outcome(true,specialMessage||`${currency.name}生效。${id==='divine'?'词缀种类与阶级保留，数值可能变好或变差。':id==='annul'?'已随机移除一条词缀。':'品质与基底身份保留。'}`);
 }
+const inventoryOnlyActions=new Set(['grid-move','stash-put','stash-take']);
 export function perform(s,type,p={}){
-  // Any action may mutate panel inputs in place; drop cached panels
-  // before and after so neither the action nor the next UI render can
-  // read a panel calculated across the mutation.
-  statsCache.delete(s);requirementStatsCache.delete(s);
+  // Actions may mutate panel inputs in place. Build changes drop the
+  // resulting panels before the next render; unrelated actions keep
+  // the conservative before/after invalidation.
+  // Equipped content is fingerprinted even when callers mutate it in
+  // place (held items do this). Equip/unequip can reuse the verified
+  // before panel and requirement panels; only their result is dropped.
+  const inventoryOnly=inventoryOnlyActions.has(type);
+  if(!inventoryOnly&&type!=='equip'&&type!=='unequip'){
+    statsCache.delete(s);requirementStatsCache.delete(s);
+  }
   try{return performAction(s,type,p);}
-  finally{statsCache.delete(s);requirementStatsCache.delete(s);}
+  finally{if(!inventoryOnly){statsCache.delete(s);requirementStatsCache.delete(s);}}
 }
 function performAction(s,type,p={}){
   if(type==='strategy'){
@@ -11084,7 +11204,9 @@ function performAction(s,type,p={}){
     if(['map-start','rift','zone'].includes(type))return outcome(false,'请先结束当前远征。');
     if(s.expedition.run.camp&&type==='toggle')return outcome(false,'已抵达营地，请选择下一站，或撤回领取战利品。');
   }
-  const beforeStats=getStats(s),beforeHp=beforeStats.maxHp,access=beforeStats.mechanicAccess;
+  // Moving bag/stash contents never consumes a character panel.
+  const beforeStats=inventoryOnlyActions.has(type)?null:getStats(s);
+  const beforeHp=beforeStats?.maxHp;
   let res;
   switch(type){
     case 'rune':{
@@ -11266,23 +11388,9 @@ function performAction(s,type,p={}){
       return outcome(false,'无效的过滤器操作。');
     }
     case 'equip':{
-      const found=locateItem(s,p.id,{containers:['bag']});
-      if(!found||found.source!=='inventory')return outcome(false,'找不到这件装备。');
-      const index=found.index,item=found.item;
-      try{validateSockets(item);validateGemInstances(s);}catch(error){return outcome(false,error.message);}
-      const slot=equipmentTarget(s,item,p.slot);
-      const alternate=slot==='offhand'&&item.slot==='weapon'||isRingSlot(slot)&&isRingSlot(item.slot);
-      if(!SLOTS.some(s=>s.id===slot)||slot!==item.slot&&!alternate)return outcome(false,'这件装备不能放入该槽位。');
-      if(slot==='offhand'&&!compatibleHands(s.equipment.weapon,item))return outcome(false,
-        baseDefinition(s.equipment.weapon)?.twoHanded&&baseDefinition(item)?.type==='Shield'
-          ?`当前主手是双手武器（${s.equipment.weapon.baseName}），不能配盾牌；换单手武器或空手才能装备盾牌。`
-          :'箭袋需要弓，盾牌需要空手或单手武器。双持需要两把单手武器，法杖只能与法杖搭配。');
-      const removeOffhand=slot==='weapon'&&!compatibleHands(item,s.equipment.offhand);
-      if(removeOffhand&&s.equipment.weapon&&s.inventory.length>=effectiveBagLimit(s))return outcome(false,'更换主手需要同时卸下副手，请先腾出一个位置。');
-      const requirements=wearRequirements(s,item,slot);
-      if(!requirements.ok)return outcome(false,requirements.message);
-      const equipment={...s.equipment,[slot]:item};
-      if(removeOffhand)equipment.offhand=null;
+      const plan=equipmentSwapPlan(s,p.id,p.slot);
+      if(!plan.ok)return plan;
+      const {index,item,slot,removeOffhand}=plan;
       const previousSkillId=s.skillId,previousSupports=[...s.supports];
       const old=s.equipment[slot];s.inventory.splice(index,1);if(old){s.inventory.push(old);settleItem(s,'bag',old);}item.drop=false;s.equipment[slot]=item;
       let note='';
@@ -11939,7 +12047,10 @@ function performAction(s,type,p={}){
   if(s.masteries&&(type==='refund'||type==='refund-node'))pruneMasteries(s);
   if(s.jewels&&(type==='refund'||type==='refund-node'))pruneJewels(s);
   if (['gem-socket','gem-unsocket','equip','unequip','skill'].includes(type)) {
-    syncSkillProjection(s);
+    // Gear/socket branches already synchronized before composing their
+    // change message. The skill branch also sets its requested id, so
+    // still restore the actual first equipped context for that branch.
+    if(type==='skill')syncSkillProjection(s);
     const equipped = new Set(activeGemContexts(s).map(context => context.instance.id));
     clearUnequippedActions(s, equipped);
     s.deployments.instances = s.deployments.instances.filter(instance => equipped.has(instance.sourceId));
@@ -12093,6 +12204,8 @@ export function validateCharacterState(s){
   const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
   const plain=value=>value&&typeof value==='object'&&!Array.isArray(value);
   if(!plain(s)||s.sandbox!==undefined||s.version!==VERSION
+    ||s.passiveTreeVersion!==TREE_VERSION
+    ||s.treeMigration319!==undefined||s.warcries!==undefined
     ||!CLASSES.some(c=>c.id===s.classId)
     ||!Number.isInteger(s.level)||s.level<1||s.level>100
     ||!finite(s.xp,0,1e12)||!finite(s.elapsed,0,1e12)
@@ -12116,6 +12229,11 @@ export function validateCharacterState(s){
   const ids=validateEquipmentItems(
     [...s.inventory,...Object.values(s.equipment).filter(Boolean)]);
   validateGemInstances(s);
+  // Autosave and import use the same live-action contract. A new
+  // delayed-cast field cannot silently save a character it cannot load.
+  validateActiveClock(s,activeGemContexts(s));
+  validateActiveEffects({elapsed:s.elapsed,gemInstances:s.gemInstances,
+    warcryExerts:s.warcryExerts,...persistedActiveFields(s)});
   try{restoreOrbs(s.charges);}catch{throw Error('三色球记录无效。');}
   return ids;
 }
@@ -12125,6 +12243,11 @@ export function validateCharacterState(s){
 // already used by the character are passed in so a stash item can
 // never collide with a bag/equipped item.
 export function validateSharedState(s,characterIds=new Set()){
+  validateSharedStock(s,characterIds);
+  validateGemInstances(s);
+  return true;
+}
+function validateSharedStock(s,characterIds){
   if(!Array.isArray(s.stash))throw Error('共享仓库无效。');
   validateEquipmentItems(s.stash,new Set(characterIds));
   if(!s.currency||typeof s.currency!=='object'||Array.isArray(s.currency)
@@ -12133,16 +12256,23 @@ export function validateSharedState(s,characterIds=new Set()){
       ||count<0||count>1e9))
     throw Error('共享通货无效。');
   normalizeLeagueState(s.league??createLeagueState());
-  validateGemInstances(s);
-  return true;
 }
 // One save-validation entry: character + shared halves, id collision
 // across both. Autosave and any future caller use this, never the
 // two halves separately with hand-passed id sets.
 export function validateSaveState(s){
   const ids=validateCharacterState(s);
-  validateSharedState(s,ids);
+  // Character validation already checks both gem tables and references.
+  validateSharedStock(s,ids);
   return true;
+}
+function persistedActiveFields(s){
+  if(s.activeEffects!==undefined&&!Array.isArray(s.activeEffects))
+    throw Error('主动效果状态无效。');
+  if(s.warcryEvents!==undefined&&!Array.isArray(s.warcryEvents))
+    throw Error('战吼事件日志无效。');
+  return {activeEffects:(s.activeEffects||[]).filter(effect=>effect?.until>s.elapsed),
+    warcryEvents:(s.warcryEvents||[]).filter(entry=>entry&&s.elapsed-entry.at<4)};
 }
 export function serializeGame(s,options={}){
   if(s.sandbox!==undefined)throw Error('沙盒副本不能保存为正式角色。');
@@ -12150,9 +12280,7 @@ export function serializeGame(s,options={}){
   // Persist a valid manual-placement layout for every bag/stash item,
   // including ones that entered through paths that do not settle them.
   ensureGridLayout(s);
-  const save={...s,lastSaved:Date.now(),
-    activeEffects:(s.activeEffects||[]).filter(effect=>effect.until>s.elapsed),
-    warcryEvents:(s.warcryEvents||[]).filter(entry=>s.elapsed-entry.at<4)};
+  const save={...s,lastSaved:Date.now(),...persistedActiveFields(s)};
   delete save.pendingExertWarcries;delete save.pendingGuardExplosions;
   delete save.damageFloatEvents;delete save.damageFloatSeq;
   // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
@@ -12190,19 +12318,25 @@ export function serializeGame(s,options={}){
   return JSON.stringify(save);
 }
 export function deserializeGame(text){
-  let raw;try{raw=JSON.parse(text);}catch{throw Error('存档不是有效的 JSON 文件。');}
+  return restoreGameState(parseGameSave(text));
+}
+// A roster stores shared stock once. Parse its character snapshot, merge
+// that stock, then run this same restore pipeline once instead of fully
+// loading an incomplete character and serializing/loading it again.
+export function parseGameSave(text){
+  let raw;
+  try{raw=JSON.parse(text);}catch{throw Error('存档不是有效的 JSON 文件。');}
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))
+    throw Error('存档版本或角色数据无效。');
+  return raw;
+}
+export function restoreGameState(raw){
   if(raw?.sandbox!==undefined)throw Error('沙盒副本不能导入为正式角色。');
   if(!raw||raw.version!==VERSION||!CLASSES.some(c=>c.id===raw.classId)||!Number.isInteger(raw.level)||raw.level<1||raw.level>100)throw Error('存档版本或角色数据无效。');
   if(['skillId','supports','gems','gemQuality'].some(key=>Object.hasOwn(raw,key)))throw Error('存档包含由宝石实例派生的字段。');
-  // 3.19 tree rollback: refund allocations that no longer exist (and
-  // inner-socket cluster jewels / other-class starts) instead of
-  // rejecting the save; leaves raw.treeMigration319 for the UI.
-  migrateTree319(raw);
-  if(raw.treeMigration319!==undefined
-    &&(!raw.treeMigration319||typeof raw.treeMigration319!=='object'
-      ||Array.isArray(raw.treeMigration319)
-      ||typeof raw.treeMigration319.message!=='string'))
-    throw Error('天赋迁移提示记录无效。');
+  if(raw.passiveTreeVersion!==TREE_VERSION||raw.treeMigration319!==undefined)
+    throw Error('天赋数据版本不符，请使用当前版本新建角色。');
+  if(raw.warcries!==undefined)throw Error('旧战吼存档字段已删除。');
   checkLifeLog(raw);
   validateImpaleWither(raw);
   restoreStrategy(raw);
@@ -12246,15 +12380,7 @@ export function deserializeGame(text){
   raw.lootFilter.copyOf=raw.lootFilter.copyOf||null;
   raw.lootFilter.customId=raw.lootFilter.customId||null;
   raw.lootFilter.name=raw.lootFilter.name||null;
-  if(raw.lootFilter.text&&!raw.lootFilter.customId){
-    // 旧存档当前自定义/副本无库条目：收进玩家库，下拉里选得到。
-    const entry={id:allocateEntityId(raw,'filter'),
-      name:uniqueLootFilterName(raw,raw.lootFilter.copyOf
-        ?`${lootFilterPreset(raw.lootFilter.copyOf).label}副本`:'导入过滤器'),
-      text:raw.lootFilter.text,copyOf:raw.lootFilter.copyOf};
-    raw.lootFilterLibrary.push(entry);
-    raw.lootFilter.customId=entry.id;raw.lootFilter.name=entry.name;
-  }
+  if(raw.lootFilter.text&&!raw.lootFilter.customId)throw Error('过滤器缺少玩家库引用。');
   if(raw.lootFilter.customId){
     const entry=raw.lootFilterLibrary.find(item=>item.id===raw.lootFilter.customId);
     if(!entry||(raw.lootFilter.text&&entry.text!==raw.lootFilter.text)
@@ -12481,7 +12607,8 @@ export function deserializeGame(text){
     }
   }
   try{validateGemRuntime(raw);}catch(error){throw Error('宝石运行状态无效：'+error.message);}
-  validateActiveClock(raw, activeGemContexts(raw));
+  const restoredGemContexts=activeGemContexts(raw);
+  validateActiveClock(raw, restoredGemContexts);
   if(!validateDeployments(raw.deployments)||raw.deployments.elapsed!==raw.elapsed||
       raw.deployments.instances.some(instance=>!Object.hasOwn(raw.gemInstances,instance.sourceId))||
       (raw.enemy?raw.deployments.targetAt!==raw.enemy.startedAt:raw.deployments.targetAt!==null))throw Error('部署状态无效。');
@@ -12495,7 +12622,7 @@ export function deserializeGame(text){
       if (deployment.kind !== 'mine' || deployment.interval !== source.detonationDelay ||
           !(deployment.duration >= source.mineDuration * .5) || deployment.count < 1 ||
           deployment.cooldown !== 0 ||
-          !activeGemContexts(raw).some(context => context.instance.id === deployment.sourceId)) throw Error('地雷部署状态无效。');
+          !restoredGemContexts.some(context => context.instance.id === deployment.sourceId)) throw Error('地雷部署状态无效。');
     } else if (deployment.kind === 'mine'
         && !(Number.isFinite(deployment.interval) && deployment.interval > 0
           && deployment.interval <= 2 && deployment.count >= 1))
@@ -12520,10 +12647,10 @@ export function deserializeGame(text){
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');
     if(e.pack!==undefined){const pk=e.pack;
       if(!pk||!Number.isInteger(pk.size)||pk.size<1||pk.size>30||!Number.isInteger(pk.alive)||pk.alive<0||pk.alive>pk.size
-        ||!finite(pk.memberHp,0,1e9)||!finite(pk.minionHp,0,1e9)||!finite(pk.minionMaxHp,0,1e9)
+        ||!finite(pk.memberHp,0,1e9)||!finite(pk.minionHp,0,1e9)||!finite(pk.minionMaxHp,0,1e9)||!finite(pk.lastHp,0,1e9)
         ||typeof pk.leaderAlive!=='boolean'||!['leader','pool'].includes(pk.phase)
         ||!Number.isInteger(pk.looted)||pk.looted<0||pk.looted>pk.size+1)throw Error('怪群数据无效。');
-      pk.summary??={equip:0,currency:0};pk.lastHp=e.hp;}for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
+      pk.summary??={equip:0,currency:0};}for(const key of ['startedAt','directDamage','dotDamage','cullDamage'])if(e[key]!==undefined&&!finite(e[key],0,key==='startedAt'?raw.elapsed:1e12))throw Error('敌人战斗统计无效。');}
   if(raw.combatTelemetry!==undefined){if(!Array.isArray(raw.combatTelemetry)||raw.combatTelemetry.length>8)throw Error('战斗记录无效。');for(const entry of raw.combatTelemetry)if(!entry||typeof entry.name!=='string'||entry.name.length>80||typeof entry.isBoss!=='boolean'||!finite(entry.seconds,.25,1e9)||!finite(entry.direct,0,1e12)||!finite(entry.dot,0,1e12)||!finite(entry.cull,0,1e12)||!finite(entry.total,0,1e12)||!finite(entry.dps,0,1e12)||!finite(entry.at,0,raw.elapsed)||Math.abs(entry.total-entry.direct-entry.dot-entry.cull)>.03||Math.abs(entry.dps-entry.total/entry.seconds)>.03)throw Error('战斗记录无效。');}
   for(const [key,max] of [['barrier',1e9],['fortifyTimer',30],['fortifyStacks',40],['ghostCooldown',2],['flaskHealing',30],['flaskHealingRate',1e9],['actionCount',1e12]])if(!finite(raw[key],0,max))throw Error('战斗机制状态无效。');
   if(!Number.isInteger(raw.fortifyStacks)||(raw.fortifyStacks>0&&raw.fortifyTimer<=0)||(raw.fortifyStacks===0&&raw.fortifyTimer>0))throw Error('护体层数无效。');
@@ -12608,10 +12735,12 @@ export function deserializeGame(text){
       if(a.damageType!==undefined&&!['physical','fire','cold','lightning','chaos'].includes(a.damageType)||
         a.kind==='native-dot'&&(!['physical','fire','cold','lightning','chaos'].includes(a.damageType)||
           !['strongest','stacking'].includes(a.repeatPolicy)||typeof a.sourceActionId!=='string'||!a.sourceActionId||
-          a.repeatPolicy==='stacking'&&(!Number.isSafeInteger(a.maxStacks)||a.maxStacks<2||a.maxStacks>10))||
+          a.instanceId===undefined&&a.repeatPolicy==='stacking'&&(!Number.isSafeInteger(a.maxStacks)||a.maxStacks<2||a.maxStacks>10))||
         a.kind==='corrupted-blood'&&(a.damageType!=='physical'||a.rate<=0||a.remaining<=0||
           typeof a.sourceActionId!=='string'||!a.sourceActionId||!Number.isSafeInteger(a.sourceUnitId)||a.sourceUnitId<1))throw Error('持续伤害类型无效。');
-      if(a.stage!==undefined||a.fireExposure!==undefined){
+      // Instance-bound source stages/stacks are checked against their real
+      // active gem data by validateActiveClock, not this legacy void list.
+      if(a.instanceId===undefined&&(a.stage!==undefined||a.fireExposure!==undefined)){
         const maxStages=GEM_LEVEL_DATA.void.constantStats.display_max_fire_beam_stacks;
         const wintertide=a.sourceActionId==='pob-wintertide-brand'&&a.kind==='native-dot'
           &&a.damageType==='cold'&&a.repeatPolicy==='strongest'
@@ -12627,6 +12756,7 @@ export function deserializeGame(text){
     for(const [key,max] of [['chill',.8],['chillTime',1e7],['shock',1],['shockTime',1e7],['stun',1e7]])if(!finite(e[key],0,max))throw Error('敌人异常状态无效。');
     for(const [key,max] of [['intimidateUntil',raw.elapsed+4],['blindUntil',raw.elapsed+6]])if(e[key]!==undefined&&!finite(e[key],0,max))throw Error('敌人临时效果时间无效。');
     if(e.blindEvasionReduction!==undefined&&!finite(e.blindEvasionReduction,0,1))throw Error('敌人致盲效果无效。');
+    validateMonsterModifierState(e,raw.elapsed);
     if(e.frozen!==undefined&&!finite(e.frozen,0,1e7))throw Error('敌人冰冻时间无效。');
   }
   { // campaign-reward / throne save validation
@@ -12655,6 +12785,8 @@ export function deserializeGame(text){
   }
   validateSystems(raw,finite);
   validatePlayerAilments(raw);
+  validateMonsterAilmentState(raw);
+  if(raw.playerBlindEffect!==undefined&&!finite(raw.playerBlindEffect,0,1))throw Error('角色致盲效果无效。');
   validateElderShaperState(raw);
   validateUniqueStates(raw);
   validateUniqueSystems(raw);
@@ -12672,13 +12804,6 @@ export function deserializeGame(text){
     entry&&finite(entry.at,0,raw.elapsed)&&typeof entry.text==='string'&&entry.text.length<=512&&
     ['combat','system','level','loot','travel','boss'].includes(entry.type)
   ).map(({id,at,type,text})=>({id:isGlobalEntityId(id)?id:uid(raw,'log'),at,type,text}));
-  // Self-selected warcry engine deleted 2026-12-29: old saves carry a
-  // warcries record (selection/quality/casts) that no longer drives
-  // anything; drop it, migrating only a live Warning Call armour buff.
-  if(raw.warcries?.armourBuffRemaining>0&&raw.warcries.armourBuffPct>0)
-    raw.warcryArmourBuff={pct:raw.warcries.armourBuffPct,
-      until:raw.elapsed+raw.warcries.armourBuffRemaining};
-  delete raw.warcries;
   if(raw.warcryArmourBuff!==undefined&&
     !(raw.warcryArmourBuff?.pct>0&&raw.warcryArmourBuff.pct<=5&&
       finite(raw.warcryArmourBuff.until,0,raw.elapsed+60)))

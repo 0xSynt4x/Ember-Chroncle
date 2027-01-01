@@ -224,28 +224,16 @@ test('clearWarcryEffects 只清战吼效果与护甲增益，保留其他主动�
   assert.equal(empoweredAttackCount(s), 0);
 });
 
-test('旧存档 warcries 字段读档删除，仅迁移存活的护甲增益；伪造护甲增益丢弃', () => {
+test('旧存档 warcries 字段拒绝；当前护甲增益按现行格式读取', () => {
   const s = createGame('duelist', 42);
-  const baseArmorPct = getStats(s).armorPct;
   const legacy = JSON.parse(serializeGame(s));
   legacy.warcries = {id: 'intimidating',
     quality: {intimidating: 20, enduring: 0, ancestral: 0},
     casts: 99, exerts: 2, armourBuffPct: .5, armourBuffRemaining: 6};
-  const loaded = deserializeGame(JSON.stringify(legacy));
-  assert.equal('warcries' in loaded, false);
-  assert.deepEqual(loaded.warcryArmourBuff, {pct: .5, until: loaded.elapsed + 6});
-  near(getStats(loaded).armorPct - baseArmorPct, .5);
-  // No live armour buff in the legacy record: nothing migrates.
-  const plain = JSON.parse(serializeGame(s));
-  plain.warcries = {id: 'off', quality: {}, armourBuffPct: 0, armourBuffRemaining: 0};
-  const plainLoaded = deserializeGame(JSON.stringify(plain));
-  assert.equal('warcries' in plainLoaded, false);
-  assert.equal(plainLoaded.warcryArmourBuff, undefined);
-  // A forged out-of-range armour buff is dropped, not honoured.
+  assert.throws(() => deserializeGame(JSON.stringify(legacy)), /旧战吼存档字段/);
   const forged = JSON.parse(serializeGame(s));
   forged.warcryArmourBuff = {pct: 99, until: forged.elapsed + 9999};
   assert.equal(deserializeGame(JSON.stringify(forged)).warcryArmourBuff, undefined);
-  // A valid current-format armour buff survives the round trip.
   const current = JSON.parse(serializeGame(s));
   current.warcryArmourBuff = {pct: .5, until: current.elapsed + 6};
   const currentLoaded = deserializeGame(JSON.stringify(current));

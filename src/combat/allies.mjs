@@ -1,5 +1,7 @@
 import {strike as outgoing,enemyHitTypedParts} from './defense.mjs';
 import {monsterModEffects} from './monster-mods.mjs';
+import {monsterAilmentMagnitude,monsterShockMagnitude,applyMonsterFreeze} from './monster-ailments-319.mjs';
+import {monsterCullingImmune} from './monster-dynamic-319.mjs';
 import {skillFor,SKILLS} from '../skills/skill-data.mjs';
 import {mitigateDamage} from './mitigation.mjs';
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
@@ -1543,7 +1545,8 @@ function minionCritFactor(s,r,caster){
   const perTenThousand=Math.round(base*(1+increased)*10000);
   const mark=curseCritBonus(s,s.enemy);
   const chance=Math.min(1,Math.max(0,perTenThousand/10000+mark.chance));
-  return 1+chance*(.3+(r.minionCritMulti||0)+(shield?.critMulti||0)+mark.multi);
+  const extraTaken=Math.max(0,1-monsterModEffects(s.enemy).critDamageTakenReduced-(r.mapMods?.critExtraTakenReduced||0));
+  return 1+chance*(.3+(r.minionCritMulti||0)+(shield?.critMulti||0)+mark.multi)*extraTaken;
 }
 function allyAuraDamageScale(r){
   const increase=r.globalIncrease||1;
@@ -1722,7 +1725,8 @@ function minionCriticalStrike(unit,s,r,action){
   const multiplier=(equipment.critMulti??1.3)-1+(unit.actorRules?.criticalStrikeMultiplierBonusPct||0)/100+
     (r.minionCritMulti||0)+(actionSupport.multi||0)+mark.multi+
     (fresh?(support.freshMeat?.criticalStrikeMultiplierPct||0)/100:0);
-  return {chance,multiplier};
+  const extraTaken=Math.max(0,1-monsterModEffects(s.enemy).critDamageTakenReduced-(r.mapMods?.critExtraTakenReduced||0));
+  return {chance,multiplier:multiplier*extraTaken};
 }
 
 function minionAilmentChance(action,unit,r,kind,critChance){
@@ -1806,21 +1810,19 @@ function applyMinionActionAilments(s,r,unit,action,parts){
   if(!actionSupport.elementalFocus){
     if((parts.cold||0)>0){
       enemy.chill=Math.max(enemy.chill||0,
-        Math.min(.3,.1*(1+(actionSupport.chillEffectPct||0))));
+        monsterAilmentMagnitude(enemy,'chill',.1,actionSupport.chillEffectPct||0,.3));
       enemy.chillTime=Math.max(enemy.chillTime||0,2*(1+(actionSupport.chill?.durationPct||0)));
     }
     const freezeChance=Math.min(1,elementalChance+(sourceStats['base_chance_to_freeze_%']||0)/100);
     const shockChance=Math.min(1,elementalChance+(sourceStats['base_chance_to_shock_%']||0)/100
       +(actionSupport.shockChance||0));
     if((parts.cold||0)>0&&freezeChance&&randomDraw(s)<freezeChance){
-      enemy.frozen=Math.max(enemy.frozen||0,2);
-      enemy.stun=Math.max(enemy.stun||0,2);
+      applyMonsterFreeze(enemy,2);
     }
     if((parts.lightning||0)>0&&shockChance&&randomDraw(s)<shockChance){
       // Overcharge: shock as though dealing shockEffectMore times the
       // damage, capped at the 50% shock ceiling.
-      enemy.shock=Math.max(enemy.shock||0,
-        Math.min(.5,.1*(actionSupport.shockEffectMore||1)));
+      enemy.shock=monsterShockMagnitude(enemy,.1,0,.5,actionSupport.shockEffectMore||1);
       enemy.shockTime=Math.max(enemy.shockTime||0,2*(1+(actionSupport.shockDurationPct||0)));
       s.recent.shockEnemy=s.elapsed;
     }
@@ -2164,7 +2166,7 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   }
   e.hp=Math.max(0,e.hp-amount);
   const allyCulling=Math.max(support.culling||0,r.minionCullingStrike||0);
-  if(allyCulling>0&&e.hp>0&&e.hp<=e.maxHp*allyCulling)e.hp=0;
+  if(!monsterCullingImmune(e)&&allyCulling>0&&e.hp>0&&e.hp<=e.maxHp*allyCulling)e.hp=0;
   record(e,'direct',amount,unit.id);
   if(unit.kind==='totem'&&((r.totemLeechPct||0)+(r.totemDamageLeechPct||0))>0)
     s.playerHp=Math.min(r.maxHp,s.playerHp+amount*((r.totemLeechPct||0)+(r.totemDamageLeechPct||0)));
@@ -2582,11 +2584,11 @@ function tickMinionArmy(s,r,record){
     // Profane Proxy replaces that skitterbot's aura with the socketed
     // hex curse (curse-gems applies it); the chill/shock aura is gone.
     if(skitter.appliesChill&&!r.profaneProxyLeft){
-      e.chill=Math.max(e.chill||0,Math.min(.3,.1*(1+(skitter.chillEffectIncPct||0)/100)));
+      e.chill=Math.max(e.chill||0,monsterAilmentMagnitude(e,'chill',.1,(skitter.chillEffectIncPct||0)/100,.3));
       e.chillTime=Math.max(e.chillTime||0,.5);
     }
     if(skitter.appliesShock&&!r.profaneProxyRight){
-      e.shock=Math.max(e.shock||0,Math.min(.5,.1*(1+(skitter.shockEffectIncPct||0)/100)));
+      e.shock=monsterShockMagnitude(e,.1,(skitter.shockEffectIncPct||0)/100,.5);
       e.shockTime=Math.max(e.shockTime||0,.5);
     }
   }

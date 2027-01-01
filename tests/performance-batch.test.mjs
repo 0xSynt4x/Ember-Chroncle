@@ -54,6 +54,27 @@ test('requirement panel cache: stable per slot, follows attribute changes', () =
   assert.notEqual(wearRequirementStats(s, 'weapon', false), weapon);
 });
 
+test('bag and stash moves preserve verified panel and requirement caches', () => {
+  const s=createGame('witch',32);
+  const item=generateItem(s,1,'normal','boots');
+  s.inventory.push(item);settleItem(s,'bag',item);
+  const panel=getStats(s),requirement=wearRequirementStats(s,'boots');
+  for(const [type,payload] of [
+    ['stash-put',{id:item.id}],
+    ['stash-take',{id:item.id}],
+    ['grid-move',{id:item.id,container:'stash',page:1,x:0,y:0}],
+  ]){
+    const result=perform(s,type,payload);assert.ok(result.ok,result.message);
+    assert.equal(getStats(s),panel,type+' keeps the character panel');
+    assert.equal(wearRequirementStats(s,'boots'),requirement,
+      type+' keeps the emptied-slot requirement panel');
+  }
+  // Holding/placing gear mutates its table in place; a verified cache
+  // must still observe the content change after an inventory action.
+  s.equipment.weapon.quality=20;
+  assert.notEqual(getStats(s),panel);
+});
+
 test('batch bag layout settles identically to settleItem, incl. release', () => {
   const make = () => {
     const s = createGame('ranger', 123);

@@ -864,8 +864,8 @@ export function uniqueFlaskOnKill(s, stats, ctx = {}) {
       }
     }
     if (f.unique === 'vessel-of-vinktar-proliferation'
-      && e?.shock > 0 && e?.shockTime > 0)
-      s.flaskShockSpread = {shock: e.shock, shockTime: e.shockTime};
+      && e?.shock > 0 && e?.shockTime > 0 && e.shockOrigin)
+      s.flaskShockSpread = {origin:{...e.shockOrigin},shockTime:e.shockTime};
   }
   const buff = divinationActive(s);
   if (buff === 'dark-temptation')

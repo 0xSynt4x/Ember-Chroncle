@@ -6,6 +6,7 @@ import {currentArea} from '../core/systems.mjs';
 import {FINAL_ZONE} from '../core/data.mjs';
 import {syncStageStatus} from '../ui/stage-status.mjs';
 import {effectiveBagLimit} from '../items/grid-layout.mjs';
+import {monsterTooltipKey} from '../ui/monster-tooltip.mjs';
 
 const $=id=>document.getElementById(id);
 const text=(el,value)=>{if(el&&el.textContent!==String(value))el.textContent=String(value);};
@@ -29,7 +30,7 @@ export function field(s,{icon,esc,hint,landscape,recentLoot,logLines,manaStrip=(
     ${stageStatus()}
     <div class="journey-top"><div class="zone-copy"><h2>${esc(label)}</h2><span class="area-name">${location} · Lv.${z.level}</span></div>
       <span id="combat-status" class="badge"></span></div>
-    <div class="enemy-row"><span id="enemy-icon">${icon('skull')}</span><div class="encounter-name"><h3 id="enemy-name"></h3><p id="enemy-subtitle"></p></div>
+    <div class="enemy-row" id="enemy-card" tabindex="0" data-monster-tooltip="${s.enemy?'active':''}" aria-label="怪物词缀"><span id="enemy-icon">${icon('skull')}</span><div class="encounter-name"><h3 id="enemy-name"></h3><p id="enemy-subtitle"></p></div>
       <div class="enemy-meter"><div class="progress-track"><div id="enemy-hp-bar" class="progress-fill enemy-hp"></div></div><b id="enemy-hp-label"></b></div>
       <div id="enemy-pack-pips" class="enemy-pack-pips" role="img" aria-label=""></div>
       <div id="enemy-statuses" class="enemy-statuses"></div>
@@ -70,6 +71,12 @@ export function syncField(s,stats,{icon,enemyStatuses}){
   area.dataset.state=run?.camp?'camp':recovering?'recover':paused?'idle':e?.isBoss?'boss':'battle';
   text($('combat-status'),run?.camp?'营地抉择':recovering?'复苏中':paused?s.enemy?'已暂停':'营火休整':e?.isBoss?'首领战':'探索中');
   text($('enemy-name'),(e?monsterDisplayName(e):null)||(run?.camp?'安全营地':recovering?'营火复苏':s.running?'寻找目标':(z.boss||`${z.name}首领`)));
+  const card=$('enemy-card');
+  if(card){
+    const key=monsterTooltipKey(e);
+    if(card.dataset.monsterTooltip!==key)card.dataset.monsterTooltip=key;
+    card.tabIndex=e?0:-1;
+  }
   const pack=e?.pack;
   text($('enemy-subtitle'),run?.camp?'撤回领奖或继续深入':recovering?`${Math.ceil(s.recovery)} 秒后恢复生命`:e?e.isBoss?'首领':pack&&pack.size>1?`${pack.phase==='leader'?'主怪 + 随从':(MONSTER_RARITY[e.rarity]?.name||'敌人')+'怪群'} ×${pack.alive}/${pack.size}`:`${MONSTER_RARITY[e.rarity]?.name||'敌人'}`:s.running?'前行中':'区域首领');
   const pips=$('enemy-pack-pips');

@@ -51,15 +51,15 @@ test('a third swing is a heavy attack: timed ward opens a three-second riposte, 
   advanceGame(a,1);advanceGame(b,1);assert.ok(b.lastHit.amount>a.lastHit.amount*1.25);
   b.enemy.exposedUntil+=50;assert.throws(()=>reload(b),/交锋/);
 });
-test('responding to the visible heavy warning still parries if an intervening hit delays impact',()=>{
+test('responding to the visible heavy warning still parries if an intervening stun delays impact',()=>{
   const s=createGame('ranger',8);s.zoneKills[0]=19;s.running=true;advanceGame(s,.25);
-  // A lighter boss so the intervening hit can actually stun it, and the
-  // socketed gem's own clock primed so that hit lands inside the warning.
-  s.enemy.hp=s.enemy.maxHp=150;
-  s.enemy.swings=2;s.enemyTimer=s.enemy.interval-1;
-  const active=equippedGemGroups(s).flatMap(group=>group.active)[0];
-  gemRuntimeFor(s,active.instance.id).actionTimer=getStats(s).interval-.25;
+  // This tests the warning/parry lifetime independently of damage-stun
+  // chance and the ranger's current starter skill. Feed the normal stun
+  // timer after accepting the visible warning, then delay the enemy clock.
+  s.enemy.hp=s.enemy.maxHp=2000;
+  s.enemy.interval=2;s.enemy.swings=2;s.enemyTimer=1;
   const t=tacticState(s);assert.ok(t.heavy&&t.danger);assert.equal(t.impactIn,1);assert.ok(perform(s,'ward').ok);
+  s.enemy.stun=1;
   advanceGame(s,.25);assert.ok(s.enemy.stun>0);
   s.enemy.hp=s.enemy.maxHp; // keep the same boss alive for the delayed swing
   advanceGame(s,.75);assert.equal(tacticState(s).exposed,0);

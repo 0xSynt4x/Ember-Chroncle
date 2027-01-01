@@ -230,7 +230,7 @@ ${defs.map(d => JSON.stringify(d)).join(',\n')},
 `;
 const output = new URL('../src/data/map-mod-data.mjs', import.meta.url);
 if (process.argv.includes('--check')) {
-  assert.equal(await readFile(output, 'utf8'), body, 'map-mod-data.mjs is stale');
+  assert.equal((await readFile(output, 'utf8')).replace(/\r\n/g, '\n'), body, 'map-mod-data.mjs is stale');
   console.log('map-mod-data.mjs up to date:', defs.length, 'mods');
 } else {
   await writeFile(output, body);

@@ -1,5 +1,6 @@
 import {mirroredEquipment} from '../items/pob-uniques.mjs';
 import {monsterModEffects,hexRarityFactor} from './monster-mods.mjs';
+import {monsterAilmentMagnitude} from './monster-ailments-319.mjs';
 import {loseOneCharge} from './charges.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {CORRUPTION_LINES_BY_ID as CORRUPTION_LINES} from '../items/unique-index.mjs';
@@ -1166,7 +1167,7 @@ export function uniqueSystemsLateStats(s, skill, result, phase = 'early') {
     // -10% elemental resistance, scaled by scorch effect, capped -30%).
     if (result.nearbyEnemiesScorched)
       result.enemyResistDown = (result.enemyResistDown || 0) +
-        Math.min(.3, .1 * (1 + (result.scorchEffectPct || 0)));
+        monsterAilmentMagnitude(s.enemy,'scorch',.1,(result.nonDamagingAilmentEffect||0)+(result.scorchEffectPct||0),.3);
     // Defences set to zero before their scaling multiplies run.
     if (result.defencesZero) {
       result.armor = 0; result.evasionRating = 0; result.energyShield = 0;

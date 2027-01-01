@@ -59,14 +59,20 @@ function sourceLevelStatValues(data, rowIndex, actorLevel) {
   const values = {};
   const resolutions = {};
 
-  for (const [stat, sourceValue] of Object.entries(row.statValues)) {
+  // CalcTools.lua iterates every declared stat and uses `level[index] or 1`.
+  // Some numeric columns are omitted as well as flags (3.19 Vaal Lightning
+  // Strike level 1 omits both lightning endpoints and its projectile count).
+  // Keep source rows untouched; resolve the source's implicit values here.
+  const declaredStats = new Set([...statNames, ...Object.keys(row.statValues)]);
+  for (const stat of declaredStats) {
+    const sourceValue = row.statValues[stat];
     const statIndex = statNames.indexOf(stat);
     const interpolation = row.statInterpolation?.[statIndex] ?? 1;
-    let value = sourceValue;
-    let method = 'source-level-value';
+    let value = sourceValue ?? 1;
+    let method = sourceValue === undefined ? 'pob-default-stat-value' : 'source-level-value';
 
     if (interpolation === 3) {
-      value = roundLikePathOfBuilding(effectiveness * sourceValue);
+      value = roundLikePathOfBuilding(effectiveness * value);
       method = 'pob-damage-effectiveness';
     } else if (interpolation === 2) {
       const nextRow = rows[rowIndex + 1] ?? row;
@@ -74,8 +80,8 @@ function sourceLevelStatValues(data, rowIndex, actorLevel) {
       const currentRequirement = row.levelRequirement;
       const nextRequirement = nextRow.levelRequirement;
       if (Number.isFinite(nextValue) && nextRequirement !== currentRequirement) {
-        value = roundLikePathOfBuilding(sourceValue
-          + (nextValue - sourceValue) * (actorLevel - currentRequirement)
+        value = roundLikePathOfBuilding(value
+          + (nextValue - value) * (actorLevel - currentRequirement)
             / (nextRequirement - currentRequirement));
         method = 'pob-linear-actor-level-interpolation';
       }

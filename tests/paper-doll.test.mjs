@@ -48,8 +48,8 @@ test('bag, skill and craft pages share one paper doll + socket renderer', () => 
 test('socket buttons stay square: global button min-height cannot stretch them', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.gem-socket\{[^}]*min-width:0;min-height:0;aspect-ratio:1/);
-  // Board size derives from --sockfit/cqw, never from --cell (inside a
-  // doll-item container a --cell formula collapses to its floor).
-  assert.match(css, /\.gem-board\{--sock:min\(34px,calc\(var\(--sockfit,46\)\*1cqw\)\)/);
-  assert.doesNotMatch(css, /\.gem-board\{--sock:min\(34px,calc\(var\(--cell\)/);
+  // Fit both dimensions with an inventory-cell pitch; socket/gem
+  // proportions scale down together on smaller screens.
+  assert.match(css, /\.gem-board\{--sock:min\(48px,calc\(var\(--sockfit,48\)\*1cqw\),calc\(var\(--sockfit-y,32\)\*1cqh\)\)/);
+  assert.doesNotMatch(css, /\.gem-board\{[^}]*var\(--cell/);
 });

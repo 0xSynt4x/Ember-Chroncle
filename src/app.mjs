@@ -1,4 +1,5 @@
 import {hasManaFlask,manaFlaskBase} from './combat/mana-flask.mjs';
+import {patchMarkup,patchContents} from './ui/dom-patch.mjs';
 import {wardrobe, bagItems, bagSettingsPanel, itemDetail, influenceName, gridCell, organizeBag} from './items/wardrobe.mjs';
 import {abyssSocketCount} from './game/abyss.mjs';
 import {shopPageView, shopGemTip} from './ui/shop-view.mjs';
@@ -42,6 +43,7 @@ import {mountScenery as paintScenery,scenery} from './game/scenery.mjs';
 import {landscape} from './game/stage.mjs';
 import {expeditionView} from './ui/expedition-view.mjs';
 import {field,syncField,routeTools} from './game/field.mjs';
+import {monsterTooltipHtml} from './ui/monster-tooltip.mjs';
 import {mapModDef,mapModLines,mapRiskText} from './game/map-risk.mjs';
 import {enemyCritMultiplier} from './combat/player-ailments.mjs';
 import {stageStatusDock} from './ui/stage-status.mjs';
@@ -233,7 +235,8 @@ const navItems=[['explore','compass','荒野探索'],['inventory','bag','装备�
 const NAV_KEYS=['explore','inventory','tree','craft','shop','maps','character','journal'];
 const viewTitles={character:'角色档案',maps:'世界图鉴',explore:'荒野探索',inventory:'装备行囊',tree:'天赋星图',craft:'铸造工坊',shop:'商人商店',journal:'旅途纪事',settings:'旅途设置',balance:'战斗推演'};
 
-const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip],[data-tip]',extraContent:el=>{
+const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content:equipmentAffixes,extraSelector:'[data-gem-tile],[data-shop-gem],[data-currency-tooltip],[data-flask-tip],[data-tip],[data-monster-tooltip]',extraContent:el=>{
+  if(el.matches('[data-monster-tooltip]'))return monsterTooltipHtml(state?.enemy);
   if(el.matches('[data-currency-tooltip]')){
     const currency=CURRENCIES.find(c=>c.id===el.dataset.currencyTooltip),isMap=el.dataset.map==='true';
     const item=isMap?state.maps.find(m=>m.id===el.dataset.id):findItem(el.dataset.id);
@@ -288,11 +291,7 @@ function enterCharacter(next,id){
   const elapsed=Math.min(28800,Math.max(0,(Date.now()-state.lastSaved)/1000));
   talentView.reset();view='explore';lastTick=performance.now();seenLevel=state.level;seenKills=state.kills;seenZone=state.zoneId;seenMap=null;seenGemLevels='';seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[FINAL_ZONE]||0;
   resetSelections();closeModal();resetShop();shell();window.scrollTo({top:0,behavior:'instant'});
-  const migrationNotice=state.treeMigration319&&!state.treeMigration319.acknowledged
-    ?state.treeMigration319.message:'';
-  if(migrationNotice)state.treeMigration319.acknowledged=true;
   if(elapsed>0&&state.running){offline=estimateOffline(state,elapsed);save();render();showOffline(offline);}else save();
-  if(migrationNotice)toast(migrationNotice);
 }
 function leaveCharacter(){
   if(heldState)cancelHeld();
@@ -351,21 +350,19 @@ function render(){
   const keepAuras=view==='character'&&$('#aura-panel')?.open;
   const keepImpale=view==='character'&&$('#impale-panel')?.open;
   const keepAllies=view==='character'&&$('#ally-panel')?.open;
-  const banner=(formal?sandboxBanner(state,getStats(formal)):['tree','balance'].includes(view)?sandboxEntry():'')+(formal||['tree','balance'].includes(view)?buildsView(esc):'');
-  const gear=(formal&&view==='craft'?gearView(state,esc,sandSlot):'')+(formal||['tree','balance'].includes(view)?dummyView():'');
-  const keepLife=$('#life-report')?.open;
+  const banner=(formal?sandboxBanner(state,getStats(formal)):view==='balance'?sandboxEntry():'')+(view==='balance'?buildsView(esc):'');
+  const gear=formal&&view==='craft'?gearView(state,esc,sandSlot):'';
   const keepStrategy=$('#strategy-panel')?.open;
   const keepForecast=view==='explore'&&$('#forecast-dock')&&!$('#forecast-dock').hidden;
   // One panel calculation feeds the survival report and both
   // sub-views (was three getStats passes per render).
-  const lifeStats=(formal&&view!=='character')||['balance','tree'].includes(view)?panelStats:null;
+  const lifeStats=view==='character'?panelStats:null;
   const life=lifeStats?survivalReportView(survivalReport(state,lifeStats),esc,defenseView(state,lifeStats)+damageView(lifeStats)):'';
-  const viewHtml=formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]();$('#main-content').innerHTML=view==='tree'?viewHtml+banner+gear+life:banner+gear+life+viewHtml;if(view==='character')renderCharacter(panelStats);updateFortificationStatus();updateHeader(panelStats);
-  if(keepLife&&$('#life-report'))$('#life-report').open=true;
+  const viewHtml=formal&&view==='settings'?'<p>沙盒不写入角色。请先退出沙盒再管理存档。</p>':views[view]();$('#main-content').innerHTML=view==='tree'?viewHtml+banner+gear:banner+gear+viewHtml;if(view==='character')renderCharacter(panelStats);updateFortificationStatus();updateHeader(panelStats);
   if(view==='character'){
     const cStats=panelStats,cAccess=cStats.mechanicAccess;
     $('#character-content')?.insertAdjacentHTML('beforeend',
-      `<div class="character-tactics">${strategyView(state,esc)}</div>`
+      `<div class="character-tactics">${strategyView(state,esc)}${life}${dummyView()}</div>`
       +`<div class="character-mechanisms">${auraView(state,cStats)}${impaleView(state,cStats)}${allyView(state,cAccess,cStats)}</div>`);
     if(keepStrategy)$('#strategy-panel').open=true;
   }
@@ -507,7 +504,7 @@ function recentLoot(){if(!state.inventory.length)return `<div class="loot-empty"
 function syncInventory(){
   const grid=$('#main-content .bag-grid')||$('#main-content .item-grid');if(!grid)return;
   const crafting=view==='craft'||(view==='inventory'&&(stashTab==='currency'||stashTab==='league'));
-  if(crafting&&craftId&&!findItem(craftId)){craftId=null;render();return;}
+  if(crafting&&craftId&&!findItem(craftId)){craftId=null;refreshMoveSurface();return;}
   const allItems=filteredInventoryItems();
   const allFlasks=filteredBagFlasks();
   let items=allItems,flasks=allFlasks,pos=null;
@@ -541,7 +538,7 @@ function syncInventory(){
     if(list)list.push(el);else cards.set(el.dataset.id,[el]);
   }
   if(!entries.length){grid.innerHTML='';equipmentHints.sync();return;}
-  grid.querySelector('.empty')?.remove();
+  grid.querySelector(':scope > .empty-state')?.remove();
   entries.forEach((entry,index)=>{
     const list=cards.get(entry.id);
     const card=list?.shift();
@@ -949,13 +946,17 @@ function startClone(d,e){
 function refreshMoveSurface(){
   if(view==='inventory'){
     const section=document.querySelector('.wardrobe');
-    if(section){section.outerHTML=renderInventory();equipmentHints.sync();syncShopbagTabs();}
+    if(section){patchMarkup(section,renderInventory());syncShopbagTabs();}
   }else if(view==='shop')renderShopPanel();
   else if(view==='craft'){
     const layout=document.querySelector('.craft-layout');
-    if(layout)layout.outerHTML=renderCraft();
-    equipmentHints.sync();
+    if(layout)patchMarkup(layout,renderCraft());
   }else if(view==='maps')render();
+  if(['inventory','craft','shop'].includes(view)){
+    updateHeader(getStats(state));
+    equipmentHints.sync();
+    seenBagSignature=bagSignature();
+  }
   syncDragMarks();
 }
 function cancelHeld(){
@@ -1736,7 +1737,7 @@ return `<section class="reward-section" aria-label="剧情奖励"><h3 class="rew
 
 function renderJournal(){return `<div class="session-stats">${[[state.kills,'击败敌人'],[state.bossKills,'击败首领'],[state.deaths,'营火复苏'],[duration(state.elapsed),'累计冒险']].map(([val,label])=>`<div class="session-stat"${typeof val==='number'?` data-tip="${label} ${num(val)}"`:''}><strong>${typeof val==='number'?compact(val):val}</strong><span>${label}</span></div>`).join('')}</div><article class="panel"><div class="journal-body">${logLines()}</div></article>`;}
 function renderSettings(panelStats){return `<div class="settings-page"><div class="notice">${icon('check')}自动保存 · 离线 ≤8 小时 · 暂停不结算</div><section class="panel"><div class="settings-row"><span class="settings-row-icon">${icon('compass')}</span><div><strong>自动推进</strong></div><label class="switch-label"><input type="checkbox" data-setting="autoAdvance" ${state.autoAdvance?'checked':''}><span class="sr-only">自动推进</span></label></div><div class="settings-row"><span class="settings-row-icon">${icon('swords')}</span><div><strong>伤害数字</strong><p>${{independent:'每次伤害独立飘一个数字',merged:'同拍伤害合成一个数字',hidden:'不显示数字'}[state.damageFloatMode||'independent']}</p></div><div class="damage-mode-group" role="group" aria-label="伤害数字">${[['independent','独立'],['merged','合并'],['hidden','不显示']].map(([mode,label])=>`<button type="button" class="filter-btn" data-action="damage-float-mode" data-mode="${mode}" aria-pressed="${(state.damageFloatMode||'independent')===mode}">${label}</button>`).join('')}</div></div><div class="settings-row"><span class="settings-row-icon">${icon('gem')}</span><div><strong>地雷连锁引爆</strong></div>${mineThresholdControl('settings-mine-threshold',true,panelStats)}</div><div class="settings-row"><span class="settings-row-icon">${icon('eye')}</span><div><strong>掉落过滤器</strong><p>${esc(filterReportText())}</p></div><button class="btn small" data-action="loot-filter-open">${icon('eye')}${state.lootFilter?.enabled?'管理':'导入'}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('scroll')}</span><div><strong>角色名称</strong></div><button class="btn small" data-action="rename-character">改名</button></div><div class="settings-row"><span class="settings-row-icon">${icon('download')}</span><div><strong>导出存档</strong></div><button class="btn small" data-action="export">${icon('download')}导出</button></div><div class="settings-row"><span class="settings-row-icon">${icon('upload')}</span><div><strong>导入存档</strong><p>v${VERSION} · 替换当前角色</p></div><button class="btn small" data-action="import">${icon('upload')}导入</button><input type="file" id="import-file" accept=".json,application/json" hidden></div><div class="settings-row"><span class="settings-row-icon">${icon('swords')}</span><div><strong>数值法则</strong></div><button class="btn small" data-view="balance">查看 ${icon('outward')}</button></div><div class="settings-row"><span class="settings-row-icon">${icon('book')}</span><div><strong>游戏指南</strong></div><button class="btn small" data-action="help">${icon('book')}阅读</button></div><div class="settings-row"><span class="settings-row-icon">${icon('helmet')}</span><div><strong>角色列表</strong></div><button class="btn small" data-action="character-list">切换</button></div><div class="settings-row"><span class="settings-row-icon">${icon('refresh')}</span><div><strong>重置角色</strong><p>仅当前角色 · 先备份</p></div><button class="btn small" data-action="reset-dialog">${icon('refresh')}重启</button></div></section>`;}
-function renderBalance(stats=getStats(state)){const monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.fireResistance)} / 上限 ${pct(stats.resistCap+(stats.maxFireResistance||0))}`],['闪避率',`${pct(stats.evasion)} / 上限 95%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['物品数量 IIQ',`${pct(stats.itemQuantity||0)} → 有效 ${pct(diminishedBonus(stats.itemQuantity||0))}`],['物品稀有度 IIR',`${pct(stats.itemRarity||0)} → 有效 ${pct(diminishedBonus(stats.itemRarity||0))}`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪耗时',stats.dps?`${(monster.maxHp/stats.dps).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><details class="guide" style="margin-block-start:20px"><summary>规则说明</summary><h3>伤害与防御</h3><p>所有职业、装备与天赋的同类百分比先相加，再计算乘区。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS对当前区域普通怪过护甲/抗性减伤，包含固有连击、辅助重复、双倍、周期增幅、暴击期望与陷阱/地雷/图腾部署数量和冷却速率，不计持续伤害；首领抗性更高、实际 DPS 更低，实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率 × 技能等级 × 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 有效暴击率 × (暴击倍率 − 1)]（攻击暴击过确认掷骰，有效暴击率 = 暴击率 × 命中率）<br>护甲减伤 = 护甲 ÷ (护甲 + 5 × 物理击中伤害)，与额外物理减免相加</div><p>敌人基础伤害为物理，元素/混沌部分来自怪物词缀的转换与附加、地图词缀的附加伤害。怪物数值按 3.19 原版：生命/伤害/护甲/闪避/命中查等级表，暴击率 5%、暴击倍率 130%。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情每 20 次遭遇挑战首领，远征每 10 次，异界地图为第 40 次。每场遭遇是一群怪：普通/魔法整群共享血池，稀有怪先打主怪、范围伤害清随从，首领单体。每个成员独立判定装备（基础 2%）与通货，清群越快掉落越快；经验与击杀触发按场结算。玩家数量/稀有度先递减（100%→有效 67%），再与怪物固有加成（魔法 +60%、稀有主怪数量 +220%/稀有 +180%、首领 +400%/+300%）和地图加成乘算，数量倍率换算成判定次数。传奇占装备份额基础 2.8% 并随稀有倍率上升，抽中传奇后按社区档位份额抽档（T5 54.3%、T4 34%、T3 10.9%、T2 0.8%、T1 0.036%、T0 0.005%），刷图约 10 分钟一件 T5。首领每次判定 4%、数量倍率约 5 次判定，传奇约 2% 一场；每第三个首领若掉装备至少稀有。自动出售全走 PoE 过滤器（Hide 拾取后自动卖，Show 保留，T2 以上默认保护）。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按原版公式 ((等级+5)/(等级+5+超出等级差^2.5))^1.5 衰减（70 级以上区域按有效怪物等级，95 级以上另有原版额外惩罚），最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>每个主技能与辅助独立训练至 20 级，装备加成后有效等级最高 40 级。普通主技能每级训练增加 1.8% 伤害，装备等级加成按技能成长表换算。升至下一级需 250 × 2^(当前等级−1) 经验；所有镶嵌宝石同额获得人物击杀经验，每个宝石每一级所需经验完全相同，无辅助惩罚。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%；两者与剥离石只能掉落。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 138 个剧情区。奇塔弗解锁 T1–T16 地图、品质与最多 6 条风险词缀。每张消耗后进行 40 次遭遇，6 次死亡关闭；续航靠图内掉图，不再完成返还。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></details>`;}
+function renderBalance(stats=getStats(state)){const monster=monsterStats(currentArea(state),false,state.activeMap?0:state.riftTier),mods=mapBonuses(state);monster.maxHp=Math.round(monster.maxHp*mods.hp);return `<section class="panel"><div class="panel-head"><h2 class="panel-title">${icon('swords')}战斗推演</h2><span class="badge">Lv.${state.level}</span></div><div class="balance-content">${[['单次基础伤害',num(stats.damage)],['DPS（含暴击）',num(stats.dps)],['技能施放间隔',`${stats.interval.toFixed(2)} 秒`],['暴击倍率',`${stats.critMulti.toFixed(2)} 倍`],['护甲物理减伤',pct(stats.reduction)],['元素抗性',`${pct(stats.fireResistance)} / 上限 ${pct(stats.resistCap+(stats.maxFireResistance||0))}`],['闪避率',`${pct(stats.evasion)} / 上限 95%`],['每秒再生',num(stats.regen)],['结界',num(stats.ward)],['能量护盾上限',num(stats.barrierMax)],['普通遭遇抢先量',`${stats.packLead.toFixed(3)} 秒`],['物品数量 IIQ',`${pct(stats.itemQuantity||0)} → 有效 ${pct(diminishedBonus(stats.itemQuantity||0))}`],['物品稀有度 IIR',`${pct(stats.itemRarity||0)} → 有效 ${pct(diminishedBonus(stats.itemRarity||0))}`],['本区普通怪生命',num(monster.maxHp)],['本区普通怪耗时',stats.dps?`${(monster.maxHp/stats.dps).toFixed(1)} 秒`:'无有效直击']].map(([key,val])=>`<div class="stat-chip"><span>${key}</span><b>${val}</b></div>`).join('')}</div></section><details class="guide" style="margin-block-start:20px"><summary>规则说明</summary><h3>伤害与防御</h3><p>同类“增加/降低”先相加，“更多/更少”按来源分别乘算。伤害、攻击速度、暴击为独立乘区。技能共享属性，并受武器、辅助和机制天赋影响。参考DPS对当前区域普通怪过护甲/抗性减伤，包含固有连击、辅助重复、双倍、周期增幅、暴击期望与陷阱/地雷/图腾部署数量和冷却速率，不计持续伤害；首领抗性更高、实际 DPS 更低，实际效果以战斗为准。</p><div class="formula">DPS = 单次基础伤害 × 技能倍率（含宝石等级效果）× 辅助伤害<br>　　÷ 实际技能间隔 × 辅助重复 × 命中几率<br>　　× [1 + 有效暴击率 × (暴击倍率 − 1)]（攻击暴击过确认掷骰，有效暴击率 = 暴击率 × 命中率）<br>护甲减伤 = 护甲 ÷ (护甲 + 5 × 物理击中伤害)，与额外物理减免相加</div><p>敌人基础伤害为物理，元素/混沌部分来自怪物词缀的转换与附加、地图词缀的附加伤害。怪物数值按 3.19 原版：生命/伤害/护甲/闪避/命中查等级表，暴击率 5%、暴击倍率 130%。</p><p>普通遭遇中，移动速度、照明范围、匹配技能的投射物速度、额外箭矢、额外投射物和范围可让首击提前。每场最多提前半个技能间隔且最多 0.5 秒，零头累计至下次。首领和木桩按单体结算。</p><h3>装备与成长</h3><p>基底属性与隐式词缀按装备基底决定；可能没有隐式词缀，也可能包含多项属性，数值不随物等放大。魔法装备最多 1 前缀与 1 后缀，稀有装备最多 3 前缀与 3 后缀，同组词缀不会重复。基底标签、物等、势力与工艺来源共同决定可选阶级和生成权重。每条词缀在对应阶级的范围内取值，复合词缀逐项掷值、只占一个位置。详情标有「未结算」的效果仅保留说明。异界地图掉落稀有装备时，塑界者和裂界者各有 5% 机会出现，基底与物等须有对应的可用词缀。</p><p>剧情每 20 次遭遇挑战首领，远征每 10 次，异界地图为第 40 次。每场遭遇是一群怪：普通/魔法整群共享血池，稀有怪先打主怪、范围伤害清随从，首领单体。每个成员独立判定装备（每次判定基础 8%，首领 4%）与通货，清群越快掉落越快；经验与击杀触发按场结算。玩家数量/稀有度先递减（100%→有效 67%），再与“1 + 怪物固有加成 + 地图加成”乘算；怪物固有加成为魔法 +60%、稀有主怪数量 +220%/稀有 +180%、首领 +400%/+300%。数量倍率换算成判定次数。传奇占装备份额基础 2.8% 并随稀有倍率上升，抽中传奇后按社区档位份额抽档（T5 54.3%、T4 34%、T3 10.9%、T2 0.8%、T1 0.036%、T0 0.005%）。自动出售全走 PoE 过滤器（Hide 拾取后自动卖，Show 保留，T2 以上默认保护）。剧情首领解锁下一区域。区域与人物的等级差在 3 + floor(人物等级/16) 内获得满额经验；超出部分按原版公式 ((等级+5)/(等级+5+超出等级差^2.5))^1.5 衰减（70 级以上区域按有效怪物等级，95 级以上另有原版额外惩罚），最低为基础经验的 1%。远距离越级也会衰减。整数结算可为 0，不保证每杀至少 1 点；主技能和辅助同步受影响，掉率不受影响。</p><h3>技能、通货与地图</h3><p>技能石各自保留等级与经验，通常可训练至 20 级，少数宝石有各自上限；装备加成后的有效等级上限由宝石数据决定。等级与品质效果按各宝石的 3.19 数据结算。升至下一级需 250 × 2^(当前等级−1) 经验；所有镶嵌宝石同额获得人物击杀经验，每个宝石每一级所需经验完全相同，无辅助惩罚。</p><p>崇高石区域等级 35 起基础每杀 0.002%，神圣石等级 50 起 0.001%。神圣石重掷当前阶级的显式词缀或传奇可变数值。祝福石重掷可变基底隐式。腐化隐式与异能隐式会替换原有基底隐式。</p><p>世界图鉴列出 138 个剧情区。奇塔弗解锁 T1–T16 地图；未腐化稀有地图最多 6 条风险词缀，瓦尔腐化可变为 8 条。每张消耗后进行 40 次遭遇，6 次死亡关闭；续航靠图内掉图，不再完成返还。地图可用通货洗练词缀与品质。</p><h3>平衡的边界</h3><p>规则与离线收益使用同一战斗引擎。20 级后经验需求逐步加速增长；角色上限 100，物等上限 100，技能训练上限 20，地图最高 T16，裂隙上限 30。随游戏附带可复现的长期模拟与平衡报告；随机装备与自由天赋的所有组合无法穷举，后期仍需要实际游玩数据持续调校。</p></details>`;}
 
 function updateHeader(stats){
   if(!state||!$('#top-chaos'))return;
@@ -1794,7 +1795,9 @@ function updateLive(){
   const statsChanged=routeChanged||deathsChanged||seenMap!==state.activeMap?.item.id||gemLevels!==seenGemLevels;
   if(statsChanged){
     seenRoute=route;seenDeaths=state.deaths;seenMap=state.activeMap?.item.id;seenGemLevels=gemLevels;
-    if(['explore','maps'].includes(view)||(view==='inventory'&&stashTab==='skills'))render();else renderCharacter();
+    if(['explore','maps'].includes(view))render();
+    else if(['inventory','craft','shop'].includes(view))refreshMoveSurface();
+    else renderCharacter();
     if(routeChanged){save();if($('#modal[open] .expedition-view')||$('#modal[open] [data-action="abandon-expedition"]'))showPanel(expeditionView(state));}
   }
   if($('#modal[open] [data-expedition-kills]'))$('[data-expedition-kills]').textContent=state.expedition.run?.kills??0;
@@ -1823,6 +1826,7 @@ function updateLive(){
   if(seenHighestZone!==state.highestZone||!!seenFinalBoss!==!!state.bosses[FINAL_ZONE]){const zoneUnlocked=Number.isFinite(seenHighestZone)&&state.highestZone>seenHighestZone,atlasUnlocked=Number.isFinite(seenFinalBoss)&&seenFinalBoss===0&&(state.bosses?.[FINAL_ZONE]||0)>0;seenHighestZone=state.highestZone;seenFinalBoss=state.bosses?.[FINAL_ZONE]||0;if(zoneUnlocked)toast(`已解锁${ZONES[state.highestZone].name}`);else if(atlasUnlocked)toast('异界地图仪已解锁，可前往世界图鉴。');if(view==='maps'||view==='explore')render();}
   if(view==='explore'){
     syncField(state,stats,{icon,enemyStatuses});
+    if(equipmentHints.current()?.matches('[data-monster-tooltip]'))equipmentHints.sync();
     if(historyChanged)$('#combat-log').innerHTML=logLines(3);
     if(seenKills!==state.kills||deathsChanged){
       const list=$('#recent-loot'),next=recentLoot();if(list.innerHTML!==next){list.innerHTML=next;equipmentHints.sync();}
@@ -1941,7 +1945,7 @@ function toggleStage(id,kind){
 }
 function renderShopPanel(){
   if(view!=='shop'){render();return;}
-  $('#main-content').innerHTML=renderShop();
+  patchContents($('#main-content'),renderShop());
   equipmentHints.sync();
   syncDragMarks();
 }
@@ -1964,10 +1968,12 @@ function riftControls(state){
       <p class="muted" data-tip="同一遭遇连败两次原层暂停">生命 ×1.075/层 · 伤害 ×1.035/层 · 经验 +10% · 物等 +2</p>
       <div class="rift-actions"><select class="select" id="rift-tier" aria-label="选择裂隙层数">${options}</select><button class="btn primary" data-action="rift-enter">进入</button>${tier?'<button class="text-btn" data-action="rift" data-tier="0">退出裂隙</button>':''}</div></section>`;
 }
-function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，随身只有一把武器和一瓶生命药剂。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。倒下后退回上一区域 8 秒自动复苏，第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。默认生命低于 40% 时可自动喝药，消耗 10/30 充能回复 30% 生命，冷却 8 秒，击杀补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造只消耗通货本身，${CURRENCIES.length} 类通货可在工坊的“通货图鉴”查看。首领不保底通货；崇高石、神圣石和剥离石仅掉落。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点预览最短路线，逐点暂存后确认加点。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。${SKILLS.length}种主技能和${SUPPORTS.length}种辅助随角色等级解锁；各自保留经验，最高 20 级。主技能获得击杀经验的 100%，生效的辅助各获得 50%，初始主手有两个相连白孔，可接一个辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；续航靠图内掉图，首领掉图最高高两阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；行囊设置左侧 ￥ 把右侧仓库区换成商店，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按物等、品质和词缀预算择优保留，其余自动出售；已装备、已锁定或打造的旧物受保护。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
+function showHelp(){openModal('玩法指南','',`<div class="guide"><h3>01 · 整备，然后出发</h3><p>开局先选择永久职业，初始武器已镶嵌职业技能，并配有生命、魔力药剂各一瓶；技能仓库另有职业对应颜色的 1 级初始宝石。1级没有可分配天赋点，每升1级获得1点，从免费的职业起点向外连接。在剧情路线选择区域开始自动战斗。默认自动推进只走主线，支线可选、手动前往。想留在本区刷装备时，取消勾选“自动推进”。</p><h3>02 · 留意生命，选择道路</h3><p>剧情区每 20 场为区域首领，地图每 40 场。击败后可探索下一区域；强度不足时可留在旧区域积累装备。剧情中倒下后退回上一个主线区域，8 秒后自动复苏；第一章第一节倒下则暂停。战斗外可免费休整恢复全部生命。生命、魔力药剂默认在对应资源低于 40% 时自动饮用，可逐瓶调整策略；消耗与回复量由药剂决定，击杀怪群成员补充充能。击败奇塔弗后，“世界图鉴”解锁消耗型地图，另有 30 层余烬裂隙。</p><h3>03 · 装备的无限可能</h3><p>普通、魔法、稀有分别最多拥有 0、2、6 条额外词缀，基底属性与隐式按装备基底决定；无隐式的防具不会额外赠送词缀。稀有最多 3 前缀 + 3 后缀，同组不会重复。打造消耗对应通货；在行囊的仓库通货页签悬停可查看用途，点击通货对中央物品使用。首领不保底通货。工艺台可补一条指定词缀，品质上限 20%。</p><h3>04 · 自由决定你的流派</h3><p>七种职业共享 ${TREE_NODES.length} 个天赋节点，其中有 ${TREE_NODES.filter(n=>n.effect).length} 个生效的机制核心。每位角色最多可获 123 点天赋点（升级 99 点 + 剧情任务 23 点 + 默认击杀全部盗贼 1 点）。力量、敏捷、智慧没有可分配属性点。可用中文、英文或编号搜索，点远处节点查看效果；相邻节点逐点暂存，确认后生效。标有「仅供路径连接」的节点可通往其他天赋，未生效的原版词条会在属性变化中列出。完成升华试炼获得升华点，职业永久固定；升华退光升华点（每点5颗后悔石）后可更换分支。技能石可从商店或掉落获得，使用需满足等级与属性需求；各自保留经验，通常最高 20 级。所有镶嵌宝石同额获得人物击杀经验，无辅助经验惩罚。初始主手有两个相连插槽，可连接孔色匹配且适用的辅助。换装后若有辅助暂停，在行囊页仓库技能页签看暂停原因；开孔、连孔、改色在行囊页仓库通货页签对中央装备用工匠石、链接石、幻色石；通货与赛季工艺都在仓库、全角色通用，铸造页留工艺台/揭露/腐化。战吼镶嵌进装备后自动耗魔释放，不用手动开。天赋每返还1点消耗1颗后悔石，不能断开连接。自动释放只认已装备装备上镶嵌的主动技能石：技能石连同装备卸下、换上无技能石装备时自动释放取消，换上有技能石的装备则以新技能替换；镶有宝石的装备不能出售，先卸下宝石；伤害、攻速、暴击与生存属性共同决定效率。</p><h3>05 · 加工异界地图</h3><p>世界图鉴可查看十章 138 个剧情区域。奇塔弗解锁地图仪并赠送三张 T1；地图 T1–T16，可蜕变、点金、混沌、剥离、神圣与制图钉加工。T1 按入场等级 +3 适配，最高 68 级。每张 40 次遭遇，6 道传送门；续航靠图内掉图，首领掉图最高高两阶。自动续图选择同阶或更低地图；T1 可花 3 枚混沌石补给。星烬远征每站选路：撤回带走封存奖励，继续则承担倒下失去封存奖励的风险。离线到站会停。</p><h3>06 · 暂别之后，旅途继续</h3><p>每 10 秒自动保存。开启挂机再离开，下次回来结算最多 8 小时真实模拟收益；行囊与仓库各 8 页起（页签条箭头滚动、「+」加页），行囊每页 12×8 格、仓库每页 12×20 格、格子同大；左栏“商店”提供技能购买、商人兑换与出售，只能从行囊出售（仓库/已装备不可卖）；点击装备/药剂拿起、再点放下（也可拖拽），压到单件物品上会交换位置，拿起时点页签切页，Esc 或右键取消；右键装备/药剂/地图打开菜单（锁定、洗练、出售），悬停看对比。地图点击拿起放到地图仪上加工开启。行囊件数满后，同部位新战利品按潜力择优替换合格旧掉落；锁定、镶宝石、打造、传奇及过滤器 Show 的旧物不作替换。过滤器 Show 或传奇保护命中的新掉落若无位置，未拾取也不出售；其余溢出掉落会出售。潜力评分不代表最适合你的流派。关闭页面前请保留运行状态；暂停时会保留当前遭遇和冷却。</p><p class="gold">快捷键：空格 开始/暂停 · 1–8 切页 · F 全屏 · Esc 关闭窗口 · Alt 显示全部插槽<br>手机端可在“装备行囊 → 已装备”查看角色装备。</p></div>`,`<button class="btn primary" data-action="close-modal">开始 ${icon('arrow')}</button>`);}
 function act(type,payload={},options={}){
   const result=perform(state,type,payload);toast(result.message,!result.ok);
-  if(result.ok){if(options.local){scheduleSave();}else save();if(options.close)closeModal();if(!options.local)render();}
+  if(result.ok){if(options.local){scheduleSave();}else save();if(options.close)closeModal();if(!options.local){
+    if(['inventory','craft','shop'].includes(view))refreshMoveSurface();else render();
+  }}
   else if($('#modal').open){let message=$('#action-error');if(!message){message=document.createElement('p');message.id='action-error';message.className='red';message.setAttribute('role','alert');$('.modal-actions')?.before(message);}message.textContent=result.message;}
   return result;
 }
@@ -2526,10 +2532,7 @@ document.addEventListener('click',event=>{
       state=pendingImport;offline=null;talentView.reset();resetSelections();view='explore';
       lastTick=performance.now();seenLevel=state.level;seenZone=state.zoneId;seenKills=state.kills;seenHighestZone=state.highestZone;seenFinalBoss=state.bosses[FINAL_ZONE];
       closeModal();render();
-      const migrationNotice=state.treeMigration319&&!state.treeMigration319.acknowledged
-        ?state.treeMigration319.message:'';
-      if(migrationNotice){state.treeMigration319.acknowledged=true;save();}
-      toast('存档已导入，旅途继续。'+(migrationNotice?migrationNotice:''));break;
+      toast('存档已导入，旅途继续。');break;
     }
     case 'reset-dialog':openModal('重置当前角色？','仅当前角色 · 请先备份','<p class="muted">等级 / 装备 / 通货 / 进度 / 天赋重置</p>','<button class="btn" data-action="close-modal" autofocus>取消</button><button class="btn primary" data-action="reset-confirm">确认重置</button>');break;
     case 'reset-confirm':try{characterStore.remove(activeCharacterId);state=null;activeCharacterId=null;pendingClass=null;talentView.reset();offline=null;closeModal();renderCharacters();}catch{toast('无法清除当前角色，原始进度已保留。',true);}break;

@@ -1,7 +1,9 @@
 import {mitigateDamage} from './mitigation.mjs';
 import {witherPower} from '../skills/marks.mjs';
 import {curseResistReduction,curseDamageTakenIncreased,curseFlatPhysicalTaken,curseFlatChaosTaken,cursePhysicalReductionLess,enemyCursed,curseExpiredFraction,enemyMarked} from '../skills/curse-gems.mjs';
-import {monsterModEffects,empoweredElement} from './monster-mods.mjs';
+import {monsterModEffects} from './monster-mods.mjs';
+import {monsterIsLeeching,monsterEnduranceCharges,noteMonsterHit} from './monster-mod-mechanics.mjs';
+import {monsterBerserkerEffects,monsterAffinityEffects,monsterDynamicDamageTakenPct} from './monster-dynamic-319.mjs';
 import {enemySource} from './enemy-source.mjs';
 import {bossResistance,monsterConversionMore} from '../data/monster-data.mjs';
 import {capitalize as capType} from '../core/util.mjs';
@@ -52,8 +54,8 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.cold+=stats?.enemyColdResistance||0;
   resistance.lightning+=stats?.enemyLightningResistance||0;
   resistance.chaos+=(stats?.enemyChaosResistance||0)+(stats?.mapMonsterChaosResist||0);
-  {const endurance=e?.mapCharges?.endurance||0;
-   if(endurance)for(const type of elements)resistance[type]+=.04*endurance;}
+  {const endurance=monsterEnduranceCharges(e,s.elapsed);
+   if(endurance)for(const type of elements)resistance[type]+=.15*endurance;}
   if(stats?.enemyLightningResistanceSet!==undefined)
     resistance.lightning=stats.enemyLightningResistanceSet;
   if(stats?.enemyChaosResistanceSet!==undefined)
@@ -72,7 +74,7 @@ export function enemyDefense(s,e,stats,ailmentOffset=0,hit=false){
   resistance.fire+=combustion;
   // Crushed: 15% reduced physical damage reduction while crushedUntil
   // runs (same floor-at-zero model as Poacher's Mark above).
-  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)+.04*(e?.mapCharges?.endurance||0)-cursePhysicalReductionLess(s,e)
+  let physicalReduction=Math.max(0,base.physicalReduction+monsterModEffects(e).physicalReduction+(stats?.mapMonsterPhysicalReduction||0)+.15*monsterEnduranceCharges(e,s.elapsed)-cursePhysicalReductionLess(s,e)
     +(stats?.enemyPhysicalReductionPct||0)
     -(e?.crushedUntil>s.elapsed?.15:0));
   // Overwhelm subtracts percentage points from the TOTAL enemy physical
@@ -137,6 +139,7 @@ export const dummyMeter=Symbol('dummyMeter');
 export function strike(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=false,ailmentOffset=0,dotDamageType,attackDamage=false,crit=false){
   let dealt=outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour,ailmentOffset,dotDamageType,attackDamage);
   if(dealt>0&&!kind){
+    noteMonsterHit(e,s.elapsed);
     const fx=monsterModEffects(e);
     // Block Chance Reduction support: reduced enemy block chance
     // (multiplicative), plus the Overpowered debuff it applies on hit.
@@ -221,7 +224,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
     const type=dotDamageType??(kind==='bleed'||kind==='puncture'?'physical':kind==='ignite'||kind==='burn'?(stats?.igniteChaos?'chaos':'fire'):'chaos');
     const hinderedChaos=type==='chaos'&&e.hinderedUntil>s.elapsed?(stats?.hinderedChaosDamageTakenPct||0):0;
     const ashFire=type==='fire'&&(e.ashUntil>s.elapsed||stats?.ashAura)?(e.ashFireTakenPct??.2):0;
-    const taken=(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,kind})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp+(stats?.bannerPhysicalTakenPct||0):1);
+    const taken=Math.max(0,1+generalDamageTaken+monsterDynamicDamageTakenPct(e,s.elapsed,type)+curseDamageTakenIncreased(s,e,{type,kind})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0)+hinderedChaos+ashFire)*(type==='physical'?1+prideRamp+(stats?.bannerPhysicalTakenPct||0):1);
     const dealt=mitigateDamage({damageParts:{[type]:amount},defenses,mode:'dot'}).total*taken*(type==='chaos'?1+witherPower(e,stats?.witherEffectPct||0):1);
     if(e[dummyMeter])e[dummyMeter].parts[type]+=dealt;
     return dealt;
@@ -247,7 +250,7 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   // limited to its matching types. The scaled parts feed leech and meter shares.
   const isProjectile=stats?.skillTags?.includes('投射物');
   for(const type of Object.keys(result.parts)){
-    result.parts[type]*=1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type,isProjectile})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0);
+    result.parts[type]*=Math.max(0,1+generalDamageTaken+monsterDynamicDamageTakenPct(e,s.elapsed,type)+curseDamageTakenIncreased(s,e,{type,isProjectile})+(elements.includes(type)?elementalTaken:0)+(type==='cold'?bitterFrostTaken:0));
     if (type === 'chaos' && e.hinderedUntil > s.elapsed)
       result.parts[type] *= 1 + (stats?.hinderedChaosDamageTakenPct || 0);
     if (type === 'fire' && (e.ashUntil > s.elapsed || stats?.ashAura)) result.parts[type] *= 1 + (e.ashFireTakenPct ?? .2);
@@ -259,14 +262,14 @@ export function outgoing(s,e,amount,parts,kind,stats,breakdown,ignoreArmour=fals
   const extra=result.parts.chaos*witherPower(e,stats?.witherEffectPct||0);
   const sum=Object.values(result.parts).reduce((total,value)=>total+value,0)+extra;
   const flatTaken=curseFlatPhysicalTaken(s,e)*(1-result.reductions.physical)
-    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'physical',isProjectile}))
+    *Math.max(0,1+generalDamageTaken+monsterDynamicDamageTakenPct(e,s.elapsed,'physical')+curseDamageTakenIncreased(s,e,{type:'physical',isProjectile}))
     +curseFlatChaosTaken(s,e)*(1-(result.reductions.chaos||0))
-    *(1+generalDamageTaken+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}))
+    *Math.max(0,1+generalDamageTaken+monsterDynamicDamageTakenPct(e,s.elapsed,'chaos')+curseDamageTakenIncreased(s,e,{type:'chaos',isProjectile}))
     // Pyroclast Mine aura: added fire damage taken per armed mine
     // (capped in applyAuras), per hit, through fire resistance and
     // increased-taken like other flat taken channels.
     +(stats?.mineAddedFireTaken||0)*(1-(result.reductions.fire||0))
-    *(1+generalDamageTaken+elementalTaken
+    *Math.max(0,1+generalDamageTaken+elementalTaken+monsterDynamicDamageTakenPct(e,s.elapsed,'fire')
       +curseDamageTakenIncreased(s,e,{type:'fire',isProjectile}));
   const dealt=result.rawTotal?amount*(sum/result.rawTotal)+flatTaken:0;
   if(breakdown&&sum){
@@ -305,8 +308,9 @@ export function shiftPhysicalDamage(parts,r){
 export function enemyHitChannels(s,r){
   const fx=monsterModEffects(s?.enemy);
   const converted=Object.values(fx.convert).reduce((a,v)=>a+Math.max(0,v||0),0);
-  const spell=converted>0||fx.extraRandomElement>0
-    ||Object.values(fx.extraAs).some(v=>v>0)
+  const affinity=monsterAffinityEffects(s?.enemy,s?.elapsed).type;
+  const spell=converted>0||(affinity!==null&&affinity!=='physical')
+    ||fx.nonChaosAsChaos>0||Object.values(fx.extraAs).some(v=>v>0)
     ||Object.values(r?.enemyExtraAs||{}).some(v=>v>0)
     ||(r?.enemyPhysicalConvertedToFire||0)>0
     ||(r?.enemyPhysicalConvertedToCold||0)>0
@@ -326,6 +330,13 @@ export function enemyHitTypedParts(s,r,raw){
   // and map-modifier extra damage. Converted elemental damage carries
   // the monster conversion multiplier (up to x4 at level 80+).
   const fx=monsterModEffects(s.enemy);
+  // Generic increased damage was applied once when the monster spawned.
+  // Physical and elemental increases share the same increased pool;
+  // converted physical damage retains its physical source modifier.
+  const generic=fx.damagePct;
+  const leeching=monsterIsLeeching(s.enemy,s.elapsed)?fx.damageWhileLeeching:0;
+  const affinity=monsterAffinityEffects(s.enemy,s.elapsed),berserker=monsterBerserkerEffects(s.enemy);
+  const increase=type=>(1+generic+leeching+fx.physicalDamagePct+affinity.physicalDamagePct+berserker.damagePct+(fx.elementDamagePct[type]||0))/(1+generic);
   const level=s.enemy?.level||1;
   const enemyPhysical={physical:raw};
   {
@@ -334,16 +345,23 @@ export function enemyHitTypedParts(s,r,raw){
       const share=Math.min(remaining,Math.max(0,fx.convert[type]||0));
       if(share>0){
         const more=type==='chaos'?0:monsterConversionMore(level);
-        enemyPhysical[type]=(enemyPhysical[type]||0)+raw*share*(1+more)*(1+(fx.elementDamagePct[type]||0));
+        enemyPhysical[type]=(enemyPhysical[type]||0)+raw*share*(1+more)*increase(type);
         remaining-=share;
       }
     }
     for(const type of ['fire','cold','lightning','chaos']){
       const extra=(fx.extraAs[type]||0)+(r.enemyExtraAs?.[type]||0)
-        +(fx.extraRandomElement&&empoweredElement(s.enemy)===type?fx.extraRandomElement:0);
-      if(extra>0)enemyPhysical[type]=(enemyPhysical[type]||0)+raw*extra*(1+(fx.elementDamagePct[type]||0));
+        +(affinity.extraAs[type]||0);
+      if(extra>0)enemyPhysical[type]=(enemyPhysical[type]||0)+raw*extra*increase(type);
     }
-    enemyPhysical.physical=raw*remaining;
+    enemyPhysical.physical=raw*remaining*increase('physical');
+    // Gain non-chaos as chaos retains every eligible conversion stage,
+    // not merely the final physical remainder (PoB conversion table).
+    if(fx.nonChaosAsChaos){
+      const addedElements=['fire','cold','lightning'].reduce((total,type)=>total+(enemyPhysical[type]||0),0);
+      enemyPhysical.chaos=(enemyPhysical.chaos||0)
+        +fx.nonChaosAsChaos*(raw*increase('physical')+addedElements);
+    }
   }
   // Enemy-side physical conversion (Kaom's Binding nearby, Pyroshock
   // Clasp ignited/shocked): part of the enemy's physical hit arrives as

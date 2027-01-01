@@ -31,8 +31,8 @@ function rawStats(gem, level, quality) {
   const steps = row.levelRequirement - 1;
   const scale = (DAMAGE_BASE + steps * DAMAGE_INCREMENT) * (definition.baseEffectiveness.value ?? 1)
     * (1 + (definition.incrementalEffectiveness.value ?? 0)) ** steps;
-  for (const [index, value] of row.values.entries()) {
-    const key = definition.stats[index];
+  for (const [index, key] of definition.stats.entries()) {
+    const value = row.values[index] ?? 1; // CalcTools.lua: level[index] or 1
     const mode = row.statInterpolation?.[index] ?? 1;
     assert.ok(mode === 1 || mode === 3, key);
     stats[key] = (stats[key] ?? 0) + (mode === 3 ? Math.floor(value * scale + 0.5) : value);
@@ -457,8 +457,8 @@ test('Vaal timed attacks, wounds, storm sequences and conditional projectiles re
   assert.equal(run('VaalVenomGyre').segments.length, 0);
   assert.equal(run('VaalVenomGyre', {releaseCaught:100}).segments.length, 30);
   assert.equal(run('VaalLightningStrike').events[0].kind, 'lightning-orb');
-  assert.equal(run('VaalLightningStrike', {activation:true}).segments.length, 5);
-  assert.equal(run('VaalLightningStrike', {activation:true, level:20, quality:20}).segments.length, 10);
+  assert.equal(run('VaalLightningStrike', {activation:true}).segments.length, 2);
+  assert.equal(run('VaalLightningStrike', {activation:true, level:20, quality:20}).segments.length, 9);
 });
 
 test('conditional damage waits for the source event and expires without a second attack or payment', () => {
