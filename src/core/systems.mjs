@@ -10,7 +10,8 @@ import {equipmentStats} from '../items/equipment-stats.mjs';
 import {radiusNodeEffects} from '../game/radius-jewels.mjs';
 import {TREE_NODES} from './talent-tree.mjs';
 import {gemRequirementReason,resolveGemLevel,gemManaCost,gemSupportManaMultiplier,gemTrainingCap} from '../skills/gem-levels.mjs';
-import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from '../skills/gem-source.mjs';
 import {POB_GEM_DEFINITIONS} from '../data/pob-gem-definitions.mjs';
 import {canSupport,skillFor,supportsConflict,SUPPORT_LIMIT,refreshSourceSkillEffects} from '../skills/skill-data.mjs';
 import {resolvedEquipmentStats} from '../items/equipment-requirements.mjs';
@@ -184,7 +185,7 @@ export function gemDamageMultiplier(s, id = s.skillId, stats) {
 }
 function damageScaleAtLevel(level, source) {
   const steps=clamp(Math.trunc(level??1),1,100)-1;
-  return (DAMAGE_BASE + DAMAGE_INCREMENT * steps) * source.effectiveness * (1 + source.increment) ** steps;
+  return pobDamageEffectiveness(steps,source.effectiveness,source.increment);
 }
 function damageScale(s, source, index) {
   return damageScaleAtLevel(s.actorLevel??source.requirements[index],source);

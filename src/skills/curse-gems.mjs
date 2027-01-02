@@ -5,7 +5,8 @@
 // against Unique enemies (bosses/pinnacle included); marks are unaffected.
 // Self-cast (and Bane-applied) hexes gain Doom: 10 per second up to a
 // maximum of 30, each point of Doom adds 1% increased curse effect.
-import {GEM_LEVEL_DATA,DAMAGE_BASE,DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from './gem-source.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
 import {resolveGemLevel,gemManaCost,gemSupportManaMultiplier} from './gem-levels.mjs';
 import {canSupport} from './skill-data.mjs';
@@ -98,9 +99,9 @@ function flatTakenRange(id, level, minKey, maxKey) {
   const data = GEM_LEVEL_DATA[id];
   const def = data?.sourceSkillDefinition;
   const actorLevel = data?.requirements?.[Math.min(level, 40) - 1] ?? level;
-  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
-    * (def?.baseEffectiveness?.value ?? 1)
-    * (1 + (def?.incrementalEffectiveness?.value ?? 0)) ** (actorLevel - 1);
+  const effectiveness = pobDamageEffectiveness(actorLevel - 1,
+    def?.baseEffectiveness?.value ?? 1,
+    def?.incrementalEffectiveness?.value ?? 0);
   const values = rowValues(id, level);
   const endpoint = key => Math.floor(effectiveness * (values[key] || 0) + 0.5);
   return {min: endpoint(minKey), max: endpoint(maxKey)};
@@ -667,9 +668,8 @@ export function doomBlastBase(level) {
   // gem's level requirement (actor level), not the gem level itself.
   const actorLevel = GEM_LEVEL_DATA['pob-support-impending-doom']
     ?.requirements?.[lv - 1] ?? lv;
-  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
-    * DOOM_BLAST.baseEffectiveness
-    * (1 + DOOM_BLAST.incrementalEffectiveness) ** (actorLevel - 1);
+  const effectiveness = pobDamageEffectiveness(actorLevel - 1,
+    DOOM_BLAST.baseEffectiveness, DOOM_BLAST.incrementalEffectiveness);
   return {
     min: Math.floor(effectiveness * DOOM_BLAST.min + 0.5),
     max: Math.floor(effectiveness * DOOM_BLAST.max + 0.5),

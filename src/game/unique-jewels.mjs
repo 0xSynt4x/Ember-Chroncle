@@ -16,6 +16,7 @@
 import {UNIQUE_JEWEL_DEFS, WATCHER_EYE_MODS, uniqueJewelDef,
   socketedUniqueJewelCount} from '../data/unique-jewel-data.mjs';
 import {parseLine, rollRange} from '../items/pob-mods.mjs';
+import {pickWeighted} from '../items/item-common.mjs';
 import {translatedLineText} from '../items/equipment-text.mjs';
 import {uniqueLineStats, conditionalUniqueLineStats} from '../items/unique-effects.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
@@ -85,8 +86,7 @@ export function rollUniqueJewel(rng, {kind = 'normal', level = 1, id} = {}) {
     && uniqueJewelInDropPool(def));
   const entries = defs.map(def => [def, defWeight(def)]);
   if (kind === 'normal') entries.push(['watchers-eye', 1]);
-  let roll = rng() * entries.reduce((sum, [, w]) => sum + w, 0);
-  const picked = entries.find(([, w]) => (roll -= w) < 0)?.[0] ?? entries.at(-1)[0];
+  const picked = pickWeighted(rng, entries);
   if (picked === 'watchers-eye') return rollWatchersEye(rng, {level, id});
   const def = picked;
   const jewel = {id: newId(rng, id), kind: def.kind, base: def.base, level,

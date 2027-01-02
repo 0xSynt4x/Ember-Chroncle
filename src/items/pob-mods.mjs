@@ -8,6 +8,7 @@ import {POB_BASE_TAG_IDS, POB_UNIQUE_BASE_TAG_IDS, POB_BASE_TAGS, POB_WEIGHT_TAB
 export {POB_MOD_SOURCE} from '../data/pob-mod-data.mjs';
 import {isUnrevealedVeiled} from './affix-groups.mjs';
 import {translatedModText, officialModLine} from './equipment-text.mjs';
+import {weightedPick} from '../core/util.mjs';
 import {bench319Types, POST_319_EXPLICIT_MOD_IDS, EXPLICIT_319_WEIGHT_OVERRIDES,
   EXPLICIT_319_RESIST_WEAPON_GROUPS, POST_319_VEILED_MOD_IDS} from '../data/version-exclusions.mjs';
 import {RESTORED_319_BENCH_ROWS, RESTORED_319_VEILED_ROWS,
@@ -1234,8 +1235,7 @@ export function transferPobRoll(item, id, original) {
 export function rollPobMod(item, side, rng = Math.random, usedGroups) {
   const pool = pobModsForItem(item, side, usedGroups);
   if (!pool.length) return null;
-  let position = rng() * pool.reduce((sum,entry) => sum + entry.weight, 0);
-  const selected = pool.find(entry => (position -= entry.weight) < 0) || pool.at(-1);
+  const selected = weightedPick(rng, pool);
   return makePobMod(item, selected.id, rng);
 }
 

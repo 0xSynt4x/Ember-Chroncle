@@ -1,6 +1,7 @@
 import {pobMod, pobModsForItem, makePobMod} from './pob-mods.mjs';
 import {groupsUsedByAffixes, conflictsWithGroups} from './affix-groups.mjs';
 import {random} from '../core/systems.mjs';
+import {weightedPick} from '../core/util.mjs';
 
 export const modDefinition = pobMod;
 export const affixes = item => [...item.prefixes, ...item.suffixes];
@@ -9,8 +10,7 @@ export const usedAffixGroups = list => groupsUsedByAffixes(list, a => pobMod(a.i
 export function rollAffix(s, item, pool, used = new Set()) {
   const choices = pool.filter(d => !conflictsWithGroups(d, used));
   if (!choices.length) return null;
-  let roll = random(s) * choices.reduce((sum, d) => sum + d.weight, 0);
-  const def = choices.find(d => (roll -= d.weight) < 0) || choices.at(-1);
+  const def = weightedPick(() => random(s), choices);
   return makePobMod(item, def.id, () => random(s));
 }
 

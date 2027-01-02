@@ -32,6 +32,14 @@ export const fullLinkGroups = count =>
 export const hasSocketedGems = item =>
   Array.isArray(item?.sockets?.gemIds) && item.sockets.gemIds.some(Boolean);
 
+// A cloned item keeps its socket layout, but socketed gems and abyss
+// jewels are separate physical entities and must stay with the original.
+export function clearItemSocketReferences(item) {
+  if (item.sockets) item.sockets.gemIds.fill(null);
+  if (Array.isArray(item.abyssJewels)) item.abyssJewels = item.abyssJewels.map(() => null);
+  return item;
+}
+
 function fail(message) {
   throw new Error(`插槽布局无效：${message}`);
 }

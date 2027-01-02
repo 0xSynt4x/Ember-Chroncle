@@ -13,6 +13,7 @@ import {
 import {LEAGUE_ENCOUNTERS} from '../game/league-encounters.mjs';
 import {currencyIcon, leagueIcon} from './poe-icon.mjs';
 import {equipmentArtHtml} from './paper-doll.mjs';
+import {corruptionWheelHtml} from './corruption-wheel.mjs';
 import {
   ELDRITCH_INFLUENCES, ELDRITCH_BOSSES, ELDRITCH_INVITATIONS,
   influenceProgress, canEnterBoss,
@@ -403,13 +404,7 @@ function catalystBody(state) {
 function doubleCorruptionBody(state) {
   // 神庙祭坛：四结果转盘 + 中央装备位 + 崇高石祭坛按钮。
   const confirmed = state.corruptConfirmed === true;
-  const wheel = `<div class="corruption-wheel" role="img" aria-label="四结果各 25%：销毁、双腐化隐式、全白孔、重铸稀有">
-      <span class="corruption-wheel-core">25%<small>×4</small></span>
-      <span class="corruption-wheel-label wl-destroy">销毁</span>
-      <span class="corruption-wheel-label wl-implicit">双隐式</span>
-      <span class="corruption-wheel-label wl-socket">全白孔</span>
-      <span class="corruption-wheel-label wl-reforge">重铸稀有</span>
-    </div>`;
+  const wheel = corruptionWheelHtml();
   return stashPage('corruption-page',
       `<div class="lg-corruption-altar">${wheel}${itemSlot(state, 'altar-slot')}</div>`
       + `<p class="league-preview">消耗 2 枚崇高石开启神庙祭坛：随机两条腐化结果，装备可能损毁。</p>`)

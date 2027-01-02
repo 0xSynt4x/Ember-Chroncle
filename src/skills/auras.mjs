@@ -1,4 +1,4 @@
-import {POB_PERSISTENT_AURA_GEMS, POB_PERSISTENT_EFFECT_GEMS, resolvePersistentDeployment, resolvePobPersistentAuraGem} from './pob-persistent-effect-rules.mjs';
+import {POB_PERSISTENT_AURA_GEMS, persistentGemDefinition, resolvePersistentDeployment, resolvePobPersistentAuraGem} from './pob-persistent-effect-rules.mjs';
 import {gemRequirementReason, resolveGemLevel, gemSupportManaMultiplier} from './gem-levels.mjs';
 import {canSupport} from './skill-data.mjs';
 import {equippedGemGroups} from './gem-loadout.mjs';
@@ -65,14 +65,13 @@ function equipmentRequirementReason(state, requirement) {
 }
 
 export function persistentSkillRuntime(state, stats) {
-  const definitionsById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
   return equippedGemGroups(state).flatMap(group => [
     ...group.persistent,
     // Vaal aura gems also grant the normal aura (original): reserve it
     // alongside the Vaal buff cast, same level/quality/supports.
     ...group.active.flatMap(member => {
       const baseId = member.instance && vaalBaseSkillId(member.instance.definitionId);
-      const baseDefinition = baseId && definitionsById.has(baseId)
+      const baseDefinition = baseId && persistentGemDefinition(baseId)
         ? gemDefinition(baseId) : null;
       return baseDefinition
         ? [{...member, definition:baseDefinition, vaalBase:true,
@@ -81,7 +80,7 @@ export function persistentSkillRuntime(state, stats) {
     }),
   ].flatMap(member => {
     const {definition, instance, qualityBonus} = member;
-    const adapter = definition && definitionsById.get(definition.id);
+    const adapter = definition && persistentGemDefinition(definition.id);
     if (!instance || !definition || !adapter) return [];
 
     const runtime = gemRuntimeFor(state, instance.id);

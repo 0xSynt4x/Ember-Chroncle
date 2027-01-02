@@ -13,7 +13,7 @@ import {uniqueJewelDef,socketedUniqueJewelCount} from '../data/unique-jewel-data
 import {connectedWithLeap} from './radius-jewels.mjs';
 import {applyPassiveLineEffects} from './passive-line-effects.mjs';
 import {forbiddenPairStats} from './forbidden-jewels.mjs';
-import {mergeStatValue, mergeStatValues} from '../core/util.mjs';
+import {mergeStatValue, mergeStatValues, weightedPick} from '../core/util.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
 import {englishNameZh,modNameZh,translatedLineText} from '../items/equipment-text.mjs';
 import {CLUSTER_ENCHANT_NAMES_ZH,CLUSTER_NOTABLE_NAMES_ZH,
@@ -123,10 +123,6 @@ function modDef(mod){
 }
 export function jewelModDef(id){const mod=modById.get(id);return mod?modDef(mod):undefined;}
 
-function pickWeighted(rng,list,weightOf=m=>m.weight){
-  let roll=rng()*list.reduce((sum,m)=>sum+weightOf(m),0);
-  return list.find(m=>(roll-=weightOf(m))<0)||list.at(-1);
-}
 function rollAffixes(rng,kind,level,rarity){
   const pool=pools[kind].filter(m=>m.level<=level);
   const counts=rarity==='rare'?[1+Math.floor(rng()*2),1+Math.floor(rng()*2)]
@@ -137,7 +133,7 @@ function rollAffixes(rng,kind,level,rarity){
     for(let i=0;i<counts[index];i++){
       const options=pool.filter(m=>m.side===side&&!used.has(m.group));
       if(!options.length)break;
-      const mod=pickWeighted(rng,options);
+      const mod=weightedPick(rng,options);
       used.add(mod.group);
       const def=modDef(mod);
       affixes.push({id:mod.id,side,values:def.ranges.map(bounds=>rollRange(bounds,rng))});
@@ -205,7 +201,7 @@ function rollClusterAffix(rng,jewel,affixes,side){
     &&(mod.group!=='AfflictionJewelSmallPassivesHaveIncreasedEffect'||jewel.size==='small')
     &&clusterModWeight(mod,tags)>0);
   if(!options.length)return null;
-  const mod=pickWeighted(rng,options,m=>clusterModWeight(m,tags));
+  const mod=weightedPick(rng,options,m=>clusterModWeight(m,tags));
   const def=clusterModDef(mod);
   return {id:mod.id,side,values:def.ranges.map(bounds=>rollRange(bounds,rng))};
 }
@@ -465,7 +461,7 @@ export function craftJewel(s,jewelId,currency,rng){
     const options=pools[jewel.kind].filter(m=>
       m.side===side&&m.level<=jewel.level&&!used.has(m.group));
     if(!options.length)return false;
-    const mod=pickWeighted(rng,options);
+    const mod=weightedPick(rng,options);
     jewel.affixes.push({id:mod.id,side,
       values:modDef(mod).ranges.map(bounds=>rollRange(bounds,rng))});
     return true;
@@ -516,7 +512,7 @@ export function craftJewel(s,jewelId,currency,rng){
       const roll=rng();
       if(roll<1/3){
         const implicits=CLUSTER_MODS.filter(m=>m.type==='Corrupted');
-        const mod=pickWeighted(rng,implicits,
+        const mod=weightedPick(rng,implicits,
           m=>m.weightVal[m.weightKey.indexOf('jewel')]||0);
         jewel.implicit={id:mod.id,side:'implicit',
           values:clusterModDef(mod).ranges.map(bounds=>rollRange(bounds,rng))};

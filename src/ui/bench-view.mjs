@@ -2,11 +2,10 @@
 // engraved plates with currency-icon cost chips, grouped meta/prefix/suffix.
 import {benchRecipes, craftedAffixes, craftedLimit, REMOVE_CRAFTED_COST, META_GROUPS} from '../items/crafting-bench.mjs';
 import {pobModText} from '../items/pob-mods.mjs';
-import {CURRENCIES} from '../core/data.mjs';
+import {currencyName} from '../items/vendor.mjs';
 import {currencyIcon} from './poe-icon.mjs';
 import {tipWrapHtml} from './equipment-hover.mjs';
 
-const currencyName = id => CURRENCIES.find(c => c.id === id)?.name || id;
 export const costText = cost =>
   Object.entries(cost).map(([id, n]) => `${currencyName(id)} ×${n}`).join(' + ');
 // 费用图形化：通货真实图标+数量，名称走悬停/读屏。

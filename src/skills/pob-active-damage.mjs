@@ -1,5 +1,5 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
-import {activeSource, chosenElement, damageGems, damageOrigin, hitEffects, nativeDotRule, sourceConversions, sourceTiming} from './pob-active-source.mjs';
+import {activeSource, chosenElement, damageGems, damageGemById as byId, damageOrigin, hitEffects, nativeDotRule, sourceConversions, sourceTiming} from './pob-active-source.mjs';
 import {buildHit, resolvedHit} from './pob-active-hit.mjs';
 import {projectileRules, channelLimit, emitSegments} from './pob-active-segments.mjs';
 import {emitDots} from './pob-active-dot.mjs';
@@ -7,7 +7,6 @@ import {emitDots} from './pob-active-dot.mjs';
 export {pobActiveExposure} from './pob-active-hit.mjs';
 export {applyPobActiveDot, advancePobActiveDots} from './pob-active-dot.mjs';
 
-const byId = new Map(damageGems.map(gem => [gem.id, gem]));
 const actions = {
   shield:'副手盾牌基础值与每十五点指定防御的附加值', weapon:'武器基础伤害、独立附加伤害效能与武器攻击间隔',
   unarmed:'徒手攻击与已消耗药剂的附加伤害', spell:'逐级法术伤害上下限', secondary:'陷阱二次物理伤害',

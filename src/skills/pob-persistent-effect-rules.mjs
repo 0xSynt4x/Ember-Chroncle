@@ -1,5 +1,6 @@
 import { POB_ACTIVE_GEMS } from '../data/pob-active-gem-catalog.mjs';
-import { GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT } from '../data/gem-level-data.mjs';
+import { GEM_LEVEL_DATA } from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from './gem-source.mjs';
 
 const rowPath = statId => 'levelRows[level - 1].statValues[' + JSON.stringify(statId) + ']';
 const constantPath = statId => 'constantStats[' + JSON.stringify(statId) + ']';
@@ -280,6 +281,10 @@ export const POB_PERSISTENT_AURA_GEMS = Object.freeze(POB_PERSISTENT_EFFECT_GEMS
 
 const persistentById = new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem => [gem.id, gem]));
 
+export function persistentGemDefinition(id) {
+  return persistentById.get(id);
+}
+
 export function readPobPersistentSourceValue(id, sourcePath, level = 1) {
   const data = GEM_LEVEL_DATA[id];
   if (!persistentById.has(id) || !data) throw new RangeError('Unknown persistent effect gem: ' + id);
@@ -335,8 +340,7 @@ export function resolvePobPersistentAuraGem(id, level = 1, quality = 0) {
       const incremental = data.sourceSkillDefinition?.incrementalEffectiveness?.value ?? 0;
       const requirement = data.levelRows[level - 1]?.levelRequirement ?? 1;
       if (!Number.isFinite(baseEffectiveness)) throw new TypeError('Missing effectiveness for ' + id + ':' + rule.statId);
-      const scale = (DAMAGE_BASE + DAMAGE_INCREMENT * (requirement - 1))
-        * baseEffectiveness * (1 + incremental) ** (requirement - 1);
+      const scale = pobDamageEffectiveness(requirement - 1, baseEffectiveness, incremental);
       raw = Math.round(raw * scale);
     }
     if (rawByField.has(rule.targetStatsField)) {

@@ -40,7 +40,7 @@ import {leagueViewHtml} from './ui/league-view.mjs';
 import {unveilOffer} from './items/unveil.mjs';
 import {hero,fire,sparks} from './combat/actors.mjs';
 import {mountScenery as paintScenery,scenery} from './game/scenery.mjs';
-import {landscape} from './game/stage.mjs';
+import {landscape,clearStageAnimations} from './game/stage.mjs';
 import {expeditionView} from './ui/expedition-view.mjs';
 import {field,syncField,routeTools} from './game/field.mjs';
 import {monsterTooltipHtml} from './ui/monster-tooltip.mjs';
@@ -263,6 +263,7 @@ const equipmentHints=equipmentHover({getItem:id=>state?findItem(id):null,content
   el.setAttribute('aria-expanded','false');
 }});
 function renderCharacters(){
+  clearStageAnimations();
   refreshRoster();talentView.destroy();
   startScreen='characters';document.body.dataset.view='characters';hideEquipmentTooltip();
   const characters=characterStore?.characters||[];
@@ -299,6 +300,7 @@ function leaveCharacter(){
   state=null;activeCharacterId=null;offline=null;pendingClass=null;closeModal();resetShop();renderCharacters();window.scrollTo({top:0,behavior:'instant'});
 }
 function renderCreation(){
+  clearStageAnimations();
   talentView.destroy();
   startScreen='creation';hideEquipmentTooltip();
   document.body.dataset.view='creation';
@@ -322,6 +324,7 @@ function renderCreation(){
 }
 
 function shell(){
+  clearStageAnimations();
   $('#app').innerHTML=`<div class="shell"><aside class="sidebar" aria-label="游戏导航"><div class="rail-portrait" data-tip="${esc(characterName())} · Lv.${state.level}">${icon('helmet')}<span class="rail-lv num" id="rail-level">${state.level}</span></div><div class="sidebar-rule"></div><nav aria-label="主导航"><ul class="nav-list">${navItems.map(([id,ic,name])=>`<li><button class="nav-btn ${view===id?'active':''}" data-view="${id}" ${view===id?'aria-current="page"':''}>${icon(ic)}<span>${name}</span>${id==='tree'?`<b class="nav-count" id="nav-points">${passivePoints(state)}</b>`:''}</button></li>`).join('')}<li class="nav-sep" aria-hidden="true"></li><li><button class="nav-btn ${view==='character'?'active':''}" data-view="character" ${view==='character'?'aria-current="page"':''}>${icon('helmet')}<span>角色档案</span></button></li><li><button class="nav-btn ${view==='journal'?'active':''}" data-view="journal" ${view==='journal'?'aria-current="page"':''}>${icon('scroll')}<span>旅途纪事</span></button></li></ul></nav><div class="side-bottom"><button class="nav-btn ${view==='settings'?'active':''}" data-view="settings" ${view==='settings'?'aria-current="page"':''}>${icon('settings')}<span>旅途设置</span></button><div class="version" data-tip="余烬纪元 · 蚀日 v2.0"><span>v2.0</span></div></div></aside><div class="workspace"><header class="topbar"><div class="top-bars" aria-label="生命魔力护盾">${[['life','生命','heart'],['mana','魔力','bleed'],['shield','护盾','barrier']].map(([id,label,ic])=>`<div class="top-bar ${id}" data-tip="${label}">${icon(ic)}<span class="top-bar-track"><span class="top-bar-fill" id="top-${id}-fill"></span></span><strong id="top-${id}">0/0</strong></div>`).join('')}</div><div class="top-resources">${[['chaos','混沌石'],['exalt','崇高石'],['divine','神圣石']].map(([id,label])=>`<button type="button" class="resource" data-view="inventory" data-stash-tab="currency" data-tip="${label} ${num(state.currency[id]||0)} · 打开通货仓库" aria-label="${label} ${num(state.currency[id]||0)}，打开通货仓库">${currencyIcon(id)||icon('gem')}<span class="sr-only">${label}</span><strong id="top-${id}">${compact(state.currency[id]||0)}</strong></button>`).join('')}<button type="button" class="resource" data-view="tree" data-tip="天赋点 · 打开天赋星图" aria-label="天赋点，打开天赋星图">${icon('spark')}<span class="sr-only">天赋点</span><strong id="top-points">${num(passivePoints(state))}</strong></button><div class="top-separator"></div><div class="save-status" data-tip="自动存档">${icon('check')}<span class="sr-only" id="save-status">自动存档</span></div><button class="text-btn help-button" data-action="help" aria-label="打开玩法指南" data-tip="玩法指南 · 空格 开始/暂停 · 1–8 切页 · F 全屏">${icon('info')}</button></div><div class="top-xp" id="top-xp" data-tip="经验"><span id="top-xp-fill"></span></div></header><main class="page" id="main" tabindex="-1"><div id="page-heading"></div><div class="content-grid"><section class="main-column animate-enter" id="main-content" aria-label="游戏内容"></section></div></main></div></div>`;
   for(const btn of document.querySelectorAll('.nav-btn')){
     const label=btn.querySelector('span').textContent;btn.setAttribute('aria-label',label);const key=NAV_KEYS.indexOf(btn.dataset.view);btn.dataset.tip=key>=0?`${label} · ${key+1}`:label;
@@ -332,6 +335,7 @@ function shell(){
   render();
 }
 function render(){
+  clearStageAnimations();
   // Cross-page residuals never survive a page change: the shop only
   // exists on the inventory page (Ctrl direct-sell included), and the
   // touch-revealed socket board only on the stash skill tab.
@@ -1245,7 +1249,6 @@ function dropDragCommit(d,cell){
     if(verdict.kind==='cancel')return false;
     const result=verdict.kind==='socket'
       ?act('gem-socket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index,id:d.id},{local:true})
-      :d.held?.origin?.type==='socket'?{ok:true,message:'已卸下宝石。'}
       :act('gem-unsocket',{slot:verdict.slot,itemId:verdict.itemId,index:verdict.index},{local:true});
     if(result.ok){clearGemSocketSelection();closeGemPicker();focusGem(null);
       // Warehouse gem onto an occupied socket: displaced gem goes to

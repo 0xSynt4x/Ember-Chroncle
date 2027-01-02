@@ -4,7 +4,7 @@
 // only in the hover tooltip. No text cards.
 import { CAMPAIGN_PASSIVE_QUESTS, CAMPAIGN_QUEST_PASSIVE_REWARDS, PANTHEON_MAJOR, PANTHEON_MINOR }
   from '../game/campaign-rewards.mjs';
-import {escHtml as esc} from '../core/util.mjs';
+import {clamp,escHtml as esc} from '../core/util.mjs';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 // Vertical wander of the road, rotated per act so each map differs.
@@ -61,7 +61,7 @@ export function zonePositions(list, act) {
     const spacing = main.length > 1 ? 86 / (main.length - 1) : 10;
     pos.set(z.id, {
       x: Math.min(95, anchor.x + spacing * 0.5 * branch),
-      y: Math.max(12, Math.min(88, anchor.y + dir * (24 + 7 * (branch - 1)))),
+      y: clamp(anchor.y + dir * (24 + 7 * (branch - 1)), 12, 88),
     });
   }
   return list.map(z => pos.get(z.id));

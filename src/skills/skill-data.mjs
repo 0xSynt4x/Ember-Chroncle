@@ -8,7 +8,7 @@ import {GEM_DESC_ZH} from '../data/gem-desc-zh.mjs';
 import {ACTIVE_GEM_DESC_ZH} from '../data/active-gem-desc-zh.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_ACTIVE_ADAPTERS} from './pob-active-adapters.mjs';
-import {POB_PERSISTENT_EFFECT_GEMS} from './pob-persistent-effect-rules.mjs';
+import {POB_PERSISTENT_EFFECT_GEMS,persistentGemDefinition} from './pob-persistent-effect-rules.mjs';
 import {pobRuntimeSkill,pobActiveSkillEffects} from './pob-runtime-skills.mjs';
 import {pobSupportEligible} from './pob-support-eligibility.mjs';
 import {ANCESTRAL_TOTEMS} from './ancestral-totems.mjs';
@@ -552,7 +552,6 @@ const BULK_ACQUISITION_SEALED_IDS=new Set(['pob-mana-infused-staff','pob-bladefa
   'predator','pob-support-shockwave','pob-support-impending-doom',
   // User-discarded custom gem; definition row still reads in-scope.
   'holy-strike']);
-const persistentById=new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem=>[gem.id,gem]));
 {
   const existingIds=new Set(SKILLS.map(gem=>gem.id));
   const existingEffects=new Set(SKILLS.map(gem=>gem.pob?.effect).filter(Boolean));
@@ -570,7 +569,7 @@ const persistentById=new Map(POB_PERSISTENT_EFFECT_GEMS.map(gem=>[gem.id,gem]));
     if(existingIds.has(definition.id)||existingEffects.has(definition.effectId))continue;
     const runtime=pobRuntimeSkill(definition.id);
     if(!runtime)throw Error('批量接入主动技能缺少运行定义：'+definition.id);
-    const persistent=persistentById.get(definition.id);
+    const persistent=persistentGemDefinition(definition.id);
     // Identity priority: persistent-effect def > ACTIVE_GEM_DESC_ZH >
     // generated tag line. Name only ever comes from the persistent def.
     if(persistent?.name)runtime.name=persistent.name;

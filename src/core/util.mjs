@@ -43,6 +43,13 @@ export const freezeDeep = deepFreeze;
 // Index a list of records by their id (definition/catalogue lookups).
 export const indexById = list => new Map(list.map(item => [item.id, item]));
 
+// Weighted selection in pool order. Draw before reading weights, consume
+// exactly one rng() call, and keep the last entry on float residue.
+export function weightedPick(rng, list, weightOf = item => item.weight) {
+  let roll = rng() * list.reduce((sum, item) => sum + weightOf(item), 0);
+  return list.find(item => (roll -= weightOf(item)) < 0) || list.at(-1);
+}
+
 // Draw one unit random, rejecting out-of-contract rng results so a
 // broken injected rng cannot silently skew drop/encounter rolls.
 export function drawUnit(rng) {

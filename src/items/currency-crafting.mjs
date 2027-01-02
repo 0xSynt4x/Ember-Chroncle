@@ -8,13 +8,13 @@ import {baseDefinition,rollBase,applyBase} from './item-bases.mjs';
 import {stepPobMod,pobSpecialModsForItem,rollPobMod,transferPobRoll,isPobRestrictionAffix,pobElevationFor,makePobMod,pobModText} from './pob-mods.mjs';
 import {lockedSide} from './crafting-bench.mjs';
 import {pobUniquesFor,pobUniquesForSlot,applyPobUnique,validatePobUnique} from './pob-uniques.mjs';
-import {createSocketLayout,resizeSocketLayout} from './socket-layout.mjs';
+import {createSocketLayout,resizeSocketLayout,clearItemSocketReferences} from './socket-layout.mjs';
 import {validateSockets,socketLimit} from './sockets.mjs';
 import {rollSocketCount,rollSocketColours,rollLinkGroups} from './socket-generation.mjs';
 import {socketRules} from './unique-sockets.mjs';
 import {pickUniqueByTier} from './unique-tiers.mjs';
 import {effectiveBagLimit,locateItem,removeItem} from './grid-layout.mjs';
-import {clamp} from '../core/util.mjs';
+import {clamp,weightedPick} from '../core/util.mjs';
 import {allocateEntityId} from '../core/entity-ids.mjs';
 import {reforgeUnlockedAffixes} from './affix-reforge.mjs';
 
@@ -46,8 +46,7 @@ function makeUnique(s,item,changeBase=false){
 // Veiled modifiers are drawn by their original spawn weights
 // (ModVeiled.lua via pobSpecialModsForItem), never uniformly.
 function weightedVeiledDef(s,pool){
-  let roll=random(s)*pool.reduce((sum,d)=>sum+d.weight,0);
-  return pool.find(d=>(roll-=d.weight)<0)||pool.at(-1);
+  return weightedPick(()=>random(s),pool);
 }
 function stampVeiledSeed(s,item){
   const affix=affixes(item).find(a=>a.artisan==='veiled'&&!a.unveiled);
@@ -231,8 +230,7 @@ export function applyExtraCraft(s,item,id,isMap,ctx){
   if(id==='mirror'){
     const copy=structuredClone(item);
     copy.id=allocateEntityId(s,'item');copy.mirrored=true;copy.drop=false;delete copy.pos;
-    if(copy.sockets)copy.sockets.gemIds.fill(null);
-    if(Array.isArray(copy.abyssJewels))copy.abyssJewels=copy.abyssJewels.map(()=>null);
+    clearItemSocketReferences(copy);
     s.inventory.push(copy);
   }
   if(id==='fracture')choose(s,affixes(item)).fractured=true;

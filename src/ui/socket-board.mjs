@@ -48,7 +48,7 @@ export function gemDisplayName(instance, definition) {
     .replace(/^PoB [^·]+· /, '');
 }
 
-const gemTitle = (instance, definition) =>
+export const gemTitle = (instance, definition) =>
   `${gemDisplayName(instance, definition)} 等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
 
 // Gem disc: real icon when available, coloured disc + first character

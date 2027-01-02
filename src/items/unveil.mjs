@@ -19,6 +19,7 @@
 import {pobMod,pobModGroups,pobSpecialModsForItem,transferPobRoll,validatePobMod} from './pob-mods.mjs';
 import {affixes,usedAffixGroups} from './source-mods.mjs';
 import {unlockBenchRecipesForUnveil,isBenchRecipeUnlocked as benchRecipeUnlocked} from './crafting-bench.mjs';
+import {weightedPick} from '../core/util.mjs';
 
 // --- Crafting bench unlock interface -------------------------------------
 // Unlock state lives on the game state as `s.benchUnlocks`: an array of
@@ -92,8 +93,7 @@ function drawChoices(item, current, pool) {
   const remaining = [...pool];
   const drawn = [];
   while (drawn.length < 3 && remaining.length) {
-    let roll = rng() * remaining.reduce((sum, d) => sum + d.weight, 0);
-    const def = remaining.find(d => (roll -= d.weight) < 0) || remaining.at(-1);
+    const def = weightedPick(rng, remaining);
     drawn.push(def);
     // Without replacement, and one option per modifier group.
     for (let i = remaining.length - 1; i >= 0; i--)

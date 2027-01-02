@@ -2,6 +2,7 @@ import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {pobGemRuntimeProfile} from './pob-gem-runtime-profile.mjs';
 import {isWiredGemId} from './gem-scope.mjs';
+import {indexById} from '../core/util.mjs';
 
 const minionTypes = new Set(['Minion', 'CreatesMinion', 'Offering']);
 const damageTypes = new Set(['Attack', 'Damage', 'DamageOverTime']);
@@ -12,6 +13,7 @@ export const damageGems = POB_ACTIVE_GEMS.filter(gem => gem.category === 'active
   && (gem.phaseStatus === 'in-scope' || isWiredGemId(gem.id))
   && !gem.skillTypes.some(type => minionTypes.has(type))
   && (gem.skillTypes.some(type => damageTypes.has(type)) || conditionalDamage.has(gem.effectId)));
+export const damageGemById = indexById(damageGems);
 
 export function damageOrigin(gem) {
   const source = GEM_LEVEL_DATA[gem.id].sourceSkillDefinition;

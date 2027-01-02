@@ -2,8 +2,8 @@
 // deal no direct damage. Casting, expiry, empowered attacks and guard
 // absorption live here; the engine applies the resolved stats. Values come
 // from imported PoB level rows and constant stats.
-import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
-import {pctEffect as pct, gemSourceValue as sourceValue, gemLevelRow} from './gem-source.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pctEffect as pct, gemSourceValue as sourceValue, gemLevelRow, pobDamageEffectiveness} from './gem-source.mjs';
 import {vaalBaseSkillId} from './vaal-base.mjs';
 import {mergeStatValue} from '../core/util.mjs';
 
@@ -193,9 +193,9 @@ export function scaledGemRowValue(id, stat, level) {
   const interpolation = row.statInterpolation?.[data.sourceSkillDefinition?.stats?.indexOf(stat)];
   if (interpolation !== 3) return raw;
   const steps = Math.max(0, Math.min(99, row.levelRequirement - 1));
-  const scale = (DAMAGE_BASE + DAMAGE_INCREMENT * steps)
-    * (data.sourceSkillDefinition.baseEffectiveness?.value ?? 1)
-    * (1 + (data.sourceSkillDefinition.incrementalEffectiveness?.value ?? 0)) ** steps;
+  const scale = pobDamageEffectiveness(steps,
+    data.sourceSkillDefinition.baseEffectiveness?.value ?? 1,
+    data.sourceSkillDefinition.incrementalEffectiveness?.value ?? 0);
   return Math.round(raw * scale);
 }
 

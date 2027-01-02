@@ -5,11 +5,12 @@
 // constant stats such as additional projectiles, and quality effect).
 // Numbers come straight from GEM_LEVEL_DATA (the imported PoB level
 // tables); this module only formats them, it never feeds combat.
-import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from '../skills/gem-source.mjs';
 import {STAT_DESC_ZH} from '../data/stat-desc-zh.mjs';
 import {GEM_NAMES_ZH} from '../data/gem-names-zh.mjs';
 import {ANCESTRAL_TOTEMS, ancestorTotemLevel} from '../skills/ancestral-totems.mjs';
-import {escHtml as esc} from '../core/util.mjs';
+import {escHtml as esc,round3} from '../core/util.mjs';
 
 export const GEM_TAG_ZH = {
   strength:'力量', dexterity:'敏捷', intelligence:'智慧', support:'辅助',
@@ -45,7 +46,7 @@ const HIDDEN_STAT = /quality_display_|^display_|_description_mode$|_art_variatio
 export const isDisplayStat = id => id.startsWith('display_linked_curse') || !HIDDEN_STAT.test(id);
 
 const fmt = value => {
-  const rounded = Math.round(value * 1000) / 1000;
+  const rounded = round3(value);
   return String(Object.is(rounded, -0) ? 0 : rounded);
 };
 
@@ -233,9 +234,9 @@ export function gemDisplayModel(id, {level = 1, requirementLevel, quality = 0, n
   const baseEff = data.sourceSkillDefinition?.baseEffectiveness;
   const incEff = data.sourceSkillDefinition?.incrementalEffectiveness;
   const actorLevel = Math.max(1, requirements.level || 1);
-  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
-    * (baseEff?.status === 'present' ? baseEff.value : 1)
-    * (1 + (incEff?.status === 'present' ? incEff.value : 0)) ** (actorLevel - 1);
+  const effectiveness = pobDamageEffectiveness(actorLevel - 1,
+    baseEff?.status === 'present' ? baseEff.value : 1,
+    incEff?.status === 'present' ? incEff.value : 0);
   for (const [stat, raw] of Object.entries(row.statValues || {})) {
     const interpolation = row.statInterpolation?.[statNames.indexOf(stat)] ?? 1;
     values[stat] = interpolation === 3 ? Math.floor(effectiveness * raw + 0.5) : raw;

@@ -1,4 +1,5 @@
-import {DAMAGE_BASE, DAMAGE_INCREMENT, GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from './gem-source.mjs';
 import {POB_SUPPORT_GEMS} from '../data/pob-support-gem-catalog.mjs';
 import {POB_SUPPORT_EFFECT_PROFILES} from './pob-support-effect-rules.mjs';
 import {POB_SUPPORT_STAT_RULES, POB_SUPPORT_FIELD_BOUNDARIES} from './pob-support-stat-rules.mjs';
@@ -31,8 +32,8 @@ export function pobSupportRuntimeEffect(id, level = 1, quality = 0, actorLevel =
   } else {
     const sourceLevel = Number.isFinite(actorLevel) ? actorLevel : row.levelRequirement;
     const steps = Math.max(1, Math.min(100, Math.trunc(sourceLevel))) - 1;
-    const scale = (DAMAGE_BASE + DAMAGE_INCREMENT * steps) * (definition.baseEffectiveness.value ?? 1)
-      * (1 + (definition.incrementalEffectiveness.value ?? 0)) ** steps;
+    const scale = pobDamageEffectiveness(steps, definition.baseEffectiveness.value ?? 1,
+      definition.incrementalEffectiveness.value ?? 0);
     for (const [stat, raw] of Object.entries(row.statValues)) {
       const interpolation = row.statInterpolation?.[definition.stats.indexOf(stat)];
       values[stat] = interpolation === 3 ? Math.round(raw * scale) : raw;

@@ -1,6 +1,7 @@
 import {advanceLeech,leechOnHit} from './leech.mjs';
 import {addRecoup,lifeRecoveryLimit} from './recoup.mjs';
 import {random} from '../core/systems.mjs';
+import {round3} from '../core/util.mjs';
 import {chargeForManaSpent} from './charges.mjs';
 import {chargeManaFlask,recoverManaFlask} from './mana-flask.mjs';
 import {noteManaSpent} from './elder-shaper.mjs';
@@ -384,15 +385,14 @@ export function tickRecovery(s,r,dt){
 // anyFlaskEffectActive / UI consumers; the mirror itself never heals.
 export function tickFlaskCharges(s, r) {
   if (s.recovery > 0 || s.playerHp <= 0 || s.elapsed % 3 !== 0) return;
-  const round = value => Math.round(value * 1000) / 1000;
   if (r.lifeFlaskChargesPer3s) {
     const gain = r.lifeFlaskChargesPer3s * (1 + (r.flaskChargeGainPct || 0));
-    s.flaskCharges = Math.min(30, round(s.flaskCharges + gain));
+    s.flaskCharges = Math.min(30, round3(s.flaskCharges + gain));
     for (const slot of s.flasks || []) {
       if (!slot.flask || slot.flask.kind === 'tincture') continue;
       if (!['life', 'hybrid'].includes(flaskBase(slot.flask.baseId)?.kind)) continue;
       slot.charges = Math.min(flaskChargesMax(slot.flask),
-        round((slot.charges || 0) + gain));
+        round3((slot.charges || 0) + gain));
     }
   }
   if (r.manaFlaskChargesPer3s) chargeManaFlask(s, r, r.manaFlaskChargesPer3s);
@@ -402,7 +402,7 @@ export function tickFlaskCharges(s, r) {
       if (!slot.flask || slot.flask.kind === 'tincture') continue;
       if (flaskBase(slot.flask.baseId)?.kind !== 'utility') continue;
       slot.charges = Math.min(flaskChargesMax(slot.flask),
-        round((slot.charges || 0) + r.utilityFlaskChargesPerSecond * 3
+        round3((slot.charges || 0) + r.utilityFlaskChargesPerSecond * 3
           * (1 + (r.flaskChargeGainPct || 0))));
     }
   }

@@ -4,18 +4,14 @@
 // small generic helpers reused across the item modules. Keeping one
 // copy here means a rule change lands in both systems at once instead
 // of drifting between two near-identical implementations.
+import {weightedPick} from '../core/util.mjs';
 
 export const baseById = (bases, id) => bases.find(base => base.id === id);
 
 // Weighted pick over [value, weight] entries; consumes exactly one
 // rng() call. Falls back to the last entry on float residue.
 export function pickWeighted(rng, entries) {
-  let roll = rng() * entries.reduce((sum, [, weight]) => sum + weight, 0);
-  for (const [value, weight] of entries) {
-    roll -= weight;
-    if (roll < 0) return value;
-  }
-  return entries.at(-1)[0];
+  return weightedPick(rng, entries, ([, weight]) => weight)[0];
 }
 
 // Roll one affix from a pool. A definition may carry an `extra`

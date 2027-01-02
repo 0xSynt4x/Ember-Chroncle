@@ -16,6 +16,7 @@ import {FLASK_BASES,generateFlask} from './flasks.mjs';
 import {ESSENCES,OILS,CATALYSTS} from '../game/league-panels.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
 import {POB_UNIQUE_BY_ID} from './unique-index.mjs';
+import {clearItemSocketReferences} from './socket-layout.mjs';
 
 export const poolItems=s=>[...(s.inventory||[]),...(s.stash||[])]
   .filter(i=>i&&!sellBlockReason(i));
@@ -121,8 +122,7 @@ function magicWithMod(s,ctx,item,stat,{tierUpFrom=null,maxTier=2}={}){
   const clone=structuredClone(item);
   clone.id=ctxUid(ctx,'item');
   delete clone.pos;
-  if(clone.sockets)clone.sockets.gemIds.fill(null);
-  if(Array.isArray(clone.abyssJewels))clone.abyssJewels=clone.abyssJewels.map(()=>null);
+  clearItemSocketReferences(clone);
   clone.rarity='magic';clone.prefixes=[];clone.suffixes=[];
   delete clone.corrupted;delete clone.mirrored;delete clone.influences;
   delete clone.eldritch;delete clone.enchant;delete clone.anointment;

@@ -3,7 +3,7 @@ import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {allyMode,allyCapacity,allyClock,placementDelay} from '../combat/allies.mjs';
 import {minionEquipmentFor} from '../skills/minion-equipment.mjs';
 import {DEFAULT_SPECTRE_ID,SPECTRE_CATALOG} from '../data/spectre-catalog.mjs';
-import {escHtml as escape} from '../core/util.mjs';
+import {clamp,escHtml as escape} from '../core/util.mjs';
 
 const modes={off:'关闭',pack:'侍从小队',totem:'代施图腾'};
 const kindNames={
@@ -154,9 +154,9 @@ function reservationLine(stats){
 }
 function actionProgress(unit){
   const direct=Number(unit.actionProgress);
-  if(Number.isFinite(direct))return Math.max(0,Math.min(1,direct>1?direct/100:direct));
+  if(Number.isFinite(direct))return clamp(direct>1?direct/100:direct,0,1);
   const interval=Number(unit.interval),timer=Number(unit.timer);
-  return Number.isFinite(interval)&&interval>0&&Number.isFinite(timer)?Math.max(0,Math.min(1,timer/interval)):null;
+  return Number.isFinite(interval)&&interval>0&&Number.isFinite(timer)?clamp(timer/interval,0,1):null;
 }
 function summonPauseReason(s,stats){
   if(stats.gemLayout?.mainActive===false)return '主技能暂停 · '+(stats.gemLayout.mainReason||'当前条件不满足');

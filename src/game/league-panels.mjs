@@ -43,6 +43,7 @@ import {TREE_NODES} from '../core/talent-tree.mjs';
 import {failResult as fail} from '../core/util.mjs';
 import {freshEntityId} from '../core/entity-ids.mjs';
 import {essenceNameZh} from '../items/essence-names.mjs';
+import {clearItemSocketReferences} from '../items/socket-layout.mjs';
 
 // New league entities take a globally unique id from the caller's factory
 // (the character namespace); direct panel use falls back to a fresh UUID.
@@ -581,8 +582,7 @@ export function beastCraft(state, params = {}) {
     const copy = structuredClone(item);
     copy.id = entityId(params,'item');
     delete copy.pos;
-    if (copy.sockets) copy.sockets.gemIds.fill(null);
-    if (Array.isArray(copy.abyssJewels)) copy.abyssJewels = copy.abyssJewels.map(() => null);
+    clearItemSocketReferences(copy);
     for (const side of ['prefixes','suffixes']) {
       copy[side] = clone[side].filter((_, i) => i % 2 === 1);
       clone[side] = clone[side].filter((_, i) => i % 2 === 0);

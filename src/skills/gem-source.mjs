@@ -1,7 +1,12 @@
 // Shared PoB gem source-row access (循环优化第 1 批抽公用):
 // active-effects and vaal-buffs each carried an identical pct tuple
 // builder and sourceValue reader over GEM_LEVEL_DATA.
-import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA, DAMAGE_BASE, DAMAGE_INCREMENT} from '../data/gem-level-data.mjs';
+
+// PoB type-3 stat effectiveness. Callers keep their own actor-level
+// selection, defaults and rounding; steps is actorLevel - 1.
+export const pobDamageEffectiveness = (steps, base, increment) =>
+  (DAMAGE_BASE + DAMAGE_INCREMENT * steps) * base * (1 + increment) ** steps;
 
 // effect: [sourceStat, source, targetStatsField, scale]
 // source 'row' reads levelRows[level-1].statValues, 'const' constantStats.

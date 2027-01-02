@@ -16,7 +16,8 @@
 // use the mechanics stated on the item line itself / PoE Wiki values
 // noted inline; nothing is estimated.
 import {UNIQUE_SKILL_DATA} from '../data/unique-skill-data.mjs';
-import {DAMAGE_BASE,DAMAGE_INCREMENT,GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
+import {pobDamageEffectiveness} from '../skills/gem-source.mjs';
 import {outgoing} from './defense.mjs';
 import {mergeStatValue} from '../core/util.mjs';
 import {random} from '../core/systems.mjs';
@@ -350,9 +351,8 @@ export function skillLevelRow(data,level){
 export function effectivenessScale(data,actorLevel){
   if(!data||data.baseEffectiveness===undefined)return 1;
   const level=Math.max(1,actorLevel||1);
-  return (DAMAGE_BASE+DAMAGE_INCREMENT*(level-1))
-    *data.baseEffectiveness
-    *Math.pow(1+(data.incrementalEffectiveness||0),level-1);
+  return pobDamageEffectiveness(level-1,data.baseEffectiveness,
+    data.incrementalEffectiveness||0);
 }
 function statValue(data,row,statName){
   const index=(data?.stats||[]).indexOf(statName);

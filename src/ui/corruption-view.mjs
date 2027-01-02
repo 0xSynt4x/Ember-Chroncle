@@ -1,5 +1,6 @@
 import { corruptionError, corruptionPool, corruptionRange } from '../items/corruption.mjs';
 import { currencyIcon } from './poe-icon.mjs';
+import { corruptionWheelHtml } from './corruption-wheel.mjs';
 
 // 腐化祭坛：四结果转盘图形 + 隐式池牌格 + 祭坛按钮，不堆说明文字。
 export function corruptionView(s, item, esc) {
@@ -12,13 +13,7 @@ export function corruptionView(s, item, esc) {
   const rows = pool.map(def => `<div class="corruption-pool-row${def.mapped ? '' : ' unsettled'}">
     <span class="corruption-pool-text">${esc(corruptionRange(def))}${def.mapped ? '' : ' · 未结算'}</span>
     <small>物等 ${def.level} 起 · 权重 ${def.weight} · ${esc(def.group)}</small></div>`).join('');
-  const wheel = `<div class="corruption-wheel" role="img" aria-label="四结果各 25%：销毁、双腐化隐式、全白孔、重铸稀有">
-      <span class="corruption-wheel-core">25%<small>×4</small></span>
-      <span class="corruption-wheel-label wl-destroy">销毁</span>
-      <span class="corruption-wheel-label wl-implicit">双隐式</span>
-      <span class="corruption-wheel-label wl-socket">全白孔</span>
-      <span class="corruption-wheel-label wl-reforge">重铸稀有</span>
-    </div>`;
+  const wheel = corruptionWheelHtml();
   return `<section id="corruption-panel" class="panel bench-panel corruption-stage-panel">
     <div class="corruption-altar">
       ${wheel}

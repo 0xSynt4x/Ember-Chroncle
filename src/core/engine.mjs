@@ -10404,6 +10404,7 @@ function advanceGameLoop(s,seconds){
         if(useVaal&&actionStats.onslaughtOnVaalSeconds)
           s.onslaughtUntil=Math.max(s.onslaughtUntil||0,
             s.elapsed+actionStats.onslaughtOnVaalSeconds);
+        const actionCountBefore=s.actionCount||0;
         let acted;
         try{acted=withGemContext(s,context,()=>attackEnemy(s,actionStats,actionSupport,pool,recordDamage));}
         finally{
@@ -10418,6 +10419,15 @@ function advanceGameLoop(s,seconds){
           }
           continue;
         }
+        // Animation follows a real player use, not its damage settlements.
+        // Misses still act; DoT, triggers and deployed pulses use other paths.
+        // Some capped deployments return true without acting, so require the
+        // action counter to advance as well as a successful scheduler result.
+        if(s.actionCount>actionCountBefore)s.lastPlayerAction={
+          seq:(s.lastPlayerAction?.seq||0)+1,at:s.elapsed,
+          skillId:skill.id,instanceId:context.instance.id,tags:[...skill.tags],
+          interval:actionIntervalOf(actionStats),
+        };
         if(pool==='mana'&&actionStats.manaCost>0&&actionSupport.inspiration?.threshold
             &&random(s)<Math.min(1,actionSupport.inspiration.chance??1))
           noteInspirationMana(s,actionSupport.inspiration,actionStats.manaCost);
@@ -10520,6 +10530,10 @@ function advanceGameLoop(s,seconds){
       s.enemyTimer-=s.enemy.interval;
       // A two-light, one-heavy rhythm preserves the mean raw damage.
       e.swings=(e.swings||0)+1;
+      // Retain the source enemy identity so its animation cannot be applied
+      // to the next encounter. This event is transient, like damage floats.
+      s.lastEnemyAction={seq:(s.lastEnemyAction?.seq||0)+1,
+        at:s.elapsed,enemy:e};
       const heavy=e.isBoss&&e.swings%3===0;
       const parried=e.parry===true;e.parry=false;
       if(heavy&&s.wardUntil>=s.elapsed&&parried){
@@ -12283,6 +12297,7 @@ export function serializeGame(s,options={}){
   const save={...s,lastSaved:Date.now(),...persistedActiveFields(s)};
   delete save.pendingExertWarcries;delete save.pendingGuardExplosions;
   delete save.damageFloatEvents;delete save.damageFloatSeq;
+  delete save.lastPlayerAction;delete save.lastEnemyAction;
   // league 的 currency/inventory 是运行时引用（单库存接线），不进存档，
   // 否则通货与行囊会在存档里复制一份。
   if(save.league){save.league={...save.league};
@@ -12643,6 +12658,7 @@ export function restoreGameState(raw){
   delete raw.damageFloatMerged;
   if(!['independent','merged','hidden'].includes(raw.damageFloatMode))throw Error('设置无效。');
   delete raw.damageFloatEvents;delete raw.damageFloatSeq;
+  delete raw.lastPlayerAction;delete raw.lastEnemyAction;
   if(raw.enemy&&!validateThreat(raw.enemy.threat))throw Error('敌人仇恨状态无效。');
   if(raw.enemy){const e=raw.enemy;if(typeof e.name!=='string'||e.name.length>80||!finite(e.hp,0,1e9)||!finite(e.maxHp,1,1e9)||e.hp>e.maxHp||!finite(e.damage,0,1e7)||!finite(e.interval,.25,10)||typeof e.isBoss!=='boolean')throw Error('敌人数据无效。');
     if(e.pack!==undefined){const pk=e.pack;

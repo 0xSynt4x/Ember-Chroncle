@@ -1,11 +1,10 @@
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {POB_ACTIVE_DAMAGE_REGISTRY, pobActiveEncounter} from './pob-active-damage.mjs';
-import {activeSource, damageGems} from './pob-active-source.mjs';
+import {activeSource, damageGemById as byId} from './pob-active-source.mjs';
 import {channelLimit} from './pob-active-segments.mjs';
 import {resolveActiveUse} from './pob-active-combat.mjs';
 import {vaalBaseSkillId} from './vaal-base.mjs';
 
-const byId = new Map(damageGems.map(gem => [gem.id, gem]));
 const timelines = new WeakMap();
 const types = ['physical', 'cold', 'fire', 'lightning', 'chaos'];
 const finite = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;

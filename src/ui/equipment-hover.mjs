@@ -1,4 +1,4 @@
-import {escHtml as esc} from '../core/util.mjs';
+import {clamp,escHtml as esc} from '../core/util.mjs';
 
 // Disabled buttons cannot take hover, so the reason tip rides on a
 // wrapper span. One helper for every disabled-button tip (bench,
@@ -10,12 +10,11 @@ export const tipWrapHtml=(tip,inner)=>tip
 const margin=8,gap=4;
 export function previewPlacement(box,width,height,vw,vh){
   const right=vw-margin,bottom=vh-margin;
-  const clamp=(x,max)=>Math.max(margin,Math.min(x,max));
   const below=bottom-box.bottom-gap,above=box.top-gap-margin;
-  const left=clamp(box.left,right-width);
+  const left=clamp(box.left,margin,right-width);
   if(height<=below)return {left,top:box.bottom+gap,maxHeight:vh-2*margin};
   if(height<=above)return {left,top:box.top-gap-height,maxHeight:vh-2*margin};
-  const top=clamp(box.top,bottom-height);
+  const top=clamp(box.top,margin,bottom-height);
   if(box.right+gap+width<=right)return {left:box.right+gap,top,maxHeight:vh-2*margin};
   if(box.left-gap-width>=margin)return {left:box.left-gap-width,top,maxHeight:vh-2*margin};
   return {left,top:below>=above?box.bottom+gap:margin,maxHeight:Math.max(0,below,above)};

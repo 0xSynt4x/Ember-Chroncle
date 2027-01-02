@@ -1,6 +1,4 @@
 import {
-  DAMAGE_BASE,
-  DAMAGE_INCREMENT,
   GEM_LEVEL_DATA,
   GEM_LEVEL_SOURCE_SHA256,
 } from '../data/gem-level-data.mjs';
@@ -11,6 +9,7 @@ import {
 import {POB_ACTIVE_GEMS} from '../data/pob-active-gem-catalog.mjs';
 import {effectiveGemPhaseStatus} from './gem-scope.mjs';
 import {deepFreeze,indexById} from '../core/util.mjs';
+import {pobDamageEffectiveness} from './gem-source.mjs';
 
 // These requirements are imported from the exact PoB skill declarations by
 // tools/import-pob-active-gem-catalog.mjs. Keep the runtime profile on that
@@ -54,8 +53,7 @@ function sourceLevelStatValues(data, rowIndex, actorLevel) {
   const nativeIncrement = data.sourceSkillDefinition.incrementalEffectiveness;
   const baseValue = nativeBase.status === 'present' ? nativeBase.value : 1;
   const incrementValue = nativeIncrement.status === 'present' ? nativeIncrement.value : 0;
-  const effectiveness = (DAMAGE_BASE + DAMAGE_INCREMENT * (actorLevel - 1))
-    * baseValue * (1 + incrementValue) ** (actorLevel - 1);
+  const effectiveness = pobDamageEffectiveness(actorLevel - 1, baseValue, incrementValue);
   const values = {};
   const resolutions = {};
 

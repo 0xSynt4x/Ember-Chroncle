@@ -112,13 +112,25 @@ export function restoreHeld(state,held){
 // Stage into the container existing data actions expect, only for the
 // synchronous commit. unstageHeld removes it again on failure.
 export function stageHeld(state,held){
-  if(!held||held.kind==='gem')return;
+  if(!held)return;
+  // Socket actions need the original reference to compute the complete
+  // change (including swaps and removal of active sources). Pickup has
+  // only detached it for the cursor; restore it for the synchronous action.
+  if(held.kind==='gem'){restoreHeld(state,held);return;}
   const list=held.kind==='flask'?(state.flaskBag??=[])
     :held.kind==='map'?(state.maps??=[]):(state.inventory??=[]);
   if(!list.some(item=>item.id===held.id))list.push(held.item);
 }
 export function unstageHeld(state,held){
-  if(!held||held.kind==='gem')return;
+  if(!held)return;
+  if(held.kind==='gem'){
+    if(held.origin.type==='socket'){
+      const item=allEquipment(state).find(candidate=>candidate.id===held.origin.itemId);
+      if(item?.sockets?.gemIds?.[held.origin.index]===held.id)
+        item.sockets.gemIds[held.origin.index]=null;
+    }
+    return;
+  }
   removeById(state.maps,held.id);
   removeItem(state,held.id);
 }

@@ -1,11 +1,10 @@
 import {calculateAilmentRates, hitConversionModifiers, scaleHitPackets, allowsDamage, dotMultiplier} from '../combat/conversion.mjs';
-import {activeSource, damageGems, sourceTiming} from './pob-active-source.mjs';
+import {activeSource, damageGemById as gems, sourceTiming} from './pob-active-source.mjs';
 import {pobActiveEncounter, applyPobActiveDot} from './pob-active-damage.mjs';
 import {baneLinkedHexes,highestDoomHex,sniperSplitCount} from './curse-gems.mjs';
 import {capitalize as startsWithUppercase} from '../core/util.mjs';
 import {effectiveGemQuality} from '../core/systems.mjs';
 
-const gems = new Map(damageGems.map(gem => [gem.id, gem]));
 const types = ['physical', 'fire', 'cold', 'lightning', 'chaos'];
 const count = value => Math.max(0, Math.trunc(value || 0));
 

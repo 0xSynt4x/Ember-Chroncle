@@ -1,7 +1,6 @@
 import {scenery} from './scenery.mjs';
 import {hero,fire,sparks,summonArt,summonAccent} from '../combat/actors.mjs';
 import {foe} from '../combat/foes.mjs';
-import {skillFor} from '../skills/skill-data.mjs';
 import {allyCapacity} from '../combat/allies.mjs';
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 
@@ -29,18 +28,28 @@ export function landscape(s){
 }
 export function sceneId(s){return s.activeMap?.item.layout??({forge:7,safe:9,abyss:10}[s.expedition.run?.route]??s.zoneId);}
 const effectColors={火焰:'#ff9043',闪电:'#c2bdff',冰霜:'#90ebff',混沌:'#bdff74',召唤:'#e2a1ff'};
-const liveAnimations=new Set();
-function trackAnimation(animation){
-  liveAnimations.add(animation);
-  const done=()=>liveAnimations.delete(animation);
+const liveAnimations=new WeakMap();
+function trackAnimation(node,animation){
+  const arena=node.closest('.stage');
+  if(!arena)return animation;
+  const animations=liveAnimations.get(arena)??liveAnimations.set(arena,new Set()).get(arena);
+  animations.add(animation);
+  const done=()=>animations.delete(animation);
   animation.addEventListener?.('finish',done,{once:true});
   animation.addEventListener?.('cancel',done,{once:true});
   return animation;
 }
+export function clearStageAnimations(arena=document.querySelector('.stage')){
+  if(!arena)return;
+  const animations=liveAnimations.get(arena);
+  if(animations){for(const animation of animations)animation.cancel();animations.clear();}
+  liveAnimations.delete(arena);
+  current.delete(arena);summonState.delete(arena);
+}
 function play(node,frames,duration=300,delay=0){
   if(!node)return;
   node._strikeAnimation?.cancel();
-  node._strikeAnimation=trackAnimation(node.animate(frames,{duration,delay,easing:'cubic-bezier(.15,.65,.32,1)',id:'strike'}));
+  node._strikeAnimation=trackAnimation(node,node.animate(frames,{duration,delay,easing:'cubic-bezier(.15,.65,.32,1)',id:'strike'}));
 }
 // 伤害数字独立飘字（2026-12-30 用户拍板）：每个数字一个元素，
 // 朝上飘 1.66s 淡化消失，互不覆盖；横向按序号错位防重叠。
@@ -63,14 +72,17 @@ function spawnFloat(layer,content,{cls='',left=60,seq=0,html=false}={}){
   node.style.left=(left+jitter)+'%';
   node.style.bottom=`calc(var(--foot) + var(--actor)*.87 + ${(seq*13)%5*4}px)`;
   layer.append(node);
-  const animation=trackAnimation(node.animate([
+  const animation=trackAnimation(node,node.animate([
     {opacity:0,transform:'translate(-50%, 8px) scale(.72)'},
     {opacity:1,transform:'translate(-50%, -6px) scale(1.12)',offset:.1},
     {opacity:1,transform:'translate(-50%, -38px) scale(1)',offset:.62},
     {opacity:0,transform:'translate(-50%, -68px) scale(.96)'},
   ],{duration:DAMAGE_FLOAT_MS,easing:'cubic-bezier(.15,.65,.32,1)'}));
   node._floatAnimation=animation;
-  animation.onfinish=()=>{node.remove();if(pool.length<16)pool.push(node);};
+  animation.onfinish=()=>{
+    if(node._floatAnimation!==animation)return;
+    node._floatAnimation=null;node.remove();if(pool.length<16)pool.push(node);
+  };
 }
 function spawnDamageEvent(layer,event){
   const amount=Math.round(event.amount).toLocaleString('zh-CN');
@@ -85,11 +97,11 @@ function spawnDamageEvent(layer,event){
 }
 function animateMinionExplosion(rival){
   const burst=document.createElement('i');burst.className='minion-explosion';rival.append(burst);
-  const animation=burst.animate([
+  const animation=trackAnimation(burst,burst.animate([
     {opacity:0,transform:'scale(.12)'},
     {opacity:1,transform:'scale(.82)',offset:.24},
     {opacity:0,transform:'scale(1.65)'},
-  ],{duration:460,easing:'cubic-bezier(.15,.65,.32,1)'});
+  ],{duration:460,easing:'cubic-bezier(.15,.65,.32,1)'}));
   animation.onfinish=()=>burst.remove();
 }
 function summonSource(s,stats){
@@ -140,17 +152,20 @@ function retireSummon(node,ready,died){
   if(!ready){node.remove();return;}
   if(node.classList.contains('vanishing'))return;
   node.classList.add('vanishing',died?'summon-death':'summon-despawn');
-  const motion=node.animate(died?[
+  const motion=trackAnimation(node,node.animate(died?[
     {opacity:1,transform:'translate(-50%, 0)'},
     {opacity:0,transform:'translate(-42%, 13px) rotate(18deg) scale(.7)'}
   ]:[
     {opacity:1,filter:'brightness(1)'},
     {opacity:0,filter:'brightness(1.8) blur(4px)'}
-  ],{duration:died?380:300,easing:'ease-in',fill:'forwards',id:'summon-leave'});
+  ],{duration:died?380:300,easing:'ease-in',fill:'forwards',id:'summon-leave'}));
   motion.onfinish=()=>node.remove();
 }
-function summonAttack(node,unit,arena){
-  const ranged=['ranged','spell'].includes(unit.attackMode)||['skeleton-archer','skeleton-mage','bow-clone','spectre','totem','holy-relic'].includes(node.dataset.kind);
+function rangedSummon(node,unit){
+  return ['ranged','spell'].includes(unit.attackMode)||['skeleton-archer','skeleton-mage','bow-clone','spectre','totem','holy-relic'].includes(node.dataset.kind);
+}
+function summonAttack(node,unit,distance){
+  const ranged=rangedSummon(node,unit);
   const impact=['slamming','falling','meteor','shattering','eviscerating'].includes(node.dataset.variant);
   const art=node.querySelector('.summon-art');
   const glow='drop-shadow(0 0 9px var(--summon-glow))';
@@ -171,9 +186,7 @@ function summonAttack(node,unit,arena){
     {filter:'brightness(1)',transform:'translateX(0) scale(1)'}
   ];
   play(art,frames,ranged?390:impact?420:360);
-  if(!ranged)return;
-  const bounds=node.getBoundingClientRect(),target=arena.querySelector('.rival').getBoundingClientRect();
-  const distance=Math.max(12,target.left+target.width*.35-bounds.right);
+  if(!ranged||distance===undefined)return;
   play(node.querySelector('.summon-bolt'),[{opacity:0,transform:'translateX(0) scaleX(.2)'},{opacity:1,offset:.12},{opacity:0,transform:'translateX('+distance+'px) scaleX(1.1)'}],330);
 }
 function syncSummons(arena,s,stats,ready){
@@ -184,10 +197,17 @@ function syncSummons(arena,s,stats,ready){
   const active=a.mode!=='off';
   const requested=Number(allyCapacity(a.mode,stats));
   const capacity=active?Math.max(units.length,Number.isFinite(requested)?requested:0):0;
-  const mobile=arena.clientWidth<540,actorWidth=arena.querySelector('.player')?.getBoundingClientRect().width||100;
+  // Empty parties need no layout measurements or DOM synchronization.
+  if(!units.length&&!capacity&&!party.children.length){
+    summonState.set(arena,{mode:a.mode,sourceSkillId:a.sourceSkillId,hits:a.hits||0,deaths:a.deaths||0,units:[]});
+    return;
+  }
+  const mobile=units.length?arena.clientWidth<540:false;
+  const actorWidth=units.length?(arena.querySelector('.player')?.getBoundingClientRect().width||100):0;
   const rowScale=units.length>12?(mobile?.27:.29):(mobile?.46:.5),desired=new Set();
   const priorByKey=new Map((previous?.units||[]).map(unit=>[unit.key,unit]));
   const nodes=new Map(Array.from(party.querySelectorAll('.summon-unit:not(.vanishing)')).map(node=>[node.dataset.unit,node]));
+  const attacks=[];
   party.dataset.formation=active?a.mode:'off';
   party.dataset.count=String(units.length);
   for(let index=0;index<units.length;index++){
@@ -231,10 +251,10 @@ function syncSummons(arena,s,stats,ready){
     if(auraColor){node.dataset.aura=unit.divineSentinelAura;node.style.setProperty('--summon-aura-color',auraColor);}
     else{delete node.dataset.aura;node.style.removeProperty('--summon-aura-color');}
     const before=priorByKey.get(key);
-    const hitAt=Number(unit.lastHitAt);
-    const hit=unit.lastHitAt!=null&&hitAt!==before?.lastHitAt&&s.elapsed-hitAt<=.5;
-    const legacyHit=before&&Number(a.hits)>Number(previous.hits)&&Number(unit.timer)<before.timer;
-    if(ready&&previous&&(hit||legacyHit))summonAttack(node,unit,arena);
+    const attackAt=Number(unit.lastAttackAt);
+    const attacked=unit.lastAttackAt!=null&&attackAt!==before?.lastAttackAt&&
+      s.elapsed>=attackAt&&s.elapsed-attackAt<=.5;
+    if(ready&&previous&&attacked)attacks.push({node,unit});
   }
   for(const node of party.querySelectorAll('.summon-unit')){
     if(desired.has(node.dataset.unit))continue;
@@ -253,16 +273,31 @@ function syncSummons(arena,s,stats,ready){
     vacancy.classList.toggle('waiting',remaining>0||unavailable);
     vacancy.classList.toggle('unavailable',unavailable);
   }else vacancy?.remove();
-  summonState.set(arena,{mode:a.mode,sourceSkillId:a.sourceSkillId,hits:a.hits||0,deaths:a.deaths||0,units:units.map(unit=>({key:summonKey(unit),timer:Number(unit.timer)||0,lastHitAt:unit.lastHitAt==null?null:Number(unit.lastHitAt),ttl:unit.ttl==null?null:Number(unit.ttl)}))});
+  // Read all projectile geometry together, then start animations. Reading
+  // after every individual attack forced repeated style/layout flushes.
+  const rangedAttacks=attacks.filter(({node,unit})=>rangedSummon(node,unit));
+  if(rangedAttacks.length){
+    const target=arena.querySelector('.rival').getBoundingClientRect();
+    for(const attack of rangedAttacks){
+      const bounds=attack.node.getBoundingClientRect();
+      attack.distance=Math.max(12,target.left+target.width*.35-bounds.right);
+    }
+  }
+  for(const {node,unit,distance} of attacks)summonAttack(node,unit,distance);
+  summonState.set(arena,{mode:a.mode,sourceSkillId:a.sourceSkillId,hits:a.hits||0,deaths:a.deaths||0,units:units.map(unit=>({key:summonKey(unit),lastAttackAt:unit.lastAttackAt==null?null:Number(unit.lastAttackAt),ttl:unit.ttl==null?null:Number(unit.ttl)}))});
 }
 export function updateStage(s,t,stats=t){
   const arena=document.querySelector('.stage');if(!arena)return;
   const el=q=>arena.querySelector(q),e=s.enemy,player=el('.player'),rival=el('.rival');
-  const prev=current.get(arena),hit=s.lastHit,wound=s.lastWound,allyHit=s.lastAllyHit||s.allies?.lastAllyHit;
+  const prev=current.get(arena),wound=s.lastWound,allyHit=s.lastAllyHit||s.allies?.lastAllyHit;
   const art=e&&`${e.name}:${e.isBoss}`;
   const ready=!reduced.matches&&s.running&&!document.hidden;
-  const float=s.damageFloat,fresh=float&&prev&&float.at!==prev.hit&&s.elapsed-float.at<=.5&&(float.direct>0||float.dot>0);
-  const struck=wound&&prev&&prev.wound!==wound.at&&s.elapsed-wound.at<=.5;
+  const recent=event=>event&&s.elapsed>=event.at&&s.elapsed-event.at<=.5;
+  const float=s.damageFloat,fresh=recent(float)&&prev&&float.at!==prev.hit;
+  const playerAction=s.lastPlayerAction,enemyAction=s.lastEnemyAction;
+  const playerActed=recent(playerAction)&&prev&&playerAction.seq!==prev.playerActionSeq;
+  const enemyActed=recent(enemyAction)&&prev&&enemyAction.seq!==prev.enemyActionSeq&&enemyAction.enemy===e;
+  const struck=recent(wound)&&prev&&prev.wound!==wound.at;
   const allyHitAt=Number(allyHit?.at??allyHit?.time);
   const allyEventKey=allyHit?`${allyHit.id||''}:${allyHitAt}:${allyHit.event||''}:${allyHit.actionId||''}`:null;
   const allyStruck=allyHit&&prev&&s.allies?.hits!==prev.allyHits&&Number.isFinite(allyHitAt)&&s.elapsed-allyHitAt<=.5;
@@ -279,38 +314,45 @@ export function updateStage(s,t,stats=t){
     if(ready&&prev)play(rival,[{transform:'translateX(15%)',opacity:.15},{transform:'none',opacity:1}],230);
   }
   if(!e&&(!killed||!ready))rival.replaceChildren();
-  if(ready&&fresh){
-    const tags=skillFor(s).tags,range=tags.includes('投射物')||tags.includes('法术');
+  if(ready&&playerActed){
+    const tags=playerAction.tags,range=tags.includes('投射物')||tags.includes('法术');
+    const duration=Math.min(310,Math.max(90,(Number(playerAction.interval)||.4)*900));
     el('.stage-floor').style.setProperty('--effect-color',t.flare.remaining?'#ff9043':effectColors[tags.find(k=>Object.hasOwn(effectColors,k))]||'#ffeaab');
-    play(player,[{transform:'translateX(-3%)'},{transform:`translateX(${range?5:22}%) skewX(-5deg)`,offset:.32},{transform:'none'}],310);
-    play(el('.swing'),[{transform:'rotate(-23deg)'},{transform:'rotate(17deg)',offset:.4},{transform:'none'}],290);
-    play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],250);
+    play(player,[{transform:'translateX(-3%)'},{transform:`translateX(${range?5:22}%) skewX(-5deg)`,offset:.32},{transform:'none'}],duration);
+    play(el('.swing'),[{transform:'rotate(-23deg)'},{transform:'rotate(17deg)',offset:.4},{transform:'none'}],duration*.94);
+    play(el('.skill-trace'),range?[{opacity:0,transform:'translateX(0) scaleX(.3)'},{opacity:1,offset:.32},{opacity:0,transform:'translateX(154%) scaleX(1.15)'}]:[{opacity:0,transform:'rotate(-20deg) scaleX(.1)'},{opacity:1,offset:.32},{opacity:0,transform:'rotate(7deg) scaleX(2.1)'}],Math.min(250,duration));
+  }
+  if(ready&&enemyActed)
+    play(rival,[{transform:'none'},{transform:'translateX(-17%)',offset:.3},{transform:'none'}],300);
+  // Impacts and numbers follow HP loss; actor movement follows real actions.
+  // Periodic damage must never restart a weapon swing or a target knockback.
+  const rivalArt=el('.foe-art');
+  if(ready&&fresh&&float.direct>0){
     play(el('.contact'),[{opacity:1,transform:'scale(.2)'},{opacity:.92,transform:'scale(1)',offset:.22},{opacity:0,transform:'scale(1.4)'}],200,60);
-    if(e&&!killed)play(rival,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],240,60);
-    if(s.damageFloatMode==='merged'){
-      // 合并简化：同拍直击+持续合成一个数字（仍飘 1.66s）。
-      const crit=float.critDirect>0;
-      const parts=[];
-      if(float.direct>0)parts.push(`<span class="direct-num">${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}</span>`);
-      const dotParts=float.dotParts&&Object.keys(float.dotParts).length?float.dotParts:(float.dot>0?{chaos:float.dot}:{});
-      for(const [category,amount] of Object.entries(dotParts))
-        if(amount>0)parts.push(`<span class="dot-num dot-${category}">${dotLabels[category]||'持续'} ${Math.round(amount).toLocaleString('zh-CN')}</span>`);
-      if(float.ally>0)parts.push(`<span class="ally-damage-num">召唤 ${Math.round(float.ally).toLocaleString('zh-CN')}</span>`);
-      spawnFloat(el('.damage-float-layer'),parts.join('<span class="damage-plus"> + </span>'),
-        {cls:'damage-num'+(crit?' critical':''),left:60,seq:Math.round(float.at*4),html:true});
-    }
+    if(e&&!killed)play(rivalArt,[{transform:'translateX(6%) rotate(4deg)',filter:'brightness(2)'},{transform:'none',filter:'brightness(1)'}],180);
+  }
+  if(ready&&fresh&&s.damageFloatMode==='merged'){
+    // 合并简化：同拍直击+持续合成一个数字（仍飘 1.66s）。
+    const crit=float.critDirect>0;
+    const parts=[];
+    if(float.direct>0)parts.push(`<span class="direct-num">${crit?'暴击 ':''}${Math.round(float.direct).toLocaleString('zh-CN')}</span>`);
+    const dotParts=float.dotParts&&Object.keys(float.dotParts).length?float.dotParts:(float.dot>0?{chaos:float.dot}:{});
+    for(const [category,amount] of Object.entries(dotParts))
+      if(amount>0)parts.push(`<span class="dot-num dot-${category}">${dotLabels[category]||'持续'} ${Math.round(amount).toLocaleString('zh-CN')}</span>`);
+    if(float.ally>0)parts.push(`<span class="ally-damage-num">召唤 ${Math.round(float.ally).toLocaleString('zh-CN')}</span>`);
+    spawnFloat(el('.damage-float-layer'),parts.join('<span class="damage-plus"> + </span>'),
+      {cls:'damage-num'+(crit?' critical':''),left:60,seq:Math.round(float.at*4),html:true});
   }
   // 独立飘字：逐条消费伤害事件（含召唤），每条一个数字。
   const floatEvents=s.damageFloatEvents||[];
   const lastSeq=prev?.floatSeq??(floatEvents.at(-1)?.seq||0);
   if(ready&&prev&&s.damageFloatMode!=='merged'&&s.damageFloatMode!=='hidden')
-    for(const event of floatEvents)if(event.seq>lastSeq)spawnDamageEvent(el('.damage-float-layer'),event);
+    for(const event of floatEvents)if(event.seq>lastSeq&&recent(event))spawnDamageEvent(el('.damage-float-layer'),event);
   if(ready&&killed&&!e){
     play(rival,[{opacity:1,transform:'none'},{opacity:0,transform:'translate(18%,8%) rotate(12deg)'}],220);
     const old=rival.firstElementChild;if(old)setTimeout(()=>old.remove(),215);
   }
   if(ready&&struck&&s.damageFloatMode!=='hidden'){
-    if(!fresh)play(rival,[{transform:'none'},{transform:'translateX(-17%)',offset:.3},{transform:'none'}],300);
     spawnFloat(el('.damage-float-layer'),wound.amount?`−${Math.ceil(wound.amount).toLocaleString('zh-CN')}`:wound.absorbed?'吸收':'格挡',{cls:'wound-num',left:39,seq:Math.round(wound.at*4)});
   }
   const summonSignature=`${s.allies?.mode||'off'}:${s.allies?.units?.length||0}:${s.allies?.hits||0}:${s.allies?.deaths||0}`;
@@ -323,11 +365,11 @@ export function updateStage(s,t,stats=t){
     if(e&&!killed)animateMinionExplosion(rival);
     if(s.damageFloatMode!=='hidden')spawnFloat(el('.damage-float-layer'),'爆炸',{cls:'ally-damage-num critical',left:50,seq:Math.round(allyHitAt*4)});
   }else if(ready&&allyStruck&&allyDamage>0&&e&&!killed){
-    play(rival,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],200);
+    play(rivalArt,[{filter:'brightness(1.8) drop-shadow(0 0 5px #6db9ff)',transform:'translateX(3%)'},{filter:'brightness(1)',transform:'none'}],180);
   }
-  if(prev&&prev.ready!==ready)for(const animation of liveAnimations){
+  if(prev&&prev.ready!==ready)for(const animation of liveAnimations.get(arena)||[]){
     if(!ready&&animation.playState==='running')animation.pause();
     else if(ready&&animation.playState==='paused')animation.play();
   }
-  current.set(arena,{art,hit:float?.at,wound:wound?.at,allyHits:s.allies?.hits,allyEventKey,kills:s.kills,floatSeq:floatEvents.at(-1)?.seq||lastSeq,ready,summonSignature,summonSyncAt});
+  current.set(arena,{art,hit:float?.at,wound:wound?.at,playerActionSeq:playerAction?.seq,enemyActionSeq:enemyAction?.seq,allyHits:s.allies?.hits,allyEventKey,kills:s.kills,floatSeq:floatEvents.at(-1)?.seq||lastSeq,ready,summonSignature,summonSyncAt});
 }

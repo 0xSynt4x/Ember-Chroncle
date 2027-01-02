@@ -21,7 +21,7 @@ import {gemIcon} from './poe-icon.mjs';
 import {gemDisplayModel,requirementMetaHtml,gemXpBarHtml,gemCardHtml} from './gem-display.mjs';
 import {gemRequirementReason} from '../skills/gem-levels.mjs';
 import {gemXpForLevel} from '../core/systems.mjs';
-import {gemColorName, gemDisplayName as displayName, gemDiscHtml, SOCKET_COLOR_CLASS as colorClass} from './socket-board.mjs';
+import {gemColorName, gemDisplayName as displayName, gemTitle, gemDiscHtml, SOCKET_COLOR_CLASS as colorClass} from './socket-board.mjs';
 import {equipmentPaperDollHtml} from './paper-doll.mjs';
 import {escHtml as escapeHtml} from '../core/util.mjs';
 
@@ -109,8 +109,6 @@ function baseRequirementLevel(definitionId) {
   return GEM_DEFINITIONS[definitionId]?.unlockLevel ?? 1;
 }
 
-const gemTitle = (instance, definition) =>
-  `${displayName(instance, definition)} 等级${instance.level}${instance.quality ? ` · 品质 ${instance.quality}%` : ''}`;
 // Full PoE-style card for one owned instance (warehouse/picker/socket),
 // shown by the shared custom hover system — never a native title, so the
 // two never stack. Covers definitions outside the catalogue lists too,

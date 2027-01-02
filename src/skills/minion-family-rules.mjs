@@ -1,6 +1,7 @@
 import {MINION_GEM_DATA} from '../data/minion-gem-data.mjs';
 import {GEM_LEVEL_DATA} from '../data/gem-level-data.mjs';
 import {MINION_ACTION_DATA, MINION_ACTOR_MODIFIERS, MINION_SCALING_CONSTANTS} from '../data/minion-action-data.mjs';
+import {deepFreeze} from '../core/util.mjs';
 
 const ELEMENTS = ['fire', 'cold', 'lightning', 'chaos'];
 const DAMAGE_TYPES = ['physical', ...ELEMENTS];
@@ -143,12 +144,6 @@ const ACTOR_PRIMARY_ACTION = {
   AbsolutionTemplarJudgeVaal: 'AbsolutionMinionVaal',
   SummonedReaper: 'SummonedReaperMelee',
 };
-
-function immutable(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) immutable(child);
-  return Object.freeze(value);
-}
 
 function selectedRow(gem, level) {
   const rows = gem.pob.levelRows || [];
@@ -471,7 +466,7 @@ export function minionFamilyRulesFor(gemId, options = {}) {
   const selectedActor = Object.values(actorRules)[0] || null;
   const actorDamageConversion = Object.values(actorRules).find(actor => actor.damageConversion)?.damageConversion;
   const resolvedConversion = conversion || actorDamageConversion || null;
-  return immutable({
+  return deepFreeze({
     sourceId: gem.id, sourceFamily: gem.sourceFamily, variant: gem.variant,
     level: selected.normalizedLevel, quality: qualityAmount,
     levelStats, qualityStats, sourceStats,

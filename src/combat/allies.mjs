@@ -87,7 +87,7 @@ const actorLevelScale=(table,level,reference)=>table[actorLevelIndex(level)]/tab
  *
  * Live minion units expose id, family, kind, actor, variant, hp, maxHp, ttl,
  * duration, cooldown, actionProgress, action, travel, interval, damageType,
- * attackMode and lastHitAt. The army state exposes castCooldown and
+ * attackMode, lastAttackAt and lastHitAt. The army state exposes castCooldown and
  * lastAllyHit {id, family, kind, actor, variant, at, damage} for the field UI.
  */
 export const newAllies=()=>({mode:'off',units:[],deaths:0,sacrifices:0,hits:0,damage:0,ready:0,recallAt:0,targetAt:null,
@@ -977,7 +977,7 @@ function spawnMinionUnits(s,r,support={},countOverride,config){
       onSummonAction:spec.special?.onSummon?.skillId||null,lowLifeActionsFired:[],queuedAction:null,
       nextCorpseActionAt:0,corpsesConsumed:0,reaperBuffUntil:0,
       movementSpeed:(spec.movementSpeed||0)+(snapshot?.global?.movementSpeed||0)+(sourceStats['minion_movement_speed_+%']||0)/100,
-      spawnedAt:s.elapsed,lastHitAt:null,retarget:spec.retarget!==false,
+      spawnedAt:s.elapsed,lastAttackAt:null,lastHitAt:null,retarget:spec.retarget!==false,
       supportFamily:spec.supportFamily||spec.family,action:'move',actionProgress:0,cooldown:interval,
       frenzyUntil:frenzy?.maxDurationMs?Math.min(s.elapsed+frenzy.maxDurationMs/1000,
         s.elapsed+(ttl??frenzy.maxDurationMs/1000)*frenzy.durationPctOfSummonDuration):0,
@@ -2047,6 +2047,10 @@ function executeMinionAction(s,r,record,unit,action,support,repeatMultiplier=1){
   const lifeScaledDamage=action?.lifeScaledDamage;
   const lifeScaledFraction=lifeScaledDamage&&Object.values(lifeScaledDamage).reduce((sum,value)=>sum+value,0);
   if(!s.enemy||!action||action.actionMode==='none'&&!(lifeScaledFraction>0)||unit.damageScale<=0&&!(lifeScaledFraction>0))return false;
+  // This is an actual use even when its hit deals no damage or it only
+  // applies a DoT. Incoming hits also update lastHitAt, so it cannot
+  // identify the unit's own attack animation.
+  unit.lastAttackAt=s.elapsed;
   const e=s.enemy;
   if(unit.family==='summon-holy-relic'&&action.id==='RelicTriggeredNova'&&
       unit.special?.holyRelic?.playerLifeRegenerationPerMinute>0){
@@ -2798,6 +2802,7 @@ export function tickAllies(s,r,record){
     u.timer+=(.25-walking)*speed;
     if(u.travel>0||u.timer+1e-9<interval)continue;
     u.timer=Math.max(0,u.timer-interval);
+    u.lastAttackAt=s.elapsed;
     const extra=shield?(shield.damagePct||0)+(caster?shield.spellDamagePct||0:shield.attackPct||0):0;
     const hitScale=pack ? .22*minionCritFactor(s,r,caster) : .65*totemCritFactor(r);
     const doubleDamage=pack?Math.min(1,Math.max(0,(r.minionDoubleDamageChance||0)+(u.hp>=u.maxHp?r.minionDoubleDamageFullLifeChance||0:0))):0;
@@ -2832,7 +2837,7 @@ export function tickAllies(s,r,record){
     while(a.units.length<capacity){
       const travel=pack ? (a.units.length ? .5 : .25) : 0;
         a.units.unshift({id:a.nextUnitId++,hp:maxHp,maxHp,timer:0,travel,onslaughtUntil:0,
-          spawnedAt:s.elapsed,
+          spawnedAt:s.elapsed,lastAttackAt:null,
           ...(mode==='totem'?{kind:'totem'}:{})});
         if(mode==='totem'){
           s.recent.totemSummon=s.elapsed;
@@ -3144,6 +3149,7 @@ export function restoreAllies(s){
     a.units.length>100||
     a.mode==='pack'&&(new Set(a.units.map(unit=>unit?.id)).size!==a.units.length||a.units.some(unit=>!Number.isSafeInteger(unit?.id)||unit.id<1))||
     a.units.some((u,index)=>!u||!Number.isSafeInteger(u.maxHp)||u.maxHp<1||u.maxHp>1e9||!valid(u.hp,u.maxHp)||!u.hp||
+      (u.lastAttackAt!==null&&u.lastAttackAt!==undefined&&!valid(u.lastAttackAt,s.elapsed))||
       !validTimer(u.timer)||!valid(u.travel,a.mode==='pack' ? (index===a.units.length-1 ? .25 : .5) : ['minion','off'].includes(a.mode)?0.5:0)||
       (u.onslaughtUntil!==undefined&&!valid(u.onslaughtUntil,s.elapsed+4))||
       (u.convocationUntil!==undefined&&!valid(u.convocationUntil,s.elapsed+3600))||
